@@ -137,4 +137,27 @@ def main : IO Unit := do
   rejectDuplicate {duplicateCx with types := duplicateTypes.set! 1 (.errorSet (some #["OutOfMemory", "OutOfMemory"])) |>.set! 2 (.errorSet (some #["OutOfMemory", "OutOfMemory"]))}
   rejectDuplicate {duplicateCx with types := duplicateTypes.set! 4 (.errorUnion 1 99) |>.set! 5 (.errorUnion 2 99)}
   rejectDuplicate {duplicateCx with layouts := duplicateLayouts.set! 3 {size := none, align := some 8}}
+  rejectDuplicate {duplicateCx with layouts := duplicateLayouts.set! 3 {size := some 16, align := none}}
   IO.println "finite duplicate error-union controls passed"
+  -- The rule holds at every depth of the value, and only there: the payload is a tuple of an
+  -- optional and a pointer (7), and only what the value itself holds must be decided.
+  let nestedTypes := duplicateTypes ++ #[
+    .int false 32, .tuple #[8, 9], .optional 6, .ptr "one" true 10, .opaque "Handle", .noreturn]
+  let nestedLayouts := duplicateLayouts ++ #[{size := some 4, align := some 4},
+    {size := some 16, align := some 8, offsets := #[0, 8]}, {size := some 8, align := some 4},
+    {size := some 8, align := some 8, ptrAlign := some 1}, {}, {}]
+  let nestedCx : CheckCtx := {duplicateCx with
+    types := nestedTypes.set! 4 (.errorUnion 1 7) |>.set! 5 (.errorUnion 2 7), layouts := nestedLayouts}
+  discard (get <| checkOp nestedCx 0 4 (.bitcast false (.inst 0)))
+  rejectDuplicate {nestedCx with layouts := nestedLayouts.set! 6 {}}
+  rejectDuplicate {nestedCx with layouts := nestedLayouts.set! 9 {}}
+  rejectDuplicate {nestedCx with types := nestedCx.types.set! 8 (.optional 99)}
+  rejectDuplicate {nestedCx with types := nestedCx.types.set! 6 (.errorSet (some #["E", "E"]))}
+  -- `E!noreturn`: the payload has no values, so it needs no layout.
+  discard (get <| checkOp {nestedCx with
+    types := nestedCx.types.set! 4 (.errorUnion 1 11) |>.set! 5 (.errorUnion 2 11)}
+    0 4 (.bitcast false (.inst 0)))
+  -- An unknown type id is no type, not even the same one.
+  require (!sameTyUpToIds nestedTypes nestedLayouts 99 99) "an unknown type id equals itself"
+  require (sameTyUpToIds nestedTypes nestedLayouts 1 2) "two ids of one error set differ"
+  IO.println "nested coercion controls passed"

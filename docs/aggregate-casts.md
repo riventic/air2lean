@@ -207,7 +207,10 @@ The model has one Lean value for both types (an error is its name), so the cast 
 (`coercesInMemory`, `inMemoryCoercion?` in `Air2Lean/Air/Op.lean`). Through the stack slot the
 error's code is decoded over the larger set. A cast into a set that lacks an error of the source
 is not a coercion and stays rejected for an error union, an optional and an aggregate; for a plain
-error set it is `Zig.errorIn`. `tests/roadmap/tuple-memory/tuple_fields.zig` has each form at every
+error set it is `Zig.errorIn`. The rule needs a decided representation of both types
+(`decidedValueTy`): everything that the value holds has a known type, size and alignment and valid
+error names. Otherwise the cast is rejected, also between two ids of one type
+(`tests/roadmap/error-storage/Qualifier.lean`). `tests/roadmap/tuple-memory/tuple_fields.zig` has each form at every
 version.
 
 In a proof, `fsym` walks the stores and loads of such values with the rules of
