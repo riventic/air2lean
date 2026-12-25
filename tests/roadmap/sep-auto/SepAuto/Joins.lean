@@ -114,6 +114,22 @@ theorem picks_12 (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
   repeat unfold picks
   fsym
 
+/-- Two of the three paths of each step split after a call, whose result they share. -/
+def shared (t : MemM Unit) (q : Ptr) (b c : Nat → Bool) : Nat → MemM Unit
+  | 0 => pure ()
+  | n + 1 => do
+    if b n then (do t; if c n then Zig.store (α := BitVec 64) 8 q 1 else Zig.store (α := BitVec 64) 8 q 2)
+    shared t q b c n
+
+theorem shared_8 (t : MemM Unit) (p q : Ptr) (v u : BitVec 64) (b c : Nat → Bool) (hv : v.toNat ≤ 2)
+    (ht : ∀ v : BitVec 64, FTotalTriple (up (pts p 8 v)) t
+      (fun _ => FAssn.ex fun w : BitVec 64 => ⟪w.toNat ≤ 2⟫ ⋆ up (pts p 8 w))) :
+    FTotalTriple (up (pts p 8 v) ⋆ up (pts q 8 u)) (shared t q b c 8)
+      (fun _ => FAssn.ex fun w : BitVec 64 => FAssn.ex fun u : BitVec 64 =>
+        ⟪w.toNat ≤ 2⟫ ⋆ (up (pts p 8 w) ⋆ up (pts q 8 u))) := by
+  repeat unfold shared
+  fsym [ht]
+
 /-- A bound that each branch gives in its own way decides the test after the join. -/
 def bounded (p : Ptr) (b c : Bool) : MemM (BitVec 64) := do
   if b then Zig.store (α := BitVec 64) 8 p 1 else Zig.store (α := BitVec 64) 8 p 2

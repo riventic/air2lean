@@ -10115,7 +10115,9 @@ partial def joinTerm (vs : Array PathView) (outer : LocalContext) (ts : Array Ex
     fs.anyM fun f => do
       let some d := outer.find? f | return false
       withLCtx outer vs[0]!.insts (isProp d.type)
-  if ts.all (· == t) then
+  let equal := ts.all (· == t)
+  -- (paths that split after a common part share its locals, which the joined state does not have)
+  if equal && !hasFVarOutside outer t then
     unless ← outerFact t do return t
   if let some y := (← get).memo.get? ts then return y
   -- (one value written in two ways: `1` and `1#64`)
@@ -10125,6 +10127,7 @@ partial def joinTerm (vs : Array PathView) (outer : LocalContext) (ts : Array Ex
   if ts.all (!·.hasLooseBVars) then
     let ty ← typeIn vs[0]! t
     if ← withLCtx vs[0]!.lctx vs[0]!.insts (isProp ty) then return ← joinVar vs outer ts true new
+    if equal && !t.isFVar then return ← joinArgs vs outer ts new
     if ← withLCtx vs[0]!.lctx vs[0]!.insts (isDataType ty) then
       if ts.all (·.isApp) then
         if ← isDataCtorApp t then
@@ -10137,7 +10140,7 @@ partial def joinTerm (vs : Array PathView) (outer : LocalContext) (ts : Array Ex
 /-- A new variable for the terms `ts`. -/
 partial def joinVar (vs : Array PathView) (outer : LocalContext) (ts : Array Expr) (isProof new : Bool) :
     JoinM Expr := do
-  unless new || isProof do throwError "a new variable"
+  unless new || isProof || ts.all (· == ts[0]!) do throwError "a new variable"
   let tys ← (vs.zip ts).mapM fun (v, t) => typeIn v t
   let ty ← if isProof then joinTerm vs outer tys new else
     if tys.all (· == tys[0]!) then pure tys[0]! else throwError "the types of {ts} differ"

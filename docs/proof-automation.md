@@ -676,7 +676,9 @@ program: the statement it makes is a goal of the same judgment.
 * **What agrees** (`joinGroups`, `joinGoal?`). Paths are joined when their remaining programs and posts
   are equal up to values and each atom has a partner of the same head **at the same address**. Values
   that differ become variables `ys`: constructors part by part (`{ s with i := r }`), other data as a
-  whole. The value of a variable that the paths split is that variable again. Paths that end at
+  whole. A local
+  that two paths share, because they split after a common part, becomes a variable too. The value of a
+  variable that the paths split is that variable again. Paths that end at
   different exits of a labelled block have different programs, so they are never joined.
 * **What the joined walk knows.** A fact of one path that the others have too, or prove by arithmetic
   (at most `maxJoinProbes` tries), is a hypothesis; so is a fact of the context about a value that
