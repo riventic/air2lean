@@ -196,6 +196,17 @@ theorem candidate_by_fact (p : Ptr) (b : BlockId) (n A S : Nat) (K : BlockKind) 
   unfold Contract at rule
   fsym [rule]
 
+/-- No fact decides the second share's bound: the walk splits on it, with the contract in the case
+where it holds and the unfolded callee in the other. -/
+theorem second_candidate_split (p : Ptr) (b : BlockId) (n k : Nat) (q q' : Frac) (c : MemM Unit)
+    (hb : p.block = some b) (hn : 8 < n)
+    (rule : Contract p n (if n ≤ k then c else pure ())) :
+    FTotalTriple (bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none)
+      (call (if n ≤ k then c else pure ()))
+      (fun _ => bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none) := by
+  unfold Contract at rule
+  fsym [rule]
+
 set_option linter.unusedVariables false in
 /-- Every candidate is refuted, the second one by the atom's fact: the contract is given up and
 the callee unfolded, which tells its result. -/

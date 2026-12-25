@@ -180,18 +180,18 @@ would unfold both at default transparency. Regression:
 `tests/roadmap/sep-auto/SepAuto/Threads.lean` §Providers by the command's head.
 
 The candidates are tried in order, with backtracking over the rule's later side goals; the goals a
-candidate leaves must all be proved. If each candidate leaves one of the rule's own arithmetic
-goals open, the first candidate whose goals the facts do not refute counts (a share that ends
-before the bytes asked for gives way to a longer one). A rule with a refuted side goal is tried
-again with the facts of the state's atoms before the walk unfolds its command. So a node pointer reaches its node's end through a share
-tagged with the arena's epoch while the tail region may be empty, and pointer `==` of two
-pointers into blocks that may differ (`ptrEqAddr_live`, a thread rule read sequentially too: both
-at live bytes in bounds, or both past a live byte; one past a full node is past its header and
-within its share) gives `decide (b = b' ∧ p.off = q.off)`; an invariant may provide the liveness
+candidate leaves must all be proved. If each candidate leaves one of the rule's own arithmetic goals
+open, the first candidate whose goals the facts do not refute counts (a share that ends before the
+bytes asked for gives way to a longer one). A rule with a refuted side goal is tried again with the
+facts of the state's atoms before the walk unfolds its command. So a node pointer reaches its node's
+end through a share tagged with the arena's epoch while the tail region may be empty, and pointer
+`==` of two pointers into blocks that may differ (`ptrEqAddr_live`, a thread rule read sequentially
+too: both at live bytes in bounds, or both past a live byte; one past a full node is past its header
+and within its share) gives `decide (b = b' ∧ p.off = q.off)`; an invariant may provide the liveness
 of a block it owns no bytes of in the precondition (the arena's `grant_live`: a grant lies past an
-owned word of its block). The Boolean test becomes facts
-(`b = b'` substitutes the block). `fsym_entail` closes a goal `Within X P` the same way, through
-definitions of `P`. Regression: `tests/roadmap/sep-auto/SepAuto/Providers.lean`.
+owned word of its block). The Boolean test becomes facts (`b = b'` substitutes the block).
+`fsym_entail` closes a goal `Within X P` the same way, through definitions of `P`. Regression:
+`tests/roadmap/sep-auto/SepAuto/Providers.lean`.
 
 ### Fields
 

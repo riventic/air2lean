@@ -4285,12 +4285,11 @@ where
           | none => pure ()
         catch ex => trace[fsym] "provider candidate: {ex.toMessageData}"
         s.restore
-      let some (s, left) := partials[0]? | return none
-      -- (a choice only between several)
-      if partials.size > 1 then
-        for (s, left) in partials do
-          s.restore
-          unless ← refutedSide left do return some left
+      -- (only a choice between several costs the probes)
+      let open? ← if partials.size < 2 then pure none else partials.findM? fun (s, left) => do
+        s.restore
+        return !(← refutedSide left)
+      let some (s, left) := open? <|> partials[0]? | return none
       s.restore
       return some left
     else if isBlockEq t then
