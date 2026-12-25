@@ -83,6 +83,8 @@ pointer `p` (the count at `p`, the mutex at `p + 8`, the condition at `p + 12`),
 and the free permits' resource `Pool`, which the mutex owns. -/
 structure FSem (γ X : Type) (L : FLock γ) (C : FCond γ) extends FPlace γ SPh where
   p : Ptr
+  /-- The semaphore's mutex is a lock with a word. -/
+  hasWord : L.HasWord := by infer_instance
   /-- The layout: the mutex at `p + 8`, the condition at `p + 12`, in the mutex's block. -/
   ptr_l : L.ptr = p.add 8
   ptr_c : C.S.ptr = p.add 12
@@ -1263,8 +1265,7 @@ theorem ep_key_ne (S : FSem γ X L C) (m : Mem) : C.Ep.key m ≠ L.key m := by
   have h1 : (C.S.o : Int) = S.p.off + 12 := congrArg Ptr.off S.ptr_c
   have h2 := S.p_off
   have h5 := C.ep_o
-  by_cases hw : L.HasWord
-  case neg => exact L.addr_ne_key hw m _ _
+  have := S.hasWord
   rw [L.key_eq]
   show m.wordKey C.Ep.b C.Ep.o ≠ m.wordKey L.b L.o
   rw [hb]
@@ -1272,10 +1273,11 @@ theorem ep_key_ne (S : FSem γ X L C) (m : Mem) : C.Ep.key m ≠ L.key m := by
 
 /-- **The semaphore's field pointers** (`&sem.mutex`, `&sem.cond`): the mutex's block is live and
 holds them (`LockWord.BlkOk`). -/
-theorem projI [L.HasWord] {K : FPrim γ} (hF : L.Fits K P U ok) {G : ThreadId → γ} {m : Mem}
+theorem projI {K : FPrim γ} (hF : L.Fits K P U ok) {G : ThreadId → γ} {m : Mem}
     (hi : P.inv G m) {k : Int} (h0 : 0 ≤ k) (hk : k ≤ 12) :
     (ptrProject S.p (·.add k)).run m = pure (S.p.add k, m) := by
   obtain ⟨rX, hL, -⟩ := (hF.inv G m).mp hi
+  have := S.hasWord
   obtain ⟨blk, hblk, -, hsz, -⟩ := hL.w.blk
   have h8 := S.off
   obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le h0

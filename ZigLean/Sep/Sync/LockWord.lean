@@ -88,18 +88,14 @@ theorem key_eq [h : L.HasWord] (m : Mem) : L.key m = m.wordKey L.b L.o := if_neg
 theorem key_noWord (h : ¬ L.HasWord) (m m' : Mem) : L.key m' = L.key m := by
   unfold key; simp only [Decidable.byContradiction fun hc => h ⟨hc⟩, if_true]
 
-/-- No address has the key of a lock without a word. -/
-theorem addr_ne_key (h : ¬ L.HasWord) (m : Mem) (s : Bool) (a : Int) :
-    (⟨s, futexAddr a⟩ : FutexKey) ≠ L.key m := fun e => by
-  have hc : L.c = 0 := Decidable.byContradiction fun hc => h ⟨hc⟩
-  have ha : futexAddr a = 2 ^ 64 := by simpa [key, hc] using congrArg FutexKey.addr e
-  unfold futexAddr at ha; omega
-
 /-- No pointer has the key of a lock without a word. -/
 theorem keyAt_ne_key (h : ¬ L.HasWord) (m : Mem) {m' : Mem} {p : Ptr} {s : Bool} {k : FutexKey}
     (hk : m'.keyAt p s = some k) : k ≠ L.key m := by
+  have hc : L.c = 0 := Decidable.byContradiction fun hc => h ⟨hc⟩
   obtain ⟨a, -, rfl⟩ := Option.map_eq_some_iff.mp hk
-  exact L.addr_ne_key h m s a
+  intro e
+  have ha : futexAddr a = 2 ^ 64 := by simpa [key, hc] using congrArg FutexKey.addr e
+  unfold futexAddr at ha; omega
 
 /-- The word's key stays while its block does, at its address (`FStepIn.addrs`). -/
 theorem key_of_addrs {m m' : Mem} (h : m.SameAddrs m') {blk : Block}

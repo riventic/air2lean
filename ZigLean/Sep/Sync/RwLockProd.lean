@@ -81,6 +81,7 @@ theorem U_step {U₀ : (ThreadId → γ) → Res → Mem → Prop} {t : ThreadId
     rO, he, he', hsp, hsp'⟩ := hs
   obtain ⟨sB, rL, rH, rX₀, rfl, hsB, hk, hu⟩ := hU
   have hf := hk.facts
+  have := S.hasWord
   have hbL : L.BlkOk m := hf.w.blk
   have hI₀ := hsub _ _ _ hu
   obtain ⟨rF₀, rO₀, rfl, hsp₀, -⟩ := hI₀.split
@@ -187,8 +188,8 @@ theorem Inv.otherStep {A : FLock γ} {G G' : ThreadId → γ} {sB rX : Res} {m m
     (hph : ∀ u, W.ph (G' u) = W.ph (G u)) (hx : ∀ u, W.x (G' u) = W.x (G u))
     (hM : ∀ u, M.ph (G' u) ≠ .gone → M.ph (G u) ≠ .gone)
     (hwm : ∀ u, (W.ph (G u)).isW = true → (M.ph (G' u)).held = true) : W.Inv G' rX m' := by
-  have hbl : A.b < m.blocks.size := by
-    obtain ⟨blk, hb, -⟩ := hA.w.blk; exact (Array.getElem?_eq_some_iff.mp hb).1
+  have hbl : [A.HasWord] → A.b < m.blocks.size := by
+    intro _; obtain ⟨blk, hb, -⟩ := hA.w.blk; exact (Array.getElem?_eq_some_iff.mp hb).1
   exact hI.lockStep hs hap (FLock.Inv.off_side hA) hbl hph hx hM hwm
 
 /-- **The state word lies before both mutexes** (the layout: the word's 8 bytes at `p`, the
@@ -540,8 +541,7 @@ theorem ep_key_ne (W : FRw γ X Y M L C S) (m : Mem) : C.Ep.key m ≠ M.key m :=
   have h2 : S.p.off = W.p.off + 8 := congrArg Ptr.off W.ptr_s
   have h3 : (M.o : Int) = W.p.off + 32 := congrArg Ptr.off W.ptr_m
   have h5 := C.ep_o
-  by_cases hw : M.HasWord
-  case neg => exact M.addr_ne_key hw m _ _
+  have := W.hasWord
   rw [M.key_eq]
   show m.wordKey C.Ep.b C.Ep.o ≠ m.wordKey M.b M.o
   rw [hb]
@@ -667,10 +667,11 @@ theorem semSub_step {P : ThreadId → LPh} {t : ThreadId} {G G' : ThreadId → �
   have hsub' : S.prim.Sub G (rsum (rsum (W.st.cellsR m) rF) rO) m := by
     rw [rsum_assoc]; exact hsub
   rw [hG, ← rsum_assoc]
+  have := S.hasWord
   exact FSem.Sub.fstepOut hsub' hfs hLw
     (fun Wd hW l hl => by rw [(hFm l (hap Wd hW l hl)).1]; exact (hsub.1.2 Wd hW).1.cellIn hl)
     (fun x h1 h2 => by
-      rw [(hFm _ fun h => (st_apart W).1.not_in h ⟨rfl, h1, h2⟩).1]; exact hLw.blk.cell h1 h2)
+      rw [(hFm _ fun h => (st_apart W).1.not_in h ⟨rfl, h1, h2, ‹_›⟩).1]; exact hLw.blk.cell h1 h2)
     (fun Wd hW l hl => (hFm l (hap Wd hW l hl)).2) (hoff hFR) (hoff hFR') hsp (hspe.trans hsp)
     hlph hpv
 

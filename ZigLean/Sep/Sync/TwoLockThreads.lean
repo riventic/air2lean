@@ -53,12 +53,12 @@ private theorem word_ok {L : LockWord} {own : ThreadId → Res} {rO : Res} {Y : 
   simp only [Option.map_some, Option.getD_some]
   rw [hx]; exact intOfBytes_rmw 0
 
-private theorem word_in {L : LockWord} {Al S : Nat} {Kd : BlockKind} {r : Res}
+private theorem word_in {L : LockWord} [L.HasWord] {Al S : Nat} {Kd : BlockKind} {r : Res}
     (h : up (bytesAt L.ptr Al S Kd (Enc.encode (0 : BitVec 32))) r) (l : Zig.Loc) :
     r.heap l ≠ none ↔ L.In l := by
   rw [up_bytesAt_some h (rfl : L.ptr.block = some L.b) l,
     show L.ptr.off.toNat = L.o by simp [LockWord.ptr], LawfulEnc.size_encode]
-  exact Iff.rfl
+  exact ⟨fun ⟨h, h1, h2⟩ => ⟨h, h1, h2, ‹_›⟩, fun ⟨h, h1, h2, _⟩ => ⟨h, h1, h2⟩⟩
 
 /-- **The start of a program with two locks** (`FLock.Pair.start` for the one thread `0`): its
 part holds both words' bytes, which hold `0` in live blocks (`hwA`, `hwB`), each lock's resource
