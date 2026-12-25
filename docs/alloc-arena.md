@@ -402,8 +402,11 @@ for every child allocator `CI` that meets `CAllocSpec` through the module's vtab
   by a loop with a generated invariant (`SearchInv.lean`, from `SearchSpec.lean`; [the keeping
   walk](invariant-synthesis.md#implemented-the-keeping-walk-list-walks-whose-locals-keep-nodes)) and unlinked as lists told by
   their two ends (`NodeLayout.Ends`, `ZigLean/Sep/Inv/NodeList.lean`); a new node (`CAllocSpec.alloc_cown`). In one
-  thread no compare-exchange fails, so the body of `alloc`'s own loop never runs twice. That loop's invariant (`Inv31`) and
-  the states between its parts are written by hand (P09, part 3: the generator replaces them).
+  thread no compare-exchange fails, so the body of `alloc`'s own loop never runs twice. That loop's invariant and
+  exits are generated from `alloc`'s statement (`AllocStmt`; [the retry
+  loop](invariant-synthesis.md#implemented-the-retry-loop-loops-that-try-until-a-compare-exchange-succeeds)). The states
+  between the parts of its body are written by hand: `fsym` has no state at a join (engine-ledger row
+  `join-state-from-paths`).
 
 **The patched arena is an instance of the whole contract** (`ArenaSpecFixed/Spec.lean`): `cAllocSpec : CAllocSpec vt
 ctx (Code.specInv CI γ e ctx)` for every child `CI` that meets `CAllocSpec`; `cAllocSpec_dispatch` through the arena's

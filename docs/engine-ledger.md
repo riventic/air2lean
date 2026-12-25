@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 270 rows, 45 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 273 rows, 48 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,6 +69,9 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields | P09 retranslation (2026-12-24, branch claude/p09-struct-atoms, PR #1437) | - | With such a fact in `FAllocInv.fieldsRest`, drop the hypothesis `Enc.IsRecord.Gap`. |
 | [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
+| [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`. |
+| [node-grant-at-return](#row-node-grant-at-return) | the grant that `alloc` returns is not planned by the node updates | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean` | Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`. |
+| [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean` | Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`. |
 
 ## Closed rows
 
@@ -3123,3 +3126,42 @@ Request: A return whose postcondition has existential lists that a constructor f
 Workaround sites: `Air2Lean/InvGenKeep.lean`
 
 Deletion plan: Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune.
+
+<a id="row-join-state-from-paths"></a>
+### #join-state-from-paths a join of a program has no state of its own: every path walks the rest again
+
+Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
+
+Progress: 
+
+Request: At `x >>= f` each path of `x` carries its own copy of the continuation `f`, so `n` conditionals in sequence cost `2 ^ n` walks of what follows, also when every path reaches the join with the same state. An inferred post (P09-E2) is `∃ b : Bool, if b then Q₁ else Q₂`, which splits again at the next step. Reproducer (word `*p`, `n` times `if b i then *p = *p`, each branch ending in the same `up (pts p 8 v)`): FTotalTriple (up (pts p 8 v)) (writes p b n) (fun _ => up (pts p 8 v)), with `writes p b (n + 1) = do if b n then let v ← Zig.load (BitVec 64) 8 p; Zig.store (α := BitVec 64) 8 p v; writes p b n`, by `repeat unfold writes; fsym`. Heartbeats (`trace.fsym.total`): n = 1: 1055, 2: 2325, 4: 10413, 6: 43709, 8: 179980, a factor of 2 per conditional. Client: the body of `heap_ArenaAllocator_alloc.loop31` (ArenaSpecFixed/Alloc.lean), five parts in sequence with several paths each. UNCUT Wanted: where a branch or an exit `match` ends and the program goes on, compute one post from the posts of the paths: the atoms that all paths have (up to the terms that differ, which become existentials with the facts that all paths prove), checked by one entailment per path, and walk `f` once from it; when the paths have no common state beyond a disjunction, keep today's walk per path. Then no state between parts is written down.
+
+Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean`
+
+Deletion plan: Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`.
+
+<a id="row-node-grant-at-return"></a>
+### #node-grant-at-return the grant that `alloc` returns is not planned by the node updates
+
+Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
+
+Progress: 
+
+Request: At a return of a block of the head node, the state has `bumps L t (nd :: ns) γ e i` and the node's index word already holds the new index; the wanted post is `FAllocInv.allocPost` of `nodeInv` (the state again and the grant). `fsym` tries the registered `bumps_alloc` and plans it from the wanted `bumps` alone: it takes the buffer's start for the grant's pointer `p` and stops with `undetermined ?a` (the alignment), although the wanted region `regionIn p _ _ _ (2 ^ k) _` has both. Reproducer: the first part of `loop31` (ArenaSpecFixed/Alloc.lean, `case first`) with the exit `(.ret v, _) => (inv CI γ e ctx).allocPost n k φ v ⋆ plain` in place of `PartT`: both returns stop with `postcondition_not_proved`. Wanted: an update whose variables the wanted atom of its key does not determine takes them from the other wanted atoms of its result (here the region, the claim and the share of the grant). Then `node_push_alloc` can be registered too.
+
+Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`
+
+Deletion plan: Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`.
+
+<a id="row-loop-step-group-body"></a>
+### #loop-step-group-body the step of a registered loop does not unfold a body that is a member of a recursive group
+
+Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
+
+Progress: 
+
+Request: The walk of `heap_ArenaAllocator_alloc` finds the registered invariant of `loop31` and proves its entry (18149 heartbeats), and then stops at the step with `no_rule` at `StateT.run (heap_ArenaAllocator_alloc.loop31 …) s`: the body is a `partial_fixpoint` member, which `unfoldCmd` does not unfold, and `recEntryEquation?` opens one only below a recursive-group rule. Reproducer: `alloc_ct` (ArenaSpecFixed/AllocCt.lean) without `loop31_run` in the list. Wanted: at the step of a registered loop, open the body once by its unfold equation (`eq_def`); a call of the group in it still needs a contract.
+
+Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean`
+
+Deletion plan: Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`.

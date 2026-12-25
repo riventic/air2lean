@@ -2495,15 +2495,26 @@ name without the namespace), each parameter that is a single-item pointer to a s
 pointer's alignment and the struct's fields as `(offset, name)` in declaration order. -/
 abbrev Pointees := Array (String × Array (Nat × Nat × Array (Nat × String)))
 
+/-- The definitions of `module` with their code (`codeOf?`). Left out are the compiler's copy of a recursive
+definition (`f._unsafe_rec`) and a recursive group's fixed point, which runs the members' bodies unnamed: they
+are read off the members. -/
+def codesOf (module : Name) : MetaM (Array (Name × Expr)) := do
+  let env ← getEnv
+  let some idx := env.getModuleIdx? module | throwError "module {module} is not imported"
+  let names := env.header.moduleData[idx.toNat]!.constNames
+  let fixed ← names.filterMapM fun n => return (← groupOf? n).map (·.declNameNonRec)
+  names.filterMapM fun n => do
+    if let .str _ "_unsafe_rec" := n then return none
+    if fixed.contains n then return none
+    return (← codeOf? n).map (n, ·)
+
 /-- The definition of `module` that runs the loop `body` (`Zig.loop (body xs) again`), with the
 index of its parameter that each argument `xs` is (`none`: an argument that is not a parameter). -/
 def applierOf (module body : Name) : MetaM (Option (Name × Array (Option Nat))) := do
-  let env ← getEnv
-  let some idx := env.getModuleIdx? module | return none
-  for n in env.header.moduleData[idx.toNat]!.constNames do
-    let some (.defnInfo d) := env.find? n | continue
-    unless (← loopApps d.value).any (·.1 == body) do continue
-    return ← lambdaTelescope (nameInsts 0 d.value) fun ys v => do
+  if ((← getEnv).getModuleIdx? module).isNone then return none
+  for (n, code) in ← codesOf module do
+    unless (← loopApps code).any (·.1 == body) do continue
+    return ← lambdaTelescope (nameInsts 0 code) fun ys v => do
       let out ← IO.mkRef (none : Option (Array (Option Nat)))
       v.forEachWhere (·.isAppOfArity `Zig.loop 7) fun l => do
         let b := l.getArg! 5
@@ -2977,19 +2988,10 @@ structure StateOut where
 
 /-- The loops of `module`, all with their bodies in the namespace `ns`, sorted. -/
 def loopsOf (module ns : Name) : MetaM (Array (Name × Name)) := do
-  let env ← getEnv
-  let some idx := env.getModuleIdx? module | throwError "module {module} is not imported"
   let mut out : Array (Name × Name) := #[]
-  let names := env.header.moduleData[idx.toNat]!.constNames
-  -- (a recursive group's fixed point runs the members' bodies unnamed: they are read off the members)
-  let fixed ← names.filterMapM fun n => return (← groupOf? n).map (·.declNameNonRec)
-  for n in names do
-    -- (`f._unsafe_rec` is the compiler's copy of a recursive definition; a name can end in a number)
-    if let .str _ "_unsafe_rec" := n then continue
-    if fixed.contains n then continue
-    if let some code ← codeOf? n then
-      for l in ← loopApps code do
-        if !out.contains l then out := out.push l
+  for (_, code) in ← codesOf module do
+    for l in ← loopApps code do
+      if !out.contains l then out := out.push l
   if let some (b, _) := out.find? (!ns.isPrefixOf ·.1) then
     throwError "the loop body {b} is outside the namespace {ns}"
   return out.qsort (fun a b => a.1.toString < b.1.toString)
