@@ -49,8 +49,8 @@ that meets the same one:
   statement because without one no assertion says that the address space has room for a stack slot
   (STK-01).
 
-The partial theorems about code without a stack slot could follow from total ones only for a child
-that terminates, which the environment's need not, so both are proved.
+Both are proved because the partial statements do not follow from the total ones: they also hold over a
+child that need not terminate, such as the environment's.
 
 ## Every Zig version
 
