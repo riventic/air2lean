@@ -58,9 +58,9 @@ class GeneratedNameTests(unittest.TestCase):
         self.assertFalse(fs.is_auxiliary('Foo._bar'))
         self.assertTrue(fs.is_auxiliary('_private.ZigLean.Float.Ops.0.add_comm._proof_1'))
         for name in ('A._proof_1_2', 'A.b._simp_1', 'A._sparseCasesOn_1', 'A.eq_1', 'A.injEq',
-                     'A.brecOn', 'A.brecOn.eq'):
+                     'A.brecOn', 'A.brecOn.eq', 'A.match_1.congr_eq_2'):
             self.assertTrue(fs.is_auxiliary(name), name)
-        for name in ('brecOn_spec', 'A.brecOn_eq', 'A.eq', 'A.brecOn.other'):
+        for name in ('brecOn_spec', 'A.brecOn_eq', 'A.eq', 'A.congr_eq', 'A.brecOn.other'):
             self.assertFalse(fs.is_auxiliary(name), name)
 
 

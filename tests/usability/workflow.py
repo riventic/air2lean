@@ -102,7 +102,7 @@ class Workflow(unittest.TestCase):
         self.log = self.base / 'calls.jsonl'
         self.env = os.environ.copy()
         self.env['MOCK_ZIG_VERSION'] = ZIG
-        for key in ('AIR2LEAN_ZIG_VERSION', 'AIR2LEAN_ZIG_AIR', 'AIR2LEAN_ZIG'):
+        for key in ('AIR2LEAN_ZIG_VERSION', 'AIR2LEAN_ZIG_AIR', 'AIR2LEAN_ZIG', 'AIR2LEAN_LOCK_WAIT'):
             self.env.pop(key, None)
         self.env.update(PATH=str(self.bin) + os.pathsep + self.env['PATH'],
                         MOCK_REPO=str(self.repo), MOCK_LOG=str(self.log),
@@ -276,6 +276,38 @@ class Workflow(unittest.TestCase):
             if running.poll() is None:
                 running.kill()
                 running.communicate()
+
+    def test_concurrent_pipeline_waits_when_asked(self):
+        lock = self.repo / '.lake/air2lean-translate.lock'
+        lock.mkdir(parents=True)
+        waiting = subprocess.Popen([SHELL, str(self.repo / 'scripts/translate.sh'), self.source.name,
+                                    '-o', self.output.name, '--namespace', 'User'], cwd=self.caller,
+                                   env=dict(self.env, MOCK_MODE='', AIR2LEAN_LOCK_WAIT=str(int(HANG_BOUND))),
+                                   text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        try:
+            line = waiting.stdout.readline()
+            while line and 'waiting up to' not in line:
+                line = waiting.stdout.readline()
+            self.assertIn('waiting up to', line)
+            self.assertNotIn('air2lean', [event[0] for event in self.events()])
+            self.assertEqual(self.output.read_text(), 'previous checked output\n')
+            lock.rmdir()
+            output, _ = waiting.communicate(timeout=HANG_BOUND)
+            self.assertEqual(waiting.returncode, 0, output)
+            self.assertFalse(lock.exists())
+        finally:
+            if waiting.poll() is None:
+                waiting.kill()
+                waiting.communicate()
+
+    def test_lock_wait_ends_and_never_steals(self):
+        lock = self.repo / '.lake/air2lean-translate.lock'
+        lock.mkdir(parents=True)
+        self.env['AIR2LEAN_LOCK_WAIT'] = '1'
+        self.assertIn('another translation owns', self.run_script(expected=1))
+        self.assertTrue(lock.is_dir())
+        self.env['AIR2LEAN_LOCK_WAIT'] = '-1'
+        self.assertIn('not a number of seconds', self.run_script(expected=1))
 
     def test_existing_lock_is_never_stolen(self):
         lock = self.repo / '.lake/air2lean-translate.lock'
