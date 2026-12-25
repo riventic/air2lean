@@ -82,11 +82,10 @@ theorem Res.owned_ledger (a : Res) (γ : Nat) (c : GCell) :
     (rsum a ⟨FHeap.empty, Know.none, Ghost.at γ c⟩).owned = a.owned ∧
       (rsum a ⟨FHeap.empty, Know.none, Ghost.at γ c⟩).excl = a.excl ∧
       (rsum a ⟨FHeap.empty, Know.none, Ghost.at γ c⟩).shared = a.shared := by
-  have h1 : a.heap ∪ FHeap.empty = a.heap := FHeap.union_empty _
-  have h2 : (a.gh.add (Ghost.at γ c)).share = a.gh.share := by
-    funext l; exact SCell.add_zero _
-  refine ⟨?_, ?_, ?_⟩ <;> funext l <;>
-    simp only [Res.owned, Res.excl, Res.shared, rsum, h1, h2]
+  have h : ∀ b : Res, b.heap = a.heap → b.gh.share = a.gh.share →
+      b.owned = a.owned ∧ b.excl = a.excl ∧ b.shared = a.shared := fun b h1 h2 => by
+    unfold Res.owned Res.excl Res.shared; rw [h1, h2]; exact ⟨rfl, rfl, rfl⟩
+  exact h _ (FHeap.union_empty _) (funext fun _ => SCell.add_zero _)
 
 /-! ### In the parts -/
 
@@ -246,13 +245,10 @@ theorem issue (ho : FOwned own (rsum X (authRes γ M)) m) (hX : ∀ u g, X.tok �
     obtain ⟨_, -, hd, hp⟩ := ho₁.part ht
     have := (FHeap.disjoint_union_right.mp hp.disj).2
     exact (FHeap.disjoint_union_right.mp this).1
-  · rw [← Ghost.at_add]
-    simp only [rsum, FHeap.union_empty, Know.union_none, Ghost.add_assoc]
-    congr 1
-    rw [← Ghost.add_assoc, ← Ghost.add_assoc, Ghost.add_comm, ← Ghost.add_assoc,
-      Ghost.add_comm (Ghost.at γ _) X.gh, Ghost.add_assoc]
-    rw [Ghost.add_comm]
-    simp only [Ghost.add_assoc]
+  · have ac : ∀ a b c d : Ghost, (a.add b).add (c.add d) = a.add (c.add (d.add b)) := fun a b c d => by
+      rw [Ghost.add_assoc, Ghost.add_comm b, Ghost.add_assoc]
+    rw [← Ghost.at_add]
+    simp only [rsum, FHeap.union_empty, Know.union_none, ac]
 
 /-- **A token is spent**: `t` gives it up, and the ledger forgets thread `u`. -/
 theorem spend (ho : FOwned own (rsum X (authRes γ M)) m) (hX : ∀ u g, X.tok γ u g = 0)
