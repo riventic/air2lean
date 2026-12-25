@@ -57,6 +57,20 @@ theorem split {A : Nat} {n : BitVec 64} {q : Frac} {bs : Array Byte} (hs : bs.si
     (EUpd.trans (EUpd.frameL (EUpd.frame (EUpd.trans (EUpd.weaken (hf ▸ hc)) (EUpd.of_imp fun _ =>
       (pshare_iff (p := bufp) rfl).mpr)))) (EUpd.of_ac (by ac_rfl)))
 
+/-- **The pool over the buffer**: the program owns the whole buffer when it makes the pool, and keeps the rest
+(`split`). Zig 0.15.2 and 0.14.1 read the whole buffer before, so the split is at this step. -/
+theorem pool_init {A : Nat} {n : BitVec 64} {q : Frac} {bs : Array Byte} (hs : bs.size = 64) (hN : (buf A n).Slots 16 3)
+    (ctx : Ptr) (m : BitVec 64) :
+    FTTotalTriple (mem ctx (buf A n) m 0 none ⋆ (known 5 A ⋆ (up (regionIn bufp A 64 .global 8 bs) ⋆
+        (bshare 5 q 64 ⋆ bclaim 5 0 64 none)))) (Pool_allocator ctx)
+      (fun r => (⟪r = (⟨ctx, vtp⟩ : mem_Allocator)⟫ ⋆ (inv ctx (buf A n) m).own) ⋆
+        (up (regionIn (bufp.add (buf A n).cap) A 64 .global 1 (bs.extract (buf A n).cap bs.size)) ⋆
+          bclaim 5 (buf A n).fin 64 none)) :=
+  .eupd (EUpd.trans (EUpd.frameL (EUpd.frameL (split hs))) (EUpd.of_ac (by simp only [fresh]; ac_rfl)))
+    (((allocator_init ctx (buf A n) m 5 q 8 (bs.extract 0 (buf A n).cap) hN rfl
+      (by simp only [Array.size_extract]; omega)).conseq (fun _ h => h) fun _ _ => sep_mono_right fun _ =>
+        slotInvAt.any).frame)
+
 set_option maxHeartbeats 4000000 in
 /-- **The program** over the memory of its buffer and its vtable: the client's sum or `1000`. The buffer is
 given up at the end (`Junk`). -/
@@ -66,9 +80,7 @@ theorem slots_client_spec [Ext] (v : BitVec 8) (n : BitVec 64) (A : Nat) (q : Fr
         (known 5 A ⋆ (vtR vtp fns.toList ⋆ plain))) (slots_client v n)
       (fun r => ⟪Res v r⟫ ⋆ (Junk ⋆ plain)) := by
   have hN : (buf A n).Slots 16 3 := ⟨by decide, rfl, Int.le_refl 0, by simp only; omega, by simpa using h8, by decide⟩
-  refine CTriple.eupd (EUpd.frame (split (n := n) hs)) ?_
-  fsym [fun ctx m => allocator_init ctx (buf A n) m 5 q 8 (bs.extract 0 (buf A n).cap) hN rfl
-    (by simp only [Array.size_extract]; omega), fun ctx m => client_pool ctx (buf A n) m v]
+  fsym [fun ctx m => pool_init (q := q) hs hN ctx m, fun ctx m => client_pool ctx (buf A n) m v]
 
 /-! ## The start memory holds the precondition -/
 
