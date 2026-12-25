@@ -266,6 +266,7 @@
   "manifest_sha256": "9a7f4f3f375202c28bfb1d96811056cc98ac277573a7d2283bf4a86fd920d6ad",
   "schema": 1,
   "sources_sha256": {
+    "native.zig": "1a8b50aa787024ca53eb11aaa83ca3312e3e34d9ce41d87081ee13a288f6f453",
     "thread_rwlock.zig": "808397eb72596b478940fc4fd1057a3e37fca21c111f6443134eb96a5928b6dc"
   }
 }
