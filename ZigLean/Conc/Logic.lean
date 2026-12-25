@@ -477,7 +477,7 @@ that satisfies `fin`, as at a spawned thread's end (`QKid`). In strict mode no h
 def MainEnd (G : ThreadId → γ) (m : Mem) : Prop :=
   allConsumed m ∨ (∃ g, P.inv (upd G 0 g) m ∧ P.fin g) ∧ (P.strict = true →
     (∀ r ∈ m.threads, r.joined = true) ∨
-      ∃ u r, m.threads[u + 1]? = some r ∧ r.released = true ∧ ¬ P.fin (G (u + 1)))
+      ∃ (u : Nat) (r : ThreadRec), m.threads[u + 1]? = some r ∧ r.released = true ∧ ¬ P.fin (G (u + 1)))
 
 theorem not_unjoined {m : Mem} (h : ∀ r ∈ m.threads, r.joined = true) : m.unjoined = false := by
   unfold Mem.unjoined; rw [Array.any_eq_false]
@@ -488,11 +488,17 @@ theorem allConsumed.no_detached {α : Type} {s : Sched.State Tgt α} {m : Mem} (
     s.detachedRuns m = false := by
   unfold Sched.State.detachedRuns; rw [Array.any_eq_false]
   intro i _
-  split
-  · cases hr : m.threads[_]? with
-    | none => simp
-    | some r => have := h r (Array.mem_of_getElem? hr); simp_all
-  · simp
+  generalize s.kids.zipIdx[i] = x
+  obtain ⟨ts, j⟩ := x
+  cases ts with
+  | paused p =>
+    cases hr : m.threads[j + 1]? with
+    | none => simp [hr]
+    | some r =>
+      have := h r (Array.mem_of_getElem? hr)
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
+      simp [hr, this.2]
+  | done => simp
 
 /-- In strict mode `main`'s end leaves no handle for good, if a kid that has ended has `fin`. -/
 theorem MainEnd.no_leak {α : Type} {s : Sched.State Tgt α} {G : ThreadId → γ} {m : Mem}
@@ -1107,30 +1113,32 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
     hdone _ (by simp [Sched.State.isDone, hi])
   -- the thread's run after an op that adds no thread, and after a spawn
   have err : ∀ {s₁ : Sched.State Tgt α} {N : Nat} {tree : CoN Tgt (β × Mem) d},
-      P.Safe t Q N G tree → s₁.kids = s.kids → N = s.mem.threads.size →
-      Sched.settle t s₁ tree = .error (some e) → P.ErrOk e := fun hs hk hN h =>
+      P.Safe t Q N G tree → Sched.settle t s₁ tree = .error (some e) → s₁.kids = s.kids →
+      N = s.mem.threads.size → P.ErrOk e := fun hs h hk hN =>
     settle_err hs hQ (by rw [hk, hN, hsz]; exact Nat.le_refl _) (by rw [hk]; exact hd) h
   have errNew : ∀ {s₁ : Sched.State Tgt α} {child N : Nat} {g : γ} {q : Sched.Paused Tgt Unit}
       {tree : CoN Tgt (β × Mem) d}, P.Safe t Q N (upd G child g) tree →
-      s₁.kids = s.kids.push (.paused q) → child = s.mem.threads.size ∧ N = s.mem.threads.size + 1 →
-      Sched.settle t s₁ tree = .error (some e) → P.ErrOk e := fun {_ child _ _ _ _} hs hk hN h => by
+      Sched.settle t s₁ tree = .error (some e) → s₁.kids = s.kids.push (.paused q) →
+      child = s.mem.threads.size ∧ N = s.mem.threads.size + 1 →
+      P.ErrOk e := fun {_ child _ _ _ _} hs h hk hN => by
     refine settle_err hs hQ (by rw [hk, hN.2, hsz, Array.size_push]; exact Nat.le_refl _)
       (fun i hi => ?_) h
     rw [hk, Array.getElem?_push] at hi
     split at hi
     · cases hi
     · have hlt := (Array.getElem?_eq_some_iff.mp hi).1
-      rw [upd_ne G _ (show i + 1 ≠ child by rw [hN.1, hsz]; omega)]; exact hd i hi
+      rw [upd_ne G _ (show i + 1 ≠ child by
+        rw [hN.1, hsz]; exact Nat.ne_of_lt (Nat.succ_lt_succ hlt))]; exact hd i hi
   cases op with
   | yield =>
     simp only [Sched.turn, Sched.turnTrace] at h
-    exact err hstep rfl rfl h
+    exact err hstep h rfl rfl
   | choose n =>
     simp only [Sched.turn, Sched.turnTrace, Sched.State.choose] at h
-    exact err (hstep _ (choice_lt _ _)) rfl rfl h
+    exact err (hstep _ (choice_lt _ _)) h rfl rfl
   | pick count =>
     simp only [Sched.turn, Sched.turnTrace, Sched.State.choose] at h
-    exact err (hstep _ (choice_lt _ _)) rfl rfl h
+    exact err (hstep _ (choice_lt _ _)) h rfl rfl
   | wake ptr n =>
     simp only [Sched.turn, Sched.turnTrace] at h
     generalize hso : Sched.State.chooseWake { s with mem := { s.mem with current := t } } o ptr n = so
@@ -1139,7 +1147,7 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
     obtain ⟨st, tr, rfl⟩ := chooseWake_eq hso
     obtain ⟨m₁, hw, hth⟩ := futexWake_ok ptr n cs { s.mem with current := t }
     simp only [Sched.State.onMem, bind, Except.bind, hw] at h
-    exact err (hstep cs m₁ hw) rfl (congrArg Array.size hth) h
+    exact err (hstep cs m₁ hw) h rfl (congrArg Array.size hth)
   | wait ptr e' sh =>
     have hq0 : ({ s.mem with current := t } : Mem).waiters.any (·.1 == t) = false := by
       simpa [Sched.canGo] using hgo
@@ -1160,11 +1168,11 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
       | true =>
         simp only [↓reduceIte, Sched.State.choose, two_ne_zero_nat] at h hK
         split at h
-        · exact err hK.2 rfl rfl h
+        · exact err hK.2 h rfl rfl
         · simp at h
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h hK
-        exact err hK rfl (congrArg Array.size (futexWait_threads hw)) h
+        exact err hK h rfl (by have e := congrArg Array.size (futexWait_threads hw); exact e)
   | unfairWait ptr =>
     have hq0 : ({ s.mem with current := t } : Mem).waiters.any (·.1 == t) = false := by
       simpa [Sched.canGo] using hgo
@@ -1185,18 +1193,18 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
       | true =>
         simp only [↓reduceIte, Sched.State.choose, two_ne_zero_nat] at h hK
         split at h
-        · exact err hK.2 rfl rfl h
+        · exact err hK.2 h rfl rfl
         · simp at h
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h hK
-        exact err hK rfl (congrArg Array.size (unfairWait_threads hw)) h
+        exact err hK h rfl (by have e := congrArg Array.size (unfairWait_threads hw); exact e)
   | asyncChoice =>
     simp only [Sched.turn, Sched.turnTrace] at h
     generalize hso : Sched.State.asyncChoice env { s with mem := { s.mem with current := t } } o = so
       at h
     obtain ⟨c, s₀⟩ := so
     obtain ⟨⟨st, tr, rfl⟩, hc3⟩ := asyncChoice_eq hso
-    exact err (hstep c hc3) rfl rfl h
+    exact err (hstep c hc3) h rfl rfl
   | spawn tgt =>
     obtain ⟨hfail, g₀, hg₀, hk⟩ := hstep
     simp only [Sched.turn, Sched.turnTrace] at h
@@ -1208,7 +1216,7 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
     split at h
     rotate_left
     · rename_i hc
-      exact err (hfail (henv (hcf hc)) _) rfl rfl h
+      exact err (hfail (henv (hcf hc)) _) h rfl rfl
     simp only [Sched.State.onMem, bind, Except.bind] at h
     match hf : (Thread.fork.run { s.mem with current := t }).run with
     | none =>
@@ -1221,7 +1229,7 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
         ExceptT.bind, ExceptT.bindCont, Option.bind] at hf
     | some (.ok (child, m₁)) =>
       simp only [hf] at h
-      exact errNew (hk child m₁ hf) rfl (fork_ok hf) h
+      exact errNew (hk child m₁ hf) h rfl (by have e := fork_ok hf; exact e)
   | spawnGated tgt =>
     obtain ⟨g₀, hg₀, -, hk⟩ := hstep
     simp only [Sched.turn, Sched.turnTrace, Sched.State.onMem, bind, Except.bind] at h
@@ -1236,10 +1244,10 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
         ExceptT.mk, ExceptT.run, ExceptT.bind, ExceptT.bindCont, Option.bind] at hf
     | some (.ok (child, m₁)) =>
       simp only [hf] at h
-      exact errNew (hk child m₁ hf) rfl (forkGated_ok hf) h
+      exact errNew (hk child m₁ hf) h rfl (by have e := forkGated_ok hf; exact e)
   | gate =>
     simp only [Sched.turn, Sched.turnTrace] at h
-    exact err hstep.2 rfl rfl h
+    exact err hstep.2 h rfl rfl
   | join tid =>
     simp only [Sched.turn, Sched.turnTrace, Sched.State.onMem, bind, Except.bind] at h
     match hj : ((Thread.join tid).run { s.mem with current := t }).run with
@@ -1257,7 +1265,7 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
       simp only [hj] at h
       have hv : Thread.joinValid s.mem t tid = true := join_valid hj
       have hf : P.fin (G tid) := hdone tid (by simpa [Sched.canGo, hv] using hgo)
-      exact err ((hstep.2 hf).2 m₁ hj) rfl (join_ok hj) h
+      exact err ((hstep.2 hf).2 m₁ hj) h rfl (by have e := join_ok hj; exact e)
 
 variable (P) in
 /-- The state between two turns keeps the protocol with the ghost values `G`: the invariant
@@ -1319,7 +1327,7 @@ structure KInv {α : Type} (s : Sched.State Tgt α) (G : ThreadId → γ) : Prop
 
 theorem SInv.kinv {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
     {s : Sched.State Tgt α} {G : ThreadId → γ} (hs : P.SInv QM s G) : P.KInv s G :=
-  ⟨hs.inv, hs.size, fun h => by obtain ⟨p, hp, -⟩ := hs.main; rw [hp] at h; cases h, hs.kids⟩
+  ⟨hs.inv, hs.size, fun h => (by obtain ⟨p, hp, -⟩ := hs.main; rw [hp] at h; cases h), hs.kids⟩
 
 theorem KInv.done {α : Type} {s : Sched.State Tgt α} {G : ThreadId → γ} (hs : P.KInv s G) :
     ∀ u, s.isDone u = true → P.fin (G u) := by
@@ -1436,7 +1444,7 @@ theorem tail_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     · simp at h
     rename_i hi0
     have hmem : s.ready[o s.step % (s.ready.size + 1) - 1]! ∈ s.ready := by
-      have := Nat.mod_lt (o s.step) (Nat.succ_pos s.ready.size)
+      have := Nat.mod_lt (o s.step) (show 0 < s.ready.size + 1 by omega)
       rw [getElem!_pos s.ready _ (by omega)]; exact Array.getElem_mem _
     generalize s.ready[o s.step % (s.ready.size + 1) - 1]! = t at h hmem
     -- The state after the choice: only `step` and `trace` differ.
@@ -1460,7 +1468,7 @@ theorem tail_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
         exact hS₁.turn_err env henv dispatch fuel o hk₁ hgo₁ he
       · rename_i ts ov s₂ ht
         obtain ⟨hmain, G', -, hS⟩ := hS₁.turn_ok env henv dispatch fuel o hdisp hk₁ hgo₁ ht
-        exact ih _ G' (hmain.trans hm₁) hS h
+        exact ih { s₂ with kids := s₂.kids.set! i ts } G' (hmain.trans hm₁) hS h
     · simp at h
 
 /-- A run's `ok` result keeps the value and the memory of `main`'s end. -/
@@ -1511,11 +1519,11 @@ def ResOk {α : Type} (QM : α → (ThreadId → γ) → Mem → Nat → Prop) (
 
 theorem ResOk.ok {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop} {v : α}
     {G : ThreadId → γ} {m : Mem} {d : Nat} (h : QM v G m d) : P.ResOk QM (.ok (v, m)) :=
-  ⟨fun _ _ he => by cases he; exact ⟨G, d, h⟩, fun _ _ he => by cases he⟩
+  ⟨fun _ _ he => (by cases he; exact ⟨G, d, h⟩), fun _ _ he => by cases he⟩
 
 theorem ResOk.error {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop} {e : Error}
     (h : (∀ v G m d, QM v G m d → P.MainEnd G m) → P.ErrOk e) : P.ResOk QM (.error e) :=
-  ⟨fun _ _ he => by cases he, fun hQM _ he => by cases he; exact h hQM⟩
+  ⟨fun _ _ he => (by cases he), fun hQM _ he => by cases he; exact h hQM⟩
 
 /-- `main`'s end, with the turns of the threads that are left. -/
 theorem mainEnds_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
@@ -1537,7 +1545,7 @@ theorem mainEnds_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → 
       refine .error fun hQM => ?_
       rcases hQM v G s.mem d hq with hc | ⟨⟨g, hi, hfin⟩, -⟩
       · rw [hc.no_detached] at hrun; cases hrun
-      · exact tail_spec env henv dispatch o _ hdisp fuel _ (upd G 0 g) rfl
+      · exact tail_spec env henv dispatch o _ hdisp fuel { s with main := .done } (upd G 0 g) rfl
           ⟨hi, hsz, fun _ => by rw [upd_self]; exact hfin, fun i hi' => by
             rw [upd_ne G g (Nat.succ_ne_zero i)]; exact hkids i hi'⟩ h
   · cases h; exact .ok hq

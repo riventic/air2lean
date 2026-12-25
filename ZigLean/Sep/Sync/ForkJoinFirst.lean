@@ -358,7 +358,7 @@ theorem First.facts {G : ThreadId → Phased FG γ₂} (hi : First C G r [] S m)
   refine ⟨?_, hq.atomics, hq.waiters, hroot, hq.old, hall⟩
   have ht : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hroot).1
   have e : ScWords.own (upd (fun u => (G₁ u).1) 0 (r, .run emp [])) m = upd (fun _ => rnil) 0 r := by
-    rw [ScWords.own_upd ⟨ht, by simp [Mem.goneB]⟩]
+    rw [ScWords.own_upd ⟨ht, by simp [joinedB]⟩]
     funext u
     by_cases h0 : u = 0
     · subst h0; rw [upd_self, upd_self]
@@ -366,7 +366,7 @@ theorem First.facts {G : ThreadId → Phased FG γ₂} (hi : First C G r [] S m)
       unfold ScWords.own
       by_cases hu : u < m.threads.size
       · have := hq.old u (hall u h0 hu)
-        simp [Mem.goneB, this, h0]
+        simp [joinedB, this, h0]
       · simp [hu]
   rwa [e] at ho
 

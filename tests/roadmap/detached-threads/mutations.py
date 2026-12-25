@@ -81,7 +81,7 @@ MODEL_MUTANTS = {
     "handle-while-joined": (THREAD, [("!rec.joined && rec.joiner.isNone && !m", "!rec.joined && !m")],
                             ["detach_while_joined_illegal"]),
     # A circle of joins is not looked for: a deadlock.
-    "join-circle": (THREAD, [(" && !joinCycle m caller", "")], ["circle_illegal"]),
+    "join-circle": (THREAD, [(" &&\n    !joinCycle m caller", "")], ["circle_illegal"]),
     # The end of a block spares the accesses of a thread that the current one spawned and another joined.
     "free-exempts-spawner": ("ZigLean/Mem/Basic.lean", [("r.joiner == some m.current && r.joined && !r.released",
                                                          "r.spawner == m.current && r.joined && !r.released")],
@@ -95,6 +95,9 @@ MODEL_MUTANTS = {
                                         f"{TAKE}  let _ ← groupToken g\n"
                                         "  let t := ((← get).groupTasks g).back?\n")],
                              ["inside_task_awaited_illegal"]),
+    # `main`'s end ends the run: a detached thread takes no turn after it.
+    "main-end-exits": ("ZigLean/Conc/Sched.lean", [("if s.detachedRuns s.mem then", "if false then")],
+                       ["stack_read_after_main", "freed_at_end_illegal"]),
     # `main`'s end asks only for the threads that `main` spawned.
     "leak-by-child": (THREAD, [("m.threads.any fun r => !r.joined", "m.threads.any fun r => r.spawner == 0 && !r.joined")],
                       ["child_leak_illegal"]),

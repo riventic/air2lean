@@ -3392,9 +3392,9 @@ Deletion plan: Delete the 24 `partN_spec` theorems, their `irreducible` attribut
 
 Status: **open**. Requester: lane c07-step2 (C07, 2026-12-25).
 
-Progress: Open. `ForkJoin.Rights` has the rights for programs without a shared word (`wp_spawn_right`, `wp_join_right`, `wp_detach`), and `ScWords` keeps a detached thread's part (`Mem.goneB`).
+Progress: Open. `ForkJoin.Rights` has the rights for programs without a shared word (`wp_spawn_right`, `wp_join_right`, `wp_detach`), and `ScWords` keeps a detached thread's part (`Conc.joinedB`).
 
-Request: Two libraries lack the rights. (1) The lock families (`ZigLean/Sep/Sync/Lock.lean`): `joinedB` counts a detached thread as joined, so the invariant gives it no part from the detach on, and no rule admits a detach. A right in the lock's resource (a handle that a mutex protects) also needs the lock's side of `RightsCov`: the token is then in the rest, and the clock that covers the spawn is the lock's. (2) `ScWords` with words: a client's `R` can order the joins, but the ledger is only in `ForkJoin`. In `ForkJoin` a detached thread spawns nothing (`JoinAt.leaf`), until the run goes on after `main`'s end (C07 step 3).
+Request: Two libraries lack the rights. (1) The lock families (`ZigLean/Sep/Sync/Lock.lean`) keep a detached thread's part (`joinedB`), but no rule admits a detach. A right in the lock's resource (a handle that a mutex protects) also needs the lock's side of `RightsCov`: the token is then in the rest, and the clock that covers the spawn is the lock's. (2) `ScWords` with words: a client's `R` can order the joins, but the ledger is only in `ForkJoin`.
 
 Workaround sites: `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean`
 

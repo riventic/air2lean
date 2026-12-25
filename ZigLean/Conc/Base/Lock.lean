@@ -206,22 +206,29 @@ theorem first_set_address_ne {xs : Array ALoc} {j i : Nat} {old new saved : ALoc
 
 /-! ## Threads: joined, forked -/
 
-/-- Thread `u` was joined (`main` never is). A detached thread is not: it may still run, and nobody
-has its join edge. -/
+/-- **Thread `u` was joined**, so its joiner has its part (`main` never is). A detached thread is not
+(`ThreadRec.released`): nobody has its join edge, and it keeps its part, also after its end. -/
 def joinedB (m : Mem) (u : ThreadId) : Bool :=
   u != 0 && ((m.threads[u]?).map fun r => r.joined && !r.released).getD false
 
 /-! ## Joins that wait: records and circles (C07) -/
 
-/-- A join call changes no `joined` flag. -/
-theorem joinedB_claimed {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec) :
-    joinedB (m.claimed tid rec) = joinedB m := by
+/-- A change of a record that keeps `joined` without `released` joins no thread. -/
+theorem joinedB_set {m : Mem} {u : ThreadId} {rec rec' : ThreadRec} (hr : m.threads[u]? = some rec)
+    (h : (rec'.joined && !rec'.released) = (rec.joined && !rec.released)) :
+    joinedB { m with threads := m.threads.set! u rec' } = joinedB m := by
   funext v
   unfold joinedB
   simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
   split
-  · rename_i e; subst e; rw [hr, ite_eq_left (Array.getElem?_eq_some_iff.mp hr).1]; rfl
+  · rename_i e; subst e
+    rw [hr, ite_eq_left (Array.getElem?_eq_some_iff.mp hr).1]
+    simp only [Option.map_some, Option.getD_some, h]
   · rfl
+
+/-- A join call changes no `joined` flag. -/
+theorem joinedB_claimed {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec) :
+    joinedB (m.claimed tid rec) = joinedB m := joinedB_set hr rfl
 
 /-- A join call adds and removes no thread. -/
 theorem claimed_size {m : Mem} {tid : ThreadId} {rec : ThreadRec} :

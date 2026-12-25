@@ -141,7 +141,7 @@ theorem unled {own : ThreadId → Res} {γ : Nat} (ho : FOwned own (rsum rnil (a
 
 /-- A thread with a token has its part. -/
 theorem of_tok {γ v i : Nat} {g : GRegion} (h : 0 < (ScWords.own G m v).tok γ i g) :
-    (v < m.threads.size ∧ m.goneB v = false) ∧ 0 < (G v).1.tok γ i g := by
+    (v < m.threads.size ∧ joinedB m v = false) ∧ 0 < (G v).1.tok γ i g := by
   unfold ScWords.own at h
   split at h
   · exact ⟨by assumption, h⟩
@@ -150,8 +150,8 @@ theorem of_tok {γ v i : Nat} {g : GRegion} (h : 0 < (ScWords.own G m v).tok γ 
 /-- The rights after a step that moves them to threads that happen after their holders. -/
 theorem rightsOk {γ : Nat} (hk : RightsOk γ (ScWords.own G m) m)
     (hb : ∀ (u : Nat) b, m.born[u]? = some b → m'.born[u]? = some b)
-    (h : ∀ (v i : Nat) g, v < m'.threads.size → m'.goneB v = false → 0 < (G' v).1.tok γ i g →
-      ∃ w : Nat, (w < m.threads.size ∧ m.goneB w = false) ∧ 0 < (G w).1.tok γ i g ∧
+    (h : ∀ (v i : Nat) g, v < m'.threads.size → joinedB m' v = false → 0 < (G' v).1.tok γ i g →
+      ∃ w : Nat, (w < m.threads.size ∧ joinedB m w = false) ∧ 0 < (G w).1.tok γ i g ∧
         VClock.le (m.clocks[w]!) (m'.clocks[v]!) = true) :
     RightsOk γ (ScWords.own G' m') m' :=
   hk.mono hb fun v i g hv _ => by
@@ -184,7 +184,7 @@ theorem ok_of (hi : (forkJoin J.γ J.prom M).Inv G m)
 
 /-- Thread `t`, which runs, exists and has its part. -/
 theorem live_run (hi : (forkJoin J.γ J.prom M).Inv G m) (hy : (G t).2 = .run K ks none a gv) :
-    t < m.threads.size ∧ m.goneB t = false := hi.live ⟨_, _, _, _, _, hy⟩
+    t < m.threads.size ∧ joinedB m t = false := hi.live ⟨_, _, _, _, _, hy⟩
 
 theorem live_of {w : Option (ThreadId × FAssn)} :
     (forkJoin J.γ J.prom M).live (.run K ks w a gv) := ⟨_, _, _, _, _, rfl⟩
@@ -192,7 +192,7 @@ theorem live_of {w : Option (ThreadId × FAssn)} :
 /-- **The invariant after a step of `t`'s own**, which keeps the threads. -/
 theorem kept {r' : Res} (hi : (forkJoin J.γ J.prom M).Inv (upd G t (r, x)) m)
     (hc : ∀ γ, J.γ = some γ → RightsCov γ M (ScWords.own (upd G t (r, x)) m) m)
-    (hbs : m.born.size = m.threads.size) (ht : t < m.threads.size ∧ m.goneB t = false)
+    (hbs : m.born.size = m.threads.size) (ht : t < m.threads.size ∧ joinedB m t = false)
     (hi' : (forkJoin J.γ J.prom M).Inv (upd G t (r', x')) m') (hth : m'.threads = m.threads)
     (hb : m'.born = m.born) (hg : ∀ v : Nat, VClock.le (m.clocks[v]!) (m'.clocks[v]!) = true) :
     (proto C J).inv (upd G t (r', x')) m' := by
@@ -221,7 +221,7 @@ theorem start_rest {γ : Option Nat} (hγ : J.γ = γ)
   subst hγ
   have ht : 0 < m.threads.size := by rw [hth]; decide
   have e : ScWords.own (upd G0 0 (r, .run K [] none a)) m = upd (fun _ => rnil) 0 r := by
-    rw [ScWords.own_upd ⟨ht, by simp [Mem.goneB]⟩]
+    rw [ScWords.own_upd ⟨ht, by simp [joinedB]⟩]
     congr 1; funext u; unfold ScWords.own; split <;> rfl
   refine inv_mk (M := GMap.empty) (inv_iff.mpr ⟨by rw [e]; exact ho, ?_, ?_, ?_⟩) ?_
     (by rw [hb, hth]; rfl)
@@ -294,7 +294,7 @@ theorem held_ledger {γ : Option Nat} {M' : GMap} {r' : Res}
 /-- **A new token** for `u` in `t`'s part. A right needs the spawn of `u` before `t`'s clock (`hb`). -/
 theorem issued {γ : Nat} (hγ : J.γ = some γ)
     (hi : (forkJoin J.γ J.prom M).Inv (upd G t (r, x)) m)
-    (hk : RightsOk γ (ScWords.own (upd G t (r, x)) m) m) (ht : t < m.threads.size ∧ m.goneB t = false)
+    (hk : RightsOk γ (ScWords.own (upd G t (r, x)) m) m) (ht : t < m.threads.size ∧ joinedB m t = false)
     (hM : M u = none) (g : GRegion) (hb : g ≠ JoinRight.doneCode → m.BornLe u t)
     (hR : FJ.Rel J.prom (M.set u (some g)) (upd (fun v => (G v).2) t x) m.threads) :
     (forkJoin J.γ J.prom (M.set u (some g))).Inv (upd G t (rsum r (tokRes γ u g), x)) m ∧
@@ -322,7 +322,7 @@ theorem issued {γ : Nat} (hγ : J.γ = some γ)
 theorem spent {γ : Nat} {g : GRegion} (hγ : J.γ = some γ)
     (hi : (forkJoin J.γ J.prom M).Inv (upd G t (rsum r (tokRes γ u g), x)) m)
     (hk : RightsOk γ (ScWords.own (upd G t (rsum r (tokRes γ u g), x)) m) m)
-    (ht : t < m.threads.size ∧ m.goneB t = false) :
+    (ht : t < m.threads.size ∧ joinedB m t = false) :
     M u = some g ∧ (forkJoin J.γ J.prom (M.set u none)).Inv (upd G t (r, x)) m ∧
       RightsOk γ (ScWords.own (upd G t (r, x)) m) m := by
   obtain ⟨ho, hh, hj, hR⟩ := inv_iff.mp hi
@@ -385,7 +385,7 @@ theorem forked {c : ThreadId} {r₁ r₂ : Res} {x₀ x₁ : FJ} (hi : (forkJoin
       · rw [upd_ne _ _ h'] at htok
         rw [hsz] at hv
         refine ⟨v, ⟨Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hv) (hc ▸ h'), ?_⟩, htok, hcl v⟩
-        rw [Mem.goneB_fork hf] at hgo; exact hgo
+        rw [joinedB_fork (gt := false) hf] at hgo; exact hgo
 
 /-- The spawn's stop, with `t`'s part split. -/
 theorem split_at {G₁ : ThreadId → Res × FJ} {m₁ : Mem} {Pa A B : FAssn}
@@ -504,7 +504,7 @@ theorem waits {G₁ : ThreadId → Res × FJ} {m₁ : Mem} (hi : (proto C J).inv
   obtain ⟨_, hR⟩ := rel hi
   have hy : (fun v => (G₁ v).2) t = .run K ks (some (u, R)) a gv := by simp only [hg]
   obtain ⟨-, s₁, b, hr₁, hsig, hbl⟩ := hR.wait _ _ _ _ _ _ _ hy
-  exact ⟨fun e => by subst e; rw [hR.root] at hr₁; cases hr₁, ⟨s₁, hr₁⟩,
+  exact ⟨fun e => (by subst e; rw [hR.root] at hr₁; cases hr₁), ⟨s₁, hr₁⟩,
     FJ.rank_lt ⟨_, _, _, _, by rw [hy]; rfl, hsig, hbl⟩ (hR.lt t (by rw [hg]; nofun)),
     joinValid_of hr₁ rfl rfl rfl (hR.noCycle t)⟩
 
@@ -543,8 +543,8 @@ theorem waited {G₁ : ThreadId → Res × FJ} {m₁ : Mem} {Pa : FAssn} (hut : 
   rw [hg] at hdj hi'
   refine ⟨_, M, ⟨r, _, hdj, rfl, hp, hr'⟩, hc', hMu, hi', fun γ hγ => ?_, by rw [hbn, hb, hsz], ?_⟩
   · refine rightsOk (ok_of hi₁ hcov γ hγ) (fun _ _ h => hbn ▸ h) fun v i g hv hgo htok => ?_
-    have hgu : m₁.goneB u = false := by simp [Mem.goneB, hr₁]
-    rw [Mem.goneB_join (m := m₁) hu0 hr₁ rfl hjn] at hgo
+    have hgu : joinedB m₁ u = false := by simp [joinedB, hr₁]
+    rw [joinedB_join (m := m₁) hu0 hjn] at hgo
     have hvu : v ≠ u := fun e => by rw [ite_eq_left e] at hgo; cases hgo
     rw [ite_eq_right hvu] at hgo
     by_cases e : v = t
@@ -600,7 +600,7 @@ theorem claimed_inv {s₀ : ThreadId} {x' : FJ} (hi : (forkJoin J.γ J.prom M).I
     (by simpa [Mem.claimed] using hb)
   refine rightsOk (hk γ hγ) (fun _ _ h => h) fun v i g hv hgo htok => ⟨v, ⟨?_, ?_⟩, ?_, VClock.le_refl _⟩
   · simpa [Mem.claimed] using hv
-  · rw [← Mem.goneB_set (rec' := { spawner := s₀, joined := false, joiner := some m.current }) hr rfl]
+  · rw [← joinedB_set (rec' := { spawner := s₀, joined := false, joiner := some m.current }) hr rfl]
     exact hgo
   · by_cases e : v = m.current
     · subst e; rw [upd_self] at htok ⊢; exact htok
@@ -646,7 +646,7 @@ theorem use_right {γ k : Nat} (hγ : J.γ = some γ)
       M u = some (JoinRight.code k) ∧ m.threads[u]? = some { spawner := s₀, joined := false } ∧
       m.BornLe u t ∧ (forkJoin J.γ J.prom (M.set u none)).Inv (upd G t (r, .run K ks none a gv)) m ∧
       RightsOk γ (ScWords.own (upd G t (r, .run K ks none a gv)) m) m ∧
-      m.born.size = m.threads.size ∧ t < m.threads.size ∧ m.goneB t = false := by
+      m.born.size = m.threads.size ∧ t < m.threads.size ∧ joinedB m t = false := by
   obtain ⟨M, hi, hcov, hb⟩ := hi
   have ht := live_run hi (by rw [upd_self])
   have hR := (inv_iff.mp hi).2.2.2
@@ -735,13 +735,13 @@ theorem wp_detach {γ k : Nat} {Pa A : FAssn}
     by_cases e : i = u
     · subst e; exact .inl (GMap.set_same ..)
     · exact .inr (by rw [GMap.set_ne _ _ e, GMap.set_ne _ _ e])
-  have hgo := Mem.goneB_set (rec' := { spawner := s₀, joined := true, released := true }) hr rfl
+  have hgo := joinedB_set (rec' := { spawner := s₀, joined := true, released := true }) hr rfl
   have hi₁ := hi'.setRec (x' := FJ.run K ks none a gv) hr
     (rec' := { spawner := s₀, joined := true, released := true }) (by rfl) (.inr rfl)
     fun _ _ => hd.mono hsub
   have ht' : t < (m.threads.set! u { spawner := s₀, joined := true, released := true }).size ∧
-      ({ m with threads := m.threads.set! u { spawner := s₀, joined := true, released := true } } :
-        Mem).goneB t = false := ⟨by simpa using ht.1, by rw [hgo]; exact ht.2⟩
+      joinedB { m with threads := m.threads.set! u { spawner := s₀, joined := true, released := true } } t =
+        false := ⟨by simpa using ht.1, by rw [hgo]; exact ht.2⟩
   have hok₁ := rightsOk (G' := upd G t (r₁, .run K ks none a gv))
     (m' := { m with threads := m.threads.set! u { spawner := s₀, joined := true, released := true } })
     hok (fun _ _ h => h) fun v i g hv hg htok =>
@@ -764,7 +764,7 @@ theorem dones_mem {γ : Nat} : ∀ {gv : List ThreadId} {r : Res}, dones (some �
     · have := dones_mem h2 u hu; omega
 
 /-- **The receipts of the rights that `t` gave away**: their threads are joined or detached. -/
-theorem dones_done (hi : (forkJoin J.γ J.prom M).Inv G m) (ht : t < m.threads.size ∧ m.goneB t = false)
+theorem dones_done (hi : (forkJoin J.γ J.prom M).Inv G m) (ht : t < m.threads.size ∧ joinedB m t = false)
     {P : FAssn} (hd : (P ⋆ dones J.γ gv) (G t).1) : ∀ u ∈ gv, M u = some JoinRight.doneCode := by
   obtain ⟨r₁, r₂, -, he, -, h2⟩ := hd
   have ho := (inv_iff.mp hi).1
@@ -782,7 +782,7 @@ theorem dones_done (hi : (forkJoin J.γ J.prom M).Inv G m) (ht : t < m.threads.s
     have := dones_mem h2 u hu; omega
 
 /-- A thread drops its receipts. -/
-theorem drop_dones {y : FJ} (hy : ∃ K a, y = .fin K a) (ht : t < m.threads.size ∧ m.goneB t = false) :
+theorem drop_dones {y : FJ} (hy : ∃ K a, y = .fin K a) (ht : t < m.threads.size ∧ joinedB m t = false) :
     ∀ {gv : List ThreadId} {r : Res} {P : FAssn}, (P ⋆ dones J.γ gv) r →
       (proto C J).inv (upd G t (r, y)) m → ∃ r', P r' ∧ (proto C J).inv (upd G t (r', y)) m
   | [], r, P, hd, hi => ⟨r, sep_emp.mp (by unfold dones at hd; exact hd), hi⟩
@@ -843,7 +843,7 @@ theorem KidPost.fin {d : Nat} {v : Unit} (h : KidPost C J t K a v G m d) :
     ∃ r, K r ∧ (proto C J).inv (upd G t (r, .fin K a)) m := by
   obtain ⟨r₀, gv, _, hi₀, hp, hu⟩ := h
   obtain ⟨r', hq, hi'⟩ := eupd hi₀ hp hu
-  have ht : t < m.threads.size ∧ m.goneB t = false :=
+  have ht : t < m.threads.size ∧ joinedB m t = false :=
     let ⟨_, hi', _⟩ := hi'; live_run hi' (by rw [upd_self])
   exact drop_dones ⟨K, a, rfl⟩ ht hq (ended hi' hq (.inr rfl))
 

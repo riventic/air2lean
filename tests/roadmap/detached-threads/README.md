@@ -10,13 +10,14 @@
 
 Model (`ZigLean/Conc/Detach.lean`, premises STD-03 and THR-10): `Thread.detach` is the hand
 model `Zig.detachC` (versions and targets below). It consumes the handle (`joined`)
-without a happens-before edge (`released`); `main`'s end ends the run, as the process exit does.
+without a happens-before edge (`released`). After `main`'s end the detached threads run on until the
+process exits (`Sched.tail`): an error in such a turn is an error of the run.
 
 | Acceptance | Evidence |
 |---|---|
 | A detached thread runs on its own; `main` may end without joining it | `detachGlobal_safe` / `detachGlobal_result` (`Detached/Global.lean`): on the translated code, for every placement, schedule and fuel, no run errs, and a run that ends returns 7 with the worker's handle consumed. `main` hands `slot` to the worker at the spawn (`FOwned.fork`); the worker keeps it. |
-| A detached thread cannot retain freed stack data | `stack_read_after_exit` (`Detached/Witness.lean`): a caller of `detachStack` that goes on lets the reader run after the frame exit, and the read of the dead block is `.illegal`; `stack_main_ends_first`: when `main` ends first the run ends. The race with the frame exit itself: `stack_read_before_exit` (`Runtime.lean`, hand-written; the translated `detachStack` has no stop between the spawn and the frame exit). |
-| The detach spends the right to join | `detachGlobal_every` (`Detached/Rights.lean`): the same program by the general rules of `ZigLean/Sep/Sync/ForkJoin.lean`, without a protocol of its own. The worker keeps its part for ever. |
+| A detached thread cannot retain freed stack data | `stack_read_after_exit` (`Detached/Witness.lean`): a caller of `detachStack` that goes on lets the reader run after the frame exit, and the read of the dead block is `.illegal`; `stack_read_after_main`: also when `main` ended before it; `stack_main_ends_first`: only the process exit prevents it. `freed_at_end_illegal` (`Runtime.lean`): an access that a detached thread can make only after `main`'s end is found. The race with the frame exit itself: `stack_read_before_exit` (`Runtime.lean`, hand-written; the translated `detachStack` has no stop between the spawn and the frame exit). |
+| The detach spends the right to join | `detachGlobal_every` (`Detached/Rights.lean`): the same program by the general rules of `ZigLean/Sep/Sync/ForkJoin.lean`, without a protocol of its own. The worker keeps its part for ever, also after `main`'s end. |
 | A detached handle cannot be joined | `join_after_detach_illegal` (`Detached/Witness.lean`): the translated join of a detached handle is `.illegal`. `joinAfterDetach_rejected` (`Detached/Rights.lean`): the rules have no walk of it. |
 | A joined thread's stack is gone | `joined_stack_illegal` (`Runtime.lean`): `main` joins a worker and reads the worker's local through a published address, `.illegal` on every schedule. |
 | A detached thread's accesses stay concurrent with `main`'s | `global_read_races` (`Detached/Witness.lean`): a read of `slot` by `main` after the worker wrote it is a race, `.illegal`. Before the fix of `Mem.solo` this ran without error ([audit note](../../../docs/architecture-audit/2026-12-08-detached-solo-race.md)). |

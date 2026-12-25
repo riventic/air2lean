@@ -2277,6 +2277,10 @@
         },
         {
           "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem freed_at_end_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
           "anchor": "theorem child_leak_illegal"
         },
         {
@@ -2361,6 +2365,12 @@
           "path": "tests/roadmap/detached-threads/mutations.py",
           "category": "invariant-transfer",
           "anchor": "\"group-second-awaiter\": ("
+        },
+        {
+          "name": "main-end-exits",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"main-end-exits\": ("
         },
         {
           "name": "leak-by-child",
