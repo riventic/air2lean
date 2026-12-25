@@ -152,7 +152,8 @@ variable (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Na
 include henv
 
 /-- **`threadedHandoff` gives 7 under every schedule** (every oracle `o`, every `fuel`), from the
-program's start memory, whether or not its waits are canceled. -/
+program's start memory. No request is ever pending at `main`, which `Io.Threaded` did not start
+(`IoFutexImpl.Pending`). -/
 theorem threadedHandoff_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o (iothreaded_threadedHandoff all) (mem0 σ)).run =
       some (.ok (v, m))) : v = .ok 7 := by
