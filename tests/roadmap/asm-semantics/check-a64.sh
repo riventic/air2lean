@@ -42,15 +42,28 @@ if [ ${#zigs[@]} = 0 ]; then
 fi
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-asm-a64.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-build() {  # build PROBE TARGET CPU OUT
+build() {  # build PROBE TARGET CPU OUT [FLAG...]
   "$zig" build-exe "$work/$1.zig" -target "$2" -mcpu="$3" -OReleaseSafe -fllvm \
-    --cache-dir "$work/cache" -femit-bin="$4"
+    --cache-dir "$work/cache" -femit-bin="$4" "${@:5}"
 }
+run() {  # run TARGET BINARY FILE: the output is appended to FILE
+  if [ "$1" = aarch64-linux-musl ] && [ "$(uname -s)" = Darwin ]; then
+    docker run --rm --platform linux/arm64 -v "$work":/w:ro alpine:3 "/w/$2" 2>> "$work/$3"
+  else
+    "$work/$2" 2>> "$work/$3"
+  fi
+}
+"${lean_cmd[@]}" --run "$dir/A64Probe.lean" env-emit > "$work/env.zig"
 for target in $targets; do
   checked=
+  os=$(echo "$target" | cut -d- -f2)
   for zig in "${zigs[@]}"; do
     version=$("$zig" version)
     first=1
+    build env "$target" generic "$work/env-$target" -lc
+    : > "$work/env.txt"
+    run "$target" "env-$target" env.txt
+    "${lean_cmd[@]}" --run "$dir/A64Probe.lean" env-check "$os" "$work/env.txt"
     for operands in pinned mixed; do
       probe=probe-$version-$operands
       : > "$work/$probe.txt"
@@ -61,11 +74,7 @@ for target in $targets; do
           "${lean_cmd[@]}" --run "$dir/A64Probe.lean" emit "$version" "$operands" "$group" > "$work/$probe-$group.zig"
         exe=$probe-$group-$target
         build "$probe-$group" "$target" "$cpu" "$work/$exe"
-        if [ "$target" = aarch64-linux-musl ] && [ "$(uname -s)" = Darwin ]; then
-          docker run --rm --platform linux/arm64 -v "$work":/w:ro alpine:3 "/w/$exe" 2>> "$work/$probe.txt"
-        else
-          "$work/$exe" 2>> "$work/$probe.txt"
-        fi
+        run "$target" "$exe" "$probe.txt"
       done
       # One output is checked against the model, every other must be the same.
       if [ -z "$checked" ]; then
@@ -89,7 +98,8 @@ done
 python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Decode.lean" \
   flags-undeclared-unchecked flags-undefined-unchecked reserved-unchecked bare-narrow-unchecked \
   stack-pointer-unchecked semicolon-unchecked architecture-unchecked field-source-unchecked \
-  insert-old-unchecked conditional-flags-unchecked checksum-data-size-unchecked
+  insert-old-unchecked conditional-flags-unchecked checksum-data-size-unchecked \
+  env-system-unchecked env-register-unchecked env-mixed-unchecked env-output-unchecked
 python3 -B scripts/mutation_kill_log.py --check "$dir/check-a64.sh" "$dir/A64Probe.lean" \
   sub-borrow w-upper-kept sxtw-unsigned condition-inverted rev32-whole logic-flags-kept \
   shift-not-reduced div-zero-ones sbfm-unsigned bfm-clears extr-swapped ccmp-flags-kept \

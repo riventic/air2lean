@@ -362,12 +362,74 @@ def asmIsaEntry? (arch source : String) (outputs inputs : Array AsmOperand)
     reason := "every instruction and operand is one of the instruction model"
     reviewerNote := "derived (Air2Lean/AsmIsa.lean asmIsaEntry?), not a reviewed entry" }
 
+/-! ## aarch64 environment reads
+
+`mrs %[x], REG` of a reviewed register (`asmA64EnvRegs`) is an environment read (ASM-05), as `rdtsc` is
+on x86_64: every output is a fresh oracle value, never a value of the instruction model and never a
+constant. -/
+
+/-- The registers that a block of environment reads reads: only `mrs` into the block's outputs, and
+hints (`a64Hint?`); no input; every output a register of its own that some `mrs` writes. -/
+def asmEnvBlock (arch source : String) (outputs inputs : Array AsmOperand) (clobbers : List String) :
+    Except AsmIsaError (List AsmEnvReg) := do
+  unless asmTargetArch arch == "aarch64" do
+    throw (.uncovered "an environment read by system register is an aarch64 block")
+  let stmts ← (asmTemplateStmts arch source).mapError .uncovered
+  if source.contains ';' then
+    throw (.uncovered "a template with ';' (write one instruction per line)")
+  let names := (outputs ++ inputs).map (·.name)
+  let widths := outputs.map fun _ => Width.w64
+  let locs ← asmIsaLocsOf a64Pin? outputs #[] widths
+  if !inputs.isEmpty || outputs.any (·.isReadWrite) then
+    throw (.uncovered "an environment read with an input")
+  unless distinct locs.toList && !clobbers.contains "memory" &&
+      clobbers.all (fun c => !(a64Reg? c).any fun r => locs.contains (.reg r)) do
+    throw (.violation "an output's register is another output's or a clobber, or the block clobbers \
+      \"memory\"")
+  let mut regs : List AsmEnvReg := []
+  let mut written : List (Loc A64.Reg) := []
+  for stmt in stmts do
+    if (← a64Hint? stmt).isSome then continue
+    let ("mrs", [out, name]) := (stmt.mnemonic, stmt.operands)
+      | throw (.uncovered s!"'{stmt.mnemonic}' in a block of environment reads (only 'mrs' and hints)")
+    let some reg := asmA64EnvRegs.find? (·.name == name.toLower)
+      | throw (.uncovered s!"'mrs' of the system register '{name}'")
+    match out.startsWith "%[", ← a64Arg names locs widths out with
+    | true, .reg (.loc l) .x =>
+      if l.isMem then throw (.uncovered s!"operand '{out}' is a memory operand")
+      written := l :: written
+    | _, _ => throw (.uncovered s!"'mrs {out}, {name}' writes no output of the block")
+    regs := regs ++ [reg]
+  if regs.isEmpty then throw (.uncovered "no 'mrs' in the block")
+  unless locs.all written.contains do throw (.violation "an output is not written by the block")
+  return regs
+
+/-- The derived entry of a block of environment reads. -/
+def asmEnvEntry? (arch source : String) (outputs inputs : Array AsmOperand) (clobbers : List String) :
+    Option AsmAllowEntry := do
+  let regs ← (asmEnvBlock arch source outputs inputs clobbers).toOption
+  return {
+    template := source
+    constraints := (outputs.map (·.constraint)).toList
+    clobbers
+    target := asmTargetArch arch
+    semantics := .envRead
+    fault := .never
+    os := ["linux", "macos"].filter fun os => regs.all (·.os.contains os)
+    reason := "; ".intercalate (regs.map fun r => s!"{r.name}: {r.reason}")
+    reviewerNote := "derived from the reviewed registers asmA64EnvRegs" }
+
 /-- Why a block without an entry has none, on an architecture whose model accepts blocks by
 itself; empty elsewhere. -/
 def asmIsaNoEntryNote (arch source : String) (outputs inputs : Array AsmOperand) : String :=
   if (AsmIsaArch.of? arch).any (!·.model.reviewed) then
     match asmIsaCovers arch source outputs inputs with
-    | .error e => s!"; it is {e.message}"
+    | .error e =>
+      let env := match asmEnvBlock arch source outputs inputs [] with
+        | .error e => if (source.splitOn "mrs").length > 1 then s!"; as an environment read it is \
+            {e.message}" else ""
+        | .ok _ => ""
+      s!"; it is {e.message}{env}"
     | .ok _ => ""
   else ""
 

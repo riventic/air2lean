@@ -449,7 +449,7 @@ to 0.17.1 give the same result).
   flags on every input. The self-hosted aarch64 backend is not probed: no row. -/
 def asmBackendTable : List AsmBackendRow := [
   { arch := .aarch64, backend := "stage2_llvm", mode := .has,
-    stems := asmIsaA64Mnemonics,
+    stems := "mrs" :: asmIsaA64Mnemonics,
     widths := [.w32, .w64], suffix := [false],
     each := [.reg, .pin, .lit, .clob, .imm, .zero, .modifier, .sys] },
   { backend := "stage2_llvm", mode := .has, stems := ["stos", "movs"], suffix := [true], kinds := [[]] },
@@ -665,5 +665,18 @@ def checkAsmIsaBackend (dialect : Option Dialect) (source : String)
         assemble-and-disassemble probe shows that this backend encodes it as the instruction \
         the model decodes (Air2Lean/AsmBackends.lean, \
         tests/roadmap/asm-semantics/check-assembler.py)"
+
+/-- The rule for an environment read whose entry names systems (`AsmAllowEntry.os`; aarch64 `mrs`):
+the program's system must be one of them, since the read traps elsewhere, and its backend one that
+assembles `mrs`. -/
+def checkAsmEnvRead (dialect : Option Dialect) (entry : AsmAllowEntry) : Except String Unit := do
+  if entry.semantics != .envRead || entry.target != "aarch64" then return
+  let some d := dialect | throw "an environment read without a known target"
+  unless entry.os.contains d.os do
+    throw s!"the target system '{d.os}' is not one on which a program can read every register of the \
+      block ({entry.os}): the read traps or is not known there (Air2Lean/AsmAllowlist.lean asmA64EnvRegs)"
+  let shape : AsmIsaShape := { stem := "mrs", width := .w64, suffix := false, kinds := [.reg, .sys] }
+  unless asmIsaQualified d.version d.backend .has shape .aarch64 do
+    throw s!"'mrs' is not qualified for the backend '{d.backend}' of Zig {d.version}"
 
 end Air2Lean
