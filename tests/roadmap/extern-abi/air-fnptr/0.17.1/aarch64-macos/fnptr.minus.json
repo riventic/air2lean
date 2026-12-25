@@ -101,7 +101,7 @@
  "src": {
   "file": "fnptr.zig",
   "module": "fnptr",
-  "decl_line": 113
+  "decl_line": 136
  },
  "params": [
   0

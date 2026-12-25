@@ -453,6 +453,9 @@ NON_COMPILER_AIR = {
     'tests/roadmap/union-bases/air-reject': 'compiler AIR of rejected union-member bases (test_cli.py, exports.json); not tag evidence',
     'tests/roadmap/opaque-pointers/air-reject': 'compiler AIR of rejected opaque-type uses (check.sh, exports.json); not tag evidence',
     'tests/roadmap/extern-abi/air-reject': 'compiler AIR of extern calls the C-ABI conversion leaves rejected (test_cli.py, exports.json); not tag evidence',
+    'tests/roadmap/extern-abi/air-fnptr-reject': 'compiler AIR of function pointers the C-ABI conversion leaves rejected (test_cli.py, exports.json); not tag evidence',
+    'tests/roadmap/extern-abi/air-fnptr/{version}/wasm32-wasi':
+        'wasm32 compiler export: evidence for the converted function pointers of the 32-bit profile only (check.sh), not this inventory',
     'tests/roadmap/fuzz': 'fuzzer-mutated AIR regressions',
     'tests/roadmap/models': 'synthetic model-boundary inputs',
     'tests/roadmap/profiles': 'synthetic profile inputs',

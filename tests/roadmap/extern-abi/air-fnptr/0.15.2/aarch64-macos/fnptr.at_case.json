@@ -98,7 +98,7 @@
  "src": {
   "file": "fnptr.zig",
   "module": "fnptr",
-  "decl_line": 59
+  "decl_line": 73
  },
  "params": [
   0
@@ -224,13 +224,102 @@
    "id": 11,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 4,
-   "column": 29
+   "line": 5,
+   "column": 18
   },
   {
    "id": 12,
-   "tag": "bitcast",
+   "tag": "block",
    "ty": 7,
+   "body": [
+    {
+     "id": 13,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 5,
+     "column": 23
+    },
+    {
+     "id": 14,
+     "tag": "bitcast",
+     "ty": 8,
+     "args": [
+      {
+       "inst": 0
+      }
+     ]
+    },
+    {
+     "id": 15,
+     "tag": "cmp_lt",
+     "ty": 9,
+     "args": [
+      {
+       "inst": 14
+      },
+      {
+       "ty": 8,
+       "val": "8"
+      }
+     ]
+    },
+    {
+     "id": 18,
+     "tag": "cond_br",
+     "ty": 10,
+     "args": [
+      {
+       "inst": 15
+      }
+     ],
+     "then": [
+      {
+       "id": 16,
+       "tag": "br",
+       "ty": 10,
+       "target": 12,
+       "args": [
+        {
+         "ty": 7,
+         "ptr": {
+          "global": 0,
+          "off": 0
+         }
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 17,
+       "tag": "br",
+       "ty": 10,
+       "target": 12,
+       "args": [
+        {
+         "ty": 7,
+         "ptr": {
+          "global": 1,
+          "off": 0
+         }
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 5,
+   "column": 56
+  },
+  {
+   "id": 20,
+   "tag": "bitcast",
+   "ty": 11,
    "args": [
     {
      "inst": 2
@@ -238,7 +327,7 @@
    ]
   },
   {
-   "id": 13,
+   "id": 21,
    "tag": "bit_and",
    "ty": 0,
    "args": [
@@ -252,51 +341,47 @@
    ]
   },
   {
-   "id": 14,
+   "id": 22,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 4,
+   "line": 5,
    "column": 18
   },
   {
-   "id": 15,
+   "id": 23,
    "tag": "call",
    "ty": 1,
    "callee": {
-    "ty": 8,
+    "ty": 12,
     "extern": "lib_at",
     "noreturn": false
    },
    "args": [
     {
-     "ty": 9,
-     "ptr": {
-      "global": 0,
-      "off": 0
-     }
-    },
-    {
      "inst": 12
     },
     {
-     "inst": 13
+     "inst": 20
+    },
+    {
+     "inst": 21
     }
    ]
   },
   {
-   "id": 16,
+   "id": 24,
    "tag": "dbg_stmt",
    "ty": 2,
-   "line": 4,
+   "line": 5,
    "column": 5
   },
   {
-   "id": 17,
+   "id": 25,
    "tag": "ret_safe",
    "ty": 10,
    "args": [
     {
-     "inst": 15
+     "inst": 23
     }
    ]
   }
@@ -307,8 +392,8 @@
    "library": null,
    "cc": "aarch64_aapcs_darwin",
    "params": [
-    9,
     7,
+    11,
     0
    ],
    "ret": 1,
@@ -319,13 +404,27 @@
   {
    "name": "fnptr.aligned",
    "module": "root",
-   "ty": 11,
+   "ty": 13,
    "const": true,
    "threadlocal": false,
    "extern": false,
    "init": {
-    "ty": 11,
+    "ty": 13,
     "func": "fnptr.aligned",
+    "module": "root",
+    "noreturn": false
+   }
+  },
+  {
+   "name": "fnptr.address",
+   "module": "root",
+   "ty": 13,
+   "const": true,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 13,
+    "func": "fnptr.address",
     "module": "root",
     "noreturn": false
    }
@@ -396,9 +495,37 @@
   },
   {
    "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 13,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "ptr",
    "size": "many",
    "const": true,
-   "child": 12,
+   "child": 14,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -411,22 +538,6 @@
   {
    "k": "other",
    "name": "fn (*const fn (*align(4) const u8) callconv(.c) c_int, [*]const u8, usize) callconv(.c) c_int"
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 11,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "noreturn"
   },
   {
    "k": "other",

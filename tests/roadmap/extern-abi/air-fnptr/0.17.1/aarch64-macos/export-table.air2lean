@@ -59,6 +59,16 @@
    }
   },
   {
+   "name": "lib_drop",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "fnptr_lib.lib_drop",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
    "name": "lib_pick",
    "linkage": "strong",
    "visibility": "default",

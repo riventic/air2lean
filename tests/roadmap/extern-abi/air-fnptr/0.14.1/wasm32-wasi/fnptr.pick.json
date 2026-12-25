@@ -40,7 +40,7 @@
  "src": {
   "file": "fnptr.zig",
   "module": "fnptr",
-  "decl_line": 77
+  "decl_line": 98
  },
  "params": [
   0

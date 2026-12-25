@@ -23,8 +23,11 @@ private def illegal {α : Type} (m : Zig.MemM α) : Bool :=
 -- Two functions of one type: each address runs its own function.
 #guard ok (Fnptr.apply_case 0#32) 11#32
 #guard ok (Fnptr.apply_case 1#32) 22#32
--- Null into the function's non-optional parameter; a null function.
+#guard ok (Fnptr.apply_case 4#32) 5#32
+-- Null into the function's non-optional parameter, also where the function ignores it; a null
+-- function.
 #guard illegal (Fnptr.apply_case 2#32)
+#guard illegal (Fnptr.apply_case 5#32)
 #guard illegal (Fnptr.apply_case 3#32)
 -- A function of another type through the same call: its `[*c]` parameter admits null.
 #guard ok (Fnptr.other_case 0#32) 13#32
@@ -32,11 +35,17 @@ private def illegal {α : Type} (m : Zig.MemM α) : Bool :=
 -- The function's `align(4)` parameter.
 #guard ok (Fnptr.at_case 0) 7#32
 #guard ok (Fnptr.at_case 4) 19#32
-#guard [1, 2, 3, 5, 6, 7].all fun off => illegal (Fnptr.at_case off)
+#guard ok (Fnptr.at_case 8) 3#32
+#guard ok (Fnptr.at_case 12) 3#32
+-- (from 8 on, the function ignores it)
+#guard [1, 2, 3, 5, 6, 7, 9, 10, 11, 13, 14, 15].all fun off => illegal (Fnptr.at_case off)
 -- The function's `?*const u8` result taken as `*const u8`.
 #guard ok (Fnptr.pick_case 0#32) 7#8
 #guard ok (Fnptr.pick_case 7#32) 31#8
 #guard illegal (Fnptr.pick_case 8#32)
+-- The definition ignores the result.
+#guard ok (Fnptr.pick_case 16#32) 1#8
+#guard illegal (Fnptr.pick_case 24#32)
 -- A function pointer passed to a converted function pointer.
 #guard ok (Fnptr.nest_case 0#32) 50#32
 #guard illegal (Fnptr.nest_case 1#32)

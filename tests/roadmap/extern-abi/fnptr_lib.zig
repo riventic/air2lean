@@ -17,6 +17,12 @@ export fn lib_pick(f: *const fn (c_int) callconv(.c) *const u8, k: c_int) u8 {
     return f(k).*;
 }
 
+/// Takes the result and does not read it.
+export fn lib_drop(f: *const fn (c_int) callconv(.c) *const u8, k: c_int) u8 {
+    _ = f(k);
+    return 1;
+}
+
 fn half(p: *const u16) callconv(.c) c_int {
     return p.* / 2;
 }

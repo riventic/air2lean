@@ -2,7 +2,8 @@
 //! (docs/c-frontend.md §C-ABI conversion). The definitions are in `fnptr_lib.zig`; every
 //! declaration here types a function pointer, its parameters or its result differently. Case `k`
 //! selects one call; "illegal" marks the calls that pass a value which the type of the function
-//! that takes it does not admit (Fnptr.lean).
+//! that takes it does not admit (Fnptr/Eval.lean, Fnptr/Text.lean). A function that
+//! ignores its parameter shows that the conversion itself rejects the value.
 
 comptime {
     _ = @import("fnptr_lib.zig");
@@ -12,6 +13,7 @@ extern fn lib_apply(f: ?*const fn (*const u8) callconv(.c) c_int, p: [*c]const u
 extern fn lib_at(f: *const fn (*align(4) const u8) callconv(.c) c_int, base: [*]const u8, off: usize) c_int;
 extern fn lib_text(f: ?*const fn ([*:0]const u8) callconv(.c) usize, s: [*]const u8) usize;
 extern fn lib_pick(f: *const fn (c_int) callconv(.c) ?*const u8, k: c_int) u8;
+extern fn lib_drop(f: *const fn (c_int) callconv(.c) ?*const u8, k: c_int) u8;
 extern fn lib_nest(f: *const fn (?*const fn (?*const u16) callconv(.c) c_int) callconv(.c) c_int) c_int;
 extern fn lib_get() ?*const fn (?*const u32) callconv(.c) u32;
 extern fn lib_same(f: ?*const fn (?*const i8) callconv(.c) i8) ?*const fn (?*const i8) callconv(.c) i8;
@@ -36,13 +38,20 @@ fn orZero(p: [*c]const u8) callconv(.c) c_int {
     return if (p == null) 0 else p.*;
 }
 
-/// The definition's parameter is `?*const u8`, `one`'s and `two`'s is `*const u8`.
+fn ignored(p: *const u8) callconv(.c) c_int {
+    _ = p;
+    return 5;
+}
+
+/// The definition's parameter is `?*const u8`, that of `one`, `two` and `ignored` is `*const u8`.
 pub export fn apply_case(k: u32) c_int {
     return switch (k) {
         0 => lib_apply(&one, &bytes[1]), // 11
         1 => lib_apply(&two, &bytes[1]), // 22
         2 => lib_apply(&one, null), // illegal: null into `one`'s parameter
-        else => lib_apply(null, &bytes[1]), // illegal: a null function
+        3 => lib_apply(null, &bytes[1]), // illegal: a null function
+        4 => lib_apply(&ignored, &bytes[1]), // 5
+        else => lib_apply(&ignored, null), // illegal, although `ignored` does not read it
     };
 }
 
@@ -55,11 +64,17 @@ fn aligned(p: *align(4) const u8) callconv(.c) c_int {
     return p.*;
 }
 
-/// The definition passes `*const anyopaque`, `aligned` takes `*align(4) const u8`.
+fn address(p: *align(4) const u8) callconv(.c) c_int {
+    _ = p;
+    return 3;
+}
+
+/// The definition passes `*const anyopaque`, `aligned` and `address` take `*align(4) const u8`.
 pub export fn at_case(off: usize) c_int {
     var words = [2]u32{ 0x01010107, 0x01010113 };
     words[1] +%= 0; // a stack block, aligned to 4
-    return lib_at(&aligned, @ptrCast(&words), off & 7); // 0: 7, 4: 19, else illegal: misaligned
+    // 0: 7, 4: 19, 8 and 12: 3, else illegal: misaligned
+    return lib_at(if (off < 8) &aligned else &address, @ptrCast(&words), off & 7);
 }
 
 fn length(s: [*:0]const u8) callconv(.c) usize {
@@ -68,19 +83,27 @@ fn length(s: [*:0]const u8) callconv(.c) usize {
     return n;
 }
 
-/// The definition passes `[*]const u8`, `length` takes `[*:0]const u8`.
+fn untouched(s: [*:0]const u8) callconv(.c) usize {
+    _ = s;
+    return 4;
+}
+
+/// The definition passes `[*]const u8`, `length` and `untouched` take `[*:0]const u8`.
 pub export fn text_case(k: u32) usize {
     const closed = [4]u8{ 'a', 'b', 'c', 0 };
-    return lib_text(&length, if (k == 0) &closed else &bytes); // 3, illegal: no sentinel
+    // 0: 3, 2: 4, 1 and 3 illegal: no sentinel
+    return lib_text(if (k < 2) &length else &untouched, if (k & 1 == 0) &closed else &bytes);
 }
 
 fn pick(k: c_int) callconv(.c) ?*const u8 {
     return if (k < 8) &bytes[@intCast(k & 7)] else null;
 }
 
-/// `pick` returns `?*const u8`, the definition takes the result as `*const u8`.
+/// `pick` returns `?*const u8`, the definitions take the result as `*const u8` (`lib_drop` does
+/// not read it).
 pub export fn pick_case(k: u32) u8 {
-    return lib_pick(&pick, @intCast(k & 15)); // bytes[k], k >= 8 illegal: a null result
+    // k < 8: bytes[k], 16 <= k < 24: 1, else illegal: a null result
+    return if (k < 16) lib_pick(&pick, @intCast(k)) else lib_drop(&pick, @intCast(k & 15));
 }
 
 const halves = [2]u16{ 40, 60 };

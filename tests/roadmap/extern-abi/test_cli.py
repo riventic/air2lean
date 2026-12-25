@@ -11,8 +11,29 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 AIR = HERE / "air" / "0.17.1"
+ORDER = HERE / "air-order" / "0.17.1"
 REJECTED = HERE / "air-reject" / "0.17.1"
+FNPTR_REJECTED = HERE / "air-fnptr-reject" / "0.17.1"
 FLAGS = ("--allocator-model", "translated", "--assume-weak-exports")
+
+# function of fnptr_reject.zig -> parts of its CALLEE_EXTERN_UNBOUND message
+FNPTR_REJECTS = {
+    # Two function types that no pointer conversion relates.
+    "variadic": ["the source function type 'fn (c_int, ...) callconv(.c) c_int' is variadic"],
+    "convention": ["the target function type 'fn (c_short) callconv(.{ .x86_64_win = ",
+                   "does not have the C calling convention"],
+    "noalias_param": ["has a `noalias` parameter"],
+    "alignment": ["the target type asserts the function alignment 16 and the source type only 1"],
+    "data": ["one is a function pointer and the other a data pointer"],
+    # A call through the converted pointer whose values the pointer rules do not cover.
+    "width": ["converts the function pointer of its parameter 0", "can reach 'fnptr_reject.wide'",
+              "in its parameter 0 type", "is not a pointer"],
+    "count": ["can reach 'fnptr_reject.single'", "in its parameter count"],
+    "result": ["can reach 'fnptr_reject.nothing'", "in its result type", "is not a pointer"],
+    "structs": ["can reach 'fnptr_reject.sum'", "in its parameter 0 type", "is not a pointer"],
+    "nested": ["converts the function pointer of the parameter 0 of 'fnptr_reject.nest'",
+               "can reach 'fnptr_reject.Definitions.small'", "is not a pointer"],
+}
 
 
 def stage(tmp, source, edits=None):
@@ -104,13 +125,27 @@ def main(exe):
         rejects(exe, stage(tmp, AIR, {"abi.cmp_case": wider_result}),
                 "in its result type, which the C-ABI conversion does not cover", tmp)
 
-        # The pairs the conversion leaves rejected (rejected.c): a function-pointer parameter
-        # (bsearch's comparator), the 4-byte sentinel of wcschr, and a call through a pointer to
-        # strcmp, which converts nothing (the indirect call's signature check).
+        # A comparator without AIR in the set: libc's calls of it cannot convert to its type.
+        without = stage(tmp, ORDER)
+        (without / "order.down.json").unlink()
+        rejects(exe, without, "from 'fn (?*const anyopaque, ?*const anyopaque) callconv(.c) c_int' to "
+                "'fn (*const anyopaque, *const anyopaque) callconv(.c) c_int', and the call of that "
+                "type in 'zigc:c.stdlib.qsort__struct_1.wrap' (inst 11) can reach 'order.down': "
+                "'order.down' has no AIR in the set", tmp)
+
+        # The function pointers the conversion leaves rejected (fnptr_reject.zig), one per function.
+        found = diagnostics(exe, FNPTR_REJECTED)
+        for name, needles in FNPTR_REJECTS.items():
+            message = found[("CALLEE_EXTERN_UNBOUND", f"fnptr_reject.{name}")]
+            for needle in needles:
+                assert needle in message, (name, needle, message)
+        unbound = {function for code, function in found if code == "CALLEE_EXTERN_UNBOUND"}
+        assert unbound == {f"fnptr_reject.{name}" for name in FNPTR_REJECTS}, unbound
+
+        # The other pairs the conversion leaves rejected (rejected.c): the 4-byte sentinel of
+        # wcschr, and a call through a pointer to strcmp: no bound extern call converts it (the
+        # indirect call's signature check).
         found = diagnostics(exe, REJECTED)
-        search = found[("CALLEE_EXTERN_UNBOUND", "rejected.search")]
-        assert "'bsearch' differs from its definition 'zigc:c.stdlib.bsearch' in its parameter 4 type" in search, search
-        assert "is a function pointer" in search, search
         wide = found[("CALLEE_EXTERN_UNBOUND", "rejected.has_wide")]
         assert "'wcschr' differs from its definition 'zigc:c.wchar.wcschr'" in wide, wide
         assert "a sentinel without an exported byte value" in wide, wide
