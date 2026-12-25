@@ -48,14 +48,15 @@ theorem ret_head (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k 
   fsym
 
 /-- **The same after an atomic op on the index word**, which leaves the word's atom an `apts`: the new index is
-read off it as the view shows it (`apts_wpts_view`). -/
+read off it as the view shows it (`apts_wpts_view`). The block's pointer is computed from the node's, so that no hypothesis names it
+alone: it is the return's, by the grant's token. -/
 theorem ret_head_atomic (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k : Nat) (φ : Frac) (f : Option Ptr) (cf : Nat)
-    (p : Ptr) (hf : nd.Facts node) (hn : 0 < n) (hb : p.block = nd.N.block) (hlo : nd.N.off + 24 + ei ≤ p.off)
-    (hhi : p.off.toNat + n = nd.N.off.toNat + 24 + i.toNat) (hcap : 24 + i.toNat ≤ nd.sz) (hal : (nd.A + p.off.toNat) % 2 ^ k = 0) :
+    (j : BitVec 64) (hf : nd.Facts node) (hn : 0 < n) (hlo : ei ≤ j.toNat)
+    (hhi : j.toNat + n = i.toNat) (hcap : 24 + i.toNat ≤ nd.sz) (hal : (nd.A + (nd.N.off + 1 * 24).toNat + j.toNat) % 2 ^ k = 0) :
     FTotalTriple (heads c (some nd.N) f ⋆ (rest CI f cf ⋆ ((wpts nd.N (BitVec.ofNat 64 nd.sz) ⋆ apts (nd.N.add 8) i) ⋆
         (CI.ntok nd.N nd.sz 3 nd.A nd.S nd.K nd.q ⋆ (pclaim nd.N nd.N.off.toNat (nd.N.off.toNat + 24) CI.tag ⋆
           (up (regionIn (nd.N.add 16) nd.A nd.S nd.K 8 (Enc.encode (ns.head?.map ChildNode.N))) ⋆
-            (bumps (node.lay CI) CI.tag (nd :: ns) γ e ei ⋆ epFee γ e φ))))))) (pure (some p))
+            (bumps (node.lay CI) CI.tag (nd :: ns) γ e ei ⋆ epFee γ e φ))))))) (pure (some ((nd.N.elem 1 24#64).elem 1 j)))
       (fun r => (inv CI c γ e).allocPost n k φ r) := by
   fsym
 

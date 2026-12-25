@@ -8770,9 +8770,10 @@ memory the program wrote:
 * `P₀`'s atoms that key the update (`GhostUpd.pre`: `@[fsym_atom]`) are the state's;
 * the return's postcondition is opened (`instQ`): its atoms of a head that `Q₀` does not produce
   are the state's, also as a view shows them (the struct's words: `hdr ?i` gives the new index
-  `?i`, which an atomic op left as an `apts`); an atom by cases on an
-  unknown that they fix (`NodeLayout.Used … ?u`, the struct's list head) is opened then, too;
-* `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact, on both sides.
+  `?i`, which an atomic op left as an `apts`); an atom by cases on an unknown that they fix
+  (`NodeLayout.Used … ?u`, the struct's list head) is opened then, too;
+* `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact, on both sides
+  (a grant's token gives the pointer, which tells its region from the node's others).
 
 Only a value without unknowns is taken. It is a proposal: the update's hypotheses and both plans
 check it. -/
@@ -8784,7 +8785,13 @@ def readReturn (key : GhostUpd) (args : Array Expr) (P₀ Q₀ P Qv : Expr) : Ta
   let s ← saveState
   let (Q₀i, _) ← instQ (← reduceProjs (← instantiateMVars Q₀))
   let isAtom (a : Expr) := !a.isAppOfArity liftN 1 && headKey a != .anonymous
-  let us := (atoms Q₀i).filter isAtom
+  -- (`Q₀`'s bytes with a size fact: their size in another atom, a grant's token, is not the return's
+  -- as written, so it is any there)
+  let facts₀ := (atoms Q₀i).filter (·.isAppOfArity liftN 1)
+  let us ← ((atoms Q₀i).filter isAtom).mapM fun a => Meta.transform a (pre := fun e => do
+    unless e.isAppOfArity ``Array.size 2 && e.appArg!.isMVar do return .continue
+    if (← sizeFact? facts₀ e.appArg!).isNone then return .continue
+    return .done (← mkFreshExprMVar (mkConst ``Nat)))
   let mut open' := atoms (← instQ (← reduceProjs Qv)).1
   let mut facts : Array Expr := #[]
   let mut qs : Array Expr := #[]
@@ -8814,7 +8821,6 @@ def readReturn (key : GhostUpd) (args : Array Expr) (P₀ Q₀ P Qv : Expr) : Ta
     open' := next
   unifyUnique us (← qs.mapM fun a => instantiateMVars a)
   -- a size that only `Q₀`'s fact about its bytes names is the return's for the same bytes
-  let facts₀ := (atoms Q₀i).filter (·.isAppOfArity liftN 1)
   for a in us do
     let some q := regionArgs? a | continue
     let bs ← instantiateMVars q[5]!
