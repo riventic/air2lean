@@ -237,9 +237,9 @@ theorem vtable_slots (vt : Io_VTable) : 120 ≤ (Enc.encode vt).size ∧
   case h0 | h1 | h2 => simp only [Enc.Parts.parts, List.getElem?_cons_succ, List.getElem?_cons_zero]
   repeat first | exact (inferInstance : LawfulEnc Ptr) | refine ⟨inferInstance, ?_⟩
 
-/-- **The programs run on `Io.Threaded`'s own `Io` value**: its userdata is the global `storage`, and
-its vtable a `const` global with `Io.Threaded`'s three futex functions. The numbers of the globals
-depend on the version. -/
+/-- **The programs run on `Io.Threaded`'s own `Io` value**: its userdata is the global `threaded`, and
+its vtable a `const` global with `Io.Threaded`'s three futex functions. The programs' code gives the
+numbers of the two globals, which depend on the version. -/
 theorem programs_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
     globals0[s]? = some (bs, 8, .global) ∧ globals0[v]? = some (Enc.encode vt, 8, .constGlobal) ∧
       vt.futexWait = fc ∧ vt.futexWaitUncancelable = fw ∧ vt.futexWake = fk ∧
@@ -247,13 +247,11 @@ theorem programs_eq : ∃ (s v : Nat) (bs : Array Byte) (vt : Io_VTable),
       ∀ [Os.HasEnv], iothreaded_threadedTwice = iothreaded_twice ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ ∧
         ∀ all, iothreaded_threadedHandoff all =
           iothreaded_handoff ⟨some ⟨some s, 0⟩, ⟨some v, 0⟩⟩ all := by
-  first
-  | refine ⟨107, 108, _, _, rfl, rfl, by rfl, by rfl, by rfl, ?_, ⟨?_, fun _ => ?_⟩⟩ <;>
-    simp only [iothreaded_threadedCounter, iothreaded_threadedTwice, iothreaded_threadedHandoff,
-      iothreaded_threadedOf, Io_Threaded_io, fsym_norm, bind_pure]
-  | refine ⟨110, 111, _, _, rfl, rfl, by rfl, by rfl, by rfl, ?_, ⟨?_, fun _ => ?_⟩⟩ <;>
-    simp only [iothreaded_threadedCounter, iothreaded_threadedTwice, iothreaded_threadedHandoff,
-      iothreaded_threadedOf, Io_Threaded_io, fsym_norm, bind_pure]
+  refine' ⟨_, _, _, _, ?hs, ?hv, ?hc, ?hw, ?hk, ?counter, ⟨?twice, fun _ => ?handoff⟩⟩
+  case counter => simp only [iothreaded_threadedCounter, Io_Threaded_io, fsym_norm, bind_pure]; rfl
+  case hs | hv | hc | hw | hk => rfl
+  case twice => simp only [iothreaded_threadedTwice, Io_Threaded_io, fsym_norm, bind_pure]
+  case handoff => simp only [iothreaded_threadedHandoff, Io_Threaded_io, fsym_norm, bind_pure]
 
 /-- The program's globals fit the address space. -/
 theorem globals_fit : Mem.GlobalsFit globals0 := by decide +kernel
