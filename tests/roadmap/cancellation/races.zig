@@ -7,6 +7,11 @@
 //! `main` uses a group (`FIRST`), then sets a flag; another thread sees the flag and uses the same group
 //! (`SECOND`). With `ORDER` = `monotonic` the flag gives no happens-before edge, so the plain
 //! accesses of the two uses race; with `release` they do not, and the run prints `ok` alone.
+//!
+//!     ./races unawaited
+//!
+//! `main` reads the group once it has seen the last thing that its task does, and exits without an await:
+//! the read races with the task's `fetchSub`.
 const std = @import("std");
 const Io = std.Io;
 
@@ -49,13 +54,30 @@ fn client(first: Use, second: Use, comptime relaxed: bool, io: Io) !void {
     try g.await(io);
 }
 
+fn raise(x: *Flag) void {
+    x.store(1, .release);
+}
+
+fn unawaited(io: Io) !noreturn {
+    var flag: Flag = .init(0);
+    var g: Io.Group = .init;
+    try g.concurrent(io, raise, .{&flag});
+    while (flag.load(.acquire) == 0) std.atomic.spinLoopHint();
+    try use(.read, &g, io);
+    var spins: usize = 0;
+    while (spins < 10_000_000) : (spins += 1) std.atomic.spinLoopHint();
+    std.process.exit(0);
+}
+
 pub fn main(init: std.process.Init) !void {
     var threaded: Io.Threaded = .init(init.gpa, .{});
     defer threaded.deinit();
     const io = threaded.io();
     var args = init.minimal.args.iterate();
     _ = args.skip();
-    const first = std.meta.stringToEnum(Use, args.next() orelse "") orelse return error.UnknownUse;
+    const name = args.next() orelse "";
+    if (std.mem.eql(u8, name, "unawaited")) try unawaited(io);
+    const first = std.meta.stringToEnum(Use, name) orelse return error.UnknownUse;
     const second = std.meta.stringToEnum(Use, args.next() orelse "") orelse return error.UnknownUse;
     const order = std.meta.stringToEnum(enum { monotonic, release }, args.next() orelse "") orelse
         return error.UnknownOrder;

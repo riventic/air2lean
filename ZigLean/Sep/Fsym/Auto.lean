@@ -644,6 +644,18 @@ def unifyAtom (a b : Expr) : MetaM Bool := do
   unless headsMeet a b do return false
   withReducibleAndInstances (isDefEq a b)
 
+/-- Unify the atom `P y₁ … yₙ` with the unknown family `?P x₁ … xₙ` argument by argument, never by a
+constant `?P := fun _ => …`: a state atom is taken as a family's only if it is about the family's
+known arguments. -/
+def unifyFamily (a b : Expr) : MetaM Bool := withReducibleAndInstances do
+  let n := a.getAppNumArgs
+  if b.getAppNumArgs < n then return false
+  let bf := b.stripArgsN n
+  unless ← isDefEq (← inferType a.getAppFn) (← inferType bf) do return false
+  for x in a.getAppArgs, y in b.getAppArgsN n do
+    unless ← isDefEq x y do return false
+  isDefEq a.getAppFn bf
+
 /-! ## Solvers -/
 
 /-- Run a tactic on a goal; `true` if it closed the goal (else the state is restored). Without
@@ -2513,10 +2525,12 @@ partial def arithGoals (g : MVarId) (quick := false) (cases := true) (speculativ
 
 /-- Close the determined goal `g`, `t` up to reducible unfolding, by a **pure lemma** (`@[fsym]` on
 a theorem that concludes a proposition `K …`): the newest whose conclusion unifies with `t` and
-whose premises hold (`purePremises`). At most `lemmas` of them one inside another. -/
-partial def pureLemma (g : MVarId) (t : Expr) (cases speculative : Bool) (lemmas : Nat) :
-    TacticM Bool := g.withContext do
-  if lemmas == 0 || t.hasExprMVar then return false
+whose premises hold (`purePremises`). At most `lemmas` of them one inside another. With `fix`, `t`
+has unknowns that nothing else determines, and the lemma's conclusion fixes them (`Wrote ?l l [] 0`
+by `Wrote l l xs 0`). -/
+partial def pureLemma (g : MVarId) (t : Expr) (cases speculative : Bool) (lemmas : Nat)
+    (fix := false) : TacticM Bool := g.withContext do
+  if lemmas == 0 || (t.hasExprMVar && !fix) then return false
   let some names := (fsymRuleExt.getState (← getEnv)).pures.find? (headKey t) | return false
   for n in names.reverse do
     let s ← saveState
@@ -7262,8 +7276,14 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     trace[fsym] "plan: authorities done"
     -- The first frame takes what is left. Keep every occurrence and its original head:
     -- another independent frame can be empty, but a shared head cannot duplicate the rest.
-    let frames := (← qats.mapM instantiateMVars).filterMap fun a =>
-      if isAssnHole a then some (a, a.getAppFn.mvarId!) else none
+    let holes := (← qats.mapM instantiateMVars).filter isAssnHole
+    -- (`?Open f ?l'`, an unknown family at a known object and an unknown state, next to a frame of
+    -- another head: it is no frame, which would leave `?l'` undetermined, but one atom)
+    let (families, frames) := holes.partition fun a =>
+      let xs := a.getAppArgs
+      xs.any (·.hasExprMVar) && xs.any (! ·.hasExprMVar) &&
+        holes.any fun b => !b.isApp && b != a.getAppFn
+    let frames := frames.map fun a => (a, a.getAppFn.mvarId!)
     -- final match
     let spat := (← qats.mapM instantiateMVars).filter fun a => !a.isAppOfArity liftN 1 && !isAssnHole a
     let junkQ := spat.any (·.isConstOf ``Zig.Junk)
@@ -7297,6 +7317,16 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
           return ← closeEntail' g sizes true
         noteWanted a qats
         throwError "fsym: the state has no atom for{indentExpr a}"
+    for a in families do
+      let a ← instantiateMVars a
+      let mut found := false
+      for i in [0:st.ats.size] do
+        if used.contains i then continue
+        let s' ← saveState
+        if ← unifyFamily a st.ats[i]! then
+          used := used.push i; found := true; break
+        s'.restore
+      unless found do throwError "fsym: the state has no atom of the family{indentExpr a}"
     -- atoms left over that a drop lemma forgets (`@[fsym_drop]`: knowledge, claims)
     if frames.isEmpty then
       let drops := fsymDropExt.getState (← getEnv)
@@ -7391,10 +7421,15 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
       body ← mkAppM ``imp_lift #[hφ, body]
       T := mkSep f T
     -- (a fact that was tried before a later one fixed its unknowns, `s'.ok = true → …` before
-    -- `r = s'`, once more: a goal's declared type keeps the unknowns it was tried with)
+    -- `r = s'`, once more: a goal's declared type keeps the unknowns it was tried with. A fact
+    -- that alone has an unknown, the state at a loop's entry that only the invariant's relation
+    -- names, fixes it by the pure lemma that proves it.)
     left ← left.flatMapM fun m => m.withContext do
       let ty ← m.getType
-      if ty.hasExprMVar && !(← instantiateMVars ty).hasExprMVar then arithGoals m else return [m]
+      if !ty.hasExprMVar then return [m]
+      let ty ← instantiateMVars ty
+      if !ty.hasExprMVar then return ← arithGoals m
+      return if ← pureLemma m (← whnfR ty) true false maxPureLemmas (fix := true) then [] else [m]
     let T' ← instantiateMVars T
     let Qf ← instantiateMVars Qi
     let eT ← acEq T' Qf
@@ -8316,7 +8351,9 @@ def viewKnowledge (ats : Array Expr) (x Y h : Expr)
 `noteWanted`): an atom `x` of the head of a view lemma `EUpd X Y` whose `Y` has an atom of the
 wanted head, in the wanted atom's block; `Y`'s atoms of that head unify with the wanted one where
 they can (a fold's alignment; else the type's, `defaultAligns`), the lemma's hypotheses are side
-goals that must all be proved. A struct is a view of its fields' atoms and they of it (ledger
+goals that must all be proved. A view with an atom that unifies with the wanted one goes before a
+view that only has its head (a slice as a whole array before its two parts at some index,
+`offered_arr`, `offered_arr_split`). A struct is a view of its fields' atoms and they of it (ledger
 #79): a wanted struct atom is joined from its pieces' atoms (`joinView?`), and a struct atom of
 the wanted atom's block is split into its pieces for a wanted atom of another type
 (`splitFor`). A typed atom that is no struct's has the registered views (`errPayload_split`: the
@@ -8373,7 +8410,9 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
           st ← st.step #[i] #[Y] h
           viewed := viewed.push Y
         i := i + 1; continue
+      -- the first view with an atom that is the wanted one; else the first with an atom of its head
       let mut y? : Option (Expr × Expr) := none
+      let mut byHead? : Option (Expr × Expr × Tactic.SavedState) := none
       for n in lemmas do
         let s' ← saveState
         try
@@ -8383,18 +8422,29 @@ def viewAtoms (P : Expr) (wanted : Array AbstractMVarsResult) : TacticM (Option 
           unless headKey X == headKey x && (Y.find? (headKey · == k)).isSome do
             throwError "another view"
           unless ← withReducibleAndInstances (isDefEq X x) do throwError "another atom"
+          let mut exact := false
           for y in atoms Y do
             if headKey y == k then
               let s2 ← saveState
-              unless ← isDefEq y w do s2.restore
+              if ← isDefEq y w then exact := true else s2.restore
+          unless exact || byHead?.isNone do throwError "another atom of the wanted head"
           defaultAligns Y
           let h ← closeView lem args
-          trace[fsym] "view {n}: {x}"
-          y? := some (← instantiateMVars Y, h)
-          break
+          let r := (← instantiateMVars Y, h)
+          if exact then
+            trace[fsym] "view {n}: {x}"
+            y? := some r
+            break
+          trace[fsym] "view {n} (by the head): {x}"
+          byHead? := some (r.1, r.2, ← saveState)
+          s'.restore
         catch ex =>
           trace[fsym] "view {n} of {x}: {ex.toMessageData}"
           s'.restore
+      if y?.isNone then
+        if let some (Y, h, s2) := byHead? then
+          s2.restore
+          y? := some (Y, h)
       let some (Y, h) := y? | i := i + 1; continue
       -- (requested knowledge that cannot be derived keeps the view without it, like the
       -- planner's other failed probes; `viewKnowledge` itself only extends `Y`)
@@ -10372,6 +10422,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if ← undecided cond then
         trace[fsym] "split on a condition of a rule's precondition {cond}"
         return ← splitWalk g cond
+  -- only a rule whose side goal is refuted applies: the views first, which may give another rule its
+  -- atoms (a value stored over a stack slot with any contents, `slotAt`, next to the block's
+  -- authority: the zero-size store's rule finds its atoms, the region's rule needs the view)
+  if partial?.isSome && !partialRule then
+    if let some r ← viewed wanted then return r
   -- a rule's side goal that the facts do not decide, with an assertion-level `if` of the state
   -- that they do not decide either: the `if` first, as each case has its own atoms and their
   -- facts may decide the side goal (`resize`'s `end_index -= len - n`: its bound follows from the

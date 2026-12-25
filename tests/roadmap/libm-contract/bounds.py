@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Which `LibmBound` do native `@sin`, `@cos` and `@tan` meet? (rows of bounds.zig, bounds.json)
+"""Which `LibmBound` do the native transcendental operations meet? (rows of bounds.zig, bounds.json)
 
-  bounds.py build ZIG OUT --target ARCH-OS --libc none|musl|gnu|system --mode MODE [-- FLAGS]
+  bounds.py build ZIG OUT --target ARCH-OS --libc none|musl|gnu|system --mode MODE [--family trig|exp|log]... [-- FLAGS]
   bounds.py record ROWS --zig VERSION --target ARCH-OS --libc LIBC --mode MODE
   bounds.py run ZIG            the records of this host and compiler, bounds.json compared
-  bounds.py table              the table of docs/floats.md
+  bounds.py table              the tables of docs/floats.md
 
 A row meets the bound `k` (`Zig.LibmOp.Near`) unless a float at least `k` units past the exact value lies
-before the result. The reference is native.py's multi-precision arithmetic. bounds.json records for each
+before the result. An exponential or a logarithm meets the bound 0 at a row exactly if it meets `LibmContract`
+there. The reference is native.py's multi-precision arithmetic. bounds.json records for each
 build and operation the digest of its results, and for each digest the least bound that no row refutes
-(`null`: none up to LIMIT, so no bound is claimed) with the row that decides it. `f16` and `f32` are
-checked at every finite operand; `f64`, `f80` and `f128` at the operands of `operands()`: a sample,
-which can refute a bound and prove none.
+(`null`: none up to LIMIT, so no bound is claimed) with the row that decides it. Every `f16` is an operand of
+all operations, and every `f32` one of `@sin`, `@cos` and `@tan`. The other rows are at the operands of
+`rows()`: a sample, which can refute a bound and prove none.
+
+A program built for some families (`--family`) prints their rows only, and `record` then keeps the recorded
+results of the others: the `f32` sweeps of `trig` take minutes, the rest seconds.
 """
 import argparse
 import collections
@@ -35,8 +39,9 @@ import native  # noqa: E402
 
 RECORDS = HERE / 'bounds.json'
 SOURCES = ('bounds.zig',)
-OPS = ('sin', 'cos', 'tan', 'sin+', 'cos+')
-SWEPT, SAMPLED = ('f16', 'f32'), ('f64', 'f80', 'f128')
+FAMILIES = {'trig': ('sin', 'cos', 'tan', 'sin+', 'cos+'), 'exp': ('exp', 'exp2'), 'log': ('log', 'log2', 'log10')}
+OPS = sum(FAMILIES.values(), ())
+SWEPT, SAMPLED = ('f16', 'f32'), ('f64', 'f80', 'f128')  # of `trig`; the other families have rows in all formats
 LIMIT = 8  # the greatest bound that a record states
 KEYS = ('zig', 'target', 'libc', 'mode')
 FORMATS = {name: native.Format(name) for name in SWEPT + SAMPLED}
@@ -74,6 +79,25 @@ def encode(name, value):
     return ((exponent - fmt.minimum + 1) << (fmt.precision - 1)) + mantissa - (1 << (fmt.precision - 1))
 
 
+def floor(name, value):
+    """The ordinal of the greatest float at most a number `>= 0` below the greatest float."""
+    fmt = FORMATS[name]
+    least = Fraction(2) ** fmt.minimum
+    if value < least * (1 << (fmt.precision - 1)):
+        return int(value / least)
+    at = encode(name, value)
+    return at if magnitude(name, at) <= value else at - 1
+
+
+def magnitude(name, ordinal):
+    """The exact value of an ordinal `>= 0`."""
+    precision = FORMATS[name].precision
+    exponent, fraction = ordinal >> (precision - 1), ordinal & ((1 << (precision - 1)) - 1)
+    if exponent:
+        fraction, exponent = fraction | 1 << (precision - 1), exponent - 1
+    return fraction * Fraction(2) ** (exponent + FORMATS[name].minimum)
+
+
 def near_multiples(name, exponents):
     """The operands `m * 2^e` nearest to a multiple of `pi / 2`: `m` is the denominator of a convergent of
     `2^e / (pi / 2)`. They cancel the most digits in the reduction of the operand."""
@@ -97,7 +121,7 @@ def near_multiples(name, exponents):
 
 @functools.cache
 def operands():
-    """`format operand` of every sampled operand: fixed, so a record can be compared."""
+    """`format operand` of every sampled operand of `@sin`, `@cos` and `@tan`: fixed, so a record can be compared."""
     out = []
     for name in SAMPLED:
         fmt = FORMATS[name]
@@ -124,23 +148,110 @@ def operands():
     return out
 
 
-def data():
+def exp_values(fmt, rng):
+    """Operands of `@exp2`, and in units of `ln 2` of `@exp`: the ends of the ranges of all formats, integers (exact
+    results), the points `k + 1/2` steps of `2^-t` where a routine changes its table entry, tiny ones and random ones."""
+    limit = 1 - fmt.minimum
+    for f in FORMATS.values():
+        yield from (Fraction(k) for k in (2 - f.minimum - f.precision, f.minimum, f.minimum - 1, f.minimum + f.precision - 1))
+    yield from (Fraction(s * k) for k in range(1, 65) for s in (1, -1))
+    for t in (0, 1, 4, 5, 6, 7, 8):
+        for bits in range(1, limit.bit_length() + t):
+            yield from (Fraction(2 * rng.getrandbits(bits) + 1, 2 << t) * rng.choice((1, -1)) for _ in range(3))
+    yield from (s * Fraction(1 + rng.random() * d) / 2 ** e for e in range(fmt.precision + 4) for s in (1, -1) for d in (0, 1))
+    for _ in range(500):
+        yield Fraction(rng.random()) * 2 ** rng.randrange(limit.bit_length()) * rng.choice((1, -1))
+
+
+def log_values(fmt, rng):
+    """Operands of the logarithms: around 1, powers of 2 and 10 (exact results), the steps `j / 2^t` of a table over the
+    significand, and random ones. Positive but for a few, whose results are NaNs."""
+    top = 2 - fmt.minimum - fmt.precision
+    yield from (1 + s * Fraction(1 + rng.random() * d) / 2 ** e for e in range(1, fmt.precision + 4) for s in (1, -1)
+                for d in (0, 1, 1))
+    yield from (Fraction(2) ** e for e in range(-top, top) if abs(e) < 40 or rng.randrange(top) < 100)
+    yield from (Fraction(10) ** e for e in range(50) if 10 ** e < 1 << top)
+    for t in range(9):
+        for _ in range(60):
+            yield (1 + Fraction(rng.randrange(1 << t), 1 << t)) * Fraction(2) ** rng.choice((0, -1, rng.randrange(-top, top)))
+    yield from ((1 + Fraction(rng.random())) * Fraction(2) ** rng.randrange(-top, top) for _ in range(500))
+    yield from (-Fraction(rng.random()) * Fraction(2) ** rng.randrange(-top, top) for _ in range(20))
+
+
+@functools.cache
+def rows(family, name):
+    """The operands of a family's rows in a format."""
+    if family == 'trig':
+        return [line.split()[1] for line in operands() if line.startswith(name + ' ')]
+    fmt = FORMATS[name]
+    if name == 'f16':
+        return [text(name, bits) for bits in range(1 << fmt.width)]
+    rng = random.Random(f'F02 {name} {family}')
+    least = 1 << (fmt.precision - 1)
+    bits = [b | sign for sign in (0, fmt.sign) for b in
+            (0, 1, 2, least - 1, least, least + 1, fmt.infinity - 1, fmt.infinity, fmt.infinity + 1, fmt.infinity + least // 2)]
+    if family == 'exp':
+        values = [v * unit for v in exp_values(fmt, rng) for unit in (1, Fraction(native.LN2))]
+    else:
+        values = list(log_values(fmt, rng))
+        bits += [rng.getrandbits(rng.randrange(1, fmt.precision)) for _ in range(300)]  # subnormals
+    for value in values:
+        at = floor(name, abs(value))
+        bits += [b | (fmt.sign if value < 0 else 0) for b in (at - 1, at, at + 1) if 0 <= b < fmt.infinity]
+    return [text(name, b) for b in dict.fromkeys(bits)]
+
+
+def data(families=None):
     """The file that bounds.zig embeds."""
-    return 'operands.txt', operands()
+    families = families or FAMILIES
+    return 'operands.txt', ['sweep'] * ('trig' in families) + [
+        f'{family} {name} {x}' for family in families for name in FORMATS for x in rows(family, name)]
 
 
 @functools.cache
 def exact(op, name, x):
-    return native.trig(op[:3], FORMATS[name].value(x))
+    """The real value at an operand that has one. An exponential or a logarithm of a rational number is rational only
+    in the cases named here; there it is a float, or outside the format."""
+    fmt = FORMATS[name]
+    value = fmt.value(x)
+    real = native.exact(op.rstrip('+'), value, fmt)
+    near = real.to_integral_value()
+    if op in ('log2', 'log10') and abs(real - near) < native.CLOSE:
+        if magnitude(name, x) == Fraction(int(op[3:])) ** int(near):
+            return near
+    if op == 'exp2' and value == value.to_integral_value() and fmt.minimum <= value < 3 - fmt.minimum - fmt.precision:
+        return fmt.at(floor(name, Fraction(2) ** int(value)))
+    # Nearer to 0 than the arithmetic resolves, or to the float `lead`: another number on the same side of it.
+    tiny = native.TWO.scaleb(-native.DIGITS + 5)
+    if op.startswith('exp') and real < fmt.at(1) * tiny:
+        return fmt.at(1) * tiny
+    lead, side = {'sin': (value, -1), 'tan': (value, 1), 'cos': (Decimal(1), -1),
+                  'exp': (Decimal(1), 1 if value > 0 else -1)}.get(op[:3], (None, 0))
+    return real * (1 + side * tiny) if value and real == lead else real
+
+
+def limit(op, fmt, x):
+    """The result where the exact function has no real value (`LibmOp.AtInf`, `AtZero`, `DomainError`), else None."""
+    nan = fmt.infinity + 1
+    if fmt.nan(x):
+        return nan
+    if op.startswith('log'):
+        if not x & ~fmt.sign:
+            return fmt.sign | fmt.infinity
+        return nan if x & fmt.sign else x if fmt.infinite(x) else None
+    if fmt.infinite(x):
+        return nan if op[:3] in native.TRIG else 0 if x & fmt.sign else x
+    return None
 
 
 def least_bound(op, name, x, r):
     """The least `k` that the result `r` at `x` does not refute, or None if it breaks a condition of
-    `LibmOp.Accepts` other than finiteness (NaN, a value at zero)."""
+    `LibmOp.Accepts` other than finiteness (NaN, a value at zero or an infinity)."""
     fmt = FORMATS[name]
-    if fmt.nan(x) or fmt.infinite(x):
-        return 0 if fmt.nan(r) else None
-    if fmt.nan(r) or (not fmt.value(x) and op[:3] != 'cos' and r != x):
+    want = limit(op, fmt, x)
+    if want is not None:
+        return 0 if r == want or fmt.nan(want) and fmt.nan(r) else None
+    if fmt.nan(r) or (not x & ~fmt.sign and op[:3] in ('sin', 'tan') and r != x):
         return None
     real, at = exact(op, name, x), fmt.ordinal(r)
     here = fmt.at(at)
@@ -160,7 +271,7 @@ def judge(op, name, rows):
         fmt = FORMATS[name]
         at, value = ieee(name, x), fmt.at(fmt.ordinal(ieee(name, r)))
         error = Decimal(0)
-        if bound is not None and not fmt.nan(at) and not fmt.infinite(at) and value.is_finite():
+        if bound is not None and limit(op, fmt, at) is None and value.is_finite():
             real = exact(op, name, at)
             error = abs(value - real) / fmt.ulp(real)
         key = (bound is None, bound or 0, error)
@@ -172,38 +283,46 @@ def judge(op, name, rows):
 
 def record(lines, key, records):
     results = records['results']
-    rows, entry = collections.defaultdict(list), dict(key, results={})
+    found, entry = {}, dict(key, results={})
     for line in lines:
         kind, name, op, *rest = line.split()
         if kind == 'sweep':
             count, digest, x, r = rest
             if int(count) != 2 * FORMATS[name].infinity:
                 raise SystemExit(f'bounds: the {name} sweep of {op} is not complete')
-            rows[name, op] = (digest, [(x, r)])
+            found[name, op] = (digest, [(x, r)])
         else:
-            rows.setdefault((name, op), (None, []))[1].append(rest)
-    if set(rows) != {(name, op) for name in FORMATS for op in OPS}:
-        raise SystemExit('bounds: the rows miss an operation or a format')
-    for (name, op), (digest, pairs) in sorted(rows.items()):
-        if digest is None:
-            if [f'{name} {x}' for x, _ in pairs] != [line for line in operands() if line.startswith(name + ' ')]:
+            found.setdefault((name, op), (None, []))[1].append(rest)
+    old = next((r['results'] for r in records['builds'] if all(r[k] == key[k] for k in KEYS)), {})
+    for family, ops in FAMILIES.items():
+        wanted = {(name, op) for name in FORMATS for op in ops}
+        if wanted.isdisjoint(found) and old:  # a program without this family
+            entry['results'] |= {f'{name} {op}': old[f'{name} {op}'] for name, op in wanted}
+            continue
+        if not wanted <= found.keys():
+            raise SystemExit(f'bounds: the rows miss an operation or a format of {family}')
+        for name, op in wanted:
+            digest, pairs = found[name, op]
+            if digest is None and [x for x, _ in pairs] != rows(family, name):
                 raise SystemExit(f'bounds: not the operands of {name} {op}')
-            digest = hashlib.sha256('\n'.join(r for _, r in pairs).encode()).hexdigest()[:16]
+    for (name, op), (digest, pairs) in found.items():
+        digest = digest or hashlib.sha256('\n'.join(r for _, r in pairs).encode()).hexdigest()[:16]
         known = results.setdefault(f'{name} {op}', {})
         if digest not in known:  # one digest, the same results
             known[digest] = judge(op, name, pairs)
         entry['results'][f'{name} {op}'] = digest
-    refuted = sorted(f'{o}: {results[o][d]["bound"]}' for o, d in entry['results'].items() if results[o][d]['bound'] != 0)
+    entry['results'] = dict(sorted(entry['results'].items()))
+    refuted = [f'{o}: {results[o][d]["bound"]}' for o, d in entry['results'].items() if results[o][d]['bound'] != 0]
     print(' '.join(key.values()) + ': bound 0 refuted for ' + (', '.join(refuted) or 'nothing'))
     return entry
 
 
-def build(this, zig, out, target, libc, mode, flags=()):
+def build(this, zig, out, target, libc, mode, flags=(), families=None):
     triple = target if libc in ('none', 'system') else f'{target}-{libc}'
     with tempfile.TemporaryDirectory(prefix='air2lean-bounds-') as directory:
         for source in this.SOURCES:
             shutil.copy(HERE / source, directory)
-        name, lines = this.data()
+        name, lines = this.data(families) if families else this.data()
         (Path(directory) / name).write_text('\n'.join(lines) + '\n')
         subprocess.run([zig, 'build-exe', f'-O{mode}', '-fllvm', *([] if libc == 'none' else ['-lc']), '-target', triple,
                         '-mcpu=baseline', *flags, f'-femit-bin={out}', '--name', 'bounds', this.SOURCES[0]],
@@ -226,12 +345,14 @@ def save(records, path):
 
 
 def table(records):
-    """The table of docs/floats.md: the least bounds of `sin`, `cos` and `tan` in each format."""
-    def cell(r, name, beside):
-        found = [records['results'][o][r['results'][o]]['bound'] for o in
-                 (f'{name} sin{beside}', f'{name} cos{beside}', f'{name} tan')]
-        return ' '.join('–' if k is None else str(k) for k in found)
-    return table_of(records, 'Bounds of `@sin` `@cos` `@tan`', cell)
+    """The tables of docs/floats.md: the least bounds in each format."""
+    def cells(*ops):
+        def cell(r, name, beside):
+            found = [records['results'][o][r['results'][o]]['bound'] for o in
+                     (f'{name} {op}{beside if op in ("sin", "cos") else ""}' for op in ops)]
+            return ' '.join('–' if k is None else str(k) for k in found)
+        return table_of(records, 'Bounds of ' + ' '.join(f'`@{op}`' for op in ops), cell)
+    return cells('sin', 'cos', 'tan') + '\n\n' + cells(*FAMILIES['exp'], *FAMILIES['log'])
 
 
 def table_of(records, title, cell):
@@ -288,6 +409,7 @@ def main(this):
             sub.add_argument('zig')
             sub.add_argument('out', type=Path)
             sub.add_argument('flags', nargs='*')
+            sub.add_argument('--family', action='append', choices=getattr(this, 'FAMILIES', ()), help='default: all')
         else:
             sub.add_argument('rows', type=Path)
             sub.add_argument('--zig', required=True)
@@ -303,7 +425,7 @@ def main(this):
     if args.command == 'run':
         return run(this, args.zig)
     if args.command == 'build':
-        build(this, args.zig, args.out.resolve(), args.target, args.libc, args.mode, args.flags)
+        build(this, args.zig, args.out.resolve(), args.target, args.libc, args.mode, args.flags, args.family)
         return 0
     key = {k: getattr(args, k) for k in KEYS}
     records = load(this.RECORDS)

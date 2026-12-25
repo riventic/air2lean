@@ -1,4 +1,5 @@
 import Air2Lean.InvGenState
+import Air2Lean.InvGenOffer
 import Air2Lean.Revision
 
 /-!
@@ -99,7 +100,8 @@ unsafe def main (argv : List String) : IO UInt32 := do
         let states ← if contracts.isEmpty then
             Air2Lean.InvGen.statesOf module.toName ns.toName pointees else pure #[]
         Air2Lean.InvGen.generate module.toName ns.toName generatorRecord (Json.arr inputs)
-          specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states).run'.toIO
+          specNames (contracts.map fun (c : String) => c.toName) fingerprints pointees states
+          #[Air2Lean.InvGen.offerFamily]).run'.toIO
         { fileName := "<air2lean-invgen>", fileMap := default } { env }
     for (item, why) in skipped do
       IO.eprintln s!"air2lean-invgen: {item}: no invariant: {why}"

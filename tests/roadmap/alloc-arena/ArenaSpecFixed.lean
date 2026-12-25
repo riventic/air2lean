@@ -1,6 +1,8 @@
 import ArenaSpecFixed.Entries
 import ArenaSpecFixed.Loop66C0
 import ArenaSpecFixed.Loop66C1
+import ArenaSpecFixed.AllocCt
+import ArenaSpecFixed.Bound
 import AllocArena.Admission
 
 /-!
@@ -219,6 +221,7 @@ theorem reset_retain_with_limit_ct :
 end AllocArena.ArenaSpecFixed
 
 #print axioms AllocArena.ArenaSpecFixed.creation
+#print axioms AllocArena.ArenaSpecFixed.alloc_ct
 #print axioms AllocArena.ArenaSpecFixed.free_ct
 #print axioms AllocArena.ArenaSpecFixed.resize_ct
 #print axioms AllocArena.ArenaSpecFixed.remap_ct

@@ -68,7 +68,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [registry-model-no-stop](#row-registry-model-no-stop) | A call of a registry model that changes the host's state takes no stop in a concurrent function | Coordinator's review of PR #1438 (2026-12-24, soundness) | - | No workaround was built. |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
-| [write-all-loop-invariant](#row-write-all-loop-invariant) | The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index | E03 (2026-12-24, branch claude/e03-stored-union) | - | No workaround was built: `writeStreamingAll` has no proof. |
+| [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound | P09 (arena `alloc`, claude/p09-arena-alloc2) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean` | Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself. |
 
 ## Closed rows
 
@@ -294,6 +294,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [undef-ptr-null-test](#row-undef-ptr-null-test) | A null test of an optional pointer that holds an `undefined` pointer answers "not null" |
 | [record-law-own-dictionaries](#row-record-law-own-dictionaries) | A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts` |
 | [stored-union-payload](#row-stored-union-payload) | An error union stored in a raw stack block is read back only when its payload has `LawfulEnc`: std's `writeStreaming` and `readStreaming` stop at `finiteTryPayloadPtr` |
+| [write-all-loop-invariant](#row-write-all-loop-invariant) | The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index |
 
 ## Shared mechanisms
 
@@ -3058,10 +3059,23 @@ Deletion plan: No workaround was built. Deleted: SepAuto/LedgerOpen.lean, whose 
 <a id="row-write-all-loop-invariant"></a>
 ### #write-all-loop-invariant The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index
 
-Status: **open**. Requester: E03 (2026-12-24, branch claude/e03-stored-union).
+Status: **closed**. Requester: E03 (2026-12-24, branch claude/e03-stored-union).
 
-Progress: The call of the loop is proved for every `Io` (`writeStreaming_spec`, tests/roadmap/io-open/IoOpen/IoFileSpec.lean). `air2lean-invgen` with that theorem as `--contract` records for `Io_File_writeStreamingAll.loop6`: "a pointer projection of a value that is not a parameter or a node" (Zig 0.17.1). That is its first stop, at the item pointer of the slice parameter (`p2.ptr`).
+Historical note: DONE (PR #1430). `air2lean-invgen` has the offer family (Air2Lean/InvGenOffer.lean; docs/invariant-synthesis.md, "the offer family"): the invariant is what the contract says of one call on the whole slice with the index as its result. Library: ZigLean/Sep/Inv/Offer.lean (`offered`, `ItemLayout`, `AtMost`), ZigLean/Sep/Inv/Slot.lean (`slotAt`), the laws `StreamWrote.start`, `next` and `fails` (ZigLean/Sep/Iface/FileIface.lean). The engine (ZigLean/Sep/Fsym/Auto.lean) got four general changes: an unknown family at a known and an unknown argument (`?Open f ?l'`) next to a frame is one atom of the state (`unifyFamily`), a pure lemma fixes an unknown that only the fact it proves names (`pureLemma`, `fix`), a view that gives the wanted atom goes before one that only has its head (`viewAtoms`), and the views go before a rule whose side goal is refuted (`walkCore`). Regressions: tests/roadmap/sep-auto/SepAuto/Offer.lean. Clients: tests/roadmap/loop-tactics/offer (four loops in the family, four outside, seven mutants) and std's `Io.File.writeStreamingAll` of Zig 0.16.0 and 0.17.1 for every `Io` that meets the write contract (`writeStreamingAll_spec`, tests/roadmap/io-open/IoOpen/IoFileAll.lean). The `Name.getString!` panic of `loopsOf` was fixed before (commit 3163be8d9).
 
-Request: A family of loops that offer the rest of a slice to a call and advance the index by the call's result. Read from Air2Lean/InvGen.lean, the generator lacks: (1) the item pointer of a slice that is a parameter; (2) a contract whose call returns a value (it rejects one) and whose postcondition reads the result; (3) an index that steps by that result (a counter must step by a constant or by a term over the counter); (4) a store of the rest's slice header into a stack slot before the call; (5) a return from the loop on the call's error, with its own exit post; (6) partial correctness without a measure: the contract allows `.ok 0`, so the loop need not end and no termination is claimed. The invariant to find: `index ≤ bytes.length`, and the log is the entry's with the first `index` bytes appended. Also, `loopsOf` prints a panic (`Name.getString!`) on this module and goes on.
+Request: Done. Partial correctness only: the contract allows `.ok 0`. Outside the family: two calls in one iteration, an inner loop, an index that also moves by something else.
 
-Deletion plan: No workaround was built: `writeStreamingAll` has no proof.
+Deletion plan: No workaround was built.
+
+<a id="row-refuted-provider-candidate-first"></a>
+### #refuted-provider-candidate-first a contract is dropped because its first provider candidate leaves a refuted bound
+
+Status: **open**. Requester: P09 (arena `alloc`, claude/p09-arena-alloc2).
+
+Progress: 
+
+Request: `solveSides` keeps the first candidate's leftover goal when every provider candidate of a side goal leaves an arithmetic one. When the facts refute that goal, the contract counts as refuted (`refutedSide`) and the callee is unfolded, before `moreFacts` adds the atoms' facts with which a later candidate closes. Seen in the arena's `alloc`: `alignedIndex_spec` needs `Reaches b m P` with `p.off + i ≤ m`; the candidate from `Live.wpts` of the node's size word gives `24 + i ≤ 16`, the one from `Reaches.bumps` holds only with the head's facts. The unfolded alignment term then stays in the context and each later side goal costs 20k to 180k heartbeats. Reproducer: replace `alignedIndex_head` by `alignedIndex_spec` in the `first` walk of `loop31_ct`. Wanted: try the next candidate when the leftover is refuted, and add the facts before a contract is given up.
+
+Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`
+
+Deletion plan: Delete `alignedIndex_head` (AllocInv.lean) when the `first` and `grow` walks of `loop31_ct` (Alloc.lean) apply `alignedIndex_spec` itself.

@@ -69,8 +69,11 @@ theorem noBudgetKeepsEveryOutcome (m : Mem) (h : m.spawnLimit = none) (total : N
 private def require (ok : Bool) (message : String) : IO Unit :=
   unless ok do throw (IO.userError message)
 
-/-- A live `Io.Group`: its operations access its 16 bytes. -/
-private def newGroup : ConcM Target Ptr := (callMC (alloc .stack 16 8) : CM Target Unit _).run' ()
+/-- A live `Io.Group`, `.init`: its operations access its 16 bytes and read its token. -/
+private def newGroup : ConcM Target Ptr := (do
+  let g ← callMC (alloc .stack 16 8)
+  callMC (store 8 g IoGroup.init)
+  pure g : CM Target Unit _).run' ()
 
 private def failedCalls : ConcM Target (Except ErrName ThreadId × Except ErrName Unit) := do
   let first ← (spawnWithPolicyC .fallible .worker : CM Target Unit _).run' ()
