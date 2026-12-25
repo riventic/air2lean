@@ -345,7 +345,8 @@ jobs:
           set -euo pipefail
           v='${{ matrix.zig }}'
           python3 -B tests/roadmap/bitops-native/qualify.py run --version "$v" \
-            --zig-air "$PWD/zig-air-$v/bin/zig" --zig "$RUNNER_TEMP/host-zig-$v/zig" \
+            --zig-air "${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig" \
+            --zig "$RUNNER_TEMP/host-zig-${{ matrix.zig }}/zig" \
             --targets aarch64-macos --exec aarch64-macos=host \
             --evidence "$RUNNER_TEMP/bitops-native-$v.json"
           python3 -B tests/roadmap/bitops-native/qualify.py verify --fresh "$RUNNER_TEMP/bitops-native-$v.json" \
