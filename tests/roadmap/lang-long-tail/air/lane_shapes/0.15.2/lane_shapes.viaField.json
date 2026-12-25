@@ -545,5 +545,25 @@
   {
    "k": "noreturn"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 13,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 14,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

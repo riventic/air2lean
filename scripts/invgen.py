@@ -2,6 +2,12 @@
 """The generated loop invariants (P09, docs/invariant-synthesis.md): every committed `Inv.lean`.
 
     python3 -B scripts/invgen.py check|write [--offline] [INV_LEAN...]
+    python3 -B scripts/invgen.py retranslate INV_LEAN AIR OUT_DIR
+
+`retranslate` regenerates a target from another export of its program (another Zig version,
+permuted struct fields), for a fixture whose proofs are checked against it: `AIR` is translated
+as the target's own is, and OUT_DIR gets the translation and the invariants generated from it, at
+their paths below the fixture root. Nothing in the checkout is read as already generated.
 
 `--offline` runs it again with the network disabled (`offline_argv`: macOS `sandbox-exec` denying
 every network operation, Linux `unshare` into a new network namespace, `linux_prefixes`) and,
@@ -140,7 +146,7 @@ VARIANTS = {
                                            ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/offer': ('tests/roadmap/loop-tactics/offer/variants', ['0.16.0']),
-    'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0', 'permuted']),
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
@@ -236,10 +242,15 @@ CONTRACTS = {**FIRST_CONTRACTS, **OPEN_CONTRACTS,
              **{target[0]: FIRST_CONTRACTS[path] for _, path, target in variants() if path in FIRST_CONTRACTS}}
 
 
+def module_path(module):
+    """The path of `module` below its root."""
+    return f"{module.replace('.', '/')}.lean"
+
+
 def source(root, module):
     """The source of the translated `module` of the fixture at `root`: the generator's input
     (`--source`), which `scripts/gen-integrity.py invgen` checks the record against."""
-    return (Path(root) / f"{module.replace('.', '/')}.lean").as_posix()
+    return (Path(root) / module_path(module)).as_posix()
 
 
 def spec_root(root, spec):
@@ -263,9 +274,10 @@ def integrity():
     return runpy.run_path(str(Path(__file__).with_name('gen-integrity.py')))
 
 
-def sidecar(src, work):
+def sidecar(src, work, air=None):
     """The source-map sidecar (docs/stable-generation.md) of a fresh translation of the committed
-    AIR of the translated module `src` (its case of scripts/gen-integrity.py), with the source map."""
+    AIR of the translated module `src` (its case of scripts/gen-integrity.py), with the source map,
+    and the translation; with `air`, of that export instead of the case's own."""
     checks = integrity()
     side = work / 'Gen.source-map.json'
     cases = [checks['Case'](path, [ROOT / air], [*args, '--source-map-json', str(side)], mode, path)
@@ -282,15 +294,15 @@ def sidecar(src, work):
                  for case in goldens if case.path == src][:1]
     if len(cases) != 1:
         sys.exit(f'{src}: {len(cases)} translation cases in scripts/gen-integrity.py, not one')
-    case = cases[0]
+    case = dataclasses.replace(cases[0], dirs=[Path(air).resolve()]) if air else cases[0]
     translator = os.environ.get('AIR2LEAN_TRANSLATOR', str(ROOT / '.lake/build/bin/air2lean'))
     if not os.access(translator, os.X_OK):
         sys.exit('build the translator first: lake build air2lean')
     try:
-        checks['Translator'](translator, work).output(0, case)
+        text = checks['Translator'](translator, work).output(0, case)
     except ValueError as error:
         sys.exit(f'{src}: {error}')
-    return checks['sibling']('semantic-fingerprints.py')['load_sidecar'](side)
+    return checks['sibling']('semantic-fingerprints.py')['load_sidecar'](side), text
 
 
 def pointees(doc):
@@ -354,20 +366,27 @@ def changed_functions(committed, fresh):
 _PREPARE = threading.Lock()
 
 
-def prepare(root, module, namespace, work, spec, contracts):
-    """Prepare a private overlay and command. Only one worker may build in Lake at a time."""
+def prepare(root, module, namespace, work, spec, contracts, over=None, air=None):
+    """Prepare a private overlay and command. Only one worker may build in Lake at a time.
+    `over`: a directory of sources that come before the fixture root's (another program under the
+    module's name). With `air`, the translation of that export is written there first."""
     # (here, not at the top: scripts/gen-integrity.py reads TARGETS and `source` without Lean)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import lean_overlay
     src = source(root, module)
-    doc = sidecar(src, work)
+    doc, text = sidecar(src, work, air)
+    if air:
+        (over / module_path(module)).parent.mkdir(parents=True, exist_ok=True)
+        (over / module_path(module)).write_bytes(text)
+    if over:  # (recorded: the program the invariants are generated from)
+        src = str(over / module_path(module))
     (work / 'fingerprints.json').write_text(json.dumps(fingerprints(doc)))
     (work / 'headers.json').write_text(json.dumps(pointees(doc)))
     # The modules the generator imports, as the fixture root gives them: the root's own modules
     # and, for a variant of a program of the Lake package, the package's modules that import them
     # (the specification module of a retranslation) are compiled here; the rest is Lake's.
     roots = dict.fromkeys([root] + ([spec_root(root, spec)] if spec else []))
-    overlay = lean_overlay.Overlay([r for r in roots if r != '.'], work / 'olean')
+    overlay = lean_overlay.Overlay([*([over] if over else []), *(r for r in roots if r != '.')], work / 'olean')
     modules = [module] + ([spec] if spec else [])
     try:
         for name in modules:
@@ -390,19 +409,33 @@ def prepare(root, module, namespace, work, spec, contracts):
         '-o', str(out)]
 
 
-def generate(root, module, namespace, work, spec=None, contracts=()):
+def generate(target, work, over=None, air=None):
+    """The file generated for `target` and the generator's messages (what got no invariant, and
+    why); `over`, `air`: from another program (`prepare`)."""
+    path, root, module, namespace = target
     with _PREPARE:
-        overlay, path, command = prepare(root, module, namespace, work, spec, contracts)
-    result = overlay.in_front(path, command)
+        overlay, lean_path, command = prepare(root, module, namespace, work, *CONTRACTS.get(path, (None, ())),
+                                              over=over, air=air)
+    result = overlay.in_front(lean_path, command)
     if result.returncode:
         sys.exit(result.stdout[-4000:] + f'air2lean-invgen failed for {source(root, module)}')
-    return (work / 'Inv.lean').read_bytes()
+    return (work / 'Inv.lean').read_bytes(), result.stdout
 
 
 def generate_target(target):
-    path, root, module, namespace = target
     with tempfile.TemporaryDirectory(prefix='air2lean-invgen.') as work:
-        return path, generate(root, module, namespace, Path(work), *CONTRACTS.get(path, ()))
+        return target[0], generate(target, Path(work))[0]
+
+
+def retranslate(target, air, out):
+    """Write the translation of the export `air` of `target`'s program and the invariants
+    generated from it into `out`, at their paths below the fixture root."""
+    path, root = Path(target[0]), target[1]
+    with tempfile.TemporaryDirectory(prefix='air2lean-invgen.') as work:
+        text, _ = generate(target, Path(work), over=out.resolve(), air=air)
+    inv = out / path.relative_to(root)
+    inv.parent.mkdir(parents=True, exist_ok=True)
+    inv.write_bytes(text)
 
 
 def generated(targets, workers):
@@ -483,12 +516,18 @@ def network_disabled():
     return False
 
 
+def known_target(parser, path):
+    return next((t for t in TARGETS if t[0] == path), None) or parser.error(
+        f'not a target of scripts/invgen.py: {path}')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('mode', choices=['check', 'write'])
+    parser.add_argument('mode', choices=['check', 'write', 'retranslate'])
     parser.add_argument('--offline', action='store_true',
                         help='run with the network disabled (fails where there is no sandbox)')
-    parser.add_argument('paths', nargs='*', help='Inv.lean files of TARGETS (default: all)')
+    parser.add_argument('paths', nargs='*',
+                        help='Inv.lean files of TARGETS (default: all); retranslate: INV_LEAN AIR OUT_DIR')
     # (intermixed: before Python 3.12, `check --offline PATH` leaves `PATH` unparsed otherwise)
     args = parser.parse_intermixed_args(argv)
     # (where the network is off already, as in a container without one, no sandbox is needed)
@@ -504,16 +543,19 @@ def main(argv=None):
         sys.exit(code)
     if os.environ.get(OFFLINE_ENV) and not network_disabled():
         sys.exit('--offline: the sandbox left the network enabled')
-    known = {target[0]: target for target in TARGETS}
-    unknown = [p for p in args.paths if p not in known]
-    if unknown:
-        parser.error('not a target of scripts/invgen.py: ' + ', '.join(unknown))
+    if args.mode == 'retranslate':
+        if len(args.paths) != 3:
+            parser.error('retranslate INV_LEAN AIR OUT_DIR')
+        target = known_target(parser, args.paths[0])
+        subprocess.run(BUILD_COMMAND, cwd=ROOT, check=True)
+        return retranslate(target, *map(Path, args.paths[1:]))
+    chosen = [known_target(parser, p) for p in dict.fromkeys(args.paths)]
     stale = []
     # The generator, and the library it imports for its pruning walks (Air2Lean/InvGenMain.lean).
     subprocess.run(BUILD_COMMAND, cwd=ROOT, check=True)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import par
-    targets = [known[p] for p in dict.fromkeys(args.paths)] or TARGETS
+    targets = chosen or TARGETS
     # The largest generator (AllocArena) peaks at 2333 MiB on x86_64-linux. Leave headroom for
     # the overlay and Lake. The outer build guard still enforces the total RSS.
     workers = par.workers(mem_mib=2560, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1

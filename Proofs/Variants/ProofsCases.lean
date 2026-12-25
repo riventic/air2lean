@@ -91,7 +91,7 @@ theorem area_circle (P : FAssn) (r : BitVec 32) (h : 3 * r.toNat * r.toNat < 2 ^
   fsym
 
 theorem area_rect (P : FAssn) (w h : BitVec 32) (hf : w.toNat * h.toNat < 2 ^ 64) :
-    FTotalTriple P (StateT.lift (area (.rect ⟨w, h⟩)) : MemM (BitVec 64))
+    FTotalTriple P (StateT.lift (area (.rect { w := w, h := h })) : MemM (BitVec 64))
       (fun a => ⟪a.toNat = w.toNat * h.toNat⟫ ⋆ P) := by
   fsym
 
@@ -149,8 +149,8 @@ theorem scale_circle (P : FAssn) (r k : BitVec 32) (h : r.toNat * k.toNat < 2 ^ 
 
 theorem scale_rect (P : FAssn) (w h k : BitVec 32) (hw : w.toNat * k.toNat < 2 ^ 32)
     (hh : h.toNat * k.toNat < 2 ^ 32) :
-    FTotalTriple P (StateT.lift (scale (.rect ⟨w, h⟩) k) : MemM Shape)
-      (fun s => ⟪s = .rect ⟨w * k, h * k⟩⟫ ⋆ P) := by
+    FTotalTriple P (StateT.lift (scale (.rect { w := w, h := h }) k) : MemM Shape)
+      (fun s => ⟪s = .rect { w := w * k, h := h * k }⟫ ⋆ P) := by
   fsym
 
 theorem scale_square (P : FAssn) (a k : BitVec 32) (h : a.toNat * k.toNat < 2 ^ 32) :

@@ -2050,5 +2050,43 @@
    "k": "other",
    "name": "anyopaque"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 27,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 23,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 25,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 28,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 26
+  },
+  {
+   "ty": 32,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

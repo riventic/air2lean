@@ -398,5 +398,19 @@
    "k": "other",
    "name": "fn (usize, u32, u8) u32"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 5,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 11,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

@@ -192,5 +192,13 @@
    "abi_size": 1,
    "abi_align": 1
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

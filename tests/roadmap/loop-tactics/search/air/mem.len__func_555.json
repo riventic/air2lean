@@ -271,5 +271,13 @@
    "k": "other",
    "name": "fn ([*:0]const u8) usize"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

@@ -1536,5 +1536,49 @@
    "k": "other",
    "name": "fn (*anyopaque, []u8, mem.Alignment, usize) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 9,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 15,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 17,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 40,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 41,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 42,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 43,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

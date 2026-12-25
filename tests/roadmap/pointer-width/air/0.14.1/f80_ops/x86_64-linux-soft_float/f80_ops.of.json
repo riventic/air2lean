@@ -276,5 +276,13 @@
    "k": "other",
    "name": "fn () noreturn"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 8,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

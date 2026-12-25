@@ -428,5 +428,13 @@
    ],
    "tail": 0
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 7,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

@@ -316,5 +316,15 @@
    "abi_size": 2,
    "abi_align": 2
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 7,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [],
+   "ret": 0
+  }
  ]
 }

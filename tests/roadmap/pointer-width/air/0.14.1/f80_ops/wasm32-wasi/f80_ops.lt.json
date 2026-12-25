@@ -184,5 +184,13 @@
   {
    "k": "noreturn"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

@@ -293,5 +293,19 @@
    "name": "literal_ptrs.Handle",
    "module": "root"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 3,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 7,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

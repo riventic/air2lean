@@ -887,5 +887,19 @@
    "k": "other",
    "name": "fn ([]const u32, usize) u32"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 12,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 14,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

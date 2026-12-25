@@ -200,5 +200,15 @@
    "k": "other",
    "name": "fn () callconv(.c) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [],
+   "ret": 2
+  }
  ]
 }

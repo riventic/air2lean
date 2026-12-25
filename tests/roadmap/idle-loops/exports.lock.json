@@ -1,11 +1,11 @@
 {
   "air_sha256": {
-    "air/Thread.yield.json": "1b0940c6eb873b7b8950079a642f07dbe2d69e2a6f76c0b0bbcf6f6b359bda35",
+    "air/Thread.yield.json": "8087df50afe4b0b6e0e32581f23066d2da2d44e24a7df4e0184d985163e03715",
     "air/os.linux.errno.json": "c3d595b7a7091aa2e5d08eca8fdabac0bbe84ba35c040a1c8fa6ba58a3266561",
-    "air/progress.idle.json": "94526197f1b7d37dc8d70b3b84408718cd3275663a7aa524e54233828a5c019f"
+    "air/progress.idle.json": "3b856e56bc734752b3616e5bfbaf6f69b1e44b9d522b703971254cfd0b10aa83"
   },
   "compilers": {
-    "0.16.0": "285fb121e5203bc2c8de26efa5f4bb960781df0c0b726af7d6593c0e071d7241"
+    "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0"
   },
   "manifest_sha256": "8e93fbd36c9cc5d1877d26e334a3dde701f2c6989840a201ffbbde3c42e9e7ae",
   "schema": 1,

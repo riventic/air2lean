@@ -1963,5 +1963,119 @@
    "k": "other",
    "name": "anyopaque"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 8,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 6,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 9,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 6
+  },
+  {
+   "ty": 12,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 16,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 15,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 9
+  },
+  {
+   "ty": 18,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 15,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 15,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 7
+  },
+  {
+   "ty": 22,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 21,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 21,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 9,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 7
+  },
+  {
+   "ty": 23,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 15,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 5
+  },
+  {
+   "ty": 25,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

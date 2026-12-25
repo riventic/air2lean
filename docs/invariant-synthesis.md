@@ -1311,7 +1311,7 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/nested` (`Proof.lean`) | Zig 0.16.0 | 0.17.1, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/search` (`Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 7 mutants) | Zig 0.17.1 | 0.16.0 |
-| `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0, `permuted` |
 | `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 11 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/consume` (`ConsumeSpec.lean`, `Proof.lean`, 10 mutants) | Zig 0.17.1 | 0.16.0 |
@@ -1319,7 +1319,26 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other
 order (`tests/roadmap/loop-tactics/lists/permuted/lists.zig`; the check requires that the two
-sources differ in nothing else).
+sources differ in nothing else). `keep`'s is made the same way (`keep/permuted/keep.zig`).
+
+A fixture with a library of its own keeps one translation and its `Inv.lean`, and its `check.sh`
+translates each other export and generates the invariant again
+(`scripts/invgen.py retranslate INV_LEAN AIR OUT_DIR`), puts both files in place of the retained ones
+and builds the unchanged proofs:
+
+| Fixture | Retained | Generated again for |
+|---|---|---|
+| `tests/roadmap/alloc-fba` (allocator state) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1, `permuted` (std's `FixedBufferAllocator` with `buffer` at offset 0 and `end_index` at 16; `permuted/same.py` compares it with the stock file) |
+| `tests/roadmap/queue-adt` (`Shift.pop`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1, `permuted` (`Ring` and `Shift`, other offsets) |
+| `tests/roadmap/io-open` (`IoFileInv.lean`) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/c-libc` (`memcmp`, `strlen`) | Zig 0.17.1 | 0.16.0 |
+
+**Wrong programs.** The seeded mutants above change a generated invariant. `invgen_program_mutants.py`
+changes the program instead and generates the invariants again, as a regeneration after an edit
+would. A mutant (`program-mutants.json` of `alloc-fba`, `queue-adt` and `loop-tactics/lists`) states
+how it is rejected: the generator writes no invariant for the state or loop and gives the stated
+reason, or it writes one and the unchanged proof fails over it inside the named theorem. The
+unchanged program goes through the same way first and must give the committed file.
 
 What was measured (2026-11-26):
 
@@ -1454,6 +1473,33 @@ the translated `allocator`, for every child, and `AllocArena/Admission.lean` its
 (`ArenaObstruction.not_fallocSpec_arena`: `free` after a failed `alloc`), so the statements are its
 `free`, `resize` and `remap` fields. Still by hand: the loop invariants of `ArenaSpec/Retain.lean` and
 `count_loop`, whose loops the generator does not read (each with its reason in `Inv.lean`'s record).
+
+### Hand-written loop invariants that remain
+
+Counted on 2026-12-25 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
+files and without the engine's own regressions (`tests/roadmap/sep-auto`, `one-logic`,
+`loop-tactics/PureLoops.lean`), whose loops or invariants are test inputs. No existing family covers
+one of them. "Asked" gives the generator's own reason for the loop.
+
+| Loops | Count | Family | Why |
+|---|---|---|---|
+| `WP.loop` over a protocol: `Proofs/Atomics`, `Iogroup`, `Shared` (5), `Sync/Gate`, `Threads` (4), `Threadsync` (2); `tests/roadmap/cond-timed` (2), `cond-timeout` (2) | 18 | none | the invariant is about the protocol's shared state (a lock, a futex word, ghost tokens); every family is sequential |
+| `Proofs/Basic` `totalWeightedTardiness` | 1 | none | asked: a call with two arguments, not one |
+| `Proofs/Errors` `sumDigits` | 1 | none | asked: a match on an unknown value (the error exit of a call) |
+| `Proofs/Floats` `dot`, `fitness` | 2 | none | asked: unsupported terms (`Zig.Float.mul`, `Zig.Float.sub`) |
+| `Proofs/Slices` `reverse` | 1 | none | asked: a pointer projection that is not of a node (items swapped by two indices) |
+| `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
+| `tests/roadmap/callbacks` `forEach` | 1 | none | asked: an unsupported term (the comparison of a function pointer) |
+| `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
+| `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, and two loops around those (heap order) |
+| `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
+| `tests/roadmap/env-boundaries` `posix_write`, `posix_read` (2) | 3 | none | retry loops: they repeat only at `EINTR`, an answer that the host model never gives |
+| `tests/roadmap/env-boundaries` `fileClose`, 8 translations | 8 | none | a counted loop that hands each item of a slice to a call that takes a resource (engine-ledger row `env-host-resource`); the counted family has no calls |
+| `tests/roadmap/env-boundaries` `fs_File_writeAll` | 1 | offer, partial correctness only | the proof is total, and the family has no measure: a generated invariant would weaken the statement |
+
+So 76 loops keep a hand-written invariant: 18 concurrent and 58 sequential, 40 of these two programs in
+eight translations each. The last row needs the smallest step: a measure `len - i` in the offer family for a
+contract that says a call on a nonempty rest takes at least one item.
 
 ### Engine ledger rows
 

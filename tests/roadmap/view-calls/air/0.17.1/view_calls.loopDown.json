@@ -487,5 +487,13 @@
    "k": "other",
    "name": "fn (*u32, u32) void"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 5,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }
