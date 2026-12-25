@@ -748,7 +748,8 @@ theorem hits_of_plain [L.HasWord] {e : FootprintEntry} (h : plainHit L.b L.o 4 e
   L.hits_of (plainHit_block h) hel h1 h2
 
 /-- An access that does not hit the word is not a plain write to it. -/
-theorem plainHit_false [L.HasWord] {e : FootprintEntry} (h : ¬ L.Hits e) : plainHit L.b L.o 4 e = false := by
+theorem plainHit_false [L.HasWord] {e : FootprintEntry} (h : ¬ L.Hits e) :
+    plainHit L.b L.o 4 e = false := by
   cases hp : plainHit L.b L.o 4 e
   · rfl
   · exact absurd (hits_of_plain hp) h
@@ -1376,8 +1377,8 @@ theorem Acq.pre {P : ThreadId → LPh} {t : ThreadId} {m m₁ M : Mem} (hs : L.S
 /-- **An acquire over a lock step**: each heap without the word's bytes that the free lock owns
 before it (or may read: `w`), the acquiring thread's clock owns (may read) after it. -/
 theorem Acq.ownsW {P : ThreadId → LPh} {t : ThreadId} {m m' : Mem} {h : Heap} {w : Bool}
-    (ha : L.Acq P t m m') (hs : L.Step t m m') (hbl : [L.HasWord] → L.b < m.blocks.size) (ho : L.Owns P m h w)
-    (hoff : L.Off h) : OwnsW w m' (m'.clocks[t]!) h := by
+    (ha : L.Acq P t m m') (hs : L.Step t m m') (hbl : [L.HasWord] → L.b < m.blocks.size)
+    (ho : L.Owns P m h w) (hoff : L.Off h) : OwnsW w m' (m'.clocks[t]!) h := by
   intro e he hw htc
   by_cases hm : e ∈ m.footprint
   · exact ha _ (ho e hm hw (htc.imp id fun h => by rw [← hs.bsize]; exact h))
@@ -1989,7 +1990,8 @@ theorem WInv.rmw {P P' : ThreadId → LPh} {m₁ M : Mem} {t : ThreadId} {li : N
   have hjb : joinedB M = joinedB m₁ := joinedB_congr hst.threads
   have honly : ∀ i l₀, L.Loc M i l₀ → i = li ∧ l₀ = l' := fun i l₀ h => loc_unique h hl'
   refine ⟨by rw [hst.csize, hst.threads]; exact hi.csize, fun u hu => ?_, ?_, ⟨w', hw', hU, hz⟩,
-    fun h => absurd ‹L.HasWord› h, hone, ⟨fun l₀ hl₀ hb' h1 h2 => ?_, fun i l₀ hl₀ => ?_, fun i l₀ hl₀ => ?_⟩, fun e he hh => ?_,
+    fun h => absurd ‹L.HasWord› h, hone,
+    ⟨fun l₀ hl₀ hb' h1 h2 => ?_, fun i l₀ hl₀ => ?_, fun i l₀ hl₀ => ?_⟩, fun e he hh => ?_,
     fun i l₀ hl₀ => ?_, hfq, hwit hU, fun u hu => ⟨li, l', hl', ?_⟩⟩
   · rw [hst.threads, hjb]; exact hi.live u (hlive u hu)
   · intro _; refine ⟨_, hMb, hlv, ?_, ha4, hk, hlo⟩

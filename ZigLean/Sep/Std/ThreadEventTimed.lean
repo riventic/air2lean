@@ -3,6 +3,7 @@ import ZigLean.Sep.Std.ThreadDeadline
 import ZigLean.Sep.Sync.EventTimed
 import ZigLean.Sep.Sync.IoFutexTimed
 import ZigLean.Sep.Sync.LockSteps
+import ZigLean.Sep.Sync.StructRest
 import ZigLean.Sep.Fsym.AutoWP
 
 /-!
@@ -468,5 +469,12 @@ def implOf (base : EventImpl Tgt) (hv : env.Valid) (hV : ElapsedFits V X.TM.cloc
     exact ⟨h1, h2, h3.imp id fun h => .inr ⟨h, trivial⟩, rR', hK', hd', hi'⟩
 
 end ThreadEventTimedCode
+
+/-- **The clock's state at the program's start** (what the waiter of `implOf` holds): the memory has it,
+for a clock `k` whose readings from here on are in the range `V k`. -/
+theorem Mem.Has.clockIn {m : Mem} (hns : m.NoStack) {env : Os.Env} {V : Clock → Int → Prop} {k : Clock}
+    (hV : ∀ i, m.os.clockReads ≤ i → V k (env.clock k i)) : m.Has (clockIn env V k) :=
+  ((Mem.Has.emp hns).sep_env .clock fun _ h _ => by rw [h.2.2]; rfl).mono fun _ h =>
+    ⟨_, sep_lift.mpr ⟨hV, sep_emp.mp h⟩⟩
 
 end Zig

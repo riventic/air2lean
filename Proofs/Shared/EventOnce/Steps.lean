@@ -243,7 +243,8 @@ theorem inv_fin {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res}
   refine inv_move hi rfl (.inr rfl) rfl (fun h => by cases h) (fun h => ?_) fun rX hu => ⟨?_, ?_⟩
   · rcases h with ⟨h | h | h, -⟩ <;> cases h
   · exact Shape.updTask hu.shape (by rw [upd_self]; rfl) rfl (by rw [upd_self]; rfl)
-  · exact hu.facts.task (task_ne hu rfl) (iff_of_true (.inr rfl) (by rw [upd_self]; exact .inl (.inr rfl)))
+  · exact hu.facts.task (task_ne hu rfl) (iff_of_true (.inr rfl)
+      (by rw [upd_self]; exact .inl (.inr rfl)))
 
 /-- **The task's end**, after its `set`: it leaves the lock for good. -/
 theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res}
@@ -251,11 +252,11 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res}
     (h : (proto taskOf).inv (upd G t (gO rp { ph := .fin, tls := i })) m) :
     (proto taskOf).inv (upd G t (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i })) m := by
   obtain ⟨rX, hL, hu⟩ := h
-  have hG : upd (upd G t (gO rp { ph := .fin, tls := i })) t (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i }) =
-      upd G t (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i }) := upd_upd _ _ _ _
+  have hG : upd (upd G t (gO rp { ph := .fin, tls := i })) t
+      (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i }) = upd G t (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i }) := upd_upd _ _ _ _
   refine ⟨rX, ?_, ?_⟩
-  · have := hL.ghost (t := t) (g := (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i })) (by rw [upd_self]; rfl)
-      (.inr (.inl rfl)) (by rw [upd_self]; rfl) rfl (fun h => absurd rfl h) (fun _ hR => hR)
+  · have := hL.ghost (t := t) (g := (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i })) 
+      (by rw [upd_self]; rfl) (.inr (.inl rfl)) (by rw [upd_self]; rfl) rfl (fun h => absurd rfl h) (fun _ hR => hR)
     rwa [hG] at this
   · have := hu.place (t := t) (g := (⟨.gone, rp, rnil⟩, { ph := .fin, tls := i })) (m' := m) rfl rfl rfl
       (fun _ => rfl) rfl rfl (Nat.le_refl _) (fun _ => VClock.le_refl _)

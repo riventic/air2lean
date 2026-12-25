@@ -3,7 +3,8 @@
 `event_timed.zig` waits for an event with a timeout while a task sets it (`once`), waits for it without
 one (`untimed`; the contract has both waits), and reads a `std.time.Timer` (`measure`). Zig 0.15.2 and
 0.14.1, for x86_64-linux (`air`; `EventTimed/Gen.lean` is the retained 0.15.2 translation) and
-aarch64-macos (`air-macos`). `Spec.lean`, `Runs.lean` and `Neg.lean` are one text for all of them.
+aarch64-macos (`air-macos`). `Spec.lean`, `Client.lean`, `Runs.lean` and `Neg.lean` are one text for all
+of them.
 
 The generic part is in the library: `ZigLean/Sep/Std/ThreadFutexTimed.lean` (`Thread.Futex.timedWait`
 down to the OS wait, premise OSF-01: `futex_4arg` with a `timespec`, or `__ulock_wait2` with
@@ -34,15 +35,21 @@ event.
 
 - `Runs.lean`: kernel-computed runs: the wait returns; it times out with the event not set; it times out
   although the event is set right after; the two panics above; the timer does not read the wall clock.
-- `OnceGap.lean`: why `once` has no theorem for every schedule. The contract's rules are for a protocol
-  with a lock, and a lock is a word in memory next to the event. `once` has only the event's word, so no
-  such protocol holds there (engine ledger #event-without-lock). The runs give the results 0, 2 and 3; that
-  1 never comes is not proved. It would say that a wait returned with the event not set.
-- `Neg.lean`: "after `error.Timeout` nobody set the event" and "the wait never times out" have no proof.
+- `Client.lean`: `once(ns)` gives 0, 2 or 3 under every schedule, for every `ns`, and no schedule gives an
+  error (`once_spec`, `once_safe`). 1 never comes: a wait that returned with the event not set. The proof is
+  in `Proofs/Shared/EventOnce`, once for every implementation of `EventTimedImpl` and every translation;
+  here are the names. The hypotheses are those of `timedEvent`, and that the readings of the clock are in
+  its range. They hold together (`hypotheses_hold`), and each of the three results has a run there
+  (`results_reached`), so no stronger statement about the result holds. `once` has no mutex: its protocol
+  has the lock without a word (`FLock.noWord`), and no thread is ever in a lock's code (`no_lock_code`).
+- `Neg.lean`: "after `error.Timeout` nobody set the event", "the wait never times out" and "`once` never
+  gives 2" have no proof.
 - `mutations.py`: `waitUntilSet` without the check of its last read; `Thread.Futex.timedWait` that returns
   when no time is left; `Timer.read` with the subtraction swapped. For macOS: `DarwinImpl.wait` that
   passes no timeout; one that returns after `ETIMEDOUT`; a timer that reads `REALTIME`. Each breaks an
-  instance and a run.
+  instance and a run. For `once`: a task that does not set the event, with a wait without a timeout (a
+  deadlock); no join (the task sets an event that is gone). Each breaks the instance of the client and a
+  run.
 - `check.sh --native VERSION` runs `native.zig` on an aarch64-macos host (native.txt is the output). It
   is an observation and no part of a proof.
 

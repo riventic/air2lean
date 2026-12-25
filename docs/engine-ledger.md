@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 267 rows, 44 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 267 rows, 43 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -67,7 +67,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
-| [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) | C14 lane c14-timed-client (2026-12-25) | - | Closes when `once` has its theorem for every schedule through `EventTimedImpl`; then `OnceGap.lean` is deleted. |
 
 ## Closed rows
 
@@ -296,6 +295,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [stored-union-payload](#row-stored-union-payload) | An error union stored in a raw stack block is read back only when its payload has `LawfulEnc`: std's `writeStreaming` and `readStreaming` stop at `finiteTryPayloadPtr` |
 | [write-all-loop-invariant](#row-write-all-loop-invariant) | The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
+| [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
 
 ## Shared mechanisms
 
@@ -3082,10 +3082,10 @@ Deletion plan: Deleted: `alignedIndex_head` (AllocInv.lean).
 <a id="row-event-without-lock"></a>
 ### #event-without-lock An event has no contract for a program without a lock (`FLock` needs a word in memory)
 
-Status: **open**. Requester: C14 lane c14-timed-client (2026-12-25).
+Status: **closed**. Requester: C14 lane c14-timed-client (2026-12-25).
 
-Progress: Recorded with a kernel-checked obstruction: `EventTimed.OnceGap.once_no_protocol` (`tests/roadmap/event-timed/EventTimed/OnceGap.lean`). The rules of `EventImpl` and `EventTimedImpl` are for a protocol with `FLock.Fits (E.prim L) P U ok`, whose invariant has the lock's word: a live block with 4 bytes apart from the event's (`LockWord.BlkOk`, `FPrim.Apart`). The `Box` of `once` (`event_timed.zig`: a task sets an event, `main` waits with a timeout) is the event's 4 bytes and the only block at the spawn, so no protocol holds there and no rule applies. `WaitGroupImpl` asks for the same `FLock`. Nothing is built around it: `once` has runs and no theorem for every schedule.
+Historical note: DONE (PR #1455). `LockWord.c` can be 0: a lock without a word (`ZigLean/Sep/Sync/LockWord.lean`). `LockWord.HasWord` (`c ≠ 0`) is the presence; the facts about the word take it, and a thread in the lock's code gives it (`WInv.hasWord`). Without a word the invariant asks for no block and nobody is in the lock's code (`WInv.noCode`, `FLock.Inv.not_busy`), so no rule of `MutexImpl` applies. `FLock.noWord` is the instance for a program whose threads share no mutex. The texts of `MutexImpl`, `CondImpl`, `EventImpl` and `EventTimedImpl` are as before. Client: `once` (`Proofs/Shared/EventOnce`, `EventTimed.Client.once_spec`, `once_safe`).
 
-Request: A lock that is only the threads' places and parts, for a program whose threads share an event, a wait group or futex words and no mutex. Proposal: admit the contended value `c = 0` in `LockWord` for a lock without a word. Then `LockWord.Bytes bs w` is `w = 0` (so `WInv.word` says that nobody holds the lock), `BlkOk` does not ask for the 4 bytes, `In`, `Hits` and `Loc` are empty and `FLock.wordR` is `rnil`. The invariant for `c` in 1, 2, 3 stays as it is. The text of `MutexImpl`, `CondImpl`, `EventImpl` and `EventTimedImpl` stays too: `lock`'s rules ask for `L.c = c` of the implementation, which is never 0. This changes the invariant's definition in `ZigLean/Sep/Sync/LockWord.lean` and `Lock.lean` and the proofs that open it (about 85 uses of `c_ok`, 300 of `wordR`), so it needs a decision on the framework. Rejected: a mutex added to the client (it proves another program); a dead or missing block for the word without the change of the word's own facts (`WInv.stepIn` needs the word's cells in the frame); the event's contract over a base without a lock (it restates every rule of `Event.lean`).
+Request: Done. Rejected: the word as an optional part of the invariant (a second definition next to `c`, with the same presence argument in each fact about the word); a mutex added to the client (it proves another program); a dead or missing block for the word without the change of the word's own facts (`WInv.stepIn` needs the word's cells in the frame); the event's contract over a base without a lock (it restates every rule of `Event.lean`).
 
-Deletion plan: Closes when `once` has its theorem for every schedule through `EventTimedImpl`; then `OnceGap.lean` is deleted.
+Deletion plan: No workaround was built. Deleted: `EventTimed/OnceGap.lean`, whose theorem `once_no_protocol` is false now.

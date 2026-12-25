@@ -2,11 +2,11 @@
 # C14: `Thread.ResetEvent.timedWait` and `std.time.Timer` of the older std (README.md).
 #   check.sh   0.15.2, 0.14.1, x86_64-linux and aarch64-macos: std's event with `timedWait` in the
 #              translation of event_timed.zig meets its contract under the hypothesis on the clock
-#              (Spec.lean), the runs hold (Runs.lean), and no protocol of the contract holds in
-#              `once`, which has no lock (OnceGap.lean).
-#              0.15.2: the claims beyond the contract fail (Neg.lean), and so does each mutant, in the
-#              proof and in a run (mutations.py); the retained EventTimed/Gen.lean is the x86_64-linux
-#              translation. Standard axioms only. Needs a built translator; builds what the Lean
+#              (Spec.lean), the runs hold (Runs.lean), and `once` gives 0, 2 or 3 under every schedule
+#              (Client.lean).
+#              0.15.2: the claims beyond the contract or the client's theorem fail (Neg.lean), and so does
+#              each mutant, in the proof and in a run (mutations.py); the retained EventTimed/Gen.lean is
+#              the x86_64-linux translation. Standard axioms only. Needs a built translator; builds what the Lean
 #              files import: run it under scripts/build-guard.py. No compiler
 #              (`scripts/fixture-exports.py export event-timed` makes the exports).
 #   check.sh --native VERSION   on an aarch64-macos host: native.zig, built by the stock Zig VERSION
@@ -108,12 +108,16 @@ LEAN
     echo 'end EventTimed.Spec'
   } > "$root/EventTimed/Base.lean"
   build Gen; build Base
-  proofs Spec Runs OnceGap
-  # Base is made here, so Spec is no module of the fixture's library: its audit (axioms, sorry, kernel
-  # replay) runs here, under a root that gives it another package than the modules of $root that it
-  # imports.
-  python3 -B scripts/theorem_universe.py gate "$here/EventTimed/Spec.lean" --root "$here/EventTimed" \
-    --lean-path "$root" --output-dir "$work/universe/$air-$version" --replay-cache "$work/replay.json"
+  proofs Spec Runs Client
+  # Base is made here, so Spec and Client are no modules of the fixture's library: their audit (axioms,
+  # sorry, kernel replay) runs here, under a root that gives them another package than the modules of
+  # $root that they import.
+  local module
+  for module in Spec Client; do
+    python3 -B scripts/theorem_universe.py gate "$here/EventTimed/$module.lean" \
+      --root "$here/EventTimed" --lean-path "$root" \
+      --output-dir "$work/universe/$air-$version-$module" --replay-cache "$work/replay.json"
+  done
 }
 
 # Over each target's translation of 0.15.2: the claims beyond the contract fail (the file's doc), and
@@ -127,11 +131,11 @@ sys.path.insert(0, "scripts")
 from lean_mutant import error_decls
 text, status, source = open(sys.argv[1]).read(), sys.argv[2], sys.argv[3]
 decls, stray = error_decls(text, source)
-assert status != "0" and not stray and text.count(": error") == 2, text
-assert decls == {"timeout_not_set", "never_times_out"}, text
+assert status != "0" and not stray and text.count(": error") == 3, text
+assert decls == {"timeout_not_set", "never_times_out", "once_never_late"}, text
 goals = [line.strip() for line in text.splitlines() if line.startswith("⊢")]
-assert goals == ["⊢ ¬E.IsSet m'", "⊢ False"], text
-print("event-timed: Neg: neither 'nobody set the event' nor 'never a timeout' is provable")
+assert goals == ["⊢ ¬E.IsSet m'", "⊢ False", "⊢ False"], text
+print("event-timed: Neg: no proof that nobody set the event, of no timeout, or that once never gives 2")
 PY
   python3 -B "$here/mutations.py" run "$root" "$air"
 }
