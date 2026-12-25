@@ -480,6 +480,15 @@ class ReplayTests(unittest.TestCase):
         finally:
             universe.compile_unit = original
 
+    def test_a_gate_refuses_a_module_that_a_package_directory_hides(self):
+        gated = sorted(universe.GATES)[0]
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / 'Proofs' / Path(gated).name
+            source.parent.mkdir()
+            source.write_bytes((ROOT / gated).read_bytes())
+            with self.assertRaisesRegex(ValueError, 'package or toolchain root; rename the file'):
+                universe.gate(source, Path(temp), Path(temp), Path(temp) / 'out')
+
     def test_a_second_gate_run_does_not_reuse_the_first_runs_replay(self):
         # A run's cache is a fresh file in the run's temporary directory; without one nothing is cached.
         self.assertIsNone(universe.gate.__defaults__[0])
