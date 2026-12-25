@@ -28,16 +28,17 @@ for version in 0.16.0 0.17.1; do
     # The proofs import the target's slots as `IoThreaded.Futex` and the version's condition as
     # `IoThreaded.Cond`.
     cond=Cond${version//./_}
-    for module in Syscall Client Twice; do
+    for module in Syscall Client Twice Runs; do
       cp "$here/IoThreaded/$module.lean" "$root/IoThreaded/$module.lean"
     done
     cp "$here/IoThreaded/${target##*:}.lean" "$root/IoThreaded/Futex.lean"
     cp "$here/IoThreaded/$cond.lean" "$root/IoThreaded/Cond.lean"
-    for module in Slots Syscall Futex Client Twice Cond; do
+    # `Runs` states no theorem: its `#guard`s hold when it compiles.
+    for module in Slots Runs Syscall Futex Client Twice Cond; do
       "${lean_cmd[@]}" -R "$root" -o "$root/IoThreaded/$module.olean" "$root/IoThreaded/$module.lean" \
         > "$work/$module.txt" 2>&1 || { cat "$work/$module.txt" >&2; exit 1; }
     done
-    for module in Syscall "${target##*:}" Cancel Sched Client Twice "$cond" Handoff Runs; do
+    for module in Syscall "${target##*:}" Cancel Sched Client Twice "$cond" Handoff; do
       # The audit elaborates the file over this translation: axioms, sorry, kernel replay.
       python3 -B scripts/theorem_universe.py gate "$here/IoThreaded/$module.lean" \
         --root "$here/IoThreaded" --lean-path "$root" \
