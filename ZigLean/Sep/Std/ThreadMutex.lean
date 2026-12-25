@@ -167,20 +167,18 @@ structure UnitFrame (Tgt : Type) where
 attribute [instance] UnitFrame.inh
 
 /-- A function that only calls another one is that function, so a contract over the called function's
-code serves the caller too. -/
-theorem UnitFrame.wrapOf_eq (F : UnitFrame Tgt) (inner : Ptr → ConcM Tgt Unit) (p : Ptr) :
-    ThreadMutexCode.wrapOf (σ := F.σ) inner F.ret F.fin p = inner p := by
-  simp only [ThreadMutexCode.wrapOf, callC, StateT.run'_eq, StateT.run_bind, StateT.run_lift,
-    StateT.run_pure, bind_assoc, pure_bind, map_pure, map_bind, F.fin_ret, bind_pure_unit, bind_pure]
-
-/-- `UnitFrame.wrapOf_eq` for a function with a result: `ret` its exit, `fin` the generated match on
-it. -/
+code serves the caller too: `ret` is the caller's exit, `fin` the generated match on it. -/
 theorem wrapV_eq {σ E α : Type} [Inhabited σ] (x : ConcM Tgt α) (ret : α → E)
     (fin : E → ConcM Tgt α) (h : ∀ v, fin (ret v) = pure v) :
     (do let e ← StateT.run' ((do let v ← callC x; pure (ret v)) : CM Tgt σ E) default; fin e) =
       x := by
   simp only [callC, StateT.run'_eq, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc,
     pure_bind, map_pure, map_bind, h, bind_pure]
+
+/-- `wrapV_eq` for a function that returns nothing. -/
+theorem UnitFrame.wrapOf_eq (F : UnitFrame Tgt) (inner : Ptr → ConcM Tgt Unit) (p : Ptr) :
+    ThreadMutexCode.wrapOf (σ := F.σ) inner F.ret F.fin p = inner p :=
+  wrapV_eq (inner p) (fun _ => F.ret) F.fin fun _ => F.fin_ret
 
 /-- `Thread.Mutex`'s (`FutexImpl`) code in a program's generated code (module doc). -/
 structure ThreadMutexCode (Tgt : Type) where
