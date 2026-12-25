@@ -1,0 +1,6 @@
+{"exports": [
+  {"out": "air/linux/{version}", "source": "../std-sha2/sha2.zig", "closure": ["sha2.sha256Update"],
+   "filter": "sha2.,crypto.sha2.,mem.asBytes",
+   "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+   "args": ["-OReleaseSafe", "-fno-error-tracing", "-fllvm", "-target", "x86_64-linux-gnu", "-mcpu=x86_64_v3+sha"], "cwd": "repo"}
+]}

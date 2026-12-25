@@ -1,0 +1,32 @@
+{
+  "air_sha256": {
+    "air/linux/0.14.1/mem.asBytes__anon_753.json": "56021f9d3d827a1fbde36bc532306bb4b732d661497f1aea7826f44a6c3ae19c",
+    "air/linux/0.14.1/sha2.sha256Update.json": "59babc63075d86ee8990993e63a9671c4b40e2979cde5642d2085bb03530e122",
+    "air/linux/0.14.1/~air2lean-sha256-12a66ff63fba6229adec386950a7edd6a2daca00c6415692cffba2edfa76439a.json": "1ad16694fa3d0fc8fc1c9f1d4dfb526403b3317b3bf92b8897ec08dcbfc73703",
+    "air/linux/0.14.1/~air2lean-sha256-da4b96b2baf3407035477fd656740dcf405db1065de3b31e4c5385ebb7d0edcd.json": "53b179c4b600e6eb835f176afe590cd3e14fb321e81e24cda6d5b50606edb771",
+    "air/linux/0.15.2/mem.asBytes__anon_1070.json": "15b18e542c055b46c5720effcf896cca1ce57011e335fd19fbc248569ab78817",
+    "air/linux/0.15.2/sha2.sha256Update.json": "89a04c8bb0aa44501198fd323c970bb704611d0cfa64e2cde4a2c9b30d16e49b",
+    "air/linux/0.15.2/~air2lean-sha256-12a66ff63fba6229adec386950a7edd6a2daca00c6415692cffba2edfa76439a.json": "74aa48d176975834becc800f4bf0555c06ab9f22cc82d33fe604f5f9ec515d03",
+    "air/linux/0.15.2/~air2lean-sha256-da4b96b2baf3407035477fd656740dcf405db1065de3b31e4c5385ebb7d0edcd.json": "8901e23b370a99a4e8aadcc333b9a17971d7b0e64f41c0de3035b92b29c7b29a",
+    "air/linux/0.16.0/mem.asBytes__anon_28572.json": "d138adc4413e82345496f8756d2228f70f7dc6a8d118710bc81c70819849d98f",
+    "air/linux/0.16.0/sha2.sha256Update.json": "689c53fca14a3a91c105665dfda6811f5822d34d4c1957d3b873ca69458603ca",
+    "air/linux/0.16.0/~air2lean-sha256-12a66ff63fba6229adec386950a7edd6a2daca00c6415692cffba2edfa76439a.json": "3f54fb8b653566f67e0473c62da5eeaf713ed540a20d7a375d6122b0401307a1",
+    "air/linux/0.16.0/~air2lean-sha256-da4b96b2baf3407035477fd656740dcf405db1065de3b31e4c5385ebb7d0edcd.json": "a51446309acedcc79fa3b4d2a318824835abf12164ef0d6b284a852ddf0ba235",
+    "air/linux/0.17.1/mem.asBytes__func_696.json": "3e468d6f034647ebe4a45a8c3e4bb16279436ff8ba7c90d1b73be11399f5b87b",
+    "air/linux/0.17.1/sha2.sha256Update.json": "e76ddc9d98b4036c1735bc67b5cc1ed9bb8c2a9d1cf569ad3e812f40b6d0de37",
+    "air/linux/0.17.1/~air2lean-sha256-12a66ff63fba6229adec386950a7edd6a2daca00c6415692cffba2edfa76439a.json": "dbacd2104c8513fcd536112595344274bf5936d47bae65f5712ee013fcdc9548",
+    "air/linux/0.17.1/~air2lean-sha256-da4b96b2baf3407035477fd656740dcf405db1065de3b31e4c5385ebb7d0edcd.json": "f44af25794086cbe6504fac8191a586e03fb7c207f1a4c1b2265330539733b1b"
+  },
+  "compilers": {
+    "0.14.1": "b3c57aff4efa7d5c823fd9964ae1140132008a04a3570b89c529d6cd911cc044",
+    "0.15.2": "cace2d432f7f237c6f2658c370fe188dd77c94d1f8f20980f523323d7229a21b",
+    "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
+    "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
+  },
+  "manifest_sha256": "3a58d8d779129a27cf5d6f8b7d12c3e07e7f5b0418760948198a7999909c3d3c",
+  "schema": 1,
+  "sources_sha256": {
+    "../std-sha2/native.zig": "c247d10a05bedb3aa28700bf9a20f880c7faa4c34133b31c13ecb4d88a62a3a3",
+    "../std-sha2/sha2.zig": "df3e9533300222c8cc698fa9580e80ae8bd1574f46003007457d18ef77e90194"
+  }
+}
