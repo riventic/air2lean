@@ -5971,7 +5971,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
           s!"{f.name}: an asm memory region (A01) in a program with `noalias` parameters is \
             outside the subset: the noalias analysis does not see the region accesses" }
     -- A concurrent function gets no `noalias` scope (the emitter's `Noalias.analyze` arm).
-    let conc := concFunctions funcs
+    let conc := concFunctions funcs (models.map (·.symbol))
     for f in funcs do
       if !f.noalias.isEmpty && conc.contains f.name then
         issues := issues.push { kind := .memory, function := f.name, message :=
