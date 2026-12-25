@@ -356,6 +356,10 @@ FIXTURES = [
     ("tests/roadmap/address-reuse/AddressReuse/Release.lean", "tests/roadmap/address-reuse/air/0.17.1",
      ["--namespace", "AddressReuse.Release", "--prefix", "release.", "--allocator-model", "translated"],
      "exact"),
+    # The same check: threads that share the host's state through registry models.
+    ("tests/roadmap/address-reuse/AddressReuse/Host.lean", "tests/roadmap/address-reuse/air-host/0.17.1",
+     ["--namespace", "AddressReuse.Host", "--prefix", "host.",
+      "--model-registry", str(ROOT / "tests/roadmap/address-reuse/registry-host.json")], "exact"),
 ] + [
     # tests/roadmap/allocation-policy/check.sh: the Zig 0.17.1 translations (0.16.0's are checked
     # in a check tree).
@@ -601,7 +605,11 @@ FIXTURES = [
         ("EnvThr16", "air-thr/0.16.0", "thr16"),
         ("EnvThr17", "air-thr/0.17.1", "thr17"),
         ("EnvThrA64v16", "air-thr-a64/0.16.0", "a64-thr16"),
-        ("EnvThrA64v17", "air-thr-a64/0.17.1", "a64-thr17"))
+        ("EnvThrA64v17", "air-thr-a64/0.17.1", "a64-thr17"),
+        ("EnvThrConc16", "air-thrconc/0.16.0", "thr16"),
+        ("EnvThrConc17", "air-thrconc/0.17.1", "thr17"),
+        ("EnvThrConcA64v16", "air-thrconc-a64/0.16.0", "a64-thr16"),
+        ("EnvThrConcA64v17", "air-thrconc-a64/0.17.1", "a64-thr17"))
 ] + [
     # The `Io.Writer` client of translate.sh, `Io.Writer.VTable` opened (EXT-05).
     (f"tests/roadmap/env-boundaries/expected/EnvWriter{v}.lean", f"tests/roadmap/env-boundaries/air-writer/{zv}",
@@ -1415,8 +1423,9 @@ RENAMED_INSTANCES = {"Sync": {
 }}
 # Modules of other families whose instances cover every golden case, by family and
 # module: the public block verbatim, and the sources a case owns (a code shape the public
-# translation lacks, e.g. Floatops' aarch64 `f80`).
-COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}}}
+# translation lacks, e.g. Floatops' aarch64 `f80` and the macOS names of Threadsync's timer).
+COMPLETE_FAMILY_INSTANCES = {"Floatops": {"Proofs": {"op80a64"}},
+                             "Threadsync": {"Timer": {"darwin"}, "DeadlineTimed": set()}}
 
 
 def instance_block(text, path):

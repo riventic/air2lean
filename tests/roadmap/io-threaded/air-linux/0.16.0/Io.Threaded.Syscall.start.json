@@ -1360,7 +1360,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.Thread.Status__enum_2587",
+   "name": "Io.Threaded.Thread.Status__enum_2593",
    "module": "std",
    "tag": 29,
    "exhaustive": true,

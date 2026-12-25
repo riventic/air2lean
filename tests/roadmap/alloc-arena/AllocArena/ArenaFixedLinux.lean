@@ -2165,7 +2165,7 @@ def heap_ArenaAllocator_alloc (p0 : Zig.Ptr) (p1 : BitVec 64) (p2 : mem_Alignmen
         let i19 ← Zig.sub false (18446744073709551615 : BitVec 64) i18
         let i20 ← pure (p1)
         let i21 ← pure (i19)
-        let i22 ← pure (Zig.gt false i20 i21)
+        let i22 ← pure (Zig.ge false i20 i21)
         if i22 then (do
           pure (.ret none))
         else (do

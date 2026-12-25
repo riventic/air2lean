@@ -11,8 +11,8 @@
   runs backwards, an error outside the allowed list). `WriteAll.lean` must then fail in the
   declarations that state the violated field, not elsewhere.
 - `std` mutants change the retained translation of real std I/O (`expected/EnvStd15.lean`,
-  `expected/EnvStd17.lean`, `expected/EnvWriter17.lean`, `expected/EnvThr17.lean`): the proofs about
-  that generated code (`PROOFS`) must fail in the theorems that walk the changed function.
+  `expected/EnvStd17.lean`, `expected/EnvWriter17.lean`, `expected/EnvThr17.lean`,
+  `expected/EnvThrConc17.lean`): the proofs about that generated code (`PROOFS`) must fail in the theorems that walk the changed function.
 
 A mutant that fails to build, or fails outside the named declarations, aborts the run; a survivor is
 a finding. Only a rejected mutant reports its kill (`kill`). `--self-test` checks every anchor.
@@ -29,12 +29,14 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 CLIENT = HERE / "WriteAll.lean"
 GEN = {ns: HERE / f"expected/{ns}.lean"
-       for ns in ("EnvStd15", "EnvStd16", "EnvStd17", "EnvWriter16", "EnvWriter17", "EnvThr17")}
+       for ns in ("EnvStd15", "EnvStd16", "EnvStd17", "EnvWriter16", "EnvWriter17", "EnvThr17",
+                  "EnvThrConc17")}
 # The proofs about each mutated translation (EnvStd16's and EnvWriter16's proofs are the 0.17.1
 # ones renamed).
 PROOFS = {"EnvStd15": HERE / "StdIo.lean", "EnvStd17": HERE / "ReadClose/EnvStd17.lean",
           "EnvWriter17": HERE / "Writer/EnvWriter17.lean",
-          "EnvThr17": HERE / "ThrFile/EnvThr17.lean"}
+          "EnvThr17": HERE / "ThrFile/EnvThr17.lean",
+          "EnvThrConc17": HERE / "ThrFile/EnvThrConc17.lean"}
 
 # client: name -> (edits of WriteAll.lean, declarations that must fail). Each `old` occurs once.
 CLIENT_MUTANTS = {
@@ -102,6 +104,10 @@ STD_MUTANTS = {
     "threaded-close-skipped": ("EnvThr17", [
         ("let _i30 ← Zig.callM (Io_Threaded_closeFd i29)", "let _i30 ← pure ()"),
     ], ["fileClose_thread"]),
+    # The same in the concurrent program.
+    "concurrent-threaded-close-skipped": ("EnvThrConc17", [
+        ("let _i30 ← Zig.callC (Io_Threaded_closeFd i29)", "let _i30 ← pure ()"),
+    ], ["fileClose_spec"]),
     # The slot closes the first file only, whatever the slice's length.
     "threaded-close-first-only": ("EnvThr17", [
         ("let i26 ← pure (Zig.lt false i24 i25)", "let i26 ← pure (Zig.lt false i24 (1 : BitVec 64))"),

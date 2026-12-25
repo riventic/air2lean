@@ -114,21 +114,42 @@ def Mem.ofGlobalsTls (σ : Placement) (gs : List (Array Byte × Nat × BlockKind
   | [] => Mem.ofGlobals σ gs
   | x :: inits => (Mem.ofGlobals σ gs).mainTls ((x :: inits).map (·.1)).toArray
 
+/-- `main`'s instances of the `threadlocal` globals `inits`: each global's own block. -/
+def Mem.mainIds (inits : List (BlockId × Array Byte × Nat)) : Array (BlockId × BlockId) :=
+  (inits.map (·.1)).toArray.map fun k => (k, k)
+
 theorem Mem.ofGlobalsTls_eq (σ : Placement) (gs : List (Array Byte × Nat × BlockKind)) :
-    ∀ inits, ∃ ids, Mem.ofGlobalsTls σ gs inits = (Mem.ofGlobals σ gs).setTls 0 ids
-  | [] => ⟨#[], by
+    ∀ inits, Mem.ofGlobalsTls σ gs inits = (Mem.ofGlobals σ gs).setTls 0 (Mem.mainIds inits)
+  | [] => by
     have h := Mem.ofGlobals_threads σ gs
-    unfold Mem.ofGlobalsTls Mem.setTls
+    rw [show Mem.mainIds [] = #[] by simp [Mem.mainIds]]
+    show Mem.ofGlobals σ gs = _
+    unfold Mem.setTls
     generalize Mem.ofGlobals σ gs = m at h ⊢
-    cases m; subst h; rfl⟩
-  | _ :: _ => ⟨_, rfl⟩
+    cases m; subst h; rfl
+  | _ :: _ => rfl
 
 /-- Only `main` is there at the start. -/
 theorem Mem.ofGlobalsTls_size (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
     (inits : List (BlockId × Array Byte × Nat)) :
     (Mem.ofGlobalsTls σ gs inits).threads.size = 1 := by
-  obtain ⟨ids, h⟩ := Mem.ofGlobalsTls_eq σ gs inits
-  rw [h, Mem.setTls_threads_size, Mem.ofGlobals_threads]; rfl
+  rw [Mem.ofGlobalsTls_eq, Mem.setTls_threads_size, Mem.ofGlobals_threads]; rfl
+
+/-- **The start of `main` with a part of the globals** of a program with `threadlocal` globals: as
+`FOwned.start_globals_own`, and `main`'s record lists its instances. -/
+theorem FOwned.start_globals_ownTls {σ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
+    (hfit : Mem.GlobalsFit gs) {E K : FAssn} (hE : (Mem.ofGlobals σ gs).Knows E)
+    (hK : (Mem.ofGlobals σ gs).Has K) {inits : List (BlockId × Array Byte × Nat)} {m : Mem}
+    (hm : m = Mem.ofGlobalsTls σ gs inits) :
+    ∃ rK rX, K rK ∧ Backdrop E rX ∧
+      FOwned (Conc.upd (fun _ => rnil) 0 ⟨rK.heap, rK.know, rK.gh.add Ghost.plain⟩) rX
+        { m with current := 0 } ∧
+      m.threads = #[{ spawner := 0, joined := true, tls := Mem.mainIds inits }] ∧ m.atomics = #[] ∧
+      m.waiters = #[] ∧ m.blocks.size = gs.length := by
+  obtain ⟨rK, rX, hK, hX, ho, hth, hat, hq, hb⟩ := FOwned.start_globals_own hfit hE hK rfl
+  subst hm
+  rw [Mem.ofGlobalsTls_eq]
+  exact ⟨rK, rX, hK, hX, ho.setTls 0 _, by simp only [Mem.setTls, hth]; rfl, hat, hq, hb⟩
 
 /-- **The start of `main`** of a program with `threadlocal` globals: as `FOwned.start_globals`, and
 `main`'s record lists its instances. -/
@@ -141,10 +162,15 @@ theorem FOwned.start_globalsTls {σ : Placement} {gs : List (Array Byte × Nat �
       plain (Conc.upd (fun _ => rnil) 0 ⟨FHeap.empty, Know.none, Ghost.plain⟩ 0) ∧
       m.threads = #[{ spawner := 0, joined := true, tls := ids }] ∧ m.atomics = #[] ∧
       m.waiters = #[] ∧ m.blocks.size = gs.length := by
-  obtain ⟨ids, he⟩ := Mem.ofGlobalsTls_eq σ gs inits
   obtain ⟨rX, hX, ho, hpl, hth, hat, hq, hb⟩ := FOwned.start_globals hfit hE rfl
   subst hm
-  rw [he]
-  exact ⟨rX, ids, hX, ho.setTls 0 ids, hpl, by simp only [Mem.setTls, hth]; rfl, hat, hq, hb⟩
+  rw [Mem.ofGlobalsTls_eq]
+  exact ⟨rX, _, hX, ho.setTls 0 _, hpl, by simp only [Mem.setTls, hth]; rfl, hat, hq, hb⟩
+
+/-- A `StructSite` with `main`'s instances of the program's `threadlocal` globals (`Mem.mainIds`), for a
+protocol that knows which ones `main`'s record lists. A client that runs on an implementation with
+state in a `threadlocal` variable of `main` needs it (`IoFutexImpl.Ready`). -/
+class TlsSite extends StructSite where
+  tls : Array (BlockId × BlockId)
 
 end Zig

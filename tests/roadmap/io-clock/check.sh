@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # E03: std's clock slot `Io.Threaded.now` over the OS (premise OSK-01; README.md).
-#   check.sh   ioclock.zig translates under `--io-model translated` to the retained Gen.lean (0.17.1 and
-#              0.16.0). The slot meets the clock contract with order, clients of every such `Io` are
-#              proved from the contract, and one runs over the vtable of `Io.Threaded.io` (Clock.lean).
-#              The kernel computes the runs (Runs.lean), and they refute the contract for the wrong
-#              clocks (Limits.lean).
+#   check.sh   ioclock.zig translates under `--io-model translated` for 0.17.1 and 0.16.0 on
+#              x86_64-linux (the retained Gen.lean), aarch64-linux and aarch64-macos. One proof text
+#              holds over all of them: the slot meets the clock contract with order, clients of every
+#              such `Io` are proved from the contract, and one runs over the vtable of
+#              `Io.Threaded.io` (Clock.lean). The kernel computes the runs (Runs.lean), and they refute
+#              the contract for the wrong clocks (Limits.lean).
 #              Two claims beyond the contract fail (Neg.lean), and so does each mutant (mutations.py).
 #              Standard axioms only. Needs a built translator; builds what the Lean files import: run
 #              it under scripts/build-guard.py. No compiler (`scripts/fixture-exports.py export
@@ -20,31 +21,32 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-io-clock.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check io-clock
 python3 -B "$here/mutations.py" --self-test
-python3 -B scripts/lean-deps.py --build "$here"
+python3 -B scripts/lean-deps.py --build tests/roadmap/io-clock
 lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
-root=$work/root
-export LEAN_PATH="$root:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
+lean_path=$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}
 
-# gen VERSION: the translation is the retained one, and elaborates.
+# use AIR: the modules over the exports of the target AIR.
+use() { root=$work/$1; mkdir -p "$root"; export LEAN_PATH="$root:$lean_path"; }
+# gen AIR VERSION: the translation elaborates. The one of x86_64-linux is the retained one.
 gen() {
-  local dir=IoClock/V${1//./_}
+  local dir=IoClock/V${2//./_}
   mkdir -p "$root/$dir"
-  "$translator" "$here/air/$1" -o "$root/$dir/Gen.lean" --namespace "${dir/\//.}" --prefix ioclock. \
+  "$translator" "$here/$1/$2" -o "$root/$dir/Gen.lean" --namespace "${dir/\//.}" --prefix ioclock. \
     --profile abi64-le-v1 --model-registry tests/roadmap/io-open/registry.json --io-model translated
-  cmp "$root/$dir/Gen.lean" "$here/$dir/Gen.lean"
+  [ "$1" != air ] || cmp "$root/$dir/Gen.lean" "$here/$dir/Gen.lean"
   "${lean_cmd[@]}" -R "$root" -o "$root/$dir/Gen.olean" "$root/$dir/Gen.lean"
 }
-# proofs VERSION MODULE: the module elaborates, with only the standard axioms in every theorem.
+# proofs AIR VERSION MODULE: the module elaborates, with only the standard axioms in every theorem.
 proofs() {
-  local dir=IoClock/V${1//./_} name names out
-  local source="$here/$dir/$2.lean"
-  out="$work/$1-$2.txt"
+  local dir=IoClock/V${2//./_} name names out
+  local source="$here/$dir/$3.lean"
+  out="$work/$1-$2-$3.txt"
   names=$(sed -nE 's/^theorem ([^ :({[]+).*/\1/p' "$source")
   { cat "$source"; echo
-    for name in $names; do echo "#print axioms ${dir/\//.}.$2.$name"; done
-  } > "$root/$dir/$2.lean"
-  "${lean_cmd[@]}" -R "$root" -o "$root/$dir/$2.olean" "$root/$dir/$2.lean" \
+    for name in $names; do echo "#print axioms ${dir/\//.}.$3.$name"; done
+  } > "$root/$dir/$3.lean"
+  "${lean_cmd[@]}" -R "$root" -o "$root/$dir/$3.olean" "$root/$dir/$3.lean" \
     > "$out" 2>&1 || { cat "$out" >&2; exit 1; }
   python3 - "$out" "$(wc -w <<< "$names")" <<'PY'
 import re, sys
@@ -54,17 +56,21 @@ used = {a.strip() for g, _ in groups for a in g.split(",") if a.strip()}
 assert ": error" not in text and len(groups) == n, text
 assert used <= {"propext", "Classical.choice", "Quot.sound"}, text
 PY
-  echo "io-clock: $1: $2 holds"
+  echo "io-clock: $1/$2: $3 holds"
 }
 
 # The proofs are written for 0.17.1; the 0.16.0 ones are them with that version's names and addresses.
 for module in Clock Runs Limits; do
   python3 -B scripts/fixtures.py instance "$here/IoClock/V0_17_1/$module.lean" --subst V0_17_1=V0_16_0
 done
-for version in 0.17.1 0.16.0; do
-  gen "$version"
-  for module in Expected Clock Runs Limits; do proofs "$version" "$module"; done
+for air in air-a64 air-macos air; do
+  use "$air"
+  for version in 0.17.1 0.16.0; do
+    gen "$air" "$version"
+    for module in Expected Clock Runs Limits; do proofs "$air" "$version" "$module"; done
+  done
 done
+# From here on $root is the one of x86_64-linux.
 
 # The default mode has no model of the `Io` value that the clients read.
 if "$translator" "$here/air/0.17.1" -o "$work/std.lean" --namespace IoClock --prefix ioclock. \

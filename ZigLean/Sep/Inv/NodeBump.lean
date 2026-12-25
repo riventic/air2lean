@@ -845,20 +845,14 @@ variable (Y : NodeLayout) (CI : ChildAlloc) (S : Option Ptr → Option Ptr → F
 theorem cown_act {CI : ChildAlloc} {P : FAssn} {r : Res} (hw : Within CI.cown P) (hp : P r) : Act r.gh.ls CI.tag :=
   CI.act_within (Within.trans (Within.sepL (Within.refl _)) hw) hp
 
-/-- **The requests that an allocator over nodes accepts**: every one but `n + 2 ^ k = 2 ^ 64`. The padded
-length of these requests, `n + 2 ^ k - 1` computed from the left, overflows a `usize` in between and a safe
-build panics; a longer request is refused before that sum (`tests/roadmap/alloc-arena`,
-`ArenaSpecFixed.Bound.not_fits_all`). What the allocator asks its child for is no part of it: a bound on the
-child is a hypothesis (`FAllocInv.FitsUpTo`) of the theorems that call it. -/
-@[fsym_arith] abbrev nodeFits (n k : Nat) : Prop := n + 2 ^ k ≠ 2 ^ 64
-
 /-- **The allocator over nodes of a child** at epoch `e` of the ledger `γ`. A grant's token is the
-ledger's, its fee a part of the epoch token, its share and claim are tagged with the epoch. -/
+ledger's, its fee a part of the epoch token, its share and claim are tagged with the epoch. It takes every
+request (`fits`); a bound on what it asks its child for is a hypothesis (`FAllocInv.FitsUpTo`) of the theorems
+that call the child. -/
 def nodeInv (γ e : Nat) : FAllocInv where
   own := nodeOwn Y CI S γ e
   tok := ledgerTok γ e
   fee := epFee γ e
-  fits := nodeFits
   tag := some (γ, e)
   act r h := by
     obtain ⟨_, _, h⟩ := h
@@ -999,7 +993,7 @@ the state with the whole fee of a new ledger at epoch `0` (acceptance of a reque
     EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (FAssn.ex fun γ => (nodeInv Y CI S γ 0).creationPost) := by
   refine EUpd.trans (ledger_new (t := CI.tag)) (EUpd.exAll fun γ => ?_)
   refine EUpd.trans (EUpd.frame (bumps_nil (L := Y.lay CI))) (EUpd.trans (P' := (nodeInv Y CI S γ 0).own ⋆ epTok γ 0 Frac.one)
-    (EUpd.of_imp fun _ h => ?_) (EUpd.trans ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, show nodeFits 1 0 by decide⟩)
+    (EUpd.of_imp fun _ h => ?_) (EUpd.trans ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, trivial⟩)
       (EUpd.of_imp fun _ h => ⟨γ, h⟩)))
   exact sep_mono_left (fun _ x => ⟨0, 0, none, none, sep_mono_right (fun _ => sep_mono_right fun _ b =>
       sep_mono_left (fun _ b => sep_lift.mpr ⟨rfl, b⟩) (sep_mono_right (Q := emp) (fun _ e => ⟨[], sep_lift.mpr ⟨rfl, e⟩⟩)

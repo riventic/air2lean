@@ -171,17 +171,21 @@ short transfers, zero requests, oversized counts and lengths, and an oversized h
 - **The slot `fileClose` of `Io.Threaded`, Zig 0.16.0 and 0.17.1** (`std_thrfile.zig`, `air-thr/`
   and, for aarch64-linux, `air-thr-a64/`; `--io-model translated`): the function that
   `Io.Threaded.io` puts in its vtable, called by std's `File.close` through an `Io` that holds it,
-  and the same in a concurrent program (`closeCounted`), which needs the declared, empty
-  footprint of `os.linux.close` (EXT-04). `EnvThr16`, `EnvThr17`, `EnvThrA64v16`, `EnvThrA64v17`.
-- **The slot `now` of `Io.Threaded`, Zig 0.16.0 and 0.17.1, x86_64-linux**
-  (`tests/roadmap/io-clock`, a fixture of its own; `--io-model translated`): the vtable that
-  `Io.Threaded.io` returns, its function `now` down to `os.linux.clock_gettime` (OSK-01's row, no
-  registry entry), and std's `Io.Clock.now`, `Io.Clock.Timestamp.now` and both `untilNow`.
+  in a program with one thread (`closeFile`): `EnvThr16`, `EnvThr17`, `EnvThrA64v16`,
+  `EnvThrA64v17`. The same slot in a concurrent program (`closeCounted`, `air-thrconc/`,
+  `air-thrconc-a64/`), which needs the declared, empty footprint of `os.linux.close` (EXT-04):
+  `EnvThrConc16`, `EnvThrConc17`, `EnvThrConcA64v16`, `EnvThrConcA64v17`. There every
+  `os.linux.close` has a stop before it, because the threads share the host.
+- **The slot `now` of `Io.Threaded`, Zig 0.16.0 and 0.17.1, x86_64-linux, aarch64-linux and
+  aarch64-macos** (`tests/roadmap/io-clock`, a fixture of its own; `--io-model translated`): the vtable
+  that `Io.Threaded.io` returns, its function `now` down to `os.linux.clock_gettime` or macOS's
+  `clock_gettime` (OSK-01's rows, no registry entry), and std's `Io.Clock.now`, `Io.Clock.Timestamp.now`
+  and both `untilNow`. The proofs hold for every target.
 - **aarch64-linux**: the first three sources exported for `aarch64-linux` (`air-a64/`,
   `air-iov-a64/`; `EnvStdA64v15`…`EnvIovA64v17`) translate with the same five bindings under the
   target's own profile. `check.sh` elaborates every translation with its bindings' evidence; the
-  proofs below are about the x86_64-linux translations, except those of the slot `fileClose`,
-  which hold for both targets.
+  proofs below are about the x86_64-linux translations, except those of the slots
+  `fileClose` and `now`, which hold for every target listed.
 
 `StdIo.lean` (0.15.2) and `ReadClose/EnvStd17.lean` (0.17.1; `ReadClose/EnvStd16.lean` is the
 same file for 0.16.0, `scripts/fixtures.py instance`) prove these theorems on the generated
@@ -204,18 +208,26 @@ proof files (hand-written: no generator family covers them yet, engine-ledger ro
   and a nonempty writable buffer, the result is the received byte count, with those bytes now
   in the buffer, or the error's name in `posix.read`'s switch. The handle is closed exactly
   once and last. `readClose_exact` states the result and the host through `Host.afterRead`.
-- `fileClose_slot` (`ThrFile/EnvThr17.lean`, and its instances `EnvThr16`, `EnvThrA64v16`,
-  `EnvThrA64v17`): the translated slot `fileClose` of `Io.Threaded` meets the contract of the slot
-  (`fileClosePre`/`fileClosePost`, `ZigLean/Sep/Iface/FileIface.lean`), for every list of open
+- `fileClose_thread` (`ThrFile/EnvThr17.lean`, and its instances `EnvThr16`, `EnvThrA64v16`,
+  `EnvThrA64v17`): the slot `fileClose` of `Io.Threaded` as translated for a program with one thread
+  (`closeFile`) closes every file and returns: a total triple. It says nothing about the concurrent
+  program.
+- `fileClose_slot` (`ThrFile/EnvThrConc17.lean`, and its instances `EnvThrConc16`, `EnvThrConcA64v16`,
+  `EnvThrConcA64v17`): the slot `fileClose` of `Io.Threaded` as translated for the concurrent
+  program meets the contract of the slot (`fileClosePre`/`fileClosePost`, `ZigLean/Sep/Iface/FileIface.lean`), for every list of open
   files, in every thread and for every host that meets ENV-01: it closes every file, and each
   keeps the log it had (`ClosedWith`). A file is a token over the host (`hostFiles`, `openFile`, `closedFile`,
-  `ZigLean/Sep/Os/EnvFiles.lean`). `closeFile_spec`: std's `File.close` through the vtable entry (partial: its stack push, STK-01).
+  `ZigLean/Sep/Os/EnvFiles.lean`). It is a `CTriple`, which is partial: the call stops before each
+  `os.linux.close`, and other threads run then. `closeFile_spec` (in both files): std's `File.close`
+  through the vtable entry (partial: its stack push, STK-01).
 - `now_slot` (`tests/roadmap/io-clock`): the translated slot `now` of `Io.Threaded` meets the clock
   contract with order (`clockOrdPre`/`clockOrdPost`, `ZigLean/Sep/Iface/ClockIface.lean`) at the
   clocks of OSK-01: a read of `awake` or `boot` is not below an earlier one, and `real` has no order.
   `elapsedThreaded_spec`: a duration that std's `untilNow` measures on `awake` or `boot`, over the
   vtable of `Io.Threaded.io`, is not negative (both partial: a stack push, STK-01). A slot that
-  answers with the wall clock meets no such contract (`wall_no_clock`). Limits: the CPU clocks
+  answers with the wall clock meets no such contract (`wall_no_clock`). `threaded_state`: the slot is
+  also the clock slot that std's waits with a timeout ask for (`IoClockSlot`,
+  [interfaces.md](interfaces.md)). Limits: the CPU clocks
   `cpu_process` and `cpu_thread` are outside OSK-01, so no contract with them holds
   (`cpu_no_clock`); no premise says what `clock_getres` returns, so a call through
   `clockResolution` stays rejected; one thread at a time reads the clocks (`clockOwn`).

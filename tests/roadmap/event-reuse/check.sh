@@ -23,7 +23,7 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-event-reuse.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check event-reuse
-python3 -B scripts/lean-deps.py --build "$here"
+python3 -B scripts/lean-deps.py --build tests/roadmap/event-reuse
 lean_cmd=(python3 -B scripts/lean-deps.py --lean)  # `lake env lean` with Lake's native fsym
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 base_path=$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}
@@ -79,8 +79,7 @@ for v in 0.17.1 0.16.0; do
   "$translator" "$here/air/$v" -o "$root/EventReuse/Gen.lean" --namespace EventReuse \
     --prefix event_reuse. --profile abi64-le-v1 \
     --model-registry tests/roadmap/io-open/registry-futex.json --io-model translated
-  cp "$here"/EventReuse/{Protocol,Steps,Ops}.lean "$root/EventReuse/"
-  for module in Gen Protocol Steps Ops; do build "$module"; done
+  build Gen
   proofs Spec Client
   if [ "$v" = 0.17.1 ]; then
     proofs Timed TimedClient Runs TimedRuns

@@ -128,6 +128,10 @@ The proof side belongs to the full-state framework (on main since the arena land
   implementation proves that its blocks fit, the client provides the room, and one proof of
   either serves both stack modes. `QueueImpl` and `SeqImpl` are stated so; an operation that
   pushes no block declares 0 and names no stack resource.
+* **An allocator whose entries need a fact about the program** (`ZigLean/Sep/Iface/AllocHolding.lean`): the contract
+  names no resource of the caller but the state and the fee, so the state holds the fact (`FAllocInv.holding`). An
+  allocator with a loop holds the plain mode, since a step needs a credit or a program without a meter
+  (`tests/roadmap/alloc-arena`, `no_spec_under_meter`).
 * **A proved allocator behind the open interface** (`ZigLean/Sep/Alloc/AllocBridge.lean`). An
   allocator whose entries are concurrent functions (the page allocator) is a `CVTable` with a
   `CAllocSpec`. `CVTable.retarget` moves the entries to the client's spawn-target type and keeps
@@ -209,7 +213,8 @@ The proof side belongs to the full-state framework (on main since the arena land
   `R lo` says that no later read of a monotone clock `k` is below `lo k`. A read of `k` gives at least
   `lo k` and raises it to at least that value. A clock that is not `mono` has no order, so no caller
   can use one. The contract is about a set `D` of clocks, because an implementation need not have a
-  model of each. For every clock it implies `clockReadIn` (`clockReadIn_of_ord`). A function that reads an OS
+  model of each. It implies the contract without order at the same clocks (`clockReadOn`, `clockReadIn`;
+  `clockReadOn_of_ord`), which is `clockReadPre`'s when `D` is every clock. A function that reads an OS
   clock once meets it (`Os.clockOrd_of_read`), and so std's `Io.Threaded.now` does (`now_slot`,
   `tests/roadmap/io-clock`).
 * **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
@@ -276,8 +281,9 @@ implementation has it as a hypothesis on `F`. Every wait may also return without
 its translated slots prove all six rules on Linux and macOS, for 0.16.0 and 0.17.1, down to the OS futex
 (OSF-01, OSF-02). It is `Ready` for a thread that it did not start, whose `Thread.current` is `null`:
 the main thread from the program's start (`SyscallCode.ready_main`) and a thread of `std.Thread` from
-std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and a
-closed client, `threadedCounter`: std's `Io.Mutex` over `Io.Threaded`'s vtable, with no `Io` left open.
+std's start code (`SyscallCode.ready_of_tlsEnter`). `tests/roadmap/io-threaded` has the instances and two
+closed clients over `Io.Threaded`'s vtable, with no `Io` left open: `threadedCounter`, with std's
+`Io.Mutex`, and `threadedTwice`, whose `main` waits with the cancelable `Io.Event.wait`.
 
 Clients are proved once for every `F : IoFutexImpl Tgt`: the code structures `IoMutexCode`,
 `IoEventCode` and `IoCondCode`, the rules `FLock.wp_waitOn`/`wp_wakeOn`, `FEvent.wp_wait`/`wp_wake`
@@ -287,11 +293,17 @@ tests show that the contract does not give more: `Cancel.completed_not_provable`
 ignores `error.Canceled`) and `Cancel.Spurious.spurious_not_provable` (a client that assumes no
 spurious return) are refuted for some implementation.
 
-Today only the hand model meets the readiness hypothesis of these clients: `ReadyTask`, and `ReadyMain`
-in `tests/roadmap/cond-cancel`, `cond-timeout` and `event-reuse`. `Io.Threaded` does not, because
-`SyscallCode.Ready` needs the thread's instance of `Thread.current` and its cell in the thread's part,
-and the protocols of these clients have threads without `threadlocal` instances
-([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
+**A client that `Io.Threaded` can serve carries two things in its protocol**: a resource `R` of any kind
+in the part of the waiting thread, and the `threadlocal` instances that each thread's record lists.
+`Proofs/Shared/EventRounds` has both (`TwiceCode`): `R` is what the wait's implementation keeps
+(`EventTimedImpl.clock`), and `Shape` gives the instances (`Shape.tls_main`, `Shape.tls_task`), which a
+task makes and frees (`ConcM.withTls`). It names no implementation. For `Io.Threaded`, `R` is the cell of
+`Thread.current` (`idleCell`), and `SyscallCode.ready_of_main` gives `Ready` at every state.
+
+Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`) and of
+`tests/roadmap/cond-cancel` and `cond-timeout` (`ReadyMain`): their protocols have threads without
+`threadlocal` instances ([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows),
+OPEN IN E3 (2)).
 
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
 the slot and call the function it holds. `F.Slots S fw fk` says that the functions `fw` and `fk` in
@@ -342,13 +354,15 @@ times out. The parts:
   type has no timeout outcome, so an expiry is an early return, which may come at any time. The client
   owes the liveness argument only for a timeout that never expires. The hand model's futex with the OS
   model's timed wait has it (`osWaitTimed_waitAt`).
-* `clockReadIn` (`ZigLean/Sep/Iface/Dispatch.lean`) and `IoClockSlot` (`ZigLean/Sep/Std/IoTimeout.lean`):
-  the slot `now` returns a value of a range `V` and keeps the clock's state `R`, which its caller holds.
-  So only the thread that has that state can wait with a timeout, unless the state is empty or shared
-  knowledge.
-* `IoTimeout.Ok V` and `IoTimeout.Expired V`: std's `i96` arithmetic with the timeout does not overflow
-  on the range, and the clock returned values of the range at or past the deadline. Both stand in a
-  client's statement. Without a range a timeout of 1 ns overflows (`clock_overflow`).
+* `IoClockSlot` (`ZigLean/Sep/Std/IoTimeout.lean`): the slot `now` answers the clocks that
+  `V : IoClocks` covers (`V.on`) with a value in the clock's range, and keeps the clock's state `R`,
+  which its caller holds. So only the thread that has that state can wait with a timeout, unless the
+  state is empty or shared knowledge. std's `Io.Threaded.now` is such a slot at the clocks of OSK-01
+  (`threaded_state`, `tests/roadmap/io-clock`), and at no CPU clock (`cpu_no_slot`).
+* `IoTimeout.Ok V` and `IoTimeout.Expired V`: `V` covers the timeout's clock and std's `i96` arithmetic
+  with the timeout does not overflow on its range, and the clock returned values of the range at or past
+  the deadline. Both stand in a client's statement. Without a range a timeout of 1 ns overflows
+  (`clock_overflow`). Over `Io.Threaded` every duration up to 2^94 ns is `Ok` (`duration_ok`).
 
 `IoCondTimedCode.implOf` proves it for std's `Io.Condition.waitTimeout` of 0.17.1 over every such `Io`.
 The client is `handoff` of `tests/roadmap/cond-timeout`. `ThreadCondTimedCode.implOf` proves it for std's
@@ -362,7 +376,8 @@ is `handoff` of `tests/roadmap/cond-timed`.
 (`ZigLean/Sep/Sync/Event.lean`, **Rounds**). Its caller shows that no other thread may still access
 the word and that the last write happened before it (`FEvent.MayReset`); a setter of the old round
 may still be at its wake. The role `FEvent.rx` says who may reset. By default nobody may, so a
-client that never resets keeps its proof. The client is `twice` of `tests/roadmap/event-reuse`.
+client that never resets keeps its proof. The client is `TwiceCode` (`Proofs/Shared/EventRounds`), with
+the instances `twice` of `tests/roadmap/event-reuse` and `threadedTwice` of `tests/roadmap/io-threaded`.
 
 **The event wait with a timeout** (`EventTimedImpl`, `ZigLean/Sep/Sync/EventTimed.lean`) is an extension
 of `EventImpl`. `waitTimeout` returns with the waiter out of the event: with `ok` as after `wait`, or
