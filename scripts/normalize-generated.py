@@ -189,14 +189,16 @@ def split_generated(data, required=False):
     # admitted features in `asm_cpu_features`), `--assume-weak-exports` (premise EXT-07),
     # `--assume-platform-libm` (premise MTH-08, with the platform's libm in `platform_libm`).
     # `allocator_model` is present only under `--allocator-model translated`
-    # (docs/allocator-model.md): its trust base is the OS boundary (OSM-01).
+    # (docs/allocator-model.md): its trust base is the OS boundary (OSM-01). `io_model` likewise
+    # under `--io-model translated` (docs/interfaces.md).
     if (not isinstance(metadata, dict) or
-            set(metadata) - {"admission", "allocator_model", "asm_cpu_features", "platform_libm"} !=
+            set(metadata) - {"admission", "allocator_model", "asm_cpu_features", "io_model", "platform_libm"} !=
             {"profile", "float_semantics", "correspondence"} or
             not valid_admission(metadata.get("admission", "no-libc")) or
             not valid_asm_cpu_features(metadata) or
             not valid_platform_libm(metadata) or
             metadata.get("allocator_model", "translated") != "translated" or
+            metadata.get("io_model", "translated") != "translated" or
             not isinstance(metadata["float_semantics"], str) or
             metadata["float_semantics"] not in {"ieee", "compiler-rt"} or metadata["correspondence"] != "model"):
         raise ValueError("unsupported generated profile record")

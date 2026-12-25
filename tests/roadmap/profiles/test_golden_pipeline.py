@@ -136,6 +136,19 @@ class ReceiptTests(unittest.TestCase):
         data = b"-- another comment\n" + generated(CURRENT)
         self.assertEqual(HELPER["split_generated"](data), (None, data))
 
+    def test_every_committed_record_is_supported(self):
+        # A proof receipt reads the record of each module it audits (scripts/proof-receipt.py).
+        tracked = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "-z", "*.lean"], text=True)
+        headed = 0
+        for path in filter(None, tracked.split("\0")):
+            with (ROOT / path).open("rb") as module:
+                first = module.readline()
+            if first.startswith(HELPER["PREFIX"]):
+                headed += 1
+                with self.subTest(path=path):
+                    HELPER["split_generated"](first, required=True)
+        self.assertGreater(headed, 500)
+
     def test_schema_transition_requires_receipt_and_preserves_nested_data(self):
         plain = NORMALIZER["normalize"](CURRENT)
         self.assertEqual(plain["schema"], 12)
