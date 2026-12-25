@@ -26,9 +26,10 @@ even every evaluation, stays finite. A flagged compare of two possible zeros is 
 (`Float.fastCmp`).
 
 **Open premise.** That a native fast-math operation returns one of these picks is not a theorem and is
-not covered by MTH-01 (strict IEEE arithmetic). It is the proposed premise MTH-09, whose corrected text (E7 of
-the audit) the maintainer has not accepted yet (docs/research/F03.md). Until then the theorems about this module concern the
-model only, and the translator rejects every `*_optimized` tag, so no translated code reaches it.
+not covered by MTH-01 (strict IEEE arithmetic). It is the proposed premise MTH-09, whose corrected text
+(E7 of the audit) the maintainer has not accepted yet (docs/research/F03.md). Until then the theorems
+about this module concern the model only, and the translator rejects every `*_optimized` tag, so no
+translated code reaches it.
 -/
 
 namespace Zig
@@ -94,9 +95,10 @@ def Float.fastObserve (e : FExpr fmt) : MemM (Float fmt) := do
 /-! ## Operations that are no rewriting step
 
 LLVM rewrites a flagged rounding to an integer, minimum or maximum only by its value, and a remainder too,
-unless the divisor is a power of two (`Float.fastRemBy`). Such an operation is a use of its operands, and its result is a new leaf: **one** float for all its uses. A
-compiler that computed the operation twice from differently rounded operands would break that, so the
-translator step must admit such a result only with one use (docs/research/F03.md §Recommendation). -/
+unless the divisor is a power of two (`Float.fastRemBy`). Such an operation is a use of its operands, and
+its result is a new leaf: **one** float for all its uses. A compiler that computed the operation twice from
+differently rounded operands would break that, so the translator step must admit such a result only with
+one use (docs/research/F03.md §Recommendation). -/
 
 /-- A flagged quotient, rounded to an integer by `f`. -/
 def Float.fastDivRound (f : Float fmt → Float fmt) (a b : FExpr fmt) : MemM (FExpr fmt) := do
