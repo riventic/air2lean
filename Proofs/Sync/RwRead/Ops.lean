@@ -251,22 +251,6 @@ theorem wp_lockShared (I : RwLockImpl Tgt) (hIc : I.c = Site.c)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl
       (fun _ _ hi _ => nrd_room hi) io hgv G m d hi hc)
 
-/-- **`tryLockShared`** of a thread at the place `y` (`RwLockTryImpl.tryLockShared_wp`): it is a
-reader (`Shared`), or it is where it was. -/
-theorem wp_tryLockShared (I : RwLockTryImpl Tgt) (hIc : I.c = Site.c)
-    (hgv : (proto wOf).Gives (I.env ⟨⟩)) {p : Ptr} (hp : p = cPtr.add (Site.so : Int))
-    (t : ThreadId) {y : Ph} {rp : Res} (hpl : rp.Plain) (io : Io)
-    (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (hi : (proto wOf).inv (upd G t (gO rp y)) m) :
-    (proto wOf).WP t (I.tryLockShared p io) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
-      ((r = true ∧ Shared wOf t y rp G' m') ∨
-       (r = false ∧ (proto wOf).inv (upd G' t (gO rp y)) m'))) G m d :=
-  WP.mono (fun _ _ _ _ ⟨hd, hc', h⟩ => ⟨hd, hc', h.imp_left
-      fun ⟨he, _, _, hq, hR, hi'⟩ => ⟨he, .of_rd hq hR hi'⟩⟩)
-    (I.tryLockShared_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t (gO rp y)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl.unmetered
-      (fun _ _ hi _ => nrd_room hi) io hgv G m d hi)
-
 /-- **The reader's load of `n` through its share** (`FTTotalTriple.load_sheap` on its part): the
 value of the heap its share is of; the share stays. -/
 theorem wp_loadShare {Q : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop} {G : ThreadId → Gh}

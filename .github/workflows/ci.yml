@@ -2296,6 +2296,12 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-timed/check.sh
 
+      # C14: `Thread.RwLock` and `Thread.Semaphore` (0.15.2, 0.14.1; x86_64-linux and aarch64-linux) meet the
+      # contracts of the `Io` ones, with their clients, runs, two clients that break the protocol and mutants.
+      - name: Thread reader/writer lock and semaphore (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/thread-rwlock/check.sh
+
       # Two nested mutexes with a lock order (engine ledger #two-lock-product): the client over
       # every `MutexImpl`, the wrong clients' negatives, and the mutants of its Zig source.
       - name: Two nested mutexes

@@ -48,6 +48,8 @@ GATES = {
     "tests/roadmap/bitops/GeneratedBitset.lean": "tests/roadmap/bitops/check.sh",
     "tests/roadmap/cond-timed/CondTimed/Client.lean": "tests/roadmap/cond-timed/check.sh",
     "tests/roadmap/cond-timed/CondTimed/Spec.lean": "tests/roadmap/cond-timed/check.sh",
+    "tests/roadmap/thread-rwlock/ThreadRwLock/Client.lean": "tests/roadmap/thread-rwlock/check.sh",
+    "tests/roadmap/thread-rwlock/ThreadRwLock/Spec.lean": "tests/roadmap/thread-rwlock/check.sh",
     "tests/roadmap/dispatch/CountdownProof.lean": "tests/roadmap/dispatch/check.sh",
     "tests/roadmap/emit-large/Agree.lean": "tests/roadmap/emit-large/check.sh",
     "tests/roadmap/emit-large/BigEnum.lean": "tests/roadmap/emit-large/check.sh",

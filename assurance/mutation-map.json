@@ -2834,6 +2834,26 @@
           "anchor": "theorem assume_run"
         },
         {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Neg.lean",
+          "anchor": "theorem readBare_wp"
+        },
+        {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Neg.lean",
+          "anchor": "theorem readLeaky_wp"
+        },
+        {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Runs.lean",
+          "anchor": "theorem bare_race"
+        },
+        {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Runs.lean",
+          "anchor": "theorem leaky_deadlock"
+        },
+        {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Runs.lean",
+          "anchor": "theorem leakyWait_deadlock"
+        },
+        {
           "path": "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean",
           "anchor": "theorem timeout_not_set"
         },
@@ -3117,6 +3137,41 @@
         {
           "name": "darwin-unlock-keeps-lock",
           "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "writer-ignores-readers",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "unlock-keeps-writing",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "slow-reader-not-counted",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "last-reader-no-post",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "try-reader-ignores-refusal",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "wait-keeps-permit",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "post-without-permit",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
           "category": "invariant-transfer"
         },
         {

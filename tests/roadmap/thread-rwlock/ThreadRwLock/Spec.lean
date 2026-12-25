@@ -1,6 +1,7 @@
 import ThreadRwLock.Base
 import ZigLean.Sep.Std.IoRwLock
 import ZigLean.Sep.Std.IoSem
+import ZigLean.Sep.Std.ThreadRwLock
 
 /-!
 # std's `Thread.Semaphore` and `Thread.RwLock`
@@ -146,15 +147,15 @@ def threadRwLockCode [HasEnv] : IoRwLockCode Tgt where
 `lockShared` and `unlockShared` (`DefaultRwLock`, std's choice without libc). -/
 def threadRwLock [HasEnv] : RwLockImpl Tgt := threadRwLockCode.impl
 
-/-- `Thread.Mutex` of this program with its `tryLock`. -/
-def mutexTry : MutexTryImpl Tgt := mutexCode.tryImpl Thread_Mutex_tryLock fun _ =>
-  wrapV_eq (σ := Thread_Mutex_tryLockLocals) _ Thread_Mutex_tryLockExit.ret _ fun _ => rfl
-
-/-- `Thread.RwLock`'s code with `tryLockShared`, over `Thread.Mutex` with its `tryLock`. -/
-def threadRwLockTryCode [HasEnv] : IoRwLockTryCode Tgt where
+/-- **`Thread.RwLock`'s code with `tryLockShared`** in this program: its rule is
+`ThreadRwLockTryCode.tryLockShared_wp`. -/
+def threadRwLockTryCode [HasEnv] : ThreadRwLockTryCode Tgt where
   toIoRwLockCode := threadRwLockCode
-  MT := mutexTry
-  MT_eq := rfl
+  MC := mutexCode
+  MC_eq := rfl
+  mutexTry := Thread_Mutex_tryLock
+  mutexTry_eq _ := wrapV_eq (σ := Thread_Mutex_tryLockLocals) _ Thread_Mutex_tryLockExit.ret _
+    fun _ => rfl
   σT := Thread_RwLock_DefaultRwLock_tryLockSharedLocals
   ET := Thread_RwLock_DefaultRwLock_tryLockSharedExit
   tret := .ret
@@ -164,10 +165,7 @@ def threadRwLockTryCode [HasEnv] : IoRwLockTryCode Tgt where
   tryLockShared p _ := Thread_RwLock_tryLockShared p
   tryLockShared_eq := ⟨_, _, _, _, fun _ _ => by
     simp only [tryLockShared_eq, Thread_RwLock_DefaultRwLock_tryLockShared,
-      IoRwLockCode.tryLockSharedOf, pure_bind]
+      ThreadRwLockTryCode.tryLockSharedOf, pure_bind]
     rfl, by rfl, by rfl, fun _ _ => by rfl, fun _ _ => by rfl, by rfl, by rfl, fun _ => by rfl⟩
-
-/-- **`Thread.RwLock` of this program with its `tryLockShared`** (`RwLockTryImpl`). -/
-def threadRwLockTry [HasEnv] : RwLockTryImpl Tgt := threadRwLockTryCode.impl
 
 end ThreadRwLock.Spec

@@ -1,12 +1,13 @@
 import Proofs.Sync.RwRead.Code
+import ZigLean.Sep.Std.ThreadRwLock
 
 /-!
 # A client of `tryLockShared`, once for every translation and every implementation
 
 `rwLockTryRead` is `rwLockRead` with a first read that does not wait: `tryRead` takes the shared lock
 by `tryLockShared` and gives no value when it is refused, and the `main` goes on with 3 then. The code
-structure `RwTryCode` is `RwReadCode` with the two functions, over a lock with the contract of
-`tryLockShared` (`RwLockTryImpl`). The result is `10 * first + 2` with `first` at most 3, and no run
+structure `RwTryCode` is `RwReadCode` with the two functions, over `Thread.RwLock`'s code with
+`tryLockShared` (`ThreadRwLockTryCode`), whose rule it uses. The result is `10 * first + 2` with `first` at most 3, and no run
 gives an error: the read under the tried lock is no race, and the refusal leaves the reader out of the
 lock (`try_spec`, `try_safe`).
 -/
@@ -39,6 +40,23 @@ theorem QTry.result {v : Except ErrName (BitVec 32)} {G : ThreadId → Gh} {m : 
   · exact .inr (.inl rfl)
   · exact .inr (.inr (.inl rfl))
   · exact .inr (.inr (.inr rfl))
+
+/-- **`tryLockShared`** of a thread at the place `y` (`ThreadRwLockTryCode.tryLockShared_wp`): it is a
+reader (`Shared`), or it is where it was. -/
+theorem wp_tryLockShared [Site] {Tgt : Type} {wOf : Tgt → Option Ptr}
+    (I : ThreadRwLockTryCode Tgt) (hIc : I.M.c = Site.c)
+    (hgv : (proto wOf).Gives (I.env ⟨⟩)) {p : Ptr} (hp : p = cPtr.add (Site.so : Int))
+    (t : ThreadId) {y : Ph} {rp : Res} (hpl : rp.Plain) (io : Io)
+    (G : ThreadId → Gh) (m : Mem) (d : Nat)
+    (hi : (proto wOf).inv (upd G t (gO rp y)) m) :
+    (proto wOf).WP t (I.tryLockShared p io) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+      ((r = true ∧ Shared wOf t y rp G' m') ∨
+       (r = false ∧ (proto wOf).inv (upd G' t (gO rp y)) m'))) G m d :=
+  WP.mono (fun _ _ _ _ ⟨hd, hc', h⟩ => ⟨hd, hc', h.imp_left
+      fun ⟨he, _, _, hq, hR, hi'⟩ => ⟨he, .of_rd hq hR hi'⟩⟩)
+    (I.tryLockShared_wp (fits (wOf := wOf)) rfl hIc.symm hIc.symm (hp.trans pW) t (gO rp y)
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ trivial ⟨rfl, .inl rfl⟩ hpl.unmetered
+      (fun _ _ hi _ => nrd_room hi) io hgv G m d hi)
 
 namespace RwTryCode
 
@@ -89,8 +107,8 @@ end RwTryCode
 doc). -/
 structure RwTryCode (Tgt : Type) extends RwReadCode Tgt where
   /-- The lock with its `tryLockShared`. -/
-  LT : RwLockTryImpl Tgt
-  hLT : LT.toRwLockImpl = Lk := by rfl
+  LT : ThreadRwLockTryCode Tgt
+  hLT : LT.impl = Lk := by rfl
   /-- `tryRead`: its locals and exit, the generated match on its exit. -/
   σt : Type
   [inht : Inhabited σt]
@@ -118,9 +136,9 @@ theorem tryRead_run (hS : K.toRwReadCode.At) (rp : Res) (hp : rp.Plain)
     (proto K.wOf).WP 0 (K.tryRead cPtr) (fun v G' m' _ => m'.current = 0 ∧
       (v = none ∨ ∃ x : BitVec 32, v = some x ∧ x.toNat ≤ 2) ∧
       (proto K.wOf).inv (upd G' 0 (gO rp .run)) m') G m d := by
-  have hLc : K.LT.c = Site.c := (congrArg RwLockImpl.c K.hLT).trans hS.c_eq
+  have hLc : K.LT.M.c = Site.c := (congrArg RwLockImpl.c K.hLT).trans hS.c_eq
   have hgv : (proto K.wOf).Gives (K.LT.env ⟨⟩) := by
-    rw [show K.LT.env = K.Lk.env by rw [K.hLT]]; exact hS.gives
+    rw [show K.LT.env = K.Lk.env from congrArg RwLockImpl.env K.hLT]; exact hS.gives
   rw [K.tryRead_eq, tryReadOf, ← hS.so_eq]
   fsym [WP.liftMem_pure (projI (wOf := K.wOf) _ _) rfl,
     WP.liftMem_pure (objI (wOf := K.wOf) _) rfl,

@@ -56,6 +56,13 @@ theorem pair_run : Witness.okVal (run rwLockSnapshotPair [0, 0, 0, 1, 1, 0, 1]) 
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
+/-- **`rwLockSnapshotPair` completes with a writer that waits for the reader**: the last reader's `post`
+wakes it. -/
+theorem writer_waits : Witness.okVal (run rwLockSnapshotPair
+    [0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1]) = some 11 := by
+  iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
+  decide +kernel
+
 /-- **`tryLockShared` is refused** while the writer holds the lock. -/
 theorem try_refused : Witness.okVal (run rwLockTryRead [0, 0, 0, 1, 1, 0, 1]) = some 32 := by
   iterate 5 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])

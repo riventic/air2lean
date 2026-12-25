@@ -417,14 +417,6 @@ def impl : MutexImpl Tgt where
   unlock_unmetered_pre _ _ _ := trivial
   unlock_wp hP hcost _ hp hc t g hg hok _ io _ := C.unlock_wp hP hcost hp hc t g hg hok io
 
-/-- `Thread.Mutex` (`FutexImpl`) with its `tryLock` (`MutexTryImpl`): `f` is the program's
-`Thread.Mutex.tryLock`, which is `FutexImpl`'s (`wrapV_eq`). -/
-def tryImpl (f : Ptr → ConcM Tgt Bool) (hf : ∀ p, f p = C.tryLock p) : MutexTryImpl Tgt where
-  toMutexImpl := C.impl
-  tryLock := f
-  tryLock_wp hP hcost p hp hc t g hg hok hen := by
-    rw [hf]; exact C.tryLock_wp (.inr rfl) hP hcost hc hp t g hg hok hen
-
 end ThreadMutexCode
 
 /-! ## `Thread.Mutex` (`DarwinImpl`): `os_unfair_lock`

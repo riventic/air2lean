@@ -7,7 +7,9 @@ import ZigLean.Sep.Sync.RwLockImpl
 `Io.RwLock`'s `lockUncancelable`, `unlock`, `lockSharedUncancelable` and `unlockShared` (Zig
 0.16.0's std code; 0.17.1 translates to the same code) are the same code in every program that
 uses them: only the names differ (each program's `Gen` defines its own exits and locals) and the
-outer mutex and the semaphore they call are the program's `Io.Mutex` and `Io.Semaphore`.
+outer mutex and the semaphore they call are the program's `Io.Mutex` and `Io.Semaphore`. The
+`Thread.RwLock` of 0.14.1 and 0.15.2 without libc (`DefaultRwLock`) is this code too, over
+`Thread.Mutex` and `Thread.Semaphore` (`tests/roadmap/thread-rwlock`).
 `IoRwLockCode Tgt ι` is that code (`ι` the type of the program's `Io` values) passed as
 parameters, built like `IoMutexCode` (`ZigLean/Sep/Std/IoMutex.lean`): the functions of a program's
 `Gen` with their unfolding equations over the code's normal form (`bind_assoc`, `pure_bind`), the
@@ -32,6 +34,9 @@ semaphore's (`SemImpl.post_wp_resource`, with the protocol's `upost`):
   under the outer mutex. The reader's heap has `R` at the return's client parts (`FRw.Inv.rdR`).
 - `unlockShared_wp`: `-2^32`; the last reader before a writer (`RwState.Family.last_guard`,
   `writing_guard`) posts the resource at the semaphore.
+
+`Thread.RwLock.tryLockShared` is in `ZigLean/Sep/Std/ThreadRwLock.lean`; its slow path ends in
+`slowAdd_wp` as `lockShared`'s.
 
 Each lock's code runs where the contract states its view (`FRw.Fits`, "Where each lock's code
 runs"): the walks move the caller `out → away` at the semaphore's mutex around each call of the
@@ -120,38 +125,6 @@ def slowOf (M : MutexImpl Tgt ι) (ret : E) (p : Ptr) (io : ι) : CM Tgt σ E :=
   let pm ← callMC (ptrProject p (·.add 32))
   let _ ← callC (M.lock pm io)
   slowAddOf M ret p io
-
-/-- `tryLockShared`'s second try in normal form: the outer mutex's `tryLock`; with it the reader
-goes in as on the slow path, without it the exit is `no` (`kN` the generated match on this block's
-exit). -/
-def trySlowOf (M : MutexImpl Tgt ι) (tryLock : Ptr → ConcM Tgt Bool) (kN : E → CM Tgt σ E)
-    (yes no : E) (p : Ptr) (io : ι) : CM Tgt σ E := do
-  let y ← (do
-    let pm ← callMC (ptrProject p (·.add 32))
-    let b ← callC (tryLock pm)
-    if b then slowAddOf M yes p io else pure no)
-  kN y
-
-/-- `tryLockShared` in normal form: the load; with no writer in the state, the checked add of a
-reader (`addR`, as in `bodyOf`) and the strong CAS (`kC` the generated match on its exit); `kS` the
-match that makes the second try. -/
-def tryLockSharedOf (addR : BitVec 64 → Result (BitVec 64)) (kC : E → CM Tgt σ E)
-    (kS : Ptr → ι → E → CM Tgt σ E) (yes fail slow : E) (fin : E → ConcM Tgt Bool) (p : Ptr)
-    (io : ι) : ConcM Tgt Bool := do
-  let e ← StateT.run' ((do
-      let v ← atomicLoadC (n := 64) .seqCst 8 p
-      let x ← (if (v &&& (4294967295 : BitVec 64) == (0 : BitVec 64)) then (do
-          let z ← (do
-            let n ← addR v
-            let r ← cmpxchgC .seqCst .seqCst 8 p v n
-            if r.isSome then (do
-              let _ ← Zig.optPayload r
-              pure fail)
-            else pure yes)
-          kC z)
-        else pure slow)
-      kS p io x) : CM Tgt σ E) default
-  fin e
 
 /-- `lockSharedUncancelable` in normal form: the load into the local `state`, the loop, and the
 generated match on the loop's exit (`kS`: the slow path at its exit) and on the function's. -/
@@ -775,151 +748,5 @@ def impl : RwLockImpl Tgt ι where
   unlock_wp := C.unlock_wp
 
 end IoRwLockCode
-
-/-! ## `tryLockShared` -/
-
-/-- `RwLock`'s code with `tryLockShared`, over an outer mutex with its `tryLock` (module doc). -/
-structure IoRwLockTryCode (Tgt : Type) (ι : Type := Io) extends IoRwLockCode Tgt ι where
-  /-- The outer mutex with its `tryLock`. -/
-  MT : MutexTryImpl Tgt ι
-  MT_eq : MT.toMutexImpl = M
-  /-- `tryLockShared`'s locals and exits: the returns, the CAS's failure, the end of the first try,
-  the refusal of the outer mutex. -/
-  σT : Type
-  [inhT : Inhabited σT]
-  ET : Type
-  tret : Bool → ET
-  tfail : ET
-  tslow : ET
-  tno : ET
-  tryLockShared : Ptr → ι → ConcM Tgt Bool
-  tryLockShared_eq : ∃ (kC kN : ET → CM Tgt σT ET) (kS : Ptr → ι → ET → CM Tgt σT ET)
-      (fin : ET → ConcM Tgt Bool),
-    (∀ p io, tryLockShared p io = IoRwLockCode.tryLockSharedOf
-      (Zig.add false · (4294967296 : BitVec 64)) kC kS (tret true) tfail tslow fin p io) ∧
-    kC tfail = pure tslow ∧ kC (tret true) = pure (tret true) ∧
-    (∀ p io, kS p io tslow = IoRwLockCode.trySlowOf M MT.tryLock kN (tret true) tno p io) ∧
-    (∀ p io, kS p io (tret true) = pure (tret true)) ∧
-    kN (tret true) = pure (tret true) ∧ kN tno = pure (tret false) ∧ ∀ v, fin (tret v) = pure v
-
-namespace IoRwLockTryCode
-
-open IoRwLockCode
-
-attribute [instance] IoRwLockTryCode.inhT
-
-variable (C : IoRwLockTryCode Tgt ι) {γ X Y : Type} {M L : FLock γ} {Cn : FCond γ}
-  {S : FSem γ Y L Cn} {W : FRw γ X Y M L Cn S} {P : Proto Tgt γ}
-  {UM US : (ThreadId → γ) → Res → Mem → Prop} {okM okS : γ → Prop}
-
-/-- **`tryLockShared`** (`RwLockTryImpl.tryLockShared_wp`): the load; with no writer in the value
-read, the checked add and the strong CAS (`FRw.wp_casStrongR`); else, or when the CAS fails, the
-outer mutex's `tryLock` (`MutexTryImpl.tryLock_wp`), and with it the reader goes in as on
-`lockShared`'s slow path (`IoRwLockCode.slowAdd_wp`). -/
-theorem tryLockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c = C.M.c)
-    (_hLc : L.c = C.M.c) {p : Ptr} (hp : p = W.p) (t : ThreadId) (g : γ) (hg : W.Out g)
-    (hokM : okM g) (_hokS : okS g) (hu : 0 < (M.part g).gh.ac.frag .unmetered)
-    (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound)
-    (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
-    (hi : P.inv (upd G t g) m) :
-    P.WP t (C.tryLockShared p io) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
-      ((r = true ∧ ∃ (q : Frac) (H : FHeap), 0 < q.val ∧
-          W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ ∧
-          P.inv (upd G' t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m') ∨
-       (r = false ∧ P.inv (upd G' t g) m')))
-      G m d := by
-  have hg' := hg
-  obtain ⟨hwo, hmo, hmh, hlo, hlh, hco, hso⟩ := hg'
-  have hsc := FRw.splace_out hco hso
-  obtain rfl : p = W.st.ptr := hp.trans W.ptr_st.symm
-  obtain ⟨kC, kN, kS, fin, htry, hkCf, hkCr, hkS, hkSr, hkNr, hkNn, hfin⟩ := C.tryLockShared_eq
-  -- the second try, from any state with `t` where it was
-  have hslow : ∀ (s : C.σT) G₁ m₁ k₁, k₁ < d → P.inv (upd G₁ t g) m₁ →
-      P.WP t ((trySlowOf C.M C.MT.tryLock kN (C.tret true) C.tno W.st.ptr io).run s) (fun r G' m' d' =>
-        ∃ v, fin r.1 = pure v ∧ d' < d ∧ m'.current = t ∧
-        ((v = true ∧ ∃ (q : Frac) (H : FHeap), 0 < q.val ∧
-            W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ ∧
-            P.inv (upd G' t
-              (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m') ∨
-         (v = false ∧ P.inv (upd G' t g) m'))) G₁ m₁ k₁ := by
-    intro s G₁ m₁ k₁ hk₁ hi₁
-    simp only [trySlowOf, StateT.run_bind, bind_assoc]
-    refine WP.bind (WP.callMC_ptrProject (hW.projW hi₁ (by decide) (by decide)) ?_)
-    refine WP.bind (WP.callC (WP.mono (fun b G₂ m₂ k₂ h₂ => ?_)
-      (C.MT.tryLock_wp hW.m hcost (by rw [W.ptr_m, ← W.ptr_st])
-        (hMc.trans (congrArg MutexImpl.c C.MT_eq).symm) t (L.set g .away rnil)
-        (by rw [W.pair.ph_ba, hmo]) (hW.okM_away hokM ⟨.inl hwo, hsc⟩)
-        (Or.inl (by show W.ph (L.set g .away rnil) = .out; rw [W.ph_l, hwo]))
-        G₁ m₁ k₁ (hW.lAway hlo (.inl hmo) hi₁))))
-    obtain ⟨hk₂, hc₂, ⟨rfl, rL, hi₂⟩ | ⟨rfl, hi₂⟩⟩ := h₂
-    · rw [ite_eq_left (rfl : true = true)]
-      refine WP.bind (WP.mono ?_ (C.slowAdd_wp hW hcost hMc _ _ t g hg hokM hu hroom io hgv
-        G₂ m₂ k₂ hi₂))
-      rintro ⟨_, _⟩ G₃ m₃ k₃ ⟨rfl, hk₃, hc₃, hsh⟩
-      simp only [hkNr, StateT.run_pure]
-      exact WP.pure' ⟨true, hfin _, by omega, hc₃, .inl ⟨rfl, hsh⟩⟩
-    · rw [ite_eq_right Bool.false_ne_true, StateT.run_pure]
-      refine WP.bind (WP.pure' ?_)
-      simp only [hkNn, StateT.run_pure]
-      replace hi₂ := hW.lBack hlo hlh (.inl rfl) hi₂
-      rw [show M.set g .out rnil = g by rw [← hmo, ← hmh, M.set_self]] at hi₂
-      exact WP.pure' ⟨false, hfin _, by omega, hc₂, .inr ⟨rfl, hi₂⟩⟩
-  -- the checked add, abstracted as in `IoRwLockCode.body_wp`
-  have haddR : ∀ r w a, r < RwState.countBound → w < RwState.countBound →
-      (Zig.add false · (4294967296 : BitVec 64)) (RwState.encode r w a) =
-        pure (RwState.encode (r + 1) w a) := fun r w a hr hw =>
-    RwState.Family.checked_add_reader_stale (by decide) hr hw a true
-  rw [htry]
-  generalize (Zig.add false · (4294967296 : BitVec 64)) = addR at haddR ⊢
-  rw [tryLockSharedOf]
-  refine wp_frameV ?_
-  rw [StateT.run_bind]
-  refine WP.bind (FRw.wp_loadW hW (.inl hmo) hsc hi
-    fun k₁ hk₁ G₁ m₁ b hc₁ ⟨rr, ww, aa, hrr, hww, hst⟩ hi₁ => ?_)
-  rw [StateT.run_bind]
-  refine WP.bind ?_
-  by_cases hgd : (b &&& (4294967295 : BitVec 64) == (0 : BitVec 64)) = true
-  · rw [ite_eq_left hgd, StateT.run_bind]
-    refine WP.bind ?_
-    rw [StateT.run_bind, CNorm.run_liftR, ← CNorm.run_callRC]
-    refine WP.bind (WP.callRC_ok (v := RwState.encode (rr + 1) ww aa)
-      (by rw [hst, haddR rr ww aa hrr hww]; rfl) ?_)
-    rw [StateT.run_bind]
-    refine WP.bind (FRw.wp_casStrongR hW hwo (.inl hmo) hsc hroom (beq_iff_eq.mp hgd)
-      (by rw [hst]; exact (RwState.Family.add_reader 31 1 rr ww aa).symm) hi₁
-      (fun k hk G₂ m₂ hc₂ q H hq hR hi₂ => ?_) (fun k hk G₂ m₂ b hc₂ hb hi₂ => ?_))
-    · -- success: the reader is in
-      rw [CNorm.run_ite,
-        ite_eq_right (show ¬(none : Option (BitVec 64)).isSome = true from Bool.false_ne_true),
-        StateT.run_pure]
-      refine WP.pure' ?_
-      rw [hkCr, StateT.run_pure]
-      refine WP.pure' ?_
-      rw [hkSr, StateT.run_pure]
-      exact WP.pure' ⟨true, hfin _, by omega, hc₂, .inl ⟨rfl, q, H, hq,
-        IoRwLockCode.share_R hW hi₂, hi₂⟩⟩
-    · -- failure: the second try
-      rw [CNorm.run_ite, ite_eq_left (show (some b).isSome = true from rfl), StateT.run_bind,
-        CNorm.run_liftR, ← CNorm.run_callRC]
-      refine WP.bind (WP.callRC_ok (v := b) (by rfl) ?_)
-      rw [StateT.run_pure]
-      refine WP.pure' ?_
-      rw [hkCf, StateT.run_pure]
-      refine WP.pure' ?_
-      rw [hkS]
-      exact hslow _ G₂ m₂ k (by omega) hi₂
-  · -- a writer: the second try
-    rw [ite_eq_right hgd, StateT.run_pure]
-    refine WP.pure' ?_
-    rw [hkS]
-    exact hslow _ G₁ m₁ k₁ (by omega) hi₁
-
-/-- **`RwLock` with its `tryLockShared`** (`RwLockTryImpl`), in every program whose code it is. -/
-def impl : RwLockTryImpl Tgt ι where
-  toRwLockImpl := C.toIoRwLockCode.impl
-  tryLockShared := C.tryLockShared
-  tryLockShared_wp := C.tryLockShared_wp
-
-end IoRwLockTryCode
 
 end Zig

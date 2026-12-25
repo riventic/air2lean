@@ -22,13 +22,18 @@ and the canceled `lock`'s `And ~is_writing`), `set_writing` (`tryLock`'s
 
 The contract `RwLockImpl` (`ZigLean/Sep/Sync/RwLockImpl.lean`) states only the four uncancelable entry points
 `lockUncancelable`, `unlock`, `lockSharedUncancelable` and `unlockShared`.
-`tryLock`, `tryLockShared` and the cancelable `lock`/`lockShared` are not
+The contract has no `tryLockShared` either; std's `Thread.RwLock.tryLockShared` has a rule of its code
+(`ThreadRwLockTryCode.tryLockShared_wp`). `tryLock` and the cancelable `lock`/`lockShared` are not
 modelled: there is no contract rule for them, so a client that calls them has
 no rule to walk the call with and its proof fails closed. Before they enter the
 contract the protocol has two open obligations: `tryLock` sets writing without a
 counted intent (so the writing count cannot rely on the holder's own `-1`), and
 a canceled `lock` clears writing while readers drain, so the semaphore invariant
-must admit the stale permit that its `waitUncancelable` consumes.
+must admit the stale permit that its `waitUncancelable` consumes. No rule can hold for
+the `tryLock` of 0.14.1, 0.15.2 and 0.16.0: it is `load; or(is_writing)`, and a reader
+that enters between the two shares the lock with the writer
+(`ThreadRwLock.Runs.tryLock_race`, `docs/upstream/rwlock-trylock-shares-with-reader.md`);
+0.17's compare-exchange excludes that reader.
 
 ## Rule registration (B2)
 
