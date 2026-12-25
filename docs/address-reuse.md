@@ -108,7 +108,7 @@ live block, when misaligned, when 0 and past 2^64; an adjacent, lower or far add
 Stack blocks are placed the same way. (A translated allocator's slices lie in the blocks it gets
 from its child or the OS, so an arena's reuse after a reset is the child's: the
 `FixedBufferAllocator`'s end index or `mmap`'s placement; `tests/roadmap/alloc-arena`.)
-`std.mem.Allocator` use after free and double free stay `.illegal` under reuse. The one-past
+Use after free and double free of `malloc` and `mmap` memory stay `.illegal` under reuse. The one-past
 address of a dead block that a live block starts at is ambiguous (no provenance under
 `.strict`). An address with one covering block keeps that block's provenance; a dead block
 alone still recovers its own dangling provenance.
