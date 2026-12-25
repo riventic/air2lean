@@ -36,27 +36,13 @@ theorem memset_cases {k : Nat} (p : Ptr) (n : BitVec k) (v : BitVec 8) (m : Mem)
   · exact .inr ⟨m, by simp [memsetOf, h0]; rfl, fun i hi => absurd hi (by omega), fun _ _ => rfl,
       #[], by simp, by simp⟩
   have hsize : Enc.size (BitVec 8) = 1 := rfl
-  have hbytes : (Array.replicate n.toNat (Enc.encode v)).flatten =
-      Array.replicate n.toNat (Byte.int v) := by
-    rw [Enc.encode_byte, Array.flatten_replicate_singleton]
-  -- The first range check is the one of the store.
-  have hrun : memsetOf 1 p n (some v) m = match m.access p n.toNat 1 with
-      | some (.ok _) => (storeBytes p 1 (Array.replicate n.toNat (Byte.int v))).run m
-      | some (.error e) => some (.error e)
-      | none => none := by
-    simp only [memsetOf, hsize, Nat.mul_one, h0, Nat.succ_ne_zero, or_self, if_false, hbytes]
-    rw [memM_bind_apply]
-    change (match (match m.access p n.toNat 1 with
-      | some (.ok x) => some (.ok (x, m))
-      | some (.error e) => some (.error e)
-      | none => none : Option (Except Error _)) with
-      | some (.ok (_, m1)) => storeBytes p 1 (Array.replicate n.toNat (Byte.int v)) m1
-      | some (.error e) => some (.error e)
-      | none => none) = _
-    rcases (m.access p n.toNat 1 : Option (Except Error _)) with _ | _ | _ <;> rfl
   rcases access_cases m p n.toNat 1 with h | ⟨b, blk, o, h⟩
-  · exact .inl (by rw [hrun, h]; rfl)
-  rw [hrun, h]
+  · exact .inl (by simp [memsetOf, hsize, h0, zig_unfold, h])
+  -- The range check of the item count, then the store's own.
+  have hrun : memsetOf 1 p n (some v) m =
+      (storeBytes p 1 (Array.replicate n.toNat (Byte.int v))).run m := by
+    simp [memsetOf, hsize, h0, zig_unfold, h, Enc.encode_byte]
+  rw [hrun]
   have hn : (Array.replicate n.toNat (Byte.int v)).size = n.toNat := Array.size_replicate
   rcases FillExample.storeBytes_cases p 1 (Array.replicate n.toNat (Byte.int v)) m with
     he | ⟨b', blk', o', hacc, hs⟩
