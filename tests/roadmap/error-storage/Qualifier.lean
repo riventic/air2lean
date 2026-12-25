@@ -145,7 +145,7 @@ def main : IO Unit := do
     .int false 32, .tuple #[8, 9], .optional 6, .ptr "one" true 10, .opaque "Handle", .noreturn]
   let nestedLayouts := duplicateLayouts ++ #[{size := some 4, align := some 4},
     {size := some 16, align := some 8, offsets := #[0, 8]}, {size := some 8, align := some 4},
-    {size := some 8, align := some 8, ptrAlign := some 1}, {}, {}]
+    {size := some 8, align := some 8, ptrAlign := some 1}, {size := none}, {size := none}]
   let nestedCx : CheckCtx := {duplicateCx with
     types := nestedTypes.set! 4 (.errorUnion 1 7) |>.set! 5 (.errorUnion 2 7), layouts := nestedLayouts}
   discard (get <| checkOp nestedCx 0 4 (.bitcast false (.inst 0)))
