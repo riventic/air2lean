@@ -52,7 +52,7 @@ theorem Inv.setTls {G : ThreadId → γ} {rX : Res} {m : Mem} (hi : L.Inv G rX m
   obtain ⟨rL, ho, h1, h2, h3, h4⟩ := hi.rest
   have hw := hi.w
   refine ⟨⟨by rw [hs]; exact hw.csize, fun u hu => by rw [hs, hj]; exact hw.live u hu, hw.blk,
-    hw.word, hw.one, ⟨hw.loc.only, hw.loc.ok, hw.loc.plain⟩, fun e he ht => ?_, fun i l hl => ?_,
+    hw.word, hw.noCode, hw.one, ⟨hw.loc.only, hw.loc.ok, hw.loc.plain⟩, fun e he ht => ?_, fun i l hl => ?_,
     hw.fq, fun h => ?_, hw.owner⟩, ⟨rL, by rw [hown]; exact ho.setTls t ids, h1, h2,
     fun hF => ⟨(h3 hF).1, ?_⟩, h4⟩, hi.xoff, hi.pdisj, hi.idle, hi.res⟩
   · simp only [SomeLe, LockWord.LiveLe, AllLeOn, hs]; exact hw.wfp e he ht

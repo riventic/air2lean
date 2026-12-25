@@ -94,7 +94,7 @@ theorem Step.rest {t : ThreadId} {m m' : Mem} (hs : L.Step t m m')
       fun b x h1 => hbd b x (e ▸ h1)⟩
   by_cases hW : L.HasWord
   case neg =>
-    obtain ⟨e, ha, hf⟩ := hs.noWord hW
+    obtain ⟨e, ha, hf, -⟩ := hs.noWord hW
     have es : Zig.shapes m' = Zig.shapes m := by unfold Zig.shapes; rw [ha]
     obtain ⟨k1, k2, k3, k4⟩ := hkeep e
     exact ⟨hs.threads, hs.csize, hs.clocks, hs.bsize, fun l hl => hs.heap hl,
@@ -311,10 +311,11 @@ def FLock.prod {X : Type} (b o : Nat) (R : (ThreadId → X) → FAssn) (c : Nat 
     simp only [this]
 
 /-- **The lock without a word**, for a program whose threads share no mutex: `FLock.prod` with
-`c = 0`, which owns nothing. Its invariant holds in a memory without a block for it, nobody holds it
-(`FLock.Inv.not_busy`), so no rule of a lock's code applies to it. -/
+`c = 0`, which owns nothing. Its invariant holds in a memory without a block for it, and nobody is
+in its code (`FLock.Inv.not_busy`), so no rule of a lock's code applies to it. Its place is past the
+end of every block, so a program's words are apart from it (`Word.ApartL`). -/
 def FLock.noWord (X : Type) : FLock (FLG × X) :=
-  { FLock.prod (X := X) 0 0 (fun _ => FAssn.emp) with c := 0, c_ok := .inl rfl }
+  { FLock.prod (X := X) 0 (2 ^ 64) (fun _ => FAssn.emp) with c := 0, c_ok := .inl rfl }
 
 instance {X : Type} {b o c : Nat} {R : (ThreadId → X) → FAssn} {hc : c = 1 ∨ c = 2 ∨ c = 3} :
     (FLock.prod b o R c hc).toLockWord.HasWord := ⟨show c ≠ 0 by omega⟩

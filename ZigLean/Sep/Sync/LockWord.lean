@@ -50,7 +50,7 @@ structure LockWord where
   Linux) or `1` (`Thread.Mutex`, macOS: the word is only `0` or `1`). -/
   c : Nat := 2
   /-- `c = 0` is the **lock without a word**: a program whose threads share no mutex. Then `b` and `o`
-  say nothing, and nobody is in the lock's code (`HasWord`, `WInv.noCode`). -/
+  name no memory (`FLock.noWord`), and nobody is in the lock's code (`HasWord`, `WInv.noCode`). -/
   c_ok : c = 0 ∨ c = 1 ∨ c = 2 ∨ c = 3 := by decide
   /-- The futexes at which a holder of the lock may sleep: the inner objects of a lock order
   (`lock A; lock B`: `B`'s word is in `A`'s `nest`). None by default: a holder never sleeps. A
@@ -351,9 +351,10 @@ structure Step (t : ThreadId) (m m' : Mem) : Prop where
   could queue another thread at the word, and another lock's invariant (whose `Queue` places
   that thread) would not survive this lock's step (the two-lock product). -/
   newQ : ∀ w ∈ m'.waiters, w ∉ m.waiters → w.1 = t
-  /-- A lock without a word: the step changes no block and no location, and accesses nothing. -/
+  /-- A lock without a word: the step changes no block and no location, accesses nothing and queues
+  nobody. -/
   noWord : ¬ L.HasWord → m'.blocks = m.blocks ∧ m'.atomics = m.atomics ∧
-    ∀ e ∈ m'.footprint, e ∈ m.footprint
+    (∀ e ∈ m'.footprint, e ∈ m.footprint) ∧ ∀ w ∈ m'.waiters, w ∈ m.waiters
 
 section
 
@@ -560,7 +561,7 @@ theorem newQ_push {α : Type} {t : ThreadId} {p : α} {ws : Array (ThreadId × �
 /-- A step that keeps the threads, the groups, the blocks, the clocks, the footprint, the atomic
 locations, the queue entries at other futexes exactly, and (`hk`, by default unchanged) the other
 threads' pending wakes; no thread but `t` joins the queue (`hq`, by default an unchanged
-queue). -/
+queue), and nobody does at a lock without a word (`hqw`). -/
 theorem Step.same {t : ThreadId} {m m' : Mem} (ht : m'.threads = m.threads)
     (hg : m'.groups = m.groups) (hb : m'.blocks = m.blocks) (hc : m'.clocks = m.clocks)
     (hf : m'.footprint = m.footprint) (ha : m'.atomics = m.atomics)
@@ -571,13 +572,16 @@ theorem Step.same {t : ThreadId} {m m' : Mem} (ht : m'.threads = m.threads)
     (hk : ∀ u, u ≠ t → m.woken.contains u = true → m'.woken.contains u = true :=
       by first | exact fun _ _ h => h | assumption)
     (hq : ∀ w ∈ m'.waiters, w ∉ m.waiters → w.1 = t :=
-      by first | exact fun _ hw hn => absurd hw hn | assumption) : L.Step t m m' :=
+      by first | exact fun _ hw hn => absurd hw hn | assumption)
+    (hqw : ¬ L.HasWord → ∀ w ∈ m'.waiters, w ∈ m.waiters :=
+      by first | exact fun _ _ h => h | exact absurd inferInstance) : L.Step t m m' :=
   ⟨ht, fun e he => .inl (hf ▸ he), hg, by rw [hc], fun _ _ => by rw [hc],
     by rw [hc]; exact VClock.le_refl _, by rw [hb], .inl hb, hw, hk,
     fun _ ⟨hw, i, l, hl, hle⟩ => ⟨hw, i, l, by unfold LockWord.Loc; rw [ha]; exact hl, hle⟩, .inl ha,
     fun e he => .inl (hf ▸ he), .of_atomics ha, hx,
     (fun h => h.keep (fun _ hl _ => ha ▸ hl) (fun _ _ _ hin => hin.of_blocks hb) fun _ he => hf ▸ he),
-    hn, fun _ _ => ⟨some, AMap.of_eq ha hs⟩, hq, fun _ => ⟨hb, ha, fun _ he => hf ▸ he⟩⟩
+    hn, fun _ _ => ⟨some, AMap.of_eq ha hs⟩, hq,
+    fun h => ⟨hb, ha, fun _ he => hf ▸ he, hqw h⟩⟩
 
 /-- A queue entry at another futex is in the queue after a lock step iff it was before (from the
 exact `waiters` equality, which also keeps their order and multiplicity). -/
@@ -1253,8 +1257,8 @@ theorem Step.trans {t : ThreadId} {m₁ m₂ m₃ : Mem} (h₁ : L.Step t m₁ m
     h₁.shapes.trans h₂.shapes, h₁.aux.trans h₂.aux, (fun h => h₂.cov (h₁.cov h)),
     Nat.le_trans h₁.nextMsg h₂.nextMsg, fun hF hoff => ?_,
     fun w hw h1 => if h2 : w ∈ m₂.waiters then h₁.newQ w h2 h1 else h₂.newQ w hw h2,
-    fun h => let ⟨b₁, a₁, f₁⟩ := h₁.noWord h; let ⟨b₂, a₂, f₂⟩ := h₂.noWord h
-      ⟨b₂.trans b₁, a₂.trans a₁, fun e he => f₁ e (f₂ e he)⟩⟩
+    fun h => let ⟨b₁, a₁, f₁, q₁⟩ := h₁.noWord h; let ⟨b₂, a₂, f₂, q₂⟩ := h₂.noWord h
+      ⟨b₂.trans b₁, a₂.trans a₁, fun e he => f₁ e (f₂ e he), fun w hw => q₁ w (q₂ w hw)⟩⟩
   rotate_right
   · obtain ⟨σ, hσ⟩ := h₁.atomics hF hoff
     obtain ⟨τ, hτ⟩ := h₂.atomics hF hoff
@@ -1303,7 +1307,12 @@ theorem Step.sub {t : ThreadId} {m m' : Mem} {h : Heap} (hs : L.Step t m m') (ho
 /-- A lock step with a new access is one of a lock with a word. -/
 theorem Step.hasWord {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') {e : FootprintEntry}
     (he : e ∈ m'.footprint) (hn : e ∉ m.footprint) : L.HasWord :=
-  Decidable.byContradiction fun hw => hn ((hs.noWord hw).2.2 e he)
+  Decidable.byContradiction fun hw => hn ((hs.noWord hw).2.2.1 e he)
+
+/-- A lock step that queues a thread is one of a lock with a word. -/
+theorem Step.hasWord_queued {t : ThreadId} {m m' : Mem} (hs : L.Step t m m')
+    {w : ThreadId × FutexKey} (hw : w ∈ m'.waiters) (hn : w ∉ m.waiters) : L.HasWord :=
+  Decidable.byContradiction fun h => hn ((hs.noWord h).2.2.2 w hw)
 
 /-- A new access of a lock step touches no heap without the word's bytes. -/
 theorem Step.fpOff {t : ThreadId} {m m' : Mem} {h : Heap} (hs : L.Step t m m') (hoff : L.Off h)
@@ -2620,7 +2629,8 @@ theorem WInv.wake {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {n : Nat} {
         · rw [hwoke w.1 (Array.contains_iff_mem.mp hc)] at h2; cases h2
         · rw [hwoke w.1 (Array.contains_iff_mem.mp hc)] at h2; cases h2)
       (hk := fun _ _ h => by simp only [Array.contains_append, h, Bool.true_or])
-      (hq := newQ_of_sub fun _ hw => (Array.mem_filter.mp hw).1), rfl,
+      (hq := newQ_of_sub fun _ hw => (Array.mem_filter.mp hw).1)
+      (hqw := fun _ _ hw => (Array.mem_filter.mp hw).1), rfl,
     (hi.queue (c := t) (wk := m.woken ++ woke) hnh hng (by decide) (by decide) (fun _ => rfl)
     ((fq_keep hi (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide)).mono
       (fun w hw => (Array.mem_filter.mp hw).1) fun _ _ => rfl) (fun hpos => ?_)).sc _ m.compared⟩
@@ -3044,7 +3054,7 @@ theorem Step.observe {t : ThreadId} {m₁ : Mem} {li id : Nat} {l : ALoc}
   refine ⟨rfl, fun _ he => .inl he, rfl, rfl, fun _ _ => rfl, VClock.le_refl _, rfl,
     .inl rfl, rfl, fun _ _ h => h, fun _ h => h, .inl rfl, fun _ he => .inl he,
     .of_atomics rfl, .refl _, (fun h => h), Nat.le_refl _, fun hF hoff => ?_,
-    newQ_of_sub fun _ h => h, fun _ => ⟨rfl, rfl, fun _ he => he⟩⟩
+    newQ_of_sub fun _ h => h, fun _ => ⟨rfl, rfl, fun _ he => he, fun _ h => h⟩⟩
   have hnot : ¬ (m₁.atomics[li]!).In hF := by
     rw [(loc_get hl).2.2]
     intro hin
