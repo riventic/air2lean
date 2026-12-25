@@ -955,9 +955,10 @@ def concClosure (funcs : Array Func) (models : Array String) (refs : Array (Stri
 
 * every function with a sync op of its own (`Func.syncLocally`);
 * every function with a step on shared state (`Func.sharedLocally`, or a call that can run one of
-  the registry models `models`) that concurrent code can reach: a task (`Func.tasks`), a concurrent function, or a function that one of these can run
-  (`Func.runs`, an indirect call through its type included). Without a stop before that step, the
-  schedules in which another thread moves first are missing;
+  the registry models `models`) that concurrent code can reach: a task (`Func.tasks`), a
+  concurrent function, or a function that one of these can run (`Func.runs`, an indirect call
+  through its type included). Without a stop before that step, the schedules in which another
+  thread moves first are missing;
 * every caller of a concurrent function.
 
 A registry model counts whatever its declared `effects` are. It can read or change state that no
