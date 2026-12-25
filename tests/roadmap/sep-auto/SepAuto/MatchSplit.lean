@@ -206,6 +206,23 @@ theorem upd_cases (hu : ∀ n, EUpd (Tok n) (Big n)) (c : MemM (Ex × Nat))
     FTotalTriple emp c fun r => Big r.2 := by
   fsym [h, hu]
 
+/-- A command over owned bytes (a stand-in that keeps them). -/
+@[irreducible] def touch (_p : Ptr) : MemM Unit := pure ()
+
+theorem touch_spec {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} :
+    FTotalTriple (up (bytesAt p A S K bs)) (touch p) (fun _ => up (bytesAt p A S K bs)) := by
+  unfold touch; exact FTotalTriple.ret (Q := fun _ => _) ()
+
+/-- A command's rule wants the view of a region (its bytes), and an atom that it does not want is a `match`: the
+view comes first and nothing is split, so the rest is walked once (one goal is left, not one per case). -/
+theorem view_before_split (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (x : Option Nat)
+    (Has : Nat → FAssn) (F : Nat → Prop) (hF : ∀ n, n < 3 → F n) :
+    FTotalTriple (up (regionIn p A S K 8 bs) ⋆ (match (generalizing := false) x with | some n => Has n | none => emp))
+      (touch p) (fun _ => ⟪F 1⟫ ⋆ up (bytesAt p A S K bs) ⋆
+        (match (generalizing := false) x with | some n => Has n | none => emp)) := by
+  fsym [touch_spec]
+  exact hF 1 (by decide)
+
 /-- A `match` that is the same on both sides is an atom: nothing is split. -/
 theorem same_match (p : Ptr) (r : Ex × Nat) (A : Nat → FAssn) (B : FAssn) :
     EUpd ((match r.1 with | .at n => A n | _ => B) ⋆ word p 0)

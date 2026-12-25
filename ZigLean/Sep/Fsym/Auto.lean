@@ -11724,8 +11724,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- frame, so the goal is split on the condition and each case plans the decided precondition
   -- (ledger #61): when no rule applies, or only one whose side goal is refuted, before the
   -- command is inlined
+  -- (a `match` may be of an atom that the rule does not want: the views of what it wants first, as
+  -- the split walks the rest of the program once per case)
   unless partialRule do
     if let some x ← notedLocal? splits then
+      if let some r ← viewed wanted then return r
       trace[fsym] "split on {x}, which a `match` waits for"
       return ← joinWalk g user extra (casesWalk · x user extra fuel)
     for cond in splits do
