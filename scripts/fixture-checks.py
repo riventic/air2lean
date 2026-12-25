@@ -313,6 +313,7 @@ def _stage(unit, scratch):
     for version in unit['toolchains']['stock']:
         (temp / ('host-zig-' + version)).symlink_to(resolve('stock', version).parent)
     env = dict(os.environ, RUNNER_TEMP=str(temp), GITHUB_WORKSPACE=str(workspace))
+    env.setdefault('AIR2LEAN_LOCK_WAIT', '3600')  # units run at once and share the checkout's locks (translate.sh)
     path = []
     try:  # CI's "Install host zig": the row's stock Zig, first on PATH, for every unit
         (workspace / 'host-zig').symlink_to(resolve('stock', unit['zig']).parent)
