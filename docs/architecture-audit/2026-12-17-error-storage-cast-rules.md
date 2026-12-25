@@ -3,7 +3,8 @@
 Class: relaxation of fail-closed checker rules (no soundness finding). Status: rules R-a..R-c
 relaxed in PR "opaque round trip" (lane `io-threaded-gaps`); the typed↔typed arm relaxed with the
 error numbering (L04, branch `claude/l04-try`; rows in the differential table below); R-d (pointer
-escapes from error-bearing globals) follows in its own PR with its rows. A row in which the model gives a value native code does not
+escapes from error-bearing globals) relaxed in PR #1461 (2026-12-25), with its rows in
+`tests/roadmap/global-init/escape.zig`. A row in which the model gives a value native code does not
 give stops the relaxation and keeps the rejection.
 
 ## The rules
@@ -70,8 +71,12 @@ reached only by a later recovery, which is itself checked.
   models.
 - R-c: a global alias is decided by `castErrorCapability`; an opaque field no longer makes the
   graph unresolved. A cycle no longer rejects. A constant opaque pointer to an error-free global
-  (`const h: *Handle = @ptrCast(&g)`) views no bytes and is admitted; over an error-bearing
-  global it stays with the subobject checks (and R-d).
+  (`const h: *Handle = @ptrCast(&g)`) views no bytes and is admitted; over a global that
+  holds errors too, since R-d.
+- R-d (PR #1461): a pointer into a global that holds errors is an ordinary value. An error-free
+  view of such a global is admitted at any offset, by the lemmas above; an error-bearing view must
+  still match a typed subobject of the global. The exception for immutable numeric initializers and
+  the tracking of such pointers through a function are gone.
 - The walk's bound is now on distinct types (1024), not on visits; the budget controls of
   `GlobalAlias.lean` use a chain of 1100 distinct types.
 
@@ -83,7 +88,7 @@ reached only by a later recovery, which is itself checked.
 | vector pointees on either side of a cast | a vector has no defined byte layout (langref §Vectors) |
 | `@ptrFromInt` to an error-bearing pointee, `extern` opaque handles | no provenance: the bytes were not written by the program |
 | std-declared opaque types (`Io.AnyFuture`) | a model handle, not program storage; rejected in every use by `checkTy`, and neither side of a round trip in `CheckCtx.bitcast` |
-| R-d (escapes from error-bearing globals: an interface over a context in a global, `Io.Threaded.global_single_threaded.io()`) | its own PR, with the `GlobalAlias.lean` negatives as differential rows |
+| a constant pointer whose pointee holds errors and is no typed subobject of its global | the bytes there are of another type; `GlobalAlias.lean` has the cases |
 | a capability walk that does not finish (unknown type, `anyerror` set, budget) | `none` fails closed |
 
 ## Review findings outside the cast rules (2026-12-17)
@@ -115,8 +120,6 @@ rather than fixed here:
 
 Over-rejections kept as they are (fail closed):
 
-- an opaque pointer to an **error-bearing global** (`castErrorCapability` of the opaque pointee
-  is `none`), with R-d;
 - `@ptrFromInt` straight to an opaque pointer (the integer-recovery arm). The same address
   through `*usize` and `*anyopaque` is admitted.
 
@@ -141,4 +144,14 @@ in the kernel on each version's translation (`TryLifetimes/V*/Payloads.lean`).
 | read a code byte, union holds an error | a byte of the compilation's code | `.unspecified` (`_error`): no value, a conservative stop |
 | the cast in an export without `error-table.air2lean` | (no run) | rejected by the translator (`lifetimes/check.sh`, `error-storage/Qualifier.lean`) |
 
-The rows for R-d are added when it lands.
+Pointers into globals that hold errors (R-d). The functions are in
+`tests/roadmap/global-init/escape.zig`, run natively by `check.sh --native` (stock 0.14.1, 0.15.2,
+0.16.0 and 0.17.1, ReleaseSafe and Debug) and evaluated in the model for each version.
+
+| Case | Native | Model |
+|---|---|---|
+| pass, return, store and offset such a pointer, then read or write a number through it (`passCount`, `returned`, `throughGlobal`, `sumSlice`, `pickCount`) | the number | the same |
+| an interface `{ptr, vtable}` over the global (`throughInterface`, `interfaceError`) | the number, the error | the same |
+| read an error through a passed pointer, overwrite it (`passError`, `errorCleared`) | the error | the same |
+| read the code bytes of a payload as numbers (`fineCode`) | 0 | the same |
+| read the code byte of an error as a number (`uPlainCode`) | a byte of the compilation's code | `.unspecified` |

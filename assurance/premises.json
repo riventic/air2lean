@@ -78,7 +78,8 @@
     "CMem.Gen": "tests/roadmap/vector-layouts/strided.sh translates the committed C-backend AIR of c_mem.zig of each version into CMem/Gen.lean.",
     "Signed.Gen": "tests/roadmap/c-ptr-arith/check.sh translates the committed AIR of signed.zig of each version and target into Signed/Gen.lean.",
     "UndefArgs.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of args.zig of each version into UndefArgs/Gen.lean.",
-    "UndefObserve.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of observe.zig of each version into UndefObserve/Gen.lean."
+    "UndefObserve.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of observe.zig of each version into UndefObserve/Gen.lean.",
+    "Global.Gen": "tests/roadmap/global-init/check.sh translates the committed AIR of parts.zig, tls.zig and escape.zig of each version into Global/Gen.lean."
   },
   "generated_premises": ["TRU-02"],
   "generated_markers": {

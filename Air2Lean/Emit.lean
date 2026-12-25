@@ -1469,6 +1469,20 @@ def FCtx.nanConstBytes? (fc : FCtx) (v : Val) (enc : String) : Option String :=
   | _, parts => some <| parts.foldl (init := enc) fun acc (off, w, bits) =>
     s!"(Zig.writeBytes ({acc}) {off} {bitsBytes w bits})"
 
+/-- The bytes `bytes` of the constant `v` of type `tid` with each `undefined` part of it undefined
+(`undefParts`); `none` if a part has no known place, which `Check.lean` rejects. `bytes` has any
+filler in their places (`resolveVal`'s `undefFill`). -/
+def FCtx.undefPartBytes? (fc : FCtx) (tid : TyId) (v : Val) (bytes : String) : Option String := do
+  let parts ← undefParts fc.dialect fc.types fc.layouts tid v
+  let order := fc.dialect.orderTerm
+  return parts.foldl (init := bytes) fun acc p => match p.bits with
+    | none => s!"(Zig.writeBytes ({acc}) {p.off} (Array.replicate {p.size} .undef))"
+    | some (o, n) =>
+      -- The bits of the host integer, as a store of `undefined` through a bit-pointer
+      -- (`Zig.storeUndefBitsOf`) leaves them.
+      s!"(let bs := {acc}; Zig.writeBytes bs {p.off} (Zig.ByteOrder.arrange {order} (Zig.writeField \
+        (Zig.ByteOrder.arrange {order} (bs.extract {p.off} {p.off + p.size})) {o} (none : Option (BitVec {n})))))"
+
 def FCtx.tyBits (fc : FCtx) (tid : TyId) : Nat := match fc.tyOfId tid with | .int _ b => b | _ => 0
 def FCtx.tySigned (fc : FCtx) (tid : TyId) : Bool :=
   match fc.tyOfId tid with | .int s _ => s | _ => false
@@ -1644,7 +1658,7 @@ def voidValue : String := "()"
 
 /-- The term of the operand `v`. An `undefined` operand is outside the subset
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
-store whose undefined bytes are written separately (`undefByteRanges`), or that no read observes
+store or global whose undefined parts are written separately (`undefParts`), or that no read observes
 (`deadUndefStores`), where `undefined` is filler (`0`, `false`, `default`), and an `undefined`
 single/many-item pointer operand under `--allocator-model translated`: a pointer without an
 address (`Zig.undefPtr`). An `undefined` call argument is `callArg`'s. -/
@@ -3957,17 +3971,14 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
         else
         -- `undefined`: every byte of the value becomes undefined.
         (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeUndef ({ty}) {align} {p}"))
-      -- Partly `undefined`: one store of the value's bytes, with the bytes of each `undefined`
-      -- item or field undefined (`undefByteRanges`; `Check.lean` rejects any other shape).
+      -- Partly `undefined`: one store of the value's bytes, with each `undefined` part undefined
+      -- (`undefPartBytes?`; `Check.lean` rejects a part without a known place).
       | v =>
         if v.hasNestedUndef then
-          let ranges := (ptrTy?.bind (ptrChild fc.types)).bind
-            (undefByteRanges fc.types fc.layouts · v)
-          match ranges with
-          | some ranges =>
-            let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := true)} : {ty})"
-            let bytes := ranges.foldl (init := (fc.nanConstBytes? v enc).getD enc) fun acc (off, len) =>
-              s!"(Zig.writeBytes ({acc}) {off} (Array.replicate {len} .undef))"
+          let enc := s!"Zig.Enc.encode ({fc.resolveVal env v (undefFill := true)} : {ty})"
+          match (ptrTy?.bind (ptrChild fc.types)).bind
+              (fc.undefPartBytes? · v ((fc.nanConstBytes? v enc).getD enc)) with
+          | some bytes =>
             (env, some <| .unit inst.id (fc.pointeeStorageExpr ptr s!"Zig.storeBytes {p} {align} {bytes}"))
           | none => (env, some <| .unit inst.id (placeholder "a store of a partly undefined value"))
         else
@@ -5354,7 +5365,8 @@ def mem0ReservedNames (funcs : Array Func) : Array String :=
 /-- The bytes of `term : ty`. -/
 def encodeTerm (term ty : String) : String := s!"Zig.Enc.encode ({term} : {ty})"
 
-/-- The initial bytes of global `g` of `fc`'s function. `undefined` is undefined bytes. An
+/-- The initial bytes of global `g` of `fc`'s function. An `undefined` value, or part of one
+(`undefPartBytes?`), is undefined bytes. An
 `extern` global (`externField = some field`) is the encoding of `ext.field`, never a default. -/
 def FCtx.globalBytes (fc : FCtx) (g : Global) (externField : Option String := none) : String :=
   let ty := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId g.ty)
@@ -5364,8 +5376,9 @@ def FCtx.globalBytes (fc : FCtx) (g : Global) (externField : Option String := no
   | some (.func ..) => "#[.undef]"
   | some (.undef _) | none => fc.storageExpr g.ty s!"Array.replicate (Zig.Enc.size ({ty})) .undef"
   | some init =>
-    let enc := encodeTerm (fc.resolveVal #[] init) ty
-    fc.storageExpr g.ty ((fc.nanConstBytes? init enc).getD enc)
+    let enc := encodeTerm (fc.resolveVal #[] init (undefFill := true)) ty
+    fc.storageExpr g.ty <| (fc.undefPartBytes? g.ty init ((fc.nanConstBytes? init enc).getD enc)).getD
+      (placeholder "an `undefined` part without a place")
 
 /-- The globals of the program, and the block of each global of each function (by function
 name): the program's block table (`assignGlobalBlocks`), with the bytes of each block. An

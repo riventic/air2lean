@@ -1715,6 +1715,14 @@
         {
           "path": "tests/roadmap/global-init/test_cli.py",
           "anchor": "def fn_pointer"
+        },
+        {
+          "path": "tests/roadmap/global-init/test_cli.py",
+          "anchor": "def unplaced"
+        },
+        {
+          "path": "tests/roadmap/global-init/expected-parts.txt",
+          "anchor": "uPairB error Zig.Error.unspecified"
         }
       ],
       "mutants": [
@@ -1731,6 +1739,26 @@
         {
           "name": "extern_storage_dropped",
           "path": "tests/roadmap/lang-long-tail/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "undef-part-as-zero",
+          "path": "tests/roadmap/global-init/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "undef-part-misplaced",
+          "path": "tests/roadmap/global-init/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "undef-bits-host-order",
+          "path": "tests/roadmap/global-init/mutants.py",
+          "category": "layout"
+        },
+        {
+          "name": "error-code-as-number",
+          "path": "tests/roadmap/global-init/mutants.py",
           "category": "other"
         }
       ]
@@ -7403,7 +7431,7 @@
           "anchor": "a loop counter is assigned"
         },
         {"path": "tests/roadmap/c-frontend/test_run.py", "anchor": "def test_a_demoted_file_is_never_lean_ok"},
-        {"path": "tests/roadmap/opaque-pointers/check.sh", "anchor": "'errorEq|would erase symbolic error storage'"},
+        {"path": "tests/roadmap/opaque-pointers/check.sh", "anchor": "'fromInt|recovering a symbolic error pointer from an integer value'"},
         {"path": "tests/roadmap/c-ptr-arith/Eval.lean", "anchor": "#guard leaves read8 7"},
         {"path": "tests/roadmap/sep-auto/SepAuto/ItemPtr.lean", "anchor": "Rejected: the item before the first one."},
         {"path": "tests/roadmap/undef-operands/Observe.lean", "anchor": "theorem exchange_not_dropped"}
@@ -7412,12 +7440,11 @@
         {"name": "c-demoted-file-counted-translated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "c-deferred-lean-ok", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "c-native-mismatch-ungated", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "opaque-alias-admits-all", "path": "tests/roadmap/opaque-pointers/mutant-opaque-alias.sh", "category": "other"},
         {"name": "c-ptr-index-unsigned", "path": "tests/roadmap/c-ptr-arith/check.sh", "category": "other"},
         {"name": "undef-null-test-by-constructor", "path": "tests/roadmap/undef-operands/check.sh", "category": "other"},
         {"name": "undef-exchange-by-identity", "path": "tests/roadmap/undef-operands/check.sh", "category": "other"}
       ],
-      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated. A constant opaque pointer to a global (a literal passed to a C `void *`) is admitted only when the global's storage carries no symbolic error. The item index of a C pointer is signed (c-ptr-arith): read as unsigned, the items before the pointer are `.illegal`. A null test or a compare-exchange of an `undefined` pointer is `.unspecified` (undef-operands), never an answer from the constructor or the identity."
+      "note": "The C front-end record (run.py): a file with a demoted function or a deferred Lean run is never lean_ok, and a translated program whose results differ from C's is gated. An address from an integer is no provenance of a handle. The item index of a C pointer is signed (c-ptr-arith): read as unsigned, the items before the pointer are `.illegal`. A null test or a compare-exchange of an `undefined` pointer is `.unspecified` (undef-operands), never an answer from the constructor or the identity."
     }
   }
 }
