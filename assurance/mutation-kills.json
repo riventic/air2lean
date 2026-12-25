@@ -5369,26 +5369,40 @@
         "target": "tests/roadmap/cond-start/check.sh"
       }
     },
+    "tests/roadmap/cond-timed/mutations.py#darwin-unlock-keeps-lock": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-timed/check.sh"
+      },
+      "block_sha256": "ede3ded0c85541b85cc7ca2bb6facdeed0b78c171ea1e3337b3b68d876784ab0"
+    },
+    "tests/roadmap/cond-timed/mutations.py#darwin-wait-without-timeout": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/cond-timed/check.sh"
+      },
+      "block_sha256": "ede3ded0c85541b85cc7ca2bb6facdeed0b78c171ea1e3337b3b68d876784ab0"
+    },
     "tests/roadmap/cond-timed/mutations.py#timeout-keeps-registration": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/cond-timed/check.sh"
       },
-      "block_sha256": "342cdae068f43bd1f789415bb6cec51dd9a167fb80ac53b97c572928119b6828"
+      "block_sha256": "ede3ded0c85541b85cc7ca2bb6facdeed0b78c171ea1e3337b3b68d876784ab0"
     },
     "tests/roadmap/cond-timed/mutations.py#timeout-leaves-signal": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/cond-timed/check.sh"
       },
-      "block_sha256": "342cdae068f43bd1f789415bb6cec51dd9a167fb80ac53b97c572928119b6828"
+      "block_sha256": "ede3ded0c85541b85cc7ca2bb6facdeed0b78c171ea1e3337b3b68d876784ab0"
     },
     "tests/roadmap/cond-timed/mutations.py#timeout-without-mutex": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/cond-timed/check.sh"
       },
-      "block_sha256": "342cdae068f43bd1f789415bb6cec51dd9a167fb80ac53b97c572928119b6828"
+      "block_sha256": "ede3ded0c85541b85cc7ca2bb6facdeed0b78c171ea1e3337b3b68d876784ab0"
     },
     "tests/roadmap/cond-timeout/mutations.py#timeout-keeps-registration": {
       "killed_by": {
