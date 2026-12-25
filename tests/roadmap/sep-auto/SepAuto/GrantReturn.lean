@@ -95,7 +95,7 @@ theorem ret_keep (u f : Option Ptr) (su sf : Nat) :
 
 /-! ## Rejected
 
-A return that no update closes is planned with each of them, and again with more facts of the state: 220 to 400
+A return that no update closes is planned with each of them, and again with more facts of the state: 300 to 440
 thousand heartbeats, against 52 and 78 for the two above. -/
 
 set_option maxHeartbeats 800000 in
