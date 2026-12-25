@@ -926,15 +926,23 @@ declaration that takes hypotheses from section variables is refused.
 
 - Kind: environment.
 - Statement: An allowlisted asm entry with `envRead` semantics (`rdtsc` combined into `rax`,
-  `rdrand` with or without its `setc` flag) reads state outside the model: each output is a
+  `rdrand` with or without its `setc` flag; on aarch64 `mrs` of a register of `asmA64EnvRegs`, on
+  an operating system that its row lists; the aarch64 words: approved by the maintainer,
+  2026-12-25) reads state outside the model: each output is a
   fresh query of the explicit oracle `Mem.arbitrary` (`Zig.Asm.envWord`), cut to the output's
   width, in output order. The instruction touches no memory and writes only its outputs and
   clobbers. No relation between reads is claimed (no monotonic counter, no randomness), and a
   failed `rdrand` returns one of the oracle's values. The entry's fault condition and the CPU's
-  support for the instruction are ASM-04 (`rdtsc` under CR4.TSD) and ASM-09 (`rdrand` without RDRAND).
+  support for the instruction are ASM-04 (`rdtsc` under CR4.TSD; `mrs`, which is an illegal
+  instruction on a system that its row does not list, and whose reads of the ID registers Linux
+  emulates since 4.11) and ASM-09 (`rdrand` without RDRAND). A block of `mrs` may have hints
+  between the reads and nothing else (`asmEnvBlock`).
 - Derived from: tokens `Asm.envWord`; implies ASM-04.
+- Evidence (not proof), aarch64: `tests/roadmap/asm-semantics/check-a64.sh` reads every register of
+  `asmA64EnvRegs` on aarch64-macos and aarch64-linux, each in a process of its own: it succeeds on
+  the systems of its row and raises SIGILL on the other.
 - Sources: [volatile-effects.md](volatile-effects.md#inline-asm), `Air2Lean/AsmAllowlist.lean`,
-  `tests/roadmap/asm-effects/AsmEnv/Proofs.lean`.
+  `tests/roadmap/asm-effects/AsmEnv/Proofs.lean`, `tests/roadmap/asm-a64/Env/Proofs.lean`.
 
 <a id="asm-06"></a>
 ### ASM-06 — Memory-region asm accesses only its declared regions
