@@ -4,7 +4,7 @@ import ZigLean.Sep.Mem.RegionRead
 /-!
 # The `std.mem.Allocator` wrappers that the session calls, for every allocator
 
-`create` and `dupe` of `session.zig` (`AllocArena/ArenaFixedLinux.lean`), over the allocator that a vtable selects
+`create`, `dupe` and `destroy` of `session.zig` (`AllocArena/ArenaFixedLinux.lean`), over the allocator that a vtable selects
 among the module's (`ArenaSpecFixed.tables`), from its contract `CAllocSpec` alone: any invariant
 `I`, any fee `φ`.
 -/
@@ -64,5 +64,22 @@ theorem dupe_spec (s : Slice) {A Sz : Nat} {K : BlockKind} {a : Nat} (vs : Array
   rw [← hlen] at hfit
   unfold mem_Allocator_dupe__anon_63991a21d32c
   fsym [alloc_spec ctx vtp fns I φ h]
+
+include h in
+/-- `a.create(u64)`: 8 undefined bytes at alignment 8, or `error.OutOfMemory` and the fee back. -/
+theorem createWord_spec (hfit : I.fits (8 : BitVec 64).toNat 3) :
+    CTriple (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList))
+      (mem_Allocator_create__anon_496c6df2f4ba ⟨ctx, vtp⟩)
+      (fun r => I.own ⋆ (I.allocResult 3 8 φ r ⋆ vtR vtp fns.toList)) := by
+  fsym [CAllocSpec.alloc h]
+
+include h in
+/-- `a.destroy(p)` of a `*u64`: the grant goes back, with its fee. -/
+theorem destroyWord_spec (p : Ptr) (bs : Array Byte) (hbs : bs.size = 8) :
+    CTriple (I.own ⋆ (I.granted p 3 φ bs ⋆ vtR vtp fns.toList))
+      (mem_Allocator_destroy__anon_d74a2d8a982d ⟨ctx, vtp⟩ p)
+      (fun _ => I.own ⋆ (I.fee φ ⋆ (I.freed p ⋆ vtR vtp fns.toList))) := by
+  unfold mem_Allocator_destroy__anon_d74a2d8a982d
+  fsym [CAllocSpec.free h]
 
 end Session

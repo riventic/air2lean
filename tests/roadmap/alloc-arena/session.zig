@@ -107,6 +107,9 @@ fn twoRequests(scope: Scope, v: u8) u64 {
 
 var session_buffer: [1024]u8 = undefined;
 var session_log: [16]u8 = undefined;
+/// The program's arena and the memory it takes its nodes from.
+var session_fixed: FixedBufferAllocator = .init(&session_buffer);
+var session_arena: ArenaAllocator = .init(session_fixed.allocator());
 
 /// The session over an arena over the first `cap` bytes of a buffer. A block of another allocator, made
 /// before the session, holds `v` until after it.
@@ -114,9 +117,9 @@ pub export fn arena_session(v: u8, cap: usize) u64 {
     var log = FixedBufferAllocator.init(&session_log);
     const kept = log.allocator().create(u64) catch return 0;
     kept.* = v;
-    var fixed = FixedBufferAllocator.init(session_buffer[0..@min(cap, session_buffer.len)]);
-    var arena = ArenaAllocator.init(fixed.allocator());
-    const replies = twoRequests(arenaScope(&arena), v);
+    session_fixed = .init(session_buffer[0..@min(cap, session_buffer.len)]);
+    session_arena = .init(session_fixed.allocator());
+    const replies = twoRequests(arenaScope(&session_arena), v);
     const result = replies | kept.* << 32;
     log.allocator().destroy(kept);
     return result;

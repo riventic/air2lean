@@ -35,8 +35,8 @@ def Answered : List Req → List Req → Prop
 /-- The module's functions of the type of `Scope.reset` and `Scope.deinit`. -/
 def callbacks : Table Tgt Ptr Unit :=
   [(⟨some 17, 0⟩, session_arenaReset), (⟨some 18, 0⟩, session_arenaDeinit),
-    (⟨some 21, 0⟩, fun c => ConcM.liftMem (session_fixedReset c)),
-    (⟨some 22, 0⟩, fun c => ConcM.liftMem (session_fixedDeinit c))]
+    (⟨some 23, 0⟩, fun c => ConcM.liftMem (session_fixedReset c)),
+    (⟨some 24, 0⟩, fun c => ConcM.liftMem (session_fixedDeinit c))]
 
 variable {ctx vtp rp dp : Ptr} {fns : VTableFns} {γ : Nat} {I : Nat → FAllocInv} {closed : Nat → FAssn}
 

@@ -69,7 +69,7 @@ end Arena
 
 /-- **The module's `FixedBufferAllocator` is a scope**, for every struct and buffer. -/
 def fixedScope (ctx : Ptr) (N : BumpBuf) (γ : Nat) :
-    ResetScope (CVTable.dispatch tables Fixed.fns) ctx (callbacks.call ⟨some 21, 0⟩) (callbacks.call ⟨some 22, 0⟩) γ
+    ResetScope (CVTable.dispatch tables Fixed.fns) ctx (callbacks.call ⟨some 23, 0⟩) (callbacks.call ⟨some 24, 0⟩) γ
       (fun e => Fixed.finv ctx N γ e) (fun e => (Fixed.finv ctx N γ e).own ⋆ epTok γ e Frac.one) where
   alloc e := Fixed.cAllocSpec_dispatch ctx N γ e
   ledger e := bumpInv.ledger

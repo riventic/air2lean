@@ -48,7 +48,7 @@
  "src": {
   "file": "session.zig",
   "module": "arena",
-  "decl_line": 141
+  "decl_line": 144
  },
  "params": [
   0

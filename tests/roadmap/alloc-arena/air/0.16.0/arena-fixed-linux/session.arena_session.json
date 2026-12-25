@@ -48,7 +48,7 @@
  "src": {
   "file": "session.zig",
   "module": "arena",
-  "decl_line": 113
+  "decl_line": 116
  },
  "params": [
   0,
@@ -368,22 +368,10 @@
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 5,
-   "column": 5
+   "column": 69
   },
   {
    "id": 33,
-   "tag": "alloc",
-   "ty": 4
-  },
-  {
-   "id": 34,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 5,
-   "column": 85
-  },
-  {
-   "id": 35,
    "tag": "bitcast",
    "ty": 2,
    "args": [
@@ -393,7 +381,7 @@
    ]
   },
   {
-   "id": 36,
+   "id": 34,
    "tag": "min",
    "ty": 2,
    "args": [
@@ -402,44 +390,44 @@
      "val": "1024"
     },
     {
+     "inst": 33
+    }
+   ]
+  },
+  {
+   "id": 35,
+   "tag": "intcast",
+   "ty": 19,
+   "args": [
+    {
+     "inst": 34
+    }
+   ]
+  },
+  {
+   "id": 36,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 5,
+   "column": 41
+  },
+  {
+   "id": 37,
+   "tag": "intcast",
+   "ty": 1,
+   "args": [
+    {
      "inst": 35
     }
    ]
   },
   {
-   "id": 37,
-   "tag": "intcast",
-   "ty": 19,
-   "args": [
-    {
-     "inst": 36
-    }
-   ]
-  },
-  {
    "id": 38,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 5,
-   "column": 57
-  },
-  {
-   "id": 39,
-   "tag": "intcast",
-   "ty": 1,
-   "args": [
-    {
-     "inst": 37
-    }
-   ]
-  },
-  {
-   "id": 40,
    "tag": "sub",
    "ty": 1,
    "args": [
     {
-     "inst": 39
+     "inst": 37
     },
     {
      "ty": 1,
@@ -448,12 +436,12 @@
    ]
   },
   {
-   "id": 41,
+   "id": 39,
    "tag": "cmp_lte",
    "ty": 16,
    "args": [
     {
-     "inst": 39
+     "inst": 37
     },
     {
      "ty": 1,
@@ -462,25 +450,25 @@
    ]
   },
   {
-   "id": 44,
+   "id": 42,
    "tag": "block",
    "ty": 3,
    "body": [
     {
-     "id": 45,
+     "id": 43,
      "tag": "cond_br",
      "ty": 17,
      "args": [
       {
-       "inst": 41
+       "inst": 39
       }
      ],
      "then": [
       {
-       "id": 46,
+       "id": 44,
        "tag": "br",
        "ty": 17,
-       "target": 44,
+       "target": 42,
        "args": [
         {
          "ty": 3,
@@ -491,7 +479,7 @@
      ],
      "else": [
       {
-       "id": 42,
+       "id": 40,
        "tag": "call",
        "ty": 17,
        "callee": {
@@ -502,7 +490,7 @@
        },
        "args": [
         {
-         "inst": 39
+         "inst": 37
         },
         {
          "ty": 1,
@@ -511,7 +499,7 @@
        ]
       },
       {
-       "id": 43,
+       "id": 41,
        "tag": "unreach",
        "ty": 17
       }
@@ -520,7 +508,7 @@
    ]
   },
   {
-   "id": 47,
+   "id": 45,
    "tag": "slice",
    "ty": 7,
    "args": [
@@ -532,19 +520,19 @@
      }
     },
     {
-     "inst": 40
+     "inst": 38
     }
    ]
   },
   {
-   "id": 48,
+   "id": 46,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 5,
-   "column": 42
+   "column": 26
   },
   {
-   "id": 49,
+   "id": 47,
    "tag": "call",
    "ty": 5,
    "callee": {
@@ -555,55 +543,36 @@
    },
    "args": [
     {
+     "inst": 45
+    }
+   ]
+  },
+  {
+   "id": 48,
+   "tag": "store_safe",
+   "ty": 3,
+   "args": [
+    {
+     "ty": 4,
+     "ptr": {
+      "global": 2,
+      "off": 0
+     }
+    },
+    {
      "inst": 47
     }
    ]
   },
   {
+   "id": 49,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 6,
+   "column": 50
+  },
+  {
    "id": 50,
-   "tag": "store",
-   "ty": 3,
-   "args": [
-    {
-     "inst": 33
-    },
-    {
-     "inst": 49
-    }
-   ]
-  },
-  {
-   "id": 52,
-   "tag": "dbg_var_ptr",
-   "ty": 3,
-   "args": [
-    {
-     "inst": 33
-    }
-   ],
-   "name": "fixed"
-  },
-  {
-   "id": 53,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 6,
-   "column": 5
-  },
-  {
-   "id": 54,
-   "tag": "alloc",
-   "ty": 21
-  },
-  {
-   "id": 55,
-   "tag": "dbg_stmt",
-   "ty": 3,
-   "line": 6,
-   "column": 52
-  },
-  {
-   "id": 56,
    "tag": "call",
    "ty": 10,
    "callee": {
@@ -614,66 +583,63 @@
    },
    "args": [
     {
-     "inst": 33
+     "ty": 4,
+     "ptr": {
+      "global": 2,
+      "off": 0
+     }
     }
    ]
   },
   {
-   "id": 57,
+   "id": 51,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 6,
-   "column": 36
+   "column": 26
   },
   {
-   "id": 58,
+   "id": 52,
    "tag": "call",
-   "ty": 22,
+   "ty": 21,
    "callee": {
-    "ty": 23,
+    "ty": 22,
     "func": "heap_ArenaAllocator.init",
     "module": "root",
     "noreturn": false
    },
    "args": [
     {
-     "inst": 56
+     "inst": 50
     }
    ]
   },
   {
-   "id": 59,
-   "tag": "store",
+   "id": 53,
+   "tag": "store_safe",
    "ty": 3,
    "args": [
     {
-     "inst": 54
+     "ty": 23,
+     "ptr": {
+      "global": 3,
+      "off": 0
+     }
     },
     {
-     "inst": 58
+     "inst": 52
     }
    ]
   },
   {
-   "id": 61,
-   "tag": "dbg_var_ptr",
-   "ty": 3,
-   "args": [
-    {
-     "inst": 54
-    }
-   ],
-   "name": "arena"
-  },
-  {
-   "id": 62,
+   "id": 54,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 7,
    "column": 43
   },
   {
-   "id": 63,
+   "id": 55,
    "tag": "call",
    "ty": 24,
    "callee": {
@@ -684,19 +650,23 @@
    },
    "args": [
     {
-     "inst": 54
+     "ty": 23,
+     "ptr": {
+      "global": 3,
+      "off": 0
+     }
     }
    ]
   },
   {
-   "id": 64,
+   "id": 56,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 7,
    "column": 32
   },
   {
-   "id": 65,
+   "id": 57,
    "tag": "call",
    "ty": 2,
    "callee": {
@@ -707,7 +677,7 @@
    },
    "args": [
     {
-     "inst": 63
+     "inst": 55
     },
     {
      "inst": 0
@@ -715,25 +685,25 @@
    ]
   },
   {
-   "id": 66,
+   "id": 58,
    "tag": "dbg_var_val",
    "ty": 3,
    "args": [
     {
-     "inst": 65
+     "inst": 57
     }
    ],
    "name": "replies"
   },
   {
-   "id": 67,
+   "id": 59,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 8,
    "column": 5
   },
   {
-   "id": 68,
+   "id": 60,
    "tag": "load",
    "ty": 2,
    "args": [
@@ -743,19 +713,19 @@
    ]
   },
   {
-   "id": 69,
+   "id": 61,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 8,
    "column": 37
   },
   {
-   "id": 70,
+   "id": 62,
    "tag": "shl",
    "ty": 2,
    "args": [
     {
-     "inst": 68
+     "inst": 60
     },
     {
      "ty": 27,
@@ -764,38 +734,38 @@
    ]
   },
   {
-   "id": 71,
+   "id": 63,
    "tag": "bit_or",
    "ty": 2,
    "args": [
     {
-     "inst": 65
+     "inst": 57
     },
     {
-     "inst": 70
+     "inst": 62
     }
    ]
   },
   {
-   "id": 72,
+   "id": 64,
    "tag": "dbg_var_val",
    "ty": 3,
    "args": [
     {
-     "inst": 71
+     "inst": 63
     }
    ],
    "name": "result"
   },
   {
-   "id": 73,
+   "id": 65,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 9,
    "column": 18
   },
   {
-   "id": 74,
+   "id": 66,
    "tag": "call",
    "ty": 10,
    "callee": {
@@ -811,59 +781,59 @@
    ]
   },
   {
-   "id": 75,
+   "id": 67,
    "tag": "alloc",
    "ty": 12
   },
   {
-   "id": 76,
+   "id": 68,
    "tag": "store_safe",
    "ty": 3,
    "args": [
     {
-     "inst": 75
+     "inst": 67
     },
     {
-     "inst": 74
+     "inst": 66
     }
    ]
   },
   {
-   "id": 77,
+   "id": 69,
    "tag": "bitcast",
    "ty": 13,
    "args": [
     {
-     "inst": 75
+     "inst": 67
     }
    ]
   },
   {
-   "id": 78,
+   "id": 70,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 9,
    "column": 28
   },
   {
-   "id": 79,
+   "id": 71,
    "tag": "load",
    "ty": 10,
    "args": [
     {
-     "inst": 77
+     "inst": 69
     }
    ]
   },
   {
-   "id": 82,
+   "id": 74,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 9,
    "column": 28
   },
   {
-   "id": 83,
+   "id": 75,
    "tag": "call",
    "ty": 3,
    "callee": {
@@ -875,7 +845,7 @@
    },
    "args": [
     {
-     "inst": 79
+     "inst": 71
     },
     {
      "inst": 10
@@ -883,19 +853,19 @@
    ]
   },
   {
-   "id": 84,
+   "id": 76,
    "tag": "dbg_stmt",
    "ty": 3,
    "line": 10,
    "column": 5
   },
   {
-   "id": 85,
+   "id": 77,
    "tag": "ret_safe",
    "ty": 17,
    "args": [
     {
-     "inst": 71
+     "inst": 63
     }
    ]
   }
@@ -923,6 +893,175 @@
    "init": {
     "ty": 30,
     "undef": true
+   }
+  },
+  {
+   "name": "session.session_fixed",
+   "module": "root",
+   "ty": 5,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 5,
+    "elems": [
+     {
+      "ty": 1,
+      "val": "0"
+     },
+     {
+      "ty": 7,
+      "slice_ptr": {
+       "ty": 8,
+       "ptr": {
+        "global": 1,
+        "off": 0
+       }
+      },
+      "slice_len": {
+       "ty": 1,
+       "val": "1024"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "session.session_arena",
+   "module": "root",
+   "ty": 21,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 21,
+    "elems": [
+     {
+      "ty": 10,
+      "elems": [
+       {
+        "ty": 31,
+        "ptr": {
+         "global": 2,
+         "off": 0
+        }
+       },
+       {
+        "ty": 32,
+        "ptr": {
+         "global": 4,
+         "off": 0
+        }
+       }
+      ]
+     },
+     {
+      "ty": 33,
+      "elems": [
+       {
+        "ty": 34,
+        "null": true
+       },
+       {
+        "ty": 34,
+        "null": true
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "ty": 35,
+   "const": true,
+   "init": {
+    "ty": 35,
+    "elems": [
+     {
+      "ty": 36,
+      "ptr": {
+       "global": 5,
+       "off": 0
+      }
+     },
+     {
+      "ty": 37,
+      "ptr": {
+       "global": 6,
+       "off": 0
+      }
+     },
+     {
+      "ty": 38,
+      "ptr": {
+       "global": 7,
+       "off": 0
+      }
+     },
+     {
+      "ty": 39,
+      "ptr": {
+       "global": 8,
+       "off": 0
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "heap.FixedBufferAllocator.alloc",
+   "module": "std",
+   "ty": 40,
+   "const": true,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 40,
+    "func": "heap.FixedBufferAllocator.alloc",
+    "module": "std",
+    "noreturn": false
+   }
+  },
+  {
+   "name": "heap.FixedBufferAllocator.resize",
+   "module": "std",
+   "ty": 41,
+   "const": true,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 41,
+    "func": "heap.FixedBufferAllocator.resize",
+    "module": "std",
+    "noreturn": false
+   }
+  },
+  {
+   "name": "heap.FixedBufferAllocator.remap",
+   "module": "std",
+   "ty": 42,
+   "const": true,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 42,
+    "func": "heap.FixedBufferAllocator.remap",
+    "module": "std",
+    "noreturn": false
+   }
+  },
+  {
+   "name": "heap.FixedBufferAllocator.free",
+   "module": "std",
+   "ty": 43,
+   "const": true,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 43,
+    "func": "heap.FixedBufferAllocator.free",
+    "module": "std",
+    "noreturn": false
    }
   }
  ],
@@ -1124,20 +1263,6 @@
    "name": "fn (usize, usize) noreturn"
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 22,
-   "ptr_align": 8,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
    "k": "struct",
    "name": "heap_ArenaAllocator",
    "module": "root",
@@ -1162,6 +1287,20 @@
    "name": "fn (mem.Allocator) heap_ArenaAllocator"
   },
   {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 21,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
    "k": "struct",
    "name": "session.Scope",
    "module": "root",
@@ -1174,12 +1313,12 @@
     },
     {
      "name": "reset",
-     "ty": 34,
+     "ty": 44,
      "offset": 16
     },
     {
      "name": "deinit",
-     "ty": 34,
+     "ty": 44,
      "offset": 24
     }
    ],
@@ -1225,7 +1364,7 @@
    "k": "ptr",
    "size": "one",
    "const": false,
-   "child": 35,
+   "child": 45,
    "ptr_align": 1,
    "volatile": false,
    "allowzero": false,
@@ -1239,7 +1378,7 @@
    "k": "ptr",
    "size": "one",
    "const": true,
-   "child": 36,
+   "child": 35,
    "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
@@ -1257,12 +1396,12 @@
    "fields": [
     {
      "name": "used_list",
-     "ty": 37,
+     "ty": 34,
      "offset": 0
     },
     {
      "name": "free_list",
-     "ty": 37,
+     "ty": 34,
      "offset": 8
     }
    ],
@@ -1270,21 +1409,10 @@
    "abi_align": 8
   },
   {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 38,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
+   "k": "optional",
+   "child": 46,
    "abi_size": 8,
    "abi_align": 8
-  },
-  {
-   "k": "other",
-   "name": "anyopaque"
   },
   {
    "k": "struct",
@@ -1294,22 +1422,22 @@
    "fields": [
     {
      "name": "alloc",
-     "ty": 39,
+     "ty": 36,
      "offset": 0
     },
     {
      "name": "resize",
-     "ty": 40,
+     "ty": 37,
      "offset": 8
     },
     {
      "name": "remap",
-     "ty": 41,
+     "ty": 38,
      "offset": 16
     },
     {
      "name": "free",
-     "ty": 42,
+     "ty": 39,
      "offset": 24
     }
    ],
@@ -1317,73 +1445,49 @@
    "abi_align": 8
   },
   {
-   "k": "optional",
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 40,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 41,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 42,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
    "child": 43,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "other",
-   "name": "fn (*anyopaque) void"
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 44,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 45,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 46,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": true,
-   "child": 47,
-   "volatile": false,
-   "allowzero": false,
-   "address_space": "generic",
-   "sentinel": false,
-   "host_size": 0,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "ptr",
-   "size": "one",
-   "const": false,
-   "child": 48,
-   "ptr_align": 8,
    "volatile": false,
    "allowzero": false,
    "address_space": "generic",
@@ -1409,6 +1513,41 @@
    "name": "fn (*anyopaque, []u8, mem.Alignment, usize) void"
   },
   {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 47,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "anyopaque"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 48,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque) void"
+  },
+  {
    "k": "struct",
    "name": "heap_ArenaAllocator.Node",
    "module": "root",
@@ -1426,7 +1565,7 @@
     },
     {
      "name": "next",
-     "ty": 37,
+     "ty": 34,
      "offset": 16
     }
    ],
