@@ -1524,7 +1524,8 @@ theorem FStepIn.ofAMap {σ : Nat → Option Nat} (ha : AMap hF m m' σ) (hn : m.
     by rw [hcl]; exact VClock.le_refl _, .of_blocks hbl, hn, ⟨σ, ha⟩,
     fun e he' => .inl ⟨e, hfp ▸ he', .refl e⟩, fun e he' => .inl ⟨e, hfp ▸ he', .refl e⟩,
     fun b _ hc => ?_, hcov, fun u _ => by unfold Mem.onSc; rw [congrArg Mem.scOff he],
-    fun c hc => .inl (((congrArg Mem.compared he).trans rfl : m'.compared = m.compared) ▸ hc)⟩
+    fun c hc => .inl (((congrArg Mem.compared he).trans rfl : m'.compared = m.compared) ▸ hc),
+    (congrArg Mem.born he).trans rfl⟩
   obtain ⟨blk, h1, h2⟩ := hc
   exact ⟨blk, hbl ▸ h1, h2⟩
 
