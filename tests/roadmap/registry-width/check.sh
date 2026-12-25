@@ -27,8 +27,9 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   for target in wasm32 x86_64; do
     unit="$version-$target"; units+=("$unit")
     mkdir -p "$work/$unit/RegistryWidth"
-    # The model modules beside the translation: the one directory of the gate's --lean-path.
-    ln -s "$work"/models/* "$work/$unit/"
+    # The model modules beside the translation: the one directory of the gate's --lean-path (copies:
+    # the kernel replay follows no link).
+    cp -R "$work"/models/. "$work/$unit/"
     "$translator" "$here/air/$version/$target" -o "$work/$unit/template.json" \
       --namespace RegistryWidth --model-registry-template
     python3 -B "$here/fill_registry.py" "$work/$unit/template.json" "$work/$unit/registry.json"
@@ -38,7 +39,7 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
       "$work/$unit/RegistryWidth/Gen.lean"
     python3 -B scripts/theorem_universe.py gate "$here/Proofs.lean" --root "$here" \
       --lean-path "$work/$unit" --output-dir "$work/universe/$unit" ||
-      { cat "$work/universe/$unit/compile.log" >&2; grep -n -A3 "leanchecker exited" "$work/universe/$unit/assurance.json"; ls -laL "$work/$unit" "$work/$unit/tests/roadmap/models"; exit 1; }
+      { cat "$work/universe/$unit/compile.log" >&2; exit 1; }
   done
 done
 python3 -B "$here/mutations.py" --self-test
