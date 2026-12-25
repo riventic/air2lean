@@ -58,7 +58,7 @@ private theorem word_in {L : LockWord} [L.HasWord] {Al S : Nat} {Kd : BlockKind}
     r.heap l ≠ none ↔ L.In l := by
   rw [up_bytesAt_some h (rfl : L.ptr.block = some L.b) l,
     show L.ptr.off.toNat = L.o by simp [LockWord.ptr], LawfulEnc.size_encode]
-  exact ⟨fun ⟨h, h1, h2⟩ => ⟨h, h1, h2, ‹_›⟩, fun ⟨h, h1, h2, _⟩ => ⟨h, h1, h2⟩⟩
+  exact L.in_iff.symm
 
 /-- **The start of a program with two locks** (`FLock.Pair.start` for the one thread `0`): its
 part holds both words' bytes, which hold `0` in live blocks (`hwA`, `hwB`), each lock's resource

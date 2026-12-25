@@ -163,6 +163,11 @@ abbrev Off (h : Heap) : Prop := ∀ [L.HasWord] (x), L.o ≤ x → x < L.o + 4 �
 /-- The byte `l` is a byte of the word. -/
 def In (l : Loc) : Prop := l.1 = L.b ∧ L.o ≤ l.2 ∧ l.2 < L.o + 4 ∧ L.HasWord
 
+/-- The bytes of the word of a lock that has one. -/
+theorem in_iff [h : L.HasWord] {l : Loc} :
+    L.In l ↔ l.1 = L.b ∧ L.o ≤ l.2 ∧ l.2 < L.o + 4 :=
+  ⟨fun ⟨a, b, c, _⟩ => ⟨a, b, c⟩, fun ⟨a, b, c⟩ => ⟨a, b, c, h⟩⟩
+
 instance : Decidable L.HasWord := decidable_of_iff (L.c ≠ 0) ⟨fun h => ⟨h⟩, fun h => h.ne⟩
 
 instance (l : Loc) : Decidable (L.In l) := by unfold In; infer_instance

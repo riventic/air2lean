@@ -1639,8 +1639,9 @@ theorem fitsEmpty (hp : A.Pair B) {ok : γ → Prop}
 at `B`'s word (`hnA`), `B` inner without a nest (`hnB`). A thread runs `A`'s code `away` from `B`
 (`awayA`), and `B`'s `away` from `A` or holding `A` at `holdsAway` (`awayB`). Both locks' `Fits`
 from the client's obligations at the common rest `U`: `B`'s view by `inv_swap`, `A`'s `holdLive`
-by `holdLive_inner` from `B`'s `Fits`, `B`'s by `holdLive_none`. -/
-theorem fitsOrder [B.HasWord] (hp : A.Pair B) {okA okB : γ → Prop}
+by `holdLive_inner` from `B`'s `Fits`, `B`'s by `holdLive_none`. If `A` has a word, so has `B`
+(`hw`): a holder of `A` sleeps at it. -/
+theorem fitsOrder (hp : A.Pair B) {okA okB : γ → Prop}
     (hnA : ∀ p, A.nest p ↔ p = B.ptr) (hnB : ∀ p, ¬ B.nest p)
     (hgA : ∀ G m rL, A.Facts G m rL → A.NoGatherHeld G m)
     (hgB : ∀ G m rL, B.Facts G m rL → B.NoGatherHeld G m)
@@ -1663,7 +1664,8 @@ theorem fitsOrder [B.HasWord] (hp : A.Pair B) {okA okB : γ → Prop}
       B.Transfer G (rsum (side A m rL rH) rX) m m' t p h → U (upd G t (B.set (G t) p h)) rX m')
     (atStop : ∀ G rX m t, t < m.threads.size → U G rX m → U G rX { m with current := t })
     (stepA : StepKeeps A B U) (stepB : StepKeeps B A U)
-    (gatherA : A.Gathers (Pair.U B U)) (gatherB : B.Gathers (Pair.U A U)) :
+    (gatherA : A.Gathers (Pair.U B U)) (gatherB : B.Gathers (Pair.U A U))
+    (hw : A.HasWord → B.HasWord := fun _ => inferInstance) :
     A.Fits (FPrim.empty γ) P (Pair.U B U) okA ∧ B.Fits (FPrim.empty γ) P (Pair.U A U) okB := by
   have hB : B.Fits (FPrim.empty γ) P (Pair.U A U) okB :=
     hp.symm.fitsEmpty (hp.inv_swap hgA hgB inv) finB joinsB okB_set okB_setPart
@@ -1673,7 +1675,7 @@ theorem fitsOrder [B.HasWord] (hp : A.Pair B) {okA okB : γ → Prop}
       gatherB fun _ _ _ _ hi _ hv => holdLive_none hnB hi hv
   exact ⟨hp.fitsEmpty inv finA joinsA okA_set okA_setPart
     (fun _ _ _ _ _ hok _ _ _ _ => .inl (awayA _ hok)) stableA atStop stepA gatherA
-    (holdLive_inner hB (fun p h => (hnA p).mp h) fun G rX m hi hU => (inv G m).mpr ⟨rX, hi, hU⟩),
+    (holdLive_inner hw hB (fun p h => (hnA p).mp h) fun G rX m hi hU => (inv G m).mpr ⟨rX, hi, hU⟩),
     hB⟩
 
 end FLock.Pair

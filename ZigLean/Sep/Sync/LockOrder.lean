@@ -38,7 +38,8 @@ key (a nest wait is private, `LockWord.NestKey`), as its waiter, and that waiter
 `Fits.live`). -/
 theorem holdLive_inners {ι : Type} {A : FLock γ} {B : ι → FLock γ} {K : ι → FPrim γ}
     {U : ι → (ThreadId → γ) → Res → Mem → Prop} {ok : ι → γ → Prop}
-    [∀ i, (B i).HasWord] (hB : ∀ i, (B i).Fits (K i) P (U i) (ok i)) (hnest : ∀ p, A.nest p → ∃ i, p = (B i).ptr)
+    (hw : A.HasWord → ∀ i, (B i).HasWord)
+    (hB : ∀ i, (B i).Fits (K i) P (U i) (ok i)) (hnest : ∀ p, A.nest p → ∃ i, p = (B i).ptr)
     {UA : (ThreadId → γ) → Res → Mem → Prop}
     (hinv : ∀ G rX m, A.Inv G rX m → UA G rX m → P.inv G m) :
     ∀ G rX m v, A.Inv G rX m → UA G rX m → A.ph (G v) = .holdsAway → P.Live v G m := by
@@ -46,6 +47,7 @@ theorem holdLive_inners {ι : Type} {A : FLock γ} {B : ι → FLock γ} {K : ι
   obtain ⟨k, hkm, -, p, hpn, hpk⟩ := hi.w.nestQ hv hq
   obtain ⟨i, rfl⟩ := hnest p hpn
   obtain ⟨rY, hiB, hUB⟩ := ((hB i).inv G m).mp (hinv G rX m hi hU)
+  have := hw (hi.w.hasWord (u := v) (by show (A.ph (G v)).busy = true; rw [hv]; rfl)) i
   obtain rfl : k = (B i).key m := Option.some.inj (hpk.symm.trans hiB.w.blk.keyAt)
   have hw : (B i).ph (G v) = .wait := by
     rcases hiB.w.fq _ hkm with ⟨-, h⟩ | ⟨h, -⟩ | ⟨h, -⟩
@@ -56,11 +58,12 @@ theorem holdLive_inners {ι : Type} {A : FLock γ} {B : ι → FLock γ} {K : ι
 
 /-- **The lock order's discharge for one inner lock** `B` (`holdLive_inners`). -/
 theorem holdLive_inner {A B : FLock γ} {K : FPrim γ} {U : (ThreadId → γ) → Res → Mem → Prop}
-    {ok : γ → Prop} [B.HasWord] (hB : B.Fits K P U ok) (hnest : ∀ p, A.nest p → p = B.ptr)
+    {ok : γ → Prop} (hw : A.HasWord → B.HasWord) (hB : B.Fits K P U ok)
+    (hnest : ∀ p, A.nest p → p = B.ptr)
     {UA : (ThreadId → γ) → Res → Mem → Prop}
     (hinv : ∀ G rX m, A.Inv G rX m → UA G rX m → P.inv G m) :
     ∀ G rX m v, A.Inv G rX m → UA G rX m → A.ph (G v) = .holdsAway → P.Live v G m :=
-  holdLive_inners (ι := Unit) (fun _ => hB) (fun p h => ⟨(), hnest p h⟩) hinv
+  holdLive_inners (ι := Unit) (fun h _ => hw h) (fun _ => hB) (fun p h => ⟨(), hnest p h⟩) hinv
 
 /-- **No deadlock at a nested lock**: in a protocol with `A`'s `Fits`, a holder of `A` that sleeps
 at another object's futex is not in a state where every thread has ended, sleeps or waits at a

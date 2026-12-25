@@ -89,7 +89,7 @@ theorem inv_of_box_part {Q : FAssn} {m : Mem} {r rG : Res} {A : Nat} {bs : Array
       exact hown0 e he heb ⟨x, h1x, h2x, by omega⟩))
   -- the rest: `rB` (the event) as the cells, `rE` (the extent) and the globals
   have hd' : FHeap.Disjoint rM.heap (rsum rB rE).heap := hd.symm
-  rw [rsum_comm hd] at ho
+  replace ho : FOwned (upd (fun _ => rnil) 0 (rsum rM (rsum rB rE))) rG m := rsum_comm hd ▸ ho
   obtain ⟨rX, hrX, ho'⟩ := StructLo.Rest.start (S := st) ht ho hd' hdB hBin hB₁.2.1 hB₁.2.2
     (.of_bext rfl hA hE₁) hEv
   -- the ghost values
@@ -105,7 +105,7 @@ theorem inv_of_box_part {Q : FAssn} {m : Mem} {r rG : Res} {A : Nat} {bs : Array
     absurd (FEvent.val_eq h hevv) (by decide)
   have hnW := FLock.noWord_hasWord (X := X)
   refine ⟨rX, FLock.Inv.make (t := 0) (rL := rnil) (rW := rnil) ho'
-    rfl ht (fun u hu => ?_) (by rw [upd_self, upd_self]; simp [rnil_rsum, rsum_rnil, gO, FLock.prod])
+    rfl ht (fun u hu => ?_) (by rw [upd_self, upd_self]; simp only [rnil_rsum, rsum_rnil]; rfl)
     (fun _ => .inr rfl) (fun _ => .inr rfl)
     (fun l => ⟨fun h => (h rfl).elim, fun h => (hnW h.2.2.2).elim⟩) rfl rfl
     (fun u => ?_) (fun u => ?_) ⟨rfl, rfl, rfl⟩
@@ -127,11 +127,9 @@ theorem inv_of_box_part {Q : FAssn} {m : Mem} {r rG : Res} {A : Nat} {bs : Array
       ⟨fun j hj _ _ => by omega, ?_, fun h => ?_⟩, fun w hw => by simp [hq] at hw⟩
     · rw [hevz]
       refine iff_of_false hset0 fun h => ?_
-      dsimp only at h
       rw [hXu 1 (by decide)] at h
       rcases h with (h | h) | h <;> cases h
-    · dsimp only at h
-      rw [hX0] at h; cases h
+    · rw [hX0] at h; cases h
 
 /-! ## Field pointers and the threads -/
 
@@ -185,7 +183,8 @@ theorem U.place {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g 
       (fun h => by cases he.symm.trans h) (.inl oneShot)
   refine ⟨hsh, hu.rest.congr fun l _ => hh l, hu.blk.of_blocks hb, hwE.anti fun u h => ?_,
     hI.frame (t := t) (fun _ _ => rfl) rfl rfl hhE hw hclk (Nat.le_of_eq hts.symm) id id
-      (hu.einv.fresh.of_eq ha hn) hkE rfl, by rw [hhE]; exact hfc.mono hclk,
+      (hu.einv.fresh.of_eq ha hn) hkE (L.key_noWord FLock.noWord_hasWord _ _),
+    by rw [hhE]; exact hfc.mono hclk,
     fun w hw' => by rw [hw] at hw'; rw [hkE]; exact hu.q w hw'⟩
   by_cases e : u = t
   · subst e; rw [upd_self] at h; exact hl h
@@ -302,18 +301,21 @@ theorem shape_spawn {G : ThreadId → Gh} {m : Mem} {rM rP : Res} (h : Shape (fu
       rw [upd_self]; rfl
     have e1 : (upd (upd G 1 (gO rP { ph := .st })) 0 (gO rM { ph := .w }) 1).2 = { ph := .st } := by
       rw [upd_ne _ _ (by decide), upd_self]; rfl
+    have e2 : ∀ u, 2 ≤ u → upd (upd G 1 (gO rP { ph := .st })) 0 (gO rM { ph := .w }) u = G u :=
+      fun u hu => by
+        rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
+    generalize upd (upd G 1 (gO rP { ph := .st })) 0 (gO rM { ph := .w }) = G' at e0 e1 e2 ⊢
     refine ⟨a, c, ?_, ?_, fun u hu => ?_, .inr ⟨?_, ?_, ?_, ?_⟩⟩
     · show (m.threads.push _)[0]? = _
       rw [Array.getElem?_push, ite_eq_right_iff.mpr (by omega)]; exact h00
-    · show (upd _ 0 _ 0).2.ph.isMain = true; rw [e0]; rfl
-    · show (upd _ 0 _ u).2 = _
-      rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
-      exact hn u hu
+    · show (G' 0).2.ph.isMain = true; rw [e0]; rfl
+    · show (G' u).2 = _
+      rw [e2 u hu]; exact hn u hu
     · show (m.threads.push _).size = 2; rw [Array.size_push, a]
-    · show (upd _ 0 _ 0).2.ph.run = true; rw [e0]; rfl
-    · show (m.threads.push _)[1]? = some { spawner := 0, joined := false, tls := (upd _ 0 _ 1).2.tls }
+    · show (G' 0).2.ph.run = true; rw [e0]; rfl
+    · show (m.threads.push _)[1]? = some { spawner := 0, joined := false, tls := (G' 1).2.tls }
       rw [e1, show 1 = m.threads.size from a.symm]; simp
-    · show (upd _ 0 _ 1).2.ph.isTask = true; rw [e1]; rfl
+    · show (G' 1).2.ph.isTask = true; rw [e1]; rfl
   · dsimp only at b; rw [hp] at b; cases b
 
 /-- **`main`'s spawn** keeps `U`: the task starts at `st`, and the event is not set. -/
@@ -335,8 +337,8 @@ theorem U_spawn {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {rM rP : Res} (hu 
       E.Live (upd (upd G 1 (gO rP { ph := .st })) 0 (gO rM { ph := .w }) u)) ht0 hcs hfork
     (fun u hu' h => by
       by_cases e0 : u = 0
-      · subst e0; exact .inr hl0
-      · exact .inl (by rwa [hX u e0 (by unfold ThreadId at *; omega)] at h)) (fun _ => hl0)
+      · subst e0; exact hl0
+      · rwa [hX u e0 (by unfold ThreadId at *; omega)] at h) (fun _ => hl0)
   have hJ : E.Inv L (upd (upd G 1 (gO rP { ph := .st })) 0 (gO rM { ph := .w })) m :=
     FEvent.Inv.out_upd (FEvent.Inv.out_upd hu.einv (t := 1) (g := gO rP { ph := .st })
       (show (G 1).2.e = .out by rw [hG1]) rfl
@@ -351,18 +353,18 @@ theorem U_spawn {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {rM rP : Res} (hu 
       (EV.hist m) m.clocks := by
     refine ⟨hu.facts.one, iff_of_false (fun h => ?_) ?_, fun h => ?_⟩
     · have := hu.facts.iss.mp h
-      dsimp only at this; rw [hG1] at this
+      rw [hG1] at this
       rcases this with (h | h) | h <;> cases h
-    · dsimp only
-      rw [upd_ne _ _ h10, upd_self]
+    · rw [upd_ne _ _ h10, upd_self]
       rintro ((h | h) | h) <;> cases h
-    · dsimp only at h; rw [upd_self] at h; cases h
+    · rw [upd_self] at h; cases h
   rw [Proto.forkWith_run] at hfork
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hfork
   obtain ⟨-, rfl⟩ := hfork
   exact ⟨Shape.congr hsh rfl (fun _ => rfl) (fun _ => rfl) (fun _ h => h), hu.rest.congr fun _ _ => rfl,
     hu.blk, hwE, hJ.frame (t := 0) (fun _ _ => rfl) rfl rfl hhE rfl hclk (by simp) id id
-      (hu.einv.fresh.of_eq rfl (Nat.le_refl _)) rfl rfl, by rw [hhE]; exact hF.mono hclk, hu.q⟩
+      (hu.einv.fresh.of_eq rfl (Nat.le_refl _)) rfl (L.key_noWord FLock.noWord_hasWord _ _),
+    by rw [hhE]; exact hF.mono hclk, hu.q⟩
 
 /-- **`main`'s spawn of the task**: `main` copies its duplicable plain mode `rM` for the task
 (`EUpd.plain_split`), then forks. -/

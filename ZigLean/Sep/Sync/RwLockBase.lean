@@ -199,6 +199,7 @@ theorem stableM {t : ThreadId} {p : LPh} {h rL rH : Res} {m' : Mem} (hu : W.Base
     have hc : W.ph (G t) = .out ∨ W.ph (G t) = .wi ∨ (W.ph (G t)).isRd = true := hcalm.1
     cases e' : W.ph (G t) <;> rw [e'] at hc <;> first | rfl | simp [RwPh.isRd] at hc
   have hpv : S.cnt (upd G t (M.set (G t) p h)) = S.cnt G := cnt_congr hwph
+  have := S.hasWord
   exact {
     cl := cl_of (hup W.x fun g => W.x_m g p h)
       (hu.cl.lstep hs fun l hl => hM.notIn_side l (Res.owned_of_heap hl))
@@ -533,7 +534,7 @@ theorem wstep {t : ThreadId} {G' : ThreadId → γ} {rS rS' sB rX' rY rY' : Res}
   have hmph' := hup M.ph hmph
   have hspl := hup S.place.ph hspe
   have hbef := hLw.before_fstep hfs fun x h1 h2 => by
-    rw [(hFm _ fun h => (st_apart W).1.not_in h ⟨rfl, h1, h2⟩).1]; exact hLw.blk.cell h1 h2
+    rw [(hFm _ fun h => (st_apart W).1.not_in h ⟨rfl, h1, h2, ‹_›⟩).1]; exact hLw.blk.cell h1 h2
   have hx : ∀ {m : Mem} {rF : Res} {G : ThreadId → γ}, W.FreeRes G m rF →
       (rsum (W.st.cellsR m) (rsum rF rO)).gh.extent W.st.b = rO.gh.extent W.st.b :=
     fun {_ rF _} hf => by
@@ -823,7 +824,7 @@ theorem stepM (hpl : ∀ g r, W.place.ph (M.setPart g r) = W.place.ph g) :
   -- the semaphore's mutex's word is in its side, in the step's frame
   have hwL : ∀ x, L.o ≤ x → x < L.o + 4 → (rsum (M.wordR m) (rsum sB rX)).owned (L.b, x) ≠ none :=
     fun x h1 h2 => Res.owned_of_heap fun e => LockWord.wordR_some hk.facts.w.blk
-      (L := L.toLockWord) (l := (L.b, x)) ⟨rfl, h1, h2⟩
+      (L := L.toLockWord) (l := (L.b, x)) ⟨rfl, h1, h2, S.hasWord⟩
       (rsum_heap_none.mp (hsB.heap_none.mp (rsum_heap_none.mp (rsum_heap_none.mp e).2).1)).1
   refine ⟨rX, Res.Sim.refl rX, hu.partStep hfs
     (fun l h => (Res.owned_sep rfl rfl).mpr (.inr ((Res.owned_sep rfl rfl).mpr (.inr h))))
@@ -1569,7 +1570,8 @@ theorem wlive {t : ThreadId} {m : Mem} (hw : W.ph (G t) = .ww) (hi : P.inv G m)
     by_cases hmh : M.ph (G u) = .holdsAway
     · obtain ⟨k, hkm, -, p, hpn, hpk⟩ := hM.w.nestQ hmh hq
       rcases hnest p hpn with rfl | rfl
-      · obtain rfl : k = L.key m := Option.some.inj (hpk.symm.trans hL.w.blk.keyAt)
+      · have := S.hasWord
+        obtain rfl : k = L.key m := Option.some.inj (hpk.symm.trans hL.w.blk.keyAt)
         rcases hL.w.fq _ hkm with ⟨-, h⟩ | ⟨h, -⟩ | ⟨h, -⟩
         · exact hlw h
         · exact absurd rfl h
@@ -1595,7 +1597,8 @@ theorem holdLiveM : ∀ G rX m v, M.Inv G rX m → FLock.Pair.U L (W.Base E Sz K
   obtain ⟨rXL, hL, hUL⟩ := (hs.inv G m).mp hi
   obtain ⟨k, hkm, -, p, hpn, hpk⟩ := hM.w.nestQ hv hq
   rcases hnest p hpn with rfl | rfl
-  · obtain rfl : k = L.key m := Option.some.inj (hpk.symm.trans hL.w.blk.keyAt)
+  · have := S.hasWord
+    obtain rfl : k = L.key m := Option.some.inj (hpk.symm.trans hL.w.blk.keyAt)
     have hlw : L.ph (G v) = .wait := by
       rcases hL.w.fq _ hkm with ⟨-, h⟩ | ⟨h, -⟩ | ⟨h, -⟩
       · exact h

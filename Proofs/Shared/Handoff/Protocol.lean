@@ -126,12 +126,14 @@ abbrev L : FLock Gh := FLock.prod Lo.b Lo.mo (R Lo) Lo.c Lo.c_ok
 below the `Box`'s size, `Mem.wordKey_ne_off`). -/
 theorem weKey_ne (m : Mem) : Lo.WE.key m ≠ (L Lo).key m := by
   have := Lo.ok; have := Lo.fits
+  rw [(L Lo).key_eq]
   exact Mem.wordKey_ne_off (by show Lo.so + 4 ≠ Lo.mo; omega)
     (by show Lo.so + 4 < Lo.mo + 2 ^ 64; omega)
     (by show Lo.mo < Lo.so + 4 + 2 ^ 64; omega) false false
 
 theorem wvKey_ne (m : Mem) : Lo.WV.key m ≠ (L Lo).key m := by
   have := Lo.ok; have := Lo.fits
+  rw [(L Lo).key_eq]
   exact Mem.wordKey_ne_off (by show Lo.vo ≠ Lo.mo; omega)
     (by show Lo.vo < Lo.mo + 2 ^ 64; omega) (by show Lo.mo < Lo.vo + 2 ^ 64; omega) false false
 
