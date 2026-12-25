@@ -72,8 +72,10 @@ translation owns a block only where its code differs (the patched arena's `free`
 vtable ids of its `tables`).
 
 **Modules.** The proofs are split so that the heavy walks build in parallel: `free`, `resize` and
-`remap` in `ArenaSpec/Entries.lean`; the child's `tables`, `loop78` and `loop66`'s invariant in
-`ArenaSpec/Retain.lean`; `loop66`'s body per list in `ArenaSpec/Loop66C0.lean` and
+`remap` in `ArenaSpec/Entries.lean`; the child's `tables` and the contract of a node's `free` in
+`ArenaSpec/Tables.lean`, from which `air2lean-invgen` makes the invariants of `loop19` and `loop78`
+(`ArenaSpec/WalkInv.lean`); the contracts of these two loops in `ArenaSpec/Walk.lean`; `loop66`'s
+invariant in `ArenaSpec/Retain.lean`; `loop66`'s body per list in `ArenaSpec/Loop66C0.lean` and
 `ArenaSpec/Loop66C1.lean`. This module imports them and holds the rest.
 -/
 
@@ -135,19 +137,6 @@ section Deinit
 
 variable (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
 
-include h in
-/-- The inner loop gives every node of a list back to the child, by its generated invariant
-(`ArenaSpec/WalkInv.lean`). -/
-theorem loop19_ct (st : heap_ArenaAllocator_State) (s : heap_ArenaAllocator_deinitLocals) :
-    CTriple (Tgt := Tgt)
-      ((FAssn.ex fun ns => node.Chain CI ns s.it) ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain))
-      ((Zig.loop (heap_ArenaAllocator_deinit.loop19 ⟨⟨CI.cctx, CI.vtp⟩, st⟩)
-        heap_ArenaAllocator_deinit.again19).run s)
-      (fun r => ⟪r.1 = .br18 ∧ r.2.it = none ∧ r.2.local1 = s.local1⟫ ⋆
-        (CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain)) := by
-  simp only [NodeLayout.chain_seg]
-  fsym [@give_back]
-
 /-- The outer loop's invariant (the lists not given back yet: `Lists9`). -/
 def Inv9 (used fl : Option Ptr) (cu cf : Nat) (s : heap_ArenaAllocator_deinitLocals) : FAssn :=
   ⟪s.local1.toNat ≤ 2⟫ ⋆ (Lists9 CI used fl cu cf s.local1 ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList ⋆ plain))
@@ -184,8 +173,8 @@ theorem deinit_ct : DeinitCt tables fun c v u f => heap_ArenaAllocator_deinit �
 
 /-! ## `reset`'s retaining modes
 
-`loop78`, `loop66`'s invariant (`Inv66`, `Exit66`) and the walks of its body per list
-(`loop66_c0`, `loop66_c1`) are in this module's parts `Retain`, `Loop66C0` and `Loop66C1` (the
+`loop78` (`Walk`), `loop66`'s invariant (`Inv66`, `Exit66`) and the walks of its body per list
+(`loop66_c0`, `loop66_c1`) are in this module's parts `Walk`, `Retain`, `Loop66C0` and `Loop66C1` (the
 doc of `Retain`'s block describes the walk). -/
 
 section Retain

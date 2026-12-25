@@ -35,7 +35,7 @@ def tables : AllocTables Tgt where
     (⟨some 16, 0⟩, fun a => heap_ArenaAllocator_free a.1 a.2.1 (al a.2.2.1) a.2.2.2)]
 -- END case instances
 
--- BEGIN case instances from walk
+-- BEGIN case instances from node
 /-- A node of a list goes back to the child that the arena's vtable selects (`Core.free_node`). -/
 theorem give_back (CI : ChildAlloc) (h : CAllocSpec (CVTable.dispatch tables CI.fns) CI.cctx CI.toFAllocInv)
     (s : Slice) (nd : ChildNode) (q : Option Ptr) (ra : BitVec 64) (hs : s.len.toNat = nd.sz) :

@@ -1,0 +1,95 @@
+[
+ {
+  "name": "consume-left-forgotten",
+  "def": "drainUntil.loop6.inv",
+  "old": "zs <:+ xs ∧",
+  "new": "True ∧",
+  "in": [
+   "drainUntil_total"
+  ]
+ },
+ {
+  "name": "consume-kept-unstated",
+  "def": "drainButLast.loop5.post",
+  "old": "[z] <:+ xs",
+  "new": "True",
+  "in": [
+   "drainButLast_total"
+  ]
+ },
+ {
+  "name": "consume-emptiness-dropped",
+  "def": "drainButLast.loop5.inv",
+  "old": "(s.it = none → zs.length = xs.length)",
+  "new": "True",
+  "in": [
+   "drainButLast_total"
+  ]
+ },
+ {
+  "name": "consume-pool-dropped",
+  "def": "drain.loop5.inv",
+  "old": "(Pool p0) ⋆",
+  "new": "FAssn.emp ⋆",
+  "in": [
+   "drain_total"
+  ]
+ },
+ {
+  "name": "consume-sum-off",
+  "def": "drainSum.loop10.inv",
+  "old": "s.k.toNat + zs.length = s0.k.toNat + xs.length",
+  "new": "s.k.toNat = s0.k.toNat + xs.length",
+  "in": [
+   "drainSum_total"
+  ]
+ },
+ {
+  "name": "consume-sum-unbounded",
+  "def": "drainSum.loop10.inv",
+  "old": "s0.sum.toNat + (xs.map BitVec.toNat).sum < 2 ^ 64",
+  "new": "True",
+  "in": [
+   "drainSum_total"
+  ]
+ },
+ {
+  "name": "consume-order-lost",
+  "def": "clearAll.loop4.post",
+  "old": "xs.reverse",
+  "new": "xs",
+  "in": [
+   "clearAll_total"
+  ]
+ },
+ {
+  "name": "consume-cursor-stays",
+  "inv": "Consume/Gen.lean",
+  "def": "drain.loop5",
+  "old": "it := i12",
+  "new": "it := i7",
+  "in": [
+   "drain_total"
+  ]
+ },
+ {
+  "name": "consume-last-given-away",
+  "inv": "Consume/Gen.lean",
+  "def": "drainButLast.loop5",
+  "old": "Zig.callR (Zig.optPtrIsNull i15)",
+  "new": "pure false",
+  "in": [
+   "drainButLast_total"
+  ]
+ },
+ {
+  "name": "consume-node-kept",
+  "inv": "Consume/Gen.lean",
+  "def": "clearAll.loop4",
+  "old": "Zig.callM (clear i9)",
+  "new": "pure ()",
+  "in": [
+   "clearAll_total"
+  ]
+ }
+]

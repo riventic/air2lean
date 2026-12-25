@@ -13,6 +13,7 @@ the calls (`ConsumeSpec.lean`), so no invariant is written here.
 * `drainButLast` returns the last node (`drainButLast_total`), whose value is at most the list's sum
   (`drainButLast_sum`): any sum over the items is read off the nodes left (`left_sum`);
 * `drainUntil` returns a node with the nodes after it (`drainUntil_total`);
+* `drainSum` returns the sum of the values and stores the number of nodes (`drainSum_total`);
 * `clearAll` leaves the list without its values (`clearAll_total`).
 
 That the node of `drainUntil` has the value `key` is not stated: the family's exit post is about the nodes
@@ -50,6 +51,14 @@ theorem drainUntil_total (pool : Ptr) (hd : Option Ptr) (key : BitVec 32) (xs : 
       | some p => FAssn.ex fun v => FAssn.ex fun vs => ⟪v :: vs <:+ xs⟫ ⋆
           (listSeg node (some p) none (v :: vs) ⋆ (Pool pool ⋆ plain))) := by
   fsym [drainUntil, put_spec]
+
+/-- `drainSum` gives every node to the pool and returns the sum of their values, with their number at `count`. -/
+theorem drainSum_total (pool count : Ptr) (c : BitVec 32) (hd : Option Ptr) (xs : List (BitVec 32)) :
+    FTotalTriple (⟪(xs.map BitVec.toNat).sum < 2 ^ 64 ∧ xs.length < 2 ^ 32⟫ ⋆
+        (listSeg node hd none xs ⋆ (Pool pool ⋆ (up (pts count 4 c) ⋆ plain)))) (drainSum pool hd count)
+      (fun r => FAssn.ex fun k : BitVec 32 => ⟪r.toNat = (xs.map BitVec.toNat).sum ∧ k.toNat = xs.length⟫ ⋆
+        (Pool pool ⋆ (up (pts count 4 k) ⋆ plain))) := by
+  fsym [drainSum, put_spec]
 
 /-- A list whose nodes are cleared is the list with the values `0`. -/
 theorem cleared {hd : Option Ptr} : ∀ {xs : List (BitVec 32)},

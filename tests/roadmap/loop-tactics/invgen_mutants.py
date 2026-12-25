@@ -8,7 +8,9 @@ mutant in FIXTURE/mutants.json (`old` replaced by `new` in the committed NAMESPA
 `old` occurs exactly once; with `def`, exactly once in that definition, and the mutant changes
 only it: a loop's plain-mode and credit-mode invariants repeat their facts) must still elaborate, and FIXTURE/Proof.lean must then fail with an
 error inside one of the theorems listed in `in` (from its `theorem` line to the next declaration),
-so that an import error or a failure elsewhere does not count. WORK/olean holds the compiled
+so that an import error or a failure elsewhere does not count. A mutant with `inv` changes that generated
+file instead: `NAMESPACE/Gen.lean`, a wrong program, whose proof over the committed invariants must fail;
+the specification modules are then elaborated over it, too. WORK/olean holds the compiled
 NAMESPACE/Gen.olean and LEAN_PATH reaches the library. AIR2LEAN_MUTANT_JOBS mutants run at a
 time (default 1: each one elaborates the whole proof).
 """
@@ -89,13 +91,21 @@ def run(fixture, ns, work, mutant, theorems):
     (mdir / 'olean' / ns).mkdir(parents=True)
     (mdir / 'src' / ns).mkdir(parents=True)
     shutil.copy(work / 'olean' / ns / 'Gen.olean', mdir / 'olean' / ns)
-    text, why = mutated((fixture / ns / 'Inv.lean').read_text(), mutant)
+    target, inv = mutant.get('inv', f'{ns}/Inv.lean'), f'{ns}/Inv.lean'
+    text, why = mutated((fixture / target).read_text(), mutant)
     if why:
         return why
-    (mdir / 'src' / ns / 'Inv.lean').write_text(text)
+    (mdir / 'src' / target).write_text(text)
+    # the mutated file and the modules between it and the proof (the specifications: as compiled, in order)
+    files = [inv]
+    if target != inv:
+        specs = sorted((work / 'olean').glob('*.olean'), key=lambda f: f.stat().st_mtime_ns)
+        files = [target, *(f'{f.stem}.lean' for f in specs if f.stem != 'Proof'), inv]
     env = dict(os.environ, LEAN_PATH=f"{mdir / 'olean'}:{os.environ.get('LEAN_PATH', '')}")
-    subprocess.run(['lake', 'env', 'lean', '-R', str(mdir / 'src'), '-o', str(mdir / 'olean' / ns / 'Inv.olean'),
-                    str(mdir / 'src' / ns / 'Inv.lean')], env=env, check=True)
+    for file in files:
+        root = mdir / 'src' if file == target else fixture
+        subprocess.run(['lake', 'env', 'lean', '-R', str(root), '-o',
+                        str((mdir / 'olean' / file).with_suffix('.olean')), str(root / file)], env=env, check=True)
     proof = subprocess.run(['lake', 'env', 'lean', '-R', str(fixture), str(fixture / 'Proof.lean')],
                            env=env, capture_output=True, text=True)
     return survived(proof.returncode, proof.stdout + proof.stderr, 'Proof.lean', mutant, theorems)
@@ -120,7 +130,7 @@ def main():
         if why:
             failed.append(f"mutant {m['name']}: {why}")
         else:
-            print(f"mutant {m['name']} of the generated invariant rejected")
+            print(f"mutant {m['name']} of the generated {'translation' if 'inv' in m else 'invariant'} rejected")
     rejected = [m['name'] for m, why in zip(mutants, results) if not why]
     # Q02: each rejected mutant is a kill by the fixture's CI check (assurance/mutation-map.json, P09).
     rel = fixture.resolve().relative_to(ROOT).as_posix()
