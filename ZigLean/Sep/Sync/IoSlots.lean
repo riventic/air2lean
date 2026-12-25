@@ -257,7 +257,7 @@ theorem cancelEnv_wait (hk : m.Knows (F.CancelEnv Sc io)) (p : Ptr) (e : BitVec 
 
 /-! ### The slot with a timeout -/
 
-variable {T : Type} {expires : T → Prop} (W : F.TimedWord T expires)
+variable {T : Type} {expires Ok : T → Prop} {C : FAssn} (W : F.TimedWord T expires Ok C)
 
 /-- **The function `fc` in the `futexWait` slot of `S` meets the contract `W`** for every timeout,
 in every memory that knows `V` (module doc). -/

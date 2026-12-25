@@ -64,6 +64,12 @@ def OkLeft : IoTimeout K → Prop
   | duration k d => V.on k ∧ ∀ s, V k s → Fits (s + d) ∧ ∀ v, V k v → Fits (s + d - v)
   | deadline k t => V.on k ∧ ∀ v, V k v → Fits (t - v)
 
+/-- `Ok` for one futex wait with the timeout (`Io.Timeout.toDurationFromNow`), which computes the time
+left until a deadline, and nothing for a duration. -/
+def OkFutex : IoTimeout K → Prop
+  | deadline k t => V.on k ∧ ∀ v, V k v → Fits (t - v)
+  | _ => True
+
 /-- The clock was at or past the timeout's deadline (module doc). -/
 def Expired : IoTimeout K → Prop
   | none => False
@@ -76,6 +82,11 @@ def Deadline : IoTimeout K → IoTimeout K → Prop
   | to, dl => dl = to
 
 variable {V} {to dl : IoTimeout K}
+
+theorem OkLeft.futex (h : OkLeft V to) : OkFutex V to := by
+  cases to with
+  | deadline => exact h
+  | _ => trivial
 
 /-- The deadline of a timeout without overflow has none. -/
 theorem Deadline.ok (h : Deadline V to dl) (ho : Ok V to) : Ok V dl := by

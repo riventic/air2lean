@@ -384,6 +384,18 @@ theorem CancelWaitAt.frame {F : IoFutexImpl Tgt} {expires : Prop}
     rw [hr r hr', rnil_rsum] at hi'
     exact hQ d hd a _ G₁ m' hC hdis hc' hi' ha
 
+/-- **A wait with every timeout that uses no resource of its caller** gives any resource back. -/
+def TimedWord.frame {F : IoFutexImpl Tgt} {T : Type} {expires Ok : T → Prop}
+    (W : F.TimedWord T expires Ok) (C : FAssn) : F.TimedWord T expires Ok C where
+  wait := W.wait
+  wait_wp to h := (W.wait_wp to h).frame C
+
+/-- The wait at fewer timeouts. -/
+def TimedWord.imp {F : IoFutexImpl Tgt} {T : Type} {expires Ok Ok' : T → Prop} {C : FAssn}
+    (W : F.TimedWord T expires Ok C) (h : ∀ to, Ok' to → Ok to) : F.TimedWord T expires Ok' C where
+  wait := W.wait
+  wait_wp to ho := W.wait_wp to (h to ho)
+
 /-- The `u32` bits of a futex word's expected value (`@bitCast` to `u32`). -/
 abbrev bits32 {α : Type} {w : Nat} [Packed α w] (e : α) : BitVec 32 := (Packed.toBits e).setWidth 32
 
