@@ -20,6 +20,10 @@ that returned and bit 1 for an event that is set right after the wait.
   environment (`Timer.overflowClock_valid`), `Timer.read` panics. The hypothesis `Os.ElapsedFits` of
   `Spec.lean` excludes this clock.
 * `measure_run`: the example clock advances by 1 ns per read.
+* `measure_clock_run`: the timer does not read the wall clock, which here advances by 2 ns per read.
+
+The same schedules hold over every translation: the timed wait of Linux (`futex_4arg`) and of macOS
+(`__ulock_wait2`) is one OS wait, which has the same options.
 -/
 
 namespace EventTimed.Runs
@@ -73,6 +77,10 @@ theorem once_overflow_run :
   decide +kernel
 
 theorem measure_run : Witness.okVal (measureRun .example) = some 1 := by
+  decide +kernel
+
+theorem measure_clock_run : Witness.okVal (measureRun
+    { Os.Env.example with clock := fun k i => if k = .real then 2 * i else i }) = some 1 := by
   decide +kernel
 
 theorem measure_overflow_run :

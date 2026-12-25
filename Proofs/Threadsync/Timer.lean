@@ -9,8 +9,11 @@ import ZigLean.Sep.Fsym.Auto
 `Timer.start` and `Timer.read` of the generated code meet `TimerCode`'s contracts
 (`ZigLean/Sep/Std/ThreadTimer.lean`), down to the OS row `clock_gettime` (premise OSK-01): the walk of
 `posix.clock_gettime`, `Instant.now`, `Timer.start`, `Timer.sample` and `Timer.read` by `fsym`, and
-the pure `Instant.order` and `Instant.since` on the readings' nanoseconds. `tests/roadmap/event-timed`
-puts the `case instances` section over the translations of 0.14.1 and 0.15.2.
+the pure `Instant.order` and `Instant.since` on the readings' nanoseconds.
+
+The section `linux` has what differs by target: the `timespec`, the clock, and the errno of the call. The
+section `common` is one text for every translation. `Proofs/Threadsync/TimerCases.lean` has both for each
+golden profile (and the macOS names), `tests/roadmap/event-timed` for the translations of its program.
 -/
 
 open Zig Zig.Conc Zig.FAssn Zig.Os

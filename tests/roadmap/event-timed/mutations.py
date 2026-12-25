@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """C14 mutants of std's `Thread.ResetEvent.timedWait` and `std.time.Timer` (check.sh).
 
-`run ROOT` changes the retained 0.15.2 translation (`EventTimed/Gen.lean`) per mutant and elaborates
-two modules over it (scripts/lean_mutant.py). `Base.lean` must fail with an error in the named
+`run ROOT AIR` changes the 0.15.2 translation of the target AIR (`air`: x86_64-linux, `air-macos`:
+aarch64-macos) per mutant of that target and elaborates two modules over it (scripts/lean_mutant.py). `Base.lean` must fail with an error in the named
 declaration: the mutated function does not meet its part of the contract. And the named run of
 `Runs.lean` has another outcome: the kernel proves the negation of its theorem. ROOT holds the sources
-and the built modules of the 0.15.2 translation (`ROOT/EventTimed`).
-`--self-test` checks every anchor.
+and the built modules of that translation (`ROOT/EventTimed`).
+`--self-test` checks every anchor in a retained translation (`RETAINED`).
 """
 from pathlib import Path
 import sys
@@ -21,9 +21,14 @@ RECHECK = "        let i51 ← pure (i50 != (1 : BitVec 32))\n"
 NOTHING_LEFT = ("        | .br6 => (do\n"
                 '          pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))\n')
 SINCE = "time_Instant_since i1 i3"
-# name -> (edits, the declaration of Base.lean that must fail, the run that must
+PASSED = "{ s with timeout_ns := i8 }"
+TIMED_OUT = ("                  let i39 ← pure (!i38)\n"
+             "                  if i39 then (do\n"
+             '                    pure (.ret (.error "Timeout" : Except Zig.ErrName (Unit))))\n')
+CLOCK = "posix_clock_gettime c_clockid_t__enum_1.UPTIME_RAW"
+# target -> name -> (edits, the declaration of Base.lean that must fail, the run that must
 # have another outcome)
-MUTANTS = {
+MUTANTS = {"air": {
     # `waitUntilSet` ignores its last read: after a timeout it returns `error.Timeout` although that read
     # found the event set.
     "event-timeout-without-recheck": (
@@ -35,25 +40,39 @@ MUTANTS = {
         "timeout_zero_run"),
     # `Timer.read` subtracts the reading from the start.
     "timer-since-swapped": ([(SINCE, "time_Instant_since i3 i1")], "read_ct", "measure_run"),
-}
+}, "air-macos": {
+    # `DarwinImpl.wait` passes 0 to `__ulock_wait2`, which is no timeout: the wait does not time out.
+    "darwin-timeout-not-passed": (
+        [(PASSED, PASSED.replace("i8", "(0 : BitVec 64)"))], "Futex.timed_eq", "timeout_run"),
+    # `DarwinImpl.wait` returns after `ETIMEDOUT` as if the thread was woken.
+    "darwin-timed-out-returns": (
+        [(TIMED_OUT, TIMED_OUT.replace('.error "Timeout"', ".ok ()"))], "Futex.timed_eq", "late_set_run"),
+    # The timer reads the wall clock.
+    "darwin-timer-wall-clock": (
+        [(CLOCK, CLOCK.replace("UPTIME_RAW", "REALTIME"))], "now_ct", "measure_clock_run"),
+}}
 
 SELF = "tests/roadmap/event-timed/mutations.py"
 CHECK = "tests/roadmap/event-timed/check.sh"
 GEN = Path("EventTimed/Gen.lean")
+# A retained translation of 0.15.2 with the functions that the target's mutants change: std's code is the
+# same in the macOS translation of examples/threadsync.
+RETAINED = {"air": HERE / GEN,
+            "air-macos": ROOT / "Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean"}
 
 
-def mutants():
-    text = (HERE / GEN).read_text(encoding="utf-8")
-    for name, (edits, proof, broken) in MUTANTS.items():
+def mutants(air, gen):
+    text = gen.read_text(encoding="utf-8")
+    for name, (edits, proof, broken) in MUTANTS[air].items():
         yield name, edit(text, edits, name), proof, broken
 
 
 def main(argv):
     if argv[1:] == ["--self-test"]:
-        print(f"event-timed mutant self-test: {len(list(mutants()))}")
-    elif len(argv) == 3 and argv[1] == "run":
+        print(f"event-timed mutant self-test: {sum(len(list(mutants(*g))) for g in RETAINED.items())}")
+    elif len(argv) == 4 and argv[1] == "run" and argv[3] in MUTANTS:
         lib = Path(argv[2])
-        for name, text, proof, broken in mutants():
+        for name, text, proof, broken in mutants(argv[3], lib / GEN):
             target = lib.parent / name
             shadow(lib, GEN, target)
             build_gen(name, target, GEN, text, target)
@@ -62,7 +81,7 @@ def main(argv):
             other_outcome(name, HERE / "EventTimed/Runs.lean", broken, target)
             killed(SELF, name, CHECK)
     else:
-        raise SystemExit("usage: mutations.py --self-test | run ROOT")
+        raise SystemExit("usage: mutations.py --self-test | run ROOT air|air-macos")
 
 
 if __name__ == "__main__":

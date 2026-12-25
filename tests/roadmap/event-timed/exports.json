@@ -21,6 +21,27 @@
         "x86_64-linux",
         "-mcpu=baseline"
       ]
+    },
+    {
+      "out": "air-macos/{version}",
+      "source": "event_timed.zig",
+      "filter": "event_timed.,Thread.ResetEvent.,debug.assert,Thread.Futex.Deadline.,math.sub,Thread.Futex.timedWait,Thread.Futex.wait,Thread.Futex.DarwinImpl.wait,Thread.Futex.wake,Thread.Futex.DarwinImpl.wake,time.Timer.,time.Instant.,posix.clock_gettime,posix.errno,posix.unexpectedErrno,math.order",
+      "closure": [
+        "event_timed.once",
+        "event_timed.setter",
+        "event_timed.untimed",
+        "event_timed.measure"
+      ],
+      "versions": [
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "aarch64-macos"
+      ]
     }
   ]
 }

@@ -2983,6 +2983,21 @@
           "category": "invariant-transfer"
         },
         {
+          "name": "darwin-timeout-not-passed",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-timed-out-returns",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-timer-wall-clock",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
           "name": "event-timeout-only-past-deadline",
           "path": "tests/roadmap/event-reuse/mutations.py",
           "category": "invariant-transfer"
