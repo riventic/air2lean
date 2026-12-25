@@ -83,30 +83,88 @@ theorem FOwned.disj_rest {own : ThreadId → Res} {rB : Res} {m : Mem} {t : Thre
   obtain ⟨rR, -, -, hh⟩ := ho.part ht
   exact FHeap.disjoint_union_right.mp hh.disj |>.2
 
-/-- **The memory has the resource `K`**, with no ghost state, next to some frame: what `main` can take
-of the program's globals at the start (`FOwned.start_globals_own`). -/
-def Mem.Has (m : Mem) (K : FAssn) : Prop := ∃ r rF, K r ∧ r.gh = Ghost.unit ∧ Holds m r rF
+/-- **The memory has the resource `K`** next to a frame with no ghost state: what `main` can take at the
+program's start (`FOwned.start_globals_own`). It is cells of the program's globals, what the memory knows
+(`sep_known`), environment components (`sep_env`: the count of clock reads) and the plain mode
+(`sep_plain`); not the token of the running thread and not a step budget. -/
+def Mem.Has (m : Mem) (K : FAssn) : Prop := ∃ r rF, K r ∧ rF.gh = Ghost.unit ∧ r.NoCur ∧
+  (∀ L, r.gh.ac.auth .cred L = 0) ∧ Holds m r rF
 
 theorem Mem.Has.mono {m : Mem} {K K' : FAssn} (h : m.Has K) (hK : ∀ r, K r → K' r) : m.Has K' :=
   h.imp fun _ => .imp fun _ h => ⟨hK _ h.1, h.2⟩
 
+/-- **A resource with no ghost state that the memory holds** next to some frame. The frame can have a
+ghost state, which nobody gets. -/
+theorem Mem.Has.of_holds {m : Mem} {K : FAssn} {r rF : Res} (hns : m.NoStack) (hK : K r)
+    (hg : r.gh = Ghost.unit) (hh : Holds m r rF) : m.Has K := by
+  -- the frame: the memory's other cells
+  refine ⟨r, ⟨fun l => if r.heap l = none then m.fheap l else none, Know.none, Ghost.unit⟩, hK, rfl,
+    fun _ => by rw [hg]; rfl, fun _ => by rw [hg]; rfl, fun l => ?_,
+    SMatch.of_fmatch ⟨fun l => ?_, fun l fc hl => ?_⟩ fun _ => ?_, hh.know, Know.sub_none _, ?_⟩
+  · by_cases h : r.heap l = none
+    · exact .inl h
+    · exact .inr (by simp [h])
+  · cases h : r.heap l with
+    | none => simpa [FHeap.union_apply, h] using (FMatch.fheap m).1 l
+    | some fc =>
+      obtain ⟨c, hc, hn⟩ := hh.heap.cell (l := l) (fc := fc) (by simp [FHeap.union_apply, h])
+      simp [FHeap.union_apply, h, hc, hn]
+  · cases h : r.heap l with
+    | none =>
+      simp only [FHeap.union_apply, h, Option.none_or, ↓reduceIte] at hl
+      exact (FMatch.fheap m).2 l fc hl
+    | some fc' =>
+      simp only [FHeap.union_apply, h, Option.some_or, Option.some.injEq] at hl
+      subst hl
+      exact hh.heap.tag (l := l) (by simp [FHeap.union_apply, h])
+  · rw [hg, Ghost.add_unit]; exact SCell.empty_zero
+  · rw [hg]; exact GOk.unit hns
+
 theorem Mem.Has.emp {m : Mem} (hns : m.NoStack) : m.Has FAssn.emp :=
-  ⟨rnil, ⟨m.fheap, Know.none, Ghost.unit⟩, ⟨rfl, rfl, rfl⟩, rfl, fun _ => .inl rfl,
-    SMatch.of_fmatch (by simpa using FMatch.fheap m) fun _ => by
-      rw [Ghost.add_unit]; exact SCell.empty_zero,
-    Know.sub_none _, Know.sub_none _, by simpa [Ghost.add_unit] using GOk.unit hns⟩
+  .of_holds hns (r := rnil) (rF := ⟨m.fheap, Know.none, Ghost.unit⟩) ⟨rfl, rfl, rfl⟩ rfl
+    ⟨fun _ => .inl rfl,
+      SMatch.of_fmatch (by simpa using FMatch.fheap m) fun _ => by
+        rw [Ghost.add_unit]; exact SCell.empty_zero,
+      Know.sub_none _, Know.sub_none _, by simpa [Ghost.add_unit] using GOk.unit hns⟩
 
 /-- What the memory knows, next to a resource that it has. -/
 theorem Mem.Has.sep_known {m : Mem} {E K : FAssn} (hE : Persistent E) (hk : m.Knows E)
     (h : m.Has K) : m.Has (E ⋆ K) := by
   obtain ⟨rE, h₁, hk⟩ := hk
-  obtain ⟨r, rF, h₂, hg, hh⟩ := h
+  obtain ⟨r, rF, h₂, hF, hc, ha, hh⟩ := h
   obtain ⟨he, hge⟩ := hE rE h₁
-  have h' := hh.addKnow hk
-  refine ⟨rsum rE r, rF, ⟨rE, r, fun _ => .inl (by rw [he]; rfl), rfl, h₁, h₂⟩, by simp [hge, hg], ?_⟩
   have e : rsum rE r = ⟨r.heap, r.know.union rE.know, r.gh⟩ :=
     Res.eq_of (by simp [he, FHeap.empty_union]) (Know.union_comm ..) (by simp [hge, Ghost.unit_add])
-  rw [e]; exact h'
+  exact ⟨rsum rE r, rF, ⟨rE, r, fun _ => .inl (by rw [he]; rfl), rfl, h₁, h₂⟩, hF,
+    by rw [e]; exact hc, by rw [e]; exact ha, by rw [e]; exact hh.addKnow hk⟩
+
+/-- **An environment component of the memory** (`envOwn`; the count of clock reads), next to a resource
+that has none of it. -/
+theorem Mem.Has.sep_env {m : Mem} {K : FAssn} (k : EnvKey) (h : m.Has K)
+    (hK : ∀ r, K r → ∀ v : k.Val, r.gh.env ⟨k, v⟩ = 0) : m.Has (envOwn k (m.env k) ⋆ K) := by
+  obtain ⟨r, rF, h, hF, hc, ha, hh⟩ := h
+  exact ⟨_, rF, envOwn_sep_intro h, hF, fun v => by simpa using hc v, fun L => by simpa using ha L,
+    hh.addEnv k fun v => by simp [hK r h v, hF]⟩
+
+/-- **The plain mode**, next to a resource that the memory has. -/
+theorem Mem.Has.sep_plain {m : Mem} {K : FAssn} (hns : m.NoStack) (h : m.Has K) :
+    m.Has (plain ⋆ K) := by
+  obtain ⟨r, rF, h, hF, hc, ha, hh⟩ := h
+  refine ⟨⟨r.heap, r.know, r.gh.add Ghost.plain⟩, rF, ?_, hF, fun v => ?_, fun L => ?_,
+    hh.addPlain hns fun L => by simp [ha L, hF]⟩
+  · exact ⟨⟨FHeap.empty, Know.none, Ghost.plain⟩, r, (FHeap.disjoint_empty _).symm,
+      by simp [FHeap.empty_union, Know.none_union, Ghost.add_comm r.gh], plain_intro, h⟩
+  · simpa [Ghost.plain] using hc v
+  · simpa [Ghost.plain] using ha L
+
+/-- **The state of a clock over the OS** (OSK-01), next to a resource that has no count of clock reads: the
+count, what the memory knows (the clock's userdata) and the plain mode. -/
+theorem Mem.Has.sep_clock {m : Mem} {E K : FAssn} (hns : m.NoStack) (hE : Persistent E)
+    (hk : m.Knows E) (h : m.Has K) (hK : ∀ r, K r → ∀ v, r.gh.env ⟨.clock, v⟩ = 0) :
+    m.Has (K ⋆ (clockOwn m.os.clockReads ⋆ (E ⋆ plain))) := by
+  have h := ((h.sep_env .clock hK).sep_plain hns).sep_known hE hk
+  rwa [show (E ⋆ plain ⋆ envOwn .clock (m.env .clock) ⋆ K) =
+    (K ⋆ (clockOwn m.os.clockReads ⋆ (E ⋆ plain))) from by ac_rfl] at h
 
 /-- **A global `var`'s typed value at program start** (`globals_pts`). -/
 theorem Mem.Has.of_global {T : Type} [Enc T] {σ : Placement}
@@ -117,7 +175,7 @@ theorem Mem.Has.of_global {T : Type} [Enc T] {σ : Placement}
   obtain ⟨hh, hg⟩ := initRes_holds σ gs hK0
   obtain ⟨r₁, r₂, hd, he, h₁, -⟩ := globals_pts hj hs hv hK ha hg
   rw [he] at hh
-  exact ⟨r₁, _, h₁, h₁.2.2, hh.split hd⟩
+  exact .of_holds (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1) h₁ h₁.2.2 (hh.split hd)
 
 /-- **The start of `main` with a part of the globals** of a program with the globals `gs` that know
 `E` and have `K` (`Mem.Has`), as the facts a `WP` walk of `main` needs: `main` holds the part `rK` with `K`
@@ -133,7 +191,7 @@ theorem FOwned.start_globals_own {σ : Placement} {gs : List (Array Byte × Nat 
       m.blocks.size = gs.length := by
   subst hm
   obtain ⟨rE, hE, hk⟩ := hE
-  obtain ⟨rK, rF, hK, hg, hh⟩ := hK
+  obtain ⟨rK, rF, hK, hF, hc, ha, hh⟩ := hK
   have hs := Mem.init_fseq σ gs hfit
   have hns := Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1
   have h1 : (Mem.ofGlobals σ gs).threads.size = 1 := by rw [Mem.ofGlobals_threads]; rfl
@@ -141,42 +199,22 @@ theorem FOwned.start_globals_own {σ : Placement} {gs : List (Array Byte × Nat 
   have ho := FOwned.start_plain (m := Mem.ofGlobals σ gs) hf
     (by rw [Mem.ofGlobals_clocks, Mem.ofGlobals_threads]; rfl) hs.2.1 hs.2.2
     (Mem.MsgCov.of_atomics (Mem.ofGlobals_atomics σ gs)) (by rw [h1]; decide) hns
-  -- the memory as `rK` and the other cells
-  obtain ⟨rX, hX, hF⟩ : ∃ rX, Backdrop E rX ∧ Holds (Mem.ofGlobals σ gs) rK rX := by
-    refine ⟨⟨fun l => if rK.heap l = none then (Mem.ofGlobals σ gs).fheap l else none, rE.know,
-      Ghost.unit⟩, ⟨rfl, rE, hE, fun _ h => h⟩, fun l => ?_, SMatch.of_fmatch ⟨fun l => ?_, fun l fc hl => ?_⟩ fun _ => ?_, hh.know, hk,
-      ?_⟩
-    · by_cases h : rK.heap l = none
-      · exact .inl h
-      · exact .inr (by simp [h])
-    · cases h : rK.heap l with
-      | none => simpa [FHeap.union_apply, h] using (FMatch.fheap (Mem.ofGlobals σ gs)).1 l
-      | some fc =>
-        obtain ⟨c, hc, hn⟩ := hh.heap.cell (l := l) (fc := fc) (by simp [FHeap.union_apply, h])
-        simp [FHeap.union_apply, h, hc, hn]
-    · cases h : rK.heap l with
-      | none =>
-        simp only [FHeap.union_apply, h, Option.none_or, ↓reduceIte] at hl
-        exact (FMatch.fheap (Mem.ofGlobals σ gs)).2 l fc hl
-      | some fc' =>
-        simp only [FHeap.union_apply, h, Option.some_or, Option.some.injEq] at hl
-        subst hl
-        exact hh.heap.tag (l := l) (by simp [FHeap.union_apply, h])
-    · rw [hg, Ghost.add_unit]; exact SCell.empty_zero
-    · rw [hg]; exact GOk.unit hns
-  have hP := hF.addPlain hns fun L => by simp [hg, hX.1]
-  suffices FOwned (Conc.upd (fun _ => rnil) 0 ⟨rK.heap, rK.know, rK.gh.add Ghost.plain⟩) rX
-      (Mem.ofGlobals σ gs) from ⟨rK, rX, hK, hX, this.current 0,
-    Mem.ofGlobals_threads σ gs, Mem.ofGlobals_atomics σ gs, Mem.ofGlobals_waiters σ gs,
-    Mem.ofGlobals_size σ gs⟩
-  refine ⟨⟨_, ?_, hP⟩, fun u hu => ?_, fun u hu => ?_, ho.csize, ho.conc, fun u => ?_, fun v => by rw [hX.1]; rfl⟩
+  -- the rest: the frame, with what the memory knows
+  have hP := (hh.swap.addKnow hk).swap.addPlain hns fun L => by simp [ha L, hF]
+  suffices FOwned (Conc.upd (fun _ => rnil) 0 ⟨rK.heap, rK.know, rK.gh.add Ghost.plain⟩)
+      ⟨rF.heap, rF.know.union rE.know, rF.gh⟩ (Mem.ofGlobals σ gs) from
+    ⟨rK, ⟨rF.heap, rF.know.union rE.know, rF.gh⟩, hK, ⟨hF, rE, hE, fun _ h => .inr h⟩,
+      this.current 0, Mem.ofGlobals_threads σ gs, Mem.ofGlobals_atomics σ gs,
+      Mem.ofGlobals_waiters σ gs, Mem.ofGlobals_size σ gs⟩
+  refine ⟨⟨_, ?_, hP⟩, fun u hu => ?_, fun u hu => ?_, ho.csize, ho.conc, fun u => ?_,
+    fun v => by rw [show Res.gh _ = _ from hF]; rfl⟩
   · rw [h1]
     exact ⟨_, rnil, FHeap.disjoint_empty _, (rsum_rnil _).symm, by rw [partOf, Conc.upd_self],
       rfl, rfl, rfl⟩
   · exact ⟨fun e he => by simp [hf] at he, fun e he => by simp [hf] at he⟩
   · rw [Conc.upd_ne _ _ (by unfold ThreadId at *; omega)]; exact ⟨rfl, rfl, rfl⟩
   · by_cases e : u = 0
-    · subst e; rw [Conc.upd_self]; intro v; simp [hg, Ghost.plain]
+    · subst e; rw [Conc.upd_self]; intro v; simpa [Ghost.plain] using hc v
     · rw [Conc.upd_ne _ _ e]; exact fun _ => rfl
 
 /-- **The start of `main`** of a program with the globals `gs` that hold `E`
@@ -478,10 +516,10 @@ theorem frame_io {γ : Type} {L : FLock γ} {rX : Res} {m : Mem} (hr : S.Rest rX
   subst hb
   exact frame_rest (by simpa [FHeap.erase] using rest_io hr hx)
 
-theorem frame_word {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m : Mem}
+theorem frame_word {γ : Type} {L : FLock γ} [L.HasWord] {G : ThreadId → γ} {rX : Res} {m : Mem}
     (hi : L.Inv G rX m) {x : Nat} (h1 : L.o ≤ x) (h2 : x < L.o + 4) :
     (rsum (L.wordR m) rX).heap.erase (L.b, x) ≠ none := by
-  have := LockWord.wordR_some hi.w.blk (l := (L.b, x)) ⟨rfl, h1, h2⟩
+  have := LockWord.wordR_some hi.w.blk (l := (L.b, x)) ⟨rfl, h1, h2, ‹_›⟩
   simp only [rsum, FHeap.erase, FHeap.union_apply, ne_eq, Option.map_eq_none_iff,
     Option.or_eq_none_iff, not_and]
   intro h; exact absurd h this

@@ -44,11 +44,6 @@ theorem errno_ok (n : Nat) (h1 : n < 2 ^ 63) :
     Zig.val]
   rfl
 
-/-- What the slot reads of its `userdata`: the address of the `Io.Threaded`, 8-aligned. -/
-def threadedAt (t : Ptr) : FAssn := FAssn.ex fun b : BlockId => FAssn.ex fun A : Nat =>
-  ⟪t.block = some b ∧ 0 ≤ t.off ∧ 0 < A + t.off.toNat ∧ A + t.off.toNat < 2 ^ 64 ∧
-    (A + t.off.toNat) % 8 = 0⟫ ⋆ known b A
-
 /-- An open file of `Io.Threaded`: its handle is an open descriptor of the host. -/
 abbrev Open (γ : Nat) (f : Io_File) (l : FileLog) : FAssn := openFile γ f.handle l
 /-- A closed file. -/
@@ -80,29 +75,27 @@ theorem closeFd_thread {errs : List IoError} {γ : Nat} {fd : BitVec 32} {l : Fi
 /-- The slot closes every file of the slice. -/
 theorem fileClose_thread {errs : List IoError} {γ : Nat} {t : Ptr} {s : Slice}
     {fs : List (Io_File × FileLog)} (hn : s.len.toNat = fs.length) :
-    FTTotalTriple (threadedAt t ⋆ hostFiles errs γ ⋆ filesAt s.ptr 4 (fs.map (·.1)) ⋆
+    FTTotalTriple (ptrAligned t 8 ⋆ hostFiles errs γ ⋆ filesAt s.ptr 4 (fs.map (·.1)) ⋆
         eachFile (Open γ) fs ⋆ plain)
       (Io_Threaded_fileClose (some t) s)
-      (fun _ => threadedAt t ⋆ hostFiles errs γ ⋆ filesAt s.ptr 4 (fs.map (·.1)) ⋆
+      (fun _ => ptrAligned t 8 ⋆ hostFiles errs γ ⋆ filesAt s.ptr 4 (fs.map (·.1)) ⋆
         eachFile (Closed γ) fs ⋆ plain) := by
-  unfold threadedAt
+  unfold ptrAligned
   fsym [closeFd_thread, filesWith_snoc, filesWith_split]
 
 /-- The slot at one file, as `File.close` calls it. -/
 theorem fileClose_one {errs : List IoError} {γ : Nat} {t p : Ptr} {f : Io_File} {l : FileLog} :
-    FTTotalTriple (threadedAt t ⋆ hostFiles errs γ ⋆ up (pts p 4 f) ⋆ openFile γ f.handle l ⋆ plain)
+    FTTotalTriple (ptrAligned t 8 ⋆ hostFiles errs γ ⋆ up (pts p 4 f) ⋆ openFile γ f.handle l ⋆ plain)
       (Io_Threaded_fileClose (some t) ⟨p, 1⟩)
-      (fun _ => threadedAt t ⋆ hostFiles errs γ ⋆ up (pts p 4 f) ⋆ closedFile γ f.handle l ⋆ plain) := by
+      (fun _ => ptrAligned t 8 ⋆ hostFiles errs γ ⋆ up (pts p 4 f) ⋆ closedFile γ f.handle l ⋆ plain) := by
   have h := fileClose_thread (errs := errs) (γ := γ) (t := t) (s := ⟨p, 1⟩) (fs := [(f, l)]) rfl
   simpa only [List.map_cons, List.map_nil, filesAt, eachFile, Zig.sep_emp_eq] using h
 
-attribute [fsym_atom] threadedAt
-
 /-- **std's `File.close` over an `Io` whose `fileClose` is the threaded one** closes the file. -/
 theorem closeFile_spec {errs : List IoError} {γ : Nat} {t : Ptr} {f : Io_File} {l : FileLog} :
-    FTTriple (threadedAt t ⋆ hostFiles errs γ ⋆ vtR ((⟨some 0, 0⟩ : Ptr).add 376) [⟨some 48, 0⟩] ⋆
+    FTTriple (ptrAligned t 8 ⋆ hostFiles errs γ ⋆ vtR ((⟨some 0, 0⟩ : Ptr).add 376) [⟨some 48, 0⟩] ⋆
         openFile γ f.handle l ⋆ plain) (closeFile t f)
-      (fun _ => threadedAt t ⋆ hostFiles errs γ ⋆ vtR ((⟨some 0, 0⟩ : Ptr).add 376) [⟨some 48, 0⟩] ⋆
+      (fun _ => ptrAligned t 8 ⋆ hostFiles errs γ ⋆ vtR ((⟨some 0, 0⟩ : Ptr).add 376) [⟨some 48, 0⟩] ⋆
         closedFile γ f.handle l ⋆ plain) := by
   fsym [fileClose_one]
 

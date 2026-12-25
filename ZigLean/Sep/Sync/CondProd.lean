@@ -484,8 +484,7 @@ theorem Sub.fstepOut {hF : Heap} {P : ThreadId → LPh} {G : ThreadId → γ} {r
     rw [hm Wd hWd l hl]
   have hhist : ∀ Wd : Word 32 4, (Wd = C.S ∨ Wd = C.Ep) → Wd.hist m' = Wd.hist m := fun Wd hWd =>
     Word.hist_fstep (hW Wd hWd).1 hfs (hwF Wd hWd) (hcells Wd hWd)
-  obtain ⟨blk, hb, -⟩ := hLw.blk
-  have hkL : L.key m' = L.key m := L.key_of_addrs hfs.addrs hb
+  have hkL : L.key m' = L.key m := hLw.key_of_addrs hfs.addrs
   refine ⟨⟨hC.fstepOut hfs hc (congrArg Prod.fst hsp')
       (fun h => absurd ((S.sx_iff _).mp h) (by rw [hs0]; decide)) (hhist _ (.inl rfl))
       (hhist _ (.inr rfl)) ((hW _ (.inr rfl)).1.key_of_addrs hfs.addrs) hkL,

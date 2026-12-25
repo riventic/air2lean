@@ -7,9 +7,9 @@
       "versions": ["0.17.1", "0.16.0"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
       "closure": ["iothreaded.threadedCounter", "iothreaded.threadedTwice", "iothreaded.add",
-                  "iothreaded.threadedHandoff", "iothreaded.producer",
-                  "Io.Threaded.futexWaitUncancelable", "Io.Threaded.futexWait",
-                  "Io.Threaded.futexWake"],
+                  "iothreaded.threadedTwiceTimed", "iothreaded.threadedHandoff",
+                  "iothreaded.producer", "Io.Threaded.futexWaitUncancelable",
+                  "Io.Threaded.futexWait", "Io.Threaded.futexWake"],
       "stop": ["Io.Threaded.operate", "Io.Threaded.fileClose", "Io.Threaded.random",
                "Io.Threaded.randomSecure"]
     },
@@ -20,9 +20,9 @@
       "versions": ["0.17.1", "0.16.0"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos"],
       "closure": ["iothreaded.threadedCounter", "iothreaded.threadedTwice", "iothreaded.add",
-                  "iothreaded.threadedHandoff", "iothreaded.producer",
-                  "Io.Threaded.futexWaitUncancelable", "Io.Threaded.futexWait",
-                  "Io.Threaded.futexWake"],
+                  "iothreaded.threadedTwiceTimed", "iothreaded.threadedHandoff",
+                  "iothreaded.producer", "Io.Threaded.futexWaitUncancelable",
+                  "Io.Threaded.futexWait", "Io.Threaded.futexWake"],
       "stop": ["Io.Threaded.operate", "Io.Threaded.fileClose", "Io.Threaded.random",
                "Io.Threaded.randomSecure"]
     }
