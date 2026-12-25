@@ -289,16 +289,14 @@ def tOvV4I8 : TyId := 143
 def tOvMixed : TyId := 144
 def tOvLen : TyId := 145
 def tPairU8 : TyId := 146
-def tU24 : TyId := 147
 
 /-- The types of the bit operations: the shift counts `u3`, the bit counts `u4`, the results of the overflow
 builtins (`{ u8, u1 }`, `{ i8, u1 }`, `{ u7, u1 }`, `{ @Vector(4, u8), @Vector(4, u1) }` and its `i8` twin),
-three pairs that are no such result (a vector with one flag; vectors of two lengths; `{ u8, u8 }`), and
-`u24`. -/
+and three pairs that are no such result (a vector with one flag; vectors of two lengths; `{ u8, u8 }`). -/
 def bitTypes : Array Ty := #[
   .int false 1, .int false 3, .int false 4, .tuple #[tU8, tU1], .tuple #[tI8, tU1], .tuple #[tU7, tU1],
   .vector 4 tU1, .vector 4 tU3, .vector 4 tU4, .tuple #[tV4U8, tV4U1], .tuple #[tV4I8, tV4U1],
-  .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1], .tuple #[tU8, tU8], .int false 24]
+  .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1], .tuple #[tU8, tU8]]
 
 def types : Array Ty :=
   baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
@@ -384,7 +382,7 @@ def bitLayouts : Array Layout :=
   let two : Layout := { size := some 2, align := some 1, offsets := #[0, 1] }
   let vec : Layout := { size := some 4, align := some 4 }
   let vecs : Layout := { size := some 8, align := some 4, offsets := #[0, 4] }
-  #[byte, byte, byte, two, two, two, vec, vec, vec, vecs, vecs, vecs, vecs, two, { size := some 4, align := some 4 }]
+  #[byte, byte, byte, two, two, two, vec, vec, vec, vecs, vecs, vecs, vecs, two]
 
 def layouts : Array Layout :=
   baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
@@ -2842,9 +2840,10 @@ def bitsChecks : List Check := [
   good "bits.cast.to.enum" (lun tArr2 lbE16) [vU8 [1, 2]] (u16v 0x0201),
   bad "bits.cast.to.enum.unnamed" (lun tArr2 lbE16) [vU8 [9, 2]] .illegal,
   bad "bits.cast.to.enum.unnamed.safe" (lun tArr2 lbE16 (.bitcast true)) [vU8 [9, 2]] .panic,
+  stuckOn "bits.cast.to.enum.width" (lun tArr lbE16) [vU8 [1, 2, 0, 0]],
   good "bits.cast.of.enum" (lun lbE16 tArr2) [u16v 0x0201] (vU8 [1, 2]),
   -- A sentinel's bits have no single meaning, a pointer's none.
-  stuckOn "bits.cast.sentinel" (lun tArrZ tU24) [.ofList [u8 1, u8 2, u8 0]],
+  stuckOn "bits.cast.sentinel" (lun unU16 tArrZ) [u16v 0x0201],
   stuckOn "bits.cast.pointer" (lun lbArrP tU64) [.ofList [.ptr ⟨none, 8⟩]],
   -- Up to Zig 0.16 the cast reinterprets memory: no meaning here.
   stuckOn "bits.cast.memory" { lun tArr tU32 with dialect := .ofVersion .v0_16_0 } [vU8 [1, 2, 3, 4]]]
@@ -3646,6 +3645,9 @@ def boundChecks : List Whole := [
     want := [.val (u8 3)] },
   { name := "bound.futexWaitU.hit", main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0)] ++ ok3,
     want := [.val (u8 3), .err .deadlock] },
+  -- A value whose bits can be undetermined (a NaN's) is no futex word.
+  { name := "bound.futexWaitU.float", want := [.stuck],
+    main := #[waitI 10 tVoid "Io.futexWaitUncancelable__anon_3" (.float tF32 0)] ++ ok3 },
   { name := "bound.futexWait.miss", main := #[waitI 10 tEUV "Io.futexWait__anon_2" (cU32 5)] ++ retIsErr 10,
     want := [.val (.bool false)] },
   { name := "bound.futexWait.hit", main := #[waitI 10 tEUV "Io.futexWait__anon_2" (cU32 0)] ++ retIsErr 10,

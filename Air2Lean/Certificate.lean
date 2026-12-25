@@ -647,14 +647,20 @@ def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Array Inst
       | .inst x => (tyOfInst x).any fun t => (slice64 f t && slice64 f i.ty && Sem.optCastOk f i.ty t) ||
           (Sem.errCast? f t i.ty).any (!· matches .union)
       | _ => false
+    -- `@intFromBool` and its inverse, over one bit.
+    let boolCast := match a with
+      | .inst x => (tyOfInst x).any fun t =>
+          (f.types[t]? == some .bool && width i.ty == some 1) || (width t == some 1 && f.types[i.ty]? == some .bool)
+      | _ => false
     -- `@ptrFromInt` and `@intFromPtr`.
     let addrCast := ptr64 i.ty && match a with
       | .inst x => (tyOfInst x).any fun t =>
           ((Sem.usizeOf? f t).isSome && f.ptrTy i.ty) || (f.ptrTy t && (Sem.usizeOf? f i.ty).isSome)
       | _ => false
-    unless intCast || valueCast || addrCast do
+    unless intCast || boolCast || valueCast || addrCast do
       let t ← ptrVal a
-      unless f.ptrTy i.ty || (Sem.nullCast? f t i.ty).isSome do throw s!"inst {i.id}: a bitcast outside the fragment"
+      -- Of the optional pointers only a nullable pointer's (`?*T` is no value of the fragment).
+      unless f.ptrTy i.ty || (f.nullPtr t && (Sem.nullCast? f t i.ty).isSome) do throw s!"inst {i.id}: a bitcast outside the fragment"
   | .ptrAdd _ p n | .elemPtr p n => do
     -- `slice_elem_ptr`: both sides check the index against the length (`Zig.checkIndex`).
     if (sliceOf p).isNone || i.op matches .ptrAdd .. then
