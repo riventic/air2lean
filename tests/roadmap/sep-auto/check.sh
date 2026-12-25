@@ -76,6 +76,8 @@
 # nested ones, in the state, the postcondition, a fact or before a load; the branch of a state's `if`
 # with a definition under its existential; a case whose bound, word or part is another one rejected;
 # a cached proof is not reused where an unknown of it is gone).
+# and a client's struct before its protocol starts (StructStart: its block from the extent the
+# thread owns; an extent too small, of another block or kind, or of no part of the thread rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is

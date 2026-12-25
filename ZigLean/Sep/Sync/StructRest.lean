@@ -23,8 +23,9 @@ and every lock `L` in that block, the facts each client protocol needs about its
 (one word's cells and the others), `Rest.step` (after a step at one word), `Rest.congr`, `blk_of`
 (the extent in the rest pins the block), `cells_same` (a step that keeps the rest keeps the words'
 cells) and `BlkOk.lstep` (a step of the lock's code keeps the block), `Rest.word_cells` (after a
-step at one word, the block and the other words' cells), and `BlkOk.freeable` /
-`BlkOk.freeable_races` (`main` may free the struct after its joins). A client's family of futex
+step at one word, the block and the other words' cells), `BlkOk.of_fowned` (the block before the
+protocol starts, from the extent `main` owns), and `BlkOk.freeable` / `BlkOk.freeable_races`
+(`main` may free the struct after its joins). A client's family of futex
 words in the rest is `Words` (`.box`, `.apart`, `.word`, `.fp`); an aligned address is aligned for
 a divisor (`mod_of_dvd`). The read of `io` is one rule, `FLock.Fits.wp_readIoV` (`wp_readIo` at the
 handle `Io`): the protocol shows that its rest holds `io`'s part (`Rest.ioPart`, or the rest itself
@@ -511,6 +512,21 @@ theorem BlkOk.of_block {m m' : Mem} (h : S.BlkOk m)
   obtain ⟨blk, h1, h2, h3, h4⟩ := h
   obtain ⟨blk', e1, e2, e3, e4⟩ := hb _ _ h1
   exact ⟨blk', e1, by rw [e2]; exact h2, by rw [e3]; exact h3, by rw [e4]; exact h4⟩
+
+/-- **The struct's block before the protocol starts**: the running thread `t` (`main` after its
+allocation and its stores) owns the struct's full extent, which pins the block. The extent is
+anywhere in the thread's part `P`: `fsym`'s planner finds it (`hu`, as the child's part at a
+spawn), next to the struct's bytes in any split. -/
+theorem BlkOk.of_fowned {own : ThreadId → Res} {r rO : Res} {m : Mem} {t : ThreadId}
+    {P R : FAssn} (ho : FOwned (upd own t r) rO m) (hp : P r)
+    (hu : EUpd P (R ⋆ bext S.b S.size .stack)) (hc : m.current = t) (ht : t < m.threads.size) :
+    S.BlkOk m := by
+  obtain ⟨rR, -, -, hh⟩ := ho.part ht
+  rw [upd_self] at hh
+  obtain ⟨_, hh', hq⟩ := hu _ _ _ hh.toNoFp hp
+    (Mem.FConc.noFp ⟨by rw [hc, ho.csize]; exact ht, ho.conc.1, ho.conc.2.1⟩)
+  obtain ⟨blk, hb, hl, hs, hk, -⟩ := hh'.ofNoFp.bauth (sep_comm hq)
+  exact ⟨blk, hb, hl, hs, hk⟩
 
 /-- The struct after a step that keeps the blocks (a load). -/
 theorem BlkOk.of_blocks {m m' : Mem} (h : S.BlkOk m) (e : m'.blocks = m.blocks) : S.BlkOk m' := by
