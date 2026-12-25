@@ -2834,6 +2834,18 @@
    "request": "`solveSides` keeps the first candidate's leftover goal when every provider candidate of a side goal leaves an arithmetic one. When the facts refute that goal, the contract counts as refuted (`refutedSide`) and the callee is unfolded, before `moreFacts` adds the atoms' facts with which a later candidate closes. Seen in the arena's `alloc`: `alignedIndex_spec` needs `Reaches b m P` with `p.off + i ≤ m`; the candidate from `Live.wpts` of the node's size word gives `24 + i ≤ 16`, the one from `Reaches.bumps` holds only with the head's facts. The unfolded alignment term then stays in the context and each later side goal costs 20k to 180k heartbeats. Reproducer: replace `alignedIndex_head` by `alignedIndex_spec` in the `first` walk of `loop31_ct`. Wanted: try the next candidate when the leftover is refuted, and add the facts before a contract is given up.",
    "workaround_sites": [],
    "deletion_plan": "Deleted: `alignedIndex_head` (AllocInv.lean)."
+  },
+  {
+   "id": "fold-hides-refuted-fact",
+   "title": "a pure fact that fails next to a constructor fold is reported as the whole entailment",
+   "status": "open",
+   "requester": "P09 (keeping walk, claude/p09-arena-inv)",
+   "progress": "",
+   "request": "A return whose postcondition has existential lists that a constructor fold determines (`FAssn.ex fun ys => ⟪… ∧ φ s ys⟫ ⋆ walked … s ys`) leaves the whole `EUpd` when `φ` does not hold, not `φ` at the lists that the fold chose. `Air2Lean.InvGen.houdini` prunes by the head of a residual (P09-E1), so it finds no fact to drop. Reproducer: the step of `smallest.loop14` (tests/roadmap/loop-tactics/keep) with the fact `s.best = none → ys.length = 0`, which its record lists as pruned. Wanted: where every fold but one is refuted by its atoms, keep that fold and leave its pure facts as residuals.",
+   "workaround_sites": [
+    "Air2Lean/InvGenKeep.lean"
+   ],
+   "deletion_plan": "Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune."
   }
  ],
  "mechanisms": [

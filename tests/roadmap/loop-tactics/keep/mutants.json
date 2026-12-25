@@ -1,0 +1,56 @@
+[
+ {
+  "name": "keep-last-unstated",
+  "def": "last.loop6.step",
+  "old": "s.found = some C",
+  "new": "True",
+  "in": [
+   "last_upd"
+  ]
+ },
+ {
+  "name": "keep-predecessor-forgotten",
+  "def": "smallest.loop14.step",
+  "old": "s.best_prev = s'.before",
+  "new": "True",
+  "in": [
+   "smallest_upd"
+  ]
+ },
+ {
+  "name": "keep-other-node",
+  "def": "largest.loop8.step",
+  "old": "s.best = s'.best",
+  "new": "True",
+  "in": [
+   "largest_upd"
+  ]
+ },
+ {
+  "name": "keep-emptiness-dropped",
+  "def": "largest.loop8.post",
+  "old": "(r.2.best = none → xs.length = 0)",
+  "new": "True",
+  "in": [
+   "largest_total"
+  ]
+ },
+ {
+  "name": "keep-key-start",
+  "def": "largest.loop8.inv",
+  "old": "(s.best = none → s.max = 0)",
+  "new": "(s.best = none → s.max = 1)",
+  "in": [
+   "largest_total"
+  ]
+ },
+ {
+  "name": "keep-known-dropped",
+  "def": "largest.loop8.inv",
+  "old": "Known s.best ∧",
+  "new": "True ∧",
+  "in": [
+   "largest_total"
+  ]
+ }
+]
