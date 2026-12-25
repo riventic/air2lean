@@ -5,7 +5,7 @@ import ZigLean.Sep.Core.Witness
 /-!
 # Total correctness of a concurrent call: statements that are wrong (`Core/Deadline.lean`)
 
-The proposal of engine-ledger row `conc-call-total` states totality as `CTriple P (x.deadline d) Q`.
+The library (engine-ledger row `conc-call-total`) states totality as `CTriple P (x.deadline d) Q`.
 Kernel-checked here, for each part of that definition, what goes wrong without it:
 
 1. **Out of fuel is hidden.** `spin_partial`: a loop that never ends meets every `CTriple`, with the
@@ -13,7 +13,7 @@ Kernel-checked here, for each part of that definition, what goes wrong without i
    keeps no deadline.
 2. **A result at one depth, or alone, is not totality.** `retry` tries again while the oracle's
    answer is not `0` (a weak `cmpxchg` that fails, or one that another thread beats). Read in the
-   caller's thread it returns, at every depth `≥ 1` (`retry_alone`, by the proposal itself for
+   caller's thread it returns, at every depth `≥ 1` (`retry_alone`, by the definition itself for
    `retry.alone`), but it keeps no deadline when the other answers are possible (`retry_total`):
    under interference it needs a progress argument (`docs/research/C13.md`).
 3. **"Ends at every depth `≥ d`" does not compose.** `greedy` ends at every depth, and uses all of

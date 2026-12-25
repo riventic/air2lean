@@ -4,7 +4,8 @@ import ZigLean.Sep.Core.Loop
 /-!
 # Total correctness of a call of a concurrent function: a deadline
 
-**Proposal** (engine-ledger row `conc-call-total`; the maintainer decides).
+How the project states that a concurrent call returns (engine-ledger row `conc-call-total`, approved by
+the maintainer, 2026-12-25).
 
 `CTriple P x Q` is partial correctness: a run without a result (`CoN.leaf none`: the depth ran out,
 or a segment diverges) meets every postcondition. `x.deadline d` is the program `x` made to fail
