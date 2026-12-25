@@ -128,6 +128,12 @@ theorem rest (hh : m.Held own rO) (h : ∀ l, rO.owned l ≠ none → rO'.owned 
     m.Held own rO' := fun e he x h1 h2 hx =>
   hh e he x h1 h2 (Classical.byContradiction fun hn => h _ hn hx)
 
+/-- Only the parts' and the rest's bytes matter. -/
+theorem congr {own' : ThreadId → Res} (hh : m.Held own rO) (h : ∀ v, (own' v).owned = (own v).owned)
+    (hO : rO'.owned = rO.owned) : m.Held own' rO' := fun e he x h1 h2 hx v hv => by
+  simp only [h, hO] at hx hv ⊢
+  exact hh e he x h1 h2 hx v hv
+
 /-- **A step of thread `t`** with a new part `r'` keeps it (`FOwned.step`; the step is
 `WP.liftMem_fownedR`'s). -/
 theorem step {r' : Res} (hh : m.Held own rO) (ho : FOwned own rO m) (hc : m.current = t)

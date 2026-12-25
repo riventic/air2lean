@@ -324,29 +324,39 @@ theorem Mem.BornLe.handleOpen {m : Mem} {rec : ThreadRec} (h : m.BornLe u m.curr
   have hng : m.isGated u = false := by simp [Mem.isGated, hr, hg]
   simp [Thread.handleOpen, hr, hj, hn, hng, hb, hc]
 
-/-- **Each token of the ledger is in the part of a thread that may use it** (module doc). -/
+/-- **Each token of the ledger is in a thread's part, and a right in that of a thread that may use
+it** (module doc). -/
 def RightsCov (γ : Nat) (M : GMap) (own : ThreadId → Res) (m : Mem) : Prop :=
-  ∀ u g, M u = some g → ∃ v, 0 < (own v).tok γ u g ∧ m.BornLe u v
+  ∀ u g, M u = some g → ∃ v, 0 < (own v).tok γ u g ∧ (g ≠ JoinRight.doneCode → m.BornLe u v)
 
-/-- Each token in a part may be used by its holder. -/
+/-- Each right in a part may be used by its holder. -/
 def RightsOk (γ : Nat) (own : ThreadId → Res) (m : Mem) : Prop :=
-  ∀ v u g, 0 < (own v).tok γ u g → m.BornLe u v
+  ∀ v u g, 0 < (own v).tok γ u g → g ≠ JoinRight.doneCode → m.BornLe u v
+
+/-- Each right moves to a thread that happens after its holder. -/
+theorem RightsOk.mono {own own' : ThreadId → Res} {m m' : Mem} (hk : RightsOk γ own m)
+    (hb : ∀ (u : Nat) b, m.born[u]? = some b → m'.born[u]? = some b)
+    (h : ∀ v u g, 0 < (own' v).tok γ u g → g ≠ JoinRight.doneCode →
+      ∃ w, 0 < (own w).tok γ u g ∧ VClock.le (m.clocks[w]!) (m'.clocks[v]!) = true) :
+    RightsOk γ own' m' := fun v u g hv hg =>
+  let ⟨_, hw, hc⟩ := h v u g hv hg
+  (hk _ u g hw hg).mono (hb u) hc
 
 namespace RightsCov
 
 variable {own : ThreadId → Res} {X r : Res} {m m' : Mem} {t : ThreadId}
 
-/-- The holder may use its token. -/
+/-- The holder may use its right. -/
 theorem ok (hc : RightsCov γ M own m) (ho : FOwned own (rsum X (authRes γ M)) m) : RightsOk γ own m :=
-  fun v u g h => by
+  fun v u g h hg => by
     obtain ⟨w, hw, hb⟩ := hc u g (ho.tok_mem h)
-    rw [ho.tok_unique h hw]; exact hb
+    rw [ho.tok_unique h hw]; exact hb hg
 
-/-- **A step of thread `t`** to the part `r`: the holders stay, so each may still use its token. -/
+/-- **A step of thread `t`** to the part `r`: the holders stay, so each may still use its right. -/
 theorem step (hc : RightsCov γ M own m) (ho : FOwned own (rsum X (authRes γ M)) m)
     (ho' : FOwned (upd own t r) (rsum X (authRes γ M)) m')
     (hb : m'.born = m.born) (hg : ∀ v : Nat, VClock.le (m.clocks[v]!) (m'.clocks[v]!) = true) :
-    RightsOk γ (upd own t r) m' := fun v u g h => by
+    RightsOk γ (upd own t r) m' := fun v u g h hne => by
   obtain ⟨w, hw, hbw⟩ := hc u g (ho'.tok_mem h)
   have hwv : v = w := by
     by_cases hv : v = t
@@ -354,7 +364,7 @@ theorem step (hc : RightsCov γ M own m) (ho : FOwned own (rsum X (authRes γ M)
       · rw [hv, hw']
       · exact ho'.tok_unique h (by rw [upd_ne _ _ hw']; exact hw)
     · rw [upd_ne _ _ hv] at h; exact ho.tok_unique h hw
-  rw [hwv]; exact hbw.mono (fun b h => hb ▸ h) (hg w)
+  rw [hwv]; exact (hbw hne).mono (fun b h => hb ▸ h) (hg w)
 
 /-- **The ledger forgets the tokens that no part holds**; the others are covered. -/
 theorem refit (ho : FOwned own (rsum X (authRes γ M)) m) (hX : ∀ u g, X.tok γ u g = 0)
@@ -364,7 +374,7 @@ theorem refit (ho : FOwned own (rsum X (authRes γ M)) m) (hX : ∀ u g, X.tok �
   let M' : GMap := fun u => if ∃ v g, 0 < (own v).tok γ u g then M u else none
   have h1 : ∀ v u g, 0 < (own v).tok γ u g → M' u = some g := fun v u g h => by
     show (if _ then _ else _) = _
-    rw [if_pos ⟨v, g, h⟩]; exact ho.tok_mem h
+    rw [ite_eq_left ⟨v, g, h⟩]; exact ho.tok_mem h
   refine ⟨M', fun u => ?_, ho.ledgerMap hX h1, fun u g h => ?_⟩
   · show (if _ then _ else _) = _ ∨ (if _ then _ else _) = _
     split
