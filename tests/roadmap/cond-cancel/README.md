@@ -5,8 +5,11 @@ std's `Io.Condition.wait` returns `error.Canceled` when the waiting task is canc
 
 | Version | `Io.Condition.wait` | Result here |
 |---|---|---|
-| 0.16.0 | `waitInner(…, false)` | no contract: loses a wake-up and a cancelation (`Runs.lean`) |
+| 0.16.0 | `waitInner(…, false)` | no contract for every `Io`: loses a wake-up and a cancelation (`Runs.lean`) |
 | 0.17.1 | `waitTimeout(…, .none)`, `deregister` | meets the contract for every `Io` (`ReceiveSpec.lean`) |
+
+The same client closed over `Io.Threaded`'s own vtable is `threadedHandoff` of
+[`io-threaded`](../io-threaded/README.md), for both versions.
 
 ## 0.17.1
 
@@ -20,10 +23,11 @@ spawns a producer and receives its value: `receive` waits cancelably, and when i
   a lock.
 - `ReceiveClient.lean`: `handoff` gives 7 under every schedule (`handoff_spec`), and no schedule gives
   an error (`handoff_safe`), for every such `Io` that is ready for `main`'s cancelable waits
-  (`ReadyMain`) and for a producer that signals or broadcasts. The proof uses the contracts only.
-  Today the hand model meets `ReadyMain` and `Io.Threaded` does not: the protocol's threads have no
-  `threadlocal` instances
-  ([ledger row `s6-futex-hand-rows`](../../../docs/engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
+  (`ReadyMain`) and for a producer that signals or broadcasts. The proof is that of
+  `CancelHandoffCode` (`Proofs/Shared/Handoff/CancelCode.lean`), which uses the contracts only and holds
+  for every translation. `ReadyMain` is for an implementation that asks nothing of `main`, as the hand
+  model. `Io.Threaded` asks for `main`'s `Thread.current`: `threadedHandoff` is the instance that keeps
+  it in `main`'s part.
 - `ReceiveRuns.lean`: the hand model's futex gives such an `Io` (`hand_env`). Three kernel-computed runs
   cancel a waiter while threads signal, and complete. An `Io` that is ready and whose `futexWait`
   returns `error.Timeout` meets no contract (`timeout_no_env`).
@@ -48,6 +52,10 @@ deadlock:
   `(1, 1)`, and `signal` posts only while `waiters > signals`, so that waiter sleeps for good.
 - `cancelWhileSignaled_lost`: the waiter's futex wait returned `error.Canceled`, which consumes the
   request. The waiter then finds a signal, takes it and returns without the error.
+
+Both need a request that is pending at the waiter. Over a futex implementation where none ever is, the
+wait meets the contract (`IoCondLateCancelCode.implOf`, premise `¬ F.Pending t m`). `Io.Threaded` is such
+an implementation for a thread that it did not start.
 
 Native runs and the upstream state are in
 [`docs/upstream/condition-cancel-lost-wakeup.md`](../../../docs/upstream/condition-cancel-lost-wakeup.md):

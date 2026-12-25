@@ -26,10 +26,11 @@ namespace Handoff
 
 open Conc Conc.Proto Zig Zig.FAssn
 
-/-- The `Box`'s layout with no `io` (module doc), for the mutex's contended value `c` and the
-translation's `bool` encoding `eb`. Reducible, as `Handoff.ioLo`. -/
-abbrev threadLo (b : BlockId) (env : FAssn) (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) (eb : BoolEnc) :
-    Layout where
+/-- The `Box`'s layout with no `io` (module doc), for the mutex's contended value `c`, the
+translation's `bool` encoding `eb` and `main`'s `threadlocal` instances `tls`. Reducible, as
+`Handoff.ioLo`. -/
+abbrev threadLo (b : BlockId) (env : FAssn) (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) (eb : BoolEnc)
+    (tls : Array (BlockId × BlockId) := #[]) : Layout where
   b := b
   env := env
   size := 24
@@ -45,6 +46,7 @@ abbrev threadLo (b : BlockId) (env : FAssn) (c : Nat) (hc : c = 1 ∨ c = 2 ∨ 
   eb := eb
   ok := by decide
   fits := by decide
+  tls := tls
 
 namespace ThreadHandoffCode
 

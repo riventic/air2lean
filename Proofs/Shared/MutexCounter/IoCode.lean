@@ -169,35 +169,21 @@ theorem work_wp (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) 
       (K.P b io).inv (upd G' t (gOut ids rp 2)) m') G m d :=
   K.W.work_wp (K.P b io) t (K.workAt b io ids rp t) _ (K.loop_body b io ids rp hp t) G m d hi hc
 
-/-- **The kid with its `threadlocal` instances**: it makes them (`FLock.Fits.wp_tlsEnter`), runs
-`work` with them in its part, and frees them (`wp_tlsExit`). -/
+/-- **The kid with its `threadlocal` instances**, which are in its part while it runs `work`
+(`FLock.Fits.wp_withTls`). -/
 theorem kid_wp (rp : Res) (hp : plain rp) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hi : (K.P b io).inv (upd G 1 (gOut #[] rp 0)) m) (hc : m.current = 1) :
     (K.P b io).WP 1 (ConcM.withTls K.tls ((fun _ => ()) <$> K.W.work (K.lo b io).st.ptr))
-      ((K.P b io).QKid 1) G m d := by
-  have hF := fits (Lo := K.lo b io) (workOf := K.workOf)
-  have htls := K.tls_ok
-  revert htls
-  generalize K.tls = tls
-  intro htls
-  cases tls with
-  | nil =>
-    exact WP.map (WP.mono (fun _ _ _ _ h => qkid (FAssn.Unshared.plain rp hp) h.2)
-      (K.work_wp b io #[] rp (Res.plain_of hp) 1 G m d hi hc))
-  | cons x tls =>
-    refine WP.bind (hF.wp_tlsEnter (R := plain) rfl htls (g := gOut #[] rp 0) (nofun) hp hc hi
-      fun ids m₁ r hr hc₁ hi₁ => WP.bind (WP.map (WP.mono (fun _ G₂ m₂ _ h => ?_)
-        (K.work_wp b io ids r ?_ 1 G _ d ?_ hc₁))))
-    · obtain ⟨hc₂, hi₂⟩ := h
-      have hids : m₂.tlsOf 1 = ids := by
-        obtain ⟨_, -, hU⟩ := id hi₂
-        exact shape_tls hU.shape (k := 2) (by show (upd G₂ 1 _ 1).2 = _; rw [upd_self]; rfl)
-      exact hF.wp_tlsExit (R := plain) rfl (g := gOut ids r 2) (nofun)
-        (by rw [hids]; exact sep_comm (sep_mono_right (fun _ h => h.dying htls) hr)) hc₂ hi₂
-        fun m₃ r₃ hr₃ _ hi₃ => qkid (rp := r₃) (FAssn.Unshared.plain r₃ hr₃) hi₃
-    · obtain ⟨r₁, r₂, -, rfl, h, -⟩ := hr
-      exact (Res.plain_of h).rsum_left r₂
-    · exact inv_setTls (ids := #[]) (rp := r) hi₁ ids
+      ((K.P b io).QKid 1) G m d :=
+  (fits (Lo := K.lo b io) (workOf := K.workOf)).wp_withTls rfl K.tls_ok
+    (s := fun r ids => gOut ids r 0) (e := fun r ids => gOut ids r 2)
+    (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩) (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩)
+    (fun _ _ r ids h => inv_setTls (ids := #[]) (rp := r) h ids)
+    (fun G m d r ids hr h hc => K.work_wp b io ids r hr 1 G m d h hc)
+    (fun G _ _ _ h => by
+      obtain ⟨_, -, hU⟩ := id h
+      exact shape_tls hU.shape (k := 2) (by show (upd G 1 _ 1).2 = _; rw [upd_self]; rfl))
+    (fun _ _ _ r _ hr h => qkid (rp := r) (FAssn.Unshared.plain r hr) h) hp hi hc
 
 /-- **The spawn targets**: a target the protocol admits is the kid's on the `Counter`, so
 `dispatch` runs `work`, then the kid's end (`kid_wp`). -/
