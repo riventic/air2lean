@@ -285,8 +285,7 @@ theorem spend (ho : FOwned own (rsum X (authRes γ M)) m) (hX : ∀ u g, X.tok �
       rw [← Ghost.add_assoc X.gh, Ghost.add_comm (X.gh.add _) (Ghost.at γ (GCell.frag1 0 u g))]
   obtain ⟨rT, hT, hh⟩ := ho₁.holds
   have ho₂ : FOwned (upd own t r) (rsum X (authRes γ M)) m := by
-    refine ⟨⟨rT, hT, hh.ledger fun hv => ?_⟩, ho₁.owns, ho.outside |> fun _ => ho₁.outside, ho.csize,
-      ho.conc, ho₁.noCur⟩
+    refine ⟨⟨rT, hT, hh.ledger fun hv => ?_⟩, ho₁.owns, ho₁.outside, ho.csize, ho.conc, ho₁.noCur⟩
     rw [GCell.add_assoc] at hv ⊢
     obtain ⟨h1, -, -, h2, h3, h4⟩ := GCell.valid_pair hv
     exact ⟨GCell.valid_auth1_add.mpr ⟨h1, h2, h3, h4⟩, fun e p => by
