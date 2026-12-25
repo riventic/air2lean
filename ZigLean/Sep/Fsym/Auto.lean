@@ -887,7 +887,8 @@ structure RunCaches where
   an assertion-level `if` (the rule's `relBytes … n len …`, or the state's) while it had a frame
   to infer (`noteSplit`): one frame cannot serve both cases, so the planner's own split fails;
   when no rule applies, the walk splits the goal on such a condition (`walkCore`), as on a rule's
-  undecided side condition. -/
+  undecided side condition. Also the locals that a `match` met there waits for (`noteLocal`), each
+  a variable of a data type. -/
   splits : IO.Ref (Array Expr)
   /-- The atoms the innermost plan of a rule's precondition missed, each occurrence (`wanted`
   keeps each once per step; `none` outside a plan, `withPlanNotes`), and the rules of the
@@ -1133,6 +1134,19 @@ def hasFVarOutside (lctx : LocalContext) (e : Expr) : Bool :=
       | .fvar f => if lctx.contains f then .done else .found
       | _ => .visit).isSome
 
+/-- The unknowns of `e` are declared in the current metavariable context. -/
+def unknownsDeclared (e : Expr) : MetaM Bool := do
+  if !e.hasExprMVar then return true
+  let mctx ← getMCtx
+  return (e.collectMVars {}).result.all mctx.decls.contains
+
+/-- A cached proof `pf` can be used here: its locals are in scope and its unknowns are declared. A walk's
+restore drops the unknowns made since, not the caches, so a proof from facts that name one of them outlives
+it, and inferring its type then asks for an unknown that is gone (ledger #arith-fact-foreign-unknown). -/
+def cachedFits (pf : Expr) : MetaM Bool := do
+  if hasFVarOutside (← getLCtx) pf then return false
+  unknownsDeclared pf
+
 /-- The search `x` cached per run under `key` in `cache` (`fields`, `layouts`, `lawful`): a
 cached result is returned; a failure under a limit is not cached (`limitedRun`). -/
 def cachedSearch {m : Type → Type} {κ β : Type} [Monad m] [MonadLiftT CoreM m] [MonadFinally m]
@@ -1147,10 +1161,9 @@ def cachedSearch {m : Type → Type} {κ β : Type} [Monad m] [MonadLiftT CoreM 
 /-- A cached probe for `key`: `run` with `n` facts (a failure under a limit is not cached,
 `limitedRun`). -/
 def probe (key : Expr) (n : Nat) (run : MetaM (Option Expr)) : MetaM (Option Expr) := do
-  let lctx ← getLCtx
   let stamp ← ctxStamp n
   match (← (← caches).probe.get).get? key with
-  | some (.inl pf) => if !hasFVarOutside lctx pf then return some pf
+  | some (.inl pf) => if ← cachedFits pf then return some pf
   | some (.inr m) => if m == stamp then return none
   | none => pure ()
   let (r, limited) ← limitedRun run
@@ -1266,7 +1279,7 @@ where
           return if (← getPostponed).isEmpty then some pf else none
         | return none
       let mctx ← getMCtx
-      return if (!pf.hasExprMVar || (pf.collectMVars {}).result.all mctx.decls.contains) &&
+      return if (← unknownsDeclared pf) &&
         (!pf.hasLevelMVar || (collectLevelMVars {} pf).result.all mctx.lDecls.contains)
         then some pf else none
     let isClosed (t : Expr) : MetaM Bool := return !(← instantiateMVars t).hasMVar
@@ -1808,9 +1821,8 @@ call. -/
 def omegaDisch (cases := true) : Simp.Discharge := fun e => do
   let r : MetaM (Option Expr) := do
     let e ← instantiateMVars e
-    let lctx ← getLCtx
     if let some (some pf) := (← (← caches).disch.get).get? e then
-      if !hasFVarOutside lctx pf then return some pf
+      if ← cachedFits pf then return some pf
     let facts ← (← caches).facts.get
     let key := if cases then e else mkApp (mkConst `fsym.noCases) e
     let out ← failCached RunCaches.dischFail key facts (subset := false) do
@@ -2116,17 +2128,16 @@ def normFacts (cases := true) : MetaM (Array Expr × Option Expr) := do
   let mut facts : Array Expr := #[]
   -- (the facts with their types, for `ctorClash?`)
   let mut typed : Array (Expr × Expr) := #[]
-  let lctx ← getLCtx
   -- a cached proof is reused only where its free variables are in scope (`cases` and `subst`
   -- reintroduce the hypotheses it may use)
-  let inScope : Option (Expr × Expr) → Bool
-    | some (_, pf) => !hasFVarOutside lctx pf
-    | none => true
+  let inScope : Option (Expr × Expr) → MetaM Bool
+    | some (_, pf) => cachedFits pf
+    | none => pure true
   for d in ← propHyps do
     -- A restricted pass must not leave a weaker normalization in the ordinary cache.
     let r ← if cases then
         match (← (← caches).hyp.get).get? d.fvarId with
-        | some r => if inScope r then pure r else normHyp ctx procs facts d cases
+        | some r => if ← inScope r then pure r else normHyp ctx procs facts d cases
         | none => normHyp ctx procs facts d cases
       else normHyp ctx procs facts d cases
     match r with
@@ -6996,6 +7007,11 @@ def noteSplit (Q c : Expr) : TacticM Unit := do
   unless (atoms (← instantiateMVars Q)).any isAssnHole do return
   (← caches).splits.modify fun cs => if cs.contains c then cs else cs.push c
 
+/-- Note the local `x` that a `match` of the state or of a rule's precondition waits for (`matchLocal?`)
+where the plan has unknowns: when no rule applies, the walk splits on it (`caches.splits`). -/
+def noteLocal (x : FVarId) : TacticM Unit := do
+  (← caches).splits.modify fun cs => if cs.contains (.fvar x) then cs else cs.push (.fvar x)
+
 /-- An unknown of a structure type that no local has (a bundle of the lemma's variables, such
 as `v : FV` of a precondition `v.L`) becomes its constructor applied to fresh unknowns, so that
 its projections (`v.N`) unify field by field. An unknown of a type that a local has unifies with
@@ -7026,6 +7042,36 @@ partial def wholeUnknowns (env : Environment) (e : Expr) (acc : Array Expr := #[
   | .lam _ t b _ | .forallE _ t b _ => wholeUnknowns env b (wholeUnknowns env t acc)
   | .mdata _ x => wholeUnknowns env x acc
   | _ => acc
+
+/-- The local that `e` is, or is a component of (`x`, `x.1`, `x.2.exit`). -/
+partial def componentLocal? (e : Expr) : MetaM (Option FVarId) := do
+  match e.consumeMData with
+  | .fvar x => return if ← x.isLetVar then none else some x
+  | .proj _ _ s => componentLocal? s
+  | e =>
+    let some (info, s) ← structProjApp? e | return none
+    if e.getAppNumArgs == info.numParams + 1 then componentLocal? s else return none
+
+/-- **The local that a `match` in `e` waits for** (a loop's exit post `match r.1 with …`): the
+constructor that the `match` needs next is that of the local or of a component of it
+(`componentLocal?`), also inside a tuple of discriminants. Read off where the `match` is stuck, so the
+cases of the local always bring it further. A `match` on another term, on an unknown or on a literal
+(`| 0#8 => …`, a test) waits for none. -/
+def matchLocal? (e : Expr) : MetaM (Option FVarId) := do
+  let env ← getEnv
+  unless (e.find? fun x => x.isConst && isMatcherCore env x.constName!).isSome do return none
+  for x in subterms e do
+    let some info := x.getAppFn.constName?.bind (getMatcherInfoCore? env) | continue
+    -- (its arms may name bound variables)
+    if x.getAppArgs[:info.numParams + 1 + info.numDiscrs].any (·.hasLooseBVars) then continue
+    let .stuck y ← withReducible (reduceMatcher? x) | continue
+    let .const c _ := y.getAppFn | continue
+    let major? ← match env.find? c with
+      | some (.recInfo r) => pure (some r.getMajorIdx)
+      | _ => pure ((← getCasesInfo? c).map (·.discrPos))
+    let some major := major?.bind (y.getAppArgs[·]?) | continue
+    if let some f ← componentLocal? (← whnfR major) then return some f
+  return none
 
 /-- Close `EUpd P Q`: open `Q`'s existentials, plan regions and shares, match the remaining
 atoms (up to provable equations of their arguments), drop `up` atoms into `Junk`, prove `Q`'s
@@ -7066,6 +7112,10 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
       let k ← mkFreshExprSyntheticOpaqueMVar (← mkArrow φ (← mkAppM ``EUpd #[R, Q]))
       g.assign (← mkAppM ``eupd_pre_eq #[e, ← mkAppM ``eupd_lift_pre #[k]])
       let (h, g2) ← k.mvarId!.intro `h
+      -- (an arm `⟪False⟫` of the state: no case)
+      if φ.isFalse then
+        g2.withContext do g2.assign (← mkFalseElim (← g2.getType) (mkFVar h))
+        return []
       let g2 ← destruct g2 h
       -- a block fact of a state atom opened late (a claim in a decided `if`) names a known block
       let g2 ← unifyBlocks g2
@@ -7155,10 +7205,74 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
       let gn ← sn.mvarId.withContext (closeEntail sn.mvarId sizes)
       return gp ++ gn
   let h0 ← IO.getNumHeartbeats
-  let r ← closeEntail' g sizes false
+  let cs ← caches
+  let restoreArith ← cs.saveArith
+  -- (the atoms and rules that a plan missed)
+  let saveMissed : TacticM (TacticM Unit) := do
+    let wanted ← cs.wanted.get
+    let notes ← cs.planNotes.get
+    return do cs.wanted.set wanted; cs.planNotes.set notes
+  let missed0 ← saveMissed
+  let left ← closeEntail' g sizes false
   trace[fsym.prof] "entail {((← IO.getNumHeartbeats) - h0) / 1000}"
-  return r
-where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : TacticM (List MVarId) := g.withContext do
+  if left.isEmpty then return []
+  -- a `match` of the state or the postcondition that waits for a local (ledger
+  -- #match-on-pair-component): split on the local, unless there is an unknown, whose one value cannot
+  -- serve all cases (a frame): the local is noted for the walk, as an `if`'s condition is (`noteSplit`)
+  let s1 ← saveState
+  s0.restore
+  -- (the postcondition opened, as the plan had it)
+  let x? ← matchLocal? (mkSep P (← instQ (← reduceProjs Q)).1)
+  s1.restore
+  let some x := x? | return left
+  if t.hasExprMVar then
+    noteLocal x
+    return left
+  let unplanned ← left.anyM isUnplanned
+  let restore1 ← cs.saveWalk
+  let missed1 ← saveMissed
+  s0.restore; restoreArith
+  let split? ← try some <$> splitLocal g x catch ex =>
+    trace[fsym] "split on {mkFVar x}: {ex.toMessageData}"
+    pure none
+  -- (kept only where it gets further: every case has a plan, and no fact is left unless the whole
+  -- goal had no plan)
+  if let some left' := split? then
+    if left'.isEmpty || unplanned then
+      -- (what the failed plans missed is dropped: it may name a case's locals)
+      missed0
+      return left'
+  s1.restore; restore1; missed1
+  return left
+where
+  isUnplanned (m : MVarId) : TacticM Bool := return (← instantiateMVars (← m.getType)).isAppOfArity ``EUpd 2
+  /-- The update goal in each case of the local `x`: the hypotheses split again (as `casesThen`), a
+  contradictory case closed, the state in the walk's form (`normPre`). Throws at the first case without
+  a plan, so that a failing split costs one. -/
+  splitLocal (g : MVarId) (x : FVarId) : TacticM (List MVarId) := do
+    trace[fsym] "split on {mkFVar x}, which a `match` waits for"
+    let cs ← caches
+    let m0 ← cs.substs.get
+    let branches ← g.cases x
+    for b in branches do
+      cs.branchSubsts.modify (·.insert b.mvarId (b.subst.map.foldl (fun m k v => m.insert k v) m0))
+    let left ← eachBranch branches.toList (·.mvarId) fun b => do
+      let g ← destructAll b.mvarId (← b.mvarId.withContext getPropHyps)
+      if ← refute g then return []
+      g.withContext do
+        let t ← instantiateMVars (← g.getType)
+        let P := t.appFn!.appArg!
+        let r ← reduceCtorProjsEq P
+        let r ← r.mkEqTrans (← unfoldLeavesEx r.expr)
+        let r ← r.mkEqTrans (← reduceProjsEq r.expr)
+        let g' ← mkFreshExprSyntheticOpaqueMVar (← mkAppM ``EUpd #[r.expr, t.appArg!])
+        g.assign (← mkAppM ``eupd_pre_eq #[← mkExpectedTypeHint (← r.getProof' P) (← mkEq P r.expr), g'])
+        let left ← (← closeEntail g'.mvarId!).filterM fun m => return !(← refute m)
+        if ← left.anyM isUnplanned then throwError "a case without a plan"
+        return left
+    cs.substs.set m0
+    return left
+  closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : TacticM (List MVarId) := g.withContext do
   let s ← saveState
   let restoreArith ← (← caches).saveArith
   try
@@ -11067,6 +11181,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if a.isAppOfArity ``ite 5 then
         if (← splittable (a.getArg! 1)) && (← decideIte a).isNone then return some (a.getArg! 1)
     return none
+  -- the first local noted for a `match` (`noteLocal`) of this context
+  let notedLocal? (splits : Array Expr) : TacticM (Option Expr) := g.withContext do
+    let lctx ← getLCtx
+    splits.findM? fun x => do
+      return x.isFVar && lctx.contains x.fvarId! && !(← inferType x).isProp
   -- a returned value `v` of a non-recursive inductive type with several constructors that is not
   -- a constructor and that the postcondition depends on: split by cases (a local), or
   -- generalized with its equation `hr : v = r` first (a term), as a program's `match` on a term
@@ -11207,6 +11326,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if let some r ← splitValue v then
       if r.isEmpty then return r
       trace[fsym] "return: the value's split leaves goals; not split"
+      s.restore
+    -- a `match` of the state that an update's plan met waits for a local: each case with its own atoms
+    if let some x ← notedLocal? (← (← caches).splits.get) then
+      let r ← casesWalk g x user extra fuel
+      if r.isEmpty then return r
       s.restore
     -- more facts (of the atoms) may close it, or views of its atoms
     if let some r ← moreFacts then return r
@@ -11560,6 +11684,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- (ledger #61): when no rule applies, or only one whose side goal is refuted, before the
   -- command is inlined
   unless partialRule do
+    if let some x ← notedLocal? splits then
+      trace[fsym] "split on {x}, which a `match` waits for"
+      return ← joinWalk g user extra (casesWalk · x user extra fuel)
     for cond in splits do
       if ← undecided cond then
         trace[fsym] "split on a condition of a rule's precondition {cond}"
@@ -13141,9 +13268,10 @@ elab "fsym_entail" : tactic => do
       catch _ => pure ()
       s.restore
     throwError "fsym_entail: {t.appFn!.appArg!} is not a part of{indentExpr t.appArg!}"
-  -- the state's user definitions unfolded (as a walk's precondition, `normPre`; ledger #43)
+  -- the state's user definitions unfolded (as a walk's precondition, `normPre`; ledger #43), also under
+  -- its existentials, which `normPre` opens one by one
   let (g, t) ← if t.isAppOfArity ``EUpd 2 then g.withContext do
-      let rP ← unfoldLeaves t.appFn!.appArg!
+      let rP ← unfoldLeavesEx t.appFn!.appArg!
       if rP.expr == t.appFn!.appArg! then pure (g, t) else
         let rt ← Simp.mkCongrFun (← Simp.mkCongrArg t.appFn!.appFn! rP) t.appArg!
         pure (← applySimpResultToTarget g t rt, rt.expr)

@@ -507,7 +507,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   serve both cases of the planner's own split, so the planner notes the condition (`noteSplit`)
   and, when no rule applies, the walk splits the goal on it, before the command is inlined; each
   case plans the decided precondition (ledger #61; regression `SepAuto/Updates.lean`,
-  `Split.rule_if`).
+  `Split.rule_if`). A `match` of the state that waits for a local is noted the same way
+  (`noteLocal`, "Assertions by cases" below).
 * **A condition that matches on a variable** (an error union's tag) splits the variable; a
   `match` on a constructor in the precondition reduces. A `match`/`Option.elim` on a term (a
   field of the locals) generalizes the term with its equation and splits it; so does a command
@@ -599,6 +600,20 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   nothing; ledger #66); `up` atoms left over go into `Junk`; `Q`'s facts go to the
   arithmetic solver. Unproved side goals are left to the caller. `fsym_entail` is the planner on
   an `EUpd P Q` goal.
+
+* **Assertions by cases.** A loop returns a pair, its exit and its locals, so its exit post says
+  `match r.1 with | .at n => … | .done => …`. Where the plan of a return fails and a `match` of the
+  state or of the postcondition is stuck on a local or on a component of one (`r.1`, `r.2.1`, a
+  field of a structure, a tuple of such: `matchLocal?` reads it off the stuck `match`), the planner
+  splits the local into its cases, with the hypotheses that name it, and plans each case
+  (`splitLocal`). The split is kept only if every case has a plan; facts left over are goals of
+  their case. In a plan with unknowns (a rule's or an update's frame) one value cannot serve all
+  cases, so the local is noted (`noteLocal`) and the walk splits the whole goal on it: at a command
+  that no rule applies to, or at a return if that closes it. A `match` on another term, on an
+  unknown or on a literal (`| 0#8 => …`, a test) is not split here. The branch taken of a state's
+  `if` is unfolded under its existentials, as the postcondition is (`unfoldLeavesEx`). Regression
+  `tests/roadmap/sep-auto/SepAuto/MatchSplit.lean`; ledger #match-on-pair-component,
+  #state-if-under-ex.
 
   Return planning may forget affine ghost resources when the postcondition does not request
   them: epoch tokens, grant-map authority/fragments, extent shares/claim receipts and ledger
