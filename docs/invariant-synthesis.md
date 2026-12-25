@@ -955,10 +955,11 @@ loop. Such is `std.heap.ArenaAllocator.deinit`'s loop over its two lists. The sl
 offers one call the *rest* of a slice; here the item is a value, a call may own any assertion of it,
 and several calls may handle it one after another.
 
-The invariant is `swept A B i ⋆ frame` (`ZigLean/Sep/Inv/Swept.lean`): `A` of the items below the
+The invariant is `swept n A B i ⋆ frame` (`ZigLean/Sep/Inv/Swept.lean`): `A` of the items below the
 index and `B` from it on, for any `n` and any two assertions `A` ("after") and `B` ("before") of an
 item. Two registered updates move it: `swept_next` puts the handled item with the others and takes the
-next one, and `swept_all` is the exit (`sweptAll A`). The item at the index stands behind the loop's own
+next one, and `swept_all` is the exit (`sweptAll n A`). An item names its own bound
+(`inBounds n i fun h => …`) and a vector's item as the program does (`v[i]`). The item at the index stands behind the loop's own
 test `i < n`, so no proof splits the index into its values: at the entry (index `0`) and at the exit
 `swept` and `sweptAll` evaluate to the items' assertions.
 
@@ -974,7 +975,7 @@ loop, with the measure `n - i`.
 
 **A result flag** that only goes from true to false (`reset`'s `ok`) and on which the handled items'
 facts depend is a parameter of `A`. `swept_next` allows the handled items to weaken in the same step:
-its hypothesis `Weakens A A'` is `∀ i h, EUpd (A i h) (A' i h)`, closed by `Weakens.refl` where nothing
+its hypothesis `Weakens n A A'` is `∀ i < n, EUpd (A i) (A' i)`, closed by `Weakens.refl` where nothing
 changes and by a specification's lemma (`@[fsym]`) where the flag falls. The generator does not emit such an
 `A` yet: the retaining `reset` (`loop66`) also needs iterations with several paths.
 

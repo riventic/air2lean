@@ -280,15 +280,17 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let w := (← whnfR (← inferType idx)).appArg!
   let vecNames ← ghosts.mapM fun v => return (← v.fvarId!.getUserName).appendAfter "s"
   let vecTy (v : Expr) : MetaM Expr := do mkAppM ``Vector #[← mkAppM `Zig.ItemGhost #[← inferType v], mkNatLit n]
-  -- (`names`: the item names its bound itself, `inBounds`; else the bound is its argument)
-  let itemText (as fs : Array Expr) (names : Bool) : MetaM String :=
+  -- (the item names its bound itself, `inBounds`)
+  let itemText (as fs : Array Expr) : MetaM String :=
     withLocalDeclD `i (.const ``Nat []) fun i => do
     withLocalDeclD `h (← mkAppM ``LT.lt #[i, mkNatLit n]) fun h => do
     withLocalDeclsDND (← (ghosts.zip vecNames).mapM fun (v, n) => return (n, ← vecTy v)) fun vecs => do
       let at_ (v : Expr) (len : Nat) : MetaM Expr := do
         let hl ← if len == n then pure h else do
           mkAppM ``Nat.lt_of_lt_of_le #[h, ← mkDecideProof (← mkAppM ``LE.le #[mkNatLit n, mkNatLit len])]
-        mkAppM `Zig.itemOf #[v, i, hl]
+        let valid ← withLocalDeclD `xs (← inferType v) fun xs =>
+          withLocalDeclD `i (.const ``Nat []) fun i => do mkLambdaFVars #[xs, i] (← mkAppM ``LT.lt #[i, mkNatLit len])
+        mkAppOptM ``GetElem.getElem #[none, none, none, valid, none, v, i, hl]
       let vals ← reads.mapM fun it => return (it.x, ← at_ it.v it.len)
       let gs ← (ghosts.zip vecs).mapM fun (v, vec) => return (v, ← mkAppM `Zig.ItemGhost.val #[← at_ vec n])
       let num := mkApp2 (.const ``BitVec.toNat []) w idx
@@ -311,7 +313,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
       let facts ← fs.mapM clause
       let atoms := (if fs.isEmpty then #[] else #[s!"⟪{" ∧ ".intercalate facts.toList}⟫"]) ++ (← as.mapM text)
       let t := String.join exs.toList ++ if atoms.isEmpty then "FAssn.emp" else " ⋆ ".intercalate atoms.toList
-      return if names && used.any (mentions h ·) then s!"inBounds {n} i fun h =>\n  {t}" else t
+      return if used.any (mentions h ·) then s!"inBounds {n} i fun h =>\n  {t}" else t
   -- the text
   let mut binders := ""
   let mut tbinders := ""
@@ -366,16 +368,16 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let pins (at_ : String) := pinned.map fun f => s!"{at_}.{f} = s0.{f}"
   let conj (fs : Array String) := s!"⟪{" ∧\n      ".intercalate fs.toList}⟫"
   let inv := String.join hiddenText.toList ++ sep (#[conj (given ++ #[s!"s.{index}.toNat ≤ {n}"] ++ pins "s"),
-    s!"swept {itemFn "after"} {itemFn "before"} s.{index}.toNat"] ++ frameText)
+    s!"swept {n} {itemFn "after"} {itemFn "before"} s.{index}.toNat"] ++ frameText)
   let post := sep (#[conj (#[s!"r.1 = {← text e.res}", s!"r.2.{index}.toNat = {n}"] ++ pins "r.2"),
-    s!"sweptAll {itemFn "after"}"] ++ frameText)
+    s!"sweptAll {n} {itemFn "after"}"] ++ frameText)
   let unsaid := if changed.isEmpty then "" else
     s!"\nNothing is said of {", ".intercalate (changed.map (s!"`{·}`")).toList}, which an iteration changes."
   let handled := ", ".intercalate (p.rules.map fun (r, _) => s!"`{r.componentsRev.head!}`").toList
   let out := s!"/-- Item `i` of `{name}` before the loop handles it: what {handled} requires. -/\n\
-    def {name}.before {itemBinders}(i : Nat) : FAssn :=\n  {← itemText before inBefore true}\n\n\
+    def {name}.before {itemBinders}(i : Nat) : FAssn :=\n  {← itemText before inBefore}\n\n\
     /-- Item `i` of `{name}` once the loop has handled it: what {handled} leaves. -/\n\
-    def {name}.after {itemBinders}(i : Nat) (h : i < {n}) : FAssn :=\n  {← itemText after #[] false}\n\n\
+    def {name}.after {itemBinders}(i : Nat) : FAssn :=\n  {← itemText after #[]}\n\n\
     /-- The invariant of `{name}`, a loop over {n} items: `{name}.after` of the ones below `{index}`,\n\
     `{name}.before` of the others. `s0` holds the locals at loop entry.{unsaid} -/\n\
     @[fsym_inv] def {name}.inv {binders}(s0 s : {loc}) : FAssn :=\n  {inv}\n\n\
