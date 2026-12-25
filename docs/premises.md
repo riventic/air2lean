@@ -453,9 +453,9 @@ declaration that takes hypotheses from section variables is refused.
 
 - Kind: environment.
 - Statement: `Thread.detach` (STD-03) consumes the handle (THR-02) without a
-  happens-before edge; the thread runs on, and `main`'s end ends the run as the process exit
-  does, whatever detached threads still run: no detached thread takes a turn after `main`'s
-  end, so its accesses after that point are not explored. A later join or detach of the handle is
+  happens-before edge; the thread runs on. After `main`'s end detached threads may take any number
+  of turns before the process exits; an error in such a turn is an error of the run. The run's
+  result is `main`'s value and the memory at `main`'s end. A later join or detach of the handle is
   `.illegal`. A strict-safety proof may order joins by a protocol rank (`Proto.rank`), which may
   read the ghost state and the memory, instead of by thread ids.
 - Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `Thread.detach`.

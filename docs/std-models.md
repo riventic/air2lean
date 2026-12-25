@@ -669,7 +669,8 @@ bound, and the mutants of the model that they kill. `Handles/Witness.lean` runs 
 handle, and `Proofs/Models/Detach/Transfer.lean` proves a join of a moved handle for every schedule and
 fuel. By the rules of step 2, `Handles/Moved.lean` proves the three translated moves, the handle in a
 global included, and `Detached/Rights.lean` a detached worker, each for every placement, schedule and
-fuel; both show the walks that the rules reject. The run after `main`'s end (step 3) is not implemented.
+fuel; both show the walks that the rules reject. For the run after `main`'s end, `Runtime.lean` runs a
+detached thread that reads a frame which `main`'s end freed (`freed_at_end_illegal`).
 
 ## Spurious wakeups and cancelation
 
