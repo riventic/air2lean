@@ -122,7 +122,9 @@ theorem Mem.ofGlobalsTls_eq (σ : Placement) (gs : List (Array Byte × Nat × Bl
     ∀ inits, Mem.ofGlobalsTls σ gs inits = (Mem.ofGlobals σ gs).setTls 0 (Mem.mainIds inits)
   | [] => by
     have h := Mem.ofGlobals_threads σ gs
-    unfold Mem.ofGlobalsTls Mem.setTls
+    rw [show Mem.mainIds [] = #[] by simp [Mem.mainIds]]
+    show Mem.ofGlobals σ gs = _
+    unfold Mem.setTls
     generalize Mem.ofGlobals σ gs = m at h ⊢
     cases m; subst h; rfl
   | _ :: _ => rfl

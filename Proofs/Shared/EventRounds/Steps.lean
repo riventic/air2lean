@@ -711,17 +711,17 @@ theorem wp_join1 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     have e1 : upd (fun u => (G₁ u).2) 0 { ph := .jn } 1 = (G₁ 1).2 := upd_ne _ _ (by decide)
     have e2 : upd (fun u => (G₁ u).2) 0 { ph := .jn } 2 = (G₁ 2).2 := upd_ne _ _ (by decide)
     refine ⟨?_, by rw [upd_self]; rfl, fun u hu3 => ?_, .inr (.inr ⟨?_, ?_, ?_, ?_, ?_, ?_⟩)⟩
-    · rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, if_neg (by decide)]
+    · rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, ite_eq_right (by decide)]
       exact h00
     · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn u hu3
     · rw [hth, Array.size_set!, hs3]
     · rw [upd_self]; rfl
     · rw [e1]; exact ht1
     · rw [e2]; exact ht2
-    · rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, if_pos rfl,
-        if_pos (by rw [hs3]; decide), upd_self, e1]
+    · rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, ite_eq_left rfl,
+        ite_eq_left (by rw [hs3]; decide), upd_self, e1]
       rfl
-    · rw [e2, hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, if_neg (by decide)]
+    · rw [e2, hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds, ite_eq_right (by decide)]
       exact hr2
   have hfc := hu.facts
   have hU := hu.place (t := 0) (g := gO (rsum rM (L.own G₁ m₁ 1)) { ph := .jn }) (m' := m')
@@ -764,9 +764,9 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     rw [hsz] at hi
     rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
     rcases lt3 hi with rfl | rfl | rfl
-    · rw [if_neg (by decide)]; exact ⟨_, h00⟩
-    · rw [if_neg (by decide)]; exact ⟨_, hr1⟩
-    · rw [if_pos rfl, if_pos (by rw [hs3]; decide)]; exact ⟨_, rfl⟩
+    · rw [ite_eq_right (by decide)]; exact ⟨_, h00⟩
+    · rw [ite_eq_right (by decide)]; exact ⟨_, hr1⟩
+    · rw [ite_eq_left rfl, ite_eq_left (by rw [hs3]; decide)]; exact ⟨_, rfl⟩
   refine h k G₁ m' hk (by rw [hm']; exact hu.blk) (fun b k' => freeRaces_of_joined ?_
     fun u hu' => let ⟨_, h⟩ := hall u hu'; .inr ⟨_, h, hcur.symm, rfl, rfl⟩) fun r hr _ => ?_
   · rw [hm']; show (m₁.clocks.set! 0 _).size = (m₁.threads.set! 2 _).size
