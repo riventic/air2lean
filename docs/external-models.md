@@ -192,6 +192,10 @@ program, a signature with a `usize` or a pointer of another size (the diagnostic
 parameter), another value of the field, a std OS primitive on a 32-bit target, and a semantic
 dependency on a std model that is stated for 64 bits only.
 
+The translator does not check that a family uses its argument. `fun _ => c` over a 64-bit contract
+`c` with only pointer parameters is accepted, and the row then claims that contract at 32 bits. As
+for every row, the author answers for what the contract says about the target.
+
 `tests/roadmap/registry-width` binds an extern function of a pointer and a length, and a function
 that takes a slice, on wasm32-freestanding and x86_64-linux for all four Zig versions: one model
 file, one proof text by `fsym`.

@@ -294,7 +294,9 @@ stated contract:
   the target's linker resolves, not of an import that the host supplies when it instantiates the
   module: no premise covers one yet. T05 ([research/T05.md](research/T05.md)) relates kernels
   without I/O only.
-- **The operating system.** Beyond ENV-03's five Linux primitives and the `OS*` rows of [Premises](#premises), no correspondence is claimed. That excludes `pwritev`/`preadv`, `openat`, libc (macOS `std.c`), Windows, errno values
+- **The operating system.** Beyond ENV-03's five Linux primitives and the `OS*` rows of
+  [Premises](#premises), no correspondence is claimed. That excludes `pwritev`/`preadv`, `openat`,
+  libc (macOS `std.c`), Windows, errno values
   outside the six modelled ones, signals/`EINTR`, blocking or non-blocking modes, descriptor
   reuse after close, durability, and what OS clocks do beyond OSK-01 (suspend behavior, resolution,
   the CPU clocks, the wall clock's epoch). These premises are assumed, not verified against a kernel.
