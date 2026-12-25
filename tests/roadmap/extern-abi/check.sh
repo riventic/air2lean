@@ -14,7 +14,7 @@
 # that export sentinel values; expected-fnptr.txt).
 # mutations.py: translations with one conversion dropped or one call misdirected; each is rejected.
 # test_cli.py checks the conversions and the pairs left rejected (air-reject: rejected.c;
-# air-fnptr-reject: fnptr_reject.zig). exports.lock.json pins the AIR (scripts/fixture-exports.py).
+# air-fnptr-reject: fnptr_reject.zig; air-fnptr-names: fnptr_names.zig). exports.lock.json pins the AIR (scripts/fixture-exports.py).
 # `--native` runs native.zig, order_native.zig and fnptr_native.zig with a stock Zig 0.17.1
 # (AIR2LEAN_ZIG_NATIVE) on x86_64-linux, `--native-fnptr` only fnptr_native.zig (any Zig version) on
 # an aarch64-macos host and on wasm32-wasi under Node.

@@ -75,6 +75,7 @@ PY
 programs=(
   "lists|Lists|Lists.Open|Proofs/Lists/Open.lean|lists.|$here/air/{v}/lists|$here/registry-alloc.json|--allocator-model translated"
   "mix|Mix|Interfaces.Mix|$here/Interfaces/Mix.lean|mix.|$here/air/{v}/mix|$here/registry-alloc.json|--allocator-model translated"
+  "pair|Pair|Interfaces.Pair|$here/Interfaces/Pair.lean|pair.|$here/air/{v}/pair|$here/registry-alloc.json|--allocator-model translated"
   "rnd|Rnd|Interfaces.Rnd|$here/Interfaces/Rnd.lean|rnd.|$here/air/{v}/rnd|$here/registry-random.json|"
   "callbacks|Callbacks|Interfaces.Callbacks|$here/Interfaces/Callbacks.lean|callbacks.|tests/roadmap/callbacks/air/{v}|$work/registry-callbacks-{v}.json|"
   "sentinel|Sentinel|Interfaces.Sentinel|$here/Interfaces/Sentinel.lean|source.|$here/air/{v}/sentinel|$here/registry-alloc.json|--allocator-model translated"
@@ -129,7 +130,7 @@ PY
 # (RawSpec) refutes, on every version, RawSpec's statements without one precondition of the
 # contract (M04). GrowNeg refutes GrowSpec's statements over Zig 0.15.2 and 0.14.1, whose std hands
 # the vtable `len * sz` bytes of the `(len + 1) * sz`-byte grant (`mem.sliceAsBytes`).
-common_specs=(SentinelSpec WideSpec KindsSpec KindsIntSpec ScalarsSpec RawSpec)
+common_specs=(SentinelSpec WideSpec KindsSpec KindsIntSpec ScalarsSpec RawSpec PairSpec)
 specs_0171=(MixSpec RndSpec CallbacksSpec KindsPadExtSpec GrowSpec)
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   src=$work/$version

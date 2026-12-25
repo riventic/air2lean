@@ -2130,5 +2130,53 @@
    "abi_size": 2,
    "abi_align": 2
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 9,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 27,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 28,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 25,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 26
+  },
+  {
+   "ty": 35,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

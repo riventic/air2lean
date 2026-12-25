@@ -1,0 +1,905 @@
+{
+ "schema": 12,
+ "zig_version": "0.16.0",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-freestanding-none",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.16.0",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "atomics",
+   "bulk_memory_opt",
+   "call_indirect_overlong",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "mem.Allocator.alloc__anon_1688",
+ "module": "std",
+ "src": {
+  "file": "mem/Allocator.zig",
+  "module": "std",
+  "decl_line": 197
+ },
+ "instance_key": "9d65d080a5ef59d3c17bc3cc5ce0414cbca26ef13f5a094ea557dfa831a56fb8",
+ "params": [
+  0,
+  1
+ ],
+ "noalias": [],
+ "ret": 2,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 2
+  },
+  {
+   "id": 2,
+   "tag": "alloc",
+   "ty": 3
+  },
+  {
+   "id": 3,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "bitcast",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 41
+  },
+  {
+   "id": 6,
+   "tag": "load",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 4
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "ret_addr",
+   "ty": 1
+  },
+  {
+   "id": 8,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 41
+  },
+  {
+   "id": 9,
+   "tag": "dbg_inline_block",
+   "ty": 6,
+   "src": {
+    "file": "mem/Allocator.zig",
+    "module": "std",
+    "decl_line": 265
+   },
+   "body": [
+    {
+     "id": 10,
+     "tag": "dbg_arg_inline",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 6
+      }
+     ],
+     "name": "self"
+    },
+    {
+     "id": 11,
+     "tag": "dbg_arg_inline",
+     "ty": 4,
+     "args": [
+      {
+       "ty": 7,
+       "null": true
+      }
+     ],
+     "name": "alignment"
+    },
+    {
+     "id": 12,
+     "tag": "dbg_arg_inline",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 1
+      }
+     ],
+     "name": "n"
+    },
+    {
+     "id": 13,
+     "tag": "dbg_arg_inline",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 7
+      }
+     ],
+     "name": "return_address"
+    },
+    {
+     "id": 14,
+     "tag": "alloc",
+     "ty": 3
+    },
+    {
+     "id": 15,
+     "tag": "store_safe",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 14
+      },
+      {
+       "inst": 6
+      }
+     ]
+    },
+    {
+     "id": 16,
+     "tag": "bitcast",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 14
+      }
+     ]
+    },
+    {
+     "id": 17,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 9,
+     "column": 5
+    },
+    {
+     "id": 23,
+     "tag": "dbg_var_val",
+     "ty": 4,
+     "args": [
+      {
+       "ty": 8,
+       "enum": "2"
+      }
+     ],
+     "name": "a"
+    },
+    {
+     "id": 24,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 10,
+     "column": 89
+    },
+    {
+     "id": 26,
+     "tag": "load",
+     "ty": 0,
+     "args": [
+      {
+       "inst": 16
+      }
+     ]
+    },
+    {
+     "id": 30,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 10,
+     "column": 89
+    },
+    {
+     "id": 31,
+     "tag": "call",
+     "ty": 9,
+     "callee": {
+      "ty": 10,
+      "func": "mem.Allocator.allocWithSizeAndAlignment__anon_1777",
+      "module": "std",
+      "instance_key": "a808c5039cf309c946fbbdb7b08ee2cc8dde6d96d22aea090256b0a397e1a37b",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 26
+      },
+      {
+       "inst": 1
+      },
+      {
+       "inst": 7
+      }
+     ]
+    },
+    {
+     "id": 36,
+     "tag": "try",
+     "ty": 11,
+     "args": [
+      {
+       "inst": 31
+      }
+     ],
+     "body": [
+      {
+       "id": 32,
+       "tag": "unwrap_errunion_err",
+       "ty": 12,
+       "args": [
+        {
+         "inst": 31
+        }
+       ]
+      },
+      {
+       "id": 33,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 10,
+       "column": 55
+      },
+      {
+       "id": 34,
+       "tag": "wrap_errunion_err",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 32
+        }
+       ]
+      },
+      {
+       "id": 35,
+       "tag": "br",
+       "ty": 13,
+       "target": 9,
+       "args": [
+        {
+         "inst": 34
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "id": 37,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 10,
+     "column": 46
+    },
+    {
+     "id": 38,
+     "tag": "bitcast",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 36
+      }
+     ]
+    },
+    {
+     "id": 39,
+     "tag": "alloc",
+     "ty": 15
+    },
+    {
+     "id": 40,
+     "tag": "store_safe",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 39
+      },
+      {
+       "inst": 38
+      }
+     ]
+    },
+    {
+     "id": 41,
+     "tag": "bitcast",
+     "ty": 16,
+     "args": [
+      {
+       "inst": 39
+      }
+     ]
+    },
+    {
+     "id": 42,
+     "tag": "dbg_var_val",
+     "ty": 4,
+     "args": [
+      {
+       "inst": 38
+      }
+     ],
+     "name": "ptr"
+    },
+    {
+     "id": 43,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 11,
+     "column": 15
+    },
+    {
+     "id": 44,
+     "tag": "load",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 41
+      }
+     ]
+    },
+    {
+     "id": 45,
+     "tag": "ptr_add",
+     "ty": 14,
+     "args": [
+      {
+       "inst": 44
+      },
+      {
+       "ty": 1,
+       "val": "0"
+      }
+     ]
+    },
+    {
+     "id": 46,
+     "tag": "sub",
+     "ty": 1,
+     "args": [
+      {
+       "inst": 1
+      },
+      {
+       "ty": 1,
+       "val": "0"
+      }
+     ]
+    },
+    {
+     "id": 47,
+     "tag": "slice",
+     "ty": 17,
+     "args": [
+      {
+       "inst": 45
+      },
+      {
+       "inst": 46
+      }
+     ]
+    },
+    {
+     "id": 48,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 11,
+     "column": 5
+    },
+    {
+     "id": 49,
+     "tag": "wrap_errunion_payload",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 47
+      }
+     ]
+    },
+    {
+     "id": 50,
+     "tag": "br",
+     "ty": 13,
+     "target": 9,
+     "args": [
+      {
+       "inst": 49
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 51,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 52,
+   "tag": "bitcast",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 9
+    }
+   ]
+  },
+  {
+   "id": 53,
+   "tag": "ret_safe",
+   "ty": 13,
+   "args": [
+    {
+     "inst": 52
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "struct",
+   "name": "mem.Allocator",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "ptr",
+     "ty": 18,
+     "offset": 0
+    },
+    {
+     "name": "vtable",
+     "ty": 19,
+     "offset": 4
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "error_union",
+   "error": 12,
+   "payload": 20,
+   "abi_size": 12,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 0,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "error_union",
+   "error": 12,
+   "payload": 17,
+   "abi_size": 12,
+   "abi_align": 4
+  },
+  {
+   "k": "optional",
+   "child": 8,
+   "abi_size": 2,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "mem.Alignment",
+   "module": "std",
+   "tag": 21,
+   "exhaustive": false,
+   "fields": [
+    {
+     "name": "1",
+     "value": "0"
+    },
+    {
+     "name": "2",
+     "value": "1"
+    },
+    {
+     "name": "4",
+     "value": "2"
+    },
+    {
+     "name": "8",
+     "value": "3"
+    },
+    {
+     "name": "16",
+     "value": "4"
+    },
+    {
+     "name": "32",
+     "value": "5"
+    },
+    {
+     "name": "64",
+     "value": "6"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "error_union",
+   "error": 12,
+   "payload": 11,
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "fn (mem.Allocator, usize, usize) error{OutOfMemory}![*]align(4) u8"
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": false,
+   "child": 22,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "OutOfMemory"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": false,
+   "child": 23,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 14,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 14,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": false,
+   "child": 23,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 24,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 25,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": false,
+   "child": 23,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 5,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "anyopaque"
+  },
+  {
+   "k": "struct",
+   "name": "mem.Allocator.VTable",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "alloc",
+     "ty": 26,
+     "offset": 0
+    },
+    {
+     "name": "resize",
+     "ty": 27,
+     "offset": 4
+    },
+    {
+     "name": "remap",
+     "ty": 28,
+     "offset": 8
+    },
+    {
+     "name": "free",
+     "ty": 29,
+     "offset": 12
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 30,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 31,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 32,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 33,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, []u8, mem.Alignment, usize, usize) bool"
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, []u8, mem.Alignment, usize, usize) ?[*]u8"
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, []u8, mem.Alignment, usize) void"
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 10,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 30,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 31,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 32,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 33,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

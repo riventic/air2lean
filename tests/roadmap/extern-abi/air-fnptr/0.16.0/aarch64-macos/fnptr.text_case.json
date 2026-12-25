@@ -571,6 +571,56 @@
    "sentinel": false,
    "abi_size": 8,
    "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": true,
+   "child": 4,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": true,
+   "sentinel_byte": "0",
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 10,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 5,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 9,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  },
+  {
+   "ty": 11,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 13,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
   }
  ]
 }

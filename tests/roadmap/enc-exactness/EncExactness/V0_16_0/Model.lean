@@ -50,12 +50,16 @@ version: native ReleaseSafe code of 0.14.1 to 0.16.0 reads the byte `0xaa` as th
 theorem boolOfBitStore_unspecified : result (boolOfBitStore false) = some (.error .unspecified) := by
   decide +kernel
 
-/-- An allocator's `vtable` word read as a `u64` is no value at every version: the model has no
-address there (`Byte.handle`, `docs/architecture-audit/model-handle-bytes.md`). Before the fix it
-read 0, where native code reads the address. -/
-theorem allocatorWord_unspecified :
-    ((Opaque.allocatorWord {}).run (Opaque.mem0 .fresh)).run.map (·.map Prod.fst) =
-      some (.error .unspecified) := by
+/-- A memory that holds a vtable (block 0), and an allocator with it and a context pointer. -/
+def vtableMem : Mem := Mem.ofGlobals .fresh [(Array.replicate 32 (.int 0), 8, .constGlobal)]
+def allocator : Opaque.mem_Allocator := ⟨⟨some 0, 8⟩, ⟨some 0, 0⟩⟩
+
+/-- The `vtable` word of an allocator read as a `u64` is the vtable's address at every version, as
+in native code: the allocator is the translated struct of two pointers. (A model handle in its
+place has no address, and the read no value: `docs/architecture-audit/model-handle-bytes.md`.) -/
+theorem allocatorWord_address :
+    ((Opaque.allocatorWord allocator).run vtableMem).run.map (·.map Prod.fst) =
+      vtableMem.blocks[0]?.map fun vtable => .ok (BitVec.ofInt 64 vtable.addr) := by
   decide +kernel
 
 /-- A case of `union_padding.zig`: a function with a memory effect, or a pure one where the
@@ -113,9 +117,8 @@ def main : IO Unit := do
   line "boolRoundTrip" (result (boolRoundTrip true))
   line "boolOfAtomicBool" (cresult (boolOfAtomicBool true))
   line "boolOfBitStore" (result (boolOfBitStore false))
-  -- Native prints whether the word is 0 (an address otherwise varies with the build); the model
-  -- once printed 0x1 here.
-  let w := ((Opaque.allocatorWord {}).run (Opaque.mem0 .fresh)).run.map (·.map Prod.fst)
+  -- Native prints whether the word is 0 (an address otherwise varies with the build).
+  let w := ((Opaque.allocatorWord allocator).run vtableMem).run.map (·.map Prod.fst)
   line "allocatorWordIsZero" (w.map (·.map fun v => (if v = 0 then 1 else 0 : BitVec 8)))
   line "signedThenUnsigned7" (RunUnion.go (UnionPadding.signedThenUnsigned7 (-1)))
   line "signedThenUnsigned8" (RunUnion.go (UnionPadding.signedThenUnsigned8 (-1)))

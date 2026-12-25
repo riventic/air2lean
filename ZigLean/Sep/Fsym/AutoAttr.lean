@@ -1,4 +1,5 @@
-import Lean
+import Lean.Elab.Command
+import Lean.Meta.Tactic.Simp.RegisterCommand
 
 /-!
 # Registries of the full-state symbolic executor (`fsym`, `docs/proof-automation.md`)

@@ -816,5 +816,26 @@
    "abi_size": 2,
    "abi_align": 1
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 10,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 9,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 9,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
+  }
  ]
 }

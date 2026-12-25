@@ -1,0 +1,35 @@
+[
+ {
+  "name": "queue-gen-pop-no-move",
+  "inv": "tests/roadmap/queue-adt/QueueAdt/Inv.lean",
+  "item": "Shift_pop.loop22",
+  "def": "Shift_pop.loop22",
+  "old": "          let _i54 ← Zig.store (α := BitVec 16) 2 i42 i53\n",
+  "new": "",
+  "none": "item accesses outside the item-move family (one load and one store)"
+ },
+ {
+  "name": "queue-gen-pop-moves-from-the-third",
+  "inv": "tests/roadmap/queue-adt/QueueAdt/Inv.lean",
+  "item": "Shift_pop.loop22",
+  "def": "Shift_pop",
+  "old": "{ s with i := (1 : BitVec 64) }",
+  "new": "{ s with i := (2 : BitVec 64) }",
+  "proof": "tests/roadmap/queue-adt/QueueAdt/Shift.lean",
+  "in": [
+   "pop_spec"
+  ]
+ },
+ {
+  "name": "queue-gen-pop-length-kept",
+  "inv": "tests/roadmap/queue-adt/QueueAdt/Inv.lean",
+  "item": "Shift_pop.loop22",
+  "def": "Shift_pop",
+  "old": "          let _i64 ← Zig.store (α := BitVec 64) 8 i61 i63\n",
+  "new": "",
+  "proof": "tests/roadmap/queue-adt/QueueAdt/Shift.lean",
+  "in": [
+   "pop_spec"
+  ]
+ }
+]

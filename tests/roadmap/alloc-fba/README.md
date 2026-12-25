@@ -24,6 +24,8 @@ is modelled by hand.
 | `AllocFba/Eval.lean` | `#guard`s: the translated functions evaluate to `expected.txt` from `mem0` |
 | `AllocFba/Wrappers.lean` | the generated `std.mem.Allocator` wrappers over `FAllocSpec`, for every allocator invariant (`fsym` walks their code; no `Wrap.*`); a wrapper that may push a result slot owns the stack token and room for it, one bound for every Zig version (`stackCharge 24 8`, `create`: `stackCharge 16 8`) |
 | `mutant.sh` | an `alloc` that does not advance `end_index` fails the `FBA.fallocSpec` proof, as do four other mutants of the entries and wrappers (their module's proof) and four wrong invariants in `Inv.lean` (`Full.lean`); the same mutation of the 0.17.1 wasm32 translation fails its `Eval.lean` |
+| `permuted/`, `air/permuted/` | the same client over 0.17.1's allocator with its two fields swapped, and its AIR ("Every Zig version") |
+| `program-mutants.json` | seven wrong entries; the generator, run again on each, finds no invariant that its walks prove (`tests/roadmap/loop-tactics/invgen_program_mutants.py`) |
 | `native.zig`, `expected.txt` | the native run with a stock Zig of any supported version (the same output), on x86_64/aarch64 and on wasm32-wasi under Node (`check.sh` with `AIR2LEAN_NATIVE_ZIG`; with 0.14.1 over `client-0.14.1/client.zig`) |
 
 The Lean files are the library `AllocFba` of the proof-fixture package
@@ -54,7 +56,10 @@ satisfies `Res` (`FTotalTriple.run_init_stack_claims`). The `mem0` run is checke
 One proof text holds over every version's translation: `check.sh` builds and audits the
 library over 0.17.1's (the retained one) and again over 0.16.0's, 0.15.2's and 0.14.1's, each in a
 check tree. The allocator's entries (`heap_FixedBufferAllocator_*`) translate to the same code
-from every version, and `check.sh` generates the invariant again from each (no hand edit). The
+from every version, and `check.sh` generates the invariant again from each (no hand edit). It does
+the same for `permuted/`, 0.17.1's allocator with its two fields swapped and nothing else changed
+(`permuted/same.py`): `buffer` is at offset 0 and `end_index` at 16, and the statements, which name
+the fields, hold unchanged. The
 `std.mem.Allocator` wrappers differ: 0.17.1's `alloc`,
 `reallocAdvanced`, `allocSentinel` and `create` keep their result in a stack slot. Their contracts
 own the stack room for it (one statement for every version, engine ledger row

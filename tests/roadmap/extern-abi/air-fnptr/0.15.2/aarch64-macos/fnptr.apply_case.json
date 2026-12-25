@@ -673,6 +673,20 @@
    "bits": 8,
    "abi_size": 1,
    "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 10,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
   }
  ],
  "projections": [
@@ -681,6 +695,41 @@
    "off": 1,
    "path": [],
    "tail": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 5,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  },
+  {
+   "ty": 8,
+   "cc": "aarch64_aapcs_darwin",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 11,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
   }
  ]
 }

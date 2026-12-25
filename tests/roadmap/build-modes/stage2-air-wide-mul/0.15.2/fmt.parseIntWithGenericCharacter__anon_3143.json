@@ -1367,5 +1367,19 @@
    "abi_size": 16,
    "abi_align": 16
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 10,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 12,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

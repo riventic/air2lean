@@ -27,6 +27,16 @@ rejects every `*_optimized` tag today. Untrusted by design, like every file unde
   A sum of eight ones, stored, loaded and added to `2^53`: adding the ones to `2^53` one by one gives
   `2^53` natively, which no pick of the stored value explains (`split_region`), although it is permitted
   for the whole region (`whole_region`).
+* **E4 (nor at a strict operation).** LLVM folds a flagged operation with an unflagged operand if only
+  the root has the flag, so the result of a strict operation is no leaf that native code respects
+  (`strict_operand`, `strict_sqrt_operand`).
+* **E5 (a quotient is an estimate).** Statements about flagged quotients, conversions and reductions that look
+  safe and are false: one rounding per quotient (`quotient_estimate`), a finite strict result as premise
+  (`quotient_range`, `quotient_merge`, `quotient_cancels`), the integer of an exact quotient
+  (`quotient_trunc`, `to_int_either`), the order of the lanes (`reduce_order`).
+* **E6 (a flagged compare chooses between equal values).** LLVM takes `nsz` from the compare for a select, so
+  the program may go on with the zero of the other sign (`select_other_zero`), also when both compared zeros
+  have the same sign (`select_same_sign`). The model is `.illegal` for a compare of two possible zeros.
 -/
 
 namespace Zig.F03Audit
@@ -187,5 +197,128 @@ theorem split_region (r : Float .f64) (h : (ones (.leaf one) 7).Permitted r) :
   have k3 : 0 ≤ η * (q + B) := Rat.mul_nonneg (by grind) (by grind)
   have k4 := Rat.mul_le_mul_of_nonneg_right hu' k3
   grind
+
+/-! ## E4 -/
+
+/-- `(x * 0.1) * 0.7` with a **strict** first product and a flagged second one. The strict result
+enters the region as a leaf; natively the two are one product `x * 0.06999999999999999`
+(`tests/roadmap/fast-math`, case `strict_mul`), and its result is outside the envelope of the leaf. -/
+theorem strict_operand :
+    let x := f64 0x3fd804e45d4fb8c5
+    let t := Float.mul x (f64 0x3fb999999999999a)
+    let e : FExpr .f64 := .mul (.leaf t) (.leaf (f64 0x3fe6666666666666))
+    e.Fits ∧ Float.mul x (f64 0x3fb1eb851eb851eb) = f64 0x3f9ae6c254075e4c ∧
+      ¬ e.Permitted (f64 0x3f9ae6c254075e4c) := by
+  decide +kernel
+
+/-- `s * s` for the strict `s = @sqrt(x)` is natively `x` (case `strict_sqrt`), two units off the
+square of the rounded root. -/
+theorem strict_sqrt_operand :
+    let x := f64 0x3ff0000000000001
+    let e : FExpr .f64 := .mul (.leaf (Float.sqrt x)) (.leaf (Float.sqrt x))
+    e.Fits ∧ e.eval = one ∧ ¬ e.Permitted x := by
+  decide +kernel
+
+/-! ## E5: quotients -/
+
+/-- An f32 from its bits. -/
+def f32 (bits : Nat) : Float .f32 := Float.ofBits (BitVec.ofNat 32 bits)
+
+/-- **One flagged f32 quotient is not one rounding, nor four.** For `x / y` an estimate `e` of `1 / y` within
+`rcpps`'s bound and LLVM's Newton step give `w`, more than four roundings off. The model's five permit it. -/
+theorem quotient_estimate :
+    let x := f32 0x3f814706
+    let y := f32 0x3f810e40
+    let e := f32 0x3f7dd01f
+    let q₀ := x.mul e
+    let w := q₀.add (e.mul (x.sub (y.mul q₀)))
+    let q := FExpr.leafVal x * (FExpr.leafVal y)⁻¹
+    let u := FloatFmt.unitRoundoff .f32
+    (FExpr.leafVal e * FExpr.leafVal y - 1).abs ≤ 3 / 8192 ∧ w = f32 0x3f80384d ∧
+      ¬ (FExpr.leafVal w - q).abs ≤ ((1 + u) ^ 4 - 1) * q ∧ (FExpr.div (.leaf x) (.leaf y)).Permitted w := by
+  decide +kernel
+
+/-- **A finite strict quotient is no reason to accept a flagged one.** On x86_64, for `x = 2^127` and
+`y = 1.5·2^126` the reciprocal is subnormal, `rcpps` gives 0 and the vector quotient is 0, not `4/3`; for
+`y = 2^-127` the estimate is infinite and the quotient NaN (`tests/roadmap/fast-math`, case `f32x4_div`). -/
+theorem quotient_range :
+    ((f32 0x7f000000).div (f32 0x7ec00000)).isFinite = true ∧
+      ¬ (FExpr.div (.leaf (f32 0x7f000000)) (.leaf (f32 0x7ec00000))).Fits ∧
+      ((f32 0x3f800000).div (f32 0x00400000)).isFinite = true ∧
+      ¬ (FExpr.div (.leaf (f32 0x3f800000)) (.leaf (f32 0x00400000))).Fits := by
+  decide +kernel
+
+/-- **Divisors are multiplied first**: `x / y / z` is `2^-200` as written, but `y·z` overflows and
+`x / (y·z)` is 0. -/
+theorem quotient_merge :
+    let x := z                       -- 2^1000
+    let y := f64 (1623 * 2 ^ 52)     -- 2^600
+    ((x.div y).div y).toRat? = some ((2 : Rat) ^ (-200 : Int)) ∧ x.div (y.mul y) = f64 0 ∧
+      ¬ (FExpr.div (.div (.leaf x) (.leaf y)) (.leaf y)).Fits := by
+  decide +kernel
+
+/-- **A divisor may cancel**: `1 / ((1 + 2^-53) - 1)` is infinite as written, `2^53` exactly. A bound on the
+leaves is no premise for it; `Conditioned` rejects it. -/
+theorem quotient_cancels :
+    let t := f64 (970 * 2 ^ 52)      -- 2^-53
+    let d : FExpr .f64 := .sub (.add (.leaf one) (.leaf t)) (.leaf one)
+    d.Fits ∧ d.real = (2 : Rat) ^ (-53 : Int) ∧ (one.div d.eval).isInf = true ∧
+      ¬ (FExpr.div (.leaf one) d).Fits := by
+  decide +kernel
+
+/-- **An exact quotient stays an estimate**: `x / 49` for `x = 49` is natively `x·(1 / 49)`, just below 1, and
+truncates to 0. So `@divTrunc(49, 49) = 1` is no theorem about flagged code. -/
+theorem quotient_trunc :
+    let x := f64 0x4048800000000000
+    let r := x.mul (one.div x)
+    r = f64 0x3fefffffffffffff ∧ (FExpr.div (.leaf x) (.leaf x)).Fits ∧
+      (FExpr.div (.leaf x) (.leaf x)).Permitted r ∧ r.trunc = f64 0 ∧ (x.div x).trunc = one := by
+  decide +kernel
+
+/-- **`@intFromFloat` may see either neighbour**: `(0.1 + 0.7)·10` is just below 8 as written and 8 after
+distribution. Both are permitted, so the integer is 7 or 8. -/
+theorem to_int_either :
+    let e : FExpr .f64 := .mul (.add (.leaf (f64 0x3fb999999999999a)) (.leaf (f64 0x3fe6666666666666)))
+      (.leaf (f64 0x4024000000000000))
+    e.Fits ∧ e.eval = f64 0x401fffffffffffff ∧ e.Permitted e.eval ∧ e.Permitted (f64 0x4020000000000000) ∧
+      e.eval.truncated = 7 ∧ (f64 0x4020000000000000).truncated = 8 := by
+  decide +kernel
+
+/-- **The order of a sum of lanes is free**: `2^53 + 1 + 1 + 1` lane by lane is `2^53`, in pairs it is
+`2^53 + 2`. Neither is the exact value, both are permitted. -/
+theorem reduce_order :
+    let e : FExpr .f64 := [one, one, one].foldl (fun s x => .add s (.leaf x)) (.leaf big)
+    let r := (big.add one).add (one.add one)
+    e.Fits ∧ e.eval = big ∧ e.Permitted big ∧ r ≠ big ∧ e.Permitted r := by
+  decide +kernel
+
+/-! ## E6 -/
+
+def pz : Float .f64 := f64 0
+def nz : Float .f64 := f64 0x8000000000000000
+
+/-- `if (x < y) x else y` for `x = -0.0`, `y = +0.0`: every use of the operands compares as not less, so the
+program selects `+0.0`. Native code on aarch64 (a minimum instruction) returns `-0.0`. -/
+theorem select_other_zero {s t : Float .f64} (hs : (FExpr.leaf nz).Permitted s) (ht : (FExpr.leaf pz).Permitted t) :
+    s.lt t = false ∧ nz ≠ pz := by
+  refine ⟨?_, by decide +kernel⟩
+  have h1 := hs.of_leaf (q := 0) (by decide +kernel)
+  have h2 := ht.of_leaf (q := 0) (by decide +kernel)
+  rw [lt_of_toRat h1 h2]
+  decide
+
+/-- `if (x > 0) x else -0.0` for `x = +0.0` compares two zeros of one sign, and Zig 0.14.1 and 0.15.2 return
+`+0.0` for the selected `-0.0`. So a guard against zeros of different sign is not enough. -/
+theorem select_same_sign : pz.gt pz = false ∧ nz ≠ pz := by decide +kernel
+
+/-- Answered: a compare of two zeros is `.illegal`, whatever their signs and the oracle. -/
+theorem select_illegal (op : Float .f64 → Float .f64 → Bool) (m : Mem) :
+    ∀ x ∈ [pz, nz], ∀ y ∈ [pz, nz], (Float.fastCmp op (.leaf x) (.leaf y)).run m = throw .illegal := by
+  have h : ∀ x ∈ [pz, nz], (FExpr.leaf x).Fits ∧ (FExpr.leaf x).real.abs ≤ (FExpr.leaf x).err := by
+    decide +kernel
+  intro x hx y hy
+  unfold Float.fastCmp
+  rw [Float.fastFit_ok (h x hx).1, Float.fastFit_ok (h y hy).1]
+  exact congrArg (StateT.run · m) (ite_eq_left (⟨(h x hx).2, (h y hy).2⟩ : (FExpr.leaf x).BothZero (.leaf y)))
 
 end Zig.F03Audit

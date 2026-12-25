@@ -156,5 +156,13 @@
    "name": "opaque_ptrs.Typed(u32)",
    "module": "root"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 3,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

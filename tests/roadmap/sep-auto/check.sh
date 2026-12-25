@@ -17,7 +17,8 @@
 # (Threads; EnvHostThread: host requests with the claim of their buffer, and the closes of the host's files) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
 # as their fields (Structs: a derived layout's `LawfulEnc`, split and join, padding, fail-closed
 # cases) and a struct's fields as a specification names them (StructAtoms: `ptsFields` at two layouts
-# of one struct, lists over such nodes, alignments, grants with and without padding; another layout, another field type and a missing
+# of one struct, lists over such nodes, alignments, grants to fields and back, with and
+# without padding, for structs in structs and fields without bytes; another layout, another field type and a missing
 # part rejected) and a stored value at another element type (ByteViews: sub-words of integers, array items,
 # floats, both byte orders, the payload of an error union or optional as a cell of its own;
 # oversized, misaligned, padded, `bool` and pointer accesses rejected) and a packed value's bits

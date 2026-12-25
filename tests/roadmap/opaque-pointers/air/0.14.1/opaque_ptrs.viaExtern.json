@@ -146,5 +146,21 @@
    "name": "opaque_ptrs.Handle",
    "module": "root"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 2,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 0,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 0
+  }
  ]
 }

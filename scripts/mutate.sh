@@ -85,7 +85,7 @@
 #     an enum field of a packed struct. `ctlSum` and `ctlMode` then read mode 3 as `off`.
 # (u) Lean-runtime mutation, layout: the `Enc (Vec Bool n)` instance (ZigLean/Vec.lean) encodes the
 #     lanes in reverse order (lane `i` in bit `n - 1 - i`). `maskStore` then writes the wrong byte
-#     and counts wrong lanes.
+#     and counts wrong lanes. This mutation also drops `Vec.boolEncOf_little`, as (b) drops its theorem.
 # (v) Lean-runtime mutation, threads: `cmpxchgAs` (ZigLean/Mem/Thread.lean) compares with the
 #     new value, not the expected one. In `claimOnce` no thread wins the claim.
 # (w) Lean-runtime mutation, atomics: `acquireClock` (ZigLean/Mem/Thread.lean) adopts no clock:
@@ -403,6 +403,7 @@ enc_lean="ZigLean/Mem/Enc.lean"
 alloc_lean="ZigLean/Mem/Alloc.lean"
 asm_zig="ZigLean/Isa/X86.lean"
 vec_lean="ZigLean/Vec.lean"
+endian_lean="ZigLean/Endian.lean"
 thread_lean="ZigLean/Mem/Thread.lean"
 sched_lean="ZigLean/Conc/Sched.lean"
 allowed_lean="ZigLean/Float/Allowed.lean"
@@ -419,6 +420,7 @@ enc_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-enc.XXXXXX")
 alloc_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-alloc.XXXXXX")
 asm_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-asm.XXXXXX")
 vec_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-vec.XXXXXX")
+endian_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-endian.XXXXXX")
 thread_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-thread.XXXXXX")
 sched_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-sched.XXXXXX")
 allowed_backup=$(mktemp "${TMPDIR:-/tmp}/air2lean-mutate-allowed.XXXXXX")
@@ -435,6 +437,7 @@ cp "$enc_lean" "$enc_backup"
 cp "$alloc_lean" "$alloc_backup"
 cp "$asm_zig" "$asm_backup"
 cp "$vec_lean" "$vec_backup"
+cp "$endian_lean" "$endian_backup"
 cp "$thread_lean" "$thread_backup"
 cp "$sched_lean" "$sched_backup"
 cp "$allowed_lean" "$allowed_backup"
@@ -460,11 +463,12 @@ cleanup() {
   cp "$alloc_backup" "$alloc_lean"
   cp "$asm_backup" "$asm_zig"
   cp "$vec_backup" "$vec_lean"
+  cp "$endian_backup" "$endian_lean"
   cp "$thread_backup" "$thread_lean"
   cp "$sched_backup" "$sched_lean"
   cp "$allowed_backup" "$allowed_lean"
   rm -f "$gen_backup" "$options_backup" "$variants_backup" "$layout_backup" "$slices_backup" "$basic_backup" "$lemmas_backup" "$round_backup" \
-    "$mem_backup" "$enc_backup" "$alloc_backup" "$asm_backup" "$vec_backup" "$thread_backup" "$sched_backup" "$allowed_backup"
+    "$mem_backup" "$enc_backup" "$alloc_backup" "$asm_backup" "$vec_backup" "$endian_backup" "$thread_backup" "$sched_backup" "$allowed_backup"
   [ -n "$mutate_tmp" ] && rm -rf "$mutate_tmp"
   [ -n "$air_dir" ] && rm -rf "$air_dir"
   [ -n "$mutation_outcome_tmp" ] && rm -rf "$mutation_outcome_tmp"
@@ -596,7 +600,7 @@ require_mutated() {
       "$layout_gen:$layout_backup" "$slices_gen:$slices_backup" "$basic_lean:$basic_backup" \
       "$lemmas_lean:$lemmas_backup" "$round_lean:$round_backup" "$mem_lean:$mem_backup" \
       "$enc_lean:$enc_backup" "$alloc_lean:$alloc_backup" "$asm_zig:$asm_backup" "$vec_lean:$vec_backup" \
-      "$thread_lean:$thread_backup" "$sched_lean:$sched_backup" "$allowed_lean:$allowed_backup"; do
+      "$endian_lean:$endian_backup" "$thread_lean:$thread_backup" "$sched_lean:$sched_backup" "$allowed_lean:$allowed_backup"; do
     cmp -s "${pair%%:*}" "${pair#*:}" || return 0
   done
   echo "error: $1: the mutation changed no source file (its pattern no longer matches?)" >&2
@@ -1101,9 +1105,19 @@ else
     exit 1
   }
 
+  # `Vec.boolEncOf_little` states that the little-endian case of `Vec.boolEncOf` is this instance,
+  # so the mutated runtime does not build with it. As in mutation (b), drop just that theorem.
+  awk '/^theorem Vec\.boolEncOf_little /,/:= rfl$/{next} {print}' \
+    "$endian_lean" >"$endian_lean.tmp" && mv "$endian_lean.tmp" "$endian_lean"
+  grep -q 'theorem Vec.boolEncOf_little' "$endian_lean" && {
+    echo "error: mutation (u): failed to remove Vec.boolEncOf_little from $endian_lean" >&2
+    exit 1
+  }
+
   run_and_report "mutation (u)" layout
   [ "$detected" -eq 1 ] || all_detected=0
   cp "$vec_backup" "$vec_lean"
+  cp "$endian_backup" "$endian_lean"
 fi
 
 echo "== mutation (v): cmpxchgAs compares with the new value (Lean runtime) ==" >&2

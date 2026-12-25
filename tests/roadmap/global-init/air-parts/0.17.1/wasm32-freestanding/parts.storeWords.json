@@ -436,5 +436,15 @@
   {
    "k": "noreturn"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 11,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [],
+   "ret": 0
+  }
  ]
 }

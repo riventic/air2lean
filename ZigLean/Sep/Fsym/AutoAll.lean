@@ -3,6 +3,7 @@ import ZigLean.Sep.Fsym.AutoPrim
 import ZigLean.Sep.Fsym.AutoClaims
 import ZigLean.Sep.Fsym.FastFloat
 import ZigLean.Sep.Fsym.AutoWP
+import ZigLean.Sep.Fsym.SoloRun
 import ZigLean.Sep.Thread.WPSteps
 import ZigLean.Sep.Core.Const
 import ZigLean.Sep.Mem.Arr
@@ -22,6 +23,7 @@ import ZigLean.Sep.Alloc.TryRegion
 import ZigLean.Sep.Mem.Slice
 import ZigLean.Sep.Mem.IntSteps
 import ZigLean.Sep.Alloc.Wrappers
+import ZigLean.Sep.Alloc.WrappersWidth
 import ZigLean.Sep.Mem.Block
 import ZigLean.Sep.Core.Stack
 import ZigLean.Sep.Thread.StackPart
@@ -71,7 +73,7 @@ A proof of generated code in the full-state logic imports this module and nothin
 library: `fsym` (`Auto`) with every `@[fsym]`, `@[fsym_facts]`, `@[fsym_plan]`, `@[fsym_drop]` and
 provider rule of the library (primitive commands, byte-range claims, `const` globals, arrays,
 the items a loop moves down an array (`ArrMove`), typed values and fields, loads of shared values (`Share`), error unions and optionals through pointers, regions, slices, the
-`std.mem.Allocator` wrappers, the checked integer divisions, remainders, negations and shifts
+`std.mem.Allocator` wrappers (at any pointer width: `WrappersWidth`), the checked integer divisions, remainders, negations and shifts
 (`IntSteps`), flagged float operations (`FastFloat`), blocks, the stack pushes of a budget (`Stack`),
 a caller part's stack blocks
 (`StackPart`), the stack room of a contract in both stack modes (`Room`), the page-mapping
@@ -91,7 +93,7 @@ loop has handled (`Swept`), Writer calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
 every error width (`TryWidth`) and in granted bytes (`TryRegion`), the run facts that
-keep every thread on the SC order (`AllOnSc`) and the WP-walk stops for the spin hint
+keep every thread on the SC order (`AllOnSc`), the in-thread run of a concurrent call (`SoloRun`) and the WP-walk stops for the spin hint
 (`Conc.Progress`) and a detach (`Conc.Detach`).
 
 A module of the library that declares a rule is imported here (directly or through another);

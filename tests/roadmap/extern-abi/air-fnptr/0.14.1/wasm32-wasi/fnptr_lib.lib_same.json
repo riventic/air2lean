@@ -101,6 +101,43 @@
   {
    "k": "other",
    "name": "fn (*const i8) callconv(.c) i8"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 5,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 3,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 4,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 5
   }
  ]
 }

@@ -23,7 +23,7 @@ any invariant `I`, fee `φ` and placement:
   to the allocator (its state `I.own` and the fee are all that is left);
 * `danglingPayload_spec`: the payload pointer it returns comes with no memory: the union went back
   to the allocator before the caller can read. So no rule reads through it: `readDangling`'s
-  illegal read is `readDangling_illegal` (`Lifetimes.lean`), and what a concrete allocator leaves
+  illegal read is `readDangling_illegal` (`HeapPage.lean`), and what a concrete allocator leaves
   behind the pointer is not the contract's business.
 
 The generated code is walked by `fsym`: the union in the grant's bytes by the rules of

@@ -22,7 +22,7 @@ import unittest
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(HERE))
-from test_cli import POINTER_WIDTH  # noqa: E402  (pointer_width.zig's AIR directory per version)
+from test_cli import OPEN_ALLOCATOR, POINTER_WIDTH  # noqa: E402  (pointer_width.zig's AIR directory per version)
 
 TRANSLATOR = None
 
@@ -43,7 +43,7 @@ def recorded(air: Path):
     with tempfile.TemporaryDirectory() as work:
         out = Path(work) / "Gen.lean"
         subprocess.run([TRANSLATOR, str(air), "-o", str(out), "--namespace", "MemoryModel",
-                        "--prefix", "pointer_width."], check=True, capture_output=True, text=True)
+                        "--prefix", "pointer_width.", *OPEN_ALLOCATOR], check=True, capture_output=True, text=True)
         return PREMISES.recorded_target(PREMISES.profile_header(out.read_text()))
 
 

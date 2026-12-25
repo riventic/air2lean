@@ -158,5 +158,21 @@
    "k": "other",
    "name": "fn (c_long) callconv(.c) i8"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "x86_64_sysv",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 4,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 3
+  }
  ]
 }

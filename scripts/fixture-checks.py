@@ -96,6 +96,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import par  # noqa: E402
 import assumptions  # noqa: E402
 import invgen  # noqa: E402
+import ci_steps as CI_STEPS  # noqa: E402
 
 
 def _load(name, rel):
@@ -215,7 +216,8 @@ def discover(tree):
                     run_text = TM.expression_string(step['run'])
                 except (TM.Unknown, Unsupported) as error:
                     raise Unsupported('%s: %s: %s' % (CR.WORKFLOW, name, error)) from error
-                checks = sorted({s for s in CHECK.findall(run_text) if is_proof_fixture(tree, s)})
+                fixtures = sorted({s for s in CHECK.findall(run_text) if is_proof_fixture(tree, s)})
+                checks = fixtures or CI_STEPS.local(run_text, host, HOST)
                 if not checks:
                     continue
                 env = {**(job.get('env') or {}), **(step.get('env') or {})}
@@ -238,8 +240,9 @@ def discover(tree):
                 units[ident] = {'name': name, 'job': job_id, 'rows': [CR.part_id(job_id, row)],
                                 'zig': (row or {}).get('zig') or default, 'checks': checks,
                                 'run': run, 'env': env, 'runner': host, 'skipped': skipped,
-                                'error': error}
-    out = list(units.values())
+                                'error': error, 'step': job['steps'].index(step), 'steps': [step.get('name')],
+                                'state': set() if fixtures else CI_STEPS.state(run, env)}
+    out = CI_STEPS.joined(list(units.values()))
     shared = {u['name'] for u in out if sum(v['name'] == u['name'] for v in out) > 1}
     for unit in out:
         try:

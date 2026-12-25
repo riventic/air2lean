@@ -22,7 +22,8 @@ the pick is the strict result (`Float.fastObserve_strict`).
 compiler may choose. An operation is `.illegal` unless its expression `Fits`, which excludes both
 for all of them (docs/research/F03.md §What the flags permit). This is conservative: a
 region whose `abs1` reaches the overflow threshold is rejected although the strict evaluation, or
-even every evaluation, stays finite.
+even every evaluation, stays finite. A flagged compare of two possible zeros is `.illegal` too
+(`Float.fastCmp`).
 
 **Open premise.** That a native fast-math operation returns one of these picks is not a theorem and is
 not covered by MTH-01 (strict IEEE arithmetic). It is the proposed premise MTH-09, which the maintainer
@@ -81,19 +82,184 @@ def Float.fastMul (a b : FExpr fmt) : Result (FExpr fmt) := Float.fastFit (.mul 
 /-- `neg_optimized`. -/
 def Float.fastNeg (a : FExpr fmt) : Result (FExpr fmt) := Float.fastFit (.neg a)
 
+/-- `div_float_optimized`. -/
+def Float.fastDiv (a b : FExpr fmt) : Result (FExpr fmt) := Float.fastFit (.div a b)
+
 /-- One use of the value `e` outside its region. Two words cover the widest format. -/
 def Float.fastObserve (e : FExpr fmt) : MemM (Float fmt) := do
   let lo ← arbitraryWord
   let hi ← arbitraryWord
   pure (e.pick ((hi ++ lo).setWidth fmt.width))
 
-/-- `cmp_*_optimized` with the strict comparison `op`: a use of both operands. -/
+/-! ## Operations that are no rewriting step
+
+LLVM rewrites a flagged rounding to an integer, remainder, minimum or maximum only by its value. Such an
+operation is a use of its operands, and its result is a new leaf: **one** float for all its uses. A
+compiler that computed the operation twice from differently rounded operands would break that, so the
+translator step must admit such a result only with one use (docs/research/F03.md §Recommendation). -/
+
+/-- A flagged quotient, rounded to an integer by `f`. -/
+def Float.fastDivRound (f : Float fmt → Float fmt) (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let e ← Float.fastDiv a b
+  let q ← Float.fastObserve e
+  pure (.leaf (f q))
+
+/-- `div_trunc_optimized`. -/
+def Float.fastDivTrunc (a b : FExpr fmt) : MemM (FExpr fmt) := Float.fastDivRound Float.trunc a b
+
+/-- `div_floor_optimized`. -/
+def Float.fastDivFloor (a b : FExpr fmt) : MemM (FExpr fmt) := Float.fastDivRound Float.floor a b
+
+/-- `div_ceil_optimized` (Zig 0.17.1). -/
+def Float.fastDivCeil (a b : FExpr fmt) : MemM (FExpr fmt) := Float.fastDivRound Float.ceil a b
+
+/-- `div_exact_optimized` is the flagged quotient itself (LLVM backend). `.illegal` unless the quotient of
+the operands is exact, as for the strict `Float.divExactChk`. -/
+def Float.fastDivExact (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let e ← Float.fastDiv a b
+  let x ← Float.fastObserve a
+  let y ← Float.fastObserve b
+  if Float.exactQuotient x y (x.div y) then pure e else throw .illegal
+
+/-- The remainder of one use of each operand; `.illegal` for a zero divisor, whose remainder is NaN. -/
+def Float.fastRemPick (a b : FExpr fmt) : MemM (Float fmt) := do
+  let x ← Float.fastObserve a
+  let y ← Float.fastObserve b
+  if y.eq (Float.zero false) then throw .illegal else pure (x.rem y)
+
+/-- `rem_optimized`. -/
+def Float.fastRem (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let a ← Float.fastFit a
+  let b ← Float.fastFit b
+  pure (.leaf (← Float.fastRemPick a b))
+
+/-- `mod_optimized` on the LLVM backend: `a < 0 ? rem(rem(a, b) + b, b) : rem(a, b)`, all flagged. Each
+operand is used again at each place. The self-hosted x86_64 backend computes another function
+(`Float.modAddOnce`), which this one does not cover. -/
+def Float.fastMod (a b : FExpr fmt) : MemM (FExpr fmt) := do
+  let a ← Float.fastFit a
+  let b ← Float.fastFit b
+  let r ← Float.fastRemPick a b
+  if (← Float.fastObserve a).lt (Float.zero false) then
+    let s ← Float.fastAdd (.leaf r) b
+    pure (.leaf (← Float.fastRemPick s b))
+  else pure (.leaf r)
+
+/-- One use of every lane of a vector. -/
+def Float.fastObserveAll : List (FExpr fmt) → MemM (List (Float fmt))
+  | [] => pure []
+  | e :: es => do
+    let e ← Float.fastFit e
+    let x ← Float.fastObserve e
+    let xs ← Float.fastObserveAll es
+    pure (x :: xs)
+
+/-- A reduction by `op`, which picks one of the lanes: one use of each. -/
+def Float.fastReducePick (op : Float fmt → Float fmt → Float fmt) (e : FExpr fmt) (es : List (FExpr fmt)) :
+    MemM (FExpr fmt) := do
+  let e ← Float.fastFit e
+  let x ← Float.fastObserve e
+  let xs ← Float.fastObserveAll es
+  pure (.leaf (xs.foldl op x))
+
+/-- `reduce_optimized` with `.Add` over the lanes `e :: es`: the sum's expression, so every order. -/
+def Float.fastReduceAdd (e : FExpr fmt) (es : List (FExpr fmt)) : Result (FExpr fmt) :=
+  Float.fastFit (es.foldl .add e)
+
+/-- `reduce_optimized` with `.Mul` over the lanes `e :: es`. -/
+def Float.fastReduceMul (e : FExpr fmt) (es : List (FExpr fmt)) : Result (FExpr fmt) :=
+  Float.fastFit (es.foldl .mul e)
+
+/-- `reduce_optimized` with `.Min` over the lanes `e :: es`. The least value does not depend on the order
+(`foldl_min_least`); the sign of a zero is free anyway. -/
+def Float.fastReduceMin (e : FExpr fmt) (es : List (FExpr fmt)) : MemM (FExpr fmt) :=
+  Float.fastReducePick Float.min e es
+
+/-- `reduce_optimized` with `.Max` over the lanes `e :: es`. -/
+def Float.fastReduceMax (e : FExpr fmt) (es : List (FExpr fmt)) : MemM (FExpr fmt) :=
+  Float.fastReducePick Float.max e es
+
+/-! ## `@intFromFloat` -/
+
+/-- `int_from_float_optimized` to an `n`-bit integer, signed per `s`: a use of the operand. Out of range
+is `.illegal` (`fptosi` has no flag and gives poison). -/
+def Float.fastToInt (s : Bool) (n : Nat) (e : FExpr fmt) : MemM (BitVec n) := do
+  let e ← Float.fastFit e
+  let r ← Float.fastObserve e
+  r.toInt s n false
+
+/-- The value of a finite float, truncated toward zero. -/
+def Float.truncated (x : Float fmt) : Int := truncRat (FExpr.leafVal x)
+
+/-- `int_from_float_optimized_safe`: two flagged compares with the limits, then the conversion
+(`Air/Legalize.zig`, `safeIntFromFloatBlockPayload`). The three uses may see different floats, so the
+conversion can be `.illegal` after the checks passed. A limit that the format rounds to infinity (`2^31` in
+`f16`) makes its compare poison: `.illegal`. -/
+def Float.fastToIntSafe (s : Bool) (n : Nat) (e : FExpr fmt) : MemM (BitVec n) := do
+  let e ← Float.fastFit e
+  if (n : Int) - (if s then 1 else 0) > fmt.emax then throw .illegal else
+    let x ← Float.fastObserve e
+    let y ← Float.fastObserve e
+    if x.truncated < intLo s n ∨ y.truncated > intHi s n then throw .overflow else Float.fastToInt s n e
+
+/-- Both values can be a zero, of either sign: `0` is in both envelopes. -/
+def FExpr.BothZero (a b : FExpr fmt) : Prop := a.real.abs ≤ a.err ∧ b.real.abs ≤ b.err
+
+instance (a b : FExpr fmt) : Decidable (a.BothZero b) := inferInstanceAs (Decidable (_ ∧ _))
+
+/-- `cmp_*_optimized` with the strict comparison `op`: a use of both operands. `.illegal` if both can be zero
+(E6 of the audit): LLVM takes the compare's flags for a select that it decides, so the program may go on with
+the other one of two values that are equal as reals, whatever computed them. Two equal floats that are not
+zeros are the same float. This also rejects a flagged `x == 0` at zero, whose result nothing may select. -/
 def Float.fastCmp (op : Float fmt → Float fmt → Bool) (a b : FExpr fmt) : MemM Bool := do
   let a ← Float.fastFit a
   let b ← Float.fastFit b
-  let x ← Float.fastObserve a
-  let y ← Float.fastObserve b
-  pure (op x y)
+  if a.BothZero b then throw .illegal else
+    let x ← Float.fastObserve a
+    let y ← Float.fastObserve b
+    pure (op x y)
+
+private theorem foldl_least {op : Float fmt → Float fmt → Float fmt} {R : Rat → Rat → Prop}
+    (hop : ∀ {x y : Float fmt} {a b : Rat}, x.toRat? = some a → y.toRat? = some b →
+      ∃ c, (op x y).toRat? = some c ∧ R c a ∧ R c b ∧ (c = a ∨ c = b)) (hrefl : ∀ a, R a a)
+    (htrans : ∀ {a b c}, R a b → R b c → R a c) :
+    ∀ {xs : List (Float fmt)} {x : Float fmt} {a : Rat}, x.toRat? = some a →
+      (∀ y ∈ xs, ∃ b, y.toRat? = some b) → ∃ m, (xs.foldl op x).toRat? = some m ∧
+        ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b ∧ R m b
+  | [], x, a, hx, _ => ⟨a, hx, fun y hy => by
+      obtain rfl := List.mem_singleton.mp hy
+      exact ⟨a, hx, hrefl a⟩⟩
+  | y :: xs, x, a, hx, h => by
+    obtain ⟨b, hy⟩ := h y (List.mem_cons_self ..)
+    obtain ⟨c, hc, h1, h2, -⟩ := hop hx hy
+    obtain ⟨m, hm, hall⟩ := foldl_least hop hrefl htrans hc fun z hz => h z (List.mem_cons_of_mem _ hz)
+    refine ⟨m, hm, fun z hz => ?_⟩
+    obtain ⟨c', hc', hmc⟩ := hall _ (List.mem_cons_self ..)
+    rw [hc] at hc'
+    cases hc'
+    rcases List.mem_cons.mp hz with rfl | hz
+    · exact ⟨a, hx, htrans hmc h1⟩
+    · rcases List.mem_cons.mp hz with rfl | hz
+      · exact ⟨b, hy, htrans hmc h2⟩
+      · exact hall z (List.mem_cons_of_mem _ hz)
+
+/-- The value of a minimum over finite lanes is a lower bound of all of them. -/
+theorem Float.foldl_min_least {x : Float fmt} {xs : List (Float fmt)}
+    (h : ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b) : ∃ m, (xs.foldl Float.min x).toRat? = some m ∧
+      ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b ∧ m ≤ b := by
+  obtain ⟨a, hx⟩ := h x (List.mem_cons_self ..)
+  refine foldl_least (fun hx hy => ⟨_, toRat?_min hx hy, ?_⟩) (fun _ => Rat.le_refl) Rat.le_trans hx
+    fun y hy => h y (List.mem_cons_of_mem _ hy)
+  grind
+
+/-- The value of a maximum over finite lanes is an upper bound of all of them. -/
+theorem Float.foldl_max_greatest {x : Float fmt} {xs : List (Float fmt)}
+    (h : ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b) : ∃ m, (xs.foldl Float.max x).toRat? = some m ∧
+      ∀ y ∈ x :: xs, ∃ b, y.toRat? = some b ∧ b ≤ m := by
+  obtain ⟨a, hx⟩ := h x (List.mem_cons_self ..)
+  refine foldl_least (R := fun a b => b ≤ a) (fun hx hy => ⟨_, toRat?_max hx hy, ?_⟩) (fun _ => Rat.le_refl)
+    (fun h h' => Rat.le_trans h' h) hx fun y hy => h y (List.mem_cons_of_mem _ hy)
+  grind
 
 theorem Float.fastFit_ok {e : FExpr fmt} (h : e.Fits) : Float.fastFit e = pure e := by
   simp [Float.fastFit, h]

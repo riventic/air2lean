@@ -1335,14 +1335,6 @@
    "emit": null,
    "effect": null,
    "constructor": null},
-  {"tag": "int_from_float_optimized_safe",
-   "sem_outside_reason": null,
-   "runtime_reason": null,
-   "exporter_reason":
-   "checked float-to-int conversion under @setFloatMode(.optimized) is fast-math outside the float model; use the default strict float mode in translated functions",
-   "emit": null,
-   "effect": null,
-   "constructor": null},
   {"tag": "error_set_has_value",
    "sem_outside_reason": null,
    "runtime_reason": null,
@@ -1440,6 +1432,6 @@
    "effect": null,
    "constructor": null}],
  "format": 1,
- "fast_math_suffix": "_optimized",
  "fast_math_reason":
- "fast-math permits reassociation and value changes the float model does not match; remove @setFloatMode(.optimized) from translated functions"}
+ "fast-math permits reassociation and value changes, and the model of flagged operations needs the premise MTH-09 about the compiler, which is not accepted; remove @setFloatMode(.optimized) from translated functions",
+ "fast_math_marker": "_optimized"}

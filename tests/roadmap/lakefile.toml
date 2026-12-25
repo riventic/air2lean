@@ -102,7 +102,8 @@ name = "Interfaces"
 srcDir = "interfaces"
 globs = ["Interfaces.Callbacks", "Interfaces.CallbacksSpec", "Interfaces.ClosureCX", "Interfaces.Grow",
          "Interfaces.GrowSpec", "Interfaces.Kinds", "Interfaces.KindsIntSpec", "Interfaces.KindsPadExtSpec",
-         "Interfaces.KindsSpec", "Interfaces.Mix", "Interfaces.MixSpec", "Interfaces.Raw", "Interfaces.RawNeg",
+         "Interfaces.KindsSpec", "Interfaces.Mix", "Interfaces.MixSpec", "Interfaces.Pair",
+         "Interfaces.PairSpec", "Interfaces.Raw", "Interfaces.RawNeg",
          "Interfaces.RawSpec", "Interfaces.Rnd", "Interfaces.RndSpec", "Interfaces.Scalars",
          "Interfaces.ScalarsSpec", "Interfaces.Sentinel", "Interfaces.SentinelSpec", "Interfaces.Wide",
          "Interfaces.WideSpec"]
@@ -289,3 +290,10 @@ globs = ["ExternAbi.+"]
 name = "FairProgress"
 srcDir = "fair-progress"
 globs = ["FairProgress.+"]
+
+# C14: `gatePair` under a weakly fair oracle whose weak CAS always fails, a mutex that never returns
+# and the gate with a missing wake-up (fair-gate/check.sh). Over the translation in Proofs/Sync.
+[[lean_lib]]
+name = "FairGate"
+srcDir = "fair-gate"
+globs = ["FairGate.+"]

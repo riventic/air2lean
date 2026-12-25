@@ -91,6 +91,11 @@ from example_args import translation_args  # noqa: E402
 import premise_markers  # noqa: E402
 import canon_certification  # noqa: E402
 
+# `std.mem.Allocator` as an open interface (docs/interfaces.md): its vtable's entries are the
+# environment's.
+OPEN_ALLOCATOR = ["--allocator-model", "translated",
+                  "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"]
+
 # Direct fixtures: (generated file, committed AIR dir, translator arguments, comparison), with
 # the arguments of the fixture's own check script.
 FIXTURES = [
@@ -193,6 +198,10 @@ FIXTURES = [
       "--allocator-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Mix.lean", "tests/roadmap/interfaces/air/0.17.1/mix",
      ["--namespace", "Interfaces.Mix", "--prefix", "mix.", "--profile", "abi64-le-v1",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
+      "--allocator-model", "translated"], "exact"),
+    ("tests/roadmap/interfaces/Interfaces/Pair.lean", "tests/roadmap/interfaces/air/0.17.1/pair",
+     ["--namespace", "Interfaces.Pair", "--prefix", "pair.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
       "--allocator-model", "translated"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Sentinel.lean", "tests/roadmap/interfaces/air/0.17.1/sentinel",
@@ -528,9 +537,10 @@ FIXTURES = [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",
-     ["--namespace", f"EncExactness.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}."], "exact")
-    for src, out, ns in (("enc_exactness", "Gen", ""), ("opaque_bytes", "Opaque", ".Opaque"),
-                         ("union_padding", "UnionPadding", ".UnionPadding"))
+     ["--namespace", f"EncExactness.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}.", *flags], "exact")
+    for src, out, ns, flags in (("enc_exactness", "Gen", "", ()),
+                                ("opaque_bytes", "Opaque", ".Opaque", ("--allocator-model", "translated")),
+                                ("union_padding", "UnionPadding", ".UnionPadding", ()))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # enc-exactness opt_error.zig (BUG-3): translated up to 0.16.0, rejected for 0.17.1 (check.sh).
@@ -546,7 +556,7 @@ FIXTURES = [
      ["--namespace", f"TryLifetimes.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}.", *flags],
      "exact")
     for src, out, air, ns, flags in (
-        ("try_lifetimes", "Gen", "air/{}", "", ()),
+        ("try_lifetimes", "Gen", "air/{}", "", ("--allocator-model", "translated")),
         ("try_lifetimes", "HeapGen", "air-heap/{}", ".Heap",
          ("--profile", "abi64-le-v1", "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
           "--allocator-model", "translated")),
@@ -556,13 +566,14 @@ FIXTURES = [
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     (f"tests/roadmap/pointer-width/PointerWidth/{ns}/Gen.lean", f"tests/roadmap/pointer-width/air/0.16.0/{target}",
-     ["--namespace", f"PointerWidth.{ns}", "--prefix", "pointer_width."], "exact")
+     ["--namespace", f"PointerWidth.{ns}", "--prefix", "pointer_width.", *OPEN_ALLOCATOR], "exact")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [
     # T02 check.sh: pointer_width.zig exported by Zig 0.17.1, 0.15.2 and 0.14.1.
     (f"tests/roadmap/pointer-width/PointerWidth/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/pointer-width/air/{v}/pointer_width/{target}",
-     ["--namespace", f"PointerWidth.V{v.replace('.', '_')}.{ns}", "--prefix", "pointer_width."], "exact")
+     ["--namespace", f"PointerWidth.V{v.replace('.', '_')}.{ns}", "--prefix", "pointer_width.", *OPEN_ALLOCATOR],
+     "exact")
     for v in ("0.14.1", "0.15.2", "0.17.1")
     for ns, target in (("Wasm32", "wasm32-freestanding"), ("Wasi", "wasm32-wasi"), ("X64", "x86_64-linux"))
 ] + [

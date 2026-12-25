@@ -1,3 +1,4 @@
+import Lean
 import ZigLean.Sep.Fsym.AutoAttr
 
 /-!

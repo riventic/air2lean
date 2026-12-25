@@ -719,10 +719,16 @@ def main (args : List String) : IO Unit := do
       "example : successful ((Review.tickPureRecursive 2 : Zig.Result (BitVec 8)).map BitVec.toNat) = some 17 := by native_decide",
       "example : successful ((Review.tickViewLoop #[23] : Zig.Result (BitVec 8)).map BitVec.toNat) = some 23 := by native_decide"])
   for (mode, name) in #[(FloatSemantics.ieee, "floatIeee"), (.compilerRt, "floatCompilerRt")] do
-    let expected : Nat := match mode with | .ieee => 512 | .compilerRt => 0
+    -- 2^-15, a subnormal `f16`: compiler_rt's conversion gives 0 and the exact one 2^-15 (512). With
+    -- compiler_rt semantics the build may compute either, so there is no value (`Float.convRoutes`).
+    let subnormal := "Review.floatConversion (Zig.Float.ofBits (301945530370514795626496 : BitVec 80))"
+    let subnormalCase := match mode with
+      | .ieee => s!"successful (({subnormal}).map fun x => x.bits.toNat) = some 512"
+      | .compilerRt => s!"failedWith ({subnormal}) Zig.Error.unspecified = true"
     writeCase directory name #[floatConversion]
       ("example : failedWith (Review.floatConversion (Zig.Float.ofBits (18446744073709551616 : BitVec 80))) Zig.Error.unspecified = true := by native_decide\n" ++
-        s!"example : successful ((Review.floatConversion (Zig.Float.ofBits (301945530370514795626496 : BitVec 80))).map fun x => x.bits.toNat) = some {expected} := by native_decide") mode
+        "example : successful ((Review.floatConversion (Zig.Float.ofBits (302222231531620438900736 : BitVec 80))).map fun x => x.bits.toNat) = some 15360 := by native_decide\n" ++
+        s!"example : {subnormalCase} := by native_decide") mode
   writeCase directory "legacyUnionTag" #[legacyUnion]
     "example : successful ((Review.legacyUnion 42).map BitVec.toNat) = some 42 := by native_decide"
   writeCase directory "escapingSafetyCheck" #[escapingSafetyCheck]

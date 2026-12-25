@@ -9580,8 +9580,10 @@ def caseFact? (P φ : Expr) : TacticM (Option Expr) := do
   let P ← instantiateMVars P
   let vars := (Lean.collectFVars {} φ).fvarSet
   let ats := atoms P
-  for h : i in [0:ats.size] do
-    let a := ats[i]
+  -- `ats[i]!`: a proof of `i < ats.size` would be a theorem about the opaque `atoms` (the audit
+  -- lets no theorem reach the engine's `partial def`s).
+  for i in [0:ats.size] do
+    let a := ats[i]!
     unless a.hasAnyFVar vars.contains do continue
     for d in ← stuckRecVars a do
       unless ← forcedSplit?.forced a d do continue

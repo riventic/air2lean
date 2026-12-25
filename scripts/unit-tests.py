@@ -102,6 +102,7 @@ OUTSIDE = {
     'tests/roadmap/export-names/test_order_cli.py': ARGUMENT,
     'tests/roadmap/extern-abi/test_cli.py': ARGUMENT,
     'tests/roadmap/extern-calls/test_cli.py': ARGUMENT,
+    'tests/roadmap/fast-math/test_regions.py': ARGUMENT,
     'tests/roadmap/fixtures-lake/test_fixtures.py': LAKE,
     'tests/roadmap/fixtures-lake/test_needs_race.py': LAKE,
     'tests/roadmap/global-init/test_cli.py': ARGUMENT,

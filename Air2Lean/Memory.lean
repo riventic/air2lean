@@ -1,4 +1,5 @@
 import Std.Data.HashMap
+import Std.Data.HashSet
 import Air2Lean.Air.Effects
 import Air2Lean.AsmIsa
 import ZigLean.Endian
@@ -708,22 +709,37 @@ partial def valueUsed (allInsts : Array Inst) (id : InstId) : Bool :=
 behind a pointer (M20). -/
 def isFnTy (t : Ty) : Bool := match t with | .other n => n.startsWith "fn (" | _ => false
 
-/-- Why the C-ABI conversion does not cover a pointer to the function type with the printed name
-`fn (P, …) callconv(C) R` (the compiler's `Type.print`), if it does not: a call through the
-converted pointer passes the values by the C calling convention and the declared parameters only.
-The name writes the convention, a variadic list and a `noalias` parameter; the test is on the whole
-name, the function types of its parameters and result included, so no text in it hides one: a
-function type without `callconv` among them (Zig's own convention) fails it too. -/
-def fnTyNotC? (name : String) : Option String :=
-  match (name.splitOn "callconv(").drop 1 with
-  | [] => some "names no calling convention"
-  | conventions =>
-    if (name.splitOn "fn (").length - 1 > conventions.length then
-      some "names a function type without a calling convention"
-    else if conventions.any (!·.startsWith ".c)") then some "names a calling convention other than C's"
-    else if (name.splitOn "...").length > 1 then some "names a variadic parameter list"
-    else if (name.splitOn "noalias ").length > 1 then some "names a `noalias` parameter"
-    else none
+/-- Why the C-ABI conversion does not cover a pointer to the function type `t`, if it does not: a
+call through the converted pointer passes the values by the C calling convention and the declared
+parameters only. Read from the exported signatures (`Func.fnTypes`), of `t` and of every function
+type that its parameters and result reach without going through a named container; one without a
+signature is not covered. -/
+def Func.fnTyNotC? (f : Func) (t : TyId) : Option String := Id.run do
+  let mut todo := [t]
+  let mut seen : Std.HashSet TyId := {}
+  while !todo.isEmpty do
+    let id := todo.head!
+    todo := todo.tail!
+    if seen.contains id then continue
+    seen := seen.insert id
+    let some ty := f.types[id]? | return some "names an unknown type"
+    match f.fnTypes.find? (·.ty == id) with
+    | some sig =>
+      if sig.cc == "auto" then return some "names a function type without a calling convention"
+      if !sig.isC then return some "names a calling convention other than C's"
+      if sig.varargs then return some "names a variadic parameter list"
+      if sig.params.any (·.isNoalias) then return some "names a `noalias` parameter"
+      if sig.ret.isNone || sig.params.any (fun p => p.isComptime || p.ty.isNone) then
+        return some "names a comptime parameter"
+      todo := (sig.params.filterMap (·.ty)).toList ++ sig.ret.toList ++ todo
+    | none =>
+      if isFnTy ty then
+        return some s!"{if id == t then "has" else "names a function type that has"} no signature \
+          in the export (`fn_types`); re-export with a compiler built from zig-patch"
+      match ty with
+      | .struct .. | .union .. | .enum .. => pure ()
+      | _ => todo := (childTys ty).toList ++ todo
+  return none
 
 /-- The functions that an indirect call can call (M20), as `(function type name, function name)`:
 the functions whose address the program takes, under their own type (the globals whose initial

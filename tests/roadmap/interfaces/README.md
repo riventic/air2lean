@@ -6,6 +6,8 @@ Calls through an interface value that the caller passes in (docs/interfaces.md).
   `std.mem.Allocator` parameter can be any allocator;
 - `mix` (`mix.zig`): `make` takes an allocator, `withFba` passes the program's own
   `FixedBufferAllocator`, so one dispatch has both a closure arm and the environment arm;
+- `pair` (`pair.zig`): a struct without padding, made by `create` (`make`), used through its fields
+  (`swap`) and given back by `destroy` (`take`), and the three in one function (`first`);
 - `rnd` (`rnd.zig`): `roll` reads a byte from a caller-supplied `std.Random` (the second
   interface);
 - `callbacks`: E02's `callbacks.zig`, from `tests/roadmap/callbacks` (exports and the
@@ -41,7 +43,7 @@ sources, the exporter and every file (`scripts/fixture-exports.py`,
 
 `check.sh` translates every program on every version, elaborates each translation, keeps the
 0.17.1 translations byte for byte (`lists` as `Proofs/Lists/Open.lean`, the program of the
-list proofs; the others as `Interfaces/{Mix,Rnd,Callbacks,Sentinel,Wide,Kinds,Scalars,Grow,Raw}.lean`), and runs
+list proofs; the others as `Interfaces/{Mix,Pair,Rnd,Callbacks,Sentinel,Wide,Kinds,Scalars,Grow,Raw}.lean`), and runs
 `test_cli.py`:
 an unused entry, a type opened twice, a struct without function-pointer fields, a non-EXT-05
 premise and `--proof-api` are rejected; without the registry every call keeps the closed
@@ -58,6 +60,11 @@ premise and `--proof-api` are rejected; without the registry every call keeps th
   code whatever the environment, and the counterexample to the unsound alternative: lifting the
   environment's contract to a vtable of the program would prove a double-issuing closure
   allocator correct;
+- `PairSpec.lean`: `make`, `swap`, `take` and `first` of `pair` for every allocator, from
+  `CAllocSpec` of the environment's allocator: a pair is its fields (`ptsFields`) and the rest of
+  its grant (`FAllocInv.fieldsRest`), which has no byte, and `destroy` takes both. The rest of
+  another pair's grant, or none, is rejected. Also checked over the 0.16.0, 0.15.2 and 0.14.1
+  translations;
 - `RndSpec.lean`: `roll` returns 1 to 6 for every `std.Random` whose fill function meets the
   library's `std.Random` contract (`FnSpec` with `randomFillPre`/`randomFillPost`): the same
   `Table`/`EnvFn` mechanism with the second interface's contract;

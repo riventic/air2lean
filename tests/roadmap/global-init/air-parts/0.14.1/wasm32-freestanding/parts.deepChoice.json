@@ -843,5 +843,13 @@
    ],
    "tail": 0
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 14,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }

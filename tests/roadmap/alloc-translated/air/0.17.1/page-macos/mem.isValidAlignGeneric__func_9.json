@@ -265,5 +265,13 @@
    "k": "other",
    "name": "fn (usize) bool"
   }
+ ],
+ "fn_types": [
+  {
+   "ty": 5,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
  ]
 }
