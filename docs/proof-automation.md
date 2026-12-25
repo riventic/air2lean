@@ -656,9 +656,16 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`readReturn`): from the state's atoms, from the memory the program wrote (the word that holds
   the new index) and from the postcondition (the grant's address; the size of unknown bytes from
   their size fact). What is read is a proposal: the update's hypotheses are side goals and both
-  plans check it. The attribute rejects a theorem that is no `EUpd` and one that names no
-  `@[fsym_atom]`, which would be tried at every return. Regression
-  `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean`.
+  plans check it. The postcondition's atoms are read together: one that several atoms of the other
+  side fit is tried again once another has fixed unknowns (a grant's region, next to the region of
+  a node's link, is told by the pointer in the grant's token, and gives the alignment), and an atom by
+  cases on an unknown is opened once the unknown is fixed (the used nodes `NodeLayout.Used … ?u`
+  by the list head in the struct). An update may state its atoms under a definition by cases
+  (`NodeLayout.Used` in `node_push_alloc`): it is tried where the state or the postcondition names the
+  definition or an atom below it (`GhostUpd.names`). The attribute rejects a theorem that is no
+  `EUpd` and one that names no `@[fsym_atom]`, which would be tried at every return. Regressions
+  `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean` and `SepAuto/GrantReturn.lean` (the grants of
+  an allocator over nodes, from its head node and from a new one).
 
 ## The concurrent backend (`CTriple`)
 
@@ -1245,6 +1252,13 @@ body `B`, named by their part.
   (or from the inferred exit post, once the step's walk has determined it). The
   body is inlined in the step as a generated call is (`unfoldCmd`: a generated program run from
   a state, `StateT.run (B xs) s`).
+* **A body that is a member of a recursive group** (the loop of a function that calls itself, the
+  arena's `alloc`: `partial_fixpoint`, which `unfoldCmd` leaves) is opened once in its loop's
+  step, by its unfold equation (`groupBody?`), when no rule about the body applies. A call of the
+  group in the opened body needs a contract, the caller's or the recursion's
+  (§Recursive groups). Regression: `SepAuto/LoopInv.lean` (`nest_total`: a function that
+  calls itself in its loop, by `FTotalTriple.rec_group`; `spin_ct`, concurrently, by the caller's
+  contract; a call without a contract and a wrong exit rejected).
 * **A pure function's loop.** A pure generated function (`Zig.Result`) runs its loops over
   `Zig.M σ ε`, which has no memory; a walk that inlines it (`StateT.lift (f …)`) meets the
   command `StateT.lift ((Zig.loop (B xs) again).run s₀)`. Its body registers its parts the same
@@ -1344,7 +1358,8 @@ through proof-carrying aliases and constructor-known dispatch. The full current 
 determine the invocation, including logical data supplied only by its pre/postcondition; the
 measure cannot supply missing data. Exactly one positional own-member equation is exposed.
 Every later occurrence of any member, including an identical call or a sibling lacking a
-contract, must use the ordinary contract selector and frame planner. Complete explicit, local
+contract, must use the ordinary contract selector and frame planner; the step of a registered loop
+opens its own body (§Loops), which is no call. Complete explicit, local
 or registered contracts have priority over a smaller-call contract. A failed decrease remains
 its actual side goal; it does not permit another body unfolding.
 

@@ -7230,6 +7230,8 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     -- unknown size, which extends as far as the state's bytes go, or when no region holds it)
     let mut exact : Array Nat := #[]
     let mut claimed : Array Expr := #[]
+    -- the wanted regions with an exact match (equal up to instances: `N.add ↑24`, `N.add 24`)
+    let mut matched : Array Expr := #[]
     -- the sizes other atoms name (`measuredSize?`), by the unknown bytes
     let mut measured : Array (Expr × Expr) := #[]
     for a in qats do
@@ -7245,9 +7247,10 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
         if (regionArgs? st.ats[i]!).isNone || exact.contains i then continue
         let s' ← saveState
         if ← withReducibleAndInstances (isDefEq a st.ats[i]!) then
-          exact := exact.push i; claimed := claimed.push st.ats[i]!; break
+          exact := exact.push i; claimed := claimed.push st.ats[i]!; matched := matched.push a; break
         s'.restore
     for a in qats do
+      if matched.contains a then continue
       let some q := regionArgs? (← instantiateMVars a) | continue
       if (← st.ats.anyM fun x => return x == (← instantiateMVars a)) then continue
       -- a size fact `q.bs.size = n`, a size a rule demands (`carve`'s `whole`), or the size that
@@ -8749,32 +8752,48 @@ memory the program wrote:
 
 * `P₀`'s atoms that key the update (`GhostUpd.pre`: `@[fsym_atom]`) are the state's;
 * the return's postcondition is opened (`instQ`): its atoms of a head that `Q₀` does not produce
-  are the state's (the struct's words: `hdr ?i` gives the new index `?i`);
+  are the state's (the struct's words: `hdr ?i` gives the new index `?i`); an atom by cases on an
+  unknown that they fix (`NodeLayout.Used … ?u`, the struct's list head) is opened then, too;
 * `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact, on both sides.
 
 Only a value without unknowns is taken. It is a proposal: the update's hypotheses and both plans
 check it. -/
 def readReturn (key : GhostUpd) (args : Array Expr) (P₀ Q₀ P Qv : Expr) : TacticM Unit := do
   let ats := atoms P
-  unifyUnique ((atoms P₀).filter fun a => a.getAppFn.constName?.any fun c => key.pre.any (·.contains c)) ats
+  -- (`P₀` in the state's form: an atom by cases on a variable stays a `match` there)
+  unifyUnique ((atoms (← unfoldReduceEq P₀).expr).filter fun a =>
+    key.pre.any fun alts => (a.find? fun x => alts.any x.isConstOf).isSome) ats
   let s ← saveState
-  let (Qi, _) ← instQ (← reduceProjs Qv)
   let (Q₀i, _) ← instQ (← reduceProjs (← instantiateMVars Q₀))
   let isAtom (a : Expr) := !a.isAppOfArity liftN 1 && headKey a != .anonymous
   let us := (atoms Q₀i).filter isAtom
-  -- the return's bytes with a size fact `⟪?bs'.size = n⟫`: `?bs'.size` in another atom (a grant's
-  -- token) is `n`, and their region is the planner's to carve, not the state's region as it is
-  let facts := (atoms Qi).filter (·.isAppOfArity liftN 1)
-  let qs ← ((atoms Qi).filter isAtom).mapM fun a => Meta.transform a (pre := fun e => do
-    unless e.isAppOfArity ``Array.size 2 && e.appArg!.isMVar do return .continue
-    return match ← sizeFact? facts e.appArg! with
-      | some n => .done n
-      | none => .continue)
-  let kept ← qs.filterM fun a => do
-    if us.any (headKey · == headKey a) then return false
-    let some q := regionArgs? a | return true
-    return (← sizeFact? facts q[5]!).isNone
-  unifyUnique kept ats
+  let mut open' := atoms (← instQ (← reduceProjs Qv)).1
+  let mut facts : Array Expr := #[]
+  let mut qs : Array Expr := #[]
+  let mut more := true
+  while more do
+    -- the return's bytes with a size fact `⟪?bs'.size = n⟫`: `?bs'.size` in another atom (a grant's
+    -- token) is `n`, and their region is the planner's to carve, not the state's region as it is
+    facts := open'.filter (·.isAppOfArity liftN 1)
+    qs ← (open'.filter isAtom).mapM fun a => Meta.transform a (pre := fun e => do
+      unless e.isAppOfArity ``Array.size 2 && e.appArg!.isMVar do return .continue
+      return match ← sizeFact? facts e.appArg! with
+        | some n => .done n
+        | none => .continue)
+    let kept ← qs.filterM fun a => do
+      if us.any (headKey · == headKey a) then return false
+      let some q := regionArgs? a | return true
+      return (← sizeFact? facts q[5]!).isNone
+    unifyUnique kept ats
+    -- the atoms that the unknowns just fixed open
+    more := false
+    let mut next := #[]
+    for a in open' do
+      let a' ← instantiateMVars a
+      let b ← if a' == a || a.isAppOfArity liftN 1 then pure a' else (·.1) <$> instQ a'
+      more := more || b != a'
+      next := next ++ atoms b
+    open' := next
   unifyUnique us (← qs.mapM fun a => instantiateMVars a)
   -- a size that only `Q₀`'s fact about its bytes names is the return's for the same bytes
   let facts₀ := (atoms Q₀i).filter (·.isAppOfArity liftN 1)
@@ -8787,6 +8806,7 @@ def readReturn (key : GhostUpd) (args : Array Expr) (P₀ Q₀ P Qv : Expr) : Ta
   let vals ← args.mapM fun a => do
     let v ← instantiateMVars a
     return if v.hasExprMVar then none else some v
+  trace[fsym] "update {key.decl}: read off the return {vals}"
   s.restore
   for a in args, v? in vals do
     let some v := v? | continue
