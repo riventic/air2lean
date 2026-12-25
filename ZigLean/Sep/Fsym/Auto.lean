@@ -11290,10 +11290,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     (← caches).foldFacts.set .close
     let left ← entail
     if left.isEmpty then return []
-    -- (a retry of this return with views, or in a case of joined paths, leaves the update: whether the
-    -- retry is kept depends on it, and this return is tried again without it)
+    -- (a retry of a return, with views or in a case of joined paths, leaves the update: that is how the
+    -- caller sees that the retry did not help; the return itself then has its last attempt)
     let foldFacts := (← (← caches).foldFacts.get) == .seen && (← left.anyM isUpdGoal) &&
-      ((← (← caches).viewProg.get).map Prod.fst) != some c
+      !(← (← caches).viewProg.get).any (·.1.isAppOfArity ``Pure.pure 4)
     let s1 ← saveState
     -- Rank against the original return, before any assignments by the failed entailment.
     -- Keep caller order within each bucket and across buckets for partial results.
@@ -11387,6 +11387,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       unfold.set true
       let left' ← try entail finally unfold.set false
       if left'.isEmpty then return []
+    -- (what a constructor fold leaves, `FoldFacts`)
     if foldFacts then return ← planFoldFacts s entail
     s1.restore
     return left
