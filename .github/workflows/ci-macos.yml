@@ -281,7 +281,7 @@ jobs:
         run: |
           set -euo pipefail
           v='${{ matrix.zig }}'
-          python3 scripts/weak-ordering.py observe --zig "$RUNNER_TEMP/host-zig-$v/zig" \
+          python3 scripts/weak-ordering.py observe --zig "$RUNNER_TEMP/host-zig-${{ matrix.zig }}/zig" \
             --target aarch64-macos-none --output "$RUNNER_TEMP/weak-aarch64-macos-none-$v.txt"
           python3 scripts/weak-ordering.py check "$RUNNER_TEMP/weak-aarch64-macos-none-$v.txt"
 

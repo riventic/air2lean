@@ -3562,9 +3562,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/weak"
-          for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
-            python3 scripts/weak-ordering.py observe --zig "$RUNNER_TEMP/host-zig-$v/zig" \
-              --target aarch64-linux-gnu --output "$RUNNER_TEMP/weak/aarch64-linux-gnu-$v.txt"
+          for zig in "$RUNNER_TEMP"/host-zig-0.17.1 "$RUNNER_TEMP"/host-zig-0.16.0 \
+              "$RUNNER_TEMP"/host-zig-0.15.2 "$RUNNER_TEMP"/host-zig-0.14.1; do
+            python3 scripts/weak-ordering.py observe --zig "$zig/zig" \
+              --target aarch64-linux-gnu --output "$RUNNER_TEMP/weak/aarch64-linux-gnu-${zig##*-}.txt"
           done
           python3 scripts/weak-ordering.py check "$RUNNER_TEMP"/weak/*.txt tests/roadmap/weak-ordering/observed/*.txt
           python3 tests/roadmap/weak-ordering/test_weak.py
@@ -3576,9 +3577,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/sc-order"
-          for v in 0.17.1 0.16.0 0.15.2 0.14.1; do
-            python3 scripts/weak-ordering.py observe --suite sc-order --zig "$RUNNER_TEMP/host-zig-$v/zig" \
-              --target aarch64-linux-gnu --output "$RUNNER_TEMP/sc-order/aarch64-linux-gnu-$v.txt"
+          for zig in "$RUNNER_TEMP"/host-zig-0.17.1 "$RUNNER_TEMP"/host-zig-0.16.0 \
+              "$RUNNER_TEMP"/host-zig-0.15.2 "$RUNNER_TEMP"/host-zig-0.14.1; do
+            python3 scripts/weak-ordering.py observe --suite sc-order --zig "$zig/zig" \
+              --target aarch64-linux-gnu --output "$RUNNER_TEMP/sc-order/aarch64-linux-gnu-${zig##*-}.txt"
           done
           python3 scripts/weak-ordering.py check --suite sc-order "$RUNNER_TEMP"/sc-order/*.txt
       # Fresh native AIR export, compared with the goldens, translated, built and differentially
@@ -3906,9 +3908,10 @@ jobs:
           python3 -B tests/roadmap/bitops-native/gen.py --check
           # Every version runs; the step fails afterwards if any did.
           failed=""
-          for version in 0.16.0 0.15.2 0.14.1; do
+          for zig in "$RUNNER_TEMP"/host-zig-0.16.0 "$RUNNER_TEMP"/host-zig-0.15.2 "$RUNNER_TEMP"/host-zig-0.14.1; do
+            version=${zig##*-}
             python3 -B tests/roadmap/bitops-native/qualify.py native --version "$version" \
-              --zig "$RUNNER_TEMP/host-zig-$version/zig" --target aarch64-linux \
+              --zig "$zig/zig" --target aarch64-linux \
               --evidence "tests/roadmap/bitops-native/evidence/$version.json" || failed="$failed $version"
           done
           [ -z "$failed" ] || { echo "native aarch64-linux bit-operation mismatch on:$failed" >&2; exit 1; }

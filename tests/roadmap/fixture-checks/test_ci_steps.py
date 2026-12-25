@@ -58,6 +58,8 @@ class Coverage(unittest.TestCase):
                 if unit['runner'] == host:
                     with self.subTest(unit=unit['name'], host=host):
                         self.assertIsNone(unit['error'])
+                        # `toolchains` provides the compilers that the text names.
+                        self.assertNotRegex(unit['run'], r'(?:zig-air|host-zig)-["\']*\$')
         print('\nsteps that no unit runs on this kind of host, %s:' % FC.HOST)
         for job_id, step, _, host in steps:
             if (job_id, step) not in held[FC.HOST]:
