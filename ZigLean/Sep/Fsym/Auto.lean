@@ -10013,8 +10013,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
   let ofFalse (close : MVarId → TacticM Bool) : TacticM Bool := do
     let s ← saveState
-    let some [g'] ← observing? (evalTacticAt
-        (← `(tactic| refine $(mkIdent (L.nm ``of_false)) _ ?_)) g) | do s.restore; return false
+    let some [g'] ← observing? (do g.apply (← mkAppOptM (L.nm ``of_false) #[L.L]))
+      | do s.restore; return false
     if ← close g' then return true
     s.restore; return false
   -- a branch whose context is contradictory (a call's outcome `⟪xs.length < C⟫` under a
@@ -10443,7 +10443,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if L.dl.isSome then
       if let some (k, []) ← tryRule g (mkConst ``D.pick_any) x f then
         return ← walk k user extra (fuel - 1)
-      return ← stop "no_rule" "program" (some x) none none
+      return ← stop "no_rule" "program" (some x) #[] none
     let [g'] ← evalTacticAt (← `(tactic| refine Zig.Auto.C.pick _ fun _ => ?_)) g | throwError "fsym: pick"
     return ← walk g' user extra (fuel - 1)
   -- a literal pointer that the state does not name: from the atom that holds it, before any

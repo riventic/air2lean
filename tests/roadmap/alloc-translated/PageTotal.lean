@@ -44,4 +44,39 @@ theorem remap_total (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : Fra
       ((inv own).remapPost s.ptr k φ bs n.toNat) := by
   fsym
 
+set_option maxHeartbeats 7150000 in
+/-- **`alloc`**: at most five stops, the hint's load, `mmap`, the `munmap`s of the prefix and of the
+tail, and the `cmpxchg` of the hint. -/
+theorem alloc_total (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
+    (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
+    CTriple (Tgt := Tgt) (ainv.own ⋆ ainv.fee φ)
+      ((heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra).deadline 5)
+      (ainv.allocPost len.toNat k φ) := by
+  unfold heap_PageAllocator_alloc
+  fsym
+
+/-- The four entries, each with a deadline of five stops. -/
+def cvtTotal : CVTable Tgt := cvt.deadline 5
+
+/-- **The page allocator's total contract among other threads**: `CAllocSpec` of the entries with a
+deadline. -/
+theorem cvt_total (c : Ptr) : CAllocSpec cvtTotal c ainv :=
+  CAllocSpec.of_ctriples
+    (fun len k ra φ hlen hk hfit => alloc_total c len k ra φ hlen hk hfit)
+    (fun s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq =>
+      (resize_total (own := PageAlloc.own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq).deadline_mono
+        (by decide))
+    (fun s k n ra φ bs hk hn hfit hlen hpos =>
+      (remap_total (own := PageAlloc.own) c s k n ra φ bs hk hn hfit hlen hpos).deadline_mono (by decide))
+    (fun s k ra φ bs _ hlen hpos =>
+      (free_total (own := PageAlloc.own) c s k ra φ bs hlen hpos).deadline_mono (by decide))
+
+/-- **The page allocator is totally correct for a sequential caller**, `alloc` included: every entry
+returns (`PageAlloc.fallocSpec` states it partially). -/
+theorem fallocSpec_total (c : Ptr) : FAllocSpec FLogic.total PageAlloc.vt c ainv :=
+  (cvt_total c).solo_total (by decide)
+
 end AllocTranslated.PageTotal
+
+#print axioms AllocTranslated.PageTotal.cvt_total
+#print axioms AllocTranslated.PageTotal.fallocSpec_total
