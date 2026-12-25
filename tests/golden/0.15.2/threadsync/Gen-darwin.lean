@@ -419,6 +419,22 @@ def debug_assert (p0 : Bool) : Zig.Result (Unit) := do
 
 attribute [zig_run] debug_assert
 
+structure Thread_Mutex_DarwinImpl_unlockLocals where
+  deriving Inhabited
+
+inductive Thread_Mutex_DarwinImpl_unlockExit where
+  | ret
+
+def Thread_Mutex_DarwinImpl_unlock (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i1 ← pure p0
+    let _i2 ← Zig.callC (Zig.Os.Darwin.os_unfair_lock_unlock i1)
+    pure .ret) : Zig.CM Tgt Thread_Mutex_DarwinImpl_unlockLocals Thread_Mutex_DarwinImpl_unlockExit).run' (default : Thread_Mutex_DarwinImpl_unlockLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] Thread_Mutex_DarwinImpl_unlock
+
 structure Thread_Mutex_unlockLocals where
   deriving Inhabited
 
@@ -428,7 +444,7 @@ inductive Thread_Mutex_unlockExit where
 def Thread_Mutex_unlock (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
     let i1 ← pure p0
-    let _i2 ← Zig.osUnfairUnlockC i1
+    let _i2 ← Zig.callC (Thread_Mutex_DarwinImpl_unlock i1)
     pure .ret) : Zig.CM Tgt Thread_Mutex_unlockLocals Thread_Mutex_unlockExit).run' (default : Thread_Mutex_unlockLocals)
   match e with
   | .ret => pure ()
@@ -1001,6 +1017,22 @@ def Thread_Futex_Deadline_wait [Zig.Os.HasEnv] (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2
 
 attribute [zig_run] Thread_Futex_Deadline_wait
 
+structure Thread_Mutex_DarwinImpl_lockLocals where
+  deriving Inhabited
+
+inductive Thread_Mutex_DarwinImpl_lockExit where
+  | ret
+
+def Thread_Mutex_DarwinImpl_lock (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i1 ← pure p0
+    let _i2 ← Zig.callC (Zig.Os.Darwin.os_unfair_lock_lock i1)
+    pure .ret) : Zig.CM Tgt Thread_Mutex_DarwinImpl_lockLocals Thread_Mutex_DarwinImpl_lockExit).run' (default : Thread_Mutex_DarwinImpl_lockLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] Thread_Mutex_DarwinImpl_lock
+
 structure Thread_Mutex_lockLocals where
   deriving Inhabited
 
@@ -1010,7 +1042,7 @@ inductive Thread_Mutex_lockExit where
 def Thread_Mutex_lock (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
   let e ← ((do
     let i1 ← pure p0
-    let _i2 ← Zig.osUnfairLockC i1
+    let _i2 ← Zig.callC (Thread_Mutex_DarwinImpl_lock i1)
     pure .ret) : Zig.CM Tgt Thread_Mutex_lockLocals Thread_Mutex_lockExit).run' (default : Thread_Mutex_lockLocals)
   match e with
   | .ret => pure ()

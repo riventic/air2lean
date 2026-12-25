@@ -324,6 +324,10 @@ Mach port name (`pthread_mach_thread_np`):
 | in a child process: `control` (lock, unlock, another thread's lock and unlock), `unlock_unowned` (another thread unlocks), `unlock_free`, `lock_recursive` | `exit0`, then `signal9` each (the C library ends the process) | `exit0` (match), then `.illegal` each (refused) |
 | `mutex`: four threads, 20 000 rounds each around a plain counter | `4x20000=80000` | not modelled (native count) |
 
+`tests/roadmap/unfair-lock` translates programs that call the three functions through `std.c` (every
+version) and `std.Thread.Mutex` with `tryLock` (0.14.1, 0.15.2), and the kernel computes their runs;
+`check.sh --native VERSION` compares the native programs.
+
 OSL-01 promises a free word's value (`0`) and no encoding of a word in use. The model writes the
 opaque bytes of the model handle `.unfairLock` into a word in use, so a program read of it
 (`m.lock(); return m.impl.oul._os_unfair_lock_opaque;`) is `.unspecified`: no proof can claim a
