@@ -151,4 +151,14 @@ noncomputable def ioEventTimed : EventTimedImpl Tgt Slots.Io Ok TEnds Expired :=
         rfl, rfl, fun _ => rfl⟩
       Deadline (fun v to h => toDeadline_spec v to h) fun v to dl h => past_spec v to dl h
 
+/-! ## Two schedules
+
+The first choices of the scheduler in this version, for `TimedRuns.lean`. -/
+
+/-- The task sets the event after the waiter timed out, before the wait returns. -/
+def late : List Nat := [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1]
+
+/-- The task sets the event while the waiter waits. -/
+def woken : List Nat := [0, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 1]
+
 end IoThreaded.TimedEvent

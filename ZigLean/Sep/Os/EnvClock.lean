@@ -131,7 +131,7 @@ theorem clocksFrom_intro {env : Env} {kind : K → Option Clock} {n : Nat} :
 /-- **A function that reads the OS clock `kind c` once is a clock with order** (`clockOrdPost`), when
 OSK-01's monotone clocks do not go back (`Env.ClockMono`): from its exact contract, that the call at the
 `n`-th read gives `env.clock k n` nanoseconds. `F` is what the function has besides the clock. -/
-theorem clockOrd_of_read {env : Env} (hmono : env.ClockMono) (hlt : ∀ k i, env.clock k i < timespecLimit)
+theorem clockOrd_of_read {env : Env} (hmono : env.ClockMono) (hlt : env.ClockLt)
     {kind : K → Option Clock} {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
     (h : ∀ c k n, kind c = some k → CTriple (clockOwn n ⋆ F) (now (ctx, c))
       (fun v => ⟪ns v = env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ F)) (lo : K → Int) :
@@ -175,7 +175,7 @@ structure Reading (v : Int) : Prop where
 
 /-- **The same function is a clock without order** (`clockReadOn`/`clockReadIn`), whether or not a clock goes
 back. The state is the count of the reads, whatever it is, and `F`. -/
-theorem clockRead_of_read {env : Env} (hlt : ∀ k i, env.clock k i < timespecLimit)
+theorem clockRead_of_read {env : Env} (hlt : env.ClockLt)
     {kind : K → Option Clock} {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
     (h : ∀ c k n, kind c = some k → CTriple (clockOwn n ⋆ F) (now (ctx, c))
       (fun v => ⟪ns v = env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ F)) :

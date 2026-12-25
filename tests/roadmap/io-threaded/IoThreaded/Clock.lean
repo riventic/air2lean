@@ -12,10 +12,10 @@ them to a `u64` and waits on the futex for them.
 
 * `now_ct`: `Io.Threaded.now` gives the next read of the OS clock (OSK-01). `clock v` is all that a
   thread needs for that (`IoClockSlot.State`), with the thread's `Thread.current` next to it: the slot,
-  the count of the clock reads, the address of the `Io.Threaded` and the plain mode. `clock_start`: the
-  start memory of the program has it, for `main`.
+  the count of the clock reads, the address of the `Io.Threaded` and the plain mode. `clock_of_slot`:
+  a part with these has it, whatever the clocks are.
 * `dur_spec`: the nanoseconds of every timeout with `FutOk`. Its clock is one of OSK-01 (std's CPU clocks
-  are not), and its deadline minus every reading of the clock is an `i96`. `Limits.lean` has a run for each
+  are not), and its deadline minus every reading of the clock is an `i96`. `TimedRuns.lean` has a run for each
   of the two that shows why.
 * `timedWord`: so `futexWait` is the contract's wait with a timeout next to a lock
   (`IoFutexImpl.TimedWord`), for every timeout with `FutOk`. The proof is the library's, for the code
@@ -24,7 +24,7 @@ them to a `u64` and waits on the futex for them.
   address.
 
 The clocks may go back here: no order of two reads is used, only that each reading fits a `timespec`
-(`hlt`, from OSK-01's `Env.Valid`). One text for every version and OS.
+(`Os.Env.ClockLt`, a part of OSK-01). One text for every version and OS.
 -/
 
 namespace IoThreaded.Clock
@@ -99,7 +99,7 @@ theorem now_spec (v : Slots.Io) (k : Io_Clock) (hk : threadedClocks.on k) :
   (clockSlot v).now_spec threadedClocks nanos _ k hk
 
 /-- **`Io.Threaded`'s clock is one**, at the clocks of OSK-01, when their readings fit a `timespec`. -/
-theorem clock_of_slot (hlt : ∀ k i, HasEnv.env.clock k i < timespecLimit) {p vt : Ptr} {r : Res}
+theorem clock_of_slot (hlt : HasEnv.env.ClockLt) {p vt : Ptr} {r : Res}
     (h : (idleCell 0 ⋆ (clockSlot ⟨some p, vt⟩).Slot 704 fnow ⋆ reads ⟨some p, vt⟩) r) :
     clock ⟨some p, vt⟩ r :=
   IoClockSlot.state_frame _ r <| sep_mono_right (fun _ hr =>

@@ -15,9 +15,10 @@ the timeout. When the wait ends with `error.Timeout` or `error.Canceled`, `main`
 * `threadedTwiceTimed_spec`, `threadedTwiceTimed_safe`: so does the closed program.
 
 The premises are the OS rows: the futex with and without a timeout (OSF-01, OSF-02) and the clock
-(OSK-01), of which the proof uses that a reading fits a `timespec` (`hlt`), not that a clock does not go
-back. The proof is `TwiceCode`'s (`Proofs/Shared/EventRounds`), as `tests/roadmap/event-reuse`'s for an
-abstract `Io`. One text for every version and OS.
+(OSK-01), of which the proof uses that a reading fits a `timespec` (`Os.Env.ClockLt`), not that a clock
+does not go back. These hypotheses hold together (`TimedRuns.closed_safe`). The proof is `TwiceCode`'s
+(`Proofs/Shared/EventRounds`), as `tests/roadmap/event-reuse`'s for an abstract `Io`. One text for every
+version and OS.
 -/
 
 namespace IoThreaded.TwiceTimed
@@ -99,7 +100,7 @@ theorem main_ready (to : Io_Timeout) (io : Slots.Io) :
     rw [sep_left_comm_eq, sep_assoc_eq] at h
     exact ready hU.shape.tls_main h
 
-variable (hlt : ∀ k i, Os.HasEnv.env.clock k i < Os.timespecLimit)
+variable (hlt : Os.HasEnv.env.ClockLt)
 
 include hlt
 
