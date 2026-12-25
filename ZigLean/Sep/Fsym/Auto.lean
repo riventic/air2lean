@@ -8158,8 +8158,11 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
       unless headKey cmd == headKey tx do rollback; return none
       -- (an interface contract's argument tuple `a` of `g a`, which the command reads by its
       -- projections, `Ext.call0 f a.1 a.2.1 a.2.2`: the tuple of unknowns, `etaTupleArgs`)
-      unless (← isDefEq cmd tx) ||
-          ((← etaTupleArgs args cmd) && (← isDefEq (← instantiateMVars cmd) tx)) do
+      -- (an oracle's pick argument by argument, `unifyKeyed`: where the pointers differ, `N` against
+      -- `?p.add ?k`, `isDefEq` would unfold the count of the op's choices on both sides)
+      let pick := tx.isAppOfArity ``ConcM.sync 2 && (tx.getArg! 1).isAppOf ``SyncOp.pick
+      let unify (cmd : Expr) := if pick then unifyKeyed cmd tx else isDefEq cmd tx
+      unless ← unify cmd <||> (etaTupleArgs args cmd <&&> do unify (← instantiateMVars cmd)) do
         trace[fsym] "rule {rule}: command{indentExpr cmd}\ndoes not unify with{indentExpr tx}"
         rollback; return none
     else
