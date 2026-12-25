@@ -54,7 +54,10 @@ satisfies `Res` (`FTotalTriple.run_init_stack_claims`). The `mem0` run is checke
 One proof text holds over every version's translation: `check.sh` builds and audits the
 library over 0.17.1's (the retained one) and again over 0.16.0's, 0.15.2's and 0.14.1's, each in a
 check tree. The allocator's entries (`heap_FixedBufferAllocator_*`) translate to the same code
-from every version, and `check.sh` generates the invariant again from each (no hand edit). The
+from every version, and `check.sh` generates the invariant again from each (no hand edit). It does
+the same for `permuted/`, 0.17.1's allocator with its two fields swapped and nothing else changed
+(`permuted/same.py`): `buffer` is at offset 0 and `end_index` at 16, and the statements, which name
+the fields, hold unchanged. The
 `std.mem.Allocator` wrappers differ: 0.17.1's `alloc`,
 `reallocAdvanced`, `allocSentinel` and `create` keep their result in a stack slot. Their contracts
 own the stack room for it (one statement for every version, engine ledger row

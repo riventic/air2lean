@@ -1221,12 +1221,31 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/nested` (`Proof.lean`) | Zig 0.16.0 | 0.17.1, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/search` (`Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 7 mutants) | Zig 0.17.1 | 0.16.0 |
-| `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0, `permuted` |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other
 order (`tests/roadmap/loop-tactics/lists/permuted/lists.zig`; the check requires that the two
-sources differ in nothing else).
+sources differ in nothing else). `keep`'s is made the same way (`keep/permuted/keep.zig`).
+
+A fixture with a library of its own keeps one translation and its `Inv.lean`, and its `check.sh`
+translates each other export and generates the invariant again
+(`scripts/invgen.py retranslate INV_LEAN AIR OUT_DIR`), puts both files in place of the retained ones
+and builds the unchanged proofs:
+
+| Fixture | Retained | Generated again for |
+|---|---|---|
+| `tests/roadmap/alloc-fba` (allocator state) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1, `permuted` (std's `FixedBufferAllocator` with `buffer` at offset 0 and `end_index` at 16; `permuted/same.py` compares it with the stock file) |
+| `tests/roadmap/queue-adt` (`Shift.pop`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1, `permuted` (`Ring` and `Shift`, other offsets) |
+| `tests/roadmap/io-open` (`IoFileInv.lean`) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/c-libc` (`memcmp`, `strlen`) | Zig 0.17.1 | 0.16.0 |
+
+**Wrong programs.** The seeded mutants above change a generated invariant. `invgen_program_mutants.py`
+changes the program instead and generates the invariants again, as a regeneration after an edit
+would. A mutant (`program-mutants.json` of `alloc-fba`, `queue-adt` and `loop-tactics/lists`) states
+how it is rejected: the generator writes no invariant for the state or loop and gives the stated
+reason, or it writes one and the unchanged proof fails over it inside the named theorem. The
+unchanged program goes through the same way first and must give the committed file.
 
 What was measured (2026-11-26):
 

@@ -118,8 +118,9 @@ theorem isOpen_afterWrite {H : Host} {errs : List IoError} {h : Handle} {b : Lis
 /-! ## `posix.write`'s retry loop and `fs.File.writeAll`'s loop
 
 P09 debt: no generator family covers a retry loop (`posix.write` repeats only at `EINTR`, which no
-modelled answer is) or a loop whose index moves by a call's result (`writeAll`), so their
-invariants, measures and exit posts are written here. The host is asked for at most `max_count`
+modelled answer is), and the offer family, which covers a loop whose index moves by a call's result
+(`writeAll`), has no measure, while the proof here is of termination too. So their invariants,
+measures and exit posts are written here. The host is asked for at most `max_count`
 (`0x7ffff000`) bytes per write. -/
 
 set_option linter.unusedVariables false in
