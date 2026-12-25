@@ -306,24 +306,25 @@ def sidecar(src, work, air=None):
 
 
 def pointees(doc):
-    """`[definition, [[param, [align, [[offset, field], …]]], …]]` of each function of the sidecar
-    `doc` that has a parameter that is a single-item pointer to a struct: the compiler's type of
-    the parameter (its canonical AIR), with the pointer's alignment and the struct's fields in
-    declaration order. `air2lean-invgen --headers` reads a loop parameter that is one as a header
-    (Air2Lean/InvGen.lean `headerOf`)."""
-    out = []
+    """What the compiler says of the program's names and types, from the sidecar `doc` (the canonical AIR
+    of its functions), for `air2lean-invgen --headers` (Air2Lean/InvGen.lean `Pointees`): each function's
+    definition, its name in the source and its parameters that are single-item pointers to structs, with
+    the pointer's alignment, the struct's name and its fields in declaration order (the generator reads a
+    loop parameter that is one as a header, `headerOf`); and the field names of each struct."""
+    functions, structs = [], set()
     for record in doc['functions']:
         canonical = record['canonical']
         types = canonical['types']
+        structs.update(tuple(f['name'] for f in t['fields']) for t in types if t.get('k') == 'struct')
         params = []
         for j, ty in enumerate(canonical['params']):
             t = types[ty]
             if t.get('k') == 'ptr' and t.get('size') == 'one' and types[t['child']].get('k') == 'struct':
-                fields = [[f['offset'], f['name']] for f in types[t['child']]['fields']]
-                params.append([j, [t['ptr_align'], fields]])
-        if params:
-            out.append([record['definition'], params])
-    return sorted(out)
+                struct = types[t['child']]
+                params.append({'param': j, 'align': t['ptr_align'], 'struct': struct['name'],
+                               'fields': [[f['offset'], f['name']] for f in struct['fields']]})
+        functions.append({'definition': record['definition'], 'source': record['source'], 'pointees': params})
+    return {'functions': sorted(functions, key=lambda f: f['definition']), 'structs': sorted(map(list, structs))}
 
 
 def fingerprints(doc):
