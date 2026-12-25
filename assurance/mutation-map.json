@@ -4479,6 +4479,30 @@
         {
           "path": "tests/roadmap/registry-width/test_cli.py",
           "anchor": "def host_import_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/test_cli.py",
+          "anchor": "def binding_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/test_cli.py",
+          "anchor": "def rule_import_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/test_cli.py",
+          "anchor": "def python_call_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/Neg.lean",
+          "anchor": "theorem failOpen_returns"
+        },
+        {
+          "path": "tests/roadmap/host-imports/Neg.lean",
+          "anchor": "theorem failOpen_ends"
+        },
+        {
+          "path": "tests/roadmap/host-imports/Neg.lean",
+          "anchor": "theorem logShort_needs_return"
         }
       ],
       "mutants": [
@@ -4521,7 +4545,14 @@
         {"name": "implementation-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "evidence-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "last-byte-kept", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
-        {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"}
+        {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
+        {"name": "import-changes-memory", "path": "tests/roadmap/host-imports/mutations.py", "category": "invariant-transfer"},
+        {"name": "rows-64-bit", "path": "tests/roadmap/host-imports/mutations.py", "category": "layout"},
+        {"name": "panic-message-dropped", "path": "tests/roadmap/host-imports/mutations.py", "category": "forwarding"},
+        {"name": "trap-after-panic-dropped", "path": "tests/roadmap/host-imports/mutations.py", "category": "failure-cleanup"},
+        {"name": "limit-ignored", "path": "tests/roadmap/host-imports/mutations.py", "category": "other"},
+        {"name": "record-cut-after-scope", "path": "tests/roadmap/host-imports/mutations.py", "category": "other"},
+        {"name": "record-not-sent", "path": "tests/roadmap/host-imports/mutations.py", "category": "forwarding"}
       ],
       "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdWriteSpec.lean of the four file clients, FileClose/, ReadClose/, Writer/, ThrFile/), each rejected in the theorems of the changed fact."
     },

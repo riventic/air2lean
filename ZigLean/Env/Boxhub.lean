@@ -10,7 +10,7 @@ Two instances of the family of `ZigLean/Env/Import.lean`, at every pointer width
 behaves as these models is premise ENV-04 (`docs/premises.md`), and it is all that a client may use:
 
 * both read at most the `len` bytes at `ptr`, write no program memory and do not call back;
-* `boxhub_log` returns (`LogReturns`);
+* `boxhub_log` returns (`LogResumes`);
 * `boxhub_panic` returns, or ends the activation. Hosts of both kinds exist, so a client that needs
   the program to stop must stop it itself (`@trap()` after the call).
 
@@ -19,8 +19,8 @@ No other import has a model here: a program that calls one is rejected (`CALLEE_
 namespace Zig.Env.Boxhub
 open Zig
 
-/-- The host returns from every call of `boxhub_log` (ENV-04). -/
-def LogReturns (ops : Ops Hist) : Prop :=
+/-- The host resumes the program after every call of `boxhub_log` (ENV-04). -/
+def LogResumes (ops : Ops Hist) : Prop :=
   ∀ s args bytes, (ops.call s ⟨"boxhub_log", args, bytes⟩).1 = true
 
 abbrev LogArgs (w : PtrWidth) := BitVec 32 × Ptr × BitVec w.bits
@@ -36,7 +36,7 @@ def panic (w : PtrWidth) (a : PanicArgs w) : MemM Unit :=
 
 def logContract (w : PtrWidth) : External.Contract (LogArgs w) Unit :=
   Import.contract "boxhub_log" (fun a => [a.1.toNat]) (fun a => a.2.1) (fun a => a.2.2.toNat)
-    fun m => LogReturns m.host.ops
+    fun m => LogResumes m.host.ops
 
 def panicContract (w : PtrWidth) : External.Contract (PanicArgs w) Unit :=
   Import.contract "boxhub_panic" (fun _ => []) (fun a => a.1) (fun a => a.2.toNat) fun _ => True

@@ -69,7 +69,7 @@ Every contract clause covers an open handle only:
 
 `call` is a call of a host import: the host says whether it returns, or ends the activation. The
 contract of handles and clocks says nothing about it but that it does not turn a monotone clock back;
-which import returns is said per import (`Boxhub.LogReturns`,
+which import returns is said per import (`Boxhub.LogResumes`,
 [Host imports](#host-imports-of-a-wasm-module)).
 
 Behavior on a closed handle is unconstrained. The client wrappers `writeAll` and

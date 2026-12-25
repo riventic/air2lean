@@ -2178,6 +2178,15 @@ jobs:
           lake build ZigLean air2lean
           bash tests/roadmap/registry-width/check.sh
 
+      # E03: the WASM host imports of ENV-04 bound at 32 bits, every Zig version; every other import and
+      # every CPython call is rejected. Committed AIR only.
+      - name: Host imports of a wasm module
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && !matrix.mutate && matrix.zig == '0.16.0' }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean air2lean
+          bash tests/roadmap/host-imports/check.sh
+
       # This checks committed Flow artifacts only: no production checkout, Zig export,
       # native reproduction, or claim about compiler preservation is part of this CI gate.
       - name: Flow timestamp artifact-only proofs and provenance guards

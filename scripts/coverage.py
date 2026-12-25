@@ -451,6 +451,12 @@ NON_COMPILER_AIR = {
         'wasm32 compiler export: evidence for the registry models of the 32-bit profile only (README), not this inventory',
     'tests/roadmap/registry-width/air/{version}/host-import':
         'wasm32 compiler export of a rejected host import (test_cli.py, exports.json); not tag evidence',
+    'tests/roadmap/host-imports/air/{version}/wasm32':
+        'wasm32 compiler export: evidence for the host imports of the 32-bit profile only (README), not this inventory',
+    'tests/roadmap/host-imports/air/{version}/rule-import':
+        'wasm32 compiler export of a rejected host import (test_cli.py, exports.json); not tag evidence',
+    'tests/roadmap/host-imports/air/{version}/python-call':
+        'compiler export of rejected calls of the CPython C API (test_cli.py, exports.json); not tag evidence',
     'tests/roadmap/noreturn-variants/air-reject': 'compiler AIR for layout rejections (test_cli.py, provenance.json); not tag evidence',
     'tests/roadmap/union-bases/air-reject': 'compiler AIR of rejected union-member bases (test_cli.py, exports.json); not tag evidence',
     'tests/roadmap/opaque-pointers/air-reject': 'compiler AIR of rejected opaque-type uses (check.sh, exports.json); not tag evidence',

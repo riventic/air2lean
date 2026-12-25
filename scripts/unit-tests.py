@@ -106,6 +106,7 @@ OUTSIDE = {
     'tests/roadmap/fixtures-lake/test_fixtures.py': LAKE,
     'tests/roadmap/fixtures-lake/test_needs_race.py': LAKE,
     'tests/roadmap/global-init/test_cli.py': ARGUMENT,
+    'tests/roadmap/host-imports/test_cli.py': ARGUMENT,
     'tests/roadmap/input-validation/test_cli.py': ARGUMENT,
     'tests/roadmap/interfaces/test_cli.py': ARGUMENT,
     'tests/roadmap/io-open/test_cli.py': ARGUMENT,

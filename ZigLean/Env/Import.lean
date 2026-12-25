@@ -55,8 +55,8 @@ def importCall (name : String) (args : List Nat) (p : Ptr) (n : Nat) : MemM Unit
 
 /-! ## Contract -/
 
-/-- The host returns from the call that `importCall` makes. -/
-def Returns (name : String) (args : List Nat) (p : Ptr) (n : Nat) (m : Mem) : Prop :=
+/-- The host resumes the program after the call that `importCall` makes. -/
+def Resumes (name : String) (args : List Nat) (p : Ptr) (n : Nat) (m : Mem) : Prop :=
   ∀ bytes m1 buf, ((readBytes p n).run m).run = some (.ok (bytes, m1)) →
     byteValues? bytes.toList = some buf →
     (m1.host.ops.call m1.host.env ⟨name, args, buf⟩).1 = true
@@ -75,7 +75,7 @@ def contract {α : Type} (name : String) (args : α → List Nat) (p : α → Pt
     (error = .illegal ∧ ((readBytes (p a) (n a)).run before).run = some (.error .illegal)) ∨
     (error = .unspecified ∧ ∃ bytes m1, ((readBytes (p a) (n a)).run before).run =
       some (.ok (bytes, m1)) ∧ byteValues? bytes.toList = none) ∨
-    (error = .trap ∧ ¬Returns name (args a) (p a) (n a) before)
+    (error = .trap ∧ ¬Resumes name (args a) (p a) (n a) before)
   divergence := fun _ _ => False
 
 theorem readBytes_cases (p : Ptr) (n : Nat) (m : Mem) :

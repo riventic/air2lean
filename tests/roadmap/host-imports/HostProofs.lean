@@ -8,7 +8,7 @@ One text for the translation of `host_imports.zig` by every Zig version (check.s
 holds for every installed host `H`, over the host fragment `hostOwn H`:
 
 * `logRecord_spec`: `scope ++ msg` reaches the host's log in one call, or `msg` alone when both do not
-  fit in the buffer. ENV-04's `LogReturns` is the only thing it knows of the host.
+  fit in the buffer. ENV-04's `LogResumes` is the only thing it knows of the host.
 * `fail_spec`: the panic handler stops the module for every host: with the program's own `@trap()`
   when the host returns, and by the host otherwise. Which of the two is the host's answer to exactly
   this message, so the theorem also says that the message reaches the host.
@@ -39,7 +39,7 @@ theorem fail_spec {msg : List UInt8} {p : Ptr} {n : BitVec 32} (hn : n.toNat = m
       (fun _ => ⟪False⟫) := by
   fsym
 
-theorem logShort_spec (hl : Boxhub.LogReturns H.ops) {msg : List UInt8} {p : Ptr}
+theorem logShort_spec (hl : Boxhub.LogResumes H.ops) {msg : List UInt8} {p : Ptr}
     {n limit : BitVec 32} (hn : n.toNat = msg.length) (hle : n.toNat ≤ limit.toNat) :
     FTotalTriple (hostOwn H ⋆ up (bytesAt p A S K (received msg))) (logShort p n limit)
       (fun _ => hostOwn (logged H 1 msg) ⋆ up (bytesAt p A S K (received msg))) := by

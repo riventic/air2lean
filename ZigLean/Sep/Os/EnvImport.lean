@@ -14,7 +14,7 @@ at every pointer width. The bytes that the host reads are owned (`bytesAt`) or k
 A call has two outcomes, and the host chooses: it returns (the total rules, `hostOwn` moves to the
 host after the call), or it ends the activation (`…_ends`, an error rule at `.trap`). The two side
 conditions exclude each other, so the walk of an error goal splits on them; `boxhub_log`'s rule
-takes ENV-04's `LogReturns` instead.
+takes ENV-04's `LogResumes` instead.
 -/
 namespace Zig
 
@@ -159,7 +159,7 @@ section
 variable {w : PtrWidth} {q : Ptr} {A S : Nat} {K : BlockKind} {level : BitVec 32} {c : BitVec w.bits}
 
 /-- **`boxhub_log`** of owned, defined bytes: the host after the call. -/
-@[fsym] theorem FTotalTriple.boxhubLog_bytesAt (hl : Boxhub.LogReturns H.ops)
+@[fsym] theorem FTotalTriple.boxhubLog_bytesAt (hl : Boxhub.LogResumes H.ops)
     (hpb : p.block = q.block) (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size)
     (hd : Defined (part bs q p c.toNat)) :
     FTotalTriple (hostOwn H ⋆ up (bytesAt q A S K bs)) (Boxhub.log w (level, p, c))
@@ -168,7 +168,7 @@ variable {w : PtrWidth} {q : Ptr} {A S : Nat} {K : BlockKind} {level : BitVec 32
   FTotalTriple.importCall_of (part_size hk) (readAt_part hpb hpo hk) hd (hl _ _ _)
 
 /-- **`boxhub_log`** of the bytes of a `const` global. -/
-@[fsym] theorem FTotalTriple.boxhubLog_cbytesAt (hl : Boxhub.LogReturns H.ops)
+@[fsym] theorem FTotalTriple.boxhubLog_cbytesAt (hl : Boxhub.LogResumes H.ops)
     (hpb : p.block = q.block) (hpo : q.off ≤ p.off) (hk : (p.off - q.off).toNat + c.toNat ≤ bs.size)
     (hd : Defined (part bs q p c.toNat)) :
     FTotalTriple (hostOwn H ⋆ cbytesAt q A bs) (Boxhub.log w (level, p, c))
