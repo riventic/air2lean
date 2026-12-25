@@ -155,10 +155,10 @@ theorem receive_wp {p : Ptr} (hp : p = (lo F io b).st.ptr) {rM : Res} (hpl : rM.
   subst hp
   refine WP.mono ?_ ((code F hFc).receive_wp (b := b) io (fun _ h => h.left) (T := (· = rM))
     (fun _ h => h ▸ hpl)
-    ((code F hFc).waitCancel_ok io (ioCond F hFc) rfl (fun _ h => h) (fun _ h => h ▸ hpl)
-      fun G m r hr => hrdy r (hr ▸ hpl) G m) rfl hi)
-  rintro _ _ _ _ ⟨hr, hc, _, rfl, hi⟩
-  exact ⟨hr.imp_right fun ⟨_, h, he⟩ => h.trans (by simpa using he), hc, hi⟩
+    ((code F hFc).waitCancel_ok (T := (· = rM)) io (ioCond F hFc) rfl (fun _ h => h)
+      (fun _ h => h ▸ hpl) fun G m r hr => hrdy r (hr ▸ hpl) G m) rfl hi)
+  rintro _ _ _ _ ⟨hr, hc, _, rfl, hi'⟩
+  exact ⟨hr.imp_right fun ⟨_, h, he⟩ => h.trans (by simpa using he), hc, hi'⟩
 
 /-! ## The results, for every `Io` -/
 
