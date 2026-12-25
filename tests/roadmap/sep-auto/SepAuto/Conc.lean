@@ -254,6 +254,7 @@ theorem publish_total (w q : Ptr) :
   unfold publish
   fsym
 
+set_option linter.unusedVariables false in
 /-- Rejected: one stop is not enough. -/
 example (w q : Ptr) : True := by
   fail_if_success
@@ -263,24 +264,25 @@ example (w q : Ptr) : True := by
       fsym
   trivial
 
-/-- Publish, then let the others run. -/
-def publishYield (w q : Ptr) : ConcM Tgt (Option Ptr) :=
-  (do let r ← callC (publish w q); callC ConcM.yield; pure r : CM Tgt Unit (Option Ptr)).run' ()
+/-- Two calls of one callee. -/
+def twice (k : ConcM Tgt Unit) : ConcM Tgt Unit :=
+  (do callC k; callC k : CM Tgt Unit Unit).run' ()
 
 /-- A callee's contract takes its own deadline of the caller's. -/
-theorem publishYield_total (w q : Ptr) :
-    CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publishYield w q).deadline 3)
-      (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
-  unfold publishYield
-  fsym [publish_total]
+theorem twice_total (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64)
+    (h : CTriple (apts w u) (k.deadline 2) (fun _ => apts w u)) :
+    CTriple (apts w u) ((twice k).deadline 4) (fun _ => apts w u) := by
+  unfold twice
+  fsym [h]
 
+set_option linter.unusedVariables false in
 /-- Rejected: a callee's partial contract does not say that it returns. -/
-example (w q : Ptr) : True := by
+example (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64)
+    (h : CTriple (apts w u) k (fun _ => apts w u)) : True := by
   fail_if_success
-    have : CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publishYield w q).deadline 3)
-        (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
-      unfold publishYield
-      fsym [publish_spec]
+    have : CTriple (apts w u) ((twice k).deadline 4) (fun _ => apts w u) := by
+      unfold twice
+      fsym [h]
   trivial
 
 end SepAuto.Conc

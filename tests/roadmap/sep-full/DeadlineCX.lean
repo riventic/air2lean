@@ -123,9 +123,10 @@ theorem retry_alone : CTriple emp (retry.alone.deadline 1) (fun _ => emp) := by
   have e : choice.alone = choice >>= fun _ => pure 0 := ConcM.alone_pick _
   rw [retry_unfold, ConcM.alone_bind, e, bind_assoc]
   refine CTriple.deadline_stop (op := .pick fun _ => 2) (d := 0) (Q := fun _ => emp) ?_ fun _ => ?_
-  · have h := CTriple.pick_bind (Tgt := T) (P := emp) (Q := fun _ => emp) (count := fun _ => 2)
-      (f := pure) fun c => CTriple.ret (Q := fun _ => emp) c
-    simpa only [bind_pure] using h
+  · have h : CTriple emp choice (fun _ => emp) := by
+      rw [← bind_pure choice]
+      exact CTriple.pick_bind (count := fun _ => 2) fun c => CTriple.ret (Q := fun _ => emp) c
+    exact h
   · show CTriple emp ((pure (0 : Nat) : ConcM T Nat).deadline 0) _
     rw [ConcM.deadline_pure]; exact CTriple.ret (Q := fun _ => emp) (0 : Nat)
 
