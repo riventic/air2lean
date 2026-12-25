@@ -414,5 +414,13 @@
    "k": "other",
    "name": "fn (?*const u16) callconv(.c) c_int"
   }
+ ],
+ "projections": [
+  {
+   "global": 0,
+   "off": 2,
+   "path": [],
+   "tail": 2
+  }
  ]
 }
