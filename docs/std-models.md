@@ -537,10 +537,12 @@ child's promise and its place (`ForkJoin.Rights`):
 
 ```lean
 prom : Nat → FAssn × JoinAt                       -- JoinAt: a level, and whether the thread is a leaf
-theorem wp_join_right (hi : inv (upd G t (r, .run K ks none a gv)) m) (hp : (Pa ⋆ joinRight γ u k) r)
-    (h : … → ((Pa ⋆ R) ⋆ joinDone γ u) r' → … → Q ((), s) G₁ m' d)
+theorem wp_join_right (hi : inv (upd G t (r, .run K ks none a gv)) m)
+    (hp : Pa r) (hu : EUpd Pa (joinRight γ u k ⋆ A))  -- the right is anywhere in the thread's part
+    (h : … → ((A ⋆ R) ⋆ joinDone γ u) r' → … → Q ((), s) G₁ m' d)
     (hk : J.prom k = (R, b)) (hl : a.lvl < b.lvl) : (proto C J).WP t ((joinC u).run s) Q G m n
-theorem wp_detach (hp : (Pa ⋆ joinRight γ u k) r) (h : … → (Pa ⋆ joinDone γ u) r' → …)
+theorem wp_detach (hp : Pa r) (hu : EUpd Pa (joinRight γ u k ⋆ A))
+    (h : … → (A ⋆ joinDone γ u) r' → …)
     (hl : (J.prom k).2.leaf = true) : (proto C J).WP t ((detachC u).run s) Q G m n
 ```
 
