@@ -18,6 +18,9 @@ sys.dont_write_bytecode = True
 ERROR = re.compile(r"^(?P<file>[^\s:][^:]*):(?P<line>\d+):\d+: error", re.M)
 DECL = re.compile(r"^(?:@\[[^\]]*\]\s*)*(?:private |protected |partial |noncomputable )*(?:theorem|lemma|def|instance|abbrev)\s+([^\s:({\[]+)")
 
+# The lines that can stand before the declaration in its command.
+PREFIX = re.compile(r"/--|@\[|set_option .* in$")
+
 
 def edit(text, edits, name):
     """TEXT with each (old, new) of EDITS applied; each `old` occurs exactly once."""
@@ -101,7 +104,8 @@ def other_outcome(name, source, broken, target, prefix=""):
 
 
 def error_decls(output, source):
-    """(declarations of SOURCE that contain an error, errors reported in another file)."""
+    """(declarations of SOURCE that contain an error, errors reported in another file). An error at the
+    start of a command (its doc comment, say) belongs to the declaration that follows."""
     source = Path(source)
     lines = source.read_text(encoding="utf-8").splitlines()
     decls, stray = set(), []
@@ -109,7 +113,8 @@ def error_decls(output, source):
         if Path(match["file"]).name != source.name:
             stray.append(match[0])
             continue
-        for number in range(int(match["line"]) - 1, -1, -1):
+        at = int(match["line"]) - 1
+        for number in range(at, len(lines)) if PREFIX.match(lines[at]) else range(at, -1, -1):
             hit = DECL.match(lines[number])
             if hit:
                 decls.add(hit[1])
