@@ -2975,6 +2975,16 @@
     "Proofs/Atomics/PtrPublish.lean"
    ],
    "deletion_plan": "Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected."
+  },
+  {
+   "id": "item-read-ranks-after-free-atom",
+   "title": "An item of a literal vector under an unknown bound is matched after an atom that fits every item",
+   "status": "closed",
+   "requester": "P09 (the sweep, claude/p09-retain)",
+   "progress": "DONE (claude/fsym-literal-items). The normal form of the projections (`reduceProjs`, `reduceProjsEq`) has one more step, `literalItem?`: an item of a literal collection at a literal index is the item, by `rfl`, whatever proves its bound, also inside a larger term. The postcondition has it before the planner ranks its atoms, and `closeEntail'` puts the state's atoms in it, too. `headNorm?` is not the place: it compares two atoms, after the ranking. Regressions: section LiteralItems of tests/roadmap/sep-auto/SepAuto/AtomArgs.lean, with the rejected statements.",
+   "request": "**`preassign` (the final match of `closeEntail`, Auto.lean) matches the ranked atoms with `unifyAtom`, which rejects `#v[a, b][0]` against `a`**; `matchArgs` accepts it, but runs in a second loop, after an atom of unknowns alone has taken the first state atom of its head. Reproducer, with `C : List Nat → Option Ptr → FAssn`, `P : Ptr → Option Ptr → FAssn` and `one a := inBounds 2 0 fun h => ∃ x ns, P a[0] x ⋆ C ns x`: `FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P a x) (pure ()) (fun _ => one #v[a, b] ⋆ C m y ⋆ P b y)` by `unfold one; fsym` fails: `C ?ns ?x` takes `C m y`, and then the state has no atom for `P #v[a, b][0] y`. As the precondition of a contract it closes with the state `P a x ⋆ C n x ⋆ P b y ⋆ C m y`, and in either order without `inBounds`.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

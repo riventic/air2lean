@@ -142,6 +142,97 @@ end
 
 end Items
 
+/-! ## Items at a literal index (ledger #item-read-ranks-after-free-atom)
+
+`#v[a, b][0]'h` is `a` by `rfl`, whatever proves the bound. Both the postcondition's atoms and the state's
+name the item itself before the planner ranks them (`literalItem?`), so an atom that fits every item
+(`C ?ns ?x`) is matched after the one that names the item. -/
+
+section LiteralItems
+
+variable (C : List Nat → Option Ptr → FAssn) (P : Ptr → Option Ptr → FAssn)
+  (a b : Ptr) (x y : Option Ptr) (n m : List Nat)
+
+/-- The first of two list heads, with its list; the bound is a fact's. -/
+def headAt (v : Vector Ptr 2) (i : Nat) : FAssn :=
+  inBounds 2 i fun h => FAssn.ex fun x : Option Ptr => FAssn.ex fun ns : List Nat => P v[i] x ⋆ C ns x
+
+/-- The other item's atoms come first in the state. -/
+theorem head_other_first :
+    FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P a x) (pure ()) (fun _ => headAt C P #v[a, b] 0 ⋆ C m y ⋆ P b y) := by
+  unfold headAt; fsym
+
+theorem head_own_first :
+    FTotalTriple (P a x ⋆ C n x ⋆ P b y ⋆ C m y) (pure ()) (fun _ => headAt C P #v[a, b] 0 ⋆ C m y ⋆ P b y) := by
+  unfold headAt; fsym
+
+/-- At a loop's entry: the precondition of a contract, both items, the second at the index `0 + 1`. -/
+theorem heads_at_entry (c : Vector Ptr 2 → MemM Unit)
+    (h : ∀ v, FTotalTriple (headAt C P v 0 ⋆ headAt C P v (0 + 1)) (c v) (fun _ => emp)) :
+    FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P a x) (c #v[a, b]) (fun _ => emp) := by
+  unfold headAt at h; fsym [h]
+
+/-- The state names the item as an item. -/
+theorem head_in_state :
+    FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P #v[a, b][0] x) (pure ())
+      (fun _ => (FAssn.ex fun x : Option Ptr => FAssn.ex fun ns : List Nat => P a x ⋆ C ns x) ⋆ C m y ⋆ P b y) := by
+  fsym
+
+/-- Inside a larger term: a field's address and a projection. -/
+theorem head_inside (e : Ptr × Nat) :
+    FTotalTriple (C m y ⋆ P (b.add 8) y ⋆ C n x ⋆ P ((a.add 16).add 8) x ⋆ C n y ⋆ P e.1 y) (pure ())
+      (fun _ => inBounds 2 0 fun h => (FAssn.ex fun x : Option Ptr => FAssn.ex fun ns : List Nat =>
+          P ((#v[a, b][0].add 16).add 8) x ⋆ C ns x) ⋆
+        (FAssn.ex fun ns : List Nat => P (#v[e, e][0]).1 y ⋆ C ns y) ⋆ C m y ⋆ P (b.add 8) y) := by
+  fsym
+
+/-- The state names an item only in a proof. -/
+theorem item_in_proof (Z : (k : Nat) → 0 < k → FAssn) :
+    FTotalTriple (Z 2 (id (α := 0 < #v[2, 3][0]) (by decide))) (pure ()) (fun _ => Z 2 (by decide)) := by
+  fsym
+
+-- The rejected statements are hypotheses' premises: each elaborates, and `fsym` does not prove it.
+
+/-- The harness of the rejected statements, on one that holds. -/
+example (yes : a ≠ b → FTotalTriple (C n x ⋆ P b x) (pure ()) (fun _ => headAt C P #v[a, b] 1) → False)
+    (hab : a ≠ b) : False := by
+  refine (yes hab ?_).elim; unfold headAt; fsym; done
+
+/-- Rejected: the item is another address, in the postcondition and in the state. -/
+example (no : a ≠ b → FTotalTriple (C n x ⋆ P a x) (pure ()) (fun _ => headAt C P #v[a, b] 1) → False)
+    (no' : a ≠ b → FTotalTriple (P #v[a, b][1] x) (pure ()) (fun _ => P a x) → False) (hab : a ≠ b) : True := by
+  fail_if_success (refine (no hab ?_).elim; unfold headAt; fsym; done)
+  fail_if_success (refine (no' hab ?_).elim; fsym; done)
+  trivial
+
+/-- Rejected: an index past the literal, and an item of a vector that is no literal. -/
+example (v : Vector Ptr 2)
+    (no : FTotalTriple (C n x ⋆ P b x) (pure ()) (fun _ => headAt C P #v[a, b] 2) → False)
+    (no' : FTotalTriple (C n x ⋆ P a x) (pure ()) (fun _ => headAt C P v 0) → False) : True := by
+  fail_if_success (refine (no ?_).elim; unfold headAt; fsym; done)
+  fail_if_success (refine (no' ?_).elim; unfold headAt; fsym; done)
+  trivial
+
+-- The normal form itself: the item, or nothing for a computed index, an index past the end, another collection.
+open Lean Meta Elab in
+run_cmd Command.liftTermElabM do
+  let v2 := mkApp2 (mkConst ``Vector [0]) (mkConst ``Nat) (mkNatLit 2)
+  withLocalDeclD `v v2 fun v => withLocalDeclD `i (mkConst ``Nat) fun i => do
+    let lt (x y : Expr) := mkAppM ``LT.lt #[x, y]
+    withLocalDeclD `h (← lt i (mkNatLit 2)) fun h => do
+    withLocalDeclD `w (← lt (mkNatLit 2) (mkNatLit 2)) fun w => do
+      let lit ← Term.elabTermAndSynthesize (← `((#v[7, 9] : Vector Nat 2))) (some v2)
+      let valid ← withLocalDeclD `xs v2 fun xs => withLocalDeclD `i (mkConst ``Nat) fun i => do
+        mkLambdaFVars #[xs, i] (← lt i (mkNatLit 2))
+      let read (c i h : Expr) := mkAppOptM ``GetElem.getElem #[none, none, none, valid, none, c, i, h]
+      let bound ← mkFreshExprMVar (← lt (mkNatLit 1) (mkNatLit 2))
+      let some it := literalItem? (← read lit (mkNatLit 1) bound) | throwError "the item is not read"
+      unless ← isDefEq it (mkNatLit 9) do throwError "another item: {it}"
+      for (c, i, h) in [(lit, i, h), (lit, mkNatLit 2, w), (v, mkNatLit 1, bound)] do
+        if let some it := literalItem? (← read c i h) then throwError "{c}[{i}] is read as {it}"
+
+end LiteralItems
+
 /-! ## The atoms next to one that matched up to an equation (ledger #drop-after-equation-match)
 
 `At p w`'s bound occurs in a proof only, and a fact finds it after the atoms are matched: the state's

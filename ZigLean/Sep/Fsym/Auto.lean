@@ -99,6 +99,51 @@ where go (e : Expr) (acc : Array Expr) : Array Expr :=
 /-- An item read `c[i]'h` (`GetElem.getElem`) without bound variables (`itemFacts`). -/
 def isItemRead (e : Expr) : Bool := e.isAppOfArity ``GetElem.getElem 8 && !e.hasLooseBVars
 
+/-- The number that the closed term `e` is by evaluation: a numeral, a sum of such numbers (the index
+`0 + 1` of the second item), or a word's numeral read by `toNat` (a loop's index at its entry). -/
+partial def natLit? (e : Expr) : Option Nat :=
+  let e := e.consumeMData
+  match e with
+  | .lit (.natVal n) => some n
+  | _ =>
+    if e.isAppOfArity ``OfNat.ofNat 3 && (e.getArg! 0).isConstOf ``Nat &&
+        (e.getArg! 2).isAppOfArity ``instOfNatNat 1 then natLit? (e.getArg! 1)
+    else if e.isAppOfArity ``HAdd.hAdd 6 && (e.getArg! 0).isConstOf ``Nat &&
+        (e.getArg! 3).isAppOfArity ``instHAdd 2 && ((e.getArg! 3).getArg! 1).isConstOf ``instAddNat then
+      return (← natLit? (e.getArg! 4)) + (← natLit? (e.getArg! 5))
+    else if e.isAppOfArity ``BitVec.toNat 2 then do
+      let v := e.appArg!.consumeMData
+      let n ← if v.isAppOfArity ``BitVec.ofNat 2 then some v.appArg!
+        else if v.isAppOfArity ``OfNat.ofNat 3 && (v.getArg! 2).isAppOfArity ``BitVec.instOfNat 2 then
+          some (v.getArg! 1) else none
+      return (← natLit? n) % 2 ^ (← natLit? (e.getArg! 0))
+    else none
+
+/-- The items of the literal collection `c`: a list `[a, b]`, an array `#[a, b]` or a vector `#v[a, b]`. -/
+partial def literalItems? (c : Expr) : Option (Array Expr) :=
+  let c := c.consumeMData
+  if c.isAppOfArity ``Vector.mk 4 then literalItems? (c.getArg! 2)
+  else if c.isAppOfArity ``List.toArray 2 || c.isAppOfArity ``Array.mk 2 then literalItems? c.appArg!
+  else go c #[]
+where go (l : Expr) (acc : Array Expr) : Option (Array Expr) :=
+  let l := l.consumeMData
+  if l.isAppOfArity ``List.nil 1 then some acc
+  else if l.isAppOfArity ``List.cons 3 then go l.appArg! (acc.push (l.getArg! 1))
+  else none
+
+/-- The item that `e` reads, if `e` is `c[i]'h` for a literal collection `c` and a literal index `i` in it:
+`#v[a, b][0]'h` is `a` by `rfl`, whatever proves the bound (`h` may be an unknown that a fact of the
+postcondition finds). An index outside `c`, a computed one and another collection are left. -/
+def literalItem? (e : Expr) : Option Expr := do
+  guard <| e.isAppOfArity ``GetElem.getElem 8 &&
+    [``List.instGetElemNatLtLength, ``Array.instGetElemNatLtSize, ``Vector.instGetElemNatLt].any
+      (e.getArg! 4).isAppOf
+  let i ← natLit? (e.getArg! 6)
+  (← literalItems? (e.getArg! 5))[i]?
+
+/-- `e` mentions an item of a literal collection at a literal index (`literalItem?`). -/
+def hasLiteralItem (e : Expr) : Bool := (e.find? (literalItem? · |>.isSome)).isSome
+
 def mkSep (a b : Expr) : Expr := mkApp2 (mkConst sepN) a b
 
 def sepOf (xs : Array Expr) : Expr :=
@@ -147,11 +192,12 @@ def hasStructProj (env : Environment) (e : Expr) : Bool :=
     | .const c _ => (env.getProjectionFnInfo? c).any (!·.fromClass)
     | _ => false).isSome
 
-/-- `e` with the projections that `sel` selects reduced (`unfold1`). -/
+/-- `e` with the projections that `sel` selects reduced (`unfold1`), and the items of literal collections
+(`literalItem?`). -/
 def reduceProjsBy (sel : Expr → MetaM Bool) (e : Expr) : MetaM Expr :=
   Meta.transform e (post := fun x => do
     unless ← sel x do return .continue
-    match ← unfold1 x with
+    match ← (match literalItem? x with | some x' => pure (some x') | none => unfold1 x) with
     | some x' => return .visit x'
     | none => return .continue)
 
@@ -159,8 +205,10 @@ def reduceProjsBy (sel : Expr → MetaM Bool) (e : Expr) : MetaM Expr :=
 `data`: only the data fields of a value that a user definition builds (a ghost value's component
 `(gH x r).2`); a predicate (a protocol's invariant `P.inv G m`, a lock's resource `L.R G r`) and
 a field of an abbreviation (a lock `L`'s `set`) stay folded, as the protocol's lemmas state
-them. -/
+them. An item of a literal collection at a literal index is one more (`literalItem?`): an atom then
+names the item itself before the planner ranks and matches it (ledger #item-read-ranks-after-free-atom). -/
 def reducesProj (data : Bool) (x : Expr) : MetaM Bool := do
+  if (literalItem? x).isSome then return true
   let some (_, s) ← structProjApp? x | return false
   if data then
     let .const d _ := s.getAppFn | return false
@@ -311,7 +359,7 @@ def projsEq (e r : Expr) (sel : Expr → MetaM Bool) : MetaM Simp.Result := do
   let tr ← getTransparency
   let post : Simp.Simproc := fun x => withTransparency tr do
     unless ← sel x do return .continue
-    match ← unfold1Eq? x with
+    match ← (match literalItem? x with | some x' => rflResult x x' | none => unfold1Eq? x) with
     | some s => return .visit s
     | none => return .continue
   let (res, _) ← Simp.main e (← Simp.mkContext projEqConfig) (methods := { post })
@@ -323,10 +371,10 @@ where
   projEqConfig : Simp.Config :=
     { Simp.neutralConfig with zetaHave := false, dsimp := false, failIfUnchanged := false }
 
-/-- No projection to reduce in `e` (`hasStructProj`): `reduceProjs` and `projsEq` leave it as it
-is. Only for `e` without metavariables, which `reduceProjs` (its binders) would instantiate. -/
+/-- No projection to reduce in `e` (`hasStructProj`), and no literal item: `reduceProjs` and `projsEq`
+leave it as it is. Only for `e` without metavariables, which `reduceProjs` (its binders) would instantiate. -/
 def noStructProj (e : Expr) : MetaM Bool :=
-  return !e.hasExprMVar && !hasStructProj (← getEnv) e
+  return !e.hasExprMVar && !hasStructProj (← getEnv) e && !hasLiteralItem e
 
 /-- `reduceProjs e data` (then `etaAll` when `eta`, definitionally) as a simp result
 (`projsEq`): the engine's reductions of projections, each with a proof of its own, as the
@@ -7057,6 +7105,15 @@ where closeEntail' (g : MVarId) (sizes : Array (Expr × Expr)) (retry : Bool) : 
     let mut Qi := rQi.expr
     let mut pQ ← impFromResult Qi0 rQi (← impToOrig pQ0 Q rQ)
     let mut st ← St.init P
+    -- (the state's atoms name the items of literal collections as the postcondition's do)
+    if hasLiteralItem P then
+      let sel (x : Expr) : MetaM Bool := return (literalItem? x).isSome
+      let rP ← projsEq P (← reduceProjsBy sel P) sel
+      let h ← match rP.proof? with
+        | some h => pure h
+        | none => rflResult.rflProof P rP.expr
+      let st' ← St.init rP.expr
+      st := { st' with pf := ← mkAppM ``EUpd.trans #[← mkAppM ``EUpd.of_imp #[← mkAppM ``imp_eq #[h]], st'.pf] }
     let laws := rangeLaws (← getEnv)
     let planned (a : Expr) : Bool := laws.any (a.isAppOf ·.head)
     -- pre-assign by the atoms that unify outright; an atom that unfolds once its witnesses are

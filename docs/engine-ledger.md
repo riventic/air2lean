@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 281 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 282 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -310,6 +310,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out |
 | [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item |
 | [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation |
+| [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
 
 ## Shared mechanisms
 
@@ -3269,3 +3270,12 @@ Request: `Conc.Word.Ok` (ZigLean/Conc/Base/Word.lean) asks that the word's bytes
 Workaround sites: `Proofs/Atomics/PtrPublish.lean`
 
 Deletion plan: Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected.
+
+<a id="row-item-read-ranks-after-free-atom"></a>
+### #item-read-ranks-after-free-atom An item of a literal vector under an unknown bound is matched after an atom that fits every item
+
+Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
+
+Historical note: DONE (claude/fsym-literal-items). The normal form of the projections (`reduceProjs`, `reduceProjsEq`) has one more step, `literalItem?`: an item of a literal collection at a literal index is the item, by `rfl`, whatever proves its bound, also inside a larger term. The postcondition has it before the planner ranks its atoms, and `closeEntail'` puts the state's atoms in it, too. `headNorm?` is not the place: it compares two atoms, after the ranking. Regressions: section LiteralItems of tests/roadmap/sep-auto/SepAuto/AtomArgs.lean, with the rejected statements.
+
+Request: **`preassign` (the final match of `closeEntail`, Auto.lean) matches the ranked atoms with `unifyAtom`, which rejects `#v[a, b][0]` against `a`**; `matchArgs` accepts it, but runs in a second loop, after an atom of unknowns alone has taken the first state atom of its head. Reproducer, with `C : List Nat → Option Ptr → FAssn`, `P : Ptr → Option Ptr → FAssn` and `one a := inBounds 2 0 fun h => ∃ x ns, P a[0] x ⋆ C ns x`: `FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P a x) (pure ()) (fun _ => one #v[a, b] ⋆ C m y ⋆ P b y)` by `unfold one; fsym` fails: `C ?ns ?x` takes `C m y`, and then the state has no atom for `P #v[a, b][0] y`. As the precondition of a contract it closes with the state `P a x ⋆ C n x ⋆ P b y ⋆ C m y`, and in either order without `inBounds`.
