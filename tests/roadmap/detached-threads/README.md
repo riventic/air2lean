@@ -16,7 +16,9 @@ without a happens-before edge (`released`); `main`'s end ends the run, as the pr
 |---|---|
 | A detached thread runs on its own; `main` may end without joining it | `detachGlobal_safe` / `detachGlobal_result` (`Detached/Global.lean`): on the translated code, for every placement, schedule and fuel, no run errs, and a run that ends returns 7 with the worker's handle consumed. `main` hands `slot` to the worker at the spawn (`FOwned.fork`); the worker keeps it. |
 | A detached thread cannot retain freed stack data | `stack_read_after_exit` (`Detached/Witness.lean`): a caller of `detachStack` that goes on lets the reader run after the frame exit, and the read of the dead block is `.illegal`; `stack_main_ends_first`: when `main` ends first the run ends. The race with the frame exit itself: `stack_read_before_exit` (`Runtime.lean`, hand-written; the translated `detachStack` has no stop between the spawn and the frame exit). |
-| A detached handle cannot be joined | `join_after_detach_illegal` (`Detached/Witness.lean`): the translated join of a detached handle is `.illegal`. |
+| The detach spends the right to join | `detachGlobal_every` (`Detached/Rights.lean`): the same program by the general rules of `ZigLean/Sep/Sync/ForkJoin.lean`, without a protocol of its own. The worker keeps its part for ever. |
+| A detached handle cannot be joined | `join_after_detach_illegal` (`Detached/Witness.lean`): the translated join of a detached handle is `.illegal`. `joinAfterDetach_rejected` (`Detached/Rights.lean`): the rules have no walk of it. |
+| A joined thread's stack is gone | `joined_stack_illegal` (`Runtime.lean`): `main` joins a worker and reads the worker's local through a published address, `.illegal` on every schedule. |
 | A detached thread's accesses stay concurrent with `main`'s | `global_read_races` (`Detached/Witness.lean`): a read of `slot` by `main` after the worker wrote it is a race, `.illegal`. Before the fix of `Mem.solo` this ran without error ([audit note](../../../docs/architecture-audit/2026-12-08-detached-solo-race.md)). |
 | Every version and target | `targets.py` (below). |
 
@@ -81,7 +83,16 @@ is valid Zig (each handle is joined once, by a thread that holds it):
 
 The right to join belongs to the handle (premises THR-02 and THR-10): a thread may join or detach once
 the spawn happened before. On the translated code (`Handles/Gen.lean`, Zig 0.17.1) all three return `v`,
-as they do natively (`joinByArg_ok`, `joinByShared_ok`, `joinReturned_ok` in `Handles/Witness.lean`).
+as they do natively (`joinByArg_ok`, `joinByShared_ok`, `joinReturned_ok` in `Handles/Witness.lean`,
+under three schedules).
+
+`Handles/Moved.lean` proves this for every placement, schedule and fuel: a run that returns gives `v`, and
+no run gives an error (`joinByArg_every`, `joinByShared_every`, `joinReturned_every`). The right to join is
+a resource there (`joinRight`), which goes to the joiner with the spawn argument or beside the bytes of
+`shared`. The rules have no walk of a second join (`double_join_rejected`, `second_join_rejected`) or of a
+read of `slot` before the join (`early_read_rejected`).
+
+
 Zig 0.16.0, 0.15.2 and 0.14.1 admit `handles.zig` too (`check.sh` translates each). Native:
 `native_handles.zig` prints `5` for each export (stock Zig 0.17.1 and 0.16.0 on aarch64-macos; 0.17.1,
 0.16.0, 0.15.2 and 0.14.1 on x86_64-linux-musl).

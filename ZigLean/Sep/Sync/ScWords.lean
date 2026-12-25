@@ -30,7 +30,10 @@ and each word of 32 or 64 bits.
 - **The threads**: `Of.spawn` (the parent splits its part), `Of.move` (a change of the state alone),
   `Of.join_wp`, `ScWords.start` from the one thread's part that holds the words' bytes, and
   `Of.finish`, by which thread 0 takes the words back as plain memory after it joined every other
-  thread (`Mem.JoinedLe`: what a joined thread did happened before).
+  thread (`Mem.JoinedLe`: what a joined thread did happened before). A detached thread keeps its part
+  (`Mem.goneB`). `Inv.setRec` is a join call or a detach.
+- **For a protocol that adds to the invariant** (`ForkJoin`: the ledger of the join rights), each rule on
+  a part is stated for `Inv` too (`Inv.step_wp`, `Inv.eupd`, `Inv.spawn`, `Inv.join`).
 
 There is no rule for a weaker order, a futex op or a host call: a thread that takes another thread's
 message by one of them can leave the SC order, and `seq_cst` ops off the order may read an older value.

@@ -415,7 +415,7 @@ The checker compares types across the caller and worker's separate AIR type tabl
 ### Join right of a thread handle (C07)
 
 Status: **approved** ([PR 1382](https://github.com/riventic/air2lean/pull/1382)). Steps 1 and 4 of
-the migration are implemented; steps 2 and 3 are not.
+the migration are implemented, step 2 in part, step 3 not.
 
 **Problem.** Natively any holder of a `std.Thread` may join or detach it, once. Before step 1 the model
 gave that right to one named thread (`ThreadRec.spawner`), so a translated join of a moved handle was
@@ -523,34 +523,42 @@ def allConsumed (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true   -- wa
 The right is a ghost resource in the **existing** ledger; `Res` and `Ghost` do not change:
 
 ```lean
-def joinRight (γ u k : Nat) : FAssn := gfrag γ 0 u (code k)
-theorem spawn (h : Records M open) (hu : ¬ open u) :
-  Upd (gauth γ 0 M) (gauth γ 0 (M.set u (some (code k))) ⋆ joinRight γ u k) ∧ Records …
-theorem claim (h : Records M open) :
-  Upd (gauth γ 0 M ⋆ joinRight γ u k) (gauth γ 0 (M.set u none)) ∧ Records …
-theorem exclusive : gauth γ 0 M rA → joinRight γ u k r₁ → joinRight γ u k' r₂ →
-  ¬ Ghost.Ok (rA.gh.add (r₁.gh.add r₂.gh)) gF
+def joinRight (γ u k : Nat) : FAssn := gfrag γ 0 u (code k)      -- the right to join or detach u
+def joinDone (γ u : Nat) : FAssn := gfrag γ 0 u doneCode         -- the receipt: u's handle is consumed
 ```
 
-The protocol's shared part holds the authority `gauth γ 0 M`, whose map records the open handles.
-Spawn issues the token and join or detach retires it. As an assertion it travels like any other: in
-a spawn capture (`B` of `ForkJoin.wp_spawn`), a lock invariant or a promise. An `FAssn` cannot be
-stored in a `Res` (`FAssn = Res → Prop`), so the token carries a name `k` that a table of the
-protocol maps to the child's promise and its join level:
+The protocol's rest holds the authority `gauth γ 0 M`, whose map records the tokens. The spawn issues
+the right, and a join or a detach replaces it by the receipt (`ZigLean/Sep/Thread/JoinRight.lean`). As
+assertions both travel like any other: in a spawn capture (`B` of `ForkJoin.wp_spawn`), beside the
+handle's bytes in memory, or in a promise. No part holds two tokens for one thread
+(`ForkJoin.one_token`), and no two parts do (`FOwned.tok_unique`). An `FAssn` cannot be stored in a `Res`
+(`FAssn = Res → Prop`), so the right carries a name `k` that a table of the program maps to the
+child's promise and its place (`ForkJoin.Rights`):
 
 ```lean
-prom : Nat → FAssn × Rat
-theorem wp_join_right (hi : inv (upd G t (r, .run K ks)) m) (hp : (joinRight γ u k ⋆ Pa) r)
-    (hl : level t < (prom k).2) (h : … → (Pa ⋆ (prom k).1) r' → … → Q ((), s) G₁ m' k') :
-  (proto C).WP t ((joinC u).run s) Q G m n
+prom : Nat → FAssn × JoinAt                       -- JoinAt: a level, and whether the thread is a leaf
+theorem wp_join_right (hi : inv (upd G t (r, .run K ks none a gv)) m) (hp : (Pa ⋆ joinRight γ u k) r)
+    (h : … → ((Pa ⋆ R) ⋆ joinDone γ u) r' → … → Q ((), s) G₁ m' d)
+    (hk : J.prom k = (R, b)) (hl : a.lvl < b.lvl) : (proto C J).WP t ((joinC u).run s) Q G m n
+theorem wp_detach (hp : (Pa ⋆ joinRight γ u k) r) (h : … → (Pa ⋆ joinDone γ u) r' → …)
+    (hl : (J.prom k).2.leaf = true) : (proto C J).WP t ((detachC u).run s) Q G m n
 ```
 
-The spawner picks a level after it learns the id; the default is the id itself. The rank of a thread
-is the number of threads below its level, so a later thread can sit below an earlier one that it
-joins. `ForkJoin.wp_spawn` and `wp_join` keep their statements: the children list of `FJ.run K kids`
-is the spawner's local form of the token, and one ghost step turns an entry into a token.
-Client theorems about whole programs keep their statements or get stronger (`allConsumed` implies the
-old `joinedAll t` for each `t`).
+- *The edge from the spawn.* No byte says that the holder happens after the spawn, so the invariant does:
+  the clock of a thread whose part holds a right covers the spawn (`RightsCov`). Every rule keeps it, and
+  the claim's `Thread.handleOpen` follows from it (`Mem.BornLe.handleOpen`).
+- *A right that a thread drops* leaves the ledger, so no later step finds it without that edge.
+- *The place* is chosen at the spawn, for a contract's target (`Rights.place`). A thread waits only for
+  one of a higher level, or for a later one of its own level. The rank of a thread is the number of
+  threads that are below it (`FJ.rank`), so a later thread can sit below an earlier one that it joins.
+- *A detached thread* keeps its part for ever, and nobody gets its promise. It is a leaf: it spawns
+  nothing, so `main` finds every handle consumed at its end. This limit goes with step 3.
+- *The receipts.* A thread that gave a right away ends only with the receipt (`ForkJoin.KidPost`,
+  `MainPost`): the logic has no lost handle.
+
+`ForkJoin.wp_spawn` and `wp_join` stay for a handle that its spawner joins: the children list of
+`FJ.run K kids` needs no ledger. Client theorems about whole programs keep their statements or get
+stronger (`allConsumed` implies the old `joinedAll t` for each `t`).
 
 **`Io.Future`** joins through `joinC`, so a thread other than the spawner may await or cancel with the
 happens-before edge (THR-11). Two consumers at the same time are found on every schedule: they race on
@@ -622,7 +630,10 @@ export that does not record `link_libc`.
    keep their text. `Proofs/Models/Detach/Transfer.lean` and `Handles/Witness.lean` become proofs
    that a moved handle returns its value. THR-02, THR-10 and THR-11 change here, and
    `transferHandle` leaves `assurance/premises.json`.
-2. The token and `wp_join_right` in `Sep/Sync/{ForkJoin,ScWords}` and the lock families.
+2. The token, `wp_join_right` and `wp_detach`. **Done** for programs whose threads share no word that a
+   thread writes (`Sep/Sync/ForkJoin.lean`, over the rules of `ScWords`). Open: a program that also has
+   `seq_cst` words, and the lock families, where a right may be in the lock's resource and `joinedB`
+   still gives a detached thread's part away.
 3. The run after `main`'s end, with the second half of THR-10.
 4. **Done.** STD-03 for the other versions, with fixtures and native runs
    (`tests/roadmap/detached-threads`). It does not depend on 1–3.
@@ -647,9 +658,9 @@ export that does not record `link_libc`.
 **Evidence.** `tests/roadmap/detached-threads` has the programs for each rule, over every schedule up to a
 bound, and the mutants of the model that they kill. `Handles/Witness.lean` runs the translated moves of a
 handle, and `Proofs/Models/Detach/Transfer.lean` proves a join of a moved handle for every schedule and
-fuel. The ledger token (issue, claim, exclusive) is proved only in the prototype of the design, against
-`ZigLean.Sep.Core.Ghost`; `wp_join_right`, the join levels (step 2) and the run after `main`'s end (step 3)
-are not implemented.
+fuel. By the rules of step 2, `Handles/Moved.lean` proves the three translated moves, the handle in a
+global included, and `Detached/Rights.lean` a detached worker, each for every placement, schedule and
+fuel; both show the walks that the rules reject. The run after `main`'s end (step 3) is not implemented.
 
 ## Spurious wakeups and cancelation
 
