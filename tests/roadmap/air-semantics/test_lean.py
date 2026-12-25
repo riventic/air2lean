@@ -33,6 +33,9 @@ Needs `lake build Proofs.<Ex>.AirCert Air2Lean.Main` (every committed certificat
     program.
 (k) tests/roadmap/struct-values: the functions on struct values certify, the fresh certificate
     checks, and its mutants (another field, swapped fields, a wrong field value) do not.
+(l) Integer bit operations, overflow builtins and casts of `bool` (`BIT_FUNCTIONS`, of three fixtures):
+    the functions certify at every exported Zig version, the fresh certificates check, and none of
+    `BIT_MUTANTS` does.
 """
 import argparse
 import json
@@ -463,17 +466,20 @@ def reject_generated(binary, name, fn, old, new, lemmas, tmp, namespace):
     assert text.count(old) == 1, (name, old, text)
     gen.write_text(text.replace(old, new))
     compile_module(gen, tmp)
-    result = run_certificate(cert, tmp)
-    output = result.stdout + result.stderr
-    assert result.returncode != 0, f'generated mutant {name} still checks'
+    failed = failed_theorems(cert, run_certificate(cert, tmp))
+    assert set(lemmas) <= failed, (name, failed)
+    log_kill(SELF, name, SELF)
+    print(f'generated mutant {name}: {", ".join(lemmas)} rejected')
+
+
+def failed_theorems(cert, result):
+    """The theorems of the certificate `cert` in which its run `result` has an error."""
     lines, failed = cert.read_text().splitlines(), set()
-    for line in output.splitlines():
+    for line in (result.stdout + result.stderr).splitlines():
         if line.startswith(f'{cert}:') and ': error' in line:
             at = int(line.split(':')[1])
             failed.add(next(m[1] for l in reversed(lines[:at]) if (m := re.match(r'(?:private )?theorem (\S+)', l))))
-    assert set(lemmas) <= failed, (name, failed, output[:2000])
-    log_kill(SELF, name, SELF)
-    print(f'generated mutant {name}: {", ".join(lemmas)} rejected')
+    return failed
 
 
 # The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
@@ -555,6 +561,60 @@ def check_struct_values(binary, tmp):
         reject_mutant(name, text, *mutation, here)
     for name, mutation in STRUCT_GEN_MUTATIONS.items():
         reject_generated_first(name, gen, cert, *mutation, here)
+
+
+# The functions with an integer bit operation, an overflow builtin or a cast of a `bool` that certify: the
+# fixture, its exports, the name prefix, and the functions. The last export's certificate is elaborated.
+BIT_FUNCTIONS = [
+    ('runtime-tags', ['air/0.14.1', 'air/0.15.2', 'air/0.16.0', 'air/0.17.1'], 'runtime_tags',
+     ['addOverflow', 'leading', 'mulOverflow', 'population', 'reverseBits', 'shlExact', 'shlOverflow', 'shlPlain',
+      'shlSat', 'shrExact', 'subOverflow', 'swapBytes', 'trailing']),
+    ('bitops', ['qualified/0.16.0/air'], 'bitops',
+     ['cardinality', 'counts8', 'countsNarrow', 'countsOne', 'countsSigned8', 'firstSet', 'shiftNarrow',
+      'shiftSigned8', 'shiftSignedNarrow', 'shiftUnsigned8']),
+    ('pointer-width', ['air/0.17.1/c_char/wasm32-wasi', 'air/0.17.1/c_char/x86_64-linux'], 'c_char', ['cmpFirst']),
+]
+
+# Mutants of those generated modules: name -> (function, text, mutated text). Every function is changed at
+# once, and the certificate fails at exactly the theorems of the changed ones.
+BIT_MUTANTS = {
+    'bits-clz-as-ctz': ('leading', 'Zig.clz 6 p0', 'Zig.ctz 6 p0'),
+    'bits-byteswap-as-reverse': ('swapBytes', 'Zig.byteSwap p0', 'Zig.bitReverse p0'),
+    'bits-shl-saturates': ('shlPlain', 'Zig.shl p0 i2', 'Zig.shlSat false p0 i2'),
+    'bits-shl-sat-signed': ('shlSat', 'Zig.shlSat false p0 i2', 'Zig.shlSat true p0 i2'),
+    'bits-shl-exact-signed': ('shlExact', 'Zig.shlExact false p0 i2', 'Zig.shlExact true p0 i2'),
+    'bits-shr-exact-signed': ('shrExact', 'Zig.shrExact false p0 i2', 'Zig.shrExact true p0 i2'),
+    'bits-add-overflow-signed': ('addOverflow', 'Zig.addWithOverflow false p0 p1', 'Zig.addWithOverflow true p0 p1'),
+    'bits-sub-overflow-swapped': ('subOverflow', 'Zig.subWithOverflow false p0 p1', 'Zig.subWithOverflow false p1 p0'),
+    'bits-shl-overflow-signed': ('shlOverflow', 'Zig.shlWithOverflow false p0 i2', 'Zig.shlWithOverflow true p0 i2'),
+    'bits-count-other-operand': ('firstSet', 'Zig.ctz 7 p0', 'Zig.clz 7 p0'),
+    'bits-bool-cast-inverted': ('cmpFirst', 'if i9 then 1 else 0 : BitVec 1', 'if i9 then 0 else 1 : BitVec 1'),
+}
+
+
+def check_bit_operations(binary, tmp):
+    for fixture, exports, module, functions in BIT_FUNCTIONS:
+        for export in exports:
+            here = tmp / f'{fixture}-{export.replace("/", "-")}'
+            (here / 'air').mkdir(parents=True)
+            for name in functions:
+                shutil.copy(ROOT / 'tests/roadmap' / fixture / export / f'{module}.{name}.json', here / 'air')
+            gen, cert, certified = certify(binary, here / 'air', here, module.title().replace('_', ''), f'{module}.')
+            assert certified == [f'{module}.{name}' for name in functions], (fixture, export, certified)
+        check_module(gen, cert, here)
+        print(f'{fixture}: the certificates of {len(certified)} functions with bit operations check')
+        mutants = {name: m for name, m in BIT_MUTANTS.items() if m[0] in functions}
+        text = gen.read_text()
+        for name, (_, old, _) in mutants.items():
+            assert text.count(old) == 1, (name, old)
+        changed = {old: new for _, old, new in mutants.values()}
+        gen.write_text(re.sub('|'.join(map(re.escape, changed)), lambda m: changed[m[0]], text))
+        compile_module(gen, here)
+        failed = failed_theorems(cert, run_certificate(cert, here))
+        assert failed == {f'{fn}_step' for fn, _, _ in mutants.values()}, (fixture, failed)
+        for name, (fn, _, _) in mutants.items():
+            log_kill(SELF, name, SELF)
+            print(f'generated mutant {name}: {fn}_step rejected')
 
 
 # Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
@@ -686,6 +746,7 @@ def main():
         check_view_calls(args.binary, Path(tmp))
         check_null_pointers(args.binary, Path(tmp))
         check_struct_values(args.binary, Path(tmp))
+        check_bit_operations(args.binary, Path(tmp))
         check_atomic_arms(args.binary, Path(tmp))
         check_spawns(args.binary, Path(tmp))
         check_modeled_panic_cycle(args.binary, Path(tmp))
