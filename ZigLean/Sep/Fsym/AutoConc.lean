@@ -308,29 +308,33 @@ attribute [fsym_norm] callIndirect_run List.map_cons List.map_nil StateT.run_set
   atomicStoreUnorderedAsC atomicStoreUnorderedEncC
 
 open Lean Meta in
-/-- The continuations of `x`, from the outermost: `x` is `(y₁ >>= fun a₁ => … yₙ) >>= g` for each.
-They mention no result of the commands before them. -/
-partial def continuations (x : Expr) : MetaM (Array Expr) := do
-  unless x.isAppOfArity ``Bind.bind 6 do return #[]
+/-- The first answer of `k` about a continuation of `x`, from the outermost: `x` is
+`(y₁ >>= fun a₁ => … yₙ) >>= g` for each. A continuation mentions no result (`as`) of the commands
+before it. -/
+partial def firstContinuation {α : Type} (x : Expr) (k : Expr → MetaM (Option α))
+    (as : Array FVarId := #[]) : MetaM (Option α) := do
+  unless x.isAppOfArity ``Bind.bind 6 do return none
   let g := x.appArg!
-  let .lam n t b bi := g | return #[g]
-  withLocalDecl n bi t fun a => do
-    let inner ← continuations (b.instantiate1 a)
-    return #[g] ++ inner.filter fun h => !h.containsFVar a.fvarId!
+  unless g.hasAnyFVar as.contains do
+    if let some r ← k g then return some r
+  let .lam n t b bi := g | return none
+  withLocalDecl n bi t fun a => firstContinuation (b.instantiate1 a) k (as.push a.fvarId!)
 
 open Lean Meta in
-/-- `y` and a proof of `x = y >>= g`, for a continuation `g` of `x` (`continuations`). -/
-partial def splitAt (g x : Expr) : MetaM (Option (Expr × Expr)) := do
+/-- `y` and a proof of `x = y >>= g` (`none`: by definition), for a continuation `g` of `x`. -/
+partial def splitAt (g x : Expr) : MetaM (Option (Expr × Option Expr)) := do
   unless x.isAppOfArity ``Bind.bind 6 do return none
   let y := x.getArg! 4
-  if x.appArg! == g then return some (y, ← mkEqRefl x)
+  if x.appArg! == g then return some (y, none)
   let .lam n t b bi := x.appArg! | return none
   withLocalDecl n bi t fun a => do
     let some (z, pf) ← splitAt g (b.instantiate1 a) | return none
     let k ← mkLambdaFVars #[a] z
-    let pf ← mkCongrArg x.appFn! (← mkFunExt (← mkLambdaFVars #[a] pf))
     let assoc ← mkEqSymm (← mkAppM ``bind_assoc #[y, k, g])
-    return some (← mkAppM ``Bind.bind #[y, k], ← mkEqTrans pf assoc)
+    let pf ← match pf with
+      | none => pure assoc
+      | some pf => mkEqTrans (← mkCongrArg x.appFn! (← mkFunExt (← mkLambdaFVars #[a] pf))) assoc
+    return some (← mkAppM ``Bind.bind #[y, k], some pf)
 
 open Lean Meta in
 /-- `callIndirect f [(c₁, x₁), …] d >>= g` and the proof that `e` is it, for the outermost
@@ -347,32 +351,36 @@ def pullCommon (e : Expr) : MetaM (Option (Expr × Expr)) := do
     l := l.appArg!
   unless l.isAppOfArity ``List.nil 1 && !xs.isEmpty do return none
   unless xs.all (·.isAppOfArity ``Prod.mk 4) do return none
-  for g in ← continuations xs[0]!.appArg! do
-    let some ys ← (xs.mapM fun a => OptionT.mk (splitAt g a.appArg!)).run | continue
+  let nil := l
+  firstContinuation xs[0]!.appArg! fun g => do
+    let some ys ← (xs.mapM fun a => OptionT.mk (splitAt g a.appArg!)).run | return none
     let cβ ← inferType ys[0]!.1
     let β := cβ.appArg!
     -- the last arm without the continuation
     let last ← if d.isAppOfArity ``MonadExcept.throw 5 then
-        let t ← mkAppOptM ``MonadExcept.throw
-          #[none, ← mkAppM ``Zig.ConcM #[tgt], none, β, d.appArg!]
-        pure (some (t, ← mkEqRefl d))
+        pure (some (← mkAppOptM ``MonadExcept.throw
+          #[none, ← mkAppM ``Zig.ConcM #[tgt], none, β, d.appArg!], none))
       else splitAt g d
-    let some (d', pd) := last | continue
-    unless ← isDefEq (← inferType d') cβ do continue
+    let some (d', pd) := last | return none
+    unless ← isDefEq (← inferType d') cβ do return none
     let pairTy ← mkAppM ``Prod #[mkConst ``Zig.Ptr, cβ]
     let mut lst ← mkAppOptM ``List.nil #[pairTy]
-    let mut pl ← mkEqRefl l
-    for (a, y, py) in (xs.zip ys).reverse do
+    for (a, y, _) in (xs.zip ys).reverse do
       lst ← mkAppOptM ``List.cons
         #[pairTy, ← mkAppOptM ``Prod.mk #[none, none, a.appFn!.appArg!, y], lst]
-      let cons := mkApp (mkConst ``List.cons [0]) (← inferType a)
-      pl ← mkCongr (← mkCongrArg cons (← mkCongrArg a.appFn! py)) pl
     let rhs ← mkAppM ``Bind.bind #[← mkAppOptM ``Zig.callIndirect #[β, m, f, lst, d'], g]
-    let split ← mkCongr (← mkCongrArg (mkApp3 e.getAppFn α m f) pl) pd
     let pull ← mkEqSymm (← mkAppOptM ``Zig.callIndirect_bind #[tgt, β, α, f, lst, d', g])
+    if pd.isNone && ys.all (·.2.isNone) then
+      return some (rhs, ← mkExpectedTypeHint pull (← mkEq e rhs))
+    -- the arms and the last arm as `_ >>= g`
+    let mut pl ← mkEqRefl nil
+    for (a, _, py) in (xs.zip ys).reverse do
+      let cons := mkApp (mkConst ``List.cons [0]) (← inferType a)
+      let py ← py.getDM (mkEqRefl a.appArg!)
+      pl ← mkCongr (← mkCongrArg cons (← mkCongrArg a.appFn! py)) pl
+    let split ← mkCongr (← mkCongrArg (mkApp3 e.getAppFn α m f) pl) (← pd.getDM (mkEqRefl d))
     let some (_, _, mid) := (← inferType split).eq? | return none
     return some (rhs, ← mkEqTrans split (← mkExpectedTypeHint pull (← mkEq mid rhs)))
-  return none
 
 /-- The common continuation of the arms of an indirect call is pulled out
 (`callIndirect_bind`): `callIndirect f [(c₁, x₁ >>= g), …] (d >>= g) = callIndirect f [(c₁, x₁),
