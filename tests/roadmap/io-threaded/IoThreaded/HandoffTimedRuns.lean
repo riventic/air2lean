@@ -25,7 +25,7 @@ open Zig Zig.Conc IoThreaded.Slots IoThreaded.TimedRuns
 
 /-- **The closed program's hypotheses hold together**: over the clocks `ticking`, with threads that start,
 no run gives an error other than a stack overflow. The `#guard` is such a run, to its end: the program gives
-7, and its wait times out. -/
+7, by the choices of `timeout_run`. -/
 theorem closed_safe {fuel : Nat} {o : Nat → Nat} (all : Bool) {e : Error} (he : e ≠ .stackOverflow) :
     letI := ticking
     (Sched.run ⟨.any, .available⟩ dispatch fuel o (iothreaded_threadedHandoffTimed all)
@@ -83,7 +83,8 @@ noncomputable def produceUnrolled : { d // dispatch = d } := by
     exact rfl
 
 /-- What the kernel evaluates for a run of `mainWait`. -/
-noncomputable def waitRun [Os.HasEnv] (to : Io_Timeout) (l : List Nat) : { r // run (mainWait to) l boxMem = r } :=
+noncomputable def waitRun [Os.HasEnv] (to : Io_Timeout) (l : List Nat) :
+    { r // run (mainWait to) l boxMem = r } :=
   ⟨Sched.run ⟨.any, .available⟩ produceUnrolled.1 1000 (fun n => l.getD n 0) (waitUnrolled to).1
     scanned.1, by rw [run, ← produceUnrolled.2, ← (waitUnrolled to).2, ← scanned.2]⟩
 

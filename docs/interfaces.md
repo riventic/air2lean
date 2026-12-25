@@ -313,8 +313,8 @@ makes and frees (`ConcM.withTls`, with one rule for every lock, `FLock.Fits.wp_w
 implementation. For `Io.Threaded`, `R` is the cell of `Thread.current` (`idleCell`), and
 `SyscallCode.ready_of_main` gives `Ready` at every state.
 
-Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`) and of
-`tests/roadmap/cond-timeout` (`ReadyMain`): their programs have no `threadlocal` variable
+Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`): its
+protocols have threads without `threadlocal` instances
 ([ledger row `s6-futex-hand-rows`](engine-ledger.md#row-s6-futex-hand-rows), OPEN IN E3 (2)).
 
 **Over a vtable** (`--io-model translated`, `ZigLean/Sep/Sync/IoSlots.lean`). std's wrappers read
