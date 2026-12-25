@@ -265,6 +265,22 @@ theorem deadline_loop {σ ε : Type} {body : CM Tgt σ ε} {again : ε → Bool}
   · simp only [floopNext, h, ↓reduceIte]
     exact ex fun n' => lift fun hlt => (ih n' hlt s').deadline_mono (Nat.mul_le_mul_left b hlt)
 
+/-- **A loop with an invariant and a measure on the locals**: one run of the body from `I s` keeps
+the deadline `b` and repeats with `I s'` and `μ s' < μ s`, or exits with `post`. -/
+theorem deadline_loop_measure {σ ε : Type} {body : CM Tgt σ ε} {again : ε → Bool} {b : Nat}
+    (inv : σ → FAssn) (μ : σ → Nat) (post : ε × σ → FAssn)
+    (step : ∀ s, CTriple (inv s) ((body.run s).deadline b)
+      (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ inv r.2 else post r)) (s : σ) :
+    CTriple (inv s) (((Zig.loop body again).run s).deadline (b * (μ s + 1))) post := by
+  refine (deadline_loop (again := again) (fun s n => ⟪n = μ s⟫ ⋆ inv s) post (fun s n => ?_) s
+    (μ s)).pre fun _ hr => sep_lift.mpr ⟨rfl, hr⟩
+  refine lift fun hn => (step s).post fun ⟨e, s'⟩ x hx => ?_
+  cases ha : again e
+  · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hx; exact floopNext_exit ha hx
+  · simp only [ha, ↓reduceIte] at hx
+    obtain ⟨hlt, hi⟩ := sep_lift.mp hx
+    exact floopNext_repeat ha (n' := μ s') (by omega) (sep_lift.mpr ⟨rfl, hi⟩)
+
 end CTriple
 
 /-! ## Alone -/

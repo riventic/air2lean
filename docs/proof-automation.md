@@ -1282,6 +1282,13 @@ body `B`, named by their part.
   that the definition has no universe parameters, explicit parameters with names of their own,
   the locals as its last one (`s : σ`, `r : ε × σ` for the post) and an `FAssn` value (a `Nat`
   for the measure). A name is one definition, so there is one of each part per body and mode.
+* **A goal with a deadline** (`CTriple P (c.deadline d) Q`, `ZigLean/Sep/Core/Deadline.lean`) uses the
+  same registered parts: a loop whose body keeps the deadline `b` keeps `b * (B.meas s₀ + 1)`
+  (`CTriple.deadline_loop_measure`; with a ghost measure as the invariant's last parameter,
+  `CTriple.deadline_loop`). No number is given: the walk of the body adds up `b`, the largest of its
+  paths, and the goal's `d` has to pay for the loop, read as a sum of products (`d * (n + 1)`), or by a
+  fact (`n ≤ 3`). `b` is one number for every run of the body; if a run's stops depend on the locals,
+  the walk stops (`deadline_missed`).
 * **A second invariant, for the credit mode** (maintainer decision 2026-11-24). The registry is
   keyed by the loop body and the **mode** of the walk. The parts above are the plain mode's. A
   body may also register `B.credits.inv` and `B.credits.post`, for a walk that pays its steps

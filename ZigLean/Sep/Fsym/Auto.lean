@@ -530,6 +530,11 @@ def Bk.deadline (tgt d : Expr) : Bk :=
   let (tgt, d) := (dlineField tgt, dlineField d)
   { conc := true, L := mkApp2 (mkConst ``DLine.mk) tgt d, dl := some (tgt, d) }
 
+/-- The deadline of the goal in the form of the rules of `D`, `L.stops`. A deadline whose length the walk
+determines ends in an unknown `?b`, and unification does not see that `?b` is `(DLine.mk Tgt ?b).stops`:
+every goal states it so. -/
+def Bk.stops (B : Bk) : Expr := mkApp (mkConst ``DLine.stops) B.L
+
 /-- The target type of a call's backend. -/
 def Bk.tgt (B : Bk) : Expr := (B.dl.map (·.1)).getD B.L
 
@@ -558,7 +563,19 @@ def view (g : MVarId) : MetaM (MVarId × Bk × Expr × Expr × Expr × Expr) := 
       let a := t.getAppArgs
       if conc && a[3]!.consumeMData.isAppOfArity ``ConcM.deadline 4 then
         let x := a[3]!.consumeMData
-        return (g, .deadline a[0]! (x.getArg! 2), a[1]!, a[2]!, (x.getArg! 3).consumeMData, a[4]!)
+        -- (a rule of `D` gives the oracle's type as `(DLine.mk T d).Tgt`, also in the instances)
+        let tgt (e : Expr) := e.replace fun s =>
+          if s.isAppOfArity ``DLine.Tgt 1 && s.appArg!.isAppOfArity ``DLine.mk 2 then
+            some (s.appArg!.getArg! 0) else none
+        let a := a.set! 0 (tgt a[0]!)
+        let (B, d, c) := (Bk.deadline a[0]! (x.getArg! 2), x.getArg! 2, tgt (x.getArg! 3))
+        let t' := mkAppN t.getAppFn
+          (a.set! 3 (mkApp4 x.getAppFn a[0]! (tgt (x.getArg! 1)) B.stops c))
+        let g ← if t' == t then pure g else do
+          let g' ← mkFreshExprSyntheticOpaqueMVar t' (← g.getTag)
+          g.assign g'
+          pure g'.mvarId!
+        return (g, B, a[1]!, a[2]!, c.consumeMData, a[4]!)
       return (g, { conc, L := a[0]!, thr, err }, a[1]!, a[2]!, a[3]!.consumeMData, a[4]!)
   for (k, T, L, thr) in [(``FTotalTriple, ``FLogic.T, ``FLogic.total, false),
       (``FTriple, ``FLogic.T, ``FLogic.partial, false), (``FTTotalTriple, ``TLogic.T, ``TLogic.total, true),
@@ -571,9 +588,15 @@ def view (g : MVarId) : MetaM (MVarId × Bk × Expr × Expr × Expr × Expr) := 
   throwError "fsym: expected an FTotalTriple, FTriple, FLogic.T, CTriple, FTTotalTriple, FTTriple, \
     TLogic.T or FErrTriple goal{indentExpr t}"
 
+/-- The one goal that the lemma `e` leaves of `g`. An unknown that `e` names (a deadline's) is no goal. -/
+def applyOne? (g : MVarId) (e : Expr) : MetaM (Option MVarId) := do
+  let known ← getMVarsNoDelayed e
+  let [g'] := (← g.apply e).filter (!known.contains ·) | return none
+  return g'
+
 def mkT (B : Bk) (α P c Q : Expr) : Expr :=
-  if let some (tgt, d) := B.dl then
-    mkAppN (mkConst ``CTriple) #[tgt, α, P, mkApp4 (mkConst ``ConcM.deadline) tgt α d c, Q]
+  if let some (tgt, _) := B.dl then
+    mkAppN (mkConst ``CTriple) #[tgt, α, P, mkApp4 (mkConst ``ConcM.deadline) tgt α B.stops c, Q]
   else
   mkAppN (mkConst (if B.conc then ``CTriple else if B.thr then ``TLogic.T
       else if B.err then ``FErrTriple else ``FLogic.T))
@@ -8204,38 +8227,128 @@ def reportLimit {α : Type} (what : MessageData) (x : TacticM α) : TacticM α :
       logError m!"fsym: {if ex.isMaxHeartbeat then "heartbeat" else "recursion depth"} limit in {what}"
     throw ex
 
-/-- `k * e` added to the sum `acc`: a literal, and the other terms with their literal factors. -/
-partial def sumForm (e : Expr) (k : Nat := 1) (acc : Nat × Array (Expr × Nat) := (0, #[])) :
-    MetaM (Nat × Array (Expr × Nat)) := do
+/-- A sum of products: each monomial, its factors in a fixed order, with its literal factor. -/
+abbrev Poly := Array (Array Expr × Nat)
+
+/-- `k` times the monomial `m`, added. -/
+def Poly.add (p : Poly) (m : Array Expr) (k : Nat) : Poly :=
+  if k == 0 then p else match p.findIdx? (·.1 == m) with
+  | some i => p.modify i fun (m, n) => (m, n + k)
+  | none => p.push (m, k)
+
+/-- What `p` has more of than `q`, monomial by monomial. -/
+def Poly.minus (p q : Poly) : Poly := p.filterMap fun (m, k) =>
+  let n := (q.find? (·.1 == m)).elim 0 (·.2)
+  if n < k then some (m, k - n) else none
+
+def Poly.toExpr (p : Poly) : MetaM Expr := do
+  let mut e := mkNatLit ((p.find? (·.1.isEmpty)).elim 0 (·.2))
+  for (m, k) in p do
+    let some x := m[0]? | continue
+    let x ← m[1:].foldlM (init := x) fun a b => mkAppM ``HMul.hMul #[a, b]
+    let x ← if k == 1 then pure x else mkAppM ``HMul.hMul #[mkNatLit k, x]
+    e ← if e.nat? == some 0 then pure x else mkAppM ``HAdd.hAdd #[x, e]
+  return e
+
+/-- The natural number `e` as a sum of products; a term that is neither is a factor. -/
+partial def Poly.of (e : Expr) : MetaM Poly := do
   let e := e.consumeMData
-  if let some n ← evalNat e then return (acc.1 + k * n, acc.2)
-  let term := match acc.2.findIdx? (·.1 == e) with
-    | some i => (acc.1, acc.2.modify i fun (t, n) => (t, n + k))
-    | none => (acc.1, acc.2.push (e, k))
+  if let some n ← evalNat e then return Poly.add #[] #[] n
   match e.getAppFnArgs with
-  | (``HAdd.hAdd, #[_, _, _, _, a, b]) => sumForm b k (← sumForm a k acc)
+  | (``HAdd.hAdd, #[_, _, _, _, a, b]) =>
+    return (← Poly.of b).foldl (fun p (m, k) => p.add m k) (← Poly.of a)
   | (``HMul.hMul, #[_, _, _, _, a, b]) =>
-    if let some n ← evalNat a then sumForm b (k * n) acc
-    else if let some n ← evalNat b then sumForm a (k * n) acc
-    else return term
-  | _ => return term
+    let (p, q) := (← Poly.of a, ← Poly.of b)
+    return p.foldl (init := #[]) fun r (m, k) => q.foldl (init := r) fun r (m', k') =>
+      r.add ((m ++ m').qsort Expr.quickLt) (k * k')
+  | (``Nat.succ, #[a]) => return (← Poly.of a).add #[] 1
+  | _ => return #[(#[e], 1)]
+
+/-- The sums `a = b` of products are equal: by `omega`, else with the products distributed and the factors
+of each ordered. The factors are variables there, which come before the literals in that order, so each
+product is linear in the product of its variables (`d * m * 3`). -/
+def provePolyEq (a b : Expr) : MetaM (Option Expr) := do
+  let ty ← mkEq a b
+  if let some h ← omegaRaw #[] ty then return some h
+  let atoms := ((← Poly.of a) ++ (← Poly.of b)).foldl (init := #[]) fun xs (m, _) =>
+    m.foldl (init := xs) fun xs x => if xs.contains x then xs else xs.push x
+  let rewrite (names : List Name) (inv : Bool) (e : Expr) : MetaM Simp.Result := do
+    let thms ← names.foldlM (init := ({} : SimpTheorems)) fun thms n => thms.addConst n (inv := inv)
+    return (← simp e (← Simp.mkContext (simpTheorems := #[thms])
+      (congrTheorems := ← getSimpCongrTheorems))).1
+  withLocalDeclsDND (atoms.map fun _ => (`x, mkConst ``Nat)) fun xs => do
+    let ty := ty.replace fun e => (atoms.idxOf? e).map (xs[·]!)
+    let r ← rewrite [``Nat.mul_add, ``Nat.add_mul, ``Nat.mul_assoc, ``Nat.mul_comm, ``Nat.mul_left_comm]
+      false ty
+    let r ← r.mkEqTrans (← rewrite [``Nat.mul_assoc] true r.expr)
+    let h? ← if r.expr.isTrue then pure (some (mkConst ``True.intro)) else omegaRaw #[] r.expr
+    h?.mapM fun h => return (← instantiateMVars (← r.mkEqMPR h)).replaceFVars xs atoms
+
+/-- The unknown `u` (or `u x y`, after its context's locals `x`, `y` were reverted, and perhaps replaced by
+terms) in a deadline whose length the walk determines (a loop body's, `CTriple.deadline_loop_measure`): at
+least `lack` and an unknown rest. `false` if `lack` names a local that `u` may not (a stop count that is
+not the same for every run of the body). -/
+def openDeadline (u lack : Expr) : MetaM Bool := do
+  let .mvar m := u.getAppFn | return false
+  if ← m.isAssigned then return false
+  let xs := u.getAppArgs
+  let decl ← m.getDecl
+  let rest ← withLCtx decl.lctx decl.localInstances do mkFreshExprMVar decl.type
+  forallBoundedTelescope decl.type xs.size fun zs _ => do
+    let lack := lack.replace fun e => if e.isFVar then (xs.idxOf? e).bind (zs[·]?) else none
+    m.checkedAssign (← mkLambdaFVars zs (← mkAppM ``HAdd.hAdd #[lack, mkAppN rest zs]))
 
 /-- The stops `d₁` of a deadline `d` that a command takes, the rest `d₂`, and `d₁ + d₂ = d`. Both are
-read as sums, so a caller's `5 * d` pays for five calls of a callee with the deadline `d`. -/
-def splitDeadline (d₁ d : Expr) : MetaM (Option (Expr × Expr)) := do
-  let d₁ ← instantiateMVars d₁
-  if let (some a, some b) := (← evalNat d₁, ← evalNat d) then
+read as sums of products, so a caller's `5 * d` pays for five calls of a callee with the deadline `d`,
+and `d * (n + 1)` for a loop of `n + 1` of them; a deadline that ends in an unknown grows by what it
+lacks (`openDeadline`); else `d₁ ≤ d` by the facts, and the rest is `d - d₁`. -/
+partial def splitDeadline (d₁ d : Expr) : TacticM (Option (Expr × Expr)) := do
+  let (d₁, d) := (← instantiateMVars d₁, ← instantiateMVars d)
+  if let (some a, some b) := (← (evalNat d₁).run, ← (evalNat d).run) then
     if a ≤ b then return some (mkNatLit (b - a), ← mkEqRefl d) else return none
-  let (a, ts₁) ← sumForm d₁
-  let (b, ts) ← sumForm d
-  unless a ≤ b && ts₁.all fun (t, n) => ts.any fun (t', m) => t == t' && n ≤ m do return none
-  let mut rest := mkNatLit (b - a)
-  for (t, m) in ts do
-    let n := (ts₁.find? (·.1 == t)).elim 0 (·.2)
-    if n < m then
-      rest ← mkAppM ``HAdd.hAdd #[← mkAppM ``HMul.hMul #[mkNatLit (m - n), t], rest]
-  let some hd ← omegaRaw #[] (← mkEq (← mkAppM ``HAdd.hAdd #[d₁, rest]) d) | return none
-  return some (rest, hd)
+  let (p₁, p) := (← Poly.of d₁, ← Poly.of d)
+  let lack := p₁.minus p
+  if lack.isEmpty then
+    let rest ← (p.minus p₁).toExpr
+    let some hd ← provePolyEq (← mkAppM ``HAdd.hAdd #[d₁, rest]) d | return none
+    return some (rest, hd)
+  if let some (#[u], _) := p.find? fun (m, k) => m.size == 1 && k == 1 && m[0]!.getAppFn.isMVar then
+    unless ← openDeadline u (← lack.toExpr) do return none
+    return ← splitDeadline d₁ d
+  let h ← mkFreshExprMVar (← mkAppM ``LE.le #[d₁, d])
+  unless ← arith h.mvarId! (quick := true) do return none
+  return some (← mkAppM ``HSub.hSub #[d, d₁],
+    ← mkAppM ``Nat.add_sub_cancel' #[← instantiateMVars h])
+
+/-- The tag of the goal `d₁ + ?rest = d` of a loop in a goal with the deadline `d`: the walk of the body
+determines the stops of one run, an unknown of `d₁`, so the split comes after it (`settleDeadline`). -/
+def deadlineTag : Name := `fsym.deadline
+
+/-- The split `d₁ + ?rest = d` of the deadline at a loop, its body walked: an unknown rest of the body's
+deadline is not needed, and the measure is written out. `false`: `d` does not pay for the loop. -/
+def settleDeadline (h : MVarId) : TacticM Bool := h.withContext do
+  let isMeas env c := match c with
+    | .str B "meas" => (loopInvOf env B).2.1 == some c
+    | _ => false
+  let (some (_, l, d)) := (← instantiateMVars (← h.getType)).eq? | return false
+  let (``HAdd.hAdd, #[_, _, _, _, d₁, rest]) := l.getAppFnArgs | return false
+  for m in ← getMVars d₁ do
+    let ty ← instantiateMVars (← m.getType)
+    let zero ← forallTelescope ty fun xs _ => mkLambdaFVars xs (mkNatLit 0)
+    unless ← m.checkedAssign zero do return false
+  let env ← getEnv
+  let d₁' ← reduceProjs (← Core.betaReduce (← deltaExpand (← instantiateMVars d₁) (isMeas env)))
+  -- (a measure of literal locals at the entry: `(3#64).toNat`, `n - 0`)
+  let thms ← ({} : SimpTheorems).addConst ``Nat.sub_zero
+  let (v, _) ← simp d₁' (← Simp.mkContext (simpTheorems := #[thms])
+    (congrTheorems := ← getSimpCongrTheorems)) (simprocs := #[← Simp.getSimprocs])
+  let some (r, pf) ← splitDeadline v.expr d | return false
+  unless ← rest.mvarId!.checkedAssign r do return false
+  let add ← withLocalDeclD `z (mkConst ``Nat) fun z => do
+    mkLambdaFVars #[z] (← mkAppM ``HAdd.hAdd #[z, r])
+  let pf ← mkEqTrans (← mkCongrArg add (← v.getProof)) pf
+  h.assign (← mkExpectedTypeHint pf (← instantiateMVars (← h.getType)))
+  return true
 
 /-- A stop of a call that one thread answers itself. -/
 def isStop (x : Expr) : Bool := x.isAppOfArity ``ConcM.sync 2 || x.isAppOfArity ``ConcM.yield 1
@@ -8253,7 +8366,7 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
   let restoreArith ← (← caches).saveArith
   let rollback : TacticM Unit := do s.restore; restoreArith
   try
-    let (_, L, α, P, _, Q) ← view g
+    let (g, L, α, P, _, Q) ← view g
     let (args, _, concl) ← forallMetaTelescope (← inferType rule)
     let concl ← whnfR concl
     let some (kind, cmd) := ruleConcl? concl | do
@@ -8438,13 +8551,24 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     -- the stops that a concurrent command takes of the deadline
     let mut Lk := L
     let mut dArgs : Array (Option Expr) := #[]
+    let mut split : Option MVarId := none
     if let some (tgt, d) := L.dl then
       if kind == ``CTriple then
         let d₁ ← own?.getDM (pure (mkNatLit 1))
-        let some (d₂, hd) ← splitDeadline d₁ d | do
-          trace[fsym] "rule {rule}: no stop of the deadline {d} is left"; rollback; return none
+        let split? ← if !(← instantiateMVars d₁).hasExprMVar then splitDeadline d₁ d else do
+          -- (a loop: the walk of its body determines the stops of one run)
+          let d₂ ← mkFreshExprMVar (mkConst ``Nat)
+          let hd ← mkFreshExprSyntheticOpaqueMVar
+            (← mkEq (← mkAppM ``HAdd.hAdd #[d₁, d₂]) d) deadlineTag
+          split := some hd.mvarId!
+          pure (some (d₂, hd))
+        let some (d₂, hd) := split? | do
+          trace[fsym] "rule {rule}: the deadline {d} does not pay for {d₁} stops"; rollback; return none
         Lk := .deadline tgt d₂
-        dArgs := #[some (← instantiateMVars d₁), some d₂, some hd]
+        let d₁ ← instantiateMVars d₁
+        let hd ← mkExpectedTypeHint hd
+          (← mkEq (← mkAppM ``HAdd.hAdd #[d₁, Lk.stops]) L.stops)
+        dArgs := #[some d₁, some Lk.stops, some hd]
         if own?.isNone then
           r ← if x.isAppOfArity ``ConcM.yield 1 then mkAppOptM ``D.of_yield #[tgt, none, none, r]
             else mkAppOptM ``D.of_stop #[tgt, x.appArg!, none, none, r]
@@ -8480,7 +8604,7 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let n := match f.consumeMData with | .lam n .. => n | _ => `v
     let (_, k') ← k.mvarId!.intro n
     Report.record g left "side_condition_not_proved" "rule_premise" (some x) (some rule)
-    return some (k', left)
+    return some (k', left ++ split.toList)
   catch ex =>
     trace[fsym] "rule {rule} failed: {ex.toMessageData}"
     rollback; return none
@@ -8497,7 +8621,7 @@ def tryBindRule (g : MVarId) (rule : Expr) : TacticM (Option (List MVarId × Lis
   g.withContext do
   let s ← saveState
   try
-    let (_, L, α, P, c, Q) ← view g
+    let (g, L, α, P, c, Q) ← view g
     unless L.conc && L.dl.isNone do s.restore; return none
     let (args, _, concl) ← forallMetaTelescope (← inferType rule)
     let concl ← whnfR concl
@@ -9461,7 +9585,7 @@ def recRoot? (g : MVarId) : TacticM (Option RecBoundary) := g.withContext do
   let saved ← saveState
   let restoreRootArith ← (← caches).saveArith
   try
-    let (_, L, α, P, c, Q) ← view g
+    let (g, L, α, P, c, Q) ← view g
     -- (no recursive group in an error goal: its walk stops at the call, fail closed)
     if L.conc || L.part || L.err then return none
     let kind := if L.thr then ``FTTotalTriple else ``FTotalTriple
@@ -10171,11 +10295,12 @@ def loopRuleOf (L : Bk) (ghost := false) (mode : LoopMode := .plain) (lifted := 
     else if L.L.isConstOf ``TLogic.partial then some ``FTTriple.liftLoop
     else none
   else if mode == .credits then
-    if L.dl.isSome then none
+    if L.dl.isSome then some `Zig.CTriple.deadline_loop_exact
     else if L.conc then some `Zig.CTriple.loop_exact
     else if L.L.isConstOf ``FLogic.total then some `Zig.FTotalTriple.loop_exact
     else none
-  else if L.dl.isSome then none
+  else if L.dl.isSome then
+    some (if ghost then ``CTriple.deadline_loop else ``CTriple.deadline_loop_measure)
   else if L.conc then some ``CTriple.loop
   else if L.L.isConstOf ``FLogic.total then
     some (if ghost then ``FTotalTriple.loop_ghost_ex else ``FTotalTriple.loop_measure)
@@ -10333,27 +10458,28 @@ def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
         (← caches).inferPosts.modify (·.push E.mvarId!)
         pure E
     -- the rule `lem I μ post ?step s₀`: the loop rules' last parameters are `I`, `μ` (total only,
-    -- not with a ghost measure: `loop_ghost_ex`), `post`, `step` and `s`; the counted rules'
-    -- (`loop_exact`) are found by their names `inv`, `post`, `step` and `s`
+    -- not with a ghost measure: `loop_ghost_ex`), `post`, `step` and `s`; those of the counted
+    -- rules (`loop_exact`) and of the rules for a deadline (which take a ghost measure as their last
+    -- parameter, as it is in the deadline) are found by their names `inv`, `μ`, `post`, `step`, `s`
     let lemC ← mkConstWithFreshMVarLevels lem
     let lemTy ← inferType lemC
     let (lms, _, concl) ← forallMetaTelescope lemTy
     let n := lms.size
-    let (iInv, iPost, iStep, iS) ← if counted then do
-        let bn := lemTy.getForallBinderNames.toArray
-        let at_ (y : Name) : TacticM Nat := do
-          -- (`bn` and `lms` are both `lemTy`'s binders: an index of one is one of the other)
-          let some i := bn.idxOf? y | fail m!"`{lem}` has no parameter {y}"
-          return i
-        pure (← at_ `inv, ← at_ `post, ← at_ `step, ← at_ `s)
+    let named (y : Name) : TacticM Nat := do
+      -- (the binders of `lemTy` and `lms`: an index of one is one of the other)
+      let some i := lemTy.getForallBinderNames.toArray.idxOf? y | fail m!"`{lem}` has no parameter {y}"
+      return i
+    let (iInv, iPost, iStep, iS) ← if counted || L.dl.isSome then
+        pure (← named `inv, ← named `post, ← named `step, ← named `s)
       else pure (n - 4 - measured.toNat, n - 3, n - 2, n - 1)
     let mut data : Array (Expr × Nat) := #[(I, iInv), (post, iPost), (s₀, iS)]
     if measured then
       let some measN := measN? | fail m!"no measure `{B}.meas` for total correctness"
-      data := data.push (← atParams measN, n - 4)
+      data := data.push (← atParams measN, ← if L.dl.isSome then named `μ else pure (n - 4))
     for (e, i) in data do
       unless ← isDefEq lms[i]! e do fail m!"`{lem}` does not take{indentExpr e}"
     let some (_, cmd) := ruleConcl? (← whnfR concl) | fail m!"`{lem}` is not a loop rule"
+    let cmd := if L.dl.isSome && cmd.isAppOfArity ``ConcM.deadline 4 then cmd.getArg! 3 else cmd
     unless ← isDefEq cmd x do fail m!"`{lem}`'s command does not unify with{indentExpr x}"
     let step ← mkFreshExprSyntheticOpaqueMVar (← instantiateMVars (← inferType lms[iStep]!))
     lms[iStep]!.mvarId!.assign step
@@ -10364,6 +10490,11 @@ def loopInvRule? (g : MVarId) (L : Bk) (lem : Name) (R : RegLoop) (x f : Expr) :
         rollback
         return .error m!"the plan at the loop's entry does not determine `{invN}`'s \
           parameter {names[i]!}"
+    -- (a ghost measure that is in the deadline: the invariant's last parameter)
+    if ghost && L.dl.isSome then
+      if (← instantiateMVars lms.back!).hasExprMVar then
+        rollback
+        return .error m!"the plan at the loop's entry does not determine the measure of `{invN}`"
     return .ok (k, step.mvarId!, left, if postN?.isNone then some post.mvarId! else none)
   catch ex => rollback; throw ex
 
@@ -11248,7 +11379,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- the branch is unreachable: the goal by `of_false`, whose `False` `close` proves
   let ofFalse (close : MVarId → TacticM Bool) : TacticM Bool := do
     let s ← saveState
-    let some [g'] ← observing? (do g.apply (← mkAppOptM (L.nm ``of_false) #[L.L]))
+    let some (some g') ← observing? (do applyOne? g (← mkAppOptM (L.nm ``of_false) #[L.L]))
       | do s.restore; return false
     if ← close g' then return true
     s.restore; return false
@@ -11724,7 +11855,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       -- (applied, not elaborated: the post may be an unknown, `inferPost`)
       let bindPure ← if L.dl.isSome then mkAppOptM ``D.bind_pure #[L.L]
         else mkConstWithFreshMVarLevels (L.nm ``bind_pure)
-      let [g'] ← g.apply bindPure | throwError "fsym"
+      let some g' ← applyOne? g bindPure | throwError "fsym"
       return ← walk g' user extra (fuel - 1)
   let protectedMembers : Option (Array Name) ← do
     match ← (← caches).recBoundary.get with
@@ -11904,8 +12035,16 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         let previous ← ref.get
         ref.set (some R.body)
         try walk h user extra (fuel - 1) finally ref.set previous
+      -- (a deadline: the walk of the body determines its stops, which the rest does not have)
+      let (splits, left) ← left.partitionM fun h => return (← h.getTag) == deadlineTag
+      let settled (h : MVarId) (rest : TacticM (List MVarId)) : TacticM (List MVarId) := do
+        if ← splits.allM settleDeadline then return ← rest
+        Report.stopMessage m!"fsym: the deadline does not pay for the loop, or the stops of one run of \
+          its body are not one number for all runs{indentExpr x}"
+        return splits ++ (← Report.leave g [h] "deadline_missed" "rule_continuation" (some x))
       return left ++ (← eachBranch [step, k] id fun h => do
-        let some E := exit? | if h == step then walkStep h else walk h user extra (fuel - 1)
+        let some E := exit? |
+          if h == step then walkStep h else settled h do walk h user extra (fuel - 1)
         if h == step then
           let gs ← walkStep h
           stepLeft.set gs
@@ -11922,7 +12061,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
             let .forallE _ β _ _ := ty | throwError "fsym: exit post type {ty}"
             withLocalDeclD `r β fun r => mkLambdaFVars #[r] (mkApp (mkConst liftN) (mkConst ``False)))
         Report.notePost E "loop_exit" (some x)
-        return early ++ (← walk h user extra (fuel - 1)))
+        settled h do return early ++ (← walk h user extra (fuel - 1)))
     | .error why =>
       let wantedInv ← (← caches).wanted.get
       if wantedInv.size != wanted.size then

@@ -302,4 +302,77 @@ example (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64)
       fsym [h]
   trivial
 
+/-! ### Loops -/
+
+structure Left where
+  n : BitVec 64
+
+/-- A body that calls `k` once per run, `n` times. -/
+def drain (k : ConcM Empty Unit) : CM Empty Left Bool := do
+  let n := (← get).n
+  if n == 0 then pure false
+  else
+    callC k
+    let n' ← callRC (Zig.sub false n 1)
+    set (Left.mk n')
+    pure true
+
+@[fsym_inv] def drain.inv (_k : ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (_s : Left) : FAssn :=
+  apts w u
+
+@[fsym_inv] def drain.meas (_k : ConcM Empty Unit) (s : Left) : Nat := s.n.toNat
+
+def drainAll (k : ConcM Empty Unit) (n : BitVec 64) : ConcM Empty Unit :=
+  (do let _ ← Zig.loop (drain k) (fun b => b) : CM Empty Left Unit).run' ⟨n⟩
+
+/-- **A loop takes the stops of one run of its body, found by the walk, for each run.** -/
+theorem drainAll_total (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) :
+    CTriple (apts w u) ((drainAll k n).deadline (d * (n.toNat + 1))) (fun _ => apts w u) := by
+  unfold drainAll
+  fsym [h]
+
+/-- The deadline pays by a fact about the measure. -/
+theorem drainAll_total_le (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (hn : n.toNat ≤ 3)
+    (h : CTriple (apts w u) (k.deadline 2) (fun _ => apts w u)) :
+    CTriple (apts w u) ((drainAll k n).deadline 8) (fun _ => apts w u) := by
+  unfold drainAll
+  fsym [h]
+
+set_option linter.unusedVariables false in
+/-- Rejected: `n` runs of the body are not paid for all of them. -/
+example (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) : True := by
+  fail_if_success
+    have : CTriple (apts w u) ((drainAll k n).deadline n.toNat) (fun _ => apts w u) := by
+      unfold drainAll
+      fsym [h]
+  trivial
+
+/-- A body with a loop, two paths and calls after the loop. -/
+def rounds (k : ConcM Empty Unit) : CM Empty Left Bool := do
+  let n := (← get).n
+  if n == 0 then pure false
+  else
+    callC (drainAll k 3)
+    if n == 1 then callC k
+    let n' ← callRC (Zig.sub false n 1)
+    set (Left.mk n')
+    pure true
+
+@[fsym_inv] def rounds.inv (_k : ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (_s : Left) : FAssn :=
+  apts w u
+
+@[fsym_inv] def rounds.meas (_k : ConcM Empty Unit) (s : Left) : Nat := s.n.toNat
+
+def roundsAll (k : ConcM Empty Unit) (n : BitVec 64) : ConcM Empty Unit :=
+  (do let _ ← Zig.loop (rounds k) (fun b => b) : CM Empty Left Unit).run' ⟨n⟩
+
+/-- Nested loops: the inner one takes `4 * d`, the path after it `d`. -/
+theorem roundsAll_total (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) :
+    CTriple (apts w u) ((roundsAll k n).deadline (5 * d * (n.toNat + 1))) (fun _ => apts w u) := by
+  unfold roundsAll
+  fsym [h, drainAll_total k w u 3 d h]
+
 end SepAuto.Conc
