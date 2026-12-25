@@ -20604,6 +20604,10 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -40832,6 +40836,10 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -42948,6 +42956,10 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -62322,6 +62334,10 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -62965,6 +62981,10 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -81501,6 +81521,10 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -101624,6 +101648,10 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
@@ -121679,6 +121707,10 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.ConstProjection
 (@_root_.List.nil
 @_root_.Air2Lean.ConstProjection))
+(@_root_.List.toArray
+@_root_.Air2Lean.FnSig
+(@_root_.List.nil
+@_root_.Air2Lean.FnSig))
 @_root_.Air2Lean.AllocatorModel.std
 @_root_.Air2Lean.IoModel.std
 "linux"
