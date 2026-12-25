@@ -10,7 +10,8 @@ every program, from facts about its states. It says nothing about programs that 
 
 **Any run.** `weakFair_of_late`: only the turns from some turn `j` on, and one window of turns, matter
 for `WeakFair`. `never_of_inv`: a set of states that turns do not leave, and in which no turn ends the
-run with a value, gives no value. Neither restricts the threads or their ops.
+run with a value, gives no value. Neither restricts the threads or their ops. `weakFair_of_inv`: in
+such a set with one ready thread the oracle is weakly fair.
 
 **One thread goes on.** `Alone o t J s`: from the state `s` on the thread `t` (`main` or any other one)
 stops again and again and never returns (`NoRet`), and no other thread is ready while the memory
@@ -26,8 +27,9 @@ answer to a wait that sleeps and to a wake that wakes a thread, by design: `t` i
 more. A spawn, a join and the gate of a deferred task also have none; a loop that needs them, or in
 which several threads stay ready, uses `weakFair_of_late` and `never_of_inv`.
 
-Clients: `tests/roadmap/fair-gate` (`gatePair`) and `tests/roadmap/fair-progress` (`Alone.lean`,
-`Futex.lean`, `Stale.lean`).
+Clients: `tests/roadmap/fair-gate` (`Gate.lean`: `gatePair`; `Spin.lean`: a waiter that nobody wakes,
+and the same waiter woken, to which the lemmas do not apply) and `tests/roadmap/fair-progress`
+(`Futex.lean`, `Stale.lean`).
 -/
 
 namespace Zig
