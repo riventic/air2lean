@@ -70,6 +70,37 @@ def word (w : Nat) (bs : List (BitVec 8)) : BitVec w :=
 def blockWord (w : Nat) (bs : List (BitVec 8)) (t : Nat) : BitVec w :=
   word w ((bs.drop (w / 8 * t)).take (w / 8))
 
+/-! ## Messages -/
+
+/-- §5.1: the bit `1`, zeros and the length in bits, to whole blocks of `16 * (w / 8)` bytes. -/
+def pad (w : Nat) (msg : List (BitVec 8)) : List (BitVec 8) :=
+  let B := 16 * (w / 8)
+  let z := (2 * B - 1 - 2 * (w / 8) - msg.length % B) % B
+  msg ++ 0x80 :: List.replicate z 0 ++
+    (List.range (2 * (w / 8))).reverse.map fun i => BitVec.ofNat 8 (8 * msg.length / 256 ^ i)
+
+/-- The hash value after the first `n` blocks of `msg`. -/
+def blocks (P : Params w) (msg : List (BitVec 8)) : Nat → Vector (BitVec w) 8 → Vector (BitVec w) 8
+  | 0, H => H
+  | n + 1, H => blocks P (msg.drop (16 * (w / 8))) n (compress P H (blockWord w msg))
+
+/-- The bytes of a block (§5.2): sixteen words. -/
+abbrev blockBytes (w : Nat) : Nat := 16 * (w / 8)
+
+/-- The bytes of a word, the most significant first (§3.1). -/
+def wordBytes (x : BitVec w) : List (BitVec 8) :=
+  (List.range (w / 8)).reverse.map fun i => (x >>> (8 * i)).setWidth 8
+
+/-- **The hash value of a message** from the initial value `H`: the padded message, block by block (§6.2.2, §6.4.2). -/
+def hashValue (P : Params w) (H : Vector (BitVec w) 8) (msg : List (BitVec 8)) : Vector (BitVec w) 8 :=
+  blocks P (pad w msg) ((pad w msg).length / blockBytes w) H
+
+/-- **The digest**: the first `n` bytes of the hash value (`n` is less than its size for SHA-224, SHA-384, SHA-512/t). -/
+def digest (P : Params w) (H : Vector (BitVec w) 8) (n : Nat) (msg : List (BitVec 8)) : List (BitVec 8) :=
+  ((hashValue P H msg).toList.flatMap wordBytes).take n
+
+/-! ## The members -/
+
 /-- SHA-224 and SHA-256 (§4.1.2, §4.2.2). -/
 def sha256 : Params 32 where
   Sigma0 := (2, 13, 22)

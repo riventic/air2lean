@@ -346,6 +346,7 @@
     "ZigLean.Sep.Core.Cost": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "SEM-05", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Mem.Arr": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Mem.ArrRead": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
+    "ZigLean.Sep.Mem.ArrRegion": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Mem.ArrVec": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Inv.Prefix": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Inv.ArrMove": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],

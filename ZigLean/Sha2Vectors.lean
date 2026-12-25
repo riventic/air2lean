@@ -40,13 +40,6 @@ theorem iv512_roots : (List.zipWith (isRootBits 2) primes iv512.toList).all id =
 /-- The bytes of an ASCII text. -/
 def ascii (s : String) : List (BitVec 8) := s.toList.map fun c => BitVec.ofNat 8 c.toNat
 
-/-- §5.1: the bit `1`, zeros and the length in bits, to whole blocks of `16 * (w / 8)` bytes. -/
-def pad (w : Nat) (msg : List (BitVec 8)) : List (BitVec 8) :=
-  let B := 16 * (w / 8)
-  let z := (2 * B - 1 - 2 * (w / 8) - msg.length % B) % B
-  msg ++ 0x80 :: List.replicate z 0 ++
-    (List.range (2 * (w / 8))).reverse.map fun i => BitVec.ofNat 8 (8 * msg.length / 256 ^ i)
-
 /-- The rounds with the constants `ks`, on a schedule of the next sixteen words only. -/
 def run (P : Params w) : List (BitVec w) → List (BitVec w) → Vector (BitVec w) 8 → Vector (BitVec w) 8
   | [], _, v => v
@@ -76,11 +69,6 @@ theorem compress_eq_run (P : Params w) (H : Vector (BitVec w) 8) (M : Nat → Bi
   congr 2
   exact List.map_congr_left fun j hj => by rw [Nat.zero_add, schedule_lt (List.mem_range.mp hj)]
 
-/-- The hash value after the first `n` blocks of `msg`. -/
-def blocks (P : Params w) (msg : List (BitVec 8)) : Nat → Vector (BitVec w) 8 → Vector (BitVec w) 8
-  | 0, H => H
-  | n + 1, H => blocks P (msg.drop (16 * (w / 8))) n (compress P H (blockWord w msg))
-
 theorem sha256_abc : blocks sha256 (pad 32 (ascii
       "abc")) 1 iv256 = #v[
       0xba7816bf, 0x8f01cfea, 0x414140de, 0x5dae2223, 0xb00361a3, 0x96177a9c, 0xb410ff61, 0xf20015ad] := by
@@ -105,6 +93,15 @@ theorem sha512_two_blocks : blocks sha512 (pad 64 (ascii
       0x8e959b75dae313da, 0x8cf4f72814fc143f, 0x8f7779c6eb9f7fa1, 0x7299aeadb6889018,
       0x501d289e4900f7e4, 0x331b99dec4b5433a, 0xc7d329eeb6dd2654, 0x5e96e55b874be909] := by
   simp only [blocks, compress_eq_run]
+  decide +kernel
+
+/-- NIST's digests, as bytes. -/
+theorem digest_abc : digest sha256 iv256 32 (ascii "abc") =
+    (List.range 32).reverse.map fun i => BitVec.ofNat 8
+      (0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad / 256 ^ i) := by
+  have e : hashValue sha256 iv256 (ascii "abc") = blocks sha256 (pad 32 (ascii "abc")) 1 iv256 := by
+    rw [hashValue, show (pad 32 (ascii "abc")).length / blockBytes 32 = 1 by decide +kernel]
+  rw [digest, e, sha256_abc]
   decide +kernel
 
 end Zig.Sha2

@@ -201,4 +201,87 @@ theorem byteSwap_ofLanes {n : Nat} (v : Vector (BitVec 8) n) :
   rw [show 8 * (v.toList.length - 1 - (n - 1 - i / 8)) + i % 8 = i by omega] at this
   rw [this]; simp
 
+/-! ## Messages -/
+
+/-- A block word reads its own block only. -/
+theorem blockWord_append {a b : List (BitVec 8)} (ha : blockBytes w ≤ a.length) {t : Nat} (ht : t < 16) :
+    blockWord w (a ++ b) t = blockWord w a t := by
+  have h : w / 8 * t + w / 8 ≤ a.length :=
+    Nat.le_trans (by rw [← Nat.mul_succ, Nat.mul_comm]; exact Nat.mul_le_mul_right _ ht) ha
+  rw [blockWord, blockWord, List.drop_append_of_le_length (by omega),
+    List.take_append_of_le_length (by rw [List.length_drop]; omega)]
+
+theorem schedule_congr {M N : Nat → BitVec w} (h : ∀ t, t < 16 → M t = N t) (t : Nat) :
+    schedule P M t = schedule P N t := by
+  induction t using Nat.strongRecOn with
+  | ind t ih =>
+    by_cases ht : t < 16
+    · rw [schedule_lt ht, schedule_lt ht, h t ht]
+    · have ht := Nat.le_of_not_lt ht
+      rw [schedule_ge ht, schedule_ge ht, ih (t - 2) (by omega), ih (t - 7) (by omega), ih (t - 15) (by omega),
+        ih (t - 16) (by omega)]
+
+theorem compress_congr {M N : Nat → BitVec w} (h : ∀ t, t < 16 → M t = N t) (H : Vector (BitVec w) 8) :
+    compress P H M = compress P H N := by
+  rw [compress, compress, funext (schedule_congr (P := P) h)]
+
+/-- The blocks of a text, then those of the next one. -/
+theorem blocks_append {a b : List (BitVec 8)} {m n : Nat} (ha : a.length = m * blockBytes w) (H : Vector (BitVec w) 8) :
+    blocks P (a ++ b) (m + n) H = blocks P b n (blocks P a m H) := by
+  induction m generalizing a H with
+  | zero => rw [Nat.zero_mul] at ha; rw [List.eq_nil_of_length_eq_zero ha, Nat.zero_add]; rfl
+  | succ m ih =>
+    have hl : blockBytes w ≤ a.length := ha ▸ Nat.le_mul_of_pos_left _ (Nat.succ_pos _)
+    rw [Nat.succ_add_eq_add_succ, Nat.add_succ, blocks, blocks, List.drop_append_of_le_length hl,
+      compress_congr (fun t ht => blockWord_append hl ht)]
+    exact ih (by rw [List.length_drop, ha, Nat.succ_mul]; exact Nat.add_sub_cancel ..) _
+
+/-- The length in bits, as the last two words of the padded message (§5.1), for a message of `n` bytes. -/
+def lengthBytes (w n : Nat) : List (BitVec 8) :=
+  (List.range (2 * (w / 8))).reverse.map fun i => BitVec.ofNat 8 (8 * n / 256 ^ i)
+
+theorem lengthBytes_length (w n : Nat) : (lengthBytes w n).length = 2 * (w / 8) := by simp [lengthBytes]
+
+/-- **The last block or two.** A message is whole blocks `a` and a rest `t` of less than a block. The bit `1` and
+zeros fill the block of the rest up to the length, if the length still fits (`v = []`); else they fill the
+block (`u`), and a block `v` of zeros and the length follows. -/
+theorem hashValue_split {l : Nat} (h0 : 0 < l) {a t : List (BitVec 8)} {m : Nat}
+    (ha : a.length = m * blockBytes (l * 8)) (P : Params (l * 8)) (H : Vector (BitVec (l * 8)) 8) :
+    (∀ z, t.length + 1 + z + 2 * l = 16 * l →
+      hashValue P H (a ++ t) = compress P (blocks P a m H)
+        (blockWord (l * 8) (t ++ 0x80 :: List.replicate z 0 ++ lengthBytes (l * 8) (a ++ t).length))) ∧
+    (∀ y, t.length + 1 + y = 16 * l → 16 * l < t.length + 1 + 2 * l →
+      hashValue P H (a ++ t) = compress P (compress P (blocks P a m H)
+          (blockWord (l * 8) (t ++ 0x80 :: List.replicate y 0)))
+        (blockWord (l * 8) (List.replicate (14 * l) 0 ++ lengthBytes (l * 8) (a ++ t).length))) := by
+  have hw : l * 8 / 8 = l := Nat.mul_div_cancel _ (by decide)
+  have hB : blockBytes (l * 8) = 16 * l := by rw [blockBytes, hw]
+  have hL : ∀ n, (lengthBytes (l * 8) n).length = 2 * l := fun n => by rw [lengthBytes_length, hw]
+  have hpos : 0 < 16 * l := by omega
+  have hr : t.length < 16 * l → (a ++ t).length % (16 * l) = t.length := fun h => by
+    rw [List.length_append, ha, hB, Nat.mul_comm m, Nat.mul_add_mod, Nat.mod_eq_of_lt h]
+  have hp : pad (l * 8) (a ++ t) = a ++ (t ++ 0x80 :: List.replicate
+      ((2 * (16 * l) - 1 - 2 * l - (a ++ t).length % (16 * l)) % (16 * l)) 0 ++ lengthBytes (l * 8) (a ++ t).length) := by
+    simp only [pad, hw, lengthBytes, List.append_assoc, List.cons_append]
+  have key : ∀ (n : Nat) (X : List (BitVec 8)), pad (l * 8) (a ++ t) = a ++ X → X.length = n * (16 * l) →
+      hashValue P H (a ++ t) = blocks P X n (blocks P a m H) := fun n X e hX => by
+    rw [hashValue, e, show (a ++ X).length / blockBytes (l * 8) = m + n by
+      rw [List.length_append, ha, hB, hX, ← Nat.add_mul, Nat.mul_div_cancel _ hpos], blocks_append ha]
+  refine ⟨fun z hz => ?_, fun y hy hlt => ?_⟩
+  · rw [hr (by omega), show (2 * (16 * l) - 1 - 2 * l - t.length) % (16 * l) = z by
+      rw [show 2 * (16 * l) - 1 - 2 * l - t.length = z + 16 * l by omega, Nat.add_mod_right, Nat.mod_eq_of_lt (by omega)]] at hp
+    rw [key 1 _ hp (by simp only [List.length_append, List.length_cons, List.length_replicate, hL]; omega)]
+    rfl
+  · rw [hr (by omega), show (2 * (16 * l) - 1 - 2 * l - t.length) % (16 * l) = y + 14 * l by
+      rw [show 2 * (16 * l) - 1 - 2 * l - t.length = y + 14 * l by omega, Nat.mod_eq_of_lt (by omega)]] at hp
+    have e : t ++ 0x80 :: List.replicate (y + 14 * l) 0 ++ lengthBytes (l * 8) (a ++ t).length =
+        (t ++ 0x80 :: List.replicate y 0) ++ (List.replicate (14 * l) 0 ++ lengthBytes (l * 8) (a ++ t).length) := by
+      simp [← List.replicate_append_replicate]
+    rw [e] at hp
+    have h1 : (t ++ 0x80 :: List.replicate y (0 : BitVec 8)).length = 1 * blockBytes (l * 8) := by
+      rw [hB]; simp only [List.length_append, List.length_cons, List.length_replicate]; omega
+    rw [key 2 _ hp (by simp only [List.length_append, List.length_cons, List.length_replicate, hL]; omega),
+      blocks_append (m := 1) (n := 1) h1]
+    rfl
+
 end Zig.Sha2
