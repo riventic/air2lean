@@ -2638,9 +2638,10 @@ def CondImpl.uncanceled (I : CondImpl Tgt ι) : CondCancelImpl Tgt ι where
       (I.wait_wp_resource hC hcost hp hq hc t g hgx hgh hok io hgv G m d hroom hent hlive hpre hi hcur))
 
 /-- **A condition with a wait that can time out** (`CondCancelImpl` with one operation more; std's
-`Io.Condition` of 0.17.1 and `Thread.Condition` of 0.14.1 and 0.15.2). `T` is the type of the timeouts. `Ok to` says that the wait's arithmetic
-with `to` does not overflow, and `Expired to` what the clock's own contract says when the wait
-reports a timeout; both are parameters, so a client's statement names them.
+`Io.Condition` of 0.17.1 and `Thread.Condition` of 0.14.1 and 0.15.2). `T` is the type of the timeouts.
+`Ok to` says that the wait's arithmetic with `to` does not overflow, and `Expired to` what the clock's
+own contract says when the wait reports a timeout; both are parameters, so a client's statement names
+them.
 
 `waitTimeout` is as `waitCancelable` for its caller, with a third outcome. In every outcome the
 mutex is held again and the waiter is out of the condition's code:

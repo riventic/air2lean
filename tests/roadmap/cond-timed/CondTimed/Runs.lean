@@ -54,7 +54,8 @@ def mainAssume [Zig.Os.HasEnv] (ns : BitVec 64) : ConcM Tgt (Except ErrName (Bit
 /-- A run from the globals `gs`, in the environment `env`, whose schedule's first choices are `l` (then
 option 0). -/
 def run (main : [Zig.Os.HasEnv] → ConcM Tgt (Except ErrName (BitVec 32))) (l : List Nat)
-    (env : Os.Env := .example) (gs : List (Array Byte × Nat × BlockKind) := [(Array.replicate 24 (.int 0), 4, .global)]) :
+    (env : Os.Env := .example)
+    (gs : List (Array Byte × Nat × BlockKind) := [(Array.replicate 24 (.int 0), 4, .global)]) :
     Result (Except ErrName (BitVec 32) × Mem) :=
   Sched.run ⟨.any, .available⟩ dispatch 1000 (fun n => l.getD n 0) (@main ⟨env⟩)
     (Mem.ofGlobals .fresh gs)
@@ -103,7 +104,7 @@ theorem assume_run :
 
 /-- **`handoff` receives the value** also when its first wait times out. -/
 theorem handoff_expired :
-    outcome (run (handoff false 5) (.replicate 8 0 ++ .replicate 60 1) (gs := [])) =
+    outcome (run (handoff false 5) (.replicate 20 0 ++ .replicate 60 1) (gs := [])) =
       some (.ok 7, [(0, 0), (1, 0), (0, 0)]) := by
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel

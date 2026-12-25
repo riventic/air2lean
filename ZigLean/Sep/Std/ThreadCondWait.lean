@@ -39,8 +39,8 @@ def innerInv (sn : BitVec 32 → Bool) (D : FAssn) (P : Proto Tgt γ) (L : FLock
     P.inv (upd G t (gRD L C g i jr (sn (X.st s)) (X.ep s) r)) m
 
 /-- `t` holds the mutex again, with its block. -/
-def Locked (D : FAssn) (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (G : ThreadId → γ)
-    (m : Mem) : Prop :=
+def lockedPost (D : FAssn) (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ)
+    (G : ThreadId → γ) (m : Mem) : Prop :=
   ∃ rL r, D r ∧ P.inv (upd G t (L.setPart (L.set g .holds rL) r)) m
 
 /-- The inner loop ends with no signal to take (`stop`), or with `t` holding the mutex again
@@ -51,14 +51,14 @@ def innerPost (sn : BitVec 32 → Bool) (stop : X.E) (D : FAssn) (P : Proto Tgt 
   d < d₀ ∧ m.current = t ∧
   ((x.1 = stop ∧ (X.st x.2).toNat / 65536 = 0 ∧ FCond.LOk (X.st x.2) ∧ ∃ i r, D r ∧
       P.inv (upd G t (gRD L C g i jr (sn (X.st x.2)) (X.ep x.2) r)) m) ∨
-    (x.1 = X.done ∧ Locked D P L t g G m))
+    (x.1 = X.done ∧ lockedPost D P L t g G m))
 
 /-- **`lock` by a waiter that is out of the condition's code**, with its block. -/
 theorem relock_wp (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none) (hLc : L.c = X.M.c)
     {t : ThreadId} {g : γ} (hok : ok g) (hgv : P.Gives (X.M.env ⟨⟩)) {D : FAssn}
     (hpl : ∀ r, D r → r.Plain) {r : Res} (hr : D r) {G : ThreadId → γ} {m : Mem} {d : Nat}
     (hi : P.inv (upd G t (L.setPart (L.set g .out rnil) r)) m) :
-    P.WP t (X.M.lock L.ptr ⟨⟩) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ Locked D P L t g G' m')
+    P.WP t (X.M.lock L.ptr ⟨⟩) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ lockedPost D P L t g G' m')
       G m d := by
   refine WP.mono ?_ (X.M.lock_wp hC hcost rfl hLc t _ (by rw [L.ph_setPart, L.ph_set])
     ((hC.ok_setPart _ _).mpr ((hC.ok_set _ _ _).mpr hok)) trivial
@@ -145,7 +145,7 @@ def outerInv (D : FAssn) (P : Proto Tgt γ) (L : FLock γ) (C : FCond γ) (t : T
 /-- The outer loop ends at an exit of `Ex`, with `t` holding the mutex again and its block. -/
 def outerPost (Ex : X.E → Prop) (D : FAssn) (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ)
     (d₀ : Nat) (x : X.E × X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat) : Prop :=
-  d < d₀ ∧ Ex x.1 ∧ m.current = t ∧ Locked D P L t g G m
+  d < d₀ ∧ Ex x.1 ∧ m.current = t ∧ lockedPost D P L t g G m
 
 /-- **One pass of the outer loop**, for a `Deadline.wait` that returns nothing, or `error.Timeout`
 where `T` holds (`hdw`), with the waiter back from its futex wait, and for the code after that error

@@ -299,9 +299,9 @@ theorem timed_start {K : FAssn} {r : Res} (h : ((fun _ => True) ⋆ (K ⋆ plain
 
 /-- **`main`'s condition wait with a timeout** (`CondTimedImpl`), as `wp_cwaitCancel`: `main` holds
 the mutex again and has the clock's state, with a wake-up, with `error.Canceled` when a request was
-pending, or with `error.Timeout`. The contract asks for the room and the entry in every later state, since the clock
-may stop: `main` holds the mutex, so `ready` is still what it read (`hasR_held`) and the producer
-is still before its lock (`cwait_ok`). -/
+pending, or with `error.Timeout`. The contract asks for the room and the entry in every later state,
+since the clock may stop: `main` holds the mutex, so `ready` is still what it read (`hasR_held`) and
+the producer is still before its lock (`cwait_ok`). -/
 theorem wp_cwaitTimeout {T : Type} {Ok Expired : T → Prop} (cti : CondTimedImpl Tgt ι Ok Expired)
     (hLc : Lo.c = cti.c) {p q : Ptr} (hp : p = Lo.WS.ptr) (hq : q = (L Lo).ptr) (io : ι)
     (hgv : (proto Lo prodOf).Gives (cti.timedEnv io)) {to : T} (hto : Ok to)

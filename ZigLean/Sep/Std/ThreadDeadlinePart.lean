@@ -66,7 +66,7 @@ theorem alloc_part (hF : rF.Plain) {rR : Res} (hK : X.Clk V rR) (hd : FHeap.Disj
     obtain ⟨A, b, hq, h0, hA, r₁, r₂, hd', rfl, hb, rfl⟩ := h.get
     exact SPart.of hq h0 hA ⟨r₁, _, hd', rfl, hb, rR, rF, hd, rfl, hK, rfl⟩
 
-/-- The deadline block `q` with any bytes, next to the clock's state and `rF`: what `waitUntilSet` frees. -/
+/-- The deadline block `q` with any bytes, next to the clock's state and `rF`: what the waiter frees. -/
 def Bl (V : Clock → Int → Prop) (rF : Res) (q : Ptr) (r : Res) : Prop :=
   ∃ bs : Array Byte, bs.size = 48 ∧ TPart (X.Clk V) rF q bs r
 

@@ -129,7 +129,8 @@ def innerOf (st : σ → BitVec 32) (setSt : σ → BitVec 32 → σ) (lock : Pt
 
 /-- The wait's outer loop body in normal form: the loop-entry tick, `Deadline.wait` at the epoch
 the waiter saved; on success (`pay`: 0.14.1 unwraps the payload) the epoch's and the state's
-loads and the inner loop, `k` the generated match after it; on an error `kerr` (without a timeout never taken). -/
+loads and the inner loop, `k` the generated match after it; on an error `kerr` (never taken without a
+timeout). -/
 def outerOf (ep : σ → BitVec 32) (setEp setSt : σ → BitVec 32 → σ)
     (dwait : Ptr → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit))
     (pay : Except ErrName Unit → CM Tgt σ Unit) (inner : Ptr → Ptr → CM Tgt σ E)
