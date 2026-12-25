@@ -933,6 +933,9 @@ structure RunCaches where
   in a return's last attempt, when no update applies (`updUnfold`). -/
   updHeads : IO.Ref (Array Name)
   updUnfold : IO.Ref Bool
+  /-- An entailment that has no plan because a `match` waits for a local does not split on it, only
+  notes it (`noteLocal`): a return's first attempt, whose facts and views come before a split. -/
+  deferMatch : IO.Ref Bool
   /-- The facts of an atom or a pair of atoms (`atomFacts`, when there are some): reused while
   the locals of their proofs are in the context (each walk's `addFacts` probes every pair). -/
   atomFacts : IO.Ref (Std.HashMap Expr (Array (Name × Expr × Expr × Bool)))
@@ -991,7 +994,7 @@ def RunCaches.new : IO RunCaches :=
            recBoundary := ← IO.mkRef none, loopBody := ← IO.mkRef none, userCtx := ← IO.mkRef {},
            wpProg := ← IO.mkRef none, wpHyp := ← IO.mkRef none, substs := ← IO.mkRef {},
            branchSubsts := ← IO.mkRef {},
-           updHeads := ← IO.mkRef #[], updUnfold := ← IO.mkRef false, atomFacts := ← IO.mkRef {},
+           updHeads := ← IO.mkRef #[], updUnfold := ← IO.mkRef false, deferMatch := ← IO.mkRef false, atomFacts := ← IO.mkRef {},
            chain := ← IO.mkRef #[], chainDepth := ← IO.mkRef 0, foldDepth := ← IO.mkRef 0,
            forward := ← IO.mkRef #[], asks := ← IO.mkRef #[],
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
@@ -4697,13 +4700,19 @@ def optTest? (ty : Expr) : Option (Name × Expr) := do
     | _, _, _ => none
   return (lem, l.appArg!)
 
-/-- A fact `e = true`, `e = false` or `¬e = true` of a Boolean combination `e` of `decide`s. -/
+/-- The Boolean `e` of a fact `e = true`, `e = false` or its negation; `true`: the literal is on the
+left (a path's value, `true = e`, of a value that a join made a variable). -/
+def boolTest? (ty : Expr) : Option (Expr × Bool) := do
+  let isLit (e : Expr) : Bool := e.isConstOf ``Bool.true || e.isConstOf ``Bool.false
+  let (t, l, r) ← (if ty.isAppOfArity ``Not 1 then ty.appArg! else ty).eq?
+  guard (t.isConstOf ``Bool)
+  if isLit r then return (l, false)
+  guard (isLit l)
+  return (r, true)
+
+/-- A test (`boolTest?`) of a Boolean combination of `decide`s. -/
 def isBoolTest (ty : Expr) : Bool :=
-  let e := if ty.isAppOfArity ``Not 1 then ty.appArg! else ty
-  match e.eq? with
-  | some (t, l, r) => t.isConstOf ``Bool && (r.isConstOf ``Bool.true || r.isConstOf ``Bool.false) &&
-      [``Decidable.decide, ``not, ``and, ``or].any l.isAppOf
-  | none => false
+  (boolTest? ty).any fun (e, _) => [``Decidable.decide, ``not, ``and, ``or].any e.isAppOf
 
 /-- The simp context that turns a Boolean test (`isBoolTest`) into a proposition; once per run. -/
 def boolFactCtx : MetaM Simp.Context := do
@@ -4810,6 +4819,36 @@ def reduceProjsHyps (g : MVarId) (hs : Array FVarId) : MetaM (MVarId × Array FV
     if reduced then changed := changed.push h'
   return (g, changed)
 
+/-- The local that `e` is, or is a component of (`x`, `x.1`, `x.2.exit`). -/
+partial def componentLocal? (e : Expr) : MetaM (Option FVarId) := do
+  match e.consumeMData with
+  | .fvar x => return if ← x.isLetVar then none else some x
+  | .proj _ _ s => componentLocal? s
+  | e =>
+    let some (info, s) ← structProjApp? e | return none
+    if e.getAppNumArgs == info.numParams + 1 then componentLocal? s else return none
+
+/-- **The local that a `match` in `e` waits for** (a loop's exit post `match r.1 with …`): the
+constructor that the `match` needs next is that of the local or of a component of it
+(`componentLocal?`), also inside a tuple of discriminants. Read off where the `match` is stuck, so the
+cases of the local always bring it further. A `match` on another term, on an unknown or on a literal
+(`| 0#8 => …`, a test) waits for none. -/
+def matchLocal? (e : Expr) : MetaM (Option FVarId) := do
+  let env ← getEnv
+  unless (e.find? fun x => x.isConst && isMatcherCore env x.constName!).isSome do return none
+  for x in subterms e do
+    let some info := x.getAppFn.constName?.bind (getMatcherInfoCore? env) | continue
+    -- (its arms may name bound variables)
+    if x.getAppArgs[:info.numParams + 1 + info.numDiscrs].any (·.hasLooseBVars) then continue
+    let .stuck y ← withReducible (reduceMatcher? x) | continue
+    let .const c _ := y.getAppFn | continue
+    let major? ← match env.find? c with
+      | some (.recInfo r) => pure (some r.getMajorIdx)
+      | _ => pure ((← getCasesInfo? c).map (·.discrPos))
+    let some major := major?.bind (y.getAppArgs[·]?) | continue
+    if let some f ← componentLocal? (← whnfR major) then return some f
+  return none
+
 mutual
 /-- A fact `t = C …` of a term `t` that is not a variable (a field of the locals, of a witness)
 and a constructor application: `t` is replaced by `C …` in the goal and in the other facts,
@@ -4874,6 +4913,40 @@ partial def etaProj (g : MVarId) (l r : Expr) : TacticM (Option MVarId) := g.wit
     trace[fsym] "etaProj: {ex.toMessageData}"
     s.restore; return none
 
+/-- A test `(match x with …) = b` of a local `x` that one constructor of `x` alone passes (an error
+union's tag, `!match r with | .error _ => true | .ok _ => false`): `x` is that constructor, and the facts
+are split again. -/
+partial def onlyCase (g : MVarId) (h : FVarId) (ty : Expr) : TacticM (Option MVarId) := g.withContext do
+  let some (e, false) := boolTest? ty | return none
+  if (← matchMatcherApp? e).isNone then return none
+  let some x ← matchLocal? e | return none
+  let old ← getLCtx
+  let s ← saveState
+  try
+    let mut left := #[]
+    let branches ← g.cases x
+    for b in branches, i in [1:branches.size + 1] do
+      let s ← saveState
+      let h := b.subst.apply (mkFVar h)
+      let refuted ← b.mvarId.withContext do
+        let ty ← instantiateMVars (← inferType h)
+        let some (e, _) := boolTest? ty | return false
+        let v ← whnfR e
+        let ty := ty.replace fun e' => if e' == e then some v else none
+        let (_, g) ← (← b.mvarId.assert `h ty h).intro1
+        refute g
+      -- (no constructor passes: the last one stays, whose facts the walk refutes)
+      unless refuted && (i < branches.size || !left.isEmpty) do
+        s.restore
+        left := left.push b
+    let #[b] := left | s.restore; return none
+    (← caches).substs.modify fun m => b.subst.map.foldl (fun m k v => m.insert k v) m
+    let fs := (← b.mvarId.withContext getPropHyps).filter (!old.contains ·)
+    return some (← destructAll b.mvarId fs)
+  catch ex =>
+    trace[fsym] "onlyCase: {ex.toMessageData}"
+    s.restore; return none
+
 /-- Split, unfold and substitute a fact in the context. -/
 partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext do
   let ty ← whnfR (← instantiateMVars (← h.getType))
@@ -4886,12 +4959,22 @@ partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext
     if isAnd then return ← destructAll sg.mvarId #[fs[0]!.fvarId!, fs[1]!.fvarId!]
     return ← destruct sg.mvarId fs[1]!.fvarId!
   if ty.isConstOf ``True then return ← g.clear h
+  if let some (_, true) := boolTest? ty then
+    let (neg, eq) := if ty.isAppOfArity ``Not 1 then (true, ty.appArg!) else (false, ty)
+    let some (_, l, r) := eq.eq? | return g
+    let pf ← mkPropExt (← mkAppOptM ``eq_comm #[none, l, r])
+    let pf ← if neg then mkCongrArg (mkConst ``Not) pf else pure pf
+    let eq' ← mkEq r l
+    let ty' := if neg then mkNot eq' else eq'
+    let (h', g') ← replaceHyp g h { expr := ty', proof? := some pf }
+    return ← destruct g' h'
   -- a Boolean test (`(!decide (b = b' ∧ x = y)) = false`, of a pointer `==`): as a proposition
   if isBoolTest ty then
     let (r, _) ← fsimp ty (← boolFactCtx)
     if r.expr != ty && !r.expr.isFalse then
       if let some (h', g') ← applySimpResultToLocalDecl g h r false then
         return ← destruct g' h'
+  if let some g' ← onlyCase g h ty then return g'
   -- a test of an optional that is not a constructor: its constructor equation (`opt_*`), next
   -- to the test
   if let some (lem, o) := optTest? ty then
@@ -4915,13 +4998,16 @@ partial def destruct (g : MVarId) (h : FVarId) : TacticM MVarId := g.withContext
       s.restore
     if l.isFVar || r.isFVar then
       -- (a local that becomes a constructor: the facts that match on it, a loop's exit post by
-      -- its exit, reduce and are split again, as after `substCtor`)
+      -- its exit, reduce and are split again, as after `substCtor`; a Boolean one that becomes a
+      -- term: the facts that test it)
       let (x, v) := if l.isFVar then (l, r) else (r, l)
-      let fs ← if ← isCaseCtorApp v then
-          (← getPropHyps).filterM fun d => do
-            let some m ← matchMatcherApp? (← instantiateMVars (← d.getType)).consumeMData | return false
-            return m.discrs.contains x
-        else pure #[]
+      let ctor ← isCaseCtorApp v
+      let fs ← (← getPropHyps).filterM fun d => do
+        let ty := (← instantiateMVars (← d.getType)).consumeMData
+        if d == h then return false
+        unless ctor do return (boolTest? ty).any (·.1 == x)
+        let some m ← matchMatcherApp? ty | return false
+        return m.discrs.any (·.containsFVar x.fvarId!)
       if let some g' ← substRecorded g h l r then return ← destructAll g' fs
     if let some g' ← substCtor g h l r then return g'
     if let some g' ← etaProj g l r then return g'
@@ -7063,36 +7149,6 @@ partial def wholeUnknowns (env : Environment) (e : Expr) (acc : Array Expr := #[
   | .mdata _ x => wholeUnknowns env x acc
   | _ => acc
 
-/-- The local that `e` is, or is a component of (`x`, `x.1`, `x.2.exit`). -/
-partial def componentLocal? (e : Expr) : MetaM (Option FVarId) := do
-  match e.consumeMData with
-  | .fvar x => return if ← x.isLetVar then none else some x
-  | .proj _ _ s => componentLocal? s
-  | e =>
-    let some (info, s) ← structProjApp? e | return none
-    if e.getAppNumArgs == info.numParams + 1 then componentLocal? s else return none
-
-/-- **The local that a `match` in `e` waits for** (a loop's exit post `match r.1 with …`): the
-constructor that the `match` needs next is that of the local or of a component of it
-(`componentLocal?`), also inside a tuple of discriminants. Read off where the `match` is stuck, so the
-cases of the local always bring it further. A `match` on another term, on an unknown or on a literal
-(`| 0#8 => …`, a test) waits for none. -/
-def matchLocal? (e : Expr) : MetaM (Option FVarId) := do
-  let env ← getEnv
-  unless (e.find? fun x => x.isConst && isMatcherCore env x.constName!).isSome do return none
-  for x in subterms e do
-    let some info := x.getAppFn.constName?.bind (getMatcherInfoCore? env) | continue
-    -- (its arms may name bound variables)
-    if x.getAppArgs[:info.numParams + 1 + info.numDiscrs].any (·.hasLooseBVars) then continue
-    let .stuck y ← withReducible (reduceMatcher? x) | continue
-    let .const c _ := y.getAppFn | continue
-    let major? ← match env.find? c with
-      | some (.recInfo r) => pure (some r.getMajorIdx)
-      | _ => pure ((← getCasesInfo? c).map (·.discrPos))
-    let some major := major?.bind (y.getAppArgs[·]?) | continue
-    if let some f ← componentLocal? (← whnfR major) then return some f
-  return none
-
 /-- Close `EUpd P Q`: open `Q`'s existentials, plan regions and shares, match the remaining
 atoms (up to provable equations of their arguments), drop `up` atoms into `Junk`, prove `Q`'s
 facts by arithmetic. Unproved facts are left as goals; on failure the update goal is left. -/
@@ -7245,7 +7301,7 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
   let x? ← matchLocal? (mkSep P (← instQ (← reduceProjs Q)).1)
   s1.restore
   let some x := x? | return left
-  if t.hasExprMVar then
+  if t.hasExprMVar || (← cs.deferMatch.get) then
     noteLocal x
     return left
   let unplanned ← left.anyM isUnplanned
@@ -11321,7 +11377,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         return (← isUpdGoal m) || !(← byPaths m)
       Report.leave g left "postcondition_not_proved" "postcondition" (some c)
         (some (mkConst (L.nm ``ret)))
-    let left ← entail
+    let defer := (← caches).deferMatch
+    defer.set true
+    let left ← try entail finally defer.set false
     if left.isEmpty then return []
     let s1 ← saveState
     -- Rank against the original return, before any assignments by the failed entailment.
@@ -11397,16 +11455,19 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if r.isEmpty then return r
       trace[fsym] "return: the value's split leaves goals; not split"
       s.restore
-    -- a `match` of the state that an update's plan met waits for a local: each case with its own atoms
-    if let some x ← notedLocal? (← (← caches).splits.get) then
-      let r ← closingCases g x user extra fuel
-      if r.isEmpty then return r
-      s.restore
+    let noted? ← notedLocal? (← (← caches).splits.get)
     -- more facts (of the atoms) may close it, or views of its atoms
     if let some r ← moreFacts then return r
     if let some r ← perPath then return r
     if part?.isNone then
       if let some r ← viewed wanted then return r
+    -- a `match` of the state that an update's plan met waits for a local: each case with its own atoms
+    -- (after the facts and views: the `match` may be of an atom that they need not split, and each case
+    -- repeats them)
+    if let some x := noted? then
+      let r ← closingCases g x user extra fuel
+      if r.isEmpty then return r
+      s.restore
     if let some r ← fixedCase then return r
     if let some (s2, left) := part? then s2.restore; return left
     -- no update applies here: the caller's atoms unfolded as any other
@@ -11416,6 +11477,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       unfold.set true
       let left' ← try entail finally unfold.set false
       if left'.isEmpty then return []
+    -- (the first attempt again, now by the cases of the local that its `match` waits for)
+    if noted?.isSome then
+      s.restore
+      return ← entail
     s1.restore
     return left
   -- panic: the branch must be unreachable, unless it is an error the goal allows (`FErrTriple E`:
@@ -11753,8 +11818,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- frame, so the goal is split on the condition and each case plans the decided precondition
   -- (ledger #61): when no rule applies, or only one whose side goal is refuted, before the
   -- command is inlined
+  -- (a `match` may be of an atom that the rule does not want: the views of what it wants first, as
+  -- the split walks the rest of the program once per case)
   unless partialRule do
     if let some x ← notedLocal? splits then
+      if let some r ← viewed wanted then return r
       trace[fsym] "split on {x}, which a `match` waits for"
       return ← joinWalk g user extra (casesWalk · x user extra fuel)
     for cond in splits do

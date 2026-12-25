@@ -206,6 +206,23 @@ theorem upd_cases (hu : ∀ n, EUpd (Tok n) (Big n)) (c : MemM (Ex × Nat))
     FTotalTriple emp c fun r => Big r.2 := by
   fsym [h, hu]
 
+/-- A command over owned bytes (a stand-in that keeps them). -/
+@[irreducible] def touch (_p : Ptr) : MemM Unit := pure ()
+
+theorem touch_spec {p : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} :
+    FTotalTriple (up (bytesAt p A S K bs)) (touch p) (fun _ => up (bytesAt p A S K bs)) := by
+  unfold touch; exact FTotalTriple.ret (Q := fun _ => _) ()
+
+/-- A command's rule wants the view of a region (its bytes), and an atom that it does not want is a `match`: the
+view comes first and nothing is split, so the rest is walked once (one goal is left, not one per case). -/
+theorem view_before_split (p : Ptr) (A S : Nat) (K : BlockKind) (bs : Array Byte) (x : Option Nat)
+    (Has : Nat → FAssn) (F : Nat → Prop) (hF : ∀ n, n < 3 → F n) :
+    FTotalTriple (up (regionIn p A S K 8 bs) ⋆ (match (generalizing := false) x with | some n => Has n | none => emp))
+      (touch p) (fun _ => ⟪F 1⟫ ⋆ up (bytesAt p A S K bs) ⋆
+        (match (generalizing := false) x with | some n => Has n | none => emp)) := by
+  fsym [touch_spec]
+  exact hF 1 (by decide)
+
 /-- A `match` that is the same on both sides is an atom: nothing is split. -/
 theorem same_match (p : Ptr) (r : Ex × Nat) (A : Nat → FAssn) (B : FAssn) :
     EUpd ((match r.1 with | .at n => A n | _ => B) ⋆ word p 0)
@@ -263,6 +280,52 @@ example (p q : Ptr) (n m : Nat) (h : n = m) : True := by
   fail_if_success
     have : FTotalTriple (if n < 2 then flagged p else emp) (pure ())
         (fun _ => if m < 2 then flagged q else emp) := by
+      fsym
+  trivial
+
+/-! ## Facts about a returned value (ledger #joined-return-test) -/
+
+/-- An exit that returns an error union, or goes on. -/
+inductive Leave where
+  | ret (r : Except Nat Unit)
+  | on
+
+/-- What the exit says of `n`. -/
+abbrev Leave.says (A E : Nat → Prop) (n : Nat) : Leave → Prop
+  | .ret (.ok _) => A n
+  | .ret (.error _) => E n
+  | .on => False
+
+/-- The value of a fact on a local inside a constructor: the fact reduces when the local is known. -/
+theorem known_inside (A E : Nat → Prop) (n : Nat) (r : Except Nat Unit) :
+    FTotalTriple (⟪Leave.says A E n (.ret r)⟫ ⋆ ⟪r = .ok ()⟫) (pure ()) (fun _ => ⟪A n⟫) := by
+  fsym
+
+/-- The tag of an error union with the literal on the left, as a path's value has it: the one constructor
+that passes the test, in all facts. -/
+theorem tag_of_path (A E : Nat → Prop) (n : Nat) (r : Except Nat Unit) :
+    FTotalTriple (⟪Leave.says A E n (.ret r)⟫ ⋆ ⟪true = !match r with | .error _ => true | .ok _ => false⟫)
+      (pure ()) (fun _ => ⟪A n⟫) := by
+  fsym
+
+/-- The other tag. -/
+theorem tag_of_path_error (A E : Nat → Prop) (n : Nat) (r : Except Nat Unit) :
+    FTotalTriple (⟪Leave.says A E n (.ret r)⟫ ⋆ ⟪¬(!match r with | .error _ => true | .ok _ => false) = true⟫)
+      (pure ()) (fun _ => ⟪E n⟫) := by
+  fsym
+
+/-- No constructor passes both facts: the case does not happen. -/
+theorem no_tag (E : Nat → Prop) (n : Nat) (r : Except Nat Unit) :
+    FTotalTriple (⟪Leave.says (fun _ => False) E n (.ret r)⟫ ⋆
+        ⟪true = !match r with | .error _ => true | .ok _ => false⟫)
+      (pure ()) (fun _ => ⟪n = 0⟫) := by
+  fsym
+
+/-- Rejected: what the other constructor says. -/
+example (A E : Nat → Prop) (n : Nat) (r : Except Nat Unit) : True := by
+  fail_if_success
+    have : FTotalTriple (⟪Leave.says A E n (.ret r)⟫ ⋆
+        ⟪true = !match r with | .error _ => true | .ok _ => false⟫) (pure ()) (fun _ => ⟪E n⟫) := by
       fsym
   trivial
 
