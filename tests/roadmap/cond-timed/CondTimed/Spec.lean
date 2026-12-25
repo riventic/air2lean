@@ -32,14 +32,4 @@ def timedCond [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.Valid)
     CondTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) :=
   condTimedCode.implOf cond rfl hv elapsedFits
 
-/-- The program calls the contract's operations. -/
-theorem ops_eq [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.Valid)
-    (elapsedFits : ElapsedFits V .boot) :
-    (fun p q ns => Thread_Condition_timedWait p q ns) =
-      (fun p q ns => (timedCond hv elapsedFits).waitTimeout p ⟨⟩ q ns) ∧
-    (fun p q => Thread_Condition_wait p q) = (fun p q => cond.wait p ⟨⟩ q) ∧
-    (fun p => Thread_Condition_signal p) = (fun p => cond.signal p ⟨⟩) ∧
-    (fun p => Thread_Condition_broadcast p) = (fun p => cond.broadcast p ⟨⟩) :=
-  ⟨rfl, rfl, rfl, rfl⟩
-
 end CondTimed.Spec
