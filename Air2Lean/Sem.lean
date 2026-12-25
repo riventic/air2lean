@@ -3878,8 +3878,8 @@ def allocSlots [Monad M] [BodyMonad M Tgt] : List (InstId × Nat × Nat) → M (
 
 /-- What an `alloc` that is no register local binds: a read-only copy's address, or the address of its
 stack block (`none` without one). -/
-def allocVal? (c : Ctx M) (i : Inst) : Option Value :=
-  if copyAlloc c.func i.id i.ty then some .refNew else (c.slots.lookup i.id).map .ptr
+def allocVal? (f : Func) (slots : List (InstId × Zig.Ptr)) (i : Inst) : Option Value :=
+  if copyAlloc f i.id i.ty then some .refNew else (slots.lookup i.id).map .ptr
 
 /-- The address of the read-only copy `p` after the store of `v`: `v`'s value, of the pointee type
 of `p`. -/
@@ -4447,7 +4447,7 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
       -- A register local starts undefined.
       modify (·.setCell i.id none)
       execBody c rest (env.set i.id i.ty (.cell i.id))
-    else match allocVal? c i with
+    else match allocVal? c.func c.slots i with
       | some v => execBody c rest (env.set i.id i.ty v)
       | none => liftR stuck
   | .load p => do
@@ -5211,7 +5211,7 @@ variable [BodyMonad M Tgt]
 /-- A body is monotone in its call oracle: a more defined callee gives a more defined
 caller. -/
 theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
-    (view : InstId → Option (Array Value)) :
+    (view : InstId → Option (Array Value)) {slots : List (InstId × Zig.Ptr)} :
     ∀ l env, monotone (fun o : Oracle M => execBody ⟨prog, f, args, o, view, slots⟩ l env) := by
   apply execBody.induct ⟨prog, f, args, (fun _ _ => BodyMonad.mem (StateT.lift stuck) : Oracle M), view, slots⟩
     (motive2 := fun i rest env => monotone (fun o : Oracle M => execInst ⟨prog, f, args, o, view, slots⟩ i rest env))
@@ -5281,7 +5281,7 @@ theorem execFunc_mono {γ : Type} [PartialOrder γ] (prog : Prog) (g : γ → Or
       (execBody ⟨prog, f, args, g x, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {}) :=
     fun slots => monotone_compose (g := fun o : Oracle M =>
       (execBody ⟨prog, f, args, o, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {}) hg
-      (monotone_stateTRun _ (execBody_mono prog f args _ _ _ _) _)
+      (monotone_stateTRun _ (execBody_mono prog f args _ _ _) _)
   unfold execFunc
   apply monotone_ite _ _ _ _ (monotone_const _)
   -- The entry tick and the frame's charge are unit steps that do not read the oracle.

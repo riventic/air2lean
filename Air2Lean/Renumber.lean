@@ -2067,7 +2067,8 @@ variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lea
   [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] [LoopMonad M]
 
 /-- What an `alloc` binds is a value without a cell name, or the address of a read-only copy. -/
-theorem slot_allocVal? {c : Ctx M} {i : Inst} {v : Value} (h : allocVal? c i = some v) : Slot c.func i.id v := by
+theorem slot_allocVal? {f : Func} {slots : List (InstId × Zig.Ptr)} {i : Inst} {v : Value}
+    (h : allocVal? f slots i = some v) : Slot f i.id v := by
   unfold allocVal? at h
   split at h
   · cases h; exact .inr ⟨.inl ⟨_, ‹_›⟩, trivial⟩
@@ -2333,8 +2334,9 @@ abbrev renCtx {M : Type → Type} (ρ : InstId → InstId) (c : Ctx M) : Ctx M :
   { c with func := renFunc ρ c.func, slots := c.slots.map (renSlot ρ) }
 
 /-- The renamed `alloc` binds the address of the original one. -/
-theorem allocVal?_ren {M : Type → Type} {ρ : InstId → InstId} (hρ : Inj ρ) (c : Ctx M) (id : InstId)
-    (ty : TyId) : allocVal? (renCtx ρ c) ⟨ρ id, ty, .alloc⟩ = allocVal? c ⟨id, ty, .alloc⟩ := by
+theorem allocVal?_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (slots : List (InstId × Zig.Ptr))
+    (id : InstId) (ty : TyId) :
+    allocVal? (renFunc ρ f) (slots.map (renSlot ρ)) ⟨ρ id, ty, .alloc⟩ = allocVal? f slots ⟨id, ty, .alloc⟩ := by
   simp only [allocVal?, copyAlloc_ren hρ, lookup_renSlot hρ]
 
 /-! ## Operands of the renamed run -/
@@ -2738,7 +2740,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only at hr hv
     have hr' : ¬regAlloc (renFunc ρ c.func) (ρ id) = true := by rw [regAlloc_ren hρ]; exact hr
-    have hv' := (allocVal?_ren hρ c id ty).trans hv
+    have hv' := (allocVal?_ren hρ c.func c.slots id ty).trans hv
     simp only [renInst, renFlat, execInst, hr, hr', hv, hv', Bool.false_eq_true, ↓reduceIte]
     exact sim_env (renEnv_set_slot hρ (slot_allocVal? hv))
       (ih (hinv.setSlot _ _ (slot_allocVal? hv)) (BodyOk.cons hreg).2)
@@ -2747,7 +2749,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only at hr hv
     have hr' : ¬regAlloc (renFunc ρ c.func) (ρ id) = true := by rw [regAlloc_ren hρ]; exact hr
-    have hv' := (allocVal?_ren hρ c id ty).trans hv
+    have hv' := (allocVal?_ren hρ c.func c.slots id ty).trans hv
     simp only [renInst, renFlat, execInst, hr, hr', hv, hv', Bool.false_eq_true, ↓reduceIte]
     exact sim_stuck
   case case17 =>
