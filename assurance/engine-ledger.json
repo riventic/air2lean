@@ -2727,7 +2727,7 @@
   },
   {
    "id": "registry-model-no-stop",
-   "title": "A call of a registry model that uses the host's state takes no stop in a concurrent function",
+   "title": "A call of a registry model that changes the host's state takes no stop in a concurrent function",
    "status": "closed",
    "requester": "Coordinator's review of PR #1438 (2026-12-24, soundness)",
    "progress": "DONE on claude/registry-model-stop, for every registry model and not only the `tracked` ones: a `preserves` contract keeps the memory, but the model's result can still depend on `Mem.host` (`host_query` below). A call of a model (direct, through a function pointer, as an async callback) is a step on shared state for the emitter (`FCtx.sharedMName`) and for `concFunctions`, which gets the models' names (`Program.modelNames`); `SemRewrite.concFunctions_map` and `tickPolicy_map` carry it. A model as a spawn target is rejected, since a target needs a body. EXT-04 is unchanged. Regression: tests/roadmap/address-reuse (`host.zig`, AddressReuse/HostOutcomes.lean: exact outcome sets over every schedule, mutant `model-call-no-stop`). `Io.Threaded.closeFd`/`fileClose` and the futures task `readOne` have `CTriple`s in the concurrent programs; the total triples of the first two are about the program with one thread. Possible refinement, not built: a binding field \"reads no shared state\" with a proved obligation (result and effect independent of `Mem.host`), whose call needs no stop.",

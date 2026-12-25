@@ -288,7 +288,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [value-eq-user-def](#row-value-eq-user-def) | A pure fact `r = f u` with a caller's definition `f` of a value (or a `match` on a known constructor) is not compared under the constructor |
 | [wp-part-split](#row-wp-part-split) | A spawn's split of the thread's part (`EUpd P (?A ⋆ B)`) is a side goal the WP walk does not close |
 | [shared-step-in-memm-function](#row-shared-step-in-memm-function) | A `MemM` function with a step on shared state takes no stop when concurrent code calls it |
-| [registry-model-no-stop](#row-registry-model-no-stop) | A call of a registry model that uses the host's state takes no stop in a concurrent function |
+| [registry-model-no-stop](#row-registry-model-no-stop) | A call of a registry model that changes the host's state takes no stop in a concurrent function |
 | [undef-ptr-cmpxchg](#row-undef-ptr-cmpxchg) | A pointer compare-exchange compares an `undefined` expected pointer by identity |
 | [undef-ptr-null-test](#row-undef-ptr-null-test) | A null test of an optional pointer that holds an `undefined` pointer answers "not null" |
 | [record-law-own-dictionaries](#row-record-law-own-dictionaries) | A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts` |
@@ -2993,7 +2993,7 @@ Request: (1) `concFunctions`: a function with a step on shared state is concurre
 Deletion plan: No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4).
 
 <a id="row-registry-model-no-stop"></a>
-### #registry-model-no-stop A call of a registry model that uses the host's state takes no stop in a concurrent function
+### #registry-model-no-stop A call of a registry model that changes the host's state takes no stop in a concurrent function
 
 Status: **closed**. Requester: Coordinator's review of PR #1438 (2026-12-24, soundness).
 

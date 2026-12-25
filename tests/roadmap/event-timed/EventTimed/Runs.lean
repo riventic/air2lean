@@ -17,7 +17,7 @@ that returned and bit 1 for an event that is set right after the wait.
 * `late_set_run`, `late_set_zero_run`: `error.Timeout`, and the event is set. So the timeout does not mean
   that nobody set the event, with time left or without.
 * `once_overflow_run`, `measure_overflow_run`: with a clock that jumps by 2^64 ns, which is a valid
-  environment (`Timer.overflowClock_valid`), `Timer.read` panics. The hypothesis `Os.ElapsedFits` of
+  environment (`Timer.overflowClock_osk`), `Timer.read` panics. The hypothesis `Os.ElapsedFits` of
   `Spec.lean` excludes this clock.
 * `measure_run`: the example clock advances by 1 ns per read.
 * `measure_clock_run`: the timer does not read the wall clock, which here advances by 2 ns per read.

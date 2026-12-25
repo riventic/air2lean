@@ -116,7 +116,7 @@ theorem Dl.plain (hF : rF.Plain) {r : Res} (h : X.Dl V rF ns s q r) : r.Plain :=
   SPart.plain (fun _ _ => clk_plain hF) h
 
 /-- `Deadline.init(ns)` by the waiter, next to its block. -/
-theorem init_part (hv : env.Valid) (hF : rF.Plain) {bs : Array Byte} :
+theorem init_part (hv : env.ClockLt) (hF : rF.Plain) {bs : Array Byte} :
     CTriple (TPart (X.Clk V) rF q bs) (X.dinit (some ns)) (fun b r => ∃ s,
       Reading V X.TM.clock s ∧ b = bytes ns (Timer.bytes s s) ∧ TPart (X.Clk V) rF q bs r) := by
   obtain ⟨k, hk, hkok⟩ := X.dinit_some
@@ -154,7 +154,7 @@ theorem futexTimedWait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none
 /-- **`Deadline.wait` with a timeout** by a waiter at `w1` with its deadline block: the read of the timer
 on the waiter's own part, then `Thread.Futex.timedWait` with whatever is left. It goes on at `w1` with
 `error.Timeout` or nothing. -/
-theorem dwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem dwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgo : L.ph g = .out)
     (hs : Reading V X.TM.clock s) (r : Res) (G : ThreadId → γ) (m : Mem) (n : Nat)
     (hdl : X.Dl V rF ns s q r) (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m) :
@@ -225,7 +225,7 @@ theorem Dl.init {r : Res} (hs : Reading V X.TM.clock s)
   ⟨s, hs, Nat.le_refl s, h⟩
 
 /-- `Deadline.init(ns)` by a waiter with its deadline block. -/
-theorem dinit_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem dinit_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hF : rF.Plain) (hgo : L.ph g = .out) {bs : Array Byte} {r : Res} {G : ThreadId → γ} {m : Mem}
     {d : Nat} (hc : m.current = t) (hr : TPart (X.Clk V) rF q bs r)
     (hi : P.inv (upd G t (gD L E g .w1 r)) m)
@@ -258,7 +258,7 @@ def twusPost (V : Clock → Int → Prop) (rF : Res) (ns : BitVec 64) (s : Nat) 
 
 /-- One repeat of the loop: `Deadline.wait`, then an acquire load. `error.Timeout` ends the loop only
 where the load read `waiting`. -/
-theorem twus_body (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem twus_body (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgo : L.ph g = .out)
     (hs : Reading V X.TM.clock s) (D : Nat) (z : X.σ) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (h : X.twusInv V rF ns s P L E t g q D z G m d) :
@@ -303,7 +303,7 @@ theorem twusTail_out {kl : X.E → CM Tgt X.σ X.E} {z : X.σ}
 
 /-- The loop of `waitUntilSet` by a waiter at `w1` with its deadline block: it ends with the event set, or
 with `error.Timeout`. Either way the waiter is out of the event's code. -/
-theorem twusLoop_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem twusLoop_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgo : L.ph g = .out)
     (hs : Reading V X.TM.clock s) {z : X.σ} {r : Res} (hr : X.Dl V rF ns s q r) {G : ThreadId → γ}
     {m : Mem} {d : Nat} (hc : m.current = t) (hi : P.inv (upd G t (gD L E g .w1 r)) m)
@@ -324,7 +324,7 @@ theorem twusLoop_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv 
 set_option maxHeartbeats 800000 in
 /-- `waitUntilSet` after its `cmpxchg` by a waiter at `w1`: `Deadline.init`, then the loop. It is out of
 the event's code with its block. -/
-theorem twusTail_wait (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem twusTail_wait (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgo : L.ph g = .out)
     {kl : X.E → CM Tgt X.σ X.E} (hkl : kl X.stop = wusFinOf X.st X.dassert X.ret)
     (hkr : ∀ v, kl (X.ret v) = pure (X.ret v)) {z : X.σ} (hz : X.st z = 1) (hq : X.fd z = q) {r : Res}
@@ -344,7 +344,7 @@ theorem twusTail_wait (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (h
 
 /-- `waitUntilSet` after its `cmpxchg`, whatever the word was: `2` is `twusTail_out`, `1` is
 `twusTail_wait`. -/
-theorem twusTail_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem twusTail_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgo : L.ph g = .out)
     {kl : X.E → CM Tgt X.σ X.E} (hkl : kl X.stop = wusFinOf X.st X.dassert X.ret)
     (hkr : ∀ v, kl (X.ret v) = pure (X.ret v)) {z : X.σ} (hq : X.fd z = q) {r : Res}
@@ -378,7 +378,7 @@ theorem twusFree_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hgx
 
 /-- **`waitUntilSet(ns)`** by a waiter at `p₀` (`w0` or `w1`) whose part is the clock's state next to
 `rF`: it is out of the event's code again, with that part. -/
-theorem twus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem twus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgx : E.ph g = .out) (hgo : L.ph g = .out)
     {p₀ : EPh} (hp₀ : p₀.Waiting) {rR : Res} (hK : X.Clk V rR) (hd : FHeap.Disjoint rR.heap rF.heap)
     (hg : L.part g = rsum rR rF) (G : ThreadId → γ) (m : Mem) (d : Nat) (hc : m.current = t)
@@ -402,7 +402,7 @@ theorem twus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : en
     gD_ph hE, gD_lph hE, gD_set hE, gD_part, gD_setPart]
 
 /-- **`FutexImpl.wait(ns)`** by a waiter at `w0` after its entry: `isSet`, then `waitUntilSet`. -/
-theorem tfwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem tfwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) (hF : rF.Plain) (hgx : E.ph g = .out) (hgo : L.ph g = .out)
     {rR : Res} (hK : X.Clk V rR) (hd : FHeap.Disjoint rR.heap rF.heap) (hg : L.part g = rsum rR rF)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t (E.set g .w0)) m) :
@@ -423,7 +423,7 @@ theorem tfwait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : 
 
 /-- **`ResetEvent.timedWait(ns)`** by a thread out of the event's and the lock's code, as the only waiter
 (`hone`, `hhb`), whose part is the clock's state next to a rest with the plain mode. -/
-theorem twait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.Valid)
+theorem twait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) {p : Ptr} (hp : p = E.W.ptr) (hF : rF.Plain)
     (hgx : E.ph g = .out) (hgo : L.ph g = .out) (hwx : E.wx g) {rR : Res} (hK : X.Clk V rR)
     (hd : FHeap.Disjoint rR.heap rF.heap) (hg : L.part g = rsum rR rF) (G : ThreadId → γ) (m : Mem)
@@ -451,9 +451,9 @@ theorem twait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : e
 end
 
 /-- **`Thread.ResetEvent` is an event with a wait that can time out** (`EventTimedImpl`), over the
-program's `EventImpl` `base`, in a valid environment and under the hypothesis `ElapsedFits` on the clock
-of the code's timer (module doc). -/
-def implOf (base : EventImpl Tgt) (hv : env.Valid) (hV : ElapsedFits V X.TM.clock) :
+program's `EventImpl` `base`, for a clock that OSK-01 allows (`ClockLt`) and under the hypothesis
+`ElapsedFits` on the clock of the code's timer (module doc). -/
+def implOf (base : EventImpl Tgt) (hv : env.ClockLt) (hV : ElapsedFits V X.TM.clock) :
     EventTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) (fun _ => True) where
   toEventImpl := base
   waitTimeout p _ ns := X.twait p ns
