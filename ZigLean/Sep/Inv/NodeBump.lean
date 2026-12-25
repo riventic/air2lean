@@ -654,7 +654,7 @@ theorem kept_chain {sz : Nat} : ∀ {x : Option Ptr} {r : Res}, Y.Kept CI sz x r
 /-- **A node joins the used list with a grant in it** (`bumps_push`, `bumps_alloc`): a node whole but for its
 header's words, whose link names the old head and whose index word `i` is past the grant at `p`, becomes
 the head; the grant's bytes, share and claim are the client's, for the fee `φ`. -/
-theorem node_push_alloc [hY : Y.Lawful] {c : Nat} {u : Option Ptr} {N : Ptr} {A Sz sz a : Nat} {K : BlockKind} {q φ : Frac}
+@[fsym_upd] theorem node_push_alloc [hY : Y.Lawful] {c : Nat} {u : Option Ptr} {N : Ptr} {A Sz sz a : Nat} {K : BlockKind} {q φ : Frac}
     {i : BitVec 64} {buf : Array Byte} {p : Ptr} (h0 : 0 ≤ N.off) (hal : (A + N.off.toNat) % 2 ^ Y.lg = 0)
     (hsz : sz % Y.unit = 0) (hb : buf.size = sz - Y.hdr) (hpb : p.block = N.block) (hlo : N.off + Y.hdr ≤ p.off)
     (hhi : p.off.toNat < N.off.toNat + Y.hdr + i.toNat) (hcap : Y.hdr + i.toNat ≤ sz) (hpa : (A + p.off.toNat) % a = 0) :

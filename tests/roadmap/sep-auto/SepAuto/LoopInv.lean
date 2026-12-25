@@ -500,6 +500,9 @@ set_option linter.unusedVariables false in
 @[fsym_inv] def spin.loop.inv (Tgt : Type) (p : Ptr) (d : Bool) (v : BitVec 64) (i : Nat) : FAssn :=
   plain ⋆ up (pts p 8 v)
 
+@[fsym_inv] def spin.loop.post (p : Ptr) (v : BitVec 64) (r : Bool × Nat) : FAssn :=
+  ⟪r = (false, 0)⟫ ⋆ (plain ⋆ up (pts p 8 v))
+
 theorem spin_ct {Tgt : Type} (p : Ptr) (d : Bool) (v : BitVec 64)
     (h : CTriple (Tgt := Tgt) (plain ⋆ up (pts p 8 v)) (spin p false) fun r => ⟪r = 0⟫ ⋆ (plain ⋆ up (pts p 8 v))) :
     CTriple (Tgt := Tgt) (plain ⋆ up (pts p 8 v)) (spin p d) fun r => ⟪r = 0⟫ ⋆ (plain ⋆ up (pts p 8 v)) := by

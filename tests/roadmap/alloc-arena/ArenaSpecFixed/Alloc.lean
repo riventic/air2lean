@@ -56,6 +56,7 @@ variable (len : BitVec 64) (k : Nat) (hl : 0 < len.toNat) (hk : k < 64) (hc : le
 
 include h hl hk hc hfit in
 set_option maxHeartbeats 4000000 in
+/-- **The step of `alloc`'s loop**: from the generated invariant to `alloc`'s result, without another try. -/
 theorem loop31_part (φ : Frac) (s0 s : heap_ArenaAllocator_allocLocals) :
     CTriple (Tgt := Tgt) (heap_ArenaAllocator_alloc.loop31.inv len ⟨BitVec.ofNat 6 k⟩ ctx CI γ e k φ s0 s) ((heap_ArenaAllocator_alloc.loop31 len ⟨BitVec.ofNat 6 k⟩ ctx).run s)
       (Part CI γ e ctx none len.toNat k φ) := by
@@ -68,14 +69,12 @@ theorem loop31_part (φ : Frac) (s0 s : heap_ArenaAllocator_allocLocals) :
     cases x <;> first | exact pass fun _ h => h | exact CTriple.lift fun h => by cases h
   refine cut (Part CI γ e ctx (some .br35) len.toNat k φ) ?first fun ⟨x, s⟩ => ?_
   case first =>
-    refine CTriple.eupd_post ?_ (partT_part CI γ e ctx)
     cases s
     fsym [alignedIndex_spec]
   cases x <;> first | exact pass fun _ h => h | (refine CTriple.lift fun h => ?_; cases h; done) | skip
   refine CTriple.lift fun _ => ?_
   refine cut (Part CI γ e ctx (some .br151) len.toNat k φ) ?grow fun ⟨x, s⟩ => ?_
   case grow =>
-    refine CTriple.eupd_post (CTriple.pre (P := MidO CI γ e ctx φ s) ?_ fun _ h => h) (partT_part CI γ e ctx)
     cases s
     fsym [beginResize_ct, endResize_ct, nodeSizeFor_spec, alignedIndex_spec, CAllocSpec.resize_head (Y := node) h hfit]
   cases x <;> first | exact pass fun _ h => h | (refine CTriple.lift fun h => ?_; cases h; done) | skip
@@ -104,7 +103,6 @@ theorem loop31_part (φ : Frac) (s0 s : heap_ArenaAllocator_allocLocals) :
       cases s
       fsym [nodeSizeFor_spec, CAllocSpec.resize_upTo h hfit, push_found CI ctx]
     cases x <;> try exact pass fun _ h => h
-    refine CTriple.eupd_post ?_ (partP_part CI γ e ctx)
     cases s
     refine CTriple.ex fun N => CTriple.ex fun A => CTriple.ex fun Sz => CTriple.ex fun K => CTriple.ex fun sz =>
       CTriple.ex fun q => CTriple.ex fun p => CTriple.ex fun z => CTriple.ex fun nxt =>
@@ -119,19 +117,9 @@ theorem loop31_part (φ : Frac) (s0 s : heap_ArenaAllocator_allocLocals) :
     · fsym [push_joined CI ctx, ends_storeNext (Y := node) (CI := CI), tryPush_ct CI γ e ctx, FTotalTriple.region_storeAll]
   cases x <;> first | exact pass fun _ h => h | (refine CTriple.lift fun h => ?_; cases h; done) | skip
   refine CTriple.lift fun _ => ?_
-  refine CTriple.eupd_post ?_ (partP_part CI γ e ctx)
   cases s
   fsym [nodeSizeFor_spec, alignedIndex_spec, CAllocSpec.alloc_cown h hfit, tryPush_ct CI γ e ctx,
     FTotalTriple.region_storePacked_wpts, FTotalTriple.region_storeAll, FTotalTriple.region_storeBytesAll]
-
-include h hl hk hc hfit in
-/-- **The step of `alloc`'s loop**: from the generated invariant to the generated exits, without another try. -/
-theorem loop31_ct (φ : Frac) (s0 s : heap_ArenaAllocator_allocLocals) :
-    CTriple (Tgt := Tgt) (heap_ArenaAllocator_alloc.loop31.inv len ⟨BitVec.ofNat 6 k⟩ ctx CI γ e k φ s0 s)
-      ((heap_ArenaAllocator_alloc.loop31 len ⟨BitVec.ofNat 6 k⟩ ctx).run s)
-      (heap_ArenaAllocator_alloc.loop31.post len ⟨BitVec.ofNat 6 k⟩ ctx CI γ e k φ s0) :=
-  (loop31_part CI h γ e ctx len k hl hk hc hfit φ s0 s).post fun ⟨x, _⟩ _ h => by
-    cases x <;> first | exact h | (cases (sep_lift.mp h).1; done)
 
 end Alloc
 

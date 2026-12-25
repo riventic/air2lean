@@ -8720,11 +8720,13 @@ def closePre (g : MVarId) : TacticM Bool := return (← closeViewed g).isEmpty
 
 /-- The registered updates (`@[fsym_upd]`) whose precondition's atoms are in the state `P`. -/
 def registeredUpds (P : Expr) : MetaM (Array GhostUpd) := do
-  return (fsymUpdExt.getState (← getEnv)).filter (·.pre.all fun c => (P.find? (·.isConstOf c)).isSome)
+  return (fsymUpdExt.getState (← getEnv)).filter (GhostUpd.names ·.pre P)
 
-/-- Unify each of `pats` with the one atom of `ats` that it unifies with; one that unifies with
-several is left. -/
-def unifyUnique (pats ats : Array Expr) : MetaM Unit := do
+/-- Unify each of `pats` with the one atom of `ats` that it unifies with. One that unifies with
+several is tried again once another has fixed unknowns: a grant's region, one of two in a
+postcondition, is told by the pointer that the grant's token names. -/
+partial def unifyUnique (pats ats : Array Expr) : MetaM Unit := do
+  let mut several := #[]
   for a in pats do
     let mut found : Option Expr := none
     let mut unique := true
@@ -8734,7 +8736,10 @@ def unifyUnique (pats ats : Array Expr) : MetaM Unit := do
         if found.isSome then unique := false
         found := some x
       s.restore
-    if let some x := found.filter fun _ => unique then discard <| unifyAtom (← instantiateMVars a) x
+    let some x := found | continue
+    if unique then discard <| unifyAtom (← instantiateMVars a) x
+    else several := several.push a
+  if several.size < pats.size then unifyUnique several ats
 
 /-- **The unknowns `args` of a registered update `EUpd P₀ Q₀`, read off the return** into `Qv`
 from the state `P`, before its precondition is planned. A caller's update names its variables by
@@ -8742,17 +8747,16 @@ its own arguments; a registered one has only its statement, and what the step ch
 address and length, the new index of a bump region) is in the return's postcondition and in the
 memory the program wrote:
 
-* `P₀`'s opaque atoms (`@[fsym_atom]`) are the state's;
+* `P₀`'s atoms that key the update (`GhostUpd.pre`: `@[fsym_atom]`) are the state's;
 * the return's postcondition is opened (`instQ`): its atoms of a head that `Q₀` does not produce
   are the state's (the struct's words: `hdr ?i` gives the new index `?i`);
 * `Q₀`'s atoms are the return's, the size of unknown bytes read from its size fact, on both sides.
 
 Only a value without unknowns is taken. It is a proposal: the update's hypotheses and both plans
 check it. -/
-def readReturn (args : Array Expr) (P₀ Q₀ P Qv : Expr) : TacticM Unit := do
-  let env ← getEnv
+def readReturn (key : GhostUpd) (args : Array Expr) (P₀ Q₀ P Qv : Expr) : TacticM Unit := do
   let ats := atoms P
-  unifyUnique ((atoms P₀).filter fun a => a.getAppFn.constName?.any (isFsymAtom env)) ats
+  unifyUnique ((atoms P₀).filter fun a => a.getAppFn.constName?.any fun c => key.pre.any (·.contains c)) ats
   let s ← saveState
   let (Qi, _) ← instQ (← reduceProjs Qv)
   let (Q₀i, _) ← instQ (← reduceProjs (← instantiateMVars Q₀))
@@ -8793,7 +8797,7 @@ one, whose unknowns are read off the return first, `readReturn`): plan
 `EUpd P (P₀ ⋆ R)` (the frame `R`; `P₀`'s unknowns from the state, its hypotheses as side goals;
 `closePre`), then `EUpd (Q₀ ⋆ R) (Q v)`. Returns the proof of `EUpd P (Q v)` with the goals left,
 or `none` if the update does not apply. -/
-def tryUpd (g : MVarId) (c u P Qv : Expr) (registered := false) :
+def tryUpd (g : MVarId) (c u P Qv : Expr) (registered : Option GhostUpd := none) :
     TacticM (Option (Expr × List MVarId)) := do
   let s ← saveState
   try
@@ -8801,7 +8805,7 @@ def tryUpd (g : MVarId) (c u P Qv : Expr) (registered := false) :
     let concl ← whnfR concl
     unless concl.isAppOfArity ``EUpd 2 do s.restore; return none
     etaStructArgs args
-    if registered then readReturn args concl.appFn!.appArg! concl.appArg! P Qv
+    if let some key := registered then readReturn key args concl.appFn!.appArg! concl.appArg! P Qv
     -- the precondition unfolded, so that the plan's proof does not mention unknowns that only
     -- the update's hypotheses determine (fields of an expanded structure)
     let rP₀ ← unfoldReduceEq (← instantiateMVars concl.appFn!.appArg!)
@@ -10215,10 +10219,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let (Qi, _) ← instQ (← reduceProjs Qv)
       s.restore
       for u in regs do
-        unless u.post.all fun c => (Qi.find? (·.isConstOf c)).isSome do continue
+        unless GhostUpd.names u.post Qi do continue
         let e ← mkConstWithFreshMVarLevels u.decl
         if let some (pf, []) ← reportLimit m!"the update {u.decl} at a return"
-            (tryUpd g c e P Qv (registered := true)) then
+            (tryUpd g c e P Qv (registered := some u)) then
           trace[fsym] "return: closed by the update {u.decl}"
           g.assign (← mkAppOptM (L.nm ``ret) #[L.L, none, P, Q, v, pf])
           return []
