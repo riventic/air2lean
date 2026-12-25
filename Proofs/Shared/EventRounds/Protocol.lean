@@ -276,15 +276,12 @@ theorem tls_task (h : Shape Y m) {t : ThreadId} (ht : (Y t).ph.isTask = true) :
 theorem setTls (h : Shape Y m) {t : ThreadId} (ht : (Y t).ph.isTask = true)
     (ids : Array (BlockId × BlockId)) :
     Shape (upd Y t { Y t with tls := ids }) (m.setTls t ids) := by
-  have hrec : ∀ i, (m.setTls t ids).threads[i]? =
-      if t = i then (m.threads[i]?).map ({ · with tls := ids }) else m.threads[i]? := fun i => by
-    simp only [Mem.setTls, Array.getElem?_modify]
   have ht12 := h.task ht
   obtain ⟨h0, hm, h3, hc⟩ := h
   have h3' : ∀ u, 3 ≤ u → upd Y t { Y t with tls := ids } u = {} := fun u hu => by
     rw [upd_ne _ _ (by rcases ht12 with rfl | rfl <;> unfold ThreadId at * <;> omega)]; exact h3 u hu
   unfold Shape
-  simp only [hrec, Mem.setTls_threads_size]
+  simp only [Mem.setTls_getElem?, Mem.setTls_threads_size]
   rcases ht12 with rfl | rfl
   · rw [show upd Y 1 { Y 1 with tls := ids } 0 = Y 0 from upd_ne _ _ (by decide),
       show upd Y 1 { Y 1 with tls := ids } 2 = Y 2 from upd_ne _ _ (by decide), upd_self]
