@@ -54,6 +54,14 @@ class Scan(unittest.TestCase):
             "structure Config where\n  n : Nat\n  run : Nat → MemM Nat\n"))
         self.assertEqual(js, {"Holds", "Post", "LockImpl", "Ledger2", "Moves"})
 
+    def test_a_head_ends_at_the_first_alternative(self):
+        text = ("inductive NoRet (J : Mem → Prop) :\n    {n : Nat} → CoN Tgt β n → Prop\n"
+                "  | out {n : Nat} : NoRet J (.leaf (n := n) none)\n\n"
+                "def Safe (Q : β → Mem → Prop) : {n : Nat} → CoN Tgt β n → Prop\n"
+                "  | _, .leaf none => True\n\n"
+                "def count (ok : Bool → Prop) : CoN Tgt β n → Nat\n  | .leaf _ => 0\n")
+        self.assertEqual(pf.scan_file("A.lean", text)[0], {"NoRet", "Safe"})
+
     def test_contract_with_a_named_postcondition(self):
         # PR #971 (53dbda393..dfb8c06ef, Proofs/Atomics/StackCode.lean): a code structure whose
         # field states a judgment with a fixed named postcondition has no `Assn`, `Res` or `→ Prop`.

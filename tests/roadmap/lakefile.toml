@@ -330,7 +330,7 @@ srcDir = "fair-progress"
 globs = ["FairProgress.+"]
 
 # C14: `gatePair` under a weakly fair oracle whose weak CAS always fails, a mutex that never returns
-# and the gate with a missing wake-up (fair-gate/check.sh). Over the translation in Proofs/Sync.
+# the gate with a missing wake-up, and a waiter that nobody wakes (fair-gate/check.sh). Over the translation in Proofs/Sync.
 [[lean_lib]]
 name = "FairGate"
 srcDir = "fair-gate"

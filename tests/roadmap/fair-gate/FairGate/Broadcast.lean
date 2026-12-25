@@ -1,4 +1,4 @@
-import FairGate.Alone
+import ZigLean.Conc.Alone
 import ZigLean.Sep.Std.IoCond
 import ZigLean.Sep.Atomic.AtomicPtr
 
@@ -14,7 +14,10 @@ does not help.
 -/
 
 namespace Zig.FairGate
-open Zig Zig.Conc Zig.Conc.Proto
+open Zig Zig.Conc Zig.Conc.Proto Zig.Sched
+
+/-- The answer that an oracle with the value 1 gives to a pick among `n` options. -/
+def one (n : Nat) : Nat := if n = 0 then 0 else 1 % n
 
 /-- The word at `p` (offset `o` of block `b`) is atomic location `i` with the newest message `x`,
 which holds `e`; `main` runs and has seen `x`. The futex queue holds the threads `ws`. -/
@@ -200,22 +203,30 @@ def Newest (p : Ptr) (b o i : Nat) (e : BitVec 32) (ws : Array ThreadId) (m : Me
   ∃ x, Held p b o i x e ws m
 
 /-- **`broadcast`'s loop never ends** when its first read shows a waiter without a signal and each
-weak CAS takes option 1: for the code of every translation. -/
+weak CAS takes option 1, under every oracle `a` that is 1 from turn step `N` on: for the code of every
+translation. -/
 theorem loop_noRet (K : IoCondCode Tgt O) (io : ι) {v : K.S} (hv : Packed.toBits v = e)
-    (hd : (Packed.ofBits? (α := K.S) e).run = some (.ok v)) (hg : gt false (K.wa v) (K.si v) = true) :
-    ∀ (n : Nat) (st : K.σb) (m : Mem), K.bprev st = v → Newest p b o i e ws m →
-      NoRet (Newest p b o i e ws) (((loop (K.bbody p io) K.bagain).run st : ConcM Tgt _) n m)
-  | 0, st, m, hst, _ => by
+    (hd : (Packed.ofBits? (α := K.S) e).run = some (.ok v)) (hg : gt false (K.wa v) (K.si v) = true)
+    {a : Nat → Nat} {N : Nat} (ho : ∀ j, N ≤ j → a j = 1) :
+    ∀ (n : Nat) (st : K.σb) (m : Mem) (j : Nat), N ≤ j + 1 → K.bprev st = v → Newest p b o i e ws m →
+      NoRet a 0 (Newest p b o i e ws) j (((loop (K.bbody p io) K.bagain).run st : ConcM Tgt _) n m)
+  | 0, st, m, _, _, hst, _ => by
     rw [loop.eq_1]
-    show NoRet _ (CoN.bind ((K.bbody p io).run st 0 m) _)
+    show NoRet _ _ _ _ (CoN.bind ((K.bbody p io).run st 0 m) _)
     rw [(body_run K io hg 0 m hst).1]
     exact .out
-  | n + 1, st, m, hst, ⟨x, h⟩ => by
+  | n + 1, st, m, j, hj, hst, ⟨x, h⟩ => by
     rw [loop.eq_1]
-    show NoRet _ (CoN.bind ((K.bbody p io).run st (n + 1) m) _)
+    show NoRet _ _ _ _ (CoN.bind ((K.bbody p io).run st (n + 1) m) _)
     obtain ⟨-, k, hk, hc⟩ := body_run K io hg n m hst
     rw [hk]
-    refine .pick ⟨x, h.tick _⟩ fun m' ⟨x, h'⟩ => ?_
+    have h' := h.tick (m.ticks + 1)
+    refine .sync ⟨x, h'⟩ rfl ?_
+    rw [show ({ m with ticks := m.ticks + 1, current := 0 } : Mem) = { m with ticks := m.ticks + 1 } by
+      rw [← h.cur]]
+    generalize ({ m with ticks := m.ticks + 1 } : Mem) = m' at h'
+    rw [show answer a (j + 1) (weakCasCount 32 .release .relaxed 4 p (Packed.toBits v) m') =
+      one (weakCasCount 32 .release .relaxed 4 p (Packed.toBits v) m') by simp only [answer, one, ho _ hj]]
     have hc := hc (one (weakCasCount 32 .release .relaxed 4 p (Packed.toBits v) m')) m'
     split at hc
     · rw [hc]; exact .out
@@ -224,10 +235,10 @@ theorem loop_noRet (K : IoCondCode Tgt O) (io : ι) {v : K.S} (hv : Packed.toBit
       obtain ⟨hw, h''⟩ := cas_held hv hd h' rfl hr
       cases hw
       rw [hc]
-      show NoRet _ ((if K.bagain K.brep = true then loop (K.bbody p io) K.bagain else pure K.brep).run
+      show NoRet _ _ _ _ ((if K.bagain K.brep = true then loop (K.bbody p io) K.bagain else pure K.brep).run
         (K.bsetPrev st v) n m'')
       rw [K.bagain_rep, ite_eq_left rfl]
-      exact loop_noRet K io hv hd hg n _ m'' (K.bprev_set _ _) ⟨x, h''⟩
+      exact loop_noRet K io hv hd hg ho n _ m'' _ (by omega) (K.bprev_set _ _) ⟨x, h''⟩
     · rename_i hr
       obtain ⟨hw, -⟩ := cas_held hv hd h' rfl hr
       cases hw
