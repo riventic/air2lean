@@ -211,7 +211,7 @@ for v in "${versions[@]}"; do
              --declaration "EncExactness.$t.Model.boolByte_stored"
              --declaration "EncExactness.$t.Model.boolOfU8_one"
              --declaration "EncExactness.$t.Model.boolOfBitStore_unspecified"
-             --declaration "EncExactness.$t.Model.allocatorWord_unspecified"
+             --declaration "EncExactness.$t.Model.allocatorWord_address"
              --declaration "EncExactness.$t.Model.initThenUnsigned24_stored"
              --declaration "EncExactness.$t.Model.sameField24_exact"
              --declaration "EncExactness.$t.Model.wholeCast24_exact"

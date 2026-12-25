@@ -2,6 +2,9 @@ import PointerWidth.V0_15_2.Wasm32.Gen
 import PointerWidth.V0_15_2.Wasi.Gen
 import PointerWidth.V0_15_2.X64.Gen
 import ZigLean.Mem.WidthLemmas
+import ZigLean.Sep.Alloc.WrappersWidth
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Fsym.SoloRun
 
 /-!
 # T02: one client, proved under the wasm32 and the x86_64 profile
@@ -70,27 +73,56 @@ theorem at_x64 (s : Array (BitVec 32)) (i : BitVec 64) (h : s.size < 2 ^ 64) :
   by_cases hi : i.toNat < s.size <;>
     simp [X64.«at», zig_unfold, hi, hl, Zig.index]
 
-/-! ## Allocation byte counts -/
+/-! ## Allocation byte counts
+
+`zeros` over the translated `std.mem.Allocator` wrapper, with the allocator an open interface: the
+theorems hold for every environment `Ext`, every context and vtable pointer, valid or not, and
+assume nothing about the allocator. The precondition holds no vtable, so the walk could not pass a
+call through it: the request fails before the allocator is asked. Whatever else the caller holds is
+the frame, and stays as it is. `room κ k` is the stack: `alloc` keeps its result in a slot of
+its frame from Zig 0.17 on. -/
+
+section Zeros
+
+open FAssn
+
+variable {κ : StackPos} {k : Nat}
 
 /-- `alloc(u32, n)` with `4 * n ≥ 2 ^ 32` is `error.OutOfMemory` on wasm32, before any
-allocator decision: memory is unchanged. -/
-theorem zeros_overflow_w32 (a : Allocator) (n : BitVec 32) (m : Mem) (h : 2 ^ 32 ≤ 4 * n.toNat) :
-    (Wasm32.zeros a n).run m = pure (.error "OutOfMemory", m) := by
-  have ho := Allocator.allocOf_overflow .w32 a 4 4 n h
-  simp only [Wasm32.zeros, ho]
-  rfl
+allocator decision. -/
+theorem zeros_overflow_w32 [Wasm32.Ext] (_hk : 64 ≤ k) (a : Wasm32.mem_Allocator) (n : BitVec 32)
+    (h : 2 ^ 32 ≤ 4 * n.toNat) :
+    CTriple (room κ k) (Wasm32.zeros a n) (fun r => ⟪r = .error "OutOfMemory"⟫ ⋆ room κ k) := by
+  fsym
 
-theorem zeros_overflow_x64 (a : Allocator) (n : BitVec 64) (m : Mem) (h : 2 ^ 64 ≤ 4 * n.toNat) :
-    (X64.zeros a n).run m = pure (.error "OutOfMemory", m) := by
-  have ho : a.alloc 4 4 n = pure (.error "OutOfMemory") := by simp [Allocator.alloc, h]
-  simp only [X64.zeros, ho]
-  rfl
+theorem zeros_overflow_x64 [X64.Ext] (_hk : 64 ≤ k) (a : X64.mem_Allocator) (n : BitVec 64)
+    (h : 2 ^ 64 ≤ 4 * n.toNat) :
+    CTriple (room κ k) (X64.zeros a n) (fun r => ⟪r = .error "OutOfMemory"⟫ ⋆ room κ k) := by
+  fsym
+
+/-- The call also returns: with that room under a stack budget, its run is total. -/
+theorem zeros_overflow_returns_w32 [κ.Budgeted] [Wasm32.Ext] (_hk : 64 ≤ k)
+    (a : Wasm32.mem_Allocator) (n : BitVec 32) (h : 2 ^ 32 ≤ 4 * n.toNat) (fuel : Nat) :
+    FTotalTriple (room κ k) (Sched.soloRun fuel (Wasm32.zeros a n))
+      (fun r => ⟪r = .error "OutOfMemory"⟫ ⋆ room κ k) := by
+  simp only [zig_run]
+  fsym
+
+theorem zeros_overflow_returns_x64 [κ.Budgeted] [X64.Ext] (_hk : 64 ≤ k) (a : X64.mem_Allocator)
+    (n : BitVec 64) (h : 2 ^ 64 ≤ 4 * n.toNat) (fuel : Nat) :
+    FTotalTriple (room κ k) (Sched.soloRun fuel (X64.zeros a n))
+      (fun r => ⟪r = .error "OutOfMemory"⟫ ⋆ room κ k) := by
+  simp only [zig_run]
+  fsym
 
 /-- The same request, `2 ^ 30` items of 4 bytes: rejected by the 32-bit size check only. -/
-theorem zeros_boundary (a : Allocator) (m : Mem) :
-    (Wasm32.zeros a (2 ^ 30)).run m = pure (.error "OutOfMemory", m) ∧
+theorem zeros_boundary [Wasm32.Ext] (_hk : 64 ≤ k) (a : Wasm32.mem_Allocator) :
+    CTriple (room κ k) (Wasm32.zeros a (2 ^ 30))
+      (fun r => ⟪r = .error "OutOfMemory"⟫ ⋆ room κ k) ∧
     ¬ (2 ^ 64 ≤ 4 * (2 ^ 30 : BitVec 64).toNat) :=
-  ⟨zeros_overflow_w32 a _ m (by decide), by decide⟩
+  ⟨zeros_overflow_w32 _hk a _ (by decide), by decide⟩
+
+end Zeros
 
 /-! ## Layout of a pointer and a slice in memory -/
 

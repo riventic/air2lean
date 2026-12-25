@@ -91,6 +91,6 @@ theorem readDangling_unsafe : ¬ ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I 
     (fseq .fresh #[]) (eq_of_isIllegal readDangling_illegal)
   · show (4 : BitVec 64).toNat + 2 ^ 1 + PageSpec.P ≤ 2 ^ 64 ∧ 2 ^ 1 ≤ PageAlign.maxAlign
     decide
-  · simpa [Lists.Client.pre, Lists.Alloc.fees, Zig.sep_emp_eq] using hp
+  · simpa [Lists.Client.pre, Lists.Alloc.fees, sepN, Zig.sep_emp_eq] using hp
 
 end TryLifetimes.V0_17_1.HeapPage
