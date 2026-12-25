@@ -89,7 +89,8 @@ have the meaning of the first audit.
 | `ptrProject`, `inBounds` | whether the block is live | none | good: no native effect; the block can only die, so the early check is one of the native orders and the access has its own check |
 | `arbitraryWord`, `returnAddress`, `undefPtr`, `envWord` | the counter of the oracle | none | good: any value is possible, and a statement holds for every oracle |
 | Tick counters (`tick`) | a sum | none | good: additions commute |
-| Registry models (EXT-04) | their claimed footprint: raced | none | good |
+| Registry models (EXT-04) that preserve the state (`effects: preserves`) | none | none | good |
+| Registry models (EXT-04) with `effects: tracked` | their claimed footprint: raced; `Mem.host`: no claim covers it | **is missing** | open: see the end |
 | `extCall` | the environment's state | its own stops | good: its contract holds for every environment |
 | Plain loads, stores, `memcpy`, `memset` | bytes: raced | none | good |
 
@@ -153,5 +154,12 @@ as the fixed-buffer allocator's.
 
 ## Not covered here
 
+- **A call of a `tracked` registry model** (engine ledger `registry-model-no-stop`). `os.linux.close`,
+  `read` and `write` change the host's state (`Mem.host`, by `Mem.hostStep`). A concurrent program with
+  their declared footprint is accepted, and the call is a plain step without a stop
+  (`Zig.callMC`): `Zig.External.claim` records accesses to memory only, so no race check covers the
+  host. Example: a worker runs `x.store(1, .release); write(fd, …)` and `main` runs
+  `if (x.load(.acquire) == 1) close(fd)`. Natively the `close` can come before the `write`. The model
+  has no schedule for that, so a proof can miss the failed `write`.
 - **`Zig.Allocator.realloc`** allocates, copies and frees in one step after its stop. It goes with the
   hand-written model.

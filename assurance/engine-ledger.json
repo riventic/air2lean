@@ -2726,6 +2726,16 @@
    "deletion_plan": "No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4)."
   },
   {
+   "id": "registry-model-no-stop",
+   "title": "A call of a registry model that changes the host's state takes no stop in a concurrent function",
+   "status": "open",
+   "requester": "Coordinator's review of PR #1438 (2026-12-24, soundness)",
+   "progress": "Found by reading; no outcome set yet. `os.linux.close`, `read` and `write` have `effects: tracked` and a declared footprint (tests/roadmap/env-boundaries/registry/std15.json), so a concurrent program accepts them. They change `Mem.host` (`Mem.hostStep`), but the emitter lifts the call with `Zig.callMC`, `Func.sharedStepAt` (Air2Lean/Memory.lean) does not count it, and `Zig.External.claim` records accesses to memory only. Example: a worker runs `x.store(1, .release); write(fd, ...)`, `main` runs `if (x.load(.acquire) == 1) close(fd)`. The schedule with the `close` before the `write` is missing.",
+   "request": "One mechanism: a call of a `tracked` model (direct, through a function pointer, as an async callback, and as a spawn target if that exists) is a step on shared state for the emitter (`FCtx.sharedMName`) and for `concFunctions`; a `preserves` model stays a plain call. `concFunctions` reads only the functions, so the models' effects must reach it, and `SemRewrite.tickPolicy_map` and RenumberProgram must keep the fact. Regression: an exact outcome set over every schedule, and a mutant that drops the stop. The proofs of the concurrent clients (env-boundaries `EnvThr*`, `closeCounted`, callbacks) keep their statements. Check that the text of EXT-04 (\"one scheduler step\") still fits.",
+   "workaround_sites": [],
+   "deletion_plan": "No workaround was built."
+  },
+  {
    "id": "undef-ptr-cmpxchg",
    "title": "A pointer compare-exchange compares an `undefined` expected pointer by identity",
    "status": "closed",
