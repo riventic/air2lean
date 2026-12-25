@@ -1,0 +1,24 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "cond_timed.zig",
+      "filter": "cond_timed.,Thread.Mutex.lock,Thread.Mutex.unlock,Thread.Mutex.FutexImpl.,Thread.Condition.,Thread.ResetEvent.,debug.assert,Thread.Futex.Deadline.,math.sub,Thread.Futex.timedWait,Thread.Futex.wait,Thread.Futex.LinuxImpl.wait,Thread.Futex.wake,Thread.Futex.LinuxImpl.wake,time.Timer.,time.Instant.,posix.clock_gettime,posix.errno,posix.unexpectedErrno,math.order,os.linux.errnoFromSyscall,math.cast",
+      "closure": [
+        "cond_timed.handoff",
+        "cond_timed.producer"
+      ],
+      "versions": [
+        "0.15.2",
+        "0.14.1"
+      ],
+      "args": [
+        "-OReleaseSafe",
+        "-fno-error-tracing",
+        "-target",
+        "x86_64-linux",
+        "-mcpu=baseline"
+      ]
+    }
+  ]
+}
