@@ -5,11 +5,10 @@ import ZigLean.Sep.Std.ThreadEventTimed
 # std's `Thread.ResetEvent` with `timedWait`
 
 `event_timed.zig` in the translations of 0.15.2 and 0.14.1, for x86_64-linux and aarch64-macos: the
-program's `Thread.ResetEvent` with
-`timedWait` is an `EventTimedImpl`, under the hypothesis `Os.ElapsedFits` on its clock
-(`timedEvent`): `Timer.clk`, `BOOTTIME` on Linux and `UPTIME_RAW` on macOS. The file supplies the generated names only. `Base` is written by `check.sh`: the futex,
-timer, deadline and event instances of `Proofs/Threadsync` (their `case instances` sections) over this
-translation.
+program's `Thread.ResetEvent` with `timedWait` is an `EventTimedImpl`, under the hypothesis
+`Os.ElapsedFits` on its clock (`timedEvent`): `Timer.clk`, `BOOTTIME` on Linux and `UPTIME_RAW` on macOS.
+The file supplies the generated names only. `Base` is written by `check.sh`: the futex, timer, deadline and
+event instances of `Proofs/Threadsync` (their `case instances` sections) over this translation.
 -/
 
 namespace EventTimed.Spec

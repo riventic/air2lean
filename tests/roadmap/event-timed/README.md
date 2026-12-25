@@ -7,8 +7,8 @@ aarch64-macos (`air-macos`). `Spec.lean`, `Runs.lean` and `Neg.lean` are one tex
 
 The generic part is in the library: `ZigLean/Sep/Std/ThreadFutexTimed.lean` (`Thread.Futex.timedWait`
 down to the OS wait, premise OSF-01: `futex_4arg` with a `timespec`, or `__ulock_wait2` with
-nanoseconds), `ThreadTimer.lean` (`Timer.start` and `Timer.read` down to
-`clock_gettime`, premise OSK-01), `ThreadDeadline.lean` and `ThreadEventTimed.lean`
+nanoseconds), `ThreadTimer.lean` (`Timer.start` and `Timer.read` down to `clock_gettime`, premise
+OSK-01), `ThreadDeadline.lean` and `ThreadEventTimed.lean`
 (`Thread.ResetEvent.timedWait` as an `EventTimedImpl`). `check.sh` takes the program's instances from
 `Proofs/Threadsync` and puts them over each translation. What differs by target is the futex code and
 the timer's names: the clock is `BOOTTIME` on Linux and `UPTIME_RAW` on macOS (`Timer.clk`).
@@ -16,8 +16,8 @@ the timer's names: the clock is `BOOTTIME` on Linux and `UPTIME_RAW` on macOS (`
 What std does on macOS: from macOS 11 on, the first for aarch64, `DarwinImpl.wait` calls `__ulock_wait2`,
 which takes the timeout as a `u64` of nanoseconds. std cuts a long timeout to a `u32` of microseconds only
 for the older `__ulock_wait`, which the translation does not have, so `timeout_overflowed` stays `false`.
-0 means no timeout there, so `Thread.Futex.timedWait` handles 0 itself. `EINTR` and `EFAULT` return as a wake-up, `ETIMEDOUT` gives
-`error.Timeout`, and the model (OSF-01) gives no other errno for a live word.
+0 means no timeout there, so `Thread.Futex.timedWait` handles 0 itself. `EINTR` and `EFAULT` return as a
+wake-up, `ETIMEDOUT` gives `error.Timeout`, and the model (OSF-01) gives no other errno for a live word.
 
 ## What is proved, and under which hypothesis
 
@@ -33,7 +33,7 @@ it says nothing about the clock, and a set may come after the last read, so it s
 event.
 
 - `Runs.lean`: kernel-computed runs: the wait returns; it times out with the event not set; it times out
-  although the event is set right after; the two panics above.
+  although the event is set right after; the two panics above; the timer does not read the wall clock.
 - `Neg.lean`: "after `error.Timeout` nobody set the event" and "the wait never times out" have no proof.
 - `mutations.py`: `waitUntilSet` without the check of its last read; `Thread.Futex.timedWait` that returns
   when no time is left; `Timer.read` with the subtraction swapped. For macOS: `DarwinImpl.wait` that

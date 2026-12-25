@@ -22,8 +22,7 @@ that returned and bit 1 for an event that is set right after the wait.
 * `measure_run`: the example clock advances by 1 ns per read.
 * `measure_clock_run`: the timer does not read the wall clock, which here advances by 2 ns per read.
 
-The same schedules hold over every translation: the timed wait of Linux (`futex_4arg`) and of macOS
-(`__ulock_wait2`) is one OS wait, which has the same options.
+The same schedules give these outcomes over every translation of `check.sh`, for Linux and macOS.
 -/
 
 namespace EventTimed.Runs

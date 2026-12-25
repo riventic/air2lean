@@ -5684,26 +5684,47 @@
       },
       "block_sha256": "ee3a598eef922ffda2362500006259004de4517603a014d136d85962b29ab578"
     },
+    "tests/roadmap/event-timed/mutations.py#darwin-timed-out-returns": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-timed/check.sh"
+      },
+      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
+    },
+    "tests/roadmap/event-timed/mutations.py#darwin-timeout-not-passed": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-timed/check.sh"
+      },
+      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
+    },
+    "tests/roadmap/event-timed/mutations.py#darwin-timer-wall-clock": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/event-timed/check.sh"
+      },
+      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
+    },
     "tests/roadmap/event-timed/mutations.py#event-timeout-without-recheck": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/event-timed/check.sh"
       },
-      "block_sha256": "b0d9a1a450aeedbf860f19955d345d2c34e71f88c60b85b188ef2cc8c75064e6"
+      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
     },
     "tests/roadmap/event-timed/mutations.py#futex-no-time-left-returns": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/event-timed/check.sh"
       },
-      "block_sha256": "b0d9a1a450aeedbf860f19955d345d2c34e71f88c60b85b188ef2cc8c75064e6"
+      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
     },
     "tests/roadmap/event-timed/mutations.py#timer-since-swapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/event-timed/check.sh"
       },
-      "block_sha256": "b0d9a1a450aeedbf860f19955d345d2c34e71f88c60b85b188ef2cc8c75064e6"
+      "block_sha256": "f5ead5276307b3ba337895f536c5c66e9bf3684eb886372f9e840a32a8edc5d1"
     },
     "tests/roadmap/fair-progress/mutations.py#authority-key-restored": {
       "killed_by": {
