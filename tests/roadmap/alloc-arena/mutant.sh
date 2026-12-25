@@ -136,8 +136,9 @@ python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.s
 #   arena-search-prev-stale     the search keeps the old predecessor with a new best fit, so the caller would unlink the
 #                               wrong node (the translation: the generated step relation does not hold);
 #   arena-search-prev-unstated  the step relation does not say which predecessor is kept;
-#   arena-search-fits-dropped   the invariant does not state the request bound: a request that wraps around leaves every
-#                               node unchosen.
+#   arena-search-chosen-unstated  the exit post does not say that a list with a node has a best fit. The generator
+#                               states no more than this without the condition `Fits`: a request that wraps around
+#                               leaves every node unchosen.
 search_mutant() {  # search_mutant NAME FILE BEFORE AFTER COUNT
   mkdir -p "$invariant/$1/AllocArena" "$invariant/$1/ArenaSpecFixed"
   cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/ArenaFixedLinux.lean" "$here/AllocArena/Inv.lean" \
@@ -158,6 +159,6 @@ EOF3
 search_mutant "arena-search-prev-stale" AllocArena/ArenaFixedLinux.lean "let i422 ← pure ((← get).it_prev)" \
   "let i422 ← pure ((← get).best_fit_prev)" 1
 search_mutant "arena-search-prev-unstated" ArenaSpecFixed/SearchInv.lean "(s.best_fit_prev = s'.it_prev ∧" "(True ∧" 1
-search_mutant "arena-search-fits-dropped" ArenaSpecFixed/SearchInv.lean "p1.toNat + 2 ^ p2.bits.toNat < 2 ^ 64 ∧" "True ∧" 2
+search_mutant "arena-search-chosen-unstated" ArenaSpecFixed/SearchInv.lean "(r.2.best_fit = none → xs.length = 0)" "True" 2
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-search-prev-stale \
-  arena-search-prev-unstated arena-search-fits-dropped
+  arena-search-prev-unstated arena-search-chosen-unstated
