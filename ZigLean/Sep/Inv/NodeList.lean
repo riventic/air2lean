@@ -80,22 +80,17 @@ theorem cap_left {ns ms : List ChildNode} (h : ns <:+ ms) : Y.cap ns ≤ Y.cap m
   obtain ⟨ks, rfl⟩ := h
   simp only [cap, List.map_append, List.sum_append]; omega
 
-/-- An empty list has no capacity. -/
-@[fsym] theorem cap_empty {ns : List ChildNode} (h : ns.length = 0) : Y.cap ns = 0 := by
-  rw [List.length_eq_zero_iff.mp h, cap_nil]
-
 /-- The one node that a walk leaves of a list is a whole node (`Whole`) of at most the list's capacity. -/
-theorem whole_left {N : Ptr} {nd : ChildNode} {ns : List ChildNode} {nxt : Option Ptr} (h : [nd] <:+ ns) :
-    EUpd (Y.WholeAt CI N nd nxt)
-      (FAssn.ex fun sz : Nat => FAssn.ex fun i : BitVec 64 => ⟪sz ≤ Y.hdr + Y.cap ns⟫ ⋆ Y.Whole CI sz i nxt N) :=
-  EUpd.of_imp fun r hr => by
-    obtain ⟨i, buf, hr⟩ := hr
-    obtain ⟨⟨hN, hf, hb⟩, hw⟩ := sep_lift.mp hr
-    subst hN
-    have := cap_left (Y := Y) h
-    rw [cap_cons, cap_nil] at this
-    exact ⟨nd.sz, i, sep_lift.mpr ⟨by omega, nd.A, nd.S, nd.K, nd.q, buf,
-      sep_lift.mpr ⟨⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hf.2.2.2.2, hb⟩, hw⟩⟩⟩
+theorem whole_left {N : Ptr} {nd : ChildNode} {ns : List ChildNode} {nxt : Option Ptr} {r : Res} (h : [nd] <:+ ns)
+    (hr : Y.WholeAt CI N nd nxt r) :
+    (FAssn.ex fun sz : Nat => FAssn.ex fun i : BitVec 64 => ⟪sz ≤ Y.hdr + Y.cap ns⟫ ⋆ Y.Whole CI sz i nxt N) r := by
+  obtain ⟨i, buf, hr⟩ := hr
+  obtain ⟨⟨hN, hf, hb⟩, hw⟩ := sep_lift.mp hr
+  subst hN
+  have := cap_left (Y := Y) h
+  rw [cap_cons, cap_nil] at this
+  exact ⟨nd.sz, i, sep_lift.mpr ⟨by omega, nd.A, nd.S, nd.K, nd.q, buf,
+    sep_lift.mpr ⟨⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hf.2.2.2.2, hb⟩, hw⟩⟩⟩
 
 /-- The last node of a list. -/
 def lastN (ns : List ChildNode) : Option Ptr := ns.getLast?.map ChildNode.N
