@@ -61,13 +61,16 @@ def noGlobalBytes (globals0 : List (Array Byte × Nat × BlockKind)) : Bool :=
 /-- The memory at the start of the program with the globals `globals0` over this environment: the
 environment's globals. The two are translated apart, and each numbers its globals from block 0, so
 this is right only while no byte of a global of the program is read; a program with one that holds
-a byte is rejected here. -/
+a byte is rejected here (the kernel evaluates the bytes: a global may be an `Enc.encode`). -/
 def mem0 (globals0 : List (Array Byte × Nat × BlockKind))
-    (_ : noGlobalBytes globals0 = true := by decide) : Mem :=
+    (_ : noGlobalBytes globals0 = true := by decide +kernel) : Mem :=
   ListsEnvironment.mem0 .fresh #[]
 
--- A program with one byte in a global has no start memory here.
-#guard !noGlobalBytes [(#[], 1, .constGlobal), (#[.int 0], 1, .constGlobal)]
+-- A global without a byte (0.15.2's `&[_]u8{}`) is accepted, one with a byte is not.
+example : noGlobalBytes [(Enc.encode (#v[] : Vector (BitVec 8) 0), 1, .constGlobal)] = true := by
+  decide +kernel
+example : noGlobalBytes [(Enc.encode (#v[0] : Vector (BitVec 8) 1), 1, .constGlobal)] = false := by
+  decide +kernel
 
 /-! ## The allocator -/
 
