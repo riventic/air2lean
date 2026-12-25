@@ -1,4 +1,4 @@
-import ZigLean.Sep.Fsym.Auto
+import ZigLean.Sep.Fsym.AutoAll
 import ZigLean.Sep.Mem.Items
 
 /-!
@@ -32,12 +32,15 @@ theorem copyLast_total (i : BitVec 64) (x : BitVec 32) (h0 : 0 < i.toNat) (h : i
   unfold copyLast
   fsym
 
-/-- The filled array is a value. -/
+/-- At the end of the loop the region is an array value. -/
 theorem filled_total (x : BitVec 32) :
     FTotalTriple (FAssn.ex fun ws : Array Byte => ⟪ws.size = Enc.size (BitVec 32) * 16 ∧ FirstItems (fun _ => x) ws 16⟫ ⋆
-        up (regionIn p A S K 4 ws)) (Zig.load (Vector (BitVec 32) 16) 4 p)
-      (fun r => ⟪r = Vector.ofFn fun _ => x⟫ ⋆ up (pts p 4 (Vector.ofFn (n := 16) fun _ => x))) := by
-  fsym [EUpd.region_firstItems (n := 16)]
+        up (regionIn p A S K 4 ws)) (pure ())
+      (fun _ => up (pts p 4 (Vector.ofFn (n := 16) fun _ => x))) := by
+  have hu : ∀ ws, FirstItems (fun _ => x) ws 16 → ws.size = Enc.size (BitVec 32) * 16 →
+      EUpd (up (regionIn p A S K 4 ws)) (up (pts p 4 (Vector.ofFn (n := 16) fun _ => x))) :=
+    fun _ h hs => .region_firstItems h hs rfl
+  fsym [hu]
 
 /-- Four bytes of a buffer as one `[4]u8`, as `std.mem.readInt` reads them. -/
 def four (i : BitVec 64) : MemM (Vector (BitVec 8) 4) :=

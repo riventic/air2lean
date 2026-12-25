@@ -70,7 +70,7 @@ theorem run_eq (P : Params w) (M : Nat → BitVec w) (H : Vector (BitVec w) 8) (
     · simp [List.getD_eq_getElem?_getD, show t < P.K.length by omega]
 
 /-- The compression function, by `run`. -/
-theorem compress_eq (P : Params w) (H : Vector (BitVec w) 8) (M : Nat → BitVec w) :
+theorem compress_eq_run (P : Params w) (H : Vector (BitVec w) 8) (M : Nat → BitVec w) :
     compress P H M = Vector.zipWith (· + ·) H (run P P.K ((List.range 16).map M) H) := by
   rw [compress, ← run_eq P M H 0 (Nat.zero_le _), rounds_zero, List.drop_zero]
   congr 2
@@ -84,27 +84,27 @@ def blocks (P : Params w) (msg : List (BitVec 8)) : Nat → Vector (BitVec w) 8 
 theorem sha256_abc : blocks sha256 (pad 32 (ascii
       "abc")) 1 iv256 = #v[
       0xba7816bf, 0x8f01cfea, 0x414140de, 0x5dae2223, 0xb00361a3, 0x96177a9c, 0xb410ff61, 0xf20015ad] := by
-  simp only [blocks, compress_eq]
+  simp only [blocks, compress_eq_run]
   decide +kernel
 
 theorem sha256_two_blocks : blocks sha256 (pad 32 (ascii
       "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")) 2 iv256 = #v[
       0x248d6a61, 0xd20638b8, 0xe5c02693, 0x0c3e6039, 0xa33ce459, 0x64ff2167, 0xf6ecedd4, 0x19db06c1] := by
-  simp only [blocks, compress_eq]
+  simp only [blocks, compress_eq_run]
   decide +kernel
 
 theorem sha512_abc : blocks sha512 (pad 64 (ascii
       "abc")) 1 iv512 = #v[
       0xddaf35a193617aba, 0xcc417349ae204131, 0x12e6fa4e89a97ea2, 0x0a9eeee64b55d39a,
       0x2192992a274fc1a8, 0x36ba3c23a3feebbd, 0x454d4423643ce80e, 0x2a9ac94fa54ca49f] := by
-  simp only [blocks, compress_eq]
+  simp only [blocks, compress_eq_run]
   decide +kernel
 
 theorem sha512_two_blocks : blocks sha512 (pad 64 (ascii
       "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu")) 2 iv512 = #v[
       0x8e959b75dae313da, 0x8cf4f72814fc143f, 0x8f7779c6eb9f7fa1, 0x7299aeadb6889018,
       0x501d289e4900f7e4, 0x331b99dec4b5433a, 0xc7d329eeb6dd2654, 0x5e96e55b874be909] := by
-  simp only [blocks, compress_eq]
+  simp only [blocks, compress_eq_run]
   decide +kernel
 
 end Zig.Sha2

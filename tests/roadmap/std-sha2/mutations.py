@@ -33,15 +33,17 @@ def number(change):
     return lambda match: f"{match[1]}{change(int(match[2]))}{match[3]}"
 
 
-# The faults of each copy: name -> (function, where, its first text, the text in its place). `where` is
-# `part K` (the K-th tail call from the end, whose theorem must fail), or a loop by its place in the
-# function with the theorem that must fail: the last loop is in the last tail call, the others in `round`.
+# The faults of each copy: name -> (function, where, its last text, the text in its place). The last text of a
+# tail call is in its last round, so that the walk reaches the call of the next part, whose specification does
+# not fit. `where` is `part K` (the K-th tail call from the end, whose theorem must fail), or a loop by its
+# place in the function with the theorem that must fail: the last loop is in the last tail call, the others
+# in `round`.
 COPIES = [
     {
         "state-not-added": ("256", "loop 2", r"Zig.addWrap (i\d+) (i\d+)", r"Zig.addWrap \2 \2"),
         "big-sigma1-amount": ("256", "part 1", r"\(25 : BitVec 32\)", "(24 : BitVec 32)"),
         "big-sigma0-amount": ("256", "part 2", r"\(13 : BitVec 32\)", "(12 : BitVec 32)"),
-        "ch-or": ("256", "part 3", r"&&&", "|||"),
+        "ch-or": ("256", "part 3", r"&&&( i\d+\)\n.*\^\^\^)", r"|||\1"),
         "maj-and": ("256", "part 4", r"\|\|\|", "&&&"),
         "round-word-repeated": ("256", "part 5", r"(i2\.elem 4 \()(\d+)( )", number(lambda n: n - 1)),
         "sum-as-difference": ("256", "part 6", r"Zig\.addWrap", "Zig.subWrap"),
@@ -72,9 +74,11 @@ def mutate(copy):
             f"_root_.StdSha2.round{family}_spec"
         start = text.index(f"\ndef {sub['R']}.{function} ")
         end = text.index("\n\n", start)
-        body, count = re.subn(old, new, text[start:end], count=1)
-        if count != 1 or body == text[start:end]:
+        body = text[start:end]
+        at = [match.start() for match in re.finditer(old, body)]
+        if not at:
             raise SystemExit(f"{name}: mutation anchor not found in {function}: {old!r}")
+        body = body[:at[-1]] + re.sub(old, new, body[at[-1]:], count=1)
         if theorem in broken:
             raise SystemExit(f"{name}: {theorem} has two faults, {broken[theorem]} too")
         text = text[:start] + body + text[end:]

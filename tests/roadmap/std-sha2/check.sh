@@ -27,12 +27,12 @@ python3 -B scripts/fixtures.py audit StdSha2.Rules StdSha2.Proofs --declaration 
 # The same proof text over 0.16.0.
 cp "$dir/StdSha2/Rules.lean" "$work/0.16.0/StdSha2/"
 python3 -B "$dir/proofs.py" "$work/0.16.0/StdSha2/Gen.lean" > "$work/0.16.0/StdSha2/Proofs.lean"
-python3 -B scripts/fixtures.py workspace std-sha2-0.16.0 --src "$work/0.16.0"
-python3 -B scripts/fixtures.py axioms --workspace std-sha2-0.16.0 StdSha2.Proofs
+python3 -B scripts/fixtures.py workspace std-sha2-0-16-0 --src "$work/0.16.0"
+python3 -B scripts/fixtures.py axioms --workspace std-sha2-0-16-0 StdSha2.Proofs
 # 0.15.2 and 0.14.1: `round` stops in the model.
 for version in 0.15.2 0.14.1; do
-  python3 -B scripts/fixtures.py workspace "std-sha2-$version" --src "$work/$version"
-  LEAN_PATH="$repo_root/tests/roadmap/.lake/workspaces/std-sha2-$version/.lake/build/lib/lean" \
+  python3 -B scripts/fixtures.py workspace "std-sha2-${version//./-}" --src "$work/$version"
+  LEAN_PATH="$repo_root/tests/roadmap/.lake/workspaces/std-sha2-${version//./-}/.lake/build/lib/lean" \
     lake env lean --run "$dir/Runner.lean" --undefined-item
 done
 python3 -B "$dir/mutations.py" --self-test

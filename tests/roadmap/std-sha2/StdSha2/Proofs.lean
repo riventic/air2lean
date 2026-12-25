@@ -92,7 +92,8 @@ set_option linter.unusedVariables false in
 /-! ### The rounds
 
 The translation cuts the 64 unrolled rounds into tail calls (`part…`). The specification of each is the rest
-of the function: from the array after `t` rounds to the sum at `d.s`. -/
+of the function: from the array after `t` rounds to the sum at `d.s`. Once proved, a part is irreducible: a
+call whose state does not fit the specification fails there, and is not walked into the rounds that follow. -/
 
 abbrev FromRound (c : Ptr → Ptr → Ptr → MM Locals Exit) (t : Nat) : Prop :=
   ∀ (p0 i2 v : Ptr) (s : Locals) (W : Nat → BitVec 32) (H H' : Vector (BitVec 32) 8), 0 ≤ p0.off →
@@ -108,55 +109,77 @@ theorem part3246_spec : FromRound part3246 59 := by
   unfold part3246
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, Added.sum]
 
+attribute [local irreducible] part3246
+
 theorem part2931_spec : FromRound part2931 53 := by
   intro p0 i2 v s W H H' hp
   unfold part2931
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part3246_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2931
 
 theorem part2616_spec : FromRound part2616 47 := by
   intro p0 i2 v s W H H' hp
   unfold part2616
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2931_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part2616
+
 theorem part2353_spec : FromRound part2353 42 := by
   intro p0 i2 v s W H H' hp
   unfold part2353
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2616_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2353
 
 theorem part2038_spec : FromRound part2038 36 := by
   intro p0 i2 v s W H H' hp
   unfold part2038
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2353_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part2038
+
 theorem part1723_spec : FromRound part1723 30 := by
   intro p0 i2 v s W H H' hp
   unfold part1723
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2038_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1723
 
 theorem part1461_spec : FromRound part1461 25 := by
   intro p0 i2 v s W H H' hp
   unfold part1461
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1723_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part1461
+
 theorem part1146_spec : FromRound part1146 19 := by
   intro p0 i2 v s W H H' hp
   unfold part1146
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1461_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1146
 
 theorem part831_spec : FromRound part831 13 := by
   intro p0 i2 v s W H H' hp
   unfold part831
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1146_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part831
+
 theorem part516_spec : FromRound part516 7 := by
   intro p0 i2 v s W H H' hp
   unfold part516
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part831_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part516
+
 theorem part253_spec : FromRound part253 2 := by
   intro p0 i2 v s W H H' hp
   unfold part253
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part516_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part253
 
 
 set_option maxRecDepth 8192 in
@@ -253,7 +276,8 @@ set_option linter.unusedVariables false in
 /-! ### The rounds
 
 The translation cuts the 80 unrolled rounds into tail calls (`part…`). The specification of each is the rest
-of the function: from the array after `t` rounds to the sum at `d.s`. -/
+of the function: from the array after `t` rounds to the sum at `d.s`. Once proved, a part is irreducible: a
+call whose state does not fit the specification fails there, and is not walked into the rounds that follow. -/
 
 abbrev FromRound (c : Ptr → Ptr → Ptr → MM Locals Exit) (t : Nat) : Prop :=
   ∀ (p0 i2 v : Ptr) (s : Locals) (W : Nat → BitVec 64) (H H' : Vector (BitVec 64) 8), 0 ≤ p0.off →
@@ -269,65 +293,91 @@ theorem part4004_spec : FromRound part4004 74 := by
   unfold part4004
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, Added.sum]
 
+attribute [local irreducible] part4004
+
 theorem part3692_spec : FromRound part3692 68 := by
   intro p0 i2 v s W H H' hp
   unfold part3692
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part4004_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part3692
 
 theorem part3380_spec : FromRound part3380 62 := by
   intro p0 i2 v s W H H' hp
   unfold part3380
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part3692_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part3380
+
 theorem part3068_spec : FromRound part3068 56 := by
   intro p0 i2 v s W H H' hp
   unfold part3068
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part3380_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part3068
 
 theorem part2756_spec : FromRound part2756 50 := by
   intro p0 i2 v s W H H' hp
   unfold part2756
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part3068_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part2756
+
 theorem part2444_spec : FromRound part2444 44 := by
   intro p0 i2 v s W H H' hp
   unfold part2444
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2756_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2444
 
 theorem part2132_spec : FromRound part2132 38 := by
   intro p0 i2 v s W H H' hp
   unfold part2132
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2444_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part2132
+
 theorem part1820_spec : FromRound part1820 32 := by
   intro p0 i2 v s W H H' hp
   unfold part1820
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part2132_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1820
 
 theorem part1508_spec : FromRound part1508 26 := by
   intro p0 i2 v s W H H' hp
   unfold part1508
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1820_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part1508
+
 theorem part1196_spec : FromRound part1196 20 := by
   intro p0 i2 v s W H H' hp
   unfold part1196
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1508_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1196
 
 theorem part884_spec : FromRound part884 14 := by
   intro p0 i2 v s W H H' hp
   unfold part884
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part1196_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part884
+
 theorem part572_spec : FromRound part572 8 := by
   intro p0 i2 v s W H H' hp
   unfold part572
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part884_spec _ _ _ _ _ _ _)]
 
+attribute [local irreducible] part572
+
 theorem part260_spec : FromRound part260 2 := by
   intro p0 i2 v s W H H' hp
   unfold part260
   fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part572_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part260
 
 
 set_option maxRecDepth 8192 in

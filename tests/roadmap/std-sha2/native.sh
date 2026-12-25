@@ -2,7 +2,9 @@
 # The functions of sha2.zig, compiled, against their translation (A02): every native digest must be the one
 # that StdSha2/Gen.lean computes.
 #
-#   native.sh [ZIG...]   the stock Zigs (default: each supported version, `scripts/cas.py host-zig`)
+#   native.sh [--native] [ZIG...]   the stock Zigs (default: each supported version,
+#                                   `scripts/cas.py host-zig`). CI passes `--native`, the mark of a run that
+#                                   needs its host: scripts/fixture-checks.py leaves it out elsewhere.
 #
 # Rows: the host (aarch64-macos on an aarch64 Mac), and x86_64-linux in a `linux/amd64` container (Rosetta on
 # a Mac, docs/rosetta.md; on an x86_64 Linux host: directly). The object is built for a CPU without SHA-2

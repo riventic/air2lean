@@ -112,7 +112,8 @@ set_option linter.unusedVariables false in
 /-! ### The rounds
 
 The translation cuts the @N@ unrolled rounds into tail calls (`part…`). The specification of each is the rest
-of the function: from the array after `t` rounds to the sum at `d.s`. -/
+of the function: from the array after `t` rounds to the sum at `d.s`. Once proved, a part is irreducible: a
+call whose state does not fit the specification fails there, and is not walked into the rounds that follow. -/
 
 abbrev FromRound (c : Ptr → Ptr → Ptr → MM Locals Exit) (t : Nat) : Prop :=
   ∀ (p0 i2 v : Ptr) (s : Locals) (W : Nat → BitVec @w@) (H H' : Vector (BitVec @w@) 8), 0 ≤ p0.off →
@@ -148,6 +149,8 @@ PART = '''theorem part{n}_spec : FromRound part{n} {t} := by
   unfold part{n}
   fsym [@RULES@{rest}]
 
+attribute [local irreducible] part{n}
+
 '''
 
 LAST = '''theorem part{n}_spec : FromRound part{n} {t} := by
@@ -156,8 +159,11 @@ LAST = '''theorem part{n}_spec : FromRound part{n} {t} := by
   unfold part{n}
   fsym [@RULES@, Added.sum]
 
+attribute [local irreducible] part{n}
+
 '''
 
+# `encField_loadElem` is a registered rule, named here for its place in the order (ledger `union-payload-load-first`).
 RULES = "rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem"
 
 
