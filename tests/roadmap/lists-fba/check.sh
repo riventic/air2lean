@@ -74,12 +74,11 @@ for name in ListsFba.Sentinel.fba_spec ListsFba.Wide.fba_spec "${sentinel[@]/%/.
 done
 for v in 0.16.0 0.15.2 0.14.1; do
   "$translator" tests/roadmap/alloc-fba/air/$v/client-linux -o "$work/AllocGen-$v.lean" \
-    --namespace AllocFba.Gen --prefix client. --allocator-model translated
+    --namespace AllocFba.Gen --prefix client.
   for entry in "sentinel|Sentinel|source." "wide|Wide|wide."; do
     IFS='|' read -r program module prefix <<< "$entry"
     "$translator" "$iface/air/$v/$program" -o "$work/$module-$v.lean" --namespace "Interfaces.$module" \
-      --prefix "$prefix" --profile abi64-le-v1 --model-registry "$iface/registry-alloc.json" \
-      --allocator-model translated
+      --prefix "$prefix" --profile abi64-le-v1 --model-registry "$iface/registry-alloc.json"
   done
   tree=$repo_root/.lake/check-tree/lists-fba-$v
   python3 -B scripts/check-tree.py create "$tree" \

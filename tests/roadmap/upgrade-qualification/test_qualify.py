@@ -42,7 +42,7 @@ def inventory(version='0.16.0', tags=None, models=None, compiler=None, sources=N
                                                  'qualification-probes': {}, 'model-boundaries': {},
                                                  'inventory-tool': {}},
             'models': models if models is not None else [
-                {'name': 'mem.Allocator.alloc', 'recognizer': 'allocFn?', 'disposition': 'recognized-model-boundary'}],
+                {'name': 'Thread.join', 'recognizer': 'threadFn?', 'disposition': 'recognized-model-boundary'}],
             'tags': tags, 'types': [{'name': 'int', 'disposition': 'exporter-arm-conditional-checker-review'}],
             'pointer_bases': [{'name': 'nav', 'disposition': 'exporter-explicit-arm-conditional-review'}]}
 
@@ -188,10 +188,10 @@ class PlanTests(Base):
         self.assertTrue(all(q.rank(r['category'], r['to'], known, forbidden) == 1 for r in found))
 
     def test_model_change_requires_reviews_and_all_examples(self):
-        models = [{'name': 'mem.Allocator.alloc', 'recognizer': 'allocFn2?', 'disposition': 'recognized-model-boundary'}]
+        models = [{'name': 'Thread.join', 'recognizer': 'threadFn2?', 'disposition': 'recognized-model-boundary'}]
         _, record, _ = self.plan(inventory(), inventory(models=models))
         ids = self.ids(record)
-        self.assertEqual(ids[:2], ['model:mem.Allocator.alloc', 'model-boundary'])
+        self.assertEqual(ids[:2], ['model:Thread.join', 'model-boundary'])
         self.assertTrue(all(o['requires_evidence'] for o in record['obligations'][:2]))
         self.assertEqual([i for i in ids if i.startswith('translation:')],
                          ['translation:basic', 'translation:lists', 'translation:threads'])
@@ -222,7 +222,7 @@ class PlanTests(Base):
 class RecordTests(Base):
     def setUp(self):
         super().setUp()
-        models = [{'name': 'mem.Allocator.alloc', 'recognizer': 'allocFn2?', 'disposition': 'recognized-model-boundary'}]
+        models = [{'name': 'Thread.join', 'recognizer': 'threadFn2?', 'disposition': 'recognized-model-boundary'}]
         self.out, self.record, self.paths = self.plan(inventory(), inventory(models=models))
         self.commands = [o['id'] for o in self.record['obligations'] if o['command']]
 
@@ -239,7 +239,7 @@ class RecordTests(Base):
         for o in self.record['obligations']:
             if o['kind'] == 'review':
                 q.record_result(self.out, o['id'], reviewer='kr', decision='accepted',
-                                evidence=['docs/std-models.md#allocator'], root=self.root)
+                                evidence=['docs/std-models.md#thread-model'], root=self.root)
 
     def test_check_requires_every_result(self):
         problems = q.check_record(self.out)
@@ -279,11 +279,11 @@ class RecordTests(Base):
         executor, _ = self.stub()
         q.run_obligations(self.out, 'zig', executor=executor, root=self.root)
         self.accept_reviews()
-        q.record_result(self.out, 'model:mem.Allocator.alloc', reviewer='kr', decision='rejected',
+        q.record_result(self.out, 'model:Thread.join', reviewer='kr', decision='rejected',
                         evidence=['x'], root=self.root)
         self.assertTrue(any('needs an accepted review' in p for p in q.check_record(self.out)))
-        q.record_result(self.out, 'model:mem.Allocator.alloc', reviewer='kr', decision='accepted', root=self.root)
-        self.assertEqual(q.check_record(self.out), ['model:mem.Allocator.alloc: support expansion or model change needs review evidence'])
+        q.record_result(self.out, 'model:Thread.join', reviewer='kr', decision='accepted', root=self.root)
+        self.assertEqual(q.check_record(self.out), ['model:Thread.join: support expansion or model change needs review evidence'])
         with self.assertRaises(ValueError):
             q.record_result(self.out, 'model-boundary', decision='accepted', root=self.root)
 

@@ -285,44 +285,6 @@ def main():
     for document in (sink, pointer_caller):
         document["types"][1] = dict(fn_pointer, child=0)
     checks += run(binary, [pointer_caller, sink])
-    # The calls that the hand-written allocator model lowers (docs/allocator-model.md).
-    std = ("--allocator-model", "std")
-    allocator = function("allocation", [dict(k="struct", name="mem.Allocator"), integer(),
-        dict(pointer, child=1, ptr_align=4),
-        dict(k="error_union", error=4, payload=2, abi_size=16, abi_align=8),
-        dict(k="error_set", errors=["OutOfMemory"], abi_size=2, abi_align=2), VOID, NORETURN], [0], 3, [
-            inst(0, "arg", 0, param=0), inst(1, "call", 3, [dict(inst=0)],
-                callee=dict(func="mem.Allocator.create__anon_1", noreturn=False)),
-            inst(2, "ret", 6, [dict(inst=1)])])
-    checks += run(binary, [allocator], flags=std)
-    mutate = copy.deepcopy(allocator)
-    mutate["body"][1]["args"].append(dict(ty=1, val="0"))
-    checks += run(binary, [mutate], "argument count", std)
-    mutate = copy.deepcopy(allocator)
-    mutate["body"][1]["args"] = [dict(ty=1, val="0")]
-    checks += run(binary, [mutate], "allocator argument", std)
-    for errors in ([], ["Unrelated"]):
-        mutate = copy.deepcopy(allocator)
-        mutate["types"][4]["errors"] = errors
-        checks += run(binary, [mutate], "error set admitting OutOfMemory", std)
-    open_allocator = copy.deepcopy(allocator)
-    open_allocator["types"][4]["any"] = True
-    checks += run(binary, [open_allocator], flags=std)
-    for model in ("alloc", "alignedAlloc", "dupe"):
-        allocation = copy.deepcopy(allocator)
-        allocation["name"] = "allocation_" + model
-        allocation["types"][2] = dict(pointer, size="slice", child=1, ptr_align=4, abi_size=16)
-        allocation["types"][3]["abi_size"] = 24
-        allocation["types"].append(integer(64))
-        argument = 2 if model == "dupe" else 7
-        allocation["params"] = [0, argument]
-        allocation["body"] = [inst(0, "arg", 0, param=0), inst(1, "arg", argument, param=1),
-            inst(2, "call", 3, [dict(inst=0), dict(inst=1)],
-                 callee=dict(func=f"mem.Allocator.{model}__anon_1", noreturn=False)),
-            inst(3, "ret", 6, [dict(inst=2)])]
-        checks += run(binary, [allocation], flags=std)
-        allocation["types"][4]["errors"] = ["Unrelated"]
-        checks += run(binary, [allocation], "error set admitting OutOfMemory", std)
     # The existing qualified ret_ptr/ret_load example stays valid, while changing only
     # its declared return to u32 must fail before producing an ill-typed Gen.lean.
     golden = Path(__file__).resolve().parents[3] / "tests/golden/0.16.0/layout/air/layout.wordOf.json"

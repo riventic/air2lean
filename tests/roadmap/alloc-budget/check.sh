@@ -21,7 +21,7 @@ trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check alloc-budget
 translate() {  # translate VERSION OUT
   "$translator" "$here/air/$1/budget-linux" -o "$2" --namespace AllocBudget.Gen --prefix budget. \
-    --allocator-model translated --model-registry tests/roadmap/interfaces/registry-alloc.json
+    --model-registry tests/roadmap/interfaces/registry-alloc.json
 }
 translate 0.17.1 "$work/Gen.lean"
 cmp "$work/Gen.lean" "$here/AllocBudget/Gen.lean"

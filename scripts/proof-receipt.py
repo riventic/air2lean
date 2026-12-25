@@ -573,7 +573,7 @@ def float_labels(audit):
 
 def caller_obligations(audit):
     """W1: theorems whose kernel closure reaches a generated definition with a caller-supplied
-    Allocator/Io parameter, with those premises (docs/premises.md ALC-09, IOM-01)."""
+    Io parameter, with those premises (docs/premises.md IOM-01)."""
     try:
         return helper('premise_markers').caller_obligations(audit, ROOT)
     except (OSError, ValueError, KeyError) as error:

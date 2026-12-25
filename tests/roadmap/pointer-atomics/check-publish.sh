@@ -26,13 +26,12 @@ trap 'rm -rf "$work"' EXIT
 
 # `open_client AIR NAMESPACE PREFIX OUT`: publish.zig's translation, its allocator an open interface.
 open_client() {
-  "$translator" "$dir/$1" -o "$4" --namespace "$2" --prefix "$3." --allocator-model translated \
+  "$translator" "$dir/$1" -o "$4" --namespace "$2" --prefix "$3." \
     --model-registry tests/roadmap/interfaces/registry-alloc.json
 }
 # `retained_run AIR NAMESPACE GEN`: the retained translation of a closed run is the fresh one.
 retained_run() {
-  "$translator" "$dir/$1" -o "$work/Gen.lean" --namespace "$2" --prefix publish_run. \
-    --allocator-model translated
+  "$translator" "$dir/$1" -o "$work/Gen.lean" --namespace "$2" --prefix publish_run.
   cmp "$work/Gen.lean" "$dir/$3"
 }
 

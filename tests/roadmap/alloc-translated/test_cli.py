@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""CLI regressions for `--allocator-model translated`, for a root-built translator.
+"""CLI regressions for the translated allocators, for a root-built translator.
 
-The retained compiler exports (four versions for pages, two for the other fixtures) are accepted only in
-translated mode, and the OS boundary only for a Zig version with a reviewed posix.zig. Every
+The retained compiler exports (four versions for pages, two for the other fixtures) are accepted,
+and the OS boundary only for a Zig version with a reviewed posix.zig. Every
 admission is narrow: mutating one fact of an admitted program into the
 neighbouring unsupported case fails closed with a stable message. Never builds or invokes
 compilers.
@@ -16,7 +16,6 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 # The retained exports, one directory per Zig version (alloc-arena points it at its own).
 AIR = HERE / "air"
-TRANSLATED = ["--allocator-model", "translated"]
 
 
 def load(program, version="0.16.0"):
@@ -33,29 +32,40 @@ def relabel(documents, version):
     return documents
 
 
-def run(binary, documents, flags, prefix):
+def write(documents, directory):
+    air = Path(directory) / "air"
+    air.mkdir()
+    for name, document in documents.items():
+        (air / name).write_text(json.dumps(document))
+    return air
+
+
+def translate(binary, documents, flags, prefix):
     with tempfile.TemporaryDirectory(prefix="air2lean-alloc-translated-") as d:
-        air = Path(d) / "air"
-        air.mkdir()
-        for name, document in documents.items():
-            (air / name).write_text(json.dumps(document))
         out = Path(d) / "Gen.lean"
-        result = subprocess.run([str(binary), str(air), "-o", str(out), "--namespace", "T",
+        result = subprocess.run([str(binary), str(write(documents, d)), "-o", str(out), "--namespace", "T",
                                  "--prefix", prefix, *flags],
                                 text=True, capture_output=True, check=False, timeout=120)
-        diagnostics = subprocess.run([str(binary), "--diagnostics-json", str(air), *flags],
+        return result, out.read_text() if out.exists() else ""
+
+
+def diagnose(binary, documents):
+    with tempfile.TemporaryDirectory(prefix="air2lean-alloc-translated-") as d:
+        diagnostics = subprocess.run([str(binary), "--diagnostics-json", str(write(documents, d))],
                                      text=True, capture_output=True, check=False, timeout=120)
-        return result, json.loads(diagnostics.stdout), out.read_text() if out.exists() else ""
+        return json.loads(diagnostics.stdout)
 
 
 def accept(binary, documents, prefix):
-    result, report, written = run(binary, documents, TRANSLATED, prefix)
+    result, written = translate(binary, documents, [], prefix)
+    report = diagnose(binary, documents)
     assert result.returncode == 0 and written, result.stderr
     assert report["status"] == "checked" and report["diagnostics"] == [], report["diagnostics"][:3]
 
 
-def reject(binary, documents, marker, prefix, flags=TRANSLATED):
-    result, report, _ = run(binary, documents, flags, prefix)
+def reject(binary, documents, marker, prefix):
+    result, _ = translate(binary, documents, [], prefix)
+    report = diagnose(binary, documents)
     assert result.returncode == 1, (marker, result.stderr)
     assert marker in result.stderr, (marker, result.stderr)
     assert report["status"] == "rejected"
@@ -114,37 +124,17 @@ def main(binary):
         for version in ("0.16.0", "0.17.1"):
             reject(binary, mmap_integer(load(program, version)), bad_prot, "page.")
 
-    # Std mode keeps the built-in allocator model: the same AIR is rejected, never silently
-    # retranslated.
-    for flags in (["--allocator-model", "std"], ["--allocator-model=std"]):
-        result, report, _ = run(binary, fba, flags, "fba.")
-        assert result.returncode == 1 and report["status"] == "rejected", flags
-    result, _, _ = run(binary, page, ["--allocator-model", "std"], "page.")
-    assert result.returncode == 1
-
-    # Translated mode is the default: the same translation, and the header names a mode that was
-    # given.
-    field = '"allocator_model":"translated",'
-    result, report, plain = run(binary, page, [], "page.")
-    assert result.returncode == 0 and report["status"] != "rejected", result.stderr
-    result, _, named = run(binary, page, TRANSLATED, "page.")
-    assert result.returncode == 0, result.stderr
-    assert field in named and named.replace(field, "", 1) == plain
+    # The built-in allocator model is deleted, and so is the flag that selected it: a command that
+    # still names it fails, it is never ignored.
+    for flags in (["--allocator-model", "std"], ["--allocator-model=std"], ["--allocator-model", "translated"]):
+        result, written = translate(binary, fba, flags, "fba.")
+        assert result.returncode == 1 and not written, flags
+        assert "unknown option: '--allocator-model" in result.stderr, (flags, result.stderr)
 
     # An allocator call without the allocator's code has no model to fall back on.
     open_call = {name: doc for name, doc in fba.items() if not name.startswith("mem.Allocator.")}
     assert len(open_call) < len(fba)
-    result, report, _ = run(binary, open_call, [], "fba.")
-    assert result.returncode == 1 and report["status"] == "rejected"
-    assert "has no AIR file and no model" in result.stderr, result.stderr
-
-    # Flag spelling.
-    for flags, marker in ((["--allocator-model", "both"], "invalid --allocator-model"),
-                          (TRANSLATED + TRANSLATED, "duplicate --allocator-model")):
-        result, _, _ = run(binary, fba, flags, "fba.")
-        assert result.returncode == 1 and marker in result.stderr, (flags, result.stderr)
-    result, _, _ = run(binary, fba, ["--allocator-model=translated"], "fba.")
-    assert result.returncode == 0, result.stderr
+    reject(binary, open_call, "has no AIR file and no model", "fba.")
 
     # A translated function cannot reuse a trusted OS model name.
     clash = dict(page)
@@ -170,7 +160,7 @@ def main(binary):
     reject(binary, mutated, "model callee 'posix.mmap' has an incompatible", "page.")
 
     # A weak compare-exchange of the pointer hint is a pointer atomic of the thread model
-    # (C09, `Zig.cmpxchgWeakPtrC`), as in std mode.
+    # (C09, `Zig.cmpxchgWeakPtrC`).
     mutated = json.loads(json.dumps(page))
     m = find(mutated, "heap.PageAllocator.map.json")
     for inst in walk(m["body"]):
