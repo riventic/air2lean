@@ -9899,12 +9899,29 @@ def isBranchConst (env : Environment) (c : Name) : Bool :=
         | _ => false
       | _ => false)
 
-/-- The program `e` can split the walk before the end of an enclosing join (`atJoin`). -/
-def restBranches (e : Expr) : MetaM Bool := do
-  let env ← getEnv
-  return (e.findExt? fun
-    | .const c _ => if isBranchConst env c then .found else .done
-    | s => if s.isAppOf ``atJoin then .done else .visit).isSome
+/-- The place of the program in a wrapper of programs (`StateT.run x s`, `StateT.lift x`,
+`ConcM.liftMem x`), none in a bind. -/
+def progArg? (e : Expr) : Option Nat :=
+  if e.isAppOfArity ``StateT.run 5 then some 3 else if e.isAppOfArity ``StateT.lift 5 then some 4
+  else if e.isAppOfArity ``ConcM.liftMem 3 then some 2 else none
+
+/-- Whether the program `e` (or a function to one) can split the walk before it reaches the end of an
+enclosing join (`atJoin n`, `n ≠ 0`): `some true`; `some false`: that end comes first; `none`: neither. -/
+partial def splitsWalk (env : Environment) (e : Expr) : Option Bool :=
+  match e.consumeMData with
+  | .lam _ _ b _ => splitsWalk env b
+  | e =>
+    if e.isAppOf ``atJoin && e.getAppNumArgs ≥ 3 then
+      if (e.getArg! 1).rawNatLit? == some 0 then splitsWalk env (e.getArg! 2) else some false
+    else if e.isAppOfArity ``Bind.bind 6 then
+      match splitsWalk env (e.getArg! 4) with
+      | none => splitsWalk env (e.getArg! 5)
+      | r => r
+    else if let some i := progArg? e then splitsWalk env (e.getArg! i)
+    else if (e.findExt? fun
+        | .const c _ => if isBranchConst env c then .found else .done
+        | s => if s.isAppOf ``atJoin then .done else .visit).isSome then some true
+    else if (e.find? (·.isConstOf ``atJoin)).isSome then some false else none
 
 /-- The mark (`atJoin`) at the head of the program `c`: its number, its function, and the program
 without it. -/
@@ -9914,9 +9931,7 @@ partial def headMark? (c : Expr) : Option (Nat × Expr × Expr) := do
     guard (c.getAppNumArgs ≥ 4)
     let f := c.getArg! 2
     return (← (c.getArg! 1).rawNatLit?, f, (mkAppRange f 3 c.getAppNumArgs c.getAppArgs).headBeta)
-  let i ← if c.isAppOfArity ``Bind.bind 6 then some 4 else if c.isAppOfArity ``StateT.run 5 then some 3
-    else if c.isAppOfArity ``StateT.lift 5 then some 4 else if c.isAppOfArity ``ConcM.liftMem 3 then some 2
-    else none
+  let i ← if c.isAppOfArity ``Bind.bind 6 then some 4 else progArg? c
   let (n, f, x) ← headMark? (c.getArg! i)
   return (n, f, mkAppN c.getAppFn (c.getAppArgs.set! i x))
 
@@ -9935,23 +9950,33 @@ def joinPoints (e : Expr) : Array Expr := Id.run do
     e := e.replace fun s => if s == k then some (mkConst ``True) else none
   return out
 
+/-- The functions `f` of the binds `x >>= f` around the first command of the program `e`, the outermost
+first, each with `e` for a new one in its place. -/
+partial def progConts (e : Expr) : Array (Expr × (Expr → Expr)) :=
+  let set (i : Nat) (x : Expr) := mkAppN e.getAppFn (e.getAppArgs.set! i x)
+  let sub (i : Nat) := (progConts (e.getArg! i)).map fun (f, m) => (f, fun f' => set i (m f'))
+  if e.isAppOfArity ``Bind.bind 6 then #[(e.getArg! 5, set 5)] ++ sub 4
+  else if let some i := progArg? e then sub i else #[]
+
 /-- The rest of the program after the command that `c` splits on: a join point that the program names
-in each branch of an `if` (in a `match`), else `f` of `x >>= f`, also where the branches of an `if`
-carry it (`ite_bind`); with `c` for a new mark of it. -/
-def joinCont? (c : Expr) : Option (Expr × (Expr → Expr)) := do
+in each branch of an `if` (in a `match`), else the innermost `f` of `x >>= f`, also where the branches of
+an `if` carry it (`ite_bind`); with `c` for a new mark of it, and the functions of the binds around it,
+the innermost first. -/
+def joinCont? (c : Expr) : Option (Expr × (Expr → Expr) × Array Expr) := do
+  let conts := if c.isAppOfArity ``ite 5 then
+      let both := (progConts (c.getArg! 3)).zip (progConts (c.getArg! 4))
+      let set (t e : Expr) := mkAppN c.getAppFn ((c.getAppArgs.set! 3 t).set! 4 e)
+      (both.takeWhile fun ((f, _), (g, _)) => f == g).map fun ((f, m), (_, m')) => (f, fun f' => set (m f') (m' f'))
+    else progConts c
   let points := if c.isAppOfArity ``ite 5 then
       let t := joinPoints (c.getArg! 3)
       (joinPoints (c.getArg! 4)).filter t.contains
     else joinPoints c
+  let outer := conts.reverse.map (·.1)
   if let some k := points[0]? then
-    return (k.appArg!, fun f => c.replace fun s => if s == k then some f else none)
-  let set (b f : Expr) := mkAppN b.getAppFn (b.getAppArgs.set! 5 f)
-  if c.isAppOfArity ``ite 5 then
-    let (t, e) := (c.getArg! 3, c.getArg! 4)
-    guard (t.isAppOfArity ``Bind.bind 6 && e.isAppOfArity ``Bind.bind 6 && t.getArg! 5 == e.getArg! 5)
-    return (t.getArg! 5, fun f => mkAppN c.getAppFn ((c.getAppArgs.set! 3 (set t f)).set! 4 (set e f)))
-  guard (c.isAppOfArity ``Bind.bind 6)
-  return (c.getArg! 5, set c)
+    return (k.appArg!, fun f => c.replace fun s => if s == k then some f else none, outer)
+  let (f, mark) ← conts.back?
+  return (f, mark, outer.extract 1 outer.size)
 
 /-- The marks of the joins removed (`atJoin n f` is `f`). -/
 partial def unmark (e : Expr) : Expr :=
@@ -10528,9 +10553,9 @@ where the rest does not split again: walking it per path costs less than the joi
 partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
     (split : MVarId → TacticM (List MVarId)) : TacticM (List MVarId) := g.withContext do
   let (g, B, α, P, c, Q) ← view g
-  let some (f, mark) := joinCont? c | return ← split g
+  let some (f, mark, around) := joinCont? c | return ← split g
   if f.isAppOf ``atJoin || (← isUnknownPost Q) then return ← split g
-  unless ← restBranches f do return ← split g
+  unless (#[f] ++ around).findSome? (splitsWalk (← getEnv)) == some true do return ← split g
   let cs ← caches
   -- the outer data locals, whose values each path keeps in its `JoinRest`
   let mut xs := #[]
@@ -10569,7 +10594,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let groups ← if vs.size == paths.size then joinGroups outer xs vs else pure #[]
   for group in groups do
     if group.size ≥ 2 then
-      if ← restBranches group[0]!.c then
+      if splitsWalk (← getEnv) group[0]!.c == some true then
         if let some J ← joinGoal? outer insts xs group then
           let k ← withLCtx outer insts (mkFreshExprSyntheticOpaqueMVar J.stmt)
           let (_, k') ← k.mvarId!.introNP J.binders

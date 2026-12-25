@@ -667,7 +667,8 @@ decide, an `if` of the state), the rest `f` is walked **once** where the paths a
 (`Auto.joinWalk`; ledger #join-state-from-paths). It works in every backend that walks a memory
 program: the statement it makes is a goal of the same judgment.
 
-* **The paths end at a mark.** The walk of `x` runs with `f` as `atJoin n f` (the identity). A path
+* **The paths end at a mark.** The walk of `x` runs with `f` as `atJoin n f` (the identity); `f` is the
+  innermost continuation that the branches share, also below `StateT.run` (`joinCont?`). A path
   whose program is `atJoin n f v` normalizes `f v` and waits. A path whose rest only returns, or panics,
   or ends a path of the join around it, goes on at once.
   A join point that the program names itself (`have k := f`, which `do` makes where both branches go on
@@ -685,7 +686,7 @@ program: the statement it makes is a goal of the same judgment.
   unreachable branch is proved case by case (`byPaths`, the walk stays one), and a step that no rule
   takes is tried in each case (`perPath`); those paths join again after that command.
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
-  (`restBranches`: no conditional, `match`, loop or call of the program in it), the postcondition is an
+  (`splitsWalk`: no conditional, `match`, loop or call of the program before the end of the join around it), the postcondition is an
   unknown of the walk (its branches have their own, §Inferred posts), or the paths do not agree (an atom
   without a partner, another address). Each path is then walked on from the goal at which it stopped,
   which is the walk without joins; only the marks and the comparison were spent.

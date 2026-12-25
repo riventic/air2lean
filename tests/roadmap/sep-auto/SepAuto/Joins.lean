@@ -62,6 +62,28 @@ theorem writes_thread (p : Ptr) (v : BitVec 64) (b : Nat → Bool) :
   repeat unfold writes
   fsym
 
+/-- As the translation writes labelled blocks: each conditional sets a local and leaves with a label, which
+a `match` reads. -/
+def labels {Tgt : Type} (p : Ptr) (b : Nat → Bool) : Nat → CM Tgt (BitVec 64) Unit
+  | 0 => pure ()
+  | n + 1 => do
+    match ← ((do
+      if b n then (do
+        let v ← callMC (Zig.load (BitVec 64) 8 p)
+        let _ ← modify fun _ => v
+        pure (some ()))
+      else (do
+        let _ ← callMC (Zig.store (α := BitVec 64) 8 p 1)
+        pure (some ()))) : CM Tgt (BitVec 64) (Option Unit)) with
+    | some _ => labels p b n
+    | none => throw .illegal
+
+theorem labels_12 {Tgt : Type} (p : Ptr) (b : Nat → Bool) (s : BitVec 64) (hs : s.toNat ≤ 1) :
+    CTriple (Tgt := Tgt) (up (pts p 8 (1 : BitVec 64))) ((labels p b 12).run s)
+      (fun r => ⟪r.2.toNat ≤ 1⟫ ⋆ up (pts p 8 (1 : BitVec 64))) := by
+  repeat unfold labels
+  fsym
+
 /-! ## Values that differ -/
 
 /-- Each conditional writes a value of its own in each branch. -/
