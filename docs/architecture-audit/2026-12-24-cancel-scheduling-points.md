@@ -21,8 +21,8 @@ observed natively with `tests/roadmap/cancellation/native.zig`.
 | 4 | `groupAwaitC` | As 3, for a deferred task: it runs only once the await has taken it, and the request can come after that. This needs a stop between the take and the test. | `awaitDeferred` | 0 | 0, 7 |
 | 5 | `Thread.groupTake` | The take reads the group's status, which another thread changes with `Io.Group.async` or `concurrent`. | `lateAdd` | 0 | 0, `.illegal` |
 
-In 5 the model rejects the run where the group has another thread's task (`Thread.join`: only the
-spawner joins). That was so before. The missing stop hid the run.
+In 5 the model rejects the run where the group has another thread's task, as nothing orders its spawn
+before the await (`Thread.claim`). That was so before. The missing stop hid the run.
 
 **The fix.** One mechanism: a stop before the access. `yieldC` stands before each take, and before a
 task's first test for a request. `groupRequestC` sends the requests one at a time. The oracle's pick
@@ -60,7 +60,7 @@ a new task. The awaiter is state of its own: it does not follow from the tasks t
 | Await or cancel while another one is in progress | assertion | `.illegal` |
 | The same when all tasks have ended, but the first call has not returned | assertion: the bit is still set, so the token is not null | `.illegal` |
 | A task of the group awaits it while another thread does | assertion | `.illegal` |
-| A task of the group awaits it, nobody else does | waits for itself for good | `.illegal` (`Thread.join`: only the spawner joins); conservative |
+| A task of the group awaits it, nobody else does | waits for itself for good | `.illegal` (`Thread.claim`: a self-join, or no edge from the spawn); conservative |
 | An await that is canceled | the bits stay set until all tasks have ended | the awaiter stays until the last join; then the group can be used again |
 | A group without tasks, also by two threads at a time | token null: `Io.Group.await` and `cancel` return before they call the implementation, nothing is asserted | no awaiter is recorded, `ok` |
 | All tasks have ended, and nobody has awaited them yet: two awaits | the token is null again, so both return, if the last task has left the count before both calls; else as the first two rows | the group still records its tasks: `.illegal` if the calls overlap. Conservative for those runs, not for the program: no task can tell another thread that it has left the count |
@@ -261,9 +261,7 @@ These facts are used more than once:
 | `dropCancels`, `Future.dropCancel` | requests of tasks that have ended | the join's | good: no thread reads them |
 | `isTask` | none (the thread's id) | none | good |
 | `joinC`, `SyncOp.join` | the joined thread's clock and record | is a stop | good |
-| `detachC` | the caller's handle: own | none | good: `Mem.freeRaces` treats a detached thread as one that is not joined |
-| `transferHandleC` | the handle's owner | none | good: a proof step with no native counterpart; the translator does not emit it |
-| `checkJoinedByChild` at a thread's end | the thread's handles: own | none | good: a joiner may run later than the end |
+| `detachC`, `Thread.claim` at the start of `joinC` | the handle | none | good: two threads that consume one handle give `.illegal` in either order, as a race does. `Mem.freeRaces` treats a detached thread as one that is not joined |
 | `futexWaitC`, `osUnfairWaitC`, `SyncOp.wait`, `SyncOp.unfairWait` | the word, the queue | is a stop | good: the kernel's compare and sleep are one step |
 | `futexWakeC`, `threadFutexWakeC`, `SyncOp.wake` | the queue | is a stop | good |
 | `osUnfairTryC`, `osUnfairReleaseC` | the lock's word | `pickC`, first | good |

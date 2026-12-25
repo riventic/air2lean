@@ -34,6 +34,8 @@ def mem1 (σ : Placement) : Mem :=
       (VClock.bump (({ (mem0 σ) with current := 0 } : Mem).clocks[0]!) 0)).push
         (VClock.bump (({ (mem0 σ) with current := 0 } : Mem).clocks[0]!) 0)
     threads := ({ (mem0 σ) with current := 0 } : Mem).threads.push { spawner := 0, joined := false }
+    born := ({ (mem0 σ) with current := 0 } : Mem).born.push
+      (VClock.bump (({ (mem0 σ) with current := 0 } : Mem).clocks[0]!) 0)
     scOff := if ({ (mem0 σ) with current := 0 } : Mem).onSc 0 then (mem0 σ).scOff
       else (mem0 σ).scOff.push 1 }
 
@@ -73,7 +75,7 @@ theorem inv_mem2 {blk : Block} (hb : (mem1 σ).blocks[0]? = some blk) (hs : blk.
   have hbl : ((mem1 σ).recordAt 0 0 4 .write).blocks = (mem1 σ).blocks := by
     simp [Mem.recordAt]
   have hthr : (((mem1 σ).recordAt 0 0 4 .write).write 0 blk 0
-      (Enc.encode (42 : BitVec 32))).threads = thr0 := by
+      (Enc.encode (42 : BitVec 32))).threads = thr0 false := by
     simp [Mem.write, Mem.recordAt, mem1, mem0, thr0]
   have hcs' : (((mem1 σ).recordAt 0 0 4 .write).write 0 blk 0
       (Enc.encode (42 : BitVec 32))).clocks.size = 2 := by

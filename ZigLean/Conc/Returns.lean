@@ -101,26 +101,11 @@ def BInv {α : Type} (cr : γ → Nat) (G : ThreadId → γ) (s : Sched.State Tg
 
 /-! ## A turn has a result -/
 
-theorem checkJoined_some (t : ThreadId) (m : Mem) :
-    ((Thread.checkJoinedByChild t).run m).run ≠ none := by
-  unfold Thread.checkJoinedByChild
-  simp only [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-    ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.pure, pure, Option.bind, ExceptT.bindCont]
-  split <;> simp [throw, throwThe, MonadExceptOf.throw, StateT.lift, ExceptT.mk, ExceptT.bind,
-    ExceptT.bindCont, bind, pure, ExceptT.pure, Option.bind, StateT.pure]
-
 theorem join_some (tid : ThreadId) (m : Mem) : ((Thread.join tid).run m).run ≠ none := by
-  unfold Thread.join
-  cases hr : m.threads[tid]? with
-  | none =>
-    simp_all [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-      ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-      throw, throwThe, MonadExceptOf.throw, StateT.lift]
-  | some rec =>
-    by_cases hc : (rec.spawner != m.current || rec.joined || m.isGated tid) = true <;>
-      simp_all [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-        ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-        throw, throwThe, MonadExceptOf.throw, StateT.lift, set, StateT.set]
+  rw [join_run_eq]
+  split
+  · simp
+  · split <;> simp
 
 /-- A tree that keeps a protocol that counts turns in strict mode (`¬ P.Partial`), at a depth of
 at least one, settles to a stop, an end or an error: never to "no result". -/
@@ -137,11 +122,7 @@ theorem settle_ne_none {α β : Type} {t : ThreadId} {Q : β → (ThreadId → �
       · omega
     · simp [Sched.settle]
     · simp only [Sched.settle]
-      have := checkJoined_some t m
-      split
-      · simp
-      · simp
-      · rename_i h; exact absurd h this
+      split <;> simp
   | sync op m k => simp [Sched.settle]
 
 /-- In a protocol that counts turns in strict mode, a turn of a thread with a budget has a
@@ -481,7 +462,7 @@ theorem go_some {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
               ⟨hi, by simp [hsize], hmain' g, hkids' g (.paused p'') hpk⟩
               (hB g _ _ (turn_budget hcost hpb hGi hc) (by omega))
           · exact ih { s₂ with kids := s₂.kids.set! i .done } (upd G₂ (i + 1) g)
-              ⟨hi, by simp [hsize], hmain' g, hkids' g .done hfin.1⟩ (hB g _ 0 trivial (by omega))
+              ⟨hi, by simp [hsize], hmain' g, hkids' g .done hfin⟩ (hB g _ 0 trivial (by omega))
       · rename_i hnp'
         rcases mem_ready hmem with ⟨h0, -⟩ | ⟨i, p', rfl, hi, -⟩
         · exact absurd h0 ht0
@@ -531,7 +512,7 @@ theorem returnsWithin {α : Type} (env : Env) (henv : env.spawn = .fallible → 
     (hcost : P.cost = some cr) (hstr : P.strict = true)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
-    (hQM : ∀ v G m d, QM v G m d → joinedAll 0 m) (hsize : m0.threads.size = 1)
+    (hQM : ∀ v G m d, QM v G m d → allConsumed m) (hsize : m0.threads.size = 1)
     (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n) (hB : 1 ≤ cr (G0 0)) :
     ∀ o fuel, cr (G0 0) ≤ fuel → ∃ r, (Sched.run env dispatch fuel o main m0).run = some r ∧
       ((∃ v m', r = .ok (v, m') ∧ ∃ G d, QM v G m' d) ∨ r = .error .stackOverflow) := by
@@ -617,9 +598,9 @@ def cxShallow : ConcM Unit Unit := fun n m =>
   if n = 0 then .leaf none else .leaf (some (.ok ((), m)))
 
 /-- `cxShallow` keeps `cxProto` at every depth. -/
-theorem cxShallow_wp (n : Nat) : cxProto.WP 0 cxShallow (fun _ _ m _ => joinedAll 0 m)
+theorem cxShallow_wp (n : Nat) : cxProto.WP 0 cxShallow (fun _ _ m _ => allConsumed m)
     (fun _ => ()) { ({} : Mem) with current := 0 } n := by
-  cases n <;> simp [WP, cxShallow, Safe, joinedAll]
+  cases n <;> simp [WP, cxShallow, Safe, allConsumed]
 
 /-- **`cr (G0 0) - 1` turns do not suffice** (kernel-checked): the sharper `returnsWithin`, with
 `cr (G0 0) - 1 ≤ fuel` and only "some result" as its conclusion, is false. `cxShallow` under
@@ -630,13 +611,13 @@ theorem returnsWithin_sharp_false : ¬ ∀ {α : Type} (P : Proto Unit Unit) (en
     (env.spawn = .fallible → P.spawnFails = true) → P.cost = some cr → P.strict = true →
     (∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n) →
-    (∀ v G m d, QM v G m d → joinedAll 0 m) → m0.threads.size = 1 →
+    (∀ v G m d, QM v G m d → allConsumed m) → m0.threads.size = 1 →
     (∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n) → 1 ≤ cr (G0 0) →
     ∀ o fuel, cr (G0 0) - 1 ≤ fuel →
       ∃ r, (Sched.run env dispatch fuel o main m0).run = some r := by
   intro h
   obtain ⟨r, hr⟩ := h cxProto ⟨.any, .available⟩ (fun _ => pure ()) cxShallow {}
-    (fun _ _ m _ => joinedAll 0 m) (fun _ => ()) (fun _ => 1) (fun _ => rfl) rfl rfl
+    (fun _ _ m _ => allConsumed m) (fun _ => ()) (fun _ => 1) (fun _ => rfl) rfl rfl
     (fun _ _ hi => (hi : False).elim) (fun _ _ _ _ hq => hq) rfl cxShallow_wp (Nat.le_refl 1)
     (fun _ => 0) 0 (Nat.le_refl 0)
   cases hr
@@ -649,7 +630,7 @@ def cxOverflow (m0 : Mem) : ConcM Unit Ptr :=
 `Core/MemAuth`, unfolded: this module does not import the full-state logic) keeps `cxProto`
 and, under every environment, dispatch, fuel and oracle, ends in `.stackOverflow`. -/
 theorem noStack_overflows (m0 : Mem) (hns : ∀ t, (m0.stackOf t).budget = none) :
-    (∀ n, cxProto.WP 0 (cxOverflow m0) (fun _ _ m _ => joinedAll 0 m) (fun _ => ())
+    (∀ n, cxProto.WP 0 (cxOverflow m0) (fun _ _ m _ => allConsumed m) (fun _ => ())
       { m0 with current := 0 } n) ∧
     ∀ env (dispatch : Unit → ConcM Unit Unit) fuel o,
       (Sched.run env dispatch fuel o (cxOverflow m0) m0).run = some (.error .stackOverflow) := by
@@ -681,7 +662,7 @@ theorem returnsWithin_noStack_false : ¬ ∀ {α : Type} (P : Proto Unit Unit) (
     (env.spawn = .fallible → P.spawnFails = true) → P.cost = some cr → P.strict = true →
     (∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n) →
-    (∀ v G m d, QM v G m d → joinedAll 0 m) → m0.threads.size = 1 →
+    (∀ v G m d, QM v G m d → allConsumed m) → m0.threads.size = 1 →
     (∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n) → 1 ≤ cr (G0 0) →
     ∀ o fuel, cr (G0 0) ≤ fuel →
       ∃ r, (Sched.run env dispatch fuel o main m0).run = some r ∧ r ≠ .error .stackOverflow := by
@@ -689,7 +670,7 @@ theorem returnsWithin_noStack_false : ¬ ∀ {α : Type} (P : Proto Unit Unit) (
   have hns : ∀ t, (({} : Mem).stackOf t).budget = none := fun t => by
     simp [Mem.stackOf] <;> rfl
   obtain ⟨r, hr, hne⟩ := h cxProto ⟨.any, .available⟩ (fun _ => pure ()) (cxOverflow {}) {}
-    (fun _ _ m _ => joinedAll 0 m) (fun _ => ()) (fun _ => 1) hns (fun _ => rfl) rfl rfl
+    (fun _ _ m _ => allConsumed m) (fun _ => ()) (fun _ => 1) hns (fun _ => rfl) rfl rfl
     (fun _ _ hi => (hi : False).elim) (fun _ _ _ _ hq => hq) rfl (noStack_overflows {} hns).1
     (Nat.le_refl 1) (fun _ => 0) 1 (Nat.le_refl 1)
   rw [(noStack_overflows {} hns).2] at hr

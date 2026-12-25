@@ -165,7 +165,7 @@ def wakerMain : ConcM Nat Unit := do
   let .ok t ← ConcM.sync (.spawn 0) | throw .unspecified
   ConcM.liftMem (store 8 d1 (5 : BitVec 64))
   let _ ← Linux.futex_3arg p0 0x81 1
-  ConcM.sync (.join t)
+  ConcM.join t
 
 /-- A wake gives no happens-before edge (OSF-02): a schedule where the woken waiter's plain read
 of the waker's earlier plain write is a data race. -/

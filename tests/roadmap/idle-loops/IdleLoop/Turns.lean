@@ -1,4 +1,5 @@
 import IdleLoop.Shape
+import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
 # Scheduler turns of the client
@@ -55,10 +56,15 @@ theorem ready_store {s : Sched.State Tgt Unit} {d dw : Nat} {wp : WorkerAt}
     s.ready = #[0, 1] := by
   cases wp <;> simp_all [Sched.State.ready, mainP, workerTS, Sched.canGo]
 
+/-- `main` waits for the worker, which waits for nobody. -/
+theorem no_circle {m : Mem} (ht : m.threads = thr0 true) : Thread.joinCycle m 0 = false := by
+  exact joinCycle_of_free fun r h => .inl (by rw [ht] at h; cases h; rfl)
+
 theorem ready_join {s : Sched.State Tgt Unit} {d dw : Nat} {wp : WorkerAt}
     (hm : s.main = .paused (mainP .join d)) (hk : s.kids = #[workerTS wp dw]) (hw : wp ≠ .done)
-    (ht : s.mem.threads = thr0) :
+    (ht : s.mem.threads = thr0 true) :
     s.ready = #[1] := by
+  have hc := no_circle ht
   cases wp <;> simp_all [Sched.State.ready, mainP, workerTS, Sched.canGo, Thread.joinValid, Mem.isGated, thr0,
     Sched.State.isDone]
 
@@ -124,19 +130,13 @@ theorem tt_load (o : Nat → Nat) (f d : Nat) {st : Bool} (S : Sched.State Tgt U
     rw [htt, wAfter_one hl]
     show Sched.settle 1 S₁ (check (d + 1) m') = _
     rw [check_run hi' hc' hle]
-    have hj : joinedAll 1 (m'.recordAt 0 0 4 .read) := by
-      intro r hr hs
-      have ht : (m'.recordAt 0 0 4 .read).threads = thr0 := hir.thr
-      rw [ht] at hr
-      simp [thr0] at hr
-      rcases hr with rfl | rfl <;> cases hs
-    simp only [Sched.settle, checkJoined_of hj]
+    rfl
 
 /-! ## `main`'s turns -/
 
 theorem tt_store (o : Nat → Nat) (f d : Nat) (S : Sched.State Tgt Unit) (hi : Inv false S.mem) :
     let S₁ := ((atT S 0).choose o (storeCnt (atT S 0).mem)).2
-    ∃ m', m'.threads = S.mem.threads ∧ Inv true m' ∧
+    ∃ m', Inv true m' ∧
       (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 S (mainP .store (d + 1))).1 =
         .ok (.paused (mainP .join d), none, { S₁ with mem := m' }) := by
   intro S₁
@@ -145,11 +145,11 @@ theorem tt_store (o : Nat → Nat) (f d : Nat) (S : Sched.State Tgt Unit) (hi : 
     ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 .release 4 fPtr (1 : BitVec 32))
     (store_noErr hic (by exact (by decide : 0 < 2)) (choice_lt _ _))
   cases u
-  obtain ⟨-, hth, hi'⟩ := step_store hic rfl hs
-  refine ⟨m', hth, hi', ?_⟩
+  obtain ⟨hc', -, hi'⟩ := step_store hic rfl hs
+  refine ⟨_, hi'.claim hc', ?_⟩
   have htt : (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 S (mainP .store (d + 1))).1 = Sched.settle 0 S₁
       (mainStore ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 1 (d + 1) (atT S 0).mem) := rfl
-  rw [htt, mainStore_succ hs]; rfl
+  rw [htt, mainStore_succ hs hc' hi'.thr]; rfl
 
 theorem tt_store_zero (o : Nat → Nat) (f : Nat) (S : Sched.State Tgt Unit) (hi : Inv false S.mem) :
     ∃ e, (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 S (mainP .store 0)).1 = .error e ∧ e = none := by
@@ -157,32 +157,28 @@ theorem tt_store_zero (o : Nat → Nat) (f : Nat) (S : Sched.State Tgt Unit) (hi
   obtain ⟨u, m', hs⟩ := ok_of (nn_atomicStoreAt
     ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 .release 4 fPtr (1 : BitVec 32))
     (store_noErr hic (by exact (by decide : 0 < 2)) (choice_lt _ _))
+  cases u
+  obtain ⟨hc', -, hi'⟩ := step_store hic rfl hs
   refine ⟨none, ?_, rfl⟩
   have htt : (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 S (mainP .store 0)).1 =
       Sched.settle 0 ((atT S 0).choose o (storeCnt (atT S 0).mem)).2
-      ((CoN.leaf ((atomicStoreAt ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 .release 4 fPtr
-        (1 : BitVec 32)).run (atT S 0).mem)).bind fun (a, m') k => syncJoin 1 k m') := rfl
-  rw [htt, show (atomicStoreAt ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 .release 4 fPtr
-    (1 : BitVec 32)).run (atT S 0).mem = ExceptT.mk (some (.ok (u, m'))) from hs]
-  rfl
+      (mainStore ((atT S 0).choose o (storeCnt (atT S 0).mem)).1 1 0 (atT S 0).mem) := rfl
+  rw [htt, mainStore_zero hs hc' hi'.thr]; rfl
 
 theorem tt_join (o : Nat → Nat) (f d : Nat) (S : Sched.State Tgt Unit) (hi : Inv true S.mem) :
     ∃ M, (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 S (mainP .join d)).1 = .ok (.done, some (), M) := by
-  have hth : (atT S 0).mem.threads = thr0 := hi.thr
-  obtain ⟨m', hj⟩ := join_run (m := (atT S 0).mem) (tid := 1) (rec := { spawner := 0, joined := false })
-    (by rw [hth]; rfl) rfl rfl
-  obtain ⟨rec, hr, -, rfl⟩ := join_eq hj
-  rw [hth] at hr
-  simp only [thr0] at hr
-  have hrec : rec = { spawner := 0, joined := false } := by simpa using hr.symm
-  subst hrec
-  simp only [Sched.turnTrace, mainP, Sched.State.onMem, hj, Sched.settle, bind, Except.bind]
-  rw [checkJoined_of (t := 0) ?hja]
-  · exact ⟨_, rfl⟩
-  · intro r hm _
-    have ht : S.mem.threads = thr0 := hi.thr
-    simp only [ht, thr0] at hm
-    simp at hm
-    rcases hm with rfl | rfl <;> rfl
+  have hth : (atT S 0).mem.threads = thr0 true := hi.thr
+  obtain ⟨m', hj⟩ := join_run (m := (atT S 0).mem) (tid := 1)
+    (joinValid_main (m := (atT S 0).mem) (r := { spawner := 0, joined := true }) (by rw [hth]; rfl) rfl
+      (by rw [hth]; rfl))
+  have hu : m'.unjoined = false := by
+    obtain ⟨rec, hr, -, rfl⟩ := join_eq hj
+    rw [hth] at hr
+    cases hr
+    show (Array.set! _ _ _).any _ = false
+    rw [hth]; decide +kernel
+  simp only [Sched.turnTrace, mainP, Sched.State.onMem, hj, Sched.settle, bind, Except.bind,
+    Sched.State.leaks, hu, Bool.false_and, Bool.false_eq_true, and_false, ↓reduceIte]
+  exact ⟨_, rfl⟩
 
 end IdleLoop.Client

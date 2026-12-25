@@ -284,25 +284,57 @@ theorem inv_join {m' : Mem} {t u : ThreadId} {g : γ}
     hgat (fun _ _ _ _ _ _ _ _ hb => hb.join hu0 hj hm hl hwp hwu hhu hpart hmg hlg hRk hT)
   exact ⟨rX, h1, h2⟩
 
+/-- **The invariant of a protocol with the reader/writer lock, after a join call** (`Thread.claim`;
+`FLock.Pair.inv_claim` at the base): thread `t`, out of both mutexes' code, consumes the handle of
+`u` and goes to the ghost value `g` at which it waits. The conditions are `inv_ghost`'s, with the
+threads' fact at the consumed handle's record (`hT`). -/
+theorem inv_claim {t u : ThreadId} {rec : ThreadRec} {g : γ}
+    (hi : ∃ rX, M.Inv G rX m ∧ FLock.Pair.U L (W.Base E Sz K) G rX m)
+    (hr : m.threads[u]? = some rec)
+    (hm : M.ph (G t) = .out) (hl : L.ph (G t) = .out) (hwp : W.place.ph g = W.place.ph (G t))
+    (hpart : M.part g = M.part (G t)) (hmg : M.ph g = .out) (hmh : M.held g = rnil)
+    (hlg : L.ph g = .out) (hlh : L.held g = rnil)
+    (hRk : ∀ r, W.R (W.xs G) r → W.R (W.xs (upd G t g)) r)
+    (hT : E.T (W.xs (upd G t g)) (m.claimed u rec).threads) :
+    ∃ rX, M.Inv (upd G t g) rX (m.claimed u rec) ∧
+      FLock.Pair.U L (W.Base E Sz K) (upd G t g) rX (m.claimed u rec) := by
+  obtain ⟨rX, hM, hU⟩ := hi
+  have hup : ∀ {α : Type} (f : γ → α), f g = f (G t) → ∀ v, f (upd G t g v) = f (G v) :=
+    fun f hf v => by
+      by_cases e : v = t
+      · rw [e, upd_self, hf]
+      · rw [upd_ne _ _ e]
+  have hwph := hup W.ph (congrArg Prod.fst hwp)
+  have hsz : (m.claimed u rec).threads.size = m.threads.size := by simp
+  obtain ⟨h1, h2⟩ := FLock.Pair.inv_claim (t := t) (u := u) (g := g) hM hU hr hm (.inl hmg) hpart
+    hmh (fun r h => by rw [W.mR] at h ⊢; exact h) hl (.inl hlg) hlh (lR_keep hwph hRk)
+    (fun _ _ _ _ _ _ _ _ hb => hb.thread (c := m.current) (cs := m.clocks)
+      (ts := (m.claimed u rec).threads) (so := m.scOff) hm hl hwp (.inl hmg) (.inl hlg) hRk hsz
+      (fun _ => VClock.le_refl _) (hb.cl.threads hT hsz (fun _ => VClock.le_refl _) rfl)
+      (hb.shares.congr hwph (fun v hv => by rw [← joinedB_claimed hr]; exact hv)
+        fun v l => by rw [hup M.part hpart]))
+  exact ⟨rX, h1, h2⟩
+
 /-- **A join under a protocol with the reader/writer lock** (`WP.joinC`, `Base.inv_join`): for
 every protocol whose invariant is the two-lock product at the base and whose ended threads are
-`gone` at both mutexes and out of the rwlock's code. Thread `t` joins `u` at the ghost value `g₀`,
-out of both mutexes' code. After the join the invariant holds at every ghost value `g` of `t` that
-is `out` at both mutexes, holds nothing, keeps `g₀`'s places in the rwlock's, the condition's and
+`gone` at both mutexes and out of the rwlock's code. Thread `t` consumes the open handle of `u` (`hr`,
+`h0`) and waits at the ghost value `g₀`, out of both mutexes' code, at which the invariant holds of the
+consumed handle (`hi`, `inv_claim`). After the join the invariant holds at every ghost value `g` of `t`
+that is `out` at both mutexes, holds nothing, keeps `g₀`'s places in the rwlock's, the condition's and
 the semaphore's code and takes `u`'s part, when the program gives what is its own: the resource at
 the new client parts, the ownership of what `t` gathers, and its threads' fact. The strict-mode
-facts of the join (`hstrict`: the ranks, the handle, that the join runs) are the program's. -/
-theorem wp_join {Tgt σ : Type} {P : Proto Tgt γ} {s : σ} {t u : ThreadId} {g₀ : γ} {n : Nat}
-    (inv : ∀ G m, P.inv G m ↔ ∃ rX, M.Inv G rX m ∧ FLock.Pair.U L (W.Base E Sz K) G rX m)
+facts of the join (`hstrict`: the ranks, the handle) are the program's. -/
+theorem wp_join {Tgt σ : Type} {P : Proto Tgt γ} {s : σ} {t u : ThreadId} {rec : ThreadRec} {g₀ : γ}
+    {n : Nat} (inv : ∀ G m, P.inv G m ↔ ∃ rX, M.Inv G rX m ∧ FLock.Pair.U L (W.Base E Sz K) G rX m)
     (finM : ∀ g, P.fin g → M.ph g = .gone) (finL : ∀ g, P.fin g → L.ph g = .gone)
     (kfin : ∀ g, P.fin g → W.ph g = .out)
-    (hi : P.inv (upd G t g₀) m) (hut : u ≠ t) (hu0 : u ≠ 0)
+    (hr : m.threads[u]? = some rec) (h0 : Thread.handleOpen m u = true) (hne : u ≠ m.current)
+    (hi : P.inv (upd G t g₀) (m.claimed u rec)) (hut : u ≠ t) (hu0 : u ≠ 0)
     (hm : M.ph g₀ = .out) (hl : L.ph g₀ = .out)
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hstrict : P.strict = true → ∀ G₁ m₁, G₁ t = g₀ → P.inv G₁ m₁ →
-      P.rank t < P.rank u ∧ u < m₁.threads.size ∧ P.joins g₀ ∧
-        Thread.joinValid m₁ t u = true ∧ (P.fin (G₁ u) → ∃ m',
-          ((Thread.join u).run { m₁ with current := t }).run = some (.ok ((), m'))))
+      P.rank G₁ m₁ t < P.rank G₁ m₁ u ∧ u < m₁.threads.size ∧ P.joins g₀ ∧
+        Thread.joinValid m₁ t u = true)
     (h : ∀ k G₁ m₁ m', n = k + 1 → G₁ t = g₀ → P.inv G₁ m₁ → P.fin (G₁ u) →
       ((Thread.join u).run { m₁ with current := t }).run = some (.ok ((), m')) →
       (∀ g, W.place.ph g = W.place.ph g₀ → M.part g = rsum (M.part g₀) (M.own G₁ m₁ u) →
@@ -313,16 +345,13 @@ theorem wp_join {Tgt σ : Type} {P : Proto Tgt γ} {s : σ} {t u : ThreadId} {g�
       Q ((), s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((joinC u : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.joinC (fun k hk => ⟨g₀, hi, fun G₁ m₁ hg hi₁ => ?_⟩) hcost
-  refine ⟨fun hs => ?_, fun hfin => ⟨fun hs => ?_, fun m' hj => ?_⟩⟩
-  · obtain ⟨a, b, c, d, -⟩ := hstrict hs G₁ m₁ hg hi₁
-    exact ⟨a, b, c, d⟩
-  · exact (hstrict hs G₁ m₁ hg hi₁).2.2.2.2 hfin
-  · refine h k G₁ m₁ m' hk hg hi₁ hfin hj
-      fun g hwp hpart hmg hmh hlg hlh hRk hgat hT => ?_
-    rw [← hg] at hm hl hwp hpart
-    exact (inv _ _).mpr (inv_join ((inv _ _).mp hi₁) hut hu0 hj hm hl (finM _ hfin)
-      (finL _ hfin) (kfin _ hfin) hwp hpart hmg hmh hlg hlh hRk hgat hT)
+  refine WP.joinC hr h0 hne (fun k hk => ⟨g₀, hi, fun G₁ m₁ hg hi₁ =>
+    ⟨fun hs => hstrict hs G₁ m₁ hg hi₁, fun hfin m' hj => ?_⟩⟩) hcost
+  refine h k G₁ m₁ m' hk hg hi₁ hfin hj
+    fun g hwp hpart hmg hmh hlg hlh hRk hgat hT => ?_
+  rw [← hg] at hm hl hwp hpart
+  exact (inv _ _).mpr (inv_join ((inv _ _).mp hi₁) hut hu0 hj hm hl (finM _ hfin)
+    (finL _ hfin) (kfin _ hfin) hwp hpart hmg hmh hlg hlh hRk hgat hT)
 
 end Base
 

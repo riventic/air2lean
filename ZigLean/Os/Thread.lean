@@ -30,16 +30,16 @@ same way.
 the entry function, then the kernel's `CHILD_CLEARTID` in one turn (`cloneExit`): a release store
 of `0` to the `i32` at `ctid`, which carries the thread's final clock, a wake of at most one
 waiter at `ctid` (the oracle's choice; Linux's `mm_release` wakes with count 1), and the end of
-the join obligation (`ThreadRec.joined`, so `checkJoinedByChild` of the
-parent passes only after the thread exited). Std's translated `LinuxThreadImpl.join` (a `seq_cst`
+the join obligation (`ThreadRec.joined`, so `main` ends without a leak only after the thread
+exited, `Sched.State.leaks`). Std's translated `LinuxThreadImpl.join` (a `seq_cst`
 load loop and `futex_4arg` on `child_tid`) gets the join edge from the store; the scheduler's
 `join` is not used on Linux. A detached thread's `freeAndExit` (inline `munmap` + `exit`) is not
 modelled yet: it needs the OSM-01 `munmap` (`codex/alloc-translated-p2`).
 
 **macOS join/detach** (OST-02). `pthread_join` is the scheduler's `join` (the edge from the end of
-the thread); `pthread_detach` is `Thread.detach` (C07: the caller must own the handle; the handle
-is consumed). A join or detach of a handle that the caller does
-not own, or that is consumed, is `.illegal` (std: `unreachable`). A `pthread_t` is the model's
+the thread); `pthread_detach` is `Thread.detach` (C07). Both consume
+the handle; a join or detach by a thread that the spawn does not happen before, or of a consumed
+handle, is `.illegal` (std: `unreachable`). A `pthread_t` is the model's
 `ThreadId` (`Enc ThreadId`, 8 bytes).
 
 **Ids and CPUs** (OST-03). Thread ids and the process id come from the environment (`Env.tid`,
@@ -89,10 +89,11 @@ def interrupt (t : ThreadId) : MemM Unit := modify fun m =>
     waiters := if asleep then m.waiters.filter (·.1 != t) else m.waiters
     woken := if asleep then m.woken.push t else m.woken }
 
-/-- The current thread has exited: its join obligation ends (`checkJoinedByChild`). The exit is
-no join: the owner synchronizes only through the `CHILD_CLEARTID` store (`ThreadRec.released`). -/
+/-- The current thread has exited: its handle is consumed (`ThreadRec`). The exit is no
+join: the owner synchronizes only through the `CHILD_CLEARTID` store (`ThreadRec.released`). -/
 def markExited : MemM Unit := modify fun m =>
-  { m with threads := m.threads.modify m.current fun r => { r with joined := true, released := true } }
+  { m with threads := m.threads.modify m.current fun r =>
+    { r with joined := true, released := true, joiner := none } }
 
 /-! ## Linux (`std.os.linux`, x86_64) -/
 
@@ -299,10 +300,10 @@ def pthread_create (newthread : Ptr) (attr : Option Ptr) (t : Tgt) :
   | .error _ => return BitVec.ofNat 16 E.AGAIN
 
 /-- `pthread_join(thread: pthread_t, arg_return: ?*?*anyopaque) E` with `arg_return = null`:
-the scheduler's `join` (the edge from the end of `thread`); `0`. -/
+`ConcM.join`, which consumes the handle and waits (the edge from the end of `thread`); `0`. -/
 def pthread_join (thread : ThreadId) (arg_return : Option Ptr) : ConcM Tgt (BitVec 16) := do
   if arg_return ≠ none then throw .unspecified
-  ConcM.sync (.join thread)
+  ConcM.join thread
   return 0
 
 /-- `pthread_detach(thread: pthread_t) E`: the caller gives up its obligation to join `thread`

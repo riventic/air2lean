@@ -36,6 +36,6 @@
   "sources_sha256": {
     "futures.zig": "326fc296bb2f9b5e08a8a6c491a8fc855e3540ed09b29da6ddcfc82fd0d049f8",
     "futures_env.zig": "9440a6fa694d3e5ae17b9a128697376f258975b5101239ca866f06aba293ab3a",
-    "native.zig": "86e2ae0c69864893a7e9c1c22a1d759534645da45bb61add44a055ee6b80b94e"
+    "native.zig": "9876057e7d24394d424d5bdb21e3582441e23011694d65a52266f114953fa81a"
   }
 }

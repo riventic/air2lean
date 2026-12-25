@@ -262,7 +262,7 @@ theorem main_wp (hr : ∀ i, V Timer.clk (HasEnv.env.clock Timer.clk i)) {σ₀ 
     receive_wp hv hV rfl, receiveU_wp hv hV rfl,
     wp_ewaitRun (Lo := lo) (prodOf := prodOf) event rfl ⟨⟩ env_event, timed_plain, timed_start, plain_intro,
     wp_join (Lo := lo) (prodOf := prodOf), StructLo.BlkOk.freeable,
-    StructLo.BlkOk.of_blocks, joinedAll_of_threads, prodOf, box_bytes, Out, hb]
+    StructLo.BlkOk.of_blocks, allConsumed_of_threads, prodOf, box_bytes, Out, hb]
 
 /-! ## The results -/
 

@@ -66,14 +66,15 @@ theorem Shape.prodPh {Y : ThreadId → X} {m : Mem} (h : Shape Y m) (h0 : (Y 0).
   · exact ⟨hp, hs⟩
 
 omit [StructSite] in
-/-- **`main` moves** past its spawn (`main` may take the permit only after the producer's post). -/
-theorem Shape.main {Y Y' : ThreadId → X} {m : Mem} (h : Shape Y m) (hpre : (Y 0).ph ≠ .pre)
+/-- **`main` moves** past its spawn (`main` may take the permit only after the producer's post), or
+makes its join call. -/
+theorem Shape.main {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Y m) (hpre : (Y 0).ph ≠ .pre)
     (h0 : (Y' 0).ph.isMain = true) (h0' : (Y' 0).ph ≠ .pre)
-    (htk : (Y' 0).ph.took = true → (Y 1).ph.posted = true) (hu : ∀ u, u ≠ 0 → Y' u = Y u) :
-    Shape Y' m := by
+    (htk : (Y' 0).ph.took = true → (Y 1).ph.posted = true) (hu : ∀ u, u ≠ 0 → Y' u = Y u)
+    (hj : JoinCall 1 (Y 0).ph.joiner (Y' 0).ph.joiner m m') : Shape Y' m' := by
   obtain ⟨h00, ⟨-, hy, -⟩ | ⟨hs, h1, -, -, hp, -, hrest⟩⟩ := h
   · exact absurd hy hpre
-  · refine ⟨h00, .inr ⟨hs, h1, h0, h0', by rw [hu 1 (by decide)]; exact hp,
+  · refine ⟨(hj.ne (by decide)).trans h00, .inr ⟨hj.size.trans hs, hj.row h1, h0, h0', by rw [hu 1 (by decide)]; exact hp,
       fun ht => by rw [hu 1 (by decide)]; exact htk ht, fun u hu' => ?_⟩⟩
     rw [hu u (by simp only [ThreadId] at *; omega)]; exact hrest u hu'
 
@@ -84,7 +85,7 @@ theorem Shape.prod {Y Y' : ThreadId → X} {m : Mem} (h : Shape Y m) (hp : (Y 1)
     (hu : ∀ u, u ≠ 1 → Y' u = Y u) : Shape Y' m := by
   obtain ⟨h00, ⟨-, -, hy⟩ | ⟨hs, h1', hm, hnp, -, -, hrest⟩⟩ := h
   · rw [hy 1 (Nat.le_refl _)] at hp; cases hp
-  · refine ⟨h00, .inr ⟨hs, h1', by rw [hu 0 (by decide)]; exact hm,
+  · refine ⟨h00, .inr ⟨hs, by rw [hu 0 (by decide)]; exact h1', by rw [hu 0 (by decide)]; exact hm,
       by rw [hu 0 (by decide)]; exact hnp, h1, fun ht => htk (by rw [← hu 0 (by decide)]; exact ht),
       fun u hu' => ?_⟩⟩
     rw [hu u (by simp only [ThreadId] at *; omega)]; exact hrest u hu'
@@ -92,14 +93,15 @@ theorem Shape.prod {Y Y' : ThreadId → X} {m : Mem} (h : Shape Y m) (hp : (Y 1)
 /-! ## Moves out of the sync code -/
 
 /-- **A move of thread `t`'s program place** out of the condition's and the semaphore's code, at
-the same memory: its lock place stays or it ends (`out` to `gone`), and the permit's
-availability stays. -/
-theorem U_move {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g₀ g₁ : Gh}
+the same memory, or `main`'s join call: its lock place stays or it ends (`out` to `gone`), and the
+permit's availability stays. -/
+theorem U_move {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {w w' : Option ThreadId} {t : ThreadId} {g₀ g₁ : Gh}
     (hu : U K (upd G t g₀) rX m) (hc₀ : g₀.2.c = .out) (hc₁ : g₁.2.c = .out)
     (hs₀ : g₀.2.s = .out) (hs₁ : g₁.2.s = .out)
     (hl : g₁.1.ph = g₀.1.ph ∨ g₀.1.ph = .out ∧ g₁.1.ph = .gone)
     (hav : avail (fun u => (upd G t g₁ u).2.ph) = avail (fun u => (upd G t g₀ u).2.ph))
-    (shape : Shape (fun u => (upd G t g₁ u).2) m) : U K (upd G t g₁) rX m := by
+    (shape : Shape (fun u => (upd G t g₁ u).2) m')
+    (hj : JoinCall 1 w w' m m' := by exact .same (w := none) rfl) : U K (upd G t g₁) rX m' := by
   have hcu : ∀ u, (upd G t g₁ u).2.c = (upd G t g₀ u).2.c := fun u => by
     by_cases e : u = t
     · subst e; rw [upd_self, upd_self, hc₀, hc₁]
@@ -143,21 +145,29 @@ theorem U_move {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {g₀ g
         · rw [upd_ne _ _ e]; have := hu.sinv.pst u h; rwa [upd_ne _ _ e] at this)
       hhold (fun _ => VClock.le_refl _) (fun _ h => h) rfl hgone (fun _ hw => .inl hw) rfl rfl
   refine hu.congr (fun u i e h => by rwa [hcu] at h) (fun u i jr sn e h => by rwa [hcu] at h)
-    (fun u q n h' h => by rwa [hcu] at h) rfl rfl shape hu.rest hu.blk hu.ws hu.we hI hS
-    (fun u h => ?_) (fun c h => h.mono hhold (fun _ => VClock.le_refl _) (fun _ h => h) rfl hgone)
-    hu.q
+    (fun u q n h' h => by rwa [hcu] at h)
+    (hj.keep (P := fun m' => WS.hist m' = WS.hist m) rfl fun _ _ => rfl)
+    (hj.keep (P := fun m' => WE.hist m' = WE.hist m) rfl fun _ _ => rfl) shape
+    (hj.keep hu.rest fun _ _ => hu.rest.claim) (hj.keep hu.blk fun _ _ => hu.blk.claim)
+    (hj.keep (P := fun m' => WS.Ok m') hu.ws fun _ _ => hu.ws.claim) (hj.keep (P := fun m' => WE.Ok m') hu.we fun _ _ => hu.we.claim)
+    (hj.keep hI fun _ _ => hI.claim) (hj.keep hS fun _ _ => hS.claim) (fun u h => ?_)
+    (fun c h => have h := h.mono hhold (fun _ => VClock.le_refl _) (fun _ h => h) rfl hgone
+      hj.keep (P := fun m' => (L K).HB (upd G t g₁) m' c) h fun _ _ => h.claim)
+    (hj.keep (P := fun m' => ∀ w ∈ m'.waiters, w.2 = (L K).key m' ∨ w.2 = WE.key m') hu.q
+      fun _ _ => hu.q)
   by_cases e : u = t
   · subst e; rw [upd_self, hs₁] at h; cases h
   · rw [upd_ne _ _ e] at h ⊢; have := hu.swt u; rw [upd_ne _ _ e] at this; exact this h
 
 /-- **A move of thread `t`'s program place** (`U_move`): the protocol's invariant. -/
-theorem inv_move {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g₀ g₁ : Gh}
+theorem inv_move {G : ThreadId → Gh} {m m' : Mem} {w w' : Option ThreadId} {t : ThreadId} {g₀ g₁ : Gh}
     (hi : (proto K swOf).inv (upd G t g₀) m) (hc₀ : g₀.2.c = .out) (hc₁ : g₁.2.c = .out)
     (hs₀ : g₀.2.s = .out) (hs₁ : g₁.2.s = .out)
     (hl : g₁.1 = g₀.1 ∨ g₀.1.ph = .out ∧ g₁.1 = ⟨.gone, g₀.1.part, rnil⟩)
     (hav : avail (fun u => (upd G t g₁ u).2.ph) = avail (fun u => (upd G t g₀ u).2.ph))
-    (shape : ∀ rX, U K (upd G t g₀) rX m → Shape (fun u => (upd G t g₁ u).2) m) :
-    (proto K swOf).inv (upd G t g₁) m := by
+    (shape : ∀ rX, U K (upd G t g₀) rX m → Shape (fun u => (upd G t g₁ u).2) m')
+    (hj : JoinCall 1 w w' m m' := by exact .same (w := none) rfl) :
+    (proto K swOf).inv (upd G t g₁) m' := by
   obtain ⟨rX, hL, hu⟩ := hi
   have hRk : ∀ r, (L K).R (upd G t g₀) r → (L K).R (upd (upd G t g₀) t g₁) r := fun r hR => by
     rw [upd_upd]
@@ -172,7 +182,7 @@ theorem inv_move {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g₀ g₁ : Gh}
         (by rw [upd_self]; show g₁.1.part = g₀.1.part; rw [hl]) (by show g₁.1.held = _; rw [hl])
         (fun h => absurd (by show g₁.1.ph = _; rw [hl]) h) hRk
   rw [upd_upd] at hL'
-  refine ⟨rX, hL', U_move hu hc₀ hc₁ hs₀ hs₁ ?_ hav (shape rX hu)⟩
+  refine ⟨rX, hj.keep hL' fun _ hr => hL'.claim hr, U_move hu hc₀ hc₁ hs₀ hs₁ ?_ hav (shape rX hu) hj⟩
   rcases hl with hl | ⟨h0, hl⟩
   · exact .inl (by rw [hl])
   · exact .inr ⟨h0, by rw [hl]⟩
@@ -308,7 +318,7 @@ theorem wait_U : ∀ (G : ThreadId → Gh) rX m h₁ h₂ r sh sc, (S K).cnt (up
       (by show (upd G 0 _ 0).2.ph.isMain = true; rw [upd_self]; rfl)
       (by show (upd G 0 _ 0).2.ph ≠ _; rw [upd_self]; nofun)
       (fun _ => by show (upd G 0 _ 1).2.ph.posted = true; rw [upd0_1]; exact hp1)
-      (fun _ e => upd_ne₂ e)
+      (fun _ e => upd_ne₂ e) (.same (by dsimp only; rw [upd_self, upd_self]; rfl))
   · by_cases e : u = 0
     · subst e; rw [upd_self] at h; cases h
     · rw [upd_ne _ _ e] at h ⊢; have := hu.swt u; rw [upd_ne _ _ e] at this; exact this h

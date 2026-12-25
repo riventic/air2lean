@@ -2249,6 +2249,46 @@
           "anchor": "theorem global_read_races"
         },
         {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem join_twice_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem both_join_sleeper_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem self_join_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem circle_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem hand_over_relaxed_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem free_unordered_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem child_leak_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem await_unordered_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem reuse_unordered_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem inside_task_awaited_illegal"
+        },
+        {
           "path": "tests/roadmap/detached-threads/targets.py",
           "anchor": "Thread.detach was admitted"
         }
@@ -2272,6 +2312,66 @@
           "anchor": "\"not-released\": ("
         },
         {
+          "name": "handle-spawner-only",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"handle-spawner-only\": ("
+        },
+        {
+          "name": "handle-no-edge",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"handle-no-edge\": ("
+        },
+        {
+          "name": "handle-after-detach",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"handle-after-detach\": ("
+        },
+        {
+          "name": "handle-while-joined",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"handle-while-joined\": ("
+        },
+        {
+          "name": "join-circle",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"join-circle\": ("
+        },
+        {
+          "name": "free-exempts-spawner",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"free-exempts-spawner\": ("
+        },
+        {
+          "name": "group-take-no-edge",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"group-take-no-edge\": ("
+        },
+        {
+          "name": "group-second-awaiter",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"group-second-awaiter\": ("
+        },
+        {
+          "name": "leak-by-child",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"leak-by-child\": ("
+        },
+        {
+          "name": "leak-never",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"leak-never\": ("
+        },
+        {
           "name": "every-target",
           "path": "tests/roadmap/detached-threads/gate_mutants.py",
           "category": "profile-selection",
@@ -2284,7 +2384,7 @@
           "anchor": "\"unrecorded-libc\": ("
         }
       ],
-      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.17.1 translation and requires the named witnesses of Detached/Witness.lean to fail. gate_mutants.py builds the translator with the target gate of Thread.detach broken; the real-export check targets.py must find an export admitted that has to be rejected."
+      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.17.1 translation and requires the named witnesses of Detached/Witness.lean to fail; its model mutants change one rule of the join handles in a copy of a ZigLean module and must break the named theorems of Runtime.lean. gate_mutants.py builds the translator with the target gate of Thread.detach broken; the real-export check targets.py must find an export admitted that has to be rejected."
     },
     "C08": {
       "categories": ["forwarding", "failure-cleanup"],
@@ -2294,8 +2394,8 @@
           "anchor": "an unconsumed future was not reported"
         },
         {
-          "path": "tests/roadmap/futures/Futures/Runtime.lean",
-          "anchor": "a future was consumed by another thread"
+          "path": "tests/roadmap/futures/Futures/Proofs.lean",
+          "anchor": "theorem join_foreign_illegal"
         },
         {
           "path": "tests/roadmap/futures/Futures/Runtime.lean",

@@ -1088,6 +1088,26 @@ theorem WInv.join {P : ThreadId → LPh} {m m' : Mem} {t u : ThreadId} (hi : L.W
     · exact .inl (hall h)
     · exact .inr ⟨i, l, hl, hle⟩
 
+/-- **A join call** (`Thread.claim`): the word's invariant reads of the thread table its size and who
+is joined, which the consumed handle keeps. -/
+theorem WInv.claim {P : ThreadId → LPh} {m : Mem} {u : ThreadId} {rec : ThreadRec} (hi : L.WInv P m)
+    (hr : m.threads[u]? = some rec) : L.WInv P (m.claimed u rec) ∧
+      ∀ h w, L.Owns P m h w → L.Owns P (m.claimed u rec) h w := by
+  have hsz : (m.claimed u rec).threads.size = m.threads.size := by simp
+  have hall : ∀ {c : VClock}, LiveLe P m c → LiveLe P (m.claimed u rec) c :=
+    fun h w hw hg => h w (hsz ▸ hw) hg
+  have hsome : ∀ {c : VClock}, SomeLe m c → SomeLe (m.claimed u rec) c := fun ⟨w, hw, hle⟩ =>
+    ⟨w, hsz.symm ▸ hw, hle⟩
+  refine ⟨⟨hi.csize.trans hsz.symm, fun w hw => ?_, hi.blk, hi.word, hi.one,
+    ⟨hi.loc.only, hi.loc.ok, hi.loc.plain⟩, fun e he hh => ?_,
+    fun i l hl => (hi.rel i l hl).imp_left hsome, hi.fq, fun hp => ?_, hi.owner⟩,
+    fun h w ho e he hw htc => (ho e he hw htc).imp_left hall⟩
+  · obtain ⟨h1, h2⟩ := hi.live w hw
+    exact ⟨hsz.symm ▸ h1, by rw [joinedB_claimed hr]; exact h2⟩
+  · exact (hi.wfp e he hh).imp (fun h => ⟨h.1, hsome h.2⟩) hall
+  · obtain ⟨v, hv, hq, h1, h2⟩ := hi.wit hp
+    exact ⟨v, hsz.symm ▸ hv, hq, h1, h2⟩
+
 /-- An empty futex queue meets every waiter premise (`WInv.make`'s `hq` at a program's start). -/
 theorem waiters_empty {m : Mem} {Q : ThreadId × FutexKey → Prop} (h : m.waiters = #[]) :
     ∀ w ∈ m.waiters, Q w := fun w hw => by rw [h] at hw; simp at hw
