@@ -492,7 +492,7 @@ class Passes(unittest.TestCase):
         self.assertEqual(self.runs_of_unit(), 0)
         self.unit["tools"] = ["sh"]
         self.assertEqual(self.run_checks()[0], 0)
-        self.unit.update(tools=["no-such-tool-air2lean"], runner="s390x-linux")  # native steps left out here
+        self.unit.update(tools=["no-such-tool-air2lean"], skipped=["x.sh --native"])  # native runs left out here
         self.assertEqual(self.run_checks()[0], 0)
 
     def test_a_unit_that_runs_alone_is_refused_without_an_exclusive_admission(self):

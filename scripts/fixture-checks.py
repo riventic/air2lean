@@ -68,8 +68,8 @@ of the root or the fixture package, and a run in which one changed fails. Nothin
 What CI's job gives a step, the runner gives its unit before the units start (docs/ci.md#full-build,
 `discover`). A step with a check of its own (no fixture's `check.sh`) of a job that installs the
 whole-tree generated files gets them made (`materialize`), and of a job that needs job `lake` gets
-the whole root package built. A step declares the rest in its `env:`: AIR2LEAN_GUARD_MODE:
-exclusive (it runs alone: `--alone`, in a build-guard --exclusive admission; `--together` is the
+the whole root package built. A step declares the rest in its `env:`: AIR2LEAN_UNIT_ALONE: "1"
+(it runs alone: `--alone`, in a build-guard --exclusive admission; `--together` is the
 others), AIR2LEAN_CAS_DIR: "" (without the shared Lake cache and the run's shared digest and replays) and AIR2LEAN_TOOLS (programs on
 PATH). A unit whose need cannot be met is refused at the start with one line naming it.
 
@@ -257,7 +257,7 @@ def discover(tree):
                                 # builds (`root_build_targets`).
                                 'generated': not fixtures and installs,
                                 'package': not fixtures and 'lake' in needs,
-                                'alone': env.get('AIR2LEAN_GUARD_MODE') == 'exclusive',
+                                'alone': env.get('AIR2LEAN_UNIT_ALONE') == '1',
                                 'uncached': env.get('AIR2LEAN_CAS_DIR') == '',
                                 'tools': sorted(env.get('AIR2LEAN_TOOLS', '').split()),
                                 'state': set() if fixtures else CI_STEPS.state(run, env)}
@@ -321,7 +321,7 @@ def stage(unit, scratch):
 
 def _stage(unit, scratch):
     if unit.get('alone') and not (GUARD.read_grant() or {}).get('exclusive'):
-        raise Unavailable('runs alone (AIR2LEAN_GUARD_MODE: exclusive), but not in a build-guard --exclusive '
+        raise Unavailable('runs alone (AIR2LEAN_UNIT_ALONE), but not in a build-guard --exclusive '
                           'admission (scripts/fixture-checks.sh runs it in one)')
     workspace, temp = scratch / 'workspace', scratch / 'temp'
     workspace.mkdir(parents=True)
@@ -360,10 +360,11 @@ def _stage(unit, scratch):
     if unit.get('uncached'):  # what the enclosing `cas.py run` or runtime_run exported
         for name in (*CAS.LAKE_CACHE_VARIABLES, assumptions.RUNTIME_RUN):
             env.pop(name, None)
+    # Where native runs are left out (`skipped`), a tool may be theirs alone.
+    for tool in () if unit['skipped'] else unit.get('tools', ()):
+        if not shutil.which(tool, path=env['PATH']):
+            raise Unavailable('needs %s, which is not installed' % tool)
     if unit['runner'] == HOST:  # its native runs execute here, each through its row's runner
-        for tool in unit.get('tools', ()):
-            if not shutil.which(tool, path=env['PATH']):
-                raise Unavailable('needs %s, which is not installed' % tool)
         for name in sorted(n for n in unit['env'] if RUNNER.fullmatch(n) and env[n].strip()):
             if not shutil.which(env[name].split()[0], path=env['PATH']):
                 raise Unavailable('missing prerequisite: %s=%s is not installed '

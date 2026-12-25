@@ -1077,7 +1077,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
           # Timing: alone on the machine (docs/ci.md#full-build).
-          AIR2LEAN_GUARD_MODE: exclusive
+          AIR2LEAN_UNIT_ALONE: "1"
         run: |
           set -euo pipefail
           export LEAN_NUM_THREADS=1
@@ -1091,7 +1091,7 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
           # Timing: alone on the machine (docs/ci.md#full-build).
-          AIR2LEAN_GUARD_MODE: exclusive
+          AIR2LEAN_UNIT_ALONE: "1"
         run: |
           set -euo pipefail
           export LEAN_NUM_THREADS=1
