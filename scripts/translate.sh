@@ -117,14 +117,26 @@ trap 'workflow_interrupt 130' INT
 trap 'workflow_interrupt 143' TERM
 # One pipeline per worktree. Do not steal a lock after an interrupted run: the
 # user must first establish that no other translate.sh is still using this build.
+# AIR2LEAN_LOCK_WAIT: seconds to wait for the other run (default: fail at once).
 mkdir -p "$repo_root/.lake"
-if mkdir "$repo_root/.lake/air2lean-translate.lock" 2>/dev/null; then
-  lock="$repo_root/.lake/air2lean-translate.lock"
-else
-  workflow_error "another translation owns $repo_root/.lake/air2lean-translate.lock"
-  printf 'hint: wait for it to finish; after an interrupted run, verify no translation is running before removing this empty lock directory\n' >&2
-  exit 1
-fi
+translate_lock="$repo_root/.lake/air2lean-translate.lock"
+lock_wait=${AIR2LEAN_LOCK_WAIT:-0}
+case "$lock_wait" in *[!0-9]*) workflow_error "AIR2LEAN_LOCK_WAIT is not a number of seconds: $lock_wait"; exit 1 ;; esac
+lock_end=$((SECONDS + 10#$lock_wait)) lock_said=0
+until mkdir "$translate_lock" 2>/dev/null; do
+  if [ ! -d "$translate_lock" ] && [ ! -w "$repo_root/.lake" ]; then
+    workflow_error "cannot create $translate_lock"; exit 1
+  fi
+  if [ "$SECONDS" -ge "$lock_end" ]; then
+    workflow_error "another translation owns $translate_lock"
+    printf 'hint: wait for it to finish; after an interrupted run, verify no translation is running before removing this empty lock directory\n' >&2
+    exit 1
+  fi
+  [ "$lock_said" = 1 ] || printf 'waiting up to %s s for the translation that owns %s\n' "$lock_wait" "$translate_lock" >&2
+  lock_said=1
+  sleep 1
+done
+lock=$translate_lock
 work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-translate.XXXXXX")
 work=$(cd -- "$work" && pwd)
 stage=$(mktemp -d "$output_parent/.air2lean-output.XXXXXX")

@@ -84,7 +84,7 @@ python3 -B "$here/shape.py" --scaling "$gen/EmitLarge/Gen.lean"
 
 # An existing fsym proof over a split body: global-init's own proofs, unchanged.
 mkdir "$gen/GlobalInit"
-"$translator" tests/roadmap/global-init/air/0.16.0 --profile legacy-abi64-le -o "$gen/GlobalInit/Gen.lean" \
+"$translator" tests/roadmap/global-init/air/0.16.0 -o "$gen/GlobalInit/Gen.lean" \
   --namespace GlobalInit --prefix global_init. --split-weight 2
 python3 -B "$here/shape.py" --split "$gen/GlobalInit/Gen.lean" bump
 cp tests/roadmap/global-init/GlobalInit/Proofs.lean "$gen/GlobalInit/"
