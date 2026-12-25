@@ -538,8 +538,8 @@ counts like one at a bound call, up to a fixpoint. The arms belong to the functi
 targets of an indirect call do ([generated-code.md](generated-code.md#casts-layout-and-function-pointers)):
 one conversion serves every call through that type.
 
-These stay rejected with `CALLEE_EXTERN_UNBOUND` (`tests/roadmap/extern-abi/fnptr_reject.zig` has
-each one):
+These stay rejected with `CALLEE_EXTERN_UNBOUND` (`tests/roadmap/extern-abi`: `fnptr_reject.zig`
+and `test_cli.py`):
 
 * two different function types of which one names a variadic parameter list, a calling convention
   other than C's (`.c`) or a `noalias` parameter, also inside a parameter's function type. The
