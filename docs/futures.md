@@ -180,6 +180,7 @@ translation, a task that hides its error and a parent that ignores the task's co
   `Io.Group.cancel` (C05, [std-models.md](std-models.md#spurious-wakeups-and-cancelation)) shares
   the request set `Mem.cancels`: its requests are also delivered at cancelable futex waits and
   `Io.Group.await`, and at `Io.checkCancel` when a group task reaches it.
-- Only the spawning thread may consume a future. std allows a future value to be moved to and
-  awaited by another thread. The model rejects that as `.illegal`.
+- The all-schedules proof rules have one consumer of futures, `main` (`Future.Inv` gives it the
+  table of pending tasks). An await by another thread runs in the model (`foreignAwait_ok`), but no
+  proof rule covers it yet ([open](engine-ledger.md#row-io-future-contract)).
 - The model has no fairness, termination, timing or native allocator claim.

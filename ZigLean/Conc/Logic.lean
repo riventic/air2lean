@@ -776,8 +776,8 @@ theorem settle_ok {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) �
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact ⟨rfl, hN, .inl ⟨rfl, _, g, rfl, hi, hk, hch, rfl⟩⟩
 
-/-- An error of `settle` is one the protocol allows (`ErrOk`), if in strict mode an end of the
-thread satisfies `allConsumed`. -/
+/-- An error of `settle` is one the protocol allows (`ErrOk`), if in strict mode an end of `main`
+(thread 0) satisfies `allConsumed`. -/
 theorem settle_err {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
     {s : Sched.State Tgt α} {n N : Nat} {G : ThreadId → γ} {tree : CoN Tgt (β × Mem) n}
     (hs : P.Safe t Q N G tree)
@@ -800,7 +800,7 @@ theorem settle_err {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) �
       · simp at h
   | sync op m k => simp [Sched.settle] at h
 
-/-- In strict mode `settle` gives no error, if an end of the thread satisfies `allConsumed`. -/
+/-- In strict mode `settle` gives no error, if an end of `main` (thread 0) satisfies `allConsumed`. -/
 theorem settle_safe {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
     {s : Sched.State Tgt α} {n N : Nat} {G : ThreadId → γ} {tree : CoN Tgt (β × Mem) n}
     (hstr : P.strict = true) (hs : P.Safe t Q N G tree)

@@ -2580,7 +2580,7 @@ Deletion plan: Per hand row, when its slot has a contract: STD-05 (slot contract
 
 Status: **open**. Requester: C08 lane c08-futures (2026-12-17).
 
-Progress: Open. Today `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` are the hand model STD-09 (`ZigLean/Conc/Future.lean`), proved through `futureProto`'s `Proto.WP` rules (`ZigLean/Conc/FutureLemmas.lean`). C08's remaining items R2 (a `Future.cancel` request reaches only `Io.checkCancel`) and R4 (no Io operations) stay rejected until this contract exists: extending the hand model was rejected (coordinator 2026-12-17, option B).
+Progress: Open. Today `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` are the hand model STD-09 (`ZigLean/Conc/Future.lean`), proved through `futureProto`'s `Proto.WP` rules (`ZigLean/Conc/FutureLemmas.lean`). C08's remaining items R2 (a `Future.cancel` request reaches only `Io.checkCancel`), R3 (no proof rule for a consumer of a future other than `main`; the model accepts any thread that the spawn happened before) and R4 (no Io operations) stay rejected until this contract exists: extending the hand model was rejected (coordinator 2026-12-17, option B).
 
 Request: A future contract in the form of the other concurrent contracts (`MutexImpl`, `CondImpl`: a `*Impl` structure of `Proto.WP` rules for every protocol that fits the future's resources), not `FnSpec`: `CTriple.Run` fails closed at a spawn or a join (`SyncOp.Solo`, `ZigLean/Sep/Core/Seq.lean`), so `async`/`await` have no `CTriple`. Clients of the futures fixture are then proved against the contract only; `Io.Threaded`'s translated `async`/`await`/`cancel`/`checkCancel` prove it once the translated thread model exists (STD-02, STD-08, B11 of docs/thread-io-translation.md).
 
