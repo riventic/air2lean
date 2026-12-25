@@ -1306,8 +1306,9 @@ body `B`, named by their part.
     credit, and without it only a credit pays it.
   * The credit-mode invariant ends in its **exact count** `n : Nat` after the locals: the body
     runs left before the last one. It names neither credits nor receipts. The rule is the
-    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`,
-    `ZigLean/Sep/Core/Cost.lean`, which the proof imports), whose precondition is
+    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`, in a goal with a
+    deadline `CTriple.deadline_loop_exact`; `ZigLean/Sep/Core/Cost.lean`, which the proof imports),
+    whose precondition is
     `B.credits.inv … s₀ n ⋆ credits (n + 1)` and whose postcondition is
     `B.credits.post … r ⋆ spent (n + 1)`. Its step, `∀ s n, T (B.credits.inv … s n ⋆ credits 1)
     ((B xs).run s) (fun r => floopExact again (B.credits.inv …) (B.credits.post …) n r ⋆ spent 1)`,
