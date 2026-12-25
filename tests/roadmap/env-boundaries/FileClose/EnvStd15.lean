@@ -18,7 +18,7 @@ The statements are total triples of the full-state logic over the host fragment 
 (`docs/sep-full-state.md` §Environment fragments), for every installed host `H` that meets
 ENV-01's contract. `fsym` walks the generated code with the library's host rules
 (`ZigLean/Sep/Os/EnvHost.lean`: one case per answer of the host) and this program's
-`posix.errno` facts (`errno_ok`, `errno_err`). `EnvStd15/StdWriteSpec.lean` has the contracts of one write
+`posix.errno` facts (`EnvStd15/PosixSpec.lean`). `EnvStd15/StdWriteSpec.lean` has the contracts of one write
 and of the close; the invariant and the measure of `writeAll`'s loop are generated from them
 (`EnvStd15/Inv.lean`). What a loop of requests leaves of the host is `EnvStdIo.lean`'s (`HostWrote`, `Got`).
 -/
@@ -30,11 +30,10 @@ open Zig Zig.Env Zig.Env.Linux Zig.FAssn EnvStdIo
 theorem handle_eq {fd : BitVec 32} {h : Handle} (hfd : handle? fd = some h) : h = fd.toNat := by
   unfold handle? at hfd; split at hfd <;> simp_all
 
-/-! ## The loops of the read client
+/-! ## The loop of the read client
 
 P09 debt (engine-ledger row `p09-host-call-loops`): no generator family covers a loop that fills a buffer
-by a call's result (`readAll`), nor one that repeats a host call only at an answer that the model never
-gives (`posix.read` at `EINTR`). So their invariants, measures and exit posts are written here. The host is
+by a call's result (`readAll`), so its invariant, measure and exit post are written here. The host is
 asked for at most `max_count` (`0x7ffff000`) bytes per request. -/
 
 /-- The first `index` bytes were received and stored. -/
