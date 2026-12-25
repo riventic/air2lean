@@ -8971,6 +8971,7 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.Rewrites.smaller": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Rewrites.sub": {
       "semantics": "abstract-spec",
       "targets": [
@@ -8989,10 +8990,21 @@
       ],
       "correspondence": "model"
     },
+    "ZigLean.Float.Fast::Zig.FExpr.SameSums.abs": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.SameSums.abs1": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.SameSums.cond": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.SameSums.divides": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.SameSums.finite": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.SameSums.real": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.SameSums.size": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.SameSums.work": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Simplified.rewrites": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Simplified.size_le": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Smaller.abs1": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Smaller.add": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Smaller.cond": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Smaller.div": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Float.Fast::Zig.FExpr.Smaller.divides": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Smaller.mul": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Smaller.sub": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Float.Fast::Zig.FExpr.Smaller.trans": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},

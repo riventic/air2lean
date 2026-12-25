@@ -36,6 +36,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assumptions  # noqa: E402
+import par  # noqa: E402
 from assumptions import LAKE_ROOTS, ROOT, TOOLCHAIN_ROOTS, shipped_modules, write_report  # noqa: E402
 
 RESERVED = {*LAKE_ROOTS, *TOOLCHAIN_ROOTS}
@@ -85,7 +86,7 @@ GATES = {
     "tests/roadmap/io-threaded/IoThreaded/Sched.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Syscall.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Twice.lean": "tests/roadmap/io-threaded/check.sh",
-    "tests/roadmap/registry-width/Proofs.lean": "tests/roadmap/registry-width/check.sh",
+    "tests/roadmap/registry-width/WidthProofs.lean": "tests/roadmap/registry-width/check.sh",
     "tests/roadmap/vector-layouts/StridedChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedLanesChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedRuntimeChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
@@ -797,6 +798,11 @@ def bundles(local: list[Unit], by_file, output) -> list[list[Unit]]:
     return [bundle for bundle, _, _ in packed]
 
 
+# The memory one compiler of `compile_all` may take. Measured on x86_64-linux (2026-12-25): four at
+# once and this process reached 14.4 GiB.
+COMPILE_MIB = 5120
+
+
 def compile_all(local: list[Unit], by_file, output: Path, *, compiled_units: dict | None = None) -> list[str]:
     """Compile in topological levels: a module after every local module it imports."""
     # `lake env` puts its own library first on LEAN_PATH, so a top-level name present there
@@ -808,7 +814,7 @@ def compile_all(local: list[Unit], by_file, output: Path, *, compiled_units: dic
         raise ValueError(f"{built} contains {shadowed}, which would shadow theorem-universe modules; "
                          "remove those stray fixture outputs")
     errors, done, remaining = [], set(), list(local)
-    jobs = assumptions.stage_jobs("AIR2LEAN_UNIVERSE_JOBS")
+    jobs = par.workers(assumptions.stage_jobs("AIR2LEAN_UNIVERSE_JOBS"), mem_mib=COMPILE_MIB)
 
     def build_one(u):
         olean = lib_of(output, u.root) / (u.module.replace(".", "/") + ".olean")
@@ -944,6 +950,9 @@ def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: 
     by_file = {u.file: u for u in units}
     lib = output / "lib"
     module = module_of(str(source), str(root))
+    if module.split(".")[0] in RESERVED:
+        # Lean searches the built package first, so a directory there hides this module.
+        raise ValueError(f"{source}: module {module} has the name of a package or toolchain root; rename the file")
     error = compile_unit(str(source), str(root), lib / (module.replace(".", "/") + ".olean"), [lib, lean_path],
                          output / "compile.log", native=native_code(closure_lake(by_file[copied[0]], by_file)))
     if error:

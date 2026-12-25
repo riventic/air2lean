@@ -466,19 +466,29 @@ class ReplayTests(unittest.TestCase):
             self.assertEqual(sorted(compiled), sorted(by_file))
 
         try:
-            for stage, work in (('AIR2LEAN_REPLAY_JOBS', replay), ('AIR2LEAN_UNIVERSE_JOBS', compile_all)):
+            for stage, work, per in (('AIR2LEAN_REPLAY_JOBS', replay, assumptions.REPLAY_MIB),
+                                     ('AIR2LEAN_UNIVERSE_JOBS', compile_all, universe.COMPILE_MIB)):
+                def count(jobs, mib=9 * per, work=work, stage=stage):
+                    return self.worker_counts({stage: jobs, 'AIR2LEAN_MEM_MIB': str(mib)}, work)
+                enough = {'AIR2LEAN_MEM_MIB': str(9 * per)}
                 self.assertEqual(self.worker_counts({'AIR2LEAN_JOBS': '1'}, work), [1])
-                self.assertEqual(self.worker_counts({'AIR2LEAN_JOBS': '1', stage: '2'}, work), [2])
-                self.assertEqual(self.worker_counts({}, work), [min(4, os.cpu_count() or 1)])
-            # Replays also fit the guard's memory budget, REPLAY_MIB each, and at least one runs.
-            per = assumptions.REPLAY_MIB
-            self.assertEqual(self.worker_counts({'AIR2LEAN_REPLAY_JOBS': '4', 'AIR2LEAN_MEM_MIB': str(2 * per + 1)},
-                                                replay), [2])
-            self.assertEqual(self.worker_counts({'AIR2LEAN_REPLAY_JOBS': '4', 'AIR2LEAN_MEM_MIB': '100'}, replay), [1])
-            self.assertEqual(self.worker_counts({'AIR2LEAN_REPLAY_JOBS': '2', 'AIR2LEAN_MEM_MIB': str(9 * per)},
-                                                replay), [2])
+                self.assertEqual(self.worker_counts({'AIR2LEAN_JOBS': '1', stage: '2', **enough}, work), [2])
+                self.assertEqual(self.worker_counts(enough, work), [min(4, os.cpu_count() or 1)])
+                # The workers also fit the guard's memory budget, `per` each, and at least one runs.
+                self.assertEqual(count('4', 2 * per + 1), [2])
+                self.assertEqual(count('4', 100), [1])
+                self.assertEqual(count('2'), [2])
         finally:
             universe.compile_unit = original
+
+    def test_a_gate_refuses_a_module_that_a_package_directory_hides(self):
+        gated = sorted(universe.GATES)[0]
+        with tempfile.TemporaryDirectory() as temp:
+            source = Path(temp) / 'Proofs' / Path(gated).name
+            source.parent.mkdir()
+            source.write_bytes((ROOT / gated).read_bytes())
+            with self.assertRaisesRegex(ValueError, 'package or toolchain root; rename the file'):
+                universe.gate(source, Path(temp), Path(temp), Path(temp) / 'out')
 
     def test_a_second_gate_run_does_not_reuse_the_first_runs_replay(self):
         # A run's cache is a fresh file in the run's temporary directory; without one nothing is cached.
