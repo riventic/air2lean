@@ -63,5 +63,29 @@ theorem free_at (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac) (bs : Array B
   rw [Budget_free.eq_def]
   fsym [CAllocSpec.free h]
 
+/-! ## The contract -/
+
+/-- **`Budget` meets the allocator contract over every child that meets it.** -/
+theorem cAllocSpec : CAllocSpec vt ctx (specInv CI ctx L γ) :=
+  .holding_of
+    (fun len k ra φ h1 h2 h3 => CTriple.tally_any (fun c => alloc_at CI h ctx L γ c len k ra φ h1 h2 h3)
+      fun _ r _ => by cases r <;> exact sep_mono_left fun _ => sep_mono_left fun _ => tallyInvAt.any)
+    (fun s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6 =>
+      CTriple.tally_any (fun c => resize_at CI h ctx L γ c s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6)
+        fun _ r _ => by cases r <;> exact sep_mono_left fun _ => sep_mono_left fun _ => tallyInvAt.any)
+    (fun s k n ra φ bs h1 h2 h3 h4 h5 =>
+      CTriple.tally_any (fun c => remap_at CI h ctx L γ c s k n ra φ bs h1 h2 h3 h4 h5)
+        fun _ r _ => by cases r <;> exact sep_mono_left fun _ => sep_mono_left fun _ => tallyInvAt.any)
+    (fun s k ra φ bs h1 h2 h3 => CTriple.tally_any (fun c => free_at CI h ctx L γ c s k ra φ bs h1 h2 h3)
+      fun _ _ _ => sep_mono_left fun _ => sep_mono_left fun _ => sep_mono_left fun _ => tallyInvAt.any)
+
+/-- The same through `Budget`'s vtable, so a `Budget` can be the child of another one. -/
+theorem cAllocSpec_dispatch : CAllocSpec (CVTable.dispatch tables fns) ctx (specInv CI ctx L γ) :=
+  .dispatch (impl := vt) selects (cAllocSpec CI h ctx L γ)
+
+/-- **`FAllocSpec`**: the entries read in one thread, at every depth. -/
+theorem fallocSpec (fuel : Nat) : FAllocSpec FLogic.partial (vt.solo fuel) ctx (specInv CI ctx L γ) :=
+  (cAllocSpec CI h ctx L γ).solo fuel
+
 end Entries
 end AllocBudget

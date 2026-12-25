@@ -222,16 +222,16 @@ theorem tallyInvAt.any {P : Nat → Prop} {r : Res} (h : (tallyInvAt hdr limit C
   have ⟨u, h⟩ := h
   ⟨u, sep_mono_left (fun _ x => ⟨⟨trivial, x.1.2⟩, x.2⟩) h⟩
 
-/-- **An entry that moves the count exactly keeps the invariant**: its triple from every count `c` to a count
-that `P c r` says is its triple over the invariant. -/
-theorem CTriple.tally_any {Tgt α : Type} {x : ConcM Tgt α} {R : FAssn} {Q : α → FAssn} {P : Nat → α → Nat → Prop}
-    (h : ∀ c, CTriple ((tallyInvAt hdr limit CI γ (· = c)).own ⋆ R) x
-      (fun r => (tallyInvAt hdr limit CI γ (P c r)).own ⋆ Q r)) :
-    CTriple ((tallyInv hdr limit CI γ).own ⋆ R) x (fun r => (tallyInv hdr limit CI γ).own ⋆ Q r) := by
-  refine CTriple.pre (P := FAssn.ex fun c => (tallyInvAt hdr limit CI γ (· = c)).own ⋆ R)
-    (CTriple.ex fun c => (h c).post fun _ _ => sep_mono_left fun _ => tallyInvAt.any) fun _ hp => ?_
-  obtain ⟨u, hp⟩ := sep_ex.mp hp
-  exact ⟨u.toNat, sep_mono_left (fun _ x => ⟨u, sep_mono_left (fun _ y => ⟨⟨rfl, y.1.2⟩, y.2⟩) x⟩) hp⟩
+/-- **An entry's triple at every count is its triple over the invariant**, when each count it leaves is one
+(`M` is what the entry needs of the program, `FAllocInv.holding`). -/
+theorem CTriple.tally_any {Tgt α : Type} {x : ConcM Tgt α} {R M : FAssn} {Q' : Nat → α → FAssn} {Q : α → FAssn}
+    (h : ∀ c, CTriple (((tallyInvAt hdr limit CI γ (· = c)).own ⋆ R) ⋆ M) x (Q' c))
+    (hQ : ∀ c a r, Q' c a r → Q a r) : CTriple (((tallyInv hdr limit CI γ).own ⋆ R) ⋆ M) x Q := by
+  refine CTriple.pre (P := FAssn.ex fun c => ((tallyInvAt hdr limit CI γ (· = c)).own ⋆ R) ⋆ M)
+    (CTriple.ex fun c => (h c).post (hQ c)) fun _ hp => ?_
+  obtain ⟨u, hp⟩ := sep_ex.mp (sep_mono_left (fun _ => sep_ex.mp) hp)
+  exact ⟨u.toNat, sep_mono_left (fun _ => sep_mono_left
+    fun _ x => ⟨u, sep_mono_left (fun _ y => ⟨⟨rfl, y.1.2⟩, y.2⟩) x⟩) hp⟩
 
 end Exact
 
