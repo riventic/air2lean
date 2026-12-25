@@ -7136,7 +7136,9 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
       let gn ← sn.mvarId.withContext (closeEntail sn.mvarId sizes)
       return gp ++ gn
   let h0 ← IO.getNumHeartbeats
-  let restoreArith ← (← caches).saveArith
+  let cs ← caches
+  let restoreArith ← cs.saveArith
+  let wanted₀ ← cs.wanted.get
   let left ← closeEntail' g sizes false
   trace[fsym.prof] "entail {((← IO.getNumHeartbeats) - h0) / 1000}"
   if left.isEmpty then return []
@@ -7153,7 +7155,6 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
     noteLocal x
     return left
   let unplanned ← left.anyM isUnplanned
-  let cs ← caches
   let restore1 ← cs.saveWalk
   let wanted ← cs.wanted.get
   let notes ← cs.planNotes.get
@@ -7164,7 +7165,10 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
   -- (kept only where it gets further: every case has a plan, and no fact is left unless the whole
   -- goal had no plan)
   if let some left' := split? then
-    if left'.isEmpty || unplanned then return left'
+    if left'.isEmpty || unplanned then
+      -- (no atom is missed: those of the failed plans, which may name a case's locals, are dropped)
+      cs.wanted.set wanted₀
+      return left'
   s1.restore; restore1
   cs.wanted.set wanted
   cs.planNotes.set notes

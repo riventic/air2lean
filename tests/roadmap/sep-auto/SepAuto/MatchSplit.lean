@@ -19,6 +19,9 @@ The split is kept only if it gets the whole plan through: a goal that is false i
 namespace SepAuto.MatchSplit
 open Zig Zig.FAssn Zig.Auto
 
+-- (the variables of a rejected statement are used in its proof only)
+set_option linter.unusedVariables false
+
 inductive Ex where
   | at (n : Nat)
   | done
@@ -62,6 +65,17 @@ example (p : Ptr) (c : MemM (Ex × Nat))
         | .other => ⟪False⟫ := by
       fsym [h]
   trivial
+
+/-- A fact that `fsym` does not know is left, in its case, with the case's hypotheses. -/
+theorem exit_fact_left (p : Ptr) (A : Nat → Prop) (hA : ∀ n, n < 3 → A n) (c : MemM (Ex × Nat))
+    (h : FTotalTriple emp c fun r =>
+      (match r.1 with | .at n => ⟪n < 3⟫ | .done => ⟪True⟫ | .other => ⟪False⟫) ⋆ word p 0) :
+    FTotalTriple emp c fun r => match r.1 with
+      | .at n => ⟪A n⟫ ⋆ word p 0
+      | .done => word p 0
+      | .other => ⟪False⟫ := by
+  fsym [h]
+  exact hA _ (by assumption)
 
 /-- The value returned is not the pair: only the state is by cases on it. -/
 theorem exit_dropped (p : Ptr) (c : MemM (Ex × Nat))
