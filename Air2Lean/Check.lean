@@ -3325,57 +3325,6 @@ private def fieldBases (f : Func) (id : TyId) : Option (Array (TyId × Nat)) := 
   if offsets.size != children.size then none
   else some (children.zipIdx.map fun (child, k) => (child, offsets[k]!))
 
-/-- Clipped overlap queries use a shared work budget. `none` means that the
-layout or budget cannot establish absence of symbolic bytes, so callers fail closed. -/
-private partial def errorFreeGlobalRange (f : Func) (root off width fuel : Nat) :
-    Option (Nat × Bool) := do
-  if fuel == 0 then none
-  let mut remaining := fuel - 1
-  let (size, _) ← (modelLayout f.types f.layouts root f.errorSetBits).toOption
-  if off > size || width > size - off then return (remaining, false)
-  if width == 0 || !hasErrorStorage f.types root then return (remaining, true)
-  -- The range is error-free in each of `members` (type, offset) that it overlaps.
-  let within (members : Array (TyId × Nat)) : Option (Nat × Bool) := do
-    let mut remaining := remaining
-    if members.size > remaining then none
-    for (child, base) in members do
-      let (childSize, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-      let lo := Nat.max off base
-      let hi := Nat.min (off + width) (base + childSize)
-      if lo < hi then
-        let (next, safe) ← errorFreeGlobalRange f child (lo - base) (hi - lo) remaining
-        remaining := next
-        if !safe then return (remaining, false)
-    return (remaining, true)
-  match ← f.types[root]? with
-  | .errorSet _ => return (remaining, false)
-  | .optional child => within #[(child, 0)]
-  | .errorUnion _ payload =>
-    let (size, align) ← (modelLayout f.types f.layouts payload f.errorSetBits).toOption
-    let (code, base) := Zig.errUnionOffsetsW f.errorSetBits size align
-    if off < code + Zig.errCodeSize f.errorSetBits && code < off + width then return (remaining, false)
-    within #[(payload, base)]
-  | .array len child sentinel =>
-    let (stride, _) ← (modelLayout f.types f.layouts child f.errorSetBits).toOption
-    if stride == 0 then return (remaining, true)
-    let first := off / stride
-    let last := (off + width - 1) / stride
-    if last ≥ len + (if sentinel then 1 else 0) || last - first + 1 > remaining then none
-    for k in List.range (last - first + 1) do
-      let (next, safe) ← errorFreeGlobalRange f child
-        (Nat.max off ((first + k) * stride) - (first + k) * stride)
-        (Nat.min (off + width) ((first + k + 1) * stride) - Nat.max off ((first + k) * stride)) remaining
-      remaining := next
-      if !safe then return (remaining, false)
-    return (remaining, true)
-  | .struct .. | .tuple _ => within (← fieldBases f root)
-  -- Any member of a union can be active: every member that the range overlaps must be
-  -- error-free (`unionMemberBases`). The tag is an enum integer.
-  | ty@(.union ..) => within (← unionMemberBases f ty)
-  -- Other opaque aggregate projections are not reconstructed from a folded address. An
-  -- identical typed root still works below.
-  | _ => return (remaining, false)
-
 /-- A symbolic alias must name a complete, structurally matching subobject. This
 keeps typed E/aggregate roots and numeric error-union payloads distinct from raw codes. -/
 private partial def matchingGlobalSubobject (f : Func) (root off target fuel : Nat) :
@@ -3541,30 +3490,27 @@ private def checkGlobalAliasAt (f : Func) (pty g off : Nat) : Except String Unit
     throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
   -- An opaque pointer views no bytes; a recovered pointer is checked at its cast.
   if opaqueTy f.types child then return
-  let backingErrors := hasErrorStorage f.types global.ty
   -- The pointee's capability, as for a pointer cast (`castErrorCapability`: sharing, cycles
   -- and opaque or function pointer fields add nothing).
   let some capability := castErrorCapability f.types child
     | throw s!"{f.name}: global alias has unresolved or cyclic symbolic storage provenance"
-  if !backingErrors && !capability then return
+  -- A pointee without errors may view any bytes, also those of an error (the code of an error
+  -- union): it reads an error's name as `.unspecified`, never as a number, and a success code as
+  -- the 0 that native code stores (`intOfBytes_symbolic`, `ZigLean/Mem/ForeignBytes.lean`).
+  if !capability then return
   checkMemTy f.name f.types f.layouts 0 global.ty f.errorSetBits
   checkMemTy f.name f.types f.layouts 0 child f.errorSetBits
   let (size, _) ← (modelLayout f.types f.layouts child f.errorSetBits).mapError fun e => s!"{f.name}: {e}"
   let pointerLayout := globalAliasPointerLayout f pty
-  let width := if pointerLayout.hostSize == 0 then size
-    else (extHostSize? f.dialect f.layouts pty).getD pointerLayout.hostSize
   let (globalSize, _) ← (modelLayout f.types f.layouts global.ty f.errorSetBits).mapError fun e => s!"{f.name}: {e}"
   -- A many-item, C or slice pointer one past the end of the global has no item.
   if kind != "one" && off == globalSize then return
-  if off > globalSize || width > globalSize - off then
+  if off > globalSize || size > globalSize - off then
     throw s!"{f.name}: global alias subobject exceeds its backing storage"
-  if capability && pointerLayout.hostSize != 0 then
+  if pointerLayout.hostSize != 0 then
     throw s!"{f.name}: a bit-pointer view of symbolic error storage is outside the finite error-storage fragment"
-  let allowed := if capability then
-      (matchingGlobalSubobject f global.ty off child 1024).map (·.2)
-    else (errorFreeGlobalRange f global.ty off width 1024).map (·.2)
-  unless allowed == some true do
-    throw s!"{f.name}: global pointer alias overlaps symbolic error bytes or has an unresolved subobject/layout; finalized error ordinals are outside the finite error-storage fragment"
+  unless (matchingGlobalSubobject f global.ty off child 1024).map (·.2) == some true do
+    throw s!"{f.name}: a global pointer alias with error storage has no matching or an unresolved subobject/layout; finalized error ordinals are outside the finite error-storage fragment"
 
 private partial def checkGlobalAliasConstants (f : Func) (v : Val) (fuel : Nat := 256) : Except String Unit := do
   if fuel == 0 then throw s!"{f.name}: global alias constant traversal exceeds 256 levels"
