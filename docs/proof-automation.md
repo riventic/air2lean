@@ -691,6 +691,9 @@ program: the statement it makes is a goal of the same judgment.
   which is the walk without joins; only the marks and the comparison were spent.
 * The paths prove the joined goal's hypotheses with their own values, which the kernel checks. A goal
   that the walk leaves names no mark.
+* A branch whose fact refutes all cases but one opens that case: its facts are hypotheses again
+  (`prunePaths`). `trace.fsym.join` prints each join, the paths that do not join with the reason, and each
+  step taken by cases.
 
 Regression: `tests/roadmap/sep-auto/SepAuto/Joins.lean`.
 

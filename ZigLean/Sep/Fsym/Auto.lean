@@ -65,6 +65,7 @@ open Lean Meta Elab Tactic
 initialize registerTraceClass `fsym
 initialize registerTraceClass `fsym.arith
 initialize registerTraceClass `fsym.prof
+initialize registerTraceClass `fsym.join
 initialize registerTraceClass `fsym.total
 
 /-! ## Expressions -/
@@ -10330,14 +10331,14 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
           let want ← instantiateMVars (← v.path.goal.getType)
           unless ← withReducibleAndInstances (withNewMCtxDepth (isDefEq ty
               (mkAppN want.getAppFn (want.getAppArgs.set! 2 P')))) do
-            trace[fsym] "join: the goal of path {i} is not an instance of{indentExpr stmt}"
+            trace[fsym.join] "join: the goal of path {i} is not an instance of{indentExpr stmt}"
             return none
           return some (v, args, P', ← acEq v.P P')
         | s.restore; return none
       paths := paths.push r
     return some { stmt, paths, binders := ys.size + facts.size + (if known?.isSome then 1 else 0) }
   catch ex =>
-    trace[fsym] "join: {ex.toMessageData}"
+    trace[fsym.join] "join: {ex.toMessageData}"
     s.restore; return none
 where
   /-- The case `i` of the `k + 1` cases of a disjunction nested to the right. -/
@@ -10364,7 +10365,7 @@ def joinGroups (outer : LocalContext) (xs : Array Expr) (vs : Array PathView) : 
         discard <| joinTerm #[w, v] outer #[w.c, v.c]
         discard <| joinTerm #[w, v] outer #[w.Q, v.Q]
       if ← (try discard <| same.run { lctx := outer, memo := joinMemo xs #[w, v] }; pure true catch ex => do
-          trace[fsym] "join: the programs of two paths differ: {ex.toMessageData}"; pure false) then
+          trace[fsym.join] "join: the programs of two paths differ: {ex.toMessageData}"; pure false) then
         found := some i; break
     groups := match found with
       | some i => groups.modify i (·.push v)
@@ -10434,7 +10435,7 @@ partial def byPaths (m : MVarId) (depth : Nat := 2) : TacticM Bool := m.withCont
           if ← arith m (quick := depth < 2) then return true
           if depth ≤ 1 then return false
           byPaths m (depth - 1)
-      catch ex => trace[fsym] "paths: {ex.toMessageData}"; pure false
+      catch ex => trace[fsym.join] "paths: {ex.toMessageData}"; pure false
     cs.substs.set substs
     if ok then return true
     s.restore
@@ -10572,15 +10573,17 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         if let some J ← joinGoal? outer insts xs group then
           let k ← withLCtx outer insts (mkFreshExprSyntheticOpaqueMVar J.stmt)
           let (_, k') ← k.mvarId!.introNP J.binders
-          trace[fsym] "join {id}: {group.size} paths of {paths.size}{indentD (← ppGoal k')}"
+          trace[fsym.join] "join {id}: {group.size} paths of {paths.size} at {(← IO.getNumHeartbeats) / 1000}{indentD (← ppGoal k')}"
           joined := joined.push (J, stmts.size)
           stmts := stmts.push (J.stmt, k.mvarId!)
           let p := group[0]!.path
           todo := todo.push (k', { p with substs, fuel := group.foldl (init := p.fuel) fun n v => Nat.min n v.path.fuel })
           continue
-        trace[fsym] "join {id}: {group.size} paths have no common state"
+        trace[fsym.join] "join {id}: {group.size} paths have no common state"
     for v in group do todo := todo.push (v.path.goal, v.path)
   if groups.isEmpty then todo := paths.map fun p => (p.goal, p)
+  if paths.size ≥ 2 then
+    trace[fsym.join] "join {id}: {paths.size} paths, walks: {todo.size}"
   -- `Φ xs := S₁ ∧ … ∧ True`, and its proof
   let tru := mkConst ``True
   let φ := stmts.foldr (fun (S, _) r => mkAnd S r) tru
@@ -10763,7 +10766,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let stuckAll ← IO.mkRef false
     let gs ← joinWalk g user extra fuel fun g => do
       let gs ← openPaths g h
-      trace[fsym] "the step in {gs.length} cases of the joined paths"
+      trace[fsym.join] "the step in {gs.length} cases of the joined paths:{indentExpr (← view g).2.2.2.2.1}"
       let n ← IO.mkRef 0
       let r ← eachBranch gs id fun g => do
         if gs.length ≤ 1 then return ← walk g user extra (fuel - 1)
