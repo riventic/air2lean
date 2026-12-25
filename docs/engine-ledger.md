@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 266 rows, 43 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 267 rows, 44 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -67,6 +67,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
+| [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) | C14 lane c14-timed-client (2026-12-25) | - | Closes when `once` has its theorem for every schedule through `EventTimedImpl`; then `OnceGap.lean` is deleted. |
 
 ## Closed rows
 
@@ -3077,3 +3078,14 @@ Historical note: DONE (branch claude/refuted-candidate). `solveSides` (ZigLean/S
 Request: `solveSides` keeps the first candidate's leftover goal when every provider candidate of a side goal leaves an arithmetic one. When the facts refute that goal, the contract counts as refuted (`refutedSide`) and the callee is unfolded, before `moreFacts` adds the atoms' facts with which a later candidate closes. Seen in the arena's `alloc`: `alignedIndex_spec` needs `Reaches b m P` with `p.off + i ≤ m`; the candidate from `Live.wpts` of the node's size word gives `24 + i ≤ 16`, the one from `Reaches.bumps` holds only with the head's facts. The unfolded alignment term then stays in the context and each later side goal costs 20k to 180k heartbeats. Reproducer: replace `alignedIndex_head` by `alignedIndex_spec` in the `first` walk of `loop31_ct`. Wanted: try the next candidate when the leftover is refuted, and add the facts before a contract is given up.
 
 Deletion plan: Deleted: `alignedIndex_head` (AllocInv.lean).
+
+<a id="row-event-without-lock"></a>
+### #event-without-lock An event has no contract for a program without a lock (`FLock` needs a word in memory)
+
+Status: **open**. Requester: C14 lane c14-timed-client (2026-12-25).
+
+Progress: Recorded with a kernel-checked obstruction: `EventTimed.OnceGap.once_no_protocol` (`tests/roadmap/event-timed/EventTimed/OnceGap.lean`). The rules of `EventImpl` and `EventTimedImpl` are for a protocol with `FLock.Fits (E.prim L) P U ok`, whose invariant has the lock's word: a live block with 4 bytes apart from the event's (`LockWord.BlkOk`, `FPrim.Apart`). The `Box` of `once` (`event_timed.zig`: a task sets an event, `main` waits with a timeout) is the event's 4 bytes and the only block at the spawn, so no protocol holds there and no rule applies. `WaitGroupImpl` asks for the same `FLock`. Nothing is built around it: `once` has runs and no theorem for every schedule.
+
+Request: A lock that is only the threads' places and parts, for a program whose threads share an event, a wait group or futex words and no mutex. Proposal: admit the contended value `c = 0` in `LockWord` for a lock without a word. Then `LockWord.Bytes bs w` is `w = 0` (so `WInv.word` says that nobody holds the lock), `BlkOk` does not ask for the 4 bytes, `In`, `Hits` and `Loc` are empty and `FLock.wordR` is `rnil`. The invariant for `c` in 1, 2, 3 stays as it is. The text of `MutexImpl`, `CondImpl`, `EventImpl` and `EventTimedImpl` stays too: `lock`'s rules ask for `L.c = c` of the implementation, which is never 0. This changes the invariant's definition in `ZigLean/Sep/Sync/LockWord.lean` and `Lock.lean` and the proofs that open it (about 85 uses of `c_ok`, 300 of `wordR`), so it needs a decision on the framework. Rejected: a mutex added to the client (it proves another program); a dead or missing block for the word without the change of the word's own facts (`WInv.stepIn` needs the word's cells in the frame); the event's contract over a base without a lock (it restates every rule of `Event.lean`).
+
+Deletion plan: Closes when `once` has its theorem for every schedule through `EventTimedImpl`; then `OnceGap.lean` is deleted.

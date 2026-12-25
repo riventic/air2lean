@@ -34,6 +34,10 @@ event.
 
 - `Runs.lean`: kernel-computed runs: the wait returns; it times out with the event not set; it times out
   although the event is set right after; the two panics above; the timer does not read the wall clock.
+- `OnceGap.lean`: why `once` has no theorem for every schedule. The contract's rules are for a protocol
+  with a lock, and a lock is a word in memory next to the event. `once` has only the event's word, so no
+  such protocol holds there (engine ledger #event-without-lock). The runs give the results 0, 2 and 3; that
+  1 never comes is not proved. It would say that a wait returned with the event not set.
 - `Neg.lean`: "after `error.Timeout` nobody set the event" and "the wait never times out" have no proof.
 - `mutations.py`: `waitUntilSet` without the check of its last read; `Thread.Futex.timedWait` that returns
   when no time is left; `Timer.read` with the subtraction swapped. For macOS: `DarwinImpl.wait` that

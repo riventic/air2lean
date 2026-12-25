@@ -2804,6 +2804,16 @@
    "request": "`solveSides` keeps the first candidate's leftover goal when every provider candidate of a side goal leaves an arithmetic one. When the facts refute that goal, the contract counts as refuted (`refutedSide`) and the callee is unfolded, before `moreFacts` adds the atoms' facts with which a later candidate closes. Seen in the arena's `alloc`: `alignedIndex_spec` needs `Reaches b m P` with `p.off + i ≤ m`; the candidate from `Live.wpts` of the node's size word gives `24 + i ≤ 16`, the one from `Reaches.bumps` holds only with the head's facts. The unfolded alignment term then stays in the context and each later side goal costs 20k to 180k heartbeats. Reproducer: replace `alignedIndex_head` by `alignedIndex_spec` in the `first` walk of `loop31_ct`. Wanted: try the next candidate when the leftover is refuted, and add the facts before a contract is given up.",
    "workaround_sites": [],
    "deletion_plan": "Deleted: `alignedIndex_head` (AllocInv.lean)."
+  },
+  {
+   "id": "event-without-lock",
+   "title": "An event has no contract for a program without a lock (`FLock` needs a word in memory)",
+   "status": "open",
+   "requester": "C14 lane c14-timed-client (2026-12-25)",
+   "progress": "Recorded with a kernel-checked obstruction: `EventTimed.OnceGap.once_no_protocol` (`tests/roadmap/event-timed/EventTimed/OnceGap.lean`). The rules of `EventImpl` and `EventTimedImpl` are for a protocol with `FLock.Fits (E.prim L) P U ok`, whose invariant has the lock's word: a live block with 4 bytes apart from the event's (`LockWord.BlkOk`, `FPrim.Apart`). The `Box` of `once` (`event_timed.zig`: a task sets an event, `main` waits with a timeout) is the event's 4 bytes and the only block at the spawn, so no protocol holds there and no rule applies. `WaitGroupImpl` asks for the same `FLock`. Nothing is built around it: `once` has runs and no theorem for every schedule.",
+   "request": "A lock that is only the threads' places and parts, for a program whose threads share an event, a wait group or futex words and no mutex. Proposal: admit the contended value `c = 0` in `LockWord` for a lock without a word. Then `LockWord.Bytes bs w` is `w = 0` (so `WInv.word` says that nobody holds the lock), `BlkOk` does not ask for the 4 bytes, `In`, `Hits` and `Loc` are empty and `FLock.wordR` is `rnil`. The invariant for `c` in 1, 2, 3 stays as it is. The text of `MutexImpl`, `CondImpl`, `EventImpl` and `EventTimedImpl` stays too: `lock`'s rules ask for `L.c = c` of the implementation, which is never 0. This changes the invariant's definition in `ZigLean/Sep/Sync/LockWord.lean` and `Lock.lean` and the proofs that open it (about 85 uses of `c_ok`, 300 of `wordR`), so it needs a decision on the framework. Rejected: a mutex added to the client (it proves another program); a dead or missing block for the word without the change of the word's own facts (`WInv.stepIn` needs the word's cells in the frame); the event's contract over a base without a lock (it restates every rule of `Event.lean`).",
+   "workaround_sites": [],
+   "deletion_plan": "Closes when `once` has its theorem for every schedule through `EventTimedImpl`; then `OnceGap.lean` is deleted."
   }
  ],
  "mechanisms": [

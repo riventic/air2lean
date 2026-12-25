@@ -2,7 +2,8 @@
 # C14: `Thread.ResetEvent.timedWait` and `std.time.Timer` of the older std (README.md).
 #   check.sh   0.15.2, 0.14.1, x86_64-linux and aarch64-macos: std's event with `timedWait` in the
 #              translation of event_timed.zig meets its contract under the hypothesis on the clock
-#              (Spec.lean), and the runs hold (Runs.lean).
+#              (Spec.lean), the runs hold (Runs.lean), and no protocol of the contract holds in
+#              `once`, which has no lock (OnceGap.lean).
 #              0.15.2: the claims beyond the contract fail (Neg.lean), and so does each mutant, in the
 #              proof and in a run (mutations.py); the retained EventTimed/Gen.lean is the x86_64-linux
 #              translation. Standard axioms only. Needs a built translator; builds what the Lean
@@ -107,7 +108,7 @@ LEAN
     echo 'end EventTimed.Spec'
   } > "$root/EventTimed/Base.lean"
   build Gen; build Base
-  proofs Spec Runs
+  proofs Spec Runs OnceGap
   # Base is made here, so Spec is no module of the fixture's library: its audit (axioms, sorry, kernel
   # replay) runs here, under a root that gives it another package than the modules of $root that it
   # imports.
