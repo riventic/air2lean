@@ -40,15 +40,6 @@ theorem alignedIndex_spec {P : FAssn} {b : BlockId} {A l k₀ m : Nat} (p : Ptr)
   unfold heap_ArenaAllocator_alignedIndex
   fsym [FTTotalTriple.ptrAddr_of hb ha]
 
-/-- `alignedIndex` in the head of the used nodes (`bumps`), whose region names the block and its end. -/
-theorem alignedIndex_head {V : Type} {L : BumpLayout V} {t : STag} {v : V} {vs : List V} {γ e ei l k₀ : Nat} {P : FAssn}
-    {b : BlockId} (p : Ptr) (i : BitVec 64) (k : Nat) (hw : Within (bumps L t (v :: vs) γ e ei) P) (ha : Active t P)
-    (hk : k < 64) (hb : p.block = some b) (hpb : (L.buf v).ptr.block = some b) (hpo : p.off = (L.buf v).ptr.off)
-    (hl : Live b l k₀ P) (h0 : 0 ≤ p.off) (hi : i.toNat ≤ (L.buf v).cap) :
-    FTTotalTriple P (heap_ArenaAllocator_alignedIndex p i ⟨BitVec.ofNat 6 k⟩)
-      (fun r => ⟪i.toNat ≤ r.toNat ∧ r.toNat < i.toNat + 2 ^ k ∧ ((L.buf v).A + p.off.toNat + r.toNat) % 2 ^ k = 0⟫ ⋆ P) :=
-  alignedIndex_spec p i k hk hb h0 ((AddrOf.bumps hpb).of_within hw) hl (Reaches.bumps hw hpb ha) (by rw [hpo]; omega)
-
 /-- The body of a function cut at a bind of its locals. -/
 theorem cut {σ α β : Type} {P : FAssn} {x : CM Tgt σ α} {f : α → CM Tgt σ β} {s : σ} {S : β × σ → FAssn}
     (Q : α × σ → FAssn) (hx : CTriple P (x.run s) Q) (hf : ∀ r, CTriple (Q r) ((f r.1).run r.2) S) :

@@ -4167,6 +4167,22 @@
         {
           "path": "tests/roadmap/env-boundaries/test_env_boundaries.py",
           "anchor": "def test_premise_mapping_is_required"
+        },
+        {
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Neg.lean",
+          "anchor": "theorem any_nonneg"
+        },
+        {
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Neg.lean",
+          "anchor": "theorem wall_ordered"
+        },
+        {
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
+          "anchor": "theorem wall_no_clock"
+        },
+        {
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
+          "anchor": "theorem cpu_no_clock"
         }
       ],
       "mutants": [
@@ -4184,7 +4200,14 @@
         {"name": "read-wouldblock-renamed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
         {"name": "writer-flush-error-swallowed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
         {"name": "writer-flush-wrong-entry", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
-        {"name": "write-all-advances-one-byte", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"}
+        {"name": "write-all-advances-one-byte", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
+        {"name": "awake-reads-wall-clock", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
+        {"name": "nanoseconds-dropped", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
+        {"name": "nanoseconds-past-a-second", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
+        {"name": "duration-reversed", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
+        {"name": "until-now-reads-wall-clock", "path": "tests/roadmap/io-clock/mutations.py", "category": "forwarding"},
+        {"name": "now-wrong-entry", "path": "tests/roadmap/io-clock/mutations.py", "category": "other"},
+        {"name": "timespec-not-normalized", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"}
       ],
       "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdIo.lean), each rejected in the theorems of the changed fact."
     },
@@ -6422,6 +6445,21 @@
           "name": "copy-volatile-forwarded",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "forwarding"
+        },
+        {
+          "name": "copy-slice-stricter-align",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "item-read-slice-stricter-align",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-ptr-stricter-align",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
         },
         {
           "name": "item-read-past-write",

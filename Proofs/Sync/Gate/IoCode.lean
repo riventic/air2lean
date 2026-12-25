@@ -288,7 +288,7 @@ theorem waiter_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rK : Res} (hp : rK.
     (fitsL (Lo := K.lo b) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .wl }),
     (fitsL (Lo := K.lo b) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rK r { ph := .cnt }),
     U_cntStore (Lo := K.lo b), U_holdStep (Lo := K.lo b), nOf_cnt,
-    wp_unlockK (Lo := K.lo b) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ (K.givesM b) ht,
+    wp_unlockK (Lo := K.lo b) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ (K.givesM b) ht hp,
     K.wk_stop, cntOf, K.wfin_ret, loopInv, loopPost]
 
 /-- **The spawn targets**: a target the protocol admits is a waiter's on the `Gate`, so
@@ -325,7 +325,7 @@ theorem open_wp (G : ThreadId → Gh) (m : Mem) (d : Nat) {rM : Res} (hp : rM.Pl
     wp_lockM (Lo := K.lo b) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ (K.givesM b) hp,
     (fitsL (Lo := K.lo b) (kidOf := K.kidOf)).wp_hold (g' := fun r => gH rM r { ph := .opn }),
     U_openStore (Lo := K.lo b),
-    wp_unlockM (Lo := K.lo b) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ (K.givesM b),
+    wp_unlockM (Lo := K.lo b) (kidOf := K.kidOf) K.M K.hM rfl ⟨⟩ (K.givesM b) hp,
     wp_broadcast (Lo := K.lo b) (kidOf := K.kidOf) K.C rfl ⟨⟩ (K.givesC b) hp, K.ofin_ret]
 
 /-- **`main`**, from the start memory `m₀` of a translation with the globals `gs`, which hold the

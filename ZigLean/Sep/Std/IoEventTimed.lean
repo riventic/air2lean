@@ -115,7 +115,10 @@ theorem pass_wp {expires : Prop} {J : Bool → Prop} {C : FAssn} {to dl : T}
     (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (t : ThreadId) (g : γ)
     (hgx : E.ph g = .out) (hgo : L.ph g = .out) {rF : Res} (hplain : rF.Plain) (D : Nat)
     (hOt : ∀ ⦃G m⦄, P.inv G m → ∀ p e n, tw to io p e n m = w ⟨⟩ p e n m)
-    (hlive : ¬ expires → E.SleepLive L P t g) (s : K.τ) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hlive : ¬ expires → E.SleepLive L P t g)
+    (hrdy : ∀ G₁ m₁ rR, C rR → FHeap.Disjoint rR.heap rF.heap → E.ph (G₁ t) = .w1 →
+      L.part (G₁ t) = rsum rR rF → m₁.current = t → P.inv G₁ m₁ → F.Ready t (rsum rR rF) m₁)
+    (s : K.τ) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (h : tInv P L E C rF t g D G m d) :
     P.WP t ((K.pass to dl E.W.ptr io).run s) (fun r G' m' d' =>
       (J false ∧ r.1 = K.xrep ∧ d' < d ∧ tInv P L E C rF t g D G' m' d') ∨
@@ -127,10 +130,13 @@ theorem pass_wp {expires : Prop} {J : Bool → Prop} {C : FAssn} {to dl : T}
     (hE.lph _ _).trans ((L.ph_setPart _ _).trans hgo)
   have hpt : ∀ r, L.part (E.set (L.setPart g r) .w1) = r := fun r =>
     (hE.lpart _ _).trans (L.part_setPart _ _)
+  have hr₀ : F.Ready t (rsum rR rF) m :=
+    hrdy _ m rR hC hdis (by rw [upd_self, E.ph_set]) (by rw [upd_self, hpt]) hc hi
   rw [pass, StateT.run_bind]
   refine WP.bind (WP.callC (FEvent.wp_waitCancel hFc hE (by rw [IoFutexImpl.bits32, K.bits1]; rfl)
     (fun _ _ h n => hOt h _ _ n) (E.ph_set _ _) (hgo' _) hc
-    (F.waitPre_plain t _ (by rw [hpt]; exact hplain.rsum_right _)) hi
+    (F.waitPre_plain t _ (by rw [hpt]; exact hplain.rsum_right _))
+    (by rw [hpt]; exact hr₀) hi
     (fun h => (hlive h).moved (.place .w1 (.part _ .refl))) fun d₁ hd₁ r G₁ m₁ hc₁ hi₁ hr => ?_))
   dsimp only
   rcases hr with rfl | ⟨rfl, hask⟩
@@ -177,6 +183,8 @@ def RestOk (F : IoFutexImpl Tgt) (Ok Fires Expired : T → Prop) (Ev clock : ι 
     P.cost = none → ∀ (t : ThreadId) (g : γ), E.ph g = .out → L.ph g = .out → ∀ (io : ι),
     P.Gives (Ev io) → ∀ (to : T), Ok to → ∀ (rF : Res), rF.Plain →
     (¬ Fires to → E.SleepLive L P t g) →
+    (∀ G₁ m₁ rR, clock io rR → FHeap.Disjoint rR.heap rF.heap → E.ph (G₁ t) = .w1 →
+      L.part (G₁ t) = rsum rR rF → m₁.current = t → P.inv G₁ m₁ → F.Ready t (rsum rR rF) m₁) →
     ∀ (D : Nat) (s : K.τ) (G : ThreadId → γ) (m : Mem) (d : Nat),
     tInv P L E (clock io) rF t g D G m d →
     P.WP t ((K.rest to E.W.ptr io).run s) (fun r G' m' d' =>
@@ -190,11 +198,11 @@ include hOt
 /-- 0.16.0's one pass: a wake-up that finds the event not set is a timeout, so `Expired` can say
 nothing. -/
 theorem once_ok (h : K.Once) (hx : ∀ to, Expired to) : K.RestOk F Ok Fires Expired Ev clock := by
-  intro γ L E P U ok hE hcost t g hgx hgo io hgv to _ rF hplain hlive D s G m d hw
+  intro γ L E P U ok hE hcost t g hgx hgo io hgv to _ rF hplain hlive hrdy D s G m d hw
   rw [h.1]
   refine WP.mono ?_ (K.pass_wp (J := (· = true)) (hFt.wait_wp to) io (by
       rw [h.2]; exact CTriple.ret' _ fun _ h => sep_lift.2 ⟨rfl, h⟩) hE hcost t g hgx hgo hplain D
-    (fun _ _ h => hOt io _ (hgv h) to) hlive s G m d hw)
+    (fun _ _ h => hOt io _ (hgv h) to) hlive hrdy s G m d hw)
   rintro r G' m' d' (⟨hf, -⟩ | ⟨x, hr, hd, hc, ho, hi⟩)
   · cases hf
   · exact ⟨x, hr, hd, hc, ho.imp_right (·.imp_right fun ⟨e, _⟩ => ⟨e, hx to⟩), hi⟩
@@ -207,7 +215,7 @@ theorem loops_ok {toDl : T → ι → ConcM Tgt T} {again : K.X → Bool} (h : K
     (hpast : ∀ io to dl, Dl to dl →
       CTriple (clock io) (K.past dl io) (fun b => ⟪b = true → Expired to⟫ ⋆ clock io)) :
     K.RestOk F Ok Fires Expired Ev clock := by
-  intro γ L E P U ok hE hcost t g hgx hgo io hgv to hto rF hplain hlive D s G m d hw
+  intro γ L E P U ok hE hcost t g hgx hgo io hgv to hto rF hplain hlive hrdy D s G m d hw
   obtain ⟨hD, hc, rR, hC, hdis, hi⟩ := hw
   have hgo' : ∀ r, L.ph (E.set (L.setPart g r) .w1) = .out := fun r =>
     (hE.lph _ _).trans ((L.ph_setPart _ _).trans hgo)
@@ -242,8 +250,8 @@ theorem loops_ok {toDl : T → ι → ConcM Tgt T} {again : K.X → Bool} (h : K
     (hE.wp_tick_unmetered hi hc (by rw [hgo']; decide)
       (by rw [hpt]; exact (hplain.rsum_right _).unmetered) fun m₀ hc hi => ⟨hc, hi⟩)))
   refine WP.mono ?_ (K.pass_wp (J := fun b => b = true → Expired to) (hFt.wait_wp to) io
-    (hpast io to dl hDl) hE hcost t g hgx hgo hplain D (fun _ _ h => hOt io _ (hgv h) to) hlive s G₀
-    m₀ d₀ ⟨by omega, hc, rR, hC, hdis, hi⟩)
+    (hpast io to dl hDl) hE hcost t g hgx hgo hplain D (fun _ _ h => hOt io _ (hgv h) to) hlive hrdy s
+    G₀ m₀ d₀ ⟨by omega, hc, rR, hC, hdis, hi⟩)
   rintro ⟨x', s'⟩ G' m' d' (⟨-, hr, hd', hw⟩ | ⟨x, hr, he⟩)
   · dsimp only at hr ⊢
     rw [hr, hrep]
@@ -263,11 +271,12 @@ def implOf {Ok Fires Expired : T → Prop} (F : IoFutexImpl Tgt) (D : EventImpl 
   toEventImpl := D
   waitTimeout := K.waitTimeout
   Pending := F.Pending
+  Ready := F.Ready
   timedEnv := Ev
   timedEnv_persistent := hEv
   clock := clock
   wait_timeout_wp_resource {γ L E P U ok} hE hcost p hp t g hgx hgo hwx io hgv to hto G m d rR rF hC
-      hplain hdis hpart hone hhb hlive hi := by
+      hplain hdis hpart hone hhb hlive hrdy hi := by
     subst hp
     obtain ⟨kP, kL, fin, hw, hkw, hks, hkm, hkr, hfin⟩ := K.timed_eq
     have hgr : L.setPart g (rsum rR rF) = g := by rw [← hpart, L.setPart_self]
@@ -283,7 +292,7 @@ def implOf {Ok Fires Expired : T → Prop} (F : IoFutexImpl Tgt) (D : EventImpl 
           (fun r G' m' d' => tPost F P L E (clock io) rF (Expired to) t g d r G' m' d') G' m' d')
           G₁ m₁ k := fun hi₁ => by
       rw [E.set_set] at hi₁
-      refine WP.mono ?_ (hrest hE hcost t g hgx hgo io hgv to hto rF hplain hlive d _ G₁ m₁ k
+      refine WP.mono ?_ (hrest hE hcost t g hgx hgo io hgv to hto rF hplain hlive hrdy d _ G₁ m₁ k
         ⟨by omega, hc₁, rR, hC, hdis, by rw [hgr]; exact hi₁⟩)
       rintro ⟨_, _⟩ G' m' d' ⟨x, rfl, he⟩
       dsimp only

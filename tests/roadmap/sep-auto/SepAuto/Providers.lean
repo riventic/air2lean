@@ -156,6 +156,83 @@ example (p q : Ptr) (v w : BitVec 64) (hoff : q.off = p.off + 8) : True := by
         (fun _ => up (pts p 8 v) ⋆ up (pts q 8 w)) := by fsym
   trivial
 
+/-! ## A candidate whose bound the facts refute (ledger #refuted-provider-candidate-first)
+
+A contract needs `Reaches b m P` with `n` bytes below `m`. The first part that reaches the block
+is too short (the facts refute `n ≤ 8`); another one is long enough only by a fact of an atom,
+`UpTo`, which the context does not have when the contract is first tried. -/
+
+/-- An atom that tells the bound `n ≤ k`. -/
+@[fsym_atom] def UpTo (n k : Nat) : FAssn := fun r => (⟪n ≤ k⟫ ⋆ emp) r
+
+@[fsym_facts] theorem facts_upTo {n k : Nat} : AtomFacts (UpTo n k) (n ≤ k) :=
+  fun _ h => (sep_lift.mp h).1
+
+/-- A callee, which the walk unfolds when no contract applies. -/
+def call {α : Type} (c : MemM α) : MemM α := c
+
+/-- The contract of a callee that needs `n` bytes of the block at `p`. -/
+def Contract {α : Type} (p : Ptr) (n : Nat) (c : MemM α) : Prop :=
+  ∀ {P : FAssn} {b : BlockId} {m : Nat}, p.block = some b → Reaches b m P →
+    p.off.toNat + n ≤ m → FTotalTriple P (call c) (fun _ => P)
+
+/-- The second share's bound is undecided until the atom's fact is there. -/
+theorem second_candidate (p : Ptr) (b : BlockId) (n k : Nat) (q q' : Frac) (c : MemM Unit)
+    (hb : p.block = some b) (hn : 8 < n) (rule : Contract p n c) :
+    FTotalTriple (bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none ⋆
+        UpTo n k) (call c)
+      (fun _ => bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none ⋆
+        UpTo n k) := by
+  unfold Contract at rule
+  fsym [rule]
+
+/-- The region is no candidate (its bytes may be none) until the atom's fact is there. -/
+theorem candidate_by_fact (p : Ptr) (b : BlockId) (n A S : Nat) (K : BlockKind) (q : Frac)
+    (bs : Array Byte) (c : MemM Unit) (hb : p.block = some b) (hn : 8 < n) (rule : Contract p n c) :
+    FTotalTriple (bshare b q (p.off.toNat + 8) none ⋆ up (regionIn p A S K 1 bs) ⋆
+        UpTo n bs.size) (call c)
+      (fun _ => bshare b q (p.off.toNat + 8) none ⋆ up (regionIn p A S K 1 bs) ⋆
+        UpTo n bs.size) := by
+  unfold Contract at rule
+  fsym [rule]
+
+/-- No fact decides the second share's bound: the walk splits on it, with the contract in the case
+where it holds and the unfolded callee in the other. -/
+theorem second_candidate_split (p : Ptr) (b : BlockId) (n k : Nat) (q q' : Frac) (c : MemM Unit)
+    (hb : p.block = some b) (hn : 8 < n)
+    (rule : Contract p n (if n ≤ k then c else pure ())) :
+    FTotalTriple (bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none)
+      (call (if n ≤ k then c else pure ()))
+      (fun _ => bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none) := by
+  unfold Contract at rule
+  fsym [rule]
+
+set_option linter.unusedVariables false in
+/-- Every candidate is refuted, the second one by the atom's fact: the contract is given up and
+the callee unfolded, which tells its result. -/
+theorem refuted_unfolds (p : Ptr) (b : BlockId) (n k : Nat) (q q' : Frac)
+    (hb : p.block = some b) (hn : 16 < n) (rule : Contract p n (pure 1 : MemM Nat)) :
+    FTotalTriple (bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none ⋆
+        UpTo k 16) (call (pure 1 : MemM Nat))
+      (fun r => ⟪r = 1⟫ ⋆ bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none ⋆
+        UpTo k 16) := by
+  unfold Contract at rule
+  fsym [rule]
+
+set_option linter.unusedVariables false in
+/-- Rejected: the same with a callee that nothing else tells about. -/
+example (p : Ptr) (b : BlockId) (n k : Nat) (q q' : Frac) (c : MemM Unit)
+    (hb : p.block = some b) (hn : 16 < n) (rule : Contract p n c) : True := by
+  unfold Contract at rule
+  fail_if_success
+    have : FTotalTriple (bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none ⋆
+        UpTo k 16) (call c)
+        (fun _ => bshare b q (p.off.toNat + 8) none ⋆ bshare b q' (p.off.toNat + k) none ⋆
+          UpTo k 16) := by
+      fsym [rule]
+      done
+  trivial
+
 /-- Two words at `p`, a definition of an assertion. -/
 def two (p : Ptr) (v w : BitVec 64) : FAssn := up (pts p 8 v) ⋆ up (pts (p.add 8) 8 w)
 

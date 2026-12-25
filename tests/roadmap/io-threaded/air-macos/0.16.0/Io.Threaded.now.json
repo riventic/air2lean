@@ -797,7 +797,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.Pid__enum_334",
+   "name": "Io.Threaded.Pid__enum_340",
    "module": "std",
    "tag": 49,
    "exhaustive": true,
@@ -812,7 +812,7 @@
   },
   {
    "k": "struct",
-   "name": "c.Sigaction__struct_454",
+   "name": "c.Sigaction__struct_460",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -837,7 +837,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.UseSendfile__enum_1512",
+   "name": "Io.Threaded.UseSendfile__enum_1518",
    "module": "std",
    "tag": 53,
    "exhaustive": true,
@@ -856,7 +856,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.UseCopyFileRange__enum_1515",
+   "name": "Io.Threaded.UseCopyFileRange__enum_1521",
    "module": "std",
    "tag": 49,
    "exhaustive": true,
@@ -871,7 +871,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.UseFcopyfile__enum_1519",
+   "name": "Io.Threaded.UseFcopyfile__enum_1525",
    "module": "std",
    "tag": 53,
    "exhaustive": true,
@@ -890,7 +890,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.UseFchmodat2__enum_1522",
+   "name": "Io.Threaded.UseFchmodat2__enum_1528",
    "module": "std",
    "tag": 49,
    "exhaustive": true,
@@ -985,7 +985,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.Argv0__struct_1536",
+   "name": "Io.Threaded.Argv0__struct_1542",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -1029,7 +1029,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.Dl__struct_1540",
+   "name": "Io.Threaded.Dl__struct_1546",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -1038,7 +1038,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.NullFile__struct_1542",
+   "name": "Io.Threaded.NullFile__struct_1548",
    "module": "std",
    "layout": "auto",
    "fields": [
@@ -1053,7 +1053,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.RandomFile__struct_1547",
+   "name": "Io.Threaded.RandomFile__struct_1553",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -1062,7 +1062,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.PipeFile__struct_1549",
+   "name": "Io.Threaded.PipeFile__struct_1555",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -1086,7 +1086,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.SystemBasicInformation__struct_1555",
+   "name": "Io.Threaded.SystemBasicInformation__struct_1561",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -1222,7 +1222,7 @@
   },
   {
    "k": "union",
-   "name": "c.Sigaction__struct_454__union_1594",
+   "name": "c.Sigaction__struct_460__union_1600",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -1433,7 +1433,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.Environ.String__struct_1668",
+   "name": "Io.Threaded.Environ.String__struct_1674",
    "module": "std",
    "layout": "auto",
    "fields": [
@@ -2629,11 +2629,11 @@
   },
   {
    "k": "other",
-   "name": "fn (c.SIG__enum_379) callconv(.c) void"
+   "name": "fn (c.SIG__enum_385) callconv(.c) void"
   },
   {
    "k": "other",
-   "name": "fn (c.SIG__enum_379, *const c.siginfo_t__struct_1603, ?*anyopaque) callconv(.c) void"
+   "name": "fn (c.SIG__enum_385, *const c.siginfo_t__struct_1609, ?*anyopaque) callconv(.c) void"
   },
   {
    "k": "ptr",
@@ -4047,7 +4047,7 @@
   },
   {
    "k": "opaque",
-   "name": "c.pthread_t__opaque_3352",
+   "name": "c.pthread_t__opaque_2709",
    "module": "std"
   },
   {
@@ -4118,7 +4118,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_2001"
+   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_1997"
   },
   {
    "k": "other",
@@ -4134,15 +4134,15 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2048) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2044) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2048) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2044) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2048, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2044, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
   },
   {
    "k": "other",
@@ -4222,11 +4222,11 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_2048) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_2044) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2048, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2044, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
@@ -4294,7 +4294,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_2048) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_2044) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
@@ -4517,7 +4517,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.Thread.Status__enum_3363",
+   "name": "Io.Threaded.Thread.Status__enum_2720",
    "module": "std",
    "tag": 11,
    "exhaustive": true,

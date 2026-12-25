@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # std's `Io.Threaded` behind the futex slots of `std.Io` (README.md; engine-ledger row
-# s6-futex-hand-rows, step E2): the committed exports of its three slot functions translate under
-# `--io-model translated` for every version and target, elaborate, and the proofs hold over each.
+# s6-futex-hand-rows, step E2): the committed exports of its slot functions and of a closed client
+# translate under `--io-model translated` for every version and target, elaborate, and the proofs hold
+# over each.
 # Needs a built translator and the library modules the proofs import (`scripts/lean-deps.py
 # --build` builds them); runs no compiler.
 set -euo pipefail
@@ -24,9 +25,14 @@ for version in 0.16.0 0.17.1; do
   for target in linux:Linux macos:Macos; do
     "$translator" "$here/air-${target%%:*}/$version" -o "$root/IoThreaded/Slots.lean" \
       --namespace IoThreaded.Slots --profile abi64-le-v1 --io-model translated
-    "${lean_cmd[@]}" -R "$root" -o "$root/IoThreaded/Slots.olean" "$root/IoThreaded/Slots.lean" \
-      > "$work/Slots.txt" 2>&1 || { cat "$work/Slots.txt" >&2; exit 1; }
-    for module in "${target##*:}" Cancel Sched; do
+    # The proofs of both targets import the target's slots as `IoThreaded.Futex`.
+    cp "$here/IoThreaded/Syscall.lean" "$root/IoThreaded/Syscall.lean"
+    cp "$here/IoThreaded/${target##*:}.lean" "$root/IoThreaded/Futex.lean"
+    for module in Slots Syscall Futex; do
+      "${lean_cmd[@]}" -R "$root" -o "$root/IoThreaded/$module.olean" "$root/IoThreaded/$module.lean" \
+        > "$work/$module.txt" 2>&1 || { cat "$work/$module.txt" >&2; exit 1; }
+    done
+    for module in Syscall "${target##*:}" Cancel Sched Client; do
       # The audit elaborates the file over this translation: axioms, sorry, kernel replay.
       python3 -B scripts/theorem_universe.py gate "$here/IoThreaded/$module.lean" \
         --root "$here/IoThreaded" --lean-path "$root" \

@@ -16,12 +16,19 @@ other concurrent contracts (`MutexImpl`, `EventImpl`, `CondImpl`): the three fun
   `waitWord_wp` mirrors `FLock.wp_wordOsWaitTo` (the kernel's compare is an atomic relaxed read,
   the sleep is the scheduler's wait, a return without a sleep is the client's `hret`);
   `wakeWord_wp` mirrors `FLock.wp_wordOsWake`: it wakes at least `min c k` of the `k` waiters at
-  the word's key (`c` the request), as the OS wake does.
+  the word's key, as the OS wake does, for a request `c` clamped to `maxInt(i32)`: std's Linux
+  code asks the kernel for no more.
 * **Any protocol whose invariant does not depend on the scheduler's futex state**
   (`Mem.SchedOnly`): `waitSched_wp` and `waitCancelableSched_wp`, the waits of a thread on a word
-  it reads as its own (the cancelation client, `Proofs/Models/Cancel/Group.lean`). The client also shows
-  that its invariant survives the implementation's own steps (`Admin`, abstract: an
-  implementation with state of its own, such as `Io.Threaded`'s `Thread.status`, names them).
+  it reads as its own (the cancelation client, `Proofs/Models/Cancel/Group.lean`). Such a protocol has
+  no lock, so the client names the thread's part itself: `put r` is the thread's ghost value with
+  the part `r`. The client shows that its invariant survives the thread's steps on that part, and
+  what it knows of the kernel's compare (`FutexCompare`).
+
+**The implementation's own steps are steps of the thread on its part.** An implementation may push
+a block of its own and sleep with it on the thread's part (std's Linux wait keeps its `timespec`
+there), so the client's facts of a wait hold at every part of the thread, not only at the one it
+calls with. No step of an implementation outside that part is allowed.
 
 Every wait may return without a wake (a spurious return): no rule says that the word changed.
 The cancelable wait may return `error.Canceled`; it does so only when a cancelation request of
@@ -33,13 +40,21 @@ is a part of its own, `IoFutexImpl.CancelWord`: only a client that has such a wa
 The same wait with a timeout is another, `IoFutexImpl.TimedWord`, for every value of the timeout.
 
 A wait's caller part pays the implementation's own stack (`waitPre`, admitted by every Plain part,
-as `MutexImpl.lock_pre`), and the part comes back exactly.
+as `MutexImpl.lock_pre`), a wake's the ticks of a loop that repeats it (`wakePre`, admitted by a
+positive unmetered fragment, as `CondImpl.signal_pre`), and the part comes back exactly. A thread
+that left the lock (`gone`) pays its wake only while it exists and is not joined.
+
+The cancelable wait reads state of its own to find the thread's requests: `Io.Threaded` a
+`threadlocal` variable. `Ready t r m` says that this state is as the implementation needs it at
+the call, in the thread's part `r` and the memory `m` (the thread's record names the variable's
+block). A client over every implementation shows it at its calls.
 
 A client is proved once for every `F : IoFutexImpl Tgt` and relies only on these rules. The
-implementation of a program is an instance: today the hand model of the `Io.futex*` rows
-(premise STD-05, `ZigLean/Sep/Sync/IoFutexHand.lean`), a transitional instance that is deleted
-when `Io.Threaded`'s translated slots prove the contract (engine ledger row
-`s6-futex-hand-rows`, step E3; `docs/interfaces.md`).
+implementation of a program is an instance. `Io.Threaded`'s translated slots are one, down to the
+OS premises (`ThreadedFutexCode.impl`, `ZigLean/Sep/Std/ThreadedFutex.lean`). The hand model of
+the `Io.futex*` rows (premise STD-05, `ZigLean/Sep/Sync/IoFutexHand.lean`) is a transitional
+instance that is deleted when no program takes it (engine ledger row `s6-futex-hand-rows`,
+step E3; `docs/interfaces.md`).
 -/
 
 namespace Zig
@@ -52,11 +67,11 @@ def Mem.SchedOnly (m m' : Mem) : Prop :=
   m'.blocks = m.blocks ∧ m'.atomics = m.atomics ∧ m'.threads = m.threads ∧
     m'.clocks = m.clocks ∧ m'.footprint = m.footprint ∧ m'.groups = m.groups ∧ m.Aux m'
 
-/-- A scheduler wake of `j ≥ min c k` of the `k` waiters at `p`, for `c ≥ 1`, is the run of a
-wake of at least one (`Os.futexWake_pos` for the contract's count): with nobody queued, every
-count wakes nobody. -/
+/-- A scheduler wake of `j ≥ min c k` of the `k` waiters at `p`, for `c ≥ 1` below the contract's
+clamp, is the run of a wake of at least one (`Os.futexWake_pos` for the contract's count): with
+nobody queued, every count wakes nobody. -/
 theorem Thread.futexWake_pos_of_min {p : FutexKey} {c j : Nat} (hc : 1 ≤ c) {m m' : Mem}
-    {cs : List Nat} (hj : Min.min c (Thread.waitersAt m.waiters p) ≤ j)
+    {cs : List Nat} (hj : Min.min (Min.min c (2 ^ 31 - 1)) (Thread.waitersAt m.waiters p) ≤ j)
     (h : ((Thread.futexWake p j cs).run m).run = some (.ok ((), m'))) :
     ∃ c', 1 ≤ c' ∧ ((Thread.futexWake p c' cs).run m).run = some (.ok ((), m')) := by
   by_cases h0 : m.waitersAt p = []
@@ -70,6 +85,18 @@ section
 
 open Conc Proto FAssn
 
+/-- **What a client knows of the kernel's compare of its word `p`** while thread `t` is at `g`:
+the word is live and writable, an error of the compare is one at which the native program stops
+(no racing atomic access of another size), and the invariant survives the compare. The compare is
+an atomic load, which records more than the read of the scheduler's wait. -/
+structure FutexCompare {Tgt γ : Type} (P : Proto Tgt γ) (t : ThreadId) (g : γ) (p : Ptr) :
+    Prop where
+  word : ∀ G m, G t = g → P.inv G m → m.wordAt p = true
+  err : ∀ G m e, G t = g → P.inv G m → m.current = t →
+    ((Os.futexWord p).run m).run = some (.error e) → e.nativeStops
+  keep : ∀ G m v m', G t = g → P.inv G m → m.current = t →
+    ((Os.futexWord p).run m).run = some (.ok (v, m')) → P.inv G m'
+
 /-- The futex slots of `std.Io` (module doc). `wait` is `futexWaitUncancelable`, `waitCancelable`
 `futexWait` without a timeout, `wake` `futexWake`; the word is the `u32` bits of `expected`. -/
 structure IoFutexImpl (Tgt : Type) where
@@ -78,11 +105,15 @@ structure IoFutexImpl (Tgt : Type) where
   wake : Io → Ptr → BitVec 32 → ConcM Tgt Unit
   /-- Thread `t` has a pending cancelation request in `m`. -/
   Pending : ThreadId → Mem → Prop
-  /-- The implementation's own steps by thread `t` (beyond the scheduler's, `Mem.SchedOnly`). -/
-  Admin : ThreadId → Mem → Mem → Prop
+  /-- The implementation's state for the cancelable wait of thread `t` with the part `r` is as the
+  wait needs it (module doc). -/
+  Ready : ThreadId → Res → Mem → Prop
   /-- The caller part a wait needs (the implementation's own stack). -/
   waitPre : ThreadId → FAssn
   waitPre_plain : ∀ (t : ThreadId) (r : Res), r.Plain → waitPre t r
+  /-- The caller part a wake needs (the ticks of a loop that repeats it). -/
+  wakePre : ThreadId → FAssn
+  wakePre_unmetered : ∀ (t : ThreadId) (r : Res), 0 < r.gh.ac.frag .unmetered → wakePre t r
   /-- **The wait at the lock's word** for `c` (mirrors `FLock.wp_osWait`), by thread `t` at
   `spin`: it goes on at `spin`, at a smaller depth. -/
   waitLock_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
@@ -100,24 +131,26 @@ structure IoFutexImpl (Tgt : Type) where
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
     L.Fits K P U ok → P.cost = none → 1 ≤ c.toNat → m.current = t →
-    L.ph g = .wake → ok g → P.inv (upd G t g) m →
+    L.ph g = .wake → ok g → wakePre t (L.part g) → P.inv (upd G t g) m →
     (∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
       Q () G₁ m' d) →
     P.WP t (wake io L.ptr c) Q G m n
   /-- **The wait at a word next to the lock** for `e` (mirrors `FLock.wp_wordOsWaitTo`), by
-  thread `t` out of the lock's code (`g` at `out`), with the client's facts of the OS wait: it
-  goes on at `g` with the primitive's place `p`, at a smaller depth. -/
+  thread `t` out of the lock's code (`g` at `out`), with the client's facts of the OS wait at every
+  part `r` of the thread (module doc): it goes on at `g` with the primitive's place `p`, at a
+  smaller depth. -/
   waitWord_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {A : γ → Prop} {W : Word 32 4}
     {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io) (p : K.Ph),
     L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
     L.ph g = .out → m.current = t → waitPre t (L.part g) → P.inv (upd G t g) m →
-    (∀ G₁ m₁ (b : Bool) (o : OsState), (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
+    (∀ r G₁ m₁ (b : Bool) (o : OsState),
+      (G₁ t = L.setPart g r ∨ G₁ t = K.pl.set (L.setPart g r) p) → m₁.current = t → P.inv G₁ m₁ →
       o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o }) →
-    (∀ G₁ m₁, G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
-      P.inv (upd G₁ t (K.pl.set g p)) m₁) →
-    (∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+    (∀ r G₁ m₁, G₁ t = L.setPart g r → m₁.current = t → P.inv G₁ m₁ →
+      P.inv (upd G₁ t (K.pl.set (L.setPart g r) p)) m₁) →
+    (∀ r G₁ rY m₁ m', G₁ t = L.setPart g r → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ →
       W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
       W.Run m₁ m' →
@@ -125,10 +158,11 @@ structure IoFutexImpl (Tgt : Type) where
         FStepIn hF m₁ m') →
       (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
       L.Inv G₁ (rsum (W.cellsR m') rY) m' → P.inv G₁ m') →
-    (∀ G₁ rX m₁, U (upd G₁ t g) rX m₁ → L.WInv (L.pl (upd G₁ t g)) m₁ →
-      U (upd G₁ t (L.set g .away rnil)) rX m₁) →
-    (∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) →
-    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+    (∀ r G₁ rX m₁, U (upd G₁ t (L.setPart g r)) rX m₁ →
+      L.WInv (L.pl (upd G₁ t (L.setPart g r))) m₁ →
+      U (upd G₁ t (L.set (L.setPart g r) .away rnil)) rX m₁) →
+    (∀ r G₁ m₁, G₁ t = L.set (L.setPart g r) .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) →
+    (∀ r G₁ rY m₁ M, G₁ t = L.set (L.setPart g r) .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
       W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
@@ -136,66 +170,86 @@ structure IoFutexImpl (Tgt : Type) where
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
       U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) }) →
-    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+    (∀ r G₁ rY m₁ M, G₁ t = L.set (L.setPart g r) .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
         (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
           M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
           W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
-      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M) →
-    A g → A (L.set g .away rnil) →
+      U (upd G₁ t (K.pl.set (L.setPart g r) p)) (rsum (W.cellsR m₁) rY) M) →
+    (∀ r, A (L.setPart g r)) → (∀ r, A (L.set (L.setPart g r) .away rnil)) →
     (∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
       Q () G₁ m' d) →
     P.WP t (wait io W.ptr e) Q G m n
-  /-- **The wake at a word next to the lock** of `c` waiters (mirrors `FLock.wp_wordOsWake`), by
+  /-- **The wake at a word next to the lock** of `c ≥ 1` waiters (mirrors `FLock.wp_wordOsWake`), by
   thread `t` (`g`): the lock's invariant holds with the same rest after a wake of `j` of the
-  waiters at the word's key, at least `min c k` of the `k` there; the client shows its `U`. -/
+  waiters at the word's key, at least `min c k` of the `k` there below the clamp `maxInt(i32)`; the
+  client shows its `U`. A waker that left the lock (`gone`) exists and is not joined (THR-12). -/
   wakeWord_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {A : γ → Prop} {W : Word 32 4}
     {c : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
     L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
+    1 ≤ c.toNat → wakePre t (L.part g) →
+    (L.ph g = .gone → ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      t < m₁.threads.size ∧ joinedB m₁ t = false) →
     m.current = t → P.inv (upd G t g) m →
     (∀ d, d < n → ∀ G₁ rX m₁ (j : Nat) cs m', G₁ t = g → U G₁ rX m₁ → L.WInv (L.pl G₁) m₁ →
-      Min.min c.toNat (Thread.waitersAt m₁.waiters (W.key m₁)) ≤ j →
+      Min.min (Min.min c.toNat (2 ^ 31 - 1)) (Thread.waitersAt m₁.waiters (W.key m₁)) ≤ j →
       ((Thread.futexWake (W.key m₁) j cs).run { m₁ with current := t }).run =
         some (.ok ((), m')) → L.Inv G₁ rX m' → Q () G₁ m' d) →
     P.WP t (wake io W.ptr c) Q G m n
   /-- **The wait of a thread whose protocol's invariant does not depend on the scheduler's
-  futex state** (`Mem.SchedOnly`) nor on the implementation's own steps (`Admin`), on a word
-  that it reads (`hread`: the kernel's recorded read of the word) and that holds a `u32`: it goes
-  on with its ghost value. Partial correctness only. -/
-  waitSched_wp : ∀ {γ : Type} {P : Proto Tgt γ} {p : Ptr} {e : BitVec 32}
-    {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+  futex state** (`Mem.SchedOnly`), on a word that it reads (the kernel's recorded read of the
+  word), that holds a `u32` and that the kernel may compare (`FutexCompare`). The thread is at
+  `put r₀`, and the invariant survives its steps on its part at every `put r` (the `FTTriple` premise,
+  module doc): it goes on at `put r₀`. Partial correctness only. -/
+  waitSched_wp : ∀ {γ : Type} {P : Proto Tgt γ} {put : Res → γ} {r₀ : Res} {p : Ptr}
+    {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
-    P.cost = none → P.strict = false → m.current = t → P.inv (upd G t g) m →
-    (∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂) →
-    (∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → Admin t m₁ m₂ → P.inv G₁ m₂) →
-    (∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+    P.cost = none → P.strict = false → m.current = t → waitPre t r₀ → P.inv (upd G t (put r₀)) m →
+    (∀ {α : Type} {x : MemM α} {Pa : FAssn} {Qa : α → FAssn} {r : Res} {G₁ : ThreadId → γ}
+      {m₁ : Mem} {d : Nat} {Q₁ : α → (ThreadId → γ) → Mem → Nat → Prop},
+      FTTriple (Pa ⋆ cur t) x (fun a => Qa a ⋆ cur t) → m₁.current = t → Pa r →
+      P.inv (upd G₁ t (put r)) m₁ →
+      (∀ a m' r', (x.run m₁).run = some (.ok (a, m')) → Qa a r' → m'.current = t →
+        P.inv (upd G₁ t (put r')) m' → Q₁ a G₁ m' d) →
+      P.WP t (ConcM.liftMem x : ConcM Tgt α) Q₁ G₁ m₁ d) →
+    (∀ r G₁ m₁ m₂, G₁ t = put r → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂) →
+    (∀ r G₁ m₁, G₁ t = put r → P.inv G₁ m₁ →
       ∃ v : BitVec 32, ∀ b, p.block = some b → curBytes m₁ b p.off.toNat 4 = Enc.encode v) →
-    (∀ G₁ m₁ m₂ bid blk o, G₁ t = g → P.inv G₁ m₁ → m₁.current = t →
+    (∀ r G₁ m₁ m₂ bid blk o, G₁ t = put r → P.inv G₁ m₁ → m₁.current = t →
       m₁.access p 4 4 = pure (bid, blk, o) →
       ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → P.inv G₁ m₂) →
-    (∀ d, d ≤ n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q () G₁ m' d) →
+    (∀ r, FutexCompare P t (put r) p) →
+    (∀ d, d ≤ n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (put r₀)) m' → Q () G₁ m' d) →
     P.WP t (wait io p e) Q G m n
-  /-- **The cancelable wait** (`waitSched_wp`'s protocols): it goes on with its ghost value and
-  returns `ok` or `error.Canceled`, the latter only when a cancelation request of `t` was
-  pending at a state of the protocol's invariant with that ghost value. -/
-  waitCancelableSched_wp : ∀ {γ : Type} {P : Proto Tgt γ} {p : Ptr} {e : BitVec 32}
-    {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+  /-- **The cancelable wait** (`waitSched_wp`'s protocols), from a state that is ready for it: it
+  goes on at `put r₀` and returns `ok` or `error.Canceled`, the latter only when a cancelation
+  request of `t` was pending at a state of the protocol's invariant with that ghost value. -/
+  waitCancelableSched_wp : ∀ {γ : Type} {P : Proto Tgt γ} {put : Res → γ} {r₀ : Res} {p : Ptr}
+    {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
     {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
-    P.cost = none → P.strict = false → m.current = t → P.inv (upd G t g) m →
-    (∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂) →
-    (∀ G₁ m₁ m₂, G₁ t = g → P.inv G₁ m₁ → Admin t m₁ m₂ → P.inv G₁ m₂) →
-    (∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+    P.cost = none → P.strict = false → m.current = t → waitPre t r₀ → Ready t r₀ m →
+    P.inv (upd G t (put r₀)) m →
+    (∀ {α : Type} {x : MemM α} {Pa : FAssn} {Qa : α → FAssn} {r : Res} {G₁ : ThreadId → γ}
+      {m₁ : Mem} {d : Nat} {Q₁ : α → (ThreadId → γ) → Mem → Nat → Prop},
+      FTTriple (Pa ⋆ cur t) x (fun a => Qa a ⋆ cur t) → m₁.current = t → Pa r →
+      P.inv (upd G₁ t (put r)) m₁ →
+      (∀ a m' r', (x.run m₁).run = some (.ok (a, m')) → Qa a r' → m'.current = t →
+        P.inv (upd G₁ t (put r')) m' → Q₁ a G₁ m' d) →
+      P.WP t (ConcM.liftMem x : ConcM Tgt α) Q₁ G₁ m₁ d) →
+    (∀ r G₁ m₁ m₂, G₁ t = put r → P.inv G₁ m₁ → m₁.SchedOnly m₂ → P.inv G₁ m₂) →
+    (∀ r G₁ m₁, G₁ t = put r → P.inv G₁ m₁ →
       ∃ v : BitVec 32, ∀ b, p.block = some b → curBytes m₁ b p.off.toNat 4 = Enc.encode v) →
-    (∀ G₁ m₁ m₂ bid blk o, G₁ t = g → P.inv G₁ m₁ → m₁.current = t →
+    (∀ r G₁ m₁ m₂ bid blk o, G₁ t = put r → P.inv G₁ m₁ → m₁.current = t →
       m₁.access p 4 4 = pure (bid, blk, o) →
       ((recordAccess bid o 4 .atomicRead).run m₁).run = some (.ok ((), m₂)) → P.inv G₁ m₂) →
-    (∀ d, d ≤ n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t g) m' →
-      (r = .ok () ∨ r = .error "Canceled" ∧ ∃ G₀ m₀, P.inv (upd G₀ t g) m₀ ∧ Pending t m₀) →
-      Q r G₁ m' d) →
+    (∀ r, FutexCompare P t (put r) p) →
+    (∀ d, d ≤ n → ∀ a G₁ m', m'.current = t → P.inv (upd G₁ t (put r₀)) m' →
+      (a = .ok () ∨ a = .error "Canceled" ∧ ∃ G₀ m₀, P.inv (upd G₀ t (put r₀)) m₀ ∧ Pending t m₀) →
+      Q a G₁ m' d) →
     P.WP t (waitCancelable io p e) Q G m n
 
 /-- **A cancelable wait `w` at a word next to a lock**, which can end by itself at any time where
@@ -219,13 +273,14 @@ structure IoFutexImpl.CancelWaitAt {Tgt : Type} (F : IoFutexImpl Tgt) (expires :
     {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
     {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io) (p : K.Ph),
     L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
-    L.ph g = .out → m.current = t → F.waitPre t (L.part g) → P.inv (upd G t g) m →
-    (∀ G₁ m₁ (b : Bool) (o : OsState) (cs : Array ThreadId),
-      (G₁ t = g ∨ G₁ t = K.pl.set g p) → m₁.current = t → P.inv G₁ m₁ →
+    L.ph g = .out → m.current = t → F.waitPre t (L.part g) → F.Ready t (L.part g) m →
+    P.inv (upd G t g) m →
+    (∀ r G₁ m₁ (b : Bool) (o : OsState) (cs : Array ThreadId),
+      (G₁ t = L.setPart g r ∨ G₁ t = K.pl.set (L.setPart g r) p) → m₁.current = t → P.inv G₁ m₁ →
       o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o, cancels := cs }) →
-    (∀ G₁ m₁, G₁ t = g → m₁.current = t → P.inv G₁ m₁ →
-      P.inv (upd G₁ t (K.pl.set g p)) m₁) →
-    (∀ G₁ rY m₁ m', G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+    (∀ r G₁ m₁, G₁ t = L.setPart g r → m₁.current = t → P.inv G₁ m₁ →
+      P.inv (upd G₁ t (K.pl.set (L.setPart g r) p)) m₁) →
+    (∀ r G₁ rY m₁ m', G₁ t = L.setPart g r → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → W.hist m' = W.hist m₁ →
       W.Ok m' (fun u => A (G₁ u)) → W.Ok m₁ (fun u => A (G₁ u)) → t < m₁.clocks.size →
       W.Run m₁ m' →
@@ -233,10 +288,12 @@ structure IoFutexImpl.CancelWaitAt {Tgt : Type} (F : IoFutexImpl Tgt) (expires :
         FStepIn hF m₁ m') →
       (W.Fresh m₁ → W.Fresh m' ∧ ∀ u, W.ownPos m₁ u ≤ W.ownPos m' u) →
       L.Inv G₁ (rsum (W.cellsR m') rY) m' → P.inv G₁ m') →
-    (∀ G₁ rX m₁, U (upd G₁ t g) rX m₁ → L.WInv (L.pl (upd G₁ t g)) m₁ →
-      U (upd G₁ t (L.set g .away rnil)) rX m₁) →
-    (¬ expires → ∀ G₁ m₁, G₁ t = L.set g .away rnil → P.inv G₁ m₁ → P.Live t G₁ m₁) →
-    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+    (∀ r G₁ rX m₁, U (upd G₁ t (L.setPart g r)) rX m₁ →
+      L.WInv (L.pl (upd G₁ t (L.setPart g r))) m₁ →
+      U (upd G₁ t (L.set (L.setPart g r) .away rnil)) rX m₁) →
+    (¬ expires → ∀ r G₁ m₁, G₁ t = L.set (L.setPart g r) .away rnil → P.inv G₁ m₁ →
+      P.Live t G₁ m₁) →
+    (∀ r G₁ rY m₁ M, G₁ t = L.set (L.setPart g r) .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.woken.contains t = false →
       m₁.waiters.any (·.1 == t) = false →
       W.Ok { m₁ with current := t } (fun u => A (G₁ u)) → t < m₁.clocks.size →
@@ -244,29 +301,31 @@ structure IoFutexImpl.CancelWaitAt {Tgt : Type} (F : IoFutexImpl Tgt) (expires :
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       W.hist M = W.hist m₁ → W.Ok M (fun u => A (G₁ u)) → M.blocks = m₁.blocks → W.Holds m₁ e →
       U G₁ (rsum (W.cellsR m₁) rY) { M with waiters := M.waiters.push (t, W.key m₁) }) →
-    (∀ G₁ rY m₁ M, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+    (∀ r G₁ rY m₁ M, G₁ t = L.set (L.setPart g r) .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
       (M.atomics = m₁.atomics ∧ M.seen = m₁.seen ∧ M.nextMsg = m₁.nextMsg) →
       (M = { m₁ with current := t, woken := m₁.woken.erase t } ∨ M = { m₁ with current := t } ∨
         (W.Ok { m₁ with current := t } (fun u => A (G₁ u)) ∧ t < m₁.clocks.size ∧
           M = ({ m₁ with current := t } : Mem).futexCompare W.b W.o ∧
           W.hist M = W.hist m₁ ∧ W.Ok M (fun u => A (G₁ u)) ∧ M.blocks = m₁.blocks)) →
-      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY) M) →
-    (expires → ∀ G₁ rY m₁, G₁ t = g → m₁.current = t → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+      U (upd G₁ t (K.pl.set (L.setPart g r) p)) (rsum (W.cellsR m₁) rY) M) →
+    (expires → ∀ r G₁ rY m₁, G₁ t = L.setPart g r → m₁.current = t →
+      U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) → m₁.waiters.any (·.1 == t) = false →
       W.Ok m₁ (fun u => A (G₁ u)) → W.Holds m₁ e →
-      U (upd G₁ t (L.set g .away rnil)) (rsum (W.cellsR m₁) rY)
+      U (upd G₁ t (L.set (L.setPart g r) .away rnil)) (rsum (W.cellsR m₁) rY)
         { m₁ with waiters := m₁.waiters.push (t, W.key m₁) }) →
-    (expires → ∀ G₁ rY m₁, G₁ t = L.set g .away rnil → U G₁ (rsum (W.cellsR m₁) rY) m₁ →
+    (expires → ∀ r G₁ rY m₁, G₁ t = L.set (L.setPart g r) .away rnil →
+      U G₁ (rsum (W.cellsR m₁) rY) m₁ →
       L.WInv (L.pl G₁) m₁ → (∀ l, W.In l → rY.heap l = none) →
-      U (upd G₁ t (K.pl.set g p)) (rsum (W.cellsR m₁) rY)
+      U (upd G₁ t (K.pl.set (L.setPart g r) p)) (rsum (W.cellsR m₁) rY)
         { m₁ with
           current := t, waiters := m₁.waiters.filter (·.1 != t), woken := m₁.woken.erase t }) →
-    A g → A (L.set g .away rnil) →
-    (∀ d, d ≤ n → ∀ r G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
-      (r = .ok () ∧ d < n ∨ r = .error "Canceled" ∧ ∃ g₀ G₀ m₀, (g₀ = g ∨ g₀ = K.pl.set g p) ∧
+    (∀ r, A (L.setPart g r)) → (∀ r, A (L.set (L.setPart g r) .away rnil)) →
+    (∀ d, d ≤ n → ∀ a G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
+      (a = .ok () ∧ d < n ∨ a = .error "Canceled" ∧ ∃ g₀ G₀ m₀, (g₀ = g ∨ g₀ = K.pl.set g p) ∧
         P.inv (upd G₀ t g₀) m₀ ∧ F.Pending t m₀) →
-      Q r G₁ m' d) →
+      Q a G₁ m' d) →
     P.WP t (w io W.ptr e) Q G m n
 
 /-- **The cancelable wait without a timeout at a word next to a lock** (module doc,
@@ -306,6 +365,12 @@ def wakeC (io : Io) (p : Ptr) (c : BitVec 32) : CM Tgt σ Unit := callC (F.wake 
 /-- The caller part of a composite operation that ticks (`payUnmetered`) and waits (`waitPre`). -/
 def tickWaitPre : ThreadId → FAssn := fun t r => payUnmetered t r ∧ F.waitPre t r
 
+/-- **The implementation is ready** for a cancelable wait of thread `t` with the part `r`, at every
+state of the protocol `P` in which `t` runs with that part: what a client over every implementation
+assumes of it (`Ready`, module doc). -/
+def ReadyAt {γ : Type} (L : FLock γ) (P : Proto Tgt γ) (t : ThreadId) (r : Res) : Prop :=
+  ∀ G m, L.part (G t) = r → m.current = t → P.inv G m → F.Ready t r m
+
 theorem tickWaitPre_plain {t : ThreadId} {r : Res} (h : r.Plain) : F.tickWaitPre t r :=
   ⟨payUnmetered_plain h, F.waitPre_plain t r h⟩
 
@@ -333,12 +398,13 @@ theorem wp_waitOn (hP : L.Fits K P U ok) {α : Type} [Packed α 32] (S : LockWor
 /-- A lock's futex wake of one waiter (`F.wakeLock_wp` in generated code), by thread `t` at
 `wake`: it goes on at `out`. -/
 theorem wp_wakeOn (hP : L.Fits K P U ok) {io : Io} (hc : m.current = t) (hg : L.ph g = .wake)
-    (hok : ok g) (hi : P.inv (upd G t g) m) {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hok : ok g) (hpre : F.wakePre t (L.part g)) (hi : P.inv (upd G t g) m)
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
       Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((F.wakeC io L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n :=
-  WP.callC (F.wakeLock_wp io hP hcost (by decide) hc hg hok hi h)
+  WP.callC (F.wakeLock_wp io hP hcost (by decide) hc hg hok hpre hi h)
 
 end FLock
 

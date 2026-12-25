@@ -1311,8 +1311,9 @@ def lowByte (p0 : Word) : Zig.MemM (BitVec 8) := do
     let _i2 ← Zig.store (α := Word) 4 i1 p0
     let i3 ← pure (i1)
     let i4 ← pure i3
-    let i5 ← Zig.callM (Zig.load (BitVec 8) 1 (i4.elem 1 (0 : BitVec 64)))
-    pure (.ret i5)) : Zig.MM lowByteLocals lowByteExit).run' { (default : lowByteLocals) with local1 := s1 }
+    let i5 ← pure i4
+    let i6 ← Zig.load (BitVec 8) 4 i5
+    pure (.ret i6)) : Zig.MM lowByteLocals lowByteExit).run' { (default : lowByteLocals) with local1 := s1 }
   Zig.free s1
   match e with
   | .ret v => pure v

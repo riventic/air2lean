@@ -525,6 +525,8 @@ theorem sig_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
       if X.sagain r.1 then X.sigInv X.sprev P C t g h c D r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : X.σs) => 0) s)
       else sigPost X.sret X.sstop false P C t g h c D r G' m' d') G m d := by
+  have hng : L.ph g ≠ .gone := by rcases hgo with h | h <;> rw [h] <;> decide
+  have hwk := F.wakePre_unmetered t _ hu
   obtain ⟨hd, hcur, b, hb, hok, hsp₀, hi₀⟩ := hs
   rw [X.sbody_eq, sbodyOf, StateT.run_bind]
   refine WP.bind ?_
@@ -550,8 +552,8 @@ theorem sig_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     clear hsp
     fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp hO hC,
       hC.wp_projE (t := t), FCond.SigPost.ofPost, X.s_post hsv, X.s_eq, X.s_w, X.s_s, X.s_mk,
-      X.s_bits, C.ph_set, hC.lph, C.set_set, FCond.set_of, (FCond.set_of hgx), FCond.ptr_ep,
-      FCond.SOk, sigInv, sigPost, X.sagain_ret, X.sagain_rep, X.sprev_set, hb]
+      X.s_bits, C.ph_set, hC.lph, hC.lpart, hng, hwk, C.set_set, FCond.set_of, (FCond.set_of hgx),
+      FCond.ptr_ep, FCond.SOk, sigInv, sigPost, X.sagain_ret, X.sagain_rep, X.sprev_set, hb]
 
 /-- **`Io.Condition.signal`** outside or holding the mutex, preserving its complete resource,
 with the history post of its call (`FCond.SigPost`). -/
@@ -592,6 +594,8 @@ theorem bc_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
       if X.bagain r.1 then X.sigInv X.bprev P C t g h c D r.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : X.σb) => 0) s)
       else sigPost X.bret X.bstop true P C t g h c D r G' m' d') G m d := by
+  have hng : L.ph g ≠ .gone := by rcases hgo with h | h <;> rw [h] <;> decide
+  have hwk := F.wakePre_unmetered t _ hu
   obtain ⟨hd, hcur, b, hb, hok, hsp₀, hi₀⟩ := hs
   rw [X.bbody_eq, bbodyOf, StateT.run_bind]
   refine WP.bind ?_
@@ -618,8 +622,8 @@ theorem bc_body (hC : L.Fits (C.prim L) P U ok) (hcost : P.cost = none)
     fsym [FCond.wp_postAs hC X.s_dec (sh := h) (c := c), FCond.wp_bump hC, FCond.wp_wakeEp hO hC,
       hC.wp_projE (t := t), FCond.SigPost.ofPostAll, X.s_bpost hsv, X.s_bserved,
       Zig.intCast_unsigned_widen, BitVec.toNat_setWidth, X.s_eq, X.s_w, X.s_s, X.s_mk,
-      X.s_bits, C.ph_set, hC.lph, C.set_set, FCond.set_of, (FCond.set_of hgx), FCond.ptr_ep,
-      FCond.SOk, sigInv, sigPost, X.bagain_ret, X.bagain_rep, X.bprev_set, hb]
+      X.s_bits, C.ph_set, hC.lph, hC.lpart, hng, hwk, C.set_set, FCond.set_of, (FCond.set_of hgx),
+      FCond.ptr_ep, FCond.SOk, sigInv, sigPost, X.bagain_ret, X.bagain_rep, X.bprev_set, hb]
 
 /-- **`Io.Condition.broadcast`** outside or holding the mutex, preserving its complete resource,
 with the history post of its call for `all = true` (`FCond.SigPost`). -/
@@ -832,7 +836,7 @@ by the mutex's holder, out of the condition's code, with the loop's invariant `I
 loop's body (`hbody`) and the function's exit from the loop's post (`hfin`). -/
 theorem coreOf_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hLc : L.c = B.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out)
-    (hgh : L.ph g = .holds) (hok : ok g)
+    (hgh : L.ph g = .holds) (hok : ok g) (hpre : B.M.unlock_pre t (L.part g))
     (io : ι) (hgv : P.Gives (B.M.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hroom : ∀ T, (∀ u, T ≤ u → C.ph (upd G t g u) = .out) → C.nreg (upd G t g) T < 65535)
     (hent : ∀ rX, U (upd G t g) rX m → C.Inv L (upd G t (C.set g .en)) m →
@@ -877,7 +881,7 @@ theorem coreOf_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
   -- `unlock`
   refine WP.bind (WP.callC (WP.mono ?_ (B.M.unlock_wp hC hcost rfl hLc t _
     (by rw [hC.lph]; exact hgh) (by rw [hC.ok_calm _ _ .out rfl rfl, FCond.set_of hgx]; exact hok)
-    io hgv G₂ m₂ k₂ hi₂ hc₂)))
+    (by rw [hC.lpart]; exact hpre) io hgv G₂ m₂ k₂ hi₂ hc₂)))
   rintro _ G₃ m₃ d₃ ⟨hd₃, hc₃, hi₃⟩
   rw [← hC.set_l] at hi₃
   refine WP.mono ?_ (WP.loop _ _ (I jr) (fun _ => 0) Post
@@ -963,7 +967,8 @@ theorem core_wp (hC' : C.Fits L P U ok) (hcost : P.cost = none)
       r = X.rv ∧ m'.current = t ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   obtain ⟨fin, hcore, hfin⟩ := X.core_eq
   rw [hcore]
-  refine X.coreOf_wp hC' hcost hLc t g hgx hgh hok io hgv G m d hroom hent
+  refine X.coreOf_wp hC' hcost hLc t g hgx hgh hok
+    (X.M.unlock_unmetered_pre _ _ hplain.unmetered) io hgv G m d hroom hent
     (fun _ _ _ _ _ h => h) (fun jr => X.outer_body hC' hcost hLc t g hgx hok hplain jr d io hgv hO hlive) ?_ hi
   rintro ⟨x, s'⟩ G₄ m₄ d₄ ⟨hd₄, rfl, hc₄, rL, hi₄⟩
   show P.WP t (fin X.done) _ G₄ m₄ d₄

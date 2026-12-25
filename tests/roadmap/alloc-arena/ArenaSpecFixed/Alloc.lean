@@ -78,14 +78,14 @@ theorem loop31_ct (φ : Frac) (s : heap_ArenaAllocator_allocLocals) :
   case first =>
     refine CTriple.eupd_post (CTriple.pre (P := MidF CI γ e ctx φ s) ?_ fun _ h => h) (partT_part CI γ e ctx)
     cases s
-    fsym [alignedIndex_head]
+    fsym [alignedIndex_spec]
   cases x <;> first | exact pass fun _ h => h | (refine CTriple.lift fun h => ?_; cases h; done) | skip
   refine CTriple.lift fun _ => ?_
   refine cut (Part CI γ e ctx (some .br151) len.toNat k φ) ?grow fun ⟨x, s⟩ => ?_
   case grow =>
     refine CTriple.eupd_post (CTriple.pre (P := MidO CI γ e ctx φ s) ?_ fun _ h => h) (partT_part CI γ e ctx)
     cases s
-    fsym [beginResize_ct, endResize_ct, nodeSizeFor_spec, alignedIndex_head, CAllocSpec.resize_head (Y := node) h hfit]
+    fsym [beginResize_ct, endResize_ct, nodeSizeFor_spec, alignedIndex_spec, CAllocSpec.resize_head (Y := node) h hfit]
   cases x <;> first | exact pass fun _ h => h | (refine CTriple.lift fun h => ?_; cases h; done) | skip
   refine CTriple.lift fun _ => ?_
   refine cut (Part CI γ e ctx (some .br350) len.toNat k φ) ?free fun ⟨x, s⟩ => ?_
