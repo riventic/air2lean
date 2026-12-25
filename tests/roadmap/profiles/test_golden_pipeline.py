@@ -167,6 +167,14 @@ class ReceiptTests(unittest.TestCase):
         nested["body"].append({"vector_index": None})
         self.assertIn("vector_index", NORMALIZER["normalize"](nested)["body"][-1])
 
+    def test_projections_match_golden_without_table_but_offsets_stay_observable(self):
+        golden = copy.deepcopy(CURRENT)
+        golden["body"].append({"ptr": {"global": 0, "off": 4}})
+        fresh = dict(copy.deepcopy(golden), projections=[{"global": 0, "off": 4, "path": [], "tail": 4}])
+        self.assertEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
+        fresh["body"][-1]["ptr"]["off"] = 8
+        self.assertNotEqual(NORMALIZER["normalize"](fresh), NORMALIZER["normalize"](golden))
+
     def test_opaque_kind_matches_golden_that_predates_it_but_alignment_stays_observable(self):
         base = len(CURRENT["types"])
         pointer = {"k": "ptr", "size": "one", "child": base}

@@ -1083,6 +1083,26 @@ structure ExternDecl where
   varargs : Bool
   deriving Repr, Inhabited, BEq
 
+/-- One projection of a constant pointer's base (`ConstProjection`): the field `field` of a `ty`
+(a struct, a tuple, an `auto` union, or a slice's `ptr` 0 or `len` 1), or the payload of an
+optional or error union `ty` (`none`), `off` bytes after the address the step starts from. -/
+structure ProjectionStep where
+  off : Nat
+  ty : TyId
+  field : Option Nat
+  deriving Repr, Inhabited, BEq
+
+/-- How a constant pointer `off` bytes into the global `global` got its offset (the file's
+`projections` table, `docs/air-json.md` §Projections): the steps from the global's address, the
+outermost first, then `tail` bytes. `Check.checkProjections` recomputes `off` from the model's
+layouts. -/
+structure ConstProjection where
+  global : Nat
+  off : Nat
+  path : Array ProjectionStep
+  tail : Nat
+  deriving Repr, Inhabited, BEq
+
 /-- The form of a pointer value at a C-ABI conversion (`AbiPtrConv`): a `Zig.Ptr` that is never
 null (`plain`: `*T`, `[*]T`), a `Zig.Ptr` that may be address zero (`nullable`: `[*c]T`,
 `*allowzero T`), or an `Option Zig.Ptr` (`optional`: `?*T`, `?[*]T`). -/
@@ -1185,6 +1205,9 @@ structure Func where
   compiler lowers to `unreach` (`"for_len"`, `"copy_len"`, the slice facts;
   `Check.uncheckedIbFacts`). Hand-built functions have none. -/
   uncheckedIb : Array String := #[]
+  /-- The export's `projections`: every constant pointer at a nonzero offset (`Raw.parseFuncWith`
+  requires its entry). Hand-built functions have none. -/
+  projections : Array ConstProjection := #[]
   /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
   /-- `--io-model` of the run that parsed this function (`IoModel`). -/

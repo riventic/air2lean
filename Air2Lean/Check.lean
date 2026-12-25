@@ -4217,6 +4217,43 @@ def checkUncheckedIbFacts (f : Func) (insts : Array Inst) : Except String Unit :
           (`unchecked_ib` lacks \"{fact}\"): with runtime safety off it may hide {hides}; \
           re-export with a compiler built from zig-patch"
 
+/-- The bytes that a projection of a constant pointer's base adds (`ProjectionStep`), by the
+layout that the model gives the type: a slice is a pointer and a length one pointer later, a
+tagged union and an error union are `unionLayout` and `Zig.errUnionOffsetsW`, an optional starts
+with its payload, and every other container has the field offsets that its encoding uses. `none`
+where the model has no such field. -/
+def projectionDelta? (types : Array Ty) (layouts : Array Layout) (errBits : Nat)
+    (s : ProjectionStep) : Option Nat :=
+  match types[s.ty]?, s.field with
+  | some (.ptr "slice" ..), some 0 => some 0
+  | some (.ptr "slice" ..), some 1 => some (ptrBytesOf layouts)
+  | some (.union _ _ (some tag) fields), some k =>
+    if k < fields.size then (unionOffsets types layouts tag (fields.map (·.2)) errBits).map (·.2)
+    else none
+  | some (.optional _), none => some 0
+  | some (.errorUnion _ payload), none =>
+    (modelLayout types layouts payload errBits).toOption.map fun (size, align) =>
+      (Zig.errUnionOffsetsW errBits size align).2
+  | some _, some k => (layouts[s.ty]?).bind (·.offsets[k]?)
+  | _, _ => none
+
+/-- Every constant pointer's offset is the sum of its projections by the model's layouts
+(`projectionDelta?`), and not only the exporter's word: a wrong one would move each access
+through the constant to other bytes. (Until 2026-12-25 the exporter put a slice's `len` at 8 on
+wasm32 too, `docs/architecture-audit/2026-12-25-constant-slice-offsets.md`.) -/
+def checkProjections (f : Func) : Except String Unit := do
+  for p in f.projections do
+    let mut off := p.tail
+    for s in p.path do
+      let some delta := projectionDelta? f.types f.layouts f.errorSetBits s
+        | throw s!"{f.name}: the pointer constant at offset {p.off} of global {p.global} projects \
+            {match s.field with | some k => s!"field {k}" | none => "the payload"} of type {s.ty}, \
+            which has no offset in the memory model"
+      off := off + s.off + delta
+    unless off == p.off do
+      throw s!"{f.name}: the exporter puts the pointer constant at offset {p.off} of global \
+        {p.global}, but its projections give offset {off} in the memory model"
+
 /-- An integer with padding bits in memory needs the backend's encoding of it
 (`Dialect.intPadding`): on an `unknown` backend (a legacy profile, a backend other than LLVM and
 the self-hosted x86_64 one) every pointer to such a storage type is rejected, since the model
@@ -4367,6 +4404,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
   let _ ← checkInsts cx 0 f.body
   checkBodiesEnd f
   -- Last: a function outside the subset for a more specific reason reports that one.
+  checkProjections f
   checkPaddedStorage f
   checkErrIntStorage f
   checkErrorWidth f
@@ -6120,6 +6158,7 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
       log := log.record (checkDiagnostic file f .memoryFailure { idSpace := .canonical, typeId := some id })
         (checkMemTy f.name f.types f.layouts 0 id f.errorSetBits)
   let insts := index.insts
+  log := log.record (checkDiagnostic file f .constantFailure) (checkProjections f)
   log := log.record { (checkDiagnostic file f .nanSentinel) with
     category := .unsupportedSemantics } (checkNanSentinel f insts)
   log := log.record { (checkDiagnostic file f .instructionFailure) with

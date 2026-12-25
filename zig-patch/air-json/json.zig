@@ -967,6 +967,9 @@ const W = struct {
     globals: std.ArrayListUnmanaged(Global) = .empty,
     /// The extern functions this body calls, in first-encounter order: the `externs` table.
     externs: std.ArrayListUnmanaged(InternPool.Index) = .empty,
+    /// How each global pointer constant with an offset or a projected base got its offset, each
+    /// once, in first-encounter order: the `projections` table, for the translator to recompute.
+    projections: std.ArrayListUnmanaged(Projection) = .empty,
 
     const Global = union(enum) {
         nav: InternPool.Nav.Index,
@@ -1130,8 +1133,19 @@ const W = struct {
         var i: usize = 0;
         while (i < w.queue.items.len) : (i += 1) {
             try w.writeTypeEntry(Type.fromInterned(w.queue.items[i]));
+            // The projected types come last, so the table changes no type ID. Writing a type
+            // writes no pointer constant (`tableFreeSentinel`), so the table is complete here.
+            if (i + 1 == w.queue.items.len) for (w.projections.items) |p| {
+                for (p.path) |step| _ = try w.typeId(step.ty);
+            };
         }
         try w.j.endArray();
+        if (w.projections.items.len > 0) {
+            try w.field("projections");
+            try w.j.beginArray();
+            for (w.projections.items) |p| try w.writeProjection(p);
+            try w.j.endArray();
+        }
         try w.j.endObject();
     }
 
@@ -2026,8 +2040,17 @@ const W = struct {
         try w.j.write(try w.typeId(ty));
     }
 
+    /// One projection of a constant pointer's base: the field `field` of a `ty` (a struct, tuple,
+    /// `auto` union or slice), or its optional or error-union payload (`null`), `off` bytes after
+    /// the address that the step starts from.
+    const Step = struct { off: u64, ty: Type, field: ?u64 };
+
+    /// The constant pointer `off` bytes into `global`: the steps of `path`, the outermost first,
+    /// then `tail` bytes.
+    const Projection = struct { global: u32, off: u64, path: []const Step, tail: u64 };
+
     const ResolvedPtr = union(enum) {
-        global: struct { base: Global, off: u64, payload_base: bool },
+        global: struct { base: Global, off: u64, payload_base: bool, depth: usize },
         null,
         unsupported: []const u8,
     };
@@ -2068,15 +2091,17 @@ const W = struct {
     }
 
     /// Resolve addresses only; this does not read or initialize an optional/error payload.
+    /// `steps` gets the `depth` projections of a global base, the innermost first.
     /// Canonical parent pointers are const/volatile/allowzero align(1) in InternPool in
     /// every supported version. Their volatile bit is address metadata, not an access.
     /// Only the actual leaf pointer may authorize a memory access, and it is checked below.
-    fn resolvePtr(w: *W, p: InternPool.Key.Ptr) ResolvedPtr {
+    fn resolvePtr(w: *W, p: InternPool.Key.Ptr, steps: *[PtrOffset.Walk.max_depth]Step) ResolvedPtr {
         const zcu = w.pt.zcu;
         const ip = &zcu.intern_pool;
         var base = p.base_addr;
         var walk: PtrOffset.Walk = .{ .off = p.byte_offset };
         var payload = false;
+        var depth: usize = 0;
         // Each projection consumes one interned parent. The bound rejects both cycles and
         // excessively nested acyclic constants, without allocating during error reporting.
         while (true) switch (base) {
@@ -2110,7 +2135,7 @@ const W = struct {
                         return .{ .unsupported = "payload_overflow" };
                     if (end > root_ty.abiSize(zcu)) return .{ .unsupported = "payload_bounds" };
                 }
-                return .{ .global = .{ .base = g, .off = walk.off, .payload_base = payload } };
+                return .{ .global = .{ .base = g, .off = walk.off, .payload_base = payload, .depth = depth } };
             },
             .int => return if (!payload and walk.off == 0) .null else .{ .unsupported = "int" },
             .field, .eu_payload, .opt_payload => {
@@ -2131,7 +2156,10 @@ const W = struct {
                 const agg = parent_ty.childType(zcu);
                 const delta: u64 = switch (base) {
                     .field => |f| switch (agg.zigTypeTag(zcu)) {
-                        .pointer => if (agg.ptrSize(zcu) == .slice and f.index < 2) f.index * 8 else
+                        // `ptr`, then `len` one pointer of the target later (`codegen.lowerPtr`).
+                        .pointer => if (agg.ptrSize(zcu) == .slice and f.index < 2)
+                            f.index * @divExact(zcu.getTarget().ptrBitWidth(), 8)
+                        else
                             return .{ .unsupported = "field" },
                         .@"struct" => blk: {
                             if (agg.containerLayout(zcu) == .@"packed" or !Compat.hasLayout(zcu, agg))
@@ -2181,6 +2209,11 @@ const W = struct {
                     error.Overflow => "projection_overflow",
                     error.Depth => "projection_depth",
                 } };
+                steps[depth] = .{ .off = parent.byte_offset, .ty = agg, .field = switch (base) {
+                    .field => |f| f.index,
+                    else => null,
+                } };
+                depth += 1;
                 base = parent.base_addr;
             },
             // InternPool explicitly defines arr_elem as COMPTIME-ONLY in 14/15/16.
@@ -2195,11 +2228,17 @@ const W = struct {
     fn writePtr(w: *W, p: InternPool.Key.Ptr) Error!void {
         try w.j.beginObject();
         var off: u64 = p.byte_offset;
-        switch (w.resolvePtr(p)) {
+        var steps: [PtrOffset.Walk.max_depth]Step = undefined;
+        switch (w.resolvePtr(p, &steps)) {
             .global => |resolved| {
+                const global = try w.globalId(resolved.base);
                 try w.field("global");
-                try w.j.write(try w.globalId(resolved.base));
+                try w.j.write(global);
                 off = resolved.off;
+                const path = steps[0..resolved.depth];
+                std.mem.reverse(Step, path);
+                if (off != 0 or path.len > 0)
+                    try w.recordProjection(.{ .global = global, .off = off, .path = path, .tail = p.byte_offset });
                 if (resolved.payload_base) {
                     try w.field("payload_base");
                     try w.j.write(true);
@@ -2216,6 +2255,49 @@ const W = struct {
         }
         try w.field("off");
         try w.j.write(off);
+        try w.j.endObject();
+    }
+
+    /// Add `p` to the `projections` table, unless it is there.
+    fn recordProjection(w: *W, p: Projection) Error!void {
+        for (w.projections.items) |q| {
+            if (q.global != p.global or q.tail != p.tail or q.path.len != p.path.len) continue;
+            for (q.path, p.path) |a, b| {
+                if (a.off != b.off or a.ty.toIntern() != b.ty.toIntern() or a.field != b.field) break;
+            } else return;
+        }
+        var kept = p;
+        kept.path = try w.gpa.dupe(Step, p.path);
+        try w.projections.append(w.gpa, kept);
+    }
+
+    /// One `projections` entry.
+    fn writeProjection(w: *W, p: Projection) Error!void {
+        try w.j.beginObject();
+        try w.field("global");
+        try w.j.write(p.global);
+        try w.field("off");
+        try w.j.write(p.off);
+        try w.field("path");
+        try w.j.beginArray();
+        for (p.path) |step| {
+            try w.j.beginObject();
+            try w.field("off");
+            try w.j.write(step.off);
+            try w.field("ty");
+            try w.writeTypeRef(step.ty);
+            if (step.field) |index| {
+                try w.field("field");
+                try w.j.write(index);
+            } else {
+                try w.field("payload");
+                try w.j.write(true);
+            }
+            try w.j.endObject();
+        }
+        try w.j.endArray();
+        try w.field("tail");
+        try w.j.write(p.tail);
         try w.j.endObject();
     }
 
