@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """scripts/diff.sh runs a prebuilt native side (AIR2LEAN_DIFF_PREBUILT) only under the stock Zig
 version, optimize mode, backend and target that built it (`air2lean-native.txt`). A fake `zig`
-answers `version`; the run stops before any build or harness run. No Zig or Lean."""
+answers `version`; the run stops before any build or harness run. Two runs of one checkout wait for
+each other. No Zig or Lean."""
+import fcntl
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -31,12 +34,40 @@ class PrebuiltNative(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith("AIR2LEAN_")}
         env.update(AIR2LEAN_ZIG=str(self.zig), AIR2LEAN_DIFF_PREBUILT=str(self.native),
                    AIR2LEAN_EXAMPLES="basic", AIR2LEAN_DIFF_REPORT=str(self.dir / "report.json"),
-                   PYTHONDONTWRITEBYTECODE="1")
+                   PYTHONDONTWRITEBYTECODE="1",
+                   AIR2LEAN_DIFF_LOCKED=str(ROOT))  # stops before it writes to tests/diff/out
         return subprocess.run(["bash", str(ROOT / "scripts/diff.sh")], cwd=ROOT, env=env,
                               capture_output=True, text=True, timeout=120)
 
     def stamp(self, text):
         (self.native / "air2lean-native.txt").write_text(text + "\n")
+
+    def test_a_second_run_in_the_checkout_waits(self):
+        root = self.dir / "tree"
+        (root / "scripts").mkdir(parents=True)
+        for name in ("diff.sh", "diff-report.py", "panic-policy.tsv", "example-selection.sh"):
+            shutil.copy(ROOT / "scripts" / name, root / "scripts" / name)
+        for name in ("tests/diff/basic/harness.zig", "examples/basic/basic.zig", "tests/diff/out/.run.lock"):
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).touch()
+        self.stamp("zig=0.15.2 optimize=ReleaseSafe backend=default target=host")
+        env = {k: v for k, v in os.environ.items() if not k.startswith("AIR2LEAN_")}
+        env.update(AIR2LEAN_ZIG=str(self.zig), AIR2LEAN_DIFF_PREBUILT=str(self.native),
+                   AIR2LEAN_EXAMPLES="basic", AIR2LEAN_DIFF_REPORT=str(self.dir / "report.json"),
+                   PYTHONDONTWRITEBYTECODE="1")
+        report = self.dir / "report.json"
+        report.write_text("the first run's report")
+        with open(root / "tests/diff/out/.run.lock") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            second = subprocess.Popen(["bash", str(root / "scripts/diff.sh")], env=env, text=True,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.addCleanup(second.kill)
+            self.assertIn("waiting for the other differential run", second.stderr.readline())
+            self.assertIsNone(second.poll())
+            self.assertEqual(report.read_text(), "the first run's report")
+        _, errors = second.communicate(timeout=120)
+        self.assertEqual(second.returncode, 1, errors)
+        self.assertIn("was built with 'zig=0.15.2", errors)
 
     def test_native_qualification_refuses_inherited_diff_overrides(self):
         for key in ("AIR2LEAN_DIFF_TARGET", "AIR2LEAN_DIFF_PREBUILT"):
