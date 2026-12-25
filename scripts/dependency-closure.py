@@ -8,8 +8,8 @@ targets (address-taken functions whose function type matches an indirect callee,
 
 * ``exported``: its AIR is in the supplied set (globals: embedded in the referencing AIR);
 * ``modelled``: a model boundary (built-in std model qualified for the Zig version, a
-  project model-registry binding, a recognized panic handler, an extern global's
-  initial-state parameter);
+  project model-registry binding, a call through a function type of a registry's open
+  interface, a recognized panic handler, an extern global's initial-state parameter);
 * ``missing``: a function the translator needs whose AIR was not exported; the exact
   fully qualified name and the ``ZIG_AIR_JSON_FILTER`` prefix that would include it;
 * ``unresolvable``: a boundary no re-export can close (runtime function pointer with
@@ -29,6 +29,8 @@ import sys
 
 sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'scripts'))
+from example_args import example_args  # noqa: E402
 SCHEMA = 1
 KIND = 'air2lean-dependency-closure'
 VERSIONS = ('0.14.1', '0.15.2', '0.16.0')
@@ -40,13 +42,11 @@ OSES = ('linux', 'darwin')
 IDENTITY_MARKER = re.compile(r'__(anon|enum|opaque|union|struct)_[0-9]+')
 # A compiler identity number, raw or normalized (`__anon_N`): not stable across exports.
 PREFIX_STOP = re.compile(r'__(?:anon|enum|opaque|union|struct)_(?:[0-9]+|N)')
-# Air2Lean/Air/Op.lean `panicErrorFor?`: the handlers the emitter maps to a typed error.
+# The handlers the emitter maps to a typed error, read from its own table.
 PANIC_PREFIX = "debug.FullPanic((function 'defaultPanic'))."
-PANIC_HANDLERS = frozenset(
-    'integerOverflow integerOutOfBounds integerPartOutOfBounds shlOverflow shrOverflow outOfBounds '
-    'divideByZero reachedUnreachable exactDivisionRemainder unwrapNull unwrapError forLenMismatch '
-    'invalidEnumValue inactiveUnionField corruptSwitch call sentinelMismatch copyLenMismatch memcpyLenMismatch '
-    'memcpyAlias castToNull incorrectAlignment startGreaterThanEnd'.split())
+PANIC_HANDLERS = frozenset(re.findall(r'\| some "(\w+)"', re.search(
+    r'^def panicErrorFor\? .*?^  \| _ => none$', (ROOT / 'Air2Lean/Air/Op.lean').read_text(encoding='utf-8'),
+    re.M | re.S).group()))
 # `threadModel "<symbol>" "<premise>" .<fn> #[<deps>] <reviewed>` (`StdModel.premise`); an
 # `osModel` row may add its allocator model after the reviewed sources (`linuxZig none`).
 MODEL_ROW = re.compile(r'^  (allocModel|threadModel|osModel) "([^"\n]+)" "[A-Z]{3}-\d{2}" \.\w+ #\[[^\]]*\]( [^\n]*?)?,?$', re.M)
@@ -91,8 +91,9 @@ def zig_versions(text):
     return tuple('.'.join(v) for v in ZIG_VERSION.findall(text))
 
 
-def std_models(text=None):
-    """Rows of `stdModels`: symbol -> (status, zig versions, rejection reason)."""
+def std_models(text=None, allocator_model=None):
+    """Rows of `stdModels`: symbol -> (status, zig versions, rejection reason). With
+    ALLOCATOR_MODEL (`std`, `translated`), only the rows active in it (`StdModel.activeIn`)."""
     if text is None:
         text = (ROOT / 'Air2Lean/StdModels.lean').read_text(encoding='utf-8')
     start = text.index('def stdModels')
@@ -120,9 +121,19 @@ def std_models(text=None):
                 keep = zig_versions(restrict)
                 versions = tuple(v for v in versions if v in keep)
         return versions
+
+    def only_in(kind, expr):
+        """`StdModel.allocatorModel`: the one mode of the row, None for every mode."""
+        if kind != 'osModel':
+            return 'std' if kind == 'allocModel' else None
+        own = re.search(r' (?:none|\(some \.(\w+)\))$', expr or '')
+        return own.group(1) if own else 'translated'
     models = {}
+    inactive = set()
     for kind, symbol, expr in MODEL_ROW.findall(table):
         models[symbol] = ('modelled', reviewed(kind, expr), None)
+        if allocator_model and only_in(kind, expr) not in (None, allocator_model):
+            inactive.add(symbol)
     for symbol, reason in REJECTED_ROW.findall(table):
         models[symbol] = ('rejected', (), reason)
     for symbol, named, reason in ASYNC_REJECTED_ROW.findall(table):
@@ -130,7 +141,7 @@ def std_models(text=None):
     rows = len(re.findall(r'^  (?:allocModel|threadModel|osModel)\b', table, re.M)) + table.count('kind := .rejected')
     if not models or rows != len(models):
         raise Invalid('Air2Lean/StdModels.lean table has rows this reader cannot parse')
-    return models
+    return {symbol: row for symbol, row in models.items() if symbol not in inactive}
 
 
 def panic_handler(name):
@@ -223,18 +234,25 @@ def scan(air):
                          'fn_ref': (gty['name'], top) if top and isinstance(gty, dict) and gty.get('k') == 'other'
                                    and str(gty.get('name', '')).startswith('fn (') else None})
     return {'name': air['name'], 'zig_version': air.get('zig_version'), 'calls': calls,
-            'values': values, 'indirect': indirect, 'globals': globals_}
+            'values': values, 'indirect': indirect, 'globals': globals_,
+            # The function types of each struct's function-pointer fields (`ModelRegistry.openFnTypes`).
+            'slots': [(ty.get('name'), slot) for ty in types if isinstance(ty, dict) and ty.get('k') == 'struct'
+                      for field in ty.get('fields', []) if (slot := fn_type(types, field.get('ty')))]}
 
 
 class Closure:
-    """Breadth-first closure over a function index keyed by `key(name)`."""
+    """Breadth-first closure over a function index keyed by `key(name)`. INTERFACES: the registry's
+    open interfaces, whose calls go to the environment (`load_registry`, docs/interfaces.md)."""
 
-    def __init__(self, functions, zig_version, models=None, registry=(), key=lambda name: name):
+    def __init__(self, functions, zig_version, models=None, registry=(), key=lambda name: name, interfaces=()):
         self.functions = functions
         self.version = zig_version
         self.models = std_models() if models is None else models
         self.registry = set(registry)
         self.key = key
+        self.open_types = {i['function'] for i in interfaces if 'function' in i}
+        structs = {i['struct'] for i in interfaces if 'struct' in i}
+        self.open_types |= {slot for info in functions.values() for struct, slot in info['slots'] if struct in structs}
         self.nodes = {}
         self.parent = {}
         self.boundaries = []
@@ -350,13 +368,16 @@ class Closure:
                     refs.setdefault(entry['fn_ref'][0], set()).add(self.key(entry['fn_ref'][1]))
         for name in queue:
             for site in self.functions[self.key(name)]['indirect']:
-                targets = sorted(refs.get(site['fn_type'], ())) if site['fn_type'] else []
+                opened = site['fn_type'] in self.open_types
+                targets = sorted(refs.get(site['fn_type'], ())) if site['fn_type'] and not opened else []
                 record = {'function': name, 'instruction': site['instruction'], 'fn_type': site['fn_type'],
                           'targets': [{'name': t, 'class': self.nodes[t]['class']} for t in targets]}
                 if site['fn_type'] is None:
                     record['class'] = 'unresolvable'
                     self.boundary(name, site['instruction'], 'unresolvable', 'non_function_pointer_callee', None,
                                   'indirect callee is not a function pointer')
+                elif opened:
+                    record['class'] = 'modelled'
                 elif not targets:
                     record['class'] = 'unresolvable'
                     self.boundary(name, site['instruction'], 'unresolvable', 'runtime_function_pointer', site['fn_type'],
@@ -402,7 +423,9 @@ def report(closure, roots, base_prefixes, existing=None, source=None):
         'unresolvable': unresolvable,
         'exported_outside_closure': sorted(set(closure.functions) - set(closure.nodes)),
         'model_boundaries': [{'name': n['name'], 'kind': n['kind']} for n in nodes if n['class'] == 'modelled'] +
-                            [{'name': g['name'], 'kind': g['kind']} for g in closure.globals.values() if g['class'] == 'modelled'],
+                            [{'name': g['name'], 'kind': g['kind']} for g in closure.globals.values() if g['class'] == 'modelled'] +
+                            [{'name': ty, 'kind': 'open_interface'}
+                             for ty in sorted({s['fn_type'] for s in closure.indirect if s['class'] == 'modelled'})],
         'filter': {'prefixes': prefixes, 'value': ','.join(prefixes), 'std_model_collisions': collisions},
         'scope': 'exported AIR only: calls inside missing functions are unknown until they are exported; '
                  'indirect targets are the address-taken functions of the closure (fnRefs)',
@@ -421,12 +444,14 @@ def report(closure, roots, base_prefixes, existing=None, source=None):
 
 
 def load_registry(path):
+    """The bound symbols and the open interfaces of a model registry."""
     if path is None:
-        return []
+        return [], []
     data = json.loads(Path(path).read_text(encoding='utf-8'))
     if not isinstance(data, dict) or data.get('schema') != 1 or not isinstance(data.get('models'), list):
         raise Invalid('model registry must be {"schema": 1, "models": [...]}')
-    return [m['symbol'] for m in data['models'] if isinstance(m, dict) and isinstance(m.get('symbol'), str)]
+    return ([m['symbol'] for m in data['models'] if isinstance(m, dict) and isinstance(m.get('symbol'), str)],
+            [i for i in data.get('interfaces', []) if isinstance(i, dict)])
 
 
 def _project():
@@ -439,7 +464,7 @@ def _project():
 def manifest_closure(path, registry=None, models=None, project=None):
     project = project or _project()
     manifest, _, limits = project.load_manifest(path)
-    bindings = load_registry(registry)
+    bindings, interfaces = load_registry(registry)
     out = {'schema': SCHEMA, 'kind': KIND + '-project', 'roots': [], 'status': 'closed'}
     for root in manifest['roots']:
         functions, errors, versions = {}, [], set()
@@ -458,7 +483,7 @@ def manifest_closure(path, registry=None, models=None, project=None):
         version = versions.pop() if len(versions) == 1 else None
         if len(versions) or version is None:
             errors.append({'path': None, 'message': 'AIR files do not share one zig_version'})
-        closure = Closure(functions, version, models, bindings).run([root['function']])
+        closure = Closure(functions, version, models, bindings, interfaces=interfaces).run([root['function']])
         result = report(closure, [root['function']], [root['prefix']], source=manifest['source_closure'][0])
         result.update(id=root['id'], input_errors=errors)
         if errors or result['status'] != 'closed':
@@ -510,13 +535,16 @@ def golden_sets(example, base=ROOT):
 
 def merged(groups):
     """Normalized name -> one scan merging every instance of a generic function."""
-    fields = ('calls', 'values', 'indirect', 'globals')
+    fields = ('calls', 'values', 'indirect', 'globals', 'slots')
     return {key: dict({'name': key}, **{f: [item for info in infos for item in info[f]] for f in fields})
             for key, infos in groups.items()}
 
 
-def golden_closure(examples=None, base=ROOT, models=None):
-    models = std_models((base / 'Air2Lean/StdModels.lean').read_text(encoding='utf-8')) if models is None else models
+def golden_closure(examples=None, base=ROOT):
+    options = argparse.ArgumentParser(add_help=False)
+    options.add_argument('--allocator-model', default='std')
+    options.add_argument('--model-registry')
+    rows = (base / 'Air2Lean/StdModels.lean').read_text(encoding='utf-8')
     names = examples or sorted(p.name for p in (base / 'examples').iterdir() if p.is_dir())
     results = []
     for example in names:
@@ -528,7 +556,10 @@ def golden_closure(examples=None, base=ROOT, models=None):
                 existing += filter_file.read_text().split() if filter_file.is_file() else []
             functions = merged(groups)
             roots = sorted(name for name in functions if name.startswith(f'{example}.'))
-            closure = Closure(functions, version, models, (), normalized).run(roots)
+            translation, _ = options.parse_known_args(example_args(base, example, os or 'linux'))
+            bindings, interfaces = load_registry(translation.model_registry and base / translation.model_registry)
+            closure = Closure(functions, version, std_models(rows, translation.allocator_model), bindings,
+                              normalized, interfaces).run(roots)
             result = report(closure, roots, [f'{example}.'], existing,
                             source=f'examples/{example}/{example}.zig')
             result.update(example=example, host_os=os or 'other')

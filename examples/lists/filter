@@ -1,4 +1,9 @@
 array_list.Aligned(u32,null).
 debug.assert
-mem.Allocator.dupeZ
-mem.Allocator.dupeSentinel
+math.isPowerOfTwo
+math.mul
+mem.Alignment.fromByteUnits
+mem.Allocator.
+mem.absorbSentinel
+mem.bytesAsSlice
+mem.sliceAsBytes

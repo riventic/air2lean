@@ -613,6 +613,27 @@ class SyntheticTests(unittest.TestCase):
         self.assertFails("Proofs/Demo/Gen.lean: not a fresh translation", "attest")
 
 
+class ListsOpenTests(unittest.TestCase):
+    def test_the_proofs_modules_are_part_of_the_differentials(self):
+        """The lists differential runs the example's translation (`Proofs/Lists/Gen`); the proofs
+        are over `Proofs/Lists/Open`, which exports fewer functions. Each block of an Open case is
+        in the Gen case of its version, except the profile, the namespace and the error numbering
+        (which differs by host and is not used: the Gen cases have none)."""
+        cases = 0
+        for version in ("V0_17_1", "V0_16_0", "V0_15_2"):
+            text = {name: (ROOT / f"Proofs/Lists/{name}/{version}/H_6c696e7578/Gen.lean").read_text()
+                    for name in ("Open", "Gen")}
+            self.assertEqual(text["Open"].count("errorTable"), text["Open"].count("def errorTable") * 2)
+            known = set(text["Gen"].split("\n\n"))
+            for block in text["Open"].split("\n\n"):
+                block = block.strip("\n")
+                if not block.startswith(("-- air2lean-profile:", "namespace ", "end ",
+                                         "/-- The compilation's error numbering ")):
+                    self.assertTrue(block in known, f"{version}: {block[:200]}")
+                    cases += 1
+        self.assertGreater(cases, 400)
+
+
 class CaseInstanceTests(unittest.TestCase):
     def setUp(self):
         # The Threadsync scenarios below run without the checkout's other families.

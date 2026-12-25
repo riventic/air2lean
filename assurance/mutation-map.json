@@ -3267,8 +3267,8 @@
           "anchor": "return error.PolicyOrCleanupMismatch"
         },
         {
-          "path": "tests/roadmap/allocation-policy/Oracle.lean",
-          "anchor": "\"budget mismatch: {oks}\""
+          "path": "tests/roadmap/allocation-policy/AllocPolicy/Os.lean",
+          "anchor": "\"policy budget-held 11010 attempts 5 live 0\""
         }
       ],
       "mutants": [

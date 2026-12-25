@@ -306,18 +306,18 @@ class ClassifyTests(unittest.TestCase):
                         claims.load_heads(path)
 
     def test_caller_obligations_follow_the_kernel_graph(self):
-        """W1: a claim about a function with an Allocator parameter names ALC-09 (and only then)."""
+        """W1: a claim about a function with an `Io` parameter names IOM-01 (and only then)."""
         report = copy.deepcopy(FIXTURE)
         first, second = report['theorems'][0]['name'], report['theorems'][1]['name']
-        # `Lists.push` carries `-- air2lean-premises: {"ALC-09":[0]}` in Proofs/Lists/Gen.lean.
+        # `Sync.gateOpen` carries `-- air2lean-premises: {"IOM-01":[0]}` in Proofs/Sync/Gen.lean.
         report['nodes'] = [{'name': first, 'module': 'Proofs.Lists.Proofs', 'kind': 'theorem',
-                            'dependencies': ['Lists.push']},
-                           {'name': 'Lists.push', 'module': 'Proofs.Lists.Gen', 'kind': 'definition',
+                            'dependencies': ['Sync.gateOpen']},
+                           {'name': 'Sync.gateOpen', 'module': 'Proofs.Sync.Gen', 'kind': 'definition',
                             'dependencies': []},
                            {'name': second, 'module': 'Proofs.Lists.Proofs', 'kind': 'theorem',
                             'dependencies': []}]
         theorems = classified(report)
-        self.assertEqual(theorems[first]['caller_obligations'], ['ALC-09'])
+        self.assertEqual(theorems[first]['caller_obligations'], ['IOM-01'])
         self.assertEqual(theorems[second]['caller_obligations'], [])
         self.assertEqual(classified(FIXTURE)[first]['caller_obligations'], [])
 

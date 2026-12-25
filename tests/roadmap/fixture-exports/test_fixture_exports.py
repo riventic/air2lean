@@ -88,6 +88,27 @@ class Synthetic(unittest.TestCase):
                 path.unlink()
                 self.assertEqual(fx.sources('demo', data), explicit)
 
+    def test_an_examples_closure_is_an_input_and_applies(self):
+        with patch.object(fx, 'ROOT', self.top / 'repo'):
+            directory = fx.ROOT / 'examples/demo'
+            directory.mkdir(parents=True)
+            (directory / 'demo.zig').write_text('pub fn add() void {}')
+            entry = dict(self.entry, source='../../../examples/demo/demo.zig')
+            data = {'exports': [entry]}
+            explicit = fx.sources('demo', data)
+            del entry['filter']
+            air = self.top / 'air'
+            air.mkdir()
+            for name in ('demo.add', 'std.unused'):
+                (air / (name + '.json')).write_text(json.dumps(document(name)))
+            (air / 'error-table.air2lean').write_text('')
+            fx.keep_example_closure(air, 'demo')
+            self.assertEqual(len(list(air.iterdir())), 3)  # no closure file: nothing is dropped
+            (directory / 'closure').write_text('demo.*\n')
+            self.assertNotEqual(fx.sources('demo', data), explicit)
+            fx.keep_example_closure(air, 'demo')
+            self.assertEqual([p.name for p in air.iterdir()], ['demo.add.json'])
+
     def fake_export(self, command, *, env, **kwargs):
         target = Path(env['ZIG_AIR_JSON_DIR'])
         (target / 'demo.add.json').write_text(json.dumps(document('demo.add')))

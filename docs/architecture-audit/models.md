@@ -53,7 +53,8 @@ Top divergences:
    mirror* of the model (`tests/diff/common.zig` `TestAllocator`,
    `tests/roadmap/resize-remap/native.zig` `BoundedAllocator`), never against a real std
    allocator. That is why 1 and 2 went unnoticed. (`BoundedAllocator` and its fixture are
-   deleted with the model's byte-remap policies.)
+   deleted with the model's byte-remap policies. `TestAllocator` is no mirror any more: the
+   model's side of the lists differential runs its translation.)
 
 ## Inventory
 

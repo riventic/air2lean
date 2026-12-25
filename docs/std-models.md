@@ -102,11 +102,13 @@ functions and the target and profile (`Floatops.Code`); `Proofs/Floatops/Proofs.
 `Code` for the public translation and `Proofs/Floatops/ProofsCases.lean` for each case, with its
 own target, `f128` profile and `@mulAdd` profile.
 
-Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; complete x86_64-linux
-exports in `tests/golden/<version>/lists/air`). The 0.15.2 and 0.17.1 case modules differ from
-the public module `Proofs/Lists/Gen.lean` (the 0.16.0 translation over the `std` heap model),
-and no proof is stated over it: the Lists proofs are over the open-allocator translation
-`Proofs/Lists/Open.lean`, which is not a golden case. `append` and the `append` loop are stated
+Lists is enrolled with its three Linux cases (0.17.1, 0.16.0 and 0.15.2; x86_64-linux exports in
+`tests/golden/<version>/lists/air`, cut to what the example reaches: `examples/lists/closure`).
+The 0.15.2 and 0.17.1 case modules differ from the public module `Proofs/Lists/Gen.lean` (the
+0.16.0 translation). All are open translations (`examples/lists/translate.args`): the allocator
+is the class `Lists.Ext`. The Lists proofs are over `Proofs/Lists/Open.lean`, the open translation
+of the functions they need; `tests/roadmap/gen-integrity` requires each of its definitions to be
+the golden's of the same version, so the lists differential runs the code of the proofs. `append` and the `append` loop are stated
 once over the code structure `ArrayListCode` (`Proofs/Lists/AppendCode.lean`) with instances for
 the public translation and the 0.15.2, 0.16.0 and 0.17.1 Linux Open cases
 (`Proofs/Lists/{Append,Policy}Cases.lean`); the other Lists proofs (Linked, Bounded, AllocNode,
@@ -291,6 +293,8 @@ python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # CI: no toolch
 
 One name prefix per line. `scripts/check.sh` writes the AIR of every function whose name starts with `<ex>.` or with one of these prefixes (`ZIG_AIR_JSON_FILTER`, a comma list). A prefix names the instance: `array_list.Aligned(u32,null).` translates the `ArrayListUnmanaged(u32)` methods, and not the instances that std's own debug code uses. `examples/<ex>/filter-<version>` adds prefixes for one Zig version only: 0.17.1's `ArrayListUnmanaged` calls `debug.SafetyLock` (its new `pointer_stability` field), which 0.16.0's std debug code also has but the 0.16.0 translation does not call.
 
+`examples/<ex>/closure`, if present, narrows that export: one root per line (a function name, or a name prefix ending in `*`), and only the functions the roots reach stay in it, without the error table, whose numbers differ by host (a program that needs it is then rejected; `keep_example_closure` in `scripts/fixture-exports.py`; `check.sh`, `run-translations.py` and the fixture exports all use it). `examples/lists/closure` names the example's own functions, so the open translation does not carry std functions that match a prefix but that no example function calls.
+
 ## Allocator model
 
 This section is the default `--allocator-model std`. Under `--allocator-model translated`
@@ -338,12 +342,12 @@ retired with the legacy logic; their replacements quantify over every allocator 
 [The policy report](allocation-policy-report.json) records the selected local profile and
 remaining qualification/review gates.
 
-The diff test runs each function with `TestAllocator` (`tests/diff/common.zig`), which has the same rules (a mirror of the model, not a std allocator; see [Caller-supplied allocator and Io](#caller-supplied-allocator-and-io) for the real-allocator check). Its first argument is the allocation that fails (legacy null/index), or
+The diff test runs each function with `TestAllocator` (`tests/diff/lists/test_allocator.zig`) on both sides: natively compiled, in the model translated ([allocation-policy.md](allocation-policy.md#native-differential)), so not over this model. It is not a std allocator; see [Caller-supplied allocator and Io](#caller-supplied-allocator-and-io) for the real-allocator check. Its first argument is the allocation that fails (legacy null/index), or
 `{"fail_at": null, "failures": [0, 2], "max_bytes": 2097152}`, with an optional failure
 oracle over (attempt, bytes) and a live-byte budget (`oracle`, `budget`;
 [allocation-policy.md](allocation-policy.md#native-differential)). Missing object fields
 use legacy defaults. Policy integers in the test transport are nonnegative signed-64-bit
-JSON integers; semantic policy indices/caps are Lean naturals. The exact input policy is
+JSON integers. The exact input policy is
 part of the differential evidence; each result line has the number of live allocations after the call (`docs/generated-code.md` §Protocol).
 
 The model has no successful `remap`, `resize` or in-place `realloc`. Growth in place, a moved
@@ -712,7 +716,7 @@ model per PR. A hand model is never added.
 | STD-09 | `Io.async`, `Io.Future.await`, `Io.Future.cancel` (methods of `Io.Future(T)`), `Io.checkCancel` (0.16.0, 0.17.1) | `Zig.asyncWithPolicyC`, `asyncC`, `awaitC`, `cancelC`, `checkCancelC`, `Future.complete`; `Ty.future` (`ZigLean/Conc/Future.lean`) | `tests/roadmap/futures` | As STD-08, for the `async`/`await`/`cancel`/`checkCancel` slots: `Future.Status` and the packed thread pointer of `Io.Threaded`, `checkCancel` over the thread-local `Thread.current`. | STD-08; B11 (`Io.AnyFuture`). |
 | STD-10 | `Io.Clock.now`, `Io.futexWaitTimeout` in the opt-in timed emitter (0.16.0; `Air2Lean/TimedCheck.lean`) | `Zig.TimedBody.observeClock`, `waitTimeout`; the time-type mirrors of `ZigLean/Time.lean`, `ZigLean/Conc/Timed*.lean` | `tests/roadmap/{deadline-futex,deadline-cases}` | With STD-05: `Io.Threaded`'s `now` over `clock_gettime` (OSK-01) and the timed futex wait (OSF-01); then delete the timed emitter's selection and mirrors. | STD-05; OSK-01 binding. |
 | STD-06 | `Thread.Mutex.DarwinImpl.lock`, `Thread.Mutex.DarwinImpl.unlock`, `Thread.Mutex.DarwinImpl.tryLock` (0.14.1, 0.15.2, macOS) | `Zig.osUnfairLockC`, `osUnfairUnlockC`, `osUnfairTryLockC` | `Proofs/Threadsync` (macOS translation only), `tests/review/Concurrency.lean` | Translate the `DarwinImpl` wrappers and bind the extern `os_unfair_lock_*` symbols to OSL-01's contract (the OS premise the maintainer approved, [PR437](https://github.com/riventic/air2lean/pull/437#issuecomment-6262067015)), whose model the wrappers already call. | The contract is OSL-01's (opaque word in use); left: binding the extern symbols in place of the wrappers (the exporter does not name `extern` functions). |
-| STD-01 | `mem.Allocator.create`, `mem.Allocator.destroy`, `mem.Allocator.alloc`, `mem.Allocator.alignedAlloc`, `mem.Allocator.allocSentinel`, `mem.Allocator.free`, `mem.Allocator.dupe`, `mem.Allocator.remap`, `mem.Allocator.realloc` (`--allocator-model std`) | `Zig.Allocator.*` (`ZigLean/Mem/Alloc.lean`, `ZigLean/Sep/Alloc.lean`); `Ty.allocator` | `Proofs/Lists`, `Proofs/Atomics` (`PtrPublish`), `examples/lists`, `tests/diff` (`TestAllocator`), `tests/roadmap/{byte-sentinel,sentinel-realloc,allocation-policy,pointer-width,pointer-atomics,try-pointers,big-endian,model-inclusion}` | `--allocator-model translated` already translates the wrappers and the allocators down to OSM-01 (and OSM-02 on macOS) against `FAllocSpec`/`CAllocSpec`; the rest is the plan of [allocator-model.md](allocator-model.md#removing-the-hand-written-allocator-models-plan): port the std-mode clients to the contract, make translated mode the default, delete the rows with ALC-01 to ALC-05, ALC-09 and STD-01 (ALC-06 is deleted already). | allocator-model.md steps 1–3; `posix.zig` review for 0.17.1 (and 0.14.1/0.15.2, or reject). |
+| STD-01 | `mem.Allocator.create`, `mem.Allocator.destroy`, `mem.Allocator.alloc`, `mem.Allocator.alignedAlloc`, `mem.Allocator.allocSentinel`, `mem.Allocator.free`, `mem.Allocator.dupe`, `mem.Allocator.remap`, `mem.Allocator.realloc` (`--allocator-model std`) | `Zig.Allocator.*` (`ZigLean/Mem/Alloc.lean`, `ZigLean/Sep/Alloc.lean`); `Ty.allocator` | `Proofs/Atomics` (`PtrPublish`), `tests/roadmap/{byte-sentinel,sentinel-realloc,pointer-atomics,big-endian}` ([users of L4](allocator-model.md#users-of-l4)) | `--allocator-model translated` already translates the wrappers and the allocators down to OSM-01 (and OSM-02 on macOS) against `FAllocSpec`/`CAllocSpec`; the rest is the plan of [allocator-model.md](allocator-model.md#removing-the-hand-written-allocator-models-plan): port the std-mode clients to the contract, make translated mode the default, delete the rows with ALC-01 to ALC-05, ALC-09 and STD-01 (ALC-06 is deleted already). | allocator-model.md steps 1–3; `posix.zig` review for 0.17.1 (and 0.14.1/0.15.2, or reject). |
 
 Order, easiest first: STD-05 (`Thread.Futex`, then the `Io` futex), STD-02 with STD-03,
 then STD-08, STD-09 and STD-10 (the generic `Io` contract and `Io.Threaded`); STD-01 runs in the
