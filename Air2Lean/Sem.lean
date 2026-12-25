@@ -27,8 +27,9 @@ The fragment:
   pointer (`Zig.Ptr`); the SSA environment records each value's AIR type, so an access takes
   its alignment and pointee from the pointer's type;
 * integer arithmetic (`add`/`sub`/`mul` checked, wrapping and saturating; division and
-  remainder; `min`/`max`; bitwise `and`/`or`/`xor`/`not`), comparisons, `bool_and`/`bool_or`,
-  `intcast` and `trunc`;
+  remainder; `min`/`max`; `@abs`; bitwise `and`/`or`/`xor`/`not`; shifts; bit counts and
+  permutations; the overflow builtins, whose result is a pair), comparisons,
+  `bool_and`/`bool_or`, `intcast` and `trunc`;
 * control flow: `block`/`br`, `cond_br`, `switch_br` on an integer, `loop`/`repeat`, `ret`,
   `unreach`, `trap`, and a call to a safety-panic handler;
 * memory, ZigLean's byte-level `Zig.Mem` (`Zig.MemM`): `alloc` makes a stack block
@@ -1732,6 +1733,37 @@ def bitFn (op : BitOp) {w : Nat} (a b : BitVec w) : BitVec w :=
   | .or => a ||| b
   | .xor => a ^^^ b
 
+/-- A shift of a `w`-bit integer by the count `b`, a natural number. A count at or past the width is
+illegal behaviour (`Zig.shiftCountOk`) but for `<<|`, which saturates; Sema's check of it
+(`shiftRhsTooBig`) is a separate instruction. -/
+def shiftFn (op : ShiftOp) (s : Bool) {w m : Nat} (a : BitVec w) (b : BitVec m) : Result (BitVec w) :=
+  match op with
+  | .shl => Zig.shlChk a b
+  | .shr => Zig.shrChk s a b
+  | .shlSat => pure (Zig.shlSat s a b)
+  | .shlExact => Zig.shlExact s a b
+  | .shrExact => Zig.shrExact s a b
+
+/-- `@clz`, `@ctz`, `@popCount`: a count of the operand's bits, whatever its signedness. -/
+def countFn (op : BitCountOp) (m : Nat) {w : Nat} (a : BitVec w) : BitVec m :=
+  match op with
+  | .clz => Zig.clz m a
+  | .ctz => Zig.ctz m a
+  | .popcount => Zig.popcount m a
+
+/-- `@byteSwap`, of whole bytes only, and `@bitReverse`. -/
+def permuteFn (op : BitPermuteOp) {w : Nat} (a : BitVec w) : Result (BitVec w) :=
+  match op with
+  | .byteSwap => if w % 8 = 0 then pure (Zig.byteSwap a) else stuck
+  | .bitReverse => pure (Zig.bitReverse a)
+
+/-- `@addWithOverflow`, `@subWithOverflow`, `@mulWithOverflow`: the wrapped result and the flag. -/
+def overflowFn (op : ArithOp) (s : Bool) {w : Nat} (a b : BitVec w) : BitVec w × BitVec 1 :=
+  match op with
+  | .add => Zig.addWithOverflow s a b
+  | .sub => Zig.subWithOverflow s a b
+  | .mul => Zig.mulWithOverflow s a b
+
 def cmpFn (op : CmpOp) (s : Bool) {w : Nat} (a b : BitVec w) : Bool :=
   match op with
   | .lt => Zig.lt s a b
@@ -1751,6 +1783,21 @@ def intBin (f : Func) (env : Env) (ty : TyId) (a b : Val)
     let r ← k s w x y
     pure (.int s w r)
   | none => stuck
+
+/-- `k` at a shift count: its bits, a natural number. A negative count (the checker admits a signed one
+only as a constant that is not negative) has no meaning. -/
+def Value.withCount {α : Type} (k : {m : Nat} → BitVec m → Result α) : Value → Result α
+  | .int s _ b => if s && b.msb then stuck else k b
+  | _ => stuck
+
+/-- An overflow builtin on two values: the pair of the result and the flag, a `u1`. `none` is
+`@shlWithOverflow`. -/
+def overflowVal (op : Option ArithOp) (s : Bool) (w : Nat) (a b : Value) : Result (Value × Value) := do
+  let x ← a.asInt w
+  let (r, o) ← match op with
+    | some op => do pure (overflowFn op s x (← b.asInt w))
+    | none => b.withCount (Zig.shlWithOverflow s x)
+  pure (.int s w r, .int false 1 o)
 
 /-- The panic of a call to a safety-panic handler: Zig's default panic handler and the
 non-generic members of `debug.FullPanic(defaultPanic)`, by exact name. The same classification
@@ -2085,7 +2132,10 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | none => stuck
   | .abs a => match floatTy? f i.ty with
     | some fmt => do pure (.float fmt (Zig.Float.abs (← (← operand f env a).asFloat fmt)))
-    | none => stuck
+    -- `@abs` of an integer: by the operand's signedness, to the unsigned integer of its width.
+    | none => match (operandTy env a).bind (intTy? f), intTy? f i.ty with
+      | some (s, _), some (s', w) => do pure (.int s' w (Zig.absInt s (← (← operand f env a).asInt w)))
+      | _, _ => stuck
   | .sqrt a => match floatTy? f i.ty with
     | some fmt => floatUn f env fmt a (floatSqrt f)
     | none => stuck
@@ -2124,6 +2174,18 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | .bool => do pure (.bool (!(← (← operand f env a).asBool)))
     | .int s w => do pure (.int s w (~~~(← (← operand f env a).asInt w)))
     | _ => stuck
+  -- Shifts, bit counts and bit permutations of integers.
+  | .shift op a b => match intTy? f i.ty with
+    | some (s, w) => do
+      let x ← (← operand f env a).asInt w
+      pure (.int s w (← (← operand f env b).withCount (shiftFn op s x)))
+    | none => stuck
+  | .countBits op a => match (operandTy env a).bind (intTy? f), intTy? f i.ty with
+    | some (_, w), some (s, m) => do pure (.int s m (countFn op m (← (← operand f env a).asInt w)))
+    | _, _ => stuck
+  | .permuteBits op a => match intTy? f i.ty with
+    | some (s, w) => do pure (.int s w (← permuteFn op (← (← operand f env a).asInt w)))
+    | none => stuck
   -- An integer or enum comparison: at its first operand's static type (`cmpTy?`), else by value.
   | .cmp op a b => match (operandTy env a).bind (cmpTy? f) with
     | some (s, w) => do
@@ -2246,7 +2308,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
 
 /-- The operations that act on vectors lane by lane: their operands, and the same operation on
 the operands `.inst 0`, `.inst 1`, … (the lanes of one index, `laneEnv`). An operation without a
-scalar arm (a shift, a float operation) is stuck on each lane as it is on a scalar. -/
+scalar arm (a transcendental function) is stuck on each lane as it is on a scalar. -/
 def laneOf? : Op → Option (List Val × Op)
   | .arith op mode a b => some ([a, b], .arith op mode (.inst 0) (.inst 1))
   | .div op a b => some ([a, b], .div op (.inst 0) (.inst 1))
@@ -2284,10 +2346,40 @@ def laneOperand (f : Func) (env : Env) (n : Nat) (v : Val) : Result (TyId × Lis
   | some (m, c) => if m = n then do pure (c, ← (← operand f env v).lanes n) else stuck
   | none => stuck
 
-/-- The vector arms: `splat`, `select`, `@reduce`, `@shuffle` and `array_to_vector`. Every other
-instruction is `evalPure`'s. -/
+/-- The operands of an overflow builtin whose result has the type `t`: the length if they are vectors, and
+the signedness and width of an integer or a lane. The result is the pair of a value of the operands' type
+and its flags (`u1`, a vector of them for vectors). -/
+def overflowTy? (f : Func) (t : TyId) : Option (Option Nat × Bool × Nat) :=
+  match tyOf f t with
+  | .tuple ⟨[r, o]⟩ => match vecTy? f r, vecTy? f o with
+    | some (n, c), some (m, d) => match intTy? f c, intTy? f d with
+      | some (s, w), some (false, 1) => if n = m then some (some n, s, w) else none
+      | _, _ => none
+    | none, none => match intTy? f r, intTy? f o with
+      | some (s, w), some (false, 1) => some (none, s, w)
+      | _, _ => none
+    | _, _ => none
+  | _ => none
+
+/-- An overflow builtin (`overflowVal`) with the result type `t`, on vectors lane by lane. -/
+def overflowOf (f : Func) (env : Env) (t : TyId) (op : Option ArithOp) (a b : Val) : Result Value :=
+  match overflowTy? f t with
+  | some (none, s, w) => do
+    let (r, o) ← overflowVal op s w (← operand f env a) (← operand f env b)
+    pure (.ofList [r, o])
+  | some (some n, s, w) => do
+    let xs ← (← operand f env a).lanes n
+    let ys ← (← operand f env b).lanes n
+    let rs ← (xs.zip ys).mapM fun p => overflowVal op s w p.1 p.2
+    pure (.ofList [.ofList (rs.map (·.1)), .ofList (rs.map (·.2))])
+  | none => stuck
+
+/-- The vector arms: `splat`, `select`, `@reduce`, `@shuffle` and `array_to_vector`, and the overflow
+builtins, whose result is no vector but a pair. Every other instruction is `evalPure`'s. -/
 def evalVec (f : Func) (env : Env) (i : Inst) : Result Value :=
   match i.op with
+  | .withOverflow op a b => overflowOf f env i.ty (some op) a b
+  | .shlWithOverflow a b => overflowOf f env i.ty none a b
   | .splat a => do splatOf f i.ty (← operand f env a)
   | .select pred a b => match vecTy? f i.ty with
     | some (n, _) => do selectOf n (← operand f env pred) (← operand f env a) (← operand f env b)
@@ -3399,7 +3491,8 @@ def regUse (a : InstId) : Op → Bool
   | .wrapOptional x | .isErr x | .isNonErr x | .errPayload x | .errCode x | .wrapErrPayload x
   | .wrapErr x | .«try» x _ => clearOf a x
   | .ptrAdd _ x y | .elemPtr x y | .ptrElemVal x y | .sliceElemVal x y => clearOf a x && clearOf a y
-  | .divFloat x y => clearOf a x && clearOf a y
+  | .divFloat x y | .shift _ x y | .withOverflow _ x y | .shlWithOverflow x y => clearOf a x && clearOf a y
+  | .countBits _ x | .permuteBits _ x => clearOf a x
   | .mulAdd x y z => clearOf a x && clearOf a y && clearOf a z
   | .neg x | .abs x | .sqrt x | .floatRound _ x | .floatConv x | .floatFromInt x
   | .intFromFloat _ x => clearOf a x
@@ -3509,10 +3602,9 @@ end
 `regUse` does not list are listed here, those without an operand included; the dispatches are not:
 they count as a use. -/
 def readUse (b : InstId) : Op → Bool
-  | .store x y | .withOverflow _ x y | .shlWithOverflow x y | .shift _ x y | .setUnionTag x y
-  | .arrayElemVal x y | .slice x y | .memset x y | .memcpy _ x y | .atomicStore x y _
+  | .store x y | .setUnionTag x y | .arrayElemVal x y | .slice x y | .memset x y | .memcpy _ x y | .atomicStore x y _
   | .atomicRmw _ _ x y => clearOf b x && clearOf b y
-  | .retLoad x | .countBits _ x | .permuteBits _ x | .libm _ x | .isNullPtr _ x | .optPayloadPtr _ x
+  | .retLoad x | .libm _ x | .isNullPtr _ x | .optPayloadPtr _ x
   | .tryPtr x _ | .isErrPtr _ x | .errPayloadPtr _ x | .errCodePtr x | .isNamedEnum x | .unionTag x
   | .unionInit _ x | .fieldParentPtr x _ | .arrayToSlice x | .sliceFieldPtr _ x
   | .structFieldVal x _ | .atomicLoad x _ => clearOf b x
@@ -4273,12 +4365,7 @@ def outside? : Op → Option String
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. => none
   | .vectorStoreElem .. =>
     some "a store of a vector's lane at a runtime index through the vector's pointer (stage 5)"
-  -- Integer operations.
-  | .shift .. => some "integer shifts (not staged)"
-  | .countBits .. => some "bit counting (not staged)"
-  | .permuteBits .. => some "bit permutation (not staged)"
-  | .withOverflow .. | .shlWithOverflow .. =>
-    some "overflow builtins return a tuple, an aggregate (stage 4)"
+  | .shift .. | .countBits .. | .permuteBits .. | .withOverflow .. | .shlWithOverflow .. => none
   -- Enums and unions (stage 4).
   | .tagName .. | .errorName .. | .errorsLenLe .. => none
   | .loopSwitchBr .. | .switchDispatch .. => some "labeled switch loops (stage 4)"
@@ -4432,12 +4519,12 @@ def opVals : Op → List Val
   | .unionTag a | .unionInit _ a => [a]
   | .tagName a | .errorName a | .errorsLenLe a => [a]
   | .setUnionTag p tag => [p, tag]
-  -- Vectors, and the lane-wise operations that only `evalLanes` reads (each lane is stuck).
-  | .splat a | .reduce _ a | .arrayToVector a | .countBits _ a | .permuteBits _ a | .libm _ a => [a]
-  | .shift _ a b => [a, b]
+  | .countBits _ a | .permuteBits _ a => [a]
+  | .shift _ a b | .withOverflow _ a b | .shlWithOverflow a b => [a, b]
+  -- Vectors, and the lane-wise operation that only `evalLanes` reads (each lane is stuck).
+  | .splat a | .reduce _ a | .arrayToVector a | .libm _ a => [a]
   | .select a b c => [a, b, c]
   | .shuffle a b mask => a :: b.toList ++ mask.toList.flatMap laneVals
-
   | .switchBr v cases _ =>
     v :: cases.toList.flatMap fun c => c.items.toList ++ c.ranges.toList.flatMap fun (l, h) => [l, h]
   | .call _ args => args.toList
@@ -4541,6 +4628,11 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     match valTy tyOf v with
     | some t => if !valued t || ok t then [] else [reason]
     | none => []
+  -- An operation on integers, or lane by lane on vectors of the result's length.
+  let intLanes (v : Val) (reason : String) : List String :=
+    if !valued i.ty then [] else
+      operand v (fun t => (vecTy? f t).map (·.1) == (vecTy? f i.ty).map (·.1) &&
+        isInt (lane t) && isInt (lane i.ty)) reason
   -- Optionals in memory: a flag byte after a payload with a dictionary, or an optional pointer.
   -- An optional error set has the error's code and no flag byte (`optErrIn?`).
   let flagged (o : TyId) : Bool := (plainOpt f o && (payloadEnc? f o).isSome) || (optErrIn? f o).isSome
@@ -4583,7 +4675,13 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .div .divTrunc _ _ => if isFloat i.ty && exactDivChecked f i.id then
       ["float `@divExact` with safety: the generated code makes an inexact quotient illegal " ++
         "behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)"] else []
-  | .neg _ | .abs _ => if isFloat i.ty then [] else ["integer negation and `@abs` (not staged)"]
+  | .neg _ => if isFloat i.ty then [] else ["integer negation, which Sema writes as `0 - x` (no meaning)"]
+  | .abs a => if isFloat i.ty then [] else intLanes a "`@abs` of a value that is no integer"
+  | .shift _ a b => intLanes a "a shift of a value that is no integer" ++
+      intLanes b "a shift by a count that is no integer, or no vector of the operand's length"
+  | .countBits _ a | .permuteBits _ a => intLanes a "a bit count or permutation of a value that is no integer"
+  | .withOverflow .. | .shlWithOverflow .. => if (overflowTy? f i.ty).isSome then [] else
+      ["an overflow builtin whose result is no pair of an integer and a `u1`, or of vectors of them"]
   | .switchBr v .. => operand v isTag "a switch on a `bool` or an error (stage 4)"
   | .bitcast _ a => if !valued i.ty then [] else
       let usize (t : TyId) : Bool := (usizeOf? f t).isSome
@@ -5959,7 +6057,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Value.errGetErr_ok Value.errGetErr_err Value.errWrap_name Env.set Value.asInt Value.asBool ofOpt_some ofOpt_none ofExcept_ok
   ofExcept_error optIsSome_ofOpt optIsSome_ofOptPtr optIsSome_ofOptSlice optGet_ofOpt errIsErr_ofExcept errGet_ofExcept errGetErr_ofExcept Zig.isNonErr
   isErr_ok isErr_error unwrapPayload_ok unwrapPayload_error unwrapErr_ok unwrapErr_error optPayload_some
-  optPayload_none arithFn divFn cmpFn bitFn liftR litBV Exit.again
+  optPayload_none arithFn divFn cmpFn bitFn countFn permuteFn overflowFn overflowVal overflowOf overflowTy? liftR litBV Exit.again
   bind_ite map_ite run_ite' throw_bind map_throw run_throw run_throwMM run_throwMem Zig.call liftMem free_nil
   Array.toList List.mapM_cons List.mapM_nil List.getElem?_toArray Option.getD_some
   List.getElem_cons_zero StateT.run'_eq StateT.run_bind StateT.run_pure StateT.run_map

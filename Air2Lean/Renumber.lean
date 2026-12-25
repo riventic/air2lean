@@ -702,9 +702,10 @@ def topVals : Op → List Val
   | .memset a b | .memcpy _ a b | .slice a b => [a, b]
   | .fieldParentPtr a _ | .sliceFieldPtr _ a | .arrayToSlice a | .isNullPtr _ a | .optPayloadPtr _ a => [a]
   | .isErrPtr _ a | .errPayloadPtr _ a | .errCodePtr a | .tryPtr a _ => [a]
-  -- The vector arms, and the lane-wise operations that `evalLanes` reads (`laneOf?`).
-  | .shift _ a b => [a, b]
-  | .splat a | .reduce _ a | .arrayToVector a | .countBits _ a | .permuteBits _ a | .libm _ a => [a]
+  | .shift _ a b | .withOverflow _ a b | .shlWithOverflow a b => [a, b]
+  | .countBits _ a | .permuteBits _ a => [a]
+  -- The vector arms, and the lane-wise operation that only `evalLanes` reads (`laneOf?`).
+  | .splat a | .reduce _ a | .arrayToVector a | .libm _ a => [a]
   | .select a b c => [a, b, c]
   | .shuffle a b mask => a :: b.toList ++ mask.toList.flatMap laneVals
   -- The atomic ops (`evalAtomic`).

@@ -1004,6 +1004,37 @@ theorem shuffleLane_ok {f : Func} {env : Env} {xs ys : List Value} (l : ShuffleL
   | undef => exact okR_stuck
   | value v => exact hl v (by simp [laneVals])
 
+theorem overflowVal_ok {op : Option ArithOp} {s : Bool} {w : Nat} {a b : Value} {r : Value × Value}
+    (h : (overflowVal op s w a b).run = some (.ok r)) : P r.1 ∧ P r.2 := by
+  unfold overflowVal at h
+  obtain ⟨_, _, h⟩ := Result.bind_ok h
+  obtain ⟨_, _, h⟩ := Result.bind_ok h
+  cases h
+  exact ⟨hP.int _ _ _, hP.int _ _ _⟩
+
+/-- The value of an overflow builtin is made of integers. -/
+theorem overflowOf_ok {f : Func} {env : Env} {t : TyId} {op : Option ArithOp} {a b : Val} :
+    OkR P (overflowOf f env t op a b) := by
+  unfold overflowOf
+  split
+  · refine okR_bind fun _ => okR_bind fun _ => okR_bind' (Q := fun r => P r.1 ∧ P r.2)
+      (fun _ h => hP.overflowVal_ok h) fun r hr => okR_pure ((hP.ofList _).2 fun x hx => ?_)
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl
+    · exact hr.1
+    · exact hr.2
+  · refine okR_bind fun _ => okR_bind fun _ => okR_bind fun _ => okR_bind fun _ =>
+      okR_bind' (Q := fun rs => ∀ r ∈ rs, P r.1 ∧ P r.2)
+        (fun rs h => Result.mapM_ok (P := fun r : Value × Value => P r.1 ∧ P r.2) _ _ rs h
+          fun _ _ _ h => hP.overflowVal_ok h)
+        fun rs hrs => okR_pure ((hP.ofList _).2 fun x hx => ?_)
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx
+    rcases hx with rfl | rfl <;> refine (hP.ofList _).2 fun y hy => ?_ <;>
+      obtain ⟨r, hr, rfl⟩ := List.mem_map.1 hy
+    · exact (hrs r hr).1
+    · exact (hrs r hr).2
+  · exact okR_stuck
+
 /-- The value of an `evalLanes` arm has `P` when its operands' have it (`hops`), `evalPure` keeps
 `P` in every environment whose values have it (`hpure`; a lane's environment, `laneEnv`), and
 `evalPure`'s value at `i` itself has `P` (`hself`). -/
@@ -1051,6 +1082,8 @@ theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
   · unfold evalVec
     dsimp only
     split
+    · exact hP.overflowOf_ok
+    · exact hP.overflowOf_ok
     · exact okR_bind' (hops _ (by simp [opVals])) fun w hw => hP.splatOf_ok hw
     · split
       · exact okR_bind fun _ => okR_bind' (hops _ (by simp [opVals])) fun _ ha =>
