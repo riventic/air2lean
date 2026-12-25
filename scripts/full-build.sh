@@ -15,7 +15,7 @@
 #     every library and executable of lakefile.toml and every tracked module of each library
 #     without explicit roots, whether or not a library root imports it (the per-check builds,
 #     `lean-deps.py --build FILES`, derive their modules the same way);
-#   - tests/diff: the Outcome, ScheduleSearch, Concurrent and ListsEnvironment libraries (its
+#   - tests/diff: the Outcome, ScheduleSearch, Concurrent and TestAllocator libraries (its
 #     executables link archives that scripts/diff.sh builds with Zig; diff.sh builds them on use);
 #   - the standalone Lean files (`lean-deps.py --elaborate`): every tracked .lean file outside the
 #     libraries that imports only Lean and this package (strength logs, proof-client fixtures,
@@ -156,7 +156,7 @@ while IFS= read -r target; do root+=("$target"); done < <(targets)
 size_phase root
 guarded root "$PWD" ${lean[@]+"${lean[@]}"} -- lake build "${root[@]}"
 size_phase diff
-guarded diff "$PWD/tests/diff" ${lean[@]+"${lean[@]}"} -- lake build Outcome ScheduleSearch Concurrent ListsEnvironment
+guarded diff "$PWD/tests/diff" ${lean[@]+"${lean[@]}"} -- lake build Outcome ScheduleSearch Concurrent TestAllocator
 # Lean files that only a `lake env lean` elaborates (strength logs, fixtures, tutorials): the
 # libraries' modules cannot import them. Up to $threads at once; in an elastic build each `lean`
 # is its own sub-admission (the guard's --rss-mib holds only the `lake env` processes). Results

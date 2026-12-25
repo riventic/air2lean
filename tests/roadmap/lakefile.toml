@@ -115,6 +115,26 @@ name = "Callbacks"
 srcDir = "callbacks"
 globs = ["CallbackModel", "Callbacks.+"]
 
+# The environment of an open translation that runs beside its native harness (tests/diff/TestAllocator.lean):
+# the harnesses' TestAllocator, translated. One environment for the lists differential and the
+# fixtures below.
+[[lean_lib]]
+name = "TestAllocator"
+srcDir = "../diff"
+globs = ["ListsEnvironment", "TestAllocator"]
+
+# M04: the native observations of the two sentinel programs over that environment
+# ({byte-sentinel,sentinel-realloc}/check.sh). Not modules: the tests of the `std` model.
+[[lean_lib]]
+name = "ByteSentinel"
+srcDir = "byte-sentinel"
+globs = ["ByteSentinel.+"]
+
+[[lean_lib]]
+name = "SentinelRealloc"
+srcDir = "sentinel-realloc"
+globs = ["SentinelRealloc.+"]
+
 # The general symbolic executor `fsym` on library-only examples (tests/roadmap/sep-auto/check.sh).
 [[lean_lib]]
 name = "SepAuto"

@@ -257,7 +257,7 @@ with `Wrap`, `Wrappers`, `Dispatch`, `Toy`) is retired (CLAUDE.md, "Trusted base
 Every claim it makes is either **replaced** by a statement over translated allocators and
 `FAllocSpec` in the full-state logic, or **retired** with the reason below. Retired claims are
 about the hand-written model itself. The executable checks of the `std` allocator model
-(`tests/roadmap/{allocation-policy, byte-sentinel, sentinel-realloc}`: kernel runs
+(`tests/roadmap/{byte-sentinel, sentinel-realloc}/{Check,Pipeline}.lean`: kernel runs
 of `Zig.Allocator`) test the semantics that `--allocator-model std` still emits; the checks of
 the arena model and of the byte-remap policies (`tests/roadmap/resize-remap`) went with their
 models. They are **legacy std allocator model checks**: they

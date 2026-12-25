@@ -1,5 +1,5 @@
 import Concurrent
-import ListsEnvironment
+import TestAllocator
 import Outcome
 import ScheduleSearch
 import Lean.Data.Json
@@ -1079,7 +1079,7 @@ def allocationPolicyFields (j : Json) (allowed nullable : List String) (skip : L
 
 /-- One rule of a failure oracle over (attempt index, request bytes), as
 `TestAllocator.OracleRule` (`tests/diff/lists/test_allocator.zig`): it matches when every bound holds. -/
-def allocationOracleRule (j : Json) : IO ListsEnvironment.test_allocator_TestAllocator_OracleRule := do
+def allocationOracleRule (j : Json) : IO TestAllocator.OracleRule := do
   let f ← allocationPolicyFields j
     ["attempt_min", "attempt_max", "attempt_mod", "attempt_rem", "bytes_min", "bytes_max"] []
   if f "attempt_mod" = some 0 then throw (IO.userError "invalid allocator policy: attempt_mod 0")
@@ -1095,63 +1095,55 @@ def allocationOracleRule (j : Json) : IO ListsEnvironment.test_allocator_TestAll
 /-- The turns of one run (`Zig.Sched.run`'s `fuel`). -/
 def scheduleFuel : Nat := 100000
 
-/-- The environment of the open lists translation: the entries of a vtable of the translated
-`TestAllocator` (tests/diff/lists/environment.zig). -/
+/-- The environment of the open lists translation (tests/diff/TestAllocator.lean). -/
 instance : Lists.Ext where
-  call0 f ctx len a ra := (ListsEnvironment.alloc f ctx len ⟨a.bits⟩ ra).retarget nofun
-  call1 f ctx s a len ra := (ListsEnvironment.remap f ctx s ⟨a.bits⟩ len ra).retarget nofun
-  call2 f ctx s a ra := (ListsEnvironment.free f ctx s ⟨a.bits⟩ ra).retarget nofun
+  call0 f ctx len a ra := TestAllocator.alloc f ctx len a.bits ra
+  call1 f ctx s a len ra := TestAllocator.remap f ctx s a.bits len ra
+  call2 f ctx s a ra := TestAllocator.free f ctx s a.bits ra
 
--- The two programs share the memory at start, the environment's, and each numbers its own
--- globals from block 0. That is right only while no byte of a global of the lists is read.
-#guard Lists.globals0.all fun (bytes, _, _) => bytes.isEmpty
-
-/-- A new block that holds `vs`. -/
-def itemsOf {α : Type} [Zig.Enc α] (vs : Array α) : Zig.MemM Zig.Slice := do
-  let size := Zig.Enc.size α
-  let p ← Zig.alloc .stack (size * vs.size) 8
-  for h : i in [0:vs.size] do Zig.store 8 (p.add (size * i)) vs[i]
-  pure ⟨p, BitVec.ofNat 64 vs.size⟩
-
-/-- Runs `call` with the allocator that `TestAllocator.fromJson` makes of the policy `j`: legacy
-null/index or an explicit object with `fail_at`, `failures`, `max_bytes` (`null`: no cap; missing:
-the harness cap), `oracle` (a list of rules) and `budget`. The first block after the input buffers
-holds the `TestAllocator`. -/
-def withAllocator {α : Type} (j : Json) (call : Lists.mem_Allocator → Zig.ConcM Lists.Tgt α) :
-    IO (Zig.MemM α) := do
-  let harnessCap := 1 <<< 20
-  let (failAt, failures, cap, oracle, budget) ← match j with
-    | .null => pure (none, #[], harnessCap, #[], none)
-    | .num _ => pure (some (← allocationPolicyNat j), #[], harnessCap, #[], none)
-    | .obj _ => do
-      let nat ← allocationPolicyFields j ["fail_at", "max_bytes", "budget"]
-        ["fail_at", "max_bytes", "budget"] (skip := ["failures", "oracle"])
-      let uncapped := match j.getObjVal? "max_bytes" with | .ok .null => true | _ => false
-      let failures ← match j.getObjVal? "failures" with
+/-- The policy that `TestAllocator.fromJson` reads from `j`: legacy null/index or an explicit
+object with `fail_at`, `failures`, `max_bytes` (`null`: no cap; missing: the harness cap),
+`oracle` (a list of rules) and `budget`. -/
+def allocationPolicy (j : Json) : IO TestAllocator.Policy := do
+  match j with
+  | .null => return {}
+  | .num _ => return { failAt := some (← allocationPolicyNat j) }
+  | .obj _ =>
+    let nat ← allocationPolicyFields j ["fail_at", "max_bytes", "budget"]
+      ["fail_at", "max_bytes", "budget"] (skip := ["failures", "oracle"])
+    let harness : TestAllocator.Policy := {}
+    return {
+      failAt := nat "fail_at"
+      failures := ← match j.getObjVal? "failures" with
         | .ok items => do (← getArr items).mapM allocationPolicyNat
         | .error _ => pure #[]
-      let oracle ← match j.getObjVal? "oracle" with
+      requestCap := match j.getObjVal? "max_bytes" with
+        | .ok .null => 2 ^ 64 - 1
+        | _ => (nat "max_bytes").getD harness.requestCap
+      oracle := ← match j.getObjVal? "oracle" with
         | .ok rules => do (← getArr rules).mapM allocationOracleRule
         | .error _ => pure #[]
-      pure (nat "fail_at", failures, if uncapped then 2 ^ 64 - 1 else (nat "max_bytes").getD harnessCap,
-        oracle, nat "budget")
-    | _ => throw (IO.userError "invalid allocator policy")
+      budget := nat "budget" }
+  | _ => throw (IO.userError "invalid allocator policy")
+
+/-- Runs `call` with the allocator of the policy `j`. The first block after the input buffers holds
+the `TestAllocator`. -/
+def withAllocator {α : Type} (j : Json) (call : Lists.mem_Allocator → Zig.ConcM Lists.Tgt α) :
+    IO (Zig.MemM α) := do
+  let policy ← allocationPolicy j
   return do
-    let state ← Zig.alloc .stack (Zig.Enc.size ListsEnvironment.test_allocator_TestAllocator) 8
-    let a ← ListsEnvironment.init state (failAt.map (BitVec.ofNat 64))
-      (← itemsOf (failures.map (BitVec.ofNat 64))) (BitVec.ofNat 64 cap) (← itemsOf oracle)
-      (budget.map (BitVec.ofNat 64))
-    Zig.Sched.run ⟨.any, .available⟩ Lists.dispatch scheduleFuel (fun _ => 0) (call ⟨a.ptr, a.vtable⟩)
+    let a ← TestAllocator.new policy
+    TestAllocator.run Lists.dispatch (call ⟨a.ptr, a.vtable⟩) scheduleFuel
 
 /-- The number of live allocations of the `TestAllocator` that `withAllocator` made in block `b`. -/
 def liveAllocations (b : Nat) (m : Zig.Mem) : String :=
-  match ((ListsEnvironment.live ⟨some b, 0⟩).run m).run with
-  | some (.ok (n, _)) => toString n.toNat
+  match ((TestAllocator.live ⟨some b, 0⟩).run m).run with
+  | some (.ok (n, _)) => toString n
   | _ => "\"unreadable\""
 
 def runLists : IO Unit := do
   let ex := "lists"
-  let m0 := ListsEnvironment.mem0 .fresh #[]
+  let m0 := TestAllocator.mem0 Lists.globals0
   let wide (_ : Zig.Mem) (v : Except Zig.ErrName (BitVec 64)) := errStr v true
   let items (size : Nat) (m : Zig.Mem) : Except Zig.ErrName Zig.Slice → String
     | .error e => "{\"err\":\"" ++ e ++ "\"}"

@@ -84,11 +84,14 @@ policy below, and it reports an actual allocation failure of the harness separat
 hand-written allocator takes part: in the model its memory comes from `Zig.Os.mmap` through the
 translated `PageAllocator`, under the model's default policy, which denies nothing.
 
-The environment is one instance of `Lists.Ext`, the class of the open translation's vtable
-calls: each entry calls the translated trampoline (`alloc`, `remap`, `free`), whose dispatch
-finds the function of the vtable's pointer. The two programs are translated apart, so each numbers
-its globals from block 0. That is right only while no byte of a global of the lists program is
-read; a `#guard` in `tests/diff/Diff.lean` requires that each of them is empty.
+`tests/diff/TestAllocator.lean` makes that translation an environment for any open translation:
+the lists differential and the native observations of the sentinel programs
+(`tests/roadmap/{byte-sentinel,sentinel-realloc}`) share it. A program adds one instance of its
+class `Ext` of vtable calls: each entry calls the translated trampoline (`alloc`, `remap`, `free`),
+whose dispatch finds the function of the vtable's pointer. The two programs are translated apart,
+so each numbers its globals from block 0. That is right only while no byte of a global of the
+program is read: the start memory (`TestAllocator.mem0`) takes the program's globals and a proof
+that each of them is empty, and elaboration fails without it.
 
 Existing lists inputs retain the null/index protocol. The first allocator argument can also
 be a policy object:
@@ -261,9 +264,11 @@ a sentinel reallocation (the client's `len + 1`-byte absorbed-buffer pattern ove
 recognized 0.16.0 byte `realloc`, `tests/roadmap/sentinel-realloc/source.zig`) asks for `n + 1`
 bytes and stores the sentinel at `n`; `freeSentinel` releases all `len + 1` bytes. The cap
 therefore applies to the request including the sentinel, and every attempt consumes one policy
-decision. `tests/roadmap/sentinel-realloc/Check.lean` runs these rules (a growth, a failing
-allocation, a payload-only `realloc`). The sentinel invariant itself is proved over the translated
-`std.mem.Allocator` wrappers for every allocator that meets `CAllocSpec`, not over this model:
+decision. `tests/roadmap/sentinel-realloc/Check.lean` runs these rules of the `std` model (a growth,
+a failing allocation, a payload-only `realloc`); the native observations of `sentinel-realloc` and
+`byte-sentinel` run over the translated `TestAllocator`. The sentinel invariant itself is proved
+over the translated `std.mem.Allocator` wrappers for every allocator that meets `CAllocSpec`, not
+over this model:
 `Interfaces.SentinelSpec` (`tests/roadmap/interfaces`; [alloc-spec.md](alloc-spec.md#retired-claims)).
 
 The model has no raw interface: its hand-written `vtableAlloc`, `vtableResize`, `vtableRemap`
