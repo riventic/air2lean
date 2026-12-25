@@ -2747,6 +2747,18 @@
           "anchor": "theorem measure_overflow_run"
         },
         {
+          "path": "tests/roadmap/cond-timed/CondTimed/Neg.lean",
+          "anchor": "theorem timeout_unsignaled"
+        },
+        {
+          "path": "tests/roadmap/cond-timed/CondTimed/Neg.lean",
+          "anchor": "theorem never_times_out"
+        },
+        {
+          "path": "tests/roadmap/cond-timed/CondTimed/Runs.lean",
+          "anchor": "theorem assume_run"
+        },
+        {
           "path": "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean",
           "anchor": "theorem timeout_not_set"
         },
@@ -2980,6 +2992,31 @@
         {
           "name": "timer-since-swapped",
           "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timeout-keeps-registration",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timeout-without-mutex",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "timeout-leaves-signal",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-wait-without-timeout",
+          "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "darwin-unlock-keeps-lock",
+          "path": "tests/roadmap/cond-timed/mutations.py",
           "category": "invariant-transfer"
         },
         {
