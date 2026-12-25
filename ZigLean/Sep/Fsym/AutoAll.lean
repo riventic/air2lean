@@ -55,6 +55,7 @@ import ZigLean.Sep.Inv.Bump
 import ZigLean.Sep.Inv.NodeBump
 import ZigLean.Sep.Inv.NodeList
 import ZigLean.Sep.Inv.Tally
+import ZigLean.Sep.Inv.SlotPool
 import ZigLean.Sep.Iface.MapIface
 import ZigLean.Sep.Iface.WriterIface
 import ZigLean.Sep.Iface.FileIface

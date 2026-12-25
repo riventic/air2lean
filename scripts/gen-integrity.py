@@ -356,6 +356,10 @@ FIXTURES = [
     ("tests/roadmap/alloc-budget/AllocBudget/Gen.lean", "tests/roadmap/alloc-budget/air/0.17.1/budget-linux",
      ["--namespace", "AllocBudget.Gen", "--prefix", "budget.", "--allocator-model", "translated",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
+    # tests/roadmap/alloc-slots/check.sh: a program's own allocator with no child.
+    ("tests/roadmap/alloc-slots/AllocSlots/Gen.lean", "tests/roadmap/alloc-slots/air/0.17.1/slots-linux",
+     ["--namespace", "AllocSlots.Gen", "--prefix", "slots.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     # tests/roadmap/alloc-wrappers/check.sh: other wrappers of one child, for the generated state family.
     ("tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean", "tests/roadmap/alloc-wrappers/air/0.17.1/wrappers-linux",
      ["--namespace", "AllocWrappers.Gen", "--prefix", "wrappers.", "--allocator-model", "translated",

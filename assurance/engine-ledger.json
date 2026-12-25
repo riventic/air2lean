@@ -2848,6 +2848,30 @@
    "deletion_plan": "Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune."
   },
   {
+   "id": "invgen-slot-pool",
+   "title": "air2lean-invgen has no state family for an allocator that cuts its own buffer into slots",
+   "status": "open",
+   "requester": "lane m01-slot-pool (M01, 2026-12-25)",
+   "progress": "",
+   "request": "The generator knows the bump buffer, the arena's node lists and the wrapper of one child. For `Pool{slots, cut, free_list}` (tests/roadmap/alloc-slots) the struct's memory and the instance of `slotInvAt`/`slotInv` (ZigLean/Sep/Inv/SlotPool.lean) are written by hand. Wanted: a fourth family for a struct with one slice, a word and an optional pointer to a node of the slice's item type, which emits the struct's memory and the instance (slot size and alignment from the item type), with the role of the word (the slots that were cut) as a candidate that the walks of the entries decide.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-slots/AllocSlots/Impl.lean"
+   ],
+   "deletion_plan": "Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean."
+  },
+  {
+   "id": "update-before-post-if",
+   "title": "An update at a return is tried before the split that an undecided `if` of the postcondition needs",
+   "status": "open",
+   "requester": "lane m01-slot-pool (M01, 2026-12-25)",
+   "progress": "",
+   "request": "`resize` of a slot pool returns true whenever the new length fits, so `n < len`, `n = len` and `len < n` are open at the return, and the contract's `rresizePost` has `newBytes` with an `if len < n`. The first two cases need the shrink update or none, the last the growth update. `return-bool-split` splits the returned Bool only; within a branch each update is planned against the whole postcondition, and `slot_grow` ends with \"postcondition not reached\". Stating the update's result with the same `if` does not help: the state's `if` is split, but the branches do not close (`bshare b q' (p.off + n)` is not found). Reproducer: `resize_at` in tests/roadmap/alloc-slots/AllocSlots/Spec.lean without its first tactic. Wanted: where no update closes a return and the postcondition has an undecided `if`, split on its condition and try the updates again in each branch.",
+   "workaround_sites": [
+    "tests/roadmap/alloc-slots/AllocSlots/Spec.lean"
+   ],
+   "deletion_plan": "Drop the `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`."
+  },
+  {
    "id": "invgen-counting-wrapper",
    "title": "air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out",
    "status": "closed",

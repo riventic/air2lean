@@ -4,10 +4,11 @@ import ZigLean.Sep.Fsym.AutoAll
 /-!
 # A client of any allocator
 
-`client` (`alloc-budget/budget.zig`, compiled into this program too) takes a `std.mem.Allocator` and names none. `client_spec` holds for every allocator that the
-module's calls reach and that meets the contract: `Budget`, the `FixedBufferAllocator`, or the environment's. Its
-code is walked through std's translated wrappers (`alloc`, `realloc`, `free`), with the contract's
-rules at the calls through the vtable.
+`client` is the client of `alloc-budget` (`budget.zig`, compiled into this program too): it takes a
+`std.mem.Allocator` and names none. `client_spec` holds for every allocator that the module's calls reach and that
+meets the contract: `Pool`, or the environment's. Its code is walked through std's translated wrappers (`alloc`,
+`realloc`, `free`), with the contract's rules at the calls through the vtable. The proof text is that of
+`AllocBudget/Client.lean`, over this program's translation.
 -/
 
 namespace AllocSlots.Client
