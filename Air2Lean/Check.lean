@@ -2949,6 +2949,10 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         if isIntTy tid then
           throw s!"{fnName}: near line {line}: asm operand '{name}' is an integer in the vector \
             register class '{letter}': only a 128-bit vector operand has a model there (A02)"
+    -- A vector operand only in a block of the instruction model, which checks its register
+    -- (`asmIsaFileWidths`); an opaque block has integer operands.
+    let isaBlock := (op.asmAllowEntry? cx.targetArch).any (·.semantics == .isa)
+    let isVecTy (tid : TyId) : Bool := isaBlock && (asmVecLanes? cx.types tid).isSome
     -- One output can be the expression's own result (`-> T`, no `ref`); every other output
     -- is a store through its pointer `ref` (an lvalue output).
     let mut parsed : Array AsmOutput := #[]
@@ -2979,9 +2983,10 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- move it, they cannot make a pointer from nothing.
       let ptrOut := regionBase k && regionPtrTy outTy && po.readWrite && !po.memory
       checkClass o.name po.reg outTy
-      if !isIntTy outTy && !ptrOut then
+      if !isIntTy outTy && !ptrOut && !(isVecTy outTy && !po.memory) then
         throw s!"{fnName}: near line {line}: asm output is not an integer register value (M21), \
-          nor a read-write pointer that an allowlisted memory region uses (A01)"
+          nor a read-write pointer that an allowlisted memory region uses (A01), nor a 128-bit \
+          vector of integers in a block of the instruction model (A02)"
       if po.memory then
         match cx.types[outTy]? with
         | some (.int _ b) =>
@@ -3049,9 +3054,10 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         | cx.fail line s!"asm input '{i.name}': operand has no known type"
       let ptrIn := regionBase (outputs.size + j) && regionPtrTy rty && !memInput
       checkClass i.name (asmRegBody? i.constraint) rty
-      if !isIntTy rty && !ptrIn then
+      if !isIntTy rty && !ptrIn && !(isVecTy rty && !memInput) then
         throw s!"{fnName}: near line {line}: asm input '{i.name}' is not an integer register \
-          value (M21), nor a pointer that an allowlisted memory region uses (A01)"
+          value (M21), nor a pointer that an allowlisted memory region uses (A01), nor a 128-bit \
+          vector of integers in a block of the instruction model (A02)"
     -- Each region's length is an integer operand (the entry is reviewed; the operand types are
     -- the program's).
     let operandTy (k : Nat) : Option TyId :=
@@ -3074,9 +3080,9 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     if let some entry := op.asmAllowEntry? cx.targetArch then
       if entry.semantics == .isa then
         -- An integer wider than 64 bits is no value of one general register.
-        let bitsOf (t : Option TyId) : Nat := match t.bind (cx.types[·]?) with
-          | some (.int _ b) => if b ≤ 64 then b else 0
-          | _ => 0
+        let bitsOf (t : Option TyId) : Nat := match t with
+          | some t => if isIntTy t && asmTyBits cx.types t > 64 then 0 else asmTyBits cx.types t
+          | none => 0
         let outBits := outputs.map fun o => bitsOf <| match o.ref with
           | none => some ty
           | some r => (cx.valTy? r).bind (ptrChild cx.types)
