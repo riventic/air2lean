@@ -2949,6 +2949,20 @@
    "workaround_sites": [],
    "deletion_plan": "Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md.",
    "note": "Not unsound: the contracts claim partial correctness only. C13 owns the step; the first client is C14's `gatePair`."
+  },
+  {
+   "id": "match-on-pair-component",
+   "title": "A match of the state on a component of the returned pair is not split",
+   "status": "open",
+   "requester": "P09 (review of #1465, claude/p09-items)",
+   "progress": "",
+   "request": "**`closeEntail` splits a `match` of the state or the postcondition only if it matches on a variable.** A loop returns a pair (its exit and its locals), so every generated exit post says `match r.1 with …`, and the walk of a caller stops at `EUpd (… ⋆ match v.fst with …) (match v.fst with …)` with `v` a variable. Reproducer, with `inductive Ex | at (n : Nat) | done | other` and `c : MemM (Ex × Nat)`: from `h : FTotalTriple emp c (fun r => (match r.1 with | .at n => ⟪n < 3⟫ | .done => ⟪True⟫ | .other => ⟪False⟫) ⋆ up (pts p 4 0))`, the triple with the postcondition `match r.1 with | .at n => ⟪n < 4⟫ ⋆ up (pts p 4 0) | .done => up (pts p 4 0) | .other => ⟪False⟫` by `fsym [h]`. With `c : MemM Ex` and `match r with …` it closes, also with an existential in a branch or a catch-all branch. Wanted: a match on a component of a variable of a structure type splits that variable into its components first (then the exit is a variable, and the split that exists applies).",
+   "workaround_sites": [
+    "tests/roadmap/alloc-arena/ArenaSpec/Walk.lean",
+    "tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean",
+    "tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean"
+   ],
+   "deletion_plan": "In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split."
   }
  ],
  "mechanisms": [
