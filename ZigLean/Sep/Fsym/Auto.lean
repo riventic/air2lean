@@ -727,11 +727,16 @@ partial def symMods (e : Expr) (acc : Array Expr := #[]) : Array Expr :=
   | .mdata _ b | .proj _ _ b => symMods b acc
   | _ => acc
 
+/-- A hypothesis of a join of paths (`joinWalk`): the rest's statement, or what the paths know. No
+search reads it as a fact. -/
+def isJoinHyp (ty : Expr) : Bool :=
+  ty.consumeMData.isAppOfArity ``JoinRest 1 || ty.consumeMData.isAppOfArity ``Paths 1
+
 /-- The hypotheses (propositions) of the context. -/
 def propHyps : MetaM (Array LocalDecl) := do
   let mut out := #[]
   for d in ← getLCtx do
-    unless d.isImplementationDetail do
+    unless d.isImplementationDetail || isJoinHyp d.type do
       if ← isProp d.type then out := out.push d
   return out
 
@@ -767,6 +772,19 @@ structure ExitNote where
   P : Expr
   args : Array Expr
   deriving Inhabited
+
+/-- A path that reached the end of the command whose paths join (`joinWalk`): its goal, about the
+rest of the program, and the walk's state there. -/
+structure JoinPath where
+  goal : MVarId
+  fuel : Nat
+  substs : Std.HashMap FVarId Expr
+  boundary : Option RecBoundary
+
+/-- The join in progress `id`, with the paths that reached its end. -/
+structure JoinFrame where
+  id : Nat
+  paths : Array JoinPath := #[]
 
 /-- The caches of one run of `fsym` (theorems are elaborated in parallel: no global state).
 * `hyp`: the `fsym_arith` normal form of each hypothesis, by `FVarId` (a hypothesis' type only
@@ -900,6 +918,9 @@ structure RunCaches where
   matcher met with that first one. -/
   matchers : IO.Ref (PersistentHashMap Expr (Array Name))
   matcherOf : IO.Ref (PersistentHashMap Name Name)
+  /-- The joins in progress, the innermost last (`joinWalk`), and the number of the next one. -/
+  joins : IO.Ref (Array JoinFrame)
+  joinCount : IO.Ref Nat
 
 def RunCaches.new : IO RunCaches :=
   return { hyp := ← IO.mkRef {}, disch := ← IO.mkRef {}, dischFail := ← IO.mkRef {},
@@ -919,7 +940,7 @@ def RunCaches.new : IO RunCaches :=
            forward := ← IO.mkRef #[], asks := ← IO.mkRef #[],
            runFwd := ← IO.mkRef #[], forwardEx := ← IO.mkRef #[], fwdTried := ← IO.mkRef {},
            fuelOut := ← IO.mkRef false, omegaTerms := ← IO.mkRef {}, matchers := ← IO.mkRef {},
-           matcherOf := ← IO.mkRef {} }
+           matcherOf := ← IO.mkRef {}, joins := ← IO.mkRef #[], joinCount := ← IO.mkRef 0 }
 
 /-- Restore the existing arithmetic search state with a failed speculative proof choice.
 The simp contexts are prepared before backtracking and are not part of this state. Off
@@ -5070,6 +5091,8 @@ def lazyMethods (procs : Simp.SimprocsArray) (fold? : Option Simp.Context)
       -- Even an explicit caller unfold equation cannot inline a recognized group call.
       if blockedMembers.contains (e.getAppFn.constName?.getD .anonymous) then
         return .done { expr := e }
+      -- (the end of a path: the walk takes the continuation, `joinWalk`)
+      if e.isAppOf ``atJoin then return .done { expr := e }
       let isIte := e.isAppOfArity ``ite 5
       unless isIte || e.isAppOfArity ``Bind.bind 6 do return ← m.pre e
       if isIte then
@@ -6749,7 +6772,8 @@ abstracted (a sort above `Type`, a fact whose proof the state names). -/
 def strongestPost (outer : LocalContext) (keep : Array FVarId) (P : Expr) (as : Array Expr) :
     MetaM (Expr × Expr) := do
   let locals := (← getLCtx).foldl (init := #[]) fun acc d =>
-    if d.isImplementationDetail || outer.contains d.fvarId || keep.contains d.fvarId then acc
+    if d.isImplementationDetail || outer.contains d.fvarId || keep.contains d.fvarId ||
+      d.type.isAppOfArity ``JoinRest 1 then acc
     else acc.push d
   -- the bodies of the post at the arguments `ys`, outermost first (the last is
   -- `⟪y₁ = a₁⟫ ⋆ … ⋆ P`)
