@@ -38,7 +38,7 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
       "$work/$unit/RegistryWidth/Gen.lean"
     python3 -B scripts/theorem_universe.py gate "$here/Proofs.lean" --root "$here" \
       --lean-path "$work/$unit" --output-dir "$work/universe/$unit" ||
-      { cat "$work/universe/$unit/compile.log" >&2; exit 1; }
+      { cat "$work/universe/$unit/compile.log" >&2; grep -n -A3 "leanchecker exited" "$work/universe/$unit/assurance.json"; ls -laL "$work/$unit" "$work/$unit/tests/roadmap/models"; exit 1; }
   done
 done
 python3 -B "$here/mutations.py" --self-test
