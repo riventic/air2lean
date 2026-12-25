@@ -1139,7 +1139,8 @@ const W = struct {
         var i: usize = 0;
         var signed: usize = 0;
         while (i < w.queue.items.len) : (i += 1) {
-            try w.writeTypeEntry(Type.fromInterned(w.queue.items[i]));
+            const entry = Type.fromInterned(w.queue.items[i]);
+            if (w.signatures and isContainer(zcu, entry)) try w.writeNameEntry(entry) else try w.writeTypeEntry(entry);
             if (i + 1 < w.queue.items.len) continue;
             // The projected types come last, so the table changes no type ID. Writing a type
             // writes no pointer constant (`tableFreeSentinel`), so the table is complete here.
@@ -2467,6 +2468,25 @@ const W = struct {
         };
     }
 
+    /// A struct, union, enum or opaque type; no tuple.
+    fn isContainer(zcu: *Zcu, ty: Type) bool {
+        return switch (ty.zigTypeTag(zcu)) {
+            .@"struct" => !ty.isTuple(zcu),
+            .@"union", .@"enum", .@"opaque" => true,
+            else => false,
+        };
+    }
+
+    /// The type entry of a container that only signatures name (`signatures`).
+    fn writeNameEntry(w: *W, ty: Type) Error!void {
+        try w.j.beginObject();
+        try w.field("k");
+        try w.j.write("other");
+        try w.field("name");
+        try w.writeFmt(Compat.fmtType(w.pt, ty));
+        try w.j.endObject();
+    }
+
     /// Write one full type entry (this type's array element in `types`). Child types are
     /// written via `writeTypeRef`, i.e. as IDs, never nested inline.
     fn writeTypeEntry(w: *W, ty: Type) Error!void {
@@ -2474,15 +2494,6 @@ const W = struct {
         const ip = &zcu.intern_pool;
         try w.j.beginObject();
         try w.field("k");
-        if (w.signatures) switch (ty.zigTypeTag(zcu)) {
-            .@"struct", .@"union", .@"enum", .@"opaque" => if (!ty.isTuple(zcu)) {
-                try w.j.write("other");
-                try w.field("name");
-                try w.writeFmt(Compat.fmtType(w.pt, ty));
-                return w.j.endObject();
-            },
-            else => {},
-        };
         switch (ty.zigTypeTag(zcu)) {
             .int => {
                 const info = ty.intInfo(zcu);
