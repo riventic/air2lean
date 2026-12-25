@@ -250,7 +250,7 @@ theorem wus_body (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
       if X.again x.1 then X.wusInv DR P L E t g q D x.2 G' m' d' ∧
         (d' < d ∨ d' = d ∧ (fun _ => 0) x.2 < (fun (_ : X.σ) => 0) s)
       else X.wusPost DR P L E t g q D x G' m' d') G m d := by
-  obtain ⟨kd, hb, hkd⟩ := X.body_eq
+  obtain ⟨kd, hb, hkd, -⟩ := X.body_eq
   rw [hb, wusBodyOf]
   fsym [hE.wp_tick_unmetered (g := gD L E g .w1 _) (t := t),
     DPart.unmetered hu, X.dwait_wp hE hcost hgo hlive hnest,
@@ -276,7 +276,7 @@ theorem wus_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none)
     P.WP t (X.wus E.W.ptr none) (fun x G' m' d' =>
       x = .ok () ∧ d' ≤ d ∧ m'.current = t ∧ E.IsSet m' ∧ E.Synced t m' ∧
         P.inv (upd G' t g) m') G m d := by
-  obtain ⟨kl, fin, hw, hkl, hfin⟩ := X.wus_eq
+  obtain ⟨kl, fin, hw, hkl, -, hfin⟩ := X.wus_eq
   rw [hw, wusOf]
   rw [← gD_self hE] at hi
   fsym [X.wp_dassert,

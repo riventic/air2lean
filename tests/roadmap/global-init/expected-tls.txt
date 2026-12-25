@@ -1,0 +1,6 @@
+localA 22
+uLocalB error Zig.Error.unspecified
+statusIsHigh 1
+statusCleared 51
+currentCount 51
+currentLast 1

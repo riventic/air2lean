@@ -246,9 +246,10 @@ theorem lock_wp_resource (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr
   rintro _ G' m' d' ⟨hd, hc, rL, hi'⟩
   exact ⟨hd, hc, L.part g, rL, rfl, by simpa only [L.setPart_self] using hi'⟩
 
-/-- `unlock` by the holder `t` (`g`): it goes to `out`. -/
+/-- `unlock` by the holder `t` (`g`), whose part pays the wake: it goes to `out`. -/
 theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp : p = L.ptr)
-    (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g) (io : ι)
+    (hS : L.c = C.st.c) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g)
+    (hpre : F.wakePre t (L.part g)) (io : ι)
     (hO : ∀ ⦃G m g'⦄, L.part g' = L.part g → L.ph g' ≠ .gone → P.inv (upd G t g') m →
       O.AgreesAt F io m)
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
@@ -269,7 +270,8 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
   · rw [StateT.run_bind, htwo, StateT.run_bind, bind_assoc]
     refine WP.bind ((hO (L.part_set _ _ _) (by rw [L.ph_set]; decide) hi₁).wp_wakeC
       (wp_wakeOn F hP hc₁ (g := L.set g .wake rnil) (L.ph_set _ _ _)
-        ((hP.ok_set _ _ _).mpr hok) hi₁ fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_))
+        ((hP.ok_set _ _ _).mpr hok) (by rw [L.part_set]; exact hpre) hi₁
+        fun k₂ hk₂ G₂ m₂ hc₂ hi₂ => ?_))
     rw [L.set_set] at hi₂
     simp only [StateT.run_pure, pure_bind, hkU]
     exact WP.pure' (by rw [hfin]; exact WP.pure' ⟨by omega, hc₂, hi₂⟩)
@@ -290,8 +292,10 @@ def implOf (C : IoMutexCode Tgt O) (F : IoFutexImpl Tgt) (Ev : ι → FAssn)
   lock_plain_post _ _ _ _ hr := hr
   lock_wp_resource hP hcost _ hp hS t g hg hok hen hu io hgv :=
     C.lock_wp_resource hP hcost hp hS t g hg hok hen hu io fun _ _ h => hO io _ (hgv h)
-  unlock_wp hP hcost _ hp hS t g hg hok io hgv G m d hi _ :=
-    C.unlock_wp hP hcost hp hS t g hg hok io (fun _ _ _ _ _ h => hO io _ (hgv h)) G m d hi
+  unlock_pre := F.wakePre
+  unlock_unmetered_pre := F.wakePre_unmetered
+  unlock_wp hP hcost _ hp hS t g hg hok hpre io hgv G m d hi _ :=
+    C.unlock_wp hP hcost hp hS t g hg hok hpre io (fun _ _ _ _ _ h => hO io _ (hgv h)) G m d hi
 
 /-- `Io.Mutex` over every implementation of the futex slots, whose operations need nothing of the
 memory. -/

@@ -227,8 +227,8 @@ theorem clock_overflow : letI := extAt (BitVec.intMax 96)
 /-- The clock's counter, global 2. -/
 def ticks : Ptr := ⟨some 2, 0⟩
 
-/-- The range of `tickCall`'s clocks. -/
-def tickV (_ : Io_Clock) (t : Int) : Prop := 0 ≤ t ∧ t ≤ 2 ^ 62
+/-- `tickCall`'s clocks: every clock, and the range of each. -/
+def tickV : IoClocks Io_Clock := ⟨fun _ => True, fun _ t => 0 ≤ t ∧ t ≤ 2 ^ 62⟩
 
 /-- The counter after a read. -/
 def next (v : BitVec 64) : BitVec 64 := if v.toNat < 2 ^ 62 then v + 1 else v
@@ -241,7 +241,7 @@ theorem next_le {v : BitVec 64} (h : v.toNat ≤ 2 ^ 62) : (next v).toNat ≤ 2 
 theorem next_mem (k : Io_Clock) {v : BitVec 64} (h : v.toNat ≤ 2 ^ 62) :
     tickV k ((next v).setWidth 96).toInt := by
   have := next_le h
-  rw [tickV, BitVec.toInt_eq_toNat_cond, BitVec.toNat_setWidth]; omega
+  simp only [tickV, BitVec.toInt_eq_toNat_cond, BitVec.toNat_setWidth]; omega
 
 /-- A clock in the program's memory: each read adds a nanosecond to its counter, up to 2^62. The
 counter is not atomic, so a second thread that read the clock would race. -/
@@ -284,9 +284,8 @@ def handTimed : (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout fun to
     all_goals simpa using IoFutexImpl.osWaitTimed_waitAt IoFutexImpl.hand
 
 theorem fc_slot :
-    IoFutexImpl.TimedSlot handTimed (tslot io) fc := by
-  intro to p e
-  cases to <;> rfl
+    IoFutexImpl.TimedSlot handTimed (tslot io) fc where
+  wait _ _ to p e n := by cases to <;> rfl
 
 /-- A slot's function in `io`'s vtable. -/
 theorem slot (σ : Placement) (S : IoVtable) (hS : S.vt = ⟨some 0, 0⟩) (o : Nat) (f : Ptr)
@@ -298,7 +297,7 @@ theorem slot (σ : Placement) (S : IoVtable) (hS : S.vt = ⟨some 0, 0⟩) (o : 
     (by simpa using (congrArg Enc.decode hf).trans (LawfulEnc.decode_encode _))
 
 theorem hand_slots : (IoFutexImpl.hand : IoFutexImpl Tgt).Slots (slots io) fw fk :=
-  ⟨fun _ _ => rfl, fun _ _ => rfl⟩
+  { wait := fun _ _ _ _ _ => rfl, wake := fun _ _ _ _ _ => rfl }
 
 theorem slots_known (σ : Placement) : (Mem.ofGlobals σ gsT).Knows ((slots io).Known fw fk) :=
   .sep ((slots io).slot_persistent _ _)
@@ -311,8 +310,8 @@ theorem fc_known (σ : Placement) : (Mem.ofGlobals σ gsT).Knows ((tslot io).Slo
 /-- **The start memory has the futex slots that `Client`'s results ask for**. -/
 theorem tick_env (σ : Placement) :
     (Mem.ofGlobals σ gsT).Knows (timedEnv IoFutexImpl.hand handTimed io) :=
-  .sep (IoFutexImpl.env_persistent _ slots io) (hand_slots.env (slots_known σ))
-    (fc_slot.env (fc_known σ))
+  .sep (IoFutexImpl.env_persistent _ slots io) (hand_slots.env .emp (slots_known σ))
+    (fc_slot.env .emp (fc_known σ))
 
 /-- **The start memory has the clock's state**: the slot `now` and the counter. -/
 theorem tick_clock (σ : Placement) :
@@ -323,19 +322,19 @@ theorem tick_clock (σ : Placement) :
         decide +kernel)).trans (LawfulEnc.decode_encode _)) (by decide) (by decide)
   refine (h.sep_known ((clockSlot io).slot_persistent _ _)
     (slot σ (clockSlot io).toIoVtable rfl 704 fn (by decide) (by decide +kernel) (by decide +kernel))).mono
-    fun r hr => ⟨fn, tick_spec _, sep_mono_right (fun r h => ⟨0, sep_lift.2 ⟨by decide, h⟩⟩) hr⟩
+    fun r hr => ⟨fn, clockReadOn_of_pre (tick_spec _), sep_mono_right (fun r h => ⟨0, sep_lift.2 ⟨by decide, h⟩⟩) hr⟩
 
 /-- **No run of `handoff` over this `Io` gives an error**, for every timeout without overflow. -/
 theorem tick_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} {fuel : Nat}
     {o : Nat → Nat} (all : Bool) {to : Io_Timeout} (hto : TOk tickV to) {e : Error}
     (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (handoff io all to) (Mem.ofGlobals σ gsT)).run ≠ some (.error e) :=
-  handoff_safe IoFutexImpl.hand_cancelWord env henv (by decide +kernel) (tick_env σ) (tick_clock σ) all
-    hto he
+  handoff_safe IoFutexImpl.hand_cancelWord env henv (by decide +kernel) (tick_env σ) (tick_clock σ)
+    (fun _ _ _ _ _ _ _ => trivial) all hto he
 
 /-- A nanosecond on this clock is a timeout without overflow. -/
 theorem after_ok : TOk tickV (after 1) := by
-  refine ⟨_, rfl, fun s hs => ?_⟩
+  refine ⟨_, rfl, trivial, fun s hs => ?_⟩
   simp only [tickV, IoTimeout.Fits] at *
   exact ⟨by simp; omega, fun v hv => by simp; omega⟩
 

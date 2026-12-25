@@ -1,5 +1,6 @@
 import IdleLoop.Gen
 import ZigLean.Conc.Lemmas
+import ZigLean.Conc.Retarget
 
 /-!
 # A worker idle loop and its setter
@@ -8,9 +9,9 @@ import ZigLean.Conc.Lemmas
 (`tests/roadmap/progress/progress.zig`): an acquire load of a `u32` flag, then
 `std.atomic.spinLoopHint()` and `std.Thread.yield() catch {}` while the flag is 0.
 
-The translated module has no spawn target, so its `Tgt` is empty. `retarget` maps the run of
-a function into another spawn-target type. It keeps every sync op, memory and result. The
-client below runs the translated loop in a spawned worker:
+The translated module has no spawn target, so its `Tgt` is empty. `ConcM.retarget` maps the run
+of a function into the client's spawn-target type. The client below runs the translated loop in a
+spawned worker:
 
 - `main` (thread 0) spawns the worker, writes 42 to `data` (a plain write), and stores 1 to
   `flag` with `.release`; then it joins the worker.
@@ -28,6 +29,7 @@ whose response picks the message), then the spin hint (a scheduler stop) and the
 namespace IdleLoop.Client
 
 open Zig
+open Zig.ConcM (retarget retarget_bind retarget_pure retarget_liftMem)
 
 /-! ## Sync ops with their response types -/
 
@@ -54,53 +56,14 @@ theorem run_ite {σ α : Type} {m : Type → Type} (c : Prop) [Decidable c] (x y
     (s : σ) : (if c then x else y).run s = if c then x.run s else y.run s := by
   split <;> rfl
 
-/-! ## Moving a run to another spawn-target type -/
-
-/-- A run with every spawn target mapped by `f`: the same ops, memories, responses and
-results. -/
-def treeMap {T T' α : Type} (f : T → T') : {n : Nat} → CoN T α n → CoN T' α n
-  | _, .leaf r => .leaf r
-  | _, .sync .yield m k => .sync .yield m fun r m' => treeMap f (k r m')
-  | _, .sync (.choose c) m k => .sync (.choose c) m fun r m' => treeMap f (k r m')
-  | _, .sync (.pick c) m k => .sync (.pick c) m fun r m' => treeMap f (k r m')
-  | _, .sync (.spawn t) m k => .sync (.spawn (f t)) m fun r m' => treeMap f (k r m')
-  | _, .sync .asyncChoice m k => .sync .asyncChoice m fun r m' => treeMap f (k r m')
-  | _, .sync (.spawnGated t) m k => .sync (.spawnGated (f t)) m fun r m' => treeMap f (k r m')
-  | _, .sync .gate m k => .sync .gate m fun r m' => treeMap f (k r m')
-  | _, .sync (.join tid) m k => .sync (.join tid) m fun r m' => treeMap f (k r m')
-  | _, .sync (.wait p e sh) m k => .sync (.wait p e sh) m fun r m' => treeMap f (k r m')
-  | _, .sync (.wake p c) m k => .sync (.wake p c) m fun r m' => treeMap f (k r m')
-  | _, .sync (.unfairWait p) m k => .sync (.unfairWait p) m fun r m' => treeMap f (k r m')
-
-/-- `x` with every spawn target mapped by `f`. -/
-def retarget {T T' α : Type} (f : T → T') (x : ConcM T α) : ConcM T' α :=
-  fun n m => treeMap f (x n m)
-
-theorem treeMap_bind {T T' α β : Type} (f : T → T') {n : Nat} (x : CoN T α n)
-    (g : α → (k : Nat) → CoN T β k) :
-    treeMap f (x.bind g) = (treeMap f x).bind fun a k => treeMap f (g a k) := by
-  induction x with
-  | leaf r => rcases r with _ | _ | a <;> rfl
-  | sync op m k ih =>
-    cases op <;> simp only [CoN.bind, treeMap] <;> congr <;> funext r m' <;> exact ih r m'
-
-theorem retarget_bind {T T' α β : Type} (f : T → T') (x : ConcM T α) (g : α → ConcM T β) :
-    retarget f (x >>= g) = retarget f x >>= fun a => retarget f (g a) := by
-  funext n m
-  exact treeMap_bind f (x n m) _
-
-theorem retarget_pure {T T' α : Type} (f : T → T') (a : α) :
-    retarget f (pure a : ConcM T α) = pure a := rfl
-
-theorem retarget_liftMem {T T' α : Type} (f : T → T') (x : MemM α) :
-    retarget f (ConcM.liftMem x : ConcM T α) = ConcM.liftMem x := rfl
+/-! ## The run in another spawn-target type (`ConcM.retarget`) -/
 
 theorem retarget_syncPick {T T' : Type} (f : T → T') (c : Mem → Nat) :
-    retarget f (syncPick c : ConcM T Nat) = syncPick c := by
+    (syncPick c : ConcM T Nat).retarget f = syncPick c := by
   funext n m; cases n <;> rfl
 
 theorem retarget_syncYield {T T' : Type} (f : T → T') :
-    retarget f (syncYield : ConcM T Unit) = syncYield := by
+    (syncYield : ConcM T Unit).retarget f = syncYield := by
   funext n m; cases n <;> rfl
 
 /-! ## The client -/

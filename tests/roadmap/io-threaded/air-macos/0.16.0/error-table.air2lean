@@ -103,7 +103,7 @@
   "NoAddressReturned",
   "DetectingNetworkConfigurationFailed",
   "WriteFailed",
-  "Closed",
+  "ThreadQuotaExceeded",
   "InvalidDebugInfo",
   "MissingDebugInfo",
   "UnsupportedDebugInfo",
@@ -138,8 +138,8 @@
   "DivisionByZero",
   "UnsupportedDwarfVersion",
   "WindowTooSmall",
+  "Closed",
   "SectionOversize",
-  "ThreadQuotaExceeded",
   "SizeTooSmall"
  ]
 }

@@ -89,6 +89,14 @@ def OsFn.sync : OsFn → Bool
   | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake => true
   | .mmap | .munmap | .mremap | .cErrno => false
 
+/-- The OS primitive reads or changes state that other threads change, and no race check covers it:
+the address space (`docs/architecture-audit/2026-12-24-shared-state-scheduling-points.md`). A
+concurrent function runs it after a stop (`Effects.shared`). -/
+def OsFn.shared : OsFn → Bool
+  | .mmap | .munmap | .mremap => true
+  | .schedYield | .cSchedYield | .clockGettime | .cClockGettime | .futex4 | .futexWaitRaw
+  | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake | .cErrno => false
+
 /-- The OS primitive's model holds at every byte order of a Linux target: the futex rows, whose
 WAIT takes the target's `Zig.Os.Linux.Abi` (`Dialect.linuxAbiArg?`) and whose WAKE reads no
 memory. The checker rejects the other OS primitives on a big-endian target (`checkOsCall`). -/

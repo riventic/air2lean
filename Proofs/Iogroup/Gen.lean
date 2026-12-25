@@ -67,7 +67,7 @@ def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
 /-- The spawn targets of the program. -/
 inductive Tgt where
-  | add (a : Zig.Ptr)
+  | add_task (taskGroup : Zig.Ptr) (a : Zig.Ptr)
 
 structure Io_Mutex_lockLocals where
   deriving Inhabited
@@ -383,7 +383,7 @@ def groupConcurrent.loop13 (p0 : Zig.Io) (i1 : Zig.Ptr) (i8 : Zig.Ptr) : Zig.CM 
     let i17 ← pure (Zig.lt false i16 (2 : BitVec 64))
     if i17 then (do
       let i19 ← pure (i1)
-      let i20 ← Zig.groupConcurrentC i8 p0 (Tgt.add i19)
+      let i20 ← Zig.groupConcurrentC i8 p0 (Tgt.add_task i8 i19)
       match i20 with
       | .error _ => (do
         let i22 ← Zig.callRC (Zig.unwrapErr i20)
@@ -457,7 +457,7 @@ def groupCounter.loop13 (p0 : Zig.Io) (i1 : Zig.Ptr) (i8 : Zig.Ptr) : Zig.CM Tgt
     let i17 ← pure (Zig.lt false i16 (3 : BitVec 64))
     if i17 then (do
       let i19 ← pure (i1)
-      let _i20 ← Zig.groupAsyncWithPolicyC .available i8 p0 (Tgt.add i19) ((fun a => (do discard (add a) : Zig.ConcM Tgt Unit)) i19)
+      let _i20 ← Zig.groupAsyncWithPolicyC .available i8 p0 (Tgt.add_task i8 i19) ((fun a => (do discard (add a) : Zig.ConcM Tgt Unit)) i19)
       pure .br15)
     else (do
       pure .br12)) : Zig.CM Tgt groupCounterLocals groupCounterExit) with
@@ -508,7 +508,7 @@ attribute [zig_run] groupCounter.loop13 groupCounter
 
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit
-  | .add a => discard (add a)
+  | .add_task taskGroup a => Zig.ConcM.groupTask taskGroup (discard (add a))
 
 attribute [zig_run] dispatch
 

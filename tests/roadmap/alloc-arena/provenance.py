@@ -37,13 +37,14 @@ def prepare_fixed(lib, out):
     with (here / 'upstream/arena-fix.patch').open('rb') as patch:
         subprocess.run(['patch', '-s', '-F', '0', arena.name], cwd=out, stdin=patch, check=True)
     (out / 'arena.zig').write_text(client)
-    (out / 'native.zig').write_bytes((here / 'native.zig').read_bytes())
+    for name in ('native.zig', 'native_edge.zig'):
+        (out / name).write_bytes((here / name).read_bytes())
 
 
 def record_export(patched, stock):
     return {
-        'source_sha256': {n: sha(here / n) for n in ('arena.zig', 'native.zig', 'provenance.py',
-                                                      'upstream/oob_gep.zig',
+        'source_sha256': {n: sha(here / n) for n in ('arena.zig', 'native.zig', 'native_edge.zig',
+                                                      'provenance.py', 'upstream/oob_gep.zig',
                                                       'upstream/arena-fix.patch')},
         'air': {
             'zig_version': '0.16.0', 'schema': 12,

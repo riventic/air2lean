@@ -45,6 +45,34 @@
       "closure": ["search.*"]
     },
     {
+      "out": "offer/air",
+      "source": "offer/offer.zig",
+      "filter": "offer.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "offer/variants/{version}/air",
+      "source": "offer/offer.zig",
+      "filter": "offer.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "keep/air",
+      "source": "keep/keep.zig",
+      "filter": "keep.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "keep/variants/{version}/air",
+      "source": "keep/keep.zig",
+      "filter": "keep.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "lists/variants/permuted/air",
       "source": "lists/permuted/lists.zig",
       "filter": "lists.,mem.,math.,array_list.,debug.assert,debug.SafetyLock",

@@ -820,7 +820,7 @@ Outside this slice, each recorded with its reason (fail closed): two calls in on
 call before the body's last access to the node or with a store to the node, a call on another
 node or that takes a value of the body, a contract that does not return its frame, that owns
 more than one value of the node besides `next`, whose postcondition reads the result or that
-returns a value.
+returns a value (such a call is read by the offer family, below).
 
 Client: `Proofs/Lists/AllocInv.lean` (target of `scripts/invgen.py`; specification
 `Proofs/Lists/AllocNode.lean`, contract `Lists.Alloc.destroy_fields`, for every allocator that
@@ -829,6 +829,107 @@ meets `CAllocSpec`). `Proofs/Lists/Alloc.lean`'s `freeAll_done` is a bare
 `freeAll_step_cons`, `freeAll_step` and `freeAll_loop` are deleted, and `freeAll_freed` and
 `freeAll_spec` are unchanged statements (the nodes passed are the fees and `freedSeg`,
 `fees_freed_of_done`).
+
+### Implemented: the offer family (loops that offer the rest of a slice to a call)
+
+`while (i < xs.len) i += try f(xs[i..])`: the loop offers the items from `i` on, the call says how many
+it took, and `i` goes on by that count. Such is std's `Io.File.writeStreamingAll`. Nothing in the loop
+says what the call did, so the family needs the callee's contract (`--contract`, as above), and it
+reads the contract by its shape. It knows no relation and no function by name
+(`Air2Lean/InvGenOffer.lean`). The invariant is what the contract says of **one call on the whole
+slice with the index as its result**:
+
+    F.loopN.inv … s0 s = ∃ l', ⟪pinned locals ∧ i ≤ len ∧ len = xs.length ∧ facts l l' xs (ok i)⟫ ⋆
+      frame ⋆ State l' ⋆ (slotAt q al n) ⋆ offered R sz base xs (⋆ plain)
+
+with `l` the state at the loop's entry and `l'` the state now. The parts come from the contract: its
+list of items is the one that its atom at the pointer `base.elem sz i` names, its state is the variable
+that its postcondition returns as a new value, and the rest of its precondition is the frame. The exit
+post is a `match` on the exit: the facts at `ok i`, with `i = len` where the loop's test failed, and
+after an error of the call the facts at that error.
+
+The step holds if the contract's relation composes. Its laws are pure lemmas next to the relation
+(`@[fsym]`): `start` (nothing is taken at index 0), `next` (a call on the whole that took `i`, then one
+on the rest that took `n`, is one that took `i + n`) and `fails` (the same with an error at the end):
+`StreamWrote` in `ZigLean/Sep/Iface/FileIface.lean`, `Fed` and `Spent` in the fixture. The
+contract states the bound of its result as a fact of its own (`AtMost r xs.length`, or `r.toNat ≤
+xs.length` for a plain count), because the walk opens no relation for arithmetic. `fsym` unfolds a
+specification's own definitions, so such a relation is a structure or an inductive proposition there.
+
+The library gives the resources (`ZigLean/Sep/Inv/Offer.lean`, `Slot.lean`). `offered R sz p xs` is the
+whole slice as one atom, owned as `R` (a block of bytes, or an array of items with an `ItemLayout`).
+Its views cut out the part that the call takes, and the parts join again. `slotAt q al n` is a
+local's stack slot with any contents, for a call that takes the rest's slice from memory
+(`&.{xs[i..]}`); a value stored over all of it is a `pts` (`pts_fold_readsBack_region`).
+
+The invariant is of **partial correctness**: a contract may allow a call that takes nothing, so there is
+no measure and no credit mode, and the client is an `FTriple` or a `CTriple`.
+
+Outside the family, each rejected with its reason: an index that goes on by something else than the
+result, a call that is not offered the items from the index on, a call whose contract's facts are not
+invariant (no bound of the result, no composing relation: the step check fails), two calls or two
+repeating paths in one iteration, an inner loop, a store that the call does not read, a contract that
+does not return what it takes, and any statement that the family does not know.
+
+Clients: `tests/roadmap/loop-tactics/offer` (`offer.zig`: 32-bit items with a plain count, with and
+without an early end; bytes with an error union, offered directly and through a slot; four loops
+outside the family; seven mutants) and std's `Io.File.writeStreamingAll` of Zig 0.17.1 and 0.16.0
+(`tests/roadmap/io-open/IoOpen/IoFileInv.lean`, `IoFileAll.lean`: `writeStreamingAll_spec`, for every
+`Io` whose `operate` slot meets the write contract). A specification module may be a module of the
+fixture (`spec_root` in `scripts/invgen.py`).
+
+### Implemented: the keeping walk (list walks whose locals keep nodes)
+
+A cursor walks a singly linked list to its end, and the loop's pointer locals keep nodes that it has
+passed: the best fit and its predecessor, the last node, the first match. Such is the search of the
+free list in the patched `std.heap.ArenaAllocator.alloc`. The list-walk family has no place for the
+kept nodes: the client needs to know which nodes the locals point to, in order to unlink one.
+
+The invariant holds the nodes passed as one library assertion (`ZigLean/Sep/Inv/Walked.lean`):
+
+    F.loopN.inv … xs s0 s n = ∃ ys zs, ⟪xs = ys.reverse ++ zs ∧ zs.length = n ∧ pinned locals ∧ facts⟫ ⋆
+      walked N F.loopN.step s0.it s0 s.it s ys ⋆ listSeg N s.it none zs (⋆ plain)
+
+`walked N R hd s₀ tl s vs` says that the nodes `vs`, last first, lead from `hd` to `tl`, and that the
+locals went from `s₀` to `s` by one step `R C s' s` for each node `C`. It is stated for every node
+assertion `N` and every relation `R`. The generator (`Air2Lean/InvGenKeep.lean`) runs the body on
+expressions, as the offer family does, and reads `R` off it: `F.loopN.step` says what each repeating
+path sets the pointer locals to, one disjunct per way. For the arena's search it is
+
+    s.it_prev = some C ∧ (s.best_fit_prev = s'.it_prev ∧ s.best_fit = some C ∨
+      s.best_fit_prev = s'.best_fit_prev ∧ s.best_fit = s'.best_fit)
+
+The generator gives no local a role. A client reads what it needs off the exit post by lemmas about
+`walked` for every `N` and `R`: the whole list (`walked_seg`), the last node (`walked_last`), a kept node
+with the nodes before and after it (`walked_kept`), and also its predecessor (`walked_kept_prev`). A node
+joins `walked` by its constructor, so `fsym` needs no update for the step. Rejected were a predicate with
+fixed roles (cursor, last, chosen, predecessor), which fits one search only and needs two updates and a
+case split per loop, and one with optional roles, whose unused ghosts nothing determines.
+
+The specification gives its inputs by `--contract`, told apart by their type: **the node's assertion**
+(a definition `params → Ptr → V → Option Ptr → FAssn`), the contracts of the functions that the body calls,
+and **conditions** on the loop's parameters (a definition `params → Prop` whose parameters have the names
+and types of the loop's; the invariant states it, so the client proves it at the loop's entry). Three kinds of
+facts are tried, and stated if the walk of the step proves them:
+
+* `Known s.c` for each pointer local: it is null or not `undefined`, so a null test may read it;
+* `s.c = none → s.k = e` for a local `k` that changes only when `c` is set to the node, with `e` the one
+  constant that the function assigns to `k` outside of the loop (else the value at the loop's entry);
+* `s.c = none → ys.length = 0`, so at the exit `c` is null only for the empty list.
+
+A fact that does not hold is left out and named in the record (`pruned`). In the arena the last one needs
+the condition `Fits` (a request that wraps around would leave the first node unchosen).
+
+Outside the family, each with its reason: an exit at a node (`break`, `return`), an exit that changes a
+local, a cursor that goes on to something else than a pointer loaded from its node, an inner loop, and
+more than 64 paths. A walk that keeps nothing is the list-walk family's. The relation is about the
+pointer locals only: that the kept node is the *best* one is not stated.
+
+Clients: the arena's search (`tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean`, specification
+`SearchSpec.lean`, theorem `search_ct`), where `Inv375`, `Exit375`, `loop375_step`, `loop375_ct` and the
+library's `NodeLayout.Search` with its two updates are deleted; and `tests/roadmap/loop-tactics/keep`
+(`keep.zig`: the last node, the largest item, the best fit with its predecessor, which `take` unlinks; two
+loops outside the family; mutants of the invariants).
 
 ### Implemented: the credit mode (a second invariant per loop body)
 
@@ -1109,13 +1210,18 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
    module that imports a replaced one is compiled again, and Lean's search path has the
    replacements in front of the Lake package's own library);
 3. applies each seeded mutant of the client's `mutants.json` to the variant's generated
-   invariants and requires the proof to fail inside the mutant's theorems.
+   invariants and requires the proof to fail inside the mutant's theorems;
+4. applies each negative control of the client's specification
+   (`loop-tactics/lists/spec-controls.json`: the node by the offsets of the other layout, the item
+   of another type) and requires a failure inside every theorem that the control names.
 
 | Client | First translation | Variants |
 |---|---|---|
 | `tests/roadmap/loop-tactics/counted` (`Proof.lean`, 24 mutants) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/nested` (`Proof.lean`) | Zig 0.16.0 | 0.17.1, 0.15.2, 0.14.1 |
 | `tests/roadmap/loop-tactics/search` (`Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/offer` (`OfferSpec.lean`, `Proof.lean`, 7 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout` |
 
 The list's `permuted` variant is `examples/lists/lists.zig` with the fields of `Node` in the other
@@ -1129,12 +1235,13 @@ What was measured (2026-11-26):
   differ in the std code (`Allocator.create`/`destroy` and what they call), not in the names of
   the loops, their exits or the std instances the proofs name. In all of them the regenerated
   invariants are those of the first translation, the theorems over them check unchanged and the
-  mutants are rejected. One finding outside the generated invariants: for the list's Zig 0.14.1
-  translation, the walks of the translated `Allocator.create` in `Proofs/Lists/Alloc.lean`
-  (`create_spec`, `push_grant`, `push_spec`; no loop) reached Lean's default recursion limit, so
-  these three now set `maxRecDepth` as the file's `freeAll` theorems do, and the file checks
-  against every version's translation. A walk budget that does not depend on the translation is
-  open.
+  mutants are rejected. One finding outside the generated invariants: the walks of the translated
+  `Allocator.create` in `Proofs/Lists/Alloc.lean` (no loop) needed a `maxRecDepth` that grew with
+  the translation. Cause: `CTriple P x Q` is by definition a statement about `CTriple.Run`, which
+  recurses on the run's tree, so Lean's normalization of such a type (it does that to every term
+  it applies) evaluated the generated program at a symbolic memory. `CTriple.Run` is sealed after
+  its interface lemmas (`ZigLean/Sep/Core/Conc.lean`), and no `Proofs/Lists` file sets
+  `maxRecDepth` any more.
 * **Permuted fields, same layout.** Zig lays the fields of a plain `struct` out by alignment, so
   the permuted `Node` keeps `next` at offset 0 and `val` at 8: the translation changes only in
   the order of the fields of the generated structure `Node` and of its `Enc` instance, and
@@ -1142,17 +1249,25 @@ What was measured (2026-11-26):
 * **Permuted layout** (`layout`: `Node` an `extern struct`, `val` at offset 0, `next` at 8).
   The generator follows the layout: `sum.loop6.node` is `up (pts (p.add 8) 8 q) ⋆ up (pts p 8 v)
   ⋆ X p`. A node layout that owns no field at offset 0 (`reverse`'s: `next` at 8 and an abstract
-  rest) now states `⟪0 ≤ p.off⟫`, which the projection to `next` needs; before, `reverse.loop6`
-  got no invariant there (residual `0 ≤ p.off`). **Regeneration is not enough for this variant,
-  and must not be**: `Proofs/Lists/Linked.lean` states the node's layout by hand (`node`: `next`
-  at 0, `val` at 8), as do `AllocNode.nodeRest` (the padding at offset 12) and `Alloc.nodeBytes`.
-  Those statements are false of the `layout` translation, and the check requires that
-  `reverse_thread` and `sum_total` are rejected against it (a pinned negative control;
-  `scripts/invgen.py` `PARTIAL`: the variant has no `AllocInv.lean`, whose contract module is
-  among the rejected files). A specification that survives a change of layout has to state a
-  node through the translated type (`pts p 8 (n : Node)`, with the `Enc` instance the translator
-  writes) and the generated layout has to be the pieces of that (`StructLayout.split`/`join`,
-  `ZigLean/Sep/Mem/Struct.lean`): the struct atoms of S3.
+  rest) states `⟪0 ≤ p.off⟫`, which the projection to `next` needs. The specifications follow it
+  too: they name the struct and its fields, not offsets.
+  - `ptsFields p ({ val := v, next := q } : Node)` (`ZigLean/Sep/Mem/Struct.lean`) owns the fields
+    of a value of any translated struct (`Enc.record`), each at its offset and its type's
+    alignment. `Linked.node` is that and the owner's rest `X p`. Padding belongs to `X`.
+  - `FAllocInv.grantedAs` and `FAllocInv.fieldsRest` (`ZigLean/Sep/Alloc/GrantFields.lean`) are an
+    allocator's grant that holds a struct value, and that grant without the value's fields: the
+    padding, the token, the extent. `FAllocInv.fields_of_grantedAs` and
+    `EUpd.grantedAs_of_fields` lead from one to the other for every struct whose layout fits the
+    grant (`Enc.IsRecord.Fits`, decided per struct). The way back also needs a byte of padding
+    (`Enc.IsRecord.Gap`), whose cell carries the block's labels: the fields of a struct without
+    padding do not give its grant again (fail closed; ledger row `struct-grant-no-padding`).
+  - `fsym` moves a list between the specification's node and a generated invariant's node by a
+    congruence view (`listSeg_mono`, `listSegRev_mono`), whose premise it proves by its own walk,
+    and between the alignments of one typed value (`EUpd.pts_align_le`, `EUpd.pts_align_of`).
+
+  Until 2026-12 the specifications stated the first layout by offsets and were rejected here. That
+  they still imply the old statements for the first layout is proved in
+  `tests/roadmap/strength-log/ProofsLists.lean` (`Offsets`).
 * **Names from the translation in hand-written statements.** `sum_loop_exact` (and
   `Bounded.lean`) name `sum.loop6`, `sum.again6` and `.br5`; `freeAll_done` names
   `freeAll.loop5.done`; a mutant names its definition (`down.loop5.inv`). The numbers are AIR

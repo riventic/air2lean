@@ -261,14 +261,21 @@ contract evidence is the only reported assumption (`scripts/external-contracts.p
 ### Asynchronous callbacks
 
 A binding may be used by a concurrent program, for example a callback that a spawned thread
-calls, only with a declared `footprint` (premise EXT-04). The model call is one scheduler step,
-like a call of a translated function without sync operations, and the generated binding first
-claims the whole block of each footprint parameter (`Zig.External.claim`, a recorded read or
-write access): a conflicting access of another thread without synchronization is then a race,
+calls, only with a declared `footprint` (premise EXT-04). The model call is one step with a
+stop before it (`Zig.callSharedC`), so another thread can run between it and the operation before it.
+This holds for every binding, also one with `effects: preserves`: the model can read or change state
+that the program's threads share outside its memory, such as the host (`Mem.host`), and no race check
+covers that state. A function that calls a model is a concurrent function where concurrent code
+reaches it. In a sequential program the call is a plain step. The generated binding first
+claims the whole block of each footprint parameter (`Zig.External.claim`, a recorded read or write
+access): a conflicting access of another thread without synchronization is then a race,
 `.illegal`, before or after the call, even if the model records no access itself.
 `tests/roadmap/callbacks/air-async` (`async_cb.zig`: a thread and the caller each call the
 callback on their own context) translates on all four versions; `AsyncProofs.lean` proves
-`worker_spec` (in any thread, a call keeps the context live and changes no other block).
+`worker_spec` (in any thread, from whatever memory the other threads left at the stop, a call keeps
+the context live and changes no other block). `tests/roadmap/address-reuse` (`host.zig`,
+`AddressReuse/HostOutcomes.lean`) has the exact results of two threads that share the host through
+models, over every schedule.
 
 `tests/roadmap/models/Callback.lean` proves two clients from the contract alone:
 

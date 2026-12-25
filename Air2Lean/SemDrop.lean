@@ -194,10 +194,10 @@ def foldOk (T : InstId → Option TyId) (f : Func) (tx : TyId) (p : Val) (tu : T
   match valTy T p with
   | some t =>
     f.sliceTy t == slice && f.plainPtr tx &&
-      match ptrAlignOf f t, (pointee? f tx).bind (layoutOf f), layoutOf f tu with
-      | some a, some (size, _), some (size', al) =>
-        size == size' && ptrAlignOf f tx == some (Nat.min a al)
-      | _, _, _ => false
+      itemPtrAligned f.layouts[t]? f.layouts[tx]? f.layouts[tu]? &&
+      match (pointee? f tx).bind (layoutOf f), layoutOf f tu with
+      | some (size, _), some (size', _) => size == size'
+      | _, _ => false
   | none => false
 
 /-- The folded pair: `i` is an item pointer, `j` the `load` of it, both have their static types
@@ -629,13 +629,22 @@ theorem foldOk_elim {env : Env} (hT : EnvT T env) {tx tu : TyId} {p : Val} {slic
   unfold foldOk at h
   rw [valTy_of_env hT ht] at h
   simp only [Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨hs, hp⟩, hm⟩ := h
+  obtain ⟨⟨⟨hs, hp⟩, hax⟩, hm⟩ := h
   split at hm
-  · next a size al₁ size' al₂ ha hsz hlay =>
-    simp only [Bool.and_eq_true, beq_iff_eq] at hm
-    obtain ⟨hsize, hax⟩ := hm
-    subst hsize
-    exact ⟨hs, hp, a, size, al₁, al₂, ha, hsz, hlay, hax⟩
+  · next size al₁ size' al₂ hsz hlay =>
+    obtain rfl : size = size' := by simpa using hm
+    have hal : (f.layouts[tu]?).bind (·.align) = some al₂ := by
+      simp only [layoutOf, Option.bind_eq_bind, Option.pure_def, Option.bind_eq_some_iff,
+        Option.some.injEq, Prod.mk.injEq] at hlay
+      obtain ⟨l, hl, _, _, _, hal, _, rfl⟩ := hlay
+      rw [hl]; exact hal
+    unfold itemPtrAligned at hax
+    rw [hal] at hax
+    split at hax
+    · next a al ha hal' =>
+      cases hal'
+      exact ⟨hs, hp, a, size, al₁, al₂, ha, hsz, hlay, by simpa [ptrAlignOf] using hax⟩
+    · cases hax
   · cases hm
 
 end OkLemmas

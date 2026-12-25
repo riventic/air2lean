@@ -1,0 +1,5 @@
+the wait returns with the event set, 200 times: yes
+no time left: a timeout, or a return with the event set, 200 times: yes
+nobody sets the event: error.Timeout, and not before the time: yes
+the wait without a timeout returns: yes
+the timer's two reads are less than a second apart: yes

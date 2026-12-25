@@ -5,15 +5,15 @@ import EnvThrA64v16.Gen
 # E03: the slot `fileClose` of std's `Io.Threaded` on Linux, translated from AIR
 
 `std_thrfile.zig` takes std's `Io.Threaded.fileClose` from the vtable that `Io.Threaded.io` builds
-and calls it through std's `File.close`. This file proves the generated code, for every host that
-meets ENV-01's contract and from the ENV-03 model of `os.linux.close` only:
+and calls it through std's `File.close`. This file proves the code generated for a program with
+one thread, for every host that meets ENV-01's contract and from the ENV-03 model of
+`os.linux.close` only. In a concurrent program the same functions stop before each `os.linux.close`:
+`ThrFile/EnvThrConc17.lean` has them, and the slot's contract for a client of any `Io`.
 
-* `fileClose_slot`: the slot meets the contract that a client of any `Io` relies on
-  (`fileClosePre`, `fileClosePost`, `ZigLean/Sep/Iface/FileIface.lean`), in every thread and for any
-  number of files. Every file is closed: the host's log has its close, and up to there the log the
-  file had (`ClosedWith`); a repeated close would be `.illegal`. The slice is unchanged. The files are
-  tokens over the host (`ZigLean/Sep/Os/EnvFiles.lean`), and `Shared` is what the calls
-  share.
+* `fileClose_thread`: the slot returns and closes every file, for any number of files. The host's log
+  has each close, and up to there the log the file had (`ClosedWith`); a repeated close would be
+  `.illegal`. The slice is unchanged. The files are tokens over the host
+  (`ZigLean/Sep/Os/EnvFiles.lean`).
 * `closeFile_spec`: `File.close` over an `Io` whose vtable holds the slot. This triple is partial: the
   generated code pushes a stack block, which can exhaust the address space (STK-01).
 
@@ -87,22 +87,6 @@ theorem fileClose_thread {errs : List IoError} {γ : Nat} {t : Ptr} {s : Slice}
         eachFile (Closed γ) fs ⋆ plain) := by
   unfold threadedAt
   fsym [closeFd_thread, filesWith_snoc, filesWith_split]
-
-/-- What `fileClose` shares between its calls (the contract's `R`). -/
-abbrev Shared (errs : List IoError) (γ : Nat) (t : Ptr) : FAssn := threadedAt t ⋆ hostFiles errs γ ⋆ plain
-
-/-- **The translated slot `fileClose` of `Io.Threaded` meets the contract of the slot**
-(`fileClosePre`, `fileClosePost`), for every host with ENV-01's contract. -/
-theorem fileClose_slot {T : Type} {errs : List IoError} {γ : Nat} {t : Ptr}
-    (fs : List (Io_File × FileLog)) :
-    FnSpec (Tgt := T) (fileClosePre (some t) 4 (Shared errs γ t) (Open γ) fs)
-      (fileClosePost 4 (Shared errs γ t) (Closed γ) fs)
-      (fun a => ConcM.liftMem (Io_Threaded_fileClose a.1 a.2)) := by
-  rintro ⟨c, s⟩
-  refine CTriple.lift fun ⟨hc, hn⟩ => ?_
-  cases hc
-  refine CTriple.liftMem ?_
-  fsym [fileClose_thread]
 
 /-- The slot at one file, as `File.close` calls it. -/
 theorem fileClose_one {errs : List IoError} {γ : Nat} {t p : Ptr} {f : Io_File} {l : FileLog} :

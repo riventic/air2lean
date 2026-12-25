@@ -21,8 +21,9 @@ open Zig Zig.FAssn
 namespace Lists.OpenContracts.V0_15_2.H_6c696e7578.Client
 
 open Lists.Open.V0_15_2.H_6c696e7578
-open Lists.Alloc (fees list)
-open Lists.Client (pre built Ended pushAllWith buildWith buildThenFreeWith pushAllWith_spec buildWith_spec
+open Lists.OpenContracts.V0_15_2.H_6c696e7578.Alloc (list)
+open Lists.Alloc (fees)
+open Lists.Client (pre builtOf Ended pushAllWith buildWith buildThenFreeWith pushAllWith_spec buildWith_spec
   buildThenFreeWith_spec)
 
 -- BEGIN case instances
@@ -65,6 +66,12 @@ theorem NoLeak.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → C
     NoLeak k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs _ _ hrun =>
   have ⟨r', hh', hq, _⟩ := ((hc ctx vtp fns I e φ hfit h).toSolo n).holds_of_ok hh hr hs hrun
   ⟨r', hh', hq⟩
+
+/-- What a build returns: the list of `xs`, or `error.OutOfMemory` and the fee of every item
+back. -/
+abbrev built (I : FAllocInv) (φ : Frac) (xs : List (BitVec 32)) :
+    Except ErrName (Option Ptr) → FAssn :=
+  builtOf (Alloc.node I φ) I φ xs
 
 section Client
 variable [Ext]
@@ -142,8 +149,9 @@ end Lists.OpenContracts.V0_15_2.H_6c696e7578.Client
 namespace Lists.OpenContracts.V0_16_0.H_6c696e7578.Client
 
 open Lists.Open.V0_16_0.H_6c696e7578
-open Lists.Alloc (fees list)
-open Lists.Client (pre built Ended pushAllWith buildWith buildThenFreeWith pushAllWith_spec buildWith_spec
+open Lists.OpenContracts.V0_16_0.H_6c696e7578.Alloc (list)
+open Lists.Alloc (fees)
+open Lists.Client (pre builtOf Ended pushAllWith buildWith buildThenFreeWith pushAllWith_spec buildWith_spec
   buildThenFreeWith_spec)
 
 -- BEGIN case instances
@@ -186,6 +194,12 @@ theorem NoLeak.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → C
     NoLeak k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs _ _ hrun =>
   have ⟨r', hh', hq, _⟩ := ((hc ctx vtp fns I e φ hfit h).toSolo n).holds_of_ok hh hr hs hrun
   ⟨r', hh', hq⟩
+
+/-- What a build returns: the list of `xs`, or `error.OutOfMemory` and the fee of every item
+back. -/
+abbrev built (I : FAllocInv) (φ : Frac) (xs : List (BitVec 32)) :
+    Except ErrName (Option Ptr) → FAssn :=
+  builtOf (Alloc.node I φ) I φ xs
 
 section Client
 variable [Ext]
@@ -263,8 +277,9 @@ end Lists.OpenContracts.V0_16_0.H_6c696e7578.Client
 namespace Lists.OpenContracts.V0_17_1.H_6c696e7578.Client
 
 open Lists.Open.V0_17_1.H_6c696e7578
-open Lists.Alloc (fees list)
-open Lists.Client (pre built Ended pushAllWith buildWith buildThenFreeWith pushAllWith_spec buildWith_spec
+open Lists.OpenContracts.V0_17_1.H_6c696e7578.Alloc (list)
+open Lists.Alloc (fees)
+open Lists.Client (pre builtOf Ended pushAllWith buildWith buildThenFreeWith pushAllWith_spec buildWith_spec
   buildThenFreeWith_spec)
 
 -- BEGIN case instances
@@ -307,6 +322,12 @@ theorem NoLeak.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → C
     NoLeak k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs _ _ hrun =>
   have ⟨r', hh', hq, _⟩ := ((hc ctx vtp fns I e φ hfit h).toSolo n).holds_of_ok hh hr hs hrun
   ⟨r', hh', hq⟩
+
+/-- What a build returns: the list of `xs`, or `error.OutOfMemory` and the fee of every item
+back. -/
+abbrev built (I : FAllocInv) (φ : Frac) (xs : List (BitVec 32)) :
+    Except ErrName (Option Ptr) → FAssn :=
+  builtOf (Alloc.node I φ) I φ xs
 
 section Client
 variable [Ext]
@@ -384,8 +405,9 @@ end Lists.OpenContracts.V0_17_1.H_6c696e7578.Client
 namespace Lists.OpenContracts.V0_14_1.H_6c696e7578.Client
 
 open Lists.Open.V0_14_1.H_6c696e7578
-open Lists.Alloc (fees list)
-open Lists.Client (pre built Ended pushAllWith buildWith buildThenFreeWith pushAllWith_spec buildWith_spec
+open Lists.OpenContracts.V0_14_1.H_6c696e7578.Alloc (list)
+open Lists.Alloc (fees)
+open Lists.Client (pre builtOf Ended pushAllWith buildWith buildThenFreeWith pushAllWith_spec buildWith_spec
   buildThenFreeWith_spec)
 
 -- BEGIN case instances
@@ -428,6 +450,12 @@ theorem NoLeak.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → C
     NoLeak k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs _ _ hrun =>
   have ⟨r', hh', hq, _⟩ := ((hc ctx vtp fns I e φ hfit h).toSolo n).holds_of_ok hh hr hs hrun
   ⟨r', hh', hq⟩
+
+/-- What a build returns: the list of `xs`, or `error.OutOfMemory` and the fee of every item
+back. -/
+abbrev built (I : FAllocInv) (φ : Frac) (xs : List (BitVec 32)) :
+    Except ErrName (Option Ptr) → FAssn :=
+  builtOf (Alloc.node I φ) I φ xs
 
 section Client
 variable [Ext]

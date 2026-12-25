@@ -356,12 +356,11 @@ UB_ITEM_READS = {
     ('0.17.1', 'slices'): SLICE_ITEMS,
 }
 
-# localArr folds whole-array loads with array_elem_val, outside Drop.pairOk.
-# lowByte's item pointer has alignment 4 where Drop.foldOk requires min(4, 1).
+# localArr folds whole-array loads with array_elem_val, outside Drop.pairOk. The rewrite leaves
+# lowByte of layout alone on 0.16.0 and 0.17.1: its item pointer has alignment 4, the item read
+# min(4, 1) (itemPtrAligned).
 TRUSTED_ITEM_READS = {
     ('0.15.2', 'slices'): ('localArr',),
-    ('0.16.0', 'layout'): ('lowByte',),
-    ('0.17.1', 'layout'): ('lowByte',),
 }
 
 

@@ -31,7 +31,7 @@ case "${1:-}" in
   '') ;;
   *) echo 'usage: check.sh [--native|--export]' >&2; exit 2 ;;
 esac
-python3 -B scripts/lean-deps.py --build "$here"
+python3 -B scripts/lean-deps.py --build tests/roadmap/const-locals
 translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
 lean_cmd=(lake env lean)

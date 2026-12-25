@@ -51,7 +51,7 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 [ -x "$translator" ] || { echo 'build the translator first (lake build air2lean)' >&2; exit 1; }
 lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
-python3 -B scripts/lean-deps.py --build "$here"
+python3 -B scripts/lean-deps.py --build tests/roadmap/c-ptr-arith
 python3 -B scripts/fixture-exports.py check c-ptr-arith
 # The retained translation is the fresh one, byte for byte; the library holds its proofs.
 "$translator" "$here/air/0.17.1/cursor" -o "$work/Gen.lean" --allocator-model translated \

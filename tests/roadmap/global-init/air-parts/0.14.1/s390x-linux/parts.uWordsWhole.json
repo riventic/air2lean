@@ -1,0 +1,182 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "big",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-be-v1",
+  "target_triple": "s390x-linux.4.19...6.13.4-musl",
+  "pointer_bits": 64,
+  "endian": "big",
+  "abi": "musl",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "arch8",
+  "features": [],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "parts.uWordsWhole",
+ "module": "root",
+ "src": {
+  "file": "parts.zig",
+  "module": "parts",
+  "decl_line": 203
+ },
+ "params": [],
+ "noalias": [],
+ "ret": 0,
+ "export": {
+  "name": "uWordsWhole",
+  "cc": "s390x_sysv"
+ },
+ "body": [
+  {
+   "id": 0,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 1,
+   "tag": "load",
+   "ty": 2,
+   "args": [
+    {
+     "ty": 3,
+     "ptr": {
+      "global": 0,
+      "off": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "tag": "reduce",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 1
+    }
+   ],
+   "op": "Add"
+  },
+  {
+   "id": 3,
+   "tag": "dbg_stmt",
+   "ty": 1,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 4,
+   "tag": "intcast",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 4
+    }
+   ]
+  }
+ ],
+ "globals": [
+  {
+   "name": "parts.words",
+   "module": "root",
+   "ty": 2,
+   "const": false,
+   "threadlocal": false,
+   "extern": false,
+   "init": {
+    "ty": 2,
+    "elems": [
+     {
+      "ty": 4,
+      "val": "11"
+     },
+     {
+      "ty": 4,
+      "undef": true
+     },
+     {
+      "ty": 4,
+      "val": "12"
+     },
+     {
+      "ty": 4,
+      "val": "13"
+     }
+    ]
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "vector",
+   "len": 4,
+   "child": 4,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 2,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "noreturn"
+  }
+ ]
+}

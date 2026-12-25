@@ -1290,6 +1290,15 @@ CANON = {
                                     'forwardReadOnlyCopies.c.pointer'),
     'copy-volatile-forwarded': one('if plainPtrOf t l then', 'if plainPtrOf t (l.map ({ · with isVolatile := false })) then',
                                    'forwardReadOnlyCopies.volatile.alloc'),
+    # An item pointer that is more aligned than the item read loads with becomes that read, and its
+    # alignment check is lost (docs/architecture-audit/2026-12-24-narrowed-reads.md, 2): one mutant
+    # per pattern (`itemAligned`).
+    'copy-slice-stricter-align': one('!isVolatilePtr i.ty && itemAligned f tyOf i && adjacentRead', '!isVolatilePtr i.ty && adjacentRead',
+                                     'forwardReadOnlyCopies.slice.stricter.align'),
+    'item-read-slice-stricter-align': one('if itemAligned f tyOf x && u.tag == "load"', 'if u.tag == "load"',
+                                          'itemReads.slice.stricter.align'),
+    'item-read-ptr-stricter-align': one('if !lane && itemAligned f tyOf x && u.tag', 'if !lane && u.tag',
+                                        'itemReads.ptr.stricter.align'),
     # itemReads: an item of a loaded array is read from memory after a later write.
     'item-read-past-write': one('u.tag == "array_elem_val" &&\n          u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then',
                                 'u.tag == "array_elem_val" &&\n          u.args[0]? == some (.inst x.id) then', 'itemReads.write.between'),

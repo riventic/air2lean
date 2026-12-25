@@ -77,7 +77,8 @@ def awaitClient : ConcM Cancel.Tgt (BitVec 32 × BitVec 32) :=
     let done ← callMC (alloc .heap 4 4)
     callMC (store 4 done (0 : BitVec 32))
     let g ← callMC (alloc .stack 16 8)
-    groupAsyncC g ⟨⟩ (Cancel.Tgt.worker status done) (Cancel.worker Cancel.hand status done)
+    callMC (store 8 g IoGroup.init)
+    groupAsyncC g ⟨⟩ (Cancel.Tgt.worker_task g status done) (Cancel.worker Cancel.hand status done)
     spinLoopHintC
     discard (groupAwaitC g ⟨⟩)
     let s ← callMC (load (BitVec 32) 4 status)
@@ -98,7 +99,8 @@ def droppedSteps (status done : Ptr) : Nat → Nat → CM Cancel.Tgt Unit Unit
       droppedSteps status done (i + 1) k
 
 def droppedDispatch : Cancel.Tgt → ConcM Cancel.Tgt Unit
-  | .worker status done => (droppedSteps status done 0 3).run' ()
+  | .worker_task group status done =>
+    ConcM.groupTask group ((droppedSteps status done 0 3).run' ())
 
 /-- The results of `client` under `d` over the sampled oracles. -/
 def results (d : Cancel.Tgt → ConcM Cancel.Tgt Unit) (client : ConcM Cancel.Tgt (BitVec 32 × BitVec 32)) :

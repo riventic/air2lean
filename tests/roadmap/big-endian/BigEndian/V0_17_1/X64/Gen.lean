@@ -428,8 +428,9 @@ def unionHalf (p0 : BitVec 32) : Zig.MemM (BitVec 16) := do
     let _i3 ← Zig.store (α := BitVec 32) 4 i2 p0
     let i4 ← pure (i1)
     let i5 ← pure i4
-    let i6 ← Zig.callM (Zig.load (BitVec 16) 2 (i5.elem 2 (0 : BitVec 64)))
-    pure (.ret i6)) : Zig.MM unionHalfLocals unionHalfExit).run' { (default : unionHalfLocals) with local1 := s1 }
+    let i6 ← pure i5
+    let i7 ← Zig.load (BitVec 16) 4 i6
+    pure (.ret i7)) : Zig.MM unionHalfLocals unionHalfExit).run' { (default : unionHalfLocals) with local1 := s1 }
   Zig.free s1
   match e with
   | .ret v => pure v

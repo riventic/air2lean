@@ -181,7 +181,8 @@ Findings, memory and encoding:
 [union `@fieldParentPtr` and `@memmove` lengths](architecture-audit/2026-12-17-parent-union-memmove-len.md),
 [shift-count guard](architecture-audit/2026-11-26-shift-count-guard.md),
 [std model handles](architecture-audit/2026-11-26-std-model-handles.md),
-[error-storage cycles](architecture-audit/error-storage-cycles.md).
+[error-storage cycles](architecture-audit/error-storage-cycles.md),
+[a constant slice's `len` on wasm32](architecture-audit/2026-12-25-constant-slice-offsets.md).
 
 Findings, concurrency and atomics:
 [detached-thread race check](architecture-audit/2026-12-08-detached-solo-race.md),

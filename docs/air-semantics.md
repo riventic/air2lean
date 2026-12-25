@@ -970,8 +970,9 @@ rewrite skips them, `dropFunc` folds only neighbours), and the third pattern (`l
 the function after one, so the race record differs. The rewrite folds such a pair only in a local that
 no other thread can reach, because at any other address another thread's write of another item races
 only with the function before ([kernel-checked](../tests/roadmap/air-semantics/CanonConc.lean), for a
-concurrent function too). The CLI test also checks the alignment boundary in `layout.lowByte` on
-0.16.0 and 0.17.1, where the item pointer has alignment 4 and `Drop.foldOk` requires 1.
+concurrent function too). `layout.lowByte` on 0.16.0 and 0.17.1 has no `itemReads` line: its item
+pointer has alignment 4 where the item read loads with 1, and the rewrite and `Drop.foldOk` share
+that condition (`itemPtrAligned`).
 
 `dropDeadRuntimeLanePtrs` is covered by `Drop.execFunc_drop_ub` and by nothing stronger. The
 dropped `ptr_elem_ptr` reads a live vector
@@ -1048,8 +1049,9 @@ Their hypotheses are the step's side conditions, all static facts of the functio
 environment binds the base at a type `t` that is a pointer (or a slice) with a known alignment
 `a`; the item pointer's type is a plain pointer whose pointee has the size of the loaded type;
 and the item pointer's alignment is `min a (the loaded type's ABI alignment)`, which is the
-alignment `ptr_elem_val` loads with (`Sem.itemLayout`). `Raw.itemReads` checks none of them, so
-the binding of the rewrite checks them and fails closed (`Drop.foldOk`). They are satisfiable:
+alignment `ptr_elem_val` loads with (`Sem.itemLayout`). `Raw.itemReads` checks only the alignment
+(`itemPtrAligned`), so the binding of the rewrite checks all of them and fails closed
+(`Drop.foldOk`). They are satisfiable:
 `CanonDrop.adj_step_ub` is the instance of `Sem.itemRead_ptr_ub` on the function of the fourth
 boundary. The third pattern of the rewrite (`load` then `array_elem_val`) is outside `Sem`
 (array values).
@@ -1560,7 +1562,8 @@ causal controls on fabricated outcomes.
   leaves it alone ([audit](architecture-audit/2026-12-24-canon-copy-cast.md)).
 * `tests/roadmap/air-semantics/CanonItemReads.lean` (`lake env lean --run`): a whole-array load races
   with a write of another item and the read of one item does not (`whole_race`), and `itemReads`
-  leaves such a load alone; what the remaining folds change (`local_undef`, `aligned_item`;
+  leaves such a load alone; an item pointer that is more aligned than the item read checks more
+  (`aligned_item`), and `itemReads` leaves it alone; what the remaining folds change (`local_undef`;
   [audit](architecture-audit/2026-12-24-narrowed-reads.md)).
 * `tests/roadmap/air-semantics/CanonCheck.lean` (`lake env lean --run`): the three boundaries of
   `dropTrueChecks` (`0 <= x` no equality; `x <= x + y` and a duplicate pointer comparison after a

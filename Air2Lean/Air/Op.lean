@@ -1083,6 +1083,26 @@ structure ExternDecl where
   varargs : Bool
   deriving Repr, Inhabited, BEq
 
+/-- One projection of a constant pointer's base (`ConstProjection`): the field `field` of a `ty`
+(a struct, a tuple, an `auto` union, or a slice's `ptr` 0 or `len` 1), or the payload of an
+optional or error union `ty` (`none`), `off` bytes after the address the step starts from. -/
+structure ProjectionStep where
+  off : Nat
+  ty : TyId
+  field : Option Nat
+  deriving Repr, Inhabited, BEq
+
+/-- How a constant pointer `off` bytes into the global `global` got its offset (the file's
+`projections` table, `docs/air-json.md` §Projections): the steps from the global's address, the
+outermost first, then `tail` bytes. `Check.checkProjections` recomputes `off` from the model's
+layouts. -/
+structure ConstProjection where
+  global : Nat
+  off : Nat
+  path : Array ProjectionStep
+  tail : Nat
+  deriving Repr, Inhabited, BEq
+
 /-- The form of a pointer value at a C-ABI conversion (`AbiPtrConv`): a `Zig.Ptr` that is never
 null (`plain`: `*T`, `[*]T`), a `Zig.Ptr` that may be address zero (`nullable`: `[*c]T`,
 `*allowzero T`), or an `Option Zig.Ptr` (`optional`: `?*T`, `?[*]T`). -/
@@ -1104,12 +1124,15 @@ structure AbiPtrConv where
   sentinel : Option Nat
   deriving Repr, Inhabited, BEq
 
-/-- The direct call of `callee` that an extern declaration of another, ABI-compatible signature
-was bound to (`Check.resolveExternsCollect`): the conversion of each argument from its declared
-type to the definition's and of the result from the definition's type to the declared one,
-`none` where the two types are the same. -/
+/-- The calls of `callee` through another, ABI-compatible signature
+(`Check.resolveExternsCollect`): the conversion of each argument from the call's type to
+`callee`'s and of the result from `callee`'s type to the call's, `none` where the two types are
+the same. `via = none`: the direct calls that an extern declaration was bound to. `via = some tn`:
+the calls through a pointer to the function type `tn`, to which a bound extern call converted a
+pointer to `callee` (`qsort`'s comparator). -/
 structure AbiCall where
   callee : String
+  via : Option String := none
   params : Array (Option AbiPtrConv)
   ret : Option AbiPtrConv
   deriving Repr, Inhabited, BEq
@@ -1120,9 +1143,11 @@ def AbiPtrConv.nonNull (c : AbiPtrConv) : Bool := c.dst == .plain && c.src != .p
 /-- The conversion of argument `k`, if any. -/
 def AbiCall.param? (c : AbiCall) (k : Nat) : Option AbiPtrConv := c.params[k]?.join
 
-/-- The C-ABI conversions of the direct calls of `callee` among `calls`, if any. -/
-def AbiCall.of? (calls : Array AbiCall) (callee : String) : Option AbiCall :=
-  calls.find? (·.callee == callee)
+/-- The C-ABI conversions of the calls of `callee` among `calls`, if any: the direct ones, or
+those through a pointer to the function type `via`. -/
+def AbiCall.of? (calls : Array AbiCall) (callee : String) (via : Option String := none) :
+    Option AbiCall :=
+  calls.find? fun c => c.callee == callee && c.via == via
 
 /-- The linker symbol an `export fn` defines, and its calling convention. -/
 structure ExportDecl where
@@ -1185,6 +1210,9 @@ structure Func where
   compiler lowers to `unreach` (`"for_len"`, `"copy_len"`, the slice facts;
   `Check.uncheckedIbFacts`). Hand-built functions have none. -/
   uncheckedIb : Array String := #[]
+  /-- The export's `projections`: every constant pointer at a nonzero offset (`Raw.parseFuncWith`
+  requires its entry). Hand-built functions have none. -/
+  projections : Array ConstProjection := #[]
   /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
   allocatorModel : AllocatorModel := .std
   /-- `--io-model` of the run that parsed this function (`IoModel`). -/
@@ -1202,8 +1230,9 @@ structure Func where
   `Ext`'s fields (`docs/interfaces.md`, the model registry's `interfaces`): a call through a
   pointer of one of them that no function of the program serves calls the environment. -/
   openFnTys : Array String := #[]
-  /-- The direct calls whose extern declaration was bound to a definition of an ABI-compatible
-  but different signature, with their C-ABI conversions (`AbiCall`). -/
+  /-- The calls whose extern declaration was bound to a definition of an ABI-compatible but
+  different signature, and those that call a function through a pointer which such a call
+  converted, with their C-ABI conversions (`AbiCall`). -/
   abiCalls : Array AbiCall := #[]
   /-- The program's name blocks, in the AIR semantics' initial memory only (`Sem.withGlobals`);
   the decoder gives none. -/
@@ -1222,6 +1251,17 @@ def plainPtrOf (ty : Option Ty) (l : Option Layout) : Bool :=
 
 /-- The type `t` of `f` is a plain pointer (`plainPtrOf`). -/
 def Func.plainPtr (f : Func) (t : TyId) : Bool := plainPtrOf f.types[t]? f.layouts[t]?
+
+/-- An item pointer with the layout `ptr`, formed from a pointer or slice with the layout `base`, has
+the alignment that a read of one item through `base` loads with: `base`'s, at most the ABI alignment
+of the item (`Sem.itemLayout`). At a larger one the `load` through the item pointer is illegal at an
+address where the item read is not. The rewrites that make one item read of the pointer and its
+`load` (`Raw.itemReads`, `Raw.forwardReadOnlyCopies`) and the binding of the fold (`Drop.foldOk`)
+share this definition. -/
+def itemPtrAligned (base ptr item : Option Layout) : Bool :=
+  match base.bind (·.ptrAlign), item.bind (·.align) with
+  | some a, some al => ptr.bind (·.ptrAlign) == some (Nat.min a al)
+  | _, _ => false
 
 /-- A plain slice type: not `volatile`, `allowzero` or bit-packed. Its value is an item pointer and
 a length, with or without a sentinel after the items (`Func.sentinelTy`). Shared by `Air2Lean.Sem`

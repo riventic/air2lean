@@ -1,5 +1,6 @@
 import EventReuse.Spec016
 import ZigLean.Sep.Std.IoEventTimed
+import ZigLean.Sep.Std.IoTimeout
 
 /-!
 # std's `Io.Event.waitTimeout`, over every `std.Io`: Zig 0.16.0
@@ -37,17 +38,17 @@ theorem twait_eq (v : EventReuse.Io) (p : Ptr) (e : Io_Event) (to : Io_Timeout) 
 The names of `Timed.lean`. 0.16.0's `waitTimeout` reads no clock and computes no time. -/
 
 /-- Every timeout is fine: the wait gives it to the futex as it is. -/
-def TOk (_V : Io_Clock → Int → Prop) (_to : Io_Timeout) : Prop := True
+def TOk (_V : IoClocks Io_Clock) (_to : Io_Timeout) : Prop := True
 
 /-- The timeout can end the wait. -/
 def TEnds (to : Io_Timeout) : Prop := to ≠ .none
 
 /-- `error.Timeout` says nothing: also a wait without a timeout returns it, after a wake-up that finds
 the event not set (`TimedRuns016.lean`, `spurious_run`). -/
-def TExpired (_V : Io_Clock → Int → Prop) (_to : Io_Timeout) : Prop := True
+def TExpired (_V : IoClocks Io_Clock) (_to : Io_Timeout) : Prop := True
 
 /-- The wait has no clock. -/
-def clock (_V : Io_Clock → Int → Prop) (_R : FAssn) (_v : EventReuse.Io) : FAssn := FAssn.emp
+def clock (_V : IoClocks Io_Clock) (_R : FAssn) (_v : EventReuse.Io) : FAssn := FAssn.emp
 
 /-! ## The wait with a timeout -/
 
@@ -96,7 +97,7 @@ def timedEnv (v : EventReuse.Io) : FAssn := F.Env slots v ⋆ IoFutexImpl.TimedE
 /-- **std's translated `Io.Event` is an event with a wait that can time out** (`EventTimedImpl`),
 over every implementation `F` of the futex contract behind the vtable that has a wait with every
 timeout at a word next to a lock. -/
-def ioEventTimed (V : Io_Clock → Int → Prop) (R : FAssn) :
+def ioEventTimed (V : IoClocks Io_Clock) (R : FAssn) :
     EventTimedImpl Tgt EventReuse.Io (TOk V) TEnds (TExpired V) :=
   ioEventTimedCode.implOf F (ioEvent F) (timedEnv F hFt)
     (fun v => (F.env_persistent slots v).sep (IoFutexImpl.timedEnv_persistent hFt tslot v))

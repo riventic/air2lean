@@ -95,7 +95,7 @@ theorem Run.safe (hcost : P.cost = none)
   | _, .leaf none, _, _, _, _, _, _ => by simp only [Safe]; exact .inl (.inr hcost)
   | _, .leaf (some (.error _)), G, m, r, hi, hs, h => by
     obtain ⟨⟨rF, hh⟩, hc, ho, -⟩ := hown G m r hi hs
-    simp only [Safe]; exact .inr (h rF hh hc ho)
+    simp only [Safe]; exact .inr (CTriple.Run.error_iff.mp (h rF hh hc ho))
   | _, .leaf (some (.ok (v, m'))), G, m, r, hi, hs, h => by
     obtain ⟨g', r', hq, hs', hsz, hc', hi', hd⟩ := hstep (segment_triple (v := v) (Qa := Qa)
       (Pa := (· = r)) fun r₀ rF hh e hc ho => by

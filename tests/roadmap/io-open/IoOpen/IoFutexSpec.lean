@@ -133,33 +133,35 @@ two futex slots of `v`'s vtable hold functions that meet `F`. -/
 def ioMutex (F : IoFutexImpl Tgt) : MutexImpl Tgt IoFutex.Io :=
   ioMutexCode.implOf F (F.Env slots) (F.env_persistent slots) fun _ _ => F.env_agreesAt
 
-variable (v : IoFutex.Io) {F : IoFutexImpl Tgt} {fw fk : Ptr} (hF : F.Slots (slots v) fw fk)
-  {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+variable (v : IoFutex.Io) {F : IoFutexImpl Tgt} {fw fk : Ptr} {V : FAssn}
+  (hF : F.Slots (slots v) fw fk V) {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
   {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
 include hF
 
 /-- **std's `Io.Mutex.lockUncancelable` locks, for every `Io`** whose futex slots meet the
-contract: the rule `MutexImpl.lock_wp_resource`, by a thread that knows the two slots. -/
+contract: the rule `MutexImpl.lock_wp_resource`, by a thread that knows the two slots and what their
+functions need (`V`). -/
 theorem lock_spec (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : L.c = 2) (t : ThreadId)
     (g : γ) (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g))
-    (hpre : F.tickWaitPre t (L.part g)) (hk : (L.part g).Knows ((slots v).Known fw fk))
+    (hpre : F.tickWaitPre t (L.part g)) (hk : (L.part g).Knows (V ⋆ (slots v).Known fw fk))
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Io_Mutex_lockUncancelable L.ptr v) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
       ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d :=
   ioMutexCode.lock_wp hP hcost rfl hS t g hg hok hen hpre.1 hpre.2 v
-    (fun _ _ _ hr hg hi => hF.agreesAt (hP.knows hk hr hg hi)) G m d hi
+    (fun _ _ _ hr hg hi => have h := hP.knows hk hr hg hi; hF.agreesAt h.left h.right) G m d hi
 
 /-- **std's `Io.Mutex.unlock` unlocks, for every `Io`** whose futex slots meet the contract: the
-rule `MutexImpl.unlock_wp`, by a thread that knows the two slots. -/
+rule `MutexImpl.unlock_wp`, by a thread that knows the two slots and what their functions need, and
+whose part pays the wake (`F.wakePre`). -/
 theorem unlock_spec (hP : L.Fits K P U ok) (hcost : P.cost = none) (hS : L.c = 2) (t : ThreadId)
-    (g : γ) (hg : L.ph g = .holds) (hok : ok g)
-    (hk : (L.part g).Knows ((slots v).Known fw fk))
+    (g : γ) (hg : L.ph g = .holds) (hok : ok g) (hpre : F.wakePre t (L.part g))
+    (hk : (L.part g).Knows (V ⋆ (slots v).Known fw fk))
     (G : ThreadId → γ) (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (Io_Mutex_unlock L.ptr v) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d :=
-  ioMutexCode.unlock_wp hP hcost rfl hS t g hg hok v
-    (fun _ _ _ hr hg hi => hF.agreesAt (hP.knows hk hr hg hi)) G m d hi
+  ioMutexCode.unlock_wp hP hcost rfl hS t g hg hok hpre v
+    (fun _ _ _ hr hg hi => have h := hP.knows hk hr hg hi; hF.agreesAt h.left h.right) G m d hi
 
 end Every
 
@@ -178,10 +180,16 @@ end Every
 theorem hand_slots (fw fk : Ptr) (hne : fk ≠ fw) (v : IoFutex.Io) :
     letI := handExt fw fk
     IoFutexImpl.hand.Slots (slots v) fw fk := by
-  refine ⟨fun p e => ?_, fun p c => ?_⟩
-  · show extCall (if fw == fw then _ else _) = _
+  letI := handExt fw fk
+  have hw : ∀ (p : Ptr) (e : BitVec 32),
+      (slots v).call fw ((slots v).ud, p, e) = IoFutexImpl.hand.wait ⟨⟩ p e := fun p e => by
+    show extCall (if fw == fw then _ else _) = _
     rw [ite_eq_left (beq_self_eq_true _)]; rfl
-  · show extCall (if fk == fw then _ else if fk == fk then _ else _) = _
+  have hk : ∀ (p : Ptr) (c : BitVec 32),
+      (slots v).call fk ((slots v).ud, p, c) = IoFutexImpl.hand.wake ⟨⟩ p c := fun p c => by
+    show extCall (if fk == fw then _ else if fk == fk then _ else _) = _
     rw [ite_eq_right (by simpa using hne), ite_eq_left (beq_self_eq_true _)]; rfl
+  exact { wait := fun m _ p e n => congrFun (congrFun (hw p e) n) m
+          wake := fun m _ p c n => congrFun (congrFun (hk p c) n) m }
 
 end IoOpen.IoFutexSpec
