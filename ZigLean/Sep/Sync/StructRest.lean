@@ -512,17 +512,20 @@ theorem BlkOk.of_block {m m' : Mem} (h : S.BlkOk m)
   obtain ⟨blk', e1, e2, e3, e4⟩ := hb _ _ h1
   exact ⟨blk', e1, by rw [e2]; exact h2, by rw [e3]; exact h3, by rw [e4]; exact h4⟩
 
-/-- **The struct's block before the protocol starts**: thread `t` (`main` after its allocation and
-its stores) owns the full extent of a stack block, the struct's, next to its bytes `F` and the
-rest `R` of its part. The block and its size are the extent's, equal to the struct's by the last
-two premises. -/
-@[fsym]
+/-- **The struct's block before the protocol starts**: the running thread `t` (`main` after its
+allocation and its stores) owns the struct's full extent, which pins the block. The extent is
+anywhere in the thread's part `P`: `fsym`'s planner finds it (`hu`, as the child's part at a
+spawn), next to the struct's bytes in any split. -/
 theorem BlkOk.of_fowned {own : ThreadId → Res} {r rO : Res} {m : Mem} {t : ThreadId}
-    {b : BlockId} {n : Nat} {F R : FAssn} (ho : FOwned (upd own t r) rO m)
-    (hp : ((F ⋆ bext b n .stack) ⋆ R) r) (ht : t < m.threads.size) (hb : S.b = b)
-    (hn : S.size = n) : S.BlkOk m := by
-  subst hb hn
-  exact ho.blkOf ht (sep_assoc (sep_mono_left (fun _ => sep_comm) (by rwa [upd_self])))
+    {P R : FAssn} (ho : FOwned (upd own t r) rO m) (hp : P r)
+    (hu : EUpd P (R ⋆ bext S.b S.size .stack)) (hc : m.current = t) (ht : t < m.threads.size) :
+    S.BlkOk m := by
+  obtain ⟨rR, -, -, hh⟩ := ho.part ht
+  rw [upd_self] at hh
+  obtain ⟨_, hh', hq⟩ := hu _ _ _ hh.toNoFp hp
+    (Mem.FConc.noFp ⟨by rw [hc, ho.csize]; exact ht, ho.conc.1, ho.conc.2.1⟩)
+  obtain ⟨blk, hb, hl, hs, hk, -⟩ := hh'.ofNoFp.bauth (sep_comm hq)
+  exact ⟨blk, hb, hl, hs, hk⟩
 
 /-- The struct after a step that keeps the blocks (a load). -/
 theorem BlkOk.of_blocks {m m' : Mem} (h : S.BlkOk m) (e : m'.blocks = m.blocks) : S.BlkOk m' := by
