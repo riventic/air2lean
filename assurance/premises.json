@@ -195,6 +195,7 @@
     "ZigLean.Conc.Basic": ["THR-01"],
     "ZigLean.Conc.Call": ["THR-01"],
     "ZigLean.Conc.Endian": ["THR-01", "SEM-02"],
+    "ZigLean.Conc.Errno": ["THR-01", "THR-03", "OSK-02"],
     "ZigLean.Conc.Sched": ["THR-01", "THR-02", "ALC-10"],
     "ZigLean.Conc.Spawn": ["THR-03"],
     "ZigLean.Conc.SpawnLemmas": ["THR-03", "THR-08"],
