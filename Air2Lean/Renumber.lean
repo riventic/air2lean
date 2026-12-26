@@ -2495,6 +2495,11 @@ theorem fieldBaseOperand_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) 
     · rw [h]; rfl
     · rw [h]; cases w <;> cases ptrAlignOf f t <;> cases (f.ptrTy t || (bitPtr? f t).isSome) <;> rfl
 
+theorem field_renV (ρ : InstId → InstId) (idx : Nat) (v : Value) : (renV ρ v).field idx = renV ρ <$> v.field idx := by
+  induction idx generalizing v with
+  | zero => cases v <;> rfl
+  | succ n ih => cases v <;> first | rfl | exact ih _
+
 /-- A field pointer into a renamed local is the renamed address of the field. -/
 theorem evalMem_field_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (env : Env) (id : InstId) (ty : TyId)
     (x : Val) (idx : Nat) :
@@ -2528,6 +2533,8 @@ theorem evalMem_field_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (en
       simp only [renV]
       split
       · simp only [map_bind, map_pure, renV]
+        rw [field_renV]
+        rcases result_split (v.field idx) with h | ⟨_, h⟩ | ⟨_, h⟩ <;> rw [h] <;> rfl
       · rfl
     all_goals exact hplain _ rfl
 
@@ -2941,7 +2948,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     · simp only [renV]
       refine sim_bind (sim_liftR_eq (cellVal_ren hρ hinv v hcv)) (ok_true _) fun x _ => ?_
       simp only [← bind_assoc]
-      refine sim_bind ?_ (ok_true _) fun _ _ => sim_pure rfl
+      refine sim_bind (g := _root_.id) ?_ (ok_true _) fun _ _ => sim_pure rfl
       simp only [bind_assoc]
       have h : Sim (M := M) ρ _root_.id _ _ := sim_bind (sim_cellWrite hρ c.func pt k x path)
         (ok_true _) fun nv _ => sim_modify_setCell hρ k nv
