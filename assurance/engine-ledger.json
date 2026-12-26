@@ -3727,6 +3727,36 @@
    "request": "`perPath` opens the newest `Paths` of the state, and the walk of each case opens the next one, so a step that no case decides costs one try per combination of cases. Where the arithmetic has many disjointness facts a try costs 50000 to 80000 heartbeats. Reproducer: `free_ct` (ArenaSpec/Entries.lean) with the arena's list heads exchanged in `AllocArena/Inv.lean` (mutant.sh, `arena-inv-lists-swapped`). After joins of 4 and 4 paths the checked subtraction `sub false i33 s.len` is tried about 23 times (1.5M), then 6 paths join and the walk goes on; it does not end within 12000000 heartbeats, while the unmutated proof has a limit of 400000. So the mutant is rejected at the limit, not at an open goal. Wanted: the failure at a cost that does not multiply with the joins, for example only the cases that name a variable of the undecided condition, as `byPaths` picks them for a side goal.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "cert-union-from-call",
+   "title": "No certificate for a tagged union that a call or a payload gives",
+   "status": "open",
+   "requester": "V02, claude/v02-unions (2026-12-26)",
+   "progress": "Not started.",
+   "request": "No fact says that the payload of such a union is defined, so the fragment refuses it (Air2Lean/Certificate.lean `instReason`, \"a tagged union from a call\"). Wanted: the certificate of the callee also states `dec (enc r) = r` of its result, and the laws of optionals and unions hand that on to a payload. Reproducers: `innerId` (payload) and `toggled` (call) in tests/roadmap/union-values/union_values.zig.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "cert-union-memory",
+   "title": "No certificate for a tagged union in memory",
+   "status": "open",
+   "requester": "V02, claude/v02-unions (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`Certificate.storable` has no union arm, although the interpreter loads and stores unions (`Sem.unionEnc`). Wanted: a law `Stored.union` beside `Typed.union`. Reproducers: `load` and `lefts` in tests/roadmap/union-values/union_values.zig; `variants.scale` and `variants.totalArea` of the examples.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "cert-indirect-call",
+   "title": "Indirect calls have no semantics in the interpreter and no certificate",
+   "status": "open",
+   "requester": "V02, claude/v02-unions (2026-12-26)",
+   "progress": "Not started; design in the handoff claude__v02-unions.md, section 5b.",
+   "request": "Air2Lean/Sem.lean refuses them (\"indirect calls\"). Reproducers: `layout.applyTwice` and `layout.applyOp`.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
   }
  ],
  "mechanisms": [

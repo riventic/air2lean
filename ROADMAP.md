@@ -41,7 +41,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(350 rows: 92 open, 258 closed); the open rows are [below](#open-engine-rows).
+(353 rows: 95 open, 258 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -272,6 +272,9 @@ request, a reproducer and the deletion plan of its workarounds.
 | [threaded-status-word](docs/engine-ledger.md#row-threaded-status-word) | No rule for the cancelation status word of a thread that `Io.Threaded` started | - |
 | [long-walk-cost](docs/engine-ledger.md#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | 1 |
 | [stuck-step-nested-joins](docs/engine-ledger.md#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | - |
+| [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | - |
+| [cert-union-memory](docs/engine-ledger.md#row-cert-union-memory) | No certificate for a tagged union in memory | - |
+| [cert-indirect-call](docs/engine-ledger.md#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

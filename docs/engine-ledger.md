@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 350 rows, 92 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 353 rows, 95 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -116,6 +116,9 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [threaded-status-word](#row-threaded-status-word) | No rule for the cancelation status word of a thread that `Io.Threaded` started | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
 | [long-walk-cost](#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | fsym-step-budget (claude/fsym-step-budget, PR #1532) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies. |
 | [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
+| [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-union-memory](#row-cert-union-memory) | No certificate for a tagged union in memory | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -4097,3 +4100,36 @@ Status: **open**. Requester: claude/fsym-step-budget (the mutant `arena-inv-list
 Progress: Not started. #stuck-step-tried-per-case removed the repeated walks, not the product.
 
 Request: `perPath` opens the newest `Paths` of the state, and the walk of each case opens the next one, so a step that no case decides costs one try per combination of cases. Where the arithmetic has many disjointness facts a try costs 50000 to 80000 heartbeats. Reproducer: `free_ct` (ArenaSpec/Entries.lean) with the arena's list heads exchanged in `AllocArena/Inv.lean` (mutant.sh, `arena-inv-lists-swapped`). After joins of 4 and 4 paths the checked subtraction `sub false i33 s.len` is tried about 23 times (1.5M), then 6 paths join and the walk goes on; it does not end within 12000000 heartbeats, while the unmutated proof has a limit of 400000. So the mutant is rejected at the limit, not at an open goal. Wanted: the failure at a cost that does not multiply with the joins, for example only the cases that name a variable of the undecided condition, as `byPaths` picks them for a side goal.
+
+<a id="row-cert-union-from-call"></a>
+### #cert-union-from-call No certificate for a tagged union that a call or a payload gives
+
+Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Progress: Not started.
+
+Request: No fact says that the payload of such a union is defined, so the fragment refuses it (Air2Lean/Certificate.lean `instReason`, "a tagged union from a call"). Wanted: the certificate of the callee also states `dec (enc r) = r` of its result, and the laws of optionals and unions hand that on to a payload. Reproducers: `innerId` (payload) and `toggled` (call) in tests/roadmap/union-values/union_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-union-memory"></a>
+### #cert-union-memory No certificate for a tagged union in memory
+
+Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Progress: Not started.
+
+Request: `Certificate.storable` has no union arm, although the interpreter loads and stores unions (`Sem.unionEnc`). Wanted: a law `Stored.union` beside `Typed.union`. Reproducers: `load` and `lefts` in tests/roadmap/union-values/union_values.zig; `variants.scale` and `variants.totalArea` of the examples.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-indirect-call"></a>
+### #cert-indirect-call Indirect calls have no semantics in the interpreter and no certificate
+
+Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Progress: Not started; design in the handoff claude__v02-unions.md, section 5b.
+
+Request: Air2Lean/Sem.lean refuses them ("indirect calls"). Reproducers: `layout.applyTwice` and `layout.applyOp`.
+
+Deletion plan: None: nothing works around it.
