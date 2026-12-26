@@ -221,7 +221,7 @@ def step_aircert(check):
 
 
 def step_semantics_census(check):
-    """The census against its upper bounds; `write` lowers them and refuses to raise one."""
+    """The census against its upper bounds; `write` updates them and refuses a rise."""
     jobs = par.workers(jobs=generation_workers(), mem_mib=1024)
     run([PY, '-B', 'tests/roadmap/air-semantics/census.py', 'check' if check else 'update', '--jobs', str(jobs)])
 
@@ -468,7 +468,7 @@ STEPS = [
     ('op-table', 'pr', ['coverage/op-table/op-table.json'], step_op_table),
     ('aircert', 'pr', ['Proofs/<Ex>/AirCert.lean (AIR semantics certificates)'],
      step_aircert),
-    ('semantics-census', 'pr', ['tests/roadmap/air-semantics/census.json (only lower counts)'],
+    ('semantics-census', 'pr', ['tests/roadmap/air-semantics/census.json (refuses a rise)'],
      step_semantics_census),
     ('coverage', 'tree', ['coverage/<version>.json'], step_coverage),
     ('pins', 'pr', ['tests/roadmap/packed-fields/compiler-provenance.json'], step_pins),

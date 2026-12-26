@@ -1684,11 +1684,13 @@ The reasons come from the translator (`--semantics-census-json FILE`, `Air2Lean/
 from Lean text. `census.json` has the counts by reason and export group (the fixture or example).
 They are upper bounds, a reviewed expectation: `census.py check` (CI step "AIR semantics census", also a
 unit of `scripts/fixture-checks.sh` on Linux) fails when a count rises, and prints the functions of that
-reason and group; an unchanged count hides one function for another. The file is not a whole-tree
+reason and group; an unchanged count hides one function for another. A function has only its first reason
+in `certificates` and `rejected`, and a better rule moves it to the next one: there the total of the
+group may not rise. The file is not a whole-tree
 generated file (`assurance/generated.json`): CI would make those from the tree under test, and
 such a file cannot show that the tree covers less than the last one. A lower count passes, and
-`scripts/regen.sh --pr --only semantics-census --no-commit` writes it; a rise needs
-`census.py update --accept-rise` and a review. An AIR file in no translation fails the run: a new
+`scripts/regen.sh --pr --only semantics-census --no-commit` writes it; a rise (also that of a new
+fixture) needs `census.py update --accept-rise` and a review. An AIR file in no translation fails the run: a new
 fixture gets its options from its retained translation (`scripts/gen-integrity.py list`), else from
 a row of `OPTIONS`.
 
@@ -1698,8 +1700,8 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-26: 20533 functions in 1408 translations, 716 of them rejected and 19817 accepted. `Sem` covers
-12101 of the accepted ones. The generator certifies 4558, 217 of them in modules with a recursive
+On 2026-12-26: 20578 functions in 1411 translations, 716 of them rejected and 19862 accepted. `Sem` covers
+12240 of the accepted ones. The generator certifies 4802, 244 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
 kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
@@ -1843,16 +1845,16 @@ instruction. Each theorem unfolds only its own function.
 
 Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-26 (a function counts
 under each of its reasons; in parentheses: by this reason only): indirect calls 1306 (377), pointers to
-a global without a block 1299 (981), `@returnAddress` 897 (409), aggregates in memory with a part without
-an encoding 685 (415; most at 32-bit and big-endian targets), calls out of the program 679 (643),
-pointers to a lane of a vector 656 (471), the remaining casts 559 (498; up to Zig 0.16 a `@bitCast` of
+a global without a block 1299 (991), `@returnAddress` 897 (409), calls out of the program 679 (643),
+pointers to a lane of a vector 656 (471), aggregates in memory with a part without an encoding 649
+(409; most at 32-bit and big-endian targets), the remaining casts 559 (498; up to Zig 0.16 a `@bitCast` of
 an aggregate reinterprets memory), optional and error-union constants with other payloads 524 (42),
-slice constants 303 (272), fields of packed structs and unions 294 (131), vectors in memory without an
-encoding 234 (62).
+slice constants 303 (272), vectors in memory without an encoding 234 (62), fields of packed structs and
+unions 216 (63).
 
 Missing certificates, by the first reason of each function: a translation with a model registry
-3550, an access through a pointer outside the fragment 1985, an operand outside it 1461, a parameter
-type 1202, a callee outside it 1070, an instruction outside it 1042.
+3550, an access through a pointer outside the fragment 1985, an operand outside it 1495, a parameter
+type 1202, a callee outside it 1024, an instruction outside it 947.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 

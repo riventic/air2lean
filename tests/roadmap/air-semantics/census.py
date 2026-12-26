@@ -34,8 +34,10 @@ the fixtures' negative checks do. A function whose own closure is rejected count
 the code of the first diagnostic of `--diagnostics-json`. So nothing is left out without a reason.
 
 census.json is an upper bound: `check` fails when a count is above it and prints the functions of
-that reason and group. A lower count passes; `update` (scripts/regen.sh, step `semantics-census`)
-lowers the file, and refuses to raise a count without `--accept-rise`. The file is a reviewed
+that reason and group. `certificates` and `rejected` have only the first reason of a function, which
+changes when a rule gets better: there a count may rise while its group's total does not. `update`
+(scripts/regen.sh, step `semantics-census`) writes such moves and the lower counts, and refuses a
+rise without `--accept-rise`; a new fixture with uncovered functions is one. The file is a reviewed
 expectation and no generated inventory (assurance/generated.json): an inventory that CI makes from
 the tree under test cannot show that this tree covers less than the last one.
 
@@ -64,6 +66,7 @@ ROOT = HERE.parents[2]
 PIN = HERE / 'census.json'
 SCHEMA = 'air2lean-semantics-census/1'
 TABLES = ('semantics', 'certificates', 'trusted-canon', 'rejected')
+FIRST_REASON = ('certificates', 'rejected')  # a function counts once, under the first reason found
 
 # Every AIR file is below one of these (test_census.py): the CI part of the check gets no others.
 ROOTS = ('assurance', 'case-studies', 'tests')
@@ -110,8 +113,8 @@ OPTIONS = [
         'models', 'noalias/probe-air', 'noreturn-memory/*', 'noreturn-variants/air-reject/*',
         'null-pointers/air-reject/*', 'opaque-pointers/*', 'packed-casts/air*', 'pointer-bytes/*',
         'pointer-width/air/*', 'profiles', 'queue-adt/air/permuted', 'registry-width/air/*/host-import',
-        'runtime-tags/*', 'spawn-arms/*', 'struct-values/*', 'sync-arms/*', 'thread-rwlock/air-aarch64/*', 'tuple-memory/*',
-        'undef-operands/air-*', 'unfair-lock/*', 'view-calls/*', 'zig017/*')),
+        'runtime-tags/*', 'spawn-arms/*', 'struct-values/*', 'sync-arms/*', 'thread-rwlock/air-aarch64/*',
+        'tuple-memory/*', 'undef-operands/air-*', 'unfair-lock/*', 'view-calls/*', 'zig017/*')),
 ]
 # Option sets that a check gives an export beside those of its retained translation.
 EXTRA = [
@@ -452,16 +455,21 @@ def counts(tables):
 
 
 def compare(tables, pinned):
-    """(rises, falls) against the pinned counts: `(table, reason, group, now, pinned)` each."""
-    now, rises, falls = counts(tables), [], []
+    """(rises, other changes) against the pinned counts: `(table, reason, group, now, pinned)` each."""
+    now, rises, others = counts(tables), [], []
+
+    def total(reasons, group):
+        return sum(groups.get(group, 0) for groups in reasons.values())
+
     for table in TABLES:
         for reason in sorted({*now[table], *pinned.get(table, {})}):
             here, there = now[table].get(reason, {}), pinned.get(table, {}).get(reason, {})
             for group in sorted({*here, *there}):
                 a, b = here.get(group, 0), there.get(group, 0)
+                moved = table in FIRST_REASON and total(now[table], group) <= total(pinned.get(table, {}), group)
                 if a != b:
-                    (rises if a > b else falls).append((table, reason, group, a, b))
-    return rises, falls
+                    (rises if a > b and not moved else others).append((table, reason, group, a, b))
+    return rises, others
 
 
 def read_pin(path):
@@ -484,11 +492,11 @@ def write_pin(path, tables):
     path.write_text('\n'.join(lines) + '}\n')
 
 
-def print_rises(tables, rises, log):
+def print_rises(tables, rises):
     for table, reason, group, now, pinned in rises:
-        print(f'census: {table}, {group}: {now} functions, {pinned} allowed: {reason}', file=log)
+        print(f'census: {table}, {group}: {now} functions, {pinned} allowed: {reason}')
         for translation, name, detail in tables[table][reason][group]:
-            print(f'  {line(translation, name, detail)}', file=log)
+            print(f'  {line(translation, name, detail)}')
 
 
 def line(translation, name, reason):
@@ -496,7 +504,7 @@ def line(translation, name, reason):
     return f'{translation.label}: {name.removesuffix(".json")}{options}: {reason}'
 
 
-def summary(results, tables, log):
+def summary(results, tables):
     records = [r for _, found in results for r in found.values()]
     accepted = [r for r in records if 'rejected' not in r]
     covered = sum(not r['outside'] for r in accepted)
@@ -504,10 +512,10 @@ def summary(results, tables, log):
     print(f'census: {len(results)} translations with {len(records)} functions, {len(accepted)} accepted: '
           f'{covered} covered by Sem and {len(accepted) - covered} not; {len(certified)} with a certificate '
           f'({certified.count("built")} generated, {certified.count("selected")} chosen by the generator, '
-          f'whose proofs need compiler metadata) and {len(accepted) - len(certified)} without', file=log)
+          f'whose proofs need compiler metadata) and {len(accepted) - len(certified)} without')
 
 
-def print_tables(results, tables, log):
+def print_tables(results, tables):
     alone = defaultdict(int)
     for _, records in results:
         for record in records.values():
@@ -515,11 +523,10 @@ def print_tables(results, tables, log):
             if len(keys) == 1:
                 alone[keys.pop()] += 1
     for table, reasons in tables.items():
-        print(f'\n{table}: functions | ' + ('for this reason only | ' if table == 'semantics' else '') + 'reason',
-              file=log)
+        print(f'\n{table}: functions | ' + ('for this reason only | ' if table == 'semantics' else '') + 'reason')
         for reason, groups in sorted(reasons.items(), key=lambda kv: (-sum(map(len, kv[1].values())), kv[0])):
             only = f'{alone[reason]} | ' if table == 'semantics' else ''
-            print(f'{sum(map(len, groups.values()))} | {only}{reason}', file=log)
+            print(f'{sum(map(len, groups.values()))} | {only}{reason}')
 
 
 def main(argv=None):
@@ -533,12 +540,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.only and args.command in ('check', 'update'):
         parser.error('--only is for show and exports')
-    log = sys.stdout
     try:
         selected = [t for t in translations(exports()) if args.only in t.label]
         if args.command == 'exports':
             for t in selected:
-                print(f'{t.group}\t{t.label}\t{len(t.files)}\t{" ".join(t.args)}', file=log)
+                print(f'{t.group}\t{t.label}\t{len(t.files)}\t{" ".join(t.args)}')
             return 0
         if not args.translator.is_file():
             raise Error(f'no translator {args.translator} (lake build air2lean)')
@@ -551,22 +557,22 @@ def main(argv=None):
                 for groups in reasons.values():
                     for found in groups.values():
                         for entry in found:
-                            print(f'{table}\t{line(*entry)}', file=log)
+                            print(f'{table}\t{line(*entry)}')
             return 0
-        summary(results, tables, log)
+        summary(results, tables)
         if args.command == 'show':
-            print_tables(results, tables, log)
+            print_tables(results, tables)
             return 0
-        rises, falls = compare(tables, read_pin(PIN) if PIN.is_file() else {})
+        rises, others = compare(tables, read_pin(PIN) if PIN.is_file() else {})
         if rises and not args.accept_rise:
-            print_rises(tables, rises, log)
+            print_rises(tables, rises)
             print('census: these counts may only fall. Cover the functions, or raise the bound after review '
-                  '(census.py update --accept-rise)', file=log)
+                  '(census.py update --accept-rise)')
             return 1
         if args.command == 'update':
             write_pin(PIN, tables)
-        elif falls:
-            print(f'census: {len(falls)} counts are below {PIN.name}; census.py update lowers them', file=log)
+        elif others:
+            print(f'census: {len(others)} counts differ from {PIN.name} without a rise; census.py update writes them')
         return 0
     except (Error, ValueError, OSError, subprocess.SubprocessError) as error:
         print(f'census: {error}', file=sys.stderr)

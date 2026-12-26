@@ -79,7 +79,8 @@ class Options(unittest.TestCase):
 
 class Reasons(unittest.TestCase):
     def test_a_class_has_no_names(self):
-        for one, other in (('calls `demo.f`, which is outside the fragment', 'calls `g`, which is outside the fragment'),
+        for one, other in (('calls `demo.f`, which is outside the fragment',
+                            'calls `g`, which is outside the fragment'),
                            ('inst 3: an indirect call', 'inst 12: an indirect call'),
                            ('a parameter of the struct `A`, whose field `x` has a type outside the fragment',
                             'a parameter of the struct `B`, whose field `y` has a type outside the fragment')):
@@ -141,6 +142,17 @@ class Check(unittest.TestCase):
         self.assertEqual(status, 1, out)
         self.assertIn('another', out)
 
+    def test_another_first_reason_is_no_rise(self):
+        """A better rule moves a function to its next reason; every reason in `Sem` counts by itself."""
+        records = copy.deepcopy(RECORDS)
+        records['demo.g.json']['certificate'] = 'a later reason'
+        status, out = self.main(records, 'check')
+        self.assertEqual(status, 0, out)
+        self.assertIn('2 counts differ', out)
+        self.assertEqual(self.main(records, 'update')[0], 0)
+        records['demo.g.json']['outside'] = ['mul: a later reason']
+        self.assertEqual(self.main(records, 'check')[0], 1)
+
     def test_a_rise_is_written_on_request_only(self):
         records = self.changed(outside=['mul: a new hole'])
         self.assertEqual(self.main(records, 'update', '--accept-rise')[0], 0)
@@ -151,7 +163,7 @@ class Check(unittest.TestCase):
         fallen = {name: COVERED for name in RECORDS}
         status, out = self.main(fallen, 'check')
         self.assertEqual(status, 0, out)
-        self.assertIn('2 counts are below', out)
+        self.assertIn('2 counts differ', out)
         self.assertEqual(self.main(fallen, 'update')[0], 0)
         self.assertEqual(self.main(RECORDS, 'check')[0], 1)
 
