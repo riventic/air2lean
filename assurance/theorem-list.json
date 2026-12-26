@@ -5,6 +5,7 @@
     "single-step": "one operation or one step of a concurrent program (a `WP` rule or a step fact); composed into a program theorem, not one by itself",
     "single-schedule": "one concrete oracle and fuel of `Sched.run`, computed by the kernel",
     "bounded-schedules": "a finite, enumerated set of schedules or a bounded fuel/oracle domain",
+    "fair-schedules": "every oracle that is weakly fair (`Sched.WeakFair`, premise SCH-01): a result for every fuel from some bound on, which depends on the oracle",
     "all-schedules": "every fuel and every oracle of `Sched.run` (the statement binds both)"
   },
   "theorems": [
@@ -551,6 +552,13 @@
       "example": "sync",
       "scope": "all-schedules",
       "domain": "`mutexCounter` with the translated 0.16.0 `Io.Mutex`, for every `io` (2 threads × 2 increments): for every fuel and every oracle of `Sched.run` from `mem0` (all schedules of the model), strict mode: no run ends in an error other than `.stackOverflow` (premise STK-01: the hypothesis `e ≠ .stackOverflow`) (data race, deadlock, overflow, other illegal behaviour); a run with no result (out of fuel) is still allowed; no termination or fairness"
+    },
+    {
+      "name": "Sync.MutexCounter.mutexCounter_returns",
+      "module": "Proofs.Sync.Mutex",
+      "example": "sync",
+      "scope": "fair-schedules",
+      "domain": "`mutexCounter` with the translated 0.16.0 `Io.Mutex` (0.17.1 through its case theorem), for every `io` (2 threads × 2 increments, waiting for one lock): termination under every weakly fair oracle (premise SCH-01, `Sched.WeakFair`): from some fuel on, which depends on the oracle, every run of `Sched.run` from `mem0` returns 4 or ends in `.stackOverflow` (premise STK-01); no bound for all oracles and no starvation freedom of one waiter"
     },
     {
       "name": "Iogroup.GroupCounter.groupCounter_spec",
