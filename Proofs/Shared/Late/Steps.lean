@@ -1034,7 +1034,7 @@ theorem wp_join3 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
   obtain ⟨blk, h1, h2, -, h4⟩ := ho.blkOf (by rw [hs4]; decide) hown
   refine h k G₁ m' hk ⟨fun c hc => ?_, fun b k' => freeRaces_of_joined ?_
     fun u hu' => ?_, allConsumed_of_recs fun i hi' =>
-      let ⟨r, hr, hj, _⟩ := hall i hi'; ⟨r, hr, hj⟩⟩
+      let ⟨r, hr, hj, hl, _⟩ := hall i hi'; ⟨r, hr, by simp [hj, hl]⟩⟩
   · rw [hbl]
     rcases List.mem_cons.mp hc with rfl | hc
     · obtain ⟨blk, h1, h2, -, h4⟩ := hu.blk; exact ⟨blk, h1, h2, h4⟩
