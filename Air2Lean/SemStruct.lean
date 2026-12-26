@@ -281,23 +281,29 @@ theorem Stored.bool {e : Zig.Enc Bool} (h : f.types[t]? = some .bool) (he : bool
     Stored f (n + 1) t Value.bool e :=
   .of_via (by simp only [encOf, h, he]; rfl) fun _ => rfl
 
-theorem Stored.float {w : Nat} {fmt : Zig.FloatFmt} (h : f.types[t]? = some (.float w))
-    (hf : floatFmt? w = some fmt)
-    (hl : (layoutOf f t == some (Zig.intSize fmt.width, Zig.intAlign fmt.width)) = true) :
-    Stored f (n + 1) t (Value.float fmt) (inferInstance : Zig.Enc (Zig.Float fmt)) :=
-  .of_via (by simp only [encOf, h, hf, Option.bind_some, floatEnc, hl, ↓reduceIte]; rfl) fun _ => by simp
-
 theorem Stored.void (h : f.types[t]? = some .void) :
     Stored f (n + 1) t (fun _ : Unit => Value.void) (inferInstance : Zig.Enc Unit) :=
   .of_via (by simp only [encOf, h]; rfl) fun _ => rfl
 
 /-- A float in memory: the encoding of the profile's byte order, alignment cap and words. -/
-theorem Stored.float {w : Nat} {fmt : FloatFmt} (h : f.types[t]? = some (.float w)) (hw : floatFmt? w = some fmt)
+theorem Stored.floatAt {w : Nat} {fmt : FloatFmt} (h : f.types[t]? = some (.float w)) (hf : floatFmt? w = some fmt)
     (hl : layoutOf f t = some ((floatEncAt f t fmt).size, (floatEncAt f t fmt).align)) :
     Stored f (n + 1) t (Value.float fmt) (floatEncAt f t fmt) :=
   .of_via (proj := floatLane fmt)
-    (by simp only [encOf, h, hw, Option.bind_some, floatEnc, hl, beq_self_eq_true, ↓reduceIte])
+    (by simp only [encOf, h, hf, Option.bind_some, floatEnc, hl, beq_self_eq_true, ↓reduceIte])
     fun x => by simp [floatLane]
+
+/-- At little endian and without a cap or words it is ZigLean's global instance. -/
+theorem Stored.float {w : Nat} {fmt : FloatFmt} (h : f.types[t]? = some (.float w)) (hf : floatFmt? w = some fmt)
+    (hl : (layoutOf f t == some (Zig.intSize fmt.width, Zig.intAlign fmt.width)) = true)
+    (ho : byteOrder f = .little := by rfl)
+    (hc : capBelow (f.layouts[t]?.getD {}).alignCap (Zig.intAlign fmt.width) = none := by rfl)
+    (hw : (f.layouts[t]?.getD {}).floatWords = [] := by rfl) :
+    Stored f (n + 1) t (Value.float fmt) (inferInstance : Zig.Enc (Zig.Float fmt)) := by
+  have he : floatEncAt f t fmt = (inferInstance : Zig.Enc (Zig.Float fmt)) := by
+    simp only [floatEncAt, ho, hc, hw]; rfl
+  rw [← he]
+  exact .floatAt h hf (by rw [he]; exact eq_of_beq hl)
 
 /-! A pointer's dictionary is that of the profile's pointer width (`…At`, of any width). A 64-bit slice's is
 that of the byte order (`…At`, of either), and a 32-bit one's is little-endian (`…32`): its value is the widened
