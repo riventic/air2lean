@@ -862,13 +862,13 @@ theorem execBody_walk
       Rl r (execBody c l env) (execBody (wctx c b) (body g l) env))
     (motive2 := fun i rest env => I env → everyInst Q i = true → everyBody Q rest = true →
       Rl r (execInst c i rest env) (execInst (wctx c b) (inst g i) (body g rest) env))
-    (motive3 := fun x cs el env => I env → everyCases Q cs = true →
+    (motive4 := fun x cs el env => I env → everyCases Q cs = true →
       everyBody Q el.toList = true →
       Rl r (execSwitch c x cs el env)
         (execSwitch (wctx c b) x (cases g cs) (body g el.toList).toArray env))
-    (motive4 := fun id bd env => I env → everyBody Q bd.toList = true →
+    (motive5 := fun id bd env => I env → everyBody Q bd.toList = true →
       Rl r (execLoop c id bd env) (execLoop (wctx c b) id (body g bd.toList).toArray env))
-    (motive5 := fun id cs el env => I env → everyCases Q cs.toList = true →
+    (motive3 := fun id cs el env => I env → everyCases Q cs.toList = true →
       everyBody Q el.toList = true →
       Rl r (execDispatch c id cs el env)
         (execDispatch (wctx c b) id (cases g cs.toList).toArray (body g el.toList).toArray env))
@@ -880,20 +880,20 @@ theorem execBody_walk
     refine Rl.trans ?_ (hg _ env hI)
     simp only [execBody]
     exact ih hI hl.1 hl.2
-  case case31 =>
+  case case32 =>
     intro x el env ih hI _ hel
     simp only [cases, execSwitch]
     exact ih hI hel
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm hI hcs hel
     simp only [everyCases, Bool.and_eq_true] at hcs
     simp only [cases, execSwitch, wctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb hI hcs.1) (ihm hI hcs.2 hel)
-  case case33 =>
+  case case34 =>
     intro id bd env ih hI hbd
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (ih hI hbd))
-  case case34 =>
+  case case31 =>
     intro id cs el env ih hI hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (Rl.bind_right fun fr => ?_))

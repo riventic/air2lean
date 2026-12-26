@@ -466,36 +466,36 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
     (motive2 := fun i rest env => ∀ R env', Inv R env env' →
       okBody S c.func K R (i :: rest) = true →
       Rl .le (execInst c i rest env) (execBody (Drop.dctx c b) (fwdBody S c.func R (i :: rest)) env'))
-    (motive3 := fun x cs el env => ∀ R env', Inv R env env' →
+    (motive4 := fun x cs el env => ∀ R env', Inv R env env' →
       okCases S c.func K R cs = true → okBody S c.func K R el.toList = true →
       Rl .le (execSwitch c x cs el env)
         (execSwitch (Drop.dctx c b) x (fwdCases S c.func R cs) (fwdBody S c.func R el.toList).toArray env'))
-    (motive4 := fun id body env => ∀ R env', Inv R env env' →
+    (motive5 := fun id body env => ∀ R env', Inv R env env' →
       okBody S c.func K R body.toList = true →
       Rl .le (execLoop c id body env)
         (execLoop (Drop.dctx c b) id (fwdBody S c.func R body.toList).toArray env'))
-    (motive5 := fun id cs el env => ∀ R env', Inv R env env' →
+    (motive3 := fun id cs el env => ∀ R env', Inv R env env' →
       okCases S c.func K R cs.toList = true → okBody S c.func K R el.toList = true →
       Rl .le (execDispatch c id cs el env)
         (execDispatch (Drop.dctx c b) id (fwdCases S c.func R cs.toList).toArray
           (fwdBody S c.func R el.toList).toArray env'))
   case case1 => intro env R env' _ _; simp only [fwdBody, execBody]; exact Rl.refl _
   case case2 => intro i rest env ih R env' h hok; simp only [execBody]; exact ih R env' h hok
-  case case31 =>
+  case case32 =>
     intro x el env ih R env' h _ hel
     simp only [fwdCases, execSwitch]
     exact ih R env' h hel
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm R env' h hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [fwdCases, execSwitch, Drop.dctx, caseHit_withBody]
     rw [caseHit_fwd h x sc _ ((Bool.and_eq_true _ _).mpr hcs.1)]
     exact Rl.bind_right fun hit => Rl.ite (ihb R env' h hcs.2.1) (ihm R env' h hcs.2.2 hel)
-  case case33 =>
+  case case34 =>
     intro id body env ih R env' h hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (ih R env' h hok))
-  case case34 =>
+  case case31 =>
     intro id cs el env ih R env' h hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (Rl.bind_right fun fr => ?_))

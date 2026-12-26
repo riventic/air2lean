@@ -5284,8 +5284,7 @@ theorem monotone_iteration {γ α : Type} [PartialOrder γ] {c : γ → Ctx M} {
     (hc : ∀ x y, (c x).prog.ticked (c x).func.name = (c y).prog.ticked (c y).func.name)
     (hg : monotone g) : monotone fun x => iteration (c x) (g x) := by
   intro x y h
-  unfold iteration
-  rw [hc x y]
+  simp only [iteration, hc x y]
   exact (monotone_ite _ _ _ (monotone_bind _ _ _ (monotone_const _)
     (monotone_of_monotone_apply _ fun _ => hg)) hg) x y h
 
@@ -5296,9 +5295,9 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
     ∀ l env, monotone (fun o : Oracle M => execBody ⟨prog, f, args, o, view, slots⟩ l env) := by
   apply execBody.induct ⟨prog, f, args, (fun _ _ => BodyMonad.mem (StateT.lift stuck) : Oracle M), view, slots⟩
     (motive2 := fun i rest env => monotone (fun o : Oracle M => execInst ⟨prog, f, args, o, view, slots⟩ i rest env))
-    (motive3 := fun x cs el env => monotone (fun o : Oracle M => execSwitch ⟨prog, f, args, o, view, slots⟩ x cs el env))
-    (motive4 := fun id body env => monotone (fun o : Oracle M => execLoop ⟨prog, f, args, o, view, slots⟩ id body env))
-    (motive5 := fun id cs el env => monotone (fun o : Oracle M => execDispatch ⟨prog, f, args, o, view, slots⟩ id cs el env))
+    (motive4 := fun x cs el env => monotone (fun o : Oracle M => execSwitch ⟨prog, f, args, o, view, slots⟩ x cs el env))
+    (motive5 := fun id body env => monotone (fun o : Oracle M => execLoop ⟨prog, f, args, o, view, slots⟩ id body env))
+    (motive3 := fun id cs el env => monotone (fun o : Oracle M => execDispatch ⟨prog, f, args, o, view, slots⟩ id cs el env))
   case case1 =>
     intro env
     simp only [execBody]
@@ -5306,22 +5305,22 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
   case case2 =>
     intro i rest env ih
     simpa only [execBody] using ih
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm
     unfold execSwitch
     refine monotone_bind (m := StateT Frame M) (γ := Oracle M) (α := Bool) (β := Exit)
       (fun _ => liftMem (caseHit f env x sc)) _ (monotone_const _) ?_
     exact monotone_of_monotone_apply _ fun b =>
       monotone_ite (b = true) _ _ ihb ihm
-  case case31 =>
+  case case32 =>
     intros
     simp only [execSwitch]
     assumption
-  case case33 =>
+  case case34 =>
     intros
     simp only [execLoop]
     exact monotone_loopOf _ _ (monotone_iteration (fun _ _ => rfl) ‹_›)
-  case case34 =>
+  case case31 =>
     intro id cs el env ih
     simp only [execDispatch]
     refine monotone_loopOf _ _ (monotone_iteration (fun _ _ => rfl) ?_)
@@ -5921,11 +5920,11 @@ theorem execBody_ok (c : Ctx M) : ∀ l env (bs ls : List InstId), wfBody bs ls 
   apply execBody.induct c
     (motive2 := fun i rest env => ∀ bs ls, wfInst bs ls i = true → wfBody bs ls rest = true →
       Ok (fun e => exitOk bs ls e = true) (execInst c i rest env))
-    (motive3 := fun x cs el env => ∀ bs ls, wfCases bs ls cs = true → wfBody bs ls el.toList = true →
+    (motive4 := fun x cs el env => ∀ bs ls, wfCases bs ls cs = true → wfBody bs ls el.toList = true →
       Ok (fun e => exitOk bs ls e = true) (execSwitch c x cs el env))
-    (motive4 := fun id body env => ∀ bs ls, wfBody bs (id :: ls) body.toList = true →
+    (motive5 := fun id body env => ∀ bs ls, wfBody bs (id :: ls) body.toList = true →
       Ok (fun e => exitOk bs ls e = true) (execLoop c id body env))
-    (motive5 := fun id cs el env => ∀ bs ls, wfCases bs (id :: ls) cs.toList = true →
+    (motive3 := fun id cs el env => ∀ bs ls, wfCases bs (id :: ls) cs.toList = true →
       wfBody bs (id :: ls) el.toList = true → Ok (fun e => exitOk bs ls e = true) (execDispatch c id cs el env))
   case case1 => intros; simp only [execBody]; exact ok_stuck
   case case2 =>
@@ -5951,11 +5950,11 @@ theorem execBody_ok (c : Ctx M) : ∀ l env (bs ls : List InstId), wfBody bs ls 
       | br t v => exact absurd rfl (hne t v)
       | rep t => simpa [exitOk] using he
       | ret v => simp [exitOk]
-  case case31 =>
+  case case32 =>
     intro x el env ih bs ls _ hel
     simp only [execSwitch]
     exact ih bs ls hel
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm bs ls hc hel
     simp only [wfCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -5963,11 +5962,11 @@ theorem execBody_ok (c : Ctx M) : ∀ l env (bs ls : List InstId), wfBody bs ls 
     apply ok_ite
     · exact ihb bs ls hc.1
     · exact ihm bs ls hc.2 hel
-  case case33 =>
+  case case34 =>
     intro id body env ih bs ls h
     simp only [execLoop]
     exact ok_mono (ok_loop (ok_iteration c (ok_again (ih bs (id :: ls) h)))) fun e he => he.2
-  case case34 =>
+  case case31 =>
     intro id cs el env ih bs ls hc hel
     simp only [execDispatch]
     refine ok_mono (ok_loop (ok_iteration c (ok_again (ok_bind fun fr => ?_)))) fun e he => he.2

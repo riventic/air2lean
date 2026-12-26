@@ -758,16 +758,16 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       (Inv r D T env → okBody r D F T c.func (c.func.withBody b) (i :: rest) = true →
         Rl r (execInst c i rest env) (execBody (dctx c b) (dropBody D F (i :: rest)) env)) ∧
       Next r D F T c b i rest env)
-    (motive3 := fun x cs el env => Inv r D T env →
+    (motive4 := fun x cs el env => Inv r D T env →
       okCases r D F T c.func (c.func.withBody b) cs = true →
       okBody r D F T c.func (c.func.withBody b) el.toList = true →
       Rl r (execSwitch c x cs el env)
         (execSwitch (dctx c b) x (dropCases D F cs) (dropBody D F el.toList).toArray env))
-    (motive4 := fun id body env => Inv r D T env →
+    (motive5 := fun id body env => Inv r D T env →
       okBody r D F T c.func (c.func.withBody b) body.toList = true →
       Rl r (execLoop c id body env)
         (execLoop (dctx c b) id (dropBody D F body.toList).toArray env))
-    (motive5 := fun id cs el env => Inv r D T env →
+    (motive3 := fun id cs el env => Inv r D T env →
       okCases r D F T c.func (c.func.withBody b) cs.toList = true →
       okBody r D F T c.func (c.func.withBody b) el.toList = true →
       Rl r (execDispatch c id cs el env)
@@ -779,20 +779,20 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     intro i rest env ih
     exact ⟨fun henv hok => by simp only [execBody]; exact ih.1 henv hok,
       fun _ _ hl => by cases hl; exact ih.2⟩
-  case case31 =>
+  case case32 =>
     intro x el env ih henv _ hel
     simp only [dropCases, execSwitch]
     exact ih.1 henv hel
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm henv hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [dropCases, execSwitch, dctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb.1 henv hcs.1) (ihm henv hcs.2 hel)
-  case case33 =>
+  case case34 =>
     intro id body env ih henv hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (ih.1 henv hok))
-  case case34 =>
+  case case31 =>
     intro id cs el env ih henv hcs hel
     simp only [execDispatch]
     refine Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (Rl.bind_right fun fr => ?_))

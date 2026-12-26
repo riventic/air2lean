@@ -326,12 +326,12 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
   apply execBody.induct c
     (motive2 := fun i rest env =>
       execInst (eraseCtx c) (eraseInst i) (eraseBody rest) env = execInst c i rest env)
-    (motive3 := fun x cs el env =>
+    (motive4 := fun x cs el env =>
       execSwitch (eraseCtx c) x (eraseCases cs) (eraseBody el.toList).toArray env =
         execSwitch c x cs el env)
-    (motive4 := fun id body env =>
+    (motive5 := fun id body env =>
       execLoop (eraseCtx c) id (eraseBody body.toList).toArray env = execLoop c id body env)
-    (motive5 := fun id cs el env =>
+    (motive3 := fun id cs el env =>
       execDispatch (eraseCtx c) id (eraseCases cs.toList).toArray (eraseBody el.toList).toArray env =
         execDispatch c id cs el env)
   case case1 => intros; simp only [eraseBody, mapDebugBody, execBody]
@@ -339,17 +339,17 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
     intro i rest env ih
     simp only [eraseBody, mapDebugBody, execBody]
     exact ih
-  case case31 =>
+  case case32 =>
     intro x el env ih
     simpa only [eraseCases, mapDebugCases, execSwitch, List.toList_toArray] using ih
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm
     simp only [eraseCases, mapDebugCases, execSwitch, ihb, ihm]
     rfl
-  case case33 =>
+  case case34 =>
     intro id body env ih
     simp only [execLoop, iteration_withBody, ih]
-  case case34 =>
+  case case31 =>
     intro id cs el env ih
     simp only [execDispatch, iteration_withBody, List.toList_toArray, ih]
   all_goals

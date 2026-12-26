@@ -312,29 +312,29 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
   apply execBody.induct c
     (motive2 := fun i rest env => ∀ env', EnvOff x env env' → freeBody x (i :: rest) = true →
       execInst c i rest env = execInst c i rest env')
-    (motive3 := fun xv cs el env => ∀ env', EnvOff x env env' → freeCases x cs = true →
+    (motive4 := fun xv cs el env => ∀ env', EnvOff x env env' → freeCases x cs = true →
       freeBody x el.toList = true → execSwitch c xv cs el env = execSwitch c xv cs el env')
-    (motive4 := fun id body env => ∀ env', EnvOff x env env' → freeBody x body.toList = true →
+    (motive5 := fun id body env => ∀ env', EnvOff x env env' → freeBody x body.toList = true →
       execLoop c id body env = execLoop c id body env')
-    (motive5 := fun id cs el env => ∀ env', EnvOff x env env' → freeCases x cs.toList = true →
+    (motive3 := fun id cs el env => ∀ env', EnvOff x env env' → freeCases x cs.toList = true →
       freeBody x el.toList = true → execDispatch c id cs el env = execDispatch c id cs el env')
   case case1 => intro env env' _ _; simp only [execBody]
   case case2 => intro i rest env ih env' h hf; simp only [execBody]; exact ih env' h hf
-  case case31 =>
+  case case32 =>
     intro xv el env ih env' h _ hel
     simp only [execSwitch]
     exact ih env' h hel
-  case case32 =>
+  case case33 =>
     intro xv sc more el env ihb ihm env' h hcs hel
     simp only [freeCases, Bool.and_eq_true] at hcs
     simp only [execSwitch, caseHit_off h c.func xv sc hcs.1.1.1 hcs.1.1.2]
     refine bind_congr fun hit => ?_
     rw [ihb env' h hcs.1.2, ihm env' h hcs.2 hel]
-  case case33 =>
+  case case34 =>
     intro id body env ih env' h hf
     simp only [execLoop]
     rw [ih env' h hf]
-  case case34 =>
+  case case31 =>
     intro id cs el env ih env' h hcs hel
     simp only [execDispatch, ih _ env' h hcs hel]
   case case3 =>

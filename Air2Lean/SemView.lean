@@ -2593,16 +2593,16 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
         (execInst ⟨prog, f, args, call, fun _ => none, []⟩ i rest env)
         (execInst ⟨prog, f, args, callV, V, []⟩ i rest env))
-    (motive3 := fun x cs el env => Walk.everyCases (roInst f V VT S) cs = true →
+    (motive4 := fun x cs el env => Walk.everyCases (roInst f V VT S) cs = true →
       roBody f V VT S el.toList = true → EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
         (execSwitch ⟨prog, f, args, call, fun _ => none, []⟩ x cs el env)
         (execSwitch ⟨prog, f, args, callV, V, []⟩ x cs el env))
-    (motive4 := fun id body env => roBody f V VT S body.toList = true → EnvOk f V args env →
+    (motive5 := fun id body env => roBody f V VT S body.toList = true → EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
         (execLoop ⟨prog, f, args, call, fun _ => none, []⟩ id body env)
         (execLoop ⟨prog, f, args, callV, V, []⟩ id body env))
-    (motive5 := fun id cs el env => Walk.everyCases (roInst f V VT S) cs.toList = true →
+    (motive3 := fun id cs el env => Walk.everyCases (roInst f V VT S) cs.toList = true →
       roBody f V VT S el.toList = true → EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
         (execDispatch ⟨prog, f, args, call, fun _ => none, []⟩ id cs el env)
@@ -2616,11 +2616,11 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     simp only [roBody, Walk.everyBody, Bool.and_eq_true] at hro
     simp only [execBody]
     exact ih hro.1 hro.2 henv
-  case case31 =>
+  case case32 =>
     intro x el env ih _ hel henv
     simp only [execSwitch]
     exact ih hel henv
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm hc hel henv
     simp only [Walk.everyCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -2628,11 +2628,11 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       split
       · exact ihb hc.1 henv
       · exact ihm hc.2 hel henv
-  case case33 =>
+  case case34 =>
     intro id body env ih hb henv
     simp only [execLoop, iteration, hpure, Bool.false_eq_true, ite_false, pure_bind]
     exact sim_loop _ (ih hb henv)
-  case case34 =>
+  case case31 =>
     intro id cs el env ih hc hel henv
     simp only [execDispatch, iteration, hpure, Bool.false_eq_true, ite_false, pure_bind]
     refine sim_loop _ (sim_bind (sim_get (P := fun _ => True) fun _ _ => trivial) fun fr _ => ?_)
@@ -3027,12 +3027,12 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     (motive2 := fun i rest env => Walk.everyInst (callsIn names) i = true →
       Walk.everyBody (callsIn names) rest = true →
       execInst ⟨prog, f, args, o₁, view, slots⟩ i rest env = execInst ⟨prog, f, args, o₂, view, slots⟩ i rest env)
-    (motive3 := fun x cs el env => Walk.everyCases (callsIn names) cs = true →
+    (motive4 := fun x cs el env => Walk.everyCases (callsIn names) cs = true →
       Walk.everyBody (callsIn names) el.toList = true →
       execSwitch ⟨prog, f, args, o₁, view, slots⟩ x cs el env = execSwitch ⟨prog, f, args, o₂, view, slots⟩ x cs el env)
-    (motive4 := fun id body env => Walk.everyBody (callsIn names) body.toList = true →
+    (motive5 := fun id body env => Walk.everyBody (callsIn names) body.toList = true →
       execLoop ⟨prog, f, args, o₁, view, slots⟩ id body env = execLoop ⟨prog, f, args, o₂, view, slots⟩ id body env)
-    (motive5 := fun id cs el env => Walk.everyCases (callsIn names) cs.toList = true →
+    (motive3 := fun id cs el env => Walk.everyCases (callsIn names) cs.toList = true →
       Walk.everyBody (callsIn names) el.toList = true →
       execDispatch ⟨prog, f, args, o₁, view, slots⟩ id cs el env =
         execDispatch ⟨prog, f, args, o₂, view, slots⟩ id cs el env)
@@ -3042,11 +3042,11 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     simp only [Walk.everyBody, Bool.and_eq_true] at hc
     simp only [execBody]
     exact ih hc.1 hc.2
-  case case31 =>
+  case case32 =>
     intro x el env ih _ hel
     simp only [execSwitch]
     exact ih hel
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm hc hel
     simp only [Walk.everyCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -3054,10 +3054,10 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     split
     · exact ihb hc.1
     · exact ihm hc.2 hel
-  case case33 =>
+  case case34 =>
     intro id body env ih hc
     simp only [execLoop, iteration, ih hc]
-  case case34 =>
+  case case31 =>
     intro id cs el env ih hc hel
     simp only [execDispatch, iteration, ih _ hc hel]
   case case20 =>

@@ -530,29 +530,29 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
   apply execBody.induct ⟨prog, f, args, o₁, fun _ => none, slots⟩
     (motive2 := fun i rest env => AgreesS E l r (execInst ⟨prog, f, args, o₁, fun _ => none, slots⟩ i rest env)
       (execInst ⟨prog, f, args, o₂, fun _ => none, slots⟩ i rest env))
-    (motive3 := fun x cs el env => AgreesS E l r
+    (motive4 := fun x cs el env => AgreesS E l r
       (execSwitch ⟨prog, f, args, o₁, fun _ => none, slots⟩ x cs el env)
       (execSwitch ⟨prog, f, args, o₂, fun _ => none, slots⟩ x cs el env))
-    (motive4 := fun id body env => AgreesS E l r (execLoop ⟨prog, f, args, o₁, fun _ => none, slots⟩ id body env)
+    (motive5 := fun id body env => AgreesS E l r (execLoop ⟨prog, f, args, o₁, fun _ => none, slots⟩ id body env)
       (execLoop ⟨prog, f, args, o₂, fun _ => none, slots⟩ id body env))
-    (motive5 := fun id cs el env => AgreesS E l r
+    (motive3 := fun id cs el env => AgreesS E l r
       (execDispatch ⟨prog, f, args, o₁, fun _ => none, slots⟩ id cs el env)
       (execDispatch ⟨prog, f, args, o₂, fun _ => none, slots⟩ id cs el env))
   case case1 => intros; simp only [execBody]; exact agreesS_liftR _
   case case2 => intro i rest env ih; simp only [execBody]; exact ih
-  case case31 => intro x el env ih; simp only [execSwitch]; exact ih
-  case case32 =>
+  case case32 => intro x el env ih; simp only [execSwitch]; exact ih
+  case case33 =>
     intro x sc more el env ihb ihm
     unfold execSwitch
     refine agreesS_bind (agreesS_liftMem (ReadCongr.caseHit ..).agrees) fun b => ?_
     split
     · exact ihb
     · exact ihm
-  case case33 =>
+  case case34 =>
     intro id body env ih
     simp only [execLoop]
     exact agreesS_loop _ (agreesS_iteration prog f args slots ih)
-  case case34 =>
+  case case31 =>
     intro id cs el env ih
     simp only [execDispatch]
     refine agreesS_loop _ (agreesS_iteration prog f args slots (agreesS_bind agreesS_get fun fr => ?_))

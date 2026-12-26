@@ -225,26 +225,26 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
     ∀ l env, execBody { c with prog := q } l env = execBody c l env := by
   apply execBody.induct c
     (motive2 := fun i rest env => execInst { c with prog := q } i rest env = execInst c i rest env)
-    (motive3 := fun x cs el env =>
+    (motive4 := fun x cs el env =>
       execSwitch { c with prog := q } x cs el env = execSwitch c x cs el env)
-    (motive4 := fun id body env => execLoop { c with prog := q } id body env = execLoop c id body env)
-    (motive5 := fun id cs el env =>
+    (motive5 := fun id body env => execLoop { c with prog := q } id body env = execLoop c id body env)
+    (motive3 := fun id cs el env =>
       execDispatch { c with prog := q } id cs el env = execDispatch c id cs el env)
   case case1 => intros; simp only [execBody]
   case case2 =>
     intro i rest env ih
     simp only [execBody]
     exact ih
-  case case31 =>
+  case case32 =>
     intro x el env ih
     simpa only [execSwitch] using ih
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm
     simp only [execSwitch, ihb, ihm]
-  case case33 =>
+  case case34 =>
     intro id body env ih
     simp only [execLoop, iteration_prog c q h, ih]
-  case case34 =>
+  case case31 =>
     intro id cs el env ih
     simp only [execDispatch, iteration_prog c q h, ih]
   all_goals

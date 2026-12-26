@@ -2127,34 +2127,34 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
   apply execBody.induct c
     (motive2 := fun i rest env => InvEnv c.func env → BodyOk c.func (i :: rest) →
       Ok exitFree (execInst c i rest env))
-    (motive3 := fun x cs el env => InvEnv c.func env →
+    (motive4 := fun x cs el env => InvEnv c.func env →
       CasesOk c.func cs ∧ BodyOk c.func el.toList →
       Ok exitFree (execSwitch c x cs el env))
-    (motive4 := fun id body env => InvEnv c.func env → BodyOk c.func body.toList →
+    (motive5 := fun id body env => InvEnv c.func env → BodyOk c.func body.toList →
       Ok (fun e => Exit.again id e = false ∧ exitFree e) (execLoop c id body env))
-    (motive5 := fun id cs el env => InvEnv c.func env →
+    (motive3 := fun id cs el env => InvEnv c.func env →
       CasesOk c.func cs.toList ∧ BodyOk c.func el.toList →
       Ok (fun e => Exit.again id e = false ∧ exitFree e) (execDispatch c id cs el env))
   case case1 => intro env _ _; simp only [execBody]; exact ok_stuck
   case case2 => intro i rest env ih hinv hreg; simp only [execBody]; exact ih hinv hreg
-  case case31 =>
+  case case32 =>
     intro x el env ih hinv hreg
     simp only [execSwitch]
     exact ih hinv hreg.2
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm hinv hreg
     simp only [execSwitch]
     apply ok_bind; intro b
     apply ok_ite
     · exact ihb hinv hreg.1.cons.1
     · exact ihm hinv ⟨hreg.1.cons.2, hreg.2⟩
-  case case33 =>
+  case case34 =>
     intro id body env ih hinv hreg
     simp only [execLoop]
     refine ok_loop (ok_iteration c (ok_mono (ih hinv hreg) ?_))
     intro e he
     cases e <;> simp_all [exitFree, Exit.again]
-  case case34 =>
+  case case31 =>
     intro id cs el env ih hinv hreg
     simp only [execDispatch]
     refine ok_loop (ok_iteration c (ok_mono (P := exitFree) (ok_bind fun fr => ?_) ?_))
@@ -2625,25 +2625,25 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     (motive2 := fun i rest env => InvEnv c.func env → BodyOk c.func (i :: rest) →
       Sim ρ (renExit ρ) (execInst (renCtx ρ c) (renInst ρ i) (renBody ρ rest) (renEnv ρ env))
         (execInst c i rest env))
-    (motive3 := fun x cs el env => InvEnv c.func env →
+    (motive4 := fun x cs el env => InvEnv c.func env →
       CasesOk c.func cs ∧ BodyOk c.func el.toList ∧ (∀ a, Taken c.func a → casesClear a cs = true) →
       Sim ρ (renExit ρ) (execSwitch (renCtx ρ c) x (renCases ρ cs) (renBody ρ el.toList).toArray
         (renEnv ρ env)) (execSwitch c x cs el env))
-    (motive4 := fun id body env => InvEnv c.func env → BodyOk c.func body.toList →
+    (motive5 := fun id body env => InvEnv c.func env → BodyOk c.func body.toList →
       Sim ρ (renExit ρ) (execLoop (renCtx ρ c) (ρ id) (renBody ρ body.toList).toArray (renEnv ρ env))
         (execLoop c id body env))
-    (motive5 := fun id cs el env => InvEnv c.func env →
+    (motive3 := fun id cs el env => InvEnv c.func env →
       CasesOk c.func cs.toList ∧ BodyOk c.func el.toList ∧
         (∀ a, Taken c.func a → casesClear a cs.toList = true) →
       Sim ρ (renExit ρ) (execDispatch (renCtx ρ c) (ρ id) (renCases ρ cs.toList).toArray
         (renBody ρ el.toList).toArray (renEnv ρ env)) (execDispatch c id cs el env))
   case case1 => intro env _ _; simp only [renBody, execBody]; exact sim_stuck
   case case2 => intro i rest env ih hinv hreg; simp only [renBody, execBody]; exact ih hinv hreg
-  case case31 =>
+  case case32 =>
     intro x el env ih hinv hreg
     simp only [renCases, execSwitch]
     exact ih hinv hreg.2.1
-  case case32 =>
+  case case33 =>
     intro x sc more el env ihb ihm hinv hreg
     have hc : ∀ a, Taken c.func a → (sc.items.toList.all (clearOf a ·) &&
         sc.ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) = true := fun a ha => by
@@ -2656,12 +2656,12 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         have h := hreg.2.2 a ha
         simp only [casesClear, List.all_cons, Bool.and_eq_true] at h
         exact h.2⟩
-  case case33 =>
+  case case34 =>
     intro id body env ih hinv hreg
     intro s
     simp only [execLoop, iteration_withBody]
     exact loop_comm _ _ _ _ (renExit ρ) (renFrame ρ) (sim_iteration c (ih hinv hreg)) (again_ren hρ id) s
-  case case34 =>
+  case case31 =>
     intro id cs el env ih hinv hreg s
     simp only [execDispatch, iteration_withBody, List.toList_toArray]
     refine loop_comm _ _ _ _ (renExit ρ) (renFrame ρ) (sim_iteration c fun s => ?_) (again_ren hρ id) s
