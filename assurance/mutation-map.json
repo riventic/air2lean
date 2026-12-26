@@ -6765,6 +6765,12 @@
 
 
         {"name": "cell-agg-address-unseen", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "cell-path-escape-unseen", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "copy-path-reads-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-field-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-reads-whole", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-writes-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-partial-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
 
         {"name": "struct-wrong-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 
@@ -6773,6 +6779,8 @@
         {"name": "struct-wrong-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
 
         {"name": "struct-put-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "struct-path-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "struct-local-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 
         {"name": "struct-field-of-other", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 

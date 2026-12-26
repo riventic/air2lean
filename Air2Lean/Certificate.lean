@@ -201,6 +201,7 @@ partial def printOp : Op → Option String
       pure s!"\{ items := {arr printVal c.items}, ranges := {ranges}, body := {← printBody c.body} }"
     return s!"(.switchBr {printVal v} {arr id cases} {← printBody e})"
   | .ret v => some s!"(.ret {printVal v})"
+  | .retLoad p => some s!"(.retLoad {printVal p})"
   | .unreach => some ".unreach"
   | .trap => some ".trap"
   | .line n => some s!"(.line {n})"
@@ -728,6 +729,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .load p => do
     let _ ← ptrVal p
     unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment{noDictsNote f}"
+  -- The result, read from the return pointer: a register local, or memory.
+  | .retLoad p => do
+    let some t := Sem.retLoadTy? f (← ptrVal p) | throw s!"inst {i.id}: a result without bits, read through a pointer"
+    unless cellTy p t do throw s!"inst {i.id}: a load of a type outside the fragment{noDictsNote f}"
   | .store p v => do
     let _ ← ptrVal p
     vals [v]
@@ -866,7 +871,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
 
 /-- The registers (`Sem.regAlloc`) of `f`, by id. -/
 def registers (f : Func) : Array InstId :=
-  ((allInsts f.body).filterMap fun i => if (i.op matches .alloc) && Sem.regAlloc f i.id then some i.id else none)
+  ((allInsts f.body).filterMap fun i => if (i.op matches .alloc) && Sem.regAlloc f i.id i.ty then some i.id else none)
     |>.qsort (· < ·)
 
 def callsIn (f : Func) : Array String :=
@@ -1099,17 +1104,27 @@ partial def namedIn (f : Func) (t : TyId) : Array String := match f.types[t]? wi
   | some (.optional c) => namedIn f c
   | _ => #[]
 
+/-- The addresses of register locals of `f` and of their parts (`Sem.cellPtr`), by id. -/
+def cellPtrs (f : Func) : Array InstId :=
+  let insts := allInsts f.body
+  let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
+  insts.filterMap fun i => if Sem.cellPtr f (byId[·]?) (insts.size + 1) i.id then some i.id else none
+
 /-- A pointer operand of `f` that is not a register local's. -/
 def inMemory (f : Func) : Val → Bool :=
-  let regs := (allInsts f.body).filterMap fun i =>
-    if (i.op matches .alloc) && Sem.regAlloc f i.id then some i.id else none
-  fun | .inst x => !regs.contains x | _ => true
+  let cells := cellPtrs f
+  fun | .inst x => !cells.contains x | _ => true
 
 /-- The struct types that `f` loads from memory, the items of its slices included. -/
 def readStructs (f : Func) : Array TyId :=
   let inMem := inMemory f
+  let tys : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
+  let retTy : Val → Option TyId
+    | .inst x => (tys[x]?).bind (Sem.retLoadTy? f)
+    | _ => none
   let read := ((allInsts f.body).filterMap fun i => match i.op with
     | .load p => if inMem p then some i.ty else none
+    | .retLoad p => if inMem p then retTy p else none
     | .ptrElemVal .. | .sliceElemVal .. => some i.ty
     | _ => none) ++ f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
   read.filter (memStruct f)
@@ -1207,8 +1222,8 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let tyOfInst (x : InstId) := tys[x]?
-  let regs := registers f
-  for i in insts do instReason f tyOfInst regs i
+  let cells := cellPtrs f
+  for i in insts do instReason f tyOfInst cells i
   -- The body printer that the certificate's statements use (`Reify` quotes every operation).
   unless (printBody f.body).isSome do throw "an instruction the certificate printer does not print"
   pure ((callsIn f).filter fun n => (panicCallee? n).isNone && (Sem.boundFn? f n).isNone)
@@ -1236,6 +1251,39 @@ partial def loopCtx (bs ls : List InstId) (body : Array Inst) :
 def cellsIn (regs : Array InstId) (body : Array Inst) : Array InstId :=
   ((allInsts body).toList.flatMap fun i => instIdsOf (opVals i.op)).eraseDups.filter regs.contains |>.toArray
     |>.qsort (· < ·)
+
+/-- Is every part of a local of the type `t` set, once the parts `set` are? The part `path` is, of the
+type `t`. The fuel bounds the nesting of the fields. -/
+def allSet (f : Func) (set : Array (List Nat)) : Nat → List Nat → TyId → Bool
+  | 0, _, _ => false
+  | n + 1, path, t => set.contains path || match Sem.cellFields? f t with
+    | some cs => cs.size > 0 && (cs.mapIdx fun k c => allSet f set n (path ++ [k]) c).all id
+    | none => false
+
+/-- The index in the top level `top` of `f` of the store that completes the register local `a`, whose
+`alloc` is at `j` and whose type is `t`: stores at the top level, one of the whole local or one per field,
+that nothing reads the local before. `none` if they do not complete it. -/
+def setBy (f : Func) (top : Array Inst) (a : InstId) (j : Nat) (t : TyId) : Except String (Option Nat) := do
+  let early := s!"inst {a}: a register local read before it is set"
+  let mut parts : Array (InstId × List Nat) := #[(a, [])]
+  let mut set := #[]
+  for k in [j + 1 : top.size] do
+    let some i := top[k]? | continue
+    let part (v : Val) : Option (List Nat) := match v with
+      | .inst b => (parts.find? (·.1 == b)).map (·.2)
+      | _ => none
+    let uses (vs : List Val) : Bool := (instIdsOf vs).any fun b => parts.any (·.1 == b)
+    match i.op with
+    | .line _ | .dbg .. => continue
+    | .fieldPtr b idx => if let some path := part b then parts := parts.push (i.id, path ++ [idx])
+    | .store p v =>
+      if uses [v] then throw early
+      if let some path := part p then
+        if v matches .undef _ then throw early
+        set := set.push path
+        if allSet f set (f.types.size + 1) [] t then return some k
+    | _ => if (allInsts #[i]).any fun k => uses (opVals k.op) then throw early
+  return none
 
 /-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape; `conc`: `f`
 is concurrent. -/
@@ -1269,19 +1317,14 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   -- A register starts undefined; the translator's field starts at its default.
   for a in regs do
     let some j := top.findIdx? (·.id == a) | throw s!"inst {a}: a register local inside a nested body"
-    -- Its first use, at any depth, is a store at the top level. Without a sync op it is also the next
-    -- instruction: the one function that this leaves out (`slices.reverse`) has a loop whose step is
-    -- past `simp`'s limits.
-    let uses := fun i => (allInsts #[i]).any fun k => (instIdsOf (opVals k.op)).contains a
-    let some k := top.findIdx? uses | throw s!"inst {a}: a register local that nothing sets"
-    unless conc || (top.extract (j + 1) k).all (·.op matches .line _ | .dbg ..) do
+    let some t := (tys[a]?).bind (Sem.pointee? f) | throw s!"inst {a}: a register local of no pointer type"
+    unless (scalar? f t).isSome do throw s!"inst {a}: a register local of a type outside the fragment"
+    let some k ← setBy f top a j t | throw s!"inst {a}: a register local that nothing sets"
+    -- One that a single store sets is set by the next instruction, unless `f` has a sync op: the one
+    -- function that this leaves out (`slices.reverse`) has a loop whose step is past `simp`'s limits.
+    let whole := match (top[k]?.map (·.op) : Option Op) with | some (.store (.inst b) _) => b == a | _ => false
+    unless conc || !whole || (top.extract (j + 1) k).all (·.op matches .line _ | .dbg ..) do
       throw s!"inst {a}: a register local read before it is set"
-    match (top[k]?.map (·.op) : Option Op) with
-    | some (.store (.inst b) v) =>
-      unless b == a && !(v matches .undef _) do throw s!"inst {a}: a register local read before it is set"
-    | _ => throw s!"inst {a}: a register local read before it is set"
-    unless ((tys[a]?).bind (Sem.pointee? f) |>.bind (scalar? f)).isSome do
-      throw s!"inst {a}: a register local of a type outside the fragment"
     -- The loop lemmas map every register into the frame: it must be set before any loop.
     if firstLoop.any (· < k) then
       throw s!"inst {a}: a register local set after a loop"
@@ -1726,11 +1769,14 @@ def stepOpt (f : Func) (opt : String := "") : String :=
   opt ++ if (structTys f).isEmpty then "" else " (maxSteps := 2000000)"
 
 /-- The budget of the step of `f`. Every state after the entry has the frees of all stack blocks at its
-returns, so the cost of a normalization grows with their number: Lean's default for each block and for the
-rest. -/
+returns, so the cost of a normalization grows with their number, and with the length of the body: Lean's
+default for each block, for each 64 instructions and for the rest. `simp` goes one binder deeper for each
+instruction, so a body of more than 64 also gets a recursion depth for its length. -/
 def stepBudget (f : Func) : Array String :=
-  let blocks := (Sem.slotsOf f).length
-  if blocks ≤ 1 then #[] else #[s!"set_option maxHeartbeats {200000 * (blocks + 1)} in"]
+  let insts := (allInsts f.body).size
+  let units := (Sem.slotsOf f).length + insts / 64
+  (if units ≤ 1 then #[] else #[s!"set_option maxHeartbeats {200000 * (units + 1)} in"]) ++
+    if insts ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 16 * insts} in"]
 
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
 
@@ -1880,7 +1926,8 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
 the kernel evaluates them (`Air2Lean/SemLocals.lean`), and a step rewrites by the results. `↓`: a fact
-applies before `simp` opens the function in it. -/
+applies before `simp` opens the function in it. The class of an `alloc` is also a rule for after its
+arguments are simplified: the instruction's id and type are projections until then. -/
 def localFacts (f : Func) (air : String) : Except String (Array String) := do
   let some depth := (List.range 256).find? fun n => (Sem.flat n f.body.toList).isSome
     | throw s!"function {f.name}: bodies nested deeper than 255"
@@ -1888,14 +1935,17 @@ def localFacts (f : Func) (air : String) : Except String (Array String) := do
   let mut facts := #[("slots", "slotsOf_flat", s!"slotsOf {air}", list slot (Sem.slotsOf f).toArray)]
   for i in allInsts f.body do
     unless i.op matches .alloc do continue
-    let reg := Sem.regAlloc f i.id
-    facts := facts.push (s!"reg{i.id}", "regAlloc_flat", s!"regAlloc {air} {i.id}", bool reg)
+    let reg := Sem.regAlloc f i.id i.ty
+    facts := facts.push (s!"reg{i.id}", "regAlloc_flat", s!"regAlloc {air} {i.id} {i.ty}", bool reg)
     unless reg do
       facts := facts.push (s!"copy{i.id}", "copyAlloc_flat", s!"copyAlloc {air} {i.id} {i.ty}",
         bool (Sem.copyAlloc f i.id i.ty))
+  let names := facts.toList.map fun (n, _) => s!"{air}_{n}"
+  let classes := names.drop 1
   return facts.map (fun (n, law, lhs, rhs) =>
       s!"theorem {air}_{n} : {lhs} = {rhs} := {law} {depth} (by decide +kernel)") ++
-    #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map fun (n, _) => s!"{air}_{n}")}", ""]
+    #[s!"attribute [local air_sem ↓] {" ".intercalate names}"] ++
+    (if classes.isEmpty then #[] else #[s!"attribute [local air_sem] {" ".intercalate classes}"]) ++ #[""]
 
 /-- The facts of `f`'s types that a step of a concurrent function rewrites with: the kind of each atomic
 op's pointee (`Sem.atomicFor?`), the parts of each aggregate (`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/
@@ -2039,7 +2089,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       | none => (scalarOf k).enc (val k)
     let hyps (val : InstId → String) := " ".intercalate
       ((caps.toList.map fun (k, _) => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, {capVal val k}))") ++
-        cells.toList.map fun a => s!"(h{a} : env {a} = some ({tys[a]?.getD 0}, .cell {a}))")
+        cells.toList.map fun a => s!"(h{a} : env {a} = some ({tys[a]?.getD 0}, .cell {a} {tys[a]?.getD 0} []))")
     let hNames := " ".intercalate ((caps.toList.map fun (k, _) => s!"h{k}") ++ cells.toList.map fun a => s!"h{a}")
     let app (args : Array String) := s!"{gen}.loop{n}{String.join (args.toList.map (" " ++ ·))}"
     let again := s!"{gen}.again{n}"
@@ -2085,7 +2135,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"    (fun s m => {d}_loop{n}_body {bodyArgs} s m)",
         "    (by intro e; cases e <;> rfl) s m", ""]
     let canon := (caps.toList.map fun (k, _) => (k, capVal (s!"x{·}") k)) ++
-      cells.toList.map fun a => (a, s!"(.cell {a})")
+      cells.toList.map fun a => (a, s!"(.cell {a} {tys[a]?.getD 0} [])")
     let envTerm := canon.foldl (init := "(fun _ => none)") fun acc (k, v) =>
       s!"(Env.set {acc} {k} {tys[k]?.getD 0} {v})"
     let byEnv := " ".intercalate (List.replicate (caps.size + cells.size) "(by simp [env, Env.set])")
@@ -2131,7 +2181,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       ((caps.toList.map fun (k, _) => match viewOf k with
         | some v => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, Value.slice {sliceOf v}))"
         | none => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, {(scalarOf k).enc ((scalarOf k).decT s!"(env.val {k})")}))") ++
-        cells.toList.map fun a => s!"(h{a} : env {a} = some ({tys[a]?.getD 0}, .cell {a}))")
+        cells.toList.map fun a => s!"(h{a} : env {a} = some ({tys[a]?.getD 0}, .cell {a} {tys[a]?.getD 0} []))")
     let hst := regs.toList.map fun a =>
         s!"(hc{a} : st.cells {a} = some {(cellScalar a).enc ((cellScalar a).decT s!"(st.cell {a})")})"
     let eqs := regs.toList.map fun a => s!"Frame.setCell_eq _ _ _ hc{a}"
@@ -2312,7 +2362,7 @@ private def CompleteDecl.loopHyps (decl : CompleteDecl) : String :=
     " ".intercalate <|
       ((info.caps.mapIdx fun i (id, _) =>
         s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, {decl.captureValue i id}))").toList ++
-        info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id}))")
+        info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id} {tys[id]?.getD 0} []))")
 
 private def CompleteDecl.loopHypNameArray (decl : CompleteDecl) : Array String :=
   match decl.loop with
@@ -2526,7 +2576,7 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
     s!"        (fun s{if mem then " m" else ""} => {hyp} {iterationArgs})",
     s!"        (by intro e; cases e <;> rfl) s{if mem then " m" else ""}"]
   let canon := (info.caps.mapIdx fun i (id, _) => (id, decl.captureValue i id)).toList ++
-    info.cells.toList.map fun id => (id, s!"(.cell {id})")
+    info.cells.toList.map fun id => (id, s!"(.cell {id} {tys[id]?.getD 0} [])")
   let envTerm := canon.foldl (init := "(fun _ => none)") fun env (id, value) =>
     s!"(Env.set {env} {id} {tys[id]?.getD 0} {value})"
   let byEnv := " ".intercalate (List.replicate canon.length "(by simp [env, Env.set])")
@@ -2557,7 +2607,7 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let captureHyps := (info.caps.mapIdx fun i (id, _) =>
       let value := if (decl.viewAt i).isSome then decl.captureValue i id else (scalar id).enc (decode i id)
       s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, {value}))").toList ++
-    info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id}))"
+    info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id} {tys[id]?.getD 0} []))"
   let cellHyps := regs.toList.map fun id =>
     s!"(hc{id} : st.cells {id} = some {(cellScalar id).enc ((cellScalar id).decT s!"(st.cell {id})")})"
   let eqs := regs.toList.map fun id => s!"Frame.setCell_eq _ _ _ hc{id}"

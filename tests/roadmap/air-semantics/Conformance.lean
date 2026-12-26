@@ -78,11 +78,10 @@ corpus function's own result (`top`) is rendered; a callee's result is not. -/
 def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
   let all := insts f
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
-  let allocs : Std.HashSet InstId :=
-    all.foldl (fun s i => if i.op matches .alloc then s.insert i.id else s) {}
+  let byId : Std.HashMap InstId Inst := all.foldl (fun m i => m.insert i.id i) {}
   let tyOf (x : InstId) : Option TyId := types[x]?
   let instReasons (i : Inst) : List String :=
-    (unsupported f allocs.contains tyOf (fun n => (p.lookup n).isSome) i).map
+    (unsupported f (cellPtr f (byId[·]?) (all.size + 1)) tyOf (fun n => (p.lookup n).isSome) i).map
       (s!"{i.op.ctorName}: {·}")
   let params := f.params.toList.filterMap fun t => (kindReason f 3 t).map (s!"parameter: {·}")
   -- An error set as the result, or inside an optional result, has no rendering (`valueStr`).
@@ -364,7 +363,7 @@ partial def valueStr (f : Func) (g : Nat) (m : Zig.Mem) : TyId → Value → Opt
     | some (.errorUnion _ c) => valueStr f g m c v
     | _ => none
   | _, .errErr name => some ("{\"err\":\"" ++ name ++ "\"}", true)
-  | _, .errName _ | _, .cell _ => none
+  | _, .errName _ | _, .cell .. => none
   -- A struct is `{"<field>":<value>,…}` in field order and a vector `[<lane>,…]` lane 0 first
   -- (`common.zig`'s `renderPayload`); an array or a tuple as a result has no rendering there.
   | t, w => match f.types[t]?, w.items? with

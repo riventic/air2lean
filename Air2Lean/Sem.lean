@@ -91,9 +91,15 @@ inductive Value where
   | void
   /-- A single or many pointer. Its alignment and pointee come from its AIR type (`Env`). -/
   | ptr (p : Zig.Ptr)
-  /-- The address of a register local (`regAlloc`): only `load` and `store` take it, which read
-  and write the local's cell in the frame. Every other operation on it is stuck. -/
-  | cell (id : InstId)
+  /-- The address of a part of the register local `id` (`regAlloc`), whose `alloc` has the type `pt`: the
+  field that `path` leads to, the whole local for `[]`. `load` and `store` read and write that part of the
+  local's cell in the frame, and `struct_field_ptr` makes the path longer. Every other operation on it is
+  stuck. -/
+  | cell (id : InstId) (pt : TyId) (path : List Nat)
+  /-- A field that is undefined, of a register local that is set field by field. It is in the cell of
+  the local only (`cellWrite`): a `load` of it is `.unspecified` (`cellRead`), so no instruction has it
+  as its value. -/
+  | undef
   /-- The address of a read-only copy (`copyAlloc`) that holds no value yet: only the `store` of its
   value takes it. Every other operation on it is stuck. -/
   | refNew
@@ -811,11 +817,11 @@ def unionOffsets? (f : Func) (t : TyId) : Option (Nat × Nat) :=
     | _, _ => none
   | _ => none
 
-/-- `v` holds no address of a register local (`Value.cell`) or of a read-only copy (`Value.ref`), at
-any depth. Only `load` and `store` take such an address, and a cast that of a copy (`regUse`,
-`copyAlloc`), so it is never part of another value. -/
+/-- `v` holds no address of a register local (`Value.cell`) or of a read-only copy (`Value.ref`), and no
+undefined field, at any depth. Only `load`, `store` and `struct_field_ptr` take the first, and `load` and
+a cast the second (`regUse`, `copyAlloc`), so neither is ever part of another value. -/
 def Value.noCell : Value → Bool
-  | .cell _ | .refNew | .ref .. => false
+  | .cell .. | .refNew | .ref .. | .undef => false
   | .optSome v | .errOk v => v.noCell
   | .aggCons v t => v.noCell && t.noCell
   | _ => true
@@ -2677,6 +2683,21 @@ def fieldPtrOffset? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option Nat :
   | some off => if f.ptrTy t && f.ptrTy rt then some off else none
   | none => (unionFieldOffset? f t idx rt).or (packedFieldOffset? f t idx rt)
 
+/-- The types of the fields of the struct or tuple `t`. A `packed` struct has none here: it is one
+integer, and a pointer to its field can be a bit-pointer. -/
+def cellFields? (f : Func) (t : TyId) : Option (Array TyId) :=
+  match f.types[t]? with
+  | some (.struct _ layout fields) => if layout == "packed" then none else some (fields.map (·.2))
+  | some (.tuple fields) => some fields
+  | _ => none
+
+/-- The type of the field `idx` of the struct or tuple that a pointer of the type `t` points to, if `rt` is
+the type of a pointer to it: a `struct_field_ptr` that a register local may have (`regAlloc`). -/
+def cellField? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option TyId :=
+  if f.ptrTy t && f.ptrTy rt then
+    (((pointee? f t).bind (cellFields? f)).bind (·[idx]?)).filter fun c => pointee? f rt == some c
+  else none
+
 /-- The item count of a pointer to an array or vector (`*[n]T`, `*@Vector(n, T)`), and whether a
 sentinel follows the items (`*[n:s]T`). A many-item pointer has no length. -/
 def countOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
@@ -3402,10 +3423,20 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   -- A field of a struct at its offset, or of a packed struct (`packedFieldOffset?`), from a plain
   -- pointer or a bit-pointer.
   | .fieldPtr base idx => do
-    let (q, _) ← StateT.lift (fieldBaseOperand f env base)
-    match (operandTy env base).bind (fieldPtrOffset? f · idx i.ty) with
-    | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) i.ty q (·.add off)))
-    | none => StateT.lift stuck
+    match ← StateT.lift (operand f env base) with
+    -- A field of a register local is no address in the memory.
+    | .cell a pt path =>
+      if (operandTy env base).any fun t => (cellField? f t idx i.ty).isSome then pure (.cell a pt (path ++ [idx]))
+      else StateT.lift stuck
+    -- A field of a read-only copy is the address of that field's value.
+    | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then cellField? f u idx i.ty else none with
+      | some c => do pure (.ref c (← StateT.lift (v.field idx)))
+      | none => StateT.lift stuck
+    | _ => do
+      let (q, _) ← StateT.lift (fieldBaseOperand f env base)
+      match (operandTy env base).bind (fieldPtrOffset? f · idx i.ty) with
+      | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) i.ty q (·.add off)))
+      | none => StateT.lift stuck
   -- `set_union_tag`: the tag of the tagged union at `p`, at its offset (`unionOffsets?`), the
   -- payload's bytes kept (`Emit.lean`'s `setUnionTag`). Old AIR's vestigial write to an `extern` or
   -- `packed` union, which has no tag, does nothing.
@@ -3599,8 +3630,9 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
 
 /-! ## Register locals
 
-An `alloc` whose address is never taken — every use is the pointer of a `load` or `store`, or
-debug information — is a *register local*: a cell of the frame, not a memory block (Clight's
+An `alloc` whose address is never taken — every use is the pointer of a `load` or `store`,
+debug information, or a `struct_field_ptr` of a struct or tuple whose own uses are again only these —
+is a *register local*: a cell of the frame, not a memory block (Clight's
 non-addressable temporaries). Its address is unobservable, and a block for it would only shift
 the ids and placement proposals of later blocks (`docs/air-semantics.md` §Locals). The test is
 on the decoded AIR alone and conservative: an operation not listed in `regUse` counts as taking
@@ -3663,57 +3695,6 @@ def regUse (a : InstId) : Op → Bool
 
 mutual
 
-/-- Every instruction of the body uses `a` only as a register (`regUse`). -/
-def regBody (a : InstId) : List Inst → Bool
-  | [] => true
-  | i :: rest => regInst a i && regBody a rest
-termination_by l => (sizeOf l, 0)
-
-def regInst (a : InstId) (i : Inst) : Bool :=
-  regUse a i.op && match _h : i.op with
-    | .block b | .loop b | .«try» _ b => regBody a b.toList
-    | .condBr _ t e => regBody a t.toList && regBody a e.toList
-    | .switchBr _ cs e => regCases a cs.toList && regBody a e.toList
-    | _ => true
-termination_by (sizeOf i, 1)
-decreasing_by
-  all_goals
-    obtain ⟨id, ty, op⟩ := i
-    simp only at _h
-    subst _h
-    simp_wf
-    try simp only [sizeOf_toList]
-    omega
-
-def regCases (a : InstId) : List SwitchCase → Bool
-  | [] => true
-  | sc :: more => regBody a sc.body.toList && regCases a more
-termination_by l => (sizeOf l, 0)
-decreasing_by
-  all_goals simp_wf
-  all_goals try simp only [sizeOf_toList]
-  all_goals (try have := sizeOf_case_body sc); omega
-
-end
-
-/-- A load of a register local of type `t`: its value; `.unspecified` if it is undefined, as
-undefined bytes read through `Zig.load`. -/
-def cellRead (t : Ty) : Option Value → Result Value
-  | some v => if valOk t v then pure v else stuck
-  | none => throw .unspecified
-
-/-- The `alloc` `a` of `f` is a register local. -/
-def regAlloc (f : Func) (a : InstId) : Bool := regBody a f.body.toList
-
-/-! ### Read-only copies
-
-Sema lowers `&v` of a constant value `v` to a copy: `alloc`, one `store` of `v`, and casts to const
-pointers, which `load`s read. Such a copy's address is unobservable too, and it is no memory block
-either (`Value.ref`). The test is on the decoded AIR alone, like `regAlloc`, and conservative: a
-use that is not listed leaves the `alloc` a block. -/
-
-mutual
-
 /-- The number of instructions of the body, nested bodies included, for which `P` holds. -/
 def cntBody (P : Inst → Bool) : List Inst → Nat
   | [] => 0
@@ -3746,6 +3727,90 @@ decreasing_by
   all_goals (try have := sizeOf_case_body sc); omega
 
 end
+
+/-- The field whose pointer `op` makes from the local `a` (`struct_field_ptr`). -/
+def fieldOf (a : InstId) : Op → Option Nat
+  | .fieldPtr (.inst b) idx => if b == a then some idx else none
+  | _ => none
+
+/-- `i` is the pointer to a field of the local `a`, whose pointers have the type `t`. -/
+def cellStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
+  (fieldOf a i.op).any fun idx => (cellField? f t idx i.ty).isSome
+
+mutual
+
+/-- No instruction of `f` uses `a`, an address of the type `t`, but as `u` admits or as the base of a field
+pointer (`cellStep`) that is used as `a` is. The fuel bounds the nesting of the fields. -/
+def onlyUses (u : InstId → Op → Bool) (f : Func) : Nat → InstId → TyId → Bool
+  | 0, _, _ => false
+  | n + 1, a, t => cntBody (fun i => notUse u f n a t i) f.body.toList == 0
+
+/-- The test that `onlyUses` counts, a definition of its own as those of `copyAlloc` are. -/
+def notUse (u : InstId → Op → Bool) (f : Func) (n : Nat) (a : InstId) (t : TyId) (i : Inst) : Bool :=
+  !(u a i.op || (cellStep f a t i && onlyUses u f n i.id i.ty))
+
+end
+
+/-- The `alloc` `a` of `f`, of the pointer type `t`, is a register local. -/
+def regAlloc (f : Func) (a : InstId) (t : TyId) : Bool := onlyUses regUse f (f.types.size + 1) a t
+
+/-- Is `a` the address of a register local of `f`, or of a part of one (`Value.cell`)? `inst`: the
+instruction of each id. The fuel bounds the nesting of the fields. -/
+def cellPtr (f : Func) (inst : InstId → Option Inst) : Nat → InstId → Bool
+  | 0, _ => false
+  | n + 1, a => (inst a).any fun i => match i.op with
+    | .alloc => regAlloc f a i.ty
+    | .fieldPtr (.inst b) _ => cellPtr f inst n b
+    | _ => false
+
+/-- The part of `v` that `path` leads to: `.undef` below an undefined field, `none` if `v` has no such
+part. -/
+def Value.part : List Nat → Value → Option Value
+  | [], v => some v
+  | k :: path, v => match v with
+    | .undef => some .undef
+    | v => ((v.items?).bind (·[k]?)).bind (Value.part path)
+
+/-- Is a field of `v` undefined? -/
+def Value.anyUndef : Value → Bool
+  | .undef => true
+  | .aggCons v t => v.anyUndef || t.anyUndef
+  | _ => false
+
+/-- A load of the part `path` of a register local, of the type `t`: its value; `.unspecified` if it or a
+field of it is undefined, as undefined bytes read through `Zig.load`. -/
+def cellRead (t : Ty) (c : Option Value) (path : List Nat) : Result Value :=
+  match c with
+  | some v => match v.part path with
+    | some w => if valOk t w then pure w else if w.anyUndef then throw .unspecified else stuck
+    | none => stuck
+  | none => throw .unspecified
+
+/-- `v`, of the type `t`, with `w` in the place of its part `path`. The other fields of an undefined
+struct stay undefined. -/
+def Value.setPart (f : Func) (w : Value) : List Nat → TyId → Value → Option Value
+  | [], _, _ => some w
+  | k :: path, t, v =>
+    (cellFields? f t).bind fun cs => (cs[k]?).bind fun c =>
+      (match v with
+        | .undef => some (List.replicate cs.size Value.undef)
+        | v => v.items?).bind fun vs => (vs[k]?).bind fun u =>
+          (Value.setPart f w path c u).map fun u => .ofList (vs.set k u)
+
+/-- The contents of a register local, whose `alloc` has the type `pt`, after the store of `x` (`none`:
+`undefined`) to its part `path`. -/
+def cellWrite (f : Func) (pt : TyId) (c x : Option Value) : List Nat → Result (Option Value)
+  | [] => pure x
+  | k :: path => match (pointee? f pt).bind fun t => Value.setPart f (x.getD .undef) (k :: path) t (c.getD .undef) with
+    | some v => pure (some v)
+    | none => stuck
+
+/-! ### Read-only copies
+
+Sema lowers `&v` of a constant value `v` to a copy: `alloc`, one `store` of `v`, and casts to const
+pointers, which `load`s read. Such a copy's address is unobservable too, and it is no memory block
+either (`Value.ref`). The test is on the decoded AIR alone, like `regAlloc`, and conservative: a
+use that is not listed leaves the `alloc` a block. -/
 
 /-- `op` uses `b` at most as the pointer of a `load`, or in debug information. The operations that
 `regUse` does not list are listed here, those without an operand included; the dispatches are not:
@@ -3797,16 +3862,15 @@ def copyUse (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool :=
 instruction only, so a certificate evaluates `copyAlloc` one instruction at a time. -/
 def givesCopy (a : InstId) (i : Inst) : Bool := copyStore a i.op
 
-def notRead (b : InstId) (i : Inst) : Bool := !readUse b i.op
-
 def notCopy (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool := !copyUse f a pt i
 
 def castUsed (f : Func) (a : InstId) (i : Inst) : Bool :=
-  copyCast a i.op && cntBody (notRead i.id) f.body.toList != 0
+  copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty
 
 /-- The `alloc` `a` of the plain pointer type `pt` of `f` is a read-only copy: one `store` in the whole
 body gives it its value, that of an instruction; every other use casts it to a const pointer of the
-same pointee and no stricter alignment; and such a cast is only the pointer of a `load`. -/
+same pointee and no stricter alignment; and such a cast is only the pointer of a `load`, or the base of a
+field pointer that is used as the cast is (`onlyUses`). -/
 def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
   let l := f.body.toList
   f.plainPtr pt &&
@@ -3860,7 +3924,7 @@ end
 included (MM-1). `none` for a register local, a read-only copy, and a type without a layout, whose
 `alloc` is stuck. -/
 def slotOf (f : Func) (i : Inst) : Option (InstId × Nat × Nat) :=
-  if regAlloc f i.id || copyAlloc f i.id i.ty then none
+  if regAlloc f i.id i.ty || copyAlloc f i.id i.ty then none
   else match (pointee? f i.ty).bind (layoutOf f), ptrAlignOf f i.ty with
     | some (size, _), some align => some (i.id, size, align)
     | _, _ => none
@@ -3943,7 +4007,7 @@ def retLoadVal [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (id : InstId) 
   match (operandTy env p).bind (retLoadTy? f) with
   | some t => do
     match ← liftR (operand f env p) with
-    | .cell k => liftR (cellRead (tyOf f t) ((← get).cells k))
+    | .cell k _ path => liftR (cellRead (tyOf f t) ((← get).cells k) path)
     | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)
   | none => match (operandTy env p).bind (retUnit? f) with
     | some v => pure v
@@ -4443,24 +4507,28 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
     | .int s _ x => execSwitch c s x cases.toList el env
     | _ => liftR stuck
   | .alloc =>
-    if regAlloc c.func i.id then do
+    if regAlloc c.func i.id i.ty then do
       -- A register local starts undefined.
       modify (·.setCell i.id none)
-      execBody c rest (env.set i.id i.ty (.cell i.id))
+      execBody c rest (env.set i.id i.ty (.cell i.id i.ty []))
     else match allocVal? c.func c.slots i with
       | some v => execBody c rest (env.set i.id i.ty v)
       | none => liftR stuck
   | .load p => do
     let v ← (do
       match ← liftR (operand c.func env p) with
-      | .cell k => liftR (cellRead (tyOf c.func i.ty) ((← get).cells k))
+      | .cell k _ path => liftR (cellRead (tyOf c.func i.ty) ((← get).cells k) path)
       | .ref t v => liftR (if t = i.ty then pure v else stuck)
       | _ => liftMem (evalMem c.func env i))
     execBody c rest (env.set i.id i.ty v)
   | .store p v => do
     let held ← (do
       match ← liftR (operand c.func env p) with
-      | .cell k => do modify (·.setCell k (← liftR (cellVal c.func env v))); pure none
+      | .cell k pt path => do
+        let x ← liftR (cellVal c.func env v)
+        let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
+        modify (·.setCell k w)
+        pure none
       | .refNew => some <$> liftR (refStore c.func env p v)
       | _ => do let _ ← liftMem (evalMem c.func env i); pure none)
     execBody c rest ((env.hold p held).set i.id i.ty .void)
@@ -4812,8 +4880,9 @@ def nameReason : String :=
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
 that is not an integer, `bool` or pointer (a register local holds any value), a comparison, a
 switch selector, a cast, a field pointer. A type with a `kindReason` is reported by that.
-`isAlloc`: the instruction of this id is an `alloc`; `tyOf`: the type of each instruction. -/
-def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option TyId) (i : Inst) :
+`isCell`: the instruction of this id is the address of a register local or of a part of one (`cellPtr`);
+`tyOf`: the type of each instruction. -/
+def shapeReasons (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option TyId) (i : Inst) :
     List String :=
   let valued (t : TyId) : Bool := (kindReason f (f.types.size + 1) t).isNone
   let isInt (t : TyId) : Bool := (intTy? f t).isSome
@@ -4825,7 +4894,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   -- `t` and the result are both vectors or both not.
   let sameShape (t : TyId) : Bool := (vecTy? f t).isSome == (vecTy? f i.ty).isSome
   let cell : Val → Bool
-    | .inst a => isAlloc a && regAlloc f a
+    | .inst a => isCell a
     | _ => false
   let bitPtrVal (v : Val) : Bool := (valTy tyOf v).any fun t => (bitAccess? f t).isSome
   let mem (t : Option TyId) : List String :=
@@ -4939,7 +5008,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
     optInMem p fun o => f.ptrTy i.ty && if set then flagged o || ptrOpt f o else optTy f o
   | .isErrPtr _ p | .errCodePtr p => errInMem p false
   | .errPayloadPtr _ p | .tryPtr p _ => errInMem p true
-  | .fieldPtr base idx => operand base (fun t => (fieldPtrOffset? f t idx i.ty).isSome)
+  | .fieldPtr base idx => operand base (fun t => cell base || (fieldPtrOffset? f t idx i.ty).isSome)
       "fields of packed structs and unions (stage 4)"
   -- A union and a `packed` struct without a dictionary have no value kind (`kindReason`); an
   -- error union's or a slice's field is no `struct_field_val`.
@@ -5005,9 +5074,9 @@ def boundReason (callOk : String → Bool) (fn : ThreadFn) (worker : Option Stri
   | _ => none
 
 /-- The reasons that keep one instruction of `f` outside the fragment; none: the arm of `i` runs
-for the kinds of its operands. `isAlloc`, `tyOf`: as in `shapeReasons`. `callOk`: a direct call
+for the kinds of its operands. `isCell`, `tyOf`: as in `shapeReasons`. `callOk`: a direct call
 to this name has a meaning (a function of the program). -/
-def unsupported (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option TyId)
+def unsupported (f : Func) (isCell : InstId → Bool) (tyOf : InstId → Option TyId)
     (callOk : String → Bool) (i : Inst) : List String :=
   match outside? i.op with
   | some reason => [reason]
@@ -5038,7 +5107,7 @@ def unsupported (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Option
       | some r => [r]
       | none => ((valTy tyOf v).bind (kindReason f (f.types.size + 1))).toList
     callee ++ ((kindReason f (f.types.size + 1) i.ty).toList ++ vals.flatMap ofVal
-      ++ shapeReasons f isAlloc tyOf i).eraseDups
+      ++ shapeReasons f isCell tyOf i).eraseDups
 
 /-- The exact prefixed body that `execLoop` invokes, also used by a certificate proving a
 single invocation. This does not add a function-entry tick to an extracted loop helper. -/
@@ -6237,45 +6306,10 @@ theorem shrChk_const {n m : Nat} (s : Bool) (a : BitVec n) (k : Nat) (h : k % 2 
     Zig.shrChk s a (BitVec.ofNat m k) = pure (Zig.shr s a (BitVec.ofNat m k)) := by
   simp [Zig.shrChk, Zig.shiftCountOk, h]
 
-/-! `execInst` binds what a `store` did (`Env.hold`) and then runs the rest of the body under that
-binder. `simp` normalizes such a rest once with the bound value unknown and again when it is known,
-so a body with `n` stores costs `2 ^ n`. `execInst_store` states the same step with the rest under no
-such binder. An `if` before the rest (`alloc`: `regAlloc`, `copyAlloc`) has the same cost when both
-branches are normalized before the condition is decided, so `reduceIte` runs first (`↓`). -/
-
-/-- The environment after the store of `v` through `p`, as a function of the one before. -/
-def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
-  match (operand f env p).run with
-  | some (.ok .refNew) => match (refStore f env p v).run with
-    | some (.ok w) => env.hold p (some w)
-    | _ => env
-  | _ => env
-
-theorem run_pure_result {α : Type} (a : α) : (pure a : Result α).run = some (.ok a) := rfl
-
-theorem execInst_store (c : Ctx) (id : InstId) (ty : TyId) (p v : Val) (rest : List Inst) (env : Env) :
-    execInst c ⟨id, ty, .store p v⟩ rest env = (do
-      (do
-        match ← liftR (operand c.func env p) with
-        | .cell k => modify (·.setCell k (← liftR (cellVal c.func env v)))
-        | .refNew => do let _ ← liftR (refStore c.func env p v)
-        | _ => do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))
-      execBody c rest ((env.held c.func p v).set id ty .void)) := by
-  have lift_pure : ∀ {α β : Type} (a : α) (k : α → SM β), (liftR (pure a) >>= k) = k a := fun _ _ => rfl
-  simp only [execInst, bind_assoc]
-  unfold Env.held
-  rcases result_split (operand c.func env p) with h | ⟨e, h⟩ | ⟨x, h⟩
-  · rw [h]; rfl
-  · rw [h]; rfl
-  · rw [h, lift_pure, lift_pure]
-    cases x
-    case refNew =>
-      simp only [run_pure_result, bind_assoc, map_eq_pure_bind, pure_bind]
-      rcases result_split (refStore c.func env p v) with h | ⟨e, h⟩ | ⟨w, h⟩ <;> rw [h] <;> rfl
-    all_goals simp only [run_pure_result, bind_assoc, pure_bind, Env.hold_none]
-
-attribute [air_sem ↓] execInst_store reduceIte
-attribute [air_sem] Env.held run_pure_result
+/-! An `if` before the rest of a body (`alloc`: `regAlloc`, `copyAlloc`) has both branches normalized before the
+condition is decided, so `reduceIte` runs first (`↓`). A pointer's value selects the arm of a `load`, a `store` and a
+field pointer in the same way: `Air2Lean/SemLocals.lean`, §Steps through a pointer. -/
+attribute [air_sem ↓] reduceIte
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr plainPtrOf loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
@@ -6307,8 +6341,9 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  copyAlloc givesCopy notRead notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  regAlloc regBody regInst regCases regUse clearOf clearOfs cellRead cellVal Frame.setCell_cells
+  givesCopy notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
+  onlyUses notUse cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs
+  cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
@@ -6342,7 +6377,7 @@ attribute [air_sem] match_isPtr
 /-! A certificate has its own law for each lane-wise operation on vectors (`Certificate.vecFacts`), which goes
 first: an equation at a low priority, where the name of the definition would unfold it before its arguments are
 simplified. -/
-attribute [air_sem low] evalLanes.eq_def
+attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def
 
 end Cert
 
