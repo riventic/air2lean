@@ -193,11 +193,9 @@ def step_gen(check):
 def step_invgen(check):
     """Generated loop invariants (`Inv.lean`) from the translated modules `gen` wrote: always a
     generator run, which also sees what the records do not hash (docs/invariant-synthesis.md); a
-    check runs with the network disabled (`--offline`). A worker holds about 700 MiB (9 of them passed
-    the default 6144 MiB on 2026-12-26)."""
-    jobs = generation_workers()
+    check runs with the network disabled (`--offline`)."""
     guarded('invgen', [PY, '-B', 'scripts/invgen.py', *(['check', '--offline'] if check else ['write'])],
-            env=lake_env(), timeout=3600, jobs=jobs, rss_mib=max(6144, 1024 * jobs))
+            env=lake_env(), timeout=3600, jobs=generation_workers())
 
 
 def simple(check_argv, write_argv):
