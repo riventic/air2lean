@@ -589,15 +589,15 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res}
 /-- **The kid's start** (`FLock.Fits.wp_tlsEnter`): the instances `ids'` of the program's
 `threadlocal` globals are in its record. -/
 theorem inv_setTls {G : ThreadId → Gh} {m : Mem} {k : Nat} {rp : Res}
-    (hi : (proto Lo workOf).inv (upd G 1 (gOut ids rp k)) m) (ids' : Array (BlockId × BlockId)) :
+    (hi : (proto Lo workOf).inv (upd G 1 (gOut #[] rp k)) m) (ids' : Array (BlockId × BlockId)) :
     (proto Lo workOf).inv (upd G 1 (gOut ids' rp k)) (m.setTls 1 ids') := by
   obtain ⟨rX, hiL, hU⟩ := hi
-  have hx : (fun u => (upd G 1 (gOut ids rp k) u).2) 1 = .work ids k := by
-    show (upd G 1 (gOut ids rp k) 1).2 = _; rw [upd_self]; rfl
-  have hR : ∀ r, R Lo (fun u => (upd G 1 (gOut ids rp k) u).2) r →
-      R Lo (fun u => (upd (upd G 1 (gOut ids rp k)) 1 (gOut ids' rp k) u).2) r := fun r hR => by
-    have hs : sum (fun u => (upd (upd G 1 (gOut ids rp k)) 1 (gOut ids' rp k) u).2) =
-        sum (fun u => (upd G 1 (gOut ids rp k) u).2) := by
+  have hx : (fun u => (upd G 1 (gOut #[] rp k) u).2) 1 = .work #[] k := by
+    show (upd G 1 (gOut #[] rp k) 1).2 = _; rw [upd_self]; rfl
+  have hR : ∀ r, R Lo (fun u => (upd G 1 (gOut #[] rp k) u).2) r →
+      R Lo (fun u => (upd (upd G 1 (gOut #[] rp k)) 1 (gOut ids' rp k) u).2) r := fun r hR => by
+    have hs : sum (fun u => (upd (upd G 1 (gOut #[] rp k)) 1 (gOut ids' rp k) u).2) =
+        sum (fun u => (upd G 1 (gOut #[] rp k) u).2) := by
       rw [upd_snd]; unfold sum
       rw [upd_self, upd_ne _ _ (by decide : (0 : Nat) ≠ 1), hx]; rfl
     unfold R at hR ⊢; rw [hs]; exact hR
@@ -605,7 +605,7 @@ theorem inv_setTls {G : ThreadId → Gh} {m : Mem} {k : Nat} {rp : Res}
     (by rw [upd_self]; rfl) rfl
     (fun _ => hiL.ht (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone))) hR
   rw [upd_upd] at hl
-  refine ⟨rX, hl.setTls 1 ids', ?_, hU.io.setTls 1 ids', hU.rest⟩
+  refine ⟨rX, hl.setTls 1 ids' (shape_tls hU.shape hx), ?_, hU.io.setTls 1 ids', hU.rest⟩
   have := shape_setTls hU.shape hx ids'
   rw [upd_snd, upd_upd] at this
   rw [upd_snd]; exact this

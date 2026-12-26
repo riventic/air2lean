@@ -179,7 +179,7 @@ theorem kid_wp (rp : Res) (hp : plain rp) (G : ThreadId → Gh) (m : Mem) (d : N
   (fits (Lo := K.lo b io) (workOf := K.workOf)).wp_withTls rfl K.tls_ok
     (s := fun r ids => gOut ids r 0) (e := fun r ids => gOut ids r 2)
     (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩) (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩)
-    (fun _ _ r ids h => inv_setTls (ids := #[]) (rp := r) h ids)
+    (fun _ _ r ids h => inv_setTls (rp := r) h ids)
     (fun G m d r ids hr h hc => K.work_wp b io ids r hr 1 G m d h hc)
     (fun G _ _ _ h => by
       obtain ⟨_, -, hU⟩ := id h

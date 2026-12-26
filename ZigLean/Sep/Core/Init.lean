@@ -483,15 +483,15 @@ theorem FTotalTriple.run_init_dev {α : Type} {c : MemM α} {Q : α → FAssn} (
 /-- **The memory at program start with the environment component `k` at `v`** (the installed host,
 the device, the clock reads) holds `envOwn k v`, every global and the plain mode. -/
 theorem initRes_holds_env_plain (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
-    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (k : EnvKey) (v : k.Val) :
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (k : EnvKey) (v : k.Val) (hk : k.Exclusive := by trivial) :
     Holds ((Mem.ofGlobals σ gs).putEnv k v) ⟨(initRes σ gs).heap, (initRes σ gs).know,
         (Ghost.envAt k (.own v)).add ((initRes σ gs).gh.add Ghost.plain)⟩
         ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
       (envOwn k v ⋆ globals gs ⋆ plain) ⟨(initRes σ gs).heap, (initRes σ gs).know,
         (Ghost.envAt k (.own v)).add ((initRes σ gs).gh.add Ghost.plain)⟩ := by
   obtain ⟨hh, hg⟩ := initRes_holds_plain σ gs hK
-  exact ⟨(hh.addEnv k fun X => by
-    rw [Ghost.add_unit, Ghost.add_env, initRes_env]; rfl).putEnv (k := k) v, envOwn_sep_intro hg⟩
+  exact ⟨(hh.addEnv k (fun X => by
+    rw [Ghost.add_unit, Ghost.add_env, initRes_env]; rfl) hk).putEnv (k := k) v, envOwn_sep_intro hg⟩
 
 /-- **Adequacy at program start with an environment component, total, plain mode**: a triple that
 takes `envOwn k v` (`hostOwn H` for the installed host `H`) runs from the start memory with that
@@ -499,10 +499,10 @@ component. -/
 theorem FTotalTriple.run_init_env_plain {α : Type} {c : MemM α} {Q : α → FAssn} (σ : Placement)
     (gs : List (Array Byte × Nat × BlockKind)) (h : Mem.GlobalsFit gs)
     (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (k : EnvKey) (v : k.Val)
-    (ht : FTotalTriple (envOwn k v ⋆ globals gs ⋆ plain) c Q) :
+    (ht : FTotalTriple (envOwn k v ⋆ globals gs ⋆ plain) c Q) (hk : k.Exclusive := by trivial) :
     ∃ x m' r', c.run ((Mem.ofGlobals σ gs).putEnv k v) = pure (x, m') ∧
       Holds m' r' ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧ Q x r' ∧ m'.FSeq :=
-  have hi := initRes_holds_env_plain σ gs hK k v
+  have hi := initRes_holds_env_plain σ gs hK k v hk
   ht.runs hi.1 hi.2 ((Mem.init_fseq σ gs h).putEnv k v)
 
 /-! ## Adequacy with a stack budget (`docs/sep-full-state.md` §Stack depth)

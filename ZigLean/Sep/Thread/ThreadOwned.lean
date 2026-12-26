@@ -670,13 +670,15 @@ theorem current (ho : FOwned own rO m) (t : ThreadId) : FOwned own rO { m with c
   ⟨by obtain ⟨rT, h1, h2⟩ := ho.holds; exact ⟨rT, h1, h2.stop (ho.holds_noCur h1) t⟩,
     ho.owns, ho.outside, ho.csize, ho.conc, ho.noCur⟩
 
-/-- A change of a thread's record (a detach). -/
-theorem setThread (ho : FOwned own rO m) (tid : ThreadId) (rec : ThreadRec) :
+/-- A change of a thread's record (a detach), which keeps the thread's `threadlocal` instances. -/
+theorem setThread (ho : FOwned own rO m) (tid : ThreadId) (rec : ThreadRec)
+    (htls : tid < m.threads.size → rec.tls = m.tlsOf tid) :
     FOwned own rO { m with threads := m.threads.set! tid rec } := by
   have hs : (m.threads.set! tid rec).size = m.threads.size := by simp [Array.set!_eq_setIfInBounds]
   exact ⟨by
       dsimp only; rw [hs]; obtain ⟨rT, h1, h2⟩ := ho.holds
-      exact ⟨rT, h1, Holds.congrMem (m := m) rfl rfl h2⟩,
+      exact ⟨rT, h1, Holds.congrMem (m := m) rfl rfl h2
+        (.of_blocks rfl rfl rfl rfl rfl (Mem.env_setThread m htls))⟩,
     fun u hu => ho.owns u (by rw [hs] at hu; exact hu), fun u hu => ho.outside u (by rw [hs] at hu; exact hu),
     by rw [hs]; exact ho.csize, ho.conc, ho.noCur⟩
 
@@ -723,7 +725,7 @@ theorem fork {r₁ r₂ : Res} {c : ThreadId} {gt : Bool} (ho : FOwned own rO m)
       Res.noCur_rsum (Res.noCur_rsum hnt.right (Res.noCur_rsum hnt.left (ho.partsBut_noCur hR)))
         ho.noCur.2
     refine ⟨rsum r₂ (rsum r₁ rR), ?_, Holds.congrMem (m := { m with current := t }) rfl rfl
-      (hj.stop hnc t)⟩
+      (hj.stop hnc t) (.of_blocks rfl rfl rfl rfl rfl (Mem.env_push m rfl))⟩
     dsimp only; rw [Array.size_push]
     exact ⟨r₂, rsum r₁ rR, FHeap.disjoint_union_right.mpr ⟨hd12.symm, h2R⟩, rfl,
       by simp [partOf], hput⟩
@@ -814,7 +816,8 @@ theorem join {u : ThreadId} (ho : FOwned own rO m) (ht : t < m.threads.size) (hu
       Res.noCur_rsum (Res.noCur_rsum (Res.noCur_rsum (ho.noCur.1 t) (ho.noCur.1 u)) hnR.right)
         ho.noCur.2
     refine ⟨_, parts_put ht hR₁ hdtu, Holds.congrMem (m := { m with current := t }) rfl rfl
-      (Holds.stop ?_ hnc t)⟩
+      (Holds.stop ?_ hnc t) (.of_blocks rfl rfl rfl rfl rfl (Mem.env_setThread m fun _ => by
+        simp [Mem.tlsOf, hr]))⟩
     have := Holds.join hd.1 hRO hh
     show Holds m (rsum (rsum (own t) (own u)) rR') rO
     rw [rsum_assoc]
