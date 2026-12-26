@@ -532,7 +532,7 @@ theorem initRes_holds_tls (σ : Placement) (gs : List (Array Byte × Nat × Bloc
 /-- The start memory with the main thread's instances is a `Mem.FSeq` memory. -/
 theorem _root_.Zig.Mem.init_fseq_tls (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
     (h : Mem.GlobalsFit gs) (keys : Array BlockId) : ((Mem.ofGlobals σ gs).mainTls keys).FSeq :=
-  Mem.init_fseq σ gs h
+  (Mem.init_fseq σ gs h).putEnv (.tls 0) _
 
 /-- `initRes_holds_tls` with the running thread's token. -/
 private theorem initRes_holds_tls_cur (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
@@ -540,9 +540,10 @@ private theorem initRes_holds_tls_cur (σ : Placement) (gs : List (Array Byte ×
     ∃ r, Holds ((Mem.ofGlobals σ gs).mainTls keys) r ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
       ((tlsRec 0 (keys.map fun k => (k, k)) ⋆ globals gs ⋆ plain) ⋆ cur 0) r := by
   have hi := initRes_holds_tls σ gs hK keys
-  exact ⟨_, hi.1.addCur fun v => by simp [Ghost.plain, Ghost.envAt],
-    _, ⟨FHeap.empty, Know.none, Ghost.cur 0⟩, FHeap.disjoint_empty _,
-    by simp [FHeap.union_empty, Know.union_none]; rfl, hi.2, rfl, rfl, rfl⟩
+  have hh := hi.1.addCur fun v => by simp [Ghost.plain, Ghost.envAt]
+  rw [show ((Mem.ofGlobals σ gs).mainTls keys).current = 0 by simp [Mem.mainTls]] at hh
+  exact ⟨_, hh, _, ⟨FHeap.empty, Know.none, Ghost.cur 0⟩, FHeap.disjoint_empty _,
+    by simp [FHeap.union_empty, Know.union_none], hi.2, rfl, rfl, rfl⟩
 
 /-- **Adequacy at program start with `threadlocal` globals, plain mode** (`CTriple.toSolo` gives the
 triple of a concurrent program's own thread). -/
@@ -663,7 +664,6 @@ theorem initRes_holds_stack (σ : Placement) (gs : List (Array Byte × Nat × Bl
     have : v = (0, 0) := Classical.byContradiction fun hne => by
       simp [c, spCell, curCell, hne] at hv
     subst this
-    show (0 : Nat) = ((Mem.ofGlobals σ gs).withStack S).current
     rw [hws]; simp
   · refine ⟨initRes σ gs, gres (Ghost.stackStart S), FHeap.disjoint_empty _, ?_, hg,
       stackStart_intro S⟩
