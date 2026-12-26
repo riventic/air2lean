@@ -41,7 +41,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(344 rows: 88 open, 256 closed); the open rows are [below](#open-engine-rows).
+(345 rows: 89 open, 256 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -221,6 +221,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [signal-client-protocol-copies](docs/engine-ledger.md#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | 4 |
 | [sync-contract-turns](docs/engine-ledger.md#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | - |
 | [invgen-indexed-fill](docs/engine-ledger.md#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | 2 |
+| [long-walk-cost](docs/engine-ledger.md#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | 1 |
 | [join-right-lock-families](docs/engine-ledger.md#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | 3 |
 | [hint-folded-statement](docs/engine-ledger.md#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | 3 |
 | [undef-field-return](docs/engine-ledger.md#row-undef-field-return) | a function that returns a constant with an undefined field is not translated | 1 |

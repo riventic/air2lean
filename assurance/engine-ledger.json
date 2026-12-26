@@ -3060,10 +3060,22 @@
    "title": "a walk of straight-line code stops after 400 steps",
    "status": "closed",
    "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
-   "progress": "DONE (claude/fsym-step-budget, PR #1532). `stepBudget` (ZigLean/Sep/Fsym/Auto.lean, still 400) counts only the steps in a row that do not make the program shorter: an inlining, a split on a variable, a retry with more facts or views. A command that a rule runs and an `if` that is replaced by a branch start it anew, so it bounds the engine's own loops and `maxHeartbeats` bounds the program; there is no option to raise. `walk` is a loop over the steps, so the native stack does not grow with the program. `round256_spec` and `round512_spec` are one `fsym` each: the 24 `partN_spec`, their attributes, `Rest` and `FromRound` are deleted. Regression: tests/roadmap/sep-auto/SepAuto/StepBudget.lean (long programs in three backends; walks without progress stop with `fuel_exhausted`).",
+   "progress": "DONE (claude/fsym-step-budget, PR #1532). `stepBudget` (ZigLean/Sep/Fsym/Auto.lean, still 400) counts only the steps in a row that do not make the program shorter: an inlining, a split on a variable, a retry with more facts or views. A command that a rule runs and an `if` that is replaced by a branch start it anew, so it bounds the engine's own loops and `maxHeartbeats` bounds the program; there is no option to raise. `walk` is a loop over the steps, so the native stack does not grow with the program. `round256_spec` and `round512_spec` each close in one `fsym` without a name of a tail call (commit c526c4490d of the branch); they keep the 24 contracts for the time that takes (row `long-walk-cost`). Regression: tests/roadmap/sep-auto/SepAuto/StepBudget.lean (long programs in three backends; walks without progress stop with `fuel_exhausted`).",
    "request": "`fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with \"out of fuel (step budget exhausted)\". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "long-walk-cost",
+   "title": "one walk of a long function costs about twice as much as the walks of its parts",
+   "status": "open",
+   "requester": "fsym-step-budget (claude/fsym-step-budget, PR #1532)",
+   "progress": "",
+   "request": "`round` of SHA-256 and SHA-512 (64 and 80 unrolled rounds) closes in one `fsym` each: 1,983,496 and 2,482,241 heartbeats (in thousands of raw ones), against about 1.1M and 1.3M for the 12 theorems of each version by parts. The file then takes 315 to 415 s on the Mac against 168 to 179 s: the two walks are one task each, while the parts are elaborated side by side, and a fault in the code costs a mutant run two whole walks. Wanted: find what a step costs more late in a walk than early (not profiled yet; the parts start from a small context, a walk keeps the hypotheses of all rounds before), so that a long walk costs what its parts cost. The one-walk proofs are in commit c526c4490d.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies."
   },
   {
    "id": "join-right-lock-families",

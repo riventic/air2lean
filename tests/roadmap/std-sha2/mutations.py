@@ -4,10 +4,11 @@
     mutations.py --self-test   every anchor is in the retained translation
     mutations.py run WORK      the mutants, written below WORK, must fail the proof
 
-`update`, `final` and `round` have one theorem each for a family member, in Proofs.lean or in Stream.lean. So
-one copy of the 0.17.1 translation carries one fault in each of several functions of one of the two modules,
-and that unchanged module must fail in exactly the theorems of those functions: a mutant that passes, or an
-error elsewhere, is a finding. Two faults of one theorem are in two copies.
+Each generated function (`update`, `final`, `round` and its tail calls of about six rounds) has its own
+theorem, in Proofs.lean or in Stream.lean. So one copy of the 0.17.1 translation carries one fault in each of
+several functions of one of the two modules, and that unchanged module must fail in exactly the theorems of
+those functions: a mutant that passes, or an error elsewhere, is a finding. A loop's fault shows in the
+function that enters it, so two faults of one theorem are in two copies.
 """
 from pathlib import Path
 import re
@@ -33,34 +34,23 @@ def number(change):
 
 
 # The module that must fail and the faults of each copy: name -> (family member, function, its last text, the
-# text in its place). The function is `update`, `final`, or `F in G`: a loop or a tail call F of the function G,
-# whose theorem must fail. A fault of a tail call of `round` is in the last one, whose last text is in the last
-# round.
-LAST = {"256": "part3246 in round", "512": "part4004 in round"}
+# text in its place). The function is `update`, `final` or a tail call `partN` of `round`, whose own theorem
+# must fail, or `loopN in F`, a loop and the function that enters it, whose theorem must fail. The last text of a tail call is in its last round, so that
+# the walk reaches the call of the next part, whose contract does not fit.
 COPIES = [
     ("Proofs", {
-        "state-not-added": ("256", "loop3513 in round", r"Zig.addWrap (i\d+) (i\d+)", r"Zig.addWrap \2 \2"),
-        "big-sigma0-amount": ("512", LAST["512"], r"\(39 : BitVec 64\)", "(38 : BitVec 64)"),
-    }),
-    ("Proofs", {
-        "big-sigma1-amount": ("256", LAST["256"], r"\(25 : BitVec 32\)", "(24 : BitVec 32)"),
-        "maj-and": ("512", LAST["512"], r"\|\|\|", "&&&"),
-    }),
-    ("Proofs", {
-        "ch-or": ("256", LAST["256"], r"&&&( i\d+\)\n.*\^\^\^)", r"|||\1"),
-        "round-word-repeated": ("512", LAST["512"], r"(i2\.elem 8 \()(\d+)( )", number(lambda n: n - 1)),
-    }),
-    ("Proofs", {
-        "register-shifted": ("256", LAST["256"], r"\.elem 4 \(5 : BitVec 64\)", ".elem 4 (4 : BitVec 64)"),
-        "constant-truncated": ("512", LAST["512"], r"(Zig\.addWrap i\d+ \()(\d{12,})( )",
-                               number(lambda n: n % 2**32)),
-    }),
-    ("Proofs", {
-        "sum-as-difference": ("256", LAST["256"], r"Zig\.addWrap", "Zig.subWrap"),
-        "big-sigma1-amount-512": ("512", LAST["512"], r"\(41 : BitVec 64\)", "(25 : BitVec 64)"),
-    }),
-    ("Proofs", {
+        "state-not-added": ("256", "loop3513 in part3246", r"Zig.addWrap (i\d+) (i\d+)", r"Zig.addWrap \2 \2"),
+        "big-sigma1-amount": ("256", "part2931", r"\(25 : BitVec 32\)", "(24 : BitVec 32)"),
+        "big-sigma0-amount": ("256", "part2616", r"\(13 : BitVec 32\)", "(12 : BitVec 32)"),
+        "ch-or": ("256", "part2353", r"&&&( i\d+\)\n.*\^\^\^)", r"|||\1"),
+        "maj-and": ("256", "part2038", r"\|\|\|", "&&&"),
+        "round-word-repeated": ("256", "part1723", r"(i2\.elem 4 \()(\d+)( )", number(lambda n: n - 1)),
+        "sum-as-difference": ("256", "part1461", r"Zig\.addWrap", "Zig.subWrap"),
+        "register-shifted": ("256", "part1146", r"\.elem 4 \(5 : BitVec 64\)", ".elem 4 (4 : BitVec 64)"),
         "small-sigma0-shift": ("256", "loop38 in round", r"\(3 : BitVec 5\)", "(4 : BitVec 5)"),
+        "constant-truncated": ("512", "part3692", r"(Zig\.addWrap i\d+ \()(\d{12,})( )",
+                               number(lambda n: n % 2**32)),
+        "big-sigma1-amount-512": ("512", "part3380", r"\(41 : BitVec 64\)", "(25 : BitVec 64)"),
         "block-word-unswapped": ("512", "loop7 in round", r"Zig\.byteSwap (i\d+)", r"\1"),
     }),
     ("Proofs", {

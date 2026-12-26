@@ -10,8 +10,8 @@ owned as its field `s` alone, so the block may be the state's own buffer (as `up
 
 One text for Zig 0.17.1 and 0.16.0 (`check.sh`). The invariants of the three loops are written by hand:
 `air2lean-invgen` has no family for an array filled by index from its earlier items, nor for one array added to
-another (ledger `invgen-indexed-fill`). One `fsym` walks all of `round`, through the tail calls that the
-translation cuts the unrolled rounds into.
+another (ledger `invgen-indexed-fill`). The tail calls have contracts because one walk of the whole `round` takes
+about twice as long to build (ledger `long-walk-cost`).
 -/
 
 open Zig Zig.FAssn Zig.Sha2
@@ -86,8 +86,94 @@ set_option linter.unusedVariables false in
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513.post (q : Ptr) (v H : Vector (BitVec 32) 8) (r : Exit × Locals) : FAssn :=
   ⟪r.1 = .br3512⟫ ⋆ up (pts q 16 (Vector.zipWith (· + ·) H v)) ⋆ unmetered
 
+/-! ### The rounds
+
+Each tail call of the 64 unrolled rounds is the rest of the function (`Rest c t`: from the array after `t`
+rounds). Once proved it is irreducible: a call whose state does not fit the contract fails there, and is not
+walked into the rounds that follow. -/
+
+abbrev Rest := FromRound sha256 64 (fun p => p) 16 4 16 (L := Locals) (X := Exit) .ret
+
+theorem part3246_spec : Rest part3246 59 := by
+  intro p0 i2 v s W H H' hp
+  have h0 : Added H' (Sha2.state sha256 W H 64) H' 0 := .zero rfl
+  unfold part3246
+  fsym [rotr, words_get, round_store, round_store0, Added.sum]
+
+attribute [local irreducible] part3246
+
+theorem part2931_spec : Rest part2931 53 := by
+  intro p0 i2 v s W H H' hp
+  unfold part2931
+  fsym [rotr, words_get, round_store, round_store0, (part3246_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2931
+
+theorem part2616_spec : Rest part2616 47 := by
+  intro p0 i2 v s W H H' hp
+  unfold part2616
+  fsym [rotr, words_get, round_store, round_store0, (part2931_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2616
+
+theorem part2353_spec : Rest part2353 42 := by
+  intro p0 i2 v s W H H' hp
+  unfold part2353
+  fsym [rotr, words_get, round_store, round_store0, (part2616_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2353
+
+theorem part2038_spec : Rest part2038 36 := by
+  intro p0 i2 v s W H H' hp
+  unfold part2038
+  fsym [rotr, words_get, round_store, round_store0, (part2353_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2038
+
+theorem part1723_spec : Rest part1723 30 := by
+  intro p0 i2 v s W H H' hp
+  unfold part1723
+  fsym [rotr, words_get, round_store, round_store0, (part2038_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1723
+
+theorem part1461_spec : Rest part1461 25 := by
+  intro p0 i2 v s W H H' hp
+  unfold part1461
+  fsym [rotr, words_get, round_store, round_store0, (part1723_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1461
+
+theorem part1146_spec : Rest part1146 19 := by
+  intro p0 i2 v s W H H' hp
+  unfold part1146
+  fsym [rotr, words_get, round_store, round_store0, (part1461_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1146
+
+theorem part831_spec : Rest part831 13 := by
+  intro p0 i2 v s W H H' hp
+  unfold part831
+  fsym [rotr, words_get, round_store, round_store0, (part1146_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part831
+
+theorem part516_spec : Rest part516 7 := by
+  intro p0 i2 v s W H H' hp
+  unfold part516
+  fsym [rotr, words_get, round_store, round_store0, (part831_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part516
+
+theorem part253_spec : Rest part253 2 := by
+  intro p0 i2 v s W H H' hp
+  unfold part253
+  fsym [rotr, words_get, round_store, round_store0, (part516_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part253
+
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 2500000 in
+set_option maxHeartbeats 400000 in
 /-- **std's software SHA-256 `round` is the compression function**, for every hash value `H` and every block
 `bs` of 64 bytes: it terminates without illegal behaviour, the hash value becomes `compress sha256 H bs`, and
 the block, the stack and everything else are as before. -/
@@ -101,7 +187,7 @@ theorem _root_.StdSha2.round256_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     rw [state_zero]
   rw [compress_eq (n := 64) rfl rfl, e]
   unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round
-  fsym [rotr, words_get, round_store, round_store0, bytes_word, words_done (N := 64), FTotalTriple.store_value, Added.sum]
+  fsym [rotr, words_get, round_store, round_store0, (part253_spec _ _ _ _ _ _ _), bytes_word, words_done (N := 64), FTotalTriple.store_value]
 
 end Sha256
 
@@ -173,8 +259,108 @@ set_option linter.unusedVariables false in
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321.post (q : Ptr) (v H : Vector (BitVec 64) 8) (r : Exit × Locals) : FAssn :=
   ⟪r.1 = .br4320⟫ ⋆ up (pts q 8 (Vector.zipWith (· + ·) H v)) ⋆ unmetered
 
+/-! ### The rounds
+
+Each tail call of the 80 unrolled rounds is the rest of the function (`Rest c t`: from the array after `t`
+rounds). Once proved it is irreducible: a call whose state does not fit the contract fails there, and is not
+walked into the rounds that follow. -/
+
+abbrev Rest := FromRound sha512 80 (·.add 16) 8 8 8 (L := Locals) (X := Exit) .ret
+
+theorem part4004_spec : Rest part4004 74 := by
+  intro p0 i2 v s W H H' hp
+  have h0 : Added H' (Sha2.state sha512 W H 80) H' 0 := .zero rfl
+  unfold part4004
+  fsym [rotr, words_get, round_store, round_store0, Added.sum]
+
+attribute [local irreducible] part4004
+
+theorem part3692_spec : Rest part3692 68 := by
+  intro p0 i2 v s W H H' hp
+  unfold part3692
+  fsym [rotr, words_get, round_store, round_store0, (part4004_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part3692
+
+theorem part3380_spec : Rest part3380 62 := by
+  intro p0 i2 v s W H H' hp
+  unfold part3380
+  fsym [rotr, words_get, round_store, round_store0, (part3692_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part3380
+
+theorem part3068_spec : Rest part3068 56 := by
+  intro p0 i2 v s W H H' hp
+  unfold part3068
+  fsym [rotr, words_get, round_store, round_store0, (part3380_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part3068
+
+theorem part2756_spec : Rest part2756 50 := by
+  intro p0 i2 v s W H H' hp
+  unfold part2756
+  fsym [rotr, words_get, round_store, round_store0, (part3068_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2756
+
+theorem part2444_spec : Rest part2444 44 := by
+  intro p0 i2 v s W H H' hp
+  unfold part2444
+  fsym [rotr, words_get, round_store, round_store0, (part2756_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2444
+
+theorem part2132_spec : Rest part2132 38 := by
+  intro p0 i2 v s W H H' hp
+  unfold part2132
+  fsym [rotr, words_get, round_store, round_store0, (part2444_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part2132
+
+theorem part1820_spec : Rest part1820 32 := by
+  intro p0 i2 v s W H H' hp
+  unfold part1820
+  fsym [rotr, words_get, round_store, round_store0, (part2132_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1820
+
+theorem part1508_spec : Rest part1508 26 := by
+  intro p0 i2 v s W H H' hp
+  unfold part1508
+  fsym [rotr, words_get, round_store, round_store0, (part1820_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1508
+
+theorem part1196_spec : Rest part1196 20 := by
+  intro p0 i2 v s W H H' hp
+  unfold part1196
+  fsym [rotr, words_get, round_store, round_store0, (part1508_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part1196
+
+theorem part884_spec : Rest part884 14 := by
+  intro p0 i2 v s W H H' hp
+  unfold part884
+  fsym [rotr, words_get, round_store, round_store0, (part1196_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part884
+
+theorem part572_spec : Rest part572 8 := by
+  intro p0 i2 v s W H H' hp
+  unfold part572
+  fsym [rotr, words_get, round_store, round_store0, (part884_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part572
+
+theorem part260_spec : Rest part260 2 := by
+  intro p0 i2 v s W H H' hp
+  unfold part260
+  fsym [rotr, words_get, round_store, round_store0, (part572_spec _ _ _ _ _ _ _)]
+
+attribute [local irreducible] part260
+
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 3150000 in
+set_option maxHeartbeats 400000 in
 /-- **std's software SHA-512 `round` is the compression function**, for every hash value `H` and every block
 `bs` of 128 bytes: it terminates without illegal behaviour, the hash value becomes `compress sha512 H bs`, and
 the block, the stack and everything else are as before. -/
@@ -188,7 +374,7 @@ theorem _root_.StdSha2.round512_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     rw [state_zero]
   rw [compress_eq (n := 80) rfl rfl, e]
   unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round
-  fsym [rotr, words_get, round_store, round_store0, bytes_word, words_done (N := 80), FTotalTriple.store_value, Added.sum]
+  fsym [rotr, words_get, round_store, round_store0, (part260_spec _ _ _ _ _ _ _), bytes_word, words_done (N := 80), FTotalTriple.store_value]
 
 end Sha512
 
