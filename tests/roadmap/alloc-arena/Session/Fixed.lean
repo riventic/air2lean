@@ -45,7 +45,7 @@ bytes): the bound of the bump ledger, which the contract `CAllocSpec.alloc` does
 theorem alloc_room (i n : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac) (hn : 0 < n.toNat) (hk : k < 64)
     (hfit : (finv ctx N γ e).fits n.toNat k) (hroom : i.toNat + 2 ^ k + n.toNat ≤ N.cap + 1) :
     FTTotalTriple (stateAt ctx N γ e i ⋆ (finv ctx N γ e).fee φ) (impl.alloc ctx n k ra)
-      (fun r => FAssn.ex fun p => ⟪r = some p⟫ ⋆ (finv ctx N γ e).allocPost n.toNat k φ (some p)) := by
+      (fun r => ⟪r ≠ none⟫ ⋆ (finv ctx N γ e).allocPost n.toNat k φ r) := by
   have := Nat.two_pow_pos k
   fsym
 
@@ -75,6 +75,14 @@ theorem cAllocSpec : CAllocSpec (CVTable.ofRaw (Tgt := Tgt) impl) ctx (finv ctx 
       (resize_ct ctx N γ e s k n ra A S K q q' φ tl h1 h2 h3 h4 h5).toPartial)
     (fun s k n ra φ bs h1 h2 h3 h4 h5 => (remap_ct ctx N γ e s k n ra φ bs h1 h2 h3 h4 h5).toPartial)
     (fun s k ra φ bs _ h2 h3 => (free_ct ctx N γ e s k ra φ bs h2 h3).toPartial)
+
+/-- `alloc_room` through the vtable: the form in which a client calls it (`CAllocSpec.alloc`). -/
+theorem alloc_room_dispatch (i n : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac) (hn : 0 < n.toNat) (hk : k < 64)
+    (hfit : (finv ctx N γ e).fits n.toNat k) (hroom : i.toNat + 2 ^ k + n.toNat ≤ N.cap + 1) :
+    CTriple (stateAt ctx N γ e i ⋆ (finv ctx N γ e).fee φ) ((CVTable.dispatch tables fns).alloc ctx n k ra)
+      (fun r => ⟪r ≠ none⟫ ⋆ (finv ctx N γ e).allocPost n.toNat k φ r) := by
+  rw [CVTable.dispatch_of_selects (t := tables) (fns := fns) (impl := CVTable.ofRaw impl) ⟨rfl, rfl, rfl, rfl⟩]
+  exact CTriple.liftMem (alloc_room ctx N γ e i n k ra φ hn hk hfit hroom).toPartial
 
 /-- **The fixed buffer meets the allocator contract through its vtable.** -/
 theorem cAllocSpec_dispatch : CAllocSpec (CVTable.dispatch tables fns) ctx (finv ctx N γ e) :=
