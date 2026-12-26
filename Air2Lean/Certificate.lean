@@ -673,10 +673,11 @@ def localsReason (f : Func) (sh : CertShape) : Except String Unit := do
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let allocs := insts.filterMap fun i => if i.op matches .alloc then some i.id else none
   let hasLoop := insts.any (·.op matches .loop _)
+  if f.raw != {} then throw "a value with undefined parts (`Zig.Bytes`)"
   if allocs.isEmpty && !hasLoop then return
   -- The loop lemmas do not have the hypotheses `Sig.errNames`.
   if hasLoop && !(declaredErrs f).isEmpty then throw "a loop in a function with a parameter of a declared error set"
-  if sh.other then throw "a dispatch loop or a raw return"
+  if sh.other then throw "a dispatch loop"
   unless sh.byteLocals.isEmpty do throw "a byte local (`Zig.Bytes`)"
   unless Sem.wfBody [] [] f.body.toList do throw "a `br` or `repeat` that leaves no enclosing block or loop"
   let regs := registers f

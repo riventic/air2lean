@@ -1221,6 +1221,25 @@ def externCallee (symbol : String) : String := "extern:" ++ symbol
 def externSymbol? (callee : String) : Option String :=
   if callee.startsWith "extern:" then some (callee.drop 7).toString else none
 
+/-- The values of a function that can have undefined parts, which the translation carries as their
+bytes (`Zig.Bytes T`) instead of a value of the type (`Air2Lean/UndefFlow.lean`, which computes
+them for the whole program; `docs/generated-code.md` §`undefined` operands). -/
+structure RawValues where
+  /-- The instructions whose value is `Zig.Bytes T`, blocks (their result) and parameters (`arg`)
+  included. A `ret_load` among them copies the bytes at its pointer. -/
+  insts : Array InstId := #[]
+  /-- The `alloc`s that receive such a value: byte locals or stack blocks (`undefAllocs`). -/
+  locals : Array InstId := #[]
+  /-- The parameters of type `Zig.Bytes T`. -/
+  params : Array Nat := #[]
+  /-- The function returns `Zig.Bytes T`. -/
+  ret : Bool := false
+  /-- The called functions that return `Zig.Bytes T`. -/
+  callees : Array String := #[]
+  /-- The parameters of called functions that are `Zig.Bytes T`. -/
+  args : Array (String × Nat) := #[]
+  deriving Repr, Inhabited, BEq, DecidableEq
+
 /-- The memory blocks of the names that `@tagName` and `@errorName` give (`Sem.withGlobals` sets
 them, after the blocks of the globals): each name is one read-only block, its bytes and a 0. -/
 structure NameBlocks where
@@ -1282,6 +1301,9 @@ structure Func where
   different signature, and those that call a function through a pointer which such a call
   converted, with their C-ABI conversions (`AbiCall`). -/
   abiCalls : Array AbiCall := #[]
+  /-- The values carried as `Zig.Bytes T`. The decoder gives none; `UndefFlow.apply` computes them
+  over the checked program. -/
+  raw : RawValues := {}
   /-- The program's name blocks, in the AIR semantics' initial memory only (`Sem.withGlobals`);
   the decoder gives none. -/
   nameBlocks : NameBlocks := {}

@@ -209,10 +209,14 @@ decreasing_by
 
 end
 
-/-- `f` with its body renamed (`Func.withBody`: everything but the body reads the same,
-`SemRewrite`). -/
+/-- The values carried as bytes with their instructions renamed. -/
+def renRaw (ρ : InstId → InstId) (r : RawValues) : RawValues :=
+  { r with insts := r.insts.map ρ, locals := r.locals.map ρ }
+
+/-- `f` with its body and the instructions its `raw` names renamed (`Func.withBody`: everything
+but the body reads the same, `SemRewrite`; the AIR semantics does not read `raw`). -/
 abbrev renFunc (ρ : InstId → InstId) (f : Func) : Func :=
-  f.withBody (renBody ρ f.body.toList).toArray
+  { f with raw := renRaw ρ f.raw }.withBody (renBody ρ f.body.toList).toArray
 
 /-! ## Register-cell names in values -/
 

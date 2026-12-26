@@ -1,5 +1,5 @@
 import Air2Lean
-import Air2Lean.Check
+import Air2Lean.UndefFlow
 import Air2Lean.Emit
 import Air2Lean.Air.Anon
 import Air2Lean.Diagnose
@@ -568,6 +568,8 @@ private def run (args : List String) : IO UInt32 := do
         -- (a function that calls the environment is concurrent).
         let openTys ← ModelRegistry.openFnTypes interfaces resolved
         let resolved := resolved.map ({ · with openFnTys := openTys })
+        -- The values with undefined parts (`Func.raw`), which the program check reads.
+        let resolved ← carryUndefined resolved (fun name => models.any (·.symbol == name)) device
         checkProgram resolved models profiles[0]?
         if a.spawnSemantics == .fallible then checkFallibleSpawnCalls resolved
         unless a.assumeNoLb do checkLoadBuffering resolved
