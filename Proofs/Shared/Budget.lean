@@ -45,12 +45,6 @@ def stepPre (M : Model σ α) (arg : A) (s : σ) (a : A) : FAssn := ⟪a = arg�
 def stepPost (M : Model σ α) (s : σ) (_ : A) (v : α) : FAssn :=
   FAssn.ex fun s' => ⟪M.Step s v s'⟫ ⋆ M.own s'
 
-/-- The step of the contract (an `fsym` rule: `fsym [Model.call h]`). -/
-theorem Model.call {M : Model σ α} {arg : A} {f : A → ConcM Tgt α}
-    (h : ∀ s, FnSpec (stepPre M arg s) (stepPost M s) f) (s : σ) :
-    CTriple (M.own s) (f arg) (fun v => FAssn.ex fun s' => ⟪M.Step s v s'⟫ ⋆ M.own s') :=
-  ((h s).call arg).pre fun _ hr => sep_lift.2 ⟨rfl, hr⟩
-
 /-- The states of a clock that some reads lead to. -/
 inductive Reach (Read : κ → T → κ → Prop) (c : κ) : κ → Prop
   | refl : Reach Read c c
@@ -155,7 +149,7 @@ theorem Counted.reach (h : Counted Read ns obs idx) (hr : Reach Read c c₁) : i
   | tail _ hs ih => have := (h.read _ _ _ hs).2; omega
 
 /-- The first `n` reads were below the deadline. -/
-theorem Run.below (h : Counted Read ns obs idx) (hW : ∀ c c', Wait c c' → idx c ≤ idx c')
+theorem Run.reads_below (h : Counted Read ns obs idx) (hW : ∀ c c', Wait c c' → idx c ≤ idx c')
     (hr : Run Wait Read Step ns deadline c s n c₁ s₁) :
     idx c + n ≤ idx c₁ ∧ ∀ k < n, obs (idx c + k) < deadline := by
   induction hr with
@@ -163,9 +157,9 @@ theorem Run.below (h : Counted Read ns obs idx) (hW : ∀ c c', Wait c c' → id
   | step _ hs hd _ hw ih =>
     obtain ⟨hv, hi⟩ := h.read _ _ _ hs
     have := hW _ _ hw
-    refine ⟨by omega, fun k hk => ?_⟩
-    have := h.mono _ _ (show idx c + k ≤ _ by have := ih.1; omega)
-    omega
+    have := ih.1
+    rw [hv] at hd
+    exact ⟨by omega, fun k hk => Int.lt_of_le_of_lt (h.mono _ _ (by omega)) hd⟩
 
 /-- **The verdict is an answer or a timeout** when one of the clock's next `cap` reads is at or past the
 deadline. -/
@@ -175,7 +169,7 @@ theorem Post.decided {v : Outcome} (h : Counted Read ns obs idx)
     v ≠ .capped := by
   rintro rfl
   cases hp with
-  | capped hr => have := (hr.below h hW).2 k hk; omega
+  | capped hr => have := (hr.reads_below h hW).2 k hk; omega
 
 end Lemmas
 
@@ -188,7 +182,7 @@ def ofOrd (V : K → Int → Prop) (own : (K → Int) → FAssn) (ns : T → Int
   Step lo t lo' := V k (ns t) ∧ lo k ≤ ns t ∧ ns t ≤ lo' k
 
 theorem ofOrd_ordered {V : K → Int → Prop} {own : (K → Int) → FAssn} {ns : T → Int} {k : K} :
-    Ordered (ofOrd V own ns k).Step ns (· k) := fun _ _ _ h => h.2
+    Ordered (ofOrd V own ns k).Step ns (fun lo => lo k) := fun _ _ _ h => h.2
 
 /-- **A clock with the order contract is a model's clock**, at every monotone clock that the contract
 covers. -/
@@ -206,17 +200,14 @@ theorem ofOrd_spec {D mono : K → Prop} {ns : T → Int} {V : K → Int → Pro
 states that reads lead to. -/
 theorem clockReadOn_of_model {M : Model κ T} {ns : T → Int} {V : K → Int → Prop} {ctx : C} {k : K}
     {now : C × K → ConcM Tgt T} (h : ∀ c, FnSpec (stepPre M (ctx, k) c) (stepPost M c) now)
-    (hV : ∀ c t c', M.Step c t c' → V k (ns t)) (c : κ) (F : FAssn) :
-    FnSpec (clockReadOn (· = k) ctx ((FAssn.ex fun c' => ⟪Reach M.Step c c'⟫ ⋆ M.own c') ⋆ F))
-      (clockReadIn (fun k t => V k (ns t)) ((FAssn.ex fun c' => ⟪Reach M.Step c c'⟫ ⋆ M.own c') ⋆ F))
-      now := by
+    (hV : ∀ c t c', M.Step c t c' → V k (ns t)) (c : κ) :
+    FnSpec (clockReadOn (· = k) ctx (FAssn.ex fun c' => ⟪Reach M.Step c c'⟫ ⋆ M.own c'))
+      (clockReadIn (fun k t => V k (ns t)) (FAssn.ex fun c' => ⟪Reach M.Step c c'⟫ ⋆ M.own c')) now := by
   rintro ⟨x, j⟩
-  refine CTriple.lift fun ⟨hx, hj⟩ => ?_
+  refine CTriple.lift fun ⟨hx, hj⟩ => CTriple.ex fun c₁ => CTriple.lift fun hr => ?_
   cases hx; cases hj
-  refine CTriple.post (Q := fun t => (⟪V k (ns t)⟫ ⋆ FAssn.ex fun c' => ⟪Reach M.Step c c'⟫ ⋆ M.own c') ⋆ F)
-    (CTriple.frame (CTriple.ex fun c₁ => CTriple.lift fun hr => (Model.call h c₁).post fun t _ ⟨c₂, hq⟩ =>
-      let ⟨hs, hq⟩ := sep_lift.1 hq
-      sep_lift.2 ⟨hV _ _ _ hs, c₂, sep_lift.2 ⟨hr.tail hs, hq⟩⟩)) fun _ _ h => ?_
-  exact sep_assoc h
+  refine (((h c₁).call (x, j)).pre fun _ hr => sep_lift.2 ⟨rfl, hr⟩).post fun t _ ⟨c₂, hq⟩ => ?_
+  obtain ⟨hs, hq⟩ := sep_lift.1 hq
+  exact sep_lift.2 ⟨hV _ _ _ hs, c₂, sep_lift.2 ⟨hr.tail hs, hq⟩⟩
 
 end Zig.Budget

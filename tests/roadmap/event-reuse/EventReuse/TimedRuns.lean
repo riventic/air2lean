@@ -28,7 +28,7 @@ open Zig Zig.Conc Zig.FAssn EventReuse EventReuse.Spec EventReuse.Client EventRe
 def nowCall (now : BitVec 96) (f : Ptr) (_ : Option Ptr) (_ : Io_Clock) : ConcM Tgt Io_Timestamp :=
   if f == fn then pure ⟨now⟩ else throw .illegal
 
-@[reducible] def extAt (now : BitVec 96) : Ext := ⟨waitCall, handCall, nowCall now⟩
+@[reducible] def extAt (now : BitVec 96) : Ext := { handExt with call2 := nowCall now }
 
 /-- `nowCall now`'s clocks: every clock, and the range of each. -/
 def nowV (now : BitVec 96) : IoClocks Io_Clock := ⟨fun _ => True, fun _ t => t = now.toInt⟩

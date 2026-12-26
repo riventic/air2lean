@@ -89,6 +89,21 @@ theorem now_spec (v : EventReuse.Io) (k : Io_Clock) (hk : V.on k) :
       (fun t => ⟪V k t.nanoseconds.toInt⟫ ⋆ clock V R v) :=
   (clockSlot v).now_spec V _ R k hk
 
+/-- **A caller's clock as the wait's state**: from the slot `now` with a function that meets the clock
+contract with the state `R'`, next to the rest `K'` with the plain mode, and back. `J` is what the
+caller learns again about the slot. -/
+theorem clock_open {R' K' : FAssn} {v : EventReuse.Io} {f : Ptr} (hv : 0 ≤ v.vtable.off)
+    (hf : FnSpec (clockReadOn V.on v.userdata R')
+      (clockReadIn (fun k (t : Io_Timestamp) => V k t.nanoseconds.toInt) R')
+      fun a => extCall (Ext.call2 f a.1 a.2)) (hK : ∀ r, K' r → r.Plain) {r : Res}
+    (h : (vtR (v.vtable.add 704) [f] ⋆ R' ⋆ K') r) :
+    ∃ J K : FAssn, (∀ r, K r → r.Plain) ∧ (clock V R' v ⋆ K) r ∧
+      ∀ r, (clock V R' v ⋆ K) r → (J ⋆ R' ⋆ K') r :=
+  ⟨FAssn.ex fun f => (clockSlot v).Slot 704 f, K', hK,
+    sep_mono_left (fun _ h => ⟨f, hf, h⟩)
+      (sep_assoc' (sep_mono_left (fun _ h => sep_lift.2 ⟨hv, h⟩) h)),
+    fun _ h => sep_assoc (sep_mono_left (fun _ ⟨f, _, h⟩ => sep_mono_left (fun _ h => ⟨f, h⟩) h) h)⟩
+
 /-- The decision of `waitTimeout` after a wake-up that found the event not set: is no time left until
 the deadline? -/
 def past (dl : Io_Timeout) (v : EventReuse.Io) : ConcM Tgt Bool := do

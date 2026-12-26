@@ -50,6 +50,20 @@ def TExpired (_V : IoClocks Io_Clock) (_to : Io_Timeout) : Prop := True
 /-- The wait has no clock. -/
 def clock (_V : IoClocks Io_Clock) (_R : FAssn) (_v : EventReuse.Io) : FAssn := FAssn.emp
 
+/-- `clock_open` of `Timed.lean`: the wait asks for no clock, so the caller keeps all it has. -/
+theorem clock_open {V : IoClocks Io_Clock} {R' K' : FAssn} {v : EventReuse.Io} {f : Ptr}
+    (_ : 0 ≤ v.vtable.off)
+    (_ : FnSpec (clockReadOn V.on v.userdata R')
+      (clockReadIn (fun k (t : Io_Timestamp) => V k t.nanoseconds.toInt) R')
+      fun a => extCall (Ext.call2 f a.1 a.2)) (hK : ∀ r, K' r → r.Plain) {r : Res}
+    (h : (vtR (v.vtable.add 704) [f] ⋆ R' ⋆ K') r) :
+    ∃ J K : FAssn, (∀ r, K r → r.Plain) ∧ (clock V R' v ⋆ K) r ∧
+      ∀ r, (clock V R' v ⋆ K) r → (J ⋆ R' ⋆ K') r :=
+  ⟨vtR (v.vtable.add 704) [f], vtR (v.vtable.add 704) [f] ⋆ R' ⋆ K',
+    fun _ ⟨_, _, _, he, _, _, _, _, he', _, h⟩ => by
+      subst he he'; exact ((hK _ h).rsum_right _).rsum_right _,
+    emp_sep.2 h, fun _ h => emp_sep.1 h⟩
+
 /-! ## The wait with a timeout -/
 
 /-- The generated match on the value that the wait loads after its futex wait. -/

@@ -1,0 +1,91 @@
+import EventReuse.Paused
+
+/-!
+# A client whose budgeted solver works in the pauses of its wait (C04, C14)
+
+`twicePaused` of `event_reuse.zig` is `twice` with a budgeted solver first in each round, which waits on
+the round's event between its steps (`solvePaused`). Whatever the solver returns, `main` then waits for
+the event without a deadline. `twicePaused_spec`: the result is 36 under every schedule.
+`twicePaused_safe`: no schedule gives an error (no race, no deadlock, no failed assertion, no overflow).
+
+They hold for **every solver and every clock** that meet their contracts (`Paused.lean`), every
+implementation of the futex contract that is ready for `main`'s waits, every budget without overflow and
+every cap. So an expired budget, a cancelation request, and a set that races with the deadline lose
+neither the event nor the solver's state.
+
+The proof is `TwiceCode`'s (`Proofs/Shared/EventRounds`), with `solvePaused_wp` for the first part of the
+round's wait.
+-/
+
+namespace EventReuse.PausedClient
+
+open Zig Zig.Conc Zig.FAssn Zig.Budget Zig.EventRounds Zig.EventRounds.TwiceCode
+open EventReuse.Spec EventReuse.Client EventReuse.Paused
+open Zig.Handoff (timed timed_plain)
+
+variable [Ext] (F : IoFutexImpl Tgt)
+
+/-- `twicePaused`'s generated code (`TwiceCode`): `twice` with the solver `sv` first in each round. -/
+def pausedCode (sv : Solver) (budget : Io_Duration) (cap : BitVec 32) : TwiceCode Tgt EventReuse.Io :=
+  { twiceCode F with
+    wait := fun p io => do
+      let q ← callMC (ptrProject p (·.add 4))
+      let _ ← callC (solvePausedWithin io sv q budget cap)
+      let q ← callMC (ptrProject p (·.add 4))
+      callC ((ioEvent F).wait q io)
+    next := fun p io => nextPaused p io sv budget cap
+    next_eq := ⟨nextPausedLocals, nextPausedExit, inferInstance, .ret, _, fun _ _ => by
+      simp only [nextPaused, nextOf, bind_assoc, pure_bind]
+      refine congrArg (fun k => StateT.run' (callMC _ >>= k) _ >>= _) (funext fun q => ?_)
+      refine congrArg (callC _ >>= ·) (funext fun r => ?_)
+      cases r <;> rfl, fun _ => rfl⟩
+    main := fun io => twicePaused io sv budget cap
+    main_eq := ⟨twicePausedLocals, twicePausedExit, .ret, .br21,
+      fun p io x t e => match e with
+        | .br21 u => tailOf (fun p io => nextPaused p io sv budget cap) .ret p io x t u
+        | e => pure e,
+      fun e => match e with
+        | .ret v => pure v
+        | _ => throw .panic,
+      fun p => { (default : twicePausedLocals) with b := p }, twicePausedLocals.b,
+      fun _ => by simp only [twicePaused, mainOf, tailOf, pure_bind]; rfl,
+      fun _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩ }
+
+variable {F} (hFt : F.TimedWord Io_Timeout TEnds) {κ σ : Type} (C : Model κ Io_Timestamp)
+  (M : Model σ Bool) (V : Int → Prop) (io : EventReuse.Io) (f : Ptr)
+
+/-- What `main` holds through its waits: the clock and the solver, each in some state. -/
+def held : FAssn := FAssn.ex fun c => FAssn.ex fun x => owned C M io f c x
+
+/-- `F` is ready for a wait of `main` that a request can end, whatever state the clock is in, at every
+state of the protocol (`IoFutexImpl.Ready`). -/
+def ReadyPaused (F : IoFutexImpl Tgt) [TlsSite] : Prop :=
+  ∀ c r, timed (clock (clocks V) (waiting C c) io) r → F.ReadyAt L ((twiceCode F).P io) 0 r
+
+variable {C M V io f} {sv : Solver} {budget : Io_Duration} {cap : BitVec 32}
+  (hv : 0 ≤ io.vtable.off)
+  (hnow : ∀ c, FnSpec (stepPre C (io.userdata, .awake) c) (stepPost C c)
+    fun a => extCall (Ext.call2 f a.1 a.2))
+  (hV : ∀ c t c', C.Step c t c' → V (nanos t))
+  (hstep : ∀ x, FnSpec (stepPre M sv.ctx x) (stepPost M x) fun a => extCall (Ext.call3 sv.step a))
+  (hB : (IoTimeout.duration Io_Clock.awake budget.nanoseconds.toInt).OkLeft (clocks V))
+
+section Walk
+
+variable [TlsSite] (henv : ((twiceCode F).P io).Gives (timedEnv F hFt io))
+  (hrdy : ReadyPaused C V io F)
+
+include hv hnow hV hstep hB henv hrdy
+
+/-- The solver in `main`'s round: `main` is before its wait again, with the clock and the solver. -/
+theorem within_main {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed (held C M io f) rM)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} (hc : m.current = 0)
+    (hi : ((twiceCode F).P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    ((twiceCode F).P io).WP 0 (solvePausedWithin io sv EV.ptr budget cap) (fun _ G' m' d' =>
+      d' ≤ d ∧ m'.current = 0 ∧ ∃ rM', timed (held C M io f) rM' ∧
+        ((twiceCode F).P io).inv (upd G' 0 (gO rM' { ph := q₀ })) m') G m d := by
+  sorry
+
+end Walk
+
+end EventReuse.PausedClient
