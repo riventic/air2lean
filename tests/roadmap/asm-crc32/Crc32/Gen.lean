@@ -28,7 +28,7 @@ def airIsa_4060038919_block : Zig.Isa.A64.Block where
 theorem airIsa_4060038919_wf : airIsa_4060038919_block.check = none := by decide
 
 def airIsa_4060038919 (i0 : BitVec 32) (i1 : BitVec 64) : BitVec 32 :=
-  (airIsa_4060038919_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32
+  (airIsa_4060038919_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_4060038919_block airIsa_4060038919
 
@@ -42,7 +42,7 @@ def airIsa_653199540_block : Zig.Isa.A64.Block where
 theorem airIsa_653199540_wf : airIsa_653199540_block.check = none := by decide
 
 def airIsa_653199540 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 :=
-  (airIsa_653199540_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32
+  (airIsa_653199540_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_653199540_block airIsa_653199540
 
@@ -56,7 +56,7 @@ def airIsa_1168139059_block : Zig.Isa.A64.Block where
 theorem airIsa_1168139059_wf : airIsa_1168139059_block.check = none := by decide
 
 def airIsa_1168139059 (i0 : BitVec 32) (i1 : BitVec 16) : BitVec 32 :=
-  (airIsa_1168139059_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32
+  (airIsa_1168139059_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_1168139059_block airIsa_1168139059
 
@@ -70,7 +70,7 @@ def airIsa_4079494032_block : Zig.Isa.A64.Block where
 theorem airIsa_4079494032_wf : airIsa_4079494032_block.check = none := by decide
 
 def airIsa_4079494032 (i0 : BitVec 32) (i1 : BitVec 8) : BitVec 32 :=
-  (airIsa_4079494032_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32
+  (airIsa_4079494032_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_4079494032_block airIsa_4079494032
 
@@ -84,7 +84,7 @@ def airIsa_4075706400_block : Zig.Isa.A64.Block where
 theorem airIsa_4075706400_wf : airIsa_4075706400_block.check = none := by decide
 
 def airIsa_4075706400 (i0 : BitVec 32) (i1 : BitVec 64) : BitVec 32 :=
-  (airIsa_4075706400_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32
+  (airIsa_4075706400_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_4075706400_block airIsa_4075706400
 
@@ -98,7 +98,7 @@ def airIsa_3761386951_block : Zig.Isa.A64.Block where
 theorem airIsa_3761386951_wf : airIsa_3761386951_block.check = none := by decide
 
 def airIsa_3761386951 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 :=
-  (airIsa_3761386951_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32
+  (airIsa_3761386951_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_3761386951_block airIsa_3761386951
 
@@ -112,7 +112,7 @@ def airIsa_2095546920_block : Zig.Isa.A64.Block where
 theorem airIsa_2095546920_wf : airIsa_2095546920_block.check = none := by decide
 
 def airIsa_2095546920 (i0 : BitVec 32) (i1 : BitVec 16) : BitVec 32 :=
-  (airIsa_2095546920_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32
+  (airIsa_2095546920_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_2095546920_block airIsa_2095546920
 
@@ -126,7 +126,7 @@ def airIsa_459914653_block : Zig.Isa.A64.Block where
 theorem airIsa_459914653_wf : airIsa_459914653_block.check = none := by decide
 
 def airIsa_459914653 (i0 : BitVec 32) (i1 : BitVec 8) : BitVec 32 :=
-  (airIsa_459914653_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32
+  (airIsa_459914653_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_459914653_block airIsa_459914653
 
