@@ -1243,8 +1243,11 @@ their numbers are not used again.
   read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
   in the whole body, of an instruction's value; every other use a cast to a const plain pointer
   (`Func.plainPtr`: neither `volatile` nor a bit-pointer) to the same pointee, of at most the
-  `alloc`'s alignment, or debug information; every use of such a cast the pointer of a
-  `load`, or debug information) is that value, not a memory block (`Value.ref`). This is faithful
+  `alloc`'s alignment, or debug information; every use of such a cast, or of a constant
+  projection of one (a `struct_field_ptr` of a struct or tuple field, or the pointer to a slice's
+  length, whose result is a const plain pointer), the pointer of a `load`, a further such projection,
+  or debug information) is that value, not a memory block (`Value.ref`); a `load` through a
+  projection is that field of the copy's value. This is faithful
   because such a local's address is unobservable, and theorems hold for every placement `σ`
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
   `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the

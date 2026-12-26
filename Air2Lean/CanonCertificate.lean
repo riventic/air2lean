@@ -195,8 +195,9 @@ def trueChecksBound (pre post : Func) : Bool :=
 /-- Native binding evidence for `Copies.execFunc_forward_le` under TRU-02: `post` is the complete
 `pre` with the read-only copies whose `alloc` it lacks forwarded (`Copies.fwdFunc`), and the walk
 meets its obligation (`Copies.fwdOk`). The theorem forwards only an `alloc` that `Sem` gives no block
-(`Sem.copyAlloc`), read by whole `load`s: a rewrite that also folds a pointer projection, or an item
-pointer with its `load`, fails the comparison. The set of copies is only a guess. -/
+(`Sem.copyAlloc`), read by `load`s and constant projections: a rewrite that also reads a part of a
+slice's item, or a field of a union or packed struct through the copy, fails the comparison. The set of
+copies is only a guess. -/
 def copyBound (pre post : Func) : Bool :=
   let gone : Std.HashSet InstId := .ofList (droppedIds pre post)
   Copies.fwdOk gone.contains pre && sameFunction (Copies.fwdFunc gone.contains pre) post

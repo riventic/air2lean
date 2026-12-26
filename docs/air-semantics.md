@@ -227,15 +227,20 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
 * a **read-only copy** of an instruction's value (`Sem.copyAlloc`; Sema's lowering of `&v` for a
   constant value `v`): the whole body has one `store` to the `alloc`, of an instruction's value;
   every other use is a cast to a const plain pointer to the same pointee, of at most the `alloc`'s
-  alignment, or debug information; and every use of such a cast is the pointer of a `load`, or
-  debug information. (A cast to a stricter alignment is illegal at a misaligned address, which a
+  alignment, or debug information; and the address is only read (`Sem.onlyRead`): every use of such a
+  cast is the pointer of a `load`, debug information, or a constant projection (`Sem.copyPart`) that
+  is itself only read. A constant projection is a field pointer of a struct (not `packed`) or tuple, or the
+  pointer to a slice's length, of a const plain pointer type to the part's type and of an alignment that
+  the part's offset has. (A cast to a stricter alignment is illegal at a misaligned address, which a
   value does not have: [audit](architecture-audit/2026-12-24-canon-copy-cast.md).) It
   is a value: the `alloc` binds an address without a value (`Value.refNew`), the `store` gives it
   the stored value, which must be of the pointee type (`Sem.refStore`, `Value.ref t v`), a cast
-  keeps it (`Sem.castPtr`), and a `load` at the type `t` is `v`. A `load` at another type or
+  keeps it (`Sem.castPtr`), a projection is the address of that part of the value (`Sem.fieldRef`,
+  `Sem.lenRef`: what `struct_field_val` and `slice_len` give), and a `load` at the type `t` is `v`. The
+  fields of `std.Io` are not modelled, so a projection to one is stuck, as its load was. A `load` at another type or
   before the `store` is stuck. Every use that the test does not list (pass, return, compare,
-  `@intFromPtr`, a store of the address or through it, an atomic or volatile access, a field or
-  item pointer, a block's result, an operand of inline assembly) leaves the `alloc` a block;
+  `@intFromPtr`, a store of the address or through it, an atomic or volatile access, an item pointer, a
+  field pointer of a union or a packed struct, a block's result, an operand of inline assembly) leaves the `alloc` a block;
 * otherwise an **addressable local**: a `Zig.Mem` stack block (`Zig.allocStack`), freed at
   `ret`.
 
@@ -1182,10 +1187,11 @@ before, where the function after can panic first; the theorem holds for a plain 
 #### Forwarding read-only copies
 
 `forwardReadOnlyCopies` drops a copy `a = alloc; store(a, y); b = bitcast(a)` and every `load` of
-`b`, and reads `y` instead. `Air2Lean/SemCopies.lean` states it on the decoded function:
+`b`, and reads `y` instead. A field pointer of `b`, or the pointer to its length, becomes
+`struct_field_val` or `slice_len` of `y`, and the `load`s of that pointer read it. `Air2Lean/SemCopies.lean` states it on the decoded function:
 `Copies.fwdFunc D f` is `f` without the read-only copies (`Sem.copyAlloc`) whose `alloc` is in `D`,
-their stores, casts, loads and debug instructions, every other operand renamed from a dropped
-`load` to the instruction whose value the copy holds. `Copies.execFunc_forward_le` proves once, for
+their stores, casts, loads and debug instructions, their projections turned (`Copies.turn`), every
+other operand renamed from a dropped `load` to the instruction whose value the copy or the part holds. `Copies.execFunc_forward_le` proves once, for
 every function `f`, set `D` that meets the obligation, program, argument list and oracle and the
 full memory:
 
@@ -1208,8 +1214,9 @@ rewrite fires it binds 3,713. The others stay `trusted-Canon`: 735 read a field 
 the copy, and 75 fold an item pointer with its `load`.
 
 `tests/roadmap/air-semantics/CanonCopies.lean` has the kernel-checked boundaries: `copy_not_eq` (no
-equality: an oracle returns a value of another type, and the `store` is stuck), `field_not_ub` (a
-field read through the copy, on the rewrite's own output: none of `=`, `⊑`, `≼`), and
+equality: an oracle returns a value of another type, and the `store` is stuck), `item_not_ub` (a field
+read through an item pointer, on the rewrite's own output: the function after reads the whole item, and
+fails at an undefined byte of another field), and
 `location_not_ub`, `freed_not_ub`, `escaped_not_ub` and `early_not_ub` for four rewrites that would
 do more: read the source place again after a write or after a call that frees it, forward a copy that
 is written through an escaped address, and move a read *through* the copied pointer up to the copy.
