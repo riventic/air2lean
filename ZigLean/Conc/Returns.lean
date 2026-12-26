@@ -295,6 +295,7 @@ def NextPost {α : Type} (QM : α → (ThreadId → γ) → Mem → Nat → Prop
 theorem next_ok {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
     (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (hstr : P.strict = true)
     (hnp : ¬ P.Partial) {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (hQM : ∀ v G m d, QM v G m d → allConsumed m)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QEnd u) G { m with current := u } n)
     {f : Nat} {s : Sched.State Tgt α} {G : ThreadId → γ} (hs : P.SInv P.QEnd QM s G)
@@ -326,7 +327,12 @@ theorem next_ok {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
     | .error none => exact absurd ht hnn
     | .error (some e) =>
       rw [ht] at hc; obtain ⟨tr, hc⟩ := hc; rw [hc]; simp [Sched.outOf]
-    | .ok (ts, some v, s₂) => rw [ht] at hc; rw [hc]; exact mainEnds_ne_none _ _ _ _ _ _
+    | .ok (ts, some v, s₂) =>
+      rw [ht] at hc; rw [hc]
+      obtain ⟨-, -, -, -, -, ⟨hov, -⟩ | ⟨b, d, -, -, hq⟩⟩ := turn_ok env henv dispatch f o hdisp
+        hS₁.inv hS₁.size hok hlt hgo hS₁.done ht
+      · cases hov
+      · simp [(hQM _ _ _ _ hq).mainEnds]
     | .ok (ts, none, s₂) =>
       rw [ht] at hc; rw [hc]
       obtain ⟨G₂, hagree, hmain, hsize, hkids, hr⟩ := turn_ok env henv dispatch f o hdisp
@@ -552,6 +558,7 @@ theorem CInv.step {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) {cr : Nat → (ThreadId → γ) → Nat}
     (hcost : P.cost = some cr) (hstr : P.strict = true)
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (hQM : ∀ v G m d, QM v G m d → allConsumed m)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QEnd u) G { m with current := u } n)
     {F f a : Nat} {D : ThreadId → Prop} {s : Sched.State Tgt α} (h : P.CInv cr QM F (f + 1) a D s)
@@ -564,7 +571,7 @@ theorem CInv.step {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     · rw [hstr] at h; cases h
     · rw [hcost] at h; cases h
   obtain ⟨G, r, hs, hw, hF, h1, rfl, rfl⟩ := h
-  have hn := next_ok env henv dispatch o hstr hnp hdisp (f := f) hs fun u op d hu => by
+  have hn := next_ok env henv dispatch o hstr hnp hQM hdisp (f := f) hs fun u op d hu => by
     have := (hw u op d hu).2; omega
   cases hx : Sched.next env dispatch o f s with
   | inr r => rw [hx] at hn; exact hn
@@ -780,7 +787,7 @@ theorem returnsFair {α : Type} (env : Env) (henv : env.spawn = .fallible → P.
       cases hs : Sched.start main m0 F with
       | none => rw [hs] at this; exact this
       | some s => rw [hs] at this; obtain ⟨a, D, h1, h2⟩ := this; exact ⟨a, D, h1.1, h2⟩)
-    (fun h hu => h.ready hstr hu) (fun h hf => h.step env henv dispatch o hcost hstr hdisp hf)
+    (fun h hu => h.ready hstr hu) (fun h hf => h.step env henv dispatch o hcost hstr hQM hdisp hf)
   exact ⟨B, fun fuel hf => result_of env henv dispatch G0 hstr hdisp hQM hsize hmain (hB fuel hf)⟩
 
 /-- `returnsFair` as `EventuallyReturnsUnder`, for a program that never overflows its stack. -/
@@ -831,7 +838,7 @@ theorem returnsWithin {α : Type} (env : Env) (henv : env.spawn = .fallible → 
     | succ f ih =>
       intro a D s hI ha
       have ha1 : 1 ≤ a := by obtain ⟨G, r, -, -, -, h1, rfl, -⟩ := hI; omega
-      have h := hI.step env henv dispatch o hcost hstr hdisp (by omega)
+      have h := hI.step env henv dispatch o hcost hstr hQM hdisp (by omega)
       rw [Sched.go_succ]
       cases hn : Sched.next env dispatch o f s with
       | inr r => rw [hn] at h; exact h
