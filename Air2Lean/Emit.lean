@@ -165,6 +165,9 @@ def floatFmtName (n : Nat) : String :=
   | 16 => "Zig.F16" | 32 => "Zig.F32" | 64 => "Zig.F64" | 80 => "Zig.F80" | 128 => "Zig.F128"
   | _ => s!"Zig.Float .f{n}" -- unreachable: Check.lean restricts `n`
 
+/-- The `FloatFmt` term of an `n`-bit float type. -/
+def floatFmtCtor (n : Nat) : String := s!".f{n}"
+
 /-- The Lean type of a slice for a profile with `ptrBits`-bit pointers. -/
 def sliceTyName (ptrBits : Nat) : String :=
   if ptrBits == 64 then "Zig.Slice" else s!"Zig.Slice{ptrBits}"
@@ -181,6 +184,7 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
   match ty with
   | .int _ bits => s!"BitVec {bits}"
   | .float bits => floatFmtName bits
+  | .floatExpr bits => s!"Zig.FExpr {floatFmtCtor bits}"
   | .bool => "Bool"
   | .void => "Unit"
   | .noreturn => "Empty"
@@ -205,7 +209,6 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
       | _ => s
     let parts := (fields.map part).toList
     if parts.isEmpty then "Unit" else String.intercalate " × " parts
-  | .allocator => "Zig.Allocator"
   | .thread => "Zig.ThreadId"
   | .io => "Zig.Io"
   | .ioGroup => "Zig.IoGroup"
@@ -993,6 +996,9 @@ def encTypeNames (funcs : Array Func) (memFuncs : Array String) : Array String :
       match operands.instructions[aid]?.bind (ptrChild f.types) with
       | some c => memNamed f.types f.layouts f.errorSetBits acc c
       | none => acc
+    -- So does every other value that is carried as its bytes (`RawValues`).
+    let acc := (f.raw.insts.filterMap (operands.instructions[·]?) ++ if f.raw.ret then #[f.ret] else #[]).foldl
+      (init := acc) (memNamed f.types f.layouts f.errorSetBits)
     -- A Zig ≤0.16 representation `@bitCast` (`Zig.reprCast`) encodes and decodes both sides.
     let acc := operands.insts.foldl (init := acc) fun acc i => match i.op with
       | .bitcast _ a =>
@@ -1232,8 +1238,6 @@ structure FCtx where
   float ops whose result differs by version (`docs/floats.md` §Per-version differences), the byte
   order of bit-pointer accesses and the architecture of the asm allowlist. -/
   dialect : Dialect
-  /-- `Func.allocatorModel` (`--allocator-model`). -/
-  allocatorModel : AllocatorModel := .std
   /-- `Func.ioModel` (`--io-model`). -/
   ioModel : IoModel := .std
   /-- `Func.targetOs`: the trusted OS model's target (`Zig.Os.Target`). -/
@@ -1274,17 +1278,13 @@ structure FCtx where
   byteLocals : Array InstId := #[]
   /-- Each place of a byte local: `(place, alloc, byte offset)`. -/
   bytePlaces : Array (InstId × InstId × Nat) := #[]
-  /-- The functions that return `Zig.Bytes T` (`rawFunctions`). -/
-  rawFuncs : Array String := #[]
+  /-- The values that are `Zig.Bytes T` (`Func.raw`). -/
+  raw : RawValues := {}
   /-- `--device-contract` was given: `air2lean_device` is declared (L13). -/
   deviceContract : Bool := false
   /-- The device contract (L13): an asm it declares is a device event even when the allowlist
   makes it an environment read (A01). -/
   deviceAsms : Option DeviceContract := none
-  /-- The instructions whose value is `Zig.Bytes T` (`FCtx.computeRawInsts`). -/
-  rawInsts : Array InstId := #[]
-  /-- This function returns `Zig.Bytes T` (it is in `rawFuncs`). -/
-  rawRet : Bool := false
   /-- The float `div_trunc`s that are the safety-checked lowering of `@divExact`
   (`exactFloatDivs`). -/
   exactFloatDivs : Array InstId := #[]
@@ -1566,9 +1566,7 @@ def FCtx.floatDivSuffix (fc : FCtx) (a : Val) : String :=
 is not otherwise inferable (`Zig.Float.conv`/`Zig.Float.ofInt`'s explicit `fmt` argument). -/
 def FCtx.floatFmtTerm (fc : FCtx) (tid : TyId) : String :=
   match fc.tyOfId tid with
-  | .float n => match n with
-    | 16 => ".f16" | 32 => ".f32" | 64 => ".f64" | 80 => ".f80" | 128 => ".f128"
-    | _ => ".f64" -- unreachable: Check.lean restricts `n`
+  | .float n => floatFmtCtor n
   | _ => ".f64" -- unreachable: only called on a float-typed instruction result
 
 def FCtx.targetTy (fc : FCtx) (target : InstId) : Ty :=
@@ -1612,8 +1610,8 @@ def voidValue : String := "()"
 (`checkUndefOperands`) and resolves to a `placeholder`, except under `undefFill`: the value of a
 store or global whose undefined parts are written separately (`undefParts`), or that no read observes
 (`deadUndefStores`), where `undefined` is filler (`0`, `false`, `default`), and an `undefined`
-single/many-item pointer operand under `--allocator-model translated`: a pointer without an
-address (`Zig.undefPtr`). An `undefined` call argument is `callArg`'s. -/
+single/many-item pointer operand: a pointer without an address (`Zig.undefPtr`). An `undefined`
+call argument is `callArg`'s. -/
 partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Val)
     (undefFill : Bool := false) : String :=
   let resolve (v : Val) := fc.resolveVal env v undefFill
@@ -1635,10 +1633,7 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
     | .int _ b, true => s!"(0#{b})"
     | .bool, true => "false"
     | _, true => "default"
-    -- Admitted only under `--allocator-model translated` (`checkUndefOperands`).
-    | .ptr "one" .., false | .ptr "many" .., false =>
-      if fc.allocatorModel == .translated then s!"(← {fc.callMName} Zig.undefPtr)"
-      else placeholder "an `undefined` operand"
+    | .ptr "one" .., false | .ptr "many" .., false => s!"(← {fc.callMName} Zig.undefPtr)"
     | _, false => placeholder "an `undefined` operand"
   | .func name .. => (fc.funcNames.find? (·.1 == name)).map (·.2) |>.getD name
   | .optNull _ => "none"
@@ -1692,17 +1687,17 @@ partial def FCtx.resolveVal (fc : FCtx) (env : Array (InstId × String)) (v : Va
     else s!"(⟨some {fc.globalIds[g]!}, {off}⟩ : Zig.Ptr)"
   | .ptrNull _ => "Zig.Ptr.null"
   | .ptrOther .. => placeholder "a pointer constant without a global"
-  -- `--allocator-model translated` only (`admitIntPtr`): no block, every access `.illegal`.
+  -- An admitted one (`admitIntPtr`): no block, every access `.illegal`.
   | .ptrInt _ addr => s!"(⟨none, {addr}⟩ : Zig.Ptr)"
   | .sliceConst _ p len => s!"(⟨{resolve p}, {resolve len}⟩ : {sliceTyName fc.ptrBits})"
 
 /-- The binds `resolveVal` writes for `v` (`Rhs.nested`): one per `undefined` single/many-item
-pointer in it under `--allocator-model translated` (`Zig.undefPtr`). -/
+pointer in it (`Zig.undefPtr`). -/
 partial def FCtx.undefPtrBinds (fc : FCtx) (v : Val) : Nat :=
   match v with
   | .undef tid =>
     match fc.tyOfId tid with
-    | .ptr "one" .. | .ptr "many" .. => if fc.allocatorModel == .translated then 1 else 0
+    | .ptr "one" .. | .ptr "many" .. => 1
     | _ => 0
   | .agg _ elems => elems.foldl (· + fc.undefPtrBinds ·) 0
   | .optSome _ v | .errUnionOk _ v | .unionVal _ _ v => fc.undefPtrBinds v
@@ -1943,10 +1938,17 @@ def FCtx.bytePlace? (fc : FCtx) (v : Val) : Option (String × Nat) :=
 
 def FCtx.isBytePlace (fc : FCtx) (v : Val) : Bool := (fc.bytePlace? v).isSome
 
-/-- The Lean type of the value of `id`: `Zig.Bytes T` for a raw instruction. -/
+/-- The Lean type of a value of type `tid`: `Zig.Bytes T` if it is carried as its bytes (`raw`). -/
+def FCtx.valueLeanTy (fc : FCtx) (tid : TyId) (raw : Bool) : String :=
+  if raw then s!"Zig.Bytes ({fc.emitTyOf tid})" else fc.emitTyOf tid
+
+/-- The Lean type of the value of `id`. -/
 def FCtx.instLeanTy (fc : FCtx) (id : InstId) : String :=
-  let t := fc.emitTyOf (fc.instTyId id)
-  if fc.rawInsts.contains id then s!"Zig.Bytes ({t})" else t
+  fc.valueLeanTy (fc.instTyId id) (fc.raw.insts.contains id)
+
+/-- The Lean type of parameter `k`, of type `tid`. -/
+def FCtx.paramLeanTy (fc : FCtx) (k : Nat) (tid : TyId) : String :=
+  fc.valueLeanTy tid (fc.raw.params.contains k)
 
 /-- The body monad: `Zig.M` (pure) or `Zig.MM` (uses memory). -/
 def FCtx.monad (fc : FCtx) : String :=
@@ -2355,41 +2357,140 @@ def FCtx.loadMem (fc : FCtx) (ptr : Val) (p : String) : String :=
       fc.pointeeStorageExpr ptr s!"Zig.load ({fc.pointeeTy ptr}) {align} {p}"
   | none => s!"Zig.load ({fc.pointeeTy ptr}) {fc.ptrAlign ptr} {p}"
 
-/-- A use of the instruction `x` that takes its value as `Zig.Bytes T`: a `struct_field_val` of a
-non-`packed` struct (`Zig.Bytes.get` decodes only the field), a store to memory (`Zig.storeBytes`)
-or to a byte local (`Zig.Bytes.copy`) of the same type, a `ret` of a function that can return
-`Zig.Bytes T` (`canRet`), and `dbg`. -/
-def FCtx.rawUseOk (fc : FCtx) (canRet : Bool) (x : InstId) (u : Inst) : Bool :=
-  let xty := fc.instTyId x
-  match u.op with
-  | .structFieldVal (.inst y) k => y == x && (structFieldOffset? fc.types fc.layouts xty k).isSome
-  | .store p (.inst y) =>
-    y == x && p != .inst x &&
-      (fc.isBytePlace p || (fc.isMemPtr p && ((fc.valTyId? p).map fc.hostSize).getD 0 == 0)) &&
-      ((fc.valTyId? p).bind (ptrChild fc.types)).any (fun c => fc.tyOfId c == fc.tyOfId xty)
-  | .ret (.inst y) => canRet && y == x
-  | .dbg .. => true
+/-- The value of `v` is `Zig.Bytes T`, the bytes of a value that can have undefined parts. -/
+def FCtx.isRaw (fc : FCtx) (v : Val) : Bool :=
+  match v with
+  | .inst x => fc.raw.insts.contains x
   | _ => false
 
-/-- The instructions whose value is `Zig.Bytes T`, not decoded: a load of a whole byte local and a
-call of a function in `rawFuncs`, if each of their uses is a `rawUseOk`. `canRet`: this function
-can return `Zig.Bytes T` (`rawFunctions`). -/
-def FCtx.computeRawInsts (fc : FCtx) (canRet : Bool) : Array InstId :=
-  fc.allInsts.filterMap fun i =>
-    let candidate := match i.op with
-      | .load (.inst a) => fc.byteLocals.contains a
-      | .call (.func name ..) _ => fc.rawFuncs.contains name
-      | _ => false
-    if candidate && fc.allInsts.all (fun u =>
-        !(placeOperands u.op).contains (.inst i.id) || fc.rawUseOk canRet i.id u)
-    then some i.id else none
+/-- The value `v` of type `tid` as its bytes (`Zig.Bytes T`): those that `v` is carried as, or the
+encoding of `v` with each `undefined` part undefined (`undefPartBytes?`) and the bytes of each
+operand carried as bytes copied to its place (`madeParts?`: `v` can be an optional, error union,
+union or aggregate that an instruction makes of its operands, `Op.madeValue?`). -/
+def FCtx.rawBytes (fc : FCtx) (env : Array (InstId × String)) (tid : TyId) (v : Val) : String :=
+  if fc.isRaw v then fc.resolveVal env v else
+  let raw := ((madeParts? fc.types fc.layouts fc.errBits v).getD #[]).filter (fc.isRaw <| .inst ·.1)
+  -- Filler in the undefined parts and the places of the operands carried as bytes.
+  let fill (e : Val) : Val := if fc.isRaw e then .undef ((fc.valTyId? e).getD tid) else e
+  let filled := match v with
+    | .optSome t e => .optSome t (fill e)
+    | .errUnionOk t e => .errUnionOk t (fill e)
+    | .unionVal t k e => .unionVal t k (fill e)
+    | .agg t elems => .agg t (elems.map fill)
+    | v => v
+  let enc := s!"(Zig.Enc.encode ({fc.resolveVal env filled (undefFill := true)} : {fc.emitTyOf tid}))"
+  match fc.undefPartBytes? tid v ((fc.nanConstBytes? v enc).getD enc) with
+  | none => placeholder "a value with an undefined part of an unknown place"
+  | some bytes => fc.storageExpr tid <| raw.foldl (init := bytes) fun acc (x, t, off) =>
+    s!"(Zig.Bytes.copy (β := {fc.emitTyOf t}) {acc} {off} {fc.resolveVal env (.inst x)})"
+
+/-- The value of `inst` that `term`, a `Zig.Result` of its bytes, gives: the bytes, or the value
+decoded from them. -/
+def FCtx.rawPart (fc : FCtx) (inst : Inst) (term : String) : Rhs :=
+  if fc.raw.insts.contains inst.id then .act (fc.liftR term)
+  else .act (fc.liftR (fc.storageExpr inst.ty
+    s!"{term} >>= fun bs => Zig.Bytes.get ({fc.emitTyOf inst.ty}) bs 0"))
+
+/-- The declared error set of the error set type `tid`, an `Option Zig.ErrorDomain` term. -/
+def FCtx.errorDomain (fc : FCtx) (tid : TyId) : String :=
+  match fc.tyOfId tid with
+  | .errorSet (some names) => s!"(some {emitErrorDomain names})"
+  | _ => "none"
+
+/-- The optional `a`, carried as its bytes, as a `Zig.Result` of an `Option` of its payload's
+bytes. -/
+def FCtx.rawOption (fc : FCtx) (env : Array (InstId × String)) (a : Val) : String :=
+  match (fc.valTyId? a).bind (flaggedOptional? fc.types fc.layouts) with
+  | some c => s!"Zig.Bytes.option (α := {fc.emitTyOf c}) {fc.sizeOf c} {fc.resolveVal env a}"
+  | none => placeholder "an optional without a flag carried as bytes"
+
+/-- The error union `a`, carried as its bytes, as a `Zig.Result` of an `Except` of its payload's
+bytes. -/
+def FCtx.rawErrUnion (fc : FCtx) (env : Array (InstId × String)) (a : Val) : String :=
+  match fc.valTy a, (fc.valTyId? a).bind (errUnionPart? fc.types fc.layouts fc.errBits) with
+  | .errorUnion set _, some (c, size, align, _, _) =>
+    s!"Zig.Bytes.errUnion (α := {fc.emitTyOf c}) {fc.errBits} {fc.errorDomain set} {size} {align} \
+      {fc.resolveVal env a}"
+  | _, _ => placeholder "an error-union op on another type carried as bytes"
+
+/-- The tag of the variant `k` of the tagged union `tid` as a term, with the tag's type and the byte
+offsets of the tag and the payload. -/
+def FCtx.unionVariant? (fc : FCtx) (tid : TyId) (k : Nat) : Option (String × TyId × Nat × Nat) := do
+  let .union _ _ (some tag) fields := fc.tyOfId tid | none
+  let .enum _ _ _ members := fc.tyOfId tag | none
+  let (name, _) ← fields[k]?
+  let (_, value) ← members.find? (·.1 == name)
+  let (to, po) ← unionOffsets fc.types fc.layouts tag (fields.map (·.2)) fc.errBits
+  some (fc.resolveVal #[] (.enumTag tag value), tag, to, po)
+
+/-- Field `k` of the struct, tuple or union `s`, carried as its bytes, as a `Zig.Result` of the
+field's bytes. A tagged union's variant must be the active one. -/
+def FCtx.rawField (fc : FCtx) (env : Array (InstId × String)) (s : Val) (k : Nat) : String :=
+  let sty := (fc.valTyId? s).getD fc.types.size
+  match fieldPart? fc.types fc.layouts fc.errBits sty k with
+  | none => placeholder "a field without a known place"
+  | some (t, off) =>
+    let bs := fc.resolveVal env s
+    match fc.unionVariant? sty k with
+    | some (tag, tagTy, to, _) => fc.storageExpr tagTy
+      s!"Zig.Bytes.variant ({fc.emitTyOf t}) {bs} {tag} {to} {off} {fc.sizeOf t}"
+    | none => s!"pure (Zig.Bytes.part ({fc.emitTyOf t}) {bs} {off} {fc.sizeOf t})"
+
+/-- How a copy of a value of type `tid` copies its bytes from memory (`Zig.Bytes.Copy`): part by
+part, so that an undefined part stays undefined and every other one is the value read. -/
+partial def FCtx.copyTerm (fc : FCtx) (tid : TyId) : String :=
+  let leaf := s!"({fc.storageExpr tid s!"Zig.Bytes.Copy.leaf ({fc.emitTyOf tid})"})"
+  let part := fc.copyTerm
+  let fields (parts : Array (TyId × Nat)) : String :=
+    let parts := parts.map fun (t, off) => s!"({off}, {fc.sizeOf t}, {part t})"
+    s!"(Zig.Bytes.Copy.fields {fc.sizeOf tid} [{", ".intercalate parts.toList}])"
+  match fc.tyOfId tid with
+  | .array .. => match itemPart? fc.types fc.layouts tid with
+    | some (c, n, size) => s!"(Zig.Bytes.Copy.items {n} {size} {part c})"
+    | none => leaf
+  | .struct _ _ fs => ((aggParts? fc.types fc.layouts tid fs.size).map fields).getD leaf
+  | .tuple fs => ((aggParts? fc.types fc.layouts tid fs.size).map fields).getD leaf
+  | .optional _ => match flaggedOptional? fc.types fc.layouts tid with
+    | some c => s!"(Zig.Bytes.Copy.option {fc.sizeOf tid} {fc.sizeOf c} {part c})"
+    | none => leaf
+  | .errorUnion set _ => match errUnionPart? fc.types fc.layouts fc.errBits tid with
+    | some (c, size, align, _, _) => s!"(Zig.Bytes.Copy.errUnion {fc.errBits} {fc.errorDomain set} \
+        {fc.sizeOf tid} {size} {align} {part c})"
+    | none => leaf
+  | .union _ _ (some tag) fs =>
+    let variants := fs.zipIdx.filterMap fun ((_, t), k) => (fc.unionVariant? tid k).map (t, ·)
+    match variants[0]? with
+    | some (_, _, _, to, po) =>
+      -- A tag without a variant has no payload; a `noreturn` payload has no value.
+      let arms := variants.foldr (init := "(0, Zig.Bytes.Copy.fields 0 [])") fun (t, name, _) rest =>
+        s!"if t = {name} then ({if uninhabitedTy fc.types t then 0 else fc.sizeOf t}, \
+          {if uninhabitedTy fc.types t then "fun _ _ => throw .illegal" else part t}) else {rest}"
+      s!"({fc.storageExpr tag s!"Zig.Bytes.Copy.tagged ({fc.emitTyOf tag}) {fc.sizeOf tid} {to} {po} \
+        fun t => {arms}"})"
+    | none => leaf
+  | _ => leaf
+
+/-- The value of type `tid` at the pointer `ptr`, not decoded: the bytes of a byte local, or a copy
+of the bytes in memory (`Zig.loadCopy`), an action (`true`). Each has one bind. -/
+def FCtx.loadRaw (fc : FCtx) (env : Array (InstId × String)) (ptr : Val) (tid : TyId) :
+    String × Bool :=
+  match fc.bytePlace? ptr with
+  | some (field, off) =>
+    if fc.bytePlaces.any fun (p, root, _) => p == root && ptr.isInst p then
+      (s!"(← get).{field}", false)
+    else (s!"(Zig.Bytes.part ({fc.emitTyOf tid}) (← get).{field} {off} {fc.sizeOf tid})", false)
+  | none => (s!"{fc.callMName} (Zig.loadCopy ({fc.emitTyOf tid}) {fc.sizeOf tid} {fc.ptrAlign ptr} \
+      {fc.resolveVal env ptr} {fc.copyTerm tid})", true)
 
 /-- A call argument. A pure callee gets the items of a `[]const T` argument (`Zig.readSlice`).
-An `undefined` argument that no callee reads (`Check.lean`'s `undefArgIssues`) is
+Parameter `param` (`(callee, index)`) of type `Zig.Bytes T` gets the bytes (`rawBytes`). Another
+argument with undefined parts, which no callee reads (`Check.lean`'s `undefArgIssues`), is
 `Zig.undefArg`, of whatever type the callee's parameter has. -/
-def FCtx.callArg (fc : FCtx) (env : Array (InstId × String)) (memCallee : Bool) (a : Val) :
-    String × Nat :=
-  if a.hasUndefExcept (admitsUndefPtr fc.allocatorModel fc.types) then ("Zig.undefArg", 0)
+def FCtx.callArg (fc : FCtx) (env : Array (InstId × String)) (memCallee : Bool) (a : Val)
+    (param : Option (String × Nat) := none) : String × Nat :=
+  if param.any fc.raw.args.contains then (fc.rawBytes env ((fc.valTyId? a).getD 0) a, 0)
+  else if fc.isRaw a || a.hasUndefExcept (admitsUndefPtr fc.types) then
+    ("Zig.undefArg", 0)
   else if fc.mem && !memCallee && fc.isSlice a then
     let item := emitTy (ptrBits := fc.ptrBits) fc.structNames fc.types (fc.tyOfId (fc.itemTyId a))
     (s!"(← {fc.callMName} ({fc.storageExpr (fc.itemTyId a) s!"{fc.widthFn "Zig.readSlice" "Zig.readSliceOf"} ({item}) {fc.itemAlign a} {fc.resolveVal env a}"}))",
@@ -2444,38 +2545,9 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   | .futex3 => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {bits 1} {arg 2}{abi})"
   | .futexWakeRaw => s!"Zig.callC (Zig.Os.Linux.futex_3arg {arg 0} {arg 1} {arg 2}{abi})"
   | .ulockWake => s!"Zig.callC (Zig.Os.Darwin.__ulock_wake {bits 0} {arg 1} {arg 2})"
-
-/-- A call to the allocator model (`ZigLean/Mem/Alloc.lean`), a `Zig.MemM` term. `ret`: the
-call's result type. `args[0]` is the allocator. -/
-def FCtx.allocCall (fc : FCtx) (env : Array (InstId × String)) (fn : AllocFn) (args : Array Val)
-    (ret : TyId) : String :=
-  let rv := fc.resolveVal env
-  -- The pointer or slice in the result (`E!*T`, `E![]T`, `?[]T`).
-  let p := match fc.tyOfId ret with | .errorUnion _ p | .optional p => p | _ => ret
-  let size := fc.sizeOf ((ptrChild fc.types p).getD 0)
-  let align := (fc.layouts[p]?.bind (·.ptrAlign)).getD 1
-  -- The size of what the pointer or slice argument `args[1]` points to.
-  let arg (i : Nat) : Val := args[i]?.getD .void
-  let argSize := fc.sizeOf (((fc.valTyId? (arg 1)).bind (ptrChild fc.types)).getD 0)
-  let a := rv (arg 0)
-  match fn with
-  -- `Check.lean` admits only create, alloc, alignedAlloc, destroy and free for a 32-bit profile.
-  | .create =>
-    if fc.ptrBits == 64 then s!"Zig.Allocator.create {a} {size} {align}"
-    else s!"Zig.Allocator.createOf {fc.ptrWidthTerm} {a} {size} {align}"
-  | .alloc | .alignedAlloc =>
-    if fc.ptrBits == 64 then s!"Zig.Allocator.alloc {a} {size} {align} {rv (arg 1)}"
-    else s!"Zig.Allocator.allocOf {fc.ptrWidthTerm} {a} {size} {align} {rv (arg 1)}"
-  | .allocSentinel =>
-    let sentinel := (fc.layouts[p]?.bind (·.sentinelByte)).getD 0
-    s!"Zig.Allocator.allocSentinel {a} {rv (arg 1)} ({sentinel}#8)"
-  | .dupe => s!"Zig.Allocator.dupe {a} {size} {align} {fc.ptrAlign (arg 1)} {rv (arg 1)}"
-  | .destroy => s!"Zig.Allocator.destroy {a} {argSize} {rv (arg 1)}"
-  | .free =>
-    let sentinel := (fc.valTyId? (arg 1)).any fc.tySentinel
-    s!"Zig.Allocator.{if sentinel then "freeSentinel" else fc.widthFn "free" "freeOf"} {a} {argSize} {rv (arg 1)}"
-  | .remap => s!"Zig.Allocator.remap {a} {argSize} {rv (arg 1)} {rv (arg 2)}"
-  | .realloc => s!"Zig.Allocator.realloc {a} {rv (arg 1)} {rv (arg 2)}"
+  | .unfairLock => s!"Zig.callC (Zig.Os.Darwin.os_unfair_lock_lock {arg 0})"
+  | .unfairUnlock => s!"Zig.callC (Zig.Os.Darwin.os_unfair_lock_unlock {arg 0})"
+  | .unfairTryLock => s!"Zig.callC (Zig.Os.Darwin.os_unfair_lock_trylock {arg 0})"
 
 /-- The `Tgt` constructor of the `Io.async` task of the worker with generated name `worker`. -/
 def futureCtorName (worker : String) : String := mangleField s!"{plainName worker}_future"
@@ -2506,10 +2578,6 @@ def FCtx.lowerThreadCall (fc : FCtx) (env : Array (InstId × String)) (fn : Thre
   | .futexWait => EmittedCode.literal s!"{fc.atomicFn "futexWaitCancelableC"} {String.intercalate " " (args.toList.map rv)}"
   | .futexWaitU => EmittedCode.literal s!"{fc.atomicFn "futexWaitC"} {String.intercalate " " (args.toList.map rv)}"
   | .futexWake => EmittedCode.literal s!"Zig.futexWakeC {String.intercalate " " (args.toList.map rv)}"
-  -- `DarwinImpl.lock(self)`: `self` points to the `os_unfair_lock` (its only field).
-  | .osLock => EmittedCode.literal s!"Zig.osUnfairLockC {rv (args[0]?.getD .void)}"
-  | .osUnlock => EmittedCode.literal s!"Zig.osUnfairUnlockC {rv (args[0]?.getD .void)}"
-  | .osTryLock => EmittedCode.literal s!"Zig.osUnfairTryLockC {rv (args[0]?.getD .void)}"
   -- `Io.Group.async(g, io, args)`: the task is `callee`'s `spawnFn`, its target `Tgt.<worker>_task`
   -- (`emitTgtWithStorage`). `async` is an oracle choice under every policy (a thread, the caller,
   -- deferred), so it always gets the task's caller execution; `concurrent` gets a thread unless the
@@ -2648,20 +2716,22 @@ def repTargets (allInsts : Array Inst) : Array InstId :=
 
 def emitExitInductive (structNames : Array (String × String)) (types : Array Ty)
     (exitName : String) (retTy : TyId) (blTys : Array (InstId × TyId)) (brT repT : Array InstId)
-    (mem : Bool) (dispatches : Array (InstId × Ty) := #[]) (rawRet : Bool := false)
+    (mem : Bool) (dispatches : Array (InstId × Ty) := #[]) (raw : RawValues := {})
     (ptrBits : Nat := 64) : String :=
   let emitTy (structNames : Array (String × String)) (types : Array Ty) (ty : Ty) (pureSlice : Bool) :=
     emitTy structNames types ty pureSlice ptrBits
+  let valueTy (ty : Ty) (raw : Bool) : String :=
+    let t := emitTy structNames types ty (pureSlice := !mem)
+    if raw then s!"Zig.Bytes ({t})" else t
   let retLine := match types[retTy]! with
     | .void => "  | ret"
     | rt =>
-      let t := emitTy structNames types rt (pureSlice := !mem)
-      s!"  | ret (v : {if rawRet then s!"Zig.Bytes ({t})" else t})"
+      s!"  | ret (v : {valueTy rt raw.ret})"
   let brLines := (brT.map fun k =>
     let kty := (blTys.find? (·.1 == k)).map (fun (_, t) => types[t]!) |>.getD .void
     match kty with
     | .void => s!"  | br{k}"
-    | t => s!"  | br{k} (v : {emitTy structNames types t (pureSlice := !mem)})").toList
+    | t => s!"  | br{k} (v : {valueTy t (raw.insts.contains k)})").toList
   let repLines := (repT.map fun k => s!"  | rep{k}").toList
   String.intercalate "\n" ([s!"inductive {exitName} where", retLine] ++ brLines ++ repLines ++
     (dispatches.map fun (id, ty) => s!"  | dispatch{id} (v : {emitTy structNames types ty (pureSlice := !mem)})").toList)
@@ -2719,6 +2789,8 @@ def FCtx.directVals (fc : FCtx) (op : Op) : Array Val :=
   | .floatConv a => #[a]
   | .floatFromInt a => #[a]
   | .intFromFloat _ a => #[a]
+  | .fastBin _ a b => #[a, b]
+  | .fastUn _ a => #[a]
   | .isNull a => #[a]
   | .isNonNull a => #[a]
   | .optPayload a => #[a]
@@ -3132,16 +3204,25 @@ def FCtx.convertedCall (fc : FCtx) (env : Array (InstId × String)) (callee lean
     (args : Array Val) (abi : Option AbiCall) : String × (String → String) × Nat :=
   let memCallee := fc.memFuncs.contains callee
   let xs := args.zipIdx.map fun (a, k) =>
-    let (x, nested) := fc.callArg env memCallee a
+    let (x, nested) := fc.callArg env memCallee a (some (callee, k))
     match abi.bind (·.param? k) with
     | some c => (s!"(← {fc.callMName} ({abiConvExpr c x}))", nested + 1)
     | none => (x, nested)
   let finish (expr : String) := match abi.bind (·.ret) with
     | some c =>
-      if fc.rawFuncs.contains callee then placeholder "a C-ABI conversion of a raw result"
+      if fc.raw.callees.contains callee then placeholder "a C-ABI conversion of a raw result"
       else s!"({expr} >>= fun r => {fc.callMName} ({abiConvExpr c "r"}))"
     | none => expr
   (s!"{lean} {String.intercalate " " (xs.map (·.1)).toList}", finish, xs.foldl (· + ·.2) 0)
+
+/-- The result of `call`, which the function `callee` (`none`: other code) returns, as the value of
+`inst`: its bytes (`Func.raw`), or the value decoded from them. With the binds nested in it. -/
+def FCtx.callResult (fc : FCtx) (inst : Inst) (callee : Option String) (call : String) : String × Nat :=
+  let ty := fc.emitTyOf inst.ty
+  match callee.any fc.raw.callees.contains, fc.raw.insts.contains inst.id with
+  | true, false => (fc.storageExpr inst.ty s!"Zig.Bytes.get ({ty}) (← {call}) 0", 1)
+  | false, true => (fc.storageExpr inst.ty s!"(Functor.map (β := Zig.Bytes ({ty})) Zig.Enc.encode ({call}))", 0)
+  | _, _ => (call, 0)
 
 /-- Select a call's actual lowering once, using the original canonical identity for model and
 panic classification. Only arms that name executable declarations contribute graph edges. Its
@@ -3156,10 +3237,8 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
     call <| EmittedCode.literal <| match panicErrorFor? source with
       | some ctor => fc.throwAt inst.id ctor
       | none => placeholder s!"unchecked noreturn callee {source}"
-  else if let some fn := osFn? source fc.allocatorModel then
+  else if let some fn := osFn? source then
     call (EmittedCode.literal (fc.osCall env fn args)) (fc.operandBinds args)
-  else if let some fn := allocFn? source fc.allocatorModel then
-    call (EmittedCode.literal s!"{fc.sharedMName} ({fc.allocCall env fn args inst.ty})") (fc.operandBinds args)
   else if let some fn := threadFn? source fc.ioModel then
     call (fc.lowerThreadCall env fn callee args inst.ty) (fc.operandBinds args)
   else if callee.isIndirectCallee then
@@ -3178,14 +3257,16 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       let lean := (fc.funcNames.find? (·.1 == name)).map (·.2) |>.getD name
       let (term, finish, nested) :=
         fc.convertedCall env name lean args (AbiCall.of? fc.abiCalls name (some tn))
-      let call := finish (fc.callOf name term (fc.memFuncs.contains name))
+      let (call, decode) := fc.callResult inst name (finish (fc.callOf name term (fc.memFuncs.contains name)))
       { EmittedCode.withRefs
-          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {branch call nested} else " #[.function name] with
-        weight := nested }
+          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {branch call (nested + decode)} else "
+          #[.function name] with
+        weight := nested + decode }
     let (last, nested) := match fc.openFnTys.idxOf? tn with
       | some i =>
         let (argsStr, nested) := fc.callArgs env true args
-        (branch s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))" nested, nested)
+        let (call, _) := fc.callResult inst none s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))"
+        (branch call nested, nested)
       | none => ("throw .illegal", 0)
     call (EmittedCode.combine s!"({String.join (arms.toList.map (·.code))}{last})" arms)
       (arms.foldl (· + ·.weight) nested)
@@ -3196,11 +3277,8 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
     let expr := match callee with
       | .func name .. => fc.callOf name term memCallee
       | _ => fc.liftR term
-    let raw := fc.rawFuncs.contains source && !fc.rawInsts.contains inst.id
-    let expr := if raw then
-      fc.storageExpr inst.ty s!"Zig.Bytes.get ({fc.emitTyOf inst.ty}) (← {expr}) 0"
-      else expr
-    let nested := nested + if raw then 1 else 0
+    let (expr, decode) := fc.callResult inst source expr
+    let nested := nested + decode
     let expr := finish expr
     match callee with
     | .func name .. => call (EmittedCode.withRefs expr #[.function name]) nested
@@ -3209,12 +3287,63 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
 /-- A call (`FCtx.lowerCall`) as the right side of a bind: its binds past the call's own. -/
 def EmittedCode.callRhs (call : EmittedCode) : Rhs := .act call.code (call.weight - 1)
 
+/-- A flagged float operation, on scalars or lane by lane (`ZigLean/Float/FastOps.lean`). -/
+def FCtx.fastBinExpr (fc : FCtx) (op : FastBin) (a b : Val) (ra rb : String) : Rhs :=
+  let vec := fc.valTy a matches .vector ..
+  let result (f : String) : Rhs := .act (if vec then s!"Zig.Vec.map2M {f} {ra} {rb}" else s!"{f} {ra} {rb}")
+  let mem (f : String) : Rhs := .act <|
+    if vec then s!"{fc.callMName} (Zig.Vec.mapM (fun x => {f} x.1 x.2) (Zig.Vec.map2 Prod.mk {ra} {rb}))"
+    else s!"{fc.callMName} ({f} {ra} {rb})"
+  match op with
+  | .arith .add => result "Zig.Float.fastAdd"
+  | .arith .sub => result "Zig.Float.fastSub"
+  | .arith .mul => result "Zig.Float.fastMul"
+  | .quot => result "Zig.Float.fastDiv"
+  | .div .divTrunc => mem "Zig.Float.fastDivTrunc"
+  | .div .divFloor => mem "Zig.Float.fastDivFloor"
+  | .div .divCeil => mem "Zig.Float.fastDivCeil"
+  | .div .divExact => mem "Zig.Float.fastDivExact"
+  | .div .rem => mem "Zig.Float.fastRem"
+  | .div .mod => mem "Zig.Float.fastMod"
+  | .cmp op =>
+    let f := match op with
+      | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge" | .eq => "eq" | .ne => "ne"
+    mem s!"Zig.Float.fastCmp Zig.Float.{f}"
+
+/-- `FCtx.fastBinExpr` for one operand; `ty` is the type of the result. -/
+def FCtx.fastUnExpr (fc : FCtx) (op : FastUn) (a : Val) (ty : TyId) (ra : String) : Rhs :=
+  let vec := fc.valTy a matches .vector ..
+  let apply (f : String) : String := if vec then s!"Zig.Vec.mapM ({f}) {ra}" else s!"{f} {ra}"
+  let mem (f : String) : Rhs := .act s!"{fc.callMName} ({apply f})"
+  let lanes := s!"{ra}.lanes[0]! {ra}.lanes.toList.tail"
+  match op with
+  | .neg => .act (apply "Zig.Float.fastNeg")
+  | .reduce .add => .act s!"Zig.Float.fastReduceAdd {lanes}"
+  | .reduce .mul => .act s!"Zig.Float.fastReduceMul {lanes}"
+  | .reduce .min => .act s!"{fc.callMName} (Zig.Float.fastReduceMin {lanes})"
+  | .reduce .max => .act s!"{fc.callMName} (Zig.Float.fastReduceMax {lanes})"
+  | .reduce .and | .reduce .or | .reduce .xor => .act (placeholder "bitwise @reduce of a float vector")
+  | .toInt safe =>
+    let int := match fc.tyOfId ty with | .vector _ c => c | _ => ty
+    mem s!"Zig.Float.fastToInt{if safe then "Safe" else ""} {fc.tySigned int} {fc.tyBits int}"
+  | .leaf => .val (if vec then s!"(Zig.Vec.map Zig.FExpr.leaf {ra})" else s!"(Zig.FExpr.leaf {ra})")
+  | .observe => mem "Zig.Float.fastObserve"
+
 /-- A straight-line (non-terminator, non-`block`/`loop`) instruction on scalars: at most one
 output line. `emitSimple` lifts it to vectors; `emitScalarGuarded` adds the aarch64 `f80`
 guard. -/
 def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     Array (InstId × String) × Option Line :=
   let rv := fc.resolveVal env
+  let made? := if fc.raw.insts.contains inst.id then inst.op.madeValue? inst.ty else none
+  if let some made := made? then
+    -- An optional, error union, union or aggregate with undefined parts: its bytes. A sentinel
+    -- follows an array's items.
+    let made := match made with
+      | .agg t elems => .agg t (elems ++ fc.sentinelItem t)
+      | v => v
+    let (env, l) := bindVal fc env inst.id (fc.rawBytes env inst.ty made); (env, some l)
+  else
   match inst.op with
   | .arg index => (env.push (inst.id, s!"p{index}"), none)
   | .arith op mode a b =>
@@ -3706,21 +3835,29 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let safeStr := if safe then "true" else "false"
     let (env, l) := bindAct fc env inst.id s!"Zig.Float.toInt {sgn} {n} {safeStr} {rv a}"
     (env, some l)
+  | .fastBin op a b =>
+    let (env, l) := bindLet fc env inst.id (fc.fastBinExpr op a b (rv a) (rv b)); (env, some l)
+  | .fastUn op a =>
+    let (env, l) := bindLet fc env inst.id (fc.fastUnExpr op a inst.ty (rv a)); (env, some l)
   | .isNull a =>
-    let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (Zig.ptrIsNull {rv a})" else
+    let expr := if fc.isRaw a then Rhs.act (fc.liftR s!"(·.isNone) <$> {fc.rawOption env a}")
+      else if fc.isPtr a then .act s!"{fc.callMName} (Zig.ptrIsNull {rv a})" else
       match fc.addrOptOf? a with
       | some t => .act (fc.liftR s!"Zig.optPtrIsNull {optAddrTerm t (rv a)}")
       | none => .val s!"(({rv a}).isNone)"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .isNonNull a =>
-    let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (do pure (!(← Zig.ptrIsNull {rv a})))" (nested := 1)
+    let expr := if fc.isRaw a then Rhs.act (fc.liftR s!"(·.isSome) <$> {fc.rawOption env a}")
+      else if fc.isPtr a then .act s!"{fc.callMName} (do pure (!(← Zig.ptrIsNull {rv a})))" (nested := 1)
       else match fc.addrOptOf? a with
       | some t => .act (fc.liftR s!"Zig.optPtrIsSome {optAddrTerm t (rv a)}")
       | none => .val s!"(({rv a}).isSome)"
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .optPayload a =>
-    let expr := if fc.isPtr a then s!"{fc.callMName} (Zig.ptrRequireNonNull {rv a})" else s!"Zig.optPayload {rv a}"
-    let (env, l) := bindAct fc env inst.id expr; (env, some l)
+    let expr := if fc.isRaw a then fc.rawPart inst s!"{fc.rawOption env a} >>= Zig.optPayload"
+      else if fc.isPtr a then .act s!"{fc.callMName} (Zig.ptrRequireNonNull {rv a})"
+      else .act s!"Zig.optPayload {rv a}"
+    let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .wrapOptional a => let (env, l) := bindVal fc env inst.id s!"(some {rv a})"; (env, some l)
   | .isNullPtr isNull p =>
     -- `?*T`: the payload is the flag (null = address 0). `?noreturn`: no bytes, always null.
@@ -3782,12 +3919,21 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | .errorUnion _ child => fc.storageRhs child expr
       | _ => expr
     let (env, l) := bindLet fc env inst.id expr; (env, some l)
-  | .isErr a => let (env, l) := bindVal fc env inst.id s!"(Zig.isErr {rv a})"; (env, some l)
-  | .isNonErr a => let (env, l) := bindVal fc env inst.id s!"(Zig.isNonErr {rv a})"; (env, some l)
+  | .isErr a =>
+    let expr := if fc.isRaw a then Rhs.act (fc.liftR s!"Zig.isErr <$> {fc.rawErrUnion env a}")
+      else .val s!"(Zig.isErr {rv a})"
+    let (env, l) := bindLet fc env inst.id expr; (env, some l)
+  | .isNonErr a =>
+    let expr := if fc.isRaw a then Rhs.act (fc.liftR s!"Zig.isNonErr <$> {fc.rawErrUnion env a}")
+      else .val s!"(Zig.isNonErr {rv a})"
+    let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .errPayload a =>
-    let (env, l) := bindAct fc env inst.id (fc.liftR s!"Zig.unwrapPayload {rv a}"); (env, some l)
+    let expr := if fc.isRaw a then fc.rawPart inst s!"{fc.rawErrUnion env a} >>= Zig.unwrapPayload"
+      else .act (fc.liftR s!"Zig.unwrapPayload {rv a}")
+    let (env, l) := bindLet fc env inst.id expr; (env, some l)
   | .errCode a =>
-    let (env, l) := bindAct fc env inst.id (fc.liftR s!"Zig.unwrapErr {rv a}"); (env, some l)
+    let eu := if fc.isRaw a then s!"{fc.rawErrUnion env a} >>= Zig.unwrapErr" else s!"Zig.unwrapErr {rv a}"
+    let (env, l) := bindAct fc env inst.id (fc.liftR eu); (env, some l)
   | .wrapErrPayload a =>
     let ety := fc.emitTyOf inst.ty
     let (env, l) := bindVal fc env inst.id s!"((.ok {rv a}) : {ety})"; (env, some l)
@@ -3798,7 +3944,12 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindVal fc env inst.id s!"({fc.emitValTy a}.{fc.helperName (fc.valTy a) "isNamed"} {rv a})"
     (env, some l)
   | .unionTag a =>
-    let (env, l) := bindVal fc env inst.id s!"({fc.emitValTy a}.{fc.helperName (fc.valTy a) "tag"} {rv a})"
+    let expr := if !fc.isRaw a then Rhs.val s!"({fc.emitValTy a}.{fc.helperName (fc.valTy a) "tag"} {rv a})"
+      else match (fc.valTyId? a).bind (fc.unionVariant? · 0) with
+        | some (_, _, to, _) =>
+          .act (fc.liftR (fc.storageExpr inst.ty s!"Zig.Bytes.get ({fc.emitTyOf inst.ty}) {rv a} {to}"))
+        | none => .act (placeholder "union_tag of an untagged union")
+    let (env, l) := bindLet fc env inst.id expr
     (env, some l)
   | .unionInit idx a =>
     let expr := match fc.tyOfId inst.ty, fc.unionField? (fc.tyOfId inst.ty) idx with
@@ -3865,11 +4016,13 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     | some (u, f, _) => (env, some <| .unit inst.id (fc.modifyPlace ptr fun old => s!"({u}.{fc.helperName (fc.pointeeOf ptr) s!"setTag_{f}"} {old})"))
     | none => (env, some <| .unit inst.id (placeholder "set_union_tag with an unknown tag"))
   | .load ptr =>
-    if let some (field, off) := fc.bytePlace? ptr then
-      -- A byte local: a whole copy keeps its bytes, a typed read decodes only the bytes read.
-      if fc.rawInsts.contains inst.id then
-        let (env, l) := bindVal fc env inst.id s!"(← get).{field}" (nested := 1); (env, some l)
-      else if !fc.isReferenced inst.id then (env, none)
+    if fc.raw.insts.contains inst.id then
+      let (term, act) := fc.loadRaw env ptr inst.ty
+      let (env, l) := if act then bindAct fc env inst.id term else bindVal fc env inst.id term (nested := 1)
+      (env, some l)
+    else if let some (field, off) := fc.bytePlace? ptr then
+      -- A byte local: a typed read decodes only the bytes read.
+      if !fc.isReferenced inst.id then (env, none)
       else
         let child := ((fc.valTyId? ptr).bind (ptrChild fc.types)).getD 0
         let (env, l) := bindAct fc env inst.id
@@ -3895,7 +4048,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (place, binds) := fc.loadPlace ptr
       let (env, l) := bindVal fc env inst.id s!"({place})" binds; (env, some l)
   | .store ptr v =>
-    let isRaw := match v with | .inst x => fc.rawInsts.contains x | _ => false
+    let isRaw := fc.isRaw v
     if let some (field, off) := fc.bytePlace? ptr then
       let ty := fc.pointeeTy ptr
       let new := match v with
@@ -3911,7 +4064,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     else if fc.isMemPtr ptr then
       -- A lane pointer into an element-stride vector stores at its lane's cell (`accessAt`).
       let (ty, (p, align)) := (fc.pointeeTy ptr, fc.accessAt ptr (rv ptr))
-      -- A copy of a value with undefined parts: its bytes (`rawUseOk`).
+      -- A copy of a value with undefined parts: its bytes.
       if isRaw then (env, some <| .unit inst.id s!"Zig.storeBytes {p} {align} {rv v}") else
       let ptrTy? := fc.valTyId? ptr
       let hostAccess (name : String) : String × Nat :=
@@ -4038,6 +4191,13 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     (env, some l)
   | .arrayElemVal a i =>
     -- A vector's lanes are a `Vector` (`Zig.Vec.lanes`).
+    if fc.isRaw a then
+      let expr := match (fc.valTyId? a).bind (itemPart? fc.types fc.layouts) with
+        | some (_, n, size) => fc.rawPart inst
+          s!"Zig.Bytes.item ({fc.emitTyOf inst.ty}) {rv a} {n} {size} {rv i}"
+        | none => .act (placeholder "an item without a known place")
+      let (env, l) := bindLet fc env inst.id expr; (env, some l)
+    else
     let items := match fc.valTy a with | .vector .. => s!"{rv a}.lanes" | _ => rv a
     let (env, l) := bindAct fc env inst.id (fc.liftR s!"{fc.widthFn "Zig.vindex" "Zig.vindexOf"} {items} {rv i}"); (env, some l)
   | .slice p len =>
@@ -4156,18 +4316,14 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (env, l) := bindVal fc env inst.id s!"(decide (({rv a}).toNat ≤ errorTable.size))"
     (env, some l)
   | .structFieldVal s index =>
-    let rawField : Option (TyId × Nat) := match s with
-      | .inst x =>
-        if !fc.rawInsts.contains x then none else
-        match fc.valTy s, structFieldOffset? fc.types fc.layouts (fc.instTyId x) index with
-        | .struct _ _ fields, some off => (fields[index]?).map fun (_, t) => (t, off)
-        | _, _ => none
-      | _ => none
-    if let some (fty, off) := rawField then
-      -- A field of a value with undefined parts: decode only the field's bytes.
-      let (env, l) := bindAct fc env inst.id
-        (fc.storageExpr fty s!"Zig.Bytes.get ({fc.emitTyOf fty}) {rv s} {off}")
-      (env, some l)
+    if fc.isRaw s then
+      let expr := match structFieldOffset? fc.types fc.layouts ((fc.valTyId? s).getD 0) index with
+        -- A field of a struct with undefined parts: decode only the field's bytes.
+        | some off => if fc.raw.insts.contains inst.id then Rhs.val
+              s!"(Zig.Bytes.part ({fc.emitTyOf inst.ty}) {rv s} {off} {fc.sizeOf inst.ty})"
+            else .act (fc.storageExpr inst.ty s!"Zig.Bytes.get ({fc.emitTyOf inst.ty}) {rv s} {off}")
+        | none => fc.rawPart inst (fc.rawField env s index)
+      let (env, l) := bindLet fc env inst.id expr; (env, some l)
     else
     match fc.unionField? (fc.valTy s) index with
     | some (u, f, _) =>
@@ -4660,9 +4816,17 @@ partial def lowerStmts (fc : FCtx) (env : Array (InstId × String)) (insts : Lis
         let vname := if fc.isReferenced inst.id then s!"v{inst.id}" else s!"_v{inst.id}"
         let restEnv := env.push (inst.id, vname)
         let restStr := lowerRest fc restEnv inst rest
-        fc.fitNode 1
+        -- An error union carried as its bytes: its code decides, and the payload is decoded only
+        -- where it is not carried as bytes too.
+        let raw := fc.isRaw v
+        let scrutinee := if !raw then fc.resolveVal env v else
+          let eu := fc.rawErrUnion env v
+          let eu := if fc.raw.insts.contains inst.id then eu else
+            fc.storageExpr inst.ty s!"{eu} >>= Zig.Bytes.okValue ({fc.emitTyOf inst.ty})"
+          s!"← {fc.liftR eu}"
+        fc.fitNode (if raw then 2 else 1)
           #[⟨Cut.ofList errBody.toList, env, errStr, true⟩, ⟨Cut.ofList rest, restEnv, restStr, true⟩]
-          fun xs => s!"match {fc.resolveVal env v} with\n\
+          fun xs => s!"match {scrutinee} with\n\
             | .error _ => {doBlock xs[0]!}\n\
             | .ok {vname} => {doBlock xs[1]!}"
       | .tryPtr p errBody =>
@@ -4756,27 +4920,28 @@ partial def lowerTerminator (fc : FCtx) (env : Array (InstId × String)) (inst :
   | .br target v =>
     match fc.targetTy target with
     | .void => EmittedCode.literal s!"pure .br{target}"
-    | _ => EmittedCode.literal s!"pure (.br{target} {rv v})"
+    | _ =>
+      let value := if fc.raw.insts.contains target then fc.rawBytes env (fc.instTyId target) v else rv v
+      EmittedCode.literal s!"pure (.br{target} {value})"
   | .«repeat» target => EmittedCode.literal s!"pure .rep{target}"
   | .switchDispatch target v => EmittedCode.literal s!"pure (.dispatch{target} {rv v})"
   | .ret v =>
     match fc.tyOfId fc.retTy with
     | .void => EmittedCode.literal "pure .ret"
     | _ =>
-      -- A function that returns `Zig.Bytes T` returns the bytes of a value that has none
-      -- undefined.
-      let raw := match v with | .inst x => fc.rawInsts.contains x | _ => false
-      if fc.rawRet && !raw then
-        EmittedCode.literal s!"pure (.ret {fc.storageExpr fc.retTy s!"(Zig.Enc.encode ({rv v} : {fc.emitTyOf fc.retTy}))"})"
-      else EmittedCode.literal s!"pure (.ret {rv v})"
+      EmittedCode.literal s!"pure (.ret {if fc.raw.ret then fc.rawBytes env fc.retTy v else rv v})"
   | .retLoad ptr =>
     match fc.tyOfId fc.retTy with
     | .void => EmittedCode.literal "pure .ret"
     | _ =>
-      let (v, binds) := if fc.isMemPtr ptr then (s!"(← {fc.loadMem ptr (rv ptr)})", 1) else fc.loadPlace ptr
+      let raw := fc.raw.insts.contains inst.id
+      let (v, binds) := if raw then
+          let (term, act) := fc.loadRaw env ptr fc.retTy
+          (if act then s!"(← {term})" else term, 1)
+        else if fc.isMemPtr ptr then (s!"(← {fc.loadMem ptr (rv ptr)})", 1) else fc.loadPlace ptr
       let mark := fc.naMarkOf inst.id
       let (pre, v) := if mark.isEmpty then ("", v) else (s!"let r ← pure {v}\n{mark}\n", "r")
-      let code := if fc.rawRet then
+      let code := if fc.raw.ret && !raw then
         s!"{pre}pure (.ret {fc.storageExpr fc.retTy s!"(Zig.Enc.encode ({v} : {fc.emitTyOf fc.retTy}))"})"
       else s!"{pre}pure (.ret {v})"
       -- The value's binds, and the mark's.
@@ -4993,7 +5158,7 @@ def emitFunctionBody (fc : FCtx) (localsName exitName : String)
     (retTy : TyId) (body : Array Inst) (hasNonRetExit : Bool) (ownerCheck : Bool := false) : String :=
   (lowerFunctionBody fc localsName exitName retTy body hasNonRetExit ownerCheck).codeOnly
 
-/-- Whether a value of type `root` contains a `target` (`Ty.allocator`, `Ty.io`): the type itself,
+/-- Whether a value of type `root` contains a `target` (`Ty.io`): the type itself,
 or one reached through a pointer, array, vector, optional, error-union payload, struct, union or
 tuple field. -/
 def tyReaches (types : Array Ty) (target : Ty) (root : TyId) : Bool := Id.run do
@@ -5015,12 +5180,12 @@ def tyReaches (types : Array Ty) (target : Ty) (root : TyId) : Bool := Id.run do
     | none => pure ()
   return false
 
-/-- The caller obligations of `f`'s signature (W1; `docs/premises.md` ALC-09, IOM-01): the
-indices of the parameters that contain a `std.mem.Allocator` or a `std.Io`. The translation
-replaces whatever allocator or Io a caller passes by the single std model, so a theorem about
-`f` holds only for callers that pass one that behaves as that model. -/
+/-- The caller obligations of `f`'s signature (W1; `docs/premises.md` IOM-01): the indices of the
+parameters that contain a `std.Io`. The translation replaces whatever Io a caller passes by the
+single std model, so a theorem about `f` holds only for callers that pass one that behaves as that
+model. -/
 def interfacePremises (f : Func) : Array (String × Array Nat) :=
-  #[("ALC-09", Ty.allocator), ("IOM-01", Ty.io)].filterMap fun (premise, target) =>
+  #[("IOM-01", Ty.io)].filterMap fun (premise, target) =>
     let params := (Array.range f.params.size).filter fun i => tyReaches f.types target f.params[i]!
     if params.isEmpty then none else some (premise, params)
 
@@ -5035,8 +5200,8 @@ def interfacePremiseMarker (f : Func) : String :=
 def emitFunctionHeader (fc : FCtx) (leanName : String) (paramTys : Array TyId)
     (retTy : TyId) : String :=
   let paramsStr := String.intercalate " "
-    ((paramTys.mapIdx fun i pt => s!"(p{i} : {fc.emitTyOf pt})").toList)
-  let retStr := if fc.rawRet then s!"Zig.Bytes ({fc.emitTyOf retTy})" else fc.emitTyOf retTy
+    ((paramTys.mapIdx fun i pt => s!"(p{i} : {fc.paramLeanTy i pt})").toList)
+  let retStr := fc.valueLeanTy retTy fc.raw.ret
   let resultTy := if fc.conc then "Zig.ConcM Tgt" else if fc.mem then "Zig.MemM" else "Zig.Result"
   s!"def {leanName} {fc.extBinder}{paramsStr} : {resultTy} ({retStr}) := "
 
@@ -5063,7 +5228,7 @@ structure FuncParts where
 /-- The static context without block-emission membership, for global encoding. -/
 private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String)) (funcNames : Array (String × String))
     (memFuncs : Array String) (globalIds : Array Nat)
-    (concFuncs : Array String := #[]) (rawFuncs : Array String := #[]) : FCtx :=
+    (concFuncs : Array String := #[]) : FCtx :=
   let allInsts := f.allInsts
   let leanName := (funcNames.find? (·.1 == f.name)).map (·.2) |>.getD f.name
   -- `«at»` (a keyword) gives `atLocals`.
@@ -5076,22 +5241,20 @@ private def mkFCtxUnprepared (f : Func) (structNames : Array (String × String))
        retTy := f.ret, sourceName := f.name, fnName := leanName,
        localsName := localsStructName leanName,
       exitName := mangleField s!"{plain}Exit", dialect := f.dialect,
-      allocatorModel := f.allocatorModel, ioModel := f.ioModel, targetOs := f.targetOs, places := #[],
+      ioModel := f.ioModel, targetOs := f.targetOs, places := #[],
       mem := memFuncs.contains f.name, memFuncs, layouts := f.layouts,
       conc := concFuncs.contains f.name, concFuncs, openFnTys := f.openFnTys,
-      abiCalls := f.abiCalls, escaping := escapingAllocs f, globalIds, byteLocals := byteLocals f, rawFuncs,
-      rawRet := rawFuncs.contains f.name,
+      abiCalls := f.abiCalls, escaping := escapingAllocs f, globalIds, byteLocals := byteLocals f, raw := f.raw,
       exactFloatDivs := exactFloatDivs allInsts, sentinelChecked := sentinelCheckedSlices allInsts,
       bodies := bodyLists f.body }
-  let fc := { fc with places := fc.computePlaces, bytePlaces := fc.computeBytePlaces }
-  { fc with rawInsts := fc.computeRawInsts fc.rawRet }
+  { fc with places := fc.computePlaces, bytePlaces := fc.computeBytePlaces }
 
 /-- The static context of `f`, prepared for block emission. `globalIds`: the block of
  each global of `f.globals`. Bare contexts are also prepared by `emitStmts`. -/
 def mkFCtx (f : Func) (structNames : Array (String × String)) (funcNames : Array (String × String))
     (memFuncs : Array String) (globalIds : Array Nat)
-    (concFuncs : Array String := #[]) (rawFuncs : Array String := #[]) : FCtx :=
-  let fc := mkFCtxUnprepared f structNames funcNames memFuncs globalIds concFuncs rawFuncs
+    (concFuncs : Array String := #[]) : FCtx :=
+  let fc := mkFCtxUnprepared f structNames funcNames memFuncs globalIds concFuncs
   { fc with outwardBlocks := (controlFlowSummaries f.body).outwardBlocks
   }.prepareInstUses.prepareBranchTargets
 
@@ -5100,11 +5263,11 @@ private def emitOneFunctionWithFallbackMap (f : Func)
     (funcNames : Array (String × String))
     (memFuncs : Array String) (globalIds : Array Nat) (fnBlocks : Array (String × String × Nat))
     (concFuncs : Array String := #[]) (spawnSemantics : SpawnSemantics := .available)
-    (spawnFallbacks : Array (String × EmittedCode) := #[]) (rawFuncs : Array String := #[])
+    (spawnFallbacks : Array (String × EmittedCode) := #[])
     (recursive : Bool) (ticks : TickPolicy) (device : Option DeviceContract := none)
     (naCallee : Bool := false) (envFuncs : Array String := #[]) (split : SplitBound := {})
     (returning : Array String := #[]) (models : Array String := #[]) : FuncParts :=
-  let fc := mkFCtxUnprepared f structNames funcNames memFuncs globalIds concFuncs rawFuncs
+  let fc := mkFCtxUnprepared f structNames funcNames memFuncs globalIds concFuncs
   let fc := { fc with osEnv := envFuncs.contains f.name, models }
   let fc := { fc with fnBlocks := fnBlocks, spawnSemantics := spawnSemantics, spawnFallbacks := spawnFallbacks, spawnFallbackMap := some spawnFallbackMap, recursive, ticks,
                       deviceContract := device.isSome, deviceAsms := device, split,
@@ -5150,9 +5313,9 @@ private def emitOneFunctionWithFallbackMap (f : Func)
     (fc.conc && ownerCheckedUnlocks.contains f.name)
   let resumes := loopResumes ++ functionBody.parts.filterMap (·.resume)
   let exitStr := emitExitInductive structNames f.types exitName f.ret blTys brT repT fc.mem
-    fc.dispatchTys fc.rawRet fc.ptrBits ++ String.join (resumes.toList.map ("\n" ++ ·))
+    fc.dispatchTys fc.raw fc.ptrBits ++ String.join (resumes.toList.map ("\n" ++ ·))
   let functionHeader := interfacePremiseMarker f ++ emitFunctionHeader fc leanName f.params f.ret
-  let params := f.params.mapIdx fun i ty => (s!"p{i}", fc.emitTyOf ty)
+  let params := f.params.mapIdx fun i ty => (s!"p{i}", fc.paramLeanTy i ty)
   let entry := functionBody.declaration (.function f.name) leanName params functionHeader
   let functionCode := functionHeader ++ functionBody.code
   -- Each body's split-off parts come right before it (`FCtx.cutPart`).
@@ -5221,7 +5384,7 @@ private def emitProofApiKnown (f : Func) (p : FuncParts) (recursive : DeclId →
     head ++ String.join (xs.toList.map fun (name, _) => s!" {name}")
   let proof (id : DeclId) (defn : String) (xs : Array (String × String)) :=
     if recursive id then applied s!"{defn}.eq_def" xs else "rfl"
-  let params := f.params.mapIdx fun i ty => (s!"p{i}", fc.emitTyOf ty)
+  let params := f.params.mapIdx fun i ty => (s!"p{i}", fc.paramLeanTy i ty)
   let record := Lean.Json.mkObj ([("format", .str "air2lean-proof-lemmas-v1"),
     ("source", .str f.name), ("definition", .str fc.fnName)] ++ proofLemmaFields f)
   let scalar := match proofApiFacts f with
@@ -5267,31 +5430,11 @@ def emitOneFunction (f : Func) (structNames : Array (String × String))
     (funcNames : Array (String × String))
     (memFuncs : Array String) (globalIds : Array Nat) (fnBlocks : Array (String × String × Nat))
     (concFuncs : Array String := #[]) (spawnSemantics : SpawnSemantics := .available)
-    (spawnFallbacks : Array (String × EmittedCode) := #[]) (rawFuncs : Array String := #[]) :
-    FuncParts :=
+    (spawnFallbacks : Array (String × EmittedCode) := #[]) : FuncParts :=
   let recursive := (callGroups #[f]).any (·.2)
   emitOneFunctionWithFallbackMap f (prepareSpawnFallbackMap spawnFallbacks) structNames funcNames
-    memFuncs globalIds fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs
+    memFuncs globalIds fnBlocks concFuncs spawnSemantics spawnFallbacks
     recursive (TickPolicy.of recursive (memFuncs.contains f.name) (concFuncs.contains f.name))
-
-/-- The functions that return `Zig.Bytes T`: those with a `ret` of a raw instruction
-(`FCtx.computeRawInsts`), up to a fixpoint (a call of one is raw too). A function whose address
-is taken or that a thread runs keeps its type. `mk f raw`: `f`'s context with `rawFuncs := raw`. -/
-partial def rawFunctions (funcs : Array Func) (mk : Func → Array String → FCtx) : Array String :=
-  -- A raw value starts at a byte local.
-  if funcs.all (byteLocals · |>.isEmpty) then #[] else
-  let excluded := (spawnTargets funcs ++ groupTargets funcs).map (·.1) ++
-    (futureTargets funcs).map (·.1) ++ (fnRefs funcs).map (·.2)
-  let rec go (raw : Array String) : Array String :=
-    let next := funcs.filterMap fun f =>
-      if raw.contains f.name || excluded.contains f.name then none else
-      let fc := mk f raw
-      let insts := fc.computeRawInsts true
-      if fc.allInsts.any (fun i => match i.op with
-          | .ret (.inst x) => insts.contains x
-          | _ => false) then some f.name else none
-    if next.isEmpty then raw else go (raw ++ next)
-  go #[]
 
 /-! ## Globals (`docs/generated-code.md` §Globals) -/
 
@@ -5880,23 +6023,27 @@ def emitModel (m : ModelBinding) (index : Nat) (site : ModelRegistry.CallSite)
     (if indices.isEmpty then "fun _ => [" else "fun args => [") ++
       ", ".intercalate (indices.map fun i => s!"Zig.External.Region.block {project i}").toList ++ "]"
   let (footprintDef, obligation) := match m.footprint with
-    | some fp =>
+    | some (.params reads writes) =>
       ([s!"def {base}_footprint : Zig.External.Footprint ({argsTy}) where\n" ++
-          s!"  reads := {regions fp.reads}\n  writes := {regions fp.writes}"],
+          s!"  reads := {regions reads}\n  writes := {regions writes}"],
         s!"{holds} ∧ {base}_contract.Respects {base}_footprint")
+    | some .recorded => ([], s!"{holds} ∧ Zig.External.Contract.Recorded {decl m.implementation}")
     | none => ([], holds)
-  -- E02, EXT-04: in a concurrent program each declared footprint block is claimed first.
-  let claims := if !concurrent then "" else match m.footprint with
-    | some fp =>
-      String.join ((fp.reads.map (s!"Zig.External.claim p{·} .read *> ") ++
-        fp.writes.map (s!"Zig.External.claim p{·} .write *> ")).toList)
-    | none => ""
+  -- E02, EXT-04: in a concurrent program each declared footprint block is claimed first. The
+  -- entries of a `recorded` model are its claims.
+  let run := s!"{decl m.implementation} {tuple}"
+  let call := if !concurrent then run else match m.footprint with
+    | some (.params reads writes) =>
+      String.join ((reads.map (s!"Zig.External.claim p{·} .read *> ") ++
+        writes.map (s!"Zig.External.claim p{·} .write *> ")).toList) ++ run
+    | some .recorded => s!"Zig.External.recorded ({run})"
+    | none => run
   let evidence := match m.proof with
     | some proof => s!"theorem {base}_evidence : {obligation} := {decl proof}"
     | none => s!"-- Explicit imported-model assumption; reported in air2lean-models.\naxiom {base}_evidence : {obligation}"
   return String.intercalate "\n\n" ([
     s!"def {base}_contract : Zig.External.Contract ({argsTy}) ({result}) := {decl m.contract}",
-    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {claims}{decl m.implementation} {tuple}"] ++
+    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {call}"] ++
     runAttribute #[base] ++ footprintDef ++ [evidence])
 
 /-- The program's pointer width in bits (`FCtx.ptrBits`): every function of one export has the
@@ -5925,7 +6072,7 @@ def emitBoolEnc (funcs : Array Func) : String :=
   let enc := (boolStorageEnc (funcs[0]?.bind (·.dialect.intExtOrder?))).getD "inferInstance"
   s!"/-- How this translation stores a `bool`. -/\nabbrev {boolEncName} : Zig.Enc Bool := {enc}"
 
-/-- A 32-bit profile opens the 4-byte `Enc` instances of `Ptr`, `?*T` and `std.mem.Allocator`
+/-- A 32-bit profile opens the 4-byte `Enc` instances of `Ptr` and `?*T`
 (`ZigLean/Mem/Width.lean`); a 64-bit program keeps the global ones. -/
 def wasm32Open (funcs : Array Func) : List String :=
   if programPtrBits funcs == 32 then ["open scoped Zig.Wasm32"] else []
@@ -5934,8 +6081,7 @@ def wasm32Open (funcs : Array Func) : List String :=
 width-parameterized form (`ZigLean/Mem/Width.lean`). `Main` refuses such an output. -/
 def width64Names : List String :=
   ["Zig.readSlice ", "Zig.memset ", "Zig.memmove ", "Zig.len ", "Zig.index ", "Zig.vindex ",
-   "Zig.ptrAddr ", "Zig.optPtrAddr ", "Zig.Allocator.alloc ", "Zig.Allocator.create ", "Zig.Allocator.free ",
-   "Zig.Allocator.freeSentinel ", ".elem ", ".elemSub ",
+   "Zig.ptrAddr ", "Zig.optPtrAddr ", ".elem ", ".elemSub ",
    -- Checks of unchecked illegal behaviour not yet tested at 32 bits (`memcpy` and
    -- `checkSentinelByte` take 64-bit counts): a 32-bit program that needs one is refused, not
    -- translated without the check. (`checkAlign` and `checkSliceEnd` are tested at 32 bits by
@@ -5972,7 +6118,7 @@ structure CertShape where
   blockTys : Array (InstId × TyId)
   /-- Each loop's captured parameters `(id, name)`, in order. -/
   loops : Array (InstId × Array (InstId × String))
-  /-- Extra `Exit` constructors or `Locals` fields (dispatch loops, raw returns). -/
+  /-- Extra `Exit` constructors or `Locals` fields (dispatch loops). -/
   other : Bool
   /-- Some body is split into `part` definitions (`FCtx.cutPart`). -/
   split : Bool := false
@@ -5986,7 +6132,7 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
     loops := fc.allInsts.filterMap fun i => match i.op with
       | .loop _ => some (i.id, (fc.loopParams i).map fun (id, name, _) => (id, name))
       | _ => none,
-    other := !fc.dispatchTys.isEmpty || fc.rawRet }
+    other := !fc.dispatchTys.isEmpty }
 
 /-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/
 structure CertSpawn where
@@ -5994,6 +6140,8 @@ structure CertSpawn where
   /-- For each spawned function: its Zig name, its `Tgt` constructor, and the function of its first spawn
   with the types of the captured fields there. -/
   targets : Array (String × String × Func × Array TyId) := #[]
+  /-- The same for each function that a task of an `Io.Group` runs. -/
+  groups : Array (String × String × Func × Array TyId) := #[]
   /-- The `Tgt` constructors of the `Io.async` tasks. -/
   futures : Array String := #[]
   /-- Why the generated `dispatch` is no function of the target alone, if it is none. -/
@@ -6056,16 +6204,16 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let errorTable := errorTableOf funcs
   let libm := libmDecl funcs
   let targets := spawnTargets funcs
-  let groups := groupTargets funcs
+  let groupTasks := groupTargets funcs
   let futures := futureTargets funcs
-  let extendedCapture := (targets ++ groups).any (fun (_, _, fields) => fields.size != 1) ||
+  let extendedCapture := (targets ++ groupTasks).any (fun (_, _, fields) => fields.size != 1) ||
     !futures.isEmpty
   let modelCalls := firstModelCalls models funcs
   let maxModelArgs := modelCalls.fold (fun count _ site => max count site.args.size) 0
   let modelBinders := (Array.range maxModelArgs).map fun i => s!"p{i}"
   let modelNames := models.zipIdx.flatMap fun (m, i) =>
     #[s!"air2lean_model_{i}", s!"air2lean_model_{i}_contract", s!"air2lean_model_{i}_evidence"] ++
-      (if m.footprint.isSome then #[s!"air2lean_model_{i}_footprint"] else #[])
+      (if m.footprint matches some (.params ..) then #[s!"air2lean_model_{i}_footprint"] else #[])
   let apiNames := if proofApi then funcs.flatMap proofLemmaNames else #[]
   let fixed := runtimeNames ++ apiNames ++ modelNames ++ modelBinders ++
     (if memFuncs.isEmpty then #[] else
@@ -6079,8 +6227,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (if device.isSome then #[deviceDefName] else #[]) ++
     (if nameBoolEnc then #[boolEncName] else #[])
   let (structs, ownFuncNames) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_ fixed
-    (targets ++ groups ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
-    (groups.map (·.1, groupCtorName) ++ futures.map (·.1, futureCtorName))
+    (targets ++ groupTasks ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
+    (groupTasks.map (·.1, groupCtorName) ++ futures.map (·.1, futureCtorName))
   let funcNames := ownFuncNames ++ models.mapIdx (fun i m => (m.symbol, s!"air2lean_model_{i}"))
   let structNames := structs.map fun s => (s.zigName, s.leanName)
   let encNames := encTypeNames funcs memFuncs
@@ -6091,8 +6239,6 @@ def emitProgramParts (program : Program) (prefix_ : String)
     | some site => emitModel model index site structNames (!concFuncs.isEmpty)
     | none => "").toList
   let mkFc (f : Func) (ids : Array Nat) := mkFCtxUnprepared f structNames funcNames memFuncs ids
-  let rawFuncs := rawFunctions funcs fun f raw =>
-    mkFCtxUnprepared f structNames funcNames memFuncs #[] concFuncs raw
   let (globals, ids) := collectGlobals funcs mkFc prefix_
   -- The tag names are blocks after the globals.
   let ptrBits := programPtrBits funcs
@@ -6133,7 +6279,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
         (emitTy structNames f.types f.types[a]!, adapter)
       (nm, leanOf nm, args, kind)
   let targetDescriptions := targets.map fun (nm, f, fields) => describe nm f fields
-  let groupDescriptions := groups.map fun (nm, f, fields) => describe nm f fields
+  let groupDescriptions := groupTasks.map fun (nm, f, fields) => describe nm f fields
   -- `Io.async` tasks: the description, the result write and the capture classes.
   let futureDescriptions := futures.map fun (nm, f, fields, r) =>
     let (_, name, args, kind) := describe nm f fields
@@ -6153,9 +6299,9 @@ def emitProgramParts (program : Program) (prefix_ : String)
         (name, args, kind, complete, classes))
       -- `dispatch` takes the OS environment when a task it runs does (`envFunctions`).
       ((if openTys.isEmpty then "" else "[Ext] ") ++
-        if ((targets ++ groups).map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+        if ((targets ++ groupTasks).map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
           "[Zig.Os.HasEnv] " else "")
-      ((groups.zip groupDescriptions).map fun ((_, f, fields), (_, name, args, kind)) =>
+      ((groupTasks.zip groupDescriptions).map fun ((_, f, fields), (_, name, args, kind)) =>
         (name, args, kind, fields.map (captureClass f.types)))
   let tgtStr := tgtStr ++ emitExt structNames funcs openTys
   let allNames := funcs.map (·.name)
@@ -6169,7 +6315,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let emitGroup (members : Array Func) (recursive : Bool) (returning : Array String) :=
     (members, recursive, members.toList.map fun f =>
       emitOneFunctionWithFallbackMap f spawnFallbackMap structNames funcNames memFuncs
-        (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks rawFuncs recursive
+        (idsOf f) fnBlocks concFuncs spawnSemantics spawnFallbacks recursive
         (tickPolicies.getD f.name {}) device (naCallees.contains f.name) envFuncs split returning
         program.modelNames)
   let sourceOwners : Std.HashMap String Nat := program.groups.zipIdx.foldl
@@ -6260,17 +6406,18 @@ def emitProgramParts (program : Program) (prefix_ : String)
     groups
     declGroups
     dispatch := dispatchStr ++ runAttribute (if dispatchStr.isEmpty then #[] else #["dispatch"])
-    -- The spawn targets and the `Io.async` tasks: `dispatch` calls each by name.
+    -- The spawn targets and the tasks of `Io.Group` and `Io.async`: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
-      targets.map (·.1) ++ futures.map (·.1)
+      targets.map (·.1) ++ groupTasks.map (·.1) ++ futures.map (·.1)
     spawn := {
       policy := spawnSemantics
       targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
+      groups := groupTasks.map fun (nm, f, fields) => (nm, groupCtorName (leanOf nm), f, fields)
       futures := futures.map fun (nm, _) => futureCtorName (leanOf nm)
       outside :=
         if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
         else if !openTys.isEmpty then some "the program has an open interface"
-        else if (targets.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+        else if (targets.map (·.1) ++ groupTasks.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
           some "a spawned function reads the OS environment"
         else none }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits,

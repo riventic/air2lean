@@ -46,15 +46,19 @@ theorem fba_free (s : Slice) (k : Nat) (ra : BitVec 64) (φ : Frac) (bs : Array 
 /-- The `FixedBufferAllocator` at `ctx` over the buffer `N` as a child: its generated vtable is global 10. -/
 abbrev fba : ChildAlloc := { finv ctx N γ e with cctx := ctx, vtp := ⟨some 10, 0⟩, fns := fbaFns }
 
+/-- **The child meets the total contract through its vtable**: its entries return without a stop. -/
+theorem fba_spec_total [Ext] : CAllocSpec ((CVTable.dispatch tables (fba ctx N γ e).fns).deadline 0)
+    (fba ctx N γ e).cctx (fba ctx N γ e).toFAllocInv :=
+  .dispatch_deadline (impl := CVTable.ofRaw fbaVt) fbaSelects (CAllocSpec.ofRaw_deadline
+    (fun len k ra φ h1 h2 h3 => fba_alloc ctx N γ e len k ra φ h1 h2 h3)
+    (fun s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 _ => fba_resize ctx N γ e s k n ra A S K q q' φ tl h1 h2 h3 h4 h5)
+    (fun s k n ra φ bs h1 h2 h3 h4 h5 => fba_remap ctx N γ e s k n ra φ bs h1 h2 h3 h4 h5)
+    (fun s k ra φ bs _ h2 h3 => fba_free ctx N γ e s k ra φ bs h2 h3))
+
 /-- **The child meets the contract through its vtable.** -/
 theorem fba_spec [Ext] :
     CAllocSpec (CVTable.dispatch tables (fba ctx N γ e).fns) (fba ctx N γ e).cctx (fba ctx N γ e).toFAllocInv :=
-  .dispatch (impl := CVTable.ofRaw fbaVt) fbaSelects (CAllocSpec.ofRaw
-    (fun len k ra φ h1 h2 h3 => (fba_alloc ctx N γ e len k ra φ h1 h2 h3).toPartial)
-    (fun s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 _ =>
-      (fba_resize ctx N γ e s k n ra A S K q q' φ tl h1 h2 h3 h4 h5).toPartial)
-    (fun s k n ra φ bs h1 h2 h3 h4 h5 => (fba_remap ctx N γ e s k n ra φ bs h1 h2 h3 h4 h5).toPartial)
-    (fun s k ra φ bs _ h2 h3 => (fba_free ctx N γ e s k ra φ bs h2 h3).toPartial))
+  (fba_spec_total ctx N γ e).of_deadline
 
 end
 

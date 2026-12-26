@@ -1052,7 +1052,6 @@ class ZigGenerator(unittest.TestCase):
             case = json.loads((Path(tmp) / "expected.json").read_text())
             driver = (Path(tmp) / "driver.zig").read_text()
         self.assertEqual(case["inputs"], [list(pair) for pair in zig_gen.EXT_INPUTS])
-        self.assertEqual(case["translate_args"][-2:], ["--allocator-model", "translated"])
         self.assertIn("--closure", case["translate_args"])
         self.assertIn('const fuzz = @import("fuzz_e0.zig");', driver)
         for member in zig_gen.panic_policy():

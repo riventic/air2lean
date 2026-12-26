@@ -169,9 +169,10 @@ MUTANTS = {
 # name -> (the module, its edits as (old, new, occurrences), the checks of Kernel.lean that fail)
 KERNEL_MUTANTS = {
     # The contracts state the taint too, so the change is made in both.
-    "kernel-host-kept": ("ZigLean/Env/Linux.lean", [("leaveSc true", "leaveSc false", 7)],
-                         ["host-write", "host-read", "host-close", "host-write-zero", "host-read-zero",
-                          "host-writev-zero", "host-readv-zero"]),
+    "kernel-host-kept": ("ZigLean/Env/Bytes.lean", [("leaveSc true", "leaveSc false", 1)],
+                         ["host-write", "host-read", "host-close", "host-call"]),
+    "kernel-host-zero-kept": ("ZigLean/Env/Linux.lean", [("leaveSc true", "leaveSc false", 6)],
+                              ["host-write-zero", "host-read-zero", "host-writev-zero", "host-readv-zero"]),
     "kernel-device-kept": ("ZigLean/Mem/Device.lean", [("m.scOffIf true", "m.scOff", 1)],
                            ["device-load", "device-store", "device-asm", "device-asm-effect"]),
     "kernel-clock-kept": ("ZigLean/Os/Clock.lean", [("m.scOffIf true", "m.scOff", 1)], ["clock"]),

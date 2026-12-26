@@ -15,9 +15,10 @@ a hand-built raw function on which the rewrite's own condition decides the outco
   a pointer comparison repeated after a call or an atomic op, a read placeholder or lane pointer, a load that is
   no pointer formation);
 * a rewrite that only renames or renumbers must give the one right result (an integer `bit_and`
-  stays, an `arg` takes its runtime slot, a call receives the error return trace), and decoding
-  must rank (`decodeRaw`) and accept a canonical function only where it decodes as itself
-  (`decodesAsItself`), which binds `argRanks` (`CanonTags.lean`).
+  stays, an `arg` takes its runtime slot, a call receives the error return trace, a trace that is set
+  after a use of it is rejected), and decoding must rank and resolve the trace (`decodeRaw`) and accept
+  a canonical function only where it decodes as itself (`decodesAsItself`), which binds `argRanks` and
+  `errTraces` (`CanonTags.lean`).
 
 These are negative tests of the rewrites, not preservation proofs: the rewrites stay trusted.
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
@@ -61,6 +62,16 @@ def tPArrVolatile : TyId := 24
 /-- `*align(2) [4]u8` and `[]align(2) u8`. -/
 def tPArrAligned : TyId := 25
 def tSliceAligned : TyId := 26
+/-- `[]align(2) S` and `*align(2) S` of the struct above. -/
+def tSliceStruct : TyId := 27
+def tPStructAligned : TyId := 28
+/-- `@Vector(4, bool)`, a pointer to it, its lane 1 and its runtime lane as Zig exports them (bit-pointers),
+and lane 1 with a plain pointer type. -/
+def tVec : TyId := 29
+def tPVec : TyId := 30
+def tLaneOne : TyId := 31
+def tLaneRun : TyId := 32
+def tLanePlain : TyId := 33
 
 def types : Array Ty := #[
   .int false 8, .int true 32, .bool, .void, .noreturn, .ptr "one" false tU8, .ptr "one" true tU8,
@@ -68,7 +79,9 @@ def types : Array Ty := #[
   .ptr "one" false tU8, .optional tPU8, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" true tU8,
   .ptr "c" true tU8, .ptr "one" false tU8, .ptr "one" false tU8, .array 8 tU8 false,
   .ptr "one" false tArr8, .ptr "one" false tArr, .struct "S" "auto" #[("x", tU8), ("a", tArr)],
-  .ptr "one" false tStruct, .ptr "one" false tArr, .ptr "one" false tArr, .ptr "slice" false tU8]
+  .ptr "one" false tStruct, .ptr "one" false tArr, .ptr "one" false tArr, .ptr "slice" false tU8,
+  .ptr "slice" false tStruct, .ptr "one" false tStruct, .vector 4 tBool, .ptr "one" false tVec,
+  .ptr "one" false tBool, .ptr "one" false tBool, .ptr "one" false tBool]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -82,7 +95,10 @@ def layouts : Array Layout := #[
   { ptrLayout with ptrAlign := some 2 }, { size := some 8, align := some 1 }, ptrLayout,
   { ptrLayout with hostSize := 5 }, { size := some 5, align := some 1, offsets := #[0, 1] }, ptrLayout,
   { ptrLayout with isVolatile := true }, { ptrLayout with ptrAlign := some 2 },
-  { size := some 16, align := some 8, ptrAlign := some 2 }]
+  { size := some 16, align := some 8, ptrAlign := some 2 }, { size := some 16, align := some 8, ptrAlign := some 2 },
+  { ptrLayout with ptrAlign := some 2 }, { size := some 1, align := some 1 }, ptrLayout,
+  { ptrLayout with vectorIndex := some 1, hostSize := 4 }, { ptrLayout with runtimeLane := true, hostSize := 4 },
+  { ptrLayout with vectorIndex := some 1 }]
 
 def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
   { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
@@ -116,11 +132,22 @@ def bitAnd (t : TyId) : RawFunc :=
 /-- A runtime parameter after a `void` one and five `comptime` ones: source index 5, slot 1. -/
 def ranked : RawFunc := fn .v0_16_0 #[tVoid, tU8] #[arg 0 tU8 5, ret 1 (.inst 0)]
 
+/-- `canon.g()`, which takes the error return trace. -/
+def tracedCall : RawInst :=
+  { inst 0 "call" tU8 with callee := some (.func "canon.g" false), errTrace := some (some tTrace) }
+
 /-- A function with the hidden trace parameter that calls one that takes it too. -/
 def traced : RawFunc :=
-  let call : RawInst :=
-    { inst 0 "call" tU8 with callee := some (.func "canon.g" false), errTrace := some (some tTrace) }
-  { fn .v0_16_0 #[] #[call, ret 1 (.inst 0)] with errTrace := some (some tTrace) }
+  { fn .v0_16_0 #[] #[tracedCall, ret 1 (.inst 0)] with errTrace := some (some tTrace) }
+
+/-- `traced` with a trace of its own, the pointer `%2`, set before the call, or after it (`late`). -/
+def tracedOwn (late : Bool) (t : TyId := tPU8) : RawFunc :=
+  let set := #[inst 2 "alloc" t, inst 3 "set_err_return_trace" tVoid #[.inst 2]]
+  { traced with body := (if late then #[tracedCall] ++ set else set ++ #[tracedCall]).push (ret 1 (.inst 0)) }
+
+/-- What `errTraces` makes of `f`: the parameters, and each instruction's ID, tag, parameter and operands. -/
+def resolved (f : RawFunc) : Option (Array TyId × Array (InstId × String × Option Nat × Array Val)) :=
+  (errTraces f).toOption.map fun f => (f.params, f.body.map fun i => (i.id, i.tag, i.param, i.args))
 
 /-- A placeholder (`bitcast` of 0 to `*u8`) that a `load` reads. -/
 def readPlaceholder : RawFunc :=
@@ -199,6 +226,20 @@ def itemPair (tag : String) (base t : TyId) : RawFunc :=
 def itemPairRead (tag : String) (base : TyId) : RawFunc :=
   fn .v0_16_0 #[base] #[arg 0 base 0, inst 2 tag tU8 #[.inst 0, .int tU64 0], ret 3 (.inst 2)]
 
+/-- The parameter, a pointer to `@Vector(4, bool)`, then `i` that nothing reads. -/
+def onVec (version : ZigVersion) (i : Array RawInst) : RawFunc :=
+  fn version #[tPVec, tU64] (#[arg 0 tPVec 0, arg 1 tU64 1] ++ i ++ #[ret 3 (.int tU8 0)])
+
+/-- Field `x` of item 0 of a slice of structs, read through the item pointer of the type `t`. -/
+def itemField (t : TyId) : RawFunc :=
+  fn .v0_16_0 #[tSliceStruct] #[arg 0 tSliceStruct 0, inst 1 "slice_elem_ptr" t #[.inst 0, .int tU64 0],
+    inst 2 "struct_field_ptr_index_0" tPU8 #[.inst 1], inst 3 "load" tU8 #[.inst 2], ret 4 (.inst 3)]
+
+/-- `itemField` as the item read, then the field of its value. -/
+def itemFieldRead : RawFunc :=
+  fn .v0_16_0 #[tSliceStruct] #[arg 0 tSliceStruct 0, inst 1 "slice_elem_val" tStruct #[.inst 0, .int tU64 0],
+    { inst 2 "struct_field_val" tU8 #[.inst 1] with index := some 0 }, ret 4 (.inst 2)]
+
 /-- The check `0 <= x` of a signed `x`: false for a negative one. -/
 def signedCheck : RawFunc :=
   fn .v0_15_2 #[tI32] #[arg 0 tI32 0, inst 1 "cmp_lte" tBool #[.int tI32 0, .inst 0], check 2 1,
@@ -259,10 +300,21 @@ def checks : List (String × Bool) := [
   ("decode.ranks", ((decodeRaw ranked).toOption.map fun f => f.body.map (·.param)) == some #[some 1, none]),
   ("decode.self.unranked", !decodesAsItself ranked),
   ("decode.self.ranked", (argRanks ranked).toOption.any decodesAsItself),
-  -- The trace parameter is the new last one (instruction 2), and the call passes it.
-  ("errTraces.call", ((errTraces traced).toOption.map fun f =>
-      (f.params, f.body.map fun i => (i.id, i.tag, i.param, i.args))) ==
-    some (#[tTrace], #[(2, "arg", some 0, #[]), (0, "call", none, #[.inst 2]), (1, "ret", none, #[.inst 0])])),
+  ("decode.traces", ((decodeRaw traced).toOption.map (·.params)) == some #[tTrace]),
+  ("decode.self.traced", !decodesAsItself traced),
+  ("decode.self.resolved", (errTraces traced).toOption.any decodesAsItself),
+  -- The trace parameter is the new last one (instruction 2), a local holds it, and the call passes
+  -- the value that it reads from the local.
+  ("errTraces.call", resolved traced == some (#[tTrace], #[(2, "arg", some 0, #[]),
+      (3, "alloc", none, #[]), (4, "store", none, #[.inst 3, .inst 2]), (5, "bitcast", none, #[.inst 3]),
+      (6, "load", none, #[.inst 5]), (0, "call", none, #[.inst 6]), (1, "ret", none, #[.inst 0])])),
+  -- The function's own trace (a pointer, so wrapped for the callee) takes the place of the parameter's.
+  ("errTraces.set", resolved (tracedOwn false) == some (#[tTrace], #[(4, "arg", some 0, #[]),
+      (2, "alloc", none, #[]), (5, "alloc", none, #[]), (6, "store", none, #[.inst 5, .inst 2]),
+      (7, "bitcast", none, #[.inst 5]), (9, "load", none, #[.inst 7]), (8, "wrap_optional", none, #[.inst 9]),
+      (0, "call", none, #[.inst 8]), (1, "ret", none, #[.inst 0])])),
+  ("errTraces.set.late", (resolved (tracedOwn true)).isNone),
+  ("errTraces.set.optional", (resolved (tracedOwn false tTrace)).isNone),
   unchanged "dropDeadAllocPlaceholders.read" dropDeadAllocPlaceholders readPlaceholder,
   unchanged "dropDeadRuntimeLanePtrs.read" dropDeadRuntimeLanePtrs readLanePtr,
   unchanged "forwardReadOnlyCopies.read.before.store" forwardReadOnlyCopies readBeforeStore,
@@ -352,12 +404,14 @@ def checks : List (String × Bool) := [
   ("itemReads.slice.item.align",
     itemReads (itemPair "slice_elem_ptr" tSliceAligned tPU8) == itemPairRead "slice_elem_val" tSliceAligned),
   unchanged "itemReads.slice.stricter.align" itemReads (itemPair "slice_elem_ptr" tSliceAligned tPU8Aligned),
-  ("forwardReadOnlyCopies.slice.item.align",
-    forwardReadOnlyCopies (itemPair "slice_elem_ptr" tSliceAligned tPU8) ==
-      { itemPairRead "slice_elem_val" tSliceAligned with
-        body := #[arg 0 tSliceAligned 0, inst 1 "slice_elem_val" tU8 #[.inst 0, .int tU64 0], ret 3 (.inst 1)] }),
-  unchanged "forwardReadOnlyCopies.slice.stricter.align" forwardReadOnlyCopies
-    (itemPair "slice_elem_ptr" tSliceAligned tPU8Aligned),
+  -- 0.17.1's cast to a lane pointer: `ptr_elem_ptr` with the lane in the type, no type added.
+  ("laneElemPtrs.lane", laneElemPtrs (onVec .v0_17_1 #[inst 2 "ptr_cast" tLaneOne #[.inst 0]]) ==
+    onVec .v0_17_1 #[inst 2 "ptr_elem_ptr" tLaneOne #[.inst 0, .void]]),
+  unchanged "laneElemPtrs.not.lane" laneElemPtrs (onVec .v0_17_1 #[inst 2 "ptr_cast" tPU8 #[.inst 0]]),
+  -- An item read as a whole is left to `itemReads`.
+  unchanged "forwardReadOnlyCopies.slice.item" forwardReadOnlyCopies (itemPair "slice_elem_ptr" tSliceAligned tPU8),
+  ("forwardReadOnlyCopies.slice.item.field", forwardReadOnlyCopies (itemField tPStruct) == itemFieldRead),
+  unchanged "forwardReadOnlyCopies.slice.stricter.align" forwardReadOnlyCopies (itemField tPStructAligned),
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
   unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,
   unchanged "dropTrueChecks.ptr.compared.before.call" dropTrueChecks ptrDupCompareBeforeCall,

@@ -8,6 +8,12 @@
       "approved": "coordinator 2026-10-13 (structural gate, csl)"
     },
     {
+      "name": "Agree",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26)"
+    },
+    {
       "name": "Agrees",
       "module": "Air2Lean.SemCallers",
       "status": "target",
@@ -53,6 +59,12 @@
       "module": "ZigLean.Sep.Sync.IoSlots",
       "status": "target",
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
+      "name": "ClockModel",
+      "module": "tests.roadmap.deadline-budget.DeadlineBudget.Client",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, #1559: records of ownership predicates and ghost data, no judgment over a program"
     },
     {
       "name": "Conc.Proto.Gives",
@@ -331,10 +343,28 @@
       "approved": "approved: coordinator 2026-12-24, C14 timeout: replaces IoFutexImpl.CancelWord (now an abbreviation of its case without expiry); the cancelable wait at a word next to a lock, a contract structure over the existing P.WP, for a wait that may end by itself or not"
     },
     {
+      "name": "IoFutexImpl.LockTurns",
+      "module": "ZigLean.Sep.Sync.IoFutex",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, turn bounds of a lock implementation (contract data), #1554"
+    },
+    {
       "name": "IoFutexImpl.TimedWord",
       "module": "ZigLean.Sep.Sync.IoFutex",
       "status": "target",
       "approved": "approved: coordinator 2026-12-24, C14 timeout: the futexWait slot for every value of the timeout, each a CancelWaitAt; asked for only by a client of a wait with a timeout"
+    },
+    {
+      "name": "ItemSpec",
+      "module": "ZigLean.Sep.Inv.Swept",
+      "status": "target",
+      "approved": "Maintainer, 2026-12-25 (#1510): a data record (what a loop makes of one item: its assertions before and after, the changes of a flag that the handled items stand, the loop's frame); names no program and states no triple"
+    },
+    {
+      "name": "Kept",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26)"
     },
     {
       "name": "Layout",
@@ -397,10 +427,22 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "Model",
+      "module": "tests.roadmap.deadline-budget.DeadlineBudget.Client",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, #1559: records of ownership predicates and ghost data, no judgment over a program"
+    },
+    {
       "name": "MutexImpl",
       "module": "ZigLean.Sep.Sync.Mutex",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
+    },
+    {
+      "name": "MutexImpl.Turns",
+      "module": "ZigLean.Sep.Sync.Mutex",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, turn bounds of a lock implementation (contract data), #1554"
     },
     {
       "name": "Near",
@@ -463,6 +505,18 @@
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
     },
     {
+      "name": "RecordedRun",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26): a condition on a model's runs, no triple and names no program"
+    },
+    {
+      "name": "Rel",
+      "module": "ZigLean.Sep.Sync.JoinTree",
+      "status": "target",
+      "approved": "approved by the maintainer, 2026-12-25 (approval 12, #1491)"
+    },
+    {
       "name": "RelLe",
       "module": "Air2Lean.SemView",
       "status": "target",
@@ -505,6 +559,12 @@
       "approved": "maintainer 2026-10-15 (reserved-name spoof fixtures, L7; test-only)"
     },
     {
+      "name": "Rights",
+      "module": "ZigLean.Sep.Sync.ForkJoin",
+      "status": "target",
+      "approved": "approved by the maintainer, 2026-12-25 (approval 12, #1491)"
+    },
+    {
       "name": "Run",
       "module": "ZigLean.Sep.Core.Conc",
       "status": "target",
@@ -517,10 +577,22 @@
       "approved": "coordinator 2026-11-07 (maintainer 2026-11-03: *Impl gate released, SemImpl and RwLockImpl built like MutexImpl/CondImpl; hroom premises maintainer 2026-11-06; PR #723)"
     },
     {
+      "name": "RwLockTryImpl",
+      "module": "ZigLean.Sep.Sync.RwLockImpl",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, #1535: contract of tryLockShared, extends RwLockImpl"
+    },
+    {
       "name": "Safe",
       "module": "ZigLean.Conc.Logic",
       "status": "target",
       "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
+    },
+    {
+      "name": "SameEnd",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26)"
     },
     {
       "name": "ScPrep",
@@ -623,6 +695,12 @@
       "module": "Air2Lean.SemView",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
+    },
+    {
+      "name": "ViewWords",
+      "module": "ZigLean.Sep.Sync.ViewWords",
+      "status": "target",
+      "approved": "maintainer, 2026-12-25 (approval 14: shared words that pass resources, a protocol family and step rules under Proto.WP, no triple; PR #1508)"
     },
     {
       "name": "WP",

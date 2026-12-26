@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemTree
 import ZigLean.Conc.Sched
 
 /-!
@@ -20,7 +20,7 @@ with a fixed answer at each choice, on one and on two threads), and the calls bo
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
-the checks it names.
+the checks it names, and `test_lean.py` each of `Air2Lean/SemTree.lean`.
 -/
 
 namespace SemArms
@@ -622,12 +622,15 @@ def cellLocal (rest : Array Inst) : Func := fn #[tU8] (#[⟨1, tPU8, .alloc⟩] 
 def store (id : InstId) (p : InstId) (v : Val) : Inst := ⟨id, tVoid, .store (.inst p) v⟩
 def load (id : InstId) (t : TyId) (p : InstId) : Inst := ⟨id, t, .load (.inst p)⟩
 
-/-- The struct `S { a: u8, b: u8, c: u32 }` in a block: `b := 9`, `a := 5`, `c := 0x01020304`,
-then the load of the field `read` at type `t` through a pointer of type `pt`. -/
-def fields (read : Nat) (pt t : TyId) : Func :=
-  fn #[] #[⟨0, tPS, .alloc⟩, ⟨1, tPU8, .fieldPtr (.inst 0) 1⟩, ⟨2, tPU8, .fieldPtr (.inst 0) 0⟩,
-    ⟨3, tPU32, .fieldPtr (.inst 0) 2⟩, store 4 1 (cU8 9), store 5 2 (cU8 5),
-    store 6 3 (.int tU32 16909060), ⟨7, pt, .fieldPtr (.inst 0) read⟩, load 8 t 7, ret 9 (.inst 8)]
+/-- The struct `S { a: u8, b: u8, c: u32 }` in a block (`block`: the local's pointer is cast) or in a
+register local: `b := 9`, `a := 5`, `c := 0x01020304`, then the load of the field `read` at type `t`
+through a pointer of type `pt`. -/
+def fields (read : Nat) (pt t : TyId) (block : Bool := true) : Func :=
+  let s : Val := .inst (if block then 10 else 0)
+  fn #[] (#[⟨0, tPS, .alloc⟩] ++ (if block then #[⟨10, tPS, .bitcast false (.inst 0)⟩] else #[]) ++
+    #[⟨1, tPU8, .fieldPtr s 1⟩, ⟨2, tPU8, .fieldPtr s 0⟩,
+    ⟨3, tPU32, .fieldPtr s 2⟩, store 4 1 (cU8 9), store 5 2 (cU8 5),
+    store 6 3 (.int tU32 16909060), ⟨7, pt, .fieldPtr s read⟩, load 8 t 7, ret 9 (.inst 8)])
 
 /-- A function of one pointer or slice parameter of type `pt`, run on the four bytes. -/
 def onBytes (name : String) (pt : TyId) (arg : Zig.Ptr → Value) (body : Array Inst) (want : Outcome) :
@@ -679,6 +682,9 @@ def memChecks : List Check := [
   good "mem.field.a" (fields 0 tPU8 tU8) [] (u8 5),
   good "mem.field.b" (fields 1 tPU8 tU8) [] (u8 9),
   good "mem.field.c" (fields 2 tPU32 tU32) [] (u32 16909060),
+  good "mem.path.a" (fields 0 tPU8 tU8 (block := false)) [] (u8 5),
+  good "mem.path.b" (fields 1 tPU8 tU8 (block := false)) [] (u8 9),
+  good "mem.path.c" (fields 2 tPU32 tU32 (block := false)) [] (u32 16909060),
   onBytes "mem.ptr.add" tMany .ptr #[⟨1, tMany, .ptrAdd false (.inst 0) (cIdx 2)⟩,
     load 2 tU8 1, ret 3 (.inst 2)] (.val (u8 30)),
   onBytes "mem.ptr.sub" tMany (fun p => .ptr (p.elem 1 3)) #[⟨1, tMany, .ptrAdd true (.inst 0) (cIdx 1)⟩,
@@ -749,7 +755,7 @@ def memChecks : List Check := [
 
 /-- The types of the copy functions, after `types`: `*const u8`, `*const volatile u8`, `**const u8`,
 `*const i8`, `*const P`, `*align(2) const u8`, the bit-pointer `*align(1:0:1) const u8`,
-`*volatile u8` and `*align(2) u8`. -/
+`*volatile u8`, `*align(2) u8` and `*const N`. -/
 def cp (k : Nat) : TyId := types.size + k
 def tCU8 : TyId := cp 0
 def tVU8 : TyId := cp 1
@@ -760,15 +766,16 @@ def tCU8x2 : TyId := cp 5
 def tBitU8 : TyId := cp 6
 def tPVU8 : TyId := cp 7
 def tPU8x2 : TyId := cp 8
+def tCN : TyId := cp 9
 
 def cfn (params : Array TyId) (body : Array Inst) : Func :=
   { fn params body with
     types := types ++ #[.ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tCU8,
       .ptr "one" true tI8, .ptr "one" true tP, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tU8,
-      .ptr "one" false tU8],
+      .ptr "one" false tU8, .ptr "one" true tN],
     layouts := layouts ++ #[ptrLayout 1, { ptrLayout 1 with isVolatile := true }, ptrLayout 8,
       ptrLayout 1, ptrLayout 4, ptrLayout 2, { ptrLayout 1 with hostSize := 1 },
-      { ptrLayout 1 with isVolatile := true }, ptrLayout 2] }
+      { ptrLayout 1 with isVolatile := true }, ptrLayout 2, ptrLayout 4] }
 
 /-- `const p = &x`: the copy 1 of the parameter 0, and its cast 3 to a const pointer. -/
 def copyFn (rest : Array Inst) : Func :=
@@ -802,11 +809,17 @@ def partsOf (p : Val) : List (String × Val) := [
 
 /-- Whether `regAlloc` admits the local 1 of `f`. -/
 def inRegs (name : String) (f : Func) (want : Bool) : Check :=
-  ⟨s!"reg.class.{name}", pure (.bool (regAlloc f 1)), .val (.bool want)⟩
+  ⟨s!"reg.class.{name}", pure (.bool (f.allInsts.any fun i => i.id == 1 && regAlloc f 1 i.ty)), .val (.bool want)⟩
 
 /-- A local 1 that only a store and a load use, then `rest`. -/
 def localFn (rest : Array Inst) : Func :=
   fn #[tU8] (#[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0), load 3 tU8 1] ++ rest)
+
+/-- A local 1 of the type `N { p: P, on: bool }`, whose field `p.x` holds the parameter, then `rest`:
+4 is the pointer to `p`, 5 that to `p.x`, 6 that to `p.y`, 7 that to `on`. -/
+def pathFn (rest : Array Inst) (r : TyId := tU8) : Func :=
+  { fn #[tU8] (#[⟨1, tPN, .alloc⟩, ⟨4, tPP, .fieldPtr (.inst 1) 0⟩, ⟨5, tPU8, .fieldPtr (.inst 4) 0⟩,
+    ⟨6, tPU32, .fieldPtr (.inst 4) 1⟩, ⟨7, tPBool, .fieldPtr (.inst 1) 1⟩, store 3 5 (.inst 0)] ++ rest) with ret := r }
 
 /-- Every operation that takes an operand, on `p`: none but a `load` may take a copy's cast. -/
 def usesOf (p : Val) : List (String × Op) := [
@@ -867,6 +880,16 @@ def copyChecks : List Check :=
   -- A struct with padding: the same value from the copy and from a block.
   blocks "copy.struct" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
     load 4 tP 3, ret 5 (.inst 4)]) [.ofList [u8 7, u32 9]] (.ofList [u8 7, u32 9]) 0,
+  -- A field of the copy, read through a pointer to it, or to a field of a field.
+  blocks "copy.path.second" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
+    ⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, load 5 tU32 4, ret 6 (.inst 5)]) [.ofList [u8 7, u32 9]] (u32 9) 0,
+  blocks "copy.path.nested" (cfn #[tN] #[⟨1, tPN, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCN, .bitcast false (.inst 1)⟩,
+    ⟨4, tPP, .fieldPtr (.inst 3) 0⟩, ⟨5, tPU32, .fieldPtr (.inst 4) 1⟩, load 6 tU32 5, ret 7 (.inst 6)])
+    [.ofList [.ofList [u8 7, u32 9], .bool true]] (u32 9) 0,
+  -- One that is written through, or passed on, leaves the copy a block.
+  blocks "copy.path.escapes" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
+    ⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, store 5 4 (.int tU32 5), load 6 tU32 4, ret 7 (.inst 6)])
+    [.ofList [u8 7, u32 9]] (u32 5) 1,
   blocks "copy.block.struct" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0),
     ⟨3, tPP, .bitcast false (.inst 1)⟩, load 4 tP 3, ret 5 (.inst 4)]) [.ofList [u8 7, u32 9]]
     (.ofList [u8 7, u32 9]) 1,
@@ -896,6 +919,28 @@ def copyChecks : List Check :=
   inClass "nav" (copyFn #[⟨4, tPU8, .runtimeNavPtr 0⟩]) true, inClass "retAddr" (copyFn #[⟨4, tU64, .retAddr⟩]) true,
   inClass "dispatch.others" (copyFn #[⟨4, tNoret, .switchDispatch 4 (.inst 0)⟩]) false,
   inRegs "alone" (localFn #[]) true, inRegs "pass" (localFn #[⟨4, tU8, .wrapOptional (.inst 1)⟩]) false,
+  -- A field pointer that a load and a store use keeps the local a register, also one of a field of a
+  -- field; one that is used otherwise, or that is no pointer to that field, does not.
+  inRegs "path" (pathFn #[]) true, inRegs "path.escapes" (pathFn #[⟨8, tU64, .bitcast false (.inst 5)⟩]) false,
+  inRegs "path.stored" (pathFn #[⟨8, tPPU8, .alloc⟩, store 9 8 (.inst 5)]) false,
+  inRegs "path.type" (pathFn #[⟨8, tPU32, .fieldPtr (.inst 4) 0⟩]) false,
+  inRegs "path.field" (pathFn #[⟨8, tPU8, .fieldPtr (.inst 4) 2⟩]) false,
+  -- Nor does one whose type claims an alignment that its base, or its offset, does not give.
+  inRegs "path.align.two" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 2) } true,
+  inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 8) } false,
+  inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP (
+    { size := some 8, align := some 4, offsets := #[5, 0] }) } false,
+  -- The parts of an undefined local that no store wrote stay undefined.
+  blocks "path.nested" (pathFn #[load 8 tU8 5, ret 9 (.inst 8)]) [u8 7] (u8 7) 0,
+  blocks "path.whole" (pathFn #[store 8 6 (.int tU32 9), store 9 7 (.bool true), load 10 tN 1,
+    ret 11 (.inst 10)] tN) [u8 7] (.ofList [.ofList [u8 7, u32 9], .bool true]) 0,
+  blocks "path.over" (pathFn #[store 8 1 (.agg tN #[.agg tP #[cU8 1, .int tU32 9], .bool true]), store 9 5 (.inst 0),
+    load 10 tN 1, ret 11 (.inst 10)] tN) [u8 7] (.ofList [.ofList [u8 7, u32 9], .bool true]) 0,
+  bad "path.unset" (pathFn #[load 8 tU32 6, ret 9 (.inst 8)] tU32) [u8 7] .unspecified,
+  bad "path.unset.field" (pathFn #[load 8 tP 4, ret 9 (.inst 8)] tP) [u8 7] .unspecified,
+  bad "path.undef" (pathFn #[store 8 1 (.undef tN), load 9 tU8 5, ret 10 (.inst 9)]) [u8 7] .unspecified,
+  bad "path.undef.field" (pathFn #[store 8 5 (.undef tU8), load 9 tU8 5, ret 10 (.inst 9)]) [u8 7] .unspecified,
+  stuckOn "path.type" (pathFn #[store 8 5 (.bool true), load 9 tU8 5, ret 10 (.inst 9)]) [u8 7],
   -- Neither class counts a constant as a use, and the local is no block.
   blocks "reg.agg.elsewhere" (localFn #[⟨4, tPP, .alloc⟩, store 5 4 (.agg tP #[cU8 7, .int tU32 9]), ret 6 (.inst 3)])
     [u8 7] (u8 7) 0,
@@ -1118,13 +1163,47 @@ def retLoad (id : InstId) (p : InstId) : Inst := ⟨id, tNoret, .retLoad (.inst 
 def u0 : Value := .int false 0 0
 
 /-- `return .{ .x = 7, .y = 9 }` as Sema emits it: the fields stored through field pointers of the
-return pointer (so it is a block), then `ret_load`. `both`: `y` is stored too. -/
-def retFields (both : Bool) : Func :=
-  fn #[] (#[⟨0, tPP, .alloc⟩, ⟨1, tPU8, .fieldPtr (.inst 0) 0⟩, store 2 1 (cU8 7),
-    ⟨3, tPU32, .fieldPtr (.inst 0) 1⟩] ++ (if both then #[store 4 3 (.int tU32 9)] else #[]) ++
-    #[retLoad 5 0])
+return pointer, then `ret_load`. `both`: `y` is stored too. `block`: the return pointer is cast, so it is
+a block and no register local. -/
+def retFields (both : Bool) (block : Bool := true) : Func :=
+  let s : InstId := if block then 6 else 0
+  fn #[] (#[⟨0, tPP, .alloc⟩] ++ (if block then #[⟨6, tPP, .bitcast false (.inst 0)⟩] else #[]) ++
+    #[⟨1, tPU8, .fieldPtr (.inst s) 0⟩, store 2 1 (cU8 7), ⟨3, tPU32, .fieldPtr (.inst s) 1⟩] ++
+    (if both then #[store 4 3 (.int tU32 9)] else #[]) ++ #[retLoad 5 s])
 
-def retLoadChecks : List Check := [
+/-- A local set field by field, as Sema emits it: no store goes to a field without bits. `deep = false`: of the
+type `Z { a: u8, z: void }`, with `a := 7`; else of `D { p: Z, e: E, t: struct { void, u0 }, b: u8 }`, with
+`p.a := 7` and, if `all`, `b := 9`. Then the whole local by a `load` or, if `out`, by `ret_load`. `block`: as in
+`retFields`. `packed`: the type of `z` is a `packed struct {}`. -/
+def unitFields (deep block out : Bool) (all : Bool := true) (packed : Bool := false) : Func :=
+  let z := types.size
+  let s : InstId := if block then 1 else 0
+  let (t, p) := if deep then (z + 2, z + 3) else (z, z + 1)
+  { fn #[] (#[⟨0, p, .alloc⟩] ++ (if block then #[⟨1, p, .bitcast false (.inst 0)⟩] else #[]) ++
+      (if deep then #[⟨2, z + 1, .fieldPtr (.inst s) 0⟩, ⟨3, tPU8, .fieldPtr (.inst 2) 0⟩]
+        else #[⟨3, tPU8, .fieldPtr (.inst s) 0⟩]) ++ #[store 4 3 (cU8 7)] ++
+      (if deep && all then #[⟨5, tPU8, .fieldPtr (.inst s) 3⟩, store 6 5 (cU8 9)] else #[]) ++
+      if out then #[retLoad 7 s] else #[load 7 t s, ret 8 (.inst 7)]) with
+    ret := t
+    types := types ++ #[.struct "Z" "auto" #[("a", tU8), ("z", if packed then z + 4 else tVoid)], .ptr "one" false z,
+      .struct "D" "auto" #[("p", z), ("e", tE), ("t", tTupZ), ("b", tU8)], .ptr "one" false (z + 2),
+      .struct "Z0" "packed" #[]]
+    layouts := layouts ++ #[{ size := some 1, align := some 1, offsets := #[0, 1] }, ptrLayout 1,
+      { size := some 2, align := some 1, offsets := #[0, 2, 2, 1] }, ptrLayout 1, unitLayout] }
+
+/-- The register local and the block give the same value: a part without bits has the one value of its type. A
+`packed struct {}` has none in `unitVal?`: the local is stuck there, and not `.unspecified`. -/
+def unitFieldChecks : List Check :=
+  [false, true].flatMap fun out => [false, true].flatMap fun block =>
+    let name (s : String) := s!"unit.{s}.{if out then "ret" else "load"}.{if block then "block" else "cell"}"
+    [good (name "field") (unitFields false block out) [] (two (u8 7) .void),
+     good (name "deep") (unitFields true block out) []
+       (.ofList [two (u8 7) .void, .aggNil, two .void u0, u8 9]),
+     bad (name "unset") (unitFields true block out (all := false)) [] .unspecified,
+     if block then good (name "packed") (unitFields false block out (packed := true)) [] (two (u8 7) .aggNil)
+     else stuckOn (name "packed") (unitFields false block out (packed := true)) []]
+
+def retLoadChecks : List Check := unitFieldChecks ++ [
   -- A return pointer that only `store` and `ret_load` use is a register local.
   good "ret.load.cell" (cellLocal #[store 2 1 (.inst 0), retLoad 3 1]) [u8 7] (u8 7),
   bad "ret.load.cell.undefined" (cellLocal #[retLoad 2 1]) [u8 7] .unspecified,
@@ -1138,6 +1217,8 @@ def retLoadChecks : List Check := [
   bad "ret.load.block.undefined" (blockLocal #[retLoad 3 2]) [u8 7] .unspecified,
   good "ret.load.fields" (retFields true) [] (pair 7 9),
   bad "ret.load.fields.undefined" (retFields false) [] .unspecified,
+  good "ret.load.path" (retFields true (block := false)) [] (pair 7 9),
+  bad "ret.load.path.undefined" (retFields false (block := false)) [] .unspecified,
   -- The loaded type is the pointee of the operand's type: the low byte of a `u32` through a `*u8`.
   good "ret.load.pointee" (fn #[tU32] #[⟨1, tPU32, .alloc⟩, ⟨2, tPU8, .bitcast false (.inst 1)⟩,
     store 3 1 (.inst 0), retLoad 4 2]) [u32 16909060] (u8 4),
@@ -3133,6 +3214,58 @@ def viaNull (s t : TyId) (op : Op) : Func :=
 /-- `f(p) = @ptrCast(p)` at the type `t`, then the null test of the result. -/
 def castNull (s t : TyId) : Func := viaNull s t (.bitcast false (.inst 0))
 
+/-! ## Pointers to a lane of a vector, and Sema's placeholder -/
+
+/-- `*bool` to lane 1 of 4 as exported (a bit-pointer), to the runtime lane, `*u8` to lane 2 of a vector
+with strided lanes (`normalize` cleared its host size), and `*bool` to a lane past the vector. -/
+def laneTypes : Array Ty :=
+  #[.ptr "one" false tBool, .ptr "one" false tBool, .ptr "one" false tU8, .ptr "one" false tBool]
+
+def tLane1 : TyId := types.size
+def tLaneRt : TyId := types.size + 1
+def tLaneStr : TyId := types.size + 2
+def tLane7 : TyId := types.size + 3
+
+def laneLayouts : Array Layout := #[
+  { ptrLayout 1 with vectorIndex := some 1, hostSize := 4 }, { ptrLayout 1 with runtimeLane := true, hostSize := 4 },
+  { ptrLayout 1 with vectorIndex := some 2, stridedLanes := true }, { ptrLayout 1 with vectorIndex := some 7, hostSize := 4 }]
+
+/-- `op %0` of the type `rt`, for a pointer `%0` of the type `base` and an index `%1`. -/
+def laneFn (base rt : TyId) (op : Op) (more : Array Inst := #[]) (v : Val := .inst 2) : Func :=
+  { fn #[base, tU64] (#[⟨2, rt, op⟩] ++ more ++ #[ret 9 v]) with
+    types := types ++ laneTypes, layouts := layouts ++ laneLayouts }
+
+def laneChecks : List Check :=
+  let p : Zig.Ptr := ⟨some 0, 0⟩
+  let args (i : Nat) : List Value := [.ptr p, u64 i]
+  let cast : Op := .bitcast false (.inst 0)
+  let item (i : Val) : Op := .elemPtr (.inst 0) i
+  [ -- The value is the vector's address, and the type names the lane: 0.16.0's item pointer, 0.17.1's cast.
+    good "lane.ptr" (laneFn tPV4B tLane1 (item (cIdx 1))) (args 0) (.ptr p),
+    good "lane.ptr.type" (laneFn tPV4B tLane1 (item .void)) (args 0) (.ptr p),
+    good "lane.cast" (laneFn tPV4B tLane1 cast) (args 0) (.ptr p),
+    good "lane.ptr.strided" (laneFn tPV3U8s tLaneStr (item (cIdx 2))) (args 0) (.ptr p),
+    -- Another lane than the type's, a lane past the vector, a pointer to another vector.
+    stuckOn "lane.ptr.other" (laneFn tPV4B tLane1 (item (cIdx 2))) (args 0),
+    stuckOn "lane.ptr.past" (laneFn tPV4B tLane7 (item .void)) (args 0),
+    stuckOn "lane.ptr.vector" (laneFn tPV4U8 tLane1 (item .void)) (args 0),
+    -- A runtime lane: the index is checked, and a cast does not know it.
+    good "lane.ptr.runtime" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 3) (.ptr p),
+    bad "lane.ptr.runtime.bounds" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 4) .illegal,
+    stuckOn "lane.cast.runtime" (laneFn tPV4B tLaneRt cast) (args 0),
+    -- The address is not the lane's: no access through the pointer has a meaning here.
+    ⟨"lane.load", withBytes fun q => exec (laneFn tPV3U8s tLaneStr (item (cIdx 2)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3))
+      [.ptr q, u64 0], .stuck⟩,
+    -- Sema's placeholder is an `undefined` pointer: an access through it is illegal behaviour.
+    good "placeholder" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0))) (args 0) (.ptr ⟨none, -1⟩),
+    bad "placeholder.load" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3)) (args 0)
+      .illegal,
+    good "placeholder.item" (laneFn tPU8 tPArr (.bitcast false (cIdx 0)) #[⟨3, tPU8, .elemPtr (.inst 2) (cIdx 1)⟩] (.inst 3))
+      (args 0) (.ptr ⟨none, -1⟩),
+    -- Another constant, and a pointer for which address zero is a value.
+    stuckOn "placeholder.one" (laneFn tPU8 tPU8 (.bitcast false (cIdx 1))) (args 0),
+    stuckOn "placeholder.nullable" (laneFn tPU8 tCP (.bitcast false (cIdx 0))) (args 0) ]
+
 /-- A slice made by `op` from a pointer of the type `s`, then its length. -/
 def viaLen (s t : TyId) (op : Op) : Func :=
   fn #[s] #[⟨1, t, op⟩, ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)]
@@ -3508,19 +3641,26 @@ Whole runs under the scheduler: `c.main` spawns `c.child`, both hand-written AIR
 by the interpreter too (`SpawnTargets.task`). A check states the set of the outcomes over every
 schedule and every choice of the environment, enumerated from the option counts of the runs. -/
 
-/-- The spawn targets: `c.child` on its captured arguments, and one that is no function here. -/
+/-- The spawn targets: `c.child` on its captured arguments, a thread of its own or a task of the group `g`, and
+one that is no function here. -/
 inductive ST where
-  | child (p : Zig.Ptr) (x : BitVec 32)
+  | child (g : Option Zig.Ptr) (p : Zig.Ptr) (x : BitVec 32)
   | other
   deriving DecidableEq
 
 @[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) : SpawnTargets ST := .ofTask policy
   (fun
-    | .child p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
+    | .child _ p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
     | .other => none)
+  (childOf none)
   (fun
-    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child p (x.setWidth 32))
-    | _, _ => some .other)
+    | .child g .. => g
+    | .other => none)
+  (childOf ∘ some)
+where
+  childOf (g : Option Zig.Ptr) : String → List Value → Option ST
+    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g p (x.setWidth 32))
+    | _, _ => some .other
 
 def tTh : TyId := at' 12
 def tIo : TyId := at' 13
@@ -3551,9 +3691,6 @@ def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io :
     if name == "c.child" then
       execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (bfn "c.child" #[tPU32, tU32, tIo] cb d) args
     else pure (u8 9)
-  let dispatch : ST → Zig.ConcM ST Unit := fun t => match SpawnTargets.task t with
-    | some (name, args) => discard (G name args)
-    | none => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
   let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
     let p ← Zig.allocStack 4 4
     Zig.store 4 p (0 : BitVec 32)
@@ -3564,7 +3701,7 @@ def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io :
   | some (.ok ((p, g), m)) =>
     let main := execFunc (M := Zig.ConcM ST) { funcs := #[] } G (bfn "c.main" #[tPU32, tPGroup, tIo] mb d io)
       [.ptr p, .ptr g, .handle .io]
-    let (r, counts) := Zig.Sched.runTrace ⟨env, .available⟩ dispatch 40 o main m
+    let (r, counts) := Zig.Sched.runTrace ⟨env, .available⟩ (runTask G) 40 o main m
     (match r with
       | some (.ok (v, _)) => .val v
       | some (.error e) => .err e
@@ -3621,9 +3758,12 @@ def childIfErr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
 def groupCall (id : InstId) (t : TyId) (name : String) : Inst := bcall id t name #[.inst 1, .inst 2]
 def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array Inst :=
   #[capture, bcall 10 t name #[.inst 1, .inst 2, .inst 9] (some worker)]
+/-- A plain copy of the group's first word into a local. -/
+def copyToken : Array Inst := #[⟨20, tPU64, .alloc⟩, ⟨21, tMany, .bitcast false (.inst 20)⟩,
+  ⟨22, tSlice, .slice (.inst 21) (cIdx 8)⟩, ⟨23, tMany, .bitcast false (.inst 1)⟩,
+  ⟨24, tSlice, .slice (.inst 23) (cIdx 8)⟩, ⟨25, tVoid, .memcpy false (.inst 22) (.inst 24)⟩]
 def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
-def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
 def ok3 : Array Inst := #[ret 91 (cU8 3)]
 /-- `if (r is an error) return true; <rest>; return false`. -/
 def isErrOr (k : InstId) (rest : Array Inst) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
@@ -3682,13 +3822,6 @@ def boundChecks : List Whole := [
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
   { name := "bound.futexWake.none", child := childStore ++ childRet, want := [.val (u32 7), .err .deadlock],
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
-  -- `os_unfair_lock`.
-  { name := "bound.osLock.held", main := #[lockI 10 tVoid "lock", lockI 11 tBool "tryLock", ret 12 (.inst 11)],
-    want := [.val (.bool false)] },
-  { name := "bound.osLock.free", want := [.val (.bool true)],
-    main := #[lockI 9 tVoid "lock", lockI 10 tVoid "unlock", lockI 11 tBool "tryLock", ret 12 (.inst 11)] },
-  { name := "bound.osLock.twice", main := #[lockI 10 tVoid "lock", lockI 11 tVoid "lock"] ++ ok3, want := [.err .illegal] },
-  { name := "bound.osUnlock.free", main := #[lockI 10 tVoid "unlock"] ++ ok3, want := [.err .illegal] },
   -- `Io.Group.async`: a thread, this thread, or deferred to the await, which waits for each.
   { name := "bound.groupAsync.await", child := childStore ++ childRet, want := [.val (u32 7)],
     main := groupTask tVoid "Io.Group.async__anon_5" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
@@ -3707,6 +3840,14 @@ def boundChecks : List Whole := [
   { name := "bound.groupConcurrent.fallible",
     main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ isErrOr 10 #[groupCall 11 tEUV "Io.Group.await"],
     child := childRet, want := [.val (.bool false), .val (.bool true)], policy := .fallible },
+  -- A task leaves its group (`Zig.ConcM.groupTask`): a write of the group's first word, which races with a plain
+  -- read of it before the await.
+  { name := "bound.groupConcurrent.leave", child := childRet, want := [.err .illegal],
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ copyToken ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupAsync.leave", child := childRet, want := [.err .illegal], env := .threaded 8,
+    main := groupTask tVoid "Io.Group.async__anon_5" ++ copyToken ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupConcurrent.copy", child := childRet, want := [.val (u32 0)],
+    main := copyToken ++ groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
   { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
     want := [.val (.bool false)] },
   -- `cancel` requests and then joins: the child sees the request at `checkCancel` (7), or has ended
@@ -3759,7 +3900,7 @@ def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

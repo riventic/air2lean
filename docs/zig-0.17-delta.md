@@ -34,7 +34,8 @@ the 14 added tags the exporter decodes (`agg_field_val`, `array_to_vector`, `bit
 `bit_cast_safe`, `div_ceil`, `error_cast`, `error_from_int`, `int_cast`, `int_cast_safe`,
 `int_from_error`, `int_from_ptr`, `ptr_cast`, `ptr_from_int`, `union_from_enum`) are
 `rejected-unknown-tag` until `Normalize.lean` maps them; `spirv_runtime_array_len` stays
-`rejected-exporter-unsupported` and `div_ceil_optimized` `rejected-fast-math`. There are no
+`rejected-exporter-unsupported` and `div_ceil_optimized` `rejected-fast-math` (since F03 the flagged
+tags are decoded like the others, and the disposition is gone). There are no
 `unclassified-forbidden` rows. The summary is 158 emitted-unqualified, 14 rejected-unknown-tag,
 17 rejected-exporter-unsupported, 20 rejected-fast-math, 10 rejected-compiler-state-or-effect and
 5 erased-at-emission. This disposition is computed from source.

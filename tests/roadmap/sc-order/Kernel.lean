@@ -1,4 +1,5 @@
 import ZigLean.Conc.Future
+import ZigLean.Env.Import
 import ZigLean.Env.Linux
 import ZigLean.Mem.Device
 import ZigLean.Os.Clock
@@ -35,6 +36,7 @@ def ops : Env.Ops Env.Hist where
   read h _ _ := (.ok [1], h)
   write h _ bs := (.ok bs.length, h)
   close h _ := h
+  call h _ := (true, h)
 
 def device : Device := { name := "uart", regs := [⟨"data", 0x1000, 32, .readWrite⟩], asms := ["dsb"] }
 def data : Ptr := ⟨none, 0x1000⟩
@@ -132,6 +134,7 @@ def channels : List Channel := reuses true ++ [
   both "host-close" (Env.Linux.close 3),
   both "host-write-zero" (Env.Linux.write (1, buf, 0)),
   both "host-read-zero" (Env.Linux.read (0, buf, 0)),
+  both "host-call" (Env.Import.importCall "log" [1] buf 1),
   both "host-writev-zero" (Env.Linux.writev (1, buf, 0)),
   both "host-readv-zero" (Env.Linux.readv (0, buf, 0)),
   both "device-load" (vload device 32 4 data),
@@ -141,9 +144,11 @@ def channels : List Channel := reuses true ++ [
   both "clock" (Os.readClock env .awake),
   -- The groups and the cancelation requests.
   { name := "group-add", first := discard (Thread.groupTake group), second := Thread.groupAdd group 1 },
-  { name := "group-take", first := Thread.groupAdd group 1, second := discard (Thread.groupTake group) },
-  -- A deferred task starts when thread 1 takes the group, not when it is spawned.
-  { name := "deferred-task", setup := do discard Thread.fork; Thread.groupAdd group (← Thread.forkGated)
+  -- Thread 2 takes its own task, which thread 1 recorded.
+  { name := "group-take", setup := do fork2; as 2 (discard Thread.fork)
+    first := Thread.groupAdd group 3, second := discard (Thread.groupTake group) },
+  -- A deferred task of thread 1 starts when that takes the group, not when it is spawned.
+  { name := "deferred-task", setup := do discard Thread.fork; as 1 (do Thread.groupAdd group (← Thread.forkGated))
     first := discard (Thread.groupTake group), second := pure () },
   { name := "cancel-request", setup := do fork2; Thread.requestCancel #[1]
     first := Thread.takeCancel, second := Thread.requestCancel #[1] },

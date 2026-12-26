@@ -66,6 +66,10 @@ theorem Win1.win {U : (ThreadId → γ) → Res → Mem → Prop}
     have := (h G rX m hu).f2 u i jr false e hc
     omega
 
+/-- A join call (`Thread.claim`) keeps the window condition. -/
+theorem Win1.claim {G : ThreadId → γ} {m : Mem} {u : ThreadId} {rec : ThreadRec}
+    (h : C.Win1 L G m) : C.Win1 L G (m.claimed u rec) := { h with ehb := h.ehb.claim }
+
 /-- `Win1` with no thread in the condition's code. -/
 theorem Win1.of_out {G : ThreadId → γ} {m : Mem} (hout : ∀ u, C.ph (G u) = .out)
     (ehb : L.WordHB C.Ep G m) : C.Win1 L G m := by

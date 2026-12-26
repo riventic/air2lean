@@ -10,7 +10,7 @@
 # DIR/mutants.json (invgen_mutants.py): the generator is untrusted, and only the check accepts its
 # output. SPEC: the modules DIR/SPEC.lean with the contracts that the invariants are generated from,
 # in the order of their imports. The oleans go to WORK/olean, which leads LEAN_PATH afterwards.
-# Needs a built translator (lake build air2lean); builds the generator (lake exe air2lean-invgen)
+# Needs a built translator (lake build air2lean); builds the generator (Air2Lean.InvGenMain)
 # and the full-state library modules the proof imports itself; no Zig compiler.
 invgen_fixture() {
   local dir=$1 ns=$2 prefix=$3 work=$4 spec
