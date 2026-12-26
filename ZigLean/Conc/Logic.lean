@@ -67,10 +67,10 @@ structure Proto (Tgt γ : Type) where
   /-- Holds of the ghost value of a thread that waits at a join (strict mode). `Live` uses it. -/
   joins : γ → Prop := fun _ => True
   /-- The join order (strict mode): a thread joins only a thread of a higher rank, so a chain of
-  joins ends (`ready_ne`). The default is the thread id: a thread joins a later thread. A handle
-  transfer (`ZigLean/Conc/Detach.lean`) can give a later thread an earlier thread's handle; its
-  proof picks a rank in which every join goes up. -/
-  rank : ThreadId → Nat := fun t => t
+  joins ends (`ready_ne`). The default is the thread id: a thread joins a later thread. The holder of
+  a handle that moved may be a later thread than its target (C07); its proof picks a rank, over the
+  ghost state, in which every join goes up. -/
+  rank : (ThreadId → γ) → Mem → ThreadId → Nat := fun _ _ t => t
   /-- The proof covers failed thread assignments (`SpawnPolicy.fallible` environments): a `spawn`
   may return any error. `false`: it holds for `available` environments only (`run_sound`). -/
   spawnFails : Bool := false
@@ -150,7 +150,7 @@ def Step (t : ThreadId) (op : SyncOp Tgt) (G : ThreadId → γ) (m : Mem)
       (Thread.forkGated.run { m with current := t }).run = some (.ok (child, m')) →
       K child (upd G child g) m'
   | .gate, K => (P.strict = true → 0 < t ∧ P.joins (G t)) ∧ K () G { m with current := t }
-  | .join tid, K => (P.strict = true → P.rank t < P.rank tid ∧ tid < m.threads.size ∧ P.joins (G t) ∧
+  | .join tid, K => (P.strict = true → P.rank G m t < P.rank G m tid ∧ tid < m.threads.size ∧ P.joins (G t) ∧
       Thread.joinValid m t tid = true) ∧
       (P.fin (G tid) →
       (P.strict = true → ∃ m', ((Thread.join tid).run { m with current := t }).run =
@@ -435,20 +435,19 @@ end WP
 
 /-! ## Soundness: the scheduler keeps the protocol -/
 
-/-- Thread `t` consumed (joined or detached) every handle that it owns
-(`Thread.checkJoinedByChild` does not throw). -/
-def joinedAll (t : ThreadId) (m : Mem) : Prop :=
-  ∀ r ∈ m.threads, r.spawner = t → r.joined = true
+/-- Every handle is consumed: each thread was joined or detached (or exited, `Os.markExited`). It
+is what `main`'s end needs (`Sched.State.leaks`). -/
+def allConsumed (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true
 
-/-- `joinedAll` reads only the threads (a step that keeps them keeps it). -/
-theorem joinedAll_of_threads {t : ThreadId} {m m' : Mem} (h : joinedAll t m)
-    (hth : m'.threads = m.threads) : joinedAll t m' := fun r hr => h r (hth ▸ hr)
+/-- `allConsumed` reads only the threads (a step that keeps them keeps it). -/
+theorem allConsumed_of_threads {m m' : Mem} (h : allConsumed m)
+    (hth : m'.threads = m.threads) : allConsumed m' := fun r hr => h r (hth ▸ hr)
 
 variable (P) in
 /-- The end of a spawned thread `t`: the invariant with its last ghost value, which satisfies
-`fin`; in strict mode it consumed every handle it owns. -/
+`fin`. It may leave handles that other threads hold. -/
 def QKid (t : ThreadId) : Unit → (ThreadId → γ) → Mem → Nat → Prop :=
-  fun _ G m _ => ∃ g, P.inv (upd G t g) m ∧ P.fin g ∧ (P.strict = true → joinedAll t m)
+  fun _ G m _ => ∃ g, P.inv (upd G t g) m ∧ P.fin g
 
 variable (P) in
 /-- Thread `t`, which waits at `p` with the ghost value `g`, keeps the protocol when it goes on
@@ -470,39 +469,12 @@ theorem upd_same (G : ThreadId → γ) (t : ThreadId) : upd G t (G t) = G := by
 theorem upd_upd (G : ThreadId → γ) (t : ThreadId) (a b : γ) : upd (upd G t a) t b = upd G t b := by
   funext u; by_cases h : u = t <;> simp [upd, h]
 
-theorem checkJoined_ok {t : ThreadId} {m m' : Mem} {x : Unit}
-    (h : ((Thread.checkJoinedByChild t).run m).run = some (.ok (x, m'))) : m' = m := by
-  unfold Thread.checkJoinedByChild at h
-  simp only [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-    ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.pure, pure, Option.bind, ExceptT.bindCont] at h
-  split at h
-  · simp [throw, throwThe, MonadExceptOf.throw, StateT.lift, ExceptT.mk,
-      ExceptT.bind, ExceptT.bindCont, bind, pure, ExceptT.pure, Option.bind] at h
-  · simp [StateT.pure, pure, ExceptT.pure, ExceptT.mk] at h
-    exact h.symm
-
-/-- The check at a thread's end throws only `.illegal` (a handle it did not join). -/
-theorem checkJoined_err {t : ThreadId} {m : Mem} {e : Error}
-    (h : ((Thread.checkJoinedByChild t).run m).run = some (.error e)) : e = .illegal := by
-  unfold Thread.checkJoinedByChild at h
-  simp only [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-    ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.pure, pure, Option.bind, ExceptT.bindCont] at h
-  split at h
-  · simp_all [throw, throwThe, MonadExceptOf.throw, StateT.lift, ExceptT.mk,
-      ExceptT.bind, ExceptT.bindCont, bind, pure, ExceptT.pure, Option.bind]
-  · simp [StateT.pure, pure, ExceptT.pure, ExceptT.mk] at h
-
-theorem checkJoined_of {t : ThreadId} {m : Mem} (h : joinedAll t m) :
-    ((Thread.checkJoinedByChild t).run m).run = some (.ok ((), m)) := by
-  have hne : ¬ ∃ i, ∃ hi : i < m.threads.size, m.threads[i].spawner = t ∧
-      m.threads[i].joined = false := by
-    rintro ⟨i, hi, hs, hj⟩
-    rw [h _ (Array.getElem_mem hi) hs] at hj; cases hj
-  unfold Thread.checkJoinedByChild
-  simp only [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-    ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.pure, pure, Option.bind, ExceptT.bindCont]
-  simp only [Array.any_eq_true, Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true']
-  rw [ite_eq_right hne]; rfl
+theorem no_leak {α : Type} {s : Sched.State Tgt α} {m : Mem} (h : allConsumed m) :
+    s.leaks m = false := by
+  have : m.unjoined = false := by
+    unfold Mem.unjoined; rw [Array.any_eq_false]
+    intro i hi; simp [h _ (Array.getElem_mem hi)]
+  simp [Sched.State.leaks, this]
 
 theorem fork_ok {m m' : Mem} {c : ThreadId}
     (h : (Thread.fork.run m).run = some (.ok (c, m'))) :
@@ -522,53 +494,61 @@ theorem forkGated_ok {m m' : Mem} {c : ThreadId}
   obtain ⟨rfl, rfl⟩ := h
   simp
 
+theorem run_get_bind' {β : Type} {m : Mem} (f : Mem → MemM β) :
+    ((get >>= f : MemM β).run m).run = ((f m).run m).run := rfl
+
+/-- The run of a join: the clock edge and the record, or `.illegal` for a join that is not valid. -/
+theorem join_run_eq (m : Mem) (tid : ThreadId) :
+    ((Thread.join tid).run m).run = match m.threads[tid]? with
+      | none => some (.error .illegal)
+      | some rec => if Thread.joinValid m m.current tid = true then some (.ok ((), { m with
+          clocks := m.clocks.set! m.current
+            (VClock.merge (VClock.bump (m.clocks[m.current]!) m.current) (m.clocks[tid]!))
+          threads := m.threads.set! tid { rec with joined := true }
+          scOff := m.scOffIf (!m.onSc tid) })) else some (.error .illegal) := by
+  unfold Thread.join
+  rw [run_get_bind']
+  cases hr : m.threads[tid]? with
+  | none => rfl
+  | some rec =>
+    cases hv : Thread.joinValid m m.current tid <;> simp only [hv] <;> rfl
+
 theorem join_ok {m m' : Mem} {tid : ThreadId}
     (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) :
     m'.threads.size = m.threads.size := by
-  unfold Thread.join at h
-  cases hr : m.threads[tid]? with
-  | none =>
-    simp_all [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-      ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-      throw, throwThe, MonadExceptOf.throw, StateT.lift]
-  | some rec =>
-    by_cases hc : (rec.spawner != m.current || rec.joined || m.isGated tid) = true <;>
-      simp_all [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-        ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-        throw, throwThe, MonadExceptOf.throw, StateT.lift, set, StateT.set]
-    rw [← h]; simp
+  rw [join_run_eq] at h
+  split at h
+  · cases h
+  · split at h
+    · cases h; simp
+    · cases h
 
 /-- A join throws only `.illegal` (an invalid handle). -/
 theorem join_err {m : Mem} {tid : ThreadId} {e : Error}
     (h : ((Thread.join tid).run m).run = some (.error e)) : e = .illegal := by
-  unfold Thread.join at h
-  cases hr : m.threads[tid]? with
-  | none =>
-    simp_all [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-      ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-      throw, throwThe, MonadExceptOf.throw, StateT.lift]
-  | some rec =>
-    by_cases hc : (rec.spawner != m.current || rec.joined || m.isGated tid) = true <;>
-      simp_all [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-        ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-        throw, throwThe, MonadExceptOf.throw, StateT.lift, set, StateT.set]
+  rw [join_run_eq] at h
+  split at h
+  · cases h; rfl
+  · split at h <;> cases h; rfl
 
 /-- A successful join passed the same handle validation used by scheduler readiness. -/
 theorem join_valid {m m' : Mem} {tid : ThreadId}
     (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) :
     Thread.joinValid m m.current tid = true := by
-  unfold Thread.join at h
+  rw [join_run_eq] at h
+  split at h
+  · cases h
+  · split at h
+    · assumption
+    · cases h
+
+/-- A valid join does not throw. -/
+theorem join_of_valid {m : Mem} {tid : ThreadId} (h : Thread.joinValid m m.current tid = true) :
+    ∃ m', ((Thread.join tid).run m).run = some (.ok ((), m')) := by
+  rw [join_run_eq]
   cases hr : m.threads[tid]? with
-  | none =>
-    simp_all [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-      ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-      throw, throwThe, MonadExceptOf.throw, StateT.lift]
-  | some rec =>
-    by_cases hc : (rec.spawner != m.current || rec.joined || m.isGated tid) = true <;>
-      simp_all [Thread.joinValid, StateT.run, bind, StateT.bind, get, getThe,
-        MonadStateOf.get, StateT.get, ExceptT.run, ExceptT.bind, ExceptT.mk,
-        ExceptT.bindCont, pure, ExceptT.pure, throw, throwThe, MonadExceptOf.throw,
-        StateT.lift, set, StateT.set]
+  | none => simp [Thread.joinValid, hr] at h
+  | some rec => exact ⟨_, ite_eq_left h⟩
 
 /-! ## What a step in `MemM` did, from its result -/
 
@@ -785,13 +765,10 @@ theorem settle_ok {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) �
       obtain ⟨hN, hq⟩ := hs
       simp only [Sched.settle] at h
       split at h
-      · rename_i x m' hc
-        have := checkJoined_ok hc; subst this
-        simp only [Except.ok.injEq, Prod.mk.injEq] at h
+      · simp at h
+      · simp only [Except.ok.injEq, Prod.mk.injEq] at h
         obtain ⟨rfl, rfl, rfl⟩ := h
         exact ⟨rfl, hN, .inr ⟨b, _, rfl, rfl, hq⟩⟩
-      · simp at h
-      · simp at h
   | sync op m k =>
     simp only [Safe] at hs
     obtain ⟨hN, g, hi, hch, hk⟩ := hs
@@ -799,12 +776,12 @@ theorem settle_ok {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) �
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact ⟨rfl, hN, .inl ⟨rfl, _, g, rfl, hi, hk, hch, rfl⟩⟩
 
-/-- An error of `settle` is one the protocol allows (`ErrOk`), if in strict mode an end of the
-thread satisfies `joinedAll`. -/
+/-- An error of `settle` is one the protocol allows (`ErrOk`), if in strict mode an end of `main`
+(thread 0) satisfies `allConsumed`. -/
 theorem settle_err {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
     {s : Sched.State Tgt α} {n N : Nat} {G : ThreadId → γ} {tree : CoN Tgt (β × Mem) n}
     (hs : P.Safe t Q N G tree)
-    (hQ : P.strict = true → ∀ b G m d, Q b G m d → joinedAll t m) {e : Error}
+    (hQ : t = 0 → P.strict = true → ∀ b G m d, Q b G m d → allConsumed m) {e : Error}
     (h : Sched.settle t s tree = .error (some e)) : P.ErrOk e := by
   cases tree with
   | leaf r =>
@@ -815,22 +792,21 @@ theorem settle_err {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) �
     · simp only [Safe] at hs
       simp only [Sched.settle] at h
       split at h
-      · simp at h
-      · rename_i e' hc
+      · rename_i hc
         simp only [Except.error.injEq, Option.some.injEq] at h; subst h
         cases hstr : P.strict
-        · exact .inl ⟨hstr, by rw [checkJoined_err hc]; rfl⟩
-        · rw [checkJoined_of (hQ hstr _ _ _ _ hs.2)] at hc; cases hc
+        · exact .inl ⟨hstr, rfl⟩
+        · rw [no_leak (hQ hc.1 hstr _ _ _ _ hs.2)] at hc; cases hc.2
       · simp at h
   | sync op m k => simp [Sched.settle] at h
 
-/-- In strict mode `settle` gives no error, if an end of the thread satisfies `joinedAll`. -/
+/-- In strict mode `settle` gives no error, if an end of `main` (thread 0) satisfies `allConsumed`. -/
 theorem settle_safe {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
     {s : Sched.State Tgt α} {n N : Nat} {G : ThreadId → γ} {tree : CoN Tgt (β × Mem) n}
     (hstr : P.strict = true) (hs : P.Safe t Q N G tree)
-    (hQ : ∀ b G m d, Q b G m d → joinedAll t m) {e : Error} (he : e ≠ .stackOverflow) :
+    (hQ : t = 0 → ∀ b G m d, Q b G m d → allConsumed m) {e : Error} (he : e ≠ .stackOverflow) :
     Sched.settle t s tree ≠ .error (some e) := fun h => by
-  rcases settle_err hs (fun _ => hQ) h with ⟨hf, -⟩ | h
+  rcases settle_err hs (fun h0 _ => hQ h0) h with ⟨hf, -⟩ | h
   · rw [hstr] at hf; cases hf
   · exact he h
 
@@ -1093,7 +1069,7 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
     {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop} {s : Sched.State Tgt α}
     {G : ThreadId → γ} {p : Sched.Paused Tgt β}
     (hinv : P.inv G s.mem) (hp : P.PausedOk t Q (G t) p) (ht : t < s.mem.threads.size)
-    (hQ : P.strict = true → ∀ b G m d, Q b G m d → joinedAll t m)
+    (hQ : t = 0 → P.strict = true → ∀ b G m d, Q b G m d → allConsumed m)
     (hgo : Sched.canGo s t p.op = true) (hdone : ∀ u, s.isDone u = true → P.fin (G u))
     {e : Error} (h : Sched.turn env dispatch fuel o t s p = .error (some e)) : P.ErrOk e := by
   obtain ⟨d, op, k⟩ := p
@@ -1351,7 +1327,7 @@ theorem gated_of_joinValid {m : Mem} {t tid : ThreadId} (h : Thread.joinValid m 
   unfold Thread.joinValid at h
   split at h
   · simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
-    exact h.2
+    exact h.1.2
   · cases h
 
 /-- In strict mode a thread that waits at a join waits for a later thread that is not gated, and
@@ -1360,7 +1336,7 @@ theorem gated_of_joinValid {m : Mem} {t tid : ThreadId} (h : Thread.joinValid m 
 theorem paused_info {β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop} {g : γ}
     {p : Sched.Paused Tgt β} {G : ThreadId → γ} {m : Mem} (hstr : P.strict = true)
     (hp : P.PausedOk t Q g p) (hg : G t = g) (hi : P.inv G m) (ht : t < m.threads.size) :
-    (∀ tid, p.op = .join tid → P.rank t < P.rank tid ∧ tid < m.threads.size ∧ P.joins (G t) ∧
+    (∀ tid, p.op = .join tid → P.rank G m t < P.rank G m tid ∧ tid < m.threads.size ∧ P.joins (G t) ∧
       m.isGated tid = false) ∧
       (p.op.sleeps = true → P.Live t G m) ∧ (p.op = .gate → 0 < t ∧ P.joins (G t)) := by
   obtain ⟨d, op, k⟩ := p
@@ -1399,7 +1375,7 @@ theorem stuck_info {α β : Type} {s : Sched.State Tgt α} {t : ThreadId}
     {Q : β → (ThreadId → γ) → Mem → Nat → Prop} {p : Sched.Paused Tgt β} {G : ThreadId → γ}
     (hstr : P.strict = true) (hp : P.PausedOk t Q (G t) p) (hi : P.inv G s.mem)
     (ht : t < s.mem.threads.size) (hc : Sched.canGo s t p.op = false) :
-    (∃ tid, P.rank t < P.rank tid ∧ tid < s.mem.threads.size ∧ P.joins (G t) ∧ s.isDone tid = false ∧
+    (∃ tid, P.rank G s.mem t < P.rank G s.mem tid ∧ tid < s.mem.threads.size ∧ P.joins (G t) ∧ s.isDone tid = false ∧
       s.mem.isGated tid = false) ∨
       (s.mem.waiters.any (·.1 == t) = true ∧ P.Live t G s.mem) ∨
       (s.mem.isGated t = true ∧ 0 < t ∧ P.joins (G t)) := by
@@ -1421,12 +1397,12 @@ theorem stuck_info {α β : Type} {s : Sched.State Tgt α} {t : ThreadId}
 
 variable (P) in
 /-- The ranks of the first `N` threads are bounded. -/
-theorem rank_bound (N : Nat) : ∃ M, ∀ u < N, P.rank u < M := by
+theorem rank_bound (G : ThreadId → γ) (m : Mem) (N : Nat) : ∃ M, ∀ u < N, P.rank G m u < M := by
   induction N with
   | zero => exact ⟨0, fun _ h => absurd h (Nat.not_lt_zero _)⟩
   | succ N ih =>
     obtain ⟨M, hM⟩ := ih
-    refine ⟨Nat.max M (P.rank N + 1), fun u hu => ?_⟩
+    refine ⟨Nat.max M (P.rank G m N + 1), fun u hu => ?_⟩
     rcases Nat.lt_succ_iff_lt_or_eq.mp hu with h | rfl
     · exact Nat.lt_of_lt_of_le (hM u h) (Nat.le_max_left _ _)
     · exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) (Nat.le_max_right _ _)
@@ -1440,7 +1416,7 @@ theorem ready_ne {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → 
     (hre : s.ready = #[]) : False := by
   have hsz := hs.size
   have hst : ∀ t, t < s.mem.threads.size → s.isDone t = false →
-      (∃ tid, P.rank t < P.rank tid ∧ tid < s.mem.threads.size ∧ P.joins (G t) ∧ s.isDone tid = false ∧
+      (∃ tid, P.rank G s.mem t < P.rank G s.mem tid ∧ tid < s.mem.threads.size ∧ P.joins (G t) ∧ s.isDone tid = false ∧
         s.mem.isGated tid = false) ∨
         (s.mem.waiters.any (·.1 == t) = true ∧ P.Live t G s.mem) ∨
         (s.mem.isGated t = true ∧ 0 < t ∧ P.joins (G t)) := by
@@ -1477,8 +1453,8 @@ theorem ready_ne {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → 
       · exact .inr (.inr hj)
     · exact .inl (hs.done u hd)
   -- Follow the joins from `main`: each target is not gated, so the chain ends at a futex sleeper.
-  obtain ⟨M, hM⟩ := rank_bound P s.mem.threads.size
-  have hup : ∀ d t, M - P.rank t = d → t < s.mem.threads.size →
+  obtain ⟨M, hM⟩ := rank_bound P G s.mem s.mem.threads.size
+  have hup : ∀ d t, M - P.rank G s.mem t = d → t < s.mem.threads.size →
       s.isDone t = false → (t = 0 ∨ s.mem.isGated t = false) → False := by
     intro d
     induction d using Nat.strongRecOn with
@@ -1486,7 +1462,7 @@ theorem ready_ne {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → 
       intro t hd ht hnd hng
       rcases hst t ht hnd with ⟨tid, h1, h2, -, h3, h4⟩ | ⟨hw, hl⟩ | ⟨hg, h0, -⟩
       · have := hM tid h2
-        exact ih (M - P.rank tid) (by omega) tid rfl h2 h3 (.inr h4)
+        exact ih (M - P.rank G s.mem tid) (by omega) tid rfl h2 h3 (.inr h4)
       · exact hl hw hall
       · rcases hng with rfl | hng
         · exact absurd h0 (Nat.lt_irrefl 0)
@@ -1501,7 +1477,7 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
-    (hQM : P.strict = true → ∀ v G m d, QM v G m d → joinedAll 0 m) :
+    (hQM : P.strict = true → ∀ v G m d, QM v G m d → allConsumed m) :
     ∀ (fuel : Nat) (s : Sched.State Tgt α) (G : ThreadId → γ), P.SInv QM s G →
       ∀ {r}, (Sched.go env dispatch o fuel s).1 = some r →
         P.Good QM r ∧ ∀ e, r = .error e → P.ErrOk e := by
@@ -1558,7 +1534,7 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
             exact good_of (fun _ _ h => by cases h) fun _ heq => by
               cases heq
               exact turn_err env henv dispatch fuel o hS₁.inv hok (hS₁.lt_size (Nat.succ_pos _))
-                hQM hgo hS₁.done he
+                (fun _ => hQM) hgo hS₁.done he
         · rename_i ts v' s₂ ht
           obtain ⟨G₂, -, -, -, -, hr⟩ := turn_ok env henv dispatch fuel o hdisp hS₁.inv hS₁.size
             hok (hS₁.lt_size (Nat.succ_pos _)) hgo hS₁.done ht
@@ -1600,7 +1576,7 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
               subst h
               exact good_of (fun _ _ h => by cases h) fun _ heq => by
                 cases heq; exact turn_err (s := s₁) env henv dispatch fuel o hS₁.inv hok
-                  (hS₁.lt_size (Nat.succ_lt_succ hlt)) (fun hstr _ _ _ _ ⟨_, _, _, hj⟩ => hj hstr)
+                  (hS₁.lt_size (Nat.succ_lt_succ hlt)) (fun h0 => absurd h0 (Nat.succ_ne_zero _))
                   (hgo₁ _ _ hgo) hS₁.done he
           · rename_i ts ov s₂ ht
             obtain ⟨G₂, hagree, hmain, hsize, hkids, hr⟩ := turn_ok (s := s₁) env henv dispatch fuel o
@@ -1627,7 +1603,7 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
             · exact ih { s₂ with kids := s₂.kids.set! i (.paused p') } (upd G₂ (i + 1) g)
                 ⟨hi, by simp [hsize], hmain' g, hkids' g (.paused p') hpk⟩ h
             · exact ih { s₂ with kids := s₂.kids.set! i .done } (upd G₂ (i + 1) g)
-                ⟨hi, by simp [hsize], hmain' g, hkids' g .done hfin.1⟩ h
+                ⟨hi, by simp [hsize], hmain' g, hkids' g .done hfin⟩ h
         · simp at h
 
 /-- An `available` environment: no thread assignment fails, so every proof covers it. -/
@@ -1641,7 +1617,7 @@ theorem run_specE {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
-    (hQM : P.strict = true → ∀ v G m d, QM v G m d → joinedAll 0 m)
+    (hQM : P.strict = true → ∀ v G m d, QM v G m d → allConsumed m)
     (hsize : m0.threads.size = 1)
     (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n)
     {fuel : Nat} {o : Nat → Nat} {r : Except Error (α × Mem)}
@@ -1659,7 +1635,7 @@ theorem run_specE {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
       simp only [Sched.outOf, Option.some.injEq] at h
       subst h
       exact good_of (fun _ _ h => by cases h) fun _ heq => by
-        cases heq; exact settle_err hsafe hQM he
+        cases heq; exact settle_err hsafe (fun _ => hQM) he
   · rename_i ts v' s₁ hs
     obtain ⟨-, -, hr⟩ := settle_ok hsafe hs
     simp only [Option.some.injEq] at h
@@ -1691,7 +1667,7 @@ theorem run_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spa
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
-    (hQM : P.strict = true → ∀ v G m d, QM v G m d → joinedAll 0 m)
+    (hQM : P.strict = true → ∀ v G m d, QM v G m d → allConsumed m)
     (hsize : m0.threads.size = 1)
     (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n)
     {fuel : Nat} {o : Nat → Nat} {r : Except Error (α × Mem)}
@@ -1704,7 +1680,7 @@ theorem run_sound {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
-    (hQM : P.strict = true → ∀ v G m d, QM v G m d → joinedAll 0 m)
+    (hQM : P.strict = true → ∀ v G m d, QM v G m d → allConsumed m)
     (hsize : m0.threads.size = 1)
     (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n)
     {fuel : Nat} {o : Nat → Nat} {v : α} {m : Mem}
@@ -1720,7 +1696,7 @@ theorem run_safe {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spa
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ) (hstr : P.strict = true)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
-    (hQM : ∀ v G m d, QM v G m d → joinedAll 0 m)
+    (hQM : ∀ v G m d, QM v G m d → allConsumed m)
     (hsize : m0.threads.size = 1)
     (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n)
     {fuel : Nat} {o : Nat → Nat} {e : Error} (he : e ≠ .stackOverflow) :
@@ -1738,7 +1714,7 @@ theorem run_native {α : Type} (env : Env) (henv : env.spawn = .fallible → P.s
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
-    (hQM : P.strict = true → ∀ v G m d, QM v G m d → joinedAll 0 m)
+    (hQM : P.strict = true → ∀ v G m d, QM v G m d → allConsumed m)
     (hsize : m0.threads.size = 1)
     (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n)
     {fuel : Nat} {o : Nat → Nat} {e : Error}

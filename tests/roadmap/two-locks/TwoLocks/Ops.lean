@@ -246,52 +246,45 @@ theorem inv_spawn {k : ThreadId} {rM : Res} (hp : rM.Plain) (hi : (proto c hc wO
   rw [hs] at hi'
   exact ⟨hs, hcur, rP, hP, hi'⟩
 
-/-- A thread at the end of `work` goes on: `main` to its join, the child to its end. -/
-theorem inv_leave {p : Ph} (hx : p.cx = 1) (hy : p.cy = 2)
-    (hp : (t = 0 ∧ p = .joins) ∨ (t = 1 ∧ p = .fin)) (ha : a = .out ∨ a = .gone)
-    (hb : b = .out ∨ b = .gone) (hi : (proto c hc wOf).inv (upd G t (gO rp (.work 1 2))) m) :
-    (proto c hc wOf).inv (upd G t (gv a rnil b rnil rp p)) m := by
-  have hT := thr_of hi
-  have ex : sx (At' G t p) = sx (At' G t (.work 1 2)) := by
-    have h : sx (At' G t p) + 1 = sx (At' G t (.work 1 2)) + p.cx := sx_move hT p
-    omega
-  have ey : sy (At' G t p) = sy (At' G t (.work 1 2)) := by
-    have h : sy (At' G t p) + 2 = sy (At' G t (.work 1 2)) + p.cy := sy_move hT p
-    omega
-  refine isP.move p ha hb hi (fun r hr => ?_) (fun r hr => ?_) fun hT => hT.move p (.inr hp)
-  · show up (pts _ 4 (BitVec.ofNat 32 (sx (At' G t p)))) r
-    rw [ex]; exact hr
-  · show up (pts _ 4 (BitVec.ofNat 32 (sy (At' G t p)))) r
-    rw [ey]; exact hr
-
-/-- **`main` goes to its join**. -/
-theorem inv_joins (hi : (proto c hc wOf).inv (upd G 0 (gO rp (.work 1 2))) m) :
-    (proto c hc wOf).inv (upd G 0 (gO rp .joins)) m :=
-  inv_leave rfl rfl (.inl ⟨rfl, rfl⟩) (.inl rfl) (.inl rfl) hi
-
 /-- **The child's end** (`QKid`). -/
 theorem kid_end (hrp : ∀ l, rp.shared l = none)
     (hi : (proto c hc wOf).inv (upd G 1 (gO rp (.work 1 2))) m) :
     (proto c hc wOf).QKid 1 () G m d := by
-  have hi' := inv_leave (p := .fin) rfl rfl (.inr ⟨rfl, rfl⟩) (.inr rfl) (.inr rfl) hi
-  exact ⟨_, hi', ⟨rfl, rfl, rfl, hrp⟩, fun _ =>
-    joinedAll_of_main (thr_of' hi').spawners (by decide)⟩
+  have hT := thr_of hi
+  have ex : sx (At' G 1 .fin) = sx (At' G 1 (.work 1 2)) := Nat.add_right_cancel (sx_move hT .fin)
+  have ey : sy (At' G 1 .fin) = sy (At' G 1 (.work 1 2)) := Nat.add_right_cancel (sy_move hT .fin)
+  refine ⟨_, isP.move .fin (.inr rfl) (.inr rfl) hi (fun r hr => ?_) (fun r hr => ?_)
+    fun hT => hT.move .fin (.inr ⟨rfl, rfl⟩), rfl, rfl, rfl, hrp⟩
+  · show up (pts _ 4 (BitVec.ofNat 32 (sx (At' G 1 .fin)))) r
+    rw [ex]; exact hr
+  · show up (pts _ 4 (BitVec.ofNat 32 (sy (At' G 1 .fin)))) r
+    rw [ey]; exact hr
+
+/-- A step of `main` that keeps its counts keeps what the locks protect. -/
+theorem RA_keep {Y : ThreadId → Ph} {p q : Ph} {r : Res} (h0 : Y 0 = p) (h : q.cx = p.cx)
+    (hr : RA Y r) : RA (upd Y 0 q) r := by
+  unfold RA at hr ⊢
+  rwa [show sx (upd Y 0 q) = sx Y by simp [sx, upd, h0, h]]
+
+theorem RB_keep {Y : ThreadId → Ph} {p q : Ph} {r : Res} (h0 : Y 0 = p) (h : q.cy = p.cy)
+    (hr : RB Y r) : RB (upd Y 0 q) r := by
+  unfold RB at hr ⊢
+  rwa [show sy (upd Y 0 q) = sy Y by simp [sy, upd, h0, h]]
 
 /-- **`main`'s join of the child**: `main` goes on at `done` with the child's part in its own. -/
 theorem wp_join {σ : Type} {s : σ} {n : Nat} (hp : rp.Plain)
-    (hi : (proto c hc wOf).inv (upd G 0 (gO rp .joins)) m)
+    (hi : (proto c hc wOf).inv (upd G 0 (gO rp (.work 1 2))) m) (hcur : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' rp', n = k + 1 → rp'.Plain → m'.current = 0 →
       (proto c hc wOf).inv (upd G₁ 0 (gO rp' .done)) m' → Q ((), s) G₁ m' k) :
     (proto c hc wOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n :=
-  isP.join_wp (fun _ hf => hf.2.2.2) .done hp (by decide) (by decide)
-    (by show (0 : Nat) < 1; decide) ⟨rfl, rfl, rfl⟩ hi (fun _ _ hT h0 => (hT.joins_rec h0).2.2.2)
-    (fun Y r h0 hr => by
-      show up (pts _ 4 (BitVec.ofNat 32 (sx (upd Y 0 .done)))) r
-      rw [show sx (upd Y 0 .done) = sx Y by simp [sx, upd, h0, Ph.cx]]; exact hr)
-    (fun Y r h0 hr => by
-      show up (pts _ 4 (BitVec.ofNat 32 (sy (upd Y 0 .done)))) r
-      rw [show sy (upd Y 0 .done) = sy Y by simp [sy, upd, h0, Ph.cy]]; exact hr)
+  isP.join_wp (fun _ hf => hf.2.2.2) .joins .done hp (by decide) (by decide)
+    (fun _ _ => by show (0 : Nat) < 1; decide) ⟨rfl, rfl, rfl⟩ hcur hi
+    (fun _ _ hT h0 => ((hT.of_work h0).2.2.2.1.open h0).1) (fun _ _ hT h0 => (hT.joins_rec h0).2.2.2)
+    (fun _ m hT h0 => joinCycle_of_free fun r h => .inl (by
+      rw [(hT.joins_rec h0).1] at h; cases h; rfl))
+    (fun _ _ h0 => RA_keep h0 rfl) (fun _ _ h0 => RB_keep h0 rfl) (fun _ _ h0 hT => hT.call h0)
+    (fun _ _ h0 => RA_keep h0 rfl) (fun _ _ h0 => RB_keep h0 rfl)
     (fun _ _ _ hf h1 h0 hT => hT.join h0 (h1.trans hf.2.2.1)) h
 
 /-- **At `done` `main` may free the `Pair`**: the rest pins the block, and the only other thread
@@ -304,13 +297,13 @@ theorem freeable_done (hi : (proto c hc wOf).inv (upd G 0 (gO rp .done)) m)
   rw [hs] at hu
   rcases (by unfold ThreadId at *; omega : u = 0 ∨ u = 1) with rfl | rfl
   · exact .inl hcur.symm
-  · exact .inr ⟨_, h1, hcur.symm, rfl, rfl⟩
+  · exact .inr ⟨_, h1, congrArg some hcur.symm, rfl, rfl⟩
 
-/-- At `done` `main` joined every thread it spawned; a free keeps that. -/
-theorem joined_free {q : Ptr} {x : Unit} (h : ((free q).run m).run = some (.ok (x, m')))
-    (hi : (proto c hc wOf).inv (upd G 0 (gO rp .done)) m) : joinedAll 0 m' := by
+/-- At `done` every handle is consumed; a free keeps that. -/
+theorem consumed_free {q : Ptr} {x : Unit} (h : ((free q).run m).run = some (.ok (x, m')))
+    (hi : (proto c hc wOf).inv (upd G 0 (gO rp .done)) m) : allConsumed m' := by
   obtain ⟨h0, hs, h1⟩ := (thr_of hi).joined (upd_self _ _ _)
-  refine joinedAll_of_threads (fun r hr _ => ?_) (free_runFacts h).1
+  refine allConsumed_of_threads (fun r hr => ?_) (free_runFacts h).1
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hr
   rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
   · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
