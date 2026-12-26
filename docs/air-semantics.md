@@ -1684,8 +1684,8 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-26: 20578 functions in 1411 translations, 716 of them rejected and 19862 accepted. `Sem` covers
-12240 of the accepted ones. The generator certifies 4802, 244 of them in modules with a recursive
+On 2026-12-26: 20614 functions in 1413 translations, 716 of them rejected and 19898 accepted. `Sem` covers
+12564 of the accepted ones. The generator certifies 4758, 244 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
 kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
