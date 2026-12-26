@@ -59,7 +59,7 @@ stays trusted:
 * `vectors.vMod` trusted-Canon: none
 * `vectors.vNarrow` trusted-Canon: none
 * `vectors.vNeg` trusted-Canon: none
-* `vectors.vOverflow` trusted-Canon: forwardReadOnlyCopies
+* `vectors.vOverflow` trusted-Canon: none
 * `vectors.vShift` trusted-Canon: none
 * `vectors.vToFloat` trusted-Canon: none
 * `vectors.xorLanes` trusted-Canon: none

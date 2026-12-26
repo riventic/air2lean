@@ -168,7 +168,7 @@ activation, and the run stops with `Error.trap`. The evidence is proved once, fo
 | `boxhub_panic` | `Zig.Env.Boxhub.panic` | `panicContract` / `panicEvidence` | reads `[0]` | `illegal`, `unspecified`, `trap` | ENV-04 |
 
 Both are families over `Zig.PtrWidth` ([external-models.md](external-models.md#pointer-width)), bound
-by explicit registry rows (`tests/roadmap/host-imports/fill_registry.py`). An empty range is a call
+by explicit registry rows (`tests/roadmap/host-imports/bindings.json`). An empty range is a call
 without a memory access. A range that is no readable memory is `.illegal` and an undefined byte is
 `.unspecified`: stricter than a host, which would read what is there. A program that calls any other
 import, for example one that returns a number or writes the program's memory, is rejected with
@@ -346,7 +346,10 @@ and the file paths above are rejected.
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
 from `ZigLean.Env.Linux`, ENV-04 from `ZigLean.Env.Boxhub`, and ENV-02 from the
-`Ops.clock`/`clockMonotone` tokens. The generated
+`Ops.clock`/`clockMonotone` tokens. A translation that a check script makes and does not commit
+brings the premises of the registry rows that it binds
+([premises.md](premises.md#how-premises-are-derived), "Translations made at gate time"): so the theorems of
+`tests/roadmap/host-imports` list ENV-04. The generated
 modules add TRU-02 and their profile premise. The other operating-system calls of translated code
 have rows of their own ([os-threads.md](os-threads.md), [allocator-model.md](allocator-model.md)):
 page mapping OSM-01 and macOS `malloc` OSM-02, futex wait and wake OSF-01 and OSF-02, threads OST-01
