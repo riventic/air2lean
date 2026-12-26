@@ -42013,6 +42013,7 @@ theorem air_disjoint_init0 : (initCount? air_disjoint 6 == some (Array.size (α 
 theorem air_disjoint_init1 : (initCount? air_disjoint 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 11)])) = true := rfl
 theorem air_disjoint_sentinel6 : sentinelValue? air_disjoint 6 = none := rfl
 
+set_option maxHeartbeats 1000000 in
 /-- `threads.disjoint`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem disjoint_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : BitVec 32) (p1 : BitVec 32) :
     execFunc program call air_disjoint [(Value.int false 32 p0), (Value.int false 32 p1)] =
@@ -42045,6 +42046,7 @@ theorem air_race_init0 : (initCount? air_race 6 == some (Array.size (α := _root
 theorem air_race_init1 : (initCount? air_race 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 9)])) = true := rfl
 theorem air_race_sentinel6 : sentinelValue? air_race 6 = none := rfl
 
+set_option maxHeartbeats 800000 in
 /-- `threads.race`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem race_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : BitVec 32) (p1 : BitVec 32) :
     execFunc program call air_race [(Value.int false 32 p0), (Value.int false 32 p1)] =
