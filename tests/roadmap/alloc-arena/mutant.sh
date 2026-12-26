@@ -205,7 +205,7 @@ walk_mutant "arena-walk-empty-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocat
 walk_mutant "arena-count-node-skipped" AllocArena/ArenaLinux.lean heap_ArenaAllocator_countListCapacity.loop6 \
   "capacity := i17" "capacity := i12"
 walk_mutant "arena-count-sum-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocator_countListCapacity.loop6.post \
-  "r.2.capacity.toNat = s0.capacity.toNat + AllocArena.Core.capacity xs" "True"
+  "r.2.capacity.toNat = s0.capacity.toNat + Core.capacity xs" "True"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-walk-cursor-stays \
   arena-walk-last-given-back arena-walk-kept-unstated arena-walk-empty-unstated arena-count-node-skipped \
   arena-count-sum-unstated
