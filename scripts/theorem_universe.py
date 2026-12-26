@@ -937,6 +937,38 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
             "audits": runs}
 
 
+def collect(rel, module, sources, report, premises):
+    """WIP, removed before review: keep what `compare_gate` reads, to repeat it without Lean."""
+    import gzip
+    known = {n["name"]: n for n in report["nodes"]}
+    keep, pending = {}, [t["name"] for t in report["theorems"]]
+    while pending:
+        n = known.get(pending.pop())
+        if n is None or n["name"] in keep:
+            continue
+        m = n["module"] or ""
+        stop = (premises.is_runtime(m) or m.split(".")[0] in premises.EXTERNAL_IMPORTS) and \
+            not premises.EQUATION_RE.search(n["name"])
+        keep[n["name"]] = {**{k: n[k] for k in ("name", "user_name", "kind", "module") if k in n},
+                           "dependencies": [] if stop else n["dependencies"]}
+        if not stop:
+            pending += n["dependencies"]
+        if parent := premises.equation_parent(n, known):
+            pending.append(parent["name"])
+    made = {}
+    for m in {n["module"] for n in keep.values()} | {"Gen"}:
+        path = premises.generated_path(sources, m) if m else None
+        if path and path.is_file():
+            made[m] = path.read_text()
+    out = Path("/tmp/e03collect")
+    out.mkdir(exist_ok=True)
+    name = f"{rel.replace('/', '_')}-{os.getpid()}.json.gz"
+    with gzip.open(out / name, "wt") as f:
+        json.dump({"rel": rel, "module": module, "sources": str(sources), "made": made, "report": {
+            "schema_version": 1, "status": report["status"], "theorems": report["theorems"],
+            "nodes": list(keep.values())}}, f)
+
+
 def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: Path | None = None, *,
          sources: Path | None = None) -> dict:
     """Compile and audit a gate's copy of a GATES file against its gate-time generated modules, whose
@@ -972,6 +1004,7 @@ def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: 
     if result["status"] != "pass" or result["exit_code"] or not result["theorem_count"]:
         return {"schema_version": 1, "status": "fail", "audits": [result],
                 "errors": result["violations"] or ["no audited theorem"]}
+    collect(copied[0], module, sources, assurance_report.load(output / "assurance.json"), premises)  # WIP
     compared = premises.compare_gate(repo, assurance_report.load(output / "assurance.json"), module, copied[0], sources)
     write_report(output / "premises.json", compared)
     wider = compared["wider"]
