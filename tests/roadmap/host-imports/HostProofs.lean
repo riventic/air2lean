@@ -34,8 +34,8 @@ section
 variable {H : Host} {A S : Nat} {K : BlockKind}
 
 theorem fail_spec {msg : List UInt8} {p : Ptr} {n : BitVec 32} (hn : n.toNat = msg.length) :
-    FErrTriple (StoppedBy (panicReturns H msg)) (hostOwn H ⋆ up (bytesAt p A S K (received msg))) (fail p n)
-      (fun _ => ⟪False⟫) := by
+    FErrTriple (StoppedBy (panicReturns H msg))
+      (hostOwn H ⋆ up (bytesAt p A S K (received msg))) (fail p n) (fun _ => ⟪False⟫) := by
   fsym [Boxhub.panic]
 
 theorem logShort_spec (hl : Boxhub.LogResumes H.ops) {msg : List UInt8} {p : Ptr}
