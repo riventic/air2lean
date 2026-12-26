@@ -177,7 +177,9 @@ python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.s
 #   arena-walk-cursor-stays     `deinit` stays at the node that it gave back (the translation);
 #   arena-walk-last-given-back  `reset` gives the last node back too (the translation);
 #   arena-walk-kept-unstated    the exit post does not say that the node kept is the list's last;
-#   arena-walk-empty-unstated   the invariant does not say that only an empty list ends without a node.
+#   arena-walk-empty-unstated   the invariant does not say that only an empty list ends without a node;
+#   arena-count-node-skipped    `countListCapacity` adds nothing for a node (the translation);
+#   arena-count-sum-unstated    the exit post of its loop does not say what the sum is.
 walk_mutant() {  # walk_mutant NAME FILE DEFINITION BEFORE AFTER
   mkdir -p "$invariant/$1/AllocArena" "$invariant/$1/ArenaSpec"
   for module in ArenaLinux Inv Core Code Walk; do cp "$here/AllocArena/$module.lean" "$invariant/$1/AllocArena/"; done
@@ -200,5 +202,10 @@ walk_mutant "arena-walk-last-given-back" AllocArena/ArenaLinux.lean heap_ArenaAl
 walk_mutant "arena-walk-kept-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocator_reset.loop78.post "[z] <:+ xs" "True"
 walk_mutant "arena-walk-empty-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocator_reset.loop78.inv \
   "(s.it = none → s0.it = none)" "True"
+walk_mutant "arena-count-node-skipped" AllocArena/ArenaLinux.lean heap_ArenaAllocator_countListCapacity.loop6 \
+  "capacity := i17" "capacity := i12"
+walk_mutant "arena-count-sum-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocator_countListCapacity.loop6.post \
+  "r.2.capacity.toNat = s0.capacity.toNat + AllocArena.Core.capacity xs" "True"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-walk-cursor-stays \
-  arena-walk-last-given-back arena-walk-kept-unstated arena-walk-empty-unstated
+  arena-walk-last-given-back arena-walk-kept-unstated arena-walk-empty-unstated arena-count-node-skipped \
+  arena-count-sum-unstated
