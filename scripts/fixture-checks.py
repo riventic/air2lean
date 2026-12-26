@@ -643,7 +643,8 @@ def named_modules(units):
         for check in unit['checks']:
             path = ROOT / check
             # A check's fixture is its directory; a gate of scripts/ is the script alone.
-            pending.extend(path.parent.rglob('*') if check.startswith('tests/') else [path])
+            fixture = path if path.is_dir() else path.parent
+            pending.extend(fixture.rglob('*') if check.startswith('tests/') else [path])
     while pending:
         path = pending.pop()
         if path in seen or path.suffix not in ('.lean', '.sh', '.py') or not path.is_file():

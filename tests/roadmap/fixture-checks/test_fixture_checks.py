@@ -235,6 +235,8 @@ class RootModules(unittest.TestCase):
                          ["Proofs.Generated", "Proofs.Helper", "Proofs.Imported", "Proofs.Listed", "air2lean"])
         gate = {"checks": ["scripts/gate.sh"], "run": "lake build Proofs.Step && scripts/gate.sh\n"}
         self.assertEqual(fc.root_build_targets([gate]), ["Proofs.Shared", "Proofs.Step"])
+        directory = {"checks": ["tests/roadmap/z"]}  # the check's own directory, not every fixture's
+        self.assertEqual(fc.root_build_targets([directory]), ["Proofs.Other"])
 
     def test_the_modules_that_raced_in_batch_31_are_built_first(self):
         with mock.patch.object(fc, "HOST", "x86_64-linux"):
