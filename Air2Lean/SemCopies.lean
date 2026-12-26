@@ -734,10 +734,9 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
           all_goals exact h
         all_goals
           simp only [liftR_pure_bind, bind_assoc, pure_bind, Env.hold_none]
-          exact Rl.bind_right fun _ => by
-            first
-              | exact ih none _ _ (h.set hf _ _) hrest
-              | exact Rl.bind_right fun _ => ih none _ _ (h.set hf _ _) hrest
+          repeat first
+            | exact ih none _ _ (h.set hf _ _) hrest
+            | refine Rl.bind_right fun _ => ?_
     | some R' =>
       rw [fwdBody_dropped hs]
       have hrest := okBody_dropped hs hok
