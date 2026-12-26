@@ -63,6 +63,9 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 SELF = 'tests/roadmap/air-semantics/mutations.py'
 VIEW = 'Air2Lean/SemView.lean'
+# The program semantics of the concurrent functions: its simp set holds the equations of the atomic arms.
+CONC = 'Air2Lean/SemConc.lean'
+SCHED = 'Air2Lean/SemSched.lean'
 READS = 'Air2Lean/SemReads.lean'
 LINES = 'tests/roadmap/air-semantics/CanonLines.lean'
 # group -> (the mutated source, its fixture)
@@ -77,7 +80,7 @@ GROUPS = {
     'reads': (READS, 'tests/roadmap/air-semantics/ReadCongr.lean'),
 }
 # The modules a run compiles in a tree: restored from the tree's own outputs after each mutant.
-COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW]))
+COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW, CONC, SCHED]))
 TREES = ROOT / '.lake/check-tree'
 
 
@@ -85,6 +88,11 @@ def one(old, new, kills, cert=None, proof=(), view_proof=(), view=()):
     assert not (cert and view), 'a certificate needs the view theorem that the mutant breaks'
     return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof), view_proof=view_proof,
                 view=list(view))
+
+
+def both(edits, kills, cert=None):
+    """An arm of `evalBound` or `callValue` and the lemma about it (`callValue_spawn`, …) changed alike."""
+    return dict(one(*edits[0], kills, cert), edits=list(edits))
 
 
 def arith(op, mode, new, kills, cert=None):
@@ -111,8 +119,15 @@ def guarded(arm, guard, kills):
 
 def read_use(arm, kind):
     """A cast of a read-only copy may be used by the operation ARM (`readUse`)."""
-    first = '  | .store x y | .withOverflow _ x y'
+    first = '  | .store x y | .setUnionTag x y'
     return one(first, f'  | {arm} => true\n{first}', f'copy.class.{kind}')
+
+
+def reg_use(arm, free, kind):
+    """The two-operand operation ARM of `regUse`'s bit operations takes any local (FREE: its pattern)."""
+    first = '  | .divFloat x y | .shift _ x y'
+    line = f'{first} | .withOverflow _ x y | .shlWithOverflow x y =>'
+    return one(line, f'  | {free} => true\n' + line.replace(f' | {arm}', ''), f'reg.class.use.{kind}')
 
 
 def clear_not(arm, kind):
@@ -186,6 +201,72 @@ SEM = {
                             'pure (.int s w (← (← operand f env a).asInt w))', 'not.int'),
     'bool-and-as-or': one('    pure (.bool (x && y))\n', '    pure (.bool (x || y))\n', 'bool.and'),
     'bool-or-as-and': one('    pure (.bool (x || y))\n', '    pure (.bool (x && y))\n', 'bool.or'),
+    # Shifts, bit counts, bit permutations, integer `@abs` and the overflow builtins: each arm of
+    # `shiftFn`, `countFn`, `permuteFn` and `overflowFn`, the count (`Value.withCount`) and the pair.
+    'shift-shl-count-unchecked': table('shl', 'Zig.shlChk a b', 'pure (Zig.shl a b)', 'shift.shl.count'),
+    'shift-shr-count-unchecked': table('shr', 'Zig.shrChk s a b', 'pure (Zig.shr s a b)',
+                                       'shift.shr.count vec.shift.count'),
+    'shift-shr-logical': table('shr', 'Zig.shrChk s a b', 'Zig.shrChk false a b', 'shift.shr.signed'),
+    'shift-shl-sat-truncates': table('shlSat', 'pure (Zig.shlSat s a b)', 'Zig.shlChk a b',
+                                     'shift.shlSat.clamp shift.shlSat.signed shift.shlSat.count'),
+    'shift-shl-sat-unsigned': table('shlSat', 'pure (Zig.shlSat s a b)', 'pure (Zig.shlSat false a b)',
+                                    'shift.shlSat.signed'),
+    'shift-shl-exact-truncates': table('shlExact', 'Zig.shlExact s a b', 'Zig.shlChk a b',
+                                       'shift.shlExact.lost shift.shlExact.sign'),
+    'shift-shl-exact-unsigned': table('shlExact', 'Zig.shlExact s a b', 'Zig.shlExact false a b',
+                                      'shift.shlExact.sign shift.shlExact.signed'),
+    'shift-shr-exact-truncates': table('shrExact', 'Zig.shrExact s a b', 'Zig.shrChk s a b', 'shift.shrExact.lost'),
+    'shift-shr-exact-unsigned': table('shrExact', 'Zig.shrExact s a b', 'Zig.shrExact false a b',
+                                      'shift.shrExact.signed'),
+    'shift-count-negative': one('  | .int s _ b => if s && b.msb then stuck else k b\n',
+                                '  | .int _ _ b => k b\n', 'shift.count.negative'),
+    'shift-count-unsigned-only': one('  | .int s _ b => if s && b.msb then stuck else k b\n',
+                                     '  | .int s _ b => if s then stuck else k b\n', 'shift.count.signed'),
+    'count-clz-as-ctz': table('clz', 'Zig.clz m a', 'Zig.ctz m a', 'count.clz count.clz.odd vec.count.clz'),
+    'count-ctz-as-clz': table('ctz', 'Zig.ctz m a', 'Zig.clz m a', 'count.ctz'),
+    'count-pop-as-clz': table('popcount', 'Zig.popcount m a', 'Zig.clz m a', 'count.pop count.pop.signed'),
+    'permute-byte-swap-as-bits': table('byteSwap', 'if w % 8 = 0 then pure (Zig.byteSwap a) else stuck',
+                                       'if w % 8 = 0 then pure (Zig.bitReverse a) else stuck',
+                                       'permute.byteSwap permute.byteSwap.16'),
+    'permute-byte-swap-any-width': table('byteSwap', 'if w % 8 = 0 then pure (Zig.byteSwap a) else stuck',
+                                         'pure (Zig.byteSwap a)', 'permute.byteSwap.bits'),
+    'permute-bit-reverse-identity': table('bitReverse', 'pure (Zig.bitReverse a)', 'pure a',
+                                          'permute.bitReverse permute.bitReverse.signed vec.permute.bitReverse'),
+    'abs-int-identity': one('(.int s\' w (Zig.absInt s (← (← operand f env a).asInt w)))',
+                            '(.int s\' w (Zig.absInt (s && !s) (← (← operand f env a).asInt w)))',
+                            'abs.int vec.abs'),
+    'abs-int-operand-sign-lost': one('(.int s\' w (Zig.absInt s (← (← operand f env a).asInt w)))',
+                                     '(.int s\' w (Zig.absInt (s || !s) (← (← operand f env a).asInt w)))',
+                                     'abs.int.unsigned'),
+    'overflow-add-unsigned': table('add', 'Zig.addWithOverflow s a b', 'Zig.addWithOverflow false a b',
+                                   'overflow.add.signed overflow.add.signed.fits'),
+    'overflow-sub-unsigned': table('sub', 'Zig.subWithOverflow s a b', 'Zig.subWithOverflow false a b',
+                                   'overflow.sub.signed'),
+    'overflow-sub-swapped': table('sub', 'Zig.subWithOverflow s a b', 'Zig.subWithOverflow s b a',
+                                  'overflow.sub overflow.sub.wraps'),
+    'overflow-mul-unsigned': table('mul', 'Zig.mulWithOverflow s a b', 'Zig.mulWithOverflow false a b',
+                                   'vec.overflow.mul.signed'),
+    'overflow-shl-unsigned': one('b.withCount (Zig.shlWithOverflow s x)', 'b.withCount (Zig.shlWithOverflow false x)',
+                                 'overflow.shl.sign'),
+    'overflow-pair-swapped': one('    pure (.ofList [p.1, p.2])\n', '    pure (.ofList [p.2, p.1])\n',
+                                 'overflow.add overflow.flag overflow.shl'),
+    'overflow-lanes-swapped': one('(.ofList [.ofList (rs.map (·.1)), .ofList (rs.map (·.2))])',
+                                  '(.ofList [.ofList (rs.map (·.2)), .ofList (rs.map (·.1))])',
+                                  'vec.overflow.add vec.overflow.shl'),
+    'overflow-flag-any-width': one('      | some (s, w), some (false, 1) => some (none, s, w)\n',
+                                   '      | some (s, w), some _ => some (none, s, w)\n', 'overflow.type.flag.width'),
+    'overflow-lengths-unchecked': one('if n = m then some (some n, s, w) else none', 'some (some n, s, w)',
+                                      'overflow.type.length'),
+    # What takes a local's address (`regUse`).
+    'reg-use-shift': reg_use('.shift _ x y', '.shift ..', 'shift'),
+    'reg-use-overflow': reg_use('.withOverflow _ x y', '.withOverflow ..', 'overflow'),
+    'reg-use-shl-overflow': one('| .shlWithOverflow x y => clearOf a x && clearOf a y\n',
+                                '=> clearOf a x && clearOf a y\n  | .shlWithOverflow .. => true\n',
+                                'reg.class.use.shl.overflow'),
+    'reg-use-count': one('  | .countBits _ x | .permuteBits _ x => clearOf a x\n',
+                         '  | .countBits .. => true\n  | .permuteBits _ x => clearOf a x\n', 'reg.class.use.count'),
+    'reg-use-permute': one('  | .countBits _ x | .permuteBits _ x => clearOf a x\n',
+                           '  | .countBits _ x => clearOf a x\n  | .permuteBits .. => true\n', 'reg.class.use.permute'),
     # Comparisons: each arm of `cmpFn`, the `bool` arms and the pointer arms of `evalMem`.
     'cmp-lt-as-le': table('lt', 'Zig.lt s a b', 'Zig.le s a b', 'cmp.lt.equal', ('Basic', ['sum_loop7_body'])),
     'cmp-le-as-lt': table('le', 'Zig.le s a b', 'Zig.lt s a b', 'cmp.le.equal'),
@@ -527,7 +608,8 @@ SEM = {
     'clear-aggregate-part': one('  | .agg _ ⟨elems⟩ => clearOfs a elems\n', '  | .agg _ _ => true\n',
                                 'copy.class.constant.agg.first copy.class.constant.agg.last reg.class.in.agg.first'),
     'clear-aggregate-use': one('  | .agg _ ⟨elems⟩ => clearOfs a elems\n', '  | .agg _ _ => false\n',
-                               'copy.class.beside.agg reg.class.beside.agg reg.agg.elsewhere copy.agg.elsewhere'),
+                               'copy.class.beside.agg reg.class.beside.agg reg.agg.elsewhere copy.agg.elsewhere '
+                               'mem.cell.agg.const'),
     'clear-aggregate-first': one('  | v :: vs => clearOf a v && clearOfs a vs\n', '  | v :: _ => clearOf a v\n',
                                  'copy.class.constant.agg.last reg.class.in.agg.last'),
     'clear-aggregate-rest': one('  | v :: vs => clearOf a v && clearOfs a vs\n', '  | _ :: vs => clearOfs a vs\n',
@@ -543,12 +625,12 @@ SEM = {
     'clear-not-ptr-null': clear_not('.ptrNull _', 'ptr.null'),
     'clear-not-ptr-other': clear_not('.ptrOther ..', 'ptr.other'),
     'clear-not-ptr-int': clear_not('.ptrInt ..', 'ptr.int'),
-    'copy-use-ret-load': one('  | .retLoad x | .countBits _ x', '  | .retLoad _ => true\n  | .countBits _ x',
+    'copy-use-ret-load': one('  | .retLoad x | .libm _ x', '  | .retLoad _ => true\n  | .libm _ x',
                              'copy.class.retLoad'),
-    'copy-use-stored': one('  | .store x y | .withOverflow _ x y',
-                           '  | .store x _ => clearOf b x\n  | .withOverflow _ x y', 'copy.class.store.of'),
-    'copy-use-stored-through': one('  | .store x y | .withOverflow _ x y',
-                                   '  | .store _ y => clearOf b y\n  | .withOverflow _ x y',
+    'copy-use-stored': one('  | .store x y | .setUnionTag x y',
+                           '  | .store x _ => clearOf b x\n  | .setUnionTag x y', 'copy.class.store.of'),
+    'copy-use-stored-through': one('  | .store x y | .setUnionTag x y',
+                                   '  | .store _ y => clearOf b y\n  | .setUnionTag x y',
                                    'copy.class.store.through copy.class.store.const'),
     'copy-use-atomic-load': one('  | .structFieldVal x _ | .atomicLoad x _ => clearOf b x\n',
                                 '  | .structFieldVal x _ => clearOf b x\n  | .atomicLoad .. => true\n',
@@ -564,7 +646,7 @@ SEM = {
         '      | .ref t v => liftR (if t = i.ty then pure v else stuck)\n',
         '      | .ref _ _ => liftMem (evalMem c.func env { i with op := .load (.inst 0) })\n',
         'copy.place copy.loop'),
-    'frame-not-freed': one('\n    frame.blocks.forM Zig.free\n', '\n', 'mem.frame.freed'),
+    'frame-not-freed': one('\n    frame.blocks.forM fun p => BodyMonad.mem (Zig.free p)\n', '\n', 'mem.frame.freed'),
     # Control flow.
     'arg-index-ignored': one('    match c.args[index]? with', '    match c.args[0]? with', 'flow.arg.second'),
     'br-value-dropped': one('  | .br t v => do pure (.br t (← liftR (operand c.func env v)))',
@@ -583,13 +665,16 @@ SEM = {
                              'flow.loop.ticks', ('Pointers', ['sumTo_loop6_body'])),
     'loop-tick-always': one('  if c.prog.ticked c.func.name then liftMem Zig.tick\n', '  if true then liftMem Zig.tick\n',
                             'flow.loop.ticks.pure'),
-    'entry-tick-dropped': one('    if prog.entryTicked f.name then Zig.tick\n', '    if false then Zig.tick\n',
+    'entry-tick-dropped': one('    if prog.entryTicked f.name then BodyMonad.mem Zig.tick\n',
+                              '    if false then BodyMonad.mem Zig.tick\n',
                               'flow.entry.tick'),
     # The frame of a recursive memory function (`Program.framed`, P03/STK-01): the generated
     # `pointers.addDown` charges and releases it, so its certificate fails without either step.
-    'entry-frame-dropped': one('    if prog.framed f.name then Zig.enterFrame\n', '    if false then Zig.enterFrame\n',
+    'entry-frame-dropped': one('    if prog.framed f.name then BodyMonad.mem Zig.enterFrame\n',
+                               '    if false then BodyMonad.mem Zig.enterFrame\n',
                                'flow.entry.frame.overflow', ('Pointers', ['addDown_step'])),
-    'entry-frame-kept': one('    if prog.framed f.name then Zig.leaveFrame\n', '    if false then Zig.leaveFrame\n',
+    'entry-frame-kept': one('    if prog.framed f.name then BodyMonad.mem Zig.leaveFrame\n',
+                            '    if false then BodyMonad.mem Zig.leaveFrame\n',
                             'flow.entry.frame.released', ('Pointers', ['addDown_step'])),
     'unreach-as-panic': one('  | .unreach => liftR (throw .unreachable)', '  | .unreach => liftR (throw .panic)',
                             'flow.unreachable'),
@@ -604,9 +689,14 @@ SEM = {
         'err.ptr.try.ok'),
     # Calls.
     # The view of a call holds only for arguments that fit the callee's parameters in their order.
-    'call-args-reversed': one('      let vs ← liftR (args.toList.mapM (operand c.func env))',
-                              '      let vs ← liftR (args.toList.reverse.mapM (operand c.func env))',
-                              'call.args', view=['execBody_view']),
+    # The arm of an unbound call, with the two lemmas about it that every other proof reads.
+    'call-args-reversed': dict(edits=[
+        ('    let vs ← liftR (vals.mapM (operand', '    let vs ← liftR (vals.reverse.mapM (operand'),
+        ('StateT Frame M Value) =\n      liftR (args.toList.mapM',
+         'StateT Frame M Value) =\n      liftR (args.toList.reverse.mapM'),
+        ('then liftR stuck else\n        liftR (args.toList.mapM',
+         'then liftR stuck else\n        liftR (args.toList.reverse.mapM')],
+        kills=['call.args'], cert=None, proof=[], view_proof=(), view=['execBody_view']),
     'call-arg-error-set-unchecked': one('    | some (.errorUnion s _), .errErr name => errIn f s name\n',
                                         '    | some (.errorUnion _ _), .errErr _ => true\n',
                                         'call.arg.error.unknown'),
@@ -704,6 +794,13 @@ SEM = {
                                 'ret.load.block ret.load.fields ret.load.pointee'),
     'retload-takes-address': one('  | .load _ | .retLoad _ => true\n', '  | .load _ => true\n',
                                  'ret.load.cell.type'),
+    # What takes a local's address (`regUse`, `clearOf`), of the operations on aggregates.
+    'cell-field-read-takes-address': one('  | .structFieldVal x _ => clearOf a x\n', '  | .structFieldVal _ _ => false\n',
+                                         'mem.cell.field.read'),
+    'cell-agg-init-takes-address': one('  | .aggregateInit elems => elems.toList.all (clearOf a ·)\n',
+                                       '  | .aggregateInit _ => false\n', 'mem.cell.agg.init'),
+    'cell-agg-address-unseen': one('  | .aggregateInit elems => elems.toList.all (clearOf a ·)\n',
+                                   '  | .aggregateInit _ => true\n', 'mem.cell.agg.address'),
     # Integers with padding bits in memory: the dialect's rule (`intEnc`) and its three accesses.
     'int-padding-extended-as-loose': one('    | .extended => some (Zig.intEncExt (byteOrder f) s w)\n',
                                          '    | .extended => some (intEncAt f w)\n',
@@ -741,8 +838,8 @@ SEM = {
                                      'packed.bitcast.from.int packed.bitcast.to.int packed.const packed.mem.byte'),
     'packed-enum-unnamed-valid': one('    valid := fun b => !exhaustive || (Value.int s w b).named fields }',
                                      '    valid := fun _ => true }', 'packed.bitcast.enum.unnamed'),
-    'packed-bitcast-unchecked': one('      @Zig.Packed.ofBits? Value d₂.bits d₂.inst (b.cast h)',
-                                    '      pure (@Zig.Packed.ofBits Value d₂.bits d₂.inst (b.cast h))',
+    'packed-bitcast-unchecked': one('    @Zig.Packed.ofBits? Value d₂.bits d₂.inst ((← packedBits? d₁ x).cast h)',
+                                    '    pure (@Zig.Packed.ofBits Value d₂.bits d₂.inst ((← packedBits? d₁ x).cast h))',
                                     'packed.bitcast.enum.unnamed'),
     'packed-eq-always': one('  if d.ok x && d.ok y then @Zig.Packed.eq? Value d.bits d.inst x y else stuck',
                             '  if d.ok x && d.ok y then pure true else stuck', 'packed.cmp.ne packed.cmp.eq.differ'),
@@ -875,14 +972,72 @@ SEM = {
     'packed-union-eq-stuck': one('    | x => match (operandTy env a).bind (packedVal? f), op with',
                                  '    | x => match (operandTy env a).bind (packedStruct? f), op with',
                                  'union.packed.eq union.packed.eq.undef'),
-    'packed-union-bitcast-stuck': one('  if (packedVal? f src).isSome || (packedVal? f dst).isSome then',
-                                      '  if (packedStruct? f src).isSome || (packedStruct? f dst).isSome then',
+    'packed-union-bitcast-stuck': one('  if (packedVal? f src).isSome || (packedVal? f dst).isSome ||\n',
+                                      '  if (packedStruct? f src).isSome || (packedStruct? f dst).isSome ||\n',
                                       'union.packed.bitcast.to.int union.packed.bitcast.from.int'),
     # Pointer optionals and optionals in memory.
     'opt-cast-align-unchecked': one(
-        '    (ptrOpt f t || (f.plainSlice t && !ptrOpt f s)) && b ≤ al && sl == tl\n',
-        '    (ptrOpt f t || (f.plainSlice t && !ptrOpt f s)) && (b ≤ al || true) && sl == tl\n',
-        'opt.ptr.cast.align'),
+        '    | some a, some b => if a < b then some (.wrap, b) else none\n',
+        '    | some a, some b => if a < b then some (.wrap, 0) else none\n',
+        'cast.opt.align.misaligned cast.opt.align.of.opt.misaligned'),
+    'opt-cast-unwrap-align-unchecked': one('(ptrAlignOf f t).map (NullCast.unwrap, ·)',
+                                           '(ptrAlignOf f t).map fun _ => (NullCast.unwrap, 0)',
+                                           'cast.opt.unwrap.misaligned'),
+    'opt-cast-unwrap-null-address': one('  | .unwrap, q => do pure (.ptr (← StateT.lift (Zig.optPtrUnwrap q)))\n',
+                                        '  | .unwrap, q => pure (.ptr (Zig.ptrOfOptional q))\n', 'cast.opt.unwrap.null'),
+    'opt-cast-addr-null': one('(BitVec.ofInt 64 (← Zig.optPtrAddr q))',
+                              '(BitVec.ofInt 64 (← Zig.optPtrAddr (some (q.getD ⟨none, 1⟩))))', 'cast.opt.addr.null'),
+    'opt-cast-addr-w32-wraps': one('pure (.int false 32 (← Zig.optPtrAddrOf .w32 q))',
+                                   'pure (.int false 32 (BitVec.ofInt 32 (← Zig.optPtrAddr q)))',
+                                   'cast.opt.addr.w32.wide'),
+    'opt-of-address-misaligned': one(
+        'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align false n\n',
+        'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr (1 + 0 * align) false n\n',
+        'cast.addr.opt.misaligned'),
+    'opt-of-address-nonnull': one(
+        'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align false n\n',
+        'def optPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align true n\n', 'cast.addr.opt.null'),
+    'slice-cast-align-unchecked': one('  | .slice s => do\n    Zig.checkAlign b s.ptr\n',
+                                      '  | .slice s => do\n    Zig.checkAlign (1 + 0 * b) s.ptr\n',
+                                      'cast.slice.align.misaligned cast.slice.align.opt.misaligned'),
+    'slice-cast-of-opt-align-unchecked': one('  | .optSome (.slice s) => do\n    Zig.checkAlign b s.ptr\n',
+                                             '  | .optSome (.slice s) => do\n    Zig.checkAlign (1 + 0 * b) s.ptr\n',
+                                             'cast.slice.align.of.opt.misaligned'),
+    'slice-cast-opt-unwrapped': one('    pure (if ptrOpt f t then .optSome (.slice s) else .slice s)\n',
+                                    '    pure (.slice s)\n', 'cast.slice.align.opt'),
+    'slice-cast-of-null': one('if a < b && (ptrOpt f t || !ptrOpt f s) then some b else none',
+                              'if a < b then some b else none', 'cast.slice.align.unwrap'),
+    # Casts between `bool` and `u1`.
+    'cast-bool-inverted': one('pure ((if b then 1#1 else 0#1).cast h)', 'pure ((if b then 0#1 else 1#1).cast h)',
+                              'cast.bool.to.int cast.bool.to.int.false'),
+    'cast-int-to-bool-inverted': one('(← (← operand f env a).asInt 1) == 1#1', '(← (← operand f env a).asInt 1) == 0#1',
+                                     'cast.int.to.bool cast.int.to.bool.false'),
+    # The bits of every packable type (`packedOf`) and Zig 0.17's logical `@bitCast`.
+    'bits-float-nan-determined': one("if h : fmt' = fmt then Zig.Float.detMask (h ▸ x) else 0",
+                                     "if fmt' = fmt then BitVec.allOnes fmt.width else 0",
+                                     'bits.float.nan bits.float.eq.nan'),
+    'bits-float-as-determined': one("    | .float fmt' _ => fmt' == fmt\n    | _ => false\n  det := false\n",
+                                    "    | .float fmt' _ => fmt' == fmt\n    | _ => false\n  det := true\n",
+                                    'bits.float.nan bits.float.atomic'),
+    'bits-union-as-determined': one('    | .bytes bs => bs.size == size\n    | _ => false\n  det := false\n',
+                                    '    | .bytes bs => bs.size == size\n    | _ => false\n  det := true\n',
+                                    'bits.union.undef'),
+    'packed-enc-nan-defined': one('  encode v := if d.det then Zig.Enc.encode', '  encode v := if d.det || true then Zig.Enc.encode',
+                                  'bits.float.mem.nan'),
+    'atomic-bits-undetermined': one('  | .bits d cell arith => d.det && cellOk', '  | .bits d cell arith => cellOk',
+                                    'bits.float.atomic'),
+    'bound-futex-undetermined': one('      if d.bits != 32 || !d.det then', '      if d.bits != 32 then',
+                                    'bound.futexWaitU.float'),
+    'bits-sentinel-dropped': one('    | some (.array n c false) | some (.vector n c) =>\n      (packedOf',
+                                 '    | some (.array n c _) | some (.vector n c) =>\n      (packedOf',
+                                 'bits.cast.sentinel'),
+    'bits-cast-any-version': one('f.dialect.bitCast == .logical\n', 'f.dialect.bitCast == f.dialect.bitCast\n',
+                                 'bits.cast.memory vec.bitcast.int.memory'),
+    'bits-cast-enum-unsafe': one('      | some (s, _) => do enumCast f i.ty safe (Zig.val s (← packedBits? d₁',
+                                 '      | some (s, _) => do enumCast f i.ty (safe && !safe) (Zig.val s (← packedBits? d₁',
+                                 'bits.cast.to.enum.unnamed.safe'),
+    'bits-cast-width-unchecked': one(' && d₁.bits == d₂.bits then\n        some (d₁, d₂)', ' then\n        some (d₁, d₂)',
+                                     'bits.cast.to.enum.width'),
     'opt-cast-null-to-slice': one(
         '    (ptrOpt f t || (f.plainSlice t && !ptrOpt f s)) && b ≤ al && sl == tl\n',
         '    (ptrOpt f t || f.plainSlice t) && b ≤ al && sl == tl\n', 'slice.cast.of.opt'),
@@ -928,8 +1083,8 @@ SEM = {
         '          ptrOfAddr b n.toNat\n',
         'null.of.address'),
     'null-of-address-misaligned': one(
-        '  Zig.checkAddr align false n\n',
-        '  Zig.checkAddr 1 false n\n',
+        'def nullPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr align false n\n',
+        'def nullPtrOfAddr (align n : Nat) : MemM Value := do\n  Zig.checkAddr (1 + 0 * align) false n\n',
         'null.of.address.misaligned'),
     'c-add-unsigned': one(
         'if sub then (·.elemSubSigned size k) else (·.elemSigned size k)\n',
@@ -1095,6 +1250,143 @@ SEM = {
     'global-undefined-zero': one('      | .undef _ => pure (Array.replicate e.size .undef)\n',
                                  '      | .undef _ => pure (Array.replicate e.size (.int 0))\n',
                                  'global.undefined'),
+    # Atomic operations (`evalAtomic`): the orders, the operations, the kinds of pointee, the byte
+    # order, the operands.
+    'atomic-acquire-relaxed': one('  | .acquire => some .acquire\n', '  | .acquire => some .relaxed\n',
+                                  'atomic.order.pass atomic.order.rmw atomic.order.cas.failure'),
+    'atomic-release-relaxed': one('  | .release => some .release\n', '  | .release => some .relaxed\n',
+                                  'atomic.order.pass atomic.order.rmw atomic.order.cas.success',
+                                  ('Atomics', ['mpWriter_step'])),
+    'atomic-acqrel-relaxed': one('  | .acqRel => some .acqRel\n', '  | .acqRel => some .relaxed\n',
+                                 'atomic.order.rmw.both'),
+    'atomic-monotonic-stronger': one('  | .monotonic => some .relaxed\n', '  | .monotonic => some .acqRel\n',
+                                     'atomic.order.store.relaxed atomic.order.load.relaxed '
+                                     'atomic.order.cas.failure.relaxed', ('Atomics', ['mpWriterRelaxed_step'])),
+    'atomic-seqcst-acqrel': one('  | .seqCst => some .seqCst\n', '  | .seqCst => some .acqRel\n',
+                                'atomic.order.sc'),
+    'atomic-unordered-relaxed': one('  | .unordered => none\n', '  | .unordered => some .relaxed\n',
+                                    'atomic.rmw.unordered'),
+    'atomic-write-order-unchecked': one('  | .release | .acqRel => true\n', '  | .release | .acqRel => false\n',
+                                        'atomic.load.release atomic.cas.fail.release'),
+    'atomic-read-order-unchecked': one('  | .acquire | .acqRel => true\n', '  | .acquire | .acqRel => false\n',
+                                       'atomic.store.acquire'),
+    'atomic-rmw-xchg-as-add': table('xchg', '.xchg', '.add', 'atomic.rmw.xchg'),
+    'atomic-rmw-add-as-xor': table('add', '.add', '.xor', 'atomic.rmw.add'),
+    'atomic-rmw-sub-as-add': table('sub', '.sub', '.add', 'atomic.rmw.sub'),
+    'atomic-rmw-and-as-or': table('and', '.and', '.or', 'atomic.rmw.and'),
+    'atomic-rmw-nand-as-and': table('nand', '.nand', '.and', 'atomic.rmw.nand'),
+    'atomic-rmw-or-as-xor': table('or', '.or', '.xor', 'atomic.rmw.or'),
+    'atomic-rmw-xor-as-or': table('xor', '.xor', '.or', 'atomic.rmw.xor'),
+    'atomic-rmw-max-as-min': table('max', '.max', '.min', 'atomic.rmw.max'),
+    'atomic-rmw-min-as-max': table('min', '.min', '.max', 'atomic.rmw.min'),
+    'atomic-rmw-unsigned': one('Zig.atomicRmwCOf o (rmwOf op) s r a q x', 'Zig.atomicRmwCOf o (rmwOf op) false r a q x',
+                               'atomic.rmw.max.signed atomic.rmw.min.signed'),
+    'atomic-bool-arith': one('some (.bits boolPacked 1 false)', 'some (.bits boolPacked 1 true)', 'atomic.or.bool'),
+    'atomic-enum-arith': one('.map (.bits d · false)', '.map (.bits d · true)', 'atomic.add.enum'),
+    'atomic-packed-no-arith': one('.map (.bits d · true)', '.map (.bits d · false)', 'atomic.add.packed'),
+    'atomic-ptr-32bit': one('| some (.ptr ..) => if f.dialect.ptrBytes == 8 && f.plainPtr t then some (.ptr false)',
+                            '| some (.ptr ..) => if f.plainPtr t then some (.ptr false)', 'atomic.ptr.32bit'),
+    'atomic-ptr-nullable': one('| some (.ptr ..) => if f.dialect.ptrBytes == 8 && f.plainPtr t then some (.ptr false)',
+                               '| some (.ptr ..) => if f.dialect.ptrBytes == 8 && f.ptrTy t then some (.ptr false)',
+                               'atomic.cptr'),
+    'atomic-padded-load-unmasked': one('    | .load => f.dialect.masksPadding\n', '    | .load => true\n',
+                                       'atomic.padded.load.stage2'),
+    'atomic-padded-cas-admitted': one('    | .rmw .max | .rmw .min | .cmpxchg => false\n',
+                                      '    | .rmw .max | .rmw .min | .cmpxchg => true\n',
+                                      'atomic.padded.max atomic.padded.cas'),
+    'atomic-padded-rmw-unmasked': one('f.dialect.masksPadding && (w ≤ 8 || !f.dialect.bigEndian)',
+                                      '(w ≤ 8 || !f.dialect.bigEndian)', 'atomic.padded.rmw.stage2'),
+    'atomic-padded-rmw-big': one('f.dialect.masksPadding && (w ≤ 8 || !f.dialect.bigEndian)',
+                                 'f.dialect.masksPadding', 'atomic.rmw.padded.big'),
+    'atomic-packed-max-any-backend': one('    | .rmw .max | .rmw .min => arith && f.dialect.llvmLowered\n',
+                                         '    | .rmw .max | .rmw .min => arith\n', 'atomic.max.packed.stage2'),
+    'atomic-cell-value-bits': one('.int s w (if f.dialect.bigEndian && 8 < w then cell else w)', '.int s w w',
+                                  'atomic.load.padded.big'),
+    'atomic-store-zero-extended': one('(if s then x.signExtend cell else x.setWidth cell)', '(x.setWidth cell)',
+                                      'atomic.store.padded.big.signed'),
+    'atomic-load-little': one('  | some r => Zig.atomicLoadCOf o r a p\n', '  | some r => Zig.atomicLoadCOf .little r a p\n',
+                              'atomic.load.big'),
+    'atomic-store-little': one('  | some r => Zig.atomicStoreCOf o r a p x\n',
+                               '  | some r => Zig.atomicStoreCOf .little r a p x\n', 'atomic.store.big'),
+    'atomic-load-bits-little': one('Zig.atomicLoadAsCOf .big Value', 'Zig.atomicLoadAsCOf .little Value',
+                                   'atomic.load.packed.big'),
+    'atomic-store-bits-little': one('Zig.atomicStoreAsCOf .big', 'Zig.atomicStoreAsCOf .little',
+                                    'atomic.store.packed.big'),
+    'atomic-rmw-bits-little': one('Zig.atomicRmwAsCOf .big', 'Zig.atomicRmwAsCOf .little', 'atomic.add.packed.big'),
+    'atomic-cas-bits-little': one('Zig.cmpxchgAsCOf .big', 'Zig.cmpxchgAsCOf .little', 'atomic.cas.packed.big'),
+    'atomic-cas-weak-as-strong': one(
+        'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if false then Zig.cmpxchgWeakCOf o s l a p x y else',
+        'atomic.cas.weak.spurious', ('Atomics', ['push_loop12_body'])),
+    'atomic-cas-strong-as-weak': one(
+        'if weak then Zig.cmpxchgWeakCOf o s l a p x y else', 'if true then Zig.cmpxchgWeakCOf o s l a p x y else',
+        'atomic.cas.strong.spurious'),
+    'atomic-cas-orders-swapped': one('← cmpxchgInt o weak s l a q x y', '← cmpxchgInt o weak l s a q x y',
+                                     'atomic.order.cas.success atomic.order.cas.failure'),
+    'atomic-cas-operands-swapped': one('← cmpxchgInt o weak s l a q x y', '← cmpxchgInt o weak s l a q y x',
+                                       'atomic.cas.hit atomic.cas.hit.cell'),
+    'atomic-cas-ptr-strong': one('if weak then Zig.cmpxchgWeakPtrC s l a p x y else',
+                                 'if false then Zig.cmpxchgWeakPtrC s l a p x y else', 'atomic.ptr.cas.spurious'),
+    'atomic-optptr-as-ptr': one('pure (.ofOpt .ptr (← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q))',
+                                'pure (.ptr ((← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q).getD .null))',
+                                'atomic.optptr.load atomic.optptr.load.null'),
+    # Bound concurrent calls (`callValue`, `evalBound`): the spawn, its policy and its target, the joins,
+    # the futex waits and the wake, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`.
+    'bound-spawn-policy-available': both([
+        ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .available t)'),
+        ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .available t)')],
+        'bound.spawn.fallible'),
+    'bound-spawn-policy-fallible': both([
+        ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .fallible t)'),
+        ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .fallible t)')],
+        'bound.spawn.available'),
+    'bound-join-dropped': both([
+        ('=> do Zig.joinC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
+        ('      Zig.joinC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
+         '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')],
+        'bound.spawn.join'),
+    'bound-detach-dropped': both([
+        ('=> do Zig.detachC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
+        ('      Zig.detachC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
+         '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')], 'bound.detach.join'),
+    'bound-futex-cancelable-swapped': one('(fn == .futexWait)', '(fn != .futexWait)',
+                                          'bound.futexWait.miss bound.futexWait.hit'),
+    'bound-futex-wait-little': one('Zig.futexWaitCOf .big (n := d.bits)', 'Zig.futexWaitCOf .little (n := d.bits)',
+                                   'bound.futexWaitU.big'),
+    'bound-futex-wait-cancelable-little': one(
+        'Zig.futexWaitCancelableCOf .big (n := d.bits)', 'Zig.futexWaitCancelableCOf .little (n := d.bits)',
+        'bound.futexWait.big'),
+    'bound-futex-any-width': one('      if d.bits != 32 || !d.det then Zig.callRC stuck else do\n', '      if false then Zig.callRC stuck else do\n',
+                                 'bound.futexWaitU.width'),
+    'bound-futex-wake-none': one('Zig.futexWakeC (← io i) (← ptr p) (← Zig.callRC (do (← operand f env n).asInt 32))',
+                                 'Zig.futexWakeC (← io i) (← ptr p) 0', 'bound.futexWake'),
+    'bound-os-lock-dropped': one('do Zig.osUnfairLockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
+                                 'bound.osLock.held bound.osLock.twice'),
+    'bound-os-unlock-dropped': one('do Zig.osUnfairUnlockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
+                                   'bound.osLock.free bound.osUnlock.free'),
+    'bound-os-trylock-negated': one('pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))',
+                                    'pure (.bool (!(← Zig.osUnfairTryLockC (← ptr p))))',
+                                    'bound.osLock.held bound.osLock.free'),
+    'bound-group-concurrent-available': one('Zig.groupConcurrentWithPolicyC T.policy', 'Zig.groupConcurrentWithPolicyC .available',
+                                            'bound.groupConcurrent.fallible'),
+    'bound-group-await-cancels': one(
+        '    pure (.ofExcept (fun _ => .void) (← Zig.groupAwaitC (← ptr g) (← io i)))',
+        '    do Zig.groupCancelC (← ptr g) (← io i); pure (.errOk .void)', 'bound.groupAwait.no.cancel'),
+    'bound-group-cancel-awaits': one('do Zig.groupCancelC (← ptr g) (← io i); pure .void',
+                                     'do let _ ← Zig.groupAwaitC (← ptr g) (← io i); pure .void', 'bound.groupCancel'),
+    'bound-check-cancel-never': one('do pure (.ofExcept (fun _ => .void) (← Zig.checkCancelC (← io i)))',
+                                    'do let _ ← Zig.checkCancelC (← io i); pure (.errOk .void)', 'bound.groupCancel'),
+    # The call's monotonicity proof follows the dropped call, so the module builds and the checks decide.
+    'bound-group-async-eager-dropped': both([
+        ('        let _ ← StateT.lift (c.call name vs)\n        pure .void\n',
+         '        let _ := (name, vs)\n        pure .void\n'),
+        ('exact monotone_bind _ _ _ (hcall _ _) (monotone_const _)', 'exact monotone_const _')],
+        'bound.groupAsync.await bound.groupAsync.eager'),
+    'bound-group-async-unregistered': one('      Zig.callMC (Zig.Thread.groupAdd g tid)\n', '      let _ := (g, tid)\n',
+                                          'bound.groupAsync.await'),
+    'bound-io-model-ignored': one('threadFn? name f.ioModel', 'threadFn? name .std', 'bound.translated'),
+    'valok-thread-any-handle': one('  | .thread, .handle (.thread _) => true\n', '  | .thread, .handle _ => true\n',
+                                   'bound.arg.thread.wrong', proof=['valOk_thread']),
+    'valok-io-any-handle': one('  | .io, .handle .io => true\n', '  | .io, .handle _ => true\n', 'bound.arg.io.wrong', proof=['valOk_io']),
 }
 
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
@@ -1206,6 +1498,11 @@ CANON = {
     # sinkPastChecks: a pointer formation moves past a call when a safety check follows it.
     'sink-past-call': one('    let between := (b.extract (p + 1) (p + 1 + q)).takeWhile sinkPassable',
                           '    let between := b.extract (p + 1) (p + 1 + q)', 'sinkPastChecks.call'),
+    # sinkPassable: an atomic load counts as an instruction that leaves the memory alone. In a
+    # concurrent function the thread stops there (CanonConc.lean, `sync_not_ub`).
+    'pass-atomic-load': one('  "slice_elem_ptr", "struct_field_ptr", ',
+                            '  "slice_elem_ptr", "atomic_load", "struct_field_ptr", ',
+                            'dropTrueChecks.ptr.past.atomic sinkPastChecks.atomic'),
 }
 
 # name -> the edit of CanonCertificate.lean that puts a rewrite bound only up to `≼` on the wrong
@@ -1431,7 +1728,8 @@ def kill(tree, work, name):
             if mutant.get('view_proof'):
                 view = lean_mutant.edit((ROOT / VIEW).read_text(encoding='utf-8'), mutant['view_proof'], name)
                 (tree / VIEW).write_text(view, encoding='utf-8')
-            build(tree, name, VIEW)
+            for module in (VIEW, CONC, SCHED):
+                build(tree, name, module)
             rc, out = lean(tree, cert)
             lean_mutant.reject(name, rc, out, tree / cert, theorems)
             killers += f'; {cert} ({", ".join(theorems)})'

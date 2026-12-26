@@ -9,7 +9,8 @@ docs/air-semantics.md §Callers with memory).
 * **The primitives without it.** `Zig.naEnter` and `Zig.naMark` (the scopes of `noalias` parameters
   count the entries of the footprint) and `Zig.forkWith` (the child starts with the clock of its
   parent, which counts the parent's reads) observe the reads: `naEnter_not`, `naMark_not`,
-  `forkWith_not`. The interpreter runs none of them.
+  `forkWith_not`. A body in `Zig.MemM` runs none of them, and `run_congr` is about those; a spawn, which
+  only a body in `Zig.ConcM` runs, forks.
 * **The hypothesis `Mem.ReadsWf`.** For `entries` and `threads` a memory with every other condition, from
   which a step succeeds and the same step after two reads of the same byte is a race (or the other way
   round): `entries_needed`, `threads_needed`. For `own` two memories that differ in one read of the

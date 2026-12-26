@@ -12,13 +12,13 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `floats.celsius`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `floats.clamp`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `floats.dot`: a slice parameter whose items are not integers or `bool`
-* `floats.fitness`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `floats.hypot2`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `floats.isNan`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
-* `floats.lerp`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `floats.celsius`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `floats.clamp`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `floats.dot`: a slice parameter whose items are not integers, `bool` or structs of these
+* `floats.fitness`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `floats.hypot2`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `floats.isNan`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `floats.lerp`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
