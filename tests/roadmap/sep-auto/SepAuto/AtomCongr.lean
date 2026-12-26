@@ -73,8 +73,8 @@ theorem product_of_sum_difference (t due d w k v : BitVec 32) (ht : t.toNat = k.
   fsym_arith
 
 /-- The sum of that form is an equation in a product too: `n * w` is `(x + y) * w`. -/
-theorem product_of_sum (x y n w : BitVec 32) (p q r : Nat) (h : x.toNat + y.toNat = n.toNat)
-    (hp : p = n.toNat * w.toNat) (hq : q = x.toNat * w.toNat) (hr : r = y.toNat * w.toNat) : p = q + r := by
+theorem product_of_sum (x y n w p : BitVec 32) (h : x.toNat + y.toNat = n.toNat)
+    (hp : p.toNat = n.toNat * w.toNat) : p.toNat = (x.toNat + y.toNat) * w.toNat := by
   fsym_arith
 
 /-- Two names of each factor (`x₁ = c = x₂`, `y₁ = d = y₂`): both products are the same term. -/
