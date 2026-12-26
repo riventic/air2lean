@@ -3813,7 +3813,7 @@
       "negative_tests": [
         {
           "path": "tests/roadmap/diagnostics/RuntimeTags.lean",
-          "anchor": "rejectedWith (file #[instruction \"add_optimized\"]) \"premise MTH-09\""
+          "anchor": "rejectedWith (file #[instruction \"add_optimized\"]) \"export the function again\""
         },
         {
           "path": "tests/roadmap/build-modes/test_build_modes.py",

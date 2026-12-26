@@ -337,8 +337,8 @@ inferred allocations. No source feature is newly accepted by these classificatio
 
 Exporter-marked tags likewise carry a reviewed reason and guidance:
 `exporterTagReason?` (for example `@breakpoint`, `@returnAddress`, C variadics,
-GPU/wasm builtins, the 0.14.1 assembly layout) in `Air2Lean/Air/Normalize.lean`, and
-`optimizedFloatGuidance` (`Air2Lean/Air/Op.lean`) for a `*_optimized` tag whose operands an old export lacks.
+GPU/wasm builtins, the 0.14.1 assembly layout) in `Air2Lean/Air/Normalize.lean`, and the
+guidance to export again for a `*_optimized` tag whose operands an old export lacks (`markedTagGuidance`).
 Both the normalizer error and the `EXPORTER_UNSUPPORTED`/`OPTIMIZED_UNSUPPORTED` message append that text
 after the tag. A program with fast-math operations that premise MTH-09 does not cover gets one
 `OPTIMIZED_UNSUPPORTED` diagnostic in the `program` phase for each reason (`Air2Lean/FastMath.lean`): another

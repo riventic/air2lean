@@ -125,7 +125,8 @@ def exporterTagReason? (tag : String) : Option String :=
 
 /-- Message suffix for a marked tag: its reviewed reason and guidance, if any. -/
 def markedTagGuidance (tag : String) : String :=
-  if isFlaggedTag tag then s!": {optimizedFloatGuidance}"
+  if isFlaggedTag tag then ": the export was made before the exporter wrote the operands of a flagged float \
+    operation; export the function again with the current exporter"
   else match exporterTagReason? tag with
     | some reason => s!": {reason}"
     | none => ""
@@ -165,10 +166,7 @@ mutual
 /-- The AIR tag table, shared by every supported version. -/
 partial def normalizeOp (fnName : String) (raw : Raw.RawInst) : Except String Op := do
   -- Fast-math tags, first: the operation of the strict tag, flagged (`Op.flagged?`).
-  if isFlaggedTag raw.tag then
-    if raw.unsupported then
-      throw s!"{fnName}: inst {raw.id}: the export has no operands of '{raw.tag}'; export the function \
-        again with the current exporter"
+  if isFlaggedTag raw.tag && !raw.unsupported then
     let strict ← normalizeOp fnName { raw with tag := strictTag raw.tag }
     let some op := strict.flagged?
       | throw s!"{fnName}: inst {raw.id}: unknown AIR tag '{raw.tag}' (no flagged operation)"

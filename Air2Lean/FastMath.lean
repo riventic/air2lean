@@ -587,12 +587,19 @@ private def Ctx.lower (c : Ctx) (facts : Facts) : Except String Func := do
   return { f with body, types := s.types
                   layouts := f.layouts ++ Array.replicate (s.types.size - f.layouts.size) { ptrBytes := ptrBytesOf f.layouts } }
 
+/-- Reason and guidance for a flagged operation that is not translated. -/
+def guidance : String :=
+  "fast-math permits reassociation and value changes: a flagged float operation is translated under premise \
+    MTH-09, which covers a region that no computed float enters from outside, compiled by the LLVM backend for \
+    x86_64-linux or aarch64-macos; remove @setFloatMode(.optimized) from the function, or make its float \
+    operations one region"
+
 /-- The program with the values of its flagged regions as expressions (module doc), or the first reason
 why a flagged operation is not translated. A program without one is unchanged. -/
 def lower (funcs : Array Func) : Except String (Array Func) := do
   unless funcs.any (·.allInsts.any (·.op.isFast)) do return funcs
   if let some (_, _, message) := (rejections funcs)[0]? then
-    throw s!"{message}; {optimizedFloatGuidance}"
+    throw s!"{message}; {guidance}"
   let (ctxs, facts) := analyse funcs
   ctxs.mapM fun c => if c.flagged.isEmpty then pure c.func else c.lower facts
 
