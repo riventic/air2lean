@@ -132,7 +132,7 @@ theorem LeOnS.spawnC {t : Tgt} (h : P t) : LeOnS P (Zig.spawnC t : Zig.CM Tgt σ
   .lift (.sync _ fun _ ht => Option.some.inj ht ▸ h)
 
 theorem LeOnS.joinC (tid : Zig.ThreadId) : LeOnS P (Zig.joinC tid : Zig.CM Tgt σ Unit) :=
-  .lift (.discard (.sync _ nofun))
+  .lift (.bind (.liftMem (Zig.Thread.claim tid)) fun _ => .sync (.join tid) nofun)
 
 end Rules
 
@@ -257,6 +257,31 @@ theorem anyRunning_eq {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) : s�
       generalize kids₁[i] = a; generalize kids₂[i] = b
       intro hi this; cases this <;> exact hi
 
+/-- Which handles `main` leaves for good reads the memory and which threads have ended. -/
+theorem leaks_eq {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) (m : Mem) : s₁.leaks m = s₂.leaks m := by
+  obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
+  have key : ∀ (a b : TS Tgt Unit) (i : Nat), TSRel P a b →
+      (match a with | .paused _ => m.threads[i + 1]?.any Zig.ThreadRec.released | .done => false) =
+        (match b with | .paused _ => m.threads[i + 1]?.any Zig.ThreadRec.released | .done => false) := by
+    intro a b i h
+    cases h <;> rfl
+  unfold State.leaks State.detachedRuns
+  congr 2
+  rw [Bool.eq_iff_iff, Array.any_eq_true, Array.any_eq_true]
+  constructor
+  · rintro ⟨i, h₁, hi⟩
+    have h₁' : i < kids₁.size := by simpa using h₁
+    have h₂ : i < kids₂.size := hs ▸ h₁'
+    refine ⟨i, by simpa using h₂, ?_⟩
+    simp only [Array.getElem_zipIdx] at hi ⊢
+    exact (key _ _ _ (hk i h₁' h₂)).symm.trans hi
+  · rintro ⟨i, h₂, hi⟩
+    have h₂' : i < kids₂.size := by simpa using h₂
+    have h₁ : i < kids₁.size := hs ▸ h₂'
+    refine ⟨i, by simpa using h₁, ?_⟩
+    simp only [Array.getElem_zipIdx] at hi ⊢
+    exact (key _ _ _ (hk i h₁ h₂')).trans hi
+
 theorem settle_rel {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) (t : Zig.ThreadId) {n : Nat}
     {x y : CoN Tgt (β × Mem) n} (hxy : LeOn P x y) : ResRel P (settle t s₁ x) (settle t s₂ y) := by
   obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
@@ -265,11 +290,10 @@ theorem settle_rel {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) (t : Zi
   | leaf r =>
     rcases r with e | ⟨v, m⟩
     · exact .error _
-    · simp only [settle]
+    · simp only [settle, leaks_eq ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ m]
       split
-      · exact .ok _ _ _ _ _ .done ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
       · exact .error _
-      · exact .none _
+      · exact .ok _ _ _ _ _ .done ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
   | sync op m₀ k₁ k₂ hop hk' =>
     exact .ok _ _ _ _ _ (.paused _ op k₁ k₂ hop hk') ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
 
