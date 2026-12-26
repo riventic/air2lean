@@ -353,15 +353,17 @@ def withGlobals (p : Program) : Except String Start := do
   let blockOf (f : Func) (ids : Array Nat) (g : Nat) : Option Nat :=
     if f.globals[g]?.any (·.threadlocal) then none else (ids[g]?).filter (· != noGlobalBlock)
   -- A constant's key sees the final blocks of the constants it points into (`Func.constOrder`).
-  let gb := assignGlobalBlocks p.funcs fun f ids g =>
-    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf f ids) g)
+  let gb := assignGlobalBlocks p.funcs fun f ids g => (((f.layouts[g.ty]?).bind (·.align)).getD 1,
+    match initBytes f (blockOf f ids) g with
+    | some bs => .inl bs
+    | none => (.inr (f.name, g.ty, g.init) : Array Zig.Byte ⊕ (String × TyId × Option Val)))
   if let some (k, j) := gb.cyclic[0]? then
     throw s!"unnamed constant {j} of function {k} is on a cycle of pointers between constants (not staged)"
   let defs ← gb.defs.zipIdx.mapM fun ((k, j), id) => do
     let some f := p.funcs[k]? | throw "a global block without its function"
     let some g := f.globals[j]? | throw s!"{f.name}: a global block without its global"
     let ids := gb.ids[k]!.2
-    let bytes := if g.name.isNone then gb.keys[id - gb.named]!.2 else initBytes f (blockOf f ids) g
+    let bytes := initBytes f (blockOf f ids) g
     let blockWith bytes := match startBlock f g gb.aligns[id]! bytes with
       | some b => pure b
       | none => throw s!"the type of `{g.name.getD s!"an unnamed constant of {f.name}"}` has no size in the export (not staged)"

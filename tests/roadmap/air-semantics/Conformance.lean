@@ -470,14 +470,16 @@ def scheduleOf (line : String) : Except String (Array Nat) := do
 /-- One corpus function: its record for `conformance.py`. `model`: the directory of the model's outcomes,
 to run the function on its inputs (else only its coverage is recorded). An input that the harness cannot
 hand to the interpreter is a reason of its own, never a dropped line. `start`: the memory at program
-start. -/
-def runFunction (p : Program) (start : Zig.Mem) (ex fn : String) (inputs : System.FilePath)
+start; `none` for a program with an `extern` global, whose value no input gives. -/
+def runFunction (p : Program) (start : Option Zig.Mem) (ex fn : String) (inputs : System.FilePath)
     (model : Option System.FilePath) : IO Json := do
   let some f := p.lookup s!"{ex}.{fn}"
     | return skipRecord ex fn
         #[(s!"{ex}.{fn}", "harness: the corpus function is not an AIR function of the example", 0)]
   let rs := reasons p f
   unless rs.isEmpty do return skipRecord ex fn rs
+  let some start := start
+    | return skipRecord ex fn #[(f.name, "harness: no input gives the value of an `extern` global", 0)]
   let mut prepared := #[]
   for line in ← IO.FS.lines inputs do
     if line.trimAscii.isEmpty then continue
@@ -513,11 +515,9 @@ def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle)
     | .ok funcs =>
       -- The globals' blocks; without them (`withGlobals` fails) the memory starts empty and
       -- every pointer constant is outside the coverage (`globalReason`).
-      let (p, blocks) : Program × List (Array Zig.Byte × Nat × Zig.BlockKind) :=
-        match withGlobals ⟨funcs, #[]⟩ with
-        | .ok r => r
-        | .error _ => (⟨funcs, #[]⟩, [])
-      let start := Zig.Mem.ofGlobals .fresh blocks
+      let (p, start) : Program × Option Zig.Mem := match withGlobals ⟨funcs, #[]⟩ with
+        | .ok s => (s.prog, s.mem .fresh)
+        | .error _ => (⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
       fns.mapM fun fn =>
         runFunction p start name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") model
     | .error e => pure (fns.map fun fn =>
@@ -545,7 +545,7 @@ def censusExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
     | .error e => records := records.push (Json.mkObj [("example", str name), ("fn", str path),
         ("status", str "rejected"), ("error", str e)])
   let p : Program := match withGlobals ⟨funcs, #[]⟩ with
-    | .ok (p, _) => p
+    | .ok s => s.prog
     | .error _ => ⟨funcs, #[]⟩
   for f in p.funcs do
     let rs := funcReasons p f false

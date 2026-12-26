@@ -21,6 +21,8 @@ on the mutated module, must complete and fail every check the mutant names (`kil
   agrees with the interpreter. Where the view theorem itself is false for the mutant, `view` names
   the declarations of `SemView.lean` that must fail (`reject`); every certificate imports that
   module, so none is left to run.
+- `globals`: the memory at program start (`Air2Lean/SemGlobals.lean`): the bytes of a kind of initial
+  value, or a condition of the block table. Its checks are in `SemArms.lean` too.
 - `canon`: the condition of one rewrite of `Air2Lean/Air/Canon.lean` that has no preservation
   theorem (every rewrite but `renumber`). `CanonRewrites.lean` holds, per rewrite, a raw function
   on which that condition decides the result.
@@ -71,6 +73,7 @@ LINES = 'tests/roadmap/air-semantics/CanonLines.lean'
 # group -> (the mutated source, its fixture)
 GROUPS = {
     'sem': ('Air2Lean/Sem.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
+    'globals': ('Air2Lean/SemGlobals.lean', 'tests/roadmap/air-semantics/SemArms.lean'),
     'canon': ('Air2Lean/Air/Canon.lean', 'tests/roadmap/air-semantics/CanonRewrites.lean'),
     'cert': ('Air2Lean/CanonCertificate.lean', LINES),
     'drop': ('Air2Lean/SemDrop.lean', LINES),
@@ -1216,7 +1219,7 @@ SEM = {
     'vec-byte-lanes-before-bound': one('  if byteLanes f t then checkBound f t k else do checkBound f t k; StateT.lift stuck',
                                        '  if byteLanes f t then checkBound f t k else StateT.lift stuck',
                                        'vec.item.ptr.bits.bounds'),
-    # Globals: pointer constants and the memory at program start (`withGlobals`).
+    # Globals: pointer constants and `runtime_nav_ptr`.
     'global-ptr-offset-dropped': one('    | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)\n',
                                      '    | true, some b => pure (.ptr ⟨some b, 0⟩)\n', 'global.offset'),
     'global-ptr-type-unchecked': one(
@@ -1226,33 +1229,10 @@ SEM = {
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with\n',
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).map fun gl => gl.block.getD 0 with\n',
         'global.unassigned'),
-    'global-const-writable': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
-                                 'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
-    'global-var-read-only': one('if g.name.isSome && !g.isConst then .global else .constGlobal',
-                                'if false then .global else .constGlobal', 'global.var.store'),
-    # The key of an unnamed constant's block: its bytes and its type's alignment.
-    'global-lit-key-bytes-ignored': one(
-        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
-        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, some (#[] : Array Zig.Byte))\n',
-        'global.lit.distinct'),
-    'global-lit-key-align-ignored': one(
-        '    (((f.layouts[g.ty]?).bind (·.align)).getD 1, initBytes f (blockOf ids) g)\n',
-        '    (1, initBytes f (blockOf ids) g)\n', 'global.lit.align'),
-    'global-cycle-accepted': one('  if let some (k, j) := gb.cyclic[0]? then\n',
-                                 '  if let some (k, j) := (none : Option (Nat × Nat)) then\n', 'global.lit.cycle'),
-    'global-noinit-accepted': one('    | none => none\n    | some init => do\n',
-                                  '    | none => some #[.undef]\n    | some init => do\n', 'global.noinit'),
-    'global-init-type-unchecked': one(
-        '        if valOkIn f.noBody (f.types.size + 1) g.ty w then pure (e.encode w) else none\n',
-        '        pure (e.encode w)\n', 'global.init.type'),
-    'global-init-nan-accepted': one('      if x.isNaN then none else some (.float fmt x)\n',
-                                    '      some (.float fmt x)\n', 'global.nan'),
-    'global-extern-accepted': one('    if g.isExtern then\n', '    if false then\n', 'global.extern'),
-    'global-threadlocal-accepted': one('    if g.threadlocal then throw', '    if false then throw',
-                                       'global.threadlocal'),
-    'global-undefined-zero': one('      | .undef _ => pure (Array.replicate e.size .undef)\n',
-                                 '      | .undef _ => pure (Array.replicate e.size (.int 0))\n',
-                                 'global.undefined'),
+    'global-nav-plain-accepted': one(
+        '  | some gl => if gl.threadlocal && f.plainPtr rt && pointee? f rt == some gl.ty then gl.tlsKey else none\n',
+        '  | some gl => if f.plainPtr rt && pointee? f rt == some gl.ty then gl.tlsKey <|> gl.block else none\n',
+        'global.tls.plain'),
     # Atomic operations (`evalAtomic`): the orders, the operations, the kinds of pointee, the byte
     # order, the operands.
     'atomic-acquire-relaxed': one('  | .acquire => some .acquire\n', '  | .acquire => some .relaxed\n',
@@ -1388,6 +1368,66 @@ SEM = {
 # name -> the edit of Canon.lean that drops one rewrite's condition, and the CanonRewrites check
 # that must fail. The designated mutants of assurance/mutation-map.json (V02), one per rewrite
 # that a certificate still lists as trusted.
+# The key of an unnamed constant's block: its type's alignment and its bytes.
+KEY_ALIGN = 'fun f ids g => (((f.layouts[g.ty]?).bind (·.align)).getD 1,\n'
+KEY_BYTES = '    match initBytes f (blockOf f ids) g with\n    | some bs => .inl bs\n'
+KIND = 'if g.name.isSome && !g.isConst then .global else .constGlobal'
+
+# name -> the edit of SemGlobals.lean, and the SemArms checks that must fail.
+GLOBALS = {
+    'global-const-writable': one(KIND, 'if g.name.isSome then .global else .constGlobal', 'global.const.store'),
+    'global-var-read-only': one(KIND, 'if false then .global else .constGlobal', 'global.var.store'),
+    'global-lit-key-bytes-ignored': one(KEY_BYTES, KEY_BYTES.replace('.inl bs', '.inl (bs.extract 0 0)'),
+                                        'global.lit.distinct'),
+    'global-lit-key-align-ignored': one(KEY_ALIGN, 'fun f ids g => (1,\n', 'global.lit.align'),
+    'global-cycle-accepted': one('  if let some (k, j) := gb.cyclic[0]? then\n',
+                                 '  if let some (k, j) := (none : Option (Nat × Nat)) then\n', 'global.lit.cycle'),
+    # What has no bytes: no initial value, a part of another type than its place.
+    'global-noinit-accepted': one('  | some v => constBytes f.noBody blockOf true g.ty v\n  | none => none\n',
+                                  '  | some v => constBytes f.noBody blockOf true g.ty v\n  | none => some #[.undef]\n',
+                                  'global.noinit global.none.reach'),
+    'global-init-type-unchecked': one('  if valOkIn f (f.types.size + 1) t w then some w else none\n', '  some w\n',
+                                      'global.init.type init.part.type'),
+    'global-agg-length-unchecked': one('      if aggCount? f t != some elems.length then none\n',
+                                       '      if false then none\n', 'init.agg.short'),
+    'global-noaddr-reach-ignored': one('    if bad\' == bad then bad else closeRefs refs n bad\'\n', '    bad\n',
+                                       'global.none.reach global.tls.init'),
+    # `undefined` parts: undefined bytes and bits, and the defined parts around them.
+    'global-undefined-zero': one('  | .undef _ => (layoutOf f t).map fun l => Array.replicate l.1 .undef\n',
+                                 '  | .undef _ => (layoutOf f t).map fun l => Array.replicate l.1 (.int 0)\n',
+                                 'global.undefined init.struct.undef init.array.undef init.opt.undef '
+                                 'init.errunion.undef init.union.undef'),
+    'global-undefined-bits-zero': one('mask := fun _ => 0 }\n', 'mask := fun _ => BitVec.allOnes _ }\n',
+                                      'init.packed.undef init.vec.bits.undef'),
+    'global-undefined-payload-spreads': one(
+        '      let payload := constBytes f blockOf false c v\n',
+        '      if v.isUndef then (layoutOf f t).map fun l => Array.replicate l.1 .undef else\n'
+        '      let payload := constBytes f blockOf false c v\n', 'init.opt.flag'),
+    'global-undefined-slice-pointer-spreads': one('(part n.isUndef f.dialect.ptrBytes', '(part true f.dialect.ptrBytes',
+                                                  'init.slice.len'),
+    'global-packed-fields-reversed': one('  constPacked (structPacked ds) ', '  constPacked (structPacked ds.reverse) ',
+                                         'init.packed init.packed.part'),
+    'global-vec-bits-as-strides': one('  if (f.layouts[t]?.any (·.stridedLanes)) && !isBool f c then\n',
+                                      '  if !isBool f c then\n', 'init.vec.bits'),
+    # A NaN's exact bits: where the generated code has them, and nowhere else.
+    'global-nan-bits-dropped': one('      if exact && sameTy f t\' t', '      if false && sameTy f t\' t', 'init.nan'),
+    'global-nan-bits-under-optional': one('      if exact && sameTy f t\' t', '      if sameTy f t\' t', 'init.nan.opt'),
+    # `extern` globals: the environment's value, of the global's type, and its storage.
+    'global-extern-ignored': one('  match g.isExtern, bytes with\n', '  match false, bytes with\n', 'global.extern'),
+    'global-extern-type-unchecked': one('if ok w then some (e.encode w) else none', 'some (e.encode w)',
+                                        'global.extern.type'),
+    'global-extern-storage-dropped': one('(blocks ++ ext.storage.map Zig.ExternBlock.global)', 'blocks',
+                                         'global.extern.storage'),
+    # `threadlocal` globals: no constant points into one, and each thread has its own instance.
+    'global-tls-const-accepted': one('block := if g.threadlocal then none else id', 'block := id', 'global.tls.const'),
+    'global-tls-const-in-init': one(
+        '    if f.globals[g]?.any (·.threadlocal) then none else (ids[g]?)', '    (ids[g]?)', 'global.tls.init'),
+    'global-tls-main-missing': one('    if s.tls.isEmpty then m else', '    if true then m else',
+                                   'global.tls global.tls.store'),
+    'global-tls-thread-missing': one('  | some inits => Zig.ConcM.tlsThread inits x\n', '  | some _ => x\n',
+                                     'bound.tls.initial bound.tls.own'),
+}
+
 CANON = {
     # boolOps: an integer `bit_and` of Zig 0.17.1 renamed to `bool_and`.
     'bool-ops-int-and-as-bool': one(
@@ -1639,7 +1679,7 @@ READ_CONGR = {
         'e.tid = m.current → VClock.le e.clock e.clock = true\n', '', proof=['raceAt_none_of']),
 }
 
-FAMILIES = {'sem': SEM, 'canon': CANON, 'cert': CERT, 'drop': DROP, 'cast': CAST, 'bool': BOOL,
+FAMILIES = {'sem': SEM, 'globals': GLOBALS, 'canon': CANON, 'cert': CERT, 'drop': DROP, 'cast': CAST, 'bool': BOOL,
             'view': VIEWS, 'reads': READ_CONGR}
 MUTANTS = {name: (group, mutant) for group, mutants in FAMILIES.items() for name, mutant in mutants.items()}
 assert len(MUTANTS) == sum(map(len, FAMILIES.values())), 'a mutant name occurs in two groups'
