@@ -2273,14 +2273,21 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "cf6d95e09f24c5b0b02a790fc59258753e6236744d487ab634f275adee5c047b"
+      "entry_sha256": "4a18a6638f3ddda080c7e4de0457df20dde5837c59df580599e69c37a7b8c573"
+    },
+    "tests/roadmap/air-semantics/mutations.py#decode-without-traces": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "c5e922f226a2681189c02d9ceb59c8bf61c4fd8cdf7f7c8e43946dd91cb172c9"
     },
     "tests/roadmap/air-semantics/mutations.py#decodes-as-itself-any": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "0245f87f1511340384fe03a7a879bba532c8415697572caf8c5b17a6895c35f5"
+      "entry_sha256": "12003028dd4d9db42addc48905c82b769e98e5926e279eeca7ff587880e23800"
     },
     "tests/roadmap/air-semantics/mutations.py#div-ceil-floors": {
       "killed_by": {
@@ -2560,7 +2567,21 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "7c1b1922c04b29604c95688c8b804bf3b89e090211dc62ba240940c96fcc5f55"
+      "entry_sha256": "0610a1b7677ccb601be7f28ddf7da0945ed938f87ab358ed4d961f608a1d3f61"
+    },
+    "tests/roadmap/air-semantics/mutations.py#err-traces-set-after-use": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "d340f002247e30be69ee3b1e9908cb6d70a2ccde41ae8ae47f00efce4fef78e0"
+    },
+    "tests/roadmap/air-semantics/mutations.py#err-traces-set-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "def4daadd4f1e84f8b06b07cef1508161060be5e633e0bd58283f80b3da99225"
     },
     "tests/roadmap/air-semantics/mutations.py#err-union-any-error": {
       "killed_by": {
