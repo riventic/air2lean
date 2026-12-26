@@ -118,8 +118,11 @@ MUTATIONS = {
 # The functions of tests/roadmap/null-pointers that certify at Zig 0.17.1.
 NULL_CERTIFIED = [f'nullpointers.{name}' for name in (
     'addIsNull allowzeroAdd allowzeroAddress allowzeroManyAddress allowzeroNextPtr arrayAz arrayNonnull '
-    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr mmioIsNull nextPtr nodeVal optCIsNull optIsNull optStoreLoad optUnwrap optWrap '
-    'toOptional valPtr').split()]
+    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr memcpyAz memsetAz memsetC mmioIsNull nextPtr nodeVal '
+    'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr').split()]
+# One without: the generated code names the dictionary of an optional nullable pointer (a flag after the
+# pointer), and the certificates' laws are about the registered one of `Option Zig.Ptr`.
+NULL_EXCLUDED = {'optStoreLoad': 'a store of a type outside the fragment'}
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
@@ -247,8 +250,8 @@ def check_native_binding():
 
 SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.clear', 'slices.colorName', 'slices.copy',
                     'slices.copyWithin', 'slices.factorial', 'slices.failName', 'slices.fill', 'slices.lenOr',
-                    'slices.localArr', 'slices.prevItem', 'slices.second', 'slices.sumMid', 'slices.sumSlice',
-                    'slices.sumZ', 'slices.total']
+                    'slices.localArr', 'slices.prevItem', 'slices.second', 'slices.subZ', 'slices.sumMid',
+                    'slices.sumSlice', 'slices.sumZ', 'slices.total']
 
 
 def reject_mutant(name, source, old, new, theorem, scope, tmp):
@@ -312,6 +315,8 @@ def check_null_pointers(binary, tmp):
     air = ROOT / 'tests/roadmap/null-pointers/air/0.17.1'
     gen, cert, certified = certify(binary, air, tmp, 'NullPointers', 'nullpointers.')
     assert certified == NULL_CERTIFIED, certified
+    for name, reason in NULL_EXCLUDED.items():
+        assert re.search(rf'^\* `nullpointers\.{name}`: .*{reason}', cert.read_text(), re.M), (name, reason)
     check_module(gen, cert, tmp)
     print(f'null pointers: {len(certified)} certified functions check')
     # The mutants run on a certificate of their own functions only, which is much smaller.
@@ -681,7 +686,7 @@ def check_union_values(binary, tmp):
 # The functions of tests/roadmap/array-values without a certificate, and why: a word of the reason.
 ARRAY_EXCLUDED = {
     'diagonal': 'local', 'sides': 'slice', 'trusting': 'does not check',
-    'tailZ': 'sentinelMismatch', 'upTo': 'sentinelMismatch', 'redAll': 'a constant that is no number',
+    'redAll': 'a constant that is no number',
     'trustingCopy': 'without a safety check',
 }
 # Zig 0.17 extends the padding of an integer in memory: the item's dictionary is not the registered one.
@@ -691,7 +696,7 @@ ARRAY_PARTS = [
     ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
     ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll'],
-    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'total', 'window'],
+    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'tailZ', 'total', 'upTo', 'window'],
 ]
 # Mutants of the generated module of those functions: name -> (function, text, mutated text).
 ARRAY_MUTANTS = {

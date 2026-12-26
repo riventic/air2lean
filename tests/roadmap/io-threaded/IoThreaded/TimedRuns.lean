@@ -48,7 +48,7 @@ def mainWait [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Except ErrName Unit × B
   | .ok a =>
     let r ← Io_Event_waitTimeout (box 4) io to
     let s ← Io_Event_isSet (box 4)
-    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    ConcM.join a
     pure (r, s)
 
 /-- The bytes that the event's writes have. -/

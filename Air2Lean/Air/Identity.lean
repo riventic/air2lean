@@ -57,6 +57,14 @@ def instanceDigits : Nat := 12
 def instanceSuffix (instanceKey : String) : String :=
   "__anon_" ++ (instanceKey.take instanceDigits).toString
 
+/-- Is `name` an instance of the generic function `generic`: `<generic>__anon_<n>`, with a number or the
+key's digits? A name inside an instance (`f__anon_3.g`) is none. -/
+def isInstanceOf (generic name : String) : Bool :=
+  let pre := generic.toList ++ "__anon_".toList
+  pre.isPrefixOf name.toList &&
+    let n := name.toList.drop pre.length
+    !n.isEmpty && n.all Char.isAlphanum
+
 /-- An `instance_key`: 64 lower-case hex digits (a SHA-256). -/
 def validInstanceKey (k : String) : Bool :=
   k.length == 64 && k.all fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')

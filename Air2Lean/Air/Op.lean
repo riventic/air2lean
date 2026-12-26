@@ -638,16 +638,30 @@ def arraySentinel? (types : Array Ty) (layouts : Array Layout) (ty : TyId) : Opt
   | some (.array _ item true) => some ((layouts[ty]?).bind (·.sentinelValue) |>.map (·.toVal item))
   | _ => none
 
+/-- The generic members of `debug.FullPanic(defaultPanic)`: those with an `anytype` parameter in
+`lib/std/debug.zig`, the same in every supported Zig version. -/
+def genericPanics : List String :=
+  ["debug.FullPanic((function 'defaultPanic')).inactiveUnionField",
+   "debug.FullPanic((function 'defaultPanic')).sentinelMismatch"]
+
+/-- The panic handler that the callee `name` is: the generic member of an instance
+(`…sentinelMismatch__anon_<n>`), otherwise `name` itself. The translator (`panicMember?`) and the
+interpreter (`Sem.panicOf?`) both read a callee through it. Its result is a literal, so that a proof can
+evaluate a table of handlers at it. -/
+def panicHandler (name : String) : String :=
+  (genericPanics.find? (Identity.isInstanceOf · name)).getD name
+
 /-- The member name of a default panic-handler callee, e.g. `exactDivisionRemainder` for
-`debug.FullPanic((function 'defaultPanic')).exactDivisionRemainder`, without the `__anon_<n>`
-suffix of a generic member (`inactiveUnionField`). `none` for any other callee. -/
+`debug.FullPanic((function 'defaultPanic')).exactDivisionRemainder`, without the instance suffix of a
+generic member (`panicHandler`). `none` for any other callee. -/
 def panicMember? (calleeName : String) : Option String :=
-  if !calleeName.startsWith "debug.FullPanic((function 'defaultPanic'))." then none else
-  (calleeName.splitOn ".").getLast?.map fun m => (m.splitOn "__anon_").headD m
+  let base := panicHandler calleeName
+  let handler := "debug.FullPanic((function 'defaultPanic'))."
+  if base.startsWith handler then some (base.drop handler.length).toString else none
 
 /-- The `Zig.Error` constructor for a noreturn panic-handler callee, e.g.
-`debug.FullPanic((function 'defaultPanic')).outOfBounds`: the member name after the last `.`,
-without the `__anon_<n>` suffix of a generic member (docs/generated-code.md §Panics). The same table as the differential's
+`debug.FullPanic((function 'defaultPanic')).outOfBounds`, by its member name (`panicMember?`;
+docs/generated-code.md §Panics). The same table as the differential's
 `scripts/panic-policy.tsv` (`call` is the member that `@panic` calls; the harness reports it
 as `panic`). `none`: a callee outside the table, which `Check.lean` rejects. -/
 def panicErrorFor? (calleeName : String) : Option String :=

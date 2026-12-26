@@ -4059,7 +4059,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     | some (u, f, _) => (env, some <| .unit inst.id (fc.modifyPlace ptr fun old => s!"({u}.{fc.helperName (fc.pointeeOf ptr) s!"setTag_{f}"} {old})"))
     | none => (env, some <| .unit inst.id (placeholder "set_union_tag with an unknown tag"))
   | .load ptr =>
-    if fc.raw.insts.contains inst.id then
+    -- An unused load decodes nothing, so it needs no copy of the undefined parts either.
+    if fc.raw.insts.contains inst.id && fc.isReferenced inst.id then
       let (term, act) := fc.loadRaw env ptr inst.ty
       let (env, l) := if act then bindAct fc env inst.id term else bindVal fc env inst.id term (nested := 1)
       (env, some l)

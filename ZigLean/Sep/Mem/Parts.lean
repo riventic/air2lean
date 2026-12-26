@@ -529,10 +529,11 @@ bytes. The first and last fields can supply the two bounds separately in the sam
   (FTTotalTriple.checkParent_live hqb hp hk ha hfit).toFTotalTriple
 
 /-- **Load of a value whose bytes the precondition reads** (`ReadsAt`, from several parts: a
-struct whose fields are owned apart), at an aligned address: the value they decode to. -/
+struct whose fields are owned apart), at an aligned address: the value they decode to. The alignment is
+the first premise: where it is false, the rule fails before the search for the bytes. -/
 theorem FTotalTriple.load_reads {T : Type} [Enc T] {q : Ptr} {al : Nat} {v : T}
-    {P : FAssn} (h : ReadsAt q (Enc.size T) (fun bs => Enc.decode bs = pure v) P)
-    (ha : AlignedAt q al P) :
+    {P : FAssn} (ha : AlignedAt q al P)
+    (h : ReadsAt q (Enc.size T) (fun bs => Enc.decode bs = pure v) P) :
     FTotalTriple P (Zig.load T al q) (fun x => ⟪x = v⟫ ⋆ P) :=
   FTotalTriple.of_run fun m r rF hh hp hs => by
     obtain ⟨b, blk, hqb, hblk, hl, h0, hlo, hn, hv⟩ := h m r rF hh hp

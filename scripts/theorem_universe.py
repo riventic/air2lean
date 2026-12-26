@@ -205,8 +205,10 @@ def universe(root: Path = ROOT) -> tuple[list[str], list[Unit]]:
                     raise ValueError(f"{rel} imports a gate-time module; add its auditing gate to GATES")
                 gated[rel] = GATES[rel]
             else:
-                gated[rel] = next((g for _, dep, kind in edges[rel] if kind == "local"
-                                   if dep not in seen and (g := gate_of(dep, (*seen, rel)))), None)
+                inherited = next((g for _, dep, kind in edges[rel] if kind == "local"
+                                  if dep not in seen and (g := gate_of(dep, (*seen, rel)))), None)
+                # (its own entry names the gate that audits it, where that is another script than its import's)
+                gated[rel] = inherited and GATES.get(rel, inherited)
         return gated[rel]
 
     units = []

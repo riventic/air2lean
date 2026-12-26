@@ -54,7 +54,7 @@ def mainWait [Os.HasEnv] (other : Bool) (to : Io_Timeout) : ConcM Tgt (Except Er
   | .error e => return .error e
   | .ok a =>
     let r ← wait
-    ConcM.sync (Tgt := Tgt) (.join a)
+    ConcM.join a
     return r
 
 /-- The second thread. -/

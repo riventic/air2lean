@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Keep.node"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","2c788aee167c25160a985bc25d29447b89e9312347a4b38bfb2acf81792af02f"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenKeep","82cbfc120ebc44a672b143b10c2b5e60a2f40aa0a1443015de80b8df373221ae"],["Air2Lean.InvGenMain","8cb59acaf97a52ebdf835056307eda06af015182f289049522c621c5591cc231"],["Air2Lean.InvGenOffer","6b19ac2ff1ff4b0c7d5bdcc15e9e9cd0a769a1b6631e2e64e06db27480938837"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","400238e46f430fd41efb846f67807e44d1c67cb9b779dcfc8a5d4b926c0e1147"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"b13ab241c58e1d709bfa263516f46f2f35dc0bd7b5996a15e22e00ff4be5066c"},"inputs":[["tests/roadmap/loop-tactics/keep/variants/0.16.0/Keep/Gen.lean","74535f590512b92b9899c3b8f358541145f747c3254fe5c06ef6124759adb8f8"],["tests/roadmap/loop-tactics/keep/KeepSpec.lean","35e408e47951eec8f2d97e0d2c8f1d970c32f5f38d0222d3265e677204aa820c"]],"loops":[{"fingerprint":"735da4275aad3cb27eef2e7ed301fab5aa314704e161ba67dd4ce6acce84c153","function":"everyOther","loop":"everyOther.loop6","none":"the cursor `it` does not go on to a pointer loaded from the node"},{"fingerprint":"424056c727656f1bd733a916a6ba9baf666e5350559b5c24c3539c221c57b67b","function":"find","loop":"find.loop7","none":"an exit at a node (`break`, `return`): the walk ends before the list does"},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"688b26fe0d543b48f158eaa54fe58d4007035984a7052ffb1487e507200f5655","function":"largest","loop":"largest.loop8","pruned":[]},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"fff03bb0fc293de4efc48545bcb2154056f541e5979de2ac5fee613ff3cab9bc","function":"last","loop":"last.loop6","pruned":[]},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"916837a77b313523be9064ebdc9ac062c3e34b313a501ce3a5e85184e3f29b4a","function":"smallest","loop":"smallest.loop14","pruned":[{"fact":"(s.best = none → ys.length = 0)","residual":"cand6 p1 (ys.reverse ++ i22 :: tail✝) s0\n  { best := s.best, best_prev := s.best_prev, best_val := s.best_val, before := some p, it := i45 } (i22 :: ys) tail✝\n  tail✝.length","walk":1}]}],"module":"Keep.Gen","namespace":"Keep","output":"c98f6514a70b6e1b3ec0635d6c2efbe65e02ac6c84f247e0e5e951ee3cead873","specs":["KeepSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Keep.node","Keep.count","Keep.values","Keep.valuesFrom"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","3b0b89e8b254cda99c9503d26a8b02857943f231b1103b160b0020d9c49f2c1e"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","8cb59acaf97a52ebdf835056307eda06af015182f289049522c621c5591cc231"],["Air2Lean.InvGenOffer","6b19ac2ff1ff4b0c7d5bdcc15e9e9cd0a769a1b6631e2e64e06db27480938837"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","400238e46f430fd41efb846f67807e44d1c67cb9b779dcfc8a5d4b926c0e1147"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"da47e982515e0c652940a16c55d2c197df2be595daaec0500fa80eca5e3cbf9a"},"inputs":[["tests/roadmap/loop-tactics/keep/variants/0.16.0/Keep/Gen.lean","def2d447ada5a3f54c650a66d0e7d4186b160be98a1a6f99a8d586c1b7dcb797"],["tests/roadmap/loop-tactics/keep/KeepSpec.lean","918dcfd30d1a65eda7c734b5675850b902fdd0d5397463a14de50c41d148854b"]],"loops":[{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"783fa26b0f908f247956f88da5f6d58e83d31a3e52265fa1d6005eacc46376aa","function":"above","loop":"above.loop10","pruned":[{"fact":"(s.kept = none → ys.length = 0)","residual":"cand4 p1 (ys.reverse ++ i18 :: tail✝) s0 { kept := a.kept, sum := a.sum, it := i31 } (i18 :: ys) tail✝ tail✝.length","walk":1},{"fact":"s.sum.toNat + count zs = s0.sum.toNat + count xs","residual":"cand5 p1 (ys.reverse ++ i18 :: tail✝) s0 { kept := a.kept, sum := a.sum, it := i31 } (i18 :: ys) tail✝ tail✝.length","walk":1},{"fact":"s.sum.toNat + values zs = s0.sum.toNat + values xs","residual":"cand7 p1 (ys.reverse ++ i18 :: tail✝) s0 { kept := a.kept, sum := a.sum, it := i31 } (i18 :: ys) tail✝ tail✝.length","walk":1},{"fact":"s0.sum.toNat + count xs < 2 ^ 32","for":"s.sum.toNat + count zs = s0.sum.toNat + count xs","walk":1},{"fact":"s0.sum.toNat + values xs < 2 ^ 32","for":"s.sum.toNat + values zs = s0.sum.toNat + values xs","walk":1}]},{"fingerprint":"735da4275aad3cb27eef2e7ed301fab5aa314704e161ba67dd4ce6acce84c153","function":"everyOther","loop":"everyOther.loop6","none":"the cursor `it` does not go on to a pointer loaded from the node"},{"fingerprint":"424056c727656f1bd733a916a6ba9baf666e5350559b5c24c3539c221c57b67b","function":"find","loop":"find.loop7","none":"an exit at a node (`break`, `return`): the walk ends before the list does"},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"688b26fe0d543b48f158eaa54fe58d4007035984a7052ffb1487e507200f5655","function":"largest","loop":"largest.loop8","pruned":[]},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"fff03bb0fc293de4efc48545bcb2154056f541e5979de2ac5fee613ff3cab9bc","function":"last","loop":"last.loop6","pruned":[]},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"916837a77b313523be9064ebdc9ac062c3e34b313a501ce3a5e85184e3f29b4a","function":"smallest","loop":"smallest.loop14","pruned":[{"fact":"(s.best = none → ys.length = 0)","residual":"cand6 p1 (ys.reverse ++ i22 :: tail✝) s0\n  { best := s.best, best_prev := s.best_prev, best_val := s.best_val, before := some p, it := i45 } (i22 :: ys) tail✝\n  tail✝.length","walk":1}]},{"credits":{"count":"zs.length"},"family":"keeping-walk","fingerprint":"45162956f279009cbf1bb614eed9797d4c0f1bed035f88d3bc136f04b9a702ab","function":"total","loop":"total.loop9","pruned":[{"fact":"s.sum.toNat + count zs = s0.sum.toNat + count xs","residual":"cand4 (ys.reverse ++ i20 :: tail✝) s0 { n := i16, sum := i22, it := i25 } (i20 :: ys) tail✝ tail✝.length","walk":1},{"fact":"s.n.toNat + values zs = s0.n.toNat + values xs","residual":"cand6 (ys.reverse ++ i20 :: tail✝) s0 { n := i16, sum := i22, it := i25 } (i20 :: ys) tail✝ tail✝.length","walk":1},{"fact":"s0.sum.toNat + count xs < 2 ^ 64","for":"s.sum.toNat + count zs = s0.sum.toNat + count xs","walk":1},{"fact":"s0.n.toNat + values xs < 2 ^ 32","for":"s.n.toNat + values zs = s0.n.toNat + values xs","walk":1}]}],"module":"Keep.Gen","namespace":"Keep","output":"5bc3a8c91cff4feb6a2203e72a995e84846ac1a816e27d12b79aa9ab9335f93f","specs":["KeepSpec"],"version":3}
 import Keep.Gen
 import KeepSpec
 import ZigLean.Sep.Inv.Walked
@@ -15,6 +15,56 @@ set_option linter.unusedVariables false
 
 namespace Keep
 open Zig Zig Zig.FAssn
+
+/-- What an iteration of `above.loop10` at the node `C` does to its pointer locals, `s'` before it and `s` after. -/
+def above.loop10.step (C : Zig.Ptr) (s' s : aboveLocals) : Prop :=
+  (s.kept = some C ∨
+    s.kept = s'.kept)
+
+/-- The invariant of `above.loop10`, a walk of the list `xs` at `it` that keeps nodes (`kept`) and adds up its items: `ys` are
+the nodes passed, last first, with `above.loop10.step` for each, and `zs` the `n` nodes left.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def above.loop10.inv (p1 : BitVec 32) (xs : List (BitVec 32)) (s0 : aboveLocals) (s : aboveLocals) (n : Nat) : FAssn :=
+  FAssn.ex fun ys : List (BitVec 32) => FAssn.ex fun zs : List (BitVec 32) =>
+    ⟪xs = ys.reverse ++ zs ∧
+      zs.length = n ∧
+      Known s.kept ∧
+      (s.kept = none → s.sum = 0) ∧
+      s.sum.toNat + valuesFrom p1 zs = s0.sum.toNat + valuesFrom p1 xs ∧
+      s0.sum.toNat + valuesFrom p1 xs < 2 ^ 32⟫ ⋆
+    walked node Keep.above.loop10.step s0.it s0 s.it s ys ⋆
+    listSeg node s.it none zs ⋆
+    plain
+
+/-- The exit post of `above.loop10`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def above.loop10.post (p1 : BitVec 32) (xs : List (BitVec 32)) (s0 : aboveLocals) (r : aboveExit × aboveLocals) : FAssn :=
+  ⟪r.1 = aboveExit.br9 ∧
+      r.2.it = none ∧
+      Known r.2.kept ∧
+      r.2.sum.toNat = s0.sum.toNat + valuesFrom p1 xs⟫ ⋆
+    walked node Keep.above.loop10.step s0.it s0 none r.2 xs.reverse ⋆
+    plain
+
+/-- The credit-mode invariant of `above.loop10` (a walk that counts its steps, `loop_exact`): `above.loop10.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def above.loop10.credits.inv (p1 : BitVec 32) (xs : List (BitVec 32)) (s0 : aboveLocals) (s : aboveLocals) (n : Nat) : FAssn :=
+  FAssn.ex fun ys : List (BitVec 32) => FAssn.ex fun zs : List (BitVec 32) =>
+    ⟪xs = ys.reverse ++ zs ∧
+      zs.length = n ∧
+      Known s.kept ∧
+      (s.kept = none → s.sum = 0) ∧
+      s.sum.toNat + valuesFrom p1 zs = s0.sum.toNat + valuesFrom p1 xs ∧
+      s0.sum.toNat + valuesFrom p1 xs < 2 ^ 32⟫ ⋆
+    walked node Keep.above.loop10.step s0.it s0 s.it s ys ⋆
+    listSeg node s.it none zs
+
+/-- The exit post of `above.loop10.credits`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def above.loop10.credits.post (p1 : BitVec 32) (xs : List (BitVec 32)) (s0 : aboveLocals) (r : aboveExit × aboveLocals) : FAssn :=
+  ⟪r.1 = aboveExit.br9 ∧
+      r.2.it = none ∧
+      Known r.2.kept ∧
+      r.2.sum.toNat = s0.sum.toNat + valuesFrom p1 xs⟫ ⋆
+    walked node Keep.above.loop10.step s0.it s0 none r.2 xs.reverse
 
 /-- What an iteration of `largest.loop8` at the node `C` does to its pointer locals, `s'` before it and `s` after. -/
 def largest.loop8.step (C : Zig.Ptr) (s' s : largestLocals) : Prop :=
@@ -156,5 +206,50 @@ the nodes passed, last first, with `smallest.loop14.step` for each, and `zs` the
       Known r.2.best_prev ∧
       Known r.2.before⟫ ⋆
     walked node Keep.smallest.loop14.step s0.it s0 none r.2 xs.reverse
+
+/-- The invariant of `total.loop9`, a walk of the list `xs` at `it` that adds up its items: `ys` are
+the nodes passed, last first, and `zs` the `n` nodes left.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def total.loop9.inv (xs : List (BitVec 32)) (s0 : totalLocals) (s : totalLocals) (n : Nat) : FAssn :=
+  FAssn.ex fun ys : List (BitVec 32) => FAssn.ex fun zs : List (BitVec 32) =>
+    ⟪xs = ys.reverse ++ zs ∧
+      zs.length = n ∧
+      s.n.toNat + count zs = s0.n.toNat + count xs ∧
+      s0.n.toNat + count xs < 2 ^ 32 ∧
+      s.sum.toNat + values zs = s0.sum.toNat + values xs ∧
+      s0.sum.toNat + values xs < 2 ^ 64⟫ ⋆
+    listSegRev node s0.it s.it ys ⋆
+    listSeg node s.it none zs ⋆
+    plain
+
+/-- The exit post of `total.loop9`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def total.loop9.post (xs : List (BitVec 32)) (s0 : totalLocals) (r : totalExit × totalLocals) : FAssn :=
+  ⟪r.1 = totalExit.br8 ∧
+      r.2.it = none ∧
+      r.2.n.toNat = s0.n.toNat + count xs ∧
+      r.2.sum.toNat = s0.sum.toNat + values xs⟫ ⋆
+    listSegRev node s0.it none xs.reverse ⋆
+    plain
+
+/-- The credit-mode invariant of `total.loop9` (a walk that counts its steps, `loop_exact`): `total.loop9.inv` without the plain mode, at the exact count `n` of the body runs left before the last one.
+`s0` holds the locals at loop entry. -/
+@[fsym_inv] def total.loop9.credits.inv (xs : List (BitVec 32)) (s0 : totalLocals) (s : totalLocals) (n : Nat) : FAssn :=
+  FAssn.ex fun ys : List (BitVec 32) => FAssn.ex fun zs : List (BitVec 32) =>
+    ⟪xs = ys.reverse ++ zs ∧
+      zs.length = n ∧
+      s.n.toNat + count zs = s0.n.toNat + count xs ∧
+      s0.n.toNat + count xs < 2 ^ 32 ∧
+      s.sum.toNat + values zs = s0.sum.toNat + values xs ∧
+      s0.sum.toNat + values xs < 2 ^ 64⟫ ⋆
+    listSegRev node s0.it s.it ys ⋆
+    listSeg node s.it none zs
+
+/-- The exit post of `total.loop9.credits`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def total.loop9.credits.post (xs : List (BitVec 32)) (s0 : totalLocals) (r : totalExit × totalLocals) : FAssn :=
+  ⟪r.1 = totalExit.br8 ∧
+      r.2.it = none ∧
+      r.2.n.toNat = s0.n.toNat + count xs ∧
+      r.2.sum.toNat = s0.sum.toNat + values xs⟫ ⋆
+    listSegRev node s0.it none xs.reverse
 
 end Keep

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 346 rows, 92 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 359 rows, 101 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -65,8 +65,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean`, `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean` | Move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. Then state the event clients' part once in `Proofs/Shared`, make `EventRounds` and `EventOnce` instances of it and delete the copies in `EventOnce`; `OnceCode.run_spec` and `run_safe` stay as they are. The threads' shape is the row `client-thread-shape`, which comes first. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
 | [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
-| [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
-| [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
 | [join-right-lock-families](#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | lane c07-step2 (C07, 2026-12-25) | `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean` | The three proofs state a protocol of their own for a program without a shared word. Prove them by `ForkJoin.Rights`, as `tests/roadmap/detached-threads/Detached/Rights.lean` does, once its results also tell the detached thread's record (`detachGlobal_result`), and delete the protocols. |
 | [hint-folded-statement](#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | P09 (claude/p09-host-loops, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`. |
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
@@ -116,6 +114,17 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [p09-aux-decl-bound](#row-p09-aux-decl-bound) | A walk under a deadline cannot replace a section variable while a loop's bound is open | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean` | State `solveUntil_total` and `solveWithin_total` with the section's variables, as the partial theorems. |
 | [fork-join-tls](#row-fork-join-tls) | `ForkJoin` has no program with `threadlocal` globals | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
 | [threaded-status-word](#row-threaded-status-word) | No rule for the cancelation status word of a thread that `Io.Threaded` started | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
+| [long-walk-cost](#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | fsym-step-budget (claude/fsym-step-budget, PR #1532) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies. |
+| [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
+| [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-union-memory](#row-cert-union-memory) | No certificate for a tagged union in memory | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -369,12 +378,16 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule |
+| [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps |
 | [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated |
 | [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
 | [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
 | [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
+| [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
+| [cached-set-lost-lemma](#row-cached-set-lost-lemma) | a simp set cached by a run names an auxiliary lemma that a restore dropped |
 
 ## Shared mechanisms
 
@@ -1622,7 +1635,7 @@ Request: **A fact that is an implication was not proved, and not used.** A loop 
 
 Status: **closed**. Requester: arena-retain (retaining reset over wpts headers).
 
-Historical note: DONE on codex/arena-engine (Auto.lean `instArgsMissing`, before the precondition's plan); regression `tests/roadmap/sep-auto/SepAuto/AtomicPlain.lean` (`ptr_beside_word` within 250k heartbeats; without the check it hits the limit in `wpts_loadPacked`)
+Historical note: DONE on codex/arena-engine (Auto.lean `instArgsMissing`, before the precondition's plan); regression `tests/roadmap/sep-auto/SepAuto/AtomicPlain.lean` (`ptr_beside_word`: the trace names `wpts_loadPacked` as dropped for its instance)
 
 Request: **A rule was planned before its instance arguments were synthesized**: the packed load rule (`wpts_loadPacked`, `[Packed T 64]`) on a pointer load (`T := Ptr`, no instance) planned its precondition through views (26k heartbeats per vtable load in the arena's `reset`) and failed only at `synthInstArgs`. Fixed: the instance arguments that the unified command determines are synthesized first; a missing instance rejects the rule.
 
@@ -3408,28 +3421,20 @@ Deletion plan: Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/
 <a id="row-union-payload-load-first"></a>
 ### #union-payload-load-first a load of an array item tries the tagged-union payload rule before the field rule
 
-Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
 
-Progress: 
+Historical note: DONE (claude/fsym-step-budget, PR #1532). The rule was not dear for its union: the planner compared the command's pointer with that of every typed atom of the state by the arithmetic solver and by `simp … at *` over the whole context, for each rule whose precondition has a typed atom. `ptrsApart` (ZigLean/Sep/Fsym/Auto.lean) decides by the pointers' terms: two literal distances from one pointer, or a pointer whose block no fact ties to the other's. No rule is moved or named: `FTotalTriple.encField_loadElem` is gone from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. Regression: tests/roadmap/sep-auto/SepAuto/PtrApart.lean.
 
 Request: A `load T b (p.elem k i)` at a literal index from an owned `[n]T` closes by `FTotalTriple.encField_loadElem`, but `unionPayload_load0` is tried first and fails on every load, after it has unfolded the array's encoding. In a tail call of std's SHA-256 `round` (about 130 loads) it is more than half of the walk: 367k heartbeats, and 158k with `encField_loadElem` named first in the `fsym` call. Wanted: reject the union rule from the head of the owned value's type before its premises are searched.
-
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
-
-Deletion plan: Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean.
 
 <a id="row-fsym-step-budget"></a>
 ### #fsym-step-budget a walk of straight-line code stops after 400 steps
 
-Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
 
-Progress: 
+Historical note: DONE (claude/fsym-step-budget, PR #1532). `stepBudget` (ZigLean/Sep/Fsym/Auto.lean, still 400) counts only the steps in a row that do not make the program shorter: an inlining, a split on a variable, a retry with more facts or views. A command that a rule runs and an `if` that is replaced by a branch start it anew, so it bounds the engine's own loops and `maxHeartbeats` bounds the program; there is no option to raise. `walk` is a loop over the steps, so the native stack does not grow with the program. `round256_spec` and `round512_spec` each close in one `fsym` without a name of a tail call (commit c526c4490d of the branch); they keep the 24 contracts for the time that takes (row `long-walk-cost`). Regression: tests/roadmap/sep-auto/SepAuto/StepBudget.lean (long programs in three backends; walks without progress stop with `fuel_exhausted`).
 
 Request: `fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with "out of fuel (step budget exhausted)". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.
-
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
-
-Deletion plan: Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function.
 
 <a id="row-join-right-lock-families"></a>
 ### #join-right-lock-families The right to join a thread is a resource only in programs whose threads share no word
@@ -4059,5 +4064,144 @@ Status: **open**. Requester: E03, claude/tls-resource (2026-12-26).
 Progress: Not started.
 
 Request: `Syscall.start` and `finish` are proved for other threads only. Wanted: a rule for the word that the worker shares with the thread that cancels it, so that `operate` meets its slot's contract (E03). Reproducer: ZigLean/Sep/Std/ThreadedSyscall.lean (module doc).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-long-walk-cost"></a>
+### #long-walk-cost one walk of a long function costs about twice as much as the walks of its parts
+
+Status: **open**. Requester: fsym-step-budget (claude/fsym-step-budget, PR #1532).
+
+Progress: 
+
+Request: `round` of SHA-256 and SHA-512 (64 and 80 unrolled rounds) closes in one `fsym` each: 1,983,496 and 2,482,241 heartbeats (in thousands of raw ones), against about 1.1M and 1.3M for the 12 theorems of each version by parts. The file then takes 315 to 415 s on the Mac against 168 to 179 s: the two walks are one task each, while the parts are elaborated side by side, and a fault in the code costs a mutant run two whole walks. Wanted: find what a step costs more late in a walk than early (not profiled yet; the parts start from a small context, a walk keeps the hypotheses of all rounds before), so that a long walk costs what its parts cost. The one-walk proofs are in commit c526c4490d.
+
+Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
+
+Deletion plan: Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies.
+
+<a id="row-stuck-step-tried-per-case"></a>
+### #stuck-step-tried-per-case a step that no rule takes is walked again for every combination of joined paths and views
+
+Status: **closed**. Requester: coordinator (batch 31, the mutant `kindsint-u128-alignment-is-eight` of tests/roadmap/interfaces).
+
+Historical note: DONE (claude/fsym-step-budget, PR #1532). `perPath` (ZigLean/Sep/Fsym/Auto.lean) walks a stuck case for good only once another case got past the step, and a view's retry of the step does not try the cases again (`casesProg`): each case tried its own views. Neither takes a rule whose side goal is refuted: it would count as progress and leave the false goal once per case. At a return the first case that stays open ends the attempt, as in `closingCases`. Once a rule with a refuted side goal is kept, `tryRule` gives up another one at its first refuted side goal, before its other side goals are solved. `FTotalTriple.load_reads` asks for the alignment first. Regression: the last section of tests/roadmap/sep-auto/SepAuto/Joins.lean.
+
+Request: With a grant of alignment `2 ^ 3`, the load and the store of a `u128` have no rule: the side goal `16 ∣ 2 ^ 3` is false. Since the paths join (#1489) the walk of `makeU128_spec` (Interfaces/KindsIntSpec.lean) did not say so but ran into the limit of 1600000 heartbeats, so the mutant was inconclusive; the unmutated theorem takes 40476. The same step was tried about 16 times and walked about 33 times: in each case of the joined paths, in the first case a second time, and all of it again for each view of the state. Wanted: the report of the missing rule at the cost of a few tries.
+
+<a id="row-cached-set-lost-lemma"></a>
+### #cached-set-lost-lemma a simp set cached by a run names an auxiliary lemma that a restore dropped
+
+Status: **closed**. Requester: P09 (claude/p09-arena-client, PR #1553; the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena).
+
+Historical note: DONE (claude/fsym-step-budget, PR #1532). `boolFactCtx` (ZigLean/Sep/Fsym/Auto.lean) has only lemmas that are equations (`decide_eq_false_eq`, `not_not_prop_eq` in place of two `↔`), for which `addConst` makes no auxiliary lemma. The other sets with an `↔` are built before any attempt (`arithSimpCtx` at the start of a run, the `WP` walk's at its entry). Regression: the last section of tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean. With it the mutant's `free_ct` no longer names a lost constant; it still ends at the heartbeat limit, for another reason (ledger #stuck-step-nested-joins).
+
+Request: `fsym` stops with "Unknown constant `AllocArena.ArenaSpec.free_ct._simp_1_4`". Lean's `SimpTheorems.addConst` turns an `↔` or a negation into an auxiliary lemma of the environment (`mkAuxLemma`). `boolFactCtx` was built at the first Boolean test of the run; where that was inside an attempt that failed, the restore dropped the lemma from the environment and the cache kept the set. It fails closed: a proof is lost, none is wrong. Reproducer: `EUpd X (⟪(!decide (a = b)) = true⟫ ⋆ Y)` and `EUpd X (⟪(!decide (b = a)) = true⟫ ⋆ Z)` as the caller's updates of a return with `Z`.
+
+<a id="row-stuck-step-nested-joins"></a>
+### #stuck-step-nested-joins a step that the joined state does not decide is tried in the product of the cases of nested joins
+
+Status: **open**. Requester: claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena).
+
+Progress: Not started. #stuck-step-tried-per-case removed the repeated walks, not the product.
+
+Request: `perPath` opens the newest `Paths` of the state, and the walk of each case opens the next one, so a step that no case decides costs one try per combination of cases. Where the arithmetic has many disjointness facts a try costs 50000 to 80000 heartbeats. Reproducer: `free_ct` (ArenaSpec/Entries.lean) with the arena's list heads exchanged in `AllocArena/Inv.lean` (mutant.sh, `arena-inv-lists-swapped`). After joins of 4 and 4 paths the checked subtraction `sub false i33 s.len` is tried about 23 times (1.5M), then 6 paths join and the walk goes on; it does not end within 12000000 heartbeats, while the unmutated proof has a limit of 400000. So the mutant is rejected at the limit, not at an open goal. Wanted: the failure at a cost that does not multiply with the joins, for example only the cases that name a variable of the undecided condition, as `byPaths` picks them for a side goal.
+
+<a id="row-cert-union-from-call"></a>
+### #cert-union-from-call No certificate for a tagged union that a call or a payload gives
+
+Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Progress: Not started.
+
+Request: No fact says that the payload of such a union is defined, so the fragment refuses it (Air2Lean/Certificate.lean `instReason`, "a tagged union from a call"). Wanted: the certificate of the callee also states `dec (enc r) = r` of its result, and the laws of optionals and unions hand that on to a payload. Reproducers: `innerId` (payload) and `toggled` (call) in tests/roadmap/union-values/union_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-union-memory"></a>
+### #cert-union-memory No certificate for a tagged union in memory
+
+Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Progress: Not started. The generated store of a union always writes the tag; `Sem.unionEnc` writes only undefined bytes where the payload is undefined. So `Sem.Stored` is false for unions as it stands: the law has to be restricted to values with `dec (enc x) = x`, over `Zig.Enc.Arms`. Unions as items of slices and arrays need the same law: `sides` in tests/roadmap/array-values/array_values.zig.
+
+Request: `Certificate.storable` has no union arm, although the interpreter loads and stores unions (`Sem.unionEnc`). Wanted: a law `Stored.union` beside `Typed.union`. Reproducers: `load` and `lefts` in tests/roadmap/union-values/union_values.zig; `variants.scale` and `variants.totalArea` of the examples.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-indirect-call"></a>
+### #cert-indirect-call Indirect calls have no semantics in the interpreter and no certificate
+
+Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Progress: Not started; design in the handoff claude__v02-unions.md, section 5b.
+
+Request: Air2Lean/Sem.lean refuses them ("indirect calls"). Reproducers: `layout.applyTwice` and `layout.applyOp`.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-late-register"></a>
+### #cert-late-register No certificate for a register local that is set late in a function with a loop
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started.
+
+Request: The loop step exceeds the limits of `simp`, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-vector-operands"></a>
+### #cert-vector-operands No certificate rule for vector constants as operands and for overflow pairs on vectors
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started; handoff claude__v02-arrays.md, section 4.
+
+Request: `vecFacts` in Air2Lean/Certificate.lean. Reproducers: `vDiv`, `vMod`, `vNeg` and `vOverflow` in examples/vectors/vectors.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-storage-dict"></a>
+### #cert-storage-dict The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started; the certificate refuses these types (`registeredEnc`, Air2Lean/Certificate.lean).
+
+Request: For an integer whose padding Zig 0.17 extends and for a nullable pointer the emitter names another dictionary at each access, so arrays of them, `@memset` of them and optionals over them are refused. Wanted: the facts name the dictionary that `emitStorageEnc` prints. Reproducers: `item` in tests/roadmap/array-values/array_values.zig at 0.17.1; `optStoreLoad` in tests/roadmap/null-pointers/nullpointers.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-memset-constant"></a>
+### #cert-memset-constant No certificate for `@memset` to a constant of an enum, optional or aggregate type
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started.
+
+Request: The step cannot decide that the constant is the encoding of its decoding. Wanted: a fact of the constant, as `arrayFacts` states for array constants. Reproducer: `redAll` in tests/roadmap/array-values/array_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-unchecked-unreachable"></a>
+### #sem-unchecked-unreachable The interpreter and the generated code differ on an `unreachable` without a safety check
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: The certificate refuses such a function (`localReason`), so no theorem is wrong.
+
+Request: `Sem.execInst` gives a panic, the generated code `.illegal` (`lowerTerminator`, Air2Lean/Emit.lean). Wanted: `.illegal` in `Sem` for an `.unreach` that no call of a panic handler precedes, with the row `flow.unreachable` of SemArms. Reproducer: `trustingCopy` in tests/roadmap/array-values/array_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-node-family-child-fee"></a>
+### #node-family-child-fee The arena's nodes do not say which part of the child's fee they hold
+
+Status: **open**. Requester: M01, claude/m01-session-closed (2026-12-26).
+
+Progress: Not started.
+
+Request: `ChildAlloc.cown` and the node resource hide the fraction of the child's fee that each node took. So after `deinit` a client knows the child's own state but not that its whole fee is back, and cannot reset or reuse the child through its own reset ledger. Wanted: the family counts the parts, and `arenaClosed` gives the whole fee back. Reproducer: `cown` in ZigLean/Sep/Inv/NodeBump.lean and `arenaDone` in tests/roadmap/alloc-arena/Session/Arena.lean.
 
 Deletion plan: None: nothing works around it.
