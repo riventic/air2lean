@@ -4875,6 +4875,26 @@
       ],
       "negative_tests": [
         {
+          "path": "tests/roadmap/models/Recorded.lean",
+          "anchor": "theorem atomicFill_refused"
+        },
+        {
+          "path": "tests/roadmap/models/Recorded.lean",
+          "anchor": "theorem peek_errno_refused"
+        },
+        {
+          "path": "tests/roadmap/models/Recorded.lean",
+          "anchor": "theorem spin_refused"
+        },
+        {
+          "path": "tests/roadmap/models/Recorded.lean",
+          "anchor": "theorem hostOnSc_refused"
+        },
+        {
+          "path": "tests/roadmap/models/Recorded.lean",
+          "anchor": "theorem empty_base_writev"
+        },
+        {
           "path": "tests/roadmap/models/Claim.lean",
           "anchor": "theorem errno_store"
         },
@@ -4926,6 +4946,24 @@
           "path": "tests/roadmap/models/mutations.py",
           "category": "other",
           "anchor": "\"claim-of-foreign-errno\": ("
+        },
+        {
+          "name": "recorded-atomic-read",
+          "path": "tests/roadmap/models/mutations.py",
+          "category": "other",
+          "anchor": "\"recorded-atomic-read\": ("
+        },
+        {
+          "name": "recorded-access-unchecked",
+          "path": "tests/roadmap/models/mutations.py",
+          "category": "other",
+          "anchor": "\"recorded-access-unchecked\": ("
+        },
+        {
+          "name": "iovec-empty-base-unread",
+          "path": "tests/roadmap/models/mutations.py",
+          "category": "other",
+          "anchor": "\"iovec-empty-base-unread\": ("
         },
         {
           "name": "model_stop_dropped",
