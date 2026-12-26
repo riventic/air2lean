@@ -858,13 +858,22 @@ not count as joined: after `Thread.detach` the detached thread's accesses are st
 with `main`'s (`docs/architecture-audit/2026-12-08-detached-solo-race.md`). -/
 def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all fun r => r.joined && !r.released
 
-/-- The race check of `recordAccess`: `raceAt` over the footprint, skipped when `m.solo`. In
-every memory that a run from `Mem.ofGlobals` reaches, `raceAt` is `none` when `m.solo`
-(`raceCheck_eq_raceAt` states it for single-thread memories), so the skip changes no outcome;
-it keeps a single-thread run linear instead of quadratic in its number of accesses (MM-14). -/
+/-- Block `b` is some thread's `errno` cell. -/
+def Mem.isErrno (m : Mem) (b : BlockId) : Bool :=
+  match m.blocks[b]? with
+  | some { kind := .errno _, .. } => true
+  | _ => false
+
+/-- The race check of `recordAccess`: `raceAt` over the footprint, skipped when `m.solo` and for a
+thread's `errno` cell. In every memory that a run from `Mem.ofGlobals` reaches, `raceAt` is `none`
+in both cases, so the skip changes no outcome. With `m.solo` (`raceCheck_eq_raceAt` states it for
+single-thread memories) it keeps a single-thread run linear instead of quadratic in its number of
+accesses (MM-14). An access to an `errno` cell by another thread is `.illegal` before this check
+(`Mem.access`, `BlockKind.accessLo`), so every recorded access to it is its owner's. A thread's
+triple holds in every memory, also one whose record no run makes, so the check says it itself. -/
 def raceCheck (m : Mem) (clock : VClock) (block : BlockId) (off len : Nat) (kind : AccessKind) :
     Option Error :=
-  if m.solo then none else raceAt m.footprint clock block off len kind
+  if m.solo || m.isErrno block then none else raceAt m.footprint clock block off len kind
 
 /-- Thread `t` is on the SC order. -/
 def Mem.onSc (m : Mem) (t : ThreadId) : Bool := !m.scOff.contains t

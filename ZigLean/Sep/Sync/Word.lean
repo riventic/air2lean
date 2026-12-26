@@ -1356,7 +1356,7 @@ theorem write_rest {m m' : Mem} {blk : Block} {bs : Array Byte} {hF : Heap}
   have hset : m'.blocks = m.blocks.set! W.b {blk with bytes := writeBytes blk.bytes W.o bs} :=
     hblocks
   have hheap := heap_of_blocks hblocks
-  obtain ⟨hkn, hext, hauth⟩ := kmono_write hb hset hn hk ha hs.current
+  obtain ⟨hkn, hext, hauth⟩ := kmono_write hb hset hn hlo hk ha hs.current
   refine ⟨hs.threads, hs.size, hs.clock, by rw [hset]; simp, fun l hl' => ?_,
     fun l hl' => ?_, hkn, hext,
     ld_write hb hn hset,

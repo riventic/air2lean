@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 294 rows, 53 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 294 rows, 52 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -75,7 +75,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it | errno lane (2026-12-26, branch claude/errno-rules) | - | - |
-| [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 
 ## Closed rows
@@ -323,6 +322,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell |
 
 ## Shared mechanisms
 
@@ -3401,9 +3401,9 @@ Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). 
 <a id="row-errno-cell-access-rule"></a>
 ### #errno-cell-access-rule No rule loads or stores the `errno` cell
 
-Status: **open**. Requester: X01 lane (2026-12-26, branch claude/x01-land).
+Status: **closed**. Requester: X01 lane (2026-12-26, branch claude/x01-land).
 
-Progress: 
+Historical note: DONE (claude/errno-cell-rules, 2026-12-26). `KFact.errno` (the assertion `errnoAt p t`) is the persistent fact: thread `t`'s live cell, whose four bytes decode to a number. `FTriple.errnoPtr` gives it; `FTotalTriple.errno_load` returns an arbitrary value; `FTotalTriple.errno_store` keeps every assertion; the providers `ThreadLocal.errnoPtr`, `.errno_load` and `.errno_store` lift them to threads (ZigLean/Sep/Os/Errno.lean). Both accesses take the running thread's token `cur t`. `FTriple.errnoPtr` is partial: the cell is a block, and a first use without stack room is `.stackOverflow` (STK-01). The concurrent logic did need one change: a thread triple holds in every memory, so the race check now skips the cell (`Mem.isErrno`), which changes no outcome. A `store` of `undefined` has no rule. Regressions: tests/roadmap/sep-auto/SepAuto/Errno.lean, and the translated `nomem` in tests/roadmap/c-libc/Errno.lean.
 
 Request: `std.c._errno().* = 12` (`nomem` of `lib/c/malloc.zig`, Zig 0.17.1) stores through the pointer of `Os.errnoPtr`. The cell's bytes are in no resource (`BlockKind.mappedLo`: a libc call changes them whatever its caller owns), so neither the store rule nor the load rule applies. Needed: a persistent fact that a pointer is the cell of thread `t` (`Mem.kn`: kind `.errno t`, live, 4 bytes, aligned; no `free` or `munmap` ends it) with `errnoPtr` as its source, a store rule that keeps every assertion, and a load rule with an arbitrary result, which needs that the cell never holds an `undefined` byte. The concurrent logic needs nothing more: the kind records the cell's thread, and an access by another thread is `.illegal` (`BlockKind.accessLo`), so no race check can fail there.
 
