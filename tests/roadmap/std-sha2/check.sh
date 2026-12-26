@@ -23,8 +23,7 @@ done
 cmp "$work/0.17.1/StdSha2/Gen.lean" "$dir/StdSha2/Gen.lean"
 python3 -B scripts/fixtures.py build StdSha2
 python3 -B scripts/fixtures.py audit StdSha2.Rules StdSha2.Proofs StdSha2.Stream StdSha2.Hash --declaration StdSha2.round256_spec \
-  --declaration StdSha2.round512_spec --declaration StdSha2.digest256_spec --declaration StdSha2.digest512_spec \
-  --declaration StdSha2.hash256_spec --declaration StdSha2.hash512_spec
+  --declaration StdSha2.round512_spec --declaration StdSha2.hash256_spec --declaration StdSha2.hash512_spec
 # The same four files over 0.16.0.
 cp "$dir"/StdSha2/{Rules,Proofs,Stream,Hash}.lean "$work/0.16.0/StdSha2/"
 python3 -B scripts/fixtures.py workspace std-sha2-0-16-0 --src "$work/0.16.0"

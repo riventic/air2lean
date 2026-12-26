@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 293 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 293 rows, 50 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -74,7 +74,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
-| [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated | A02 (software SHA-2, claude/a02-sha2-hash) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`. |
 
 ## Closed rows
 
@@ -322,6 +321,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated |
 
 ## Shared mechanisms
 
@@ -3398,12 +3398,8 @@ Deletion plan: Delete the 24 `partN_spec` theorems, their `irreducible` attribut
 <a id="row-undef-field-return"></a>
 ### #undef-field-return a function that returns a constant with an undefined field is not translated
 
-Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-hash).
+Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-hash).
 
-Progress: 
+Historical note: DONE (claude/a02-undef-return). `Air2Lean/UndefFlow.lean` finds every value of the program that can have undefined parts: constants, stores, locals, block results, results and arguments of calls, and the aggregates, optionals, error unions and unions made of them. `Func.raw` lists them, and they are carried as `Zig.Bytes T` (docs/generated-code.md, "Values with undefined parts"); this replaces `rawFunctions`. A read of an undefined part is `.unspecified` as before. An undefined constant that a use needs whole is rejected. Fixture on all four versions, with native rows: tests/roadmap/undef-values. In the library, owned bytes that are no value split into pieces and join again (`EUpd.split_pieces`, `EUpd.join_pieces`, ZigLean/Sep/Mem/Struct.lean), and `free` takes the pieces (`FTotalTriple.free_room_pieces`). std's `hash` is translated and proved: `hash256_spec` and `hash512_spec` (tests/roadmap/std-sha2/StdSha2/Hash.lean) replace the theorems about `update; final`.
 
 Request: std's `Sha2x32.init` and `Sha2x64.init` end in `return Self{ .s = ..., .buf = undefined, .buf_len = 0, .total_len = 0 }`. The export has this as a `ret` of a constant with an `undefined` field, and the translator rejects the function on 0.14.1 to 0.17.1: "crypto.sha2.Sha2x32(...).init: inst 0: an `undefined` operand is outside the subset" (`checkUndefOperands`, Air2Lean/Check.lean). So no caller of `init` is translated, among them `hash`, and with them every std hash that starts from such a state. Reproducer: an export of tests/roadmap/std-sha2/sha2.zig that calls `sha2.Sha256.hash(ptr[0..len], out, .{})`. The value has a form already: a function whose result is only copied returns `Zig.Bytes T` (`rawFunctions`), and a store of the same constant writes the bytes of its undefined parts as undefined (`undefParts`). Wanted: `ret` (and `br`) of a partly undefined constant makes the function return `Zig.Bytes T` with these bytes; a caller that reads the whole value decodes it and stops with `.unspecified`, as for the raw functions there are.
-
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
-
-Deletion plan: Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`.
