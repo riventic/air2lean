@@ -39,7 +39,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(358 rows: 100 open, 258 closed); the open rows are [below](#open-engine-rows).
+(359 rows: 101 open, 258 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -257,6 +257,7 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-storage-dict](docs/engine-ledger.md#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names | - |
 | [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
 | [sem-unchecked-unreachable](docs/engine-ledger.md#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | - |
+| [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

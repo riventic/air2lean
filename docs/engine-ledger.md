@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 358 rows, 100 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 359 rows, 101 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -124,6 +124,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
 | [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -4191,5 +4192,16 @@ Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
 Progress: The certificate refuses such a function (`localReason`), so no theorem is wrong.
 
 Request: `Sem.execInst` gives a panic, the generated code `.illegal` (`lowerTerminator`, Air2Lean/Emit.lean). Wanted: `.illegal` in `Sem` for an `.unreach` that no call of a panic handler precedes, with the row `flow.unreachable` of SemArms. Reproducer: `trustingCopy` in tests/roadmap/array-values/array_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-node-family-child-fee"></a>
+### #node-family-child-fee The arena's nodes do not say which part of the child's fee they hold
+
+Status: **open**. Requester: M01, claude/m01-session-closed (2026-12-26).
+
+Progress: Not started.
+
+Request: `ChildAlloc.cown` and the node resource hide the fraction of the child's fee that each node took. So after `deinit` a client knows the child's own state but not that its whole fee is back, and cannot reset or reuse the child through its own reset ledger. Wanted: the family counts the parts, and `arenaClosed` gives the whole fee back. Reproducer: `cown` in ZigLean/Sep/Inv/NodeBump.lean and `arenaDone` in tests/roadmap/alloc-arena/Session/Arena.lean.
 
 Deletion plan: None: nothing works around it.

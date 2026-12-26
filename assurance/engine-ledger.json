@@ -3807,6 +3807,16 @@
    "request": "`Sem.execInst` gives a panic, the generated code `.illegal` (`lowerTerminator`, Air2Lean/Emit.lean). Wanted: `.illegal` in `Sem` for an `.unreach` that no call of a panic handler precedes, with the row `flow.unreachable` of SemArms. Reproducer: `trustingCopy` in tests/roadmap/array-values/array_values.zig.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "node-family-child-fee",
+   "title": "The arena's nodes do not say which part of the child's fee they hold",
+   "status": "open",
+   "requester": "M01, claude/m01-session-closed (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`ChildAlloc.cown` and the node resource hide the fraction of the child's fee that each node took. So after `deinit` a client knows the child's own state but not that its whole fee is back, and cannot reset or reuse the child through its own reset ledger. Wanted: the family counts the parts, and `arenaClosed` gives the whole fee back. Reproducer: `cown` in ZigLean/Sep/Inv/NodeBump.lean and `arenaDone` in tests/roadmap/alloc-arena/Session/Arena.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
   }
  ],
  "mechanisms": [
