@@ -2,6 +2,7 @@ import ZigLean.Bit
 import ZigLean.Mem
 import ZigLean.Endian
 import ZigLean.PackedRepr
+import ZigLean.PackedExt
 import ZigLean.Float.TargetOps
 import ZigLean.Float.CompilerRt
 import ZigLean.Float.Routes
@@ -509,30 +510,42 @@ def byteOrder (f : Func) : Zig.ByteOrder :=
   | .little => .little
   | .big => .big
 
-/-- The `Zig.Packed` dictionary of a packed union of `w` bits and `size` bytes at the byte order `o`
-(the generated instance, `ZigLean/PackedRepr.lean`): its bits are the first `w` bits of its bytes as
-the backing integer (`Zig.PackedU.bitsAt`), a bit that is undefined there is not determined
-(`Zig.PackedU.maskAt`: `@bitCast` and `==` of it are `.unspecified`), and bits make the backing
-integer's bytes, the rest undefined. -/
-def unionPacked (o : Zig.ByteOrder) (w size : Nat) : PackedDict where
+/-- A packed struct or packed union of `w` bits in `size` bytes is stored with its padding bytes
+first (`Emit.lean`'s `packedPadFirst`): the dialect stores the extended backing integer at a big-endian
+target (`Dialect.packedExt`, `ZigLean/PackedExt.lean`), and the integer has padding bytes. -/
+def packedPadFirst (f : Func) (w size : Nat) : Bool := f.dialect.packedExt && (w + 7) / 8 < size
+
+/-- The width at which the bytes of a packed union of `w` bits in `size` bytes are put in
+little-endian order (`Zig.PackedU.leBytes`; `Emit.lean`'s `packedUWidth`): the union's, or the
+stored integer's where the padding comes first. -/
+def packedWidth (f : Func) (w size : Nat) : Nat := if packedPadFirst f w size then 8 * size else w
+
+/-- The `Zig.Packed` dictionary of a packed union of `w` bits and `size` bytes at the byte order `o`,
+whose bytes are in little-endian order at the width `m` (`packedWidth`; the generated instance,
+`ZigLean/PackedRepr.lean`): its bits are the first `w` bits of those bytes, a bit that is undefined
+there is not determined (`Zig.PackedU.maskOf`: `@bitCast` and `==` of it are `.unspecified`), and
+bits make the backing integer's bytes, the rest undefined. -/
+def unionPacked (o : Zig.ByteOrder) (m w size : Nat) : PackedDict where
   bits := w
   inst := {
     toBits := fun
-      | .bytes bs => Zig.PackedU.bitsAt o w bs
+      | .bytes bs => Zig.PackedU.bitsOf w (Zig.PackedU.leBytes o m bs)
       | _ => 0
-    ofBits := fun b => .bytes (Zig.Raw.ofArray size (Zig.intBytesOf o b)).toArray
+    ofBits := fun b => .bytes (Zig.Raw.ofArray size
+      (Zig.PackedU.leBytes o m (Zig.padTo size (Zig.intBytes b)))).toArray
     mask := fun
-      | .bytes bs => Zig.PackedU.maskAt o w bs
+      | .bytes bs => Zig.PackedU.maskOf w (Zig.PackedU.leBytes o m bs)
       | _ => 0 }
   ok := fun
     | .bytes bs => bs.size == size
     | _ => false
   det := false
 
-/-- A packed union of `w` bits in `size` bytes whose padding bytes come first in memory
-(`Dialect.packedExt`, `ZigLean/PackedExt.lean`). Its operations have no dictionary here (stuck: a
-conservative over-approximation), as every struct has none at big endian (`hasDicts`). -/
-def unionPadFirst (f : Func) (w size : Nat) : Bool := f.dialect.packedExt && (w + 7) / 8 < size
+/-- The fields `fts` of a packed struct or packed union have the model's bits at the target's byte
+order. At big endian a vector field has not (lane 0 is its highest lane there, and Zig 0.15.2 loses
+lanes): `Check.lean`'s `checkBigEndian` rejects it, and it has no dictionary here. -/
+def packedFieldsOk (f : Func) (fts : Array TyId) : Bool :=
+  !f.dialect.bigEndian || fts.all fun t => !(f.types[t]? matches some (.vector ..))
 
 /-- The fields' dictionaries, each with its first bit (the sum of the earlier fields' bits). -/
 def packedOffsets : List PackedDict → Nat → List (PackedDict × Nat)
@@ -568,8 +581,8 @@ def widestBits (ds : List PackedDict) : Nat := ds.foldl (fun m d => Nat.max m d.
 /-- The `Zig.Packed` dictionary of the packable type `t`: an integer, `bool`, a float, `void`, an enum
 with an integer tag, a packed struct or packed union of these, or an array (without a sentinel:
 `Air2Lean/BitCast.lean`'s `sentinelBitCastFailure`) or vector of these. A packed union has the target's
-byte order and the exporter's size, and none where its padding comes first (`unionPadFirst`). The
-fuel bounds the nesting. -/
+byte order and the exporter's size, and at big endian none with a field narrower than the union
+(up to Zig 0.15.2: no evidence of its place, `checkBigEndian`). The fuel bounds the nesting. -/
 def packedOf (f : Func) : Nat → TyId → Option PackedDict
   | 0, _ => none
   | k + 1, t =>
@@ -584,15 +597,17 @@ def packedOf (f : Func) : Nat → TyId → Option PackedDict
       | some (.int s w) => some (enumPacked s w exhaustive fields)
       | _ => none
     | some (.union _ layout none fields) =>
-      if layout == "packed" then
+      if layout == "packed" && packedFieldsOk f (fields.map (·.2)) then
         match fields.toList.mapM fun ft => packedOf f k ft.2, (f.layouts[t]?).bind (·.size) with
         | some ds, some size =>
-          if unionPadFirst f (widestBits ds) size then none
-          else some (unionPacked (byteOrder f) (widestBits ds) size)
+          let w := widestBits ds
+          if f.dialect.bigEndian && ds.any (·.bits != w) then none
+          else some (unionPacked (byteOrder f) (packedWidth f w size) w size)
         | _, _ => none
       else none
     | some (.struct _ layout fields) =>
-      if layout == "packed" then (fields.toList.mapM fun ft => packedOf f k ft.2).map structPacked
+      if layout == "packed" && packedFieldsOk f (fields.map (·.2)) then
+        (fields.toList.mapM fun ft => packedOf f k ft.2).map structPacked
       else none
     | _ => none
 
@@ -614,16 +629,6 @@ def untaggedUnion (f : Func) (u : TyId) : Bool :=
   match tyOf f u with
   | .union _ layout none _ => layout == "extern" || layout == "packed"
   | _ => false
-
-/-- The bit width of the packed union `t` (`widestBits`); `none` for every other type and for a packed union with a field
-that has no dictionary (`packable?`). -/
-def packedUnionBits? (f : Func) (t : TyId) : Option Nat :=
-  match f.types[t]? with
-  | some (.union _ layout none fields) =>
-    if layout == "packed" then
-      (fields.toList.mapM fun ft => packable? f ft.2).map widestBits
-    else none
-  | _ => none
 
 /-- The dictionary of the packed union `t` (`unionPacked`); `none` for every other type. -/
 def packedUnion? (f : Func) (t : TyId) : Option PackedDict :=
@@ -856,6 +861,10 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .io, .handle .io => true
   | _, _ => false
 
+/-- The length of the slice `s` is a `usize` of the target (`Value.slice` keeps it as a `u64`). -/
+def sliceFits (f : Func) (s : Zig.Slice) : Bool :=
+  f.dialect.ptrBytes == 8 || s.len.toNat < 2 ^ (8 * f.dialect.ptrBytes)
+
 /-- `valOk` with the payload types of optionals and error unions: `?T` holds `null` or a `T` (a
 pointer payload only a plain pointer or slice: `optTy`); `E!T` a `T` or an error of `E` (any
 name if `E` is `anyerror` or inferred). The fuel bounds the
@@ -892,6 +901,8 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     | some (.union _ _ none _), .bytes bs => untaggedUnion f t && (layoutOf f t).any (·.1 == bs.size)
     -- The tag is an integer of the tag type, checked without fuel: `kindReason` spends none on it.
     | some ty@(.enum _ tag _ _), w => f.types[tag]?.any (valOk · w) && valOk ty w
+    -- A slice's length is a `usize` of the target.
+    | some ty@(.ptr ..), .slice s => valOk ty (.slice s) && sliceFits f s
     | some ty, w => valOk ty w
     | none, _ => false
 
@@ -904,7 +915,26 @@ ZigLean instance, a struct as `Zig.Enc.fields` over the exporter's size and fiel
 `Zig.Enc.decodeAt` per field, an array as `Zig.Enc.vectorWith`, an optional as
 `Zig.Enc.optionWith`. A load and a store are then `Zig.load` and `Zig.store` at that dictionary,
 so padding, undefined bytes, pointer bytes read as integers (MM-11) and every access check are
-ZigLean's. No layout is restated here. -/
+ZigLean's. No layout is restated here.
+
+One definition serves every target: the scalar dictionaries take the profile's pointer width
+(`ptrWidth?`), byte order (`byteOrder`), alignment caps (`intCap`, `Layout.alignCap`) and padding rule
+(`Dialect.intPadding`), as the generated code's do, and every other kind is built from them. A profile
+for which ZigLean has no such dictionary has none here (`hasDicts`: 32-bit pointers at big endian). -/
+
+/-- The pointer width of the function's target (`Zig.PtrWidth`); `none`: a width without a model. -/
+def ptrWidth? (f : Func) : Option PtrWidth :=
+  match f.dialect.ptrBytes with
+  | 8 => some .w64
+  | 4 => some .w32
+  | _ => none
+
+/-- The target's alignment cap of the integer `uN`/`iN`, or of a packed type with that backing integer,
+where it is below the natural alignment (`Emit.lean`'s `alignCapBelow` of `Layout.alignCap`, which
+`normalize` sets to `Dialect.intAlignCap`). Every cap is 8 (`Dialect.alignCap8`), so an integer that
+is naturally aligned to at most 8 has none at any target (`intCap_eq`). -/
+def intCap (f : Func) (w : Nat) : Option Nat :=
+  if Zig.intAlign w ≤ 8 then none else f.dialect.intAlignCap
 
 /-- A dictionary of `Value`s from a ZigLean dictionary of the Lean type that the generated code
 gives the AIR type: `inj` wraps a decoded value, `proj` unwraps a value of the type (a value of
@@ -956,21 +986,85 @@ def structEncOf (l : Option Layout) (n : Nat) (encs : Option (List (Zig.Enc Valu
     | .optSome v => some (some v)
     | _ => none
 
-/-- An optional plain pointer (`ptrOpt`): ZigLean's `Option Zig.Ptr`, `null` the address 0. -/
-@[instance_reducible] def optPtrEnc : Zig.Enc Value :=
-  encVia (inferInstance : Zig.Enc (Option Zig.Ptr)) (fun | none => .optNone | some p => .optSome (.ptr p))
-    fun
-    | .optNone => some none
-    | .optSome (.ptr p) => some (some p)
-    | _ => none
+/-! ### Pointers and slices
 
-/-- An optional plain slice (`ptrOpt`): ZigLean's `Option Zig.Slice`, `null` a null item pointer. -/
-@[instance_reducible] def optSliceEnc : Zig.Enc Value :=
-  encVia (inferInstance : Zig.Enc (Option Zig.Slice))
-    (fun | none => .optNone | some s => .optSome (.slice s)) fun
-    | .optNone => some none
-    | .optSome (.slice s) => some (some s)
-    | _ => none
+A pointer's bytes are symbolic, the same at both byte orders, and as many as the target's pointers
+have. A slice is its item pointer and then its `usize` length, which has the target's width and byte
+order. `Value.slice` keeps the length as a `u64` on every target: on a 32-bit one a load widens it, and
+a length that is no `u32` has no bytes (it is no value of the target: `sliceFits`, `valOkIn`). -/
+
+/-- `k` at the memory dictionary of a plain pointer at the target's pointer width, the one the generated
+code uses (ZigLean's instance, or a 32-bit target's `Zig.Wasm32.encPtr`); `d` at a width without one. -/
+def withPtrEnc {α : Type} (f : Func) (d : α) (k : Zig.Enc Zig.Ptr → α) : α :=
+  match ptrWidth? f with
+  | some .w64 => k inferInstance
+  | some .w32 => k (Zig.ptrEnc .w32)
+  | none => d
+
+def ptrOf? : Value → Option Zig.Ptr
+  | .ptr p => some p
+  | _ => none
+
+/-- A plain pointer. -/
+def ptrValEnc (f : Func) : Option (Zig.Enc Value) := withPtrEnc f none fun e => some (encVia e .ptr ptrOf?)
+
+/-- A nullable pointer (`Func.nullPtr`): address zero is the zero bytes, which read back as it. -/
+def nullPtrEnc (f : Func) : Option (Zig.Enc Value) :=
+  match ptrWidth? f with
+  | some .w64 => some (encVia Zig.nullablePtrEnc .ptr ptrOf?)
+  | some .w32 => some (encVia (Zig.nullablePtrEncOf .w32) .ptr ptrOf?)
+  | none => none
+
+/-- The values of an optional whose payloads are `inj`'s, and back: `proj` of a payload. -/
+def optInj {α : Type} (inj : α → Value) : Option α → Value
+  | none => .optNone
+  | some a => .optSome (inj a)
+
+def optProj {α : Type} (proj : Value → Option α) : Value → Option (Option α)
+  | .optNone => some none
+  | .optSome v => (proj v).map some
+  | _ => none
+
+/-- An optional plain pointer (`ptrOpt`): `null` is the address 0. -/
+def optPtrEnc (f : Func) : Option (Zig.Enc Value) :=
+  match ptrWidth? f with
+  | some .w64 => some (encVia (inferInstance : Zig.Enc (Option Zig.Ptr)) (optInj .ptr) (optProj ptrOf?))
+  | some .w32 => some (encVia (Zig.optPtrEnc .w32) (optInj .ptr) (optProj ptrOf?))
+  | none => none
+
+/-- A 32-bit target's slice as the interpreter's value: the length widened. -/
+def wideSlice (s : Zig.Slice32) : Zig.Slice := ⟨s.ptr, s.len.setWidth 64⟩
+
+/-- The 32-bit target's slice of a slice value; `none` for a length that is no `u32`. -/
+def narrowSlice (s : Zig.Slice) : Option Zig.Slice32 :=
+  if s.len.toNat < 2 ^ 32 then some ⟨s.ptr, s.len.setWidth 32⟩ else none
+
+def sliceOf? : Value → Option Zig.Slice
+  | .slice s => some s
+  | _ => none
+
+/-- The dictionary of a slice at the target's profile from ZigLean's: `e64` of the byte order for
+64-bit pointers, `e32` for 32-bit pointers at little endian; no other profile has one. -/
+def sliceEncBy (f : Func) (e64 : Zig.ByteOrder → Zig.Enc Zig.Slice) (e32 : Zig.Enc Zig.Slice32) :
+    Option (Zig.Enc Value) :=
+  match ptrWidth? f, byteOrder f with
+  | some .w64, o => some (encVia (e64 o) .slice sliceOf?)
+  | some .w32, .little => some (encVia e32 (fun s => .slice (wideSlice s)) fun v => (sliceOf? v).bind narrowSlice)
+  | _, _ => none
+
+/-- A plain slice, and a nullable one (`Func.nullSlice`: a possibly null item pointer). -/
+def sliceValEnc (f : Func) : Option (Zig.Enc Value) := sliceEncBy f Zig.sliceEncOf (Zig.sliceEnc .w32)
+def nullSliceEnc (f : Func) : Option (Zig.Enc Value) :=
+  sliceEncBy f Zig.nullableSliceEncAt (Zig.nullableSliceEncOf .w32)
+
+/-- An optional plain slice (`ptrOpt`): `null` is a null item pointer. -/
+def optSliceEnc (f : Func) : Option (Zig.Enc Value) :=
+  match ptrWidth? f, byteOrder f with
+  | some .w64, o => some (encVia (Zig.optSliceEncOf o) (optInj .slice) (optProj sliceOf?))
+  | some .w32, .little => some (encVia (Zig.optSliceEnc .w32) (optInj fun s => .slice (wideSlice s))
+      (optProj fun v => (sliceOf? v).bind narrowSlice))
+  | _, _ => none
+
 
 /-- An enum whose tag is `uN`/`iN` with the dictionary `e` (`intEnc`): the bytes of its tag. The
 bytes of a tag without a name are no value of an exhaustive enum: illegal behaviour, as the
@@ -986,35 +1080,52 @@ generated `instance : Zig.Enc E` decodes them. -/
     let x ← e.decode bs
     if !exhaustive || (Value.int s w x).named fields then pure (.int s w x) else throw .illegal
 
-/-- A packed struct of the exporter's `size` and alignment: its backing integer's bytes (ZigLean's
-`Zig.Enc (BitVec n)` of `toBits`; `Zig.Packed.encodeOf` where bits can be undetermined, which are then
-undefined); a decode reads them back with `Zig.Packed.ofBits?` (bits that are
-no value, an enum tag without a name, are illegal behaviour): the generated `instance : Zig.Enc S`
-of a packed struct (`Emit.lean`'s `emitEnc`). -/
-@[instance_reducible] def packedEnc (size align : Nat) (d : PackedDict) : Zig.Enc Value where
-  size := size
-  align := align
-  encode v := if d.det then Zig.Enc.encode (@Zig.Packed.toBits Value d.bits d.inst v)
-    else @Zig.Packed.encodeOf .little Value d.bits d.inst v none
+/-- How a packed type of `w` bits is stored: the byte order, the alignment cap of its backing integer
+and whether that integer's padding bytes come first (`packedPadFirst`). -/
+structure PackedStore where
+  order : Zig.ByteOrder
+  cap : Option Nat
+  padFirst : Bool
+
+/-- The storage of the packed type of `w` bits in `size` bytes. -/
+def packedStore (f : Func) (w size : Nat) : PackedStore :=
+  { order := byteOrder f, cap := intCap f w, padFirst := packedPadFirst f w size }
+
+/-- The `w`-bit backing integer of a packed struct: ZigLean's integer, or the extended one where its
+padding comes first (`Zig.backingEncExt`). -/
+@[instance_reducible] def backingEnc (s : PackedStore) (w : Nat) : Zig.Enc (BitVec w) :=
+  if s.padFirst then Zig.backingEncExt s.order w s.cap else Zig.intEncOf s.order w s.cap
+
+/-- The bytes of the packed value `v`, each bit defined where the value determines it (`Emit.lean`'s
+`packedEncode`). -/
+def packedImage (s : PackedStore) (d : PackedDict) (v : Value) : Array Zig.Byte :=
+  if s.padFirst then @Zig.Packed.encodeExt s.order Value d.bits d.inst v s.cap
+  else @Zig.Packed.encodeOf s.order Value d.bits d.inst v s.cap
+
+/-- A packed struct: its backing integer's bytes (`backingEnc` of `toBits`; `packedImage` where bits can
+be undetermined, which are then undefined); a decode reads them back with `Zig.Packed.ofBits?` (bits
+that are no value, an enum tag without a name, are illegal behaviour): the generated
+`instance : Zig.Enc S` of a packed struct (`Emit.lean`'s `emitEnc`). -/
+@[instance_reducible] def packedEnc (s : PackedStore) (d : PackedDict) : Zig.Enc Value where
+  size := (backingEnc s d.bits).size
+  align := (backingEnc s d.bits).align
+  encode v := if d.det then (backingEnc s d.bits).encode (@Zig.Packed.toBits Value d.bits d.inst v)
+    else packedImage s d v
   decode bs := do
-    let b : BitVec d.bits ← Zig.Enc.decode bs
+    let b ← (backingEnc s d.bits).decode bs
     @Zig.Packed.ofBits? Value d.bits d.inst b
 
-/-- `packedEnc` from the exporter's layout. A profile alignment cap (`Layout.alignCap`), under
-which the generated code stores the backing integer at `Zig.intSizeAt`, has none here (stuck: a
-conservative over-approximation). A backing integer with padding bits (`d.bits ≠ 8 *
-Zig.intSize d.bits`) at a dialect whose padding rule is unknown (`padKnown = false`,
-`Dialect.intPadding`) has none either, as such an integer has none (`intEnc`; fail closed). Where
-the rule is known the padding bits are undefined, which is conservative also where the backend
-stores the integer extended. -/
-def packedEncOf (padKnown : Bool) (l : Option Layout) (d : Option PackedDict) : Option (Zig.Enc Value) :=
-  match l, d with
-  | some l, some d =>
-    if padKnown || d.bits == 8 * Zig.intSize d.bits then
-      match l.size, l.align, l.alignCap with
-      | some size, some align, none => some (packedEnc size align d)
-      | _, _, _ => none
-    else none
+/-- `packedEnc` of the packed struct `t`; none where the exporter's layout is not its backing integer's
+(fail closed). A backing integer with padding bits (`d.bits ≠ 8 * Zig.intSizeAt … d.bits`) at a dialect
+whose padding rule is unknown (`Dialect.intPadding`) has none either, as such an integer has none
+(`intEnc`). Where the padding comes last its bits are undefined, which is conservative also where the
+backend stores the integer extended. -/
+def packedEncOf (f : Func) (t : TyId) (d : Option PackedDict) : Option (Zig.Enc Value) :=
+  match d, layoutOf f t with
+  | some d, some (size, align) =>
+    let e := packedEnc (packedStore f d.bits size) d
+    if (f.dialect.intPadding != .unknown || d.bits == 8 * size) && (size, align) == (e.size, e.align)
+    then some e else none
   | _, _ => none
 
 /-- A tagged union of the exporter's `size` and alignment: its tag at `to` through the tag's
@@ -1058,46 +1169,51 @@ read decodes them (§Extern and packed unions). The same bytes at every target. 
     | _ => Array.replicate size .undef
   decode bs := pure (.bytes (Zig.Raw.ofArray size bs).toArray)
 
-/-- A packed union of `w` bits, fewer than its `size` bytes hold, at the byte order `o`: `rawEnc`,
-but a store writes the union's bits and undefined padding (`Zig.Packed.encodeOf`), never the
-padding of the bytes that the value was loaded from. -/
-@[instance_reducible] def paddedUnionEnc (o : Zig.ByteOrder) (w size align : Nat) : Zig.Enc Value :=
-  { rawEnc size align with
-    encode := fun
-      | .bytes bs => Zig.padTo size
-          (o.arrange (Zig.maskedBytes (Zig.PackedU.bitsAt o w bs) (Zig.PackedU.maskAt o w bs)))
-      | _ => Array.replicate size .undef }
+/-- A packed union with padding bits, of `size` bytes: `rawEnc`, but a store writes the union's bits
+(`packedImage`), never the padding of the bytes that the value was loaded from. Where the padding comes
+first, bytes with another padding than a store's are no value (`Zig.PackedU.decodeExt`). -/
+@[instance_reducible] def paddedUnionEnc (s : PackedStore) (d : PackedDict) (size align : Nat) :
+    Zig.Enc Value where
+  size := size
+  align := align
+  encode := packedImage s d
+  decode bs :=
+    if s.padFirst then do pure (.bytes (← Zig.PackedU.decodeExt s.order d.bits size bs).toArray)
+    else pure (.bytes (Zig.Raw.ofArray size bs).toArray)
 
 /-- The memory dictionary of the `extern` or `packed` union `t` of the exporter's `size` and
 alignment: `rawEnc`, or for a packed union with padding bits `paddedUnionEnc`; `none` for one whose
-bits have no dictionary or whose padding comes first (`unionPadFirst`). -/
+bits have no dictionary or whose layout is not its backing integer's. -/
 def untaggedEnc? (f : Func) (t : TyId) (size align : Nat) : Option (Zig.Enc Value) :=
   match f.types[t]? with
-  | some (.union _ "packed" none _) => match packedUnionBits? f t with
-    | some w =>
-      if w == 8 * size then some (rawEnc size align)
-      else if unionPadFirst f w size then none
-      else some (paddedUnionEnc (byteOrder f) w size align)
+  | some (.union _ "packed" none _) => match packable? f t with
+    | some d =>
+      let s := packedStore f d.bits size
+      if d.bits == 8 * size then some (rawEnc size align)
+      else if (size, align) == (Zig.intSizeAt s.cap d.bits, Zig.intAlignAt s.cap d.bits) then
+        some (paddedUnionEnc s d size align)
+      else none
     | none => none
   | _ => some (rawEnc size align)
 
-/-- ZigLean's instance of `uN`/`iN` at the function's byte order (generated code for a big-endian
-profile opens `Zig.BigEndian`). -/
+/-- ZigLean's dictionary of `uN`/`iN` at the function's byte order and alignment cap (`intCap`): without a
+cap the instance that the generated code uses (for a big-endian profile it opens `Zig.BigEndian`). -/
 def intEncAt (f : Func) (w : Nat) : Zig.Enc (BitVec w) :=
-  match f.dialect.endian with
-  | .little => Zig.instEncBitVec
-  | .big => Zig.BigEndian.encBitVec
+  match f.dialect.endian, intCap f w with
+  | .little, none => Zig.instEncBitVec
+  | .big, none => Zig.BigEndian.encBitVec
+  | _, some c => Zig.intEncOf (byteOrder f) w (some c)
 
 /-- The memory dictionary of the integer type `uN`/`iN` at the function's dialect: the one the
-generated code uses (`Emit.lean`'s `intExtEnc`). An integer without padding bits has ZigLean's
-instance (`intEncAt`). One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSize w`) is stored extended where
+generated code uses (`Emit.lean`'s `intStorageEnc`). An integer without padding bits has `intEncAt`'s.
+One with padding bits (`u7`, `u24`: `w ≠ 8 * Zig.intSizeAt … w`) is stored extended where
 the dialect does so (`Zig.intEncExt`; `Dialect.intPadding`: LLVM from Zig 0.17.0, the self-hosted
 x86_64 backend), with unspecified padding where it does not, and has no dictionary where the
 backend's rule is unknown (`Check.lean` rejects such an integer in memory; fail closed). -/
 def intEnc (f : Func) (s : Bool) (w : Nat) : Option (Zig.Enc (BitVec w)) :=
-  if w == 8 * Zig.intSize w then some (intEncAt f w)
+  if w == 8 * Zig.intSizeAt (intCap f w) w then some (intEncAt f w)
   else match f.dialect.intPadding with
-    | .extended => some (Zig.intEncExt (byteOrder f) s w)
+    | .extended => some (Zig.intEncExt (byteOrder f) s w (intCap f w))
     | .loose => some (intEncAt f w)
     | .unknown => none
 
@@ -1112,17 +1228,28 @@ def withBoolEnc {α : Type} (f : Func) (k : Zig.Enc Bool → α) : α :=
 /-- The memory dictionary of `bool` at the function's dialect (`withBoolEnc`). -/
 @[instance_reducible] def boolEnc (f : Func) : Zig.Enc Bool := withBoolEnc f id
 
-/-- The memory dictionary of the float type `fN` of the function's export: ZigLean's
-(`Enc (Zig.Float fmt)`: the bits as an integer of the width, a NaN's bits undefined) when the
-export lays the type out as that integer, the encoding the generated code then uses
-(`emitStorageEnc`); `none` for a layout under an alignment cap, whose capped encoding is not
-modelled here (fail closed). -/
+/-- A profile's alignment cap `c` (`Layout.alignCap`) where it is below the natural alignment
+(`Emit.lean`'s `alignCapBelow`). -/
+def capBelow (c : Option Nat) (natural : Nat) : Option Nat := c.filter (· < natural)
+
+/-- A float of the format `fmt`. -/
+def floatLane (fmt : FloatFmt) : Value → Option (Zig.Float fmt)
+  | .float fmt' x => if h : fmt' = fmt then some (h ▸ x) else none
+  | _ => none
+
+/-- ZigLean's dictionary of the float type `t` of the format `fmt`: the bits as an integer of the width at
+the target's byte order, a NaN's bits undefined, under the profile's alignment cap and in its words
+(`Layout.floatWords`, an `f80` at big endian): the encoding the generated code uses
+(`emitStorageEnc`; `Zig.floatEncOf .little fmt` is the instance). -/
+@[instance_reducible] def floatEncAt (f : Func) (t : TyId) (fmt : FloatFmt) : Zig.Enc (Zig.Float fmt) :=
+  let l := f.layouts[t]?.getD {}
+  Zig.floatEncOf (byteOrder f) fmt (capBelow l.alignCap (Zig.intAlign fmt.width)) l.floatWords
+
+/-- The memory dictionary of the float type `t` (`floatEncAt`); `none` for one whose layout in the export is
+not that integer's (fail closed). -/
 def floatEnc (f : Func) (t : TyId) (fmt : FloatFmt) : Option (Zig.Enc Value) :=
-  if layoutOf f t == some (Zig.intSize fmt.width, Zig.intAlign fmt.width) then
-    some (encVia (inferInstance : Zig.Enc (Zig.Float fmt)) (.float fmt) fun
-      | .float fmt' x => if h : fmt' = fmt then some (h ▸ x) else none
-      | _ => none)
-  else none
+  let e := floatEncAt f t fmt
+  if layoutOf f t == some (e.size, e.align) then some (encVia e (.float fmt) (floatLane fmt)) else none
 
 /-- The declared errors `names` as ZigLean's finite domain; `none` for a repeated name or more names
 than an error integer of any width has codes for. -/
@@ -1136,7 +1263,9 @@ set, any name). `none` for a type that is no error set, a width without storage
 that integer's (`Check.lean`'s `modelLayout`; fail closed). -/
 def errCodes? (f : Func) (s : TyId) : Option (Nat × Option Zig.ErrorDomain) :=
   let b := f.dialect.errorSetBits
-  if 0 < b ∧ b ≤ 32 ∧ layoutOf f s = some (Zig.errCodeSize b, Zig.errCodeAlign b) then
+  -- At big endian only the 16-bit error integer has evidence (`checkBigEndian`).
+  if 0 < b ∧ b ≤ 32 ∧ (b = 16 ∨ f.dialect.bigEndian = false) ∧
+      layoutOf f s = some (Zig.errCodeSize b, Zig.errCodeAlign b) then
     match f.types[s]? with
     | some (.errorSet (some names)) =>
       if names.size ≤ Zig.errCapacity b then (errDomain? names).map fun d => (b, some d) else none
@@ -1209,8 +1338,8 @@ def optErr? (f : Func) (t : TyId) : Option (Nat × Zig.ErrorDomain) :=
 error set (`optErrEnc`), `Option Zig.Ptr` or `Option Zig.Slice` for a plain pointer or slice
 (`ptrOpt`). -/
 def optEncOf (f : Func) (t c : TyId) (e : Option (Zig.Enc Value)) : Option (Zig.Enc Value) :=
-  if f.plainPtr c then some optPtrEnc
-  else if f.plainSlice c then some optSliceEnc
+  if f.plainPtr c then optPtrEnc f
+  else if f.plainSlice c then optSliceEnc f
   else if f.types[c]? matches some (.errorSet _) then (optErr? f t).map fun (b, d) => optErrEnc b d
   else if plainOpt f t then e.map optEnc
   else none
@@ -1234,36 +1363,64 @@ def boolLane : Value → Option Bool
   | .bool b => some b
   | _ => none
 
-/-- The profile CPU features of the self-hosted x86_64 backend that a vector layout records
-(`Check.lean`'s `Layout.x86VecCpu`, which `Sem` does not import). -/
-def vecCpu (l : Layout) : Zig.X86VecCpu :=
-  { avx := l.x86Avx, boolAvx := l.x86BoolAvx, avx512f := l.x86Avx512f }
+/-- The element-stride rule of a vector layout (`Layout.stridedLanes`): the C backend's array or the
+self-hosted x86_64 backend's at the profile CPU (`Check.lean`'s `Layout.vecStride?`, which `Sem` does
+not import); `none`: the lanes' bits are packed. -/
+def vecStride? (l : Layout) : Option Zig.VecStride :=
+  if !l.stridedLanes then none
+  else if l.arrayLanes then some .array
+  else some (.x86 { avx := l.x86Avx, boolAvx := l.x86BoolAvx, avx512f := l.x86Avx512f })
+
+/-- Is the layout `l` of a vector known, for lanes that fill their size (`fill`) or not? The packed lanes of
+a backend other than LLVM only where the lanes fill it; a 32-bit target's only from LLVM; none that no
+probe shows (`Check.lean`'s `modelLayout`). -/
+def vecKnown (f : Func) (l : Layout) (fill : Bool) : Bool :=
+  !l.unprobedLanes && (l.packedLanes || f.dialect.ptrBytes == 8 && (fill || l.stridedLanes))
 
 /-- `vecEncOf`'s dictionary for the vector layout `l`, before the check of its size and alignment. -/
 def vecLaneEnc (f : Func) (l : Layout) (n : Nat) (c : TyId) : Option (Zig.Enc Value) :=
-  match f.types[c]? with
-  | some (.int s w) =>
-    if l.stridedLanes then (intEnc f s w).map fun le =>
-      vecEnc n (@Zig.Vec.stridedEnc (BitVec w) le n (Zig.x86VecAlign (vecCpu l) n (Zig.intSize w)))
-        (.int s w) (intLane w)
-    else if l.packedLanes || w == 8 * Zig.intSize w then
-      some (vecEnc n (Zig.Vec.packedEnc n w id id) (.int s w) (intLane w))
+  let o := byteOrder f
+  match f.types[c]?, vecStride? l with
+  | some (.int s w), some r =>
+    if w != 0 && vecKnown f l true then (intEnc f s w).map fun le =>
+      vecEnc n (@Zig.Vec.stridedEnc (BitVec w) le n (r.align n le.size le.align)) (.int s w) (intLane w)
     else none
-  | some .bool =>
-    if l.stridedLanes then
-      some (vecEnc n (Zig.Vec.x86BoolEnc n (Zig.x86BoolVecAlign (vecCpu l) n)) .bool boolLane)
-    else some (vecEnc n (inferInstance : Zig.Enc (Zig.Vec Bool n)) .bool boolLane)
-  | _ => none
+  | some (.int s w), none =>
+    if w != 0 && vecKnown f l (w == 8 * Zig.intSizeAt (intCap f w) w) then
+      some (vecEnc n (Zig.Vec.packedEncOf o n w id id (capBelow l.alignCap (Zig.packedVecLayout n w)))
+        (.int s w) (intLane w))
+    else none
+  | some (.float w), r => (floatFmt? w).bind fun fmt =>
+    let le := floatEncAt f c fmt
+    match r with
+    | some r => if vecKnown f l true then
+        some (vecEnc n (@Zig.Vec.stridedEnc _ le n (r.align n le.size le.align)) (.float fmt) (floatLane fmt))
+      else none
+    | none =>
+      -- The lanes of an `f80` vector have no evidence at big endian (`checkBigEndian`).
+      if vecKnown f l (w == 8 * le.size) && !(f.dialect.bigEndian && w == 80) then
+        some (vecEnc n (Zig.Vec.floatEncOf o fmt n (capBelow l.alignCap (Zig.packedVecLayout n w)))
+          (.float fmt) (floatLane fmt))
+      else none
+  | some .bool, r =>
+    if !vecKnown f l true then none
+    else match r with
+    | some (.x86 cpu) => some (vecEnc n (Zig.Vec.x86BoolEnc n (Zig.x86BoolVecAlign cpu n)) .bool boolLane)
+    -- The C backend: a `bool` lane in a byte (`Enc Bool`).
+    | some .array => some (vecEnc n (@Zig.Vec.stridedEnc Bool inferInstance n (Zig.VecStride.array.align n 1 1))
+        .bool boolLane)
+    | none => some (vecEnc n (Zig.Vec.boolEncOf o n (capBelow l.alignCap (Zig.boolVecLayout n))) .bool boolLane)
+  | _, _ => none
 
-/-- The memory dictionary of the vector type `t` of `n` lanes of the type `c`, an integer or
+/-- The memory dictionary of the vector type `t` of `n` lanes of the type `c`, an integer, a float or
 `bool`: the generated code's (`Emit.lean`'s `emitStorageEnc`; `Check.lean`'s `modelLayout` gives
-its size and alignment). The self-hosted x86_64 backend (`Layout.stridedLanes`) keeps integer lanes
-at their ABI stride, each through its integer dictionary (`intEnc`), padded to the alignment that
-the profile CPU's features set (`Zig.Vec.stridedEnc`, `Zig.x86VecAlign`), and packs `bool` lanes
-into bits (`Zig.Vec.x86BoolEnc`). Elsewhere the lanes' bits are packed (`Zig.Vec.packedEnc`): the
-lanes one after the other where their bits fill their size (`u8`, `u32`), the LLVM backend's layout
-otherwise (`Layout.packedLanes`; another backend has none here). A dictionary whose size or
-alignment is not the export's (an alignment cap) is none here: fail closed. -/
+its size and alignment). An element-stride vector (`vecStride?`) keeps integer and float lanes
+at their ABI stride, each through its own dictionary (`intEnc`, `floatEncAt`), padded to the alignment of
+its rule (`Zig.Vec.stridedEnc`, `Zig.VecStride.align`), and packs `bool` lanes into bits
+(`Zig.Vec.x86BoolEnc`) or, on the C backend, keeps each in a byte. Elsewhere the lanes' bits are one
+integer at the target's byte order (`Zig.Vec.packedEncOf`; at big endian lane 0 is its highest), under
+the profile's alignment cap. A dictionary whose size or alignment is not the export's is none here: fail
+closed. (Of a vector with float lanes there is a dictionary, and no `Value` yet: `vecLane`.) -/
 def vecEncOf (f : Func) (t : TyId) (n : Nat) (c : TyId) : Option (Zig.Enc Value) :=
   (vecLaneEnc f (f.layouts[t]?.getD {}) n c).filter fun e => layoutOf f t == some (e.size, e.align)
 
@@ -1281,22 +1438,16 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
     | some .bool => some (encVia (boolEnc f) .bool fun | .bool b => some b | _ => none)
     | some .void => some (encVia (inferInstance : Zig.Enc Unit) (fun _ => .void) fun | .void => some () | _ => none)
     | some (.ptr ..) =>
-      if f.plainPtr t then
-        some (encVia (inferInstance : Zig.Enc Zig.Ptr) .ptr fun | .ptr p => some p | _ => none)
-      else if f.plainSlice t then
-        some (encVia (inferInstance : Zig.Enc Zig.Slice) .slice fun | .slice s => some s | _ => none)
-      -- Address zero is the zero bytes, which read back as it.
-      else if f.nullPtr t then
-        some (encVia Zig.nullablePtrEnc .ptr fun | .ptr p => some p | _ => none)
-      else if f.nullSlice t then
-        some (encVia Zig.nullableSliceEnc .slice fun | .slice s => some s | _ => none)
+      if f.plainPtr t then ptrValEnc f
+      else if f.plainSlice t then sliceValEnc f
+      else if f.nullPtr t then nullPtrEnc f
+      else if f.nullSlice t then nullSliceEnc f
       else none
     | some (.optional c) => optEncOf f t c (encOf f n c)
     | some (.array len c sentinel) => (encOf f n c).map (arrayEnc (len + if sentinel then 1 else 0))
     | some (.vector len c) => vecEncOf f t len c
     | some (.struct _ layout fields) =>
-      if layout == "packed" then
-        packedEncOf (f.dialect.intPadding != .unknown) f.layouts[t]? (packable? f t)
+      if layout == "packed" then packedEncOf f t (packable? f t)
       else structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft.2)
     | some (.tuple fields) =>
       structEncOf f.layouts[t]? fields.size (fields.toList.mapM fun ft => encOf f n ft)
@@ -1319,8 +1470,13 @@ def encOf (f : Func) : Nat → TyId → Option (Zig.Enc Value)
     | some (.errorUnion s p) => errUnionEncOf f t s (encOf f n p)
     | _ => none
 
-/-- The non-raw dictionaries model little-endian memory with 64-bit pointers. -/
-def hasDicts (f : Func) : Bool := !f.dialect.bigEndian && f.dialect.ptrBytes == 8
+/-- The dictionaries model the function's profile: 64-bit pointers at either byte order, or 32-bit
+pointers at little endian (ZigLean has no 32-bit big-endian slice, and no such target is qualified). -/
+def hasDicts (f : Func) : Bool :=
+  match ptrWidth? f with
+  | some .w64 => true
+  | some .w32 => !f.dialect.bigEndian
+  | none => false
 
 /-- An error set or an error union. -/
 def errTy (f : Func) (t : TyId) : Bool :=
@@ -1330,9 +1486,8 @@ def errTy (f : Func) (t : TyId) : Bool :=
 
 /-- The memory dictionary of an aggregate type (`aggCount?`), an optional, a slice, a nullable
 pointer, an enum, a float, a union, an error set or an error union: the kinds that `loadAs` and `storeAs` read and write
-through `encOf`. The dictionaries are the little-endian ones with 64-bit pointers; another target
-has none, except for an `extern` or `packed` union, whose bytes are the same at every target
-(`rawEnc`). -/
+through `encOf`. A profile without dictionaries (`hasDicts`) has none, except for an `extern` or `packed`
+union, whose bytes are the same at every target (`rawEnc`). -/
 def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   if untaggedUnion f t then encOf f.noBody (f.types.size + 1) t
   else if !hasDicts f then none
@@ -1343,7 +1498,7 @@ def encFor (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
 
 /-- The memory dictionary of the items of the type `t` of a bulk memory operation, and of a field of
 an `extern` union: `encOf`'s, the one through which `loadAs` and `storeAs` read and write one value
-of it (little-endian with 64-bit pointers; another target has none). -/
+of it, at a profile that has dictionaries (`hasDicts`). -/
 def itemEnc? (f : Func) (t : TyId) : Option (Zig.Enc Value) :=
   if !hasDicts f then none
   else encOf f.noBody (f.types.size + 1) t
@@ -1360,12 +1515,13 @@ functions at the field's dictionary (`ZigLean/Union.lean`, `ZigLean/PackedRepr.l
   `.unspecified` (the decoder's; a value read never exposes an address, as a load does), never a
   value made up. `union_init` makes the bytes after the field undefined.
 * `packed`: `Zig.PackedU.getOf` and `Zig.PackedU.initOf` at the target's byte order and the union's
-  bit width through the field's `Zig.Packed` dictionary (`packable?`): every field is the low bits
+  bit width (`packedWidth`: its stored integer's where the padding comes first) through the field's
+  `Zig.Packed` dictionary (`packable?`): every field is the low bits
   of the backing integer. A packed union is also a packed value (`packedUnion?`): `@bitCast` and
   `==` go through its bits, an undefined one `.unspecified`.
 
-A field of an `extern` union at a target without these memory dictionaries (big-endian, 32-bit
-pointers) has none (stuck), as a load of it has none. -/
+A field of an `extern` union at a profile without memory dictionaries (`hasDicts`) has none (stuck), as a
+load of it has none. -/
 
 /-- How a field of an `extern` or `packed` union is read and written: through the field's memory
 dictionary (`extern`), or through its `Zig.Packed` dictionary at the byte order and the union's bit
@@ -1402,9 +1558,9 @@ def rawField? (f : Func) (t : TyId) (idx : Nat) : Option (Nat × RawField) :=
         if sliceFree f.noBody (f.types.size + 1) ft then (itemEnc? f ft).map fun e => (size, .ext e ft)
         else none
       else if layout == "packed" then
-        match packedUnionBits? f t, packable? f ft with
-        | some w, some d =>
-          if unionPadFirst f w size then none else some (size, .pkd (byteOrder f) w d)
+        -- The union's own dictionary decides what a target admits (`packedOf`).
+        match packable? f t, packable? f ft with
+        | some u, some d => some (size, .pkd (byteOrder f) (packedWidth f u.bits size) d)
         | _, _ => none
       else none
     | none => none
@@ -2037,8 +2193,8 @@ def errCast (f : Func) (c : ErrCast) (s t : TyId) (v : Value) : Result Value :=
 its sentinel. -/
 def nameSlice (b : Nat) (name : String) : Zig.Slice := ⟨⟨some b, 0⟩, BitVec.ofNat 64 name.utf8ByteSize⟩
 
-/-- The type `t` holds a name: a plain slice of a 64-bit target, which `Zig.Slice` is. -/
-def nameTy (f : Func) (t : TyId) : Bool := f.plainSlice t && f.dialect.ptrBytes == 8
+/-- The type `t` holds a name: a plain slice of a target whose pointer width the model has. -/
+def nameTy (f : Func) (t : TyId) : Bool := f.plainSlice t && (ptrWidth? f).isSome
 
 /-- The name of the field with the tag `x` among `fields`, whose names are the blocks from `first` on.
 A tag without a name (of an enum that is not exhaustive) is illegal behaviour, which with safety the
@@ -2725,10 +2881,15 @@ read here: stuck after the bounds check, which comes first as in Zig. -/
 def checkCount (f : Func) (t : TyId) (k : BitVec 64) : MemM Unit :=
   if byteLanes f t then checkBound f t k else do checkBound f t k; StateT.lift stuck
 
+/-- The `usize` index `k` (`indexOperand`) read as signed: on a 32-bit target its sign is bit 31. -/
+def signedIndex (f : Func) (k : BitVec 64) : BitVec 64 :=
+  if f.dialect.ptrBytes == 4 then (k.setWidth 32).signExtend 64 else k
+
 /-- The pointer to item `k` after a pointer of the type `t` (`sub`: before it), for items of `size`
 bytes. The offset of a C pointer is signed (`Zig.Ptr.elemSigned`). -/
 def itemPtr (f : Func) (t : TyId) (sub : Bool) (size : Nat) (k : BitVec 64) : Zig.Ptr → Zig.Ptr :=
-  if cPtrTy f.types t then if sub then (·.elemSubSigned size k) else (·.elemSigned size k)
+  if cPtrTy f.types t then
+    if sub then (·.elemSubSigned size (signedIndex f k)) else (·.elemSigned size (signedIndex f k))
   else if sub then (·.elemSub size k) else (·.elem size k)
 
 /-- The pointer of the type `rt` that `project` makes from the pointer `q` of the type `t` (or into
@@ -2762,9 +2923,10 @@ def itemLayout (f : Func) (t : TyId) (a : Nat) : Option (Nat × Nat) := do
   let (size, align) ← layoutOf f t
   pure (size, Nat.min a align)
 
-/-- A `u64` index operand. -/
+/-- A `usize` operand (an index, a length), as a `u64` on every target: a 32-bit one's is widened. -/
 def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
-  (← operand f env v).asInt 64
+  let x ← operand f env v
+  if f.dialect.ptrBytes == 4 then do pure ((← x.asInt 32).setWidth 64) else x.asInt 64
 
 
 /-- Load an integer `uN`/`iN` through its dictionary (`intEnc`). -/
@@ -2939,7 +3101,8 @@ def loadAs (f : Func) (t : TyId) (p : Zig.Ptr) (align : Nat) : MemM Value :=
   match tyOf f t with
   | .int s w => loadInt f s w p align
   | .bool => withBoolEnc f fun e => do pure (.bool (← @Zig.load Bool e align p))
-  | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then do pure (.ptr (← Zig.load Zig.Ptr align p))
+  | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then
+      withPtrEnc f (StateT.lift stuck) fun e => do pure (.ptr (← @Zig.load Zig.Ptr e align p))
     else loadEnc f t p align
   | _ => loadEnc f t p align
 
@@ -2951,7 +3114,8 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
   | .undef t => match tyOf f t with
     | .int s w => storeUndefInt f s w p align
     | .bool => withBoolEnc f fun e => @Zig.storeUndef Bool e align p
-    | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then Zig.storeUndef Zig.Ptr align p
+    | .ptr .. => if f.plainPtr t || (bitPtr? f t).isSome then
+        withPtrEnc f (StateT.lift stuck) fun e => @Zig.storeUndef Zig.Ptr e align p
       else storeUndefEnc f t p align
     | _ => storeUndefEnc f t p align
   | v => do
@@ -2961,7 +3125,7 @@ def storeAs (f : Func) (env : Env) (p : Zig.Ptr) (align : Nat) (v : Val) : MemM 
     -- A nullable pointer has a dictionary of its own (`Zig.nullablePtrEnc`).
     | .ptr q =>
       if (operandTy env v).any f.nullPtr then storeEnc f (operandTy env v) p align (.ptr q)
-        else Zig.store align p q
+        else withPtrEnc f (StateT.lift stuck) fun e => @Zig.store Zig.Ptr e align p q
     -- An aggregate, optional or slice of the operand's type.
     | w => storeEnc f (operandTy env v) p align w
 
@@ -3496,10 +3660,12 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       checkSliceIndex f ((operandTy env sv).getD 0) s.len k
       loadAs f i.ty (s.ptr.elem size k) align
     | none => StateT.lift stuck
-  -- `Zig.Slice` is the 64-bit slice: a `slice_len` of another `usize` is outside the fragment.
+  -- The length is a `usize` of the target (`Value.slice` keeps it as a `u64`).
   | .sliceLen sv =>
     if intTy? f i.ty == some (false, 64) then do
       pure (.int false 64 (← StateT.lift (sliceOperand f env sv)).1.len)
+    else if usizeOf? f i.ty == some .w32 then do
+      pure (.int false 32 ((← StateT.lift (sliceOperand f env sv)).1.len.setWidth 32))
     else StateT.lift stuck
   | .slicePtr sv =>
     if f.ptrTy i.ty && (!(operandTy env sv).any f.nullable || f.nullable i.ty) then do
@@ -4643,7 +4809,7 @@ def kindReason (f : Func) : Nat → TyId → Option String
         if layout == "auto" then some "bare unions without a safety tag (not staged)"
         -- An `extern` or `packed` union is its bytes (`Value.bytes`); a packed one has a bit width.
         else if (layoutOf f t).isNone then some "`extern` and `packed` unions without a size in the export (not staged)"
-        else if layout == "packed" && (packedUnionBits? f t).isNone then
+        else if layout == "packed" && (packedUnion? f t).isNone then
           some "packed union values with a field that is not packable here: a pointer, or a packed union without a dictionary (stage 4)"
         else none
     -- A thread's handle and `std.Io` (`Value.handle`): results and arguments of the bound calls.
@@ -4755,8 +4921,8 @@ def memReason (f : Func) (t : TyId) : Option String :=
     else some "an integer with padding bits in memory, at a backend whose rule is unknown (not staged)"
   | some .bool => none
   | some (.ptr ..) =>
-    if f.plainPtr t || (bitPtr? f t).isSome || (encFor f t).isSome then none
-    else some "slices in memory (stage 4)"
+    if ((f.plainPtr t || (bitPtr? f t).isSome) && (ptrWidth? f).isSome) || (encFor f t).isSome then none
+    else some "pointers and slices in memory at a profile without memory encodings (`Sem.hasDicts`, not staged)"
   | some (.optional _) => if (encFor f t).isSome then none else some "optionals in memory (stage 4)"
   | some (.errorUnion ..) => if (encFor f t).isSome then none
     else some "an error union in memory whose payload has no memory encoding, or whose layout is not the error integer's rule (stage 4)"
@@ -4768,7 +4934,7 @@ def memReason (f : Func) (t : TyId) : Option String :=
   | some (.enum ..) => if (encFor f t).isSome then none
     else some "an enum in memory whose tag has no memory encoding at this target (not staged)"
   | some (.float _) => if (encFor f t).isSome then none
-    else some "a float in memory under an alignment cap or at a target without its encoding (not staged)"
+    else some "a float in memory whose layout is not its bits' at the profile (not staged)"
   | some (.union ..) => if (encFor f t).isSome then none
     else some "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)"
   | some (.vector ..) => if (encFor f t).isSome then none
@@ -4795,11 +4961,10 @@ def exactDivChecked (f : Func) (r : InstId) : Bool :=
       | _ => false)
     | _ => false
 
-/-- Why a field of an `extern` or `packed` union has no dictionary (`rawField?`): an `extern` one at a
-target without the memory dictionaries (big-endian, 32-bit pointers), or a field type without one. -/
+/-- Why a field of an `extern` or `packed` union has no dictionary (`rawField?`): a field type without one,
+or a profile without memory dictionaries (`hasDicts`). -/
 def rawFieldReason : String :=
-  "a field of an `extern` union of a type without a memory encoding, or at a big-endian or " ++
-    "32-bit target (not staged)"
+  "a field of an `extern` or `packed` union of a type without a memory encoding (not staged)"
 
 /-- Why `@tagName` or `@errorName` has no name block (`Func.nameBlocks`). -/
 def nameReason : String :=
@@ -4855,8 +5020,8 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
         "the backend does not give the model's meaning (`Check.lean`'s atomic rules)") ++
     if order then [] else ["an atomic op with an order that Sema rejects"]
   let names (rs : List String) : List String :=
-    if f.plainSlice i.ty && f.dialect.ptrBytes == 8 then rs
-    else ["names at a target without 64-bit pointers (not staged)"]
+    if nameTy f i.ty then rs
+    else ["names at a target whose pointer width has no model (not staged)"]
   match i.op with
   -- A bit-pointer access reads the pointee's bits (`bitAccess?`), which `kindReason` decides.
   | .load p => if cell p || bitPtrVal p then [] else mem (some i.ty)
@@ -4923,7 +5088,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .arrayToVector a => operand a (laneCastTys f · i.ty)
       "an `array_to_vector` between types of different lengths or item types"
   | .isNamedEnum a => operand a (fun t => (enumTag? f t).isSome) "`is_named_enum_value` of a value that is no enum"
-  -- Names: the program's name blocks (`withGlobals`), at a 64-bit target (`nameTy`).
+  -- Names: the program's name blocks (`withGlobals`) as a slice (`nameTy`).
   | .tagName a => names (operand a (fun t => (enumTag? f t).isSome && match Sem.tyOf f t with
       | .enum enum .. => f.nameBlocks.tags.any (·.1 == enum)
       | _ => false) nameReason)
@@ -6315,7 +6480,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
   callValue_call callValue_spawn callValue_join callValue_detach boundFn? spawnTarget Value.asThread
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
-  packedVal? packedUnion? packedUnionBits? Option.orElse
+  packedVal? packedUnion? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr
