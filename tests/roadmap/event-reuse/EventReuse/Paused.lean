@@ -127,6 +127,20 @@ theorem wp_part {α β : Type} {y : ConcM Tgt α} {A : FAssn} {φ : α → β �
   obtain ⟨hφ, hq⟩ := sep_lift.1 (sep_assoc hq)
   exact ⟨hd, hc₁, b, r₁, hφ, hq, by rwa [L.setPart_setPart] at hi₁⟩
 
+omit [Ext] in
+include hV hE hcost in
+/-- std's `addDuration` on the thread's part, after the read `s` of the clock. -/
+theorem add_wp {budget : Io_Duration}
+    (hB : (IoTimeout.duration Io_Clock.awake budget.nanoseconds.toInt).OkLeft (clocks V))
+    (hgo : L.ph g = .out) {c c' : κ} {x : σ} {s : Io_Timestamp} (hs : C.Step c s c')
+    {G : ThreadId → γ} {m : Mem} {d : Nat} {r : Res} (hr : timed (owned C M io f c' x) r)
+    (hc : m.current = t) (hi : P.inv (upd G t (L.setPart g r)) m) :
+    P.WP t (ConcM.liftMem (StateT.lift (Io_Timestamp_addDuration s budget))) (fun a G' m' d' =>
+      d' ≤ d ∧ m'.current = t ∧ ∃ r', nanos a = nanos s + budget.nanoseconds.toInt ∧
+        timed (owned C M io f c' x) r' ∧ P.inv (upd G' t (L.setPart g r')) m') G m d :=
+  WP.mono (fun _ _ _ _ ⟨hd, hc, _, r', h⟩ => ⟨hd, hc, r', h⟩)
+    (wp_part hE hcost (add_ct _ (hB.2 _ (hV c s c' hs)).1) hgo hr hc hi)
+
 variable (hgx : E.ph g = .out) (hgo : L.ph g = .out) (hwx : ∀ r, E.wx (L.setPart g r))
   (henv : P.Gives (timedEnv F hFt io))
   -- the event's word, while `t` is at `g`: no other waiter, and `t` knows the `waiting` writes
@@ -244,9 +258,13 @@ theorem solvePausedWithin_wp {budget : Io_Duration}
       ∃ now c₁ c' x' r', C.Step c now c₁ ∧
         Answer C M (nanos now + budget.nanoseconds.toInt) c₁ x cap.toNat a c' x' ∧
         timed (owned C M io f c' x') r' ∧ P.inv (upd G' t (L.setPart g r')) m') G m d := by
+  have hdl : ∀ {c c' : κ} {s dl : Io_Timestamp}, C.Step c s c' →
+      nanos dl = nanos s + budget.nanoseconds.toInt →
+      (IoTimeout.deadline Io_Clock.awake (nanos dl)).OkLeft (clocks V) :=
+    fun hs h => h ▸ ⟨hB.1, (hB.2 _ (hV _ _ _ hs)).2⟩
   unfold solvePausedWithin
   fsym [wp_part hE hcost (now_ct hv hnow _ _) hgo,
-    fun c c' s hs => wp_part hE hcost (add_ct (owned C M io f c' x) (hB.2 _ (hV c s c' hs)).1) hgo,
+    add_wp hV hE hcost hB hgo,
     solvePaused_wp hv hnow hV hstep hFt hE hcost hgx hgo hwx henv hone hrdy]
 
 end Protocol

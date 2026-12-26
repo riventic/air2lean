@@ -93,6 +93,7 @@ for v in 0.17.1 0.16.0; do
     proofs TimedClient Runs TimedRuns016
     audit Timed016 TimedRuns016
   fi
+  proofs Paused PausedClient PausedRuns
 done
 use 0.17.1
 cmp "$root/EventReuse/Gen.lean" "$here/EventReuse/Gen.lean"
@@ -113,6 +114,7 @@ PY
 }
 neg Neg False
 neg TimedNeg "¬(G' 1).snd.Pst" 'Except.error "Timeout" = Except.error "Canceled"' 'FEvent.SleepLive L✝ E✝ P✝ t g'
+neg PausedNeg 'Verdict.capped ≠ Verdict.capped' '@@GOAL2@@'
 python3 -B "$here/mutations.py" run "$root"
 
 # The futex, event and mutex instances of Proofs/Threadsync, over this translation.

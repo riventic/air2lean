@@ -45,7 +45,7 @@ set_option maxHeartbeats 2000000 in
 theorem tickNow_ct (t : Ptr) (s : BitVec 32) (c : Io_Clock) :
     CTriple (Tgt := Tgt) (cell t s) ((ConcM.liftMem (tickNow (some t) c)).deadline 0)
       (fun r => FAssn.ex fun s' : BitVec 32 =>
-        ⟪nanos r = s'.toNat ∧ s'.toNat = min (s.toNat + 1) (2 ^ 32 - 1)⟫ ⋆ cell t s') := by
+        ⟪nanos r = s'.toNat ∧ s'.toNat = Min.min (s.toNat + 1) (2 ^ 32 - 1)⟫ ⋆ cell t s') := by
   unfold cell
   fsym
 
@@ -129,7 +129,7 @@ theorem countWithin_decides [Ext] (t p : Ptr) (budget cap n : BitVec 32) (i : Na
       (fun r => ⟪r ≠ .capped⟫ ⋆ Left t p budget cap n i r) := by
   refine (countWithin_total t p budget cap n i).post fun r _ hr => sep_lift.2 ⟨?_, hr⟩
   obtain ⟨i', n', hr⟩ := hr
-  have h := (sep_lift.1 hr).1.decided (tick_counted t) (fun _ _ h => h ▸ Nat.le_refl _) hcap
+  have h := (sep_lift.1 hr).1.decided (tick_counted t) (fun _ _ h => Nat.le_of_eq (congrArg id h)) hcap
     (by simp only [id, time]; omega)
   rintro rfl
   exact h rfl
