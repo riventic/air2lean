@@ -114,7 +114,7 @@ OPTIONS = [
         'null-pointers/air-reject/*', 'opaque-pointers/*', 'packed-casts/air*', 'pointer-bytes/*',
         'pointer-width/air/*', 'profiles', 'queue-adt/air/permuted', 'registry-width/air/*/host-import',
         'runtime-tags/*', 'spawn-arms/*', 'struct-values/*', 'sync-arms/*', 'thread-rwlock/air-aarch64/*',
-        'tuple-memory/*', 'undef-operands/air-*', 'unfair-lock/*', 'view-calls/*', 'zig017/*')),
+        'tuple-memory/*', 'undef-operands/air-*', 'unfair-lock/*', 'union-values/*', 'view-calls/*', 'zig017/*')),
 ]
 # Option sets that a check gives an export beside those of its retained translation.
 EXTRA = [
