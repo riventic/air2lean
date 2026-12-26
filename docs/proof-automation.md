@@ -472,7 +472,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   a structure of values; a rule at the generated literal `mem_Alignment.«1»` for a call at the
   `{ bits := 0#6 }` that Zig 0.14.1 computes at run time; regression
   `tests/roadmap/sep-auto/SepAuto/Unify.lean`). A rule about a part of the precondition is framed (the
-  part is matched structurally, the rest is the frame). Its hypotheses are side goals: blocks
+  part is matched structurally, the rest is the frame). An atom at another pointer
+  is passed over by the pointers' terms (`ptrsApart`, `atomsApart`): two literal distances from one
+  pointer, or a pointer whose block no fact ties to the other's; only the rest is the arithmetic
+  solver's. So a rule that does not fit a load or a store costs little (regression
+  `tests/roadmap/sep-auto/SepAuto/PtrApart.lean`). Its hypotheses are side goals: blocks
   (from the context), providers (§Providers, with backtracking) and arithmetic; a side goal that
   is not arithmetic is closed by a hypothesis equal to it **up to arithmetic** in its arguments
   (`I.fits x.toNat 0` by `I.fits (n + 1) 0` with `x.toNat = n + 1`: `congrEq`, function by
@@ -769,6 +773,8 @@ program: the statement it makes is a goal of the same judgment.
 * **Where the joined state is not enough**, the cases are used on demand: a side goal, a condition or an
   unreachable branch is proved case by case (`byPaths`, the walk stays one), and a step that no rule
   takes is tried in each case (`perPath`); those paths join again after that command.
+  A step that is stuck in every case is stuck: no case is walked twice, and the views of the joined
+  state are tried without the cases, as each case tried its own.
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
   (`splitsWalk`: no conditional, `match`, loop or call of the program before the end of the join around
   it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
@@ -1613,6 +1619,16 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   arithmetic solver reads literal high masks (`2 ^ w - 2 ^ j`) directly.
 
 ## Debugging and budget
+
+**The step budget** (`stepBudget`, 400) bounds the engine's own loops, not the program: it counts the steps
+that a path of the walk takes without making the program shorter (an inlining, a split on a variable, a
+retry with more facts or views). A command that a rule runs and an `if` that is replaced by a branch start
+it anew, so a long function needs no more of it than a short one, and there is no option to raise it. Paths
+that join go on with the smallest budget left among them. A walk whose budget is used up stops with its goal
+open, the message "out of fuel" and the reason `fuel_exhausted`. The size of a whole walk is bounded by
+`maxHeartbeats`. The steps of a path run in a loop, so the native stack does not grow with the program's
+length; a split and the `WP` backend's steps nest. Regressions:
+`tests/roadmap/sep-auto/SepAuto/StepBudget.lean`.
 
 ### Machine-readable residual reports (P09-E1)
 
