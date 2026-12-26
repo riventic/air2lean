@@ -7897,9 +7897,10 @@ theorem air_dot_mul_64 : floatSeveral air_dot .mul Zig.FloatFmt.f64 = false := b
 attribute [local air_sem ↓] air_dot_rt air_dot_aarch64 air_dot_legacyRt air_dot_rt017 air_dot_mul_64
 
 theorem air_dot_slots : slotsOf air_dot = [] := slotsOf_flat 5 (by decide +kernel)
-theorem air_dot_reg2 : regAlloc air_dot 2 = true := regAlloc_flat 5 (by decide +kernel)
-theorem air_dot_reg4 : regAlloc air_dot 4 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_dot_reg2 : regAlloc air_dot 2 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_dot_reg4 : regAlloc air_dot 4 4 = true := regAlloc_flat 5 (by decide +kernel)
 attribute [local air_sem ↓] air_dot_slots air_dot_reg2 air_dot_reg4
+attribute [local air_sem] air_dot_reg2 air_dot_reg4
 
 theorem air_fitness_name : air_fitness.name = "floats.fitness" := rfl
 theorem air_fitness_dialect : air_fitness.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
@@ -7975,9 +7976,10 @@ theorem air_fitness_mul_64 : floatSeveral air_fitness .mul Zig.FloatFmt.f64 = fa
 attribute [local air_sem ↓] air_fitness_rt air_fitness_aarch64 air_fitness_legacyRt air_fitness_rt017 air_fitness_mul_64
 
 theorem air_fitness_slots : slotsOf air_fitness = [] := slotsOf_flat 5 (by decide +kernel)
-theorem air_fitness_reg4 : regAlloc air_fitness 4 = true := regAlloc_flat 5 (by decide +kernel)
-theorem air_fitness_reg6 : regAlloc air_fitness 6 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_fitness_reg4 : regAlloc air_fitness 4 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_fitness_reg6 : regAlloc air_fitness 6 4 = true := regAlloc_flat 5 (by decide +kernel)
 attribute [local air_sem ↓] air_fitness_slots air_fitness_reg4 air_fitness_reg6
+attribute [local air_sem] air_fitness_reg4 air_fitness_reg6
 
 theorem air_hypot2_name : air_hypot2.name = "floats.hypot2" := rfl
 theorem air_hypot2_dialect : air_hypot2.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
@@ -8293,7 +8295,7 @@ def enc_dot : Floats.dotExit → Exit
   | .rep15 => .rep 15
 
 theorem dot_loop15_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x6 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h6 : env 6 = some (5, (Value.int false 64 x6))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4)) (s : Floats.dotLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h6 : env 6 = some (5, (Value.int false 64 x6))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Floats.dotLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_dot, args, call, (view_dot a0 a1), slots⟩ (Array.toList #[⟨16, 5, (.load (.inst 4))⟩,
     ⟨17, 2, (.block #[⟨18, 9, (.bitcast false (.inst 16))⟩,
     ⟨19, 9, (.bitcast false (.inst 6))⟩,
@@ -8325,7 +8327,7 @@ theorem dot_loop15_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.
     | rfl)
 
 theorem dot_loop15_comm (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x6 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h6 : env 6 = some (5, (Value.int false 64 x6))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4)) (s : Floats.dotLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h6 : env 6 = some (5, (Value.int false 64 x6))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Floats.dotLocals) (m : Zig.Mem) :
     ((execLoop ⟨program, air_dot, args, call, (view_dot a0 a1), slots⟩ 15 #[⟨16, 5, (.load (.inst 4))⟩,
     ⟨17, 2, (.block #[⟨18, 9, (.bitcast false (.inst 16))⟩,
     ⟨19, 9, (.bitcast false (.inst 6))⟩,
@@ -8356,7 +8358,7 @@ theorem dot_loop15_comm (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.
 theorem dot_loop15_exits (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (x6 : BitVec 64) (s : Floats.dotLocals) (r : Floats.dotExit × Floats.dotLocals)
     (hr : ((Zig.loop (Floats.dot.loop15 a0 a1 x6) Floats.dot.again15).run s).run = some (.ok r)) :
     Exit.again 15 (enc_dot r.1) = false ∧ exitOk [14] [] (enc_dot r.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 1 0 (Value.slice p1)) 6 5 (Value.int false 64 x6)) 2 3 (.cell 2)) 4 4 (.cell 4))
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 1 0 (Value.slice p1)) 6 5 (Value.int false 64 x6)) 2 3 (.cell 2 3 [])) 4 4 (.cell 4 4 []))
   exact ok_transfer_pure (F := fun s : Floats.dotLocals => (Frame.setCell (Frame.setCell ({} : Frame) 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4))))
     (fun m => dot_loop15_comm (fun _ _ => StateT.lift stuck) a0 a1 p0 hs0 p1 hs1 [] [] env {} x6 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
     (execLoop_ok _ 15 _ env [14] [] (by simp [wfBody, wfInst, wfCases])) r hr
@@ -8383,7 +8385,7 @@ theorem dot_loop15 (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64))
     ⟨30, 5, (.arith .add .unchecked (.inst 16) (.int 5 (1 : Int)))⟩,
     ⟨31, 2, (.store (.inst 4) (.inst 30))⟩,
     ⟨32, 7, (.repeat 15)⟩])
-    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h1 : env 1 = some (0, Value.slice (Value.toSlice (env.val 1)))) (h6 : env 6 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 6))))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (hs1 : a1.size = (Value.toSlice (env.val 1)).len.toNat)
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h1 : env 1 = some (0, Value.slice (Value.toSlice (env.val 1)))) (h6 : env 6 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 6))))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (hs1 : a1.size = (Value.toSlice (env.val 1)).len.toNat)
     (hc2 : st.cells 2 = some (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (st.cell 2)))) (hc4 : st.cells 4 = some (Value.int false 64 (Value.toBV 64 (st.cell 4)))) :
     (execLoop ⟨program, air_dot, args, call, (view_dot a0 a1), slots⟩ 15 B env).run st =
       StateT.lift (mapRes enc_dot (fun s : Floats.dotLocals => (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4)))) <$>
@@ -8473,7 +8475,7 @@ def enc_fitness : Floats.fitnessExit → Exit
   | .rep17 => .rep 17
 
 theorem fitness_loop17_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x2 : Zig.F64) (x3 : Zig.F64) (x8 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 x2))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 x3))) (h8 : env 8 = some (5, (Value.int false 64 x8))) (h4 : env 4 = some (3, .cell 4)) (h6 : env 6 = some (4, .cell 6)) (s : Floats.fitnessLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 x2))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 x3))) (h8 : env 8 = some (5, (Value.int false 64 x8))) (h4 : env 4 = some (3, .cell 4 3 [])) (h6 : env 6 = some (4, .cell 6 4 [])) (s : Floats.fitnessLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_fitness, args, call, (view_fitness a0 a1), slots⟩ (Array.toList #[⟨18, 5, (.load (.inst 6))⟩,
     ⟨19, 2, (.block #[⟨20, 9, (.bitcast false (.inst 18))⟩,
     ⟨21, 9, (.bitcast false (.inst 8))⟩,
@@ -8514,7 +8516,7 @@ theorem fitness_loop17_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (
     | rfl)
 
 theorem fitness_loop17_comm (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x2 : Zig.F64) (x3 : Zig.F64) (x8 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 x2))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 x3))) (h8 : env 8 = some (5, (Value.int false 64 x8))) (h4 : env 4 = some (3, .cell 4)) (h6 : env 6 = some (4, .cell 6)) (s : Floats.fitnessLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 x2))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 x3))) (h8 : env 8 = some (5, (Value.int false 64 x8))) (h4 : env 4 = some (3, .cell 4 3 [])) (h6 : env 6 = some (4, .cell 6 4 [])) (s : Floats.fitnessLocals) (m : Zig.Mem) :
     ((execLoop ⟨program, air_fitness, args, call, (view_fitness a0 a1), slots⟩ 17 #[⟨18, 5, (.load (.inst 6))⟩,
     ⟨19, 2, (.block #[⟨20, 9, (.bitcast false (.inst 18))⟩,
     ⟨21, 9, (.bitcast false (.inst 8))⟩,
@@ -8554,7 +8556,7 @@ theorem fitness_loop17_comm (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (
 theorem fitness_loop17_exits (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (x2 : Zig.F64) (x3 : Zig.F64) (x8 : BitVec 64) (s : Floats.fitnessLocals) (r : Floats.fitnessExit × Floats.fitnessLocals)
     (hr : ((Zig.loop (Floats.fitness.loop17 a0 a1 x2 x3 x8) Floats.fitness.again17).run s).run = some (.ok r)) :
     Exit.again 17 (enc_fitness r.1) = false ∧ exitOk [16] [] (enc_fitness r.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 1 0 (Value.slice p1)) 2 1 (Value.float Zig.FloatFmt.f64 x2)) 3 1 (Value.float Zig.FloatFmt.f64 x3)) 8 5 (Value.int false 64 x8)) 4 3 (.cell 4)) 6 4 (.cell 6))
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 1 0 (Value.slice p1)) 2 1 (Value.float Zig.FloatFmt.f64 x2)) 3 1 (Value.float Zig.FloatFmt.f64 x3)) 8 5 (Value.int false 64 x8)) 4 3 (.cell 4 3 [])) 6 4 (.cell 6 4 []))
   exact ok_transfer_pure (F := fun s : Floats.fitnessLocals => (Frame.setCell (Frame.setCell ({} : Frame) 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6))))
     (fun m => fitness_loop17_comm (fun _ _ => StateT.lift stuck) a0 a1 p0 hs0 p1 hs1 [] [] env {} x2 x3 x8 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
     (execLoop_ok _ 17 _ env [16] [] (by simp [wfBody, wfInst, wfCases])) r hr
@@ -8590,7 +8592,7 @@ theorem fitness_loop17 (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F
     ⟨36, 5, (.arith .add .unchecked (.inst 18) (.int 5 (1 : Int)))⟩,
     ⟨37, 2, (.store (.inst 6) (.inst 36))⟩,
     ⟨38, 7, (.repeat 17)⟩])
-    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h1 : env 1 = some (0, Value.slice (Value.toSlice (env.val 1)))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (env.val 2))))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (env.val 3))))) (h8 : env 8 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 8))))) (h4 : env 4 = some (3, .cell 4)) (h6 : env 6 = some (4, .cell 6)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (hs1 : a1.size = (Value.toSlice (env.val 1)).len.toNat)
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h1 : env 1 = some (0, Value.slice (Value.toSlice (env.val 1)))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (env.val 2))))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (env.val 3))))) (h8 : env 8 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 8))))) (h4 : env 4 = some (3, .cell 4 3 [])) (h6 : env 6 = some (4, .cell 6 4 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (hs1 : a1.size = (Value.toSlice (env.val 1)).len.toNat)
     (hc4 : st.cells 4 = some (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (st.cell 4)))) (hc6 : st.cells 6 = some (Value.int false 64 (Value.toBV 64 (st.cell 6)))) :
     (execLoop ⟨program, air_fitness, args, call, (view_fitness a0 a1), slots⟩ 17 B env).run st =
       StateT.lift (mapRes enc_fitness (fun s : Floats.fitnessLocals => (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6)))) <$>

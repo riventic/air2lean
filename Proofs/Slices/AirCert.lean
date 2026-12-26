@@ -37272,6 +37272,7 @@ attribute [local air_sem ↓] air_factorial_dec6
 theorem air_factorial_array0 : constAgg air_factorial.noBody (.agg 6 #[(.int 1 (1 : Int)), (.int 1 (1 : Int)), (.int 1 (2 : Int)), (.int 1 (6 : Int)), (.int 1 (24 : Int)), (.int 1 (120 : Int)), (.int 1 (720 : Int)), (.int 1 (5040 : Int))]) =
     pure (Value.ofArr (Value.int false 16) (#v[(1 : BitVec 16), (1 : BitVec 16), (2 : BitVec 16), (6 : BitVec 16), (24 : BitVec 16), (120 : BitVec 16), (720 : BitVec 16), (5040 : BitVec 16)] : Vector (BitVec 16) 8)) := rfl
 attribute [local air_sem ↓] air_factorial_array0
+attribute [local air_sem high] air_factorial_array0
 
 theorem air_factorial_slots : slotsOf air_factorial = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_factorial_slots
@@ -37392,11 +37393,13 @@ attribute [local air_sem ↓] air_localArr_store4 air_localArr_storeUndef4
 theorem air_localArr_array0 : constAgg air_localArr.noBody (.agg 4 #[(.int 1 (1 : Int)), (.int 1 (2 : Int)), (.int 1 (3 : Int)), (.int 1 (4 : Int))]) =
     pure (Value.ofArr (Value.int false 8) (#v[(1 : BitVec 8), (2 : BitVec 8), (3 : BitVec 8), (4 : BitVec 8)] : Vector (BitVec 8) 4)) := rfl
 attribute [local air_sem ↓] air_localArr_array0
+attribute [local air_sem high] air_localArr_array0
 
 theorem air_localArr_slots : slotsOf air_localArr = [(1, 4, 1)] := slotsOf_flat 3 (by decide +kernel)
-theorem air_localArr_reg1 : regAlloc air_localArr 1 = false := regAlloc_flat 3 (by decide +kernel)
+theorem air_localArr_reg1 : regAlloc air_localArr 1 3 = false := regAlloc_flat 3 (by decide +kernel)
 theorem air_localArr_copy1 : copyAlloc air_localArr 1 3 = false := copyAlloc_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_localArr_slots air_localArr_reg1 air_localArr_copy1
+attribute [local air_sem] air_localArr_reg1 air_localArr_copy1
 
 theorem air_prevItem_slots : slotsOf air_prevItem = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_prevItem_slots
@@ -37482,26 +37485,30 @@ attribute [local air_sem ↓] air_sentinelArr_load6 air_sentinelArr_store6 air_s
 theorem air_sentinelArr_array0 : constAgg air_sentinelArr.noBody (.agg 8 #[(.int 1 (120 : Int)), (.int 1 (121 : Int)), (.int 1 (122 : Int)), (.int 1 (0 : Int))]) =
     pure (Value.ofArr (Value.int false 8) (#v[(120 : BitVec 8), (121 : BitVec 8), (122 : BitVec 8), (0 : BitVec 8)] : Vector (BitVec 8) 4)) := rfl
 attribute [local air_sem ↓] air_sentinelArr_array0
+attribute [local air_sem high] air_sentinelArr_array0
 
 theorem air_sentinelArr_slots : slotsOf air_sentinelArr = [(1, 5, 1), (15, 5, 1)] := slotsOf_flat 3 (by decide +kernel)
-theorem air_sentinelArr_reg1 : regAlloc air_sentinelArr 1 = false := regAlloc_flat 3 (by decide +kernel)
+theorem air_sentinelArr_reg1 : regAlloc air_sentinelArr 1 3 = false := regAlloc_flat 3 (by decide +kernel)
 theorem air_sentinelArr_copy1 : copyAlloc air_sentinelArr 1 3 = false := copyAlloc_flat 3 (by decide +kernel)
-theorem air_sentinelArr_reg15 : regAlloc air_sentinelArr 15 = false := regAlloc_flat 3 (by decide +kernel)
+theorem air_sentinelArr_reg15 : regAlloc air_sentinelArr 15 3 = false := regAlloc_flat 3 (by decide +kernel)
 theorem air_sentinelArr_copy15 : copyAlloc air_sentinelArr 15 3 = false := copyAlloc_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_sentinelArr_slots air_sentinelArr_reg1 air_sentinelArr_copy1 air_sentinelArr_reg15 air_sentinelArr_copy15
+attribute [local air_sem] air_sentinelArr_reg1 air_sentinelArr_copy1 air_sentinelArr_reg15 air_sentinelArr_copy15
 
 theorem air_sumMid_slots : slotsOf air_sumMid = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_sumMid_slots
 
 theorem air_sumSlice_slots : slotsOf air_sumSlice = [] := slotsOf_flat 5 (by decide +kernel)
-theorem air_sumSlice_reg1 : regAlloc air_sumSlice 1 = true := regAlloc_flat 5 (by decide +kernel)
-theorem air_sumSlice_reg3 : regAlloc air_sumSlice 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumSlice_reg1 : regAlloc air_sumSlice 1 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumSlice_reg3 : regAlloc air_sumSlice 3 4 = true := regAlloc_flat 5 (by decide +kernel)
 attribute [local air_sem ↓] air_sumSlice_slots air_sumSlice_reg1 air_sumSlice_reg3
+attribute [local air_sem] air_sumSlice_reg1 air_sumSlice_reg3
 
 theorem air_sumZ_slots : slotsOf air_sumZ = [] := slotsOf_flat 5 (by decide +kernel)
-theorem air_sumZ_reg1 : regAlloc air_sumZ 1 = true := regAlloc_flat 5 (by decide +kernel)
-theorem air_sumZ_reg3 : regAlloc air_sumZ 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumZ_reg1 : regAlloc air_sumZ 1 5 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumZ_reg3 : regAlloc air_sumZ 3 6 = true := regAlloc_flat 5 (by decide +kernel)
 attribute [local air_sem ↓] air_sumZ_slots air_sumZ_reg1 air_sumZ_reg3
+attribute [local air_sem] air_sumZ_reg1 air_sumZ_reg3
 
 theorem air_total_slots : slotsOf air_total = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_total_slots
@@ -37666,8 +37673,8 @@ theorem copy_step (call : Oracle) (p0 : Zig.Slice) (p1 : Zig.Slice) (m : Zig.Mem
   simp only [air_copy, air_sem, policy_copy, entry_copy, frame_copy, source_5, callee_2, callee_3]
   all_goals repeat (first
     | with_reducible rfl
-    | (rw [checkSliceEnd_of (by simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega)]; simp only [StateT.run_pure, pure_bind])
-    | (rw [checkCopyLen_of (by omega)]; simp only [StateT.run_pure, pure_bind])
+    | (rw [checkSliceEnd_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [StateT.run_pure, pure_bind])
+    | (rw [checkCopyLen_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [StateT.run_pure, pure_bind])
     | (refine (memcpy_count (by omega) ..).trans ?_)
     | (refine bind_congr_result fun _ h => ?_; first | (replace h := add_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | (replace h := sub_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | clear h)
     | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
@@ -37699,8 +37706,8 @@ theorem copyWithin_step (call : Oracle) (p0 : Zig.Slice) (p1 : BitVec 64) (p2 : 
   simp only [air_copyWithin, air_sem, policy_copyWithin, entry_copyWithin, frame_copyWithin, source_6, callee_0, callee_2]
   all_goals repeat (first
     | with_reducible rfl
-    | (rw [checkSliceEnd_of (by simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega)]; simp only [StateT.run_pure, pure_bind])
-    | (rw [checkCopyLen_of (by omega)]; simp only [StateT.run_pure, pure_bind])
+    | (rw [checkSliceEnd_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [StateT.run_pure, pure_bind])
+    | (rw [checkCopyLen_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [StateT.run_pure, pure_bind])
     | (refine (memcpy_count (by omega) ..).trans ?_)
     | (refine bind_congr_result fun _ h => ?_; first | (replace h := add_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | (replace h := sub_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | clear h)
     | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)
@@ -37735,7 +37742,7 @@ theorem factorial_step (call : Oracle) (p0 : BitVec 64) (m : Zig.Mem) :
     (execFunc program call air_factorial [(Value.int false 64 p0)]).run m =
       (fun v => ((Value.int false 16 v), m)) <$> Slices.factorial p0 := by
   conv => rhs; rw [Slices.factorial]
-  simp only [air_sem, policy_factorial, entry_factorial, frame_factorial, source_7, callee_0]
+  simp (maxSteps := 2000000) only [air_sem, policy_factorial, entry_factorial, frame_factorial, source_7, callee_0]
 
 theorem factorial_fix (args : List Value)
     (h : argsOk air_factorial air_factorial.params.toList args = true) :
@@ -37818,7 +37825,7 @@ theorem localArr_step (call : Oracle) (p0 : BitVec 64) (m : Zig.Mem) :
     (execFunc program call air_localArr [(Value.int false 64 p0)]).run m =
       (fun r => ((Value.int false 8 r.1), r.2)) <$> (Slices.localArr p0).run m := by
   conv => rhs; rw [Slices.localArr]
-  simp only [air_sem, policy_localArr, entry_localArr, frame_localArr, source_12, callee_0]
+  simp (maxSteps := 2000000) only [air_sem, policy_localArr, entry_localArr, frame_localArr, source_12, callee_0]
 
 theorem localArr_fix (args : List Value)
     (h : argsOk air_localArr air_localArr.params.toList args = true) :
@@ -37946,7 +37953,7 @@ def enc_sumZ : Slices.sumZExit → Exit
   | .rep6 => .rep 6
 
 theorem sumZ_loop6_body (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1)) (h3 : env 3 = some (6, .cell 3)) (s : Slices.sumZLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 [])) (s : Slices.sumZLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
@@ -37980,7 +37987,7 @@ theorem sumZ_loop6_body (call : Oracle) (args : List Value) (slots : List (InstI
     | rfl)
 
 theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1)) (h3 : env 3 = some (6, .cell 3)) (s : Slices.sumZLocals) :
+    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 [])) (s : Slices.sumZLocals) :
     (execLoop ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ 6 #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
@@ -38013,7 +38020,7 @@ theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (slots : List (InstI
 theorem sumZ_loop6_exits (x0 : Zig.Ptr) (s : Slices.sumZLocals) (m : Zig.Mem) (r : (Slices.sumZExit × Slices.sumZLocals) × Zig.Mem)
     (hr : (((Zig.loop (Slices.sumZ.loop6 x0) Slices.sumZ.again6).run s).run m).run = some (.ok r)) :
     Exit.again 6 (enc_sumZ r.1.1) = false ∧ exitOk [5] [] (enc_sumZ r.1.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 5 (.cell 1)) 3 6 (.cell 3))
+  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 5 (.cell 1 5 [])) 3 6 (.cell 3 6 []))
   exact ok_transfer (F := fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))))
     (sumZ_loop6_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
     (execLoop_ok _ 6 _ env [5] [] (by simp [wfBody, wfInst, wfCases])) m r hr
@@ -38042,7 +38049,7 @@ theorem sumZ_loop6 (call : Oracle) (args : List Value) (slots : List (InstId × 
     ⟨20, 3, (.store (.inst 3) (.inst 19))⟩,
     ⟨21, 8, (.br 7 .void)⟩] #[⟨22, 8, (.br 5 .void)⟩])⟩])⟩,
     ⟨23, 8, (.repeat 6)⟩])
-    (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (5, .cell 1)) (h3 : env 3 = some (6, .cell 3))
+    (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 []))
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
     (execLoop ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ 6 B env).run st =
       mapRes enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))) <$>
@@ -38349,7 +38356,7 @@ def enc_sumSlice : Slices.sumSliceExit → Exit
   | .rep7 => .rep 7
 
 theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
@@ -38377,7 +38384,7 @@ theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
     | rfl)
 
 theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
     ((execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
@@ -38404,7 +38411,7 @@ theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
 theorem sumSlice_loop7_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (x5 : BitVec 64) (s : Slices.sumSliceLocals) (r : Slices.sumSliceExit × Slices.sumSliceLocals)
     (hr : ((Zig.loop (Slices.sumSlice.loop7 a0 x5) Slices.sumSlice.again7).run s).run = some (.ok r)) :
     Exit.again 7 (enc_sumSlice r.1) = false ∧ exitOk [6] [] (enc_sumSlice r.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 5 (Value.int false 64 x5)) 1 3 (.cell 1)) 3 4 (.cell 3))
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 5 (Value.int false 64 x5)) 1 3 (.cell 1 3 [])) 3 4 (.cell 3 4 []))
   exact ok_transfer_pure (F := fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3))))
     (fun m => sumSlice_loop7_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
     (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
@@ -38427,7 +38434,7 @@ theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Val
     ⟨20, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
     ⟨21, 2, (.store (.inst 3) (.inst 20))⟩,
     ⟨22, 6, (.repeat 7)⟩])
-    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat)
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat)
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
     (execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ 7 B env).run st =
       StateT.lift (mapRes enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))) <$>
@@ -38618,8 +38625,8 @@ theorem sumMid_step (p0 : Zig.Slice) (m : Zig.Mem) :
   simp only [air_sumMid, air_sem, policy_sumMid, entry_sumMid, frame_sumMid, source_18, callee_0, callee_4, callee_5, bound_5, typed_sumSlice_ok, callGen]
   all_goals repeat (first
     | with_reducible rfl
-    | (rw [checkSliceEnd_of (by simp only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega)]; simp only [StateT.run_pure, pure_bind])
-    | (rw [checkCopyLen_of (by omega)]; simp only [StateT.run_pure, pure_bind])
+    | (rw [checkSliceEnd_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [StateT.run_pure, pure_bind])
+    | (rw [checkCopyLen_of ?bound]; (case bound => simp (config := { failIfUnchanged := false }) only [BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod]; omega); simp only [StateT.run_pure, pure_bind])
     | (refine (memcpy_count (by omega) ..).trans ?_)
     | (refine bind_congr_result fun _ h => ?_; first | (replace h := add_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | (replace h := sub_ok h; simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h) | clear h)
     | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> simp (config := { failIfUnchanged := false }) only [le_toNat, lt_toNat, eq_toNat, BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod] at h)

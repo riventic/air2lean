@@ -12213,11 +12213,13 @@ theorem air_copyJob_stored3 (n : Nat) :
     Stored air_copyJob.noBody (n + 2) 3 struct_pointers'Job.enc (inferInstance : Zig.Enc struct_pointers'Job) :=
   ((Stored.struct (f := air_copyJob.noBody) (n := n + 1) (t := 3) (toFields := (fun v : struct_pointers'Job => (v.duration, v.due, v.weight))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) × (BitVec 8) => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : struct_pointers'Job))) (fields := #[("duration", 5), ("due", 5), ("weight", 6)]) (l := { size := (some 12), align := (some 4), offsets := #[0, 4, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.cons (Stored.int (f := air_copyJob.noBody) (n := n + 0) (t := 5) (s := false) (w := 32) rfl rfl) (StoredFields.cons (Stored.int (f := air_copyJob.noBody) (n := n + 0) (t := 5) (s := false) (w := 32) rfl rfl) (StoredFields.last (Stored.int (f := air_copyJob.noBody) (n := n + 0) (t := 6) (s := false) (w := 8) rfl rfl))))) : _)
 theorem air_copyJob_load3 (p : Zig.Ptr) (al : Nat) : loadEnc air_copyJob 3 p al = (fun v => struct_pointers'Job.enc v) <$> Zig.load struct_pointers'Job al p :=
-  Stored.loadEnc (air_copyJob_stored3 6) (encFor_struct rfl rfl rfl) p al
+  Stored.loadEnc (air_copyJob_stored3 6) (encFor_dict rfl rfl rfl) p al
 theorem air_copyJob_store3 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_pointers'Job.enc (struct_pointers'Job.dec w) = w) :
     storeEnc air_copyJob (some 3) p al w = Zig.store al p (struct_pointers'Job.dec w) :=
-  Stored.storeEnc (air_copyJob_stored3 6) (encFor_struct rfl rfl rfl) (air_copyJob_typed3 6) p al h
-attribute [local air_sem ↓] air_copyJob_load3 air_copyJob_store3
+  Stored.storeEnc (air_copyJob_stored3 6) (encFor_dict rfl rfl rfl) (air_copyJob_typed3 6) p al h
+theorem air_copyJob_storeUndef3 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_copyJob 3 p al = Zig.storeUndef struct_pointers'Job al p :=
+  Stored.storeUndefEnc (air_copyJob_stored3 6) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_copyJob_load3 air_copyJob_store3 air_copyJob_storeUndef3
 
 theorem air_copyJob_slots : slotsOf air_copyJob = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_copyJob_slots
@@ -12295,17 +12297,20 @@ theorem air_setOpt_stored1 (n : Nat) :
   ((Stored.opt (f := air_setOpt.noBody) (n := n + 1) (t := 1) rfl rfl rfl rfl rfl (Stored.int (f := air_setOpt.noBody) (n := n + 0) (t := 4) (s := false) (w := 32) rfl rfl)) : _)
 theorem air_setOpt_store1 (p : Zig.Ptr) (al : Nat) (w : Value) (h : (Value.ofOpt (fun x => (Value.int false 32 x))) ((Value.toOpt (fun x => (Value.toBV 32 x))) w) = w) :
     storeEnc air_setOpt (some 1) p al w = Zig.store al p ((Value.toOpt (fun x => (Value.toBV 32 x))) w) :=
-  Stored.storeEnc (air_setOpt_stored1 4) (encFor_opt rfl rfl rfl) (air_setOpt_typed1 4) p al h
-attribute [local air_sem ↓] air_setOpt_ok1 air_setOpt_store1
+  Stored.storeEnc (air_setOpt_stored1 4) (encFor_dict rfl rfl rfl) (air_setOpt_typed1 4) p al h
+theorem air_setOpt_storeUndef1 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_setOpt 1 p al = Zig.storeUndef (Option (BitVec 32)) al p :=
+  Stored.storeUndefEnc (air_setOpt_stored1 4) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_setOpt_ok1 air_setOpt_store1 air_setOpt_storeUndef1
 
 theorem air_setOpt_slots : slotsOf air_setOpt = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_setOpt_slots
 
 theorem air_sumTo_slots : slotsOf air_sumTo = [(1, 8, 8)] := slotsOf_flat 5 (by decide +kernel)
-theorem air_sumTo_reg1 : regAlloc air_sumTo 1 = false := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumTo_reg1 : regAlloc air_sumTo 1 3 = false := regAlloc_flat 5 (by decide +kernel)
 theorem air_sumTo_copy1 : copyAlloc air_sumTo 1 3 = false := copyAlloc_flat 5 (by decide +kernel)
-theorem air_sumTo_reg3 : regAlloc air_sumTo 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumTo_reg3 : regAlloc air_sumTo 3 4 = true := regAlloc_flat 5 (by decide +kernel)
 attribute [local air_sem ↓] air_sumTo_slots air_sumTo_reg1 air_sumTo_copy1 air_sumTo_reg3
+attribute [local air_sem] air_sumTo_reg1 air_sumTo_copy1 air_sumTo_reg3
 
 theorem air_swap_slots : slotsOf air_swap = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_swap_slots
@@ -12860,7 +12865,7 @@ def enc_sumTo : Pointers.sumToExit → Exit
   | .rep6 => .rep 6
 
 theorem sumTo_loop6_body (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Pointers.sumToLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumTo, args, callGen, (fun _ => none), slots⟩ (Array.toList #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
     ⟨8, 0, (.load (.inst 3))⟩,
     ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
@@ -12887,7 +12892,7 @@ theorem sumTo_loop6_body (args : List Value) (slots : List (InstId × Zig.Ptr)) 
     | rfl)
 
 theorem sumTo_loop6_comm (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) :
+    (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Pointers.sumToLocals) :
     (execLoop ⟨program, air_sumTo, args, callGen, (fun _ => none), slots⟩ 6 #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
     ⟨8, 0, (.load (.inst 3))⟩,
     ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
@@ -12913,7 +12918,7 @@ theorem sumTo_loop6_comm (args : List Value) (slots : List (InstId × Zig.Ptr)) 
 theorem sumTo_loop6_exits (x0 : BitVec 32) (x1 : Zig.Ptr) (s : Pointers.sumToLocals) (m : Zig.Mem) (r : (Pointers.sumToExit × Pointers.sumToLocals) × Zig.Mem)
     (hr : (((Zig.loop (Pointers.sumTo.loop6 x0 x1) Pointers.sumTo.again6).run s).run m).run = some (.ok r)) :
     Exit.again 6 (enc_sumTo r.1.1) = false ∧ exitOk [5] [] (enc_sumTo r.1.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.int false 32 x0)) 1 3 (Value.ptr x1)) 3 4 (.cell 3))
+  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.int false 32 x0)) 1 3 (Value.ptr x1)) 3 4 (.cell 3 4 []))
   exact ok_transfer (F := fun s : Pointers.sumToLocals => (Frame.setCell ({} : Frame) 3 (some (Value.int false 32 s.i))))
     (sumTo_loop6_comm [] [] env {} x0 x1 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
     (execLoop_ok _ 6 _ env [5] [] (by simp [wfBody, wfInst, wfCases])) m r hr
@@ -12935,7 +12940,7 @@ theorem sumTo_loop6 (args : List Value) (slots : List (InstId × Zig.Ptr)) (env 
     ⟨15, 2, (.store (.inst 3) (.inst 14))⟩,
     ⟨16, 5, (.br 7 .void)⟩] #[⟨17, 5, (.br 5 .void)⟩])⟩])⟩,
     ⟨18, 5, (.repeat 6)⟩])
-    (h0 : env 0 = some (0, (Value.int false 32 (Value.toBV 32 (env.val 0))))) (h1 : env 1 = some (3, (Value.ptr (Value.toPtr (env.val 1))))) (h3 : env 3 = some (4, .cell 3))
+    (h0 : env 0 = some (0, (Value.int false 32 (Value.toBV 32 (env.val 0))))) (h1 : env 1 = some (3, (Value.ptr (Value.toPtr (env.val 1))))) (h3 : env 3 = some (4, .cell 3 4 []))
     (hc3 : st.cells 3 = some (Value.int false 32 (Value.toBV 32 (st.cell 3)))) :
     (execLoop ⟨program, air_sumTo, args, callGen, (fun _ => none), slots⟩ 6 B env).run st =
       mapRes enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i)))) <$>

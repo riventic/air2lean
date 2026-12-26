@@ -36,22 +36,28 @@ EXAMPLES = ['asm', 'atomics', 'basic', 'errors', 'floatconv', 'floats', 'iogroup
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
-    'atomics': ['atomics.mpWriter', 'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.ww'],
+    'atomics': ['atomic.Value(u32).init', 'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.mpWriter',
+                'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.sbRelaxed', 'atomics.stackPush',
+                'atomics.twoPlusTwoW', 'atomics.ww'],
     'basic': ['basic.absDiff', 'basic.clampAdd', 'basic.classify', 'basic.scale', 'basic.sum', 'basic.tardiness',
               'basic.totalWeightedTardiness', 'basic.weightedTardiness'],
     'errors': ['errors.digitOrZero', 'errors.parseDigit', 'errors.sumDigits'],
     'floatconv': ['floatconv.bits32', 'floatconv.f16ToF128', 'floatconv.f64ToF16', 'floatconv.f80ToF64',
                   'floatconv.fromI64', 'floatconv.fromU128', 'floatconv.ofBits64', 'floatconv.toByte',
                   'floatconv.toI32', 'floatconv.toU64'],
-    'floats': ['floats.celsius', 'floats.clamp', 'floats.hypot2', 'floats.isNan', 'floats.lerp'],
+    'floats': ['floats.celsius', 'floats.clamp', 'floats.dot', 'floats.fitness', 'floats.hypot2', 'floats.isNan',
+               'floats.lerp'],
     'iogroup': ['debug.assert'],
     'options': ['options.find', 'options.findOr', 'options.firstIndexPlusOne'],
     'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf', 'pointers.maxPtr',
                  'pointers.same', 'pointers.setOpt', 'pointers.sumTo', 'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
-    'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.lenOr', 'slices.prevItem',
-               'slices.second', 'slices.sumSlice', 'slices.sumZ', 'slices.total'],
-    'threads': ['threads.bump', 'threads.disjoint', 'threads.race', 'threads.swapFlag', 'threads.writeFlag'],
+    'slices': ['slices.at', 'slices.bumpAt', 'slices.clear', 'slices.colorName', 'slices.copy', 'slices.copyWithin',
+               'slices.factorial', 'slices.failName', 'slices.fill', 'slices.lenOr', 'slices.localArr',
+               'slices.prevItem', 'slices.second', 'slices.sentinelArr', 'slices.sumMid', 'slices.sumSlice',
+               'slices.sumZ', 'slices.total'],
+    'threads': ['atomic.Value(threads.Phase).init', 'atomic.Value(u32).init', 'threads.bump', 'threads.disjoint',
+                'threads.race', 'threads.swapFlag', 'threads.writeFlag', 'threads.xchgRace'],
     'variants': ['variants.advance', 'variants.area', 'variants.codeOf', 'variants.isRound', 'variants.isUrgent',
                  'variants.lightOf', 'variants.next', 'variants.prioValue', 'variants.radius', 'variants.severity'],
     'vectors': ['vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
@@ -121,6 +127,17 @@ def claim_trusted(text, needs_le):
             for name, passes in trusted.items()}
 
 
+# Concurrent functions that call certified functions: every behaviour of the AIR run is the generated
+# definition's, and no theorem has the other direction (docs/air-semantics.md, §Concurrent functions).
+SOUND_ONLY = {'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.sbRelaxed', 'atomics.stackPush', 'atomics.twoPlusTwoW',
+              'threads.xchgRace'}
+
+
+def stem(ex, name):
+    """The certificate's name of the function NAME: `mangleName` of `Air2Lean/Emit.lean`."""
+    return re.sub(r'\W', '_', name.removeprefix(ex + '.').replace(')', ''))
+
+
 def check_example(binary, ex, work):
     plain = work / f'{ex}.lean'
     cert = work / f'{ex}.cert.lean'
@@ -175,21 +192,21 @@ def check_example(binary, ex, work):
     assert not canon.exists(), f'{ex}: combined mode wrote an output file'
     assert combined.stdout == result.stdout + plain.read_text(), ex
     for name in certified:
-        # The certificate's stem: the generated name (prefix stripped), other characters as `_`.
-        decl = re.sub(r'\W', '_', name.removeprefix(ex + '.'))
+        decl = stem(ex, name)
         # Equality with `run`. A function without memory with a slice parameter is certified at the
         # call boundary through its view (`_view`, and `_step` up to read entries; when it calls
-        # certified functions, `_call` from their answers and `_run` for the program). No example
-        # has a function with one direction only (`_sound` without `_eq` or `_run`).
+        # certified functions, `_call` from their answers and `_run` for the program). Only the
+        # concurrent functions with certified calls have one direction (`_sound`).
         if re.search(rf'^theorem {decl}_view ', text, re.M):
             assert re.search(rf'^theorem {decl}_step ', text, re.M) or (
                 re.search(rf'^theorem {decl}_call ', text, re.M) and
                 re.search(rf'^theorem {decl}_run ', text, re.M)), (ex, name)
             continue
         assert re.search(rf'^theorem {decl}_step ', text, re.M), (ex, name)
-        assert re.search(rf'^theorem {decl}_(run|eq) ', text, re.M), (ex, name)
-    if any(not re.search(rf'^theorem {re.sub(r"\W", "_", n.removeprefix(ex + "."))}_view ', text, re.M)
-           for n in certified):
+        both = re.search(rf'^theorem {decl}_(run|eq) ', text, re.M)
+        assert bool(both) != (name in SOUND_ONLY), (ex, name)
+        assert both or re.search(rf'^theorem {decl}_sound ', text, re.M), (ex, name)
+    if any(not re.search(rf'^theorem {stem(ex, n)}_view ', text, re.M) for n in certified):
         assert re.search(r'^theorem run_le_gen ', text, re.M)
     if certified:
         # The step policies are one kernel evaluation (the call graph computed once); each

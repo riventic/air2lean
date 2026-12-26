@@ -11,9 +11,11 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
-from fill_registry import BINDINGS, fill  # noqa: E402
+sys.path.insert(0, str(HERE.parent / "models"))
+from fill_registry import fill  # noqa: E402
 
+BINDINGS = json.loads((HERE / "bindings.json").read_text())
+SYMBOLS = {row["symbol"] for row in BINDINGS["models"]}
 VERSIONS = ("0.17.1", "0.16.0", "0.15.2", "0.14.1")
 
 
@@ -50,15 +52,15 @@ def unbound(exe, air):
 def binding_cases(exe, tmp, version):
     """Both imports bind at 32 bits under ENV-04, and nothing binds without its row."""
     air = f"{version}/wasm32"
-    rows = fill(template(exe, tmp, air))
-    assert {m["symbol"] for m in rows["models"]} == set(BINDINGS), rows["models"]
+    rows = fill(BINDINGS, template(exe, tmp, air))
+    assert {m["symbol"] for m in rows["models"]} == SYMBOLS, rows["models"]
     done, text = translate(exe, tmp, air, rows)
     assert done.returncode == 0, done.stderr
     for name in ("log", "logContract", "logEvidence", "panic", "panicContract", "panicEvidence"):
         assert f"(_root_.Zig.Env.Boxhub.{name} Zig.PtrWidth.w32)" in text, (air, name)
     assert '"premise":"ENV-04"' in text and "PtrWidth.w64" not in text, air
     assert set(unbound(exe, air)) == {"boxhub_log", "boxhub_panic"}, air
-    for symbol in BINDINGS:
+    for symbol in SYMBOLS:
         # Without its row, the other import's row does not bind it.
         one = {**rows, "models": [m for m in rows["models"] if m["symbol"] != symbol]}
         done, _ = translate(exe, tmp, air, one)
@@ -76,10 +78,10 @@ def rule_import_cases(exe, tmp, version):
     """A third import stays unbound beside a bound one, and its empty row is no registry."""
     air = f"{version}/rule-import"
     assert set(unbound(exe, air)) == {"boxhub_log", "boxhub_rule_decide"}, air
-    rows = fill(template(exe, tmp, air))
+    rows = fill(BINDINGS, template(exe, tmp, air))
     done, _ = translate(exe, tmp, air, rows)
     assert done.returncode == 1, "the empty row of boxhub_rule_decide was accepted"
-    rows["models"] = [m for m in rows["models"] if m["symbol"] in BINDINGS]
+    rows["models"] = [m for m in rows["models"] if m["symbol"] in SYMBOLS]
     assert [m["symbol"] for m in rows["models"]] == ["extern:boxhub_log"], rows["models"]
     done, _ = translate(exe, tmp, air, rows)
     assert done.returncode == 1 and "CALLEE_EXTERN_UNBOUND" in done.stderr and \

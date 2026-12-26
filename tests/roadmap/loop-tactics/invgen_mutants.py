@@ -45,12 +45,12 @@ def spans(proof):
 
 
 def scope(text, name):
-    """The definition `name` in the generated file, as (start, end): from its `def` up to and
-    including the newline before the next blank line. None unless it is defined exactly once."""
-    head = f'def {name} '
-    start = text.find(head)
-    if start < 0 or text.find(head, start + 1) >= 0:
+    """The definition `name` in the generated file, as (start, end): from its `def` or `abbrev` up to
+    and including the newline before the next blank line. None unless it is defined exactly once."""
+    heads = [m.start() for m in re.finditer(rf'\b(?:def|abbrev) {re.escape(name)} ', text)]
+    if len(heads) != 1:
         return None
+    start, = heads
     end = text.find('\n\n', start)
     return start, len(text) if end < 0 else end + 1
 

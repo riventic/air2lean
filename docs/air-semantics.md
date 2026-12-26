@@ -33,7 +33,7 @@ decoded AIR:
 
 | Piece | Definition |
 |---|---|
-| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id` (the address of a register local), `.refNew`/`.ref t v` (the address of a read-only copy before and after its store, [§Locals](#locals)); `.optNone`/`.optSome v` (an optional; of a plain pointer or slice too, `ptrOpt`: the generated code's `Option Zig.Ptr`/`Option Zig.Slice`, in memory ZigLean's dictionaries of those, null the address 0), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item; a `packed` struct only with a `Zig.Packed` dictionary, row *Packed structs*); `.bytes bs` (an `extern` or `packed` union: its bytes, row *Extern and packed unions*) |
+| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id pt path` (the address of a register local whose `alloc` has the pointer type `pt`, or of its part `path`), `.undef` (a field of a register local that no store wrote; no instruction has this value), `.refNew`/`.ref t v` (the address of a read-only copy before and after its store, [§Locals](#locals)); `.optNone`/`.optSome v` (an optional; of a plain pointer or slice too, `ptrOpt`: the generated code's `Option Zig.Ptr`/`Option Zig.Slice`, in memory ZigLean's dictionaries of those, null the address 0), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item; a `packed` struct only with a `Zig.Packed` dictionary, row *Packed structs*); `.bytes bs` (an `extern` or `packed` union: its bytes, row *Extern and packed unions*) |
 | Aggregates | Constants (`constAgg`), `struct_field_val` (`Value.field`), `array_elem_val` (`Value.item`: an index past the items is illegal behaviour, as `Zig.vindex`), `aggregate_init`; an argument is checked against the field and item types (`valOkIn`) |
 | Values in memory | An aggregate, an optional or a slice is loaded and stored through a memory dictionary `encOf f t : Zig.Enc Value` built from ZigLean's own dictionaries the way `Emit.lean` builds a named type's instance: a scalar through its instance (an integer with padding bits and a `bool`, alone or as a part, by the dialect's rule, `Dialect.intPadding`), a struct as `Zig.Enc.fields`/`Zig.Enc.decodeAt` over the exporter's size and field offsets, an array as `Zig.Enc.vectorWith`, an optional as `Zig.Enc.optionWith`, an error, an optional error and an error union as in row *Errors in memory*. So padding, undefined bytes and every access check are ZigLean's, and no layout is restated. A big-endian or 32-bit-pointer target has no dictionary (stuck) |
 | Errors in memory | An error is its code at the profile's error width (`Dialect.errorSetBits`, `--error-limit`), which the model keeps by name: ZigLean's width-parameterized dictionaries over the declared names (`Zig.errorEncW`, `Zig.optionalErrorEncW`, `Zig.errorUnionEncW`; `Zig.Enc.errorUnionWithW` for `anyerror` and an inferred set), the ones the generated code uses. An optional error `?E` is the code alone, 0 for `null`: it has no flag byte (`optErr?`). An error union is its code and its payload at `Zig.errUnionOffsetsW`. A code outside the declared set and any other bytes are `.unspecified`. `is_err_ptr`/`is_non_err_ptr`, the unwraps through a pointer, `errunion_payload_ptr_set` and `try_ptr` read or write only the code and form the payload's address (`Zig.errIsErrAtW` and its companions, §Error unions in memory of `Sem.lean`), so an undefined payload is no error. No dictionary (stuck, with a reason): `anyerror` or an empty set outside an error union, a layout that is not the export's, an error width without storage, and at an error width with padding bits under Zig 0.17's LLVM backend a `?E` and an error union whose payload has no bits (`errIntRepr`, `Check.lean`'s `checkErrIntStorage`) |
@@ -218,22 +218,29 @@ including the final-exit tick:
 The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Sem.regAlloc`,
 `Sem.copyAlloc`):
 
-* a **register local**: every use of the `alloc` is the pointer of a `load` or `store`, or debug
-  information (`regUse` lists the operations whose operands may be checked; any other operation
-  counts as taking the address, so `struct_field_ptr` of the `alloc` does). An operand names the
+* a **register local**: every use of the `alloc` is the pointer of a `load`, `store` or `ret_load`,
+  debug information, or a `struct_field_ptr` to a field of a struct that is not `packed`, or of a tuple,
+  whose type claims no stricter alignment than the field's offset gives (`Sem.alignedAt`: an access through
+  another could be illegal, which a cell would not show) and
+  whose own uses are again only these (`regUse` lists the operations whose operands may be checked and
+  `cellStep` the field pointers; any other operation counts as taking the address). An operand names the
   `alloc` if it is a reference to it or a constant with one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
   a value, `Sem.clearOf_of_value`). It is a cell of the frame (`Frame.cells`, `none` while
   undefined): a `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store`
-  writes it. These are Clight's non-addressable temporaries;
+  writes it. Through a field pointer they read and write that field of the cell's value
+  (`Sem.cellRead`, `Sem.cellWrite`): the first store to a field of an undefined struct leaves the other
+  fields undefined (`Value.undef`), and a `load` that reads one of them is `.unspecified`. These are
+  Clight's non-addressable temporaries;
 * a **read-only copy** of an instruction's value (`Sem.copyAlloc`; Sema's lowering of `&v` for a
   constant value `v`): the whole body has one `store` to the `alloc`, of an instruction's value;
   every other use is a cast to a const plain pointer to the same pointee, of at most the `alloc`'s
-  alignment, or debug information; and every use of such a cast is the pointer of a `load`, or
-  debug information. (A cast to a stricter alignment is illegal at a misaligned address, which a
+  alignment, or debug information; and every use of such a cast is the pointer of a `load`,
+  debug information, or a `struct_field_ptr` as for a register local whose own uses are again only these. (A cast to a stricter alignment is illegal at a misaligned address, which a
   value does not have: [audit](architecture-audit/2026-12-24-canon-copy-cast.md).) It
   is a value: the `alloc` binds an address without a value (`Value.refNew`), the `store` gives it
   the stored value, which must be of the pointee type (`Sem.refStore`, `Value.ref t v`), a cast
-  keeps it (`Sem.castPtr`), and a `load` at the type `t` is `v`. A `load` at another type or
+  keeps it (`Sem.castPtr`), a field pointer is the address of that field of `v`, and a `load` at the type
+  `t` is `v`. A `load` at another type or
   before the `store` is stuck. Every use that the test does not list (pass, return, compare,
   `@intFromPtr`, a store of the address or through it, an atomic or volatile access, a field or
   item pointer, a block's result, an operand of inline assembly) leaves the `alloc` a block;
@@ -250,6 +257,10 @@ Both classes and the blocks are walks of the whole body. A certificate states th
 (`Air2Lean/SemLocals.lean`: `walk_flat`, a walk of a body is a fold over that list). `simp` would walk the
 body again at every `alloc` and at the entry.
 
+A `load`, a `store` and a field pointer select their arm by the value of their pointer. A certificate opens the
+selection by one law for each value that decides it (`Air2Lean/SemLocals.lean`, §Steps through a pointer).
+`simp` would otherwise normalize all arms before the value is known, and the rest of the body with them.
+
 **Why not a memory extension.** The first design kept every `alloc` a block and related the
 two memories by a block-id injection (`Mem.Ext`, as CompCert's `Mem.inject`). That relation is
 not preserved by a later allocation. ZigLean's placement oracle proposes an address by block id
@@ -264,7 +275,8 @@ placement), would hold. That needs a whole-program simulation, not one normaliza
 function.
 
 **Why register cells are faithful.** A register local's address is unobservable: no operation
-other than its own `load`s and `store`s receives it. A block for it could only change the
+other than its own `load`s and `store`s and the pointers to its fields, which are used in the same way,
+receives it. A block for it could only change the
 addresses of other blocks, and every theorem holds for every placement `σ` (SEM-07). So any
 native address assignment of the remaining blocks is the one of some `σ`. Accesses to a cell
 need no race check: no other thread can name it. The choice is part of SEM-06.
@@ -282,7 +294,7 @@ entry, in the order of the `alloc`s in the body (`slotsOf`, `allocSlots`; an `al
 body included); an `alloc` gives the address of its block (`Ctx.slots`). The frees at the return run
 in the opposite order. A certificate checks that the two lists of blocks are the same. A register
 local's field starts at its default, and its cell starts undefined, so a register must be set by the
-instruction after its `alloc`. A function whose canonical AIR still has a read-only copy is excluded
+instructions after its `alloc`: by one store of the whole, or by stores to all of its fields (`Certificate.setBy`). A function whose canonical AIR still has a read-only copy is excluded
 (`Certificate.localsReason`): the generated code has a local for it. The loop lemmas map every
 register into the frame and read every block's address from the environment, so both kinds of local
 must also be allocated before every loop.
@@ -327,16 +339,14 @@ The certificate states the instances as `S`'s lemmas and rewrites with them; a t
 instance has no certificate. The exclusions, each with the reason in the report:
 
 * a `packed` struct: its value in memory is an integer of `Zig.Packed`, not a record;
-* a field whose kind is not a value of the fragment (an array, a function
-  pointer), or an error of a declared set: the Lean type `Zig.ErrName` has every name, and a
+* a field whose kind is not a value of the fragment (a function pointer), or an error of a declared set: the Lean type `Zig.ErrName` has every name, and a
   hypothesis per field would have to pass through every call;
 * a struct in memory at a big-endian target or one without 64-bit pointers: the interpreter has no
   dictionaries there (`Sem.hasDicts`); struct values that stay out of memory certify;
 * a parameter nested deeper than `Sem.argsOk` checks (a struct in a struct in a struct, or an
   optional field there): the semantics has no run of such a call;
-* a local, or a result written through `ret_ptr`, of which a field is accessed by its address
-  (`best.x` of a `var best`): `struct_field_ptr` counts as taking the address, so the semantics
-  keeps the struct in a block and the generated code in a `Locals` field ([§Locals](#locals)).
+* a local, or a result written through `ret_ptr`, that some store or load reads through a pointer to its field
+  before the function has set all its fields (`Certificate.localsReason`, [§Locals](#locals)).
 
 ### Tagged unions
 
@@ -375,7 +385,33 @@ Excluded, each with its reason:
 * a union in memory, an item of a slice, and a register local of a union type in a loop;
 * a union built in place (`set_union_tag`, then a store through a field pointer): the translator holds it
   in a register, the interpreter in a block;
-* a payload whose kind is no value of the fragment (a `packed` struct, an array).
+* a payload whose kind is no value of the fragment (a `packed` struct).
+
+### Arrays, bulk memory and slicings
+
+An array value of the interpreter is its items in order, the sentinel last; the generated value is a
+`Vector`. `Air2Lean/SemArray.lean` states the laws once, for every length and for every item type that has
+them itself: `Value.ofArr`/`Value.toArr` are the pair of functions, `Typed.array` and `Stored.array` the laws
+of a value and of its bytes. The certificate states an instance per array type, constant and
+`aggregate_init` of the function (`Certificate.arrayFacts`).
+
+`@memset` is the generated `Zig.memset` through the item's dictionary, for a value and for `undefined`
+(`Stored.memset`, `Stored.memset_undef`). `@memcpy` and `@memmove` move bytes on both sides and need no item law.
+
+A slicing and a copy are different: the generated code checks their bounds itself (`Zig.checkSliceEnd`,
+`Zig.checkCopyLen`), while the AIR has the comparisons and the panics that Sema puts before them. The two
+agree only where those comparisons decide the generated check. `Air2Lean/CertBounds.lean` looks for that, from
+the branch conditions on the way to the operation and the unsigned sums and differences that did not wrap, and
+the proof repeats it with `omega`. The search is not trusted: a wrong answer is a proof that fails. A
+slicing with runtime safety off has no comparison and no certificate.
+
+Excluded, each with its reason:
+
+* items that are tagged unions: the generated store of a union with an undefined payload writes the tag, and
+  the interpreter's writes undefined bytes, so `Stored` does not hold of all values;
+* a slicing with a sentinel (`s[a..b :0]`) in a function that calls the generic handler
+  `sentinelMismatch__anon_<n>`;
+* an array in a struct parameter nested deeper than `Sem.argsOk` checks.
 
 ### Floats
 
@@ -660,11 +696,21 @@ is the scheduler's part, outside the function's meaning.
   and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
   `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
   opaque values (`Value.handle`) without bytes: a load or store of one is stuck.
+* **The law of the rows** (`Air2Lean/SemSync.lean`). `RowCall` lists the operations of the rows on the values of
+  the generated code; `RowCall.run` is the call that the translator emits, in `Zig.CM Tgt σ` with any locals
+  `σ`. One theorem, `RowCall.run_eq`, says for every row, argument and `σ` that the call is a lifted tree
+  (`RowCall.tree`): it neither reads nor writes the locals. So the interpreter's step (`σ` its frame) and the
+  generated one (`σ` its locals) are the same tree, and a certificate step rewrites both to it
+  (`Cert.futexWaitC_tree` and one such instance per operation) without unfolding the operation: a recursion over the
+  tasks of a group needs no invariant. A new row adds a constructor, its call and an instance. A futex wait has one more fact: the word's bits are those of the
+  interpreter's value, an integer or an enum of 32 bits (`Cert.futexWait_int`, `Cert.futexWait_enum`).
 * **Spawned functions** (`SpawnTargets`). A spawn holds its child as data: a target `t : Tgt` of the
   generated program. The structure ties each target to a function of the program and its captured
-  arguments (`task`), says which target a spawn of `(name, args)` makes (`target?`, with the law that
-  `task` gives the pair back), and has the spawn policy. So the child is the interpreted function, not
-  an opaque one: `Sem.dispatch` runs `task t` by the semantics. A worker without a target makes the spawn
+  arguments (`task`) and to the `Io.Group` that it is a task of (`group`, none for a thread of its own), says
+  which target a spawn of `(name, args)` in that group makes (`target?`, with the law that `task` and `group`
+  give the three back), and has the spawn policy. So the child is the interpreted function, not
+  an opaque one: `Sem.dispatch` runs `task t` by the semantics, for a task of a group between its two steps on
+  the group (`Zig.ConcM.groupTask`: it leaves the group at its end). A worker without a target makes the spawn
   stuck.
 * **Whole programs** (`Air2Lean/SemSched.lean`). A tree says which target it spawns, not what the child
   does. `program_le` states the rest once, for every program: if the semantics is below the generated
@@ -674,7 +720,7 @@ is the scheduler's part, outside the function's meaning.
   for the targets whose worker is certified. The dispatch equation names a target's function and does
   not run it, so a function that spawns itself is no circle.
 
-Three decisions fixed this design (2026-12-24):
+Four decisions fixed this design (2026-12-24, the last 2026-12-26):
 
 1. *How the interpreter names a child.* Taken: it is generic over the target type `Tgt` with the lawful
    structure `SpawnTargets`, and has its own dispatcher, which the certificate proves equal to the
@@ -686,9 +732,15 @@ Three decisions fixed this design (2026-12-24):
    spawns: a child starts with its parent's clock, so two memories that a reader cannot tell apart give
    children that a race check can (`forkWith_not`).
 3. *A task of `Io.Group.async` that the caller runs itself* is an ordinary call of `SpawnTargets.task` of the
-   same target, at the place where the generated code has its fallback (`groupAsyncStep_eq`). So the function
+   same target, at the place where the generated code has its fallback (`Cert.callValue_groupAsync`). So the function
    that a thread would run and the one that the caller runs come from one pair of name and arguments.
    Rejected: a stuck run, which leaves out every program at a CPU limit.
+4. *The group of a task is part of its target.* Before, `Sem.dispatch` ran a task of a group like a thread of its
+   own. No certificate covered a group then, but the two dispatchers differ: main starts a task with
+   `Io.Group.concurrent` and copies the group's first word with a plain read before the await. The task's
+   last step writes that word, so the generated program is `.illegal`; the old dispatcher had no race
+   (`bound.groupConcurrent.leave` in `SemArms.lean`). Rejected: a dispatcher that is told the group by the
+   certificate, which the interpreter's own program would not check.
 
 The certificate of a program with spawns has the instance `targets` (its target type, its tasks, the
 policy of `--spawn-policy`, also in the report line `Spawn policy`), `target_<fn>` (a spawn's name and
@@ -697,8 +749,12 @@ dispatcher runs the generated worker), `dispatch_le` and `whole_sound` (`program
 step is an equation of trees, so a structure whose `target?` never answers fails it: the interpreter's
 tree is then stuck and the generated one is not.
 
-Outside, with the reason in the certificate: a futex, lock, `Io.Group` or `Io.checkCancel` call (the arms exist;
-the certificate has no rule for them), `Io.async` and `Io.Future`, a spawn in a program with `threadlocal`
+The bound calls of `tests/roadmap/sync-arms` certify, one function per shape: waits on an integer, a constant and
+an enum, with and without a cancelation, wakes, tasks of a group (two, one per turn of a loop, by
+`Io.Group.concurrent`, one function both as a thread and as a task), await and cancel and `Io.checkCancel`.
+
+Outside, with the reason in the certificate: `Io.async` and `Io.Future`, a futex wait on a word that is no 32-bit
+integer or enum (a packed struct), a spawn in a program with `threadlocal`
 globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
 the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
 encoding of the struct, over which the equation of its target is).
@@ -1243,13 +1299,13 @@ the environment after the rewrite holds, at the copied instruction, the value th
 before it. In a loop the roles hold for the iteration that binds them.
 
 `CanonCertificate.copyBound` compares `fwdFunc` of the actual decoded input with the actual decoded
-output natively (TRU-02), as for the other rewrites. Of the 4,523 tracked functions on which the
-rewrite fires it binds 3,713. The others stay `trusted-Canon`: 735 read a field or a slice field of
-the copy, and 75 fold an item pointer with its `load`.
+output natively (TRU-02), as for the other rewrites. It binds a copy that is read whole or through
+pointers to its fields (`Copies.proj`). A function stays `trusted-Canon` if the rewrite folds a pointer to a
+slice's length or pointer (`ptr_slice_len_ptr`, `ptr_slice_ptr_ptr`) or an item pointer of the copy with its
+`load`: `Sem.copyAlloc` leaves such a copy a block.
 
 `tests/roadmap/air-semantics/CanonCopies.lean` has the kernel-checked boundaries: `copy_not_eq` (no
-equality: an oracle returns a value of another type, and the `store` is stuck), `field_not_ub` (a
-field read through the copy, on the rewrite's own output: none of `=`, `⊑`, `≼`), and
+equality: an oracle returns a value of another type, and the `store` is stuck), and
 `location_not_ub`, `freed_not_ub`, `escaped_not_ub` and `early_not_ub` for four rewrites that would
 do more: read the source place again after a write or after a call that frees it, forward a copy that
 is written through an escaped address, and move a read *through* the copied pointer up to the copy.
@@ -1475,34 +1531,31 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `options` | `find` (a slice parameter, an optional return); `findOr`, `firstIndexPlusOne` (they pass the slice on to `find`) | `_view`; `find`: `_step`, the others `_run`, up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same`, `copyJob` (memory; a load and a store of a struct); `maxPtr` (an optional pointer parameter), `setOpt` (an optional stored to memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
-| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `lenOr` (an optional slice parameter); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_run` up to reads |
-| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW); `race`, `disjoint` (they spawn and join two threads, which get the addresses of their locals) | `_run`; as spawned functions: `dispatch_`; the program: `whole_sound` |
-| `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop), all concurrent | `_run` |
-| `floats` | `celsius` (an optional result), `clamp`, `hypot2` (`@sqrt`), `isNan`, `lerp` | `_run` |
+| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `lenOr` (an optional slice parameter); `total` (passes an array's items on to `sumSlice`); `factorial`, `localArr`, `sentinelArr` (arrays: a constant, items, a sentinel); `clear`, `fill` (`@memset`), `copy`, `copyWithin` (copies); `sumMid` (a slicing) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`, `sumMid`: `_run` up to reads |
+| `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW); `race`, `disjoint` (they spawn and join two threads, which get the addresses of their locals), `xchgRace` (it also stores the result of `atomic.Value(u32).init`); `atomic.Value(T).init` for its two types (a result set field by field) | `_run`; `xchgRace`: `_sound`; as spawned functions: `dispatch_`; the program: `whole_sound` |
+| `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop); `mpRelAcq`, `mpRelaxed`, `sbRelaxed`, `stackPush`, `twoPlusTwoW` (they set up atomic values, then spawn and join threads), all concurrent; `atomic.Value(u32).init` | `_run`; the five that spawn: `_sound` |
+| `floats` | `celsius` (an optional result), `clamp`, `hypot2` (`@sqrt`), `isNan`, `lerp`; `dot`, `fitness` (slices of floats) | `_run`; `dot`, `fitness`: `_view`, `_step` up to reads |
 | `floatconv` | all 10: `bits32`, `ofBits64`, `f16ToF128`, `f64ToF16`, `f80ToF64`, `fromI64`, `fromU128`, `toByte`, `toI32`, `toU64` | `_run` |
 | `vectors` | lane-wise: `checkedAdd`, `satAdd`, `splatAdd`, `sMod`, `sRem`, `uDotWrap`, `vAbs`, `vBits`, `vLess`, `vMinMax`, `vNarrow`, `vShift`; `@reduce`: `andLanes`, `orLanes`, `xorLanes`, `maxLane`, `minLane`, `uMinLane`; `pick` (`@select`), `reverse`, `interleave` (`@shuffle`) | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
 | `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
 | `asm` | — | — |
 
-95 of the 146 functions of these 14 examples certify. Every other function is listed in its
+114 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
-| an instruction outside the fragment | 12 |
-| a call of a function outside the fragment (`atomic.Value(u32).init`) | 6 |
-| a futex, lock or `Io.Group` call, which the interpreter runs, without a certificate rule | 5 |
-| a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats) | 3 |
-| an operand outside the fragment; an operand of a vector operation outside the fragment (a constant); a load of a type outside the fragment; an atomic op on such a type | 3 each |
-| a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
-| a slice parameter whose items are not integers, `bool` or structs of these (floats, unions) | 3 |
-| an access through a pointer or a store outside the fragment | 2 each |
-| a return type outside the fragment; an overflow builtin on vectors; a register local read before it is set | 1 each |
+| an instruction outside the fragment | 7 |
+| an atomic op on a type outside the fragment (an enum) | 6 |
+| a store of a type outside the fragment | 4 |
+| a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
+| a load of a type outside the fragment; an access through a pointer outside the fragment (to a global) | 2 each |
+| a call of a function outside the fragment (`sentinelMismatch__anon_<n>`); a slice parameter whose items are tagged unions; a return type outside the fragment; an overflow builtin on vectors; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
-`tests/golden/slices` mix versions). Its Zig 0.15.2 files certify the same functions in
-`test_lean.py`, and so do 26 functions of `tests/roadmap/null-pointers` (C and `allowzero`
+`tests/golden/slices` mix versions). Its Zig 0.15.2 files (all but
+`sentinelArr`) certify the same functions in `test_lean.py`, and so do 26 functions of `tests/roadmap/null-pointers` (C and `allowzero`
 pointers, Zig 0.17.1).
 
 ### Conformance on the differential corpus
@@ -1828,8 +1881,8 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    obstruction of [§Locals](#locals) for the projections of `forwardReadOnlyCopies`.
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
-6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): field
-   paths into a register local, which `atomic.Value(T).init` uses for its result (8 functions of `atomics`
-   and `threads` store one); certificate rules for the bound calls of `std.Io` (5 functions of `iogroup`).
+6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on an enum
+   (`Io.Mutex`, 4 functions of `iogroup`) and `std.Io` and `Io.Group` values in memory, which have no bytes in the
+   interpreter (the 3 others).
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

@@ -333,8 +333,8 @@ spurious return) are refuted for some implementation.
 in the part of the waiting thread, and the `threadlocal` instances that each thread's record lists.
 `Proofs/Shared/EventRounds` (`TwiceCode`) and `Proofs/Shared/Handoff` (`CancelHandoffCode`) have both:
 `main`'s part is `timed R`, and `Shape` gives the instances (`Shape.tls_main`), which a spawned thread
-makes and frees (`ConcM.withTls`, with one rule for every lock, `FLock.Fits.wp_withTls`). They name no
-implementation. For `Io.Threaded`, `R` is the cell of `Thread.current` (`idleCell`), and
+makes and frees (`ConcM.withTls`, with one rule for every lock, `FLock.Fits.wp_withTls`; in a protocol
+that counts turns `wp_withTls_turns`). They name no implementation. For `Io.Threaded`, `R` is the cell of `Thread.current` (`idleCell`), and
 `SyscallCode.ready_of_main` gives `Ready` at every state.
 
 Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`) and of

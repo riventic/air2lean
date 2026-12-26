@@ -217,7 +217,7 @@ build_and_gate() {  # build_and_gate WORKSPACE SRC THEOREM-FILE...
   python3 -B scripts/fixtures.py workspace "$name" --src "$2"
   for file in "${@:3}"; do
     python3 -B scripts/theorem_universe.py gate "$here/$file.lean" --root "$here" \
-      --lean-path "$workspaces/$name/$lib" --output-dir "$work/universe-$file-$name" \
+      --lean-path "$workspaces/$name/$lib" --sources "$2" --output-dir "$work/universe-$file-$name" \
       --replay-cache "$work/replay-cache.json"
   done
 }
