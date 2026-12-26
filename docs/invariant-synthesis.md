@@ -996,20 +996,24 @@ local, a cursor that goes on to something else than a pointer loaded from its no
 more than 64 paths. A walk that keeps nothing and adds up nothing is the list-walk family's. The relation is about the
 pointer locals only: that the kept node is the *best* one is not stated.
 
-**A sum over the items** (`countListCapacity`): a word local that every iteration adds to. What it adds may be any
-function of what the node holds (the arena's node has a packed size word, and the summand is that size less the
-header), so the generator does not read it off the body: the specification names the sum, a definition
-`M : List V → Nat` given by `--contract`. The candidate is `s.k.toNat + M zs = s0.k.toNat + M xs` over the nodes left,
-with `s0.k.toNat + M xs < 2 ^ w` as an entry obligation, so no checked addition overflows. Pruning drops a sum that is not
-the loop's. A walk that only sums keeps no pointer: its nodes passed are `listSegRev N s0.it s.it ys`, which the exit
+**A sum over the items** (`countListCapacity`): a word local that every iteration adds to or leaves. What it adds may be
+any function of what the node holds (the arena's node has a packed size word, and the summand is that size less the
+header; `above` of `keep.zig` adds the values from a parameter on), so the generator does not read it off the body: the
+specification names the sum, a definition `M : params → List V → Nat` given by `--contract`, whose parameters before the
+list have the names and types of the loop's or the node's. A sum with other parameters is another loop's; one over
+other items than the node's gives the loop no invariant, with that reason, and a number of no list is refused. The
+candidate is `s.k.toNat + M zs = s0.k.toNat + M xs` over the nodes left, with `s0.k.toNat + M xs < 2 ^ w` as an entry
+obligation, so no checked addition overflows. Pruning drops the equation of a sum that is not the local's, and **the bound with it** (`Fact.for?`; the
+record names the fact that it was for): every iteration keeps the bound, so on its own it would stay and
+a client would have to prove it of the wrong sum (`total` of `keep.zig` counts in a `u32` what it adds up in a `u64`). A walk that only sums keeps no pointer: its nodes passed are `listSegRev N s0.it s.it ys`, which the exit
 post gives back as the whole list (`listSeg_of_passed`).
 
 Clients: the arena's `countListCapacity` in the three translations (`ArenaSpec*/WalkInv.lean`, from the node and the
 sum `Core.capacity`), where the induction `count_loop` is deleted; its search (`tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean`, specification
 `SearchSpec.lean`, theorem `search_ct`), where `Inv375`, `Exit375`, `loop375_step`, `loop375_ct` and the
 library's `NodeLayout.Search` with its two updates are deleted; and `tests/roadmap/loop-tactics/keep`
-(`keep.zig`: the last node, the largest item, the best fit with its predecessor, which `take` unlinks; two
-loops outside the family; mutants of the invariants).
+(`keep.zig`: the last node, the largest item, the best fit with its predecessor, which `take` unlinks; two sums
+in words of two sizes, and the sum of the items from a parameter on with the last such node; two loops outside the family; mutants of the invariants).
 
 ### Implemented: the sweep (counted loops over items, handled by contracts)
 

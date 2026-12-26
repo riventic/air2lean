@@ -102,7 +102,7 @@ for name in Code.alloc_spec Code.cAllocSpec Code.reset_free_all_inst ArenaSpecFi
 done
 theorems+=(--declaration AllocArena.Core.free_node --declaration AllocArena.ArenaSpec.loop19_ct
   --declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
-# Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).
+# Each spec is split into modules that build in parallel (ArenaSpec/Entries.lean's module doc).
 specs=()
 for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
   specs+=("$spec")

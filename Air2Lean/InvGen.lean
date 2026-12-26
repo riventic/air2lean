@@ -432,13 +432,17 @@ def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
 /-- The function that the rule `rule` is about: the head of its triple's command, or the body of the loop
 that the command runs (`(Zig.loop (B …) again).run s`). A definition of a
 proposition, an assertion, a number or an item's specification (a node, a condition on a loop's parameters, a
-list's sum), or an equation, is about no function: it stands for itself, for the families that take it. -/
+list's sum `params → List V → Nat`), or an equation, is about no function: it stands for itself, for the
+families that take it. A number of no list is refused: no family takes it. -/
 def contractOf (rule : Name) : MetaM Name := do
   let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
   unless info.levelParams.isEmpty do throwError "a contract `{rule}` with universe parameters"
-  forallTelescope info.type fun _ concl => do
-    if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isConstOf ``Nat ||
-        concl.isAppOf `Zig.ItemSpec) then return rule
+  forallTelescope info.type fun xs concl => do
+    if info.isDefinition && concl.isConstOf ``Nat then
+      let sums ← xs.back?.mapM fun x => return (← inferType x).isAppOf ``List
+      unless sums == some true do throwError "a contract `{rule}`: a number that is no sum of a list (`params → List V → Nat`)"
+      return rule
+    if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isAppOf `Zig.ItemSpec) then return rule
     if info.isTheorem && concl.isAppOf ``Eq then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
     if cmd.isAppOf ``StateT.run then
@@ -1561,6 +1565,8 @@ structure Fact where
   var : String := "v"
   /-- What the fact says at the exit, over the exit `r`: a fact of the exit post while it is kept. -/
   post? : Option String := none
+  /-- The text of the fact that this one is only good for (a sum's bound for the sum): it is dropped with it. -/
+  for? : Option String := none
   deriving Inhabited
 
 /-- The fact is over the current locals `s`. One that is not is stated without them in the pruning
@@ -1906,7 +1912,7 @@ def walk (ns : Name) (c : Cand) (keep : Array Bool) (final := false)
 /-- Houdini pruning (Flanagan and Leino, `docs/invariant-synthesis.md`): walk the step with the
 kept facts and drop those that the walk does not re-establish, until a walk drops none; its last
 walk is a proof of the step. Returns the kept facts and each pruning decision (the fact, the walk
-that dropped it and its residual goal there). Each walk drops at least one fact, so there are at
+that dropped it, and its residual goal there or the dropped fact that it was for). Each walk drops at least one fact, so there are at
 most `facts + 1`. -/
 def houdini (ns : Name) (c : Cand) : MetaM (Array Bool × Array Json) := do
   let mut keep := Array.replicate c.facts.size true
@@ -1917,6 +1923,11 @@ def houdini (ns : Name) (c : Cand) : MetaM (Array Bool × Array Json) := do
     for (i, goal) in drop do
       keep := keep.set! i false
       pruned := pruned.push (Json.mkObj [("fact", c.facts[i]!.text), ("walk", n), ("residual", goal)])
+    for i in [0:c.facts.size] do
+      let some t := c.facts[i]!.for? | continue
+      if keep[i]! && drop.any (c.facts[·.1]!.text == t) then
+        keep := keep.set! i false
+        pruned := pruned.push (Json.mkObj [("fact", c.facts[i]!.text), ("walk", n), ("for", t)])
   throwError "Houdini pruning reached no fixpoint"
 
 /-- The candidate invariant and exit post of the list walk `w`, the loop `name` (exit test

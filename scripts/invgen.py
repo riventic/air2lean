@@ -133,7 +133,8 @@ FIRST_CONTRACTS = {
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (
         'FillSpec', ['Fill.draw_spec', 'Fill.receive_spec', 'Fill.scribble_spec']),
-    'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
+    'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': (
+        'KeepSpec', ['Keep.node', 'Keep.count', 'Keep.values', 'Keep.valuesFrom']),
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
         'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
