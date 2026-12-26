@@ -8622,14 +8622,14 @@
         "kind": "check",
         "target": "tests/roadmap/pointer-atomics/check-publish.sh"
       },
-      "block_sha256": "24f029c87b67bcf1da593185750f0b1017eda5093f6bb274c649292df5c6d986"
+      "block_sha256": "9dc28e7a295562c724f0c6a1de8402ef87320de9090be4eabd11d63c98a6efa9"
     },
     "tests/roadmap/pointer-atomics/mutants/relaxed_publish.zig#relaxed_publish": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-atomics/check-publish.sh"
       },
-      "block_sha256": "52db5c5d2deaf6a160e5aa2a87ae84cdce7ffab3b8a8bd53b49f13b88829d5d8"
+      "block_sha256": "72f9a61b35a6ddc6d24b59c630a80c8caae4172aef0aacb60be24e918ba04722"
     },
     "tests/roadmap/pointer-bytes/mutations.py#integer-bytes-decode-as-pointer": {
       "block_sha256": "6f7e35681d52093bdfee1bfb82cb72151adc4f1fd1351beea043f38553ac4863",
