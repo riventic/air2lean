@@ -13,47 +13,227 @@ until its full acceptance is established.
 
 ## Current state
 
-**Current goal: one proof framework on main.** Use full-state separation logic with
-`fsym` for partial, total and concurrent proofs. The legacy logic has been removed.
-The [framework register](assurance/proof-framework.json) tracks what remains, and
-[legacy retirement](docs/legacy-retirement.md) records the migration history.
+State of 2026-12-26, after batch 34 ([#1597](https://github.com/riventic/air2lean/pull/1597)).
+**This page is the shared ledger**: what is complete, what is open, on which branch it lies and
+what comes next. The counts, the table of open engine rows and the requirement register are generated;
+a PR that changes the state of an open item updates [Open work](#open-work) with it.
 
-[Case-family enrollment](docs/engine-ledger.md#row-case-family-enrollment) is complete:
-every golden family is a case family, and the last transitional command, `when_defined`,
-is deleted, so the framework register has no `legacy-to-retire` entry left.
+- **Done since 2026-11-06:** 35 requirements reached full acceptance (45 to 80), and the proof
+  framework goal is complete: one full-state logic with `fsym`, no legacy user left, every example
+  family proved for every supported version.
+- **New work is paused** (maintainer, 2026-12-26): open PRs are finished and merged, no new lane
+  starts until the maintainer lifts the pause.
+- **Batch 35** (`coord/batch-1226d`) is the next merge. It completes C13 and F03, and C07 and C14 if
+  their last PRs make it.
+- **After it** the open requirements are E03, M01, P09, Q06, V01 and V02. V01 and V02 are by far the
+  largest part: they ask for a checked relation to the formal AIR semantics for *every* translation the
+  translator accepts.
 
-1. Keep the [strength log](tests/roadmap/strength-log/) compiled through the final
-   deletion PR. It preserves the old statements for comparison.
-2. Done: the proof directories are grouped by subject (`ZigLean/Sep/{Base,Core,Mem,…}`) and the
-   logic's namespace is `Zig`, with no statement changed. The mapping is
-   [proof-dirs.json](assurance/relocations/proof-dirs.json); a branch made before the move applies
-   it to itself with `scripts/regen.sh --relocate`.
+### Take over open work
 
-For the first change, follow the [implementation guide](#implementation-guide-for-the-next-agent).
-It includes the proof interfaces, negative tests and exit checks for each stage.
+1. Read [CLAUDE.md](CLAUDE.md), then the item in [Open work](#open-work) and its register file:
+   `python3 scripts/register.py show P09`. `python3 scripts/register.py remaining` lists all open items.
+2. Every branch named below has a handoff on the development Mac,
+   `~/.cache/air2lean/handoffs/<branch, / as __>.md`, with its exact state, checks, next steps and dead
+   ends; `INDEX.md` there lists them and `lane-rules.md` has the working rules. Scripts and drafts are
+   under `handoffs/files/`.
+3. The [open PRs](https://github.com/riventic/air2lean/pulls) show the live heads. A PR counts as
+   progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
+4. A proof that needs a missing `fsym` rule cites its row in the
+   [engine ledger](docs/engine-ledger.md)
+(297 rows: 53 open, 244 closed); the open rows are [below](#open-engine-rows).
 
-### Find the next check
+## Open work
 
-Run these read-only commands from the repository root. Replace `P09` with the ID
-you are working on.
+In the order in which it should be finished. "In batch 35" means merged into `coord/batch-1226d`, not yet
+on main.
 
-```sh
-python3 scripts/register.py remaining
-python3 scripts/register.py show P09
-```
+| ID | What is missing for acceptance | Where it stands |
+|---|---|---|
+| [C13](#c13-and-f03) | nothing; the last theorem and the audit are in batch 35 | #1545, #1554, #1584, #1589 in batch 35 |
+| [F03](#c13-and-f03) | nothing; the regions of fast-math operations are in batch 35 | #1565 in batch 35 |
+| [C07](#c07-detached-threads-and-join-ownership) | accesses of detached threads after the end of `main` | #1543 in batch 35; #1549 open |
+| [C14](#c14-synchronization-clients) | the timed clients and the clock premise of `Timer` | #1535 in batch 35; #1547 and #1574 open |
+| [E03](#e03-environment-operations) | a premise index without holes; `errno` after a failed spawn, await and cancel | #1540, #1570, #1571, #1577, #1592 in batch 35; #1588 needs the maintainer |
+| [M01](#m01-allocator-clients) | the session client without its unreachable error branch | #1537 and #1552 in batch 35; the client is in #1547 |
+| [Q06](#q06-performance) | a gate that holds, then one recording on a quiet host | #1590 open |
+| [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | #1530, #1551, #1576, #1581 in batch 35; #1587 open |
+| [V01](#v01-and-v02-certified-translation) | formal semantics for every operation the translator accepts | #1582, #1595 in batch 35; #1591, #1593 and four branches open |
+| [V02](#v01-and-v02-certified-translation) | a certificate for every accepted translation; no trusted rewrite | #1575 in batch 35; #1579, #1594 and `claude/v02-canon-rest` open |
 
-The list includes partial, open and research items in register order. For the work
-already delivered, read the matching file in [assurance/register](assurance/register/).
-Choose a specific outstanding criterion and a check that would demonstrate it.
-If multiple proofs need the same missing rule, track the rule once and keep each
-proof's failing example with it.
+### C13 and F03
 
-The engine features these steps wait on are rows of the [engine ledger](docs/engine-ledger.md)
-(297 rows: 53 open, 244 closed).
+Both are complete in batch 35. C13: `mutexCounter_returns` proves that std's translated `Io.Mutex` lets the
+counter's threads finish under every weakly fair schedule
+([audit](docs/research/C13.md)). Follow-ups that acceptance does not ask for: a turn budget for the event
+contract and charged rules for `Io.Group`, futures and the OS futex (`claude/c13-event-budget`, no code
+yet). F03: the permitted results of fast-math regions, premise MTH-09 ([F03](docs/research/F03.md)).
 
-For live work, use the [open PRs](https://github.com/riventic/air2lean/pulls)
-and check the tested commit against the [merge and main health workflow](CLAUDE.md#workflow).
-A PR marked ready still needs to land before it counts as progress on main.
+### C07: detached threads and join ownership
+
+- **Open:** a detached thread may still run while the process ends. Its accesses then are not explored,
+  which is a soundness gap, so C07 does not close without it.
+- **Next:** #1549 (`claude/c07-tail`) lets every thread that is left take turns after `main` returns and
+  reports memory that is still shared. It is written; its fixture units have to run on batch 35.
+- **Exit check:** the units `detached-threads`, `io-clock`, `spawn-failure` and `thread-rwlock`, and the four
+  rejection tests of the join rules (a second join, an early read, a join after a detach).
+
+### C14: synchronization clients
+
+- **Open on main:** clients of the timed waits of `Thread.ResetEvent`, `Thread.Condition` and `Io`, and the
+  reader/writer lock on 0.15.2 and 0.14.1.
+- **Next:** #1574 (contains #1547) is reviewed and merges into batch 35; its clock premise is OSK-03. All
+  clauses are met on its head.
+- **Later, not needed for acceptance:** an event with several waiters at a time, and the row
+  [cond-window-multi-waiter](docs/engine-ledger.md#row-cond-window-multi-waiter).
+
+### E03: environment operations
+
+- **Open clause:** no claim without an explicit boundary. Two gaps: (1) premises that only the *body* of a
+  translation made at check time brings in are missing from the index (`claude/e03-compiled-premises`);
+  (2) `errno` is modelled as unchanged where a failed `Thread.spawn`, an await or a cancel may change it.
+- **Next:** #1588 closes the spawn part. It changes three statements, so the maintainer sees them first. Then
+  the same for await and cancel (`claude/errno-await`, not started), then the closing text of the register.
+- **Beside it:** `readv`/`writev` in concurrent programs (#1573, #1578) were taken out of batch 35: the evidence
+  that a recorded model must give was too weak (an entry's kind was free, entries need not pass the access
+  check, failing runs had no condition). `claude/e03-recorded-2` repairs it. #1580 makes a thread's
+  `threadlocal` instances a resource, which `Io.Threaded.operate` needs.
+
+### M01: allocator clients
+
+- **Done in batch 35:** the hand-written allocator model is deleted with its premises (ALC-01, ALC-03, ALC-04,
+  ALC-05, ALC-09, STD-01); every program runs over translated allocators.
+- **Open:** the production-style session client (in #1547) keeps a branch for an error that cannot occur.
+  Remove it in `Session/Arena.lean` and `Start.lean`, state that no block is left at the end, then audit the
+  acceptance text clause by clause (`claude/m01-session-closed`, not started).
+
+### Q06: performance
+
+- **Open:** the regression gate is red because 35 of 36 recorded outputs changed since 2026-11-25 without
+  recorded evidence, and about 60 proof modules have no limit.
+- **Next:** #1590 records the evidence for each commit that changed an output and splits the gate. It is
+  reviewed and ready for batch 35.
+- **Last step of all:** one recording of all workloads on `neo` with nothing else running (the maintainer agreed
+  to pause the other project's CI runners for it) once everything else is merged. Commands:
+  [perf-budgets](docs/perf-budgets.md).
+
+### P09: generated invariants
+
+- **Done:** counted, searching, sweeping, keeping, filling, swapping and retrying loops, the retaining reset
+  of the arena (batch 35) and loops over the items of a slice (#1576).
+- **Open:** the step of the patched arena's `alloc` needs three times the heartbeats the acceptance allows and has
+  hand-written states where its paths join
+  ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths), `claude/p09-join-state`). About 72
+  hand-written loop invariants remain, listed by family in
+  [invariant synthesis](docs/invariant-synthesis.md).
+- **Next families:** arrays filled by index (#1587: std's software SHA-2, 12 loops), the CRC loops (4), then labelled
+  switches (3; only the tokenizer and `countdown` are real targets), heap order (32), concurrent protocol loops
+  (18), loops that call through a function pointer.
+
+### V01 and V02: certified translation
+
+V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
+relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
+literally; a census measures it (#1596). On main 82 of 146 example functions have a certificate, 91 in batch 35.
+The first full census (batch 35, 2026-12-26) counts every function of the committed exports that the
+translator accepts, 19,862: the semantics covers 12,240, and 4,802 have a certificate. The largest groups that
+one change would move are translations with a model registry, which get no certificate at all (3,550), globals
+without a block (991), functions outside the program (643), casts (498) and vector lane pointers (471).
+
+| Step | What | Branch |
+|---|---|---|
+| 1 | Census of what is missing on both sides, in CI; the numbers may only fall | #1596 `claude/v02-census`, ready |
+| 2 | Tagged unions, optionals, enums; lock, futex and group calls | #1579; #1582 in batch 35 |
+| 3 | One definition of copies and field projections (SEM-06) | #1595 in batch 35 |
+| 4 | Canonicalizer steps still trusted: prove each, or stop the rewrite | `claude/v02-canon-rest` |
+| 5 | A certificate states its theorem about the raw function, checked in the kernel | not started |
+| 6 | Globals, function addresses, `threadlocal`, `extern` | #1591 `claude/v01-globals` |
+| 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | `claude/v01-external` for b and c; a not started |
+| 8 | Values in memory at every pointer width and byte order; vectors in memory | #1593 `claude/v01-memdict`, WIP: the module `SemRoundTrip` has 14 unproved theorems |
+| 9 | Remaining instruction arms: labelled switch, casts, packed and union fields, float lanes | `claude/v01-arms` |
+| 10 | Certificate rules for arrays, slices and vectors (a, b), payload pointers (c), atomics on enums (d), `std.Io` in memory (e) | #1594 for a and b; the rest not started |
+| 11 | Certificates for translations with a model registry; for `layout`, `lists`, `sync`, `threadsync`, `floatops` (187 functions), then the fixtures | not started |
+| 12 | Refresh the trust report and close | last |
+
+**Open soundness finding** (not on the list of a requirement): at big-endian targets the generated code stores the
+length of a `[]allowzero T` in little-endian order; a native s390x run shows the right order. The fix is in
+#1593; its model side is not checked yet.
+
+V01 closes with steps 1, 6 to 9 and 12; V02 needs all of them. `Sem.lean` and `Certificate.lean` are touched by almost
+every step: run one lane on the semantics and one on certificates at a time.
+
+### Work beside the open requirements
+
+| Topic | Branch |
+|---|---|
+| std's `Io.Future` and hand model STD-10 | `claude/std10-paused` |
+| `fsym`'s step limit, rule choice by the value's type | #1532 |
+| Functions that return a value with undefined fields | #1564 |
+| x86_64 SHA-256 instructions (ASM-07, approved 2026-12-26) | #1542; then the std client and AES |
+| Mutants of a fixture run in parallel (arena: 150 min to about 25 min) | #1567, #1569, ready |
+
+### Open engine rows
+
+Generated from [the ledger](docs/engine-ledger.md) by `scripts/engine-ledger.py generate`; each row there has the
+request, a reproducer and the deletion plan of its workarounds.
+
+<!-- engine-ledger:open:begin -->
+| Row | What is missing | Workaround sites |
+|---|---|---|
+| [protocol-tick-transport](docs/engine-ledger.md#row-protocol-tick-transport) | Transport protocol observations and caller resources across composite ticks | - |
+| [kernel-proj-ctor](docs/engine-ledger.md#row-kernel-proj-ctor) | Projections of values that reduce to constructors are left to the kernel as definitional steps | 1 |
+| [lake-needs-race](docs/engine-ledger.md#row-lake-needs-race) | Lake 4.34 creates the jobs of concurrent `needs` facet keys twice and can deadlock | 2 |
+| [code-instance-copies](docs/engine-ledger.md#row-code-instance-copies) | A std module's code-structure instance is hand-written text repeated per translation: five copies of the `LinuxWakeCode`/`ThreadMutexCode` instance, three each of `ThreadFutexCode`, `ThreadCondCode` and `ThreadEventCode`, six of `ThreadHandoffCode` | 17 |
+| [27](docs/engine-ledger.md#row-27) | Planning a user rule whose precondition holds an if-guarded grant (I.owned 0 s.ptr bs = if bs.size = 0 then... | 1 |
+| [70d](docs/engine-ledger.md#row-70d) | Conc/Returns: no client yet | - |
+| [arena-resize-update-cost](docs/engine-ledger.md#row-arena-resize-update-cost) | (perf) whole-state updates at every return: the arena's resize | - |
+| [carve-size-probes](docs/engine-ledger.md#row-carve-size-probes) | A carve's size probes searched the case facts of other regions | - |
+| [naming-simprocs-cost](docs/engine-ledger.md#row-naming-simprocs-cost) | the name-keeping normalization costs no more than the lemmas it replaces | - |
+| [cond-start-anywhere](docs/engine-ledger.md#row-cond-start-anywhere) | a condition's start at any point of a program: `FCond.Inv.start` asks an empty futex queue and the condition's words `Ok` at every thread | - |
+| [lock-start-under-sleeper](docs/engine-ledger.md#row-lock-start-under-sleeper) | a lock's start while a thread already sleeps at an unrelated futex: `LockWord.Queue` keeps the sleeper live, so its clock must cover the lock's creating stores | - |
+| [recursive-group-total](docs/engine-ledger.md#row-recursive-group-total) | Generic total correctness of a recursive function group | - |
+| [fowned-bridges](docs/engine-ledger.md#row-fowned-bridges) | Step through the WP.liftMem_fowned* / callMC_fownedS bridges | 5 |
+| [stack-child-budget](docs/engine-ledger.md#row-stack-child-budget) | A spawned thread's stack budget, reserve and sp token | - |
+| [stack-wp-cur](docs/engine-ledger.md#row-stack-wp-cur) | The WP walk hands cur t to a thread's segment (WP.liftMem_fownedCurS) | - |
+| [allocator-creation-admissibility](docs/engine-ledger.md#row-allocator-creation-admissibility) | Bind allocator creation admissibility to the visible instance claimed | - |
+| [admission-at-state](docs/engine-ledger.md#row-admission-at-state) | Expose exact FAdmit side goals from the currently held full state | - |
+| [premise-runtime-fallback](docs/engine-ledger.md#row-premise-runtime-fallback) | Conservative runtime-source premise fallback | 9 |
+| [word-family-views](docs/engine-ledger.md#row-word-family-views) | A word's plain rules are reached only under the word's own head | 1 |
+| [fold-recursive-pred](docs/engine-ledger.md#row-fold-recursive-pred) | Fold a recursive user predicate to match a call rule's precondition instead of unfolding the callee | - |
+| [seen-floor-sync-retirement](docs/engine-ledger.md#row-seen-floor-sync-retirement) | Finish sync multi-waiter contracts and retire retained old Word exports | 6 |
+| [cond-window-multi-waiter](docs/engine-ledger.md#row-cond-window-multi-waiter) | The condition's epoch window with two or more registered waiters | - |
+| [l10-native-lock-step-contract](docs/engine-ledger.md#row-l10-native-lock-step-contract) | Native lock-step contract before semaphore resource-transfer walks | - |
+| [literal-pointer-provider](docs/engine-ledger.md#row-literal-pointer-provider) | A literal pointer in a state region, found by the planner instead of a walk rewrite | 1 |
+| [callocspec-partial-step-count](docs/engine-ledger.md#row-callocspec-partial-step-count) | The allocator contract CAllocSpec is partial, so a client's exact step count holds only for runs that return | - |
+| [mutex-held-foreign-wait](docs/engine-ledger.md#row-mutex-held-foreign-wait) | Keep mutex ownership across a wait at an independent sync object | - |
+| [fevent-live-exit](docs/engine-ledger.md#row-fevent-live-exit) | A thread with FEvent's waiter role stays in the event word's live set after its last access | - |
+| [guard-lifeline-mirror](docs/engine-ledger.md#row-guard-lifeline-mirror) | build-guard mirrors a lifeline ticket in `merge/` for guards of checkouts before PR #661 | 3 |
+| [two-lock-product](docs/engine-ledger.md#row-two-lock-product) | The generic two-lock product over FLock (lock nesting) is not built yet | - |
+| [second-pass-speculative-cost](docs/engine-ledger.md#row-second-pass-speculative-cost) | the arithmetic's second pass runs on the failed side goals of rules that do not apply | 1 |
+| [fsym-abstract-shape](docs/engine-ledger.md#row-fsym-abstract-shape) | fsym walks over an abstract code shape (continuations as hypotheses) | 4 |
+| [s6-futex-hand-rows](docs/engine-ledger.md#row-s6-futex-hand-rows) | Audit S6 finding 4: the hand rows of std's futex interface still in use, each with its deletion step | 3 |
+| [io-open-interface](docs/engine-ledger.md#row-io-open-interface) | E03 R1: `std.Io` as an open interface; the transitional `--io-model` switch and the hand `Io.*` rows it keeps | 3 |
+| [io-future-contract](docs/engine-ledger.md#row-io-future-contract) | No generic contract for the future slots of `std.Io` (`async`, `await`, `cancel`, `checkCancel`); futures rest on the STD-09 hand model | 3 |
+| [returns-within-adequacy](docs/engine-ledger.md#row-returns-within-adequacy) | Proto.returnsWithin concludes ReturnsWithin directly | - |
+| [timed-budget-concm](docs/engine-ledger.md#row-timed-budget-concm) | TimedBudget *_sound theorems are over the opt-in TimedSched interpreter | - |
+| [contract-stack-room](docs/engine-ledger.md#row-contract-stack-room) | a declared stack need in an interface contract, for both modes | - |
+| [conc-call-total](docs/engine-ledger.md#row-conc-call-total) | no total judgment and no fsym walk for a call of a concurrent function (PageAllocator.alloc, M01) | - |
+| [env-host-resource](docs/engine-ledger.md#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | - |
+| [sc-order-mixed-threads](docs/engine-ledger.md#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | - |
+| [join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | 3 |
+| [signal-client-protocol-copies](docs/engine-ledger.md#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | 2 |
+| [sync-contract-turns](docs/engine-ledger.md#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | - |
+| [publish-pointer-word](docs/engine-ledger.md#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it | 1 |
+| [hint-folded-statement](docs/engine-ledger.md#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | 3 |
+| [invgen-indexed-fill](docs/engine-ledger.md#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | 2 |
+| [union-payload-load-first](docs/engine-ledger.md#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | 1 |
+| [fsym-step-budget](docs/engine-ledger.md#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | 1 |
+| [undef-field-return](docs/engine-ledger.md#row-undef-field-return) | a function that returns a constant with an undefined field is not translated | 1 |
+| [join-context-fact-copies](docs/engine-ledger.md#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | 1 |
+| [errno-cell-access-rule](docs/engine-ledger.md#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell | - |
+| [ptr-from-int-held-block](docs/engine-ledger.md#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | - |
+| [errunion-local-record](docs/engine-ledger.md#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | 2 |
+<!-- engine-ledger:open:end -->
 
 ## Decisions
 
@@ -79,6 +259,8 @@ recorded in the file named.
 | 2026-11-24 | P09: `@[fsym_inv]` takes a second invariant per loop body selected by mode (credits): `B.credits.inv`/`B.credits.post` at the exact count of the body runs left, which `fsym` takes when the state at the loop holds credits and no plain mode (the counted loop rule `loop_exact`), and which `air2lean-invgen` emits from the plain-mode one and the kernel checks. A credit walk never takes a plain-mode invariant (fail closed). Rejected: one mode-generic invariant with a higher-order parameter `K : Nat → FAssn` (the planner cannot assign a higher-order unknown), and keeping the hand-written counted loops. A registry extension only: no new tactic, judgment or attribute; P09-E5 stays unapproved and is not needed. | docs/proof-automation.md §Loops, docs/invariant-synthesis.md, engine ledger #list-walk-step |
 | 2026-11-24 | D0: after "one proof framework on main" the next goal is the soundness tracks and the residuals (Remaining order, items 1 and 2); light side tracks of the next-wave plan may run in parallel with it. | this file, "Remaining order after the goal" |
 | 2026-11-24 | D8: native x86_64-linux jobs (T06 stage2 ReleaseSmall, the C10 native observation) run on the build host `neo`. | docs/research/C10.md |
+| 2026-12-08 | Ready PRs are merged as one batch: merged together, built and checked once, landed in one step. | CLAUDE.md "Workflow" |
+| 2026-12-26 | New work is paused; open PRs are finished and merged, and every lane leaves a handoff. ROADMAP.md is the shared ledger. | this file |
 
 ### Semantics and soundness
 
@@ -99,12 +281,36 @@ recorded in the file named.
 | 2026-11-24 | D5: I07 closes with its limits stated in TRU-05 (no release key in CI, since a key there lets a compromised workflow sign any manifest; no revocation, timestamp or log; native link is identity only; replay scope). | docs/premises.md TRU-05, `assurance/register/I07.md` |
 | 2026-11-24 | Audit S6 finding 4: std's untimed futex calls leave the hand rows. Approved end state: `Thread.Futex` (0.14.1, 0.15.2) is translated down to the OS rows (STD-05 step D); `Io.futexWait*`/`futexWake` (0.16.0, 0.17.1) become a contract that `Io.Threaded`'s translated code proves (step E); `os_unfair_lock` is an OS row (OSL-01). Rejected: proving the hand rows a refinement of the OS rows. | soundness-2026-10-14 §S6 finding 4, docs/std-models.md §Retiring the hand models, engine-ledger row s6-futex-hand-rows |
 | 2026-11-25 | S6 finding 4, slice D2, option (ii'): a setter that is `gone` for the lock and ticks in the translated macOS wake loop needs that it was not joined; `EventImpl.set_wp_resource` takes it as an explicit hypothesis, premise THR-12, which each client discharges (WaitGroup from its `Shape`). Rejected: widening `FLock.PartTick` to every gone thread. | docs/premises.md#thr-12, engine-ledger row s6-futex-hand-rows |
+| 2026-12-25 | Premises: MTH-09 (fast-math regions), ENV-04 (WASM host imports), THR-02/10/11 and OST-02 wording for joins, SEM-06 for error traces, ASM-05 to ASM-08, OSK-02, OST-03, OSM-01, MTH-03. STD-06 is deleted. CPython stays outside E03: a call of its C API is rejected. | docs/premises.md; [#1597](https://github.com/riventic/air2lean/pull/1597) |
+| 2026-12-26 | ASM-07 on x86_64 gains seven vector and SHA-256 instructions on `xmm` registers (low 128 bits only); EXT-04 gains the footprint `recorded`, which returns once its evidence is repaired. | #1542; #1573, #1578 |
 
 ### Open for the maintainer
 
-1. **Closing #581 and #602**: #581 is obsolete on main, and #602's measurement failed.
+1. **#1588:** three statements about a failed spawn, which say that `errno` may change.
+2. **`boxhub_rule_decide`:** the third import of the WASM host in E03 has no contract and is rejected. Give one, or keep it out.
+3. **EINTR:** a retry after an interrupted call ends only under a premise on the environment. Without it such calls stay
+   excluded (ENV-03).
+4. **Upstream bugs:** 23 drafts in `docs/upstream/` have no row in
+   [#131](https://github.com/riventic/air2lean/issues/131) yet.
 
-## Since 2026-10-21
+## Milestones
+
+### 2026-11-06 to 2026-12-26
+
+More than 400 merged PRs, since December mostly in batches. 35 requirements completed:
+
+| Theme | Completed | Result |
+|---|---|---|
+| Proof framework | P03 to P08 | The legacy logic and its last command are deleted; recursion, stack room, cost and allocation bounds are resources of the one logic; diagnostics point to source lines. |
+| Allocators | M02, M03, M04 | Page, arena and fixed-buffer allocators, remap and failure policies are proved from std's translated code for every supported version. |
+| Concurrency | C01, C08, C10, C12 | Spawn ownership, futures, the scheduler-order model of `seq_cst`, thread-locals. The unsound order floors and three futex findings are fixed. |
+| Numerics and machine code | A02, F02, F04 | An instruction model for inline asm (aarch64 and x86_64) compared with real CPUs; libm as an explicit premise per profile; `fma`. |
+| Language and layout | L03, L04, L07, L08, L09 | Error unions, packed and extern layouts, vectors, comptime-dependent types; encodings exact at every width. |
+| Targets | T02 to T06 | 32-bit and big-endian targets, WASM correspondence, backend and build-mode qualification. |
+| Assurance | I06, I07, I08, Q01, Q02, Q03, Q07, V03 | Typed claims, signed manifests, contained runs, mutant kill records bound to their tests, a declared trust boundary for each translation stage. |
+| C | X01 | C through `zig translate-c`, with libc calls and `errno` as premises. |
+
+### 2026-10-21 to 2026-11-06
 
 156 PRs merged between 2026-10-21 and 2026-11-06 (`gh pr list --state merged`). By theme:
 
@@ -120,7 +326,7 @@ recorded in the file named.
 | Assurance | #543, #564, #574, #594, #609, #614, #623, #627, #686, #687, #689, #587 | Audit E1 fixed (the extractor runs no initializer of an audited module); bounded-memory kernel replay that fails closed on a killed checker; replay trace checks cover every olean `leanchecker` reads; compiled outputs of deleted modules are pruned. |
 | Build and process | #534, #545, #583, #586, #589, #593, #595, #596, #600, #608, #635, #661, #698 | Usage-aware and elastic build-guard admission (each Lean process charged its measured peak), a background lane, fail-closed hang detection; the remote build host; fixtures as Lake modules; the light merge gate. |
 
-## Earlier milestones
+### Before 2026-10-21
 
 | Period | Highlights |
 |---|---|
@@ -145,68 +351,28 @@ versus runtime 38 discrepancy is unqualified. Concurrency proofs keep explicit o
 lifetime, join-before-free, schedule and fuel premises; they imply no fairness, termination or
 general synchronization library ([standard models](docs/std-models.md)).
 
-## Parked tracks and architecture work
+## Parked tracks
 
 | Track | State |
 |---|---|
-| Encode/decode exactness | Every row of [enc-exactness](docs/architecture-audit/enc-exactness.md) is closed. Left: the C backend's padded integers, which the translator rejects ([L09](assurance/register/L09.md)). |
-| Canon out of the trusted base | Certificates report every fired Canon rewrite (Stage 0) and `renumber` is proved (Stage 2). Next: Stage 1 (lazy poison, deletes `sinkPastChecks`) after the goal, Stage 3 (cells). `codex/canon-cert` stays parked. |
-| Windows target (`codex/windows-target`) | Parked: `x86_64-windows-gnu` profile, fail-closed checks for OS-backed models, a local Wine differential (T04). |
-| Smaller exporter patch (`codex/exporter-split`) | Parked: a minimal per-version hook, serialization built separately, byte-identical exports. |
-| CI once-parts on 0.17.1 (`codex/ci-once-017`) | Parked. |
-| Soundness audit S5 | Open, steps D and E (the same plan as S6 finding 4). |
+| Lazy pointer poison (SEM-08, proposed id) | Approved 2026-10-12, not built: out-of-range pointer arithmetic stays `.illegal`, which is sound but stricter than native code. |
+| Hand models of std's futex interface | [s6-futex-hand-rows](docs/engine-ledger.md#row-s6-futex-hand-rows): the remaining rows go when `Io.Threaded` meets the file and futex contracts. |
+| Windows target (`codex/windows-target`) | `x86_64-windows-gnu` profile, fail-closed checks for OS-backed models, a local Wine differential. |
+| Smaller exporter patch (`codex/exporter-split`) | A minimal per-version hook, byte-identical exports. |
+| Module pilot (#1349) | Draft of another session. |
 
-## Remaining order after the goal
+## Follow-ups without a requirement
 
-1. Soundness tracks first: V01/V02 Stage 1 (lazy poison, SEM-08 (proposed id, not yet allocated; not implemented)), S5/S6
-   steps D and E.
-2. Residuals of merged batches: V06; the scoped follow-ups of entries closed on 2026-11-24, which have no
-   register ID of their own: a relational claim class and strength (from I06), macOS
-   descendant containment beyond sampling (from I08), a manifest check of a bound's value and
-   exact result-existence obligations in `claims.py` (from P05), proved slice and other spawn
-   captures beyond the fixtures and general ownership inference (from C01); then X01 (C via
-   `zig translate-c`).
-3. Allocators and concurrency: M01–M04, C07, C14 (RwLock).
-4. Research: P09 beyond counted loops, F02, F03, C10 before C13, A02, V01/V02 Stages 3–7
-   (the preservation proofs V03 leaves as unverified-assumption stages), source/IR and
-   IR/binary correspondence (from V03), exhaustive all-schedule correspondence and proved
-   schedule reductions (from Q03, with C10/C13).
-5. C08; Q07 last.
+Ideas that belong to closed requirements or to none. The maintainer selects one before work starts.
 
-Work happens in a fresh worktree of current main (`scripts/worktree-init.sh`). Lean runs go
-through `scripts/build-guard.py` with a memory cap, and builds share the CAS cache
-(`AIR2LEAN_CAS_DIR`, [build cache](docs/build-cache.md)). Zig compiler bugs found on the way are
-drafted in `docs/upstream/` and tracked in one issue,
-[#131](https://github.com/riventic/air2lean/issues/131); none is filed upstream.
+- Relational claims in `claims.py`, and result agreement between Zig versions beyond `copy` and `reverse`.
+- Machine-code validation: a proof about the executable instead of the AIR. Matching hashes and differential runs
+  prove nothing about it.
+- Deadlock freedom and linearizability as claims of their own; exhaustive schedules with proved reductions.
+- Developer tools: contract skeletons from Zig signatures, an editor view of the diagnostics.
+- A complete verified application on top of the library contracts.
 
-## Implementation guide for the next agent
-
-**Start with [Lists growth and append](#lists-growth-and-append).** Recheck
-the [enrollment steps](#finish-case-family-enrollment) on the current base. Pick the
-first unmet step within the current goal, after ready work and soundness findings.
-
-The numbers below identify the 100 proposed improvements for handoff. They **do not set
-execution order or grant approval**. Follow [Current state](#current-state), then
-[Remaining order after the goal](#remaining-order-after-the-goal) (decision D0). For
-example, after enrollment and the separate proof directory cleanup, resume the soundness
-tracks before expanding agreement. An ID such as P09 refers to the maintained register.
-An unassigned idea stays a proposal until the maintainer selects it. A follow-up to a
-closed ID leaves that ID closed. Check the current sources and tests before assuming a
-historical gap still exists.
-
-| Work to pick when scheduled | Actions | Starting point |
-|---|---|---|
-| Current framework goal | 1–8 | [Case enrollment](#finish-case-family-enrollment) |
-| Soundness and translation | 9–18 | [Semantics and certificates](#semantics-and-certificates) |
-| Relational claims and upgrades | 19–26 | [Observable agreement](#observable-agreement) |
-| Target correspondence research | 27–34 | [Executable evidence](#executable-evidence) |
-| Proof generation and developer tools | 35–49 | [Invariants and specifications](#invariants-and-specifications) |
-| Allocators, synchronization and IO | 50–65 | [Ownership and concurrency](#ownership-and-concurrency) |
-| Failure reports and strength checks | 66–78 | [Diagnostics and specification quality](#diagnostics-and-specification-quality) |
-| Cost, portability and scaling | 79–94 | [Resources and targets](#resources-and-targets) |
-| Evidence and applications | 95–100 | [Claims and real programs](#claims-and-real-programs) |
-
-### Contract for one change
+## Contract for one change
 
 1. Record the base commit and read the branch handoff and [working rules](CLAUDE.md).
    Read the relevant `assurance/register/<ID>.md` and run `python3 scripts/register.py show ID`.
@@ -233,384 +399,17 @@ historical gap still exists.
    original passes. A broken import, resource cap or timeout proves nothing. Finish with
    the [handoff checks](#checks-and-handoff).
 
-### Finish case-family enrollment
-
-Done: rows [lists-open-cases](docs/engine-ledger.md#row-lists-open-cases),
-[threadsync-code-cases](docs/engine-ledger.md#row-threadsync-code-cases) and
-[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment) are closed.
-The steps below record how it was done. The coverage denominator stays the complete
-golden enumeration in [gen-integrity.py](scripts/gen-integrity.py): every example
-family is a case family. These read-only checks show it on any baseline.
-
-```sh
-git rev-parse HEAD
-rg -n 'when_defined|end_when|ZigLean\.VersionGate' Proofs
-python3 scripts/gen-integrity.py case-coverage
-python3 scripts/gen-integrity.py instances
-python3 scripts/theorem-inventory.py check --list
-```
-
-#### Lists growth and append
-
-**1.** Follow [lists-open-cases](docs/engine-ledger.md#row-lists-open-cases).
-Start by separating the two streams in [Lists.Cases](Proofs/Lists/Cases.lean).
-The three standard `Lists.Gen` cases use the std heap model. The proofs use the four
-`Lists.Open` interface translations. Preserve the existing coverage of each.
-
-| Linux Open translations | Required proof coverage |
-|---|---|
-| 0.17.1, 0.16.0, 0.15.2 | Linked, Bounded, Alloc, Append, Policy, Container and their clients |
-| 0.14.1 | Linked and Bounded. Retain the interface fixture's check for the distinct generated list API. |
-
-Read [Append](Proofs/Lists/Append.lean), [Growth](Proofs/Lists/Growth.lean)
-and [GrowthCases](Proofs/Lists/GrowthCases.lean). The public open translation takes
-one length argument. The 0.15.2 translation takes capacity and requested length and
-runs a loop. The conditional region around `growCapacity.loop4` hides this difference.
-
-- Trace callers of `growStep_run`, `growCapacity_run` and `growCapacity_step` and the
-  actual growth call in each supported Append case. Reuse its existing `Growth.Code`.
-  `Growth.ofCall` selects a formula by type. Only `Code.run` proves that the code computes it.
-- At full capacity derive `n.toNat = c.toNat + 1` from the append path and its
-  non-overflow facts. Apply the shared growth result there. Use the saturating step
-  from capacity on 0.15.2 and from length on 0.16.0 and 0.17.1. Never assume equal
-  capacities across those implementations. Keep any stronger general loop result
-  needed by other callers in the case where that loop exists.
-- Factor `alist`, `ensured` and `appended` over ownership of the header fields
-  (items pointer, length, capacity and the unlocked `pointer_stability` where present).
-  Check each representation against `hdrVal` in [ListHeader](tests/roadmap/interfaces/ListHeader.lean).
-  Keep the generated header type local to the instance. Carry growth and its bound
-  in the shared code structure. Use `fsym` on `append` and `ensureTotalCapacityPrecise`.
-- Keep the public API in `Append.lean`. Instantiate each eligible case in
-  `Proofs/Lists/AppendCases.lean` and the corresponding client case modules
-  before removing the conditional. Keep
-  `append_cap_spec`, `append_bounded` and `append_spec` for arbitrary `CAllocSpec`.
-  The allocator contract gives partial correctness. Do not infer termination.
-- Check empty, spare-capacity, successful remap, allocate/copy/free fallback and
-  out-of-memory paths. On failure preserve the original list, buffer and fee. Check
-  the capacity bound and fee accounting on success. A changed growth base on an input
-  where the formulas differ must fail the exact growth proof even if the bound holds.
-  Build `Proofs.Lists.GrowthCases`, `Proofs.Lists.Append`, the case modules and importers
-  including `Proofs.Lists.Container` and `Proofs.Lists.Policy`.
-- Build the case theorems and clients directly in the
-  [interfaces check](tests/roadmap/interfaces/check.sh) before deleting `lists_tree`.
-  Keep the header check for each Append translation when removing the swaps. Run
-  that fixture and [Lists FBA](tests/roadmap/lists-fba/check.sh) under the guard.
-  Stop here for review before picking up Threadsync.
-
-#### Threadsync wake and mutex
-
-**2.** Follow [threadsync-code-cases](docs/engine-ledger.md#row-threadsync-code-cases).
-Check all four Linux profiles (0.14.1 and 0.15.2 on x86-64 and AArch64) and
-the 0.15.2 Darwin profile against the current golden enumeration.
-Compare [Futex](Proofs/Threadsync/Futex.lean) with
-[FutexCases](Proofs/Threadsync/FutexCases.lean). Keep the public Linux instance and
-move the Darwin-only equations to a source that imports its actual generated module.
-Reuse `LinuxWakeCode` and `DarwinWakeCode` in [ThreadFutex](ZigLean/Sep/Std/ThreadFutex.lean).
-Preserve the Linux count clamp, errno and wake operation, and the Darwin operation
-bits and retry loop. Update the source of the generated case blocks in
-`gen-integrity.py` together with the move. Run
-`python3 scripts/gen-integrity.py write-instances`, then repeat the `instances` check.
-Deleting the Darwin instance must still be detected.
-
-**3–4.** Done 2026-12-20: `DarwinMutexCode`, every profile's clients, and `Variant.lean`
-deleted. Treat [ThreadMutex](Proofs/Threadsync/ThreadMutex.lean) and
-`Variant.lean` together where imports require it. Follow
-[MutexCases](Proofs/Threadsync/MutexCases.lean) and [Sync's example](Proofs/Sync/CondCases.lean).
-Keep the Linux `ThreadMutexCode` equations for both acquire shapes (OR and weak CAS).
-The Darwin unfair lock has its own representation and resource proof. Derive
-`mutexOf`, `mutexC` and the lock precondition from the matching implementation
-(Linux contended value 3, Darwin 1). Expose the common `MutexImpl` to clients.
-Check lock, unlock, contended wake and client completion witnesses under each
-applicable profile. Build the public and case modules including their clients.
-Run the guarded [Threadsync mutations](tests/roadmap/threadsync-versions/check.sh).
-A wrong wake or dropped signal must fail the corresponding proof.
-
-Before removing selectors, instantiate the Darwin condition and the MutexCounter,
-WaitGroup and both handoff clients, including safety, result and concrete completion.
-Require the same client coverage checks as for Linux. Only then delete the remaining
-Threadsync conditional blocks, `Variant.lean` and the corresponding CI module swaps.
-
-#### Delete the transition
-
-**5–8.** Done ([PR1283](https://github.com/riventic/air2lean/pull/1283)):
-families are derived from goldens unconditionally, and the markers, the enrollment
-history check, `scripts/case-transition.py` and the proof-module swap builds of the
-inventory and [check.sh](scripts/check.sh) are deleted. The theorem inventory checks
-each listed theorem in every golden case (`derived_case`, `case_result` in
-[theorem-inventory.py](scripts/theorem-inventory.py)) and in every Open case of
-`OPEN_INSTANCES` (`open_translations`, `open_case_errors`). A missing Open instance,
-an Open case module that imports the public copy, or a case block that names another
-translation fails. Done 2026-12-21: no proof
-uses `when_defined`, so `ZigLean/VersionGate.lean`, its framework register entry and
-its handling in `scripts/premises.py` are deleted, and the ledger row
-[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment) is closed.
-Reorganize directories separately.
-
-### Semantics and certificates
-
-**Soundness first.** The [encoding audit](docs/architecture-audit/enc-exactness.md) has no
-open row. For a new value kind, backend or version add its row to
-[enc-exactness](tests/roadmap/enc-exactness/) before changing the model. Distinguish bits guaranteed by the compiler from one observed byte. Require a round
-trip for defined values and reject or model unspecified bits explicitly. For S5/S6
-follow [the hand-model retirement plan](docs/std-models.md) through steps D and E.
-Check actual translated `Thread.Futex` and `Io.Threaded` implementations down to OS
-operations. Keep external IO as a contract obligation.
-
-**9–11 · V01/V02.** Follow the [staged decisions](docs/research/V01-V02.md#staged-plan)
-against the live [AIR semantics](docs/air-semantics.md). Stage 1 needs a maintainer
-decision on the proposed SEM-08 premise before relying on it. Test pointer formation
-separately from inspection, including unused out-of-range pointers, comparisons and
-dereferences. Recheck slices and the atomic stack before retiring any rewrite.
-
-For each instruction family, trace the raw operands and types through decoding,
-[Sem](Air2Lean/Sem.lean), normalization and emission. Supply semantics or an explicit
-outside-fragment reason. Prove a generic theorem over decoded functions and check
-the actual before/after pair of each fired rewrite in
-[CanonCertificate](Air2Lean/CanonCertificate.lean). Preserve the distinction between
-equality, refinement and refinement allowing earlier illegal behavior (`≼`). The
-last relation cannot establish absence of illegal behavior in the input. Keep any
-unbound or vacuous step visible in the trust report.
-
-**12–18 · Certificate expansion.** Take one family per change in the
-[next-fragment order](docs/air-semantics.md#next-fragments).
-
-1. Start with [SemView](Air2Lean/SemView.lean) and [Certificate](Air2Lean/Certificate.lean).
-   For `sumDigits → parseDigit` establish that the callee preserves memory as required.
-   For `findOr → find` relate the caller's materialized slice to the callee view.
-   Track read history explicitly. Do not assume an arbitrary oracle is pure.
-2. Cover optional and error-union parameters and memory (null, payload and error),
-   then aggregate construction, field projection and enum branches. Check layouts
-   and invalid tags. Use `setOpt`, `bumpOpt` and `weightedTardiness` as instances.
-3. Extend the simulation to nested loops and escaping locals. Respect placement and
-   the [placement counterexample](tests/roadmap/air-semantics/PlacementCounterexample.lean)
-   before claiming read-only-copy forwarding. For memory callers such as `sumTo`,
-   distinguish soundness from completeness. Account for stack budgets before
-   certifying recursive call groups.
-4. Regenerate certificates with the repository's `aircert` step. Check the expected
-   functions and exclusion reasons, the decoded golden round trip and a mutated
-   operator using [AIR certificate tests](tests/roadmap/air-semantics/). A missing
-   certificate must prevent a claim that requires it. Record coverage gained and
-   any newly trusted step, including steps outside the certified fragment.
-
-### Observable agreement
-
-**19–20 · P04 and the I06 follow-up.** Continue [PR #1253](https://github.com/riventic/air2lean/pull/1253)
-from [ArrRead](ZigLean/Sep/Mem/ArrRead.lean), [Agreement](Proofs/Slices/Agreement.lean)
-and [SepCases](Proofs/Slices/SepCases.lean). The initial proofs compare selected
-generated Lean programs. Enumerate applicable translations and missing contracts
-before claiming all-version coverage.
-
-1. Choose one abstract result, such as `copyItems xs d s n` or `xs.reverse`. Prove
-   each generated call's total contract for that result once. Use `runs_arr` for one
-   run and `agree_arr` for two, discharging encoding, frame and sequential-state
-   obligations separately. Quantify over implementations satisfying the contract
-   so adding a version needs one instance rather than a matrix of proof bodies.
-2. Obtain each final memory **before** quantifying over indices. Each read starts
-   from its own final memory. Keep placements, frames and read histories independent.
-   Empty arrays still require both returns. Test zero length, equal regions, overlap
-   in both directions and odd-length reversal. Expecting unchanged contents for
-   reversal must fail on a non-palindrome.
-3. **21–25.** Extend the same argument to result values, records, optional tags,
-   errors and payloads. For mutable containers use the representation predicate in
-   [SeqImpl](Proofs/Lists/Container.lean). Compare logical contents across layouts.
-   For allocators relate success and failure to the allowed outcomes of each policy.
-   Two runs satisfying a nondeterministic contract need not agree. For partial
-   contracts compare returning executions only. Never infer equal addresses, equal
-   allocation success or termination without proof.
-4. **26.** Feed lost instances and changed observations into
-   [upgrade qualification](scripts/qualify-upgrade.py). Distinguish a missing proof
-   from a replayed behavioral difference. Recheck shared obligations on a version
-   bump, keeping the newest patch of each supported minor line.
-
-### Executable evidence
-
-**27–34 · T04, T05, T06 and V03 research.** The
-[WASM correspondence fixture](tests/roadmap/wasm-correspondence/) covers integer kernels, queue
-drain and numerical kernels ([T05](docs/research/T05.md)). Extend it the same way: state the common
-observation first, compare return values, defined memory effects and failure outcomes under each
-profile, and classify exact, explicitly tolerated and target-specific results separately.
-
-Machine-code validation is a separate research proposal. Start with one defined
-integer kernel on x86-64, then AArch64 and WebAssembly. Specify the input state,
-calling convention, preserved registers, memory, return state and permitted traps.
-Account for linking, relocation, loading and environment assumptions. Bind both
-artifacts and the exact build profile to the evidence. A changed artifact must
-invalidate reuse. Report source-to-AIR, AIR-to-Lean and AIR-to-executable evidence
-separately. Neither a matching hash nor differential execution proves preservation.
-
-### Invariants and specifications
-
-**35–43 · P03/P09.** Follow the [synthesis acceptance criteria](docs/invariant-synthesis.md#c-acceptance).
-Inspect [InvGen](Air2Lean/InvGen.lean) and the targets in [invgen.py](scripts/invgen.py)
-before extending a family. Counted loops, searches and some walks already work.
-
-- Extract guards, updates and callee contracts. Infer ranges and relations, then loop
-  invariants and decreasing measures for remaining loops and recursion. Extend
-  prefix/suffix partitions to traversals, missing ownership and allocator bookkeeping
-  only where the corresponding checked rules exist.
-- Generate reproducible definitions offline. Keep the existing `@[fsym_inv]` selection
-  for plain and credit modes. Never fall back from credits to plain. Do not assume
-  approval of P09-E5. No repository code goes to external AI services.
-- Check initialization, preservation, exit, decrease and resource accounting with
-  `fsym` and the kernel. Run guarded `python3 scripts/invgen.py check --offline`
-  and the affected proofs. Change a loop bound and regenerate. A stale or false
-  candidate must leave an attributed residual goal. Check creation witnesses with
-  the [non-vacuity fixtures](tests/roadmap/invariant-synthesis/).
-
-**44–49 · Proposed developer tools.** Start with P08 source locations and P04 models.
-Bind a Zig declaration and its versioned signature to an existing Lean specification.
-If approved, generate reviewable skeletons for preconditions, postconditions and
-abstract data models. A missing clause stays unresolved. Detect stale signatures,
-ambiguous names and mismatched types. A future editor integration should consume the
-same diagnostics as the command line and clear stale results after edits.
-
-### Ownership and concurrency
-
-**50–57 · M01–M04, P04, L04, L08.** Start with [full-state resources](docs/sep-full-state.md)
-and [allocator fixtures](tests/roadmap/alloc-translated/). Parameterize address widths,
-bit ranges and alignment. Track the owner, extent, fee and outstanding grants of
-each live allocation. Test two allocators with different policies. Reject a release
-through the wrong owner and a write through a read share.
-
-For M02 prove in-place resize, moved remap and allocation/copy/free fallback
-against the real translated implementations. Cover M04 sentinel operations and
-M03 failure policies separately. Establish precisely
-which prefix survives and when the old grant is consumed. Check the original grant
-survives failure where promised. Use [allocation-policy](tests/roadmap/allocation-policy/)
-to vary the failure point. Check frame preservation, callback transfers, cleanup on
-early error returns and the no-leak claim on every specified path. Infer the frame
-from disjoint resources. Never add a premise of disjointness to hide possible aliasing.
-
-**58–65 · C07, C14, C10 before C13, then C08.** Track ownership from spawn to join
-or detach and through future completion and cancellation. Start with
-[detached threads](tests/roadmap/detached-threads/) and the translated reader/writer
-lock contracts. Test premature free, missing wake and two simultaneous writers.
-For a linearizability claim identify the abstract operation and prove a legal history
-respecting real-time order. Deadlock freedom needs a separate progress argument.
-Both are proposed extensions where existing rules lack coverage.
-
-Follow the approved ordering model in [C10](docs/research/C10.md) and check allowed
-and forbidden litmus outcomes. Use [C13](docs/research/C13.md) for conditional progress
-under the stated scheduler assumptions. Do not infer starvation freedom from weak
-fairness, safety or a successful bounded schedule. Minimize a failing schedule by
-replaying each reduction. Keep reductions for exhaustive exploration separate until
-their preservation argument is proved.
-
-For E03, start with the actual clock and Python/WASM calls at the boundary. Give
-each operation a contract for handles, partial success, errors and cleanup. Exercise
-a short read or write followed by failure. Keep the host implementation outside the
-claim unless its contract has been discharged.
-
-### Diagnostics and specification quality
-
-**66–71 · P08.** Follow [residual goals](docs/counterexamples.md) from the generated
-binder through [residual-sites.py](scripts/residual-sites.py) to the AIR ID, source
-span and violated clause. Extend attribution to unit commands such as stores and
-local updates. Test a real statement and a missing span with
-[residual-sites](tests/roadmap/residual-sites/). Preserve explicit missing locations
-until schema-12 re-export supplies them. Never invent an absolute line from a relative one.
-
-Extend [counterexample replay](scripts/counterexample.py) to shrink mutable inputs
-while retaining aliasing, lengths, initial memory and any schedule. Replay the same
-contract on each named model and native profile. Save minimized reproducible failures
-as regression fixtures with a correct twin. A failed replay remains unconfirmed.
-Timeouts, fuel limits and unresolved proof goals remain unsolved. A bounded search
-without a witness does not establish a theorem.
-
-**72–78 · Q01/Q02, I06 and P05 follow-ups.** Require a reachable creation witness
-where needed (`FAdmit` for allocator contracts). Check satisfiable preconditions,
-reachable branches, and exact result-existence and bound claims. For a sorting
-contract, a constant array of the right length can be sorted while losing elements.
-An input with two distinct values must expose the missing permutation property.
-
-- Extend the [program generator](tests/roadmap/fuzz/) to the outstanding float,
-  thread, allocator and generic families. Retain the seed, version and profile.
-- Mutate implementation and specification separately. A wrong operation must fail
-  the intended theorem. Dropping a postcondition can still compile, so require a
-  distinguishing witness or a rejected strength comparison. Restore and rebuild.
-- Track translated, certified, proved, natively exercised, excluded and unresolved
-  cases separately. Compare the same denominator before and after the change.
-  Keep V06 outcome categories intact. An excluded case is never a successful check.
-
-### Resources and targets
-
-**79–83 · P06.** Start from `append_cap_spec` and `append_bounded`. Separate retained
-capacity from peak live storage during reallocation and cumulative allocations.
-Count operations using existing credits. Prove a symbolic bound before deriving
-asymptotics. Account for stack depth across calls. Check zero, boundary and growth
-cases, and show that a too-small bound fails. Compare the same cost unit and policy
-across versions. Model bytes and steps carry no native timing guarantee.
-
-**84–89 · T02–T06, L04, L07–L09, A02, F02/F03 and X01.** Work from the register's
-supported profiles. Start with Zig 0.17, then cover each older supported line via
-shared rules and explicit deltas.
-
-- Derive pointer width, byte order, layout and ABI from the profile. Exercise a
-  width boundary. For T03 test encode/decode round trips and compare asymmetric
-  byte patterns with native output before qualifying an endian profile.
-  Check pointer-form `try`, optional and
-  aggregate bitcasts, packed fields and vector lanes. Preserve D4 rejections.
-  Require the declared CPU features for assembly and check every operand mapping.
-- Qualify each backend and build mode separately. For numerical code state exact
-  bits, an explicit tolerance or the permitted result set. Exercise NaNs, signed
-  zero and rounding boundaries. Respect the profile-specific libm and fast-math
-  decisions. Do not apply a tolerance retrospectively to a mismatch.
-- For C, retain the input, flags, target and `zig translate-c` output. Apply the same
-  Zig pipeline and rejection rules. State the C translation boundary explicitly.
-
-**90–94 · Q06.** Measure a cold build, a warm build, a body-only change and a contract
-change under [build budgets](docs/build-budgets.md). Use the existing
-[cache](docs/build-cache.md). Include toolchain, options, imports, generated inputs
-and relevant premise identities in reuse decisions. Invalidate affected dependents
-on a changed contract. Compare cached results with a clean replay before expanding
-reuse across worktrees. Record time, peak memory and the costly theorem or module.
-
-### Claims and real programs
-
-**95–98 · I06/I07 and V03 follow-ups.** Extend [claims.py](scripts/claims.py) and
-[proof receipts](tests/roadmap/proof-receipts/) from checked theorem types. For a
-relational result identify both computations and the exact observation. Include
-premise IDs and dependencies, outstanding trusted rewrites, profile and toolchain,
-source/AIR/Lean identities and any linked executable. Diff assumptions in review.
-Reject a mismatched theorem, changed bound, missing premise or stale artifact.
-Replay from the declared inputs in a clean checkout. Preserve the TRU-05 limits.
-
-**99–100 · Proposed applications.** Select one real client of an existing generic
-contract. Progress from memory, math and sorting to lists, maps, queues and
-allocators, then synchronization, IO, parsers and complete applications. Verify
-the real translated implementations. For each client show successful construction,
-normal use, failure cleanup and a public contract violation caught by a mutant.
-Report the exact entry point, supported targets and external effects. A proved
-component alone establishes no whole-application guarantee.
-
 ### Checks and handoff
 
-For the first Lists change, a targeted build from the repository root looks like
-this. Extend the targets to the actual importers. Follow [build budgets](docs/build-budgets.md)
-for admission and the [workflow](CLAUDE.md#workflow) for fixture and full-build rules.
-
-```sh
-run_dir=$(mktemp -d) || exit 1
-python3 scripts/build-guard.py --cwd "$PWD" --profile runtime --phase proof \
-  --cache warm --timeout 900 --rss-mib 8192 --input lean-toolchain \
-  --input Proofs/Lists/Append.lean --tool lean \
-  --report "$run_dir/build.json" --log "$run_dir/build.log" \
-  -- lake build Proofs.Lists.GrowthCases Proofs.Lists.Append \
-     Proofs.Lists.Container Proofs.Lists.Policy
-```
-
-- Guard every Lean invocation, including fixture scripts. Use `scripts/full-build.sh`
-  before checks that elaborate via `lake env lean`. Regenerate through the repository
-  workflow. Keep [whole-tree outputs](docs/ci.md#whole-tree-generated-files) out of PRs.
-- Run the relevant unit tests and fixtures, review and simplify the full diff, then
-  follow the current merge gate in [CLAUDE.md](CLAUDE.md#workflow), including
-  `scripts/preflight.sh --no-translator`. Record failures even if later steps pass.
-  For register changes edit the source ID, run `python3 scripts/register.py generate`
-  and `python3 scripts/register.py check`. Only full acceptance changes status.
-- In the branch handoff record base and tested head, property and scope, instances
-  gained or lost, unchanged assumptions or approved deltas, positive and negative
-  results, exact commands and logs, blockers and the next check. Clearly separate
-  local results, ready heads and changes confirmed on main.
+- Guard every Lean invocation, fixture scripts included ([build budgets](docs/build-budgets.md)). Use
+  `scripts/full-build.sh` before checks that elaborate through `lake env lean`. Keep
+  [whole-tree outputs](docs/ci.md#whole-tree-generated-files) out of PRs.
+- Run the affected unit tests and fixtures, `/review` and `/simple` over the whole diff, then the current merge gate
+  in [CLAUDE.md](CLAUDE.md#workflow). For register changes edit the source file and run
+  `python3 scripts/register.py generate` and `check`. Only full acceptance changes a status.
+- In the handoff record the base and tested head, the property and its scope, unchanged assumptions or approved
+  changes, positive and negative results with commands and logs, blockers and the next check. Separate local
+  results, ready heads and what is on main. Update [Open work](#open-work).
 
 ## Requirement register
 

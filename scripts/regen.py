@@ -468,7 +468,7 @@ STEPS = [
      simple([PY, '-B', 'scripts/premises.py', 'check'], [PY, '-B', 'scripts/premises.py', 'write'])),
     ('register', 'pr', ['ROADMAP.md and remaining-acceptance.md (marked regions)'],
      simple([PY, 'scripts/register.py', 'check'], [PY, 'scripts/register.py', 'generate'])),
-    ('engine-ledger', 'pr', ['docs/engine-ledger.md', 'ROADMAP.md (the engine-ledger row count)'],
+    ('engine-ledger', 'pr', ['docs/engine-ledger.md', 'ROADMAP.md (the engine-ledger row count and open rows)'],
      simple([PY, '-B', 'scripts/engine-ledger.py', 'check'], [PY, '-B', 'scripts/engine-ledger.py', 'generate'])),
     ('target-matrix', 'pr', ['docs/target-matrix.md (marked tables)'],
      simple([PY, '-B', 'scripts/target-matrix.py', 'check', '--page-only'], [PY, '-B', 'scripts/target-matrix.py', 'render'])),
