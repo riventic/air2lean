@@ -190,10 +190,19 @@ def Reserves (cr : Nat → (ThreadId → γ) → Nat) (t : ThreadId) (tgt : Tgt)
     cr (m.threads.size + 1) (upd G m.threads.size g₀) ≤ cr m.threads.size G + k ∧
     ∀ u < m.threads.size, P.Due G u → P.Due (upd G m.threads.size g₀) u
 
+/-- Thread `t`, resumed at the futex wait `op` with the memory `m`, falls asleep: `m'` is the memory
+after it. -/
+def Sleeps (t : ThreadId) (op : SyncOp Tgt) (m m' : Mem) : Prop :=
+  match op with
+  | .wait p e sh => ((Thread.futexWait p e sh).run { m with current := t }).run = some (.ok (true, m'))
+  | .unfairWait p => ((Thread.unfairWait p).run { m with current := t }).run = some (.ok (true, m'))
+  | _ => False
+
 /-- What a stop of thread `t` at `op` with the ghost value `g` owes while it waits there, whatever
 the other threads do. A due thread can go on: it waits at a join only of an ended thread and it
-does not sleep. While a thread sleeps at a futex, some thread is due. `k`: the reservation at a
-spawn. -/
+does not sleep. A turn in which a thread falls asleep at a futex pays nothing, so some thread is due
+then; a thread that sleeps takes no turn, so nobody need be due for it later. `k`: the reservation
+at a spawn. -/
 def StopOk (cr : Nat → (ThreadId → γ) → Nat) (t : ThreadId) (op : SyncOp Tgt) (g : γ) (k : Nat) :
     Prop :=
   ¬ P.fin g ∧ match op with
@@ -202,8 +211,10 @@ def StopOk (cr : Nat → (ThreadId → γ) → Nat) (t : ThreadId) (op : SyncOp 
         P.inv G m → m.isGated u = true → ¬ P.Due G u
     | .gate => ∀ G m, G t = g → P.inv G m → m.isGated t = true → ¬ P.Due G t
     | .join tid => ∀ G m, G t = g → P.inv G m → P.Due G t → P.fin (G tid)
-    | .wait .. | .unfairWait _ => ∀ G m, G t = g → P.inv G m →
-        m.waiters.any (·.1 == t) = true → ¬ P.Due G t ∧ ∃ u < m.threads.size, P.Due G u
+    | .wait .. | .unfairWait _ =>
+        (∀ G m, G t = g → P.inv G m → m.waiters.any (·.1 == t) = true → ¬ P.Due G t) ∧
+        ∀ G m m', G t = g → P.inv G m → P.inv G m' → Sleeps t op m m' →
+          m'.waiters.any (·.1 == t) = true → ∃ u < m'.threads.size, P.Due G u
     | _ => True
 
 /-- A turn of thread `t` may stay unpaid: `t` was not due, no due thread stops being due, and some
@@ -256,6 +267,14 @@ theorem ErrOk.illegal (hs : P.strict = false) : P.ErrOk .illegal := .inl ⟨hs, 
 variable {P} in
 theorem Charged.of_none {t : ThreadId} {op : SyncOp Tgt} {N : Nat} {G : ThreadId → γ} {g : γ}
     (h : P.cost = none) : P.Charged t op N G g := fun _ hc => by rw [h] at hc; cases hc
+
+variable {P} in
+/-- **A stop without a turn cost is a charged one**: the premise of a rule for a protocol with
+`cost = none` gives the premise of its general form (`WP.syncC`, `WP.pickC_charged`, …). -/
+theorem Charged.free {t : ThreadId} {op : SyncOp Tgt} {N n : Nat} {G : ThreadId → γ} {I : γ → Prop}
+    {R : Nat → γ → Prop} (hcost : P.cost = none) (h : ∀ k, n = k + 1 → ∃ g, I g ∧ R k g) :
+    ∀ k, n = k + 1 → ∃ g, I g ∧ P.Charged t op N G g ∧ R k g :=
+  fun k hk => let ⟨g, hi, hr⟩ := h k hk; ⟨g, hi, .of_none hcost, hr⟩
 
 theorem Step.mono {t : ThreadId} {op : SyncOp Tgt} {G : ThreadId → γ} {m : Mem}
     {K K' : op.Resp → (ThreadId → γ) → Mem → Prop} (h : ∀ r G m, K r G m → K' r G m)
@@ -434,7 +453,7 @@ theorem sync {op : SyncOp Tgt} {Q : op.Resp → (ThreadId → γ) → Mem → Na
       t < m₁.threads.size → P.Step t op G₁ m₁ fun r G₂ m₂ => Q r G₂ m₂ k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (ConcM.sync op) Q G m n :=
-  syncC fun k hk => let ⟨g, hi, hs⟩ := h k hk; ⟨g, hi, Charged.of_none hcost, hs⟩
+  syncC (Charged.free hcost h)
 
 /-- A loop (`Zig.loop`) with the invariant `inv` on the locals, the ghost values, the memory
 and the depth. Each repeat passes a sync op (the depth gets smaller) or makes the measure `meas`
@@ -895,7 +914,7 @@ def TurnPost {α β : Type} (K : ThreadId → Unit → (ThreadId → γ) → Mem
         (p.op = .spawnGated tgt ∧ ∃ k₀, nk = .paused ⟨fuel, .gate, k₀⟩)) ∧ P.init tgt (G₂ (s.kids.size + 1))) ∧
     ((ov = none ∧ ∃ p' g, ts = .paused p' ∧ P.inv (upd G₂ t g) s'.mem ∧ P.PausedOk t Q g p' ∧
        ((P.Charged t p'.op s'.mem.threads.size G₂ g ∧ p'.depth + 1 = p.depth) ∨
-        (p' = p ∧ g = G₂ t ∧ s'.kids = s.kids ∧ p.op.sleeps = true ∧
+        (p' = p ∧ g = G₂ t ∧ s'.kids = s.kids ∧ Sleeps t p.op s.mem s'.mem ∧
           s'.mem.waiters.any (·.1 == t) = true))) ∨
      (∃ b d, ts = .done ∧ ov = some b ∧ Q b G₂ s'.mem d))
 
@@ -1015,7 +1034,7 @@ theorem turn_ok {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.s
           obtain ⟨rfl, rfl, rfl⟩ := h
           refine ⟨G, fun _ _ => rfl, rfl, by rw [hth, hsz], .inl ⟨rfl, rfl⟩,
             .inl ⟨rfl, _, G t, rfl, by rw [upd_same]; exact hK.1, hp,
-              .inr ⟨rfl, rfl, rfl, rfl, futexWait_sleeps hw⟩⟩⟩
+              .inr ⟨rfl, rfl, rfl, hw, futexWait_sleeps hw⟩⟩⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h hK
         exact settle_turnPost h hK hsz rfl rfl hth
@@ -1039,7 +1058,7 @@ theorem turn_ok {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.s
           obtain ⟨rfl, rfl, rfl⟩ := h
           refine ⟨G, fun _ _ => rfl, rfl, by rw [hth, hsz], .inl ⟨rfl, rfl⟩,
             .inl ⟨rfl, _, G t, rfl, by rw [upd_same]; exact hK.1, hp,
-              .inr ⟨rfl, rfl, rfl, rfl, unfairWait_sleeps hw⟩⟩⟩
+              .inr ⟨rfl, rfl, rfl, hw, unfairWait_sleeps hw⟩⟩⟩
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h hK
         exact settle_turnPost h hK hsz rfl rfl hth

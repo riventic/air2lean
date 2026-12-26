@@ -1,4 +1,4 @@
-import ZigLean.Conc.Logic
+import ZigLean.Conc.Lemmas
 import ZigLean.Sep.Fsym.AutoAttr
 
 /-!
@@ -28,26 +28,41 @@ variable {Tgt γ : Type} {P : Conc.Proto Tgt γ} {t : ThreadId}
   {G : ThreadId → γ} {m : Mem} {n : Nat}
 
 /-- Safety rule: establish the invariant at the hint, then prove the continuation from every
-interference state satisfying it. This makes no claim that the continuation will run. -/
+interference state satisfying it. In a protocol that counts turns the stop is charged
+(`Proto.Charged`); without a turn cost this makes no claim that the continuation will run. -/
+@[fsym] theorem spinLoopHint_charged {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (Conc.upd G t g) m ∧
+      P.Charged t .yield m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k) :
+    P.WP t (Zig.spinLoopHint : ConcM Tgt Unit) Q G m n :=
+  yield_charged h
+
+/-- `spinLoopHint_charged` in the body monad (`spinLoopHintC`, as generated code calls it): a stop
+of `fsym`'s `WP` walk, as `WP.joinC`. -/
+@[fsym] theorem spinLoopHintC_charged {σ : Type} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (Conc.upd G t g) m ∧
+      P.Charged t .yield m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k) :
+    P.WP t ((Zig.spinLoopHintC : CM Tgt σ Unit).run s) Q G m n :=
+  yieldC_charged h
+
+/-- `spinLoopHint_charged` without a turn cost. -/
 @[fsym] theorem spinLoopHint {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (Conc.upd G t g) m ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (Zig.spinLoopHint : ConcM Tgt Unit) Q G m n :=
-  sync (fun k hk => let ⟨g, hi, hc⟩ := h k hk; ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩)
-    hcost
+  spinLoopHint_charged (Charged.free hcost h)
 
-/-- `spinLoopHint` in the body monad (`spinLoopHintC`, as generated code calls it): a stop of
-`fsym`'s `WP` walk, as `WP.joinC`. -/
+/-- `spinLoopHintC_charged` without a turn cost. -/
 @[fsym] theorem spinLoopHintC {σ : Type} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (Conc.upd G t g) m ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.spinLoopHintC : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t (Zig.spinLoopHint >>= fun a => pure (a, s)) Q G m n
-  exact bind (spinLoopHint (fun k hk => let ⟨g, hi, hc⟩ := h k hk
-    ⟨g, hi, fun G₁ m₁ hg hi₁ => pure' (hc G₁ m₁ hg hi₁)⟩) hcost)
+    P.WP t ((Zig.spinLoopHintC : CM Tgt σ Unit).run s) Q G m n :=
+  spinLoopHintC_charged (Charged.free hcost h)
 
 end Conc.Proto.WP
 end Zig
