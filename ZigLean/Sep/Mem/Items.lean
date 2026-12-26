@@ -1,4 +1,5 @@
 import ZigLean.Sep.Alloc.Region
+import ZigLean.Sep.Mem.Typed
 
 /-!
 # Items of a partly written region (`docs/sep-full-state.md`)
@@ -68,7 +69,54 @@ theorem decode_itemBytes_write [LawfulEnc T] {v : T} {o : Nat} (ho : o = Enc.siz
   rw [hw] at e
   rw [itemBytes, e]; exact LawfulEnc.decode_encode v
 
+/-! ### A region filled in order
+
+`FirstItems f bs n`: the first `n` items of `bs` are `f 0 … f (n - 1)`. It is the invariant of a loop that
+fills an `undefined` array by index, also when an item is computed from earlier ones (`f` is then the
+recurrence): the empty region has it, the store of item `n` extends it, an item is read by its index, and
+a region filled to its end is a `[n]T`. -/
+
+/-- The first `n` items of `bs` are `f 0 … f (n - 1)`. A structure: `fsym` keeps the fact folded. -/
+structure FirstItems {T : Type} [Enc T] (f : Nat → T) (bs : Array Byte) (n : Nat) : Prop where
+  item : ∀ i, i < n → Enc.decode (itemBytes T bs i) = pure (f i)
+
+variable {f : Nat → T} {n : Nat}
+
+@[fsym] theorem FirstItems.zero (h0 : n = 0) : FirstItems f bs n :=
+  ⟨fun _ h => absurd (h0 ▸ h) (Nat.not_lt_zero _)⟩
+
+@[fsym] theorem FirstItems.hasItem (h : FirstItems f bs n) (hi : i < n) : HasItem T bs i := .of_decode (h.item i hi)
+
+theorem FirstItems.itemAt_eq [Inhabited T] (h : FirstItems f bs n) (hi : i < n) : itemAt T bs i = f i :=
+  itemAt_of_decode (h.item i hi)
+
+/-- The store of the next item. -/
+@[fsym] theorem FirstItems.store [LawfulEnc T] {v : T} {o k : Nat} (h : FirstItems f bs n)
+    (hk : k = n + 1) (ho : o = Enc.size T * n) (hfit : o + Enc.size T ≤ bs.size) (hv : v = f n) :
+    FirstItems f (writeBytes bs o (Enc.encode v)) k := by
+  subst hk hv
+  refine ⟨fun i hi => ?_⟩
+  rcases Nat.lt_succ_iff_lt_or_eq.mp hi with hi | rfl
+  · have hm : Enc.size T * i + Enc.size T ≤ Enc.size T * n := Nat.mul_succ _ _ ▸ Nat.mul_le_mul_left _ hi
+    have hs := LawfulEnc.size_encode (f n)
+    exact (congrArg _ (itemBytes_write_other (cs := Enc.encode (f n)) (by omega) (by omega) (by omega))).trans (h.item i hi)
+  · exact decode_itemBytes_write ho hfit
+
+/-- A region filled to its end decodes to an array value. -/
+theorem FirstItems.decode (h : FirstItems f bs n) :
+    (Enc.decode bs : Result (Vector T n)) = pure (Vector.ofFn fun i => f i) :=
+  vector_decode_iff.mpr fun i hi => by
+    simpa [itemBytes, Nat.mul_comm] using h.item i hi
+
 end Items
+
+/-- **A region filled to its end is an array value** (`FirstItems`). -/
+theorem EUpd.region_firstItems {T : Type} [Enc T] {f : Nat → T} {n : Nat} {p : Ptr} {A S a : Nat}
+    {K : BlockKind} {bs : Array Byte} {v : Vector T n} (h : FirstItems f bs n) (hs : bs.size = Enc.size T * n)
+    (hv : v = Vector.ofFn fun i => f i) :
+    EUpd (up (regionIn p A S K a bs)) (up (pts p a v)) :=
+  EUpd.of_imp fun _ hr => up_pts_of_region (hs.trans (Nat.mul_comm ..)) (hv ▸ h.decode)
+    ⟨⟨A, S, K, hr.1.1, hr.1.2.1, hr.1.2.2⟩, hr.2⟩
 
 namespace FTotalTriple
 
@@ -94,6 +142,16 @@ pure lemma about two items read finds the other one by). The index is a `usize` 
     FTotalTriple (up (regionIn p A S K a bs)) (Zig.load T al (p.elem (Enc.size T) i))
       (fun r => ⟪r = itemAt T bs i.toNat ∧ HasItem T bs i.toNat⟫ ⋆ up (regionIn p A S K a bs)) :=
   regionLoadItemOf hit hpos ho hal halo
+
+/-- **Load of an item of a region filled in order** (`FirstItems`): the item by its index. -/
+@[fsym] theorem regionLoadFirst {T : Type} [Enc T] {f : Nat → T} {n : Nat} {i : BitVec 64} {al : Nat}
+    (h : FirstItems f bs n) (hi : i.toNat < n) (hpos : 0 < Enc.size T)
+    (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a) (halo : al ∣ Enc.size T * i.toNat) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.load T al (p.elem (Enc.size T) i))
+      (fun r => ⟪r = f i.toNat⟫ ⋆ up (regionIn p A S K a bs)) := by
+  have : Inhabited T := ⟨f 0⟩
+  exact (regionLoadItem (h.hasItem hi) hpos ho hal halo).post fun _ _ hr =>
+    have hr := sep_lift.mp hr; sep_lift.mpr ⟨hr.1.1.trans (h.itemAt_eq hi), hr.2⟩
 
 /-- `regionLoadItemOf` at item `0`, through the region's own pointer (the form `fsym_norm` gives
 `p.elem _ 0`). -/
@@ -145,6 +203,24 @@ region stays whole (`regionStoreOf` is the store of a whole item). The index is 
     FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elem sz i) v)
       (fun _ => up (regionIn p A S K a (writeBytes bs (sz * i.toNat) (Enc.encode v)))) :=
   regionStoreFirstOf v hpos ho hal halo
+
+/-- **A value stored over all of a block's bytes**: the typed value, whose parts the field and item rules then
+read and write (a local array assigned whole). For a caller, `fsym [FTotalTriple.store_value]`: by default a
+stored value stays bytes, which `fsym` folds only for a load of the value's own type. -/
+theorem store_value {T : Type} [Enc T] [LawfulEnc T] {al : Nat} (v : T) (hs : bs.size = Enc.size T)
+    (hpos : 0 < Enc.size T) (hK : K ≠ .constGlobal) (hA : (A + p.off.toNat) % al = 0) :
+    FTotalTriple (up (bytesAt p A S K bs)) (Zig.store al p v) (fun _ => up (pts p al v)) := by
+  have hv := LawfulEnc.size_encode v
+  have hw : (writeBytes bs 0 (Enc.encode v)).size = Enc.size T := by
+    rw [writeBytes_size _ _ _ (by omega), hs]
+  have hd : Enc.decode (writeBytes bs 0 (Enc.encode v)) = pure v := by
+    have e := extract_writeBytes bs 0 (Enc.encode v) (by omega)
+    rw [Nat.zero_add, hv, ← hw, Array.extract_size] at e
+    rw [e]; exact LawfulEnc.decode_encode v
+  have t := FTotalTriple.region_storeAt (q := p) (a := al) (b := al) (o := 0) (bs := bs) v hpos (Nat.dvd_refl _)
+    (Nat.dvd_zero _) (by omega)
+  simp only [Int.natCast_zero, Ptr.add_zero] at t
+  exact (t.post fun _ _ h => up_pts_of_region hw hd h).pre fun _ h => ⟨⟨A, S, K, hA, hK, h.1⟩, h.2⟩
 
 end FTotalTriple
 

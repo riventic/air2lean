@@ -195,11 +195,8 @@ theorem fact_match (r : Ex × Nat) (hm : match r.1 with | .at n => n < 3 | _ => 
     EUpd emp ⟪match r.1 with | .at n => n < 4 | _ => r.2 < 1⟫ := by
   fsym_entail
 
-opaque Tok : Nat → FAssn
-opaque Big : Nat → FAssn
-
 /-- The caller's update applies in each case with its own atoms. -/
-theorem upd_cases (hu : ∀ n, EUpd (Tok n) (Big n)) (c : MemM (Ex × Nat))
+theorem upd_cases {Tok Big : Nat → FAssn} (hu : ∀ n, EUpd (Tok n) (Big n)) (c : MemM (Ex × Nat))
     (h : FTotalTriple emp c fun r => match r.1 with
       | .at n => ⟪n = r.2⟫ ⋆ Tok n
       | _ => Tok r.2) :

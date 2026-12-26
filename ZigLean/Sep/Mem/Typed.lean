@@ -1,3 +1,4 @@
+import ZigLean.ByteViews
 import ZigLean.Sep.Core.Const
 import ZigLean.Sep.Fsym.AutoRules
 import ZigLean.Sep.Fsym.AutoThread
@@ -235,6 +236,59 @@ theorem FTotalTriple.field_store0 [LawfulEnc U] {s s' : T} (w : U) (hn : 0 < Enc
     FTotalTriple (up (pts q a s)) (Zig.store b q w) (fun _ => up (pts q a s')) := by
   have t := FTotalTriple.field_storeAt (T := T) (q := q) (o := 0) w hn hb (Nat.dvd_zero b) (by omega) hw
   simpa only [Int.natCast_zero, Ptr.add_zero] using t
+
+/-! ### Items of an array value at a computed index
+
+`fsym` derives the view of an item only at a literal byte (`EncField.vectorItem`). At an index that a loop
+computes the item is read and written by these two rules, tried after the field rules below. -/
+
+/-- **Item `i` of an array** (`[n]T`, any item type, any encoding of it): its bytes are those of
+item `i` (`i * Enc.size α` on), and bytes written there that decode to `x` make the array
+`v.set i x`. -/
+theorem EncField.vectorElem {α : Type} [Enc α] {n i : Nat} (hi : i < n) :
+    EncField (Vector α n) α (i * Enc.size α) (fun v => v[i]) (fun v x => v.set i x) where
+  fit := by
+    show i * Enc.size α + Enc.size α ≤ n * Enc.size α
+    rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hi
+  get_dec _ hd := vector_decode_iff.mp hd i hi
+  set_dec {bs cs s v} hs hd hc hv := by
+    have hs : bs.size = n * Enc.size α := hs
+    have hle : ∀ j, j < n → j * Enc.size α + Enc.size α ≤ bs.size := fun j hj => by
+      rw [hs, ← Nat.succ_mul]; exact Nat.mul_le_mul_right _ hj
+    have hfit : i * Enc.size α + cs.size ≤ bs.size := hc ▸ hle i hi
+    refine vector_decode_iff.mpr fun j hj => ?_
+    by_cases hij : i = j
+    · subst hij
+      have e := extract_writeBytes bs (i * Enc.size α) cs hfit
+      rw [hc] at e
+      rw [e, hv, Vector.getElem_set_self]
+    · have hd' : i * Enc.size α + cs.size ≤ j * Enc.size α ∨
+          j * Enc.size α + Enc.size α ≤ i * Enc.size α := by
+        rw [hc]
+        rcases Nat.lt_or_gt_of_ne hij with h | h
+        · left; rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ h
+        · right; rw [← Nat.succ_mul]; exact Nat.mul_le_mul_right _ h
+      rw [extract_writeBytes_disjoint bs _ cs _ _ hfit (hle j hj) hd',
+        vector_decode_iff.mp hd j hj, Vector.getElem_set_ne _ _ hij]
+
+/-- **Load of item `i`** of an owned `[n]T` value. -/
+@[fsym] theorem FTotalTriple.vector_loadElem {n : Nat} {i : BitVec 64} {v : Vector U n}
+    (hi : i.toNat < n) (hn : 0 < Enc.size U) (hb : b ∣ a) (ho : b ∣ Enc.size U * i.toNat) :
+    FTotalTriple (up (pts q a v)) (Zig.load U b (q.elem (Enc.size U) i))
+      (fun x => ⟪x = v[i.toNat]⟫ ⋆ up (pts q a v)) := by
+  have hf := EncField.vectorElem (α := U) hi
+  rw [Nat.mul_comm] at hf
+  exact FTotalTriple.field_loadAt (o := Enc.size U * i.toNat) hn hb ho hf.fit fun _ hs hd => hf.get_dec hs hd
+
+/-- **Store of item `i`** of an owned `[n]T` value. -/
+@[fsym] theorem FTotalTriple.vector_storeElem [LawfulEnc U] {n : Nat} {i : BitVec 64} {v : Vector U n} (w : U)
+    (hi : i.toNat < n) (hn : 0 < Enc.size U) (hb : b ∣ a) (ho : b ∣ Enc.size U * i.toNat) :
+    FTotalTriple (up (pts q a v)) (Zig.store b (q.elem (Enc.size U) i) w)
+      (fun _ => up (pts q a (v.set i.toNat w))) := by
+  have hf := EncField.vectorElem (α := U) hi
+  rw [Nat.mul_comm] at hf
+  exact FTotalTriple.field_storeAt (o := Enc.size U * i.toNat) w hn hb ho hf.fit fun _ hs hd =>
+    hf.set_dec hs hd (LawfulEnc.size_encode w) (LawfulEnc.decode_encode w)
 
 /-! ### Fields by `EncField` (`@[fsym]`)
 

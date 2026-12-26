@@ -1,5 +1,6 @@
 import ZigLean.VecMem
 import ZigLean.ReprCast
+import ZigLean.BitCast
 
 /-!
 # Zig ≤0.16 `@bitCast` with a vector side (proof-only, L09)
@@ -12,6 +13,7 @@ is that integer, for every lane width, whole-byte or not (the LLVM backend's `bi
 (`Air2Lean/Check.lean`'s `vectorLaneCast?`), not through these lemmas.
 
 * `reprCast_vec_int`: vector → integer is `Vec.packBits`.
+* `reprCast_array_int`: array → integer, both without padding, is Zig 0.17's `BitCast.ofLanes`.
 * `reprCast_int_vec`: integer → vector splits the integer into lanes (`laneOf`).
 * `reprCast_int_vec_int`: the round trip integer → vector → integer is the identity.
 -/
@@ -74,5 +76,12 @@ theorem reprCast_int_vec_int {n w : Nat} (x : BitVec (n * w)) :
     apply List.ext_getElem <;> simp
   rw [hl]
   exact packLanes_range_laneOf w n x.toNat x.isLt
+
+/-- **Array → integer** where neither has padding: the integer that Zig 0.17's `@bitCast` gives. A proof
+about the 0.17 translation then holds for the ≤0.16 one. -/
+theorem reprCast_array_int (k n : Nat) (hsize : intSize (8 * k) = k) (hint : intSize (n * (8 * k)) = n * k)
+    (v : Vector (BitVec (8 * k)) n) : reprCast (BitVec (n * (8 * k))) v = pure (BitCast.ofLanes v) :=
+  have := lawfulEnc_bitVec (n * (8 * k))
+  reprCast_of_encode_eq (BitCast.encode_ofLanes_eq_encode_array k n hsize hint v)
 
 end Zig

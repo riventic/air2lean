@@ -10,7 +10,7 @@ repository would not share its contract paths with the receipt), so the receipt,
 sources and hashes stay real.
 
 Asserted: the declared theorem binds directly and reaches a functional level, while a wrapper
-or unrelated theorem, a sampled differential run alone, and any missing/legacy export
+or unrelated theorem, a sampled differential run alone, and any missing export
 evidence under --require-export-evidence never count as fully functionally verified.
 
 The I07 provenance fixture (provenance-project.json, assurance/provenance) is covered on one root
@@ -91,7 +91,7 @@ def sampled_summary(work):
 
 
 def exported_manifest(work, attempt):
-    """A real I07 manifest over the committed legacy basic example, chained to the receipt."""
+    """A real I07 manifest over the committed basic example, chained to the receipt."""
     path = work / 'export-manifest.json'
     run = subprocess.run([sys.executable, str(VERIFIER), 'manifest', str(path), '--example', 'basic',
                           '--zig-version', '0.15.2', '--air-dir', 'tests/golden/basic/air',
@@ -233,10 +233,9 @@ def main(argv):
 
         manifest = exported_manifest(work, attempt)
         row = coverage(export_manifest=manifest, repo_root=ROOT, **evidence)
-        check(row['stages']['exported']['status'] == 'passed', 'real legacy export manifest binds the exported AIR/source')
-        check(row['stages']['analyzed']['status'] == 'failed' and 'legacy AIR' in row['stages']['analyzed']['reason'],
-              'legacy AIR is not analyzed evidence: ' + row['stages']['analyzed']['reason'])
-        not_functional(row, 'failed analyzed evidence')
+        stages = row['stages']
+        check(stages['exported']['status'] == stages['analyzed']['status'] == 'passed',
+              'the real export manifest binds the analyzed AIR and source: ' + stages['analyzed']['reason'])
         row = coverage(require_export=True, **evidence)
         check(row['level'] == 'proved_scoped', 'no export manifest under --require-export-evidence is not functional')
         analyzed_idle_loop(work)
