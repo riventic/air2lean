@@ -164,7 +164,7 @@ theorem setter_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp :
 
 /-- **The task with its `threadlocal` instances**, which are in its part while it runs
 (`FLock.Fits.wp_withTls`). -/
-theorem task_wp {u : ThreadId} (hu : 0 < u) (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res}
+theorem task_wp {u : ThreadId} (G : ThreadId → Gh) (m : Mem) (d : Nat) {rp : Res}
     (hp : plain rp) (hi : (K.P io).inv (upd G u (gO rp { ph := .st })) m) (hc : m.current = u) :
     (K.P io).WP u (ConcM.withTls K.tls ((fun _ => ()) <$> K.setter sPtr io)) ((K.P io).QKid u)
       G m d :=
@@ -192,7 +192,7 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P io).init tgt g) (u : ThreadI
     · exact ⟨‹_›, Option.some.inj hp⟩
     · cases hp
   rw [K.dispatch_eq tgt _ ha]
-  exact K.task_wp v hE hu G _ d hpP
+  exact K.task_wp v hE G _ d hpP
     (by rw [show gO rp { ph := .st } = G u from hgu.symm, upd_same]
         exact fitsL.inv_cur u hi (by rw [hgu]; nofun)) rfl
 
