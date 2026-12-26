@@ -45504,24 +45504,24 @@ instance targets : SpawnTargets Atomics.Tgt := .ofTask .available
 theorem spawn_policy : SpawnTargets.policy Atomics.Tgt = .available := rfl
 
 theorem target_mpWriter (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.mpWriter" [(Value.ptr c0)] = some ((.mpWriter c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.mpWriter" [(Value.ptr c0)] = some ((.mpWriter c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_mpWriterRelaxed (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.mpWriterRelaxed" [(Value.ptr c0)] = some ((.mpWriterRelaxed c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.mpWriterRelaxed" [(Value.ptr c0)] = some ((.mpWriterRelaxed c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_sb (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.sb" [(Value.ptr c0)] = some ((.sb c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.sb" [(Value.ptr c0)] = some ((.sb c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_push (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.push" [(Value.ptr c0)] = some ((.push c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.push" [(Value.ptr c0)] = some ((.push c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_ww (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.ww" [(Value.ptr c0)] = some ((.ww c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.ww" [(Value.ptr c0)] = some ((.ww c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 /-- The certified concurrent functions, by fully qualified name. -/
 def concTable : Table := [

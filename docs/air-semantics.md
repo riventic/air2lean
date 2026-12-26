@@ -631,11 +631,21 @@ is the scheduler's part, outside the function's meaning.
   and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
   `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
   opaque values (`Value.handle`) without bytes: a load or store of one is stuck.
+* **The law of the rows** (`Air2Lean/SemSync.lean`). `RowCall` lists the operations of the rows on the values of
+  the generated code; `RowCall.run` is the call that the translator emits, in `Zig.CM Tgt σ` with any locals
+  `σ`. One theorem, `RowCall.run_eq`, says for every row, argument and `σ` that the call is a lifted tree
+  (`RowCall.tree`): it neither reads nor writes the locals. So the interpreter's step (`σ` its frame) and the
+  generated one (`σ` its locals) are the same tree, and a certificate step rewrites both to it
+  (`Cert.futexWaitC_tree` and one such instance per operation) without unfolding the operation: a recursion over the
+  tasks of a group needs no invariant. A new row adds a constructor, its call and an instance. A futex wait has one more fact: the word's bits are those of the
+  interpreter's value, an integer or an enum of 32 bits (`Cert.futexWait_int`, `Cert.futexWait_enum`).
 * **Spawned functions** (`SpawnTargets`). A spawn holds its child as data: a target `t : Tgt` of the
   generated program. The structure ties each target to a function of the program and its captured
-  arguments (`task`), says which target a spawn of `(name, args)` makes (`target?`, with the law that
-  `task` gives the pair back), and has the spawn policy. So the child is the interpreted function, not
-  an opaque one: `Sem.dispatch` runs `task t` by the semantics. A worker without a target makes the spawn
+  arguments (`task`) and to the `Io.Group` that it is a task of (`group`, none for a thread of its own), says
+  which target a spawn of `(name, args)` in that group makes (`target?`, with the law that `task` and `group`
+  give the three back), and has the spawn policy. So the child is the interpreted function, not
+  an opaque one: `Sem.dispatch` runs `task t` by the semantics, for a task of a group between its two steps on
+  the group (`Zig.ConcM.groupTask`: it leaves the group at its end). A worker without a target makes the spawn
   stuck.
 * **Whole programs** (`Air2Lean/SemSched.lean`). A tree says which target it spawns, not what the child
   does. `program_le` states the rest once, for every program: if the semantics is below the generated
@@ -645,7 +655,7 @@ is the scheduler's part, outside the function's meaning.
   for the targets whose worker is certified. The dispatch equation names a target's function and does
   not run it, so a function that spawns itself is no circle.
 
-Three decisions fixed this design (2026-12-24):
+Four decisions fixed this design (2026-12-24, the last 2026-12-26):
 
 1. *How the interpreter names a child.* Taken: it is generic over the target type `Tgt` with the lawful
    structure `SpawnTargets`, and has its own dispatcher, which the certificate proves equal to the
@@ -657,9 +667,15 @@ Three decisions fixed this design (2026-12-24):
    spawns: a child starts with its parent's clock, so two memories that a reader cannot tell apart give
    children that a race check can (`forkWith_not`).
 3. *A task of `Io.Group.async` that the caller runs itself* is an ordinary call of `SpawnTargets.task` of the
-   same target, at the place where the generated code has its fallback (`groupAsyncStep_eq`). So the function
+   same target, at the place where the generated code has its fallback (`Cert.callValue_groupAsync`). So the function
    that a thread would run and the one that the caller runs come from one pair of name and arguments.
    Rejected: a stuck run, which leaves out every program at a CPU limit.
+4. *The group of a task is part of its target.* Before, `Sem.dispatch` ran a task of a group like a thread of its
+   own. No certificate covered a group then, but the two dispatchers differ: main starts a task with
+   `Io.Group.concurrent` and copies the group's first word with a plain read before the await. The task's
+   last step writes that word, so the generated program is `.illegal`; the old dispatcher had no race
+   (`bound.groupConcurrent.leave` in `SemArms.lean`). Rejected: a dispatcher that is told the group by the
+   certificate, which the interpreter's own program would not check.
 
 The certificate of a program with spawns has the instance `targets` (its target type, its tasks, the
 policy of `--spawn-policy`, also in the report line `Spawn policy`), `target_<fn>` (a spawn's name and
@@ -668,8 +684,12 @@ dispatcher runs the generated worker), `dispatch_le` and `whole_sound` (`program
 step is an equation of trees, so a structure whose `target?` never answers fails it: the interpreter's
 tree is then stuck and the generated one is not.
 
-Outside, with the reason in the certificate: a futex, lock, `Io.Group` or `Io.checkCancel` call (the arms exist;
-the certificate has no rule for them), `Io.async` and `Io.Future`, a spawn in a program with `threadlocal`
+The bound calls of `tests/roadmap/sync-arms` certify, one function per shape: waits on an integer, a constant and
+an enum, with and without a cancelation, wakes, tasks of a group (two, one per turn of a loop, by
+`Io.Group.concurrent`, one function both as a thread and as a task), await and cancel and `Io.checkCancel`.
+
+Outside, with the reason in the certificate: `Io.async` and `Io.Future`, a futex wait on a word that is no 32-bit
+integer or enum (a packed struct), a spawn in a program with `threadlocal`
 globals, open interfaces or a worker that reads the OS environment (its generated dispatcher is no function of
 the target alone), a worker outside the fragment, and a spawn with a captured struct (a step unfolds the
 encoding of the struct, over which the equation of its target is).
@@ -1462,12 +1482,12 @@ certificate with the first reason found:
 |---|---|
 | an instruction outside the fragment | 9 |
 | a parameter that is not an integer, float, `bool`, vector, enum, error, pointer, slice or struct of these (optionals, unions, packed structs, …) | 10 |
-| a futex, lock or `Io.Group` call, which the interpreter runs, without a certificate rule | 5 |
-| an operand outside the fragment | 4 |
+| an atomic op on a type outside the fragment (an enum) | 5 |
+| an operand outside the fragment; a store of a type outside the fragment (2 of them of a `std.Io`) | 4 each |
 | an access through a pointer outside the fragment; an operand of a vector operation outside the fragment (a constant); a load of a type outside the fragment | 3 each |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers, `bool` or structs of these (floats) | 3 |
-| a store, an atomic op, a `switch` or a result outside the fragment | 2 each |
+| a `switch` or a result outside the fragment | 2 each |
 | a call of a function outside the fragment; a return type outside the fragment; an overflow builtin on vectors; a comparison of other values; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
@@ -1798,6 +1818,8 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    obstruction of [§Locals](#locals) for the projections of `forwardReadOnlyCopies`.
 5. **Completeness of a function with a declared error set** and of its callers in `Zig.MemM`, which end in
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
-6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): certificate rules for the bound calls of `std.Io` (5 functions of `iogroup`).
+6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): atomic ops on an enum
+   (`Io.Mutex`, 4 functions of `iogroup`) and `std.Io` and `Io.Group` values in memory, which have no bytes in the
+   interpreter (the 3 others).
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

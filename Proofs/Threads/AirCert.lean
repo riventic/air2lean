@@ -42035,16 +42035,16 @@ instance targets : SpawnTargets Threads.Tgt := .ofTask .available
 theorem spawn_policy : SpawnTargets.policy Threads.Tgt = .available := rfl
 
 theorem target_writeFlag (c0 : Zig.Ptr) :
-    SpawnTargets.target? "threads.writeFlag" [(Value.ptr c0)] = some ((.writeFlag c0) : Threads.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "threads.writeFlag" [(Value.ptr c0)] = some ((.writeFlag c0) : Threads.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_bump (c0 : Zig.Ptr) :
-    SpawnTargets.target? "threads.bump" [(Value.ptr c0)] = some ((.bump c0) : Threads.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "threads.bump" [(Value.ptr c0)] = some ((.bump c0) : Threads.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_swapFlag (c0 : Zig.Ptr) :
-    SpawnTargets.target? "threads.swapFlag" [(Value.ptr c0)] = some ((.swapFlag c0) : Threads.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "threads.swapFlag" [(Value.ptr c0)] = some ((.swapFlag c0) : Threads.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 /-- The certified concurrent functions, by fully qualified name. -/
 def concTable : Table := [
