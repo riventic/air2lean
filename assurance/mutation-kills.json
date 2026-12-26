@@ -9107,6 +9107,97 @@
       },
       "block_sha256": "dea36b820ab481d20772472b9f9dbcf084558861c0a396e940c8d93b0e771285"
     },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-after-unchanged": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-bound-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-exit-one-left": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-fact-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-index-loose": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-list-unchanged": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-measure-constant": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-other-part": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-program-one-call": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-program-skips-items": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-program-stops-early": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-second-call-forgotten": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
+    "tests/roadmap/loop-tactics/items/mutants.json#items-split-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/items/check.sh"
+      },
+      "block_sha256": "490a4186feabb6bf2e07b1ad6d1edaf90449d3034f734973b0d57c2526c2b099"
+    },
     "tests/roadmap/loop-tactics/keep/mutants.json#keep-emptiness-dropped": {
       "killed_by": {
         "kind": "check",
