@@ -15,7 +15,7 @@ variable [Ext] (F : IoFutexImpl Tgt) (io : EventReuse.Io) [TlsSite]
 
 theorem next_early (hF : ((twiceCode F).P io).Gives (F.Env slots io)) {rM : Res}
     (hK : Handoff.timed .emp rM) {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    (hi : ((twiceCode F).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
+    (hc : m.current = 0) (hi : ((twiceCode F).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
     ((twiceCode F).P io).WP 0 ((twiceCode F).next sPtr io) (fun r _ _ _ => r = 6#32) G m d := by
   fsym [(twiceCode F).next_wp io hF ((twiceCode F).waitPlain_ok io hF .emp)
     (.inl ⟨rfl, rfl⟩), Ph.val]

@@ -250,6 +250,14 @@ theorem claimed_ne {m : Mem} {tid u : ThreadId} {rec : ThreadRec} (h : u ≠ tid
     (m.claimed tid rec).threads[u]? = m.threads[u]? := by
   simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne (Ne.symm h)]
 
+/-- A join call changes nobody's TLS instances. -/
+theorem tlsOf_claimed {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
+    (u : ThreadId) : (m.claimed tid rec).tlsOf u = m.tlsOf u := by
+  unfold Mem.tlsOf
+  by_cases h : u = tid
+  · subst h; rw [claimed_rec hr, hr]; rfl
+  · rw [claimed_ne h]
+
 /-- A thread that waits at a join has its target's record: unjoined, with the thread as its joiner. -/
 theorem joinTarget_some {ts : Array ThreadRec} {t x : ThreadId} (h : Thread.joinTarget ts t = some x) :
     ∃ r, ts[x]? = some r ∧ r.joiner = some t ∧ r.joined = false := by

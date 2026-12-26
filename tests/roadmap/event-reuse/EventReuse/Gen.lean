@@ -1,5 +1,5 @@
 -- air2lean-profile: {"correspondence":"model","float_semantics":"ieee","io_model":"translated","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"x86_64","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["64bit","cmov","cx8","fxsr","idivq_to_divl","macrofusion","mmx","nopl","slow_3ops_lea","slow_incdec","sse","sse2","vzeroupper","x87"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"x86_64-linux.5.10...7.2-musl","zig_version":"0.17.1"}}
--- air2lean-interfaces: {"ext":[{"field":"call0","type":"fn (?*anyopaque, *const u32, u32, Io.Timeout) error{Canceled}!void"},{"field":"call1","type":"fn (?*anyopaque, *const u32, u32) void"},{"field":"call2","type":"fn (?*anyopaque, Io.Clock) Io.Timestamp"}],"interfaces":[{"contract":"Zig.IoFutexImpl","interface":"std.Io","premise":"EXT-05","struct":"Io.VTable"}]}
+-- air2lean-interfaces: {"ext":[{"field":"call0","type":"fn (?*anyopaque, *const u32, u32, Io.Timeout) error{Canceled}!void"},{"field":"call1","type":"fn (?*anyopaque, *const u32, u32) void"},{"field":"call2","type":"fn (?*anyopaque, Io.Clock) Io.Timestamp"},{"field":"call3","type":"fn (?*anyopaque) bool"}],"interfaces":[{"contract":"Zig.IoFutexImpl","interface":"std.Io","premise":"EXT-05","struct":"Io.VTable"},{"contract":"Zig.Budget.stepPre","interface":"Solver","premise":"EXT-05","struct":"event_reuse.Solver"}]}
 import ZigLean
 
 
@@ -19,6 +19,37 @@ structure mem_Allocator where
   ptr : Zig.Ptr
   vtable : Zig.Ptr
   deriving Repr, Inhabited, DecidableEq
+
+inductive Verdict where
+  | solved
+  | expired
+  | capped
+  deriving Repr, Inhabited, DecidableEq
+
+def Verdict.toBits : Verdict → BitVec 8
+  | .solved => (0 : BitVec 8)
+  | .expired => (1 : BitVec 8)
+  | .capped => (2 : BitVec 8)
+
+def Verdict.tags : Zig.TagTree Verdict :=
+  (.node (.node .nil 0 .solved .nil) 1 .expired (.node .nil 2 .capped .nil))
+
+def Verdict.ofInt? (v : Int) : Option Verdict := Zig.TagTree.find? Verdict.tags v
+
+def Verdict.isNamed (_ : Verdict) : Bool := true
+
+instance : Zig.Packed Verdict 8 where
+  toBits := Verdict.toBits
+  ofBits b := (Verdict.ofInt? (Zig.val false b)).getD default
+  valid b := (Verdict.ofInt? (Zig.val false b)).isSome
+
+structure Solver where
+  ctx : Option (Zig.Ptr)
+  step : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Solver :=
+  Zig.Enc.record 16 8 (fun (v : Solver) => (v.ctx, v.step)) (fun t => ({ ctx := t.1, step := t.2 } : Solver)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (Zig.Ptr))) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
 inductive Io_Mutex_State where
   | unlocked
@@ -455,12 +486,15 @@ class Ext where
   call1 : Zig.Ptr → (Option (Zig.Ptr)) → (Zig.Ptr) → (BitVec 32) → Zig.ConcM Tgt (Unit)
   /-- `fn (?*anyopaque, Io.Clock) Io.Timestamp` -/
   call2 : Zig.Ptr → (Option (Zig.Ptr)) → (Io_Clock) → Zig.ConcM Tgt (Io_Timestamp)
+  /-- `fn (?*anyopaque) bool` -/
+  call3 : Zig.Ptr → (Option (Zig.Ptr)) → Zig.ConcM Tgt (Bool)
 
 /-- The closed program's environment: no function besides the program's. -/
 @[reducible] def Ext.closed : Ext where
   call0 _ _ _ _ _ := throw .illegal
   call1 _ _ _ _ := throw .illegal
   call2 _ _ _ := throw .illegal
+  call3 _ _ := throw .illegal
 
 structure Io_Clock_nowLocals where
   deriving Inhabited
@@ -1101,6 +1135,23 @@ def Io_Mutex_unlock [Ext] (p0 : Zig.Ptr) (p1 : Io) : Zig.ConcM Tgt (Unit) := do
 
 attribute [zig_run] Io_Mutex_unlock
 
+structure Io_Timestamp_withClockLocals where
+  local2 : Io_Clock_Timestamp
+  deriving Inhabited
+
+inductive Io_Timestamp_withClockExit where
+  | ret (v : Io_Clock_Timestamp)
+
+def Io_Timestamp_withClock (p0 : Io_Timestamp) (p1 : Io_Clock) : Zig.Result (Io_Clock_Timestamp) := do
+  let e ← ((do
+    let _i4 ← modify (fun s => { s with local2 := { s.local2 with raw := p0 } })
+    let _i6 ← modify (fun s => { s with local2 := { s.local2 with clock := p1 } })
+    pure (.ret (← get).local2)) : Zig.M Io_Timestamp_withClockLocals Io_Timestamp_withClockExit).run' (default : Io_Timestamp_withClockLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] Io_Timestamp_withClock
+
 structure debug_assertLocals where
   deriving Inhabited
 
@@ -1174,6 +1225,155 @@ def next [Ext] (p0 : Zig.Ptr) (p1 : Io) : Zig.ConcM Tgt (BitVec 32) := do
   | .ret v => pure v
 
 attribute [zig_run] next
+
+structure solvePausedLocals where
+  i : BitVec 32
+  deriving Inhabited
+
+inductive solvePausedExit where
+  | ret (v : Except Zig.ErrName (Verdict))
+  | br15
+  | br22
+  | br33
+  | br13
+  | br9
+  | br7
+  | rep8
+
+def solvePaused.again8 : solvePausedExit → Bool
+  | .rep8 => true
+  | _ => false
+
+def solvePaused.loop8 [Ext] (p0 : Io) (p1 : Solver) (p2 : Zig.Ptr) (p3 : Io_Timestamp) (p4 : BitVec 32) : Zig.CM Tgt solvePausedLocals solvePausedExit := do
+  Zig.callMC Zig.tick
+  match ← ((do
+    let i10 ← pure ((← get).i)
+    let i11 ← pure (Zig.lt false i10 p4)
+    if i11 then (do
+      match ← ((do
+        let i14 ← Zig.callC (Io_Clock_now Io_Clock.awake p0)
+        match ← ((do
+          let i16 ← pure ((i14).nanoseconds)
+          let i17 ← pure ((p3).nanoseconds)
+          let i18 ← pure (Zig.ge true i16 i17)
+          if i18 then (do
+            pure (.ret (.ok Verdict.expired : Except Zig.ErrName (Verdict))))
+          else (do
+            pure .br15)) : Zig.CM Tgt solvePausedLocals solvePausedExit) with
+        | .br15 => (do
+          match ← ((do
+            let i23 ← pure ((p1).step)
+            let i24 ← pure ((p1).ctx)
+            let i25 ← (Zig.callC (Zig.extCall (Ext.call3 i23 i24)))
+            if i25 then (do
+              pure (.ret (.ok Verdict.solved : Except Zig.ErrName (Verdict))))
+            else (do
+              pure .br22)) : Zig.CM Tgt solvePausedLocals solvePausedExit) with
+          | .br22 => (do
+            let i29 ← Zig.callRC (Io_Timestamp_withClock p3 Io_Clock.awake)
+            let i30 ← pure (Io_Timeout.deadline i29)
+            let i31 ← Zig.callC (Io_Event_waitTimeout p2 p0 i30)
+            let i32 ← pure (Zig.isNonErr i31)
+            match ← ((do
+              if i32 then (do
+                pure .br33)
+              else (do
+                let i36 ← Zig.callRC (Zig.unwrapErr i31)
+                if i36 == "Timeout" then (do
+                  pure .br33)
+                else (do
+                  if i36 == "Canceled" then (do
+                    pure (.ret (.error "Canceled" : Except Zig.ErrName (Verdict))))
+                  else (do
+                    throw (.site solvePausedLocals 38 .panic))))) : Zig.CM Tgt solvePausedLocals solvePausedExit) with
+            | .br33 => (do
+              pure .br13)
+            | e => pure e)
+          | e => pure e)
+        | e => pure e) : Zig.CM Tgt solvePausedLocals solvePausedExit) with
+      | .br13 => (do
+        let i43 ← pure ((← get).i)
+        let i44 ← Zig.add false i43 (1 : BitVec 32)
+        let _i45 ← modify (fun s => { s with i := i44 })
+        pure .br9)
+      | e => pure e)
+    else (do
+      pure .br7)) : Zig.CM Tgt solvePausedLocals solvePausedExit) with
+  | .br9 => (do
+    pure .rep8)
+  | e => pure e
+
+def solvePaused [Ext] (p0 : Io) (p1 : Solver) (p2 : Zig.Ptr) (p3 : Io_Timestamp) (p4 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (Verdict)) := do
+  let e ← ((do
+    let _i6 ← modify (fun s => { s with i := (0 : BitVec 32) })
+    match ← ((do
+      Zig.loop (solvePaused.loop8 p0 p1 p2 p3 p4) solvePaused.again8) : Zig.CM Tgt solvePausedLocals solvePausedExit) with
+    | .br7 => (do
+      pure (.ret (.ok Verdict.capped : Except Zig.ErrName (Verdict))))
+    | e => pure e) : Zig.CM Tgt solvePausedLocals solvePausedExit).run' (default : solvePausedLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] solvePaused.loop8 solvePaused
+
+structure solvePausedWithinLocals where
+  deriving Inhabited
+
+inductive solvePausedWithinExit where
+  | ret (v : Except Zig.ErrName (Verdict))
+
+def solvePausedWithin [Ext] (p0 : Io) (p1 : Solver) (p2 : Zig.Ptr) (p3 : Io_Duration) (p4 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (Verdict)) := do
+  let e ← ((do
+    let i5 ← Zig.callC (Io_Clock_now Io_Clock.awake p0)
+    let i6 ← Zig.callRC (Io_Timestamp_addDuration i5 p3)
+    let i7 ← Zig.callC (solvePaused p0 p1 p2 i6 p4)
+    pure (.ret i7)) : Zig.CM Tgt solvePausedWithinLocals solvePausedWithinExit).run' (default : solvePausedWithinLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] solvePausedWithin
+
+structure nextPausedLocals where
+  deriving Inhabited
+
+inductive nextPausedExit where
+  | ret (v : BitVec 32)
+  | br5
+
+def nextPaused [Ext] (p0 : Zig.Ptr) (p1 : Io) (p2 : Solver) (p3 : Io_Duration) (p4 : BitVec 32) : Zig.ConcM Tgt (BitVec 32) := do
+  let e ← ((do
+    match ← ((do
+      let i6 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
+      let i7 ← Zig.callC (solvePausedWithin p1 p2 i6 p3 p4)
+      let i8 ← pure (Zig.isNonErr i7)
+      if i8 then (do
+        let _i10 ← Zig.callRC (Zig.unwrapPayload i7)
+        pure .br5)
+      else (do
+        let _i12 ← Zig.callRC (Zig.unwrapErr i7)
+        let _i13 ← Zig.callRC (Zig.unwrapErr i7)
+        pure .br5)) : Zig.CM Tgt nextPausedLocals nextPausedExit) with
+    | .br5 => (do
+      let i15 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
+      let _i16 ← Zig.callC (Io_Event_waitUncancelable i15 p1)
+      let i17 ← Zig.callMC (Zig.ptrProject p0 (·.add 4))
+      let i18 ← pure (i17)
+      let i19 ← Zig.callC (Io_Event_isSet i18)
+      let _i20 ← Zig.callRC (debug_assert i19)
+      let i21 ← pure p0
+      let _i22 ← Zig.callC (Io_Mutex_lockUncancelable i21 p1)
+      let i23 ← Zig.callMC (Zig.ptrProject p0 (·.add 8))
+      let i24 ← Zig.load (BitVec 32) 4 i23
+      let i25 ← pure p0
+      let _i26 ← Zig.callC (Io_Mutex_unlock i25 p1)
+      pure (.ret i24))
+    | e => pure e) : Zig.CM Tgt nextPausedLocals nextPausedExit).run' (default : nextPausedLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] nextPaused
 
 structure nextTimedLocals where
   deriving Inhabited
@@ -1273,6 +1473,66 @@ def twice [Ext] (p0 : Io) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
   | _ => throw .panic
 
 attribute [zig_run] twice
+
+structure twicePausedLocals where
+  b : Zig.Ptr
+  deriving Inhabited
+
+inductive twicePausedExit where
+  | ret (v : Except Zig.ErrName (BitVec 32))
+  | br21 (v : Zig.ThreadId)
+
+def twicePaused [Ext] (p0 : Io) (p1 : Solver) (p2 : Io_Duration) (p3 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
+  let s4 ← Zig.allocStack 12 4
+  let e ← ((do
+    let i4 ← pure (← get).b
+    let _i5 ← Zig.store (α := Box) 4 i4 ({ m := ({ state := ({ raw := Io_Mutex_State.unlocked } : atomic_Value_Io_Mutex_State) } : Io_Mutex), ev := Io_Event.unset, v := (0 : BitVec 32) } : Box)
+    let i6 ← pure (i4, p0)
+    let i7 ← Zig.spawnC (Tgt.add i6)
+    match i7 with
+    | .error _ => (do
+      let i9 ← Zig.callRC (Zig.unwrapErr i7)
+      let i10 ← pure (i9)
+      let i11 ← pure ((.error i10) : Except Zig.ErrName (BitVec 32))
+      pure (.ret i11))
+    | .ok v8 => (do
+      let i13 ← Zig.callC (nextPaused i4 p0 p1 p2 p3)
+      let i14 ← Zig.callMC (Zig.ptrProject i4 (·.add 4))
+      let _i15 ← Zig.callC (Io_Event_reset i14)
+      let i16 ← Zig.callMC (Zig.ptrProject i4 (·.add 4))
+      let i17 ← pure (i16)
+      let i18 ← Zig.callC (Io_Event_isSet i17)
+      let i19 ← pure (!i18)
+      let _i20 ← Zig.callRC (debug_assert i19)
+      match ← ((do
+        let i22 ← pure (i4, p0)
+        let i23 ← Zig.spawnC (Tgt.add i22)
+        let i24 ← pure (Zig.isNonErr i23)
+        if i24 then (do
+          let i26 ← Zig.callRC (Zig.unwrapPayload i23)
+          pure (.br21 i26))
+        else (do
+          let _i28 ← Zig.callRC (Zig.unwrapErr i23)
+          let i29 ← Zig.callRC (Zig.unwrapErr i23)
+          let _i30 ← Zig.joinC v8
+          let i31 ← pure (i29)
+          let i32 ← pure ((.error i31) : Except Zig.ErrName (BitVec 32))
+          pure (.ret i32))) : Zig.CM Tgt twicePausedLocals twicePausedExit) with
+      | .br21 v21 => (do
+        let i34 ← Zig.callC (nextPaused i4 p0 p1 p2 p3)
+        let _i35 ← Zig.joinC v8
+        let _i36 ← Zig.joinC v21
+        let i37 ← Zig.mul false (10 : BitVec 32) i13
+        let i38 ← Zig.add false i37 i34
+        let i39 ← pure ((.ok i38) : Except Zig.ErrName (BitVec 32))
+        pure (.ret i39))
+      | e => pure e)) : Zig.CM Tgt twicePausedLocals twicePausedExit).run' { (default : twicePausedLocals) with b := s4 }
+  Zig.free s4
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] twicePaused
 
 structure twiceTimedLocals where
   b : Zig.Ptr

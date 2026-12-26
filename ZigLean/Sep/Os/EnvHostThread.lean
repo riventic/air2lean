@@ -26,7 +26,8 @@ the spawn (a task's capture), a lock or a join.
   to a thread, as `Holds.addEnv` does for a sequential program; `FOwned.env` reads it off a
   thread's part at the end.
 
-`readv` and `writev` have no footprint, so no concurrent program can call them (EXT-04).
+`readv` and `writev` record their accesses themselves (the footprint `recorded`, EXT-04), so their
+calls claim nothing: `ZigLean/Sep/Os/EnvIovec.lean`.
 -/
 
 namespace Zig
@@ -76,6 +77,9 @@ records one access, and the block stays. A `const` global cannot be claimed for 
 /-- The generated model call `claim … *> implementation` as the bind that the walk steps. -/
 @[fsym_norm] theorem seqRight_memM {α β : Type} (x : MemM α) (y : MemM β) :
     (x *> y) = x >>= fun _ => y := rfl
+
+/-- The generated call of a model with a `recorded` footprint is the model's own run. -/
+@[fsym_norm] theorem recorded_eq {α : Type} (x : MemM α) : External.recorded x = x := rfl
 
 namespace ThreadLocal
 
@@ -189,10 +193,10 @@ private theorem run_bind_match {β : Type} (c : MemM α) (f : α → MemM β) (m
   | some x => cases x <;> rfl
 
 /-- A run that agrees with `c`'s wherever the host is `H`. -/
-theorem of_run {f c : MemM α} (hf : ∀ m : Mem, m.host = H → f.run m = c.run m)
-    (hl : ThreadLocal (hostOwn H ⋆ R) c) : ThreadLocal (hostOwn H ⋆ R) f := by
+theorem of_run {P : FAssn} (hw : Within (hostOwn H) P) {f c : MemM α}
+    (hf : ∀ m : Mem, m.host = H → f.run m = c.run m) (hl : ThreadLocal P c) : ThreadLocal P f := by
   intro m r rF hh hp hc ho
-  have hH : m.host = H := hh.env hp
+  have hH : m.host = H := hh.env (hw r hp).choose_spec
   rw [hf m hH, hf m.noFp hH]
   exact hl m r rF hh hp hc ho
 
@@ -278,7 +282,7 @@ owned read of the bytes, then the host step. -/
     | some buf => fun m =>
       Pure.pure ((m.host.afterWrite h buf).1, m.hostStep (m.host.afterWrite h buf).2)
     | none => MonadExcept.throw .unspecified
-  refine of_run (c := Zig.loadBytes p c.toNat 1 >>= send) (fun m hH => ?_)
+  refine of_run (c := Zig.loadBytes p c.toNat 1 >>= send) (fun _ hr => ⟨_, hr⟩) (fun m hH => ?_)
     (bind (Q := fun _ => hostOwn H ⋆ R) (loadBytesOwned fun b hb r hp x h1 h2 => ?_)
       (fun m r rF hh hp hs v m₁ e => ?_) fun bytes => ?_)
   · subst hH
@@ -322,18 +326,19 @@ variable {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId} {k : EnvKe
 and not the rest holds a fragment of `k`, the memory with `k` set to `v` keeps the parts, and
 thread `t` holds `envOwn k v` too. -/
 theorem addEnv (ho : FOwned own rO m) (ht : t < m.threads.size) (v : k.Val)
-    (h0 : ∀ u p, (own u).gh.env ⟨k, p⟩ = 0) (hO : ∀ p, rO.gh.env ⟨k, p⟩ = 0) :
+    (h0 : ∀ u p, (own u).gh.env ⟨k, p⟩ = 0) (hO : ∀ p, rO.gh.env ⟨k, p⟩ = 0)
+    (hk : k.Exclusive := by trivial) :
     FOwned (upd own t ⟨(own t).heap, (own t).know, (Ghost.envAt k (.own v)).add (own t).gh⟩) rO
       (m.putEnv k v) := by
-  have hth : (m.putEnv k v).threads = m.threads := by cases k <;> rfl
+  have hth : (m.putEnv k v).threads = m.threads := by cases k <;> first | rfl | exact hk.elim
   refine ⟨?_, fun u hu => ?_, fun u hu => ?_, ?_, ?_, fun u w => ?_, ho.noCur.2⟩
   · obtain ⟨rT, hs, hh⟩ := ho.holds
     obtain ⟨rR, hR, hd, rfl⟩ := parts_pick ht hs
     rw [hth]
     refine ⟨_, parts_put (r := ⟨(own t).heap, (own t).know, (Ghost.envAt k (.own v)).add (own t).gh⟩)
       ht hR hd, ?_⟩
-    have h := (hh.addEnv k fun w => by
-      rw [Ghost.add_env, sepN_noEnv (fun j r h => by rw [h]; exact h0 j w) hs, hO w]).putEnv v
+    have h := (hh.addEnv k (fun w => by
+      rw [Ghost.add_env, sepN_noEnv (fun j r h => by rw [h]; exact h0 j w) hs, hO w]) hk).putEnv v
     rwa [← Ghost.add_assoc] at h
   · have hown : m.OwnsRes u (upd own t
         ⟨(own t).heap, (own t).know, (Ghost.envAt k (.own v)).add (own t).gh⟩ u) := by
@@ -344,8 +349,8 @@ theorem addEnv (ho : FOwned own rO m) (ht : t < m.threads.size) (v : k.Val)
     cases k <;> exact hown
   · rw [hth] at hu
     rw [upd_ne _ _ (Nat.ne_of_gt (Nat.lt_of_lt_of_le ht hu))]; exact ho.outside u hu
-  · cases k <;> exact ho.csize
-  · cases k <;> exact ho.conc
+  · cases k <;> first | exact ho.csize | exact hk.elim
+  · cases k <;> first | exact ho.conc | exact hk.elim
   · by_cases e : u = t
     · subst e; rw [upd_self]; simpa [Ghost.envAt] using ho.noCur.1 u w
     · rw [upd_ne _ _ e]; exact ho.noCur.1 u w
@@ -359,23 +364,25 @@ theorem env (ho : FOwned own rO m) (ht : t < m.threads.size) {v : k.Val} {R : FA
 /-- **`main` alone takes an environment component** at the start: with the part `r` that holds no fragment
 of `k`, it has `envOwn k v` too. -/
 theorem addEnv_main {r : Res} {P : FAssn} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
-    (hth : 0 < m.threads.size) (hp : P r) (h0 : ∀ p, r.gh.env ⟨k, p⟩ = 0) (v : k.Val) :
+    (hth : 0 < m.threads.size) (hp : P r) (h0 : ∀ p, r.gh.env ⟨k, p⟩ = 0) (v : k.Val)
+    (hk : k.Exclusive := by trivial) :
     ∃ r', FOwned (upd (fun _ => rnil) 0 r') rnil (m.putEnv k v) ∧ (envOwn k v ⋆ P) r' := by
   have h := ho.addEnv (k := k) hth v (fun u p => by
     by_cases e : u = 0
     · subst e; rw [upd_self]; exact h0 p
-    · rw [upd_ne _ _ e]; rfl) fun _ => rfl
+    · rw [upd_ne _ _ e]; rfl) (fun _ => rfl) hk
   rw [Proto.upd_upd, upd_self] at h
   exact ⟨_, h, envOwn_sep_intro hp⟩
 
 /-- **The start of `main` of a program with no globals in an environment** (`start0_facts`): the
 component `k` starts as `v`, and `main` holds it with the plain mode. -/
-theorem start0_env {σ : Placement} (v : k.Val) (hm : m = (Mem.ofGlobals σ []).putEnv k v) :
+theorem start0_env {σ : Placement} (v : k.Val) (hm : m = (Mem.ofGlobals σ []).putEnv k v)
+    (hk : k.Exclusive := by trivial) :
     ∃ r, FOwned (upd (fun _ => rnil) 0 r) rnil { m with current := 0 } ∧ (envOwn k v ⋆ plain) r ∧
       m.threads = #[{ spawner := 0, joined := true }] := by
   subst hm
-  obtain ⟨r, ho, hp⟩ := addEnv_main (k := k) (start0_plain σ) Nat.one_pos plain_intro (fun _ => rfl) v
-  exact ⟨r, by cases k <;> exact ho, hp, by cases k <;> rfl⟩
+  obtain ⟨r, ho, hp⟩ := addEnv_main (k := k) (start0_plain σ) Nat.one_pos plain_intro (fun _ => rfl) v hk
+  exact ⟨r, by cases k <;> first | exact ho | exact hk.elim, hp, by cases k <;> first | rfl | exact hk.elim⟩
 
 end FOwned
 

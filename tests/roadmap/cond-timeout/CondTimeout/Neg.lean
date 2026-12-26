@@ -14,29 +14,30 @@ namespace CondTimeout.Client
 
 open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Handoff CondTimeout CondTimeout.Spec
 
-variable [Ext] (F : IoFutexImpl Tgt) (hFc : F.CancelWord)
-  (hFt : F.TimedWord Io_Timeout fun to => to ≠ .none) (V : IoClocks Io_Clock) (R : FAssn)
-  (io : CondTimeout.Io) (b : BlockId)
+variable [Ext] (F : IoFutexImpl Tgt) (hFc : F.CancelWord) {OkW : Io_Timeout → Prop}
+  {V : IoClocks Io_Clock} {R : FAssn}
+  (hFt : ∀ v, F.TimedWord Io_Timeout (fun to => to ≠ .none) OkW (clock V R v))
+  (hokW : WaitOk V OkW) (io : CondTimeout.Io) (b : BlockId)
 
-include hFc in
+include hFc hokW in
 theorem timeout_unsignaled {to : Io_Timeout} (hto : TOk V to)
-    (hrdy : ReadyMain F hFt V R io b) {rM : Res} (hK : timed (clock V R io) rM)
+    (hrdy : ReadyMain F hFt io b) {rM : Res} (hK : timed (clock V R io) rM)
     {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : (P F hFt io b).inv (upd G 0 (gO rM { ph := .run })) m) :
     (P F hFt io b).WP 0 (receive (lo F hFt io b).st.ptr io to)
       (fun r G' _ _ => r = .error "Timeout" → (G' 1).2.ph = .lk) G m d := by
-  refine WP.mono (fun r G' m' d' h he => ?_) (receive_wp F hFc hFt V R io b rfl hto hrdy hK hi)
+  refine WP.mono (fun r G' m' d' h he => ?_) (receive_wp F hFc hFt hokW io b rfl hto hrdy hK hi)
   obtain ⟨hr, -⟩ := h
   subst he
   simp at hr
 
-include hFc in
+include hFc hokW in
 theorem never_times_out {to : Io_Timeout} (hto : TOk V to)
-    (hrdy : ReadyMain F hFt V R io b) {rM : Res} (hK : timed (clock V R io) rM)
+    (hrdy : ReadyMain F hFt io b) {rM : Res} (hK : timed (clock V R io) rM)
     {G : ThreadId → Gh} {m : Mem} {d : Nat}
     (hi : (P F hFt io b).inv (upd G 0 (gO rM { ph := .run })) m) :
     (P F hFt io b).WP 0 (receive (lo F hFt io b).st.ptr io to)
       (fun r _ _ _ => r = .ok 7 ∨ r = .error "Canceled") G m d := by
-  fsym [receive_wp F hFc hFt V R io b rfl hto hrdy hK]
+  fsym [receive_wp F hFc hFt hokW io b rfl hto hrdy hK]
 
 end CondTimeout.Client

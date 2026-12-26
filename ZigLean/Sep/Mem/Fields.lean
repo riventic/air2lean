@@ -1,3 +1,5 @@
+import ZigLean.Sep.Core.Room
+import ZigLean.Sep.Mem.Struct
 import ZigLean.Sep.Mem.Typed
 import ZigLean.Sep.Fsym.AutoRules
 
@@ -16,6 +18,10 @@ type:
   join reads them off the memory: two owned regions of one block carry the block's address and
   kind (`facts_regions_labels`), and the field's size label and kind are relabelled to the
   region's (`EUpd.relabel`). An update in the memory, not an entailment.
+
+Over the pieces of any region (`Struct.lean`):
+
+* `FTotalTriple.free_room_pieces`: `free` of a stack block that is held as pieces.
 
 Proof-only: not reachable from `ZigLean.lean`.
 -/
@@ -70,5 +76,22 @@ theorem EUpd.pts_region_join (hn : 0 < Enc.size T) (hbs : 0 < bs.size) :
   refine ⟨fs ++ bs, sep_lift.mpr ⟨⟨by simp [hfs], by simp [← hfs, hv], by simp [← hfs]⟩, ?_⟩⟩
   obtain ⟨hr, hk, hg⟩ := sep_up h
   exact ⟨Region.regionIn_join (by rwa [hfs]), hk, hg⟩
+
+/-- **`free` of a stack block held as pieces** (a local struct whose fields were used one by one, an
+`undefined` one still a gap): `free_room` of the region that the pieces are (`EUpd.join_pieces`). -/
+theorem FTotalTriple.free_room_pieces {κ κ' : StackPos} {c k k' n : Nat} {p : Ptr} {b : BlockId}
+    {ps : List SPiece} (hpb : p.block = some b) (h0 : p.off = 0) (hpos : 0 < n)
+    (ht : Tiles n 0 (ps.map fun x => (x.off, x.size)) = true) (hκ : κ' = κ.push c) (hk : k' + c = k) :
+    FTotalTriple ((piecesF p ps ⋆ bext b n .stack) ⋆ (taken κ (some b) c k ⋆ room κ' k')) (Zig.free p)
+      (fun _ => room κ k) := by
+  have hal : ((ps.map fun x => (x.off, x.size, x.al)).any fun x => x.2.2 % 1 == 0 && x.1 % 1 == 0) = true := by
+    cases ps with
+    | nil => simp only [List.map, Tiles, beq_iff_eq] at ht; omega
+    | cons x ps => simp [Nat.mod_one]
+  refine .eupd (.frame (.frame (EUpd.join_pieces ht hal))) (.of_cases fun r h => ?_)
+  obtain ⟨_, _, hd, rfl, ⟨_, _, hd', rfl, ⟨A, S, K, cs, h1⟩, h2⟩, h3⟩ := h
+  obtain ⟨⟨hz, -⟩, h1⟩ := sep_lift.mp h1
+  exact ⟨_, _, FTotalTriple.free_room_region hpb hz h0 hpos (by decide) hκ hk,
+    ⟨_, _, hd, rfl, ⟨_, _, hd', rfl, h1, h2⟩, h3⟩, fun _ _ h => h⟩
 
 end Zig

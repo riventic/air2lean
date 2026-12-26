@@ -696,6 +696,74 @@ partial def undefParts (dialect : Dialect) (types : Array Ty) (layouts : Array L
     return (← item p 0) ++ (← item n word)
   | _, _ => none
 
+/-- An optional with a flag byte after its payload (`Zig.Bytes.option`): its payload type. A null
+that is a value of the payload's own bytes (a pointer, an error code) has none. -/
+def flaggedOptional? (types : Array Ty) (layouts : Array Layout) (id : TyId) : Option TyId :=
+  match types[id]? with
+  | some (.optional c) => match types[c]? with
+    | some (.ptr ..) => if nullablePtrTy types layouts c then some c else none
+    | some (.errorSet _) | some .noreturn | none => none
+    | some _ => if uninhabitedTy types c then none else some c
+  | _ => none
+
+/-- The payload type of the error union `id`, with its size, alignment and offset, and the offset
+of the code. -/
+def errUnionPart? (types : Array Ty) (layouts : Array Layout) (errBits : Nat) (id : TyId) :
+    Option (TyId × Nat × Nat × Nat × Nat) := do
+  let some (.errorUnion _ c) := types[id]? | none
+  if uninhabitedTy types c then none
+  let (size, align) ← (modelLayout types layouts c errBits).toOption
+  let (eo, po) := Zig.errUnionOffsetsW errBits size align
+  some (c, size, align, po, eo)
+
+/-- Field `k` of the struct (not `packed`), tuple or union (not `packed`) `id`: its type and byte
+offset. -/
+def fieldPart? (types : Array Ty) (layouts : Array Layout) (errBits : Nat) (id : TyId) (k : Nat) :
+    Option (TyId × Nat) :=
+  match types[id]? with
+  | some (.struct _ _ fields) => do (← aggParts? types layouts id fields.size)[k]?
+  | some (.tuple fields) => do (← aggParts? types layouts id fields.size)[k]?
+  | some (.union _ kind tag? fields) => do
+    if kind == "packed" then none
+    let (_, t) ← fields[k]?
+    match tag? with
+    | some tag => pure (t, (← unionOffsets types layouts tag (fields.map (·.2)) errBits).2)
+    | none => pure (t, 0)
+  | _ => none
+
+/-- The item type, item count (a sentinel included) and item size of the array `id`. -/
+def itemPart? (types : Array Ty) (layouts : Array Layout) (id : TyId) :
+    Option (TyId × Nat × Nat) := do
+  let some (.array n c sentinel) := types[id]? | none
+  some (c, if sentinel then n + 1 else n, ← (layouts[c]?).bind (·.size))
+
+/-- The value that the op makes of its operands, as a constant of type `ty` with the operands in
+it: an optional, an error union, a union, a struct, tuple or array. -/
+def Op.madeValue? (op : Op) (ty : TyId) : Option Val :=
+  match op with
+  | .wrapOptional a => some (.optSome ty a)
+  | .wrapErrPayload a => some (.errUnionOk ty a)
+  | .unionInit k a => some (.unionVal ty k a)
+  | .aggregateInit elems => some (.agg ty elems)
+  | _ => none
+
+/-- The operands that are instructions in the value `v` that an op makes (`Op.madeValue?`), with
+their types and byte offsets; `none` if one has no byte offset (a vector's lane). -/
+def madeParts? (types : Array Ty) (layouts : Array Layout) (errBits : Nat) (v : Val) :
+    Option (Array (InstId × TyId × Nat)) :=
+  let part (e : Val) (at? : Option (TyId × Nat)) : Option (Array (InstId × TyId × Nat)) :=
+    match e with
+    | .inst x => at?.map fun (t, o) => #[(x, t, o)]
+    | _ => some #[]
+  match v with
+  | .optSome ty e => part e ((flaggedOptional? types layouts ty).map (·, 0))
+  | .errUnionOk ty e => part e ((errUnionPart? types layouts errBits ty).map fun (c, _, _, po, _) => (c, po))
+  | .unionVal ty k e => part e (fieldPart? types layouts errBits ty k)
+  | .agg ty elems =>
+    let parts := (aggParts? types layouts ty elems.size).getD #[]
+    elems.zipIdx.foldlM (init := #[]) fun acc (e, k) => (acc ++ ·) <$> part e parts[k]?
+  | _ => none
+
 /-- A `@bitCast` between a packed struct or union and another packed struct or union, a float or a
 `bool` of the same bit size (every Zig version: both sides are their bits, `Zig.Packed`). An
 integer side keeps its own rules (`Zig.Packed.ofBits?`/`toBits`, `Zig.PackedU`). -/
@@ -1726,7 +1794,8 @@ def CheckCtx.itemAccess (cx : CheckCtx) (line : Nat) (ptr : Val) : Except String
   checkMemTy cx.fnName cx.types cx.layouts line e cx.errBits
 
 /-- `&v[idx]` of type `ty`, a lane pointer (`lanePtrTy`) into the vector that `ptr` points to:
-the lane type, lane count and comptime lane of `ty` must be the vector's and `idx` (a
+the lane type, lane count and comptime lane of `ty` must be the vector's and `idx`, where `{}` says
+that `ty` names the lane (`Canon.lean`'s `laneElemPtrs`; a
 `Layout.laneStridePtr` has no lane count: `normalize` cleared it, and its access does not read
 it). The result is `ptr` itself (`Emit.lean`); the type carries the lane's bits or its cell. -/
 def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
@@ -1742,7 +1811,10 @@ def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
   let some (.vector n e) := cx.types[vec]?
     | cx.fail line "a lane pointer that does not point into a vector"
   let l := cx.layouts[ty]?.getD {}
-  let lane := match idx with | .int _ k => if k ≥ 0 then some k.toNat else none | _ => none
+  let lane := match idx with
+    | .int _ k => if k ≥ 0 then some k.toNat else none
+    | .void => l.vectorIndex
+    | _ => none
   let w := ((cx.types[e]?).bind laneBits?).getD 0
   unless ptrChild cx.types ty == some e && l.vectorIndex == lane && lane.any (· < n) &&
       (if l.laneStridePtr then (cx.layouts[vec]?.any (·.stridedLanes))
@@ -3271,11 +3343,12 @@ later read could observe. A store writes undefined bytes: a wholly `undefined` v
 (`Zig.storeUndef`) and a partly `undefined` one, whose undefined parts at any depth
 (`undefParts`) are undefined bytes or bits of the one store. Its place becomes a stack block
 (`escapingAllocs`). `memset` of a wholly `undefined` item writes undefined bytes. A call argument
-is admitted where no callee reads the parameter, which the program check decides
-(`undefArgIssues`). Every other `undefined` operand (a return or block result, an
-`aggregate_init` element, an arithmetic, `select` or atomic operand, a partly `undefined`
-`memset` item, an `undefined` `shuffle` lane) has no explicit form in a value and is outside the
-subset. `tyOf` is the operand's type. -/
+is admitted where no callee reads the parameter or the parameter is carried as bytes, and a return
+or block result or a part of a value that an instruction makes (`Op.madeValue?`) where that value is
+carried as bytes; the program check decides both (`undefArgIssues`, `undefValueIssues`). Every other
+`undefined` operand (an arithmetic, `select` or atomic operand, a partly `undefined` `memset` item,
+an `undefined` `shuffle` lane) has no explicit form in a value and is outside the subset. `tyOf` is
+the operand's type. -/
 def checkUndefOperands (f : Func) (tyOf : Val → Option TyId) (i : Inst) : Except String Unit := do
   let fail {α : Type} (what : String) : Except String α := throw (undefMessage f i.id what)
   -- An `undefined` single/many-item pointer operand is a pointer without an address
@@ -3289,7 +3362,9 @@ def checkUndefOperands (f : Func) (tyOf : Val → Option TyId) (i : Inst) : Exce
     -- The arguments are `undefArgIssues`'. `Thread.spawn`'s `SpawnConfig` is not a value of the
     -- model (`FCtx.threadCall`); the fallible policy reads its fields and rejects an `undefined` one.
     | .call callee _ => (none, #[callee])
-    | op => (none, valueOperands op ++ ptrOperands op)
+    -- These values are `undefValueIssues`'.
+    | .ret _ | .br .. => (none, #[])
+    | op => (none, if (op.madeValue? 0).isSome then #[] else valueOperands op ++ ptrOperands op)
   if rest.any hasUndef then fail "an `undefined` operand"
   if let .shuffle _ _ mask := i.op then
     if mask.any (· matches .undef) then fail "an `undefined` `shuffle` lane"
@@ -4758,10 +4833,36 @@ structure ProgramIssue where
   instruction : Option Nat := none
   message : String
 
+/-- The model knows the place of every `undefined` part of the constant `v` of type `ty`, by default
+its own type. -/
+def Func.hasUndefParts (f : Func) (v : Val) (ty : TyId := (v.constTy?).getD f.types.size) : Bool :=
+  (undefParts f.dialect f.types f.layouts ty v).isSome
+
+/-- The `undefined` parts of results and of made values (`Op.madeValue?`) that have no explicit form:
+those of a value that is not carried as its bytes (`Func.raw`, `Air2Lean/UndefFlow.lean`), because
+some use of it needs a whole value of its type, or a part whose place the model does not give. -/
+def undefValueIssues (funcs : Array Func) : Array ProgramIssue :=
+  funcs.flatMap fun f => Id.run do
+    let insts := f.allInsts
+    insts.filterMap fun i => do
+      let (v, ty, raw, what) ← match i.op with
+        | .ret v => some (v, f.ret, f.raw.ret, "the function's result")
+        | .br t v => some (v, ((insts.find? (·.id == t)).map (·.ty)).getD f.types.size,
+            f.raw.insts.contains t, "a block's result")
+        | op => (op.madeValue? i.ty).map fun v =>
+            (v, i.ty, f.raw.insts.contains i.id, "a part of a value")
+      if !v.hasUndefExcept f.admitsUndefPtr then none
+      let why ← if !raw then some "that some use needs as a whole value"
+        else if !f.hasUndefParts v ty then some "whose place in memory the model does not give"
+        else none
+      some { kind := .undefArgument, function := f.name, instruction := i.id,
+             message := undefMessage f i.id s!"an `undefined` operand, {what} {why}," }
+
 /-- The `undefined` arguments (`Func.undefArgs`) that a function may read (`readParams`). Zig
 gives `undefined` no value: each read may see another one, and a branch on it is illegal
 behaviour, so neither a default nor one arbitrary value stands for it. An argument that no
-function of the call reads needs none. `modelled`: the symbols with a registry model. -/
+function of the call reads needs none, and one that a function takes as bytes (`Func.raw`) has its
+undefined parts in them. `modelled`: the symbols with a registry model. -/
 def undefArgIssues (funcs : Array Func) (modelled : String → Bool) : Array ProgramIssue := Id.run do
   let calls := funcs.flatMap fun f => f.allInsts.flatMap fun i =>
     (f.undefArgs i.op).map fun (k, _) => (f, i, k)
@@ -4773,13 +4874,16 @@ def undefArgIssues (funcs : Array Func) (modelled : String → Bool) : Array Pro
     else acc.insert f.name
   let read := readParams funcs refs translated.contains
   calls.filterMap fun (f, i, k) => do
-    let .call callee _ := i.op | none
+    let .call callee args := i.op | none
+    -- A callee can take the argument's bytes (`Func.raw`).
+    let bytes := f.hasUndefParts (args[k]?.getD .void)
     let converted := (f.abiCallsAt callee).any (·.param? k |>.isSome)
     let why : String ← match f.callTargets? refs translated.contains callee with
       | none => some "of a call that can run code that is not translated"
       | some targets =>
         if converted then some "with a C-ABI conversion" else
-        (targets.find? fun t => read.contains (t, k)).map fun t => s!"that '{t}' may read"
+        (targets.find? fun t => read.contains (t, k) && !(bytes && f.raw.args.contains (t, k))).map
+          fun t => s!"that '{t}' may read"
     some { kind := .undefArgument, function := f.name, instruction := i.id,
            message := undefMessage f i.id s!"an `undefined` operand, argument {k} {why}," }
 
@@ -5965,6 +6069,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
           else if !modelledStdFn callee f.ioModel then
             issues := issues.push (issue .callee
               s!"{f.name}: the callee '{callee}' has no AIR file and no model (add its name to the example's `filter` file, docs/std-models.md)")
+  issues := issues ++ undefValueIssues funcs
   issues := issues ++ undefArgIssues funcs fun name =>
     modelSymbols.contains name || selectedCallees.contains name
   -- Needs the whole program (before the memory items, as `checkProgram` always reported them): every task an `Io.async` reaches (`checkFutureCancelation`).

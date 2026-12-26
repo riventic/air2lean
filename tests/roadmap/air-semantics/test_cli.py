@@ -58,16 +58,21 @@ CERTIFIED = {
     'floatconv': ['floatconv.bits32', 'floatconv.f16ToF128', 'floatconv.f64ToF16', 'floatconv.f80ToF64',
                   'floatconv.fromI64', 'floatconv.fromU128', 'floatconv.ofBits64', 'floatconv.toByte',
                   'floatconv.toI32', 'floatconv.toU64'],
-    'floats': ['floats.celsius', 'floats.clamp', 'floats.hypot2', 'floats.isNan', 'floats.lerp'],
+    'floats': ['floats.celsius', 'floats.clamp', 'floats.dot', 'floats.fitness', 'floats.hypot2', 'floats.isNan',
+               'floats.lerp'],
     'iogroup': ['debug.assert'],
     'options': ['options.find', 'options.findOr', 'options.firstIndexPlusOne'],
-    'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf', 'pointers.same',
-                 'pointers.sumTo', 'pointers.swap'],
+    'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf', 'pointers.maxPtr',
+                 'pointers.same', 'pointers.setOpt', 'pointers.sumTo', 'pointers.swap'],
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
-    'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
-               'slices.sumSlice', 'slices.sumZ', 'slices.total'],
+    'slices': ['slices.at', 'slices.bumpAt', 'slices.clear', 'slices.colorName', 'slices.copy', 'slices.copyWithin',
+               'slices.factorial', 'slices.failName', 'slices.fill', 'slices.lenOr', 'slices.localArr',
+               'slices.prevItem', 'slices.second', 'slices.sentinelArr', 'slices.sumMid', 'slices.sumSlice',
+               'slices.sumZ', 'slices.total'],
     'threads': ['atomic.Value(threads.Phase).init', 'atomic.Value(u32).init', 'threads.bump', 'threads.disjoint',
                 'threads.race', 'threads.swapFlag', 'threads.writeFlag', 'threads.xchgRace'],
+    'variants': ['variants.advance', 'variants.area', 'variants.codeOf', 'variants.isRound', 'variants.isUrgent',
+                 'variants.lightOf', 'variants.next', 'variants.prioValue', 'variants.radius', 'variants.severity'],
     'vectors': ['vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
                 'vectors.orLanes', 'vectors.pick', 'vectors.reverse', 'vectors.sMod', 'vectors.sRem', 'vectors.satAdd',
                 'vectors.splatAdd', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',
@@ -104,7 +109,7 @@ CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces
 # The rewrites that a native binding to a theorem in `=` or `⊑` can take off a `trusted-Canon`
 # line (`CanonCertificate.bound`).
 BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks', 'errTraces',
-                  'forwardReadOnlyCopies'}
+                  'forwardReadOnlyCopies', 'laneElemPtrs'}
 
 
 def report_line(text, line):
@@ -399,7 +404,7 @@ def check_bound_rewrites(binary, work):
 
 
 # Adjacent item pointer and load pairs meeting Drop.pairOk and Drop.foldOk.
-SLICE_ITEMS = ('at', 'bumpAt', 'indexOfScalar', 'localArr', 'prevItem', 'second', 'sentinelArr', 'sumZ')
+SLICE_ITEMS = ('at', 'bumpAt', 'indexOfScalar', 'localArr', 'prevItem', 'reverse', 'second', 'sentinelArr', 'sumZ')
 UB_ITEM_READS = {
     ('0.14.1', 'layout'): ('bumpTagged', 'laneSet'),
     ('0.15.2', 'layout'): ('bumpTagged', 'laneSet'),

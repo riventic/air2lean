@@ -694,9 +694,9 @@ theorem undefAllocs_ren (hρ : Inj ρ) (f : Func) :
     undefAllocs (renFunc ρ f) = (undefAllocs f).map ρ := by
   simp only [undefAllocs, allInsts_renFunc, Array.any_map, Function.comp_def, renInst_op,
     isUndefStore_renOp, placeRoots_ren hρ, deadUndefStores_ren hρ, apply_ite (Array.map ρ),
-    Array.map_empty, Array.foldl_map]
+    show (renFunc ρ f).raw.locals = f.raw.locals.map ρ from rfl, Array.foldl_map]
   congr 1
-  apply foldl_hom_nil
+  apply foldl_hom_mem
   rintro ⟨id, ty, op⟩ - acc
   simp only [renInst_id]
   cases op <;> try rfl

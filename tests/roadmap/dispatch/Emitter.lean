@@ -101,6 +101,16 @@ private def fieldCollision : Json := (file "fieldCollision" #[0]
       case_ #[lit 1] #[inst 40 "load" 0 #[ref 11], ret 50 (ref 40)]] #[ret 60 (lit 9)]])
   |>.setObjVal! "types" ptrTypes
 
+/-- `switch (p) { 0x1004 => 7, 0x1008 => 8, else => 9 }` of a `*u8`: like `==`, by the address. -/
+private def pointerSwitch : Json :=
+  let addr (n : Nat) : Json := obj [("ty", num 5), ("ptr", obj [("unsupported", toJson "int"), ("off", num n)])]
+  (file "pointerSwitch" #[5]
+    #[inst 10 "arg" 5 #[] [("param", num 0)],
+      inst 20 "switch_br" 3 #[ref 10] [("cases", .arr #[case_ #[addr 0x1004] #[ret 30 (lit 7)],
+        case_ #[addr 0x1008] #[ret 40 (lit 8)]]), ("else", .arr #[ret 50 (lit 9)])]])
+  |>.setObjVal! "types" (.arr (baseTypes.push (obj [("k", toJson "ptr"), ("size", toJson "one"),
+    ("const", toJson false), ("child", num 0), ("ptr_align", num 1), ("abi_size", num 8), ("abi_align", num 8)])))
+
 /-- An ordinary loop can leave an enclosing block without owning any repeat exit. -/
 private def plainExit : Json := file "plainExit" #[]
   #[inst 10 "block" 0 #[] [("body", .arr #[inst 20 "loop" 3 #[]
@@ -196,6 +206,9 @@ def main (args : List String) : IO Unit := do
     "example : successful ((Dispatch.innerValue 0 3).map BitVec.toNat) = some 3 := by native_decide\nexample : successful ((Dispatch.innerValue 0 0).map BitVec.toNat) = some 0 := by native_decide\nexample : successful ((Dispatch.innerValue 5 9).map BitVec.toNat) = some 9 := by native_decide\nexample : successful ((Dispatch.innerValue 1 9).map BitVec.toNat) = some 99 := by native_decide"
   writeCase dir "countdown" countdown
     "example : successful ((Dispatch.countdown 0).map BitVec.toNat) = some 0 := by native_decide\nexample : successful ((Dispatch.countdown 3).map BitVec.toNat) = some 6 := by native_decide\nexample : successful ((Dispatch.countdown 200).map BitVec.toNat) = some 144 := by native_decide"
+  -- A block of 8 bytes at 0x1000: a pointer into it and one past it, and two without a block.
+  writeCase dir "pointerSwitch" pointerSwitch
+    "private def block : Zig.Mem := { blocks := #[{ bytes := Array.replicate 8 .undef, align := 1, kind := .heap, live := true, addr := 0x1000 }] }\nprivate def at_ (p : Zig.Ptr) : Option Nat := (((Dispatch.pointerSwitch p).run block).run.bind Except.toOption).map (·.1.toNat)\nexample : at_ ⟨some 0, 4⟩ = some 7 := by native_decide\nexample : at_ ⟨some 0, 8⟩ = some 8 := by native_decide\nexample : at_ ⟨none, 0x1008⟩ = some 8 := by native_decide\nexample : at_ ⟨none, 0x1005⟩ = some 9 := by native_decide"
   -- Nested legal targets are accepted; every other kind of target in the same position fails.
   discard <| accept (nestedJump (dispatch 40 20 (lit 1)))
   discard <| accept (nestedJump (dispatch 40 30 (lit 1)))

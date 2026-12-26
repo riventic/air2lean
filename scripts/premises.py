@@ -1284,7 +1284,7 @@ def fair_argument(text: str) -> str | None:
     return match.group(0) if match else None
 
 
-RUN_RE = re.compile(r"(?<![\w'.)])(?:[\w']+\.)*(?:run(?:Trace)?|Sched\.(go))(?![\w'.])")
+RUN_RE = re.compile(r"(?<![\w'.)])(?:[\w']+\.)*(?:run(?:Trace)?|Sched\.(go|mainEnds))(?![\w'.])")
 # The names of a binder, at the end of the text before its `:` or `,`: `∀ o`, `(x o`.
 BOUND_NAMES_RE = re.compile(r"[(\[{⦃∀∃]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*$")
 THEOREM_NAME_RE = re.compile(r"\b(?:theorem|lemma)\s+[^\s:(\[{⦃]+")
@@ -1347,7 +1347,8 @@ def schedule_conditions(statement: str, variables: str = "", constant=lambda nam
     A condition is a part between the statement's connectives that names a variable of the oracle, a
     binder excepted. A name in the oracle that nothing binds is reported itself unless `constant(name)`:
     a declared constant is one schedule. Not seen: a statement inside a definition, a run without four
-    explicit arguments, and the scheduler's own step function `Sched.go` from a state inside a run."""
+    explicit arguments, and the scheduler's own step functions `Sched.go` and `Sched.mainEnds` from a state
+    inside a run."""
     colon = len(variables) + 1 + max(top_level(statement, ":"), 0)
     text = f"{variables},{statement}"
     runs, at = [], 0  # (start, end, fuel, oracle); a step of the scheduler has neither

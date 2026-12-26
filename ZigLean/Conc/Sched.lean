@@ -257,8 +257,8 @@ def turn {β : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (fuel : Nat
 
 /-- The turns after `main`'s end, with the result `r`, until the process exits: before each turn the
 oracle ends the process (option 0) or picks a thread that can go on. An error in such a turn is
-the run's result. When no thread can go on, a turn has no result or the fuel is out, the process
-exits. -/
+the run's result, and a turn without a result leaves the run without one, as before `main`'s end
+(`go`). When no thread can go on or the fuel is out, the process exits. -/
 def tail (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (r : α × Mem) :
     Nat → State Tgt α → Out α × Array Nat
   | 0, s => (some (.ok r), s.trace)
@@ -274,8 +274,7 @@ def tail (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (r : 
     | some (.paused p) =>
       let result := turnTrace env dispatch fuel o t s p
       match result.1 with
-      | .error none => (some (.ok r), result.2)
-      | .error (some e) => (some (.error e), result.2)
+      | .error e => (outOf e, result.2)
       | .ok (ts, _, s) => tail env dispatch o r fuel { s with kids := s.kids.set! (t - 1) ts }
     | _ => (some (.ok r), s.trace)
 
