@@ -68,7 +68,7 @@ theorem at_ok : TOk (nowV 5) (at_ 5) :=
 /-- `d` nanoseconds of the clock `awake`. -/
 def after (d : BitVec 96) : Io_Timeout := .duration ⟨⟨d⟩, .awake⟩
 
-attribute [local zig_run] handCall waitCall nowCall mainWait run
+attribute [local zig_run] handCall waitCall nowCall beside mainWait run
 
 /-- **The wait times out**: the clock is at the deadline, and no task has set the event. -/
 theorem timeout_run : letI := extAt 5

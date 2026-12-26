@@ -29,7 +29,7 @@ theorem timed_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} 
     (Mem.Has.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1))
     (fun _ _ _ _ _ _ _ => trivial) trivial he
 
-attribute [local zig_run] handCall waitCall mainWait run
+attribute [local zig_run] handCall waitCall beside mainWait run
 
 /-- **The wait times out**, and no task has set the event. -/
 theorem timeout_run : outcome (run (mainWait (at_ 5)) []) =

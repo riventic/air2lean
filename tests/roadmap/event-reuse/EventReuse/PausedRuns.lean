@@ -118,16 +118,10 @@ theorem paused_safe (n : BitVec 32) {budget : Io_Duration} {cap : BitVec 32}
 
 /-! ## The runs -/
 
-/-- What the solver over the event returned, with a task that sets the event, and whether the event is set
-right after it. The solver's counter is global 2, the clock's word global 3. -/
-def mainPaused [Ext] (dl : BitVec 96) (cap : BitVec 32) : ConcM Tgt (Except ErrName Verdict × Bool) := do
-  match ← ConcM.sync (.spawn (Tgt.add (box, io))) with
-  | .error e => pure (.error e, false)
-  | .ok a =>
-    let r ← solvePaused io (sv ⟨some 2, 0⟩) (box 4) ⟨dl⟩ cap
-    let s ← Io_Event_isSet (box 4)
-    ConcM.join a
-    pure (r, s)
+/-- The solver over the event, `beside` a task that sets it. The solver's counter is global 2, the clock's
+word global 3. -/
+def mainPaused [Ext] (dl : BitVec 96) (cap : BitVec 32) : ConcM Tgt (Except ErrName Verdict × Bool) :=
+  beside (solvePaused io (sv ⟨some 2, 0⟩) (box 4) ⟨dl⟩ cap)
 
 /-- The globals of `mainPaused`: the solver has its answer after `n` steps, the clock starts at 5. -/
 def gsP (n : BitVec 32) : List (Array Byte × Nat × BlockKind) :=
@@ -144,7 +138,7 @@ def runTwicePaused (l : List Nat) :=
   Witness.okVal (run (twicePaused io (sv) ⟨1⟩ 3) l
     (gsC 1 ++ [(Enc.encode (5 : BitVec 32), 4, .global)]))
 
-attribute [local zig_run] handCall waitCall stepCall clockCall mainPaused run runPaused runTwicePaused
+attribute [local zig_run] handCall waitCall stepCall clockCall beside mainPaused run runPaused runTwicePaused
 
 /-- **The solver has its answer after a pause that the event ended**, long before the deadline. -/
 theorem solved_run :

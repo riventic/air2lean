@@ -142,16 +142,19 @@ def gsB : List (Array Byte × Nat × BlockKind) := gs ++ [(Array.replicate 12 (.
 /-- The deadline `d` of the clock `awake`. -/
 def at_ (d : BitVec 96) : Io_Timeout := .deadline ⟨⟨d⟩, .awake⟩
 
-/-- What the wait with the timeout `t` returned, with a task that sets the event, and whether the event
-is set right after it. -/
-def mainWait [Ext] (t : Io_Timeout) : ConcM Tgt (Except ErrName Unit × Bool) := do
+/-- What `x` returned, next to a task that sets the event, and whether the event is set right after it. -/
+def beside [Ext] {α : Type} (x : ConcM Tgt (Except ErrName α)) : ConcM Tgt (Except ErrName α × Bool) := do
   match ← ConcM.sync (.spawn (Tgt.add (box, io))) with
   | .error e => pure (.error e, false)
   | .ok a =>
-    let r ← Io_Event_waitTimeout (box 4) io t
+    let r ← x
     let s ← Io_Event_isSet (box 4)
     ConcM.join a
     pure (r, s)
+
+/-- The wait with the timeout `t`, `beside` the task. -/
+def mainWait [Ext] (t : Io_Timeout) : ConcM Tgt (Except ErrName Unit × Bool) :=
+  beside (Io_Event_waitTimeout (box 4) io t)
 
 /-- A run from the globals `gs` whose schedule's first choices are `l` (then option 0). The threads
 `woken` have a wake left over from an earlier futex wait. -/
