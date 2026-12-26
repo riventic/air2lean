@@ -6058,9 +6058,9 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let errorTable := errorTableOf funcs
   let libm := libmDecl funcs
   let targets := spawnTargets funcs
-  let groups := groupTargets funcs
+  let groupTasks := groupTargets funcs
   let futures := futureTargets funcs
-  let extendedCapture := (targets ++ groups).any (fun (_, _, fields) => fields.size != 1) ||
+  let extendedCapture := (targets ++ groupTasks).any (fun (_, _, fields) => fields.size != 1) ||
     !futures.isEmpty
   let modelCalls := firstModelCalls models funcs
   let maxModelArgs := modelCalls.fold (fun count _ site => max count site.args.size) 0
@@ -6081,8 +6081,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (if device.isSome then #[deviceDefName] else #[]) ++
     (if nameBoolEnc then #[boolEncName] else #[])
   let (structs, ownFuncNames) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_ fixed
-    (targets ++ groups ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
-    (groups.map (·.1, groupCtorName) ++ futures.map (·.1, futureCtorName))
+    (targets ++ groupTasks ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
+    (groupTasks.map (·.1, groupCtorName) ++ futures.map (·.1, futureCtorName))
   let funcNames := ownFuncNames ++ models.mapIdx (fun i m => (m.symbol, s!"air2lean_model_{i}"))
   let structNames := structs.map fun s => (s.zigName, s.leanName)
   let encNames := encTypeNames funcs memFuncs
@@ -6135,7 +6135,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
         (emitTy structNames f.types f.types[a]!, adapter)
       (nm, leanOf nm, args, kind)
   let targetDescriptions := targets.map fun (nm, f, fields) => describe nm f fields
-  let groupDescriptions := groups.map fun (nm, f, fields) => describe nm f fields
+  let groupDescriptions := groupTasks.map fun (nm, f, fields) => describe nm f fields
   -- `Io.async` tasks: the description, the result write and the capture classes.
   let futureDescriptions := futures.map fun (nm, f, fields, r) =>
     let (_, name, args, kind) := describe nm f fields
@@ -6155,9 +6155,9 @@ def emitProgramParts (program : Program) (prefix_ : String)
         (name, args, kind, complete, classes))
       -- `dispatch` takes the OS environment when a task it runs does (`envFunctions`).
       ((if openTys.isEmpty then "" else "[Ext] ") ++
-        if ((targets ++ groups).map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+        if ((targets ++ groupTasks).map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
           "[Zig.Os.HasEnv] " else "")
-      ((groups.zip groupDescriptions).map fun ((_, f, fields), (_, name, args, kind)) =>
+      ((groupTasks.zip groupDescriptions).map fun ((_, f, fields), (_, name, args, kind)) =>
         (name, args, kind, fields.map (captureClass f.types)))
   let tgtStr := tgtStr ++ emitExt structNames funcs openTys
   let allNames := funcs.map (·.name)
@@ -6264,16 +6264,16 @@ def emitProgramParts (program : Program) (prefix_ : String)
     dispatch := dispatchStr ++ runAttribute (if dispatchStr.isEmpty then #[] else #["dispatch"])
     -- The spawn targets and the tasks of `Io.Group` and `Io.async`: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
-      targets.map (·.1) ++ groups.map (·.1) ++ futures.map (·.1)
+      targets.map (·.1) ++ groupTasks.map (·.1) ++ futures.map (·.1)
     spawn := {
       policy := spawnSemantics
       targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
-      groups := groups.map fun (nm, f, fields) => (nm, groupCtorName (leanOf nm), f, fields)
+      groups := groupTasks.map fun (nm, f, fields) => (nm, groupCtorName (leanOf nm), f, fields)
       futures := futures.map fun (nm, _) => futureCtorName (leanOf nm)
       outside :=
         if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
         else if !openTys.isEmpty then some "the program has an open interface"
-        else if (targets.map (·.1) ++ groups.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+        else if (targets.map (·.1) ++ groupTasks.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
           some "a spawned function reads the OS environment"
         else none }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits,
