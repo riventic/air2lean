@@ -248,6 +248,18 @@ class SourceTests(unittest.TestCase):
         write(self.root / 'Proofs/Ex/More.lean', 'theorem added (x : Zig.F32) : x = x := rfl\n')
         self.assertEqual(self.problems(), ['Proofs.Ex.More::added: numerical theorem lacks a float-semantics label'])
 
+    def test_a_generated_certificate_needs_no_entry(self):
+        # Its label is its module's, read from the dialect it records.
+        theorem = 'theorem f_rt (x : Zig.F32) : x = x := rfl\n'
+        for name, version, want in (
+                ('Cert', 'v0_15_2', []),
+                ('Unread', 'next', ['Proofs.Unread.AirCert::f_rt: numerical theorem lacks a float-semantics label'])):
+            with self.subTest(name=name):
+                path = self.root / f'Proofs/{name}/AirCert.lean'
+                write(path, f'(@_root_.Air2Lean.Dialect.mk\n@_root_.Air2Lean.ZigVersion.{version}\n"x86_64"\n"linux"\n' + theorem)
+                self.assertEqual(self.problems(), want)
+                path.unlink()
+
     def test_mutual_end_keeps_namespace(self):
         write(self.root / 'Proofs/Ex/Mutual.lean', 'namespace Ex\n\nmutual\ndef a : Nat := 0\nend\n\n'
               'theorem after (x : Zig.F32) : x = x := rfl\n\nend Ex\n')

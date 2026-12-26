@@ -575,7 +575,8 @@ def check_sources(root=ROOT, registry=None):
                 continue
             key = module + '::' + name
             declared.add(key)
-            if candidate and key not in labeled:
+            # A certificate's label is its module's (`certificate_defaults`).
+            if candidate and key not in labeled and module not in registry.get('certificates', {}):
                 problems.append(f'{key}: numerical theorem lacks a float-semantics label')
             entry = registry['theorems'].get(key)
             if entry and A64_WORDS.search(body) and not set(AARCH64) & set(entry['targets']):
