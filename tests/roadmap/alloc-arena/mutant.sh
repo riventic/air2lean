@@ -232,8 +232,10 @@ assert hits == 1, f"the mutated text is {hits} times in {function}: {pattern}"
 open(dst, "w").write(text[:start] + body + text[end:])
 EOF2
   cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" \
-    "$here/AllocArena/Code.lean" "$invariant/$name/AllocArena/"
-  cp "$here/ArenaSpecFixed/Retain.lean" "$invariant/$name/ArenaSpecFixed/"
+    "$here/AllocArena/Code.lean" "$here/AllocArena/Walk.lean" "$invariant/$name/AllocArena/"
+  for module in Tables WalkInv Walk; do
+    cp "$here/ArenaSpecFixed/$module.lean" "$invariant/$name/ArenaSpecFixed/"
+  done
   for module in "$@"; do cp "$here/Session/$module.lean" "$invariant/$name/Session/"; done
   python3 -B scripts/fixtures.py mutant "$name" --src "$invariant/$name" --fails "Session.$module" \
     --expect "unsolved goals"
