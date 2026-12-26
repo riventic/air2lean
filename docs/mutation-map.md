@@ -148,7 +148,7 @@ bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-1    # as one CI s
 bash tests/roadmap/alloc-arena/check-mutants.sh --only NAME --only NAME --jobs 2
 ```
 
-Run it under `scripts/build-guard.py`; `--jobs` (default AIR2LEAN_JOBS) mutants share that guard's memory. The
+Run it under `scripts/build-guard.py`; the `--jobs` mutants (default 1) share that guard's memory. The
 fixture's `check.sh` does not run them. Each group is a CI step, so a fixture unit of its own
 ([ci.md](ci.md#full-build)): the units are admitted, measured and run again one by one, and independent
 mutants run at the same time. A group should take at most about 20 minutes, with the
