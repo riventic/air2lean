@@ -19,17 +19,23 @@ satisfies `J`. A program supplies `J`, the `NoRet` of the thread's tree (`NoRet.
 never returns is enough) and the threads that sleep (`others_of_asleep`). Then `o` is weakly fair
 (`alone_weakFair`) and no fuel gives a value (`alone_never`), so `alone_not_returns`.
 
+**One thread is favored.** `Favored E o t J s`: the same, but other threads may be ready, and `o` picks
+`t` whenever it can (`pick_second`: the second of two threads). No fuel gives a value
+(`favored_noValue`), and `o` need not be weakly fair: this is how an unfair schedule starves a thread
+that could go on. `Alone` is the case with no other thread to pick (`Alone.favored`). `E` holds the
+errors in which the thread may end; with none, the run gives nothing at all.
+
 **A run that ends.** `Ends.weakFair`: every oracle of a run that ends is weakly fair.
 
-**What `NoRet` leaves out.** `reply` answers the ops after which `t` is still the only thread that is
-ready: a yield, a choice, a pick, a futex wait that returns, a wake that finds no waiter. It has no
-answer to a wait that sleeps and to a wake that wakes a thread, by design: `t` is then not alone any
-more. A spawn, a join and the gate of a deferred task also have none; a loop that needs them, or in
-which several threads stay ready, uses `weakFair_of_late` and `never_of_inv`.
+**What `NoRet` leaves out.** `reply` answers the ops that start, end and wake no thread: a yield, a
+choice, a pick, a futex wait that returns, a wake that finds no waiter. It has no answer to a wait
+that sleeps and to a wake that wakes a thread, by design: `t` is then not alone any more. A spawn, a
+join and the gate of a deferred task also have none; a loop that needs them uses `weakFair_of_late`
+and `never_of_inv`.
 
 Clients: `tests/roadmap/fair-gate` (`Gate.lean`: `gatePair`; `Spin.lean`: a waiter that nobody wakes,
-and the same waiter woken, to which the lemmas do not apply) and `tests/roadmap/fair-progress`
-(`Futex.lean`, `Stale.lean`).
+and the same waiter woken, to which the lemmas do not apply; `Starve.lean`: a thread that waits for a
+mutex and starves its holder) and `tests/roadmap/fair-progress` (`Futex.lean`, `Stale.lean`).
 -/
 
 namespace Zig
@@ -127,23 +133,22 @@ theorem weakFair_of_inv {t : ThreadId} (hone : ∀ s, I s → ∀ u ∈ s.ready,
   have ho := hone s (turnState_inv hstart hnext hF (i := i - j) (by rwa [show j + (i - j) = i by omega]))
   exact ⟨i, Nat.le_refl _, Nat.le_refl _, s, hs, by rw [ho u hu]; exact ready_only (ho u hu ▸ hu) ho _⟩
 
-/-- **No fuel gives a value** when moreover no turn in that set ends the run with one. -/
-theorem never_of_inv
-    (hend : ∀ {f s r}, I s → next env dispatch o f s = .inr r → ∀ v, r.1 ≠ some (.ok v))
-    (F : Nat) (hF : B ≤ F) (v : α × Mem) :
-    (run env dispatch F o main m0).run ≠ some (.ok v) := by
-  have hgo : ∀ (f : Nat) {s : State Tgt α}, I s → (go env dispatch o f s).1 ≠ some (.ok v) := by
+/-- **What a run gives** from that set: nothing, or what a turn in it ends the run with. -/
+theorem out_of_inv {R : Out α → Prop} (h0 : R none)
+    (hend : ∀ {f s r}, I s → next env dispatch o f s = .inr r → R r.1) (F : Nat) (hF : B ≤ F) :
+    R (run env dispatch F o main m0).run := by
+  have hgo : ∀ (f : Nat) {s : State Tgt α}, I s → R (go env dispatch o f s).1 := by
     intro f
     induction f with
-    | zero => intro s _; simp [go]
+    | zero => intro s _; exact h0
     | succ f ih =>
       intro s hs
       rw [go_succ]
       cases hn : next env dispatch o f s with
       | inl p => exact ih (hnext hs hn)
-      | inr r => exact hend hs hn v
+      | inr r => exact hend hs hn
   obtain ⟨s, hs, hi⟩ := hstart F hF
-  show (runTrace env dispatch F o main m0).1 ≠ _
+  show R (runTrace env dispatch F o main m0).1
   unfold turnState at hs
   cases h0 : start main m0 F with
   | none => rw [h0] at hs; cases hs
@@ -156,6 +161,13 @@ theorem never_of_inv
       rw [runTrace_of_start h0, go_of_stateAt heq]
       exact hgo _ hi
     · cases hs
+
+/-- **No fuel gives a value** when no turn in that set ends the run with one. -/
+theorem never_of_inv
+    (hend : ∀ {f s r}, I s → next env dispatch o f s = .inr r → ∀ v, r.1 ≠ some (.ok v))
+    (F : Nat) (hF : B ≤ F) (v : α × Mem) :
+    (run env dispatch F o main m0).run ≠ some (.ok v) :=
+  out_of_inv hstart hnext (R := (· ≠ some (.ok v))) nofun (fun hi hn => hend hi hn v) F hF
 
 end
 
@@ -331,34 +343,75 @@ def reply (o : Nat → Nat) (i : Nat) (m : Mem) : (op : SyncOp Tgt) → Option (
   | .wake p n => wakeReply i m p n
   | _ => none
 
-/-- The run of thread `t` from step `i` on, alone under `o`, never gives a value: it stops only at
-ops with a `reply`, each time with a memory in `J`, and may end in an error. A turn takes one step for
-the choice of the thread, before the op's own. -/
-inductive NoRet (o : Nat → Nat) (t : ThreadId) (J : Mem → Prop) :
+/-- A `reply` takes no step of the oracle back. -/
+theorem reply_step {i : Nat} {m : Mem} {op : SyncOp Tgt} {x : op.Resp × Mem × Nat}
+    (h : reply o i m op = some x) : i ≤ x.2.2 := by
+  cases op
+  case yield | choose | pick => cases h; simp
+  case wait | unfairWait =>
+    rcases (waitReply_eq h).2 with ⟨_, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> simp
+  case wake =>
+    have h : wakeReply _ _ _ _ = _ := h
+    unfold wakeReply at h
+    split at h
+    · split at h <;> cases h
+      exact Nat.le_refl _
+    · cases h
+  all_goals cases h
+
+/-- The run of thread `t` from step `i` on, with every turn its own under `o`, never gives a value: it
+stops only at ops with a `reply`, each time with a memory in `J`, and may end in an error of `E`. A
+turn takes one step for the choice of the thread, before the op's own. -/
+inductive NoRet (E : Error → Prop) (o : Nat → Nat) (t : ThreadId) (J : Mem → Prop) :
     Nat → {n : Nat} → CoN Tgt β n → Prop
-  | out {i n : Nat} : NoRet o t J i (.leaf (n := n) none)
-  | err {i n : Nat} (e : Error) : NoRet o t J i (.leaf (n := n) (some (.error e)))
+  | out {i n : Nat} : NoRet E o t J i (.leaf (n := n) none)
+  | err {i n : Nat} {e : Error} (he : E e) : NoRet E o t J i (.leaf (n := n) (some (.error e)))
   | sync {i n i' : Nat} {op : SyncOp Tgt} {m m' : Mem} {k : op.Resp → Mem → CoN Tgt β n}
       {r : op.Resp} (hm : J m) (hr : reply o (i + 1) { m with current := t } op = some (r, m', i'))
-      (h : NoRet o t J i' (k r m')) : NoRet o t J i (.sync op m k)
+      (h : NoRet E o t J i' (k r m')) : NoRet E o t J i (.sync op m k)
 
-variable {t : ThreadId} {J : Mem → Prop}
+variable {E : Error → Prop} {t : ThreadId} {J : Mem → Prop}
 
-theorem NoRet.bind {i n : Nat} {x : CoN Tgt β n} (h : NoRet o t J i x)
-    (f : β → (k : Nat) → CoN Tgt γ k) : NoRet o t J i (x.bind f) := by
+theorem NoRet.bind {i n : Nat} {x : CoN Tgt β n} (h : NoRet E o t J i x)
+    (f : β → (k : Nat) → CoN Tgt γ k) : NoRet E o t J i (x.bind f) := by
   induction h with
   | out => exact .out
-  | err e => exact .err e
+  | err he => exact .err he
   | sync hm hr _ ih => exact .sync hm hr ih
 
 /-- A program that begins with a call never returns when the call does not. -/
-theorem NoRet.call {i n : Nat} {m : Mem} {x : ConcM Tgt β} (h : NoRet o t J i (x n m))
-    (f : β → ConcM Tgt γ) : NoRet o t J i ((x >>= f) n m) := h.bind _
+theorem NoRet.call {i n : Nat} {m : Mem} {x : ConcM Tgt β} (h : NoRet E o t J i (x n m))
+    (f : β → ConcM Tgt γ) : NoRet E o t J i ((x >>= f) n m) := h.bind _
+
+/-- In the state `s` thread `t` never returns from its stop (`NoRet`). -/
+def State.Stuck (E : Error → Prop) (o : Nat → Nat) (t : ThreadId) (J : Mem → Prop)
+    (s : State Tgt α) : Prop :=
+  (t = 0 ∧ ∃ p, s.main = .paused p ∧ NoRet E o t J s.step (.sync p.op s.mem p.k)) ∨
+    ∃ i p, t = i + 1 ∧ s.kids[i]? = some (.paused p) ∧ NoRet E o t J s.step (.sync p.op s.mem p.k)
+
+/-- `s'` differs from the earlier state `s` in the stop of `t`, the memory and the oracle's steps
+only. -/
+structure State.SameBut (t : ThreadId) (s s' : State Tgt α) : Prop where
+  size : s'.kids.size = s.kids.size
+  done : s'.isDone = s.isDone
+  op : ∀ u, u ≠ t → s'.opOf u = s.opOf u
+  step : s.step ≤ s'.step
+
+theorem State.SameBut.trans {s s' s'' : State Tgt α} (h : s.SameBut t s') (h' : s'.SameBut t s'') :
+    s.SameBut t s'' :=
+  ⟨h'.size.trans h.size, h'.done.trans h.done, fun u hu => (h'.op u hu).trans (h.op u hu),
+    Nat.le_trans h.step h'.step⟩
+
+/-- The state `s`, from which on the oracle picks thread `t` whenever it is ready, and `t` never
+returns. Other threads may be ready: the oracle then starves them. -/
+structure Favored (E : Error → Prop) (o : Nat → Nat) (t : ThreadId) (J : Mem → Prop)
+    (s : State Tgt α) : Prop where
+  run : s.Stuck E o t J
+  pick : ∀ s', s.SameBut t s' → J s'.mem → t ∈ s'.ready → s'.pick o = some t
 
 /-- The state `s`, in which thread `t` runs alone and never returns. -/
 structure Alone (o : Nat → Nat) (t : ThreadId) (J : Mem → Prop) (s : State Tgt α) : Prop where
-  run : (t = 0 ∧ ∃ p, s.main = .paused p ∧ NoRet o t J s.step (.sync p.op s.mem p.k)) ∨
-    ∃ i p, t = i + 1 ∧ s.kids[i]? = some (.paused p) ∧ NoRet o t J s.step (.sync p.op s.mem p.k)
+  run : s.Stuck (fun _ => True) o t J
   others : ∀ m, J m → ∀ u ∈ ({ s with mem := m } : State Tgt α).ready, u = t
 
 /-- The thread can go on at an op that has a `reply`. -/
@@ -401,67 +454,62 @@ theorem turnTrace_of_reply {s : State Tgt α} {f : Nat} {p : Paused Tgt β} {r :
   all_goals cases h
 
 /-- Where such a turn ends: at an error or out of fuel, or at the next stop. -/
-theorem NoRet.settle {i n : Nat} {x : CoN Tgt (β × Mem) n} (h : NoRet o t J i x) (s : State Tgt α) :
-    (∃ e, settle t s x = .error e) ∨ ∃ p m, settle t s x = .ok (.paused p, none, { s with mem := m }) ∧
-      NoRet o t J i (.sync p.op m p.k) := by
+theorem NoRet.settle {i n : Nat} {x : CoN Tgt (β × Mem) n} (h : NoRet E o t J i x)
+    (s : State Tgt α) :
+    (∃ e, settle t s x = .error e ∧ ∀ e', e = some e' → E e') ∨
+      ∃ p m, settle t s x = .ok (.paused p, none, { s with mem := m }) ∧
+        NoRet E o t J i (.sync p.op m p.k) := by
   cases h with
-  | out => exact .inl ⟨_, rfl⟩
-  | err e => exact .inl ⟨_, rfl⟩
+  | out => exact .inl ⟨_, rfl, nofun⟩
+  | err he => exact .inl ⟨_, rfl, fun _ h => Option.some.inj h ▸ he⟩
   | sync hm hr h => exact .inr ⟨⟨_, _, _⟩, _, rfl, .sync hm hr h⟩
 
-theorem outOf_ne_ok (e : Option Error) (v : α × Mem) : outOf e ≠ some (.ok v) := by
-  cases e <;> simp [outOf]
+/-- A result that is no value: nothing, or an error of `E`. -/
+def NoValue (E : Error → Prop) (r : Out α) : Prop := ∀ x, r = some x → ∃ e, E e ∧ x = .error e
+
+theorem NoValue.ne_ok {r : Out α} (h : NoValue E r) (v : α × Mem) : r ≠ some (.ok v) := fun hr =>
+  nomatch (h _ hr).choose_spec.2
 
 section
 
 variable {s : State Tgt α}
 
-theorem Alone.mem_ready (h : Alone o t J s) : t ∈ s.ready ∧ ∀ u ∈ s.ready, u = t := by
-  rcases h.run with ⟨rfl, p, hp, hn⟩ | ⟨i, p, rfl, hp, hn⟩ <;> cases hn with
+theorem State.Stuck.mem_ready (h : s.Stuck E o t J) : J s.mem ∧ t ∈ s.ready := by
+  rcases h with ⟨rfl, p, hp, hn⟩ | ⟨i, p, rfl, hp, hn⟩ <;> cases hn with
   | sync hm hr _ =>
-    exact ⟨ready_iff.mpr ⟨p.op, by simp [State.opOf, hp], canGo_of_reply hr⟩, h.others _ hm⟩
+    exact ⟨hm, ready_iff.mpr ⟨p.op, by simp [State.opOf, hp], canGo_of_reply hr⟩⟩
 
-/-- The states that differ from `s` in the stop of `t`, the memory and the oracle's steps. -/
-theorem Alone.others_of (h : Alone o t J s) {s' : State Tgt α} (hd : s'.isDone = s.isDone)
-    (hop : ∀ u, u ≠ t → s'.opOf u = s.opOf u) (m : Mem) (hm : J m) :
-    ∀ u ∈ ({ s' with mem := m } : State Tgt α).ready, u = t := by
-  intro u hu
-  obtain ⟨op, h1, hc⟩ := ready_iff.mp hu
-  refine Classical.byContradiction fun hne => hne (h.others m hm u (ready_iff.mpr ⟨op, ?_, ?_⟩))
-  · exact (hop u hne).symm.trans h1
-  · have hd : ∀ v, State.isDone { s' with mem := m } v = State.isDone { s with mem := m } v :=
-      fun v => congrFun hd v
-    cases op <;> first | rfl | exact hc | skip
-    simpa only [canGo, hd] using hc
-
-/-- One turn: the thread is alone again, or the run ends without a value. -/
-theorem Alone.next (h : Alone o t J s) (f : Nat) :
-    (∃ s', next env dispatch o f s = .inl (t, s') ∧ Alone o t J s') ∨
-      ∃ r, next env dispatch o f s = .inr r ∧ ∀ v, r.1 ≠ some (.ok v) := by
-  have hget := ready_only h.mem_ready.1 h.mem_ready.2 (o s.step)
-  have h0 : s.ready.size ≠ 0 := Nat.ne_of_gt (Array.size_pos_of_mem h.mem_ready.1)
+/-- One turn is `t`'s: the oracle still favors it, or the run ends without a value. -/
+theorem Favored.next (h : Favored E o t J s) (f : Nat) :
+    (∃ s', next env dispatch o f s = .inl (t, s') ∧ s.SameBut t s' ∧ Favored E o t J s') ∨
+      ∃ r, next env dispatch o f s = .inr r ∧ NoValue E r.1 := by
+  obtain ⟨hJ, hr⟩ := h.run.mem_ready
+  have hget : s.ready[o s.step % s.ready.size]? = some t :=
+    h.pick s ⟨rfl, rfl, fun _ _ => rfl, Nat.le_refl _⟩ hJ hr
+  have h0 : s.ready.size ≠ 0 := Nat.ne_of_gt (Array.size_pos_of_mem hr)
   have hget : s.ready[o s.step % s.ready.size]! = t := by rw [getElem!_def, hget]
   have he : s.ready.isEmpty = false := by simpa [Array.isEmpty_iff_size_eq_zero] using h0
   simp only [Sched.next, nextWith, he, State.choose, h0, ite_false, hget, Bool.false_eq_true]
   generalize s.trace.push s.ready.size = tr₀
-  clear hget he h0
-  have hrun := h.run
-  obtain ⟨sm, kids, mem, step, trace⟩ := s
-  rcases hrun with ⟨rfl, p, hp, hn⟩ | ⟨i, p, rfl, hp, hn⟩ <;> cases hn with
-  | sync _ hr hk =>
-    obtain ⟨tr, ht⟩ := turnTrace_of_reply (env := env) (dispatch := dispatch) (f := f)
-      (s := { main := sm, kids := kids, mem := mem, step := step + 1, trace := tr₀ }) hr
-    dsimp only at hp ht
-    first
-      | subst hp; simp only [ite_true, ht]
-      | simp only [hp, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel, ht]
-    generalize hs₁ : State.mk _ _ _ _ _ = s₁
-    rcases hk.settle s₁ with ⟨e, he⟩ | ⟨q, m, he, hq⟩ <;> rw [he] <;> subst hs₁
-    · exact .inr ⟨_, rfl, outOf_ne_ok e⟩
-    · refine .inl ⟨_, rfl, ?_, h.others_of ?_ ?_⟩
-      · first
-          | exact .inl ⟨rfl, q, rfl, hq⟩
-          | exact .inr ⟨i, q, rfl, by simp [(Array.getElem?_eq_some_iff.mp hp).1], hq⟩
+  clear hget he h0 hr hJ
+  obtain ⟨hrun, hpick⟩ := h
+  suffices H : ∀ s', s.SameBut t s' → s'.Stuck E o t J → s.SameBut t s' ∧ Favored E o t J s' by
+    obtain ⟨sm, kids, mem, step, trace⟩ := s
+    rcases hrun with ⟨rfl, p, hp, hn⟩ | ⟨i, p, rfl, hp, hn⟩ <;> cases hn with
+    | sync _ hr hk =>
+      have hstep := Nat.le_of_succ_le (reply_step hr)
+      obtain ⟨tr, ht⟩ := turnTrace_of_reply (env := env) (dispatch := dispatch) (f := f)
+        (s := { main := sm, kids := kids, mem := mem, step := step + 1, trace := tr₀ }) hr
+      dsimp only at hp ht hstep
+      first
+        | subst hp; simp only [ite_true, ht]
+        | simp only [hp, Nat.add_one_ne_zero, ite_false, Nat.add_sub_cancel, ht]
+      generalize hs₁ : State.mk _ _ _ _ _ = s₁
+      rcases hk.settle s₁ with ⟨e, he, hE⟩ | ⟨q, m, he, hq⟩ <;> rw [he] <;> subst hs₁
+      · refine .inr ⟨_, rfl, fun x hx => ?_⟩
+        cases e <;> cases hx
+        exact ⟨_, hE _ rfl, rfl⟩
+      refine .inl ⟨_, rfl, H _ ⟨by simp, ?_, ?_, hstep⟩ ?_⟩
       · funext u
         first
           | rfl
@@ -477,34 +525,86 @@ theorem Alone.next (h : Alone o t J s) (f : Nat) :
             · have hne : i ≠ u - 1 := fun he =>
                 hu (by rw [he]; exact (Nat.succ_pred_eq_of_ne_zero h0).symm)
               simp [State.opOf, h0, Array.getElem?_setIfInBounds_ne hne]
+      · first
+          | exact .inl ⟨rfl, q, rfl, hq⟩
+          | exact .inr ⟨i, q, rfl, by simp [(Array.getElem?_eq_some_iff.mp hp).1], hq⟩
+  exact fun s' hb hs => ⟨hb, hs, fun s'' hb' => hpick s'' (hb.trans hb')⟩
 
-theorem Alone.of_next {f : Nat} {u : ThreadId} {s' : State Tgt α} (h : Alone o t J s)
-    (hn : Sched.next env dispatch o f s = .inl (u, s')) : Alone o t J s' := by
+theorem Favored.of_next {f : Nat} {u : ThreadId} {s' : State Tgt α} (h : Favored E o t J s)
+    (hn : Sched.next env dispatch o f s = .inl (u, s')) : s.SameBut t s' ∧ Favored E o t J s' := by
   rcases h.next (env := env) (dispatch := dispatch) f with ⟨_, hn', h'⟩ | ⟨_, hn', -⟩ <;>
     rw [hn] at hn' <;> cases hn'
   exact h'
+
+/-- **The oracle favors the second of two threads** when it answers 1 from some step on. -/
+theorem pick_second (hs : s.kids.size = 1) (ho : o s.step = 1) (h1 : 1 ∈ s.ready) :
+    s.pick o = some 1 := by
+  obtain ⟨sm, kids, mem, step, trace⟩ := s
+  obtain ⟨k, rfl⟩ := Array.size_eq_one_iff.mp hs
+  obtain ⟨op, hop, hc⟩ := ready_iff.mp h1
+  unfold State.pick
+  rw [ho]
+  unfold State.ready
+  cases k with
+  | done => cases hop
+  | paused p =>
+    cases hop
+    cases sm with
+    | done => simp [hc]
+    | paused q =>
+      by_cases h0 : canGo ⟨.paused q, #[.paused p], mem, step, trace⟩ 0 q.op = true <;>
+        simp [hc, h0]
+
+theorem Alone.others_of (h : Alone o t J s) {s' : State Tgt α} (hb : s.SameBut t s') (m : Mem)
+    (hm : J m) : ∀ u ∈ ({ s' with mem := m } : State Tgt α).ready, u = t := by
+  intro u hu
+  obtain ⟨op, h1, hc⟩ := ready_iff.mp hu
+  refine Classical.byContradiction fun hne => hne (h.others m hm u (ready_iff.mpr ⟨op, ?_, ?_⟩))
+  · exact (hb.op u hne).symm.trans h1
+  · have hd : ∀ v, State.isDone { s' with mem := m } v = State.isDone { s with mem := m } v :=
+      fun v => congrFun hb.done v
+    cases op <;> first | rfl | exact hc | skip
+    simpa only [canGo, hd] using hc
+
+/-- A thread that is alone is favored: there is no other to pick. -/
+theorem Alone.favored (h : Alone o t J s) : Favored (fun _ => True) o t J s :=
+  ⟨h.run, fun s' hb hm hr => ready_only hr (h.others_of hb s'.mem hm) _⟩
+
+theorem Alone.of_next {f : Nat} {u : ThreadId} {s' : State Tgt α} (h : Alone o t J s)
+    (hn : Sched.next env dispatch o f s = .inl (u, s')) : Alone o t J s' :=
+  have ⟨hb, hf⟩ := h.favored.of_next hn
+  ⟨hf.run, h.others_of hb⟩
 
 end
 
 section
 
 variable {j B : Nat}
+
+/-- **A thread that the oracle favors from some turn on gives no value**: every large fuel gives
+nothing, or an error of `E`. -/
+theorem favored_noValue
+    (h : ∀ F, B ≤ F → ∃ s, turnState env dispatch o main m0 F j = some s ∧ Favored E o t J s)
+    (F : Nat) (hF : B ≤ F) : NoValue E (run env dispatch F o main m0).run := by
+  refine out_of_inv h (fun hs hn => (hs.of_next hn).2) nofun (fun hs hn => ?_) F hF
+  rcases hs.next (env := env) (dispatch := dispatch) _ with ⟨_, hn', -⟩ | ⟨_, hn', hv⟩ <;>
+    rw [hn] at hn' <;> cases hn'
+  exact hv
+
   -- for every fuel from `B` on, turn `j` starts with `t` alone
-  (h : ∀ F, B ≤ F → ∃ s, turnState env dispatch o main m0 F j = some s ∧ Alone o t J s)
+variable (h : ∀ F, B ≤ F → ∃ s, turnState env dispatch o main m0 F j = some s ∧ Alone o t J s)
 
 include h
 
 /-- **The oracle is weakly fair**: from turn `j` on only `t` is ready. -/
 theorem alone_weakFair : WeakFair env dispatch main m0 o :=
-  weakFair_of_inv h Alone.of_next fun _ ha => ha.mem_ready.2
+  weakFair_of_inv h Alone.of_next fun _ ha =>
+    ha.others _ ha.run.mem_ready.1
 
 /-- **No fuel gives a value.** -/
 theorem alone_never (F : Nat) (hF : B ≤ F) (v : α × Mem) :
-    (run env dispatch F o main m0).run ≠ some (.ok v) := by
-  refine never_of_inv h Alone.of_next (fun ha hn => ?_) F hF v
-  rcases ha.next (env := env) (dispatch := dispatch) _ with ⟨_, hn', -⟩ | ⟨_, hn', hv⟩ <;>
-    rw [hn] at hn' <;> cases hn'
-  exact hv
+    (run env dispatch F o main m0).run ≠ some (.ok v) :=
+  (favored_noValue (fun F hF => (h F hF).imp fun _ h => ⟨h.1, h.2.favored⟩) F hF).ne_ok v
 
 /-- **No completion under SCH-01.** -/
 theorem alone_not_returns (Q : α → Mem → Prop) :

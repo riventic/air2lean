@@ -1163,14 +1163,77 @@ def fair_argument(text: str) -> str | None:
     return match.group(0) if match else None
 
 
+# A result for every large fuel, `∃ bound, ∀ fuel, bound ≤ fuel → …`: a claim that a run ends.
+LARGE_FUEL_RE = re.compile(
+    r"∃\s*\(?(" + IDENT + r")\s*(?::\s*Nat\s*\)?\s*)?,\s*∀\s*\(?(" + IDENT + r")\s*(?::\s*Nat\s*\)?\s*)?,"
+    r"\s*(?:\1\s*≤\s*\2|\2\s*≥\s*\1)\s*→")
+RUN_RE = re.compile(r"(?<![\w'.)])(?:[\w']+\.)*run(?:Trace)?(?![\w'.])")
+
+
+# The names of a binder, at the end of the text before its `:` or `,`: `∀ o`, `(x o`.
+BOUND_NAMES_RE = re.compile(r"[(\[{⦃∀]\s*((?:" + IDENT + r"\s+)*" + IDENT + r")\s*$")
+
+
+def run_arguments(text: str) -> tuple[list[str], str]:
+    """The first four explicit arguments at the start of `text` (`run env dispatch fuel o …`; fewer when
+    one is of another form) and the text after them."""
+    args, rest = [], text.lstrip()
+    while len(args) < 4:
+        group, match = leading_group(rest), re.match(r"\d+|" + TOKEN_RE.pattern, rest)
+        if group:
+            arg, rest = group
+        elif rest.startswith("⟨") and "⟩" in rest:
+            arg, rest = rest[:rest.index("⟩") + 1], rest[rest.index("⟩") + 1:]
+        elif match:
+            arg, rest = match.group(0), rest[match.end():]
+        else:
+            break
+        args.append(arg.strip())
+        rest = rest.lstrip()
+    return args, rest
+
+
+def schedule_conditions(statement: str) -> list[str]:
+    """The parts of `statement` that put a condition on the schedule (the oracle, the argument after
+    the fuel) of a run that it states to end: `∃ bound, ∀ fuel, bound ≤ fuel → … run env dispatch fuel
+    o …`. The parts are what lies between the statement's connectives; a binder of the oracle and its
+    runs are none. An oracle that is a closed term is one schedule, not a condition; a name that the
+    statement does not bind may be a section variable with hypotheses, so it is reported."""
+    fuels = {m.group(2) for m in LARGE_FUEL_RE.finditer(statement)}
+    if not fuels:
+        return []
+    oracles, text, at = set(), "", 0
+    for head in RUN_RE.finditer(statement):
+        args, rest = run_arguments(statement[head.end():])
+        if len(args) == 4 and re.fullmatch(IDENT, args[3]):
+            if args[2] in fuels:
+                oracles.add(args[3])
+            text += statement[at:head.start()] + " "
+            at = len(statement) - len(rest)
+    pieces = re.split(r"(→|,|:|∧|∨|↔)", text + statement[at:]) + [""]
+    parts, bound = [], set()
+    for part, separator in zip(pieces[::2], pieces[1::2]):
+        names = BOUND_NAMES_RE.search(part) if separator in (",", ":") else None
+        if names:
+            bound |= set(names.group(1).split())
+            part = part[:names.start()]
+        parts.append(" ".join(part.split()))
+    found = []
+    for oracle in sorted(oracles):
+        word = re.compile(r"(?<![\w'.])" + re.escape(oracle) + r"(?![\w'])")
+        found += [p for p in parts if word.search(p)] if oracle in bound else [oracle]
+    return found
+
+
 def fairness_errors(config: dict, repo: Repository) -> list[str]:
-    """C13, fail closed: a theorem whose statement states a return under a schedule premise
-    (`fairness.head`, `EventuallyReturnsUnder Fair …`) names a fairness premise in that `Fair`
-    argument itself (a token whose rule gives one of `fairness.premises`: SCH-01's `WeakFair`, or
-    THR-09's `Cooperative` until it is retired), unless `Fair` is a variable the statement binds
-    and constrains nowhere else (it holds for every premise) or a constant predicate
-    (CONSTANT_FAIR). A premise elsewhere in the closure does not count, nor does a definition
-    that wraps one (fail closed)."""
+    """C13, fail closed: a theorem that states a return under a schedule premise names a fairness
+    premise there (a token whose rule gives one of `fairness.premises`: SCH-01's `WeakFair`, or
+    THR-09's `Cooperative` until it is retired). A premise elsewhere in the closure does not count,
+    nor does a definition that wraps one. The two forms of such a statement:
+    - `fairness.head` (`EventuallyReturnsUnder Fair …`): in that `Fair` argument itself, unless `Fair`
+      is a variable the statement binds and constrains nowhere else (it holds for every premise) or a
+      constant predicate (CONSTANT_FAIR);
+    - a run that ends for every large fuel: in each condition on its oracle (`schedule_conditions`)."""
     record = config["fairness"]
     head = re.compile(r"(?<![\w'.])(?:[\w']+\.)*" + re.escape(record["head"]) + r"(?![\w'.])")
     rules = [r["regex"] for r in config["rules"] if r["premise"] in record["premises"]]
@@ -1178,7 +1241,13 @@ def fairness_errors(config: dict, repo: Repository) -> list[str]:
     for lean in theorem_files(repo):
         for decl in lean.decls:
             statement = decl.statement
-            if decl.kind not in THEOREM_KINDS or record["head"] not in statement:
+            if decl.kind not in THEOREM_KINDS:
+                continue
+            errors += [f"{lean.rel}:{decl.line}: {decl.name} states that a run ends under `{part}` "
+                       f"without a fairness premise ({' or '.join(record['premises'])})"
+                       for part in schedule_conditions(statement)
+                       if not any(r.search(t) for r in rules for t in name_tokens(part))]
+            if record["head"] not in statement:
                 continue
             bound = {name for group in BOUND_RE.findall(statement) for name in group.split()}
             uses = [fair_argument(statement[m.end():]) for m in head.finditer(statement)]

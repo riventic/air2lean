@@ -649,6 +649,42 @@ class FixtureTests(unittest.TestCase):
             "Proofs/Fair/Proofs.lean:9: named states EventuallyReturnsUnder under an unparsed premise "
             "without a fairness premise (SCH-01)"])
 
+    def test_run_that_ends_under_a_condition_on_the_schedule_needs_a_fairness_premise(self):
+        """C13, fail closed: `∃ bound, ∀ fuel, bound ≤ fuel → … run … fuel o …` with a condition on `o`
+        that names no fairness premise is rejected, however the condition is written."""
+        self.fixture.files["ZigLean/Fair.lean"] = """\
+            namespace Zig
+            def run (env dispatch fuel : Nat) (o : Nat → Nat) (main : Nat) : Option Nat := some main
+            def WeakFair (n : Nat) (o : Nat → Nat) : Prop := o n = o n
+            def Coop (o : Nat → Nat) : Prop := ∃ N, ∀ j, N ≤ j → o j = 0
+            end Zig
+            """
+        self.fixture.config["runtime_modules"]["ZigLean.Fair"] = ["THR-01"]
+        end = "∃ bound, ∀ fuel, bound ≤ fuel → ∃ r, run 0 0 fuel o 1 = some r"
+        self.fixture.files["Proofs/Fair/Proofs.lean"] = f"""\
+            import ZigLean.Fair
+            open Zig
+            theorem uniform : ∀ o, {end} := sorry
+            theorem typed (n : Nat) (o : Nat → Nat) : {end} := sorry
+            theorem fair : ∀ o, Zig.WeakFair 1 o → {end} := sorry
+            theorem fairHyp (o : Nat → Nat) (h : WeakFair 1 o) : {end} := sorry
+            theorem one : ∃ bound, ∀ fuel, bound ≤ fuel → run 0 0 fuel (fun _ => 0) 1 = some 1 := sorry
+            theorem safe (o : Nat → Nat) (h : Coop o) (fuel : Nat) : run 0 0 fuel o 1 ≠ none := sorry
+            theorem coop : ∀ o, Coop o → {end} := sorry
+            theorem coopHyp (o : Nat → Nat) (h : Coop o) : {end} := sorry
+            theorem inline (o : Nat → Nat) (h : ∀ i, o i = 0) : {end} := sorry
+            theorem both (o : Nat → Nat) (h : WeakFair 1 o) (h' : Coop o) : {end} := sorry
+            theorem flipped (o : Nat → Nat) (h : Coop o) :
+                ∃ (N : Nat), ∀ (F : Nat), F ≥ N → (Zig.run 0 (0 + 0) F o 1).isSome := sorry
+            theorem free : {end} := sorry
+            """
+        errors, _ = self.fixture.check(write=True)
+        fairness = sorted(e.split(": ", 1)[1] for e in errors if "without a fairness premise" in e)
+        self.assertEqual(fairness, [f"{name} states that a run ends under `{part}` without a fairness "
+                                    "premise (SCH-01)" for name, part in [
+            ("both", "Coop o)"), ("coop", "Coop o"), ("coopHyp", "Coop o)"), ("flipped", "Coop o)"),
+            ("free", "o"), ("inline", "o i = 0)")]])
+
     def test_concurrency_report_without_adequacy_premise_fails(self):
         self.fixture.titles["THR-01"] = "Scheduler"
         self.fixture.write()
