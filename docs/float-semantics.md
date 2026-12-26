@@ -11,6 +11,7 @@ one. Each numerical theorem has exactly one label in `assurance/float-semantics.
 | `ieee+compiler-rt@<every version>` | Both: a theorem stated for every dialect (e.g. for every `Func` of the interpreter `Air2Lean.Sem`, whose dialect selects the mode, `Sem.floatRt`), so for `--float-semantics ieee` and `compiler-rt` at every Zig version of `zig-patch/versions.toml`. | Requires a `ZigLean.Float.CompilerRt` and a `ZigLean.Float.Ops` dependency; `zig_versions` must list every supported version |
 | `abstract-spec` | An abstract numerical specification: formats, encodings, exact rational values and the rounding function. It selects no operation semantics. | No `ZigLean.Float.Ops` or `ZigLean.Float.CompilerRt` dependency |
 | `libm-contract@<implementation>` | Transcendental routines that meet `Zig.LibmContract` ([floats.md](floats.md#contract-of-a-transcendental-function)). `open`: every routine, the contract is a hypothesis. `libsystem` or `musl`: the platform's, by premise MTH-08; `platform`: any platform's. | Requires a dependency on `ZigLean.Float.LibmContract` or on `Zig.LibmMono` (or its intervals `Zig.LibmOp.Rises` and `Falls`), and a `ZigLean.Float.PlatformLibm` dependency exactly when the implementation is not `open`; no other label admits these |
+| `fast-envelope` | The flagged operations of `@setFloatMode(.optimized)` ([research/F03.md](research/F03.md)): the statement holds for every permitted result of a use. For native code it needs premise MTH-09. | Requires a dependency on `ZigLean.Float.FastOps`; no other label admits one |
 
 A compiler-rt label lists the Zig versions it holds for, e.g.
 `{"semantics": "compiler-rt", "zig_versions": ["0.14.1", "0.15.2", "0.16.0"], ...}`.
@@ -78,7 +79,9 @@ registry entry. Its theorems state runs of the interpreter, so both modes, on pr
 that the module records, and their names (`sum_loop7`) change with the program. The gate reads the
 label from the module: `ieee+compiler-rt` at those Zig versions and targets only, by the same
 helper-port rule as a family default. A certificate whose dialect cannot be read has no label, so its
-theorems fail the audit.
+theorems fail the audit. A check's theorem over a certificate that a gate compiles
+(`tests/roadmap/air-semantics/WholeProgram.lean`) has an entry with the combined label at that program's
+Zig version only.
 
 `non_numerical` lists reviewed exemptions (`module::name` → reason). A theorem may be
 exempt only if its closure does not reach the float model. `checks` lists Lean test files

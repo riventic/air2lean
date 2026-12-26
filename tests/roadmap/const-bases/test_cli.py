@@ -93,10 +93,13 @@ def reject(binary, documents, marker, code="CONSTANT_FAILURE", cli=True, flags=(
     return 1
 
 
-def integer_pointer(binary, documents, marker, code="CONSTANT_FAILURE"):
-    """`@ptrFromInt(0x1000)`: a pointer without a block, rejected under `--allocator-model std`."""
-    assert "(⟨none, 4096⟩ : Zig.Ptr)" in accept(binary, documents), marker
-    return 1 + reject(binary, documents, marker, code, flags=("--allocator-model", "std"))
+def integer_pointer(binary, name, edit, rejected="{}", code="CONSTANT_FAILURE"):
+    """`@ptrFromInt`: `edit(document, address)` gives a pointer without a block at 0x1000, and a
+    rejection at address 0 (`Air2Lean/Check.lean`'s `admitIntPtr`)."""
+    def at(address):
+        return program(lambda d: edit(d, address), name)
+    assert "(⟨none, 4096⟩ : Zig.Ptr)" in accept(binary, at(4096)), name
+    return 1 + reject(binary, at(0), rejected.format(UNBACKED.format("int")), code)
 
 
 def program(edit=None, name=None):
@@ -151,24 +154,24 @@ def main():
 
     # `@ptrFromInt(0x1000)` as a direct pointer, nested in a constant slice, and as
     # the initial value of a global that a constant points into.
-    def fixed(d):
-        ret_value(d)["ptr"] = {"unsupported": "int", "off": 4096}
-    checks += integer_pointer(binary, program(fixed, "const_bases.resElemPtr.json"), UNBACKED.format("int"))
+    def fixed(d, address):
+        ret_value(d)["ptr"] = {"unsupported": "int", "off": address}
+    checks += integer_pointer(binary, "const_bases.resElemPtr.json", fixed)
 
-    def fixed_slice(d):
-        ret_value(d)["slice_ptr"]["ptr"] = {"unsupported": "int", "off": 4096}
-    checks += integer_pointer(binary, program(fixed_slice, "const_bases.maybeSlice.json"), UNBACKED.format("int"))
+    def fixed_slice(d, address):
+        ret_value(d)["slice_ptr"]["ptr"] = {"unsupported": "int", "off": address}
+    checks += integer_pointer(binary, "const_bases.maybeSlice.json", fixed_slice)
 
-    def fixed_global(d):
+    def fixed_global(d, address):
         holder = len(d["types"])
         d["types"].append(dict(d["types"][11], child=11))
         d["globals"].append({"name": "const_bases.fixed", "module": "root", "ty": 11, "const": True,
                              "threadlocal": False, "extern": False,
-                             "init": {"ty": 11, "ptr": {"unsupported": "int", "off": 4096}}})
+                             "init": {"ty": 11, "ptr": {"unsupported": "int", "off": address}}})
         d["ret"] = holder
         d["body"][-1]["args"] = [{"ty": holder, "ptr": {"global": 1, "off": 0}}]
-    checks += integer_pointer(binary, program(fixed_global, "const_bases.resCodePtr.json"),
-                              "global const_bases.fixed: " + UNBACKED.format("int"), "GLOBAL_FAILURE")
+    checks += integer_pointer(binary, "const_bases.resCodePtr.json", fixed_global,
+                              "global const_bases.fixed: {}", "GLOBAL_FAILURE")
 
     # Comptime-only and exporter-unbacked bases stay explicit errors with their reason.
     for reason in ["comptime_alloc", "comptime_field", "arr_elem", "payload_unbacked"]:

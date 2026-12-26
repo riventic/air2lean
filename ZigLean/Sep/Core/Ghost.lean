@@ -1271,30 +1271,46 @@ theorem Holds.dropCurF {m : Mem} {r rF : Res} {t : ThreadId}
 
 The environment components (`EnvKey`, `Mem.env`: the device state `Mem.dev` with its oracles and
 trace, L13; the installed host `Mem.host`, ENV-01/03; the clock-read count `Mem.os.clockReads`,
-OSK-01) are exclusive ghost components, one family (maintainer decisions 2026-11-25 for the
-device state, 2026-12-17 option (B) of PR #1135 for the family), as the stack depth and the step
-ticks are: `envOwn k v` holds the environment cell's one fragment of component `k`, and the memory
-admits at most one per component, of its own value (`MemAuth.env`). So `envOwn k v` names the
-memory's value (`Holds.env`), two fragments of one component never compose (`Holds.envOwn_excl`),
-and no step but `k`'s own primitive changes it (`MemAuth.Keep.env`). That primitive replaces both
-together (`Holds.putEnv`). A frame-preserving ghost update keeps the environment cell (`Upd`);
-only an adequacy theorem hands `envOwn k (m.env k)` to a program (`Holds.addEnv`). Each of these
-is proved once for every component; `devOwn`, `hostOwn` and `clockOwn` are the instances. Without
-`devOwn` no triple of a device read exists (`tests/roadmap/sep-full/DeviceCX.lean`). -/
+OSK-01) are ghost components, one family with two kinds of fragments (`EnvPart`; maintainer decisions
+2026-11-25 for the device state, 2026-12-17 option (B) of PR #1135 for the family, 2026-12-25 option
+(R) of PR #1496 for the shared kind). What the memory demands of them is `EnvKey.Auth`
+(`MemAuth.env`).
 
-/-- The ghost state with the environment fragment `⟨k, v⟩` and nothing else. -/
-noncomputable def Ghost.envAt (k : EnvKey) (v : k.Val) : Ghost :=
-  { Ghost.unit with env := EnvCell.one ⟨k, v⟩ }
+* **`envOwn k v`**, exclusive: it names the memory's value (`Holds.env`), nothing else holds a fragment
+  of `k` beside it (`Holds.envOwn_excl`, `Holds.envSeen_excl`), and `k`'s own primitive replaces both
+  together (`Holds.putEnv`). `devOwn`, `hostOwn` and `clockOwn` are the instances.
+* **`envSeen k v`**, shared: the memory's value is `v` or later in the component's order
+  (`Holds.env_le`, `EnvKey.Le`). It is duplicable, and an earlier value may be claimed instead
+  (`EUpd.envSeen_split`). `k`'s own primitive may move the value on under it (`Holds.putEnvSeen`): the
+  holder knows the new value, and every other holder's fragment stays true. `clockAtLeast` is the
+  instance. The owner may share a component (`EUpd.envOwn_share`), for good: no fragment knows how
+  many shared ones there are.
 
-@[simp] theorem Ghost.envAt_env (k : EnvKey) (v : k.Val) : (Ghost.envAt k v).env = EnvCell.one ⟨k, v⟩ :=
-  rfl
+No step but `k`'s own primitive changes the value (`MemAuth.Keep.env`). A pure ghost update keeps the
+environment cell (`Upd`), and only an adequacy theorem hands `envOwn k (m.env k)` to a program
+(`Holds.addEnv`). Each of these is proved once for every component. Without `devOwn` no triple of a
+device read exists (`tests/roadmap/sep-full/DeviceCX.lean`). -/
 
-@[simp] theorem Ghost.envAt_ac (k : EnvKey) (v : k.Val) : (Ghost.envAt k v).ac = ACell.unit := rfl
+/-- The ghost state with the environment fragment `⟨k, p⟩` and nothing else. -/
+noncomputable def Ghost.envAt (k : EnvKey) (p : EnvPart k.Val) : Ghost :=
+  { Ghost.unit with env := EnvCell.one ⟨k, p⟩ }
+
+@[simp] theorem Ghost.envAt_env (k : EnvKey) (p : EnvPart k.Val) :
+    (Ghost.envAt k p).env = EnvCell.one ⟨k, p⟩ := rfl
+
+@[simp] theorem Ghost.envAt_ac (k : EnvKey) (p : EnvPart k.Val) : (Ghost.envAt k p).ac = ACell.unit := rfl
+
+/-- The resource with the environment fragment `⟨k, p⟩` and nothing else. -/
+def envFrag (k : EnvKey) (p : EnvPart k.Val) : FAssn := fun r =>
+  r.heap = FHeap.empty ∧ r.know = Know.none ∧ r.gh = Ghost.envAt k p
 
 /-- **`envOwn k v`**: the memory's environment component `k` is `v`, and the resource holds it
 exclusively. Owns no bytes, no knowledge. -/
-def envOwn (k : EnvKey) (v : k.Val) : FAssn := fun r =>
-  r.heap = FHeap.empty ∧ r.know = Know.none ∧ r.gh = Ghost.envAt k v
+def envOwn (k : EnvKey) (v : k.Val) : FAssn := envFrag k (.own v)
+
+/-- **`envSeen k v`**: the memory's environment component `k` is `v` or later, and any number of
+resources share it. Owns no bytes, no knowledge. -/
+def envSeen (k : EnvKey) (v : k.Val) : FAssn := envFrag k (.seen v)
 
 /-- **`devOwn D`**: the memory's device state is `D` (its oracles and its trace). -/
 abbrev devOwn (D : DevState) : FAssn := envOwn .dev D
@@ -1307,36 +1323,76 @@ abbrev hostOwn (H : Env.Host) : FAssn := envOwn .host H
 oracle, OSK-01). -/
 abbrev clockOwn (n : Nat) : FAssn := envOwn .clock n
 
-theorem envOwn_intro (k : EnvKey) (v : k.Val) : envOwn k v ⟨FHeap.empty, Know.none, Ghost.envAt k v⟩ :=
-  ⟨rfl, rfl, rfl⟩
+/-- **`clockAtLeast n`**: at least `n` clock reads have run so far, by any thread that shares the
+clock. -/
+abbrev clockAtLeast (n : Nat) : FAssn := envSeen .clock n
 
-/-- The environment cell of a resource and its frame, with the fragment `⟨k, v⟩` split off. -/
-theorem Ghost.envAt_add_env (k : EnvKey) (v : k.Val) (g gF : Ghost) (x : EnvFrag) :
-    (((Ghost.envAt k v).add g).add gF).env x = EnvCell.one ⟨k, v⟩ x + (g.env x + gF.env x) := by
+/-- The environment cell of a resource and its frame, with one fragment split off. -/
+theorem Ghost.envAt_add_env (k : EnvKey) (p : EnvPart k.Val) (g gF : Ghost) (x : EnvFrag) :
+    (((Ghost.envAt k p).add g).add gF).env x = EnvCell.one ⟨k, p⟩ x + (g.env x + gF.env x) := by
   simp [Nat.add_assoc]
+
+/-- A ghost state with a fragment added differs only in its environment cell. -/
+theorem Ghost.envAt_add_eq (k : EnvKey) (p : EnvPart k.Val) (G : Ghost) :
+    (Ghost.envAt k p).add G = { G with env := fun x => EnvCell.one ⟨k, p⟩ x + G.env x } := by
+  ext1 <;> (try funext x) <;> (try funext y) <;> simp [Ghost.add, Ghost.envAt, Ghost.unit]
+
+/-- The resource with an environment fragment added. -/
+theorem envFrag_sep_intro {R : FAssn} {r : Res} {k : EnvKey} {p : EnvPart k.Val} (h : R r) :
+    (envFrag k p ⋆ R) ⟨r.heap, r.know, (Ghost.envAt k p).add r.gh⟩ :=
+  ⟨⟨FHeap.empty, Know.none, Ghost.envAt k p⟩, r, (FHeap.disjoint_empty _).symm,
+    by simp [FHeap.empty_union, Know.none_union], ⟨rfl, rfl, rfl⟩, h⟩
+
+/-- A resource of `envFrag k p ⋆ R` is one of `R` with the fragment `⟨k, p⟩` added
+(`envFrag_sep_intro` backwards). -/
+theorem envFrag_sep_elim {R : FAssn} {r : Res} {k : EnvKey} {p : EnvPart k.Val} (h : (envFrag k p ⋆ R) r) :
+    ∃ r₂, R r₂ ∧ r = ⟨r₂.heap, r₂.know, (Ghost.envAt k p).add r₂.gh⟩ := by
+  obtain ⟨r₁, r₂, -, rfl, ⟨h1, k1, g1⟩, hR⟩ := h
+  refine ⟨r₂, hR, ?_⟩
+  rw [h1, k1, g1, FHeap.empty_union, Know.none_union]
+
+theorem envOwn_sep_intro {R : FAssn} {r : Res} {k : EnvKey} {v : k.Val} (h : R r) :
+    (envOwn k v ⋆ R) ⟨r.heap, r.know, (Ghost.envAt k (.own v)).add r.gh⟩ := envFrag_sep_intro h
+
+theorem envOwn_sep_elim {R : FAssn} {r : Res} {k : EnvKey} {v : k.Val} (h : (envOwn k v ⋆ R) r) :
+    ∃ r₂, R r₂ ∧ r = ⟨r₂.heap, r₂.know, (Ghost.envAt k (.own v)).add r₂.gh⟩ := envFrag_sep_elim h
+
+/-- **`envOwn k v` names the memory's value of `k`**, and neither the rest of the resource nor the frame
+holds a fragment of `k`. -/
+theorem Holds.envOwn_only {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val}
+    (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt k (.own v)).add r.gh⟩ rF) :
+    m.env k = v ∧ ∀ p, r.gh.env ⟨k, p⟩ + rF.gh.env ⟨k, p⟩ = 0 :=
+  hh.ghost.2.2.2.env_only (e := fun x => r.gh.env x + rF.gh.env x) (Ghost.envAt_add_env k _ r.gh rF.gh)
 
 /-- **`envOwn k v` names the memory's value of `k`.** -/
 theorem Holds.env {m : Mem} {r rF : Res} {R : FAssn} {k : EnvKey} {v : k.Val} (hh : Holds m r rF)
     (h : (envOwn k v ⋆ R) r) : m.env k = v := by
-  obtain ⟨r₁, r₂, -, rfl, ⟨-, -, g1⟩, -⟩ := h
-  exact (hh.ghost.2.2.2.env_only (v := v) (e := fun x => r₂.gh.env x + rF.gh.env x) fun x => by
-    simp only [Ghost.add_env, g1, Ghost.envAt_env]; omega).1
+  obtain ⟨r₂, -, rfl⟩ := envOwn_sep_elim h
+  exact hh.envOwn_only.1
 
-/-- **Two fragments of one component never compose**: a held resource has at most one fragment
-of each environment component. -/
-theorem Holds.envOwn_excl {m : Mem} {r rF : Res} {R : FAssn} {k : EnvKey} {v v' : k.Val}
-    (hh : Holds m r rF) (h : (envOwn k v ⋆ envOwn k v' ⋆ R) r) : False := by
-  obtain ⟨r₁, r₂, -, rfl, ⟨-, -, g1⟩, ⟨r₃, r₄, -, rfl, ⟨-, -, g3⟩, -⟩⟩ := h
-  have h3 : (r₃.gh.add r₄.gh).env ⟨k, v'⟩ + rF.gh.env ⟨k, v'⟩ = 0 :=
-    (hh.ghost.2.2.2.env_only (v := v) (e := fun x => (r₃.gh.add r₄.gh).env x + rF.gh.env x)
-      fun x => by simp only [Ghost.add_env, g1, Ghost.envAt_env]; omega).2 v'
-  rw [Ghost.add_env, g3, Ghost.envAt_env, EnvCell.one_self] at h3
+/-- **`envSeen k v`**: the memory's value of `k` is `v` or later. -/
+theorem Holds.env_le {m : Mem} {r rF : Res} {R : FAssn} {k : EnvKey} {v : k.Val} (hh : Holds m r rF)
+    (h : (envSeen k v ⋆ R) r) : k.Le v (m.env k) := by
+  obtain ⟨r₂, -, rfl⟩ := envFrag_sep_elim h
+  exact (hh.ghost.2.2.2.env_seen (e := fun x => r₂.gh.env x + rF.gh.env x)
+    (Ghost.envAt_add_env k _ r₂.gh rF.gh)).1
+
+/-- **The exclusive fragment excludes every other fragment of its component.** -/
+theorem Holds.envOwn_excl_frag {m : Mem} {r rF : Res} {R : FAssn} {k : EnvKey} {v : k.Val}
+    {p : EnvPart k.Val} (hh : Holds m r rF) (h : (envOwn k v ⋆ envFrag k p ⋆ R) r) : False := by
+  obtain ⟨r₂, h₂, rfl⟩ := envOwn_sep_elim h
+  obtain ⟨r₃, -, rfl⟩ := envFrag_sep_elim h₂
+  have := hh.envOwn_only.2 p
+  simp only [Ghost.add_env, Ghost.envAt_env, EnvCell.one_self] at this
   omega
 
-/-- A ghost state with the fragment `⟨k, v⟩` added differs only in its environment cell. -/
-theorem Ghost.envAt_add_eq (k : EnvKey) (v : k.Val) (G : Ghost) :
-    (Ghost.envAt k v).add G = { G with env := fun x => EnvCell.one ⟨k, v⟩ x + G.env x } := by
-  ext1 <;> (try funext x) <;> (try funext y) <;> simp [Ghost.add, Ghost.envAt, Ghost.unit]
+/-- **Two exclusive fragments of one component never compose.** -/
+theorem Holds.envOwn_excl {m : Mem} {r rF : Res} {R : FAssn} {k : EnvKey} {v v' : k.Val}
+    (hh : Holds m r rF) (h : (envOwn k v ⋆ envOwn k v' ⋆ R) r) : False := hh.envOwn_excl_frag h
+
+/-- **Nobody holds a component exclusively while it is shared.** -/
+theorem Holds.envSeen_excl {m : Mem} {r rF : Res} {R : FAssn} {k : EnvKey} {v v' : k.Val}
+    (hh : Holds m r rF) (h : (envOwn k v ⋆ envSeen k v' ⋆ R) r) : False := hh.envOwn_excl_frag h
 
 /-- A component's own step keeps the memory's sequential well-formedness (`Mem.FSeq` reads no
 environment component). -/
@@ -1378,34 +1434,35 @@ step of a request `Env.Linux.read`/`write`/`close`, a clock read `Os.readClock`)
 the memory, the resource or the frame changes. (`write`'s load and `read`'s store of the buffer
 are steps of their own, before and after the host step.) -/
 theorem Holds.putEnv {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val} (v' : k.Val)
-    (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt k v).add r.gh⟩ rF) :
-    Holds (m.putEnv k v') ⟨r.heap, r.know, (Ghost.envAt k v').add r.gh⟩ rF :=
+    (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt k (.own v)).add r.gh⟩ rF) :
+    Holds (m.putEnv k v') ⟨r.heap, r.know, (Ghost.envAt k (.own v')).add r.gh⟩ rF :=
   hh.envChange k v' (Ghost.ext rfl rfl rfl rfl rfl rfl)
-    (hh.ghost.2.2.2.putEnv v' (Ghost.envAt_add_env k v r.gh rF.gh) (Ghost.envAt_add_env k v' r.gh rF.gh))
+    (hh.ghost.2.2.2.putEnv v' (Ghost.envAt_add_env k _ r.gh rF.gh) (Ghost.envAt_add_env k _ r.gh rF.gh))
+
+/-- **A component's own step under a shared fragment**: the memory whose value of `k` moves on to `v'`
+holds the resource with `envSeen k v'` in place of `envSeen k v`, beside the same frame, whatever
+shared fragments of `k` the frame holds. -/
+theorem Holds.putEnvSeen {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val} (v' : k.Val)
+    (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt k (.seen v)).add r.gh⟩ rF) (hle : k.Le (m.env k) v') :
+    Holds (m.putEnv k v') ⟨r.heap, r.know, (Ghost.envAt k (.seen v')).add r.gh⟩ rF :=
+  hh.envChange k v' (Ghost.ext rfl rfl rfl rfl rfl rfl)
+    (hh.ghost.2.2.2.putSeen v' hle (Ghost.envAt_add_env k _ r.gh rF.gh)
+      (Ghost.envAt_add_env k _ r.gh rF.gh))
+
+/-- `Holds.envChange` without a change of the component: only the fragments change. -/
+theorem Holds.envCell {m : Mem} {r rF : Res} {g' : Ghost} (k : EnvKey) (hh : Holds m r rF)
+    (he : g'.add rF.gh = { r.gh.add rF.gh with env := (g'.add rF.gh).env })
+    (hM : MemAuth m (r.gh.add rF.gh).ac (g'.add rF.gh).env) : Holds m ⟨r.heap, r.know, g'⟩ rF := by
+  have h := hh.envChange k (m.env k) he (by rwa [Mem.putEnv_env])
+  rwa [Mem.putEnv_env] at h
 
 /-- **The adequacy step of an environment component**: a memory that holds `r` with frame `rF`,
 which hold no fragment of `k`, holds `r` with `envOwn k (m.env k)` added. Only an adequacy theorem
-uses it: no judgment can (the frame is fixed, and may hold the fragment). -/
+uses it: no judgment can (the frame is fixed, and may hold a fragment). -/
 theorem Holds.addEnv {m : Mem} {r rF : Res} (k : EnvKey) (hh : Holds m r rF)
-    (h0 : ∀ v : k.Val, (r.gh.add rF.gh).env ⟨k, v⟩ = 0) :
-    Holds m ⟨r.heap, r.know, (Ghost.envAt k (m.env k)).add r.gh⟩ rF := by
-  have h := hh.envChange (g' := (Ghost.envAt k (m.env k)).add r.gh) k (m.env k)
-    (by rw [Ghost.add_assoc, Ghost.envAt_add_eq])
-    (by rw [Mem.putEnv_env]; exact hh.ghost.2.2.2.addEnv k h0 fun x => by simp [Nat.add_assoc])
-  rwa [Mem.putEnv_env] at h
-
-/-- The resource with `envOwn k v` added. -/
-theorem envOwn_sep_intro {R : FAssn} {r : Res} {k : EnvKey} {v : k.Val} (h : R r) :
-    (envOwn k v ⋆ R) ⟨r.heap, r.know, (Ghost.envAt k v).add r.gh⟩ :=
-  ⟨⟨FHeap.empty, Know.none, Ghost.envAt k v⟩, r, (FHeap.disjoint_empty _).symm,
-    by simp [FHeap.empty_union, Know.none_union], envOwn_intro k v, h⟩
-
-/-- A resource of `envOwn k v ⋆ R` is one of `R` with the fragment `⟨k, v⟩` added
-(`envOwn_sep_intro` backwards). -/
-theorem envOwn_sep_elim {R : FAssn} {r : Res} {k : EnvKey} {v : k.Val} (h : (envOwn k v ⋆ R) r) :
-    ∃ r₂, R r₂ ∧ r = ⟨r₂.heap, r₂.know, (Ghost.envAt k v).add r₂.gh⟩ := by
-  obtain ⟨r₁, r₂, -, rfl, ⟨h1, k1, g1⟩, hR⟩ := h
-  refine ⟨r₂, hR, ?_⟩
-  rw [h1, k1, g1, FHeap.empty_union, Know.none_union]
+    (h0 : ∀ p : EnvPart k.Val, (r.gh.add rF.gh).env ⟨k, p⟩ = 0) :
+    Holds m ⟨r.heap, r.know, (Ghost.envAt k (.own (m.env k))).add r.gh⟩ rF :=
+  hh.envCell k (by rw [Ghost.add_assoc, Ghost.envAt_add_eq])
+    (hh.ghost.2.2.2.addEnv k h0 fun x => by simp [Nat.add_assoc])
 
 end Zig

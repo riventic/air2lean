@@ -143,7 +143,7 @@ pub noinline fn viaExternOpt(h: ?*Handle) bool {
     return abi.handle_some(h);
 }
 
-// Recovering the typed pointer (`--allocator-model translated` only, as for `*anyopaque`).
+// Recovering the typed pointer (as for `*anyopaque`).
 pub noinline fn recover(h: *Handle) *u32 {
     return @ptrCast(@alignCast(h));
 }

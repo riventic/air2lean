@@ -89,8 +89,6 @@ lake env lean tutorials/allocation-failure/Negative.lean   # must fail
   environment's implementations; the theorem assumes their contract `CAllocSpec`. The contract
   lets every allocation fail, so the theorem covers every failure pattern of every allocator
   that meets it.
-- [ALC-01](../../docs/premises.md#alc-01), [ALC-03](../../docs/premises.md#alc-03): the
-  allocator vocabulary of the model (the translation also carries `std`'s `remap` entry).
 - [THR-01](../../docs/premises.md#thr-01), [ORD-01](../../docs/premises.md#ord-01),
   [ORD-02](../../docs/premises.md#ord-02), [ORD-06](../../docs/premises.md#ord-06): the
   concurrent semantics in which an open call is read (`ConcM`, read in one thread by `CTriple`).
@@ -103,8 +101,6 @@ lake env lean tutorials/allocation-failure/Negative.lean   # must fail
 - [SEM-04](../../docs/premises.md#sem-04): the library's total step rules inside the proof.
 - [SEM-07](../../docs/premises.md#sem-07): block addresses are the environment's placement
   (`docs/address-placement.md`); the result holds for every placement.
-- [STD-01](../../docs/premises.md#std-01): the hand model of the `std.mem.Allocator` wrappers
-  (transitional; `docs/std-models.md` §Retiring the hand models).
 - [STK-01](../../docs/premises.md#stk-01): the native stack holds every call chain.
 - [OSM-01](../../docs/premises.md#osm-01): the mapping primitives of the library's allocator
   rules.
@@ -115,7 +111,7 @@ lake env lean tutorials/allocation-failure/Negative.lean   # must fail
   cover the translation of those operations and native lowering.
 
 The source runtime fallback additionally reports these conservative attributions from
-reachable runtime declarations and their imports: ALC-02, ALC-04, ALC-05, ALC-08,
+reachable runtime declarations and their imports: ALC-02, ALC-08,
 ALC-10, DEV-01, ENV-01, ENV-02, ENV-03,
 EXT-01, EXT-04, EXT-06, MTH-01, MTH-02, ORD-04, ORD-07, ORD-08, OSF-01, OSF-02,
 OSG-01, OSK-01, OSK-02, OSL-01, OSM-02, OST-01, OST-02, OST-03, OSY-01, PRF-04, SEM-05,

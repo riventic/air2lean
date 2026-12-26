@@ -1,7 +1,6 @@
 # The translated FixedBufferAllocator against `FAllocSpec` (P4a)
 
-`client.zig` uses `std.heap.FixedBufferAllocator` through `std.mem.Allocator`. In translated
-mode (`--allocator-model translated`) everything it reaches is translated from its AIR: the
+`client.zig` uses `std.heap.FixedBufferAllocator` through `std.mem.Allocator`. Everything it reaches is translated from its AIR: the
 `std.mem.Allocator` wrappers, the vtable dispatch and the allocator. Nothing about the allocator
 is modelled by hand.
 

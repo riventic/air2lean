@@ -1,8 +1,8 @@
 # Std functions: translated or modelled
 
 Which std functions air2lean translates from their Zig source and which it models by hand, per
-Zig version: version qualification, caller-supplied allocators and `Io`, the allocator and thread
-models, spurious wakeups and cancelation, and the ledger of hand models still to retire
+Zig version: version qualification, caller-supplied allocators and `Io`, the thread
+model, spurious wakeups and cancelation, and the ledger of hand models still to retire
 ("Retiring the hand models"). It starts with how golden cases of every version are enrolled.
 
 ## Side-by-side golden cases
@@ -67,10 +67,9 @@ complete x86_64-linux exports in `tests/golden/<version>/slices/air` and, becaus
 AIR differs per host OS, `tests/golden/<version>/threads/air-linux`). The Threads case modules
 have the public body. Slices' 0.15.2 case has its own `sentinelArr`
 (`tests/golden/0.15.2/slices/Gen.lean`), so `Proofs/Slices/SepCases.lean` proves the theorems
-of `Proofs/Slices/Sep.lean` over that case's module, with the same statements:
-`Proofs/Slices/Reverse.lean` states the `reverse` loop's invariant and proof once over the
-loop's code (`Slices.Reverse.loop`), the public translation and the case instantiate it, and
-`fsym` walks each translation's own code. The theorem inventory derives the case theorems.
+of `Proofs/Slices/Sep.lean` over that case's module, with the same statements: the `reverse`
+loop's invariant is generated for each translation (`Proofs/Slices/Inv.lean` and the case's under
+`Proofs/Slices/Inv/`), and `fsym` walks each translation's own code. The theorem inventory derives the case theorems.
 
 Floatconv is enrolled with its nine cases (0.17.1, 0.16.0 and 0.15.2 on Linux, macOS and
 aarch64-linux; the Linux exports are complete x86_64-linux exports in
@@ -162,7 +161,7 @@ A std function that an example calls is one of these:
 `Check.lean` rejects a call to a function that has no AIR file and no model.
 
 A model or panic handler matches only a function of the `std` module, and the special std
-types (`mem.Allocator`, `Thread`, `Io`) only std types: the translator looks them up by a
+types (`Thread`, `Io`) only std types: the translator looks them up by a
 module-qualified key ([AIR JSON §Identity](air-json.md#identity)). A user `Thread.zig` with a
 `spawn` is user code (`root:Thread.spawn`), never the `Thread.spawn` model.
 
@@ -187,13 +186,12 @@ STD-05, STD-08 and STD-09). `--io-model translated` turns every `Io.*` row off: 
 struct, an open interface with per-slot contracts ([interfaces.md](interfaces.md#stdio); the
 deletion plan of the rows is engine-ledger row `io-open-interface`).
 
-A handle type itself (`mem.Allocator` under `--allocator-model std`, `Thread`, `Io`,
-`Io.Group`, `Io.Future(T)`) is one whole value in the model, without the native fields. A field
-of such a value (`a.ptr`, `io.vtable`, `g.state` of a copy, `f.result`, a literal
-`Allocator{ … }`) has no translation, so the
+A handle type itself (`Thread`, `Io`, `Io.Group`, `Io.Future(T)`) is one whole value in the
+model, without the native fields. A field of such a value (`t.impl`, `io.vtable`, `g.state` of a
+copy, `f.result`, a literal `Io{ … }`) has no translation, so the
 checker rejects it (`valueFields?` in `Air2Lean/Check.lean`: only a struct, a union and a tuple
 have fields as values); before, it was accepted and the generated Lean did not compile. A field's
-address in memory (`&a.vtable`) is translated, and a load through it reads what the handle's
+address in memory (`&io.vtable`) is translated, and a load through it reads what the handle's
 decoder gives ([model handle bytes](architecture-audit/model-handle-bytes.md)). Cases:
 [opaque pointers](../tests/roadmap/opaque-pointers/README.md#fields-of-a-std-model-handle).
 
@@ -225,7 +223,7 @@ Cases: `tests/roadmap/opaque-pointers/group_handles.zig`, `future_handles.zig` (
 Every modelled row of `stdModels` lists the Zig versions it is qualified for, each with the
 std file that defines the symbol and that file's SHA-256 at review (`StdReview`). A version
 that is not listed is rejected (`<symbol> qualified Zig <versions>; no reviewed std source for
-Zig <version>`), so a new Zig release (0.17 changes `Allocator.create` and grows `Io`) never
+Zig <version>`), so a new Zig release (0.17 grows `Io`) never
 inherits a model silently. Qualifying a version means reading that version's definition
 against the model and adding its hash; a review that covers only some targets says so
 (`StdReview.targets`), and the others are rejected with its reason; `tests/roadmap/models/test_std_sources.py` recomputes
@@ -233,60 +231,62 @@ every hash from the std sources that are present.
 
 | Rows | std file | Zig versions |
 |---|---|---|
-| `mem.Allocator.create`, `destroy`, `alloc`, `alignedAlloc`, `free`, `dupe`, `remap` | `mem/Allocator.zig` | 0.14.1, 0.15.2, 0.16.0 |
-| `mem.Allocator.allocSentinel`, `realloc` | `mem/Allocator.zig` | 0.16.0 |
 | `Thread.spawn`, `join` | `Thread.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | `Thread.detach` | `Thread.zig` | 0.16.0, 0.17.1; 0.14.1, 0.15.2 only where std uses pthreads |
-| OS rows `os.linux.sched_yield`, `clock_gettime`; libc `sched_yield`, `__error`, `clock_gettime` | `os/linux.zig`; `c.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
+| OS rows `os.linux.sched_yield`, `clock_gettime`; libc `sched_yield`, `__error`, `__errno_location`, `sched_getaffinity`, `clock_gettime` | `os/linux.zig`; `c.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | OS rows `os.linux.futex_4arg` (0.15.2 on), `os.linux.futex_wait` (0.14.1); libc `__ulock_wait2`, `__ulock_wait` | `os/linux.zig`; `c/darwin.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | `Io.futexWait`, `futexWaitUncancelable`, `futexWake`, `Io.Group.async`, `concurrent`, `await`, `cancel` | `Io.zig` | 0.16.0 |
 | `Thread.Futex.wait`, `wake` | `Thread/Futex.zig` | 0.14.1, 0.15.2 |
 | libc `os_unfair_lock_lock`, `os_unfair_lock_unlock`, `os_unfair_lock_trylock` | `c/darwin.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 
-Between the reviewed versions the allocator wrappers differ only in alignment types
-(`?u29` → `?Alignment`), sentinel absorption and result-type spelling; spawn and join are
-unchanged. `std.Thread.spinLoopHint` is not a declaration in any reviewed version,
+Between the reviewed versions spawn and join are unchanged. `std.Thread.spinLoopHint` is not a declaration in any reviewed version,
 so its historical boundary name is now a rejected row.
 
 ## Caller-supplied allocator and Io
 
 A parameter of type `std.mem.Allocator` or `std.Io` is an interface in Zig: the caller picks
-the implementation. The translation replaces it by the one model (`Zig.Allocator`,
-`Zig.Io`), so a theorem about the function is a theorem about callers that pass an allocator
-or `Io` that behaves as that model. The generated code records this caller obligation: the
-line before each `def` whose parameter contains an `Allocator` or an `Io` (directly, or through
-a pointer, slice, optional, error union, struct, union or tuple) is
+the implementation. An allocator is the std struct `{ptr, vtable}`, its calls go through the
+vtable, and a function that takes one is proved for every allocator that satisfies `FAllocSpec`
+([allocator-model.md](allocator-model.md), [interfaces.md](interfaces.md)). For `Io` the default
+translation still has the one model `Zig.Io` (`--io-model std`), so a theorem about the function is
+a theorem about callers that pass an `Io` that behaves as that model. The generated code records
+this caller obligation: the line before each `def` whose parameter contains an `Io` (directly, or
+through a pointer, slice, optional, error union, struct, union or tuple) is
 
 ```lean
--- air2lean-premises: {"ALC-09":[0]}
-def push (p0 : Zig.Allocator) (p1 : Option (Zig.Ptr)) (p2 : BitVec 32) : Zig.MemM (Except Zig.ErrName (Zig.Ptr)) := do
+-- air2lean-premises: {"IOM-01":[0]}
 ```
 
 with the indices of those parameters. `scripts/premises.py` adds the premise
-([ALC-09](premises.md#alc-09), [IOM-01](premises.md#iom-01)) to every theorem that reaches the
+([IOM-01](premises.md#iom-01)) to every theorem that reaches the
 definition, in the source index and in the kernel-graph `compiled` derivation. Nothing else in
 the generated code changes.
 
-The model's outcomes do not include every real std implementation. For the allocator
+The `Io` model's outcomes do not include every real std implementation, and the lists
+differential runs one allocator of its own. For the allocator
 examples, `tests/roadmap/model-inclusion` runs the same functions natively with
 `std.heap.page_allocator`, `FixedBufferAllocator`, `ArenaAllocator` and `DebugAllocator`,
 and the `Io` examples with `Io.Threaded` (multi- and single-threaded), and requires each native
 result to be one of the model's outcomes over the allocation policies (or schedules; a native
-hang must be a model deadlock). The known divergences of the
-[models audit](architecture-audit/models.md) (D-IO-INLINE,
-D-IO-CANCEL, and D-IO-CONCURRENT, which this gate found: `global_single_threaded` makes
-`Group.concurrent` return `error.ConcurrencyUnavailable`, outside the default `available`
-policy) are listed in its `expected.json` as expected failures with reason and link; any other
-native result outside the model fails the gate, and so does a known divergence that no longer
-diverges. The model outcomes are a subset of the policies and schedules (the harness's 1 MiB
-request cap and the first four failing attempts), so an inclusion is real; a native result of
-an input above the cap is reported as unevaluated. `evidence.json` records each row (example,
-implementation, function): runs, included, the native results, and its status.
+hang must be a model deadlock). No known divergence of the
+[models audit](architecture-audit/models.md#divergences-native-vs-model) is left; `expected.json`
+would list one with reason and link. Any other native result outside the model fails the gate, and
+so does a known divergence that no longer diverges. The model runs in the environment (`Zig.Env`)
+that describes the implementation: `Io.Threaded` with `spawn = available`, the single-threaded one
+with `fallible` (`difftest --spawn`). `global_single_threaded` has no concurrency, so its
+`Group.concurrent` returns `error.ConcurrencyUnavailable` (D-IO-CONCURRENT), which no `available`
+environment gives: a theorem with the hypothesis `env.spawn = .available` does not hold for that
+`Io`. `expected.json` lists the rows that need `fallible` for this reason, and the gate checks that
+they are exactly those that fail under `available`. The model outcomes are a subset of the
+policies (no failure, with and without the harness's 1 MiB request cap, and each of the first
+four attempts failing) and schedules, so an inclusion is real. `evidence.json` records each row
+(example, implementation, function): runs, included, the native results, and its status.
+`validate` also fails when the evidence lacks a function of the examples. The gate runs in the
+`macos/0.16.0` CI row and, as every such step, in the full build on a Mac.
 
 ```sh
-AIR2LEAN_EXAMPLES="lists sync iogroup" AIR2LEAN_ZIG=<stock 0.16.0> scripts/diff.sh  # builds difftest
-bash tests/roadmap/model-inclusion/check.sh      # writes evidence.json
-python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # CI: no toolchain
+bash tests/roadmap/model-inclusion/check.sh      # builds the difftest, writes evidence.json
+python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # preflight and CI: no toolchain
 ```
 
 ## `examples/<ex>/filter`
@@ -295,70 +295,21 @@ One name prefix per line. `scripts/check.sh` writes the AIR of every function wh
 
 `examples/<ex>/closure`, if present, narrows that export: one root per line (a function name, or a name prefix ending in `*`), and only the functions the roots reach stay in it, without the error table, whose numbers differ by host (a program that needs it is then rejected; `keep_example_closure` in `scripts/fixture-exports.py`; `check.sh`, `run-translations.py` and the fixture exports all use it). `examples/lists/closure` names the example's own functions, so the open translation does not carry std functions that match a prefix but that no example function calls.
 
-## Allocator model
+## Allocators
 
-This section is `--allocator-model std`, which has to be asked for and will be deleted. In the
-default, `translated`, the allocator rows below are inactive: `mem.Allocator` and the allocators are
-translated from their AIR down to `posix.mmap`/`munmap`/`mremap`
-([allocator-model.md](allocator-model.md)).
+No std allocator is modelled by hand: `std.mem.Allocator` is an ordinary struct, and its wrappers
+(`create`, `alloc`, `free`, `realloc`, …) and the allocators behind the vtable are translated from
+their AIR down to the OS boundary ([allocator-model.md](allocator-model.md)). The failure policy of
+that boundary is [allocation-policy.md](allocation-policy.md); its state has no race footprint
+(premise [ALC-10](premises.md#alc-10)).
 
-`std.mem.Allocator` is `Zig.Allocator` (a structure without fields; 16 bytes in memory). The model is one allocator, with its state in `Zig.Mem`. Its state has no race footprint: in concurrent code the allocator is assumed thread-safe (premise [ALC-10](premises.md#alc-10), carried by every concurrent theorem); a non-thread-safe allocator shared by unordered threads is outside the model.
-
-| Rule | |
-|---|---|
-| Blocks | Each allocation is a new block of kind `.heap`, with undefined bytes. |
-| Failure | Allocation number `Mem.failAt` (from 0, counted in `Mem.allocs`), indices in `Mem.allocPolicy.failures`, requests above `Mem.allocPolicy.maxBytes`, requests the oracle `Mem.allocPolicy.fails` (attempt index, bytes) rejects, and requests that would exceed the live-heap `Mem.allocPolicy.budget` fail. The default has no failures and no fixed cap (`Zig.unboundedAllocBytes`); the differential harness selects the legacy 1 MiB cap (`AllocPolicy.harness`, `Zig.maxAllocBytes`) explicitly. The function returns `error.OutOfMemory`. An allocation of 0 bytes is no allocation: its pointer has no block (`Zig.zeroAllocPtr`). |
-| `remap` | Fails for nonzero-size items and changes nothing (premise [ALC-03](premises.md#alc-03)). The selectable byte-remap policies are deleted ([allocator-model.md](allocator-model.md), removal plan, step 4): a remap that grows in place, moves or shrinks comes from an allocator's translated code. Length 0 frees the slice; nonempty zero-size items can change length without allocating. `resize` is outside the recognized allocator boundary. |
-| Free | For a nonzero byte count, the pointer must be the start of a live `.heap` block and the length must cover the entire block. Anything else (a double free, a free of a global or of a stack block) throws `.illegal`. `free` records the std slice poison write before freeing, including sentinel bytes, so it races with an unjoined concurrent read. `destroy` uses raw free without that poison write. Zero-byte frees do nothing. |
-
-| Zig (`mem.Allocator.<fn>__anon_<n>`) | Lean |
-|---|---|
-| `create(T)` | `Zig.Allocator.create a size align` |
-| `destroy(p)` | `Zig.Allocator.destroy a size p` |
-| `alloc(T, n)`, `alignedAlloc(T, a, n)` | `Zig.Allocator.alloc a size align n` |
-| `allocSentinel(u8, n, s)` (0.16.0 and 0.17.1) | `Zig.Allocator.allocSentinel a n s`; explicit exported `sentinel_byte` required |
-| `free(s)` | `Zig.Allocator.free a size s`; `Zig.Allocator.freeSentinel a size s` for a `[:s]T` (`len + 1` items, the sentinel too) |
-| `dupe(T, s)` | `Zig.Allocator.dupe a size align srcAlign s` |
-| `remap(s, n)` | `Zig.Allocator.remap a size s n` |
-| `realloc(s, n)` (0.16.0 only) | `Zig.Allocator.realloc a s n`; alignment-1 nonsentinel `[]u8` only |
-
-`size` and `align` come from the call's result or argument type. `dupeZ` (and in 0.16.0 `dupeSentinel`, which it calls) is translated from its AIR (`examples/lists/filter`): it calls `alloc`. `allocSentinel(u8, n, s)` is admitted on Zig 0.16.0 and 0.17.1 when its result is a mutable byte sentinel slice with alignment 1, no packed-pointer host/offset metadata, and an explicit `sentinel_byte` in 0..255. Normalized API callers receive the same guards. The 0.16.0 and 0.17.1 exporters write that comptime value from the result pointer type as decimal text; older exports without it are rejected. It allocates `n + 1` bytes, stores `s` at checked offset `n`, and returns length `n`. The payload remains undefined and owned. Even `n = 0` allocates one byte and consumes an allocation-policy decision. ReleaseSafe `usize` addition overflow panics before allocation, matching `allocWithOptionsRetAddr`; ordinary cap/trace failures return `OutOfMemory`. Wider element types and other compiler versions remain rejected. [Byte sentinel scope and gate](../tests/roadmap/byte-sentinel/README.md) records the passed bounded kernel, fresh-source, 13-row native and overflow qualification (whose model side is the translated `TestAllocator`, not this model), together with the passed ordinary slices/lists generated-source checks and remaining parent-composition/full CI checks. `realloc(s, n)` is admitted on Zig 0.16.0 for alignment-1 nonsentinel byte slices: it allocates `n` bytes, copies the retained prefix representation, poisons and frees the old block; failure leaves `s` unchanged. Zig 0.16.0 rejects `realloc` of a sentinel slice at compile time, so a `[:s]u8` client reallocates its absorbed `len + 1`-byte buffer and stores the sentinel at the new length in its own code (`tests/roadmap/sentinel-realloc/source.zig`); a sentinel-typed realloc call is rejected. The raw vtable calls (`rawAlloc`, `rawResize`, `rawRemap`, `rawFree`) are `inline` and remain unrecognized in this mode, and the model has no raw interface (the hand-written `vtableAlloc` … and premise ALC-06 are deleted); under `--allocator-model translated` they are vtable calls whose contract is `FAllocSpec`. The sentinel invariant of the absorbed-buffer pattern is proved for every allocator over the translated wrappers (`Interfaces.SentinelSpec`, [alloc-spec.md](alloc-spec.md#retired-claims)). [Sentinel reallocation scope and gate](../tests/roadmap/sentinel-realloc/README.md). Every other function of `std.mem.Allocator` is outside the subset. A `remap` of a slice with a sentinel is outside the subset.
+## Instance names
 
 The name of a generic instance has a number that differs between compiles (`mem.Allocator.dupeZ__anon_16959`). The translator names an instance by its content-addressed `instance_key` ([AIR JSON §Instances](air-json.md#instances)), so the Lean name is `mem_Allocator_dupeZ__anon_ad013b83a643` in every program, version and host; an instance without a key (a legacy export) gets a stable number by first use (`Air2Lean/Air/Anon.lean`, `mem_Allocator_dupeZ__anon_1`). A std model matches the generic name, whatever the suffix. A golden file of an instance is named `<name>__anon_N.json`.
 
-`Mem.allocPolicy` is an explicit environment parameter: `maxBytes` bounds each request,
-not total live bytes, and `failures` lists zero-based attempted nonzero allocations that
-fail. An attempt advances `allocs` even when its size exceeds the cap. Duplicate failure
-indices have no extra effect; indices beyond a finite run are unused. Every finite prefix
-of an arbitrary failure trace can be selected, including several or all attempts failing.
-Zero-byte allocation does not consume a decision. The model's default fresh-address policy
-(address reuse is a separate opt-in parameter, [address-reuse.md](address-reuse.md)),
-allocator identity, and the failure-only remap are unchanged. Raising this cap
-does not establish that native malloc has resources or the same address behavior.
-
-`rawAlloc_run`, `create_run` and separation triples quantify over arbitrary `Mem`, including
-every policy. The finite-policy client theorems `releaseAttempt_run`/`releaseAttempts_run` are
-retired with the legacy logic; their replacements quantify over every allocator that meets
-`FAllocSpec` ([allocation-policy.md](allocation-policy.md), [alloc-spec.md](alloc-spec.md#retired-claims)).
-[The policy report](allocation-policy-report.json) records the selected local profile and
-remaining qualification/review gates.
-
-The diff test runs each function with `TestAllocator` (`tests/diff/lists/test_allocator.zig`) on both sides: natively compiled, in the model translated ([allocation-policy.md](allocation-policy.md#native-differential)), so not over this model. It is not a std allocator; see [Caller-supplied allocator and Io](#caller-supplied-allocator-and-io) for the real-allocator check. Its first argument is the allocation that fails (legacy null/index), or
-`{"fail_at": null, "failures": [0, 2], "max_bytes": 2097152}`, with an optional failure
-oracle over (attempt, bytes) and a live-byte budget (`oracle`, `budget`;
-[allocation-policy.md](allocation-policy.md#native-differential)). Missing object fields
-use legacy defaults. Policy integers in the test transport are nonnegative signed-64-bit
-JSON integers. The exact input policy is
-part of the differential evidence; each result line has the number of live allocations after the call (`docs/generated-code.md` §Protocol).
-
-The model has no successful `remap`, `resize` or in-place `realloc`. Growth in place, a moved
-block and the failure that keeps the old block are proved from allocator code under
-`--allocator-model translated` ([alloc-spec.md](alloc-spec.md#retired-claims), the `Sep/Remap`
-row).
-
 ## Thread model
 
-`std.Thread.spawn`/`.join` are modelled, like the allocator. A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`), or that has a step on shared state and is reached by concurrent code, is a concurrent function: it returns `Zig.ConcM Tgt α` (`ZigLean/Conc/`, `docs/generated-code.md` §Atomics and threads). Its run is a tree: it ends with a result, or it stops at a sync op and goes on from the scheduler's response. The scheduler (`Zig.Sched.run env dispatch fuel o main m0`, `ZigLean/Conc/Sched.lean`) runs all threads; they take turns only at sync ops. The environment `env : Zig.Env` is an explicit argument of every run and every concurrent theorem, with no default: `env.spawn` says whether thread assignment can fail (`available`, or `fallible`: `Thread.spawn` returns a declared error, `Group.concurrent` returns `ConcurrencyUnavailable`, and `Group.async` runs the task in the caller, within the per-caller budget `Mem.spawnLimit`), and `env.io` says which `Io` runs `Group.async` (`threaded cpus`: `Io.Threaded` with `async_limit = cpus - 1`; `any`: any implementation). A proof states the environments it covers (`Proto.spawnFails`, `run_sound`'s hypothesis). Plain code between two sync ops runs without a stop: a data race there is `.illegal`, so its order cannot change a result. An allocation, a free, a page mapping and a device event also depend on what other threads do, and no race check covers them: a concurrent function runs each after a stop (`Zig.callSharedC`, [audit](architecture-audit/2026-12-24-shared-state-scheduling-points.md)). Audited `std.atomic.spinLoopHint` instructions and the `sched_yield` under the translated `Thread.yield` (OSY-01) are scheduler opportunities with no fairness or progress guarantee (`docs/progress-hints.md`). `Thread.detach` is modelled (below, §Detached threads and handle ownership). `Io.futexWaitTimeout` is outside the subset and rejected at translation time (`Air2Lean/StdModels.lean`'s `stdModels`), with the reason in the error message.
+`std.Thread.spawn`/`.join` are modelled. A function that reaches a sync op (an atomic op, `Thread.spawn`, `Thread.join`), or that has a step on shared state and is reached by concurrent code, is a concurrent function: it returns `Zig.ConcM Tgt α` (`ZigLean/Conc/`, `docs/generated-code.md` §Atomics and threads). Its run is a tree: it ends with a result, or it stops at a sync op and goes on from the scheduler's response. The scheduler (`Zig.Sched.run env dispatch fuel o main m0`, `ZigLean/Conc/Sched.lean`) runs all threads; they take turns only at sync ops. The environment `env : Zig.Env` is an explicit argument of every run and every concurrent theorem, with no default: `env.spawn` says whether thread assignment can fail (`available`, or `fallible`: `Thread.spawn` returns a declared error, `Group.concurrent` returns `ConcurrencyUnavailable`, and `Group.async` runs the task in the caller, within the per-caller budget `Mem.spawnLimit`), and `env.io` says which `Io` runs `Group.async` (`threaded cpus`: `Io.Threaded` with `async_limit = cpus - 1`; `any`: any implementation). A proof states the environments it covers (`Proto.spawnFails`, `run_sound`'s hypothesis). Plain code between two sync ops runs without a stop: a data race there is `.illegal`, so its order cannot change a result. An allocation, a free, a page mapping and a device event also depend on what other threads do, and no race check covers them: a concurrent function runs each after a stop (`Zig.callSharedC`, [audit](architecture-audit/2026-12-24-shared-state-scheduling-points.md)). Audited `std.atomic.spinLoopHint` instructions and the `sched_yield` under the translated `Thread.yield` (OSY-01) are scheduler opportunities with no fairness or progress guarantee (`docs/progress-hints.md`). `Thread.detach` is modelled (below, §Detached threads and handle ownership). `Io.futexWaitTimeout` is outside the subset and rejected at translation time (`Air2Lean/StdModels.lean`'s `stdModels`), with the reason in the error message.
 
 | Rule | |
 |---|---|
@@ -397,6 +348,7 @@ The restricted `rwLockSnapshotPair` client holds one shared acquisition across t
 - **Mutex owner check.** An unlock of `Thread.Mutex` runs `Thread.mutexOwnerCheck` first: `.illegal` unless the unlocking thread made the most recent successful acquire of the mutex word. The holder is ghost state derived from the word's modification order (`ALoc.holder`): the writer (`Msg.writer`) of the first write that is not 0 after the newest write of 0. A waiter's write over a held word (`FutexImpl`'s `xchg` of the contended value) keeps the holder, so a contended mutex still unlocks; an unlock (a write of 0) clears it. The check runs before `os_unfair_lock_unlock` (above) and, put there by the translator (`Air2Lean.ownerCheckedUnlocks`: `Zig.mutexOwnerCheck p0`), at the start of the translated `Thread.Mutex.FutexImpl.unlock` (0.14.1, 0.15.2): std makes an unlock from another thread undefined behavior (its doc comment; the Debug `DebugImpl` asserts it with `Thread.getCurrentId`, ReleaseSafe does not check it). `Io.Mutex` (0.16.0, 0.17.1) gets no check: it names no owner and its doc states no such rule, so an unlock of a held `Io.Mutex` by another thread is legal and the model runs it as std does; an unlock of an unlocked `Io.Mutex` reaches std's `unreachable` (`Zig.Error.unreachable`). The proofs of the holder's unlock of `Thread.Mutex` discharge the check from the lock's invariant (`FLock.Inv`, `w.ownerCheck`; `Proofs/Threadsync/ThreadMutex.lean`); `tests/review/MutexOwner.lean` runs the translated code.
 - `Thread.Futex.Deadline` is translated (`Thread.Condition` and `ResetEvent` wait through it), and so are its clock (`time.Timer`, `time.Instant`, down to `clock_gettime`, OSK-01) and its timed wait (`Thread.Futex.timedWait`, down to the timed futex wait, OSF-01), reached only with a timeout. The definitions that reach the clock take the OS environment (`[Zig.Os.HasEnv]`, §Retiring the hand models).
 - **Waits with a timeout (0.14.1 and 0.15.2, Linux and macOS).** `FutexTimedCode` (`ZigLean/Sep/Std/ThreadFutexTimed.lean`), `TimerCode` (`ThreadTimer.lean`) and `ThreadDeadlineCode` (`ThreadDeadline.lean`) are the contracts of the timed futex wait, of `Timer.start` and `Timer.read`, and of `Deadline` with a timeout; `Thread.ResetEvent.timedWait` meets `EventTimedImpl` on them (`ThreadEventTimed.lean`) and `Thread.Condition.timedWait` meets `CondTimedImpl` (`ThreadCondTimed.lean`). `Timer.read` computes the elapsed nanoseconds in a `u64` with checked arithmetic, and no premise bounds the distance of two clock readings by `2^64` nanoseconds, so these contracts carry the hypothesis `Os.ElapsedFits` on the clock's range. It is no premise: a theorem that carries it is conditional on it, and `Timer.since_overflow` is the panic without it.
+- **`Thread.RwLock` and `Thread.Semaphore` (0.14.1 and 0.15.2, x86_64-linux and aarch64-linux, without libc).** They are translated std code, the same code as `Io.RwLock` and `Io.Semaphore` over `Thread.Mutex` and `Thread.Condition`, and the contracts of the `Io` objects serve: `IoRwLockCode.impl` (`RwLockImpl`: `lock`, `unlock`, `lockShared`, `unlockShared`) and `IoSemCode.impl` (`SemImpl`: `wait`, `post`). `ThreadRwLockTryCode.impl` (`ZigLean/Sep/Std/ThreadRwLock.lean`) meets `RwLockTryImpl`, the contract with `tryLockShared`. Instances, clients, runs and mutants: `tests/roadmap/thread-rwlock`. Not covered: `RwLock.tryLock`, which in std lets a writer in next to a reader ([draft](upstream/rwlock-trylock-shares-with-reader.md)), so no contract holds for it; `PthreadRwLock`, std's choice with libc and so on macOS, which the translator rejects at `pthread_rwlock_*` (`CALLEE_EXTERN_UNBOUND`); `Semaphore.timedWait`, which needs a semaphore contract over `CondTimedImpl`.
 - 0.15.2 lowers a field read of a local struct (`b.ready` for `var b: Box`) as a load of the whole struct. The model reads the AIR as it is, so that load races with another thread's atomics on the other fields (`.illegal`), though the compiled code reads the one field. `threadsync.handoff` reads through a pointer, which 0.15.2 lowers as a field load.
 
 **Diff test.** The Lean side of a concurrent function searches the schedules (`tests/diff/ScheduleSearch.lean`'s `searchSchedules`, at most `scheduleCap` runs including probes). It first tries a bounded FIFO of sparse oracle prefixes, then resumes depth-first enumeration for the result that the compiled Zig gave. A schedule with a data race matches any Zig result (the program is undefined; `unspecified.txt`). A search that stops at the cap without Zig's result writes `Zig.Error.capped` (pinned per input in `tests/diff/<ex>/capped.txt`, same format as `unspecified.txt`). A capped search is not a demonstrated result match: `scripts/diff.sh` accepts it only within its separately pinned count (default 0). An exhausted search with neither a match nor a data race returns the first schedule's result for comparison.
@@ -682,8 +634,8 @@ a canceled task ends (no fairness).
 these calls get a trusted model: futex wait and wake, `clone`/`pthread_*`, clocks, sleep,
 `SIG.IO` interrupts and macOS `malloc`/`free`. They are in `ZigLean/Os/`
 ([os-threads.md](os-threads.md), premises OSF/OST/OSY/OSK/OSG/OSM-02). They use the same scheduler
-ops and memory. The translator binds `sched_yield` (OSY-01), macOS `__error` (OSK-02), the clocks
-(OSK-01) and the futex wait and wake (OSF-01, OSF-02) so far (§Retiring the hand models); the
+ops and memory. The translator binds `sched_yield` (OSY-01), `errno`'s address (macOS `__error`,
+Linux libc `__errno_location`, OSK-02), Linux libc's `sched_getaffinity` (OST-03), the clocks (OSK-01) and the futex wait and wake (OSF-01, OSF-02) so far (§Retiring the hand models); the
 others have no binding yet.
 
 ## Retiring the hand models
@@ -695,9 +647,9 @@ keep a trusted model: `posix.mmap`/`munmap`/`mremap` (OSM-01), the futex (OSF-01
 interrupts (OSG-01) and macOS `malloc`/`free` (OSM-02).
 
 Every modelled row of `stdModels` names its premise (`StdModel.premise`): its OS premise for an
-OS row (OSM-01, OSY-01, OSK-01, OSK-02, OSF-01), and one of the transitional premises STD-01 to
+OS row (OSM-01, OSY-01, OSK-01, OSK-02, OSF-01), and one of the transitional premises STD-02 to
 STD-10 for a hand model of std code ([premises.md](premises.md#hand-written-std-models-transitional)).
-Each STD premise is implied by the semantic premise of its model (ALC-01, THR-02, THR-04, THR-05,
+Each STD premise is implied by the semantic premise of its model (THR-02, THR-04, THR-05,
 OSL-01, THR-10, THR-11, TMR-02), so every theorem that reaches a hand model lists it in
 the premise index and in its claims. `tests/roadmap/models/test_std_sources.py` checks that
 every row's premise is defined, derived and listed in the table below, and that no STD premise
@@ -716,11 +668,9 @@ model per PR. A hand model is never added.
 | STD-08 | `Io.Group.async`, `Io.Group.concurrent`, `Io.Group.await`, `Io.Group.cancel` (0.16.0, 0.17.1) | `Zig.groupAsyncWithPolicyC`, `groupAsyncC`, `groupDeferC`, `groupConcurrentC`, `groupConcurrentWithPolicyC`, `groupAwaitC`, `groupCancelC`; `Ty.io` = `Zig.Io` | `Proofs/Iogroup`, `Proofs/Models/Cancel`, `examples/iogroup`, `tests/roadmap/{cancellation,shared-reclamation,spawn-failure,thread-tuples}` | The `Io.Group` wrappers are translated (vtable calls); clients are proved against the group slots of the generic `Io` contract (eager, threaded or deferred task; await joins every task; cancel requests and joins), and `Io.Threaded` (pool, `Group.Status`, the cancelation state machine) proves it over STD-02's translated threads, OSF-01/02 and OSG-01. Every `Io` implementation of a program proves the contract; an outside one is an explicit premise (IOM-01 is then deleted). | STD-02, STD-05; B6–B9 (pointer punning, opaque userdata with error storage), weak pointer `cmpxchg`, RMW on packed `usize`; the cancelation proof. |
 | STD-09 | `Io.async`, `Io.Future.await`, `Io.Future.cancel` (methods of `Io.Future(T)`), `Io.checkCancel` (0.16.0, 0.17.1) | `Zig.asyncWithPolicyC`, `asyncC`, `awaitC`, `cancelC`, `checkCancelC`, `Future.complete`; `Ty.future` (`ZigLean/Conc/Future.lean`) | `tests/roadmap/futures` | As STD-08, for the `async`/`await`/`cancel`/`checkCancel` slots: `Future.Status` and the packed thread pointer of `Io.Threaded`, `checkCancel` over the thread-local `Thread.current`. | STD-08; B11 (`Io.AnyFuture`). |
 | STD-10 | `Io.Clock.now`, `Io.futexWaitTimeout` in the opt-in timed emitter (0.16.0; `Air2Lean/TimedCheck.lean`) | `Zig.TimedBody.observeClock`, `waitTimeout`; the time-type mirrors of `ZigLean/Time.lean`, `ZigLean/Conc/Timed*.lean` | `tests/roadmap/{deadline-futex,deadline-cases}` | With STD-05: `Io.Threaded`'s `now` over `clock_gettime` (OSK-01) and the timed futex wait (OSF-01); then delete the timed emitter's selection and mirrors. The solver budget is proved over the translated `std.Io` (`tests/roadmap/deadline-budget`, contract `clockOrdPre`). | STD-05; OSK-01 binding. |
-| STD-01 | `mem.Allocator.create`, `mem.Allocator.destroy`, `mem.Allocator.alloc`, `mem.Allocator.alignedAlloc`, `mem.Allocator.allocSentinel`, `mem.Allocator.free`, `mem.Allocator.dupe`, `mem.Allocator.remap`, `mem.Allocator.realloc` (`--allocator-model std`) | `Zig.Allocator.*` (`ZigLean/Mem/Alloc.lean`, `ZigLean/Sep/Alloc.lean`); `Ty.allocator` | `Proofs/Atomics` (`PtrPublish`), `tests/roadmap/{byte-sentinel,sentinel-realloc,pointer-atomics,big-endian}` ([users of L4](allocator-model.md#users-of-l4)) | `--allocator-model translated` already translates the wrappers and the allocators down to OSM-01 (and OSM-02 on macOS) against `FAllocSpec`/`CAllocSpec`; the rest is the plan of [allocator-model.md](allocator-model.md#removing-the-hand-written-allocator-models-plan): port the std-mode clients to the contract, make translated mode the default, delete the rows with ALC-01 to ALC-05, ALC-09 and STD-01 (ALC-06 is deleted already). | allocator-model.md steps 1–3; `posix.zig` review for 0.17.1 (and 0.14.1/0.15.2, or reject). |
 
 Order, easiest first: STD-05 (`Thread.Futex`, then the `Io` futex), STD-02 with STD-03,
-then STD-08, STD-09 and STD-10 (the generic `Io` contract and `Io.Threaded`); STD-01 runs in the
-allocator lane.
+then STD-08, STD-09 and STD-10 (the generic `Io` contract and `Io.Threaded`).
 
 STD-05 in progress: the full-state rules of the OS futex rows are in
 `ZigLean/Sep/Os/OsFutex.lean` (`@[fsym]` rules for `futex_4arg` wait, `futex_3arg`,
@@ -741,13 +691,18 @@ question of the macOS wake's loop tick in `ResetEvent.set`).
 
 Retired:
 
+- `mem.Allocator.create`, `destroy`, `alloc`, `alignedAlloc`, `allocSentinel`, `free`, `dupe`,
+  `remap` and `realloc` (STD-01, deleted, with ALC-01, ALC-03, ALC-04, ALC-05 and ALC-09):
+  translated from `mem/Allocator.zig`, with the allocators behind the vtable, down to OSM-01 (and
+  OSM-02 on macOS). Clients are proved for every allocator that satisfies `FAllocSpec`
+  ([allocator-model.md](allocator-model.md#the-removed-hand-written-models)).
 - `atomic.spinLoopHint` (was STD-04): `inline fn` in every version, so no AIR call reached the
   row. Its inlined `pause`/`isb` instruction is the asm allowlist entry `Zig.spinLoopHintC`, a
   CPU hint; a call of it without AIR fails closed.
 - `Thread.yield` (STD-04, deleted): translated from `Thread.zig`
   (`posix.errno(posix.system.sched_yield())`) down to the OS rows `os.linux.sched_yield` and
   libc's `sched_yield` (OSY-01, `Zig.Os.Linux.sched_yield`, `Zig.Os.Darwin.sched_yield`) and, for
-  macOS's `c.errno`, libc's `__error` (OSK-02). These rows are active in every allocator model;
+  macOS's `c.errno`, libc's `__error` (OSK-02);
   libc symbols bind at their extern callee (`extern:<symbol>`, library `c`). The hand model
   `Zig.threadYieldC` and its `SystemCannotYield` oracle are deleted: the translated code returns
   that error exactly when the OS call fails, which OSY-01 never does. The libc rows are macOS
@@ -759,7 +714,7 @@ Retired:
   `posix.clock_gettime`) and `Thread/Futex.zig` (`timedWait`, `LinuxImpl.wait`,
   `DarwinImpl.wait`) down to the OS rows `os.linux.clock_gettime` and libc's `clock_gettime`
   (OSK-01), and `os.linux.futex_4arg` (0.15.2), `os.linux.futex_wait` (0.14.1) and libc's
-  `__ulock_wait2`/`__ulock_wait` (OSF-01). These rows are active in every allocator model. The
+  `__ulock_wait2`/`__ulock_wait` (OSF-01). The
   clock rows take the OS environment (`OsFn.env`): every generated definition that reaches one
   takes `[Zig.Os.HasEnv]` and passes `Zig.Os.HasEnv.env` (`envFunctions`; `dispatch` too when a
   task reaches one), so a theorem holds for every environment it quantifies over
@@ -770,9 +725,9 @@ Retired:
 
 Std names that the translator interprets outside these rows, and why they need no STD premise:
 
-- The type specializations `mem.Allocator`, `Thread`, `Io` and `Io.Future(T)`
-  (`Air2Lean/Air/Json.lean`) belong to the rows above (STD-01, STD-02, STD-05/08/09) and go with
-  them; IOM-01 and ALC-09 are the caller obligations they create.
+- The type specializations `Thread`, `Io` and `Io.Future(T)`
+  (`Air2Lean/Air/Json.lean`) belong to the rows above (STD-02, STD-05/08/09) and go with
+  them; IOM-01 is the caller obligation they create.
 - `ownerCheckedUnlocks` (`Thread.Mutex.FutexImpl.unlock`, 0.14.1, 0.15.2): the std code is
   translated; the translator adds a ghost owner check that only turns an unlock by another
   thread (undefined in std) into `.illegal`. It adds no behaviour.
@@ -789,25 +744,20 @@ The std code differs between Zig versions: 0.15.2's `growCapacity` has a loop, 0
 
 ### Zig 0.17.1 audit
 
-A row covers exactly the Zig versions of its reviewed std hashes (`StdModel.qualifies`; the `allocatorZig`, `threadZig`, `ioZig`, … helpers in `Air2Lean/StdModels.lean`, restricted per row by `only` or an explicit `ZigVersion` list). A later Zig is fail-closed: a row covers it only once a hash of its source is reviewed. For 0.17.1, each modelled function's `lib/std` source was compared with 0.16.0's (stock release tarballs):
+A row covers exactly the Zig versions of its reviewed std hashes (`StdModel.qualifies`; the `threadZig`, `ioZig`, … helpers in `Air2Lean/StdModels.lean`, restricted per row by `only` or an explicit `ZigVersion` list). A later Zig is fail-closed: a row covers it only once a hash of its source is reviewed. For 0.17.1, each modelled function's `lib/std` source was compared with 0.16.0's (stock release tarballs):
 
 | Row | 0.17.1 | Reason |
 |---|---|---|
-| `mem.Allocator.create` | qualified | Now calls the inline `createAdvancedWithRetAddr(T, null, …)`: same size, alignment and result type `*T`. |
-| `mem.Allocator.destroy`, `.alloc`, `.alignedAlloc`, `.dupe` | qualified | Unchanged (`allocBytesWithAlignment` is renamed `allocBytesAligned`, an internal callee). |
-| `mem.Allocator.free` | qualified | Unchanged for slices. A new `*[N]T` argument form is rejected by the slice signature check. |
-| `mem.Allocator.remap` | qualified | Unchanged for slices without a sentinel; the result type is now `?Slice(AbsorbSentinel(T))`, which differs only for a sentinel slice (already rejected) or the new `*[N]T` argument (rejected by the signature check). |
-| `mem.Allocator.allocSentinel` | qualified | Unchanged (`allocWithOptionsRetAddr` overflow and sentinel store); the 0.17.1 exporter writes `sentinel_byte` (`Compat.v16` holds). The row's tests are retired; `tests/roadmap/byte-sentinel` runs the translated `allocSentinel` over the translated `TestAllocator` on every version. |
 | `Thread.spawn`, `.join`, `.yield` | qualified | Unchanged (0.17.1's `Thread.zig` changes are other targets, `setName`/`getName` and `@enumFromInt` → `@fromBackingInt` on Windows). |
 | `Io.futexWait`, `.futexWaitUncancelable`, `.futexWake` | qualified | `@intFromEnum` → `@backingInt` for an enum value: the same bits. |
 | `Io.Group.async`, `.concurrent`, `.await`, `.cancel` | qualified | Documentation only: a task may run as late as `await`/`cancel`, which the thread model already allows. |
 | `Io.async`, `Io.Future(T).await`, `.cancel`, `Io.checkCancel` | qualified (STD-09 scope: maintainer acceptance in the qualifying PR) | `Io.Future(T)`, `Io.async` and `Io.checkCancel` are byte-identical to 0.16.0. `Io/Threaded.zig`'s `async`/`await`/`cancel`/`checkCancel` differ only by `@backingInt`/`@fromBackingInt` and by `mutexLockUncancelable` (0.16.0's uncancelable `mutexLock`, same body) ([futures.md](futures.md)). |
-| `posix.mmap`, `.munmap`, `.mremap` (OSM-01, `--allocator-model translated`) | qualified | Same signatures, error sets (`MMapError`, `MRemapError`) and errno mapping. The libc path reads errno with `@fromBackingInt(@intCast(system._errno().*))` (was `@enumFromInt`), and `munmap`'s unexpected-errno panic prints `@backingInt(e)` (was `@intFromEnum`): the same values. Below the boundary, `PROT`, `MREMAP` and `MAP` have the same bits on x86_64/aarch64 Linux and macOS (`os/linux.zig` only adds architectures; `c.zig` spells a padding field `@Int`), and `os.linux.mmap` passes `fd` as `@as(u32, @bitCast(fd))` (was sign-extended): the kernel reads 32 bits of it and ignores it for an anonymous mapping. Evidence: the translated `PageAllocator` (`tests/roadmap/alloc-translated`). |
+| `posix.mmap`, `.munmap`, `.mremap` (OSM-01) | qualified | Same signatures, error sets (`MMapError`, `MRemapError`) and errno mapping. The libc path reads errno with `@fromBackingInt(@intCast(system._errno().*))` (was `@enumFromInt`), and `munmap`'s unexpected-errno panic prints `@backingInt(e)` (was `@intFromEnum`): the same values. Below the boundary, `PROT`, `MREMAP` and `MAP` have the same bits on x86_64/aarch64 Linux and macOS (`os/linux.zig` only adds architectures; `c.zig` spells a padding field `@Int`), and `os.linux.mmap` passes `fd` as `@as(u32, @bitCast(fd))` (was sign-extended): the kernel reads 32 bits of it and ignores it for an anonymous mapping. Evidence: the translated `PageAllocator` (`tests/roadmap/alloc-translated`). |
 | `Thread.Futex.*`, `Thread.Mutex.DarwinImpl.*`, `Thread.spinLoopHint` | not qualified | Not in 0.16.0's or 0.17.1's std. |
 | `Io.futexWaitTimeout` | rejected | A rejection holds in every version. `--io-model translated` translates it, and clients are proved over its contract (`IoFutexImpl.TimedWord`; `tests/roadmap/cond-timeout`, `tests/roadmap/event-reuse`). |
 | `Thread.detach` | qualified | Its body and the Linux and macOS `Impl.detach` are unchanged from 0.16.0. The Linux exit without libc (`freeAndExit`) runs the same instructions on x86_64, aarch64, s390x and mips64; its assembly for other architectures changed (STD-03). |
 
-The table above was first written against 0.17.0's std. The 0.17.1 hashes were recorded after a second comparison of 0.17.0 with 0.17.1 (stock tarballs; the compiler side is in [zig-0.17-delta.md §0.17.0 → 0.17.1](zig-0.17-delta.md#0170--0171)). `mem/Allocator.zig`, `Thread.zig` and `c/darwin.zig` are byte-identical. `posix.zig` is covered by the `posix.mmap` row. The other three files differ only in declarations that no row names and that no committed AIR export reaches:
+The table above was first written against 0.17.0's std. The 0.17.1 hashes were recorded after a second comparison of 0.17.0 with 0.17.1 (stock tarballs; the compiler side is in [zig-0.17-delta.md §0.17.0 → 0.17.1](zig-0.17-delta.md#0170--0171)). `Thread.zig` and `c/darwin.zig` are byte-identical. `posix.zig` is covered by the `posix.mmap` row. The other three files differ only in declarations that no row names and that no committed AIR export reaches:
 
 - `Io.zig` (3 hunks): `Event.waitTimeout` now loops until the deadline instead of returning `error.Timeout` on a spurious wakeup. It goes through the rejected `Io.futexWaitTimeout`, and the timed emitter (STD-10) is 0.16.0-only. `failingFileWritePositional` now rejects a non-empty header; `Io` file operations are not modelled. The third hunk is the doc comment of `waitTimeout`. The `futexWait*`, `futexWake` and `Group.*` declarations are unchanged.
 - `os/linux.zig` (1 hunk): `sigdelset` now clears the bit (`&= ~mask`) instead of toggling it (`^= mask`). `sched_yield`, `clock_gettime`, `futex_4arg` and `futex_3arg` are unchanged.
@@ -823,7 +773,7 @@ The type of `growCapacity` selects the proposed capacity formula. Zig 0.15.2 tak
 
 `append_spec` has one statement for every version and builds, with `Proofs.Lists.{Linked,Alloc,Bounded,Policy}`, against the 0.15.2, 0.16.0 and 0.17.1 translations (`tests/roadmap/interfaces/check.sh`, in check trees; 0.14.1: `Linked` and `Bounded` only, [interfaces.md](interfaces.md#the-list-proofs-over-older-zig-versions)).
 
-`threadsync` stays 0.15.2-only (`examples/threadsync/zig-versions`): it exercises 0.15.2's `std.Thread.Mutex`, `Thread.Condition` and `Thread.WaitGroup`, which 0.16.0 already removed (0.17.1 has none of them either); the `Io` primitives that replace them are covered by `sync`. New 0.17.1 std pieces are not modelled: `Io.Semaphore.waitTimeout` (a clock, like `Io.futexWaitTimeout`), `std.heap.SafeAllocator` and `std.heap.BufferFirstAllocator` (allocator implementations behind the `Allocator` vtable). The fallible spawn and `Io.Group` policies (`checkFallibleSpawnCalls`, `Air2Lean/Check.lean`) also accept 0.17.1: `Thread.spawn` and `SpawnConfig` are unchanged, and `Io.Threaded`'s `groupAsync`/`groupConcurrent`/`groupAwait`/`groupCancel` differ only by the `mutexLock` → `mutexLockUncancelable` rename (0.16.0's `mutexLock` was already uncancelable) and `@intFromEnum` → `@backingInt`.
+`threadsync` stays 0.15.2-only (`examples/threadsync/zig-versions`; `tests/roadmap/thread-rwlock` has the `Thread.RwLock` and `Thread.Semaphore` of 0.14.1 and 0.15.2): it exercises 0.15.2's `std.Thread.Mutex`, `Thread.Condition` and `Thread.WaitGroup`, which 0.16.0 already removed (0.17.1 has none of them either); the `Io` primitives that replace them are covered by `sync`. New 0.17.1 std pieces are not modelled: `Io.Semaphore.waitTimeout` (a clock, like `Io.futexWaitTimeout`), `std.heap.SafeAllocator` and `std.heap.BufferFirstAllocator` (allocator implementations behind the `Allocator` vtable). The fallible spawn and `Io.Group` policies (`checkFallibleSpawnCalls`, `Air2Lean/Check.lean`) also accept 0.17.1: `Thread.spawn` and `SpawnConfig` are unchanged, and `Io.Threaded`'s `groupAsync`/`groupConcurrent`/`groupAwait`/`groupCancel` differ only by the `mutexLock` → `mutexLockUncancelable` rename (0.16.0's `mutexLock` was already uncancelable) and `@intFromEnum` → `@backingInt`.
 
 ### `posix.zig` of Zig 0.15.2 and 0.14.1
 
