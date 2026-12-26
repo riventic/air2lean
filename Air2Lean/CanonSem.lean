@@ -197,14 +197,19 @@ theorem readUse_erase (a : InstId) (i : Inst) : readUse a (eraseInst i).op = rea
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [eraseInst, mapDebugInst] at h ⊢ <;> first | rfl | exact h
 
-/-- Debug definition IDs do not make a local a register local, nor keep it from being one. -/
-theorem regAlloc_erase (f : Func) (a : InstId) (t : TyId) : regAlloc (eraseFunc f) a t = regAlloc f a t :=
-  regUses_congr f _ (fun n h a t => cntBody_erase _ _ (fun i => by
-    have hr := regUse_erase a i
-    unfold notReg cellStep
+/-- Debug definition IDs change no use of an address. -/
+theorem onlyUses_erase {u : InstId → Op → Bool} (hu : ∀ a i, u a (eraseInst i).op = u a i.op) (f : Func) :
+    ∀ n a t, onlyUses u (eraseFunc f) n a t = onlyUses u f n a t :=
+  onlyUses_congr f _ u fun n h a t => cntBody_erase _ _ (fun i => by
+    have hr := hu a i
+    unfold notUse cellStep
     rw [hr]
     obtain ⟨id, ty, op⟩ := i
-    cases op <;> simp only [eraseInst, mapDebugInst, fieldOf, h, cellField_withBody]) _) _ a t
+    cases op <;> simp only [eraseInst, mapDebugInst, fieldOf, h, cellField_withBody]) _
+
+/-- Debug definition IDs do not make a local a register local, nor keep it from being one. -/
+theorem regAlloc_erase (f : Func) (a : InstId) (t : TyId) : regAlloc (eraseFunc f) a t = regAlloc f a t :=
+  onlyUses_erase regUse_erase f _ a t
 
 /-- Debug definition IDs do not make a local a read-only copy, nor keep it from being one. -/
 theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
@@ -225,10 +230,9 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
   simp only [copyAlloc_eq, Func.withBody, List.toList_toArray]
   rw [cntBody_erase _ (fun i => copyStore a i.op) hs,
     cntBody_erase _ (fun i => !copyUse f a pt i) (fun i => congrArg _ (hu i)),
-    cntBody_erase _ (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
+    cntBody_erase _ (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
       fun i => by
-        rw [hc i, cntBody_erase _ (fun j => !readUse (eraseInst i).id j.op)
-          fun j => congrArg _ (readUse_erase _ j)]
+        rw [hc i, show onlyUses readUse _ _ _ _ = _ from onlyUses_erase readUse_erase f _ _ _]
         obtain ⟨id, ty, op⟩ := i
         cases op <;> simp only [eraseInst, mapDebugInst, copyCast, Bool.false_and]]
   rfl

@@ -3427,6 +3427,10 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | .cell a pt path =>
       if (operandTy env base).any fun t => (cellField? f t idx i.ty).isSome then pure (.cell a pt (path ++ [idx]))
       else StateT.lift stuck
+    -- A field of a read-only copy is the address of that field's value.
+    | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then cellField? f u idx i.ty else none with
+      | some c => do pure (.ref c (← StateT.lift (v.field idx)))
+      | none => StateT.lift stuck
     | _ => do
       let (q, _) ← StateT.lift (fieldBaseOperand f env base)
       match (operandTy env base).bind (fieldPtrOffset? f · idx i.ty) with
@@ -3734,20 +3738,20 @@ def cellStep (f : Func) (a : InstId) (t : TyId) (i : Inst) : Bool :=
 
 mutual
 
-/-- No instruction of `f` uses `a`, an address of the type `t`, but as a register (`regUse`) or as the base
-of a field pointer (`cellStep`) that is used as `a` is. The fuel bounds the nesting of the fields. -/
-def regUses (f : Func) : Nat → InstId → TyId → Bool
+/-- No instruction of `f` uses `a`, an address of the type `t`, but as `u` admits or as the base of a field
+pointer (`cellStep`) that is used as `a` is. The fuel bounds the nesting of the fields. -/
+def onlyUses (u : InstId → Op → Bool) (f : Func) : Nat → InstId → TyId → Bool
   | 0, _, _ => false
-  | n + 1, a, t => cntBody (fun i => notReg f n a t i) f.body.toList == 0
+  | n + 1, a, t => cntBody (fun i => notUse u f n a t i) f.body.toList == 0
 
-/-- The test that `regUses` counts, a definition of its own as those of `copyAlloc` are. -/
-def notReg (f : Func) (n : Nat) (a : InstId) (t : TyId) (i : Inst) : Bool :=
-  !(regUse a i.op || (cellStep f a t i && regUses f n i.id i.ty))
+/-- The test that `onlyUses` counts, a definition of its own as those of `copyAlloc` are. -/
+def notUse (u : InstId → Op → Bool) (f : Func) (n : Nat) (a : InstId) (t : TyId) (i : Inst) : Bool :=
+  !(u a i.op || (cellStep f a t i && onlyUses u f n i.id i.ty))
 
 end
 
 /-- The `alloc` `a` of `f`, of the pointer type `t`, is a register local. -/
-def regAlloc (f : Func) (a : InstId) (t : TyId) : Bool := regUses f (f.types.size + 1) a t
+def regAlloc (f : Func) (a : InstId) (t : TyId) : Bool := onlyUses regUse f (f.types.size + 1) a t
 
 /-- Is `a` the address of a register local of `f`, or of a part of one (`Value.cell`)? `inst`: the
 instruction of each id. The fuel bounds the nesting of the fields. -/
@@ -3857,16 +3861,15 @@ def copyUse (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool :=
 instruction only, so a certificate evaluates `copyAlloc` one instruction at a time. -/
 def givesCopy (a : InstId) (i : Inst) : Bool := copyStore a i.op
 
-def notRead (b : InstId) (i : Inst) : Bool := !readUse b i.op
-
 def notCopy (f : Func) (a : InstId) (pt : TyId) (i : Inst) : Bool := !copyUse f a pt i
 
 def castUsed (f : Func) (a : InstId) (i : Inst) : Bool :=
-  copyCast a i.op && cntBody (notRead i.id) f.body.toList != 0
+  copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty
 
 /-- The `alloc` `a` of the plain pointer type `pt` of `f` is a read-only copy: one `store` in the whole
 body gives it its value, that of an instruction; every other use casts it to a const pointer of the
-same pointee and no stricter alignment; and such a cast is only the pointer of a `load`. -/
+same pointee and no stricter alignment; and such a cast is only the pointer of a `load`, or the base of a
+field pointer that is used as the cast is (`onlyUses`). -/
 def copyAlloc (f : Func) (a : InstId) (pt : TyId) : Bool :=
   let l := f.body.toList
   f.plainPtr pt &&
@@ -6373,8 +6376,8 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  copyAlloc givesCopy notRead notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  regAlloc regUses notReg cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs cellRead Value.part
+  copyAlloc givesCopy notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
+  regAlloc onlyUses notUse cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs cellRead Value.part
   cellWrite cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero

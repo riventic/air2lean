@@ -106,46 +106,52 @@ end
 /-- The number of instructions of the list for which `P` holds. -/
 def cntFlat (P : Inst → Bool) (xs : List Inst) : Nat := (xs.map fun i => if P i then 1 else 0).foldr (· + ·) 0
 
-/-- `regUses` on the instructions `xs` of the function `f`. -/
-def regFlat (f : Func) (xs : List Inst) : Nat → InstId → TyId → Bool
+/-- `onlyUses` on the instructions `xs` of the function `f`. -/
+def usesFlat (u : InstId → Op → Bool) (f : Func) (xs : List Inst) : Nat → InstId → TyId → Bool
   | 0, _, _ => false
-  | n + 1, a, t => cntFlat (fun i => !(regUse a i.op || (cellStep f a t i && regFlat f xs n i.id i.ty))) xs == 0
+  | n + 1, a, t => cntFlat (fun i => !(u a i.op || (cellStep f a t i && usesFlat u f xs n i.id i.ty))) xs == 0
+
+/-- `regAlloc` on the instructions `xs` of the function `f`. -/
+def regFlat (f : Func) (xs : List Inst) (a : InstId) (t : TyId) : Bool :=
+  usesFlat regUse f xs (f.types.size + 1) a t
 
 /-- `copyAlloc` on the instructions `xs` of the function `f`. -/
 def copyFlat (f : Func) (xs : List Inst) (a : InstId) (pt : TyId) : Bool :=
   f.plainPtr pt && cntFlat (givesCopy a) xs == 1 && cntFlat (notCopy f a pt) xs == 0 &&
-    cntFlat (fun i => copyCast a i.op && cntFlat (notRead i.id) xs != 0) xs == 0
+    cntFlat (fun i => copyCast a i.op && !usesFlat readUse f xs (f.types.size + 1) i.id i.ty) xs == 0
 
 /-- `slotsOf` on the instructions `xs` of the function `f`. -/
 def slotsFlat (f : Func) (xs : List Inst) : List (InstId × Nat × Nat) :=
   ((xs.map fun i => match i.op with | .alloc => [i] | _ => []).foldr (· ++ ·) []).filterMap fun i =>
-    if regFlat f xs (f.types.size + 1) i.id i.ty || copyFlat f xs i.id i.ty then none
+    if regFlat f xs i.id i.ty || copyFlat f xs i.id i.ty then none
     else match (pointee? f i.ty).bind (layoutOf f), ptrAlignOf f i.ty with
       | some (size, _), some align => some (i.id, size, align)
       | _, _ => none
 
 variable {f : Func} (n : Nat)
 
+theorem onlyUses_flat {n : Nat} {xs : List Inst} (hx : flat n f.body.toList = some xs)
+    (u : InstId → Op → Bool) : ∀ m a t, onlyUses u f m a t = usesFlat u f xs m a t := by
+  intro m
+  induction m with
+  | zero => intro a t; simp only [onlyUses, usesFlat]
+  | succ m ih =>
+    intro a t
+    have hn : notUse u f m a t = fun i => !(u a i.op || (cellStep f a t i && usesFlat u f xs m i.id i.ty)) :=
+      funext fun i => by simp only [notUse, ih]
+    simp only [onlyUses, usesFlat, hn, cntBody_flat hx, cntFlat]
+
 theorem regAlloc_flat {a : InstId} {t : TyId} {b : Bool}
-    (h : (flat n f.body.toList).map (regFlat f · (f.types.size + 1) a t) = some b) : regAlloc f a t = b := by
+    (h : (flat n f.body.toList).map (regFlat f · a t) = some b) : regAlloc f a t = b := by
   obtain ⟨xs, hx, rfl⟩ := Option.map_eq_some_iff.mp h
-  have hu : ∀ m a t, regUses f m a t = regFlat f xs m a t := by
-    intro m
-    induction m with
-    | zero => intro a t; simp only [regUses, regFlat]
-    | succ m ih =>
-      intro a t
-      have hn : notReg f m a t = fun i => !(regUse a i.op || (cellStep f a t i && regFlat f xs m i.id i.ty)) :=
-        funext fun i => by simp only [notReg, ih]
-      simp only [regUses, regFlat, hn, cntBody_flat hx, cntFlat]
-  exact hu _ a t
+  exact onlyUses_flat hx _ _ a t
 
 theorem copyAlloc_flat {a : InstId} {pt : TyId} {b : Bool}
     (h : (flat n f.body.toList).map (copyFlat f · a pt) = some b) : copyAlloc f a pt = b := by
   obtain ⟨xs, hx, rfl⟩ := Option.map_eq_some_iff.mp h
   have hb : ∀ P, cntBody P f.body.toList = cntFlat P xs := fun _ => cntBody_flat hx
-  have hc : castUsed f a = fun i => copyCast a i.op && cntFlat (notRead i.id) xs != 0 :=
-    funext fun i => by simp only [castUsed, hb]
+  have hc : castUsed f a = fun i => copyCast a i.op && !usesFlat readUse f xs (f.types.size + 1) i.id i.ty :=
+    funext fun i => by simp only [castUsed, onlyUses_flat hx]
   simp only [copyAlloc, copyFlat, hc, hb]
 
 theorem slotsOf_flat {ss : List (InstId × Nat × Nat)} (h : (flat n f.body.toList).map (slotsFlat f) = some ss) :
@@ -153,7 +159,7 @@ theorem slotsOf_flat {ss : List (InstId × Nat × Nat)} (h : (flat n f.body.toLi
   obtain ⟨xs, hx, rfl⟩ := Option.map_eq_some_iff.mp h
   simp only [slotsOf, slotsFlat, allocsBody_flat hx]
   refine congrArg (List.filterMap · _) (funext fun i => ?_)
-  rw [slotOf, regAlloc_flat (b := regFlat f xs (f.types.size + 1) i.id i.ty) n (by rw [hx]; rfl),
+  rw [slotOf, regAlloc_flat (b := regFlat f xs i.id i.ty) n (by rw [hx]; rfl),
     copyAlloc_flat (b := copyFlat f xs i.id i.ty) n (by rw [hx]; rfl)]
   rfl
 

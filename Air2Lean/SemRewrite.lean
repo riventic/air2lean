@@ -31,7 +31,7 @@ open Zig
 theorem copyAlloc_eq (f : Func) (a : InstId) (pt : TyId) :
     copyAlloc f a pt = (f.plainPtr pt && cntBody (fun i => copyStore a i.op) f.body.toList == 1 &&
       cntBody (fun i => !copyUse f a pt i) f.body.toList == 0 &&
-      cntBody (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
+      cntBody (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
         f.body.toList == 0) := rfl
 
 /-- `f` with the body `b`, everything else unchanged. -/
@@ -75,16 +75,16 @@ theorem cellWrite_withBody : cellWrite (f.withBody b) = cellWrite f := by
 
 theorem cellField_withBody : cellField? (f.withBody b) = cellField? f := rfl
 
-/-- `f` with the body `b` has the register locals of `f` if the tests of its uses count alike, each under
-the hypothesis that the classes of the field pointers agree. -/
-theorem regUses_congr
-    (h : ∀ n, (∀ a t, regUses (f.withBody b) n a t = regUses f n a t) → ∀ a t,
-      cntBody (notReg (f.withBody b) n a t) b.toList = cntBody (notReg f n a t) f.body.toList) :
-    ∀ n a t, regUses (f.withBody b) n a t = regUses f n a t
-  | 0, _, _ => by simp only [regUses]
+/-- An address has only the uses that `u` admits in `f` with the body `b` exactly when it has in `f`, if the
+tests of its uses count alike, each under the hypothesis that the uses of the field pointers agree. -/
+theorem onlyUses_congr (u : InstId → Op → Bool)
+    (h : ∀ n, (∀ a t, onlyUses u (f.withBody b) n a t = onlyUses u f n a t) → ∀ a t,
+      cntBody (notUse u (f.withBody b) n a t) b.toList = cntBody (notUse u f n a t) f.body.toList) :
+    ∀ n a t, onlyUses u (f.withBody b) n a t = onlyUses u f n a t
+  | 0, _, _ => by simp only [onlyUses]
   | n + 1, a, t => by
-    have := h n (regUses_congr h n) a t
-    simp only [regUses]
+    have := h n (onlyUses_congr u h n) a t
+    simp only [onlyUses]
     exact congrArg (· == 0) this
 
 theorem layoutOf_withBody : layoutOf (f.withBody b) = layoutOf f := rfl

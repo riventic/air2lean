@@ -9,15 +9,10 @@ oracle (or one named oracle, where the boundary needs a call).
 A read-only copy is `%a = alloc; store(%a, %y); %b = bitcast(%a)` to a const pointer, read by
 `load(%b)`. The rewrite drops the three and every such `load`, and reads `%y` instead.
 
-* `copy_le`, `loop_le`, `beside_le`: instances of the theorem, `⊑`. A copy read by whole `load`s only is no block
-  (`Sem.copyAlloc`), so it moves no later block.
+* `copy_le`, `loop_le`, `beside_le`, `field_le`: instances of the theorem, `⊑`. A copy read by `load`s only, whole or
+  through a pointer to a field, is no block (`Sem.copyAlloc`), so it moves no later block.
 * `copy_not_eq`: `=` is false. An oracle that returns a value of another type than the call's makes
   the function before stuck at the copy's store; the function after has no store.
-* `field_not_ub`: where the rewrite also folds a field pointer of the copy, its output is in none of
-  the three relations (`=`, `⊑`, `≼`): such a copy is a block, so a later `alloc` is another block
-  and gets another address of the placement (SEM-07), which a comparison shows. This is the
-  obstruction of `PlacementCounterexample.lean` on the rewrite's own input and output; no binding
-  holds there and the rewrite stays trusted.
 * `location_not_ub`: the copy's *value* is forwarded, not the place it was read from. With a write
   to that place between the copy and its use, reading the place again is another function.
 * `freed_not_ub`: the same with a call that frees the place: the copy still has its value, and
@@ -181,24 +176,14 @@ def fieldAfter : Func :=
   fn #[10] 5 #[⟨0, 10, .arg 0⟩, ⟨8, 3, .structFieldVal (.inst 0) 0⟩, ⟨5, 3, .alloc⟩,
     ⟨6, 5, .cmp .lt (.inst 5) (.inst 8)⟩, ⟨7, 1, .ret (.inst 6)⟩]
 
-def structArgs : List Value := [.ofList [.ptr ⟨some 0, 0⟩]]
-
-theorem field_before (prog : Prog) (o : Oracle) :
-    outcome (execFunc prog o fieldBefore structArgs) mem = some (.ok (.bool true)) := by
-  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [fieldBefore, structArgs, argsOk, ht, hf, Value.hasCount, Value.ofList, Value.items?, air_sem] <;>
-    decide +kernel
-
-theorem field_after (prog : Prog) (o : Oracle) :
-    outcome (execFunc prog o fieldAfter structArgs) mem = some (.ok (.bool false)) := by
-  cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [fieldAfter, structArgs, argsOk, ht, hf, Value.hasCount, Value.ofList, Value.items?, air_sem] <;>
-    decide +kernel
-
-/-- The rewrite's output is not related to its input where it folds a field pointer. -/
-theorem field_not_ub (prog : Prog) (o : Oracle) :
-    ¬ UbM (execFunc prog o fieldBefore structArgs) (execFunc prog o fieldAfter structArgs) :=
-  not_ub (field_before prog o) (field_after prog o) (by simp)
+/-- The copy is no block, so the later `alloc` gets the same address before and after the rewrite. -/
+theorem field_le (prog : Prog) (o : Oracle) (args : List Value) :
+    execFunc prog o fieldBefore args ⊑ execFunc prog o fieldAfter args := by
+  have h : Copies.fwdFunc (· == 1) fieldBefore = fieldAfter := by
+    simp [fieldBefore, fieldAfter, air_sem]
+    rfl
+  exact h ▸ Copies.execFunc_forward_le (· == 1) prog o fieldBefore
+    (by rw [Copies.fwdOk, h]; simp [fieldBefore, fieldAfter, air_sem]) args
 
 /-- `while (true) { const y = x.*; const p = &y; x.* = y +% 1; if (p.* == 8) return x.*; }`: the copy
 of an iteration holds that iteration's `y`. -/
@@ -475,7 +460,7 @@ def main : IO Unit := do
     ("a copied call result", rawCalled, calledBefore, calledAfter, true),
     ("a copy in a loop", rawLoop, loopBefore, loopAfter, true),
     ("a copy beside constants and inline assembly", rawBeside, besideBefore, besideAfter, true),
-    ("a field read through the copy", rawField, fieldBefore, fieldAfter, false),
+    ("a field read through the copy", rawField, fieldBefore, fieldAfter, true),
     ("a write between copy and read", rawRead rawWrite, readBefore write, readAfter write, true),
     ("a call between copy and read", rawRead rawCall, readBefore callG, readAfter callG, true),
     ("a read through the copied pointer", rawThrough, throughBefore, throughAfter, true)]

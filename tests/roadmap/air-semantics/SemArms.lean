@@ -755,7 +755,7 @@ def memChecks : List Check := [
 
 /-- The types of the copy functions, after `types`: `*const u8`, `*const volatile u8`, `**const u8`,
 `*const i8`, `*const P`, `*align(2) const u8`, the bit-pointer `*align(1:0:1) const u8`,
-`*volatile u8` and `*align(2) u8`. -/
+`*volatile u8`, `*align(2) u8` and `*const N`. -/
 def cp (k : Nat) : TyId := types.size + k
 def tCU8 : TyId := cp 0
 def tVU8 : TyId := cp 1
@@ -766,15 +766,16 @@ def tCU8x2 : TyId := cp 5
 def tBitU8 : TyId := cp 6
 def tPVU8 : TyId := cp 7
 def tPU8x2 : TyId := cp 8
+def tCN : TyId := cp 9
 
 def cfn (params : Array TyId) (body : Array Inst) : Func :=
   { fn params body with
     types := types ++ #[.ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tCU8,
       .ptr "one" true tI8, .ptr "one" true tP, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tU8,
-      .ptr "one" false tU8],
+      .ptr "one" false tU8, .ptr "one" true tN],
     layouts := layouts ++ #[ptrLayout 1, { ptrLayout 1 with isVolatile := true }, ptrLayout 8,
       ptrLayout 1, ptrLayout 4, ptrLayout 2, { ptrLayout 1 with hostSize := 1 },
-      { ptrLayout 1 with isVolatile := true }, ptrLayout 2] }
+      { ptrLayout 1 with isVolatile := true }, ptrLayout 2, ptrLayout 4] }
 
 /-- `const p = &x`: the copy 1 of the parameter 0, and its cast 3 to a const pointer. -/
 def copyFn (rest : Array Inst) : Func :=
@@ -879,6 +880,16 @@ def copyChecks : List Check :=
   -- A struct with padding: the same value from the copy and from a block.
   blocks "copy.struct" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
     load 4 tP 3, ret 5 (.inst 4)]) [.ofList [u8 7, u32 9]] (.ofList [u8 7, u32 9]) 0,
+  -- A field of the copy, read through a pointer to it, or to a field of a field.
+  blocks "copy.path.second" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
+    ⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, load 5 tU32 4, ret 6 (.inst 5)]) [.ofList [u8 7, u32 9]] (u32 9) 0,
+  blocks "copy.path.nested" (cfn #[tN] #[⟨1, tPN, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCN, .bitcast false (.inst 1)⟩,
+    ⟨4, tPP, .fieldPtr (.inst 3) 0⟩, ⟨5, tPU32, .fieldPtr (.inst 4) 1⟩, load 6 tU32 5, ret 7 (.inst 6)])
+    [.ofList [.ofList [u8 7, u32 9], .bool true]] (u32 9) 0,
+  -- One that is written through, or passed on, leaves the copy a block.
+  blocks "copy.path.escapes" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
+    ⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, store 5 4 (.int tU32 5), load 6 tU32 4, ret 7 (.inst 6)])
+    [.ofList [u8 7, u32 9]] (u32 5) 1,
   blocks "copy.block.struct" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0),
     ⟨3, tPP, .bitcast false (.inst 1)⟩, load 4 tP 3, ret 5 (.inst 4)]) [.ofList [u8 7, u32 9]]
     (.ofList [u8 7, u32 9]) 1,

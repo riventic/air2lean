@@ -1201,7 +1201,8 @@ declaration that takes hypotheses from section variables is refused.
   in the whole body, of an instruction's value; every other use a cast to a const plain pointer
   (`Func.plainPtr`: neither `volatile` nor a bit-pointer) to the same pointee, of at most the
   `alloc`'s alignment, or debug information; every use of such a cast the pointer of a
-  `load`, or debug information) is that value, not a memory block (`Value.ref`). This is faithful
+  `load`, debug information, or a `struct_field_ptr` as above whose own uses are again only these) is
+  that value, and such a field pointer names that field of it, not a memory block (`Value.ref`). This is faithful
   because such a local's address is unobservable, and theorems hold for every placement `σ`
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
   `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the

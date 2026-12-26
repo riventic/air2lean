@@ -554,8 +554,10 @@ SEM = {
     'cell-read-untyped': one('    | some w => if valOk t w then pure w else if w.anyUndef', '    | some w => if true then pure w else if w.anyUndef',
                              'mem.cell.type'),
     # A register local by its fields (`cellPtr`): the class, the part read and the part written.
-    'cell-path-escape-unseen': one('(cellStep f a t i && regUses f n i.id i.ty)', 'cellStep f a t i',
+    'cell-path-escape-unseen': one('(cellStep f a t i && onlyUses u f n i.id i.ty)', 'cellStep f a t i',
                                    'reg.class.path.escapes reg.class.path.stored'),
+    'copy-path-reads-first': one('| some c => do pure (.ref c (← StateT.lift (v.field idx)))',
+                                 '| some c => do pure (.ref c (← StateT.lift (v.field 0)))', 'copy.path.second'),
     'cell-path-field-type-unchecked': one('.filter fun c => pointee? f rt == some c', '.filter fun _ => true',
                                           'reg.class.path.type'),
     'cell-path-reads-whole': one('((v.items?).bind (·[k]?)).bind (Value.part path)', '((v.items?).bind (·[0]?)).bind (Value.part path)',
