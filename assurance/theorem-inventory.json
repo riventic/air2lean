@@ -938,16 +938,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "52950d7fe409a6975fa2f3d624d7895fd2651b59",
+        "head": "7a86eb2daecc367ca3e5230f8e9834ce1614c642",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-26T06:38:54.203617+00:00",
-      "elapsed_seconds": 0.281,
+      "started_utc": "2026-12-26T11:12:08.367365+00:00",
+      "elapsed_seconds": 0.285,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "59338d412ba950278abc3ce57bdfec997881ab6ce472e92442431703daabf73e",
+      "log_sha256": "b8916b4b6dd6f8979b1c52328779ea15cf3fbf51807acde21335868b60538a63",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MPCode",
@@ -1167,11 +1167,11 @@
         },
         "Proofs.Layout.Gen.V0_14_1.H_6c696e7578.Gen": {
           "path": "Proofs/Layout/Gen/V0_14_1/H_6c696e7578/Gen.lean",
-          "sha256": "8fd6b15790bd348bfaba9b1966b349e479fa6e98cdce2330e7c52333a2c7766e"
+          "sha256": "f7aa2ee595ca77eb50700362384588a8073c4e99add4bfdc9744c0d503f8f198"
         },
         "Proofs.Layout.Gen.V0_15_2.H_6c696e7578.Gen": {
           "path": "Proofs/Layout/Gen/V0_15_2/H_6c696e7578/Gen.lean",
-          "sha256": "9dbd4667e715535a43382a43117a7681c5852bfe8a817ad7ee520d996996ff3f"
+          "sha256": "4a3c7be14a69e36f2fde02b1d359270f5ec8ad13f57ac405563867fa6a91aa52"
         },
         "Proofs.Layout.Gen.V0_16_0.H_6c696e7578.Gen": {
           "path": "Proofs/Layout/Gen/V0_16_0/H_6c696e7578/Gen.lean",
@@ -1326,11 +1326,11 @@
         "Proofs.Layout.ProofsCases": "8398f2c629f33211bd4b49e85e464f82603b4cb52333e0aa1bb24875b1385fa0",
         "Proofs.Lists.Alloc": "12e8b3fd1dad8342eb23fd155619bacc9ac06d201236b0903a0f4291aa498a4d",
         "Proofs.Lists.AllocCases": "54068fb7330b2e4f0be4b0f636c52ca38204a42d6e925c28bc785d3e30331c0f",
-        "Proofs.Lists.AllocInv": "68ce9e08dc2f20f9dca10dcee95a1058c9dd873d3e493513b957b14986acdd18",
-        "Proofs.Lists.AllocInv.V0_14_1.H_6c696e7578": "c2001ef8a3950c9b9732cd894fdb2b6e9dbde7de684806dcedd7c169daa5bd13",
-        "Proofs.Lists.AllocInv.V0_15_2.H_6c696e7578": "dbf84a1818cc5db38796127a7c756d0860ca6b7a6a141537c165c84a9ce8884e",
-        "Proofs.Lists.AllocInv.V0_16_0.H_6c696e7578": "35bcb92cf5cd8f6333f52ffd0760b4635eb283adc6af420ef76e3710199d405c",
-        "Proofs.Lists.AllocInv.V0_17_1.H_6c696e7578": "e3d9cf565167553cde8d49f4c3a7943b6963d9a908203f1621b3ec4c85140d4d",
+        "Proofs.Lists.AllocInv": "23914fbc229e29f301dba2850e3a0dce1577d292f7ad44678812758457235eac",
+        "Proofs.Lists.AllocInv.V0_14_1.H_6c696e7578": "6d204a7de9a98207ba283e413784cd4a2599fbecb1436bc0482d34bb4eb495e6",
+        "Proofs.Lists.AllocInv.V0_15_2.H_6c696e7578": "08c2e4364d1aa38579e2bb4c8a933ae297f5fed7f348dd30782d8f2a0e888b5c",
+        "Proofs.Lists.AllocInv.V0_16_0.H_6c696e7578": "24d04cd54a7cd96f0cca82368aeeb9ab8135a7350ffb735439e3c16625d37278",
+        "Proofs.Lists.AllocInv.V0_17_1.H_6c696e7578": "5a0a924616f42fb0d9acf148022db73d3748fc92f4d37e0943625650c1aacc12",
         "Proofs.Lists.AllocNode": "50cac0ad70e399a9b2bc273a148ccac629756f96b6dcdafe8ed1093a5e58a805",
         "Proofs.Lists.AllocNodeCases": "831fa94f54cd2132052237d63372dada0431370ead6b713bc0f6299ac0a44f90",
         "Proofs.Lists.Append": "528dabc32c0d8c1ba7d3e52f4531fb938ba7ed01ffe3b2312a085aae210582a9",
@@ -1347,11 +1347,11 @@
         "Proofs.Lists.Linked": "5d16ffe1d2d2ec6d048fb23b5abcec7395776d5a8e46faabdf8696f746b66e43",
         "Proofs.Lists.LinkedCases": "249a05cb122ff9c8daaa666345ddbc6bb371b5a127957f648a09ca5d9487852e",
         "Proofs.Lists.Nodes": "fb27eab59e1c93168172e624253b9180da8980b53d79dbdf34fc35512359d8c1",
-        "Proofs.Lists.OpenInv": "d9e4576e0869c93dfdc1357dde9fb65053a8c74960c185cd9d351920f88f004f",
-        "Proofs.Lists.OpenInv.V0_14_1.H_6c696e7578": "cc89e8ebb8b02cf6d13de7472c5e35d75fe4e89dbc5cf497899fa3fe17894022",
-        "Proofs.Lists.OpenInv.V0_15_2.H_6c696e7578": "a1fba3ac8d43192c093e9f3484dcc888b91225431feba08913caba393655f4ac",
-        "Proofs.Lists.OpenInv.V0_16_0.H_6c696e7578": "bf631484f890f394888c0cd3dbd8b739df64f10567dcc5fb952ab76459d45f04",
-        "Proofs.Lists.OpenInv.V0_17_1.H_6c696e7578": "68b6a3f8788f8dbb6af55ec0c1669ff4e3c19e061507c809e4daba63367395ce",
+        "Proofs.Lists.OpenInv": "f2ee012c2394fbd6b27ea8f4a43dd009e24b6b1fe6ad66b8ff819cb682ce8829",
+        "Proofs.Lists.OpenInv.V0_14_1.H_6c696e7578": "41a8349489d7027616e589c11868b54cdaf46390e9fab150297b91c79faa98f6",
+        "Proofs.Lists.OpenInv.V0_15_2.H_6c696e7578": "3042b1d4a073263f12342c5d9c6f241addd7ec17f99054fe5ab948289e50592c",
+        "Proofs.Lists.OpenInv.V0_16_0.H_6c696e7578": "0e24bf723555ee42d3cfce3e4c06d510ab0eead5fbed39aeb6c4a53474e6ce15",
+        "Proofs.Lists.OpenInv.V0_17_1.H_6c696e7578": "2fbc77d46829c18a6ff124d5054bb34b1c0028e969a78ac4284a52b4e1143464",
         "Proofs.Pointers.Sep": "bf695b503d54bdf8d38ed97e101b342978737887c9d34087949543180b46bbab",
         "Proofs.Shared.Counted.Loop": "c9a9566072ec6273557a2d669c8a70e4cf46fb28c7405a727b345374fc6e7ba8",
         "Proofs.Shared.Handoff.IoCode": "0ac6d38275b0f3dd672ae9415d7538da1884961fcd316b849aa93d137db62752",
@@ -1454,8 +1454,8 @@
         "Proofs.Threadsync.WaitGroup.Task": "e26ddc506b611aa1251c7ca64c718a4270c1e6296f07636fe03ef6fa1d4be78c",
         "Proofs.Threadsync.WaitGroup.Wait": "14a3b900b4ab4bbccbf8c1bd71d5fac79969d94923d4f13f6cfcbd4eaeade610",
         "Proofs.Threadsync.WaitGroupCases": "769be650cd6b5086fd9eba32e5e632f23e737f9c9a40e2f7c9befa9cf166cc70",
-        "Proofs.Variants.Inv": "dc26791732a7c6298b97ced57175da2e8bec61aa94c82ee9fb6bbed8fce3b7c4",
-        "Proofs.Variants.Inv.V0_14_1.H_6c696e7578": "3e6ef4863f33a9abd26f556aa503d195ee5f680097d56efc380ac943d6403ec0",
+        "Proofs.Variants.Inv": "63a988cc69b53134a670503bc2c8e018631fb4899d01798530f6ab18b93b2a88",
+        "Proofs.Variants.Inv.V0_14_1.H_6c696e7578": "ddf40795b3a17d8e6de8af83002ed2bfddcb87d3e55549c1c458089f698e671a",
         "Proofs.Variants.Proofs": "6be32cd3cbe1ecac98c504a9a1201213699a38b0fecf7090cfaff0679db2daeb",
         "Proofs.Variants.ProofsCases": "7548ce0bfabf6288878b7523768bf246bbe441933a72a38f9207c8fd63e06ab5",
         "Proofs.Vectors.Proofs": "36534835f81002d8e748074aeba2b6fb4d2ecb3a1366a761ef7dc87344861b7b"

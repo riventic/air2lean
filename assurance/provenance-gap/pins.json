@@ -1,9 +1,9 @@
 {
-  "manifest_sha256": "594f4ca0a69d5f56e116efb194261da1e788f7865d6851df41e5428cd9425a18",
+  "manifest_sha256": "ac66c3bf17e554512ce922464c50f8cef7d125b29f8b6858a7bba8876c5d7c63",
   "native_binary_sha256": "fb0b69e77d0aa3880ec7118ddca9ce2aa76e530d6538dd2ee2b410f395f206ca",
-  "native_sha256": "f3f4f5a11056780c0ff95da7c44b0d0ac996e767b49e34a2583fc68199deccb5",
+  "native_sha256": "fc4172f99ef6a0ed85257c9658e7e441c46f40eabac6789b55e19f4649f0be46",
   "note": "Reviewer pins for assurance/provenance-gap/manifest.json (scripts/provenance-evidence.py). Update only with a regenerated, reviewed manifest.",
-  "profile_sha256": "cff267bc7c4a9df1ebbd9b8f838aeb82ceaab0ca5b517101538b3ad499804509",
+  "profile_sha256": "4fadcf3c04bb8e7c5f51ba2b06da72fc6739be5f2d7befb1fe441f741ddd41de",
   "source_sha256": "6dbbb8b807550b57614190dcaa8f2604b25e4a49051ccb8af25ccd61f796d3b3",
   "zig_version": "0.16.0"
 }
