@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
+import Air2Lean.SemLocals
 import Air2Lean.SemNames
 import Proofs.Slices.Gen
 
@@ -37120,6 +37121,37 @@ theorem enum_slices'Color.tagName (v : enum_slices'Color) :
     tagNameIn 2 [("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))] (enum_slices'Color.bits v) = Value.slice <$> Slices.Color.tagName v := by
   cases v <;> rfl
 attribute [local air_sem] enum_slices'Color.tagName
+
+theorem air_at_slots : slotsOf air_at = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_at_slots
+
+theorem air_bumpAt_slots : slotsOf air_bumpAt = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_bumpAt_slots
+
+theorem air_colorName_slots : slotsOf air_colorName = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_colorName_slots
+
+theorem air_failName_slots : slotsOf air_failName = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_failName_slots
+
+theorem air_prevItem_slots : slotsOf air_prevItem = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_prevItem_slots
+
+theorem air_second_slots : slotsOf air_second = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_second_slots
+
+theorem air_sumSlice_slots : slotsOf air_sumSlice = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_sumSlice_reg1 : regAlloc air_sumSlice 1 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumSlice_reg3 : regAlloc air_sumSlice 3 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_sumSlice_slots air_sumSlice_reg1 air_sumSlice_reg3
+
+theorem air_sumZ_slots : slotsOf air_sumZ = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_sumZ_reg1 : regAlloc air_sumZ 1 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumZ_reg3 : regAlloc air_sumZ 3 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_sumZ_slots air_sumZ_reg1 air_sumZ_reg3
+
+theorem air_total_slots : slotsOf air_total = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_total_slots
 
 theorem errorName (e : Zig.ErrName) :
     errorNameIn [("Empty", 5), ("TooLong", 6)] e = Value.slice <$> Slices.errorNameOf e := by

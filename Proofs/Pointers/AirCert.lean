@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
+import Air2Lean.SemLocals
 import Air2Lean.SemStruct
 import Proofs.Pointers.Gen
 
@@ -12171,6 +12172,12 @@ theorem entry_swap : program.entryTicked "pointers.swap" = false :=
 theorem frame_swap : program.framed "pointers.swap" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
 
+theorem air_addDown_slots : slotsOf air_addDown = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_addDown_slots
+
+theorem air_addTo_slots : slotsOf air_addTo = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_addTo_slots
+
 /-- struct `pointers.Job`: the aggregate of its fields' values, and the structure of an aggregate. -/
 abbrev struct_pointers'Job : Type := Pointers.Job
 def struct_pointers'Job.enc (v : struct_pointers'Job) : Value := (.aggCons (Value.int false 32 v.duration) (.aggCons (Value.int false 32 v.due) (.aggCons (Value.int false 8 v.weight) .aggNil)))
@@ -12203,6 +12210,27 @@ theorem air_copyJob_store3 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_poin
     storeEnc air_copyJob (some 3) p al w = Zig.store al p (struct_pointers'Job.dec w) :=
   Stored.storeEnc (air_copyJob_stored3 6) (encFor_struct rfl rfl rfl) (air_copyJob_typed3 6) p al h
 attribute [local air_sem ↓] air_copyJob_load3 air_copyJob_store3
+
+theorem air_copyJob_slots : slotsOf air_copyJob = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_copyJob_slots
+
+theorem air_delay_slots : slotsOf air_delay = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_delay_slots
+
+theorem air_dueOf_slots : slotsOf air_dueOf = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_dueOf_slots
+
+theorem air_same_slots : slotsOf air_same = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_same_slots
+
+theorem air_sumTo_slots : slotsOf air_sumTo = [(1, 8, 8)] := slotsOf_flat 5 (by decide +kernel)
+theorem air_sumTo_reg1 : regAlloc air_sumTo 1 = false := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumTo_copy1 : copyAlloc air_sumTo 1 3 = false := copyAlloc_flat 5 (by decide +kernel)
+theorem air_sumTo_reg3 : regAlloc air_sumTo 3 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_sumTo_slots air_sumTo_reg1 air_sumTo_copy1 air_sumTo_reg3
+
+theorem air_swap_slots : slotsOf air_swap = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_swap_slots
 
 theorem callee_0 : panicOf? "pointers.addDown" = none := rfl
 theorem bound_0 : threadFn? "pointers.addDown" .std = none := (rfl)

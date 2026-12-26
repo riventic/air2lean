@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
 import Proofs.Iogroup.Gen
 
 set_option linter.unusedSimpArgs false
@@ -121773,6 +121774,9 @@ theorem entry_debug_assert : program.entryTicked "debug.assert" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
 theorem frame_debug_assert : program.framed "debug.assert" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+
+theorem air_debug_assert_slots : slotsOf air_debug_assert = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_debug_assert_slots
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).reachedUnreachable" = some .unreachable := rfl
 
