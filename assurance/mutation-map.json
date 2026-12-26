@@ -721,6 +721,11 @@
           "name": "wrong_exit",
           "path": "tests/roadmap/dispatch/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "pointer_switch_by_block",
+          "path": "tests/roadmap/dispatch/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -6795,6 +6800,46 @@
         },
         {
           "name": "switch-range-exclusive",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "switch-bool-as-its-item",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "switch-error-name-ignored",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "switch-packed-bits-ignored",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "switch-pointer-by-block",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "dispatch-keeps-old-selector",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "dispatch-to-innermost-switch",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "dispatch-round-without-step",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "arg-depth-fixed",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },

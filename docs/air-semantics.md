@@ -53,8 +53,9 @@ decoded AIR:
 | SSA environment | `Env : InstId → Option (TyId × Value)`: each value with its AIR type, so a memory access takes its alignment and pointee from the pointer operand's type, as AIR does |
 | Straight-line ops | `evalPure : Func → Env → Inst → Result Value` (arithmetic, comparisons, casts) and `evalMem : … → MemM Value` (loads, stores, field pointers, pointer casts and comparisons). Arithmetic takes signedness and width from the instruction's type (`intBin`), an integer or enum comparison from its first operand's static type (`cmpTy?`: the integer type, or the enum's tag type), never from a value |
 | Control flow | `execBody`/`execInst`/`execSwitch`/`execLoop : … → Zig.MM Frame Exit`, well-founded recursion over the nested bodies; `Exit` is `br target value`, `repeat target` or `ret value`; `loop` is `execLoop`, `Zig.loop` of the body |
+| Switches | `execSwitch` runs the first case that the selector selects (`caseHit`), else the `else` body, as the generated case chain does. A selector is an integer or an enum (its tag), a `bool`, an error (its name), a packed struct or union (its bits, `Zig.Packed.eq?`: an undetermined one is `.unspecified`) or a pointer (its address, `Zig.ptrEqAddr`, as `==`); only an integer has ranges. A labeled switch (`loop_switch_br`) is `execDispatch`, `Zig.loop` of its case chain: the frame holds the selector under the instruction's id, `switch_dispatch` writes the next one there and exits with `repeat` of that switch, also from a switch or loop inside it. Each round pays the step of a loop iteration |
 | Memory | ZigLean's `Zig.Mem` (`Zig.MemM`); the state of a body is its `Frame`, the cells of its register locals; its stack blocks are allocated at entry and freed at `ret` ([§Locals](#locals)). An integer is loaded and stored through `Sem.intEnc`, the dictionary the generated code uses at the function's dialect: one with padding bits (`u7`, `u24`) is stored extended where the backend does so (`Zig.intEncExt`, `Dialect.intPadding`), with unspecified padding where it does not, and is stuck where the backend's rule is unknown ([architecture-audit/padded-int-interpreter.md](architecture-audit/padded-int-interpreter.md)) |
-| Function | `execFunc p call f args`: arguments checked against the parameter types (`argsOk`), with the complete original program's execution policy |
+| Function | `execFunc p call f args`: arguments checked against the parameter types at any nesting (`argsOk`), with the complete original program's execution policy |
 | Program | `Program` contains the original functions and validated model inputs; `run p` is the least fixpoint (`partial_fixpoint`) of `execFunc` over its actual lookup |
 | Bottom | `stuck` (`Option.none`): non-termination and every out-of-fragment or ill-typed step |
 
@@ -331,8 +332,6 @@ instance has no certificate. The exclusions, each with the reason in the report:
   hypothesis per field would have to pass through every call;
 * a struct in memory at a big-endian target or one without 64-bit pointers: the interpreter has no
   dictionaries there (`Sem.hasDicts`); struct values that stay out of memory certify;
-* a parameter nested deeper than `Sem.argsOk` checks (a struct in a struct in a struct, or an
-  optional field there): the semantics has no run of such a call;
 * a local, or a result written through `ret_ptr`, of which a field is accessed by its address
   (`best.x` of a `var best`): `struct_field_ptr` counts as taking the address, so the semantics
   keeps the struct in a block and the generated code in a `Locals` field ([§Locals](#locals)).
