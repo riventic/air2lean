@@ -263,7 +263,7 @@ theorem Inv.changeErrnoOf (hi : S.Inv G m) (t : ThreadId) : S.Inv G (m.changeErr
     unfold cellsAt; rw [Mem.heap_changeErrnoOf]
   obtain ⟨_, _, e⟩ := m.changeErrnoOf_eq t
   rw [e] at ho' hok hV' hc ⊢
-  exact ⟨⟨rY, hY, hoff, hc ▸ ho', hc ▸ hh⟩, fun i => (hok i).1, fun i => (hi.on i).of_eq rfl rfl rfl,
+  exact ⟨⟨rY, hY, hoff, hc ▸ ho', hc ▸ ⟨hh.holder, hh.writes⟩⟩, fun i => (hok i).1, fun i => (hi.on i).of_eq rfl rfl rfl,
     hi.joined, V, hV', hR⟩
 
 /-- A spawn in the protocol may change the spawner's `errno`. -/

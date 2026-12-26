@@ -346,7 +346,7 @@ theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R 
   hi.keep rfl rfl rfl rfl rfl
 
 instance : (proto slotOf Cap Done R).ErrnoStable := .of_fowned fun _ _ _ _ _ hi ho =>
-  ⟨ho _ _ hi.own, hi.t0, hi.spawner0, hi.tasks, hi.main, hi.outside, hi.pend⟩
+  ⟨ho _ _ hi.own, hi.t0, hi.tasks, hi.main, hi.outside, hi.pend⟩
 
 /-! ## Spawn and join: the table of pending futures -/
 

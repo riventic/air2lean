@@ -61,7 +61,7 @@ def proto : Proto Tgt Gh where
   fin g := ∃ c r, g = .kid (some c) r
 
 instance : proto.ErrnoStable := .of_fowned fun _ _ _ _ _ hi ho =>
-  ⟨hi.own.imp fun _ => ho _ _, hi.pre, hi.post, hi.main, hi.kids, hi.spawners⟩
+  ⟨hi.own.imp fun _ => ho _ _, hi.pre, hi.post, hi.main, hi.kids⟩
 
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop := fun _ _ _ _ => False
 
