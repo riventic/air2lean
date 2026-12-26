@@ -189,7 +189,7 @@ def joinLoad (h : ThreadId) : CM Tgt Unit (BitVec 32) := do
   joinC h
   Zig.load (BitVec 32) 4 slot
 
-include hc hi
+include hc hi n
 
 /-- The holder of the right joins, and reads what the worker left. -/
 theorem holder_joins (hp : (emp ⋆ joinRight γ h 0) r) :

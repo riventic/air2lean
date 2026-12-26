@@ -204,7 +204,7 @@ theorem clocksShared_join : EUpd (clocksShared env kind lo ⋆ clocksShared env 
 OSK-01's monotone clocks do not go back (`Env.ClockMono`), over either kind of clock fragment `C`: from its
 contract, that a call after `n` reads gives `env.clock k i` nanoseconds for some `i ≥ n`. `F` is what the
 function has besides the clock. -/
-theorem clockOrd_of_reads (hmono : env.ClockMono) (hlt : ∀ k i, env.clock k i < timespecLimit)
+theorem clockOrd_of_reads (hmono : env.ClockMono) (hlt : env.ClockLt)
     {C' : Nat → FAssn} {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
     (h : ∀ c k n, kind c = some k → CTriple (C' n ⋆ F) (now (ctx, c))
       (fun v => FAssn.ex fun i : Nat => ⟪n ≤ i ∧ ns v = env.clock k i⟫ ⋆ C' (i + 1) ⋆ F)) (lo : K → Int) :
@@ -243,7 +243,7 @@ theorem clockOrd_of_reads (hmono : env.ClockMono) (hlt : ∀ k i, env.clock k i 
 
 /-- `clockOrd_of_reads` for one thread that holds the clocks: from the function's exact contract, that the
 call at the `n`-th read gives `env.clock k n` nanoseconds. -/
-theorem clockOrd_of_read (hmono : env.ClockMono) (hlt : ∀ k i, env.clock k i < timespecLimit)
+theorem clockOrd_of_read (hmono : env.ClockMono) (hlt : env.ClockLt)
     {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
     (h : ∀ c k n, kind c = some k → CTriple (clockOwn n ⋆ F) (now (ctx, c))
       (fun v => ⟪ns v = env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ F)) (lo : K → Int) :
@@ -252,6 +252,31 @@ theorem clockOrd_of_read (hmono : env.ClockMono) (hlt : ∀ k i, env.clock k i <
         (fun lo => clocksFrom env kind lo ⋆ F) lo) now :=
   clockOrd_of_reads hmono hlt (C' := clockOwn) (fun c k n hk => (h c k n hk).post fun _ _ hr =>
     ⟨n, let ⟨hv, hr⟩ := sep_lift.1 hr; sep_lift.2 ⟨⟨Nat.le_refl n, hv⟩, hr⟩⟩) lo
+
+/-- A reading of an OS clock in nanoseconds fits a `timespec`. A structure, so that `fsym` keeps it as one
+fact about the timestamp. -/
+structure FitsTimespec (v : Int) : Prop where
+  nonneg : 0 ≤ v
+  lt : v < timespecLimit
+
+/-- **The same function is a clock without order** (`clockReadOn`/`clockReadIn`), whether or not a clock goes
+back. The state is the count of the reads, whatever it is, and `F`. -/
+theorem clockRead_of_read {env : Env} (hlt : env.ClockLt)
+    {kind : K → Option Clock} {ns : T → Int} {ctx : C} {F : FAssn} {now : C × K → ConcM Tgt T}
+    (h : ∀ c k n, kind c = some k → CTriple (clockOwn n ⋆ F) (now (ctx, c))
+      (fun v => ⟪ns v = env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ F)) :
+    FnSpec (clockReadOn (fun c => (kind c).isSome) ctx (FAssn.ex clockOwn ⋆ F))
+      (clockReadIn (fun _ v => FitsTimespec (ns v)) (FAssn.ex clockOwn ⋆ F)) now := by
+  rintro ⟨x, c⟩
+  refine CTriple.lift fun ⟨hx, hc⟩ => ?_
+  cases hx
+  obtain ⟨k, hk⟩ := Option.isSome_iff_exists.mp hc
+  refine CTriple.pre (P := FAssn.ex fun n => clockOwn n ⋆ F) (CTriple.ex fun n =>
+    (h c k n hk).post fun v r hr => ?_) fun r ⟨r₁, r₂, hd, he, ⟨n, hn⟩, hF⟩ =>
+      ⟨n, r₁, r₂, hd, he, hn, hF⟩
+  obtain ⟨hv, r₁, r₂, hd, he, ho, hF⟩ := sep_lift.1 hr
+  have := hlt k n
+  exact sep_lift.2 ⟨⟨by omega, by omega⟩, r₁, r₂, hd, he, ⟨_, ho⟩, hF⟩
 
 end Os
 

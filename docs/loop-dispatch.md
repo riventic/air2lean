@@ -49,6 +49,9 @@ dispatch. `tests/roadmap/dispatch/CountdownProof.lean` applies `Zig.loop_spec` t
 translations reuse the existing generic loop semantics;
 the existing memory/concurrency loop proof rules remain applicable.
 
+The AIR semantics runs the same loop: `Sem.execDispatch` (`Air2Lean/Sem.lean`,
+[air-semantics.md](air-semantics.md#design), row *Switches*) keeps the selector in the frame.
+
 Run the serial gate under the project's compiler resource guard:
 
 ```sh
@@ -74,10 +77,12 @@ replacement selector, and a two-level state machine with Sema-style memory captu
 Malformed scopes, operand types, arity, and sibling-case SSA values are rejected. In a nested
 position, a dispatch to an enclosing ordinary loop, a sibling-case loop-switch, itself, a
 non-control instruction, or an absent ID is rejected, and so are a `br` to a loop-switch or
-sibling, a `repeat` to a loop-switch, and a missing target. Five generated-code semantic mutants must
+sibling, a `repeat` to a loop-switch, and a missing target. One case is a plain `switch` on a
+pointer, compared by address. Six generated-code semantic mutants must
 fail only with located Lean `native_decide` false-assertion diagnostics and exit status 1:
 a lost replacement selector, wrong initial selector, wrong
-nested target, a two-level break redirected to the outer continue, and a dropped captured value. They run serially with bounded per-mutant timeouts.
+nested target, a two-level break redirected to the outer continue, a dropped captured value, and a
+pointer item compared by its block. They run serially with bounded per-mutant timeouts.
 The native source adds enum selection and mutable tagged-union capture coverage. Its real
 AIR also exercises noreturn blocks that dispatch outward without an own-target branch.
 Set `AIR2LEAN_DISPATCH_KEEP_WORK=1` to retain the fresh temporary AIR and generated sources

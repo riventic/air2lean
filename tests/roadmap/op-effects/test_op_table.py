@@ -64,7 +64,7 @@ def rule_problems(text, name, rule):
     arms = re.findall(r'^( *)\| ', section, re.M)
     if not arms:
         return [f'{name}: no match arms']
-    indent = arms[0]
+    indent = min(arms, key=len)  # (a `match` nested before the function's own has deeper arms)
     if re.search('^' + indent + r'\| _\s*(?:,\s*_\s*)*=>', section, re.M):
         return [f'{name}: wildcard arm']
     return []

@@ -46,7 +46,27 @@ def handPending (t : ThreadId) (m : Mem) : Prop := t ≠ 0 ∧ m.cancels.contain
 
 variable {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat}
 
-/-- The hand wait: one stop at the scheduler's wait (as `WP.futexWaitC`). -/
+/-- The hand wait: one stop at the scheduler's wait (as `WP.futexWaitC_charged`). -/
+theorem wp_handWait_charged {io : Io} {p : Ptr} {e : BitVec 32}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t (.wait p e false) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (P.strict = true → P.Live t G₁ m₁) ∧ (m₁.waiters.any (·.1 == t) = false →
+        (P.strict = true → ∃ b m',
+          ((Thread.futexWait p e false).run { m₁ with current := t }).run = some (.ok (b, m'))) ∧
+        (∀ e₁, ((Thread.futexWait p e false).run { m₁ with current := t }).run = some (.error e₁) →
+          e₁.nativeStops) ∧
+        ∀ b m', ((Thread.futexWait p e false).run { m₁ with current := t }).run =
+            some (.ok (b, m')) →
+          if b then P.inv G₁ m' ∧ Q () G₁ { m₁ with current := t } k
+          else Q () G₁ m' k)) :
+    P.WP t (handWait io p e : ConcM Tgt Unit) Q G m n := by
+  show P.WP t ((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wait p e false)) Q G m n
+  refine WP.map (WP.syncC fun k hk => ?_)
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  exact ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+
+/-- `wp_handWait_charged` without a turn cost. -/
 theorem wp_handWait {io : Io} {p : Ptr} {e : BitVec 32}
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
@@ -60,11 +80,8 @@ theorem wp_handWait {io : Io} {p : Ptr} {e : BitVec 32}
           if b then P.inv G₁ m' ∧ Q () G₁ { m₁ with current := t } k
           else Q () G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t (handWait io p e : ConcM Tgt Unit) Q G m n := by
-  show P.WP t ((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wait p e false)) Q G m n
-  refine WP.map (WP.sync (fun k hk => ?_) hcost)
-  obtain ⟨g, hi, hc⟩ := h k hk
-  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+    P.WP t (handWait io p e : ConcM Tgt Unit) Q G m n :=
+  wp_handWait_charged (Charged.free hcost h)
 
 /-- The hand wake: one stop at the scheduler's wake at `p`'s private key (as `WP.futexWakeC`). -/
 theorem wp_handWake {io : Io} {p : Ptr} {c : BitVec 32}
@@ -102,23 +119,32 @@ variable {Tgt : Type} {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt �
   {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
 
 /-- The hand wait at the lock's word for `c` by thread `t` at `spin`: it goes to `wait` (no
-memory step, `Fits.toWait`), stops at the scheduler's wait and goes on at `spin`. -/
-theorem wp_handWaitLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {io : Io} {e : BitVec 32}
+memory step, `Fits.toWait`), stops at the scheduler's wait and goes on at `spin`. The stop is
+covered, and so is the thread's next one at `spin` (`Covered.of_wait`). -/
+theorem wp_handWaitLock_covered {B : Nat} (hP : L.Fits K P U ok) (hC : P.cost = none ∨ L.Counts P B)
+    (hc1 : L.c ≠ 1) {io : Io} {e : BitVec 32}
     (he : e = BitVec.ofNat 32 L.c) (hg : L.ph g = .spin) (hok : ok g) (hi : P.inv (upd G t g) m)
+    (hch : P.Covered t m.threads.size G (L.set g .wait rnil))
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q () G₁ m' d)
-    (hcost : P.cost = none := by first | rfl | assumption) :
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.Covered t m'.threads.size G₁ g →
+      P.inv (upd G₁ t g) m' → Q () G₁ m' d) :
     P.WP t (handWait io L.ptr e : ConcM Tgt Unit) Q G m n := by
   subst he
   have hgw : L.ph (L.set g .wait rnil) = .wait := L.ph_set _ _ _
   have hokw : ok (L.set g .wait rnil) := (hP.ok_set _ _ _).mpr hok
   have hgs : L.set (L.set g .wait rnil) .spin rnil = g := by
     rw [L.set_set, ← hg, ← hP.held (by rw [hg]; decide) hi, L.set_self]
-  refine wp_handWait fun k hk => ⟨L.set g .wait rnil, hP.toWait hok hg hi, fun G₁ m₁ hg₁ hi₁ => ?_⟩
+  refine wp_handWait_charged fun k hk => ⟨L.set g .wait rnil, hP.toWait hok hg hi,
+    hch.charged fun cr hcr => (hC.resolve_left fun hn => nomatch hn.symm.trans hcr).stopOk_wait hP
+      hc1 hgw, fun G₁ m₁ hg₁ hi₁ => ?_⟩
   obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
   have hph : L.pl G₁ t = .wait := by show L.ph (G₁ t) = _; rw [hg₁, hgw]
   have hok₁ : ok (G₁ t) := by rw [hg₁]; exact hokw
   have hng : L.ph (G₁ t) ≠ .gone := by rw [hg₁, hgw]; decide
+  have := hiL.w.hasWord (u := t) (by rw [hph]; rfl)
+  have hnext : P.Covered t m₁.threads.size G₁ g :=
+    .of_wait hP.fin (hC.imp_right fun hC => ⟨hC, (hiL.ht hng).1, by
+      rw [hg₁, L.part_set]; exact Nat.le_refl _⟩) (hC.imp_right fun hC => hC.size _ _ hi₁) hph hg
   have hwo := hiL.w.wait_ok (e := BitVec.ofNat 32 L.c) (sh := false) hc1 (hiL.ht hng).1 hng
   refine ⟨fun _ => hP.live hiL hU (by rw [hg₁]; exact hgw), fun hq => ⟨fun _ => hwo,
     fun _ he => Zig.Conc.Proto.noErr_of_ok hwo he, fun b m' hw => ?_⟩⟩
@@ -128,7 +154,7 @@ theorem wp_handWaitLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {io : Io} {e : 
     have := hP.stepAt hg₁ hokw (LPh.next_of_eq hgw rfl) (fun h => nomatch hgw.symm.trans h)
       (by rw [hgw]; decide) (by decide) hiL hU hst hb.2
     rw [hgs] at this
-    exact h k (by omega) G₁ m' hb.1 this
+    exact h k (by omega) G₁ m' hb.1 (hst.threads ▸ hnext) this
   · simp only [↓reduceIte] at hb ⊢
     obtain ⟨hst', hcu', hl'⟩ := hiL.w.spurious hph hq
     have := hP.stepAt hg₁ hokw (LPh.next_of_eq hgw rfl) (fun h => nomatch hgw.symm.trans h)
@@ -136,7 +162,17 @@ theorem wp_handWaitLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {io : Io} {e : 
     rw [hgs] at this
     exact ⟨hP.stay hiL hU hok₁ hng (by rw [hg₁, hgw]; decide) (by rw [hg₁, hgw]; decide)
         (by rw [hg₁, hgw]; nofun) hst (hiL.lstay hst hb),
-      h k (by omega) G₁ _ hcu' this⟩
+      h k (by omega) G₁ _ hcu' hnext this⟩
+
+/-- `wp_handWaitLock_covered` without a turn cost. -/
+theorem wp_handWaitLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {io : Io} {e : BitVec 32}
+    (he : e = BitVec.ofNat 32 L.c) (hg : L.ph g = .spin) (hok : ok g) (hi : P.inv (upd G t g) m)
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q () G₁ m' d)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (handWait io L.ptr e : ConcM Tgt Unit) Q G m n :=
+  wp_handWaitLock_covered (B := 0) hP (.inl hcost) hc1 he hg hok hi (.of_none hcost)
+    fun d hd G₁ m' hc _ => h d hd G₁ m' hc
 
 variable {A : γ → Prop} {W : Word 32 4}
 
@@ -327,12 +363,26 @@ def hand : IoFutexImpl Tgt where
       h =>
     wp_handWaitCancelableSched hns hc hi (hkeep r₀) (hbytes r₀) (hread r₀) h hcost
 
+/-- **The hand model's wait and wake at the lock's word cost one stop each** (`LockTurns`). -/
+theorem hand_lockTurns : (hand : IoFutexImpl Tgt).LockTurns where
+  waitLock_wp io hP hC hc1 he _ hg hok _ hi hch h :=
+    FLock.wp_handWaitLock_covered (io := io) hP (.inr hC) hc1 he hg hok hi hch h
+  wakeLock_wp _ hP _ hc _ hg hok _ hi hch h :=
+    FLock.wp_syncWakeOn_covered hP hc hg hok hi hch fun d hd G₁ m' hc' hg₁ =>
+      h d hd G₁ m' hc' (by rw [hg₁]; exact Nat.le_refl _)
+
 /-- **The hand model's cancelable wait at a word next to a lock** (`CancelWord`): a request pending
 at the call is delivered at once, at `g`, and `t` goes on at `p` (`hret`); else the scheduler's wait
 (`Fits.wordWaitStepTo`), then the late check at `p`. -/
 theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
-  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ _ hi hreq hret _
-      hUa hlive hUs hUo _ _ _ hlva h => by
+  wait_wp := @fun γ L K P U ok A W e t G m n g rR rF Q io p hP hW hap hcost hg hc hC hdis hpart _ _
+      hi hreq hret _ hUa hlive hUs hUo _ _ _ hlva h => by
+    -- the wait has no block of its own: the thread stays at its part
+    have h := fun d hd a G₁ m' hc' hi' (ha : a = .ok () ∧ d < n ∨ a = .error "Canceled" ∧
+        ∃ g₀ G₀ m₀, (g₀ = L.setPart g (L.part g) ∨ g₀ = K.pl.set (L.setPart g (L.part g)) p) ∧
+          P.inv (upd G₀ t g₀) m₀ ∧ hand.Pending t m₀) => h d hd a rR G₁ m' hC hdis hc' hi'
+      (ha.imp_right fun ⟨he, g₀, G₀, m₀, hg₀, hp⟩ => ⟨he, L.part g, g₀, G₀, m₀, hg₀, hp⟩)
+    simp only [← hpart, L.setPart_self] at h
     have hreq := hreq (L.part g)
     have hret := hret (L.part g)
     have hUa := hUa (L.part g)

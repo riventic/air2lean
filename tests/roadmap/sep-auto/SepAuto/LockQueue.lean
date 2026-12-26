@@ -36,7 +36,7 @@ def queued (B : LockWord) (u : ThreadId) (m : Mem) : Mem :=
 /-- **The step meets every field of `Step` but `newQ`**: given `newQ`, it is a `Step`
 (`Step.same`: threads, clocks, blocks, footprint, locations and the other futexes' entries
 stay). -/
-theorem queue_other_admitted (B : LockWord) (t u : ThreadId) (m : Mem)
+theorem queue_other_admitted (B : LockWord) [B.HasWord] (t u : ThreadId) (m : Mem)
     (hq : ∀ w ∈ (queued B u m).waiters, w ∉ m.waiters → w.1 = t) :
     B.Step t m (queued B u m) :=
   LockWord.Step.same rfl rfl rfl rfl rfl rfl
@@ -56,12 +56,12 @@ theorem queue_other_breaks (A B : LockWord) (P : ThreadId → LPh) (u : ThreadId
   · rw [hu] at h; cases h
 
 /-- A step that queues the stepping thread itself stays a `Step`. -/
-theorem queue_self (B : LockWord) (t : ThreadId) (m : Mem) : B.Step t m (queued B t m) :=
+theorem queue_self (B : LockWord) [B.HasWord] (t : ThreadId) (m : Mem) : B.Step t m (queued B t m) :=
   queue_other_admitted B t t m LockWord.newQ_push
 
 /-- **`newQ` is the only obstruction**: the step is a `Step` exactly when it queues the stepping
 thread itself or an entry already in the queue. -/
-theorem queue_step_iff (B : LockWord) (t u : ThreadId) (m : Mem) :
+theorem queue_step_iff (B : LockWord) [B.HasWord] (t u : ThreadId) (m : Mem) :
     B.Step t m (queued B u m) ↔ u = t ∨ (u, B.key m) ∈ m.waiters := by
   constructor
   · intro hs

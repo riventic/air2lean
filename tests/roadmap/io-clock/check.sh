@@ -93,7 +93,7 @@ assert status != "0" and len(errors) == 4 and all("unsolved goals" in e for e in
 assert goals == [
     "0 ≤ (i8.nanoseconds - i8.nanoseconds).toInt", "nanos v = ↑(HasEnv.env.clock k n)",
     "HasEnv.env.clock k i = HasEnv.env.clock k n",
-    "a.nanoseconds.toInt ≤ a.nanoseconds.toInt"], text  # of the two threads
+    "v.nanoseconds.toInt ≤ v.nanoseconds.toInt"], text  # of the two threads
 print("io-clock: Neg: no claim beyond the contract is provable")
 PY
 python3 -B "$here/mutations.py" run "$root"

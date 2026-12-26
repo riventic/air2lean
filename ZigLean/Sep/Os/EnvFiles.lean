@@ -159,6 +159,59 @@ theorem FilesOf.close {H : Host} {errs : List IoError} (hC : Contract H.ops errs
       exact ⟨H.log, [], rfl, (hf.isOpen hi).2⟩
     · rw [GMap.set_ne _ _ hji] at hj; exact (hf.closed hj).append _
 
+/-- **A request on the handle `h`** took the host from `H` to `H'`: ENV-01's contract holds after it,
+the same handles are open, and the events record nothing new for another handle. -/
+structure FileRequest (errs : List IoError) (h : Handle) (H H' : Host) : Prop where
+  contract : Contract H'.ops errs
+  isOpen : ∀ h', H'.ops.isOpen H'.env h' = H.ops.isOpen H.env h'
+  other : ∀ h', h' ≠ h → fileLog h' H'.log = fileLog h' H.log
+  events : ∃ es, H'.log = H.log ++ es
+
+theorem FileRequest.refl {errs : List IoError} {h : Handle} {H : Host} (hC : Contract H.ops errs) :
+    FileRequest errs h H H := ⟨hC, fun _ => rfl, fun _ _ => rfl, [], (List.append_nil _).symm⟩
+
+/-- A request with one event `e` of the handle `h`. -/
+theorem FileRequest.of_event {errs : List IoError} {h : Handle} {H H' : Host} {e : Event}
+    (hC : Contract H.ops errs) (hops : H'.ops = H.ops)
+    (hopen : ∀ h', H.ops.isOpen H'.env h' = H.ops.isOpen H.env h') (hlog : H'.log = H.log ++ [e])
+    (he : ∀ h', h' ≠ h → ∀ l, fileStep h' l e = l) : FileRequest errs h H H' :=
+  ⟨hops ▸ hC, fun h' => by rw [hops]; exact hopen h', fun h' hne => by
+    rw [hlog, fileLog_append, he h' hne], [e], hlog⟩
+
+/-- **A request on an open file**: its grant takes the new log, the others stay. -/
+theorem FilesOf.request {errs : List IoError} {H H' : Host} {M : GMap} (hf : FilesOf H M) {i : Nat}
+    {h : Handle} {l : FileLog} (hi : M i = some (fileGrant true h l)) (hr : FileRequest errs h H H') :
+    FilesOf H' (M.set i (some (fileGrant true h (fileLog h H'.log)))) := by
+  have other : ∀ {j h' l'}, j ≠ i → M j = some (fileGrant true h' l') → h' ≠ h := by
+    rintro j h' l' hj hj' rfl; exact hj (hf.one hj' hi)
+  refine ⟨fun {j h' l'} hj => ?_, fun {j k h' l' l''} hj hk => ?_, fun {j h' l'} hj => ?_⟩
+  · by_cases hji : j = i
+    · subst hji
+      rw [GMap.set_same] at hj
+      obtain ⟨-, rfl, rfl⟩ := fileGrant_inj (Option.some.inj hj)
+      exact ⟨(hr.isOpen _).trans (hf.isOpen hi).1, rfl⟩
+    · rw [GMap.set_ne _ _ hji] at hj
+      obtain ⟨ho, hl⟩ := hf.isOpen hj
+      exact ⟨(hr.isOpen _).trans ho, (hr.other _ (other hji hj)).trans hl⟩
+  · by_cases hji : j = i <;> by_cases hki : k = i
+    · rw [hji, hki]
+    · subst hji
+      rw [GMap.set_same] at hj; rw [GMap.set_ne _ _ hki] at hk
+      obtain ⟨-, rfl, -⟩ := fileGrant_inj (Option.some.inj hj)
+      exact absurd rfl (other hki hk)
+    · subst hki
+      rw [GMap.set_same] at hk; rw [GMap.set_ne _ _ hji] at hj
+      obtain ⟨-, rfl, -⟩ := fileGrant_inj (Option.some.inj hk)
+      exact absurd rfl (other hji hj)
+    · rw [GMap.set_ne _ _ hji] at hj; rw [GMap.set_ne _ _ hki] at hk; exact hf.one hj hk
+  · by_cases hji : j = i
+    · subst hji
+      rw [GMap.set_same] at hj
+      cases (fileGrant_inj (Option.some.inj hj)).1
+    · rw [GMap.set_ne _ _ hji] at hj
+      obtain ⟨es, he⟩ := hr.events
+      exact he ▸ (hf.closed hj).append es
+
 end Env
 
 open FAssn Env Env.Linux
@@ -251,6 +304,59 @@ theorem FTotalTriple.close_hostFiles :
     (hf.isOpen hi).1 m r rF hh rfl hc hr
 
 attribute [fsym] FTotalTriple.close_hostFiles
+
+/-- The parts of `hostFiles_openFile` beside another assertion `P`. -/
+private theorem hostFiles_openFile_sep {P : FAssn} {m : Mem} {r rF : Res} (hh : Holds m r rF)
+    (hp : ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ P) r) :
+    ∃ (H : Host) (M : GMap) (h : Handle) (i : Nat), (Contract H.ops errs ∧ FilesOf H M ∧
+      handle? fd = some h ∧ M i = some (fileGrant true h l)) ∧
+      ((hostOwn H ⋆ P) ⋆ (gauth γ 0 M ⋆ gfrag γ 0 i (fileGrant true h l))) r := by
+  obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := hp
+  obtain ⟨H, M, h, i, hC, hf, hfd, hi, hq⟩ := hostFiles_openFile (Holds.split hd hh) h1
+  refine ⟨H, M, h, i, ⟨hC, hf, hfd, hi⟩, ?_⟩
+  have hq : ((hostOwn H ⋆ (gauth γ 0 M ⋆ gfrag γ 0 i (fileGrant true h l))) ⋆ P) _ :=
+    ⟨r₁, r₂, hd, rfl, hq, h2⟩
+  have e : ((hostOwn H ⋆ (gauth γ 0 M ⋆ gfrag γ 0 i (fileGrant true h l))) ⋆ P) =
+      ((hostOwn H ⋆ P) ⋆ (gauth γ 0 M ⋆ gfrag γ 0 i (fileGrant true h l))) := by ac_rfl
+  exact (congrFun e _).mp hq
+
+/-- **A request on an open file of the shared host**, from its rule on the host itself: the rule holds
+for every host that meets ENV-01's contract and has the file open with the log `l`, and it leaves a
+host that a request on this handle may leave (`FileRequest`). The file's token takes the new log. -/
+theorem FTotalTriple.of_hostFiles {α : Type} {cmd : MemM α} {P : FAssn} {Q : α → FileLog → FAssn}
+    (h : ∀ (H : Host) (h : Handle), Contract H.ops errs → handle? fd = some h →
+      H.ops.isOpen H.env h = true → fileLog h H.log = l →
+      FTotalTriple (hostOwn H ⋆ P) cmd (fun v => FAssn.ex fun H' : Host =>
+        ⟪FileRequest errs h H H'⟫ ⋆ (hostOwn H' ⋆ Q v (fileLog h H'.log)))) :
+    FTotalTriple ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ P) cmd
+      (fun v => FAssn.ex fun l' : FileLog => (hostFiles errs γ ⋆ openFile γ fd l') ⋆ Q v l') := by
+  refine FTotalTriple.eupd (P' := FAssn.ex fun H : Host => FAssn.ex fun M : GMap =>
+    FAssn.ex fun h : Handle => FAssn.ex fun i : Nat =>
+      ⟪Contract H.ops errs ∧ FilesOf H M ∧ handle? fd = some h ∧
+        M i = some (fileGrant true h l)⟫ ⋆
+      ((hostOwn H ⋆ P) ⋆ (gauth γ 0 M ⋆ gfrag γ 0 i (fileGrant true h l)))) (fun m r rF hh hp _ => ?_) ?_
+  · obtain ⟨H, M, h, i, hφ, hp⟩ := hostFiles_openFile_sep hh hp
+    exact ⟨r, hh, H, M, h, i, sep_lift.mpr ⟨hφ, hp⟩⟩
+  refine .ex fun H => .ex fun M => .ex fun h' => .ex fun i => .lift fun ⟨hC, hf, hfd, hi⟩ => ?_
+  obtain ⟨ho, hl⟩ := hf.isOpen hi
+  refine ((h H h' hC hfd ho hl).frame).eupd_post fun v => EUpd.ex fun H' => ?_
+  refine EUpd.trans (EUpd.of_imp fun _ hq => sep_assoc hq) (EUpd.lift fun hr => ?_)
+  refine EUpd.trans (EUpd.frameL (EUpd.of_upd (Upd.reassign (fileGrant true h' (fileLog h' H'.log)))))
+    (EUpd.of_imp fun r hq => ⟨fileLog h' H'.log, ?_⟩)
+  have e : ∀ A B C D : FAssn, ((A ⋆ B) ⋆ (C ⋆ D)) = (((A ⋆ C) ⋆ D) ⋆ B) := fun _ _ _ _ => by ac_rfl
+  exact sep_mono_left (fun _ hq => sep_mono
+    (fun _ hq => ⟨H', _, sep_lift.mpr ⟨⟨hr.contract, hf.request hi hr⟩, hq⟩⟩)
+    (fun _ hq => ⟨h', i, sep_lift.mpr ⟨hfd, hq⟩⟩) hq) ((congrFun (e _ _ _ _) r).mp hq)
+
+/-- **A request on an open file of the shared host is local** to the thread that holds the shared part,
+the token and `P`, when it is local to a thread that holds the host itself and `P`. -/
+theorem ThreadLocal.of_hostFiles {α : Type} {cmd : MemM α} {P : FAssn}
+    (h : ∀ (H : Host) (h : Handle), Contract H.ops errs → handle? fd = some h →
+      H.ops.isOpen H.env h = true → fileLog h H.log = l → ThreadLocal (hostOwn H ⋆ P) cmd) :
+    ThreadLocal ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ P) cmd := by
+  intro m r rF hh hp hc hr
+  obtain ⟨H, M, h', i, ⟨hC, hf, hfd, hi⟩, hp⟩ := hostFiles_openFile_sep hh hp
+  exact (h H h' hC hfd (hf.isOpen hi).1 (hf.isOpen hi).2).frame m r rF hh hp hc hr
 
 /-! ## The start: a program that holds the host shares it -/
 

@@ -42,18 +42,21 @@ private def notChecks (id : InstId) (ok : Val) (member : String) : Array (String
     ("the false branch has another instruction", #[check id ok member (inElse := #[other])]),
     ("the callee is not a function", #[check id ok member (callee := some (.inst 0))]),
     ("another handler", #[check id ok "outOfBounds"]),
+    ("an instance suffix on a handler that is not generic (`genericPanics`)",
+      #[check id ok "shiftRhsTooBig__anon_12"]),
     ("a function that is no panic handler", #[check id ok "" (callee := some (.func member true))]),
     ("the branch is not in a block of its own", bare)]
 
 def main : IO Unit := do
   -- The shape itself, with and without debug instructions.
-  for (what, c) in #[("plain", check 10 (.inst 5) "shiftRhsTooBig"),
-      ("with debug instructions",
+  for (what, member, c) in #[("plain", "shiftRhsTooBig", check 10 (.inst 5) "shiftRhsTooBig"),
+      ("with debug instructions", "shiftRhsTooBig",
         check 10 (.inst 5) "shiftRhsTooBig" (inBlock := #[line]) (inElse := #[line])),
-      ("a generic handler", check 10 (.inst 5) "shiftRhsTooBig__anon_12")] do
+      ("an instance of a generic handler", "sentinelMismatch",
+        check 10 (.inst 5) "sentinelMismatch__anon_12")] do
     match c.safetyCheck? with
     | some found =>
-      require (found.ok == .inst 5 && found.member == "shiftRhsTooBig" && found.call == callOf 10)
+      require (found.ok == .inst 5 && found.member == member && found.call == callOf 10)
         s!"{what}: wrong condition, handler or call"
     | none => throw (IO.userError s!"safety check: {what}: not recognized")
   for (what, insts) in notChecks 10 (.inst 5) "shiftRhsTooBig" do

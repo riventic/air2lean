@@ -309,6 +309,24 @@ theorem HashState.init {tw tal B : Nat} {ps pt pb pl : Ptr} (hB : B = blockBytes
   subst e1 e2 e3
   simpa using Buffered.init hs hw
 
+/-- The cells of a state of whose buffer only the size `n` is known: the buffer is a gap. -/
+theorem cells_gap {w al tw tal n : Nat} {ps pt pb pl : Ptr} {φ : Vector (BitVec w) 8 → BitVec tw → BitVec 8 → Prop} {r : Res} :
+    Cells al tw tal ps pt pb pl (fun v total len bd => φ v total len ∧ bd.size = n) r ↔
+      ∃ v total len, φ v total len ∧
+        (up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (padBytes pb n) ⋆ up (pts pl 1 len)) r := by
+  constructor
+  · rintro ⟨v, total, len, bd, A, S, K, h⟩
+    obtain ⟨⟨hφ, hn⟩, h⟩ := sep_lift.mp h
+    exact ⟨v, total, len, hφ, sep_mono_right (fun _ => sep_mono_right fun _ => sep_mono_left fun _ h =>
+      up_padBytes_iff.mpr ⟨A, S, K, bd, hn, h⟩) h⟩
+  · rintro ⟨v, total, len, hφ, h⟩
+    have h := of_eq (Q := up (padBytes pb n) ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (pts pl 1 len)) (by ac_rfl) h
+    obtain ⟨r₁, r₂, hd, rfl, h1, h⟩ := h
+    obtain ⟨A, S, K, bd, hn, h1⟩ := up_padBytes_iff.mp h1
+    refine ⟨v, total, len, bd, A, S, K, sep_lift.mpr ⟨⟨hφ, hn⟩, ?_⟩⟩
+    exact of_eq (P := up (regionIn pb A S K 1 bd) ⋆ up (pts ps al v) ⋆ up (pts pt tal total) ⋆ up (pts pl 1 len)) (by ac_rfl)
+      ⟨r₁, r₂, hd, rfl, h1, h⟩
+
 /-- **A triple from the state after `msg`**, from one for each hash value `v` of whole blocks `xs` and each rest `ys` in
 the buffer. The address of the state's block is known. -/
 theorem HashState.elim {α : Type} {c : MemM α} {Q : α → FAssn} {tw tal B : Nat} {ps pt pb pl : Ptr} {msg : List (BitVec 8)}

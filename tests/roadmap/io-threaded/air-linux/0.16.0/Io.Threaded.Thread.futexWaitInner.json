@@ -1242,7 +1242,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_13244",
+   "name": "os.linux.timespec__struct_13286",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -1282,7 +1282,7 @@
   },
   {
    "k": "other",
-   "name": "fn (i96) os.linux.timespec__struct_13244"
+   "name": "fn (i96) os.linux.timespec__struct_13286"
   },
   {
    "k": "ptr",
@@ -1395,7 +1395,7 @@
   },
   {
    "k": "other",
-   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_13244) usize"
+   "name": "fn (*const anyopaque, os.linux.FUTEX_OP, u32, ?*const os.linux.timespec__struct_13286) usize"
   },
   {
    "k": "struct",
@@ -1429,7 +1429,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_4697",
+   "name": "os.linux.E__enum_4741",
    "module": "std",
    "tag": 38,
    "exhaustive": false,
@@ -2040,7 +2040,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_4697"
+   "name": "fn (usize) os.linux.E__enum_4741"
   },
   {
    "k": "other",
@@ -2328,7 +2328,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.Thread.Status__enum_2599",
+   "name": "Io.Threaded.Thread.Status__enum_2612",
    "module": "std",
    "tag": 51,
    "exhaustive": true,

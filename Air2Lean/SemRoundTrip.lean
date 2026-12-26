@@ -62,17 +62,19 @@ theorem intCap_eq (f : Func) (w : Nat) :
   have h : Zig.intAlignAt (intCap f w) w = Zig.intAlignAt f.dialect.intAlignCap w := by
     unfold intCap
     split
-    · unfold Dialect.intAlignCap Dialect.alignCap8 Zig.intAlignAt Zig.capAlign
+    · next hw =>
+      unfold Dialect.intAlignCap Dialect.alignCap8
       split
-      · exact (Nat.min_eq_right ‹_›).symm
+      · exact (Nat.min_eq_left hw).symm
       · rfl
     · rfl
   exact ⟨h, by rw [Zig.intSizeAt, Zig.intSizeAt, h]⟩
 
 theorem intEncAt_lawful (f : Func) (w : Nat) : @Zig.LawfulEnc (BitVec w) (intEncAt f w) := by
-  unfold intEncAt
-  split
-  · exact Zig.lawfulEnc_bitVec w
+  generalize he : intEncAt f w = e
+  unfold intEncAt at he
+  split at he <;> subst he
+  · infer_instance
   · exact Zig.intEncOf_lawful .big w
   · exact Zig.intEncOf_lawful _ w _
 
@@ -87,9 +89,10 @@ theorem intEnc_lawful {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)} (
     · exact intEncAt_lawful f w
 
 theorem boolEnc_lawful (f : Func) : @Zig.LawfulEnc Bool (boolEnc f) := by
-  unfold boolEnc withBoolEnc
-  split
-  · exact inferInstance
+  generalize he : boolEnc f = e
+  unfold boolEnc withBoolEnc at he
+  split at he <;> subst he
+  · exact inferInstanceAs (Zig.LawfulEnc Bool)
   · exact Zig.boolEncLoose_lawful
 
 /-- A float that is no NaN, at every byte order, alignment cap and word split. -/
@@ -146,11 +149,12 @@ theorem sliceEncBy_roundTrips {f : Func} {e64 : ByteOrder → Zig.Enc Zig.Slice}
 
 theorem sliceValEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : sliceValEnc f = some e) {s : Zig.Slice}
     (hs : sliceFits f (.slice s) = true) : RoundTrips e (.slice s) :=
-  sliceEncBy_roundTrips Zig.sliceEncOf_lawful (inferInstanceAs (Zig.LawfulEnc Zig.Slice32)) he hs
+  sliceEncBy_roundTrips (e64 := Zig.sliceEncOf) Zig.sliceEncOf_lawful (inferInstanceAs (Zig.LawfulEnc Zig.Slice32)) he hs
 
 theorem nullSliceEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : nullSliceEnc f = some e) {s : Zig.Slice}
     (hs : sliceFits f (.slice s) = true) : RoundTrips e (.slice s) :=
-  sliceEncBy_roundTrips Zig.nullableSliceEncAt_lawful (Zig.nullableSliceEncOf_lawful .w32) he hs
+  sliceEncBy_roundTrips (e64 := Zig.nullableSliceEncAt) Zig.nullableSliceEncAt_lawful
+    (Zig.nullableSliceEncOf_lawful .w32) he hs
 
 /-- An optional plain pointer: `null` and every pointer. -/
 theorem optPtrEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : optPtrEnc f = some e) (o : Option Zig.Ptr) :
@@ -170,7 +174,8 @@ theorem optSliceEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : optSliceEnc 
   · next hw _ =>
     have h4 := ptrBytes_of_w32 hw
     cases o with
-    | none => exact .via (inj := Value.ofOpt fun s => .slice (wideSlice s)) (a := none) rfl
+    | none =>
+      exact .via (inj := Value.ofOpt fun s => .slice (wideSlice s)) (a := (none : Option Zig.Slice32)) rfl
         (readsBack_of_lawful (Zig.optSliceEnc_lawful .w32) none)
     | some s =>
       obtain ⟨s', hn, rfl⟩ := narrowSlice_wide (s := s) (by simpa [sliceFits, h4] using hs s rfl)
@@ -191,7 +196,7 @@ theorem enumEnc_roundTrips {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)} (he : @
   · rw [hx]; exact @Zig.LawfulEnc.size_encode _ e he x
   · rw [hx]
     show (e.decode (e.encode x) >>= fun x =>
-      if !ex || (Value.int s w x).named fields then pure (.int s w x) else throw .illegal) = _
+      if !ex || (Value.int s w x).named fields then pure (Value.int s w x) else throw .illegal) = _
     rw [@Zig.LawfulEnc.decode_encode _ e he x, pure_bind, if_pos h]
 
 /-- An error of the declared set, at every error width. -/
@@ -215,7 +220,7 @@ declared set. -/
 theorem errUnionEnc_ok {b : Nat} (hb : ValidErrBits b) (d : Option ErrorDomain) {e : Zig.Enc Value} {v : Value}
     (h : RoundTrips e v) : RoundTrips (errUnionEnc b d e) (.errOk v) := by
   unfold errUnionEnc
-  refine .via (a := .ok v) rfl ?_
+  refine .via (a := (Except.ok v : Except ErrName Value)) rfl ?_
   cases d with
   | none => exact .errorUnion_ok hb rfl rfl h
   | some d => exact .errorUnion_ok hb rfl rfl h
@@ -223,7 +228,7 @@ theorem errUnionEnc_ok {b : Nat} (hb : ValidErrBits b) (d : Option ErrorDomain) 
 theorem errUnionEnc_err {b : Nat} (hb : ValidErrBits b) (d : Option ErrorDomain) (e : Zig.Enc Value) {n : ErrName}
     (hn : d.all (·.names.contains n) = true) : RoundTrips (errUnionEnc b d e) (.errErr n) := by
   unfold errUnionEnc
-  refine .via (a := .error n) rfl ?_
+  refine .via (a := (Except.error n : Except ErrName Value)) rfl ?_
   cases d with
   | none => exact .errorUnion_error hb rfl rfl rfl rfl
   | some d => exact .errorUnion_error hb rfl rfl hn hn
@@ -313,7 +318,7 @@ theorem structEnc_roundTrips {size align : Nat} {parts : List (Nat × Zig.Enc Va
   · rw [he]; exact Zig.fields_size hok'
   · rw [he]
     show ((parts.mapM fun part => @Zig.Enc.decodeAt Value part.2 (Zig.Enc.fields size (encodedParts parts vs))
-      part.1) >>= fun vs => pure (.ofList vs)) = _
+      part.1) >>= fun vs => pure (Value.ofList vs)) = _
     rw [show encodedParts parts vs = [] ++ encodedParts parts vs from rfl, mapM_decodeAt [] hl h hok', pure_bind,
       ← ofList_of_items? hi]
 
@@ -344,7 +349,7 @@ theorem unionEnc_roundTrips {size align to po : Nat} {te e : Zig.Enc Value} {par
     generalize Zig.Enc.fields size ([] ++ encodedParts [(to, te), (po, e)] [tag, x]) = bs at hm ⊢
     simp only [List.mapM_cons, List.mapM_nil] at hm
     show (@Zig.Enc.decodeAt Value te bs to >>= fun tag => match parts.find? (·.1 == tag) with
-      | some (_, e) => (do pure (.ofList [tag, ← @Zig.Enc.decodeAt Value e bs po]) : Zig.Result Value)
+      | some (_, e) => (do pure (Value.ofList [tag, ← @Zig.Enc.decodeAt Value e bs po]) : Zig.Result Value)
       | none => throw .illegal) = _
     obtain ⟨t', h1, hm⟩ := Result.bind_ok (congrArg ExceptT.run hm)
     obtain ⟨xs, h2, hm⟩ := Result.bind_ok hm
@@ -352,7 +357,7 @@ theorem unionEnc_roundTrips {size align to po : Nat} {te e : Zig.Enc Value} {par
     cases h2
     cases hm
     rw [show @Zig.Enc.decodeAt Value te bs to = pure tag from h1, pure_bind, hf]
-    show (@Zig.Enc.decodeAt Value e bs po >>= fun x => pure (.ofList [tag, x])) = _
+    show (@Zig.Enc.decodeAt Value e bs po >>= fun x => pure (Value.ofList [tag, x])) = _
     rw [show @Zig.Enc.decodeAt Value e bs po = pure x from h3, pure_bind, ← ofList_of_items? hi]
 
 /-- An `extern` union, or a packed one without padding bits: its bytes, whatever they are. -/
@@ -364,15 +369,16 @@ theorem rawEnc_roundTrips {size align : Nat} {bs : Array Zig.Byte} (h : bs.size 
     · simp [Zig.Raw.ofArray]
     · intro i h1 h2
       simp [Zig.Raw.ofArray, h2]
-  refine ⟨(hr bs).symm ▸ rfl, ?_⟩
+  refine ⟨congrArg Array.size (hr bs), ?_⟩
   show (pure (.bytes (Zig.Raw.ofArray bs.size (Zig.Raw.ofArray bs.size bs).toArray).toArray) : Zig.Result Value) = _
   rw [hr bs, hr bs]
 
 /-! ## Packed types -/
 
 theorem backingEnc_lawful (s : PackedStore) (w : Nat) : @Zig.LawfulEnc (BitVec w) (backingEnc s w) := by
-  unfold backingEnc
-  split
+  generalize he : backingEnc s w = e
+  unfold backingEnc at he
+  split at he <;> subst he
   · exact Zig.backingEncExt_lawful _ _ _
   · exact Zig.intEncOf_lawful _ _ _
 
@@ -404,6 +410,7 @@ theorem vecEnc_roundTrips {α : Type} {n : Nat} {e : Zig.Enc (Zig.Vec α n)} (he
     induction l with
     | nil => rfl
     | cons a l ih => simp [List.mapM_cons, hp, ih]
+  obtain ⟨⟨⟨l⟩, hl⟩⟩ := x
   simp [Value.items?_ofList, hm]
 
 end Air2Lean.Sem

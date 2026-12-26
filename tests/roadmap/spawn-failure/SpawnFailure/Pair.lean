@@ -312,8 +312,8 @@ theorem joined_of {m : Mem} (h0 : m.threads[0]? = some { spawner := 0, joined :=
   obtain ⟨i, hil, rfl⟩ := Array.mem_iff_getElem.mp hr
   have hget : m.threads[i]? = some m.threads[i] := Array.getElem?_eq_getElem hil
   by_cases hi0 : i = 0
-  · subst hi0; rw [Option.some.inj (hget.symm.trans h0)]
-  · rw [Option.some.inj (hget.symm.trans (hk i (Nat.pos_of_ne_zero hi0) hil))]
+  · subst hi0; rw [Option.some.inj (hget.symm.trans h0)] <;> rfl
+  · rw [Option.some.inj (hget.symm.trans (hk i (Nat.pos_of_ne_zero hi0) hil))] <;> rfl
 
 /-! ### The protocol's steps at `main`
 

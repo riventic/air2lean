@@ -1,6 +1,7 @@
 import ZigLean.Isa.Core
 import ZigLean.Isa.X86Arith
 import ZigLean.Isa.X86Syntax
+import ZigLean.Isa.X86Vector
 import ZigLean.Permutation
 
 /-!
@@ -14,10 +15,16 @@ is an involution, `divl` gives quotient and remainder) is a theorem about this f
 not a hypothesis.
 
 What this file is: a hand-written reading of the Intel SDM vol. 2 and the AMD APM vol. 3 for the
-general-register instructions below, at every operand width. It is trusted (premise ASM-07,
+general-register instructions below, at every operand width, and for the 128-bit vector instructions
+(`Instr.vec`; what they compute is `ZigLean/Isa/X86Vector.lean`). It is trusted (premise ASM-07,
 `docs/premises.md`); its evidence is `ZigLean/Isa/X86Vectors.lean` (the native observations of
-`tests/roadmap/asm-semantics`, kernel-checked against these definitions) and the differential
-test of `examples/asm` on x86_64 hardware.
+`tests/roadmap/asm-semantics`, kernel-checked against these definitions), the differential
+test of `examples/asm` on x86_64 hardware, and for the vector instructions the native rows of
+`tests/roadmap/asm-semantics/check-x86-vector.sh`.
+
+A vector instruction reads and writes the low 128 bits of the registers. What a VEX form does to the bits
+above them (it clears them, the legacy form keeps them) is not state: no operand of a block has them
+(`ZigLean/Isa/Core.lean`).
 
 Flags are not state: no instruction of this file reads a flag (`adc`, `setcc`, `cmovcc` and the
 conditional jumps are not modelled, so a block with one is not covered). The qualified backend
@@ -31,12 +38,16 @@ declares the flags clobbered for every x86 asm block (`src/codegen/llvm/FuncGen.
 (`Fault.trap`) for a zero divisor and for a quotient that does not fit. `bsr`/`bsf` of zero
 leave the destination undefined (Intel) or unchanged (AMD): the model chooses neither
 (`Fault.unspecified`, a conservative `Zig.Error.unspecified` in the wrapper).
+
+A vector instruction faults on no input: the model has it on registers only (`Instr.encodable`). With a memory
+operand the two-operand form raises #GP at an address that is no multiple of 16, and the state has no addresses.
 -/
 
 namespace Zig.Isa.X86
 
 def rax : Loc Reg := .reg (.gpr 0)
 def rdx : Loc Reg := .reg (.gpr 2)
+def xmm0 : Loc Reg := .reg (.xmm 0)
 
 abbrev Fault := Zig.Isa.Fault
 
@@ -69,6 +80,14 @@ def CntOp.eval {n : Nat} : CntOp → BitVec n → BitVec n
   | .bsr, a => BitVec.ofNat n (n - 1) - a.clz
   | .bsf, a => a.ctz
 
+/-- The result, from the sources and the value of `xmm0`, which only `sha256rnds2` depends on. -/
+def VecOp.eval : VecOp → (src2 src1 xmm0 : BitVec 128) → BitVec 128
+  | .paddd, a, b, _ => X86.paddd a b
+  | .palignr n, a, b, _ => X86.palignr n a b
+  | .sha256msg1, a, b, _ => X86.sha256msg1 a b
+  | .sha256msg2, a, b, _ => X86.sha256msg2 a b
+  | .sha256rnds2, a, b, c => X86.sha256rnds2 a b c
+
 /-- The dividend and the divisor of `div`. -/
 def divOperands (s : State Reg) (w : Width) (src : Loc Reg) : Nat × Nat :=
   (match w with
@@ -87,6 +106,8 @@ def Instr.step : Instr → State Reg → State Reg
     -- `al` is the quotient, `ah` the remainder.
     | .w8 => s.set .w16 rax (BitVec.ofNat _ (nd.1 % nd.2 * 256 + nd.1 / nd.2))
     | _ => (s.set w rax (BitVec.ofNat _ (nd.1 / nd.2))).set w rdx (BitVec.ofNat _ (nd.1 % nd.2))
+  | .vec op _ src2 src1 dst, s =>
+    s.set .w128 dst (op.eval (s.get .w128 src2) (s.get .w128 src1) (s.get .w128 xmm0))
 
 /-- The instruction's fault on the state it runs in, if any (`Fault.trap` is #DE). -/
 def Instr.fault : Instr → State Reg → Option Fault
@@ -109,8 +130,9 @@ def Instr.mayFault : Instr → Bool
   | .cnt .bsf _ _ _ => true
   | _ => false
 
-/-- Does the instruction exist in this form? None of these instructions has a 128-bit operand or an
-operand in a vector register: `mov` with one is another instruction. -/
+/-- Does the instruction exist in this form? None but the vector instructions has a 128-bit operand or an
+operand in a vector register: `mov` with one is another instruction. A vector instruction has no memory
+operand (module comment, Faults). -/
 def Instr.encodable : Instr → Bool
   | .bin _ w (.loc l) dst => w != .w128 && isGeneral l && isGeneral dst && !(l.isMem && dst.isMem)
   | .bin _ w (.imm _) dst => w != .w128 && isGeneral dst
@@ -119,6 +141,8 @@ def Instr.encodable : Instr → Bool
   | .cnt _ w src dst => w != .w8 && w != .w128 && isGeneral src && isGeneral dst && !dst.isMem
   | .xchg w a b => w != .w128 && isGeneral a && isGeneral b && !(a.isMem && b.isMem)
   | .div w src => w != .w128 && isGeneral src
+  | .vec op vex src2 src1 dst =>
+    isVector src2 && isVector src1 && isVector dst && if vex then op.hasVex else src1 == dst
 
 def Src.reads (w : Width) : Src → List (Loc Reg × Width)
   | .loc l => [(l, w)]
@@ -135,6 +159,8 @@ def Instr.reads : Instr → List (Loc Reg × Width)
   | .xchg w a b => [(a, w), (b, w)]
   | .div .w8 src => [(src, .w8), (rax, .w16)]
   | .div w src => [(src, w), (rax, w), (rdx, w)]
+  | .vec op _ src2 src1 _ =>
+    [(src2, .w128), (src1, .w128)] ++ if op = .sha256rnds2 then [(xmm0, .w128)] else []
 
 def Instr.writes : Instr → List (Loc Reg × Width)
   | .bin _ w _ dst => [(dst, w)]
@@ -143,6 +169,7 @@ def Instr.writes : Instr → List (Loc Reg × Width)
   | .xchg w a b => [(a, w), (b, w)]
   | .div .w8 _ => [(rax, .w16)]
   | .div w _ => [(rax, w), (rdx, w)]
+  | .vec _ _ _ _ dst => [(dst, .w128)]
 
 theorem Instr.fault_eq_none {i : Instr} (he : i.encodable = true) (hf : i.mayFault = false)
     (s : State Reg) : i.fault s = none := by
@@ -153,6 +180,7 @@ theorem Instr.fault_eq_none {i : Instr} (he : i.encodable = true) (hf : i.mayFau
   | cnt op w src dst => cases op <;> first | rfl | simp [Instr.mayFault] at hf
   | xchg w a b => rfl
   | div w src => simp [Instr.mayFault] at hf
+  | vec op vex src2 src1 dst => rfl
 
 instance : InstrSet Instr Reg where
   step := Instr.step
@@ -178,6 +206,6 @@ from narrower `BitVec`s. -/
 @[zig_unfold] theorem fault_eq (i : Instr) (s : State Reg) : InstrSet.fault i s = i.fault s := rfl
 
 attribute [zig_unfold] Instr.step Instr.fault Src.val BinOp.eval UnOp.eval CntOp.eval divOperands
-  rax rdx
+  VecOp.eval rax rdx xmm0
 
 end Zig.Isa.X86

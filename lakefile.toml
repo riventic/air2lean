@@ -56,6 +56,7 @@ globs = [
   "ZigLean.Mem.Repr",
   "ZigLean.Mem.Reuse",
   "ZigLean.Mem.Thread",
+  "ZigLean.Mem.Tls",
   "ZigLean.Mem.Tuple",
   "ZigLean.Mem.TupleLaws",
   "ZigLean.Mem.Unordered",

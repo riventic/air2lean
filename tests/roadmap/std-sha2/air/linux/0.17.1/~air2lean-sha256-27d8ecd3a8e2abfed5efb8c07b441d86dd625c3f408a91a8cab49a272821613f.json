@@ -1387,7 +1387,7 @@
            "ty": 12,
            "callee": {
             "ty": 20,
-            "func": "math.rotr__func_664",
+            "func": "math.rotr__func_662",
             "module": "std",
             "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
             "noreturn": false
@@ -1555,7 +1555,7 @@
            "ty": 12,
            "callee": {
             "ty": 20,
-            "func": "math.rotr__func_664",
+            "func": "math.rotr__func_662",
             "module": "std",
             "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
             "noreturn": false
@@ -1916,7 +1916,7 @@
            "ty": 12,
            "callee": {
             "ty": 20,
-            "func": "math.rotr__func_664",
+            "func": "math.rotr__func_662",
             "module": "std",
             "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
             "noreturn": false
@@ -2084,7 +2084,7 @@
            "ty": 12,
            "callee": {
             "ty": 20,
-            "func": "math.rotr__func_664",
+            "func": "math.rotr__func_662",
             "module": "std",
             "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
             "noreturn": false
@@ -6262,7 +6262,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -6321,7 +6321,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -6393,7 +6393,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -6893,7 +6893,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -6952,7 +6952,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -7024,7 +7024,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -7478,7 +7478,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -7537,7 +7537,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -7609,7 +7609,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -8109,7 +8109,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -8168,7 +8168,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -8240,7 +8240,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -8694,7 +8694,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -8753,7 +8753,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -8825,7 +8825,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -9325,7 +9325,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -9384,7 +9384,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -9456,7 +9456,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -9910,7 +9910,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -9969,7 +9969,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -10041,7 +10041,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -10541,7 +10541,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -10600,7 +10600,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -10672,7 +10672,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -11126,7 +11126,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -11185,7 +11185,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -11257,7 +11257,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -11757,7 +11757,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -11816,7 +11816,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -11888,7 +11888,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -12342,7 +12342,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -12401,7 +12401,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -12473,7 +12473,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -12973,7 +12973,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -13032,7 +13032,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -13104,7 +13104,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -13558,7 +13558,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -13617,7 +13617,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -13689,7 +13689,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -14189,7 +14189,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -14248,7 +14248,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -14320,7 +14320,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -14774,7 +14774,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -14833,7 +14833,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -14905,7 +14905,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -15405,7 +15405,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -15464,7 +15464,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -15536,7 +15536,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -15990,7 +15990,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -16049,7 +16049,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -16121,7 +16121,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -16621,7 +16621,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -16680,7 +16680,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -16752,7 +16752,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -17206,7 +17206,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -17265,7 +17265,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -17337,7 +17337,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -17837,7 +17837,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -17896,7 +17896,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -17968,7 +17968,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -18422,7 +18422,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -18481,7 +18481,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -18553,7 +18553,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -19053,7 +19053,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -19112,7 +19112,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -19184,7 +19184,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -19638,7 +19638,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -19697,7 +19697,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -19769,7 +19769,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -20269,7 +20269,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -20328,7 +20328,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -20400,7 +20400,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -20854,7 +20854,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -20913,7 +20913,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -20985,7 +20985,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -21485,7 +21485,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -21544,7 +21544,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -21616,7 +21616,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -22070,7 +22070,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -22129,7 +22129,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -22201,7 +22201,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -22701,7 +22701,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -22760,7 +22760,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -22832,7 +22832,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -23286,7 +23286,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -23345,7 +23345,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -23417,7 +23417,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -23917,7 +23917,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -23976,7 +23976,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -24048,7 +24048,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -24502,7 +24502,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -24561,7 +24561,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -24633,7 +24633,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -25133,7 +25133,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -25192,7 +25192,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -25264,7 +25264,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -25718,7 +25718,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -25777,7 +25777,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -25849,7 +25849,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -26349,7 +26349,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -26408,7 +26408,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -26480,7 +26480,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -26934,7 +26934,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -26993,7 +26993,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -27065,7 +27065,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -27565,7 +27565,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -27624,7 +27624,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -27696,7 +27696,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -28150,7 +28150,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -28209,7 +28209,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -28281,7 +28281,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -28781,7 +28781,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -28840,7 +28840,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -28912,7 +28912,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -29366,7 +29366,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -29425,7 +29425,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -29497,7 +29497,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -29997,7 +29997,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -30056,7 +30056,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -30128,7 +30128,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -30582,7 +30582,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -30641,7 +30641,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -30713,7 +30713,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -31213,7 +31213,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -31272,7 +31272,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -31344,7 +31344,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -31798,7 +31798,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -31857,7 +31857,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -31929,7 +31929,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -32429,7 +32429,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -32488,7 +32488,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -32560,7 +32560,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -33014,7 +33014,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -33073,7 +33073,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -33145,7 +33145,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -33645,7 +33645,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -33704,7 +33704,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -33776,7 +33776,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -34230,7 +34230,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -34289,7 +34289,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -34361,7 +34361,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -34861,7 +34861,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -34920,7 +34920,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -34992,7 +34992,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -35446,7 +35446,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -35505,7 +35505,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -35577,7 +35577,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -36077,7 +36077,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -36136,7 +36136,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -36208,7 +36208,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -36662,7 +36662,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -36721,7 +36721,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -36793,7 +36793,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -37293,7 +37293,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -37352,7 +37352,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -37424,7 +37424,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -37878,7 +37878,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -37937,7 +37937,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -38009,7 +38009,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -38509,7 +38509,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -38568,7 +38568,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -38640,7 +38640,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -39094,7 +39094,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -39153,7 +39153,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -39225,7 +39225,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -39725,7 +39725,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -39784,7 +39784,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -39856,7 +39856,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -40310,7 +40310,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -40369,7 +40369,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -40441,7 +40441,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -40941,7 +40941,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -41000,7 +41000,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -41072,7 +41072,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -41526,7 +41526,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -41585,7 +41585,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -41657,7 +41657,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -42157,7 +42157,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -42216,7 +42216,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -42288,7 +42288,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -42742,7 +42742,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -42801,7 +42801,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -42873,7 +42873,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -43373,7 +43373,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -43432,7 +43432,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -43504,7 +43504,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -43958,7 +43958,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -44017,7 +44017,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -44089,7 +44089,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -44589,7 +44589,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -44648,7 +44648,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -44720,7 +44720,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -45174,7 +45174,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -45233,7 +45233,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -45305,7 +45305,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -45805,7 +45805,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -45864,7 +45864,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -45936,7 +45936,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -46390,7 +46390,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -46449,7 +46449,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -46521,7 +46521,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -47021,7 +47021,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -47080,7 +47080,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -47152,7 +47152,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -47606,7 +47606,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -47665,7 +47665,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -47737,7 +47737,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -48237,7 +48237,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -48296,7 +48296,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -48368,7 +48368,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -48822,7 +48822,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -48881,7 +48881,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -48953,7 +48953,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -49453,7 +49453,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -49512,7 +49512,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -49584,7 +49584,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -50038,7 +50038,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -50097,7 +50097,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -50169,7 +50169,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -50669,7 +50669,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -50728,7 +50728,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -50800,7 +50800,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -51254,7 +51254,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -51313,7 +51313,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -51385,7 +51385,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -51885,7 +51885,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -51944,7 +51944,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -52016,7 +52016,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -52470,7 +52470,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -52529,7 +52529,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -52601,7 +52601,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -53101,7 +53101,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -53160,7 +53160,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -53232,7 +53232,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -53686,7 +53686,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -53745,7 +53745,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -53817,7 +53817,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -54317,7 +54317,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -54376,7 +54376,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -54448,7 +54448,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -54902,7 +54902,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -54961,7 +54961,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -55033,7 +55033,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -55533,7 +55533,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -55592,7 +55592,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -55664,7 +55664,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -56118,7 +56118,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -56177,7 +56177,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -56249,7 +56249,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -56749,7 +56749,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -56808,7 +56808,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -56880,7 +56880,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -57334,7 +57334,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -57393,7 +57393,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -57465,7 +57465,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -57965,7 +57965,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -58024,7 +58024,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -58096,7 +58096,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -58550,7 +58550,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -58609,7 +58609,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -58681,7 +58681,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -59181,7 +59181,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -59240,7 +59240,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -59312,7 +59312,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -59766,7 +59766,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -59825,7 +59825,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -59897,7 +59897,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -60397,7 +60397,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -60456,7 +60456,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -60528,7 +60528,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -60982,7 +60982,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -61041,7 +61041,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -61113,7 +61113,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -61613,7 +61613,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -61672,7 +61672,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -61744,7 +61744,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -62198,7 +62198,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -62257,7 +62257,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -62329,7 +62329,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -62829,7 +62829,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -62888,7 +62888,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -62960,7 +62960,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -63414,7 +63414,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -63473,7 +63473,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -63545,7 +63545,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -64045,7 +64045,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -64104,7 +64104,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -64176,7 +64176,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -64630,7 +64630,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -64689,7 +64689,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -64761,7 +64761,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -65261,7 +65261,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -65320,7 +65320,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -65392,7 +65392,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -65846,7 +65846,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -65905,7 +65905,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -65977,7 +65977,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -66477,7 +66477,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -66536,7 +66536,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -66608,7 +66608,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -67062,7 +67062,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -67121,7 +67121,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -67193,7 +67193,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -67693,7 +67693,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -67752,7 +67752,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -67824,7 +67824,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -68278,7 +68278,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -68337,7 +68337,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -68409,7 +68409,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -68909,7 +68909,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -68968,7 +68968,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -69040,7 +69040,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -69494,7 +69494,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -69553,7 +69553,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -69625,7 +69625,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -70125,7 +70125,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -70184,7 +70184,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -70256,7 +70256,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -70710,7 +70710,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -70769,7 +70769,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -70841,7 +70841,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -71341,7 +71341,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -71400,7 +71400,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -71472,7 +71472,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -71926,7 +71926,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -71985,7 +71985,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -72057,7 +72057,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -72557,7 +72557,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -72616,7 +72616,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -72688,7 +72688,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -73142,7 +73142,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -73201,7 +73201,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -73273,7 +73273,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -73773,7 +73773,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -73832,7 +73832,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -73904,7 +73904,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -74358,7 +74358,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -74417,7 +74417,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -74489,7 +74489,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -74989,7 +74989,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -75048,7 +75048,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -75120,7 +75120,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -75574,7 +75574,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -75633,7 +75633,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -75705,7 +75705,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -76205,7 +76205,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -76264,7 +76264,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -76336,7 +76336,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -76790,7 +76790,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -76849,7 +76849,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -76921,7 +76921,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -77421,7 +77421,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -77480,7 +77480,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -77552,7 +77552,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -78006,7 +78006,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -78065,7 +78065,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -78137,7 +78137,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -78637,7 +78637,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -78696,7 +78696,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -78768,7 +78768,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -79222,7 +79222,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -79281,7 +79281,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -79353,7 +79353,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -79853,7 +79853,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -79912,7 +79912,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -79984,7 +79984,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -80438,7 +80438,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -80497,7 +80497,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -80569,7 +80569,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -81069,7 +81069,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -81128,7 +81128,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -81200,7 +81200,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -81654,7 +81654,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -81713,7 +81713,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -81785,7 +81785,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -82285,7 +82285,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -82344,7 +82344,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -82416,7 +82416,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -82870,7 +82870,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -82929,7 +82929,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -83001,7 +83001,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -83501,7 +83501,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -83560,7 +83560,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -83632,7 +83632,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -84086,7 +84086,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -84145,7 +84145,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -84217,7 +84217,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -84717,7 +84717,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -84776,7 +84776,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -84848,7 +84848,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -85302,7 +85302,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -85361,7 +85361,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -85433,7 +85433,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -85933,7 +85933,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -85992,7 +85992,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -86064,7 +86064,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -86518,7 +86518,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -86577,7 +86577,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -86649,7 +86649,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -87149,7 +87149,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -87208,7 +87208,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -87280,7 +87280,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -87734,7 +87734,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -87793,7 +87793,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -87865,7 +87865,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -88365,7 +88365,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -88424,7 +88424,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -88496,7 +88496,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -88950,7 +88950,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -89009,7 +89009,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -89081,7 +89081,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -89581,7 +89581,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -89640,7 +89640,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -89712,7 +89712,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -90166,7 +90166,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -90225,7 +90225,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -90297,7 +90297,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -90797,7 +90797,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -90856,7 +90856,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -90928,7 +90928,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -91382,7 +91382,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -91441,7 +91441,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -91513,7 +91513,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -92013,7 +92013,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -92072,7 +92072,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -92144,7 +92144,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -92598,7 +92598,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -92657,7 +92657,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -92729,7 +92729,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -93229,7 +93229,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -93288,7 +93288,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -93360,7 +93360,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -93814,7 +93814,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -93873,7 +93873,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -93945,7 +93945,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -94445,7 +94445,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -94504,7 +94504,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -94576,7 +94576,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -95030,7 +95030,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -95089,7 +95089,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -95161,7 +95161,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -95661,7 +95661,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -95720,7 +95720,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -95792,7 +95792,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -96246,7 +96246,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -96305,7 +96305,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -96377,7 +96377,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -96877,7 +96877,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -96936,7 +96936,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -97008,7 +97008,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -97462,7 +97462,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -97521,7 +97521,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -97593,7 +97593,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -98093,7 +98093,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -98152,7 +98152,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -98224,7 +98224,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -98678,7 +98678,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -98737,7 +98737,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -98809,7 +98809,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -99309,7 +99309,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -99368,7 +99368,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -99440,7 +99440,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -99894,7 +99894,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -99953,7 +99953,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -100025,7 +100025,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -100525,7 +100525,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -100584,7 +100584,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -100656,7 +100656,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -101110,7 +101110,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -101169,7 +101169,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -101241,7 +101241,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -101741,7 +101741,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -101800,7 +101800,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -101872,7 +101872,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -102326,7 +102326,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -102385,7 +102385,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -102457,7 +102457,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -102957,7 +102957,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -103016,7 +103016,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false
@@ -103088,7 +103088,7 @@
      "ty": 12,
      "callee": {
       "ty": 20,
-      "func": "math.rotr__func_664",
+      "func": "math.rotr__func_662",
       "module": "std",
       "instance_key": "73568ece322059546b4da618c1832cd58a63496bb0f6d5b068e4bcf09dc35a3c",
       "noreturn": false

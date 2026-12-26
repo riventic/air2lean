@@ -26,7 +26,7 @@ def condTimedCode [HasEnv] : ThreadCondTimedCode Tgt HasEnv.env :=
 
 /-- **std's `Thread.Condition` is a condition with a wait that can time out**, for clocks whose readings
 fit a `timespec` (`ClockLt`, premise OSK-01) and a range `V` of the clock in which the elapsed time fits
-(`ElapsedFits`, a hypothesis that no premise gives). -/
+(`ElapsedFits`). Premise OSK-03 gives the range `FitsU64`. -/
 def timedCond [HasEnv] {V : Clock → Int → Prop} (hv : HasEnv.env.ClockLt)
     (elapsedFits : ElapsedFits V Timer.clk) :
     CondTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) :=

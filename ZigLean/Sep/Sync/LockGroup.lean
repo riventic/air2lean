@@ -58,14 +58,14 @@ theorem Inv.writeRest {b : BlockId} {blk : Block} {o : Nat} {bs : Array Byte} (h
       rw [show (b, o + (l.2 - o)) = l from Prod.ext h1.symm (by simp only; omega)]
       exact LockWord.off_erase.mp hi.xoff l hl)
   have hs := FStepIn.write (hF := (rsum (L.wordR m) (rsum rL rX)).owned) (hR := Heap.empty) hb o bs
-  have hwF : ∀ x, L.o ≤ x → x < L.o + 4 →
+  have hwF : ∀ [L.HasWord] (x), L.o ≤ x → x < L.o + 4 →
       (rsum (L.wordR m) (rsum rL rX)).owned (L.b, x) ≠ none := fun x h1 h2 =>
     (Res.owned_sep rfl rfl).mpr
-      (.inl (Res.owned_of_heap (LockWord.wordR_some hi.w.blk ⟨rfl, h1, h2⟩)))
+      (.inl (Res.owned_of_heap (LockWord.wordR_some hi.w.blk ⟨rfl, h1, h2, ‹_›⟩)))
   have ho' := ho.writeRest hb hl hn hlo hK fun i hi' => by
     simp [FHeap.union_apply, hw i hi', hrL i hi', hin i hi']
   rw [rsum_writeAt_right hw, rsum_writeAt_right hrL] at ho'
-  refine ⟨hi.w.stepIn hs hwF (fun _ _ _ => rfl) fun x h1 h2 => by rw [hcell _ ⟨rfl, h1, h2⟩],
+  refine ⟨hi.w.stepIn hs hwF (fun _ _ _ => rfl) fun x h1 h2 => by rw [hcell _ ⟨rfl, h1, h2, ‹_›⟩],
     ⟨rL, ?_, hLoff, fun l => (hLX l).imp_right Res.writeAt_none.mpr, fun hF' => ⟨(hF hF').1, ?_⟩,
       hnF⟩,
     LockWord.off_erase.mpr fun l hl => Res.writeAt_none.mpr (LockWord.off_erase.mp hi.xoff l hl),
