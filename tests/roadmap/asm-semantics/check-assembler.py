@@ -478,9 +478,10 @@ def main() -> int:
             per_cpu[cpu].append(insts)
     jobs = []
     disk = Disk(temp_root(), args.max_mib << 20)
+    # Before the pool: `host_zig` may run a compiler itself, on top of the pool's `--jobs`.
+    zigs = {version: host_zig(version) for version in versions}
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        for version in versions:
-            zig = host_zig(version)
+        for version, zig in zigs.items():
             for backend in BACKENDS:
                 for cpu, groups in per_cpu.items():
                     jobs.append(((version, backend, cpu), pool.submit(
