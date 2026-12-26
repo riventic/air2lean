@@ -242,6 +242,15 @@ arbitrary value (`Mem.arbitrary`), and each modelled libc call that may store th
 outside the heap of the separation logic (`BlockKind.mappedLo` is 4 for the kind): no resource
 and no frame can claim that its value stays, so the rules of these calls need no premise about it.
 
+A program's own access goes through the pointer: `errnoPtr` gives the persistent fact `errnoAt p t`
+that `p` is thread `t`'s cell, a load of it gives an arbitrary value and a store of a defined value keeps every
+assertion ([sep-full-state.md](sep-full-state.md#why-knowledge-and-not-owning-the-dead-block)).
+Both need the token `cur t` of the running thread, so another thread's cell has no rule. The rule of
+`errnoPtr` is partial: the model's cell is a block, and a first use without stack room is
+`.stackOverflow` (STK-01). A program that stores `undefined` into its own cell and asks for the
+pointer again gets an arbitrary value there. The race check skips the cell (`Mem.isErrno`): an
+access by another thread is `.illegal` already.
+
 `pthread_create` and `pthread_kill` return their error, but the system calls under them
 (`__bsdthread_create`, `__pthread_kill`) also store it. A `pthread_create` that ran out of threads returned
 `EAGAIN` (35) with `ENOMEM` (12) in `errno` (observed on macOS 27.2.1, aarch64). Every other modelled libc
