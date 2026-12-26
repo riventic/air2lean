@@ -140,7 +140,7 @@ def OpenOk (w : Nat) (m : Mem) : Prop := ∀ (u : ThreadId) r, 0 < u → m.threa
 /-- The facts of strict mode that `Inv` does not have. -/
 def Ex (G : ThreadId → Gh) (m : Mem) : Prop :=
   BlkAt m 0 64 8 ∧ BlkAt m 1 4 4 ∧ BlkAt m 2 32 8 ∧ FpOk m ∧
-    (∀ r ∈ m.threads, r.spawner = 0 ∧ r.gated = false) ∧
+    (∀ r ∈ m.threads, r.spawner = 0 ∧ r.gated = false ∧ r.released = false) ∧
     ∃ s J w, G 0 = .main s J w ∧ HdOk s m ∧ OpenOk w m
 
 /-- The protocol, in strict mode: `Ex` (below) has the facts for "no error". A spawn target
@@ -1787,11 +1787,12 @@ theorem final_noErr {G : ThreadId → Gh} {m : Mem} {J : List Nat} {w c : Nat}
 
 /-- After the 4 joins, `main` joined every thread. -/
 theorem joined_final {G : ThreadId → Gh} {m : Mem} {J : List Nat} {w : Nat} (hi : Inv n G m)
-    (hG0 : G 0 = .main 4 J w) (hJ4 : J.length = 4) : allConsumed m := by
+    (he : Ex G m) (hG0 : G 0 = .main 4 J w) (hJ4 : J.length = 4) : allConsumed m := by
   obtain ⟨s, J', w', hG0', hs4, hsz, hcs, hkid, hnone, hnd, hJ, hjoined, ⟨h0, hj0⟩, -⟩ := hi
   rw [hG0] at hG0'; cases hG0'
   have hall := all_joined hnd hJ4 fun u hu => ⟨(hJ u hu).1, (hJ u hu).2.1⟩
   intro r hr
+  rw [(he.2.2.2.2.1 r hr).2.2, Bool.not_false, Bool.and_true]
   obtain ⟨u, hu, rfl⟩ := Array.mem_iff_getElem.mp hr
   by_cases h : u = 0
   · subst h; exact hj0
@@ -1961,7 +1962,7 @@ theorem ex_start {m : Mem} (hpa : PreA m) (hpb : PreB m) : Ex G0 m := by
     · exact .inr (.inr (.inr ⟨hb, hf e he⟩))
   · rw [ht] at hr
     simp at hr
-    rw [hr]; exact ⟨rfl, rfl⟩
+    rw [hr]; exact ⟨rfl, rfl, rfl⟩
   · rw [ht, Array.getElem?_eq_none (show 1 ≤ u from hu)] at hr; cases hr
 
 
@@ -2133,7 +2134,7 @@ theorem ex_fork {G G' : ThreadId → Gh} {m m₂ : Mem} {k : Nat} {child : Threa
   · simp only [Array.mem_push] at hr
     rcases hr with hr | rfl
     · exact hsp r hr
-    · exact ⟨rfl, rfl⟩
+    · exact ⟨rfl, rfl, rfl⟩
   · simp only [Array.getElem?_push] at hr
     split at hr
     · cases hr; rw [ite_eq_right (by unfold ThreadId at *; omega)]
@@ -2335,11 +2336,12 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {s w : Nat} {J : List Nat} {rec
     fun u h => Conc.upd_ne _ _ h
   have hrow : ∀ u r, (m.claimed (w + 1) rec).threads[u]? = some r → ∃ r₀, m.threads[u]? = some r₀ ∧
       r.joined = r₀.joined ∧ r.spawner = r₀.spawner ∧ r.gated = r₀.gated ∧
+      r.released = r₀.released ∧
       r.joiner = if u = w + 1 then some 0 else r₀.joiner := by
     intro u r h
     by_cases hu : u = w + 1
-    · subst hu; rw [claimed_rec hr] at h; cases h; exact ⟨rec, hr, rfl, rfl, rfl, by simp [hcur]⟩
-    · rw [claimed_ne hu] at h; exact ⟨r, h, rfl, rfl, rfl, by rw [ite_eq_right hu]⟩
+    · subst hu; rw [claimed_rec hr] at h; cases h; exact ⟨rec, hr, rfl, rfl, rfl, rfl, by simp [hcur]⟩
+    · rw [claimed_ne hu] at h; exact ⟨r, h, rfl, rfl, rfl, rfl, by rw [ite_eq_right hu]⟩
   have hjn : ∀ (u : Nat) (h : u < (m.claimed (w + 1) rec).threads.size),
       ((m.claimed (w + 1) rec).threads[u]).joined = (m.threads[u]'(claimed_size ▸ h)).joined := by
     intro u h
@@ -2368,9 +2370,9 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {s w : Nat} {J : List Nat} {rec
       fun u r hu hr' => ?_⟩
     · have := hfp e he'; rwa [← hszE] at this
     · obtain ⟨u, hu, rfl⟩ := Array.mem_iff_getElem.mp hr'
-      obtain ⟨r₀, h₀, -, h1, h2, -⟩ := hrow u _ (Array.getElem?_eq_getElem hu)
-      rw [h1, h2]; exact hsp r₀ (Array.mem_of_getElem? h₀)
-    · obtain ⟨r₀, h₀, -, -, -, hjo⟩ := hrow u r hr'
+      obtain ⟨r₀, h₀, -, h1, h2, h3, -⟩ := hrow u _ (Array.getElem?_eq_getElem hu)
+      rw [h1, h2, h3]; exact hsp r₀ (Array.mem_of_getElem? h₀)
+    · obtain ⟨r₀, h₀, -, -, -, -, hjo⟩ := hrow u r hr'
       rw [hjo, hop u r₀ hu h₀]
       by_cases h1 : u = w + 1
       · rw [ite_eq_left h1, ite_eq_left (Nat.le_of_eq h1)]
@@ -2456,7 +2458,7 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
     have hcall := inv_call n hi₁ he₁ hG4 hcur hr
     rw [Proto.upd_upd] at hcall
     refine WP.bind (WP.joinC hr (handleOpen_own hr (hr₁.1.trans hcur.symm) (hjf hi hG4 hlt₁) hopen
-      (.inl hr₁.2)) (fun h => Nat.succ_ne_zero _ (h.trans hcur))
+      (.inl hr₁.2.1)) (fun h => Nat.succ_ne_zero _ (h.trans hcur))
       fun k hk => ⟨_, hcall, fun G₁ m₂ hg₁ hie₂ => ⟨fun _ => ?_, fun hfin m' hj => ?_⟩⟩)
     · obtain ⟨hi₂, he₂⟩ := hie₂
       have hjf₂ := hjf hi₂ hg₁
@@ -2468,9 +2470,10 @@ theorem CounterCode.loop88_body (s : K.σ) (G : ThreadId → Gh) (m : Mem) (d : 
       have hr₂ := Array.getElem?_eq_getElem hlt₂
       exact ⟨Nat.succ_pos _, hlt₂, trivial, joinValid_of hr₂
         ((hop₂ _ _ (Nat.succ_pos _) hr₂).trans (ite_eq_left (Nat.le_refl _))) (hjf₂ hlt₂)
-        (hsp₂ _ (Array.getElem_mem hlt₂)).2
+        (hsp₂ _ (Array.getElem_mem hlt₂)).2.1
         (joinCycle_of_free fun r h => .inl (by
-          rw [Array.getElem?_eq_getElem h0] at h; cases h; exact hj0))⟩
+          rw [Array.getElem?_eq_getElem h0] at h; cases h; exact hj0))
+        (hsp₂ _ (Array.getElem_mem hlt₂)).2.2⟩
     obtain ⟨hi₂, he₂⟩ := hie₂
     obtain ⟨p, hp⟩ := hfin
     obtain ⟨htJ, hcur', hi'⟩ := inv_join n hi₂ hg₁ ⟨p, hp⟩ hj
@@ -2703,7 +2706,7 @@ theorem CounterCode.main_wp (σ : Placement) (d : Nat) :
   simp only
   -- The frees: the blocks are live; the threads do not change.
   have hjd : allConsumed m₂ := by
-    intro r hr; rw [hth₂] at hr; exact joined_final n hi₁' hg₁ hJ4 r hr
+    intro r hr; rw [hth₂] at hr; exact joined_final n hi₁' he₁' hg₁ hJ4 r hr
   obtain ⟨⟨f0, hf0, hl0, -, hkf0, -⟩, ⟨f1, hf1, hl1, -, hkf1, -⟩, ⟨f2, hf2, hl2, -, hkf2, -⟩, -⟩ := he₁'
   rw [← hbl₂] at hf0 hf1 hf2
   refine WP.bind (WP.liftMem (fun e h => (free_noErr hf2 hl2 (hcl₂.freeRaces _ _) (by rw [hkf2]; nofun) e h).elim) fun x m₃ hf => ?_)

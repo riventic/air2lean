@@ -6,7 +6,7 @@
 # PageConc.lean, PageConcMacos.lean), the whole vtable with alloc for every alignment
 # (PageAlloc.lean for x86_64-linux, PageAllocMacos.lean for aarch64-macos, over the hint state of PageTok.lean), the
 # obstructions (PageObstruction.lean), the O5 regressions (PageAlloc.alloc_high, alloc_top, alloc_edge), the
-# mutants of realloc (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean for
+# mutants of realloc (check-mutants.sh, a step of its own); the four entries as thread triples and CAllocSpec (PageThread.lean for
 # x86_64-linux, PageThreadMacos.lean for aarch64-macos); the memory-safety tutorial's refuted
 # clients over the page allocator (ListsPage.lean). Every Lean file is a module of the fixture's library AllocTranslated (tests/roadmap/lakefile.toml), built
 # by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py). Needs
@@ -95,7 +95,7 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   python3 -B scripts/fixtures.py build AllocTranslated
   # Axioms from the built environment. The mutants of `realloc` (a shrink that leaks the cut
   # pages, a failed remap that unmaps the old mapping, a remap to the old length) fail PageSpec
-  # (mutant.sh).
+  # (check-mutants.sh, a step of its own).
   python3 -B scripts/fixtures.py audit PageObstruction PageTok PageAlign PageSpec PageSpecMacos PageConc \
     PageConcMacos PageAlloc \
     PageAllocMacos PageEdge PageThread PageThreadMacos PageCreation ListsPage KernelBytes \
@@ -154,7 +154,6 @@ for version in 0.15.2 0.14.1; do
   python3 -B scripts/theorem_universe.py gate "$here/PageRemapOld.lean" --root "$here" \
     --lean-path "$old" --output-dir "$work/universe/$version"
 done
-bash "$here/mutant.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   source scripts/rosetta.sh
@@ -198,4 +197,4 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   # The designated mutant: a model with the old cap in its default policy fails these lines.
   bash "$here/mutant-cap.sh" "$work/diff-native/air2lean_libm.a"
 fi
-echo "alloc-translated: ok"
+echo "alloc-translated: ok (not run here: its mutants, bash $here/check-mutants.sh)"

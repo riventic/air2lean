@@ -25,7 +25,7 @@ the detach and the spin hint as its stops (`WP.spawnC_after`, `WP.detachC`,
   (`worker_result`).
 
 `main` stops once after the detach (a `yield`), so the worker may run before or after `main`
-ends; `main`'s end ends the run, as the process exit does. The negative side (a detached worker
+ends (`Sched.tail`), until the process exits. The negative side (a detached worker
 that captured a pointer into a frame that has exited) is `.illegal`: `frame_exit_kills` in
 `ZigLean/Conc/Detach.lean`, run-level witnesses in `tests/roadmap/detached-threads/Runtime.lean`.
 -/
@@ -114,25 +114,30 @@ theorem Inv.own {G : ThreadId → Gh} {m : Mem} (h : Inv G m) : FOwned (fun u =>
 
 theorem Inv.shape {G : ThreadId → Gh} {m : Mem} (h : Inv G m) : Shape G m.threads := h.2
 
-/-- The protocol: the worker starts with its buffer (`init`) and ends owning nothing (`fin`). -/
+/-- The protocol: the worker starts with its buffer (`init`) and ends owning nothing (`fin`); `main`
+ends after its spawn. -/
 def proto : Proto Tgt Gh where
   inv := Inv
   init tgt g := match tgt with
     | .worker p => ∃ r, Buf p r ∧ g = .wk r p false
-  fin g := ∃ p r, FAssn.emp r ∧ g = .wk r p true
+  fin g := g = .post ∨ ∃ p r, FAssn.emp r ∧ g = .wk r p true
   strict := true
 
 instance : proto.ErrnoStable :=
   .of_fowned fun _ _ _ _ _ hi ho => ⟨ho _ _ hi.own, hi.shape⟩
 
-/-- `main`'s post: the result, and the worker's handle consumed by the detach. -/
-def QM (v : BitVec 32) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  v = 7 ∧ allConsumed m ∧ m.threads[1]? = some Rd
+/-- No handle is left: each thread is joined or detached. -/
+def NoHandle (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true
+
+/-- `main`'s post: the result, and the worker's handle consumed by the detach; the worker may run
+on. -/
+def QM (v : BitVec 32) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
+  v = 7 ∧ proto.MainEnd G m ∧ NoHandle m ∧ m.threads[1]? = some Rd
 
 /-! ## Facts of the invariant -/
 
 /-- Every thread record is consumed: `main`'s own, and the detached worker's. -/
-theorem allConsumed_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : allConsumed m := by
+theorem noHandle_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : NoHandle m := by
   intro r hr
   obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem hr
   have hget := Array.getElem?_eq_getElem hi
@@ -152,9 +157,16 @@ the walks are `fsym`'s (`dispatch_spec`, `main_spec`). -/
 def G0 : ThreadId → Gh := fun u => if u = 0 then .pre rnil else .none
 
 /-- Every thread record is consumed, also after a stop (only `current` changes). -/
-theorem consumed_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {c : ThreadId} :
-    allConsumed { m with current := c } :=
-  allConsumed_of (hi : Inv G m).shape
+theorem noHandle_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) {c : ThreadId} :
+    NoHandle { m with current := c } :=
+  noHandle_of (hi : Inv G m).shape
+
+/-- `main` ends after its last stop: the worker keeps the protocol with its buffer. -/
+theorem end_cur {G : ThreadId → Gh} {m : Mem} (hi : proto.inv G m) (hg : G 0 = .post)
+    {c : ThreadId} : proto.MainEnd G { m with current := c } :=
+  .inr ⟨⟨.post, by
+    rw [← hg, upd_same]; exact ⟨(hi : Inv G m).own.current c, (hi : Inv G m).shape⟩, .inl rfl⟩,
+    fun _ => .inl (noHandle_cur hi)⟩
 
 /-- The worker is thread 1 and owns its buffer. -/
 theorem kid_facts {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r : Res} {p : Ptr}
@@ -280,27 +292,31 @@ theorem main_spec (n : Nat) : proto.WP 0 mainRun QM G0 ({} : Mem) n := by
   have hth : ({} : Mem).threads = #[{ spawner := 0, joined := true }] := rfl
   have he : FAssn.emp rnil := ⟨rfl, rfl, rfl⟩
   unfold mainRun main
-  fsym [inv_start, inv_spawn, inv_post, consumed_cur, QM, Buf]
+  fsym [inv_start, inv_spawn, inv_post, noHandle_cur, end_cur, QM, Buf]
 
 /-! ## Over all schedules -/
 
+theorem worker_run (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat}
+    {r : Except Error (BitVec 32 × Mem)}
+    (h : (Sched.run env dispatch fuel o mainRun {}).run = some r) : proto.Good QM r :=
+  run_spec_end env (Proto.of_available henv) dispatch G0
+    (fun tgt g hg u G m n hu hgu hi => dispatch_spec tgt g hg u G m n hu hgu hi)
+    (fun _ _ _ _ _ h => h.2.1) rfl (fun n => main_spec n) h
+
 /-- **No error.** Under every schedule and fuel, no run gives an error: the detached worker's
-accesses and its free do not race, and `main` may end without joining it. -/
+accesses and its free do not race, `main` may end without joining it, and the worker may run on
+after that. -/
 theorem worker_safe (env : Env) (henv : env.spawn = .available) (fuel : Nat) (o : Nat → Nat) (e : Error) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o mainRun {}).run ≠ some (.error e) :=
-  run_safe (P := proto) env (Proto.of_available henv) dispatch G0 rfl
-    (fun tgt g hg u G m n hu hgu hi => dispatch_spec tgt g hg u G m n hu hgu hi)
-    (fun _ _ _ _ h => h.2.1) rfl (fun n => main_spec n)
+  fun he h => (worker_run env henv h).2 rfl e he rfl
 
 /-- A run that ends returns `7`; the worker's handle was consumed by the detach (`released`: no
 join edge). -/
 theorem worker_result (env : Env) (henv : env.spawn = .available) {fuel : Nat} {o : Nat → Nat} {v : BitVec 32} {m : Mem}
     (h : (Sched.run env dispatch fuel o mainRun {}).run = some (.ok (v, m))) :
-    v = 7 ∧ allConsumed m ∧ m.threads[1]? = some Rd := by
-  obtain ⟨G, d, hv, hj, h1⟩ := run_sound (P := proto) env (Proto.of_available henv) dispatch G0
-    (fun tgt g hg u G m n hu hgu hi => dispatch_spec tgt g hg u G m n hu hgu hi)
-    (fun _ _ _ _ _ h => h.2.1) rfl (fun n => main_spec n) h
-  exact ⟨hv, hj, h1⟩
+    v = 7 ∧ NoHandle m ∧ m.threads[1]? = some Rd :=
+  let ⟨_, _, hv, _, hj, h1⟩ := (worker_run env henv h).1 v m rfl
+  ⟨hv, hj, h1⟩
 
 /-! ## Strength (`docs/sep-threads.md`): the legacy proof's statements, verbatim -/
 

@@ -15,9 +15,11 @@ spec.loader.exec_module(el)
 
 
 DIRS = []
-# ROADMAP.md's sentence with the row count, as written by hand before `generate` wrote it.
-ROADMAP = ('# Roadmap\n\nThe engine features are rows of the [engine ledger](docs/engine-ledger.md)\n'
-           '(9 rows: 9 open, 0 closed).\n')
+# ROADMAP.md's sentence with the row count and its table of open rows, before `generate` writes them.
+COUNT = ('# Roadmap\n\nThe engine features are rows of the [engine ledger](docs/engine-ledger.md)\n'
+         '(9 rows: 9 open, 0 closed).\n')
+MARKERS = '<!-- engine-ledger:open:begin -->\n<!-- engine-ledger:open:end -->\n'
+ROADMAP = COUNT + MARKERS
 
 
 def tearDownModule():
@@ -118,8 +120,12 @@ class Rows(unittest.TestCase):
 
     def test_roadmap_row_count(self):
         t = Tree([row('1'), row('2', 'closed'), row('3')])
-        self.assertEqual((t.root / el.ROADMAP).read_text(encoding='utf-8'),
-                         ROADMAP.replace('(9 rows: 9 open, 0 closed)', '(3 rows: 2 open, 1 closed)'))
+        text = (t.root / el.ROADMAP).read_text(encoding='utf-8')
+        self.assertTrue(text.startswith(COUNT.replace('(9 rows: 9 open, 0 closed)', '(3 rows: 2 open, 1 closed)')))
+        # the table lists the open rows only
+        self.assertIn('| [1](docs/engine-ledger.md#row-1) | row 1 | - |', text)
+        self.assertIn('#row-3)', text)
+        self.assertNotIn('#row-2)', text)
         self.assertEqual(t.check(), 0)
         # a row added or closed by hand without `generate` leaves the count stale
         (t.root / el.DATA).write_text(json.dumps(dict(rows=[row('1'), row('2', 'closed'), row('3', 'closed')])),
@@ -128,10 +134,31 @@ class Rows(unittest.TestCase):
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             self.assertEqual(t.check(), 1)
-        self.assertIn('row count is stale', err.getvalue())
+        self.assertIn('table of open rows is stale', err.getvalue())
         self.assertEqual(el.cmd_generate(t.root), 0)
         self.assertIn('(3 rows: 1 open, 2 closed)', (t.root / el.ROADMAP).read_text(encoding='utf-8'))
+        self.assertNotIn('#row-3)', (t.root / el.ROADMAP).read_text(encoding='utf-8'))
         self.assertEqual(t.check(), 0)
+
+    def test_roadmap_table_edited_by_hand_fails(self):
+        t = Tree([row('1')])
+        p = t.root / el.ROADMAP
+        p.write_text(p.read_text(encoding='utf-8').replace('| row 1 |', '| something else |'), encoding='utf-8')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(t.check(), 1)
+        self.assertIn('table of open rows is stale', err.getvalue())
+
+    def test_roadmap_without_the_markers_fails(self):
+        for text in (COUNT, COUNT + MARKERS + MARKERS):
+            with self.subTest(text=text):
+                t = Tree([row('1')], {el.ROADMAP: text})
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    self.assertEqual(el.cmd_generate(t.root), 1)
+                    self.assertEqual(t.check(), 1)
+                self.assertIn('engine-ledger:open markers', err.getvalue())
+                self.assertEqual((t.root / el.ROADMAP).read_text(encoding='utf-8'), text)
 
     def test_roadmap_without_the_count_fails(self):
         for text in ('# Roadmap\n', ROADMAP + ROADMAP):
