@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
 import Air2Lean.SemSched
 import Proofs.Atomics.Gen
 
@@ -44794,6 +44795,22 @@ theorem entry_ww : program.entryTicked "atomics.ww" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
 theorem frame_ww : program.framed "atomics.ww" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+
+theorem air_mpWriter_slots : slotsOf air_mpWriter = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_mpWriter_slots
+
+theorem air_mpWriterRelaxed_slots : slotsOf air_mpWriterRelaxed = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_mpWriterRelaxed_slots
+
+theorem air_push_slots : slotsOf air_push = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_push_reg1 : regAlloc air_push 1 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_push_slots air_push_reg1
+
+theorem air_sb_slots : slotsOf air_sb = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_sb_slots
+
+theorem air_ww_slots : slotsOf air_ww = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_ww_slots
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 

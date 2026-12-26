@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
+import Air2Lean.SemLocals
 import Air2Lean.SemStruct
 import Proofs.Basic.Gen
 
@@ -9306,6 +9307,26 @@ theorem entry_weightedTardiness : program.entryTicked "basic.weightedTardiness" 
 theorem frame_weightedTardiness : program.framed "basic.weightedTardiness" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
 
+theorem air_absDiff_slots : slotsOf air_absDiff = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_absDiff_slots
+
+theorem air_clampAdd_slots : slotsOf air_clampAdd = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_clampAdd_slots
+
+theorem air_classify_slots : slotsOf air_classify = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_classify_slots
+
+theorem air_scale_slots : slotsOf air_scale = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_scale_slots
+
+theorem air_sum_slots : slotsOf air_sum = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_sum_reg1 : regAlloc air_sum 1 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sum_reg3 : regAlloc air_sum 3 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_sum_slots air_sum_reg1 air_sum_reg3
+
+theorem air_tardiness_slots : slotsOf air_tardiness = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_tardiness_slots
+
 instance : Zig.Enc Job :=
   Zig.Enc.record 12 4 (fun (v : Job) => (v.duration, v.due, v.weight)) (fun t => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : Job)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (BitVec 8)))))
 
@@ -9395,6 +9416,12 @@ theorem air_totalWeightedTardiness_load11 (p : Zig.Ptr) (al : Nat) : loadEnc air
   Stored.loadEnc (air_totalWeightedTardiness_stored11 13) (encFor_struct rfl rfl rfl) p al
 attribute [local air_sem ↓] air_totalWeightedTardiness_load11
 
+theorem air_totalWeightedTardiness_slots : slotsOf air_totalWeightedTardiness = [] := slotsOf_flat 7 (by decide +kernel)
+theorem air_totalWeightedTardiness_reg1 : regAlloc air_totalWeightedTardiness 1 = true := regAlloc_flat 7 (by decide +kernel)
+theorem air_totalWeightedTardiness_reg3 : regAlloc air_totalWeightedTardiness 3 = true := regAlloc_flat 7 (by decide +kernel)
+theorem air_totalWeightedTardiness_reg5 : regAlloc air_totalWeightedTardiness 5 = true := regAlloc_flat 7 (by decide +kernel)
+attribute [local air_sem ↓] air_totalWeightedTardiness_slots air_totalWeightedTardiness_reg1 air_totalWeightedTardiness_reg3 air_totalWeightedTardiness_reg5
+
 theorem air_weightedTardiness_name : air_weightedTardiness.name = "basic.weightedTardiness" := rfl
 theorem air_weightedTardiness_dialect : air_weightedTardiness.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_weightedTardiness_body : air_weightedTardiness.body =
@@ -9427,6 +9454,9 @@ theorem air_weightedTardiness_typed0 (n : Nat) : Typed air_weightedTardiness (n 
 theorem air_weightedTardiness_ok0 (w : Value) (h : struct_basic'Job.enc (struct_basic'Job.dec w) = w) : valOkIn air_weightedTardiness 3 0 w = true :=
   (air_weightedTardiness_typed0 1).ok_of h
 attribute [local air_sem ↓] air_weightedTardiness_ok0
+
+theorem air_weightedTardiness_slots : slotsOf air_weightedTardiness = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_weightedTardiness_slots
 
 theorem callee_0 : panicOf? "basic.tardiness" = none := rfl
 theorem bound_0 : threadFn? "basic.tardiness" .std = none := (rfl)

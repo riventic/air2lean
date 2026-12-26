@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
 import Proofs.Recursion.Gen
 
 set_option linter.unusedSimpArgs false
@@ -3739,6 +3740,18 @@ theorem entry_isOdd : program.entryTicked "recursion.isOdd" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
 theorem frame_isOdd : program.framed "recursion.isOdd" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+
+theorem air_fact_slots : slotsOf air_fact = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_fact_slots
+
+theorem air_gcd_slots : slotsOf air_gcd = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_gcd_slots
+
+theorem air_isEven_slots : slotsOf air_isEven = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_isEven_slots
+
+theorem air_isOdd_slots : slotsOf air_isOdd = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_isOdd_slots
 
 theorem callee_0 : panicOf? "recursion.fact" = none := rfl
 theorem bound_0 : threadFn? "recursion.fact" .std = none := (rfl)
