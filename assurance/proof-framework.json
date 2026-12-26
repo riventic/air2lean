@@ -14,6 +14,12 @@
       "approved": "coordinator 2026-12-24, V02: compares the run of the AIR interpreter with the generated definition in a certificate, as RelR, RelLe and UpToReads; no way to prove a program meets a specification"
     },
     {
+      "name": "AllLeaves",
+      "module": "Air2Lean.Sem",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, V01 (#1538): states what the AIR interpreter's concurrent runs give a certificate, the ConcM twin of what LoopMonad and Fixpoint state for MemM; no way to prove a program meets a specification"
+    },
+    {
       "name": "ArrayListCode",
       "module": "Proofs.Lists.AppendCode",
       "status": "target",
@@ -47,6 +53,12 @@
       "module": "ZigLean.Sep.Sync.IoSlots",
       "status": "target",
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
+      "name": "ClockModel",
+      "module": "tests.roadmap.deadline-budget.DeadlineBudget.Client",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, #1559: records of ownership predicates and ghost data, no judgment over a program"
     },
     {
       "name": "Conc.Proto.Gives",
@@ -282,6 +294,12 @@
       "approved": "coordinator 2026-12-21 (FGroup.Fits is L.Fits over E.prim with the state word's cells, the group invariant and the setter laws; precedent FSem.Fits / FCond.Fits / FRw.Fits; PR #1321)"
     },
     {
+      "name": "FixpointC",
+      "module": "Air2Lean.SemTree",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, V01 (#1538): states what the AIR interpreter's concurrent runs give a certificate, the ConcM twin of what LoopMonad and Fixpoint state for MemM; no way to prove a program meets a specification"
+    },
+    {
       "name": "Float.AllowedSpec",
       "module": "ZigLean.Float.Allowed",
       "status": "target",
@@ -325,6 +343,12 @@
       "approved": "approved: coordinator 2026-12-24, C14 timeout: the futexWait slot for every value of the timeout, each a CancelWaitAt; asked for only by a client of a wait with a timeout"
     },
     {
+      "name": "ItemSpec",
+      "module": "ZigLean.Sep.Inv.Swept",
+      "status": "target",
+      "approved": "Maintainer, 2026-12-25 (#1510): a data record (what a loop makes of one item: its assertions before and after, the changes of a flag that the handled items stand, the loop's frame); names no program and states no triple"
+    },
+    {
       "name": "Layout",
       "module": "Proofs.Shared.Handoff.Layout",
       "status": "target",
@@ -341,6 +365,24 @@
       "module": "Proofs.Sync.Gate.Protocol",
       "status": "target",
       "approved": "Coordinator, 2026-12-23 (#1364): a data record with the environment field of the program's sync objects (FClient, StructLo and the two Layouts existed without it; StructSite names the block and the environment as an instance); it states no program property of its own"
+    },
+    {
+      "name": "LeOn",
+      "module": "Air2Lean.SemSched",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V01: a relation between two runs of a concurrent program (one tree refines the other, its spawned targets in a set); no way to prove a program meets a specification; PR #1416"
+    },
+    {
+      "name": "LeOnM",
+      "module": "Air2Lean.SemSched",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V01: a relation between two runs of a concurrent program (one tree refines the other, its spawned targets in a set); no way to prove a program meets a specification; PR #1416"
+    },
+    {
+      "name": "LoopMonad",
+      "module": "Air2Lean.Sem",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V01: states every result of an AIR interpreter run in either body monad (MemM or ConcM), as OkR; no way to prove a program meets a specification"
     },
     {
       "name": "Mem.Records",
@@ -367,6 +409,12 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "Model",
+      "module": "tests.roadmap.deadline-budget.DeadlineBudget.Client",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, #1559: records of ownership predicates and ghost data, no judgment over a program"
+    },
+    {
       "name": "MutexImpl",
       "module": "ZigLean.Sep.Sync.Mutex",
       "status": "target",
@@ -379,6 +427,12 @@
       "approved": "coordinator 2026-12-24, V02: compares the run of the AIR interpreter with the generated definition in a certificate, as RelR, RelLe and UpToReads; no way to prove a program meets a specification"
     },
     {
+      "name": "NoRet",
+      "module": "ZigLean.Conc.Alone",
+      "status": "target",
+      "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
+    },
+    {
       "name": "NodeLayout",
       "module": "ZigLean.Sep.Inv.NodeBump",
       "status": "target",
@@ -389,6 +443,12 @@
       "module": "ZigLean.Sep.Sync.ScWords",
       "status": "target",
       "approved": "coordinator 2026-12-23 (shared seq_cst words: a protocol family and step facts under Proto.WP, no triple; PR #1357)"
+    },
+    {
+      "name": "Ok",
+      "module": "Air2Lean.Sem",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, V01: states every result of an AIR interpreter run in either body monad (MemM or ConcM), as OkR; no way to prove a program meets a specification"
     },
     {
       "name": "OkR",
@@ -419,6 +479,12 @@
       "module": "ZigLean.Sep.Sync.IoFutex",
       "status": "target",
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
+      "name": "Rel",
+      "module": "ZigLean.Sep.Sync.JoinTree",
+      "status": "target",
+      "approved": "approved by the maintainer, 2026-12-25 (approval 12, #1491)"
     },
     {
       "name": "RelLe",
@@ -463,10 +529,34 @@
       "approved": "maintainer 2026-10-15 (reserved-name spoof fixtures, L7; test-only)"
     },
     {
+      "name": "Rights",
+      "module": "ZigLean.Sep.Sync.ForkJoin",
+      "status": "target",
+      "approved": "approved by the maintainer, 2026-12-25 (approval 12, #1491)"
+    },
+    {
+      "name": "Run",
+      "module": "ZigLean.Sep.Core.Conc",
+      "status": "target",
+      "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
+    },
+    {
       "name": "RwLockImpl",
       "module": "ZigLean.Sep.Sync.RwLockImpl",
       "status": "target",
       "approved": "coordinator 2026-11-07 (maintainer 2026-11-03: *Impl gate released, SemImpl and RwLockImpl built like MutexImpl/CondImpl; hroom premises maintainer 2026-11-06; PR #723)"
+    },
+    {
+      "name": "RwLockTryImpl",
+      "module": "ZigLean.Sep.Sync.RwLockImpl",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, #1535: contract of tryLockShared, extends RwLockImpl"
+    },
+    {
+      "name": "Safe",
+      "module": "ZigLean.Conc.Logic",
+      "status": "target",
+      "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
     },
     {
       "name": "ScPrep",
@@ -535,22 +625,28 @@
       "approved": "coordinator 2026-10-13 (structural gate, engine)"
     },
     {
+      "name": "ThreadFree",
+      "module": "ZigLean.Sep.Core.Seq",
+      "status": "target",
+      "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
+    },
+    {
       "name": "ThreadLocal",
       "module": "ZigLean.Sep.Thread.ThreadStep",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
-      "name": "TimerCode",
-      "module": "ZigLean.Sep.Std.ThreadTimer",
-      "status": "target",
-      "approved": "coordinator 2026-12-24, #1414: the program's generated Timer.start/Timer.read with one CTriple contract each, discharged per program by fsym; no new way to prove a program"
-    },
-    {
       "name": "TimedSlot",
       "module": "ZigLean.Sep.Sync.IoSlots",
       "status": "target",
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
+      "name": "TimerCode",
+      "module": "ZigLean.Sep.Std.ThreadTimer",
+      "status": "target",
+      "approved": "coordinator 2026-12-24, #1414: the program's generated Timer.start/Timer.read with one CTriple contract each, discharged per program by fsym; no new way to prove a program"
     },
     {
       "name": "TwoLock",
@@ -563,6 +659,12 @@
       "module": "Air2Lean.SemView",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate seed)"
+    },
+    {
+      "name": "ViewWords",
+      "module": "ZigLean.Sep.Sync.ViewWords",
+      "status": "target",
+      "approved": "maintainer, 2026-12-25 (approval 14: shared words that pass resources, a protocol family and step rules under Proto.WP, no triple; PR #1508)"
     },
     {
       "name": "WP",

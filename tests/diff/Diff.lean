@@ -825,7 +825,7 @@ def ptrStr (g : Nat) (m : Zig.Mem) (p : Zig.Ptr) (size : Nat) (len : Option Nat 
       let bytes := (m.blocks[b]?.map (·.bytes)).getD #[]
       let o := p.off.toNat
       "{\"bytes\":\"" ++ String.join ((bytes.extract o (o + size)).toList.map byteStr) ++ "\"}"
-  -- An allocation of 0 bytes has no block (`Zig.zeroAllocPtr`).
+  -- An allocation of 0 bytes has no block: std gives it an integer pointer.
   | none => if size = 0 then "{\"bytes\":\"\"}" else "\"outside the buffers\""
 
 /-- A slice result of items of `size` bytes (`ptrStr`). -/
@@ -1174,10 +1174,13 @@ def processConc (ex name : String) (step : Json → String → IO Observation) :
     let i ← k.modifyGet fun i => (i, i + 1)
     step j (zig[i]?.getD "")
 
+/-- The environment of this run's concurrent functions (`main`). -/
+initialize runEnv : IO.Ref Zig.Env ← IO.mkRef DiffConcurrent.diffEnv
+
 /-- Resolve the shared concurrent registry before observed-result matching. -/
 def processConcurrent (ex name : String) : IO Unit :=
   processConc ex name fun j zig => do
-    let run ← DiffConcurrent.runner ex name j scheduleFuel
+    let run ← DiffConcurrent.runner ex name j scheduleFuel (← runEnv.get)
     pure (searchObservations scheduleFuel run zig)
 
 def runParallelCounter : IO Unit := processConcurrent "threads" "parallelCounter"
@@ -1235,8 +1238,15 @@ def runDivmod : IO Unit :=
 end DiffTest
 
 /-- Runs the examples named in `AIR2LEAN_EXAMPLES` (space-separated, the same variable as
-`scripts/diff.sh`), or all of them if it is unset or empty. -/
-def main : IO Unit := do
+`scripts/diff.sh`), or all of them if it is unset or empty. `--spawn available|fallible` chooses
+the environment of the concurrent functions: whether a thread assignment can fail
+(`Zig.SpawnPolicy`). `scripts/diff.sh` passes no option, so it runs in `DiffConcurrent.diffEnv`. -/
+def main (args : List String) : IO Unit := do
+  match args with
+  | [] => pure ()
+  | ["--spawn", "available"] => DiffTest.runEnv.set { DiffConcurrent.diffEnv with spawn := .available }
+  | ["--spawn", "fallible"] => DiffTest.runEnv.set { DiffConcurrent.diffEnv with spawn := .fallible }
+  | _ => throw (IO.userError "usage: difftest [--spawn available|fallible]")
   let only := ((← IO.getEnv "AIR2LEAN_EXAMPLES").getD "").splitOn " " |>.filter (· != "")
   IO.FS.createDirAll "tests/diff/out/lean"
   if (← IO.getEnv "AIR2LEAN_DIFF_RESUME").isNone then IO.FS.writeFile DiffTest.finishedPath ""

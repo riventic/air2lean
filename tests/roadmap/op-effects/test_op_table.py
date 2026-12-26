@@ -96,8 +96,8 @@ def op_constructors(text):
 
 
 # V01: the interpreter definitions whose top-level arms interpret an `Op` constructor.
-SEM_INTERPRETERS = ('evalPure', 'evalVec', 'evalMem', 'execInst')
-STUCK = re.compile(r'(?:StateT\.lift |liftR )?\(?stuck\)?')
+SEM_INTERPRETERS = ('evalPure', 'evalVec', 'evalMem', 'evalAtomic', 'execInst')
+STUCK = re.compile(r'(?:StateT\.lift |liftR |Zig\.callRC )?\(?stuck\)?')
 
 
 def sem_arms(text):
@@ -136,14 +136,18 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(decoded), len(set(decoded)))
         self.assertEqual(decoded, list_tags(self.normalize, 'decodedTags'))
         rows = self.table['tags']
-        self.assertEqual({t for t, r in rows.items() if r['constructor']}, set(decoded))
-        for tag in decoded:
+        flagged = {t for t in rows if '_optimized' in t}
+        self.assertEqual({t for t, r in rows.items() if r['constructor']}, {*decoded, *flagged})
+        # `normalizeOp` reads a flagged tag as the strict tag's operation, flagged.
+        self.assertEqual({rows[t]['constructor'] for t in flagged}, {'fastBin', 'fastUn'})
+        self.assertLessEqual({t.replace('_optimized', '') for t in flagged}, set(decoded))
+        for tag in {*decoded, *flagged}:
             self.assertTrue(rows[tag]['effect'] and rows[tag]['emit'], tag)
         for name, column in (('runtimeTagReasons', 'runtime_reason'), ('exporterTagReasons', 'exporter_reason')):
             tags = reason_tags(self.normalize, name)
             self.assertTrue(tags, name)
             self.assertEqual(set(coverage.table_reasons(self.table, column)), set(tags), name)
-        self.assertEqual(set(rows), set(decoded) | {t for t, r in rows.items() if r['runtime_reason'] or r['exporter_reason']})
+        self.assertEqual(set(rows), {*decoded, *flagged} | {t for t, r in rows.items() if r['runtime_reason'] or r['exporter_reason']})
 
     def test_every_op_constructor_has_a_tag(self):
         ops = op_constructors((ROOT / 'Air2Lean/Air/Op.lean').read_text())
@@ -163,7 +167,7 @@ class SourceTests(unittest.TestCase):
         sem = ('def evalPure (f : Func) : Result Value :=\n  match i.op with\n  | .arith op => x\n'
                '  | .bit op => match t with\n    | .bool => y\n  -- | .shift a b => z\n'
                '  /- removed:\n  | .not a => z\n  -/\n  | .isNull a | .isNonNull a => w\n  | .neg a => stuck\n  | _ => stuck\n'
-               'def evalVec := 0\ndef evalMem := 0\ndef execInst :=\n  match _h : i.op with\n  | .«try» v b => z\n'
+               'def evalVec := 0\ndef evalMem := 0\ndef evalAtomic := 0\ndef execInst :=\n  match _h : i.op with\n  | .«try» v b => z\n'
                'abbrev later := match op with\n  | .load p => x\n')
         self.assertEqual(set(sem_arms(sem)), {'arith', 'bit', 'isNull', 'isNonNull', 'neg', 'try'})
         self.assertEqual(sem_problems(sem, {'arith', 'bit', 'try', 'isNull', 'shift', 'not', 'load'}), [

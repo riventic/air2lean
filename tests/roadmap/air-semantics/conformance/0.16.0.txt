@@ -1,3 +1,8 @@
+atomics.mpRelAcq
+atomics.mpRelaxed
+atomics.sbRelaxed
+atomics.stackPush
+atomics.twoPlusTwoW
 basic.absDiff
 basic.clampAdd
 basic.classify
@@ -46,6 +51,7 @@ layout.incCount
 layout.isOk
 layout.laneSet
 layout.maskCount
+layout.maskStore
 layout.nibArg
 layout.parentOfX
 layout.parentOfY
@@ -104,6 +110,10 @@ slices.sentinelArr
 slices.sumMid
 slices.sumZ
 slices.total
+threads.claimOnce
+threads.disjoint
+threads.race
+threads.xchgRace
 variants.advance
 variants.area
 variants.codeOf
@@ -130,6 +140,7 @@ vectors.splatAdd
 vectors.twiceInMem
 vectors.uDotWrap
 vectors.uMinLane
+vectors.vAbs
 vectors.vBits
 vectors.vDiv
 vectors.vLess
@@ -137,4 +148,6 @@ vectors.vMinMax
 vectors.vMod
 vectors.vNarrow
 vectors.vNeg
+vectors.vOverflow
+vectors.vShift
 vectors.xorLanes

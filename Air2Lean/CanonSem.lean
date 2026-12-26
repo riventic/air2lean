@@ -130,7 +130,7 @@ theorem erase_mapDebugArray (rename : InstId → InstId) (body : Array Inst) :
 `SemRewrite`). -/
 abbrev eraseFunc (f : Func) : Func := f.withBody (eraseBody f.body.toList).toArray
 
-abbrev eraseCtx (c : Ctx) : Ctx := { c with func := eraseFunc c.func }
+abbrev eraseCtx {M : Type → Type} (c : Ctx M) : Ctx M := { c with func := eraseFunc c.func }
 
 theorem eraseCases_all (cs : List SwitchCase)
     (p : Array Val → Array (Val × Val) → Bool) :
@@ -273,11 +273,55 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
         cases op <;> simp only [eraseInst, mapDebugInst, copyCast, Bool.false_and]]
   rfl
 
-theorem allocVal_erase (f : Func) (i : Inst) (size align : Nat) :
-    allocVal (eraseFunc f) i size align = allocVal f i size align := by
-  simp only [allocVal, copyAlloc_erase]
+mutual
 
-theorem execBody_erase (c : Ctx) : ∀ l env,
+theorem allocsBody_erase : ∀ l, allocsBody (eraseBody l) = allocsBody l
+  | [] => by simp only [eraseBody, mapDebugBody]
+  | i :: rest => by
+    rw [eraseBody, mapDebugBody, allocsBody, allocsBody, allocsInst_erase i, allocsBody_erase rest]
+termination_by l => (sizeOf l, 0)
+
+theorem allocsInst_erase (i : Inst) : allocsInst (eraseInst i) = allocsInst i := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [eraseInst, mapDebugInst] <;> unfold allocsInst <;> simp only
+  case block b | loop b | «try» _ b | tryPtr _ b => exact allocsBody_erase b.toList
+  case condBr v t e => exact congr (congrArg _ (allocsBody_erase t.toList)) (allocsBody_erase e.toList)
+  case switchBr v cs e | loopSwitchBr v cs e =>
+    exact congr (congrArg _ (allocsCases_erase cs.toList)) (allocsBody_erase e.toList)
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals omega
+
+theorem allocsCases_erase : ∀ cs, allocsCases (eraseCases cs) = allocsCases cs
+  | [] => by simp only [eraseCases, mapDebugCases]
+  | sc :: more => by
+    rw [eraseCases, mapDebugCases, allocsCases, allocsCases, List.toList_toArray,
+      allocsBody_erase sc.body.toList, allocsCases_erase more]
+termination_by cs => (sizeOf cs, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+/-- Debug definition IDs do not change a function's stack blocks. -/
+theorem slotsOf_erase (f : Func) : slotsOf (eraseFunc f) = slotsOf f := by
+  simp only [slotsOf, show (eraseFunc f).body.toList = eraseBody f.body.toList from rfl, allocsBody_erase]
+  exact congrArg (List.filterMap · _) (funext fun i =>
+    slotOf_withBody f _ (regAlloc_erase f i.id) (copyAlloc_erase f i.id i.ty))
+
+section Run
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+
+theorem allocVal?_erase (f : Func) (slots : List (InstId × Zig.Ptr)) (i : Inst) :
+    allocVal? (eraseFunc f) slots i = allocVal? f slots i := by
+  simp only [allocVal?, copyAlloc_erase]
+
+theorem execBody_erase (c : Ctx M) : ∀ l env,
     execBody (eraseCtx c) (eraseBody l) env = execBody c l env := by
   apply execBody.induct c
     (motive2 := fun i rest env =>
@@ -310,34 +354,22 @@ theorem execBody_erase (c : Ctx) : ∀ l env,
     simp only at *
     subst_vars
     simp_all only [eraseInst, mapDebugInst, eraseCtx, execInst,
-      regAlloc_erase, allocVal_erase, refStore_withBody, operand_withBody, cellVal_withBody, errUnionOperand_withBody,
+      regAlloc_erase, allocVal?_erase, refStore_withBody, operand_withBody, cellVal_withBody, errUnionOperand_withBody,
       sliceOperand_withBody, indexOperand_withBody, itemLayout_withBody, tyOf_withBody,
-      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalMem_withBody,
+      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalStep_withBody, evalMem_withBody,
       retLoadVal_withBody, ite_true, ite_false, Bool.false_eq_true]
     try rfl
   case case28 =>
     cases op <;> simp_all <;> try rfl
 
-theorem execFunc_erase (prog : Prog) (call : Oracle) (f : Func) (args : List Value) :
+theorem execFunc_erase (prog : Prog) (call : Oracle M) (f : Func) (args : List Value) :
     execFunc prog call (eraseFunc f) args = execFunc prog call f args := by
-  simp only [execFunc, argsOk_withBody, show (eraseFunc f).params = f.params from rfl,
-    show (eraseFunc f).name = f.name from rfl]
-  by_cases h : argsOk f f.params.toList args = true
-  · simp only [h, ite_true]
-    have hb := execBody_erase ⟨prog, f, args, call, fun _ => none⟩ f.body.toList (fun _ => none)
-    change (do
-      if prog.entryTicked f.name then Zig.tick
-      if prog.framed f.name then Zig.enterFrame
-      let (e, frame) ← (execBody (eraseCtx ⟨prog, f, args, call, fun _ => none⟩)
-        (eraseBody f.body.toList) (fun _ => none)).run {}
-      frame.blocks.forM Zig.free
-      if prog.framed f.name then Zig.leaveFrame
-      match e with | .ret v => pure v | _ => StateT.lift stuck) = _
-    rw [hb]
-    congr 1
-  · simp only [h, Bool.false_eq_true, ite_false]
+  refine (execFunc_of_body (r := .eq) prog call f (eraseBody f.body.toList).toArray args
+    (slotsOf_erase f) fun slots => ?_).symm
+  exact congrArg (StateT.run · ({} : Frame))
+    (execBody_erase ⟨prog, f, args, call, fun _ => none, slots⟩ f.body.toList fun _ => none).symm
 
-theorem execFunc_of_erase_eq (prog : Prog) (call : Oracle) (f g : Func) (args : List Value)
+theorem execFunc_of_erase_eq (prog : Prog) (call : Oracle M) (f g : Func) (args : List Value)
     (h : eraseFunc f = eraseFunc g) : execFunc prog call f args = execFunc prog call g args := by
   calc
     execFunc prog call f args = execFunc prog call (eraseFunc f) args := (execFunc_erase prog call f args).symm
@@ -346,7 +378,7 @@ theorem execFunc_of_erase_eq (prog : Prog) (call : Oracle) (f g : Func) (args : 
 
 /-- Keep shared metadata opaque while checking the actual bodies. The conclusion is the
 same full execution equality; the certificate discharges the body-erasure equality. -/
-theorem execFunc_of_body_erase_eq (prog : Prog) (call : Oracle) (metadata : Func)
+theorem execFunc_of_body_erase_eq (prog : Prog) (call : Oracle M) (metadata : Func)
     (before after : Array Inst) (args : List Value)
     (h : eraseBody before.toList = eraseBody after.toList) :
     execFunc prog call { metadata with body := before } args =
@@ -358,9 +390,11 @@ theorem execFunc_of_body_erase_eq (prog : Prog) (call : Oracle) (metadata : Func
 Actual Raw snapshots are bound to this map by native evidence, never per-case re-proofs.
 The equality may hold vacuously when both executions are stuck outside Sem's fragment
 or because a reference cannot be resolved; it does not prove defined execution. -/
-theorem execFunc_mapDebugArray (prog : Prog) (call : Oracle) (f : Func) (rename : InstId → InstId)
+theorem execFunc_mapDebugArray (prog : Prog) (call : Oracle M) (f : Func) (rename : InstId → InstId)
     (args : List Value) :
     execFunc prog call f args = execFunc prog call { f with body := mapDebugArray rename f.body } args := by
   exact execFunc_of_body_erase_eq prog call f f.body _ args (erase_mapDebugArray rename f.body)
+
+end Run
 
 end Air2Lean.DebugIds

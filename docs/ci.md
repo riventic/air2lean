@@ -922,12 +922,17 @@ itself, before any unit and in its guard. A full run builds every library in one
 `scripts/fixtures.py build`. With `--only`, the runner selects libraries whose `srcDir`
 contains a selected check or falls under its directory. It includes other libraries
 named by literal `fixtures.py build` commands, and Lake builds their imports.
-Before fixture checks start, the runner also builds the literal root targets of
-`lake build` and `fixtures.py build`, including the translator requested by `lake build air2lean`.
-For `lean-deps.py --build` it resolves imports of literal source paths under `tests/roadmap`.
-This keeps standalone checks such as the device and sentinel fixtures from rebuilding
-root modules during another check’s assumption audit. Dynamic shell expressions are
-not evaluated. The shared output check still detects any missing dependency.
+Before fixture checks start, the runner also builds every root module that the selected units
+name (`root_build_targets`): the imports of the `.lean` files in each check's directory, every
+module named in its `.sh` and `.py` files (so the `import` lines a script writes into a file it
+generates, and a list of build targets) and in the `tests/` scripts they call, the literal targets
+of `lake build`, `fixtures.py build` and `lean-deps.py --build`, and the translator where a script
+runs it. No unit's build then adds a root module while another unit's kernel replay reads the
+package ("canonical Lake compiled inputs changed during kernel replay"; batch 31 lost 3 of 28
+units to `Proofs.Threadsync.EventCode`, `CondCode` and `ZigLean.Sep.Mem.TryBlock`). Naming a
+module only costs its build. Targets that a command computes when the unit runs are not evaluated:
+a unit that still adds or rebuilds a root or fixture module fails the run, which names the module
+and the unit (the one whose log says Lake built it, else those that ran when it was written).
 Checks under an invariant generator target also prepare `air2lean-invgen` and its proof
 libraries before the runner snapshots the shared outputs. Otherwise the first offline
 invariant check in a fresh checkout can write modules while another check reads them.
@@ -991,14 +996,22 @@ needs, its step declares in `env:`:
 | `AIR2LEAN_UNIT_ALONE: "1"` | runs alone (the timing gates): after the others, one at a time, in a `build-guard.py --exclusive` admission, which waits until no other guard runs and holds back new ones |
 | `AIR2LEAN_CAS_DIR: ""` | runs as in CI, without what the runner shares: the Lake cache's `LAKE_*` variables and the run's toolchain digest and kernel replays (the proof receipt refuses such overlays) |
 | `AIR2LEAN_UNIT_OWN_TREE: "1"` | changes sources in place (the mutation shards): it runs in its own copy of the checkout, below `.lake/check-tree/units/` and removed with the run |
-| `AIR2LEAN_TOOLS: node` | needs these programs on `PATH` (not checked on a host where its native runs are left out) |
+| `AIR2LEAN_TOOLS: node` | needs these programs on `PATH` (not checked on a host where its native runs are left out; see below) |
 
 A copy rather than running alone: the five mutation shards then run side by side, and none holds
 the host exclusively for hours. `scripts/mutate.sh` also holds a lock on its checkout for the whole
 run, so two runs in one checkout by hand take turns.
 
-A unit whose need cannot be met (a missing program, no exclusive admission, generated files that
-cannot be made) is refused at the start with one line naming it and the need, and the run fails.
+**Host tools.** A step that runs a program the host may lack declares it: `AIR2LEAN_TOOLS`
+(Node.js for the wasm32-wasi runs), or `AIR2LEAN_<ARCH>_RUN` for a native row's runner (qemu),
+which counts only on the job's kind of host. The runner checks both before anything is made or
+built. A unit whose program is missing does not start, has no pass recorded or reused and is
+listed as `NOT RUN`; the other units run, and the exit status is 1. `--list` prints each unit's
+`needs:` and, on a host that lacks one, `refused on this host:`, so units can be placed first.
+`test_fixture_checks.py` fails for a step that reaches `node` without declaring it.
+
+A unit whose other needs cannot be met (no exclusive admission, generated files that cannot be
+made) is refused at the start with one line naming it and the need, and the run fails.
 A failed unit's log ends with each step and command that failed: a guard writes a unit's output as
 the unit ends, so the error itself can stand anywhere in the log.
 `fixture-checks.sh` runs the units that run alone after the others (`--together`, `--alone` run

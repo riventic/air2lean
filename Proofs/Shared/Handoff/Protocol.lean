@@ -76,6 +76,11 @@ inductive Ph where
 
 namespace Ph
 
+/-- The producer's joiner while `main` is there: `main` from its join call on. -/
+def joiner : Ph → Option ThreadId
+  | .joins => some 0
+  | _ => Option.none
+
 /-- `main`'s places. -/
 def isMain : Ph → Bool
   | .pre | .run | .ev | .joins => true
@@ -187,7 +192,9 @@ spawned and did not join yet. Each record lists its thread's `threadlocal` insta
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true, tls := Lo.tls } ∧
   ((m.threads.size = 1 ∧ Y 0 = { ph := .pre } ∧ ∀ u, 1 ≤ u → Y u = {}) ∨
-   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false, tls := (Y 1).tls } ∧
+   (m.threads.size = 2 ∧
+    m.threads[1]? =
+      some { spawner := 0, joined := false, joiner := (Y 0).ph.joiner, tls := (Y 1).tls } ∧
     (Y 0).ph.isMain ∧ (Y 0).ph ≠ .pre ∧ (Y 1).ph.isProd ∧ ∀ u, 2 ≤ u → Y u = {}))
 
 /-- The rest of the invariant (module doc). -/
@@ -249,7 +256,7 @@ def proto (prodOf : Tgt → Option Ptr) : Proto Tgt Gh where
 
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 7 ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok 7 ∧ allConsumed m
 
 variable {Lo}
 
@@ -573,7 +580,7 @@ theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Lo Y m)
   obtain ⟨h0, ⟨hsz, hy0, hyu⟩ | ⟨hsz, h1, hm, hnp, hp, hyu⟩⟩ := h
   · exact ⟨by rw [hth]; exact h0, .inl ⟨by rw [hth]; exact hsz, by rw [hfr 0 (.inr hy0)]; exact hy0,
       fun u hu => by rw [hfr u (.inl (hyu u hu))]; exact hyu u hu⟩⟩
-  · exact ⟨by rw [hth]; exact h0, .inr ⟨by rw [hth]; exact hsz, by rw [hth, htl]; exact h1,
+  · exact ⟨by rw [hth]; exact h0, .inr ⟨by rw [hth]; exact hsz, by rw [hth, hph, htl]; exact h1,
       by rw [hph]; exact hm, by rw [hph]; exact hnp, by rw [hph]; exact hp,
       fun u hu => by rw [hfr u (.inl (hyu u hu))]; exact hyu u hu⟩⟩
 

@@ -30,19 +30,25 @@ private def payload : Except Zig.ErrName (BitVec 32) → String
   | .error e => "{\"err\":\"" ++ e ++ "\"}"
   | .ok v => toString v.toNat
 
+/-- The environment of a differential run (`scripts/diff.sh`): any `Io`, and every thread
+assignment succeeds. `scripts/theorem-inventory.py` (`RUN_HYPOTHESIS`) relies on it. -/
+def diffEnv : Zig.Env := ⟨.any, .available⟩
+
 /-- Shared by observed-result matching, replay and enumeration. -/
-def runWith {Tgt α : Type} [ReturnedError α] (fuel : Nat)
+def runWith {Tgt α : Type} [ReturnedError α] (env : Zig.Env) (fuel : Nat)
     (dispatch : Tgt → Zig.ConcM Tgt Unit) (m0 : Zig.Mem)
     (main : Zig.ConcM Tgt α) (render : α → String) : Runner := fun o =>
-  let (r, opts) := Zig.Sched.runTrace ⟨.any, .available⟩ dispatch fuel o main m0
+  let (r, opts) := Zig.Sched.runTrace env dispatch fuel o main m0
   let out : Observation := match r with
     | none => DiffOutcome.noResult
     | some (.error e) => DiffOutcome.failure e
     | some (.ok (v, _)) => { line := "{\"ok\":" ++ render v ++ "}", kind := DiffOutcome.valueKind v }
   (out, opts)
 
-/-- The same generated programs and dispatchers used by the differential runner. -/
-def runner (ex name : String) (input : Json) (fuel : Nat) : IO Runner := do
+/-- The same generated programs and dispatchers used by the differential runner, in the
+environment `env`. -/
+def runner (ex name : String) (input : Json) (fuel : Nat) (env : Zig.Env) :
+    IO Runner := do
   match ex with
   | "threads" =>
     let n := if name == "claimOnce" then 0 else if name == "parallelCounter" then 1 else 2
@@ -54,7 +60,7 @@ def runner (ex name : String) (input : Json) (fuel : Nat) : IO Runner := do
       | "xchgRace" => pure (Threads.xchgRace (← arg32 a 0) (← arg32 a 1))
       | "claimOnce" => pure Threads.claimOnce
       | _ => throw (IO.userError s!"unknown concurrent function {ex}.{name}")
-    pure (runWith fuel Threads.dispatch (Threads.mem0 .fresh) main payload)
+    pure (runWith env fuel Threads.dispatch (Threads.mem0 .fresh) main payload)
   | "atomics" =>
     let _ ← args input 0
     let main ← match name with
@@ -64,7 +70,7 @@ def runner (ex name : String) (input : Json) (fuel : Nat) : IO Runner := do
       | "twoPlusTwoW" => pure Atomics.twoPlusTwoW
       | "stackPush" => pure Atomics.stackPush
       | _ => throw (IO.userError s!"unknown concurrent function {ex}.{name}")
-    pure (runWith fuel Atomics.dispatch (Atomics.mem0 .fresh) main payload)
+    pure (runWith env fuel Atomics.dispatch (Atomics.mem0 .fresh) main payload)
   | "sync" =>
     let _ ← args input 0
     let main ← match name with
@@ -76,7 +82,7 @@ def runner (ex name : String) (input : Json) (fuel : Nat) : IO Runner := do
       | "rwLockRead" => pure (Sync.rwLockRead {})
       | "rwLockSnapshotPair" => pure (Sync.rwLockSnapshotPair {})
       | _ => throw (IO.userError s!"unknown concurrent function {ex}.{name}")
-    pure (runWith fuel Sync.dispatch (Sync.mem0 .fresh) main payload)
+    pure (runWith env fuel Sync.dispatch (Sync.mem0 .fresh) main payload)
   | "threadsync" =>
     let _ ← args input 0
     -- `Thread.Futex.Deadline` reaches the translated `std.time.Timer` (OSK-01): the runs use the
@@ -88,13 +94,13 @@ def runner (ex name : String) (input : Json) (fuel : Nat) : IO Runner := do
       | "handoffAll" => pure Threadsync.handoffAll
       | "waitGroup" => pure Threadsync.waitGroup
       | _ => throw (IO.userError s!"unknown concurrent function {ex}.{name}")
-    pure (runWith fuel Threadsync.dispatch (Threadsync.mem0 .fresh) main payload)
+    pure (runWith env fuel Threadsync.dispatch (Threadsync.mem0 .fresh) main payload)
   | "iogroup" =>
     let _ ← args input 0
     let main ← match name with
       | "groupCounter" => pure (Iogroup.groupCounter {})
       | "groupConcurrent" => pure (Iogroup.groupConcurrent {})
       | _ => throw (IO.userError s!"unknown concurrent function {ex}.{name}")
-    pure (runWith fuel Iogroup.dispatch (Iogroup.mem0 .fresh) main payload)
+    pure (runWith env fuel Iogroup.dispatch (Iogroup.mem0 .fresh) main payload)
   | _ => throw (IO.userError s!"unknown concurrent example {ex}")
 end DiffConcurrent

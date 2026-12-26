@@ -22,7 +22,7 @@ def poll : (n : Nat) → Mem → CoN Unit (Unit × Mem) n
     match ((atomicLoadAt (n := 32) c .acquire 4 w).run m').run with
     | none => .leaf none
     | some (.error e) => .leaf (some (.error e))
-    | some (.ok (v, m'')) => if v = 1 then ConcM.sync (.join 1) n m'' else poll n m''
+    | some (.ok (v, m'')) => if v = 1 then ConcM.join 1 n m'' else poll n m''
 
 /-- Spawn the thread that stores, then poll. -/
 def main : (n : Nat) → Mem → CoN Unit (Unit × Mem) n
@@ -44,12 +44,10 @@ deriving instance DecidableEq for ALoc
 
 /-- The load that returns the older message. -/
 def ld : MemM (BitVec 32) := atomicLoadAt 1 .acquire 4 w
-/-- After the spawned thread's store. -/
+/-- After the spawned thread's store, its last step (`P1`: after the spawn). -/
 def MS : Mem := after (atomicStoreAt 0 .release 4 w (1 : BitVec 32)) (cur P1 1)
-/-- After the spawned thread's store and end (`P1`: after the spawn). -/
-def M2 : Mem := after (Thread.checkJoinedByChild 1) MS
 /-- After the first load. -/
-def B : Mem := after ld (cur M2 0)
+def B : Mem := after ld (cur MS 0)
 
 /-- `B` after more loads: only `main`'s clock and the race record change. -/
 def St (n : Nat) (fp : Array FootprintEntry) : Mem := { B with clocks := #[#[n], #[1, 1]], footprint := fp }
@@ -196,7 +194,7 @@ def cont (d : Nat) (c : Nat) (m' : Mem) : CoN Unit (Unit × Mem) d :=
   match ((atomicLoadAt (n := 32) c .acquire 4 w).run m').run with
   | none => .leaf none
   | some (.error e) => .leaf (some (.error e))
-  | some (.ok (v, m'')) => if v = 1 then ConcM.sync (.join 1) d m'' else poll d m''
+  | some (.ok (v, m'')) => if v = 1 then ConcM.join 1 d m'' else poll d m''
 
 /-- `main` polls, the spawned thread has ended. -/
 def staleAt (d n : Nat) (fp : Array FootprintEntry) (st : Nat) (tr : Array Nat) : State Unit Unit :=
@@ -257,11 +255,9 @@ theorem f_fork : (Thread.fork.run { m0 with current := 0 }).run = some (.ok (1, 
 theorem f_count : storeCount 32 .release 4 w (cur P1 1) = 1 := by decide +kernel
 theorem f_store : ((atomicStoreAt 0 .release 4 w (1 : BitVec 32)).run (cur P1 1)).run =
     some (.ok ((), MS)) := run_unit (by decide +kernel)
-theorem f_end : ((Thread.checkJoinedByChild 1).run MS).run = some (.ok ((), M2)) :=
-  run_unit (by decide +kernel)
-theorem f_load : loadCount 32 .acquire 4 w (cur M2 0) = 2 := by decide +kernel
-theorem f_old : (ld.run (cur M2 0)).run = some (.ok (0, B)) := by
-  obtain ⟨a, ha, he⟩ := run_after (x := ld) (m := cur M2 0) (f := fun a => a == 0) (by decide +kernel)
+theorem f_load : loadCount 32 .acquire 4 w (cur MS 0) = 2 := by decide +kernel
+theorem f_old : (ld.run (cur MS 0)).run = some (.ok (0, B)) := by
+  obtain ⟨a, ha, he⟩ := run_after (x := ld) (m := cur MS 0) (f := fun a => a == 0) (by decide +kernel)
   rw [ha, eq_of_beq he]; rfl
 
 /-- The state before turn `j < 4`. -/
@@ -277,7 +273,7 @@ def s2 (n : Nat) (st : Nat) (tr : Array Nat) : State Unit Unit :=
       .leaf ((atomicStoreAt c .release 4 w (1 : BitVec 32)).run m').run⟩],
     mem := cur P1 1, step := st, trace := tr }
 def s3 (n : Nat) (st : Nat) (tr : Array Nat) : State Unit Unit :=
-  { main := .paused ⟨n, .pick (loadCount 32 .acquire 4 w), cont n⟩, kids := #[.done], mem := M2,
+  { main := .paused ⟨n, .pick (loadCount 32 .acquire 4 w), cont n⟩, kids := #[.done], mem := MS,
     step := st, trace := tr }
 
 theorem start_eq (n : Nat) : start main m0 (n + 1) = some (s0 n) := rfl
@@ -292,15 +288,14 @@ theorem n1 (g n st tr) : ∃ st' tr', next env dispatch ones g (s1 n st tr) = .i
 theorem n2 (g n st tr) : ∃ st' tr', next env dispatch ones g (s2 n st tr) = .inl (1, s3 n st' tr') := by
   have h1 := f_count
   have h2 := f_store
-  have h3 := f_end
   simp at h1 h2
-  simp [next, nextWith, s2, s3, State.ready, State.choose, canGo, turnTrace, settle, ones, h1, h2, h3]
+  simp [next, nextWith, s2, s3, State.ready, State.choose, canGo, turnTrace, settle, ones, h1, h2]
 
 theorem B_St : B = St 2 B.footprint := by
   unfold St; rw [← B_clocks]
 
-theorem cont_first (n : Nat) : cont n 1 (cur M2 0) = poll n (St 2 B.footprint) := by
-  have h : ((atomicLoadAt (n := 32) 1 .acquire 4 w).run (cur M2 0)).run = _ := f_old
+theorem cont_first (n : Nat) : cont n 1 (cur MS 0) = poll n (St 2 B.footprint) := by
+  have h : ((atomicLoadAt (n := 32) 1 .acquire 4 w).run (cur MS 0)).run = _ := f_old
   unfold cont
   rw [h, ← B_St]
   simp
@@ -329,63 +324,36 @@ theorem stale_never (F : Nat) : (run env dispatch F ones main m0).run = none := 
     obtain ⟨_, _, h⟩ := n3 (n + 1) (n + 2) _ _; rw [h]
     exact go_stale _ _ _ _ _ _ B_atomic
 
-theorem stateAt_stale : ∀ j g d n fp st tr f s, Atomic fp →
-    stateAt env dispatch ones g (staleAt d n fp st tr) j = some (f, s) →
-    ∃ d n fp st tr, s = staleAt d n fp st tr := by
-  intro j
-  induction j with
-  | zero =>
-    intro g d n fp st tr f s _ h
-    simp only [stateAt, Option.some.injEq, Prod.mk.injEq] at h
-    exact ⟨_, _, _, _, _, h.2.symm⟩
-  | succ j ih =>
-    intro g d n fp st tr f s hfp h
-    cases g with
-    | zero => simp [stateAt] at h
-    | succ g =>
-      simp only [stateAt] at h
-      cases d with
-      | zero => obtain ⟨t, hn⟩ := next_stale0 g n hfp st tr; rw [hn] at h; cases h
-      | succ d => rw [next_stale g d n hfp] at h; exact ih _ _ _ _ _ _ _ _ (St_atomic n hfp) h
-
 theorem stateAt_inl {fuel j : Nat} {t : ThreadId} {s s' : State Unit Unit}
     (h : next env dispatch ones fuel s = .inl (t, s')) :
     stateAt env dispatch ones (fuel + 1) s (j + 1) = stateAt env dispatch ones fuel s' j := by
   simp only [stateAt, h]
 
-/-- From turn `4` on the run is in the loop. -/
-theorem turnState_stale {F j : Nat} {s : State Unit Unit}
-    (h : turnState env dispatch ones main m0 F (j + 4) = some s) :
-    ∃ d n fp st tr, s = staleAt d n fp st tr := by
-  have hlt := turnState_lt h
-  obtain ⟨n, rfl⟩ : ∃ n, F = n + 5 := ⟨F - 5, by omega⟩
-  unfold turnState at h
-  rw [start_eq] at h
-  simp only [Option.bind_some] at h
-  split at h
-  · rename_i f s' heq
-    cases h
-    obtain ⟨_, _, h⟩ := n0 (n + 3)
-    replace heq := (stateAt_inl h).symm.trans heq
-    obtain ⟨_, _, h⟩ := n1 (n + 3) (n + 3) _ _
-    replace heq := (stateAt_inl h).symm.trans heq
-    obtain ⟨_, _, h⟩ := n2 (n + 2) (n + 3) _ _
-    replace heq := (stateAt_inl h).symm.trans heq
-    obtain ⟨_, _, h⟩ := n3 (n + 1) (n + 2) _ _
-    replace heq := (stateAt_inl h).symm.trans heq
-    exact stateAt_stale j _ _ _ B.footprint _ _ _ _ B_atomic heq
-  · cases h
+/-- Turn `4` starts the loop. -/
+theorem turnState_stale (n : Nat) : ∃ st tr, turnState env dispatch ones main m0 (n + 5) 4 =
+    some (staleAt (n + 2) 2 B.footprint st tr) := by
+  obtain ⟨_, _, h0⟩ := n0 (n + 3)
+  obtain ⟨_, _, h1⟩ := n1 (n + 3) (n + 3) _ _
+  obtain ⟨_, _, h2⟩ := n2 (n + 2) (n + 3) _ _
+  obtain ⟨_, _, h3⟩ := n3 (n + 1) (n + 2) _ _
+  unfold turnState
+  rw [start_eq, Option.bind_some, stateAt_inl h0, stateAt_inl h1, stateAt_inl h2, stateAt_inl h3]
+  exact ⟨_, _, rfl⟩
 
 /-- **The oracle is weakly fair**: from turn `4` on `main` is the only thread that is ready. -/
 theorem stale_weakFair : WeakFair env dispatch main m0 ones := by
-  intro t i
-  refine ⟨i + 4, fun F h => ?_⟩
-  obtain ⟨s, hs, ht⟩ := h (i + 4) (by omega) (Nat.le_refl _)
-  refine ⟨i + 4, by omega, Nat.le_refl _, s, hs, ?_⟩
-  obtain ⟨d, n, fp, st, tr, rfl⟩ := turnState_stale hs
-  rw [staleAt_ready] at ht
-  obtain rfl : t = 0 := by simpa using ht
-  simp [State.pick, staleAt_ready, Nat.mod_one]
+  refine weakFair_of_inv (t := 0) (j := 4) (B := 5)
+    (I := fun s => ∃ d n fp st tr, Atomic fp ∧ s = staleAt d n fp st tr) (fun F hF => ?_) ?_ ?_
+  · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hF
+    obtain ⟨_, _, h⟩ := turnState_stale n
+    exact ⟨_, h, _, _, _, _, _, B_atomic, rfl⟩
+  · rintro g _ t s' ⟨d, n, fp, st, tr, hfp, rfl⟩ h
+    cases d with
+    | zero => obtain ⟨_, hn⟩ := next_stale0 g n hfp st tr; rw [hn] at h; cases h
+    | succ d => rw [next_stale g d n hfp] at h; cases h; exact ⟨_, _, _, _, _, St_atomic n hfp, rfl⟩
+  · rintro _ ⟨d, n, fp, st, tr, -, rfl⟩ u hu
+    rw [staleAt_ready] at hu
+    simpa using hu
 
 /-- The program can return: with the same first choices, and loads that then read the newest
 message, it does. -/

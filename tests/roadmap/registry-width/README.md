@@ -22,6 +22,7 @@ What must fail:
 * `mutations.py`: a binding at the 64-bit width in a wasm32 translation, a model that writes one byte
   less than its contract says, and a caller that passes the length of the whole buffer.
 
-No premise covers a function that a WASM host supplies at instantiation: `fill_bytes` is a symbol
-that the linker resolves. The AIR is made by `python3 -B scripts/fixture-exports.py export
+`fill_bytes` is a symbol that the linker resolves, not a function that a WASM host supplies at
+instantiation. Premise ENV-04 covers two of those, by name
+([host-imports](../host-imports/README.md)); every other one is rejected. The AIR is made by `python3 -B scripts/fixture-exports.py export
 registry-width`.

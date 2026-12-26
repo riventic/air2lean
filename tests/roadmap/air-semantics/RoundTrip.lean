@@ -1,7 +1,10 @@
 import Air2Lean.Main
 import Air2Lean.Certificate
+import Proofs.Atomics.AirCert
 import Proofs.Basic.AirCert
 import Proofs.Errors.AirCert
+import Proofs.Floatconv.AirCert
+import Proofs.Floats.AirCert
 import Proofs.Iogroup.AirCert
 import Proofs.Options.AirCert
 import Proofs.Pointers.AirCert
@@ -43,10 +46,14 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
       throw (IO.userError s!"{name}: certified name is absent from its original program")
   IO.println s!"{dir}: {program.funcs.size} original AIR terms and {table.length} certified names bound"
 
+#eval checkTable "tests/golden/atomics/air" Atomics.AirCert.table Atomics.AirCert.program
+#eval checkTable "tests/golden/atomics/air" Atomics.AirCert.concTable Atomics.AirCert.program
 #eval checkTable "tests/golden/basic/air" Basic.AirCert.table Basic.AirCert.program
 #eval checkTable "tests/golden/basic/air" Basic.AirCert.views Basic.AirCert.program
 #eval checkTable "tests/golden/errors/air" Errors.AirCert.table Errors.AirCert.program
 #eval checkTable "tests/golden/errors/air" Errors.AirCert.views Errors.AirCert.program
+#eval checkTable "tests/golden/floatconv/air" Floatconv.AirCert.table Floatconv.AirCert.program
+#eval checkTable "tests/golden/floats/air" Floats.AirCert.table Floats.AirCert.program
 #eval checkTable "tests/golden/iogroup/air" Iogroup.AirCert.table Iogroup.AirCert.program
 #eval checkTable "tests/golden/options/air" Options.AirCert.views Options.AirCert.program
 #eval checkTable "tests/golden/pointers/air" Pointers.AirCert.table Pointers.AirCert.program
@@ -54,4 +61,5 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
 #eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.table Slices.AirCert.program
 #eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.views Slices.AirCert.program
 #eval checkTable "tests/golden/threads/air" Threads.AirCert.table Threads.AirCert.program
+#eval checkTable "tests/golden/threads/air" Threads.AirCert.concTable Threads.AirCert.program
 #eval checkTable "tests/golden/vectors/air" Vectors.AirCert.table Vectors.AirCert.program
