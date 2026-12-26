@@ -812,6 +812,7 @@ def asmIsaTableJson : Lean.Json :=
     ("format", Lean.toJson (1 : Nat)),
     ("model", .str "ZigLean/Isa/X86.lean"),
     ("instructions", Lean.toJson asmIsaStems),
+    ("vector_instructions", Lean.toJson x86VecMnemonics),
     ("string_model", .str "ZigLean/Isa/X86String.lean"),
     ("string_instructions", Lean.toJson asmIsaStrMnemonics),
     ("aarch64_model", .str "ZigLean/Isa/A64.lean"),
@@ -839,7 +840,7 @@ def asmBackendProbesJson (forms : List Zig.Isa.X86.Instr) : Lean.Json :=
     | .reg name => Lean.Json.mkObj [("reg", .str name)]
     | .vreg k bits => Lean.Json.mkObj [("vreg", Lean.toJson k), ("bits", Lean.toJson bits)]
     | .mem k => Lean.Json.mkObj [("mem", Lean.toJson k)]
-    | .imm v => Lean.Json.mkObj [("imm", Lean.toJson v)]
+    | .imm v bits => Lean.Json.mkObj [("imm", Lean.toJson v), ("bits", Lean.toJson bits)]
   let inst : String × Except String AsmIsaInstance → Lean.Json
     | (form, .error e) => Lean.Json.mkObj [("form", .str form), ("error", .str e)]
     | (form, .ok i) => Lean.Json.mkObj [("form", .str form),
@@ -865,7 +866,7 @@ def asmBackendProbesJson (forms : List Zig.Isa.X86.Instr) : Lean.Json :=
 -- into module initialization. Only the probe command needs this work.
 set_option compiler.extract_closed false in
 @[noinline] private def printAsmBackendProbes : IO Unit :=
-  IO.println (asmBackendProbesJson asmIsaForms).compress
+  IO.println (asmBackendProbesJson (asmIsaForms ++ asmIsaVecForms)).compress
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--print-asm-isa-table"] then

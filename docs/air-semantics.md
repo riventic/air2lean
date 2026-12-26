@@ -219,8 +219,8 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
 
 * a **register local**: every use of the `alloc` is the pointer of a `load`, `store` or `ret_load`,
   debug information, or a `struct_field_ptr` to a field of a struct that is not `packed`, or of a tuple,
-  whose type claims no stricter alignment than the field's offset gives (`Sem.alignedAt`: an access through
-  another could be illegal, which a cell would not show) and
+  between plain or nullable pointer types, whose alignment is at most the base pointer's and divides the
+  field's offset (`Sem.alignedAt`: an access through another could be illegal, which a cell would not show), and
   whose own uses are again only these (`regUse` lists the operations whose operands may be checked and
   `cellStep` the field pointers; any other operation counts as taking the address). An operand names the
   `alloc` if it is a reference to it or a constant with one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
@@ -228,7 +228,10 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
   undefined): a `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store`
   writes it. Through a field pointer they read and write that field of the cell's value
   (`Sem.cellRead`, `Sem.cellWrite`): the first store to a field of an undefined struct leaves the other
-  fields undefined (`Value.undef`), and a `load` that reads one of them is `.unspecified`. These are
+  fields undefined (`Value.undef`), and a `load` that reads one of them is `.unspecified`. A part
+  without bits (`void`, `u0`, a struct of these) is never undefined: Sema emits no store to it, and a `load`
+  gives the one value of its type (`Value.withUnits`; stuck for a `packed` struct or a union without bits). A `store` does not compare the type of its value with
+  the field's, and the `load` compares only the shape (`valOk`): only ill-typed AIR has another one. These are
   Clight's non-addressable temporaries;
 * a **read-only copy** of an instruction's value (`Sem.copyAlloc`; Sema's lowering of `&v` for a
   constant value `v`): the whole body has one `store` to the `alloc`, of an instruction's value;

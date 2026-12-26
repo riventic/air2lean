@@ -139,7 +139,7 @@ MUTANTS = {
         FLOATS, 'fs', ('SourceTests.test_compiler_rt_label_needs_compiler_rt_translation',)),
     # F02: premise MTH-08 needs a translation that records --assume-platform-libm.
     'platform-libm-premise-unadmitted': (
-        'scripts/premises.py', '        if premise in via and (gate or', '        if False and (gate or',
+        'scripts/premises.py', '        if premise in via and (gates or', '        if False and (gates or',
         PREMISES, 'premises', ('FixtureTests.test_admission_only_premise',)),
     # F02: the native rows must reject a result two floats away from the exact value.
     'libm-native-bound-widened': (
