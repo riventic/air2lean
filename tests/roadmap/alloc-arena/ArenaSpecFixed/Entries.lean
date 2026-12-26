@@ -4,11 +4,11 @@ import AllocArena.Code
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpecFixed`: the walks of `free`, `resize` and `remap`
+# `ArenaSpecFixed`: the creation and the walks of `free`, `resize` and `remap`
 
 The patched arena's entries, in their own module so that they build in parallel with `reset`'s
 walks. `free` and `resize` are this translation's own blocks (the bounds check: the walks are
-`ArenaSpec/Entries.lean`'s, with their own heartbeat budgets); `remap`'s block is generated
+`ArenaSpec/Entries.lean`'s, with their own heartbeat budgets); the blocks of `creation` and `remap` are generated
 (`scripts/gen-integrity.py write-instances`).
 -/
 

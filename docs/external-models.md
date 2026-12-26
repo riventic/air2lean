@@ -307,7 +307,9 @@ covers that state. A function that calls a model is a concurrent function where 
 reaches it. In a sequential program the call is a plain step. The generated binding first
 claims the whole block of each footprint parameter (`Zig.External.claim`, a recorded read or write
 access): a conflicting access of another thread without synchronization is then a race,
-`.illegal`, before or after the call, even if the model records no access itself.
+`.illegal`, before or after the call, even if the model records no access itself. A claim of a dead
+block or of another thread's `errno` cell is `.illegal` too (`Block.Open`,
+`tests/roadmap/models/Claim.lean`).
 `tests/roadmap/callbacks/air-async` (`async_cb.zig`: a thread and the caller each call the
 callback on their own context) translates on all four versions; `AsyncProofs.lean` proves
 `worker_spec` (in any thread, from whatever memory the other threads left at the stop, a call keeps
