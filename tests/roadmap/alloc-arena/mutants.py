@@ -4,7 +4,8 @@ invariants, each of which the named proof module must reject.
 
     python3 -B tests/roadmap/alloc-arena/mutants.py [--group GROUP]... [--only NAME]... [--jobs N] [--list]
 
-The table's form and the runner: scripts/fixture_mutants.py. Each group is a CI step of its own.
+The table's form and the runner: scripts/fixture_mutants.py. Each group is a CI step of its own. The seven
+mutants that ArenaSpecFixed.Alloc must reject cost by far the most: two at most in one group.
 """
 from pathlib import Path
 import sys
@@ -21,7 +22,7 @@ MUTANTS = {
     # out the same bytes twice: the third allocation gets the second one's bytes (331, not 321). Only the Linux
     # module is mutated: the guard that sees the overlap is a Linux one. A `#guard` fails in Eval itself.
     'alloc-arena': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(LINUX, 'heap_ArenaAllocator_alloc.loop21', 'Zig.AtomicOrder.acquire 8 i42 i41', 'Zig.AtomicOrder.acquire 8 i42 0')],
         'fails': 'AllocArena.Eval',
         'expect': ['did not evaluate to', 'arena_three'],
@@ -32,7 +33,7 @@ MUTANTS = {
     # capacity (`reset_retain_capacity_spec`): the walk of the first list must fail. Its residual: the node given
     # back holds no capacity, `24` bytes, where `ok` asks for the list's share.
     'arena-retain-node-dropped': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(LINUX, 'heap_ArenaAllocator_reset.loop66', 'pure (i113 == (24 : BitVec 64))', 'pure true')],
         'fails': 'ArenaSpec.Loop66C0',
         'expect': ['= true → 24 = 24 + '],
@@ -42,25 +43,25 @@ MUTANTS = {
     # A node's size may be odd (its lowest bit is the `resizing` flag): `retain_capacity` keeps a capacity rounded
     # down to even, not the whole one.
     'arena-inv-sizes-odd': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(INV, None, 'unit := 2', 'unit := 1')],
         'fails': 'AllocArena.Code',
     },
     # A node is aligned to 4 only: the child gets it back with alignment 8 (`free_node`).
     'arena-inv-node-align': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(INV, None, 'lg := 3', 'lg := 2')],
         'fails': 'AllocArena.Walk',
     },
     # The node's index word is taken for its size: the walks free a wrong length (`loop19`, `loop78`).
     'arena-inv-words-swapped': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(INV, None, 'wpts N (BitVec.ofNat 64 sz) ⋆ wpts (N.add 8) i', 'wpts N i ⋆ wpts (N.add 8) (BitVec.ofNat 64 sz)')],
         'fails': 'ArenaSpec.Walk',
     },
     # The list heads are exchanged: `free` compares with the free list's head.
     'arena-inv-lists-swapped': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(INV, None, 'aptsE (ctx.add 16) u ⋆ aptsE (ctx.add 24) f', 'aptsE (ctx.add 24) u ⋆ aptsE (ctx.add 16) f')],
         'fails': 'ArenaSpec.Entries',
     },
@@ -107,20 +108,20 @@ MUTANTS = {
     # The search keeps the old predecessor with a new best fit, so the caller would unlink the wrong node (the
     # translation: the generated step relation does not hold).
     'arena-search-prev-stale': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(FIXED, None, 'let i422 ← pure ((← get).it_prev)', 'let i422 ← pure ((← get).best_fit_prev)')],
         'fails': 'ArenaSpecFixed.AllocFree',
     },
     # The step relation does not say which predecessor is kept.
     'arena-search-prev-unstated': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(SEARCH, None, "(s.best_fit_prev = s'.it_prev ∧", '(True ∧')],
         'fails': 'ArenaSpecFixed.AllocFree',
     },
     # The exit post does not say that a list with a node has a best fit. The generator states no more than this
     # without the condition `Fits`: a request that wraps around leaves every node unchosen.
     'arena-search-chosen-unstated': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(SEARCH, None, '(r.2.best_fit = none → xs.length = 0)', 'True', 2)],
         'fails': 'ArenaSpecFixed.AllocFree',
     },
@@ -134,7 +135,7 @@ MUTANTS = {
     },
     # The loop may start with a new node that no part of the state owns.
     'arena-retry-node-unknown': {
-        'group': 'alloc-4',
+        'group': 'rest',
         'edits': [(SEARCH, None, 's.cur_new_node = none', 'True')],
         'fails': 'ArenaSpecFixed.Alloc',
     },
@@ -142,25 +143,25 @@ MUTANTS = {
     # ArenaSpec/WalkInv.lean). Their contracts must fail for a wrong walk and for a wrong generated invariant.
     # `deinit` stays at the node that it gave back (the translation).
     'arena-walk-cursor-stays': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(LINUX, 'heap_ArenaAllocator_deinit.loop19', 'it := i26', 'it := i21')],
         'fails': 'ArenaSpec.Walk',
     },
     # `reset` gives the last node back too (the translation).
     'arena-walk-last-given-back': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(LINUX, 'heap_ArenaAllocator_reset.loop78', 'Zig.callRC (Zig.optPtrIsNull i88)', 'pure false')],
         'fails': 'ArenaSpec.Walk',
     },
     # The exit post does not say that the node kept is the list's last.
     'arena-walk-kept-unstated': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(WALK, 'heap_ArenaAllocator_reset.loop78.post', '[z] <:+ xs', 'True')],
         'fails': 'ArenaSpec.Walk',
     },
     # The invariant does not say that only an empty list ends without a node.
     'arena-walk-empty-unstated': {
-        'group': 'walks',
+        'group': 'rest',
         'edits': [(WALK, 'heap_ArenaAllocator_reset.loop78.inv', '(s.it = none → s0.it = none)', 'True')],
         'fails': 'ArenaSpec.Walk',
     },

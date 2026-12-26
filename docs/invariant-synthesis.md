@@ -479,7 +479,7 @@ Measured as in the table above. "Hand-written" means lines in files that are nei
 * **Upstream robustness**: retranslating the arena or the FBA for another Zig version, or a
   fixture with permuted struct fields, needs a regeneration and no hand edit to build.
 * **Mutants fail closed**: seeded bugs in the translated FBA and arena entries (in the style of
-  `tests/roadmap/alloc-arena/mutant.sh`: an `alloc` that reserves nothing, a `free` that moves
+  `tests/roadmap/alloc-arena/mutants.py`: an `alloc` that reserves nothing, a `free` that moves
   `end_index` back for a slice that is not the last one) get no invariant that checks. The generator reports residual goals and the
   build fails.
 * **Determinism**: `scripts/regen.sh` twice gives byte-identical `Inv.lean` files, with the
