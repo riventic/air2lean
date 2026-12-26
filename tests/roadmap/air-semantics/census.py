@@ -68,6 +68,7 @@ TABLES = ('semantics', 'certificates', 'trusted-canon', 'rejected')
 # Every AIR file is below one of these (test_census.py): the CI part of the check gets no others.
 ROOTS = ('assurance', 'case-studies', 'tests')
 FIXTURE = 'tests/roadmap/'
+FILL = ROOT / 'tests/roadmap/models/fill_registry.py'
 PLAIN = ()
 UNQUALIFIED = ('--allow-unqualified-build-mode',)
 WEAK = ('--assume-weak-exports',)
@@ -78,7 +79,7 @@ ALLOCATOR = ('--model-registry', 'tests/roadmap/interfaces/registry-alloc.json')
 TSC = ('--device-contract', 'tests/roadmap/volatile-effects/tsc.json')
 # The exports without a gen-integrity case of any version: (directory pattern below tests/roadmap,
 # option sets), as the fixture's own check has them. The first row that matches is the export's.
-# `@SCRIPT` as a registry is the translator's registry template filled by SCRIPT.
+# `@BINDINGS` as a registry is the translator's registry template filled by FILL from BINDINGS.
 OPTIONS = [
     ('aggregate-casts/air-fast/*', [UNQUALIFIED]),
     ('build-modes/*', [UNQUALIFIED]),
@@ -86,7 +87,7 @@ OPTIONS = [
     ('extern-abi/air-*', [WEAK]),
     ('extern-calls/air/*-weak', [WEAK]),
     ('global-init/air-threaded/*', [TRANSLATED_IO]),
-    ('host-imports/air/*/wasm32', [('--model-registry', '@tests/roadmap/host-imports/fill_registry.py')]),
+    ('host-imports/air/*/wasm32', [('--model-registry', '@tests/roadmap/host-imports/bindings.json')]),
     ('interfaces/air/*/nansent', [PLAIN]),
     ('io-clock/air-*', [(*IO_OPEN, *TRANSLATED_IO)]),
     ('io-open/air-resolution*', [TRANSLATED_IO, (*IO_OPEN, *TRANSLATED_IO)]),
@@ -94,8 +95,8 @@ OPTIONS = [
     ('mul-add-lowering/*', [('--float-semantics', 'ieee'), ('--float-semantics', 'compiler-rt')]),
     ('pointer-atomics/mutants/*', [ALLOCATOR]),
     ('pointer-width/air/*/pointer_width/wasm32-atomics', [ALLOCATOR]),
-    ('registry-width/air/*/wasm32', [('--model-registry', '@tests/roadmap/registry-width/fill_registry.py')]),
-    ('registry-width/air/*/x86_64', [('--model-registry', '@tests/roadmap/registry-width/fill_registry.py')]),
+    ('registry-width/air/*/wasm32', [('--model-registry', '@tests/roadmap/registry-width/bindings.json')]),
+    ('registry-width/air/*/x86_64', [('--model-registry', '@tests/roadmap/registry-width/bindings.json')]),
     ('union-bases/air-reject/*', [UNQUALIFIED]),
     ('vector-layouts/air-reads/*', [PLAIN]),
     ('vector-layouts/air-*', [UNQUALIFIED]),
@@ -346,7 +347,7 @@ class Census:
                               timeout=600)
 
     def registry(self, air, args, work):
-        """`args` with a `@SCRIPT` registry made from the translator's template."""
+        """`args` with a `@BINDINGS` registry made from the translator's template."""
         out = list(args)
         for k, arg in enumerate(args):
             if arg.startswith('@'):
@@ -355,7 +356,8 @@ class Census:
                 made = self.run(air, '-o', template, '--namespace', 'Census', *rest, '--model-registry-template')
                 if made.returncode:
                     raise Error(f'{air}: no registry template: {made.stderr.strip()[:300]}')
-                subprocess.run([sys.executable, '-B', str(ROOT / arg[1:]), str(template), out[k]], check=True)
+                subprocess.run([sys.executable, '-B', str(FILL), str(ROOT / arg[1:]), str(template), out[k]],
+                               check=True)
         return out
 
     def accepted(self, air, args, work):
