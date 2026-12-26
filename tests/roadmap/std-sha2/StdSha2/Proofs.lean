@@ -128,7 +128,7 @@ theorem _root_.StdSha2.round256_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     rw [state_zero]
   rw [compress_eq (n := 64) rfl rfl, e]
   unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round
-  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part253_spec _ _ _ _ _ _ _), bytes_word, schedule_done (N := 64) (P := sha256)
+  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part253_spec _ _ _ _ _ _ _), bytes_word, schedule_done (N := 64) (b := 16) (P := sha256)
     (fun u hu _ => block_word 4 bs (by omega) u hu) (next_word (P := sha256) (r₃ := 3#5) (q₃ := 10#5) rfl rfl), FTotalTriple.store_value]
 
 end Sha256
@@ -256,7 +256,7 @@ theorem _root_.StdSha2.round512_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     rw [state_zero]
   rw [compress_eq (n := 80) rfl rfl, e]
   unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round
-  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part260_spec _ _ _ _ _ _ _), bytes_word, schedule_done (N := 80) (P := sha512)
+  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part260_spec _ _ _ _ _ _ _), bytes_word, schedule_done (N := 80) (b := 8) (P := sha512)
     (fun u hu _ => block_word 8 bs (by omega) u hu) (next_word (P := sha512) (r₃ := 7#6) (q₃ := 6#6) rfl rfl), FTotalTriple.store_value]
 
 end Sha512

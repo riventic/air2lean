@@ -298,12 +298,13 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
         let v ← value t.base (fun k => return .app f k) 64 t.val
         typedText (← mkLambdaFVars #[u, f] v)
       hidden := s!"{hidden}FAssn.ex fun w{j} : Array Byte =>\n  "
-      binders := s!"{binders}(A{j} S{j} : Nat) (K{j} : BlockKind) (a{j} : Nat) (h{j} : Array Byte) "
-      args := s!"{args}A{j} S{j} K{j} a{j} h{j} "
-      facts := facts ++ #[s!"{al} ∣ a{j}", s!"{t.size} * {len} ≤ h{j}.size", s!"w{j}.size = h{j}.size"]
+      -- (the alignment that the store needs: the caller's region may have a stronger one, and keeps the fact)
+      binders := s!"{binders}(A{j} S{j} : Nat) (K{j} : BlockKind) (h{j} : Array Byte) "
+      args := s!"{args}A{j} S{j} K{j} h{j} "
+      facts := facts ++ #[s!"{t.size} * {len} ≤ h{j}.size", s!"w{j}.size = h{j}.size"]
       state := state.push fun n =>
         s!"FirstItems (fillUp (T := {T}) ({step}) {num "s0"} {n} (itemAt {paren T} h{j})) w{j} {n}"
-      atoms := atoms.push s!"up (regionIn {paren base} A{j} S{j} K{j} a{j} w{j})"
+      atoms := atoms.push s!"up (regionIn {paren base} A{j} S{j} K{j} {paren al} w{j})"
     | some ty =>
       let step ← withLocalDeclD `y ty fun y => do
         let v ← value t.base (fun k => total y k t.item) 64 t.val

@@ -78,30 +78,28 @@ open Zig Zig Zig.FAssn
   i11.toNat - s.local3.toNat
 
 /-- The invariant of `bytesOf.loop5`, a loop that writes item `local2` of `p0`. `s0` holds the locals at loop entry. -/
-@[fsym_inv] def bytesOf.loop5.inv (p0 : Ptr) (p1 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (b0 : Nat) (v0 : Vector (BitVec 32) 8) (s0 s : bytesOfLocals) : FAssn :=
+@[fsym_inv] def bytesOf.loop5.inv (p0 : Ptr) (p1 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (b0 : Nat) (v0 : Vector (BitVec 32) 8) (s0 s : bytesOfLocals) : FAssn :=
   FAssn.ex fun w0 : Array Byte =>
-  ⟪1 ∣ a0 ∧
-      4 * 8 ≤ h0.size ∧
+  ⟪4 * 8 ≤ h0.size ∧
       w0.size = h0.size ∧
       4 ∣ b0 ∧
       s0.local2.toNat ≤ s.local2.toNat ∧
       s.local2.toNat ≤ 8 ∧
       FirstItems (fillUp (T := Vector (BitVec 8) 4) (fun u f => BitCast.toLanes (byteSwap v0[u]!)) s0.local2.toNat s.local2.toNat (itemAt (Vector (BitVec 8) 4) h0)) w0 s.local2.toNat⟫ ⋆
-    up (regionIn p0 A0 S0 K0 a0 w0) ⋆
+    up (regionIn p0 A0 S0 K0 1 w0) ⋆
     up (pts p1 b0 v0) ⋆
     unmetered
 
 /-- The exit of `bytesOf.loop5`: every item written. -/
-@[fsym_inv] def bytesOf.loop5.post (p0 : Ptr) (p1 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (b0 : Nat) (v0 : Vector (BitVec 32) 8) (s0 : bytesOfLocals) (r : bytesOfExit × bytesOfLocals) : FAssn :=
+@[fsym_inv] def bytesOf.loop5.post (p0 : Ptr) (p1 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (b0 : Nat) (v0 : Vector (BitVec 32) 8) (s0 : bytesOfLocals) (r : bytesOfExit × bytesOfLocals) : FAssn :=
   FAssn.ex fun w0 : Array Byte =>
   ⟪r.1 = bytesOfExit.br4 ∧
       r.2.local2.toNat = 8 ∧
-      1 ∣ a0 ∧
       4 * 8 ≤ h0.size ∧
       w0.size = h0.size ∧
       4 ∣ b0 ∧
       FirstItems (fillUp (T := Vector (BitVec 8) 4) (fun u f => BitCast.toLanes (byteSwap v0[u]!)) s0.local2.toNat 8 (itemAt (Vector (BitVec 8) 4) h0)) w0 8⟫ ⋆
-    up (regionIn p0 A0 S0 K0 a0 w0) ⋆
+    up (regionIn p0 A0 S0 K0 1 w0) ⋆
     up (pts p1 b0 v0) ⋆
     unmetered
 
@@ -110,31 +108,29 @@ open Zig Zig Zig.FAssn
   8 - s.local2.toNat
 
 /-- The invariant of `fib.loop5`, a loop that writes item `i` of `p0`. `s0` holds the locals at loop entry. -/
-@[fsym_inv] def fib.loop5.inv (p0 : Ptr) (p1 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (s0 s : fibLocals) : FAssn :=
+@[fsym_inv] def fib.loop5.inv (p0 : Ptr) (p1 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (s0 s : fibLocals) : FAssn :=
   FAssn.ex fun w0 : Array Byte =>
-  ⟪8 ∣ a0 ∧
-      8 * p1.toNat ≤ h0.size ∧
+  ⟪8 * p1.toNat ≤ h0.size ∧
       w0.size = h0.size ∧
       1 ≤ s0.i.toNat ∧
       2 ≤ s0.i.toNat ∧
       s0.i.toNat ≤ s.i.toNat ∧
       s.i.toNat ≤ p1.toNat ∧
       FirstItems (fillUp (T := BitVec 64) (fun u f => addWrap (f (u - (1 : Nat))) (f (u - (2 : Nat)))) s0.i.toNat s.i.toNat (itemAt (BitVec 64) h0)) w0 s.i.toNat⟫ ⋆
-    up (regionIn p0 A0 S0 K0 a0 w0) ⋆
+    up (regionIn p0 A0 S0 K0 8 w0) ⋆
     unmetered
 
 /-- The exit of `fib.loop5`: every item written. -/
-@[fsym_inv] def fib.loop5.post (p0 : Ptr) (p1 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (s0 : fibLocals) (r : fibExit × fibLocals) : FAssn :=
+@[fsym_inv] def fib.loop5.post (p0 : Ptr) (p1 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (s0 : fibLocals) (r : fibExit × fibLocals) : FAssn :=
   FAssn.ex fun w0 : Array Byte =>
   ⟪r.1 = fibExit.br4 ∧
       r.2.i.toNat = p1.toNat ∧
-      8 ∣ a0 ∧
       8 * p1.toNat ≤ h0.size ∧
       w0.size = h0.size ∧
       1 ≤ s0.i.toNat ∧
       2 ≤ s0.i.toNat ∧
       FirstItems (fillUp (T := BitVec 64) (fun u f => addWrap (f (u - (1 : Nat))) (f (u - (2 : Nat)))) s0.i.toNat p1.toNat (itemAt (BitVec 64) h0)) w0 p1.toNat⟫ ⋆
-    up (regionIn p0 A0 S0 K0 a0 w0) ⋆
+    up (regionIn p0 A0 S0 K0 8 w0) ⋆
     unmetered
 
 /-- The measure of `fib.loop5`: the items left. -/
@@ -142,32 +138,30 @@ open Zig Zig Zig.FAssn
   p1.toNat - s.i.toNat
 
 /-- The invariant of `sums.loop6`, a loop that writes item `i` of `p0`. `s0` holds the locals at loop entry. -/
-@[fsym_inv] def sums.loop6.inv (p0 : Ptr) (p1 : Ptr) (p2 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (v0 : List (BitVec 16)) (s0 s : sumsLocals) : FAssn :=
+@[fsym_inv] def sums.loop6.inv (p0 : Ptr) (p1 : Ptr) (p2 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (v0 : List (BitVec 16)) (s0 s : sumsLocals) : FAssn :=
   FAssn.ex fun w0 : Array Byte =>
-  ⟪2 ∣ a0 ∧
-      2 * p2.toNat ≤ h0.size ∧
+  ⟪2 * p2.toNat ≤ h0.size ∧
       w0.size = h0.size ∧
       p2.toNat ≤ v0.length ∧
       1 ≤ s0.i.toNat ∧
       s0.i.toNat ≤ s.i.toNat ∧
       s.i.toNat ≤ p2.toNat ∧
       FirstItems (fillUp (T := BitVec 16) (fun u f => addWrap (f (u - (1 : Nat))) v0[u]!) s0.i.toNat s.i.toNat (itemAt (BitVec 16) h0)) w0 s.i.toNat⟫ ⋆
-    up (regionIn p0 A0 S0 K0 a0 w0) ⋆
+    up (regionIn p0 A0 S0 K0 2 w0) ⋆
     up (arr p1 v0) ⋆
     unmetered
 
 /-- The exit of `sums.loop6`: every item written. -/
-@[fsym_inv] def sums.loop6.post (p0 : Ptr) (p1 : Ptr) (p2 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (v0 : List (BitVec 16)) (s0 : sumsLocals) (r : sumsExit × sumsLocals) : FAssn :=
+@[fsym_inv] def sums.loop6.post (p0 : Ptr) (p1 : Ptr) (p2 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (v0 : List (BitVec 16)) (s0 : sumsLocals) (r : sumsExit × sumsLocals) : FAssn :=
   FAssn.ex fun w0 : Array Byte =>
   ⟪r.1 = sumsExit.br5 ∧
       r.2.i.toNat = p2.toNat ∧
-      2 ∣ a0 ∧
       2 * p2.toNat ≤ h0.size ∧
       w0.size = h0.size ∧
       p2.toNat ≤ v0.length ∧
       1 ≤ s0.i.toNat ∧
       FirstItems (fillUp (T := BitVec 16) (fun u f => addWrap (f (u - (1 : Nat))) v0[u]!) s0.i.toNat p2.toNat (itemAt (BitVec 16) h0)) w0 p2.toNat⟫ ⋆
-    up (regionIn p0 A0 S0 K0 a0 w0) ⋆
+    up (regionIn p0 A0 S0 K0 2 w0) ⋆
     up (arr p1 v0) ⋆
     unmetered
 
@@ -176,29 +170,27 @@ open Zig Zig Zig.FAssn
   p2.toNat - s.i.toNat
 
 /-- The invariant of `triples.loop9`, a loop that writes item `local2` of `i6.ptr`. `s0` holds the locals at loop entry. -/
-@[fsym_inv] def triples.loop9.inv (i6 : Slice) (i7 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (s0 s : triplesLocals) : FAssn :=
+@[fsym_inv] def triples.loop9.inv (i6 : Slice) (i7 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (s0 s : triplesLocals) : FAssn :=
   FAssn.ex fun w0 : Array Byte =>
-  ⟪4 ∣ a0 ∧
-      4 * i7.toNat ≤ h0.size ∧
+  ⟪4 * i7.toNat ≤ h0.size ∧
       w0.size = h0.size ∧
       i7.toNat ≤ i6.len.toNat ∧
       s0.local2.toNat ≤ s.local2.toNat ∧
       s.local2.toNat ≤ i7.toNat ∧
       FirstItems (fillUp (T := BitVec 32) (fun u f => mulWrap (trunc (32 : Nat) (BitVec.ofNat (64 : Nat) u)) (3 : BitVec (32 : Nat))) s0.local2.toNat s.local2.toNat (itemAt (BitVec 32) h0)) w0 s.local2.toNat⟫ ⋆
-    up (regionIn i6.ptr A0 S0 K0 a0 w0) ⋆
+    up (regionIn i6.ptr A0 S0 K0 4 w0) ⋆
     unmetered
 
 /-- The exit of `triples.loop9`: every item written. -/
-@[fsym_inv] def triples.loop9.post (i6 : Slice) (i7 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (s0 : triplesLocals) (r : triplesExit × triplesLocals) : FAssn :=
+@[fsym_inv] def triples.loop9.post (i6 : Slice) (i7 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (s0 : triplesLocals) (r : triplesExit × triplesLocals) : FAssn :=
   FAssn.ex fun w0 : Array Byte =>
   ⟪r.1 = triplesExit.br8 ∧
       r.2.local2.toNat = i7.toNat ∧
-      4 ∣ a0 ∧
       4 * i7.toNat ≤ h0.size ∧
       w0.size = h0.size ∧
       i7.toNat ≤ i6.len.toNat ∧
       FirstItems (fillUp (T := BitVec 32) (fun u f => mulWrap (trunc (32 : Nat) (BitVec.ofNat (64 : Nat) u)) (3 : BitVec (32 : Nat))) s0.local2.toNat i7.toNat (itemAt (BitVec 32) h0)) w0 i7.toNat⟫ ⋆
-    up (regionIn i6.ptr A0 S0 K0 a0 w0) ⋆
+    up (regionIn i6.ptr A0 S0 K0 4 w0) ⋆
     unmetered
 
 /-- The measure of `triples.loop9`: the items left. -/
