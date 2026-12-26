@@ -359,10 +359,13 @@ declaration that takes hypotheses from section variables is refused.
 - Statement: `Thread.spawn` is a sync op that always succeeds in an `available` environment
   (`env.spawn = .available`, a hypothesis of each theorem that needs it; in a `fallible`
   environment it may return a declared error). It copies the argument tuple and gives the child
-  a copy of the parent clock. `join` waits for the child and merges its clock. Only the handle's
-  owner (the spawner, or the thread an explicit transfer named, THR-10) may join, once. An owned
-  handle neither joined nor detached at thread end is `.illegal`. The child protocol obligation
-  (`spawnInit`) is explicit.
+  a copy of the parent clock. A handle is consumed once, by a join or a detach of any thread that
+  the spawn happened before. The join call consumes it at once, then waits for the thread's end and
+  merges its clock. A second consumption, a self-join, a circle of joins and a consumption that the
+  spawn did not happen before are `.illegal`. When `main` ends, an unconsumed handle is `.illegal`
+  unless a detached thread still runs. So a leaked handle is not reported in exactly two cases:
+  `main` does not end in the run, or a detached thread still runs when `main` ends. The child
+  protocol obligation (`spawnInit`) is explicit.
 - Derived from: `ZigLean.Conc.Sched`; tokens `spawnC`, `joinC`, `spawnInit`.
 - Sources: [std-models.md](std-models.md#thread-model), [generated-code.md](generated-code.md#atomics-and-threads).
 
@@ -446,21 +449,16 @@ declaration that takes hypotheses from section variables is refused.
   `tests/roadmap/idle-loops/IdleLoop/Theorems.lean`.
 
 <a id="thr-10"></a>
-### THR-10 — Detached threads and explicit handle transfer
+### THR-10 — Detached threads and process exit
 
 - Kind: environment.
-- Statement: `Thread.detach` (STD-03) consumes the owner's handle without a
+- Statement: `Thread.detach` (STD-03) consumes the handle (THR-02) without a
   happens-before edge; the thread runs on, and `main`'s end ends the run as the process exit
   does, whatever detached threads still run: no detached thread takes a turn after `main`'s
   end, so its accesses after that point are not explored. A later join or detach of the handle is
-  `.illegal`. `Thread.transferHandle` is a model step, not a `std` call: a proof or
-  hand-written client inserts it where a handle passes to another thread, which then is the
-  one thread that may join or detach it and must do so before it ends. The translator never
-  emits it, so a translated thread that joins a handle it did not spawn is `.illegal`. A
-  transfer to a thread that has already ended is not detected (its handle is then never
-  consumed and no end check reports it). A
-  strict-safety proof may order joins by a protocol rank (`Proto.rank`) instead of thread ids.
-- Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `transferHandle`, `Thread.detach`.
+  `.illegal`. A strict-safety proof may order joins by a protocol rank (`Proto.rank`), which may
+  read the ghost state and the memory, instead of by thread ids.
+- Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `Thread.detach`.
 - Sources: [std-models.md](std-models.md#thread-model), `Proofs/Models/Detach/`.
 
 <a id="thr-11"></a>
@@ -470,7 +468,9 @@ declaration that takes hypotheses from section variables is refused.
 - Statement: `Io.async` allocates a runtime record and spawns the task as a model thread, or
   runs it in the caller, as the run's environment picks (`SyncOp.asyncChoice`, `Env.spawn`)
   under every translation policy. `await`/`cancel` join it and return the result
-  that it wrote. Only the spawner may consume a future, and an unconsumed future is `.illegal`.
+  that it wrote. One thread that the `Io.async` call happened before may consume a future
+  (THR-02). Two threads that consume it without a happens-before edge between them are `.illegal`.
+  A future that nobody consumed is `.illegal` when `main` ends, with the two exceptions of THR-02.
   A cancelation request is delivered only at `Io.checkCancel`. Programs with `Future.cancel`
   whose tasks reach another cancelation point are rejected. Group support does not imply
   future support.
@@ -1695,9 +1695,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   waiter on that tid address, and the end of the thread's join obligation. Then the thread
   ends. Std's translated Linux join gets its edge from that store. macOS
   `pthread_join(h, null)` waits for the end of `h` and gets the
-  edge from it; `pthread_detach` releases the obligation. A join or detach by a thread that does
-  not own the handle, of a consumed handle, or a second one, is `.illegal`. A detached Linux
-  thread's `freeAndExit` is outside the model.
+  edge from it; `pthread_detach` releases the obligation. A join or detach of a
+  consumed handle, or by a thread that the spawn did not happen before, is `.illegal` (THR-02).
+  A detached Linux thread's `freeAndExit` is outside the model.
 - Model gap: `Os.Linux.cloneExit` wakes at most one waiter at `ctid` (the oracle's choice; the
   regression `cleartid_wakes_one` of
   [S6](architecture-audit/soundness-2026-10-14.md#s6-os-futex-keys-validation-and-child_cleartid-soundness-fixed-for-the-os-rows)).

@@ -270,7 +270,7 @@ theorem inv_start {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {old 
   subst ho
   replace hh : WG.hist m' = _ := hh
   refine inv_mainOp hg hu hY hq ?_ ?_ ?_ rfl rfl id ?_ ?_ ?_ ?_ fun hc => ?_
-  iterate 7 rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> decide
+  iterate 7 rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> first | decide | exact ⟨rfl, rfl⟩
   rw [hh]
   refine hu.facts.startMany hu.shape (by dsimp only; rw [hx]; exact hp) rfl hc rfl rfl ?_
   have : Gp.newest m' = nw (WG.hist m') := rfl
@@ -306,7 +306,7 @@ theorem inv_add {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {old : 
   obtain ⟨-, hY, -, -, hh, hacq, hq⟩ := hr
   replace hh : WG.hist m' = _ := hh
   refine inv_mainOp hg hu hY hq ?_ ?_ ?_ rfl rfl (fun h => by cases h) ?_ ?_ ?_ ?_ fun hc => ?_
-  iterate 7 rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases b <;> decide
+  iterate 7 rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;> cases b <;> first | decide | exact ⟨rfl, rfl⟩
   rw [hh]
   refine hu.facts.waitAdd hu.shape.2.1 (FEvent.hist_pos hu.ev) ?_ (by dsimp only; rw [hx]; exact hbf) hc
     (hacq rfl) rfl rfl ?_
@@ -333,7 +333,7 @@ theorem inv_clear {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {w : 
   replace hh : WG.hist m' = _ := hh
   refine inv_op hg (.inr rfl) hu hY hq rfl rfl rfl id rfl
     (hu.shape.updMain rfl (by dsimp only; rw [hx]; nofun) (fun _ => rfl) (by dsimp only; rw [hx]; nofun)
-      (by dsimp only; rw [hx]; exact ⟨nofun, nofun⟩)) (fun hc => ?_) (fun _ => rfl) fun _ => ?_
+      (by dsimp only; rw [hx]; exact ⟨rfl, rfl⟩)) (fun hc => ?_) (fun _ => rfl) fun _ => ?_
   · rw [hh]
     exact hu.facts.clear hu.shape (by rw [hx]) rfl hc rfl (Word.storeEnt_val WG)
   · -- the lock is free, and `main` has not left it: it may access the word and the counter
@@ -442,7 +442,7 @@ theorem inv_poll {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {v : B
     (proto Lo taskOf).inv (upd G 0 (gO rM { ph := .zr })) m' := by
   obtain ⟨-, hY, -, hh, hq⟩ := hr
   replace hh : WG.hist m' = WG.hist m := hh
-  refine inv_mainOp hg hu hY hq rfl rfl rfl rfl rfl id id id id Iff.rfl fun hc => ?_
+  refine inv_mainOp hg hu hY hq rfl rfl rfl rfl rfl id id id id ⟨rfl, rfl⟩ fun hc => ?_
   have hx : ({ ph := .zr } : X) = (fun u => (G u).2) 0 := by dsimp only; rw [hg]; rfl
   rw [hx, upd_same, hh]
   exact hu.facts.mono hc
@@ -513,7 +513,7 @@ theorem inv_waited {G : ThreadId → Gh} {m : Mem} {rM : Res} {b : Bool}
     refine hu.ghost (hu.einv.out_upd (by rw [upd_self]; rfl) rfl (fun _ => rfl)
         (.inr fun _ => .inl ?_)) (fun _ => by rw [upd_self]; rfl) (fun _ => by rw [upd_self]; exact .inl rfl)
       (hu.shape.updMain rfl (by rw [upd_self]; nofun) (fun _ => rfl)
-        (by rw [upd_self]; nofun) (by rw [upd_self]; exact ⟨nofun, nofun⟩))
+        (by rw [upd_self]; nofun) (by rw [upd_self]; exact ⟨rfl, rfl⟩))
       (hu.facts.waited hpos (by rw [upd_self]; rfl) rfl hs
         (hle _ (Nat.sub_lt hpos Nat.one_pos) FEvent.Cur.last hs)) nofun (by rw [upd_self]; nofun)
     rw [upd_self]
@@ -546,7 +546,7 @@ theorem inv_back {G : ThreadId → Gh} {m : Mem} {rM : Res} {w : Bool} (hz : E.R
         (fun j hj hcur hv => ?_) (.inr fun _ => .inl ?_)) (fun _ => by rw [upd_self]; rfl)
       (fun _ => by rw [upd_self]; exact .inl rfl)
       (hu.shape.updMain rfl (by rw [h0]; nofun) (fun _ => rfl) (by rw [h0]; nofun)
-        (by rw [h0]; exact ⟨nofun, nofun⟩))
+        (by rw [h0]; exact ⟨rfl, rfl⟩))
       (hu.facts.back (by rw [h0]) rfl rfl hz') nofun (by rw [upd_self]; nofun)
     · -- the round has the reset's write only
       exfalso
@@ -861,8 +861,8 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {rM : Res} {w : Bool} {k : Thre
     rcases hk with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩ <;> decide
   have h1f : p₀.rec1.joined = true → (upd G 0 (gO rM { ph := p₀, wk := w }) 1).2.ph = .fin := by
     rcases hu.shape.2.2.2 with ⟨-, a, -⟩ | ⟨-, a, -⟩ | ⟨-, -, -, -, -, -, hj⟩
-    · exfalso; dsimp only at a; rw [hX0] at a; revert a hl₀; cases p₀ <;> decide
-    · exfalso; dsimp only at a; rw [hX0] at a; revert a hl₀; cases p₀ <;> decide
+    · exfalso; dsimp only at a; rw [hX0] at a; revert a hl₀; cases p₀ <;> intro h h' <;> first | cases h | cases h'
+    · exfalso; dsimp only at a; rw [hX0] at a; revert a hl₀; cases p₀ <;> intro h h' <;> first | cases h | cases h'
     · dsimp only at hj; rw [hX0] at hj; exact hj
   have hG := upd_upd G 0 (gO rM { ph := p₀, wk := w }) (gO rM { ph := p₁, wk := w })
   have hsh : Shape (upd (fun u => (upd G 0 (gO rM { ph := p₀, wk := w }) u).2) 0

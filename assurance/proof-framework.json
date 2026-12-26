@@ -427,6 +427,12 @@
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
     },
     {
+      "name": "Rel",
+      "module": "ZigLean.Sep.Sync.JoinTree",
+      "status": "target",
+      "approved": "approved by the maintainer, 2026-12-25 (approval 12, #1491)"
+    },
+    {
       "name": "RelLe",
       "module": "Air2Lean.SemView",
       "status": "target",
@@ -467,6 +473,12 @@
       "module": "tests.roadmap.claims.Fixture",
       "status": "target",
       "approved": "maintainer 2026-10-15 (reserved-name spoof fixtures, L7; test-only)"
+    },
+    {
+      "name": "Rights",
+      "module": "ZigLean.Sep.Sync.ForkJoin",
+      "status": "target",
+      "approved": "approved by the maintainer, 2026-12-25 (approval 12, #1491)"
     },
     {
       "name": "Run",

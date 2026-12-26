@@ -347,7 +347,8 @@ theorem WP.of_joinC {u : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId → γ
       ConcM.sync (Tgt := Tgt) (.join u) k m').bind fun (a, m') _ => .leaf (some (.ok ((a, s), m')))) at hx
   refine ⟨fun e he => ?_, fun rec hr h0 hne k hk => ?_⟩
   · rw [show (Thread.claim u).run m = some (.error e) from he] at hx
-    exact hx
+    change P₁.Safe t Q m.threads.size G₁ (.leaf (some (.error e))) at hx
+    simp only [Safe] at hx; exact hx
   · subst hk
     rw [show (Thread.claim u).run m = some (.ok ((), m.claimed u rec)) from claim_run hr h0 hne] at hx
     change P₁.Safe t Q m.threads.size G₁
@@ -374,7 +375,7 @@ theorem WP.phaseJoin {u : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId → �
   obtain ⟨g₀, h⟩ := h
   have h' := h.upd (upd_self _ _ _) g
   rw [upd_upd] at h'
-  refine ⟨.old g S, .inl ⟨_, by rw [claimed_size]; exact h', hi⟩, fun G' m' hg hi' => ?_⟩
+  refine ⟨.old g S, .inl ⟨_, by rw [show (m.claimed u rec).threads.size = m.threads.size by simp]; exact h', hi⟩, fun G' m' hg hi' => ?_⟩
   rcases hi' with ⟨G₁', hE, hi'⟩ | ⟨hno, -⟩
   · have hg' : G₁' t = g := by have := hE.2 t; rw [hg] at this; exact this.1
     have hsz : t < m'.threads.size := Nat.lt_of_not_le fun hle => by
