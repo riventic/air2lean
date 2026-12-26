@@ -1810,8 +1810,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   memory and `pthread_kill`). A theorem about a program that calls one of these and also reads
   `errno` through a pointer from `__error()` or `__errno_location()` is outside this premise
   ([engine-ledger.md](engine-ledger.md#row-errno-std-hand-rows)).
-- Derived from: `ZigLean.Os.Clock`, `ZigLean.Os.Errno`; tokens `Os.Linux.clock_nanosleep`,
-  `Os.Darwin.nanosleep`, `Os.Darwin.__error`, `Os.Linux.__errno_location`; implies THR-01.
+- Derived from: `ZigLean.Os.Clock`, `ZigLean.Os.Errno`, `ZigLean.Os.Thread`; tokens
+  `Os.Linux.clock_nanosleep`, `Os.Darwin.nanosleep`, `Os.Darwin.__error`,
+  `Os.Linux.__errno_location`, `Os.Darwin.pthread_create`, `Os.Darwin.pthread_kill`; implies THR-01.
 - Sources: [os-threads.md](os-threads.md#clocks), `ZigLean/Os/Clock.lean`,
   `ZigLean/Os/Errno.lean`; musl `src/errno/__errno_location.c` (`&__pthread_self()->errno_val`),
   `src/internal/syscall_ret.c`, `src/sched/affinity.c`; for macOS libpthread-539.100.4 (`src/pthread.c`,

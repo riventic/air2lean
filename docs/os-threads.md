@@ -235,10 +235,10 @@ left. No duration is promised. On macOS, `EINTR`/`EINVAL` are `-1` and the threa
 **`errno`** (`ZigLean/Os/Errno.lean`). `__error()` (macOS) and `__errno_location()` (Linux libc)
 give the calling thread's cell. That thread reads and writes it as any memory, and its libc calls may
 change it. An access by another thread is `.illegal` (`BlockKind.accessLo`): the model records no
-access for a libc call's write, so no race check would see the conflict. So a new cell has an arbitrary value (`Mem.arbitrary`), and each modelled
-libc call that may store there (`posix.mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`,
-`pthread_create`, `pthread_kill`) ends with `Os.errnoReturn`, which puts another arbitrary value into the cell. Arbitrary, not `undefined`:
-the native cell has a definite value, and a native run that branches on it goes on. The cell's bytes are
+access for a libc call's write, so no race check would see the conflict. So a new cell has an
+arbitrary value (`Mem.arbitrary`), and each modelled libc call that may store there (`posix.mmap`,
+`mremap`, macOS `nanosleep`, `malloc`, `free`, `pthread_create`, `pthread_kill`) ends with
+`Os.errnoReturn`, which puts another arbitrary value into the cell. Arbitrary, not `undefined`: the native cell has a definite value, and a native run that branches on it goes on. The cell's bytes are
 outside the heap of the separation logic (`BlockKind.mappedLo` is 4 for the kind): no resource
 and no frame can claim that its value stays, so the rules of these calls need no premise about it.
 

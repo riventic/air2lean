@@ -58,8 +58,8 @@ arguments. Installing the no-op handler (`sigaction`) has no memory effect and i
 **`errno`** (OSK-02). macOS's `pthread_create` and `pthread_kill` return their error, but the
 system calls under them (`__bsdthread_create`, `__pthread_kill`) also store it in the calling
 thread's `errno`. So both end with `Os.errnoReturn`, whatever they return. The other libc calls here
-leave the cell as it was (`docs/os-threads.md` §Clocks says why for each), and an `os.linux`
-wrapper makes its system call without libc.
+leave the cell as it was (OSK-02 says why for each), and an `os.linux` wrapper makes its system
+call without libc.
 -/
 
 namespace Zig
