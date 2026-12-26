@@ -10722,6 +10722,8 @@ partial def splitsWalk (env : Environment) (e : Expr) : Option Bool :=
       | none => splitsWalk env (e.getArg! 5)
       | r => r
     else if let some i := progArg? e then splitsWalk env (e.getArg! i)
+    -- (a call of a program that is a variable)
+    else if e.getAppFn.isFVar then some true
     else if (e.findExt? fun
         | .const c _ => if isBranchConst env c then .found else .done
         | s => if s.isAppOf ``atJoin then .done else .visit).isSome then some true
