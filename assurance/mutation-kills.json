@@ -6811,6 +6811,55 @@
         "target": "tests/roadmap/global-payload-pointers/check.sh"
       }
     },
+    "tests/roadmap/host-imports/mutations.py#import-changes-memory": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/host-imports/check.sh"
+      },
+      "block_sha256": "6c6239060d41f005dd12ab99136b73a6c6fc4a1fa3435c4166e024e2d84f0476"
+    },
+    "tests/roadmap/host-imports/mutations.py#limit-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/host-imports/check.sh"
+      },
+      "block_sha256": "6c6239060d41f005dd12ab99136b73a6c6fc4a1fa3435c4166e024e2d84f0476"
+    },
+    "tests/roadmap/host-imports/mutations.py#panic-message-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/host-imports/check.sh"
+      },
+      "block_sha256": "6c6239060d41f005dd12ab99136b73a6c6fc4a1fa3435c4166e024e2d84f0476"
+    },
+    "tests/roadmap/host-imports/mutations.py#record-cut-after-scope": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/host-imports/check.sh"
+      },
+      "block_sha256": "6c6239060d41f005dd12ab99136b73a6c6fc4a1fa3435c4166e024e2d84f0476"
+    },
+    "tests/roadmap/host-imports/mutations.py#record-not-sent": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/host-imports/check.sh"
+      },
+      "block_sha256": "6c6239060d41f005dd12ab99136b73a6c6fc4a1fa3435c4166e024e2d84f0476"
+    },
+    "tests/roadmap/host-imports/mutations.py#rows-64-bit": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/host-imports/check.sh"
+      },
+      "block_sha256": "6c6239060d41f005dd12ab99136b73a6c6fc4a1fa3435c4166e024e2d84f0476"
+    },
+    "tests/roadmap/host-imports/mutations.py#trap-after-panic-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/host-imports/check.sh"
+      },
+      "block_sha256": "6c6239060d41f005dd12ab99136b73a6c6fc4a1fa3435c4166e024e2d84f0476"
+    },
     "tests/roadmap/idle-loops/Mutants.lean#idle-loop-skipped": {
       "block_sha256": "3220ca3508a93a2a2c22cd86dee3826a6a9349c2c89e4641b1dc5b8223e432a6",
       "killed_by": {
