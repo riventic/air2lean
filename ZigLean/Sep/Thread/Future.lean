@@ -564,21 +564,6 @@ theorem takeCancel_cases {m m' : Mem} {c : Except ErrName Unit}
   · obtain ⟨rfl, rfl⟩ := Proto.MemM.pure_ok h₁
     exact ⟨.inl rfl, _, _, rfl⟩
 
-/-- The run of a cancelation point. -/
-theorem takeCancel_run (m : Mem) :
-    (Future.takeCancel.run m).run = some (.ok (if m.current ∈ m.cancels then
-      (.error "Canceled",
-        { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current }) else (.ok (), m))) := by
-  unfold Future.takeCancel
-  by_cases hc : m.current ∈ m.cancels <;>
-    simp [hc, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, set,
-      StateT.set, MonadStateOf.set, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
-      ExceptT.bind, ExceptT.bindCont]
-
-theorem takeCancel_noErr {m : Mem} {e : Error}
-    (h : (Future.takeCancel.run m).run = some (.error e)) : False := by
-  rw [takeCancel_run] at h; simp at h
-
 /-- **A task's start** (`run_safe`'s dispatch hypotheses): its ghost value is a pending task
 of its target, whose record is at `slot`; it owns the record's undefined result bytes, the
 record's extent and its capture, and the invariant is its context. -/
@@ -606,7 +591,7 @@ theorem wp_checkCancel {t : ThreadId} {g : Gh Tgt} {io : Io} {s : σ} {G : Threa
   simp only [StateT.run_bind, StateT.run_lift]
   refine WP.bind (WP.bind (WP.map (WP.sync (fun k _ => ⟨g, hi, fun G₁ m₁ hg hi₁ _ =>
     WP.pure' ?_⟩))))
-  refine WP.callMC (fun e he => (takeCancel_noErr he).elim) fun c m₂ ht => ?_
+  refine WP.callMC (fun e he => (Future.takeCancel_noErr he).elim) fun c m₂ ht => ?_
   obtain ⟨hc, so, cs, rfl⟩ := takeCancel_cases ht
   have hi₂ : Inv slotOf Done R (upd G₁ t g) m₁ := by rw [← hg, upd_same]; exact hi₁
   exact ⟨rfl, hQ c G₁ _ k hc ((hi₂.current t).cancels so cs) rfl⟩

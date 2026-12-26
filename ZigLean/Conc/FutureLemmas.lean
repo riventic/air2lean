@@ -60,15 +60,20 @@ theorem take_eq {slot : Ptr} {r v : α} {m m' : Mem} (h : Holds slot r m)
   obtain ⟨rfl, -⟩ := Conc.Proto.MemM.pure_ok h₂
   exact load_eq h hl
 
-/-- A cancelation point throws nothing. -/
-theorem takeCancel_native {m : Mem} :
-    ∀ e, ((takeCancel).run m).run = some (.error e) → e.nativeStops := by
+/-- The run of a cancelation point. -/
+theorem takeCancel_run (m : Mem) :
+    (takeCancel.run m).run = some (.ok (if m.current ∈ m.cancels then
+      (.error "Canceled",
+        { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current }) else (.ok (), m))) := by
   unfold takeCancel
-  refine Conc.Proto.MemM.native_bind Conc.Proto.MemM.native_get fun _ _ _ => ?_
-  split
-  · exact Conc.Proto.MemM.native_bind Conc.Proto.MemM.native_set fun _ _ _ =>
-      Conc.Proto.MemM.native_pure
-  · exact Conc.Proto.MemM.native_pure
+  by_cases hc : m.current ∈ m.cancels <;>
+    simp [hc, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, set,
+      StateT.set, MonadStateOf.set, pure, StateT.pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
+      ExceptT.bind, ExceptT.bindCont]
+
+theorem takeCancel_noErr {m : Mem} {e : Error}
+    (h : (takeCancel.run m).run = some (.error e)) : False := by
+  rw [takeCancel_run] at h; simp at h
 
 /-- `take` of result cells that hold a value throws only errors at which the native program
 stops. -/
@@ -519,7 +524,41 @@ theorem store_threads {β : Type} [Enc β] {a : Nat} {q : Ptr} {v : β} {m m' : 
 
 /-- `Io.async` in the spawner `t` when a thread is assigned, in a proof for `available`
 environments (`Proto.spawnFails = false`): a runtime record, a stop at the spawn (the task starts
-with a ghost value of `init`), then the spawner writes the task's id into the record. -/
+with a ghost value of `init`), then the spawner writes the task's id into the record. The errors of
+the two memory steps must be admitted (`Proto.ErrOk`; a strict protocol shows that there are none). -/
+theorem wp_asyncC_charged {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {mk : Ptr → Tgt}
+    {eager : ConcM Tgt α} {s : σ}
+    {G : ThreadId → γ} {m : Mem} {n : Nat}
+    {Q : Future α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (herr : ∀ e, ((Future.slotAlloc α).run m).run = some (.error e) → P.ErrOk e)
+    (h : ∀ slot m₁, ((Future.slotAlloc α).run m).run = some (.ok (slot, m₁)) →
+      ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m₁ ∧
+        P.Charged t (.spawn (mk slot)) m₁.threads.size G g ∧ ∀ G₁ m₂, G₁ t = g → P.inv G₁ m₂ →
+        ∃ g₀, P.init (mk slot) g₀ ∧ ∀ child m₃,
+          (Thread.fork.run { m₂ with current := t }).run = some (.ok (child, m₃)) →
+          (∀ e, ((store 8 slot child).run m₃).run = some (.error e) → P.ErrOk e) ∧
+          ∀ m₄, ((store 8 slot child).run m₃).run = some (.ok ((), m₄)) →
+            Q ({ task := some slot, result := none }, s) (upd G₁ child g₀) m₄ k)
+    (hsf : P.spawnFails = false := by rfl) :
+    P.WP t ((asyncC mk eager : CM Tgt σ (Future α)).run s) Q G m n := by
+  unfold asyncC
+  simp only [StateT.run_bind]
+  refine Proto.WP.bind (Proto.WP.callMC herr (fun slot m₁ ha => ⟨?_, ?_⟩)
+    fun hn => (alloc_run_ne_none _ _ _ m hn).elim)
+  · obtain ⟨-, rfl⟩ := Proto.alloc_ok ha; rfl
+  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.syncC fun k hk => ?_))
+  obtain ⟨g, hi, hch, hc⟩ := h slot m₁ ha k hk
+  refine ⟨g, hi, hch, fun G₁ m₂ hg hi₂ _ => ?_⟩
+  obtain ⟨g₀, hg₀, hk'⟩ := hc G₁ m₂ hg hi₂
+  refine ⟨(fun hp => by rw [hsf] at hp; cases hp), g₀, hg₀, fun child m₃ hf => Proto.WP.pure' ?_⟩
+  obtain ⟨hse, hk'⟩ := hk' child m₃ hf
+  simp only [StateT.run_bind]
+  refine Proto.WP.bind (Proto.WP.callMC hse (fun x m₄ hs => ⟨?_, ?_⟩)
+    fun hn => (storeBytes_run_ne_none _ _ _ _ m₃ hn).elim)
+  · rw [store_threads hs]
+  · exact Proto.WP.pure' (hk' m₄ hs)
+
+/-- `wp_asyncC_charged` in partial correctness, without a turn cost. -/
 theorem wp_asyncC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {mk : Ptr → Tgt}
     {eager : ConcM Tgt α} {s : σ}
     {G : ThreadId → γ} {m : Mem} {n : Nat}
@@ -532,22 +571,14 @@ theorem wp_asyncC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {mk : Ptr → Tg
             Q ({ task := some slot, result := none }, s) (upd G₁ child g₀) m₄ k)
     (hsf : P.spawnFails = false := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((asyncC mk eager : CM Tgt σ (Future α)).run s) Q G m n := by
-  unfold asyncC
-  simp only [StateT.run_bind]
-  refine Proto.WP.bind (Proto.WP.callMC (Proto.ErrOk.of_run hns Proto.alloc_native)
-    fun slot m₁ ha => ⟨?_, ?_⟩)
-  · obtain ⟨-, rfl⟩ := Proto.alloc_ok ha; rfl
-  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨g, hi, hc⟩ := h slot m₁ ha k hk
-  refine ⟨g, hi, fun G₁ m₂ hg hi₂ _ => ?_⟩
-  obtain ⟨g₀, hg₀, hk'⟩ := hc G₁ m₂ hg hi₂
-  refine ⟨(fun hp => by rw [hsf] at hp; cases hp), g₀, hg₀, fun child m₃ hf => Proto.WP.pure' ?_⟩
-  simp only [StateT.run_bind]
-  refine Proto.WP.bind (Proto.WP.callMC (Proto.ErrOk.of_run hns Proto.store_native)
-    fun x m₄ hs => ⟨?_, ?_⟩)
-  · rw [store_threads hs]
-  · exact Proto.WP.pure' (hk' child m₃ hf m₄ hs)
+    P.WP t ((asyncC mk eager : CM Tgt σ (Future α)).run s) Q G m n :=
+  wp_asyncC_charged (Proto.ErrOk.of_run hns Proto.alloc_native) (fun slot m₁ ha =>
+    Proto.Charged.free hcost fun k hk =>
+      let ⟨g, hi, hc⟩ := h slot m₁ ha k hk
+      ⟨g, hi, fun G₁ m₂ hg hi₂ =>
+        let ⟨g₀, hg₀, hk'⟩ := hc G₁ m₂ hg hi₂
+        ⟨g₀, hg₀, fun child m₃ hf =>
+          ⟨Proto.ErrOk.of_run hns Proto.store_native, hk' child m₃ hf⟩⟩⟩) hsf
 
 /-- `Io.async`'s eager outcome: the caller runs the task (`eager`) and gets a consumed future
 holding its result. -/
@@ -673,6 +704,22 @@ theorem reads_consumed_def {p : Ptr} {r : α} {m m' : Mem} {x : Unit}
 /-- `Io.async` under either policy: the environment picks the execution
 (`SyncOp.asyncChoice`), so the caller's eager run (`c = 1`) and the thread (`c ≠ 1`) must each
 keep the protocol. -/
+theorem wp_asyncWithPolicyC_charged {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {policy : SpawnPolicy}
+    {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : ThreadId → γ} {m : Mem} {n : Nat}
+    {Q : Future α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t .asyncChoice m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → ∀ c, c < 3 →
+        P.WP t ((asyncOutcomeC c mk eager : CM Tgt σ (Future α)).run s)
+          Q G₁ { m₁ with current := t } k) :
+    P.WP t ((asyncWithPolicyC policy mk eager : CM Tgt σ (Future α)).run s) Q G m n := by
+  unfold asyncWithPolicyC
+  simp only [StateT.run_bind, StateT.run_lift]
+  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.syncC fun k hk => ?_))
+  obtain ⟨g, hi, hch, hb⟩ := h k hk
+  exact ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ c hc => Proto.WP.pure' (hb G₁ m₁ hg hi₁ c hc)⟩
+
+/-- `wp_asyncWithPolicyC_charged` without a turn cost. -/
 theorem wp_asyncWithPolicyC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {policy : SpawnPolicy}
     {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : ThreadId → γ} {m : Mem} {n : Nat}
     {Q : Future α × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -681,30 +728,38 @@ theorem wp_asyncWithPolicyC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {polic
         P.WP t ((asyncOutcomeC c mk eager : CM Tgt σ (Future α)).run s)
           Q G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((asyncWithPolicyC policy mk eager : CM Tgt σ (Future α)).run s) Q G m n := by
-  unfold asyncWithPolicyC
-  simp only [StateT.run_bind, StateT.run_lift]
-  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨g, hi, hb⟩ := h k hk
-  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ c hc => Proto.WP.pure' (hb G₁ m₁ hg hi₁ c hc)⟩
+    P.WP t ((asyncWithPolicyC policy mk eager : CM Tgt σ (Future α)).run s) Q G m n :=
+  wp_asyncWithPolicyC_charged (Proto.Charged.free hcost h)
 
-/-- `Io.checkCancel` in thread `t`: a stop, then the cancelation point. -/
+/-- `Io.checkCancel` in thread `t`: a stop, then the cancelation point, which throws nothing. -/
+theorem wp_checkCancelC_charged {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {io : Io} {s : σ}
+    {G : ThreadId → γ} {m : Mem} {n : Nat}
+    {Q : Except ErrName Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t .yield m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      ∀ c m₂, (Future.takeCancel.run { m₁ with current := t }).run = some (.ok (c, m₂)) →
+        Q (c, s) G₁ m₂ k) :
+    P.WP t ((checkCancelC io : CM Tgt σ (Except ErrName Unit)).run s) Q G m n := by
+  unfold checkCancelC
+  simp only [StateT.run_bind, StateT.run_lift]
+  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.map (Proto.WP.syncC fun k hk => ?_)))
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  refine ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => Proto.WP.pure' ?_⟩
+  refine Proto.WP.callMC (fun e he => (Future.takeCancel_noErr he).elim)
+    (fun c m₂ ht => ⟨?_, hc G₁ m₁ hg hi₁ c m₂ ht⟩) fun hn => by
+      rw [Future.takeCancel_run] at hn; cases hn
+  rw [(Future.takeCancel_eq ht).2.1]
+
+/-- `wp_checkCancelC_charged` without a turn cost. -/
 theorem wp_checkCancelC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {io : Io} {s : σ}
     {G : ThreadId → γ} {m : Mem} {n : Nat}
-    {Q : Except ErrName Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} (hns : P.strict = false)
+    {Q : Except ErrName Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} (_hns : P.strict = false)
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∀ c m₂, (Future.takeCancel.run { m₁ with current := t }).run = some (.ok (c, m₂)) →
         Q (c, s) G₁ m₂ k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((checkCancelC io : CM Tgt σ (Except ErrName Unit)).run s) Q G m n := by
-  unfold checkCancelC
-  simp only [StateT.run_bind, StateT.run_lift]
-  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.map (Proto.WP.sync (fun k hk => ?_) hcost)))
-  obtain ⟨g, hi, hc⟩ := h k hk
-  refine ⟨g, hi, fun G₁ m₁ hg hi₁ _ => Proto.WP.pure' ?_⟩
-  refine Proto.WP.callMC (Proto.ErrOk.of_run hns Future.takeCancel_native)
-    fun c m₂ ht => ⟨?_, hc G₁ m₁ hg hi₁ c m₂ ht⟩
-  rw [(Future.takeCancel_eq ht).2.1]
+    P.WP t ((checkCancelC io : CM Tgt σ (Except ErrName Unit)).run s) Q G m n :=
+  wp_checkCancelC_charged (Proto.Charged.free hcost h)
 
 /-- The spawner's `await` of its pending future at `p`, with record `slot` and task `child`, in
 the future protocol. Before the join the task has not run (`htasks`); after it, the record

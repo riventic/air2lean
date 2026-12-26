@@ -632,6 +632,31 @@ theorem WP.groupAdd_forked {g : Ptr} {ts : List ThreadId} {v : Option ThreadId} 
 task in the caller (`fallback`). The caller uses the group (`GroupCell`), which no thread awaits
 (`Mem.groupAwaited`), and whose token `v` fits its tasks; the new task is one of the group's tasks
 then. -/
+theorem WP.groupAsyncCFail_charged {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧
+      P.Charged t (.spawn tgt) m.threads.size G gh ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
+      (P.spawnFails = true →
+        P.WP t ((Zig.callC fallback : CM Tgt σ Unit).run s) Q G₁ { m₁ with current := t } k) ∧
+      ∃ g₀ ts v, P.init tgt g₀ ∧ m₁.clocks.size = m₁.threads.size ∧ m₁.groupAwaited g = false ∧
+        v = (m₁.groupTasks g).back? ∧ GroupBlk g v m₁ ∧ GroupCell g t ts m₁ ∧ ∀ child m' m₂,
+        (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
+        m'.Records (GroupAt g) m₂ → GroupCell g t (child :: ts) m₂ →
+        Q ((), s) (upd G₁ child g₀) (Mem.setGroup { m₂ with
+          scOff := m₂.scOffIf true, groups := m₂.groups.push (g, .task child) } g
+            (some child)) k) :
+    P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n := by
+  unfold Zig.groupAsyncC
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.bind (WP.syncC fun k hk => ?_))
+  obtain ⟨gh, hi, hch, hc⟩ := h k hk
+  refine ⟨gh, hi, hch, fun G₁ m₁ hg hi₁ _ => ?_⟩
+  obtain ⟨hfail, g₀, ts, v, hg₀, hsz, hna, hv, hb, hcl, hk'⟩ := hc G₁ m₁ hg hi₁
+  refine ⟨fun hp e => WP.pure' (hfail hp), g₀, hg₀, fun child m' hf => WP.pure' ?_⟩
+  dsimp only
+  exact WP.groupAdd_forked hf hsz hna hv hb hcl fun m₂ => hk' child m' m₂ hf
+
+/-- `WP.groupAsyncCFail_charged` without a turn cost. -/
 theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
@@ -645,18 +670,28 @@ theorem WP.groupAsyncCFail {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt
           scOff := m₂.scOffIf true, groups := m₂.groups.push (g, .task child) } g
             (some child)) k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n := by
-  unfold Zig.groupAsyncC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨gh, hi, hc⟩ := h k hk
-  refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
-  obtain ⟨hfail, g₀, ts, v, hg₀, hsz, hna, hv, hb, hcl, hk'⟩ := hc G₁ m₁ hg hi₁
-  refine ⟨fun hp e => WP.pure' (hfail hp), g₀, hg₀, fun child m' hf => WP.pure' ?_⟩
-  dsimp only
-  exact WP.groupAdd_forked hf hsz hna hv hb hcl fun m₂ => hk' child m' m₂ hf
+    P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n :=
+  WP.groupAsyncCFail_charged (Charged.free hcost h)
 
-/-- `WP.groupAsyncCFail` in a proof for `available` environments only. -/
+/-- `WP.groupAsyncCFail_charged` in a proof for `available` environments only. -/
+theorem WP.groupAsyncC_charged {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧
+      P.Charged t (.spawn tgt) m.threads.size G gh ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
+      ∃ g₀ ts v, P.init tgt g₀ ∧ m₁.clocks.size = m₁.threads.size ∧ m₁.groupAwaited g = false ∧
+        v = (m₁.groupTasks g).back? ∧ GroupBlk g v m₁ ∧ GroupCell g t ts m₁ ∧ ∀ child m' m₂,
+        (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
+        m'.Records (GroupAt g) m₂ → GroupCell g t (child :: ts) m₂ →
+        Q ((), s) (upd G₁ child g₀) (Mem.setGroup { m₂ with
+          scOff := m₂.scOffIf true, groups := m₂.groups.push (g, .task child) } g
+            (some child)) k)
+    (hsf : P.spawnFails = false := by rfl) :
+    P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n :=
+  WP.groupAsyncCFail_charged (fun k hk => by
+    obtain ⟨gh, hi, hch, hc⟩ := h k hk
+    exact ⟨gh, hi, hch, fun G₁ m₁ hg hi₁ => ⟨(fun hp => by rw [hsf] at hp; cases hp), hc G₁ m₁ hg hi₁⟩⟩)
+
+/-- `WP.groupAsyncC_charged` without a turn cost. -/
 theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
@@ -670,15 +705,35 @@ theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Uni
     (hsf : P.spawnFails = false := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n :=
-  WP.groupAsyncCFail (fun k hk => by
-    obtain ⟨gh, hi, hc⟩ := h k hk
-    exact ⟨gh, hi, fun G₁ m₁ hg hi₁ => ⟨(fun hp => by rw [hsf] at hp; cases hp), hc G₁ m₁ hg hi₁⟩⟩)
-    hcost
+  WP.groupAsyncC_charged (Charged.free hcost h) hsf
 
 /-- A deferred `Io.Group.async` task (`groupDeferC`): a gated spawn of `tgt`, which the group at
 `g` records; the caller uses the group (`GroupCell`), which no thread awaits
 (`Mem.groupAwaited`), and whose token `v` fits its tasks. In strict mode the task's ghost value
 satisfies `joins` (it waits at its `gate`). -/
+theorem WP.groupDeferC_charged {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧
+      P.Charged t (.spawnGated tgt) m.threads.size G gh ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
+      ∃ g₀ ts v, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧
+        m₁.clocks.size = m₁.threads.size ∧ m₁.groupAwaited g = false ∧
+        v = (m₁.groupTasks g).back? ∧ GroupBlk g v m₁ ∧ GroupCell g t ts m₁ ∧ ∀ child m' m₂,
+        (Thread.forkGated.run { m₁ with current := t }).run = some (.ok (child, m')) →
+        m'.Records (GroupAt g) m₂ → GroupCell g t (child :: ts) m₂ →
+        Q ((), s) (upd G₁ child g₀) (Mem.setGroup { m₂ with
+          scOff := m₂.scOffIf true, groups := m₂.groups.push (g, .task child) } g
+            (some child)) k) :
+    P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n := by
+  unfold Zig.groupDeferC
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.bind (WP.syncC fun k hk => ?_))
+  obtain ⟨gh, hi, hch, hc⟩ := h k hk
+  refine ⟨gh, hi, hch, fun G₁ m₁ hg hi₁ _ => ?_⟩
+  obtain ⟨g₀, ts, v, hg₀, hj₀, hsz, hna, hv, hb, hcl, hk'⟩ := hc G₁ m₁ hg hi₁
+  refine ⟨g₀, hg₀, hj₀, fun child m' hf => WP.pure' ?_⟩
+  exact WP.groupAdd_forked hf hsz hna hv hb hcl fun m₂ => hk' child m' m₂ hf
+
+/-- `WP.groupDeferC_charged` without a turn cost. -/
 theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
@@ -691,15 +746,8 @@ theorem WP.groupDeferC {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
           scOff := m₂.scOffIf true, groups := m₂.groups.push (g, .task child) } g
             (some child)) k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n := by
-  unfold Zig.groupDeferC
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨gh, hi, hc⟩ := h k hk
-  refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
-  obtain ⟨g₀, ts, v, hg₀, hj₀, hsz, hna, hv, hb, hcl, hk'⟩ := hc G₁ m₁ hg hi₁
-  refine ⟨g₀, hg₀, hj₀, fun child m' hf => WP.pure' ?_⟩
-  exact WP.groupAdd_forked hf hsz hna hv hb hcl fun m₂ => hk' child m' m₂ hf
+    P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n :=
+  WP.groupDeferC_charged (Charged.free hcost h)
 
 /-- **A task of the group at `g`**, one of the tasks `ts` that its user `u` counted: it runs `body`
 between its two accesses to the token, which only record (`Mem.Records`). -/
