@@ -76,7 +76,7 @@ def key : List Op := [("a", "0"), ("b", "x"), ("k", "{xmm0}")]
 -- The spelling with `xmm0` written out is not decoded.
 #guard rejects (block "sha256rnds2 %%xmm0, %[b], %[dst]" key) "not the operands of the instruction"
 -- An operand of a 64-bit type.
-#guard rejects (block "sha256rnds2 %[b], %[dst]" key (bits := 64)) "64 bits"
+#guard rejects (block "vpaddd %[b], %[a], %[dst]" [("a", "x"), ("b", "x")] (bits := 64)) "64 bits wide in a vector"
 -- The old destination is no input.
 #guard rejects (block "paddd %[b], %[dst]" [("b", "x")]) "do not match the instructions"
 -- A memory operand, and the three-operand form of an instruction without one.
@@ -129,10 +129,9 @@ def run (eval : Eval) (b : X86.Block) (l : Line) : BitVec 128 :=
     | .vec op _ src2 src1 dst =>
       s.set .w128 dst (eval op (s.get .w128 src2) (s.get .w128 src1) (s.get .w128 xmm0))
     | i => i.step s
-  let [src2, src1, key] := l.args | 0
-  match b.outputs with
-  | [(dst, w)] => ((b.instrs.foldl step (initState b.inputs [src1, src2, key])).get w dst).setWidth 128
-  | _ => 0
+  match l.args, b.outputs with
+  | [src2, src1, key], [(dst, w)] => ((b.instrs.foldl step (initState b.inputs [src1, src2, key])).get w dst).setWidth 128
+  | _, _ => 0
 
 def mutants : List (String × Eval) := [
   ("sources-swapped", fun op a b c => op.eval b a c),
