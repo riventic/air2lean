@@ -28,6 +28,26 @@ open crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359
 local notation "Locals" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundLocals
 local notation "Exit" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundExit
 
+/-! ### The schedule -/
+
+/-- The first loop loads the 16 words of the block. -/
+theorem loop8_spec {A S : Nat} {K : BlockKind} {ws : Array Byte} (i2 i6 : Ptr) (s : Locals) (bs : List (BitVec 8))
+    (h0 : s.local4.toNat = 0) (h : bs.length = 64) (hs : ws.size = 256) :
+    FTotalTriple (up (regionIn i2 A S K 4 ws) ⋆ up (arr i6 bs) ⋆ unmetered) ((Zig.loop (loop8 i2 i6) again8).run s)
+      (fun r => FAssn.ex fun n => FAssn.ex fun ws' => ⟪r = (.br7, { s with local4 := n }) ∧ ws'.size = 256 ∧
+        FirstItems (schedule sha256 (blockWord 32 bs)) ws' 16⟫ ⋆
+        up (regionIn i2 A S K 4 ws') ⋆ up (arr i6 bs) ⋆ unmetered) := by
+  fsym [bytes_word]
+  exact block_done (P := sha256) (fun u hu _ => block_word 4 bs (by omega) u hu) (by assumption) h0 rfl rfl
+
+/-- The second loop computes the other 48 words. -/
+theorem loop38_spec {A S : Nat} {K : BlockKind} {ws : Array Byte} (i2 : Ptr) (s : Locals) (M : Nat → BitVec 32)
+    (h0 : s.i.toNat = 16) (hw : FirstItems (schedule sha256 M) ws 16) (hs : ws.size = 256) (ha : (A + i2.off.toNat) % 16 = 0) :
+    FTotalTriple (up (regionIn i2 A S K 4 ws) ⋆ unmetered) ((Zig.loop (loop38 i2) again38).run s)
+      (fun r => FAssn.ex fun n => ⟪r = (.br37, { s with i := n })⟫ ⋆ up (pts i2 16 (words 64 (schedule sha256 M))) ⋆
+        unmetered) := by
+  fsym [rotr, schedule_done (N := 64) (b := 16) (P := sha256) (next_word (P := sha256) (r₃ := 3#5) (q₃ := 10#5) rfl rfl)]
+
 /-! ### The rounds
 
 Each tail call of the 64 unrolled rounds is the rest of the function (`Rest c t`: from the array after `t`
@@ -114,7 +134,7 @@ theorem part253_spec : Rest part253 2 := by
 attribute [local irreducible] part253
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 400000 in
 /-- **std's software SHA-256 `round` is the compression function**, for every hash value `H` and every block
 `bs` of 64 bytes: it terminates without illegal behaviour, the hash value becomes `compress sha256 H bs`, and
 the block, the stack and everything else are as before. -/
@@ -128,8 +148,7 @@ theorem _root_.StdSha2.round256_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     rw [state_zero]
   rw [compress_eq (n := 64) rfl rfl, e]
   unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round
-  fsym [rotr, words_get, round_store, round_store0, (part253_spec _ _ _ _ _ _ _), bytes_word, schedule_done (N := 64) (b := 16) (P := sha256)
-    (fun u hu _ => block_word 4 bs (by omega) u hu) (next_word (P := sha256) (r₃ := 3#5) (q₃ := 10#5) rfl rfl), FTotalTriple.store_value]
+  fsym [loop8_spec, loop38_spec, rotr, words_get, round_store, round_store0, (part253_spec _ _ _ _ _ _ _), FTotalTriple.store_value]
 
 end Sha256
 
@@ -141,6 +160,26 @@ open crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__435468556
 
 local notation "Locals" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundLocals
 local notation "Exit" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundExit
+
+/-! ### The schedule -/
+
+/-- The first loop loads the 16 words of the block. -/
+theorem loop7_spec {A S : Nat} {K : BlockKind} {ws : Array Byte} (p1 i2 : Ptr) (s : Locals) (bs : List (BitVec 8))
+    (h0 : s.i.toNat = 0) (h : bs.length = 128) (hs : ws.size = 640) :
+    FTotalTriple (up (regionIn i2 A S K 8 ws) ⋆ up (arr p1 bs) ⋆ unmetered) ((Zig.loop (loop7 p1 i2) again7).run s)
+      (fun r => FAssn.ex fun n => FAssn.ex fun ws' => ⟪r = (.br6, { s with i := n }) ∧ n.toNat = 16 ∧ ws'.size = 640 ∧
+        FirstItems (schedule sha512 (blockWord 64 bs)) ws' 16⟫ ⋆
+        up (regionIn i2 A S K 8 ws') ⋆ up (arr p1 bs) ⋆ unmetered) := by
+  fsym [bytes_word]
+  exact block_done (P := sha512) (fun u hu _ => block_word 8 bs (by omega) u hu) (by assumption) h0 rfl rfl
+
+/-- The second loop computes the other 64 words. -/
+theorem loop46_spec {A S : Nat} {K : BlockKind} {ws : Array Byte} (i2 : Ptr) (s : Locals) (M : Nat → BitVec 64)
+    (h0 : s.i.toNat = 16) (hw : FirstItems (schedule sha512 M) ws 16) (hs : ws.size = 640) (ha : (A + i2.off.toNat) % 8 = 0) :
+    FTotalTriple (up (regionIn i2 A S K 8 ws) ⋆ unmetered) ((Zig.loop (loop46 i2) again46).run s)
+      (fun r => FAssn.ex fun n => ⟪r = (.br45, { s with i := n })⟫ ⋆ up (pts i2 8 (words 80 (schedule sha512 M))) ⋆
+        unmetered) := by
+  fsym [rotr, schedule_done (N := 80) (b := 8) (P := sha512) (next_word (P := sha512) (r₃ := 7#6) (q₃ := 6#6) rfl rfl)]
 
 /-! ### The rounds
 
@@ -242,7 +281,7 @@ theorem part260_spec : Rest part260 2 := by
 attribute [local irreducible] part260
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 1000000 in
+set_option maxHeartbeats 400000 in
 /-- **std's software SHA-512 `round` is the compression function**, for every hash value `H` and every block
 `bs` of 128 bytes: it terminates without illegal behaviour, the hash value becomes `compress sha512 H bs`, and
 the block, the stack and everything else are as before. -/
@@ -256,8 +295,7 @@ theorem _root_.StdSha2.round512_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     rw [state_zero]
   rw [compress_eq (n := 80) rfl rfl, e]
   unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round
-  fsym [rotr, words_get, round_store, round_store0, (part260_spec _ _ _ _ _ _ _), bytes_word, schedule_done (N := 80) (b := 8) (P := sha512)
-    (fun u hu _ => block_word 8 bs (by omega) u hu) (next_word (P := sha512) (r₃ := 7#6) (q₃ := 6#6) rfl rfl), FTotalTriple.store_value]
+  fsym [loop7_spec, loop46_spec, rotr, words_get, round_store, round_store0, (part260_spec _ _ _ _ _ _ _), FTotalTriple.store_value]
 
 end Sha512
 

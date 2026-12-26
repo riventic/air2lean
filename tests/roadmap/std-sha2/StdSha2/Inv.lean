@@ -1,4 +1,4 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","f9c6fd6d75cacd5bc109b79ce1c5ae2d08642af13a6d0d2446682f686173484c"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenIndexed","1c4e106f1d3d04051ee54092bb99ff8d4bffe506f5d53f6535dc839712e3e923"],["Air2Lean.InvGenKeep","ef6b1c02cbb7364c90814d8790524435b795d7c4dea1729c64ef1e845d8f7915"],["Air2Lean.InvGenMain","56b2b4f5adcc6a747f473de3afafa8c4dd27ebfe71d3d7665230c141fbf5851e"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","f65c55e1211b5b4d770c75c37ed2482a39e330645964fe2b7674b079090eca97"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"0f357da5f854bca5595134b441ec09ffa9a263cefa57b1144621c83eeb856da1"},"inputs":[["tests/roadmap/std-sha2/StdSha2/Gen.lean","b52b9760b44f8a6da0efae0c90a729e3756c49f8ec3d5e11849b642461623a6f"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"0a59ea50eef7838d9af532fa812a517be9e3db65ac424f799ca5d6e0e47589e7","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop111","pruned":[]},{"fingerprint":"0a59ea50eef7838d9af532fa812a517be9e3db65ac424f799ca5d6e0e47589e7","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop72","none":"the struct that parameter 0 of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final` points to (fields [s,\n buf,\n buf_len,\n total_len]): it is 2 translated structures, not one"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"1df729efc6df2b5bc9d71138ac870edb27e4131bfe79c7b5978e8bc43777cac2","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513","pruned":[]},{"fingerprint":"1df729efc6df2b5bc9d71138ac870edb27e4131bfe79c7b5978e8bc43777cac2","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop38","none":"an iteration does not store the step's item: `FirstItems\n  (fillUp\n    (fun u f =>\n      addWrap\n        (addWrap (addWrap (f (u - 16)) (f (u - 7)))\n          ((shr false (f (u - 15)) (BitVec.ofInt 5 (val false (BitVec.umod 7 32))) |||\n                shl (f (u - 15)) (addWrap 1 (~~~BitVec.ofInt 5 (val false (BitVec.umod 7 32))))) ^^^\n              (shr false (f (u - 15)) (BitVec.ofInt 5 (val false (BitVec.umod 18 32))) |||\n                sh…` (postcondition_not_proved)"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"1df729efc6df2b5bc9d71138ac870edb27e4131bfe79c7b5978e8bc43777cac2","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8","pruned":[]},{"fingerprint":"a905fbdc4193afd3588ad74ca90951554ad45ebf735dd6b1076e477880478119","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update.loop83","none":"the struct that parameter 0 of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update` points to (fields [s,\n buf,\n buf_len,\n total_len]): it is 2 translated structures, not one"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"4383fc37f5748526387dadd68e07ae78841717e394f383ef0c0608c29bbcda4a","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop117","pruned":[]},{"fingerprint":"4383fc37f5748526387dadd68e07ae78841717e394f383ef0c0608c29bbcda4a","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop75","none":"the struct that parameter 0 of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final` points to (fields [s,\n buf,\n buf_len,\n total_len]): it is 2 translated structures, not one"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"8c728012e3beaf941fdec933236babd2d6f7d3863d1ae6c5e1a3de815fd17463","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321","pruned":[]},{"fingerprint":"8c728012e3beaf941fdec933236babd2d6f7d3863d1ae6c5e1a3de815fd17463","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop46","none":"an iteration does not store the step's item: `FirstItems\n  (fillUp\n    (fun u f =>\n      addWrap\n        (addWrap (addWrap (f (u - 16)) (f (u - 7)))\n          ((shr false (f (u - 15)) (BitVec.ofInt 6 (val false (BitVec.umod 1 64))) |||\n                shl (f (u - 15)) (addWrap 1 (~~~BitVec.ofInt 6 (val false (BitVec.umod 1 64))))) ^^^\n              (shr false (f (u - 15)) (BitVec.ofInt 6 (val false (BitVec.umod 8 64))) |||\n                shl…` (postcondition_not_proved)"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"8c728012e3beaf941fdec933236babd2d6f7d3863d1ae6c5e1a3de815fd17463","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7","pruned":[]},{"fingerprint":"3f4ce1ab4825a8b3fd5e3b01f31c40637bc0de49f7d7ddd63166d67cd0d3b434","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update.loop83","none":"the struct that parameter 0 of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update` points to (fields [s,\n buf,\n buf_len,\n total_len]): it is 2 translated structures, not one"}],"module":"StdSha2.Gen","namespace":"StdSha2","output":"5c5d86edc189284d34550aebbb7dd913c2801f8d017a357d08cbe32b60dc9de1","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","3b0b89e8b254cda99c9503d26a8b02857943f231b1103b160b0020d9c49f2c1e"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenIndexed","d094696eb0a80330983e492b65fb1ac777e919c2187e8e4dc2453b0b73676d6c"],["Air2Lean.InvGenKeep","5f700d2b948c5a26403d33893585e5295e63c0cc127986e521a659393a8a9f72"],["Air2Lean.InvGenMain","d936945a5d9b49ce4a9a12133e6d879f200cef7f9125655afbd021016e56ce95"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","39d5f6a693914097dbbb2c13bc2848404c6b0d4a073caa93f461b76b042605d3"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"b07dac6790accd0d730eb1565bea312c7b7d2a94b2a2dffd99b4b4e71f4cbe3e"},"inputs":[["tests/roadmap/std-sha2/StdSha2/Gen.lean","68140b008b9190d48acfcd7e926d980ed44868facbabb68c10e96f286d58eec8"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"0a59ea50eef7838d9af532fa812a517be9e3db65ac424f799ca5d6e0e47589e7","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop111","pruned":[]},{"fingerprint":"0a59ea50eef7838d9af532fa812a517be9e3db65ac424f799ca5d6e0e47589e7","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop72","none":"the struct that parameter 0 of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final` points to (fields [s,\n buf,\n buf_len,\n total_len]): it is 2 translated structures, not one"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"1df729efc6df2b5bc9d71138ac870edb27e4131bfe79c7b5978e8bc43777cac2","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513","pruned":[]},{"fingerprint":"1df729efc6df2b5bc9d71138ac870edb27e4131bfe79c7b5978e8bc43777cac2","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop38","none":"an iteration does not store the step's item: `FirstItems\n  (fillUp\n    (fun u f =>\n      addWrap\n        (addWrap (addWrap (f (u - 16)) (f (u - 7)))\n          ((shr false (f (u - 15)) (BitVec.ofInt 5 (val false (BitVec.umod 7 32))) |||\n                shl (f (u - 15)) (addWrap 1 (~~~BitVec.ofInt 5 (val false (BitVec.umod 7 32))))) ^^^\n              (shr false (f (u - 15)) (BitVec.ofInt 5 (val false (BitVec.umod 18 32))) |||\n                sh…` (postcondition_not_proved)"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"1df729efc6df2b5bc9d71138ac870edb27e4131bfe79c7b5978e8bc43777cac2","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8","pruned":[]},{"fingerprint":"a905fbdc4193afd3588ad74ca90951554ad45ebf735dd6b1076e477880478119","function":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update","loop":"crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update.loop83","none":"the struct that parameter 0 of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_update` points to (fields [s,\n buf,\n buf_len,\n total_len]): it is 2 translated structures, not one"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"4383fc37f5748526387dadd68e07ae78841717e394f383ef0c0608c29bbcda4a","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop117","pruned":[]},{"fingerprint":"4383fc37f5748526387dadd68e07ae78841717e394f383ef0c0608c29bbcda4a","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop75","none":"the struct that parameter 0 of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final` points to (fields [s,\n buf,\n buf_len,\n total_len]): it is 2 translated structures, not one"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"8c728012e3beaf941fdec933236babd2d6f7d3863d1ae6c5e1a3de815fd17463","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321","pruned":[]},{"fingerprint":"8c728012e3beaf941fdec933236babd2d6f7d3863d1ae6c5e1a3de815fd17463","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop46","none":"an iteration does not store the step's item: `FirstItems\n  (fillUp\n    (fun u f =>\n      addWrap\n        (addWrap (addWrap (f (u - 16)) (f (u - 7)))\n          ((shr false (f (u - 15)) (BitVec.ofInt 6 (val false (BitVec.umod 1 64))) |||\n                shl (f (u - 15)) (addWrap 1 (~~~BitVec.ofInt 6 (val false (BitVec.umod 1 64))))) ^^^\n              (shr false (f (u - 15)) (BitVec.ofInt 6 (val false (BitVec.umod 8 64))) |||\n                shl…` (postcondition_not_proved)"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"8c728012e3beaf941fdec933236babd2d6f7d3863d1ae6c5e1a3de815fd17463","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7","pruned":[]},{"fingerprint":"3f4ce1ab4825a8b3fd5e3b01f31c40637bc0de49f7d7ddd63166d67cd0d3b434","function":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update","loop":"crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update.loop83","none":"the struct that parameter 0 of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_update` points to (fields [s,\n buf,\n buf_len,\n total_len]): it is 2 translated structures, not one"}],"module":"StdSha2.Gen","namespace":"StdSha2","output":"bdfb5fb675b74d9cb62e4699732191d4f7c174a09ed43db9363e96451f4a08b9","version":3}
 import StdSha2.Gen
 import ZigLean.Sep.Inv.Fill
 import ZigLean.Sep.Core.Ghost
@@ -17,6 +17,7 @@ open Zig Zig Zig.FAssn
 
 /-- The invariant of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop111`, a loop that writes item `local108` of `p1`. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop111.inv (p1 : Ptr) (i107 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (b0 : Nat) (v0 : Vector (BitVec 32) 8) (s0 s : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalLocals) : FAssn :=
+  FAssn.ex fun local108' : BitVec 64 =>
   FAssn.ex fun w0 : Array Byte =>
   ⟪4 * 8 ≤ h0.size ∧
       w0.size = h0.size ∧
@@ -24,23 +25,22 @@ open Zig Zig Zig.FAssn
       s0.local108.toNat ≤ s.local108.toNat ∧
       s.local108.toNat ≤ 8 ∧
       FirstItems (fillUp (T := Vector (BitVec 8) 4) (fun u f => BitCast.toLanes (byteSwap v0[u]!)) s0.local108.toNat s.local108.toNat (itemAt (Vector (BitVec 8) 4) h0)) w0 s.local108.toNat ∧
-      s.i = s0.i ∧
-      s.len = s0.len⟫ ⋆
+      s = { s0 with local108 := local108' }⟫ ⋆
     up (regionIn p1 A0 S0 K0 1 w0) ⋆
     up (pts i107 b0 v0) ⋆
     unmetered
 
 /-- The exit of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop111`: every item written. -/
 @[fsym_inv] def crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop111.post (p1 : Ptr) (i107 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (b0 : Nat) (v0 : Vector (BitVec 32) 8) (s0 : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalLocals) (r : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalExit × crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalLocals) : FAssn :=
+  FAssn.ex fun local108' : BitVec 64 =>
   FAssn.ex fun w0 : Array Byte =>
   ⟪r.1 = crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalExit.br110 ∧
+      r.2 = { s0 with local108 := local108' } ∧
       r.2.local108.toNat = 8 ∧
       4 * 8 ≤ h0.size ∧
       w0.size = h0.size ∧
       4 ∣ b0 ∧
-      FirstItems (fillUp (T := Vector (BitVec 8) 4) (fun u f => BitCast.toLanes (byteSwap v0[u]!)) s0.local108.toNat 8 (itemAt (Vector (BitVec 8) 4) h0)) w0 8 ∧
-      r.2.i = s0.i ∧
-      r.2.len = s0.len⟫ ⋆
+      FirstItems (fillUp (T := Vector (BitVec 8) 4) (fun u f => BitCast.toLanes (byteSwap v0[u]!)) s0.local108.toNat 8 (itemAt (Vector (BitVec 8) 4) h0)) w0 8⟫ ⋆
     up (regionIn p1 A0 S0 K0 1 w0) ⋆
     up (pts i107 b0 v0) ⋆
     unmetered
@@ -51,29 +51,25 @@ open Zig Zig Zig.FAssn
 
 /-- The invariant of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513`, a loop that writes item `local3508` of `i3510`. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513.inv (i3510 : Ptr) (i3511 : Vector (BitVec 32) 8) (a0 : Nat) (h0 : Vector (BitVec 32) 8) (s0 s : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundLocals) : FAssn :=
+  FAssn.ex fun local3508' : BitVec 64 =>
   FAssn.ex fun w0 : Vector (BitVec 32) 8 =>
   ⟪4 ∣ a0 ∧
       s0.local3508.toNat ≤ s.local3508.toNat ∧
       s.local3508.toNat ≤ 8 ∧
       Folded (fun u y => y.setIfInBounds u (addWrap y[u]! i3511[u]!)) s0.local3508.toNat h0 s.local3508.toNat w0 ∧
-      s.s = s0.s ∧
-      s.local4 = s0.local4 ∧
-      s.i = s0.i ∧
-      s.v = s0.v⟫ ⋆
+      s = { s0 with local3508 := local3508' }⟫ ⋆
     up (pts i3510 a0 w0) ⋆
     unmetered
 
 /-- The exit of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513`: every item written. -/
 @[fsym_inv] def crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513.post (i3510 : Ptr) (i3511 : Vector (BitVec 32) 8) (a0 : Nat) (h0 : Vector (BitVec 32) 8) (s0 : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundLocals) (r : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundExit × crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundLocals) : FAssn :=
+  FAssn.ex fun local3508' : BitVec 64 =>
   FAssn.ex fun w0 : Vector (BitVec 32) 8 =>
   ⟪r.1 = crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundExit.br3512 ∧
+      r.2 = { s0 with local3508 := local3508' } ∧
       r.2.local3508.toNat = 8 ∧
       4 ∣ a0 ∧
-      Folded (fun u y => y.setIfInBounds u (addWrap y[u]! i3511[u]!)) s0.local3508.toNat h0 8 w0 ∧
-      r.2.s = s0.s ∧
-      r.2.local4 = s0.local4 ∧
-      r.2.i = s0.i ∧
-      r.2.v = s0.v⟫ ⋆
+      Folded (fun u y => y.setIfInBounds u (addWrap y[u]! i3511[u]!)) s0.local3508.toNat h0 8 w0⟫ ⋆
     up (pts i3510 a0 w0) ⋆
     unmetered
 
@@ -83,6 +79,7 @@ open Zig Zig Zig.FAssn
 
 /-- The invariant of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8`, a loop that writes item `local4` of `i2`. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8.inv (i2 : Ptr) (i6 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (v0 : List (BitVec 8)) (s0 s : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundLocals) : FAssn :=
+  FAssn.ex fun local4' : BitVec 64 =>
   FAssn.ex fun w0 : Array Byte =>
   ⟪4 * 16 ≤ h0.size ∧
       w0.size = h0.size ∧
@@ -90,27 +87,22 @@ open Zig Zig Zig.FAssn
       s0.local4.toNat ≤ s.local4.toNat ∧
       s.local4.toNat ≤ 16 ∧
       FirstItems (fillUp (T := BitVec 32) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 ((4 : Nat) * u) (4 : Nat)))) s0.local4.toNat s.local4.toNat (itemAt (BitVec 32) h0)) w0 s.local4.toNat ∧
-      s.s = s0.s ∧
-      s.i = s0.i ∧
-      s.v = s0.v ∧
-      s.local3508 = s0.local3508⟫ ⋆
+      s = { s0 with local4 := local4' }⟫ ⋆
     up (regionIn i2 A0 S0 K0 4 w0) ⋆
     up (arr i6 v0) ⋆
     unmetered
 
 /-- The exit of `crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8`: every item written. -/
 @[fsym_inv] def crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8.post (i2 : Ptr) (i6 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (v0 : List (BitVec 8)) (s0 : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundLocals) (r : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundExit × crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundLocals) : FAssn :=
+  FAssn.ex fun local4' : BitVec 64 =>
   FAssn.ex fun w0 : Array Byte =>
   ⟪r.1 = crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundExit.br7 ∧
+      r.2 = { s0 with local4 := local4' } ∧
       r.2.local4.toNat = 16 ∧
       4 * 16 ≤ h0.size ∧
       w0.size = h0.size ∧
       4 * 16 ≤ v0.length ∧
-      FirstItems (fillUp (T := BitVec 32) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 ((4 : Nat) * u) (4 : Nat)))) s0.local4.toNat 16 (itemAt (BitVec 32) h0)) w0 16 ∧
-      r.2.s = s0.s ∧
-      r.2.i = s0.i ∧
-      r.2.v = s0.v ∧
-      r.2.local3508 = s0.local3508⟫ ⋆
+      FirstItems (fillUp (T := BitVec 32) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 ((4 : Nat) * u) (4 : Nat)))) s0.local4.toNat 16 (itemAt (BitVec 32) h0)) w0 16⟫ ⋆
     up (regionIn i2 A0 S0 K0 4 w0) ⋆
     up (arr i6 v0) ⋆
     unmetered
@@ -121,6 +113,7 @@ open Zig Zig Zig.FAssn
 
 /-- The invariant of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop117`, a loop that writes item `local114` of `p1`. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop117.inv (p1 : Ptr) (i113 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (b0 : Nat) (v0 : Vector (BitVec 64) 8) (s0 s : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalLocals) : FAssn :=
+  FAssn.ex fun local114' : BitVec 64 =>
   FAssn.ex fun w0 : Array Byte =>
   ⟪8 * 8 ≤ h0.size ∧
       w0.size = h0.size ∧
@@ -128,23 +121,22 @@ open Zig Zig Zig.FAssn
       s0.local114.toNat ≤ s.local114.toNat ∧
       s.local114.toNat ≤ 8 ∧
       FirstItems (fillUp (T := Vector (BitVec 8) 8) (fun u f => BitCast.toLanes (byteSwap v0[u]!)) s0.local114.toNat s.local114.toNat (itemAt (Vector (BitVec 8) 8) h0)) w0 s.local114.toNat ∧
-      s.i = s0.i ∧
-      s.len = s0.len⟫ ⋆
+      s = { s0 with local114 := local114' }⟫ ⋆
     up (regionIn p1 A0 S0 K0 1 w0) ⋆
     up (pts i113 b0 v0) ⋆
     unmetered
 
 /-- The exit of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop117`: every item written. -/
 @[fsym_inv] def crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop117.post (p1 : Ptr) (i113 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (b0 : Nat) (v0 : Vector (BitVec 64) 8) (s0 : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalLocals) (r : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalExit × crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalLocals) : FAssn :=
+  FAssn.ex fun local114' : BitVec 64 =>
   FAssn.ex fun w0 : Array Byte =>
   ⟪r.1 = crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalExit.br116 ∧
+      r.2 = { s0 with local114 := local114' } ∧
       r.2.local114.toNat = 8 ∧
       8 * 8 ≤ h0.size ∧
       w0.size = h0.size ∧
       8 ∣ b0 ∧
-      FirstItems (fillUp (T := Vector (BitVec 8) 8) (fun u f => BitCast.toLanes (byteSwap v0[u]!)) s0.local114.toNat 8 (itemAt (Vector (BitVec 8) 8) h0)) w0 8 ∧
-      r.2.i = s0.i ∧
-      r.2.len = s0.len⟫ ⋆
+      FirstItems (fillUp (T := Vector (BitVec 8) 8) (fun u f => BitCast.toLanes (byteSwap v0[u]!)) s0.local114.toNat 8 (itemAt (Vector (BitVec 8) 8) h0)) w0 8⟫ ⋆
     up (regionIn p1 A0 S0 K0 1 w0) ⋆
     up (pts i113 b0 v0) ⋆
     unmetered
@@ -155,27 +147,25 @@ open Zig Zig Zig.FAssn
 
 /-- The invariant of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321`, a loop that writes item `local4316` of `i4318`. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321.inv (i4318 : Ptr) (i4319 : Vector (BitVec 64) 8) (a0 : Nat) (h0 : Vector (BitVec 64) 8) (s0 s : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundLocals) : FAssn :=
+  FAssn.ex fun local4316' : BitVec 64 =>
   FAssn.ex fun w0 : Vector (BitVec 64) 8 =>
   ⟪8 ∣ a0 ∧
       s0.local4316.toNat ≤ s.local4316.toNat ∧
       s.local4316.toNat ≤ 8 ∧
       Folded (fun u y => y.setIfInBounds u (addWrap y[u]! i4319[u]!)) s0.local4316.toNat h0 s.local4316.toNat w0 ∧
-      s.s = s0.s ∧
-      s.i = s0.i ∧
-      s.v = s0.v⟫ ⋆
+      s = { s0 with local4316 := local4316' }⟫ ⋆
     up (pts i4318 a0 w0) ⋆
     unmetered
 
 /-- The exit of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321`: every item written. -/
 @[fsym_inv] def crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321.post (i4318 : Ptr) (i4319 : Vector (BitVec 64) 8) (a0 : Nat) (h0 : Vector (BitVec 64) 8) (s0 : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundLocals) (r : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundExit × crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundLocals) : FAssn :=
+  FAssn.ex fun local4316' : BitVec 64 =>
   FAssn.ex fun w0 : Vector (BitVec 64) 8 =>
   ⟪r.1 = crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundExit.br4320 ∧
+      r.2 = { s0 with local4316 := local4316' } ∧
       r.2.local4316.toNat = 8 ∧
       8 ∣ a0 ∧
-      Folded (fun u y => y.setIfInBounds u (addWrap y[u]! i4319[u]!)) s0.local4316.toNat h0 8 w0 ∧
-      r.2.s = s0.s ∧
-      r.2.i = s0.i ∧
-      r.2.v = s0.v⟫ ⋆
+      Folded (fun u y => y.setIfInBounds u (addWrap y[u]! i4319[u]!)) s0.local4316.toNat h0 8 w0⟫ ⋆
     up (pts i4318 a0 w0) ⋆
     unmetered
 
@@ -185,6 +175,7 @@ open Zig Zig Zig.FAssn
 
 /-- The invariant of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7`, a loop that writes item `i` of `i2`. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7.inv (p1 : Ptr) (i2 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (v0 : List (BitVec 8)) (s0 s : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundLocals) : FAssn :=
+  FAssn.ex fun i' : BitVec 64 =>
   FAssn.ex fun w0 : Array Byte =>
   ⟪8 * 16 ≤ h0.size ∧
       w0.size = h0.size ∧
@@ -192,25 +183,22 @@ open Zig Zig Zig.FAssn
       s0.i.toNat ≤ s.i.toNat ∧
       s.i.toNat ≤ 16 ∧
       FirstItems (fillUp (T := BitVec 64) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 ((8 : Nat) * u) (8 : Nat)))) s0.i.toNat s.i.toNat (itemAt (BitVec 64) h0)) w0 s.i.toNat ∧
-      s.s = s0.s ∧
-      s.v = s0.v ∧
-      s.local4316 = s0.local4316⟫ ⋆
+      s = { s0 with i := i' }⟫ ⋆
     up (regionIn i2 A0 S0 K0 8 w0) ⋆
     up (arr p1 v0) ⋆
     unmetered
 
 /-- The exit of `crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7`: every item written. -/
 @[fsym_inv] def crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7.post (p1 : Ptr) (i2 : Ptr) (A0 S0 : Nat) (K0 : BlockKind) (h0 : Array Byte) (v0 : List (BitVec 8)) (s0 : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundLocals) (r : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundExit × crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundLocals) : FAssn :=
+  FAssn.ex fun i' : BitVec 64 =>
   FAssn.ex fun w0 : Array Byte =>
   ⟪r.1 = crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundExit.br6 ∧
+      r.2 = { s0 with i := i' } ∧
       r.2.i.toNat = 16 ∧
       8 * 16 ≤ h0.size ∧
       w0.size = h0.size ∧
       8 * 16 ≤ v0.length ∧
-      FirstItems (fillUp (T := BitVec 64) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 ((8 : Nat) * u) (8 : Nat)))) s0.i.toNat 16 (itemAt (BitVec 64) h0)) w0 16 ∧
-      r.2.s = s0.s ∧
-      r.2.v = s0.v ∧
-      r.2.local4316 = s0.local4316⟫ ⋆
+      FirstItems (fillUp (T := BitVec 64) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 ((8 : Nat) * u) (8 : Nat)))) s0.i.toNat 16 (itemAt (BitVec 64) h0)) w0 16⟫ ⋆
     up (regionIn i2 A0 S0 K0 8 w0) ⋆
     up (arr p1 v0) ⋆
     unmetered

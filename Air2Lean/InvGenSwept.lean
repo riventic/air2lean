@@ -305,11 +305,19 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
   let plain := if o.tick then #[o.mode] else #[]
   let frameText := o.frameText ++ plain.filter (!o.frameText.contains ·)
   let sep (as : Array String) := " ⋆\n    ".intercalate as.toList
-  let pins (at_ : String) := pinned.map fun f => s!"{at_}.{f} = s0.{f}"
+  -- the locals that an iteration keeps, as one equation of structures: the caller's walk replaces the locals by it. (One
+  -- equation a field would leave two names of each pointer, and arithmetic does not rewrite with equations of pointers.)
+  let moved := if pinned.isEmpty then #[] else fields.filter (!pinned.contains ·)
+  let new (f : Name) : Name := f.appendAfter "'"
+  let movedText := String.join (← moved.mapM fun f => do
+    return s!"FAssn.ex fun {new f} : {← text (← inferType (mkApp (.const (o.structName ++ f) []) o.s))} =>\n  ").toList
+  let pins (at_ : String) : Array String := if pinned.isEmpty then #[] else
+    #[if moved.isEmpty then s!"{at_} = s0"
+      else s!"{at_} = \{ s0 with {", ".intercalate (moved.map fun f => s!"{f} := {new f}").toList} }"]
   let conj (fs : Array String) := s!"⟪{" ∧\n      ".intercalate fs.toList}⟫"
-  let inv := o.hidden ++ sep (#[conj (o.given ++ o.place ++ pins "s")] ++ o.sweep ++ frameText)
-  let post := o.left ++ sep (#[conj (#[s!"r.1 = {← text o.exit}", s!"r.2.{index}.toNat = {o.len}"] ++ o.kept ++ pins "r.2")] ++
-    o.swept ++ frameText)
+  let inv := movedText ++ o.hidden ++ sep (#[conj (o.given ++ o.place ++ pins "s")] ++ o.sweep ++ frameText)
+  let post := movedText ++ o.left ++ sep (#[conj (#[s!"r.1 = {← text o.exit}"] ++ pins "r.2" ++
+    #[s!"r.2.{index}.toNat = {o.len}"] ++ o.kept)] ++ o.swept ++ frameText)
   let unsaid := if changed.isEmpty then "" else
     s!"\nNothing is said of {", ".intercalate (changed.map (s!"`{·}`")).toList}, which an iteration changes."
   let out := s!"{o.items}/-- The invariant of `{name}`, {o.says}. `s0` holds the locals at loop entry.{unsaid} -/\n\

@@ -109,22 +109,25 @@ theorem block_word (l : Nat) (bs : List (BitVec 8)) (h : 16 * l ≤ bs.length) (
     rw [Nat.mul_succ, Nat.mul_comm l 16] at this; omega
   rw [← itemsAt_eq_vectorFrom hl, byteSwap_ofLanes, itemsAt_toList, blockWord, Nat.mul_div_cancel _ (by decide)]
 
-/-- **The two loops leave the schedule**, an array value: `t₁` gives the words of the block, `t₂` the others.
-The loops own it at the alignment of a word (`al`), and its address has the alignment `b` that the code names. -/
-theorem schedule_done {t₁ t₂ : Nat → (Nat → BitVec w) → BitVec w} {f₀ : Nat → BitVec w} {ws₁ ws : Array Byte}
-    {lo₁ hi₁ n₁ lo₂ hi₂ n : Nat} {q : Ptr} {A S al N : Nat} {K : BlockKind}
-    (e₁ : ∀ u, u < 16 → ∀ f, t₁ u f = M u)
-    (e₂ : ∀ u f, 16 ≤ u → (∀ k, k < u → f k = schedule P M k) → t₂ u f = schedule P M u)
-    (h₁ : FirstItems (fillUp t₁ lo₁ hi₁ f₀) ws₁ n₁) (h : FirstItems (fillUp t₂ lo₂ hi₂ (itemAt (BitVec w) ws₁)) ws n)
-    (i₁ : lo₁ = 0) (i₂ : hi₁ = 16) (i₃ : n₁ = 16) (i₄ : lo₂ = 16) (i₅ : hi₂ = n) (hn : n = N)
-    (hs : ws.size = Enc.size (BitVec w) * N) (ha : (A + q.off.toNat) % b = 0) :
+variable {t : Nat → (Nat → BitVec w) → BitVec w} {ws₀ ws : Array Byte} {lo hi n : Nat}
+
+/-- **The first loop leaves the first 16 words of the schedule**, those of the block. -/
+theorem block_done {f₀ : Nat → BitVec w} (e : ∀ u, u < 16 → ∀ f, t u f = M u)
+    (h : FirstItems (fillUp t lo hi f₀) ws n) (h0 : lo = 0) (h1 : hi = 16) (hn : n = 16) :
+    FirstItems (schedule P M) ws n := by
+  subst h0 h1 hn
+  exact h.of_fillUp _ (fun u _ hu f _ => (e u hu f).trans (schedule_lt hu).symm) (fun k hk => absurd hk (Nat.not_lt_zero k)) rfl
+
+/-- **The second loop leaves the whole schedule**, an array value. The loop owns it at the alignment of a word (`al`), and
+its address has the alignment `b` that the code names. -/
+theorem schedule_done {q : Ptr} {A S al N : Nat} {K : BlockKind}
+    (e : ∀ u f, 16 ≤ u → (∀ k, k < u → f k = schedule P M k) → t u f = schedule P M u)
+    (h₀ : FirstItems (schedule P M) ws₀ 16) (h : FirstItems (fillUp t lo hi (itemAt (BitVec w) ws₀)) ws n)
+    (hl : lo = 16) (hh : hi = n) (hn : n = N) (hs : ws.size = Enc.size (BitVec w) * N) (ha : (A + q.off.toNat) % b = 0) :
     EUpd (up (regionIn q A S K al ws)) (up (pts q b (words N (schedule P M)))) := by
-  subst i₁ i₂ i₃ i₄ i₅ hn
-  refine (Zig.Auto.up_region_realign ha).trans <| .region_firstItems (h.congr fun k hk => fillUp_eq (g := schedule P M) (fun k hk => ?_)
-    (fun u h1 _ f hf => e₂ u f h1 hf) hk) hs (by rw [words])
-  rw [h₁.itemAt_eq hk]
-  exact fillUp_eq (g := schedule P M) (fun k hk => absurd hk (Nat.not_lt_zero k))
-    (fun u _ h2 f _ => (e₁ u h2 f).trans (schedule_lt h2).symm) hk
+  subst hl hh hn
+  exact (Zig.Auto.up_region_realign ha).trans <| .region_firstItems
+    (h.of_fillUp _ (fun u hu _ f hf => e u f hu hf) (fun _ hk => h₀.itemAt_eq hk) rfl) hs (by rw [words])
 
 end Schedule
 
