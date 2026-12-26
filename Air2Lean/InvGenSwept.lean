@@ -118,7 +118,8 @@ where
     let (ms, _, concl) ← forallMetaTelescope (← getConstInfo rule).type
     let some (P, c, Q) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
     let eqs ← try align xs (unlift c) cmd catch e => throwError "the contract `{rule}` does not apply: {e.toMessageData}"
-    let atomsOf (e : Expr) : MetaM (Array Expr) := do sepAtoms (← norm (← unfoldTop (← norm e)))
+    let atomsOf (e : Expr) : MetaM (Array Expr) := do
+      return (← sepAtoms (← norm (← unfoldTop (← norm e)))).filter (!·.isConstOf `Zig.FAssn.emp)
     Offer.openEx (← atomsOf P) fun pre ys => do
     let mut p := { p with eqs := p.eqs ++ eqs, exs := p.exs ++ ys, rules := p.rules.push (rule, ms) }
     for a in pre do
@@ -253,14 +254,15 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let some e := exits[0]? | throwError "a loop without an exit"
   if exits.any (·.res != e.res) || e.res.hasExprMVar || e.res.containsFVar s.fvarId! then
     throwError "an exit with a value that is no constant"
+  -- (the names of the generated definitions' own variables)
+  let own := #[`i, `h] ++ if listed then #[`x, `xs, `ys, `zs] else #[]
   let mut names := #[]
   for x in xs do
     let n := (← x.fvarId!.getDecl).userName
-    if n.hasMacroScopes || reserved n || [`i, `h, `x, `xs, `ys, `zs].contains n then throwError "a parameter named {n}"
+    if n.hasMacroScopes || reserved n || own.contains n then throwError "a parameter named {n}"
     names := names.push n
   -- the variables of the contracts that the calls leave open
-  let taken := names ++ #[`s, `s0, `r, `i, `h] ++ if listed then #[`x, `xs, `ys, `zs] else #[]
-  Offer.withVars (p.rules.flatMap (·.2)).toList taken fun vars => do
+  Offer.withVars (p.rules.flatMap (·.2)).toList (names ++ #[`s, `s0, `r] ++ own) fun vars => do
   let need ← p.need.mapM (norm ·)
   let left ← p.left.mapM (norm ·)
   let eqs ← p.eqs.mapM fun (x, v) => return (x, ← norm v)
@@ -420,12 +422,17 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let given := (← eqs.mapM fun (x, v) => return s!"{← text x} = {← text v}") ++ (← facts.mapM clause)
   -- (an iteration that changes nothing of its item: no item assertion)
   let bare := listed && before.isEmpty && inBefore.isEmpty && after.isEmpty
-  if listed && !bare && before.isEmpty && inBefore.isEmpty then
-    throwError "the contracts leave something of an item and take nothing of it"
+  -- (a fact of an item stays one: the handled items of a list keep those that name no value of the iteration)
+  let kept := if listed then inBefore.filter fun φ => !(p.exs ++ rest).any (mentions · φ) else #[]
+  if listed && !bare then
+    if before.isEmpty && inBefore.isEmpty then
+      throwError "the contracts leave something of an item and take nothing of it"
+    if after.isEmpty && kept.isEmpty then
+      throwError "the contracts leave nothing of an item: nothing says which items the loop has handled"
   let len := if listed then "xs.length" else toString n
   let boundNat ← match lit? with
     | some n => pure (toString n)
-    | none => return s!"{← Offer.define.atomText text bound}.toNat"
+    | none => pure s!"{← Offer.define.atomText text bound}.toNat"
   let counted ← if !listed then pure #[] else do
     let lens ← parts.filterMapM fun c => do
       unless c.base.isAppOfArity `Zig.Slice.ptr 1 do return none
@@ -435,14 +442,12 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let owned ← parts.mapIdxM fun k c => do
     let of ← withLocalDeclD `x itemTy fun x => do text (← mkLambdaFVars #[x] (← part x k))
     return s!"itemCells {← Offer.define.atomText text c.base} {← Offer.define.atomText text c.al} {if partTys.size == 1 then "xs" else s!"(xs.map {paren of})"}"
-  let nothing := listed && after.isEmpty
   let sweep :=
     if bare then #[]
-    else if listed then (if nothing then #[] else #[s!"eachItem (handled {itemFn "after"}) zs"]) ++
-      #[s!"eachItem {itemFn "before"} ys"]
+    else if listed then #[s!"eachItem (handled {itemFn "after"}) zs", s!"eachItem {itemFn "before"} ys"]
     else #[s!"swept {n} {itemFn "after"} {itemFn "before"} s.{index}.toNat"]
   let swept := if !listed then #[s!"sweptAll {n} {itemFn "after"}"]
-    else if nothing then #[] else #[s!"eachItem {itemFn "after"} xs"]
+    else if bare then #[] else #[s!"eachItem {itemFn "after"} xs"]
   let place := if listed && !bare then #["xs = zs ++ ys", s!"s.{index}.toNat = zs.length"]
     else #[s!"s.{index}.toNat ≤ {len}"]
   let pins (at_ : String) := pinned.map fun f => s!"{at_}.{f} = s0.{f}"
@@ -457,19 +462,17 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   let handled := ", ".intercalate (p.rules.map fun (r, _) => s!"`{r.componentsRev.head!}`").toList
   let items ← if bare then pure "" else if listed then do
       let b := s!"(x : {← text itemTy})"
-      let leaves ← if after.isEmpty then pure "" else do
-        pure s!"/-- An item `x` of `{name}` once the loop has handled it: what {handled} leaves. -/\n\
-          abbrev {name}.after {itemBinders}{b} : FAssn :=\n  {← ofItem after #[]}\n\n"
       pure s!"/-- An item `x` of `{name}` before the loop handles it: what {handled} requires. -/\n\
-        abbrev {name}.before {itemBinders}{b} : FAssn :=\n  {← ofItem before inBefore}\n\n{leaves}"
+        abbrev {name}.before {itemBinders}{b} : FAssn :=\n  {← ofItem before inBefore}\n\n\
+        /-- An item `x` of `{name}` once the loop has handled it: what {handled} leaves. -/\n\
+        abbrev {name}.after {itemBinders}{b} : FAssn :=\n  {← ofItem after kept}\n\n"
     else pure s!"/-- Item `i` of `{name}` before the loop handles it: what {handled} requires. -/\n\
       def {name}.before {itemBinders}(i : Nat) : FAssn :=\n  {← itemText before inBefore}\n\n\
       /-- Item `i` of `{name}` once the loop has handled it: what {handled} leaves. -/\n\
       def {name}.after {itemBinders}(i : Nat) : FAssn :=\n  {← itemText after #[]}\n\n"
   let what := if bare then s!"The invariant of `{name}`, a loop over the items `xs`, which it only reads."
     else if listed then s!"The invariant of `{name}`, a loop over the items `xs`: \
-      {if nothing then "" else s!"`{name}.after` of the ones below `{index}` (`zs`),\n"}`{name}.before` of the ones \
-      from it on (`ys`)."
+      `{name}.after` of the ones below `{index}` (`zs`),\n`{name}.before` of the ones from it on (`ys`)."
     else s!"The invariant of `{name}`, a loop over {n} items: `{name}.after` of the ones below `{index}`,\n\
       `{name}.before` of the others."
   let out := s!"{items}/-- {what} `s0` holds the locals at loop entry.{unsaid} -/\n\

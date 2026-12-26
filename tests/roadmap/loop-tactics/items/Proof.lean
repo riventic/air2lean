@@ -31,13 +31,13 @@ theorem runJobs_total (p : Ptr) (len : BitVec 64) (xs : List (Job × BitVec 32))
   fsym [runJobs, add_spec, halve_spec]
 
 /-- `addPairs` adds the numbers of one slice to the cells of the other. -/
-theorem addPairs_total (p q : Ptr) (len : BitVec 64) (xs : List ((Ptr × BitVec 32) × BitVec 32))
+theorem addPairs_total (p q : Ptr) (len : BitVec 64) (xs : List (Ptr × BitVec 32 × BitVec 32))
     (h : len.toNat = xs.length) :
-    FTotalTriple (itemCells p 8 (xs.map (·.1.1)) ⋆ itemCells q 4 (xs.map (·.1.2)) ⋆
-        eachItem (fun x => up (pts x.1.1 4 x.2)) xs ⋆ plain)
+    FTotalTriple (itemCells p 8 (xs.map (·.1)) ⋆ itemCells q 4 (xs.map (·.2.1)) ⋆
+        eachItem (fun x => up (pts x.1 4 x.2.2)) xs ⋆ plain)
       (addPairs p q len)
-      (fun _ => itemCells p 8 (xs.map (·.1.1)) ⋆ itemCells q 4 (xs.map (·.1.2)) ⋆
-        eachItem (fun x => up (pts x.1.1 4 (addWrap x.2 x.1.2))) xs ⋆ plain) := by
+      (fun _ => itemCells p 8 (xs.map (·.1)) ⋆ itemCells q 4 (xs.map (·.2.1)) ⋆
+        eachItem (fun x => up (pts x.1 4 (addWrap x.2.2 x.2.1))) xs ⋆ plain) := by
   fsym [addPairs, add_spec]
 
 /-- `clearEach` clears the values of every list of the slice. -/
@@ -56,10 +56,17 @@ theorem addFour_total (p : Ptr) (n : BitVec 32) (xs : List (Ptr × BitVec 32)) (
       (fun _ => itemCells p 8 (xs.map (·.1)) ⋆ eachItem (fun x => up (pts x.1 4 (addWrap x.2 n))) xs ⋆ plain) := by
   fsym [addFour, add_spec]
 
+/-- `addFour` with the array owned as a whole. -/
+theorem addFour_arr (p : Ptr) (n : BitVec 32) (xs : List (Ptr × BitVec 32)) (h : xs.length = 4) :
+    FTotalTriple (up (arr p (xs.map (·.1))) ⋆ eachItem (fun x => up (pts x.1 4 x.2)) xs ⋆ plain)
+      (addFour p n)
+      (fun _ => up (arr p (xs.map (·.1))) ⋆ eachItem (fun x => up (pts x.1 4 (addWrap x.2 n))) xs ⋆ plain) := by
+  fsym [addFour, add_spec]
+
 /-- `needEach` needs every number to differ from 0. -/
 theorem needEach_total (p : Ptr) (len : BitVec 64) (xs : List (BitVec 32)) (h : len.toNat = xs.length) :
     FTotalTriple (itemCells p 4 xs ⋆ eachItem (fun x => ⟪x ≠ 0⟫) xs ⋆ plain) (needEach p len)
-      (fun _ => itemCells p 4 xs ⋆ plain) := by
+      (fun _ => itemCells p 4 xs ⋆ eachItem (fun x => ⟪x ≠ 0⟫) xs ⋆ plain) := by
   fsym [needEach, need_spec]
 
 /-- `probe` leaves everything as it is. -/

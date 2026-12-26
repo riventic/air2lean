@@ -1,4 +1,4 @@
--- air2lean-invgen: {"contracts":["Items.add_spec","Items.halve_spec","Items.put_spec","Items.need_spec","Items.within_spec","Items.clear_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","9a456076cc82aac5be0aa9e5ad3e5232faad4b67a7822b7da53f8905d4fb3f8d"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","ebd65dcb5fc3a07afd91de922927d04e29eae34a1b980d1bc149b34705208b50"],["Air2Lean.InvGenMain","abb92c6ac5a87b1e4999e69f5a6da2c8e6b9c6fe28ae6bd9b423d66fe0b4429d"],["Air2Lean.InvGenOffer","6b19ac2ff1ff4b0c7d5bdcc15e9e9cd0a769a1b6631e2e64e06db27480938837"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","d776d9dd22be3a394f60d6973133b810786cda36aff5c0e124cb058dc27e8e74"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"351d94e7b67350a98f0ffeae4aaaadaae9dc049856e6b4d5cfbe5af4aa4aa466"},"inputs":[["tests/roadmap/loop-tactics/items/Items/Gen.lean","b350319ac85535a178e8eed0cd438d6ecdcf93e9204b046a2d014e9fa36ef63d"],["tests/roadmap/loop-tactics/items/ItemsSpec.lean","3a5563b67c0f4220ee8bea88dff128a5c94662c1d8c777cc7c2eb59dc0558f68"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"aff097f7ff75ca8bb510368bd5b329969a9ade4147553dc7a36379efffb43c5c","function":"addEach","loop":"addEach.loop10","pruned":[]},{"fingerprint":"14870cd6e99e30901bfb4155ca3c4a97673f9e53d89dbac05fefa993f8216876","function":"addFour","loop":"addFour.loop5","none":"the step check failed: unexpected identifier after decimal point; consider parenthesizing the number"},{"fingerprint":"3c23ea9354010d853e105949b24f5facf060daacb536fd831c3e7417e769952b","function":"addHalf","loop":"addHalf.loop8","none":"the bound `s.n` of the index `i` changes in the loop"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"f91eeb6949a3e30f0ebac410e157bfa54e46203b8b7eea6862ed6c04a223f829","function":"addPairs","loop":"addPairs.loop20","pruned":[]},{"fingerprint":"ca06fa60eb353648e79fd7232ea8db5add31f11b2d6be1ed69817324a5859226","function":"addUntil","loop":"addUntil.loop10","none":"an exit before the last item (`break`, `return`): the items from the index `local3` on are not handled"},{"fingerprint":"fd8271469167806fff784a10dde34fa45ec61ed4464894f5b4d80a16a65900f4","function":"clearEach","loop":"clearEach.loop20","none":"the statement `Zig.optPtrIsSome` is outside the offer family"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"fd8271469167806fff784a10dde34fa45ec61ed4464894f5b4d80a16a65900f4","function":"clearEach","loop":"clearEach.loop9","pruned":[]},{"fingerprint":"57b15931c39531c06d0a34bd6fb61724e31860dd700dda3b3d9399fc6de44eaf","function":"needEach","loop":"needEach.loop9","none":"the statement `Zig.load` is outside the offer family"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"bdfaec825a0a3b552d2eb1b3ba522fa7d3be2eecbe17203703deda71e71df48c","function":"probe","loop":"probe.loop10","pruned":[]},{"fingerprint":"0898c81c0375355c7d5c6b5ff84a958c8ab2767bcc9eb44c6b6269184069482a","function":"putPlace","loop":"putPlace.loop9","none":"a contract names the index `local2` itself, not only the item: `up (pts x 8 s.local2)`"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"7f224fd1c8412ef7f2df4134ba283268317f80bad92ffe716162c9d1cfb15334","function":"runJobs","loop":"runJobs.loop9","pruned":[]}],"module":"Items.Gen","namespace":"Items","output":"98b2887f21d8474f1f5ca6a1a9449bfe07b3b2baef1c7f7991300b8bf127b1e3","specs":["ItemsSpec"],"version":3}
+-- air2lean-invgen: {"contracts":["Items.add_spec","Items.halve_spec","Items.put_spec","Items.need_spec","Items.within_spec","Items.clear_spec"],"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","f521b00fe4f61eacc0d32a4d698b6c2ef3ccba73591dfd4277d38b629cb12019"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","1737de14458afe9d9ebdea459a7b1eb59825029fd347cd3bc3fcd8094d607325"],["Air2Lean.InvGenKeep","ebd65dcb5fc3a07afd91de922927d04e29eae34a1b980d1bc149b34705208b50"],["Air2Lean.InvGenMain","abb92c6ac5a87b1e4999e69f5a6da2c8e6b9c6fe28ae6bd9b423d66fe0b4429d"],["Air2Lean.InvGenOffer","6b19ac2ff1ff4b0c7d5bdcc15e9e9cd0a769a1b6631e2e64e06db27480938837"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","b4d41c0506f0d76df88205887ff2dc0913b9f96c87c06998034e43c37ce71626"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"0c6fb2e385e1d38168684f2592140adc663bb5d2136c36bd0d7ca7e278f8af04"},"inputs":[["tests/roadmap/loop-tactics/items/Items/Gen.lean","b350319ac85535a178e8eed0cd438d6ecdcf93e9204b046a2d014e9fa36ef63d"],["tests/roadmap/loop-tactics/items/ItemsSpec.lean","3a5563b67c0f4220ee8bea88dff128a5c94662c1d8c777cc7c2eb59dc0558f68"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"aff097f7ff75ca8bb510368bd5b329969a9ade4147553dc7a36379efffb43c5c","function":"addEach","loop":"addEach.loop10","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"14870cd6e99e30901bfb4155ca3c4a97673f9e53d89dbac05fefa993f8216876","function":"addFour","loop":"addFour.loop5","pruned":[]},{"fingerprint":"3c23ea9354010d853e105949b24f5facf060daacb536fd831c3e7417e769952b","function":"addHalf","loop":"addHalf.loop8","none":"the bound `s.n` of the index `i` changes in the loop"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"f91eeb6949a3e30f0ebac410e157bfa54e46203b8b7eea6862ed6c04a223f829","function":"addPairs","loop":"addPairs.loop20","pruned":[]},{"fingerprint":"ca06fa60eb353648e79fd7232ea8db5add31f11b2d6be1ed69817324a5859226","function":"addUntil","loop":"addUntil.loop10","none":"an exit before the last item (`break`, `return`): the items from the index `local3` on are not handled"},{"fingerprint":"fd8271469167806fff784a10dde34fa45ec61ed4464894f5b4d80a16a65900f4","function":"clearEach","loop":"clearEach.loop20","none":"a node store outside the reversal"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"fd8271469167806fff784a10dde34fa45ec61ed4464894f5b4d80a16a65900f4","function":"clearEach","loop":"clearEach.loop9","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"57b15931c39531c06d0a34bd6fb61724e31860dd700dda3b3d9399fc6de44eaf","function":"needEach","loop":"needEach.loop9","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"bdfaec825a0a3b552d2eb1b3ba522fa7d3be2eecbe17203703deda71e71df48c","function":"probe","loop":"probe.loop10","pruned":[]},{"fingerprint":"0898c81c0375355c7d5c6b5ff84a958c8ab2767bcc9eb44c6b6269184069482a","function":"putPlace","loop":"putPlace.loop9","none":"a contract names the index `local2` itself, not only the item: `up (pts x 8 s.local2)`"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"sweep","fingerprint":"7f224fd1c8412ef7f2df4134ba283268317f80bad92ffe716162c9d1cfb15334","function":"runJobs","loop":"runJobs.loop9","pruned":[]}],"module":"Items.Gen","namespace":"Items","output":"63c05c694b03ffbbb972cedba59f67cbd3faa692ed988c4c076a3c003f87a6da","specs":["ItemsSpec"],"version":3}
 import Items.Gen
 import ItemsSpec
 import ZigLean.Sep.Inv.Swept
@@ -49,6 +49,38 @@ abbrev addEach.loop10.after (p2 : BitVec 32) (x : Ptr × BitVec 32) : FAssn :=
 /-- The measure of `addEach.loop10`: the items left. -/
 @[fsym_inv] def addEach.loop10.meas (p2 : BitVec 32) (i7 : Slice) (i8 : BitVec 64) (s : addEachLocals) : Nat :=
   i8.toNat - s.local3.toNat
+
+/-- An item `x` of `addFour.loop5` before the loop handles it: what `add_spec` requires. -/
+abbrev addFour.loop5.before (p1 : BitVec 32) (x : Ptr × BitVec 32) : FAssn :=
+  up (pts x.fst 4 x.snd)
+
+/-- An item `x` of `addFour.loop5` once the loop has handled it: what `add_spec` leaves. -/
+abbrev addFour.loop5.after (p1 : BitVec 32) (x : Ptr × BitVec 32) : FAssn :=
+  up (pts x.fst 4 (addWrap x.snd p1))
+
+/-- The invariant of `addFour.loop5`, a loop over the items `xs`: `addFour.loop5.after` of the ones below `local2` (`zs`),
+`addFour.loop5.before` of the ones from it on (`ys`). `s0` holds the locals at loop entry. -/
+@[fsym_inv] def addFour.loop5.inv (p0 : Ptr) (p1 : BitVec 32) (xs : List (Ptr × BitVec 32)) (s0 s : addFourLocals) : FAssn :=
+  FAssn.ex fun zs => FAssn.ex fun ys =>
+  ⟪4 = xs.length ∧
+      xs = zs ++ ys ∧
+      s.local2.toNat = zs.length⟫ ⋆
+    eachItem (handled (addFour.loop5.after p1)) zs ⋆
+    eachItem (addFour.loop5.before p1) ys ⋆
+    itemCells p0 8 (xs.map (fun x => x.fst)) ⋆
+    plain
+
+/-- The exit of `addFour.loop5`: every item handled. -/
+@[fsym_inv] def addFour.loop5.post (p0 : Ptr) (p1 : BitVec 32) (xs : List (Ptr × BitVec 32)) (s0 : addFourLocals) (r : addFourExit × addFourLocals) : FAssn :=
+  ⟪r.1 = addFourExit.br4 ∧
+      r.2.local2.toNat = xs.length⟫ ⋆
+    eachItem (addFour.loop5.after p1) xs ⋆
+    itemCells p0 8 (xs.map (fun x => x.fst)) ⋆
+    plain
+
+/-- The measure of `addFour.loop5`: the items left. -/
+@[fsym_inv] def addFour.loop5.meas (p0 : Ptr) (p1 : BitVec 32) (s : addFourLocals) : Nat :=
+  4 - s.local2.toNat
 
 /-- An item `x` of `addPairs.loop20` before the loop handles it: what `add_spec` requires. -/
 abbrev addPairs.loop20.before (x : Ptr × BitVec 32 × BitVec 32) : FAssn :=
@@ -118,6 +150,39 @@ Nothing is said of `it`, which an iteration changes. -/
 
 /-- The measure of `clearEach.loop9`: the items left. -/
 @[fsym_inv] def clearEach.loop9.meas (i6 : Slice) (i7 : BitVec 64) (s : clearEachLocals) : Nat :=
+  i7.toNat - s.local2.toNat
+
+/-- An item `x` of `needEach.loop9` before the loop handles it: what `need_spec` requires. -/
+abbrev needEach.loop9.before (x : BitVec 32) : FAssn :=
+  ⟪x ≠ 0⟫
+
+/-- An item `x` of `needEach.loop9` once the loop has handled it: what `need_spec` leaves. -/
+abbrev needEach.loop9.after (x : BitVec 32) : FAssn :=
+  ⟪x ≠ 0⟫
+
+/-- The invariant of `needEach.loop9`, a loop over the items `xs`: `needEach.loop9.after` of the ones below `local2` (`zs`),
+`needEach.loop9.before` of the ones from it on (`ys`). `s0` holds the locals at loop entry. -/
+@[fsym_inv] def needEach.loop9.inv (i6 : Slice) (i7 : BitVec 64) (xs : List (BitVec 32)) (s0 s : needEachLocals) : FAssn :=
+  FAssn.ex fun zs => FAssn.ex fun ys =>
+  ⟪i7.toNat = xs.length ∧
+      i6.len.toNat = xs.length ∧
+      xs = zs ++ ys ∧
+      s.local2.toNat = zs.length⟫ ⋆
+    eachItem (handled needEach.loop9.after) zs ⋆
+    eachItem needEach.loop9.before ys ⋆
+    itemCells i6.ptr 4 xs ⋆
+    plain
+
+/-- The exit of `needEach.loop9`: every item handled. -/
+@[fsym_inv] def needEach.loop9.post (i6 : Slice) (i7 : BitVec 64) (xs : List (BitVec 32)) (s0 : needEachLocals) (r : needEachExit × needEachLocals) : FAssn :=
+  ⟪r.1 = needEachExit.br8 ∧
+      r.2.local2.toNat = xs.length⟫ ⋆
+    eachItem needEach.loop9.after xs ⋆
+    itemCells i6.ptr 4 xs ⋆
+    plain
+
+/-- The measure of `needEach.loop9`: the items left. -/
+@[fsym_inv] def needEach.loop9.meas (i6 : Slice) (i7 : BitVec 64) (s : needEachLocals) : Nat :=
   i7.toNat - s.local2.toNat
 
 /-- The invariant of `probe.loop10`, a loop over the items `xs`, which it only reads. `s0` holds the locals at loop entry. -/

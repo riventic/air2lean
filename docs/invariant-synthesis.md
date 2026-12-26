@@ -1048,11 +1048,12 @@ ghosts of the contracts: an element of `xs` is what the loop loads together with
 constructor. The loop's test takes the next item off `ys` (`zs.length < (zs ++ ys).length`), and the updates
 `handled_next` and `handled_all` move it to `zs` and close the exit. The invariant holds at the entry with `zs = []`. No
 lemma about the client's list is needed. A loop that only reads its items (no contract requires or leaves anything of them)
-gets the index and the cells alone, and one whose calls need a fact of an item and leave nothing has no `after`. A slice that a
+gets the index and the cells alone. A fact that a call needs of an item is one of the handled item too. A slice that a
 proof owns as an array (`up (arr p v)`) converts by `EUpd.itemCells_of_arr` and `EUpd.arr_of_itemCells`.
 
 Outside the family, each rejected with its reason: an exit before the last item (`break`, `return`), a bound that
-the loop changes, a contract that depends on the item's index,
+the loop changes, a contract that depends on the item's index, calls that take an item's resources and leave nothing of it
+(a `free` per item of a slice: no such client yet),
 an item handled in several ways (more than one path per iteration), a resource that is not about the item and that the iteration changes (an
 accumulator), a contract that names a computed value or another local, fewer items than the loop counts,
 and an inner loop without a contract.

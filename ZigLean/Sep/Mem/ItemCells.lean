@@ -129,12 +129,11 @@ end Next
 
 /-- The cells of the items of an array, together: where there is none, the pointer's block is known from
 the array (`Auto.facts_arr`). -/
-@[fsym_view, fsym_upd] theorem EUpd.arr_of_itemCells (hn : 0 < Enc.size T) (ha : 0 < Enc.align T)
-    (hp : (∃ b, p.block = some b) ∧ 0 ≤ p.off) :
+@[fsym_view, fsym_upd] theorem EUpd.arr_of_itemCells {b : BlockId} (hn : 0 < Enc.size T) (ha : 0 < Enc.align T)
+    (hb : p.block = some b) (h0 : 0 ≤ p.off) :
     EUpd (itemCells p (Enc.align T) xs) (up (arr p xs)) := by
   induction xs generalizing p with
   | nil =>
-    obtain ⟨⟨b, hb⟩, h0⟩ := hp
     refine EUpd.of_imp fun r h => ?_
     have ⟨h, hk⟩ := up_emp.mpr h
     have hal : ((Enc.align T - 1) * p.off.toNat + p.off.toNat) % Enc.align T = 0 := by
@@ -143,8 +142,8 @@ the array (`Auto.facts_arr`). -/
     rw [ite_eq_right (by simp)]
     exact congrFun h l
   | cons x xs ih =>
-    refine EUpd.trans (EUpd.frameL (ih ⟨hp.1, ?_⟩)) ?_
-    · have := hp.2; simp only [Ptr.add]; omega
+    refine EUpd.trans (EUpd.frameL (ih (p := p.add (Enc.size T)) hb ?_)) ?_
+    · simp only [Ptr.add]; omega
     · refine EUpd.trans (P' := up (arr p [x]) ⋆ up (arr (p.add (Enc.size T)) xs)) (EUpd.of_imp fun _ h =>
         sep_mono_left (fun _ h => ⟨pts_arr_singleton h.1, h.2⟩) h) ?_
       simpa using EUpd.arr_join (p := p) (xs := [x]) (ys := xs) hn
