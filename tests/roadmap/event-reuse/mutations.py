@@ -97,21 +97,21 @@ def mutants():
         yield name, text[:start] + edit(text[start:end], [change], name) + text[end:], proof, broken
 
 
-def negated_run(target, module, name):
+def negated_run(module, name):
     """A copy of the file MODULE whose one theorem is the negation of the run NAME. (A check that the
     run fails would say less, and a failed kernel evaluation takes three times the memory.)"""
     blocks = (HERE / f"EventReuse/{module}.lean").read_text(encoding="utf-8").split("\n\n")
     theorem = re.compile(r"^theorem (\w+)", re.M)
     text = "\n\n".join(b for b in blocks if set(theorem.findall(b)) <= {name})
-    start = re.search(rf"^theorem {name} :(?: letI := .*)?\n    ", text, re.M).end()
+    start = re.search(rf"^theorem {name} :(?: letI := .*)?\s+", text, re.M).end()
     end = text.index(" := by\n", start)
-    source = target / f"{module}.lean"
-    source.write_text(f"{text[:start]}¬ ({text[start:end]}){text[end:]}", encoding="utf-8")
-    return source
+    return f"{text[:start]}¬ ({text[start:end]}){text[end:]}"
 
 
 def main(argv):
     if argv[1:] == ["--self-test"]:
+        for *_, run_of in TIMED.values():
+            negated_run(*run_of)
         print(f"event-reuse mutant self-test: {len(list(mutants()))}")
     elif len(argv) == 3 and argv[1] == "run":
         lib = Path(argv[2])
@@ -122,7 +122,9 @@ def main(argv):
             source = lib / f"EventReuse/{module}.lean"
             reject(name, *run([source], target), source, [declaration])
             if name in TIMED:
-                rc, out = run([negated_run(target, *broken)], target)
+                source = target / f"{broken[0]}.lean"
+                source.write_text(negated_run(*broken), encoding="utf-8")
+                rc, out = run([source], target)
                 if rc != 0:
                     sys.stderr.write(out[-4000:])
                     raise SystemExit(f"{name}: SURVIVED: no proof that {broken[1]} has another outcome")
