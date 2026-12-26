@@ -264,9 +264,25 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
       | rfl
       | simp only [evalMem, evalPure, intBin, floatBin, floatUn, optPtrOperand, castPtr, ptrOperand,
         fieldBaseOperand,
-          sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, laneOf?,
+          sliceOperand, indexOperand, itemBase, itemsOperand, evalLanes, evalVec, overflowOf, laneOf?,
           laneOperand, vecOperand, List.mapM_cons, List.mapM_nil, operand_off h f, operandTy_off h, hf]
       | simp only [evalMem, evalPure]
+
+/-- An atomic op reads the environment only through its operands. -/
+theorem evalAtomic_off {Tgt : Type} (i : Inst) (hf : freeOp x i.op = true) :
+    (evalAtomic f env i : Zig.CM Tgt Frame Value) = evalAtomic f env' i := by
+  obtain ⟨id, ty, op⟩ := i
+  simp only [freeOp] at hf
+  cases op
+  case atomicLoad | atomicStore | atomicRmw | cmpxchg =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalAtomic, atomicAt?, ptrOperand, packedOperand, operand_off h f, operandTy_off h, hf]
+  all_goals rfl
+
+theorem evalStep_off {M : Type → Type} {Tgt : Type} [Monad M] [BodyMonad M Tgt] (i : Inst)
+    (hf : freeOp x i.op = true) : (evalStep f env i : StateT Frame M Value) = evalStep f env' i := by
+  unfold evalStep
+  rw [evalAtomic_off h f i hf, evalMem_off h f i hf]
 
 end Off
 
@@ -291,7 +307,8 @@ theorem caseHit_off {x : InstId} {env env' : Env} (h : EnvOff x env env') (f : F
 /-! ## The body -/
 
 section Body
-variable (c : Ctx) (x : InstId)
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [BodyMonad M Tgt] (c : Ctx M) (x : InstId)
 
 /-- A body that does not name `x` runs the same in two environments that agree off `x`. -/
 theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l = true →
@@ -451,10 +468,12 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
     have hargs : args.toList.all (freeVal x) = true := by
       simpa only [freeOp, opVals] using freeInst_op hi
-    have hm := mapM_agree (operand c.func env) (operand c.func env') args.toList fun a ha =>
-      operand_off h c.func (List.all_eq_true.mp hargs a ha)
+    have hm : (callValue c env name sp args : StateT Frame _ Value) = callValue c env' name sp args := by
+      have h := callValue_congr c (E₁ := env) (E₂ := env') name sp _root_.id args fun a ha =>
+        ⟨operand_off h c.func (List.all_eq_true.mp hargs a ha), operandTy_off h (List.all_eq_true.mp hargs a ha)⟩
+      rwa [Array.map_id] at h
     simp only [execInst, hn, hm]
-    exact bind_congr fun vs => bind_congr fun v => ih v _ (h.set _ _ _) hrest
+    exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
   case case21 =>
     intro i rest env n hop ih env' h hf
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -526,7 +545,7 @@ theorem execBody_off : ∀ l env, ∀ env', EnvOff x env env' → freeBody x l =
     obtain ⟨hi, hrest⟩ := freeBody_cons hf
     rw [Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20,
       Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20,
-      evalMem_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
+      evalStep_off h c.func ⟨id, ty, op⟩ (freeInst_op hi)]
     exact bind_congr fun v => ih v _ (h.set _ _ _) hrest
 
 end Body

@@ -815,7 +815,7 @@ class ManifestTests(unittest.TestCase):
             'artifacts': [{'module': self.module, 'olean': assumptions.display(self.olean),
                            'olean_sha256': unit['outputs'][0][1]['sha256'],
                            'source': unit['source']['path'], 'source_sha256': unit['source']['sha256']}]})
-        assumptions.write_report(self.report, self.fixture)
+        assumptions.write_audit(self.report, self.fixture)
 
     def manifest(self, goals, function='ret', bounds=None, name='project.json'):
         manifest = {'schema': 1, 'profile': 'profile.json', 'float_semantics': 'ieee', 'source_closure': ['a.zig'],
@@ -851,7 +851,7 @@ class ManifestTests(unittest.TestCase):
             case = dict(case, name=f'project-{index}.json')
             if case.get('report') is not None:
                 path = self.base / f'assurance-{index}.json'
-                assumptions.write_report(path, case['report'])
+                assumptions.write_audit(path, case['report'])
                 case['report'] = path
             return self.check(**case)
         jobs = int(os.environ.get('AIR2LEAN_JOBS') or min(4, os.cpu_count() or 1))
@@ -908,9 +908,9 @@ class ManifestTests(unittest.TestCase):
                                          *((name, 'safety', 'ret') for name in SPOOFS)]
         results = self.check_all([{'goals': [(name, strength)], 'function': function}
                                   for name, strength, function in cases])
-        for (name, strength, _), (code, result, _) in zip(cases, results):
+        for (name, strength, _), (code, result, err) in zip(cases, results):
             with self.subTest(name=name, strength=strength):
-                self.assertEqual(code, 1)
+                self.assertEqual(code, 1, err)
                 self.assertEqual(result['roots'][0]['goals'][0]['status'], 'rejected')
 
     def test_one_overstated_goal_fails_the_manifest(self):
@@ -954,7 +954,7 @@ class ManifestTests(unittest.TestCase):
             with self.subTest(reason=reason):
                 self.assertEqual(code, 2)
                 self.assertIn(reason, err)
-        self.report.write_text(json.dumps(self.fixture))
+        assumptions.write_audit(self.report, self.fixture)
         self.olean.write_bytes(b'recompiled fixture')
         code, _, err = self.check(goal)
         self.assertEqual(code, 2)

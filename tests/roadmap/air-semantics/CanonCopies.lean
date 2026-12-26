@@ -74,7 +74,7 @@ def outcome (x : Zig.MemM Value) (m : Zig.Mem) : Option (Except Zig.Error Value)
 
 theorem outcome_ub {x y : Zig.MemM Value} (h : UbM x y) (m : Zig.Mem) :
     outcome x m = none ∨ outcome x m = some (.error .illegal) ∨ outcome x m = outcome y m := by
-  rcases h m with h | h | h
+  rcases ubM_memM.mp h m with h | h | h
   · exact .inl (by simp only [outcome, h])
   · exact .inr (.inl (by simp only [outcome, h]))
   · exact .inr (.inr (by simp only [outcome, h]))
@@ -150,16 +150,17 @@ def calledAfter : Func :=
 def voids : Oracle := fun _ _ => pure .void
 
 theorem g_not_panic : panicOf? "canon.g" = none := by rfl
+theorem g_unbound : threadFn? "canon.g" .std = none := (rfl)
 
 theorem called_before (prog : Prog) : outcome (execFunc prog voids calledBefore []) mem = none := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [calledBefore, voids, argsOk, ht, hf, g_not_panic, air_sem] <;>
+    simp only [calledBefore, voids, argsOk, ht, hf, g_not_panic, g_unbound, air_sem] <;>
     decide +kernel
 
 theorem called_after (prog : Prog) :
     outcome (execFunc prog voids calledAfter []) mem = some (.ok .void) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [calledAfter, voids, argsOk, ht, hf, g_not_panic, air_sem] <;>
+    simp only [calledAfter, voids, argsOk, ht, hf, g_not_panic, g_unbound, air_sem] <;>
     decide +kernel
 
 /-- `=` is false: the function before is stuck at the copy's store. -/
@@ -295,19 +296,19 @@ theorem location_not_ub (prog : Prog) (o : Oracle) :
 theorem freed_before (prog : Prog) :
     outcome (execFunc prog frees (readBefore callG) ptrArgs) mem = some (.ok (.int false 8 7)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [readBefore, callG, ptrArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [readBefore, callG, ptrArgs, argsOk, ht, hf, g_not_panic, g_unbound, air_sem] <;>
     decide +kernel
 
 theorem freed_forwarded (prog : Prog) :
     outcome (execFunc prog frees (readAfter callG) ptrArgs) mem = some (.ok (.int false 8 7)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [readAfter, callG, ptrArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [readAfter, callG, ptrArgs, argsOk, ht, hf, g_not_panic, g_unbound, air_sem] <;>
     decide +kernel
 
 theorem freed_again (prog : Prog) :
     outcome (execFunc prog frees (readAgain callG) ptrArgs) mem = some (.error .illegal) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [readAgain, callG, ptrArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [readAgain, callG, ptrArgs, argsOk, ht, hf, g_not_panic, g_unbound, air_sem] <;>
     decide +kernel
 
 theorem freed_not_ub (prog : Prog) :

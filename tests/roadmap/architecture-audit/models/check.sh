@@ -6,6 +6,8 @@
 # natively. The translated allocators must give exactly the native lines; the native Io results
 # must be among the model's outcomes.
 #
+# CI runs it in the macos/0.16.0 row (ci-macos.yml), so scripts/fixture-checks.py does on a Mac.
+#
 # Env: AIR2LEAN_ZIG_AIR (patched 0.16.0, default scripts/zig-air.sh 0.16.0)
 #      AIR2LEAN_ZIG_NATIVE (stock 0.16.0, default ~/.cache/air2lean/host-0.16.0/zig)
 set -euo pipefail
@@ -14,8 +16,10 @@ repo=$(cd "$here/../../../.." && pwd)
 patched=${AIR2LEAN_ZIG_AIR:-$("$repo/scripts/zig-air.sh" 0.16.0)}
 stock=${AIR2LEAN_ZIG_NATIVE:-$HOME/.cache/air2lean/host-0.16.0/zig}
 work=$(mktemp -d "${TMPDIR:-/tmp}/air2lean-audit-models.XXXXXX")
-echo "work dir: $work"
+trap 'rm -rf "$work"' EXIT
 cd "$repo"
+# shellcheck source=../../../../scripts/rosetta.sh
+source scripts/rosetta.sh
 lake build air2lean ZigLean
 mkdir "$work/air"
 allocators=heap.PageAllocator,heap.FixedBufferAllocator,heap.ArenaAllocator
@@ -57,7 +61,14 @@ lake env lean --run "$work/IoRuntime.lean" > "$work/model.txt"
 "$stock" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing -femit-bin="$work/io-native" \
   "$here/io_native.zig" --cache-dir "$work/native-cache" --global-cache-dir "$work/native-gcache"
 "$work/io-native" 2> "$work/native.txt"
-status=0; timeout 10 "$work/io-native" single 2>> "$work/native.txt" || status=$?
+# As `timeout 10` (exit status 124), which a macOS runner need not have.
+status=0
+python3 -I -c '
+import subprocess, sys
+try:
+    sys.exit(subprocess.run(sys.argv[1:], timeout=10).returncode)
+except subprocess.TimeoutExpired:
+    sys.exit(124)' "$work/io-native" single 2>> "$work/native.txt" || status=$?
 echo "handoffProbe(single_threaded)=exit:$status" >> "$work/native.txt"
 echo "--- std.Io, model"; cat "$work/model.txt"
 echo "--- std.Io, native"; cat "$work/native.txt"

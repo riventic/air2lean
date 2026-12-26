@@ -5973,6 +5973,17 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
       | _ => none,
     other := !fc.dispatchTys.isEmpty || fc.rawRet }
 
+/-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/
+structure CertSpawn where
+  policy : SpawnSemantics := .available
+  /-- For each spawned function: its Zig name, its `Tgt` constructor, and the function of its first spawn
+  with the types of the captured fields there. -/
+  targets : Array (String × String × Func × Array TyId) := #[]
+  /-- The `Tgt` constructors of the `Io.async` tasks. -/
+  futures : Array String := #[]
+  /-- Why the generated `dispatch` is no function of the target alone, if it is none. -/
+  outside : Option String := none
+
 /-- One emitted program in the pieces that `emitWithNames` concatenates. `groups` are the
 call groups (`callGroups`) in emission order: each group's member source names, the source
 names of the functions it references outside itself (`calleesOf`), and its declarations. -/
@@ -5994,12 +6005,17 @@ structure EmitParts where
   declNames : Array (String × String)
   /-- Each named type's Lean name, by its Zig name. -/
   structNames : Array (String × String) := #[]
+  /-- The `Zig.Enc` instance of a struct or enum that the module declares without one (no function
+  has it in memory), by its Zig name: the caller of a function that takes a slice of them has them in
+  memory (`Zig.readSlice`), so a certificate declares it. -/
+  dictionary : String → Option String := fun _ => none
   /-- The functions emitted in `Zig.MemM` (`memoryFunctions`) and in `Zig.ConcM`
   (`concFunctions`). -/
   memFuncs : Array String := #[]
   concFuncs : Array String := #[]
   /-- Each function's certificate shape (`CertShape`). -/
   shapes : Array (String × CertShape) := #[]
+  spawn : CertSpawn := {}
   /-- The recursive declaration groups above a bound (`DeclGroup.overLimit`). -/
   groupLimits : Array GroupLimit := #[]
 
@@ -6052,7 +6068,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (groups.map (·.1, groupCtorName) ++ futures.map (·.1, futureCtorName))
   let funcNames := ownFuncNames ++ models.mapIdx (fun i m => (m.symbol, s!"air2lean_model_{i}"))
   let structNames := structs.map fun s => (s.zigName, s.leanName)
-  let structsStr := (structs.map (emitNamed structNames (encTypeNames funcs memFuncs))).toList
+  let encNames := encTypeNames funcs memFuncs
+  let structsStr := (structs.map (emitNamed structNames encNames)).toList
   let asmStr := asmDefs.toList.map emitAsmDef
   let modelStr := (models.mapIdx fun index model =>
     match modelCalls[model.symbol]? with
@@ -6231,7 +6248,20 @@ def emitProgramParts (program : Program) (prefix_ : String)
     -- The spawn targets and the `Io.async` tasks: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
       targets.map (·.1) ++ futures.map (·.1)
-    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits }
+    spawn := {
+      policy := spawnSemantics
+      targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
+      futures := futures.map fun (nm, _) => futureCtorName (leanOf nm)
+      outside :=
+        if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
+        else if !openTys.isEmpty then some "the program has an open interface"
+        else if (targets.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+          some "a spawned function reads the OS environment"
+        else none }
+    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits,
+    dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
+      if encNames.contains name || !(s.ty matches .struct .. | .enum ..) then none
+      else some (emitEnc structNames s) }
 
 /-- Convenience entry point for callers with checked source functions and model bindings. The
 CLI shares the constructed `Program` with reference semantics and certificates directly. -/
