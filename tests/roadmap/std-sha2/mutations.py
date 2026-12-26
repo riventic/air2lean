@@ -26,6 +26,7 @@ from mutation_kill_log import killed  # noqa: E402
 SELF = "tests/roadmap/std-sha2/mutations.py"
 CHECK = "tests/roadmap/std-sha2/check.sh"
 GEN = Path("StdSha2/Gen.lean")
+LIMIT = "timeout|maximum recursion"
 
 def number(change):
     """The replacement that changes the number between two groups."""
@@ -113,8 +114,10 @@ def main(argv):
         done = subprocess.run([sys.executable, "-B", "scripts/fixtures.py", "mutant", f"std-sha2-{copy}", "--src",
                                str(src), "--fails", f"StdSha2.{module}", "--messages", str(log)], cwd=ROOT, check=False)
         output = log.read_text(encoding="utf-8")
-        failed, stray = error_decls(output, src / "StdSha2" / f"{module}.lean")
-        if done.returncode or stray or failed != set(broken) or re.search("timeout|maximum recursion", output):
+        # An error at a resource limit is no evidence: each theorem needs another one, an unsolved goal say.
+        refuted = re.sub(rf"(?m)^.*: error: .*(?:{LIMIT}).*$", "", output)
+        failed, stray = error_decls(refuted, src / "StdSha2" / f"{module}.lean")
+        if done.returncode or stray or failed != set(broken) or re.search(LIMIT, refuted):
             sys.stderr.write(output[-4000:])
             raise SystemExit(f"std-sha2 mutants: errors in {sorted(failed)}, want {broken}; elsewhere {stray[:3]}")
         for theorem, name in broken.items():
