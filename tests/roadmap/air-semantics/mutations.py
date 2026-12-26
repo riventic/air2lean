@@ -1468,8 +1468,9 @@ CANON = {
                                '| some (.inst b) => places.contains b', 'itemReads.cast.base'),
     'item-read-bit-pointer': one('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with hostSize := 0 })) do',
                                  'itemReads.bit.pointer'),
-    'item-read-volatile': one('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with isVolatile := false })) do',
-                              'itemReads.volatile'),
+    # A volatile load is also no read that an item may move past (`readPassable`), so both tests go.
+    'item-read-volatile': both([('unless plainPtrOf t l do', 'unless plainPtrOf t (l.map ({ · with isVolatile := false })) do'),
+                                ('.any (!·.isVolatile)', '.isSome')], 'itemReads.volatile'),
     'item-read-any-use': one('(asPointer && (access || root.contains i.id))', 'asPointer',
                              'itemReads.escape.call itemReads.escape.item.call itemReads.escape.int.call '
                              'itemReads.escape.slice itemReads.escape.atomic'),
