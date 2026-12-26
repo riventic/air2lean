@@ -452,6 +452,13 @@ theorem decode_nullPtr_in {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) (w : Zig.
   · cases hd; exact h0
   · exact decode_ptr_in w h hd
 
+/-- What an `if` gives, one of its branches gives. -/
+theorem ite_eq_or {α : Type} {c : Prop} [Decidable c] {a b x : α} (h : (if c then a else b) = x) :
+    a = x ∨ b = x := by
+  split at h
+  · exact .inl h
+  · exact .inr h
+
 /-- What a decode gives that is null at some bytes (`c`) and else reads with `d`. -/
 theorem decode_orNull {α : Type} {c : Prop} [Decidable c] {d : Zig.Result α} {o : Option α}
     (hd : (if c then pure none else some <$> d : Zig.Result (Option α)).run = some (.ok o)) :
@@ -1103,23 +1110,21 @@ theorem decodes_optEncOf {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
     (he0 : ∀ e', e0 = some e' → ∀ bs v, BytesIn R bs → (e'.decode bs).run = some (.ok v) → P v) :
     ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold optEncOf at he
-  split at he
+  obtain he | he := ite_eq_or he
   · obtain ⟨w, rfl⟩ := optPtrEnc_some he
     exact h.decodes_optVia (e := Zig.optPtrEnc w) (fun _ p hbs hd => hp p (decode_optPtr_in w hbs hd)) _
-  split at he
+  obtain he | he := ite_eq_or he
   · obtain ⟨o, rfl⟩ | rfl := optSliceEnc_some he
     · exact h.decodes_optVia (e := Zig.optSliceEncOf o) (fun _ s hbs hd => hs s (decode_optSlice_in o hbs hd)) _
     · exact h.decodes_optVia (e := Zig.optSliceEnc .w32)
         (fun _ s hbs hd => hs (wideSlice s) (decode_optSlice32_in hbs hd)) _
-  by_cases herr : (f.types[c]? matches some (.errorSet _)) = true
-  · rw [ite_eq_left herr] at he
-    obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+  obtain he | he := ite_eq_or he
+  · obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
     exact decodes_encVia_of _ _ _ fun o => by
       cases o with
       | none => exact h.optNone
       | some n => exact h.optSome _ (h.errName n)
-  rw [ite_eq_right herr] at he
-  split at he
+  obtain he | he := ite_eq_or he
   · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
     exact decodes_encVia (decodes_optionWith (he0 _ he')) _ _ fun o ho => by
       cases o with
