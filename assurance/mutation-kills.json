@@ -4345,7 +4345,7 @@
         "kind": "check",
         "target": "tests/roadmap/allocation-policy/check.sh"
       },
-      "block_sha256": "8137b09a8d1dc67fbd562e1a2536be59fa2ea11f3439efaba0894b13187da92a"
+      "block_sha256": "faab094e45f05b8eebc360e79f4339b676ac8213e8dd15a399f980641cc8b2b5"
     },
     "tests/roadmap/allocation-policy/mutations.py#budget-ignores-live-bytes": {
       "killed_by": {
@@ -8177,18 +8177,18 @@
       }
     },
     "tests/roadmap/opaque-pointers/mutations.py#error-fragment-read-as-ordinal": {
-      "block_sha256": "d7a7bce0477057033553273faefab2f4017d66d1afa7d0509bad797d794d931e",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/opaque-pointers/check.sh"
-      }
+      },
+      "block_sha256": "56f38f0881125af0225a8d4a81bf46efb04aa20d43b3fa9de31bf50cc683861d"
     },
     "tests/roadmap/opaque-pointers/mutations.py#error-fragment-read-as-zero": {
-      "block_sha256": "d7a7bce0477057033553273faefab2f4017d66d1afa7d0509bad797d794d931e",
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/opaque-pointers/check.sh"
-      }
+      },
+      "block_sha256": "56f38f0881125af0225a8d4a81bf46efb04aa20d43b3fa9de31bf50cc683861d"
     },
     "tests/roadmap/packed-casts/expected/wrong.txt#bytesToU": {
       "killed_by": {
