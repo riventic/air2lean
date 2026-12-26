@@ -514,13 +514,13 @@ not certified), `hd` holds of any `D`, and so does the theorem: a run that start
 result on the left. `program_eq` is the statement without that gap. -/
 theorem program_le {p : Prog} {names conc : List String} {G : Oracle (ConcM Tgt)}
     (hG : runConc Tgt p names conc ⊑ G) {D : Tgt → ConcM Tgt Unit}
-    (hd : ∀ t : Tgt, runTask G t ⊑ D t)
+    (hd : ∀ t : Tgt, threadStorage (tlsOf p) (runTask G t) ⊑ D t)
     (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Mem) (name : String) (args : List Value)
     {r : Except Zig.Error (Value × Mem)}
     (h : (Zig.Sched.run env (dispatch p names conc) fuel o (runConc Tgt p names conc name args) m₀).run = some r) :
     (Zig.Sched.run env D fuel o (G name args) m₀).run = some r := by
   have hdisp (t : Tgt) : dispatch p names conc t ⊑ D t :=
-    PartialOrder.rel_trans (runTask_mono hG t) (hd t)
+    PartialOrder.rel_trans (threadStorage_mono _ (runTask_mono hG t)) (hd t)
   exact wholeRun_le (P := fun _ => True) env (fun t _ n m => .of_le (fun _ => trivial) (hdisp t n m))
     (fun n m => .of_le (fun _ => trivial) (hG name args n m)) fuel o m₀ h
 

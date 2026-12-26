@@ -1,4 +1,5 @@
 import Air2Lean.SemUb
+import Air2Lean.SemGlobals
 
 /-!
 # The semantics of concurrent AIR functions
@@ -60,15 +61,30 @@ def runTask (G : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
   | some (name, args) => discard (G name args)
   | none => ConcM.liftMem (StateT.lift stuck)
 
-/-- The interpreter's dispatcher: a child runs the semantics of its function. -/
-def dispatch (p : Prog) (names conc : List String) : Tgt → ConcM Tgt Unit :=
-  runTask (runConc Tgt p names conc)
+/-- The interpreter's dispatcher: a child runs the semantics of its function, between making and freeing
+its own instances of the program's `threadlocal` globals (`threadStorage`). -/
+def dispatch (p : Prog) (names conc : List String) (t : Tgt) : ConcM Tgt Unit :=
+  threadStorage (tlsOf p) (runTask (runConc Tgt p names conc) t)
 
 theorem runTask_mono {G H : Oracle (ConcM Tgt)} (h : G ⊑ H) (t : Tgt) : runTask G t ⊑ runTask H t := by
   unfold runTask
   split
   · exact MonoBind.bind_mono_left (h _ _)
   · exact PartialOrder.rel_refl
+
+omit [SpawnTargets Tgt] in
+theorem threadStorage_mono (tls : Option (List (Zig.BlockId × Array Zig.Byte × Nat))) {x y : ConcM Tgt Unit}
+    (h : x ⊑ y) : threadStorage tls x ⊑ threadStorage tls y := by
+  unfold threadStorage
+  split
+  · exact h
+  · exact MonoBind.bind_mono_right fun _ => MonoBind.bind_mono_left h
+  · exact PartialOrder.rel_refl
+
+/-- A program without `threadlocal` globals: a child is the semantics of its function. -/
+theorem dispatch_eq {p : Prog} (names conc : List String) (h : tlsOf p = some []) (t : Tgt) :
+    dispatch p names conc t = runTask (runConc Tgt p names conc) t := by
+  simp only [dispatch, h, threadStorage]
 
 omit [SpawnTargets Tgt] in
 theorem liftMem_stuck_le {α : Type} (y : ConcM Tgt α) :

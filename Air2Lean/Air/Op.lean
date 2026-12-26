@@ -1154,6 +1154,10 @@ structure Global where
   one place that sets it, from the whole program); `none`: no block, and a pointer constant into
   the global has no value there (`Sem.operand`). The decoder never sets it. -/
   block : Option Nat := none
+  /-- The block of a `threadlocal` global there: the main thread's instance, whose number is the key that
+  `runtime_nav_ptr` looks up (`Zig.tlsPtr`). `block` is `none` then, because an address of such a global
+  is one thread's. Set with `block`. -/
+  tlsKey : Option Nat := none
   deriving Repr, Inhabited, BEq
 
 /-- An extern function that a body calls: one entry of the function file's `externs` table
