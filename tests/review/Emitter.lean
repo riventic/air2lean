@@ -555,7 +555,7 @@ example : (Val.agg 0 #[.optSome 1 (.agg 2 #[.undef 3])]).hasNestedUndef = true â
 
 /-- Last-match selection must precede allocator-mode filtering, even for duplicate names. -/
 private def graphModelRows : Array StdModel := #[
-  { symbol := "same", kind := .alloc .alloc, allocatorModel := some .std },
+  { symbol := "same", kind := .os .mmap, allocatorModel := some .std },
   { symbol := "other", kind := .thread .spawn },
   { symbol := "same", kind := .thread .join, allocatorModel := some .translated }]
 

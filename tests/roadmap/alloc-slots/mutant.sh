@@ -49,7 +49,7 @@ EOF
 mutants=()
 while read -r name; do
   mutants+=("$name")
-  cp "$here/AllocSlots/Impl.lean" "$here/AllocSlots/Spec.lean" "$work/$name/AllocSlots/"
+  cp "$here/AllocSlots/Inv.lean" "$here/AllocSlots/Impl.lean" "$here/AllocSlots/Spec.lean" "$work/$name/AllocSlots/"
   python3 -B scripts/fixtures.py mutant "$name" --src "$work/$name" --fails AllocSlots.Spec
   echo "alloc-slots mutant $name: rejected (AllocSlots.Spec fails for it)"
 done < "$work/mutants"

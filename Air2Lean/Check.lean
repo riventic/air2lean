@@ -4942,8 +4942,8 @@ def osPageSize? (targetOs : String) : Option Nat :=
 /-- `posix.mmap`/`munmap`/`mremap` (`--allocator-model translated`, OSM-01): the per-version
 signatures the emitter passes to `Zig.Os.*`. Pointers are page-aligned `u8` pointers,
 `prot`/`flags` are 32-bit packed structs (except `prot : u32` before 0.16.0), the result is an
-error union over a mutable page-aligned byte slice whose error set admits `OutOfMemory` (the
-only error the model returns). `mremap` exists only on Linux. -/
+error union over a mutable page-aligned byte slice whose error set admits the errors that the model
+returns: `OutOfMemory`, and `InvalidSyscallParameters` for `mremap`, which exists only on Linux. -/
 def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret : TyId)
     (index : OperandTypes) : Except String Unit := do
   let fail (what : String) : Except String Unit :=
@@ -4982,10 +4982,10 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   let packed32 (k : Nat) : Bool := match argId k, argTy k with
     | some t, some (.struct name "packed" _) => packedBits f.types t == some 32 && stdNamed name
     | _, _ => false
-  let mapping : Bool := match f.types[ret]? with
+  let mapping (errors : List String) : Bool := match f.types[ret]? with
     | some (.errorUnion set p) =>
       pageBytes (some p) "slice" false && match f.types[set]? with
-        | some (.errorSet (some names)) => names.contains "OutOfMemory"
+        | some (.errorSet (some names)) => errors.all names.contains
         | some (.errorSet none) => true
         | _ => false
     | _ => false
@@ -5026,7 +5026,7 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     require (optPage 0 && isSize 1 && prot && packed32 3) "hint/length/prot/flags"
     require (argTy 4 == some (.int true 32)) "fd"
     require (match argTy 5 with | some (.int _ 64) => true | _ => false) "offset"
-    require mapping "error-union page slice result"
+    require (mapping ["OutOfMemory"]) "error-union page slice result"
   | .munmap =>
     require (args.size == 1) "argument count"
     require (pageBytes (argId 0) "slice" true) "page slice argument"
@@ -5035,7 +5035,7 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     require (f.targetOs == "linux") "Linux-only mremap"
     require (args.size == 5) "argument count"
     require (optPage 0 && isSize 1 && isSize 2 && packed32 3 && optPage 4) "address/lengths/flags/new address"
-    require mapping "error-union page slice result"
+    require (mapping ["OutOfMemory", "InvalidSyscallParameters"]) "error-union page slice result"
   -- OSY-01: the raw Linux wrapper (`usize`, `-errno` on failure) and libc's `c_int`.
   | .schedYield =>
     require (f.targetOs == "linux") "Linux-only os.linux"
@@ -5043,8 +5043,12 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   | .cSchedYield =>
     require (f.targetOs == "macos") "macOS libc"
     require (args.isEmpty && f.types[ret]? == some (.int true 32)) "() c_int"
-  | .cErrno =>
-    require (f.targetOs == "macos") "macOS libc"
+  | .cGetaffinity =>
+    require (f.targetOs == "linux") "Linux libc"
+    require (args.size == 3 && int32 true 0 && isSize 1 && plainPtr (argId 2) false (fun _ => true) &&
+      cIntRet) "(c_int, usize, *cpu_set_t) c_int"
+  | .cErrno | .cErrnoLinux =>
+    require (f.targetOs == if fn == .cErrno then "macos" else "linux") "libc"
     require (args.isEmpty && match f.types[ret]? with
       | some (.ptr "one" false child) => f.types[child]? == some (.int true 32)
       | _ => false) "() *c_int"
