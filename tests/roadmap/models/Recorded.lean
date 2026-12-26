@@ -358,10 +358,11 @@ private def par (x y : MemM Unit) : MemM Unit := do
 
 /-! The kernel copies all 16 bytes of every iovec, also of an empty one, whose base it does not use. -/
 
-/-- One empty iovec. -/
-private def empty : Mem :=
-  { mem .heap 1 with blocks := (mem .heap 1).blocks.set! 0
-      (⟨Enc.encode buf ++ Enc.encode (0 : BitVec 64), 8, .heap, true, 4096⟩ : Block) }
+/-- One empty iovec, whose base has the bytes `base`. -/
+private def emptyVec (base : Array Byte) : Mem :=
+  let b : Block := ⟨base ++ Enc.encode (0 : BitVec 64), 8, .heap, true, 4096⟩
+  { mem .heap 1 with blocks := (mem .heap 1).blocks.set! 0 b }
+private def empty : Mem := emptyVec (Enc.encode buf)
 private def storeBase : MemM Unit := Zig.store 8 table buf
 private def storeLen : MemM Unit := Zig.store 8 (table.add 8) (0 : BitVec 64)
 private def wv : MemM Unit := recorded (discard (writev (7, table, 1)))
@@ -375,7 +376,6 @@ theorem empty_base_readv' : isIllegal (par rv storeBase empty) = true := by deci
 #guard isOk (par (pure ()) wv empty)
 #guard isOk (par (pure ()) rv empty)
 -- A base that is no pointer is no fault of an empty iovec: its bytes are not decoded.
-#guard isOk (wv { empty with blocks := empty.blocks.set! 0
-  (⟨Array.replicate 8 .undef ++ Enc.encode (0 : BitVec 64), 8, .heap, true, 4096⟩ : Block) })
+#guard isOk (wv (emptyVec (Array.replicate 8 .undef)))
 
 end RecordedTest
