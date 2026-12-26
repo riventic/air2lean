@@ -17,10 +17,12 @@ import sys
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from lean_mutant import build_gen, edit, reject, run, shadow  # noqa: E402
+from lean_mutant import build_gen, edit, other_outcome, reject, run, shadow  # noqa: E402
 from mutation_kill_log import killed  # noqa: E402
 
-# The changed translation -> name -> ((anchor, replacement), {module: the declaration that must fail})
+# The changed translation -> name -> ((anchor, replacement), {module: the declaration that must fail}).
+# A run of `RUNS` must have another outcome instead.
+RUNS, RUN_PREFIX = "IoPrimRuns", "letI := handExt fw fk;"
 MUTANTS = {"IoFutex": {
     # `set` wakes at most 0 threads instead of all.
     "io-event-set-wakes-nobody": (
@@ -81,7 +83,10 @@ def main(argv):
             build_gen(name, target, gen, text, target)
             for module, declaration in broken.items():
                 source = lib / "IoOpen" / f"{module}.lean"
-                reject(name, *run([source], target), source, [declaration])
+                if module == RUNS:
+                    other_outcome(name, source, declaration, target, RUN_PREFIX)
+                else:
+                    reject(name, *run([source], target), source, [declaration])
             killed(SELF, name, CHECK)
     else:
         raise SystemExit("usage: mutations.py --self-test | run ROOT")
