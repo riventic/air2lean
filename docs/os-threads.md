@@ -235,12 +235,19 @@ left. No duration is promised. On macOS, `EINTR`/`EINVAL` are `-1` and the threa
 **`errno`** (`ZigLean/Os/Errno.lean`). `__error()` (macOS) and `__errno_location()` (Linux libc)
 give the calling thread's cell. That thread reads and writes it as any memory, and its libc calls may
 change it. An access by another thread is `.illegal` (`BlockKind.accessLo`): the model records no
-access for a libc call's write, so no race check would see the conflict. So a new cell has an arbitrary value (`Mem.arbitrary`), and each modelled
-libc call that may store there (`posix.mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`) ends with
-`Os.errnoReturn`, which puts another arbitrary value into the cell. Arbitrary, not `undefined`:
-the native cell has a definite value, and a native run that branches on it goes on. The cell's bytes are
+access for a libc call's write, so no race check would see the conflict. So a new cell has an
+arbitrary value (`Mem.arbitrary`), and each modelled libc call that may store there (`posix.mmap`,
+`mremap`, macOS `nanosleep`, `malloc`, `free`, `pthread_create`, `pthread_kill`) ends with
+`Os.errnoReturn`, which puts another arbitrary value into the cell. Arbitrary, not `undefined`: the native cell has a definite value, and a native run that branches on it goes on. The cell's bytes are
 outside the heap of the separation logic (`BlockKind.mappedLo` is 4 for the kind): no resource
 and no frame can claim that its value stays, so the rules of these calls need no premise about it.
+
+`pthread_create` and `pthread_kill` return their error, but the system calls under them
+(`__bsdthread_create`, `__pthread_kill`) also store it. A `pthread_create` that ran out of threads returned
+`EAGAIN` (35) with `ENOMEM` (12) in `errno` (observed on macOS 27.2.1, aarch64). Every other modelled libc
+call leaves the cell as it was; [OSK-02](premises.md#osk-02) gives the reason for each, and
+`tests/roadmap/os-threads/Check.lean` runs each call from `errno = 0`. The hand-written std models are not
+covered yet (ledger row [errno-std-hand-rows](engine-ledger.md#row-errno-std-hand-rows)).
 
 ## Malloc
 
