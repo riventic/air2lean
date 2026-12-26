@@ -2193,23 +2193,34 @@ def FCtx.pointeeCount? (fc : FCtx) (v : Val) : Option (Nat × Bool) :=
     | _ => none
   | _ => none
 
-/-- The item count of the slice, array pointer or vector pointer `v` (term `rv`), as a term, and
-whether a sentinel follows the items (`[:s]T`, `*[n:s]T`). `none` for a many-item or C pointer:
-it has no length. -/
-def FCtx.itemCount? (fc : FCtx) (v : Val) (rv : String) : Option (String × Bool) :=
-  if fc.isSlice v then
-    some (if v matches .inst _ then s!"{rv}.len" else s!"({rv}).len",
-      (fc.valTyId? v).any fc.tySentinel)
-  else (fc.pointeeCount? v).map fun (n, sentinel) => (s!"({n} : BitVec {fc.ptrBits})", sentinel)
+/-- The number of items of an operand: the length of a slice, or a number. -/
+inductive ItemCount where
+  | len (slice : Val)
+  | lit (n : Nat)
 
-/-- The item count of the array or vector pointer `a` (term `rv`) as the many-item pointer `m`
+/-- The item count of the slice, array pointer or vector pointer `v`, and whether a sentinel follows
+the items (`[:s]T`, `*[n:s]T`). `none` for a many-item or C pointer: it has no length. -/
+def FCtx.count? (fc : FCtx) (v : Val) : Option (ItemCount × Bool) :=
+  if fc.isSlice v then some (.len v, (fc.valTyId? v).any fc.tySentinel)
+  else (fc.pointeeCount? v).map fun (n, sentinel) => (.lit n, sentinel)
+
+/-- The count `c` as a term (`rv`: the term of an operand). -/
+def FCtx.countTerm (fc : FCtx) (rv : Val → String) : ItemCount → String
+  | .len v => if v matches .inst _ then s!"{rv v}.len" else s!"({rv v}).len"
+  | .lit n => s!"({n} : BitVec {fc.ptrBits})"
+
+/-- `FCtx.count?` as a term, from the term `rv` of `v`. -/
+def FCtx.itemCount? (fc : FCtx) (v : Val) (rv : String) : Option (String × Bool) :=
+  (fc.count? v).map fun (c, sentinel) => (fc.countTerm (fun _ => rv) c, sentinel)
+
+/-- The item count of the array or vector pointer `a` as the many-item pointer `m`
 that `a` was cast to. Its own items, `[*]T` of `*[n]T` (how Sema lowers slicing an array
-pointer), have `a`'s count (`FCtx.itemCount?`). Items of another type (a `@ptrCast`, `*[64]u128`
+pointer), have `a`'s count (`FCtx.count?`). Items of another type (a `@ptrCast`, `*[64]u128`
 as `[*]u8`) count the whole items of `m` that fit in `a`'s bytes (1024), without a sentinel.
 `none` if either size is unknown or `m`'s items have none, and for a pointer to anything but an
 array or a vector, which has no count (a header followed by its allocation's other bytes,
 `std.heap.ArenaAllocator`'s `BufNode`). -/
-def FCtx.castItemCount? (fc : FCtx) (m a : Val) (rv : String) : Option (String × Bool) :=
+def FCtx.castCount? (fc : FCtx) (m a : Val) : Option (ItemCount × Bool) :=
   match fc.valTy m, fc.valTy a with
   | .ptr "many" _ c, .ptr "one" _ arr =>
     let item? := match fc.tyOfId arr with
@@ -2217,12 +2228,42 @@ def FCtx.castItemCount? (fc : FCtx) (m a : Val) (rv : String) : Option (String �
       | _ => none
     match item? with
     | some item =>
-      if item == c then fc.itemCount? a rv
+      if item == c then fc.count? a
       else match fc.layouts[arr]?.bind (·.size), fc.layouts[c]?.bind (·.size) with
-        | some bytes, some (size + 1) => some (s!"({bytes / (size + 1)} : BitVec {fc.ptrBits})", false)
+        | some bytes, some (size + 1) => some (.lit (bytes / (size + 1)), false)
         | _, _ => none
     | none => none
   | _, _ => none
+
+/-- What the slicing of `p` (AIR `slice`) slices: the start (none for `0`), and the source's item count with
+whether a sentinel follows its items. Sema lowers `x[start..end]` to `slice(ptr_add(base, start), end - start)`,
+where `base` is the `slice_ptr` of a slice or an array pointer cast to a many-pointer. Any other many-item
+pointer has no count. -/
+def FCtx.sliceSource (fc : FCtx) (p : Val) : Option Val × Option (ItemCount × Bool) :=
+  let (base, start) := match fc.opOf? p with
+    | some (.ptrAdd false b s) => (b, some s)
+    | _ => (p, none)
+  (start, match fc.opOf? base with
+    | some (.slicePtr s) => fc.count? s
+    | some (.bitcast _ a) => fc.castCount? base a
+    | _ => none)
+
+/-- The items that a slicing to the type `ty` needs beyond its length: a sentinel slicing reads the item at
+its end, which must be an item of the source unless the source's own sentinel (`srcSentinel`) is there. -/
+def FCtx.sliceExtra (fc : FCtx) (ty : TyId) (srcSentinel : Bool) : Nat :=
+  if fc.tySentinel ty && !srcSentinel then 1 else 0
+
+/-- The byte that the emitted code compares with the item at the end of the slicing `id` to the type `ty`.
+`none` without a sentinel, and when Sema's own check does it: that one comes after the slicing and panics
+first. -/
+def FCtx.sentinelCheck? (fc : FCtx) (id : InstId) (ty : TyId) : Option Nat :=
+  if fc.sentinelChecked.contains id then none else (fc.layouts[ty]?).bind (·.sentinelByte)
+
+/-- The item count of the source `src` of a copy that is the `slice_ptr` of a slice, as Sema passes one. -/
+def FCtx.copyCount? (fc : FCtx) (src : Val) : Option ItemCount :=
+  match fc.opOf? src with
+  | some (.slicePtr sl) => (fc.count? sl).map (·.1)
+  | _ => none
 
 /-- The item pointer and the item count of the slice or array pointer `v`, as terms. -/
 def FCtx.itemsOf (fc : FCtx) (v : Val) (rv : String) : String × String :=
@@ -4050,30 +4091,13 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let items := match fc.valTy a with | .vector .. => s!"{rv a}.lanes" | _ => rv a
     let (env, l) := bindAct fc env inst.id (fc.liftR s!"{fc.widthFn "Zig.vindex" "Zig.vindexOf"} {items} {rv i}"); (env, some l)
   | .slice p len =>
-    -- Each slicing checks its own bounds and sentinel (`docs/illegal-behavior.md` rows 5, 24):
-    -- Sema lowers `x[start..end]` to `slice(ptr_add(base, start), end - start)`, where `base` is
-    -- the `slice_ptr` of a slice or an array pointer cast to a many-pointer.
-    let (base, start) := match fc.opOf? p with
-      | some (.ptrAdd false b s) => (b, rv s)
-      | _ => (p, s!"(0 : BitVec {fc.ptrBits})")
-    -- The source's item count, and whether a sentinel follows its items.
-    -- A many-item pointer cast to `[*]T` has no length (`FCtx.itemCount?`).
-    let srcLen : Option (String × Bool) := match fc.opOf? base with
-      | some (.slicePtr s) => fc.itemCount? s (rv s)
-      | some (.bitcast _ a) => fc.castItemCount? base a (rv a)
-      | _ => none
-    let resultSentinel := fc.tySentinel inst.ty
-    -- A sentinel slicing reads the item at its end, which must be an item of the source unless
-    -- the source's own sentinel is there.
-    let checks := (srcLen.map fun (n, srcSentinel) =>
-        let extra := if resultSentinel && !srcSentinel then 1 else 0
-        [s!"Zig.checkSliceEnd {n} {start} {rv len} {extra}"]).getD [] ++
-      -- Sema's own sentinel check comes after the slicing and panics first when present.
-      (match ((fc.layouts[inst.ty]?).bind (·.sentinelByte)) with
-        | some byte =>
-          if fc.sentinelChecked.contains inst.id then []
-          else [s!"Zig.checkSentinelByte {rv p} {rv len} ({byte} : BitVec 8)"]
-        | none => [])
+    -- Each slicing checks its own bounds and sentinel (`docs/illegal-behavior.md` rows 5, 24).
+    let (start, source) := fc.sliceSource p
+    let start := (start.map rv).getD s!"(0 : BitVec {fc.ptrBits})"
+    let checks := (source.map fun (n, srcSentinel) =>
+        s!"Zig.checkSliceEnd {fc.countTerm rv n} {start} {rv len} {fc.sliceExtra inst.ty srcSentinel}").toList ++
+      ((fc.sentinelCheck? inst.id inst.ty).map fun byte =>
+        s!"Zig.checkSentinelByte {rv p} {rv len} ({byte} : BitVec 8)").toList
     -- A C/allowzero pointer sliced into a nonnullable slice must not be address zero (Sema's
     -- null check precedes; `Zig.ptrNonnull`).
     let checks := checks ++
@@ -4120,14 +4144,7 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let (dptr, dn) := fc.itemsOf dst (rv dst)
     let (sptr, sn) := fc.itemsOf src (rv src)
     let n := if hasLen dst then dn else sn
-    -- Sema passes a slice source as its `slice_ptr`; its count is the slice's length.
-    let slicePtrOf : Option Val := match src with
-      | .inst id => match (fc.allInsts.find? (·.id == id)).map (·.op) with
-        | some (Op.slicePtr sl) => some sl
-        | _ => none
-      | _ => none
-    let m := if hasLen src then sn
-      else ((slicePtrOf.bind fun sl => fc.itemCount? sl (rv sl)).map (·.1)).getD n
+    let m := if hasLen src then sn else ((fc.copyCount? src).map (fc.countTerm rv)).getD n
     let size := fc.sizeOf (fc.itemTyId dst)
     let args := s!"{size} {fc.ptrAlign dst} {fc.ptrAlign src} {dptr} {sptr} {n}"
     let call := if !move then s!"{fc.widthFn "Zig.memcpy" "Zig.memcpyOf"} {args} {m}"

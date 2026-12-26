@@ -274,6 +274,12 @@ theorem Stored.bool {e : Zig.Enc Bool} (h : f.types[t]? = some .bool) (he : bool
     Stored f (n + 1) t Value.bool e :=
   .of_via (by simp only [encOf, h, he]; rfl) fun _ => rfl
 
+theorem Stored.float {w : Nat} {fmt : Zig.FloatFmt} (h : f.types[t]? = some (.float w))
+    (hf : floatFmt? w = some fmt)
+    (hl : (layoutOf f t == some (Zig.intSize fmt.width, Zig.intAlign fmt.width)) = true) :
+    Stored f (n + 1) t (Value.float fmt) (inferInstance : Zig.Enc (Zig.Float fmt)) :=
+  .of_via (by simp only [encOf, h, hf, Option.bind_some, floatEnc, hl, ↓reduceIte]; rfl) fun _ => by simp
+
 theorem Stored.void (h : f.types[t]? = some .void) :
     Stored f (n + 1) t (fun _ : Unit => Value.void) (inferInstance : Zig.Enc Unit) :=
   .of_via (by simp only [encOf, h]; rfl) fun _ => rfl
@@ -500,16 +506,20 @@ theorem Stored.storeEnc {α : Type} {enc : α → Value} {dec : Value → α} {e
   have hb : d.encode w = e.encode (dec w) := by rw [← he.encode, hw]
   simp only [Sem.storeEnc, hf, hd, valOkIn_noBody, hk, ↓reduceIte, Zig.store, hb]
 
-/-- The dictionary through which a struct (not `packed`) is loaded and stored. -/
-theorem encFor_struct {name layout : String} {fields : Array (String × TyId)}
-    (h : f.types[t]? = some (.struct name layout fields)) (hl : (layout != "packed") = true)
-    (hd : hasDicts f = true) : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t := by
-  simp [Sem.encFor, untaggedUnion, tyOf, h, hl, hd, aggCount?]
+/-- A store of `undefined` through the dictionary of a type is the generated one. -/
+theorem Stored.storeUndefEnc {α : Type} {enc : α → Value} {e : Zig.Enc α}
+    (h : Stored f.noBody (f.types.size + 1) t enc e) (hf : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t)
+    (p : Zig.Ptr) (al : Nat) : Sem.storeUndefEnc f t p al = @Zig.storeUndef α e al p := by
+  obtain ⟨d, hd, he⟩ := h
+  simp only [Sem.storeUndefEnc, hf, hd, Zig.storeUndef, he.size]
 
-/-- The dictionary through which an optional is loaded and stored. -/
-theorem encFor_opt {c : TyId} (h : f.types[t]? = some (.optional c)) (ho : optTy f t = true)
-    (hd : hasDicts f = true) : Sem.encFor f t = encOf f.noBody (f.types.size + 1) t := by
-  simp [Sem.encFor, untaggedUnion, tyOf, h, ho, hd]
+/-- The dictionary through which a value of a type that is no integer, `bool` or plain pointer is loaded and
+stored. -/
+theorem encFor_dict (hu : untaggedUnion f t = false) (hd : hasDicts f = true)
+    (hk : ((aggCount? f t).isSome || optTy f t || f.sliceTy t || f.nullPtr t || (enumTag? f t).isSome ||
+      (floatTy? f t).isSome || unionTy f t || errTy f t) = true) :
+    Sem.encFor f t = encOf f.noBody (f.types.size + 1) t := by
+  simp only [Sem.encFor, hu, hd, hk, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
 
 /-! ## The certificates' simp set
 
