@@ -429,6 +429,12 @@ def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
     fun k => if concl.isAppOfArity k 4 then some (concl.getArg! 1, concl.getArg! 2, concl.getArg! 3)
       else none
 
+/-- The function call under the lifts between the monads. -/
+partial def unlift (e : Expr) : Expr :=
+  let e := e.consumeMData
+  if [``liftM, ``MonadLiftT.monadLift, ``StateT.lift, `Zig.callM, `Zig.callMC, `Zig.callC, `Zig.callR, `Zig.callRC,
+      `Zig.ConcM.liftMem].any e.isAppOf then unlift e.appArg! else e
+
 /-- The function that the rule `rule` is about: the head of its triple's command, or the body of the loop
 that the command runs (`(Zig.loop (B …) again).run s`). A definition of a
 proposition, an assertion or an item's specification (a node, a condition on a loop's parameters), or an
@@ -440,6 +446,8 @@ def contractOf (rule : Name) : MetaM Name := do
     if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isAppOf `Zig.ItemSpec) then return rule
     if info.isTheorem && concl.isAppOf ``Eq then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
+    -- (a pure function's call is lifted into the triple's monad)
+    let cmd := unlift cmd
     if cmd.isAppOf ``StateT.run then
       if let some l := cmd.getAppArgs.find? (·.isAppOfArity `Zig.loop 7) then
         if let some body := (l.getArg! 5).getAppFn.constName? then return body

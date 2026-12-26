@@ -21,6 +21,7 @@ import ZigLean.Sep.Mem.EncViews
 import ZigLean.Sep.Alloc.Region
 import ZigLean.Sep.Atomic.AtomicBytes
 import ZigLean.Sep.Mem.Items
+import ZigLean.Sep.Mem.ItemCells
 import ZigLean.Sep.Alloc.TryRegion
 import ZigLean.Sep.Mem.Slice
 import ZigLean.Sep.Mem.IntSteps

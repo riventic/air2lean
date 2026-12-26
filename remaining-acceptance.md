@@ -934,7 +934,7 @@ Checked 2026-12-25 (every point above except the arena's; [PR1477](https://githu
   the network disabled, reproduces all 46 `Inv.lean` files byte for byte, their records included.
 - **Branching and swapping loops.** `sumDigits`, `totalWeightedTardiness` and `reverse` take their invariants
   from two new families (loops of pure functions whose iterations branch and call; item swaps from both ends).
-- **Hand-written loop invariants that remain** outside the arena: 67 loops, none in an existing family
+- **Hand-written loop invariants that remain** outside the arena: 75 loops, none in an existing family
   (docs/invariant-synthesis.md, "Hand-written loop invariants that remain").
 
 ## I01 — Zig build integration and root selection

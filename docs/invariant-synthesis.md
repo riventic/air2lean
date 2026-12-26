@@ -1004,12 +1004,13 @@ loops outside the family; mutants of the invariants).
 
 ### Implemented: the sweep (counted loops over items, handled by contracts)
 
-A counted loop over `n` items reads item `i` of a fixed vector and handles it by calls or by an inner
-loop. Such is `std.heap.ArenaAllocator.deinit`'s loop over its two lists. The slices family
+A counted loop reads item `i` of a fixed vector, or of a slice in memory, and handles it by calls or by an inner
+loop. Such are `std.heap.ArenaAllocator.deinit`'s loop over its two lists and the loop of `Io.Threaded`'s
+`fileClose` over a slice of files. The slices family
 offers one call the *rest* of a slice; here the item is a value, a call may own any assertion of it,
 and several calls may handle it one after another.
 
-The invariant is `swept n A B i ⋆ frame` (`ZigLean/Sep/Inv/Swept.lean`): `A` of the items below the
+**The items of a vector** (`n` a literal). The invariant is `swept n A B i ⋆ frame` (`ZigLean/Sep/Inv/Swept.lean`): `A` of the items below the
 index and `B` from it on, for any `n` and any two assertions `A` ("after") and `B` ("before") of an
 item. Two registered updates move it: `swept_next` puts the handled item with the others and takes the
 next one, and `swept_all` is the exit (`sweptAll n A`). An item names its own bound
@@ -1052,9 +1053,33 @@ nothing of an iteration are the step's, and an equation among them is a fact. A 
 proposition is a condition of the step. `fsym` checks every way through the body, so the invariant needs no
 bound on their number. The invariant is of partial correctness.
 
-Outside the family, each rejected with its reason: an exit before the last item (`break`, `return`),
-an item handled in several ways without a specification of it, a flag that may change as `weaker` does not
-allow, a resource that is not about the item and that the iteration changes (an
+#### The items of a slice
+
+The items of a slice, or of an array behind a pointer, have any number. An item is loaded in the iteration
+(`Zig.load T a (base.elem size i)`) from a base that the loop does not change; several bases side by side
+(`for (xs, ys) |x, y|`) give a tuple. The items are a list `xs`, which is a parameter of the invariant, and so are the
+ghosts of the contracts: an element of `xs` is what the loop loads together with the item's ghosts
+(`Io_File × FileLog`). The invariant splits the list at the index:
+
+    xs = zs ++ ys ∧ s.i.toNat = zs.length ∧ bound.toNat = xs.length ∧ slice.len.toNat = xs.length
+    eachItem (handled A) zs ⋆ eachItem B ys ⋆ itemCells slice.ptr align (xs.map (·.1)) ⋆ frame
+
+`itemCells p a l` (`ZigLean/Sep/Mem/ItemCells.lean`) owns the items `l` in memory, one `pts` per item; `eachItem P l`
+(`ZigLean/Sep/Inv/Swept.lean`) is `P` of every item, a definition by recursion that `fsym` unfolds at a
+constructor. The loop's test takes the next item off `ys` (`zs.length < (zs ++ ys).length`), and the updates
+`handled_next` and `handled_all` move it to `zs` and close the exit. The invariant holds at the entry with `zs = []`. No
+lemma about the client's list is needed. A loop that only reads its items (no contract requires or leaves anything of them)
+gets the index and the cells alone. A fact that a call needs of an item is one of the handled item too. A slice that a
+proof owns as an array (`up (arr p v)`) converts by `EUpd.itemCells_of_arr`, which `fsym` uses by itself, and
+`EUpd.arr_of_itemCells`, which the proof names.
+
+#### Outside the family, and its clients
+
+Outside the family, each rejected with its reason: an exit before the last item (`break`, `return`), a bound that
+the loop changes, a contract that depends on the item's index, calls that take an item's resources and leave nothing of it
+(a `free` per item of a slice: no such client yet),
+an item handled in several ways without a specification of it (an `ItemSpec` is about the items of a vector), a flag
+that may change as `weaker` does not allow, a resource that is not about the item and that the iteration changes (an
 accumulator), a contract that names a computed value or another local, fewer items than the loop counts,
 and an inner loop without a contract.
 
@@ -1064,7 +1089,13 @@ from the inner loop's contract `loop19_ct`), where `Inv9`, `Exit9`, `loop9_step`
 where `Inv66`, `Exit66`, `Lst` and the walks of its body per index (`Loop66C0`, `Loop66C1`) are deleted; and
 `tests/roadmap/loop-tactics/sweep` (`sweep.zig`: four cells with one call
 each, three cells with two calls each, three lists with an inner loop each, three cells with limits handled in
-three ways with a result that falls; three loops outside the family; mutants of the invariants and of the translation).
+three ways with a result that falls; three loops outside the family; mutants of the invariants and of the
+translation). Of slices: `Io.Threaded`'s `fileClose` in eight
+translations (`tests/roadmap/env-boundaries/EnvThr*/Inv.lean`, from `closeFd`'s contract), where the hand-written
+`loop21.inv` and `.post` and the lemmas about a split list of files (`filesWith`, `filesWith_snoc`,
+`filesWith_split`) are deleted; and `tests/roadmap/loop-tactics/items` (`items.zig`: one call and two calls per item, an item
+that is a struct, two slices side by side, an inner loop, an array behind a pointer, a call that needs a fact of
+the item, a call that only reads; three loops outside the family).
 
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
@@ -1487,6 +1518,7 @@ specifications and the proofs, exist once. For each variant `invgen_variants.py`
 | `tests/roadmap/loop-tactics/fill` (`FillSpec.lean`, `Proof.lean`, 10 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/keep` (`KeepSpec.lean`, `Proof.lean`, 6 mutants) | Zig 0.17.1 | 0.16.0, `permuted` |
 | `tests/roadmap/loop-tactics/sweep` (`SweepSpec.lean`, `Proof.lean`, 16 mutants) | Zig 0.17.1 | 0.16.0 |
+| `tests/roadmap/loop-tactics/items` (`ItemsSpec.lean`, `Proof.lean`, 13 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/retry` (`RetrySpec.lean`, `Proof.lean`, 9 mutants) | Zig 0.17.1 | 0.16.0 |
 | `tests/roadmap/loop-tactics/consume` (`ConsumeSpec.lean`, `Proof.lean`, 10 mutants) | Zig 0.17.1 | 0.16.0 |
 | the linked list of `Proofs/Lists` (`Linked.lean`, `AllocNode.lean`, `Alloc.lean`, `Bounded.lean`, `Client.lean`, `Container.lean`, `loop-tactics/Queue.lean`; mutants `loop-tactics/lists/mutants.json`) | Zig 0.17.1 | 0.16.0, 0.15.2, 0.14.1 (the AIR of `tests/roadmap/interfaces`), `permuted`, `layout`, `wide`; `Container.lean` not for 0.15.2 and 0.14.1, whose `append` has a file of its own |
@@ -1686,7 +1718,7 @@ the translated `allocator`, for every child, and `AllocArena/Admission.lean` its
 
 ### Hand-written loop invariants that remain
 
-Counted on 2026-12-25 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
+Counted on 2026-12-26 over `Proofs/` and `tests/roadmap`, without the arena fixture, without generated
 files and without the engine's own regressions (`tests/roadmap/sep-auto`, `one-logic`,
 `loop-tactics/PureLoops.lean`), whose loops or invariants are test inputs. No existing family covers
 one of them. "Asked" gives the generator's own reason for the loop.
@@ -1699,11 +1731,11 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, a cell that is a struct; all four invariants also carry the heap order (`Rising`, `Sinking`, `Filled`, `Draining`), which no numeric fact gives |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
-| `tests/roadmap/env-boundaries` `fileClose`, 8 translations | 8 | none | a counted loop that hands each item of a slice to a call that takes a resource (engine-ledger row `env-host-resource`); the counted family has no calls |
+| `tests/roadmap/std-sha2` | 12 | none | an array filled by index, one array added into another, and the rounds of a hash (engine-ledger row `invgen-indexed-fill`) |
+| `tests/roadmap/asm-crc32` | 4 | not asked yet | the checksum of the bytes passed (`bytes poly ones (bs.take i)`): over a slice that the loop advances by eight bytes, and in a cell |
 
-So 67 loops keep a hand-written invariant: 18 concurrent and 49 sequential, 40 of these in the
-translations of `des_queue_drain` and `fileClose` (each written once; the
-other translations have the same text).
+So 75 loops keep a hand-written invariant: 18 concurrent and 57 sequential, 32 of these in the
+translations of `des_queue_drain` (written once; the other translations have the same text).
 
 ### Engine ledger rows
 
