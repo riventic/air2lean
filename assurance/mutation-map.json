@@ -7224,7 +7224,7 @@
           "category": "other"
         },
         {
-          "name": "panic-inactive-field-unclassified",
+          "name": "panic-instance-unclassified",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
