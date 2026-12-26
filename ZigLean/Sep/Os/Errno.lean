@@ -19,7 +19,7 @@ open FAssn Conc
 
 /-- `errno` cell `b` with another value: its block, with 4 other bytes. -/
 theorem Mem.setErrno_cases (m : Mem) (b : BlockId) (v : BitVec 32) :
-    m.setErrno b v = m ∨ ∃ blk : Block, m.blocks[b]? = some blk ∧ blk.kind = .errno ∧
+    m.setErrno b v = m ∨ ∃ blk : Block, m.blocks[b]? = some blk ∧ blk.kind = .errno m.current ∧
       blk.bytes.size = 4 ∧
       m.setErrno b v = { m with blocks := m.blocks.set! b { blk with bytes := Enc.encode v } } := by
   unfold Mem.setErrno
@@ -31,11 +31,11 @@ theorem Mem.setErrno_cases (m : Mem) (b : BlockId) (v : BitVec 32) :
   · exact .inl rfl
 
 /-- A property of the memory after a change of `errno`: it holds for another position of the
-oracle, and for other bytes of a `.errno` block. -/
+oracle, and for other bytes of the thread's cell. -/
 theorem Mem.changeErrno_ind {P : Mem → Prop} {m : Mem} (h0 : P m)
     (hn : ∀ n, P { m with arbitraryNext := n })
     (hb : ∀ n (b : BlockId) (blk : Block) (v : BitVec 32), m.blocks[b]? = some blk →
-      blk.kind = .errno → blk.bytes.size = 4 → (Enc.encode v).size = 4 →
+      blk.kind = .errno m.current → blk.bytes.size = 4 → (Enc.encode v).size = 4 →
       P { m with arbitraryNext := n, blocks := m.blocks.set! b { blk with bytes := Enc.encode v } }) :
     P m.changeErrno := by
   unfold Mem.changeErrno
@@ -47,10 +47,11 @@ theorem Mem.changeErrno_ind {P : Mem → Prop} {m : Mem} (h0 : P m)
     · rw [e]; exact hn _
     · rw [e]; exact hb _ b blk _ h1 h2 h3 (LawfulEnc.size_encode _)
 
-/-- The heap has no byte of a `.errno` block, so other bytes there leave it as it is. -/
-theorem Mem.heap_errno {m m' : Mem} {b : BlockId} {blk nb : Block} (hb : m.blocks[b]? = some blk)
-    (hbs : m'.blocks = m.blocks.set! b nb) (hk : blk.kind = .errno) (hs : blk.bytes.size = 4)
-    (hk' : nb.kind = .errno) (hs' : nb.bytes.size = 4) : m'.heap = m.heap := by
+/-- The heap has no byte of an `errno` cell, so other bytes there leave it as it is. -/
+theorem Mem.heap_errno {m m' : Mem} {b : BlockId} {blk nb : Block} {t : ThreadId}
+    (hb : m.blocks[b]? = some blk) (hbs : m'.blocks = m.blocks.set! b nb)
+    (hk : blk.kind = .errno t) (hs : blk.bytes.size = 4)
+    (hk' : nb.kind = .errno t) (hs' : nb.bytes.size = 4) : m'.heap = m.heap := by
   funext ⟨x, o⟩
   have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
   have hget : m'.blocks[x]? = if b = x then some nb else m.blocks[x]? := by

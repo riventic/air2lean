@@ -306,9 +306,9 @@ theorem Mem.keyAt_ne_off {m : Mem} {b : BlockId} {o o' : Nat} (h : o ≠ o') (ho
     rw [Mem.keyAt_wordKey hb]
     exact fun e => Mem.wordKey_ne_off h ho ho' sh sh' (Option.some.inj e)
 
-/-- A successful access starts at or above its block's first live offset. -/
+/-- A successful access starts at or above the first offset that the thread may access. -/
 theorem access_lo {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block} {o : Nat}
-    (h : m.access p n a = pure (b, blk, o)) : blk.kind.liveLo ≤ o := by
+    (h : m.access p n a = pure (b, blk, o)) : blk.kind.accessLo m.current ≤ o := by
   unfold Mem.access at h
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, pure, ExceptT.pure] at h; cases h
@@ -322,11 +322,23 @@ theorem access_lo {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block} {o
       · simp only [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, pure, ExceptT.pure] at h
         cases h
 
-/-- An access of live bytes succeeds. -/
+/-- Two accesses at one pointer find the same block and offset, by whichever threads. -/
+theorem access_unique {m m' : Mem} {p : Ptr} {n a n' a' : Nat} {r r' : BlockId × Block × Nat}
+    (hb : m'.blocks = m.blocks) (h : m.access p n a = pure r) (h' : m'.access p n' a' = pure r') :
+    r' = r := by
+  obtain ⟨b, blk, o⟩ := r
+  obtain ⟨b', blk', o'⟩ := r'
+  obtain ⟨hp, hblk, -, -, -, -, rfl⟩ := access_eq h
+  obtain ⟨hp', hblk', -, -, -, -, rfl⟩ := access_eq h'
+  rw [hp] at hp'; cases hp'
+  rw [hb, hblk] at hblk'; cases hblk'
+  rfl
+
+/-- An access of live bytes that the thread may access succeeds. -/
 theorem access_of_live {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block}
     (hb : p.block = some b) (hblk : m.blocks[b]? = some blk) (hl : blk.live) (h0 : 0 ≤ p.off)
     (hn : p.off + n ≤ blk.bytes.size) (ha : (blk.addr + p.off.toNat) % a = 0)
-    (hlo : blk.kind.liveLo ≤ p.off.toNat) : m.access p n a = pure (b, blk, p.off.toNat) := by
+    (hlo : blk.kind.accessLo m.current ≤ p.off.toNat) : m.access p n a = pure (b, blk, p.off.toNat) := by
   simp [Mem.access, hb, hblk, hl, h0, hn, ha, hlo]
 
 /-- `access_of_live` for bytes that a resource can own (`BlockKind.mappedLo`). -/
@@ -335,7 +347,7 @@ theorem access_of {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block}
     (hn : p.off + n ≤ blk.bytes.size) (ha : (blk.addr + p.off.toNat) % a = 0)
     (hlo : blk.kind.mappedLo ≤ p.off.toNat := by first | simp_all [BlockKind.mappedLo] | omega) :
     m.access p n a = pure (b, blk, p.off.toNat) :=
-  access_of_live hb hblk hl h0 hn ha (Nat.le_trans blk.kind.liveLo_le hlo)
+  access_of_live hb hblk hl h0 hn ha (Nat.le_trans (blk.kind.accessLo_le _) hlo)
 
 /-! ### Pointer formation (`ptrProject`, MM-3) -/
 

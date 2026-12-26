@@ -28,26 +28,25 @@ namespace Future
 
 variable {α : Type} [Enc α]
 
-/-- Every successful access of the result cells of the runtime record at `slot` reads `r`. -/
+/-- Every successful access of the result cells of the runtime record at `slot`, by any thread
+`t`, reads `r`. -/
 def Holds (slot : Ptr) (r : α) (m : Mem) : Prop :=
-  ∀ b blk o, m.access (slot.add (resultOff α)) (Enc.size α) (Enc.align α) = pure (b, blk, o) →
+  ∀ t b blk o,
+    { m with current := t }.access (slot.add (resultOff α)) (Enc.size α) (Enc.align α) =
+      pure (b, blk, o) →
     Enc.decode (blk.bytes.extract o (o + Enc.size α)) = pure r
-
-theorem access_congr {m m' : Mem} (hb : m'.blocks = m.blocks) (p : Ptr) (n a : Nat) :
-    m'.access p n a = m.access p n a := by
-  unfold Mem.access; rw [hb]
 
 theorem Holds.of_blocks {slot : Ptr} {r : α} {m m' : Mem} (h : Holds slot r m)
     (hb : m'.blocks = m.blocks) : Holds slot r m' := by
-  intro b blk o ha
-  exact h b blk o (by rw [← access_congr hb]; exact ha)
+  intro t b blk o ha
+  exact h t b blk o (by unfold Mem.access at ha ⊢; dsimp only at ha ⊢; rw [hb] at ha; exact ha)
 
 /-- The value that a successful read of the result cells gives. -/
 theorem load_eq {slot : Ptr} {r v : α} {m m' : Mem} (h : Holds slot r m)
     (hl : ((load α (Enc.align α) (slot.add (resultOff α))).run m).run = some (.ok (v, m'))) :
     v = r := by
   obtain ⟨b, blk, o, ha, -, hd, -⟩ := Conc.Proto.load_ok hl
-  have := h b blk o ha
+  have := h _ b blk o ha
   rw [decodeLoad_of_decode this] at hd
   simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hd
   exact hd.symm
@@ -76,8 +75,8 @@ stops. -/
 theorem take_native {slot : Ptr} {r : α} {m : Mem} (h : Holds slot r m) :
     ∀ e, ((take α slot).run m).run = some (.error e) → e.nativeStops := by
   unfold take
-  refine Conc.Proto.MemM.native_bind (Conc.Proto.load_native_of_decode fun b blk o ha =>
-    ⟨r, by rw [decodeLoad_of_decode (h b blk o ha)]; rfl⟩) fun _ _ _ =>
+  refine Conc.Proto.MemM.native_bind (Conc.Proto.load_native_of_decode fun t b blk o ha =>
+    ⟨r, by rw [decodeLoad_of_decode (h t b blk o ha)]; rfl⟩) fun _ _ _ =>
     Conc.Proto.MemM.native_bind Conc.Proto.free_native fun _ _ _ => Conc.Proto.MemM.native_pure
 
 /-- The task's last step: after `complete slot r`, the result cells hold `r`. `r` must read
@@ -86,7 +85,7 @@ theorem complete_holds {slot : Ptr} {r : α} {m m' : Mem}
     (hs : (Enc.encode r).size = Enc.size α) (hd : Enc.decode (Enc.encode r) = (pure r : Result α))
     (h : ((complete slot r).run m).run = some (.ok ((), m'))) : Holds slot r m' := by
   obtain ⟨b, blk, o, ha, -, rfl⟩ := Conc.Proto.store_ok h
-  intro b' blk' o' ha'
+  intro t b' blk' o' ha'
   rw [hs] at ha ha'
   have hp : (m.recordAt b o (Enc.size α) .write).access (slot.add (resultOff α))
       (Enc.encode r).size (Enc.align α) = pure (b, blk, o) := by
@@ -94,10 +93,7 @@ theorem complete_holds {slot : Ptr} {r : α} {m m' : Mem}
   have hq : (m.recordAt b o (Enc.size α) .write).access (slot.add (resultOff α))
       (Enc.size α) (Enc.align α) = pure (b, blk, o) := by
     rw [access_recordAt]; exact ha
-  have hw := access_write_same hp hq
-  rw [ha'] at hw
-  simp only [pure, ExceptT.pure, ExceptT.mk] at hw
-  obtain ⟨rfl, rfl, rfl⟩ := hw
+  cases access_unique rfl (access_write_same hp hq) ha'
   obtain ⟨-, -, -, h0, hn, -, ho⟩ := access_eq ha
   have hx := extract_writeBytes blk.bytes o (Enc.encode r) (by omega)
   simp only
@@ -118,10 +114,7 @@ theorem load_after_store {β : Type} [Enc β] {q : Ptr} {a : Nat} {v w : β} {m 
     rw [access_recordAt, hs]; exact ha
   have hq : (m.recordAt b o (Enc.size β) .write).access q (Enc.size β) a = pure (b, blk, o) := by
     rw [access_recordAt]; exact ha
-  have hw := access_write_same hp hq
-  rw [ha'] at hw
-  simp only [pure, ExceptT.pure, ExceptT.mk] at hw
-  obtain ⟨rfl, rfl, rfl⟩ := hw
+  cases access_unique rfl (access_write_same hp hq) ha'
   obtain ⟨-, -, -, h0, hn, -, ho⟩ := access_eq ha
   have hx := extract_writeBytes blk.bytes o (Enc.encode v) (by omega)
   simp only at hd
@@ -135,17 +128,14 @@ theorem decodes_after_store {β : Type} [Enc β] {q : Ptr} {a : Nat} {v : β} {m
     (hd : ∃ w, (decodeLoad m'.blocks (Enc.encode v) : Result β).run = some (.ok w)) :
     Conc.Proto.Decodes β a q m' := by
   obtain ⟨b, blk, o, ha, -, rfl⟩ := Conc.Proto.store_ok h
-  intro b' blk' o' ha'
+  intro t b' blk' o' ha'
   rw [hs] at ha ha'
   have hp : (m.recordAt b o (Enc.size β) .write).access q (Enc.encode v).size a =
       pure (b, blk, o) := by
     rw [access_recordAt, hs]; exact ha
   have hq : (m.recordAt b o (Enc.size β) .write).access q (Enc.size β) a = pure (b, blk, o) := by
     rw [access_recordAt]; exact ha
-  have hw := access_write_same hp hq
-  rw [ha'] at hw
-  simp only [pure, ExceptT.pure, ExceptT.mk] at hw
-  obtain ⟨rfl, rfl, rfl⟩ := hw
+  cases access_unique rfl (access_write_same hp hq) ha'
   obtain ⟨-, -, -, h0, hn, -, ho⟩ := access_eq ha
   have hx := extract_writeBytes blk.bytes o (Enc.encode v) (by omega)
   simp only
@@ -196,9 +186,9 @@ theorem decodes_store_other {T β : Type} [Enc T] [Enc β] {q p : Ptr} {a a' : N
   obtain ⟨b, blk, o, ha, -, rfl⟩ := Conc.Proto.store_ok h
   obtain ⟨hpb, hblk, -⟩ := access_eq ha
   have hq : q.block ≠ some b := fun hq => hne (by rw [hpb, hq])
-  intro b' blk' o' ha'
-  rw [access_write_ne hq, access_recordAt] at ha'
-  obtain ⟨w, hw⟩ := hd b' blk' o' ha'
+  intro t b' blk' o' ha'
+  obtain ⟨w, hw⟩ := hd t b' blk' o'
+    (by rw [← access_write_ne (m := { m with current := t }) hq]; exact ha')
   refine ⟨w, ?_⟩
   -- `decodeLoad` reads the blocks only to expose pointer bytes, by their addresses, which a
   -- write keeps.

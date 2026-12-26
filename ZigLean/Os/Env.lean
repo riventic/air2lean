@@ -83,9 +83,10 @@ structure Env.Valid (env : Env) (n : Nat) : Prop where
 `cpus - 1` for the CPU count of the affinity mask. -/
 def Env.Matches (env : Env) (run : Zig.Env) : Prop := ∀ c, run.io = .threaded c → c = env.cpus
 
-/-- The environment of the runtime regressions and examples: CPUs 0–3, thread `t` has id `1000 + t`, a clock that ticks once per read, and no malloc slack. Its
-clock leaves the range of a `timespec` after `timespecLimit` reads, so it is not `Valid`; theorems
-quantify over environments instead. -/
+/-- The environment of the runtime regressions and examples: CPUs 0–3, thread `t`
+has id `1000 + t`, a clock that ticks once per read, and no malloc slack. Its clock leaves the range
+of a `timespec` after `timespecLimit` reads, so it is not `Valid`; theorems quantify over
+environments instead. -/
 def Env.example : Env where
   cpuMask := 0xf
   tid t := BitVec.ofNat 32 (1000 + t)
@@ -93,7 +94,7 @@ def Env.example : Env where
   clock _ i := i
   mallocSlack _ _ := 0
 
-/-- An environment meets the premise for every run of fewer than `2 ^ 31 - 1000` threads. -/
+/-- An environment meets the premise for every run of at most `2 ^ 31 - 1000` threads. -/
 theorem Env.valid_example {n : Nat} (hn : n ≤ 2 ^ 31 - 1000) :
     ({ Env.example with clock := fun _ _ => 0 } : Env).Valid n where
   cpus_pos := List.countP_pos_iff.mpr ⟨0, List.mem_range.mpr (by decide), by decide⟩

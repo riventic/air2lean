@@ -56,7 +56,7 @@ theorem Held.record (h : Held p b o i x e ws m) :
   refine ⟨h.cur, ?_, h.idx, h.len, h.last, h.pos, h.bytes, h.val, h.plain.of_fp ?_, h.seen,
     h.waiters⟩
   · obtain ⟨blk, ha⟩ := h.acc
-    exact ⟨blk, (accessW_of_blocks (m := m) rfl p 4 4).trans ha⟩
+    exact ⟨blk, (accessW_of_blocks (m := m) rfl rfl p 4 4).trans ha⟩
   · intro a ha
     rcases Array.mem_push.mp ha with ha | rfl
     · exact .inl ha
@@ -93,7 +93,7 @@ theorem Held.load (h : Held p b o i x e ws m) : Held p b o i x e ws (loadM m i .
   rw [hl]
   refine ⟨h.cur, ?_, h.idx, h.len, h.last, h.pos, h.bytes, h.val, h.plain, ?_, h.waiters⟩
   · obtain ⟨blk, ha⟩ := h.acc
-    exact ⟨blk, (accessW_of_blocks (m := m) rfl p 4 4).trans ha⟩
+    exact ⟨blk, (accessW_of_blocks (m := m) rfl rfl p 4 4).trans ha⟩
   · show ((m.seen.filter fun (t, j, _) => !(t == m.current && j == i)).push
       (m.current, i, x.id)).find? _ = _
     rw [h.cur, Array.find?_push]

@@ -60,7 +60,7 @@ def Block.heldBytes (blk : Block) : Nat :=
   match blk.kind with
   | .heap => blk.bytes.size
   | .mapped lo => blk.bytes.size - lo
-  | .stack | .global | .constGlobal | .errno => 0
+  | .stack | .global | .constGlobal | .errno _ => 0
 
 /-- The bytes of the live allocations: heap blocks and OS mappings (`Block.heldBytes`). Under
 `--allocator-model translated` every allocation is a mapping (`Zig.Os.mmap`), so a budget bounds
