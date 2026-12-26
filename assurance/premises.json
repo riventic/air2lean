@@ -84,6 +84,7 @@
     "Signed.Gen": "tests/roadmap/c-ptr-arith/check.sh translates the committed AIR of signed.zig of each version and target into Signed/Gen.lean.",
     "UndefArgs.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of args.zig of each version into UndefArgs/Gen.lean.",
     "UndefObserve.Gen": "tests/roadmap/undef-operands/check.sh translates the committed AIR of observe.zig of each version into UndefObserve/Gen.lean.",
+    "UndefValues.Gen": "tests/roadmap/undef-values/check.sh translates the committed AIR of values.zig of each version into UndefValues/Gen.lean.",
     "Global.Gen": "tests/roadmap/global-init/check.sh translates the committed AIR of parts.zig, tls.zig and escape.zig of each version into Global/Gen.lean."
   },
   "generated_premises": ["TRU-02"],
@@ -174,6 +175,7 @@
     "ZigLean.Mem.GlobalScan": ["SEM-02"],
     "ZigLean.Mem.Lemmas": ["SEM-02"],
     "ZigLean.Mem.RaceAtomic": ["SEM-02"],
+    "ZigLean.Mem.RawValue": ["SEM-02"],
     "ZigLean.Mem.TupleLaws": ["SEM-02"],
     "ZigLean.Mem.ConstPtr": ["SEM-02"],
     "ZigLean.Mem.Null": ["SEM-02"],

@@ -4,7 +4,9 @@ each case translates a root of an export with the functions it reaches.
 
 * `arg*`, all value kinds: `Zig.undefArg` is passed, in both allocator models. With `--emit DIR`,
   their translation is written to DIR/args/<version>/UndefArgs/Gen.lean (check.sh evaluates it).
-* `reads*`: a function that the call can reach may read the argument: rejected, naming it.
+* `reads*`: a function that the call can reach may read the argument. Where each reached function returns,
+  stores or passes it on, or decodes it, it is `Zig.Bytes` with undefined bytes (../undef-values). Where one
+  computes with the parameter itself: rejected, naming it.
 * A callee that is not translated (an extern function, or none in the program): rejected.
 * `ptrBit`: an observed pointer is rejected in std mode; in translated mode it is `Zig.undefPtr`,
   whose address is `.unspecified` (the `#guard` of EvalArgs.lean).
@@ -23,15 +25,10 @@ HERE = Path(__file__).resolve().parent
 STD, TRANSLATED = MODES = (["--allocator-model", "std"], [])  # translated is the default
 RULE = "is outside the subset (`undefined` is never read as a default"
 # Each rejected root: the argument and the function that may read it.
-READERS = {
-    "readsValue": "argument 0 that 'args.value' may read",
-    "readsIf": "argument 0 that 'args.valueIf' may read",
-    "readsStore": "argument 0 that 'args.keep' may read",
-    "readsLater": "argument 0 that 'args.valueLater' may read",
-    "readsThrough": "argument 0 that 'args.valueThrough' may read",
-    "readsAddress": "argument 0 that 'args.addressOf' may read",
-    "readsIndirect": "argument 0 that 'args.sum' may read",
-}
+READERS = {"readsIndirect": "argument 0 that 'args.sum' may read"}
+# The roots whose argument is carried as bytes, and the function that gets it.
+CARRIED = {"readsValue": "value", "readsIf": "valueIf", "readsStore": "keep", "readsLater": "valueLater",
+           "readsThrough": "valueThrough", "readsAddress": "addressOf"}
 # The roots of observe.zig that read an undefined item and pass no `undefined` argument.
 ITEMS = ("undefArrayItem", "undefItemOfItem")
 
@@ -111,6 +108,11 @@ def main():
             checks += 1
             for root, marker in READERS.items():
                 checks += reject(binary, closure(documents, [root]), flags, marker)
+            for root, callee in CARRIED.items():
+                text = accept(binary, closure(documents, [root]), flags)
+                assert f"def {callee} (p0 : Zig.Bytes (BitVec 64))" in text, (export.name, root)
+                assert f"{callee} (Zig.writeBytes " in text and "(Array.replicate 8 .undef)" in text, (export.name, root)
+                checks += 1
         # The callee without AIR, and as an extern function.
         alone = closure(documents, ["argInt"])
         del alone["args.int"]

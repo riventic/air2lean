@@ -3255,7 +3255,7 @@ def FCtx.callResult (fc : FCtx) (inst : Inst) (callee : Option String) (call : S
   let ty := fc.emitTyOf inst.ty
   match callee.any fc.raw.callees.contains, fc.raw.insts.contains inst.id with
   | true, false => (fc.storageExpr inst.ty s!"Zig.Bytes.get ({ty}) (← {call}) 0", 1)
-  | false, true => (fc.storageExpr inst.ty s!"((Zig.Enc.encode (α := {ty}) ·) <$> {call})", 0)
+  | false, true => (fc.storageExpr inst.ty s!"(Functor.map (β := Zig.Bytes ({ty})) Zig.Enc.encode ({call}))", 0)
   | _, _ => (call, 0)
 
 /-- Select a call's actual lowering once, using the original canonical identity for model and

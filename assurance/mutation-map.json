@@ -1784,6 +1784,31 @@
           "category": "layout"
         },
         {
+          "name": "undef-constant-as-filler",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
+          "name": "undef-part-defined-by-copy",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
+          "name": "undef-operand-bytes-dropped",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
+          "name": "undef-optional-flag-ignored",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
+          "name": "undef-error-code-ignored",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
           "name": "error-code-as-number",
           "path": "tests/roadmap/global-init/mutants.py",
           "category": "other"

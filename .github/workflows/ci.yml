@@ -1888,6 +1888,7 @@ jobs:
           lake build ZigLean
           bash tests/roadmap/undef-operands/check.sh
           bash tests/roadmap/undef-locals/check.sh
+          bash tests/roadmap/undef-values/check.sh
       # C10 evidence (docs/research/C10.md): the model's outcomes against the sequentially
       # consistent ones (`#guard`s of Sc.lean), the committed native observations, and the wrong
       # observations and mutants of the SC oracle and the observation check (Q02). No compiler.

@@ -19,8 +19,9 @@ writes of its body, so a local that a loop fills is decoded too.
 
 **Which uses.** A value is carried as bytes only if each of its uses can take bytes (`useOk`): a
 copy (`ret`, a block result, a `store`, an argument, an optional, error union or aggregate made of
-it) or the read of a part. Otherwise it is decoded where it is made, as every value was before, and
-an `undefined` constant is rejected (`undefValueIssues`).
+it) or the read of a part. A part without parts of its own (an integer, a pointer, a vector) is
+decoded where it is read. Otherwise the value is decoded where it is made, as every value was
+before, and an `undefined` constant is rejected (`undefValueIssues`).
 
 The analysis chooses a representation; no theorem depends on its precision. A value that it misses
 is decoded, and one that it finds without need has defined bytes only. The meaning of either is the
@@ -104,6 +105,14 @@ def Ctx.tyOk (c : Ctx) (t : TyId) : Bool :=
   !uninhabitedTy c.f.types t && (c.mem || !hasPtr c.f.types t) &&
     (checkMemTy "" c.f.types c.f.layouts 0 t c.errBits).toBool
 
+/-- A read of a value of type `t` can be carried as bytes: `t` has parts. A read of any other type
+is a read of its bytes: it decodes them, and undefined ones throw `.unspecified`. -/
+def Ctx.hasParts (c : Ctx) (t : TyId) : Bool :=
+  let types := c.f.types
+  let layouts := c.f.layouts
+  (fieldPart? types layouts c.errBits t 0).isSome || (itemPart? types layouts t).isSome ||
+    (flaggedOptional? types layouts t).isSome || (errUnionPart? types layouts c.errBits t).isSome
+
 def Ctx.place? (c : Ctx) (v : Val) : Option Place :=
   match v with
   | .inst x => c.places[x]?
@@ -175,6 +184,11 @@ def Ctx.writes (c : Ctx) (i : Inst) : Array (InstId × Nat × Nat) :=
   | .errPayloadPtr true p => part p fun t =>
     (errUnionPart? c.f.types c.f.layouts c.errBits t).map fun (_, _, _, _, eo) =>
       (eo, Zig.errCodeSize c.errBits)
+  | .setUnionTag p _ => part p fun t => match c.f.types[t]? with
+    | some (.union _ _ (some tag) fields) =>
+      (unionOffsets c.f.types c.f.layouts tag (fields.map (·.2)) c.errBits).map fun (to, _) =>
+        (to, c.sizeOf tag)
+    | _ => none
   | op =>
     let e := op.effects
     let handedOn := if c.places.contains i.id then #[] else
@@ -243,12 +257,13 @@ def setVal (x : InstId) (ty : TyId) (rs : Ranges) : M Unit := do
   if !decoded.contains x && c.tyOk ty then
     modify fun s => { s with vals := s.vals.insert x (union (s.vals[x]?.getD #[]) rs) }
 
-/-- The part of the value `a`, carried as bytes, that `x` is. -/
-def setPart (x : InstId) (ty : TyId) (a : Val) (off : Nat) : M Unit := do
+/-- `x` is a part of the value `a`, carried as bytes: `part` of the bytes known undefined in `a`. -/
+def setPart (x : InstId) (ty : TyId) (a : Val) (part : Ranges → Ranges) : M Unit := do
   let (c, _) ← read
-  if let some rs ← known a then
-    let rs := within rs off (c.sizeOf ty)
-    if !rs.isEmpty then setVal x ty rs
+  if c.hasParts ty then
+    if let some rs ← known a then
+      let rs := part rs
+      if !rs.isEmpty then setVal x ty rs
 
 /-- The bytes at the place `p` that a load of the whole type `ty` copies. -/
 def loadKnown (p : Val) (ty : TyId) : M (Option Ranges) := do
@@ -258,8 +273,8 @@ def loadKnown (p : Val) (ty : TyId) : M (Option Ranges) := do
   let rs := within ((← get).mem.get pl.root) pl.off (c.sizeOf ty)
   if c.byteLocals.contains pl.root then
     -- The bytes of a whole byte local are at hand.
-    return if p.isInst pl.root || !rs.isEmpty then some rs else none
-  return if c.escaping.contains pl.root && !rs.isEmpty then some rs else none
+    return if p.isInst pl.root || c.hasParts ty && !rs.isEmpty then some rs else none
+  return if c.escaping.contains pl.root && c.hasParts ty && !rs.isEmpty then some rs else none
 
 def write (ranges : Array (InstId × Nat × Nat)) : M Unit :=
   modify fun s =>
@@ -293,18 +308,16 @@ def step (i : Inst) : M Unit := do
   | .br t v => if let some rs ← flowing v then setVal t (← blockTy t) rs
   | .structFieldVal a k =>
     if let some (_, o) := (c.index.valTy? a).bind (fieldPart? types layouts c.errBits · k) then
-      setPart i.id i.ty a o
-  | .optPayload a => setPart i.id i.ty a 0
+      setPart i.id i.ty a (within · o (c.sizeOf i.ty))
+  | .optPayload a => setPart i.id i.ty a (within · 0 (c.sizeOf i.ty))
   | .errPayload a | .«try» a _ =>
     if let some (_, _, _, po, _) := (c.index.valTy? a).bind (errUnionPart? types layouts c.errBits) then
-      setPart i.id i.ty a po
+      setPart i.id i.ty a (within · po (c.sizeOf i.ty))
   | .arrayElemVal a k =>
     if let some (_, _, stride) := (c.index.valTy? a).bind (itemPart? types layouts) then
-      match k with
-      | .int _ k => setPart i.id i.ty a (k.toNat * stride)
-      | _ => if let some rs ← known a then
-          let rs := inItem rs stride
-          if !rs.isEmpty then setVal i.id i.ty rs
+      setPart i.id i.ty a fun rs => match k with
+        | .int _ k => within rs (k.toNat * stride) (c.sizeOf i.ty)
+        | _ => inItem rs stride
   | .call callee args =>
     if let some targets := c.targets callee then
       for (a, k) in args.zipIdx do
