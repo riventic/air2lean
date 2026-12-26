@@ -867,28 +867,28 @@ theorem recorded_loadIovecs (iov : Ptr) : ∀ k i room, RecordedRun Trace.Any (l
   | 0, _, _ => .pure _
   | k + 1, i, room => by
     unfold loadIovecs
-    exact .bind (.load (P := Trace.Any) _ _) fun _ => .ite (.throw _) (.bind (recorded_loadIovecs iov k _ _)
-      fun _ => .ite (.bind (.loadDiscardBytes (P := Trace.Any) _ _ _) fun _ => .pure (P := Trace.Any) _)
-        (.bind (.load (P := Trace.Any) _ _) fun _ => .pure (P := Trace.Any) _))
+    exact .bindAny (.load _ _) fun _ => .ite (.throw _) (.bindAny (recorded_loadIovecs iov k _ _)
+      fun _ => .ite (.bindAny (.loadDiscardBytes _ _ _) fun _ => .pure _)
+        (.bindAny (.load _ _) fun _ => .pure _))
 
 theorem recorded_gather : ∀ iovs, RecordedRun Trace.Any (gather iovs)
   | [] => .pure _
-  | (_, _) :: rest => .bind (.loadBytes (P := Trace.Any) _ _ _) fun _ =>
-      .bind (recorded_gather rest) fun _ => .pure (P := Trace.Any) _
+  | (_, _) :: rest => .bindAny (.loadBytes _ _ _) fun _ =>
+      .bindAny (recorded_gather rest) fun _ => .pure _
 
 theorem recorded_claimRanges : ∀ iovs, RecordedRun Trace.Any (claimRanges iovs)
   | [] => .pure _
-  | (_, _) :: rest => .bind (.claimRange (P := Trace.Any) _ _ .write) fun _ => recorded_claimRanges rest
+  | (_, _) :: rest => .bindAny (.claimRange _ _ .write) fun _ => recorded_claimRanges rest
 
 theorem recorded_readRanges (iov : Ptr) (n : Nat) : RecordedRun Trace.Any (readRanges iov n) :=
-  .bind (recorded_loadIovecs _ _ _ _) fun _ => .bind (recorded_claimRanges _) fun _ =>
-    .pure (P := Trace.Any) _
+  .bindAny (recorded_loadIovecs _ _ _ _) fun _ => .bindAny (recorded_claimRanges _) fun _ =>
+    .pure _
 
 theorem recorded_scatter : ∀ iovs bytes, RecordedRun Trace.Any (scatter iovs bytes)
   | [], _ => by unfold scatter; exact .ite (.pure _) (.throw _)
   | (_, _) :: rest, _ => by
     unfold scatter
-    exact .ite (.pure _) (.bind (.storeBytes (P := Trace.Any) _ _ _) fun _ => recorded_scatter rest _)
+    exact .ite (.pure _) (.bindAny (.storeBytes _ _ _) fun _ => recorded_scatter rest _)
 
 /-! The two models as a sequence of steps (`writev_eq`, `readv_eq`): the handle, the table, the bytes,
 the request. The evidence here and the rules of the full-state logic
@@ -978,7 +978,7 @@ theorem writev_eq (fd : BitVec 32) (iov : Ptr) (n : BitVec 64) :
 theorem writevRecorded : External.Contract.Recorded writev := fun (fd, iov, n) => by
   rw [writev_eq]
   exact .bind (Q := Trace.Leaves) (recorded_opened fd) fun h => .ite (.throw _)
-    (.bind (P := Trace.Any) (Q := Trace.Leaves) (.bind (recorded_loadIovecs _ _ _ _) recorded_gather)
+    (.bind (P := Trace.Any) (Q := Trace.Leaves) (.bindAny (recorded_loadIovecs _ _ _ _) recorded_gather)
       fun bytes => .hostStep (writevReply h bytes) fun _ => rfl)
 
 /-- `readv`'s request for at most `total` bytes. -/
@@ -1028,7 +1028,7 @@ theorem readvRecorded : External.Contract.Recorded readv := fun (fd, iov, n) => 
       (.bind (P := Trace.Leaves) (Q := Trace.Any) (.hostStep (fun H => some (.ok (H.afterRead h (iovs.map (·.2)).sum))) fun _ => rfl) fun r => ?_))
   cases r with
   | error e => exact .pure _
-  | ok bytes => exact .bind (recorded_scatter _ _) fun _ => .pure _
+  | ok bytes => exact .bindAny (recorded_scatter _ _) fun _ => .pure _
 
 /-- The registry evidence of `writev`: its contract, and the `recorded` footprint. -/
 theorem writevBinding : writevContract.Holds .total iovErrors .tracked writev ∧

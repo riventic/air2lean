@@ -333,7 +333,11 @@ if the second ends without a value. -/
 theorem bind {P Q R : Trace → Prop} {x : MemM α} {f : α → MemM β} (hx : RecordedRun P x)
     (hf : ∀ v, RecordedRun Q (f v))
     (hR : ∀ s t, P s → Q t → R (s.seq t) := by
-      intros; first | trivial | simp_all [Trace.seq] | grind [Trace.seq]) :
+      intros
+      first
+        | exact trivial
+        | (simp_all [Trace.seq, Trace.Leaves, Trace.Settled]; done)
+        | grind [Trace.seq, Trace.Settled]) :
     RecordedRun R (x >>= f) := by
   refine ⟨fun m w m₂ h => ?_, fun m hv hi => ?_⟩
   · rw [memM_bind_apply] at h
@@ -374,13 +378,19 @@ theorem bind {P Q R : Trace → Prop} {x : MemM α} {f : α → MemM β} (hx : R
         rw [memM_bind_apply, r₁]
         exact s₂ n₁ (ha.next k₁ l₁ e₁)
 
+/-- `bind` for parts of which nothing more is asked than that they are recorded. -/
+theorem bindAny {x : MemM α} {f : α → MemM β} (hx : RecordedRun Trace.Any x)
+    (hf : ∀ v, RecordedRun Trace.Any (f v)) : RecordedRun Trace.Any (x >>= f) :=
+  bind hx hf fun _ _ _ _ => trivial
+
 theorem throw {P : Trace → Prop} (e : Error) : RecordedRun P (throw e : MemM α) :=
   ⟨fun _ _ _ h => (nomatch h), fun _ _ _ => ⟨⟨[], false, false⟩, by simp, fun _ _ => rfl⟩⟩
 
 /-- A step that keeps the memory, with a result that the agreement fixes. -/
 theorem ofView {P : Trace → Prop} (a : Bool) (g : Mem → Option (Except Error α)) {x : MemM α}
     (hx : ∀ m, x m = (g m).map (Except.map (·, m)))
-    (hg : ∀ m n, Agree ⟨[], a, false⟩ m n → g n = g m) (hP : P ⟨[], a, false⟩ := by simp) :
+    (hg : ∀ m n, Agree ⟨[], a, false⟩ m n → g n = g m) (hP : P ⟨[], a, false⟩ := by
+      first | exact trivial | exact fun h => nomatch h) :
     RecordedRun P x := by
   refine ⟨fun m v m' h => ?_, fun m hv _ => ⟨⟨[], a, false⟩, by simp, fun n ha => ?_⟩⟩
   · have hv : g m = some (.ok v) ∧ m' = m := by
@@ -401,7 +411,8 @@ theorem ofView {P : Trace → Prop} (a : Bool) (g : Mem → Option (Except Error
       | error e => rfl
       | ok w => exact absurd (by rw [hr]; rfl) (hv (w, m))
 
-theorem pure {P : Trace → Prop} (v : α) (hP : P ⟨[], false, false⟩ := by simp) :
+theorem pure {P : Trace → Prop} (v : α) (hP : P ⟨[], false, false⟩ := by
+      first | exact trivial | exact fun h => nomatch h) :
     RecordedRun P (Pure.pure v : MemM α) :=
   ofView false (fun _ => some (.ok v)) (fun _ => rfl) (fun _ _ _ => rfl) hP
 
@@ -586,7 +597,8 @@ private theorem readAt {p : Ptr} {l a : Nat} {k : AccessKind} {m : Mem} {b : Blo
       exact ⟨en ▸ .recordAt hp ha' (fun _ => hK') (nr (hr hK)), se⟩
 
 theorem loadBytes {P : Trace → Prop} (p : Ptr) (l a : Nat)
-    (hP : ∀ δ, P ⟨δ, false, false⟩ := by simp) : RecordedRun P (Zig.loadBytes p l a) := by
+    (hP : ∀ δ, P ⟨δ, false, false⟩ := by
+      intros; first | exact trivial | exact fun h => nomatch h) : RecordedRun P (Zig.loadBytes p l a) := by
   refine ofValues (fun m v m' h => ?_) (fun m => ?_) hP
   · obtain ⟨b, blk, o, ha, hr, rfl, rfl⟩ := loadBytes_ok h
     obtain ⟨δ, hk, hn⟩ := readAt .read ha (fun _ => rfl) hr
@@ -601,7 +613,8 @@ theorem loadBytes {P : Trace → Prop} (p : Ptr) (l a : Nat)
 
 /-- A load whose value is not used: the bytes are read, not decoded. -/
 theorem loadDiscardBytes {P : Trace → Prop} (l a : Nat) (p : Ptr)
-    (hP : ∀ δ, P ⟨δ, false, false⟩ := by simp) : RecordedRun P (Zig.loadDiscardBytes l a p) := by
+    (hP : ∀ δ, P ⟨δ, false, false⟩ := by
+      intros; first | exact trivial | exact fun h => nomatch h) : RecordedRun P (Zig.loadDiscardBytes l a p) := by
   rw [Zig.loadDiscardBytes_eq]
   exact bind (P := fun t => t.asks = false ∧ t.leaves = false) (Q := fun t => t = ⟨[], false, false⟩)
     (loadBytes p l a fun _ => ⟨rfl, rfl⟩) (fun _ => pure () rfl)
@@ -609,7 +622,8 @@ theorem loadDiscardBytes {P : Trace → Prop} (l a : Nat) (p : Ptr)
 
 /-- The claim of a range is one recorded plain access. -/
 theorem claimRange {P : Trace → Prop} (p : Ptr) (l : Nat) {k : AccessKind} (hp : k.Plain)
-    (hP : ∀ δ, P ⟨δ, false, false⟩ := by simp) : RecordedRun P (External.claimRange p l k) := by
+    (hP : ∀ δ, P ⟨δ, false, false⟩ := by
+      intros; first | exact trivial | exact fun h => nomatch h) : RecordedRun P (External.claimRange p l k) := by
   refine ofValues (fun m v m' h => ?_) (claimRange_cases p l k) hP
   obtain ⟨b, blk, o, ha, hw, hr, rfl⟩ := claimRange_ok h
   obtain ⟨δ, hk, hn⟩ := readAt hp ha hw hr
@@ -635,7 +649,8 @@ theorem _root_.Zig.External.decodeLoad_forms {α : Type} [Enc α] {B B' : Array 
   rw [ha]
 
 theorem load {α : Type} [Enc α] {P : Trace → Prop} (a : Nat) (p : Ptr)
-    (hP : ∀ δ, P ⟨δ, false, false⟩ := by simp) : RecordedRun P (Zig.load α a p) :=
+    (hP : ∀ δ, P ⟨δ, false, false⟩ := by
+      intros; first | exact trivial | exact fun h => nomatch h) : RecordedRun P (Zig.load α a p) :=
   bind (P := fun t => t.asks = false ∧ t.leaves = false) (Q := fun t => t = ⟨[], false, false⟩)
     (loadBytes p _ a fun _ => ⟨rfl, rfl⟩) (hR := fun ⟨δ, _, _⟩ _ ⟨h1, h2⟩ h => by
       subst h; cases h1; cases h2; exact hP _) fun bs =>
@@ -694,7 +709,8 @@ private theorem _root_.Zig.External.Kept.write {m : Mem} {b : BlockId} {blk : Bl
     · rw [Array.getElem?_setIfInBounds_ne h]
 
 theorem storeBytes {P : Trace → Prop} (p : Ptr) (a : Nat) (bs : Array Byte)
-    (hP : ∀ δ, P ⟨δ, false, false⟩ := by simp) : RecordedRun P (Zig.storeBytes p a bs) := by
+    (hP : ∀ δ, P ⟨δ, false, false⟩ := by
+      intros; first | exact trivial | exact fun h => nomatch h) : RecordedRun P (Zig.storeBytes p a bs) := by
   refine ofValues (fun m v m' h => ?_) (fun m => ?_) hP
   · obtain ⟨b, blk, o, ha, hK, hr, rfl⟩ := storeBytes_ok h
     obtain ⟨-, hb, -, h0, hs, -, ho⟩ := access_eq ha
@@ -718,7 +734,8 @@ the thread leaves the SC order (`Mem.leaveSc`). -/
 theorem hostStep {α : Type} {P : Trace → Prop} {x : MemM α}
     (g : Env.Host → Option (Except Error (α × Env.Host)))
     (hx : ∀ m, x m = (g m.host).map (Except.map fun p => (p.1, (m.putEnv .host p.2).leaveSc true)))
-    (hP : P ⟨[], true, true⟩ := by simp) : RecordedRun P x := by
+    (hP : P ⟨[], true, true⟩ := by
+      first | exact trivial | exact rfl | exact fun _ => rfl) : RecordedRun P x := by
   have kept : ∀ (m : Mem) (H : Env.Host), Kept ⟨[], true, true⟩ m ((m.putEnv .host H).leaveSc true) :=
     fun m H => { Kept.refl true m with
       footprint := by simp [Mem.leaveSc, Mem.putEnv]
