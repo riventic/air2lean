@@ -40,9 +40,12 @@ their panic handler calls back into the program with an argument, which no compi
     the functions certify at every exported Zig version, the fresh certificates check, and none of
     `BIT_MUTANTS` does.
 (m) tests/roadmap/sync-arms: the functions with a call of each `std.Io` row of the thread model (futex waits
-    and the wake, tasks of a group, its await and cancel, a cancelation point) certify
-    and their fresh certificates check, those with a captured struct or a word of another type are rejected with
-    their reason, and none of `SYNC_MUTANTS` checks.
+    and the wake, tasks of a group, its await and cancel, a cancelation point) certify, those with a captured
+    struct or a word of another type are rejected with their reason, and none of `SYNC_MUTANTS` checks. The
+    fresh certificates of Zig 0.17.1 (both spawn policies) and of s390x check. Those of 0.16.0 are generated and
+    their certified functions compared, but not elaborated.
+(n) `DISPATCH_MUTANTS`: the whole programs of SemArms.lean fail over an interpreter whose dispatcher (`Sem.runTask`)
+    runs a task of a group as a thread of its own.
 """
 import argparse
 import json
@@ -56,6 +59,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'scripts'))
+import lean_mutant  # noqa: E402
 from mutation_kill_log import killed as log_kill  # noqa: E402
 
 # This file and the fixture of the rejected bindings, as the kill ledger names them (Q02).
@@ -747,6 +751,36 @@ def check_sync(binary, tmp):
     reject_definitions(tmp / 'SyncAvailable0171Gen.lean', tmp / 'SyncAvailable0171Cert.lean', SYNC_MUTANTS, tmp)
 
 
+# Mutants of `Air2Lean/SemTree.lean`: the edits (the definition and the proof about it), and the checks of
+# SemArms.lean that must fail.
+DISPATCH_MUTANTS = {
+    'dispatch-group-as-thread': (
+        [('| some (name, args), some g => ConcM.groupTask g (discard (G name args))',
+          '| some (name, args), some _ => discard (G name args)'),
+         ('  · exact MonoBind.bind_mono_right fun _ => MonoBind.bind_mono_left (MonoBind.bind_mono_left (h _ _))\n',
+          '  · exact MonoBind.bind_mono_left (h _ _)\n')],
+        {'bound.groupConcurrent.leave', 'bound.groupAsync.leave'}),
+}
+
+
+def check_dispatcher(tmp):
+    """SemArms.lean over each mutant of the module that it imports, compiled under another name."""
+    arms = (ROOT / 'tests/roadmap/air-semantics/SemArms.lean').read_text()
+    source = (ROOT / 'Air2Lean/SemTree.lean').read_text()
+    for name, (edits, checks) in DISPATCH_MUTANTS.items():
+        here = tmp / name
+        here.mkdir()
+        module, mutant = here / 'SemTreeMutant.lean', here / 'SemArms.lean'
+        module.write_text(lean_mutant.edit(source, edits, name))
+        compile_module(module, here)
+        mutant.write_text(lean_mutant.edit(arms, [('import Air2Lean.SemTree\n', 'import SemTreeMutant\n')], name))
+        result = run_certificate(mutant, here, '--run')
+        failed = set(re.findall(r'^check FAILED (\S+)$', result.stdout, re.M))
+        assert result.returncode != 0 and checks <= failed, (name, failed, result.stderr[-2000:])
+        log_kill(SELF, name, SELF)
+        print(f'mutant {name}: {", ".join(sorted(failed))} rejected')
+
+
 def check_modeled_panic_cycle(binary, tmp):
     gen, cert = translate_fixture(binary, tmp, 'panic', 'PanicCycle')
     source, generated = cert.read_text(), gen.read_text()
@@ -809,6 +843,7 @@ def main():
         check_atomic_arms(args.binary, Path(tmp))
         check_spawns(args.binary, Path(tmp))
         check_sync(args.binary, Path(tmp))
+        check_dispatcher(Path(tmp))
         check_modeled_panic_cycle(args.binary, Path(tmp))
     print('AIR semantics Lean checks passed')
 

@@ -7203,6 +7203,7 @@
         {"name": "sync-other-group", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "sync-other-eager", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "sync-task-stays", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "dispatch-group-as-thread", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "abs-int-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "abs-int-operand-sign-lost", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "atomic-bits-undetermined", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

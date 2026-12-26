@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemTree
 import ZigLean.Conc.Sched
 
 /-!
@@ -20,7 +20,7 @@ with a fixed answer at each choice, on one and on two threads), and the calls bo
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
-the checks it names.
+the checks it names, and `test_lean.py` each of `Air2Lean/SemTree.lean`.
 -/
 
 namespace SemArms
@@ -3558,10 +3558,6 @@ def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io :
     if name == "c.child" then
       execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (bfn "c.child" #[tPU32, tU32, tIo] cb d) args
     else pure (u8 9)
-  let dispatch : ST → Zig.ConcM ST Unit := fun t => match SpawnTargets.task t, SpawnTargets.group t with
-    | some (name, args), none => discard (G name args)
-    | some (name, args), some g => Zig.ConcM.groupTask g (discard (G name args))
-    | none, _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
   let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
     let p ← Zig.allocStack 4 4
     Zig.store 4 p (0 : BitVec 32)
@@ -3572,7 +3568,7 @@ def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io :
   | some (.ok ((p, g), m)) =>
     let main := execFunc (M := Zig.ConcM ST) { funcs := #[] } G (bfn "c.main" #[tPU32, tPGroup, tIo] mb d io)
       [.ptr p, .ptr g, .handle .io]
-    let (r, counts) := Zig.Sched.runTrace ⟨env, .available⟩ dispatch 40 o main m
+    let (r, counts) := Zig.Sched.runTrace ⟨env, .available⟩ (runTask G) 40 o main m
     (match r with
       | some (.ok (v, _)) => .val v
       | some (.error e) => .err e
