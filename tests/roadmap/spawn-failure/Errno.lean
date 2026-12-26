@@ -1,5 +1,6 @@
 import ZigLean
 import ZigLean.Sep.Thread.ThreadSpawn
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # A spawn may change the caller's `errno` (premise OSK-02)
@@ -33,10 +34,9 @@ private def dispatch : Target → ConcM Target Unit
 
 /-- Thread 0 has a cell with the value 0; the next word of the environment is 12 (`ENOMEM`). -/
 def m0 : Mem :=
-  { blocks := #[{ bytes := Enc.encode (0 : BitVec 32), align := 4, kind := .errno 0, live := true,
-      addr := 4096 }]
-    arbitrary := #[12]
-    os := { errno := #[(0, 0)] } }
+  let blk : Block :=
+    { bytes := Enc.encode (0 : BitVec 32), align := 4, kind := .errno 0, live := true, addr := 4096 }
+  { blocks := #[blk], arbitrary := #[12], os := { errno := #[(0, 0)] } }
 
 /-- The address of the cell. -/
 abbrev cell : Ptr := ⟨some 0, 0⟩
@@ -56,9 +56,11 @@ theorem frame_lost {γ : Type} (P : Proto Target γ) (G : ThreadId → γ) (n : 
       P.WP 0 ((spawnOutcomeC 1 Target.worker : CM Target Unit _).run ())
         (fun _ _ m' _ => frame m') G m0 n := fun h => by
   have h := h (fun m => value m = some 0) cell_changes.1
+  have run : (spawnOutcomeC 1 Target.worker : CM Target Unit _).run () n m0 =
+      .leaf (some (.ok ((.error (spawnErrorAt 0), ()), m0.changeErrno))) := rfl
   unfold WP at h
-  have h : m0.changeErrno.threads.size = m0.threads.size ∧ value m0.changeErrno = some 0 := h
-  rw [cell_changes.2] at h
+  rw [run] at h
+  simp only [Safe, cell_changes.2] at h
   exact absurd h.2 (by decide)
 
 /-- A program that reads `errno` after a refused spawn. -/
@@ -85,15 +87,13 @@ theorem old_value_lost {γ : Type} (P : Proto Target γ) (G : ThreadId → γ) (
       · cases hv
     obtain ⟨m', hl⟩ := hl
     refine ⟨m', ?_⟩
-    have e : ((readAfter cell).run ()) n m0 =
-        ((callMC (load (BitVec 32) 4 cell) >>= fun e => pure (.error (spawnErrorAt 0), e) :
-          CM Target Unit (Except ErrName ThreadId × BitVec 32)).run ()) n m0.changeErrno := rfl
-    rw [e]
-    simp only [StateT.run_bind, callMC, callC, StateT.run_lift, bind, ConcM.bind, ConcM.liftMem, hl,
-      pure, ConcM.pure, CoN.bind, StateT.run, StateT.pure]
+    change CoN.bind (CoN.bind (.leaf ((load (BitVec 32) 4 cell).run m0.changeErrno).run) _) _ = _
+    rw [hl]
+    rfl
   obtain ⟨m', run⟩ := run
   rw [run] at h
-  exact absurd h.2 (by decide : (12 : BitVec 32) ≠ 0)
+  simp only [Safe] at h
+  exact absurd h.2 (by decide)
 
 /-! ## What stays -/
 
