@@ -1,4 +1,4 @@
-import ZigLean.Sep.Sync.Lock
+import ZigLean.Sep.Sync.LockSteps
 import ZigLean.Sep.Thread.TurnCost
 
 /-!
@@ -38,10 +38,11 @@ variable {γ : Type} (L : FLock γ)
 /-- The thread must act for the lock: it holds it, or it is about to wake a waiter. -/
 def Acts (g : γ) : Prop := (L.ph g).held = true ∨ L.ph g = .wake
 
-open Classical in
+instance : DecidablePred L.Acts := fun _ => inferInstanceAs (Decidable (_ ∨ _))
+
 /-- What the turn cost counts next to the turns: `B` while a thread is due, else the threads at the
 futex wait (module doc). -/
-noncomputable def waits (B N : Nat) (G : ThreadId → γ) : Nat :=
+def waits (B N : Nat) (G : ThreadId → γ) : Nat :=
   if ∃ u < N, L.Acts (G u) then B else tsum N fun u => if L.ph (G u) = .wait then 1 else 0
 
 /-- **The protocol counts the turns of a program with the lock** and at most `B` threads (module
@@ -106,7 +107,6 @@ theorem Covered.of_wait (hfin : ∀ g, P.fin g → L.ph g = .gone)
     · rw [upd_ne _ _ hut] at ha; exact hu ⟨u, hu', ha⟩
   unfold waits
   rw [ite_eq_right hu, ite_eq_right hu']
-  classical
   have hs := tsum_upd (g := fun u => if L.ph (G u) = .wait then 1 else 0)
     (g' := fun u => if L.ph (upd G t g u) = .wait then 1 else 0) ht
     fun u hu => by rw [upd_ne _ _ hu]
@@ -116,6 +116,40 @@ theorem Covered.of_wait (hfin : ∀ g, P.fin g → L.ph g = .gone)
       (Nat.le_of_eq (tsum_one N))
   rw [Nat.min_eq_right (Nat.le_trans hle hN), Nat.min_eq_right (by omega)]
   omega
+
+variable {K : FPrim γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {m : Mem}
+
+/-- A stop in the lock's code while the lock is not free: its holder is due. -/
+theorem Fits.covered_of_not_free (hP : L.Fits K P U ok)
+    (hC : P.cost = none ∨ L.Counts P B ∧ (L.part g).turns ≤ (L.part (G t)).turns)
+    (hi : P.inv G m) (hn : ¬ L.Acts (G t)) (hng : L.ph (G t) ≠ .gone) (hF : ¬ L.Free G) :
+    P.Covered t m.threads.size G g := by
+  obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
+  obtain ⟨u, hu⟩ := not_free_iff.mp hF
+  exact .of_acts hP.fin (hC.imp_right fun h => ⟨h.1, (hiL.ht hng).1, h.2⟩) hn
+    ⟨u, (hiL.ht (t := u) (LPh.ne_gone_of_held hu)).1, .inl hu⟩
+
+/-- **A thread falls asleep at the lock's futex wait only while another thread is due**: the word
+is not `0`, so a thread holds the lock. -/
+theorem Counts.stopOk_wait (hC : L.Counts P B) (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1)
+    (hg : L.ph g = .wait) {cr : Nat → (ThreadId → γ) → Nat} :
+    P.StopOk cr t (.wait L.ptr (BitVec.ofNat 32 L.c) false) g 0 := by
+  refine ⟨fun hf => (nomatch hg.symm.trans (hP.fin _ hf)), fun G m hG _ _ hd =>
+    not_acts_of_wait (g := G t) (by rw [hG]; exact hg) ((hC.due_iff hP.fin _ _).mp hd),
+    fun G m m' _ hi hi' hs _ => ?_⟩
+  obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
+  obtain ⟨rX', hiL', -⟩ := (hP.inv _ _).mp hi'
+  obtain ⟨u, hu⟩ := hiL.w.held_of_sleep hc1 hs
+  exact ⟨u, (hiL'.ht (t := u) (LPh.ne_gone_of_held hu)).1, (hC.due_iff hP.fin _ _).mpr (.inl hu)⟩
+
+/-- **A live thread gives up turns** of its part `r.addTurns a`. -/
+theorem Fits.dropTurns (hP : L.Fits K P U ok) {r : Res} {a b : Nat} (hi : P.inv (upd G t g) m)
+    (hr : L.part g = r.addTurns a) (hg : L.ph g ≠ .gone) (hab : b ≤ a)
+    (hc : a = b ∨ m.current = t) : P.inv (upd G t (L.setPart g (r.addTurns b))) m := by
+  rcases hc with rfl | hc
+  · rwa [← hr, L.setPart_self]
+  · obtain ⟨_, rfl, h⟩ := hP.eupdPart hi hc hg (by rw [hr]; exact EUpd.addTurns_drop r hab)
+    exact h
 
 /-- A new thread that is not in the lock's code adds nothing to `waits`. -/
 theorem waits_new {g₀ : γ} (h : L.ph g₀ = .out) :

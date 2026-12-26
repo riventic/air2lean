@@ -2482,6 +2482,22 @@ theorem WInv.wait {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool} 
   · exact .inr ⟨bid, blk, o, ha, .inl ⟨(L.bytes_int hc1).mpr hv, rfl, rfl⟩⟩
   · exact .inr ⟨bid, blk, o, ha, .inr ⟨rfl, rfl⟩⟩
 
+/-- A futex wait for `c` that falls asleep read `c` in the word, so a thread holds the lock. -/
+theorem WInv.held_of_sleep {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} (hc1 : L.c ≠ 1)
+    (hi : L.WInv P m)
+    (h : ((Thread.futexWait L.ptr (BitVec.ofNat 32 L.c) false).run { m with current := t }).run =
+      some (.ok (true, m'))) : ∃ u, (P u).held = true := by
+  rcases futexWait_eq h with
+    ⟨-, hb, -⟩ | ⟨-, bid, blk, o, v, ha, -, hv, ⟨rfl, -, -⟩ | ⟨-, hb, -⟩⟩
+  · cases hb
+  · obtain ⟨blk₀, hb₀, -, -, ha₀, -⟩ := hi.blk.access
+    have ha : m.access L.ptr 4 4 = pure (bid, blk, o) := ha
+    rw [ha₀] at ha
+    cases ha
+    have h2 : L.Word m L.c := (L.word_bytes hb₀).mpr ((L.bytes_int hc1).mpr hv)
+    exact not_free_iff.mp fun hF => absurd ((hi.free_iff L.valC h2).mpr hF) L.c_ne0
+  · cases hb
+
 /-- The sleep of `os_unfair_lock_lock` (`Thread.unfairWait`) by thread `t` (at `wait`, not in the
 queue), at the word of `os_unfair_lock` (`L.c = 1`): `WInv.sleep`; it sleeps while the word holds
 the lock's handle bytes. -/

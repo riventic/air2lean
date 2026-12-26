@@ -119,6 +119,18 @@ theorem Fits.wp_liftPartLive (hF : L.Fits K P U ok) {α : Type} {x : MemM α} {P
   obtain ⟨ht, hj⟩ := hL.ht (t := t) (by rw [upd_self]; exact hg)
   exact hF.wp_liftPartUnjoined hi hc ht hj htt hp h hret
 
+/-- **A live thread changes its part at the same memory** (`FLock.Inv.eupdPart` with the protocol's
+`Fits.pstep`): it drops, splits or duplicates resources that no memory step touches. -/
+theorem Fits.eupdPart (hF : L.Fits K P U ok) {Qa : FAssn} {G : ThreadId → γ} {g : γ}
+    {t : ThreadId} {m : Mem} (hi : P.inv (upd G t g) m) (hc : m.current = t)
+    (hg : L.ph g ≠ .gone) (hu : EUpd (fun r => r = L.part g) Qa) :
+    ∃ r, Qa r ∧ P.inv (upd G t (L.setPart g r)) m := by
+  have htt : FTTotalTriple (fun r => r = L.part g) (pure () : MemM Unit) (fun _ => Qa) :=
+    .ofSeq (FTotalTriple.eupd hu (FTotalTriple.ret (Q := fun _ : Unit => Qa) ())) (ThreadLocal.pure ())
+  exact ((hF.wp_liftPartLive (G₀ := G) (d := 0)
+    (Q := fun _ _ m' _ => ∃ r, Qa r ∧ P.inv (upd G t (L.setPart g r)) m') hi hc hg htt.1 rfl
+    (fun _ _ r _ hq _ hi' => ⟨r, hq, hi'⟩) (.inr htt.2)).liftMem_ok (v := ()) (m' := m) rfl).2
+
 /-- **A call of a concurrent function by a live thread on its own part** (`WP.call_steps` with
 `Fits.wp_liftPartLive`): the call's `CTriple` on the part, at any lock place that is not `gone`,
 inside another object's code too (a condition's waiter that reads a clock while it holds the lock,

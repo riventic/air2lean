@@ -1,6 +1,7 @@
 import ZigLean.Conc.Logic
 import ZigLean.Sep.Core.Turns
 import ZigLean.Sep.Inv.TSum
+import ZigLean.Sep.Thread.ThreadOwned
 
 /-!
 # The turn cost of a protocol whose threads hold their turns
@@ -38,6 +39,13 @@ def Res.addTurns (r : Res) (n : Nat) : Res :=
 @[simp] theorem Res.turns_addTurns (r : Res) (n : Nat) : (r.addTurns n).turns = r.turns + n := by
   simp [Res.turns, Res.addTurns, Ghost.ofAC]
 
+@[simp] theorem Res.addTurns_zero (r : Res) : r.addTurns 0 = r := by
+  simp [Res.addTurns, Ghost.ofAC, ACell.fragAt_zero]
+
+@[simp] theorem Res.addTurns_unmetered (r : Res) (n : Nat) :
+    (r.addTurns n).gh.ac.frag .unmetered = r.gh.ac.frag .unmetered := by
+  simp [Res.addTurns, Ghost.ofAC, ACell.fragAt]
+
 theorem Res.addTurns_sep (r : Res) (n : Nat) : ((fun r' => r' = r) ⋆ Zig.turns n) (r.addTurns n) :=
   sep_fragOwn_intro rfl .turn n
 
@@ -61,6 +69,38 @@ theorem EUpd.addTurns_drop (r : Res) {k n : Nat} (h : k ≤ n) :
     exact sep_comm (sep_assoc' h0)
   obtain ⟨r', hh', hq⟩ := EUpd.turns_drop m _ rF hh h1 hs
   exact ⟨r', hh', Res.eq_addTurns hq⟩
+
+/-- **`main` starts with `n` turns**: before the first step nobody holds an authority on turns, so
+the start may give `main` as many as its proof needs (`Holds.addFrag`); later nobody makes one
+(`FTriple.atMost`). The turn cost at the start counts them (`Proto.returnsFair`). -/
+theorem FOwned.addTurns {r rO : Res} {m : Mem} (ho : FOwned (Conc.upd (fun _ => rnil) 0 r) rO m)
+    (h1 : m.threads.size = 1) (hr : ∀ L, r.gh.ac.auth .turn L = 0)
+    (hO : ∀ L, rO.gh.ac.auth .turn L = 0) (n : Nat) :
+    FOwned (Conc.upd (fun _ => rnil) 0 (r.addTurns n)) rO m := by
+  obtain ⟨⟨rT, hs, hh⟩, how, hout, hcs, hco, hnc, hnO⟩ := ho
+  rw [h1] at hs
+  obtain ⟨r₁, r₂, -, rfl, h₁, h₂⟩ := hs
+  obtain rfl : r₁ = r := by simpa only [partOf, Conc.upd_self] using h₁
+  obtain rfl : r₂ = rnil := by cases r₂; obtain ⟨rfl, rfl, rfl⟩ := h₂; rfl
+  rw [rsum_rnil] at hh
+  refine ⟨⟨r₁.addTurns n, ?_, hh.addFrag rfl n fun L hL => ?_⟩, fun u hu => ?_, fun u hu => ?_, hcs,
+    hco, fun u => ?_, hnO⟩
+  · rw [h1]
+    exact ⟨r₁.addTurns n, rnil, FHeap.disjoint_empty _, (rsum_rnil _).symm, by
+      rw [partOf, Conc.upd_self], rfl, rfl, rfl⟩
+  · simp [hr, hO] at hL
+  · obtain rfl : u = 0 := by unfold ThreadId at *; omega
+    have := how 0 hu
+    rw [Conc.upd_self] at this ⊢; exact this
+  · rw [Conc.upd_ne _ _ (by unfold ThreadId at *; omega)]
+    exact ⟨rfl, rfl, rfl⟩
+  · by_cases hu : u = 0
+    · subst hu
+      have := hnc 0
+      rw [Conc.upd_self] at this ⊢
+      intro v; simpa [Res.addTurns, Ghost.ofAC, ACell.fragAt] using this v
+    · have := hnc u
+      rwa [Conc.upd_ne _ _ hu] at this ⊢
 
 namespace Conc.Proto
 
