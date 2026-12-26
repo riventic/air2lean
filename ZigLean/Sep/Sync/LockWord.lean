@@ -3353,6 +3353,7 @@ theorem WInv.wait_ok {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {e : BitVec
   · exact ⟨_, _, futexWait_run_woken hw⟩
   · obtain ⟨blk, hb, -, -, ha, -⟩ := (hi.current t).blk.access
     obtain ⟨w, -, hu, -⟩ := hi.word
+    replace hb : m.blocks[L.b]? = some blk := hb
     rw [L.word_u32 hc1, u32_bytes hb] at hu
     exact ⟨_, _, futexWait_run_go (by simpa using hw) ha
       ((hi.current t).noRace (k := .atomicRead) rfl ht hg) hu⟩
