@@ -50,20 +50,13 @@ def main : IO Unit := do
     require (log.items.any (fun d => d.code == .exporterUnsupported &&
       d.anchor.instruction == some 42 && has d.message reason))
       "structured exporter marker must retain the shared reason and exported id"
-  -- `ret_addr` (docs/air-json.md §Error return trace): an older exporter's marker keeps the
-  -- error-return-trace reason; an unmarked one is admitted only as a stored value (undefined
-  -- bytes), so one without any use is admitted (tests/roadmap/error-tracing rejects other uses).
-  let retAddr := file #[instruction "ret_addr"]
-  rejectedWith retAddr "error-return-trace operation"
-  rejectedWith retAddr "routing: inst 42: tag 'ret_addr'"
-  rejectedWith (file #[obj [("id", num 7), ("tag", .str "block"), ("ty", num 0),
-    ("body", .arr #[instruction "ret_addr"])]]) "routing: inst 42: tag 'ret_addr'"
-  let (_, log) := inspect "runtime-tags.json" retAddr.compress {}
-  require (log.items.any (fun d => d.code == .exporterUnsupported &&
-    d.anchor.instruction == some 42 && has d.message "error-return-trace operation"))
-    "structured exporter marker of ret_addr must retain the error-return-trace reason"
-  require (process (file #[instruction "ret_addr" true false])).toOption.isSome
-    "an unmarked ret_addr without a use must remain admitted"
+  -- `ret_addr` (docs/air-json.md §Error return trace) is translated, with or without the marker of
+  -- an older exporter, also in a nested body (tests/roadmap/error-tracing covers its uses).
+  for marked in [false, true] do
+    let retAddr := instruction "ret_addr" true marked
+    for body in [#[retAddr], #[obj [("id", num 7), ("tag", .str "block"), ("ty", num 0),
+        ("body", .arr #[retAddr])]]] do
+      require (process (file body)).toOption.isSome s!"ret_addr (marked: {marked}) is rejected"
   for tag in ["inferred_alloc", "inferred_alloc_comptime"] do
     for version in ["0.14.1", "0.15.2", "0.16.0"] do
       rejectedWith (file #[instruction tag false] version) "unresolved inferred allocation"

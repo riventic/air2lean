@@ -7,8 +7,8 @@ import ZigLean.Sep.Fsym.AutoAll
 
 The contracts `FreeCt`, `ResizeCt` and `RemapCt` (`AllocArena/Code.lean`) for this translation's
 entries, walked by `fsym` (see `ArenaSpec.lean`'s module doc for the invariant and the proofs), in
-their own module so that they build in parallel with `reset`'s walks (`ArenaSpec/Retain.lean`,
-`ArenaSpec/Loop66C0.lean`, `ArenaSpec/Loop66C1.lean`). The blocks between the `case instances`
+their own module so that they build in parallel with `reset`'s walks (`ArenaSpec/Walk.lean`,
+`ArenaSpec/Loop66.lean`). The blocks between the `case instances`
 markers are the public walks: `scripts/gen-integrity.py write-instances` derives them onto the
 other translations (`ArenaSpecMacos/Entries.lean`, `ArenaSpecFixed/Entries.lean`).
 -/
