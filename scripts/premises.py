@@ -1229,10 +1229,10 @@ def schedule_conditions(statement: str, variables: str = "", constant=lambda nam
     `run env dispatch fuel o …` for large fuels. `variables` is the text of the `variable` commands in
     scope: their binders count as the statement's own.
 
-    The fuel is large when the statement says more about it than `∀ fuel`: it is no single name, `∃`
-    binds it, nothing binds it, or a part of the statement outside of the runs names it (`bound ≤ fuel`).
-    A run whose fuel is a numeral or an unconstrained `∀ fuel` claims no end, and neither does a run in
-    a binder before the `:`, which is a hypothesis (and a condition on its own oracle).
+    The fuel is large when the statement says more about it than `∀ fuel`: it is no name, `∃` binds
+    it, nothing binds it, or a part of the statement outside of the runs names it (`bound ≤ fuel`).
+    A run for an unconstrained `∀ fuel` claims no end, and neither does a run in a binder before the `:`,
+    which is a hypothesis (and a condition on its own oracle).
 
     A condition is a part between the statement's connectives that names a variable of the oracle, a
     binder excepted. A name in the oracle that nothing binds is reported itself unless `constant(name)`:
@@ -1262,9 +1262,7 @@ def schedule_conditions(statement: str, variables: str = "", constant=lambda nam
     exists = {n for names in EXISTS_RE.findall(text) for n in re.findall(IDENT, names)}
 
     def large(fuel: str) -> bool:
-        if not re.search(IDENT, fuel):
-            return False
-        return (not re.fullmatch(IDENT, fuel) or fuel in exists or fuel not in bound
+        return fuel != "" and (not re.fullmatch(IDENT, fuel) or fuel in exists or fuel not in bound
                 or bool(naming(fuel, outside)))
 
     names = {n for *_, fuel, oracle in claims if large(fuel) for n in free_names(oracle, bound)}

@@ -16,7 +16,7 @@
 # * Kinds.lean: deadlock, starvation and divergence (C13), pairwise exclusive, one example each.
 # * Tls.lean: `mutexCounter` ends in a program with any `threadlocal` globals (C13).
 # * EventStale.lean: the waiter of a set `Io.Event` never returns under a weakly fair oracle over the
-#   hand model of the futex, and returns over the model of the OS futex (C13: no turn budget yet).
+#   hand model of the futex, and returns under the same oracle with the wait of the OS futex (C13).
 # * mutations.py: each result fails when the choice or the call it rests on is changed.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
