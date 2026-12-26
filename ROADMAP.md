@@ -39,7 +39,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(353 rows: 95 open, 258 closed); the open rows are [below](#open-engine-rows).
+(358 rows: 100 open, 258 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -252,6 +252,11 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | - |
 | [cert-union-memory](docs/engine-ledger.md#row-cert-union-memory) | No certificate for a tagged union in memory | - |
 | [cert-indirect-call](docs/engine-ledger.md#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate | - |
+| [cert-late-register](docs/engine-ledger.md#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | - |
+| [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
+| [cert-storage-dict](docs/engine-ledger.md#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names | - |
+| [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
+| [sem-unchecked-unreachable](docs/engine-ledger.md#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions
