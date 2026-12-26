@@ -26,8 +26,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assurance_report  # noqa: E402
 from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
 from example_args import example_args  # noqa: E402
-from premise_markers import (GeneratedMarkers, compiled_source_files, generated_module, is_translation,  # noqa: E402
-                             markers as premise_markers, module_path as generated_path)
+from premise_markers import (Binding, GeneratedMarkers, compiled_source_files, generated_module,  # noqa: E402
+                             interface_binding, is_translation, markers as premise_markers, model_binding,
+                             module_path as generated_path, record_rows)
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path("assurance/premises.json")
@@ -142,6 +143,11 @@ def load_config(path: Path) -> dict:
                 "runtime_modules", "rules", "implies", "memory_model", "fairness"):
         if key not in config:
             raise ValueError(f"premise configuration lacks {key}")
+    for module, entry in config["generated_imports"].items():
+        fields = entry if isinstance(entry, dict) else {"source": entry, "registry": "none"}
+        if set(fields) != {"source", "registry"} or not all(isinstance(t, str) and t for t in fields.values()):
+            raise ValueError(f"generated_imports.{module} needs its source as a text, or "
+                             '{"source": …, "registry": …} for a translation that binds registry rows')
     model = config["memory_model"]
     if (not isinstance(model, dict) or not isinstance(model.get("premise"), str)
             or not isinstance(model.get("concurrency"), list) or not model["concurrency"]
@@ -176,6 +182,76 @@ def load_config(path: Path) -> dict:
 # The names that a rule reads: every name of the closure, those of the theorem's own statement, or those
 # in the generated definitions that the closure reaches.
 RULE_SCOPES = {"closure", "statement", "generated"}
+
+
+class Registry(NamedTuple):
+    """What the translation behind a gate-time import binds. The module is not in the repository, so
+    its `-- air2lean-models:` and `-- air2lean-interfaces:` records are not either: the premises
+    come from the rows that its gate translates with, and the gate compares the records with them
+    (`gate_binding_errors`)."""
+    path: str | None               # None: the translation binds nothing
+    imports: frozenset[str]        # the modules of the rows' declarations
+    bindings: frozenset[Binding]
+
+
+def gate_registry(root: Path, config: dict, module: str) -> Registry:
+    """The registry that `generated_imports` declares for the gate-time `module`."""
+    entry = config["generated_imports"][module]
+    if isinstance(entry, str):
+        return Registry(None, frozenset(), frozenset())
+    path = entry["registry"]
+    registry = json.loads((root / path).read_text())
+    models, interfaces = registry.get("models"), registry.get("interfaces", [])
+    if registry.get("schema") != 1 or not isinstance(models, list) or not isinstance(interfaces, list):
+        raise ValueError(f"{path}: not a model registry (generated_imports.{module})")
+    if not models and not interfaces:
+        raise ValueError(f"{path}: binds nothing (generated_imports.{module})")
+    return Registry(path, frozenset(row["import"] for row in models),
+                    frozenset([*map(model_binding, models), *map(interface_binding, interfaces)]))
+
+
+def gate_binding_errors(root: Path, config: dict, module: str, sources: Path) -> list[str]:
+    """How the translations that the gate-time `module` is or imports differ from the registry that
+    `generated_imports` declares for it. `sources` holds the modules that the gate made; those of
+    `Proofs` are the repository's, and the library and the translator are no translations. A
+    binding that is not declared would be a premise that no theorem lists, and a declared one that
+    the translation does not have a premise that no theorem needs."""
+    registry = gate_registry(root, config, module)
+    declared = registry.path or "no registry"
+    errors: list[str] = []
+    imports: set[str] = set()
+    bound: set[Binding] = set()
+    pending, seen = [module], set()
+    while pending:
+        current = pending.pop()
+        top = current.split(".")[0]
+        if current in seen or top in ("ZigLean", "Air2Lean", *EXTERNAL_IMPORTS):
+            continue
+        seen.add(current)
+        path = generated_path(root if top == "Proofs" else sources, current)
+        if not path.is_file():
+            if current not in registry.imports:
+                errors.append(f"{module}: no source of {current} in {sources}, so what it binds is unknown")
+            continue
+        text = path.read_text()
+        models, interfaces = record_rows(text.split("\n"), str(path))
+        bound |= {*map(model_binding, models), *map(interface_binding, interfaces)}
+        found = IMPORT_RE.findall(strip_comments(text))
+        imports.update(found)
+        pending += found
+
+    def described(binding: Binding) -> str:
+        return " ".join([binding.symbol, *(["to", ", ".join(binding.declarations)] if binding.declarations else []),
+                         *(["under", binding.premise] if binding.premise else [])])
+
+    where = f"generated_imports.{module} ({declared})"
+    errors += [f"{where} lacks a binding of the translation: {described(b)}"
+               for b in sorted(bound - registry.bindings, key=str)]
+    errors += [f"{where} declares a binding that the translation does not have: {described(b)}"
+               for b in sorted(registry.bindings - bound, key=str)]
+    errors += [f"{where} names the model module {m}, which the translation does not import"
+               for m in sorted(registry.imports - imports)]
+    return errors
 
 
 def config_ids(config: dict) -> list[tuple[str, str]]:
@@ -495,7 +571,8 @@ class LeanFile:
     decls: list[Decl] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     resolved_imports: list["LeanFile"] = field(default_factory=list)
-    gate_generated: bool = False
+    # The gate-time modules it imports, each with what its translation binds.
+    gate_imports: dict[str, Registry] = field(default_factory=dict)
 
     @property
     def runtime(self) -> bool:
@@ -731,6 +808,31 @@ def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInvent
         pending.extend(lean_files(root / top))
     if (root / "ZigLean.lean").is_file():
         pending.append(root / "ZigLean.lean")
+    gates: dict[str, Registry] = {}
+
+    def imported(lean: LeanFile) -> list[Path]:
+        """What `lean` imports, a gate-time module standing for the model modules that its
+        translation imports."""
+        found = []
+        for module in lean.imports:
+            target = resolve_import(module, lean, root, config["import_roots"])
+            if target is not None:
+                found.append(target)
+            elif module in config["generated_imports"]:
+                if module not in gates:
+                    gates[module] = gate_registry(root, config, module)
+                lean.gate_imports[module] = gates[module]
+                for model in sorted(gates[module].imports):
+                    target = resolve_import(model, lean, root, config["import_roots"])
+                    if target is not None:
+                        found.append(target)
+                    else:
+                        errors.append(f"{gates[module].path}: import {model} is unresolved from {lean.rel}")
+            elif module.split(".")[0] not in EXTERNAL_IMPORTS:
+                errors.append(f"{lean.rel}: import {module} is unresolved and not an allowed generated import")
+        return found
+
+    targets: dict[str, list[Path]] = {}
     while pending:
         path = pending.pop()
         rel = path.relative_to(root).as_posix()
@@ -745,19 +847,12 @@ def _load_sources(root: Path, config: dict, *, references: bool) -> SourceInvent
         if not lean.generated and any(d.markers for d in lean.decls):
             errors.append(f"{rel}: air2lean-premises marker outside a generated module "
                           "(Gen.lean or an air2lean-profile record on the first line)")
-        for module in lean.imports:
-            target = resolve_import(module, lean, root, config["import_roots"])
-            if target is not None:
-                pending.append(target)
-    for lean in files.values():
-        for module in lean.imports:
-            target = resolve_import(module, lean, root, config["import_roots"])
-            if target is not None:
-                lean.resolved_imports.append(files[target.relative_to(root).as_posix()])
-            elif module in config["generated_imports"]:
-                lean.gate_generated = True
-            elif module.split(".")[0] not in EXTERNAL_IMPORTS:
-                errors.append(f"{lean.rel}: import {module} is unresolved and not an allowed generated import")
+        targets[rel] = imported(lean)
+        pending += targets[rel]
+    for rel, lean in files.items():
+        lean.resolved_imports += [files[target.relative_to(root).as_posix()] for target in targets[rel]]
+    errors += [f"generated_imports names {module}, which no file imports as a gate-time module"
+               for module in sorted(set(config["generated_imports"]) - set(gates))]
     return SourceInventory(config, files, errors)
 
 
@@ -779,6 +874,10 @@ def load_repository(root: Path, config: dict) -> Repository:
                             ctors.setdefault(ctor, []).append(decl)
                 elif decl.kind in {"structure", "class"}:
                     table.setdefault(f"{decl.name}.mk", []).append(decl)
+    errors += [f"{registry.path}: {binding.symbol} is bound to {name}, which no file declares"
+               for registry in sorted({r for lean in files.values() for r in lean.gate_imports.values() if r.path},
+                                      key=lambda r: r.path)
+               for binding in sorted(registry.bindings, key=str) for name in binding.declarations if name not in table]
     return Repository(root, config, files, table, errors, ctors)
 
 
@@ -1009,6 +1108,18 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
 
     # The starting declaration has runtime/generated/profile/marker facts of its own too.
     visit(theorem)
+    # What the source does not show of a gate-time translation: the model declarations that it names
+    # and the premises of its bindings. Any theorem that sees the module may rest on them.
+    gates = {module: registry for rel in visible for module, registry in repo.files[rel].gate_imports.items()}
+    for module, registry in sorted(gates.items()):
+        for bound in sorted(registry.bindings, key=str):
+            if bound.premise:
+                via.setdefault(bound.premise, []).append(
+                    f"gate-time import {module} ({registry.path} binds {bound.symbol})")
+            for name in bound.declarations:
+                for target in repo.table.get(name, ()):
+                    if target.file.rel in visible:
+                        visit(target)
     while True:
         while pending:
             current = pending.pop()
@@ -1051,24 +1162,23 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     apply_rules(config, via, tokens, "closure")
     apply_rules(config, via, name_tokens(theorem.statement), "statement")
     apply_rules(config, via, generated_tokens, "generated")
-    gate = any(repo.files[rel].gate_generated for rel in repo.visible(theorem.file))
     for rel in sorted(generated):
         profile, reason = profile_premises(config, repo.files[rel])
         for premise in [*config["generated_premises"], *profile]:
             via.setdefault(premise, []).append(f"generated {rel} ({reason})")
         for premise, model in binding_premises(repo, rel, tokens):
             via.setdefault(premise, []).append(f"generated {rel} (extern model binding {model})")
-    if gate:
+    if gates:
         for premise in [*config["generated_premises"], config["profiles"]["gate-time"]]:
             via.setdefault(premise, []).append("gate-time generated import")
     # An admission-only premise is an assumption that the translator admits per profile: a theorem
     # may assume it only over translations that all record the opt-in.
     for premise, admission in config.get("admission_only", {}).items():
-        if premise in via and (gate or not generated or not all(
+        if premise in via and (gates or not generated or not all(
                 premise in profile_premises(config, repo.files[rel])[0] for rel in generated)):
             raise ValueError(f"{theorem.file.rel}: {theorem.name} assumes {premise} without a translation "
                              f"that records the admission {admission}")
-    targets = {recorded_target(repo.files[rel].header) for rel in generated} | ({None} if gate else set())
+    targets = {recorded_target(repo.files[rel].header) for rel in generated} | ({None} if gates else set())
     if binding is not None:
         binding["targets"] = targets
         binding["premises"] = set(close(config, {p: [] for p in via}, targets))
@@ -1222,7 +1332,7 @@ def runtime_errors(repo: Repository) -> list[str]:
         # would bring premises that no theorem over it lists.
         errors += [f"runtime module {module} imports {d.module}, which is not a runtime module"
                    for d in lean.resolved_imports if not d.runtime]
-        if lean.gate_generated:
+        if lean.gate_imports:
             errors.append(f"runtime module {module} imports a gate-time generated module")
         if lean.generated:
             errors.append(f"runtime module {module} is a generated module")
