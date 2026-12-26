@@ -57,7 +57,7 @@ MODEL = {
     'model-guard-dropped': (OPS, 'if e.Fits then pure e else throw .illegal', 'pure e', ['Float.fastFit_of_not_finite']),
     # Every use sees the strict result.
     'model-observe-strict': (OPS, 'if w ≠ 0 ∧ e.Permitted r then r else e.eval', 'if False then r else e.eval',
-                             ['FExpr.exists_pick']),
+                             ['exists_pick', 'pick_permitted']),
     # The rule names the strict result.
     'rule-observe-strict': (RULES, '(Float.fastObserve e) (fun r => ⟪e.Permitted r⟫ ⋆ P)',
                             '(Float.fastObserve e) (fun r => ⟪r = e.eval⟫ ⋆ P)', ['fastObserve']),
