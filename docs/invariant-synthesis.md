@@ -1108,9 +1108,10 @@ the array's items, is the loop's step `t`; the library states the array (`ZigLea
 * **No item is read, or items at `i - c` only.** The array may be undefined before the loop, so the invariant owns its bytes:
 
       F.loopN.inv … h s0 s = ∃ w, ⟪… ∧ w.size = h.size ∧
-        FirstItems (fillUp t s0.i s.i (itemAt T h)) w s.i⟫ ⋆ up (regionIn p A S K a w) ⋆ …
+        FirstItems (fillUp t s0.i s.i (itemAt T h)) w s.i⟫ ⋆ up (regionIn p A S K al w) ⋆ …
 
-  with `h` the bytes at the loop's entry, which the caller's atom gives. `fillUp t lo hi f` is the items `f` after the stores
+  with `h` the bytes at the loop's entry, which the caller's atom gives, and `al` the alignment of the store: the caller's
+  region may have a stronger one, and the walk weakens it. `fillUp t lo hi f` is the items `f` after the stores
   of `t u` at the places `lo ≤ u < hi`. So nothing is asked of the caller about what the items are, only that those below
   the first index are there. A checked difference `i - c` gives the entry condition `c ≤ s0.i`.
 * **The item at the index is read.** The array is a value then (a `Vector` where the index is checked against a literal,
@@ -1769,8 +1770,10 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
 | `tests/roadmap/std-sha2` | 4 | none | asked: the state behind a pointer is two translated structures. The length's bytes stored from the buffer's end (2, `invgen-store-from-end`), and the hash value that `round` folds block by block (2, `invgen-fold-by-call`) |
 | `tests/roadmap/asm-crc32` | 4 | not asked yet | the checksum of the bytes passed (`bytes poly ones (bs.take i)`): over a slice that the loop advances by eight bytes, and in a cell |
+| `tests/roadmap/fast-math` `run`, 4 Zig versions | 4 | not asked yet | a running dot product in a local, over two slices of `f64` |
+| `tests/roadmap/deadline-budget` `solveUntil` | 1 | not asked yet | a solver called through a pointer until a clock's deadline |
 
-So 67 loops keep a hand-written invariant: 18 concurrent and 49 sequential, 32 of these in the
+So 72 loops keep a hand-written invariant: 18 concurrent and 54 sequential, 32 of these in the
 translations of `des_queue_drain` (written once; the other translations have the same text).
 
 ### Engine ledger rows

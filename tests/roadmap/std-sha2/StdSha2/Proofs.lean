@@ -114,7 +114,7 @@ theorem part253_spec : Rest part253 2 := by
 attribute [local irreducible] part253
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-256 `round` is the compression function**, for every hash value `H` and every block
 `bs` of 64 bytes: it terminates without illegal behaviour, the hash value becomes `compress sha256 H bs`, and
 the block, the stack and everything else are as before. -/
@@ -242,7 +242,7 @@ theorem part260_spec : Rest part260 2 := by
 attribute [local irreducible] part260
 
 set_option maxRecDepth 8192 in
-set_option maxHeartbeats 400000 in
+set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-512 `round` is the compression function**, for every hash value `H` and every block
 `bs` of 128 bytes: it terminates without illegal behaviour, the hash value becomes `compress sha512 H bs`, and
 the block, the stack and everything else are as before. -/
