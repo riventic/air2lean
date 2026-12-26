@@ -59,8 +59,8 @@ theorem laps_in_order {D mono : Io_Clock → Prop} {A B : Int} {R : (Io_Clock �
       (clockOrdPost mono nanos (fun _ v => A ≤ v ∧ v < B) R lo) (tbl.callOr env f))
     (hdup : ∀ lo, EUpd (R lo) (R lo ⋆ R lo))
     (hjoin : ∀ lo lo', EUpd (R lo ⋆ R lo') (R fun c => Max.max (lo c) (lo' c))) {c : Io_Clock} (hD : D c)
-    (hm : mono c) (lo : Io_Clock → Int) {F : FAssn} {G : ThreadId → Res × FJ} {m : Mem} {r : Res} {n : Nat} (hcur : m.current = 0)
-    (hp : (Reader io f R lo ⋆ plain ⋆ F) r)
+    (hm : mono c) (lo : Io_Clock → Int) {F : FAssn} {G : ThreadId → Res × FJ} {m : Mem} {r : Res}
+    {n : Nat} (hcur : m.current = 0) (hp : (Reader io f R lo ⋆ plain ⋆ F) r)
     (hi : (ForkJoin.proto (Contract io f R c A)).inv (upd G 0 (r, .run emp [])) m) :
     (ForkJoin.proto (Contract io f R c A)).WP 0 (laps io c)
       (fun v G m _ => (∃ l, v = .ok l ∧ l.a.nanoseconds.toInt ≤ l.b.nanoseconds.toInt) ∧
@@ -68,9 +68,9 @@ theorem laps_in_order {D mono : Io_Clock → Prop} {A B : Int} {R : (Io_Clock �
   unfold laps
   fsym [ForkJoin.wp_step (C := Contract io f R c A), ForkJoin.wp_free (C := Contract io f R c A),
     ForkJoin.wp_call (C := Contract io f R c A) (now_reader hv h hD hm _),
-    ForkJoin.wp_call (C := Contract io f R c A) (untilNow_reader hv hAB h hD hm ?_ _ ?_),
+    ForkJoin.wp_call (C := Contract io f R c A) (untilNow_joined hv hAB h hjoin hD hm ?_ _ _ _ ?_),
     ForkJoin.wp_spawn_upd (C := Contract io f R c A) (.lap _ _ _ _ _) (Reader.dup hdup _),
-    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .refl _) (Reader.join hjoin _ _),
-    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .swap _ _ _) (Reader.join hjoin _ _)]
+    ForkJoin.wp_join (C := Contract io f R c A) (hk := .refl _),
+    ForkJoin.wp_join (C := Contract io f R c A) (hk := .swap _ _ _), laps_setOk, laps_load]
 
 end IoClock.V0_17_1.Threads

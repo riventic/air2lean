@@ -98,18 +98,11 @@ theorem elapsed_wall : out (between 2 .awake) = some (.ok (-1999999998)) := by d
 
 /-! ## Two threads -/
 
-/-- The program's globals and one `Io.Threaded` (its bytes are never read). -/
-abbrev globalsT : List (Array Byte × Nat × BlockKind) :=
-  globals0 ++ [(Array.replicate 8 .undef, 8, .global)]
-
-/-- The `Io.Threaded`. -/
-abbrev tObj : Ptr := ⟨some globals0.length, 0⟩
-
-/-- `laps` over the vtable of `Io.Threaded.io`, on one schedule: `awake` ticks once per read, and `main`'s are
-the first and the last. -/
+/-- `laps` over the vtable at the global 1, on one schedule: `awake` ticks once per read, and `main`'s are the
+first and the last. -/
 theorem laps_awake :
-    (Sched.run ⟨.any, .available⟩ dispatch 500 (fun _ => 0) (lapsThreaded tObj .awake)
-      (Mem.ofGlobals .fresh globalsT)).run.map (·.map fun p => p.1.map fun l =>
+    (Sched.run ⟨.any, .available⟩ dispatch 500 (fun _ => 0) (laps ⟨some t, ⟨some 1, 0⟩⟩ .awake)
+      m₀).run.map (·.map fun p => p.1.map fun l =>
         (l.a.nanoseconds.toInt, l.b.nanoseconds.toInt, l.total.nanoseconds.toInt)) =
       some (.ok (.ok (1, 2, 3))) := by
   decide +kernel
