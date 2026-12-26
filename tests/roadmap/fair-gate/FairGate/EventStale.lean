@@ -317,15 +317,11 @@ theorem event_weakFair : WeakFair env dispatch main m0 stale := alone_weakFair e
 
 /-- **The waiter of a set event never returns**: no large fuel gives a result. -/
 theorem event_never (F : Nat) (hF : 60 ≤ F) : (run env dispatch F stale main m0).run = none := by
-  cases h : (run env dispatch F stale main m0).run with
-  | none => rfl
-  | some r =>
-    refine (favored_noValue (E := fun _ => False) (t := 0) (J := Stale) (j := 5)
-      (fun F hF => ?_) F hF r h).choose_spec.1.elim
-    obtain ⟨s, hs, hr, -⟩ := event_stuck F hF
-    obtain ⟨s', hs', ha⟩ := event_alone F hF
-    cases hs.symm.trans hs'
-    exact ⟨s, hs, hr _, ha.favored.pick⟩
+  refine (favored_noValue (t := 0) (J := Stale) (j := 5) (fun F hF => ?_) F hF).eq_none
+  obtain ⟨s, hs, hr, -⟩ := event_stuck F hF
+  obtain ⟨s', hs', ha⟩ := event_alone F hF
+  cases hs.symm.trans hs'
+  exact ⟨s, hs, hr _, ha.favored.pick⟩
 
 /-- **SCH-01 alone gives the event no completion** over the hand model. -/
 theorem event_not_returns (Q : Unit → Mem → Prop) :
