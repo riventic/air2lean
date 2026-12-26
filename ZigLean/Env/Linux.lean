@@ -435,8 +435,9 @@ def iovByteLimit : Nat := 2 ^ 63 - 1
 /-- `iov[i]` of an `iovec`/`iovec_const` array (`{ base: [*]u8, len: usize }`, 16 bytes). -/
 def iovAt (iov : Ptr) (i : Nat) : Ptr := iov.add (16 * i)
 
-/-- The non-empty iovecs `iov[i..i+k]` in order, as base and length. Each length is loaded, then
-the base unless the length is 0 (the kernel does not touch the base of an empty iovec). A
+/-- The non-empty iovecs `iov[i..i+k]` in order, as base and length. The kernel copies the 16 bytes of
+every entry first, so each length and each base is read; the base of an empty iovec is not used, so its
+bytes are not decoded. A
 length exceeding the remaining signed byte budget is rejected before gathering bytes or
 asking the host. This includes a negative `isize` and conservatively rejects large sums. -/
 def loadIovecs (iov : Ptr) (i room : Nat) : Nat → MemM (List (Ptr × Nat))
@@ -445,7 +446,10 @@ def loadIovecs (iov : Ptr) (i room : Nat) : Nat → MemM (List (Ptr × Nat))
     let len ← load (BitVec 64) 8 ((iovAt iov i).add 8)
     if room < len.toNat then throw .illegal else do
     let rest ← loadIovecs iov (i + 1) (room - len.toNat) k
-    if len.toNat = 0 then pure rest else do
+    if len.toNat = 0 then do
+      loadDiscardBytes 8 8 (iovAt iov i)
+      pure rest
+    else do
     let base ← load Ptr 8 (iovAt iov i)
     pure ((base, len.toNat) :: rest)
 
@@ -588,6 +592,12 @@ theorem readsOnly_loadBytes (p : Ptr) (n a : Nat) :
         ((m.clocks[m.current]!).bump m.current) b o n .read], by simp [Mem.recordAt],
         fun e he => by simp at he; subst he; rfl⟩, fun h => nomatch h⟩
 
+theorem readsOnly_loadDiscardBytes (n a : Nat) (p : Ptr) :
+    (readsOnly _).Holds .total iovErrors .tracked fun _ => loadDiscardBytes n a p := by
+  rw [loadDiscardBytes_eq]
+  exact External.Contract.ofStep_bind readsOnly_trans (readsOnly_loadBytes p n a) fun _ =>
+    External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _
+
 theorem readsOnly_load {α : Type} [Enc α] (hd : DecodeErrors α) (al : Nat) (p : Ptr) :
     (readsOnly α).Holds .total iovErrors .tracked fun _ => load α al p := by
   unfold load
@@ -617,7 +627,8 @@ theorem readsOnly_loadIovecs (iov : Ptr) : ∀ k i room,
     refine External.Contract.ofStep_bind readsOnly_trans
       (readsOnly_loadIovecs iov k (i + 1) (room - len.toNat)) fun rest => ?_
     refine External.Contract.ofStep_ite
-      (External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _) ?_
+      (External.Contract.ofStep_bind readsOnly_trans (readsOnly_loadDiscardBytes _ _ _) fun _ =>
+        External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _) ?_
     exact External.Contract.ofStep_bind readsOnly_trans (readsOnly_load decodeErrors_ptr _ _)
       fun _ => External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _
 
@@ -850,31 +861,34 @@ theorem readvEvidence : readvContract.Holds .total iovErrors .tracked readv := b
 
 /-! ### `writev` and `readv` record what they access (`External.Contract.Recorded`, EXT-04) -/
 
-open Zig.External (RecordedRun)
+open Zig.External (RecordedRun Trace)
 
-theorem recorded_loadIovecs (iov : Ptr) : ∀ k i room, RecordedRun (loadIovecs iov i room k)
+theorem recorded_loadIovecs (iov : Ptr) : ∀ k i room, RecordedRun Trace.Any (loadIovecs iov i room k)
   | 0, _, _ => .pure _
   | k + 1, i, room => by
     unfold loadIovecs
-    exact .bind (.load _ _) fun _ => .ite (.throw _) (.bind (recorded_loadIovecs iov k _ _)
-      fun _ => .ite (.pure _) (.bind (.load _ _) fun _ => .pure _))
+    exact .bind (.load (P := Trace.Any) _ _) fun _ => .ite (.throw _) (.bind (recorded_loadIovecs iov k _ _)
+      fun _ => .ite (.bind (.loadDiscardBytes (P := Trace.Any) _ _ _) fun _ => .pure (P := Trace.Any) _)
+        (.bind (.load (P := Trace.Any) _ _) fun _ => .pure (P := Trace.Any) _))
 
-theorem recorded_gather : ∀ iovs, RecordedRun (gather iovs)
+theorem recorded_gather : ∀ iovs, RecordedRun Trace.Any (gather iovs)
   | [] => .pure _
-  | (_, _) :: rest => .bind (.loadBytes _ _ _) fun _ => .bind (recorded_gather rest) fun _ => .pure _
+  | (_, _) :: rest => .bind (.loadBytes (P := Trace.Any) _ _ _) fun _ =>
+      .bind (recorded_gather rest) fun _ => .pure (P := Trace.Any) _
 
-theorem recorded_claimRanges : ∀ iovs, RecordedRun (claimRanges iovs)
+theorem recorded_claimRanges : ∀ iovs, RecordedRun Trace.Any (claimRanges iovs)
   | [] => .pure _
-  | (_, _) :: rest => .bind (.claimRange _ _ _) fun _ => recorded_claimRanges rest
+  | (_, _) :: rest => .bind (.claimRange (P := Trace.Any) _ _ (.inr rfl)) fun _ => recorded_claimRanges rest
 
-theorem recorded_readRanges (iov : Ptr) (n : Nat) : RecordedRun (readRanges iov n) :=
-  .bind (recorded_loadIovecs _ _ _ _) fun _ => .bind (recorded_claimRanges _) fun _ => .pure _
+theorem recorded_readRanges (iov : Ptr) (n : Nat) : RecordedRun Trace.Any (readRanges iov n) :=
+  .bind (recorded_loadIovecs _ _ _ _) fun _ => .bind (recorded_claimRanges _) fun _ =>
+    .pure (P := Trace.Any) _
 
-theorem recorded_scatter : ∀ iovs bytes, RecordedRun (scatter iovs bytes)
+theorem recorded_scatter : ∀ iovs bytes, RecordedRun Trace.Any (scatter iovs bytes)
   | [], _ => by unfold scatter; exact .ite (.pure _) (.throw _)
   | (_, _) :: rest, _ => by
     unfold scatter
-    exact .ite (.pure _) (.bind (.storeBytes _ _ _) fun _ => recorded_scatter rest _)
+    exact .ite (.pure _) (.bind (.storeBytes (P := Trace.Any) _ _ _) fun _ => recorded_scatter rest _)
 
 /-! The two models as a sequence of steps (`writev_eq`, `readv_eq`): the handle, the table, the bytes,
 the request. The evidence here and the rules of the full-state logic
@@ -886,14 +900,15 @@ def opened (fd : BitVec 32) : MemM Handle := fun m =>
   | some (.ok h) => some (.ok (h, m))
   | _ => some (.error .illegal)
 
-private theorem recorded_opened (fd : BitVec 32) : RecordedRun (opened fd) :=
-  .ofView (fun m => match (openHandle fd m).run with
+/-- It depends on the host, so the run must leave the SC order later (`Trace.Settled`). -/
+private theorem recorded_opened (fd : BitVec 32) : RecordedRun Trace.Any (opened fd) :=
+  .ofView true (fun m => match (openHandle fd m).run with
       | some (.ok h) => some (.ok h)
       | _ => some (.error .illegal))
     (fun m => by unfold opened; split <;> rfl)
     fun m n h => by
       have e : openHandle fd n = openHandle fd m := by
-        unfold openHandle; rw [(Mem.env_eq_iff.mp h.env).2.1]
+        unfold openHandle; rw [(Mem.env_eq_iff.mp (h.env rfl)).2.1]
       simp only [e]
 
 theorem opened_run {fd : BitVec 32} {m : Mem} {h : Handle} (ho : OpenAt fd m h) :
@@ -962,8 +977,9 @@ theorem writev_eq (fd : BitVec 32) (iov : Ptr) (n : BitVec 64) :
 
 theorem writevRecorded : External.Contract.Recorded writev := fun (fd, iov, n) => by
   rw [writev_eq]
-  exact .bind (recorded_opened fd) fun h => .ite (.throw _) (.bind (.bind (recorded_loadIovecs _ _ _ _)
-    recorded_gather) fun bytes => .hostStep (writevReply h bytes) fun _ => rfl)
+  exact .bind (Q := Trace.Leaves) (recorded_opened fd) fun h => .ite (.throw _)
+    (.bind (P := Trace.Any) (Q := Trace.Leaves) (.bind (recorded_loadIovecs _ _ _ _) recorded_gather)
+      fun bytes => .hostStep (writevReply h bytes) fun _ => rfl)
 
 /-- `readv`'s request for at most `total` bytes. -/
 def readvAsk (h : Handle) (total : Nat) : MemM (Except IoError (List UInt8)) := fun m =>
@@ -1006,9 +1022,10 @@ theorem readv_eq (fd : BitVec 32) (iov : Ptr) (n : BitVec 64) :
 
 theorem readvRecorded : External.Contract.Recorded readv := fun (fd, iov, n) => by
   rw [readv_eq]
-  refine .bind (recorded_opened fd) fun h => .ite (.throw _) (.bind (recorded_readRanges _ _)
-    fun iovs => .ite (.hostStep (fun H => some (.ok (0, H))) fun _ => rfl) (.bind
-      (.hostStep (fun H => some (.ok (H.afterRead h (iovs.map (·.2)).sum))) fun _ => rfl) fun r => ?_))
+  refine .bind (Q := Trace.Leaves) (recorded_opened fd) fun h => .ite (.throw _)
+    (.bind (Q := Trace.Leaves) (recorded_readRanges _ _)
+    fun iovs => .ite (.hostStep (fun H => some (.ok (0, H))) fun _ => rfl)
+      (.bind (P := Trace.Leaves) (Q := Trace.Any) (.hostStep (fun H => some (.ok (H.afterRead h (iovs.map (·.2)).sum))) fun _ => rfl) fun r => ?_))
   cases r with
   | error e => exact .pure _
   | ok bytes => exact .bind (recorded_scatter _ _) fun _ => .pure _

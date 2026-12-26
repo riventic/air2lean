@@ -4,9 +4,14 @@ import tests.roadmap.models.Fill
 
 /-! What `"footprint": "recorded"` (premise EXT-04) admits and what it refuses. `writev` and `readv`
 have the evidence. A model that hides an access has none, so no proof makes the generated obligation
-check: it reads bytes without an entry (`silent`), changes them without one (`poke`), frees a block
-(`release`), adds an entry that no race check passed (`unchecked`), or depends on state that no entry
-names (`counter`). -/
+check. Refused:
+
+* a byte read (`silent`) or changed (`poke`) without an entry, a freed block (`release`), a dependence on
+  state that no entry names (`counter`, `readsSc`);
+* an entry that no race check passed (`unchecked`), of an atomic kind (`atomicFill`, `atomicPeek`), or on
+  bytes that the thread may not access (`peek`: a dead block, another thread's `errno` cell);
+* a run without a value that depends on a byte without a race check (`spin`);
+* a host that is asked or changed by a thread that stays on the SC order (`askOnSc`, `hostOnSc`). -/
 namespace RecordedTest
 open Zig Zig.Env Zig.Env.Linux Zig.External
 
@@ -60,8 +65,8 @@ theorem const_store : isIllegal (store 0 (mem .constGlobal 1)) = true := by deci
 private def val {α : Type} (r : Option (Except Error (α × Mem))) : Option α :=
   match r with | some (.ok (v, _)) => some v | _ => none
 
-private theorem noEntries {m m' : Mem} {δ : List FootprintEntry} (h : Kept δ m m')
-    (e : m'.footprint = m.footprint) : δ = [] := by
+private theorem noEntries {m m' : Mem} {t : Trace} (h : Kept t m m')
+    (e : m'.footprint = m.footprint) : t.log = [] := by
   have := h.footprint
   rw [e] at this
   have := congrArg Array.size this
@@ -69,14 +74,14 @@ private theorem noEntries {m m' : Mem} {δ : List FootprintEntry} (h : Kept δ m
   exact List.length_eq_zero_iff.mp (by omega)
 
 /-- Two memories that differ in the first byte of a heap block agree when no entry names it. -/
-private theorem agree : Agree [] (mem .heap 1) (mem .heap 9) where
-  bytes := by simp
+private theorem agree {t : Trace} (h : t.log = []) : Agree t (mem .heap 1) (mem .heap 9) where
+  bytes := by simp [h]
   const := fun b blk hb hk => by
     match b with
     | 0 => cases hb; cases hk
     | 1 => cases hb; cases hk
     | b + 2 => cases hb
-  env := rfl
+  env := fun _ => rfl
   forms := fun b => by
     match b with
     | 0 => rfl
@@ -86,8 +91,6 @@ private theorem agree : Agree [] (mem .heap 1) (mem .heap 9) where
   threads := rfl
   clocks := rfl
   footprint := rfl
-  compared := rfl
-  scOff := rfl
 
 /-- (W1) Reads a byte and records nothing. -/
 def silent (p : Ptr) : MemM (Option Byte) := fun m =>
@@ -95,9 +98,8 @@ def silent (p : Ptr) : MemM (Option Byte) := fun m =>
 
 theorem silent_refused : ¬ Contract.Recorded silent := by
   intro h
-  obtain ⟨δ, k, s⟩ := h buf (mem .heap 1) _ _ rfl
-  obtain rfl := noEntries k rfl
-  obtain ⟨n', r, -⟩ := s _ agree
+  obtain ⟨t, -, k, s⟩ := (h buf).1 (mem .heap 1) _ _ rfl
+  obtain ⟨n', r, -⟩ := s _ (agree (noEntries k rfl))
   have e : byteAt (mem .heap 9) 1 0 = byteAt (mem .heap 1) 1 0 := Option.some.inj (congrArg val r)
   exact absurd e (by decide +kernel)
 
@@ -109,9 +111,9 @@ def poke (p : Ptr) : MemM Unit := fun m =>
 
 theorem poke_refused : ¬ Contract.Recorded poke := by
   intro h
-  obtain ⟨δ, k, -⟩ := h buf (mem .heap 1) _ _ rfl
-  obtain rfl := noEntries k rfl
+  obtain ⟨t, -, k, -⟩ := (h buf).1 (mem .heap 1) _ _ rfl
   obtain ⟨e, he, -⟩ := k.writes 1 0 (by decide +kernel)
+  rw [noEntries k rfl] at he
   cases he
 
 /-- Ends a block's life. No entry says so, so another thread's access would not race. -/
@@ -122,33 +124,202 @@ def release (p : Ptr) : MemM Unit := fun m =>
 
 theorem release_refused : ¬ Contract.Recorded release := by
   intro h
-  obtain ⟨δ, k, -⟩ := h buf (mem .heap 1) _ _ rfl
+  obtain ⟨t, -, k, -⟩ := (h buf).1 (mem .heap 1) _ _ rfl
   exact absurd (congrArg (Option.map (·.1.live)) (k.forms 1)) (by decide +kernel)
 
 /-- Adds an entry with a clock that every thread knows already: a later access never races with it. -/
 def unchecked (p : Ptr) : MemM Unit := fun m =>
   pure ((), { m with footprint := m.footprint.push ⟨m.current, #[], p.block.getD 0, 0, 1, .read⟩ })
 
+/-- The entries of a successful run. -/
+private def entries {α : Type} (r : Option (Except Error (α × Mem))) : List FootprintEntry :=
+  match r with | some (.ok (_, m')) => m'.footprint.toList | _ => []
+
+/-- Every entry of a recorded run from an empty log is checked. -/
+private theorem checked {α : Type} {P : Trace → Prop} {x : MemM α} (h : RecordedRun P x) {m : Mem}
+    (hm : m.footprint = #[]) {e : FootprintEntry} (he : e ∈ entries (x m)) : Checked m e := by
+  unfold entries at he
+  split at he
+  · rename_i v m' hr
+    obtain ⟨t, -, k, -⟩ := h.1 m v m' hr
+    refine k.checked e ?_
+    rw [k.footprint, hm] at he
+    simpa using he
+  · cases he
+
 theorem unchecked_refused : ¬ Contract.Recorded unchecked := by
   intro h
-  obtain ⟨δ, k, -⟩ := h buf (mem .heap 1) _ _ rfl
-  have e := k.footprint
-  have hm : (⟨0, #[], 1, 0, 1, .read⟩ : FootprintEntry) ∈ δ := by
-    have := congrArg Array.toList e
-    simp only [mem, Array.toList_append, List.nil_append] at this
-    rw [← this]
-    exact List.mem_singleton_self _
-  exact absurd (k.checked _ hm).own (by decide +kernel)
+  exact absurd (checked (h buf) (m := mem .heap 1) rfl (List.mem_singleton_self _)).own (by decide +kernel)
+
+/-! ### The kind of an entry -/
+
+/-- A plain `memset` of two bytes, modelled with an atomic entry. -/
+def atomicFill (p : Ptr) : MemM Unit := claimRange p 2 .atomicWrite
+/-- A plain read of two bytes, modelled with an atomic entry. -/
+def atomicPeek (p : Ptr) : MemM Unit := claimRange p 2 .atomicRead
+
+private theorem kind_refused {f : Ptr → MemM Unit} {k : AccessKind} (h : Contract.Recorded f)
+    (hk : (entries (f buf (mem .heap 1))).map (·.kind) = [k]) : k.Plain := by
+  obtain ⟨e, he, rfl⟩ := List.mem_map.mp (hk ▸ List.mem_singleton_self k)
+  exact (checked (h buf) rfl he).plain
+
+theorem atomicFill_refused : ¬ Contract.Recorded atomicFill := fun h =>
+  (kind_refused (k := .atomicWrite) h (by decide +kernel)).elim (nomatch ·) (nomatch ·)
+
+theorem atomicPeek_refused : ¬ Contract.Recorded atomicPeek := fun h =>
+  (kind_refused (k := .atomicRead) h (by decide +kernel)).elim (nomatch ·) (nomatch ·)
+
+/-! ### An entry on bytes that the thread may not access -/
+
+/-- Reads the first byte of block 0 with an entry that passed the race check, but without
+`Mem.access`. -/
+def peek (_ : Unit) : MemM (Option Byte) := fun m =>
+  match raceCheck m ((m.clocks[m.current]!).bump m.current) 0 0 1 .read with
+  | some e => some (.error e)
+  | none => some (.ok (byteAt m 0 0, m.recordAt 0 0 1 .read))
+
+/-- One block, of kind `K`. -/
+private def one (K : BlockKind) (live : Bool) : Mem := { blocks := #[⟨#[.int 5], 1, K, live, 4096⟩] }
+
+private theorem peek_refused_at {K : BlockKind} {live : Bool} (h : Contract.Recorded peek)
+    (hr : entries (peek () (one K live)) = [⟨0, #[1], 0, 0, 1, .read⟩])
+    (ha : (one K live).access ⟨some 0, 0⟩ 1 1 = throw .illegal) : False := by
+  obtain ⟨blk, hx, -⟩ := (checked (h ()) (m := one K live) rfl (hr ▸ List.mem_singleton_self _)).access
+  have hx : (one K live).access ⟨some 0, 0⟩ 1 1 = pure (0, blk, 0) := hx
+  rw [ha] at hx
+  cases hx
+
+/-- A dead block. -/
+theorem peek_dead_refused : ¬ Contract.Recorded peek := fun h =>
+  peek_refused_at (K := .heap) (live := false) h (by decide +kernel) rfl
+
+/-- The `errno` cell of thread 1, read by thread 0. No entry on it ever races (`raceCheck`). -/
+theorem peek_errno_refused : ¬ Contract.Recorded peek := fun h =>
+  peek_refused_at (K := .errno 1) (live := true) h (by decide +kernel) rfl
+
+/-! ### A run without a value -/
+
+/-- Waits for ever while the first byte of block 0 is 0, else panics. No entry says that it reads it. -/
+def spin (_ : Unit) : MemM Unit := fun m =>
+  if byteAt m 0 0 = some (.int 0) then none else some (.error .panic)
+
+/-- Block 0 with the byte `x`, seen by thread 1 while a store of thread 2 to it is not ordered before. -/
+private def racy (x : Byte) : Mem :=
+  { blocks := #[⟨#[x], 1, .heap, true, 4096⟩]
+    clocks := #[#[], #[], #[0, 0, 1]], current := 1
+    footprint := #[⟨2, #[0, 0, 1], 0, 0, 1, .write⟩] }
+
+/-- No checked entry of thread 1 names the byte. -/
+private theorem racy_unchecked {x : Byte} {e : FootprintEntry} (c : Checked (racy x) e) :
+    ¬ e.Has 0 0 := by
+  rintro ⟨hb, h0, h1⟩
+  have hc : VClock.concurrent #[0, 0, 1] e.clock = true := by
+    have h2 : e.clock.get 2 = 0 := c.others 2 (by decide)
+    have h3 : 0 < e.clock.get 1 := c.own
+    unfold VClock.concurrent
+    rw [VClock.le_eq_false (i := 2) (by rw [h2]; decide),
+      VClock.le_eq_false (i := 1) (show VClock.get #[0, 0, 1] 1 < _ from h3)]
+    rfl
+  have hr : raceCheck (racy x) e.clock e.block e.off e.len e.kind = none := c.free
+  unfold raceCheck raceAt at hr
+  rw [hb, show (racy x).solo = false from rfl, show (racy x).isErrno 0 = false from rfl,
+    if_neg (by decide), Array.findSome?_eq_none_iff] at hr
+  have hr := hr ⟨2, #[0, 0, 1], 0, 0, 1, .write⟩ (by simp [racy])
+  have hl : 0 < e.len := by omega
+  rcases c.plain with hk | hk <;> simp [hc, hl, hk, h0, racePair, AccessKind.isWrite,
+    AccessKind.isAtomic, Nat.lt_one_iff.mp (Nat.lt_succ_of_le h0)] at hr
+
+theorem spin_refused : ¬ Contract.Recorded spin := by
+  intro h
+  obtain ⟨t, c, s⟩ := (h ()).2 (racy (.int 0)) (fun _ h => nomatch h) (fun h => nomatch h)
+  have hn : Agree t (racy (.int 0)) (racy (.int 1)) :=
+    { bytes := fun e he i hi => by
+        have hne : ¬ (e.block = 0 ∧ i = 0) := by
+          rintro ⟨hb, rfl⟩
+          exact racy_unchecked (c e he) (hb ▸ hi)
+        unfold byteAt
+        match hb : e.block, i with
+        | 0, 0 => exact absurd ⟨hb, rfl⟩ hne
+        | 0, i + 1 => rfl
+        | b + 1, i => rfl
+      const := fun b blk hb hk => by
+        match b with
+        | 0 => cases hb; cases hk
+        | b + 1 => cases hb
+      env := fun _ => rfl
+      forms := fun b => by
+        match b with
+        | 0 => rfl
+        | b + 1 => rfl
+      current := rfl, threads := rfl, clocks := rfl, footprint := rfl }
+  have e : spin () (racy (.int 1)) = spin () (racy (.int 0)) := s _ hn
+  cases e
+
+/-- With the read recorded the same model has the evidence: from `racy` it ends with `.illegal`. -/
+def spinRead (p : Ptr) : MemM Unit := do
+  let bs ← loadBytes p 1 1
+  if bs = #[.int 0] then (fun _ => none) else throw .panic
+
+theorem spinRead_recorded : Contract.Recorded spinRead := fun p =>
+  .bind (P := Trace.Settled) (Q := Trace.Settled) (.loadBytes p 1 1) fun _ =>
+    .ite (.ofView false (fun _ => none) (fun _ => rfl) fun _ _ _ => rfl) (.throw _)
+
+/-! ### The host and the SC order (ORD-07) -/
+
+/-- Changes the host's log; the thread stays on the SC order. -/
+def hostOnSc (_ : Unit) : MemM Unit := fun m =>
+  pure ((), m.putEnv .host { m.host with log := .closed 0 :: m.host.log })
+
+theorem hostOnSc_refused : ¬ Contract.Recorded hostOnSc := by
+  intro h
+  obtain ⟨t, p, k, -⟩ := (h ()).1 (mem .heap 1) _ _ rfl
+  cases ha : t.asks with
+  | false =>
+    have := congrArg (·.log.length) (Mem.env_eq_iff.mp (k.env ha)).2.1
+    cases this
+  | true =>
+    have := k.scOff
+    rw [p ha] at this
+    cases congrArg Array.size this
+
+/-- The result depends on the host; the thread stays on the SC order. -/
+def askOnSc (_ : Unit) : MemM Nat := fun m => pure (m.host.log.length, m)
+
+theorem askOnSc_refused : ¬ Contract.Recorded askOnSc := by
+  intro h
+  obtain ⟨t, p, k, s⟩ := (h ()).1 (mem .heap 1) _ _ rfl
+  cases ha : t.asks with
+  | false =>
+    obtain ⟨n', r, -⟩ := s ((mem .heap 1).putEnv .host { (mem .heap 1).host with log := [.closed 0] })
+      ⟨by simp [noEntries k rfl], fun _ _ h _ => h, by simp [ha], fun _ => rfl, rfl, rfl, rfl, rfl⟩
+    have e : 1 = 0 := Option.some.inj (congrArg val r)
+    exact absurd e (by decide)
+  | true =>
+    have := k.scOff
+    rw [p ha] at this
+    cases congrArg Array.size this
+
+/-- The result depends on whether the thread is on the SC order, which no other clause names. -/
+def readsSc (_ : Unit) : MemM Bool := fun m => pure (m.onSc m.current, m)
+
+theorem readsSc_refused : ¬ Contract.Recorded readsSc := by
+  intro h
+  obtain ⟨t, -, k, s⟩ := (h ()).1 (mem .heap 1) _ _ rfl
+  obtain ⟨n', r, -⟩ := s ((mem .heap 1).leaveSc true)
+    ⟨by simp [noEntries k rfl], fun _ _ h _ => h, fun _ => rfl, fun _ => rfl, rfl, rfl, rfl, rfl⟩
+  have e : false = true := Option.some.inj (congrArg val r)
+  cases e
+
+/-! ### State that no entry names -/
 
 /-- Depends on the number of allocations, which no entry names. -/
 def counter (_ : Unit) : MemM Nat := fun m => pure (m.allocs, m)
 
 theorem counter_refused : ¬ Contract.Recorded counter := by
   intro h
-  obtain ⟨δ, k, s⟩ := h () (mem .heap 1) _ _ rfl
-  obtain rfl := noEntries k rfl
+  obtain ⟨t, -, k, s⟩ := (h ()).1 (mem .heap 1) _ _ rfl
   obtain ⟨n', r, -⟩ := s { mem .heap 1 with allocs := 1 }
-    ⟨by simp, fun _ _ h _ => h, rfl, fun _ => rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    ⟨by simp [noEntries k rfl], fun _ _ h _ => h, fun _ => rfl, fun _ => rfl, rfl, rfl, rfl, rfl⟩
   have e : 1 = 0 := Option.some.inj (congrArg val r)
   exact absurd e (by decide)
 
@@ -183,5 +354,27 @@ private def par (x y : MemM Unit) : MemM Unit := do
 -- (W3) The host sends one byte. The rest of the range is recorded too.
 #guard isIllegal (par (recorded (discard (readv (7, table, 1)))) (store 1) (mem .heap 1))
 #guard isOk (par (recorded (discard (writev (7, table, 1)))) (discard (loadBytes buf 1 1)) (mem .heap 1))
+
+/-! The kernel copies all 16 bytes of every iovec, also of an empty one, whose base it does not use. -/
+
+/-- One empty iovec. -/
+private def empty : Mem :=
+  { mem .heap 1 with blocks := (mem .heap 1).blocks.set! 0
+      ⟨Enc.encode buf ++ Enc.encode (0 : BitVec 64), 8, .heap, true, 4096⟩ }
+private def storeBase : MemM Unit := Zig.store 8 table buf
+private def storeLen : MemM Unit := Zig.store 8 (table.add 8) (0 : BitVec 64)
+private def wv : MemM Unit := recorded (discard (writev (7, table, 1)))
+private def rv : MemM Unit := recorded (discard (readv (7, table, 1)))
+
+theorem empty_base_writev : isIllegal (par storeBase wv empty) = true := by decide +kernel
+theorem empty_base_writev' : isIllegal (par wv storeBase empty) = true := by decide +kernel
+theorem empty_base_readv : isIllegal (par storeBase rv empty) = true := by decide +kernel
+theorem empty_base_readv' : isIllegal (par rv storeBase empty) = true := by decide +kernel
+#guard isIllegal (par storeLen wv empty)
+#guard isOk (par (pure ()) wv empty)
+#guard isOk (par (pure ()) rv empty)
+-- A base that is no pointer is no fault of an empty iovec: its bytes are not decoded.
+#guard isOk (wv { empty with blocks := empty.blocks.set! 0
+  ⟨Array.replicate 8 .undef ++ Enc.encode (0 : BitVec 64), 8, .heap, true, 4096⟩ })
 
 end RecordedTest

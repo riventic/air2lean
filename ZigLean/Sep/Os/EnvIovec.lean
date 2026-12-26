@@ -271,6 +271,16 @@ private theorem loadIovec {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : Within
   ⟨(FTotalTriple.load (by decide)).load_within ((vecsAt_within hv).2.trans h),
     (FTotalTriple.load (by decide)).load_within ((vecsAt_within hv).1.trans h)⟩
 
+/-- The base of an empty iovec: read, not used. -/
+private theorem skipBase {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : Within (vecsAt iov vs) P)
+    {i : Nat} {v : Ptr × BitVec 64} (hv : vs[i]? = some v) :
+    FTotalTriple P (loadDiscardBytes 8 8 (iovAt iov i)) (fun _ => P) :=
+  of_run fun m r rF hh hp hs => by
+    obtain ⟨u, m', r', hrun, -, -, hs'⟩ := (loadIovec h hv).2.runs hh hp hs
+    obtain ⟨b, blk, o, ha, -, -, rfl⟩ := Proto.load_ok hrun
+    exact ⟨(), _, r, loadDiscardBytes_read ha (noRace_of_singleThread hs.1.single _ _ _ _),
+      hh.readAt _ _ _ _ _, hp, hs'⟩
+
 theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : Within (vecsAt iov vs) P) :
     ∀ k i room, i + k = vs.length → vecBytes (vs.drop i) ≤ room →
       FTotalTriple P (Env.Linux.loadIovecs iov i room k) (fun r => ⟪r = liveVecs (vs.drop i)⟫ ⋆ P)
@@ -292,7 +302,8 @@ theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : Within (vecsA
     rw [liveVecs_cons]
     by_cases h0 : vs[i].2 = 0
     · rw [ite_eq_left (show vs[i].2.toNat = 0 by rw [h0]; rfl), ite_eq_left h0]
-      exact (ret (Q := fun r => ⟪r = _⟫ ⋆ P) _).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
+      exact (skipBase h hv).bind fun _ =>
+        (ret (Q := fun r => ⟪r = _⟫ ⋆ P) _).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
     · rw [ite_eq_right (show ¬ vs[i].2.toNat = 0 from fun e => h0 (BitVec.eq_of_toNat_eq e)),
         ite_eq_right h0]
       refine (loadIovec h hv).2.bind fun base => .lift fun e => ?_
@@ -540,7 +551,8 @@ theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : Within (vecsA
     rw [ite_eq_right (by omega)]
     refine bind_of (loadIovecs h k (i + 1) _ (by omega) (by simp only [vecBytes]; omega))
       (FTotalTriple.loadIovecs h k (i + 1) _ (by omega) (by simp only [vecBytes]; omega)).1
-      fun rest => .lift fun _ => ite (fun _ => ThreadLocal.pure _) fun _ => ?_
+      fun rest => .lift fun _ => ite (fun _ => bind_of (ThreadLocal.loadDiscardBytes
+        (hr (vecsAt_within hv).1)) (FTotalTriple.skipBase h hv).1 fun _ => ThreadLocal.pure _) fun _ => ?_
     exact bind_of (loadOwned (hr (vecsAt_within hv).1)) (FTotalTriple.loadIovec h hv).2.1
       fun _ => ThreadLocal.pure _
 
