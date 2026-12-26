@@ -322,7 +322,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return |
 | [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split |
 | [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
-| [p09-host-call-loops](#row-p09-host-call-loops) | No generator family covers a loop that fills a buffer by a call's result |
+| [p09-host-call-loops](#row-p09-host-call-loops) | No generator family covers a loop that fills a buffer by a call's result, nor a loop that repeats a host call only at an answer that the host's model never gives |
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
@@ -3308,7 +3308,7 @@ Historical note: DONE (claude/fsym-literal-items). The normal form of the projec
 Request: **`preassign` (the final match of `closeEntail`, Auto.lean) matches the ranked atoms with `unifyAtom`, which rejects `#v[a, b][0]` against `a`**; `matchArgs` accepts it, but runs in a second loop, after an atom of unknowns alone has taken the first state atom of its head. Reproducer, with `C : List Nat → Option Ptr → FAssn`, `P : Ptr → Option Ptr → FAssn` and `one a := inBounds 2 0 fun h => ∃ x ns, P a[0] x ⋆ C ns x`: `FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P a x) (pure ()) (fun _ => one #v[a, b] ⋆ C m y ⋆ P b y)` by `unfold one; fsym` fails: `C ?ns ?x` takes `C m y`, and then the state has no atom for `P #v[a, b][0] y`. As the precondition of a contract it closes with the state `P a x ⋆ C n x ⋆ P b y ⋆ C m y`, and in either order without `inBounds`.
 
 <a id="row-p09-host-call-loops"></a>
-### #p09-host-call-loops No generator family covers a loop that fills a buffer by a call's result
+### #p09-host-call-loops No generator family covers a loop that fills a buffer by a call's result, nor a loop that repeats a host call only at an answer that the host's model never gives
 
 Status: **closed**. Requester: E03 WP7 (branch claude/e03-io-instances, 2026-12-25).
 

@@ -6480,6 +6480,11 @@
           "category": "failure-cleanup"
         },
         {
+          "name": "slots-top-level-only",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "arg-index-ignored",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
