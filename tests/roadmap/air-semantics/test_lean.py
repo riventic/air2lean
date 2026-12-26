@@ -686,7 +686,7 @@ def check_union_values(binary, tmp):
 # The functions of tests/roadmap/array-values without a certificate, and why: a word of the reason.
 ARRAY_EXCLUDED = {
     'diagonal': 'local', 'sides': 'slice', 'trusting': 'does not check',
-    'tailZ': 'sentinelMismatch', 'upTo': 'sentinelMismatch', 'redAll': 'a constant that is no number',
+    'redAll': 'a constant that is no number',
     'trustingCopy': 'without a safety check',
 }
 # Zig 0.17 extends the padding of an integer in memory: the item's dictionary is not the registered one.
@@ -696,7 +696,7 @@ ARRAY_PARTS = [
     ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
     ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll'],
-    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'total', 'window'],
+    ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'tailZ', 'total', 'upTo', 'window'],
 ]
 # Mutants of the generated module of those functions: name -> (function, text, mutated text).
 ARRAY_MUTANTS = {
