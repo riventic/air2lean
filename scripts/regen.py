@@ -220,6 +220,12 @@ def step_aircert(check):
         run(command + ['--write'])
 
 
+def step_semantics_census(check):
+    """The census against its upper bounds; `write` updates them and refuses a rise."""
+    jobs = par.workers(jobs=generation_workers(), mem_mib=1024)
+    run([PY, '-B', 'tests/roadmap/air-semantics/census.py', 'check' if check else 'update', '--jobs', str(jobs)])
+
+
 def step_op_table(check):
     fresh = run([ROOT / '.lake/build/bin/air2lean', '--print-op-table'], quiet=True, stdout=subprocess.PIPE).stdout
     target = 'coverage/op-table/op-table.json'
@@ -462,13 +468,15 @@ STEPS = [
     ('op-table', 'pr', ['coverage/op-table/op-table.json'], step_op_table),
     ('aircert', 'pr', ['Proofs/<Ex>/AirCert.lean (AIR semantics certificates)'],
      step_aircert),
+    ('semantics-census', 'pr', ['tests/roadmap/air-semantics/census.json (refuses a rise)'],
+     step_semantics_census),
     ('coverage', 'tree', ['coverage/<version>.json'], step_coverage),
     ('pins', 'pr', ['tests/roadmap/packed-fields/compiler-provenance.json'], step_pins),
     ('premises', 'tree', ['docs/premise-index.md'],
      simple([PY, '-B', 'scripts/premises.py', 'check'], [PY, '-B', 'scripts/premises.py', 'write'])),
     ('register', 'pr', ['ROADMAP.md and remaining-acceptance.md (marked regions)'],
      simple([PY, 'scripts/register.py', 'check'], [PY, 'scripts/register.py', 'generate'])),
-    ('engine-ledger', 'pr', ['docs/engine-ledger.md', 'ROADMAP.md (the engine-ledger row count)'],
+    ('engine-ledger', 'pr', ['docs/engine-ledger.md', 'ROADMAP.md (the engine-ledger row count and open rows)'],
      simple([PY, '-B', 'scripts/engine-ledger.py', 'check'], [PY, '-B', 'scripts/engine-ledger.py', 'generate'])),
     ('target-matrix', 'pr', ['docs/target-matrix.md (marked tables)'],
      simple([PY, '-B', 'scripts/target-matrix.py', 'check', '--page-only'], [PY, '-B', 'scripts/target-matrix.py', 'render'])),
@@ -1431,7 +1439,7 @@ def main(argv=None):
                 code = code or 1
         return code
     selected = [s for s in STEPS if (not only or s[0] in only) and not (a.pr and s[1] == 'tree')]
-    if any(s[0] in ('gen', 'op-table', 'inventory') for s in selected) and 'translator' not in [s[0] for s in selected]:
+    if any(s[0] in ('gen', 'op-table', 'semantics-census', 'inventory') for s in selected) and 'translator' not in [s[0] for s in selected]:
         selected.insert(0, STEPS[0])
     written = set()  # Files a step changed: only these are ever committed (never the user's edits).
     failures, timings, code = [], [], 1

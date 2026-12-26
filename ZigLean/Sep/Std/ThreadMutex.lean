@@ -258,6 +258,7 @@ theorem tryLock_wp {f : LPh} (hf : f = .spin ∨ f = .out) (hP : L.Fits K P U ok
       ((r = true ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') ∨
        (r = false ∧ P.inv (upd G' t (L.set g f rnil)) m'))) G m d := by
   subst hp
+  have : L.HasWord := ⟨by rw [hc]; decide⟩
   obtain h | h := C.tryLock_eq <;> rw [h]
   · rw [tryOrOf]
     fsym [wp_orLock hf hP hc, L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
@@ -322,6 +323,7 @@ theorem lockSlow_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c
     P.WP t (C.lockSlow p) (fun _ G' m' d' => d' < d ∧
       m'.current = t ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   subst hp
+  have : L.HasWord := ⟨by rw [hc]; decide⟩
   rw [C.lockSlow_eq, slowOf]
   fsym [wp_loadLock hP (by rw [hc]; decide) (g := L.set g .spin rnil),
     C.wait_wp hP hcost hc t g hok hpre,
@@ -388,6 +390,7 @@ theorem unlock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) {p : Ptr} (hp :
       P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
   subst hp
   have hS : states.c = L.c := hc.symm
+  have := states.hasWord hS
   obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
   have hrun := hiL.w.ownerCheck (t := t)
     (by show L.ph (upd G t g t) = _; rw [upd_self]; exact hg) hcur
@@ -469,6 +472,7 @@ theorem unfair_body {σ : Type} (hP : L.Fits K P U ok) (hcost : P.cost = none) (
         (d' < d ∨ d' = d ∧ (fun _ => 0) r.2 < (fun (_ : σ) => 0) s)
       else unfairPost P L t g D r G' m' d') G m d := by
   unfold osUnfairLockTry
+  have : L.HasWord := ⟨by omega⟩
   fsym [wp_unfairTry hP hc1, wp_recursionCheck hP, wp_unfairWait hP hc1, L.ph_set, L.set_set,
     hP.ok_set, unfairInv, unfairPost]
 
@@ -490,6 +494,7 @@ theorem wp_osUnfairUnlock (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc1 : 
     {G : ThreadId → γ} {m : Mem} {d : Nat} (hi : P.inv (upd G t g) m) (hcur : m.current = t) :
     P.WP t (Os.Darwin.os_unfair_lock_unlock L.ptr) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d := by
+  have : L.HasWord := ⟨by rw [hc1]; decide⟩
   obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
   have hrun := hiL.w.ownerCheck (t := t)
     (by show L.ph (upd G t g t) = _; rw [upd_self]; exact hg) hcur

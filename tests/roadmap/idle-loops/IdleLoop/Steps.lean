@@ -145,9 +145,11 @@ theorem mjoin (o : Nat → Nat) {f : Nat} {s : Sched.State Tgt Unit}
     ∃ M, (Sched.go ⟨.any, .available⟩ dispatch o (f + 1) s).1 = some (.ok ((), M)) := by
   obtain ⟨d, dw, hm, hk, hi, -, -, -⟩ := hA
   rw [go_main o hne hsel hm]
-  obtain ⟨M, htt⟩ := tt_join o f d ((s.choose o s.ready.size).2) hi
+  obtain ⟨M, htt, hk'⟩ := tt_join o f d ((s.choose o s.ready.size).2) hi
+  have hd : M.detachedRuns M.mem = false := by
+    simp [Sched.State.detachedRuns, hk', Sched.State.choose, hk, workerTS]
   rw [htt]
-  exact ⟨_, rfl⟩
+  exact ⟨M.mem, by simp [Sched.mainEnds, hd]⟩
 
 /-- **One turn**, for every oracle. -/
 theorem turn (o : Nat → Nat) {f : Nat} {mp : MainAt} {wp : WorkerAt} {s : Sched.State Tgt Unit}

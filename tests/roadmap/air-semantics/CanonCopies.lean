@@ -85,7 +85,7 @@ theorem not_ub {x y : Zig.MemM Value} {m : Zig.Mem} {v : Value} {w : Except Zig.
 
 attribute [local air_sem] outcome execFunc fn types layouts ptrLayout Env.hold Copies.fwdFunc Copies.sel
   Copies.keepsAlloc Copies.fwdBody Copies.fwdInst Copies.fwdCases Copies.okBody Copies.okInst
-  Copies.okCases Copies.step Copies.ren Copies.use Copies.fresh Copies.Role.src Copies.lookup_cons
+  Copies.okCases Copies.step Copies.proj Copies.ren Copies.use Copies.fresh Copies.Role.src Copies.lookup_cons
   List.lookup_nil Renumber.renFlat Renumber.renVal Renumber.topVals
 
 /-- One live block of the byte 7 at 8192. The placement puts block 1 high and block 2 low. -/

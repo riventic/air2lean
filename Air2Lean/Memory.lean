@@ -25,7 +25,8 @@ Shared by `Check.lean` and `Emit.lean` (`docs/generated-code.md` §Memory):
   undefined parts, memory has undefined bytes.
 * A store of a wholly `undefined` value to a place that a read can observe (`deadUndefStores`)
   makes its `alloc` a **byte local** (`byteLocals`, a `Zig.Bytes T` field of `Locals`) if
-  `byteLocalOk`, else it escapes.
+  `byteLocalOk`, else it escapes. So does a store of a value with undefined parts
+  (`RawValues.locals`).
 * A function is **pure** if no parameter and not the return type contains a pointer (a top-level
   `[]const T` parameter with a pointer-free `T` is allowed), no `alloc` escapes, it has no
   pointer constant, no pointer value (`Func.ptrValueAt`: an instruction of pointer or optional
@@ -515,13 +516,14 @@ def deadUndefStores (f : Func) : Array InstId :=
       | _ => acc
 
 /-- The `alloc`s that receive a store of a wholly `undefined` value that a read can observe
-(not `deadUndefStores`), through any of their places. -/
+(not `deadUndefStores`), or of a value with undefined parts (`RawValues.locals`), through any of
+their places. -/
 def undefAllocs (f : Func) : Array InstId :=
   let insts := f.allInsts
-  if !insts.any (·.op.isUndefStore) then #[] else
+  if !insts.any (·.op.isUndefStore) then f.raw.locals else
   let roots := placeRoots insts
   let dead := deadUndefStores f
-  insts.foldl (init := #[]) fun acc i => match i.op with
+  insts.foldl (init := f.raw.locals) fun acc i => match i.op with
     | .store (.inst p) (.undef _) =>
       if dead.contains i.id then acc else
       match roots.find? (·.1 == p) with

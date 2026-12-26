@@ -27,6 +27,8 @@ def Instr.effect : Instr → State Reg → List (Write Reg)
     | .w64 => [⟨.w64, rax, BitVec.ofNat _ (nd.1 / nd.2)⟩, ⟨.w64, rdx, BitVec.ofNat _ (nd.1 % nd.2)⟩]
     -- No such instruction (`Instr.encodable`).
     | .w128 => [⟨.w128, rax, BitVec.ofNat _ (nd.1 / nd.2)⟩, ⟨.w128, rdx, BitVec.ofNat _ (nd.1 % nd.2)⟩]
+  | .vec op _ src2 src1 dst, s =>
+    [⟨.w128, dst, op.eval (s.get .w128 src2) (s.get .w128 src1) (s.get .w128 xmm0)⟩]
 
 theorem Instr.step_eq_effect (i : Instr) (s : State Reg) :
     i.step s = (i.effect s).foldl State.write s := by
@@ -36,6 +38,7 @@ theorem Instr.step_eq_effect (i : Instr) (s : State Reg) :
   | cnt op w src dst => rfl
   | xchg w a b => rfl
   | div w src => cases w <;> rfl
+  | vec op vex src2 src1 dst => rfl
 
 theorem Instr.effect_writes (i : Instr) (s : State Reg) :
     (i.effect s).map (fun e => (e.l, e.w)) = i.writes := by
@@ -45,6 +48,7 @@ theorem Instr.effect_writes (i : Instr) (s : State Reg) :
   | cnt op w src dst => rfl
   | xchg w a b => rfl
   | div w src => cases w <;> rfl
+  | vec op vex src2 src1 dst => rfl
 
 def Src.place (f : Loc Reg → Loc Reg) : Src → Src
   | .loc l => .loc (f l)
@@ -57,6 +61,7 @@ def Instr.place (f : Loc Reg → Loc Reg) : Instr → Instr
   | .cnt op w src dst => .cnt op w (f src) (f dst)
   | .xchg w a b => .xchg w (f a) (f b)
   | .div w src => .div w (f src)
+  | .vec op vex src2 src1 dst => .vec op vex (f src2) (f src1) (f dst)
 
 def Src.locs : Src → List (Loc Reg)
   | .loc l => [l]
@@ -69,6 +74,7 @@ def Instr.locs : Instr → List (Loc Reg)
   | .cnt _ _ src dst => [src, dst]
   | .xchg _ a b => [a, b]
   | .div _ src => [src]
+  | .vec _ _ src2 src1 dst => [src2, src1, dst]
 
 theorem divOperands_place {f : Loc Reg → Loc Reg} (hf : ∀ r, f (.reg r) = .reg r)
     {s p : State Reg} {w : Width} {src : Loc Reg}
@@ -110,6 +116,12 @@ theorem Instr.effect_place {f : Loc Reg → Loc Reg} (hf : ∀ r, f (.reg r) = .
   | div w src =>
     have hd := divOperands_place hf h
     cases w <;> simp [Instr.place, Instr.effect, Write.place, hd, rax, rdx, hf]
+  | vec op vex src2 src1 dst =>
+    have h2 := h (src2, .w128) (by simp [Instr.reads])
+    have h1 := h (src1, .w128) (by simp [Instr.reads])
+    have h0 : op = .sha256rnds2 → p.get .w128 xmm0 = s.get .w128 xmm0 := fun hop => by
+      simpa [xmm0, hf] using h (xmm0, .w128) (by simp [Instr.reads, hop])
+    cases op <;> simp_all [Instr.place, Instr.effect, Write.place, VecOp.eval]
 
 /-- The placed instruction faults exactly when the model's does. -/
 theorem Instr.fault_place {f : Loc Reg → Loc Reg} (hf : ∀ r, f (.reg r) = .reg r) {i : Instr}
@@ -125,6 +137,7 @@ theorem Instr.fault_place {f : Loc Reg → Loc Reg} (hf : ∀ r, f (.reg r) = .r
   | div w src =>
     have hd := divOperands_place hf h
     simp [Instr.place, Instr.fault, hd]
+  | vec op vex src2 src1 dst => rfl
 
 theorem Instr.locs_place (f : Loc Reg → Loc Reg) (i : Instr) :
     (i.place f).locs = i.locs.map f := by
@@ -134,6 +147,7 @@ theorem Instr.locs_place (f : Loc Reg → Loc Reg) (i : Instr) :
   | cnt op w src dst => rfl
   | xchg w a b => rfl
   | div w src => rfl
+  | vec op vex src2 src1 dst => rfl
 
 /-- Every operand that the instruction names is one that the check sees: a read or a write. -/
 theorem Instr.mem_locs {i : Instr} {l : Loc Reg} (h : l ∈ i.locs) :
@@ -170,6 +184,12 @@ theorem Instr.mem_locs {i : Instr} {l : Loc Reg} (h : l ∈ i.locs) :
     · exact .inl ⟨.w32, by simp [Instr.reads]⟩
     · exact .inl ⟨.w64, by simp [Instr.reads]⟩
     · exact .inl ⟨.w128, by simp [Instr.reads]⟩
+  | vec op vex src2 src1 dst =>
+    simp [Instr.locs] at h
+    rcases h with rfl | rfl | rfl
+    · exact .inl ⟨.w128, by simp [Instr.reads]⟩
+    · exact .inl ⟨.w128, by simp [Instr.reads]⟩
+    · exact .inr ⟨.w128, by simp [Instr.writes]⟩
 
 instance : PlacedInstrSet Instr Reg where
   effect := Instr.effect

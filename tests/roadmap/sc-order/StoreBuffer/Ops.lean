@@ -307,7 +307,7 @@ theorem wp_join {b : BitVec 32} (hr : Slot 12 b r)
       allConsumed m' → Q ((), s) G₁ m' k) :
     (proto wOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
   refine isP.join_wp (.waits b) (.joined b)
-    (by rintro (h | ⟨_, h⟩) <;> cases h) (by rintro (h | ⟨_, h⟩) <;> cases h) (by decide) (by decide)
+    (by rintro (h | ⟨_, h⟩) <;> cases h) (by decide) (by decide)
     (fun _ _ => by show (0 : Nat) < 1; decide) ⟨b, rfl⟩ hi hcur
     (fun Y V T hR h0 => (hR.1.of_run (h0 ▸ .inr (.inr ⟨_, rfl⟩))).2.2.2.1)
     (fun Y V T hR h0 => R_call h0 hR) (fun Y V T hR h0 => (hR.1.of_waits h0).2.2.2)

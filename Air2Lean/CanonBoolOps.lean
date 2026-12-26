@@ -67,7 +67,7 @@ theorem evalMem_boolTy {f : Func} {t : TyId} (h : boolTy f t = true) (env : Env)
       | some u => rw [hc] at h; cases u <;> first | rfl | cases h
     have hl : tyOf f c = .bool := by simp only [tyOf, hc, Option.getD_some]
     simp only [evalMem, evalLanes, laneOf?, vecTy?, hT, vecLane, hc, evalPure, hl, List.mapM_cons,
-      Bool.or_true, ↓reduceIte, and_self]
+      Bool.or_true, Bool.true_or, ↓reduceIte, and_self]
   · cases h
 
 section Run

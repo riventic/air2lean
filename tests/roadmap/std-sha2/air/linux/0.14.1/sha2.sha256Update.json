@@ -42,7 +42,7 @@
  "src": {
   "file": "sha2.zig",
   "module": "sha2",
-  "decl_line": 6
+  "decl_line": 7
  },
  "params": [
   0,

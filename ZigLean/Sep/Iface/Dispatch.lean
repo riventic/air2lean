@@ -292,11 +292,12 @@ theorem FTriple.of_contract {Args R : Type} {c : External.Contract Args R}
   · rintro ⟨hq, hfr, hacc, -⟩; exact hpost m r rF v m' hh hp hs hq hfr hacc
 
 /-- **The run of a model call's access record** (`External.claim`) in a single-threaded memory:
-the memory unchanged or the read recorded (`Mem.readAt`). A write claim of a `const` global throws
-`.illegal` (`recordAccessIn`), so `hk` rules that out: the claimed block is no `const` global, or
-the claim is a read. -/
+the memory unchanged or the read recorded (`Mem.readAt`). A claim of a block that the thread may not
+access (`Block.Open`) and a write claim of a `const` global (`recordAccessIn`) throw `.illegal`, so
+`ho` and `hk` rule them out. -/
 theorem _root_.Zig.External.claim_run {β : Type} [External.Region β] (x : β) (k : AccessKind)
-    {m : Mem} (hs : m.SingleThread) (hk : ∀ b blk, External.Region.block x = some b →
+    {m : Mem} (hs : m.SingleThread) (ho : ∀ b blk, External.Region.block x = some b →
+      m.blocks[b]? = some blk → blk.Open m.current) (hk : ∀ b blk, External.Region.block x = some b →
       m.blocks[b]? = some blk → blk.kind = .constGlobal → k.isWrite = false) :
     ∃ m', External.claim x k m = pure ((), m') ∧
       (m' = m ∨ ∃ b blk, m' = m.readAt blk b 0 blk.bytes.size k) := by
@@ -306,19 +307,24 @@ theorem _root_.Zig.External.claim_run {β : Type} [External.Region β] (x : β) 
   · rename_i b hb
     split
     · rename_i blk hblk
+      rw [if_pos (ho b blk hb hblk)]
       exact ⟨_, recordAccessIn_run (hk b blk hb hblk) (noRace_of_singleThread hs _ _ _ _),
         .inr ⟨b, blk, rfl⟩⟩
     · exact ⟨m, rfl, .inl rfl⟩
 
 /-- **The access record of a model call** (`External.claim`) keeps every resource, when `P` rules
-out a write claim of a `const` global (`External.claim_run`). -/
+out a claim of a block that the thread may not access and a write claim of a `const` global
+(`External.claim_run`). -/
 theorem FTriple.claim {β : Type} [External.Region β] (x : β) (k : AccessKind) (P : FAssn)
+    (ho : ∀ m r rF b blk, Holds m r rF → P r → m.FSeq → External.Region.block x = some b →
+      m.blocks[b]? = some blk → blk.Open m.current)
     (hk : ∀ m r rF b blk, Holds m r rF → P r → m.FSeq → External.Region.block x = some b →
       m.blocks[b]? = some blk → blk.kind = .constGlobal → k.isWrite = false) :
     FTriple P (External.claim x k) (fun _ => P) := by
   refine FTriple.of_run fun m r rF hh hp hs => ?_
   show ∃ v m' r', External.claim x k m = pure (v, m') ∧ _
-  obtain ⟨m', hrun, hm'⟩ := External.claim_run x k hs.1.single (hk m r rF · · hh hp hs)
+  obtain ⟨m', hrun, hm'⟩ := External.claim_run x k hs.1.single (ho m r rF · · hh hp hs)
+    (hk m r rF · · hh hp hs)
   rcases hm' with rfl | ⟨b, blk, rfl⟩
   · exact ⟨(), _, r, hrun, hh, hp, hs⟩
   · exact ⟨(), _, r, hrun, hh.readAt _ _ _ _ _, hp, hs.readAt _ _ _ _ _⟩

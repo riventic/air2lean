@@ -136,8 +136,9 @@ theorem Counts.stopOk_wait (hC : L.Counts P B) (hP : L.Fits K P U ok) (hc1 : L.c
     P.StopOk cr t (.wait L.ptr (BitVec.ofNat 32 L.c) false) g 0 := by
   refine ⟨fun hf => (nomatch hg.symm.trans (hP.fin _ hf)), fun G m hG _ _ hd =>
     not_acts_of_wait (g := G t) (by rw [hG]; exact hg) ((hC.due_iff hP.fin _ _).mp hd),
-    fun G m m' _ hi hi' hs _ => ?_⟩
+    fun G m m' hG hi hi' hs _ => ?_⟩
   obtain ⟨rX, hiL, -⟩ := (hP.inv _ _).mp hi
+  have := hiL.w.hasWord (u := t) (by show (L.ph (G t)).busy = _; rw [hG, hg]; rfl)
   obtain ⟨rX', hiL', -⟩ := (hP.inv _ _).mp hi'
   obtain ⟨u, hu⟩ := hiL.w.held_of_sleep hc1 hs
   exact ⟨u, (hiL'.ht (t := u) (LPh.ne_gone_of_held hu)).1, (hC.due_iff hP.fin _ _).mpr (.inl hu)⟩

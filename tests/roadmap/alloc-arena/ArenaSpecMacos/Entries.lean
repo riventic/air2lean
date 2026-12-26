@@ -4,9 +4,9 @@ import AllocArena.Code
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpecMacos`: the walks of `free`, `resize` and `remap`
+# `ArenaSpecMacos`: the creation and the walks of `free`, `resize` and `remap`
 
-`ArenaSpec/Entries.lean`'s walks over the aarch64-macos translation (generated blocks,
+`ArenaSpec/Entries.lean` over the aarch64-macos translation (generated blocks,
 `scripts/gen-integrity.py write-instances`), in their own module so that they build in parallel
 with `reset`'s walks.
 -/

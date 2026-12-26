@@ -10,33 +10,27 @@ Five Canon rewrites drop instructions from a body: the dead-code passes
 and `dropTrueChecks`, each with the debug instructions that name a dropped one. This module
 states once what such a rewrite does to `Sem.execFunc`, for every function, every set `D` of
 dropped instruction IDs, every set `F` of instructions that go with a value (`Fold`), every
-argument list, the full memory and every call oracle, in three relations (`Rel`):
+argument list, the full memory and every call oracle:
 
 * `execFunc_dropDebug`: dropping debug instructions (`line`, `dbg`) is an **equality**;
-* `execFunc_drop_le`: dropping, besides those, instructions that have no behaviour in `Sem`
-  (`stuckIn`: Sema's address-0 placeholder of a comptime-resolved local and the pointer
-  projections of a dropped instruction) is a **refinement**: wherever the function before the
-  drop has a behaviour, the function after it has the same one (`⊑`, `Zig.Result`'s order,
-  whose bottom is `Sem.stuck`);
 * `execFunc_drop_ub`: folding, besides those, an item pointer and the `load` directly after it
-  into one item read (`Raw.itemReads`), and dropping a pointer formation that nothing reads
-  (`Raw.dropDeadRuntimeLanePtrs`), is a **refinement that admits illegal behaviour before**
-  (`≼`, `SemUb`): the function before is stuck, illegal, or has the outcome of the function
+  into one item read (`Raw.itemReads`), and dropping a pointer that nothing reads
+  (`Raw.dropDeadRuntimeLanePtrs`; Sema's placeholder of a comptime-resolved local and the pointers
+  formed from it, `Raw.dropDeadAllocPlaceholders`), is a **refinement that admits illegal behaviour
+  before** (`≼`, `SemUb`): the function before is stuck, illegal, or has the outcome of the function
   after.
 
-The second is not an equality, and cannot be one: `Sem` gives the placeholder no meaning, so
-the function before the drop is stuck where it reaches one, and the function after is not. The
-third is not the second: the function before forms the pointer (the index check of an item
+The second is no refinement in `⊑`: the function before forms the pointer (the index check of an item
 pointer, then `Zig.ptrProject`, illegal for a base outside its block) and the function after
 does not (`tests/roadmap/air-semantics/CanonDrop.lean` has the boundaries).
 
-The per-function obligation is the decidable `okBody`: every dropped instruction is debug
-information (or, for the refinements, `stuckIn`); every kept `alloc` is a register local after
+The per-function obligation is the decidable `okBody`: every instruction dropped without a value is
+debug information; every kept `alloc` is a register local after
 the rewrite exactly when it was one before (`Sem.regAlloc` reads the whole body, so a dropped
 use can change it); every folded pair meets the side conditions of its step
 (`Sem.itemRead_ptr_ub`, `Sem.itemRead_slice_ub`: static facts of the function's types,
-`foldOk`); and an instruction that goes alone is a pointer formation (`Sem.formation`, a silent
-step: `Sem.evalMem_silent`), of any result type. Nothing after either names the pointer that
+`foldOk`); and an instruction that goes alone makes a pointer (`Sem.makesPtr`, a silent
+step: `Sem.evalMem_makesPtr`), of any result type. Nothing after either names the pointer that
 goes (`Sem.freeBody`).
 `CanonCertificate.dropBound` evaluates it.
 
@@ -161,28 +155,12 @@ end Rewrite
 The relation of a rewrite to the function before it is a parameter (`Sem.Rel`, `Sem.Rl`: `=`,
 `⊑` or `≼`, `SemUb`). -/
 
-/-- An instruction that is stuck in every environment that binds no ID of `D`:
-
-* a `bitcast` of an integer constant to a type that is no integer, `bool`, enum or float, and no
-  packed-struct cast (`packedCast?`) or cast to an error (`errCast?`) (Sema's
-  placeholder for a comptime-resolved local, `Raw.dropDeadAllocPlaceholders`: an integer is no
-  pointer operand);
-* a pointer `bitcast`, field pointer, item pointer, pointer arithmetic or pointer to a slice's
-  field of an instruction in `D` (its operand has no value). -/
-def stuckIn (D : InstId → Bool) (f : Func) (ty : TyId) : Op → Bool
-  | .bitcast _ (.int t _) =>
-    (intTy? f ty).isNone && (enumTag? f ty).isNone && (floatTy? f ty).isNone && (packedCast? f t ty).isNone &&
-      (errCast? f t ty).isNone && !isBool f ty
-  | .bitcast _ (.inst p) | .fieldPtr (.inst p) _ | .elemPtr (.inst p) _
-  | .ptrAdd _ (.inst p) _ | .sliceFieldPtr _ (.inst p) => D p
-  | _ => false
-
 /-- The obligation of an instruction that goes alone, with the body `post` after it in the
-rewritten function: admitted only for `≼`; it is a pointer formation (`Sem.formation`: its only
-behaviour is illegal behaviour, `Sem.evalMem_silent`); it has its static type in `T`; and
+rewritten function: admitted only for `≼`; it makes a pointer (`Sem.makesPtr`: its only
+behaviour is illegal behaviour, `Sem.evalMem_makesPtr`); it has its static type in `T`; and
 nothing after it names it. -/
-def aloneOk (r : Rel) (T : InstId → Option TyId) (i : Inst) (post : List Inst) : Bool :=
-  r == .ub && formation i.op && T i.id == some i.ty && freeBody i.id post
+def aloneOk (r : Rel) (T : InstId → Option TyId) (f : Func) (i : Inst) (post : List Inst) : Bool :=
+  r == .ub && makesPtr f i.ty i.op && T i.id == some i.ty && freeBody i.id post
 
 /-- The side conditions of folding an item pointer of type `tx` over the base `p` and the `load`
 of type `tu` after it (`Sem.itemRead_ptr_ub`, `Sem.itemRead_slice_ub`), by the static type of
@@ -215,7 +193,7 @@ variable (r : Rel) (D : InstId → Bool) (F : InstId → Option Fold) (T : InstI
 mutual
 
 /-- The obligation of a rewrite from `f` to `f'`, on a body of `f`: every dropped instruction is
-debug information or, unless `r` is the equality, has no behaviour (`stuckIn`); every kept
+debug information; every kept
 `alloc` is a register local of `f'` exactly when it is one of `f`; a folded pair is admitted
 only for `≼`, meets `pairOk`, and nothing after it in the rewritten body names its pointer; an
 instruction that goes alone meets `aloneOk`; and for `≼` every kept instruction has its static
@@ -224,7 +202,7 @@ def okBody : List Inst → Bool
   | [] => true
   | [i] =>
     match fused D F i with
-    | some .alone => aloneOk r T i []
+    | some .alone => aloneOk r T f i []
     | some (.pair _) => false
     | none => okInst i
   | i :: j :: rest =>
@@ -232,18 +210,18 @@ def okBody : List Inst → Bool
     | some (.pair slice) =>
       r == .ub && !D j.id && pairOk T f i j slice && freeBody i.id (dropBody D F rest) &&
         okBody rest
-    | some .alone => aloneOk r T i (dropBody D F (j :: rest)) && okBody (j :: rest)
+    | some .alone => aloneOk r T f i (dropBody D F (j :: rest)) && okBody (j :: rest)
     | none => okInst i && okBody (j :: rest)
 termination_by l => (sizeOf l, 0)
 
 def okInst (i : Inst) : Bool :=
-  if D i.id then isDebug i.op || (r != .eq && stuckIn D f i.ty i.op)
+  if D i.id then isDebug i.op
   else (r != .ub || T i.id == some i.ty) && match _h : i.op with
     | .alloc => regAlloc f' i.id i.ty == regAlloc f i.id i.ty &&
         copyAlloc f' i.id i.ty == copyAlloc f i.id i.ty
     | .block b | .loop b | .«try» _ b | .tryPtr _ b => okBody b.toList
     | .condBr _ t e => okBody t.toList && okBody e.toList
-    | .switchBr _ cs e => okCases cs.toList && okBody e.toList
+    | .switchBr _ cs e | .loopSwitchBr _ cs e => okCases cs.toList && okBody e.toList
     | _ => true
 termination_by (sizeOf i, 1)
 decreasing_by
@@ -274,17 +252,7 @@ def dropOk (r : Rel) (D : InstId → Bool) (F : InstId → Option Fold) (T : Ins
     (f : Func) : Bool :=
   okBody r D F T f (dropFunc D F f) f.body.toList && slotsOf (dropFunc D F f) == slotsOf f
 
-/-! ## Stuck instructions -/
-
-/-- The environment binds no ID of `D`. -/
-def EnvD (D : InstId → Bool) (env : Env) : Prop := ∀ d, D d = true → env d = none
-
-theorem EnvD.set {D : InstId → Bool} {env : Env} (h : EnvD D env) {id : InstId} (hid : D id = false)
-    (t : TyId) (v : Value) : EnvD D (env.set id t v) := by
-  intro d hd
-  have hne : d ≠ id := fun e => by rw [e, hid] at hd; cases hd
-  simp only [Env.set, hne, ↓reduceIte]
-  exact h d hd
+/-! ## The static types -/
 
 /-- The environment binds an instruction only at its static type. -/
 def EnvT (T : InstId → Option TyId) (env : Env) : Prop := ∀ id t v, env id = some (t, v) → T id = some t
@@ -327,27 +295,15 @@ theorem valTy_of_env {T : InstId → Option TyId} {env : Env} (hT : EnvT T env) 
          subst h
          exact hT _ _ _ he)
 
-/-- The simulation's invariant: no dropped ID is bound, and for `≼` every binding has its static
-type. -/
-structure Inv (r : Rel) (D : InstId → Bool) (T : InstId → Option TyId) (env : Env) : Prop where
-  envD : EnvD D env
-  envT : r = .ub → EnvT T env
+/-- The simulation's invariant: for `≼` every binding has its static type. -/
+def Inv (r : Rel) (T : InstId → Option TyId) (env : Env) : Prop := r = .ub → EnvT T env
 
-theorem Inv.set {r : Rel} {D : InstId → Bool} {T : InstId → Option TyId} {env : Env}
-    (h : Inv r D T env) {id : InstId} {t : TyId} (hD : D id = false)
-    (hT : (r != .ub || T id == some t) = true) (v : Value) : Inv r D T (env.set id t v) := by
-  refine ⟨h.envD.set hD t v, fun hr => (h.envT hr).set ?_ v⟩
-  subst hr
-  simpa only [bne_self_eq_false, Bool.false_or, beq_iff_eq] using hT
+theorem Inv.set {r : Rel} {T : InstId → Option TyId} {env : Env} (h : Inv r T env) {id : InstId} {t : TyId}
+    (hT : (r != .ub || T id == some t) = true) (v : Value) : Inv r T (env.set id t v) := fun hr =>
+  (h hr).set (by subst hr; simpa only [bne_self_eq_false, Bool.false_or, beq_iff_eq] using hT) v
 
-theorem Inv.hold {r : Rel} {D : InstId → Bool} {T : InstId → Option TyId} {env : Env}
-    (h : Inv r D T env) (p : Val) (held : Option Value) : Inv r D T (env.hold p held) := by
-  refine ⟨fun d hd => ?_, fun hr => (h.envT hr).hold p held⟩
-  have hn := h.envD d hd
-  cases held <;> cases p <;> simp only [Env.hold] <;> try exact hn
-  split
-  · subst_vars; rw [hn]; rfl
-  · exact hn
+theorem Inv.hold {r : Rel} {T : InstId → Option TyId} {env : Env} (h : Inv r T env) (p : Val)
+    (held : Option Value) : Inv r T (env.hold p held) := fun hr => (h hr).hold p held
 
 /-- A step that never panics, followed by a stuck one, is stuck. -/
 theorem bind_lift_stuck {α β : Type} {x : Result α}
@@ -386,19 +342,6 @@ theorem ptrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
         obtain ⟨size, k, c, ht⟩ := ptrTy_ptr hp
         simp_all
 
-/-- An integer constant is no slice whose alignment a cast checks. -/
-theorem operand_int_of_sliceCast {f : Func} {t ty : TyId} {b : Nat} (h : sliceCast? f t ty = some b)
-    (env : Env) (n : Int) : operand f env (.int t n) = stuck := by
-  simp only [operand, constVal, tyOf]
-  cases ht : f.types[t]? with
-  | none => simp [packedConst, packedVal?, packedStruct?, packedUnion?, ht]
-  | some u =>
-    cases u
-    case ptr => simp [packedConst, packedVal?, packedStruct?, packedUnion?, ht]
-    case optional => simp [packedConst, packedVal?, packedStruct?, packedUnion?, ht]
-    all_goals
-      simp [sliceCast?, castOf?, Func.plainPtr, plainPtrOf, Func.plainSlice, ht] at h
-
 theorem optPtrOperand_int (f : Func) (env : Env) (t : TyId) (n : Int) :
     optPtrOperand f env (.int t n) = stuck := by
   simp only [optPtrOperand, operandTy, Val.constTy?, ptrOperand_int]
@@ -421,113 +364,15 @@ theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none
     ptrOperand f env (.inst p) = stuck := by
   simp only [ptrOperand, operandTy, h, Option.map_none]
 
-theorem fieldBaseOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
-    fieldBaseOperand f env (.inst p) = stuck := by
-  simp only [fieldBaseOperand, operandTy, h, Option.map_none]
-
-theorem operand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
-    operand f env (.inst p) = stuck := by
-  simp only [operand, h]
-
-/-- A cast of an operand that is no pointer is stuck. -/
-theorem castPtr_stuck {f : Func} {env : Env} {a : Val} (h : ptrOperand f env a = stuck)
-    (hr : ∀ t v, operand f env a ≠ pure (.ref t v)) (he : ∀ e, operand f env a ≠ throw e) (b : Nat) :
-    castPtr f env a b = StateT.lift stuck := by
-  unfold castPtr
-  rcases result_split (operand f env a) with hx | ⟨e, hx⟩ | ⟨w, hx⟩
-  · rw [hx]; rfl
-  · exact absurd hx (he e)
-  · cases w
-    case ref t v => exact absurd hx (hr t v)
-    all_goals rw [hx, h]; rfl
-
-/-- An integer constant is no pointer to cast. -/
-theorem castPtr_int (f : Func) (env : Env) (t : TyId) (n : Int) (b : Nat) :
-    castPtr f env (.int t n) b = StateT.lift stuck := by
-  have hv : OkR (·.noCell = true) (operand f env (.int t n)) := by
-    intro w hw
-    simp only [operand, constVal] at hw
-    repeat' split at hw
-    all_goals first
-      | (cases hw; rfl)
-      | exact noCell_partWise.packedConst_ok _ _ _ _ hw
-      | cases hw
-  refine castPtr_stuck (ptrOperand_int f env t n) (fun t v h => ?_) (fun e h => ?_) b
-  · have h' := hv _ (congrArg ExceptT.run h)
-    cases h'
-  · rcases operand_run f env (.int t n) with h' | ⟨a, h'⟩ <;> rw [h] at h' <;> cases h'
-
-theorem castPtr_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) (b : Nat) :
-    castPtr f env (.inst p) b = StateT.lift stuck := by
-  unfold castPtr
-  rw [operand_unbound f h]
-  rfl
-
 /-- An item pointer over a base that the environment does not type is stuck. -/
 theorem elemPtr_untyped (f : Func) {env : Env} (id : InstId) (ty : TyId) {p : Val} (idx : Val)
     (h : operandTy env p = none) : evalMem f env ⟨id, ty, .elemPtr p idx⟩ = StateT.lift stuck := by
   simp only [evalMem]
+  split
+  · simp only [lanePtrAt, h, Option.bind_none]
   refine bind_lift_stuck (indexOperand_run f env idx) _ fun k => ?_
   simp only [itemBase, h]
   rfl
-
-/-- A `stuckIn` instruction has no behaviour where no ID of `D` is bound. -/
-theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD D env) (id : InstId)
-    {ty : TyId} {op : Op} (h : stuckIn D f ty op = true) :
-    evalMem f env ⟨id, ty, op⟩ = StateT.lift stuck := by
-  cases op
-  case sliceFieldPtr len base =>
-    cases base
-    case inst p =>
-      simp only [stuckIn] at h
-      simp only [evalMem, ptrOperand_unbound f (henv p h)]
-      rfl
-    all_goals simp [stuckIn] at h
-  case bitcast safe a =>
-    cases a
-    case int t n =>
-      simp only [stuckIn, Bool.and_eq_true, Option.isNone_iff_eq_none] at h
-      obtain ⟨⟨⟨⟨⟨hi, he⟩, hf⟩, hp⟩, hx⟩, hb⟩ := h
-      have hty : operandTy env (.int t n) = some t := rfl
-      have hb : isBool f ty = false := by simpa only [Bool.not_eq_true'] using hb
-      simp only [evalMem, castPtr_int, optPtrOperand_int, evalPure, hty, Option.bind_some, Option.getD_some, hx, hp,
-        hi, he, hf, hb, usizeOf?]
-      -- A slice cast reads its operand first, which no integer constant is.
-      repeat' first
-        | rfl
-        | (rename_i h; rw [operand_int_of_sliceCast h]; rfl)
-        | split
-    case inst p =>
-      simp only [stuckIn] at h
-      have hty : operandTy env (.inst p) = none := by simp only [operandTy, henv p h, Option.map_none]
-      simp only [evalMem, castPtr_unbound f (henv p h), ptrOperand_unbound f (henv p h),
-        optPtrOperand_unbound f (henv p h), evalPure, operand_unbound f (henv p h), hty,
-        Option.bind_none]
-      -- A packed or float cast of an unbound operand is stuck too (its operand first).
-      repeat' split
-      all_goals rfl
-    all_goals simp [stuckIn] at h
-  case fieldPtr base idx =>
-    cases base
-    case inst p =>
-      simp only [stuckIn] at h
-      simp only [evalMem, operand_unbound f (henv p h), fieldBaseOperand_unbound f (henv p h)]
-      rfl
-    all_goals simp [stuckIn] at h
-  case elemPtr base idx =>
-    cases base
-    case inst p =>
-      simp only [stuckIn] at h
-      exact elemPtr_untyped f id ty idx (by simp only [operandTy, henv p h, Option.map_none])
-    all_goals simp [stuckIn] at h
-  case ptrAdd sub base n =>
-    cases base
-    case inst p =>
-      simp only [stuckIn] at h
-      simp only [evalMem, ptrOperand_unbound f (henv p h)]
-      rfl
-    all_goals simp [stuckIn] at h
-  all_goals simp [stuckIn] at h
 
 /-! ## What the obligation says -/
 
@@ -561,7 +406,7 @@ theorem okBody_fuse {i : Inst} {rest : List Inst} {slice : Bool}
 /-- An instruction that goes alone, by the obligation. -/
 theorem okBody_alone {i : Inst} {rest : List Inst} (h : okBody r D F T f f' (i :: rest) = true)
     (hF : fused D F i = some .alone) :
-    r = .ub ∧ formation i.op = true ∧ T i.id = some i.ty ∧
+    r = .ub ∧ makesPtr f i.ty i.op = true ∧ T i.id = some i.ty ∧
       freeBody i.id (dropBody D F rest) = true ∧ okBody r D F T f f' rest = true := by
   cases rest with
   | nil =>
@@ -590,7 +435,7 @@ theorem pairOk_elim {id : InstId} {ty : TyId} {op : Op} {j : Inst} {slice : Bool
 /-- A kept instruction that is no pointer formation does not go with a value. -/
 theorem okBody_kept {id : InstId} {ty : TyId} {op : Op} {rest : List Inst}
     (h : okBody r D F T f f' (⟨id, ty, op⟩ :: rest) = true) (hD : D id = false)
-    (hop : formation op = false) :
+    (hop : makesPtr f ty op = false) :
     F id = none ∧ okInst r D F T f f' ⟨id, ty, op⟩ = true ∧ okBody r D F T f f' rest = true := by
   cases hF : F id with
   | none =>
@@ -609,19 +454,14 @@ theorem okBody_kept {id : InstId} {ty : TyId} {op : Op} {rest : List Inst}
 /-- What the obligation says of a dropped instruction. -/
 theorem okInst_dropped {id : InstId} {ty : TyId} {op : Op} (hD : D id = true)
     (h : okInst r D F T f f' ⟨id, ty, op⟩ = true) :
-    isDebug op = true ∨ (r ≠ .eq ∧ stuckIn D f ty op = true) := by
+    isDebug op = true := by
   unfold okInst at h
-  simp only [hD, ↓reduceIte, Bool.or_eq_true, Bool.and_eq_true, bne_iff_ne, ne_eq] at h
-  exact h
+  simpa only [hD, ↓reduceIte] using h
 
-/-- An instruction that is no debug information and is never `stuckIn` is not dropped. -/
+/-- An instruction that is no debug information is not dropped without a value. -/
 theorem okBody_live {id : InstId} {ty : TyId} {op : Op} {rest : List Inst}
-    (h : okBody r D F T f f' (⟨id, ty, op⟩ :: rest) = true) (hd : isDebug op = false)
-    (hs : ∀ D f ty, stuckIn D f ty op = false) : D id ≠ true := by
-  intro hD
-  rcases okInst_dropped hD (okBody_cons h (fused_dropped hD)).1 with h | ⟨_, h⟩
-  · exact Bool.noConfusion (hd.symm.trans h)
-  · exact Bool.noConfusion ((hs D f ty).symm.trans h)
+    (h : okBody r D F T f f' (⟨id, ty, op⟩ :: rest) = true) (hd : isDebug op = false) : D id ≠ true := fun hD =>
+  Bool.noConfusion (hd.symm.trans (okInst_dropped hD (okBody_cons h (fused_dropped hD)).1))
 
 /-- A kept instruction has its static type, for `≼`. -/
 theorem okInst_ty {id : InstId} {ty : TyId} {op : Op} (hD : D id = false)
@@ -664,7 +504,7 @@ end OkLemmas
 /-- `c` running the body `b`. -/
 abbrev dctx {M : Type → Type} (c : Ctx M) (b : Array Inst) : Ctx M := { c with func := c.func.withBody b }
 
-/-- The item pointer that `elem_ptr` forms. -/
+/-- The item pointer that `elem_ptr` forms, of a type that is not a pointer to a lane. -/
 def elemPtrP (f : Func) (env : Env) (tx : TyId) (p idx : Val) : MemM Zig.Ptr := do
   let k ← StateT.lift (indexOperand f env idx)
   let base ← itemBase f env p k
@@ -674,9 +514,9 @@ def elemPtrP (f : Func) (env : Env) (tx : TyId) (p idx : Val) : MemM Zig.Ptr := 
   | _, _ => StateT.lift stuck
 
 /-- `elem_ptr` has a pointer value. -/
-theorem evalMem_elemPtr (f : Func) (env : Env) (x : InstId) (tx : TyId) (p idx : Val) :
+theorem evalMem_elemPtr (f : Func) (env : Env) (x : InstId) {tx : TyId} (p idx : Val) (hl : f.laneTy tx = false) :
     evalMem f env ⟨x, tx, .elemPtr p idx⟩ = elemPtrP f env tx p idx >>= fun q => pure (.ptr q) := by
-  simp only [evalMem, elemPtrP, bind_assoc]
+  simp only [evalMem, elemPtrP, hl, Bool.false_eq_true, ↓reduceIte, bind_assoc]
   refine bind_congr fun k => bind_congr fun base => ?_
   rcases (pointee? f tx).bind (layoutOf f) with _ | ⟨size, snd⟩ <;> cases f.ptrTy tx <;> rfl
 
@@ -706,7 +546,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
         liftMem (elemPtrP c.func env tx p idx) >>= fun q =>
           liftMem (evalMem c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩) >>= fun w =>
             execBody c rest ((env.set x tx (.ptr q)).set u tu w) := by
-      simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, execBody, evalMem_elemPtr, liftMem_bind,
+      simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, execBody, evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), liftMem_bind,
         liftMem_pure, bind_assoc, pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
     have hK : ∀ q w, Ub (execBody c rest ((env.set x tx (.ptr q)).set u tu w))
@@ -717,7 +557,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
     cases slice with
     | false =>
       have hstep := itemRead_ptr_ub c.func env x u tx tu t p idx ht hs ha hp hsz hlay hax
-      rw [evalMem_elemPtr, bind_assoc] at hstep
+      rw [evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), bind_assoc] at hstep
       simp only [pure_bind] at hstep
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp false (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .ptrElemVal p idx⟩) >>= fun w =>
@@ -728,7 +568,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       exact Ub.bind_pair hstep hK
     | true =>
       have hstep := itemRead_slice_ub c.func env x u tx tu t p idx ht hs ha hp hsz hlay hax
-      rw [evalMem_elemPtr, bind_assoc] at hstep
+      rw [evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), bind_assoc] at hstep
       simp only [pure_bind] at hstep
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp true (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .sliceElemVal p idx⟩) >>= fun w =>
@@ -742,7 +582,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
 /-- The statement of the simulation for a body in an environment. -/
 abbrev Stmt (r : Rel) (D : InstId → Bool) (F : InstId → Option Fold) (T : InstId → Option TyId)
     (c : Ctx M) (b : Array Inst) (l : List Inst) (env : Env) : Prop :=
-  Inv r D T env → okBody r D F T c.func (c.func.withBody b) l = true →
+  Inv r T env → okBody r D F T c.func (c.func.withBody b) l = true →
     Rl r (execBody c l env) (execBody (dctx c b) (dropBody D F l) env)
 
 /-- After a `load`, the statement holds for the rest of the body, whatever was loaded: what a
@@ -755,18 +595,23 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     Stmt r D F T c b l env ∧ ∀ i rest, l = i :: rest → Next r D F T c b i rest env := by
   apply execBody.induct c
     (motive2 := fun i rest env =>
-      (Inv r D T env → okBody r D F T c.func (c.func.withBody b) (i :: rest) = true →
+      (Inv r T env → okBody r D F T c.func (c.func.withBody b) (i :: rest) = true →
         Rl r (execInst c i rest env) (execBody (dctx c b) (dropBody D F (i :: rest)) env)) ∧
       Next r D F T c b i rest env)
-    (motive3 := fun s _ x cs el env => Inv r D T env →
+    (motive4 := fun x cs el env => Inv r T env →
       okCases r D F T c.func (c.func.withBody b) cs = true →
       okBody r D F T c.func (c.func.withBody b) el.toList = true →
-      Rl r (execSwitch c s x cs el env)
-        (execSwitch (dctx c b) s x (dropCases D F cs) (dropBody D F el.toList).toArray env))
-    (motive4 := fun id body env => Inv r D T env →
+      Rl r (execSwitch c x cs el env)
+        (execSwitch (dctx c b) x (dropCases D F cs) (dropBody D F el.toList).toArray env))
+    (motive5 := fun id body env => Inv r T env →
       okBody r D F T c.func (c.func.withBody b) body.toList = true →
       Rl r (execLoop c id body env)
         (execLoop (dctx c b) id (dropBody D F body.toList).toArray env))
+    (motive3 := fun id cs el env => Inv r T env →
+      okCases r D F T c.func (c.func.withBody b) cs.toList = true →
+      okBody r D F T c.func (c.func.withBody b) el.toList = true →
+      Rl r (execDispatch c id cs el env)
+        (execDispatch (dctx c b) id (dropCases D F cs.toList).toArray (dropBody D F el.toList).toArray env))
   case case1 =>
     intro env
     exact ⟨fun _ _ => by simp only [dropBody, execBody]; exact Rl.refl _, fun _ _ hl => by cases hl⟩
@@ -774,19 +619,48 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     intro i rest env ih
     exact ⟨fun henv hok => by simp only [execBody]; exact ih.1 henv hok,
       fun _ _ hl => by cases hl; exact ih.2⟩
-  case case29 =>
-    intro s w x el env ih henv _ hel
+  case case32 =>
+    intro x el env ih henv _ hel
     simp only [dropCases, execSwitch]
     exact ih.1 henv hel
-  case case30 =>
-    intro s w x sc more el env ihb ihm henv hcs hel
+  case case33 =>
+    intro x sc more el env ihb ihm henv hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [dropCases, execSwitch, dctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb.1 henv hcs.1) (ihm henv hcs.2 hel)
-  case case31 =>
+  case case34 =>
     intro id body env ih henv hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (ih.1 henv hok))
+  case case31 =>
+    intro id cs el env ih henv hcs hel
+    simp only [execDispatch]
+    refine Rl.loop _ (Rl.iteration c (dctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
+    cases fr.cells id with
+    | none => exact Rl.refl _
+    | some x => exact ih x henv hcs hel
+  case case28 =>
+    intro i rest env v cs el hop ih
+    refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    cases hD : D id
+    · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
+      unfold okInst at hi
+      simp only [hD, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true] at hi
+      rw [dropBody_keep D F rest hD hF]
+      simp only [dropInst, execBody, execInst, dctx, selectorOf_withBody]
+      exact Rl.bind_right fun _ => Rl.bind_right fun _ => ih henv hi.2.1 hi.2.2
+    · exact absurd hD (okBody_live hok rfl)
+  case case29 =>
+    intro i rest env t v hop
+    refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    cases hD : D id
+    · obtain ⟨hF, -, -⟩ := okBody_kept hok hD rfl
+      rw [dropBody_keep D F rest hD hF]
+      simp only [dropInst, execBody, execInst, dctx, selectorOf_withBody]
+      exact Rl.refl _
+    · exact absurd hD (okBody_live hok rfl)
   case case3 =>
     intro i rest env index hop v hv ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -795,8 +669,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hv]
-      exact ih.1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+      exact ih.1 (henv.set (okInst_ty hD hi) _) hrest
+    · exact absurd hD (okBody_live hok rfl)
   case case4 =>
     intro i rest env index hop hv
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -806,7 +680,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hv]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case5 =>
     intro i rest env body hop ihb ihr
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -824,12 +698,12 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
         by_cases ht : t = id
         · subst ht
           simp only [↓reduceIte]
-          exact (ihr _ _ rfl).1 (henv.set hD hT _) hrest
+          exact (ihr _ _ rfl).1 (henv.set hT _) hrest
         · simp only [ht, ↓reduceIte]
           exact Rl.refl _
       | rep t => exact Rl.refl _
       | ret v => exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case6 =>
     intro i rest env body hop ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -841,7 +715,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst]
       exact ih henv hi.2
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case7 =>
     intro i rest env t v hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -851,7 +725,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, operand_withBody]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case8 =>
     intro i rest env t hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -861,7 +735,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case9 =>
     intro i rest env v hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -871,7 +745,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, operand_withBody]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case10 =>
     intro i rest env hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -881,7 +755,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case11 =>
     intro i rest env hop
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -891,7 +765,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case12 =>
     intro i rest env cv th el hop iht ihe
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -904,7 +778,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [dropInst, execBody, execInst, dctx, operand_withBody]
       exact Rl.bind_right fun w => Rl.bind_right fun bv =>
         Rl.ite (iht.1 henv hi.2.1) (ihe.1 henv hi.2.2)
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case13 =>
     intro i rest env v cs el hop ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -914,12 +788,9 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       unfold okInst at hi
       simp only [hD, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true] at hi
       rw [dropBody_keep D F rest hD hF]
-      simp only [dropInst, execBody, execInst, dctx, operand_withBody]
-      refine Rl.bind_right fun w => ?_
-      cases w
-      case int s n x => exact ih s n x henv hi.2.1 hi.2.2
-      all_goals exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+      simp only [dropInst, execBody, execInst, dctx, selectorOf_withBody]
+      exact Rl.bind_right fun x => ih x henv hi.2.1 hi.2.2
+    · exact absurd hD (okBody_live hok rfl)
   case case14 =>
     intro i rest env hop hr ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -932,8 +803,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [hD, Bool.false_eq_true, ↓reduceIte, Bool.and_eq_true, beq_iff_eq] at hi
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hi.2.1, hr, ↓reduceIte]
-      exact Rl.bind_right fun _ => ih.1 (henv.set hD hT _) hrest
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+      exact Rl.bind_right fun _ => ih.1 (henv.set hT _) hrest
+    · exact absurd hD (okBody_live hok rfl)
   case case15 =>
     intro i rest env hop hr v hv ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -947,8 +818,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hi.2.1, hr, Bool.false_eq_true, ↓reduceIte,
         allocVal?_withBody b c (i := ⟨id, ty, .alloc⟩) hi.2.2, hv]
-      exact ih.1 (henv.set hD hT _) hrest
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+      exact ih.1 (henv.set hT _) hrest
+    · exact absurd hD (okBody_live hok rfl)
   case case16 =>
     intro i rest env hop hr hv
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -962,7 +833,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [dropInst, execBody, execInst, dctx, hi.2.1, hr, Bool.false_eq_true, ↓reduceIte,
         allocVal?_withBody b c (i := ⟨id, ty, .alloc⟩) hi.2.2, hv]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case17 =>
     intro i rest env p hop ih
     refine ⟨fun henv hok => ?_, fun _ _ w => (ih w).1⟩
@@ -971,8 +842,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, operand_withBody, evalMem_withBody, tyOf_withBody]
-      exact Rl.bind_right fun v => (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+      exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
+    · exact absurd hD (okBody_live hok rfl)
   case case18 =>
     intro i rest env p v hop ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -982,8 +853,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, operand_withBody, evalMem_withBody, cellVal_withBody,
         cellWrite_withBody, refStore_withBody]
-      exact Rl.bind_right fun held => (ih held).1 ((henv.hold p held).set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+      exact Rl.bind_right fun held => (ih held).1 ((henv.hold p held).set (okInst_ty hD hi) _) hrest
+    · exact absurd hD (okBody_live hok rfl)
   case case19 =>
     intro i rest env name nr sp args hop e he
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -993,7 +864,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, he]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case20 =>
     intro i rest env name nr sp args hop hn ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -1002,8 +873,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hn]
-      exact Rl.bind_right fun v => (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+      exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
+    · exact absurd hD (okBody_live hok rfl)
   case case21 =>
     intro i rest env n hop ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -1041,10 +912,10 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [dropInst, execBody, execInst, dctx, errUnionOperand_withBody]
       refine Rl.bind_right fun w => ?_
       cases w
-      case errOk x => exact (ihr x).1 (henv.set hD hT _) hrest
+      case errOk x => exact (ihr x).1 (henv.set hT _) hrest
       case errErr n => exact ihe.1 henv hi.2
       all_goals exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case24 =>
     intro i rest env k idx hop items hv ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -1057,8 +928,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       refine Rl.bind_right fun sa => Rl.bind_right fun j => ?_
       cases hI : itemLayout c.func ty sa.2 with
       | none => exact Rl.refl _
-      | some lay => exact Rl.bind_right fun v => (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+      | some lay => exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
+    · exact absurd hD (okBody_live hok rfl)
   case case25 =>
     intro i rest env k idx hop hv ih
     refine ⟨fun henv hok => ?_, fun p hp => by rw [hop] at hp; cases hp⟩
@@ -1067,8 +938,8 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, hv, evalMem_withBody]
-      exact Rl.bind_right fun v => (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+      exact Rl.bind_right fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
+    · exact absurd hD (okBody_live hok rfl)
   case case26 =>
     intro i rest env p hop
     refine ⟨fun henv hok => ?_, fun q hq => by rw [hop] at hq; cases hq⟩
@@ -1078,7 +949,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, retLoadVal_withBody]
       exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
+    · exact absurd hD (okBody_live hok rfl)
   case case27 =>
     intro i rest env p eb hop ihr ihe
     refine ⟨fun henv hok => ?_, fun q hq => by rw [hop] at hq; cases hq⟩
@@ -1092,12 +963,12 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
       simp only [dropInst, execBody, execInst, dctx, evalMem_withBody]
       refine Rl.bind (Rl.refl _) fun w => ?_
       cases w
-      case errOk x => exact (ihr x).1 (henv.set hD hT _) hrest
+      case errOk x => exact (ihr x).1 (henv.set hT _) hrest
       case errErr n => exact ihe.1 henv hi.2
       all_goals exact Rl.refl _
-    · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
-  case case28 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 ih
+    · exact absurd hD (okBody_live hok rfl)
+  case case30 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih
     refine ⟨fun henv hok => ?_, fun p hp => (h12 p hp).elim⟩
     obtain ⟨id, ty, op⟩ := i
     cases hD : D id
@@ -1112,13 +983,13 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
           subst hr
           rw [dropBody_alone D F rest hD hF,
             Renumber.execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19
-              h20]
+              h20 h21 h22]
           have he : (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) =
               liftMem (evalMem c.func env ⟨id, ty, op⟩) := by
-            cases op <;> first | rfl | (simp [formation] at hform)
+            cases op <;> first | rfl | (simp [makesPtr, formation, ptrCast] at hform)
           rw [he]
-          refine Ub.silent (evalMem_silent c.func env id ty hform) fun v => ?_
-          have h := (ih v).1 (henv.set hD (by simp only [hTx, beq_self_eq_true, Bool.or_true]) v) hrest
+          refine Ub.silent (evalMem_makesPtr c.func env id ty hform) fun v => ?_
+          have h := (ih v).1 (henv.set (by simp only [hTx, beq_self_eq_true, Bool.or_true]) v) hrest
           rwa [execBody_off (dctx c b) id _ _ _ (EnvOff.unset id env ty v) hfree] at h
         -- A folded pair: the item pointer `id` and the `load` after it.
         rename_i slice
@@ -1131,16 +1002,16 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
         subst hop
         subst hjop
         rw [dropBody_fuse D F rest2 hD hF]
-        have henv₂ : ∀ v w, Inv .ub D T ((env.set id ty v).set jid jty w) := fun v w =>
-          (henv.set hD (by simp only [hTx, beq_self_eq_true, Bool.or_true]) v).set
-            hDj (by simp only [hTu, beq_self_eq_true, Bool.or_true]) w
-        exact execInst_fold c b (hview rfl) (henv.envT rfl) hfold hfree fun v w =>
+        have henv₂ : ∀ v w, Inv .ub T ((env.set id ty v).set jid jty w) := fun v w =>
+          (henv.set (by simp only [hTx, beq_self_eq_true, Bool.or_true]) v).set
+            (by simp only [hTu, beq_self_eq_true, Bool.or_true]) w
+        exact execInst_fold c b (hview rfl) (henv rfl) hfold hfree fun v w =>
           (ih v).2 _ _ rfl (.inst id) rfl w (henv₂ v w) hrest2
       | none =>
         obtain ⟨hi, hrest⟩ := okBody_cons hok (by simp only [fused, hD, hF, Bool.false_eq_true, ↓reduceIte])
         have ih' : ∀ v, Rl r (execBody c rest (env.set id ty v))
             (execBody (dctx c b) (dropBody D F rest) (env.set id ty v)) :=
-          fun v => (ih v).1 (henv.set hD (okInst_ty hD hi) _) hrest
+          fun v => (ih v).1 (henv.set (okInst_ty hD hi) _) hrest
         rw [dropBody_keep D F rest hD hF]
         clear ih hok hi hrest henv
         cases op
@@ -1154,31 +1025,25 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
             | exact (h18 _ _ rfl).elim
             | (simp only [dropInst, execBody, execInst, dctx, evalStep_withBody]
                exact Rl.bind_right ih')
-        case loopSwitchBr v cs el =>
-          simp only [dropInst, execBody, execInst, dctx, evalStep_withBody]
-          exact Rl.bind (Rl.refl _) ih'
         all_goals first
           | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
           | exact (h4 _ _ rfl).elim | exact (h5 _ rfl).elim | exact (h6 _ rfl).elim | exact (h7 rfl).elim
           | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
           | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
           | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
-          | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
+          | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim | exact (h21 _ _ _ rfl).elim
+          | exact (h22 _ _ rfl).elim
           | (simp only [dropInst, execBody, execInst, dctx, evalStep_withBody]
              exact Rl.bind_right ih')
-    · rcases okInst_dropped hD (okBody_cons hok (fused_dropped hD)).1 with h | ⟨hs, h⟩
-      · cases op <;> first
-          | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim
-          | (simp [isDebug] at h)
-      · have hst := evalMem_stuck henv.envD id h
-        cases op <;> first
-          | (simp [stuckIn] at h; done)
-          | (simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, ↓reduceIte, hst]; exact Rl.stuck hs _ _)
+    · have h := okInst_dropped hD (okBody_cons hok (fused_dropped hD)).1
+      cases op <;> first
+        | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim
+        | (simp [isDebug] at h)
 
 /-- The body before the rewrite and the body after it, in the same environment and frame, in
 the relation `r`. -/
 theorem execBody_drop (hview : r = .ub → ∀ k, c.view k = none) (l : List Inst) (env : Env)
-    (henv : Inv r D T env) (hok : okBody r D F T c.func (c.func.withBody b) l = true) :
+    (henv : Inv r T env) (hok : okBody r D F T c.func (c.func.withBody b) l = true) :
     Rl r (execBody c l env) (execBody (dctx c b) (dropBody D F l) env) :=
   (execBody_drop_next c b hview l env).1 henv hok
 
@@ -1199,7 +1064,7 @@ theorem execFunc_drop {r : Rel} {D : InstId → Bool} {F : InstId → Option Fol
   execFunc_of_body prog o f _ args (beq_iff_eq.mp hok.2) fun slots =>
     (execBody_drop (r := r) (D := D) (F := F) (T := T) ⟨prog, f, args, o, fun _ => none, slots⟩
       (dropBody D F f.body.toList).toArray (fun _ _ => rfl) f.body.toList (fun _ => none)
-      ⟨fun _ _ => rfl, fun _ _ _ _ h => by cases h⟩ hok.1).run {}
+      (fun _ _ _ _ h => by cases h) hok.1).run {}
 
 /-- **Dropping debug information preserves a function's execution** (V02, the debug
 instructions that Canon's dropping rewrites remove): for every function, every set of
@@ -1210,29 +1075,11 @@ theorem execFunc_dropDebug {D : InstId → Bool} {F : InstId → Option Fold} {T
     execFunc prog o (dropFunc D F f) args = execFunc prog o f args :=
   (execFunc_drop prog o f args hok : execFunc prog o f args = _).symm
 
-/-- **Dropping instructions without behaviour refines a function's execution** (V02, Canon
-`dropDeadAllocPlaceholders`): for every function, every set of instruction IDs that names only
-debug information and `stuckIn` instructions (`dropOk .le`), every argument list, the full
-memory and every oracle, the function after the drop has every behaviour of the function
-before. It is no equality: the function before is stuck where it runs a dropped placeholder. -/
-theorem execFunc_drop_le {D : InstId → Bool} {F : InstId → Option Fold} {T : InstId → Option TyId}
-    (prog : Prog) (o : Oracle M) (f : Func) (args : List Value) (hok : dropOk .le D F T f = true) :
-    execFunc prog o f args ⊑ execFunc prog o (dropFunc D F f) args :=
-  execFunc_drop prog o f args hok
-
-/-- Where the function before the drop has a behaviour on the memory `m`, the function after
-has the same. -/
-theorem execFunc_drop_eq {D : InstId → Bool} {F : InstId → Option Fold} {T : InstId → Option TyId}
-    (prog : Prog) (o : Oracle) (f : Func) (args : List Value) (hok : dropOk .le D F T f = true)
-    (m : Zig.Mem) (h : (execFunc prog o f args).run m ≠ stuck) :
-    (execFunc prog o (dropFunc D F f) args).run m = (execFunc prog o f args).run m :=
-  (Result.eq_of_le (execFunc_drop_le prog o f args hok m) h).symm
-
 /-- **Folding an item pointer and its `load`, and dropping a pointer formation that nothing
-reads, refine a function's execution up to illegal behaviour before** (V02, Canon `itemReads`
-and `dropDeadRuntimeLanePtrs`): for every function, every rewrite that drops debug information
-and `stuckIn` instructions, folds item pointers with the `load` directly after them under the
-fold's static side conditions, and drops pointer formations that nothing after them names
+reads, refine a function's execution up to illegal behaviour before** (V02, Canon `itemReads`,
+`dropDeadAllocPlaceholders` and `dropDeadRuntimeLanePtrs`): for every function, every rewrite that
+drops debug information, folds item pointers with the `load` directly after them under the
+fold's static side conditions, and drops pointer formations and casts that nothing after them names
 (`dropOk .ub`), every argument list, the full memory and every oracle, the function before is
 stuck, illegal, or has the outcome of the function after (`≼`). It is no refinement in `⊑`: the
 function before forms the pointer, which is illegal for an index past the count and for a base

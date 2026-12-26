@@ -176,7 +176,8 @@ def okInst (R : Roles) (i : Inst) : Bool :=
     | .br t v => ren R t == t && use R v
     | .«repeat» t => ren R t == t
     | .condBr v t e => use R v && (okBody R t.toList && okBody R e.toList)
-    | .switchBr v cs e => use R v && (okCases R cs.toList && okBody R e.toList)
+    | .switchBr v cs e | .loopSwitchBr v cs e => use R v && (okCases R cs.toList && okBody R e.toList)
+    | .switchDispatch t v => ren R t == t && use R v
     | .«try» v b | .tryPtr v b => use R v && okBody R b.toList
     | .retLoad p => use R p
     | op => (topVals op).all (use R)
@@ -537,22 +538,16 @@ theorem okInst_fresh {S K : Inst → Bool} {f : Func} {R : Roles} {i : Inst}
   exact ((Bool.and_eq_true _ _).mp h).1
 
 /-- The operand of a case or a range names no dropped address. -/
-theorem caseHit_fwd {f : Func} {R : Roles} {env env' : Env} (h : Inv R env env') (s : Bool) {w : Nat}
-    (x : BitVec w) (sc : SwitchCase) (b : Array Inst)
+theorem caseHit_fwd {f : Func} {R : Roles} {env env' : Env} (h : Inv R env env')
+    (x : Value) (sc : SwitchCase) (b : Array Inst)
     (hc : (sc.items.toList.all (use R) && sc.ranges.toList.all fun (l, h) => use R l && use R h) = true) :
-    caseHit f env' s x
+    caseHit f env' x
         { items := sc.items.map (renVal (ren R)),
           ranges := sc.ranges.map fun (l, h) => (renVal (ren R) l, renVal (ren R) h), body := b } =
-      caseHit f env s x sc := by
+      caseHit f env x sc := by
   simp only [Bool.and_eq_true, List.all_eq_true] at hc
-  simp only [caseHit, Array.toList_map]
-  rw [mapM_map_congr _ _ (fun it => do pure (x == (← (← operand f env it).asInt w))) _
-      fun it hit => by simp only [(h.agree f (hc.1 it hit)).1],
-    mapM_map_congr _ _ (fun (lo, hi) => do
-      let l ← (← operand f env lo).asInt w
-      let h ← (← operand f env hi).asInt w
-      pure (Zig.le s l x && Zig.le s x h)) _
-      fun ⟨lo, hi⟩ hr => by simp only [(h.agree f (hc.2 _ hr).1).1, (h.agree f (hc.2 _ hr).2).1]]
+  exact caseHit_congr (renVal (ren R)) x sc b (fun it hit => h.agree f (hc.1 it hit))
+    fun r hr => ⟨h.agree f (hc.2 r hr).1, h.agree f (hc.2 r hr).2⟩
 
 theorem retLoadVal_fwd {f : Func} {R : Roles} {env env' : Env} (h : Inv R env env') (id : InstId)
     {p : Val} (hu : use R p = true) :
@@ -573,30 +568,42 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     (motive2 := fun i rest env => ∀ R env', Inv R env env' →
       okBody S c.func K R (i :: rest) = true →
       Rl .le (execInst c i rest env) (execBody (Drop.dctx c b) (fwdBody S c.func R (i :: rest)) env'))
-    (motive3 := fun s _ x cs el env => ∀ R env', Inv R env env' →
+    (motive4 := fun x cs el env => ∀ R env', Inv R env env' →
       okCases S c.func K R cs = true → okBody S c.func K R el.toList = true →
-      Rl .le (execSwitch c s x cs el env)
-        (execSwitch (Drop.dctx c b) s x (fwdCases S c.func R cs) (fwdBody S c.func R el.toList).toArray env'))
-    (motive4 := fun id body env => ∀ R env', Inv R env env' →
+      Rl .le (execSwitch c x cs el env)
+        (execSwitch (Drop.dctx c b) x (fwdCases S c.func R cs) (fwdBody S c.func R el.toList).toArray env'))
+    (motive5 := fun id body env => ∀ R env', Inv R env env' →
       okBody S c.func K R body.toList = true →
       Rl .le (execLoop c id body env)
         (execLoop (Drop.dctx c b) id (fwdBody S c.func R body.toList).toArray env'))
+    (motive3 := fun id cs el env => ∀ R env', Inv R env env' →
+      okCases S c.func K R cs.toList = true → okBody S c.func K R el.toList = true →
+      Rl .le (execDispatch c id cs el env)
+        (execDispatch (Drop.dctx c b) id (fwdCases S c.func R cs.toList).toArray
+          (fwdBody S c.func R el.toList).toArray env'))
   case case1 => intro env R env' _ _; simp only [fwdBody, execBody]; exact Rl.refl _
   case case2 => intro i rest env ih R env' h hok; simp only [execBody]; exact ih R env' h hok
-  case case29 =>
-    intro s w x el env ih R env' h _ hel
+  case case32 =>
+    intro x el env ih R env' h _ hel
     simp only [fwdCases, execSwitch]
     exact ih R env' h hel
-  case case30 =>
-    intro s w x sc more el env ihb ihm R env' h hcs hel
+  case case33 =>
+    intro x sc more el env ihb ihm R env' h hcs hel
     simp only [okCases, Bool.and_eq_true] at hcs
     simp only [fwdCases, execSwitch, Drop.dctx, caseHit_withBody]
-    rw [caseHit_fwd h s x sc _ ((Bool.and_eq_true _ _).mpr hcs.1)]
+    rw [caseHit_fwd h x sc _ ((Bool.and_eq_true _ _).mpr hcs.1)]
     exact Rl.bind_right fun hit => Rl.ite (ihb R env' h hcs.2.1) (ihm R env' h hcs.2.2 hel)
-  case case31 =>
+  case case34 =>
     intro id body env ih R env' h hok
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (ih R env' h hok))
+  case case31 =>
+    intro id cs el env ih R env' h hcs hel
+    simp only [execDispatch]
+    refine Rl.loop _ (Rl.iteration c (Drop.dctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
+    cases fr.cells id with
+    | none => exact Rl.refl _
+    | some x => exact ih x R env' h hcs hel
   case case3 =>
     intro i rest env index hop v hv ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -698,11 +705,29 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     obtain ⟨hi, hrest⟩ := okBody_kept hs hok
     simp only [okInst, Bool.and_eq_true] at hi
     rw [fwdBody_kept hs]
-    simp only [fwdInst, execBody, execInst, Drop.dctx, operand_withBody, (h.agree c.func hi.2.1).1]
-    refine Rl.bind_right fun w => ?_
-    cases w
-    case int s n x => exact ih s n x R env' h hi.2.2.1 hi.2.2.2
-    all_goals exact Rl.refl _
+    simp only [fwdInst, execBody, execInst, Drop.dctx, selectorOf_withBody,
+      selectorOf_congr (h.agree c.func hi.2.1)]
+    exact Rl.bind_right fun x => ih x R env' h hi.2.2.1 hi.2.2.2
+  case case28 =>
+    intro i rest env v cs el hop ih R env' h hok
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hs : step S c.func R ⟨id, ty, .loopSwitchBr v cs el⟩ = none := rfl
+    obtain ⟨hi, hrest⟩ := okBody_kept hs hok
+    simp only [okInst, Bool.and_eq_true] at hi
+    rw [fwdBody_kept hs]
+    simp only [fwdInst, execBody, execInst, Drop.dctx, selectorOf_withBody,
+      selectorOf_congr (h.agree c.func hi.2.1)]
+    exact Rl.bind_right fun _ => Rl.bind_right fun _ => ih R env' h hi.2.2.1 hi.2.2.2
+  case case29 =>
+    intro i rest env t v hop R env' h hok
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    have hs : step S c.func R ⟨id, ty, .switchDispatch t v⟩ = none := rfl
+    obtain ⟨hi, hrest⟩ := okBody_kept hs hok
+    simp only [okInst, Bool.and_eq_true, beq_iff_eq] at hi
+    rw [fwdBody_kept hs]
+    simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, selectorOf_withBody, hi.2.1,
+      selectorOf_congr (h.agree c.func hi.2.2)]
+    exact Rl.refl _
   case case14 =>
     intro i rest env hop hr ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -974,10 +999,11 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
     case errOk x => exact ihr x _ _ (h.set hf _ _) hrest
     case errErr n => exact ihe R env' h hi.2.2
     all_goals exact Rl.refl _
-  case case28 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 ih R env' h hok
+  case case30 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih R env' h
+      hok
     obtain ⟨id, ty, op⟩ := i
-    rw [execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20]
+    rw [execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22]
     cases hs : step S c.func R ⟨id, ty, op⟩ with
     | some R' =>
       rw [fwdBody_dropped hs]
@@ -1029,7 +1055,6 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       have hm := evalStep_congr (M := M) (ren R) c.func env' env id id ty op
       clear ih hok hs hrest
       cases op
-      case loopSwitchBr v cs el => exact Rl.stuck (by decide) _ _
       case call cv args =>
         simp only [okInst, Bool.and_eq_true] at hi
         have hm := hm (h.agrees c.func hi.2)
@@ -1052,7 +1077,8 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
         | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
         | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
         | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
-        | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
+        | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim | exact (h21 _ _ _ rfl).elim
+        | exact (h22 _ _ rfl).elim
         | (simp only [okInst, Bool.and_eq_true] at hi
            have hm := hm (h.agrees c.func hi.2)
            simp only [renFlat] at hm

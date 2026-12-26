@@ -35,9 +35,8 @@ def main():
         work = Path(temporary)
         for workload in budgets["workloads"]:
             ident = workload["id"]
-            air = perf.stage_air(ROOT, workload["air"], work / ident / "air", workload["air_zig_version"])
-            base = [args.air2lean, air, "--namespace", workload["namespace"],
-                    "--prefix", workload["prefix"], *workload["translate_args"]]
+            base = perf.translation(workload, args.air2lean, work)
+            air = base[1]
             plain, timed, report = (work / ident / name for name in ("plain.lean", "timed.lean", "t.json"))
             first = run([*base, "-o", plain])
             second = run([*base, "-o", timed, "--timing-json", report])

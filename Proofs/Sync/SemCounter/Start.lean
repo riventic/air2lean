@@ -221,8 +221,7 @@ theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat}
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW₁ rfl l, sPtr_off, hs4]
-    show _ ↔ l.1 = StructSite.b ∧ Site.so + 8 ≤ l.2 ∧ l.2 < Site.so + 8 + 4
-    rfl
+    exact L.in_iff.symm
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, by simp [joinedB, hth]⟩
     · rw [hGu u hu]; exact .inr rfl

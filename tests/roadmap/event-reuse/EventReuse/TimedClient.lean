@@ -10,10 +10,10 @@ that the event is not set, and the event can be waited on again. `twiceTimed_spe
 under every schedule. `twiceTimed_safe`: no schedule gives an error (no race, no deadlock, no failed
 assertion, no panic, no overflow in std's clock arithmetic).
 
-They hold for **every implementation `F` of the futex contract** with the wait with every timeout next
+They hold for **every implementation `F` of the futex contract** with the wait with a timeout next
 to a lock (`IoFutexImpl.TimedWord`) that is ready for `main`'s waits (`ReadyMain`), **every clock**
-with a range `V` and a state `R` of its own, every `Io` whose vtable meets both, and every timeout
-with `TOk V`. The clock's state is a resource of the program's globals (`Mem.Has`), and `main` owns
+(`T : Timing`, with a state `T.clock` of its own), every `Io` whose vtable meets both, and every timeout
+with `T.Ok`. The clock's state is a resource of the program's globals (`Mem.Has`), and `main` owns
 it. Which implementations are ready today: `docs/interfaces.md`. The names of `Timed.lean` are those
 of the version that the file is checked over (`check.sh`: 0.17.1 and 0.16.0).
 
@@ -26,11 +26,11 @@ namespace EventReuse.Client
 open Zig Zig.Conc Zig.FAssn Zig.EventRounds Zig.EventRounds.TwiceCode EventReuse.Spec
 open Zig.Handoff (timed)
 
-variable [Ext] (F : IoFutexImpl Tgt) (hFt : F.TimedWord Io_Timeout TEnds)
-  (V : IoClocks Io_Clock) (R : FAssn) (io : EventReuse.Io)
+variable [Ext] (F : IoFutexImpl Tgt) {T : Timing}
+  (hFt : ∀ v, F.TimedWord Io_Timeout TEnds T.Ok (T.clock v)) (io : EventReuse.Io)
 
 /-- The wait with a timeout is its contract's operation. -/
-theorem timed_eq : Io_Event_waitTimeout = (ioEventTimed F hFt V R).waitTimeout := rfl
+theorem timed_eq : Io_Event_waitTimeout = (ioEventTimed F hFt).waitTimeout := rfl
 
 /-- `twiceTimed`'s generated code (`TwiceCode`) for the timeout `to`: `twice` with the wait with that
 timeout first in each round. -/
@@ -58,18 +58,18 @@ abbrev timedSite (gs : List (Array Byte × Nat × BlockKind)) : TlsSite :=
 
 /-- `F` is ready for a wait of `main` that a request can end, with the clock's state and the plain mode
 as `main`'s part, at every state of the protocol (`IoFutexImpl.Ready`). -/
-def ReadyMain [TlsSite] : Prop :=
-  ∀ r, timed (clock V R io) r → F.ReadyAt L ((twiceCode F).P io) 0 r
+def ReadyMain [TlsSite] (T : Timing) : Prop :=
+  ∀ r, timed (T.clock io) r → F.ReadyAt L ((twiceCode F).P io) 0 r
 
 /-! ## The results, for every `Io` and every clock -/
 
 section Results
 
-variable {F hFt V R} (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
+variable {F hFt} (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
   {o : Nat → Nat} {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
   {io} (hE : (Mem.ofGlobals σ₀ gs).Knows (timedEnv F hFt io))
-  (hK : (Mem.ofGlobals σ₀ gs).Has (clock V R io))
-  (hrdy : letI := timedSite F hFt io gs; ReadyMain F V R io) {to : Io_Timeout} (hto : TOk V to)
+  (hK : (Mem.ofGlobals σ₀ gs).Has (T.clock io))
+  (hrdy : letI := timedSite F hFt io gs; ReadyMain F io T) {to : Io_Timeout} (hto : T.Ok to)
 
 include henv hfit hE hK hrdy hto
 
@@ -80,7 +80,7 @@ theorem twiceTimed_spec {v : Except ErrName (BitVec 32)} {m : Mem}
       some (.ok (v, m))) : v = .ok 36 :=
   (timedCode F to).run_spec io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
     (letI := timedSite F hFt io gs;
-      (timedCode F to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt V R)
+      (timedCode F to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt)
         gives hto fun G m r h => hrdy r h G m) env henv h
 
 /-- **No run of `twiceTimed` gives an error**: no data race, no deadlock, no failed assertion, no
@@ -90,7 +90,7 @@ theorem twiceTimed_safe {e : Error} (he : e ≠ .stackOverflow) :
       some (.error e) :=
   (timedCode F to).run_safe io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
     (letI := timedSite F hFt io gs;
-      (timedCode F to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt V R)
+      (timedCode F to).waitRetry_ok io (fun _ _ hi => (gives hi).left) (ioEventTimed F hFt)
         gives hto fun G m r h => hrdy r h G m) env henv he
 
 end Results

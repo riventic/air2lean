@@ -126,7 +126,8 @@ kernel, which returns `EBADF` or acts on a reused descriptor.
 
 `writev` and `readv` first load their `count` iovecs (`{ base, len }`, 16 bytes each) through
 the checked memory model; more than 1024 (`IOV_MAX`, the kernel's `EINVAL`) or a length that is
-negative as an `isize` is `.illegal`. The loader charges each length against a remaining
+negative as an `isize` is `.illegal`. The kernel copies the whole table, so the base of an empty
+iovec is read too (`loadDiscardBytes`), but it need not be a valid pointer. The loader charges each length against a remaining
 budget of `2^63 - 1` bytes before accessing any payload. A larger sum is conservatively
 rejected even when the kernel could complete a shorter transfer. Individual lengths alone
 cannot protect the raw signed result because several vectors can refer to the same memory.
@@ -330,10 +331,10 @@ proved for every writer of the drain/flush contract (`Writer/EnvWriter17.lean`, 
   down to the operating system. Its system calls are `os.linux.writev` and `readv`. The program with
   its cancelation protocol is concurrent; there the two are bound with the footprint `recorded`
   (EXT-04), and a request on an open file has a rule for a thread (`ZigLean/Sep/Os/EnvIovec.lean`).
-  What is missing is the slot's proof: `Syscall.start` reads the `threadlocal` `Thread.current`, and
-  no resource of the logic holds a thread's instances, so a slot contract (`CTriple`), which speaks
-  about every memory with the caller's resources, does not hold of a call that reads one
-  ([engine ledger](engine-ledger.md), row `tls-instance-resource`).
+  `Syscall.start` reads the `threadlocal` `Thread.current`, which a slot contract covers with the
+  fragment `cur t ⋆ tlsRec t ids` ([sep-full-state.md](sep-full-state.md), `FTotalTriple.tlsPtr`).
+  What is missing is the slot's proof, with a rule for the cancelation status word that a thread of
+  `Io.Threaded` shares with the thread that cancels it.
 - **Rejected: every other slot** (`batchAwaitAsync`, `clockResolution`, …). A call
   through a slot without a contract fails closed with `no contract for std.Io.<slot>`.
 

@@ -13,8 +13,9 @@ with an `undefined` part) was emitted with those parts as typed defaults, so a l
 | `memset` of a wholly `undefined` item | `Zig.memset … none` (unchanged) |
 | a store of a partly `undefined` value whose type has no layout in the export; a store to a packed field; a partly `undefined` `memset` item | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
 | `undefined` (wholly or partly) as a call argument that no function the call can reach reads (§Call arguments) | `Zig.undefArg` |
-| the same argument where a reached function may read it, or the call can run code that is not translated | rejected, `CONSTANT_FAILURE`, `unsupported_semantics`, naming the reader |
-| `undefined` (wholly or partly) as any other operand: return/block result, `aggregate_init` element, arithmetic, `select`, atomic operand, pointer operand; an `undefined` `shuffle` lane | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
+| `undefined` (wholly or partly) as a return or block result, a part of an optional, error union, union or aggregate, or an argument that a translated function reads, where every use of the value takes bytes | the value is carried as its bytes, `Zig.Bytes T` ([undef-values](../undef-values/README.md)) |
+| the same argument where the call can run code that is not translated, or a function needs the whole value | rejected, `CONSTANT_FAILURE`, `unsupported_semantics`, naming the reader |
+| `undefined` (wholly or partly) as any other operand: a result or a part of a value that some use needs whole, arithmetic, `select`, atomic operand, pointer operand; an `undefined` `shuffle` lane | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
 
 `air/0.16.0` is the patched 0.16.0 compiler's export (`exports.json`) of `undef_operands.zig`:
 the roots `localA`, `localB` (a local that receives `.{ .a = 1, .b = undefined }`), `storePair`

@@ -1608,7 +1608,7 @@ theorem Inv.lstep {G : ThreadId → γ} {m m' : Mem} {t : ThreadId} {p : LPh} {h
     (hrx : ∀ g q h, E.rx (L.set g q h) ↔ E.rx g := by intro _ _ _; exact Iff.rfl) :
     E.Inv L (upd G t (L.set (G t) p h)) m' := by
   have hoff : L.Off (E.W.cellsR m).heap.erase := by
-    intro x h1 h2
+    intro _ x h1 h2
     have hn : ¬ E.W.In (L.b, x) := by
       rintro ⟨hb, h3, h4⟩
       rcases hap with hb' | h | h
@@ -1832,7 +1832,7 @@ theorem _root_.Zig.FLock.Fits.afterRead (hE : L.Fits (E.prim L) P U ok)
         exact ⟨fun h => absurd h hgn.1, fun h => absurd h hps⟩)
       (fun _ => .inl (hlo p)) (fun w hw e => absurd e (hnq w hw)) (wx_upd_set hg₁)
       (fun h => by rw [upd_self, E.ph_set] at h; exact (h.elim hps hpd).elim) (hS hI.fresh).1
-      hms.key (hwL.blk.key_of_addrs hms.addrs)
+      hms.key (hwL.key_of_addrs hms.addrs)
   rcases hI.val3 hj hv with rfl | rfl | rfl
   · -- `unset`: only at `w0`
     have hw0 : E.ph g = .w0 := by
@@ -1904,7 +1904,7 @@ theorem _root_.Zig.FLock.Fits.afterPeek (hE : L.Fits (E.prim L) P U ok)
       (by rw [hgt, upd_self, E.ph_set])
       (by rw [upd_self, E.ph_set]; intro h; exact absurd rfl h) (fun w hw e => absurd e (hnq w hw))
       (wx_upd_set hg₁) (by rw [upd_self, E.ph_set]; intro h; rcases h with h | h <;> cases h)
-      (hS hI.fresh).1 hms.key (hwL.blk.key_of_addrs hms.addrs)
+      (hS hI.fresh).1 hms.key (hwL.key_of_addrs hms.addrs)
   have := hE.backOut hg₁ hgo hU hwL hY hms (.inl ⟨hh, by rw [hgx]; trivial⟩) hL hI'
   rw [set_of hgx] at this
   refine ⟨this, fun hb => ?_, fun hb => ⟨G₁, m₁, hg₁, (hE.inv _ _).mpr ⟨_, hL₁, hU⟩, hh,
@@ -1943,7 +1943,7 @@ theorem _root_.Zig.FLock.Fits.afterCasOk (hE : L.Fits (E.prim L) P U ok)
     hL (hI.casOk (fun u hu => upd_ne _ _ hu) (by rw [hg₁]; exact hg)
       (by rw [upd_self, E.ph_set]) (by rw [upd_self, hE.lph]; exact hgo) hv hh hop.waiters hnq
       (hist_pos hw₁) (Nat.le_of_eq (by rw [hop.threads])) hop.clock (wx_upd_set hg₁) (hS hI.fresh).1
-      hms.key (hwL.blk.key_of_addrs hms.addrs))
+      hms.key (hwL.key_of_addrs hms.addrs))
 
 /-- A setter's release `xchg(is_set)`, by a thread out of the event's code (`g`, out of the lock's
 code or gone from it), that read `o`: the event is set, and the setter is at `sw` if it read
@@ -1979,7 +1979,7 @@ theorem _root_.Zig.FLock.Fits.afterXchg (hE : L.Fits (E.prim L) P U ok)
       hop.waiters hop.clock (Nat.le_of_eq (by rw [hop.threads]))
       (by rw [← hL.w.csize, hop.size]; exact hct) hnq (wx_upd_set hg₁)
       (by rw [upd_self, E.sx_set]; exact hsx) (hS hI.fresh).1 hms.key
-      (hwL.blk.key_of_addrs hms.addrs)
+      (hwL.key_of_addrs hms.addrs)
   have hn : ∀ p, p.Setting → E.Next t g p m₁ m' := fun p hp =>
     .inr (.inl ⟨ord, 2, hh, .inr ⟨rfl, hsx, hrel, hgx, hp⟩⟩)
   refine ⟨hset, ?_⟩
@@ -2019,7 +2019,7 @@ theorem _root_.Zig.FLock.Fits.afterReset (hE : L.Fits (E.prim L) P U ok)
     hI.reset (by rw [hg₁]; exact hrx) hsole (by rw [hg₁]; exact hgx)
       (by rw [hg₁]; exact live_out hgx (.inr (.inr hrx))) hh hop.waiters hop.clock
       (Nat.le_of_eq (by rw [hop.threads])) (hS hI.fresh).1 hms.key
-      (hwL.blk.key_of_addrs hms.addrs)
+      (hwL.key_of_addrs hms.addrs)
   have hs : upd G₁ t (E.set g .out) = G₁ := by rw [set_of hgx, ← hg₁, upd_same]
   have := hE.backOut (p := .out) hg₁ hgo hU hwL hY hms
     (.inr (.inr ⟨hrx, hgx, rfl, by rw [cur_eq hc₁]; exact hlast, ord, hh⟩)) hL
@@ -2551,7 +2551,7 @@ theorem waitSleep (hE : L.Fits (E.prim L) P U ok) {e : BitVec 32} (he : e = 1)
   exact hst (hI.sleep (by rw [hg₁]; exact hga) hop.clock hop.waiters
     (Nat.le_of_eq (by rw [hop.threads])) hh hv
     (hI.fresh.of_eq hf.1 (Nat.le_of_eq hf.2.2.symm))
-    (Mem.wordKey_of_blocks hbl _ _ _) (Mem.wordKey_of_blocks hbl _ _ _))
+    (Mem.wordKey_of_blocks hbl _ _ _) (L.key_of_blocks hbl))
 
 /-- The kernel's compare at the word (`Os.futexWord`, an atomic read) by the waiter at `w1`, out
 of the lock's code: it stays at `w1`. -/
@@ -2570,7 +2570,7 @@ theorem waitCompare (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L
     rw [set_of hg, ← hg₁, upd_same]
     exact hI.frame (t := t) (fun _ _ => rfl) rfl rfl hh hop.waiters hop.clock
       (Nat.le_of_eq (by rw [hop.threads])) id id
-      (hS hI.fresh).1 hms.key (hwL.blk.key_of_addrs hms.addrs))
+      (hS hI.fresh).1 hms.key (hwL.key_of_addrs hms.addrs))
   rwa [set_of hg, ← hg₁, upd_same] at this
 
 /-- An interrupt's delivery (`Os.takeInterrupt`) by the current thread `t`, out of the lock's code,
@@ -2636,7 +2636,7 @@ theorem waitBack (hE : L.Fits (E.prim L) P U ok) (hg : E.ph g = .w1) (hgo : L.ph
         (fun h => by rw [upd_self]; rw [hg₁] at h; exact (hE.role_l .wait _ _ _).mp h)
         (fun h => by rw [upd_self, hg] at h; rcases h with h | h <;> cases h)
         (hI.fresh.of_eq hf.1 (Nat.le_of_eq hf.2.2.symm))
-        (Mem.wordKey_of_blocks hbl _ _ _) (Mem.wordKey_of_blocks hbl _ _ _))
+        (Mem.wordKey_of_blocks hbl _ _ _) (L.key_of_blocks hbl))
       · exact Word.hist_congr hf.1 hbl
       · exact hwait
       · exact hclk
@@ -2822,7 +2822,7 @@ private theorem liftPartPost (hE : L.Fits (E.prim L) P U ok) {rY r' : Res} {m' :
       (fun h => by rw [upd_self] at h ⊢; exact (hE.role_part .set _ _).mpr h)
       ((hE.wInv _ _ _ hU).fresh.fstep hs.cells hwF (fun i l hl => (hw.loc i l hl).1))
       (hw.key_of_addrs hs.addrs)
-      (hL.w.blk.key_of_addrs hs.addrs)
+      (hL.w.key_of_addrs hs.addrs)
       (.inr fun h => .inl (by rw [upd_self] at h ⊢; exact hE.live_part.mp h))
   have hU' := hE.wOwn (G := upd G t g) (t := t) (r := r') rfl
     (by rw [upd_self]; exact hgo) hU hL hY hc (by rw [upd_self]; exact hs) hcW hw' hh
