@@ -122,10 +122,8 @@ theorem counter_favored (F : Nat) (hF : 60 ≤ F) :
 
 /-- **Starvation**: under `starve` the counter gives nothing, for every large fuel. -/
 theorem counter_starves (F : Nat) (hF : 60 ≤ F) :
-    (run env dispatch F starve (mutexCounter ⟨⟩) m0).run = none := by
-  cases h : (run env dispatch F starve (mutexCounter ⟨⟩) m0).run with
-  | none => rfl
-  | some r => exact (favored_noValue counter_favored F hF r h).choose_spec.1.elim
+    (run env dispatch F starve (mutexCounter ⟨⟩) m0).run = none :=
+  (favored_noValue counter_favored F hF).eq_none
 
 /-- **SCH-01 is needed**: without a premise on the schedule the counter need not end. -/
 theorem counter_needs_fairness : ¬ ∀ o, ∃ bound, ∀ fuel, bound ≤ fuel →

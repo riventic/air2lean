@@ -470,6 +470,11 @@ def NoValue (E : Error → Prop) (r : Out α) : Prop := ∀ x, r = some x → �
 theorem NoValue.ne_ok {r : Out α} (h : NoValue E r) (v : α × Mem) : r ≠ some (.ok v) := fun hr =>
   nomatch (h _ hr).choose_spec.2
 
+theorem NoValue.eq_none {r : Out α} (h : NoValue (fun _ => False) r) : r = none := by
+  cases r with
+  | none => rfl
+  | some r => exact (h r rfl).choose_spec.1.elim
+
 section
 
 variable {s : State Tgt α}

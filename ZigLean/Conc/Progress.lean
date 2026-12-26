@@ -1,4 +1,4 @@
-import ZigLean.Conc.Lemmas
+import ZigLean.Conc.Logic
 import ZigLean.Sep.Fsym.AutoAttr
 
 /-!
@@ -35,7 +35,8 @@ interference state satisfying it. In a protocol that counts turns the stop is ch
       P.Charged t .yield m.threads.size G g ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k) :
     P.WP t (Zig.spinLoopHint : ConcM Tgt Unit) Q G m n :=
-  yield_charged h
+  syncC fun k hk => let ⟨g, hi, hch, hc⟩ := h k hk
+    ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
 
 /-- `spinLoopHint_charged` in the body monad (`spinLoopHintC`, as generated code calls it): a stop
 of `fsym`'s `WP` walk, as `WP.joinC`. -/
@@ -44,8 +45,10 @@ of `fsym`'s `WP` walk, as `WP.joinC`. -/
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (Conc.upd G t g) m ∧
       P.Charged t .yield m.threads.size G g ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k) :
-    P.WP t ((Zig.spinLoopHintC : CM Tgt σ Unit).run s) Q G m n :=
-  yieldC_charged h
+    P.WP t ((Zig.spinLoopHintC : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t (Zig.spinLoopHint >>= fun a => pure (a, s)) Q G m n
+  exact bind (spinLoopHint_charged fun k hk => let ⟨g, hi, hch, hc⟩ := h k hk
+    ⟨g, hi, hch, fun G₁ m₁ hg hi₁ => pure' (hc G₁ m₁ hg hi₁)⟩)
 
 /-- `spinLoopHint_charged` without a turn cost. -/
 @[fsym] theorem spinLoopHint {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}

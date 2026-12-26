@@ -101,13 +101,8 @@ theorem spin_diverges : Diverges spinDispatch (spin : ConcM Unit Unit) m0 := by
   match F with
   | 0 => rfl
   | F + 1 =>
-    cases h : (run env spinDispatch (F + 1) o (spin : ConcM Unit Unit) m0).run with
-    | none => rfl
-    | some r =>
-      have hv := favored_noValue (E := fun _ => False) (B := 1) (fun F hF =>
-        (spin_start _ o F hF).imp fun s ⟨hs, hr, h⟩ =>
-          ⟨hs, hr, fun s' hb _ hu => ready_only hu (h s' hb) _⟩) (F + 1) (Nat.le_add_left _ _)
-      exact (hv r h).choose_spec.1.elim
+    exact (favored_noValue (B := 1) (fun F hF => (spin_start _ o F hF).imp fun s ⟨hs, hr, h⟩ =>
+      ⟨hs, hr, fun s' hb _ hu => ready_only hu (h s' hb) _⟩) (F + 1) (Nat.le_add_left _ _)).eq_none
 
 /-- The thread is picked at every turn: every schedule of it is weakly fair. -/
 theorem spin_weakFair (o : Nat → Nat) : WeakFair env spinDispatch (spin : ConcM Unit Unit) m0 o :=
