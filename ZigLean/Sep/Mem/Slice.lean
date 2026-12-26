@@ -13,6 +13,7 @@ pointer:
 * `addSat_false`: the value of an unsigned `+|` (an `fsym_arith` equation).
 * `ptrProject_elemOf_zero`: the pointer to item `0` is the pointer itself; formed for any pointer
   (MM-3), so it needs no ownership.
+* `memcpyPartOf`: `@memcpy` from owned bytes into a part of other owned bytes.
 * `memcpy_zero`: `@memcpy` of no items does nothing, whatever the pointers are.
 
 Proof-only: not reachable from `ZigLean.lean`.
@@ -37,6 +38,57 @@ open FAssn
       ((Min.min (a.toNat + b.toNat) (N - 1) : Nat) : Int) := by omega
   rw [hm, Int.emod_eq_of_lt (by omega) (by omega)]
   simp
+
+/-- **`@memcpy`** of `n` items of `sz` bytes from owned bytes of any kind into a part of separately
+owned bytes `bd` at `q`, not of a `const` global (a slice of a local buffer): the model's checks pass
+(equal counts; no overlap, by separation; both alignments from the addresses). -/
+@[fsym] theorem memcpyPartOf {q d s : Ptr} {A S A' S' : Nat} {K K' : BlockKind} {sz da sa w : Nat}
+    {bd bsrc : Array Byte} {n m : BitVec w} (hdb : d.block = q.block) (hdo : q.off ≤ d.off)
+    (hm : n.toNat = m.toNat) (hnd : (d.off - q.off).toNat + n.toNat * sz ≤ bd.size)
+    (hns : n.toNat * sz ≤ bsrc.size) (hda : (A + d.off.toNat) % da = 0)
+    (hsa : (A' + s.off.toNat) % sa = 0) (hK : K ≠ .constGlobal) :
+    FTotalTriple (up (bytesAt q A S K bd) ⋆ up (bytesAt s A' S' K' bsrc))
+      (Zig.memcpyOf sz da sa d s n m)
+      (fun _ => up (bytesAt q A S K
+          (writeBytes bd (d.off - q.off).toNat (bsrc.extract 0 (n.toNat * sz)))) ⋆
+        up (bytesAt s A' S' K' bsrc)) := by
+  obtain rfl : n = m := BitVec.eq_of_toNat_eq hm
+  refine FTotalTriple.of_cases fun r hp => ?_
+  have hq0 : 0 ≤ q.off := by
+    obtain ⟨-, -, -, -, ⟨-, -, h0, -⟩, -⟩ := (sep_up hp).1
+    exact h0
+  have hov : d.overlaps s (n.toNat * sz) = false := by
+    obtain ⟨h₁, h₂, hd, -, ⟨b, hb, h0, hl⟩, ⟨b', hb', h0', hl'⟩⟩ := (sep_up hp).1
+    unfold Ptr.overlaps
+    rw [Bool.eq_false_iff]
+    simp only [ne_eq, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, hdb.trans hb, hb',
+      Option.some.injEq]
+    rintro ⟨⟨⟨hn, rfl⟩, h1⟩, h2⟩
+    obtain ⟨x, hx1, hx2⟩ : ∃ x, (d.off.toNat ≤ x ∧ x < d.off.toNat + n.toNat * sz) ∧
+        (s.off.toNat ≤ x ∧ x < s.off.toNat + n.toNat * sz) :=
+      ⟨Nat.max d.off.toNat s.off.toNat, by simp only [Nat.max_def]; split <;> omega,
+        by simp only [Nat.max_def]; split <;> omega⟩
+    have e1 := hl (b, x)
+    have e2 := hl' (b, x)
+    rw [if_pos ⟨rfl, by omega, by omega⟩] at e1
+    rw [if_pos ⟨rfl, hx2.1, by omega⟩] at e2
+    rcases hd (b, x) with e | e
+    · rw [e] at e1; cases e1
+    · rw [e] at e2; cases e2
+  have ec : Zig.memcpyOf sz da sa d s n n = Zig.memmoveOf sz da sa d s n := by
+    unfold Zig.memcpyOf; simp [hov]
+  have hd : q.add ((d.off - q.off).toNat : Nat) = d := by
+    obtain ⟨db, dof⟩ := d
+    obtain ⟨qb, qo⟩ := q
+    simp only [Ptr.add, Ptr.mk.injEq] at hdb hdo ⊢
+    exact ⟨hdb.symm, by omega⟩
+  have t := FTotalTriple.memmoveOf_bytesAt (d := q) (s := s) (k := (d.off - q.off).toNat) (j := 0) (A := A)
+    (S := S) (K := K) (A' := A') (S' := S') (K' := K') (bd := bd) (bsrc := bsrc) (sz := sz)
+    (da := da) (sa := sa) (n := n) hnd (by omega)
+    (by rw [show A + q.off.toNat + (d.off - q.off).toNat = A + d.off.toNat by omega]; exact hda)
+    (by rw [Nat.add_zero]; exact hsa) hK
+  simp only [hd, Int.natCast_zero, Ptr.add_zero, Nat.zero_add] at t
+  exact ⟨_, _, ec ▸ t, hp, fun _ _ h => h⟩
 
 /-- `@memcpy` of no items, the counts `usize`s of any width (`memcpyOf`): nothing. -/
 @[fsym] theorem memcpyOf_zero {P : FAssn} {sz da sa w : Nat} {d s : Ptr} {n m : BitVec w}
