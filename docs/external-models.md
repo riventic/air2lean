@@ -148,6 +148,28 @@ stay unchanged) and `Contract.accesses_within`. A `proof` must prove the conjunc
 `assumed` bindings emit it as one axiom. The report's `footprint` field is `null` when
 none is declared.
 
+**Recorded footprints (EXT-04).** No parameter names the bytes that `readv` accesses: the iovecs in
+memory do. Such a model declares
+
+```json
+"footprint": "recorded"
+```
+
+and its `proof` proves `contract.Holds ... ∧ Zig.External.Contract.Recorded implementation`
+(`ZigLean/External/Recorded.lean`, the exact statement in [EXT-04](premises.md#ext-04)): the entries
+that the model itself adds to the access log name every byte that it changes and every byte that its
+result depends on, except the bytes of `const` globals, which nothing writes. The entries are plain
+reads and writes of bytes that the thread may access. A model that asks the host or changes it leaves
+the SC order (`Mem.leaveSc`, ORD-07). A run that ends with an error other than `.illegal`, or never,
+depends on no byte without a race check either. The lemmas `RecordedRun.load`, `loadBytes`,
+`loadDiscardBytes`, `storeBytes`, `claimRange`, `hostStep`, `ofView` and `bind` assemble the proof
+from the model's steps. In a concurrent program the generated call then claims nothing. The registry
+rejects the field with `trust: "assumed"`, because nothing else checks the model's accesses.
+`tests/roadmap/models/Recorded.lean` shows models without such a proof: one that reads or changes a
+byte without an entry, frees a block, adds an unchecked or atomic entry or one on a dead block or
+another thread's `errno` cell, waits for ever on a byte that it did not record, asks the host on the SC
+order, or depends on state that no entry names. A volatile parameter still needs `footprint.writes`, so it excludes `recorded`.
+
 **Volatile parameters (L13).** A binding is the only declared contract for a device access
 ([volatile-effects.md](volatile-effects.md)). Every direct volatile pointer parameter must be
 listed in `footprint.writes`, because a device read can change device state. A volatile pointer
@@ -307,7 +329,10 @@ covers that state. A function that calls a model is a concurrent function where 
 reaches it. In a sequential program the call is a plain step. The generated binding first
 claims the whole block of each footprint parameter (`Zig.External.claim`, a recorded read or write
 access): a conflicting access of another thread without synchronization is then a race,
-`.illegal`, before or after the call, even if the model records no access itself.
+`.illegal`, before or after the call, even if the model records no access itself. A claim of a dead
+block or of another thread's `errno` cell is `.illegal` too (`Block.Open`,
+`tests/roadmap/models/Claim.lean`). A `recorded` model is not claimed: its evidence says that it
+records its accesses itself ([Memory footprints](#memory-footprints-e01)).
 `tests/roadmap/callbacks/air-async` (`async_cb.zig`: a thread and the caller each call the
 callback on their own context) translates on all four versions; `AsyncProofs.lean` proves
 `worker_spec` (in any thread, from whatever memory the other threads left at the stop, a call keeps

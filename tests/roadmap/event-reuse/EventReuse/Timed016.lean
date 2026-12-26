@@ -37,32 +37,22 @@ theorem twait_eq (v : EventReuse.Io) (p : Ptr) (e : Io_Event) (to : Io_Timeout) 
 
 The names of `Timed.lean`. 0.16.0's `waitTimeout` reads no clock and computes no time. -/
 
-/-- Every timeout is fine: the wait gives it to the futex as it is. -/
-def TOk (_V : IoClocks Io_Clock) (_to : Io_Timeout) : Prop := True
-
 /-- The timeout can end the wait. -/
 def TEnds (to : Io_Timeout) : Prop := to ≠ .none
 
+/-- What the futex wait behind the vtable asks for: its timeouts, and what it needs of its caller to
+read a clock (`IoFutexImpl.TimedWord`). The event's wait adds nothing to it. -/
+structure Timing where
+  Ok : Io_Timeout → Prop
+  clock : EventReuse.Io → FAssn
+
+/-- A futex wait that reads the clocks `V` with the state `R`, at the timeouts whose arithmetic does not
+overflow (the name for both versions). -/
+abbrev Timing.of (V : IoClocks Io_Clock) (R : FAssn) : Timing := ⟨TOk V, Spec.clock V R⟩
+
 /-- `error.Timeout` says nothing: also a wait without a timeout returns it, after a wake-up that finds
 the event not set (`TimedRuns016.lean`, `spurious_run`). -/
-def TExpired (_V : IoClocks Io_Clock) (_to : Io_Timeout) : Prop := True
-
-/-- The wait has no clock. -/
-def clock (_V : IoClocks Io_Clock) (_R : FAssn) (_v : EventReuse.Io) : FAssn := FAssn.emp
-
-/-- `clock_open` of `Timed.lean`: the wait asks for no clock, so the caller keeps all it has. -/
-theorem clock_open {V : IoClocks Io_Clock} {R' K' : FAssn} {v : EventReuse.Io} {f : Ptr}
-    (_ : 0 ≤ v.vtable.off)
-    (_ : FnSpec (clockReadOn V.on v.userdata R')
-      (clockReadIn (fun k (t : Io_Timestamp) => V k t.nanoseconds.toInt) R')
-      fun a => extCall (Ext.call2 f a.1 a.2)) (hK : ∀ r, K' r → r.Plain) {r : Res}
-    (h : (vtR (v.vtable.add 704) [f] ⋆ R' ⋆ K') r) :
-    ∃ J K : FAssn, (∀ r, K r → r.Plain) ∧ (clock V R' v ⋆ K) r ∧
-      ∀ r, (clock V R' v ⋆ K) r → (J ⋆ R' ⋆ K') r :=
-  ⟨vtR (v.vtable.add 704) [f], vtR (v.vtable.add 704) [f] ⋆ R' ⋆ K',
-    fun _ ⟨_, _, _, he, _, _, _, _, he', _, h⟩ => by
-      subst he he'; exact ((hK _ h).rsum_right _).rsum_right _,
-    sep_comm (sep_emp.2 h), fun _ h => sep_emp.1 (sep_comm h)⟩
+def Timing.Expired (_ : Timing) (_to : Io_Timeout) : Prop := True
 
 /-! ## The wait with a timeout -/
 
@@ -103,19 +93,19 @@ def ioEventTimedCode : IoEventTimedCode Tgt (IoFutexSlots.ops slots) fun to v =>
 
 section Impl
 
-variable (F : IoFutexImpl Tgt) (hFt : F.TimedWord Io_Timeout TEnds)
+variable (F : IoFutexImpl Tgt) {T : Timing}
+  (hFt : ∀ v, F.TimedWord Io_Timeout TEnds T.Ok (T.clock v))
 
 /-- What the vtable of `v` must hold for the wait with a timeout: the three futex slots' functions. -/
-def timedEnv (v : EventReuse.Io) : FAssn := F.Env slots v ⋆ IoFutexImpl.TimedEnv hFt tslot v
+def timedEnv (v : EventReuse.Io) : FAssn := F.Env slots v ⋆ IoFutexImpl.TimedEnv (hFt v) tslot v
 
 /-- **std's translated `Io.Event` is an event with a wait that can time out** (`EventTimedImpl`),
-over every implementation `F` of the futex contract behind the vtable that has a wait with every
-timeout at a word next to a lock. -/
-def ioEventTimed (V : IoClocks Io_Clock) (R : FAssn) :
-    EventTimedImpl Tgt EventReuse.Io (TOk V) TEnds (TExpired V) :=
+over every implementation `F` of the futex contract behind the vtable that has a wait with a timeout
+at a word next to a lock. -/
+def ioEventTimed : EventTimedImpl Tgt EventReuse.Io T.Ok TEnds T.Expired :=
   ioEventTimedCode.implOf F (ioEvent F) (timedEnv F hFt)
-    (fun v => (F.env_persistent slots v).sep (IoFutexImpl.timedEnv_persistent hFt tslot v))
-    (clock V R) <| IoEventTimedCode.once_ok hFt
+    (fun v => (F.env_persistent slots v).sep (IoFutexImpl.timedEnv_persistent (hFt v) tslot v))
+    T.clock <| IoEventTimedCode.once_ok hFt
       (fun _ _ h to p e n => IoFutexImpl.timedEnv_wait h.right to p e n)
       ⟨fun _ _ _ => rfl, fun _ _ => rfl⟩ fun _ => trivial
 

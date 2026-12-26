@@ -52,5 +52,32 @@
   "in": [
    "largest_total"
   ]
+ },
+ {
+  "name": "keep-sum-unstated",
+  "def": "total.loop9.post",
+  "old": "r.2.n.toNat = s0.n.toNat + count xs",
+  "new": "True",
+  "in": [
+   "total_total"
+  ]
+ },
+ {
+  "name": "keep-sum-bound-false",
+  "def": "total.loop9.inv",
+  "old": "s0.n.toNat + count xs < 2 ^ 32",
+  "new": "s0.n.toNat + count xs < 2 ^ 31",
+  "in": [
+   "total_total"
+  ]
+ },
+ {
+  "name": "keep-some-sum-of-all",
+  "def": "above.loop10.post",
+  "old": "s0.sum.toNat + valuesFrom p1 xs",
+  "new": "s0.sum.toNat + values xs",
+  "in": [
+   "above_total"
+  ]
  }
 ]

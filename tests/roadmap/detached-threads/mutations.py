@@ -54,10 +54,9 @@ CALLS = [
 
 # name -> (record change, witnesses of Witness.lean that must fail).
 MUTANTS = {
-    # The detach releases the thread but does not consume the handle: the join after it waits for
-    # the thread and succeeds. (`detachGlobal_ok` holds: `main`'s end does not ask for the handles
-    # while a released thread runs.)
-    "keep-handle": ("released := true", ["join_after_detach_illegal"]),
+    # The detach does not consume the handle: the join after it waits for the thread and succeeds. (With
+    # `released := true` alone the wait is `.illegal`, too: `Thread.joinValid` admits no released thread.)
+    "keep-handle": ("joined := false", ["detachGlobal_ok", "join_after_detach_illegal"]),
     # The detach consumes the handle as a join would, without `released`: `Mem.solo` counts the
     # running thread as joined and skips the race scan (docs/architecture-audit/2026-12-08-detached-solo-race.md).
     "not-released": ("joined := true", ["global_read_races"]),
@@ -81,7 +80,7 @@ MODEL_MUTANTS = {
     "handle-while-joined": (THREAD, [("!rec.joined && rec.joiner.isNone && !m", "!rec.joined && !m")],
                             ["detach_while_joined_illegal"]),
     # A circle of joins is not looked for: a deadlock.
-    "join-circle": (THREAD, [(" && !joinCycle m caller", "")], ["circle_illegal"]),
+    "join-circle": (THREAD, [(" &&\n    !joinCycle m caller", "")], ["circle_illegal"]),
     # The end of a block spares the accesses of a thread that the current one spawned and another joined.
     "free-exempts-spawner": ("ZigLean/Mem/Basic.lean", [("r.joiner == some m.current && r.joined && !r.released",
                                                          "r.spawner == m.current && r.joined && !r.released")],
@@ -95,6 +94,14 @@ MODEL_MUTANTS = {
                                         f"{TAKE}  let _ ← groupToken g\n"
                                         "  let t := ((← get).groupTasks g).back?\n")],
                              ["inside_task_awaited_illegal"]),
+    # `main`'s end ends the run: a detached thread takes no turn after it.
+    "main-end-exits": ("ZigLean/Conc/Sched.lean", [("if s.detachedRuns s.mem then", "if false then")],
+                       ["stack_read_after_main", "freed_at_end_illegal"]),
+    # After `main`'s end only detached threads take turns.
+    "main-end-detached-only": ("ZigLean/Conc/Sched.lean",
+                               [("  | fuel + 1, s =>\n    let ready := s.ready\n",
+                                 "  | fuel + 1, s =>\n    let ready := s.ready.filter fun t => s.mem.threads[t]?.any (·.released)\n")],
+                               ["undetached_beside_detached_illegal"]),
     # `main`'s end asks only for the threads that `main` spawned.
     "leak-by-child": (THREAD, [("m.threads.any fun r => !r.joined", "m.threads.any fun r => r.spawner == 0 && !r.joined")],
                       ["child_leak_illegal"]),

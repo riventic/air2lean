@@ -111,9 +111,10 @@ theorem paused_safe (n : BitVec 32) {budget : Io_Duration} {cap : BitVec 32}
   have hV : ∀ c t c', stillC.Step c t c' → nanos t = 5 := by rintro _ _ _ rfl; rfl
   have hv : vtBytes.size = 712 := by decide +kernel
   have hn : (Enc.encode n).size = 4 := LawfulEnc.size_encode n
-  exact twicePaused_safe (handTimed) (C := stillC) (M := countM) (V := (· = 5)) (by decide) still_spec hV
+  exact twicePaused_safe (fun _ => handFor _) (C := stillC) (M := countM) (V := (· = 5)) (by decide) still_spec hV
     step_spec ⟨rfl, by rintro _ rfl; exact ⟨hB.1, by rintro _ rfl; rw [Int.add_comm, Int.add_sub_cancel]; exact hB.2⟩⟩ env henv
-    (by simp only [Mem.GlobalsFit, gs, List.cons_append, List.nil_append]; simp [hv, hn]) (timed_env σ _ rfl rfl) (held_start n σ)
+    (by simp only [Mem.GlobalsFit, gs, List.cons_append, List.nil_append]; simp [hv, hn]) ((slots_env σ _ rfl).mono fun r h _ => timed_of _ rfl r h)
+    (held_start n σ)
     (fun _ _ _ _ _ _ _ _ => trivial) he
 
 /-! ## The runs -/

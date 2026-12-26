@@ -52,18 +52,22 @@ def pausedCode (sv : Solver) (budget : Io_Duration) (cap : BitVec 32) : TwiceCod
       fun _ => by simp only [twicePaused, mainOf, tailOf, pure_bind]; rfl,
       fun _ _ _ _ _ => rfl, fun _ => rfl, fun _ => rfl⟩ }
 
-variable {F} (hFt : F.TimedWord Io_Timeout TEnds) {κ σ : Type} (C : Model κ Io_Timestamp)
-  (M : Model σ Bool) (V : Int → Prop) (io : EventReuse.Io) (f : Ptr)
+variable {F} {κ σ : Type} (C : Model κ Io_Timestamp) (M : Model σ Bool) {V : Int → Prop}
+  (hFt : TimedWait C F V) (io : EventReuse.Io) (f : Ptr)
 
 /-- What `main` holds through its waits: the clock and the solver, each in some state. -/
 def held : FAssn := FAssn.ex fun c => FAssn.ex fun x => owned C M io f c x
 
 /-- `F` is ready for a wait of `main` that a request can end, whatever state the clock is in, at every
 state of the protocol (`IoFutexImpl.Ready`). -/
-def ReadyPaused (F : IoFutexImpl Tgt) [TlsSite] : Prop :=
+def ReadyPaused (V : Int → Prop) (F : IoFutexImpl Tgt) [TlsSite] : Prop :=
   ∀ c r, timed (clock (clocks V) (waiting C c) io) r → F.ReadyAt L ((twiceCode F).P io) 0 r
 
-variable {C M V io f} {sv : Solver} {budget : Io_Duration} {cap : BitVec 32}
+/-- The site of a run from the globals `gs`: the program has no `threadlocal` global. -/
+abbrev pausedSite (gs : List (Array Byte × Nat × BlockKind)) : TlsSite :=
+  { b := gs.length, env := pausedEnv C hFt io, tls := Mem.mainIds [] }
+
+variable {C M io f} {sv : Solver} {budget : Io_Duration} {cap : BitVec 32}
   (hv : 0 ≤ io.vtable.off)
   (hnow : ∀ c, FnSpec (stepPre C (io.userdata, .awake) c) (stepPost C c)
     fun a => extCall (Ext.call2 f a.1 a.2))
@@ -73,8 +77,8 @@ variable {C M V io f} {sv : Solver} {budget : Io_Duration} {cap : BitVec 32}
 
 section Walk
 
-variable [TlsSite] (henv : ((twiceCode F).P io).Gives (timedEnv F hFt io))
-  (hrdy : ReadyPaused C V io F)
+variable [TlsSite] (henv : ((twiceCode F).P io).Gives (pausedEnv C hFt io)) [Nonempty κ]
+  (hrdy : ReadyPaused C io V F)
 
 include hv hnow hV hstep hB henv hrdy
 
@@ -103,7 +107,7 @@ theorem wait_ok {σ' : Type} {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} 
   unfold pausedCode
   fsym [WP.liftMem_pure (projI (taskOf := (twiceCode F).taskOf io) _ _) rfl,
     within_main hFt hv hnow hV hstep hB henv hrdy hq,
-    wp_ewait (taskOf := (twiceCode F).taskOf io) (ioEvent F) io (fun _ _ hi => (henv hi).left) rfl hq,
+    wp_ewait (taskOf := (twiceCode F).taskOf io) (ioEvent F) io (fun _ _ hi => pausedEnv_futex hFt (henv hi)) rfl hq,
     timed_plain]
 
 end Walk
@@ -112,11 +116,11 @@ end Walk
 
 section Results
 
-variable (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
+variable [Nonempty κ] (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
   {o : Nat → Nat} {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
-  (hE : (Mem.ofGlobals σ₀ gs).Knows (timedEnv F hFt io))
+  (hE : (Mem.ofGlobals σ₀ gs).Knows (pausedEnv C hFt io))
   (hK : (Mem.ofGlobals σ₀ gs).Has (held C M io f))
-  (hrdy : letI := timedSite F hFt io gs; ReadyPaused C V io F)
+  (hrdy : letI := pausedSite C hFt io gs; ReadyPaused C io V F)
 
 include hv hnow hV hstep hB henv hfit hE hK hrdy
 
@@ -125,8 +129,8 @@ set_option maxHeartbeats 1600000 in
 theorem twicePaused_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o (twicePaused io sv budget cap) (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 36 :=
-  (pausedCode F sv budget cap).run_spec io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
-    (letI := timedSite F hFt io gs; wait_ok hFt hv hnow hV hstep hB gives hrdy) env henv h
+  (pausedCode F sv budget cap).run_spec io hfit (fun _ => pausedEnv_futex hFt) (fun _ => pausedEnv_futex hFt) hE hK
+    (letI := pausedSite C hFt io gs; wait_ok hFt hv hnow hV hstep hB gives hrdy) env henv h
 
 set_option maxHeartbeats 1600000 in
 /-- **No run of `twicePaused` gives an error**: no data race, no deadlock, no failed assertion, no
@@ -134,8 +138,8 @@ overflow. -/
 theorem twicePaused_safe {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (twicePaused io sv budget cap) (Mem.ofGlobals σ₀ gs)).run ≠
       some (.error e) :=
-  (pausedCode F sv budget cap).run_safe io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
-    (letI := timedSite F hFt io gs; wait_ok hFt hv hnow hV hstep hB gives hrdy) env henv he
+  (pausedCode F sv budget cap).run_safe io hfit (fun _ => pausedEnv_futex hFt) (fun _ => pausedEnv_futex hFt) hE hK
+    (letI := pausedSite C hFt io gs; wait_ok hFt hv hnow hV hstep hB gives hrdy) env henv he
 
 end Results
 

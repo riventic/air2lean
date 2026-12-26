@@ -24,8 +24,8 @@ theorem never_capped {κ σ : Type} {C : Model κ Io_Timestamp} {M : Model σ Bo
   | expired => exact nofun
   | capped => skip
 
-variable [Ext] {F : IoFutexImpl Tgt} (hFt : F.TimedWord Io_Timeout TEnds) {κ σ : Type}
-  {C : Model κ Io_Timestamp} {M : Model σ Bool} {V : Int → Prop} {io : EventReuse.Io} {f : Ptr}
+variable [Ext] {F : IoFutexImpl Tgt} {κ σ : Type} [Nonempty κ]
+  {C : Model κ Io_Timestamp} {M : Model σ Bool} {V : Int → Prop} (hFt : TimedWait C F V) {io : EventReuse.Io} {f : Ptr}
   {sv : Solver} {budget : Io_Duration} {cap : BitVec 32}
 
 theorem event_set [TlsSite] (hv : 0 ≤ io.vtable.off)
@@ -34,7 +34,7 @@ theorem event_set [TlsSite] (hv : 0 ≤ io.vtable.off)
     (hV : ∀ c t c', C.Step c t c' → V (nanos t))
     (hstep : ∀ x, FnSpec (stepPre M sv.ctx x) (stepPost M x) fun a => extCall (Ext.call3 sv.step a))
     (hB : (IoTimeout.duration Io_Clock.awake budget.nanoseconds.toInt).OkLeft (clocks V))
-    (henv : ((twiceCode F).P io).Gives (timedEnv F hFt io)) (hrdy : ReadyPaused C V io F) {rM : Res}
+    (henv : ((twiceCode F).P io).Gives (pausedEnv C hFt io)) (hrdy : ReadyPaused C io V F) {rM : Res}
     (hK : timed (held C M io f) rM) {G : ThreadId → Gh} {m : Mem} {d : Nat} (hc : m.current = 0)
     (hi : ((twiceCode F).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
     ((twiceCode F).P io).WP 0 (solvePausedWithin io sv EV.ptr budget cap)

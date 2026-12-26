@@ -1038,7 +1038,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.Thread.Status__enum_2599",
+   "name": "Io.Threaded.Thread.Status__enum_2612",
    "module": "std",
    "tag": 24,
    "exhaustive": true,

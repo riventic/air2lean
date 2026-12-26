@@ -10,7 +10,8 @@ import ZigLean.Sep.Fsym.AutoAll
 first read at or past the deadline, at an answer, or after `cap` rounds, and after a step without an
 answer waits on an event with the same deadline. `solvePaused_wp` holds for:
 * **every `Io`** whose slot `now` meets the clock's contract (`Budget.Model`, any ghost states) and
-  whose futex slots meet `IoFutexImpl` with the wait with every timeout next to a lock;
+  whose futex slots meet `IoFutexImpl` with a wait with a timeout next to a lock, which may read that
+  clock in any of its states (`TimedWait`);
 * **every solver** whose `step` meets its contract, also a nondeterministic one;
 * **every client**: any protocol with the event `E` in which the solver's thread is the only waiter.
   The deadline ends each wait, so the client owes no argument that some thread sets the event.
@@ -52,6 +53,22 @@ def clocks (V : Int → Prop) : IoClocks Io_Clock := ⟨(· = .awake), fun _ => 
 
 /-- The clock's state during a wait that starts in `c`: some reads later. -/
 def waiting (c : κ) : FAssn := FAssn.ex fun c' => ⟪Reach C.Step c c'⟫ ⋆ C.own c'
+
+/-- The clock of a wait that starts in the clock's state `c`. -/
+abbrev timing (V : Int → Prop) (c : κ) : Timing := .of (clocks V) (waiting C c)
+
+/-- `F`'s wait with a timeout next to a lock, whatever state the clock is in when it starts. -/
+abbrev TimedWait (F : IoFutexImpl Tgt) (V : Int → Prop) : Type :=
+  ∀ c io, F.TimedWord Io_Timeout TEnds (timing C V c).Ok ((timing C V c).clock io)
+
+/-- The vtable's functions for these waits. -/
+def pausedEnv {F : IoFutexImpl Tgt} {V : Int → Prop} (hFt : TimedWait C F V) (io : EventReuse.Io) : FAssn :=
+  fun r => ∀ c, timedEnv F (hFt c) io r
+
+theorem pausedEnv_futex {C : Model κ Io_Timestamp} {F : IoFutexImpl Tgt} {V : Int → Prop}
+    (hFt : TimedWait C F V)
+    {io : EventReuse.Io} [h : Nonempty κ] {m : Mem} (hm : m.Knows (pausedEnv C hFt io)) :
+    m.Knows (F.Env slots io) := (hm.mono fun _ h' => h' (Classical.choice h)).left
 
 /-- What a call of the solver returns: a verdict with its meaning, or `error.Canceled` from the wait at
 the end of a round. -/
@@ -107,7 +124,7 @@ theorem withClock_eq (t : Io_Timestamp) (k : Io_Clock) : Io_Timestamp_withClock 
 
 section Protocol
 
-variable {F : IoFutexImpl Tgt} (hFt : F.TimedWord Io_Timeout TEnds) {γ : Type} {L : FLock γ}
+variable {F : IoFutexImpl Tgt} (hFt : TimedWait C F V) {γ : Type} {L : FLock γ}
   {E : FEvent γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
   (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) {t : ThreadId} {g : γ}
 
@@ -142,7 +159,7 @@ theorem add_wp {budget : Io_Duration}
     (wp_part hE hcost (add_ct _ (hB.2 _ (hV c s c' hs)).1) hgo hr hc hi)
 
 variable (hgx : E.ph g = .out) (hgo : L.ph g = .out) (hwx : ∀ r, E.wx (L.setPart g r))
-  (henv : P.Gives (timedEnv F hFt io))
+  (henv : P.Gives (pausedEnv C hFt io))
   -- the event's word, while `t` is at `g`: no other waiter, and `t` knows the `waiting` writes
   (hone : ∀ G m r, P.inv (upd G t (L.setPart g r)) m → (∀ u, u ≠ t → ¬ (E.ph (G u)).Waiting) ∧
     ∀ j < (E.W.hist m).size, FEvent.Cur (E.W.hist m) j →
@@ -172,9 +189,10 @@ theorem pause_wp {G : ThreadId → γ} {m : Mem} {d : Nat} {c : κ} {x : σ} {r 
   obtain ⟨J, K, hK, ⟨rR, rF, hdis, rfl, hR, hF⟩, hback⟩ :=
     clock_open (V := clocks V) (R' := waiting C c) (K' := (vt ⋆ M.own x) ⋆ Res.Plain) hv
       (clockReadOn_of_model (V := fun _ => V) hnow hV c) (fun _ h => timed_plain h) h
-  refine WP.mono ?_ ((ioEventTimed F hFt (clocks V) (waiting C c)).wait_timeout_wp_resource hE hcost
+  refine WP.mono ?_ ((ioEventTimed F (hFt c)).wait_timeout_wp_resource hE hcost
     rfl t (L.setPart g (rsum rR rF)) ((hE.ph_part _ _).trans hgx) ((L.ph_setPart _ _).trans hgo)
-    (hwx _) io henv _ (by first | exact trivial | exact ⟨_, rfl, hdl⟩) G m d rR rF hR (hK _ hF) hdis
+    (hwx _) io (fun _ _ hi => (henv hi).mono fun _ h => h c) _
+    ⟨_, rfl, hdl⟩ G m d rR rF hR (hK _ hF) hdis
     (L.part_setPart _ _) (hone _ _ _ hi).1 (hone _ _ _ hi).2 (fun h => (h nofun).elim)
     (fun G₁ m₁ rR' hR' hdis' _ hp hc₁ hi₁ =>
       hrdy c _ ⟨rR', rF, hdis', rfl, hR', hK _ hF⟩ G₁ m₁ hp hc₁ hi₁) hi)

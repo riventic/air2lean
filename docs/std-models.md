@@ -337,17 +337,17 @@ The restricted `rwLockSnapshotPair` client holds one shared acquisition across t
 
 **`Io.Group` (0.16.0).** A task of a group that gets its own thread is a thread of the model (example `iogroup`), which the group records (`Mem.groups`, by the group's address); `Group.await` joins each task of the group in the order of its spawn (`Zig.groupAwaitC`). `Group.async(g, io, f, args)` promises no thread: std says the task is "not guaranteed to run until `await` or `cancel`", and `Io.Threaded` runs it in the caller once `async_limit` (default CPU count − 1) tasks are busy, always under `single_threaded`, and on allocation or `Thread.spawn` failure. So the environment picks `Group.async`'s execution (`Zig.groupAsyncWithPolicyC`, `SyncOp.asyncChoice`, `Zig.asyncOptions`) among three: under `env.io = any` all three, under `threaded cpus` a thread always and the caller once `cpus - 1` tasks may be busy (the model counts every thread but `main`, joined or not, an upper bound: `Mem.busyBound`), never deferred. The three executions are a new thread (`Zig.groupAsyncC`), the caller at once (eager; the task's captured call in the caller's `ConcM`), and deferred until the group's `await`/`cancel` (`Zig.groupDeferC`: a thread that waits at its `gate` while the group records it, `SyncOp.spawnGated`, `Mem.isGated`; its clock is the spawner's at `async`, so the model omits the edge from the awaiter, which only adds outcomes). A proof must cover every execution; a caller that waits for its task before `await` deadlocks under eager or deferred execution, as natively. The environment's choice stands for `Io.Threaded`'s own decision; a translation of `Io.Threaded` from its AIR, with only the OS primitives trusted, can replace it later. In an `available` environment `Group.concurrent` assignment succeeds; in a `fallible` one it can return `ConcurrencyUnavailable`, and a failed thread assignment of `async` runs the task in the caller ([scope and proof rules](spawn-failure.md)). `Group.cancel` requests cancelation of each task and joins it (§Spurious wakeups and cancelation). A task's args tuple supports the same zero and multiple fields as `Thread.spawn`. Any thread may await or cancel a group once the spawn of each of its tasks happened before (§Join right of a thread handle). A group has at most one awaiter: from the take of the tasks to the end of an `await` or a `cancel`, another one and a new task are `.illegal` (`Thread.groupTake`, `groupAdd`, `groupDone`). std asserts the first; for the second the model is stricter, as std allows a new task while another one still runs ([cases](architecture-audit/2026-12-24-cancel-scheduling-points.md#the-group-has-one-awaiter)). The operations access the group's 16 bytes as std does, so two uses of a group by two threads need a happens-before edge, unless both only add tasks or find no task. A task leaves its group at its end (`Zig.ConcM.groupTask`), whether or not anybody awaits it. Each operation reads the token: a group that is no group value (`undefined`, integers) is `.unspecified`, and one whose token does not fit its tasks (a copy of a group with tasks, or a group that was reset while it had some) is `.illegal` ([cases](architecture-audit/2026-12-24-cancel-scheduling-points.md#the-value-of-the-group)). Group support is not general async support: `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` are a separate 0.16.0/0.17.1 model with their own rejections ([futures.md](futures.md)).
 
-**Shared reads and join-before-free.** `ZigLean/Conc/Share.lean` is a reusable contract over the footprint and clocks above. It adds no semantics. A region `R` is read-shared (`ReadShared`) when each access in it is a read that happened before some thread (a read share), or happened before every thread. Any number of threads can then read it without a race (`ReadShared.noRace_read`, `ReadShared.read`). A spawn hands the child a share (`ReadShared.fork`). After every reader is joined, its share is back, and the joiner owns the region alone (`ReadShared.reclaim`, `RegionOwned`). Only with that ownership does `std`'s poisoning `free` pass the race check (`RegionOwned.noRace`). With a read share outstanding, the poison write races and the free throws `.illegal` (`outstanding_races`, `poisonFree_outstanding`). A read after the free is a use after free (`access_freed`). Every `free` (a frame exit, `rawFree`) is a write of all the block's bytes for the race check (`Mem.freeRaces`): it throws `.illegal` if an access by another thread to the block did not happen before it (by the access's clock, by its thread's clock, or because the thread is a joined child of the freeing thread), in every schedule, also when an unordered (relaxed) handshake keeps the access before the free. The check records nothing; a later access to the dead block is `.illegal`. A proof of a free shows that it races with nothing (`free_noErr`; after the joins `Mem.ClocksLe`, `freeRaces_of_joined`). The client `groupCounter` (`Proofs/Iogroup/Counter.lean`) uses the contract for `io`, which its three tasks read-share. `groupCounter_safe` excludes races and use after free under every schedule. `groupCounter_reclaim` shows that `main` frees the block only with every task joined and every access to `io` before its clock. Kernel two-reader free checks and runtime early-free mutations of the generated client are in `tests/roadmap/shared-reclamation/Runtime.lean`. No fractional permissions, epoch/RCU, hazard-pointer or general reclamation scheme is claimed.
+**Shared reads and join-before-free.** `ZigLean/Conc/Share.lean` is a reusable contract over the footprint and clocks above. It adds no semantics. A region `R` is read-shared (`ReadShared`) when each access in it is a read that happened before some thread (a read share), or happened before every thread. Any number of threads can then read it without a race (`ReadShared.noRace_read`, `ReadShared.read`). A spawn hands the child a share (`ReadShared.fork`). After every reader is joined, its share is back, and the joiner owns the region alone (`ReadShared.reclaim`, `RegionOwned`). Only with that ownership does `std`'s poisoning `free` pass the race check (`RegionOwned.noRace`). With a read share outstanding, the poison write races and the free throws `.illegal` (`outstanding_races`, `poisonFree_outstanding`). A read after the free is a use after free (`access_freed`). Every `free` (a frame exit, `rawFree`) is a write of all the block's bytes for the race check (`Mem.freeRaces`): it throws `.illegal` if an access by another thread to the block did not happen before it (by the access's clock, by its thread's clock, or because the freeing thread joined that thread), in every schedule, also when an unordered (relaxed) handshake keeps the access before the free. The check records nothing; a later access to the dead block is `.illegal`. A proof of a free shows that it races with nothing (`free_noErr`; after the joins `Mem.ClocksLe`, `freeRaces_of_joined`). The client `groupCounter` (`Proofs/Iogroup/Counter.lean`) uses the contract for `io`, which its three tasks read-share. `groupCounter_safe` excludes races and use after free under every schedule. `groupCounter_reclaim` shows that `main` frees the block only with every task joined and every access to `io` before its clock. Kernel two-reader free checks and runtime early-free mutations of the generated client are in `tests/roadmap/shared-reclamation/Runtime.lean`. No fractional permissions, epoch/RCU, hazard-pointer or general reclamation scheme is claimed.
 
-**Detached threads and join handles (C07).** `Thread.detach` consumes the handle (`Zig.Thread.detach`, `ZigLean/Mem/Thread.lean`): `std` makes any later use of it undefined ("Once called, this consumes the Thread object"), so a join or a second detach throws `.illegal`. The detached thread keeps running independently of its parent: the parent may end, and its frame's stack blocks die (`free` at the frame's exit), while the thread runs. Every access to a dead block, by any thread, throws `.illegal` (`frame_exit_kills`, `ZigLean/Conc/Detach.lean`), so a detached thread cannot read or write stack data that is gone; a proof grants a detached thread only values or regions that it owns and frees itself (`Proofs/Models/Detach/Worker.lean`). `main`'s end ends the run, as the process exit does, whatever detached threads still run: a detached thread takes no turn after it, so an access that it could make only between `main`'s end and the real process exit is not explored (premise THR-10; step 3 of the next section removes this limit). The end of a block (a frame exit, `free`) is a write of all its bytes for the race check (audit #3), and a detach gives no join edge (`ThreadRec.released`), so a detached thread's access to its creator's stack data that the frame exit does not happen after is `.illegal` too (`stack_read_before_exit`). The right to join or detach belongs to the handle, not to a thread: any thread that the spawn happened before may use it, once (next section). So a translated thread that receives a handle as a spawn argument or loads it from a global joins it as native code does (`tests/roadmap/detached-threads/handles.zig`). A strict-safety proof orders its joins by a protocol rank (`Proto.rank`, default the thread id), so a later thread can join an earlier one (`Proofs/Models/Detach/Transfer.lean`). Run-level witnesses are in `tests/roadmap/detached-threads/`. The versions and targets that `Thread.detach` is qualified for are in the next section.
+**Detached threads and join handles (C07).** `Thread.detach` consumes the handle (`Zig.Thread.detach`, `ZigLean/Mem/Thread.lean`): `std` makes any later use of it undefined ("Once called, this consumes the Thread object"), so a join or a second detach throws `.illegal`. The detached thread keeps running independently of its parent: the parent may end, and its frame's stack blocks die (`free` at the frame's exit), while the thread runs. Every access to a dead block, by any thread, throws `.illegal` (`frame_exit_kills`, `ZigLean/Conc/Detach.lean`), so a detached thread cannot read or write stack data that is gone; a proof grants a detached thread only values or regions that it owns and frees itself (`Proofs/Models/Detach/Worker.lean`). If a detached thread still runs at `main`'s end, every thread that is left, detached or not, may take any number of turns until the process exits (`Sched.tail`, premise THR-10), so an access that one makes only after that point is found too (`freed_at_end_illegal`, `undetached_beside_detached_illegal`). The end of a block (a frame exit, `free`) is a write of all its bytes for the race check (audit #3), and a detach gives no join edge (`ThreadRec.released`), so a detached thread's access to its creator's stack data that the frame exit does not happen after is `.illegal` too (`stack_read_before_exit`). The right to join or detach belongs to the handle, not to a thread: any thread that the spawn happened before may use it, once (next section). So a translated thread that receives a handle as a spawn argument or loads it from a global joins it as native code does (`tests/roadmap/detached-threads/handles.zig`). A strict-safety proof orders its joins by a protocol rank (`Proto.rank`, default the thread id), so a later thread can join an earlier one (`Proofs/Models/Detach/Transfer.lean`). Run-level witnesses are in `tests/roadmap/detached-threads/`. The versions and targets that `Thread.detach` is qualified for are in the next section.
 
-**`std.Thread` sync primitives (0.15.2).** `Thread.Mutex`, `Thread.Condition`, `Thread.ResetEvent` and `Thread.WaitGroup` are translated from their std code (example `threadsync`, 0.15.2 only). The OS boundary under them is the model:
+**`std.Thread` sync primitives (0.15.2, 0.14.1).** `Thread.Mutex`, `Thread.Condition`, `Thread.ResetEvent` and `Thread.WaitGroup` are translated from their std code (example `threadsync`). The OS boundary under them is the model:
 
 - `Thread.Futex.wait` and `wake` are translated. The wait is `LinuxImpl.wait` over `futex_4arg` (it pushes its 16-byte `timespec` on the stack also without a timeout) or `DarwinImpl.wait` over `__ulock_wait2` (OSF-01); the wake is `LinuxImpl.wake` over `futex_3arg` or `DarwinImpl.wake`, a loop of `__ulock_wake` that repeats on `EINTR` (OSF-02). `LinuxWaitCode`/`DarwinWaitCode` (one `FutexWaitCode`) and `LinuxWakeCode`/`DarwinWakeCode` (`ZigLean/Sep/Std/ThreadFutex.lean`) reduce them to the OS wait and wake once, at each program's instance (`Proofs/Threadsync/Futex.lean`); the caller's steps on its own stack part are `FLock.PartStep`s (`Fits.wp_liftPartLive`). `Io.futexWait` (0.16.0, 0.17.1) is still the futex sync op (STD-05).
 - `Thread.Mutex` is other std code on each OS, so its translation differs by OS (`tests/golden/0.15.2/threadsync/Gen-darwin.lean`; `docs/generated-code.md`). On Linux it is `FutexImpl` (atomics and `Thread.Futex`). On macOS it is `DarwinImpl`, one C call of `os_unfair_lock_lock`/`unlock`/`trylock` each; `DarwinImpl` is translated, and the three C functions are OS rows (`Zig.Os.Darwin.os_unfair_lock_lock`, `ZigLean/Os/UnfairLock.lean`) with the lock's contract, premise OSL-01 (`ZigLean/Mem/Thread.lean` §`os_unfair_lock`): the word holds the opaque handle bytes `unfairHeld` while the lock is in use and `0` while it is free; the lock is an acquire RMW `0` → `unfairHeld`, and a thread that finds the lock in use checks recursion (the holder locking again is `.illegal`) and sleeps at the word (`SyncOp.unfairWait`); the unlock checks the owner, then is a release RMW `unfairHeld` → `0` (as the C function is a release `cmpxchg` of the owner to 0) and a wake. The owner check (`Thread.mutexOwnerCheck`, below) is `.illegal` for an unlock by another thread, a double unlock or an unlock of a never-locked lock, which the C library answers by terminating the process. `ZigLean/Sep/Std/ThreadMutex.lean` (`DarwinMutexCode`) proves the mutex contract from this model, and `Proofs/Threadsync/MutexCases.lean` instantiates it (`docs/proofs.md`).
 - **Mutex owner check.** An unlock of `Thread.Mutex` runs `Thread.mutexOwnerCheck` first: `.illegal` unless the unlocking thread made the most recent successful acquire of the mutex word. The holder is ghost state derived from the word's modification order (`ALoc.holder`): the writer (`Msg.writer`) of the first write that is not 0 after the newest write of 0. A waiter's write over a held word (`FutexImpl`'s `xchg` of the contended value) keeps the holder, so a contended mutex still unlocks; an unlock (a write of 0) clears it. The check runs before `os_unfair_lock_unlock` (above) and, put there by the translator (`Air2Lean.ownerCheckedUnlocks`: `Zig.mutexOwnerCheck p0`), at the start of the translated `Thread.Mutex.FutexImpl.unlock` (0.14.1, 0.15.2): std makes an unlock from another thread undefined behavior (its doc comment; the Debug `DebugImpl` asserts it with `Thread.getCurrentId`, ReleaseSafe does not check it). `Io.Mutex` (0.16.0, 0.17.1) gets no check: it names no owner and its doc states no such rule, so an unlock of a held `Io.Mutex` by another thread is legal and the model runs it as std does; an unlock of an unlocked `Io.Mutex` reaches std's `unreachable` (`Zig.Error.unreachable`). The proofs of the holder's unlock of `Thread.Mutex` discharge the check from the lock's invariant (`FLock.Inv`, `w.ownerCheck`; `Proofs/Threadsync/ThreadMutex.lean`); `tests/review/MutexOwner.lean` runs the translated code.
 - `Thread.Futex.Deadline` is translated (`Thread.Condition` and `ResetEvent` wait through it), and so are its clock (`time.Timer`, `time.Instant`, down to `clock_gettime`, OSK-01) and its timed wait (`Thread.Futex.timedWait`, down to the timed futex wait, OSF-01), reached only with a timeout. The definitions that reach the clock take the OS environment (`[Zig.Os.HasEnv]`, §Retiring the hand models).
-- **Waits with a timeout (0.14.1 and 0.15.2, Linux and macOS).** `FutexTimedCode` (`ZigLean/Sep/Std/ThreadFutexTimed.lean`), `TimerCode` (`ThreadTimer.lean`) and `ThreadDeadlineCode` (`ThreadDeadline.lean`) are the contracts of the timed futex wait, of `Timer.start` and `Timer.read`, and of `Deadline` with a timeout; `Thread.ResetEvent.timedWait` meets `EventTimedImpl` on them (`ThreadEventTimed.lean`) and `Thread.Condition.timedWait` meets `CondTimedImpl` (`ThreadCondTimed.lean`). `Timer.read` computes the elapsed nanoseconds in a `u64` with checked arithmetic, and no premise bounds the distance of two clock readings by `2^64` nanoseconds, so these contracts carry the hypothesis `Os.ElapsedFits` on the clock's range. It is no premise: a theorem that carries it is conditional on it, and `Timer.since_overflow` is the panic without it.
+- **Waits with a timeout (0.14.1 and 0.15.2, Linux and macOS).** `FutexTimedCode` (`ZigLean/Sep/Std/ThreadFutexTimed.lean`), `TimerCode` (`ThreadTimer.lean`) and `ThreadDeadlineCode` (`ThreadDeadline.lean`) are the contracts of the timed futex wait, of `Timer.start` and `Timer.read`, and of `Deadline` with a timeout; `Thread.ResetEvent.timedWait` meets `EventTimedImpl` on them (`ThreadEventTimed.lean`) and `Thread.Condition.timedWait` meets `CondTimedImpl` (`ThreadCondTimed.lean`). `Timer.read` computes the elapsed nanoseconds in a `u64` with checked arithmetic, so these contracts are for a range of the clock in which that time fits (`Os.ElapsedFits`). Premise OSK-03 (`Os.Env.ClockFits`) gives the range `Os.FitsU64`; `Timer.since_overflow` is the panic without it.
 - **`Thread.RwLock` and `Thread.Semaphore` (0.14.1 and 0.15.2, x86_64-linux and aarch64-linux, without libc).** They are translated std code, the same code as `Io.RwLock` and `Io.Semaphore` over `Thread.Mutex` and `Thread.Condition`, and the contracts of the `Io` objects serve: `IoRwLockCode.impl` (`RwLockImpl`: `lock`, `unlock`, `lockShared`, `unlockShared`) and `IoSemCode.impl` (`SemImpl`: `wait`, `post`). `ThreadRwLockTryCode.impl` (`ZigLean/Sep/Std/ThreadRwLock.lean`) meets `RwLockTryImpl`, the contract with `tryLockShared`. Instances, clients, runs and mutants: `tests/roadmap/thread-rwlock`. Not covered: `RwLock.tryLock`, which in std lets a writer in next to a reader ([draft](upstream/rwlock-trylock-shares-with-reader.md)), so no contract holds for it; `PthreadRwLock`, std's choice with libc and so on macOS, which the translator rejects at `pthread_rwlock_*` (`CALLEE_EXTERN_UNBOUND`); `Semaphore.timedWait`, which needs a semaphore contract over `CondTimedImpl`.
 - 0.15.2 lowers a field read of a local struct (`b.ready` for `var b: Box`) as a load of the whole struct. The model reads the AIR as it is, so that load races with another thread's atomics on the other fields (`.illegal`), though the compiled code reads the one field. `threadsync.handoff` reads through a pointer, which 0.15.2 lowers as a field load.
 
@@ -371,8 +371,8 @@ The checker compares types across the caller and worker's separate AIR type tabl
 
 ### Join right of a thread handle (C07)
 
-Status: **approved** ([PR 1382](https://github.com/riventic/air2lean/pull/1382)). Steps 1 and 4 of
-the migration are implemented, step 2 in part, step 3 not.
+Status: **approved** ([PR 1382](https://github.com/riventic/air2lean/pull/1382)). Steps 1, 3 and 4
+of the migration are implemented, step 2 in part.
 
 **Problem.** Natively any holder of a `std.Thread` may join or detach it, once. Before step 1 the model
 gave that right to one named thread (`ThreadRec.spawner`), so a translated join of a moved handle was
@@ -404,12 +404,13 @@ def ConcM.join (tid : ThreadId) : ConcM Tgt Unit := do   -- `joinC` lifts it
 ```
 
 - *Layout.* `joiner` is in the thread record, not in an array of its own, because it and `joined` are one
-  state: open, waited for, joined, detached. Every reachable memory has one of the combinations that the
-  documentation of `ThreadRec` lists (`Reach.states`, `ZigLean/Conc/Detach.lean`), and a client's
+  state: open, waited for, joined, detached. Every memory that the steps of `ThreadStep` reach has one of
+  the combinations that the documentation of `ThreadRec` lists (`Reach.states`,
+  `ZigLean/Conc/Detach.lean`; that a turn of the scheduler is a chain of these steps is not proved), and a client's
   invariant on the thread table then says all of it. `born` is beside the table because a client never
   states a clock.
-- *The spawner's disjunct* of `handleOpen` accepts nothing new: the spawner's clock covers `born` in every
-  reachable memory (`handleOpen_iff`). It saves a proof that fact.
+- *The spawner's disjunct* of `handleOpen` accepts nothing new in a memory that these steps reach: the
+  spawner's clock covers `born` there (`handleOpen_iff`). It saves a proof that fact.
 
 - *Once.* The join call consumes the handle before it waits; `detachC` consumes it by setting
   `joined`. Any second join or detach, by any thread, while the first join waits or after it, is
@@ -425,18 +426,18 @@ def ConcM.join (tid : ThreadId) : ConcM Tgt Unit := do   -- `joinC` lifts it
   self-detach is legal. A join that closes a circle of waiting joins is `.illegal`
   (`Thread.joinValid` with `!joinCycle`): on macOS `pthread_join` may return `EDEADLK`, which std
   maps to `unreachable`.
-- *Free after join.* `Mem.freeRaces` skips the accesses of a joined child of the freeing thread. It
-  must ask for the **joiner** (`m.joinerOf tid = some m.current`), not the spawner. Otherwise A
-  spawns C, B joins C, A frees C's data without an edge from B, and the race is missed
-  (counterexample `spawner_exemption_misses`). Today's code is right, because only the owner joins.
+- *Free after join.* `Mem.freeRaces` skips the accesses of a thread that the freeing thread **joined**
+  (`ThreadRec.joiner`), not of one that it spawned. Otherwise A spawns C, B joins C, A frees C's data
+  without an edge from B, and the race is missed (`free_unordered_illegal`, mutant
+  `free-exempts-spawner`).
 - *Lost handles.* A handle may outlive its spawner, so the check moves from each thread's end
   (`checkJoinedByChild`) to `main`'s end: `.illegal` if a handle is unconsumed and no detached
   thread still runs (one that runs may hold the right). Two kinds of leak are not reported: any leak
   in a run in which `main` does not end, and any leak in a run in which a detached thread still runs
   when `main` ends. A leak is not undefined behaviour. A program without a detached thread keeps
   today's report whenever `main` ends, also for a leak by a child thread (step 1 adds that test).
-- `ThreadRec.spawner` stays as history: for the spawn budget (`Mem.spawnLimit`), the disjunct above and the
-  rule for groups below.
+- `ThreadRec.spawner` stays as history: for the spawn budget (`Mem.spawnLimit`) and the disjunct above. No
+  other rule asks for the spawner (groups: below).
 
 C11 (7.26.5) and POSIX state the same rule: any thread may join, a thread is joined or detached at
 most once, and simultaneous joins of one target are undefined.
@@ -445,35 +446,39 @@ most once, and simultaneous joins of one target are undefined.
 the right, so the ended-thread case is moot: a handle stored for a thread that has ended is an
 unconsumed handle, reported at `main`'s end.
 
-**Accesses after `main`'s end.** Today no detached thread runs after `main` returns, so this native
-bug is missed: a detached thread waits for a flag that `main` sets as its last step, then reads a
-local of `main`. C07 does not close before this gap does. When `main` has ended and detached threads
-still run, each turn's oracle choice is "the process exits" or a turn of one of them. The result
-stays `main`'s value and memory; an error of the tail is the run's error; no fuel or no thread that
-can go on counts as the exit. A run without a running detached thread gets no new choice. In the logic `main` then owes, at its end,
+**Accesses after `main`'s end.** Natively a detached thread runs on until the process exits: it may wait
+for a flag that `main` sets as its last step, then read a local of `main`. So when `main` has ended and
+detached threads still run, each turn's oracle choice is "the process exits" or a turn of a thread that
+can go on (`Sched.tail`, `ZigLean/Conc/Sched.lean`). The result stays `main`'s value and the memory at
+`main`'s end. An error of such a turn is the run's error, and a turn without a result leaves the run
+without one, as before `main`'s end. The end of the fuel, and no thread that can go on, count as the exit. A run without a running detached thread gets no new choice.
+
+In the logic `main` owes at its end (`Proto.MainEnd`, `ZigLean/Conc/Logic.lean`):
 
 ```lean
-(allConsumed m ∧ ∀ u, ¬ detachedRuns m u) ∨
-∃ g, P.inv (upd G 0 g) m ∧ P.fin g ∧ (allConsumed m ∨ ∃ u, detachedRuns m u ∧ ¬ P.fin (G u))
+allConsumed m ∨ (∃ g, P.inv (upd G 0 g) m ∧ P.fin g) ∧ (P.strict = true →
+  (∀ r ∈ m.threads, r.joined = true) ∨ ∃ u r, m.threads[u + 1]? = some r ∧ r.released = true ∧ ¬ P.fin (G (u + 1)))
 ```
 
-The first case is every program without a detached thread. A program with one keeps the invariant
-over `main`'s end, which is what "retains no freed stack data" means.
+The first case is every program without a detached thread: each thread was joined. A program with one
+keeps the invariant over `main`'s end, which is what "retains no freed stack data" means. `run_sound` and
+`run_safe` ask for the first case, `run_spec_end` and `run_native` for either.
 
 **Logic.** No judgment changes: `FTriple` and `FTotalTriple` are sequential, and `CTriple` has no
 rule at a spawn or join stop. These parts of `Conc.Proto` change:
 
 ```lean
 rank : (ThreadId → γ) → Mem → ThreadId → Nat := fun _ _ t => t    -- was ThreadId → Nat
-def allConsumed (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true   -- was joinedAll 0 m
+def allConsumed (m : Mem) : Prop :=                               -- was joinedAll 0 m
+  ∀ r ∈ m.threads, (r.joined && !r.released) = true
 ```
 
 - `Step`'s `.join` clause uses `P.rank G m`. The rank is read on one state, since the holder of a
   handle can depend on the schedule. Joins still go up in the rank. That excludes a deadlock. The client
   proves that there is no circle (`Thread.joinValid`), from a rank on the thread table
   (`joinCycle_of_rank`) or because the target waits for nobody (`joinCycle_of_free`).
-- `Proto.QKid` no longer asks a spawned thread to have joined its children. `run_sound`, `run_safe`
-  and `run_native` ask for `allConsumed` at `main`'s end instead of `joinedAll 0`.
+- `Proto.QKid` no longer asks a spawned thread to have joined its children. `run_sound` and
+  `run_safe` ask for `allConsumed` at `main`'s end instead of `joinedAll 0`.
 - `WP.joinC` has the precondition `Thread.handleOpen m u` and `u ≠ t`. The client restores its
   invariant over the claim, then after the wait.
 
@@ -493,14 +498,13 @@ handle's bytes in memory, or in a promise. No part holds two tokens for one thre
 child's promise and its place (`ForkJoin.Rights`):
 
 ```lean
-prom : Nat → FAssn × JoinAt                       -- JoinAt: a level, and whether the thread is a leaf
+prom : Nat → FAssn × JoinAt                       -- JoinAt: the thread's level
 theorem wp_join_right (hi : inv (upd G t (r, .run K ks none a gv)) m)
     (hp : Pa r) (hu : EUpd Pa (joinRight γ u k ⋆ A))  -- the right is anywhere in the thread's part
     (h : … → ((A ⋆ R) ⋆ joinDone γ u) r' → … → Q ((), s) G₁ m' d)
     (hk : J.prom k = (R, b)) (hl : a.lvl < b.lvl) : (proto C J).WP t ((joinC u).run s) Q G m n
 theorem wp_detach (hp : Pa r) (hu : EUpd Pa (joinRight γ u k ⋆ A))
-    (h : … → (A ⋆ joinDone γ u) r' → …)
-    (hl : (J.prom k).2.leaf = true) : (proto C J).WP t ((detachC u).run s) Q G m n
+    (h : … → (A ⋆ joinDone γ u) r' → …) : (proto C J).WP t ((detachC u).run s) Q G m n
 ```
 
 - *The edge from the spawn.* No byte says that the holder happens after the spawn, so the invariant does:
@@ -510,14 +514,14 @@ theorem wp_detach (hp : Pa r) (hu : EUpd Pa (joinRight γ u k ⋆ A))
 - *The place* is chosen at the spawn, for a contract's target (`Rights.place`). A thread waits only for
   one of a higher level, or for a later one of its own level. The rank of a thread is the number of
   threads that are below it (`FJ.rank`), so a later thread can sit below an earlier one that it joins.
-- *A detached thread* keeps its part for ever, and nobody gets its promise. It is a leaf: it spawns
-  nothing, so `main` finds every handle consumed at its end. This limit goes with step 3.
+- *A detached thread* keeps its part for ever, and nobody gets its promise. It may spawn,
+  join and detach like any other thread, also after `main`'s end.
 - *The receipts.* A thread that gave a right away ends only with the receipt (`ForkJoin.KidPost`,
   `MainPost`): the logic has no lost handle.
 
 `ForkJoin.wp_spawn` and `wp_join` stay for a handle that its spawner joins: the children list of
 `FJ.run K kids` needs no ledger. Client theorems about whole programs keep their statements or get
-stronger (`allConsumed` implies the old `joinedAll t` for each `t`).
+stronger (`allConsumed` implies the old `joinedAll t` for each `t`, and that no thread is detached).
 
 **`Io.Future`** joins through `joinC`, so a thread other than the spawner may await or cancel with the
 happens-before edge (THR-11). Two consumers at the same time are found on every schedule: they race on
@@ -591,9 +595,8 @@ export that does not record `link_libc`.
    `transferHandle` leaves `assurance/premises.json`.
 2. The token, `wp_join_right` and `wp_detach`. **Done** for programs whose threads share no word that a
    thread writes (`Sep/Sync/ForkJoin.lean`, over the rules of `ScWords`). Open: a program that also has
-   `seq_cst` words, and the lock families, where a right may be in the lock's resource and `joinedB`
-   still gives a detached thread's part away.
-3. The run after `main`'s end, with the second half of THR-10.
+   `seq_cst` words, and the lock families, where a right may be in the lock's resource.
+3. **Done.** The run after `main`'s end, with the second half of THR-10.
 4. **Done.** STD-03 for the other versions, with fixtures and native runs
    (`tests/roadmap/detached-threads`). It does not depend on 1–3.
 
@@ -607,7 +610,7 @@ export that does not record `link_libc`.
 | `joiner` in an array beside `Mem.threads`, with `born` | One state in two places: `joined` and `joiner` could contradict each other, and each client would need a second invariant |
 | The handle is a memory block that a join frees | One mechanism, but it renumbers every block in every concurrent proof |
 | No happens-before check | A relaxed hand-over races with the spawner's plain writes in the Linux code |
-| `freeRaces` keeps asking for the spawner | Misses a race (`spawner_exemption_misses`) |
+| `freeRaces` keeps asking for the spawner | Misses a race (`free_unordered_illegal`) |
 | Keep the check at each thread's end | Rejects A that spawns C, stores the handle and ends before B joins |
 | Every handle consumed at `main`'s end, no exception | Rejects a detached thread that is about to join when `main` returns |
 | No check for lost handles | std requires a join or a detach; the safety theorems would say less |
@@ -619,7 +622,8 @@ bound, and the mutants of the model that they kill. `Handles/Witness.lean` runs 
 handle, and `Proofs/Models/Detach/Transfer.lean` proves a join of a moved handle for every schedule and
 fuel. By the rules of step 2, `Handles/Moved.lean` proves the three translated moves, the handle in a
 global included, and `Detached/Rights.lean` a detached worker, each for every placement, schedule and
-fuel; both show the walks that the rules reject. The run after `main`'s end (step 3) is not implemented.
+fuel; both show the walks that the rules reject. For the run after `main`'s end, `Runtime.lean` runs a
+detached thread that reads a frame which `main`'s end freed (`freed_at_end_illegal`).
 
 ## Spurious wakeups and cancelation
 
@@ -791,7 +795,7 @@ A row covers exactly the Zig versions of its reviewed std hashes (`StdModel.qual
 | `Io.async`, `Io.Future(T).await`, `.cancel`, `Io.checkCancel` | qualified (STD-09 scope: maintainer acceptance in the qualifying PR) | `Io.Future(T)`, `Io.async` and `Io.checkCancel` are byte-identical to 0.16.0. `Io/Threaded.zig`'s `async`/`await`/`cancel`/`checkCancel` differ only by `@backingInt`/`@fromBackingInt` and by `mutexLockUncancelable` (0.16.0's uncancelable `mutexLock`, same body) ([futures.md](futures.md)). |
 | `posix.mmap`, `.munmap`, `.mremap` (OSM-01) | qualified | Same signatures, error sets (`MMapError`, `MRemapError`) and errno mapping. The libc path reads errno with `@fromBackingInt(@intCast(system._errno().*))` (was `@enumFromInt`), and `munmap`'s unexpected-errno panic prints `@backingInt(e)` (was `@intFromEnum`): the same values. Below the boundary, `PROT`, `MREMAP` and `MAP` have the same bits on x86_64/aarch64 Linux and macOS (`os/linux.zig` only adds architectures; `c.zig` spells a padding field `@Int`), and `os.linux.mmap` passes `fd` as `@as(u32, @bitCast(fd))` (was sign-extended): the kernel reads 32 bits of it and ignores it for an anonymous mapping. Evidence: the translated `PageAllocator` (`tests/roadmap/alloc-translated`). |
 | `Thread.Futex.*`, `Thread.Mutex.DarwinImpl.*`, `Thread.spinLoopHint` | not qualified | Not in 0.16.0's or 0.17.1's std. |
-| `Io.futexWaitTimeout` | rejected | A rejection holds in every version. `--io-model translated` translates it, and clients are proved over its contract (`IoFutexImpl.TimedWord`; `tests/roadmap/cond-timeout`, `tests/roadmap/event-reuse`). |
+| `Io.futexWaitTimeout` | rejected | A rejection holds in every version. `--io-model translated` translates it, and clients are proved over its contract (`IoFutexImpl.TimedWord`; `tests/roadmap/cond-timeout`, `tests/roadmap/event-reuse`), which `Io.Threaded` meets (`tests/roadmap/io-threaded`). |
 | `Thread.detach` | qualified | Its body and the Linux and macOS `Impl.detach` are unchanged from 0.16.0. The Linux exit without libc (`freeAndExit`) runs the same instructions on x86_64, aarch64, s390x and mips64; its assembly for other architectures changed (STD-03). |
 
 The table above was first written against 0.17.0's std. The 0.17.1 hashes were recorded after a second comparison of 0.17.0 with 0.17.1 (stock tarballs; the compiler side is in [zig-0.17-delta.md §0.17.0 → 0.17.1](zig-0.17-delta.md#0170--0171)). `Thread.zig` and `c/darwin.zig` are byte-identical. `posix.zig` is covered by the `posix.mmap` row. The other three files differ only in declarations that no row names and that no committed AIR export reaches:

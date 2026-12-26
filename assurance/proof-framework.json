@@ -8,6 +8,12 @@
       "approved": "coordinator 2026-10-13 (structural gate, csl)"
     },
     {
+      "name": "Agree",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26)"
+    },
+    {
       "name": "Agrees",
       "module": "Air2Lean.SemCallers",
       "status": "target",
@@ -349,6 +355,12 @@
       "approved": "Maintainer, 2026-12-25 (#1510): a data record (what a loop makes of one item: its assertions before and after, the changes of a flag that the handled items stand, the loop's frame); names no program and states no triple"
     },
     {
+      "name": "Kept",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26)"
+    },
+    {
       "name": "Layout",
       "module": "Proofs.Shared.Handoff.Layout",
       "status": "target",
@@ -463,6 +475,12 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "OnceCode",
+      "module": "Proofs.Shared.EventOnce.Code",
+      "status": "target",
+      "approved": "maintainer, 2026-12-25: \"All decicions are approved with the option which brings the most long term gain!\" (approval 1: ResetScope #1454, OnceCode #1455, the two Timing entries #1458)"
+    },
+    {
       "name": "OwnedWait",
       "module": "ZigLean.Sep.Sync.IoFutexOwned",
       "status": "target",
@@ -485,6 +503,12 @@
       "module": "ZigLean.Sep.Sync.IoFutex",
       "status": "target",
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
+    },
+    {
+      "name": "RecordedRun",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26): a condition on a model's runs, no triple and names no program"
     },
     {
       "name": "Rel",
@@ -515,6 +539,12 @@
       "module": "ZigLean.Sep.Alloc.ResetLedger",
       "status": "target",
       "approved": "coordinator 2026-10-13 (structural gate, arena)"
+    },
+    {
+      "name": "ResetScope",
+      "module": "ZigLean.Sep.Alloc.ResetScope",
+      "status": "target",
+      "approved": "maintainer, 2026-12-25: \"All decicions are approved with the option which brings the most long term gain!\" (approval 1: ResetScope #1454, OnceCode #1455, the two Timing entries #1458)"
     },
     {
       "name": "RestStep",
@@ -563,6 +593,12 @@
       "module": "ZigLean.Conc.Logic",
       "status": "target",
       "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
+    },
+    {
+      "name": "SameEnd",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26)"
     },
     {
       "name": "ScPrep",
@@ -653,6 +689,18 @@
       "module": "ZigLean.Sep.Std.ThreadTimer",
       "status": "target",
       "approved": "coordinator 2026-12-24, #1414: the program's generated Timer.start/Timer.read with one CTriple contract each, discharged per program by fsym; no new way to prove a program"
+    },
+    {
+      "name": "Timing",
+      "module": "tests.roadmap.event-reuse.EventReuse.Timed",
+      "status": "target",
+      "approved": "maintainer, 2026-12-25: \"All decicions are approved with the option which brings the most long term gain!\" (approval 1: ResetScope #1454, OnceCode #1455, the two Timing entries #1458)"
+    },
+    {
+      "name": "Timing",
+      "module": "tests.roadmap.event-reuse.EventReuse.Timed016",
+      "status": "target",
+      "approved": "maintainer, 2026-12-25: \"All decicions are approved with the option which brings the most long term gain!\" (approval 1: ResetScope #1454, OnceCode #1455, the two Timing entries #1458)"
     },
     {
       "name": "TwoLock",
