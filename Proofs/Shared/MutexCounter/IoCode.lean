@@ -10,8 +10,9 @@ import ZigLean.Conc.Returns
 the program's generated functions with their unfolding equations over a normal form (`work`: the
 counted loop of `Proofs/Shared/Counted/Loop.lean`, between the mutex's `lock` and `unlock`; `main`: its
 `mainOf` with the tail `tailOf`), and the mutex the code calls as its contract (`MutexImpl`).
-The walks (`loop_body`, `work_wp`, `main_wp`) and the results (`run_spec`, `run_safe`) are
-stated once, for every instance: they use only the contract's rules and the protocol's steps
+The walks (`loop_body`, `work_wp`, `main_wp`) and the results (`run_spec`, `run_safe`, and
+`run_returns`: the program ends) are stated once, for every instance, with and without a turn
+cost (`cn`): they use only the contract's rules and the protocol's steps
 (`Proofs/Shared/MutexCounter/Protocol.lean`) and never unfold an implementation. An instance supplies a
 translation's names (its spawn target, locals, exits, the value its `main` stores into the mutex
 with its bytes) and the code equations; it proves nothing about the protocol.
