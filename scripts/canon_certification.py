@@ -11,7 +11,11 @@ import os
 from pathlib import Path
 import runpy
 import subprocess
+import sys
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assurance_report  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PARSE_JSON = runpy.run_path(str(Path(__file__).with_name("normalize-generated.py")))["parse_json"]
@@ -71,7 +75,7 @@ GENERIC_ROOTS = {
     # `add` at `x`'s unsigned static type (`evalMem_addLe`, `execBody_addHead`). `0 <= x` checks
     # and these in one function compose in `⊑` (`execFunc_trueChecks`).
     "Air2Lean.CanonDupCheck": frozenset(f"Air2Lean.DupCheck.{name}" for name in (
-        "evalMem_stillOp", "execInst_stillOp", "checkOf_ok", "evalMem_cmp_lifted_of",
+        "evalMem_stillOp", "execInst_stillOp", "checkOf_cases", "evalMem_cmp_lifted_of",
         "evalMem_cmp_lifted",
         "ptrOperand_noPtr", "execBody_dupTail", "execBody_dupHeadW", "execBody_dupHead",
         "evalMem_addLe", "execBody_addHead",
@@ -161,7 +165,7 @@ def audit_certificates(work):
                             text=True, timeout=7200)
     if result.returncode != 0:
         raise ValueError("generic canonicalization Assurance audit failed\n" + result.stdout + result.stderr)
-    check_audit(json.loads(path.read_text()), artifacts)
+    check_audit(assurance_report.load(path), artifacts)
     if generic_artifacts() != artifacts:
         raise ValueError("generic canonicalization artifact changed during its audit")
     print(f"canonicalization: generic CanonSem/Renumber fresh Assurance audit/replay "

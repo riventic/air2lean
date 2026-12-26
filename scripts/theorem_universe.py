@@ -36,6 +36,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assumptions  # noqa: E402
+import assurance_report  # noqa: E402
 import par  # noqa: E402
 from assumptions import LAKE_ROOTS, ROOT, TOOLCHAIN_ROOTS, shipped_modules, write_report  # noqa: E402
 
@@ -44,6 +45,7 @@ ESCAPES = Path("assurance/kernel-escapes.json")
 # Files that import a module generated at gate time, and the gate script that compiles and
 # audits them with `theorem_universe.py gate`.
 GATES = {
+    "tests/roadmap/air-semantics/WholeProgram.lean": "tests/roadmap/air-semantics/test_lean.py",
     "tests/roadmap/alloc-translated/PageRemapOld.lean": "tests/roadmap/alloc-translated/check.sh",
     "tests/roadmap/bitops/GeneratedBitset.lean": "tests/roadmap/bitops/check.sh",
     "tests/roadmap/cond-timed/CondTimed/Client.lean": "tests/roadmap/cond-timed/check.sh",
@@ -342,7 +344,7 @@ def audit_modules(modules: list[str], lean_path, output: Path, cache: Path | Non
             code = assumptions.main(arguments, compiled_units=compiled_units)
         result = subprocess.CompletedProcess(arguments, code, captured.getvalue())
     sys.stderr.write(result.stdout)
-    report = json.loads(output.read_text())
+    report = assurance_report.load(output)
     if compiled_units is not None and report.get('status') == 'pass':
         if (report.get('freshness') or {}).get('compiled_units') != compiled_units:
             raise ValueError('compiler-owned Unit audit omitted its exact run binding')
@@ -928,7 +930,7 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
         elif result["status"] != "pass" or result["exit_code"]:
             errors += result["violations"] or [f"audit {result['report']} exited {result['exit_code']}"]
     if shipped_report is not None:
-        report = json.loads(shipped_report.read_text())
+        report = assurance_report.load(shipped_report)
         if (report.get("status") != "pass" or report.get("scope") != "all-shipped-modules"
                 or report.get("modules") != shipped or (report.get("kernel_replay") or {}).get("status") != "pass"):
             errors.append(f"{shipped_report}: not a passing, kernel-replayed audit of every shipped module")

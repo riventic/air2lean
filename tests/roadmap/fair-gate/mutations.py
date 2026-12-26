@@ -29,6 +29,9 @@ MUTANTS = {
     "broadcast-restored": ("Controls", [
         ("    Io_Condition_signal gateOpenExit.ret", "    Io_Condition_broadcast gateOpenExit.ret")],
         {"one_ends"}),
+    # The thread wakes `main`: it is not alone any more, and its wake has no `reply`.
+    "waiter-woken": ("Spin", [("def quiet : ConcM Unit Unit := spin",
+        "def quiet : ConcM Unit Unit := ConcM.sync (.wake w 1) >>= fun _ => spin")], {"quiet_alone"}),
 }
 
 

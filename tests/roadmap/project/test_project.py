@@ -703,7 +703,7 @@ class ModuleIdentityTests(unittest.TestCase):
             report['files']['generated/r/Gen.lean'] = {'sha256': project.digest(committed.read_bytes())}
         def guarded(tools, base, staging, name, phase, timeout, budget, lock, command, lock_wait):
             if name == 'audit':
-                (staging / 'assumptions.json').write_text(json.dumps({
+                (staging / 'assumptions.json').write_text(project.assurance_report.dumps({
                     'status': 'pass', 'modules': ['Checks!.Contract?'], 'theorems': [], 'nodes': []}))
                 self.assertEqual(command[1], str(self.auditor.resolve()))
             return {'outcome': 'success', 'exit_code': 0}, {}
