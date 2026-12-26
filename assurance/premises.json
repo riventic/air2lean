@@ -90,7 +90,6 @@
   },
   "generated_premises": ["TRU-02"],
   "generated_markers": {
-    "ALC-09": "Air2Lean/Emit.lean interfacePremiseMarker: a parameter type contains std.mem.Allocator (Ty.allocator).",
     "IOM-01": "Air2Lean/Emit.lean interfacePremiseMarker: a parameter type contains std.Io (Ty.io)."
   },
   "profiles": {
@@ -191,7 +190,7 @@
     "ZigLean.Mem.Parent": ["SEM-02"],
     "ZigLean.Mem.Noalias": ["SEM-02"],
     "ZigLean.Mem.Device": ["DEV-01"],
-    "ZigLean.Mem.Alloc": ["ALC-01", "ALC-02"],
+    "ZigLean.Mem.Alloc": ["ALC-02"],
     "ZigLean.Mem.AllocLemmas": ["ALC-02"],
     "ZigLean.Mem.Width": ["SEM-02"],
     "ZigLean.Mem.WidthLemmas": ["SEM-02"],
@@ -365,6 +364,7 @@
     "ZigLean.Sep.Mem.ArrVec": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Inv.Prefix": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Inv.ArrMove": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
+    "ZigLean.Sep.Inv.ArrFlip": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Inv.Offer": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Inv.Slot": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Inv.Bump": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "OSM-01"],
@@ -423,6 +423,9 @@
     "ZigLean.Sep.Sync.Mutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Std.IoMutex": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Sync.Word": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
+    "ZigLean.Sep.Sync.WordPtr": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "THR-05", "OSM-01"],
+    "ZigLean.Sep.Sync.ViewWords": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "ORD-05", "THR-08", "THR-05", "OSM-01"],
+    "ZigLean.Sep.Sync.Words": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Sync.WordSc": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "ORD-07"],
     "ZigLean.Sep.Sync.ScWords": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "ORD-07"],
     "ZigLean.Sep.Sync.JoinTree": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01", "ORD-07"],
@@ -515,11 +518,7 @@
     "fsym": ["ZigLean.Sep.Fsym.AutoAll"]
   },
   "rules": [
-    {"premise": "ALC-01", "scope": "closure", "pattern": "(?:^|\\.)Allocator(?:\\.|$)"},
     {"premise": "ALC-02", "scope": "closure", "pattern": "(?:^|\\.)[Aa]llocPolicy\\.(?:maxBytes|failures|fails|budget)$"},
-    {"premise": "ALC-03", "scope": "closure", "pattern": "(?:^|\\.)remap|Remap"},
-    {"premise": "ALC-04", "scope": "closure", "pattern": "allocSentinel|freeSentinel"},
-    {"premise": "ALC-05", "scope": "closure", "pattern": "(?:^|\\.)realloc"},
     {"premise": "ALC-08", "scope": "closure", "pattern": "withPlacement|(?:^|\\.)liveBlock$"},
     {"premise": "SEM-04", "scope": "closure", "pattern": "^sep_(?:step|steps|unfold|intro|ret|close|split)$"},
     {"premise": "THR-02", "scope": "closure", "pattern": "(?:^|\\.)(?:spawnC|joinC)$|spawnInit"},
@@ -577,12 +576,6 @@
   "fairness": {"head": "EventuallyReturnsUnder", "premises": ["SCH-01", "THR-09"]},
   "implies": {
     "DEV-01": ["SEM-02"],
-    "ALC-02": ["ALC-01"],
-    "ALC-03": ["ALC-01"],
-    "ALC-04": ["ALC-01"],
-    "ALC-05": ["ALC-01", "ALC-03"],
-    "ALC-09": ["ALC-01"],
-    "ALC-01": ["STD-01"],
     "THR-02": ["THR-01", "STD-02"],
     "THR-03": ["THR-01"],
     "THR-04": ["THR-02", "STD-08"],

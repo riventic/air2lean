@@ -47,8 +47,8 @@ the tool:
    example translation (`Proofs/<Ex>/Gen.lean`, a canonical body without a header) takes the
    opt-ins of `examples/<ex>/translate.args`, which every translation of the example uses.
    Adds the caller obligations of every generated definition reached: the translator writes
-   `-- air2lean-premises: {"ALC-09":[0]}` on the line before a `def` whose parameter (here
-   parameter 0) contains a `std.mem.Allocator` (ALC-09) or a `std.Io` (IOM-01). Only the IDs
+   `-- air2lean-premises: {"IOM-01":[0]}` on the line before a `def` whose parameter (here
+   parameter 0) contains a `std.Io` (IOM-01). Only the IDs
    in `generated_markers` are accepted (`scripts/premise_markers.py` reads them), and a malformed marker or one that is not directly
    above a `def` fails the check.
 5. Closes the set under the `implies` table and adds TRU-01 to every theorem.
@@ -85,7 +85,7 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
 
 - Struct updates such as `{ m with current := c }` mention every `Mem` field, including
   `allocPolicy` and `failAt`, in the kernel term. These fields are inert data; the policy acts
-  only through the allocator modules. ALC-02 and ALC-03 therefore come from those modules and
+  only through the allocator modules. ALC-02 therefore comes from those modules and
   from policy-content tokens, not from the `Mem` fields.
 - The runtime model is layered, and `implies` records the layers: THR-01 implies SEM-02 (the
   scheduler runs over the block memory), and SEM-02 and SEM-03 imply SEM-01 (memory ops and
@@ -95,7 +95,7 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
 - Field notation on typed binders, unique `.ctor` names and instances are resolved as in
   step 1.
 - A proof that names a runtime definition can unfold it, so the closure rules also see the
-  tokens of its body (`simp only [allocBytes]` exposes `Zig.alloc`, STK-01). Only the proof of a
+  tokens of its body (`simp only [rawAlloc]` exposes `Zig.alloc`, STK-01). Only the proof of a
   theorem in the closure unfolds: a statement, or a generated definition that applies a runtime
   definition, keeps the constant, and a type (inductive, structure, class) has no body.
 - A tactic applies library lemmas that the source does not name. `tactic_modules` maps the tactic
@@ -131,7 +131,7 @@ declaration that takes hypotheses from section variables is refused.
 | Category | IDs |
 |---|---|
 | Target and build profiles | [PRF-01](#prf-01) [PRF-02](#prf-02) [PRF-03](#prf-03) [PRF-04](#prf-04) [PRF-05](#prf-05) |
-| Allocator policies | [ALC-01](#alc-01) [ALC-02](#alc-02) [ALC-03](#alc-03) [ALC-04](#alc-04) [ALC-05](#alc-05) [ALC-08](#alc-08) [ALC-09](#alc-09) [ALC-10](#alc-10) |
+| Allocation | [ALC-02](#alc-02) [ALC-08](#alc-08) [ALC-10](#alc-10) |
 | Io interface | [IOM-01](#iom-01) |
 | Thread creation and scheduling | [THR-01](#thr-01) [THR-02](#thr-02) [THR-03](#thr-03) [THR-04](#thr-04) [THR-05](#thr-05) [THR-07](#thr-07) [THR-08](#thr-08) [THR-09](#thr-09) [THR-10](#thr-10) [THR-11](#thr-11) [THR-12](#thr-12) [SCH-01](#sch-01) |
 | Memory ordering | [ORD-01](#ord-01) [ORD-02](#ord-02) [ORD-04](#ord-04) [ORD-05](#ord-05) [ORD-06](#ord-06) [ORD-07](#ord-07) [ORD-08](#ord-08) |
@@ -142,7 +142,7 @@ declaration that takes hypotheses from section variables is refused.
 | Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-08](#asm-08) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
-| Hand-written std models (transitional) | [STD-01](#std-01) [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-06](#std-06) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
+| Hand-written std models (transitional) | [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-06](#std-06) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
 | OS page mapping | [OSM-01](#osm-01) |
 | OS thread primitives | [OSF-01](#osf-01) [OSF-02](#osf-02) [OST-01](#ost-01) [OST-02](#ost-02) [OST-03](#ost-03) [OSY-01](#osy-01) [OSK-01](#osk-01) [OSK-02](#osk-02) [OSG-01](#osg-01) [OSL-01](#osl-01) [OSM-02](#osm-02) |
 | Compiler and tool trust | [TRU-01](#tru-01) [TRU-02](#tru-02) [TRU-03](#tru-03) [TRU-04](#tru-04) [TRU-05](#tru-05) [TRU-06](#tru-06) [TRU-07](#tru-07) |
@@ -207,19 +207,14 @@ declaration that takes hypotheses from section variables is refused.
 - Derived from: a reached generated module whose header names `abi64-be-v1`.
 - Sources: [profiles.md](profiles.md#byte-order-big-endian), `ZigLean/Endian.lean`.
 
-## Allocator policies
+## Allocation
 
-<a id="alc-01"></a>
-### ALC-01 — Single modelled allocator
-
-- Kind: environment.
-- Statement: `std.mem.Allocator` is one modelled allocator. Each allocation is a fresh
-  `.heap` block with undefined bytes. A zero-byte allocation has no block. A free must name
-  the start and whole length of a live heap block, or it is `.illegal`. `free` records the
-  slice poison write. Addresses are fresh unless a theorem selects the opt-in reuse policy
-  (`ALC-08`). No native malloc address or identity behavior is modelled.
-- Derived from: `ZigLean.Mem.Alloc`, `ZigLean.Sep.Alloc`; tokens `Allocator`.
-- Sources: [std-models.md](std-models.md#allocator-model), `ZigLean/Mem/Alloc.lean`.
+`std.mem.Allocator` has no premise: it is translated from its Zig code
+([allocator-model.md](allocator-model.md)), a function that takes one is proved for every allocator
+that satisfies `FAllocSpec` ([alloc-spec.md](alloc-spec.md)), and the implementations rest on the
+page mapping ([OSM-01](#osm-01)) or the C heap ([OSM-02](#osm-02)). The premises of the hand-written
+allocator model are deleted with it ([list](allocator-model.md#the-removed-hand-written-models));
+their numbers are not used again.
 
 <a id="alc-02"></a>
 ### ALC-02 — Allocation failure and request-cap policy
@@ -235,42 +230,6 @@ declaration that takes hypotheses from section variables is refused.
   `[Aa]llocPolicy.fails`, `[Aa]llocPolicy.budget`. The
   `Mem.allocPolicy`/`Mem.failAt` fields alone (for example in a struct update) do not select it.
 - Sources: [allocation-policy.md](allocation-policy.md), [allocation-policy-report.json](allocation-policy-report.json).
-
-<a id="alc-03"></a>
-### ALC-03 — Remap fails
-
-- Kind: environment.
-- Statement: For a positive new length, `remap` fails for nonzero-size items and changes
-  nothing. A zero new length frees the slice. The model has no
-  successful remap: one that grows in place, moves or shrinks comes from an allocator's
-  translated code (`--allocator-model translated`, [alloc-spec.md](alloc-spec.md)). `resize` is
-  outside the boundary. The premise goes with the std allocator model (ALC-01;
-  [allocator-model.md](allocator-model.md), removal plan, step 5).
-- Derived from: tokens `remap`, `Remap`.
-- Sources: [std-models.md](std-models.md#allocator-model).
-
-<a id="alc-04"></a>
-### ALC-04 — Byte sentinel allocation
-
-- Kind: environment.
-- Statement: `allocSentinel(u8, n, s)` allocates `n + 1` owned bytes with the sentinel at
-  offset `n`. The payload is undefined. Only Zig 0.16.0 with an explicit `sentinel_byte` is admitted.
-- Derived from: tokens `allocSentinel`, `freeSentinel`.
-- Sources: [std-models.md](std-models.md#allocator-model), [byte sentinel README](../tests/roadmap/byte-sentinel/README.md).
-
-<a id="alc-05"></a>
-### ALC-05 — Byte realloc
-
-- Kind: environment.
-- Statement: `realloc(s, n)` of an alignment-1 nonsentinel `[]u8` (Zig 0.16.0) allocates
-  for empty `s` and frees nonempty `s` when `n = 0`. Otherwise it allocates `n`
-  bytes, copies the retained prefix representation and poisons and frees the old block (its
-  remap fails, ALC-03); allocation failure leaves `s` intact.
-  Zig rejects a sentinel-typed `realloc`: a sentinel client reallocates the absorbed
-  `len + 1`-byte buffer and stores the sentinel itself, in its own translated code. The
-  premise goes with the std allocator model, as ALC-03 does.
-- Derived from: tokens `realloc`.
-- Sources: [std-models.md](std-models.md#allocator-model), [sentinel realloc README](../tests/roadmap/sentinel-realloc/README.md).
 
 <a id="alc-08"></a>
 ### ALC-08 — Address reuse and provenance recovery
@@ -288,37 +247,20 @@ declaration that takes hypotheses from section variables is refused.
   a token).
 - Sources: [address-reuse.md](address-reuse.md), `tests/roadmap/address-reuse`.
 
-<a id="alc-09"></a>
-### ALC-09 — Caller-supplied `Allocator` behaves as the std model
-
-- Kind: environment.
-- Statement: a translated function with a parameter that contains a `std.mem.Allocator` is
-  proved for the single model allocator of ALC-01, not for the allocator a caller passes. A
-  theorem about it holds for a caller only if that allocator behaves as the model: every
-  successful allocation is a fresh block, disjoint from all memory the caller can see; failures
-  are `OutOfMemory` attempts of ALC-02; `remap` fails (ALC-03) and `realloc` succeeds only as ALC-05
-  allows; a free ends exactly that block. `std.heap.page_allocator` (its `remap` that succeeds,
-  D-ALLOC-REMAP), a `FixedBufferAllocator` or arena over
-  caller-visible memory (D-ALLOC-ALIAS), and user-written allocators are not covered.
-  `tests/roadmap/model-inclusion` records which real std allocators stay within the model's
-  outcomes for the allocator examples.
-- Derived from: the `-- air2lean-premises:` marker of a reached generated definition
-  (`generated_markers`); implies ALC-01.
-- Sources: [std-models.md](std-models.md#caller-supplied-allocator-and-io), [architecture audit](architecture-audit/models.md), `Air2Lean/Emit.lean` (`interfacePremises`).
-
 <a id="alc-10"></a>
-### ALC-10 — Thread-safe allocator in concurrent code
+### ALC-10 — Thread-safe allocation primitives in concurrent code
 
 - Kind: environment.
-- Statement: In a concurrent run (`Zig.Sched.run`), the program's `std.mem.Allocator` is
-  thread-safe: allocations and frees by threads that are not ordered by happens-before give
-  disjoint blocks, as the model's allocator does. The model's allocator state (`nextAddr`,
-  `allocs`, the policy) has no race footprint, so a non-thread-safe allocator used from two
-  threads (`FixedBufferAllocator.allocator()`, a `DebugAllocator` with `thread_safe = false`)
-  is outside the model. Every concurrent theorem carries this premise; it holds vacuously for
-  a program that allocates from one thread only.
+- Statement: In a concurrent run (`Zig.Sched.run`), the primitives that make and end blocks (the
+  C heap of OSM-02, the page mapping of OSM-01, the runtime record that `Io.async` allocates, THR-11)
+  are thread-safe: calls by threads that are not ordered by happens-before give disjoint blocks. The
+  state they share (`nextAddr`, `allocs`, the policy) has no race footprint. The premise is not about
+  a `std.mem.Allocator`: an allocator's own state is program memory, and its translated code races
+  like any other code (`FixedBufferAllocator.allocator()` used from two threads). Every concurrent
+  theorem carries this premise; it holds vacuously for a program that calls the primitives from one
+  thread only.
 - Derived from: `ZigLean.Conc.Sched`.
-- Sources: [std-models.md](std-models.md#allocator-model), `ZigLean/Mem/Alloc.lean`.
+- Sources: [allocator-model.md](allocator-model.md), `ZigLean/Mem/Alloc.lean`.
 
 ## Io interface
 
@@ -708,7 +650,8 @@ declaration that takes hypotheses from section variables is refused.
   the same numbers on both targets), `write` offers exactly the `count` bytes at `buf` and `read`
   stores the received bytes there; `writev` offers the bytes of its `count` iovecs, concatenated
   in order, as one `Ops.write` request, and `readv` asks one `Ops.read` for at most the sum of
-  the iovec lengths and stores the received bytes across the iovecs in order. The models are
+  the iovec lengths and stores the received bytes across the iovecs in order. `readv` records a
+  write of every iovec's whole range before the request. The models are
   stricter than the kernel: a descriptor that is negative or not open is `.illegal` (no `EBADF`,
   no reuse), an iovec count above 1024 (`IOV_MAX`) or an iovec length that is negative as an
   `isize` (both the kernel's `EINVAL`) is `.illegal`. The model also conservatively rejects
@@ -1215,7 +1158,7 @@ declaration that takes hypotheses from section variables is refused.
   covers (a `@ptrFromInt` address, memory-mapped I/O outside the declared window), so a nonzero
   offset or a `@fieldParentPtr` from such an address is `.illegal`. Undefined bytes are explicit.
   `@returnAddress()` and an `undefined` pointer
-  operand (`--allocator-model translated`) read the explicit oracle `Mem.arbitrary`, so a
+  operand read the explicit oracle `Mem.arbitrary`, so a
   theorem over every initial memory covers every value sequence.
 - Derived from: `ZigLean.Mem.Basic`, `ZigLean.Env.Host`, `ZigLean.Mem.Enc`, `ZigLean.Mem.Lemmas`, `ZigLean.Mem.Null`, `ZigLean.Mem.NullLemmas`, `ZigLean.Mem.Noalias`, `ZigLean.Sep.*`; implied by THR-01.
 - Sources: [generated-code.md](generated-code.md#memory), [null-pointers.md](null-pointers.md).
@@ -1511,18 +1454,6 @@ translated down to the OS primitives and its clients are proved against a generi
 [std-models.md](std-models.md#retiring-the-hand-models) has the replacement path and the
 deletion plan of each. No new hand model of std code is added (CLAUDE.md, Trusted base).
 
-<a id="std-01"></a>
-### STD-01 — Hand model of the `std.mem.Allocator` wrappers
-
-- Kind: trusted.
-- Statement: under `--allocator-model std`, the `mem.Allocator` functions `create`, `destroy`,
-  `alloc`, `alignedAlloc`, `allocSentinel`, `free`, `dupe`, `remap` and `realloc`, and the type
-  `mem.Allocator` itself (`Zig.Allocator`), are the hand model of ALC-01 to ALC-05 instead of
-  `lib/std/mem/Allocator.zig` and the allocator behind its vtable.
-- Derived from: implied by ALC-01.
-- Sources: [std-models.md](std-models.md#retiring-the-hand-models), `Air2Lean/StdModels.lean`,
-  `ZigLean/Mem/Alloc.lean`.
-
 <a id="std-02"></a>
 ### STD-02 — Hand model of `Thread.spawn` and `Thread.join`
 
@@ -1612,7 +1543,7 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 ### OSM-01 — Trusted `posix.mmap`/`munmap`/`mremap` model
 
 - Kind: trusted.
-- Statement: Under `--allocator-model translated`, a call of `std.posix.mmap`, `munmap` or
+- Statement: A call of `std.posix.mmap`, `munmap` or
   `mremap` (Zig 0.14.1, 0.15.2, 0.16.0 or 0.17.1, x86_64-linux or aarch64-macos) is a call
   of `Zig.Os.mmap`, `munmap` or `mremap`. The `mmap` protection mask uses the same 32 bits
   in all four versions, as a `u32` before 0.16.0 and a packed `PROT` thereafter.
@@ -1719,7 +1650,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   Other commands, flags and `val2` are outside the model
   (`.unspecified`). The translator binds `os.linux.futex_4arg`
   (0.15.2 on), `os.linux.futex_wait` (0.14.1, the same system call) and libc's `__ulock_wait2`/
-  `__ulock_wait` (macOS) to it in every allocator model (`Air2Lean/StdModels.lean`), so
+  `__ulock_wait` (macOS) to it (`Air2Lean/StdModels.lean`), so
   `std.Thread.Futex.timedWait` (0.14.1, 0.15.2) is translated from its std code.
 - Derived from: `ZigLean.Os.Futex`, `ZigLean.Sep.Os.OsRules`, `ZigLean.Sep.Os.OsFutex` (the
   rules of the rows in a protocol); tokens `Os.futexWait`,
@@ -1746,7 +1677,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   oracle option it returns `-EINTR` with nobody woken (xnu's wake path never does; a conservative
   extra outcome). It gives no happens-before edge. The translator binds
   `os.linux.futex_3arg` (0.15.2 on), `os.linux.futex_wake` (0.14.1, the same system call) and
-  libc's `__ulock_wake` (macOS) to it in every allocator model (`Air2Lean/StdModels.lean`).
+  libc's `__ulock_wake` (macOS) to it (`Air2Lean/StdModels.lean`).
   `std.Thread.Futex.wake` (0.14.1, 0.15.2) is translated and reaches it through these rows
   (audit S6 finding 4, slice D2). WAKE reads no memory, so it holds at both byte orders, on
   every qualified Linux target as OSF-01.
@@ -1834,7 +1765,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
 
 - Kind: trusted.
 - Statement: `sched_yield` is a scheduling point and returns `0`. The translator binds
-  `os.linux.sched_yield` and libc's `sched_yield` (macOS) to it in every allocator model
+  `os.linux.sched_yield` and libc's `sched_yield` (macOS) to it
   (`Air2Lean/StdModels.lean`), so `std.Thread.yield` is translated from its std code.
 - Derived from: `ZigLean.Os.Thread`; tokens `Os.Linux.sched_yield`, `Os.Darwin.sched_yield`;
   implies THR-01, THR-07 (a yield is a progress hint without fairness).
@@ -1849,8 +1780,8 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   run returns `Env.clock k i` as a `timespec`. `Env.Valid` makes the `awake` and `boot` clocks
   monotone along the run and makes every value fit a `timespec`. No relation to the scheduler's
   turns or to TMR-02's timed scheduler is claimed. Other clocks are outside the model. The
-  translator binds `os.linux.clock_gettime` and libc's `clock_gettime` (macOS) to it in every
-  allocator model (`Air2Lean/StdModels.lean`), so `std.time.Timer` and `time.Instant` (0.14.1,
+  translator binds `os.linux.clock_gettime` and libc's `clock_gettime` (macOS) to it
+  (`Air2Lean/StdModels.lean`), so `std.time.Timer` and `time.Instant` (0.14.1,
   0.15.2) are translated from their std code. The environment is the instance of the generated
   definition (`[Zig.Os.HasEnv]`, [os-threads.md](os-threads.md#environment)): a theorem holds
   for every environment it quantifies over.
@@ -1890,10 +1821,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
     arguments that the model accepts, their system calls succeed (OSM-01, OSK-01, OST-03).
 
   The `std.os.linux` functions make their system calls without libc.
-- Model gap: four hand-written std models keep the cell although std's own code may change it
-  with libc: `mem.Allocator` (STD-01: `mmap`, `malloc`), `Thread.spawn` (STD-02: `malloc`,
-  `pthread_create`), `Io.Group` (STD-08) and `Io.async`/`Io.Future` (STD-09: worker threads, their
-  memory and `pthread_kill`). A theorem about a program that calls one of these and also reads
+- Model gap: three hand-written std models keep the cell although std's own code may change it
+  with libc: `Thread.spawn` (STD-02: `malloc`, `pthread_create`), `Io.Group` (STD-08) and
+  `Io.async`/`Io.Future` (STD-09: worker threads, their memory and `pthread_kill`). A theorem about a program that calls one of these and also reads
   `errno` through a pointer from `__error()` or `__errno_location()` is outside this premise
   ([engine-ledger.md](engine-ledger.md#row-errno-std-hand-rows)).
 - Derived from: `ZigLean.Os.Clock`, `ZigLean.Os.Errno`, `ZigLean.Os.Thread`; tokens
@@ -2142,10 +2072,10 @@ Each report below, and the premises a reader must accept to rely on it, is check
 | Published translations and reports (`scripts/safe-output.py publish`, [safe-output.md](safe-output.md)) | TRU-06 |
 | Differential test results (`scripts/diff.sh`, [generated-code.md](generated-code.md#differential-test)) | TRU-02, TRU-03, THR-01, ORD-06, ALC-02, MTH-02 |
 | ABI probe reports ([profiles.md](profiles.md#bounded-linux-native-abi-observations)) | PRF-02, TRU-03 |
-| Allocation policy record ([allocation-policy-report.json](allocation-policy-report.json)) | ALC-01, ALC-02, TRU-02, TRU-03 |
+| Allocation policy record ([allocation-policy-report.json](allocation-policy-report.json)) | ALC-02, TRU-02, TRU-03 |
 | Weak CAS gate ([weak-cas.md](weak-cas.md)) | ORD-01, ORD-04, ORD-06, TRU-03 |
 | Timed scheduler qualification (`tests/roadmap/deadline-futex/foundation-qualified-v4.json`) | TMR-02, THR-05, ORD-06 |
 | Model registry evidence ([external-models.md](external-models.md)) | EXT-01, EXT-02, EXT-03, EXT-04, EXT-05, ORD-06 |
-| Model inclusion evidence (`tests/roadmap/model-inclusion/evidence.json`, [std-models.md](std-models.md#caller-supplied-allocator-and-io)) | ALC-09, IOM-01, TRU-03 |
+| Model inclusion evidence (`tests/roadmap/model-inclusion/evidence.json`, [std-models.md](std-models.md#caller-supplied-allocator-and-io)) | IOM-01, TRU-03 |
 | Float probe (`scripts/floatprobe.sh`, [floats.md](floats.md)) | MTH-01, MTH-02, MTH-03, TRU-03 |
 | Native/WASM correspondence records (`scripts/wasm-correspondence.py`, [research/T05.md](research/T05.md)) | PRF-04, TRU-03 |

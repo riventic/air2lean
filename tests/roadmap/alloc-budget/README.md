@@ -2,7 +2,7 @@
 
 `budget.zig` defines its own `std.mem.Allocator`: `Budget`, a context struct with four vtable
 functions, passes every request on to a child allocator and keeps the bytes that are out within a
-limit. Everything is translated from the AIR (`--allocator-model translated`), with the allocator
+limit. Everything is translated from the AIR, with the allocator
 interface open (`tests/roadmap/interfaces/registry-alloc.json`, EXT-05), so the entries are proved
 over every child and the closed program for every environment.
 

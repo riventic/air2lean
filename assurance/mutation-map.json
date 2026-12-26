@@ -2449,19 +2449,19 @@
       ],
       "mutants": [
         {
-          "name": "relaxed-pointer-publish",
-          "path": "tests/roadmap/pointer-atomics/Mutants.lean",
+          "name": "relaxed_publish",
+          "path": "tests/roadmap/pointer-atomics/mutants/relaxed_publish.zig",
           "category": "invariant-transfer",
-          "anchor": "relaxed-pointer-publish: the read of the node after a relaxed publish was not rejected with illegal"
+          "anchor": "slot.store(n, .monotonic);"
         },
         {
-          "name": "free-before-join",
-          "path": "tests/roadmap/pointer-atomics/Mutants.lean",
+          "name": "free_before_join",
+          "path": "tests/roadmap/pointer-atomics/mutants/free_before_join.zig",
           "category": "failure-cleanup",
-          "anchor": "free-before-join: destroying the node before the join was not rejected with illegal"
+          "anchor": "if (slot.load(.monotonic)) |p| a.destroy(p);\n    h.join();"
         }
       ],
-      "note": "Mutants.lean (CI Build proofs step) requires that a relaxed pointer publish and a free before the join are rejected with .illegal on sampled schedules, while the unmutated client (publishRead_safe) has no error."
+      "note": "The mutants of publish.zig publish the pointer with a monotonic store, and destroy the node before the join. The proofs for every allocator and schedule reject each translation in the walk of the function it changes (check-publish.sh: producer_wp, main_wp), and a kernel-checked schedule of each over FixedBufferAllocator gives .illegal."
     },
     "C10": {
       "categories": [],
@@ -5584,6 +5584,11 @@
         {"name": "sweep-program-skips-items", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-program-one-call", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-program-stops-early", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-exit-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-other-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-program-flag-kept", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-program-over-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "retry-count-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "retry-exit-count", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "retry-top-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
@@ -5610,6 +5615,20 @@
         {"name": "fold-exit-no-iteration", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
         {"name": "fold-measure-stays", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
         {"name": "fold-sum-narrow", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
+        {"name": "branch-other-term", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-other-error", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-untied", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-other-leaf", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-measure-stays", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-exit-past-prefix", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-sum-narrow", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-product-narrow", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "swap-none-done", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-one-more", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-past-the-items", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-measure-stays", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-mirror-untied", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-exit-not-met", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
         {"name": "relation", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},

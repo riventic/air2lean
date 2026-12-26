@@ -54,9 +54,8 @@ be stated, let alone proved.
   (`concFunctions`). The environment can also call back every function whose address the program
   takes, so each of them that has a step on shared state is concurrent too.
 * **Fail closed.** `--proof-api` rejects a program with open interfaces (its generated lemmas do
-  not carry `[Ext]` yet; `--air-certificate` already excludes every model registry). The
-  `std` allocator model has no vtable calls, so an `std.mem.Allocator` entry there is unused and
-  rejected. All four Zig versions take the same path: the entry names the struct, not the
+  not carry `[Ext]` yet; `--air-certificate` already excludes every model registry).
+  All four Zig versions take the same path: the entry names the struct, not the
   version's signatures.
 
 ## Proof side (`ZigLean/Sep/Iface/Dispatch.lean`)
@@ -503,8 +502,8 @@ code differently, the generator renames the public text through a fixed table (`
 `scripts/gen-integrity.py`: 0.14.1's `ArrayListAlignedUnmanaged` is `array_list.Aligned` since 0.15)
 and Lean checks the renamed proof over that version's code.
 
-The translated allocators themselves (`--allocator-model translated` down to `posix.mmap`) need
-Zig 0.16.0 or 0.17.1 ([allocator-model.md](allocator-model.md)); the proofs above take the
+The translated allocators themselves go down to `posix.mmap`
+([allocator-model.md](allocator-model.md)); the proofs above take the
 allocator as an open interface, which every version translates.
 
 ## Premise

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 299 rows, 53 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 302 rows, 53 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -65,7 +65,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
-| [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it | M01 lane G4a2 (2026-12-25) | `Proofs/Atomics/PtrPublish.lean` | Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected. |
 | [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
@@ -77,6 +76,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it | errno lane (2026-12-26, branch claude/errno-rules) | - | - |
+| [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
 
 ## Closed rows
 
@@ -323,11 +323,14 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group |
 | [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return |
 | [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split |
+| [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it |
 | [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
 | [p09-host-call-loops](#row-p09-host-call-loops) | No generator family covers a loop that fills a buffer by a call's result, nor a loop that repeats a host call only at an answer that the host's model never gives |
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
+| [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
 
 ## Shared mechanisms
 
@@ -499,7 +502,7 @@ Historical note: Done (lane wp-library, 2026-12-08). ZigLean/Sep/Thread/WPSolo.l
 
 Request: `Start (bs : List (Nat × Nat)) fs m` beside `Solo` in ZigLean/Conc/Lemmas.lean (the blocks' sizes and alignments as data; `Start.alloc` appends the block of the `allocStack`; `InBlk bs p` reads the size from `bs`), and the rules for `allocStack`, a field pointer and a store of a solo `main` once, for every protocol (`@[fsym]`, ZigLean/Sep/Fsym/AutoWP.lean), so that a client gives only the step from `Start` to its invariant (`start_inv`).
 
-Deletion plan: Add the library `Start` and its rules, delete `Start`, `Start.init`, `Start.alloc`, `InBlk`, `wp_salloc`, `wp_sproj` and `wp_sstore` from Proofs/Atomics/StackInv.lean (the walk `StackCode.main_wp` then names no rule for them), and state `Pre` of MessagePassing and PtrPublish as its instances when their walks move to `fsym`.
+Deletion plan: Add the library `Start` and its rules, delete `Start`, `Start.init`, `Start.alloc`, `InBlk`, `wp_salloc`, `wp_sproj` and `wp_sstore` from Proofs/Atomics/StackInv.lean (the walk `StackCode.main_wp` then names no rule for them), and state `Pre` of MessagePassing as its instance when their walks move to `fsym`.
 
 <a id="row-wp-module-step-rules"></a>
 ### #wp-module-step-rules WP walk: steps that depend on no protocol (`vindex`, the free of a block at `main`'s end, the pick of an atomic load) have no library rule
@@ -3021,7 +3024,7 @@ Historical note: DONE on claude/shared-step-conc. (1) `concFunctions` (Air2Lean/
 
 Request: (1) `concFunctions`: a function with a step on shared state is concurrent if concurrent code can reach it (a concurrent caller, or a spawn target), also in SemRewrite's `concFunctions_map`. (2) The total statements of the page allocator's `free`, `resize` and `remap` (`FAllocSpec`) over the new `ConcM` entries: in a one-thread run a stop does nothing (`soloRun`). (3) The page allocator's `CVTable` made of its `ConcM` entries in place of `CVTable.ofRaw`, which runs an entry in one step.
 
-Deletion plan: No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4).
+Deletion plan: No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) is deleted with the std allocator model (docs/allocator-model.md).
 
 <a id="row-registry-model-no-stop"></a>
 ### #registry-model-no-stop A call of a registry model that changes the host's state takes no stop in a concurrent function
@@ -3290,15 +3293,13 @@ Deletion plan: Deleted: the hand split of `loop78_ct` (the `refine` and the case
 <a id="row-publish-pointer-word"></a>
 ### #publish-pointer-word No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it
 
-Status: **open**. Requester: M01 lane G4a2 (2026-12-25).
+Status: **closed**. Requester: M01 lane G4a2 (2026-12-25).
 
-Progress: Open. The reproducer below is kernel-checked; the design is in the request. `heapWord` of tests/roadmap/big-endian, the other program of group G4a, no longer needs the std model.
+Historical note: Done (2026-12-25). `Word.Ok` (ZigLean/Conc/Base/Word.lean) has the value clause as a parameter `V`, the integer decoder by default. ZigLean/Sep/Sync/Words.lean has the parts, spawn and join steps shared with `ScWords`. ZigLean/Sep/Sync/WordPtr.lean has the native lemmas of words of `Ptr` and `Option Ptr`. ZigLean/Sep/Sync/ViewWords.lean is the protocol component: each thread has a view, a release store gives a resource to the rest, and `ViewWords.take` gives it to a thread whose view covers the write, after an acquire load or a join. The invariant says which resource a write holds (parameter `Q` of `ViewWords.Inv`). Client: `publishRead_spec` and `publishRead_safe` of tests/roadmap/pointer-atomics/Publish, for every allocator of `CAllocSpec` and the four versions. The mutants `relaxed_publish` and `free_before_join` are rejected (check-publish.sh).
 
 Request: `Conc.Word.Ok` (ZigLean/Conc/Base/Word.lean) asks that the word's bytes and each of its messages decode as an integer, but a pointer's bytes are provenance bytes and no integer. Reproducer: `theorem ptr_not_word (W : Conc.Word 64 8) (h : curBytes m W.b W.o 8 = Enc.encode (some p : Option Ptr)) : ¬ W.Ok m A`, from `(intOfBytes 64 (Enc.encode (some p : Option Ptr))).run ≠ some (.ok v)` (`simp [Enc.encode, intOfBytes, byteBits]` with `Array.finRange 8` as a literal). So `atomicStorePtrC`/`atomicLoadPtrC` at a shared word have no rule, and `ScWords` covers `seq_cst` integer ops only and moves no resource. Wanted, as library lemmas and `@[fsym]` rules in the existing judgments: (1) the value clause of `Word.Ok` as a parameter `V : Array Byte → Prop` with today's integer decoder as the default, so that words of `Ptr` and `Option Ptr` share the native lemmas of ZigLean/Sep/Sync/Word.lean; (2) a `LocDisc` instance for stores ordered by happens-before; (3) the load and store lemmas over `atomicLoadPtrAt_ok`/`atomicStorePtrAt_ok` (ZigLean/Conc/PtrAtomicLemmas.lean); (4) a protocol component for words with writes of any order: each thread has a view (the writes known to happen before it), a store gives a resource `Q v` to the rest, an acquire load of a release store raises the view, and a thread whose view covers the write takes `Q v`, for every `Q`. A relaxed store must not let the load take it. The parts, spawn and join steps should be shared with `ScWords`, not copied.
 
-Workaround sites: `Proofs/Atomics/PtrPublish.lean`
-
-Deletion plan: Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected.
+Deletion plan: Deleted: Proofs/Atomics/PtrPublish.lean with its protocol and its use of the std allocator model, and tests/roadmap/pointer-atomics/Mutants.lean.
 
 <a id="row-item-read-ranks-after-free-atom"></a>
 ### #item-read-ranks-after-free-atom An item of a literal vector under an unknown bound is matched after an atom that fits every item
@@ -3474,6 +3475,39 @@ Deletion plan: Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_deco
 
 Status: **open**. Requester: errno lane (2026-12-26, branch claude/errno-rules).
 
-Progress: 
+Progress: The allocator rows (STD-01) are deleted with the hand-written std allocator (batch 35, #1552): std's allocators are translated code there, whose OS calls store `errno` (OSK-02). Left: the thread and task rows.
 
-Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). With libc linked, std's code under `mem.Allocator.*` (STD-01), `Thread.spawn` (STD-02), `Io.Group.*` (STD-08) and `Io.async`/`Io.Future` (STD-09) calls `mmap`, `malloc`, `pthread_create` or `pthread_kill`, which may store `errno`; the hand models keep the cell. Counterexample (aarch64-macos, Zig 0.16.0 and 0.17.1): `const e = std.c._errno(); e.* = 0; const s = gpa.alloc(u8, n) catch return e.*;` with `gpa` the page allocator or `c_allocator` and `n = 1 << 60` returns 12 natively; under `--allocator-model std` the translation is accepted and returns 0 in every run. The same program with `Thread.spawn` under `--spawn-policy fallible` is accepted and returns 0 too. Needed: the four models end with `Os.errnoReturn`. For the allocator that is `FTotalTriple.bind_errnoReturn` in the rules of ZigLean/Mem/Alloc.lean. For the threads it is the scheduler's spawn step, successful or failed (`Thread.fork`, `State.spawnOutcome`), whose memory every client of `WP.spawnC` sees. Rejected: a translator error for a program that has both, because std's `posix.clock_gettime` reads `errno` on macOS (after a -1 only), so it would reject examples/threadsync at 0.15.2; and an arbitrary result for every load of the cell, because std's `sleepNanosleep` needs the code of a failed `nanosleep`. Retiring the hand rows closes the row too.
+Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). With libc linked, std's code under `mem.Allocator.*` (STD-01), `Thread.spawn` (STD-02), `Io.Group.*` (STD-08) and `Io.async`/`Io.Future` (STD-09) calls `mmap`, `malloc`, `pthread_create` or `pthread_kill`, which may store `errno`; the hand models keep the cell. Counterexample (aarch64-macos, Zig 0.16.0 and 0.17.1): `const e = std.c._errno(); e.* = 0; const s = gpa.alloc(u8, n) catch return e.*;` with `gpa` the page allocator or `c_allocator` and `n = 1 << 60` returns 12 natively; under `--allocator-model std` the translation is accepted and returns 0 in every run. The same program with `Thread.spawn` under `--spawn-policy fallible` is accepted and returns 0 too. Needed: the thread and task models end with `Os.errnoReturn`: it is the scheduler's spawn step, successful or failed (`Thread.fork`, `State.spawnOutcome`), whose memory every client of `WP.spawnC` sees. Rejected: a translator error for a program that has both, because std's `posix.clock_gettime` reads `errno` on macOS (after a -1 only), so it would reject examples/threadsync at 0.15.2; and an arbitrary result for every load of the cell, because std's `sleepNanosleep` needs the code of a failed `nanosleep`. Retiring the hand rows closes the row too.
+
+<a id="row-p09-callback-loop"></a>
+### #p09-callback-loop No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple
+
+Status: **open**. Requester: P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25).
+
+Progress: Open. `air2lean-invgen` refuses `Callbacks.forEach.loop7` (tests/roadmap/callbacks, `for (xs) |*x| if (!cb(ctx, x)) return false`) with "a call": its body calls `Zig.callM`, an `if` over the program's functions whose address is taken, `.illegal` else. Two things are missing, and the loop needs both. (1) The generator: the families that call (consume, keep, offer, sweep) take the contract of a named function (`--spec`, `--contract`); none takes a contract of what a function pointer points to (`Zig.FnSpec` under `Table.callOr`, as tests/roadmap/interfaces/Interfaces/CallbacksSpec.lean states one). (2) The statement: `forEach_spec` speaks of every returning run from every memory, where `ctx` may be dead or alias the items, over `CallbackContract.Holds` (what a call leaves unchanged block by block, `Kept`). A triple owns `ctx` apart from the items, so a generated `FTriple` invariant proves a weaker statement and cannot replace the hand-written `Kept ctx before m`. `FTriple.of_contract` turns an `External.Contract` into a triple; `CallbackContract.Holds` has no such rule.
+
+Request: An observer family: a counted loop over the items of a slice that calls a function pointer with a contract at each item and leaves at its answer. The invariant is the contract's state after the items so far (a fold over them, or the state unchanged for an observer), with the exit at the first item that is refused. Its `fsym` part is a rule from a callback contract over owned memory to the triple of `Zig.callM`, for every pointer that has the contract. Whether `forEach_spec` may be restated over owned memory is a decision about the public statement.
+
+Workaround sites: `tests/roadmap/callbacks/Callbacks/Proofs.lean`
+
+Deletion plan: Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean.
+
+<a id="row-p09-branch-loops"></a>
+### #p09-branch-loops The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns
+
+Status: **closed**. Requester: P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25; clients `sumDigits`, `totalWeightedTardiness`).
+
+Historical note: Closed 2026-12-25 with five changes of ZigLean/Sep/Fsym/Auto.lean, none of them about a module. (a) `atomCongr`: atoms that facts equate have one representative, so two names of a factor give one product; in a product a checked difference (`d + y = a`) is an equation for `d`. (b) `varProducts` reads the products of an obligation under premises. (c) `itemFacts` also instantiates per-item hypotheses at the reads that the context's facts are about, last in `moreFacts`. (d) `omegaDisch`: a condition that is no arithmetic (`b = true`) holds where it is a fact, up to the proofs in it. (e) `valueCases`: a returned value, or a `match` that waits for a local, is split by the fact that lists the local's values (`casesFact?`), where there is one: a loop's exits, each with its tests. Regressions: SepAuto/Arith.lean (`BoolConditions`), AtomCongr.lean (`product_of_difference`, `product_of_aliases`), ItemFacts.lean, each with a negative; tests/roadmap/loop-tactics/branch.
+
+Request: Walk the step and the exits of the branch family's invariants (docs/invariant-synthesis.md, "the branch family") by bare `fsym`.
+
+Deletion plan: Done: the hand-written invariants and step lemmas of Proofs/Errors/Proofs.lean and Proofs/Basic/Twt.lean are deleted.
+
+<a id="row-noted-local-of-case"></a>
+### #noted-local-of-case A return stops at a `match`'s local that only a case of its plan has
+
+Status: **closed**. Requester: P09 (the arena's retaining reset, claude/p09-retain-land).
+
+Historical note: DONE (claude/p09-retain-land). `notedLocal?` asks for the type of a noted local only where the local is in scope, and a return whose first attempt noted any local, also one of a case that the plan split off, gets its last attempt with the splits in the plan. Regressions: `if_ex_match` and the rejected statement after it in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean; `loop66_ct` of tests/roadmap/alloc-arena/ArenaSpec/Loop66.lean.
+
+Request: A plan that splits the state's `if`, or a local, plans each case in the case's own context, and a `match` there may wait for a local of that case (`noteLocal`). At a return, `(← inferType x)` after `lctx.contains x &&` ran before the test (a nested action is lifted out of `&&`), so the walk of the arena's `loop66` ended with `unknown free variable`. Without that error the return would keep the attempt that defers the split (`deferMatch`) as its last one.
