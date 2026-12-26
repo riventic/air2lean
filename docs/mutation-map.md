@@ -119,6 +119,10 @@ Four more runners report kills of mutants that are not edits of a retained trans
   named theorems. `canon`: one mutant per Canon rewrite without a preservation theorem, which
   drops the condition that makes the rewrite meaning-preserving; `CanonRewrites.lean` holds a raw
   function per rewrite on which that condition decides the result.
+- `tests/roadmap/air-semantics/start_mutations.py` (V01, V02): mutants of the interpreter's memory
+  at program start (`Air2Lean/SemGlobals.lean`): one per rule about the bytes of an initial value,
+  the blocks, `extern` and `threadlocal` globals. Each must fail the `init.*`, `global.*` or
+  `bound.tls.*` checks of `SemArms.lean` that it names.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make
   the `unordered` load or store of `ZigLean/Mem/Unordered.lean` stronger or weaker (`MODEL_MUTANTS`:

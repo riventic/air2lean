@@ -1756,6 +1756,11 @@ causal controls on fabricated outcomes.
   that take the composition, or either step, out of `trueChecksBound`. The `cast` and `bool`
   mutants widen a theorem's class (a moved `bitcast` of any type, a renamed `bit_and` of any
   vector), and the class's own proof fails.
+* `tests/roadmap/air-semantics/start_mutations.py`: the same for the memory at program start
+  (`Air2Lean/SemGlobals.lean`, row *Globals*); every mutant must fail its checks in `SemArms.lean`.
+* `tests/roadmap/global-init/check.sh`: `Interp.lean` compares the interpreter's blocks at program
+  start, and the results of the root functions, with the generated `mem0` and functions of the
+  same export.
 * `tests/roadmap/air-semantics/conformance.py` (CI step "AIR interpreter conformance on the
   differential corpus"; §Conformance above) and its controls `test_conformance.py`.
 * The coverage lint: `Sem.outside?` classifies every `Op` constructor (no wildcard arm), and

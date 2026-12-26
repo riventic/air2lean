@@ -43,7 +43,7 @@ Regressions:
   - `global.lit.back` is the counterexample above and reads 1.
   - `global.lit.order` is a literal that points to an earlier one; it was stuck before and now runs.
   - `global.lit.cycle` is stuck (fail closed).
-- `tests/roadmap/air-semantics/mutations.py`: `global-cycle-accepted`.
+- `tests/roadmap/air-semantics/start_mutations.py`: `global-cycle-accepted`.
 
 ## Reach
 
