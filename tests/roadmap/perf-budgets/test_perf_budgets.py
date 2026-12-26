@@ -851,6 +851,34 @@ class Record(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("missing-workload", kinds(findings))
 
+    def test_record_builds_the_modules_the_budget_timed_or_all_for_a_rebaseline(self):
+        workload = next(w for w in perf.load_json(perf.BUDGETS)["workloads"] if w["id"] == "options")
+        workload["proof_modules"] = ["Proofs.Options.Gen", "Proofs.Options.Inv", "Proofs.Options.Proofs"]
+        workload["budget"]["proof_modules"] = ["Proofs.Options.Gen", "Proofs.Options.Proofs"]
+        real = perf.measure
+
+        def measure(command, *rest):
+            if command[0] != "lake":
+                return real(command, *rest)
+            built.append(command[2:])
+            return {"seconds": 1.0, "peak_rss_kib": 1, "exit_code": 0, "timed_out": False}
+
+        for rebaseline, modules in ((False, workload["budget"]["proof_modules"]), (True, workload["proof_modules"])):
+            built = []
+            with tempfile.TemporaryDirectory() as temporary, mock.patch.object(perf, "measure", measure), \
+                    mock.patch.object(perf, "remove_module_artifacts", return_value=0) as removed, \
+                    mock.patch.object(perf, "require_rebuilt"):
+                fake = Path(temporary) / "air2lean"
+                fake.write_text(FAKE_AIR2LEAN)
+                fake.chmod(0o755)
+                args = mock.Mock(air2lean=str(fake), lake="lake", repeat=1, timeout=60, skip_elaborate=True,
+                                 skip_proof=False, per_module=True, rebaseline=rebaseline)
+                result = perf.run_workload(workload, args, Path(temporary), Path(temporary) / "log")
+            self.assertEqual(result["proof_modules"], modules)
+            self.assertEqual(list(result["modules"]), modules)
+            self.assertEqual(built, [modules] * 3 + [[module] for module in modules])
+            self.assertEqual(removed.call_args_list[0].args[1], modules)
+
     def test_record_refuses_unserialized_runs(self):
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.dict(os.environ, {"LEAN_NUM_THREADS": "4"}):
