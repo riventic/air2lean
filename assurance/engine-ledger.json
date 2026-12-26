@@ -3093,8 +3093,18 @@
    "title": "a simp set cached by a run names an auxiliary lemma that a restore dropped",
    "status": "closed",
    "requester": "P09 (claude/p09-arena-client, PR #1553; the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena)",
-   "progress": "DONE (claude/fsym-step-budget, PR #1532). `runSimpSets` (ZigLean/Sep/Fsym/Auto.lean) builds the sets at the start of the run, before any attempt; the `WP` walk's sets already were. Regression: the last section of tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean.",
+   "progress": "DONE (claude/fsym-step-budget, PR #1532). `runSimpSets` (ZigLean/Sep/Fsym/Auto.lean) builds the sets at the start of the run, before any attempt; the `WP` walk's sets already were. Regression: the last section of tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean. With it the mutant's `free_ct` no longer names a lost constant; it still ends at the heartbeat limit, for another reason (ledger #stuck-step-nested-joins).",
    "request": "`fsym` stops with \"Unknown constant `AllocArena.ArenaSpec.free_ct._simp_1_4`\". Lean's `SimpTheorems.addConst` turns an `↔` or a negation into an auxiliary lemma of the environment (`mkAuxLemma`). `boolFactCtx` was built at the first Boolean test of the run; where that was inside an attempt that failed, the restore dropped the lemma from the environment and the cache kept the set. It fails closed: a proof is lost, none is wrong. Reproducer: `EUpd X (⟪(!decide (a = b)) = true⟫ ⋆ Y)` and `EUpd X (⟪(!decide (b = a)) = true⟫ ⋆ Z)` as the caller's updates of a return with `Z`.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "stuck-step-nested-joins",
+   "title": "a step that the joined state does not decide is tried in the product of the cases of nested joins",
+   "status": "open",
+   "requester": "claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena)",
+   "progress": "Not started. #stuck-step-tried-per-case removed the repeated walks, not the product.",
+   "request": "`perPath` opens the newest `Paths` of the state, and the walk of each case opens the next one, so a step that no case decides costs one try per combination of cases. Where the arithmetic has many disjointness facts a try costs 50000 to 80000 heartbeats. Reproducer: `free_ct` (ArenaSpec/Entries.lean) with the arena's list heads exchanged in `AllocArena/Inv.lean` (mutant.sh, `arena-inv-lists-swapped`). After joins of 4 and 4 paths the checked subtraction `sub false i33 s.len` is tried about 23 times (1.5M), then 6 paths join and the walk goes on; it does not end within 12000000 heartbeats, while the unmutated proof has a limit of 400000. So the mutant is rejected at the limit, not at an open goal. Wanted: the failure at a cost that does not multiply with the joins, for example only the cases that name a variable of the undecided condition, as `byPaths` picks them for a side goal.",
    "workaround_sites": [],
    "deletion_plan": ""
   }
