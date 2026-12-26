@@ -2548,6 +2548,7 @@
         {"name": "model-outcome-check-dropped", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
         {"name": "missing-test-accepted", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
         {"name": "kernel-host-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
+        {"name": "kernel-host-zero-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
         {"name": "kernel-device-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
         {"name": "kernel-clock-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
         {"name": "kernel-group-add-kept", "path": "tests/roadmap/sc-order/mutations.py", "category": "other"},
