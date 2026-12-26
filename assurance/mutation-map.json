@@ -2761,6 +2761,22 @@
         {
           "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
           "anchor": "theorem room_needed"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/Starve.lean",
+          "anchor": "theorem counter_needs_fairness"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/Kinds.lean",
+          "anchor": "theorem kinds_exclusive"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/EventStale.lean",
+          "anchor": "theorem event_not_returns"
+        },
+        {
+          "path": "tests/roadmap/premises/test_premises.py",
+          "anchor": "def test_run_that_ends_under_a_condition_on_the_schedule_needs_a_fairness_premise"
         }
       ],
       "mutants": [
@@ -2843,9 +2859,34 @@
           "name": "room-restored",
           "path": "tests/roadmap/fair-progress/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "holder-picked",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "first-wait-sleeps",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "deadlock-starves",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "event-load-newest",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "event-compare-unseen",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
         }
       ],
-      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean): FairProgress/Turns.lean refutes a turn made from nothing or in the plain mode, and the library's rules without each of their conditions; the `turn-held`, `plain-mode-credit` and remaining `*-restored` mutants put the condition back. `Proto.returnsFair` (ZigLean/Conc/Returns.lean) is the adequacy theorem: FairProgress/Unprovable.lean shows that no protocol proves two programs that wait forever. `duty-ends-at-publish` lets the client's thread sleep while nobody is due, and `end-unpaid` lets its last turn pay nothing. The rules of the sync operations and a translated client do not exist yet (docs/research/C13.md)."
+      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean): FairProgress/Turns.lean refutes a turn made from nothing or in the plain mode, and the library's rules without each of their conditions; the `turn-held`, `plain-mode-credit` and remaining `*-restored` mutants put the condition back. `Proto.returnsFair` (ZigLean/Conc/Returns.lean) is the adequacy theorem: FairProgress/Unprovable.lean shows that no protocol proves two programs that wait forever. `duty-ends-at-publish` lets the client's thread sleep while nobody is due, and `end-unpaid` lets its last turn pay nothing. The translated client is `mutexCounter` (Proofs/Sync/Mutex.lean, `mutexCounter_returns`): tests/roadmap/fair-gate refutes it without its unlock and without the wake (`unlock-restored` and `wake-restored`, listed under C14) and without fairness (`counter_needs_fairness`; `holder-picked` lets the holder run again). `first-wait-sleeps` takes the return without a wake out of `counter_early`, and `deadlock-starves` lets one program have two of the three kinds of not ending. `event_not_returns` shows that `Io.Event` has no turn budget over the hand model of the futex: `event-load-newest` lets its waiter read the newest message, and `event-compare-unseen` puts the hand model's wait back into the control that uses the wait of the OS futex."
     },
     "C14": {
       "categories": [
@@ -2867,6 +2908,14 @@
         {
           "path": "tests/roadmap/fair-gate/FairGate/Spin.lean",
           "anchor": "theorem woken_not_alone"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/Counter.lean",
+          "anchor": "theorem noUnlock_unprovable"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/Counter.lean",
+          "anchor": "theorem noWake_unprovable"
         },
         {
           "path": "tests/roadmap/rwlock-contracts/Runtime.lean",
@@ -3017,6 +3066,16 @@
           "name": "waiter-woken",
           "path": "tests/roadmap/fair-gate/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "unlock-restored",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "wake-restored",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "invariant-transfer"
         },
         {
           "name": "wrong_release",
@@ -5621,6 +5680,19 @@
         {"name": "sweep-program-skips-items", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-program-one-call", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-program-stops-early", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "items-after-unchanged", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-index-loose", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-split-dropped", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-exit-one-left", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-second-call-forgotten", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-measure-constant", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-other-part", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-list-unchanged", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-fact-dropped", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-bound-dropped", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-program-skips-items", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-program-one-call", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-program-stops-early", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
         {"name": "sweep-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-exit-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-other-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
