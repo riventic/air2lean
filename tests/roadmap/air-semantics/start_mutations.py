@@ -39,7 +39,7 @@ GLOBALS = {
     'global-agg-length-unchecked': one('      if aggCount? f t != some elems.length then none\n',
                                        '      if false then none\n', 'init.agg.short'),
     'global-noaddr-reach-ignored': one('    if bad\' == bad then bad else closeRefs refs n bad\'\n', '    bad\n',
-                                       'global.none.reach global.tls.init'),
+                                       'global.none.reach'),
     # A function's type has no size in an export, and its address is a block all the same.
     'global-func-needs-size': one('  | some (.func ..) => some #[.undef]\n',
                                   '  | some (.func ..) => (layoutOf f g.ty).map fun l => Array.replicate l.1 .undef\n',
