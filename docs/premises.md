@@ -410,9 +410,9 @@ their numbers are not used again.
 
 - Kind: environment.
 - Statement: `Thread.detach` (STD-03) consumes the handle (THR-02) without a
-  happens-before edge; the thread runs on, and `main`'s end ends the run as the process exit
-  does, whatever detached threads still run: no detached thread takes a turn after `main`'s
-  end, so its accesses after that point are not explored. A later join or detach of the handle is
+  happens-before edge; the thread runs on. After `main`'s end detached threads may take any number
+  of turns before the process exits; an error in such a turn is an error of the run. The run's
+  result is `main`'s value and the memory at `main`'s end. A later join or detach of the handle is
   `.illegal`. A strict-safety proof may order joins by a protocol rank (`Proto.rank`), which may
   read the ghost state and the memory, instead of by thread ids.
 - Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `Thread.detach`.
@@ -1426,7 +1426,9 @@ their numbers are not used again.
   function pointer such as an asynchronous callback run by a spawned thread) is one scheduler
   step. Its memory accesses lie in the blocks of its declared footprint parameters, which the
   generated call claims first (`Zig.External.claim`: one recorded whole-block access, read or
-  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A
+  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A claim
+  of a dead block, or of another thread's `errno` cell, is `.illegal`: a free and a libc call's
+  change of `errno` record nothing that it could race with. A
   `const` global is never written: a write claim of one is `.illegal`, and a read claim records
   nothing (it races with nothing, MM-20). A binding without a footprint is rejected in a
   concurrent program.

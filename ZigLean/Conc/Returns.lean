@@ -75,7 +75,7 @@ theorem next_cases (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → 
     ∃ t ∈ s.ready, ∃ s₁ : State Tgt α, (s₁.main = s.main ∧ s₁.kids = s.kids ∧ s₁.mem = s.mem) ∧
       ((t = 0 ∧ ∃ p, s.main = .paused p ∧ match turn env dispatch f o 0 s₁ p with
           | .error e => ∃ tr, next env dispatch o f s = .inr (outOf e, tr)
-          | .ok (_, some v, s') => next env dispatch o f s = .inr (some (.ok (v, s'.mem)), s'.trace)
+          | .ok (_, some v, s') => next env dispatch o f s = .inr (mainEnds env dispatch o f v s')
           | .ok (ts, none, s') => next env dispatch o f s = .inl (0, { s' with main := ts })) ∨
        (∃ i p, t = i + 1 ∧ s.kids[i]? = some (.paused p) ∧
         match turn env dispatch f o (i + 1) s₁ p with
@@ -326,7 +326,7 @@ theorem next_ok {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
     | .error none => exact absurd ht hnn
     | .error (some e) =>
       rw [ht] at hc; obtain ⟨tr, hc⟩ := hc; rw [hc]; simp [Sched.outOf]
-    | .ok (ts, some v, s₂) => rw [ht] at hc; rw [hc]; simp
+    | .ok (ts, some v, s₂) => rw [ht] at hc; rw [hc]; exact mainEnds_ne_none _ _ _ _ _ _
     | .ok (ts, none, s₂) =>
       rw [ht] at hc; rw [hc]
       obtain ⟨G₂, hagree, hmain, hsize, hkids, hr⟩ := turn_ok env henv dispatch f o hdisp

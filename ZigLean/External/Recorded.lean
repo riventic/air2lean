@@ -56,6 +56,9 @@ def _root_.Zig.FootprintEntry.Has (e : FootprintEntry) (b : BlockId) (i : Nat) :
 /-- A plain access. -/
 def _root_.Zig.AccessKind.Plain (k : AccessKind) : Prop := k = .read ∨ k = .write
 
+theorem _root_.Zig.AccessKind.Plain.read : AccessKind.read.Plain := by simp [AccessKind.Plain]
+theorem _root_.Zig.AccessKind.Plain.write : AccessKind.write.Plain := by simp [AccessKind.Plain]
+
 /-- What a run does besides its result: the entries that it adds to the access log, whether it depends on
 the environment or changes it (`asks`), and whether the thread leaves the SC order (`leaves`). -/
 structure Trace where
@@ -372,7 +375,7 @@ theorem bind {P Q R : Trace → Prop} {x : MemM α} {f : α → MemM β} (hx : R
         exact s₂ n₁ (ha.next k₁ l₁ e₁)
 
 theorem throw {P : Trace → Prop} (e : Error) : RecordedRun P (throw e : MemM α) :=
-  ⟨fun _ _ _ h => nomatch h, fun _ _ _ => ⟨⟨[], false, false⟩, by simp, fun _ _ => rfl⟩⟩
+  ⟨fun _ _ _ h => (nomatch h), fun _ _ _ => ⟨⟨[], false, false⟩, by simp, fun _ _ => rfl⟩⟩
 
 /-- A step that keeps the memory, with a result that the agreement fixes. -/
 theorem ofView {P : Trace → Prop} (a : Bool) (g : Mem → Option (Except Error α)) {x : MemM α}
@@ -419,7 +422,7 @@ def newEntry (m : Mem) (b : BlockId) (o l : Nat) (k : AccessKind) : FootprintEnt
 /-- A plain access is no atomic write of a word that another thread compared. -/
 theorem _root_.Zig.AccessKind.Plain.uncompared {k : AccessKind} (h : k.Plain) (m : Mem) (b : BlockId)
     (o l : Nat) : m.writesCompared b o l k = false := by
-  rcases h with rfl | rfl <;> rfl
+  cases k <;> first | rfl | simp [AccessKind.Plain] at h
 
 /-- A race-free plain access that `Mem.access` lets pass keeps all but the log and the thread's own
 clock. -/
@@ -522,7 +525,7 @@ theorem claimRange_cases (p : Ptr) (l : Nat) (k : AccessKind) (m : Mem) :
     cases he : raceCheck m (VClock.bump (m.clocks[m.current]!) m.current) b o l k with
     | none => exact absurd he hr
     | some e =>
-      have hi := Env.raceCheck_illegal' he
+      have hi := Env.Linux.raceCheck_illegal' he
       subst hi
       simp [claimRange, h, recordAccessIn, hK, recordAccess, he, bind, StateT.bind, get, getThe,
         MonadStateOf.get, StateT.get, liftM, monadLift, MonadLift.monadLift, StateT.lift, throw,
@@ -586,11 +589,15 @@ theorem loadBytes {P : Trace → Prop} (p : Ptr) (l a : Nat)
     (hP : ∀ δ, P ⟨δ, false, false⟩ := by simp) : RecordedRun P (Zig.loadBytes p l a) := by
   refine ofValues (fun m v m' h => ?_) (fun m => ?_) hP
   · obtain ⟨b, blk, o, ha, hr, rfl, rfl⟩ := loadBytes_ok h
-    obtain ⟨δ, hk, hn⟩ := readAt (.inl rfl) ha (fun _ => rfl) hr
+    obtain ⟨δ, hk, hn⟩ := readAt .read ha (fun _ => rfl) hr
     refine ⟨δ, hk, fun n hag => ?_⟩
     obtain ⟨blk', ha', -, hr', he, hk', hs⟩ := hn n hag
-    exact ⟨_, he ▸ loadBytes_read ha' (fun _ => rfl) hr', hk', hs⟩
-  · exact (Env.loadBytes_cases p l a m).imp id fun ⟨_, _, _, _, h⟩ => ⟨_, h⟩
+    refine ⟨_, ?_, hk', hs⟩
+    rw [← he]
+    by_cases hK : blk'.kind = .constGlobal
+    · rw [Mem.readAt_const hK]; exact loadBytes_const ha' hK
+    · exact loadBytes_read ha' (fun _ => rfl) (hr' hK)
+  · exact (Env.Linux.loadBytes_cases p l a m).imp id fun ⟨_, _, _, _, h⟩ => ⟨_, h⟩
 
 /-- A load whose value is not used: the bytes are read, not decoded. -/
 theorem loadDiscardBytes {P : Trace → Prop} (l a : Nat) (p : Ptr)
@@ -662,7 +669,7 @@ private theorem _root_.Zig.External.Kept.write {m : Mem} {b : BlockId} {blk : Bl
     (ha : m.access p bs.size a = Pure.pure (b, blk, o)) (hnr : NoRace m b o bs.size .write) :
     Kept ⟨[newEntry m b o bs.size .write], false, false⟩ m
       ((m.recordAt b o bs.size .write).write b blk o bs) := by
-  have k := Kept.recordAt (.inr rfl) ha (fun _ => hK) hnr
+  have k := Kept.recordAt .write ha (fun _ => hK) hnr
   have hlt := (Array.getElem?_eq_some_iff.mp hb).1
   have hb' : (m.recordAt b o bs.size .write).blocks[b]? = some blk := hb
   refine { k with
@@ -704,7 +711,7 @@ theorem storeBytes {P : Trace → Prop} (p : Ptr) (a : Nat) (bs : Array Byte)
     split
     · exact .inr rfl
     · exact .inl ⟨rfl, rfl⟩
-  · exact (Env.storeBytes_cases p a bs m).imp id fun ⟨_, _, _, _, h⟩ => ⟨_, h⟩
+  · exact (Env.Linux.storeBytes_cases p a bs m).imp id fun ⟨_, _, _, _, h⟩ => ⟨_, h⟩
 
 /-- A step of the installed host: the result and the host after it are a function of the host, and
 the thread leaves the SC order (`Mem.leaveSc`). -/

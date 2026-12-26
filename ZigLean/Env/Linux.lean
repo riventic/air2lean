@@ -878,7 +878,7 @@ theorem recorded_gather : ∀ iovs, RecordedRun Trace.Any (gather iovs)
 
 theorem recorded_claimRanges : ∀ iovs, RecordedRun Trace.Any (claimRanges iovs)
   | [] => .pure _
-  | (_, _) :: rest => .bind (.claimRange (P := Trace.Any) _ _ (.inr rfl)) fun _ => recorded_claimRanges rest
+  | (_, _) :: rest => .bind (.claimRange (P := Trace.Any) _ _ .write) fun _ => recorded_claimRanges rest
 
 theorem recorded_readRanges (iov : Ptr) (n : Nat) : RecordedRun Trace.Any (readRanges iov n) :=
   .bind (recorded_loadIovecs _ _ _ _) fun _ => .bind (recorded_claimRanges _) fun _ =>

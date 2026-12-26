@@ -42,6 +42,9 @@ elif [ "$1" = tests/roadmap/models/StdDependencies.lean ]; then
 elif [ "$1" = tests/roadmap/models/Recorded.lean ]; then
   echo "mock recorded"
   [ "${MOCK_FAILURE:-}" != recorded ] || exit 15
+elif [ "$1" = tests/roadmap/models/Claim.lean ]; then
+  echo "mock claim"
+  [ "${MOCK_FAILURE:-}" != claim ] || exit 16
 elif [ "$1" = tests/roadmap/models/Callback.lean ]; then
   echo "mock callback"
   [ "${MOCK_FAILURE:-}" != callback ] || exit 14
@@ -64,6 +67,7 @@ fi
         "python3": r'''#!/usr/bin/env bash
 set -euo pipefail
 case "$*" in *external-contracts.py*) printf '{"mock": "contracts"}\n'; exit 0;; esac
+case "$*" in *mutations.py*) echo 'mock mutants'; exit 0;; esac
 printf 'mock cli\n'
 [ "${MOCK_FAILURE:-}" != cli ] || exit 11
 ''',
@@ -72,7 +76,7 @@ printf 'mock cli\n'
         executable = tools / name
         executable.write_text(text)
         executable.chmod(0o755)
-    for stage in ["", "build", "model", "registry", "std-models", "std-dependencies", "client", "recorded", "callback", "cli"]:
+    for stage in ["", "build", "model", "registry", "std-models", "std-dependencies", "client", "recorded", "callback", "claim", "cli"]:
         evidence = root / (stage or "success")
         env = dict(os.environ, PATH=f"{tools}{os.pathsep}{os.environ['PATH']}",
                    AIR2LEAN_MODEL_EVIDENCE=str(evidence), MOCK_FAILURE=stage)
@@ -88,7 +92,7 @@ printf 'mock cli\n'
                              "model.log", "registry.log", "std-models.log", "std-dependencies.log", "client.log", "tuple-client.log", "collision-client.log", "cli.log",
                              "tests/roadmap/models/Fill.olean", "fill-model.log", "fill-client.log",
                              "fill-contracts.json", "fill-assumed-contracts.json", "callback.log",
-                             "fill-recorded-client.log", "recorded.log"]:
+                             "fill-recorded-client.log", "recorded.log", "claim.log", "mutants.log"]:
                 assert (evidence / artifact).is_file(), artifact
             assert "ZigLean ZigLean.External ZigLean.External.Callback ZigLean.External.Recorded ZigLean.Env.Linux Air2Lean.StdModels Air2Lean.ModelRegistry Air2Lean.Check Air2Lean.Emit air2lean" in (evidence / "build.log").read_text()
         assert not (repo / "tests").exists(), "gate wrote generated evidence into checkout"

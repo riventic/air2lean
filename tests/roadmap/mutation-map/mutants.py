@@ -456,7 +456,8 @@ MUTANTS = {
         COVERAGE, 'project', ('CoverageTests.test_fixed_arguments_scope_the_domain',)),
     # Q06: emitted Lean that differs from the baseline is a preservation failure, never a speedup.
     'perf-output-change-ignored': (
-        'scripts/perf-budgets.py', '        if expected.get("sha256") != actual.get("sha256"):\n', '        if False:\n',
+        'scripts/perf-budgets.py',
+        '        if only != "limits" and expected.get("sha256") != actual.get("sha256"):\n', '        if False:\n',
         PERF, 'perf', ('Gate.test_output_change_is_a_preservation_failure',)),
     # Q06: a peak-RSS regression fails the gate.
     'perf-memory-limit-ignored': (
@@ -476,6 +477,34 @@ MUTANTS = {
     'perf-portable-limits-not-selected': (
         'scripts/perf-budgets.py', '    prefix = "portable_" if portable else ""\n', '    prefix = ""\n',
         PERF, 'perf', ('PortableGate.test_ignores_platform_and_absorbs_runner_noise',)),
+    # Q06: a changed output is accepted only as the reviewed reference translation ...
+    'perf-accepted-output-not-the-reference': (
+        'scripts/perf-budgets.py', '    if output["matches_reference"] is not True:\n', '    if False:\n',
+        PERF, 'perf', ('AcceptedOutput.test_an_output_that_is_not_the_reference_is_refused',)),
+    # ... with evidence for every commit behind it.
+    'perf-accepted-output-without-evidence': (
+        'scripts/perf-budgets.py', '    if missing := missing_evidence(budgets, workload, changes):\n',
+        '    if missing := []:\n',
+        PERF, 'perf', ('AcceptedOutput.test_a_change_without_evidence_is_refused',)),
+    # Q06: an edit made while merging needs evidence like any other commit.
+    'perf-merge-edit-ignored': (
+        'scripts/perf-budgets.py',
+        '    return len(parents) > 2 or merge_edits(commit, paths)\n', '    return False\n',
+        PERF, 'perf', ('Attribution.test_an_edit_made_in_a_merge_is_the_merge_s',)),
+    # Q06: the expected output's hash is that of the reference translation.
+    'perf-foreign-accepted-output': (
+        'scripts/perf-budgets.py',
+        '    if hashlib.sha256(first + lean_body(reference)).hexdigest() != expected["sha256"]:\n', '    if False:\n',
+        PERF, 'perf', ('Attribution.test_a_hand_written_acceptance_is_refused',)),
+    # Q06: proof modules without a limit do not become more.
+    'perf-waiting-modules-rise': (
+        'scripts/perf-budgets.py', '    if waiting != data.get(WAITING, 0):\n',
+        '    if waiting < data.get(WAITING, 0):\n',
+        PERF, 'perf', ('ProofModules.test_the_number_of_waiting_modules_only_falls',)),
+    # Q06: a proof module that no workload measures is refused.
+    'perf-unlisted-proof-module-accepted': (
+        'scripts/perf-budgets.py', '                if module not in measured_by:\n', '                if False:\n',
+        PERF, 'perf', ('ProofModules.test_validation_refuses_an_imported_module_that_no_workload_lists',)),
     # Q06: a measurement run against another calibration file must not normalize times.
     'perf-foreign-calibration-accepted': (
         'scripts/perf-budgets.py', '        elif calibration.get("sha256") != expected["sha256"]:\n',

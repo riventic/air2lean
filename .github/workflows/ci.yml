@@ -672,6 +672,7 @@ jobs:
         run: |
           python3 tests/roadmap/ci-reuse/test_ci_reuse.py
           python3 tests/roadmap/fixture-checks/test_fixture_checks.py
+          python3 tests/roadmap/fixture-mutants/test_fixture_mutants.py
           python3 tests/roadmap/ci-cache/test_ci_cache.py
           python3 tests/roadmap/generated/test_generated.py
           python3 scripts/ci-reuse.py check-workflow
@@ -1071,24 +1072,30 @@ jobs:
         run: python3 -I -B tests/roadmap/perf-budgets/timing_cli.py --air2lean "$PWD/.lake/build/bin/air2lean"
 
       # Q06 (docs/perf-budgets.md): translate + elaborate every budgeted golden workload and fail
-      # on a gross time/memory regression or any change of emitted Lean. Portable limits are
-      # generous multiples of the recorded baseline so runner noise does not trip them.
+      # on a gross time/memory regression. Portable limits are generous multiples of the recorded
+      # baseline so runner noise does not trip them. The emitted Lean of the same record is gated
+      # by the last of these three steps, and each runs after a failed step too (the step above
+      # compares the emitted Lean with its reference): a changed output hides no regression.
       - name: Performance budget regression gate (portable)
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        if: ${{ !env.AIR2LEAN_REUSED && !cancelled() && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
           # Timing: alone on the machine (docs/ci.md#full-build).
           AIR2LEAN_UNIT_ALONE: "1"
         run: |
           set -euo pipefail
           export LEAN_NUM_THREADS=1
-          python3 -I -B scripts/perf-budgets.py record --no-build --skip-proof --out "$RUNNER_TEMP/perf.json"
-          python3 -I -B scripts/perf-budgets.py gate --portable --measurement "$RUNNER_TEMP/perf.json" \
-            --json "$RUNNER_TEMP/perf-findings.json"
+          # `record` exits 1 when one workload failed: the gate reports it with every other finding.
+          recorded=0
+          python3 -I -B scripts/perf-budgets.py record --no-build --skip-proof --out "$RUNNER_TEMP/perf.json" \
+            || recorded=$?
+          python3 -I -B scripts/perf-budgets.py gate --portable --only limits \
+            --measurement "$RUNNER_TEMP/perf.json" --json "$RUNNER_TEMP/perf-findings.json"
+          exit "$recorded"
 
       # Q06: proof time of the hotspot workload on this runner, as a multiple of the calibration run
       # measured in the same job (docs/perf-budgets.md#proof-time-on-any-machine).
       - name: Performance budget regression gate (normalized proofs)
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        if: ${{ !env.AIR2LEAN_REUSED && !cancelled() && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
           # Timing: alone on the machine (docs/ci.md#full-build).
           AIR2LEAN_UNIT_ALONE: "1"
@@ -1096,11 +1103,21 @@ jobs:
           set -euo pipefail
           export LEAN_NUM_THREADS=1
           lake build Proofs.Threadsync.Handoff Proofs.Threadsync.WaitGroup
+          recorded=0  # as above
           python3 -I -B scripts/perf-budgets.py record --no-build --skip-elaborate --workload threadsync \
-            --per-module --out "$RUNNER_TEMP/perf-proofs.json"
-          python3 -I -B scripts/perf-budgets.py gate --normalized --workload threadsync \
+            --per-module --out "$RUNNER_TEMP/perf-proofs.json" || recorded=$?
+          python3 -I -B scripts/perf-budgets.py gate --normalized --only limits --workload threadsync \
             --phase proof.cold --phase proof.warm --measurement "$RUNNER_TEMP/perf-proofs.json" \
             --json "$RUNNER_TEMP/perf-proofs-findings.json"
+          exit "$recorded"
+
+      # The emitted Lean of every workload is the baseline's or an accepted one: a translation equal
+      # to its reviewed reference with evidence for each change (docs/perf-budgets.md#changed-outputs).
+      - name: Performance budget regression gate (emitted Lean)
+        if: ${{ !env.AIR2LEAN_REUSED && !cancelled() && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        run: |
+          python3 -I -B scripts/perf-budgets.py gate --portable --only output \
+            --measurement "$RUNNER_TEMP/perf.json" --json "$RUNNER_TEMP/perf-output-findings.json"
 
       # docs/architecture-audit/trust-chain.md: every counterexample must stay fixed (schema table
       # and admission, module identity, unchecked memcpy, volatile asm, claim binding, emitter
@@ -1164,6 +1181,13 @@ jobs:
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
+
+      # V01/V02 (docs/air-semantics.md §Census): over every committed AIR export with its option sets,
+      # the functions outside the interpreter, without a certificate, with a trusted Canon rewrite
+      # and rejected; no count is above census.json. The exports are of every Zig version: one row.
+      - name: AIR semantics census
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        run: python3 -I -B tests/roadmap/air-semantics/census.py check
 
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
@@ -1964,6 +1988,9 @@ jobs:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_X86_64_EMU: qemu-x86_64-static
         run: bash tests/roadmap/alloc-translated/check.sh
+      - name: PageAllocator mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-translated/check-mutants.sh --group all
       # Allocator milestone 2: the lock-free ArenaAllocator translated with its child allocators,
       # one-thread results equal to the native run, obstructions O-A/O-E kernel-checked (O-E for every
       # FAllocSpec invariant: not_fallocSpec_arena), `free`,
@@ -1973,16 +2000,47 @@ jobs:
         env:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
         run: bash tests/roadmap/alloc-arena/check.sh
+      # Its mutants (mutants.py), one step per group: each is a fixture unit with an admission of its own.
+      - name: ArenaAllocator mutants (alloc loop 1)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-1
+      - name: ArenaAllocator mutants (alloc loop 2)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-2
+      - name: ArenaAllocator mutants (alloc loop 3)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-3
+      - name: ArenaAllocator mutants (alloc loop 4)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-4
+      - name: ArenaAllocator mutants (alloc loop 5)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-5
+      - name: ArenaAllocator mutants (alloc loop 6)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-6
+      - name: ArenaAllocator mutants (alloc loop 7)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-7
+      - name: ArenaAllocator mutants (walks, invariants, search)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group rest
       # P4a: the translated FixedBufferAllocator satisfies FAllocSpec, the generated
       # std.mem.Allocator wrappers' contracts, a client proved from the contracts, a mutant.
       - name: Translated FixedBufferAllocator against FAllocSpec
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-fba/check.sh
+      - name: FixedBufferAllocator mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-fba/check-mutants.sh --group all
       # M01: an allocator that a program defines itself (a byte budget over any child) meets the same
       # contract; a client that names no allocator, closed from the program's start; mutants.
       - name: A program's own allocator against the allocator contract
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-budget/check.sh
+      - name: Budget allocator mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-budget/check-mutants.sh --group all
       # M01: a program's own allocator with no child, a pool of slots over the program's buffer, meets the same
       # contract; the client of alloc-budget over it, closed from the program's start; mutants.
       - name: A program's own slot pool against the allocator contract

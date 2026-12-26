@@ -164,10 +164,10 @@ private theorem kind_refused {f : Ptr → MemM Unit} {k : AccessKind} (h : Contr
   exact (checked (h buf) rfl he).plain
 
 theorem atomicFill_refused : ¬ Contract.Recorded atomicFill := fun h =>
-  (kind_refused (k := .atomicWrite) h (by decide +kernel)).elim (nomatch ·) (nomatch ·)
+  absurd (kind_refused (k := .atomicWrite) h (by decide +kernel)) (by simp [AccessKind.Plain])
 
 theorem atomicPeek_refused : ¬ Contract.Recorded atomicPeek := fun h =>
-  (kind_refused (k := .atomicRead) h (by decide +kernel)).elim (nomatch ·) (nomatch ·)
+  absurd (kind_refused (k := .atomicRead) h (by decide +kernel)) (by simp [AccessKind.Plain])
 
 /-! ### An entry on bytes that the thread may not access -/
 
