@@ -11087,6 +11087,23 @@ def joinMemo (xs : Array Expr) (vs : Array PathView) : Std.HashMap (Array Expr) 
     let ts := vs.map fun v => v.conv v.vals[i]!
     if ts.all (· == ts[0]!) then memo else memo.insert ts x
 
+/-- The variables whose values are one term of the other variables in every path (the size of an array
+that differs), each with that term, and taken out of the joined state: the state then says how the values
+depend on each other, and a rule that needs it applies without the cases of the paths. The term of one
+may name a later one, never an earlier. -/
+def joinDerived (vs : Array PathView) (outer : LocalContext) : JoinM (Array (Expr × Expr)) := do
+  let mut out := #[]
+  for y in (← get).vars do
+    let f := y.decl.fvarId
+    if y.isProof || !y.vals.all (·.isApp) then continue
+    let s ← get
+    if s.vars.any (·.decl.type.containsFVar f) then continue
+    set { s with lctx := s.lctx.erase f, vars := s.vars.filter (·.decl.fvarId != f), memo := s.memo.erase y.vals }
+    match ← attempt (joinArgs vs outer y.vals false) with
+    | some t => out := out.push (y.decl.toExpr, t)
+    | none => set s
+  return out
+
 /-- How many facts of the paths a join tries to prove for the other paths by arithmetic. -/
 def maxJoinProbes : Nat := 12
 
@@ -11132,7 +11149,9 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
       let c ← joinTerm vs outer (vs.map (·.c))
       let Q ← joinTerm vs outer (vs.map (·.Q))
       return (ats, c, Q)
-    let ((ats, c, Q), st) ← body.run { lctx := outer, memo }
+    let (((ats, c, Q), derived), st) ← (return (← body, ← joinDerived vs outer) : JoinM _).run { lctx := outer, memo }
+    let written (e : Expr) : Expr := derived.foldl (fun e (y, t) => e.replaceFVar y t) e
+    let (ats, c, Q) := (ats.map written, written c, written Q)
     let target := mkT v0.B v0.α (sepOf ats) c Q
     if hasFVarOutside st.lctx target then throwError "a local of one path is left in{indentExpr target}"
     let ys := st.vars.map (·.decl.toExpr)
@@ -11388,6 +11407,8 @@ def refoldGroups (Φ : MVarId) (outer : LocalContext) (insts : LocalInstances) (
       let p := v.path
       if !apart.contains i then ps' := ps'.push p; continue
       let s1 ← saveState
+      -- (each path was left with substitutions of its own)
+      cs.substs.set p.substs
       match ← (try refold? Φ outer insts xs P₀ p catch ex => trace[fsym.join] "refold: {ex.toMessageData}"; pure none) with
       | some p' => ps' := ps'.push p'
       | none => s1.restore; ps' := ps'.push p

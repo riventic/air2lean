@@ -21,6 +21,10 @@ theorem grows_4 : FTotalTriple (W a.size ⋆ up (regionIn p A S K 1 a)) (grows t
       (fun _ => FAssn.ex fun n : Nat => FAssn.ex fun a : Array Byte => ⟪a.size = n⟫ ⋆ (W n ⋆ up (regionIn p A S K 1 a))) := by
   repeat unfold grows
   fsym [ht]
+theorem grows_8 : FTotalTriple (W a.size ⋆ up (regionIn p A S K 1 a)) (grows t b 8)
+      (fun _ => FAssn.ex fun n : Nat => FAssn.ex fun a : Array Byte => ⟪a.size = n⟫ ⋆ (W n ⋆ up (regionIn p A S K 1 a))) := by
+  repeat unfold grows
+  fsym [ht]
 omit ht
 /-- A block in a block, `n` times: one path leaves both at once, the other works in the outer one first. The two end the
 inner block apart and the outer one alike. -/
