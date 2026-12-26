@@ -1536,7 +1536,8 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
   ([os-mmap.md](os-mmap.md)). `mmap` with any hint, `PROT.READ|WRITE`,
   `MAP.PRIVATE|ANONYMOUS`, `fd = -1`, offset 0 and `length > 0` either returns
   `error.OutOfMemory` (the failure decision is the allocator's `Mem.allocDenied`, one attempt
-  index for every request) with no other change, or a new block of kind `.mapped 0` of
+  index for every request) with no change to any mapping or byte that the program can access but
+  the calling thread's `errno`, or a new block of kind `.mapped 0` of
   exactly `length` zero bytes at the placement's page-aligned address for its pages (SEM-07). A
   mapping that would end above the target's user address space (`Os.Target.addrLimit`: `2^47`
   on x86_64-linux, at least `TASK_SIZE_MAX`; `MACH_VM_MAX_ADDRESS = 0x7FFFFE000000` on
@@ -1560,12 +1561,24 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
   message from before). Page size: 4 KiB
   (`linux`), 16 KiB (`macos`), fixed per target (`Os.Target.pageSize`). An address can be
   reused after `munmap` (the placement oracle).
+  A `mremap` whose new length ends on the last page of the address space or above it
+  (`addrLimit ≤ alignUp new_len`) may also fail with `error.InvalidSyscallParameters` (oracle
+  `OsPolicy.mremapInvalid`): Linux 6.17 and later return `EINVAL` for a page-rounded length above
+  `TASK_SIZE`, earlier versions `ENOMEM` without `MREMAP_FIXED`.
+  **`errno`.** With libc, a call that fails stores its code (`ENOMEM`, `EINVAL`) in the calling
+  thread's `errno`. The model gives the cell (OSK-02) an arbitrary value after every `mmap` and
+  `mremap`, successful or not, so it claims nothing about `errno` after them. `munmap` of a range
+  that the model accepts succeeds and leaves `errno` as it was. No call changes another thread's
+  `errno`.
 - Derived from: `ZigLean.Os.Mmap`, `ZigLean.Os.MmapRun`, `ZigLean.Sep.Os.Mmap`; tokens `Zig.Os`;
   implies SEM-02.
 - Sources: [os-mmap.md](os-mmap.md), [allocator-model.md](allocator-model.md),
   `ZigLean/Os/Mmap.lean`, `tests/roadmap/os-mmap/Check.lean`, the four reviewed
   `lib/std/posix.zig` sources (SHA-256 pins in `Air2Lean/StdModels.lean`, `posixZig`),
-  [source comparison](std-models.md#zig-0171-audit), `lib/std/heap/PageAllocator.zig`.
+  [source comparison](std-models.md#zig-0171-audit), `lib/std/heap/PageAllocator.zig`. For
+  `errno` and `EINVAL`: musl `src/mman/mmap.c`, `mremap.c`, `src/internal/syscall_ret.c` (in
+  Zig 0.17.1's `lib/libc/musl`), xnu's `__mmap` wrapper (`cerror`), Linux `mm/mremap.c`
+  (`check_mremap_params`, v6.17).
 
 ## OS thread primitives
 
@@ -1712,15 +1725,23 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
 
 - Kind: environment.
 - Statement: `gettid`, `pthread_threadid_np` and `getpid` return `Env.tid t` and `Env.pid`.
-  `Env.Valid` makes thread ids distinct and positive. Ids are never reused within a run, so a
-  program that compares the id of an exited thread with a live one is outside the premise.
-  `sched_getaffinity(0, size ≥ 128, set)` writes `Env.cpuMask`, and
+  `Env.Valid` makes the ids of the threads of one run positive and distinct. It relates them to no
+  thread of another run or process. The OS may give a new thread the id of an exited one, the model
+  does not: a program that compares the id of an exited thread with one of a later thread is
+  outside the premise.
+  `sched_getaffinity(0, size, set)`, `size ≥ 128` a multiple of 8, writes `Env.cpuMask` and zeros
+  to the rest of `set`, returns `0` and leaves `errno` as it was. This is std's
+  `os.linux.sched_getaffinity` and libc's function, which make the same system call and clear the
+  same bytes. Assumed of the kernel: it has at most 1024 possible CPU ids (`nr_cpu_ids ≤ 1024`, else
+  `EINVAL` for a 128-byte set), the call does not fail for memory or by a security module, and
+  the calling thread's mask does not change during the run.
   `sysctlbyname("hw.logicalcpu")` writes `Env.cpus`, which `Env.Valid` makes at least 1. Other
   arguments are outside the model.
 - Derived from: `ZigLean.Os.Env`, `ZigLean.Os.Thread`; tokens `Os.Env.cpus`, `Os.Linux.gettid`,
   `Os.Linux.getpid`, `Os.Linux.sched_getaffinity`, `Os.Darwin.pthread_self`,
   `Os.Darwin.pthread_threadid_np`, `Os.Darwin.sysctlbyname`.
-- Sources: [os-threads.md](os-threads.md#environment), `ZigLean/Os/Env.lean`.
+- Sources: [os-threads.md](os-threads.md#environment), `ZigLean/Os/Env.lean`; musl
+  `src/sched/affinity.c`, Linux `kernel/sched/syscalls.c` (`sched_getaffinity`, v6.18).
 
 <a id="osy-01"></a>
 ### OSY-01 — Yield
@@ -1758,11 +1779,50 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
 - Statement: Linux `clock_nanosleep` and macOS `nanosleep` of a valid request are one oracle
   choice (a scheduling point). They return `0`, or `EINTR` after writing the whole request as
   the time left to a relative sleep's `remain` (macOS: `-1` with the thread's `errno` cell set).
-  No duration is promised. An invalid request is `EINVAL`. `__error()` returns the calling
-  thread's `errno` cell.
-- Derived from: `ZigLean.Os.Clock`; tokens `Os.Linux.clock_nanosleep`, `Os.Darwin.nanosleep`,
-  `Os.Darwin.__error`; implies THR-01.
-- Sources: [os-threads.md](os-threads.md#clocks), `ZigLean/Os/Clock.lean`.
+  No duration is promised. An invalid request is `EINVAL`.
+  **`errno`.** `__error()` (macOS) and `__errno_location()` (Linux libc) return the address of the
+  calling thread's `errno`: four bytes aligned to 4, the same address at each call of the thread,
+  apart from every other object and from the other threads' cells. The program may read and write
+  them. A libc call may change them, whoever holds the pointer: the model gives the cell an
+  arbitrary value when the thread first asks for the address and at each call that may store
+  there (`Os.errnoReturn`: `mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`,
+  `pthread_create`, `pthread_kill`), whether it fails or succeeds. So no theorem
+  relies on the value that such a call leaves, but for macOS `nanosleep`'s `-1`, whose code the
+  model stores. Only the cell's own thread may access it: an access by another thread is `.illegal`
+  in the model, because it would race with the libc calls of the owner (C11 6.2.4p4 leaves it
+  implementation-defined). The cell ends natively with its thread, so no use after that is claimed.
+  A program may also store `undefined` there. A load is then `.unspecified` until the next call that
+  returns the address, which gives the cell an arbitrary value like the calls above: the
+  compiler does not know what the call does to the cell, so it holds a definite value after it.
+  The other modelled libc calls leave the cell as it was, because libc stores there only
+  when a system call fails (or for a bad argument) and these calls make none that can:
+  - macOS `__ulock_wait2`, `__ulock_wait`, `__ulock_wake` and `os_unfair_lock_*`: `ULF_NO_ERRNO`, which
+    the model requires of the first three; the kernel then returns the code in the result.
+  - macOS `pthread_join`, `pthread_detach`: `__ulock_*` with `ULF_NO_ERRNO`, and Mach calls, which have
+    no `errno`. The one other system call of `pthread_join` (`__semwait_signal_nocancel`) is for a
+    thread on a stack that the program gave, which the model cannot make.
+  - macOS `pthread_attr_init`, `_destroy`, `_setstacksize`, `_setguardsize`, `pthread_self`,
+    `pthread_threadid_np`, `sched_yield`, `malloc_size`: memory, locks and Mach calls only.
+  - `munmap`, macOS `clock_gettime` and `sysctlbyname("hw.logicalcpu")`, Linux `sched_getaffinity`: with the
+    arguments that the model accepts, their system calls succeed (OSM-01, OSK-01, OST-03).
+
+  The `std.os.linux` functions make their system calls without libc.
+- Model gap: four hand-written std models keep the cell although std's own code may change it
+  with libc: `mem.Allocator` (STD-01: `mmap`, `malloc`), `Thread.spawn` (STD-02: `malloc`,
+  `pthread_create`), `Io.Group` (STD-08) and `Io.async`/`Io.Future` (STD-09: worker threads, their
+  memory and `pthread_kill`). A theorem about a program that calls one of these and also reads
+  `errno` through a pointer from `__error()` or `__errno_location()` is outside this premise
+  ([engine-ledger.md](engine-ledger.md#row-errno-std-hand-rows)).
+- Derived from: `ZigLean.Os.Clock`, `ZigLean.Os.Errno`, `ZigLean.Os.Thread`; tokens
+  `Os.Linux.clock_nanosleep`, `Os.Darwin.nanosleep`, `Os.Darwin.__error`,
+  `Os.Linux.__errno_location`, `Os.Darwin.pthread_create`, `Os.Darwin.pthread_kill`; implies THR-01.
+- Sources: [os-threads.md](os-threads.md#clocks), `ZigLean/Os/Clock.lean`,
+  `ZigLean/Os/Errno.lean`; musl `src/errno/__errno_location.c` (`&__pthread_self()->errno_val`),
+  `src/internal/syscall_ret.c`, `src/sched/affinity.c`; for macOS libpthread-539.100.4 (`src/pthread.c`,
+  `src/pthread_cancelable.c`), libplatform-375.120.2 (`src/os/lock.c`), Libc-1752.120.2
+  (`gen/clock_gettime.c`, `gen/nanosleep.c`, `gen/FreeBSD/sysctlbyname.c`), libmalloc-812.100.31
+  (`src/malloc.c`), xnu-12377.121.6 (`bsd/kern/sys_ulock.c`: `ULF_NO_ERRNO`);
+  `tests/roadmap/os-threads/Check.lean` (each call from `errno = 0`).
 
 <a id="osg-01"></a>
 ### OSG-01 — Interrupting signal (`tgkill`, `pthread_kill` of `SIG.IO`)
@@ -1848,7 +1908,8 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   does nothing. `free(p)` of offset 0 of a live heap block ends the block and counts as a write
   of all its bytes. Any other pointer (double free, inner pointer, stack, global, mapping or
   arena block) is `.illegal`. `malloc_size` returns the block's byte count (`0` for `null`) and
-  is `.illegal` for other pointers, which is stricter than macOS.
+  is `.illegal` for other pointers, which is stricter than macOS. `malloc` and `free` of a block
+  may change the calling thread's `errno` (OSK-02; `ENOMEM` where `malloc` returns `null`).
 - Derived from: `ZigLean.Os.Malloc`, `ZigLean.Sep.Os.Malloc`; tokens `Os.Darwin.malloc`,
   `Os.Darwin.free`, `Os.Darwin.malloc_size`; implies SEM-02, ALC-02.
 - Sources: [os-threads.md](os-threads.md#malloc), `ZigLean/Os/Malloc.lean`, Zig 0.16.0

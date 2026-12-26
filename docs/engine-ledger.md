@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 288 rows, 50 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 294 rows, 52 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -64,9 +64,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [conc-call-total](#row-conc-call-total) | no total judgment and no fsym walk for a call of a concurrent function (PageAllocator.alloc, M01) | m01-page-total lane (2026-11-26; needs a maintainer decision on the framework) | - | No workaround in the tree: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` stay `FAllocSpec FLogic.partial`. After the decision: `alloc_spec` becomes an `FTotalTriple` and both `fallocSpec`s `FAllocSpec FLogic.total`, with the invariant unchanged. |
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
-| [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
-| [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
-| [invgen-slot-pool](#row-invgen-slot-pool) | air2lean-invgen has no state family for an allocator that cuts its own buffer into slots | lane m01-slot-pool (M01, 2026-12-25) | `tests/roadmap/alloc-slots/AllocSlots/Impl.lean` | Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean. |
 | [update-before-post-if](#row-update-before-post-if) | An update at a return is tried before the split that an undecided `if` of the postcondition needs | lane m01-slot-pool (M01, 2026-12-25) | `tests/roadmap/alloc-slots/AllocSlots/Spec.lean` | Drop the `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`. |
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
@@ -74,6 +71,11 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for the three modules on a scratch merge with claude/p09-retain. |
 | [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it | M01 lane G4a2 (2026-12-25) | `Proofs/Atomics/PtrPublish.lean` | Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected. |
 | [p09-host-call-loops](#row-p09-host-call-loops) | No generator family covers a loop that fills a buffer by a call's result, nor a loop that repeats a host call only at an answer that the host's model never gives | E03 WP7 (branch claude/e03-io-instances, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | Delete the hand-written `@[fsym_inv]` definitions `posix_write.loop9.*` (StdWriteSpec.lean), `posix_read.loop9.*` and `fs_File_readAll.loop5.*` (FileClose/) and `posix_read.loop13.*` (ReadClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`). |
+| [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
+| [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
+| [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
+| [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it | errno lane (2026-12-26, branch claude/errno-rules) | - | - |
+| [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 
 ## Closed rows
 
@@ -300,6 +302,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [registry-model-no-stop](#row-registry-model-no-stop) | A call of a registry model that changes the host's state takes no stop in a concurrent function |
 | [undef-ptr-cmpxchg](#row-undef-ptr-cmpxchg) | A pointer compare-exchange compares an `undefined` expected pointer by identity |
 | [undef-ptr-null-test](#row-undef-ptr-null-test) | A null test of an optional pointer that holds an `undefined` pointer answers "not null" |
+| [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` |
 | [record-law-own-dictionaries](#row-record-law-own-dictionaries) | A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts` |
 | [stored-union-payload](#row-stored-union-payload) | An error union stored in a raw stack block is read back only when its payload has `LawfulEnc`: std's `writeStreaming` and `readStreaming` stop at `finiteTryPayloadPtr` |
 | [write-all-loop-invariant](#row-write-all-loop-invariant) | The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index |
@@ -307,6 +310,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields |
 | [ctriple-run-sealed](#row-ctriple-run-sealed) | Elaborating a `CTriple` proof evaluates the generated program |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
+| [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment |
+| [invgen-slot-pool](#row-invgen-slot-pool) | air2lean-invgen has no state family for an allocator that cuts its own buffer into slots |
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out |
 | [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item |
 | [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation |
@@ -317,6 +322,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell |
 
 ## Shared mechanisms
 
@@ -3048,11 +3054,11 @@ Deletion plan: No workaround was built.
 <a id="row-osm-01-errno-mremap"></a>
 ### #osm-01-errno-mremap OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory`
 
-Status: **open**. Requester: X01 lane (2026-12-24, PR #1385).
+Status: **closed**. Requester: X01 lane (2026-12-24, PR #1385).
 
-Progress: Found while reviewing OSM-01 for Zig 0.17.1; both hold for every Zig version. The statement of the premise is unchanged: a new wording is proposed in PR #1385 and is a maintainer decision.
+Historical note: DONE (branch claude/x01-land). `errno` is a block of its own kind (`BlockKind.errno`, ZigLean/Os/Errno.lean) outside the heap of the logic (`BlockKind.mappedLo` against `liveLo`). `Os.mmap`, `Os.mremap`, macOS `nanosleep`, `malloc`, `free`, `pthread_create` and `pthread_kill` end with `Os.errnoReturn`: the calling thread's cell gets an arbitrary value, as a new cell does, so a failure before the first `__error()` is covered too. `mremap` to a length whose pages reach the end of the address space may fail with `error.InvalidSyscallParameters` (oracle `OsPolicy.mremapInvalid`). Rules: ZigLean/Sep/Os/Errno.lean (`FTotalTriple.bind_errnoReturn`, `ThreadLocal.bind_errnoReturn`). Regressions: tests/roadmap/os-mmap/Check.lean, tests/roadmap/os-threads/Check.lean (every modelled libc call from `errno = 0`). OSK-02 gives the reason for each call that leaves the cell. (3) was found after the first two and is fixed on branch claude/errno-rules.
 
-Request: (1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2).
+Request: Done. The gaps were: (1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2). (3) macOS `pthread_create` and `pthread_kill` return their error, and the model kept `errno`; the system calls under them store it too. Counterexample on aarch64-macos (macOS 27.2.1): from `errno = 0`, the `pthread_create` that runs out of threads returns `EAGAIN` and leaves 12.
 
 <a id="row-record-law-own-dictionaries"></a>
 ### #record-law-own-dictionaries A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts`
@@ -3130,28 +3136,24 @@ Deletion plan: Deleted: `alignedIndex_head` (AllocInv.lean).
 <a id="row-fold-hides-refuted-fact"></a>
 ### #fold-hides-refuted-fact a pure fact that fails next to a constructor fold is reported as the whole entailment
 
-Status: **open**. Requester: P09 (keeping walk, claude/p09-arena-inv).
+Status: **closed**. Requester: P09 (keeping walk, claude/p09-arena-inv).
 
-Progress: 
+Historical note: DONE (claude/fold-residual). `closeEntail'` tries every constructor as before and notes when none closes the update and exactly one has a plan: every other one has no plan, or its atom is `False` there (`clashAssn`: `[]` for a segment from `some p`). The last attempt of a return, after the caller's updates, the views and the splits, plans once more with that fold kept (`planFoldFacts`, `FoldFacts`), and its unproved facts are the residuals, about the lists that the fold chose; `fsym_entail` does the same. No attempt that can still close the return sees it: until then the update is left as before, also inside a retry with views, which is kept or not by that. Two constructors with a plan leave the update. Regressions: tests/roadmap/sep-auto/SepAuto/ListWalk.lean (the fact at `fsym_entail` and at a return; an atom that is `False`, and two constructors with a plan, leave the update). In the generator a fact names what it gives the exit post (`Fact.post?`), so the pruning drops both. `smallest.loop14` prunes the fact in the first walk, with the fact as its residual. Not covered: the same return where one of the caller's updates (`fsym [u]`) is needed besides the fold still leaves the update.
 
 Request: A return whose postcondition has existential lists that a constructor fold determines (`FAssn.ex fun ys => ⟪… ∧ φ s ys⟫ ⋆ walked … s ys`) leaves the whole `EUpd` when `φ` does not hold, not `φ` at the lists that the fold chose. `Air2Lean.InvGen.houdini` prunes by the head of a residual (P09-E1), so it finds no fact to drop. Reproducer: the step of `smallest.loop14` (tests/roadmap/loop-tactics/keep) with the fact `s.best = none → ys.length = 0`, which its record lists as pruned. Wanted: where every fold but one is refuted by its atoms, keep that fold and leave its pure facts as residuals.
 
-Workaround sites: `Air2Lean/InvGenKeep.lean`
-
-Deletion plan: Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune.
+Deletion plan: Deleted: `Keep.choose` (Air2Lean/InvGenKeep.lean); its facts are candidates of `Keep.cand`.
 
 <a id="row-invgen-slot-pool"></a>
 ### #invgen-slot-pool air2lean-invgen has no state family for an allocator that cuts its own buffer into slots
 
-Status: **open**. Requester: lane m01-slot-pool (M01, 2026-12-25).
+Status: **closed**. Requester: lane m01-slot-pool (M01, 2026-12-25).
 
-Progress: 
+Historical note: DONE (branch claude/p09-slot-pool, PR #1523). `poolOf` (Air2Lean/InvGenState.lean) is the fourth state family: one slice, one 64-bit word and one optional pointer to an item of the slice whose link is its first word, in any order. It emits `S.mem`, `S.invAt` (`slotInvAt`) and `S.inv` (`slotInv`). The item gives the size of a slot and the slice the alignment that every slot has; the walks of the vtable's entries, from every exact state, decide whether the word counts the slots that were cut or those that were not. Clients: `tests/roadmap/alloc-slots` and `tests/roadmap/alloc-pools` (other sizes, alignments, field orders and readings, and four pools that get none, each with its reason in the record).
 
 Request: The generator knows the bump buffer, the arena's node lists and the wrapper of one child. For `Pool{slots, cut, free_list}` (tests/roadmap/alloc-slots) the struct's memory and the instance of `slotInvAt`/`slotInv` (ZigLean/Sep/Inv/SlotPool.lean) are written by hand. Wanted: a fourth family for a struct with one slice, a word and an optional pointer to a node of the slice's item type, which emits the struct's memory and the instance (slot size and alignment from the item type), with the role of the word (the slots that were cut) as a candidate that the walks of the entries decide.
 
-Workaround sites: `tests/roadmap/alloc-slots/AllocSlots/Impl.lean`
-
-Deletion plan: Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean.
+Deletion plan: Deleted: `mem`, `invAt` and `inv` (tests/roadmap/alloc-slots/AllocSlots/Impl.lean).
 
 <a id="row-update-before-post-if"></a>
 ### #update-before-post-if An update at a return is tried before the split that an undecided `if` of the postcondition needs
@@ -3347,3 +3349,69 @@ Status: **closed**. Requester: batch 31 (claude/fsym-join-state with the loops o
 Historical note: DONE (coord/batch-1225i). `boolTest?` reads a test with its literal on the left and turns it around; `onlyCase` takes the one constructor that passes a test `(match r with …) = b`, with all facts about `r`; a fact whose `match` names a substituted local inside a constructor, or that tests a substituted Boolean, is split again. A return tries its facts and views before it splits on a `match`'s local (`deferMatch`). Regressions: `tag_of_path`, `tag_of_path_error` and `no_tag` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.
 
 Request: After a join of paths the result of a call that returns an error union is a variable. The branch on `!match r with | .error _ => true | .ok _ => false` splits on that variable, and its path leaves the facts `true = !match w with …` and `match Exit.ret w with | .ret (.error e) => … | .br4 => … | _ => False`, with `w` not split: `spendAll_spec` and `spendAllVec_spec` of tests/roadmap/loop-tactics/offer/Proof.lean stop at `SpentAll l l' bytes true`. Without the join the branch splits on `w` itself.
+
+<a id="row-invgen-indexed-fill"></a>
+### #invgen-indexed-fill invgen has no invariant for an array filled by index, nor for one array added into another
+
+Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+
+Progress: 
+
+Request: `air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with "a pointer projection of a parameter that is not an item at a literal index" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: "the struct that parameter 0 points to is 2 translated structures, not one" (SHA-256 and SHA-512 have the same field names) and "an unsupported lifted step: @Zig.mul".
+
+Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
+
+Deletion plan: Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py).
+
+<a id="row-union-payload-load-first"></a>
+### #union-payload-load-first a load of an array item tries the tagged-union payload rule before the field rule
+
+Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+
+Progress: 
+
+Request: A `load T b (p.elem k i)` at a literal index from an owned `[n]T` closes by `FTotalTriple.encField_loadElem`, but `unionPayload_load0` is tried first and fails on every load, after it has unfolded the array's encoding. In a tail call of std's SHA-256 `round` (about 130 loads) it is more than half of the walk: 367k heartbeats, and 158k with `encField_loadElem` named first in the `fsym` call. Wanted: reject the union rule from the head of the owned value's type before its premises are searched.
+
+Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
+
+Deletion plan: Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean.
+
+<a id="row-fsym-step-budget"></a>
+### #fsym-step-budget a walk of straight-line code stops after 400 steps
+
+Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+
+Progress: 
+
+Request: `fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with "out of fuel (step budget exhausted)". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.
+
+Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
+
+Deletion plan: Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function.
+
+<a id="row-errno-std-hand-rows"></a>
+### #errno-std-hand-rows The hand-written std models leave `errno` unchanged where std's code may change it
+
+Status: **open**. Requester: errno lane (2026-12-26, branch claude/errno-rules).
+
+Progress: 
+
+Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). With libc linked, std's code under `mem.Allocator.*` (STD-01), `Thread.spawn` (STD-02), `Io.Group.*` (STD-08) and `Io.async`/`Io.Future` (STD-09) calls `mmap`, `malloc`, `pthread_create` or `pthread_kill`, which may store `errno`; the hand models keep the cell. Counterexample (aarch64-macos, Zig 0.16.0 and 0.17.1): `const e = std.c._errno(); e.* = 0; const s = gpa.alloc(u8, n) catch return e.*;` with `gpa` the page allocator or `c_allocator` and `n = 1 << 60` returns 12 natively; under `--allocator-model std` the translation is accepted and returns 0 in every run. The same program with `Thread.spawn` under `--spawn-policy fallible` is accepted and returns 0 too. Needed: the four models end with `Os.errnoReturn`. For the allocator that is `FTotalTriple.bind_errnoReturn` in the rules of ZigLean/Mem/Alloc.lean. For the threads it is the scheduler's spawn step, successful or failed (`Thread.fork`, `State.spawnOutcome`), whose memory every client of `WP.spawnC` sees. Rejected: a translator error for a program that has both, because std's `posix.clock_gettime` reads `errno` on macOS (after a -1 only), so it would reject examples/threadsync at 0.15.2; and an arbitrary result for every load of the cell, because std's `sleepNanosleep` needs the code of a failed `nanosleep`. Retiring the hand rows closes the row too.
+
+<a id="row-errno-cell-access-rule"></a>
+### #errno-cell-access-rule No rule loads or stores the `errno` cell
+
+Status: **closed**. Requester: X01 lane (2026-12-26, branch claude/x01-land).
+
+Historical note: DONE (claude/errno-cell-rules, 2026-12-26). `KFact.errno` (the assertion `errnoAt p t`) is the persistent fact: thread `t`'s live cell, whose four bytes decode to a number. `FTriple.errnoPtr` gives it; `FTotalTriple.errno_load` returns an arbitrary value; `FTotalTriple.errno_store` keeps every assertion; the providers `ThreadLocal.errnoPtr`, `.errno_load` and `.errno_store` lift them to threads (ZigLean/Sep/Os/Errno.lean). Both accesses take the running thread's token `cur t`. `FTriple.errnoPtr` is partial: the cell is a block, and a first use without stack room is `.stackOverflow` (STK-01). The concurrent logic did need one change: a thread triple holds in every memory, so the race check now skips the cell (`Mem.isErrno`), which changes no outcome. A `store` of `undefined` has no rule. Regressions: tests/roadmap/sep-auto/SepAuto/Errno.lean, and the translated `nomem` in tests/roadmap/c-libc/Errno.lean.
+
+Request: `std.c._errno().* = 12` (`nomem` of `lib/c/malloc.zig`, Zig 0.17.1) stores through the pointer of `Os.errnoPtr`. The cell's bytes are in no resource (`BlockKind.mappedLo`: a libc call changes them whatever its caller owns), so neither the store rule nor the load rule applies. Needed: a persistent fact that a pointer is the cell of thread `t` (`Mem.kn`: kind `.errno t`, live, 4 bytes, aligned; no `free` or `munmap` ends it) with `errnoPtr` as its source, a store rule that keeps every assertion, and a load rule with an arbitrary result, which needs that the cell never holds an `undefined` byte. The concurrent logic needs nothing more: the kind records the cell's thread, and an access by another thread is `.illegal` (`BlockKind.accessLo`), so no race check can fail there.
+
+<a id="row-ptr-from-int-held-block"></a>
+### #ptr-from-int-held-block `@ptrFromInt` of an address inside a held block has no rule that gives its pointer
+
+Status: **open**. Requester: X01 lane (2026-12-26, branch claude/x01-land).
+
+Progress: 
+
+Request: `std.heap.SmpAllocator` keeps its free lists and its next free slot as integers (`@intFromPtr`) and turns them back with `@ptrFromInt`. `FTriple.ptrFromAddr` frames everything and says nothing about the result. Needed: with a held byte at `p` in a block whose address is known, `@ptrFromInt` of `p`'s address is `p`. True under `AllocPolicy.provenance = .liveBlock` (an address strictly inside a live block's live bytes), and under `.strict` only when no other block, live or dead, covers the address: `munmap` leaves a dead block whose address a later mapping may take (docs/address-reuse.md). So the rule needs the provenance policy as a premise, as the address-sensitive contracts there do.

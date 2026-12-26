@@ -670,21 +670,85 @@ def freeKid : Tgt → ConcM Tgt Unit := fun _ => lift (Darwin.free (some ⟨some
     lift (store 1 p (1 : BitVec 8))
     ConcM.sync (.join t)) toString).all (· ∈ ["Zig.Error.illegal", "none"])
 
+/-! ## OSK-02: the libc calls that may change `errno`
+
+The thread sets its `errno` to 0 and makes one call. `after` lists what the cell holds then, over every
+schedule: the call may leave 35 (the run's next arbitrary word, `EAGAIN`) where libc can store a
+code, and it leaves the 0 for the calls that the premise lists as storing none. -/
+
+/-- The calling thread's `errno` after `call`, from 0. `setup` runs before the thread asks for the
+cell, `finish` after the load. -/
+def after {α β : Type} (setup : ConcM Tgt α) (call : α → ConcM Tgt β)
+    (finish : α → β → ConcM Tgt Unit := fun _ _ => pure ()) (renv : Zig.Env := runEnv) :
+    List String :=
+  outcomes pKid (do
+    let x ← setup
+    let e ← lift Darwin.__error
+    lift (store 4 e (0 : BitVec 32))
+    let r ← call x
+    let v ← lift (load (BitVec 32) 4 e)
+    finish x r
+    pure v) hex32 (m0 := { arbitrary := #[0, 35] }) (renv := renv)
+
+/-- A running thread, by `pthread_create`, and its handle. -/
+def running : ConcM Tgt ThreadId := do
+  let (_, h) ← pSetup
+  let _ ← Darwin.pthread_create h none 0
+  lift (load ThreadId 8 h)
+def joined (t : ThreadId) : ConcM Tgt Unit := discard (Darwin.pthread_join t none)
+
+-- May change it: a create that succeeds or fails, a signal to a thread that is alive or gone, a
+-- sleep, `malloc` (also one that succeeds) and `free`.
+def created (dh : Ptr × Ptr) (r : BitVec 16) : ConcM Tgt Unit := do
+  if r = 0 then joined (← lift (load ThreadId 8 dh.2))
+#guard after pSetup (fun dh => Darwin.pthread_create dh.2 none 0) created == ["35"]
+#guard after pSetup (fun dh => Darwin.pthread_create dh.2 none 0) created
+  { runEnv with spawn := .fallible } == ["35"]
+#guard after running (fun t => lift (Darwin.pthread_kill t 23)) (fun t _ => joined t) == ["35"]
+#guard after (do let t ← running; joined t; pure t) (fun t => lift (Darwin.pthread_kill t 23)) == ["35"]
+#guard after (lift (req 5)) (fun r => Darwin.nanosleep r none) == ["35", "4"]
+#guard after (pure ()) (fun _ => lift (Darwin.malloc env 8)) == ["35"]
+#guard after (lift (mallocOk 8)) (fun p => lift (Darwin.free (some p))) == ["35"]
+
+-- Leave it: the other libc calls of the model.
+def block (n : Nat) : ConcM Tgt Ptr := lift (alloc .heap n 8)
+#guard after running (fun t => Darwin.pthread_join t none) == ["0"]
+#guard after running (fun t => lift (Darwin.pthread_detach t)) == ["0"]
+#guard after running (fun t => do lift (Darwin.pthread_threadid_np env (some t) (← block 8)))
+  (fun t _ => joined t) == ["0"]
+#guard after (block 64) (fun a => lift (do
+    let _ ← Darwin.pthread_attr_init a
+    let _ ← Darwin.pthread_attr_setstacksize a 100
+    let _ ← Darwin.pthread_attr_setguardsize a 16384
+    let _ ← Darwin.pthread_attr_destroy a
+    Darwin.pthread_self)) == ["0"]
+#guard after (pure ()) (fun _ => lift (sysctl "hw.logicalcpu")) == ["0"]
+#guard after (pure ()) (fun _ => Darwin.sched_yield) == ["0"]
+#guard after (block 16) (fun ts => Darwin.clock_gettime env 6 ts) == ["0"]
+#guard after (word 0) (fun p => do
+    let _ ← Darwin.__ulock_wait2 Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO (some p) 1 0 0
+    let _ ← Darwin.__ulock_wait Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO (some p) 1 0
+    Darwin.__ulock_wake Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO (some p) 0) == ["0"]
+#guard after (lift (mallocOk 8)) (fun p => lift (Darwin.malloc_size (some p))) == ["0"]
+#guard after (block 128) (fun s => lift (Linux.sched_getaffinity env 0 128 s)) == ["0"]
+
 end OsThreadsCheck
 
 namespace Zig.Os.EnvCX
 
-/-- The global injection in Env.Valid has an infinite domain and finite codomain.
+/-- The premise on the environment can be met (OST-03): ids are distinct among a run's threads. -/
+example : ∃ env : Os.Env, env.Valid 1000000 := ⟨_, Env.valid_example (by decide)⟩
+
+/-- It fails for a run with more threads than 32-bit ids: `n` in `Env.Valid` cannot be dropped.
 The proof is symbolic: it never enumerates 2^32 thread identifiers. -/
-theorem not_valid (env : Os.Env) : ¬ env.Valid := by
+theorem not_valid_all (env : Os.Env) : ¬ env.Valid (2 ^ 32 + 1) := by
   intro h
   let f : Nat → Nat := fun t => (env.tid t).toNat
-  have hinj : ∀ a b, f a = f b → a = b := fun a b hab =>
-    h.tid_inj a b (BitVec.eq_of_toNat_eq hab)
   have hn : ((List.range (2 ^ 32 + 1)).map f).Nodup := by
     change ((List.range (2 ^ 32 + 1)).map f).Pairwise (· ≠ ·)
     rw [List.pairwise_map]
-    exact List.nodup_range.imp fun hab heq => hab (hinj _ _ heq)
+    exact List.nodup_range.imp_of_mem fun {a b} ha hb hab heq =>
+      hab (h.tid_inj a b (List.mem_range.mp ha) (List.mem_range.mp hb) (BitVec.eq_of_toNat_eq heq))
   have hs : (List.range (2 ^ 32 + 1)).map f ⊆ List.range (2 ^ 32) := by
     intro x hx
     obtain ⟨t, _, rfl⟩ := List.mem_map.mp hx
@@ -692,7 +756,5 @@ theorem not_valid (env : Os.Env) : ¬ env.Valid := by
   have hc := hn.length_le_of_subset hs
   simp only [List.length_map, List.length_range] at hc
   omega
-
-#print axioms not_valid
 
 end Zig.Os.EnvCX

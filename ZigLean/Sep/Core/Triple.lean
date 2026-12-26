@@ -19,7 +19,7 @@ disjoint addresses (`Mem.LiveDisjoint`). The ghost states of a resource and its 
   and ghost state. The frame is in the definition, so the frame rule holds for every program; the
   frame now includes the tags of its bytes and its knowledge.
 * **`Tame` programs**: a program that keeps the atomic layout and every block's address and keeps
-  live blocks apart (`Tame`: `Tame.load`, `.store`, `.alloc`, `.free`, `.ptrAddr`, closed under
+  live blocks apart (`Tame`: `Tame.load`, `.alloc`, `.ptrAddr`, closed under
   `pure` and `bind`). No legacy triple is lifted; every rule is proved on `Holds`.
 * **Knowledge** (`know_intro`): owning a byte of block `b` gives `known b A` for its address `A`;
   `ptrAddr` (`@intFromPtr`) of a pointer into `b` needs only `known b A`, so it works after `free`
@@ -41,8 +41,8 @@ memory in which a refutation applies a triple (`AllocArena.ArenaObstruction.not_
 
 theorem _root_.Zig.Mem.liveDisjoint_iff (m : Mem) : m.LiveDisjoint ↔
     ∀ i (hi : i < m.blocks.size) j (hj : j < m.blocks.size), i ≠ j → m.blocks[j].live = true →
-      m.blocks[i].clearOf (m.blocks[j].addr + m.blocks[j].kind.mappedLo)
-        (m.blocks[j].bytes.size - m.blocks[j].kind.mappedLo) = true := by
+      m.blocks[i].clearOf (m.blocks[j].addr + m.blocks[j].kind.liveLo)
+        (m.blocks[j].bytes.size - m.blocks[j].kind.liveLo) = true := by
   constructor
   · intro h i hi j hj hne hl
     exact h i j _ _ hne (Array.getElem?_eq_getElem hi) (Array.getElem?_eq_getElem hj) hl
@@ -230,6 +230,13 @@ theorem Holds.block {m : Mem} {r rF : Res} (hh : Holds m r rF) {b : BlockId} {x 
       x < blk.bytes.size ∧ blk.kind.mappedLo ≤ x ∧ fc.cell.addr = blk.addr ∧
       fc.cell.kind.norm = blk.kind.norm :=
   Mem.block_of_cell (hh.cellN h)
+
+/-- An owned byte of `blk` is at or above `BlockKind.mappedLo` (`Holds.block`). -/
+theorem Holds.owned_lo {m : Mem} {r rF : Res} (hh : Holds m r rF) {b : BlockId} {x : Nat} {blk : Block}
+    (hb : m.blocks[b]? = some blk) (h : r.heap (b, x) ≠ none) : blk.kind.mappedLo ≤ x := by
+  obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp h
+  obtain ⟨blk', hb', -, -, hlo, -, -⟩ := hh.block hfc
+  rw [hb] at hb'; cases hb'; exact hlo
 
 /-- **A share reads a live byte** (`SMatch.share_cell`): a positive fraction of `fc` at `l` gives
 the memory's cell there, as an exclusive cell does (`Holds.cellN`). -/
@@ -983,7 +990,9 @@ theorem FTriple.ptrFromAddr {P : FAssn} (n : Nat) :
 /-! ## Lifting legacy triples -/
 
 /-- `c` keeps the atomic layout and every block's address, keeps live blocks apart, and keeps
-the memory's authority over the counter cell (`MemAuth.Keep`: no stack push, no step). -/
+the memory's authority over the counter cell (`MemAuth.Keep`: no stack push, no step). A store and a
+`free` through any pointer are not `Tame`: the block can be a thread's `errno` cell, which a store of
+`undefined` and a `free` would end as a cell (`KFact.errno`). Their rules own the bytes. -/
 def Tame {α : Type} (c : MemM α) : Prop :=
   ∀ m v m', (c.run m).run = some (.ok (v, m')) →
     shapes m' = shapes m ∧ KMono m m' ∧ LDMono m m' ∧ MemAuth.Keep m m'
@@ -1030,22 +1039,6 @@ theorem get' : Tame (get : MemM Mem) := of_eq fun _ _ _ h => by
 theorem load (T : Type) [Enc T] (a : Nat) (p : Ptr) : Tame (Zig.load T a p) :=
   bind (loadBytes p _ a .read) fun bs => bind get' fun m => lift (decodeLoad m.blocks bs)
 
-theorem storeBytes (p : Ptr) (a : Nat) (bs : Array Byte) (k : AccessKind) :
-    Tame (Zig.storeBytes p a bs k) := of_eq fun m _ _ h => by
-  obtain ⟨b, blk, o, hacc, hk, -, rfl⟩ := Conc.Proto.storeBytes_ok h
-  have hb := (access_eq hacc).2.1
-  have hsz : (writeBytes blk.bytes o bs).size = blk.bytes.size := by
-    obtain ⟨-, -, -, h0, hn, -, rfl⟩ := access_eq hacc
-    rw [writeBytes_size _ _ _ (by omega)]
-  exact ⟨rfl, KMono.set (blk' := { blk with bytes := writeBytes blk.bytes o bs })
-    hb rfl hk rfl, LDMono.set (nb := { blk with bytes := writeBytes blk.bytes o bs })
-    hb id rfl (by simp only; rw [hsz]; exact Nat.le_refl _) rfl,
-    MemAuth.Keep.set (nb := { blk with bytes := writeBytes blk.bytes o bs }) hb rfl rfl rfl hsz rfl
-      rfl rfl rfl⟩
-
-theorem store {T : Type} [Enc T] (a : Nat) (p : Ptr) (v : T) : Tame (Zig.store a p v) :=
-  storeBytes p a _ .write
-
 /-- `alloc` of a block that no stack budget charges (every kind but `.stack`). A stack block is
 not `Tame`: under a budget it pushes an entry, which needs the thread's stack token
 (`tests/roadmap/stack-region/Tokens.lean`, `push_without_sp_cx`). -/
@@ -1058,26 +1051,6 @@ theorem alloc (kind : BlockKind) (size align : Nat) (hk : kind ≠ .stack) :
     obtain ⟨-, rfl⟩ := Conc.Proto.MemM.pure_ok h
     exact ⟨rfl, KMono.push rfl, LDMono.alloc hroom rfl (by simp) rfl,
       MemAuth.Keep.allocOther (by cases kind <;> first | rfl | exact absurd rfl hk)⟩
-
-theorem free (p : Ptr) : Tame (Zig.free p) := of_eq fun m v m' h => by
-  have hkeep := MemAuth.Keep.free h
-  unfold Zig.free at h
-  obtain ⟨a₁, m₁, hg, h₁⟩ := Conc.Proto.MemM.bind_ok h
-  obtain ⟨rfl, rfl⟩ := Conc.Proto.MemM.get_ok hg
-  split at h₁
-  · exact (Conc.Proto.MemM.throw_ok h₁).elim
-  · split at h₁
-    · rename_i b _ blk hblk
-      split at h₁
-      · rename_i hc
-        split at h₁
-        · exact (Conc.Proto.MemM.throw_ok h₁).elim
-        · have := Conc.Proto.MemM.set_ok h₁
-          subst this
-          exact ⟨rfl, KMono.set (blk' := { blk with live := false }) hblk rfl hc.2.2 rfl,
-            LDMono.set (nb := { blk with live := false }) hblk (by simp) rfl (Nat.le_refl _) rfl, hkeep⟩
-      · exact (Conc.Proto.MemM.throw_ok h₁).elim
-    · exact (Conc.Proto.MemM.throw_ok h₁).elim
 
 theorem ptrAddr (p : Ptr) : Tame (Zig.ptrAddr p) := of_eq fun m v m' h => by
   unfold Zig.ptrAddr at h
@@ -1287,6 +1260,8 @@ theorem Holds.apart {m : Mem} {r rF : Res} (hh : Holds m r rF) (hs : m.FSeq)
   obtain ⟨blk₁', hb₁', -, hy₁', hlo', -, -⟩ := hh.block hy'
   rw [hb] at hb₁; cases hb₁
   rw [hb'] at hb₁'; cases hb₁'
+  have hle := blk.kind.liveLo_le
+  have hle' := blk'.kind.liveLo_le
   have := clearOf_iff.mp (hs.2.2.1 b b' blk blk' hbb hb hb' hl')
   rw [ha, ha']
   rcases this with h | h | h | h | h

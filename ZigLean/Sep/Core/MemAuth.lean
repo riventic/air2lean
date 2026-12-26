@@ -264,7 +264,7 @@ theorem Keep.of_stackKeep (hst : m'.stacks = m.stacks)
       b < m.blocks.size → ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧
         ((∀ t S, (m.stackOf t).budget = some S → blk'.clearOf (m.stackOf t).base S = true) ∨
           (blk.addr = blk'.addr ∧ blk'.bytes.size ≤ blk.bytes.size ∧
-            blk.kind.mappedLo ≤ blk'.kind.mappedLo)))
+            blk.kind.liveLo ≤ blk'.kind.liveLo)))
     (hnew : ∀ (b : Nat) (blk' : Block), m'.blocks[b]? = some blk' → m.blocks.size ≤ b →
       ∀ t S, (m.stackOf t).budget = some S → blk'.clearOf (m.stackOf t).base S = true)
     (ht : m'.ticks = m.ticks) (hcur : m'.current = m.current := by first | rfl | assumption | simp)
@@ -322,7 +322,7 @@ than it did (`StackAuth.keep`'s condition on an old block). -/
 theorem Keep.setLive {b : BlockId} {blk nb : Block} (hb : m.blocks[b]? = some blk)
     (hl : blk.live = true) (h : m'.blocks = m.blocks.set! b nb)
     (hn : (∀ t S, (m.stackOf t).budget = some S → nb.clearOf (m.stackOf t).base S = true) ∨
-      (blk.addr = nb.addr ∧ nb.bytes.size ≤ blk.bytes.size ∧ blk.kind.mappedLo ≤ nb.kind.mappedLo))
+      (blk.addr = nb.addr ∧ nb.bytes.size ≤ blk.bytes.size ∧ blk.kind.liveLo ≤ nb.kind.liveLo))
     (hax : m.Aux m') (hc : m'.current = m.current := by first | rfl | assumption | simp) :
     Keep m m' := by
   have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
@@ -343,7 +343,7 @@ theorem Keep.setLive {b : BlockId} {blk nb : Block} (hb : m.blocks[b]? = some bl
 mapping start at least as high: a trim or a prefix `munmap`, an `mremap` shrink). -/
 theorem Keep.shrink {b : BlockId} {blk nb : Block} (hb : m.blocks[b]? = some blk)
     (hl : blk.live = true) (h : m'.blocks = m.blocks.set! b nb) (ha : nb.addr = blk.addr)
-    (hs : nb.bytes.size ≤ blk.bytes.size) (hlo : blk.kind.mappedLo ≤ nb.kind.mappedLo)
+    (hs : nb.bytes.size ≤ blk.bytes.size) (hlo : blk.kind.liveLo ≤ nb.kind.liveLo)
     (hax : m.Aux m') (hc : m'.current = m.current := by first | rfl | assumption | simp) :
     Keep m m' :=
   Keep.setLive hb hl h (.inr ⟨ha.symm, hs, hlo⟩) hax hc
@@ -359,8 +359,8 @@ theorem Keep.growClear {b : BlockId} {blk nb : Block} (hb : m.blocks[b]? = some 
 
 /-- A block whose live bytes lie apart from a reserve is clear of it. -/
 theorem _root_.Zig.Block.clearOf_of_liveApart {blk : Block} {base S : Nat}
-    (h : blk.bytes.size ≤ blk.kind.mappedLo ∨ S = 0 ∨ blk.addr + blk.bytes.size ≤ base ∨
-      base + S ≤ blk.addr + blk.kind.mappedLo) :
+    (h : blk.bytes.size ≤ blk.kind.liveLo ∨ S = 0 ∨ blk.addr + blk.bytes.size ≤ base ∨
+      base + S ≤ blk.addr + blk.kind.liveLo) :
     blk.clearOf base S = true := by
   cases hc : blk.clearOf base S
   · obtain ⟨-, h2, h3, h4, h5⟩ := Block.clearOf_false_iff.mp hc

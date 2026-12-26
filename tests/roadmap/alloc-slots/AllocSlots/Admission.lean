@@ -10,7 +10,7 @@ invariant, is not vacuous.
 
 namespace AllocSlots.Start
 
-open Zig Zig.Witness Zig.FAssn Gen AllocSlots
+open Zig Zig.Witness Zig.FAssn Gen Gen.Pool AllocSlots
 
 /-- The struct on the stack, initialized as `slots_client` does it. -/
 def setup : MemM Ptr := do

@@ -158,14 +158,19 @@ def profile_value(root, inputs):
     demand(air_files, 'no AIR files in ' + inputs['air_dir'])
     distinct = {}
     for path in air_files:
-        profile = normalize.profile_for_air(parse_json(read_file(path, MAX_JSON)))
-        distinct[digest_of(profile)] = profile
+        document = parse_json(read_file(path, MAX_JSON))
+        header = normalize.profile_for_air(document)
+        # Linkage is no part of the generated header, but it selects std's behaviour and the
+        # project profile states it: record it as the export does (scripts/project.py export_stages).
+        profile = header | {k: document['profile'][k] for k in ('link_libc', 'link_mode')
+                            if k in document.get('profile', {})}
+        distinct[digest_of(profile)] = profile, header
     demand(len(distinct) == 1, 'AIR files carry %d different profiles' % len(distinct))
-    profile = next(iter(distinct.values()))
+    profile, header = next(iter(distinct.values()))
     demand(profile['zig_version'] == inputs['zig_version'],
            'AIR zig_version %s differs from requested %s' % (profile['zig_version'], inputs['zig_version']))
     metadata, body = normalize.split_generated(read_file(absolute(root, inputs['generated']), MAX_JSON))
-    demand(metadata is None or metadata['profile'] == profile,
+    demand(metadata is None or metadata['profile'] == header,
            'Gen.lean profile header differs from the AIR profile')
     return {'zig_version': profile['zig_version'], 'profile': profile, 'profile_sha256': digest_of(profile),
             'generated_header': metadata,

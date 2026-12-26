@@ -141,6 +141,9 @@ theorem UpToReads.refl (m : Mem) : UpToReads m m where
 theorem UpToReads.blocks {m₀ m : Mem} (h : UpToReads m₀ m) : m.blocks = m₀.blocks :=
   (congrArg Mem.blocks h.rest :)
 
+theorem UpToReads.current {m₀ m : Mem} (h : UpToReads m₀ m) : m.current = m₀.current :=
+  (congrArg Mem.current h.rest :)
+
 /-! ## Simulation of a run by its view -/
 
 /-- No pointer in a value (an argument of a run with a view). -/
@@ -1400,11 +1403,11 @@ theorem relR_self {α : Type} {P : α → Prop} {r : Result α} (h : OkR P r) :
 
 /-! ### Memory steps that read only read-only blocks -/
 
-/-- A computation in memory that does not touch it and reads only what `m₀`'s blocks fix: from
-every memory with `m₀`'s blocks it has `r`'s outcome (whose values have `P`) and leaves that memory
-as it is. -/
+/-- A computation in memory that does not touch it and reads only what `m₀`'s blocks and thread fix:
+from every memory that is `m₀` up to reads it has `r`'s outcome (whose values have `P`) and leaves
+that memory as it is. -/
 def MemFree {α : Type} (m₀ : Mem) (P : α → Prop) (x : MemM α) : Prop :=
-  ∃ r : Result α, OkR P r ∧ ∀ m, m.blocks = m₀.blocks → x.run m = (fun a => (a, m)) <$> r
+  ∃ r : Result α, OkR P r ∧ ∀ m, UpToReads m₀ m → x.run m = (fun a => (a, m)) <$> r
 
 /-- A call: its answer from a memory up to reads of `m₀` against the view's from `m₀`. -/
 theorem sim_call {le : Bool} {m₀ : Mem} {R : Zig.Ptr → Prop} {x y : MemM Value}
@@ -1422,8 +1425,8 @@ theorem sim_liftMem {le : Bool} {α : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} 
   obtain ⟨r, hr, hx⟩ := h
   intro fr m hfr hm
   refine .inr ?_
-  simp only [liftMem, StateT.run_lift, StateT.run_bind, StateT.run_pure, hx m hm.blocks,
-    hx m₀ rfl, bind_map_left]
+  simp only [liftMem, StateT.run_lift, StateT.run_bind, StateT.run_pure, hx m hm,
+    hx m₀ (.refl m₀), bind_map_left]
   exact relR_bind (relR_self hr) fun a b ⟨hab, hP⟩ => by subst hab; exact relR_pure ⟨rfl, hP, hfr, hm, rfl⟩
 
 theorem memFree_pure {α : Type} {m₀ : Mem} {P : α → Prop} {a : α} (h : P a) :
@@ -1450,13 +1453,13 @@ theorem memFree_bind {α β : Type} {m₀ : Mem} {P : α → Prop} {Q : β → P
   refine ⟨r >>= fun a => Prod.fst <$> (g a).run m₀, fun b hb => ?_, fun m hm => ?_⟩
   · obtain ⟨a, ha, hb⟩ := Result.bind_ok hb
     obtain ⟨ra, hra, hga⟩ := hg a (hr a ha)
-    rw [hga m₀ rfl, Functor.map_map] at hb
+    rw [hga m₀ (.refl m₀), Functor.map_map] at hb
     exact hra b (by simpa using hb)
   · rw [StateT.run_bind, hx m hm, bind_map_left, map_bind]
     apply bind_congr_ok r P hr
     intro a ha
     obtain ⟨ra, _, hga⟩ := hg a ha
-    rw [hga m hm, hga m₀ rfl, Functor.map_map, Functor.map_map]
+    rw [hga m hm, hga m₀ (.refl m₀), Functor.map_map, Functor.map_map]
 
 /-- A step of `Result` and then a memory step. -/
 theorem memFree_liftBind {α β : Type} {m₀ : Mem} {P : α → Prop} {Q : β → Prop} {r : Result α}
@@ -1464,9 +1467,9 @@ theorem memFree_liftBind {α β : Type} {m₀ : Mem} {P : α → Prop} {Q : β �
     MemFree m₀ Q (StateT.lift r >>= g) :=
   memFree_bind (memFree_lift hr) hg
 
-theorem access_congr {m m' : Mem} (h : m.blocks = m'.blocks) (p : Zig.Ptr) (n al : Nat) :
-    m.access p n al = m'.access p n al := by
-  unfold Mem.access; rw [h]
+theorem access_congr {m₀ m : Mem} (h : UpToReads m₀ m) (p : Zig.Ptr) (n al : Nat) :
+    m.access p n al = m₀.access p n al := by
+  unfold Mem.access; rw [h.blocks, h.current]
 
 theorem loadBytes_illegal {m : Mem} {p : Zig.Ptr} {n al : Nat} {kind : AccessKind}
     (h : m.access p n al = throw .illegal) :
@@ -1537,7 +1540,7 @@ theorem memFree_load {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr → Prop
   unfold Zig.load
   refine memFree_bind (memFree_loadBytes hp _ _) fun bs hbs => ?_
   refine ⟨Zig.decodeLoad m₀.blocks bs, decodeLoad_in hd _ hbs, fun m hm => ?_⟩
-  simp [StateT.run_bind, hm]
+  simp [StateT.run_bind, hm.blocks]
 
 theorem memFree_loadBits {α : Type} {n : Nat} [Zig.Packed α n] {m₀ : Mem} {R : Zig.Ptr → Prop}
     {P : α → Prop} {p : Zig.Ptr} (hp : RoPtr m₀ R p) (host al off : Nat)
@@ -1567,7 +1570,7 @@ theorem memFree_optIsSome {α : Type} [Zig.Enc α] {m₀ : Mem} {R : Zig.Ptr →
 theorem memFree_ptrAddr {m₀ : Mem} (p : Zig.Ptr) : MemFree m₀ (fun _ => True) (Zig.ptrAddr p) := by
   refine ⟨match Zig.addrIn m₀.blocks p with | some v => pure v | none => throw p.addrError,
     fun _ _ => trivial, fun m hm => ?_⟩
-  rw [Zig.ptrAddr_run_addrIn, hm]; cases Zig.addrIn m₀.blocks p <;> rfl
+  rw [Zig.ptrAddr_run_addrIn, hm.blocks]; cases Zig.addrIn m₀.blocks p <;> rfl
 
 /-- Pointer formation reads the blocks' bounds only (`Zig.Mem.inBounds`). -/
 theorem memFree_ptrProject {m₀ : Mem} (p : Zig.Ptr) (proj : Zig.Ptr → Zig.Ptr) :
@@ -1580,7 +1583,7 @@ theorem memFree_ptrProject {m₀ : Mem} (p : Zig.Ptr) (proj : Zig.Ptr → Zig.Pt
     · split at hq
       · cases hq; exact .inr rfl
       · cases hq
-  · have hb : ∀ q, m.inBounds q = m₀.inBounds q := fun q => by unfold Mem.inBounds; rw [hm]
+  · have hb : ∀ q, m.inBounds q = m₀.inBounds q := fun q => by unfold Mem.inBounds; rw [hm.blocks]
     simp only [Zig.ptrProject, StateT.run, hb]
     split
     · rfl
@@ -3006,9 +3009,6 @@ theorem Array.getElem!_set!_ite {α : Type} [Inhabited α] (xs : Array α) (t : 
   · rename_i h; rw [getElem!_pos _ t (by simpa using h)]; simp
   · rw [Array.setIfInBounds_eq_of_size_le (by omega)]
 
-theorem UpToReads.current {m₀ m : Mem} (h : UpToReads m₀ m) : m.current = m₀.current := by
-  have := congrArg Mem.current h.rest; exact this
-
 theorem UpToReads.solo {m₀ m : Mem} (h : UpToReads m₀ m) : m.solo = m₀.solo := by
   have h1 := congrArg Mem.current h.rest
   have h2 := congrArg Mem.threads h.rest
@@ -3037,7 +3037,7 @@ theorem access_item {m : Mem} {p : Ptr} {L sz A al j : Nat} {b : BlockId} {blk :
   have hoff : (p.off + (sz : Int) * (j : Int)).toNat = p.off.toNat + sz * j := by
     have : ((sz * j : Nat) : Int) = (sz : Int) * (j : Int) := by push_cast; rfl
     omega
-  have h := Zig.access_of (m := m) (n := sz) (a := al) (p := p.add (sz * j)) (by simpa using hb) hblk
+  have h := Zig.access_of_live (m := m) (n := sz) (a := al) (p := p.add (sz * j)) (by simpa using hb) hblk
     hlive ?_ ?_ ?_ (by simp only [Ptr.add]; rw [hoff]; omega)
   · rw [h]; simp only [Ptr.add]; rw [hoff]
   · simp only [Ptr.add]; omega
@@ -3105,8 +3105,10 @@ theorem raceCheck_sub {m₀ m : Mem} (hm : UpToReads m₀ m) (hwf : m₀.ClockWf
     (h0 : raceCheck m₀ (VClock.bump (m₀.clocks[m₀.current]!) m₀.current) b o n .read = none)
     (hsub : o ≤ o' ∧ o' + n' ≤ o + n) :
     raceCheck m (VClock.bump (m.clocks[m.current]!) m.current) b o' n' .read = none := by
+  have hE : m.isErrno b = m₀.isErrno b := by
+    unfold Mem.isErrno; rw [show m.blocks = m₀.blocks from (congrArg Mem.blocks hm.rest :)]
   unfold raceCheck at h0 ⊢
-  rw [hm.solo]
+  rw [hm.solo, hE]
   split
   · rfl
   · rename_i hsolo
@@ -3201,7 +3203,7 @@ theorem holds_of_readSlice {α : Type} [Enc α] {m₀ m₁ : Mem} {f : Func} {t 
   by_cases hj : j.toNat < s.len.toNat
   · have hj' : j.toNat < arr.size := by omega
     have hacc' : m.access (s.ptr.elem (Enc.size α) j) (Enc.size α) al = pure (b, blk, o + Enc.size α * j.toNat) := by
-      rw [access_congr hm.blocks]
+      rw [access_congr hm]
       exact access_item hacc hj hA hal
     have hjn : (j.toNat + 1) * Enc.size α ≤ s.len.toNat * Enc.size α := Nat.mul_le_mul_right _ hj
     have hd := hdec j.toNat hj'

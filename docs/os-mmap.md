@@ -15,8 +15,9 @@ Under `--allocator-model translated`, the default ([allocator-model.md](allocato
 emits these calls for `std.posix.mmap`/`munmap`/`mremap`. `PROT`, `MAP` and `MREMAP` are
 `packed struct(u32)`s whose bits the model takes via `Zig.Packed.toBits`. Before Zig 0.16.0
 the `prot` argument is already a `u32` and the translator passes it directly. `fd_t` is `i32`.
-`mremap` returns a slice (`[0..new_len]`), not a many-pointer. The only error the model
-returns is `error.OutOfMemory`; the translator checks that each call site's error set admits it.
+`mremap` returns a slice (`[0..new_len]`), not a many-pointer. The model returns
+`error.OutOfMemory`, and for `mremap` also `error.InvalidSyscallParameters`; the translator checks
+that each call site's error set admits them.
 
 **Unrounded lengths.** Zig 0.14.1 and 0.15.2 pass unrounded lengths to `mremap`, and skip
 the call when the old and the new length need the same pages: after a shrink from 8192 to
@@ -59,7 +60,8 @@ Otherwise the call is one allocation attempt, numbered by `Mem.allocs` like ever
 (`Mem.mapDenied`, equal to `Mem.allocDenied`: `failAt`, `failures`, `maxBytes`, the oracle
 `fails`, `budget`; `mapDenied_iff`; the budget counts the live `.heap` bytes plus the
 request). A failure returns `error.OutOfMemory` (`ENOMEM`) and changes nothing but the attempt
-count. The premise assumes the kernel fails such a mapping with no other `MMapError` member:
+count and the calling thread's `errno` ([os-threads.md](os-threads.md), **`errno`**). The premise
+assumes the kernel fails such a mapping with no other `MMapError` member:
 the process locks no memory (no `EAGAIN`). A success is a new block of kind `.mapped 0` with exactly `length` zero bytes at the
 placement's address for its pages (`Mem.mapAddr`: `Mem.newAddr` of `alignUp length page` bytes
 with page alignment, [address-placement.md](address-placement.md)). A proposed address is taken
@@ -68,7 +70,7 @@ block, so a later mapping may reuse an unmapped range, as the kernel does. Other
 goes after every block (`Mem.top`). Either way, a mapping whose pages would end above
 `addrLimit` fails with `error.OutOfMemory` (one attempt, no block): the kernel never maps there.
 The live range of a block for that check is its live bytes, from its first live offset on
-(`Block.clearOf`, `BlockKind.mappedLo`): the unmapped prefix of a mapping that is still partly
+(`Block.clearOf`, `BlockKind.liveLo`): the unmapped prefix of a mapping that is still partly
 live is free address space again, and a later block may be placed there, as the kernel may do
 (the `map` path for alignments above a page, proved in `PageAlloc.lean`, unmaps such a prefix).
 A thread's stack cut off its mapping by `clone` is such a prefix while the thread runs
@@ -122,7 +124,10 @@ are `.unspecified`, as is any call on macOS.
   the old mapping is still mapped) when the oracle `AllocPolicy.os.mremapMoves` says so or
   when there is no room; the live bytes are copied and the old block ends. Otherwise it grows
   in place if there is room, else returns `error.OutOfMemory` (`ENOMEM`). A move whose pages
-  would end above `addrLimit` returns `error.OutOfMemory` too.
+  would end above `addrLimit` returns `error.OutOfMemory` too. If the pages of the new length
+  alone reach the end of the address space (`addrLimit ≤ alignUp new_len page`), a failure may also be
+  `error.InvalidSyscallParameters` (oracle `AllocPolicy.os.mremapInvalid`): Linux 6.17 and later
+  give `EINVAL` there, earlier versions `ENOMEM` (without `MREMAP_FIXED`).
   The grown bytes up to the old length's page end are undefined (the kernel keeps the stale
   tail of the last page), the rest are zero (`mremapFill`). A growth in place forgets the
   recorded accesses to the grown offsets (`Mem.forgetFrom`): the grown bytes start with no access
@@ -156,11 +161,11 @@ it with `lake build ZigLean.Sep.Os.Mmap`.
 | `FTotalTriple.munmapWhole'` | the whole mapping (its bytes and full extent) before, `emp` after. |
 | `FTotalTriple.munmapPrefix'`, `FTotalTriple.munmapTail'`, `FTotalTriple.munmapTailR` | the extent and the unmapped pages' bytes before; the kept bytes stay with their owner, and the live start (prefix) or the end (tail) moves. |
 | `FTotalTriple.mremapShrink'`, `FTotalTriple.mremapShrinkR`, `FTotalTriple.mremapShrinkSame` | the extent and the cut pages' bytes before; the same pointer returned. The page tail stays with its owner. `mremapShrinkSame` is the shrink that cuts nothing (the mapping ends inside the last requested page). |
-| `FTotalTriple.mremapGrow'`, `FTotalTriple.mremapGrowR` | growth in place without `MAYMOVE`, from the extent alone: the grown pages' bytes and the extent at the new page end, or `error.OutOfMemory` with the old extent. |
-| `FTotalTriple.mremapMove'`, `FTotalTriple.mremapMoveC` | growth with `MAYMOVE`, from every byte of the mapping: the new mapping, whole pages, at the returned pointer, or `error.OutOfMemory` with the old one. |
+| `FTotalTriple.mremapGrow'`, `FTotalTriple.mremapGrowR` | growth in place without `MAYMOVE`, from the extent alone: the grown pages' bytes and the extent at the new page end, or an error (`Os.RemapError`) with the old extent. |
+| `FTotalTriple.mremapMove'`, `FTotalTriple.mremapMoveC` | growth with `MAYMOVE`, from every byte of the mapping: the new mapping, whole pages, at the returned pointer, or an error (`Os.RemapError`) with the old one. |
 
 The facts about runs (`ZigLean/Os/MmapRun.lean`, which no program logic depends on): the runs of
-the calls that every rule uses (`Os.mmap_run`, `Os.munmap_run`, `Os.mremap_eq`,
+the page steps that every rule uses (`Os.mapPages_run`, `Os.munmap_run`, `Os.remapPages_eq`,
 `Os.mremapLive_shrink`, `Os.mremapLive_grow`), the `unmapCase` of a whole mapping, a prefix and
 a tail, the page arithmetic and `mapDenied_iff` (the failure decision is `Mem.allocDenied`), and
 

@@ -18,7 +18,7 @@ import ZigLean.Sep.Fsym.AutoAll
 
 namespace AllocSlots
 
-open Zig Zig.FAssn Gen
+open Zig Zig.FAssn Gen Gen.Pool
 
 /-- The requests that a slot fits: at most 16 bytes, aligned to at most 8. -/
 abbrev Fits (n k : Nat) : Prop := n ≤ 16 ∧ 2 ^ k ≤ 8

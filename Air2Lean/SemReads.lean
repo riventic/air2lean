@@ -226,8 +226,9 @@ theorem raceAt_none_of {m m' : Mem} (h : Near m m') {b : BlockId} {o n : Nat} {k
 theorem raceCheck_eq {m m' : Mem} (h : Near m m') (b : BlockId) (o n : Nat) (k : AccessKind) :
     raceCheck m' (next m') b o n k = raceCheck m (next m) b o n k := by
   have hs : m'.solo = m.solo := by unfold Mem.solo; rw [h.current, h.threads]
+  have he : m'.isErrno b = m.isErrno b := by unfold Mem.isErrno; rw [h.blocks]
   unfold raceCheck
-  rw [hs]
+  rw [hs, he]
   split
   · rfl
   · rcases raceAt_cases m.footprint (next m) b o n k with h1 | h1 <;>

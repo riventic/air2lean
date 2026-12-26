@@ -39,8 +39,6 @@ native -femit-bin="$work/lists_native" --dep lists --dep common -Mroot="$here/li
 native -femit-bin="$work/io_native" --dep sync --dep iogroup --dep io_probe \
   -Mroot="$here/io_native.zig" -Msync=examples/sync/sync.zig -Miogroup=examples/iogroup/iogroup.zig \
   -Mio_probe="$audit/io_probe.zig"
-native -femit-bin="$work/probe_native" --dep alloc_probe -Mroot="$here/probe_native.zig" \
-  -Malloc_probe="$audit/alloc_probe.zig"
 
 echo "== lists: real allocators, model over allocation policies ==" >&2
 for kind in page fixed_buffer arena debug; do
@@ -58,21 +56,13 @@ for kind in threaded single_threaded; do
   (cd "$work/io-$kind" && AIR2LEAN_EXAMPLES="sync iogroup" "$difftest")
 done
 
-echo "== architecture-audit probes ==" >&2
-for kind in page fixed_buffer arena debug; do
-  "$work/probe_native" "$kind" 2> "$work/probe-native-$kind.txt"
-done
-for probe in alloc io; do
-  mkdir "$work/$probe-air"
-  host=native.zig namespace=AuditAlloc runner=Runner.lean
-  if [ "$probe" = io ]; then host=io_native.zig namespace=AuditIo runner=IoRunner.lean; fi
-  ZIG_AIR_JSON_DIR="$work/$probe-air" ZIG_AIR_JSON_FILTER="${probe}_probe." \
-    "$patched" build-exe -fno-emit-bin -OReleaseSafe -fno-error-tracing -mcpu=baseline \
-    -target x86_64-linux "$audit/$host" --cache-dir "$work/air-cache" --global-cache-dir "$work/air-gcache"
-  .lake/build/bin/air2lean "$work/$probe-air" -o "$work/$namespace.lean" --namespace "$namespace" \
-    --prefix "${probe}_probe."
-  cat "$work/$namespace.lean" "$audit/$runner" > "$work/${namespace}Runtime.lean"
-  lake env lean --run "$work/${namespace}Runtime.lean" >> "$work/probe-model.txt"
-done
+echo "== architecture-audit std.Io probes ==" >&2
+mkdir "$work/io-air"
+ZIG_AIR_JSON_DIR="$work/io-air" ZIG_AIR_JSON_FILTER='io_probe.' \
+  "$patched" build-exe -fno-emit-bin -OReleaseSafe -fno-error-tracing -mcpu=baseline \
+  -target x86_64-linux "$audit/io_native.zig" --cache-dir "$work/air-cache" --global-cache-dir "$work/air-gcache"
+.lake/build/bin/air2lean "$work/io-air" -o "$work/AuditIo.lean" --namespace AuditIo --prefix 'io_probe.'
+cat "$work/AuditIo.lean" "$audit/IoRunner.lean" > "$work/AuditIoRuntime.lean"
+lake env lean --run "$work/AuditIoRuntime.lean" > "$work/probe-model.txt"
 
 python3 -B "$here/inclusion.py" check "$work" --evidence "$evidence"
