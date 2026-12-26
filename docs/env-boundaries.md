@@ -125,7 +125,10 @@ rejected even when the kernel could complete a shorter transfer. Individual leng
 cannot protect the raw signed result because several vectors can refer to the same memory.
 `writev` reads the bytes of the iovecs in order and offers
 their concatenation to `Ops.write` as one request. `readv` asks `Ops.read` once for at most the
-sum of the lengths and stores the received bytes across the iovecs in order. As above, no bytes
+sum of the lengths and stores the received bytes across the iovecs in order. Before the request it
+records a write of every iovec's whole range, because the kernel may write bytes that a short or
+failed call does not report: an unordered access of another thread to any of them is a race, and a
+range that leaves its block or lies in a `const` global is `.illegal`. As above, no bytes
 at all return 0 without a request. For nonempty requests the models reject more bytes
 than requested and reject a zero-length successful write before converting the count
 to a machine word. ENV-01 already excludes those host responses.
