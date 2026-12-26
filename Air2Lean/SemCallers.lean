@@ -268,6 +268,14 @@ theorem caseHit (f : Func) (env : Env) (x : Value) (sc : SwitchCase) : ReadCongr
   · exact .ite ((mapM (fun _ => (lift _).bind fun _ => ptrEqAddr ..) _).bind fun _ => .pure _) .stuck
   · exact .ite (.lift _) .stuck
 
+theorem lanePtrAt (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) :
+    ReadCongr (Sem.lanePtrAt f env p rt idx) := by
+  unfold Sem.lanePtrAt
+  split
+  · exact .ite ((lift _).bind fun _ => .pure _) .stuck
+  · exact (lift _).bind fun _ => (lift _).bind fun _ => (checkBound ..).bind fun _ => .pure _
+  · exact .stuck
+
 /-- **The memory step of every instruction** does the same from memories up to reads. -/
 theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env i) := by
   unfold Sem.evalMem
@@ -290,6 +298,7 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact tryPayloadAt ..
       | with_reducible exact projectTo ..
       | with_reducible exact nullCast ..
+      | with_reducible exact lanePtrAt ..
       | with_reducible exact sliceCast ..
       | with_reducible exact optPtrOfAddr ..
       | with_reducible exact nullPtrOfAddr ..

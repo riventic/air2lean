@@ -2245,6 +2245,20 @@ theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     | some p => exact memFree_checkAlign b p
   · exact memFree_nullConv hq c
 
+/-- A pointer to a lane is the pointer to the vector. -/
+theorem memFree_lanePtrAt {m₀ : Mem} {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
+    {env : Env} (h : EnvOk f V args env) (p : Val) (rt : TyId) (idx : Val) :
+    MemFree m₀ (·.PtrsIn (InGlobals f)) (lanePtrAt f env p rt idx) := by
+  unfold lanePtrAt
+  split
+  · split
+    · exact memFree_liftBind (ptrOperand_in h _) fun _ hq => memFree_pure hq
+    · exact memFree_lift okR_stuck
+  · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ =>
+      memFree_liftBind (ptrOperand_in h _) fun _ hq =>
+        memFree_bind (memFree_checkBound _ _ _) fun _ _ => memFree_pure hq
+  · exact memFree_lift okR_stuck
+
 /-- The slice operand `.inst k`: the slice that `k` holds, at its type's alignment. -/
 theorem sliceOperand_ok (f : Func) (env : Env) (k : InstId) :
     OkR (fun p : Zig.Slice × Nat => ∃ t, env k = some (t, .slice p.1) ∧ ptrAlignOf f t = some p.2)
@@ -2347,6 +2361,8 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
       · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
       · exact memFree_lift okR_stuck
   case bitcast s a =>
+    split
+    · exact memFree_lanePtrAt h _ _ _
     split
     · next c b hc =>
       refine memFree_liftBind (optPtrOperand_in h _) fun ⟨q, a⟩ hq => ?_
