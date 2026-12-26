@@ -161,7 +161,7 @@ example (m : Mem) (b : BlockId) (blk : Block) (n o : Nat) (hb : m.blocks[b]? = s
   simp only [Mem.access, Mem.mremapShrunk, Array.set!_eq_setIfInBounds,
     Array.getElem?_setIfInBounds_self_of_lt hb']
   rw [ite_eq_left ⟨hl, by omega, by simp only [Array.size_extract]; omega, Nat.mod_one _,
-    by simp [hk, BlockKind.mappedLo]⟩]
+    by simp [hk, BlockKind.accessLo]⟩]
   simp
 
 /-- 8192 bytes, `9` in the last byte of the first page, shrunk to 4095 bytes. -/

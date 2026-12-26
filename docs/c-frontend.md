@@ -302,12 +302,12 @@ generated headline: {"lean_ok": 30}
 | int_promotion | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_ctype | ok | ok | ok | ok | ok | checked | ok | – | – |
 | libc_stdio | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×1, PROGRAM_FAILURE×1 | EXT-VARIADIC |
-| libc_stdlib | ok | ok | ok | runtime_error | ok | rejected | – | CALLEE_EXTERN_UNBOUND×3, PROGRAM_FAILURE×3 | NATIVE-DIVERGENCE |
+| libc_stdlib | ok | ok | ok | runtime_error | ok | checked | – | – | NATIVE-DIVERGENCE |
 | libc_string | ok | ok | ok | ok | ok | rejected | – | INSTRUCTION_FAILURE×14 | RT-VECTOR-PTRCAST |
 | linked_list | ok | ok | ok | ok | ok | checked | ok | – | – |
 | loops | ok | ok | ok | ok | ok | checked | ok | – | – |
 | macros | ok | ok | ok | ok | ok | checked | ok | – | – |
-| malloc_vec | ok | ok | ok | ok | ok | rejected | – | CALLEE_EXTERN_UNBOUND×3, PROGRAM_FAILURE×3 | – |
+| malloc_vec | ok | ok | ok | ok | ok | checked | ok | – | – |
 | memcpy_loops | ok | ok | ok | ok | ok | checked | ok | – | – |
 | ptr_arith | ok | ok | ok | ok | ok | checked | ok | – | – |
 | ptr_int_casts | ok | ok | ok | ok | ok | checked | ok | – | – |
@@ -330,9 +330,8 @@ Headline outcome (`lean_ok` = translated and #guard-checked; `gated` = rejected 
 
 | outcome | files |
 |---|---|
-| air2lean | 1 |
 | gated | 11 |
-| lean_ok | 29 |
+| lean_ok | 30 |
 
 Gates (files each named gate rejects):
 
@@ -352,9 +351,9 @@ Rejection histogram (files whose diagnostics contain the code):
 | code | files |
 |---|---|
 | CALLEE_BLOCKED | 1 |
-| CALLEE_EXTERN_UNBOUND | 8 |
+| CALLEE_EXTERN_UNBOUND | 6 |
 | INSTRUCTION_FAILURE | 2 |
-| PROGRAM_FAILURE | 8 |
+| PROGRAM_FAILURE | 6 |
 
 Outcome by C construct family:
 
@@ -372,7 +371,7 @@ Outcome by C construct family:
 | integer promotions | lean_ok: 1 |
 | libc ctype | lean_ok: 1 |
 | libc stdio | gated: 1 |
-| libc stdlib | air2lean: 1, gated: 1, lean_ok: 1 |
+| libc stdlib | gated: 1, lean_ok: 2 |
 | libc string | gated: 2 |
 | loops/break/continue | lean_ok: 1 |
 | macros | lean_ok: 1 |
@@ -380,7 +379,7 @@ Outcome by C construct family:
 | object-representation casts | lean_ok: 1 |
 | pointer arithmetic | lean_ok: 2 |
 | pointer<->integer casts | lean_ok: 1 |
-| realistic | air2lean: 1, gated: 1, lean_ok: 5 |
+| realistic | gated: 1, lean_ok: 6 |
 | recursion | lean_ok: 1 |
 | setjmp/longjmp | gated: 1 |
 | short-circuit/_Bool | lean_ok: 1 |
