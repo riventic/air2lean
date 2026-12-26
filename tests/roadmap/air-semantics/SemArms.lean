@@ -622,12 +622,15 @@ def cellLocal (rest : Array Inst) : Func := fn #[tU8] (#[⟨1, tPU8, .alloc⟩] 
 def store (id : InstId) (p : InstId) (v : Val) : Inst := ⟨id, tVoid, .store (.inst p) v⟩
 def load (id : InstId) (t : TyId) (p : InstId) : Inst := ⟨id, t, .load (.inst p)⟩
 
-/-- The struct `S { a: u8, b: u8, c: u32 }` in a block: `b := 9`, `a := 5`, `c := 0x01020304`,
-then the load of the field `read` at type `t` through a pointer of type `pt`. -/
-def fields (read : Nat) (pt t : TyId) : Func :=
-  fn #[] #[⟨0, tPS, .alloc⟩, ⟨1, tPU8, .fieldPtr (.inst 0) 1⟩, ⟨2, tPU8, .fieldPtr (.inst 0) 0⟩,
-    ⟨3, tPU32, .fieldPtr (.inst 0) 2⟩, store 4 1 (cU8 9), store 5 2 (cU8 5),
-    store 6 3 (.int tU32 16909060), ⟨7, pt, .fieldPtr (.inst 0) read⟩, load 8 t 7, ret 9 (.inst 8)]
+/-- The struct `S { a: u8, b: u8, c: u32 }` in a block (`block`: the local's pointer is cast) or in a
+register local: `b := 9`, `a := 5`, `c := 0x01020304`, then the load of the field `read` at type `t`
+through a pointer of type `pt`. -/
+def fields (read : Nat) (pt t : TyId) (block : Bool := true) : Func :=
+  let s : Val := .inst (if block then 10 else 0)
+  fn #[] (#[⟨0, tPS, .alloc⟩] ++ (if block then #[⟨10, tPS, .bitcast false (.inst 0)⟩] else #[]) ++
+    #[⟨1, tPU8, .fieldPtr s 1⟩, ⟨2, tPU8, .fieldPtr s 0⟩,
+    ⟨3, tPU32, .fieldPtr s 2⟩, store 4 1 (cU8 9), store 5 2 (cU8 5),
+    store 6 3 (.int tU32 16909060), ⟨7, pt, .fieldPtr s read⟩, load 8 t 7, ret 9 (.inst 8)])
 
 /-- A function of one pointer or slice parameter of type `pt`, run on the four bytes. -/
 def onBytes (name : String) (pt : TyId) (arg : Zig.Ptr → Value) (body : Array Inst) (want : Outcome) :
@@ -679,6 +682,9 @@ def memChecks : List Check := [
   good "mem.field.a" (fields 0 tPU8 tU8) [] (u8 5),
   good "mem.field.b" (fields 1 tPU8 tU8) [] (u8 9),
   good "mem.field.c" (fields 2 tPU32 tU32) [] (u32 16909060),
+  good "mem.path.a" (fields 0 tPU8 tU8 (block := false)) [] (u8 5),
+  good "mem.path.b" (fields 1 tPU8 tU8 (block := false)) [] (u8 9),
+  good "mem.path.c" (fields 2 tPU32 tU32 (block := false)) [] (u32 16909060),
   onBytes "mem.ptr.add" tMany .ptr #[⟨1, tMany, .ptrAdd false (.inst 0) (cIdx 2)⟩,
     load 2 tU8 1, ret 3 (.inst 2)] (.val (u8 30)),
   onBytes "mem.ptr.sub" tMany (fun p => .ptr (p.elem 1 3)) #[⟨1, tMany, .ptrAdd true (.inst 0) (cIdx 1)⟩,
@@ -802,11 +808,17 @@ def partsOf (p : Val) : List (String × Val) := [
 
 /-- Whether `regAlloc` admits the local 1 of `f`. -/
 def inRegs (name : String) (f : Func) (want : Bool) : Check :=
-  ⟨s!"reg.class.{name}", pure (.bool (regAlloc f 1)), .val (.bool want)⟩
+  ⟨s!"reg.class.{name}", pure (.bool (f.allInsts.any fun i => i.id == 1 && regAlloc f 1 i.ty)), .val (.bool want)⟩
 
 /-- A local 1 that only a store and a load use, then `rest`. -/
 def localFn (rest : Array Inst) : Func :=
   fn #[tU8] (#[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0), load 3 tU8 1] ++ rest)
+
+/-- A local 1 of the type `N { p: P, on: bool }`, whose field `p.x` holds the parameter, then `rest`:
+4 is the pointer to `p`, 5 that to `p.x`, 6 that to `p.y`, 7 that to `on`. -/
+def pathFn (rest : Array Inst) (r : TyId := tU8) : Func :=
+  { fn #[tU8] (#[⟨1, tPN, .alloc⟩, ⟨4, tPP, .fieldPtr (.inst 1) 0⟩, ⟨5, tPU8, .fieldPtr (.inst 4) 0⟩,
+    ⟨6, tPU32, .fieldPtr (.inst 4) 1⟩, ⟨7, tPBool, .fieldPtr (.inst 1) 1⟩, store 3 5 (.inst 0)] ++ rest) with ret := r }
 
 /-- Every operation that takes an operand, on `p`: none but a `load` may take a copy's cast. -/
 def usesOf (p : Val) : List (String × Op) := [
@@ -896,6 +908,23 @@ def copyChecks : List Check :=
   inClass "nav" (copyFn #[⟨4, tPU8, .runtimeNavPtr 0⟩]) true, inClass "retAddr" (copyFn #[⟨4, tU64, .retAddr⟩]) true,
   inClass "dispatch.others" (copyFn #[⟨4, tNoret, .switchDispatch 4 (.inst 0)⟩]) false,
   inRegs "alone" (localFn #[]) true, inRegs "pass" (localFn #[⟨4, tU8, .wrapOptional (.inst 1)⟩]) false,
+  -- A field pointer that a load and a store use keeps the local a register, also one of a field of a
+  -- field; one that is used otherwise, or that is no pointer to that field, does not.
+  inRegs "path" (pathFn #[]) true, inRegs "path.escapes" (pathFn #[⟨8, tU64, .bitcast false (.inst 5)⟩]) false,
+  inRegs "path.stored" (pathFn #[⟨8, tPPU8, .alloc⟩, store 9 8 (.inst 5)]) false,
+  inRegs "path.type" (pathFn #[⟨8, tPU32, .fieldPtr (.inst 4) 0⟩]) false,
+  inRegs "path.field" (pathFn #[⟨8, tPU8, .fieldPtr (.inst 4) 2⟩]) false,
+  -- The parts of an undefined local that no store wrote stay undefined.
+  blocks "path.nested" (pathFn #[load 8 tU8 5, ret 9 (.inst 8)]) [u8 7] (u8 7) 0,
+  blocks "path.whole" (pathFn #[store 8 6 (.int tU32 9), store 9 7 (.bool true), load 10 tN 1,
+    ret 11 (.inst 10)] tN) [u8 7] (.ofList [.ofList [u8 7, u32 9], .bool true]) 0,
+  blocks "path.over" (pathFn #[store 8 1 (.agg tN #[.agg tP #[cU8 1, .int tU32 9], .bool true]), store 9 5 (.inst 0),
+    load 10 tN 1, ret 11 (.inst 10)] tN) [u8 7] (.ofList [.ofList [u8 7, u32 9], .bool true]) 0,
+  bad "path.unset" (pathFn #[load 8 tU32 6, ret 9 (.inst 8)] tU32) [u8 7] .unspecified,
+  bad "path.unset.field" (pathFn #[load 8 tP 4, ret 9 (.inst 8)] tP) [u8 7] .unspecified,
+  bad "path.undef" (pathFn #[store 8 1 (.undef tN), load 9 tU8 5, ret 10 (.inst 9)]) [u8 7] .unspecified,
+  bad "path.undef.field" (pathFn #[store 8 5 (.undef tU8), load 9 tU8 5, ret 10 (.inst 9)]) [u8 7] .unspecified,
+  stuckOn "path.type" (pathFn #[store 8 5 (.bool true), load 9 tU8 5, ret 10 (.inst 9)]) [u8 7],
   -- Neither class counts a constant as a use, and the local is no block.
   blocks "reg.agg.elsewhere" (localFn #[⟨4, tPP, .alloc⟩, store 5 4 (.agg tP #[cU8 7, .int tU32 9]), ret 6 (.inst 3)])
     [u8 7] (u8 7) 0,
@@ -1118,11 +1147,13 @@ def retLoad (id : InstId) (p : InstId) : Inst := ⟨id, tNoret, .retLoad (.inst 
 def u0 : Value := .int false 0 0
 
 /-- `return .{ .x = 7, .y = 9 }` as Sema emits it: the fields stored through field pointers of the
-return pointer (so it is a block), then `ret_load`. `both`: `y` is stored too. -/
-def retFields (both : Bool) : Func :=
-  fn #[] (#[⟨0, tPP, .alloc⟩, ⟨1, tPU8, .fieldPtr (.inst 0) 0⟩, store 2 1 (cU8 7),
-    ⟨3, tPU32, .fieldPtr (.inst 0) 1⟩] ++ (if both then #[store 4 3 (.int tU32 9)] else #[]) ++
-    #[retLoad 5 0])
+return pointer, then `ret_load`. `both`: `y` is stored too. `block`: the return pointer is cast, so it is
+a block and no register local. -/
+def retFields (both : Bool) (block : Bool := true) : Func :=
+  let s : InstId := if block then 6 else 0
+  fn #[] (#[⟨0, tPP, .alloc⟩] ++ (if block then #[⟨6, tPP, .bitcast false (.inst 0)⟩] else #[]) ++
+    #[⟨1, tPU8, .fieldPtr (.inst s) 0⟩, store 2 1 (cU8 7), ⟨3, tPU32, .fieldPtr (.inst s) 1⟩] ++
+    (if both then #[store 4 3 (.int tU32 9)] else #[]) ++ #[retLoad 5 s])
 
 def retLoadChecks : List Check := [
   -- A return pointer that only `store` and `ret_load` use is a register local.
@@ -1138,6 +1169,8 @@ def retLoadChecks : List Check := [
   bad "ret.load.block.undefined" (blockLocal #[retLoad 3 2]) [u8 7] .unspecified,
   good "ret.load.fields" (retFields true) [] (pair 7 9),
   bad "ret.load.fields.undefined" (retFields false) [] .unspecified,
+  good "ret.load.path" (retFields true (block := false)) [] (pair 7 9),
+  bad "ret.load.path.undefined" (retFields false (block := false)) [] .unspecified,
   -- The loaded type is the pointee of the operand's type: the low byte of a `u32` through a `*u8`.
   good "ret.load.pointee" (fn #[tU32] #[⟨1, tPU32, .alloc⟩, ⟨2, tPU8, .bitcast false (.inst 1)⟩,
     store 3 1 (.inst 0), retLoad 4 2]) [u32 16909060] (u8 4),
