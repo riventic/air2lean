@@ -432,7 +432,7 @@ theorem tail_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) 
     have rel (step : Nat) (trace : Array Nat) :
         StateRel P ⟨m₁, kids₁, mem, step, trace⟩ ⟨m₂, kids₂, mem, step, trace⟩ :=
       ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
-    simp only [State.choose]
+    simp only [State.choose, Nat.add_one_ne_zero, ↓reduceIte]
     split
     · exact .inr rfl
     generalize ready[(_ : Nat)]! = t

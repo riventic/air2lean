@@ -329,7 +329,7 @@ theorem next_ok {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
       rw [ht] at hc; obtain ⟨tr, hc⟩ := hc; rw [hc]; simp [Sched.outOf]
     | .ok (ts, some v, s₂) =>
       rw [ht] at hc; rw [hc]
-      obtain ⟨-, -, -, -, -, ⟨hov, -⟩ | ⟨b, d, -, -, hq⟩⟩ := turn_ok env henv dispatch f o hdisp
+      obtain ⟨_, _, _, _, _, ⟨hov, _⟩ | ⟨b, d, _, _, hq⟩⟩ := turn_ok env henv dispatch f o hdisp
         hS₁.inv hS₁.size hok hlt hgo hS₁.done ht
       · cases hov
       · simp [(hQM _ _ _ _ hq).mainEnds]
