@@ -263,18 +263,35 @@ exporter writes:
 | `save_err_return_trace_index` | `index` (the `StackTrace` field) and `ptr_ty` (a pointer to that field at its natural alignment): a load of the field through the current trace |
 | `ret_addr` | `@returnAddress()`; no operands |
 
-An older exporter wrote these tags as `"unsupported": true`. The
-translator (`Air2Lean/Air/Canon.lean`, `errTraces`) makes the trace data flow: the hidden
-parameter is the function's last parameter, `set_err_return_trace` (admitted only in the top-level
-body) replaces the current trace for the instructions after it, a call passes the current trace as
-its last argument, `err_return_trace` is the current trace, and `save_err_return_trace_index`
-becomes `optional_payload`, `struct_field_ptr` and `load`. The trace is ordinary model memory (the
-`StackTrace` and its address buffer that Sema allocates), so `@errorReturnTrace().?.index` is
-modelled exactly. `ret_addr` is a machine address outside the memory model: it is the next word of
-the oracle `Mem.arbitrary` (`Zig.returnAddress`, [allocator-model.md](allocator-model.md)), so a
-theorem over every initial memory covers every address, and the model never claims a value for it.
-Under `--allocator-model std` it is admitted only as the value of a `store` (as in
-`std.builtin.returnError`), where it writes undefined bytes. A call with the trace to a std function
+An older exporter wrote these tags as `"unsupported": true`.
+
+**Meaning.** A backend holds the current trace in one register, which a function defines once and
+only reads after that. The translator (`Raw.errTraces`, `Air2Lean/Air/Canon.lean`) writes that in
+ordinary AIR, instruction by instruction, with a constant local `const trace = v;` for the register
+(`alloc`, one `store`, a `bitcast` to a const pointer, as Sema writes a read-only copy):
+
+| Exported | Ordinary AIR |
+|---|---|
+| file `err_trace: T` | a last parameter of the type `T`; `v` is its value unless the function sets a trace |
+| `set_err_return_trace p` | here the local is made, and `v` is `p` |
+| `err_return_trace` | `load` of the local, with `wrap_optional` where `v` is a `*StackTrace` |
+| `save_err_return_trace_index` | `load` of the local, `optional_payload` where `v` is a `?*StackTrace`, `struct_field_ptr`, `load` |
+| call `err_trace: T` | the trace, read as for `err_return_trace`, is the last argument |
+
+This table is decoding (`Raw.decodeRaw`): it is what the operations mean, and part of
+[SEM-06](premises.md#sem-06). It follows no data flow. That the reads of the local are the value `v`
+is the work of `forwardReadOnlyCopies`, which has a theorem
+([air-semantics.md](air-semantics.md#forwarding-read-only-copies)). Rejected: a
+`set_err_return_trace` in a nested body, a second one, or one after a use of the trace (Sema writes
+at most one, before every use: `Sema.setupErrorReturnTrace`), and a function that passes a trace it
+neither receives nor sets.
+
+The trace is ordinary model memory (the `StackTrace` and its address buffer that Sema allocates), so
+`@errorReturnTrace().?.index` is modelled exactly. `ret_addr` is a machine address outside the memory
+model: it is the next word of the oracle `Mem.arbitrary` (`Zig.returnAddress`,
+[allocator-model.md](allocator-model.md)), so a theorem over every initial memory covers every
+address, and the model never claims a value for it. `--allocator-model std` rejects it, and so
+every program that contains `std.builtin.returnError`. A call with the trace to a std function
 that the translator models instead of translating (`Thread`) is rejected. Evidence: `tests/roadmap/error-tracing`.
 
 ## Ref

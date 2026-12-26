@@ -2924,7 +2924,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .line n => pure n
   | .retAddr =>
-    -- Only `Raw.admitRetAddr` (translated mode) produces it; std mode keeps the marker.
+    -- Std mode reads no oracle; an export with error return tracing has the tag unmarked there too.
     unless cx.allocatorModel == .translated do
       cx.fail line "@returnAddress is admitted only under --allocator-model translated"
     unless cx.types[ty]? == some (.int false (8 * ptrBytesOf cx.layouts)) do

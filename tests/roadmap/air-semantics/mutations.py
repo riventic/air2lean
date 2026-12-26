@@ -1406,13 +1406,25 @@ CANON = {
         '  let rank (p : Nat) : Nat := (ranks.idxOf? p).getD slots.size\n  let body := rewriteBody', 'argRanks.slot'),
     # Decoding (`decodeRaw`) does not rank: a fired `argRanks` would no longer decode alike, and
     # every unranked snapshot would read source indices as slots.
-    'decode-without-ranks': one('RawFunc := return versionTags (← argRanks f)',
-                                'RawFunc := return versionTags f', 'decode.ranks'),
+    'decode-without-ranks': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                'RawFunc := return versionTags (← errTraces f)', 'decode.ranks'),
+    # Decoding does not resolve the error return trace: a fired `errTraces` would stay trusted.
+    'decode-without-traces': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                 'RawFunc := return versionTags (← argRanks f)', 'decode.traces'),
     # The canonical function's check accepts what decoding would rank again.
-    'decodes-as-itself-any': one('  | .ok g => g.body == f.body\n', '  | .ok _ => true\n', 'decode.self.unranked'),
+    'decodes-as-itself-any': one('  | .ok g => g.body == f.body && g.errTrace == f.errTrace && g.params == f.params &&\n'
+                                 '      g.types.size == f.types.size\n',
+                                 '  | .ok _ => true\n', 'decode.self.unranked decode.self.traced'),
     # errTraces: a call whose callee takes the error return trace does not pass it.
-    'err-traces-call-without-trace': one('          i := { i with args := i.args.push v, errTrace := none }',
-                                         '          i := { i with args := i.args, errTrace := none }', 'errTraces.call'),
+    'err-traces-call-without-trace': one('.push { i with args := i.args.push (.inst v), errTrace := none }',
+                                         '.push { i with args := i.args, errTrace := none }',
+                                         'errTraces.call errTraces.set'),
+    # errTraces: a function that sets its own trace goes on with the one it received.
+    'err-traces-set-ignored': one('        pure (some (Val.inst p, t))', '        pure (some (Val.inst hidden, t))',
+                                  'errTraces.set'),
+    # errTraces: a trace that is set after a use of it: the use would read the local before its store.
+    'err-traces-set-after-use': one('      if (all.takeWhile (·.id != s.id)).any reads || (all.filter isSet).size != 1 then',
+                                    '      if (all.filter isSet).size != 1 then', 'errTraces.set.late'),
     # dropDeadAllocPlaceholders: a placeholder that is read is dropped.
     'alloc-placeholder-read-dropped': one('  if read then return f\n', '  if false then return f\n',
                                           'dropDeadAllocPlaceholders.read'),

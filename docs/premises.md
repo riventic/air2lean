@@ -1283,7 +1283,11 @@ declaration that takes hypotheses from section variables is refused.
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
   `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the
   order of the `alloc`s in the body (nested bodies included; `Sem.slotsOf`), and frees them at its
-  `ret`, as native code reserves a frame in one step. An AIR certificate (`Proofs/<Ex>/AirCert.lean`)
+  `ret`, as native code reserves a frame in one step. In a build with error return tracing, the
+  decoded function has the hidden trace parameter as its last parameter, and the current trace, which
+  a backend keeps in a register, as a constant local that `err_return_trace`,
+  `save_err_return_trace_index` and a call that passes the trace read (`Raw.errTraces`, by the table of
+  [air-json.md](air-json.md#error-return-trace)). An AIR certificate (`Proofs/<Ex>/AirCert.lean`)
   relates the generated definition to this meaning, so `Check.lean` and `Emit.lean` are not
   trusted for a certified function; it does not relate the meaning to Zig, the exporter or
   canonicalization (TRU-02). The plan to shrink this premise (raw-AIR certificates, executable

@@ -6,7 +6,7 @@
 0.15.2 and 0.17.1 check a large error union returned through the result pointer with
 `is_non_err_ptr`, which no `-fno-error-tracing` export of those versions contains. The exporter
 format and the translation are in `docs/air-json.md` §Error return trace: the hidden trace
-parameter becomes a last parameter and the current trace data flow; the trace's `StackTrace` and
+parameter becomes a last parameter and the current trace a constant local; the trace's `StackTrace` and
 address buffer are ordinary model memory, so the recorded index is exact, and a return address is
 the next word of the oracle `Mem.arbitrary`.
 
@@ -14,7 +14,7 @@ the next word of the oracle `Mem.arbitrary`.
 |---|---|
 | `air/<version>` | exports of the five roots and `returnError` by patched 0.17.1, 0.16.0, 0.15.2 and 0.14.1 compilers (`exports.json`, pinned by `exports.lock.json`) |
 | `Runner.lean`, `expected.txt` | the native `main`'s calls on the generated code, and their output |
-| `test_cli.py` | the exports translate; an unresolved `StackTrace`, a trace without one, a nested `set_err_return_trace` and, under `--allocator-model std`, a `@returnAddress()` read as a number are rejected |
+| `test_cli.py` | the exports translate; an unresolved `StackTrace`, a trace without one, a `set_err_return_trace` that is nested, repeated or after a use of the trace, and, under `--allocator-model std`, `@returnAddress()` are rejected |
 
 ```sh
 lake build ZigLean air2lean
