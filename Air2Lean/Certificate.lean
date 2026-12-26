@@ -2,6 +2,7 @@ import Air2Lean.Air.Op
 import Air2Lean.Emit
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
+import Air2Lean.SemGlobals
 import Air2Lean.Reify
 
 /-!
