@@ -57,10 +57,12 @@ def gs : List (Array Byte × Nat × BlockKind) := [(vtBytes, 8, .constGlobal)]
 
 /-! ## The environment -/
 
-/-- A slot's function in `io`'s vtable. -/
-theorem slot (σ : Placement) (S : IoVtable) (hS : S.vt = ⟨some 0, 0⟩) (o : Nat) (f : Ptr)
+variable (σ : Placement) (e : List (Array Byte × Nat × BlockKind))
+
+/-- A slot's function in `io`'s vtable. The program may have the globals `e` after it, also below. -/
+theorem slot (S : IoVtable) (hS : S.vt = ⟨some 0, 0⟩) (o : Nat) (f : Ptr)
     (ho : o % 8 = 0) (hs : o + 8 ≤ vtBytes.size)
-    (hf : vtBytes.extract o (o + 8) = Enc.encode f) : (Mem.ofGlobals σ gs).Knows (S.Slot o f) :=
+    (hf : vtBytes.extract o (o + 8) = Enc.encode f) : (Mem.ofGlobals σ (gs ++ e)).Knows (S.Slot o f) :=
   IoVtable.slot_of_global (j := 0) (v := 0) rfl (by decide) (by decide) hS (by simpa using ho)
     (by simpa using hs)
     (by simpa using (congrArg Enc.decode hf).trans (LawfulEnc.decode_encode _))
@@ -71,14 +73,14 @@ variable [Ext] (h₁ : Ext.call1 = handCall)
 include h₁
 
 /-- The start memory has the two futex slots of a wait without a timeout. -/
-theorem hand_env (σ : Placement) :
-    (Mem.ofGlobals σ gs).Knows ((IoFutexImpl.hand : IoFutexImpl Tgt).Env slots io) := by
+theorem hand_env :
+    (Mem.ofGlobals σ (gs ++ e)).Knows ((IoFutexImpl.hand : IoFutexImpl Tgt).Env slots io) := by
   have hF : IoFutexImpl.hand.Slots (slots io) fw fk :=
     { wait := fun _ _ _ _ _ => by simp only [slots, h₁]; rfl
       wake := fun _ _ _ _ _ => by simp only [slots, h₁]; rfl }
   exact hF.env .emp (.sep ((slots io).slot_persistent _ _)
-    (slot σ (slots io).toIoVtable rfl 104 fw (by decide) (by decide +kernel) (by decide +kernel))
-    (slot σ (slots io).toIoVtable rfl 112 fk (by decide) (by decide +kernel) (by decide +kernel)))
+    (slot σ e (slots io).toIoVtable rfl 104 fw (by decide) (by decide +kernel) (by decide +kernel))
+    (slot σ e (slots io).toIoVtable rfl 112 fk (by decide) (by decide +kernel) (by decide +kernel)))
 
 /-- The waits of `waitCall` are waits with every timeout next to a lock, for the hand model's words. -/
 def handTimed : (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout TEnds where
@@ -91,12 +93,12 @@ def handTimed : (IoFutexImpl.hand : IoFutexImpl Tgt).TimedWord Io_Timeout TEnds 
     all_goals simpa [TEnds] using IoFutexImpl.osWaitTimed_waitAt IoFutexImpl.hand
 
 /-- **The start memory has the futex slots that the timed client's results ask for**. -/
-theorem timed_env (h₀ : Ext.call0 = waitCall) (σ : Placement) :
-    (Mem.ofGlobals σ gs).Knows (timedEnv IoFutexImpl.hand handTimed io) :=
+theorem timed_env (h₀ : Ext.call0 = waitCall) :
+    (Mem.ofGlobals σ (gs ++ e)).Knows (timedEnv IoFutexImpl.hand handTimed io) :=
   have hc : IoFutexImpl.TimedSlot handTimed (tslot io) fc :=
     { wait := fun _ _ to _ _ _ => by simp only [tslot, h₀]; cases to <;> rfl }
-  .sep (IoFutexImpl.env_persistent _ slots io) (hand_env h₁ σ) (hc.env .emp
-    (slot σ (tslot io).toIoVtable rfl 96 fc (by decide) (by decide +kernel) (by decide +kernel)))
+  .sep (IoFutexImpl.env_persistent _ slots io) (hand_env σ e h₁) (hc.env .emp
+    (slot σ e (tslot io).toIoVtable rfl 96 fc (by decide) (by decide +kernel) (by decide +kernel)))
 
 end
 
@@ -105,7 +107,7 @@ theorem hand_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} {
     {o : Nat → Nat} {e : Error} (he : e ≠ .stackOverflow) : letI := handExt
     (Sched.run env dispatch fuel o (twice io) (Mem.ofGlobals σ gs)).run ≠ some (.error e) :=
   letI := handExt
-  twice_safe env henv (by decide +kernel) (hand_env rfl σ) he
+  twice_safe env henv (by decide +kernel) (hand_env σ [] rfl) he
 
 /-! ## The runs -/
 

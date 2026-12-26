@@ -116,19 +116,19 @@ end Partial
 
 section Total
 
-variable {dn ds : Nat}
-  -- the clock's read returns within `dn` stops, the solver's step within `ds`
-  (hC : ∀ c, FnSpec (stepPre C (io.userdata, .awake) c) (stepPost C c)
-    fun a => (nowTbl.callOr nowEnv f a).deadline dn)
-  (hM : ∀ x, FnSpec (stepPre M sv.ctx x) (stepPost M x)
-    fun a => (stepTbl.callOr stepEnv sv.step a).deadline ds)
-
-include hv hC hM
+/-! `dn` stops pay for a read of the clock, `ds` for a step of the solver. The premises are in each theorem's
+own header: with `f` a section variable the walk cannot replace `f` by the loaded pointer (engine ledger,
+`p09-aux-decl-bound`). -/
 
 set_option maxHeartbeats 4000000 in
 /-- **`solveUntil` returns**, with `solveUntil_spec`'s post: within `dn + ds` stops for each of its at most
 `cap` rounds and the loop's last test. -/
-theorem solveUntil_total (dl : Io_Timestamp) (cap : BitVec 32) (c : κ) (x : σ) :
+theorem solveUntil_total (io : Io) (f : Ptr) (hv : 0 ≤ io.vtable.off) (sv : Solver) {dn ds : Nat}
+    (hC : ∀ c, FnSpec (stepPre C (io.userdata, .awake) c) (stepPost C c)
+      fun a => (nowTbl.callOr nowEnv f a).deadline dn)
+    (hM : ∀ x, FnSpec (stepPre M sv.ctx x) (stepPost M x)
+      fun a => (stepTbl.callOr stepEnv sv.step a).deadline ds)
+    (dl : Io_Timestamp) (cap : BitVec 32) (c : κ) (x : σ) :
     CTriple (vtR (io.vtable.add 704) [f] ⋆ C.own c ⋆ M.own x ⋆ plain)
       ((solveUntil io sv dl cap).deadline ((dn + ds) * (cap.toNat + 1)))
       (fun r => FAssn.ex fun c' : κ => FAssn.ex fun x' : σ =>
@@ -142,7 +142,12 @@ theorem solveUntil_total (dl : Io_Timestamp) (cap : BitVec 32) (c : κ) (x : σ)
 
 set_option maxHeartbeats 4000000 in
 /-- **`solveWithin` returns**, with `solveWithin_spec`'s post: one read more than `solveUntil`. -/
-theorem solveWithin_total (budget : Io_Duration)
+theorem solveWithin_total (io : Io) (f : Ptr) (hv : 0 ≤ io.vtable.off) (sv : Solver) {dn ds : Nat}
+    (hC : ∀ c, FnSpec (stepPre C (io.userdata, .awake) c) (stepPost C c)
+      fun a => (nowTbl.callOr nowEnv f a).deadline dn)
+    (hM : ∀ x, FnSpec (stepPre M sv.ctx x) (stepPost M x)
+      fun a => (stepTbl.callOr stepEnv sv.step a).deadline ds)
+    (budget : Io_Duration)
     (hB : ∀ c t c', C.Step c t c' → IoTimeout.Fits (nanos t + budget.nanoseconds.toInt))
     (cap : BitVec 32) (c : κ) (x : σ) :
     CTriple (vtR (io.vtable.add 704) [f] ⋆ C.own c ⋆ M.own x ⋆ plain)

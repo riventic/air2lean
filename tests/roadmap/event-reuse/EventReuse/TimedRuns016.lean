@@ -25,7 +25,7 @@ theorem timed_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} 
     {o : Nat → Nat} (to : Io_Timeout) {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (twiceTimed io to) (Mem.ofGlobals σ gs)).run ≠ some (.error e) :=
   twiceTimed_safe (V := ⟨fun _ => True, fun _ _ => True⟩) (R := emp) env henv (by decide +kernel)
-    (timed_env rfl rfl σ)
+    (timed_env σ [] rfl rfl)
     (Mem.Has.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1))
     (fun _ _ _ _ _ _ _ => trivial) trivial he
 

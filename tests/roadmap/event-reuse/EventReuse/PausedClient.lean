@@ -1,4 +1,5 @@
 import EventReuse.Paused
+import EventReuse.TimedClient
 
 /-!
 # A client whose budgeted solver works in the pauses of its wait (C04, C14)
@@ -19,7 +20,7 @@ round's wait.
 
 namespace EventReuse.PausedClient
 
-open Zig Zig.Conc Zig.FAssn Zig.Budget Zig.EventRounds Zig.EventRounds.TwiceCode
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn Zig.Budget Zig.EventRounds Zig.EventRounds.TwiceCode
 open EventReuse.Spec EventReuse.Client EventReuse.Paused
 open Zig.Handoff (timed timed_plain)
 
@@ -84,8 +85,56 @@ theorem within_main {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : tim
     ((twiceCode F).P io).WP 0 (solvePausedWithin io sv EV.ptr budget cap) (fun _ G' m' d' =>
       d' ≤ d ∧ m'.current = 0 ∧ ∃ rM', timed (held C M io f) rM' ∧
         ((twiceCode F).P io).inv (upd G' 0 (gO rM' { ph := q₀ })) m') G m d := by
-  sorry
+  have hm₀ : q₀.isMain = true := by rcases hq with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
+  obtain ⟨rR, rF, hdis, rfl, ⟨c, x, hR⟩, hpl⟩ := hK
+  refine WP.mono ?_ (solvePausedWithin_wp (E := EV) hv hnow hV hstep hFt fitsE rfl
+    (g := gO (rsum rR rF) { ph := q₀ }) rfl rfl (fun _ => hm₀) henv (fun _ _ _ hi => ewait_ok hi) hrdy hB
+    ⟨rR, rF, hdis, rfl, hR, hpl⟩ hc hi)
+  rintro _ G' m' d' ⟨hd, hc', _, _, c', x', r', -, -, ⟨rR', rF', hdis', he, hR', hpl'⟩, hi'⟩
+  exact ⟨hd, hc', r', ⟨rR', rF', hdis', he, ⟨c', x', hR'⟩, hpl'⟩, hi'⟩
+
+/-- **The obligation of a round's wait**: the solver, then the event's own wait. -/
+theorem wait_ok {σ' : Type} {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed (held C M io f) rM)
+    {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ')
+    (hi : ((twiceCode F).P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    ((twiceCode F).P io).WP 0 (((pausedCode F sv budget cap).wait sPtr io).run s) (fun r G' m' _ =>
+      r = ((), s) ∧ m'.current = 0 ∧ ∃ rM', timed (held C M io f) rM' ∧
+        ((twiceCode F).P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d := by
+  unfold pausedCode
+  fsym [WP.liftMem_pure (projI (taskOf := (twiceCode F).taskOf io) _ _) rfl,
+    within_main hFt hv hnow hV hstep hB henv hrdy hq,
+    wp_ewait (taskOf := (twiceCode F).taskOf io) (ioEvent F) io (fun _ _ hi => (henv _ _ hi).left) rfl hq,
+    timed_plain]
 
 end Walk
+
+/-! ## The results, for every `Io`, clock and solver -/
+
+section Results
+
+variable (env : Env) (henv : env.spawn = .available) {σ₀ : Placement} {fuel : Nat}
+  {o : Nat → Nat} {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
+  (hE : (Mem.ofGlobals σ₀ gs).Knows (timedEnv F hFt io))
+  (hK : (Mem.ofGlobals σ₀ gs).Has (held C M io f))
+  (hrdy : letI := timedSite F hFt io gs; ReadyPaused C V io F)
+
+include hv hnow hV hstep hB henv hfit hE hK hrdy
+
+/-- **`twicePaused` gives 36 under every schedule**, whatever the solver and the clock do. -/
+theorem twicePaused_spec {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o (twicePaused io sv budget cap) (Mem.ofGlobals σ₀ gs)).run =
+      some (.ok (v, m))) : v = .ok 36 :=
+  (pausedCode F sv budget cap).run_spec io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
+    (letI := timedSite F hFt io gs; wait_ok hFt hv hnow hV hstep hB gives hrdy) env henv h
+
+/-- **No run of `twicePaused` gives an error**: no data race, no deadlock, no failed assertion, no
+overflow. -/
+theorem twicePaused_safe {e : Error} (he : e ≠ .stackOverflow) :
+    (Sched.run env dispatch fuel o (twicePaused io sv budget cap) (Mem.ofGlobals σ₀ gs)).run ≠
+      some (.error e) :=
+  (pausedCode F sv budget cap).run_safe io hfit (fun _ h => h.left) (fun _ h => h.left) hE hK
+    (letI := timedSite F hFt io gs; wait_ok hFt hv hnow hV hstep hB gives hrdy) env henv he
+
+end Results
 
 end EventReuse.PausedClient

@@ -92,6 +92,16 @@ theorem step_ct (c : κ) (x : σ) : CTriple (owned C M io f c x) (extCall (Ext.c
   unfold owned
   fsym [fun x => (hstep x).call sv.ctx, stepPre, stepPost]
 
+omit [Ext] in
+/-- std's `addDuration`, in range. -/
+theorem add_ct (A : FAssn) {s : Io_Timestamp} {b : Io_Duration}
+    (h : IoTimeout.Fits (nanos s + b.nanoseconds.toInt)) :
+    CTriple (Tgt := Tgt) A (ConcM.liftMem (StateT.lift (Io_Timestamp_addDuration s b)))
+      (fun r => FAssn.ex fun _ : Unit => ⟪nanos r = nanos s + b.nanoseconds.toInt⟫ ⋆ A) := by
+  have ho := h.add
+  fsym [ho.1, ho.2]
+
+omit [Ext] in
 /-- The deadline as the wait takes it. -/
 theorem withClock_eq (t : Io_Timestamp) (k : Io_Clock) : Io_Timestamp_withClock t k = pure ⟨t, k⟩ := rfl
 
@@ -219,6 +229,25 @@ theorem solvePaused_wp {cap : BitVec 32} {G : ThreadId → γ} {m : Mem} {d : Na
   fsym [WP.loop _ _ (LoopInv C M io f P L t g dl cap c x d) (fun _ => 0)
     (LoopPost C M io f P L t g dl cap c x d)
     (round_wp hv hnow hV hstep hFt hE hcost hgx hgo hwx henv hone hrdy hdl)]
+
+omit hdl in
+set_option maxHeartbeats 8000000 in
+/-- **`solvePausedWithin`**, in every client: `solvePaused` with the deadline `budget` after a first read
+`now`, which leaves the clock in the state `c₁`. `hB`: that sum, and the time left until it, are in a
+timestamp's range at every value of the clock. -/
+theorem solvePausedWithin_wp {budget : Io_Duration}
+    (hB : (IoTimeout.duration Io_Clock.awake budget.nanoseconds.toInt).OkLeft (clocks V))
+    {cap : BitVec 32} {G : ThreadId → γ} {m : Mem} {d : Nat} {c : κ} {x : σ} {r : Res}
+    (hr : timed (owned C M io f c x) r) (hc : m.current = t)
+    (hi : P.inv (upd G t (L.setPart g r)) m) :
+    P.WP t (solvePausedWithin io sv E.W.ptr budget cap) (fun a G' m' d' => d' ≤ d ∧ m'.current = t ∧
+      ∃ now c₁ c' x' r', C.Step c now c₁ ∧
+        Result C M (nanos now + budget.nanoseconds.toInt) c₁ x cap.toNat a c' x' ∧
+        timed (owned C M io f c' x') r' ∧ P.inv (upd G' t (L.setPart g r')) m') G m d := by
+  unfold solvePausedWithin
+  fsym [wp_part hE hcost (now_ct hv hnow _ _) hgo,
+    fun c c' s hs => wp_part hE hcost (add_ct (owned C M io f c' x) (hB.2 _ (hV c s c' hs)).1) hgo,
+    solvePaused_wp hv hnow hV hstep hFt hE hcost hgx hgo hwx henv hone hrdy]
 
 end Protocol
 

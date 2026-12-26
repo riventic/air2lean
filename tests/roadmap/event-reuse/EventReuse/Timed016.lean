@@ -62,7 +62,7 @@ theorem clock_open {V : IoClocks Io_Clock} {R' K' : FAssn} {v : EventReuse.Io} {
   ⟨vtR (v.vtable.add 704) [f], vtR (v.vtable.add 704) [f] ⋆ R' ⋆ K',
     fun _ ⟨_, _, _, he, _, _, _, _, he', _, h⟩ => by
       subst he he'; exact ((hK _ h).rsum_right _).rsum_right _,
-    emp_sep.2 h, fun _ h => emp_sep.1 h⟩
+    sep_comm (sep_emp.2 h), fun _ h => sep_emp.1 (sep_comm h)⟩
 
 /-! ## The wait with a timeout -/
 
