@@ -5567,6 +5567,26 @@
           "category": "other"
         },
         {
+          "name": "lerp-add-as-sub",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "toi32-unchecked",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "udotwrap-mul-as-add",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "pick-lanes-swapped",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
           "name": "clampadd-add-as-sub",
           "path": "tests/roadmap/air-semantics/test_lean.py",
           "category": "other"
