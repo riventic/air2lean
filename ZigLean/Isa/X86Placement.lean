@@ -25,6 +25,8 @@ def Instr.effect : Instr → State Reg → List (Write Reg)
     | .w16 => [⟨.w16, rax, BitVec.ofNat _ (nd.1 / nd.2)⟩, ⟨.w16, rdx, BitVec.ofNat _ (nd.1 % nd.2)⟩]
     | .w32 => [⟨.w32, rax, BitVec.ofNat _ (nd.1 / nd.2)⟩, ⟨.w32, rdx, BitVec.ofNat _ (nd.1 % nd.2)⟩]
     | .w64 => [⟨.w64, rax, BitVec.ofNat _ (nd.1 / nd.2)⟩, ⟨.w64, rdx, BitVec.ofNat _ (nd.1 % nd.2)⟩]
+    -- No such instruction (`Instr.encodable`).
+    | .w128 => [⟨.w128, rax, BitVec.ofNat _ (nd.1 / nd.2)⟩, ⟨.w128, rdx, BitVec.ofNat _ (nd.1 % nd.2)⟩]
 
 theorem Instr.step_eq_effect (i : Instr) (s : State Reg) :
     i.step s = (i.effect s).foldl State.write s := by
@@ -167,6 +169,7 @@ theorem Instr.mem_locs {i : Instr} {l : Loc Reg} (h : l ∈ i.locs) :
     · exact .inl ⟨.w16, by simp [Instr.reads]⟩
     · exact .inl ⟨.w32, by simp [Instr.reads]⟩
     · exact .inl ⟨.w64, by simp [Instr.reads]⟩
+    · exact .inl ⟨.w128, by simp [Instr.reads]⟩
 
 instance : PlacedInstrSet Instr Reg where
   effect := Instr.effect

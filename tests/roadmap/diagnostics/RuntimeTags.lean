@@ -72,13 +72,13 @@ def main : IO Unit := do
   rejectedWith (file #[instruction "unknown_plain" true false]) "unknown AIR tag 'unknown_plain'"
   rejectedWith (file #[instruction "unknown_plain"]) "unsupported by the exporter"
   rejectedWith (file #[instruction "add" true false]) "needs 2 args"
-  rejectedWith (file #[instruction "add_optimized"]) "optimized float mode"
+  rejectedWith (file #[instruction "add_optimized"]) "export the function again"
   -- L14: exporter-marked and fast-math tags carry their reviewed reason and guidance in
   -- both the normalizer error and the structured exporter-marker diagnostic.
   let marked := #[
-    ("add_optimized", "remove @setFloatMode(.optimized)", "0.16.0"),
-    ("reduce_optimized", "remove @setFloatMode(.optimized)", "0.16.0"),
-    ("int_from_float_optimized_safe", "remove @setFloatMode(.optimized)", "0.16.0"),
+    ("add_optimized", "export the function again", "0.16.0"),
+    ("reduce_optimized", "export the function again", "0.16.0"),
+    ("int_from_float_optimized_safe", "export the function again", "0.16.0"),
     ("assembly", "Zig 0.15.2 or 0.16.0", "0.14.1"),
     ("breakpoint", "remove @breakpoint", "0.16.0"),
     ("frame_addr", "explicit argument", "0.16.0"),

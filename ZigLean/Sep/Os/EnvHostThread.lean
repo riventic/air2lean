@@ -187,8 +187,8 @@ theorem of_run {f c : MemM α} (hf : ∀ m : Mem, m.host = H → f.run m = c.run
 theorem host_rest {P : FAssn} (hw : Within (hostOwn H) P) :
     ∃ R : FAssn, (∀ r, P r → (hostOwn H ⋆ R) r) ∧ (∀ q n, OwnsPtr P q n → OwnsPtr R q n) ∧
       ∀ q n, ReadsPtr P q n → ReadsPtr R q n := by
-  refine ⟨fun r => P ⟨r.heap, r.know, (Ghost.envAt .host H).add r.gh⟩, fun r hp => ?_,
-    fun q n ho b hb r hp => ho b hb ⟨r.heap, r.know, (Ghost.envAt .host H).add r.gh⟩ hp,
+  refine ⟨fun r => P ⟨r.heap, r.know, (Ghost.envAt .host (.own H)).add r.gh⟩, fun r hp => ?_,
+    fun q n ho b hb r hp => ho b hb ⟨r.heap, r.know, (Ghost.envAt .host (.own H)).add r.gh⟩ hp,
     fun q n ho b hb r hp x h1 h2 => ?_⟩
   · obtain ⟨F, hr⟩ := hw r hp
     obtain ⟨r₂, -, rfl⟩ := envOwn_sep_elim hr
@@ -309,21 +309,21 @@ variable {own : ThreadId → Res} {rO : Res} {m : Mem} {t : ThreadId} {k : EnvKe
 and not the rest holds a fragment of `k`, the memory with `k` set to `v` keeps the parts, and
 thread `t` holds `envOwn k v` too. -/
 theorem addEnv (ho : FOwned own rO m) (ht : t < m.threads.size) (v : k.Val)
-    (h0 : ∀ u w, (own u).gh.env ⟨k, w⟩ = 0) (hO : ∀ w, rO.gh.env ⟨k, w⟩ = 0) :
-    FOwned (upd own t ⟨(own t).heap, (own t).know, (Ghost.envAt k v).add (own t).gh⟩) rO
+    (h0 : ∀ u p, (own u).gh.env ⟨k, p⟩ = 0) (hO : ∀ p, rO.gh.env ⟨k, p⟩ = 0) :
+    FOwned (upd own t ⟨(own t).heap, (own t).know, (Ghost.envAt k (.own v)).add (own t).gh⟩) rO
       (m.putEnv k v) := by
   have hth : (m.putEnv k v).threads = m.threads := by cases k <;> rfl
   refine ⟨?_, fun u hu => ?_, fun u hu => ?_, ?_, ?_, fun u w => ?_, ho.noCur.2⟩
   · obtain ⟨rT, hs, hh⟩ := ho.holds
     obtain ⟨rR, hR, hd, rfl⟩ := parts_pick ht hs
     rw [hth]
-    refine ⟨_, parts_put (r := ⟨(own t).heap, (own t).know, (Ghost.envAt k v).add (own t).gh⟩)
+    refine ⟨_, parts_put (r := ⟨(own t).heap, (own t).know, (Ghost.envAt k (.own v)).add (own t).gh⟩)
       ht hR hd, ?_⟩
     have h := (hh.addEnv k fun w => by
       rw [Ghost.add_env, sepN_noEnv (fun j r h => by rw [h]; exact h0 j w) hs, hO w]).putEnv v
     rwa [← Ghost.add_assoc] at h
   · have hown : m.OwnsRes u (upd own t
-        ⟨(own t).heap, (own t).know, (Ghost.envAt k v).add (own t).gh⟩ u) := by
+        ⟨(own t).heap, (own t).know, (Ghost.envAt k (.own v)).add (own t).gh⟩ u) := by
       by_cases e : u = t
       · subst e; rw [upd_self, Ghost.add_comm]
         exact (Mem.OwnsRes.addGh_iff).mpr (ho.owns u (hth ▸ hu))
@@ -343,21 +343,26 @@ theorem env (ho : FOwned own rO m) (ht : t < m.threads.size) {v : k.Val} {R : FA
   obtain ⟨_, -, -, hh⟩ := ho.part ht
   exact hh.env h
 
+/-- **`main` alone takes an environment component** at the start: with the part `r` that holds no fragment
+of `k`, it has `envOwn k v` too. -/
+theorem addEnv_main {r : Res} {P : FAssn} (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
+    (hth : 0 < m.threads.size) (hp : P r) (h0 : ∀ p, r.gh.env ⟨k, p⟩ = 0) (v : k.Val) :
+    ∃ r', FOwned (upd (fun _ => rnil) 0 r') rnil (m.putEnv k v) ∧ (envOwn k v ⋆ P) r' := by
+  have h := ho.addEnv (k := k) hth v (fun u p => by
+    by_cases e : u = 0
+    · subst e; rw [upd_self]; exact h0 p
+    · rw [upd_ne _ _ e]; rfl) fun _ => rfl
+  rw [Proto.upd_upd, upd_self] at h
+  exact ⟨_, h, envOwn_sep_intro hp⟩
+
 /-- **The start of `main` of a program with no globals in an environment** (`start0_facts`): the
 component `k` starts as `v`, and `main` holds it with the plain mode. -/
 theorem start0_env {σ : Placement} (v : k.Val) (hm : m = (Mem.ofGlobals σ []).putEnv k v) :
     ∃ r, FOwned (upd (fun _ => rnil) 0 r) rnil { m with current := 0 } ∧ (envOwn k v ⋆ plain) r ∧
       m.threads = #[{ spawner := 0, joined := true }] := by
   subst hm
-  have ho := (start0_plain σ).addEnv (k := k) Nat.one_pos v (fun u w => by
-    by_cases e : u = 0
-    · subst e; rw [plainOwn_zero]; rfl
-    · rw [plainOwn_ne e]; rfl) fun _ => rfl
-  refine ⟨_, ?_, envOwn_sep_intro (r := plainOwn 0) (by rw [plainOwn_zero]; exact plain_intro), ?_⟩
-  · unfold plainOwn at ho ⊢
-    rw [Proto.upd_upd] at ho
-    cases k <;> exact ho
-  · cases k <;> rfl
+  obtain ⟨r, ho, hp⟩ := addEnv_main (k := k) (start0_plain σ) Nat.one_pos plain_intro (fun _ => rfl) v
+  exact ⟨r, by cases k <;> exact ho, hp, by cases k <;> rfl⟩
 
 end FOwned
 

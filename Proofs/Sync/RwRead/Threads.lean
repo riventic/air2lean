@@ -29,7 +29,7 @@ namespace Zig
 
 namespace RwRead
 
-open Conc Conc.Proto Zig Zig.FAssn
+open Conc Conc.Proto Zig Zig.FAssn Counted
 
 /-! ## The threads' fact over the changes of place -/
 
@@ -142,7 +142,7 @@ theorem cnt_upd0 (G : ThreadId → Gh) (g : Gh) :
   show ((upd G 0 g 1).2.x).count = ((G 1).2.x).count
   rw [upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]
 
-variable [StructSite] {Tgt : Type} {wOf : Tgt → Option Ptr}
+variable [Site] {Tgt : Type} {wOf : Tgt → Option Ptr}
 
 /-! ## The spawn -/
 
@@ -182,7 +182,8 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res}
     · show (upd (upd G 1 _) 0 _ u).2.x = (G u).2.x
       rw [upd_ne _ _ (Nat.ne_of_gt (Nat.lt_of_lt_of_le (by decide : 0 < 2) hu)),
         upd_ne _ _ (Nat.ne_of_gt hu)]
-  obtain ⟨-, hcur, rP, hpP, hinv⟩ := FRw.Base.spawn (W := W) (E := E) (Sz := 64) (K := .stack)
+  obtain ⟨-, hcur, rP, hpP, hinv⟩ := FRw.Base.spawn (W := W) (E := E) (Sz := Site.so + 48)
+    (K := .stack)
     (P := proto wOf) (G := G) (t := 0) (g₁ := gO rM .run) (g₀ := gO rnil (.wr 0))
     (fun _ _ => Iff.rfl) (fun _ _ => rfl) (by rw [hg]; exact hp) hi
     (by rw [hg]; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩) hf
@@ -202,7 +203,7 @@ theorem inv_move {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res} {x y 
       cnt (fun u => (upd G t (gO rp x) u).2.x))
     (hT : Thr (fun u => (upd G t (gE a b rp y) u).2.x) m.threads) :
     (proto wOf).inv (upd G t (gE a b rp y)) m := by
-  have h := FRw.Base.inv_ghost (W := W) (E := E) (Sz := 64) (K := .stack) (t := t)
+  have h := FRw.Base.inv_ghost (W := W) (E := E) (Sz := Site.so + 48) (K := .stack) (t := t)
     (g := gE a b rp y) hi
     (by rw [upd_self] <;> rfl) (by rw [upd_self] <;> rfl) (by rw [upd_self] <;> rfl)
     (by rw [upd_self] <;> rfl) ha rfl hb rfl
@@ -220,7 +221,7 @@ theorem inv_joins {G : ThreadId → Gh} {m : Mem} {rp : Res}
     (hi : (proto wOf).inv (upd G 0 (gO rp .run)) m) (hc : m.current = 0)
     (hr : m.threads[1]? = some { spawner := 0, joined := false }) :
     (proto wOf).inv (upd G 0 (gO rp .joins)) (m.claimed 1 { spawner := 0, joined := false }) := by
-  have h := FRw.Base.inv_claim (W := W) (E := E) (Sz := 64) (K := .stack) (t := 0)
+  have h := FRw.Base.inv_claim (W := W) (E := E) (Sz := Site.so + 48) (K := .stack) (t := 0)
     (g := gO rp .joins) hi hr
     (by rw [upd_self] <;> rfl) (by rw [upd_self] <;> rfl) (by rw [upd_self] <;> rfl)
     (by rw [upd_self] <;> rfl) rfl rfl rfl rfl
@@ -279,7 +280,7 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
   have hr : m.threads[1]? = some { spawner := 0, joined := false } := by
     have hx0 : (upd G 0 (gO rp .run) 0).2.x = .run := by rw [upd_self] <;> rfl
     exact ((thr_of hi).rec (.inl hx0)).2.trans (by rw [hx0]; rfl)
-  refine FRw.Base.wp_join (W := W) (E := E) (Sz := 64) (K := .stack) (P := proto wOf)
+  refine FRw.Base.wp_join (W := W) (E := E) (Sz := Site.so + 48) (K := .stack) (P := proto wOf)
     (g₀ := gO rp .joins) (fun _ _ => Iff.rfl) (fun _ hf => hf.1) (fun _ hf => hf.2.1)
     (fun g hf => ?_) hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide)
     (inv_joins hi hcur hr) (by decide) (by decide) rfl rfl
@@ -304,9 +305,11 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
       rw [hm'] <;> rfl
     -- `main` takes the writer's entire part, with its copy of the plain mode
     obtain ⟨rp', hrp'⟩ : ∃ rp',
-        rp' = rsum rp ((RwProd.M (Xc := Ph) StructSite.b 16).own G₁ m₁ 1) := ⟨_, rfl⟩
+        rp' = rsum rp ((RwProd.M (Xc := Ph) StructSite.b Site.so Site.c Site.c_ok).own G₁ m₁ 1) :=
+          ⟨_, rfl⟩
     have hpl' : rp'.Plain := by rw [hrp']; exact hp.rsum_left _
-    have hgone : ((RwProd.M (Xc := Ph) StructSite.b 16).ph (G₁ 1)).held = false := by
+    have hgone : ((RwProd.M (Xc := Ph) StructSite.b Site.so Site.c Site.c_ok).ph (G₁ 1)).held =
+      false := by
       have e : (G₁ 1).1.phA = .gone := hfin.1
       show ((G₁ 1).1.phA).held = false
       rw [e] <;> rfl

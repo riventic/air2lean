@@ -38,6 +38,8 @@ deriving instance ToExpr for FloatRoundOp
 deriving instance ToExpr for LibmOp
 deriving instance ToExpr for AtomicOrder
 deriving instance ToExpr for RmwOp
+deriving instance ToExpr for FastBin
+deriving instance ToExpr for FastUn
 
 deriving instance ToExpr for Op, SwitchCase, Inst
 deriving instance ToExpr for SentinelItem

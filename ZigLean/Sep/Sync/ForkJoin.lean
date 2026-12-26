@@ -19,7 +19,8 @@ apart (`FOwned`), and read shares may be split among threads at a spawn and gath
 - **A thread's state** (`FJ`, `ZigLean/Sep/Sync/JoinTree.lean`): it runs, with the promise `K` it ends
   with and its children, or it has ended. `FJ.Rel` relates the states to the thread table.
 - **The rules**, for every contract `C`: `wp_step` (a thread's own code: a thread triple on its part;
-  `wp_free` for a free), `wp_spawn` (it splits its part, `EUpd`, and gives the child's half), `wp_join`
+  `wp_free` for a free), `wp_call` (a call of a concurrent function by its contract), `wp_spawn` (it
+  splits its part, `EUpd`, and gives the child's half), `wp_join`
   (it gets the child's promise), and `wp_spawn_upd`/`wp_join_upd`, which also turn a part into read
   shares before a spawn or back after a join (`EUpd.pts_halves`, `EUpd.halves_pts`). The caller passes
   them to `fsym` with the contract of each spawn; the planner finds the parts.
@@ -267,6 +268,27 @@ theorem wp_free {p : Ptr} {Pa : FAssn} {Qa : Unit → FAssn}
         Q () G m' n) :
     (proto C J).WP t (ConcM.liftMem (free p) : ConcM Tgt Unit) Q G m n :=
   wp_step ht hi hc hp fun _ => h
+
+/-- **A call of a concurrent function** in `t`'s state, by a triple of its part (`ScWords.call_wp`). -/
+theorem call_at {x : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop} (hx : CTriple Pa x Qa)
+    (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hc : m.current = t) (hp : Pa r)
+    (h : ∀ v G₁ m' r' k, k ≤ n → Qa v r' → m'.current = t →
+      (proto C J).inv (upd G₁ t (r', .run K ks none a gv)) m' → Q v G₁ m' k) :
+    (proto C J).WP t x Q G m n :=
+  ScWords.call_wp (P := proto C J) rfl (fun _ _ ⟨_, hi, _⟩ => ⟨_, live_of, hi⟩) (fun _ _ hi => stop hi t)
+    (fun ht _ _ _ hi hc hp => wp_step ht hi hc hp fun _ _ r' _ hi' hq hc' => ⟨r', hq, hc', hi'⟩) hx hi hc hp h
+
+/-- **A call of a concurrent function** by its contract on a part `B` of the thread's (`call_at`),
+beside what the thread keeps, `A` (`hu`: what the planner of `fsym` leaves): the other threads may run at each
+of the call's stops. -/
+theorem wp_call {x : ConcM Tgt α} {Pa A B : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop} (hx : CTriple B x Qa)
+    (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hc : m.current = t) (hp : Pa r)
+    (hu : EUpd Pa (B ⋆ A))
+    (h : ∀ v k G₁ m' r', k ≤ n → (proto C J).inv (upd G₁ t (r', .run K ks none a gv)) m' → (Qa v ⋆ A) r' →
+      m'.current = t → Q v G₁ m' k) : (proto C J).WP t x Q G m n :=
+  call_at (CTriple.eupd hu hx.frame) hi hc hp fun v G₁ m' r' k hk hq hc' hi' => h v k G₁ m' r' hk hi' hq hc'
 
 /-- **A view shift on `t`'s part** (`EUpd`), without a step. -/
 theorem eupd {Pa Qa : FAssn} (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m)
@@ -890,6 +912,13 @@ theorem kidPost_of : ∀ (v : Unit) G m n,
     (∃ r', K r' ∧ (proto C J).inv (upd G t (r', .run K [] none a)) m) → KidPost C J t K a v G m n :=
   fun _ _ _ _ ⟨r', hq, hi⟩ => ⟨r', [], K, hi, hq, .of_imp fun _ h => by
     unfold dones; exact sep_emp.mpr h⟩
+
+/-- A child whose body calls concurrent functions: its contract is a triple of the body. -/
+theorem kid_of_call {x : ConcM Tgt α} {B : FAssn} (hx : CTriple B x (fun _ => K)) (hc : m.current = t)
+    (hb : B r) (hi : (proto C J).inv (upd G t (r, .run K [] none a)) m) :
+    (proto C J).WP t (discard x : ConcM Tgt Unit)
+      (fun _ G' m' _ => ∃ r', K r' ∧ (proto C J).inv (upd G' t (r', .run K [] none a)) m') G m n :=
+  WP.map (call_at hx hi hc hb fun _ _ _ r' _ _ hq _ hi' => ⟨r', hq, hi'⟩)
 
 /-- **Every schedule**: from the targets' runs (`kid_wp`) and `main`'s walk, a run that returns gives a
 value with `φ` and no run gives an error: no data race, no deadlock, no panic, no thread left without

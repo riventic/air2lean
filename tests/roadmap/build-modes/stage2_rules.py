@@ -55,11 +55,13 @@ PADDING_REJECTED = {
     'badRmw': '@atomicRmw on type',
     'badLoad': '@atomicLoad on type',
     'badLoadEnum': '@atomicLoad on type',
+    'badPackedMax': '@atomicRmw .Max on type',
+    'badPackedMin': '@atomicRmw .Min on type',
     'badUnionCopy': 'packed union with padding bits',
     'badUnionField': 'packed union with padding bits',
     'badUnionPtr': 'packed union with padding bits',
     'badUnionCast': 'packed union with padding bits'}
-PADDING_OK = ('okRmw', 'okStore', 'okUnion', 'okShl')
+PADDING_OK = ('okPackedAdd', 'okRmw', 'okStore', 'okUnion', 'okShl')
 
 
 # packed-padding.zig's exports of the self-hosted x86_64 and the C backend: the functions rejected

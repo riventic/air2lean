@@ -70,8 +70,8 @@ and trust report (`scripts/validate-air.py`, `scripts/trust-report.py`), the ABI
 (`scripts/abi-probe.py`), the Q01 generator's type checker and evaluator
 (`tests/roadmap/fuzz/zig_gen.py`), the native/wasm32 relation (`scripts/wasm-correspondence.py`)
 the C front-end record (`tests/roadmap/c-frontend/run.py`) and the fail-closed gates of fast math
-(F03: the `*_optimized` rejection rows of `scripts/coverage.py`, the tested sources of
-`scripts/build-modes.py`). Each one replaces one exact anchor, compiles the result under the
+(F03: the tested sources of `scripts/build-modes.py`; the mutants of the region analysis are
+`tests/roadmap/fast-math/mutations.py`). Each one replaces one exact anchor, compiles the result under the
 script's own path, swaps it into the loaded regression test module and runs only the named
 killing tests. The control (unmutated) must pass those tests. The mutant is killed only by an
 assertion failure. A test error such as a crash does not count.
@@ -144,15 +144,35 @@ designated fixture mutant, the regression that killed it: `{"kind": "diff", "tar
 change), `{"kind": "proof", "target": "<module>"}` (`lake build <module>` failed with a Lean
 error, possibly in a dependency such as `ZigLean.Conc.Lemmas`), or `{"kind": "check", "target":
 "<path>"}` (a `tests/` or `scripts/` file that a `.github/workflows/*.yml` step names, so a
-hyphenated fixture such as `tests/roadmap/big-endian/check.sh` can be the killer), plus
-`block_sha256`. A `mutate.sh` mutation's key is its label and its hash covers the mutation's text
-in `mutate.sh`; a fixture mutant's key is `<path>#<name>` (the map entry's path and name) and its
-hash covers the whole file at `path`. `check` fails when a designated mutant has no recorded
+hyphenated fixture such as `tests/roadmap/big-endian/check.sh` can be the killer), plus the hash of
+what the kill is bound to (below). A `mutate.sh` mutation's key is its label; a fixture mutant's key is
+`<path>#<name>` (the map entry's path and name). `check` fails when a designated mutant has no recorded
 kill, the killing example, module or check does not exist (or the check is run by no workflow),
-the hash differs (the mutant's file was edited after its kill was recorded), or the ledger names
+the hash differs (the mutant or its harness was edited after its kill was recorded), or the ledger names
 a mutant that is no longer designated. A survivor can never be recorded. A mutant no CI check
-runs may carry `{"unrecorded": reason, block_sha256}` (a script that only writes patches, for
+runs may carry `{"unrecorded": reason}` instead of `killed_by` (a script that only writes patches, for
 example): `check` lists it as a gap, and a `complete` row relying on it fails.
+
+### What a record is bound to
+
+A record has exactly one of two fields, and `check` rejects the one that does not belong to its mutant:
+
+- `entry_sha256`: a fixture mutant whose name is the key of exactly one entry of a *mutant table* in a
+  Python file: a module-level assignment of a dictionary literal in which every key is a string literal.
+  The hash covers the entry, the statement that holds it, and the harness: the syntax of the rest of the
+  module without the entries of the other designated mutants. So an edited or added designated mutant
+  changes no other record. A changed helper, constant, import or runner in that file makes every record of
+  the file stale. Comments, layout and docstrings are not covered. The entry of a mutant that something
+  outside it names (another entry, a list of names), of one that binds a name with `:=`, and of one that is
+  not designated stays in the harness: other mutants may depend on it.
+- `block_sha256`: everything else. For a `mutate.sh` mutation the hash covers its text in `mutate.sh`. For
+  any other fixture mutant (made by a loop, named by two tables, in a table with `**` or a computed key, with
+  an entry that reads a mutant table, in a shell script or a Lean file) it covers the whole file at `path`, so any edit there needs a new run.
+
+Neither hash covers what the file uses from elsewhere: local modules it imports (`scripts/lean_mutant.py`),
+the check script that runs it, the mutated source and the fixture's proofs. The CI run of the check covers
+those. `entry_sha256` also relies on the runner to attribute each kill: mutants that one run applies together
+(`BIT_MUTANTS` of `air-semantics/test_lean.py`) must each fail in a theorem of their own.
 
 Fixture runners report a kill only after their own classification: `scripts/mutation_kill_log.py`
 (`killed(path, names, check)` from Python, or `python3 -B scripts/mutation_kill_log.py --check
@@ -164,8 +184,17 @@ CHECK MUTANT_FILE NAME...` after a check that must reject the mutants, for examp
 AIR2LEAN_MUTATION_KILL_LOG=kills.log scripts/mutate.sh        # also per shard (heavy)
 AIR2LEAN_MUTATION_KILL_LOG=focused.log scripts/mutate.sh --only au  # one label and its controls, without shard settings
 python3 scripts/mutation-map.py kills record --log kills.log  # merge killed mutations into the ledger
+python3 scripts/mutation-map.py kills record --log kills.log --at COMMIT  # the log was made on COMMIT
 python3 scripts/mutation-map.py kills verify --log kills.log  # fail unless each was killed by the recorded regression
+python3 scripts/mutation-map.py kills rebind                  # block_sha256 records of table entries to entry_sha256
 ```
+
+With `--at`, `record` compares the hash of each mutant at COMMIT with that of the working tree. It records
+the mutants for which they agree, names the others as errors and exits 1. Without it, the log must come from
+the working tree. `rebind` serves records made before a mutant had an `entry_sha256`, for example on a branch
+that is merged later. It looks up the file content with the recorded `block_sha256` in the working tree and
+the history of HEAD, and converts the record only if that content gives the current `entry_sha256`: the
+same mutant was killed by the same harness. Other records stay stale; `rebind` names them and exits 1.
 
 `mutate.sh` appends one line per mutation it runs (`<label> killed|survived diff|proof <target>`);
 running a fixture's CI check with the variable set appends its fixture kills the same way.
@@ -177,7 +206,7 @@ changed none of the sources it may edit. Differential kills of host-dependent fu
 (Linux x86_64); on another host their mismatches are host differences. The (d) and (i) kills were
 recorded in the `linux/amd64` local-ci container (emulated on Apple silicon).
 The ledger is evidence of what was run when it was recorded; it is not rechecked offline
-beyond the block hash, so a change to the mutated Lean source alone is caught by the CI shards, not by `check`.
+beyond that hash, so a change to the mutated Lean source alone is caught by the CI shards, not by `check`.
 
 ## Scope
 
