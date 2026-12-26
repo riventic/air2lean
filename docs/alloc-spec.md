@@ -93,7 +93,10 @@ default `freed` proves the field from its old statement by `FAllocInv.free_of_em
 **The total contract** (engine-ledger row `conc-call-total`, [PR1485](https://github.com/riventic/air2lean/pull/1485)).
 `CAllocSpec` states the entries as `CTriple`s, which are partial: an entry that never returns meets them.
 The total contract is `CAllocSpec (vt.deadline d) ctx I`, the same structure about the entries with the
-deadline `d` (`ConcM.deadline`): each returns within `d` stops, whatever other threads do.
+deadline `d` (`ConcM.deadline`): each returns within `d` of its own stops, whatever the other threads do
+at them while the caller owns its part. The part includes the allocator's state `I.own`, from the call to
+the return, so the contract does not cover a second call of the same allocator that runs between two stops
+of the first one. That a stopped thread is resumed is the scheduler's business, not the contract's.
 
 | rule | use |
 |---|---|

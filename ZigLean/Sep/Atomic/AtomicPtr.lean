@@ -327,7 +327,7 @@ theorem FTTotalTriple.of_step {α : Type} {P : FAssn} {c : MemM α} {Q : α → 
     | some (.error er) => exact absurd e (he er)
     | some (.ok (v, m')) => exact ⟨v, m', e⟩⟩
 
-theorem unorderedPrep_ne_none (size align : Nat) (p : Ptr) :
+theorem unorderedPrep_run_ne_none (size align : Nat) (p : Ptr) :
     ∀ m, ((unorderedPrep size align p).run m).run ≠ none := by
   unfold unorderedPrep
   exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
@@ -378,7 +378,7 @@ theorem FTTotalTriple.atomicLoadUnorderedEnc {α : Type} [Enc α] (p : Ptr) (v :
   refine ⟨fun hrun => ?_, fun e hrun => ?_, fun w m' hrun => ?_⟩
   ·
       rcases MemM.bind_none hrun with he | ⟨⟨li, opts⟩, m₁, hp1, h1⟩
-      · exact unorderedPrep_ne_none _ _ _ _ he
+      · exact unorderedPrep_run_ne_none _ _ _ _ he
       · obtain ⟨b', blk', o', ha', hl, rfl⟩ := unorderedPrep_ok hp1
         rw [hacc8] at ha'; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at ha'
         obtain ⟨rfl, rfl, rfl⟩ := ha'
@@ -473,7 +473,8 @@ theorem accessW_of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) (p : Ptr) (n a
     m'.accessW p n a = m.accessW p n a := by
   unfold Mem.accessW; rw [access_of_blocks h]
 
-theorem casReadPrep_ne_none (n align : Nat) (p : Ptr) :
+/-- The shared CAS preparation returns in every memory. -/
+theorem casReadPrep_run_ne_none (n align : Nat) (p : Ptr) :
     ∀ m, ((casReadPrep n align p).run m).run ≠ none := by
   unfold casReadPrep
   exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
@@ -482,14 +483,23 @@ theorem casReadPrep_ne_none (n align : Nat) (p : Ptr) :
     M.bind_run_ne_none (locIdx_run_ne_none _ _ _) fun _ =>
     M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
 
-theorem casPtrPrep_ne_none {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α]
+theorem casPtrPrep_run_ne_none {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α]
     (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : α) :
     ∀ m, ((casPtrPrep succ fail align p expected).run m).run ≠ none := by
   unfold casPtrPrep
-  exact M.bind_run_ne_none (casReadPrep_ne_none _ _ _) fun _ =>
+  exact M.bind_run_ne_none (casReadPrep_run_ne_none _ _ _) fun _ =>
     M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
 
-theorem rmwWriteOf_ne_none {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Array Byte}
+/-- A successful CAS's write access returns in every memory. -/
+theorem casMarkWrite_run_ne_none (n align : Nat) (p : Ptr) :
+    ∀ m, ((casMarkWrite n align p).run m).run ≠ none := by
+  unfold casMarkWrite
+  exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
+    M.bind_run_ne_none (M.lift_run_ne_none (Mem.accessW_run_ne_none _ _ _ _)) fun _ =>
+    recordAccess_run_ne_none _ _ _ _
+
+/-- An RMW write returns in every memory. -/
+theorem rmwWriteOf_run_ne_none {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Array Byte}
     (m : Mem) : ((rmwWriteOf li pos ord rd bs).run m).run ≠ none := by
   unfold rmwWriteOf
   rw [MemM.leaveScIf_run]
@@ -500,15 +510,13 @@ theorem rmwWriteOf_ne_none {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : A
       M.bind_run_ne_none M.get_run_ne_none fun _ =>
       M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _) _
 
-theorem casPtrFinish_ne_none {α : Type} [Enc α] (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
+theorem casPtrFinish_run_ne_none {α : Type} [Enc α] (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
     (li pos : Nat) (rd : Msg) (old new : α) (ok : Bool) :
     ∀ m, ((casPtrFinish succ fail align p li pos rd old new ok).run m).run ≠ none := by
-  unfold casPtrFinish casMarkWrite
+  unfold casPtrFinish
   split
-  · exact M.bind_run_ne_none (M.bind_run_ne_none M.get_run_ne_none fun _ =>
-        M.bind_run_ne_none (M.lift_run_ne_none (Mem.accessW_run_ne_none _ _ _ _)) fun _ =>
-        recordAccess_run_ne_none _ _ _ _) fun _ =>
-      M.bind_run_ne_none rmwWriteOf_ne_none fun _ => M.pure_run_ne_none _
+  · exact M.bind_run_ne_none (casMarkWrite_run_ne_none _ _ _) fun _ =>
+      M.bind_run_ne_none rmwWriteOf_run_ne_none fun _ => M.pure_run_ne_none _
   · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
 
 /-- **Strong pointer `cmpxchg`** of an owned pointer-valued word that holds the expected value,
@@ -568,7 +576,7 @@ theorem FTTotalTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableE
   ·
       unfold cmpxchgPtrAt at hrun
       rcases MemM.bind_none hrun with he | ⟨⟨li, opts⟩, m₁, hp1, h1⟩
-      · exact casPtrPrep_ne_none _ _ _ _ _ _ he
+      · exact casPtrPrep_run_ne_none _ _ _ _ _ _ he
       · unfold casPtrPrep at hp1
         obtain ⟨⟨li', rd⟩, m₀, hp0, hq⟩ := MemM.bind_ok hp1
         obtain ⟨b', blk', o', ha', -, hl, rfl⟩ := casReadPrep_ok hp0
@@ -594,7 +602,7 @@ theorem FTTotalTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableE
         rw [hbytes, hdec] at hd2; cases hd2
         rcases MemM.bind_none h3 with he | ⟨a₄, m₄, hg, h4⟩
         · exact M.get_run_ne_none _ he
-        refine M.bind_run_ne_none (M.lift_run_ne_none ?_) (fun _ => casPtrFinish_ne_none _ _ _ _ _ _ _ _ _ _)
+        refine M.bind_run_ne_none (M.lift_run_ne_none ?_) (fun _ => casPtrFinish_run_ne_none _ _ _ _ _ _ _ _ _ _)
           _ h4
         rw [ptrValEq_self _ hu]; exact Result.pure_run_ne_none _
   ·
