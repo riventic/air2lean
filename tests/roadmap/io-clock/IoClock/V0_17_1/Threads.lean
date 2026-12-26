@@ -1,4 +1,6 @@
 import ZigLean.Sep.Core.StartSize
+import ZigLean.Sep.Mem.TryBlock
+import ZigLean.Sep.Mem.TryPayload
 import ZigLean.Sep.Os.EnvHostThread
 import ZigLean.Sep.Sync.ForkJoin
 import ZigLean.Sep.Sync.IoSlots
@@ -80,7 +82,7 @@ theorem ClocksShared.join [HasEnv] {t : Ptr} (lo lo' : Io_Clock → Int) :
     .trans (.drop fun _ h => by
       obtain ⟨_, _, -, rfl, ⟨a, b, c⟩, ⟨a', b', c'⟩⟩ := h
       exact ⟨by rw [a, a', FHeap.empty_union], by rw [b, b', Know.none_union], by
-        rw [c, c']; exact .add ⟨fun _ _ => rfl, fun _ => rfl⟩ ⟨fun _ _ => rfl, fun _ => rfl⟩⟩) <|
+        rw [c, c']; exact .add ⟨fun _ _ => rfl, fun _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩) <|
     .trans (threadedAt_persistent t).drop (.frame clocksShared_join)
 
 /-- **The translated slot `now` of `Io.Threaded` meets the clock contract with order in every thread**, over
@@ -91,6 +93,94 @@ theorem nowShared_slot [HasEnv] (hmono : HasEnv.env.ClockMono)
       (clockOrdPost (KindMono osClock) nanos Range (ClocksShared t) lo)
       (fun a => Io_Threaded_now a.1 a.2) :=
   clockOrd_of_reads hmono hlt (fun _ k _ hk => now_shared hk (hlt k)) lo
+
+/-! ## The result of `laps`
+
+`laps` returns its struct through a local of the type `anyerror!Laps`: the "no error" code, a store of each
+field, and a load of the whole union. -/
+
+section Result
+variable {q : Ptr} {b : BlockId} {S : Nat} {bs : Array Byte}
+
+omit [Ext]
+
+/-- A duration's bytes read back. -/
+instance : LawfulEnc Io_Duration :=
+  Enc.record_lawful (intEncExt_lawfulEnc .little true 96) (by decide) fun _ => rfl
+
+theorem laps_offsets : errUnionOffsets (Enc.size Laps) (Enc.align Laps) = (48, 0) := by decide
+
+/-- The "no error" code in `laps`'s result local. -/
+theorem laps_setOk (hq : q.block = some b) (h0 : q.off = 0) (hS : S % 16 = 0) (hs : bs.size = 64) :
+    FTTotalTriple (up (bytesAt q S 64 .stack bs) ⋆ bext b 64 .stack) (errSetOk Laps 16 q)
+      (fun r => ⟪r = q⟫ ⋆ (up (bytesAt q S 64 .stack (writeBytes bs 48 (errBytes none))) ⋆ bext b 64 .stack)) := by
+  have ha : (S + q.off.toNat + (errUnionOffsets (Enc.size Laps) (Enc.align Laps)).1) % Nat.min 16 2 = 0 := by
+    rw [laps_offsets, h0]; simp; omega
+  have hk : Enc.size (Except ErrName Laps) ≤ bs.size := hs ▸ (by decide)
+  have h := FTTotalTriple.ofSeq (FTotalTriple.errSetOk_block (α := Laps) (al := 16) (S := 64) (K := .stack)
+    hq ha hk (by decide)) (.errSetOk_block ha hk (by decide))
+  simpa only [laps_offsets, Int.natCast_zero, Ptr.add_zero] using h
+
+/-- The bytes of `laps`'s result local after the three stores. -/
+abbrev lapsBytes (bs : Array Byte) (x y z : Io_Duration) : Array Byte :=
+  writeBytes (writeBytes (writeBytes (writeBytes bs 48 (errBytes none)) 0 (Enc.encode x)) 16 (Enc.encode y)) 32
+    (Enc.encode z)
+
+theorem lapsBytes_decode {d : ErrorDomain} (hs : bs.size = 64) (x y z : Io_Duration) :
+    (lapsBytes bs x y z).size = 64 ∧
+      (errorUnionEnc d inferInstance).decode (lapsBytes bs x y z) = pure (.ok ⟨x, y, z⟩ : Except ErrName Laps) := by
+  have he : ∀ v : Io_Duration, (Enc.encode v).size = 16 := LawfulEnc.size_encode
+  have hn : (errBytes none).size = 2 := rfl
+  have h1 := writeBytes_size bs 48 (errBytes none) (by omega)
+  have h2 := writeBytes_size (writeBytes bs 48 (errBytes none)) 0 (Enc.encode x) (by have := he x; omega)
+  have h3 := writeBytes_size _ 16 (Enc.encode y) (by have := he y; omega : 16 + _ ≤ (writeBytes (writeBytes bs 48
+    (errBytes none)) 0 (Enc.encode x)).size)
+  have h4 := writeBytes_size _ 32 (Enc.encode z) (by have := he z; omega : 32 + _ ≤ (writeBytes (writeBytes (writeBytes
+    bs 48 (errBytes none)) 0 (Enc.encode x)) 16 (Enc.encode y)).size)
+  have hx := he x; have hy := he y; have hz := he z
+  have rd : ∀ v : Io_Duration, Enc.decode (Enc.encode v) = (pure v : Result Io_Duration) :=
+    LawfulEnc.decode_encode
+  refine ⟨h4.trans (h3.trans (h2.trans (h1.trans hs))), errorUnionEnc_decode (errUnion_decode_of_parts ?_ ?_) rfl⟩
+  · rw [laps_offsets]
+    show errOfBytes ((lapsBytes bs x y z).extract 48 (48 + 2)) = _
+    rw [extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega),
+      extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega),
+      extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega),
+      show 48 + 2 = 48 + (errBytes none).size from rfl, extract_writeBytes _ _ _ (by omega)]
+    exact errOfBytes_errBytes none
+  · rw [laps_offsets]
+    refine Enc.record_decodeAt_of_reads (o := 0) (.cons ?_ (.cons ?_ (.last ?_)))
+    · refine (Enc.decodeAt_extract (p := 0) rfl (by decide)).trans ?_
+      show Enc.decode ((lapsBytes bs x y z).extract 0 (0 + 16)) = _
+      rw [extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega),
+        extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega), ← hx,
+        extract_writeBytes _ _ _ (by omega)]
+      exact rd x
+    · refine (Enc.decodeAt_extract (p := 16) rfl (by decide)).trans ?_
+      show Enc.decode ((lapsBytes bs x y z).extract 16 (16 + 16)) = _
+      rw [extract_writeBytes_disjoint _ _ _ _ _ (by omega) (by omega) (by omega)]
+      conv => lhs; rw [show 16 + 16 = 16 + (Enc.encode y).size by omega]
+      rw [extract_writeBytes _ _ _ (by omega)]
+      exact rd y
+    · refine (Enc.decodeAt_extract (p := 32) rfl (by decide)).trans ?_
+      show Enc.decode ((lapsBytes bs x y z).extract 32 (32 + 16)) = _
+      rw [show 32 + 16 = 32 + (Enc.encode z).size by omega, extract_writeBytes _ _ _ (by omega)]
+      exact rd z
+
+/-- The load of `laps`'s result. -/
+theorem laps_load {d : ErrorDomain} (hq : q.block = some b) (h0 : q.off = 0) (hS : S % 16 = 0)
+    (hs : bs.size = 64) (x y z : Io_Duration) :
+    FTTotalTriple (up (bytesAt q S 64 .stack (lapsBytes bs x y z)) ⋆ bext b 64 .stack)
+      (@load (Except ErrName Laps) (errorUnionEnc d inferInstance) 16 q)
+      (fun v => ⟪v = .ok ⟨x, y, z⟩⟫ ⋆ (up (bytesAt q S 64 .stack (lapsBytes bs x y z)) ⋆ bext b 64 .stack)) := by
+  obtain ⟨hn, hd⟩ := lapsBytes_decode (d := d) hs x y z
+  have hk : @Enc.size (Except ErrName Laps) (errorUnionEnc d inferInstance) = (lapsBytes bs x y z).size :=
+    hn ▸ rfl
+  exact .ofSeq (@FTotalTriple.loadBlock _ (errorUnionEnc d inferInstance) _ _ _ _ _ _ _ _ hq (by rw [hk, hn]; decide)
+    (Nat.le_of_eq hk) (by rw [hk, Array.extract_size]; exact hd) (by simp [h0, hS]))
+    (@ThreadLocal.load_block0 _ _ _ _ _ _ _ _ (errorUnionEnc d inferInstance) (Nat.le_of_eq hk))
+
+end Result
 
 /-! ## The client of every `Io` -/
 
@@ -129,38 +219,54 @@ include hv h hD hm
 set_option maxHeartbeats 1000000 in
 /-- std's `Io.Clock.Timestamp.now` in a thread. -/
 theorem now_reader (lo : Io_Clock → Int) :
-    CTriple (Reader io f R lo) (Io_Clock_Timestamp_now io c) (fun s => FAssn.ex fun lo' : Io_Clock → Int =>
-      ⟪s.clock = c ∧ A ≤ nanos s.raw ∧ nanos s.raw < B ∧ lo c ≤ nanos s.raw ∧ nanos s.raw ≤ lo' c⟫ ⋆ Reader io f R lo') := by
+    CTriple (Reader io f R lo) (Io_Clock_Timestamp_now io c) (fun s => FAssn.ex fun raw : Io_Timestamp =>
+      FAssn.ex fun lo' : Io_Clock → Int =>
+        ⟪s = ⟨raw, c⟩ ∧ A ≤ nanos raw ∧ nanos raw < B ∧ lo c ≤ nanos raw ∧ nanos raw ≤ lo' c⟫ ⋆ Reader io f R lo') := by
   unfold Reader
   fsym [FnSpec.clockOrd h c hD hm]
 
 attribute [local fsym_atom] Reader
 
-include hAB in
+include hAB
+
 set_option maxHeartbeats 1000000 in
 /-- std's `Io.Clock.Timestamp.untilNow` in a thread, from a reading that the thread knows of. -/
-theorem untilNow_reader {s : Io_Clock_Timestamp} (hc : s.clock = c) (hA : A ≤ nanos s.raw)
-    (lo : Io_Clock → Int) (hs : nanos s.raw ≤ lo c) :
-    CTriple (Reader io f R lo) (Io_Clock_Timestamp_untilNow s io)
+theorem untilNow_reader {raw : Io_Timestamp} (hA : A ≤ nanos raw) (lo : Io_Clock → Int)
+    (hs : nanos raw ≤ lo c) :
+    CTriple (Reader io f R lo) (Io_Clock_Timestamp_untilNow ⟨raw, c⟩ io)
       (fun d => FAssn.ex fun lo' : Io_Clock → Int =>
-        ⟪lo c ≤ nanos s.raw + d.raw.nanoseconds.toInt ∧ nanos s.raw + d.raw.nanoseconds.toInt ≤ lo' c⟫ ⋆
+        ⟪lo c ≤ nanos raw + d.raw.nanoseconds.toInt ∧ nanos raw + d.raw.nanoseconds.toInt ≤ lo' c⟫ ⋆
           Reader io f R lo') := by
-  obtain ⟨raw, clock⟩ := s
-  cases hc
   fsym [now_reader hv h hD hm lo]
 
-omit hv h hD hm
+include hjoin in
+/-- std's `Io.Clock.Timestamp.untilNow` in a thread that has joined two others: it is after all that the
+three knew. -/
+theorem untilNow_joined {raw : Io_Timestamp} (hA : A ≤ nanos raw) (lo lo₁ lo₂ : Io_Clock → Int)
+    (hs : nanos raw ≤ lo c) :
+    CTriple (Reader io f R lo ⋆ Reader io f R lo₁ ⋆ Reader io f R lo₂) (Io_Clock_Timestamp_untilNow ⟨raw, c⟩ io)
+      (fun d => FAssn.ex fun lo' : Io_Clock → Int =>
+        ⟪lo c ≤ nanos raw + d.raw.nanoseconds.toInt ∧ lo₁ c ≤ nanos raw + d.raw.nanoseconds.toInt ∧
+          lo₂ c ≤ nanos raw + d.raw.nanoseconds.toInt⟫ ⋆ Reader io f R lo') :=
+  (CTriple.eupd ((EUpd.frameL (Reader.join hjoin lo₁ lo₂)).trans (Reader.join hjoin lo _))
+    (untilNow_reader hv hAB h hD hm hA _ (Int.le_trans hs (Int.le_max_left ..)))).post
+    fun _ _ ⟨lo', h⟩ =>
+      let ⟨⟨h1, _⟩, h⟩ := sep_lift.1 h
+      ⟨lo', sep_lift.2 ⟨⟨(Int.max_le.1 h1).1, (Int.max_le.1 (Int.max_le.1 h1).2).1,
+        (Int.max_le.1 (Int.max_le.1 h1).2).2⟩, h⟩⟩
+
+omit hv hAB h hD hm
 
 /-- **What a thread of `laps` is given and gives back**: a share of the clocks and its own result, and then
 the time since `start`, which is before every later reading of a thread that knows of its end. -/
 inductive Contract (io : V0_17_1.Io) (f : Ptr) (R : (Io_Clock → Int) → FAssn) (c : Io_Clock) (A : Int) :
     Tgt → FAssn → FAssn → Prop
-  | lap (s : Io_Clock_Timestamp) (out : Ptr) (X : Nat) (lo : Io_Clock → Int) :
-    Contract io f R c A (.lap (io, s, out))
-      (⟪s.clock = c ∧ A ≤ nanos s.raw ∧ nanos s.raw ≤ lo c ∧ (X + out.off.toNat) % 16 = 0⟫ ⋆ Reader io f R lo ⋆
-        up (bytesAt out X 16 .stack (Array.replicate 16 .undef)))
+  | lap (raw : Io_Timestamp) (out : Ptr) (X : Nat) (bg : Array Byte) (lo : Io_Clock → Int) :
+    Contract io f R c A (.lap (io, ⟨raw, c⟩, out))
+      (⟪A ≤ nanos raw ∧ nanos raw ≤ lo c ∧ (X + out.off.toNat) % 16 = 0 ∧ bg.size = 16⟫ ⋆ Reader io f R lo ⋆
+        up (bytesAt out X 16 .stack bg))
       (FAssn.ex fun d : Io_Duration => FAssn.ex fun lo' : Io_Clock → Int =>
-        ⟪0 ≤ d.nanoseconds.toInt ∧ nanos s.raw + d.nanoseconds.toInt ≤ lo' c⟫ ⋆ Reader io f R lo' ⋆
+        ⟪0 ≤ d.nanoseconds.toInt ∧ nanos raw + d.nanoseconds.toInt ≤ lo' c⟫ ⋆ Reader io f R lo' ⋆
           up (pts out 16 d))
 
 -- a thread and `main` call these by their contracts
@@ -170,15 +276,15 @@ include hv hAB h hD hm
 
 set_option maxHeartbeats 1000000 in
 /-- The body of a thread of `laps`. -/
-theorem lap_ct (s : Io_Clock_Timestamp) (out : Ptr) (X : Nat) (lo : Io_Clock → Int) :
-    CTriple (⟪s.clock = c ∧ A ≤ nanos s.raw ∧ nanos s.raw ≤ lo c ∧ (X + out.off.toNat) % 16 = 0⟫ ⋆ Reader io f R lo ⋆
-        up (bytesAt out X 16 .stack (Array.replicate 16 .undef)))
-      (lap io s out)
+theorem lap_ct (raw : Io_Timestamp) (out : Ptr) (X : Nat) (bg : Array Byte) (lo : Io_Clock → Int) :
+    CTriple (⟪A ≤ nanos raw ∧ nanos raw ≤ lo c ∧ (X + out.off.toNat) % 16 = 0 ∧ bg.size = 16⟫ ⋆ Reader io f R lo ⋆
+        up (bytesAt out X 16 .stack bg))
+      (lap io ⟨raw, c⟩ out)
       (fun _ => FAssn.ex fun d : Io_Duration => FAssn.ex fun lo' : Io_Clock → Int =>
-        ⟪0 ≤ d.nanoseconds.toInt ∧ nanos s.raw + d.nanoseconds.toInt ≤ lo' c⟫ ⋆ Reader io f R lo' ⋆
+        ⟪0 ≤ d.nanoseconds.toInt ∧ nanos raw + d.nanoseconds.toInt ≤ lo' c⟫ ⋆ Reader io f R lo' ⋆
           up (pts out 16 d)) := by
-  refine CTriple.lift fun ⟨hc, hA, hs, hX⟩ => ?_
-  fsym [untilNow_reader hv hAB h hD hm hc hA lo hs, LawfulEnc.size_encode (α := Io_Duration)]
+  refine CTriple.lift fun ⟨hA, hs, hX, hbg⟩ => ?_
+  fsym [untilNow_reader hv hAB h hD hm hA lo hs]
 
 /-- The threads keep their contract. -/
 theorem contract_wp (tgt : Tgt) (P K : FAssn) (hC : Contract io f R c A tgt P K) (t : ThreadId)
@@ -187,7 +293,7 @@ theorem contract_wp (tgt : Tgt) (P K : FAssn) (hC : Contract io f R c A tgt P K)
     (ForkJoin.proto (Contract io f R c A)).WP t (dispatch tgt) (fun _ G' m' _ =>
       ∃ r', K r' ∧ (ForkJoin.proto (Contract io f R c A)).inv (upd G' t (r', .run K [])) m') G m n := by
   cases hC with
-  | lap s out X lo => exact ForkJoin.kid_of_call (lap_ct hv hAB h hD hm s out X lo) hcur hb hi
+  | lap raw out X bg lo => exact ForkJoin.kid_of_call (lap_ct hv hAB h hD hm raw out X bg lo) hcur hb hi
 
 /-- What `laps` promises: no duration is negative, and neither thread's is longer than `main`'s. -/
 def Ordered (l : Laps) : Prop :=
@@ -205,10 +311,11 @@ theorem laps_wp (lo : Io_Clock → Int) {F : FAssn} {G : ThreadId → Res × FJ}
   unfold laps Ordered
   fsym [ForkJoin.wp_step (C := Contract io f R c A), ForkJoin.wp_free (C := Contract io f R c A),
     ForkJoin.wp_call (C := Contract io f R c A) (now_reader hv h hD hm _),
-    ForkJoin.wp_call (C := Contract io f R c A) (untilNow_reader hv hAB h hD hm ?_ ?_ _ ?_),
-    ForkJoin.wp_spawn_upd (C := Contract io f R c A) (.lap _ _ _ _) (Reader.dup hdup _),
-    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .refl _) (Reader.join hjoin _ _),
-    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .swap _ _ _) (Reader.join hjoin _ _)]
+    ForkJoin.wp_call (C := Contract io f R c A) (untilNow_joined hv hAB h hjoin hD hm ?_ _ _ _ ?_),
+    ForkJoin.wp_spawn_upd (C := Contract io f R c A) (.lap _ _ _ _ _) (Reader.dup hdup _),
+    ForkJoin.wp_join (C := Contract io f R c A) (hk := .refl _),
+    ForkJoin.wp_join (C := Contract io f R c A) (hk := .swap _ _ _),
+    laps_setOk, laps_load]
 
 end Client
 
@@ -261,9 +368,10 @@ theorem lapsThreaded_every {t : Ptr} {c : Io_Clock} {k : Clock} (hk : osClock c 
         (fun _ => sep_mono_left fun _ => Backdrop.copy (Persistent.vtR.sep (threadedAt_persistent t))) hr₂
     unfold Reader ClocksShared clocksShared
     exact ac_cast h (by ac_rfl)
-  unfold lapsThreaded
-  fsym [ForkJoin.wp_step (C := Contract ⟨some t, threadedVt⟩ threadedNow (ClocksShared t) c 0),
-    laps_wp hv hAB hS ClocksShared.dup ClocksShared.join hD ⟨k, hk, hm⟩]
+  have e : lapsThreaded t c = laps ⟨some t, threadedVt⟩ c := by
+    simp only [lapsThreaded, Io_Threaded_io, fsym_norm, bind_pure]
+  rw [e]
+  exact laps_wp hv hAB hS ClocksShared.dup ClocksShared.join hD ⟨k, hk, hm⟩ _ rfl hp hi
 
 end Threaded
 
@@ -301,11 +409,12 @@ theorem globalsT_fit : Mem.GlobalsFit globalsT := by
   case fit => decide +kernel
 
 omit [Ext] in
+set_option maxRecDepth 8000 in
 /-- **The start memory has what `lapsThreaded_every` asks of the globals**, under every placement. -/
 theorem globalsT_knows (σ : Placement) :
     (Mem.ofGlobals σ globalsT).Knows (vtR (threadedVt.add 704) [threadedNow] ⋆ threadedAt tObj) := by
   obtain ⟨vt, hj, hvt⟩ : ∃ vt : Io_VTable,
-      globalsT[213]? = some (Enc.encode vt, 8, .constGlobal) ∧ vt.now = threadedNow := ⟨_, rfl, rfl⟩
+      globalsT[threadedVt.block.getD 0]? = some (Enc.encode vt, 8, .constGlobal) ∧ vt.now = threadedNow := ⟨_, rfl, rfl⟩
   obtain ⟨hs, hf⟩ := vtable_now vt
   rw [hvt] at hf
   generalize Enc.encode vt = bs at hj hs hf
