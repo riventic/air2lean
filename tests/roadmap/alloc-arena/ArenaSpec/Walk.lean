@@ -3,11 +3,11 @@ import ArenaSpec.WalkInv
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpec`: the walks that give a list's nodes back
+# `ArenaSpec`: the walks over a list's nodes
 
 `loop19` of `deinit` gives every node of a list back to the child, `loop78` of `reset` every node but the last
-one. Each contract is over the capacity of the list (`NodeLayout.ChainC`) and follows from the loop's
-generated invariant (`ArenaSpec/WalkInv.lean`). The blocks between the `case instances` markers are the
+one, and `countListCapacity` adds up a list's buffer sizes (`count_spec`). Each contract is over the capacity
+of the list (`NodeLayout.ChainC`) and follows from the loop's generated invariant (`ArenaSpec/WalkInv.lean`). The blocks between the `case instances` markers are the
 public text that `scripts/gen-integrity.py write-instances` derives onto the other translations.
 -/
 
@@ -65,6 +65,12 @@ theorem loop78_ct (ctx : Ptr) (Ac Sc : Nat) (Kc : BlockKind) (c : Nat) (s : heap
   · rw [List.length_eq_zero_iff.mp (show ns.length = 0 by assumption)]; rfl
 
 end Walks
+
+/-- `countListCapacity` adds up a list's buffer sizes, by its generated invariant (`ArenaSpec/WalkInv.lean`). -/
+theorem count_spec : CountCt heap_ArenaAllocator_countListCapacity := fun CI ns x => by
+  simp only [NodeLayout.chain_seg]
+  fsym [heap_ArenaAllocator_countListCapacity, @listSeg_of_passed]
+
 -- END case instances
 
 end AllocArena.ArenaSpec

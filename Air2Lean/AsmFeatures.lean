@@ -30,7 +30,8 @@ of a template, where it would prefix the compiler's next instruction.
 **Sources.**
 * x86_64: the feature column of the Zig compiler's own encoding table,
   `src/codegen/x86_64/encodings.zon` (0.17.1; its rows over general registers, memory and
-  immediates), which agrees with the CPUID feature flag of each instruction's entry in the Intel
+  immediates; for a mnemonic without such a row, its rows over `xmm` registers), which agrees
+  with the CPUID feature flag of each instruction's entry in the Intel
   SDM vol. 2. Two rows are stricter than that file: `cmpxchg16b` needs `cx16` (LLVM `X86.td`
   `HasCX16`, CPUID.01H:ECX[13]; the file says none), and `rdtscp` is left out (CPUID.80000001H:
   EDX[27]; no Zig/LLVM feature names it, so the profile cannot show it).
@@ -50,9 +51,11 @@ of a template, where it would prefix the compiler's next instruction.
 `tests/roadmap/asm-semantics/feature_table.py` compares `air2lean --print-asm-feature-table`
 with both Zig files.
 
-The table is by mnemonic, for instructions over general registers, memory and immediates. It
+The table is by mnemonic, for instructions over general registers, memory and immediates, and for the
+vector instructions of the instruction model on `xmm` registers. It
 does not decode operands: `movq` with an `%xmm` operand is the SSE2 instruction, which is base
-too. Vector, x87 and system instructions are not in the table. -/
+too, and a VEX vector instruction on `ymm` registers can need another feature (`vpaddd`: AVX2); the
+instruction model has no `ymm` operand. Other vector, x87 and system instructions are not in the table. -/
 namespace Air2Lean
 
 /-- Instructions with one feature requirement. -/
@@ -114,7 +117,12 @@ def asmFeaturesX86_64 : List AsmFeatureRow := [
     features := ["fsgsbase"] },
   { mnemonics := ["rdpid"], features := ["rdpid"] },
   { mnemonics := ["lahf", "sahf"], features := ["sahf"] },                -- absent in early 64-bit CPUs
-  { mnemonics := ["cmpxchg16b"], features := ["cx16"] }]
+  { mnemonics := ["cmpxchg16b"], features := ["cx16"] },
+  -- Vector instructions on `xmm` registers (`Zig.Isa.X86.VecOp`). A `v` form is the VEX encoding.
+  { mnemonics := ["paddd"], features := [] },                             -- SSE2: base
+  { mnemonics := ["palignr"], features := ["ssse3"] },
+  { mnemonics := ["vpaddd", "vpalignr"], features := ["avx"] },
+  { mnemonics := ["sha256rnds2", "sha256msg1", "sha256msg2"], features := ["sha"] }]
 
 /-- aarch64 (see the module comment for the sources). -/
 def asmFeaturesAarch64 : List AsmFeatureRow := [

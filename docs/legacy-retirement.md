@@ -70,8 +70,7 @@ one step (`legacy_users` 13 → 0, judgments 85 → 67):
   seven that were left are `target`: `Grows` (memory-model vocabulary, the stability condition of
   `Proto.WP` invariants and a field of `GrowsAt`; engine-ledger row `conc-base-owned` is closed), the
   `Conc/Total` outcome predicates `EventuallyReturns`, `EventuallyReturnsUnder` and `ReturnsWithin`
-  (vocabulary of `Sched.run`, proved through `Proto.WP` + `Proto.returnsWithin`; follow-up row
-  `returns-within-adequacy`), the test-only counterexamples `FTripleCell` and `FTripleExact`, and the
+  (vocabulary of `Sched.run`, proved through `Proto.WP` + `Proto.returnsWithin` and `Proto.returnsFair`), the test-only counterexamples `FTripleCell` and `FTripleExact`, and the
   claims tool's negative test `FWrapped`. The two `TimedBudget` entries were gone earlier
   (`SolverPost`/`BudgetPost`, 2026-11-25; row `timed-budget-concm`), and so were the futures and
   asm-wrappers fixtures' entries. The command `when_defined` was the last `legacy-to-retire` entry;

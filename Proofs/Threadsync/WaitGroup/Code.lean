@@ -209,7 +209,7 @@ theorem dispatch_wp (hM : K.P.Gives (K.M.env ⟨⟩)) (hWg : K.P.Gives K.Wg.env)
   refine WP.map (WP.mono ?_ (K.task_wp hM hWg G _ d (Res.plain_of hpP) (FAssn.Unshared.plain rp hpP)
     hu12 hi1 rfl))
   rintro _ G' m' _ ⟨-, g', hfin, hi'⟩
-  exact qkid_fin hu hfin hi'
+  exact qkid_fin hfin hi'
 
 /-! ## `main` -/
 
@@ -237,7 +237,7 @@ theorem main_wp (hWg : K.P.Gives K.Wg.env) {σ₀ : Placement}
     wp_wait (Lo := K.lo) (taskOf := K.taskOf) K.Wg hWg,
     wp_read (Lo := K.lo) (taskOf := K.taskOf) K.size_eq K.decode,
     wp_join1 (Lo := K.lo) (taskOf := K.taskOf), wp_join2 (Lo := K.lo) (taskOf := K.taskOf),
-    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
+    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), allConsumed_of_threads,
     K.hsw, K.b_init, K.zT_bytes, K.fin_ret, hb]
 
 /-! ## The results, for every instance

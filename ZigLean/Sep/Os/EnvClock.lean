@@ -131,6 +131,12 @@ clocks read them, and another id is outside the model. -/
 
 attribute [fsym_norm] Os.clockRead_eq
 
+/-- The names by which a translated program asks for the address of `errno`: musl's (Linux) and
+macOS's (rule `FTriple.errnoPtr`, `ZigLean/Sep/Os/Errno.lean`). -/
+@[fsym_norm] theorem Os.Linux.__errno_location_eq : Os.Linux.__errno_location = Os.errnoPtr := rfl
+
+@[fsym_norm] theorem Os.Darwin.__error_eq : Os.Darwin.__error = Os.errnoPtr := rfl
+
 /-! ## The OS clocks as an implementation of a clock with order -/
 
 namespace Os

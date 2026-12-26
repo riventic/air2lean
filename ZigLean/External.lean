@@ -243,8 +243,17 @@ each declared footprint parameter (`claim`): one recorded access of the block, r
 checked against every concurrent access (`recordAccess`). A conflicting unsynchronized access by
 another thread then throws `.illegal`, before or after the call. -/
 
+/-- Thread `t` may access block `blk` (`Mem.access`): it is live, and unless it is empty it has a byte
+that the thread may access. A block that ended has none, nor has another thread's `errno` cell. -/
+def _root_.Zig.Block.Open (blk : Block) (t : ThreadId) : Prop :=
+  blk.live = true ∧ (blk.bytes.size = 0 ∨ blk.kind.accessLo t < blk.bytes.size)
+
+instance (blk : Block) (t : ThreadId) : Decidable (blk.Open t) := inferInstanceAs (Decidable (_ ∧ _))
+
 /-- Record one access to the whole block of `r` (none for a pointer without a block: the
-model's own access then throws, as the contract allows). A `const` global is never written: a
+model's own access then throws, as the contract allows). A block that the thread may not access
+(`Block.Open`) throws `.illegal`: the race check does not see these conflicts, since a free and a libc
+call's change of `errno` record nothing. A `const` global is never written: a
 write claim of one throws `.illegal`, and a read claim records nothing (`recordAccessIn`). The
 write claim is conservative: a model that declares a write but does not write would not fault
 natively. -/
@@ -252,8 +261,16 @@ def claim {α : Type} [Region α] (r : α) (kind : AccessKind) : MemM Unit := fu
   match Region.block r with
   | none => pure ((), m)
   | some b => match m.blocks[b]? with
-    | some blk => (recordAccessIn b blk 0 blk.bytes.size kind).run m
+    | some blk =>
+      if blk.Open m.current then (recordAccessIn b blk 0 blk.bytes.size kind).run m else throw .illegal
     | none => pure ((), m)
+
+/-- Record one access to the `n` bytes at `p`, for a model whose native counterpart may touch bytes
+that one run of the model does not (`Env.Linux.readv`). It changes no byte. A range that is not in one
+live block, and a write claim of a `const` global, throw `.illegal`. -/
+def claimRange (p : Ptr) (n : Nat) (kind : AccessKind) : MemM Unit := do
+  let (b, blk, o) ← (← get).access p n 1
+  recordAccessIn b blk o n kind
 
 /-- A recorded access changes no block. -/
 theorem recordAccess_blocks {b o n : Nat} {kind : AccessKind} {m m' : Mem}
@@ -285,12 +302,16 @@ theorem claim_blocks {α : Type} [Region α] {r : α} {kind : AccessKind} {m m' 
   change (match Region.block r with
     | none => pure ((), m)
     | some b => match m.blocks[b]? with
-      | some blk => (recordAccessIn b blk 0 blk.bytes.size kind).run m
+      | some blk =>
+        if blk.Open m.current then (recordAccessIn b blk 0 blk.bytes.size kind).run m
+        else (throw Error.illegal : Result (Unit × Mem))
       | none => pure ((), m)) = _ at h
   split at h
   · rw [pure_eq h]
   · split at h
-    · exact recordAccessIn_blocks h
+    · split at h
+      · exact recordAccessIn_blocks h
+      · cases h
     · rw [pure_eq h]
 
 end Zig.External

@@ -21,6 +21,8 @@ lake env bash -euo pipefail -c '
   lean --run tests/roadmap/models/Registry.lean "$AIR2LEAN_MODEL_EVIDENCE"     2>&1 | tee "$AIR2LEAN_MODEL_EVIDENCE/registry.log"
   lean --run tests/roadmap/models/StdModels.lean 2>&1 | tee "$AIR2LEAN_MODEL_EVIDENCE/std-models.log"
   lean tests/roadmap/models/StdDependencies.lean 2>&1 | tee "$AIR2LEAN_MODEL_EVIDENCE/std-dependencies.log"
+  lean tests/roadmap/models/Claim.lean 2>&1 | tee "$AIR2LEAN_MODEL_EVIDENCE/claim.log"
+  python3 -B tests/roadmap/models/mutations.py run "$AIR2LEAN_MODEL_EVIDENCE" 2>&1 | tee "$AIR2LEAN_MODEL_EVIDENCE/mutants.log"
   test -s "$AIR2LEAN_MODEL_EVIDENCE/registry.json"
   test -s "$AIR2LEAN_MODEL_EVIDENCE/Generated.lean"
   test -s "$AIR2LEAN_MODEL_EVIDENCE/TupleGenerated.lean"
