@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
+import Air2Lean.SemLocals
 import Proofs.Errors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -4242,6 +4243,17 @@ theorem entry_sumDigits : program.entryTicked "errors.sumDigits" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 theorem frame_sumDigits : program.framed "errors.sumDigits" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+
+theorem air_digitOrZero_slots : slotsOf air_digitOrZero = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_digitOrZero_slots
+
+theorem air_parseDigit_slots : slotsOf air_parseDigit = [] := slotsOf_flat 4 (by decide +kernel)
+attribute [local air_sem ↓] air_parseDigit_slots
+
+theorem air_sumDigits_slots : slotsOf air_sumDigits = [] := slotsOf_flat 6 (by decide +kernel)
+theorem air_sumDigits_reg1 : regAlloc air_sumDigits 1 = true := regAlloc_flat 6 (by decide +kernel)
+theorem air_sumDigits_reg3 : regAlloc air_sumDigits 3 = true := regAlloc_flat 6 (by decide +kernel)
+attribute [local air_sem ↓] air_sumDigits_slots air_sumDigits_reg1 air_sumDigits_reg3
 
 theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
 theorem bound_0 : threadFn? "errors.parseDigit" .std = none := (rfl)

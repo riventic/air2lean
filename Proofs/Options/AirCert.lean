@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemView
+import Air2Lean.SemLocals
 import Proofs.Options.Gen
 
 set_option linter.unusedSimpArgs false
@@ -3916,6 +3917,16 @@ theorem entry_firstIndexPlusOne : program.entryTicked "options.firstIndexPlusOne
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 theorem frame_firstIndexPlusOne : program.framed "options.firstIndexPlusOne" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+
+theorem air_find_slots : slotsOf air_find = [] := slotsOf_flat 7 (by decide +kernel)
+theorem air_find_reg2 : regAlloc air_find 2 = true := regAlloc_flat 7 (by decide +kernel)
+attribute [local air_sem ↓] air_find_slots air_find_reg2
+
+theorem air_findOr_slots : slotsOf air_findOr = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_findOr_slots
+
+theorem air_firstIndexPlusOne_slots : slotsOf air_firstIndexPlusOne = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_firstIndexPlusOne_slots
 
 theorem callee_0 : panicOf? "options.find" = none := rfl
 theorem bound_0 : threadFn? "options.find" .std = none := (rfl)

@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
 import Proofs.Variants.Gen
 
 set_option linter.unusedSimpArgs false

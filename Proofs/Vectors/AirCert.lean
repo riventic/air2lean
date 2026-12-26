@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
 import Proofs.Vectors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -22472,6 +22473,12 @@ theorem entry_sRem : program.entryTicked "vectors.sRem" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
 theorem frame_sRem : program.framed "vectors.sRem" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
+
+theorem air_sMod_slots : slotsOf air_sMod = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_sMod_slots
+
+theorem air_sRem_slots : slotsOf air_sRem = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_sRem_slots
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
 

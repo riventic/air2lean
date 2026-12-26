@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
 import Air2Lean.SemSched
 import Air2Lean.SemStruct
 import Proofs.Threads.Gen
@@ -41526,6 +41527,10 @@ theorem entry_writeFlag : program.entryTicked "threads.writeFlag" = false :=
 theorem frame_writeFlag : program.framed "threads.writeFlag" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
 
+theorem air_bump_slots : slotsOf air_bump = [] := slotsOf_flat 6 (by decide +kernel)
+theorem air_bump_reg1 : regAlloc air_bump 1 = true := regAlloc_flat 6 (by decide +kernel)
+attribute [local air_sem ↓] air_bump_slots air_bump_reg1
+
 /-- struct `mem.Allocator`: the aggregate of its fields' values, and the structure of an aggregate. -/
 abbrev struct_mem'Allocator : Type := Threads.mem_Allocator
 def struct_mem'Allocator.enc (v : struct_mem'Allocator) : Value := (.aggCons (Value.ptr v.ptr) (.aggCons (Value.ptr v.vtable) .aggNil))
@@ -41608,6 +41613,17 @@ theorem air_disjoint_ioModel : air_disjoint.ioModel = .std := rfl
 attribute [local air_sem] air_disjoint_name air_disjoint_dialect air_disjoint_body air_disjoint_types air_disjoint_layouts air_disjoint_params air_disjoint_ioModel
 
 
+theorem air_disjoint_slots : slotsOf air_disjoint = [(2, 4, 4), (4, 4, 4), (6, 16, 8), (11, 16, 8)] := slotsOf_flat 2 (by decide +kernel)
+theorem air_disjoint_reg2 : regAlloc air_disjoint 2 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_copy2 : copyAlloc air_disjoint 2 3 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_reg4 : regAlloc air_disjoint 4 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_copy4 : copyAlloc air_disjoint 4 3 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_reg6 : regAlloc air_disjoint 6 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_copy6 : copyAlloc air_disjoint 6 4 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_reg11 : regAlloc air_disjoint 11 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_copy11 : copyAlloc air_disjoint 11 4 = false := copyAlloc_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_disjoint_slots air_disjoint_reg2 air_disjoint_copy2 air_disjoint_reg4 air_disjoint_copy4 air_disjoint_reg6 air_disjoint_copy6 air_disjoint_reg11 air_disjoint_copy11
+
 theorem air_race_name : air_race.name = "threads.race" := rfl
 theorem air_race_dialect : air_race.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_race_body : air_race.body =
@@ -41671,6 +41687,21 @@ theorem air_race_params : air_race.params = #[0, 0] := rfl
 theorem air_race_ioModel : air_race.ioModel = .std := rfl
 attribute [local air_sem] air_race_name air_race_dialect air_race_body air_race_types air_race_layouts air_race_params air_race_ioModel
 
+
+theorem air_race_slots : slotsOf air_race = [(2, 4, 4), (4, 16, 8), (9, 16, 8)] := slotsOf_flat 2 (by decide +kernel)
+theorem air_race_reg2 : regAlloc air_race 2 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_race_copy2 : copyAlloc air_race 2 3 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_race_reg4 : regAlloc air_race 4 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_race_copy4 : copyAlloc air_race 4 4 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_race_reg9 : regAlloc air_race 9 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_race_copy9 : copyAlloc air_race 9 4 = false := copyAlloc_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_race_slots air_race_reg2 air_race_copy2 air_race_reg4 air_race_copy4 air_race_reg9 air_race_copy9
+
+theorem air_swapFlag_slots : slotsOf air_swapFlag = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_swapFlag_slots
+
+theorem air_writeFlag_slots : slotsOf air_writeFlag = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_writeFlag_slots
 
 theorem callee_0 : panicOf? "Thread.spawn__anon_38b097f79758" = none := rfl
 theorem bound_0 : threadFn? "Thread.spawn__anon_38b097f79758" .std = some .spawn := (rfl)
