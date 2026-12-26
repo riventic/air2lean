@@ -365,7 +365,7 @@ def check_bound_rewrites(binary, work):
 
 
 # Adjacent item pointer and load pairs meeting Drop.pairOk and Drop.foldOk.
-SLICE_ITEMS = ('at', 'bumpAt', 'indexOfScalar', 'localArr', 'prevItem', 'second', 'sentinelArr', 'sumZ')
+SLICE_ITEMS = ('at', 'bumpAt', 'indexOfScalar', 'localArr', 'prevItem', 'reverse', 'second', 'sentinelArr', 'sumZ')
 UB_ITEM_READS = {
     ('0.14.1', 'layout'): ('bumpTagged', 'laneSet'),
     ('0.15.2', 'layout'): ('bumpTagged', 'laneSet'),
