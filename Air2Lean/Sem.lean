@@ -1881,11 +1881,15 @@ def overflowVal (op : Option ArithOp) (s : Bool) (w : Nat) (a b : Value) : Resul
   let p ← overflowBits op s (← a.asInt w) b
   pure (.int s w p.1, .int false 1 p.2)
 
+/-- Is `name` an instance of the generic member `inactiveUnionField` of `debug.FullPanic(defaultPanic)`?
+The compiler names each instance `…__anon_<suffix>`. -/
+def inactiveUnionField (name : String) : Bool :=
+  "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_".toList.isPrefixOf name.toList
+
 /-- The panic of a call to a safety-panic handler: Zig's default panic handler and the
-non-generic members of `debug.FullPanic(defaultPanic)`, by exact name. The same classification
-as the translator's `panicErrorFor?` (`docs/generated-code.md` §Panics) for these names; a
-generic member (`inactiveUnionField__anon_<n>`) is outside the fragment. Stated as a literal
-table so that a proof can evaluate it. -/
+members of `debug.FullPanic(defaultPanic)`, the non-generic ones by exact name. The same
+classification as the translator's `panicErrorFor?` (`docs/generated-code.md` §Panics). Stated as a
+literal table so that a proof can evaluate it. -/
 def panicOf? : String → Option Zig.Error
   | "debug.defaultPanic" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).integerOverflow" => some .overflow
@@ -1917,7 +1921,7 @@ def panicOf? : String → Option Zig.Error
   | "debug.FullPanic((function 'defaultPanic')).sliceCastLenRemainder" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).unexpectedErrorCode" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).loadUninstantiableType" => some .panic
-  | _ => none
+  | name => if inactiveUnionField name then some .panic else none
 
 /-- `struct_field_val`: field `idx` of a struct or tuple value. -/
 def Value.field : Nat → Value → Result Value

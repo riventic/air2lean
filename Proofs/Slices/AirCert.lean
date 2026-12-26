@@ -2,6 +2,7 @@
 import Air2Lean.SemCallers
 import Air2Lean.SemLocals
 import Air2Lean.SemNames
+import Air2Lean.SemStruct
 import Proofs.Slices.Gen
 
 set_option linter.unusedSimpArgs false
@@ -10,7 +11,7 @@ namespace Slices.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `slices.at`, `slices.bumpAt`, `slices.colorName`, `slices.failName`, `slices.prevItem`, `slices.second`, `slices.sumSlice`, `slices.sumZ`, `slices.total`
+/-! Certified: `slices.at`, `slices.bumpAt`, `slices.colorName`, `slices.failName`, `slices.lenOr`, `slices.prevItem`, `slices.second`, `slices.sumSlice`, `slices.sumZ`, `slices.total`
 
 Outside the certificate fragment:
 
@@ -21,7 +22,6 @@ Outside the certificate fragment:
 * `slices.factorial`: inst 7: an instruction outside the fragment
 * `slices.fill`: inst 3: an instruction outside the fragment
 * `slices.indexOfScalar`: inst 10: an access through a pointer outside the fragment
-* `slices.lenOr`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
 * `slices.localArr`: inst 2: an operand outside the fragment
 * `slices.reverse`: inst 10: a register local read before it is set
 * `slices.sentinelArr`: inst 14: a load of a type outside the fragment
@@ -37050,6 +37050,17 @@ theorem entry_failName : program.entryTicked "slices.failName" = false :=
 theorem frame_failName : program.framed "slices.failName" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
 
+/-- The decoded canonical AIR of `slices.lenOr` in the original program. -/
+def air_lenOr : _root_.Air2Lean.Func := source_11
+
+theorem lookup_lenOr : program.lookup "slices.lenOr" = some air_lenOr := rfl
+theorem policy_lenOr : program.ticked "slices.lenOr" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
+theorem entry_lenOr : program.entryTicked "slices.lenOr" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
+theorem frame_lenOr : program.framed "slices.lenOr" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
+
 /-- The decoded canonical AIR of `slices.prevItem` in the original program. -/
 def air_prevItem : _root_.Air2Lean.Func := source_13
 
@@ -37115,7 +37126,14 @@ theorem enum_slices'Color.inv {tag : TyId} {v : Value}
     v = .int false 2 (enum_slices'Color.bits (enum_slices'Color.ofBits (v.toBV 2))) := valOk_enum _ _ (by decide) h
 theorem enum_slices'Color.named (v : enum_slices'Color) :
     Value.named #[("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))] (.int false 2 (enum_slices'Color.bits v)) = Slices.Color.isNamed v := by rw [named_int]; cases v <;> rfl
-attribute [local air_sem] enum_slices'Color.ofBits_bits enum_slices'Color.named Slices.Color.isNamed
+theorem enum_slices'Color.beq (a b : enum_slices'Color) : (a == b) = (enum_slices'Color.bits a == enum_slices'Color.bits b) := beq_bits enum_slices'Color.ofBits_bits a b
+theorem enum_slices'Color.toBits (v : enum_slices'Color) : Slices.Color.toBits v = enum_slices'Color.bits v := rfl
+theorem enum_slices'Color.tags :
+    enum_slices'Color.bits Slices.Color.red = 0#2 ∧
+    enum_slices'Color.bits Slices.Color.green = 1#2 ∧
+    enum_slices'Color.bits Slices.Color.blue = 2#2 := ⟨rfl, rfl, rfl⟩
+attribute [local air_sem] enum_slices'Color.tags
+attribute [local air_sem] enum_slices'Color.beq enum_slices'Color.toBits enum_slices'Color.ofBits_bits enum_slices'Color.named Slices.Color.isNamed
 
 theorem enum_slices'Color.tagName (v : enum_slices'Color) :
     tagNameIn 2 [("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))] (enum_slices'Color.bits v) = Value.slice <$> Slices.Color.tagName v := by
@@ -37133,6 +37151,34 @@ attribute [local air_sem ↓] air_colorName_slots
 
 theorem air_failName_slots : slotsOf air_failName = [] := slotsOf_flat 3 (by decide +kernel)
 attribute [local air_sem ↓] air_failName_slots
+
+theorem air_lenOr_name : air_lenOr.name = "slices.lenOr" := rfl
+theorem air_lenOr_dialect : air_lenOr.dialect = { version := Air2Lean.ZigVersion.v0_17_1, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "adx", "aes", "allow_light_256_bit", "avx", "avx2", "avx512bf16", "avx512bitalg", "avx512bw", "avx512cd", "avx512dq", "avx512f", "avx512ifma", "avx512vbmi", "avx512vbmi2", "avx512vl", "avx512vnni", "avx512vpopcntdq", "bmi", "bmi2", "branchfusion", "clflushopt", "clwb", "clzero", "cmov", "crc32", "cx16", "cx8", "f16c", "fast_15bytenop", "fast_bextr", "fast_dpwssd", "fast_imm16", "fast_lzcnt", "fast_movbe", "fast_scalar_fsqrt", "fast_scalar_shift_masks", "fast_variable_perlane_shuffle", "fast_vector_fsqrt", "fma", "fsgsbase", "fsrm", "fxsr", "gfni", "idivq_to_divl", "invpcid", "lzcnt", "macrofusion", "mmx", "movbe", "mwaitx", "nopl", "pclmul", "pku", "popcnt", "prfchw", "rdpid", "rdpru", "rdrnd", "rdseed", "sahf", "sbb_dep_breaking", "sha", "shstk", "smap", "smep", "sse", "sse2", "sse3", "sse4_1", "sse4_2", "sse4a", "ssse3", "vaes", "vpclmulqdq", "vzeroupper", "wbnoinvd", "x87", "xsave", "xsavec", "xsaveopt", "xsaves"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_lenOr_body : air_lenOr.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨9, 2, (.line 2)⟩,
+    ⟨1, 1, (.block #[⟨2, 3, (.isNonNull (.inst 0))⟩,
+    ⟨3, 4, (.condBr (.inst 2) #[⟨4, 5, (.optPayload (.inst 0))⟩,
+    ⟨10, 2, (.dbg (some "x") (some (.inst 4)))⟩,
+    ⟨11, 2, (.line 2)⟩,
+    ⟨5, 1, (.sliceLen (.inst 4))⟩,
+    ⟨6, 4, (.br 1 (.inst 5))⟩] #[⟨7, 4, (.br 1 (.int 1 (0 : Int)))⟩])⟩])⟩,
+    ⟨12, 2, (.line 2)⟩,
+    ⟨8, 4, (.ret (.inst 1))⟩] := rfl
+theorem air_lenOr_types : air_lenOr.types = #[(.optional 5), (.int false 64), .void, .bool, .noreturn, (.ptr "slice" true 9), (.ptr "one" false 5), (.ptr "one" true 5), (.ptr "one" true 1), (.int false 8)] := rfl
+theorem air_lenOr_layouts : air_lenOr.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_lenOr_params : air_lenOr.params = #[0] := rfl
+theorem air_lenOr_ioModel : air_lenOr.ioModel = .std := rfl
+attribute [local air_sem] air_lenOr_name air_lenOr_dialect air_lenOr_body air_lenOr_types air_lenOr_layouts air_lenOr_params air_lenOr_ioModel
+
+theorem air_lenOr_typed0 (n : Nat) : Typed air_lenOr (n + 2) 0 (Value.ofOpt (fun x => (Value.slice x))) (Value.toOpt (fun x => (Value.toSlice x))) :=
+  ((Typed.opt (f := air_lenOr) (n := n + 1) (t := 0) rfl rfl (Typed.slice (f := air_lenOr) (n := n + 0) (t := 5) rfl)) : _)
+theorem air_lenOr_ok0 (w : Value) (h : (Value.ofOpt (fun x => (Value.slice x))) ((Value.toOpt (fun x => (Value.toSlice x))) w) = w) : valOkIn air_lenOr 3 0 w = true :=
+  (air_lenOr_typed0 1).ok_of h
+attribute [local air_sem ↓] air_lenOr_ok0
+
+theorem air_lenOr_slots : slotsOf air_lenOr = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_lenOr_slots
 
 theorem air_prevItem_slots : slotsOf air_prevItem = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_prevItem_slots
@@ -37170,6 +37216,7 @@ def table : Table := [
   "slices.bumpAt",
   "slices.colorName",
   "slices.failName",
+  "slices.lenOr",
   "slices.prevItem",
   "slices.second",
   "slices.sumZ"]
@@ -37184,6 +37231,8 @@ def gen : Oracle
     (fun v => (Value.slice v)) <$> Slices.colorName (enum_slices'Color.ofBits ((args.getD 0 .void).toBV 2))
   | "slices.failName", args =>
     (fun v => (Value.slice v)) <$> Slices.failName ((args.getD 0 .void).toBV 8)
+  | "slices.lenOr", args =>
+    (fun v => (Value.int false 64 v)) <$> Slices.lenOr (Value.toOpt (fun x => (Value.toSlice x)) (args.getD 0 .void))
   | "slices.prevItem", args =>
     (fun v => (Value.int false 32 v)) <$> Slices.prevItem ((args.getD 0 .void).toPtr)
   | "slices.second", args =>
@@ -37276,6 +37325,26 @@ theorem failName_fix (args : List Value)
   funext m
   show (execFunc program gen air_failName _).run m = (gen _ _).run m
   rw [failName_step gen (v0.toBV 8)]
+  simp only [gen, air_sem]
+
+/-- `slices.lenOr`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem lenOr_step (call : Oracle) (p0 : Option (Zig.Slice)) (m : Zig.Mem) :
+    (execFunc program call air_lenOr [(Value.ofOpt (fun x => (Value.slice x)) p0)]).run m =
+      (fun r => ((Value.int false 64 r.1), r.2)) <$> (Slices.lenOr p0).run m := by
+  conv => rhs; rw [Slices.lenOr]
+  simp only [air_sem, policy_lenOr, entry_lenOr, frame_lenOr, source_11]
+
+theorem lenOr_fix (args : List Value)
+    (h : argsOk air_lenOr air_lenOr.params.toList args = true) :
+    execFunc program gen air_lenOr args = gen "slices.lenOr" args := by
+  replace h : argsOk air_lenOr [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_lenOr 3 0 v0 = true := h0
+  rw [(air_lenOr_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_lenOr _).run m = (gen _ _).run m
+  rw [lenOr_step gen (Value.toOpt (fun x => (Value.toSlice x)) v0)]
   simp only [gen, air_sem]
 
 /-- `slices.prevItem`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -37508,7 +37577,7 @@ theorem sumZ_fix (args : List Value)
 
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_at] at hp; cases hp; exact at_fix args ha), (by intro f args hp ha; rw [lookup_bumpAt] at hp; cases hp; exact bumpAt_fix args ha), (by intro f args hp ha; rw [lookup_colorName] at hp; cases hp; exact colorName_fix args ha), (by intro f args hp ha; rw [lookup_failName] at hp; cases hp; exact failName_fix args ha), (by intro f args hp ha; rw [lookup_prevItem] at hp; cases hp; exact prevItem_fix args ha), (by intro f args hp ha; rw [lookup_second] at hp; cases hp; exact second_fix args ha), (by intro f args hp ha; rw [lookup_sumZ] at hp; cases hp; exact sumZ_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_at] at hp; cases hp; exact at_fix args ha), (by intro f args hp ha; rw [lookup_bumpAt] at hp; cases hp; exact bumpAt_fix args ha), (by intro f args hp ha; rw [lookup_colorName] at hp; cases hp; exact colorName_fix args ha), (by intro f args hp ha; rw [lookup_failName] at hp; cases hp; exact failName_fix args ha), (by intro f args hp ha; rw [lookup_lenOr] at hp; cases hp; exact lenOr_fix args ha), (by intro f args hp ha; rw [lookup_prevItem] at hp; cases hp; exact prevItem_fix args ha), (by intro f args hp ha; rw [lookup_second] at hp; cases hp; exact second_fix args ha), (by intro f args hp ha; rw [lookup_sumZ] at hp; cases hp; exact sumZ_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
@@ -37563,6 +37632,18 @@ theorem failName_complete (p0 : BitVec 8) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun r => ((Value.slice r.1), r.2)) <$> (Slices.failName p0).run m)
       ((runOn program table "slices.failName" [(Value.int false 8 p0)]).run m) :=
   rel_of_eq (failName_run p0 m).symm
+
+/-- `slices.lenOr` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem lenOr_run (p0 : Option (Zig.Slice)) (m : Zig.Mem) :
+    (runOn program table "slices.lenOr" [(Value.ofOpt (fun x => (Value.slice x)) p0)]).run m =
+      (fun r => ((Value.int false 64 r.1), r.2)) <$> (Slices.lenOr p0).run m := by
+  rw [runOn_of_lookup (by decide) lookup_lenOr]
+  exact lenOr_step _ p0 m
+
+theorem lenOr_complete (p0 : Option (Zig.Slice)) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun r => ((Value.int false 64 r.1), r.2)) <$> (Slices.lenOr p0).run m)
+      ((runOn program table "slices.lenOr" [(Value.ofOpt (fun x => (Value.slice x)) p0)]).run m) :=
+  rel_of_eq (lenOr_run p0 m).symm
 
 /-- `slices.prevItem` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem prevItem_run (p0 : Zig.Ptr) (m : Zig.Mem) :

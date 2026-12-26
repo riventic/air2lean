@@ -539,6 +539,13 @@ theorem valOk_ofOpt {α : Type} {c : TyId} (g : α → Value) (o : Option α) :
 theorem valOk_ofExcept {α : Type} {e c : TyId} (g : α → Value) (x : Except Zig.ErrName α) :
     valOk (.errorUnion e c) (Value.ofExcept g x) = x.toOption.all fun a => (g a).noCell := by cases x <;> rfl
 
+/-- The arms of `storeAs` at an optional: its dictionary, whatever it holds. -/
+theorem storeAs_ofOpt {α : Type} {motive : Type} (g : α → Value) (o : Option α)
+    (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)
+    (other : Value → motive) :
+    storeAs.match_1 (motive := fun _ => motive) (Value.ofOpt g o) int bool ptr other = other (Value.ofOpt g o) := by
+  cases o <;> rfl
+
 /-- `constAgg` at an array of parts as the certificate writes it. -/
 theorem constAgg_agg (f : Func) (t : TyId) (elems : List Val) : constAgg f (.agg t elems.toArray) =
     if aggCount? f t == some elems.length then do pure (.ofList (← constAggs f elems)) else stuck := rfl
@@ -548,7 +555,7 @@ theorem noBody_layouts (f : Func) : f.noBody.layouts = f.layouts := rfl
 theorem noBody_dialect (f : Func) : f.noBody.dialect = f.dialect := rfl
 
 attribute [air_sem] constAgg constAgg_agg constAggs noBody_types noBody_layouts noBody_dialect Value.first Value.rest Value.ofList Value.items? Value.hasCount Value.noCell Value.field
-  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true valOk_ofOpt valOk_ofExcept structTy aggCount? initCount?
+  toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true valOk_ofOpt valOk_ofExcept storeAs_ofOpt structTy aggCount? initCount?
   sentinelValue?_struct Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
 

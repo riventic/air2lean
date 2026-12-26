@@ -3761,7 +3761,7 @@ def checks : List Check :=
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
-/-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
+/-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts
 never calls a handler the certificate cannot state. Checked by `main` (`panicErrorFor?` splits
 strings, which the kernel does not reduce). -/
@@ -3771,7 +3771,7 @@ def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "intege
     "unwrapNull", "unwrapError", "forLenMismatch", "invalidEnumValue", "corruptSwitch", "call",
     "sentinelMismatch", "copyLenMismatch", "memcpyLenMismatch", "memcpyAlias", "castToNull",
     "incorrectAlignment", "sliceCastLenRemainder", "unexpectedErrorCode", "loadUninstantiableType",
-    "invalidErrorCode"].all (fun m =>
+    "invalidErrorCode", "inactiveUnionField__anon_0123456789ab"].all (fun m =>
       let name := "debug.FullPanic((function 'defaultPanic'))." ++ m
       (panicOf? name).map (fun e => match e with
         | .overflow => ".overflow" | .outOfBounds => ".outOfBounds" | .divByZero => ".divByZero"

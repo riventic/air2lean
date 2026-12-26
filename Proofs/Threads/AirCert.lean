@@ -18,7 +18,7 @@ Outside the certificate fragment:
 * `atomic.Value(threads.Phase).init`: inst 3: a store of a type outside the fragment
 * `atomic.Value(u32).init`: inst 4: an instruction outside the fragment
 * `threads.claim`: inst 6: an atomic op on a type outside the fragment
-* `threads.claimOnce`: inst 1: an operand outside the fragment
+* `threads.claimOnce`: inst 36: an atomic op on a type outside the fragment
 * `threads.parallelCounter`: inst 5: an operand outside the fragment
 * `threads.xchgRace`: calls `atomic.Value(u32).init`, which is outside the fragment
 
