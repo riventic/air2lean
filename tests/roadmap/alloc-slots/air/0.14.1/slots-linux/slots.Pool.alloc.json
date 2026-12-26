@@ -1,0 +1,1287 @@
+{
+ "schema": 12,
+ "zig_version": "0.14.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.14.1",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "slots.Pool.alloc",
+ "module": "root",
+ "src": {
+  "file": "slots.zig",
+  "module": "root",
+  "decl_line": 40
+ },
+ "params": [
+  0,
+  1,
+  2,
+  1
+ ],
+ "noalias": [],
+ "ret": 3,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 2,
+   "param": 2
+  },
+  {
+   "id": 3,
+   "tag": "arg",
+   "ty": 1,
+   "param": 3
+  },
+  {
+   "id": 4,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 3,
+   "column": 29
+  },
+  {
+   "id": 5,
+   "tag": "bitcast",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "tag": "bit_and",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 5
+    },
+    {
+     "ty": 1,
+     "val": "7"
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "cmp_eq",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 6
+    },
+    {
+     "ty": 1,
+     "val": "0"
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "tag": "block",
+   "ty": 4,
+   "body": [
+    {
+     "id": 11,
+     "tag": "cond_br",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 7
+      }
+     ],
+     "then": [
+      {
+       "id": 12,
+       "tag": "br",
+       "ty": 6,
+       "target": 10,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 8,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 7,
+        "func": "debug.FullPanic((function 'defaultPanic')).incorrectAlignment",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": []
+      },
+      {
+       "id": 9,
+       "tag": "unreach",
+       "ty": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "tag": "bitcast",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "tag": "alloc",
+   "ty": 9
+  },
+  {
+   "id": 15,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 14
+    },
+    {
+     "inst": 13
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "tag": "bitcast",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 14
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "tag": "dbg_var_val",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 13
+    }
+   ],
+   "name": "self"
+  },
+  {
+   "id": 18,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 4,
+   "column": 13
+  },
+  {
+   "id": 19,
+   "tag": "block",
+   "ty": 4,
+   "body": [
+    {
+     "id": 20,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 4,
+     "column": 18
+    },
+    {
+     "id": 21,
+     "tag": "call",
+     "ty": 5,
+     "callee": {
+      "ty": 11,
+      "func": "slots.Pool.fits",
+      "module": "root",
+      "noreturn": false
+     },
+     "args": [
+      {
+       "inst": 1
+      },
+      {
+       "inst": 2
+      }
+     ]
+    },
+    {
+     "id": 22,
+     "tag": "not",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 21
+      }
+     ]
+    },
+    {
+     "id": 26,
+     "tag": "cond_br",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 22
+      }
+     ],
+     "then": [
+      {
+       "id": 23,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 4,
+       "column": 36
+      },
+      {
+       "id": 24,
+       "tag": "ret_safe",
+       "ty": 6,
+       "args": [
+        {
+         "ty": 3,
+         "null": true
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 25,
+       "tag": "br",
+       "ty": 6,
+       "target": 19,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 5,
+   "column": 13
+  },
+  {
+   "id": 28,
+   "tag": "block",
+   "ty": 4,
+   "body": [
+    {
+     "id": 29,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 5,
+     "column": 17
+    },
+    {
+     "id": 30,
+     "tag": "struct_field_ptr_index_2",
+     "ty": 12,
+     "args": [
+      {
+       "inst": 13
+      }
+     ]
+    },
+    {
+     "id": 31,
+     "tag": "load",
+     "ty": 13,
+     "args": [
+      {
+       "inst": 30
+      }
+     ]
+    },
+    {
+     "id": 32,
+     "tag": "is_non_null",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 31
+      }
+     ]
+    },
+    {
+     "id": 47,
+     "tag": "cond_br",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 32
+      }
+     ],
+     "then": [
+      {
+       "id": 33,
+       "tag": "optional_payload",
+       "ty": 14,
+       "args": [
+        {
+         "inst": 31
+        }
+       ]
+      },
+      {
+       "id": 34,
+       "tag": "dbg_var_val",
+       "ty": 4,
+       "args": [
+        {
+         "inst": 33
+        }
+       ],
+       "name": "slot"
+      },
+      {
+       "id": 35,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 6,
+       "column": 17
+      },
+      {
+       "id": 36,
+       "tag": "load",
+       "ty": 8,
+       "args": [
+        {
+         "inst": 16
+        }
+       ]
+      },
+      {
+       "id": 37,
+       "tag": "struct_field_ptr_index_2",
+       "ty": 12,
+       "args": [
+        {
+         "inst": 36
+        }
+       ]
+      },
+      {
+       "id": 38,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 6,
+       "column": 34
+      },
+      {
+       "id": 39,
+       "tag": "struct_field_ptr_index_0",
+       "ty": 12,
+       "args": [
+        {
+         "inst": 33
+        }
+       ]
+      },
+      {
+       "id": 40,
+       "tag": "load",
+       "ty": 13,
+       "args": [
+        {
+         "inst": 39
+        }
+       ]
+      },
+      {
+       "id": 41,
+       "tag": "store_safe",
+       "ty": 4,
+       "args": [
+        {
+         "inst": 37
+        },
+        {
+         "inst": 40
+        }
+       ]
+      },
+      {
+       "id": 42,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 7,
+       "column": 20
+      },
+      {
+       "id": 43,
+       "tag": "bitcast",
+       "ty": 3,
+       "args": [
+        {
+         "inst": 33
+        }
+       ]
+      },
+      {
+       "id": 44,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 7,
+       "column": 13
+      },
+      {
+       "id": 45,
+       "tag": "ret_safe",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 43
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 46,
+       "tag": "br",
+       "ty": 6,
+       "target": 28,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 48,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 9,
+   "column": 13
+  },
+  {
+   "id": 49,
+   "tag": "block",
+   "ty": 4,
+   "body": [
+    {
+     "id": 50,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 9,
+     "column": 17
+    },
+    {
+     "id": 51,
+     "tag": "struct_field_ptr_index_1",
+     "ty": 15,
+     "args": [
+      {
+       "inst": 13
+      }
+     ]
+    },
+    {
+     "id": 52,
+     "tag": "load",
+     "ty": 1,
+     "args": [
+      {
+       "inst": 51
+      }
+     ]
+    },
+    {
+     "id": 53,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 9,
+     "column": 29
+    },
+    {
+     "id": 54,
+     "tag": "struct_field_ptr_index_0",
+     "ty": 16,
+     "args": [
+      {
+       "inst": 13
+      }
+     ]
+    },
+    {
+     "id": 55,
+     "tag": "load",
+     "ty": 17,
+     "args": [
+      {
+       "inst": 54
+      }
+     ]
+    },
+    {
+     "id": 56,
+     "tag": "dbg_stmt",
+     "ty": 4,
+     "line": 9,
+     "column": 35
+    },
+    {
+     "id": 57,
+     "tag": "slice_len",
+     "ty": 1,
+     "args": [
+      {
+       "inst": 55
+      }
+     ]
+    },
+    {
+     "id": 58,
+     "tag": "bitcast",
+     "ty": 18,
+     "args": [
+      {
+       "inst": 52
+      }
+     ]
+    },
+    {
+     "id": 59,
+     "tag": "bitcast",
+     "ty": 18,
+     "args": [
+      {
+       "inst": 57
+      }
+     ]
+    },
+    {
+     "id": 60,
+     "tag": "cmp_eq",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 58
+      },
+      {
+       "inst": 59
+      }
+     ]
+    },
+    {
+     "id": 64,
+     "tag": "cond_br",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 60
+      }
+     ],
+     "then": [
+      {
+       "id": 61,
+       "tag": "dbg_stmt",
+       "ty": 4,
+       "line": 9,
+       "column": 41
+      },
+      {
+       "id": 62,
+       "tag": "ret_safe",
+       "ty": 6,
+       "args": [
+        {
+         "ty": 3,
+         "null": true
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 63,
+       "tag": "br",
+       "ty": 6,
+       "target": 49,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 65,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 10,
+   "column": 27
+  },
+  {
+   "id": 66,
+   "tag": "load",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 16
+    }
+   ]
+  },
+  {
+   "id": 67,
+   "tag": "struct_field_ptr_index_0",
+   "ty": 16,
+   "args": [
+    {
+     "inst": 66
+    }
+   ]
+  },
+  {
+   "id": 68,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 10,
+   "column": 38
+  },
+  {
+   "id": 69,
+   "tag": "struct_field_ptr_index_1",
+   "ty": 15,
+   "args": [
+    {
+     "inst": 13
+    }
+   ]
+  },
+  {
+   "id": 70,
+   "tag": "load",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 69
+    }
+   ]
+  },
+  {
+   "id": 71,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 10,
+   "column": 33
+  },
+  {
+   "id": 72,
+   "tag": "load",
+   "ty": 17,
+   "args": [
+    {
+     "inst": 67
+    }
+   ]
+  },
+  {
+   "id": 73,
+   "tag": "slice_len",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 72
+    }
+   ]
+  },
+  {
+   "id": 74,
+   "tag": "cmp_lt",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 70
+    },
+    {
+     "inst": 73
+    }
+   ]
+  },
+  {
+   "id": 77,
+   "tag": "block",
+   "ty": 4,
+   "body": [
+    {
+     "id": 78,
+     "tag": "cond_br",
+     "ty": 6,
+     "args": [
+      {
+       "inst": 74
+      }
+     ],
+     "then": [
+      {
+       "id": 79,
+       "tag": "br",
+       "ty": 6,
+       "target": 77,
+       "args": [
+        {
+         "ty": 4,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 75,
+       "tag": "call",
+       "ty": 6,
+       "callee": {
+        "ty": 19,
+        "func": "debug.FullPanic((function 'defaultPanic')).outOfBounds",
+        "module": "std",
+        "noreturn": true
+       },
+       "args": [
+        {
+         "inst": 70
+        },
+        {
+         "inst": 73
+        }
+       ]
+      },
+      {
+       "id": 76,
+       "tag": "unreach",
+       "ty": 6
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 80,
+   "tag": "slice_elem_ptr",
+   "ty": 14,
+   "args": [
+    {
+     "inst": 72
+    },
+    {
+     "inst": 70
+    }
+   ]
+  },
+  {
+   "id": 81,
+   "tag": "dbg_var_val",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 80
+    }
+   ],
+   "name": "slot"
+  },
+  {
+   "id": 82,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 11,
+   "column": 13
+  },
+  {
+   "id": 83,
+   "tag": "load",
+   "ty": 8,
+   "args": [
+    {
+     "inst": 16
+    }
+   ]
+  },
+  {
+   "id": 84,
+   "tag": "struct_field_ptr_index_1",
+   "ty": 15,
+   "args": [
+    {
+     "inst": 83
+    }
+   ]
+  },
+  {
+   "id": 85,
+   "tag": "load",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 84
+    }
+   ]
+  },
+  {
+   "id": 86,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 11,
+   "column": 18
+  },
+  {
+   "id": 87,
+   "tag": "add_safe",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 85
+    },
+    {
+     "ty": 1,
+     "val": "1"
+    }
+   ]
+  },
+  {
+   "id": 88,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 84
+    },
+    {
+     "inst": 87
+    }
+   ]
+  },
+  {
+   "id": 89,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 12,
+   "column": 16
+  },
+  {
+   "id": 90,
+   "tag": "bitcast",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 80
+    }
+   ]
+  },
+  {
+   "id": 91,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 12,
+   "column": 9
+  },
+  {
+   "id": 92,
+   "tag": "ret_safe",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 90
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 20,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "mem.Alignment",
+   "module": "std",
+   "tag": 21,
+   "exhaustive": false,
+   "fields": [
+    {
+     "name": "1",
+     "value": "0"
+    },
+    {
+     "name": "2",
+     "value": "1"
+    },
+    {
+     "name": "4",
+     "value": "2"
+    },
+    {
+     "name": "8",
+     "value": "3"
+    },
+    {
+     "name": "16",
+     "value": "4"
+    },
+    {
+     "name": "32",
+     "value": "5"
+    },
+    {
+     "name": "64",
+     "value": "6"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "optional",
+   "child": 22,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "other",
+   "name": "fn () noreturn"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 23,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 8,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 8,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (usize, mem.Alignment) bool"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 13,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 14,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 24,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 1,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 17,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": false,
+   "child": 24,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (usize, usize) noreturn"
+  },
+  {
+   "k": "other",
+   "name": "anyopaque"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 6,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": false,
+   "child": 25,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "slots.Pool",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "slots",
+     "ty": 17,
+     "offset": 0
+    },
+    {
+     "name": "cut",
+     "ty": 1,
+     "offset": 16
+    },
+    {
+     "name": "free_list",
+     "ty": 13,
+     "offset": 24
+    }
+   ],
+   "abi_size": 32,
+   "abi_align": 8
+  },
+  {
+   "k": "union",
+   "name": "slots.Slot",
+   "module": "root",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "next",
+     "ty": 13
+    },
+    {
+     "name": "bytes",
+     "ty": 26
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "array",
+   "len": 16,
+   "child": 25,
+   "sentinel": false,
+   "abi_size": 16,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 7,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 11,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 19,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

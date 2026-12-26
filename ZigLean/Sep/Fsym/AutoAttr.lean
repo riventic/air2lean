@@ -508,12 +508,36 @@ def isFsymAtom (env : Environment) (c : Name) : Bool :=
   (fsymAtomExt.getState env).contains c || (fsymPlanExt.getState env).any (·.head == c)
 
 /-- A registered ghost update (`@[fsym_upd]`): the theorem `decl : … → EUpd P Q` with its key, the
-`@[fsym_atom]` heads (`isFsymAtom`) that `P` and `Q` name. -/
+`@[fsym_atom]` heads (`isFsymAtom`) that `P` and `Q` name. Each is a list of the names it may have in a
+state: an assertion that is no atom and is defined over atoms (`NodeLayout.Used`, by cases on the list's
+head) is met as itself, while it does not unfold, or as what it unfolds to (`headsBelow`). -/
 structure GhostUpd where
   decl : Name
-  pre : Array Name
-  post : Array Name
+  pre : Array (Array Name)
+  post : Array (Array Name)
   deriving Inhabited
+
+/-- Does `e` name each of the key's heads? -/
+def GhostUpd.names (key : Array (Array Name)) (e : Expr) : Bool :=
+  key.all fun alts => (e.find? fun x => alts.any x.isConstOf).isSome
+
+/-- The heads that the assertion `c` may have in a state once it is unfolded in part: the `@[fsym_atom]`s that
+its definition names, through the assertions that it is defined by, and those assertions (`NodeLayout.Kept` is
+met as the `NodeLayout.Whole` of its case). An assertion over no atom (`FAssn.sep`) is none. -/
+partial def headsBelow (env : Environment) (c : Name) : Array Name :=
+  (go c {}).1.toArray.filterMap fun (n, over) => if over then some n else none
+where
+  /-- The assertions seen, each with whether it is over an atom (or one), and that of `c`. -/
+  go (c : Name) (seen : NameMap Bool) : NameMap Bool × Bool :=
+    if let some over := seen.find? c then (seen, over) else
+    if isFsymAtom env c then (seen.insert c true, true) else
+    match env.find? c with
+    | some (.defnInfo d) =>
+      if !d.type.getForallBody.isConstOf `Zig.FAssn then (seen, false) else
+      let (seen, over) := d.value.getUsedConstants.foldl (init := (seen.insert c false, false))
+        fun (seen, over) c => let (seen, more) := go c seen; (seen, over || more)
+      (seen.insert c over, over)
+    | _ => (seen, false)
 
 /-- The registered ghost updates (`@[fsym_upd]`), in declaration order. -/
 initialize fsymUpdExt : SimpleScopedEnvExtension GhostUpd (Array GhostUpd) ←
@@ -529,10 +553,13 @@ def GhostUpd.ofDecl (decl : Name) : MetaM GhostUpd := do
   forallTelescope (← getConstInfo decl).type fun _ concl => do
     unless concl.isAppOfArity `Zig.EUpd 2 do
       throwError "@[fsym_upd] {decl}: expected an update `EUpd P Q`"
-    let heads (e : Expr) := e.getUsedConstants.filter (isFsymAtom env)
+    let heads (e : Expr) := e.getUsedConstants.filterMap fun c =>
+      if isFsymAtom env c then some #[c] else
+        let below := headsBelow env c
+        if below.isEmpty then none else some below
     let (pre, post) := (heads concl.appFn!.appArg!, heads concl.appArg!)
     -- (without an atom of its own it would be tried at every return)
-    if (pre ++ post).all fun c => (fsymPlanExt.getState env).any (·.head == c) then
+    if (pre ++ post).all fun alts => alts.all fun c => (fsymPlanExt.getState env).any (·.head == c) then
       throwError "@[fsym_upd] {decl}: neither side names an `@[fsym_atom]`, the key of the update"
     return { decl, pre, post }
 

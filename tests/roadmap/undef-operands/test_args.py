@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-MODES = ([], ["--allocator-model", "translated"])
+STD, TRANSLATED = MODES = (["--allocator-model", "std"], [])  # translated is the default
 RULE = "is outside the subset (`undefined` is never read as a default"
 # Each rejected root: the argument and the function that may read it.
 READERS = {
@@ -103,7 +103,7 @@ def main():
             # One argument per root and per arm of the two indirect calls. In translated mode a
             # `*u32` is `Zig.undefPtr` (`argPointer`, the two arms of `argIndirectPtr`).
             # `passed` and `around` pass their parameter on.
-            pointer = 3 if flags else 0
+            pointer = 3 if flags == TRANSLATED else 0
             assert text.count("Zig.undefArg") == 24 - pointer, (export.name, text.count("Zig.undefArg"))
             assert text.count("Zig.undefPtr") >= pointer
             checks += 1
@@ -114,21 +114,21 @@ def main():
         del alone["args.int"]
         checks += reject(binary, alone, [], "argument 0 of a call that can run code that is not translated",
                          stderr="the callee 'args.int' has no AIR file")
-        checks += reject(binary, closure(documents, ["ptrBit"]), [], "argument 0 that 'args.addrBit' may read")
-        assert "Zig.undefPtr" in accept(binary, closure(documents, ["ptrBit"]), MODES[1])
+        checks += reject(binary, closure(documents, ["ptrBit"]), STD, "argument 0 that 'args.addrBit' may read")
+        assert "Zig.undefPtr" in accept(binary, closure(documents, ["ptrBit"]), TRANSLATED)
         checks += 1
         if options.emit:
             gen = options.emit / "args" / export.name / "UndefArgs" / "Gen.lean"
             gen.parent.mkdir(parents=True)
-            gen.write_text(accept(binary, closure(documents, [*roots, "ptrBit"]), MODES[1]))
+            gen.write_text(accept(binary, closure(documents, [*roots, "ptrBit"]), TRANSLATED))
     for export in sorted((HERE / "air-observe").iterdir()):
         documents = {p.stem: json.loads(p.read_text()) for p in export.glob("*.json")}
         roots = sorted(n.removeprefix("observe.") for n in documents if n.startswith(("observe.undef", "observe.real")))
         assert len(roots) == 28, roots
         for root in roots:
             if root.startswith("undef"):
-                checks += reject(binary, closure(documents, [root], "observe."), [], " may read")
-        text = accept(binary, closure(documents, roots, "observe."), MODES[1], "UndefObserve", "observe.")
+                checks += reject(binary, closure(documents, [root], "observe."), STD, " may read")
+        text = accept(binary, closure(documents, roots, "observe."), TRANSLATED, "UndefObserve", "observe.")
         assert ".isSome)" not in text and ".isNone)" not in text, export.name
         assert "Zig.optPtrIsSome" in text and "Zig.optPtrIsNull" in text, export.name
         checks += 1

@@ -270,11 +270,12 @@ body) replaces the current trace for the instructions after it, a call passes th
 its last argument, `err_return_trace` is the current trace, and `save_err_return_trace_index`
 becomes `optional_payload`, `struct_field_ptr` and `load`. The trace is ordinary model memory (the
 `StackTrace` and its address buffer that Sema allocates), so `@errorReturnTrace().?.index` is
-modelled exactly. `ret_addr` is a machine address outside the memory model: the translator admits
-it only as the value of a `store` (as in `std.builtin.returnError`), where it writes undefined
-bytes, and rejects any other use. A later read of those bytes is `.unspecified` in the model where
-the native program reads an address: the model never claims a value for a return address. A call with the trace to a std function that the translator models
-instead of translating (allocator, `Thread`) is rejected. Evidence: `tests/roadmap/error-tracing`.
+modelled exactly. `ret_addr` is a machine address outside the memory model: it is the next word of
+the oracle `Mem.arbitrary` (`Zig.returnAddress`, [allocator-model.md](allocator-model.md)), so a
+theorem over every initial memory covers every address, and the model never claims a value for it.
+Under `--allocator-model std` it is admitted only as the value of a `store` (as in
+`std.builtin.returnError`), where it writes undefined bytes. A call with the trace to a std function
+that the translator models instead of translating (`Thread`) is rejected. Evidence: `tests/roadmap/error-tracing`.
 
 ## Ref
 

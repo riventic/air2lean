@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# T03 concurrency and allocator models at both byte orders (`concurrency.zig`, README.md
+# T03 concurrency at both byte orders (`concurrency.zig`, README.md
 # §Concurrency). Exports for s390x-linux and mips64-linux (big endian) and x86_64-linux (little
 # endian) with Zig 0.17.1, and 0.15.2 and 0.14.1 (which also have `std.Thread.Futex`).
 #

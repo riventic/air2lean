@@ -1,6 +1,7 @@
 import Std.Data.HashSet
 import Air2Lean.Check
 import Air2Lean.Air.FloatRoutes
+import Air2Lean.Names
 import Air2Lean.Program
 import Air2Lean.ProofApi
 import Air2Lean.Device
@@ -51,55 +52,6 @@ def tupleLit (items : Array String) (ty : Option String := none) : String :=
     | some t => s!"({lit} : {t})"
     | none => lit
 
-/-- Identifier-shaped reserved tokens from the pinned Lean parser and core notation modules.
-Contextual `nonReservedSymbol` words and the non-reserved leading words of tactic/attribute syntax are excluded. -/
-def leanKeywords : List String :=
-  ["def", "theorem", "lemma", "structure", "inductive", "namespace", "import", "open", "match", "matches",
-   "with", "do", "let", "fun", "if", "then", "else", "end", "mutual", "partial", "where",
-   "deriving", "class", "instance", "abbrev", "variable", "variables", "section", "by", "sorry",
-   "have", "show", "from", "this", "suffices", "calc", "for", "in", "return", "try", "catch",
-   "finally", "unsafe", "noncomputable", "macro", "syntax", "elab", "axiom", "constant",
-   "forall", "exists", "Type", "Prop", "Sort", "opaque", "attribute", "set_option", "universe",
-   "extends", "renaming", "hiding", "at", "private", "protected", "include", "omit",
-   "export", "prelude", "initialize", "infix", "infixl", "infixr", "prefix", "postfix",
-   "scoped", "local", "termination_by", "decreasing_by", "throw",
-   "break", "continue", "unless", "mut", "repeat", "while", "until",
-   "panic!", "unreachable!", "assert!", "debug_assert!", "termination_by?",
-   "public", "meta", "nonrec", "example", "coinductive", "with_weak_namespace",
-   "assert_not_exists", "assert_not_imported", "deprecated_syntax", "init_quot", "docs_to_verso",
-   "deprecated_module", "unlock_limits", "builtin_initialize", "add_decl_doc", "register_tactic_tag",
-   "tactic_extension", "recommended_spelling", "register_error_explanation", "notation", "macro_rules",
-   "declare_syntax_cat", "elab_rules", "binder_predicate", "nomatch", "nofun", "leading_parser",
-   "trailing_parser", "let_fun", "let_delayed", "let_tmp", "haveI", "letI", "partial_fixpoint",
-   "coinductive_fixpoint", "inductive_fixpoint", "no_index", "inferInstanceAs", "dbg_trace", "idbg",
-   "StateRefT", "show_term_elab", "match_expr", "let_expr", "throwNamedError", "throwNamedErrorAt",
-   "logNamedError", "logNamedErrorAt", "logNamedWarning", "logNamedWarningAt", "register_parser_alias",
-   "tactic_alt", "tactic_tag", "tactic_name", "nat_lit", "without_expected_type", "by_elab", "mod_cast",
-   "include_str", "run_cmd", "run_elab", "run_meta", "seal", "unseal", "unif_hint",
-   "max_prec", "eval_prec", "eval_prio", "s!", "f!", "println!", "show_term", "by?",
-   "set_library_suggestions", "simproc", "dsimproc", "simproc_decl", "dsimproc_decl",
-   "builtin_simproc", "builtin_dsimproc", "builtin_simproc_decl", "builtin_dsimproc_decl",
-   "cbv_simproc", "cbv_simproc_decl", "builtin_cbv_simproc", "builtin_cbv_simproc_decl", "cbv_eval",
-   "norm_cast_add_elim", "declare_simp_like_tactic", "register_try?_tactic", "grind_annotated",
-   "grind_propagator", "builtin_grind_propagator", "declare_bitwise_uint_theorems",
-   "declare_uint_theorems", "declare_bitwise_int_theorems", "declare_int_theorems",
-   "register_sym_simp", "register_sym_dsimp"]
-
-/-- Quote identifiers that Zig permits but Lean does not accept bare. -/
-def mangleField (raw : String) : String :=
-  let bare := match raw.toList with
-    | [] => false
-    | c :: cs => (c.isAlpha || c == '_') && cs.all fun c =>
-        c.isAlphanum || c == '_' || c == '\'' || c == '?' || c == '!'
-  if bare && raw != "_" && !leanKeywords.contains raw then raw
-  else if !raw.isEmpty && !raw.toList.any (fun c => c == '«' || c == '»' || c == '\n' || c == '\r') then
-    s!"«{raw}»"
-  else
-    "airName" ++ String.join (raw.toUTF8.toList.map fun b => s!"_{b.toNat}")
-
-def plainName (name : String) : String :=
-  ((name.dropPrefix "«").dropSuffix "»").toString
-
 /-- The locals structure of the function declared as `leanName` (`«at»` gives `atLocals`). -/
 def localsStructName (leanName : String) : String :=
   mangleField s!"{plainName leanName}Locals"
@@ -109,8 +61,8 @@ def freshName (raw : String) (used : Array String) : String := Id.run do
   let base := mangleField raw
   if !used.contains base then return base
   let mut k := 1
-  while used.contains (mangleField s!"{raw}_air2lean{k}") do k := k + 1
-  return mangleField s!"{raw}_air2lean{k}"
+  while used.contains (mangleField (suffixed raw k)) do k := k + 1
+  return mangleField (suffixed raw k)
 
 def mangleName (prefix_ : String) (raw : String) : String :=
   let stripped : String :=
@@ -2963,7 +2915,7 @@ def asmOpName (clobbers : Array String) (outputs : Array AsmOperand) (key : Stri
   let stem := if isa then "airIsa" else "airAsm"
   if asmIsEffect clobbers outputs then s!"{stem}Fx_{asmHash key}" else s!"{stem}_{asmHash key}"
 
-/-- The decoded block of an asm op under an `isa` allowlist entry (`Air2Lean/AsmIsa.lean`);
+/-- The decoded block of an asm op under an `isa` allowlist entry (`Air2Lean/AsmIsaBlock.lean`);
 `none` for any other op, and for an `isa` op that does not decode or fails the footprint check
 (the checker rejects that program, `checkOp`). -/
 def asmIsaOf (arch : String) (entry? : Option AsmAllowEntry) (source : String)
@@ -5440,10 +5392,13 @@ def nameBytes (s : String) : String :=
 /-- A function of the program reads the oracle of arbitrary words (`Mem.arbitrary`), so its `mem0`
 takes them as a parameter (`emitMem0`): `@returnAddress()` (`Zig.returnAddress`), an environment
 read of inline assembly (`Zig.Asm.envWord`, ASM-05) that is not a device event, or an `undefined`
-pointer operand (`Zig.undefPtr`). -/
+pointer operand (`Zig.undefPtr`). A store of a value that is wholly `undefined` reads no word: it
+writes undefined bytes (`Zig.storeUndef`), or a filler that no read observes. -/
 def readsOracle (funcs : Array Func) (device : Option DeviceContract := none) : Bool :=
   funcs.any fun f => f.allInsts.any fun i =>
-    f.readsUndefPtr i.op ||
+    (match i.op with
+      | .store ptr (.undef _) => ptr.hasUndefExcept (!f.admitsUndefPtr ·)
+      | op => f.readsUndefPtr op) ||
     match i.op with
     | .retAddr | .libm .. => true
     | .asm .. => i.op.isEnvReadAsm f.dialect.arch &&
@@ -5834,7 +5789,7 @@ def allocateDeclNames (structs : Array NamedType) (funcs : Array Func) (prefix_ 
     while binders.contains name || (occupied name).any used.contains ||
         (k != 0 && (occupied name).any preferred.contains) do
       k := k + 1
-      name := mangleField s!"{base}_air2lean{k}"
+      name := mangleField (suffixed base k)
     used := used ++ occupied name
     named := named.push { s with leanName := name }
   let targetNames := targets.map (·.1)
@@ -5852,7 +5807,7 @@ def allocateDeclNames (structs : Array NamedType) (funcs : Array Func) (prefix_ 
         (targetNames.contains f.name && typeCoreNames.contains name) ||
         (k != 0 && (occupied name).any preferred.contains) do
       k := k + 1
-      name := mangleField s!"{base}_air2lean{k}"
+      name := mangleField (suffixed base k)
     used := used ++ occupied name
     names := names.push (f.name, name)
   return (named, names)

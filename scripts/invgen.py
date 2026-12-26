@@ -57,6 +57,10 @@ LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv
            'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed']
 BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
 
+# The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
+# aarch64-linux): one fixture holds them side by side, each under its own namespace.
+ENV_STD = ('EnvStd14', 'EnvStd15', 'EnvStdA64v14', 'EnvStdA64v15')
+
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
     ('tests/roadmap/loop-tactics/nested/Nested/Inv.lean', 'tests/roadmap/loop-tactics/nested',
@@ -102,6 +106,8 @@ FIRST = [
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
+    *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_STD),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -121,6 +127,8 @@ FIRST_CONTRACTS = {
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
+    **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
+           (f'{ns}.StdWriteSpec', [f'{ns}.Proofs.fs_File_write_spec']) for ns in ENV_STD},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
@@ -135,7 +143,7 @@ FIRST_CONTRACTS = {
 # Retranslations (docs/invariant-synthesis.md, "Retranslation"), by the fixture root of the first
 # translation: the directory of the variants and their names. A variant `<directory>/<name>` is a
 # fixture root that holds another translation of the same program (another Zig version, permuted
-# struct fields; its row of scripts/gen-integrity.py FIXTURES) under the module names of the
+# or added struct fields; its row of scripts/gen-integrity.py FIXTURES) under the module names of the
 # first, and the invariants generated from it: the targets of the first translation, at the same
 # paths below the variant's root. The hand-written files (specifications, proofs) exist once and
 # are checked against every variant unchanged (tests/roadmap/loop-tactics/check-variants.sh).
@@ -150,7 +158,8 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
-    '.': ('tests/roadmap/loop-tactics/lists/variants', ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout']),
+    '.': ('tests/roadmap/loop-tactics/lists/variants',
+          ['0.16.0', '0.15.2', '0.14.1', 'permuted', 'layout', 'wide']),
 }
 
 
@@ -306,24 +315,25 @@ def sidecar(src, work, air=None):
 
 
 def pointees(doc):
-    """`[definition, [[param, [align, [[offset, field], …]]], …]]` of each function of the sidecar
-    `doc` that has a parameter that is a single-item pointer to a struct: the compiler's type of
-    the parameter (its canonical AIR), with the pointer's alignment and the struct's fields in
-    declaration order. `air2lean-invgen --headers` reads a loop parameter that is one as a header
-    (Air2Lean/InvGen.lean `headerOf`)."""
-    out = []
+    """What the compiler says of the program's names and types, from the sidecar `doc` (the canonical AIR
+    of its functions), for `air2lean-invgen --headers` (Air2Lean/InvGen.lean `Pointees`): each function's
+    definition, its name in the source and its parameters that are single-item pointers to structs, with
+    the pointer's alignment, the struct's name and its fields in declaration order (the generator reads a
+    loop parameter that is one as a header, `headerOf`); and the field names of each struct."""
+    functions, structs = [], set()
     for record in doc['functions']:
         canonical = record['canonical']
         types = canonical['types']
+        structs.update(tuple(f['name'] for f in t['fields']) for t in types if t.get('k') == 'struct')
         params = []
         for j, ty in enumerate(canonical['params']):
             t = types[ty]
             if t.get('k') == 'ptr' and t.get('size') == 'one' and types[t['child']].get('k') == 'struct':
-                fields = [[f['offset'], f['name']] for f in types[t['child']]['fields']]
-                params.append([j, [t['ptr_align'], fields]])
-        if params:
-            out.append([record['definition'], params])
-    return sorted(out)
+                struct = types[t['child']]
+                params.append({'param': j, 'align': t['ptr_align'], 'struct': struct['name'],
+                               'fields': [[f['offset'], f['name']] for f in struct['fields']]})
+        functions.append({'definition': record['definition'], 'source': record['source'], 'pointees': params})
+    return {'functions': sorted(functions, key=lambda f: f['definition']), 'structs': sorted(map(list, structs))}
 
 
 def fingerprints(doc):

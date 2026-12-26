@@ -53,10 +53,15 @@ variable {X : Ptr → FAssn}
 -- BEGIN case instances
 /-! ## Nodes and lists -/
 
+/-- The struct value with the item `v` and the next pointer `q`. The program names no other field; a
+field that a retranslation adds has its value in `rest`, the default. -/
+abbrev nodeOf (v : BitVec 32) (q : Option Ptr) (rest : Node := default) : Node :=
+  { rest with val := v, next := q }
+
 /-- A node at `p`: the fields of the struct `Node` there, the item `v` and the next pointer `q`, and
 `X p`. -/
 abbrev node (X : Ptr → FAssn) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
-  ptsFields p ({ val := v, next := q } : Node) ⋆ X p
+  ptsFields p (nodeOf v q) ⋆ X p
 
 /-- The segment from `hd` to `tl` holds `ys`; its last node points to `tl` (the library's list
 family, `listSeg`). -/

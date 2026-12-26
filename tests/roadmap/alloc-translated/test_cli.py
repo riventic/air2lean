@@ -45,7 +45,7 @@ def run(binary, documents, flags, prefix):
                                 text=True, capture_output=True, check=False, timeout=120)
         diagnostics = subprocess.run([str(binary), "--diagnostics-json", str(air), *flags],
                                      text=True, capture_output=True, check=False, timeout=120)
-        return result, json.loads(diagnostics.stdout), out.exists()
+        return result, json.loads(diagnostics.stdout), out.read_text() if out.exists() else ""
 
 
 def accept(binary, documents, prefix):
@@ -114,13 +114,29 @@ def main(binary):
         for version in ("0.16.0", "0.17.1"):
             reject(binary, mmap_integer(load(program, version)), bad_prot, "page.")
 
-    # Std mode (the default and the explicit flag) keeps the built-in allocator model: the
-    # same AIR is rejected, never silently retranslated.
-    for flags in ([], ["--allocator-model", "std"], ["--allocator-model=std"]):
+    # Std mode keeps the built-in allocator model: the same AIR is rejected, never silently
+    # retranslated.
+    for flags in (["--allocator-model", "std"], ["--allocator-model=std"]):
         result, report, _ = run(binary, fba, flags, "fba.")
         assert result.returncode == 1 and report["status"] == "rejected", flags
-    result, _, _ = run(binary, page, [], "page.")
+    result, _, _ = run(binary, page, ["--allocator-model", "std"], "page.")
     assert result.returncode == 1
+
+    # Translated mode is the default: the same translation, and the header names a mode that was
+    # given.
+    field = '"allocator_model":"translated",'
+    result, report, plain = run(binary, page, [], "page.")
+    assert result.returncode == 0 and report["status"] != "rejected", result.stderr
+    result, _, named = run(binary, page, TRANSLATED, "page.")
+    assert result.returncode == 0, result.stderr
+    assert field in named and named.replace(field, "", 1) == plain
+
+    # An allocator call without the allocator's code has no model to fall back on.
+    open_call = {name: doc for name, doc in fba.items() if not name.startswith("mem.Allocator.")}
+    assert len(open_call) < len(fba)
+    result, report, _ = run(binary, open_call, [], "fba.")
+    assert result.returncode == 1 and report["status"] == "rejected"
+    assert "has no AIR file and no model" in result.stderr, result.stderr
 
     # Flag spelling.
     for flags, marker in ((["--allocator-model", "both"], "invalid --allocator-model"),

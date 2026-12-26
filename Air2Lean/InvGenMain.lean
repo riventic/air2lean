@@ -76,10 +76,10 @@ unsafe def main (argv : List String) : IO UInt32 := do
     -- `[[definition, fingerprint], …]` of the translated functions
     let fingerprints ← IO.ofExcept <|
       (Json.parse (← IO.FS.readFile fps)).bind (fromJson? (α := Array (String × String)))
-    -- `[[definition, [[param, [align, [[offset, field], …]]], …]], …]`
+    -- (`Air2Lean.InvGen.Pointees`)
     let pointees : Air2Lean.InvGen.Pointees ← match headers with
       | some f => IO.ofExcept <| (Json.parse (← IO.FS.readFile f)).bind fromJson?
-      | none => pure #[]
+      | none => pure {}
     let mut inputs : Array Json := #[]
     let files : Array String := #[source] ++ specs.map fun (spec : String × String) => spec.2
     for file in files do

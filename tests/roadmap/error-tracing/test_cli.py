@@ -27,11 +27,11 @@ def walk(body):
             yield from walk(case["body"])
 
 
-def run(files):
+def run(files, *flags):
     with tempfile.TemporaryDirectory() as d:
         for name, doc in files.items():
             (Path(d) / name).write_text(json.dumps(doc))
-        done = subprocess.run([TRANSLATOR, d, "-o", str(Path(d) / "Gen.lean"), "--namespace", "T"],
+        done = subprocess.run([TRANSLATOR, d, "-o", str(Path(d) / "Gen.lean"), "--namespace", "T", *flags],
                               capture_output=True, text=True)
         return done.returncode, done.stdout + done.stderr
 
@@ -40,8 +40,8 @@ class Rejections(unittest.TestCase):
     def files(self, version):
         return {p.name: json.loads(p.read_text()) for p in sorted((HERE / "air" / version).glob("*.json"))}
 
-    def reject(self, files, message):
-        code, out = run(files)
+    def reject(self, files, message, *flags):
+        code, out = run(files, *flags)
         self.assertNotEqual(code, 0, out)
         self.assertIn(message, out)
 
@@ -77,7 +77,8 @@ class Rejections(unittest.TestCase):
             self.reject(files, "`set_err_return_trace` outside the top-level body")
 
     def test_return_address_value(self):
-        # `@returnAddress()` read as a number, not stored: outside the memory model.
+        # `@returnAddress()` read as a number, not stored: the oracle's word. Outside the memory
+        # model under `--allocator-model std`, which stores undefined bytes for it.
         for version in VERSIONS:
             files = self.files(version)
             name = next(n for n in files if n.endswith("returnError.json"))
@@ -89,7 +90,10 @@ class Rejections(unittest.TestCase):
             k = body.index(ra)
             body.insert(k + 1, {"id": 100000, "tag": "cmp_eq", "ty": boolean,
                                 "args": [{"inst": ra["id"]}, {"inst": ra["id"]}]})
-            self.reject(files, "`@returnAddress()` is a machine address outside the memory model")
+            code, out = run(files)
+            self.assertEqual(code, 0, (version, out))
+            self.reject(files, "`@returnAddress()` is a machine address outside the memory model",
+                        "--allocator-model", "std")
 
 
 if __name__ == "__main__":

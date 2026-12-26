@@ -186,7 +186,9 @@ def run(binary, baseline=None):
             document = function("runtime_tag", [inst(7, "block", 0, body=[child])])
             document["zig_version"] = version
             write(air, {"runtime-tag.json": document})
-            report = decode(invoke(binary, air), "rejected")
+            # By default `ret_addr` is the oracle's word (docs/allocator-model.md).
+            std = ("--allocator-model", "std") if tag == "ret_addr" else ()
+            report = decode(invoke(binary, air, *std), "rejected")
             found = [d for d in report["diagnostics"] if d["code"] == "EXPORTER_UNSUPPORTED"]
             assert len(found) == 1 and found[0]["anchor"]["instruction"] == 42
             assert found[0]["anchor"]["id_space"] == "exported"

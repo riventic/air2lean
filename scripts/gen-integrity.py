@@ -356,6 +356,10 @@ FIXTURES = [
     ("tests/roadmap/alloc-budget/AllocBudget/Gen.lean", "tests/roadmap/alloc-budget/air/0.17.1/budget-linux",
      ["--namespace", "AllocBudget.Gen", "--prefix", "budget.", "--allocator-model", "translated",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
+    # tests/roadmap/alloc-slots/check.sh: a program's own allocator with no child.
+    ("tests/roadmap/alloc-slots/AllocSlots/Gen.lean", "tests/roadmap/alloc-slots/air/0.17.1/slots-linux",
+     ["--namespace", "AllocSlots.Gen", "--prefix", "slots.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     # tests/roadmap/alloc-wrappers/check.sh: other wrappers of one child, for the generated state family.
     ("tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean", "tests/roadmap/alloc-wrappers/air/0.17.1/wrappers-linux",
      ["--namespace", "AllocWrappers.Gen", "--prefix", "wrappers.", "--allocator-model", "translated",
@@ -452,14 +456,19 @@ FIXTURES = [
     # T03 check.sh: names.zig (`@tagName`, `@errorName`), packed_bits.zig (packed unions, packed
     # structs with a float field), padded_packed.zig (packed types with padding bytes),
     # vector_lanes.zig (vectors in memory), wide_align.zig (the targets' alignment caps),
-    # agg_bytes.zig (the bytes of aggregates) and f80.zig (`f80` in memory) per Zig version and
-    # target.
+    # agg_bytes.zig (the bytes of aggregates), f80.zig (`f80` in memory), heap_word.zig (an atomic
+    # word from any allocator) and heap_word_run.zig (from the translated FixedBufferAllocator)
+    # per Zig version and target.
     (f"tests/roadmap/big-endian/BigEndian/{lib}/V{v.replace('.', '_')}/{ns}/Gen.lean",
      f"tests/roadmap/big-endian/air/{v}/{src}/{target}",
-     ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}."], "exact")
-    for lib, src in (("Names", "names"), ("PackedBits", "packed_bits"),
-                     ("PaddedPacked", "padded_packed"), ("VectorLanes", "vector_lanes"),
-                     ("WideAlign", "wide_align"), ("AggBytes", "agg_bytes"), ("F80", "f80"))
+     ["--namespace", f"BigEndian.{lib}.V{v.replace('.', '_')}.{ns}", "--prefix", f"{src}.", *mode],
+     "exact")
+    for lib, src, mode in (("Names", "names", []), ("PackedBits", "packed_bits", []),
+                           ("PaddedPacked", "padded_packed", []),
+                           ("VectorLanes", "vector_lanes", []), ("WideAlign", "wide_align", []),
+                           ("AggBytes", "agg_bytes", []), ("F80", "f80", []),
+                           ("HeapWord", "heap_word", OPEN_ALLOCATOR),
+                           ("HeapWordRun", "heap_word_run", ["--allocator-model", "translated"]))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
@@ -626,13 +635,15 @@ FIXTURES = [
 ] + [
     # tests/roadmap/env-boundaries/translate.sh: the committed ENV-03 registry binds the OS primitives
     # (std I/O and writev/readv, x86_64-linux and aarch64-linux; its `namespaces` table).
-    (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",
+    (f"tests/roadmap/env-boundaries/{path}", f"tests/roadmap/env-boundaries/{air}",
      ["--namespace", ns, "--prefix", f"{src}.",
       "--model-registry", str(ROOT / f"tests/roadmap/env-boundaries/registry/{reg}.json")], "exact")
     for ns, air, src, reg in (
+        ("EnvStd14", "air/0.14.1", "std_io15", "std14"),
         ("EnvStd15", "air/0.15.2", "std_io15", "std15"),
         ("EnvStd16", "air/0.16.0", "std_io16", "std16"),
         ("EnvStd17", "air/0.17.1", "std_io16", "std17"),
+        ("EnvStdA64v14", "air-a64/0.14.1", "std_io15", "a64-std14"),
         ("EnvStdA64v15", "air-a64/0.15.2", "std_io15", "a64-std15"),
         ("EnvStdA64v16", "air-a64/0.16.0", "std_io16", "a64-std16"),
         ("EnvStdA64v17", "air-a64/0.17.1", "std_io16", "a64-std17"),
@@ -642,6 +653,8 @@ FIXTURES = [
         ("EnvIovA64v15", "air-iov-a64/0.15.2", "std_iov", "a64-iov15"),
         ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
         ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
+    # (a program with generated invariants is a module of its own: scripts/invgen.py)
+    for path in [f"{ns}/Gen.lean" if src == "std_io15" else f"expected/{ns}.lean"]
 ] + [
     # The slot `fileClose` of `Io.Threaded` (translate.sh's `threaded` table).
     (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",

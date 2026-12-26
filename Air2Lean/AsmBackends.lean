@@ -1,4 +1,4 @@
-import Air2Lean.AsmIsa
+import Air2Lean.AsmIsaBlock
 import Air2Lean.Air.Dialect
 
 /-!

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Architecture audit (models): native-vs-model counterexamples for the allocator and std.Io
-# models. Exports AIR of alloc_probe.zig and io_probe.zig with the patched 0.16.0 exporter, translates it in the default
+# models. Exports AIR of alloc_probe.zig and io_probe.zig with the patched 0.16.0 exporter, translates it with
 # `--allocator-model std`, runs the generated Lean under several allocation policies, and runs
 # the same functions natively with real std allocators and std.Io.Threaded. Exits 0 when the divergence is present
 # (the fixture documents it); exits 1 if model and native agree (divergence fixed: update docs).
@@ -22,7 +22,7 @@ ZIG_AIR_JSON_DIR="$work/air" ZIG_AIR_JSON_FILTER='alloc_probe.' \
   -target x86_64-linux "$here/native.zig" --cache-dir "$work/air-cache" \
   --global-cache-dir "$work/air-gcache"
 .lake/build/bin/air2lean "$work/air" -o "$work/Gen.lean" --namespace AuditAlloc \
-  --prefix 'alloc_probe.'
+  --prefix 'alloc_probe.' --allocator-model std
 cp "$work/Gen.lean" "$work/Runtime.lean"
 cat "$here/Runner.lean" >> "$work/Runtime.lean"
 lake env lean --run "$work/Runtime.lean" > "$work/model.txt"

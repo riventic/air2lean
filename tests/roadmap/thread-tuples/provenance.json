@@ -52,18 +52,18 @@
     "~air2lean-sha256-bf7a0d9a01a2b2bec646ec04e7626b9fe32a795045095b38878d405496a237fa.json": "dccd910fe39337b5d19c444343ef4f4269585a00c8b0786500e24c9aca9d3a10"
    },
    "0.16.0": {
-    "thread_tuples.atomicShared.json": "397071ac45ae64fb678aa95a34c1814f9e583d6297d609dc15b87077c99d7a0e",
-    "thread_tuples.atomicWorker.json": "abbc2415c30e7eb34f6c09c74851ce578f4910efec88497698aae6e9dbb86774",
-    "thread_tuples.copied.json": "3d6c8208f780a5b6b9f3b0448bfbd6fea9ae810b11a7d4b66b12b3a96f2b07c4",
-    "thread_tuples.copyWorker.json": "87909ca931338d10a29c708ebac3225df0c8a2a3433b79e16c870e721b533d41",
-    "thread_tuples.empty.json": "03c436c97660c0ae88c16f36d0e52009b8850de5db18d40186445e7634cb9c11",
-    "thread_tuples.genericEmpty.json": "c7375ff74bcf7f8f0f17d354e6e87ea032d97be1504942c781d4c7b28a4fff89",
-    "thread_tuples.groupMixed.json": "cfd276311924f45f51271416ca846158442be9469df1cbf05fed4fa485b3c97d",
-    "thread_tuples.mixed.json": "b948afa4f4488f2b895b6f8221d50a2aca9270ac754fa85e2dee4127bae16dc1",
-    "thread_tuples.mixedWorker.json": "35fe389f92445ac42772ac96af5c99e12cd8136cce77159bcf195e755c428122",
-    "thread_tuples.zeroWorker.json": "7edd6ab001b48b3bd9b273f2f17166729afae1e07b861e5d66511ed3be86adaa",
-    "~air2lean-sha256-6c62242d9dff071a471667f243ee8c3deaf800944a7bcc59bf7a803d59527717.json": "6151dd1e276d2410ada4f2a73929ddc3c04da7630dba37c0964d8a4271d7c287",
-    "~air2lean-sha256-bf7a0d9a01a2b2bec646ec04e7626b9fe32a795045095b38878d405496a237fa.json": "0c047e1a5f825ae270fa9702c7522513a8cb202e59bf775c9e6c99a204945842"
+    "thread_tuples.atomicShared.json": "adda730ab06c44bbe7a3a61b28c08a7d76df6a3c3c181ff8c7cfce0c571114c3",
+    "thread_tuples.atomicWorker.json": "0b4acae7eec16dbf882da28c562367db55484b4b21818c20b375502d8524d983",
+    "thread_tuples.copied.json": "b7c87bc4fc681c4c924014deeff20783cbea0ef4512d5db9042a7925b34a7f27",
+    "thread_tuples.copyWorker.json": "152f35d225436bd7cd3905c7c87c6c0a174811d431e9412f776e5a1949b5c989",
+    "thread_tuples.empty.json": "f9cb1b6474505f82aca71e139dbf61ac6499b75782f71083d50c2b3be1917d3f",
+    "thread_tuples.genericEmpty.json": "a6c6db838914d45a6bf5d277a72bdab4dd41e00bf2b02819b6a74abec9c4a779",
+    "thread_tuples.groupMixed.json": "f369ba33f071579d9ccc29caf5ce911fa7303b74056fb5443731efee5ff7bcb7",
+    "thread_tuples.mixed.json": "ca996a3b44c72f9fd4b75fb3c6aa0e71b7ceccbcc9409c6e1d7274e7aa324d4b",
+    "thread_tuples.mixedWorker.json": "78a2792fdc63f209e8bb7099a3ea0ac0d40ccb860891b7c7c50a39626cb03da7",
+    "thread_tuples.zeroWorker.json": "a16df384a545e62aefb641f126f5bed07321f322685e1850abf4873bbfd90c9f",
+    "~air2lean-sha256-6c62242d9dff071a471667f243ee8c3deaf800944a7bcc59bf7a803d59527717.json": "d7c9bc2b675cbeef3de403b290da08a93b4bba87ad0cd796cad7182e6ec50c26",
+    "~air2lean-sha256-bf7a0d9a01a2b2bec646ec04e7626b9fe32a795045095b38878d405496a237fa.json": "8002c004dc6ae8550a846d6e08e1546ea1b237ed2d700f9734daf28343438664"
    }
   },
   "stdlib_functions": [

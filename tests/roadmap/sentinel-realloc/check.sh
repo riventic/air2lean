@@ -65,7 +65,8 @@ for name in ('append', 'resize'):
     assert len(calls) == 1 and len(calls[0]['args']) == 3, name
     assert files['source.' + name]['zig_version'] == '0.16.0'
 PY
-"$translator" "$work/air" -o "$work/Gen.lean" --namespace SentinelRealloc --prefix 'source.'
+"$translator" "$work/air" -o "$work/Gen.lean" --namespace SentinelRealloc --prefix 'source.' \
+  --allocator-model std
 grep -q 'Zig.Allocator.realloc' "$work/Gen.lean"
 grep -q 'Zig.Allocator.allocSentinel' "$work/Gen.lean"
 grep -q 'Zig.Allocator.freeSentinel' "$work/Gen.lean"

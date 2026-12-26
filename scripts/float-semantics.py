@@ -64,6 +64,8 @@ PLATFORM_MODULE = 'ZigLean.Float.PlatformLibm'
 CONTRACT_DEFINITIONS = frozenset(('Zig.LibmMono', 'Zig.LibmOp.Rises', 'Zig.LibmOp.Falls'))
 # Module-family defaults (`module_defaults`) may only name modules under this root.
 DEFAULT_ROOT = 'Air2Lean.'
+# Theorems of these packages never take the default of the family they are about (`subject_default`).
+OWN_LABEL = ('ZigLean', 'Proofs', 'Air2Lean')
 # The generated AIR certificates (docs/air-semantics.md): `CERTIFICATE_DIALECT` is the dialect that
 # each certified function's source records.
 CERTIFICATE_DIALECT = re.compile(r'^\(@_root_\.Air2Lean\.Dialect\.mk\n@_root_\.Air2Lean\.ZigVersion\.v(\d+_\d+_\d+)\n'
@@ -176,6 +178,27 @@ def module_default(module, defaults):
         if module.startswith(prefix):
             return prefix, entry
     return None
+
+
+def subject_default(name, nodes, defaults):
+    """The family default for the numerical theorem NAME of a test module: the one of the family modules that
+    its declaration names, directly or through the test's own declarations. A regression about the
+    interpreter or a canonicalization pass states what the family's theorems state, for one program.
+    None for a library or example theorem, which has its own label, and where two families disagree."""
+    found, seen, work = {}, {name}, [name]
+    while work:
+        for dependency in nodes[work.pop()]['dependencies']:
+            module = nodes[dependency]['module']
+            family = module_default(module, defaults)
+            if family:
+                found[family[0]] = family[1]
+            elif dependency not in seen and module == nodes[name]['module']:
+                seen.add(dependency)
+                work.append(dependency)
+    labels = [{k: v for k, v in entry.items() if k != 'reason'} for entry in found.values()]
+    if not labels or any(label != labels[0] for label in labels):
+        return None
+    return min(found.items())
 
 
 def certificate_defaults(root):
@@ -366,6 +389,8 @@ def label_theorems(nodes, theorems, modules, registry):
             certificate = registry.get('certificates', {}).get(module)
             default = ((module, certificate) if certificate
                        else module_default(module, registry['module_defaults']))
+            if default is None and not module.startswith(OWN_LABEL):
+                default = subject_default(name, nodes, registry['module_defaults'])
             if default is None:
                 issue(name, module, 'unlabeled-numerical-theorem',
                       'numerical theorem lacks a float-semantics label (assurance/float-semantics.json)')

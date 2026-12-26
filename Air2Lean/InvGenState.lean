@@ -43,6 +43,15 @@ open Lean Meta
 
 namespace Air2Lean.InvGen
 
+/-- Whether `ty` is a translated `mem.Allocator` (a context `ptr` and a `vtable`). -/
+def isAllocator (env : Environment) (ty : Expr) : Bool :=
+  ty.constName?.any (spelledFields env · #["ptr", "vtable"])
+
+/-- The definition of the function `S.e` of the source for the struct `S` of the header `h`, without the
+namespace; `none`: the module does not translate it. -/
+def Pointees.entry? (p : Pointees) (h : Header) (e : String) : Option String :=
+  (p.functions.find? (·.source == s!"{h.source}.{e}")).map (·.definition)
+
 /-- The functions of `module` that make an allocator of a struct state: `f (p : Ptr)` whose
 parameter points to a struct (`pointees`) and whose result is a translated `mem.Allocator` (a
 structure of a context `ptr` and a `vtable`). -/
@@ -51,14 +60,13 @@ def creatorsOf (module ns : Name) (pointees : Pointees) : MetaM (Array Name) := 
   let some idx := env.getModuleIdx? module | throwError "module {module} is not imported"
   let own := env.header.moduleData[idx.toNat]!.constNames
   let mut out := #[]
-  for (d, ps) in pointees do
-    let f := ns ++ d.toName
-    unless own.contains f && ps.any (·.1 == 0) do continue
+  for fn in pointees.functions do
+    let f := ns ++ fn.definition.toName
+    unless own.contains f && fn.pointees.any (·.param == 0) do continue
     let some c := env.find? f | continue
     let isCreator ← forallTelescope c.type fun xs ty => do
       unless xs.size == 1 && ty.isAppOfArity `Zig.MemM 1 do return false
-      let .const A _ := ty.appArg!.getAppFn | return false
-      return isStructure env A && getStructureFields env A == #[`ptr, `vtable]
+      return isAllocator env ty.appArg!.getAppFn
     if isCreator then out := out.push f
   return out.qsort (·.toString < ·.toString)
 
@@ -90,13 +98,11 @@ def bumpText (ns S : Name) (h : Header) : MetaM String := do
 
 /-- The walks that decide the candidate `text` for the state `S` with the creator `f`: the entries
 against `FAllocSpec`'s statements, the creation and, if the module has it, `reset`. -/
-def bumpChecks (ns S f : Name) : MetaM (Array (String × String)) := do
-  let env ← getEnv
-  let n := relName ns S
+def bumpChecks (ns f : Name) (pointees : Pointees) (h : Header) : MetaM (Array (String × String)) := do
+  let n := relName ns h.struct
   let entry (e : String) : MetaM String := do
-    let g := Name.mkStr S.getPrefix (S.getString! ++ "_" ++ e)
-    unless env.contains g do throwError "the module does not translate the entry `{relName ns g}`"
-    return relName ns g
+    let some g := pointees.entry? h e | throwError "the module does not translate the entry `{h.source}.{e}`"
+    return g
   let I := s!"({n}.inv ctx N γ e)"
   let vars := "(ctx : Zig.Ptr) (N : Zig.BumpBuf) (γ e : Nat)"
   let slice := "(s : Zig.Slice) (k : Nat)"
@@ -123,10 +129,9 @@ def bumpChecks (ns S f : Name) : MetaM (Array (String × String)) := do
     ("creation", s!"(ctx : Zig.Ptr) (N : Zig.BumpBuf) :\n    \
       Zig.FTotalTriple (bumpInit ({n}.hdr ctx N 0) N) ({relName ns f} ctx)\n      \
       (fun _ => FAssn.ex fun γ => FAssn.ex fun e => {I}.creationPost)")]
-  let reset := Name.mkStr S.getPrefix (S.getString! ++ "_reset")
-  if env.contains reset then
+  if let some reset := pointees.entry? h "reset" then
     out := out.push ("reset", s!"{vars} :\n    \
-      Zig.FTotalTriple ({I}.own ⋆ epTok γ e Zig.Frac.one) ({relName ns reset} ctx)\n      \
+      Zig.FTotalTriple ({I}.own ⋆ epTok γ e Zig.Frac.one) ({reset} ctx)\n      \
       (fun _ => ({n}.inv ctx N γ (e + 1)).own ⋆ epTok γ (e + 1) Zig.Frac.one)")
   return out
 
@@ -149,12 +154,6 @@ def recordOf (ty : Expr) : MetaM (Option (Nat × Nat × Array (Nat × Expr))) :=
   unless ps.isAppOfArity `Zig.Enc.Parts.last 3 do return none
   let some off := natLit? (ps.getArg! 1) | return none
   return some (size, align, fields.push (off, ps.getArg! 0))
-
-/-- Whether `ty` is a translated `mem.Allocator` (a context `ptr` and a `vtable`). -/
-def isAllocator (env : Environment) (ty : Expr) : Bool :=
-  match ty.constName? with
-  | some A => isStructure env A && getStructureFields env A == #[`ptr, `vtable]
-  | none => false
 
 /-- The words of a value of type `ty` at offset `base`, structs opened (`recordOf`) but for an
 `Allocator`. -/
@@ -200,7 +199,7 @@ def nodeTexts (module ns S : Name) (h : Header) : MetaM (Array String) := do
   let n := relName ns S
   let mut out := #[]
   for T in env.header.moduleData[idx.toNat]!.constNames do
-    unless S.isPrefixOf T || T.toString.startsWith (S.toString ++ "_") do continue
+    unless S.isPrefixOf T || T.toString.startsWith (unsuffixed S.toString ++ "_") do continue
     let some (size, align, _) ← recordOf (.const T []) | continue
     let ws ← leavesOf 0 (.const T [])
     -- two words, then the link
@@ -228,10 +227,9 @@ def nodeTexts (module ns S : Name) (h : Header) : MetaM (Array String) := do
   return out
 
 /-- The walks that decide a candidate of `nodeTexts`: the creation by `f` and `free`. -/
-def nodeChecks (ns S f : Name) : MetaM (Array (String × String)) := do
-  let n := relName ns S
-  let free := Name.mkStr S.getPrefix (S.getString! ++ "_free")
-  unless (← getEnv).contains free do throwError "the module does not translate the entry `{relName ns free}`"
+def nodeChecks (ns f : Name) (pointees : Pointees) (h : Header) : MetaM (Array (String × String)) := do
+  let n := relName ns h.struct
+  let some free := pointees.entry? h "free" | throwError "the module does not translate the entry `{h.source}.free`"
   let I := s!"({n}.inv CI ctx γ e)"
   return #[
     ("creation", s!"(CI : Zig.ChildAlloc) (ctx : Zig.Ptr) :\n    \
@@ -239,7 +237,7 @@ def nodeChecks (ns S f : Name) : MetaM (Array (String × String)) := do
       (fun _ => FAssn.ex fun γ => FAssn.ex fun e => {I}.creationPost)"),
     ("free", s!"(CI : Zig.ChildAlloc) (ctx : Zig.Ptr) (γ e : Nat) (s : Zig.Slice) (k : Nat) (ra : BitVec 64)\n    \
       (φ : Zig.Frac) (bs : Array Zig.Byte) (_ : s.len.toNat = bs.size) (_ : 0 < bs.size) :\n    \
-      Zig.CTriple (Tgt := Tgt) ({I}.own ⋆ {I}.granted s.ptr k φ bs) ({relName ns free} ctx s ⟨BitVec.ofNat 6 k⟩ ra)\n      \
+      Zig.CTriple (Tgt := Tgt) ({I}.own ⋆ {I}.granted s.ptr k φ bs) ({free} ctx s ⟨BitVec.ofNat 6 k⟩ ra)\n      \
       (fun _ => {I}.own ⋆ {I}.fee φ)")]
 
 /-- Whether `proof` (`fsym`) closes the walk `what`, the statement `stmt` over the definitions `text`, with its
@@ -318,7 +316,7 @@ def vtableOf (ns f : Name) : MetaM (Array Nat) := do
       if bytes.isAppOfArity `Zig.Enc.encode 3 then
         let v := (bytes.getArg! 2).consumeMData
         if let some T := (bytes.getArg! 0).constName? then
-          if isStructure env T && getStructureFields env T == slots && v.isAppOfArity (T ++ `mk) 4 then
+          if spelledFields env T (slots.map (·.toString)) && v.isAppOfArity (T ++ `mk) 4 then
             if let some fns := v.getAppArgs.mapM globalPtr? then out := out.push fns
     globals := globals.getArg! 2
     block := block + 1
@@ -458,7 +456,7 @@ def wrapperOf (module ns S f : Name) (h : Header) : MetaM (String × Name) := do
       let m := s!"{n}.mem CI ctx{args r}{if count then " 0" else ""}"
       return ← closesWalk ns S 1000000 (← text r) "creation"
         s!"(CI : Zig.ChildAlloc) (ctx : Zig.Ptr) {ws}:\n    \
-          Zig.FTTotalTriple ({m}) ({relName ns f} ctx) (fun a => ⟪a.ptr = ctx⟫ ⋆ {m})"
+          Zig.FTTotalTriple ({m}) ({relName ns f} ctx) (fun a => ⟪a.1 = ctx⟫ ⋆ {m})"
     let some i := slots.idxOf? what | throwError "no entry {what}"
     let some call := slotCalls[i]! | return
     let some arm := call.arms.find? (·.block == fns[i]!) | return
@@ -541,7 +539,7 @@ def statesOf (module ns : Name) (pointees : Pointees) : MetaM (Array StateOut) :
           let (text, lib) ← wrapperOf module ns h.struct f h
           return Except.ok ("wrapper", text, lib)
         if h.fields.any fun (_, _, ty) => isAllocator env ty then
-          let checks ← nodeChecks ns h.struct f
+          let checks ← nodeChecks ns f pointees h
           let mut why : Option Exception := none
           for text in ← nodeTexts module ns h.struct h do
             try
@@ -550,7 +548,7 @@ def statesOf (module ns : Name) (pointees : Pointees) : MetaM (Array StateOut) :
             catch ex => why := why.or (some ex)
           throw (why.getD (.error .missing m!"no candidate"))
         let text ← bumpText ns h.struct h
-        closes ns h.struct 200000 text (← bumpChecks ns h.struct f)
+        closes ns h.struct 200000 text (← bumpChecks ns f pointees h)
         return Except.ok ("bump", text, `ZigLean.Sep.Inv.Bump))
       fun ex => return .error (← ex.toMessageData.toString)
     out := out.push { struct := h.struct, creator := f, result }

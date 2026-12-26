@@ -38,7 +38,7 @@ namespace Air2Lean
 inductive AsmSemantics where
   /-- A defined function over the target's instruction model (`ZigLean/Isa`; A02 decision 1,
   premise ASM-07): the template is decoded and its declared operands and clobbers are checked
-  against what the instructions read and write (`Air2Lean/AsmIsa.lean`). A block that does not
+  against what the instructions read and write (`Air2Lean/AsmIsaBlock.lean`). A block that does not
   decode or does not pass the check at its operand widths is rejected. The entry's `fault` is
   the reviewed expectation; the generated guard is the instructions' own fault condition, and
   the checker rejects an entry whose `fault` says `never` for a block with a faulting

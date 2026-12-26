@@ -112,7 +112,7 @@ theorem spend_spec (p : Ptr) (s : Slice) (l : BitVec 64) (A S : Nat) (K : BlockK
     (hs : s.len.toNat = bytes.length) :
     FTotalTriple (up (pts p 8 l) ⋆ up (bytesAt s.ptr A S K (bytes.map wbyte).toArray)) (spend p s)
       (fun r => up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆ FAssn.ex fun l' : BitVec 64 =>
-        ⟪Spent l l' bytes r ∧ AtMost r bytes.length⟫ ⋆ up (pts p 8 l')) := by
+        ⟪Spent l l' bytes r ∧ AtMost r bytes.length ∧ SomeOf r bytes.length⟫ ⋆ up (pts p 8 l')) := by
   fsym [spend]
 
 /-- `spendVec` offered one slice, held in a cell. -/
@@ -122,7 +122,7 @@ theorem spendVec_spec (p q : Ptr) (s : Slice) (l : BitVec 64) (A S : Nat) (K : B
       (spendVec p ⟨q, 1⟩)
       (fun r => up (pts q 8 s) ⋆ up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆
         FAssn.ex fun l' : BitVec 64 =>
-          ⟪Spent l l' bytes r ∧ AtMost r bytes.length⟫ ⋆ up (pts p 8 l')) := by
+          ⟪Spent l l' bytes r ∧ AtMost r bytes.length ∧ SomeOf r bytes.length⟫ ⋆ up (pts p 8 l')) := by
   fsym [spendVec, spend_spec]
 
 end Offer

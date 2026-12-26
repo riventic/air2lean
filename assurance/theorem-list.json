@@ -230,7 +230,7 @@
       "example": "lists",
       "gen": "Proofs/Lists/Open.lean",
       "scope": "sequential",
-      "domain": "`CTriple` (one thread) for every allocator whose environment entries meet `CAllocSpec` with invariant `I` and `I.fits 16 3`, and every fee `I.fee φ`: a new node in front of `next`, paid with the fee, or `error.OutOfMemory`, the fee back and only `I.own` and the vtable"
+      "domain": "`CTriple` (one thread) for every allocator whose environment entries meet `CAllocSpec` with invariant `I` and `I.fits (Enc.size Node) (Enc.log2Align Node)`, and every fee `I.fee φ`: a new node in front of `next`, paid with the fee, or `error.OutOfMemory`, the fee back and only `I.own` and the vtable"
     },
     {
       "name": "Lists.Alloc.freeAll_spec",
@@ -262,7 +262,7 @@
       "example": "lists",
       "gen": "Proofs/Lists/Open.lean",
       "scope": "sequential",
-      "domain": "`CTriple` (one thread) for every allocator whose environment entries meet `CAllocSpec` with `I.fits 16 3`, fee `I.fee φ`, linked list `LList I φ hd xs` and value: the generated `push` as an add at the end of the abstract sequence (`Added`), or `error.OutOfMemory`, the fee back and the list unchanged"
+      "domain": "`CTriple` (one thread) for every allocator whose environment entries meet `CAllocSpec` with `I.fits (Enc.size Node) (Enc.log2Align Node)`, fee `I.fee φ`, linked list `LList I φ hd xs` and value: the generated `push` as an add at the end of the abstract sequence (`Added`), or `error.OutOfMemory`, the fee back and the list unchanged"
     },
     {
       "name": "Lists.Container.arrayAdd_spec",

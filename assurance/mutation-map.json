@@ -216,9 +216,12 @@
         {"name": "padded-signed-struct-zero-extended", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "padded-union-copy-keeps-padding", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
         {"name": "padded-union-load-ignores-padding", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
-        {"name": "padded-bitptr-host-value-bytes", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
+        {"name": "padded-bitptr-host-value-bytes", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"},
+        {"name": "heap-word-not-freed", "path": "tests/roadmap/big-endian/mutations.py", "category": "failure-cleanup"},
+        {"name": "heap-word-other-byte", "path": "tests/roadmap/big-endian/mutations.py", "category": "operand-order"},
+        {"name": "heap-word-store-little-order", "path": "tests/roadmap/big-endian/mutations.py", "category": "layout"}
       ],
-      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig, f80.zig and padded_packed.zig, and the OS futex WAIT row's ABI in the 0.15.2 s390x and mips64 translations of concurrency.zig (the little-endian byte order on s390x, the generic errno numbering on mips64); check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.V0_17_1.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs, BigEndian.PaddedPacked.V0_17_1.Proofs), or the futex cases' guards (BigEndian.Conc.V0_15_2.S390x.Futex, BigEndian.Conc.V0_15_2.Mips64.Futex), to fail."
+      "note": "mutations.py mutates the retained 0.17.1 s390x translations of big_endian.zig, packed_bits.zig, vector_lanes.zig, wide_align.zig, agg_bytes.zig, f80.zig and padded_packed.zig, and the OS futex WAIT row's ABI in the 0.15.2 s390x and mips64 translations of concurrency.zig (the little-endian byte order on s390x, the generic errno numbering on mips64); check.sh builds each mutant and requires the byte-order and alignment-cap theorems of the module it names (BigEndian.V0_17_1.Proofs, BigEndian.PackedBits.V0_17_1.Proofs, BigEndian.VectorLanes.V0_17_1.Proofs, BigEndian.WideAlign.V0_17_1.Proofs, BigEndian.AggBytes.V0_17_1.Proofs, BigEndian.F80.V0_17_1.Proofs, BigEndian.PaddedPacked.V0_17_1.Proofs), or the futex cases' guards (BigEndian.Conc.V0_15_2.S390x.Futex, BigEndian.Conc.V0_15_2.Mips64.Futex), to fail. Three more are of heap_word.zig: the word not given back and another byte read in its translation over any allocator (BigEndian.HeapWord.V0_17_1.Proofs), and the atomic store at the little-endian order on s390x (the guards of BigEndian.HeapWordRun.V0_17_1.Diff)."
     },
     "T04": {
       "categories": [
@@ -3195,6 +3198,14 @@
         {
           "path": "tests/roadmap/alloc-budget/AllocBudget/Neg.lean",
           "anchor": "theorem useAfterFree_run"
+        },
+        {
+          "path": "tests/roadmap/alloc-slots/AllocSlots/Neg.lean",
+          "anchor": "theorem twice_run"
+        },
+        {
+          "path": "tests/roadmap/alloc-slots/AllocSlots/Neg.lean",
+          "anchor": "theorem foreign_run"
         }
       ],
       "mutants": [
@@ -3204,9 +3215,15 @@
         {"name": "budget-free-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
         {"name": "budget-limit-off-by-one", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
         {"name": "budget-no-rollback", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "failure-cleanup"},
-        {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"}
+        {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
+        {"name": "slots-cut-not-advanced", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
+        {"name": "slots-pop-keeps-head", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
+        {"name": "slots-size-off-by-one", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
+        {"name": "slots-alignment-unchecked", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
+        {"name": "slots-free-no-link", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
+        {"name": "slots-free-lost", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"}
       ],
-      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count."
+      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count. Over a program's own slot pool (alloc-slots): a block given back twice is handed out twice and a foreign block panics, in the kernel; the entries' proof (AllocSlots.Spec) rejects a cut that is not counted, a slot handed out that stays on the free list, a size check off by one, a missing alignment check, a free that does not write the link and a free that loses the slot."
     },
     "M02": {
       "categories": [
@@ -4471,6 +4488,18 @@
       "mutants": [
         {"name": "close-keeps-handle-open", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "write-all-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-all-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-all-error-swallowed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
+        {"name": "read-all-stores-at-start", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
+        {"name": "read-all-advances-by-request", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "other"},
+        {"name": "start-descriptor-closed", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "invariant-transfer"},
+        {"name": "start-slice-too-long", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "invariant-transfer"},
+        {"name": "file-close-skipped-014", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "file-close-skipped-a64-014", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "file-close-skipped-a64-015", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-close-skipped-a64-016", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "read-close-skipped-a64-017", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
+        {"name": "write-nospace-renamed-014", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "forwarding"},
         {"name": "read-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "threaded-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
         {"name": "concurrent-threaded-close-skipped", "path": "tests/roadmap/env-boundaries/mutations.py", "category": "failure-cleanup"},
@@ -4498,7 +4527,7 @@
         {"name": "last-byte-kept", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
         {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"}
       ],
-      "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdIo.lean), each rejected in the theorems of the changed fact."
+      "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdWriteSpec.lean of the four file clients, FileClose/, ReadClose/, Writer/, ThrFile/), each rejected in the theorems of the changed fact."
     },
     "E04": {
       "categories": [],
@@ -5152,6 +5181,8 @@
         {"name": "offer-error-exit-unstated", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
         {"name": "offer-slot-not-pinned", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
         {"name": "offer-slot-too-small", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-measure-constant", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "offer-measure-of-taken", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
         {"name": "keep-last-unstated", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-predecessor-forgotten", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-other-node", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},

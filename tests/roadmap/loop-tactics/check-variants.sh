@@ -8,8 +8,9 @@
 # the translator and the generator give for the committed AIR, elaborates the client's one set of
 # hand-written specifications and proofs against the variant, unchanged, and checks that the
 # client's seeded mutants of the generated invariants still fail there. One variant of the list
-# changes the node's layout (`extern struct`); specifications that state another layout or another
-# field type than the variant's are rejected (lists/spec-controls.json). Last, the invariants of wrong
+# changes the node's layout (`extern struct`) and one its size and alignment (a field more, `wide`);
+# specifications that state another layout, size, alignment or field type than the variant's are
+# rejected (lists/spec-controls.json). Last, the invariants of wrong
 # list functions (lists/program-mutants.json) are generated again: none checks.
 # Needs a built translator (lake build air2lean); no Zig compiler.
 set -euo pipefail

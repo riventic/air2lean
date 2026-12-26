@@ -115,8 +115,8 @@ done
 # Fields of a std model handle (handle_fields.zig, io_fields.zig): a field of the handle's value
 # has no translation (the emitted projection or record would not type in Lean), so it is a
 # checker diagnostic; the fields' addresses in memory and the other functions translate, and
-# their translation compiles. Under `--allocator-model translated` `mem.Allocator` is the ordinary
-# struct, so all of handle_fields.zig translates and compiles there.
+# their translation compiles. `mem.Allocator` is a handle only under `--allocator-model std`; by
+# default it is the ordinary struct, so all of handle_fields.zig translates and compiles there.
 no_fields='which has no fields in the model'
 pick() { # pick DIR SOURCE-DIR STEM NAME...: DIR holds the exports of the named functions
   local dir=$1 from=$2 stem=$3 name
@@ -135,12 +135,12 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   for name in ctxOf vtableOf nested localCtx localNested make; do
     pick "$work/fields-$version-$name" "$from" handle_fields "$name"
     rejected "$version: field of an Allocator value ($name)" "(\`std.mem.Allocator\`), $no_fields" \
-      "$work/fields-$version-$name" --profile abi64-le-v1
+      "$work/fields-$version-$name" --profile abi64-le-v1 --allocator-model std
   done
   pick "$work/fields-$version-std" "$from" handle_fields vtableAddr implAddr count pass
-  compiles "$work/Fields-$version.lean" "$work/fields-$version-std" --prefix handle_fields.
-  compiles "$work/FieldsTranslated-$version.lean" "$from" --prefix handle_fields. \
-    --allocator-model translated
+  compiles "$work/Fields-$version.lean" "$work/fields-$version-std" --prefix handle_fields. \
+    --allocator-model std
+  compiles "$work/FieldsTranslated-$version.lean" "$from" --prefix handle_fields.
 done
 for version in 0.17.1 0.16.0; do
   from=$here/air-io-fields/$version

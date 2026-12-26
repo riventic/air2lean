@@ -50,11 +50,10 @@ def main(binary):
     # Std mode keeps the built-in allocator model: an `Allocator` is its handle, so the arena's
     # allocator constants do not decode. (The opaque round trip itself is admitted in both modes;
     # opaque-pointers/check.sh runs it in std mode.)
-    for flags in ([], ["--allocator-model", "std"]):
-        result, report, _ = base.run(binary, linux, flags, "arena.")
-        assert result.returncode == 1 and report["status"] == "rejected", flags
-        assert any(STD_ALLOCATOR in d["message"] for d in report["diagnostics"]), flags
-        assert not any(CYCLIC in d["message"] for d in report["diagnostics"]), flags
+    result, report, _ = base.run(binary, linux, ["--allocator-model", "std"], "arena.")
+    assert result.returncode == 1 and report["status"] == "rejected"
+    assert any(STD_ALLOCATOR in d["message"] for d in report["diagnostics"])
+    assert not any(CYCLIC in d["message"] for d in report["diagnostics"])
 
     # The `Node` graph is cyclic (`next: ?*Node`). With an error set in it, the cast between
     # `*Node` and its bytes would expose symbolic error storage: rejected (the cycle adds

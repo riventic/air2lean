@@ -1,11 +1,11 @@
 import Air2Lean.AsmIsaCore
-import ZigLean.Isa.A64
+import ZigLean.Isa.A64Syntax
 
 /-!
 # aarch64 inline asm as instructions of the model (A02 phase 4, premise ASM-07)
 
 The aarch64 decoder: the statements of a template (the one statement scanner,
-`asmTemplateStmts`) as instructions of `ZigLean/Isa/A64.lean`. `asmIsaA64` is what the general
+`asmTemplateStmts`) as instructions of `ZigLean/Isa/A64Syntax.lean`. `asmIsaA64` is what the general
 rule (`Air2Lean/AsmIsa.lean`) needs of the architecture.
 `tests/roadmap/asm-semantics/check-a64.sh` decodes each probed template with it and compares the
 model with the CPU.
@@ -44,7 +44,7 @@ Everything else is rejected with the operand or instruction that is not covered.
 
 namespace Air2Lean
 
-open Zig.Isa hiding Block Fault
+open Zig.Isa
 open Zig.Isa.A64
 
 /-- A general register name (`x7`, `w7`): the register and its size. -/

@@ -34,7 +34,7 @@ allocator that meets the contract, every memory that holds `pre … k` with any 
 depth, the run of `c` never throws `.illegal`. -/
 def NoIllegal (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α) : Prop :=
   ∀ (_ : Ext) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-    I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+    I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
     ∀ (n : Nat) (m : Mem) (r rF : Res), Holds m r rF → pre I φ vtp fns k r → m.FSeq →
       ((Sched.soloRun n (c ⟨ctx, vtp⟩)).run m).run ≠ some (.error .illegal)
 
@@ -42,7 +42,7 @@ def NoIllegal (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt 
 again, with the same frame. -/
 def NoLeak (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α) : Prop :=
   ∀ (_ : Ext) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-    I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+    I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
     ∀ (n : Nat) (m : Mem) (r rF : Res), Holds m r rF → pre I φ vtp fns k r → m.FSeq →
       ∀ (v : α) (m' : Mem), ((Sched.soloRun n (c ⟨ctx, vtp⟩)).run m).run = some (.ok (v, m')) →
         ∃ r', Holds m' r' rF ∧ pre I φ vtp fns k r'
@@ -51,7 +51,7 @@ def NoLeak (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α)
 throws `.illegal` (`FTriple.not_illegal`, for every triple). -/
 theorem NoIllegal.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α}
     (hc : ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-      I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+      I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
       ∃ Q, CTriple (pre I φ vtp fns k) (c ⟨ctx, vtp⟩) Q) :
     NoIllegal k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs =>
   have ⟨_, t⟩ := hc ctx vtp fns I e φ hfit h
@@ -61,7 +61,7 @@ theorem NoIllegal.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator �
 contract, leaks nothing (`FTriple.holds_of_ok`, for every triple). -/
 theorem NoLeak.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α}
     (hc : ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-      I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+      I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
       CTriple (pre I φ vtp fns k) (c ⟨ctx, vtp⟩) (fun _ => pre I φ vtp fns k)) :
     NoLeak k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs _ _ hrun =>
   have ⟨r', hh', hq, _⟩ := ((hc ctx vtp fns I e φ hfit h).toSolo n).holds_of_ok hh hr hs hrun
@@ -95,7 +95,8 @@ def buildThenFree (a : mem_Allocator) (xs : List (BitVec 32)) : ConcM Tgt (Excep
 /-! ## Specifications -/
 
 variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
-  (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
+  (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
+  (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
 
 include hfit h
 
@@ -162,7 +163,7 @@ allocator that meets the contract, every memory that holds `pre … k` with any 
 depth, the run of `c` never throws `.illegal`. -/
 def NoIllegal (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α) : Prop :=
   ∀ (_ : Ext) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-    I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+    I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
     ∀ (n : Nat) (m : Mem) (r rF : Res), Holds m r rF → pre I φ vtp fns k r → m.FSeq →
       ((Sched.soloRun n (c ⟨ctx, vtp⟩)).run m).run ≠ some (.error .illegal)
 
@@ -170,7 +171,7 @@ def NoIllegal (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt 
 again, with the same frame. -/
 def NoLeak (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α) : Prop :=
   ∀ (_ : Ext) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-    I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+    I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
     ∀ (n : Nat) (m : Mem) (r rF : Res), Holds m r rF → pre I φ vtp fns k r → m.FSeq →
       ∀ (v : α) (m' : Mem), ((Sched.soloRun n (c ⟨ctx, vtp⟩)).run m).run = some (.ok (v, m')) →
         ∃ r', Holds m' r' rF ∧ pre I φ vtp fns k r'
@@ -179,7 +180,7 @@ def NoLeak (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α)
 throws `.illegal` (`FTriple.not_illegal`, for every triple). -/
 theorem NoIllegal.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α}
     (hc : ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-      I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+      I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
       ∃ Q, CTriple (pre I φ vtp fns k) (c ⟨ctx, vtp⟩) Q) :
     NoIllegal k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs =>
   have ⟨_, t⟩ := hc ctx vtp fns I e φ hfit h
@@ -189,7 +190,7 @@ theorem NoIllegal.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator �
 contract, leaks nothing (`FTriple.holds_of_ok`, for every triple). -/
 theorem NoLeak.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α}
     (hc : ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-      I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+      I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
       CTriple (pre I φ vtp fns k) (c ⟨ctx, vtp⟩) (fun _ => pre I φ vtp fns k)) :
     NoLeak k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs _ _ hrun =>
   have ⟨r', hh', hq, _⟩ := ((hc ctx vtp fns I e φ hfit h).toSolo n).holds_of_ok hh hr hs hrun
@@ -223,7 +224,8 @@ def buildThenFree (a : mem_Allocator) (xs : List (BitVec 32)) : ConcM Tgt (Excep
 /-! ## Specifications -/
 
 variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
-  (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
+  (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
+  (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
 
 include hfit h
 
@@ -290,7 +292,7 @@ allocator that meets the contract, every memory that holds `pre … k` with any 
 depth, the run of `c` never throws `.illegal`. -/
 def NoIllegal (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α) : Prop :=
   ∀ (_ : Ext) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-    I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+    I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
     ∀ (n : Nat) (m : Mem) (r rF : Res), Holds m r rF → pre I φ vtp fns k r → m.FSeq →
       ((Sched.soloRun n (c ⟨ctx, vtp⟩)).run m).run ≠ some (.error .illegal)
 
@@ -298,7 +300,7 @@ def NoIllegal (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt 
 again, with the same frame. -/
 def NoLeak (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α) : Prop :=
   ∀ (_ : Ext) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-    I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+    I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
     ∀ (n : Nat) (m : Mem) (r rF : Res), Holds m r rF → pre I φ vtp fns k r → m.FSeq →
       ∀ (v : α) (m' : Mem), ((Sched.soloRun n (c ⟨ctx, vtp⟩)).run m).run = some (.ok (v, m')) →
         ∃ r', Holds m' r' rF ∧ pre I φ vtp fns k r'
@@ -307,7 +309,7 @@ def NoLeak (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α)
 throws `.illegal` (`FTriple.not_illegal`, for every triple). -/
 theorem NoIllegal.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α}
     (hc : ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-      I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+      I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
       ∃ Q, CTriple (pre I φ vtp fns k) (c ⟨ctx, vtp⟩) Q) :
     NoIllegal k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs =>
   have ⟨_, t⟩ := hc ctx vtp fns I e φ hfit h
@@ -317,7 +319,7 @@ theorem NoIllegal.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator �
 contract, leaks nothing (`FTriple.holds_of_ok`, for every triple). -/
 theorem NoLeak.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α}
     (hc : ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-      I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+      I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
       CTriple (pre I φ vtp fns k) (c ⟨ctx, vtp⟩) (fun _ => pre I φ vtp fns k)) :
     NoLeak k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs _ _ hrun =>
   have ⟨r', hh', hq, _⟩ := ((hc ctx vtp fns I e φ hfit h).toSolo n).holds_of_ok hh hr hs hrun
@@ -351,7 +353,8 @@ def buildThenFree (a : mem_Allocator) (xs : List (BitVec 32)) : ConcM Tgt (Excep
 /-! ## Specifications -/
 
 variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
-  (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
+  (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
+  (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
 
 include hfit h
 
@@ -418,7 +421,7 @@ allocator that meets the contract, every memory that holds `pre … k` with any 
 depth, the run of `c` never throws `.illegal`. -/
 def NoIllegal (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α) : Prop :=
   ∀ (_ : Ext) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-    I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+    I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
     ∀ (n : Nat) (m : Mem) (r rF : Res), Holds m r rF → pre I φ vtp fns k r → m.FSeq →
       ((Sched.soloRun n (c ⟨ctx, vtp⟩)).run m).run ≠ some (.error .illegal)
 
@@ -426,7 +429,7 @@ def NoIllegal (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt 
 again, with the same frame. -/
 def NoLeak (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α) : Prop :=
   ∀ (_ : Ext) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-    I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+    I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
     ∀ (n : Nat) (m : Mem) (r rF : Res), Holds m r rF → pre I φ vtp fns k r → m.FSeq →
       ∀ (v : α) (m' : Mem), ((Sched.soloRun n (c ⟨ctx, vtp⟩)).run m).run = some (.ok (v, m')) →
         ∃ r', Holds m' r' rF ∧ pre I φ vtp fns k r'
@@ -435,7 +438,7 @@ def NoLeak (k : Nat) {α : Type} (c : ∀ [Ext], mem_Allocator → ConcM Tgt α)
 throws `.illegal` (`FTriple.not_illegal`, for every triple). -/
 theorem NoIllegal.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α}
     (hc : ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-      I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+      I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
       ∃ Q, CTriple (pre I φ vtp fns k) (c ⟨ctx, vtp⟩) Q) :
     NoIllegal k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs =>
   have ⟨_, t⟩ := hc ctx vtp fns I e φ hfit h
@@ -445,7 +448,7 @@ theorem NoIllegal.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator �
 contract, leaks nothing (`FTriple.holds_of_ok`, for every triple). -/
 theorem NoLeak.of_spec {k : Nat} {α : Type} {c : ∀ [Ext], mem_Allocator → ConcM Tgt α}
     (hc : ∀ [Ext] (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac),
-      I.fits (16 : BitVec 64).toNat 3 → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
+      I.fits (Enc.size Node) (Enc.log2Align Node) → CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I →
       CTriple (pre I φ vtp fns k) (c ⟨ctx, vtp⟩) (fun _ => pre I φ vtp fns k)) :
     NoLeak k c := fun _ ctx vtp fns I e φ hfit h n _ _ _ hh hr hs _ _ hrun =>
   have ⟨r', hh', hq, _⟩ := ((hc ctx vtp fns I e φ hfit h).toSolo n).holds_of_ok hh hr hs hrun
@@ -479,7 +482,8 @@ def buildThenFree (a : mem_Allocator) (xs : List (BitVec 32)) : ConcM Tgt (Excep
 /-! ## Specifications -/
 
 variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (φ : Frac)
-  (hfit : I.fits (16 : BitVec 64).toNat 3) (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
+  (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
+  (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I)
 
 include hfit h
 

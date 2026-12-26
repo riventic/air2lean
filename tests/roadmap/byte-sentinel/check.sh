@@ -35,7 +35,8 @@ for name, sentinel in [('makeZero','0'), ('makeByte','42')]:
     assert p.get('sentinel_byte') == sentinel, 'missing exact exported comptime sentinel'
     assert any(i.get('callee', {}).get('func','').startswith('mem.Allocator.allocSentinel__anon_') for i in f['body'])
 PY
-"$translator" "$work/air" -o "$work/Gen.lean" --namespace ByteSentinel --prefix 'source.'
+"$translator" "$work/air" -o "$work/Gen.lean" --namespace ByteSentinel --prefix 'source.' \
+  --allocator-model std
 # The `std` model's rows on fresh source (the model's own test, with Pipeline.lean and mutations.py):
 # they must lower both allocation and whole-block sentinel free.
 python3 - "$work/Gen.lean" <<'PY'

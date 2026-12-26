@@ -34,6 +34,8 @@ from example_args import example_args  # noqa: E402
 SCHEMA = 1
 KIND = 'air2lean-dependency-closure'
 VERSIONS = ('0.14.1', '0.15.2', '0.16.0')
+# The translator's default `--allocator-model`: a project names none.
+ALLOCATOR_MODEL = 'translated'
 # `Air2Lean/StdModels.lean`: a row qualifies for exactly the Zig versions of its reviewed std
 # sources (`StdReview`): a `review "file" [(version, sha256), ...]` helper, `allocatorZig`
 # (optionally restricted to a version list), `only [versions] helper` or `pthreadsOnly [versions]
@@ -247,7 +249,7 @@ class Closure:
     def __init__(self, functions, zig_version, models=None, registry=(), key=lambda name: name, interfaces=()):
         self.functions = functions
         self.version = zig_version
-        self.models = std_models() if models is None else models
+        self.models = std_models(allocator_model=ALLOCATOR_MODEL) if models is None else models
         self.registry = set(registry)
         self.key = key
         self.open_types = {i['function'] for i in interfaces if 'function' in i}
@@ -542,7 +544,7 @@ def merged(groups):
 
 def golden_closure(examples=None, base=ROOT):
     options = argparse.ArgumentParser(add_help=False)
-    options.add_argument('--allocator-model', default='std')
+    options.add_argument('--allocator-model', default=ALLOCATOR_MODEL)
     options.add_argument('--model-registry')
     rows = (base / 'Air2Lean/StdModels.lean').read_text(encoding='utf-8')
     names = examples or sorted(p.name for p in (base / 'examples').iterdir() if p.is_dir())

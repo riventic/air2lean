@@ -15,7 +15,8 @@ parts at the end of the iteration (`offered_bytes_join`, `offered_arr_join`). An
 an array by its layout (`ItemLayout`). Another ownership of items has its own cut, join and pointer rule.
 
 `AtMost r k` is the bound that such a contract states of its result `r`: a count of at most `k`
-items, or an error.
+items, or an error. `SomeOf r k` is its progress: a count that is not 0 if there are items, or an error. With it
+the loop ends (its measure is the number of items left).
 
 `air2lean-invgen` states the invariant of the family with these definitions
 (`docs/invariant-synthesis.md`).
@@ -152,7 +153,7 @@ end Arr
 
 attribute [fsym_arith] List.length_drop
 
-/-! ## The bound of the result -/
+/-! ## The bounds of the result -/
 
 /-- The result `r` of a call that was offered `k` items: a count of at most `k`, or an error. -/
 def AtMost {E : Type} : Except E (BitVec 64) → Nat → Prop
@@ -163,5 +164,15 @@ def AtMost {E : Type} : Except E (BitVec 64) → Nat → Prop
     AtMost (.ok n : Except E _) k ↔ n.toNat ≤ k := .rfl
 
 @[fsym] theorem AtMost.error {E : Type} {e : E} {k : Nat} : AtMost (.error e) k := trivial
+
+/-- The result `r` of a call that was offered `k` items: a count of one or more if there are any, or an error. -/
+def SomeOf {E : Type} : Except E (BitVec 64) → Nat → Prop
+  | .ok n, k => Min.min 1 k ≤ n.toNat
+  | .error _, _ => True
+
+@[fsym_arith] theorem someOf_ok {E : Type} {n : BitVec 64} {k : Nat} :
+    SomeOf (.ok n : Except E _) k ↔ Min.min 1 k ≤ n.toNat := .rfl
+
+@[fsym] theorem SomeOf.error {E : Type} {e : E} {k : Nat} : SomeOf (.error e) k := trivial
 
 end Zig

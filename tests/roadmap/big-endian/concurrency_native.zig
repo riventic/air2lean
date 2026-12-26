@@ -11,7 +11,6 @@ pub fn main() !void {
     p("casSwap: {d}\n", .{c.casSwap(0x0102_0304_0506_0708, 0x1112_1314_1516_1718)});
     p("rmwMax: {d}\n", .{c.rmwMax(-5, 3)});
     p("threadsAdd: {d}\n", .{try c.threadsAdd(3)});
-    p("heapWord: {d}\n", .{try c.heapWord(std.heap.page_allocator, 0x0A0B_0C0D)});
     p("unorderedWidths: {d}\n", .{c.unorderedWidths(0x0102_0304_0506_0708)});
     p("paddedCells: {d}\n", .{c.paddedCells(0x1122_3FAB)});
     p("unorderedSigned: {d}\n", .{c.unorderedSigned(0xFE, 2, 3, 0xFD)});

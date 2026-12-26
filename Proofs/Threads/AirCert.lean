@@ -1098,7 +1098,7 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -2050,7 +2050,7 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -4575,7 +4575,7 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -7742,7 +7742,7 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -10402,7 +10402,43 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 39)
+(@_root_.instOfNatNat
+(nat_lit 39))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 40)
+(@_root_.instOfNatNat
+(nat_lit 40))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -14390,7 +14426,7 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -16386,7 +16422,43 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 22)
+(@_root_.instOfNatNat
+(nat_lit 22))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 23)
+(@_root_.instOfNatNat
+(nat_lit 23))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -19156,7 +19228,7 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -23448,7 +23520,43 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 43)
+(@_root_.instOfNatNat
+(nat_lit 43))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 44)
+(@_root_.instOfNatNat
+(nat_lit 44))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -27648,7 +27756,7 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -29507,7 +29615,43 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 22)
+(@_root_.instOfNatNat
+(nat_lit 22))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 23)
+(@_root_.instOfNatNat
+(nat_lit 23))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -32277,7 +32421,7 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -34274,7 +34418,7 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -35532,7 +35676,7 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -37819,7 +37963,43 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
-@_root_.Air2Lean.Ty.allocator
+(@_root_.Air2Lean.Ty.struct
+"mem.Allocator"
+"auto"
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"ptr"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 31)
+(@_root_.instOfNatNat
+(nat_lit 31))))
+(@_root_.List.cons
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.Prod.mk
+@_root_.String
+@_root_.Nat
+"vtable"
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 32)
+(@_root_.instOfNatNat
+(nat_lit 32))))
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Ty
 (@_root_.Air2Lean.Ty.struct
@@ -41235,7 +41415,7 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.std
+@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some

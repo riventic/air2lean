@@ -56,15 +56,28 @@
 # or between two items, and an item of another index, rejected).
 # and registered ghost updates (RegisteredUpd: `@[fsym_upd]` over a small family, its unknowns read
 # off the return; a wrong index, a region too small, and theorems that are no update rejected).
+# and the grant that an allocator over nodes returns (GrantReturn: from the head node and from a new one, by the
+# registered updates; an unaligned grant, one that overlaps another and one past the index rejected).
 # and flagged float operations (FastFloat: a dot product under every permitted transformation, its
 # error bound, a comparison the envelopes decide; the strict value of a flagged result, equal uses and
-# an operand that may be NaN rejected).
+# an operand that may be NaN rejected)
+# and joins of paths (Joins: the rest after a conditional walked once in every backend, the values that
+# differ, what only one path knows; paths with other ownership apart; wrong programs rejected).
 # and stored values whose encoding is lawful for some values only (StoredUnion: error unions of a
 # struct or a tagged union that hold an error of a declared set, every error width, optionals; an
 # error outside the set, another arm's read and another value rejected).
 # and slices offered in parts (Offer: the whole array of an `offered` slice before a cut of it, an unknown
 # family next to a frame, an entry state that only a relation names; another object and a relation
 # that no lemma proves rejected).
+# and an `if` of the state at a return (StateIf: the branch unfolded under its existentials, a pointer's
+# claim on either side, a branch that stays open as its own goal; another range, pointer, world or
+# branch rejected).
+# and assertions by cases (MatchSplit: a `match` on a component of a returned pair, of a structure or of
+# nested ones, in the state, the postcondition, a fact or before a load; the branch of a state's `if`
+# with a definition under its existential; a case whose bound, word or part is another one rejected;
+# a cached proof is not reused where an unknown of it is gone).
+# and a client's struct before its protocol starts (StructStart: its block from the extent the
+# thread owns; an extent too small, of another block or kind, or of no part of the thread rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
 # failure (none now).
 # Its large user is

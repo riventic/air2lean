@@ -3,7 +3,11 @@
  "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
-  "for_len"
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
  ],
  "profile": {
   "name": "abi64-le-v1",
@@ -35,6 +39,8 @@
   "error_set_bits": 16,
   "error_layout": "type-table",
   "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
   "export_stage": "analyzed-air"
  },
  "name": "spawn_failure.threadCatch",
@@ -665,7 +671,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_1837)",
+   "name": "atomic.Value(Thread.Completion__enum_422)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -768,7 +774,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_1837",
+   "name": "Thread.Completion__enum_422",
    "module": "std",
    "tag": 33,
    "exhaustive": true,
@@ -811,6 +817,44 @@
   {
    "k": "other",
    "name": "fn (*anyopaque, []u8, mem.Alignment, usize) void"
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 15,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 34,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 35,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 36,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 37,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
   }
  ]
 }

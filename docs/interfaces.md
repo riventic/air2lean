@@ -169,6 +169,12 @@ The proof side belongs to the full-state framework (on main since the arena land
   `Budget` there refuses a request above a byte limit, and one proof text holds for every supported
   Zig version. Its proof also shows that the whole fee, back
   after the client, means a count of zero (`tallyInv_whole`).
+  An allocator with no child (`tests/roadmap/alloc-slots`: slots of one size, cut from a buffer that the
+  program owns, with a free list threaded through the free ones) has entries without a step on shared
+  state, so they are thread triples and `CAllocSpec.ofRaw` gives the contract. Its invariant is an
+  instance of `ZigLean/Sep/Inv/SlotPool.lean` (`slotInv`), for every slot size, alignment, number of slots
+  and pointer size; the exact entries start from the cut slots and the free list (`slotInvAt`), and
+  `FTTotalTriple.slot_any` forgets them.
 * Other interfaces use the same `Table`/`EnvFn`/`callOr` rules with their own `FnSpec`:
   `std.Random`'s `fillFn` is the second instance: `∀ A S K bs, FnSpec (randomFillPre ctx R A S K
   bs) (randomFillPost R A S K) fill` (with the generator's state `R`, it fills the slice with

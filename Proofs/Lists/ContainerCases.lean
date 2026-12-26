@@ -50,7 +50,7 @@ def linkedAdd (a : mem_Allocator) (hd : Option Ptr) (v : BitVec 32) :
   | .error e => pure (.error e)
 
 theorem linkedAdd_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (hd : Option Ptr)
-    (xs : List (BitVec 32)) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (xs : List (BitVec 32)) (v : BitVec 32) (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
     (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (I.fee φ ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ (room κ k ⋆ unmetered))
       (linkedAdd ⟨ctx, vtp⟩ hd v)
@@ -81,7 +81,7 @@ def linkedSeq : SeqImpl Tgt where
   env := Alloc.env
   H := Option Ptr
   Rep := LList
-  Room I _ := I.fits (16 : BitVec 64).toNat 3
+  Room I _ := I.fits (Enc.size Node) (Enc.log2Align Node)
   addRoom _ := pushRoom
   add := linkedAdd
   add_spec _ _ ctx vtp fns I e φ hd xs v hk hfit h := linkedAdd_spec ctx vtp fns I e φ hk hd xs v hfit h
@@ -165,7 +165,7 @@ def linkedAdd (a : mem_Allocator) (hd : Option Ptr) (v : BitVec 32) :
   | .error e => pure (.error e)
 
 theorem linkedAdd_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (hd : Option Ptr)
-    (xs : List (BitVec 32)) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (xs : List (BitVec 32)) (v : BitVec 32) (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
     (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (I.fee φ ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ (room κ k ⋆ unmetered))
       (linkedAdd ⟨ctx, vtp⟩ hd v)
@@ -196,7 +196,7 @@ def linkedSeq : SeqImpl Tgt where
   env := Alloc.env
   H := Option Ptr
   Rep := LList
-  Room I _ := I.fits (16 : BitVec 64).toNat 3
+  Room I _ := I.fits (Enc.size Node) (Enc.log2Align Node)
   addRoom _ := pushRoom
   add := linkedAdd
   add_spec _ _ ctx vtp fns I e φ hd xs v hk hfit h := linkedAdd_spec ctx vtp fns I e φ hk hd xs v hfit h
@@ -280,7 +280,7 @@ def linkedAdd (a : mem_Allocator) (hd : Option Ptr) (v : BitVec 32) :
   | .error e => pure (.error e)
 
 theorem linkedAdd_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (hd : Option Ptr)
-    (xs : List (BitVec 32)) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (xs : List (BitVec 32)) (v : BitVec 32) (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
     (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (I.fee φ ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ (room κ k ⋆ unmetered))
       (linkedAdd ⟨ctx, vtp⟩ hd v)
@@ -311,7 +311,7 @@ def linkedSeq : SeqImpl Tgt where
   env := Alloc.env
   H := Option Ptr
   Rep := LList
-  Room I _ := I.fits (16 : BitVec 64).toNat 3
+  Room I _ := I.fits (Enc.size Node) (Enc.log2Align Node)
   addRoom _ := pushRoom
   add := linkedAdd
   add_spec _ _ ctx vtp fns I e φ hd xs v hk hfit h := linkedAdd_spec ctx vtp fns I e φ hk hd xs v hfit h
@@ -395,7 +395,7 @@ def linkedAdd (a : mem_Allocator) (hd : Option Ptr) (v : BitVec 32) :
   | .error e => pure (.error e)
 
 theorem linkedAdd_spec {κ : StackPos} {k : Nat} (hk : pushRoom ≤ k) (hd : Option Ptr)
-    (xs : List (BitVec 32)) (v : BitVec 32) (hfit : I.fits (16 : BitVec 64).toNat 3)
+    (xs : List (BitVec 32)) (v : BitVec 32) (hfit : I.fits (Enc.size Node) (Enc.log2Align Node))
     (h : CAllocSpec (CVTable.env (Alloc.env e) fns) ctx I) :
     CTriple ((I.own ⋆ (I.fee φ ⋆ (LList I φ hd xs ⋆ vtR vtp fns.toList))) ⋆ (room κ k ⋆ unmetered))
       (linkedAdd ⟨ctx, vtp⟩ hd v)
@@ -426,7 +426,7 @@ def linkedSeq : SeqImpl Tgt where
   env := Alloc.env
   H := Option Ptr
   Rep := LList
-  Room I _ := I.fits (16 : BitVec 64).toNat 3
+  Room I _ := I.fits (Enc.size Node) (Enc.log2Align Node)
   addRoom _ := pushRoom
   add := linkedAdd
   add_spec _ _ ctx vtp fns I e φ hd xs v hk hfit h := linkedAdd_spec ctx vtp fns I e φ hk hd xs v hfit h

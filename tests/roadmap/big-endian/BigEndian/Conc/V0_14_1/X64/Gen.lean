@@ -182,6 +182,21 @@ instance : Zig.Packed os_linux_E__enum_1 16 where
   toBits := os_linux_E__enum_1.toBits
   ofBits b := ⟨b⟩
 
+structure mem_Allocator_VTable where
+  alloc : Zig.Ptr
+  resize : Zig.Ptr
+  remap : Zig.Ptr
+  free : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc mem_Allocator_VTable :=
+  Zig.Enc.record 32 8 (fun (v : mem_Allocator_VTable) => (v.alloc, v.resize, v.remap, v.free)) (fun t => ({ alloc := t.1, resize := t.2.1, remap := t.2.2.1, free := t.2.2.2 } : mem_Allocator_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
+
+structure mem_Allocator where
+  ptr : Zig.Ptr
+  vtable : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
 structure Pair where
   lo : BitVec 12
   hi : BitVec 20
@@ -238,7 +253,7 @@ instance : Zig.Enc atomic_Value_u32 :=
 
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
-  allocator : Option (Zig.Allocator)
+  allocator : Option (mem_Allocator)
   deriving Repr, Inhabited, DecidableEq
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
@@ -707,39 +722,6 @@ def futexTimedOut  : Zig.ConcM Tgt (BitVec 32) := do
   | _ => throw .panic
 
 attribute [zig_run] futexTimedOut.loop6 futexTimedOut
-
-structure heapWordLocals where
-  deriving Inhabited
-
-inductive heapWordExit where
-  | ret (v : Except Zig.ErrName (BitVec 32))
-
--- air2lean-premises: {"ALC-09":[0]}
-def heapWord (p0 : Zig.Allocator) (p1 : BitVec 32) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 32)) := do
-  let e ← ((do
-    let i2 ← Zig.callSharedC (Zig.Allocator.create p0 4 4)
-    match i2 with
-    | .error _ => (do
-      let i4 ← Zig.callRC (Zig.unwrapErr i2)
-      let i5 ← pure (i4)
-      let i6 ← pure ((.error i5) : Except Zig.ErrName (BitVec 32))
-      pure (.ret i6))
-    | .ok v3 => (do
-      let _i8 ← Zig.atomicStoreC Zig.AtomicOrder.seqCst 4 v3 p1
-      let i9 ← pure (v3)
-      let i10 ← Zig.callMC (Zig.load (BitVec 8) 1 (i9.elem 1 (0 : BitVec 64)))
-      let i11 ← Zig.intCast false false 32 i10 (safe := false)
-      let i12 ← pure (Zig.shl i11 (24 : BitVec 5))
-      let i13 ← Zig.callMC (Zig.load (BitVec 8) 1 (i9.elem 1 (3 : BitVec 64)))
-      let i14 ← Zig.intCast false false 32 i13 (safe := false)
-      let i15 ← pure (i12 ||| i14)
-      let _i16 ← Zig.callSharedC (Zig.Allocator.destroy p0 4 v3)
-      let i17 ← pure ((.ok i15) : Except Zig.ErrName (BitVec 32))
-      pure (.ret i17))) : Zig.CM Tgt heapWordLocals heapWordExit).run' (default : heapWordLocals)
-  match e with
-  | .ret v => pure v
-
-attribute [zig_run] heapWord
 
 structure paddedCellsLocals where
   deriving Inhabited
