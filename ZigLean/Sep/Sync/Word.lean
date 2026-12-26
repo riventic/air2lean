@@ -540,7 +540,7 @@ private theorem access_apart {W : Word 32 4} {m : Mem} {t : ThreadId} (hW : W.Ok
       ({ m with current := t } : Mem).access W.ptr 4 4 = pure (bid, blk, o) →
       bid ≠ L.b ∨ o + 4 ≤ L.o ∨ L.o + 4 ≤ o := fun bid blk o ha => by
   obtain ⟨blk₀, -, -, -, ha₀, -⟩ := hW.access
-  cases access_unique (m' := { m with current := t }) rfl ha₀ ha
+  cases access_unique (m := m) (m' := { m with current := t }) rfl ha₀ ha
   rcases hap with h | h | h
   · exact .inl (Ne.symm h)
   · exact .inr (.inr h)
@@ -571,7 +571,7 @@ theorem Inv.waitOff {W : Word 32 4} {G : ThreadId → γ} {rX : Res} {m m' : Mem
   · simp only [Bool.false_eq_true, ↓reduceIte] at hw ⊢
     exact ⟨by first | rfl | trivial, hrel _ (hi.requeue t m.waiters _ (hi.w.same t m.seen m.nextMsg _ |>.groups m.groups)
       (fun _ => rfl) (fun _ => rfl) (fun _ => Iff.rfl) (fun _ h => h) (fun _ => Iff.rfl)) rfl hw.2⟩
-  cases access_unique (m' := { m with current := t }) rfl ha₀ ha
+  cases access_unique (m := m) (m' := { m with current := t }) rfl ha₀ ha
   have hiR : L.Inv G rX (({ m with current := t } : Mem).futexCompare W.b W.o) :=
     (hi.cur t).compareX rfl ht hWb fun x h1 h2 => hX _ ⟨rfl, h1, h2⟩
   rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
@@ -600,7 +600,7 @@ theorem Inv.waitNest {W : Word 32 4} {G : ThreadId → γ} {rX : Res} {m m' : Me
   rcases futexWait_eq h with ⟨-, rfl, rfl⟩ | ⟨-, bid, blk, o, v, ha, -, -, hc⟩
   · exact hi.requeue t m.waiters _ hw (fun _ => rfl) (fun _ => rfl) (fun _ => Iff.rfl)
       (fun _ h => h) (fun _ => Iff.rfl)
-  cases access_unique (m' := { m with current := t }) rfl ha₀ ha
+  cases access_unique (m := m) (m' := { m with current := t }) rfl ha₀ ha
   have hiR : L.Inv G rX (({ m with current := t } : Mem).futexCompare W.b W.o) :=
     (hi.cur t).compareX rfl ht hWb fun x h1 h2 => hX _ ⟨rfl, h1, h2⟩
   rcases hc with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩
