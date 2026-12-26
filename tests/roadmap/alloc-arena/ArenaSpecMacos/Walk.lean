@@ -3,7 +3,7 @@ import ArenaSpecMacos.WalkInv
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpecMacos`: the walks that give a list's nodes back
+# `ArenaSpecMacos`: the walks over a list's nodes
 
 `ArenaSpec/Walk.lean` over the aarch64-macos translation (generated blocks,
 `scripts/gen-integrity.py write-instances`).
