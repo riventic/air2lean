@@ -1,5 +1,4 @@
 import ZigLean.EndianLemmas
-import ZigLean.Mem.Alloc
 import ZigLean.Conc.Call
 import ZigLean.Conc.Future
 
@@ -153,18 +152,14 @@ theorem row_packed_union_rest : (PackedU.get (BitVec 8) (PackedU.init 1 (5 : Bit
 
 /-! ## Model handles (`Byte.handle`, `docs/architecture-audit/model-handle-bytes.md`) -/
 
-theorem row_allocator_exact : dec Allocator (Enc.encode ({} : Allocator)) = some (.ok {}) := by
-  decide +kernel
-/-- An allocator's bytes (its state pointer and `vtable` on the target) are no integer. -/
-theorem row_allocator_int : view (BitVec 64) ({} : Allocator) = some (.error .unspecified) := by
-  decide +kernel
-/-- Zero bytes are no allocator: the model never invents one. -/
-theorem row_zero_allocator : view Allocator (0 : BitVec 128) = some (.error .unspecified) := by
-  decide +kernel
 theorem row_io_exact : dec Io (Enc.encode ({} : Io)) = some (.ok {}) := by decide +kernel
+/-- An `Io`'s bytes (its `userdata` and `vtable` on the target) are no integer. -/
 theorem row_io_int : view (BitVec 64) ({} : Io) = some (.error .unspecified) := by decide +kernel
-theorem row_allocator_io : view Io ({} : Allocator) = some (.error .unspecified) := by
-  decide +kernel
+/-- Zero bytes are no `Io`: the model never invents one. -/
+theorem row_zero_io : view Io (0 : BitVec 128) = some (.error .unspecified) := by decide +kernel
+/-- The 16 bytes of one kind of handle are no handle of another kind. -/
+theorem row_group_io : view Io IoGroup.init = some (.error .unspecified) := by decide +kernel
+theorem row_io_group : view IoGroup ({} : Io) = some (.error .unspecified) := by decide +kernel
 theorem row_thread_exact : dec ThreadId (Enc.encode (7 : ThreadId)) = some (.ok 7) := by
   decide +kernel
 /-- A thread's handle (`pthread_t` or a pointer on the target) is no integer, and no integer is a

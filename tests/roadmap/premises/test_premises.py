@@ -1777,7 +1777,6 @@ class RepositoryTests(unittest.TestCase):
                                "Threadsync.CaseContracts.V0_15_2.H_64617277696e.MutexCounter.mutexCounter_spec")]
         self.assertTrue(any("source runtime fallback" not in reason for reason in darwin["via"]["OSL-01"]))
         self.assertIn("PRF-02", self.premises_of("Proofs/Sync/RwLockFixture.lean", "Sync.RwLockRead.rwLockRead_spec"))
-        self.assertIn("ALC-04", self.premises_of("tests/roadmap/byte-sentinel/Check.lean", "example@L19"))
         self.assertIn("EXT-01", self.premises_of("tests/roadmap/models/Model.lean", "RegistryExample.evidence"))
         self.assertIn("TMR-02", {p for (f, _), e in self.entries.items()
                                  if f == "tests/roadmap/deadline-futex/Kernel.lean" for p in e["premises"]})
