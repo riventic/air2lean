@@ -512,12 +512,16 @@ partial def storable (f : Func) (t : TyId) : Bool :=
 def isStruct (f : Func) (t : TyId) : Bool :=
   f.types[t]? matches some (.struct ..) && (scalar? f t).isSome
 
+/-- The targets whose structs in memory a certificate relates: 64-bit pointers at little endian, where the
+dictionaries of the generated code are ZigLean's global instances (`Stored`). -/
+def structDicts (f : Func) : Bool := Sem.ptrWidth? f == some .w64 && !f.dialect.bigEndian
+
 /-- A struct that memory holds in the fragment. -/
-def memStruct (f : Func) (t : TyId) : Bool := isStruct f t && storable f t && Sem.hasDicts f
+def memStruct (f : Func) (t : TyId) : Bool := isStruct f t && storable f t && structDicts f
 
 /-- What a reason about a type in memory adds at a target where that excludes every struct. -/
 def noDictsNote (f : Func) : String :=
-  if Sem.hasDicts f then "" else " (memory has no structs at this target: `Sem.hasDicts`)"
+  if structDicts f then "" else " (a certificate has no structs in memory at this target)"
 
 /-- A value of the type `t` holds no pointer (`Sem.Value.noPtr`). -/
 partial def noPtrTy (f : Func) (t : TyId) : Bool :=

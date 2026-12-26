@@ -861,9 +861,10 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | .io, .handle .io => true
   | _, _ => false
 
-/-- The length of the slice `s` is a `usize` of the target (`Value.slice` keeps it as a `u64`). -/
-def sliceFits (f : Func) (s : Zig.Slice) : Bool :=
-  f.dialect.ptrBytes == 8 || s.len.toNat < 2 ^ (8 * f.dialect.ptrBytes)
+/-- The length of a slice is a `usize` of the target (`Value.slice` keeps it as a `u64`). -/
+def sliceFits (f : Func) : Value → Bool
+  | .slice s => f.dialect.ptrBytes == 8 || s.len.toNat < 2 ^ (8 * f.dialect.ptrBytes)
+  | _ => true
 
 /-- `valOk` with the payload types of optionals and error unions: `?T` holds `null` or a `T` (a
 pointer payload only a plain pointer or slice: `optTy`); `E!T` a `T` or an error of `E` (any
@@ -902,7 +903,7 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     -- The tag is an integer of the tag type, checked without fuel: `kindReason` spends none on it.
     | some ty@(.enum _ tag _ _), w => f.types[tag]?.any (valOk · w) && valOk ty w
     -- A slice's length is a `usize` of the target.
-    | some ty@(.ptr ..), .slice s => valOk ty (.slice s) && sliceFits f s
+    | some ty@(.ptr ..), w => valOk ty w && sliceFits f w
     | some ty, w => valOk ty w
     | none, _ => false
 
@@ -6440,6 +6441,7 @@ attribute [air_sem ↓] execInst_store reduceIte
 attribute [air_sem] Env.held run_pure_result
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr plainPtrOf loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
+  sliceFits ptrWidth? withPtrEnc intCap Zig.intSizeAt_none signedIndex
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf

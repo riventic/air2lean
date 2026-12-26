@@ -234,10 +234,16 @@ theorem indexOperand_run (f : Func) (env : Env) (v : Val) :
   rcases operand_run f env v with h | ⟨w, h⟩
   · left; rw [ExceptT.run_bind, h]; rfl
   · rw [ExceptT.run_bind, h]
-    show (w.asInt 64).run = none ∨ ∃ k, (w.asInt 64).run = some (.ok k)
-    cases w <;> simp only [Value.asInt] <;> first
-      | exact .inl rfl
-      | (split <;> first | exact .inl rfl | exact .inr ⟨_, rfl⟩)
+    show (if f.dialect.ptrBytes == 4 then (do pure ((← w.asInt 32).setWidth 64)) else w.asInt 64).run = none ∨
+      ∃ k, (if f.dialect.ptrBytes == 4 then (do pure ((← w.asInt 32).setWidth 64)) else w.asInt 64).run =
+        some (.ok k)
+    split
+    · rcases asInt_cases 32 w with h | ⟨k, h⟩
+      · rw [h]; exact .inl rfl
+      · rw [h]; exact .inr ⟨_, rfl⟩
+    · rcases asInt_cases 64 w with h | ⟨k, h⟩
+      · rw [h]; exact .inl rfl
+      · rw [h]; exact .inr ⟨k, rfl⟩
 
 /-! ## The relation's rules -/
 

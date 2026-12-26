@@ -102,7 +102,8 @@ theorem loadAs (f : Func) (t : TyId) (p : Ptr) (al : Nat) : Keeps (Sem.loadAs f 
   · unfold Sem.withBoolEnc
     have loose (e : Enc Bool) : Keeps (@Zig.load Bool e al p) := @load Bool e al p
     split <;> exact (loose _).bind fun _ => .pure _
-  · exact .ite ((load ..).bind fun _ => .pure _) enc
+  · exact .ite (withPtrEnc_ind (motive := Keeps) (.lift _) fun w =>
+      (@load _ (Zig.ptrEnc w) ..).bind fun _ => .pure _) enc
   · exact enc
 
 theorem checkSentinelIndex {n : Nat} (a b : BitVec n) : Keeps (Zig.checkSentinelIndex a b) :=

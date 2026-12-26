@@ -346,6 +346,8 @@ theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.n
     -- An `extern` or `packed` union: its bytes.
     · rfl
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
+    -- A pointer or slice (`sliceFits`).
+    · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.1
     · exact noCell_of_valOk _ _ h
     · simp at h
 
@@ -1179,7 +1181,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     (hb : ∀ s a, i.op = .bitcast s a → OkR (Value.noCell · = true) (operand f E a)) :
     ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [evalMem, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
+  cases op <;> simp only [evalMem, loadAs, loadInt, withBoolEnc, withPtrEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _
     | (with_reducible apply mok_bind; intro _)
