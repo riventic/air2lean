@@ -118,8 +118,11 @@ MUTATIONS = {
 # The functions of tests/roadmap/null-pointers that certify at Zig 0.17.1.
 NULL_CERTIFIED = [f'nullpointers.{name}' for name in (
     'addIsNull allowzeroAdd allowzeroAddress allowzeroManyAddress allowzeroNextPtr arrayAz arrayNonnull '
-    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr mmioIsNull nextPtr nodeVal optCIsNull optIsNull optStoreLoad optUnwrap optWrap '
-    'toOptional valPtr').split()]
+    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr memcpyAz memsetAz memsetC mmioIsNull nextPtr nodeVal '
+    'optCIsNull optIsNull optUnwrap optWrap sliceAz sliceC toOptional valPtr').split()]
+# One without: the generated code names the dictionary of an optional nullable pointer (a flag after the
+# pointer), and the certificates' laws are about the registered one of `Option Zig.Ptr`.
+NULL_EXCLUDED = {'optStoreLoad': 'a store of a type outside the fragment'}
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
 # of a many-item pointer, and the null test inverted.
@@ -312,6 +315,8 @@ def check_null_pointers(binary, tmp):
     air = ROOT / 'tests/roadmap/null-pointers/air/0.17.1'
     gen, cert, certified = certify(binary, air, tmp, 'NullPointers', 'nullpointers.')
     assert certified == NULL_CERTIFIED, certified
+    for name, reason in NULL_EXCLUDED.items():
+        assert re.search(rf'^\* `nullpointers\.{name}`: .*{reason}', cert.read_text(), re.M), (name, reason)
     check_module(gen, cert, tmp)
     print(f'null pointers: {len(certified)} certified functions check')
     # The mutants run on a certificate of their own functions only, which is much smaller.
