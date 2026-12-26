@@ -109,20 +109,32 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   axiom or implementation opaque.
 
 **Translations made at gate time.** A module that a check script translates and does not commit has
-no source to read. Its entry in `generated_imports` names the model registry that the script
-translates with (`{"source": …, "registry": …}`), or is only a text when the translation binds
-nothing. Every theorem that sees the module gets the premise of each row (`extern.premise`, or an
-interface's `premise`) and what the row's implementation, contract and evidence bring, so the
-runtime premises of their modules. The registry may leave out what the template gives a row for one
-target (signature, profile): `tests/roadmap/models/fill_registry.py` joins the two. When the check
-script audits the theorem file, `theorem_universe.py gate` compares the
-`-- air2lean-models:` and `-- air2lean-interfaces:` records of the translation with the registry,
-and fails before it compiles anything on a binding that only one of them has.
+no source to read. Its entry in `generated_imports` is a text that says who makes it, or an object
+with that text as `source` and what the module brings:
 
-The index does not see the rest of such a translation. A premise that only its body brings (a caller
-obligation such as IOM-01, a token rule) is missing when nothing in the committed source names it.
+| Field | Meaning | What a theorem that sees the module gets |
+|---|---|---|
+| `registry` | the model registry that the script translates with | the premise of each row (`extern.premise`, or an interface's `premise`), EXT-02 for a row with `"trust": "assumed"`, and what the row's implementation, contract and evidence bring |
+| `like` | a committed translation of the same source (another version or target) | what every declaration of that translation brings: caller obligations, runtime modules, token rules, admissions. Its profile stays out: the profile is PRF-03 |
+| `no_record` | why the module, or one that the script makes for it, has no `-- air2lean-profile:` record | nothing |
 
-Roadmap clients outside `Proofs/` have only the source derivation. Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
+The registry may leave out what the template gives a row for one target (signature, profile):
+`tests/roadmap/models/fill_registry.py` joins the two.
+
+`theorem_universe.py gate`, with which the check script audits the theorem file, compares all of this
+with the translation:
+
+- Before it compiles: the `-- air2lean-models:` and `-- air2lean-interfaces:` records must be the
+  registry's rows, and each made module must have a profile record or the reason `no_record`. The
+  translator always writes the record, so a module without one says nothing about what it binds.
+- After the audit: the premises of the file's theorems in the kernel graph, which includes the bodies
+  of the made modules, must all be in the source index. A missing one fails the gate and names what
+  brings it. What the index lists beyond the graph (its fallbacks, `like`, a whole registry) is
+  counted in the log and listed in the gate's `premises.json`; it is no failure.
+
+`premises.py check` fails on an object that no indexed theorem sees, because no gate compares it.
+
+Other roadmap clients outside `Proofs/` have only the source derivation. Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
 `scripts/check.sh` replaces them per Zig version. The index describes the committed files.
 
 ### Lists in documents

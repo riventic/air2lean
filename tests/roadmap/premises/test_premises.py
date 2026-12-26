@@ -463,6 +463,41 @@ class FixtureTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "generated_imports.Fresh.Gen needs its source"):
                 errors(lambda f: f.config["generated_imports"].update({"Fresh.Gen": entry}))
 
+    def test_gate_import_like_a_committed_translation(self):
+        """`like` shows what the body of a gate-time translation brings; the profile stays PRF-03."""
+        self.gate_import()
+        config = self.fixture.config["generated_imports"]
+        config["Plain.Gen"] = {"source": "plain/check.sh", "like": "Proofs/Asm/Gen.lean"}
+        self.fixture.files["Proofs/Asm/Gen.lean"] = PROFILE.replace(
+            '"correspondence"', '"admission":"no-libc","correspondence"') + textwrap.dedent(
+            self.fixture.files["Proofs/Asm/Gen.lean"]).replace(
+            "def plain", '-- air2lean-premises: {"IOM-01":[0]}\ndef plain')
+        entries = self.written()
+        self.assertEqual(entries["unbound_spec"]["premises"],
+                         ["PRF-03", "IOM-01", "MTH-05", "ASM-01", "SEM-01", "TRU-01", "TRU-02"])
+        self.assertEqual(entries["unbound_spec"]["via"]["MTH-05"], ["gate-time import like Proofs/Asm/Gen.lean"])
+        self.assertNotIn("IOM-01", entries["fresh_spec"]["premises"])
+        # A theorem that also sees the committed translation is about its profile too.
+        self.fixture.files["Proofs/Plain/Proofs.lean"] = """\
+            import Plain.Gen
+            import Proofs.Asm.Gen
+            theorem unbound_spec (x : Nat) : Asm.plain x = Asm.plain x := rfl
+            """
+        self.assertLessEqual({"PRF-02", "PRF-03"}, set(self.written()["unbound_spec"]["premises"]))
+        for path in ("Proofs/Asm/Proofs.lean", "Proofs/Gone/Gen.lean"):
+            config["Plain.Gen"]["like"] = path
+            self.assertIn(f"generated_imports.Plain.Gen: {path} is no committed translation", self.fixture.check()[0])
+
+    def test_gate_declaration_needs_an_indexed_theorem(self):
+        self.gate_import()
+        for name in ("Proofs", "Client"):
+            self.fixture.files[f"Proofs/Fresh/{name}.lean"] = self.fixture.files[
+                f"Proofs/Fresh/{name}.lean"].replace("theorem", "def").replace("True :=", "True :=")
+        self.assertIn("generated_imports.Fresh.Gen declares registry, but no indexed theorem sees the module, so no "
+                      "gate compares it", self.fixture.check()[0])
+        self.fixture.config["generated_imports"]["Fresh.Gen"] = "fresh/check.sh"  # a text declares nothing
+        self.written()
+
     def test_gate_compares_the_translation_with_its_registry(self):
         """`gate_binding_errors`: an undeclared binding and a stale declaration both fail."""
         self.gate_import()
@@ -1301,6 +1336,51 @@ class CompiledTests(unittest.TestCase):
         return {"schema_version": 1, "status": "pass", "nodes": nodes,
                 "theorems": [{"name": "wrap_spec", "module": "Proofs.Asm.Proofs", "axioms": list(axioms)},
                              {"name": "Zig.lemma", "module": "ZigLean.Basic", "axioms": []}]}
+
+    def gate_report(self, body="def wrap (x : Nat) : Zig.Result Nat := some x\n", **entry):
+        """`compare_gate` of `Proofs/Fresh/Proofs.lean` over a `Fresh.Gen` that the gate made with `body`."""
+        self.fixture.config["generated_imports"] = {"Fresh.Gen": {"source": "fresh/check.sh", **entry} if entry
+                                                    else "fresh/check.sh"}
+        self.fixture.files["Proofs/Fresh/Proofs.lean"] = """\
+            import Fresh.Gen
+            theorem fresh_spec : True := trivial
+            """
+        self.fixture.write()
+        gate = self.fixture.root / "gate"
+        (gate / "Fresh").mkdir(parents=True, exist_ok=True)
+        (gate / "Fresh/Gen.lean").write_text(f"{PROFILE}import ZigLean\nnamespace Fresh\n{body}end Fresh\n")
+        report = {"schema_version": 1, "status": "pass", "nodes": [
+            self.node("fresh_spec", "Proofs", "theorem", ["Fresh.wrap"]),
+            self.node("fresh_spec._simp_1", "Proofs", "theorem", ["Fresh.wrap"]),
+            self.node("Fresh.wrap", "Fresh.Gen", deps=["Zig.Result"]), self.node("Zig.Result", "ZigLean.Basic")],
+            "theorems": [{"name": n, "module": "Proofs", "axioms": []} for n in ("fresh_spec", "fresh_spec._simp_1")]}
+        config = premises.load_config(self.fixture.root / premises.CONFIG)
+        repo = premises.load_repository(self.fixture.root, config)
+        return lambda: premises.compare_gate(repo, report, "Proofs", "Proofs/Fresh/Proofs.lean", gate), gate
+
+    def test_gate_index_lacks_no_compiled_premise(self):
+        """What only the body of a gate-time translation brings: missing in the index, it fails the gate."""
+        run, _ = self.gate_report()
+        result = run()
+        self.assertEqual((result["status"], result["errors"], result["wider"]), ("pass", [], {}))
+        self.assertEqual(result["theorems"][0]["premises"], ["PRF-03", "SEM-01", "TRU-01", "TRU-02"])
+        marked = '-- air2lean-premises: {"IOM-01":[0]}\ndef wrap (x : Nat) : Zig.Result Nat := some x\n'
+        run, gate = self.gate_report(marked)
+        result = run()
+        self.assertEqual(result["status"], "fail")
+        self.assertEqual(result["errors"], [
+            f"Proofs/Fresh/Proofs.lean: the premise index lacks premises of {name}: IOM-01 (marker on Fresh.wrap "
+            "(parameters 0))" for name in ("fresh_spec", "fresh_spec._simp_1")])
+        # A committed translation of the same source shows it; what that one has beyond is only counted.
+        self.fixture.files["Proofs/Asm/Gen.lean"] = textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"]).replace(
+            "def wrap", '-- air2lean-premises: {"IOM-01":[0]}\ndef wrap')
+        run, gate = self.gate_report(marked, like="Proofs/Asm/Gen.lean")
+        result = run()
+        self.assertEqual((result["status"], result["errors"]), ("pass", []))
+        self.assertEqual(result["wider"], {"fresh_spec": ["ASM-01"]})
+        (gate / "Fresh/Gen.lean").unlink()
+        self.assertIn(f"Proofs/Fresh/Proofs.lean: no source of Fresh.Gen in {gate}, so what it brings is unknown",
+                      run()["errors"])
 
     def owned_generated_report(self):
         import theorem_universe

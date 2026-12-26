@@ -1763,9 +1763,10 @@ def equation_source_bounds(repo: Repository, nodes: dict, roots: list[dict], *,
     return bounds
 
 
-def compiled_graph(report: dict, root: Path, config: dict, *,
-                   source_files: dict[str, str] | None = None) -> tuple[dict, dict, dict]:
-    """Derive every selected compiled root independently of the limited source index."""
+def compiled_graph(report: dict, root: Path, config: dict, *, source_files: dict[str, str] | None = None,
+                   made=()) -> tuple[dict, dict, dict]:
+    """Derive every selected compiled root independently of the limited source index. `made`: the modules
+    that a gate made, whose profile the client source does not fix (PRF-03)."""
     if report.get("schema_version") != 1 or report.get("status") not in {"pass", "fail"}:
         raise ValueError("assumption report is not a completed schema-1 audit")
     nodes = {n["name"]: n for n in report["nodes"]}
@@ -1845,7 +1846,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
                     header = profile_header(path.read_text())
                     profiles[module] = profile_premises(
                         config, LeanFile(path, shown_path(root, path), module, [], header))
-                    if not path.is_relative_to(root):  # A gate's: the source does not fix its profile.
+                    if module in made:
                         profiles[module][0][0] = config["profiles"]["gate-time"]
                     targets[module] = recorded_target(header)
                 else:
@@ -1970,17 +1971,20 @@ def compare_gate(repo: Repository, report: dict, module: str, rel: str, sources:
     repository's, and a module without a source is an error. `wider`: what the index lists beyond
     the graph, per theorem, which its fallbacks may do."""
     root, config, lean = repo.root, repo.config, repo.files[rel]
-    source_files, missing = {module: rel}, []
+    source_files, made, missing = {module: rel}, set(), []
     for name in sorted({n["module"] for n in report["nodes"]} - {module, "", None}):
         if is_runtime(name) or name.split(".")[0] in EXTERNAL_IMPORTS:
             continue
-        made = generated_path(sources, name)
-        path = made if made.is_file() else resolve_import(name, lean, root, config["import_roots"])
+        path = generated_path(sources, name)
+        if path.is_file():
+            made.add(name)
+        else:
+            path = resolve_import(name, lean, root, config["import_roots"])
         if path is None:
             missing.append(f"{rel}: no source of {name} in {sources}, so what it brings is unknown")
         else:
             source_files[name] = shown_path(root, path)
-    result, reasons, edges = compiled_graph(report, root, config, source_files=source_files)
+    result, reasons, edges = compiled_graph(report, root, config, source_files=source_files, made=made)
     entries, errors = build_index(repo, [lean])
     result["errors"] += missing + errors
     nodes = {n["name"]: n for n in report["nodes"]}
