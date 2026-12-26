@@ -554,8 +554,10 @@ SEM = {
     'cell-read-untyped': one('    if valOk (tyOf f t) w then pure w\n', '    if true then pure w\n',
                              'mem.cell.type'),
     # A register local by its fields (`cellPtr`): the class, the part read and the part written.
-    'cell-path-escape-unseen': one('(cellStep f a t i && onlyUses u f n i.id i.ty)', 'cellStep f a t i',
-                                   'reg.class.path.escapes reg.class.path.stored'),
+    # (`notUse_inst` states the same test.)
+    'cell-path-escape-unseen': both([('(cellStep f a t i && onlyUses u f n i.id i.ty)', 'cellStep f a t i'),
+                                     ('= true then !onlyUses u f n id ty else true := by', '= true then false else true := by')],
+                                    'reg.class.path.escapes reg.class.path.stored'),
     'copy-path-reads-first': one('| some c => do pure (.ref c (← StateT.lift (v.field idx)))',
                                  '| some c => do pure (.ref c (← StateT.lift (v.field 0)))', 'copy.path.second'),
     'cell-path-field-type-unchecked': one('.filter fun c => pointee? f rt == some c', '.filter fun _ => true',

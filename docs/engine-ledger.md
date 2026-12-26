@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 339 rows, 86 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 342 rows, 89 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -110,6 +110,9 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [sem-constant-parts](#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [sem-aggregate-bitcast](#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
 | [air-certificate-switches](#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
+| [aircert-copy-slice-length](#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
+| [aircert-payload-pointers](#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
+| [aircert-atomic-value-kinds](#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -3966,6 +3969,39 @@ Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
 Progress: Not started.
 
 Request: `Sem` has the arms (#1604); the generator rejects them ("a switch on a non-integer"). Reproducer: Air2Lean/Certificate.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-aircert-copy-slice-length"></a>
+### #aircert-copy-slice-length `Sem` has no address for the length of a read-only copy of a slice
+
+Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+
+Progress: Not started.
+
+Request: A `struct_field_ptr` into a copy is a value (`Value.ref`); a `ptr_slice_len_ptr` is stuck there, so the copy stays a memory block and `forwardReadOnlyCopies` stays trusted for the function. Reproducer: Air2Lean/Sem.lean, `evalMem`, arm `.sliceFieldPtr` (no `.ref` case).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-aircert-payload-pointers"></a>
+### #aircert-payload-pointers No certificate rule for a pointer into an optional or union payload
+
+Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+
+Progress: Not started.
+
+Request: `Sem` runs `optional_payload_ptr` and the union field pointer; the certificate stops at them. Reproducers: `pointers.bumpOpt` and `pointers.setOptJob` ("inst 2: an instruction outside the fragment", Proofs/Pointers/AirCert.lean); `variants.scale` stops earlier, at its parameter's type (Proofs/Variants/AirCert.lean).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-aircert-atomic-value-kinds"></a>
+### #aircert-atomic-value-kinds No certificate rule for atomics on enum, packed and optional types
+
+Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+
+Progress: Not started.
+
+Request: Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` ("an atomic op on a type outside the fragment"); `threads.claimOnce` ("inst 1: an operand outside the fragment").
 
 Deletion plan: None: nothing works around it.
 

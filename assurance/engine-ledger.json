@@ -3608,6 +3608,36 @@
    "deletion_plan": "None: nothing works around it."
   },
   {
+   "id": "aircert-copy-slice-length",
+   "title": "`Sem` has no address for the length of a read-only copy of a slice",
+   "status": "open",
+   "requester": "V01/V02, claude/v01-paths (2026-12-26)",
+   "progress": "Not started.",
+   "request": "A `struct_field_ptr` into a copy is a value (`Value.ref`); a `ptr_slice_len_ptr` is stuck there, so the copy stays a memory block and `forwardReadOnlyCopies` stays trusted for the function. Reproducer: Air2Lean/Sem.lean, `evalMem`, arm `.sliceFieldPtr` (no `.ref` case).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "aircert-payload-pointers",
+   "title": "No certificate rule for a pointer into an optional or union payload",
+   "status": "open",
+   "requester": "V01/V02, claude/v01-paths (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`Sem` runs `optional_payload_ptr` and the union field pointer; the certificate stops at them. Reproducers: `pointers.bumpOpt` and `pointers.setOptJob` (\"inst 2: an instruction outside the fragment\", Proofs/Pointers/AirCert.lean); `variants.scale` stops earlier, at its parameter's type (Proofs/Variants/AirCert.lean).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "aircert-atomic-value-kinds",
+   "title": "No certificate rule for atomics on enum, packed and optional types",
+   "status": "open",
+   "requester": "V01/V02, claude/v01-paths (2026-12-26)",
+   "progress": "Not started.",
+   "request": "Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` (\"an atomic op on a type outside the fragment\"); `threads.claimOnce` (\"inst 1: an operand outside the fragment\").",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
    "id": "tls-instance-resource",
    "title": "No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one",
    "status": "closed",

@@ -152,7 +152,7 @@ def S (b : BlockId) : ViewWords Unit Ph where
     rw [hr]
     cases hj : r.joined with
     | false => simp [hj]
-    | true => simp [hj, (hc hj).1]⟩
+    | true => simp [hj, hc hj]⟩
   Q := Q I φ
   Y := bext b 8 .stack
 
@@ -420,7 +420,7 @@ theorem R_fin (h : (S I φ b).R Y z T) (hq : Y 1 = .go ∨ ∃ c, Y 1 = .sent c)
     rw [upd_self, upd_ne _ _ (by decide : (0 : ThreadId) ≠ 1)]; exact h.2.2.fin hq⟩
   unfold Tab
   rw [fj_upd]
-  exact h.1.fin (gv := []) (hg := nofun) (hy := by rcases hq with e | ⟨_, e⟩ <;> simp only [e] <;> rfl)
+  exact h.1.fin (gv := []) (hg := nofun) (hR := .inr rfl) (hy := by rcases hq with e | ⟨_, e⟩ <;> simp only [e] <;> rfl)
 
 /-- The spawn. -/
 theorem R_spawn (h : (S I φ b).R Y z T) (h0 : Y 0 = .pre) :

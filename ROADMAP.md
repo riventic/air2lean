@@ -41,7 +41,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(339 rows: 86 open, 253 closed); the open rows are [below](#open-engine-rows).
+(342 rows: 89 open, 253 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -266,6 +266,9 @@ request, a reproducer and the deletion plan of its workarounds.
 | [sem-constant-parts](docs/engine-ledger.md#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part | - |
 | [sem-aggregate-bitcast](docs/engine-ledger.md#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 | - |
 | [air-certificate-switches](docs/engine-ledger.md#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | - |
+| [aircert-copy-slice-length](docs/engine-ledger.md#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice | - |
+| [aircert-payload-pointers](docs/engine-ledger.md#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | - |
+| [aircert-atomic-value-kinds](docs/engine-ledger.md#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

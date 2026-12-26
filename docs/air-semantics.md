@@ -1139,7 +1139,7 @@ to `execFunc (Walk.func g f)`. It is the congruence of the relation for the whol
 (`execBody.induct`, loops by `Rl.loop`); a rewrite of this shape supplies only its step on one
 list. `Walk.keeps g f` is a check of `f`: each `alloc` in a body that runs is a register local
 after the rewrite exactly when it was one before. A rewrite that only moves instructions keeps
-every list's classification (`Walk.keeps_of_reg`), so it has no obligation; one that drops
+every list's classification (`Walk.keeps_of_count`), so it has no obligation; one that drops
 instructions can drop the use that kept an `alloc` in the memory, and its binding runs the
 check.
 

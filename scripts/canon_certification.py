@@ -54,7 +54,7 @@ GENERIC_ROOTS = {
     # a list after an instruction (`execInst_congr`).
     "Air2Lean.SemSink": frozenset({
         "Air2Lean.Walk.execFunc_walk_inv", "Air2Lean.Walk.execFunc_walk",
-        "Air2Lean.Walk.keeps_of_reg", "Air2Lean.Walk.everyBody_both",
+        "Air2Lean.Walk.keeps_of_count", "Air2Lean.Walk.everyBody_both",
         "Air2Lean.Sem.Lifted.run_ok", "Air2Lean.Sem.execInst_congr",
         "Air2Lean.Sink.execBody_sinkHead", "Air2Lean.Sink.execFunc_sink",
         "Air2Lean.Sink.execFunc_sink_eq"}),

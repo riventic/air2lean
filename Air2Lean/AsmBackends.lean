@@ -492,19 +492,19 @@ private def llvmClobbers : List (List AsmIsaKind) :=
 
 /-- The operands of a two-operand vector instruction that LLVM compiles. It refuses the read-write
 destination that is pinned (`+{xmm1}`: "Broken module"). -/
-private def llvmVecPairs : List (List AsmIsaKind) := [[.lit, .reg], [.pin, .reg], [.reg, .reg]]
+private def llvmVecPairs : List (List AsmIsaKind) := [[.lit, .vec], [.pin, .vec], [.vec, .vec]]
 
 /-- The two sources and the destination of a three-operand vector instruction, in every spelling. A
 clobbered register is no source: no block of one instruction defines it. -/
 private def llvmVecTriples : List (List AsmIsaKind) :=
-  [AsmIsaKind.reg, .pin, .lit].flatMap fun a => [AsmIsaKind.reg, .pin, .lit].flatMap fun b =>
-    [AsmIsaKind.reg, .pin, .lit, .clob].map fun d => [a, b, d]
+  [AsmIsaKind.vec, .pin, .lit].flatMap fun a => [AsmIsaKind.vec, .pin, .lit].flatMap fun b =>
+    [AsmIsaKind.vec, .pin, .lit, .clob].map fun d => [a, b, d]
 
 /-- As `llvmVecTriples`, for the self-hosted backend: without a register of its choice before a pinned
 source, or beside a clobbered register (it can give both the same one). -/
 private def stage2VecTriples : List (List AsmIsaKind) :=
   llvmVecTriples.filter fun
-    | [a, b, d] => !(a == .reg && b != .reg) && !(b == .reg && d == .clob)
+    | [a, b, d] => !(a == .vec && b != .vec) && !(b == .vec && d == .clob)
     | _ => false
 
 /-- The probe's result (module comment; `tests/roadmap/asm-semantics/check-assembler.py` checks
@@ -549,10 +549,10 @@ def asmBackendTable : List AsmBackendRow := [
     kinds := llvmVecTriples.map (.imm :: ·) },
   { backend := "stage2_x86_64", mode := .has, stems := ["paddd", "sha256msg1", "sha256msg2"],
     widths := [.w128], suffix := [false],
-    kinds := [[.lit, .lit], [.lit, .pin], [.pin, .lit], [.pin, .pin], [.reg, .lit], [.reg, .pin], [.reg, .reg]] },
+    kinds := [[.lit, .lit], [.lit, .pin], [.pin, .lit], [.pin, .pin], [.vec, .lit], [.vec, .pin], [.vec, .vec]] },
   { backend := "stage2_x86_64", mode := .has, stems := ["palignr"], widths := [.w128], suffix := [false],
     kinds := [[.imm, .lit, .lit], [.imm, .lit, .pin], [.imm, .pin, .lit], [.imm, .pin, .pin],
-      [.imm, .reg, .lit], [.imm, .reg, .pin], [.imm, .reg, .reg]] },
+      [.imm, .vec, .lit], [.imm, .vec, .pin], [.imm, .vec, .vec]] },
   { backend := "stage2_x86_64", mode := .has, stems := ["sha256rnds2"], widths := [.w128],
     suffix := [false], kinds := [[.lit, .lit], [.lit, .pin], [.pin, .lit], [.pin, .pin]] },
   { backend := "stage2_x86_64", mode := .has, stems := ["vpaddd"], widths := [.w128], suffix := [false],
