@@ -2777,6 +2777,16 @@ def itemBase (f : Func) (env : Env) (v : Val) (k : BitVec 64) : MemM Zig.Ptr :=
       pure q
   | none => StateT.lift stuck
 
+/-- The size of a type, and the alignment of an item of it behind a pointer of alignment `a`
+(an item of an `align(8)` pointer to `u32` is only 4-aligned). -/
+def itemLayout (f : Func) (t : TyId) (a : Nat) : Option (Nat × Nat) := do
+  let (size, align) ← layoutOf f t
+  pure (size, Nat.min a align)
+
+/-- A `u64` index operand. -/
+def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
+  (← operand f env v).asInt 64
+
 /-- The lane that a pointer of the type `rt` points to in the vector that a pointer of the type `t`
 points to: `some none` where only the instruction that makes the pointer knows it
 (`Layout.runtimeLane`); `none` if `rt` is no type of a pointer to a lane of that vector. -/
@@ -2813,16 +2823,6 @@ the integer 0 as a pointer that cannot be null (no source code makes one: a comp
 pointer constant). -/
 def placeholder (f : Func) (ty : TyId) (a : Val) : Bool :=
   (a matches .int _ 0) && !f.nullPtr ty
-
-/-- The size of a type, and the alignment of an item of it behind a pointer of alignment `a`
-(an item of an `align(8)` pointer to `u32` is only 4-aligned). -/
-def itemLayout (f : Func) (t : TyId) (a : Nat) : Option (Nat × Nat) := do
-  let (size, align) ← layoutOf f t
-  pure (size, Nat.min a align)
-
-/-- A `u64` index operand. -/
-def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
-  (← operand f env v).asInt 64
 
 
 /-- Load an integer `uN`/`iN` through its dictionary (`intEnc`). -/
