@@ -1338,10 +1338,20 @@ theorem LawfulEnc.ofTag {α : Type} {n : Nat} (tagEnc : Enc (BitVec n)) (htag : 
     rw [hdec, henc, @LawfulEnc.decode_encode _ tagEnc htag]
     exact hk v
 
-/-- `NoRace` only reads `footprint`/`clocks`/`current`, none of which `Mem.write` touches. -/
-theorem noRace_write {m : Mem} {b' : BlockId} {blk' : Block} {o' : Nat} {bs : Array Byte}
-    {block : BlockId} {off len : Nat} {kind : AccessKind} :
-    NoRace (m.write b' blk' o' bs) block off len kind ↔ NoRace m block off len kind := Iff.rfl
+/-- A write keeps every block's kind, so it changes no race check. -/
+theorem noRace_write {m : Mem} {b : BlockId} {blk : Block} {o : Nat} {bs : Array Byte}
+    (hb : m.blocks[b]? = some blk) {block : BlockId} {off len : Nat} {kind : AccessKind} :
+    NoRace (m.write b blk o bs) block off len kind ↔ NoRace m block off len kind := by
+  have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
+  have he : (m.write b blk o bs).isErrno block = m.isErrno block := by
+    unfold Mem.isErrno Mem.write
+    simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
+    by_cases h : b = block
+    · subst h; cases blk; simp [hlt, hb]; split <;> simp_all
+    · simp [h]
+  unfold NoRace raceCheck
+  rw [he]
+  rfl
 
 /-- A load from any block: it records the read unless the block is a `const` global. -/
 theorem load_read {α : Type} [Enc α] {m : Mem} {p : Ptr} {a : Nat} {b : BlockId} {blk : Block}

@@ -1822,6 +1822,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   model stores. Only the cell's own thread may access it: an access by another thread is `.illegal`
   in the model, because it would race with the libc calls of the owner (C11 6.2.4p4 leaves it
   implementation-defined). The cell ends natively with its thread, so no use after that is claimed.
+  A program may also store `undefined` there. A load is then `.unspecified` until the next call that
+  returns the address, which gives the cell an arbitrary value like the calls above: the
+  compiler does not know what the call does to the cell, so it holds a definite value after it.
   The other modelled libc calls leave the cell as it was, because libc stores there only
   when a system call fails (or for a bad argument) and these calls make none that can:
   - macOS `__ulock_wait2`, `__ulock_wait`, `__ulock_wake` and `os_unfair_lock_*`: `ULF_NO_ERRNO`, which

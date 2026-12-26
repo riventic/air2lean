@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 302 rows, 54 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 302 rows, 53 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -73,7 +73,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [hint-folded-statement](#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | P09 (claude/p09-host-loops, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`. |
 | [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated | A02 (software SHA-2, claude/a02-sha2-hash) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`. |
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
-| [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it | errno lane (2026-12-26, branch claude/errno-rules) | - | - |
@@ -329,6 +328,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
 
@@ -3442,9 +3442,9 @@ Deletion plan: Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32
 <a id="row-errno-cell-access-rule"></a>
 ### #errno-cell-access-rule No rule loads or stores the `errno` cell
 
-Status: **open**. Requester: X01 lane (2026-12-26, branch claude/x01-land).
+Status: **closed**. Requester: X01 lane (2026-12-26, branch claude/x01-land).
 
-Progress: 
+Historical note: DONE (claude/errno-cell-rules, 2026-12-26). `KFact.errno` (the assertion `errnoAt p t`) is the persistent fact: thread `t`'s live cell, whose four bytes decode to a number. `FTriple.errnoPtr` gives it; `FTotalTriple.errno_load` returns an arbitrary value; `FTotalTriple.errno_store` keeps every assertion; the providers `ThreadLocal.errnoPtr`, `.errno_load` and `.errno_store` lift them to threads (ZigLean/Sep/Os/Errno.lean). Both accesses take the running thread's token `cur t`. `FTriple.errnoPtr` is partial: the cell is a block, and a first use without stack room is `.stackOverflow` (STK-01). The concurrent logic did need one change: a thread triple holds in every memory, so the race check now skips the cell (`Mem.isErrno`), which changes no outcome. A `store` of `undefined` has no rule. Regressions: tests/roadmap/sep-auto/SepAuto/Errno.lean, and the translated `nomem` in tests/roadmap/c-libc/Errno.lean.
 
 Request: `std.c._errno().* = 12` (`nomem` of `lib/c/malloc.zig`, Zig 0.17.1) stores through the pointer of `Os.errnoPtr`. The cell's bytes are in no resource (`BlockKind.mappedLo`: a libc call changes them whatever its caller owns), so neither the store rule nor the load rule applies. Needed: a persistent fact that a pointer is the cell of thread `t` (`Mem.kn`: kind `.errno t`, live, 4 bytes, aligned; no `free` or `munmap` ends it) with `errnoPtr` as its source, a store rule that keeps every assertion, and a load rule with an arbitrary result, which needs that the cell never holds an `undefined` byte. The concurrent logic needs nothing more: the kind records the cell's thread, and an access by another thread is `.illegal` (`BlockKind.accessLo`), so no race check can fail there.
 

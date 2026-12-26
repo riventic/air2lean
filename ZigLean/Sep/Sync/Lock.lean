@@ -100,7 +100,7 @@ theorem Step.rest {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') (hb : L.BlkOk
       have hw : m'.blocks = m.blocks.set! L.b { blk with bytes := writeBytes blk.bytes L.o bs } := by
         rw [h5]; rfl
       obtain ⟨k1, k2, k3⟩ := kmono_write (m' := { m' with current := m.current }) hblk hw
-        (by omega) hk hs.aux
+        (by omega) hlo hk hs.aux
       exact ⟨k1, k2, ld_write hblk (by omega) hw, k3⟩
   refine ⟨hs.threads, hs.csize, hs.clocks, hs.bsize, fun l hl => hs.heap hl, fun l hl => ?_,
     hmeta.1, hmeta.2.1, hmeta.2.2.1, fun b x hx => ?_, fun hw => ?_, fun e he => ?_, hmeta.2.2.2,
