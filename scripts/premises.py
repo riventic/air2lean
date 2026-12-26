@@ -144,8 +144,8 @@ def load_config(path: Path) -> dict:
         if key not in config:
             raise ValueError(f"premise configuration lacks {key}")
     for module, entry in config["generated_imports"].items():
-        texts = [entry] if not isinstance(entry, dict) else [entry.get(k) for k in ("source", "registry")]
-        if not all(isinstance(t, str) and t for t in texts) or isinstance(entry, dict) and len(entry) != 2:
+        fields = entry if isinstance(entry, dict) else {"source": entry, "registry": "none"}
+        if set(fields) != {"source", "registry"} or not all(isinstance(t, str) and t for t in fields.values()):
             raise ValueError(f"generated_imports.{module} needs its source as a text, or "
                              '{"source": …, "registry": …} for a translation that binds registry rows')
     model = config["memory_model"]
