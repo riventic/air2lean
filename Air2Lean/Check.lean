@@ -42,8 +42,8 @@ subset.
 
 namespace Air2Lean
 
-/-- Is `c` a register constraint (`docs/generated-code.md` §asm)? Register class letter `r`, or a
-named register in braces — either alone or with a leading `=` (write-only) marker. -/
+/-- Is `c` a register constraint (`docs/generated-code.md` §asm)? A register class letter, or a named
+register in braces — either alone or with a leading `=` (write-only) marker. -/
 def isRegisterConstraint (c : String) : Bool :=
   let body := if c.startsWith "=&" then c.drop 2 else if c.startsWith "=" then c.drop 1 else c
   (asmRegBody? body.toString).isSome
@@ -1933,7 +1933,10 @@ def CheckCtx.checkAsmEffect (cx : CheckCtx) (line : Nat) (op : Op) : Except Stri
   if let some entry := op.asmAllowEntry? cx.targetArch then
     if entry.semantics == .spinHint && !op.isSpinHint then
       cx.fail line s!"asm {source.quote} is allowlisted as a spin hint, which has no operands"
-    unless entry.semantics == .envRead && op.isDeclaredAsm cx.device do return
+    unless entry.semantics == .envRead && op.isDeclaredAsm cx.device do
+      if let .error e := checkAsmEnvRead cx.dialect entry then
+        cx.fail line s!"asm {source.quote} is rejected: {e} (A01, premise ASM-05)"
+      return
   -- A spin hint off its target's list stays rejected: the emitter would make it a hint, not an event.
   if op.isSpinHint then
     cx.fail line s!"spin hint {source.quote} is not allowlisted for target \
@@ -2959,6 +2962,17 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         it may write any memory, and neither a reviewed registry entry declares this block pure \
         (`Air2Lean/AsmContract.lean`'s `asmPureRegistry`) nor an allowlist entry declares its \
         memory regions (`Air2Lean/AsmAllowlist.lean`, A01)"
+    -- The register file is part of an instruction's meaning (`movq` on `x` operands is not the
+    -- general-register `mov`): an operand of a vector class is a vector, never an integer (A02).
+    let checkClass (name : String) (reg : Option AsmRegBody) (tid : TyId) : Except String Unit := do
+      if let some (.vec letter) := reg then
+        if isIntTy tid then
+          throw s!"{fnName}: near line {line}: asm operand '{name}' is an integer in the vector \
+            register class '{letter}': only a 128-bit vector operand has a model there (A02)"
+    -- A vector operand only in a block of the instruction model, which checks its register
+    -- (`asmIsaFileWidths`); an opaque block has integer operands.
+    let isaBlock := (op.asmAllowEntry? cx.targetArch).any (·.semantics == .isa)
+    let isVecTy (tid : TyId) : Bool := isaBlock && (asmVecLanes? cx.types tid).isSome
     -- One output can be the expression's own result (`-> T`, no `ref`); every other output
     -- is a store through its pointer `ref` (an lvalue output).
     let mut parsed : Array AsmOutput := #[]
@@ -2988,9 +3002,11 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- A region's base pointer (ASM-06) is a read-write register output: the instructions
       -- move it, they cannot make a pointer from nothing.
       let ptrOut := regionBase k && regionPtrTy outTy && po.readWrite && !po.memory
-      if !isIntTy outTy && !ptrOut then
+      checkClass o.name po.reg outTy
+      if !isIntTy outTy && !ptrOut && !(isVecTy outTy && !po.memory) then
         throw s!"{fnName}: near line {line}: asm output is not an integer register value (M21), \
-          nor a read-write pointer that an allowlisted memory region uses (A01)"
+          nor a read-write pointer that an allowlisted memory region uses (A01), nor a 128-bit \
+          vector of integers in a block of the instruction model (A02)"
       if po.memory then
         match cx.types[outTy]? with
         | some (.int _ b) =>
@@ -3021,7 +3037,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     let family? (pin : Option String) : Option Nat := pin.bind x86RegFamily
     let clobbered := clobbers.filterMap x86RegFamily
     let outPins := parsed.filterMap fun po => family? po.pin
-    let inputPin? (c : String) : Option Nat := (asmRegBody? c).bind family?
+    let inputPin? (c : String) : Option Nat := family? ((asmRegBody? c).bind (·.pin?))
     let inPins := inputs.filterMap fun i => inputPin? i.constraint
     let dup (xs : Array Nat) : Bool := xs.zipIdx.any fun (x, k) => (xs.extract 0 k).contains x
     if (outPins ++ inPins).any clobbered.contains then
@@ -3039,11 +3055,12 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         or read-write output (A01)"
     for (i, j) in inputs.zipIdx do
       let tied := match i.constraint.toNat? with
-        | some k => (parsed[k]?).map fun po => !po.readWrite && !po.memory && !po.earlyClobber
+        -- An input tied to an early-clobber output is that output's register before the write.
+        | some k => (parsed[k]?).map fun po => !po.readWrite && !po.memory
         | none => none
       if tied == some false then
         throw s!"{fnName}: near line {line}: asm input constraint '{i.constraint}' ties to a \
-          read-write, memory or early-clobber output (A01)"
+          read-write or memory output (A01)"
       -- An `m` input of an integer is its value: the compiler spills it to a private stack
       -- slot (`codegen/llvm/FuncGen.zig` `airAssembly`), so the instructions read a copy (A01).
       let memInput := i.constraint == "m"
@@ -3056,9 +3073,11 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       let some rty := cx.valTy? r
         | cx.fail line s!"asm input '{i.name}': operand has no known type"
       let ptrIn := regionBase (outputs.size + j) && regionPtrTy rty && !memInput
-      if !isIntTy rty && !ptrIn then
+      checkClass i.name (asmRegBody? i.constraint) rty
+      if !isIntTy rty && !ptrIn && !(isVecTy rty && !memInput) then
         throw s!"{fnName}: near line {line}: asm input '{i.name}' is not an integer register \
-          value (M21), nor a pointer that an allowlisted memory region uses (A01)"
+          value (M21), nor a pointer that an allowlisted memory region uses (A01), nor a 128-bit \
+          vector of integers in a block of the instruction model (A02)"
     -- Each region's length is an integer operand (the entry is reviewed; the operand types are
     -- the program's).
     let operandTy (k : Nat) : Option TyId :=
@@ -3080,9 +3099,10 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- (`Air2Lean/AsmIsaBlock.lean`); the entry's reviewed fault must agree with the instructions.
     if let some entry := op.asmAllowEntry? cx.targetArch then
       if entry.semantics == .isa then
-        let bitsOf (t : Option TyId) : Nat := match t.bind (cx.types[·]?) with
-          | some (.int _ b) => b
-          | _ => 0
+        -- An integer wider than 64 bits is no value of one general register.
+        let bitsOf (t : Option TyId) : Nat := match t with
+          | some t => if isIntTy t && asmTyBits cx.types t > 64 then 0 else asmTyBits cx.types t
+          | none => 0
         let outBits := outputs.map fun o => bitsOf <| match o.ref with
           | none => some ty
           | some r => (cx.valTy? r).bind (ptrChild cx.types)

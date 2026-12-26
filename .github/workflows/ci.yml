@@ -2092,6 +2092,15 @@ jobs:
           bash tests/roadmap/std-sha2/check.sh
           bash tests/roadmap/std-sha2/native.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
 
+      # A02: the x86_64 instruction model against this CPU, registers, memory and #DE of every form,
+      # with its designated mutants (docs/research/A02.md).
+      - name: x86_64 instruction model against the CPU (A02)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        run: |
+          set -euo pipefail
+          lake build Air2Lean.AsmBackends
+          bash tests/roadmap/asm-semantics/check-x86.sh "$GITHUB_WORKSPACE/host-zig/zig"
+
       # P04: finite maps behind an interface: two implementations of map.zig meet the library's
       # map contract (MapIface.lean), the clients are proved once from it and instantiated, over
       # every Zig version's translation; seeded mutants fail; the native run with stock 0.17.1.
@@ -3178,6 +3187,7 @@ jobs:
         run: |
           set -euo pipefail
           bash tests/roadmap/asm-a64/check.sh
+          bash tests/roadmap/asm-crc32/check.sh
 
       - name: Assurance environment regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
@@ -3653,6 +3663,7 @@ jobs:
           lake build Air2Lean.AsmBackends
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          bash tests/roadmap/asm-crc32/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
 
       # T04 weak ordering (docs/weak-ordering.md): the litmus tests natively for every version;
       # each observed outcome, and each committed observation, must be an outcome of the model's

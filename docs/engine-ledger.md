@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 293 rows, 50 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 294 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -74,6 +74,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
 | [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated | A02 (software SHA-2, claude/a02-sha2-hash) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`. |
+| [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
 
 ## Closed rows
 
@@ -3405,3 +3406,16 @@ Request: std's `Sha2x32.init` and `Sha2x64.init` end in `return Self{ .s = ..., 
 Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
 
 Deletion plan: Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`.
+
+<a id="row-join-context-fact-copies"></a>
+### #join-context-fact-copies paths whose terms hold a proof from their own copy of a context fact do not join
+
+Status: **open**. Requester: A02 (CRC-32 client, claude/a02-land).
+
+Progress: 
+
+Request: A path that replaced an outer local has its own copy of each fact about it. What the path knows (`Paths`) leaves the copy out, because the context has the fact, but a term of the state may hold a proof from the copy (`itemsAt bs k n h`), so `joinGoal?` stops with "a local of one path is left" and the rest is walked for each path: the joins 5 and 3 of `crc32cHard_spec` (`trace.fsym.join`). Naming the context's fact instead (`b.replaceFVar` where `joinGoal?` skips the copy) makes both join, but then the walk costs more, not less. The joined facts do not say that the pointer keeps its block, so each load and slice step runs once per case (`perPath`), and the first load after join 3 passes 2 million heartbeats. With the block equation stated too (`solveBlock` for a fact that is not arithmetic), the load is one step, and the walk after it does not finish within 200000 heartbeats and seven minutes (most of it in the interpreter, cause not found). Needed: the copy named by the context's fact, the block equations of moved pointers as facts of the join, and a walk after it whose cost does not grow with the proofs in the state.
+
+Workaround sites: `tests/roadmap/asm-crc32/Crc32/Proofs.lean`
+
+Deletion plan: Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit.
