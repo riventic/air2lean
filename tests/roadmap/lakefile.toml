@@ -54,7 +54,7 @@ name = "AllocTranslated"
 srcDir = "alloc-translated"
 globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAlloc", "PageAllocMacos",
          "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec",
-         "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
+         "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok", "PageTotal"]
 
 # P09: slot pools whose state the generator writes (alloc-pools/README.md).
 [[lean_lib]]

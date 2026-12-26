@@ -95,6 +95,29 @@ theorem CAllocSpec.ofRaw {vt : RawVTable} {ctx : Ptr} {I : FAllocInv}
     (fun s k n ra φ bs h1 h2 h3 h4 h5 => CTriple.liftMem (hm s k n ra φ bs h1 h2 h3 h4 h5))
     (fun s k ra φ bs h1 h2 h3 => CTriple.liftMem (hf s k ra φ bs h1 h2 h3))
 
+/-- **The total form**: from total thread triples. The entries take no stop, so their deadline is `0`. -/
+theorem CAllocSpec.ofRaw_deadline {vt : RawVTable} {ctx : Ptr} {I : FAllocInv}
+    (ha : ∀ len k ra φ, 0 < len.toNat → k < 64 → I.fits len.toNat k →
+      FTTotalTriple (I.own ⋆ I.fee φ) (vt.alloc ctx len k ra) (I.allocPost len.toNat k φ))
+    (hr : ∀ s k n ra A S K q q' φ tl, k < 64 → 0 < n.toNat → I.fits n.toNat k → 0 < s.len.toNat →
+      q'.val ≤ q.val → (n.toNat < s.len.toNat → q' = q) →
+      FTTotalTriple (I.own ⋆ (I.held s.ptr s.len.toNat k A S K q q' φ ⋆
+          I.relBytes s.ptr A S K n.toNat s.len.toNat tl))
+        (vt.resize ctx s k n ra) (I.rresizePost s.ptr k s.len.toNat n.toNat A S K q q' φ tl))
+    (hm : ∀ s k n ra φ bs, k < 64 → 0 < n.toNat → I.fits n.toNat k → s.len.toNat = bs.size →
+      0 < bs.size → FTTotalTriple (I.own ⋆ I.granted s.ptr k φ bs) (vt.remap ctx s k n ra)
+        (I.remapPost s.ptr k φ bs n.toNat))
+    (hf : ∀ s k ra φ bs, k < 64 → s.len.toNat = bs.size → 0 < bs.size →
+      FTTotalTriple (I.own ⋆ I.granted s.ptr k φ bs) (vt.free ctx s k ra)
+        (fun _ => (I.own ⋆ I.fee φ) ⋆ I.freed s.ptr)) :
+    CAllocSpec ((CVTable.ofRaw vt : CVTable Tgt).deadline 0) ctx I :=
+  CAllocSpec.of_ctriples
+    (fun len k ra φ h1 h2 h3 => CTriple.deadline_liftMem (ha len k ra φ h1 h2 h3))
+    (fun s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6 =>
+      CTriple.deadline_liftMem (hr s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6))
+    (fun s k n ra φ bs h1 h2 h3 h4 h5 => CTriple.deadline_liftMem (hm s k n ra φ bs h1 h2 h3 h4 h5))
+    (fun s k ra φ bs h1 h2 h3 => CTriple.deadline_liftMem (hf s k ra φ bs h1 h2 h3))
+
 /-- **The environment's allocator at `fns` meets the contract** when its functions there run the
 code of an allocator that meets it (premise EXT-05 discharged for that environment). -/
 theorem CAllocSpec.env_ofRaw {vt : RawVTable} {e : AllocEnv Tgt} {fns : VTableFns} {ctx : Ptr}
