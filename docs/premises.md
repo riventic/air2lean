@@ -791,7 +791,7 @@ declaration that takes hypotheses from section variables is refused.
   mode the same holds for the operations that a build computes in a wider format: `@mulAdd` on `f80`
   (through `f128`) and on `f16` (through `f32` or `f64`), and `@sqrt` on `f128`, and on soft-float
   `f80`, before 0.16.0 (through `f64`).
-- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`, and in either mode `fmaRoutes` and `sqrtF80ViaF64` (not `sqrtF128ViaF64`: it is in `Ops.lean`, which every float proof imports); header `float_semantics: compiler-rt`.
+- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`, and in either mode `fmaRoutes`, `sqrtF80ViaF64` and `sqrtF128ViaF64`; header `float_semantics: compiler-rt`.
 - Sources: [floats.md](floats.md#--float-semantics-ieee--compiler-rt), [routes](floats.md#routes).
 
 <a id="mth-04"></a>
