@@ -14,6 +14,23 @@ register_option fsym.report : Bool := {
   descr := "emit a versioned JSON report of fsym's residual goals"
 }
 
+namespace Zig.Auto
+
+/-- The program `f` after a command with several paths (a function of the command's result): a path
+whose program is `atJoin n f v` has ended, and waits for the other paths of the join `n`. The mark `0`
+is a join point of the program (`have k := f; if c then … k v … else k w`) that no walk has opened. -/
+def atJoin {α : Type u} (_n : Nat) (f : α) : α := f
+
+open Lean in
+/-- The marks of the joins removed (`atJoin n f` is `f`). -/
+partial def unmark (e : Expr) : Expr :=
+  if (e.find? (·.isConstOf ``atJoin)).isNone then e else
+    e.replace fun s => if s.isAppOf ``atJoin && s.getAppNumArgs ≥ 3 then
+        some (mkAppN (unmark (s.getArg! 2)) (s.getAppArgs[3:].toArray.map unmark)).headBeta
+      else none
+
+end Zig.Auto
+
 namespace Zig.Auto.Report
 
 open Lean Meta Elab Tactic
@@ -298,7 +315,9 @@ def record (source : MVarId) (goals : List MVarId) (reason condition : String)
     let origin ← match origin? with
       | some o => pure o
       | none => source.withContext do
-        let t ← instantiateMVars (← source.getType)
+        -- without the marks of joins: a report is about the program that was given
+        let t := unmark (← instantiateMVars (← source.getType))
+        let program ← program.mapM fun e => return unmark (← instantiateMVars e)
         return {
           judgment := t.getAppFn.constName?.map toString
           source := ← term t

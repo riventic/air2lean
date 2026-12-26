@@ -330,7 +330,7 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   (`Holds.retire`: a byte keeps its location or has none, and a tag constraint allows none);
   the thread rules see a retirement as an `FStepIn` whenever the removed bytes are not the
   frame's (`FStepIn.retire`). `Os.munmap` and `Os.mremap` are no longer `Tame` (the layout
-  shrinks); `Tame.munmap_mono`/`mremap_mono` keep their address and liveness facts.
+  shrinks); `Tame.munmap_mono`/`remapPages_mono` keep their address and liveness facts.
 * **S3 — `fsym` backend** (fsym-engine lane, ledger #8): the record `TLogic` (`FLogic` without
   `ofTotal`); `@[fsym]` rules with `FTTriple`/`FTTotalTriple` conclusions; in a thread goal only
   thread rules apply (an `FTotalTriple` rule there would be unsound).
@@ -468,13 +468,17 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
     changes with each new task and at the end of the await or cancel (`FOwned.setGroup`; beside a
     lock `FLock.Inv.setGroup`). The other operations, a task's start and end included
     (`WP.groupTask`), only record accesses (`FOwned.records`, `FLock.Inv.records`).
-* **Plain fork and join** (`Sync/ForkJoin.lean`): the protocol `FJ.proto C` for programs whose
+* **Plain fork and join** (`Sync/ForkJoin.lean`): the protocol `ForkJoin.proto C` for programs whose
   threads share no atomic word and no lock. It is `ScWords` (`Sync/ScWords.lean`) without words,
   so one library proves both. `C tgt B R` is the caller's contract of a spawn target: it takes `B`
   and ends with `R`. Threads of any number, nested spawns included, own parts that they split at a
-  spawn (`FJ.wp_spawn`, `wp_spawn_upd`), step on (`wp_step`, `wp_free`) and take back at the join
-  (`wp_join`, `wp_join_upd`); `FJ.kid_wp` proves a target from its contract, and `FJ.results`
-  gives the value on every schedule. A join gathers the read shares that two threads hold of one
+  spawn (`wp_spawn`, `wp_spawn_upd`), step on (`wp_step`, `wp_free`) and take back at the join
+  (`wp_join`, `wp_join_upd`); `kid_wp` proves a target from its contract, and `results`
+  gives the value on every schedule. With a ledger (`ForkJoin.Rights`) the right to join a thread is an
+  assertion, `joinRight γ u k` (`Thread/JoinRight.lean`): `wp_spawn_right` issues it, any thread that has
+  it joins (`wp_join_right`) or detaches (`wp_detach`), and both leave the receipt `joinDone γ u`
+  ([std-models.md](std-models.md#join-right-of-a-thread-handle-c07), "Logic"; client
+  `tests/roadmap/detached-threads/Handles/Moved.lean`). A join gathers the read shares that two threads hold of one
   cell (`FOwned.gather_of_held`, `Thread/Held.lean`): the invariant `Mem.Held` says that a cell's
   footprint entries are of threads that own a share of it, so the shares' owner reads and writes
   it after the join. Client: `tests/roadmap/try-pointers/lifetimes` (two readers of one union, two

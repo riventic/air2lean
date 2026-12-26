@@ -335,13 +335,14 @@ the rename as identical semantics. Nested synthetic CLI fixtures retain exported
 and rejection reasons for every actual version/tag member, including untyped
 inferred allocations. No source feature is newly accepted by these classifications.
 
-Exporter-marked and fast-math tags likewise carry a reviewed reason and guidance:
+Exporter-marked tags likewise carry a reviewed reason and guidance:
 `exporterTagReason?` (for example `@breakpoint`, `@returnAddress`, C variadics,
-GPU/wasm builtins, the 0.14.1 assembly layout) and `optimizedFloatGuidance` (every
-`*_optimized` tag) in `Air2Lean/Air/Normalize.lean`. Both the normalizer error and
-the `EXPORTER_UNSUPPORTED`/`OPTIMIZED_UNSUPPORTED` message append that text after the
-tag. A program with fast-math operations also gets one `OPTIMIZED_UNSUPPORTED` diagnostic in
-the `program` phase for each flagged region (`Air2Lean/FastMath.lean`): the missing premise, or
-each operand that a computed float reaches through memory, a call or a strict operation. `scripts/coverage.py l14` fails when an inventory's rejected row lacks the
+GPU/wasm builtins, the 0.14.1 assembly layout) in `Air2Lean/Air/Normalize.lean`, and the
+guidance to export again for a `*_optimized` tag whose operands an old export lacks (`markedTagGuidance`).
+Both the normalizer error and the `EXPORTER_UNSUPPORTED`/`OPTIMIZED_UNSUPPORTED` message append that text
+after the tag. A program with fast-math operations that premise MTH-09 does not cover gets one
+`OPTIMIZED_UNSUPPORTED` diagnostic in the `program` phase for each reason (`Air2Lean/FastMath.lean`): another
+backend, target or float format; a region with an operand that a computed float reaches through memory, a
+call or a strict operation; a rounded result with a second use. `scripts/coverage.py l14` fails when an inventory's rejected row lacks the
 current text ([coverage.md](coverage.md#l14-runtime-and-control-tags)).
 `RuntimeTags.lean` checks each family's guidance in both paths.

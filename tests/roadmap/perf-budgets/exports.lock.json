@@ -303,7 +303,7 @@
     "../../../examples/floatops/floatops.zig": "4ba3db0290ac95ba93996619944bb4da25ea0f58694122962615f0efb369c152",
     "../../../examples/floats/floats.zig": "7f99aefed493beb6522c05ff9d9704c7dc42bb7b638402c807c407cc215c58c9",
     "../../../examples/iogroup/filter": "d50cfa4cf95ec1bbcc29624c1e2e9956d751edd5572a6cfd5f8f4c875595832b",
-    "../../../examples/iogroup/iogroup.zig": "b062aec085aff51fc8edb96221c3288d45b1505841395aad7ad629b1efe5f4ad",
+    "../../../examples/iogroup/iogroup.zig": "bf701122c03ecf4acff094ac0f91f3c8b340bb98660f32f06f2640fd1f765074",
     "../../../examples/layout/layout.zig": "6001c3319efd4f91bc8db157bb0eea91487dc2b20d96f1001dab003d38e35243",
     "../../../examples/lists/closure": "fe5bad0b05988d2f5ccf01a5ea4d1dcf2501e6cfcf07c3cec2d681ec7e3d1fd0",
     "../../../examples/lists/filter": "527efa50abf0bcce45c70c38a61fd06a4debf9723f9b259afa2cec9e03068df1",

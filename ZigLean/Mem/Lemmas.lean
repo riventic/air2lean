@@ -306,9 +306,9 @@ theorem Mem.keyAt_ne_off {m : Mem} {b : BlockId} {o o' : Nat} (h : o ≠ o') (ho
     rw [Mem.keyAt_wordKey hb]
     exact fun e => Mem.wordKey_ne_off h ho ho' sh sh' (Option.some.inj e)
 
-/-- A successful access starts at or above its block's first live offset. -/
+/-- A successful access starts at or above the first offset that the thread may access. -/
 theorem access_lo {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block} {o : Nat}
-    (h : m.access p n a = pure (b, blk, o)) : blk.kind.mappedLo ≤ o := by
+    (h : m.access p n a = pure (b, blk, o)) : blk.kind.accessLo m.current ≤ o := by
   unfold Mem.access at h
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, pure, ExceptT.pure] at h; cases h
@@ -322,12 +322,32 @@ theorem access_lo {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block} {o
       · simp only [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, pure, ExceptT.pure] at h
         cases h
 
+/-- Two accesses at one pointer find the same block and offset, by whichever threads. -/
+theorem access_unique {m m' : Mem} {p : Ptr} {n a n' a' : Nat} {r r' : BlockId × Block × Nat}
+    (hb : m'.blocks = m.blocks) (h : m.access p n a = pure r) (h' : m'.access p n' a' = pure r') :
+    r' = r := by
+  obtain ⟨b, blk, o⟩ := r
+  obtain ⟨b', blk', o'⟩ := r'
+  obtain ⟨hp, hblk, -, -, -, -, rfl⟩ := access_eq h
+  obtain ⟨hp', hblk', -, -, -, -, rfl⟩ := access_eq h'
+  rw [hp] at hp'; cases hp'
+  rw [hb, hblk] at hblk'; cases hblk'
+  rfl
+
+/-- An access of live bytes that the thread may access succeeds. -/
+theorem access_of_live {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block}
+    (hb : p.block = some b) (hblk : m.blocks[b]? = some blk) (hl : blk.live) (h0 : 0 ≤ p.off)
+    (hn : p.off + n ≤ blk.bytes.size) (ha : (blk.addr + p.off.toNat) % a = 0)
+    (hlo : blk.kind.accessLo m.current ≤ p.off.toNat) : m.access p n a = pure (b, blk, p.off.toNat) := by
+  simp [Mem.access, hb, hblk, hl, h0, hn, ha, hlo]
+
+/-- `access_of_live` for bytes that a resource can own (`BlockKind.mappedLo`). -/
 theorem access_of {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block}
     (hb : p.block = some b) (hblk : m.blocks[b]? = some blk) (hl : blk.live) (h0 : 0 ≤ p.off)
     (hn : p.off + n ≤ blk.bytes.size) (ha : (blk.addr + p.off.toNat) % a = 0)
     (hlo : blk.kind.mappedLo ≤ p.off.toNat := by first | simp_all [BlockKind.mappedLo] | omega) :
-    m.access p n a = pure (b, blk, p.off.toNat) := by
-  simp [Mem.access, hb, hblk, hl, h0, hn, ha, hlo]
+    m.access p n a = pure (b, blk, p.off.toNat) :=
+  access_of_live hb hblk hl h0 hn ha (Nat.le_trans (blk.kind.accessLo_le _) hlo)
 
 /-! ### Pointer formation (`ptrProject`, MM-3) -/
 
@@ -987,11 +1007,11 @@ theorem freeRaces_of_clock {m : Mem} {b n : Nat}
     (VClock.le_bump (m.clocks[m.current]!) m.current)
   rw [hcl] at hle; cases hle
 
-/-- The end of a block does not race if each other thread is a child of the current thread that
-it joined (and there are as many clocks as threads). -/
+/-- The end of a block does not race if the current thread joined each other thread (and there are
+as many clocks as threads). -/
 theorem freeRaces_of_joined {m : Mem} {b n : Nat} (hcs : m.clocks.size = m.threads.size)
     (h : ∀ u < m.threads.size, u = m.current ∨
-      ∃ r, m.threads[u]? = some r ∧ r.spawner = m.current ∧ r.joined = true ∧ r.released = false) :
+      ∃ r, m.threads[u]? = some r ∧ r.joiner = some m.current ∧ r.joined = true ∧ r.released = false) :
     m.freeRaces b n = false := by
   apply Bool.eq_false_iff.mpr
   intro hany
@@ -1232,11 +1252,10 @@ theorem Mem.SameAddrs.wordKey {m m' : Mem} (h : m.SameAddrs m') {b : BlockId} {b
   obtain ⟨blk', hb', e⟩ := h b blk hb
   exact Mem.wordKey_of_addr (by rw [hb, hb']; simp [e]) o sh
 
-/-- `.access` only looks at `blocks`, never at `current`/`clocks`/`threads`/`footprint`, so a
+/-- `.access` only looks at `blocks` and `current`, never at `clocks`/`threads`/`footprint`, so a
 race-free `recordAccess` (`Mem.recordAt`) never changes what a further access sees. -/
 theorem access_recordAt {m : Mem} {block off len : Nat} {kind : AccessKind} {q : Ptr}
-    {n' a' : Nat} : (m.recordAt block off len kind).access q n' a' = m.access q n' a' := by
-  simp [Mem.access, Mem.recordAt]
+    {n' a' : Nat} : (m.recordAt block off len kind).access q n' a' = m.access q n' a' := rfl
 
 theorem access_readAt {m : Mem} {blk : Block} {block off len : Nat} {kind : AccessKind} {q : Ptr}
     {n' a' : Nat} : (m.readAt blk block off len kind).access q n' a' = m.access q n' a' :=
@@ -1264,7 +1283,7 @@ theorem access_write_same {m : Mem} {p q : Ptr} {a n' a' : Nat} {bs : Array Byte
   obtain ⟨hqb, -, -, h0', hn', ha', rfl⟩ := access_eq hq
   have hlt : b < m.blocks.size := by
     rcases Array.getElem?_eq_some_iff.mp hblk with ⟨h, _⟩; exact h
-  refine access_of hqb ?_ ?_ ?_ ?_ ?_ hlo'
+  refine access_of_live hqb ?_ ?_ ?_ ?_ ?_ hlo'
   · simp [Mem.write, hlt]
   · exact hl
   · exact h0'
@@ -1278,7 +1297,7 @@ theorem access_write_other {m : Mem} {q : Ptr} {n' a' : Nat} {bs : Array Byte}
     (m.write b blk o bs).access q n' a' = pure (c, blk', o') := by
   have hlo := access_lo hq
   obtain ⟨hqb, hblk', hl, h0, hn, ha, rfl⟩ := access_eq hq
-  exact access_of hqb (by simp [Mem.write, Array.getElem?_setIfInBounds_ne hbc, hblk']) hl h0 hn ha
+  exact access_of_live hqb (by simp [Mem.write, Array.getElem?_setIfInBounds_ne hbc, hblk']) hl h0 hn ha
     hlo
 
 /-- A write to block `b` does not change an access through a pointer into another block. -/
@@ -1290,7 +1309,9 @@ theorem access_write_ne {m : Mem} {q : Ptr} {n' a' : Nat} {bs : Array Byte} {b :
   | none => rfl
   | some c =>
     have hbc : b ≠ c := fun h => hq (by rw [hc, h])
-    simp [Mem.write, Array.getElem?_setIfInBounds_ne hbc]
+    have hb : (m.write b blk o bs).blocks[c]? = m.blocks[c]? := by
+      simp [Mem.write, Array.getElem?_setIfInBounds_ne hbc]
+    simp only [hb]; rfl
 
 /-! ## Typed access -/
 

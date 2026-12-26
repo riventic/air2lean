@@ -79,18 +79,6 @@ theorem chain_seg : ∀ {ns : List ChildNode} {x : Option Ptr}, Y.Chain CI ns x 
 /-- **The capacity of the nodes left** (`left_tail`) is at most the whole list's. -/
 theorem cap_left {ns ms : List ChildNode} (h : ns <:+ ms) : Y.cap ns ≤ Y.cap ms := left_sum _ h
 
-/-- The one node that a walk leaves of a list is a whole node (`Whole`) of at most the list's capacity. -/
-theorem whole_left {N : Ptr} {nd : ChildNode} {ns : List ChildNode} {nxt : Option Ptr} {r : Res} (h : [nd] <:+ ns)
-    (hr : Y.WholeAt CI N nd nxt r) :
-    (FAssn.ex fun sz : Nat => FAssn.ex fun i : BitVec 64 => ⟪sz ≤ Y.hdr + Y.cap ns⟫ ⋆ Y.Whole CI sz i nxt N) r := by
-  obtain ⟨i, buf, hr⟩ := hr
-  obtain ⟨⟨hN, hf, hb⟩, hw⟩ := sep_lift.mp hr
-  subst hN
-  have := cap_left (Y := Y) h
-  rw [cap_cons, cap_nil] at this
-  exact ⟨nd.sz, i, sep_lift.mpr ⟨by omega, nd.A, nd.S, nd.K, nd.q, buf,
-    sep_lift.mpr ⟨⟨hf.1, hf.2.1, hf.2.2.1, hf.2.2.2.1, hf.2.2.2.2, hb⟩, hw⟩⟩⟩
-
 /-- The last node of a list. -/
 def lastN (ns : List ChildNode) : Option Ptr := ns.getLast?.map ChildNode.N
 

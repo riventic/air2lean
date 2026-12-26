@@ -5,6 +5,7 @@ import ZigLean.BitCast
 import ZigLean.Permutation
 import ZigLean.Conc
 import ZigLean.Float
+import ZigLean.Float.FastOps
 import ZigLean.Float.Libm
 import ZigLean.Float.LibmCall
 import ZigLean.Lemmas

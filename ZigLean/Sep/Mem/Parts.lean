@@ -173,7 +173,7 @@ theorem storeBytes_two_run {m m₁ m₂ : Mem} {p p' : Ptr} {al : Nat} {cs ds : 
   have hoff : p'.off.toNat = p.off.toNat + cs.size := by omega
   simp only [hsz] at hfit'
   have ha3 : m.access p (cs ++ ds).size al = pure (b, blk, p.off.toNat) :=
-    access_of hpb hblk hl h0 (by simp only [Array.size_append]; omega) hal hlo
+    access_of_live hpb hblk hl h0 (by simp only [Array.size_append]; omega) hal hlo
   refine ⟨(m.recordAt b p.off.toNat (cs ++ ds).size .write).write b blk p.off.toNat (cs ++ ds),
     by rw [storeBytes_run ha3 hK (noRace_of_singleThread hs _ _ _ _)]; rfl, ?_, rfl,
     singleThread_write (singleThread_recordAt hs _ _ _ _) _ _ _ _⟩

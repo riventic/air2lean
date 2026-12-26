@@ -1,4 +1,5 @@
-import ZigLean.Conc.Fair
+import ZigLean.Conc.Alone
+import ZigLean.Conc.Call
 
 /-!
 # A futex wait that returns without a wake
@@ -29,7 +30,7 @@ def waiter : (n : Nat) → Mem → CoN Unit (Unit × Mem) n
 
 def main : ConcM Unit Unit :=
   ConcM.sync (.spawn ()) >>= fun _ => ConcM.sync .yield >>= fun _ => ConcM.liftMem publish >>= fun _ =>
-    ConcM.sync (.wake w 1) >>= fun _ => ConcM.sync (.join 1)
+    ConcM.sync (.wake w 1) >>= fun _ => ConcM.join 1
 
 abbrev dispatch : Unit → ConcM Unit Unit := fun _ => waiter
 
@@ -140,7 +141,7 @@ theorem futex_starves (F : Nat) : (run env dispatch F ones main m0).run = none :
     have hst : start main m0 (F + 1) = some
         { main := .paused ⟨F, .spawn (), fun r m => (CoN.leaf (some (.ok (r, m)))).bind fun (a, m) k =>
             (ConcM.sync .yield >>= fun _ => ConcM.liftMem publish >>= fun _ =>
-              ConcM.sync (.wake w 1) >>= fun _ => ConcM.sync (.join 1) : ConcM Unit Unit) k m⟩,
+              ConcM.sync (.wake w 1) >>= fun _ => ConcM.join 1 : ConcM Unit Unit) k m⟩,
           kids := #[], mem := cur m0 0, step := 0, trace := #[] } := rfl
     rw [runTrace_of_start hst]
     match F with
@@ -154,7 +155,7 @@ theorem futex_starves (F : Nat) : (run env dispatch F ones main m0).run = none :
       have : ∃ km tr, next env dispatch ones (F + 1)
           { main := .paused ⟨F + 1, .spawn (), fun r m => (CoN.leaf (some (.ok (r, m)))).bind fun (a, m) k =>
               (ConcM.sync .yield >>= fun _ => ConcM.liftMem publish >>= fun _ =>
-                ConcM.sync (.wake w 1) >>= fun _ => ConcM.sync (.join 1) : ConcM Unit Unit) k m⟩,
+                ConcM.sync (.wake w 1) >>= fun _ => ConcM.join 1 : ConcM Unit Unit) k m⟩,
             kids := #[], mem := cur m0 0, step := 0, trace := #[] } =
           .inl (0, two F (F + 1) km .yield 0 1 tr fun _ m => waiter (F + 1) m) := by
         simp [next, nextWith, State.ready, State.choose, canGo, turnTrace, settle, ones, State.spawnOutcome, fm0,
@@ -218,43 +219,18 @@ theorem lone_never (F : Nat) : (run env dispatch F ones lone m0).run = none := b
   | 0 => rfl
   | F + 1 => rw [runTrace_of_start (lone_start F)]; exact lone_go _ _ _ _
 
-theorem stateAt_lone : ∀ j g d st tr f s, stateAt env dispatch ones g (loneAt d st tr) j = some (f, s) →
-    ∃ d st tr, s = loneAt d st tr := by
-  intro j
-  induction j with
-  | zero => intro g d st tr f s h; simp only [stateAt, Option.some.injEq, Prod.mk.injEq] at h; exact ⟨_, _, _, h.2.symm⟩
-  | succ j ih =>
-    intro g d st tr f s h
-    cases g with
-    | zero => simp [stateAt] at h
-    | succ g =>
-      simp only [stateAt] at h
-      cases d with
-      | zero => obtain ⟨t, hn⟩ := next_lone0 g st tr; rw [hn] at h; cases h
-      | succ d => rw [next_lone] at h; exact ih _ _ _ _ _ _ h
-
 /-- The schedule is weakly fair: the one thread is ready and runs at every turn. -/
 theorem lone_weakFair : WeakFair env dispatch lone m0 ones := by
-  intro t i
-  refine ⟨i, fun F h => ?_⟩
-  obtain ⟨s, hs, ht⟩ := h i (Nat.le_refl _) (Nat.le_refl _)
-  refine ⟨i, Nat.le_refl _, Nat.le_refl _, s, hs, ?_⟩
-  have : ∃ d st tr, s = loneAt d st tr := by
-    unfold turnState at hs
-    cases F with
-    | zero =>
-      have := turnState_lt (env := env) (dispatch := dispatch) (o := ones) (main := lone) (m0 := m0)
-        (F := 0) (j := i) (s := s) hs
-      omega
-    | succ F =>
-      rw [lone_start] at hs
-      simp only [Option.bind_some] at hs
-      split at hs
-      · rename_i f s' heq; cases hs; exact stateAt_lone _ _ _ _ _ _ _ heq
-      · cases hs
-  obtain ⟨d, st, tr, rfl⟩ := this
-  rw [loneAt_ready] at ht
-  obtain rfl : t = 0 := by simpa using ht
-  simp [State.pick, loneAt_ready, Nat.mod_one]
+  refine weakFair_of_inv (I := fun s => ∃ d st tr, s = loneAt d st tr) (t := 0) (j := 0) (B := 1)
+    (fun F hF => ?_) ?_ ?_
+  · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hF
+    exact ⟨_, rfl, n, 0, #[], rfl⟩
+  · rintro g _ t s' ⟨d, st, tr, rfl⟩ h
+    cases d with
+    | zero => obtain ⟨_, hn⟩ := next_lone0 g st tr; rw [hn] at h; cases h
+    | succ d => rw [next_lone] at h; cases h; exact ⟨_, _, _, rfl⟩
+  · rintro _ ⟨d, st, tr, rfl⟩ u hu
+    rw [loneAt_ready] at hu
+    simpa using hu
 
 end Zig.FutexCx
