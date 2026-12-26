@@ -4,9 +4,9 @@
     mutations.py --self-test   every anchor is in the retained translation
     mutations.py run WORK      the mutants, written below WORK, must fail the proof
 
-Each generated function (`update`, `final`, `round` and its tail calls of about six rounds) has its own
-theorem, in Proofs.lean or in Stream.lean. So one copy of the 0.17.1 translation carries one fault in each of
-several functions of one of the two modules, and that unchanged module must fail in exactly the theorems of
+Each generated function (`init`, `hash`, `update`, `final`, `round` and its tail calls of about six rounds) has
+its own theorem, in Proofs.lean, Stream.lean or Hash.lean. So one copy of the 0.17.1 translation carries one
+fault in each of several functions of one of the modules, and that unchanged module must fail in exactly the theorems of
 those functions: a mutant that passes, or an error elsewhere, is a finding. A loop's fault shows in the
 function that enters it, so two faults of one theorem are in two copies.
 """
@@ -33,7 +33,7 @@ def number(change):
 
 
 # The module that must fail and the faults of each copy: name -> (family member, function, its last text, the
-# text in its place). The function is `update`, `final` or a tail call `partN` of `round`, whose own theorem
+# text in its place). The function is `init`, `hash`, `update`, `final` or a tail call `partN` of `round`, whose own theorem
 # must fail, or `loopN in F`, a loop and the function that enters it, whose theorem must fail. The last text of a tail call is in its last round, so that
 # the walk reaches the call of the next part, whose contract does not fit.
 COPIES = [
@@ -68,6 +68,13 @@ COPIES = [
         "full-buffer-kept": ("512", "update", r"Zig\.ge", "Zig.gt"),
         "padding-mark": ("512", "final", r"(Zig\.store \(α := BitVec 8\) 1 i\d+ \()128 ", r"\g<1>64 "),
     }),
+    ("Hash", {
+        "init-word": ("256", "init", r"\(1779033703 : BitVec 32\)", "(1779033704 : BitVec 32)"),
+        "init-buffer-defined": ("512", "init", r"\(Array\.replicate 128 \.undef\)",
+                                "(Array.replicate 128 (Zig.Byte.int 0))"),
+        "message-dropped": ("256", "hash", r"_update i2 p0", "_update i2 { p0 with len := 0 }"),
+        "digest-into-state": ("512", "hash", r"_final i2 p1", "_final i2 i2"),
+    }),
 ]
 
 
@@ -78,8 +85,9 @@ def mutate(copy):
     for name, (family, where, old, new) in COPIES[copy][1].items():
         function, _, entered = where.partition(" in ")
         entered = entered or function
-        public = entered in ("round", "update", "final")
-        theorem = f"_root_.StdSha2.{entered}{family}_spec" if public else f"{entered}_spec"
+        public = entered in ("init", "round", "update", "final", "hash")
+        theorem = (f"init{family}_eq" if entered == "init" else  # Hash.lean states `init` as an equation
+                   f"_root_.StdSha2.{entered}{family}_spec" if public else f"{entered}_spec")
         if function != entered or not public:
             function = f"{entered if public else 'round'}.{function}"
         start = re.search(rf"\ndef crypto_sha2_\w+__{family}_{re.escape(function)} ", text).start()

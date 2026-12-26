@@ -32,7 +32,7 @@ attribute [local irreducible] crypto_sha2_Sha2x32____1779033703__3144134277__101
 def start : Array Byte :=
   writeBytes (Enc.encode ({ s := iv256, buf := default, buf_len := 0, total_len := 0 } : State)) 40 (.replicate 64 .undef)
 
-theorem init_eq (o : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_Options) : init o = pure start := rfl
+theorem init256_eq (o : crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_Options) : init o = pure start := rfl
 
 /-- The state, field by field, with its buffer and its padding as gaps. -/
 def pieces (v : Vector (BitVec 32) 8) (total : BitVec 64) (len : BitVec 8) : List SPiece :=
@@ -92,7 +92,7 @@ theorem _root_.StdSha2.hash256_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     FTotalTriple (known b A ⋆ up (arr p0.ptr bs) ⋆ up (regionIn p1 Ao So Ko 1 bo) ⋆ room κ k ⋆ unmetered) (hash p0 p1 o)
       (fun _ => up (arr p0.ptr bs) ⋆ up (arr p1 (digest sha256 iv256 32 bs)) ⋆ room κ k ⋆ unmetered) := by
   unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_hash
-  fsym [init_eq, update_start (κ := κ.push (stackCharge 112 16)) (k := k - stackCharge 112 16) (by omega) _ _ bs,
+  fsym [init256_eq, update_start (κ := κ.push (stackCharge 112 16)) (k := k - stackCharge 112 16) (by omega) _ _ bs,
     final256_spec (κ := κ.push (stackCharge 112 16)) (k := k - stackCharge 112 16) (by omega) _ _ iv256 bs ho, free_state]
 
 end Sha256
@@ -113,7 +113,7 @@ attribute [local irreducible] crypto_sha2_Sha2x64____7640891576956012808__135039
 def start : Array Byte :=
   writeBytes (Enc.encode ({ s := iv512, buf := default, buf_len := 0, total_len := 0 } : State)) 80 (.replicate 128 .undef)
 
-theorem init_eq (o : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_Options) : init o = pure start := rfl
+theorem init512_eq (o : crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_Options) : init o = pure start := rfl
 
 /-- The state, field by field, with its buffer and its padding as gaps. -/
 def pieces (v : Vector (BitVec 64) 8) (total : BitVec 128) (len : BitVec 8) : List SPiece :=
@@ -173,7 +173,7 @@ theorem _root_.StdSha2.hash512_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     FTotalTriple (known b A ⋆ up (arr p0.ptr bs) ⋆ up (regionIn p1 Ao So Ko 1 bo) ⋆ room κ k ⋆ unmetered) (hash p0 p1 o)
       (fun _ => up (arr p0.ptr bs) ⋆ up (arr p1 (digest sha512 iv512 64 bs)) ⋆ room κ k ⋆ unmetered) := by
   unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_hash
-  fsym [init_eq, update_start (κ := κ.push (stackCharge 224 16)) (k := k - stackCharge 224 16) (by omega) _ _ bs,
+  fsym [init512_eq, update_start (κ := κ.push (stackCharge 224 16)) (k := k - stackCharge 224 16) (by omega) _ _ bs,
     final512_spec (κ := κ.push (stackCharge 224 16)) (k := k - stackCharge 224 16) (by omega) _ _ iv512 bs ho, free_state]
 
 end Sha512
