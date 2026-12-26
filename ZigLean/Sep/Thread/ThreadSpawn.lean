@@ -17,7 +17,8 @@ invariant. The captured fields are the generated `Tgt.captures` (`ZigLean/Conc/C
 - `FCapture.fork_grant` hands the grant to the new thread (`FOwned.fork`);
   `FCapture.join_regain` returns the child's whole part to the parent (`FOwned.join`).
 - `WP.spawnFailureRetains_fowned`: a failed assignment keeps the caller's split, the grant, the
-  ghost state and the memory: no thread is created and no captured region moves.
+  ghost state and the memory but for the caller's `errno`: no thread is created and no captured
+  region moves.
 -/
 
 namespace Zig
@@ -187,17 +188,19 @@ variable {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → 
 
 /-- **A failed assignment leaves ownership with the caller.** Suppose the caller split its part
 into `keep` and the `child` resource of the grant it prepared for the captured fields
-(`FCapture.grant`). On a failed assignment the split, the grant, the ghost state and the memory
-at the resumed choice are all unchanged: no thread is created and no captured region moves.
+(`FCapture.grant`). On a failed assignment the split, the grant and the ghost state are unchanged, and
+the memory is the one at the resumed choice with at most other bytes in the caller's `errno`
+(`Mem.changeErrno`), which no resource owns: no thread is created and no captured region moves.
 Contrast `FCapture.fork_grant`, which hands `child` to the new thread. -/
 theorem WP.spawnFailureRetains_fowned {target : Tgt} {c : Nat} (hc : c ≠ 0) {s : σ}
     {own : ThreadId → Res} {rO keep child : Res} {mode : Ptr → FTransfer} {cs : List Capture}
     (ho : FOwned own rO m) (hsplit : own t = rsum keep child) (hg : FCapture.grant mode cs child) :
     P.WP t ((spawnOutcomeC c target : CM Tgt σ _).run s)
-      (fun r G' m' _ => r = (.error (spawnErrorAt (c - 1)), s) ∧ G' = G ∧ m' = m ∧
+      (fun r G' m' _ => r = (.error (spawnErrorAt (c - 1)), s) ∧ G' = G ∧ m' = m.changeErrno ∧
         FOwned own rO m' ∧ own t = rsum keep child ∧ FCapture.grant mode cs child) G m n :=
-  WP.spawnFailureFrame hc (frame := fun G' m' => G' = G ∧ m' = m ∧ FOwned own rO m' ∧
-    own t = rsum keep child ∧ FCapture.grant mode cs child) ⟨rfl, rfl, ho, hsplit, hg⟩
+  WP.mono (fun _ _ _ _ ⟨hr, hm, hG, h⟩ => ⟨hr, hG, hm, h⟩)
+    (WP.spawnFailureFrame hc (frame := fun G' m' => G' = G ∧ FOwned own rO m' ∧
+      own t = rsum keep child ∧ FCapture.grant mode cs child) ⟨rfl, ho.changeErrno, hsplit, hg⟩)
 
 end Proto
 end Conc

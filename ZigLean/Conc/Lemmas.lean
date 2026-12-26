@@ -1,4 +1,4 @@
-import ZigLean.Conc.Logic
+import ZigLean.Conc.Errno
 import ZigLean.Mem.Lemmas
 
 /-!
@@ -312,8 +312,9 @@ theorem WP.callC {r : ConcM Tgt α} {s : σ} {Q : α × σ → (ThreadId → γ)
   exact WP.bind (WP.mono (fun _ _ _ _ hq => WP.pure' hq) h)
 
 /-- `Thread.spawn` of `tgt` in a proof for `available` environments (`Proto.spawnFails = false`):
-the new thread starts with the ghost value `g₀`. -/
-theorem WP.spawnC {tgt : Tgt} {s : σ} {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
+the new thread starts with the ghost value `g₀`. The memory `m₁` of the fork already has the change
+of the caller's `errno` (`WP.syncErrno`). -/
+theorem WP.spawnC [P.ErrnoStable] {tgt : Tgt} {s : σ} {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
         (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
@@ -321,8 +322,8 @@ theorem WP.spawnC {tgt : Tgt} {s : σ} {Q : Except ErrName ThreadId × σ → (T
     (hsf : P.spawnFails = false := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
-  show P.WP t (ConcM.sync (.spawn tgt) >>= fun a => pure (a, s)) Q G m n
-  refine WP.bind (WP.sync (fun k hk => ?_) hcost)
+  show P.WP t (ConcM.syncErrno (.spawn tgt) >>= fun a => pure (a, s)) Q G m n
+  refine WP.bind (WP.syncErrno trivial (fun k hk => ?_) hcost)
   obtain ⟨g, hi, hc⟩ := h k hk
   refine ⟨g, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
   obtain ⟨g₀, hg₀, hk'⟩ := hc G₁ m₁ hg hi₁

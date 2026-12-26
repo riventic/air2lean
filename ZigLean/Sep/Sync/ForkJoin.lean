@@ -327,6 +327,8 @@ def proto (C : Tgt → FAssn → FAssn → Prop) : Proto Tgt (Res × FJ) where
 
 theorem isP : forkJoin.Of (proto C) := ⟨fun _ _ => Iff.rfl, rfl⟩
 
+instance : (proto C).ErrnoStable := isP.errnoStable
+
 /-- The states of no thread. -/
 def G0 : ThreadId → Res × FJ := fun _ => (rnil, .none)
 

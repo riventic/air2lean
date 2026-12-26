@@ -97,6 +97,23 @@ theorem Fits.wp_liftPartUnjoined (hF : L.Fits K P U ok) {α : Type} {x : MemM α
   exact hL.wp_liftPartUnjoined hc ht hj htt hp (fun a m' r' hr hq hs hc' hL' =>
     h a m' r' hr hq hc' (hF.inv_partStep hc (.inr ⟨ht, hj⟩) hL hU hs hL')) hret
 
+/-- **A spawn in a protocol with a lock may change the spawner's `errno`**: the change is a step on a
+thread's own part that keeps the part (`FTTotalTriple.changeErrnoOf`). The step is taken as thread
+0's, which exists and is never joined, so nothing is asked of the spawner's place. -/
+theorem Fits.errnoStable (hF : L.Fits K P U ok) : P.ErrnoStable where
+  keeps t G m ht hi := by
+    have h0 : 0 < m.threads.size := Nat.lt_of_le_of_lt (Nat.zero_le t) ht
+    obtain ⟨-, -, -, hi₀⟩ := hF.curT 0 hi h0
+    have hw := hF.wp_liftPartUnjoined (G := G) (G₀ := G) (g := G 0) (d := 0)
+      (Q := fun _ _ m' _ => P.inv G m') (by rw [upd_same]; exact hi₀) rfl h0 (by simp [joinedB])
+      (FTTotalTriple.changeErrnoOf (P := fun r => r = L.part (G 0)) t).1 rfl
+      (fun _ m' r' _ hq _ hi' => by subst hq; rwa [L.setPart_self, upd_same] at hi')
+      (.inr (FTTotalTriple.changeErrnoOf t).2)
+    obtain ⟨hs, hi₁⟩ := WP.liftMem_ok hw rfl
+    obtain ⟨-, -, -, hi₂⟩ := hF.curT t hi₁ (by rw [hs]; exact ht)
+    rw [← Mem.changeErrnoOf_self]
+    exact hi₂
+
 /-- **A step of a live thread on its own part keeps the protocol** (`Fits.wp_liftPartUnjoined`
 at a place that is not `gone`; the thread facts from the lock's invariant, `Inv.ht`). -/
 theorem Fits.wp_liftPartLive (hF : L.Fits K P U ok) {α : Type} {x : MemM α} {Pa : FAssn}

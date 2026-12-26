@@ -282,7 +282,7 @@ thread frees a block (e.g. a waiter's stack block, `FEvent.Synced.of_clocks`). -
 function of the memory, so a ghost value per result is one ghost value for the step (a start
 value exists for the case of no result). A protocol whose start values carry what the parent
 splits off at the fork (`Proto.init` with a part) states the split per fork result. -/
-theorem WP.spawnC_after {tgt : Tgt} {s : σ}
+theorem WP.spawnC_after [P.ErrnoStable] {tgt : Tgt} {s : σ}
     {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       (∃ g₀, P.init tgt g₀) ∧ ∀ child m',

@@ -429,6 +429,26 @@ theorem Inv.stop (hi : S.Inv G m) (t : ThreadId) : S.Inv G { m with current := t
       fun _ => VClock.le_refl _).1,
     fun i => (hi.on i).of_eq rfl rfl rfl, hi.joined, hi.rel⟩
 
+/-- The invariant reads no `errno` cell. -/
+theorem Inv.changeErrnoOf (hi : S.Inv G m) (t : ThreadId) : S.Inv G (m.changeErrnoOf t) := by
+  obtain ⟨rY, hY, hoff, ho, hh⟩ := hi.parts
+  obtain ⟨V, hV, hR⟩ := hi.rel
+  have ho' := ho.changeErrnoOf t
+  have hok := fun i => (hi.ok i).changeErrnoOf t
+  have hV' := fun i => (hi.ok i).holds_hist (hok i).1 (hok i).2 (hV i)
+  have hc : cellsAt S.In (m.changeErrnoOf t) = cellsAt S.In m := by
+    unfold cellsAt; rw [Mem.heap_changeErrnoOf]
+  obtain ⟨_, _, e⟩ := m.changeErrnoOf_eq t
+  rw [e] at ho' hok hV' hc ⊢
+  exact ⟨⟨rY, hY, hoff, hc ▸ ho', hc ▸ hh⟩, fun i => (hok i).1, fun i => (hi.on i).of_eq rfl rfl rfl,
+    hi.joined, V, hV', hR⟩
+
+/-- A spawn in the protocol may change the spawner's `errno`. -/
+theorem Of.errnoStable {Tgt : Type} {P : Proto Tgt (Res × X)} (hP : S.Of P) : P.ErrnoStable where
+  keeps t G m _ hi := by
+    rw [← Mem.changeErrnoOf_self]
+    exact (hP.inv _ _).mpr ((((hP.inv _ _).mp hi).stop t).changeErrnoOf t)
+
 /-- Thread `t`, which runs, is at an op of word `i`. -/
 theorem Inv.scAt (hi : S.Inv G m) (hc : m.current = t) (ht : t < m.threads.size) (i : ι) :
     (S.W i).ScAt m t :=

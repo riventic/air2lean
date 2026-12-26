@@ -3886,6 +3886,17 @@ theorem preserve_apart {n' nb' : Nat} {V : Word n' nb'} {m m' : Mem}
   have hs₀ := hs hF hoff
   exact ⟨hv.fstep hs₀ hcover hnorm, hist_fstep hv hs₀ hcover hnorm⟩
 
+/-- A change of a thread's `errno` (`Mem.changeErrnoOf`) preserves every word and its history. -/
+theorem Ok.changeErrnoOf {D : (VClock → Prop) → ALoc → Prop} [LocDisc D] {m : Mem}
+    (hw : W.Ok m A D) (t : ThreadId) :
+    W.Ok (m.changeErrnoOf t) A D ∧ W.hist (m.changeErrnoOf t) = W.hist m := by
+  have hs : FStepIn m.heap m (m.changeErrnoOf t) := (m.changeErrnoOf_step t).1
+  have hc : ∀ l, W.In l → m.heap l ≠ none := fun _ hl => hw.cellIn hl
+  have hn : ∀ l, W.In l →
+      ((m.changeErrnoOf t).heap l).map Cell.norm = (m.heap l).map Cell.norm := fun _ _ => by
+    rw [Mem.heap_changeErrnoOf]
+  exact ⟨hw.fstep hs hc hn, hist_fstep hw hs hc hn⟩
+
 end Zig.Conc.Word
 
 

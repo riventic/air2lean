@@ -53,6 +53,13 @@ def first (C : Tgt → FAssn → FAssn → Prop) : Proto Tgt FG where
   strict := true
   joins g := (proto C).joins g.1
 
+instance : (first C).ErrnoStable where
+  keeps t G m ht hi := by
+    refine ⟨ErrnoStable.keeps t _ m ht hi.1, ?_⟩
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e]
+    exact ⟨hi.2.atomics, hi.2.waiters, hi.2.old, hi.2.known⟩
+
 theorem upd_fst {α β : Type} (G : ThreadId → α × β) (t : ThreadId) (g : α × β) :
     (fun u => (upd G t g u).1) = upd (fun u => (G u).1) t g.1 := by
   funext u

@@ -1,6 +1,7 @@
 import ZigLean.Conc.Basic
 import ZigLean.Basic
 import ZigLean.Mem.Thread
+import ZigLean.Os.Errno
 import ZigLean.SimpAttr
 
 /-!
@@ -100,10 +101,20 @@ def cmpxchgWeakAsC {α : Type} {n : Nat} [Packed α n] (succ fail : AtomicOrder)
   let c ← pickC (weakCasCount n succ fail align p (Packed.toBits expected))
   callMC (cmpxchgWeakAs c succ fail align p expected new)
 
+/-- **A sync op of a hand-written std row whose native code may change the caller's `errno`**
+(premise OSK-02): the op, then `Os.errnoReturn` in the same turn, whatever the op returned. std's
+code that starts a thread calls `mmap`, `malloc` and `pthread_create`, and each of them may store
+`errno`, also when the spawn succeeds. The change is not part of `Thread.fork`: a raw Linux `clone`
+(`Os.Linux.clone`) forks too, and calls no libc. -/
+def ConcM.syncErrno (op : SyncOp Tgt) : ConcM Tgt op.Resp := do
+  let r ← ConcM.sync op
+  ConcM.liftMem (Os.errnoReturn fun _ => r)
+
 /-- `Thread.spawn`: a new thread, or a declared error when the run's environment lets assignment
-fail (`Env.spawn`, `docs/std-models.md` §Thread model). -/
+fail (`Env.spawn`, `docs/std-models.md` §Thread model). It may change the caller's `errno`
+(`ConcM.syncErrno`). -/
 def spawnC (t : Tgt) : CM Tgt σ (Except ErrName ThreadId) :=
-  StateT.lift (ConcM.sync (.spawn t))
+  StateT.lift (ConcM.syncErrno (.spawn t))
 
 /-- `Thread.join`: waits until thread `tid` ends. -/
 def joinC (tid : ThreadId) : CM Tgt σ Unit := StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.join tid)))
@@ -228,23 +239,26 @@ def ConcM.groupTask (g : Ptr) (body : ConcM Tgt Unit) : ConcM Tgt Unit := do
   ConcM.liftMem (Thread.groupLeave g)
 
 /-- One outcome of `Io.Group.async(g, io, function, args)`: the task `t` runs as a new thread of
-the group. The dispatcher runs `t` in `ConcM.groupTask g`. -/
+the group. The dispatcher runs `t` in `ConcM.groupTask g`. The caller's `errno` may change
+(`ConcM.syncErrno`), before the task that the caller runs itself after a failure. -/
 def groupAsyncC (g : Ptr) (_ : Io) (t : Tgt) (fallback : ConcM Tgt Unit) : CM Tgt σ Unit := do
-  match ← StateT.lift (ConcM.sync (.spawn t)) with
+  match ← StateT.lift (ConcM.syncErrno (.spawn t)) with
   | .ok tid => callMC (Thread.groupAdd g tid)
   | .error _ => callC fallback
 
 /-- One outcome of `Io.Group.async`: the task `t` is deferred until the group's `await` or
 `cancel` (`SyncOp.spawnGated`): a thread of the group that starts only once `Thread.groupTake`
-releases it. In std this is the task that runs inside `await`. -/
+releases it. In std this is the task that runs inside `await`. The record that std allocates for
+it may change the caller's `errno` (`ConcM.syncErrno`). -/
 def groupDeferC (g : Ptr) (_ : Io) (t : Tgt) : CM Tgt σ Unit := do
-  let tid ← StateT.lift (ConcM.sync (.spawnGated t))
+  let tid ← StateT.lift (ConcM.syncErrno (.spawnGated t))
   callMC (Thread.groupAdd g tid)
 
 /-- `Io.Group.concurrent`: a thread of the group, or `error.ConcurrencyUnavailable` when the
-environment's assignment fails (`SpawnPolicy.fallible`). -/
+environment's assignment fails (`SpawnPolicy.fallible`). Either way the caller's `errno` may
+change (`ConcM.syncErrno`). -/
 def groupConcurrentC (g : Ptr) (_ : Io) (t : Tgt) : CM Tgt σ (Except ErrName Unit) := do
-  match ← StateT.lift (ConcM.sync (.spawn t)) with
+  match ← StateT.lift (ConcM.syncErrno (.spawn t)) with
   | .ok tid =>
     callMC (Thread.groupAdd g tid)
     pure (.ok ())
