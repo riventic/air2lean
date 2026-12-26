@@ -69,6 +69,10 @@ theorem bind {α β : Type} {x : MemM α} {k : α → MemM β} (hx : Keeps x) (h
   · cases hr
   · exact ((hk a).run m₁ b m' hr).trans (hx.run m a m₁ h)⟩
 
+theorem map {α β : Type} (g : α → β) {x : MemM α} (hx : Keeps x) : Keeps (g <$> x) := by
+  rw [← bind_pure_comp]
+  exact hx.bind fun _ => .pure _
+
 theorem ite {α : Type} {c : Prop} [Decidable c] {x y : MemM α} (hx : Keeps x) (hy : Keeps y) :
     Keeps (if c then x else y) := by split <;> assumption
 
@@ -136,6 +140,7 @@ theorem bitcast (f : Func) (env : Sem.Env) (id : InstId) (ty : TyId) (s : Bool) 
     | exact ptrAddr _
     | exact checkAlign _ _
     | exact ptrFromAddr _
+    | exact .map _ (ptrFromAddr _)
     | exact .still (.of_silent (ptrRequireNonNull_silent _))
     | exact .still (ptrIsNull_still _)
     | with_reducible refine .bind ?_ fun _ => ?_
@@ -144,6 +149,7 @@ theorem bitcast (f : Func) (env : Sem.Env) (id : InstId) (ty : TyId) (s : Bool) 
     | unfold nullCast | unfold nullConv | unfold nullPtrOfAddr | unfold ptrOfAddr | unfold castPtr
     | unfold alignTo | unfold addrOf | unfold Zig.ptrAddrOf | unfold Zig.ptrFromAddrNullable
     | unfold Zig.optPtrAddr | unfold Zig.optPtrAddrOf | unfold optPtrOfAddr
+    | unfold Zig.optPtrFromAddr | unfold sliceCast
     | unfold Zig.ptrToOptional | unfold Zig.checkAddr | unfold Option.forM
 
 end Keeps
