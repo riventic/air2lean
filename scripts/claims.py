@@ -519,8 +519,8 @@ def audited_theorems(report: dict, companions: bool = True) -> dict:
 
 
 def caller_obligations(report: dict) -> dict:
-    """W1: a theorem over a function with a caller-supplied Allocator/Io parameter is about
-    callers that pass the model one (docs/premises.md ALC-09, IOM-01); the claim names that
+    """W1: a theorem over a function with a caller-supplied Io parameter is about
+    callers that pass the model one (docs/premises.md IOM-01); the claim names that
     premise. Theorem name -> premise IDs."""
     nodes = report.get('nodes')
     # A trimmed fixture report has no dependency graph; every extractor report has one.
@@ -759,7 +759,7 @@ def check(manifest_path: Path, report: dict, diffs=()) -> dict:
                      'capped at safety. The conclusion must be about the root '
                      'definition; hypotheses may not mention generated definitions or claim heads; a scoped derived '
                      'domain needs a domain declared `scoped: ...`. caller_obligations lists the premises '
-                     '(ALC-09, IOM-01) under which a claim about a function with an Allocator or Io parameter '
+                     '(IOM-01) under which a claim about a function with an Io parameter '
                      'holds: the caller passes the model one. premises lists what an accepted goal rests on '
                      'beyond its type: an inline-asm opaque in the closure carries ASM-01, and ASM-04 (allowlist '
                      'fault conditions) for a no-panic or guaranteed-return claim; a closure that reaches the '

@@ -468,17 +468,29 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
     changes with each new task and at the end of the await or cancel (`FOwned.setGroup`; beside a
     lock `FLock.Inv.setGroup`). The other operations, a task's start and end included
     (`WP.groupTask`), only record accesses (`FOwned.records`, `FLock.Inv.records`).
-* **Plain fork and join** (`Sync/ForkJoin.lean`): the protocol `FJ.proto C` for programs whose
+* **Plain fork and join** (`Sync/ForkJoin.lean`): the protocol `ForkJoin.proto C` for programs whose
   threads share no atomic word and no lock. It is `ScWords` (`Sync/ScWords.lean`) without words,
   so one library proves both. `C tgt B R` is the caller's contract of a spawn target: it takes `B`
   and ends with `R`. Threads of any number, nested spawns included, own parts that they split at a
-  spawn (`FJ.wp_spawn`, `wp_spawn_upd`), step on (`wp_step`, `wp_free`) and take back at the join
-  (`wp_join`, `wp_join_upd`); `FJ.kid_wp` proves a target from its contract, and `FJ.results`
-  gives the value on every schedule. A join gathers the read shares that two threads hold of one
+  spawn (`wp_spawn`, `wp_spawn_upd`), step on (`wp_step`, `wp_free`) and take back at the join
+  (`wp_join`, `wp_join_upd`); `kid_wp` proves a target from its contract, and `results`
+  gives the value on every schedule. With a ledger (`ForkJoin.Rights`) the right to join a thread is an
+  assertion, `joinRight γ u k` (`Thread/JoinRight.lean`): `wp_spawn_right` issues it, any thread that has
+  it joins (`wp_join_right`) or detaches (`wp_detach`), and both leave the receipt `joinDone γ u`
+  ([std-models.md](std-models.md#join-right-of-a-thread-handle-c07), "Logic"; client
+  `tests/roadmap/detached-threads/Handles/Moved.lean`). A join gathers the read shares that two threads hold of one
   cell (`FOwned.gather_of_held`, `Thread/Held.lean`): the invariant `Mem.Held` says that a cell's
   footprint entries are of threads that own a share of it, so the shares' owner reads and writes
   it after the join. Client: `tests/roadmap/try-pointers/lifetimes` (two readers of one union, two
   writers, on every schedule).
+* **Resources through atomic words** (`Sync/ViewWords.lean`): the protocol of programs that publish a
+  resource with a store and take it after a load, over the parts that `ScWords` also uses
+  (`Sync/Words.lean`). A word holds integers of 4 or 8 bytes, or pointers of 8. Each thread has a view (how
+  many writes of each word happened before it); a store by a thread that knows every write of its word
+  leaves a resource `Q i a` with the write, a release store also gives the thread's view to the
+  write, and an acquire load, a join and a spawn pass views on. `ViewWords.take` gives a write's
+  resource to a thread that knows the write. No RMWs. Client: `tests/roadmap/pointer-atomics/Publish`
+  (a pointer to a new allocation, for every allocator).
 * **A sync object made after a join** (`Conc/Phase.lean`, `Sync/ForkJoinFirst.lean`): `phased P₁ P₂` is
   the protocol of a whole program that runs under `P₁` until `main` has joined every thread it spawned,
   and under `P₂` from then on. `ForkJoin.first C` is such a `P₁` for helpers that share no atomic word;
@@ -532,14 +544,19 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
 * **Why a field and not an invariant.** `Safe`'s stop lets the thread pick any new ghost value
   that keeps the invariant, and a yield or a pick changes no memory, so no invariant can force a
   turn to cost anything. The charge must be part of the stop itself.
-* **`Proto.cost : Option (γ → Nat)`** (default `none`) reads the credits `cr g` of a ghost
-  value. With `some cr`, each stop pays for its turn (`Proto.Charged`, `Proto.ChargeOk`): the
-  thread resumed with `old` credits, stops with `new`, `1 ≤ new` (it keeps one for the turn that
-  resumes it, which may end the thread) and `new + 1 ≤ old`; at a **spawn** it also reserves the
-  new thread's credits, `new + k + 1 ≤ old`, where every start value of the target (`init`) has
-  between `1` and `k` credits. A **futex wait, a gate and a deferred spawn have no charge**
-  (`ChargeOk = False`): their turns depend on another thread's progress, so a cost proof fails
-  closed there (`wait_fails_closed`); fairness-dependent clients stay unproved (C13, SCH-01).
+* **`Proto.cost : Option (Nat → (ThreadId → γ) → Nat)`** (default `none`) is one number for the whole
+  program: how many paid turns are left, from the number of threads and all their ghost values. With
+  `some cr`, each stop pays for its turn (`Proto.Charged`): the number falls by at least one, and at
+  least one is left for the turn that resumes the thread, which may end it. A **spawn** also reserves
+  what the new thread adds (`Proto.Reserves`). A thread's end pays too (`Proto.EndCharged`,
+  `Proto.QEnd`). One thread can pay for another, as an unlock does for the thread that it wakes.
+* **`Proto.due : (ThreadId → γ) → ThreadId → Prop`** (default: nobody) names the threads that must
+  act. A turn may leave the number as it is only if it is `Proto.Excused`: the thread was not due,
+  some thread is due, and every due thread stays due. A **due thread can always go on**
+  (`Proto.StopOk`): it waits at a join only of an ended thread, not at a gate, and it does not sleep.
+  In a turn that puts a thread to sleep at a futex, some thread is due; later nobody need be, since a
+  sleeping thread takes no turn. So a waiter may try again any number of times
+  while somebody has to act, and a wait while nobody is due has no proof (`free_needs_due`).
 * **No result.** `Safe`'s `leaf none` case is `Partial ∨ depth = 0` (`Partial := strict = false
   ∨ cost = none`): a strict protocol with a cost needs every `MemM` step to return. The FOwned
   step rules take `hret : Partial ∨ FTTReturns Pa x` (the second half of an `FTTotalTriple`).
@@ -560,24 +577,44 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
   assumes that a step stops the native program (`raw_unspecified` in
   `tests/roadmap/sep-auto/SepAuto/WP.lean`). `run_native` states it of every run.
 * **`cost = none` is exactly the partial-correctness `Safe`** (`Safe.sync_none`; no existing
-  statement changes). The generic rules (`WP.sync`, `pickC`, `spawnC`, `joinC`, futex, group,
-  lock rules, …) take `(hcost : P.cost = none := by first | rfl | assumption)`, which a concrete
-  protocol discharges by `rfl`; `WP.syncC` is the charged form. The reusable Sync contracts
-  quantify over protocols with `P.cost = none`, which is what they meant before the field.
-* **The theorem** (`Proto.returnsWithin`): a strict protocol proof with `cost = some cr` where
-  `main` starts with `B = cr (G0 0) ≥ 1` credits returns under **every oracle** within `B` turns,
-  with `main`'s value (or a stack overflow, STK-01). The potential is the sum of the waiting
-  threads' budgets (credits, plus a spawn's reservation; `PB`, `BInv`); every turn makes it
-  smaller by at least one, and a waiting thread has as much depth as credits, so the run never
-  runs out of depth. `stop_needs_credits`: a thread with at most one credit has no proof of any
-  stop (kernel-checked).
-* **Credits as a resource.** `cr` is any function of the ghost value; a protocol over `FOwned`
-  reads it from the thread's part (`credits n`, `Core/Ghost.lean`), which no update mints.
-* **Re-expressed #178 theorems** (next): `Proofs/Threads/Disjoint` (`disjoint`) and
-  `Proofs/Atomics/PtrPublish` (`publishRead`). They need the thread-total primitive rules
-  (`FTTotalTriple` of `alloc`/`store`/`load`/`free`, stage S2 of T-ctriple) for `hret`. Bound for
-  `disjoint`: `main` starts with 7 credits (5 at its first spawn after reserving 1 for kid 1, …);
-  the worst schedule takes 6 turns.
+  statement changes). Each generic rule (`WP.pickC_charged`, `spawnC_charged`, `joinC_charged`, the
+  futex, yield and group rules) has the stop's charge as a premise (`Proto.Charged`), and its form for
+  `(hcost : P.cost = none := by first | rfl | assumption)` is the instance `Charged.of_none`. The
+  reusable Sync contracts quantify over protocols with `P.cost = none`; what a mutex costs in a
+  protocol that counts turns is an optional part of its contract (`MutexImpl.Turns`, next item).
+* **The turns of a client** (`ZigLean/Sep/Thread/TurnCost.lean`). `turnCost part B x` counts the
+  `turns` that all threads hold in their parts, so a thread pays by giving up one
+  (`Covered.pay`, `Charged.spawn`, `EndCharged.pay`); `main` gets the turns at the start
+  (`FOwned.addTurns`). `FLock.Counts` (`ZigLean/Sep/Sync/LockTurns.lean`) is the cost of a protocol
+  with a lock: the holder and a thread about to wake are due, so a retry and a futex wait cost the
+  waiter nothing. `Io.Mutex` takes two turns for a `lock` and two for an `unlock`
+  (`IoMutexCode.turns`), however often it retries or sleeps.
+* **The theorems** (`ZigLean/Conc/Returns.lean`), for a strict protocol proof with `cost = some cr`:
+
+  | Theorem | Oracles | Turns |
+  |---|---|---|
+  | `Proto.returnsFair` | the weakly fair ones (SCH-01) | a bound that depends on the oracle |
+  | `Proto.returnsWithin` (nobody is ever due) | all | `cr 1 G0` |
+
+  The result is `main`'s value or a stack overflow (STK-01). `eventuallyReturnsUnder` and
+  `returnsWithin_total` conclude `EventuallyReturnsUnder` and `ReturnsWithin` (`Conc/Total`) if no run
+  overflows the stack; `NoStack` does not give that (`returnsWithin_noStack_false`), and `cr 1 G0 - 1`
+  turns do not suffice (`returnsWithin_sharp_false`).
+* **The proof.** `Proto.CInv` ties a state of the scheduler to the ghost values: the cost plus what
+  the waiting spawns reserved. A due thread is ready (`CInv.ready`), and a turn makes the number
+  smaller or is excused (`CInv.step`); `Sched.progress` turns this and the fairness into a result.
+* **Clients.** `tests/roadmap/fair-progress`: a futex client returns whatever waits end without a wake
+  (`futex_returns`), and no protocol proves a waiter that nobody wakes (`lone_unprovable`) or two
+  threads that wait for each other (`spin_unprovable`). The translated `mutexCounter` of
+  `examples/sync` returns 4 (`mutexCounter_returns`, `Proofs/Sync/Mutex.lean`), although its threads
+  wait for an `Io.Mutex`; without its unlock or without the wake it has no proof
+  (`tests/roadmap/fair-gate`). The contracts of the condition, event, semaphore and group still take
+  `P.cost = none` ([C13](research/C13.md)).
+* **Turns as a resource.** A protocol over `FOwned` reads the cost from the threads' parts (`turns n`,
+  `duty ℓ`, `Core/Turns.lean`), which no update mints (`turnCost`, `Thread/TurnCost.lean`; for a lock
+  `FLock.Counts`, `Sync/LockTurns.lean`).
+* **#178 theorems to state again**: `Proofs/Threads/Disjoint` (`disjoint`) and
+  `publishRead` (`tests/roadmap/pointer-atomics/Publish`).
 
 ## No bridge from legacy thread triples
 

@@ -1,0 +1,35 @@
+{
+ "schema": 1,
+ "models": [
+  {
+   "symbol": "extern:boxhub_log",
+   "import": "ZigLean.Env.Boxhub",
+   "implementation": "Zig.Env.Boxhub.log",
+   "contract": "Zig.Env.Boxhub.logContract",
+   "trust": "proved",
+   "proof": "Zig.Env.Boxhub.logEvidence",
+   "termination": "total",
+   "errors": ["illegal", "unspecified"],
+   "effects": "tracked",
+   "dependencies": [],
+   "footprint": {"reads": [1], "writes": []},
+   "pointer_width": "target",
+   "extern": {"premise": "ENV-04"}
+  },
+  {
+   "symbol": "extern:boxhub_panic",
+   "import": "ZigLean.Env.Boxhub",
+   "implementation": "Zig.Env.Boxhub.panic",
+   "contract": "Zig.Env.Boxhub.panicContract",
+   "trust": "proved",
+   "proof": "Zig.Env.Boxhub.panicEvidence",
+   "termination": "total",
+   "errors": ["illegal", "unspecified", "trap"],
+   "effects": "tracked",
+   "dependencies": [],
+   "footprint": {"reads": [0], "writes": []},
+   "pointer_width": "target",
+   "extern": {"premise": "ENV-04"}
+  }
+ ]
+}

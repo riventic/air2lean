@@ -1,5 +1,6 @@
 import ZigLean.Env.Linux
 import ZigLean.Mem.Null
+import ZigLean.Mem.Thread
 
 /-! Small execution checks of the registry models. Two disjoint ranges of one buffer,
 separated by an empty vector, exercise partial transfers in both directions. -/
@@ -53,5 +54,35 @@ private def skipped (op : MemM (BitVec 64)) : Bool :=
 #guard rejected (readv (7, table, 3)) (entry buf iovByteLimit ++ entry buf iovByteLimit ++ entry buf 2)
 -- The host returned more than requested. Never claim that all three bytes were stored.
 #guard rejected (readv (7, table, 1)) (entry buf 2)
+
+/-! ENV-03: `readv` records a write of every iovec's whole range before the request. -/
+
+/-- Two threads, neither synchronized with the other: `x` in thread 1, then `y` in thread 2. -/
+private def par (x y : MemM Unit) : MemM Unit := do
+  discard Thread.fork
+  discard Thread.fork
+  modify ({ · with current := 1 }); x
+  modify ({ · with current := 2 }); y
+
+private def accepted (op : MemM Unit) : Bool :=
+  match op (memory (entry buf 2 ++ entry (buf.add 3) 2)) with
+  | some (.ok _) => true
+  | _ => false
+
+private def races (op : MemM Unit) : Bool :=
+  match op (memory (entry buf 2 ++ entry (buf.add 3) 2)) with
+  | some (.error .illegal) => true
+  | _ => false
+
+private def store (i : Int) : MemM Unit := storeBytes (buf.add i) 1 #[.int 9]
+private def readTwo : MemM Unit := discard (readv (7, table, 2))
+
+-- The host sends 3 of 4 bytes. A store to the fourth, which `scatter` leaves alone, races too.
+#guard races (par readTwo (store 4))
+#guard races (par (store 4) readTwo)
+-- No iovec names byte 2.
+#guard accepted (par readTwo (store 2))
+-- A range past the end of its block is no valid request, however few bytes the host sends.
+#guard rejected (readv (7, table, 1)) (entry buf 6)
 
 end Iovec

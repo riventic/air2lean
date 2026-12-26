@@ -36,8 +36,7 @@ omit [StructSite] in
 theorem shape3 {G : ThreadId → Gh} {m : Mem} (h : Shape (fun u => (G u).2) m)
     (h3 : 3 ≤ (G 0).2.ph.rank) :
     m.threads[0]? = some { spawner := 0, joined := true } ∧ m.threads.size = 3 ∧
-    m.threads[1]? = some { spawner := 0, joined := decide ((G 0).2.ph = .j1) } ∧
-    m.threads[2]? = some { spawner := 0, joined := false } ∧
+    m.threads[1]? = some (G 0).2.ph.recs.1 ∧ m.threads[2]? = some (G 0).2.ph.recs.2 ∧
     (G 1).2.ph.isTask = true ∧ (G 2).2.ph.isTask = true := by
   obtain ⟨h00, -, -, ⟨-, h1, -⟩ | ⟨-, h2, -⟩ | ⟨a, -, c, d, f, k, -⟩⟩ := h
   · exfalso; dsimp only at h1; omega
@@ -228,7 +227,7 @@ theorem wp_read {μT : Type} [Enc μT] {nOf : μT → BitVec 32} (hT : Enc.size 
   · -- `main` to `rdd`
     refine inv_main0 hi' rfl rfl rfl rfl rfl (by simp [wgv, Ph.wa]) rfl
       (fun h => absurd h (by show ¬ Ph.rd.rank ≤ 1; decide)) (fun h => by cases h)
-      (fun _ => ⟨by show 3 ≤ Ph.rdd.rank; decide, by show Ph.rd = Ph.j1 ↔ Ph.rdd = Ph.j1; decide⟩)
+      (fun _ => ⟨by show 3 ≤ Ph.rdd.rank; decide, rfl⟩)
       fun _ => ?_
     obtain ⟨rX'', -, hu''⟩ := id hi'
     obtain ⟨a, b, c, d', f, k⟩ := hu''.done h6

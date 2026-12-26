@@ -624,7 +624,7 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res} {fc : 
   refine ⟨rX, L_relabel hL rfl rfl, U_end hu hset ht0 (fun u h => by rw [upd_ne _ _ h, upd_ne _ _ h])
     ?_ ?_ ?_ ?_ ?_ ?_ ?_ hsh hE⟩ <;> simp only [upd_self] <;> rfl
 
-/-- **A task before its end was not joined**: task 1 is joined only at `main`'s `j1`, after its
+/-- **A task before its end was not joined**: task 1 is joined only at `main`'s first join, after its
 end (`Shape`), task 2 not before `main`'s end. This discharges the gone setter's hypothesis of
 `EventImpl.set_wp` (THR-12). -/
 theorem unjoined {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {t : ThreadId}
@@ -637,12 +637,13 @@ theorem unjoined {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : U Lo G rX m) {
   · rcases hc with ⟨-, -, c, -⟩ | ⟨-, -, c, -, -⟩ | ⟨-, -, -, -, c, -, cj⟩
     · rw [show (G 1).2 = {} from c] at ht; exact absurd ht (by decide)
     · simp [joinedB, c]
-    · have hn : ¬ (G 0).2.ph = Ph.j1 := fun h => hf (cj h)
-      simp [joinedB, c, hn]
+    · have hn : ¬ (G 0).2.ph.recs.1.joined = true := fun h => hf (cj h)
+      simp only at c; simp [joinedB, c, hn]
   · rcases hc with ⟨-, -, -, c⟩ | ⟨-, -, -, -, c⟩ | ⟨-, -, -, -, -, c, -⟩
-    <;> first
-      | (rw [show (G 2).2 = {} from c] at ht; exact absurd ht (by decide))
-      | simp [joinedB, c]
+    · rw [show (G 2).2 = {} from c] at ht; exact absurd ht (by decide)
+    · rw [show (G 2).2 = {} from c] at ht; exact absurd ht (by decide)
+    · have hn : (G 0).2.ph.recs.2.joined = false := by cases (G 0).2.ph <;> rfl
+      simp only at c; simp [joinedB, c, hn]
 
 section Sync
 
@@ -684,11 +685,9 @@ theorem task12 {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (hu : 0 < u)
   · exact .inr h
 
 /-- **A task's end** (`QKid`), for any ghost value at the protocol's end. -/
-theorem qkid_fin {G : ThreadId → Gh} {m : Mem} {d : Nat} {u : ThreadId} (hu : 0 < u) {g : Gh}
+theorem qkid_fin {G : ThreadId → Gh} {m : Mem} {d : Nat} {u : ThreadId} {g : Gh}
     (hg : (proto Lo taskOf).fin g) (hi : (proto Lo taskOf).inv (upd G u g) m) :
-    (proto Lo taskOf).QKid u () G m d := by
-  refine ⟨g, hi, hg, fun _ => ?_⟩
-  obtain ⟨rX, -, hU⟩ := hi
-  exact joinedAll_of_main (spawners hU.shape) hu
+    (proto Lo taskOf).QKid u () G m d :=
+  ⟨g, hi, hg⟩
 
 end Threadsync.WG

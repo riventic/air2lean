@@ -138,6 +138,18 @@ theorem floopNext_exit {again : ε → Bool} {inv : σ → Nat → FAssn} {post 
     floopNext again inv post n (e, s) r := by
   simpa only [floopNext, ha, Bool.false_eq_true, ↓reduceIte] using hp
 
+/-- A measure on the locals is the ghost measure `n = μ s` (every total loop rule's step). -/
+theorem floopNext_measure {again : ε → Bool} {I : σ → FAssn} {μ : σ → Nat} {post : ε × σ → FAssn}
+    {s : σ} {n : Nat} (hn : n = μ s) (x : ε × σ) (r : Res)
+    (h : (if again x.1 then ⟪μ x.2 < μ s⟫ ⋆ I x.2 else post x) r) :
+    floopNext again (fun s n => ⟪n = μ s⟫ ⋆ I s) post n x r := by
+  obtain ⟨e, s'⟩ := x
+  cases ha : again e
+  · simp only [ha, Bool.false_eq_true, ↓reduceIte] at h; exact floopNext_exit ha h
+  · simp only [ha, ↓reduceIte] at h
+    obtain ⟨hlt, hi⟩ := sep_lift.mp h
+    exact floopNext_repeat ha (n' := μ s') (by omega) (sep_lift.mpr ⟨rfl, hi⟩)
+
 /-- **A loop with an invariant and a ghost measure** (total correctness): one run of the body
 from `inv s n` repeats with `inv s' n'` for some `n' < n`, or exits with `post`. -/
 theorem FTotalTriple.loop_ghost {body : MM σ ε} {again : ε → Bool} (inv : σ → Nat → FAssn)
@@ -171,13 +183,7 @@ theorem FTotalTriple.measure_step {c : σ → MemM (ε × σ)} {again : ε → B
     (step : ∀ s, FTotalTriple (I s) (c s)
       (fun r => if again r.1 then ⟪μ r.2 < μ s⟫ ⋆ I r.2 else post r)) (s : σ) (n : Nat) :
     FTotalTriple (⟪n = μ s⟫ ⋆ I s) (c s) (floopNext again (fun s n => ⟪n = μ s⟫ ⋆ I s) post n) :=
-  FTotalTriple.lift fun hn => (step s).post fun r x hx => by
-    obtain ⟨e, s'⟩ := r
-    cases ha : again e
-    · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hx; exact floopNext_exit ha hx
-    · simp only [ha, ↓reduceIte] at hx
-      obtain ⟨hlt, hi⟩ := sep_lift.mp hx
-      exact floopNext_repeat ha (n' := μ s') (by omega) (sep_lift.mpr ⟨rfl, hi⟩)
+  FTotalTriple.lift fun hn => (step s).post (floopNext_measure hn)
 
 /-- **A loop with an invariant and a measure on the locals** (total correctness): one run of the
 body from `I s` repeats with `I s'` and `μ s' < μ s`, or exits with `post`. -/

@@ -70,8 +70,8 @@ and trust report (`scripts/validate-air.py`, `scripts/trust-report.py`), the ABI
 (`scripts/abi-probe.py`), the Q01 generator's type checker and evaluator
 (`tests/roadmap/fuzz/zig_gen.py`), the native/wasm32 relation (`scripts/wasm-correspondence.py`)
 the C front-end record (`tests/roadmap/c-frontend/run.py`) and the fail-closed gates of fast math
-(F03: the `*_optimized` rejection rows of `scripts/coverage.py`, the tested sources of
-`scripts/build-modes.py`). Each one replaces one exact anchor, compiles the result under the
+(F03: the tested sources of `scripts/build-modes.py`; the mutants of the region analysis are
+`tests/roadmap/fast-math/mutations.py`). Each one replaces one exact anchor, compiles the result under the
 script's own path, swaps it into the loaded regression test module and runs only the named
 killing tests. The control (unmutated) must pass those tests. The mutant is killed only by an
 assertion failure. A test error such as a crash does not count.
@@ -133,8 +133,28 @@ Four more runners report kills of mutants that are not edits of a retained trans
   data race.
 
 A research row has mutants only for code that exists. Where a row is a design without an
-implementation (C13, F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's
+implementation (F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's
 `note` says so and names the mutants that are due with the implementation.
+
+### Tables of Lean mutants
+
+A fixture whose mutants are builds of its own modules states them as data: `tests/roadmap/<fixture>/mutants.py`
+holds one `MUTANTS` table (its form: `scripts/fixture_mutants.py`), an entry naming the edits, the module that must
+reject the mutant, texts that the error must contain, and a group. `scripts/fixtures.py mutant` judges each one.
+
+```sh
+bash tests/roadmap/alloc-arena/check-mutants.sh                    # every mutant, one after another
+bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-1    # as one CI step runs them
+bash tests/roadmap/alloc-arena/check-mutants.sh --only NAME --only NAME --jobs 2
+```
+
+Run it under `scripts/build-guard.py`; the `--jobs` mutants (default 1) share that guard's memory. The
+fixture's `check.sh` does not run them. Each group is a CI step, so a fixture unit of its own
+([ci.md](ci.md#full-build)): the units are admitted, measured and run again one by one, and independent
+mutants run at the same time. A group should take at most about 20 minutes, with the
+expensive mutants spread. `tests/roadmap/fixture-mutants/test_fixture_mutants.py` fails unless the steps run
+every mutant of every table exactly once and every edit applies to the committed sources. An entry is bound
+to its own record ("What a record is bound to"), its group included.
 
 ## Kill evidence
 

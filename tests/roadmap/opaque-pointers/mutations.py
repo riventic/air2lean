@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Designated mutants of the foreign read of the opaque round trip (L10, docs/mutation-map.md).
 
-`mutations.py GEN WORK`: GEN is the 0.17.1 std-model Roundtrip translation with
+`mutations.py GEN WORK`: GEN is the 0.17.1 Roundtrip translation with
 KernelRoundtrip.lean and RunnerRoundtrip.lean appended (check.sh). Each mutant binds, at `peekCode`'s load of its `*const u16`, a `u16` decoder
 that reads an error fragment as a number, writes the copy below WORK and elaborates it; it is
 killed only when Lean fails in the kernel theorems that state the rule and not in `peekCode` or
