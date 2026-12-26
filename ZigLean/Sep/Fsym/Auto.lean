@@ -2025,9 +2025,9 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     let T ← whnfR (← inferType t)
     unless T.isConstOf ``Nat || T.isConstOf ``Int do continue
     let isProduct := t.isAppOf ``HMul.hMul || t.isAppOf ``Nat.mul
-    for eqs in if isProduct && !diffs.isEmpty then #[inProduct, eqs] else #[eqs] do
+    for es in if isProduct && !diffs.isEmpty then #[inProduct, eqs] else #[eqs] do
       let s ← saveState
-      match ← (try at? eqs t cases catch _ => do s.restore; pure none) with
+      match ← (try at? es t cases catch _ => do s.restore; pure none) with
       | some e => out := out.push e
       | none => pure ()
   return out
