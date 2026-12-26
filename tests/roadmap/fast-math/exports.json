@@ -44,6 +44,26 @@
       "out": "air/changed/{version}", "source": "regions.zig", "filter": "regions.changed.",
       "versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"], "cwd": "fixture",
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air/convert/{version}", "source": "regions.zig", "filter": "regions.convert.",
+      "versions": ["0.15.2", "0.16.0", "0.17.1"], "cwd": "fixture",
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air/shared/{version}", "source": "regions.zig", "filter": "regions.shared.",
+      "versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"], "cwd": "fixture",
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air/wide/{version}", "source": "regions.zig", "filter": "regions.wide.",
+      "versions": ["0.14.1", "0.15.2", "0.16.0", "0.17.1"], "cwd": "fixture",
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "air/ceil/{version}", "source": "ceil.zig", "filter": "ceil.",
+      "versions": ["0.17.1"], "cwd": "fixture",
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     }
   ]
 }

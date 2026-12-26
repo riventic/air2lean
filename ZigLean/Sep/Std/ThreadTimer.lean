@@ -20,8 +20,9 @@ with checked arithmetic, and the clock model bounds a reading only by the larges
 (`Os.timespecLimit`, about `2^93` nanoseconds; `Os.Env.ClockLt`, part of OSK-01). So `Timer.read` can
 panic with a clock that OSK-01 allows, one that reads `0` and then `2^64` (`since_overflow`; about 584
 years apart). `read_ct` therefore takes
-`Os.ElapsedFits V k`: two readings in `V k` are at most `2^64 - 10^9` nanoseconds apart. No premise of
-`docs/premises.md` gives it, so a theorem that carries it is conditional on it.
+`Os.ElapsedFits V k`: two readings in `V k` are at most `2^64 - 10^9` nanoseconds apart. Premise OSK-03
+(`Os.Env.ClockFits`) gives it: the readings of a clock that does not go back lie in the range
+`Os.FitsU64` (`Os.Env.ClockFits.reading`), and that range has the property (`Os.ElapsedFits.fitsU64`).
 -/
 
 namespace Zig
@@ -31,10 +32,20 @@ open FAssn Conc
 namespace Os
 
 /-- **The elapsed time of clock `k` fits in a `u64`** (module doc): of two readings in the range `V k`,
-one is at most `2^64 - 10^9` nanoseconds above the other. A hypothesis on the environment, through the
-range; no premise gives it. -/
+one is at most `2^64 - 10^9` nanoseconds above the other. -/
 def ElapsedFits (V : Clock → Int → Prop) (k : Clock) : Prop :=
   ∀ a b, V k a → V k b → b - a ≤ 2 ^ 64 - 1000000000
+
+/-- The readings that premise OSK-03 allows (`Env.ClockFits`). -/
+def FitsU64 (_ : Clock) (v : Int) : Prop := 0 ≤ v ∧ v ≤ 2 ^ 64 - 1000000000
+
+theorem ElapsedFits.fitsU64 (k : Clock) : ElapsedFits FitsU64 k :=
+  fun a b ⟨ha, _⟩ ⟨_, hb⟩ => by omega
+
+/-- Under premise OSK-03 each reading of a clock that does not go back is in the range `FitsU64`. -/
+theorem Env.ClockFits.reading {env : Os.Env} (h : env.ClockFits) {k : Clock} (hk : k.monotone = true)
+    (i : Nat) : FitsU64 k (env.clock k i) :=
+  ⟨Int.natCast_nonneg _, by have := h k hk i; omega⟩
 
 /-- **The state of the clock** for the one thread that reads it: from the next read on, the readings
 of clock `k` lie in the range `V k`. -/
@@ -208,28 +219,26 @@ theorem since_overflow : since (2 ^ 64) 0 = throw .overflow := by
 /-- The readings `0` and then `2^64` for good: monotone, and below the largest `timespec`. -/
 def overflowClock (env : Os.Env) : Os.Env := { env with clock := fun _ i => if i = 0 then 0 else 2 ^ 64 }
 
-/-- That clock meets what premise OSK-01 says of every clock (`Env.ClockMono`, `Env.ClockLt`), so the
-premises do not exclude the panic of `since_overflow`. -/
+/-- That clock meets what premise OSK-01 says of every clock (`Env.ClockMono`, `Env.ClockLt`), so OSK-01
+does not exclude the panic of `since_overflow`. -/
 theorem overflowClock_osk (env : Os.Env) :
     (overflowClock env).ClockMono ∧ (overflowClock env).ClockLt :=
   ⟨fun _ _ i j hij => by simp only [overflowClock]; split <;> split <;> omega,
     fun _ i => by simp only [overflowClock, timespecLimit]; split <;> decide⟩
 
-/-- A range for a clock that stays below `2^64 - 10^9` nanoseconds (584 years after its start), the
-state of every machine: `ElapsedFits` holds, so the hypothesis has instances. -/
-theorem elapsedFits_of_lt (k : Clock) :
-    ElapsedFits (fun _ v => 0 ≤ v ∧ v ≤ 2 ^ 64 - 1000000000) k := fun a b ha hb => by omega
+/-- Premise OSK-03 excludes it. -/
+theorem overflowClock_not_fits (env : Os.Env) : ¬ (overflowClock env).ClockFits :=
+  fun h => absurd (h .boot rfl 1) (by simp [overflowClock])
 
-/-- **The hypotheses of the contracts below hold together**: a clock that counts up to 1000 and stays
-there meets premise OSK-01, and its readings lie in a range that meets `ElapsedFits` for every clock. -/
-theorem elapsedFits_witness :
-    ∃ env : Os.Env, env.ClockMono ∧ env.ClockLt ∧ ∃ V, (∀ k, ElapsedFits V k) ∧
-      ∀ k i, V k (env.clock k i) :=
-  ⟨{ Os.Env.example with clock := fun _ i => Nat.min i 1000 },
-    fun _ _ i j hij => by simp only [Nat.min_def]; split <;> split <;> omega,
-    fun _ i => Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by decide),
-    fun _ v => 0 ≤ v ∧ v ≤ 1000, fun _ _ _ h h' => by omega, fun _ i =>
-      ⟨by simp only []; omega, by simp only [Nat.min_def]; split <;> omega⟩⟩
+/-- A clock that counts up to 1000 and stays there. -/
+def steadyClock (env : Os.Env) : Os.Env := { env with clock := fun _ i => Nat.min i 1000 }
+
+/-- **The premises on the clocks hold together**: `steadyClock` meets OSK-01 and OSK-03. -/
+theorem steadyClock_osk (env : Os.Env) :
+    (steadyClock env).ClockMono ∧ (steadyClock env).ClockLt ∧ (steadyClock env).ClockFits :=
+  ⟨fun _ _ i j hij => by simp only [steadyClock, Nat.min_def]; split <;> split <;> omega,
+    fun _ i => Nat.lt_of_le_of_lt (Nat.min_le_right i 1000) (by decide),
+    fun _ _ i => Nat.le_trans (Nat.min_le_right i 1000) (by decide)⟩
 
 end Timer
 

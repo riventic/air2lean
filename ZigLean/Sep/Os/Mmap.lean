@@ -176,6 +176,9 @@ theorem Holds.reblock {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Block} {
     exact this
   have hget := blocks_set_get hb hbs
   have hb' : m'.blocks[b]? = some nb := by rw [hget]; simp
+  obtain ⟨hlb, hlt⟩ : blk.live = true ∧ blk.kind.mappedLo < blk.bytes.size := by
+    obtain ⟨blk', hb', hl', hS', hK', hlo'⟩ := hh.bauth (sep_comm hp)
+    rw [hb] at hb'; cases hb'; exact ⟨hl', by rw [hK', hS']; exact hlo'⟩
   -- the frame's claims on `b` are dormant
   have hok : Ghost.Ok (Ghost.exts (extOne b S K)) rF.gh := by
     have := hh.ghost.1; rwa [hrg] at this
@@ -184,9 +187,8 @@ theorem Holds.reblock {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Block} {
     rwa [Ghost.ls_exts_add] at this
   obtain ⟨hdisj, hmatch⟩ := hh.reblock_heap hb hbs hsh ha hk hkeep hdom
   refine ⟨hdisj, hmatch.reShare (Ghost.share_add₂ (by rw [hrg]; rfl) rfl), Know.sub_none _,
-    hh.knowF.trans (KMono.set hb ha hc hbs fun hd => by
-      obtain ⟨blk', hb', hl', -⟩ := hh.bauth (sep_comm hp)
-      rw [hb] at hb'; cases hb'; rw [hl'] at hd; cases hd),
+    hh.knowF.trans (KMono.set hb ha hc hbs (fun _ => .of_lo hlt) fun hd => by
+      rw [hlb] at hd; cases hd),
     ⟨Ghost.ok_exts_change hok fun x hx => ?_, fun x => ?_,
       (hh.ghost.2.2.1.mono (by rw [hbs]; simp)).congr (by simp only [reblockRes]; rw [hrg, Ghost.exts_add_cl, Ghost.exts_add_cl]),
       by have := hh.ghost.2.2.2.keep hka; rw [hrg] at this; simpa [reblockRes] using this⟩⟩
@@ -296,7 +298,7 @@ theorem Holds.grow {m m' : Mem} {r rF : Res} {b : BlockId} {blk nb : Block} {S :
   rw [ecb, els] at hvb
   obtain ⟨hz, hv', he⟩ := ECell.auth1_move (S' := nb.bytes.size) (K' := nb.kind) hvb.1
   refine ⟨hdisj, hmatch.reShare (Ghost.share_add₂ (by rw [hrg]; rfl) rfl), Know.sub_none _,
-    hh.knowF.trans (KMono.set hb ha hc hbs (fun hd => by rw [hl0] at hd; cases hd) (by rw [hk])), ?_⟩
+    hh.knowF.trans (KMono.set hb ha hc hbs (fun _ => .of_lo (by rw [hK, hS]; exact hlo)) (fun hd => by rw [hl0] at hd; cases hd) (by rw [hk])), ?_⟩
   show GOk m' (Ghost.atExt b (ECell.auth1 nb.bytes.size nb.kind q)) rF.gh
   refine ⟨⟨⟨fun γ => ?_, fun x => ?_, hok.1.2.2.1.congr (by funext x y; simp) (by rw [els, els]),
       by simpa using hok.1.2.2.2⟩, ?_⟩,

@@ -8,9 +8,8 @@ and retired in L21: the full-state contracts replace them ([thread-specs.md](thr
 
 **Principle (user decision, 2026-10-08).** Only base OS primitives get trusted models. Std code
 above them is translated from its AIR and proved. The allocator track does this already: OSM-01
-trusts `posix.mmap`/`munmap`/`mremap`, `AllocSpec` is the generic vtable spec, and
-`--allocator-model translated` is the dual mode (`docs/allocator-model.md` on
-`codex/alloc-translated-p1`). This document applies the same plan to threads, futexes and
+trusts `posix.mmap`/`munmap`/`mremap` and `AllocSpec` is the generic vtable spec
+(`docs/allocator-model.md`). This document applies the same plan to threads, futexes and
 `std.Io`.
 
 **Why.** The concurrency audit (`codex/audit-concurrency`, `docs/architecture-audit/concurrency.md`
@@ -201,6 +200,7 @@ translated thread mode. Each primitive is a `SyncOp` (a scheduling point) of the
 | **OST-03** ids, handles, CPU count | `gettid`, `getpid`, `sched_getaffinity` / `pthread_self`, `pthread_threadid_np`, `sysctlbyname("hw.logicalcpu")` | Ids are distinct per live thread (oracle values). The CPU count is an **environment parameter** `cpus ≥ 1`, so it is a theorem premise, never a constant. It determines `async_limit = cpus - 1`, so inline `Group.async` falls out of the translated code (D-IO-INLINE). |
 | **OSY-01** yield | `os.linux.sched_yield` / `sched_yield` | `SyncOp.yield`, always succeeds |
 | **OSK-01** clock | `os.linux.clock_gettime` (above the vDSO) / `clock_gettime` | Oracle timestamp per clock. `.awake`/`.boot` are monotone per clock across the run (TMR-02 timed scheduler, opt-in). In the default mode the value is arbitrary but monotone. |
+| **OSK-03** clock bound | the same calls for `.awake` and `.boot` | A reading is at most `2^64 - 10^9` ns, so `std.time.Timer`'s elapsed time fits its `u64`. A hypothesis (`Env.ClockFits`) of the programs that compute it. |
 | **OSK-02** sleep | `os.linux.clock_nanosleep` / `clock_nanosleep`, `nanosleep` | `SyncOp.yield`, then return `0` or `EINTR` (oracle). There is no duration guarantee unless TMR-02 is on. |
 | **OSG-01** cancel signals | `sigaction(.IO/.PIPE, doNothing)`, `tgkill`/`pthread_kill(.IO)`, `sigprocmask`, `sigaltstack` | Handler installation has no memory effect. `kill(t, .IO)` sets a **pending interrupt** on `t`, so its current or next OSF-01/OSK-02 call returns `EINTR`. This is the only liveness-relevant part: cancelation of a blocked worker terminates. For partial correctness the oracle `EINTR` of OSF-01 already over-approximates it. |
 | **OSM-01** (existing) | `posix.mmap`/`munmap`/`mremap` | Thread stacks (Linux) and `Threaded`'s `page_allocator` |
@@ -315,9 +315,8 @@ are ported to state this premise. A concrete corollary for `Io.Threaded` follows
 
 ### 4.4 What gets replaced (migration, dual mode)
 
-* **Add `--thread-model std|translated`**, a sibling of `--allocator-model`. Translated thread
-  mode requires translated allocator mode, because thread stacks and `Task`/`Future` blocks come
-  from translated allocators.
+* **Add `--thread-model std|translated`.** Thread stacks and `Task`/`Future` blocks come from
+  translated allocators, the only allocators there are.
   * In `std` mode (the default) the output is **byte-identical**. Check this with P1's
     `goldens.py` over every committed golden and the fresh 0.16.0/0.15.2/0.14.1 example exports.
     New rows are gated by `StdModel.activeIn`.

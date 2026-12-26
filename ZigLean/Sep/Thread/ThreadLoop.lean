@@ -116,13 +116,8 @@ theorem FTTotalTriple.loop_measure {body : MM σ ε} {again : ε → Bool} (I : 
     ∀ s, FTTotalTriple (I s) ((Zig.loop body again).run s) post := by
   intro s
   have h := FTTotalTriple.loop_ghost (again := again) (fun s n => ⟪n = μ s⟫ ⋆ I s) post
-    (fun s n => FTTotalTriple.lift fun hn => (step s).conseq (fun _ h => h) fun r x hx => by
-      obtain ⟨e, s'⟩ := r
-      cases ha : again e
-      · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hx; exact floopNext_exit ha hx
-      · simp only [ha, ↓reduceIte] at hx
-        obtain ⟨hlt, hi⟩ := sep_lift.mp hx
-        exact floopNext_repeat ha (n' := μ s') (by omega) (sep_lift.mpr ⟨rfl, hi⟩)) s (μ s)
+    (fun s n => FTTotalTriple.lift fun hn =>
+      (step s).conseq (fun _ h => h) (floopNext_measure hn)) s (μ s)
   exact h.conseq (fun r hr => sep_lift.mpr ⟨rfl, hr⟩) fun _ _ h => h
 
 end Zig

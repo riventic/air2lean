@@ -36,6 +36,13 @@ MUTANTS = {
     # The waits sleep instead of returning without a wake.
     "no-spurious-return": ("Futex", [("def ones : Nat → Nat := fun _ => 1", "def ones : Nat → Nat := fun _ => 0")],
         {"next_lone"}),
+    # `main` has a duty only until it publishes, so nobody is due while the thread sleeps after that.
+    "duty-ends-at-publish": ("FutexClient", [
+        ("due G u := u = 0 ∧ (G 0 = 11 ∨ G 0 = 12)", "due G u := u = 0 ∧ G 0 = 12"),
+        ("proto.Due G u ↔ u = 0 ∧ (G 0 = 11 ∨ G 0 = 12)", "proto.Due G u ↔ u = 0 ∧ G 0 = 12")],
+        {"waiter_safe"}),
+    # The cost does not count the spawned thread, so its last turn does not pay.
+    "end-unpaid": ("FutexClient", [("fun N G => G 0 + if N = 1 then 0 else G 1", "fun _ G => G 0")], {"waiter_safe"}),
     # The loop's loads read the newest message.
     "newest-load": ("Stale", [("def ld : MemM (BitVec 32) := atomicLoadAt 1", "def ld : MemM (BitVec 32) := atomicLoadAt 0")],
         {"f_old", "ld_step"}),

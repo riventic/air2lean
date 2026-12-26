@@ -16,8 +16,8 @@ run's `outcome` has the writes of the condition's state, as pairs `(waiters, sig
 * `assume_run`: `error.Timeout` does not say that nobody signaled: a client that takes it so fails.
 * `handoff_expired`: `handoff` receives the value also when its first wait times out.
 * `overflow_run`: with a clock that jumps by 2^64 ns, which premise OSK-01 allows
-  (`Timer.overflowClock_osk`), `Timer.read` panics. The hypothesis `Os.ElapsedFits` of `Client.lean`
-  excludes this clock.
+  (`Timer.overflowClock_osk`), `Timer.read` panics. Premise OSK-03 (`Os.Env.ClockFits`)
+  excludes this clock (`Timer.overflowClock_not_fits`).
 
 The same schedules give these outcomes over every translation of `check.sh`, for Linux and macOS.
 -/
@@ -36,7 +36,7 @@ def mainWait [Zig.Os.HasEnv] (ns : BitVec 64) : ConcM Tgt (Except ErrName (BitVe
   | .error e => pure (.error e)
   | .ok a =>
     let r ← receive box ns
-    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    let _ ← ConcM.join (Tgt := Tgt) a
     pure r
 
 /-- As `mainWait`, by a client that takes `error.Timeout` as "nobody signaled": it then locks the mutex
@@ -50,7 +50,7 @@ def mainAssume [Zig.Os.HasEnv] (ns : BitVec 64) : ConcM Tgt (Except ErrName (Bit
       Thread_Mutex_lock box
       if ← ConcM.liftMem (letI := boolEncLoose; Zig.load Bool 1 (box 20)) then throw .unreachable
       Thread_Mutex_unlock box
-    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    let _ ← ConcM.join (Tgt := Tgt) a
     pure r
 
 /-- A run from the globals `gs`, in the environment `env`, whose schedule's first choices are `l` (then

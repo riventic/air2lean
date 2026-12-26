@@ -119,6 +119,18 @@ theorem Fits.wp_liftPartLive (hF : L.Fits K P U ok) {α : Type} {x : MemM α} {P
   obtain ⟨ht, hj⟩ := hL.ht (t := t) (by rw [upd_self]; exact hg)
   exact hF.wp_liftPartUnjoined hi hc ht hj htt hp h hret
 
+/-- **A live thread changes its part at the same memory** (`FLock.Inv.eupdPart` with the protocol's
+`Fits.pstep`): it drops, splits or duplicates resources that no memory step touches. -/
+theorem Fits.eupdPart (hF : L.Fits K P U ok) {Qa : FAssn} {G : ThreadId → γ} {g : γ}
+    {t : ThreadId} {m : Mem} (hi : P.inv (upd G t g) m) (hc : m.current = t)
+    (hg : L.ph g ≠ .gone) (hu : EUpd (fun r => r = L.part g) Qa) :
+    ∃ r, Qa r ∧ P.inv (upd G t (L.setPart g r)) m := by
+  have htt : FTTotalTriple (fun r => r = L.part g) (pure () : MemM Unit) (fun _ => Qa) :=
+    .ofSeq (FTotalTriple.eupd hu (FTotalTriple.ret (Q := fun _ : Unit => Qa) ())) (ThreadLocal.pure ())
+  exact ((hF.wp_liftPartLive (G₀ := G) (d := 0)
+    (Q := fun _ _ m' _ => ∃ r, Qa r ∧ P.inv (upd G t (L.setPart g r)) m') hi hc hg htt.1 rfl
+    (fun _ _ r _ hq _ hi' => ⟨r, hq, hi'⟩) (.inr htt.2)).liftMem_ok (v := ()) (m' := m) rfl).2
+
 /-- **A call of a concurrent function by a live thread on its own part** (`WP.call_steps` with
 `Fits.wp_liftPartLive`): the call's `CTriple` on the part, at any lock place that is not `gone`,
 inside another object's code too (a condition's waiter that reads a clock while it holds the lock,
@@ -477,6 +489,42 @@ The two parts reconstruct the complete post-resource of the existing thread rule
 assuming that the caller part stays fixed. The new ghost value realizes that split and re-establishes the
 protected assertion. The rest's move (`hU`) gets the post's facts `Qp a rp` and `Qh a rh` on the
 new split. The ordinary `wp_hold` rule is the fixed-caller instance below. -/
+theorem Fits.wp_holdPartsR (hF : L.Fits K P U ok) {α : Type} {x : MemM α}
+    {G G' : ThreadId → γ} {Pa : FAssn} {Qp Qh : α → FAssn}
+    {t : ThreadId} {m : Mem} {d : Nat} {g' : Res → Res → γ}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (hi : P.inv G' m) (hc : m.current = t) (hh : L.ph (G' t) = .holds)
+    (htt : FTTriple Pa x (fun a => Qp a ⋆ Qh a))
+    (hpa : ∀ r, L.R G' r → FHeap.Disjoint (L.part (G' t)).heap r.heap →
+      Pa (rsum (L.part (G' t)) r))
+    (hR : ∀ a rp rh, Qp a rp → Qh a rh → L.R (upd G' t (g' rp rh)) rh)
+    (hg' : ∀ a rp rh, Qp a rp → Qh a rh →
+      L.ph (g' rp rh) = .holds ∧ L.part (g' rp rh) = rp ∧ L.held (g' rp rh) = rh)
+    (hU : ∀ a rX m' rp rh, Qp a rp → Qh a rh → L.Inv G' rX m → U G' rX m →
+      joinedB m t = false →
+      FStepIn (rsum (L.wordR m) rX).owned m m'
+        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part (G' t)) (L.held (G' t))).shared) →
+      m'.threads = m.threads → L.Inv (upd G' t (g' rp rh)) rX m' →
+      U (upd G' t (g' rp rh)) rX m')
+    (h : ∀ a m' rp rh, m'.current = t → m'.threads = m.threads → Qp a rp → Qh a rh →
+      P.inv (upd G' t (g' rp rh)) m' → Q a G m' d)
+    (hret : P.Partial ∨ FTTReturns Pa x) :
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m d := by
+  obtain ⟨rX, hiL, hU₀⟩ := (hF.inv G' m).mp hi
+  obtain ⟨ht, hjt⟩ := hiL.ht (by rw [hh]; decide)
+  refine hiL.wp_liftMem hc ht hjt htt (hpa _ (hiL.res t (LPh.held_of_holds hh)) (hiL.pdisj t))
+    (fun a m' r' _ hq ⟨_, hfr, hs⟩ hc' hk => ?_) hret
+  replace hs := hfr.rest hs
+  obtain ⟨rp, rh, hd, rfl, hqp, hqh⟩ := hq
+  obtain ⟨hph, hpt, hhd⟩ := hg' a rp rh hqp hqh
+  have hl := hk (g' rp rh) (by rw [hph, hh]) (by rw [hpt, hhd])
+    (by rw [hpt, hhd]; exact hd) (fun h => by rw [hph] at h; cases h)
+    (fun h => by rw [hh] at h; cases h)
+    (fun _ => by rw [hhd]; exact hR a rp rh hqp hqh)
+  exact h a m' rp rh hc' hs.threads hqp hqh
+    ((hF.inv _ _).mpr ⟨rX, hl, hU a rX m' rp rh hqp hqh hiL hU₀ hjt hs hs.threads hl⟩)
+
+/-- `Fits.wp_holdPartsR` for a protocol without a turn cost, or in partial correctness. -/
 theorem Fits.wp_holdParts (hF : L.Fits K P U ok) {α : Type} {x : MemM α}
     {G G' : ThreadId → γ} {Pa : FAssn} {Qp Qh : α → FAssn}
     {t : ThreadId} {m : Mem} {d : Nat} {g' : Res → Res → γ}
@@ -501,26 +549,42 @@ theorem Fits.wp_holdParts (hF : L.Fits K P U ok) {α : Type} {x : MemM α}
         | exact .inl rfl
         | exact .inr rfl
         | assumption) :
-    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m d := by
-  obtain ⟨rX, hiL, hU₀⟩ := (hF.inv G' m).mp hi
-  obtain ⟨ht, hjt⟩ := hiL.ht (by rw [hh]; decide)
-  refine hiL.wp_liftMem hc ht hjt htt (hpa _ (hiL.res t (LPh.held_of_holds hh)) (hiL.pdisj t))
-    (fun a m' r' _ hq ⟨_, hfr, hs⟩ hc' hk => ?_) (.inl hpart)
-  replace hs := hfr.rest hs
-  obtain ⟨rp, rh, hd, rfl, hqp, hqh⟩ := hq
-  obtain ⟨hph, hpt, hhd⟩ := hg' a rp rh hqp hqh
-  have hl := hk (g' rp rh) (by rw [hph, hh]) (by rw [hpt, hhd])
-    (by rw [hpt, hhd]; exact hd) (fun h => by rw [hph] at h; cases h)
-    (fun h => by rw [hh] at h; cases h)
-    (fun _ => by rw [hhd]; exact hR a rp rh hqp hqh)
-  exact h a m' rp rh hc' hs.threads hqp hqh
-    ((hF.inv _ _).mpr ⟨rX, hl, hU a rX m' rp rh hqp hqh hiL hU₀ hjt hs hs.threads hl⟩)
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m d :=
+  hF.wp_holdPartsR hi hc hh htt hpa hR hg' hU h (.inl hpart)
 
 /-- **A step of the lock's holder `t` on the lock's resource** (module doc): a thread triple from
 what the resource `L.R G'` gives (`hpa`; the holder's part framed); after it, the holder's new
 ghost value `g' r` (holding, the same part, the new resource `r`) gives the resource (`hR`) and
 keeps `U` (`hU`). (The premises in the order `fsym` proves them: `hR`, which the post of the
 step decides, before `hg'` and `hU`; ledger #70.) -/
+theorem Fits.wp_holdR (hF : L.Fits K P U ok) {α : Type} {x : MemM α} {G G' : ThreadId → γ}
+    {Pa : FAssn} {Qa : α → FAssn} {t : ThreadId} {m : Mem} {d : Nat} {g' : Res → γ}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (hi : P.inv G' m) (hc : m.current = t) (hh : L.ph (G' t) = .holds)
+    (htt : FTTriple Pa x Qa) (hpa : ∀ r, L.R G' r → Pa r)
+    (hR : ∀ a r, Qa a r → L.R (upd G' t (g' r)) r)
+    (hg' : ∀ r, L.ph (g' r) = .holds ∧ L.part (g' r) = L.part (G' t) ∧
+      L.held (g' r) = r)
+    (hU : ∀ rX m' r, L.Inv G' rX m → U G' rX m → joinedB m t = false →
+      FStepIn (rsum (L.wordR m) rX).owned m m'
+        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part (G' t)) (L.held (G' t))).shared) →
+      m'.threads = m.threads →
+      L.Inv (upd G' t (g' r)) rX m' → U (upd G' t (g' r)) rX m')
+    (h : ∀ a m' r, m'.current = t → m'.threads = m.threads → Qa a r →
+      P.inv (upd G' t (g' r)) m' → Q a G m' d)
+    (hret : P.Partial ∨ FTTReturns Pa x) :
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m d := by
+  refine hF.wp_holdPartsR (Qp := fun _ r => r = L.part (G' t)) (Qh := Qa)
+    (g' := fun _ rh => g' rh) hi hc hh (htt.frameL (R := fun r => r = L.part (G' t)))
+    (fun r hr hd => ⟨_, _, hd, rfl, rfl, hpa r hr⟩)
+    (fun a _ rh _ hq => hR a rh hq) (fun a rp rh hp _ => ?_)
+    (fun _ rX m' _ rh _ _ => hU rX m' rh) (fun a m' _ rh hc' ht' _ hq => h a m' rh hc' ht' hq)
+    (hret.imp_right fun h => (((FTTotalTriple.frame (R := fun r => r = L.part (G' t)) ⟨htt, h⟩).conseq
+      (fun _ => sep_comm) fun _ _ => id).2))
+  subst rp
+  exact hg' rh
+
+/-- `Fits.wp_holdR` for a protocol without a turn cost, or in partial correctness. -/
 theorem Fits.wp_hold (hF : L.Fits K P U ok) {α : Type} {x : MemM α} {G G' : ThreadId → γ}
     {Pa : FAssn} {Qa : α → FAssn} {t : ThreadId} {m : Mem} {d : Nat} {g' : Res → γ}
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
@@ -541,15 +605,28 @@ theorem Fits.wp_hold (hF : L.Fits K P U ok) {α : Type} {x : MemM α} {G G' : Th
         | exact .inl rfl
         | exact .inr rfl
         | assumption) :
-    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m d := by
-  refine hF.wp_holdParts (Qp := fun _ r => r = L.part (G' t)) (Qh := Qa)
-    (g' := fun _ rh => g' rh) hi hc hh (htt.frameL (R := fun r => r = L.part (G' t)))
-    (fun r hr hd => ⟨_, _, hd, rfl, rfl, hpa r hr⟩)
-    (fun a _ rh _ hq => hR a rh hq) (fun a rp rh hp _ => ?_)
-    (fun _ rX m' _ rh _ _ => hU rX m' rh) (fun a m' _ rh hc' ht' _ hq => h a m' rh hc' ht' hq)
-    hpart
-  subst rp
-  exact hg' rh
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m d :=
+  hF.wp_holdR hi hc hh htt hpa hR hg' hU h (.inl hpart)
+
+/-- `Fits.wp_holdR` with a total thread triple: for every protocol, also one that counts turns
+(`WP.liftMem_fownedT`). -/
+theorem Fits.wp_holdT (hF : L.Fits K P U ok) {α : Type} {x : MemM α} {G G' : ThreadId → γ}
+    {Pa : FAssn} {Qa : α → FAssn} {t : ThreadId} {m : Mem} {d : Nat} {g' : Res → γ}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (hi : P.inv G' m) (hc : m.current = t) (hh : L.ph (G' t) = .holds)
+    (htt : FTTotalTriple Pa x Qa) (hpa : ∀ r, L.R G' r → Pa r)
+    (hR : ∀ a r, Qa a r → L.R (upd G' t (g' r)) r)
+    (hg' : ∀ r, L.ph (g' r) = .holds ∧ L.part (g' r) = L.part (G' t) ∧
+      L.held (g' r) = r)
+    (hU : ∀ rX m' r, L.Inv G' rX m → U G' rX m → joinedB m t = false →
+      FStepIn (rsum (L.wordR m) rX).owned m m'
+        ((rsum (L.wordR m) rX).shared.inter (rsum (L.part (G' t)) (L.held (G' t))).shared) →
+      m'.threads = m.threads →
+      L.Inv (upd G' t (g' r)) rX m' → U (upd G' t (g' r)) rX m')
+    (h : ∀ a m' r, m'.current = t → m'.threads = m.threads → Qa a r →
+      P.inv (upd G' t (g' r)) m' → Q a G m' d) :
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m d :=
+  hF.wp_holdR hi hc hh htt.1 hpa hR hg' hU h (.inr htt.2)
 
 end FLock
 end Zig
