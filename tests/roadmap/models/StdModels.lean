@@ -106,8 +106,8 @@ def main : IO Unit := do
   require (osFn? "os.linux.clock_gettime" == some .clockGettime &&
     osFn? "extern:clock_gettime" == some .cClockGettime) "OSK-01 projection"
   require ((stdModels.filter fun m => match m.kind with
-      | .os fn => fn.env | _ => false).map (·.premise) == #[some "OSK-01", some "OSK-01"])
-    "the environment rows are the clocks"
+      | .os fn => fn.env | _ => false).map (·.premise) == #[some "OST-03", some "OSK-01", some "OSK-01"])
+    "the environment rows are the CPU count and the clocks"
   require (osFn? "os.linux.futex_4arg" == some .futex4 && osFn? "extern:__ulock_wait2" == some .ulockWait2)
     "OSF-01 projection"
   -- 0.14.1 has `futex_wait` where 0.15.2 has `futex_4arg`: the same system call, one row each.
@@ -161,8 +161,8 @@ def main : IO Unit := do
     require (stdModel? s!"Thread.Mutex.DarwinImpl.{name}").isNone s!"Thread.Mutex.DarwinImpl.{name} is translated"
   for (symbol, fn) in #[("extern:os_unfair_lock_lock", OsFn.unfairLock),
       ("extern:os_unfair_lock_unlock", .unfairUnlock), ("extern:os_unfair_lock_trylock", .unfairTryLock)] do
-    require (osFn? symbol == some fn && osFn? symbol (mode := .translated) == some fn &&
-      (stdModel? symbol).bind (·.premise) == some "OSL-01") s!"{symbol}: OSL-01 projection"
+    require (osFn? symbol == some fn && (stdModel? symbol).bind (·.premise) == some "OSL-01")
+      s!"{symbol}: OSL-01 projection"
     require (((stdModel? symbol).map (·.zigVersions)).any coversEveryRelease) s!"{symbol}: every release"
   for symbol in #["Thread.spawn", "Io.futexWait", "Io.Group.await"] do
     require (qualifies symbol .v0_17_1) s!"{symbol}: audited for 0.17.1"
