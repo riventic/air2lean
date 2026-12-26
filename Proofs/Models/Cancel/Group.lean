@@ -216,13 +216,9 @@ def proto : Proto Tgt Gh where
         gh = .task r ⟨g, st, dn, As, Ad, ks, kd⟩ 0 0 false
   fin g := ∃ r W s d, g = .task r W s d true
 
-instance : proto.ErrnoStable where
-  keeps t G m _ hi := by
-    have ho := (hi.own.current t).changeErrno
-    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
-    rw [e] at ho ⊢
-    exact ⟨ho, hi.task, hi.main, hi.t0,
-      fun ph r W h0 hp => (hi.grp ph r W h0 hp).imp_right (·.congr rfl rfl)⟩
+instance : proto.ErrnoStable := .of_fowned fun _ _ _ _ _ hi ho =>
+  ⟨ho _ _ hi.own, hi.task, hi.main, hi.t0,
+    fun ph r W h0 hp => (hi.grp ph r W h0 hp).imp_right (·.congr rfl rfl)⟩
 
 /-- No live byte is left. -/
 def Freed (m : Mem) : Prop := m.heap = Heap.empty

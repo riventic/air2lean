@@ -61,13 +61,8 @@ def proto : Proto Tgt Gh where
     | .bumpTwice _ => False
   fin g := ∃ c r, g = .kid (some c) r
 
-instance : proto.ErrnoStable where
-  keeps t G m _ hi := by
-    obtain ⟨rO, ho⟩ := hi.own
-    have ho := (ho.current t).changeErrno
-    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
-    rw [e] at ho ⊢
-    exact ⟨⟨rO, ho⟩, hi.pre, hi.post, hi.main, hi.kids, hi.spawners⟩
+instance : proto.ErrnoStable := .of_fowned fun _ _ _ _ _ hi ho =>
+  ⟨hi.own.imp fun _ => ho _ _, hi.pre, hi.post, hi.main, hi.kids, hi.spawners⟩
 
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop := fun _ _ _ _ => False
 

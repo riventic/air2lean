@@ -224,13 +224,8 @@ def protoOf {Tgt : Type} (init : Tgt → Gh → Prop) : Proto Tgt Gh where
   strict := true
   joins g := ∃ r B, g = .main .j1 r B ∨ g = .main .j2 r B
 
-instance {Tgt : Type} {init : Tgt → Gh → Prop} : (protoOf a b init).ErrnoStable where
-  keeps t G m _ hi := by
-    obtain ⟨rO, ho⟩ := hi.own
-    have ho := (ho.current t).changeErrno
-    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
-    rw [e] at ho ⊢
-    exact ⟨⟨rO, ho⟩, hi.kids, hi.main, hi.t0⟩
+instance {Tgt : Type} {init : Tgt → Gh → Prop} : (protoOf a b init).ErrnoStable :=
+  .of_fowned fun _ _ _ _ _ hi ho => ⟨hi.own.imp fun _ => ho _ _, hi.kids, hi.main, hi.t0⟩
 
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=

@@ -16,8 +16,8 @@ already has:
 
 - a protocol with a lock keeps every step of a thread on its own part (`FLock.Fits.pstep`), and the
   change is one: `FLock.Fits.errnoStable`;
-- a protocol over the threads' parts, with or without shared words: `FOwned.changeErrno`,
-  `ScWords.Of.errnoStable`;
+- a protocol over the threads' parts, with or without shared words: `ErrnoStable.of_fowned` (from
+  `FOwned.changeErrno`), `ScWords.Of.errnoStable`;
 - one that states its blocks itself names their kinds: `Mem.changeErrno_block`.
 
 A protocol whose invariant fixes the value of an `errno` cell has no instance, and no rule for a

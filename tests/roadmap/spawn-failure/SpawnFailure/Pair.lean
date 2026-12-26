@@ -138,12 +138,8 @@ def proto : Proto Tgt Gh where
   strict := true
   joins g := ∃ r B, g = .main .one r B ∨ g = .main .two r B ∨ g = .main .j1 r B
 
-instance : (proto v).ErrnoStable where
-  keeps t G m _ hi := by
-    have ho := (hi.own.current t).changeErrno
-    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
-    rw [e] at ho ⊢
-    exact ⟨ho, hi.kids, hi.main, hi.t0⟩
+instance : (proto v).ErrnoStable :=
+  .of_fowned fun _ _ _ _ _ hi ho => ⟨ho _ _ hi.own, hi.kids, hi.main, hi.t0⟩
 
 /-- The declared result contract: the sum, or a declared spawn error; every child joined. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=

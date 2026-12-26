@@ -58,9 +58,9 @@ then `Os.errnoReturn` in the same turn. The change is not part of `Thread.fork`,
   (`Thread.forkWith_changeErrno`), so a client's proof about the fork's memory stays as it was.
 - **`ErrnoStable`** has instances for the lock protocols (`FLock.Fits.errnoStable`, from the step
   property that they have already), the shared-word protocols (`ScWords.Of.errnoStable`), fork-join
-  and the futures. A protocol with an invariant of its own proves it in a few lines, from
-  `FOwned.changeErrno` if it is stated over the threads' parts, or from the kind of each block that
-  it describes (`BlkAt.changeErrno`, `Mem.changeErrno_block`).
+  and the futures. A protocol with an invariant of its own over the threads' parts names the facts of
+  its invariant (`ErrnoStable.of_fowned`). One that describes raw blocks shows it from their kinds
+  (`BlkAt.changeErrno`, `Mem.changeErrno_block`).
 - **After a failure** the memory is `m.changeErrno`, not `m`: `WP.spawnFailureFrame`,
   `WP.failedSpawnCleanup` and `WP.spawnFailureRetains_fowned` say so. No resource owns the cell, so
   the ownership split, the grant and the ghost state are unchanged.

@@ -987,6 +987,20 @@ open Zig
 variable {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem}
   {n : Nat} {own : ThreadId → Res} {rO : Res}
 
+/-- **A protocol over the threads' parts does not depend on a thread's `errno`**
+(`FOwned.changeErrno`): its invariant holds after a change of the blocks that keeps every family of
+parts, since what it says beside them names no block. -/
+theorem ErrnoStable.of_fowned
+    (h : ∀ t G m bs n, P.inv G m →
+      (∀ own rO, FOwned own rO m →
+        FOwned own rO { m with current := t, blocks := bs, arbitraryNext := n }) →
+      P.inv G { m with current := t, blocks := bs, arbitraryNext := n }) : P.ErrnoStable where
+  keeps t G m _ hi := by
+    have ho := fun own rO (ho : FOwned own rO m) => (ho.current t).changeErrno
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at ho ⊢
+    exact h t G m _ _ hi ho
+
 /-- **A `MemM` step of thread `t`** with a thread triple on its part `own t`: after it, `t`'s part
 is the triple's post, the other parts and `rO` are unchanged, and the step is one of `t`'s
 (`FStepIn`: the threads, the groups, the futex queue, … stay) that touches neither a cell of the

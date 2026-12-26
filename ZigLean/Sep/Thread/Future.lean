@@ -348,12 +348,8 @@ theorem Inv.cancels {G : ThreadId → Gh Tgt} {m : Mem} (hi : Inv slotOf Done R 
     (so cs : Array ThreadId) : Inv slotOf Done R G { m with scOff := so, cancels := cs } :=
   hi.keep rfl rfl rfl rfl rfl
 
-instance : (proto slotOf Cap Done R).ErrnoStable where
-  keeps t G m _ hi := by
-    have ho := (hi.own.current t).changeErrno
-    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
-    rw [e] at ho ⊢
-    exact ⟨ho, hi.t0, hi.spawner0, hi.tasks, hi.main, hi.outside, hi.pend⟩
+instance : (proto slotOf Cap Done R).ErrnoStable := .of_fowned fun _ _ _ _ _ hi ho =>
+  ⟨ho _ _ hi.own, hi.t0, hi.spawner0, hi.tasks, hi.main, hi.outside, hi.pend⟩
 
 /-! ## Spawn and join: the table of pending futures -/
 
