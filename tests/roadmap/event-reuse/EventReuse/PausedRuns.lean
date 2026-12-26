@@ -9,8 +9,8 @@ leaves (`still`) or moves by one at each read.
 
 * `step_spec`, `still_spec`, `paused_safe`: the solver and the still clock meet the contracts, and the start
   memory has all that `PausedClient.lean`'s results ask for; so their premises are satisfiable.
-* `solved_run`: the solver has its answer after a pause that the event ended.
-* `expired_run`: the pause ends at the deadline, and the next round finds the budget expired.
+* `solved_run`: the solver has its answer after a pause, and the event is set.
+* `expired_run`: after the pause the deadline has come, and the next round finds the budget expired.
 * `late_set_run`: the task sets the event while the solver runs, and the solver returns `expired` at its
   deadline all the same. So `expired` does not say that the event is not set.
 * `capped_run`: one step is too few: neither an answer nor a timeout.
@@ -139,32 +139,35 @@ def runTwicePaused (l : List Nat) :=
     (gsC 1 ++ [(Enc.encode (5 : BitVec 32), 4, .global)]))
 
 attribute [local zig_run] handCall waitCall stepCall clockCall beside mainPaused run runPaused runTwicePaused
+  alone late
 
-/-- **The solver has its answer after a pause that the event ended**, long before the deadline. -/
+/-- Schedules with the same outcomes for 0.17.1 and 0.16.0. In `late`, the task sets the event during the
+solver's first pause. -/
+def alone : List Nat := List.replicate 23 0 ++ [1]
+def late : List Nat := [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1] ++ List.replicate 23 0 ++ [1]
+
+/-- **The solver has its answer after a pause**, and the event is set. -/
 theorem solved_run :
-    runPaused 2 100 5 [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1] =
-      some ((.ok .solved, true), [0, 1, 2]) := by
+    runPaused 2 100 5 late = some ((.ok .solved, true), [0, 1, 2]) := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-/-- **The pause ends at the deadline**, and the next round finds the budget expired. -/
+/-- **After the pause the deadline has come**: the next round finds the budget expired. -/
 theorem expired_run :
-    runPaused 5 7 2 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1] =
-      some ((.ok .expired, false), [0, 1, 2]) := by
+    runPaused 5 6 2 alone = some ((.ok .expired, false), [0, 1, 2]) := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 /-- **`expired` does not say that the event is not set**. -/
 theorem late_set_run :
-    runPaused 5 7 2 [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1] =
-      some ((.ok .expired, true), [0, 1, 2]) := by
+    runPaused 5 6 2 late = some ((.ok .expired, true), [0, 1, 2]) := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-/-- **One step is too few**: the solver has neither an answer nor a timeout. -/
+/-- **One step is too few**: the solver has neither an answer nor a timeout. With two it has the answer
+(`solved_run`). -/
 theorem capped_run :
-    runPaused 5 100 1 [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1] =
-      some ((.ok .capped, true), [0, 1, 2]) := by
+    runPaused 2 100 1 late = some ((.ok .capped, true), [0, 1, 2]) := by
   iterate 6 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
