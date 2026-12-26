@@ -8,7 +8,9 @@ For every record it requires, per optimize mode:
   * Debug and ReleaseSafe/ReleaseFast: the fast case differs from the strict case exactly for the
     cases the research note lists (`DIVERGES`), and agrees for the cases it lists as unaffected
     (`SAME`);
-  * a float division by zero is a trap in optimized mode wherever safety is on (Debug, ReleaseSafe).
+  * a float division by zero is a trap in optimized mode wherever safety is on (Debug, ReleaseSafe);
+  * remainder.zig returns 8 for a remainder by 8 in every release mode of every aarch64-macos record (E7 of the
+    audit; every supported version has one), and the strict 0 in Debug and on x86_64-linux.
 It fails on a missing record, a missing case and any observation outside these lists.
 """
 import json
@@ -39,6 +41,9 @@ SAME = {'gt_max', 'sqrt_neg', 'mul_add', 'div_trunc'}
 # Zig 0.14.1 folds `x + 0.0` to `x` in Sema (docs/upstream/float-add-zero-fold.md): strict is -0.0.
 ADD_ZERO_FOLDED = '0.14.1'
 DIV_ZERO = ('div_zero', 'div_zero_zero')
+VERSIONS = {'0.14.1', '0.15.2', '0.16.0', '0.17.1'}
+# E7: the result of remainder.zig at 51, by target and whether the mode is a release mode.
+ALONE_ON, EIGHT, ZERO = 'aarch64-macos', '4020000000000000', '0000000000000000'
 
 
 def is_nan(word: int) -> bool:
@@ -65,6 +70,10 @@ def check(path: Path) -> list[str]:
     errors = []
     for mode, results in sorted(record['results'].items()):
         where = f'{path.name}:{mode}'
+        want = EIGHT if record['target'] == ALONE_ON and mode != 'Debug' else ZERO
+        alone = record.get('alone', {}).get(mode)
+        if alone != {'fm_rem_alone': want, 'fm_mod_alone': want}:
+            errors.append(f'{where}: remainder.zig gives {alone}, expected {want}')
         for case in STRICT:
             for variant in ('strict', 'fast'):
                 if f'{case}.{variant}' not in results:
@@ -102,6 +111,9 @@ def main() -> int:
         print(f'only {len(paths)} records', file=sys.stderr)
         return 1
     errors = [e for p in paths for e in check(p)]
+    for version in sorted(VERSIONS):
+        if not (RECORDS / f'{version}--{ALONE_ON}--baseline.json').is_file():
+            errors.append(f'no {ALONE_ON} record of {version}: E7 has no evidence there')
     for e in errors:
         print(e, file=sys.stderr)
     print(f'{len(paths)} records, {len(errors)} errors')

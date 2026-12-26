@@ -15,8 +15,8 @@ A rounded quotient, a remainder, a minimum and `@intFromFloat` use their operand
 floats that they saw. Their premises are facts of the envelopes (a divisor that cannot be zero, an
 integer range), so they hold for every permitted result.
 
-The rules are about the model. For native code they need the proposed premise MTH-09, not accepted yet
-(`ZigLean/Float/FastOps.lean`, Open premise); the translator emits none of these operations.
+The rules are about the model. For native code they need the premise MTH-09
+(`ZigLean/Float/FastOps.lean`, Premise); the translator emits none of these operations yet.
 -/
 
 namespace Zig

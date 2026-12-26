@@ -8,8 +8,9 @@ Builds probe.zig as a shared library with ZIG for the host (the script must run 
 x86_64-linux in a `--platform linux/amd64` container, aarch64-macos on the host) and runs each case
 in a forked child. A result is the 64-bit result word in hex, or `trap` for a child that died on a
 signal (a safety panic). Output: {"zig": ..., "target": ..., "mcpu": ...,
-"results": {mode: {case: word|"trap"}}, "regions": {mode: {region: [words|"trap"]}}}, one entry per
---optimize mode. `regions` has one result for each operand vector of the region in FILE (default
+"results": {mode: {case: word|"trap"}}, "regions": {mode: {region: [words|"trap"]}},
+"alone": {mode: {function: word}}}, one entry per --optimize mode. `alone` has the functions of remainder.zig,
+an object of its own, at ALONE. `regions` has one result for each operand vector of the region in FILE (default
 operands.json), which --generate writes; Membership.lean checks them against the model. docs/research/F03.md tabulates the committed records.
 """
 import argparse
@@ -19,6 +20,7 @@ import os
 import platform
 import random
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -26,6 +28,8 @@ from pathlib import Path
 
 PROBE = Path(__file__).with_name('probe.zig')
 OPERANDS = Path(__file__).with_name('operands.json')
+REMAINDER = Path(__file__).with_name('remainder.zig')
+ALONE = 51.0
 
 # The stored fraction bits and the exponent bias of each format.
 FORMATS = {'f16': (10, 15), 'f32': (23, 127), 'f64': (52, 1023), 'f80': (63, 16383)}
@@ -107,16 +111,14 @@ def host_target() -> str:
     return f'{arch}-{ {"Darwin": "macos", "Linux": "linux"}[platform.system()]}'
 
 
-def build(zig: str, optimize: str, mcpu: str | None, out: Path) -> Path:
+def build(zig: str, optimize: str, mcpu: str, out: Path, source: Path = PROBE) -> Path:
     darwin = platform.system() == 'Darwin'
-    binary = out / ('probe.dylib' if darwin else 'probe.so')
+    binary = out / (source.stem + ('.dylib' if darwin else '.so'))
     # Old versions cannot read the SDK of a new macOS, so the system linker links there.
-    target, command = (out / 'probe.o', ['build-obj', '-fcompiler-rt', '-lc']) if darwin else \
+    target, command = (out / f'{source.stem}.o', ['build-obj', '-fcompiler-rt', '-lc']) if darwin else \
         (binary, ['build-lib', '-dynamic'])
     command = [zig, *command, f'-O{optimize}', '--cache-dir', str(out / 'cache'),
-               '--global-cache-dir', str(out / 'gcache'), f'-femit-bin={target}', str(PROBE)]
-    if mcpu:
-        command[3:3] = [f'-mcpu={mcpu}']
+               '--global-cache-dir', str(out / 'gcache'), f'-femit-bin={target}', f'-mcpu={mcpu}', str(source)]
     subprocess.run(command, check=True, cwd=out)
     if darwin:
         subprocess.run(['cc', '-dynamiclib', '-o', str(binary), str(target)], check=True)
@@ -177,12 +179,23 @@ def run_region(lib: ctypes.CDLL, index: int, vectors: list[str]) -> list[str]:
     return results
 
 
+def run_alone(lib: ctypes.CDLL) -> dict[str, str]:
+    """The results of remainder.zig as 64-bit words."""
+    results = {}
+    for name in ('fm_rem_alone', 'fm_mod_alone'):
+        call = getattr(lib, name)
+        call.restype, call.argtypes = ctypes.c_double, [ctypes.c_double, ctypes.c_void_p]
+        results[name] = struct.pack('>d', call(ALONE, ctypes.byref(ctypes.c_double()))).hex()
+    return results
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument('zig', nargs='?')
     parser.add_argument('--generate', type=int, metavar='N')
     parser.add_argument('--operands', type=Path, default=OPERANDS)
-    parser.add_argument('--mcpu')
+    # Always passed on: without it Zig builds for the CPU of the host.
+    parser.add_argument('--mcpu', default='baseline')
     parser.add_argument('--optimize', nargs='+', default=['Debug', 'ReleaseSafe', 'ReleaseFast'])
     args = parser.parse_args()
     if args.generate:
@@ -192,10 +205,11 @@ def main() -> None:
         parser.error('ZIG is required')
     operands = json.loads(args.operands.read_text())
     version = subprocess.run([args.zig, 'version'], capture_output=True, text=True, check=True).stdout.strip()
-    results, regions = {}, {}
+    results, regions, alone = {}, {}, {}
     for optimize in args.optimize:
         with tempfile.TemporaryDirectory() as tmp:
             lib = ctypes.CDLL(str(build(args.zig, optimize, args.mcpu, Path(tmp))))
+            alone[optimize] = run_alone(ctypes.CDLL(str(build(args.zig, optimize, args.mcpu, Path(tmp), REMAINDER))))
             lib.fm_count.restype = ctypes.c_size_t
             lib.fm_name.restype = ctypes.c_char_p
             lib.fm_name.argtypes = [ctypes.c_size_t]
@@ -210,8 +224,8 @@ def main() -> None:
             names = [lib.fm_region_name(i).decode() for i in range(lib.fm_region_count())]
             regions[optimize] = {name: run_region(lib, i, operands[name]) for i, name in enumerate(names)}
             results[optimize] = {lib.fm_name(i).decode(): run_case(lib, i) for i in range(lib.fm_count())}
-    show({'zig': version, 'target': host_target(), 'mcpu': args.mcpu or 'baseline',
-          'results': results, 'regions': regions})
+    show({'zig': version, 'target': host_target(), 'mcpu': args.mcpu,
+          'results': results, 'regions': regions, 'alone': alone})
 
 
 if __name__ == '__main__':

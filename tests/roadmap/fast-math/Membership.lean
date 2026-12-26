@@ -10,7 +10,7 @@ must be one that some oracle gives (`ZigLean/Float/FastOps.lean`), unless the mo
 
     lake env lean --run tests/roadmap/fast-math/Membership.lean OPERANDS RECORD...
 
-A result outside is a counterexample to the proposed premise MTH-09: a soundness finding, not a test to
+A result outside is a counterexample to the premise MTH-09: a soundness finding, not a test to
 adapt. The other way round, some shapes have a weaker statement that the project refuses (`refused`): a strict
 operand as a leaf (`strict_*`, E4 of `docs/architecture-audit/2026-12-08-f03-envelope.md`) and a select by a
 flagged compare of two zeros (`select_*`, E6), and a remainder by a power of two as the remainder of one float
