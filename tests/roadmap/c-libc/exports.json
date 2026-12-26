@@ -3,14 +3,14 @@
     {
       "out": "air/{version}",
       "source": "strfns.zig",
-      "filter": "strfns.,zig.c_translation.,compiler_rt.fastMemset,compiler_rt.shortMemset,compiler_rt.memsetSmallPowerOf2,compiler_rt.strlen,compiler_rt.memcmp,c.string.,mem.,math.,simd.,debug.assert",
+      "filter": "strfns.,zig.c_translation.,compiler_rt.fastMemset,compiler_rt.shortMemset,compiler_rt.memsetSmallPowerOf2,compiler_rt.strlen,compiler_rt.memcmp,c.string.,c.malloc.nomem,mem.,math.,simd.,debug.assert",
       "versions": ["0.17.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux-musl", "-mcpu=baseline", "-lc",
                "-fcompiler-rt"],
       "command": "build-obj",
       "modules": {"zigc": {"path": "{zig_lib}/c.zig", "args": ["-fno-stack-check", "-fno-stack-protector", "-fno-builtin"]}},
       "closure": ["strfns.*", "compiler_rt.fastMemset", "compiler_rt.strlen", "compiler_rt.memcmp",
-                  "c.string.strcmp", "c.string.strchr"],
+                  "c.string.strcmp", "c.string.strchr", "c.malloc.nomem"],
       "stop": ["debug.FullPanic((function 'defaultPanic')).*"]
     },
     {

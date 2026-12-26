@@ -6,7 +6,7 @@ import ZigLean.Sep.Iface.Dispatch
 # `heapWord` for every allocator (M01, T03)
 
 `heap_word.zig`'s `heapWord` over the translated `std.mem.Allocator` wrappers
-(`--allocator-model translated`; the vtable's entries are the environment's, premise EXT-05): it
+(the vtable's entries are the environment's, premise EXT-05): it
 allocates a word, stores it atomically, reads two of its bytes and frees it. The theorem assumes
 only the allocator contract `CAllocSpec` of the environment's allocator, with any invariant `I`,
 fee `φ` and placement.

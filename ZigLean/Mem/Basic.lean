@@ -71,7 +71,7 @@ structure Slice where
   deriving DecidableEq, Repr, Inhabited
 
 /-- A value that the model keeps as a handle where the target has data it does not translate:
-`std.mem.Allocator` and `std.Io` (two pointers: the implementation's state and its `vtable`)
+`std.Io` (two pointers: the implementation's state and its `vtable`)
 and `std.Thread` (a platform handle, `pthread_t` or a pointer; the model keeps its `ThreadId`).
 Also the objects that a hand-written std model owns inside the program's memory, where the
 native implementation writes its own record and the model writes none or another one
@@ -83,7 +83,6 @@ bytes of an `os_unfair_lock` that a thread holds or waits for (`unfairLock`, `Zi
 premise OSL-01): their encoding is the C library's and opaque, so no view of them gives a value
 (`docs/architecture-audit/2026-12-08-os-unfair-lock-word.md`). -/
 inductive ModelHandle where
-  | allocator
   | io
   | thread (tid : Nat)
   | ioGroup
@@ -99,7 +98,7 @@ inductive Byte where
   | ptrFrag (p : Ptr) (i : Fin 8)
   /-- Byte `i` of the model handle `h`. The target's bytes there are data that the model does not
   have (an address, a `vtable`), so only `h`'s own decoder reads them: every other view of them
-  (`std.mem.asBytes(&allocator)`, a cast through `*anyopaque`) throws `.unspecified`, never
+  (`std.mem.asBytes(&io)`, a cast through `*anyopaque`) throws `.unspecified`, never
   bytes the model invented (`docs/architecture-audit/model-handle-bytes.md`). -/
   | handle (h : ModelHandle) (i : Fin 16)
   /-- Byte `i` of the code of the error `e`: 2 bytes by default, 1 to 4 bytes for the error
@@ -121,9 +120,9 @@ inductive Byte where
   | mask (d b : BitVec 8)
   deriving DecidableEq, Repr, Inhabited
 
-/-- The kind of a block. A `.heap` block is one of the model's `std.mem.Allocator`. Every other
+/-- The kind of a block. A `.heap` block is one of the C heap (libc's `malloc`, OSM-02). Every Zig
 allocator (`std.heap.ArenaAllocator`, `FixedBufferAllocator`, `PageAllocator`, a user's) is
-translated from its Zig code (`--allocator-model translated`, `docs/allocator-model.md`): its
+translated from its Zig code (`docs/allocator-model.md`): its
 slices lie in the blocks it gets from its child or the OS (`.mapped`, a global buffer). -/
 inductive BlockKind where
   | stack
@@ -137,11 +136,31 @@ inductive BlockKind where
   up, of a page tail shrinks the bytes, of the whole mapping ends the block. An access below
   `lo` throws `.illegal` (`Mem.access`), as one past the size does. -/
   | mapped (lo : Nat)
+  /-- The libc `errno` cell of thread `thread` (`Os.errnoPtr`, premise OSK-02): 4 bytes that the
+  program accesses through the pointer it got, and that a libc call of the thread may change
+  (`Mem.changeErrno`). So no resource owns them (`BlockKind.mappedLo`), and only that thread may
+  access them (`BlockKind.accessLo`). -/
+  | errno (thread : Nat)
   deriving DecidableEq, Repr
 
 /-- The first live offset of a block: `lo` for an OS mapping (`.mapped lo`), 0 otherwise. -/
+def BlockKind.liveLo : BlockKind → Nat
+  | .mapped lo => lo
+  | _ => 0
+
+/-- The first offset of a block that thread `t` may access: the first live offset
+(`BlockKind.liveLo`), but none of another thread's `errno` cell (4 bytes). Its owner's libc calls
+write the cell without a recorded access, so no race check would see the conflict. -/
+def BlockKind.accessLo (t : Nat) : BlockKind → Nat
+  | .errno u => if u = t then 0 else 4
+  | K => K.liveLo
+
+/-- The first offset of a block that a resource of the separation logic can own (`Mem.heap`): the
+first live offset (`BlockKind.liveLo`), but none of a thread's `errno` cell (4 bytes), which a libc
+call of the thread changes whatever its caller owns (`Mem.changeErrno`). -/
 def BlockKind.mappedLo : BlockKind → Nat
   | .mapped lo => lo
+  | .errno _ => 4
   | _ => 0
 
 /-- The block's pages are anonymous memory natively: a stack, a heap block or an OS mapping
@@ -149,13 +168,36 @@ def BlockKind.mappedLo : BlockKind → Nat
 page. -/
 def BlockKind.anon : BlockKind → Bool
   | .stack | .heap | .mapped _ => true
-  | .global | .constGlobal => false
+  | .global | .constGlobal | .errno _ => false
 
+@[simp] theorem BlockKind.liveLo_mapped (lo : Nat) : (BlockKind.mapped lo).liveLo = lo := rfl
+@[simp] theorem BlockKind.liveLo_stack : BlockKind.stack.liveLo = 0 := rfl
+@[simp] theorem BlockKind.liveLo_heap : BlockKind.heap.liveLo = 0 := rfl
+@[simp] theorem BlockKind.liveLo_global : BlockKind.global.liveLo = 0 := rfl
+@[simp] theorem BlockKind.liveLo_constGlobal : BlockKind.constGlobal.liveLo = 0 := rfl
+@[simp] theorem BlockKind.liveLo_errno (t : Nat) : (BlockKind.errno t).liveLo = 0 := rfl
 @[simp] theorem BlockKind.mappedLo_mapped (lo : Nat) : (BlockKind.mapped lo).mappedLo = lo := rfl
 @[simp] theorem BlockKind.mappedLo_stack : BlockKind.stack.mappedLo = 0 := rfl
 @[simp] theorem BlockKind.mappedLo_heap : BlockKind.heap.mappedLo = 0 := rfl
 @[simp] theorem BlockKind.mappedLo_global : BlockKind.global.mappedLo = 0 := rfl
 @[simp] theorem BlockKind.mappedLo_constGlobal : BlockKind.constGlobal.mappedLo = 0 := rfl
+@[simp] theorem BlockKind.mappedLo_errno (t : Nat) : (BlockKind.errno t).mappedLo = 4 := rfl
+@[simp] theorem BlockKind.accessLo_mapped (t lo : Nat) : (BlockKind.mapped lo).accessLo t = lo := rfl
+@[simp] theorem BlockKind.accessLo_stack (t : Nat) : BlockKind.stack.accessLo t = 0 := rfl
+@[simp] theorem BlockKind.accessLo_heap (t : Nat) : BlockKind.heap.accessLo t = 0 := rfl
+@[simp] theorem BlockKind.accessLo_global (t : Nat) : BlockKind.global.accessLo t = 0 := rfl
+@[simp] theorem BlockKind.accessLo_constGlobal (t : Nat) : BlockKind.constGlobal.accessLo t = 0 := rfl
+@[simp] theorem BlockKind.accessLo_errno (t : Nat) : (BlockKind.errno t).accessLo t = 0 := by
+  simp [BlockKind.accessLo]
+
+theorem BlockKind.liveLo_le (K : BlockKind) : K.liveLo ≤ K.mappedLo := by cases K <;> simp
+
+theorem BlockKind.liveLo_le_accessLo (K : BlockKind) (t : Nat) : K.liveLo ≤ K.accessLo t := by
+  cases K <;> simp
+
+theorem BlockKind.accessLo_le (K : BlockKind) (t : Nat) : K.accessLo t ≤ K.mappedLo := by
+  cases K <;> simp [BlockKind.accessLo]
+  split <;> omega
 
 structure Block where
   bytes : Array Byte
@@ -228,10 +270,20 @@ atomic accesses never race: the scheduler orders them (`ZigLean/Conc/Sched.lean`
 def racePair (a b : AccessKind) : Option Error :=
   if (a.isWrite || b.isWrite) && !(a.isAtomic && b.isAtomic) then some .illegal else none
 
-/-- Who owns the join handle of thread `id`: the thread that spawned it, until an explicit
-`Thread.transferHandle` (C07) moves it; and whether the handle was consumed, by `Thread.join` or
-by `Thread.detach` (a detached thread may still run). Index 0 (main) is unused: nothing ever
-joins it. `tls`: the thread's own instance of each `threadlocal` global, as
+/-- One thread: who spawned it (`spawner`: history, for the spawn budget and program order), and
+what became of its join handle (C07). The handle is a value that any thread may hold, so the record
+names no owner; it says who consumed it. The states, which are the only ones that the thread
+operations reach (`Conc.Detach.HandlesOk`, `ZigLean/Conc/Detach.lean`):
+
+| `joined` | `joiner` | `released` | the handle |
+|---|---|---|---|
+| `false` | `none` | `false` | open: a thread that the spawn happened before may join or detach it |
+| `false` | `some j` | `false` | consumed by the join call of `j`, which waits for the end |
+| `true` | `some j` | `false` | joined by `j`, which has the join edge |
+| `true` | `none` | `true` | detached (it may still run), or a Linux `clone` thread that exited |
+
+Index 0 (main) is `joined` with no joiner: it has no handle. `tls`: the thread's own instance of each
+`threadlocal` global, as
 `(key, instance block)` (`ZigLean/Mem/Tls.lean`); empty for a program without `threadlocal`
 globals and for a thread that has not started. `gated`: a deferred `Io.Group` task
 (`Thread.forkGated`); it does not start while its group still records it (`Mem.isGated`,
@@ -241,10 +293,13 @@ structure ThreadRec where
   joined : Bool
   tls : Array (BlockId × BlockId) := #[]
   gated : Bool := false
-  /-- The join obligation ended without a happens-before edge to the owner: `pthread_detach`, or
+  /-- The join obligation ended without a happens-before edge to any thread: `pthread_detach`, or
   a Linux `clone` thread's exit (`Os.markExited`). `Mem.freeRaces` then does not exempt the
   thread's accesses. -/
   released : Bool := false
+  /-- The thread whose `join` call consumed the handle (`Thread.claim`). It stays after the join, so
+  the end of a block knows which thread has the join edge (`Mem.freeRaces`). -/
+  joiner : Option ThreadId := none
   deriving Repr, Inhabited
 
 /-- What an `Io.Group` records (`Mem.groups`): a task, or its awaiter. std keeps both in the group's
@@ -347,11 +402,14 @@ inductive ProvenanceMode where
 
 /-- The OS page-mapping oracle (premise OSM-01, `ZigLean/Os/Mmap.lean`). Whether an `mmap` or a
 growing `mremap` fails is the allocator failure decision (`Mem.allocDenied`, one attempt index
-for every request); this picks only whether a growth that may move does move, from the attempt
-index and the requested length in bytes. -/
+for every request); this picks whether a growth that may move does move, and which error a length
+beyond the address space gives, each from the attempt index and the requested length in bytes. -/
 structure OsPolicy where
   /-- A growth with `MREMAP.MAYMOVE` moves the mapping to a fresh address. -/
   mremapMoves : Nat → Nat → Bool := fun _ _ => false
+  /-- `mremap` to a length whose pages reach the end of the address space fails with
+  `error.InvalidSyscallParameters` (`EINVAL`), not `error.OutOfMemory`. -/
+  mremapInvalid : Nat → Nat → Bool := fun _ _ => false
   deriving Inhabited
 
 /-- Selected allocator environment: a per-request cap, finite failure indices, an arbitrary
@@ -480,7 +538,8 @@ structure OsState where
   /-- The number of clock reads so far: the index of the next one into the clock oracle
   (premise OSK-01). -/
   clockReads : Nat := 0
-  /-- Each thread's libc `errno` cell (macOS `__error()`), made at its first use. -/
+  /-- Each thread's libc `errno` cell (a block of kind `.errno thread`), made when the thread first asks
+  for its address (`Os.errnoPtr`). -/
   errno : Array (ThreadId × BlockId) := #[]
   /-- The threads that `pthread_detach` released: they stay signalable while they run. -/
   detached : Array ThreadId := #[]
@@ -557,6 +616,10 @@ structure Mem where
   clocks : Array VClock := #[#[]]
   /-- `threads[t]`: bookkeeping for thread `t`, `t > 0` (`ZigLean/Mem/Thread.lean`). -/
   threads : Array ThreadRec := #[{ spawner := 0, joined := true }]
+  /-- `born[t]`: the spawner's clock at the spawn of thread `t` (C07). Same size as `threads`. A
+  thread that consumes the handle of `t` must have a clock above it (`Thread.handleOpen`): std's
+  `join` and `detach` read what the spawner wrote before the thread started. -/
+  born : Array VClock := #[#[]]
   /-- Every access recorded so far, across every thread. -/
   footprint : Array FootprintEntry := #[]
   /-- The atomic locations (RC11, `ZigLean/Mem/Thread.lean`). -/
@@ -596,7 +659,7 @@ structure Mem where
   /-- The running calls of functions with `noalias` parameters, innermost last
   (`ZigLean/Mem/Noalias.lean`). Empty in every program without one. -/
   noalias : Array NaScope := #[]
-  /-- The explicit oracle of arbitrary words (`arbitraryWord`, `--allocator-model translated`,
+  /-- The explicit oracle of arbitrary words (`arbitraryWord`,
   `docs/allocator-model.md`): query `k` (from 0, in execution order) returns `arbitrary[k]`,
   `0` past the end. `@returnAddress()` and an `undefined` pointer operand read it. Every finite
   run makes finitely many queries, so a theorem about every initial `Mem` holds for every
@@ -657,7 +720,7 @@ def tick : MemM Unit := modify fun m => { m with ticks := m.ticks + 1 }
 as `ret_addr`. -/
 def returnAddress : MemM (BitVec 64) := arbitraryWord
 
-/-- An `undefined` pointer operand (`--allocator-model translated`, e.g. the `ptr` of
+/-- An `undefined` pointer operand (e.g. the `ptr` of
 `std.heap.page_allocator`): a pointer without a block at a negative offset, which has no address
 (`addrIn`). `Ptr.isUndef` says what an operation does with it. An arbitrary but fixed address (the
 oracle word alone) would claim too much: each use of an LLVM `undef` may see another value, so a
@@ -672,8 +735,8 @@ def alignUp (n a : Nat) : Nat := if a = 0 then n else (n + a - 1) / a * a
 
 /-- The block and the offset of an access of `n` bytes at `p` that needs alignment `align`.
 Throws `.illegal` if the block is dead, the bytes are not all in the block (for an OS mapping:
-not all at or above its first live offset, `BlockKind.mappedLo`), or the address is not a
-multiple of `align`. -/
+not all at or above its first live offset; for an `errno` cell: of another thread,
+`BlockKind.accessLo`), or the address is not a multiple of `align`. -/
 def Mem.access (m : Mem) (p : Ptr) (n align : Nat) : Result (BlockId × Block × Nat) :=
   match p.block with
   | none => throw .illegal
@@ -682,7 +745,7 @@ def Mem.access (m : Mem) (p : Ptr) (n align : Nat) : Result (BlockId × Block ×
     | none => throw .illegal
     | some blk =>
       if blk.live ∧ 0 ≤ p.off ∧ p.off + n ≤ blk.bytes.size ∧ (blk.addr + p.off.toNat) % align = 0 ∧
-          blk.kind.mappedLo ≤ p.off.toNat
+          blk.kind.accessLo m.current ≤ p.off.toNat
       then pure (b, blk, p.off.toNat) else throw .illegal
 
 /-- `Mem.access` throws only `.illegal`. -/
@@ -811,13 +874,22 @@ not count as joined: after `Thread.detach` the detached thread's accesses are st
 with `main`'s (`docs/architecture-audit/2026-12-08-detached-solo-race.md`). -/
 def Mem.solo (m : Mem) : Bool := m.current == 0 && m.threads.all fun r => r.joined && !r.released
 
-/-- The race check of `recordAccess`: `raceAt` over the footprint, skipped when `m.solo`. In
-every memory that a run from `Mem.ofGlobals` reaches, `raceAt` is `none` when `m.solo`
-(`raceCheck_eq_raceAt` states it for single-thread memories), so the skip changes no outcome;
-it keeps a single-thread run linear instead of quadratic in its number of accesses (MM-14). -/
+/-- Block `b` is some thread's `errno` cell. -/
+def Mem.isErrno (m : Mem) (b : BlockId) : Bool :=
+  match m.blocks[b]? with
+  | some { kind := .errno _, .. } => true
+  | _ => false
+
+/-- The race check of `recordAccess`: `raceAt` over the footprint, skipped when `m.solo` and for a
+thread's `errno` cell. In every memory that a run from `Mem.ofGlobals` reaches, `raceAt` is `none`
+in both cases, so the skip changes no outcome. With `m.solo` (`raceCheck_eq_raceAt` states it for
+single-thread memories) it keeps a single-thread run linear instead of quadratic in its number of
+accesses (MM-14). An access to an `errno` cell by another thread is `.illegal` before this check
+(`Mem.access`, `BlockKind.accessLo`), so every recorded access to it is its owner's. A thread's
+triple holds in every memory, also one whose record no run makes, so the check says it itself. -/
 def raceCheck (m : Mem) (clock : VClock) (block : BlockId) (off len : Nat) (kind : AccessKind) :
     Option Error :=
-  if m.solo then none else raceAt m.footprint clock block off len kind
+  if m.solo || m.isErrno block then none else raceAt m.footprint clock block off len kind
 
 /-- Thread `t` is on the SC order. -/
 def Mem.onSc (m : Mem) (t : ThreadId) : Bool := !m.scOff.contains t
@@ -1049,12 +1121,12 @@ lemmas that unfold it, e.g. `storeBytes_ok`, stay as they are). A change to `sto
 /-- `blk` does not constrain a range `[A, A + n)`: it is dead, one of the two ranges is empty, or
 they are disjoint. Zig guarantees disjoint storage for live objects, nothing else (no gap, no
 order, no separation for a zero-size object). A block occupies its live bytes
-`[addr + lo, addr + size)`, `lo` its first live offset (`BlockKind.mappedLo`, 0 but for an OS
+`[addr + lo, addr + size)`, `lo` its first live offset (`BlockKind.liveLo`, 0 but for an OS
 mapping): the pages below `lo` of a mapping were unmapped or are a thread's stack (MM-19,
 `Os.Linux.clone`), and other blocks may lie there. -/
 def Block.clearOf (blk : Block) (A n : Nat) : Bool :=
-  !blk.live || n == 0 || decide (blk.bytes.size ≤ blk.kind.mappedLo) ||
-    decide (A + n ≤ blk.addr + blk.kind.mappedLo) || decide (blk.addr + blk.bytes.size ≤ A)
+  !blk.live || n == 0 || decide (blk.bytes.size ≤ blk.kind.liveLo) ||
+    decide (A + n ≤ blk.addr + blk.kind.liveLo) || decide (blk.addr + blk.bytes.size ≤ A)
 
 /-- No live block's address range meets `[A, A + n)` (`Block.clearOf`). -/
 def Mem.addrFree (m : Mem) (A n : Nat) : Bool :=
@@ -1274,16 +1346,16 @@ def alloc (kind : BlockKind) (size align : Nat) : MemM Ptr := do
 
 /-- The end of block `b`'s life (`n` bytes; a frame exit, `rawFree`) races with an earlier access
 `e` to its bytes by another thread unless `e` happened before it: by `e`'s clock, by the clock of
-`e`'s thread now (which is above each access of that thread), or because `e`'s thread is a child
-of the current thread that it joined (the join is after each access of the child; a detached or
-exited child, `ThreadRec.released`, gives no such edge). The end of a
+`e`'s thread now (which is above each access of that thread), or because the current thread joined
+`e`'s thread (`ThreadRec.joiner`: the join is after each access of that thread, whoever spawned it;
+a join by another thread, a detach or an exit, `ThreadRec.released`, gives no such edge). The end of a
 block is a write of all its bytes for the race check (C11: the bytes are reused). A zero-length
 access touches no byte, so it races with no end. -/
 def Mem.freeRaces (m : Mem) (b : BlockId) (n : Nat) : Bool :=
   let c := VClock.bump (m.clocks[m.current]!) m.current
   m.footprint.any fun e => e.block == b && 0 < e.len && e.off < n && e.tid != m.current &&
     !VClock.le e.clock c && !VClock.le (m.clocks[e.tid]!) c &&
-    !(m.threads[e.tid]?.any fun r => r.spawner == m.current && r.joined && !r.released)
+    !(m.threads[e.tid]?.any fun r => r.joiner == some m.current && r.joined && !r.released)
 
 /-- The memory after `free` of block `b` (`blk`): the block is dead, and its addresses are in
 `Mem.dirtyFree` if the current thread is off the SC order. -/
@@ -1621,7 +1693,7 @@ def ptrFromAddr (n : Nat) : MemM Ptr := do
     | .strict => pure ⟨none, n⟩
     | .liveBlock =>
       match (hits.find? fun (_, blk) =>
-            blk.live ∧ blk.addr + blk.kind.mappedLo ≤ n ∧ n < blk.addr + blk.bytes.size) <|>
+            blk.live ∧ blk.addr + blk.kind.liveLo ≤ n ∧ n < blk.addr + blk.bytes.size) <|>
           hits.find? (·.2.live) with
       | some (b, blk) => pure ⟨some b, (n : Int) - (blk.addr : Int)⟩
       | none => pure ⟨none, n⟩

@@ -32,6 +32,12 @@ MUTANTS = {
     # The thread wakes `main`: it is not alone any more, and its wake has no `reply`.
     "waiter-woken": ("Spin", [("def quiet : ConcM Unit Unit := spin",
         "def quiet : ConcM Unit Unit := ConcM.sync (.wake w 1) >>= fun _ => spin")], {"quiet_alone"}),
+    # The counter with its unlock, and with its wake: neither run deadlocks.
+    "unlock-restored": ("Counter", [("def noUnlock : Ptr → Io → ConcM Tgt Unit := fun _ _ => pure ()",
+        "def noUnlock : Ptr → Io → ConcM Tgt Unit := Io_Mutex_unlock")], {"noUnlock_ends"}),
+    "wake-restored": ("Counter", [("def noWake : Ptr → Io → ConcM Tgt Unit := fun p _ => do",
+        "def noWake : Ptr → Io → ConcM Tgt Unit := fun p io => do\n  Io_Mutex_unlock p io")],
+        {"noWake_ends"}),
 }
 
 

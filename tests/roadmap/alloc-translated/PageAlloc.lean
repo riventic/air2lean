@@ -5,16 +5,16 @@ import ZigLean.Sep.Alloc.Wrappers
 # The translated `PageAllocator` against `FAllocSpec`, `alloc` included (P4b)
 
 `fallocSpec`: the translated `std.heap.PageAllocator` (`AllocTranslated/PageLinux.lean`, Zig
-0.16.0, x86_64-linux) satisfies `FAllocSpec FLogic.partial vt c ainv`, from the generated code
+0.16.0, x86_64-linux) satisfies `FAllocSpec FLogic.total vt c ainv`, from the generated code
 and the OS mapping model only (premise OSM-01). No model of the allocator is used.
 
 * **The allocator state** `own`: the hint word `addr_hint` as a pointer-valued atomic points-to
   (`aptsE`, O3), and for a non-null hint the knowledge of its block's address, page-aligned
-  (`known`, O1). **`alloc` is proved by the invariant and `fsym`** (`alloc_ct`), the general
+  (`known`, O1). **`alloc` is proved by the invariant and `fsym`** (`alloc_total`), the general
   symbolic executor's concurrent backend (`CTriple`, `docs/proof-automation.md`): it walks the
   generated code down to the oracle's picks at the owned hint word (`CTriple.pick_unorderedE`,
-  `pick_casPtr`), the atomic thread rules (`FTTriple.atomicLoadUnorderedEnc`,
-  `FTTriple.cmpxchgPtr`) and the OS mapping rule (`FTotalTriple.mmap'`, OSM-01); `@intFromPtr`
+  `pick_casPtr`), the atomic thread rules (`FTTotalTriple.atomicLoadUnorderedEnc`,
+  `FTTotalTriple.cmpxchgPtr`) and the OS mapping rule (`FTotalTriple.mmap'`, OSM-01); `@intFromPtr`
   of the hint reads its knowledge (the block may be unmapped), `@ptrFromInt` never fails since
   the O4 fix, and the new hint's knowledge comes from owning the mapping. `resize`, `remap` and
   `free` frame `own` (`PageConc.lean`).
@@ -25,7 +25,7 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
   `CTriple`, `ZigLean/Sep/Core/Conc.lean`). `alloc_threadFree` and `alloc_run`: the one-thread
   scheduler run is the same tree read sequentially (`Sched.run_eq_seqRun`). The scheduler's run
   itself (`PageObstruction.vt`) is not a `FAllocSpec` entry: it starts thread `0` from any
-  memory and ends it (`checkJoinedByChild`), which an `FSeq` memory with another current thread
+  memory and ends it (`Sched.State.leaks`), which an `FSeq` memory with another current thread
   or an unjoined child fails, whatever the allocator does.
 * **Every alignment** (`ainv = inv own`) from Zig 0.16.0 on; up to a page for 0.14.1 and 0.15.2,
   whose `realloc` ignores the alignment (`PageAlign.maxAlign`). For an
@@ -37,9 +37,9 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
   the arithmetic solver reads through its facts about powers of two (`2 ^ k % P = 0` and
   `z % 2 ^ k % P = z % P` for `P ≤ 2 ^ k`). `alloc_high`, `alloc_top` and `alloc_edge`
   (`PageEdge.lean`) are kernel-checked runs of these paths.
-* **Partial correctness.** The entries are `CTriple`s, which are partial correctness, and the
-  atomic rules are partial (`FTriple`). `free`, `resize` and `remap` are total in a sequential
-  program, where they are `Zig.MemM` functions (`PageSpec.lean`).
+* **Total correctness.** `alloc_total` and `cvt_total` state the entries with a deadline
+  (`Zig.ConcM.deadline`): in every run, whatever the other threads do at its stops, an entry returns
+  after at most five of them. `cvt_spec` drops the deadline.
 * **aarch64-macos**: `PageAllocMacos.lean`, the same statements over the same state
   (`PageTok.hown`) at 16 KiB pages.
 -/
@@ -70,41 +70,44 @@ ones (none for alignments up to a page), and publishes the mapping with a `cmpxc
 (`FTriple.cmpxchgPtr`); the planner gives the caller the `len` bytes at the aligned address with
 the token and the hint the mapping's address (`known_of_region`). The walk has eight branches with
 the mapping's prefix and tail `munmap`s in a symbolic `2 ^ k`: 5690672 (thousand) heartbeats
-measured, the budget 1.25 times that (`docs/perf-budgets.md`). -/
-theorem alloc_ct (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
+measured, the budget 1.25 times that (`docs/perf-budgets.md`). It returns after at most five stops:
+the hint's load, `mmap`, the `munmap`s of the prefix and of the tail, and the `cmpxchg` of the hint. -/
+theorem alloc_total (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
     (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
-    CTriple (Tgt := Tgt) (ainv.own ⋆ ainv.fee φ) (heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra)
+    CTriple (Tgt := Tgt) (ainv.own ⋆ ainv.fee φ)
+      ((heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra).deadline 5)
       (ainv.allocPost len.toNat k φ) := by
   unfold heap_PageAllocator_alloc
   fsym
 
 /-! ## The vtable -/
 
-/-- **The translated `PageAllocator` meets the concurrent allocator contract**
-(`CAllocSpec`), for every alignment, from the generated code and OSM-01 only. Every entry stops
-before each step on shared state. -/
-theorem cvt_spec (c : Ptr) : CAllocSpec cvt c ainv :=
+/-- **The translated `PageAllocator` meets the total concurrent allocator contract**
+(`CAllocSpec` of the entries with a deadline), for every alignment, from the generated code and
+OSM-01 only. Every entry stops before each step on shared state, and returns after at most five
+stops whatever the other threads do there. -/
+theorem cvt_total (c : Ptr) : CAllocSpec (cvt.deadline 5) c ainv :=
   CAllocSpec.of_ctriples
-    (fun len k ra φ hlen hk hfit => alloc_ct c len k ra φ hlen hk hfit)
+    (fun len k ra φ hlen hk hfit => alloc_total c len k ra φ hlen hk hfit)
     (fun s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq =>
-      resize_ct (own := own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq)
+      (resize_total (own := own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq).deadline_mono
+        (by decide))
     (fun s k n ra φ bs hk hn hfit hlen hpos =>
-      remap_ct (own := own) c s k n ra φ bs hk hn hfit hlen hpos)
-    (fun s k ra φ bs _ hlen hpos => free_ct (own := own) c s k ra φ bs hlen hpos)
+      (remap_total (own := own) c s k n ra φ bs hk hn hfit hlen hpos).deadline_mono (by decide))
+    (fun s k ra φ bs _ hlen hpos =>
+      (free_total (own := own) c s k ra φ bs hlen hpos).deadline_mono (by decide))
+
+/-- The contract without the deadline. -/
+theorem cvt_spec (c : Ptr) : CAllocSpec cvt c ainv := (cvt_total c).of_deadline
 
 /-- The translated vtable, each entry called in the caller's thread (`Sched.soloRun`): the
 reading of a call that no other thread interrupts. -/
 def vt : RawVTable := cvt.solo 16
 
-/-- **`alloc`**, for every alignment. -/
-theorem alloc_spec (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
-    (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
-    FTriple (ainv.own ⋆ ainv.fee φ) (vt.alloc c len k ra) (ainv.allocPost len.toNat k φ) :=
-  (alloc_ct c len k ra φ hlen hk hfit).toSolo 16
-
-/-- **The translated `PageAllocator` satisfies `FAllocSpec`** (partial correctness), for
-every alignment `ainv` accepts, from the generated code and OSM-01 only. -/
-theorem fallocSpec (c : Ptr) : FAllocSpec FLogic.partial vt c ainv := (cvt_spec c).solo 16
+/-- **The translated `PageAllocator` satisfies `FAllocSpec`**, `alloc` included: every
+entry returns. For every alignment `ainv` accepts, from the generated code and OSM-01 only. -/
+theorem fallocSpec (c : Ptr) : FAllocSpec FLogic.total vt c ainv :=
+  (cvt_total c).solo_total (by decide)
 
 /-! ## Creation from the initialized hint word -/
 
