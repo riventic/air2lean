@@ -3214,6 +3214,58 @@ def viaNull (s t : TyId) (op : Op) : Func :=
 /-- `f(p) = @ptrCast(p)` at the type `t`, then the null test of the result. -/
 def castNull (s t : TyId) : Func := viaNull s t (.bitcast false (.inst 0))
 
+/-! ## Pointers to a lane of a vector, and Sema's placeholder -/
+
+/-- `*bool` to lane 1 of 4 as exported (a bit-pointer), to the runtime lane, `*u8` to lane 2 of a vector
+with strided lanes (`normalize` cleared its host size), and `*bool` to a lane past the vector. -/
+def laneTypes : Array Ty :=
+  #[.ptr "one" false tBool, .ptr "one" false tBool, .ptr "one" false tU8, .ptr "one" false tBool]
+
+def tLane1 : TyId := types.size
+def tLaneRt : TyId := types.size + 1
+def tLaneStr : TyId := types.size + 2
+def tLane7 : TyId := types.size + 3
+
+def laneLayouts : Array Layout := #[
+  { ptrLayout 1 with vectorIndex := some 1, hostSize := 4 }, { ptrLayout 1 with runtimeLane := true, hostSize := 4 },
+  { ptrLayout 1 with vectorIndex := some 2, stridedLanes := true }, { ptrLayout 1 with vectorIndex := some 7, hostSize := 4 }]
+
+/-- `op %0` of the type `rt`, for a pointer `%0` of the type `base` and an index `%1`. -/
+def laneFn (base rt : TyId) (op : Op) (more : Array Inst := #[]) (v : Val := .inst 2) : Func :=
+  { fn #[base, tU64] (#[⟨2, rt, op⟩] ++ more ++ #[ret 9 v]) with
+    types := types ++ laneTypes, layouts := layouts ++ laneLayouts }
+
+def laneChecks : List Check :=
+  let p : Zig.Ptr := ⟨some 0, 0⟩
+  let args (i : Nat) : List Value := [.ptr p, u64 i]
+  let cast : Op := .bitcast false (.inst 0)
+  let item (i : Val) : Op := .elemPtr (.inst 0) i
+  [ -- The value is the vector's address, and the type names the lane: 0.16.0's item pointer, 0.17.1's cast.
+    good "lane.ptr" (laneFn tPV4B tLane1 (item (cIdx 1))) (args 0) (.ptr p),
+    good "lane.ptr.type" (laneFn tPV4B tLane1 (item .void)) (args 0) (.ptr p),
+    good "lane.cast" (laneFn tPV4B tLane1 cast) (args 0) (.ptr p),
+    good "lane.ptr.strided" (laneFn tPV3U8s tLaneStr (item (cIdx 2))) (args 0) (.ptr p),
+    -- Another lane than the type's, a lane past the vector, a pointer to another vector.
+    stuckOn "lane.ptr.other" (laneFn tPV4B tLane1 (item (cIdx 2))) (args 0),
+    stuckOn "lane.ptr.past" (laneFn tPV4B tLane7 (item .void)) (args 0),
+    stuckOn "lane.ptr.vector" (laneFn tPV4U8 tLane1 (item .void)) (args 0),
+    -- A runtime lane: the index is checked, and a cast does not know it.
+    good "lane.ptr.runtime" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 3) (.ptr p),
+    bad "lane.ptr.runtime.bounds" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 4) .illegal,
+    stuckOn "lane.cast.runtime" (laneFn tPV4B tLaneRt cast) (args 0),
+    -- The address is not the lane's: no access through the pointer has a meaning here.
+    ⟨"lane.load", withBytes fun q => exec (laneFn tPV3U8s tLaneStr (item (cIdx 2)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3))
+      [.ptr q, u64 0], .stuck⟩,
+    -- Sema's placeholder is an `undefined` pointer: an access through it is illegal behaviour.
+    good "placeholder" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0))) (args 0) (.ptr ⟨none, -1⟩),
+    bad "placeholder.load" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3)) (args 0)
+      .illegal,
+    good "placeholder.item" (laneFn tPU8 tPArr (.bitcast false (cIdx 0)) #[⟨3, tPU8, .elemPtr (.inst 2) (cIdx 1)⟩] (.inst 3))
+      (args 0) (.ptr ⟨none, -1⟩),
+    -- Another constant, and a pointer for which address zero is a value.
+    stuckOn "placeholder.one" (laneFn tPU8 tPU8 (.bitcast false (cIdx 1))) (args 0),
+    stuckOn "placeholder.nullable" (laneFn tPU8 tCP (.bitcast false (cIdx 0))) (args 0) ]
+
 /-- A slice made by `op` from a pointer of the type `s`, then its length. -/
 def viaLen (s t : TyId) (op : Op) : Func :=
   fn #[s] #[⟨1, t, op⟩, ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)]
@@ -3848,7 +3900,7 @@ def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

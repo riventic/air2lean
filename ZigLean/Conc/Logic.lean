@@ -1595,10 +1595,9 @@ theorem tail_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
       have hk₁ : s₁.kids[i]? = some (.paused p) := by rw [← hs₁]; exact hk
       have hgo₁ : Sched.canGo s₁ (i + 1) p.op = true := by rw [← hs₁]; exact hgo
       split at h
-      · simp at h
       · rename_i e' he
-        simp only [Option.some.injEq, Except.error.injEq] at h
-        subst h
+        obtain rfl : e' = some _ := by
+          cases e' <;> simp [Sched.outOf] at h ⊢; exact h
         exact hS₁.turn_err env henv dispatch fuel o hk₁ hgo₁ he
       · rename_i ts ov s₂ ht
         obtain ⟨hmain, G', -, hS⟩ := hS₁.turn_ok env henv dispatch fuel o hdisp hK hk₁ hgo₁ ht
@@ -1619,27 +1618,13 @@ theorem tail_ok {α : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o :
     all_goals first
       | exact ih _ h
       | simpa [eq_comm] using h
+      | (rename_i e _; cases e <;> simp [Sched.outOf] at h)
 
-/-- The turns after `main`'s end always have a result. -/
-theorem mainEnds_ne_none {α : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)
-    (fuel : Nat) (v : α) (s : Sched.State Tgt α) :
-    (Sched.mainEnds env dispatch o fuel v s).1 ≠ none := by
-  have tail : ∀ (r₀ : α × Mem) (fuel : Nat) (s : Sched.State Tgt α),
-      (Sched.tail env dispatch o r₀ fuel s).1 ≠ none := by
-    intro r₀ fuel
-    induction fuel with
-    | zero => intro s; simp [Sched.tail]
-    | succ fuel ih =>
-      intro s
-      simp only [Sched.tail]
-      repeat' split
-      all_goals first
-        | exact ih _
-        | simp
-  unfold Sched.mainEnds
-  split
-  · exact tail _ _ _
-  · simp
+/-- With every thread joined, `main`'s end is the run's end. -/
+theorem allConsumed.mainEnds {α : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)
+    (fuel : Nat) (v : α) {s : Sched.State Tgt α} (h : allConsumed s.mem) :
+    Sched.mainEnds env dispatch o fuel v s = (some (.ok (v, s.mem)), s.trace) := by
+  simp [Sched.mainEnds, h.no_detached]
 
 variable (P) in
 /-- A result of a run: an `ok` result satisfies `QM`; if `main`'s end satisfies `MainEnd`, an error

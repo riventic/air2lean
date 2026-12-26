@@ -41,7 +41,9 @@ supported version, so one translation (and the proofs over it) serves all versio
    reads the value (`struct_field_val`, `slice_len`, `slice_elem_val`). Nothing writes the copy,
    so a read through it equals the read of the value. The pass changes each such pointer
    projection to the value read, and drops the copy, the `bitcast`s and the `load`s. A slice's
-   elements remain memory: only an adjacent, single projection/load chain can read them early.
+   elements remain memory: only an adjacent, single projection/load chain that reads a part of one
+   (`s[i].f`, `s[i].len`) is changed here, to a read of the item and of that part of its value. An
+   item that is read as a whole is `itemReads`'.
 2. `itemReads`. A read of one item through a pointer is `ptr_elem_val` in 0.15.2, and
    `ptr_elem_ptr` then `load` in 0.16.0. Some reads of one item of an array (`a[i]` of a local,
    `p.*[i]`) are a `load` of the whole array then `array_elem_val` in 0.14.1 and 0.15.2, and the
@@ -195,39 +197,28 @@ partial def rewriteBody (g : RawInst → Option RawInst) (body : Array RawInst) 
 the lane index, typed as the lane pointer for a lane that is not a power-of-two number of whole
 bytes (`u9`, `u24`, `bool`, `f80`) and as a plain element pointer `*T` for the others (`u8`,
 `u32`, `f64`). This gives every 0.17.1 `&v[i]` the 0.16.0 form of the first case: `ptr_elem_ptr`
-of the vector pointer and the lane index (adding the `usize` type if the table lacks it), keeping
-the lane pointer type (`Check.lean`'s `CheckCtx.lanePtr` then compares the type's lane with the
-index). The type decides the model: a lane pointer type, whatever its lane, is the vector's
+of the vector pointer, keeping the lane pointer type. The index is `{}`: the type names the lane
+(`Sem.laneIdx`), and an integer would need a type that the table may lack. The type decides the
+model: a lane pointer type, whatever its lane, is the vector's
 address with the lane in the type (`lanePtrLayout`), as natively (`@intFromPtr(&v[1])` is
 `@intFromPtr(v)` in 0.17.1, `lang-long-tail/lane_values.zig`); a plain `*T` is the element's
 address. A `ptr_cast` to a lane pointer from anything else than a pointer to its vector stays a
-cast. -/
+cast. `Lanes.execFunc_lanes` proves that the execution stays. -/
 def laneElemPtrs (f : RawFunc) : RawFunc := Id.run do
   let producers : Std.HashMap InstId TyId := (flatten f.body).foldl (init := {}) fun m i =>
     match i.ty with | some t => m.insert i.id t | none => m
-  let mut repl : Std.HashMap InstId Nat := {}
+  let mut lanes : Std.HashSet InstId := {}
   for i in flatten f.body do
     let (true, #[.inst p], some ty) := (i.tag == "ptr_cast", i.args, i.ty) | continue
     let some (.ptr "one" _ lane) := f.types[ty]? | continue
     let some k := (f.layouts[ty]?).bind (·.vectorIndex) | continue
     let some (.ptr "one" _ vec) := (producers[p]?).bind (f.types[·]?) | continue
     let some (.vector n child) := f.types[vec]? | continue
-    if child == lane && k < n then repl := repl.insert i.id k
-  if repl.isEmpty then return f
-  let mut types := f.types
-  let mut layouts := f.layouts
-  let usize : Layout := { size := some 8, align := some 8 }
-  let u := match (types.zip layouts).findIdx? (· == (.int false 64, usize)) with
-    | some u => u
-    | none => types.size
-  if u == types.size then
-    types := types.push (.int false 64)
-    layouts := layouts.push usize
+    if child == lane && k < n then lanes := lanes.insert i.id
+  if lanes.isEmpty then return f
   let body := rewriteBody (body := f.body) fun i =>
-    some <| match repl[i.id]? with
-      | some k => { i with tag := "ptr_elem_ptr", args := #[i.args[0]!, .int u k] }
-      | none => i
-  return { f with body, types, layouts }
+    some <| if lanes.contains i.id then { i with tag := "ptr_elem_ptr", args := i.args.push .void } else i
+  return { f with body }
 
 /-- The tag check that comes before every rewrite (module doc, 0): a tag that the file's
 `zig_version` does not have is rejected. -/
@@ -495,7 +486,9 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
     match i.tag, (i.args[0]? : Option Val) with
     | "bitcast", some (.inst a) => if copyVal.contains a then ptrs := ptrs.insert i.id
     | "slice_elem_ptr", _ =>
-      if !isVolatilePtr i.ty && itemAligned f tyOf i && adjacentRead i.id all.size then
+      -- An item read as a whole is `itemReads`' (whose relation is bound); here only a part of one.
+      if (users.getD i.id #[]).all (·.tag != "load") &&
+          !isVolatilePtr i.ty && itemAligned f tyOf i && adjacentRead i.id all.size then
         ptrs := ptrs.insert i.id
     | _, some (.inst p) =>
       if i.tag != "slice_elem_ptr" && (projection? i).isSome && ptrs.contains p then
@@ -841,9 +834,9 @@ def dropDeadAllocPlaceholders (f : RawFunc) : RawFunc := Id.run do
         if let (some t, some (.int s 0)) := (i.ty, (i.args[0]? : Option Val)) then
           if t == s && f.types[t]? == some (.int false 8) then zeros := zeros.insert i.id
   if zeros.isEmpty && !all.any placeholder then return f
-  -- Pointer placeholders are stuck, so projections through a bitcast are
-  -- stuck too. A byte identity is a value. Its projections must stay within
-  -- the silent address formations covered by Drop.aloneOk.
+  -- A pointer placeholder is an undefined pointer (Sem.placeholder), so every projection of it
+  -- goes. A byte identity is a value. Its projections must stay within the silent address
+  -- formations covered by Drop.aloneOk.
   let mut dead : Std.HashSet InstId := {}
   for i in all do
     if placeholder i then dead := dead.insert i.id
