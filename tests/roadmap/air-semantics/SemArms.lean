@@ -892,9 +892,9 @@ def copyChecks : List Check :=
   -- Inline assembly that names other instructions only is no use.
   inClass "asm.others" (copyFn #[load 4 tU8 3,
     ⟨5, tU8, .asm "" true #["memory"] #[⟨"=r", "", none⟩, ⟨"=*m", "", some (.inst 0)⟩] #[⟨"r", "", some (.inst 4)⟩]⟩]) true,
-  -- Neither is an operation without an operand; a dispatch counts as one, whatever it names.
+  -- Neither is an operation without an operand, nor a dispatch of another value.
   inClass "nav" (copyFn #[⟨4, tPU8, .runtimeNavPtr 0⟩]) true, inClass "retAddr" (copyFn #[⟨4, tU64, .retAddr⟩]) true,
-  inClass "dispatch.others" (copyFn #[⟨4, tNoret, .switchDispatch 4 (.inst 0)⟩]) false,
+  inClass "dispatch.others" (copyFn #[⟨4, tNoret, .switchDispatch 4 (.inst 0)⟩]) true,
   inRegs "alone" (localFn #[]) true, inRegs "pass" (localFn #[⟨4, tU8, .wrapOptional (.inst 1)⟩]) false,
   -- Neither class counts a constant as a use, and the local is no block.
   blocks "reg.agg.elsewhere" (localFn #[⟨4, tPP, .alloc⟩, store 5 4 (.agg tP #[cU8 7, .int tU32 9]), ret 6 (.inst 3)])
@@ -1042,8 +1042,11 @@ def aggChecks : List Check := [
   stuckOn "agg.arg.type" (fn #[tP] #[ret 1 (cU8 0)]) [two (u8 7) (u8 9)],
   stuckOn "agg.arg.count" (fn #[tP] #[ret 1 (cU8 0)]) [.ofList [u8 7]],
   stuckOn "agg.arg.item.type" (fn #[tArr2] #[ret 1 (cU8 0)]) [two (u8 7) (.bool true)],
-  -- An argument type nested deeper than `argsOk` goes (`[1]N`: four levels).
-  stuckOn "agg.arg.depth" (fn #[tArrN] #[ret 1 (cU8 0)]) [.ofList [nest]],
+  -- An argument type of four levels (`[1]N`): the value is checked at every level.
+  good "agg.arg.depth" (fn #[tArrN] #[⟨1, tN, .arrayElemVal (.inst 0) (cIdx 0)⟩, ret 2 (.inst 1)])
+    [.ofList [nest]] nest,
+  stuckOn "agg.arg.depth.type" (fn #[tArrN] #[ret 1 (cU8 0)])
+    [.ofList [.ofList [.ofList [u8 7, u8 9], .bool true]]],
   -- A struct stored whole: each field at the exporter's offset (`y` first).
   good "mem.agg.store.x" (aggLocal tP tPP #[store 3 2 (.inst 0), ⟨4, tPU8, .fieldPtr (.inst 2) 0⟩,
     load 5 tU8 4, ret 6 (.inst 5)]) [pair 7 9] (u8 7),
@@ -1315,6 +1318,61 @@ def switch : Func :=
       ⟨#[cU8 1], #[], #[ret 2 (cU8 10)]⟩, ⟨#[cU8 2, cU8 3], #[], #[ret 3 (cU8 20)]⟩,
       ⟨#[], #[(cU8 5, cU8 7)], #[ret 4 (cU8 30)]⟩] #[ret 5 (cU8 40)]⟩]
 
+/-- `switch (x) { a => 1, b => 2, else => 3 }` on a parameter of the type `t`, in the function that
+`mk` makes. -/
+def switchOn (t : TyId) (a b : Val) (mk : Array TyId → Array Inst → Func := fn) : Func :=
+  mk #[t] #[⟨1, tNoret, .switchBr (.inst 0) #[⟨#[a], #[], #[ret 2 (cU8 1)]⟩, ⟨#[b], #[], #[ret 3 (cU8 2)]⟩]
+    #[ret 4 (cU8 3)]⟩]
+
+/-- `switchOn` of a pointer to byte `k` of `withBytes`, of the items `a` and `b`. -/
+def switchPtr (name : String) (k : Nat) (a b : Val) (want : Nat) : Check :=
+  ⟨name, withBytes fun p => exec (switchOn tPU8 a b) [.ptr (p.elem 1 (BitVec.ofNat 64 k))], .val (u8 want)⟩
+
+/-- `if (seen) return 99; seen = true;` then `rest`: `seen` is the register local `cell`, and the
+instructions are `id` … `id + 3`. It ends a run that enters the case again. -/
+def once (id cell : InstId) (rest : Array Inst) : Array Inst :=
+  #[load id tBool cell, ⟨id + 1, tNoret, .condBr (.inst id) #[ret (id + 2) (cU8 99)]
+    (#[store (id + 3) cell (.bool true)] ++ rest)⟩]
+
+/-- A register local `seen = false` (`id`, `id + 1`). -/
+def unseen (id : InstId) : Array Inst := #[⟨id, tPBool, .alloc⟩, store (id + 1) id (.bool false)]
+
+def dispatch (id target : InstId) (v : Val) : Inst := ⟨id, tNoret, .switchDispatch target v⟩
+
+/-- `sw: switch (x) { a => continue :sw b, b => 10, else => 40 }` on a parameter of the type `t`, in the
+function that `mk` makes. -/
+def labeled (t : TyId) (a b : Val) (mk : Array TyId → Array Inst → Func := fn) : Func :=
+  mk #[t] (unseen 10 ++ #[⟨1, tNoret, .loopSwitchBr (.inst 0)
+    #[⟨#[a], #[], once 20 10 #[dispatch 2 1 b]⟩, ⟨#[b], #[], #[ret 3 (cU8 10)]⟩] #[ret 4 (cU8 40)]⟩])
+
+/-- `sum = 0; sw: switch (n) { 0 => return sum, else => |v| { sum += v; continue :sw v - 1 } }`, the
+sum and the selector's copy register locals (as Sema copies a captured selector). -/
+def dispatchSum : Func :=
+  fn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (cU8 0), ⟨3, tPU8, .alloc⟩, store 4 3 (.inst 0),
+    ⟨5, tNoret, .loopSwitchBr (.inst 0) #[⟨#[cU8 0], #[], #[load 6 tU8 1, ret 7 (.inst 6)]⟩]
+      #[load 8 tU8 3, load 9 tU8 1, ⟨10, tU8, .arith .add .checked (.inst 9) (.inst 8)⟩, store 11 1 (.inst 10),
+        ⟨12, tU8, .arith .sub .checked (.inst 8) (cU8 1)⟩, store 13 3 (.inst 12), dispatch 14 5 (.inst 12)]⟩]
+
+/-- `dispatchSum` with a pointer parameter: the function uses memory, so its switch pays steps. -/
+def dispatchSumMem : Func := { dispatchSum with params := #[tU8, tMany] }
+
+/-- Two labeled switches, one in a case of the other:
+`a: switch (x) { 0 => b: switch (y) { 0 => continue :a 5, 1 => continue :b 0, else => 3 }, 5 => 50, else => 9 }`. -/
+def dispatchNested : Func :=
+  fn #[tU8, tU8] (unseen 10 ++ unseen 12 ++ #[⟨2, tNoret, .loopSwitchBr (.inst 0)
+    #[⟨#[cU8 0], #[], #[⟨3, tNoret, .loopSwitchBr (.inst 1)
+        #[⟨#[cU8 0], #[], once 20 10 #[dispatch 4 2 (cU8 5)]⟩, ⟨#[cU8 1], #[], once 30 12 #[dispatch 5 3 (cU8 0)]⟩]
+        #[ret 6 (cU8 3)]⟩]⟩,
+      ⟨#[cU8 5], #[], #[ret 7 (cU8 50)]⟩] #[ret 8 (cU8 9)]⟩])
+
+/-- `i = 0; while (true) { sw: switch (i) { n => return i + 100, else => { i += 1; continue; } } }`: a
+`continue` of the loop around a labeled switch, whose next entry starts at the new `i`. -/
+def dispatchInLoop : Func :=
+  fn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (cU8 0), ⟨3, tNoret, .loop #[load 4 tU8 1,
+    ⟨5, tNoret, .loopSwitchBr (.inst 4)
+      #[⟨#[cU8 3], #[], #[⟨6, tU8, .arith .add .checked (.inst 4) (cU8 100)⟩, ret 7 (.inst 6)]⟩]
+      #[⟨8, tU8, .arith .add .checked (.inst 4) (cU8 1)⟩, store 9 1 (.inst 8), ⟨10, tNoret, .«repeat» 3⟩]⟩]⟩]
+
 /-- `i = 0; while (i < n) i += 1; return i`, the counter a register local. -/
 def count : Func :=
   fn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (cU8 0), ⟨3, tNoret, .loop #[
@@ -1390,6 +1448,43 @@ def flowChecks : List Check := [
   -- A range of a signed operand is compared signed: `-1` lies in `-2...2`.
   good "flow.switch.range.signed" (fn #[tI8] #[⟨1, tNoret, .switchBr (.inst 0)
     #[⟨#[], #[(.int tI8 (-2), .int tI8 2)], #[ret 2 (cU8 30)]⟩] #[ret 3 (cU8 40)]⟩]) [i8 (-1)] (u8 30),
+  -- A `bool` and an error (by its name).
+  good "flow.switch.bool.true" (switchOn tBool (.bool true) (.bool false)) [.bool true] (u8 1),
+  good "flow.switch.bool.false" (switchOn tBool (.bool true) (.bool false)) [.bool false] (u8 2),
+  good "flow.switch.error.first" (switchOn tSet (.err tSet "A") (.err tSet "B")) [.errName "A"] (u8 1),
+  good "flow.switch.error.second" (switchOn tSet (.err tSet "A") (.err tSet "B")) [.errName "B"] (u8 2),
+  good "flow.switch.error.else" (switchOn tAny (.err tSet "A") (.err tSet "B")) [.errName "C"] (u8 3),
+  -- A pointer by its address: the bytes of `withBytes` are at 4096 …, and an item without a block is one.
+  switchPtr "flow.switch.ptr.first" 0 (.ptrInt tPU8 4096) (.ptrInt tPU8 4097) 1,
+  switchPtr "flow.switch.ptr.second" 1 (.ptrInt tPU8 4096) (.ptrInt tPU8 4097) 2,
+  switchPtr "flow.switch.ptr.else" 2 (.ptrInt tPU8 4096) (.ptrInt tPU8 4097) 3,
+  -- An item of another kind than the selector, a range of a `bool`, and a selector that Zig does not have.
+  stuckOn "flow.switch.item.kind" (switchOn tBool (cU8 1) (cU8 0)) [.bool true],
+  stuckOn "flow.switch.range.bool" (fn #[tBool] #[⟨1, tNoret, .switchBr (.inst 0)
+    #[⟨#[], #[(.bool false, .bool true)], #[ret 2 (cU8 1)]⟩] #[ret 3 (cU8 2)]⟩]) [.bool true],
+  stuckOn "flow.switch.optional" (switchOn tOpt (.optNull tOpt) (.optNull tOpt)) [.optNone],
+  -- A labeled switch: a dispatch runs the case of the new selector, of every kind of selector.
+  good "flow.dispatch.int" (labeled tU8 (cU8 7) (cU8 9)) [u8 7] (u8 10),
+  good "flow.dispatch.none" (labeled tU8 (cU8 7) (cU8 9)) [u8 9] (u8 10),
+  good "flow.dispatch.else" (labeled tU8 (cU8 7) (cU8 9)) [u8 8] (u8 40),
+  good "flow.dispatch.enum" (labeled tL (cL 0) (cL 2)) [u8 0] (u8 10),
+  good "flow.dispatch.bool" (labeled tBool (.bool true) (.bool false)) [.bool true] (u8 10),
+  good "flow.dispatch.error" (labeled tSet (.err tSet "A") (.err tSet "B")) [.errName "A"] (u8 10),
+  ⟨"flow.dispatch.ptr", withBytes fun p => exec (labeled tPU8 (.ptrInt tPU8 4096) (.ptrInt tPU8 4097)) [.ptr p],
+    .val (u8 10)⟩,
+  good "flow.dispatch.sum" dispatchSum [u8 4] (u8 10),
+  good "flow.dispatch.nested" dispatchNested [u8 0, u8 1] (u8 50),
+  good "flow.dispatch.outer" dispatchNested [u8 0, u8 0] (u8 50),
+  good "flow.dispatch.nested.else" dispatchNested [u8 0, u8 7] (u8 3),
+  good "flow.dispatch.in.loop" dispatchInLoop [u8 0] (u8 103),
+  -- A labeled switch left by a `br` of an enclosing block.
+  good "flow.dispatch.break" (fn #[tU8] (unseen 10 ++ #[⟨1, tU8, .block #[⟨2, tNoret, .loopSwitchBr (.inst 0)
+    #[⟨#[cU8 1], #[], #[⟨3, tNoret, .br 1 (cU8 7)⟩]⟩] (once 20 10 #[dispatch 4 2 (cU8 1)])⟩]⟩, ret 5 (.inst 1)]))
+    [u8 0] (u8 7),
+  -- One step per round of the switch of a function that uses memory, the last one included.
+  ⟨"flow.dispatch.ticks", withBytes fun p => ticks dispatchSumMem [u8 4, .ptr p], .val (u64 5)⟩,
+  ⟨"flow.dispatch.ticks.pure", ticks dispatchSum [u8 4], .val (u64 0)⟩,
+  stuckOn "flow.dispatch.unbound" (fn #[tU8] #[dispatch 1 9 (.inst 0)]) [u8 0],
   good "flow.loop" count [u8 5] (u8 5),
   good "flow.loop.zero" count [u8 0] (u8 0),
   -- A loop left by a `br` of an enclosing block.
@@ -1621,6 +1716,10 @@ def packedChecks : List Check := [
   good "packed.cmp.ne" (pbin pkQ tBool (.cmp .ne)) [pkq 5 false 10, pkq 5 true 10] (.bool true),
   good "packed.cmp.eq.differ" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 true 10] (.bool false),
   stuckOn "packed.cmp.lt" (pbin pkQ tBool (.cmp .lt)) [pkq 5 false 10, pkq 5 true 10],
+  -- A `switch` on a packed struct compares the bits, labeled or not.
+  good "packed.switch" (switchOn pkQ (.int pkQ 166) (.int pkQ 165) pfn) [pkq 5 false 10] (u8 2),
+  good "packed.switch.else" (switchOn pkQ (.int pkQ 166) (.int pkQ 165) pfn) [pkq 5 true 10] (u8 3),
+  good "packed.dispatch" (labeled pkQ (.int pkQ 165) (.int pkQ 166) pfn) [pkq 5 false 10] (u8 10),
   stuckOn "packed.arg.type" (pfn #[pkQ] #[ret 1 (.inst 0)]) [.ofList [u8 5, .bool false, pkInt 4 10]],
   -- An argument of nested packed structs with an enum three levels down (`N2 { N1 { R } }`):
   -- checked against its dictionary at any nesting, not against `argsOk`'s fuel.
