@@ -74,7 +74,7 @@ theorem intEncAt_lawful (f : Func) (w : Nat) : @Zig.LawfulEnc (BitVec w) (intEnc
   generalize he : intEncAt f w = e
   unfold intEncAt at he
   split at he <;> subst he
-  · infer_instance
+  · exact Zig.lawfulEnc_bitVec w
   · exact Zig.intEncOf_lawful .big w
   · exact Zig.intEncOf_lawful _ w _
 
