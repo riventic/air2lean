@@ -224,7 +224,7 @@ theorem cmpxchgHit_run (p : Ptr) (v new : BitVec 64) (succ fail : AtomicOrder) {
     · obtain ⟨b', blk', o', ha', -, hl, rfl⟩ := casPrep_ok hp
       obtain ⟨rfl, rfl, rfl⟩ := access_inj (haccW8.symm.trans ha')
       obtain ⟨-, -, -, -, -, ⟨a', sn, next, hm₁⟩, -⟩ := hpost li m₁ hl
-      rw [casMarkWrite_run (by rw [accessW_of_blocks (by rw [hm₁]; try rfl)]; exact haccW8)
+      rw [casMarkWrite_run (by rw [accessW_of_blocks (by rw [hm₁]; try rfl) (by rw [hm₁]; try rfl)]; exact haccW8)
         (hnr₀ li m₁ hl)]
       simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run]
   ·
@@ -744,7 +744,7 @@ theorem cmpxchgWeakPtr_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] 
         unfold casPtrFinish at h5
         simp only [Bool.not_false, Bool.and_self, ↓reduceIte] at h5
         rcases MemM.bind_err h5 with he | ⟨_, m₆, hc', h6⟩
-        · rw [casMarkWrite_run (by rw [accessW_of_blocks (by rw [hm₀]; try rfl)]; exact haccW8)
+        · rw [casMarkWrite_run (by rw [accessW_of_blocks (by rw [hm₀]; try rfl) (by rw [hm₀]; try rfl)]; exact haccW8)
             (hnr₀ li m₀ hl)] at he
           simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at he
         rcases MemM.bind_err h6 with he | ⟨_, m₇, hw, h7⟩
@@ -787,7 +787,7 @@ theorem cmpxchgWeakPtr_run {α : Type} [Enc α] [LawfulEnc α] [DecidableEq α] 
       have hblk₀ : m₀.blocks = m.blocks := by rw [hm₀]; try rfl
       have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl, rfl⟩
       obtain ⟨_, m₆, hc', h6⟩ := MemM.bind_ok h5
-      rw [casMarkWrite_run (by rw [accessW_of_blocks hblk₀]; exact haccW8) (hnr₀ li m₀ hl)] at hc'
+      rw [casMarkWrite_run (by rw [accessW_of_blocks hblk₀ (by rw [hm₀]; try rfl)]; exact haccW8) (hnr₀ li m₀ hl)] at hc'
       simp only [pure, ExceptT.pure, ExceptT.mk, ExceptT.run, StateT.pure, Option.some.injEq,
         Except.ok.injEq, Prod.mk.injEq] at hc'
       obtain ⟨-, rfl⟩ := hc'

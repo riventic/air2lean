@@ -28,12 +28,6 @@ def tslot (v : EventReuse.Io) : IoTimedSlot Tgt Io_Timeout where
   offWait := 96
   call f a := extCall (Ext.call0 f a.1 a.2.1 a.2.2.1 a.2.2.2)
 
-/-- The slot `now` (at 704) of the `Io` value `v`. -/
-def clockSlot (v : EventReuse.Io) : IoClockSlot Tgt Io_Clock Io_Timestamp where
-  toIoVtable := ⟨v.userdata, v.vtable⟩
-  off := 704
-  call f a := extCall (Ext.call2 f a.1 a.2)
-
 /-- std's translated `Io.futexWaitTimeout` is the slot's wait with that timeout. -/
 theorem twait_eq (v : EventReuse.Io) (p : Ptr) (e : Io_Event) (to : Io_Timeout) :
     Io_futexWaitTimeout__anon_789ef504e0d5 v p e to =
@@ -52,20 +46,9 @@ theorem now_eq (v : EventReuse.Io) (k : Io_Clock) : Io_Clock_now k v = (clockSlo
 
 /-! ## The clock -/
 
-/-- The timeout in nanoseconds; none for a value with an undefined part. -/
-def dec : Io_Timeout → Option (IoTimeout Io_Clock)
-  | .none => some .none
-  | .duration d => some (.duration d.clock d.raw.nanoseconds.toInt)
-  | .deadline t => some (.deadline t.clock t.raw.nanoseconds.toInt)
-  | .undef_duration _ _ | .undef_deadline _ _ => none
-
 section Clock
 
 variable (V : IoClocks Io_Clock) (R : FAssn)
-
-/-- `V` covers the timeout's clock, and std's arithmetic for a wait with the timeout does not overflow
-while the clock is in `V`. -/
-def TOk (to : Io_Timeout) : Prop := ∃ t, dec to = some t ∧ t.OkLeft V
 
 /-- The timeout can end the wait. -/
 def TEnds (to : Io_Timeout) : Prop := to ≠ .none
@@ -76,11 +59,6 @@ def TExpired (to : Io_Timeout) : Prop := ∃ t, dec to = some t ∧ t.Expired V
 /-- `dl` is what `Io.Timeout.toDeadline` returns for `to`. -/
 def TDeadline (to dl : Io_Timeout) : Prop :=
   ∃ t d, dec to = some t ∧ dec dl = some d ∧ t.OkLeft V ∧ IoTimeout.Deadline V t d
-
-/-- What a thread needs to read the clock of `v`: its slot meets the clock contract at the clocks
-`V` with the state `R`, and `R`. -/
-def clock (v : EventReuse.Io) : FAssn :=
-  (clockSlot v).State V (fun t => t.nanoseconds.toInt) R
 
 variable {V R}
 
@@ -197,6 +175,9 @@ abbrev Timing.clock (T : Timing) : EventReuse.Io → FAssn := Spec.clock T.V T.R
 
 /-- What `error.Timeout` says. -/
 abbrev Timing.Expired (T : Timing) : Io_Timeout → Prop := TExpired T.V
+
+/-- The wait's clocks `V` with the state `R` (the name for both versions). -/
+abbrev Timing.of (V : IoClocks Io_Clock) (R : FAssn) : Timing := ⟨V, R⟩
 
 variable (F : IoFutexImpl Tgt) {T : Timing}
   (hFt : ∀ v, F.TimedWord Io_Timeout TEnds T.Ok (T.clock v))

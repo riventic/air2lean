@@ -14,7 +14,7 @@ def airIsa_1378607901_block : Zig.Isa.A64.Block where
 theorem airIsa_1378607901_wf : airIsa_1378607901_block.check = none := by decide
 
 def airIsa_1378607901 (i0 : BitVec 64) (i1 : BitVec 64) (i2 : BitVec 64) (i3 : BitVec 64) (i4 : BitVec 64) (i5 : BitVec 64) (i6 : BitVec 64) (i7 : BitVec 64) : BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 × BitVec 64 :=
-  ((airIsa_1378607901_block.out [i0.setWidth 64, i1.setWidth 64, i2.setWidth 64, i3.setWidth 64, i4.setWidth 64, i5.setWidth 64, i6.setWidth 64, i7.setWidth 64] 0).setWidth 64, (airIsa_1378607901_block.out [i0.setWidth 64, i1.setWidth 64, i2.setWidth 64, i3.setWidth 64, i4.setWidth 64, i5.setWidth 64, i6.setWidth 64, i7.setWidth 64] 1).setWidth 64, (airIsa_1378607901_block.out [i0.setWidth 64, i1.setWidth 64, i2.setWidth 64, i3.setWidth 64, i4.setWidth 64, i5.setWidth 64, i6.setWidth 64, i7.setWidth 64] 2).setWidth 64, (airIsa_1378607901_block.out [i0.setWidth 64, i1.setWidth 64, i2.setWidth 64, i3.setWidth 64, i4.setWidth 64, i5.setWidth 64, i6.setWidth 64, i7.setWidth 64] 3).setWidth 64, (airIsa_1378607901_block.out [i0.setWidth 64, i1.setWidth 64, i2.setWidth 64, i3.setWidth 64, i4.setWidth 64, i5.setWidth 64, i6.setWidth 64, i7.setWidth 64] 4).setWidth 64)
+  ((airIsa_1378607901_block.out [i0.setWidth 128, i1.setWidth 128, i2.setWidth 128, i3.setWidth 128, i4.setWidth 128, i5.setWidth 128, i6.setWidth 128, i7.setWidth 128] 0).setWidth 64, (airIsa_1378607901_block.out [i0.setWidth 128, i1.setWidth 128, i2.setWidth 128, i3.setWidth 128, i4.setWidth 128, i5.setWidth 128, i6.setWidth 128, i7.setWidth 128] 1).setWidth 64, (airIsa_1378607901_block.out [i0.setWidth 128, i1.setWidth 128, i2.setWidth 128, i3.setWidth 128, i4.setWidth 128, i5.setWidth 128, i6.setWidth 128, i7.setWidth 128] 2).setWidth 64, (airIsa_1378607901_block.out [i0.setWidth 128, i1.setWidth 128, i2.setWidth 128, i3.setWidth 128, i4.setWidth 128, i5.setWidth 128, i6.setWidth 128, i7.setWidth 128] 3).setWidth 64, (airIsa_1378607901_block.out [i0.setWidth 128, i1.setWidth 128, i2.setWidth 128, i3.setWidth 128, i4.setWidth 128, i5.setWidth 128, i6.setWidth 128, i7.setWidth 128] 4).setWidth 64)
 
 attribute [zig_unfold] airIsa_1378607901_block airIsa_1378607901
 
@@ -28,7 +28,7 @@ def airIsa_211006738_block : Zig.Isa.A64.Block where
 theorem airIsa_211006738_wf : airIsa_211006738_block.check = none := by decide
 
 def airIsa_211006738 (i0 : BitVec 64) (i1 : BitVec 64) (i2 : BitVec 64) : BitVec 64 :=
-  (airIsa_211006738_block.out [i0.setWidth 64, i1.setWidth 64, i2.setWidth 64] 0).setWidth 64
+  (airIsa_211006738_block.out [i0.setWidth 128, i1.setWidth 128, i2.setWidth 128] 0).setWidth 64
 
 attribute [zig_unfold] airIsa_211006738_block airIsa_211006738
 
@@ -42,7 +42,7 @@ def airIsa_3051096560_block : Zig.Isa.A64.Block where
 theorem airIsa_3051096560_wf : airIsa_3051096560_block.check = none := by decide
 
 def airIsa_3051096560 (i0 : BitVec 64) (i1 : BitVec 64) : BitVec 64 × BitVec 64 :=
-  ((airIsa_3051096560_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 64, (airIsa_3051096560_block.out [i0.setWidth 64, i1.setWidth 64] 1).setWidth 64)
+  ((airIsa_3051096560_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 64, (airIsa_3051096560_block.out [i0.setWidth 128, i1.setWidth 128] 1).setWidth 64)
 
 attribute [zig_unfold] airIsa_3051096560_block airIsa_3051096560
 
@@ -56,7 +56,7 @@ def airIsa_3548619926_block : Zig.Isa.A64.Block where
 theorem airIsa_3548619926_wf : airIsa_3548619926_block.check = none := by decide
 
 def airIsa_3548619926 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 :=
-  (airIsa_3548619926_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32
+  (airIsa_3548619926_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_3548619926_block airIsa_3548619926
 
@@ -70,7 +70,7 @@ def airIsa_4136587590_block : Zig.Isa.A64.Block where
 theorem airIsa_4136587590_wf : airIsa_4136587590_block.check = none := by decide
 
 def airIsa_4136587590 (i0 : BitVec 8) (i1 : BitVec 8) (i2 : BitVec 8) : BitVec 32 :=
-  (airIsa_4136587590_block.out [i0.setWidth 64, i1.setWidth 64, i2.setWidth 64] 0).setWidth 32
+  (airIsa_4136587590_block.out [i0.setWidth 128, i1.setWidth 128, i2.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_4136587590_block airIsa_4136587590
 

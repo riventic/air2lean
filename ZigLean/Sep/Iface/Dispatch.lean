@@ -1,5 +1,6 @@
 import ZigLean.Sep.Core.Conc
 import ZigLean.Sep.Core.Const
+import ZigLean.Sep.Core.Deadline
 import ZigLean.Sep.Alloc.AllocSpec
 import ZigLean.Sep.Base.Ops
 import ZigLean.External
@@ -291,11 +292,12 @@ theorem FTriple.of_contract {Args R : Type} {c : External.Contract Args R}
   · rintro ⟨hq, hfr, hacc, -⟩; exact hpost m r rF v m' hh hp hs hq hfr hacc
 
 /-- **The run of a model call's access record** (`External.claim`) in a single-threaded memory:
-the memory unchanged or the read recorded (`Mem.readAt`). A write claim of a `const` global throws
-`.illegal` (`recordAccessIn`), so `hk` rules that out: the claimed block is no `const` global, or
-the claim is a read. -/
+the memory unchanged or the read recorded (`Mem.readAt`). A claim of a block that the thread may not
+access (`Block.Open`) and a write claim of a `const` global (`recordAccessIn`) throw `.illegal`, so
+`ho` and `hk` rule them out. -/
 theorem _root_.Zig.External.claim_run {β : Type} [External.Region β] (x : β) (k : AccessKind)
-    {m : Mem} (hs : m.SingleThread) (hk : ∀ b blk, External.Region.block x = some b →
+    {m : Mem} (hs : m.SingleThread) (ho : ∀ b blk, External.Region.block x = some b →
+      m.blocks[b]? = some blk → blk.Open m.current) (hk : ∀ b blk, External.Region.block x = some b →
       m.blocks[b]? = some blk → blk.kind = .constGlobal → k.isWrite = false) :
     ∃ m', External.claim x k m = pure ((), m') ∧
       (m' = m ∨ ∃ b blk, m' = m.readAt blk b 0 blk.bytes.size k) := by
@@ -305,19 +307,24 @@ theorem _root_.Zig.External.claim_run {β : Type} [External.Region β] (x : β) 
   · rename_i b hb
     split
     · rename_i blk hblk
+      rw [if_pos (ho b blk hb hblk)]
       exact ⟨_, recordAccessIn_run (hk b blk hb hblk) (noRace_of_singleThread hs _ _ _ _),
         .inr ⟨b, blk, rfl⟩⟩
     · exact ⟨m, rfl, .inl rfl⟩
 
 /-- **The access record of a model call** (`External.claim`) keeps every resource, when `P` rules
-out a write claim of a `const` global (`External.claim_run`). -/
+out a claim of a block that the thread may not access and a write claim of a `const` global
+(`External.claim_run`). -/
 theorem FTriple.claim {β : Type} [External.Region β] (x : β) (k : AccessKind) (P : FAssn)
+    (ho : ∀ m r rF b blk, Holds m r rF → P r → m.FSeq → External.Region.block x = some b →
+      m.blocks[b]? = some blk → blk.Open m.current)
     (hk : ∀ m r rF b blk, Holds m r rF → P r → m.FSeq → External.Region.block x = some b →
       m.blocks[b]? = some blk → blk.kind = .constGlobal → k.isWrite = false) :
     FTriple P (External.claim x k) (fun _ => P) := by
   refine FTriple.of_run fun m r rF hh hp hs => ?_
   show ∃ v m' r', External.claim x k m = pure (v, m') ∧ _
-  obtain ⟨m', hrun, hm'⟩ := External.claim_run x k hs.1.single (hk m r rF · · hh hp hs)
+  obtain ⟨m', hrun, hm'⟩ := External.claim_run x k hs.1.single (ho m r rF · · hh hp hs)
+    (hk m r rF · · hh hp hs)
   rcases hm' with rfl | ⟨b, blk, rfl⟩
   · exact ⟨(), _, r, hrun, hh, hp, hs⟩
   · exact ⟨(), _, r, hrun, hh.readAt _ _ _ _ _, hp, hs.readAt _ _ _ _ _⟩
@@ -663,6 +670,34 @@ theorem CAllocSpec.solo (fuel : Nat) : FAllocSpec FLogic.partial (vt.solo fuel) 
 
 end CAllocSpec
 
+/-- The entries, each with the deadline `d` (`ConcM.deadline`): `CAllocSpec` of this table is the total
+contract. Reducible: `fsym` reads the deadline of an entry's rule through the table. -/
+@[reducible] def CVTable.deadline (vt : CVTable Tgt) (d : Nat) : CVTable Tgt where
+  alloc c n k ra := (vt.alloc c n k ra).deadline d
+  resize c s k n ra := (vt.resize c s k n ra).deadline d
+  remap c s k n ra := (vt.remap c s k n ra).deadline d
+  free c s k ra := (vt.free c s k ra).deadline d
+
+/-- **The total contract for a sequential caller**: `CAllocSpec` of the entries with a deadline is
+`FAllocSpec` in the total logic, at every depth that reaches it. -/
+theorem CAllocSpec.solo_total {vt : CVTable Tgt} {ctx : Ptr} {I : FAllocInv} {d fuel : Nat}
+    (h : CAllocSpec (vt.deadline d) ctx I) (hd : d ≤ fuel) :
+    FAllocSpec FLogic.total (vt.solo fuel) ctx I where
+  alloc len k ra φ h1 h2 h3 := (h.alloc len k ra φ h1 h2 h3).deadline_solo hd
+  resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6 :=
+    (h.resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6).deadline_solo hd
+  remap s k n ra φ bs h1 h2 h3 h4 h5 := (h.remap s k n ra φ bs h1 h2 h3 h4 h5).deadline_solo hd
+  free s k ra φ bs h1 h2 h3 := (h.free s k ra φ bs h1 h2 h3).deadline_solo hd
+
+/-- The total contract gives the partial one. -/
+theorem CAllocSpec.of_deadline {vt : CVTable Tgt} {ctx : Ptr} {I : FAllocInv} {d : Nat}
+    (h : CAllocSpec (vt.deadline d) ctx I) : CAllocSpec vt ctx I where
+  alloc len k ra φ h1 h2 h3 := (h.alloc len k ra φ h1 h2 h3).of_deadline
+  resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6 :=
+    (h.resize s k n ra A S K q q' φ tl h1 h2 h3 h4 h5 h6).of_deadline
+  remap s k n ra φ bs h1 h2 h3 h4 h5 := (h.remap s k n ra φ bs h1 h2 h3 h4 h5).of_deadline
+  free s k ra φ bs h1 h2 h3 := (h.free s k ra φ bs h1 h2 h3).of_deadline
+
 /-- The environment's implementations of the four entries' function types of
 `std.mem.Allocator.VTable` (the generated `Ext`, premise EXT-05). -/
 structure AllocEnv (Tgt : Type) where
@@ -738,6 +773,12 @@ theorem CVTable.dispatch_of_fresh {t : AllocTables Tgt} {fns : VTableFns} (hf : 
 theorem CAllocSpec.dispatch {t : AllocTables Tgt} {fns : VTableFns} {impl : CVTable Tgt}
     {ctx : Ptr} {I : FAllocInv} (hs : Selects t fns impl) (h : CAllocSpec impl ctx I) :
     CAllocSpec (CVTable.dispatch t fns) ctx I := by
+  rwa [CVTable.dispatch_of_selects hs]
+
+/-- **The dispatch keeps the deadline of the implementation it selects** (the total contract). -/
+theorem CAllocSpec.dispatch_deadline {t : AllocTables Tgt} {fns : VTableFns} {impl : CVTable Tgt}
+    {ctx : Ptr} {I : FAllocInv} {d : Nat} (hs : Selects t fns impl)
+    (h : CAllocSpec (impl.deadline d) ctx I) : CAllocSpec ((CVTable.dispatch t fns).deadline d) ctx I := by
   rwa [CVTable.dispatch_of_selects hs]
 
 /-- **The dispatch through a fresh vtable meets the environment's contract** (premise EXT-05: the

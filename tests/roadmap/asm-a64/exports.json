@@ -10,5 +10,8 @@
    "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu", "-mcpu=generic"], "cwd": "repo"},
   {"out": "air/macos/{version}", "source": "limbs_014.zig", "filter": "limbs_014.",
    "versions": ["0.14.1"],
-   "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=apple_m1"], "cwd": "repo"}
+   "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=apple_m1"], "cwd": "repo"},
+  {"out": "air/env/{version}", "source": "env.zig", "filter": "env.",
+   "versions": ["0.17.1", "0.16.0", "0.15.2"],
+   "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu", "-mcpu=generic"], "cwd": "repo"}
 ]}

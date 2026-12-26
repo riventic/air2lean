@@ -384,25 +384,6 @@ private def validationChecks : IO Unit := do
   let badShape := { tupleGlobal with init := some (.agg 2 #[.bool true]) }
   require (rejected (checkProgram #[{ constantFn with globals := #[badShape] }]) "incompatible type or value form")
     "same-ID shortcut skipped nested form validation"
-  let allocTypes := #[Ty.allocator, .int false 32, .ptr "one" false 1, .errorUnion 4 2,
-    .errorSet (some #["OutOfMemory"]), .void, .int false 64, .ptr "slice" false 1, .errorUnion 4 7]
-  let allocLayouts : Array Layout := (Array.replicate allocTypes.size ({} : Layout)).set! 1
-    { size := some 4, align := some 4 }
-  let allocLayouts := (allocLayouts.set! 2 { ptrAlign := some 4 }).set! 7 { ptrAlign := some 4 }
-  let allocator := { (mkFunc "allocator" allocTypes #[] 5) with layouts := allocLayouts }
-  let allocCases : Array (String × Array Val × TyId) := #[
-      ("mem.Allocator.create__anon_1", #[Val.undef 0], 3),
-      ("mem.Allocator.alloc__anon_1", #[Val.undef 0, .int 6 2], 8),
-      ("mem.Allocator.alignedAlloc__anon_1", #[Val.undef 0, .int 6 2], 8),
-      ("mem.Allocator.dupe__anon_1", #[Val.undef 0, .undef 7], 8)]
-  for (callee, args, result) in allocCases do
-    require (accepted (checkModelSignature allocator callee args result)) "allocator OutOfMemory result rejected"
-    let openSet := { allocator with types := allocTypes.set! 4 (.errorSet none) }
-    require (accepted (checkModelSignature openSet callee args result)) "open allocator error set rejected"
-    for errors in #[#[], #["Unrelated"]] do
-      let closed := { allocator with types := allocTypes.set! 4 (.errorSet (some errors)) }
-      require (rejected (checkModelSignature closed callee args result) "error set admitting OutOfMemory")
-        "closed allocator error set lacking OutOfMemory accepted"
   let head := { self with name := some "head", init := some (.ptrConst 1 1 0) }
   let tail := { self with name := some "tail", init := some (.ptrConst 1 1 0) }
   let graphA := mkFunc "graphA" nodeTypes #[] 0 #[] #[head, tail]

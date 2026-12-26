@@ -93,7 +93,7 @@ class ClassTests(unittest.TestCase):
             ('ext.hash', 'registry_binding'), ('proj.device', 'extern_initial_state')])
 
     def test_allocator_calls_need_their_code(self):
-        # The translator's default allocator mode: `mem.Allocator.*` is code, the mapping syscalls are rows.
+        # `mem.Allocator.*` is code, the mapping syscalls are rows.
         result = run([air('proj.root', [call(1, 'mem.Allocator.create__anon_3'), call(2, 'posix.mmap')])], ['proj.root'])
         self.assertEqual(result['status'], 'incomplete')
         self.assertEqual(node(result, 'mem.Allocator.create__anon_3')['class'], 'missing')
@@ -164,9 +164,8 @@ class ClassTests(unittest.TestCase):
         result = run([air('Thread.spawn__anon_1', [])], ['proj.root', 'Thread.spawn__anon_1'])
         self.assertEqual(node(result, 'proj.root')['class'], 'missing')
         self.assertEqual(node(result, 'Thread.spawn__anon_1')['kind'], 'std_model_air_conflict')
-        prefixes, collisions = closure.filter_prefixes(['proj.a'], ['mem.'], closure.std_models())
-        self.assertEqual(prefixes, ['mem.', 'proj.a'])
-        self.assertIn('mem.', collisions)
+        prefixes, collisions = closure.filter_prefixes(['proj.a'], ['mem.', 'posix.'], closure.std_models())
+        self.assertEqual((prefixes, collisions), (['mem.', 'posix.', 'proj.a'], ['posix.']))
 
     def test_panic_handler_air_is_not_traversed_and_identity_keys(self):
         handler = "debug.FullPanic((function 'defaultPanic')).outOfBounds"
@@ -184,28 +183,27 @@ class ClassTests(unittest.TestCase):
         models = closure.std_models()
         coverage = load('coverage_script', SCRIPTS / 'coverage.py')
         names = {e['name'] for e in coverage.model_inventory((REPO / 'Air2Lean/StdModels.lean').read_text())}
-        # coverage.py lists only mem.Allocator/Thread/Io/time rows; this reader reads every row.
+        # coverage.py lists only Thread/Io/time rows; this reader reads every row.
         self.assertLessEqual(names, set(models))
         self.assertEqual(models['Thread.spinLoopHint'][0], 'rejected')
         self.assertNotIn('atomic.spinLoopHint', models)
-        self.assertEqual(models['mem.Allocator.allocSentinel'][:2], ('modelled', ('0.16.0', '0.17.1')))
+        # The allocator interface is translated code (docs/allocator-model.md).
+        self.assertEqual([n for n in models if n.startswith('mem.')], [])
+        self.assertLessEqual({'posix.mmap', 'posix.munmap', 'posix.mremap'}, set(models))
+        self.assertEqual(models['Io.async'][:2], ('modelled', ('0.16.0', '0.17.1')))
         # A row qualifies for exactly its reviewed std sources (`StdReview`, Zig 0.17 audit).
-        self.assertEqual(models['Thread.Mutex.DarwinImpl.lock'][1], ('0.14.1', '0.15.2'))
+        self.assertEqual(models['os.linux.futex_wait'][1], ('0.14.1',))
+        self.assertEqual(models['extern:os_unfair_lock_lock'][1], ('0.14.1', '0.15.2', '0.16.0', '0.17.1'))
+        self.assertNotIn('Thread.Mutex.DarwinImpl.lock', models)
         self.assertNotIn('Thread.Futex.wait', models)
         self.assertEqual(models['Thread.spawn'][1], ('0.14.1', '0.15.2', '0.16.0', '0.17.1'))
-        self.assertEqual(models['mem.Allocator.create'][1], ('0.14.1', '0.15.2', '0.16.0', '0.17.1'))
         self.assertEqual(closure.instance_base('Io.Future(error{Canceled}!u32).cancel'), 'Io.Future.cancel')
         self.assertEqual(models['Thread.detach'][:2], ('modelled', ('0.14.1', '0.15.2', '0.16.0', '0.17.1')))
         self.assertEqual(models['Io.futexWaitTimeout'][0], 'rejected')
         self.assertEqual(models['Io.concurrent'][0], 'rejected')
         self.assertIn('is not a qualified async API', models['Io.concurrent'][2])
-        # `StdModel.activeIn`: the hand-written allocator and the mapping syscalls exclude each other.
-        std, translated = (closure.std_models(allocator_model=mode) for mode in ('std', 'translated'))
-        self.assertEqual(set(models), set(std) | set(translated))
-        self.assertEqual(set(std) - set(translated), {n for n in models if n.startswith('mem.Allocator.')})
-        self.assertEqual(set(translated) - set(std), {'posix.mmap', 'posix.munmap', 'posix.mremap'})
         with self.assertRaises(ValueError):
-            closure.std_models('def stdModels : Array StdModel := #[\n  allocModel weird,\n  allocModel "a.b" .x #[]]')
+            closure.std_models('def stdModels : Array StdModel := #[\n  threadModel weird,\n  threadModel "a.b" .x #[]]')
 
 
 class ProjectTests(unittest.TestCase):

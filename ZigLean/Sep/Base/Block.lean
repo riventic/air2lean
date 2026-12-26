@@ -69,6 +69,7 @@ theorem Mem.addrFree_cell {m : Mem} {A n : Nat} (hf : m.addrFree A n = true) {l 
   unfold Mem.addrFree at hf
   rw [Array.all_eq_true] at hf
   obtain ⟨hi, rfl⟩ := Array.getElem?_eq_some_iff.mp hblk
+  have := m.blocks[b].kind.liveLo_le
   have := hf b hi
   simp only [Block.clearOf, hl, Bool.not_true, Bool.false_or, Bool.or_eq_true, decide_eq_true_eq,
     beq_iff_eq] at this

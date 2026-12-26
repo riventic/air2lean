@@ -9,9 +9,9 @@ import ZigLean.Mem.Width
 `Tame c` (`ZigLean/Sep/Core/Triple.lean`): `c` keeps the atomic layout and every block's address,
 and keeps live blocks apart (`LDMono`): the facts of a run that a rule proved on `Holds` needs.
 This file adds the control flow of normalized generated code (`throw`, `if`, `match`,
-`Option.elim`, `<$>`), `@ptrFromInt`, and `Os.mmap` (premise OSM-01: it pushes a block).
-`Os.munmap` and `Os.mremap` keep every address and keep live blocks apart (`munmap_mono`,
-`mremap_mono`; the full-state OS mapping rules read `LDMono` from them) but are not `Tame`:
+`Option.elim`, `<$>`), `@ptrFromInt`, and `Os.mapPages` (premise OSM-01: it pushes a block).
+`Os.munmap` and `Os.remapPages` keep every address and keep live blocks apart (`munmap_mono`,
+`remapPages_mono`; the full-state OS mapping rules read `LDMono` from them) but are not `Tame`:
 ending bytes retires the atomic locations over them (`Mem.retire`).
 -/
 
@@ -103,33 +103,6 @@ theorem ptrLe (a b : Ptr) : Tame (Zig.ptrLe a b) := by
   unfold Zig.ptrLe
   exact bind (ptrAddr a) fun _ => bind (ptrAddr b) fun _ => pure' _
 
-/-! The byte operations for an item count of any width (`ZigLean/Mem/Width.lean`); the 64-bit
-ones are their instances (the same definition at `BitVec 64`). -/
-
-theorem memsetOf {β : Type} [Enc β] {w : Nat} (a : Nat) (p : Ptr) (n : BitVec w) (v : Option β) :
-    Tame (Zig.memsetOf a p n v) := by
-  unfold Zig.memsetOf
-  exact ite (pure' _) (bind get fun m => bind (liftM _) fun _ => storeBytes _ _ _ _)
-
-theorem memmoveOf {w : Nat} (size da sa : Nat) (d s : Ptr) (n : BitVec w) :
-    Tame (Zig.memmoveOf size da sa d s n) := by
-  unfold Zig.memmoveOf
-  exact ite (pure' _) (bind get fun m => bind (liftM _) fun _ =>
-    bind (loadBytes _ _ _ _) fun _ => storeBytes _ _ _ _)
-
-theorem memcpyOf {w : Nat} (size da sa : Nat) (d s : Ptr) (n m : BitVec w) :
-    Tame (Zig.memcpyOf size da sa d s n m) := by
-  unfold Zig.memcpyOf; exact ite (throw _) (memmoveOf _ _ _ _ _ _)
-
-theorem memset {β : Type} [Enc β] (a : Nat) (p : Ptr) (n : BitVec 64) (v : Option β) :
-    Tame (Zig.memset a p n v) := memsetOf a p n v
-
-theorem memmove (size da sa : Nat) (d s : Ptr) (n : BitVec 64) :
-    Tame (Zig.memmove size da sa d s n) := memmoveOf size da sa d s n
-
-theorem memcpy (size da sa : Nat) (d s : Ptr) (n m : BitVec 64) :
-    Tame (Zig.memcpy size da sa d s n m) := memcpyOf size da sa d s n m
-
 /-! ## OS page mappings (premise OSM-01) -/
 
 theorem throw_bind_ok {β γ : Type} {e : Error} {f : β → MemM γ} {m₀ m₁ : Mem} {x : γ}
@@ -191,7 +164,7 @@ theorem munmap_mono (os : Os.Target) (s : Slice) {m m' : Mem} {v : Unit}
   have := Proto.MemM.set_ok h6
   subst this
   refine ⟨KMono.set (blk' := Os.Unmap.apply blk u) hb (by cases u <;> rfl)
-    (by rw [hkm]; nofun) rfl (fun hdead => by cases u <;> first | rfl | exact hdead)
+    (by rw [hkm]; nofun) rfl (fun _ => .of_kind (by rw [hkm]; nofun)) (fun hdead => by cases u <;> first | rfl | exact hdead)
     (by cases u <;> first | rfl | simp only [Os.Unmap.apply, hkm, BlockKind.norm]),
     LDMono.set (nb := Os.Unmap.apply blk u) hb ?_ (by cases u <;> rfl) ?_ rfl ?_⟩
   · cases u <;> simp [Os.Unmap.apply]
@@ -203,10 +176,10 @@ theorem munmap_mono (os : Os.Target) (s : Slice) {m m' : Mem} {v : Unit}
 
 theorem _root_.Zig.KMono.set_push {m m' : Mem} {b : BlockId} {blk nb x : Block}
     (hb : m.blocks[b]? = some blk) (ha : nb.addr = blk.addr) (hc : blk.kind ≠ .constGlobal)
-    (h : m'.blocks = (m.blocks.set! b nb).push x)
+    (h : m'.blocks = (m.blocks.set! b nb).push x) (he : ∀ t, blk.ErrnoCell t → nb.ErrnoCell t)
     (hd : blk.live = false → nb.live = false := by intro hd; simp_all)
     (hn : nb.kind.norm = blk.kind.norm := by first | rfl | assumption) : KMono m m' :=
-  KMono.trans (m₂ := { m with blocks := m.blocks.set! b nb }) (KMono.set hb ha hc rfl hd hn)
+  KMono.trans (m₂ := { m with blocks := m.blocks.set! b nb }) (KMono.set hb ha hc rfl he hd hn)
     (KMono.push h)
 
 /-- `addrFree` survives a block's death. -/
@@ -246,14 +219,15 @@ theorem _root_.Zig.LDMono.set_dead_push {m m' : Mem} {b : BlockId} {blk x : Bloc
 theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo : Nat}
     {newLen : BitVec 64} {flags : BitVec 32} {m m' : Mem} {v : Except ErrName Slice}
     (hb : m.blocks[b]? = some blk) (hl : blk.live = true) (hlo : lo ≤ blk.bytes.size)
-    (hk : blk.kind ≠ .constGlobal) (hkl : blk.kind.mappedLo = lo)
+    (hk : blk.kind ≠ .constGlobal) (hke : ∀ t, blk.kind ≠ .errno t) (hkl : blk.kind.liveLo = lo)
     (h : ((Os.mremapLive os p b blk lo newLen flags).run m).run = some (.ok (v, m'))) :
     KMono m m' ∧ LDMono m m' := by
   unfold Os.mremapLive at h
   simp only at h
+  have he : ∀ {nb : Block} t, blk.ErrnoCell t → nb.ErrnoCell t := fun _ => .of_kind (hke _)
   have hset : ∀ {m₁ : Mem} {nb : Block}, m₁.blocks = m.blocks.set! b nb →
       nb.addr = blk.addr → nb.kind.norm = blk.kind.norm → KMono m m₁ := fun h3 h2 hn =>
-    KMono.set hb h2 hk h3 (fun h => by rw [hl] at h; cases h) hn
+    KMono.set hb h2 hk h3 he (fun h => by rw [hl] at h; cases h) hn
   split at h
   · exact (throw_bind_ok h).elim
   split at h
@@ -288,7 +262,7 @@ theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo
       obtain ⟨-, rfl⟩ := Proto.MemM.pure_ok h12
       have e := Proto.MemM.set_ok h11
       subst e
-      refine ⟨KMono.set_push hb (nb := { blk with live := false }) rfl hk rfl,
+      refine ⟨KMono.set_push hb (nb := { blk with live := false }) rfl hk rfl he,
         LDMono.set_dead_push hb (by rfl) (Mem.addrFree_mono (Mem.newAddr_addrFree _ _ _) (Nat.le_refl _) ?_)
           ?_ rfl⟩
       all_goals
@@ -316,13 +290,13 @@ theorem mremapLive_ok {os : Os.Target} {p : Ptr} {b : BlockId} {blk : Block} {lo
       have := le_alignUp (newLen.toNat) os.pageSize
       omega
 
-/-- `mremap` keeps every block's address and keeps live blocks apart. It is not `Tame`: a shrink
+/-- `mremap` of a mapping keeps every block's address and keeps live blocks apart. It is not `Tame`: a shrink
 retires the atomic locations over the cut bytes (`Mem.mremapShrunk`). -/
-theorem mremap_mono (os : Os.Target) (o : Option Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
+theorem remapPages_mono (os : Os.Target) (o : Option Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32)
     (n : Option Ptr) {m m' : Mem} {v : Except ErrName Slice}
-    (h : ((Os.mremap os o oldLen newLen flags n).run m).run = some (.ok (v, m'))) :
+    (h : ((Os.remapPages os o oldLen newLen flags n).run m).run = some (.ok (v, m'))) :
     KMono m m' ∧ LDMono m m' := by
-  unfold Os.mremap at h
+  unfold Os.remapPages at h
   simp only at h
   split at h
   · exact (throw_bind_ok h).elim
@@ -337,6 +311,7 @@ theorem mremap_mono (os : Os.Target) (o : Option Ptr) (oldLen newLen : BitVec 64
     · exact (throw_bind_ok h4).elim
     · rename_i hchk
       refine mremapLive_ok hb hl ?_ (by simp only at hkm; rw [hkm]; nofun)
+        (by simp only at hkm; rw [hkm]; nofun)
         (by simp only at hkm; rw [hkm]; rfl) h4
       dsimp only at hchk
       simp only [not_or, Decidable.not_not] at hchk
@@ -352,9 +327,9 @@ theorem mremap_mono (os : Os.Target) (o : Option Ptr) (oldLen newLen : BitVec 64
         omega
       · omega
 
-theorem mmap (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (prot flags fd : BitVec 32)
-    (off : BitVec 64) : Tame (Os.mmap os hint len prot flags fd off) := of_eq fun m v m' h => by
-  unfold Os.mmap at h
+theorem mapPages (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (prot flags fd : BitVec 32)
+    (off : BitVec 64) : Tame (Os.mapPages os hint len prot flags fd off) := of_eq fun m v m' h => by
+  unfold Os.mapPages at h
   simp only at h
   split at h
   · exact (throw_bind_ok h).elim

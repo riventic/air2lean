@@ -151,7 +151,7 @@ theorem inv_main0 {G : ThreadId → Gh} {m : Mem} {rM : Res} {x₀ x₁ : X}
     (hwa : x₁.ph.wa = x₀.ph.wa) (hwk : x₁.wk = x₀.wk)
     (hgv : wgv x₁ (G 1).2 (G 2).2 = wgv x₀ (G 1).2 (G 2).2) (hm : x₁.ph.isMain = true)
     (h1 : x₀.ph.rank ≤ 1 → x₁.ph.rank ≤ 1) (h2 : x₀.ph = .sp1 → x₁.ph = .sp1)
-    (h3 : 3 ≤ x₀.ph.rank → 3 ≤ x₁.ph.rank ∧ (x₀.ph = .j1 ↔ x₁.ph = .j1))
+    (h3 : 3 ≤ x₀.ph.rank → 3 ≤ x₁.ph.rank ∧ x₁.ph.recs = x₀.ph.recs)
     (hdone : 6 ≤ x₁.ph.rank → (G 1).2.ph.fd = true ∧ (G 2).2.ph.fd = true ∧
       VClock.le (G 1).2.fc (m.clocks[0]!) = true ∧ VClock.le (G 2).2.fc (m.clocks[0]!) = true ∧
       (∀ j < (EV.hist m).size, IsSetW m j →
@@ -222,7 +222,7 @@ theorem inv_wa {G₁ : ThreadId → Gh} {rY : Res} {m₁ m' : Mem} {rM : Res} {o
       rw [← Bool.not_eq_true, hb, hpn]; unfold X.fdn; rw [h1, h2]; decide
     refine inv_mainRmw hg₁ hU hY hc₁ hh rfl ?_ hw' hA hL rfl rfl rfl rfl (fun _ => rfl)
       (fun h => by cases h) (fun h => by cases h) rfl (fun h => by simp [Ph.rank] at h)
-      (fun h => by cases h) (fun _ => ⟨by decide, by decide⟩) (fun h => by cases h)
+      (fun h => by cases h) (fun _ => ⟨by decide, rfl⟩) (fun h => by cases h)
       fun _ => ⟨h1, h2, VClock.le_trans (hU.gw 1 h1) (hacq rfl),
         VClock.le_trans (hU.gw 2 h2) (hacq rfl), fun j hj hs => absurd hs (hnis j hj),
         fun u hu => by rw [hnsx u] at hu; cases hu⟩
@@ -235,7 +235,7 @@ theorem inv_wa {G₁ : ThreadId → Gh} {rY : Res} {m₁ m' : Mem} {rM : Res} {o
       rw [hb, hpn]; unfold X.fdn; rw [h1, h2]; decide
     refine inv_mainRmw hg₁ hU hY hc₁ hh rfl ?_ hw' hA hL rfl rfl rfl rfl
       (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) rfl (fun h => by simp [Ph.rank] at h)
-      (fun h => by cases h) (fun _ => ⟨by decide, by decide⟩)
+      (fun h => by cases h) (fun _ => ⟨by decide, rfl⟩)
       (fun _ a b => by first | exact absurd (a.symm.trans h1) (by decide) | exact absurd (b.symm.trans h2) (by decide))
       (fun h => by simp [Ph.rank] at h)
     rw [wgv_main (by decide) h1 h2]
@@ -304,7 +304,7 @@ theorem inv_rd {G : ThreadId → Gh} {m : Mem} {rM : Res}
   have hu0 : u ≠ 0 := sx_ne0 hu hxu
   refine inv_main0 hi rfl rfl rfl rfl rfl
     (by simp [wgv, Ph.wa]) rfl
-    (fun h => by simp [Ph.rank] at h) (fun h => by cases h) (fun _ => ⟨by decide, by decide⟩)
+    (fun h => by simp [Ph.rank] at h) (fun h => by cases h) (fun _ => ⟨by decide, rfl⟩)
     fun _ => ⟨hf1, hf2, VClock.le_trans hc1 (hle _ (by omega) hlast),
       VClock.le_trans hc2 (hle _ (by omega) hlast), hle, fun v hv0 hxv => ?_⟩
   have hxv' : (upd G 0 (gO rM { ph := .ev, wk := true }) v).2.sx = true := by

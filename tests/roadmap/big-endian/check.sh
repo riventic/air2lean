@@ -54,16 +54,12 @@ pairs=(S390x:s390x-linux:s390x Mips64:mips64-linux:mips64 X64:x86_64-linux:x86_6
 # library:source.
 fixtures=(Names:names PackedBits:packed_bits PaddedPacked:padded_packed VectorLanes:vector_lanes
   WideAlign:wide_align AggBytes:agg_bytes F80:f80 HeapWord:heap_word HeapWordRun:heap_word_run)
-# translate LIBRARY ARG...: the translator with the library's allocator mode. HeapWord calls an
-# open `std.mem.Allocator` (its vtable's entries are the environment's); HeapWordRun is translated
+# translate LIBRARY ARG...: the translator with the library's options. HeapWord calls an open
+# `std.mem.Allocator` (its vtable's entries are the environment's); HeapWordRun is translated
 # down to std's FixedBufferAllocator.
 translate() {
   local options=()
-  case "$1" in
-    HeapWord) options=(--allocator-model translated
-      --model-registry tests/roadmap/interfaces/registry-alloc.json) ;;
-    HeapWordRun) options=(--allocator-model translated) ;;
-  esac
+  [ "$1" != HeapWord ] || options=(--model-registry tests/roadmap/interfaces/registry-alloc.json)
   shift
   "$translator" "$@" ${options[@]+"${options[@]}"}
 }

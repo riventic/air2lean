@@ -1,4 +1,4 @@
-import ArenaSpecFixed.Retain
+import ArenaSpecFixed.Walk
 import ZigLean.Sep.Mem.RegionRead
 
 /-!

@@ -40,7 +40,6 @@ def rejects(result, message):
 
 def main(exe):
     checks = 0
-    translated = ("--allocator-model", "translated")
     with tempfile.TemporaryDirectory(prefix="air2lean-interfaces-") as tmp:
         out = Path(tmp) / "Out.lean"
         for version in VERSIONS:
@@ -48,12 +47,12 @@ def main(exe):
             mix = HERE / "air" / version / "mix"
             rnd = HERE / "air" / version / "rnd"
             # Closed: without an interface every call through the vtable is `.illegal`, as before.
-            result = run(exe, lists, out, "--prefix", "lists.", *translated)
+            result = run(exe, lists, out, "--prefix", "lists.")
             assert result.returncode == 0, result.stderr
             closed = out.read_text()
             assert "Ext" not in closed and "extCall" not in closed and "throw .illegal)" in closed
             # Open: the environment's arm, the `Ext` class and its binder, the header record.
-            result = run(exe, lists, out, "--prefix", "lists.", *translated,
+            result = run(exe, lists, out, "--prefix", "lists.",
                          "--model-registry", registry(tmp, ALLOC))
             assert result.returncode == 0, result.stderr
             text = out.read_text()
@@ -64,7 +63,7 @@ def main(exe):
             # Every closed arm's chain is kept: the open module only replaces its last arm.
             assert closed.count("if ") == text.count("if ")
             # A closure allocator is tested first; only another pointer calls the environment.
-            result = run(exe, mix, out, "--prefix", "mix.", *translated,
+            result = run(exe, mix, out, "--prefix", "mix.",
                          "--model-registry", registry(tmp, ALLOC))
             assert result.returncode == 0, result.stderr
             assert re.search(r"if i\d+ == \(⟨some \d+, 0⟩ : Zig\.Ptr\) then Zig\.callMC "
@@ -77,8 +76,8 @@ def main(exe):
             # A NaN sentinel is rejected (`NAN_SENTINEL`): the array's `sentinel_value` and the
             # `sentinelMismatch` check of `allocSentinel(f32, n, nan)`, which natively always panics.
             nansent = HERE / "air" / version / "nansent"
-            rejects(run(exe, nansent, out, "--prefix", "nansent.", *translated), "NaN sentinel")
-            result = subprocess.run([str(exe), "--diagnostics-json", str(nansent), *translated],
+            rejects(run(exe, nansent, out, "--prefix", "nansent."), "NaN sentinel")
+            result = subprocess.run([str(exe), "--diagnostics-json", str(nansent)],
                                     capture_output=True, text=True, timeout=300)
             nan = {d["function"].split("__")[0] for d in json.loads(result.stdout)["diagnostics"]
                    if d["code"] == "NAN_SENTINEL"}
@@ -87,7 +86,7 @@ def main(exe):
         # Rejections (fail closed), on the 0.17.1 exports.
         lists = HERE / "air" / "0.17.1" / "lists"
         rnd = HERE / "air" / "0.17.1" / "rnd"
-        base = ("--prefix", "lists.", *translated)
+        base = ("--prefix", "lists.")
         fn = "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"
         cases = [
             (entry(ALLOC, function=fn), "exactly one of 'struct' and 'function'"),

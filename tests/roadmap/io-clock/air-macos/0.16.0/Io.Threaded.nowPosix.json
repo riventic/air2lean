@@ -222,7 +222,7 @@
    "ty": 9,
    "callee": {
     "ty": 10,
-    "func": "c.errno__anon_11948",
+    "func": "c.errno__anon_11956",
     "module": "std",
     "instance_key": "9d61af0f3ff7656a2505e9aa730f0ad14fe53c030524e5df1cadd49ae547754d",
     "noreturn": false
@@ -413,7 +413,7 @@
   },
   {
    "k": "enum",
-   "name": "c.clockid_t__enum_16912",
+   "name": "c.clockid_t__enum_16920",
    "module": "std",
    "tag": 16,
    "exhaustive": false,
@@ -456,7 +456,7 @@
   },
   {
    "k": "other",
-   "name": "fn (Io.Clock) c.clockid_t__enum_16912"
+   "name": "fn (Io.Clock) c.clockid_t__enum_16920"
   },
   {
    "k": "ptr",
@@ -474,7 +474,7 @@
   },
   {
    "k": "struct",
-   "name": "c.timespec__struct_16630",
+   "name": "c.timespec__struct_16638",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -501,7 +501,7 @@
   },
   {
    "k": "other",
-   "name": "fn (c.clockid_t__enum_16912, *c.timespec__struct_16630) callconv(.c) c_int"
+   "name": "fn (c.clockid_t__enum_16920, *c.timespec__struct_16638) callconv(.c) c_int"
   },
   {
    "k": "enum",
@@ -961,7 +961,7 @@
   },
   {
    "k": "other",
-   "name": "fn (*const c.timespec__struct_16630) Io.Timestamp"
+   "name": "fn (*const c.timespec__struct_16638) Io.Timestamp"
   },
   {
    "k": "int",

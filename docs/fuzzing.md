@@ -189,8 +189,8 @@ What `ext` leaves out, and why:
   `Zig.Error.unspecified` in the model (docs/floats.md, "NaN in memory"), so for an input on which
   the evaluator produced a NaN the Lean stage accepts `.unspecified` in place of the value. The
   reference arithmetic is `softfloat.py`, exact rational arithmetic with one rounding per operation.
-- Allocation goes through the translated allocator (`--allocator-model translated`,
-  docs/allocator-model.md), never a hand-written model: the case's `expected.json` carries the
+- Allocation goes through the translated allocator
+  (docs/allocator-model.md), never a hand-written model: the case's `expected.json` carries the
   `scripts/translate.sh` arguments (`--filter` with the allocator's code, `--closure` of the
   module's functions). The buffer is a `[4]u128`, whose type gives it alignment 16, and `entry`
   casts its address at run time: the AIR export does not record a declared `align(N)` of a global,

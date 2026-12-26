@@ -27,7 +27,7 @@ cmp "$work/AsmEffects/Gen.lean" tests/roadmap/asm-effects/AsmEffects/Gen.lean
 python3 -B scripts/mutation_kill_log.py --check tests/roadmap/asm-effects/check.sh \
   tests/roadmap/asm-effects/Placement.lean \
   stale-read-unchecked stale-address-unchecked undefined-read-unchecked undeclared-write-unchecked \
-  mem-width-unchecked output-undefined-unchecked
+  mem-width-unchecked output-undefined-unchecked register-file-unchecked
 # A02 backend rule (ASM-08 row): the self-hosted backend's two miscompiles are rejected, and each
 # arm of the shape is needed for it (Backends.lean).
 "${lean_cmd[@]}" tests/roadmap/asm-effects/Backends.lean

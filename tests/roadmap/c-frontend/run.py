@@ -79,10 +79,6 @@ EXPORT_TABLE = "export-table.air2lean"
 # The libc definitions are weak (`lib/c.zig` `symbol`): the translator binds them under premise
 # EXT-07 (the image links no other definition of the symbol), which the header records.
 LINK_PREMISES = ["--assume-weak-exports"]
-# The translator runs in the default allocator model (docs/allocator-model.md):
-# translated C has no `std.mem.Allocator`, and only this mode admits the recovery of a typed
-# pointer from `void *` (`?*anyopaque`), which it checks to be free of error storage.
-ALLOCATOR_MODEL = ["--allocator-model", "translated"]
 # Named gates (docs/c-frontend.md §Gates). A translate-c gate: its warning on a C function that
 # it demoted to `extern fn`, so the program reaches the translator without that function.
 TC_GATES = {
@@ -394,7 +390,7 @@ def stage_air_export(zig_air, zig_file, module, work):
 
 
 def stage_air2lean(binary, air):
-    code, out = run([binary, "--diagnostics-json", str(air), "--diagnostic-limit", "256", *ALLOCATOR_MODEL,
+    code, out = run([binary, "--diagnostics-json", str(air), "--diagnostic-limit", "256",
                      *LINK_PREMISES], TIMEOUT["diag"])
     try:
         doc = json.loads(out)
@@ -419,7 +415,7 @@ def stage_lean(binary, air, stem, expected, work, defer=False):
     on another host."""
     namespace = "CFront" + "".join(part.capitalize() for part in stem.split("_"))
     gen = work / "Gen.lean"
-    code, out = run([binary, *ALLOCATOR_MODEL, *LINK_PREMISES, str(air), "-o", str(gen), "--namespace", namespace,
+    code, out = run([binary, *LINK_PREMISES, str(air), "-o", str(gen), "--namespace", namespace,
                      "--prefix", module_name(stem) + "."],
                     TIMEOUT["emit"])
     if code != 0 or not gen.exists():
@@ -633,7 +629,7 @@ def cmd_heavy(args):
     version = lambda z: run([z, "version"], 60)[1].strip() if z else None  # noqa: E731
     record = {"schema": SCHEMA, "kind": "air2lean-c-frontend-coverage",
               "inputs": INPUTS, "translate_c_target": TC_TARGET, "air_target": " ".join(AIR_TARGET + COMPILER_RT),
-              "std_filter": STD_FILTER, "allocator_model": ALLOCATOR_MODEL[1],
+              "std_filter": STD_FILTER,
               "link_premises": LINK_PREMISES,
               "tools": {"zig_native": version(tools["native"]), "zig_air": version(tools["air"]),
                         "zig_native_0152": version(tools["native_0152"])},

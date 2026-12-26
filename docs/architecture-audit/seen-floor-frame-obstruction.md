@@ -463,3 +463,8 @@ vacuity hazard. It must not be used to derive a legitimate Event wake bound.
 An eventual repair needs validity scoped to the thread ids actually represented
 by the run, with generic preservation and nonvacuity evidence; no such model
 repair is implemented in this PR.
+
+Repaired 2026-12-26: `Env.Valid env n` asks for distinct positive ids only among the first `n`
+threads, the threads of one run (premise OST-03). `Env.valid_example` meets it for every
+`n ≤ 2 ^ 31 - 1000`, and `Zig.Os.EnvCX.not_valid_all` keeps the argument above for more threads than
+the 32-bit ids distinguish.

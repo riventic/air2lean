@@ -240,7 +240,7 @@ def main (args : List String) : IO Unit := do
   reject constData unknown
   reject constOffset unknown
   reject constDataPointer "a constant indirect callee is not a function pointer"
-  reject undefCallee "undefined"
+  reject undefCallee "a constant that is not a function address"
   reject bareFunction "a function used as a value is outside the subset"
   let funcs ← #[double, succ, square, add2, table, constant, callOnce, twice,
     viaParam "viaDouble" 0, viaParam "viaSquare" 2, globalSlot, field, fieldCaller, fieldGlobal, memory,

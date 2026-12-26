@@ -2,6 +2,7 @@ import ZigLean.Sep.Fsym.AutoRules
 import ZigLean.Sep.Core.Extent
 import ZigLean.Sep.Iface.Dispatch
 import ZigLean.Sep.Atomic.AtomicRules
+import ZigLean.Sep.Core.Deadline
 import ZigLean.Mem.Repr
 
 /-!
@@ -275,6 +276,102 @@ theorem callIndirect_nil (f : Ptr) (d : ConcM Tgt β) : Zig.callIndirect f [] d 
 
 end C
 
+/-! ## `CTriple` steps under a deadline
+
+The rules of `C` for `CTriple P (c.deadline d) Q` (`Core/Deadline.lean`): a memory step takes a
+*total* thread rule, a stop takes one of the `d`, and a callee's contract states its own deadline.
+`L` holds the target type and `d`, in the place of `C`'s `Tgt`. -/
+
+/-- The target type and the deadline of a goal `CTriple P (c.deadline d) Q`. -/
+structure DLine where
+  Tgt : Type
+  stops : Nat
+
+namespace D
+
+variable (L : DLine) {α β γ : Type} {P P' P₀ R : FAssn} {Q : β → FAssn} {c : ConcM L.Tgt β}
+
+theorem pre (h : ∀ r, P r → P' r) (t : CTriple P' (c.deadline L.stops) Q) :
+    CTriple P (c.deadline L.stops) Q := t.pre h
+
+theorem pre_eq (h : P = P') (t : CTriple P' (c.deadline L.stops) Q) :
+    CTriple P (c.deadline L.stops) Q := h ▸ t
+
+theorem bind_pure (t : CTriple P ((c >>= pure).deadline L.stops) Q) :
+    CTriple P (c.deadline L.stops) Q := by
+  simpa only [_root_.bind_pure] using t
+
+theorem step {c : MemM α} {f : α → ConcM L.Tgt β} {Q₀ : α → FAssn} (r : FTTotalTriple P₀ c Q₀)
+    (k : ∀ v, CTriple (Q₀ v ⋆ R) ((f v).deadline L.stops) Q) :
+    CTriple (P₀ ⋆ R) ((ConcM.liftMem c >>= f).deadline L.stops) Q :=
+  CTriple.deadline_step r.frame k
+
+theorem stepAll {c : MemM α} {f : α → ConcM L.Tgt β} {Q₀ : α → FAssn} (r : FTTotalTriple P c Q₀)
+    (k : ∀ v, CTriple (Q₀ v) ((f v).deadline L.stops) Q) :
+    CTriple P ((ConcM.liftMem c >>= f).deadline L.stops) Q :=
+  CTriple.deadline_step r k
+
+/-- A command that takes at most `d₁` of the `d` stops, by a rule on the part `P₀`. -/
+theorem stepC {c : ConcM L.Tgt α} {f : α → ConcM L.Tgt β} {Q₀ : α → FAssn} (d₁ d₂ : Nat)
+    (hd : d₁ + d₂ = L.stops) (r : CTriple P₀ (c.deadline d₁) Q₀)
+    (k : ∀ v, CTriple (Q₀ v ⋆ R) ((f v).deadline d₂) Q) :
+    CTriple (P₀ ⋆ R) ((c >>= f).deadline L.stops) Q :=
+  hd ▸ CTriple.deadline_call r.frame k
+
+theorem stepAllC {c : ConcM L.Tgt α} {f : α → ConcM L.Tgt β} {Q₀ : α → FAssn} (d₁ d₂ : Nat)
+    (hd : d₁ + d₂ = L.stops) (r : CTriple P (c.deadline d₁) Q₀)
+    (k : ∀ v, CTriple (Q₀ v) ((f v).deadline d₂) Q) :
+    CTriple P ((c >>= f).deadline L.stops) Q :=
+  hd ▸ CTriple.deadline_call r k
+
+/-- A stop takes one, whatever its rule says. -/
+theorem of_stop {Tgt : Type} {op : SyncOp Tgt} {P : FAssn} {Q : op.Resp → FAssn}
+    (h : CTriple P (ConcM.sync op : ConcM Tgt op.Resp) Q) :
+    CTriple P ((ConcM.sync op : ConcM Tgt op.Resp).deadline 1) Q := CTriple.deadline_sync h
+
+theorem of_yield {Tgt : Type} {P : FAssn} {Q : Unit → FAssn}
+    (h : CTriple P (ConcM.yield : ConcM Tgt Unit) Q) :
+    CTriple P ((ConcM.yield : ConcM Tgt Unit).deadline 1) Q := CTriple.deadline_sync (op := .yield) h
+
+/-- **An atomic op's oracle choice**: every choice. -/
+theorem pick_any {Tgt : Type} {count : Mem → Nat} :
+    CTriple emp (ConcM.sync (.pick count) : ConcM Tgt Nat) (fun _ : Nat => emp) := by
+  rw [← _root_.bind_pure (ConcM.sync (.pick count) : ConcM Tgt Nat)]
+  exact CTriple.pick_bind fun _ => CTriple.ret' _ fun _ h => h
+
+theorem ret {v : β} (h : EUpd P (Q v)) :
+    CTriple P ((pure v : ConcM L.Tgt β).deadline L.stops) Q := by
+  rw [ConcM.deadline_pure]; exact CTriple.eupd h (CTriple.ret v)
+
+theorem ex_sep {F : γ → FAssn} (t : ∀ x, CTriple (F x ⋆ R) (c.deadline L.stops) Q) :
+    CTriple (FAssn.ex F ⋆ R) (c.deadline L.stops) Q := C.ex_sep L.Tgt t
+
+theorem lift_sep {φ : Prop} (t : φ → CTriple R (c.deadline L.stops) Q) :
+    CTriple (⟪φ⟫ ⋆ R) (c.deadline L.stops) Q := CTriple.lift t
+
+theorem of_false (h : False) : CTriple P (c.deadline L.stops) Q := h.elim
+
+theorem join_l {Q₁ Q₂ : β → FAssn} (t : CTriple P (c.deadline L.stops) Q₁) :
+    CTriple P (c.deadline L.stops) (fun v => FAssn.ex fun b : Bool => if b = true then Q₁ v else Q₂ v) :=
+  C.join_l L.Tgt t
+
+theorem join_r {Q₁ Q₂ : β → FAssn} (t : CTriple P (c.deadline L.stops) Q₂) :
+    CTriple P (c.deadline L.stops) (fun v => FAssn.ex fun b : Bool => if b = true then Q₁ v else Q₂ v) :=
+  C.join_r L.Tgt t
+
+theorem pre_fact {X : FAssn} {φ : Prop} (hX : AtomFacts X φ)
+    (t : φ → CTriple (X ⋆ R) (c.deadline L.stops) Q) : CTriple (X ⋆ R) (c.deadline L.stops) Q :=
+  C.pre_fact L.Tgt hX t
+
+theorem pre_mfact {X : FAssn} {φ : Prop} (hX : MemFacts X φ)
+    (t : φ → CTriple (X ⋆ R) (c.deadline L.stops) Q) : CTriple (X ⋆ R) (c.deadline L.stops) Q :=
+  C.pre_mfact L.Tgt hX t
+
+theorem pre_eupd (h : EUpd P P') (t : CTriple P' (c.deadline L.stops) Q) :
+    CTriple P (c.deadline L.stops) Q := CTriple.eupd h t
+
+end D
+
 /-! ## Normalizing concurrent bodies -/
 
 section Norm
@@ -397,7 +494,7 @@ The thread rules of the atomic ops on an owned word (`FTTriple`: the concurrent 
 thread logics; the `W` rules for a word under any location, MM-21), and the sequential partial
 rules (`FTriple`, `FLogic.partial`). -/
 
-attribute [fsym] FTTriple.atomicLoadUnorderedEnc FTTriple.cmpxchgPtr FTTriple.atomicLoadPtr
+attribute [fsym] FTTotalTriple.atomicLoadUnorderedEnc FTTotalTriple.cmpxchgPtr FTTriple.atomicLoadPtr
   FTTriple.cmpxchgHit FTTriple.atomicLoadAs FTTriple.atomicRmwAs FTTriple.atomicLoad
   FTTriple.atomicStore FTTriple.atomicRmw FTTriple.atomicXchgPtr FTTriple.cmpxchgWeakPtr
   FTTriple.atomicLoadUnordered

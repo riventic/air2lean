@@ -38,7 +38,7 @@ def silent (m : Mem) : Mem := { m with dev := silentDev m }
 
 /-- **Without device fragments `Holds` does not read the device state.** -/
 theorem holds_silent {m : Mem} {r rF : Res} (hh : Holds m r rF)
-    (h0 : ∀ D : DevState, (r.gh.add rF.gh).env ⟨.dev, D⟩ = 0) : Holds (silent m) r rF :=
+    (h0 : ∀ p, (r.gh.add rF.gh).env ⟨.dev, p⟩ = 0) : Holds (silent m) r rF :=
   hh.envChange (g' := r.gh) .dev (silentDev m) rfl (hh.ghost.2.2.2.putEnv_free .dev (silentDev m) h0)
 
 theorem fseq_silent {m : Mem} (hs : m.FSeq) : (silent m).FSeq := ⟨⟨hs.1.single⟩, hs.2.1, hs.2.2⟩
@@ -68,7 +68,7 @@ theorem vasm_silent (d : Device) (t : String) (ins : List Nat) (bits : Nat) (m :
 theorem vload_no_triple {d : Device} {bits align : Nat} {p : Ptr} {P : FAssn}
     {Q : BitVec bits → FAssn} (ht : FTriple P (vload d bits align p) Q)
     {m : Mem} {r rF : Res} (hh : Holds m r rF) (hp : P r) (hs : m.FSeq)
-    (h0 : ∀ D : DevState, (r.gh.add rF.gh).env ⟨.dev, D⟩ = 0) : False := by
+    (h0 : ∀ p, (r.gh.add rF.gh).env ⟨.dev, p⟩ = 0) : False := by
   have h := ht (silent m) r rF (holds_silent hh h0) hp (fseq_silent hs)
   obtain ⟨e, he, hr⟩ := vload_silent d bits align p m
   rw [hr] at h
@@ -77,7 +77,7 @@ theorem vload_no_triple {d : Device} {bits align : Nat} {p : Ptr} {P : FAssn}
 theorem vasm_no_triple {d : Device} {t : String} {ins : List Nat} {bits : Nat} {P : FAssn}
     {Q : BitVec bits → FAssn} (ht : FTriple P (vasm d t ins bits) Q)
     {m : Mem} {r rF : Res} (hh : Holds m r rF) (hp : P r) (hs : m.FSeq)
-    (h0 : ∀ D : DevState, (r.gh.add rF.gh).env ⟨.dev, D⟩ = 0) : False := by
+    (h0 : ∀ p, (r.gh.add rF.gh).env ⟨.dev, p⟩ = 0) : False := by
   have h := ht (silent m) r rF (holds_silent hh h0) hp (fseq_silent hs)
   obtain ⟨e, he, hr⟩ := vasm_silent d t ins bits m
   rw [hr] at h
@@ -94,9 +94,9 @@ theorem vload_run_of_devOwn {d : Device} {bits align addr : Nat} {p : Ptr} {D : 
 
 /-- **The read's step keeps `Holds`**, with `devOwn` of the longer trace and the same frame. -/
 theorem vload_step_holds {D : DevState} {addr bits : Nat} {v : BitVec bits} {m : Mem}
-    {r rF : Res} (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt .dev D).add r.gh⟩ rF) :
+    {r rF : Res} (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt .dev (.own D)).add r.gh⟩ rF) :
     Holds (m.withEvent (.read addr bits v.toNat))
-      ⟨r.heap, r.know, (Ghost.envAt .dev { D with trace := D.trace ++ [.read addr bits v.toNat] }).add r.gh⟩
+      ⟨r.heap, r.know, (Ghost.envAt .dev (.own { D with trace := D.trace ++ [.read addr bits v.toNat] })).add r.gh⟩
       rF := by
   obtain rfl := hh.env (envOwn_sep_intro (k := .dev) (R := fun x => x = r) rfl)
   exact (hh.putEnv (k := .dev)

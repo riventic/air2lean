@@ -25,11 +25,11 @@ A pointer to an opaque type is a `Zig.Ptr` in the translation, an optional one a
 | copy, parameter, result, call through a function pointer, call of a bound `extern fn` (an `export fn` of the program) | the `Zig.Ptr` value |
 | `a == b`, `h == null`, `h.?`, `h orelse d`, `?*T` wrap | pointer comparison (`Zig.ptrEqAddr`), `Option` operations |
 | the pointer in memory: a variable, a struct or array or slice item, an optional field | `Zig.load`/`Zig.store` of the 8-byte pointer |
-| `@ptrCast` of a typed pointer to an opaque one (`*u32` → `*Handle`, `?*u32` → `?*Handle`, `*anyerror!u32` → `*Handle`) | the same pointer; every allocator model and every pointee, also one with error storage |
-| a cast between opaque pointees (`*Handle` ↔ `*anyopaque`, `*Handle` → `*Other`) | the same pointer; every allocator model. Nothing is erased or recovered |
+| `@ptrCast` of a typed pointer to an opaque one (`*u32` → `*Handle`, `?*u32` → `?*Handle`, `*anyerror!u32` → `*Handle`) | the same pointer, for every pointee, also one with error storage |
+| a cast between opaque pointees (`*Handle` ↔ `*anyopaque`, `*Handle` → `*Other`) | the same pointer. Nothing is erased or recovered |
 | a qualifier change (`*Handle` → `*const Handle`), `@alignCast` | the same pointer; the alignment check of `@alignCast` |
 | `@intFromPtr(h)` | the address (`Zig.ptrAddr`) |
-| `@ptrCast(@alignCast(h))` back to a typed pointer (`*Handle` → `*u32`, `?*anyopaque` → `*State` with an error field: `roundtrip.zig`, the shape of `std.Io` over `Io.Threaded`) | the same pointer after the alignment check; every allocator model and every pointee. A read through it of bytes another type wrote is `.unspecified`, never a value (`ZigLean/Mem/ForeignBytes.lean`, [audit](../../../docs/architecture-audit/2026-12-17-error-storage-cast-rules.md)) |
+| `@ptrCast(@alignCast(h))` back to a typed pointer (`*Handle` → `*u32`, `?*anyopaque` → `*State` with an error field: `roundtrip.zig`, the shape of `std.Io` over `Io.Threaded`) | the same pointer after the alignment check, for every pointee. A read through it of bytes another type wrote is `.unspecified`, never a value (`ZigLean/Mem/ForeignBytes.lean`, [audit](../../../docs/architecture-audit/2026-12-17-error-storage-cast-rules.md)) |
 | a global that holds a handle (`var g: ?*Handle = null`) | the global and its alias, without following an opaque pointee |
 | a constant opaque pointer to a global (`const h: *Handle = @ptrCast(&global)`; a string literal as `*const anyopaque`; translate-c's `@constCast("…")` passed to a C `void *`, `literal_ptrs.zig`) | the global's pointer (offset included), as the cast to an opaque pointee above. A literal stays a `const` global: a write through a typed pointer recovered from it is `.illegal` (`writeLiteral`) |
 
@@ -85,18 +85,18 @@ covers `Io.Group` too, and every view that names no field of a value is `.unspec
 model. check.sh runs each row over every schedule and environment choice of the model
 (`RunnerHandles.lean`) and requires `.unspecified` or `.illegal`, never a value.
 
-| Use (`group_handles.zig`, 0.17.1 and 0.16.0) | Default allocator model | `--allocator-model translated` |
-|---|---|---|
-| `g.token.load(.monotonic) != null`, `@intFromPtr(g.token.load(…))`, `g.state` | `.unspecified` | `.unspecified` |
-| `@as(*u64, @ptrCast(@alignCast(g.token.load(…).?))).*` | `.unspecified` | `.unspecified` |
-| `const g2 = g; g2.state` | rejected (no fields in the model) | rejected |
-| `@as(*const [2]usize, @ptrCast(&g))[0]`, the group's bytes, `@ptrFromInt(@intFromPtr(&g))` | `.unspecified` | `.unspecified` |
-| through `*anyopaque` | `.unspecified` | `.unspecified` |
-| a neighbouring field's `[*]u64` (`p[1]`), a neighbouring field's address `+ 8` | `.unspecified` | `.unspecified` |
-| a constant other than `Io.Group.init` | rejected | rejected |
-| the API only, also in a user struct or passed on (controls) | the native result | the native result |
+| Use (`group_handles.zig`, 0.17.1 and 0.16.0) | Result |
+|---|---|
+| `g.token.load(.monotonic) != null`, `@intFromPtr(g.token.load(…))`, `g.state` | `.unspecified` |
+| `@as(*u64, @ptrCast(@alignCast(g.token.load(…).?))).*` | `.unspecified` |
+| `const g2 = g; g2.state` | rejected (no fields in the model) |
+| `@as(*const [2]usize, @ptrCast(&g))[0]`, the group's bytes, `@ptrFromInt(@intFromPtr(&g))` | `.unspecified` |
+| through `*anyopaque` | `.unspecified` |
+| a neighbouring field's `[*]u64` (`p[1]`), a neighbouring field's address `+ 8` | `.unspecified` |
+| a constant other than `Io.Group.init` | rejected |
+| the API only, also in a user struct or passed on (controls) | the native result |
 
-| Use (`future_handles.zig`, 0.17.1 and 0.16.0) | Both allocator models |
+| Use (`future_handles.zig`, 0.17.1 and 0.16.0) | Result |
 |---|---|
 | `@as(*const usize, @ptrCast(&f)).*`, its null test | `.unspecified` |
 | the record at that address `+ 8` | `.unspecified` |
@@ -123,12 +123,12 @@ the form of every unsupported type; it stays rejected with `type '…' is outsid
 | File | Role |
 |---|---|
 | `opaque_ptrs.zig` | Source of the exported functions and the native `main` |
-| `reject.zig` | Compiler controls, including opaque casts accepted by both models, also of a handle over a global that holds an error value |
+| `reject.zig` | Compiler controls, including accepted opaque casts, also of a handle over a global that holds an error value |
 | `literal_ptrs.zig`, `air-literal/<version>`, `RunnerLiteral.lean`, `expected-literal.txt` | Constant opaque pointers to globals, literal reads and a rejected write through a recovered pointer |
 | `exports.json`, `exports.lock.json` | The exports (`scripts/fixture-exports.py`) and their pins |
-| `air/<version>` | Compiler exports of the functions of the `std` allocator model (x86_64-linux ReleaseSafe) |
-| `air-recover/<version>` | Compiler exports of the recovery of a typed pointer (both allocator models) |
-| `roundtrip.zig`, `air-roundtrip/<version>` | An interface `{userdata: ?*anyopaque, vtable}` over a context with an error field, recovered in every vtable function (both allocator models); `peekCode` recovers it as another type |
+| `air/<version>` | Compiler exports of the functions that recover no typed pointer (x86_64-linux ReleaseSafe) |
+| `air-recover/<version>` | Compiler exports of the recovery of a typed pointer |
+| `roundtrip.zig`, `air-roundtrip/<version>` | An interface `{userdata: ?*anyopaque, vtable}` over a context with an error field, recovered in every vtable function; `peekCode` recovers it as another type |
 | `RunnerRoundtrip.lean`, `expected-roundtrip.txt` | Its model transcript, and the native one (`native ` lines: values the model reads as `.unspecified`) |
 | `air-reject/<version>` | Compiler exports of `reject.zig` |
 | `std_handles.zig`, `air-std/<version>`, `RunnerStd.lean` | Uses of std's `Io.AnyFuture` (0.17.1, 0.16.0): the model's record is no value of it |
@@ -140,7 +140,7 @@ the form of every unsupported type; it stays rejected with `type '…' is outsid
 | `RunnerHandles.lean`, `RunnerGroup.lean`, `RunnerGroupMain.lean`, `RunnerFuture.lean` | The model runs of those rows, appended to the fresh translations by check.sh |
 | `Runner.lean`, `RunnerRecover.lean` | The model's transcript of `main`, appended to the fresh translations |
 | `expected.txt` | The transcript: the native lines, and `model` lines for the two `@alignCast` panics that would end the native run |
-| `Checker.lean` | Checker controls on hand-built types and instructions: admitted types and casts in both allocator models, every rejection above |
+| `Checker.lean` | Checker controls on hand-built types and instructions: admitted types and casts, every rejection above |
 | `negatives.py` | Changed type tables of the committed `copy` export, rejected through the CLI |
 
 ```sh

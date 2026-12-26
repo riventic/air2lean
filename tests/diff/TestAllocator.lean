@@ -4,7 +4,7 @@ import ZigLean.Conc.Retarget
 /-!
 # The translated `TestAllocator` as the environment of an open translation
 
-A program that takes a `std.mem.Allocator` is translated open (`--allocator-model translated` with
+A program that takes a `std.mem.Allocator` is translated open (with
 a registry of `mem.Allocator`): its vtable calls are the fields of its class `Ext`, and it runs
 over an environment. This is the one environment of the harnesses that compare a program with its
 native run: the same Zig file is the allocator on both sides (`tests/diff/lists/test_allocator.zig`,

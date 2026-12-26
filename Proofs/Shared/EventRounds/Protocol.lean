@@ -48,8 +48,12 @@ inductive Ph where
   | w2
   /-- `main` after its second wait. -/
   | s2
+  /-- `main` in its first join. -/
+  | j1
   /-- `main` after its first join. -/
   | jn
+  /-- `main` in its second join. -/
+  | j2
   /-- A task before (or in) `lock`. -/
   | lk
   /-- A task that holds the mutex, before its store. -/
@@ -65,7 +69,7 @@ inductive Ph where
 namespace Ph
 
 def isMain : Ph → Bool
-  | .pre | .w1 | .s1 | .rs | .zr | .w2 | .s2 | .jn => true
+  | .pre | .w1 | .s1 | .rs | .zr | .w2 | .s2 | .j1 | .jn | .j2 => true
   | _ => false
 
 def isTask : Ph → Bool
@@ -89,23 +93,34 @@ def one : Ph → Bool
 
 /-- `main` after its second spawn. -/
 def late : Ph → Bool
-  | .w2 | .s2 | .jn => true
+  | .w2 | .s2 | .j1 | .jn | .j2 => true
   | _ => false
 
 /-- `main` in the second round. -/
 def two : Ph → Bool
-  | .zr | .w2 | .s2 | .jn => true
+  | .zr | .w2 | .s2 | .j1 | .jn | .j2 => true
   | _ => false
 
 /-- `main` after its first wait. -/
 def d1 : Ph → Bool
-  | .s1 | .rs | .zr | .w2 | .s2 | .jn => true
+  | .s1 | .rs | .zr | .w2 | .s2 | .j1 | .jn | .j2 => true
   | _ => false
 
 /-- `main` after its second wait. -/
 def d2 : Ph → Bool
-  | .s2 | .jn => true
+  | .s2 | .j1 | .jn | .j2 => true
   | _ => false
+
+/-- The first task's record while `main` is there: `main`'s join call consumes the handle. -/
+def rec1 : Ph → ThreadRec
+  | .j1 => { spawner := 0, joined := false, joiner := some 0 }
+  | .jn | .j2 => { spawner := 0, joined := true, joiner := some 0 }
+  | _ => { spawner := 0, joined := false }
+
+/-- The second task's record while `main` is there. -/
+def rec2 : Ph → ThreadRec
+  | .j2 => { spawner := 0, joined := false, joiner := some 0 }
+  | _ => { spawner := 0, joined := false }
 
 /-- `main` after a wait of the round. -/
 def sy : Ph → Bool
@@ -116,6 +131,9 @@ def sy : Ph → Bool
 def cur (p : Ph) : ThreadId := if p.two then 2 else 1
 
 theorem cur_ne (p : Ph) : p.cur ≠ 0 := by unfold cur; split <;> decide
+
+theorem late_main {p : Ph} (h : p.late = true) : p.isMain = true := by
+  cases p <;> simp [late, isMain] at h ⊢
 
 theorem main_task {p : Ph} (h1 : p.isMain = true) (h2 : p.isTask = true) : False := by
   cases p <;> simp [isMain, isTask] at h1 h2
@@ -148,7 +166,7 @@ section Shape
 
 variable [TlsSite]
 
-/-- The threads: `main`, and the tasks that it has spawned; it joins the first one at `jn`. Each record
+/-- The threads: `main`, and the tasks that it has spawned; it joined the first one at `jn`. Each record
 lists its thread's `threadlocal` instances: `main`'s are the program's (`TlsSite.tls`). -/
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true, tls := TlsSite.tls } ∧ (Y 0).ph.isMain ∧
@@ -158,8 +176,8 @@ def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
      m.threads[1]? = some { spawner := 0, joined := false, tls := (Y 1).tls } ∧
      (Y 1).ph.isTask ∧ Y 2 = {}) ∨
    (m.threads.size = 3 ∧ (Y 0).ph.late ∧ (Y 1).ph.isTask ∧ (Y 2).ph.isTask ∧
-     m.threads[1]? = some { spawner := 0, joined := decide ((Y 0).ph = .jn), tls := (Y 1).tls } ∧
-     m.threads[2]? = some { spawner := 0, joined := false, tls := (Y 2).tls }))
+     m.threads[1]? = some { (Y 0).ph.rec1 with tls := (Y 1).tls } ∧
+     m.threads[2]? = some { (Y 0).ph.rec2 with tls := (Y 2).tls }))
 
 omit [TlsSite] in
 /-- `omega` does not see through `ThreadId`. -/
@@ -244,7 +262,7 @@ theorem updTask {t : ThreadId} {x : X} (h : Shape Y m) (ht : (Y t).ph.isTask = t
 /-- `main` moves to another place between the same spawns and joins. -/
 theorem updMain {x : X} (h : Shape Y m) (hx : x.ph.isMain = true) (h1 : (Y 0).ph = .pre → x.ph = .pre)
     (h2 : (Y 0).ph.one = true → x.ph.one = true) (h3 : (Y 0).ph.late = true → x.ph.late = true)
-    (hj : (Y 0).ph = .jn ↔ x.ph = .jn) : Shape (upd Y 0 x) m := by
+    (hj : (Y 0).ph.rec1 = x.ph.rec1 ∧ (Y 0).ph.rec2 = x.ph.rec2) : Shape (upd Y 0 x) m := by
   obtain ⟨h0, -, hn, hc⟩ := h
   have e1 : upd Y 0 x 1 = Y 1 := upd_ne _ _ (by decide)
   have e2 : upd Y 0 x 2 = Y 2 := upd_ne _ _ (by decide)
@@ -254,7 +272,24 @@ theorem updMain {x : X} (h : Shape Y m) (hx : x.ph.isMain = true) (h1 : (Y 0).ph
   rcases hc with ⟨a, b, c, d⟩ | ⟨a, b, c, d, f⟩ | ⟨a, b, c, d, f, k⟩
   · exact .inl ⟨a, h1 b, c, d⟩
   · exact .inr (.inl ⟨a, h2 b, c, d, f⟩)
-  · exact .inr (.inr ⟨a, h3 b, c, d, by rw [f, decide_eq_decide.mpr hj], k⟩)
+  · exact .inr (.inr ⟨a, h3 b, c, d, by rw [f, hj.1], by rw [k, hj.2]⟩)
+
+/-- `main`'s join call or the end of its join, after both spawns: its next place names the records. -/
+theorem join {x : X} {m' : Mem} (h : Shape Y m) (hl : (Y 0).ph.late = true) (hx : x.ph.late = true)
+    (h0 : m'.threads[0]? = m.threads[0]?) (hs : m'.threads.size = m.threads.size)
+    (h1 : m'.threads[1]? = some { x.ph.rec1 with tls := (Y 1).tls })
+    (h2 : m'.threads[2]? = some { x.ph.rec2 with tls := (Y 2).tls }) :
+    Shape (upd Y 0 x) m' := by
+  obtain ⟨h00, -, hn, hc⟩ := h
+  have e1 : upd Y 0 x 1 = Y 1 := upd_ne _ _ (by decide)
+  have e2 : upd Y 0 x 2 = Y 2 := upd_ne _ _ (by decide)
+  refine ⟨h0.trans h00, by rw [upd_self]; exact Ph.late_main hx, fun u hu => ?_, ?_⟩
+  · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn u hu
+  rw [e1, e2, upd_self]
+  rcases hc with ⟨-, b, -⟩ | ⟨-, b, -⟩ | ⟨a, -, c, d, -⟩
+  · rw [b] at hl; cases hl
+  · revert b hl; cases (Y 0).ph <;> simp [Ph.one, Ph.late]
+  · exact .inr (.inr ⟨hs.trans a, hx, c, d, h1, h2⟩)
 
 /-- The record of `main` lists its instances. -/
 theorem tls_main (h : Shape Y m) : m.tlsOf 0 = TlsSite.tls := by unfold Mem.tlsOf; rw [h.1]; rfl
@@ -398,7 +433,7 @@ def proto {Tgt : Type} (taskOf : Tgt → Option Ptr) : Proto Tgt Gh where
   init tgt g := taskOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
   fin g := g.1.ph = .gone ∧ g.2.ph = .fin ∧ g.2.e = .out ∧ ∀ l, g.1.part.shared l = none
   strict := true
-  joins g := g.1.ph = .out ∧ (g.2.ph = .s2 ∨ g.2.ph = .jn) ∧ g.2.e = .out
+  joins g := g.1.ph = .out ∧ (g.2.ph = .j1 ∨ g.2.ph = .j2) ∧ g.2.e = .out
 
 variable {Tgt : Type} {taskOf : Tgt → Option Ptr}
 

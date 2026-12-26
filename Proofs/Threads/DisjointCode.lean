@@ -149,10 +149,10 @@ def Blks.Ok (B : Blks) : Prop :=
 
 /-! ## Protocol -/
 
-/-- Where `main` is: at its first spawn, at its second spawn, at the join of kid 1, at the join
-of kid 2. -/
+/-- Where `main` is: at its first spawn, at its second spawn, before the join of kid 1, waiting for
+kid 1, before the join of kid 2, waiting for kid 2. -/
 inductive Ph where
-  | pre | one | j1 | j2
+  | pre | one | j1 | w1 | j2 | w2
   deriving DecidableEq
 
 /-- A thread's ghost value. -/
@@ -182,27 +182,34 @@ def MainA (B : Blks) : Ph → FAssn
   | .pre => flagF B.x B.kx B.ax 0 ⋆ (flagF B.y B.ky B.ay 0 ⋆
       (ctxF B.c1 B.k1 B.a1 B.x a ⋆ ctxF B.c2 B.k2 B.a2 B.y b))
   | .one => flagF B.y B.ky B.ay 0 ⋆ ctxF B.c2 B.k2 B.a2 B.y b
-  | .j1 => emp
-  | .j2 => ctxF B.c1 B.k1 B.a1 B.x a ⋆ flagF B.x B.kx B.ax a
+  | .j1 | .w1 => emp
+  | .j2 | .w2 => ctxF B.c1 B.k1 B.a1 B.x a ⋆ flagF B.x B.kx B.ax a
 
 /-- Thread `u` is kid 1 (`i = 1`) or kid 2 of the blocks `B`. -/
 def IsKid (B : Blks) (G : ThreadId → Gh) (u : ThreadId) (done : Option Bool) : Prop :=
   ∃ r d, (done = none ∨ done = some d) ∧
     G u = if u = 1 then .kid r B.c1 B.a1 B.x B.ax a d else .kid r B.c2 B.a2 B.y B.ay b d
 
-/-- The thread record of kid `u`. -/
-def KidRec (m : Mem) (u : ThreadId) (joined : Bool) : Prop :=
-  m.threads[u]? = some { spawner := 0, joined }
+/-- The thread record of kid `u`: `main`'s join call consumes its handle (`joiner`). -/
+def KidRec (m : Mem) (u : ThreadId) (joined : Bool) (joiner : Option ThreadId) : Prop :=
+  m.threads[u]? = some { spawner := 0, joined, joiner }
+
+/-- Both kids are spawned: `jn` says whether kid 1 was joined, `o1` and `o2` who consumed the
+handles. -/
+def Both (B : Blks) (G : ThreadId → Gh) (m : Mem) (jn : Bool) (o1 o2 : Option ThreadId) : Prop :=
+  m.threads.size = 3 ∧ KidRec m 1 jn o1 ∧ KidRec m 2 false o2 ∧
+    IsKid a b B G 1 (if jn then some true else none) ∧ IsKid a b B G 2 none ∧
+    ∀ u, 3 ≤ u → G u = .none
 
 /-- The threads at each phase of `main`. -/
 def Shape (B : Blks) (G : ThreadId → Gh) (m : Mem) : Ph → Prop
   | .pre => m.threads.size = 1 ∧ ∀ u, 1 ≤ u → G u = .none
-  | .one => m.threads.size = 2 ∧ KidRec m 1 false ∧ IsKid a b B G 1 none ∧
+  | .one => m.threads.size = 2 ∧ KidRec m 1 false none ∧ IsKid a b B G 1 none ∧
       ∀ u, 2 ≤ u → G u = .none
-  | .j1 => m.threads.size = 3 ∧ KidRec m 1 false ∧ KidRec m 2 false ∧ IsKid a b B G 1 none ∧
-      IsKid a b B G 2 none ∧ ∀ u, 3 ≤ u → G u = .none
-  | .j2 => m.threads.size = 3 ∧ KidRec m 1 true ∧ KidRec m 2 false ∧ IsKid a b B G 1 (some true) ∧
-      IsKid a b B G 2 none ∧ ∀ u, 3 ≤ u → G u = .none
+  | .j1 => Both a b B G m false none none
+  | .w1 => Both a b B G m false (some 0) none
+  | .j2 => Both a b B G m true (some 0) none
+  | .w2 => Both a b B G m true (some 0) (some 0)
 
 /-- The parts of the threads: a joined thread owns nothing. -/
 def ownOf (G : ThreadId → Gh) (m : Mem) (u : ThreadId) : Res :=
@@ -222,11 +229,11 @@ def protoOf {Tgt : Type} (init : Tgt → Gh → Prop) : Proto Tgt Gh where
   init := init
   fin g := ∃ r c ac x ax v, g = .kid r c ac x ax v true
   strict := true
-  joins g := ∃ r B, g = .main .j1 r B ∨ g = .main .j2 r B
+  joins g := ∃ r B, g = .main .w1 r B ∨ g = .main .w2 r B
 
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok (a + b) ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok (a + b) ∧ allConsumed m
 
 /-! ## The kids -/
 
@@ -238,8 +245,21 @@ theorem kid_live {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r c ac x ax v}
     joinedB m u = false ∧ u < m.threads.size ∧ (u = 1 ∨ u = 2) := by
   obtain ⟨ph, hm, B, h0, -, -, hs⟩ := hi.main
   have hne : ∀ k, k ≤ u → G u ≠ .none := fun _ _ he => by rw [hg] at he; cases he
-  have jb : ∀ jn, KidRec m u jn → jn = false → joinedB m u = false := by
-    intro jn hr hj; unfold joinedB; rw [hr]; simp [hj]
+  have jb : ∀ jo, KidRec m u false jo → joinedB m u = false := by
+    intro jo hr; unfold joinedB; rw [hr]; simp
+  have both : ∀ jn o1 o2, Both a b B G m jn o1 o2 →
+      joinedB m u = false ∧ u < m.threads.size ∧ (u = 1 ∨ u = 2) := by
+    rintro jn o1 o2 ⟨hsz, r1, r2, ⟨h', d, hd, hk1⟩, -, hn⟩
+    by_cases h1 : u = 1
+    · subst h1
+      simp only [↓reduceIte] at hk1
+      rw [hg] at hk1; cases hk1
+      cases jn
+      · exact ⟨jb _ r1, by rw [hsz]; decide, .inl rfl⟩
+      · simp at hd
+    · by_cases h2 : u = 2
+      · subst h2; exact ⟨jb _ r2, by rw [hsz]; decide, .inr rfl⟩
+      · exact absurd (hn u (by unfold ThreadId at *; omega)) (hne u (Nat.le_refl _))
   cases ph with
   | pre => exact absurd (hs.2 u hu) (hne u (Nat.le_refl _))
   | one =>
@@ -249,24 +269,8 @@ theorem kid_live {G : ThreadId → Gh} {m : Mem} {u : ThreadId} {r c ac x ax v}
       · exact absurd (hn u h2) (hne u (Nat.le_refl _))
       · unfold ThreadId at *; omega
     subst this
-    exact ⟨jb _ r1 rfl, by rw [hsz]; decide, .inl rfl⟩
-  | j1 =>
-    obtain ⟨hsz, r1, r2, -, -, hn⟩ := hs
-    by_cases h1 : u = 1
-    · subst h1; exact ⟨jb _ r1 rfl, by rw [hsz]; decide, .inl rfl⟩
-    · by_cases h2 : u = 2
-      · subst h2; exact ⟨jb _ r2 rfl, by rw [hsz]; decide, .inr rfl⟩
-      · exact absurd (hn u (by unfold ThreadId at *; omega)) (hne u (Nat.le_refl _))
-  | j2 =>
-    obtain ⟨hsz, r1, r2, ⟨h', d, hd, hk1⟩, -, hn⟩ := hs
-    by_cases h1 : u = 1
-    · subst h1
-      simp only [↓reduceIte] at hk1
-      rw [hg] at hk1; cases hk1
-      simp at hd
-    · by_cases h2 : u = 2
-      · subst h2; exact ⟨jb _ r2 rfl, by rw [hsz]; decide, .inr rfl⟩
-      · exact absurd (hn u (by unfold ThreadId at *; omega)) (hne u (Nat.le_refl _))
+    exact ⟨jb _ r1, by rw [hsz]; decide, .inl rfl⟩
+  | j1 | w1 | j2 | w2 => exact both _ _ _ hs
 
 /-- A step of a thread that is not joined, with its new ghost value `g`: the parts. -/
 theorem ownOf_upd {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {g : Gh}
@@ -278,41 +282,6 @@ theorem ownOf_upd {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {g : Gh}
   by_cases hw : w = u
   · subst hw; simp only [upd_self]; rw [hj]; rfl
   · rw [upd_ne _ _ hw, upd_ne _ _ hw]
-
-/-- Every thread record has the spawner `main`. -/
-theorem spawner0 {G : ThreadId → Gh} {m : Mem} (hi : Inv a b G m) :
-    ∀ r ∈ m.threads, r.spawner = 0 := by
-  obtain ⟨ph, hm, B, h0, -, -, hs⟩ := hi.main
-  have ht0 := hi.t0
-  intro r hr
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
-  have hk : ∀ (j : Nat) (jn : Bool), m.threads[j]? = some { spawner := 0, joined := jn } →
-      ∀ (hj : j < m.threads.size), m.threads[j].spawner = 0 := by
-    intro j jn he hj
-    rw [Array.getElem?_eq_getElem hj] at he
-    simp only [Option.some.injEq] at he
-    rw [he]
-  cases ph with
-  | pre =>
-    have : i = 0 := by have := hs.1; omega
-    subst this; exact hk 0 true ht0 _
-  | one =>
-    obtain ⟨hsz, r1, -⟩ := hs
-    rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · exact hk 0 true ht0 _
-    · exact hk 1 false r1 _
-  | j1 =>
-    obtain ⟨hsz, r1, r2, -⟩ := hs
-    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl
-    · exact hk 0 true ht0 _
-    · exact hk 1 false r1 _
-    · exact hk 2 false r2 _
-  | j2 =>
-    obtain ⟨hsz, r1, r2, -⟩ := hs
-    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl
-    · exact hk 0 true ht0 _
-    · exact hk 1 true r1 _
-    · exact hk 2 false r2 _
 
 /-- Finishing a kid changes its owned blocks and ghost data, preserving the invariant's shape. -/
 theorem inv_kid_done {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {r r' rO : Res}
@@ -352,26 +321,26 @@ theorem inv_kid_done {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {r r' rO 
       by_cases hwu : w = u
       · subst hwu; have := hk w hw; rw [hgu] at this; cases this
       · rw [upd_ne _ _ hwu]; exact hk w hw
-    have hrec : ∀ w jn, KidRec m w jn → KidRec m' w jn := by
-      intro w jn hr; unfold KidRec; rw [hth]; exact hr
+    have hrec : ∀ w jn jo, KidRec m w jn jo → KidRec m' w jn jo := by
+      intro w jn jo hr; unfold KidRec; rw [hth]; exact hr
+    have both : ∀ jn o1 o2, Both a b B G m jn o1 o2 →
+        Both a b B (upd G u (.kid r' c ac x ax v true)) m' jn o1 o2 := by
+      rintro jn o1 o2 ⟨hsz, r1, r2, k1, k2, hn⟩
+      refine ⟨by rw [hth]; exact hsz, hrec _ _ _ r1, hrec _ _ _ r2, hkid 1 _ k1 ?_,
+        hkid 2 _ k2 (.inr rfl), hnone 3 hn⟩
+      cases jn
+      · exact .inr rfl
+      · refine .inl fun h1 => ?_
+        subst h1
+        obtain ⟨h', d', hd', hk⟩ := k1
+        rw [hgu] at hk; simp only [↓reduceIte] at hk; cases hk
+        simp at hd'
     cases ph with
     | pre => exact ⟨by rw [hth]; exact hsh.1, hnone 1 hsh.2⟩
     | one =>
       obtain ⟨hsz, r1, k1, hn⟩ := hsh
-      exact ⟨by rw [hth]; exact hsz, hrec _ _ r1, hkid 1 _ k1 (.inr rfl), hnone 2 hn⟩
-    | j1 =>
-      obtain ⟨hsz, r1, r2, k1, k2, hn⟩ := hsh
-      exact ⟨by rw [hth]; exact hsz, hrec _ _ r1, hrec _ _ r2, hkid 1 _ k1 (.inr rfl),
-        hkid 2 _ k2 (.inr rfl), hnone 3 hn⟩
-    | j2 =>
-      obtain ⟨hsz, r1, r2, k1, k2, hn⟩ := hsh
-      have hu1 : u ≠ 1 := by
-        intro h1; subst h1
-        obtain ⟨h', d', hd', hk⟩ := k1
-        rw [hgu] at hk; simp only [↓reduceIte] at hk; cases hk
-        simp at hd'
-      exact ⟨by rw [hth]; exact hsz, hrec _ _ r1, hrec _ _ r2,
-        hkid 1 _ k1 (.inl (Ne.symm hu1)), hkid 2 _ k2 (.inr rfl), hnone 3 hn⟩
+      exact ⟨by rw [hth]; exact hsz, hrec _ _ _ r1, hkid 1 _ k1 (.inr rfl), hnone 2 hn⟩
+    | j1 | w1 | j2 | w2 => exact both _ _ _ hsh
   · rw [hth]; exact hi.t0
 
 /-- A `writeFlag` kid keeps the protocol and ends done: the step of a translation's
@@ -389,15 +358,12 @@ theorem dispatch_writeFlag {Tgt : Type} (init : Tgt → Gh → Prop) {c : Ptr} {
   have hc := ho.current u
   have hp : (ctxF c bc ac x v ⋆ flagF x bx ax 0) (ownOf G m u) := by
     rw [hown]; exact hcx
-  have hjall : joinedAll u m := joinedAll_of_main (spawner0 hi) hu
   fsym [writeFlag_spec (xb := Enc.encode (0 : BitVec 32)) hcb hxb hc0 hac hx0 hax
     (ctxBytes_size x v) (LawfulEnc.size_encode_u32 0) (ctxBytes_flag x v) (ctxBytes_val x v)]
   all_goals
     rename_i ret m' r' hF hrun ho' hq hcurrent hthreads hwaiters hwoken hgroups hclocks hstep
-    refine ⟨.kid r' c ac x ax v true, ?_, ⟨r', c, ac, x, ax, v, rfl⟩, fun _ => ?_⟩
-    · exact inv_kid_done hi hu hgu hcb hxb hc0 hac hx0 hax
-        ho' hq hthreads
-    · exact joinedAll_of_threads hjall hthreads
+    refine ⟨.kid r' c ac x ax v true, ?_, ⟨r', c, ac, x, ax, v, rfl⟩⟩
+    exact inv_kid_done hi hu hgu hcb hxb hc0 hac hx0 hax ho' hq hthreads
 
 /-! ## `main` -/
 
@@ -579,27 +545,54 @@ theorem inv_spawn_one {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
         upd_ne _ _ (by unfold ThreadId at *; omega), hn u (by unfold ThreadId at *; omega)]
   · rw [hth, Array.getElem?_push, if_neg (by omega)]; exact hi.t0
 
-/-- Each join phase retains the fresh record of the child it is waiting for. -/
-theorem ready_j1 {G : ThreadId → Gh} {m : Mem} {B : Blks}
-    (hi : Inv a b G m) (hg : G 0 = .main .j1 rnil B) :
-    1 < m.threads.size ∧ Thread.joinValid m 0 1 = true ∧
-      ∃ m', ((Thread.join 1).run { m with current := 0 }).run = some (.ok ((), m')) := by
-  obtain ⟨ph, r, B', h0, _, _, hsh⟩ := hi.main
-  rw [hg] at h0; cases h0
-  exact join_ready hsh.2.1
-
-theorem ready_j2 {G : ThreadId → Gh} {m : Mem} {B : Blks} {r1 : Res}
-    (hi : Inv a b G m) (hg : G 0 = .main .j2 r1 B) :
-    2 < m.threads.size ∧ Thread.joinValid m 0 2 = true ∧
-      ∃ m', ((Thread.join 2).run { m with current := 0 }).run = some (.ok ((), m')) := by
-  obtain ⟨ph, r, B', h0, _, _, hsh⟩ := hi.main
-  rw [hg] at h0; cases h0
-  exact join_ready hsh.2.2.1
+/-- **`main`'s join call**: it consumes the kid's handle and waits. -/
+theorem inv_call {G : ThreadId → Gh} {m : Mem} {B : Blks} {r : Res} {ph ph' : Ph} {k : ThreadId}
+    {rec : ThreadRec} (hi : Inv a b (upd G 0 (.main ph r B)) m) (hc : m.current = 0)
+    (hr : m.threads[k]? = some rec)
+    (hk : (ph = .j1 ∧ k = 1 ∧ ph' = .w1) ∨ (ph = .j2 ∧ k = 2 ∧ ph' = .w2)) :
+    Inv a b (upd G 0 (.main ph' r B)) (m.claimed k rec) := by
+  have hne : ∀ g u, u ≠ 0 → upd G 0 g u = G u := fun g u hu => upd_ne _ _ hu
+  have hu0 : ∀ u, 1 ≤ u → u ≠ (0 : ThreadId) := fun u h e => by unfold ThreadId at *; omega
+  have both : ∀ jn o1 o2 o1' o2', Both a b B (upd G 0 (.main ph r B)) m jn o1 o2 →
+      (∀ {jn}, KidRec m 1 jn o1 → KidRec (m.claimed k rec) 1 jn o1') →
+      (∀ {jn}, KidRec m 2 jn o2 → KidRec (m.claimed k rec) 2 jn o2') →
+      Both a b B (upd G 0 (.main ph' r B)) (m.claimed k rec) jn o1' o2' := by
+    rintro jn o1 o2 o1' o2' ⟨hsz, r1, r2, k1, k2, hn⟩ c1 c2
+    unfold Both IsKid at *
+    rw [hne _ _ (by decide)] at k1 k2 ⊢
+    refine ⟨claimed_size.trans hsz, c1 r1, c2 r2, k1, by rw [hne _ _ (by decide)]; exact k2,
+      fun u hu => ?_⟩
+    have := hn u hu
+    rwa [hne _ _ (hu0 u (Nat.le_trans (by decide) hu))] at this ⊢
+  have self : ∀ {jn}, KidRec m k jn none → KidRec (m.claimed k rec) k jn (some 0) := by
+    intro jn h; unfold KidRec at h ⊢; rw [hr] at h; cases h; rw [claimed_rec hr, hc]
+  have other : ∀ {jn jo} u, u ≠ k → KidRec m u jn jo → KidRec (m.claimed k rec) u jn jo :=
+    fun u hu h => (claimed_ne hu).trans h
+  obtain ⟨rO, ho⟩ := hi.own
+  obtain ⟨p, q, B', h0, hB, hma, hsh⟩ := hi.main
+  rw [upd_self] at h0; cases h0
+  refine ⟨⟨rO, ?_⟩, fun u r' c ac x ax v d hu => ?_, ⟨ph', r, B, upd_self _ _ _, hB, ?_, ?_⟩, ?_⟩
+  · have e : ownOf (upd G 0 (.main ph' r B)) (m.claimed k rec) =
+        ownOf (upd G 0 (.main ph r B)) m := by
+      funext u
+      unfold ownOf; rw [joinedB_claimed hr]
+      by_cases h0 : u = 0
+      · subst h0; rw [upd_self, upd_self]; rfl
+      · rw [hne _ _ h0, hne _ _ h0]
+    rw [e]; exact ho.setThread k _
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [hne _ _ h0] at hu; exact hi.kids u r' c ac x ax v d (by rw [hne _ _ h0]; exact hu)
+  · rcases hk with ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩ <;> exact hma
+  · rcases hk with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · exact both _ _ _ _ _ hsh self (other 2 (by decide))
+    · exact both _ _ _ _ _ hsh (other 1 (by decide)) self
+  · rw [claimed_ne (by rcases hk with ⟨-, rfl, -⟩ | ⟨-, rfl, -⟩ <;> decide)]; exact hi.t0
 
 /-- Joining child 1 restores its completed pair to the parent. -/
 theorem inv_join_j1 {G : ThreadId → Gh} {m m' : Mem} {B : Blks}
     {rk1 : Res} {c x : Ptr} {ac ax : Nat} {v : BitVec 32}
-    (hi : Inv a b G m) (hg : G 0 = .main .j1 rnil B)
+    (hi : Inv a b G m) (hg : G 0 = .main .w1 rnil B)
     (hf1 : G 1 = .kid rk1 c ac x ax v true)
     (hj : ((Thread.join 1).run { m with current := 0 }).run = some (.ok ((), m'))) :
     ∃ r, m'.current = 0 ∧ Inv a b (upd G 0 (.main .j2 r B)) m' := by
@@ -620,7 +613,7 @@ theorem inv_join_j1 {G : ThreadId → Gh} {m m' : Mem} {B : Blks}
   have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
     (.none fun l => .inl (by rw [e0]; exact (Res.excl_eq_erase).2 l))
   have e1 : ownOf G m 1 = rk1 := by
-    have hr : m.threads[1]? = some { spawner := 0, joined := false } := r1
+    have hr : m.threads[1]? = some { spawner := 0, joined := false, joiner := some 0 } := r1
     simp [ownOf, joinedB, hr, hf1, Gh.res]
   rw [e0, e1, rnil_rsum] at ho'
   have hjb : ∀ u, joinedB m' u = if u = 1 then true else joinedB m u := by
@@ -659,14 +652,14 @@ theorem inv_join_j1 {G : ThreadId → Gh} {m m' : Mem} {B : Blks}
 /-- Joining child 2 restores all four completed blocks; every handle is now consumed. -/
 theorem inv_join_j2 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r1 : Res}
     {rk2 : Res} {c x : Ptr} {ac ax : Nat} {v : BitVec 32}
-    (hi : Inv a b G m) (hg : G 0 = .main .j2 r1 B)
+    (hi : Inv a b G m) (hg : G 0 = .main .w2 r1 B)
     (hf2 : G 2 = .kid rk2 c ac x ax v true)
     (hj : ((Thread.join 2).run { m with current := 0 }).run = some (.ok ((), m'))) :
     ∃ rO r,
       FOwned (upd (upd (ownOf G m) 2 rnil) 0 r) rO m' ∧
       ((ctxF B.c1 B.k1 B.a1 B.x a ⋆ flagF B.x B.kx B.ax a) ⋆
         (ctxF B.c2 B.k2 B.a2 B.y b ⋆ flagF B.y B.ky B.ay b)) r ∧
-      B.Ok ∧ m'.current = 0 ∧ 0 < m'.threads.size ∧ joinedAll 0 m' := by
+      B.Ok ∧ m'.current = 0 ∧ 0 < m'.threads.size ∧ allConsumed m' := by
   obtain ⟨ph, r, B', h0, hB, hma, hsh⟩ := hi.main
   rw [hg] at h0; cases h0
   obtain ⟨hsz, hr1, hr2, _, k2, _⟩ := hsh
@@ -681,29 +674,63 @@ theorem inv_join_j2 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r1 : Res}
   obtain ⟨hc, hth⟩ := join_threads hr2 hj
   obtain ⟨rO, ho⟩ := hi.own
   have e0 : ownOf G m 0 = r1 := by simp [ownOf, joinedB, hg, Gh.res]
-  have hu : (MainA a b B .j2).Unshared :=
+  have hu : (MainA a b B .w2).Unshared :=
     .sep (.sep (.up _) (.bext _ _ _)) (.sep (.up _) (.bext _ _ _))
   have ho' := FOwned.join (ho.current 0) (by rw [hsz]; decide) (by decide) hj
     (.none fun l => .inl (by rw [e0]; exact hu r1 hma l))
   have e2 : ownOf G m 2 = rk2 := by
-    have hr : m.threads[2]? = some { spawner := 0, joined := false } := hr2
+    have hr : m.threads[2]? = some { spawner := 0, joined := false, joiner := some 0 } := hr2
     simp [ownOf, joinedB, hr, hf2, Gh.res]
   have hd : FHeap.Disjoint r1.heap rk2.heap := by
     have := ho.disj (u := 0) (v := 2) (by rw [hsz]; decide) (by rw [hsz]; decide) (by decide)
     rwa [e0, e2] at this
   rw [e0, e2] at ho'
   refine ⟨rO, rsum r1 rk2, ho', ⟨r1, rk2, hd, rfl, hma, hka⟩, hB, hc,
-    by rw [hth, Array.size_setIfInBounds, hsz]; decide, ?_⟩
-  intro r hr _
-  rw [hth] at hr
-  obtain ⟨i, hil, he⟩ := Array.mem_iff_getElem.mp hr
-  have hi' : i < 3 := by simpa [hsz] using hil
-  have hget : (m.threads.setIfInBounds 2 { spawner := 0, joined := true })[i]? = some r := by
-    rw [Array.getElem?_eq_getElem hil, he]
-  rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl
-  · rw [Array.getElem?_setIfInBounds_ne (by decide), hi.t0] at hget; cases hget; rfl
-  · rw [Array.getElem?_setIfInBounds_ne (by decide), hr1] at hget; cases hget; rfl
-  · rw [Array.getElem?_setIfInBounds_self_of_lt (by rw [hsz]; decide)] at hget; cases hget; rfl
+    by rw [hth, Array.size_setIfInBounds, hsz]; decide, allConsumed_join hj fun i hil hne => ?_⟩
+  rw [hsz] at hil
+  rcases (by unfold ThreadId at *; omega : i = 0 ∨ i = 1) with rfl | rfl
+  · exact ⟨_, hi.t0, rfl⟩
+  · exact ⟨_, hr1, rfl⟩
+
+/-- **The join of kid 1** (a stop): `main` consumes the handle, waits and gets the kid's pair. -/
+theorem wp_join1 {Tgt σ : Type} {init : Tgt → Gh → Prop} {s : σ} {G : ThreadId → Gh} {m : Mem}
+    {n : Nat} {B : Blks} (hi : Inv a b (upd G 0 (.main .j1 rnil B)) m) (hcur : m.current = 0)
+    {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ k G₁ m' r, n = k + 1 → m'.current = 0 → Inv a b (upd G₁ 0 (.main .j2 r B)) m' →
+      Q ((), s) G₁ m' k) :
+    (protoOf a b init).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
+  have hr : m.threads[1]? = some { spawner := 0, joined := false } := by
+    obtain ⟨_, _, _, h0, -, -, hsh⟩ := hi.main
+    rw [upd_self] at h0; cases h0; exact hsh.2.1
+  refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
+    ⟨_, inv_call hi hcur hr (.inl ⟨rfl, rfl, rfl⟩), fun G₁ m₁ hg hi₁ => ?_⟩
+  obtain ⟨_, _, _, h0, -, -, hsh⟩ := Inv.main hi₁
+  rw [hg] at h0; cases h0
+  refine ⟨fun _ => ⟨Nat.zero_lt_one, by rw [hsh.1]; decide, ⟨_, _, .inl rfl⟩,
+    joinValid_main (Inv.t0 hi₁) rfl hsh.2.1⟩, fun ⟨_, _, _, _, _, _, hf⟩ m' hj => ?_⟩
+  obtain ⟨r, hc', hi'⟩ := inv_join_j1 hi₁ hg hf hj
+  exact h k G₁ m' r hk hc' hi'
+
+/-- **The join of kid 2** (a stop): `main` has the four blocks and every handle is consumed. -/
+theorem wp_join2 {Tgt σ : Type} {init : Tgt → Gh → Prop} {s : σ} {G : ThreadId → Gh} {m : Mem}
+    {n : Nat} {B : Blks} {r1 : Res} (hi : Inv a b (upd G 0 (.main .j2 r1 B)) m)
+    (hcur : m.current = 0) {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ k G₁ m' (own : ThreadId → Res) (rO r : Res), n = k + 1 → FOwned (upd own 0 r) rO m' →
+      ((ctxF B.c1 B.k1 B.a1 B.x a ⋆ flagF B.x B.kx B.ax a) ⋆
+        (ctxF B.c2 B.k2 B.a2 B.y b ⋆ flagF B.y B.ky B.ay b)) r →
+      B.Ok → m'.current = 0 → 0 < m'.threads.size → allConsumed m' → Q ((), s) G₁ m' k) :
+    (protoOf a b init).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
+  have hr : m.threads[2]? = some { spawner := 0, joined := false } := by
+    obtain ⟨_, _, _, h0, -, -, hsh⟩ := hi.main
+    rw [upd_self] at h0; cases h0; exact hsh.2.2.1
+  refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
+    ⟨_, inv_call hi hcur hr (.inr ⟨rfl, rfl, rfl⟩), fun G₁ m₁ hg hi₁ => ?_⟩
+  obtain ⟨_, _, _, h0, -, -, hsh⟩ := Inv.main hi₁
+  rw [hg] at h0; cases h0
+  refine ⟨fun _ => ⟨Nat.zero_lt_two, by rw [hsh.1]; decide, ⟨_, _, .inr rfl⟩,
+    joinValid_main (Inv.t0 hi₁) rfl hsh.2.2.1⟩, fun ⟨_, _, _, _, _, _, hf⟩ m' hj => ?_⟩
+  obtain ⟨rO, r, ho, hr', hB, hc', hsz, hal⟩ := inv_join_j2 hi₁ hg hf hj
+  exact h k G₁ m' _ rO r hk ho hr' hB hc' hsz hal
 
 /-! ## Non-vacuity and liveness witnesses
 

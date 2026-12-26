@@ -24,7 +24,6 @@
  "std_filter": [
   "zig.c_translation."
  ],
- "allocator_model": "translated",
  "link_premises": [
   "--assume-weak-exports"
  ],
@@ -80,7 +79,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 240
+     "gen_lines": 243
     }
    },
    "c_defined_functions": [
@@ -129,7 +128,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: entry\n    note: referenced by c_bitfield_packet_native.zig:446\n    note:               $HOME/.cache/zig/o/044029f15dacd441c3021a11f90d3f69/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced by c_bitfield_packet_native.zig:447\n    note:               $HOME/.cache/zig/o/044029f15dacd441c3021a11f90d3f69/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced by c_bitfield_packet_native.zig:448\n    note:               $HOME/.cache/zig/o/044029f15dacd441c3021a11f90d3f69/test_zcu.o:(c_bitfield_packet_native.test.c_frontend_native)\n    note: referenced 1 more times\n"
+     "log": "error: undefined symbol: _entry\n    note: referenced by $HOME/.cache/zig/o/603383405f57660abe7cc26777d8fc10/test_zcu.o:_c_bitfield_packet_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/603383405f57660abe7cc26777d8fc10/test_zcu.o:_c_bitfield_packet_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/603383405f57660abe7cc26777d8fc10/test_zcu.o:_c_bitfield_packet_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/603383405f57660abe7cc26777d8fc10/test_zcu.o:_c_bitfield_packet_native.test.c_frontend_native\n"
     },
     "air_export": {
      "status": "failed",
@@ -191,7 +190,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: entry\n    note: referenced by c_bitfields_native.zig:369\n    note:               $HOME/.cache/zig/o/1491da263e1ca858a68fd35520a0a9b4/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced by c_bitfields_native.zig:370\n    note:               $HOME/.cache/zig/o/1491da263e1ca858a68fd35520a0a9b4/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced by c_bitfields_native.zig:371\n    note:               $HOME/.cache/zig/o/1491da263e1ca858a68fd35520a0a9b4/test_zcu.o:(c_bitfields_native.test.c_frontend_native)\n    note: referenced 1 more times\n"
+     "log": "error: undefined symbol: _entry\n    note: referenced by $HOME/.cache/zig/o/bac764b1dce4fb5c31bc4d49ba5bf5a6/test_zcu.o:_c_bitfields_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/bac764b1dce4fb5c31bc4d49ba5bf5a6/test_zcu.o:_c_bitfields_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/bac764b1dce4fb5c31bc4d49ba5bf5a6/test_zcu.o:_c_bitfields_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/bac764b1dce4fb5c31bc4d49ba5bf5a6/test_zcu.o:_c_bitfields_native.test.c_frontend_native\n"
     },
     "air_export": {
      "status": "failed",
@@ -268,7 +267,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 170
+     "gen_lines": 173
     }
    },
    "c_defined_functions": [
@@ -332,7 +331,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 154
+     "gen_lines": 157
     }
    },
    "c_defined_functions": [
@@ -454,7 +453,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 163
+     "gen_lines": 166
     }
    },
    "c_defined_functions": [
@@ -575,7 +574,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 216
+     "gen_lines": 219
     }
    },
    "c_defined_functions": [
@@ -685,7 +684,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: run\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/4bb183a954304dc7488935fb2df34c7d/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/4bb183a954304dc7488935fb2df34c7d/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced by c_goto_cleanup_native.zig:20\n    note:               $HOME/.cache/zig/o/4bb183a954304dc7488935fb2df34c7d/test_zcu.o:(c_goto_cleanup_native.test.c_frontend_native)\n    note: referenced 7 more times\n"
+     "log": "error: undefined symbol: _run\n    note: referenced by $HOME/.cache/zig/o/4db22924b139d83ca1988cf49302da68/test_zcu.o:_c_goto_cleanup_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/4db22924b139d83ca1988cf49302da68/test_zcu.o:_c_goto_cleanup_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/4db22924b139d83ca1988cf49302da68/test_zcu.o:_c_goto_cleanup_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/4db22924b139d83ca1988cf49302da68/test_zcu.o:_c_goto_cleanup_native.test.c_frontend_native\n    note: referenced 4 more times\n"
     },
     "air_export": {
      "status": "ok",
@@ -783,7 +782,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: scan\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/a1b4f0ec12d8d8e459612e2c48736b65/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/a1b4f0ec12d8d8e459612e2c48736b65/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced by c_goto_state_machine_native.zig:26\n    note:               $HOME/.cache/zig/o/a1b4f0ec12d8d8e459612e2c48736b65/test_zcu.o:(c_goto_state_machine_native.test.c_frontend_native)\n    note: referenced 2 more times\n    note: did you mean: scanf\n    note: defined in: /usr/lib/x86_64-linux-gnu/libc.so.6\n"
+     "log": "error: undefined symbol: _scan\n    note: referenced by $HOME/.cache/zig/o/45388209f115df6d21cede556d9cb4ae/test_zcu.o:_c_goto_state_machine_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/45388209f115df6d21cede556d9cb4ae/test_zcu.o:_c_goto_state_machine_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/45388209f115df6d21cede556d9cb4ae/test_zcu.o:_c_goto_state_machine_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/45388209f115df6d21cede556d9cb4ae/test_zcu.o:_c_goto_state_machine_native.test.c_frontend_native\n"
     },
     "air_export": {
      "status": "ok",
@@ -898,7 +897,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 668
+     "gen_lines": 665
     }
    },
    "c_defined_functions": [
@@ -973,7 +972,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 206
+     "gen_lines": 203
     }
    },
    "c_defined_functions": [
@@ -1349,7 +1348,7 @@
     },
     "zig_native": {
      "status": "runtime_error",
-     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 123945868 panic: integer overflow\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x10026a863 in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x18ab4a07b in ??? (/usr/lib/system/libsystem_c.dylib)\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x100229a9b in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x10022996b in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x10026b22f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x18aa50d7b in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/667779984f81f7416bc9755cf1f19335/test --seed=0x3eab2c79\n"
+     "log": "1/1 c_libc_stdlib_native.test.c_frontend_native...thread 201792339 panic: integer overflow\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:106:32: 0x10452e863 in cmp (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n???:?:?: 0x18ab4a07b in ??? (/usr/lib/system/libsystem_c.dylib)\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:124:10: 0x1044eda9b in entry (test)\n    qsort(@ptrCast(@alignCast(v)), 6, @sizeOf(@TypeOf(v.*)), cmp);\n         ^\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cf2/libc_stdlib/c_libc_stdlib_native.zig:555:57: 0x1044ed96b in test.c_frontend_native (test)\n    try std.testing.expectEqual(@as(c_uint, 1150), entry(1, 2));\n                                                        ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x10452f22f in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x18aa50d7b in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/667779984f81f7416bc9755cf1f19335/test --seed=0xc18abdf7\n"
     },
     "air_export": {
      "status": "ok",
@@ -1490,56 +1489,10 @@
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "CALLEE_EXTERN_UNBOUND": 3,
-      "PROGRAM_FAILURE": 3
-     },
-     "diagnostics": [
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "c.errno__anon_9d61af0f3ff7",
-       "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "posix.sched_getaffinity",
-       "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' (library 'c') has no definition in the program (an `export fn sched_getaffinity` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:sched_getaffinity' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "zigc:c.malloc.nomem",
-       "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "c.errno__anon_9d61af0f3ff7",
-       "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.sched_getaffinity",
-       "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "zigc:c.malloc.nomem",
-       "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      }
-     ],
-     "diagnostic_count": 6
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
     }
    },
    "c_defined_functions": [
@@ -2147,56 +2100,14 @@
      ]
     },
     "air2lean": {
-     "status": "rejected",
-     "codes": {
-      "CALLEE_EXTERN_UNBOUND": 3,
-      "PROGRAM_FAILURE": 3
-     },
-     "diagnostics": [
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "c.errno__anon_9d61af0f3ff7",
-       "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "posix.sched_getaffinity",
-       "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' (library 'c') has no definition in the program (an `export fn sched_getaffinity` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:sched_getaffinity' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "CALLEE_EXTERN_UNBOUND",
-       "phase": "program",
-       "category": "unsupported_semantics",
-       "function": "zigc:c.malloc.nomem",
-       "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' (library 'c') has no definition in the program (an `export fn __errno_location` in the AIR set, or an `@export` record of the export table) and no registry model 'extern:__errno_location' (--model-registry, docs/external-models.md) (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "c.errno__anon_9d61af0f3ff7",
-       "message": "c.errno__anon_9d61af0f3ff7: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "posix.sched_getaffinity",
-       "message": "posix.sched_getaffinity: CALLEE_EXTERN_UNBOUND: extern function 'sched_getaffinity' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      },
-      {
-       "code": "PROGRAM_FAILURE",
-       "phase": "program",
-       "category": "validation_failure",
-       "function": "zigc:c.malloc.nomem",
-       "message": "zigc:c.malloc.nomem: CALLEE_EXTERN_UNBOUND: extern function '__errno_location' is bound to neither a definition nor a registry model (docs/air-json.md \u00a7Extern calls)"
-      }
-     ],
-     "diagnostic_count": 6
+     "status": "checked",
+     "codes": {},
+     "diagnostics": [],
+     "diagnostic_count": 0
+    },
+    "lean": {
+     "status": "ok",
+     "gen_lines": 2512
     }
    },
    "c_defined_functions": [
@@ -2267,7 +2178,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 489
+     "gen_lines": 492
     }
    },
    "c_defined_functions": [
@@ -2397,7 +2308,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 158
+     "gen_lines": 161
     }
    },
    "c_defined_functions": [
@@ -2572,7 +2483,7 @@
     },
     "zig_native": {
      "status": "mismatch",
-     "log": "1/1 c_setjmp_longjmp_native.test.c_frontend_native...expected 1006, found 1000\nFAIL (TestExpectedEqual)\n0 passed; 0 skipped; 1 failed.\nerror: the following test command failed with exit code 1:\n$HOME/.cache/zig/o/4f83c4a92aaa34d577d301943101e513/test --seed=0xb025078c\n"
+     "log": "1/1 c_setjmp_longjmp_native.test.c_frontend_native...expected 1006, found 1000\nFAIL (TestExpectedEqual)\n0 passed; 0 skipped; 1 failed.\nerror: the following test command failed with exit code 1:\n$HOME/.cache/zig/o/69bc98d3aa02768a34869e4dca3e0ac1/test --seed=0xc20e294d\n"
     },
     "air_export": {
      "status": "ok",
@@ -2764,7 +2675,7 @@
     },
     "zig_native": {
      "status": "runtime_error",
-     "log": "1/1 c_sort_callback_native.test.c_frontend_native...thread 29681 panic: integer overflow\n$WORK/sort_callback/c_sort_callback_native.zig:72:32: 0x107435d in by_value (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n$WORK/sort_callback/c_sort_callback_native.zig:57:50: 0x101c6c3 in isort (test)\n            while ((j > @as(usize, 0)) and (cmp.?(@ptrCast(@alignCast(b + ((j -% @as(usize, 1)) *% size))), @ptrCast(@alignCast(b + (j *% size)))) > @as(c_int, 0))) : (j -%= 1) {\n                                                 ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x10752e9 in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x79ff1042a600 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x79ff1042a717 in ??? (/usr/lib/x86_64-linux-gnu/libc.so.6)\n???:?:?: 0x101be74 in _start (???)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/8d95cb8141a04e8622a746a33fb7e0c6/test --seed=0x776283a0\n"
+     "log": "1/1 c_sort_callback_native.test.c_frontend_native...thread 202005576 panic: integer overflow\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cfall/sort_callback/c_sort_callback_native.zig:72:32: 0x102ed30ff in by_value (test)\n    return @intFromBool(a > b) - @intFromBool(a < b);\n                               ^\n$HOME/.cache/air2lean/scratch/x01-ptr-arith/cfall/sort_callback/c_sort_callback_native.zig:57:50: 0x102e91c6b in isort (test)\n            while ((j > @as(usize, 0)) and (cmp.?(@ptrCast(@alignCast(b + ((j -% @as(usize, 1)) *% size))), @ptrCast(@alignCast(b + (j *% size)))) > @as(c_int, 0))) : (j -%= 1) {\n                                                 ^\n$AIR2LEAN_ZIG_NATIVE/lib/compiler/test_runner.zig:295:25: 0x102ed3bfb in mainTerminal (test)\n        if (test_fn.func()) |_| {\n                        ^\n???:?:?: 0x18aa50d7b in start (/usr/lib/dyld)\nerror: the following test command terminated with signal ABRT:\n$HOME/.cache/zig/o/461693eece7b40e554c0a80817c0adda/test --seed=0x56358579\n"
     },
     "air_export": {
      "status": "ok",
@@ -2853,7 +2764,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 165
+     "gen_lines": 168
     }
    },
    "c_defined_functions": [
@@ -2915,7 +2826,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 158
+     "gen_lines": 161
     }
    },
    "c_defined_functions": [
@@ -2980,7 +2891,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 548
+     "gen_lines": 551
     }
    },
    "c_defined_functions": [
@@ -3045,7 +2956,7 @@
     },
     "lean": {
      "status": "ok",
-     "gen_lines": 204
+     "gen_lines": 201
     }
    },
    "c_defined_functions": [
@@ -3094,7 +3005,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: duff_sum\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/b56b24dcf9a6002df95efda38d153637/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/b56b24dcf9a6002df95efda38d153637/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced by c_switch_fallthrough_native.zig:52\n    note:               $HOME/.cache/zig/o/b56b24dcf9a6002df95efda38d153637/test_zcu.o:(c_switch_fallthrough_native.test.c_frontend_native)\n    note: referenced 2 more times\n"
+     "log": "error: undefined symbol: _duff_sum\n    note: referenced by $HOME/.cache/zig/o/295cb7b9b5526374db8cd497d9e042b5/test_zcu.o:_c_switch_fallthrough_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/295cb7b9b5526374db8cd497d9e042b5/test_zcu.o:_c_switch_fallthrough_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/295cb7b9b5526374db8cd497d9e042b5/test_zcu.o:_c_switch_fallthrough_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/295cb7b9b5526374db8cd497d9e042b5/test_zcu.o:_c_switch_fallthrough_native.test.c_frontend_native\n"
     },
     "air_export": {
      "status": "ok",
@@ -3308,7 +3219,7 @@
     },
     "zig_native": {
      "status": "compile_error",
-     "log": "error: ld.lld: undefined symbol: sum\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/b07b04787d31d2d8a7cb9afcd529f8fc/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/b07b04787d31d2d8a7cb9afcd529f8fc/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced by c_varargs_sum_native.zig:20\n    note:               $HOME/.cache/zig/o/b07b04787d31d2d8a7cb9afcd529f8fc/test_zcu.o:(c_varargs_sum_native.test.c_frontend_native)\n    note: referenced 12 more times\n"
+     "log": "error: undefined symbol: _sum\n    note: referenced by $HOME/.cache/zig/o/b17a6237f33a6622905bb691d40dd183/test_zcu.o:_c_varargs_sum_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/b17a6237f33a6622905bb691d40dd183/test_zcu.o:_c_varargs_sum_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/b17a6237f33a6622905bb691d40dd183/test_zcu.o:_c_varargs_sum_native.test.c_frontend_native\n    note: referenced by $HOME/.cache/zig/o/b17a6237f33a6622905bb691d40dd183/test_zcu.o:_c_varargs_sum_native.test.c_frontend_native\n    note: referenced 8 more times\n"
     },
     "air_export": {
      "status": "ok",
@@ -3465,17 +3376,16 @@
     "ok": 39
    },
    "air2lean": {
-    "checked": 30,
-    "rejected": 9
+    "checked": 32,
+    "rejected": 7
    },
    "lean": {
-    "ok": 29
+    "ok": 30
    }
   },
   "headline": {
-   "air2lean": 1,
    "gated": 11,
-   "lean_ok": 29
+   "lean_ok": 30
   },
   "gates": {
    "EXT-VARIADIC": [
@@ -3509,9 +3419,9 @@
   },
   "rejection_codes_by_file": {
    "CALLEE_BLOCKED": 1,
-   "CALLEE_EXTERN_UNBOUND": 8,
+   "CALLEE_EXTERN_UNBOUND": 6,
    "INSTRUCTION_FAILURE": 2,
-   "PROGRAM_FAILURE": 8
+   "PROGRAM_FAILURE": 6
   },
   "outcome_by_construct": {
    "64-bit arithmetic": {
@@ -3552,9 +3462,8 @@
     "gated": 1
    },
    "libc stdlib": {
-    "air2lean": 1,
     "gated": 1,
-    "lean_ok": 1
+    "lean_ok": 2
    },
    "libc string": {
     "gated": 2
@@ -3578,9 +3487,8 @@
     "lean_ok": 1
    },
    "realistic": {
-    "air2lean": 1,
     "gated": 1,
-    "lean_ok": 5
+    "lean_ok": 6
    },
    "recursion": {
     "lean_ok": 1

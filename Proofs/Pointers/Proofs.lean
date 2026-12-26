@@ -84,6 +84,9 @@ theorem swap_spec (m : Mem) (p q : Ptr) (x y : BitVec 32) {b c : BlockId} {blk b
     access_recordAt.trans (access_recordAt.trans hp)
   have hq₂ : ((m.recordAt b o 4 .read).recordAt c o' 4 .read).access q 4 4 = pure (c, blk', o') :=
     access_recordAt.trans hq₁
+  -- The first store's block, for the second store's race check (`noRace_write`).
+  have hbw : (((m.recordAt b o 4 .read).recordAt c o' 4 .read).recordAt b o 4 .write).blocks[b]? =
+      some blk := (access_eq hp₂).2.1
   have h₁ := store_run y hp₂ hK hnr3
   have hyw : Enc.decode
       (({ blk with bytes := writeBytes blk.bytes o (Enc.encode y) } : Block).bytes.extract
@@ -97,6 +100,7 @@ theorem swap_spec (m : Mem) (p q : Ptr) (x y : BitVec 32) {b c : BlockId} {blk b
       have h := hxv.symm.trans hyv; injection h with h; injection h
     subst hxy
     have hp₃ := access_store_same x hp₂ hp₂
+    rw [← noRace_write (o := o) (bs := Enc.encode x) hbw] at hnr4
     have h₂ := store_run x hp₃ hK hnr4
     have hbx : (writeBytes blk.bytes o (Enc.encode x)).size = blk.bytes.size :=
       writeBytes_size blk.bytes o (Enc.encode x) (by rw [LawfulEnc.size_encode x]; omega)
@@ -120,6 +124,7 @@ theorem swap_spec (m : Mem) (p q : Ptr) (x y : BitVec 32) {b c : BlockId} {blk b
       subst hblk
       have hp₃ := access_store_same y hp₂ hp₂
       have hq₃ := access_store_same y hp₂ hq₂
+      rw [← noRace_write (o := o) (bs := Enc.encode y) hbw] at hnr4
       have h₂ := store_run x hq₃ hK hnr4
       refine ⟨_, _, _, swap_run hx hy h₁ h₂, access_store_same x hq₃ hp₃, ?_,
         access_store_same x hq₃ hq₃, ?_⟩
@@ -136,6 +141,7 @@ theorem swap_spec (m : Mem) (p q : Ptr) (x y : BitVec 32) {b c : BlockId} {blk b
       -- (`access_store_other`), so the two reads-back are independent.
       have hq₃ := access_store_other y hp₂ hq₂ hbc
       have hp₃ := access_store_same y hp₂ hp₂
+      rw [← noRace_write (o := o) (bs := Enc.encode y) hbw] at hnr4
       have h₂ := store_run x hq₃ hK' hnr4
       refine ⟨_, _, _, swap_run hx hy h₁ h₂, access_store_other x hq₃ hp₃ (Ne.symm hbc), hyw,
         access_store_same x hq₃ hq₃, decode_writeBytes32 blk'.bytes o' x (by omega)⟩

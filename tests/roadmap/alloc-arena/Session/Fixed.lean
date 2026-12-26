@@ -1,5 +1,5 @@
 import AllocArena.Core
-import ArenaSpecFixed.Retain
+import ArenaSpecFixed.Walk
 import ZigLean.Sep.Alloc.AllocBridge
 import ZigLean.Sep.Iface.AllocHolding
 

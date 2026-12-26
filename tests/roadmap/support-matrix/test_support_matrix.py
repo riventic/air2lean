@@ -256,17 +256,17 @@ class Agreement(Scratch):
         self.assertProblem('README.md examples table omits `threadsync`')
 
     def test_plan_open_work_repeats_no_completed_work(self):
-        anchor = 'The former T-series follow-ups now map to register IDs:'
+        anchor = 'The former T7 follow-up is the theorem inventory:'
         self.edit('PLAN.md', anchor, 'T01 target profiles. ' + anchor)
         self.assertProblem('PLAN.md open work repeats complete requirement T01')
 
     def test_plan_open_work_lists_nothing_done(self):
-        anchor = 'The former T-series follow-ups now map to register IDs:'
+        anchor = 'The former T7 follow-up is the theorem inventory:'
         self.edit('PLAN.md', anchor, 'rwLockRead (done). ' + anchor)
         self.assertProblem('PLAN.md open work lists an item as done')
 
     def test_plan_open_work_has_no_historical_milestone_rows(self):
-        anchor = 'The former T-series follow-ups now map to register IDs:'
+        anchor = 'The former T7 follow-up is the theorem inventory:'
         self.edit('PLAN.md', anchor, '| T7 | inventory |\n\n' + anchor)
         self.assertProblem('PLAN.md open work keeps historical T-series milestones')
 

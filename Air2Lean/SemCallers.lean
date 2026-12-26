@@ -257,6 +257,25 @@ theorem checkParentOf (f : Func) (c : TyId) (r : Ptr) : ReadCongr (Sem.checkPare
   · exact checkParent ..
   · exact .stuck
 
+theorem mapM {α β : Type} {g : α → MemM β} (h : ∀ a, ReadCongr (g a)) : ∀ l : List α, ReadCongr (l.mapM g)
+  | [] => by rw [List.mapM_nil]; exact .pure _
+  | a :: l => by rw [List.mapM_cons]; exact (h a).bind fun _ => (mapM h l).bind fun _ => .pure _
+
+theorem caseHit (f : Func) (env : Env) (x : Value) (sc : SwitchCase) : ReadCongr (Sem.caseHit f env x sc) := by
+  unfold Sem.caseHit
+  split
+  · exact .lift _
+  · exact .ite ((mapM (fun _ => (lift _).bind fun _ => ptrEqAddr ..) _).bind fun _ => .pure _) .stuck
+  · exact .ite (.lift _) .stuck
+
+theorem lanePtrAt (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) :
+    ReadCongr (Sem.lanePtrAt f env p rt idx) := by
+  unfold Sem.lanePtrAt
+  split
+  · exact .ite ((lift _).bind fun _ => .pure _) .stuck
+  · exact (lift _).bind fun _ => (lift _).bind fun _ => (checkBound ..).bind fun _ => .pure _
+  · exact .stuck
+
 /-- **The memory step of every instruction** does the same from memories up to reads. -/
 theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env i) := by
   unfold Sem.evalMem
@@ -279,6 +298,7 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact tryPayloadAt ..
       | with_reducible exact projectTo ..
       | with_reducible exact nullCast ..
+      | with_reducible exact lanePtrAt ..
       | with_reducible exact sliceCast ..
       | with_reducible exact optPtrOfAddr ..
       | with_reducible exact nullPtrOfAddr ..
@@ -500,46 +520,54 @@ theorem agreesS_retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) :
     · exact agreesS_pure _
     · exact agreesS_liftR _
 
-/-- What an `alloc` binds. -/
-theorem agreesS_allocVal (f : Func) (i : Inst) (size al : Nat) :
-    AgreesS E l r (allocVal f i size al) (allocVal f i size al) := by
-  unfold allocVal
+/-- Two rounds of a loop agree when their bodies do: the tick does not read the oracle. -/
+theorem agreesS_iteration (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
+    (slots : List (InstId × Zig.Ptr)) {b₁ b₂ : SM α} (h : AgreesS E l r b₁ b₂) :
+    AgreesS E l r (iteration ⟨prog, f, args, o₁, fun _ => none, slots⟩ b₁)
+      (iteration ⟨prog, f, args, o₂, fun _ => none, slots⟩ b₂) := by
+  simp only [iteration]
   split
-  · exact agreesS_pure _
-  · exact agreesS_bind (agreesS_liftMem (ReadCongr.alloc ..).agrees) fun _ =>
-      agreesS_bind (agreesS_modify _) fun _ => agreesS_pure _
+  · exact agreesS_bind (agreesS_liftMem ReadCongr.tick.agrees) fun _ => h
+  · exact h
 
 /-- **One body under two oracles.** When two oracles answer every call alike up to reads, the runs of a
 body do. -/
 theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
-    (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) :
-    ∀ body env, AgreesS E l r (execBody ⟨prog, f, args, o₁, fun _ => none⟩ body env)
-      (execBody ⟨prog, f, args, o₂, fun _ => none⟩ body env) := by
-  apply execBody.induct ⟨prog, f, args, o₁, fun _ => none⟩
-    (motive2 := fun i rest env => AgreesS E l r (execInst ⟨prog, f, args, o₁, fun _ => none⟩ i rest env)
-      (execInst ⟨prog, f, args, o₂, fun _ => none⟩ i rest env))
-    (motive3 := fun s w x cs el env => AgreesS E l r
-      (execSwitch ⟨prog, f, args, o₁, fun _ => none⟩ s x cs el env)
-      (execSwitch ⟨prog, f, args, o₂, fun _ => none⟩ s x cs el env))
-    (motive4 := fun id body env => AgreesS E l r (execLoop ⟨prog, f, args, o₁, fun _ => none⟩ id body env)
-      (execLoop ⟨prog, f, args, o₂, fun _ => none⟩ id body env))
+    (slots : List (InstId × Zig.Ptr)) (h : ∀ n vs, Agrees E l r (o₁ n vs) (o₂ n vs)) :
+    ∀ body env, AgreesS E l r (execBody ⟨prog, f, args, o₁, fun _ => none, slots⟩ body env)
+      (execBody ⟨prog, f, args, o₂, fun _ => none, slots⟩ body env) := by
+  apply execBody.induct ⟨prog, f, args, o₁, fun _ => none, slots⟩
+    (motive2 := fun i rest env => AgreesS E l r (execInst ⟨prog, f, args, o₁, fun _ => none, slots⟩ i rest env)
+      (execInst ⟨prog, f, args, o₂, fun _ => none, slots⟩ i rest env))
+    (motive4 := fun x cs el env => AgreesS E l r
+      (execSwitch ⟨prog, f, args, o₁, fun _ => none, slots⟩ x cs el env)
+      (execSwitch ⟨prog, f, args, o₂, fun _ => none, slots⟩ x cs el env))
+    (motive5 := fun id body env => AgreesS E l r (execLoop ⟨prog, f, args, o₁, fun _ => none, slots⟩ id body env)
+      (execLoop ⟨prog, f, args, o₂, fun _ => none, slots⟩ id body env))
+    (motive3 := fun id cs el env => AgreesS E l r
+      (execDispatch ⟨prog, f, args, o₁, fun _ => none, slots⟩ id cs el env)
+      (execDispatch ⟨prog, f, args, o₂, fun _ => none, slots⟩ id cs el env))
   case case1 => intros; simp only [execBody]; exact agreesS_liftR _
   case case2 => intro i rest env ih; simp only [execBody]; exact ih
-  case case29 => intro s w x el env ih; simp only [execSwitch]; exact ih
-  case case30 =>
-    intro s w x sc more el env ihb ihm
+  case case32 => intro x el env ih; simp only [execSwitch]; exact ih
+  case case33 =>
+    intro x sc more el env ihb ihm
     unfold execSwitch
-    refine agreesS_bind (agreesS_liftR _) fun b => ?_
+    refine agreesS_bind (agreesS_liftMem (ReadCongr.caseHit ..).agrees) fun b => ?_
     split
     · exact ihb
     · exact ihm
-  case case31 =>
+  case case34 =>
     intro id body env ih
-    simp only [execLoop, iteration]
-    refine agreesS_loop _ ?_
+    simp only [execLoop]
+    exact agreesS_loop _ (agreesS_iteration prog f args slots ih)
+  case case31 =>
+    intro id cs el env ih
+    simp only [execDispatch]
+    refine agreesS_loop _ (agreesS_iteration prog f args slots (agreesS_bind agreesS_get fun fr => ?_))
     split
-    · exact agreesS_bind (agreesS_liftMem ReadCongr.tick.agrees) fun _ => ih
-    · exact ih
+    · exact ih _
+    · exact agreesS_liftR _
   all_goals
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *
@@ -555,16 +583,19 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
       | with_reducible exact agreesS_modify _
       | with_reducible exact agreesS_retLoadVal ..
       | with_reducible exact agreesS_liftMem (ReadCongr.evalMem ..).agrees
-      | with_reducible exact agreesS_allocVal ..
       | with_reducible exact agreesS_map _ (agreesS_liftR _)
       | with_reducible exact agreesS_lift (h _ _)
       | with_reducible refine agreesS_bind ?_ fun _ => ?_
       | (apply_assumption <;> first | rfl | assumption; done)
       | split)
 
-theorem ReadCongr.frees : ∀ ps : List Ptr, ReadCongr (ps.forM Zig.free)
+theorem ReadCongr.frees : ∀ ps : List (InstId × Ptr), ReadCongr (ps.forM fun s => Zig.free s.2)
   | [] => .pure _
-  | p :: ps => by rw [Cert.free_cons]; exact (ReadCongr.free p).bind fun _ => frees ps
+  | p :: ps => (ReadCongr.free p.2).bind fun _ => frees ps
+
+theorem ReadCongr.allocSlots : ∀ ss, ReadCongr (Sem.allocSlots ss : MemM _)
+  | [] => .pure _
+  | _ :: ss => (ReadCongr.alloc ..).bind fun _ => (allocSlots ss).bind fun _ => .pure _
 
 /-- **One function under two oracles** (`execBody_agrees`). -/
 theorem execFunc_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
@@ -578,7 +609,8 @@ theorem execFunc_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
     | exact ReadCongr.enterFrame.agrees
     | exact ReadCongr.leaveFrame.agrees
     | exact (ReadCongr.frees _).agrees
-    | exact execBody_agrees prog f args h _ _ {}
+    | exact (ReadCongr.allocSlots _).agrees
+    | exact execBody_agrees prog f args _ h _ _ {}
     | with_reducible refine Agrees.bind ?_ fun _ => ?_
     | split
 
@@ -709,7 +741,7 @@ theorem execFunc_calls {p : Prog} {f : Func} {names : List String} {o₁ o₂ : 
     (hc : Walk.everyBody (callsIn names) f.body.toList = true) (h : ∀ n ∈ names, o₁ n = o₂ n)
     (args : List Value) : execFunc p o₁ f args = execFunc p o₂ f args := by
   unfold execFunc
-  rw [execBody_calls p f args (fun _ => none) h _ _ hc]
+  simp only [execBody_calls p f args (fun _ => none) _ h _ _ hc]
 
 /-- The oracle `o` on `names`, and no answer elsewhere. -/
 def Oracle.only (names : List String) (o : Oracle) : Oracle :=

@@ -73,13 +73,13 @@ for v in "${versions[@]}"; do
   t="V${v//./_}"
   # The retained translations are the fresh ones, byte for byte (Lake builds the retained files).
   "$translator" "$dir/air/$v" -o "$work/$t.lean" --namespace "TryLifetimes.$t" \
-    --prefix try_lifetimes. --allocator-model translated
+    --prefix try_lifetimes.
   cmp "$work/$t.lean" "$dir/TryLifetimes/$t/Gen.lean"
   "$translator" "$dir/air-payloads/$v" -o "$work/$t.payloads.lean" \
     --namespace "TryLifetimes.$t.Payloads" --prefix try_payloads.
   cmp "$work/$t.payloads.lean" "$dir/TryLifetimes/$t/PayloadsGen.lean"
   heap=(--namespace "TryLifetimes.$t.Heap" --prefix try_lifetimes. --profile abi64-le-v1
-    --model-registry tests/roadmap/interfaces/registry-alloc.json --allocator-model translated)
+    --model-registry tests/roadmap/interfaces/registry-alloc.json)
   "$translator" "$dir/air-heap/$v" -o "$work/$t.heap.lean" "${heap[@]}"
   cmp "$work/$t.heap.lean" "$dir/TryLifetimes/$t/HeapGen.lean"
   # `create` and `destroy` view the union as bytes, whose codes only the numbering gives.

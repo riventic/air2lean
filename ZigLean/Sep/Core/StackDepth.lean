@@ -397,8 +397,8 @@ theorem placedFor?_fitOk {m : Mem} {size align A : Nat}
   simp [Mem.fitOk, h0, ha, hl, hf]
 
 theorem _root_.Zig.Block.clearOf_false_iff {blk : Block} {A n : Nat} :
-    blk.clearOf A n = false ↔ blk.live = true ∧ n ≠ 0 ∧ blk.kind.mappedLo < blk.bytes.size ∧
-      blk.addr + blk.kind.mappedLo < A + n ∧ A < blk.addr + blk.bytes.size := by
+    blk.clearOf A n = false ↔ blk.live = true ∧ n ≠ 0 ∧ blk.kind.liveLo < blk.bytes.size ∧
+      blk.addr + blk.kind.liveLo < A + n ∧ A < blk.addr + blk.bytes.size := by
   simp only [Block.clearOf, Bool.or_eq_false_iff, Bool.not_eq_eq_eq_not, Bool.not_false,
     beq_eq_false_iff_ne, decide_eq_false_iff_not, Nat.not_le]
   constructor
@@ -477,7 +477,7 @@ theorem ThreadOk.transfer {m m' : Mem} {c c' : KCell} {t : Nat} (h : ThreadOk m 
       b < m.blocks.size → ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧
         ((∀ S, (m.stackOf t).budget = some S → blk'.clearOf (m.stackOf t).base S = true) ∨
           (blk.addr = blk'.addr ∧ blk'.bytes.size ≤ blk.bytes.size ∧
-            blk.kind.mappedLo ≤ blk'.kind.mappedLo)))
+            blk.kind.liveLo ≤ blk'.kind.liveLo)))
     (hnew : ∀ (b : Nat) (blk' : Block), m'.blocks[b]? = some blk' → m.blocks.size ≤ b →
       ∀ S, (m.stackOf t).budget = some S → blk'.clearOf (m.stackOf t).base S = true)
     (hc : ∀ k v, k.tid = some t → c'.ex k v = c.ex k v) : ThreadOk m' c' t := by
@@ -983,7 +983,7 @@ theorem StackAuth.keep {m m' : Mem} {c : KCell} (h : StackAuth m c) (hst : m'.st
       b < m.blocks.size → ∃ blk, m.blocks[b]? = some blk ∧ blk.live = true ∧
         ((∀ t S, (m.stackOf t).budget = some S → blk'.clearOf (m.stackOf t).base S = true) ∨
           (blk.addr = blk'.addr ∧ blk'.bytes.size ≤ blk.bytes.size ∧
-            blk.kind.mappedLo ≤ blk'.kind.mappedLo)))
+            blk.kind.liveLo ≤ blk'.kind.liveLo)))
     (hnew : ∀ (b : Nat) (blk' : Block), m'.blocks[b]? = some blk' → m.blocks.size ≤ b →
       ∀ t S, (m.stackOf t).budget = some S → blk'.clearOf (m.stackOf t).base S = true) :
     StackAuth m' c := by
@@ -1188,7 +1188,7 @@ theorem StackAuth.free_top {m m' : Mem} {G : KCell} {t S ℓ ch b : Nat} {p : Pt
       (m.afterFree b blk).blocks[b'']? = some blk' →
         blk'.live = true → b'' < m.blocks.size → ∃ blk₀, m.blocks[b'']? = some blk₀ ∧
           blk₀.live = true ∧ blk₀.addr = blk'.addr ∧ blk'.bytes.size ≤ blk₀.bytes.size ∧
-            blk₀.kind.mappedLo ≤ blk'.kind.mappedLo ∧ b'' ≠ b := by
+            blk₀.kind.liveLo ≤ blk'.kind.liveLo ∧ b'' ≠ b := by
     intro b'' blk' hb' hl _
     rcases getElem?_set!_dead hb hb' with ⟨-, hd⟩ | ⟨hne, hb''⟩
     · rw [hd] at hl; cases hl
@@ -1201,7 +1201,7 @@ theorem StackAuth.free_top {m m' : Mem} {G : KCell} {t S ℓ ch b : Nat} {p : Pt
         blk'.live = true → b'' < m.blocks.size → ∃ blk₀, m.blocks[b'']? = some blk₀ ∧
           blk₀.live = true ∧ ((∀ S', (m.stackOf t').budget = some S' →
             blk'.clearOf (m.stackOf t').base S' = true) ∨ (blk₀.addr = blk'.addr ∧
-              blk'.bytes.size ≤ blk₀.bytes.size ∧ blk₀.kind.mappedLo ≤ blk'.kind.mappedLo)) :=
+              blk'.bytes.size ≤ blk₀.bytes.size ∧ blk₀.kind.liveLo ≤ blk'.kind.liveLo)) :=
     fun b'' blk' hb' hl hbs => by
       obtain ⟨blk₀, h1, h2, h3, h4, h5, -⟩ := hdead b'' blk' hb' hl hbs
       exact ⟨blk₀, h1, h2, .inr ⟨h3, h4, h5⟩⟩

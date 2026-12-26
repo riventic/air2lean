@@ -313,12 +313,6 @@ where
         let m0 : Int := if rem ≤ root then root else root + 1
         Float.finalizeRounded fmt false m0 te
 
-/-- `@sqrt` on `f128` before Zig 0.16.0: compiler_rt's `sqrtq` rounds to `f64`, takes the `f64`
-root and extends back (`docs/floats.md` §Per-version differences). The emitter uses it for
-0.14.1 and 0.15.2 only. -/
-def Float.sqrtF128ViaF64 (x : Float .f128) : Float .f128 :=
-  Float.conv .f128 (Float.sqrt (Float.conv .f64 x))
-
 /-! ## Remainder, modulo, integer division -/
 
 /-- `@rem`: `a - b * trunc(a / b)`, exact — no rounding is needed since the true remainder of

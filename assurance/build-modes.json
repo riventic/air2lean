@@ -426,15 +426,15 @@
     {
       "id": "fast-math",
       "status": "excluded",
-      "reason": "@setFloatMode(.optimized) permits value-changing float rewrites, so the IEEE and compiler-rt models (MTH-01, MTH-03) do not describe it. ReleaseFast alone does not select it. Optimized AIR tags are rejected before emission.",
+      "reason": "@setFloatMode(.optimized) permits value-changing float rewrites, so the IEEE and compiler-rt models (MTH-01, MTH-03) do not describe it. ReleaseFast alone does not select it. Optimized AIR tags have a model of their own under premise MTH-09, which no record of this file qualifies, for the LLVM backend only; the translator rejects every other backend and every open region.",
       "guards": [
         {
-          "path": "Air2Lean/Air/Normalize.lean",
-          "text": "optimized float mode is outside the subset"
+          "path": "Air2Lean/FastMath.lean",
+          "text": "compiled by backend"
         },
         {
           "path": "Air2Lean/Air/Profile.lean",
-          "text": "profile.float_mode: expected 'per-instruction'; optimized AIR remains unsupported"
+          "text": "profile.float_mode: expected 'per-instruction'"
         }
       ]
     },

@@ -4,7 +4,7 @@ import AllocFba.Wasm32.V0_17_1.Gen
 # The wasm32 translation evaluates to the native results (`expected.txt`, `native.zig`)
 
 `client.zig` exported for wasm32-wasi by Zig 0.17.1 (`air/0.17.1/client-wasm32`) and translated
-with `--allocator-model translated` at the 32-bit pointer width: the `std.mem.Allocator` wrappers
+at the 32-bit pointer width: the `std.mem.Allocator` wrappers
 (`alloc`, `realloc`, `dupe`, `allocSentinel`, `create`, `alignedAlloc`, `free`, `destroy`) and the
 `FixedBufferAllocator` are translated code over `Zig.Slice32` and 32-bit `usize`s. `native.zig`
 built for wasm32-wasi prints `expected.txt` under Node's WASI. This file is written for 0.17.1;

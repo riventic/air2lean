@@ -51,7 +51,7 @@ theorem FutexCompare.wp_osWait {p : Ptr} {e : BitVec 32}
   have hos : ∀ G₁ m₁ (b : Bool) (o : OsState), G₁ t = g → P.inv G₁ m₁ →
       o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o } :=
     fun _ _ _ _ hg hi ho => hkeep _ _ _ hg hi
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, Mem.env_eq_iff.mpr ⟨rfl, rfl, ho⟩⟩⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, Mem.env_eq_iff.mpr ⟨rfl, rfl, ho, fun _ => rfl⟩⟩⟩
   have hback : ∀ {G₁ : ThreadId → γ} {m₁ : Mem}, G₁ t = g → P.inv G₁ m₁ → P.inv (upd G₁ t g) m₁ :=
     fun hg hi => by rw [← hg, upd_same]; exact hi
   refine WP.osFutexWait (fun b₀ m₀ h₀ k hk' => ⟨g, ?_, fun G₁ m₁ hg₁ hi₁ _ => ?_⟩) hcost

@@ -412,7 +412,7 @@
   },
   {
    "k": "struct",
-   "name": "os.linux.timespec__struct_12751",
+   "name": "os.linux.timespec__struct_12759",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -439,11 +439,11 @@
   },
   {
    "k": "other",
-   "name": "fn (os.linux.clockid_t, *os.linux.timespec__struct_12751) usize"
+   "name": "fn (os.linux.clockid_t, *os.linux.timespec__struct_12759) usize"
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_5145",
+   "name": "os.linux.E__enum_5153",
    "module": "std",
    "tag": 18,
    "exhaustive": false,
@@ -1054,7 +1054,7 @@
   },
   {
    "k": "other",
-   "name": "fn (usize) os.linux.E__enum_5145"
+   "name": "fn (usize) os.linux.E__enum_5153"
   },
   {
    "k": "noreturn"
@@ -1075,7 +1075,7 @@
   },
   {
    "k": "other",
-   "name": "fn (*const os.linux.timespec__struct_12751) Io.Timestamp"
+   "name": "fn (*const os.linux.timespec__struct_12759) Io.Timestamp"
   },
   {
    "k": "int",

@@ -76,7 +76,7 @@ Tutorials with checked proofs: [tutorials/](../tutorials/) (`first-proof`, `memo
 
 | Page | Question it answers |
 |---|---|
-| [allocator-model.md](allocator-model.md) | What does `--allocator-model std\|translated` select, and where is the OS boundary? |
+| [allocator-model.md](allocator-model.md) | How are allocators translated, and where is the OS boundary? |
 | [alloc-spec.md](alloc-spec.md) | What is the generic allocator contract (`FAllocSpec`)? |
 | [alloc-page.md](alloc-page.md) | How is the translated `PageAllocator` proved, and what obstructs it? |
 | [alloc-arena.md](alloc-arena.md) | How is the translated `ArenaAllocator` proved, what obstructs it, and how are allocator identity and cross-allocator frees handled? |
@@ -246,6 +246,7 @@ Compiler:
 [packed vector lane pointers](upstream/packed-vector-lane-ptr.md),
 [padded atomic min/max](upstream/padded-rmw-minmax.md),
 [`PageAllocator.remap` of an over-aligned block (0.14.1, 0.15.2)](upstream/page-remap-misaligned.md),
+[`RwLock.tryLock` next to a reader (0.14.1 to 0.16.0)](upstream/rwlock-trylock-shares-with-reader.md),
 [`realloc` of an empty sentinel slice](upstream/realloc-empty-sentinel-leak.md),
 [128-bit seq_cst load with LSE2](upstream/sc-load-128-lse2.md),
 [`@shrExact` check poison](upstream/shr-exact-check-poison.md),

@@ -6,13 +6,14 @@ import ZigLean.Sep.Mem.Local
 # The start of `rwLockRead`'s and `rwLockSnapshotPair`'s protocol
 
 Both programs start the same way: `main` (thread 0, alone) allocates the `Shared` (the block after
-the program's globals, a stack block of 64 bytes) and stores `io` (bytes `0 .. 16`), the fresh
-`Io.RwLock` (`16 .. 56`) and `n = 0` (`56 .. 60`; `60 .. 64` is the `Shared`'s padding).
+the program's globals, a stack block of `so + 48` bytes) and stores `io` (the bytes before `so`, if
+there are any), the fresh lock (40 bytes at `so`) and `n = 0` (at `so + 40`; the `Shared`'s last 4
+bytes are padding).
 
 - **The start** (`inv_start`): `main`, before its spawn, owns the `Shared`'s bytes after its
   stores, with the block's extent and the plain mode. The protocol's invariant holds with `main`
   at `pre`, its part the plain mode, and every other thread ended. The lock's 40 bytes are split
-  once for every program (`RwProd.start_bytes`, at the `Shared`, offset 16); this file says only
+  once for every program (`RwProd.start_bytes`, at the `Shared`, offset `so`); this file says only
   what the bytes outside the lock are: `n` is the protected resource (`R` at no increment), `io`
   and the padding after `n` go to the rest (`io` is the bytes every thread reads, `IoB`). The
   memory of the globals is in the rest too, and knows the lock's environment (`Backdrop`).
@@ -26,48 +27,52 @@ The walk of `main`'s stores into its own stack block needs the rules of
 namespace Zig
 namespace RwRead
 
-open Conc Conc.Proto Zig Zig.FAssn
+open Conc Conc.Proto Zig Zig.FAssn Counted
 
 /-- No thread at the start. -/
 def G0 : ThreadId → Gh := fun _ => (⟨.gone, rnil, .gone, rnil, rnil⟩, { x := .none })
 
-variable [StructSite] {Tgt : Type} {wOf : Tgt → Option Ptr}
+variable [Site] {Tgt : Type} {wOf : Tgt → Option Ptr}
 
 /-- `n`'s pointer as the lock's library writes a pointer of the `Shared`. -/
-theorem p56 : RwProd.p StructSite.b 56 = nPtr := by
-  first
-    | rfl
-    | simp [RwProd.p, nPtr, cPtr, Ptr.add]
+theorem pN : RwProd.p StructSite.b (Site.so + 40) = nPtr := by
+  simp [RwProd.p, nPtr, cPtr, Ptr.add]
+
+/-- The bytes `i .. j` of the `Shared`, whose bytes are `bs`. -/
+private abbrev piece (A : Nat) (bs : Array Byte) (i j : Nat) : FAssn :=
+  up (bytesAt (RwProd.p StructSite.b i) A (Site.so + 48) .stack (bs.extract i j))
 
 /-- **Before the spawn**: `main` owns the `Shared` after its stores (the bytes `bs`: `io`, the
 lock's state word 0, the semaphore's count 0, its mutex 0, the condition's state and epoch 0, the
 outer mutex 0, `n = 0`), with its extent, and the plain mode, next to the memory of the globals
 `rG`, which has the environment (module doc). The protocol's invariant holds with `main` at `pre`,
 its part the plain mode. -/
-theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     (ho : FOwned (upd (fun _ => rnil) 0 r) rG m) (hrG : Backdrop StructSite.env rG)
-    (hF : ((up (bytesAt cPtr A 64 .stack bs) ⋆ bext StructSite.b 64 .stack) ⋆ plain) r)
-    (hs : bs.size = 64)
-    (hIo : bs.extract 0 16 = Enc.encode (⟨⟩ : Io))
-    (hSt : bs.extract 16 24 = Enc.encode (0 : BitVec 64))
-    (hCn : bs.extract 24 32 = Enc.encode (0 : BitVec 64))
-    (hL : bs.extract 32 36 = Enc.encode (0 : BitVec 32))
-    (hS : bs.extract 36 40 = Enc.encode (0 : BitVec 32))
-    (hE : bs.extract 40 44 = Enc.encode (0 : BitVec 32))
-    (hM : bs.extract 48 52 = Enc.encode (0 : BitVec 32))
-    (hN : bs.extract 56 60 = Enc.encode (0 : BitVec 32))
+    (hF : ((up (bytesAt cPtr A (o + 48) .stack bs) ⋆ bext StructSite.b (o + 48) .stack) ⋆ plain) r)
+    (hs : bs.size = o + 48)
+    (hIo : o = 16 → bs.extract 0 o = Enc.encode (⟨⟩ : Io))
+    (hSt : bs.extract o (o + 8) = Enc.encode (0 : BitVec 64))
+    (hCn : bs.extract (o + 8) (o + 16) = Enc.encode (0 : BitVec 64))
+    (hL : bs.extract (o + 16) (o + 20) = Enc.encode (0 : BitVec 32))
+    (hS : bs.extract (o + 20) (o + 24) = Enc.encode (0 : BitVec 32))
+    (hE : bs.extract (o + 24) (o + 28) = Enc.encode (0 : BitVec 32))
+    (hM : bs.extract (o + 32) (o + 36) = Enc.encode (0 : BitVec 32))
+    (hN : bs.extract (o + 40) (o + 44) = Enc.encode (0 : BitVec 32))
     (hA : A % 8 = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
     ∃ rM, rM.Plain ∧ (proto wOf).inv (upd G0 0 (gO rM .pre)) m := by
+  subst hso
+  have hmod := Site.so_mod
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
   have hjt : joinedB m 0 = false := by simp [joinedB, hth]
-  have hF' : ((up (bytesAt (RwProd.p StructSite.b 0) A 64 .stack bs) ⋆
-      bext StructSite.b 64 .stack) ⋆ plain) (upd (fun _ => rnil) 0 r 0) := by
+  have hF' : ((up (bytesAt (RwProd.p StructSite.b 0) A (Site.so + 48) .stack bs) ⋆
+      bext StructSite.b (Site.so + 48) .stack) ⋆ plain) (upd (fun _ => rnil) 0 r 0) := by
     rw [upd_self]; exact hF
-  obtain ⟨rM, hpM, H⟩ := RwProd.start_bytes (Xc := Ph) (b := StructSite.b) (o := 16) (R := R)
-    (R_plain := R_plain) (R_fixed := R_fixed) (E := E) (Sz := 64) (K := .stack) (Q := plain)
-    (e0 := 0) ho hrG.2 hjt ht hF' (by omega) (by omega) (by decide)
+  obtain ⟨rM, hpM, H⟩ := RwProd.start_bytes (Xc := Ph) (b := StructSite.b) (o := Site.so) (R := R)
+    (R_plain := R_plain) (R_fixed := R_fixed) (E := E) (Sz := Site.so + 48) (K := .stack)
+    (Q := plain) (e0 := 0) ho hrG.2 hjt ht hF' (by omega) (by omega) (by decide)
     (by first | decide | simp [BlockKind.mappedLo]) hSt hCn hL hS hE hM
     (fun l hl => by rw [hat] at hl; simp at hl) fun _ _ _ h => .inr (allLe_of_one h1 h)
   refine ⟨rM, Res.plain_of hpM, ?_⟩
@@ -77,26 +82,26 @@ theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     show ((upd G0 0 (gO rM .pre) 1).2.x).count = 0
     rw [hGu 1 (by decide)]; rfl
   -- the bytes after the lock: `n` and the padding
-  have tail_cut : ∀ r', up (bytesAt (RwProd.p StructSite.b 56) A 64 .stack (bs.extract 56 64)) r' →
-      (up (bytesAt (RwProd.p StructSite.b 56) A 64 .stack (bs.extract 56 60)) ⋆
-        up (bytesAt (RwProd.p StructSite.b 60) A 64 .stack (bs.extract 60 64))) r' := fun r' h => by
-    have h0 : up (bytesAt ((RwProd.p StructSite.b 0).add ((56 : Nat) : Int)) A 64 .stack
-        (bs.extract 56 64)) r' := by
+  have tail_cut : ∀ r', piece A bs (Site.so + 40) (Site.so + 48) r' →
+      (piece A bs (Site.so + 40) (Site.so + 44) ⋆ piece A bs (Site.so + 44) (Site.so + 48)) r' :=
+    fun r' h => by
+    have h0 : up (bytesAt ((RwProd.p StructSite.b 0).add ((Site.so + 40 : Nat) : Int)) A
+        (Site.so + 48) .stack (bs.extract (Site.so + 40) (Site.so + 48))) r' := by
       rw [RwProd.p_add]; exact h
-    have h2 := up_bytesAt_cut (b := 60) h0 (by omega) (by omega) (by omega)
+    have h2 := up_bytesAt_cut (b := Site.so + 44) h0 (by omega) (by omega) (by omega)
     rwa [RwProd.p_add, RwProd.p_add] at h2
   have reorder : ∀ a n q : FAssn, (a ⋆ (n ⋆ q)) = (n ⋆ (a ⋆ q)) := by intros; ac_rfl
   have hR0 : ∀ r',
-      up (bytesAt (RwProd.p StructSite.b 56) A 64 .stack (Enc.encode (0 : BitVec 32))) r' →
+      piece A bs (Site.so + 40) (Site.so + 44) r' →
       R (fun u => (upd G0 0 (gO rM .pre) u).2.x) r' := fun r' hx => by
     show up (pts nPtr 4 (BitVec.ofNat 32 (cnt fun u => (upd G0 0 (gO rM .pre) u).2.x))) r'
     rw [hcnt]
-    rw [p56] at hx
-    exact ⟨⟨A, 64, .stack, Enc.encode (0 : BitVec 32), by rw [o56]; omega,
+    unfold piece at hx
+    rw [hN, pN] at hx
+    exact ⟨⟨A, Site.so + 48, .stack, Enc.encode (0 : BitVec 32), by rw [oN]; omega,
       LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hx.1, by decide⟩, hx.2.1, hx.2.2⟩
   refine H (upd G0 0 (gO rM .pre))
-    (up (bytesAt (RwProd.p StructSite.b 0) A 64 .stack (bs.extract 0 16)) ⋆
-      up (bytesAt (RwProd.p StructSite.b 60) A 64 .stack (bs.extract 60 64)))
+    (piece A bs 0 Site.so ⋆ piece A bs (Site.so + 44) (Site.so + 48))
     (by rw [upd_self]; rfl) (fun u hu => ?_) (fun r' h => ?_) ?_ (fun u => ?_) (fun u => ?_)
     (fun u => ?_) (LockWord.waiters_empty hq) ((allLe_of_one h1 (VClock.le_refl _)).on _) ?_
   · -- the other threads own nothing
@@ -108,16 +113,15 @@ theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
       | simp [G0, FLock.prodA, rnil_rsum]
   · -- `n` to the lock, `io` and the padding to the rest
     rw [hs] at h
-    have h1' : (up (bytesAt (RwProd.p StructSite.b 0) A 64 .stack (bs.extract 0 16)) ⋆
-        (up (bytesAt (RwProd.p StructSite.b 56) A 64 .stack (bs.extract 56 60)) ⋆
-          up (bytesAt (RwProd.p StructSite.b 60) A 64 .stack (bs.extract 60 64)))) r' :=
+    have h1' : (piece A bs 0 Site.so ⋆
+        (piece A bs (Site.so + 40) (Site.so + 44) ⋆ piece A bs (Site.so + 44) (Site.so + 48))) r' :=
       sep_mono_right tail_cut h
-    rw [hN, reorder] at h1'
+    rw [reorder] at h1'
     exact sep_mono_left hR0 h1'
   · -- the rest holds the bytes of `io`
     rintro _ ⟨r₁, r₂, -, rfl, h₁, -⟩
-    refine ⟨r₁, (⟨A, bs.extract 0 16, hA, by simp [hs],
-      by rw [hIo]; exact LawfulEnc.decode_encode _, h₁⟩ : IoB r₁), fun l fc h => ?_⟩
+    refine ⟨r₁, (⟨A, bs.extract 0 Site.so, hA, by simp [hs],
+      fun e => by rw [hIo e]; exact LawfulEnc.decode_encode _, h₁⟩ : IoB r₁), fun l fc h => ?_⟩
     show (r₁.heap l).or (r₂.heap l) = some fc
     rw [h]; rfl
   · by_cases hu : u = 0

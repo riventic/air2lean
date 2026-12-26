@@ -1,5 +1,6 @@
-import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Float.FastDot
 import ZigLean.Float.TargetOps
+import ZigLean.Sep.Fsym.AutoAll
 
 /-!
 # Fast-math operations (`ZigLean/Sep/Fsym/FastFloat.lean`, F03)
@@ -16,6 +17,7 @@ local of the loop whose value is the expression so far, and the return is its on
 * `clear_of_gap`: a flagged comparison that the envelopes decide.
 * `average_total`, `bucket_total`, `lowest_total`, `snap_total`: a sum of lanes over a quotient, a truncated
   quotient as an index, a minimum of lanes, a remainder.
+* `scaled_total`: a vector, with the scalar rules at every lane.
 * Rejected: the strict value of a flagged result, two uses of one value being equal, an operation on an
   operand that may be NaN, a quotient without a premise on its divisor, the truncated strict quotient, a
   conversion in the range of the exact value only, and the strict sum of lanes.
@@ -59,9 +61,7 @@ def dot.loop (fmt : FloatFmt) (xs ys : Array (Float fmt)) (n : BitVec 64) : MM (
     pure .brk)
 
 /-- The expression of the first `k` iterations. -/
-def dotExpr (xs ys : Array (Float fmt)) : Nat → FExpr fmt
-  | 0 => .leaf (Float.zero false)
-  | k + 1 => .add (dotExpr xs ys k) (.mul (.leaf xs[k]!) (.leaf ys[k]!))
+abbrev dotExpr (xs ys : Array (Float fmt)) : Nat → FExpr fmt := .dot (fun i => xs[i]!) (fun i => ys[i]!)
 
 @[fsym_inv] def dot.loop.inv (fmt : FloatFmt) (xs ys : Array (Float fmt)) (_n : BitVec 64)
     (l : Locals fmt) : FAssn :=
@@ -81,28 +81,18 @@ def dot (xs ys : Array (Float fmt)) : MemM (Float fmt) := do
   | .brk => Float.fastObserve l.s
   | _ => throw .panic
 
-/-- Every prefix fits if the whole sum does. -/
-theorem dotExpr_fits {xs ys : Array (Float fmt)} {n k : Nat} (h : (dotExpr xs ys n).Fits) (hk : k ≤ n) :
-    (dotExpr xs ys k).Fits := by
-  induction n with
-  | zero => rwa [Nat.le_zero.mp hk]
-  | succ n ih =>
-    rcases Nat.lt_or_eq_of_le hk with hk | rfl
-    · exact ih (FExpr.Fits.add h).1 (by omega)
-    · exact h
-
 /-- The step's expression is the next prefix. -/
 theorem dotExpr_succ {xs ys : Array (Float fmt)} {k : Nat} (hx : k < xs.size) (hy : k < ys.size) :
     FExpr.add (dotExpr xs ys k) (.mul (.leaf xs[k]) (.leaf ys[k])) = dotExpr xs ys (k + 1) := by
-  simp [dotExpr, hx, hy]
+  simp [FExpr.dot, hx, hy]
 
 /-- Each operation of the loop fits if the whole sum does. -/
 theorem dotExpr_step {xs ys : Array (Float fmt)} (h : (dotExpr xs ys xs.size).Fits) :
     (∀ k (hx : k < xs.size) (hy : k < ys.size),
       (FExpr.add (dotExpr xs ys k) (.mul (.leaf xs[k]) (.leaf ys[k]))).Fits) ∧
-    ∀ k (hx : k < xs.size) (hy : k < ys.size), (FExpr.mul (.leaf xs[k]) (.leaf ys[k])).Fits :=
-  have hadd k (hx : k < xs.size) (hy : k < ys.size) := dotExpr_succ hx hy ▸ dotExpr_fits h hx
-  ⟨hadd, fun k hx hy => (FExpr.Fits.add (hadd k hx hy)).2⟩
+    ∀ k (hx : k < xs.size) (hy : k < ys.size), (FExpr.mul (.leaf xs[k]) (.leaf ys[k])).Fits := by
+  obtain ⟨hadd, hmul⟩ := FExpr.dot_step h
+  exact ⟨fun k hx hy => by simpa [hx, hy] using hadd k hx, fun k hx hy => by simpa [hx, hy] using hmul k hx⟩
 
 /-- **The dot product under every permitted transformation.** -/
 theorem dot_total (R : FAssn) (xs ys : Array (Float fmt)) (hs : xs.size < 2 ^ 64)
@@ -122,52 +112,6 @@ theorem dot_thread (R : FAssn) (xs ys : Array (Float fmt)) (hs : xs.size < 2 ^ 6
   fsym
   all_goals grind [dotExpr_succ, Zig.lt, Zig.len]
 
-theorem dotExpr_divides (xs ys : Array (Float fmt)) (n : Nat) : (dotExpr xs ys n).divides = false := by
-  induction n with
-  | zero => rfl
-  | succ n ih => simp [dotExpr, FExpr.divides, ih]
-
-/-- What the envelope of `dotExpr` is made of. -/
-theorem dotExpr_sums {xs ys : Array (Float fmt)} {a b : Nat → Rat} {W : Rat} {n : Nat} (hW : 1 ≤ W)
-    (hx : ∀ i, i < n → xs[i]!.toRat? = some (a i) ∧ -W ≤ a i ∧ a i ≤ W)
-    (hy : ∀ i, i < n → ys[i]!.toRat? = some (b i) ∧ -W ≤ b i ∧ b i ≤ W) :
-    (dotExpr xs ys n).finite = true ∧ (dotExpr xs ys n).size = 2 * n ∧
-      (dotExpr xs ys n).real = ratSum (fun i => a i * b i) n ∧
-      (dotExpr xs ys n).abs = ratSum (fun i => (a i).abs * (b i).abs) n ∧
-      (dotExpr xs ys n).abs1 ≤ 1 + n * (W * W) := by
-  have hz : (Float.zero false : Float fmt).toRat? = some 0 := by
-    simp [Float.toRat?, classify_zero, finiteToRat_zero]
-  have fin : ∀ {x : Float fmt} {v : Rat}, x.toRat? = some v → x.isFinite = true := by
-    intro x v h
-    obtain ⟨_, _, _, h, -⟩ := exists_finite_of_toRat? h
-    simp [Zig.Float.isFinite, h]
-  have wt : ∀ v : Rat, -W ≤ v → v ≤ W → FExpr.weight v ≤ W ∧ 0 ≤ FExpr.weight v := by
-    intro v h1 h2
-    have := (FExpr.weight_bounds v).2
-    refine ⟨?_, by grind⟩
-    unfold FExpr.weight
-    rcases Rat.le_total (a := 0) (b := v) with h | h
-    · rw [Rat.abs_of_nonneg h]; split <;> assumption
-    · rw [Rat.abs_of_nonpos h]; split <;> grind
-  induction n with
-  | zero =>
-    simp only [dotExpr, FExpr.finite, FExpr.size, FExpr.real, FExpr.abs, FExpr.abs1, FExpr.leafVal, hz,
-      fin hz, ratSum, Option.getD_some, show FExpr.weight 0 = 1 by decide +kernel]
-    exact ⟨by trivial, by trivial, by trivial, by decide +kernel, by grind⟩
-  | succ n ih =>
-    obtain ⟨h1, h2, h3, h4, h5⟩ := ih (fun i hi => hx i (by omega)) (fun i hi => hy i (by omega))
-    obtain ⟨hxn, x1, x2⟩ := hx n (by omega)
-    obtain ⟨hyn, y1, y2⟩ := hy n (by omega)
-    obtain ⟨wx, wx0⟩ := wt _ x1 x2
-    obtain ⟨wy, wy0⟩ := wt _ y1 y2
-    have hp := Rat.mul_le_mul_of_nonneg_right wx wy0
-    have hp' := Rat.mul_le_mul_of_nonneg_left wy (show 0 ≤ W by grind)
-    simp only [dotExpr, FExpr.finite, FExpr.size, FExpr.real, FExpr.abs, FExpr.abs1, FExpr.leafVal, hxn, hyn,
-      Option.getD_some, h1, h2, h3, h4, fin hxn, fin hyn, ratSum]
-    refine ⟨by trivial, by omega, by trivial, by trivial, ?_⟩
-    push_cast
-    grind
-
 /-- **The envelope in numbers.** For `n` pairs of finite items of magnitude at most `W`, every result of
 the optimized dot product is within `((1 + u)^2n - 1)·Σ |aᵢ|·|bᵢ|` plus the underflow part of `Σ aᵢ·bᵢ`,
 whatever order the compiler adds in and whichever products it fuses. -/
@@ -182,27 +126,9 @@ theorem dot_error (R : FAssn) (xs ys : Array (Float fmt)) (hs : xs.size < 2 ^ 64
         ((1 + fmt.unitRoundoff) ^ (2 * xs.size) - 1) * ratSum (fun i => (a i).abs * (b i).abs) xs.size +
         (1 + fmt.unitRoundoff) ^ (2 * xs.size) * ((1 + fmt.underflowError) ^ (2 * xs.size) - 1) *
           (1 + xs.size * (W * W))⟫ ⋆ R) := by
-  obtain ⟨h1, h2, h3, h4, h5⟩ := dotExpr_sums hW hx hy
-  have hu := FloatFmt.unitRoundoff_pos fmt
-  have hη := FloatFmt.underflowError_pos fmt
-  have hρ : 0 < (1 + fmt.unitRoundoff) * (1 + fmt.underflowError) := Rat.mul_pos (by grind) (by grind)
-  have hfit : (dotExpr xs ys xs.size).Fits := by
-    refine ⟨h1, .inr ?_, .inl (dotExpr_divides xs ys _)⟩
-    have := Rat.mul_le_mul_of_nonneg_left h5 (Rat.le_of_lt (Rat.pow_pos (n := 2 * xs.size) hρ))
-    rw [h2]
-    grind
-  refine (dot_total R xs ys hs hlen hfit).post fun r _ h => ?_
-  obtain ⟨⟨q, hq, e1, e2⟩, hR⟩ := sep_lift.mp h
-  refine sep_lift.mpr ⟨⟨q, hq, ?_⟩, hR⟩
-  have hk : 0 ≤ (1 + fmt.unitRoundoff) ^ (2 * xs.size) * ((1 + fmt.underflowError) ^ (2 * xs.size) - 1) := by
-    have g1 := FExpr.one_le_pow (ρ := 1 + fmt.unitRoundoff) (by grind) (2 * xs.size)
-    have g2 := FExpr.one_le_pow (ρ := 1 + fmt.underflowError) (by grind) (2 * xs.size)
-    exact Rat.mul_nonneg (by grind) (by grind)
-  have h6 := Rat.mul_le_mul_of_nonneg_left h5 hk
-  rw [FExpr.err_eq, h2, h3, h4] at e1 e2
-  rcases Rat.le_total (a := 0) (b := q - ratSum (fun i => a i * b i) xs.size) with h0 | h0
-  · rw [Rat.abs_of_nonneg h0]; grind
-  · rw [Rat.abs_of_nonpos h0]; grind
+  refine (dot_total R xs ys hs hlen (FExpr.dot_fits_of_le hW hx hy hov)).post fun r _ h => ?_
+  obtain ⟨h, hR⟩ := sep_lift.mp h
+  exact sep_lift.mpr ⟨FExpr.dot_error hW hx hy h, hR⟩
 
 /-- aarch64's fused `@mulAdd` (`TargetOps.lean`) is one of the two schedules of a contraction. -/
 theorem evaluates_fmaFused {a b c : FExpr fmt} {n m k : Nat} {x y z : Float fmt} (ha : a.Evaluates n x)
@@ -359,18 +285,61 @@ def snap (x y : Float fmt) : MemM (Float fmt) := do
   let d ← (StateT.lift (Float.fastSub (.leaf x) r) : MemM (FExpr fmt))
   Float.fastObserve d
 
-/-- The remainder is exact, the difference is not. -/
+/-- The remainder by any divisor, also a power of two; the difference continues its expression. -/
 theorem snap_total (R : FAssn) (x y : Float fmt) (hx : (FExpr.leaf x).Fits) (hy : (FExpr.leaf y).Fits)
     (h0 : (FExpr.leaf y).err < (FExpr.leaf y).real.abs)
-    (hfit : ∀ a b, (FExpr.leaf x).Permitted a → (FExpr.leaf y).Permitted b →
-      (FExpr.sub (.leaf x) (.leaf (a.rem b))).Fits) :
-    FTotalTriple R (snap x y) (fun r => ⟪∃ a b, (FExpr.leaf x).Permitted a ∧ (FExpr.leaf y).Permitted b ∧
-      (FExpr.sub (.leaf x) (.leaf (a.rem b))).Permitted r⟫ ⋆ R) := by
+    (hrem : ∀ b, (FExpr.leaf y).Permitted b → (FExpr.leaf x).RemFits b)
+    (hfit : ∀ b r, (FExpr.leaf y).Permitted b → (FExpr.leaf x).RemBy b r → (FExpr.sub (.leaf x) r).Fits) :
+    FTotalTriple R (snap x y) (fun s => ⟪∃ b r, (FExpr.leaf y).Permitted b ∧ (FExpr.leaf x).RemBy b r ∧
+      (FExpr.sub (.leaf x) r).Permitted s⟫ ⋆ R) := by
   unfold snap
   fsym
   all_goals grind
 
+/-! ## Vectors -/
+
+/-- `x * y + z` in vectors, all flagged, as the translator emits it. -/
+def scaled {n : Nat} (x y z : Vec (Float fmt) n) : MemM (Vec (Float fmt) n) := do
+  let p ← (StateT.lift (Vec.map2M Float.fastMul (x.map .leaf) (y.map .leaf)) : MemM (Vec (FExpr fmt) n))
+  let s ← (StateT.lift (Vec.map2M Float.fastAdd p (z.map .leaf)) : MemM (Vec (FExpr fmt) n))
+  Vec.mapM Float.fastObserve s
+
+/-- Each lane is a region of its own. -/
+theorem scaled_total {n : Nat} (R : FAssn) (x y z : Vec (Float fmt) n)
+    (hfit : ∀ i (hi : i < n), (FExpr.add (.mul (.leaf x.lanes[i]) (.leaf y.lanes[i])) (.leaf z.lanes[i])).Fits) :
+    FTotalTriple R (scaled x y z) (fun r => ⟪∀ i (hi : i < n),
+      (FExpr.add (.mul (.leaf x.lanes[i]) (.leaf y.lanes[i])) (.leaf z.lanes[i])).Permitted r.lanes[i]⟫ ⋆ R) := by
+  have hmul := fun i (hi : i < n) => (hfit i hi).add.1
+  unfold scaled
+  fsym
+  all_goals simp_all
+
+theorem scaled_thread {n : Nat} (R : FAssn) (x y z : Vec (Float fmt) n)
+    (hfit : ∀ i (hi : i < n), (FExpr.add (.mul (.leaf x.lanes[i]) (.leaf y.lanes[i])) (.leaf z.lanes[i])).Fits) :
+    FTTotalTriple R (scaled x y z) (fun r => ⟪∀ i (hi : i < n),
+      (FExpr.add (.mul (.leaf x.lanes[i]) (.leaf y.lanes[i])) (.leaf z.lanes[i])).Permitted r.lanes[i]⟫ ⋆ R) := by
+  have hmul := fun i (hi : i < n) => (hfit i hi).add.1
+  unfold scaled
+  fsym
+  all_goals simp_all
+
+/-- A flagged quotient of vectors, truncated: every lane truncates some permitted quotient of its own. -/
+theorem quotients_thread {n : Nat} (R : FAssn) (a b : Vec (FExpr fmt) n)
+    (h : ∀ i (hi : i < n), (FExpr.div a.lanes[i] b.lanes[i]).Fits) :
+    FTTotalTriple R (Vec.mapM (fun x => Float.fastDivTrunc x.1 x.2) (Vec.map2 Prod.mk a b))
+      (fun r => ⟪∀ i (hi : i < n), ∃ x, (FExpr.div a.lanes[i] b.lanes[i]).Permitted x ∧
+        r.lanes[i] = .leaf x.trunc⟫ ⋆ R) := by
+  fsym
+  all_goals grind
+
 /-! ## Rejected -/
+
+/-- The strict value of a lane. -/
+example {n : Nat} (e : Vec (FExpr fmt) n) (_h : ∀ i (hi : i < n), e.lanes[i].Fits) : True := by
+  fail_if_success
+    have : FTotalTriple emp (Vec.mapM Float.fastObserve e)
+        (fun r => ⟪∀ i (hi : i < n), r.lanes[i] = e.lanes[i].eval⟫) := by fsym
+  trivial
 
 /-- The strict value of a flagged result: a use sees some permitted float. -/
 example (e : FExpr fmt) (_h : e.Fits) : True := by
@@ -403,6 +372,13 @@ example (a b : Float fmt) (_h : (FExpr.div (.leaf a) (.leaf b)).Fits) : True := 
   fail_if_success
     have : FTotalTriple emp (Float.fastDivTrunc (.leaf a) (.leaf b))
         (fun r => ⟪r = .leaf (a.div b).trunc⟫) := by fsym
+  trivial
+
+/-- The remainder of one float: false for a power of two. -/
+example (a b : Float fmt) (_ha : (FExpr.leaf a).Fits) (_hb : (FExpr.leaf b).Fits)
+    (_h0 : (FExpr.leaf b).err < (FExpr.leaf b).real.abs) : True := by
+  fail_if_success
+    have : FTotalTriple emp (Float.fastRem (.leaf a) (.leaf b)) (fun r => ⟪r = .leaf (a.rem b)⟫) := by fsym
   trivial
 
 /-- `@intFromFloat` in the range of the exact value only. -/

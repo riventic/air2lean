@@ -94,7 +94,7 @@ for seed in 108 140 127; do
   ns=Fuzze$seed
   mkdir "$gen/$ns"
   "$translator" "$here/air/fuzz_e$seed" -o "$gen/$ns/Gen.lean" --namespace "$ns" \
-    --prefix "fuzz_e$seed." --allocator-model translated
+    --prefix "fuzz_e$seed."
   python3 -B "$here/shape.py" --split "$gen/$ns/Gen.lean" work
 done
 
@@ -217,7 +217,7 @@ build_and_gate() {  # build_and_gate WORKSPACE SRC THEOREM-FILE...
   python3 -B scripts/fixtures.py workspace "$name" --src "$2"
   for file in "${@:3}"; do
     python3 -B scripts/theorem_universe.py gate "$here/$file.lean" --root "$here" \
-      --lean-path "$workspaces/$name/$lib" --output-dir "$work/universe-$file-$name" \
+      --lean-path "$workspaces/$name/$lib" --sources "$2" --output-dir "$work/universe-$file-$name" \
       --replay-cache "$work/replay-cache.json"
   done
 }

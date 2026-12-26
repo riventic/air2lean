@@ -105,6 +105,12 @@ name = "LibmClient"
 srcDir = "libm-contract"
 globs = ["LibmClient.+"]
 
+# fast-math/check.sh (docs/research/F03.md): the generated flagged dot product at every version.
+[[lean_lib]]
+name = "FastMath"
+srcDir = "fast-math"
+globs = ["FastMath.+"]
+
 # interfaces/check.sh (docs/interfaces.md, M04): the retained 0.17.1 translations and the proofs over
 # them (ListsFba imports the sentinel programs' ones). Not modules: GrowNeg and KindsPadLooseSpec,
 # which hold over older versions' translations only (check.sh builds them in a workspace per
@@ -306,6 +312,15 @@ name = "StoreBuffer"
 srcDir = "sc-order"
 globs = ["StoreBuffer.+"]
 
+# M01, C09: a pointer published through a release store, for every allocator
+# (pointer-atomics/check-publish.sh): its translations, the client through the rules of
+# ZigLean/Sep/Sync/ViewWords.lean, the closed run over std's FixedBufferAllocator and each mutant's
+# failing schedule.
+[[lean_lib]]
+name = "Publish"
+srcDir = "pointer-atomics"
+globs = ["Publish.+"]
+
 # C pointer arithmetic (c-ptr-arith/check.sh, X01): the retained 0.17.1 translation of translate-c's
 # Zig (CPtrArith.Gen), its evaluation and its proofs.
 [[lean_lib]]
@@ -322,8 +337,9 @@ name = "ExternAbi"
 srcDir = "extern-abi"
 globs = ["ExternAbi.+"]
 
-# C13: `Sched.progress` without each of its conditions, the futex wait that returns without a wake,
-# the load that never sees a store, and the turns that nobody makes (fair-progress/check.sh). No translation: programs of the model.
+# C13: `Sched.progress` without each of its conditions, the futex wait that returns without a wake (with
+# a client that returns all the same, and programs that no protocol proves), the load that never sees a
+# store, and the turns that nobody makes (fair-progress/check.sh). No translation: programs of the model.
 [[lean_lib]]
 name = "FairProgress"
 srcDir = "fair-progress"

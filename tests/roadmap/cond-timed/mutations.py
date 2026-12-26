@@ -41,7 +41,8 @@ DARWIN = {
         "timeout_run"),
     # `Thread.Mutex.DarwinImpl.unlock` keeps the `os_unfair_lock`: the wait sleeps with the mutex held.
     "darwin-unlock-keeps-lock": (
-        ("let _i2 ← Zig.osUnfairUnlockC i1", "let _i2 ← pure ()"), "mutexCode", "timeout_run"),
+        ("let _i2 ← Zig.callC (Zig.Os.Darwin.os_unfair_lock_unlock i1)", "let _i2 ← pure ()"),
+        "mutexCode", "timeout_run"),
 }
 MUTANTS = {"air": CONDITION, "air-macos": CONDITION | DARWIN}
 

@@ -90,7 +90,7 @@ def mainWait (t : Io_Timeout) : ConcM Tgt (Except ErrName (BitVec 32)) := do
   | .error e => pure (.error e)
   | .ok a =>
     let r ← receive box io t
-    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    ConcM.join a
     pure r
 
 /-- As `mainWait`, by a client that takes `error.Timeout` as "nobody signaled": it then locks the mutex
@@ -104,7 +104,7 @@ def mainAssume (t : Io_Timeout) : ConcM Tgt (Except ErrName (BitVec 32)) := do
       Io_Mutex_lockUncancelable box io
       if ← ConcM.liftMem (Zig.load Bool 1 (box 20)) then throw .unreachable
       Io_Mutex_unlock box io
-    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    ConcM.join a
     pure r
 
 /-- The two receivers of `mainTwo`: with `true` the one that waits with the timeout `t`, which
@@ -126,8 +126,8 @@ def mainTwo : ConcM Tgt (Except ErrName (BitVec 32)) := do
     | .ok b =>
       Io_Condition_signal (box 4) io
       producer box io false
-      let _ ← ConcM.sync (Tgt := Tgt) (.join a)
-      let _ ← ConcM.sync (Tgt := Tgt) (.join b)
+      ConcM.join a
+      ConcM.join b
       pure (.ok 0)
 
 /-- A run from the globals `gs` whose schedule's first choices are `l` (then option 0). -/

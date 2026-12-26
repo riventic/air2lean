@@ -1,5 +1,5 @@
 -- Appended by check.sh to the CHandles translation of `air-c-linux/<version>` and
--- `air-c-macos/<version>` (c_handles.zig without `self`), in each allocator model: a C handle type
+-- `air-c-macos/<version>` (c_handles.zig without `self`): a C handle type
 -- that std declares (`*c.FILE`, `*c.DIR`, `c.pthread_t`) is an ordinary opaque pointer, and the
 -- record that the hand model of `std.Thread` keeps where the native handle lies is no value of it.
 private def run (x : Zig.MemM α) : Except Zig.Error α :=

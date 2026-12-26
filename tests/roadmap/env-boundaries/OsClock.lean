@@ -8,8 +8,8 @@ import ZigLean.Env.OsClock
 reads differ (`osk01_adjacent_reads_differ`), which the former statement of ENV-02 (a clock as an
 observation that only `read`, `write` and `close` change) excluded.
 
-`Env.Valid` as a whole is not used: it is unsatisfiable (`Zig.Os.EnvCX.not_valid`,
-`docs/architecture-audit/seen-floor-frame-obstruction.md`); only its clock conjunct is.
+Only the clock conjunct of `Env.Valid` is used, so the statements hold for every bound on the
+number of threads (`Env.Valid`'s other conjuncts are about thread ids).
 -/
 
 namespace EnvOsClock

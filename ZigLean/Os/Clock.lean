@@ -1,3 +1,4 @@
+import ZigLean.Os.Errno
 import ZigLean.Os.Thread
 
 /-!
@@ -20,9 +21,8 @@ or with `EINTR` (a signal). No duration is promised. An interrupted relative sle
 whole request as the time left (the kernel writes some value up to it). An invalid request is
 `EINVAL`. A pending interrupt (OSG-01) is delivered at the start.
 
-**`errno`** (macOS). `nanosleep` reports `EINTR` as `-1` and `errno`. `__error()` gives the calling
-thread's `errno` cell: a 4-byte block that the thread makes at its first use, `0` at first, never
-freed (`OsState.errno`).
+**`errno`**. macOS's `nanosleep` reports `EINTR` as `-1` and `errno`. `__error()` (macOS) and
+`__errno_location()` (musl) give the calling thread's `errno` cell (`ZigLean/Os/Errno.lean`).
 -/
 
 namespace Zig
@@ -83,6 +83,9 @@ def clock_nanosleep (clockid : BitVec 32) (flags : BitVec 32) (request : Ptr)
   | some false => return 0
   | some true => return negErrno E.INTR
 
+/-- musl's `__errno_location() *c_int` (OSK-02): the calling thread's `errno` cell. -/
+def __errno_location : MemM Ptr := errnoPtr
+
 end Linux
 
 /-! ## macOS (`std.c`, aarch64) -/
@@ -101,15 +104,7 @@ def clock_gettime (env : Env) (clk_id : BitVec 32) (tp : Ptr) : ConcM Tgt (BitVe
   return 0
 
 /-- `__error() *c_int`: the calling thread's `errno` cell (module doc). -/
-def __error : MemM Ptr := do
-  let m ← get
-  match m.os.errno.find? (·.1 == m.current) with
-  | some (_, b) => pure ⟨some b, 0⟩
-  | none =>
-    let p ← alloc .global 4 4
-    store 4 p (0 : BitVec 32)
-    modify fun m' => { m' with os := { m'.os with errno := m'.os.errno.push (m.current, m.blocks.size) } }
-    pure p
+def __error : MemM Ptr := errnoPtr
 
 /-- `errno = e`, `-1`. -/
 def failWith (e : Nat) : MemM (BitVec 32) := do
@@ -117,11 +112,12 @@ def failWith (e : Nat) : MemM (BitVec 32) := do
   return -1
 
 /-- `nanosleep(rqtp: *const timespec, rmtp: ?*timespec) c_int` (OSK-02): `0`, or `-1` with
-`errno` `EINTR` or `EINVAL`. -/
+`errno` `EINTR` or `EINVAL`. The `0` leaves any `errno` too: the system call under it ends with
+`ETIMEDOUT`. -/
 def nanosleep (rqtp : Ptr) (rmtp : Option Ptr) : ConcM Tgt (BitVec 32) := do
   match ← sleepFor rqtp rmtp with
   | none => ConcM.liftMem (failWith E.INVAL)
-  | some false => return 0
+  | some false => ConcM.liftMem (errnoReturn fun _ => 0)
   | some true => ConcM.liftMem (failWith E.INTR)
 
 end Darwin

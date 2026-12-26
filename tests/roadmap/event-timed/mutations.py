@@ -65,6 +65,9 @@ MUTANTS = {"air": {
         [(CLOCK, CLOCK.replace("UPTIME_RAW", "REALTIME"))], "now_ct", "measure_clock_run"),
 }}
 
+# Lean's kernel also checks what is left of a proof whose walk failed (over 12 GB for `read_ct`). Only the
+# elaborator's error is wanted, and without the kernel no more is rejected than with it.
+NO_KERNEL = "-Ddebug.skipKernelTC=true"
 CLIENT = {"client-never-set", "client-no-join"}
 SELF = "tests/roadmap/event-timed/mutations.py"
 CHECK = "tests/roadmap/event-timed/check.sh"
@@ -91,7 +94,7 @@ def main(argv):
             shadow(lib, GEN, target)
             build_gen(name, target, GEN, text, target)
             source = lib / "EventTimed" / ("Client.lean" if name in CLIENT else "Base.lean")
-            reject(name, *run([source], target), source, [proof])
+            reject(name, *run([NO_KERNEL, source], target), source, [proof])
             other_outcome(name, HERE / "EventTimed/Runs.lean", broken, target)
             killed(SELF, name, CHECK)
     else:

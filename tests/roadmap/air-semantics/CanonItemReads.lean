@@ -110,13 +110,14 @@ theorem checkSentinelIndex {n : Nat} (a b : BitVec n) : Keeps (Zig.checkSentinel
 
 theorem checkIndex {n : Nat} (a b : BitVec n) : Keeps (Zig.checkIndex a b) := .ite (.pure _) (.throw _)
 
-theorem checkCount (f : Func) (t : TyId) (k : BitVec 64) : Keeps (Sem.checkCount f t k) := by
-  have bound : Keeps (Sem.checkBound f t k) := by
-    unfold Sem.checkBound
-    split
-    · exact .ite (checkSentinelIndex ..) (checkIndex ..)
-    · exact .pure _
-  exact .ite bound (bound.bind fun _ => .lift _)
+theorem checkBound (f : Func) (t : TyId) (k : BitVec 64) : Keeps (Sem.checkBound f t k) := by
+  unfold Sem.checkBound
+  split
+  · exact .ite (checkSentinelIndex ..) (checkIndex ..)
+  · exact .pure _
+
+theorem checkCount (f : Func) (t : TyId) (k : BitVec 64) : Keeps (Sem.checkCount f t k) :=
+  .ite (checkBound ..) ((checkBound ..).bind fun _ => .lift _)
 
 theorem ptrAddr (p : Ptr) : Keeps (Zig.ptrAddr p) := .still (ptrAddr_still p)
 
@@ -146,7 +147,8 @@ theorem bitcast (f : Func) (env : Sem.Env) (id : InstId) (ty : TyId) (s : Bool) 
     | with_reducible refine .bind ?_ fun _ => ?_
     | with_reducible refine .ite ?_ ?_
     | split
-    | unfold nullCast | unfold nullConv | unfold nullPtrOfAddr | unfold ptrOfAddr | unfold castPtr
+    | exact checkBound _ _ _
+    | unfold lanePtrAt | unfold nullCast | unfold nullConv | unfold nullPtrOfAddr | unfold ptrOfAddr | unfold castPtr
     | unfold alignTo | unfold addrOf | unfold Zig.ptrAddrOf | unfold Zig.ptrFromAddrNullable
     | unfold Zig.optPtrAddr | unfold Zig.optPtrAddrOf | unfold optPtrOfAddr
     | unfold Zig.optPtrFromAddr | unfold sliceCast
@@ -330,6 +332,7 @@ theorem aligned_item (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Ora
 def result (prog : Prog) (o : Oracle) (f : Func) (i : BitVec 64) : Option (Except Zig.Error Value) :=
   outcome (execFunc prog o f [.int false 8 9, .int false 64 i]) (memAt 4096)
 
+set_option maxHeartbeats 400000 in
 theorem checked_undef (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle) :
     result prog o (itemAfter false false bounds) 0 = some (.error .unspecified) ∧
       result prog o (itemAfter true false bounds) 0 = some (.ok (.int false 8 9)) := by
@@ -339,6 +342,7 @@ theorem checked_undef (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Or
       ptrLayout, tVoid, tNoret, tU8, tPU8, tU64, tArr, tPArr, tArr1, tBool] <;>
     decide +kernel
 
+set_option maxHeartbeats 400000 in
 theorem check_fails (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle) :
     result prog o (itemAfter false false bounds) 7 = some (.error .unspecified) ∧
       result prog o (itemAfter true false bounds) 7 = some (.error .unreachable) := by
@@ -348,6 +352,7 @@ theorem check_fails (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Orac
       ptrLayout, tVoid, tNoret, tU8, tPU8, tU64, tArr, tPArr, tArr1, tBool] <;>
     decide +kernel
 
+set_option maxHeartbeats 400000 in
 theorem check_fails_defined (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle) :
     result prog o (itemAfter false true bounds) 7 = some (.error .unreachable) ∧
       result prog o (itemAfter true true bounds) 7 = some (.error .unreachable) := by

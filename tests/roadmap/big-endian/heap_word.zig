@@ -1,6 +1,6 @@
 //! T03 / M01: a word from the caller's `std.mem.Allocator` at both byte orders, written atomically
 //! and read back through its bytes. The allocator is an open interface of the translation
-//! (`--allocator-model translated` with the registry of `mem.Allocator`), so
+//! (with the registry of `mem.Allocator`), so
 //! `BigEndian/HeapWord/<V>/Proofs.lean` proves the function for every allocator that meets the
 //! contract; `heap_word_run.zig` runs it over std's `FixedBufferAllocator`. The endian-aware test
 //! runs natively on s390x, mips64 and x86_64 (`check.sh --native`).

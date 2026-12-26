@@ -6,7 +6,7 @@ import ZigLean.Float.Routes
 # Lemmas about the routes of a float operation (`ZigLean/Float/Routes.lean`)
 
 What a value of `Float.agree` says, how to get one, and why the lists leave out LLVM's rewrite of a
-`@mulAdd` with the addend `-0.0` into a multiplication.
+`@mulAdd` with the addend `-0.0` into a multiplication. Last, the `f128` `@sqrt` through `f64`.
 -/
 
 namespace Zig
@@ -213,5 +213,39 @@ theorem Float.fmaRt_negZero {a b : Float .f128} (ha : a.isFinite = true) (hb : b
         cases s <;> rfl
       · cases hb
     · cases ha
+
+/-! ## `f128` `@sqrt` before Zig 0.16.0
+
+`Float.sqrtF128ViaF64` rounds to `f64`, takes the `f64` root and extends back. On a NaN, an
+infinity or a zero that is IEEE `Float.sqrt`. A finite nonzero operand is rounded twice
+(once to `f64`), and an operand outside the `f64` range overflows or underflows first; the
+definition itself states that case (`docs/floats.md` §Per-version differences). -/
+
+/-- A NaN, infinite or zero operand (no finite class with a nonzero mantissa):
+`Float.sqrtF128ViaF64` is IEEE `Float.sqrt`. -/
+theorem sqrtF128ViaF64_eq_sqrt_of_special {x : Float .f128}
+    (h : ∀ s m e, x.classify = .finite s m e → m = 0) :
+    Float.sqrtF128ViaF64 x = Float.sqrt x := by
+  have hnan : ∀ {f : FloatFmt}, (Float.nan : Float f).classify = .nan := by
+    intro f; cases f <;> decide
+  have hinf : ∀ {f : FloatFmt} (s : Bool), (Float.inf s : Float f).classify = .inf s := by
+    intro f s; cases f <;> cases s <;> decide
+  unfold Float.sqrtF128ViaF64 Float.sqrt Float.sqrt.sqrtCore Float.conv
+  generalize hc : x.classify = c at h
+  rcases c with _ | s | ⟨s, m, e⟩
+  · simp only [hnan]
+  · cases s <;> simp only [hinf, hnan, ite_true, ite_false, Bool.false_eq_true]
+  · obtain rfl := h s m e rfl
+    simp only [finiteToRat_zero, roundRat_zero, classify_zero, ite_true]
+
+/-- `Float.sqrtF128ViaF64` (`f128` before Zig 0.16.0) preserves the same facts: `conv_nonneg`
+wraps each `Float.conv` around `sqrt_nonneg_of_sign`'s `f64` step. -/
+theorem sqrtF128ViaF64_nonneg_of_sign {x : Float .f128}
+    (hnan : x.isNaN = false) (hsign : x.signBit = false) :
+    (Float.sqrtF128ViaF64 x).isNaN = false ∧ (Float.sqrtF128ViaF64 x).signBit = false := by
+  unfold Float.sqrtF128ViaF64
+  have hinner := conv_nonneg (fmt2 := .f64) hnan hsign
+  have hroot := sqrt_nonneg_of_sign hinner.1 hinner.2
+  exact conv_nonneg hroot.1 hroot.2
 
 end Zig

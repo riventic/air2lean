@@ -6,7 +6,8 @@ import ZigLean.Mem
 The placement proposes an address by block id (SEM-07) and its fallback `Mem.top` lies past
 every block. An extra block (a promoted local kept in memory) shifts the id of every later
 block, so the address a later `alloc` gets, and so a value, can differ from the same memory.
-The second part: a block allocated at its AIR `alloc` and one allocated at function entry differ
+The second part, why the blocks of a function are allocated at its entry (`Sem.allocSlots`), as the
+generated code does: a block allocated at its `alloc` and one allocated at function entry differ
 where something with an effect runs in between, even a store to an earlier local
 (docs/air-semantics.md §Locals, "allocation point").
 Run from the repository root: `lake env lean tests/roadmap/air-semantics/PlacementCounterexample.lean`.
@@ -43,13 +44,13 @@ def m1 : Mem :=
     footprint := #[{ tid := 1, clock := #[0, 1], block := 0, off := 0, len := 4, kind := .write }]
     stacks := #[{ budget := some 8, base := 4096 }] }
 
-/-- The AIR order: a local, its store, the next local. -/
+/-- A block at each `alloc`: a local, its store, the next local. -/
 def atAlloc : MemM Unit := do
   let x ← allocStack 4 4
   store 4 x (0 : BitVec 32)
   let _y ← allocStack 4 4
 
-/-- The generated order: every local at entry. -/
+/-- The order of the semantics and of the generated code: every local at entry. -/
 def atEntry : MemM Unit := do
   let x ← allocStack 4 4
   let _y ← allocStack 4 4
@@ -60,7 +61,7 @@ theorem atAlloc_err : (atAlloc.run' m1).run = some (.error .illegal) := by decid
 theorem atEntry_err : (atEntry.run' m1).run = some (.error .stackOverflow) := by decide +kernel
 
 /-- The same for a function that returns before its second local, from a memory that a run does reach:
-the AIR order has a result and the generated order overflows the stack. -/
+with a block at each `alloc` it has a result, with blocks at entry it overflows the stack. -/
 def m2 : Mem := { stacks := #[{ budget := some 8, base := 4096 }] }
 
 def earlyAtAlloc (b : Bool) : MemM Unit := do
@@ -79,7 +80,7 @@ theorem earlyAtEntry_err : ((earlyAtEntry true).run' m2).run = some (.error .sta
   decide +kernel
 
 /-- A callee with a local of its own, before the second local: the callee's block takes the id, and with it
-the address, that the second local has in the generated order. So the values differ, not only the overflows,
+the address, that the second local has with blocks at entry. So the values differ, not only the overflows,
 in a run where every block fits. -/
 def callee : MemM Unit := do
   let c ← allocStack 4 4

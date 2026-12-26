@@ -18,7 +18,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-wrappers.XXXXXX
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check alloc-wrappers
 "$translator" "$here/air/0.17.1/wrappers-linux" -o "$work/Gen.lean" --namespace AllocWrappers.Gen --prefix wrappers. \
-  --allocator-model translated --model-registry tests/roadmap/interfaces/registry-alloc.json
+  --model-registry tests/roadmap/interfaces/registry-alloc.json
 cmp "$work/Gen.lean" "$here/AllocWrappers/Gen.lean"
 AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/AllocWrappers/Inv.lean"
 # The family of each state, and the one that has none.

@@ -37,6 +37,10 @@ rejects every `*_optimized` tag today. Untrusted by design, like every file unde
 * **E6 (a flagged compare chooses between equal values).** LLVM takes `nsz` from the compare for a select, so
   the program may go on with the zero of the other sign (`select_other_zero`), also when both compared zeros
   have the same sign (`select_same_sign`). The model is `.illegal` for a compare of two possible zeros.
+* **E7 (a flagged remainder by a power of two is no operation on one float).** LLVM computes it as
+  `a - trunc(a / y)·y` with the flags on each step, and the two uses of `a` may see different floats. So
+  `@rem(a / 3.0 - 1.0, 8.0)` is `8.0` natively for `a = 51`, which is the remainder of no float (`rem_below`).
+  The model has that expression as a second way (`rem_two_uses`).
 -/
 
 namespace Zig.F03Audit
@@ -320,5 +324,30 @@ theorem select_illegal (op : Float .f64 → Float .f64 → Bool) (m : Mem) :
   unfold Float.fastCmp
   rw [Float.fastFit_ok (h x hx).1, Float.fastFit_ok (h y hy).1]
   exact congrArg (StateT.run · m) (ite_eq_left (⟨(h x hx).2, (h y hy).2⟩ : (FExpr.leaf x).BothZero (.leaf y)))
+
+/-! ## E7 -/
+
+def three : Float .f64 := f64 0x4008000000000000
+def eight : Float .f64 := f64 0x4020000000000000
+
+/-- `51 / 3 - 1`. -/
+def sixteen : FExpr .f64 := .sub (.div (.leaf (f64 0x4049800000000000)) (.leaf three)) (.leaf one)
+
+/-- A remainder by 8 is never 8: the statement of MTH-09 as first approved, "an operation on one such float for
+each operand", excludes the native result. -/
+theorem rem_below {x : Float .f64} {q : Rat} (hx : x.toRat? = some q) : (x.rem eight).toRat? ≠ some 8 := by
+  rw [toRat?_rem hx (show eight.toRat? = some 8 by decide +kernel) (by decide)]
+  intro h
+  have h := Option.some.inj h
+  have hd : (8 : Rat) * (q / 8) = q := by grind
+  have h1 := truncRat_bounds (q / 8)
+  grind
+
+/-- Answered: `8.0` is a result of `sixteen - 1·8`, where 1 truncates a permitted quotient of `sixteen` by 8. -/
+theorem rem_two_uses :
+    let q := f64 0x3fffffffffffffff    -- 2 - 2^-52
+    sixteen.Fits ∧ eight.isPow2 = true ∧ (FExpr.div sixteen (.leaf eight)).Permitted q ∧ q.trunc = one ∧
+      (FExpr.sub sixteen (.mul (.leaf q.trunc) (.leaf eight))).Permitted eight := by
+  decide +kernel
 
 end Zig.F03Audit

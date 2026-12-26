@@ -17,6 +17,7 @@ its rules, the C14 contract clients, and the single-schedule and single-step fac
 | `single-step` | one operation or one step of a concurrent program (a `WP` rule or a step fact); a program theorem uses it, it is not one |
 | `single-schedule` | one concrete oracle and fuel of `Sched.run`, computed by the kernel |
 | `bounded-schedules` | a finite, enumerated set of schedules or a bounded fuel/oracle domain (no listed theorem has it; the differential schedule search of `tests/diff` is a test, not a theorem) |
+| `fair-schedules` | every weakly fair oracle (`Sched.WeakFair`, premise SCH-01): a result for every fuel from some bound on. Termination; the statement must assume `WeakFair` |
 | `all-schedules` | every fuel and every oracle of `Sched.run`: the statement binds both. Partial correctness or strict safety in the model; no termination or fairness |
 
 Only an `all-schedules` theorem can be said to hold "under every schedule". The checker

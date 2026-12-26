@@ -25,11 +25,11 @@ theorem timed_safe {env : Env} (henv : env.spawn = .available) {σ : Placement} 
     {o : Nat → Nat} (to : Io_Timeout) {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (twiceTimed io to) (Mem.ofGlobals σ gs)).run ≠ some (.error e) :=
   twiceTimed_safe env henv (by decide +kernel)
-    (timed_env rfl ⟨fun _ => True, fun _ => emp⟩ rfl σ)
+    (timed_env σ [] rfl ⟨fun _ => True, fun _ => emp⟩ rfl)
     (Mem.Has.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1))
     (fun _ _ _ _ _ _ _ => trivial) trivial he
 
-attribute [local zig_run] handCall waitCall mainWait run
+attribute [local zig_run] handCall waitCall beside mainWait run
 
 /-- **The wait times out**, and no task has set the event. -/
 theorem timeout_run : outcome (run (mainWait (at_ 5)) []) =

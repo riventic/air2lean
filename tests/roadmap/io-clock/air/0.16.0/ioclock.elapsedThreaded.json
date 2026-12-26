@@ -687,7 +687,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.Pid__enum_2741",
+   "name": "Io.Threaded.Pid__enum_2749",
    "module": "std",
    "tag": 54,
    "exhaustive": false,
@@ -727,7 +727,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.UseSendfile__enum_2766",
+   "name": "Io.Threaded.UseSendfile__enum_2774",
    "module": "std",
    "tag": 58,
    "exhaustive": true,
@@ -746,7 +746,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.UseCopyFileRange__enum_2769",
+   "name": "Io.Threaded.UseCopyFileRange__enum_2777",
    "module": "std",
    "tag": 58,
    "exhaustive": true,
@@ -765,7 +765,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.UseFcopyfile__enum_2778",
+   "name": "Io.Threaded.UseFcopyfile__enum_2786",
    "module": "std",
    "tag": 59,
    "exhaustive": true,
@@ -780,7 +780,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.UseFchmodat2__enum_2938",
+   "name": "Io.Threaded.UseFchmodat2__enum_2946",
    "module": "std",
    "tag": 58,
    "exhaustive": true,
@@ -879,7 +879,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.Argv0__struct_2944",
+   "name": "Io.Threaded.Argv0__struct_2952",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -923,7 +923,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.Dl__struct_2948",
+   "name": "Io.Threaded.Dl__struct_2956",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -932,7 +932,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.NullFile__struct_2950",
+   "name": "Io.Threaded.NullFile__struct_2958",
    "module": "std",
    "layout": "auto",
    "fields": [
@@ -947,7 +947,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.RandomFile__struct_2957",
+   "name": "Io.Threaded.RandomFile__struct_2965",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -956,7 +956,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.PipeFile__struct_2959",
+   "name": "Io.Threaded.PipeFile__struct_2967",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -980,7 +980,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.SystemBasicInformation__struct_2964",
+   "name": "Io.Threaded.SystemBasicInformation__struct_2972",
    "module": "std",
    "layout": "auto",
    "fields": [],
@@ -1692,7 +1692,7 @@
   },
   {
    "k": "union",
-   "name": "os.linux.Sigaction__union_2988",
+   "name": "os.linux.Sigaction__union_2996",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -1898,7 +1898,7 @@
   },
   {
    "k": "struct",
-   "name": "Io.Threaded.Environ.String__struct_3133",
+   "name": "Io.Threaded.Environ.String__struct_3141",
    "module": "std",
    "layout": "auto",
    "fields": [
@@ -3635,7 +3635,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_952"
+   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_960"
   },
   {
    "k": "other",
@@ -3651,15 +3651,15 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1001) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1009) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1001) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1009) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1001, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1009, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
   },
   {
    "k": "other",
@@ -3739,11 +3739,11 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_1001) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_1009) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1001, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_1009, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
@@ -3811,7 +3811,7 @@
   },
   {
    "k": "other",
-   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_1001) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_1009) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
   },
   {
    "k": "other",
@@ -4276,11 +4276,11 @@
   },
   {
    "k": "other",
-   "name": "fn (os.linux.SIG__enum_2397) callconv(.c) void"
+   "name": "fn (os.linux.SIG__enum_2405) callconv(.c) void"
   },
   {
    "k": "other",
-   "name": "fn (os.linux.SIG__enum_2397, *const os.linux.siginfo_t__struct_3110, ?*anyopaque) callconv(.c) void"
+   "name": "fn (os.linux.SIG__enum_2405, *const os.linux.siginfo_t__struct_3118, ?*anyopaque) callconv(.c) void"
   },
   {
    "k": "ptr",
@@ -4391,7 +4391,7 @@
   },
   {
    "k": "enum",
-   "name": "Io.Threaded.Thread.Status__enum_3219",
+   "name": "Io.Threaded.Thread.Status__enum_3227",
    "module": "std",
    "tag": 11,
    "exhaustive": true,
@@ -4460,7 +4460,7 @@
   },
   {
    "k": "other",
-   "name": "os.linux.SIG__enum_2397"
+   "name": "os.linux.SIG__enum_2405"
   },
   {
    "k": "ptr",
@@ -4477,7 +4477,7 @@
   },
   {
    "k": "other",
-   "name": "os.linux.siginfo_t__struct_3110"
+   "name": "os.linux.siginfo_t__struct_3118"
   }
  ],
  "fn_types": [

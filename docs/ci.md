@@ -766,7 +766,7 @@ The list of what `fsym` still lacks, with the workaround sites and their deletio
 `python3 scripts/engine-ledger.py generate` (`scripts/regen.sh`, step `engine-ledger`), which also writes the row
 count after ROADMAP.md's link to the ledger (`(N rows: O open, C closed)`; never edit it by hand).
 `python3 scripts/engine-ledger.py check` runs in `scripts/preflight.sh` (tests: `tests/roadmap/engine-ledger`) and
-fails on a malformed row, a stale view or row count, a `ledger #N` citation in a tracked `.lean`/`.md`/`.py` file whose row does not exist, and a
+fails on a malformed row, a stale view, row count or table of open rows in `ROADMAP.md`, a `ledger #N` citation in a tracked `.lean`/`.md`/`.py` file whose row does not exist, and a
 closed row cited next to the word "workaround" (the workaround is still there). A PR that adds a workaround
 adds or cites its row; a PR that deletes the last workaround of a row closes it. Rows of two PRs are separate
 records in one file; after a merge conflict take both sides and run `generate`.

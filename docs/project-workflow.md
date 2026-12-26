@@ -333,7 +333,7 @@ ZIG_AIR_JSON_DIR="$AIR_DIR" ZIG_AIR_JSON_FILTER='lib.deep.leaf,proj.' \
 Calls inside a missing function are unknown until it is exported: iterate export and
 closure until the status is `closed`. `dependency-closure.py goldens` checks every example
 over its committed golden AIR for each supported Zig version and host overlay (the
-`check.sh` overlay order), under the allocator model and the registry of its `translate.args`,
+`check.sh` overlay order), under the registry of its `translate.args`,
 and also requires `examples/<ex>/filter` to cover the closure.
 
 ```sh

@@ -334,6 +334,7 @@ namespace RwProd
 variable {Xc : Type} {b o : Nat} {R : (ThreadId → Xc) → FAssn}
   {R_plain : ∀ xs r, R xs r → r.know = Know.none ∧ r.gh = Ghost.unit}
   {R_fixed : ∀ xs, (R xs).FixedDom} {E : FClient Xc} {Sz : Nat} {K : BlockKind}
+  {c : Nat} {c_ok : c = 1 ∨ c = 2 ∨ c = 3}
 
 /-- **The end of a program with a reader/writer lock** (module doc; the dual of `RwProd.start`).
 The invariant holds, every thread is out of the rwlock's code, no thread holds the outer mutex or
@@ -348,21 +349,21 @@ the cells of the condition's two words, apart from each other. The rest `rZ` pin
 block, holds the program's read-shared bytes (the program's facts hold at it) and its bytes are
 live; `t` takes a piece of it with `FOwned.takeOwned` once its clock owns the piece. -/
 theorem stop {G : ThreadId → Gh Xc} {rXA : Res} {m : Mem} {t : ThreadId}
-    (hi : (M b o).Inv G rXA m)
-    (hU : FLock.Pair.U (L b o R) ((W b o R R_plain R_fixed).Base E Sz K) G rXA m)
-    (hw : ∀ u, (G u).2.w = .out) (hFA : (M b o).Free G) (hFB : (L b o R).Free G)
+    (hi : (M b o c c_ok).Inv G rXA m)
+    (hU : FLock.Pair.U (L b o R c c_ok) ((W b o R R_plain R_fixed c c_ok).Base E Sz K) G rXA m)
+    (hw : ∀ u, (G u).2.w = .out) (hFA : (M b o c c_ok).Free G) (hFB : (L b o R c c_ok).Free G)
     (hgA : (G t).1.phA ≠ .gone) (hgB : (G t).1.phB ≠ .gone)
     (hall : ∀ u < m.threads.size, VClock.le (m.clocks[u]!) (m.clocks[t]!) = true)
     (hRoff : ∀ xs r l, R xs r → ((C b o (Xc := Xc)).S.In l ∨ (C b o (Xc := Xc)).Ep.In l) →
       r.heap l = none)
-    (hIo : ∀ r l, E.Io r → (W b o R R_plain R_fixed).Lk l → r.heap l = none) :
-    ∃ r rZ, ((fun r => r = (M b o).own G m t) ⋆
-        ((fun r => r = (M b o (Xc := Xc)).wordR m) ⋆
-        (up (pts ((p b o).add 8) 8 (0 : BitVec 64)) ⋆ ((fun r => r = (L b o R).wordR m) ⋆
-        ((fun r => r = (W b o R R_plain R_fixed).st.cellsR m) ⋆ (R (fun u => (G u).2.x) ⋆
+    (hIo : ∀ r l, E.Io r → (W b o R R_plain R_fixed c c_ok).Lk l → r.heap l = none) :
+    ∃ r rZ, ((fun r => r = (M b o c c_ok).own G m t) ⋆
+        ((fun r => r = (M b o c c_ok (Xc := Xc)).wordR m) ⋆
+        (up (pts ((p b o).add 8) 8 (0 : BitVec 64)) ⋆ ((fun r => r = (L b o R c c_ok).wordR m) ⋆
+        ((fun r => r = (W b o R R_plain R_fixed c c_ok).st.cellsR m) ⋆ (R (fun u => (G u).2.x) ⋆
         ((fun r => r = (C b o (Xc := Xc)).S.cellsR m) ⋆
           fun r => r = (C b o (Xc := Xc)).Ep.cellsR m))))))) r ∧
-      FOwned (upd ((M b o).own G m) t r) rZ m ∧ rZ.Pins b Sz K ∧
+      FOwned (upd ((M b o c c_ok).own G m) t r) rZ m ∧ rZ.Pins b Sz K ∧
       E.Holds (fun u => (G u).2.x) rZ m ∧ ∀ l, rZ.owned l ≠ none → m.heap l ≠ none := by
   obtain ⟨sB, rLB, rHB, rX, rfl, hs, hk, hb⟩ := hU
   obtain ⟨ht, -⟩ := hi.ht hgA
@@ -370,7 +371,7 @@ theorem stop {G : ThreadId → Gh Xc} {rXA : Res} {m : Mem} {t : ThreadId}
   have hnp : ¬ RwPosted Prod.fst (fun u => sx (G u).2) := fun ⟨⟨u, hu⟩, _⟩ => by
     have h : (G u).2.w = .ww := hu
     rw [hw u] at h; cases h
-  have hcnt : ∀ r, (L b o R).R G r → up (pts ((p b o).add 8) 8 (0 : BitVec 64)) r :=
+  have hcnt : ∀ r, (L b o R c c_ok).R G r → up (pts ((p b o).add 8) 8 (0 : BitVec 64)) r :=
     fun r h => by
       have h' : (up (pts ((p b o).add 8) 8 (pv fun u => sx (G u).2)) ⋆
           Pool R fun u => sx (G u).2) r := h
@@ -379,16 +380,16 @@ theorem stop {G : ThreadId → Gh Xc} {rXA : Res} {m : Mem} {t : ThreadId}
       exact sep_emp.mp h'
   have hplain : ∀ {r : Res}, r.gh = Ghost.unit → ∀ l, r.shared l = none :=
     fun h l => (Res.excl_eq_erase (by rw [h]; rfl)).2 l
-  have hemp : ∀ G' : ThreadId → Gh Xc, ((M b o).R G').Unshared := fun G' r h l => by
+  have hemp : ∀ G' : ThreadId → Gh Xc, ((M b o c c_ok).R G').Unshared := fun G' r h l => by
     have h' : emp r := h
     exact hplain h'.2.2 l
   -- the two locks
   obtain ⟨r0, hs0, ho0⟩ := FLock.Pair.stop hi hs hk hFA hFB hgA hgB hall
     (.of_R hemp)
     (fun _ rB _ hR => .none fun l => .inr (hplain (hcnt rB hR).2.2 l))
-  have hs0' : ((fun r => r = (M b o).own G m t) ⋆
-      ((fun r => r = (M b o (Xc := Xc)).wordR m) ⋆
-      (up (pts ((p b o).add 8) 8 (0 : BitVec 64)) ⋆ fun r => r = (L b o R).wordR m))) r0 :=
+  have hs0' : ((fun r => r = (M b o c c_ok).own G m t) ⋆
+      ((fun r => r = (M b o c c_ok (Xc := Xc)).wordR m) ⋆
+      (up (pts ((p b o).add 8) 8 (0 : BitVec 64)) ⋆ fun r => r = (L b o R c c_ok).wordR m))) r0 :=
     sep_mono_right (fun _ h => sep_mono_right (fun _ h2 => sep_mono_left
       (fun r hr => hcnt r hr) h2) (sep_emp.mp (sep_comm h))) hs0
   -- the base

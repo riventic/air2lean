@@ -23,8 +23,7 @@ TARGETS = ("wasm32-freestanding", "wasm32-wasi", "x86_64-linux")
 POINTER_WIDTH = {"0.16.0": "{target}",
                  **{v: "pointer_width/{target}" for v in ("0.17.1", "0.15.2", "0.14.1")}}
 # pointer_width.zig's allocator is an open interface (docs/interfaces.md), as in check.sh.
-OPEN_ALLOCATOR = ("--allocator-model", "translated",
-                  "--model-registry", str(HERE.parent / "interfaces/registry-alloc.json"))
+OPEN_ALLOCATOR = ("--model-registry", str(HERE.parent / "interfaces/registry-alloc.json"))
 REJECT = {"0.16.0": "wasm32-reject", "0.17.1": "reject/wasm32-freestanding"}
 
 

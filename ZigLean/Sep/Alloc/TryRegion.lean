@@ -15,7 +15,8 @@ declared error domain and every size of the region.
   union that was stored;
 * `errPayload_load_stored`, `errPayload_store_stored`: the payload read and written through that
   pointer; after a write the region holds the new union, so another pointer to it sees it;
-* `loadDiscard_regionIn`: the unused load of the whole union that Zig 0.17.1 emits before it.
+* `loadDiscard_regionIn`: the unused load of the whole union that Zig 0.17.1 emits before it;
+  `loadDiscard_bytesAt`: the same of owned bytes without a region.
 
 Proof-only: not reachable from `ZigLean.lean`.
 -/
@@ -182,6 +183,17 @@ the union of the written value. -/
   simp only [Int.natCast_zero, Ptr.add_zero, Nat.zero_add] at h
   exact loadDiscard_of h hn (by simp only [Array.size_extract]; omega)
 
+/-- **An unused load** of `n` bytes at `p`, in owned bytes at `q` (Zig 0.14.1 and 0.15.2 load a whole
+array for its `len`). -/
+@[fsym] theorem loadDiscard_bytesAt {q : Ptr} {n : Nat} (hpb : p.block = q.block)
+    (hpo : q.off ≤ p.off) (hn : 0 < n) (hfit : (p.off - q.off).toNat + n ≤ bs.size)
+    (ha : (A + q.off.toNat + (p.off - q.off).toNat) % al = 0) :
+    FTotalTriple (up (bytesAt q A S K bs)) (Zig.loadDiscardBytes n al p)
+      (fun _ => up (bytesAt q A S K bs)) := by
+  have h := ReadAt.bytesAt_part (S := S) (K := K) ha hn hfit
+  rw [Int.toNat_of_nonneg (by omega), ← Auto.ptr_eq_add_off_sub hpb] at h
+  exact loadDiscard_of h hn (by simp only [Array.size_extract]; omega)
+
 end FTotalTriple
 
 /-! ## In a thread
@@ -207,6 +219,12 @@ theorem OwnsPtr.errCode_regionIn (hfit : Enc.size (Except ErrName α) ≤ bs.siz
 @[fsym_provider] theorem ThreadLocal.loadDiscardBytes_regionIn {n : Nat} (hn : n ≤ bs.size) :
     ThreadLocal (up (regionIn p A S K a bs)) (Zig.loadDiscardBytes n al p) :=
   ThreadLocal.loadDiscardBytes (.of_owns (OwnsPtr.regionIn_in rfl (Int.le_refl _) (by omega)))
+
+@[fsym_provider] theorem ThreadLocal.loadDiscardBytes_bytesAt {q : Ptr} {n : Nat}
+    (hpb : p.block = q.block) (hpo : q.off ≤ p.off)
+    (hfit : (p.off - q.off).toNat + n ≤ bs.size) :
+    ThreadLocal (up (bytesAt q A S K bs)) (Zig.loadDiscardBytes n al p) :=
+  ThreadLocal.loadDiscardBytes (.of_owns (OwnsPtr.bytesAt_in hpb hpo (by omega)))
 
 @[fsym_provider] theorem ThreadLocal.finiteTryPayloadPtr_regionIn
     (hfit : Enc.size (Except ErrName α) ≤ bs.size) :

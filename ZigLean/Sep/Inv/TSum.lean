@@ -25,6 +25,11 @@ linear invariant `v + (tsum n g - tsum i g) = v₀ + (tsum n g - tsum i₀ g)`:
   `x < b` and `g x` is not `0` (`tsumSubLt`), and `0` where `b ≤ x` (`tsum_sub_of_le`);
   non-recursive, so a rewrite never unfolds the sum further.
 
+The **range sum** `tsumFrom lo hi g` (`g u` over `lo ≤ u < hi`) is an atom of its own, for a loop that
+states a local by what it has added so far (`s.total = s0.total + tsumFrom i₀ i g`) instead of what is
+left: `0` where `hi ≤ lo`, `tsum hi g` from `0`, and `tsumFrom lo (n + 1) g = tsumFrom lo n g + g n`
+where `lo ≤ n`.
+
 A counter's step `x.toNat = i.toNat + 1` relates `tsum x.toNat g` to `tsum (i.toNat + 1) g` by the
 solver's congruence of atoms (ledger #arith-atom-congruence).
 
@@ -100,6 +105,45 @@ simproc [fsym_arith] tsumSubLt ((tsum _ _ : Nat) - tsum _ _) := fun e => do
   have := tsum_mono g h
   omega
 
+/-- The sum of `g u` over `lo ≤ u < hi`. -/
+@[irreducible] def tsumFrom (lo hi : Nat) (g : Nat → Nat) : Nat := tsum hi g - tsum lo g
+
+@[fsym_arith] theorem tsumFrom_of_le {lo hi : Nat} {g : Nat → Nat} (h : hi ≤ lo) :
+    tsumFrom lo hi g = 0 := by
+  unfold tsumFrom
+  exact tsum_sub_of_le h
+
+@[fsym_arith] theorem tsumFrom_zero {hi : Nat} {g : Nat → Nat} : tsumFrom 0 hi g = tsum hi g := by
+  unfold tsumFrom
+  exact Nat.sub_zero _
+
+/-- One more term at the end of the range. -/
+@[fsym_arith] theorem tsumFrom_succ {lo n : Nat} {g : Nat → Nat} (h : lo ≤ n) :
+    tsumFrom lo (n + 1) g = tsumFrom lo n g + g n := by
+  have := tsum_mono g h
+  unfold tsumFrom
+  rw [tsum_succ]
+  omega
+
+-- (a statement over the counter's values from its entry value on, `i₀ ≤ u → …`, at a loop that is
+-- entered with the counter at 0)
+attribute [fsym_arith] Nat.zero_le
+
+/-- The terms below `u` and the one at `u` are among those below `n`. -/
+theorem tsum_add_le {u n : Nat} {g : Nat → Nat} (h : u < n) : tsum u g + g u ≤ tsum n g := by
+  rw [← tsum_succ]
+  exact tsum_mono g h
+
+/-- A sum over an array's items, by index, is the sum over the prefix of its list. -/
+theorem tsum_items {α : Type} [Inhabited α] (f : α → Nat) (xs : Array α) {n : Nat} (h : n ≤ xs.size) :
+    tsum n (fun u => f xs[u]!) = ((xs.toList.take n).map f).sum := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    rw [tsum_succ, ih (by omega), List.take_succ_eq_append_getElem (by simp; omega),
+      getElem!_pos xs n h]
+    simp
+
 theorem tsum_congr {N : Nat} {g h : Nat → Nat} (e : ∀ u, u < N → g u = h u) :
     tsum N g = tsum N h := by
   induction N with
@@ -113,6 +157,14 @@ theorem tsum_le {N : Nat} {g h : Nat → Nat} (e : ∀ u, u < N → g u ≤ h u)
   | zero => exact Nat.le_refl _
   | succ N ih =>
     rw [tsum_succ, tsum_succ]
+    exact Nat.add_le_add (ih fun u hu => e u (by omega)) (e N (by omega))
+
+/-- `N` terms of at most `k` each. -/
+theorem tsum_le_mul {N k : Nat} {g : Nat → Nat} (e : ∀ u, u < N → g u ≤ k) : tsum N g ≤ N * k := by
+  induction N with
+  | zero => simp
+  | succ N ih =>
+    rw [tsum_succ, Nat.succ_mul]
     exact Nat.add_le_add (ih fun u hu => e u (by omega)) (e N (by omega))
 
 /-- A count of the indices with a property is at most the number of indices. -/

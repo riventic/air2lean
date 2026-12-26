@@ -14,7 +14,7 @@ def airIsaFx_2072205809_block : Zig.Isa.X86.Block where
 theorem airIsaFx_2072205809_wf : airIsaFx_2072205809_block.check = none := by decide
 
 def airIsaFx_2072205809 (i0 : BitVec 64) (i1 : BitVec 64) : BitVec 64 :=
-  (airIsaFx_2072205809_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 64
+  (airIsaFx_2072205809_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 64
 
 attribute [zig_unfold] airIsaFx_2072205809_block airIsaFx_2072205809
 
@@ -42,7 +42,7 @@ def airIsaFx_2360474586_block : Zig.Isa.X86.Block where
 theorem airIsaFx_2360474586_wf : airIsaFx_2360474586_block.check = none := by decide
 
 def airIsaFx_2360474586 (i0 : BitVec 32) : BitVec 32 :=
-  (airIsaFx_2360474586_block.out [i0.setWidth 64] 0).setWidth 32
+  (airIsaFx_2360474586_block.out [i0.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsaFx_2360474586_block airIsaFx_2360474586
 
@@ -56,7 +56,7 @@ def airIsaFx_2840265087_block : Zig.Isa.X86.Block where
 theorem airIsaFx_2840265087_wf : airIsaFx_2840265087_block.check = none := by decide
 
 def airIsaFx_2840265087 (i0 : BitVec 32) : BitVec 32 :=
-  (airIsaFx_2840265087_block.out [i0.setWidth 64] 0).setWidth 32
+  (airIsaFx_2840265087_block.out [i0.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsaFx_2840265087_block airIsaFx_2840265087
 
@@ -70,21 +70,21 @@ def airIsaFx_2229968081_block : Zig.Isa.X86.Block where
 theorem airIsaFx_2229968081_wf : airIsaFx_2229968081_block.check = none := by decide
 
 def airIsaFx_2229968081 (i0 : BitVec 64) : BitVec 64 :=
-  (airIsaFx_2229968081_block.out [i0.setWidth 64] 0).setWidth 64
+  (airIsaFx_2229968081_block.out [i0.setWidth 128] 0).setWidth 64
 
 attribute [zig_unfold] airIsaFx_2229968081_block airIsaFx_2229968081
 
 def airIsaFx_3102165980_block : Zig.Isa.X86.Block where
-  instrs := [.bin .mov .w32 (.loc (.mem 0)) (.reg 0), .xchg .w32 (.reg 0) (.mem 1), .bin .mov .w32 (.loc (.reg 0)) (.mem 0)]
+  instrs := [.bin .mov .w32 (.loc (.mem 0)) (.reg (.gpr 0)), .xchg .w32 (.reg (.gpr 0)) (.mem 1), .bin .mov .w32 (.loc (.reg (.gpr 0))) (.mem 0)]
   inputs := [(.mem 0, .w32), (.mem 1, .w32)]
   outputs := [(.mem 0, .w32), (.mem 1, .w32)]
   early := []
-  clobbers := [0]
+  clobbers := [(.gpr 0)]
 
 theorem airIsaFx_3102165980_wf : airIsaFx_3102165980_block.check = none := by decide
 
 def airIsaFx_3102165980 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 × BitVec 32 :=
-  ((airIsaFx_3102165980_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32, (airIsaFx_3102165980_block.out [i0.setWidth 64, i1.setWidth 64] 1).setWidth 32)
+  ((airIsaFx_3102165980_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32, (airIsaFx_3102165980_block.out [i0.setWidth 128, i1.setWidth 128] 1).setWidth 32)
 
 attribute [zig_unfold] airIsaFx_3102165980_block airIsaFx_3102165980
 

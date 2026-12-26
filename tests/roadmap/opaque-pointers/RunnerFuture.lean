@@ -1,5 +1,5 @@
 -- Appended by check.sh after RunnerHandles.lean to the FutureHandles translation of
--- `air-future/<version>` (future_handles.zig), in each allocator model.
+-- `air-future/<version>` (future_handles.zig).
 private def m0 : Mem := FutureHandles.mem0 .fresh
 
 private def unreadable {α : Type} (what : String) (x : ConcM FutureHandles.Tgt α) : IO Unit :=

@@ -31,6 +31,7 @@ def isaWidth? : Nat → Option Width
   | 16 => some .w16
   | 32 => some .w32
   | 64 => some .w64
+  | 128 => some .w128
   | _ => none
 
 /-- How the template spells an operand. The backends print and parse them differently: the
@@ -39,6 +40,8 @@ type's width, where LLVM prints the register at the type's width. -/
 inductive AsmIsaKind where
   /-- `%[x]` of an operand with an `r` constraint (the compiler allocates the register). -/
   | reg
+  /-- `%[x]` of an operand with a vector-class constraint. -/
+  | vec
   /-- `%[x]` of an operand pinned to a register (`{rcx}`). -/
   | pin
   /-- A named register that is a declared operand's register (`%%ecx` with a `{ecx}` operand). -/
@@ -54,12 +57,13 @@ inductive AsmIsaKind where
   | zero
   /-- aarch64: a shift or an extension of the operand before it, or a condition. -/
   | modifier
-  /-- aarch64: the option of `isb`. -/
+  /-- aarch64: a system register of `mrs`, or the option of `isb`. -/
   | sys
   deriving DecidableEq, Repr
 
 def AsmIsaKind.letter : AsmIsaKind → String
   | .reg => "r"
+  | .vec => "v"
   | .pin => "p"
   | .lit => "l"
   | .clob => "c"
@@ -74,6 +78,7 @@ def AsmIsaKind.ofLoc {R : Type} : Loc R → AsmIsaKind
   | .mem _ => .mem
   | .reg _ => .pin
   | .vreg _ => .reg
+  | .vec _ => .vec
 
 /-- What the decoder needs of an architecture's instructions `I` and registers `R`: their syntax.
 What they do and their footprint is the architecture's `InstrSet` (`AsmIsaArch.instrSet`,
@@ -90,6 +95,9 @@ structure AsmIsaModel (I R : Type) where
   /-- The register of a pin's name for an operand of a width, and of a clobber's name. -/
   pin? : String → Width → Option R
   clobber? : String → Option R
+  /-- The constraint letter of the vector registers, and whether a register is one. -/
+  vecClass : String
+  isVec : R → Bool
   regName : R → String
   /-- A template that the statement scanner would read differently from the assembler, or a
   statement whose mnemonic the model does not have, with the reason. -/
@@ -104,23 +112,32 @@ structure AsmIsaModel (I R : Type) where
   renderReg : R → String
   renderInstr : I → String
 
-/-- The location of each operand (AIR order: outputs, then inputs), on an architecture whose
-general register names are `gpr?`; `widths` are the operands' widths (`pin?`). -/
-def asmIsaLocsOf {R : Type} (gpr? : String → Width → Option R) (outputs inputs : Array AsmOperand)
-    (widths : Array Width) : Except AsmIsaError (Array (Loc R)) := do
-  let pin (k : Nat) (name : String) : Except AsmIsaError (Loc R) :=
-    match gpr? name (widths[k]?.getD .w64) with
-    | some r => pure (.reg r)
-    | none => throw (.uncovered s!"the pinned register '{name}' is not a general register for a \
-        {(widths[k]?.getD .w64).bits}-bit operand")
+/-- The location of each operand (AIR order: outputs, then inputs). `widths?` are the operands'
+widths (`AsmIsaModel.pin?`); without them, a pin is a register of any width it can have. -/
+def asmIsaLocsOf {I R : Type} (m : AsmIsaModel I R) (outputs inputs : Array AsmOperand)
+    (widths? : Option (Array Width)) : Except AsmIsaError (Array (Loc R)) := do
+  let reg (k : Nat) : AsmRegBody → Except AsmIsaError (Loc R)
+    | .general => pure (.vreg k)
+    | .vec letter =>
+      if letter == m.vecClass then pure (.vec k)
+      else throw (.uncovered s!"the register class '{letter}' is not the target's vector class \
+        '{m.vecClass}'")
+    | .pin name =>
+      match widths?.map fun widths => widths[k]?.getD .w64 with
+      | some w => match m.pin? name w with
+        | some r => pure (.reg r)
+        | none => throw (.uncovered s!"the pinned register '{name}' is not a register for a \
+            {w.bits}-bit operand")
+      | none => match m.pin? name .w32 <|> m.pin? name .w128 with
+        | some r => pure (.reg r)
+        | none => throw (.uncovered s!"the pinned register '{name}' is not a register of the model")
   let mut locs : Array (Loc R) := #[]
   for (o, k) in outputs.zipIdx do
     let some po := parseAsmOutput o.constraint
       | throw (.uncovered s!"output constraint '{o.constraint}'")
-    let loc ← if po.memory then pure (Loc.mem k) else
-      match po.pin with
-      | some name => pin k name
-      | none => pure (.vreg k)
+    let loc ← match po.reg with
+      | some body => reg k body
+      | none => pure (Loc.mem k)
     locs := locs.push loc
   for (i, j) in inputs.zipIdx do
     let k := outputs.size + j
@@ -132,11 +149,26 @@ def asmIsaLocsOf {R : Type} (gpr? : String → Width → Option R) (outputs inpu
       | none =>
         if i.constraint == "m" then pure (Loc.mem k) else
         match asmRegBody? i.constraint with
-        | some (some name) => pin k name
-        | some none => pure (.vreg k)
+        | some body => reg k body
         | none => throw (.uncovered s!"input constraint '{i.constraint}'")
     locs := locs.push loc
   return locs
+
+/-- An operand in a vector register has 128 bits, and no other operand has: no instruction of the
+models reads or writes a vector register at another width. -/
+def asmIsaFileWidths {I R : Type} (m : AsmIsaModel I R) (operands : Array AsmOperand)
+    (locs : Array (Loc R)) (widths : Array Width) : Except AsmIsaError Unit := do
+  for ((l, w), k) in (locs.zip widths).zipIdx do
+    let vector := match l with
+      | .vec _ => true
+      | .reg r => m.isVec r
+      | .vreg _ | .mem _ => false
+    let name := (operands[k]?.map (·.name)).getD s!"{k}"
+    if vector && w != .w128 then
+      throw (.uncovered s!"operand '{name}' is {w.bits} bits wide in a vector register (only \
+        128-bit vector operands are modelled)")
+    if !vector && w == .w128 then
+      throw (.uncovered s!"operand '{name}' is 128 bits wide outside a vector register")
 
 /-- A decimal or `0x` integer, with an optional sign. -/
 def asmIsaInt? (s : String) : Option Int :=
@@ -161,10 +193,12 @@ def asmIsaRenderWidth : Width → String
   | .w16 => ".w16"
   | .w32 => ".w32"
   | .w64 => ".w64"
+  | .w128 => ".w128"
 
 def asmIsaRenderLoc {R : Type} (renderReg : R → String) : Loc R → String
   | .reg r => s!"(.reg {renderReg r})"
   | .vreg k => s!"(.vreg {k})"
+  | .vec k => s!"(.vec {k})"
   | .mem k => s!"(.mem {k})"
 
 end Air2Lean

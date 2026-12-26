@@ -40,6 +40,7 @@ theorem mem1_access {bs : Array Byte} {kind : BlockKind} {o n a : Nat} (hn : o +
     (hlo : kind.mappedLo ≤ o := by first | simp [BlockKind.mappedLo] | omega) :
     (mem1 bs kind).access (p0.add o) n a = pure (0, blk bs kind, o) := by
   have hle : ((o : Int) + n) ≤ (bs.size : Int) := by omega
+  replace hlo := Nat.le_trans (kind.accessLo_le 0) hlo
   simp [Mem.access, mem1, p0, Ptr.add, blk, hle, ha, hlo]
 
 nonvacuity_witness mem1_access := ⟨#[], .heap, 0, 0, 1, Nat.le_refl 0, by decide, Nat.le_refl 0, trivial⟩

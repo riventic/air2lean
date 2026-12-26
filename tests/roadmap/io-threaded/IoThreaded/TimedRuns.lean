@@ -48,7 +48,7 @@ def mainWait [Os.HasEnv] (to : Io_Timeout) : ConcM Tgt (Except ErrName Unit × B
   | .ok a =>
     let r ← Io_Event_waitTimeout (box 4) io to
     let s ← Io_Event_isSet (box 4)
-    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    ConcM.join a
     pure (r, s)
 
 /-- The bytes that the event's writes have. -/
@@ -92,7 +92,7 @@ theorem late_set_run : letI := ticking
   rw [(@waitRun ticking _ _).2]; decide +kernel
 
 /-- **`error.Timeout` does not say that the event is not set.** -/
-theorem timeout_not_unset : ¬ ∀ (e : Os.HasEnv) l b w,
+theorem timeout_not_unset : ¬ ∀ (e : Os.HasEnv) (l : List Nat) b w,
     outcome (@run e _ (@mainWait e (after 1000000)) l boxMem dispatch) = some ((.error "Timeout", b), w) →
       b = false := fun h =>
   Bool.noConfusion (h ticking _ true _ late_set_run)

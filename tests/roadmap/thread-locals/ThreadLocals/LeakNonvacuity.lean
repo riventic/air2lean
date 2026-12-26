@@ -65,7 +65,7 @@ liveness_witness prepareSlot_spec := by
   obtain ⟨hh, hp⟩ := initRes_holds_plain .fresh Leak.startGlobals (by simp [Leak.startGlobals])
   have hs := Mem.init_fseq .fresh Leak.startGlobals Leak.start_fit
   have hh' : Holds (ThreadLocals.mem0 .fresh) _ rnil :=
-    Holds.congrMem (m := Mem.ofGlobals .fresh Leak.startGlobals) rfl rfl hh
+    hh.setTls (t := 0) rfl _
   have hc : (ThreadLocals.mem0 .fresh).FConc := by
     change (Mem.ofGlobals .fresh Leak.startGlobals).FConc
     exact hs.fconc

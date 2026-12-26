@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # Allocator milestone 2: std.heap.ArenaAllocator (Zig 0.16.0, lock-free) translated from its AIR with
 # its child allocators (FixedBufferAllocator, page_allocator) down to posix.mmap/munmap/mremap
-# (`--allocator-model translated`, docs/alloc-arena.md). Checks: the retained translations are the
+# (docs/alloc-arena.md). Checks: the retained translations are the
 # fresh ones (the stock arena on both targets, the patched one of upstream/arena-fix.patch on
 # x86_64-linux); they elaborate; the one-thread results equal the native ones (AllocArena/Eval.lean;
 # the stock arena's O-E run is illegal where native code has undefined behaviour); obstructions
 # O-A and O-E are kernel-checked (ArenaObstruction.lean); `free`, `resize` and `remap` are proved
 # against FAllocSpec for each module (ArenaSpec*.lean, by fsym over the invariant of AllocArena/Core.lean);
-# an alloc that reserves nothing, a retaining reset that keeps no node, wrong invariants and wrong steps of the
-# patched arena's alloc are rejected (mutant.sh);
-# the admissions fail closed (test_cli.py). The production-style client (M01), a request-scoped session
+# the admissions fail closed (test_cli.py). The negative checks are steps of their own (check-mutants.sh): an alloc
+# that reserves nothing, a retaining reset that keeps no node, wrong invariants and wrong steps of the patched arena's
+# alloc are rejected. The production-style client (M01), a request-scoped session
 # (session.zig, the library modules Session.*), is proved for every allocator with a reset, and over the
 # patched arena over a fixed buffer from the program's start; its runs equal the native ones.
 # Every Lean file is a module of the fixture's library AllocArena (tests/roadmap/lakefile.toml),
@@ -41,7 +41,7 @@ EOF
 python3 -B scripts/fixture-exports.py check alloc-arena
 translate() {  # translate VERSION DIR MODULE OUT: OUT is AllocArena.MODULE from air/VERSION/DIR
   "$translator" "$here/air/$1/$2" -o "$4" \
-    --namespace "AllocArena.$3" --prefix "arena." --allocator-model translated
+    --namespace "AllocArena.$3" --prefix "arena."
 }
 # The stock arena (both targets) and the patched one (upstream/arena-fix.patch, x86_64-linux).
 for pair in "arena-linux ArenaLinux" "arena-macos ArenaMacos" "arena-fixed-linux ArenaFixedLinux"; do
@@ -109,7 +109,7 @@ for name in answer_spec serve_spec twoRequests_spec arenaScope fixedScope arena_
     Eval.stale_illegal Eval.cross_free_stops Eval.close_ends Eval.unclosed_leaks; do
   theorems+=(--declaration "Session.$name")
 done
-# Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).
+# Each spec is split into modules that build in parallel (ArenaSpec/Entries.lean's module doc).
 specs=()
 for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
   specs+=("$spec")
@@ -137,7 +137,6 @@ done
 tree=$repo_root/.lake/check-tree/alloc-arena-0.17.1
 python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 (cd "$tree" && python3 -B scripts/fixtures.py build AllocArena && audit)
-bash "$here/mutant.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   cp "$here/arena.zig" "$here/native.zig" "$work/"
@@ -163,4 +162,4 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   "$work/native-session" 2> "$work/native-session.txt"
   diff "$here/expected-session.txt" "$work/native-session.txt"
 fi
-echo "alloc-arena: ok"
+echo "alloc-arena: ok (not run here: its mutants, bash $here/check-mutants.sh)"

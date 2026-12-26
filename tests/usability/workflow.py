@@ -182,10 +182,10 @@ class Workflow(unittest.TestCase):
         relative = os.path.relpath(self.patch, self.caller)
         self.run_script(args=[self.source.name, '-o', self.output.name, '--namespace', 'Names',
                               '--zig-air', relative, '--prefix', 'custom.', '--filter', 'custom.,std.extra.',
-                              '--float-semantics', 'compiler-rt', '--allocator-model', 'std'])
+                              '--float-semantics', 'compiler-rt', '--assume-no-lb'])
         translator = [event[1] for event in self.events() if event[0] == 'air2lean'][0]
-        self.assertEqual(translator[-8:], ['--namespace', 'Names', '--prefix', 'custom.', '--float-semantics', 'compiler-rt',
-                                           '--allocator-model', 'std'])
+        self.assertEqual(translator[-7:], ['--namespace', 'Names', '--prefix', 'custom.', '--float-semantics', 'compiler-rt',
+                                           '--assume-no-lb'])
         export = [event for event in self.events() if event[0] == 'zig' and event[1] != ['version']][0]
         self.assertEqual(export[4], 'custom.,std.extra.')
 

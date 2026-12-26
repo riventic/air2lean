@@ -85,11 +85,11 @@ def typed_pointer_to_slice(types):
 
 
 ONE_SLICE = 'a cast between a slice (a pointer and a length) and a type that is not a slice'
-COPY = ('air', 'opaque_ptrs.copy.json', ())
+COPY = ('air', 'opaque_ptrs.copy.json')
 # A C handle type that std declares: `*c.pthread_t`'s opaque pointee, without a name in Zig.
-PTHREAD = ('air-c-macos', 'c_handles.address.json', ())
+PTHREAD = ('air-c-macos', 'c_handles.address.json')
 PTHREAD_NO_SIZE = "opaque type 'c.pthread_t__opaque_"
-# name: (the committed export: directory, file, translator arguments; the change; the diagnostic)
+# name: (the committed export: directory, file; the change; the diagnostic)
 CASES = {
     'an export that does not mark the opaque type (kind other)':
         (COPY, unmarked, "type 'opaque_ptrs.Handle' is outside the subset (otherwise unsupported)"),
@@ -108,15 +108,9 @@ CASES = {
     'an export that does not mark the pointee of `c.pthread_t` (kind other)':
         (PTHREAD, unmarked, "type 'c.pthread_t__opaque_"),
     'a cast of a slice to an opaque pointer':
-        (('air', 'opaque_ptrs.erase.json', ()), typed_pointer_to_slice, ONE_SLICE),
-    'a cast of a slice to an opaque pointer (std allocator model)':
-        (('air', 'opaque_ptrs.erase.json', ('--allocator-model', 'std')),
-         typed_pointer_to_slice, ONE_SLICE),
+        (('air', 'opaque_ptrs.erase.json'), typed_pointer_to_slice, ONE_SLICE),
     'a cast of an opaque pointer to a slice':
-        (('air-recover', 'opaque_ptrs.recover.json', ()), typed_pointer_to_slice, ONE_SLICE),
-    'a cast of an opaque pointer to a slice (std allocator model)':
-        (('air-recover', 'opaque_ptrs.recover.json', ('--allocator-model', 'std')),
-         typed_pointer_to_slice, ONE_SLICE),
+        (('air-recover', 'opaque_ptrs.recover.json'), typed_pointer_to_slice, ONE_SLICE),
 }
 
 
@@ -124,7 +118,7 @@ def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
     for version in VERSIONS:
-        for name, ((directory, file, args), change, message) in CASES.items():
+        for name, ((directory, file), change, message) in CASES.items():
             doc = json.loads((HERE / directory / version / file).read_text())
             change(doc['types'])
             with tempfile.TemporaryDirectory(prefix='air2lean-opaque-pointers-') as temp:
@@ -134,7 +128,7 @@ def main():
                 out = Path(temp) / 'Gen.lean'
                 result = subprocess.run(
                     [sys.argv[1], str(air), '-o', str(out), '--namespace', 'Rejected',
-                     '--profile', 'abi64-le-v1', *args], capture_output=True, text=True, check=False)
+                     '--profile', 'abi64-le-v1'], capture_output=True, text=True, check=False)
                 log = result.stdout + result.stderr
                 if result.returncode == 0 or out.exists():
                     raise SystemExit(f'{version}: {name}: accepted')

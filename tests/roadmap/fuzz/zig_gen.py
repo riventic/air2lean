@@ -2611,8 +2611,7 @@ class Renderer:
     def translate_args(self, module):
         """The `scripts/translate.sh` options of the program."""
         filters = self.std_filters()
-        return (["--filter", ",".join([f"{module}.", *filters]), "--closure", f"{module}.*"] if filters else []) \
-            + (["--allocator-model", "translated"] if self.heap else [])
+        return ["--filter", ",".join([f"{module}.", *filters]), "--closure", f"{module}.*"] if filters else []
 
     def driver_run(self):
         """`driver`'s `report(kind)`, which prints a panic, and `run()`, which runs the inputs from `next`."""
@@ -6304,7 +6303,8 @@ def lean_checks(gen_text, namespace, expected):
     start = start_memory(gen_text)
     if (memory or conc) and not start:
         raise ValueError("translated file has no start memory (mem0)")
-    threads = re.search(r"^def dispatch (?:\[Zig\.Os\.HasEnv\] )?: Tgt", gen_text, re.M)
+    threads = re.search(r"^def dispatch (?:\[Zig\.Os\.HasEnv\] )?: Tgt(?! → Zig\.ConcM Tgt Unit :=\n  fun t => nomatch t$)",
+                        gen_text, re.M)
     lines = ["", f"namespace {namespace}.FuzzCheck"]
     if environment:
         lines.append("private instance : Zig.Os.HasEnv := ⟨Zig.Os.Env.example⟩")
@@ -6318,8 +6318,8 @@ def lean_checks(gen_text, namespace, expected):
         lines.append("private def successful {α : Type} (r : Zig.Result α) : Option α := "
                      "Option.bind r Except.toOption")
     if conc:
-        if not ext:
-            raise ValueError("a concurrent entry is compared by outcome lines (ext and lang profiles only)")
+        if threads and not ext:
+            raise ValueError("an entry that spawns is compared by outcome lines (ext and lang profiles only)")
         lines += [f"private def sched (o : Nat → Nat) (m : Zig.ConcM {namespace}.Tgt (BitVec 32)) : "
                   "Zig.Result (BitVec 32) :=",
                   f"  (Zig.Sched.run ⟨.any, .available⟩ {f'{namespace}.dispatch' if threads else '(fun t => nomatch t)'}"
@@ -6336,6 +6336,9 @@ def lean_checks(gen_text, namespace, expected):
                       "  | [] => pure ()",
                       f'  | first :: others => do IO.println s!"FUZZ {k} {{first}}"; '
                       f'for other in others do IO.println s!"FUZZALT {k} {{other}}"']
+            continue
+        if conc and not ext:
+            lines += [f"#guard successful (sched (fun {o}) {call}) == some {value}#32" for o in ("_ => 0", "n => n * 7 + 3")]
             continue
         if conc:
             lines += [f'#eval IO.println s!"FUZZ {k} {{outcome (sched (fun _ => 0) {call})}}"',

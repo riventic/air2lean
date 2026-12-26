@@ -1,0 +1,52 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "exports": [
+  {
+   "name": "crc32Soft",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "crc32.crc32Soft",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "crc32cSoft",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "crc32.crc32cSoft",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "_mh_execute_header",
+   "linkage": "weak",
+   "visibility": "default",
+   "function": null
+  },
+  {
+   "name": "crc32Hard",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "crc32.crc32Hard",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "crc32cHard",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "root",
+    "name": "crc32.crc32cHard",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  }
+ ]
+}

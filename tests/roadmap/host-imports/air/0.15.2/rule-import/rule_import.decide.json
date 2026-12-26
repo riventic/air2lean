@@ -1,0 +1,381 @@
+{
+ "schema": 12,
+ "zig_version": "0.15.2",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "wasm32-freestanding-none",
+  "pointer_bits": 32,
+  "endian": "little",
+  "abi": "none",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "lime1",
+  "features": [
+   "bulk_memory_opt",
+   "call_indirect_overlong",
+   "extended_const",
+   "multivalue",
+   "mutable_globals",
+   "nontrapping_fptoint",
+   "sign_ext"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "rule_import.decide",
+ "module": "root",
+ "src": {
+  "file": "rule_import.zig",
+  "module": "rule_import",
+  "decl_line": 6
+ },
+ "params": [
+  0,
+  1,
+  2
+ ],
+ "noalias": [],
+ "ret": 1,
+ "export": {
+  "name": "decide",
+  "cc": "wasm_mvp"
+ },
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "arg",
+   "ty": 2,
+   "param": 2
+  },
+  {
+   "id": 3,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 2,
+   "column": 15
+  },
+  {
+   "id": 4,
+   "tag": "call",
+   "ty": 3,
+   "callee": {
+    "ty": 4,
+    "extern": "boxhub_log",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "ty": 5,
+     "val": "2"
+    },
+    {
+     "ty": 6,
+     "ptr": {
+      "global": 0,
+      "off": 0
+     }
+    },
+    {
+     "ty": 7,
+     "val": "6"
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 3,
+   "column": 30
+  },
+  {
+   "id": 6,
+   "tag": "call",
+   "ty": 1,
+   "callee": {
+    "ty": 8,
+    "extern": "boxhub_rule_decide",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "ty": 1,
+     "val": "0"
+    },
+    {
+     "inst": 0
+    },
+    {
+     "inst": 1
+    },
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "dbg_stmt",
+   "ty": 3,
+   "line": 3,
+   "column": 5
+  },
+  {
+   "id": 8,
+   "tag": "ret_safe",
+   "ty": 9,
+   "args": [
+    {
+     "inst": 6
+    }
+   ]
+  }
+ ],
+ "externs": [
+  {
+   "name": "boxhub_log",
+   "library": "env",
+   "cc": "wasm_mvp",
+   "params": [
+    5,
+    6,
+    7
+   ],
+   "ret": 3,
+   "varargs": false
+  },
+  {
+   "name": "boxhub_rule_decide",
+   "library": "env",
+   "cc": "wasm_mvp",
+   "params": [
+    1,
+    0,
+    1,
+    2
+   ],
+   "ret": 1,
+   "varargs": false
+  }
+ ],
+ "globals": [
+  {
+   "ty": 10,
+   "const": true,
+   "init": {
+    "ty": 10,
+    "elems": [
+     {
+      "ty": 11,
+      "val": "100"
+     },
+     {
+      "ty": 11,
+      "val": "101"
+     },
+     {
+      "ty": 11,
+      "val": "99"
+     },
+     {
+      "ty": 11,
+      "val": "105"
+     },
+     {
+      "ty": 11,
+      "val": "100"
+     },
+     {
+      "ty": 11,
+      "val": "101"
+     },
+     {
+      "ty": 11,
+      "val": "0"
+     }
+    ]
+   }
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": true,
+   "child": 5,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": false,
+   "child": 5,
+   "ptr_align": 4,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (u32, [*]const u8, usize) callconv(.c) void"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": true,
+   "child": 11,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "fn (i32, [*]const u32, i32, [*]u32) callconv(.c) i32"
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "array",
+   "len": 6,
+   "child": 11,
+   "sentinel": true,
+   "sentinel_value": {
+    "ty": 11,
+    "val": "0"
+   },
+   "abi_size": 7,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 5,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 6,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 7,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 3
+  },
+  {
+   "ty": 8,
+   "cc": "wasm_mvp",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 1,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 0,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 1,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 2,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 1
+  }
+ ]
+}

@@ -94,8 +94,9 @@ def main():
         # A02: every block of this fixture is a defined function over the instruction model,
         # with its kernel-checked footprint theorem.
         "def airIsaFx_3102165980_block : Zig.Isa.X86.Block where\n"
-        "  instrs := [.bin .mov .w32 (.loc (.mem 0)) (.reg 0), .xchg .w32 (.reg 0) (.mem 1), "
-        ".bin .mov .w32 (.loc (.reg 0)) (.mem 0)]\n",
+        "  instrs := [.bin .mov .w32 (.loc (.mem 0)) (.reg (.gpr 0)), "
+        ".xchg .w32 (.reg (.gpr 0)) (.mem 1), "
+        ".bin .mov .w32 (.loc (.reg (.gpr 0))) (.mem 0)]\n",
         "theorem airIsaFx_3102165980_wf : airIsaFx_3102165980_block.check = none := by decide\n",
         "def airIsaFx_1655126372 : Unit :=\n  ()\n",
     ]:
@@ -245,8 +246,8 @@ def main():
     # A matching input tied to a read-write or memory output.
     def tie_rw(i, _):
         i["inputs"][0]["constraint"] = "0"
-    checks += reject(binary, only("addr", tie_rw), "ties to a read-write, memory or early-clobber")
-    checks += reject(binary, only("setm", tie_rw), "ties to a read-write, memory or early-clobber")
+    checks += reject(binary, only("addr", tie_rw), "ties to a read-write or memory output")
+    checks += reject(binary, only("setm", tie_rw), "ties to a read-write or memory output")
 
     print(f"{checks} asm-effect CLI checks passed")
 

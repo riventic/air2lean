@@ -303,7 +303,7 @@
   },
   {
    "k": "enum",
-   "name": "os.linux.E__enum_5296",
+   "name": "os.linux.E__enum_5304",
    "module": "std",
    "tag": 7,
    "exhaustive": false,

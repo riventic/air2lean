@@ -32,7 +32,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-address-reuse.XXXXXX"
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check address-reuse
 "$translator" "$here/air/0.17.1" -o "$work/Release.lean" --namespace AddressReuse.Release \
-  --prefix release. --allocator-model translated
+  --prefix release.
 cmp "$work/Release.lean" "$here/AddressReuse/Release.lean"
 # Two threads that share the host's state through registry models (host.zig): the same.
 "$translator" "$here/air-host/0.17.1" -o "$work/Host.lean" --namespace AddressReuse.Host \

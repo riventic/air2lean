@@ -68,4 +68,25 @@ def stage2Accepts (source : String) (outputs inputs : List Op) : Bool :=
 -- `"pin-unchecked"`: the same block with `r` operands only is qualified.
 #guard stage2Accepts "xchgl %[x], %[y]" [("x", "+r", 32), ("y", "+r", 32)] []
 
+/-! ## Register files (`"register-file-unchecked"`)
+
+`movq` on `x` operands is an instruction of the vector file, not the general-register `mov`. -/
+
+/-- Rejected as outside the model, with `why` in the message. -/
+def uncovered (source : String) (outputs inputs : List Op) (why : String) : Bool :=
+  match asmIsaBlock "x86_64" source (asOperands outputs) (asOperands inputs)
+      (outputs.map (·.2.2)).toArray (inputs.map (·.2.2)).toArray #[] [] with
+  | .error (.uncovered m) => (m.splitOn why).length > 1
+  | _ => false
+
+#guard stage2Accepts "movq %[a], %[b]" [("b", "=r", 64)] [("a", "r", 64)]
+#guard uncovered "movq %[a], %[b]" [("b", "=x", 64)] [("a", "x", 64)] "64 bits wide in a vector"
+#guard uncovered "movl %[a], %[b]" [("b", "=r", 32)] [("a", "x", 32)] "32 bits wide in a vector"
+#guard uncovered "movq %[a], %[b]" [("b", "=x", 128)] [("a", "x", 128)] "operand in a vector register"
+#guard uncovered "mov %[a], %[b]" [("b", "=x", 128)] [("a", "x", 128)] "operand in a vector register"
+#guard uncovered "movq %[a], %[b]" [("b", "={xmm1}", 64)] [("a", "r", 64)] "'xmm1' is not a register"
+#guard uncovered "movq %%xmm0, %[b]" [("b", "=r", 64)] [] "operand in a vector register"
+#guard uncovered "mov %[a], %[b]" [("b", "=r", 128)] [("a", "r", 128)] "outside a vector register"
+#guard uncovered "movq %[a], %[b]" [("b", "=w", 128)] [("a", "w", 128)] "not the target's vector class"
+
 end AsmBackendsTest

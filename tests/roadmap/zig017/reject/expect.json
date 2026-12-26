@@ -2,7 +2,7 @@
  "badMode017": "unsupported profile.build_mode 'ReleaseSafer'",
  "bitCastOn015": "tag 'bit_cast' is not a Zig 0.15.2 AIR tag (introduced in 0.17.0)",
  "divCeilOn016": "tag 'div_ceil' is not a Zig 0.16.0 AIR tag (introduced in 0.17.0)",
- "divCeilOptimized": "optimized float mode is outside the subset (div_ceil_optimized)",
+ "divCeilOptimized": "tag 'div_ceil_optimized' is unsupported by the exporter: the export was made before the exporter wrote the operands",
  "i0": "type i0 does not exist in Zig 0.17.1",
  "intFromError": "an integer/error cast needs the compilation's error numbering, which the AIR export lacks",
  "noreturnEnum": "enum 'zig017.Never' tag type 1 is not an integer",

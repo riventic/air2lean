@@ -1,10 +1,10 @@
-# Translated allocators (`--allocator-model translated`, P1)
+# Translated allocators
 
 `page.zig` and `fba.zig` use `std.heap.page_allocator` and `std.heap.FixedBufferAllocator`
 through `std.mem.Allocator`: `alloc`/`free`, `create`/`destroy`, `resize` and (for the fixed
 buffer) `reset`; `arena.zig` grows a block of a `std.heap.ArenaAllocator` over a fixed buffer
-(M02, below). In translated mode ([allocator-model.md](../../../docs/allocator-model.md))
-everything they reach is translated from its AIR: the `mem.Allocator` wrappers, the vtable
+(M02, below). Everything they reach is translated from its AIR
+([allocator-model.md](../../../docs/allocator-model.md)): the `mem.Allocator` wrappers, the vtable
 calls (indirect calls), `FixedBufferAllocator` and `PageAllocator`. Only `posix.mmap`,
 `munmap` and `mremap` are trusted calls of the page-mapping model `ZigLean/Os/Mmap.lean`
 (premise OSM-01).
@@ -20,13 +20,13 @@ calls (indirect calls), `FixedBufferAllocator` and `PageAllocator`. Only `posix.
 | `PageTok.lean` | the page allocator's token and invariant for a page size `P` (`ptok`, `pinv`), and the allocator state of `alloc`, the hint word with the knowledge of its target (`hown P`): one text for both targets |
 | `PageAlign.lean`, `PageRemapOld.lean` | x86_64-linux: the largest alignment the allocator grants, by Zig version (`maxAlign`: every alignment from 0.16.0 on, a page for 0.14.1 and 0.15.2), and the kernel-checked run of those two that returns a misaligned block (`remap_misaligned`, [draft report](../../../docs/upstream/page-remap-misaligned.md)) |
 | `PageSpec.lean`, `PageSpecMacos.lean` | `free`, `resize` and `remap` against `FAllocSpec`, total, on x86_64-linux and aarch64-macos |
-| `PageAlloc.lean`, `PageAllocMacos.lean` | `alloc` (`alloc_ct`, a `CTriple` by the invariant and `fsym`) and the whole vtable, `fallocSpec : FAllocSpec FLogic.partial`, for every alignment, on x86_64-linux and aarch64-macos; the creation triple from the null hint word (`fallocSpec.creation`) and its admission in the start memory (`fallocSpec.creation_admission`: in `PageCreation.lean` for x86_64-linux, in `PageAllocMacos.lean` for aarch64-macos); open: total correctness of `alloc` ([alloc-page.md](../../../docs/alloc-page.md)) |
+| `PageAlloc.lean`, `PageAllocMacos.lean` | `alloc` (`alloc_total`, a `CTriple` with a deadline of five stops, by the invariant and `fsym`) and the whole vtable, `cvt_total : CAllocSpec (cvt.deadline 5)` for a caller among other threads and `fallocSpec : FAllocSpec FLogic.total` for a sequential one, for every alignment, on x86_64-linux and aarch64-macos; the creation triple from the null hint word (`fallocSpec.creation`) and its admission in the start memory (`fallocSpec.creation_admission`: in `PageCreation.lean` for x86_64-linux, in `PageAllocMacos.lean` for aarch64-macos) ([alloc-page.md](../../../docs/alloc-page.md)) |
 | `PageEdge.lean` | x86_64-linux, from Zig 0.16.0 on: the kernel-checked run of `alloc` for an alignment above a page whose mapping ends at the end of the address space (`PageAlloc.alloc_edge`) |
-| `PageThread.lean`, `PageThreadMacos.lean` | x86_64-linux and aarch64-macos (`PageThreadMacos`, with its creation triple `cAllocSpec.creation`; the Linux one is in `PageCreation.lean`): `alloc` (its in-thread reading, `CTriple.toSoloThread`), `free`, `resize` and `remap` as thread triples (`FTTriple`), `fallocSpec`'s statements, and `cAllocSpec`: the page allocator as an environment of an open `std.mem.Allocator` (`CAllocSpec`) |
+| `PageThread.lean`, `PageThreadMacos.lean` | x86_64-linux and aarch64-macos (`PageThreadMacos`, with its creation triple `cAllocSpec.creation`; the Linux one is in `PageCreation.lean`): `alloc` (its in-thread reading, `CTriple.deadline_soloThread`), `free`, `resize` and `remap` as total thread triples (`FTTotalTriple`), `fallocSpec`'s statements, and `cAllocSpec_total`: the page allocator as an environment of an open `std.mem.Allocator` (`CAllocSpec` of the entries with a deadline; `cAllocSpec` without it) |
 | `ListsPage.lean` | the memory-safety tutorial's refuted clients: the page allocator as the environment of `Proofs/Lists/Open.lean`'s allocator parameter (`page_spec`), the precondition of the tutorial client's properties (`Proofs/Lists/Client.lean`: `NoIllegal`, `NoLeak`) held in the program's start memory (`start`), and kernel-evaluated runs from it in which a double free and a read after free throw `.illegal` and a missing free leaves a node no resource of the precondition owns (`controls`), also when the freed page's address is reused (`reuse_happens`); the right client is the library's `buildThenFree` of one item |
 | `PageObstruction.lean` | kernel-checked counterexamples behind the retired heap-only `AllocSpec` obstruction: the same live heap with or without a dead block's address gives different `alloc` outcomes; mixed-size and ambiguous-hint regressions ([alloc-page.md](../../../docs/alloc-page.md)) |
 | `air/{0.14.1,0.15.2}/page-<os>/` | the page clients of the two older versions. `check.sh` checks, over both, the x86_64-linux proofs of `PageSpec`, `PageAlloc`, `PageThread`, `PageCreation` and `ListsPage` and the aarch64-macos proofs of `PageSpecMacos` ([alloc-page.md](../../../docs/alloc-page.md#zig-0141-and-0152)) |
-| `test_cli.py` | std mode rejects the same AIR. The CLI checks flag spelling, the `mmap` protection representation by Zig version and rejection of a translated `posix.mmap`, a missing `OutOfMemory`, a weak pointer compare-exchange, a null or misaligned integer pointer and a non-`usize` `@returnAddress`. |
+| `test_cli.py` | `--allocator-model` is an unknown option. The CLI checks the `mmap` protection representation by Zig version and rejection of a translated `posix.mmap`, a missing `OutOfMemory`, a weak pointer compare-exchange, a null or misaligned integer pointer and a non-`usize` `@returnAddress`. |
 
 The Lean files are the library `AllocTranslated` of the proof-fixture package
 (`tests/roadmap/lakefile.toml`); `check.sh` builds it, and the modules it imports, with Lake

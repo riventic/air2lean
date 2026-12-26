@@ -1,7 +1,7 @@
 //! Ordinary programs with a global `std.Io.Threaded`: its start value holds an allocator (a pointer
 //! and a vtable) and `undefined` parts, and `io()` puts its address, a pointer to a global with
-//! errors, into another global. They translate and elaborate with `--io-model translated
-//! --allocator-model translated`.
+//! errors, into another global. They translate and elaborate with
+//! `--io-model translated`.
 const std = @import("std");
 const Io = std.Io;
 

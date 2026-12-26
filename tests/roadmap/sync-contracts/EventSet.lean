@@ -71,7 +71,7 @@ def futexSetR (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
           if i18 then (do
             let i20 ← pure p0
             let i21 ← pure (i20)
-            let _i22 ← Zig.threadFutexWakeC i21 (4294967295 : BitVec 32)
+            let _i22 ← Zig.callC (Zig.futexWakeAt i21 (4294967295 : BitVec 32))
             pure .br12)
           else (do
             pure .br12))
@@ -89,8 +89,7 @@ def setX (p : Zig.Ptr) : Zig.ConcM Tgt Unit := do
   let r ← (Zig.atomicRmwC Zig.RmwOp.xchg false Zig.AtomicOrder.release 4 p (2 : BitVec 32) :
     Zig.CM Tgt Unit (BitVec 32)).run ()
   if r.1 == (1 : BitVec 32) then do
-    let _ ← (Zig.threadFutexWakeC p (4294967295 : BitVec 32) : Zig.CM Tgt Unit Unit).run ()
-    pure ()
+    Zig.futexWakeAt p (4294967295 : BitVec 32)
   else pure ()
 
 /-- A set that writes `is_set` twice. -/

@@ -37,7 +37,7 @@ def zero : Nat → Nat := fun _ => 0
 /-- Only `main` is in the futex queue. -/
 def Queue (m : Mem) : Prop := m.waiters.map (·.1) = #[0]
 
-theorem spin_noRet : ∀ (n i : Nat) (m : Mem), Queue m → NoRet zero 1 Queue i (spin n m)
+theorem spin_noRet : ∀ (n i : Nat) (m : Mem), Queue m → NoRet (fun _ => True) zero 1 Queue i (spin n m)
   | 0, _, _, _ => .out
   | n + 1, _, _, h => .sync h rfl (spin_noRet n _ _ h)
 
