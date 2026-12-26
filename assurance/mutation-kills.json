@@ -6452,28 +6452,42 @@
         "kind": "check",
         "target": "tests/roadmap/fair-gate/check.sh"
       },
-      "block_sha256": "a4f948cdcdc4dfcb3be6a04ea73f802a387c2e5844fcc419eda2ac5a19d1e2c9"
+      "block_sha256": "ce365db05ce0c3e7b928a89e464e372a6b1fe23ec4d28a32824809dcb206e9e8"
     },
     "tests/roadmap/fair-gate/mutations.py#cas-succeeds": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fair-gate/check.sh"
       },
-      "block_sha256": "a4f948cdcdc4dfcb3be6a04ea73f802a387c2e5844fcc419eda2ac5a19d1e2c9"
+      "block_sha256": "ce365db05ce0c3e7b928a89e464e372a6b1fe23ec4d28a32824809dcb206e9e8"
     },
     "tests/roadmap/fair-gate/mutations.py#lock-returns": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fair-gate/check.sh"
       },
-      "block_sha256": "a4f948cdcdc4dfcb3be6a04ea73f802a387c2e5844fcc419eda2ac5a19d1e2c9"
+      "block_sha256": "ce365db05ce0c3e7b928a89e464e372a6b1fe23ec4d28a32824809dcb206e9e8"
+    },
+    "tests/roadmap/fair-gate/mutations.py#unlock-restored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-gate/check.sh"
+      },
+      "block_sha256": "ce365db05ce0c3e7b928a89e464e372a6b1fe23ec4d28a32824809dcb206e9e8"
     },
     "tests/roadmap/fair-gate/mutations.py#waiter-woken": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/fair-gate/check.sh"
       },
-      "block_sha256": "a4f948cdcdc4dfcb3be6a04ea73f802a387c2e5844fcc419eda2ac5a19d1e2c9"
+      "block_sha256": "ce365db05ce0c3e7b928a89e464e372a6b1fe23ec4d28a32824809dcb206e9e8"
+    },
+    "tests/roadmap/fair-gate/mutations.py#wake-restored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/fair-gate/check.sh"
+      },
+      "block_sha256": "ce365db05ce0c3e7b928a89e464e372a6b1fe23ec4d28a32824809dcb206e9e8"
     },
     "tests/roadmap/fair-progress/mutations.py#authority-key-restored": {
       "killed_by": {
