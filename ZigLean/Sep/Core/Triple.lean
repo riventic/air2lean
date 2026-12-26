@@ -41,8 +41,8 @@ memory in which a refutation applies a triple (`AllocArena.ArenaObstruction.not_
 
 theorem _root_.Zig.Mem.liveDisjoint_iff (m : Mem) : m.LiveDisjoint ↔
     ∀ i (hi : i < m.blocks.size) j (hj : j < m.blocks.size), i ≠ j → m.blocks[j].live = true →
-      m.blocks[i].clearOf (m.blocks[j].addr + m.blocks[j].kind.mappedLo)
-        (m.blocks[j].bytes.size - m.blocks[j].kind.mappedLo) = true := by
+      m.blocks[i].clearOf (m.blocks[j].addr + m.blocks[j].kind.liveLo)
+        (m.blocks[j].bytes.size - m.blocks[j].kind.liveLo) = true := by
   constructor
   · intro h i hi j hj hne hl
     exact h i j _ _ hne (Array.getElem?_eq_getElem hi) (Array.getElem?_eq_getElem hj) hl
@@ -230,6 +230,13 @@ theorem Holds.block {m : Mem} {r rF : Res} (hh : Holds m r rF) {b : BlockId} {x 
       x < blk.bytes.size ∧ blk.kind.mappedLo ≤ x ∧ fc.cell.addr = blk.addr ∧
       fc.cell.kind.norm = blk.kind.norm :=
   Mem.block_of_cell (hh.cellN h)
+
+/-- An owned byte of `blk` is at or above `BlockKind.mappedLo` (`Holds.block`). -/
+theorem Holds.owned_lo {m : Mem} {r rF : Res} (hh : Holds m r rF) {b : BlockId} {x : Nat} {blk : Block}
+    (hb : m.blocks[b]? = some blk) (h : r.heap (b, x) ≠ none) : blk.kind.mappedLo ≤ x := by
+  obtain ⟨fc, hfc⟩ := Option.ne_none_iff_exists'.mp h
+  obtain ⟨blk', hb', -, -, hlo, -, -⟩ := hh.block hfc
+  rw [hb] at hb'; cases hb'; exact hlo
 
 /-- **A share reads a live byte** (`SMatch.share_cell`): a positive fraction of `fc` at `l` gives
 the memory's cell there, as an exclusive cell does (`Holds.cellN`). -/
@@ -1287,6 +1294,8 @@ theorem Holds.apart {m : Mem} {r rF : Res} (hh : Holds m r rF) (hs : m.FSeq)
   obtain ⟨blk₁', hb₁', -, hy₁', hlo', -, -⟩ := hh.block hy'
   rw [hb] at hb₁; cases hb₁
   rw [hb'] at hb₁'; cases hb₁'
+  have hle := blk.kind.liveLo_le
+  have hle' := blk'.kind.liveLo_le
   have := clearOf_iff.mp (hs.2.2.1 b b' blk blk' hbb hb hb' hl')
   rw [ha, ha']
   rcases this with h | h | h | h | h

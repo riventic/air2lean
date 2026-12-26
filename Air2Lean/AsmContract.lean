@@ -14,6 +14,7 @@ lowers (`docs/generated-code.md` §Inline asm, `ZigLean/Asm.lean`, premise ASM-0
 | `+m` | an lvalue | as `+r`, through the memory operand |
 | input `r`, `{reg}` | an integer value | opaque input |
 | input digit `k` | an integer value | opaque input tied to the write-only register output `k` |
+| `x` (x86_64), `w` (aarch64) for `r`; `{xmm0}`, `{v0}` | a 128-bit vector of integers, only in a block of the instruction model (A02) | the register's 128 bits, lane 0 lowest |
 
 Clobbers name registers and flags (`cc`, `rax`, `eax`, …): none is Lean-visible state, but a
 clobbered register may not also be a pinned (`{reg}`) operand. A `"memory"` clobber is rejected
@@ -21,6 +22,30 @@ unless the whole block is an `asmPureRegistry` entry.
 -/
 
 namespace Air2Lean
+
+/-- The body of a register constraint. The class is part of the operand's meaning: the same
+mnemonic on a general and on a vector register is two instructions. -/
+inductive AsmRegBody where
+  /-- `r`: a general register. -/
+  | general
+  /-- `x`, `w`: the vector class of x86_64 or aarch64 (`AsmIsaModel.vecClass` says which letter the
+  target has). -/
+  | vec (letter : String)
+  /-- `{reg}`. -/
+  | pin (name : String)
+  deriving BEq, Repr
+
+def AsmRegBody.pin? : AsmRegBody → Option String
+  | .pin name => some name
+  | _ => none
+
+/-- The register constraint body `body`. -/
+def asmRegBody? (body : String) : Option AsmRegBody :=
+  if body == "r" then some .general
+  else if body == "x" || body == "w" then some (.vec body)
+  else if body.startsWith "{" && body.endsWith "}" && body.length > 2 then
+    some (.pin ((body.drop 1).dropEnd 1).toString)
+  else none
 
 /-- One parsed output constraint. -/
 structure AsmOutput where
@@ -30,35 +55,47 @@ structure AsmOutput where
   earlyClobber : Bool
   /-- `m`: a memory operand (the pointee itself), not a register. -/
   memory : Bool
-  /-- The pinned register name of `{reg}`. -/
-  pin : Option String
+  /-- The register's class or name; none for a memory operand. -/
+  reg : Option AsmRegBody
   deriving BEq, Repr
 
-/-- Is `body` a register constraint body: the class `r` or a named register `{reg}`? Returns the
-pin. -/
-def asmRegBody? (body : String) : Option (Option String) :=
-  if body == "r" then some none
-  else if body.startsWith "{" && body.endsWith "}" && body.length > 2 then
-    some (some ((body.drop 1).dropEnd 1).toString)
-  else none
+/-- The pinned register name of `{reg}`. -/
+def AsmOutput.pin (o : AsmOutput) : Option String := o.reg.bind (·.pin?)
 
-/-- Parse an output constraint: `=r`, `=&r`, `={reg}`, `=&{reg}`, `+r`, `+{reg}`, `=m`, `+m`.
-Anything else (`=&m`, `+&r`, `rm`, an immediate class, several alternatives) is `none`. -/
+/-- Parse an output constraint: `=r`, `=&r`, `={reg}`, `=&{reg}`, `+r`, `+{reg}`, `=m`, `+m`, and
+`x` or `w` for `r`. Anything else (`=&m`, `+&r`, `rm`, an immediate class, several alternatives) is
+`none`. -/
 def parseAsmOutput (c : String) : Option AsmOutput :=
   if c.startsWith "=&" then
-    (asmRegBody? (c.drop 2).toString).map fun pin =>
-      { readWrite := false, earlyClobber := true, memory := false, pin }
+    (asmRegBody? (c.drop 2).toString).map fun reg =>
+      { readWrite := false, earlyClobber := true, memory := false, reg := some reg }
   else if c.startsWith "=" || c.startsWith "+" then
     let rw := c.startsWith "+"
     let body := (c.drop 1).toString
-    if body == "m" then some { readWrite := rw, earlyClobber := false, memory := true, pin := none }
-    else (asmRegBody? body).map fun pin =>
-      { readWrite := rw, earlyClobber := false, memory := false, pin }
+    if body == "m" then some { readWrite := rw, earlyClobber := false, memory := true, reg := none }
+    else (asmRegBody? body).map fun reg =>
+      { readWrite := rw, earlyClobber := false, memory := false, reg := some reg }
   else none
 
 /-- Is this output read-write (`+r`, `+{reg}`, `+m`)? -/
 def AsmOperand.isReadWrite (o : AsmOperand) : Bool :=
   ((parseAsmOutput o.constraint).map (·.readWrite)).getD false
+
+/-- The lanes (count, bits) of a type whose values fill a 128-bit vector register: a vector of 8-, 16-,
+32- or 64-bit integers. Lane 0 is in the lowest bits. -/
+def asmVecLanes? (types : Array Ty) (t : TyId) : Option (Nat × Nat) :=
+  match types[t]? with
+  | some (.vector n child) => match types[child]? with
+    | some (.int _ w) => if [8, 16, 32, 64].contains w && n * w == 128 then some (n, w) else none
+    | _ => none
+  | _ => none
+
+/-- The bits of an operand's type, as the block's function has them; 0 for a type that no register
+holds. -/
+def asmTyBits (types : Array Ty) (t : TyId) : Nat :=
+  match types[t]? with
+  | some (.int _ b) => b
+  | _ => if (asmVecLanes? types t).isSome then 128 else 0
 
 /-- Does the output need the Lean effect wrapper beyond plain register outputs (a read of the old
 value, or a memory operand)? -/

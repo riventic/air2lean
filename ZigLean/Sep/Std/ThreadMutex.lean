@@ -166,6 +166,20 @@ structure UnitFrame (Tgt : Type) where
 
 attribute [instance] UnitFrame.inh
 
+/-- A function that only calls another one is that function, so a contract over the called function's
+code serves the caller too: `ret` is the caller's exit, `fin` the generated match on it. -/
+theorem wrapV_eq {σ E α : Type} [Inhabited σ] (x : ConcM Tgt α) (ret : α → E)
+    (fin : E → ConcM Tgt α) (h : ∀ v, fin (ret v) = pure v) :
+    (do let e ← StateT.run' ((do let v ← callC x; pure (ret v)) : CM Tgt σ E) default; fin e) =
+      x := by
+  simp only [callC, StateT.run'_eq, StateT.run_bind, StateT.run_lift, StateT.run_pure, bind_assoc,
+    pure_bind, map_pure, map_bind, h, bind_pure]
+
+/-- `wrapV_eq` for a function that returns nothing. -/
+theorem UnitFrame.wrapOf_eq (F : UnitFrame Tgt) (inner : Ptr → ConcM Tgt Unit) (p : Ptr) :
+    ThreadMutexCode.wrapOf (σ := F.σ) inner F.ret F.fin p = inner p :=
+  wrapV_eq (inner p) (fun _ => F.ret) F.fin fun _ => F.fin_ret
+
 /-- `Thread.Mutex`'s (`FutexImpl`) code in a program's generated code (module doc). -/
 structure ThreadMutexCode (Tgt : Type) where
   /-- `Thread.Mutex` with the word `w`: the word is the whole value. -/
@@ -234,20 +248,22 @@ variable {Tgt : Type} (C : ThreadMutexCode Tgt) {γ : Type} {L : FLock γ} {K : 
   {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
 
 /-- `tryLock` by thread `t` at `out` (`g`), at an entry place of the primitive: `true` and `t`
-holds the mutex, or `false` and `t` is at `spin`. -/
-theorem tryLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = c) {p : Ptr}
+holds the mutex, or `false` and `t` is at `f`: `spin` (it goes on in `lock`), or `out` (it gives
+up). -/
+theorem tryLock_wp {f : LPh} (hf : f = .spin ∨ f = .out) (hP : L.Fits K P U ok)
+    (hcost : P.cost = none) (hc : L.c = c) {p : Ptr}
     (hp : p = L.ptr) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g)) (G : ThreadId → γ)
     (m : Mem) (d : Nat) (hi : P.inv (upd G t g) m) :
     P.WP t (C.tryLock p) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
       ((r = true ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') ∨
-       (r = false ∧ P.inv (upd G' t (L.set g .spin rnil)) m'))) G m d := by
+       (r = false ∧ P.inv (upd G' t (L.set g f rnil)) m'))) G m d := by
   subst hp
   obtain h | h := C.tryLock_eq <;> rw [h]
   · rw [tryOrOf]
-    fsym [wp_orLock hP hc, L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
+    fsym [wp_orLock hf hP hc, L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
   · rw [tryCasOf]
-    fsym [wp_casWeakLock hP (by rw [hc]; decide), L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
+    fsym [wp_casWeakLock hf hP (by rw [hc]; decide), L.ph_set, L.set_set, hP.ok_set, C.tfin_ret]
 
 /-- The loop invariant of `lockSlow`: thread `t` is at `spin`. -/
 def lockInv (P : Proto Tgt γ) (L : FLock γ) (t : ThreadId) (g : γ) (D : Nat) (_ : C.σs)
@@ -325,7 +341,7 @@ theorem futexLock_wp (hP : L.Fits K P U ok) (hcost : P.cost = none) (hc : L.c = 
       m'.current = t ∧ ∃ rL, P.inv (upd G' t (L.set g .holds rL)) m') G m d := by
   subst hp
   rw [C.futexLock_eq, futexLockOf]
-  fsym [C.tryLock_wp hP hcost hc rfl t g hg hok hen,
+  fsym [C.tryLock_wp (.inl rfl) hP hcost hc rfl t g hg hok hen,
     C.lockSlow_wp hP hcost hc rfl t g hok hpre, C.F.fin_ret]
 
 /-- `lock` by thread `t` at `out` (`g`), at an entry place of the primitive, whose part admits the

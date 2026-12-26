@@ -23,17 +23,8 @@ fn report(result: anytype) void {
     }
 }
 
-const functions = .{
-    .{ "sync.mutexCounter", sync.mutexCounter },
-    .{ "sync.handoff", sync.handoff },
-    .{ "sync.semaphoreCounter", sync.semaphoreCounter },
-    .{ "sync.rwLockRead", sync.rwLockRead },
-    .{ "sync.rwLockSnapshotPair", sync.rwLockSnapshotPair },
-    .{ "iogroup.groupCounter", iogroup.groupCounter },
-    .{ "iogroup.groupConcurrent", iogroup.groupConcurrent },
-    .{ "io_probe.cancelProbe", io_probe.cancelProbe },
-    .{ "io_probe.handoffProbe", io_probe.handoffProbe },
-};
+/// The modules, by the example (or probe) name that prefixes their functions.
+const modules = .{ .{ "sync", sync }, .{ "iogroup", iogroup }, .{ "io_probe", io_probe } };
 
 pub fn main(init: std.process.Init.Minimal) !void {
     if (init.args.vector.len != 3) return error.Usage;
@@ -47,8 +38,12 @@ pub fn main(init: std.process.Init.Minimal) !void {
         std.Io.Threaded.global_single_threaded.io()
     else
         return error.Usage;
-    inline for (functions) |entry| {
-        if (std.mem.eql(u8, name, entry[0])) return report(entry[1](io));
+    // Every public function of a module takes only the `Io`: a new one is run without an entry here.
+    inline for (modules) |module| {
+        inline for (@typeInfo(module[1]).@"struct".decls) |decl| {
+            if (std.mem.eql(u8, name, module[0] ++ "." ++ decl.name))
+                return report(@field(module[1], decl.name)(io));
+        }
     }
     return error.Usage;
 }

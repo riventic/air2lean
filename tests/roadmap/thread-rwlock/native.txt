@@ -1,0 +1,4 @@
+rwLockRead gives one of { 2, 12, 22 }, 2000 times: yes
+rwLockSnapshotPair gives one of { 0, 11, 22 }, 2000 times: yes
+rwLockTryRead gives one of { 2, 12, 22, 32 }, 2000 times: yes
+semaphoreCounter gives one of { 4 }, 2000 times: yes

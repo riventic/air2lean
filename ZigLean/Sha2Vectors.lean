@@ -40,13 +40,6 @@ theorem iv512_roots : (List.zipWith (isRootBits 2) primes iv512.toList).all id =
 /-- The bytes of an ASCII text. -/
 def ascii (s : String) : List (BitVec 8) := s.toList.map fun c => BitVec.ofNat 8 c.toNat
 
-/-- §5.1: the bit `1`, zeros and the length in bits, to whole blocks of `16 * (w / 8)` bytes. -/
-def pad (w : Nat) (msg : List (BitVec 8)) : List (BitVec 8) :=
-  let B := 16 * (w / 8)
-  let z := (2 * B - 1 - 2 * (w / 8) - msg.length % B) % B
-  msg ++ 0x80 :: List.replicate z 0 ++
-    (List.range (2 * (w / 8))).reverse.map fun i => BitVec.ofNat 8 (8 * msg.length / 256 ^ i)
-
 /-- The rounds with the constants `ks`, on a schedule of the next sixteen words only. -/
 def run (P : Params w) : List (BitVec w) → List (BitVec w) → Vector (BitVec w) 8 → Vector (BitVec w) 8
   | [], _, v => v
@@ -76,11 +69,6 @@ theorem compress_eq_run (P : Params w) (H : Vector (BitVec w) 8) (M : Nat → Bi
   congr 2
   exact List.map_congr_left fun j hj => by rw [Nat.zero_add, schedule_lt (List.mem_range.mp hj)]
 
-/-- The hash value after the first `n` blocks of `msg`. -/
-def blocks (P : Params w) (msg : List (BitVec 8)) : Nat → Vector (BitVec w) 8 → Vector (BitVec w) 8
-  | 0, H => H
-  | n + 1, H => blocks P (msg.drop (16 * (w / 8))) n (compress P H (blockWord w msg))
-
 theorem sha256_abc : blocks sha256 (pad 32 (ascii
       "abc")) 1 iv256 = #v[
       0xba7816bf, 0x8f01cfea, 0x414140de, 0x5dae2223, 0xb00361a3, 0x96177a9c, 0xb410ff61, 0xf20015ad] := by
@@ -106,5 +94,42 @@ theorem sha512_two_blocks : blocks sha512 (pad 64 (ascii
       0x501d289e4900f7e4, 0x331b99dec4b5433a, 0xc7d329eeb6dd2654, 0x5e96e55b874be909] := by
   simp only [blocks, compress_eq_run]
   decide +kernel
+
+theorem sha256_empty : blocks sha256 (pad 32 []) 1 iv256 = #v[
+      0xe3b0c442, 0x98fc1c14, 0x9afbf4c8, 0x996fb924, 0x27ae41e4, 0x649b934c, 0xa495991b, 0x7852b855] := by
+  simp only [blocks, compress_eq_run]
+  decide +kernel
+
+/-- A digest as the standard prints it: `n` bytes, the most significant first. -/
+def hexBytes (n x : Nat) : List (BitVec 8) := (List.range n).reverse.map fun i => BitVec.ofNat 8 (x / 256 ^ i)
+
+theorem digest_of_blocks {P : Params w} {H v : Vector (BitVec w) 8} {msg : List (BitVec 8)} {n N : Nat}
+    (hb : blocks P (pad w msg) n H = v) (hn : (pad w msg).length / blockBytes w = n) :
+    digest P H N msg = (v.toList.flatMap wordBytes).take N := by
+  rw [digest, hashValue, hn, hb]
+
+/-- The published digests, for no block of the message before the last one or two: the empty message, `abc`, and the
+examples whose length does not fit after the message. -/
+theorem digest256_empty : digest sha256 iv256 32 [] =
+    hexBytes 32 0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 := by
+  rw [digest_of_blocks sha256_empty (by decide +kernel)]; decide +kernel
+
+theorem digest256_abc : digest sha256 iv256 32 (ascii "abc") =
+    hexBytes 32 0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad := by
+  rw [digest_of_blocks sha256_abc (by decide +kernel)]; decide +kernel
+
+theorem digest256_two_blocks : digest sha256 iv256 32 (ascii
+      "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") =
+    hexBytes 32 0x248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1 := by
+  rw [digest_of_blocks sha256_two_blocks (by decide +kernel)]; decide +kernel
+
+theorem digest512_abc : digest sha512 iv512 64 (ascii "abc") =
+    hexBytes 64 0xddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f := by
+  rw [digest_of_blocks sha512_abc (by decide +kernel)]; decide +kernel
+
+theorem digest512_two_blocks : digest sha512 iv512 64 (ascii
+      "abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu") =
+    hexBytes 64 0x8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909 := by
+  rw [digest_of_blocks sha512_two_blocks (by decide +kernel)]; decide +kernel
 
 end Zig.Sha2

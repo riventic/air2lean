@@ -465,13 +465,13 @@ theorem hasRmwAfter_last {l : ALoc} : l.hasRmwAfter (l.msgs.size - 1) = false :=
   unfold ALoc.hasRmwAfter
   rw [Array.getElem?_eq_none (by omega)]
 
-theorem access_of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) (p : Ptr) (n a : Nat) :
-    m'.access p n a = m.access p n a := by
-  unfold Mem.access; rw [h]
+theorem access_of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) (hc : m'.current = m.current)
+    (p : Ptr) (n a : Nat) : m'.access p n a = m.access p n a := by
+  unfold Mem.access; rw [h, hc]
 
-theorem accessW_of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) (p : Ptr) (n a : Nat) :
-    m'.accessW p n a = m.accessW p n a := by
-  unfold Mem.accessW; rw [access_of_blocks h]
+theorem accessW_of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) (hc : m'.current = m.current)
+    (p : Ptr) (n a : Nat) : m'.accessW p n a = m.accessW p n a := by
+  unfold Mem.accessW; rw [access_of_blocks h hc]
 
 /-- The shared CAS preparation returns in every memory. -/
 theorem casReadPrep_run_ne_none (n align : Nat) (p : Ptr) :
@@ -651,7 +651,7 @@ theorem FTTotalTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableE
         unfold casPtrFinish at h5
         simp only [↓reduceIte] at h5
         rcases MemM.bind_err h5 with he | ⟨_, m₆, hc, h6⟩
-        · rw [casMarkWrite_run (by rw [accessW_of_blocks (by rw [hm₀]; try rfl)]; exact haccW8)
+        · rw [casMarkWrite_run (by rw [accessW_of_blocks (by rw [hm₀]; try rfl) (by rw [hm₀]; try rfl)]; exact haccW8)
             (hnr₀ li m₀ hl)] at he
           simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at he
         rcases MemM.bind_err h6 with he | ⟨_, m₇, hw, h7⟩
@@ -695,7 +695,7 @@ theorem FTTotalTriple.cmpxchgPtr {α : Type} [Enc α] [LawfulEnc α] [DecidableE
       have hblk₀ : m₀.blocks = m.blocks := by rw [hm₀]; try rfl
       have hax₀ : m.Aux m₀ := by rw [hm₀]; exact ⟨rfl, rfl, rfl, rfl⟩
       obtain ⟨_, m₆, hc', h6⟩ := MemM.bind_ok h5
-      rw [casMarkWrite_run (by rw [accessW_of_blocks hblk₀]; exact haccW8) (hnr₀ li m₀ hl)] at hc'
+      rw [casMarkWrite_run (by rw [accessW_of_blocks hblk₀ (by rw [hm₀]; try rfl)]; exact haccW8) (hnr₀ li m₀ hl)] at hc'
       simp only [pure, ExceptT.pure, ExceptT.mk, ExceptT.run, StateT.pure, Option.some.injEq,
         Except.ok.injEq, Prod.mk.injEq] at hc'
       obtain ⟨-, rfl⟩ := hc'

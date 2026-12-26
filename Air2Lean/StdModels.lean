@@ -53,6 +53,12 @@ inductive OsFn where
   /-- libc `__error() *c_int` (OSK-02, macOS, `Zig.Os.Darwin.__error`): the thread's `errno`
   cell, which `c.errno` reads after a failing libc call. -/
   | cErrno
+  /-- libc `__errno_location() *c_int` (OSK-02, Linux, `Zig.Os.Linux.__errno_location`): the same
+  cell. -/
+  | cErrnoLinux
+  /-- libc `sched_getaffinity(pid: c_int, size: usize, set: *cpu_set_t) c_int` (OST-03, Linux,
+  `Zig.Os.Linux.sched_getaffinity`): the raw call's result as a `c_int`. -/
+  | cGetaffinity
   /-- `os.linux.clock_gettime(clk_id: clockid_t, tp: *timespec) usize` (OSK-01,
   `Zig.Os.Linux.clock_gettime`). -/
   | clockGettime
@@ -87,7 +93,7 @@ its caller is a concurrent function. -/
 def OsFn.sync : OsFn → Bool
   | .schedYield | .cSchedYield | .clockGettime | .cClockGettime | .futex4 | .futexWaitRaw
   | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake => true
-  | .mmap | .munmap | .mremap | .cErrno => false
+  | .mmap | .munmap | .mremap | .cErrno | .cErrnoLinux | .cGetaffinity => false
 
 /-- The OS primitive reads or changes state that other threads change, and no race check covers it:
 the address space (`docs/architecture-audit/2026-12-24-shared-state-scheduling-points.md`). A
@@ -95,7 +101,8 @@ concurrent function runs it after a stop (`Effects.shared`). -/
 def OsFn.shared : OsFn → Bool
   | .mmap | .munmap | .mremap => true
   | .schedYield | .cSchedYield | .clockGettime | .cClockGettime | .futex4 | .futexWaitRaw
-  | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake | .cErrno => false
+  | .ulockWait2 | .ulockWait | .futex3 | .futexWakeRaw | .ulockWake | .cErrno | .cErrnoLinux
+  | .cGetaffinity => false
 
 /-- The OS primitive's model holds at every byte order of a Linux target: the futex rows, whose
 WAIT takes the target's `Zig.Os.Linux.Abi` (`Dialect.linuxAbiArg?`) and whose WAKE reads no
@@ -107,7 +114,7 @@ def OsFn.byteOrdered : OsFn → Bool
 /-- The OS primitive's model takes the OS environment (`Zig.Os.Env`): a generated definition
 that reaches it takes `[Zig.Os.HasEnv]` (`envFunctions`, `docs/os-threads.md` §Environment). -/
 def OsFn.env : OsFn → Bool
-  | .clockGettime | .cClockGettime => true
+  | .clockGettime | .cClockGettime | .cGetaffinity => true
   | _ => false
 
 /-- What a recognized std name selects: an allocator, thread or OS model, or an explicit
@@ -357,6 +364,8 @@ def stdModels : Array StdModel := #[
   osModel "os.linux.sched_yield" "OSY-01" .schedYield #["Linux.sched_yield"] linuxZig none,
   osModel "extern:sched_yield" "OSY-01" .cSchedYield #["Darwin.sched_yield"] cZig none,
   osModel "extern:__error" "OSK-02" .cErrno #["Darwin.__error"] cZig none,
+  osModel "extern:__errno_location" "OSK-02" .cErrnoLinux #["Linux.__errno_location"] cZig none,
+  osModel "extern:sched_getaffinity" "OST-03" .cGetaffinity #["Linux.sched_getaffinity", "HasEnv.env"] cZig none,
   -- `time.Timer`/`Instant` (0.14.1, 0.15.2) are translated from std (`posix.clock_gettime`) down
   -- to these; they take the OS environment (`OsFn.env`).
   osModel "os.linux.clock_gettime" "OSK-01" .clockGettime #["Linux.clock_gettime", "HasEnv.env"] linuxZig none,

@@ -271,6 +271,8 @@ FIXTURES = [
      ["--namespace", "EventTimed", "--prefix", "event_timed."], "exact"),
     ("tests/roadmap/cond-timed/CondTimed/Gen.lean", "tests/roadmap/cond-timed/air/0.15.2",
      ["--namespace", "CondTimed", "--prefix", "cond_timed."], "exact"),
+    ("tests/roadmap/thread-rwlock/ThreadRwLock/Gen.lean", "tests/roadmap/thread-rwlock/air/0.15.2",
+     ["--namespace", "ThreadRwLock", "--prefix", "thread_rwlock."], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Callbacks.lean", "tests/roadmap/callbacks/air/0.17.1",
      ["--namespace", "Interfaces.Callbacks", "--prefix", "callbacks.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-callbacks-0.17.1.json"], "exact"),
@@ -287,6 +289,10 @@ FIXTURES = [
      ["--namespace", "StdSha2", "--prefix", "sha2.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/asm-a64/Limbs/Gen.lean", "tests/roadmap/asm-a64/air/linux/0.17.1",
      ["--namespace", "Limbs", "--prefix", "limbs.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/asm-crc32/Crc32/Gen.lean", "tests/roadmap/asm-crc32/air/linux/0.17.1",
+     ["--namespace", "Crc32", "--prefix", "crc32.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/asm-a64/Env/Gen.lean", "tests/roadmap/asm-a64/air/env/0.17.1",
+     ["--namespace", "Env", "--prefix", "env.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
      ["--namespace", "Futures", "--prefix", "futures."], "exact"),
     ("tests/roadmap/futures/FuturesEnv17/Gen.lean", "tests/roadmap/futures/air-env/0.17.1",
@@ -300,6 +306,8 @@ FIXTURES = [
      ["--namespace", "Search", "--prefix", "search."], "exact"),
     ("tests/roadmap/loop-tactics/offer/Offer/Gen.lean", "tests/roadmap/loop-tactics/offer/air",
      ["--namespace", "Offer", "--prefix", "offer."], "exact"),
+    ("tests/roadmap/loop-tactics/fill/Fill/Gen.lean", "tests/roadmap/loop-tactics/fill/air",
+     ["--namespace", "Fill", "--prefix", "fill."], "exact"),
     ("tests/roadmap/loop-tactics/keep/Keep/Gen.lean", "tests/roadmap/loop-tactics/keep/air",
      ["--namespace", "Keep", "--prefix", "keep."], "exact"),
     ("tests/roadmap/loop-tactics/sweep/Sweep/Gen.lean", "tests/roadmap/loop-tactics/sweep/air",
@@ -320,6 +328,7 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
                                       ("tests/roadmap/loop-tactics/search", "Search", "search."),
                                       ("tests/roadmap/loop-tactics/offer", "Offer", "offer."),
+                                      ("tests/roadmap/loop-tactics/fill", "Fill", "fill."),
                                       ("tests/roadmap/loop-tactics/keep", "Keep", "keep."),
                                       ("tests/roadmap/loop-tactics/sweep", "Sweep", "sweep."),
                                       ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
@@ -387,6 +396,11 @@ FIXTURES = [
          ["--allow-unqualified-build-mode", "--assume-platform-libm"]),
         ("0.15.2", "Macos", "aarch64-macos",
          ["--allow-unqualified-build-mode", "--assume-platform-libm"]))
+] + [
+    # tests/roadmap/fast-math/check.sh: the flagged dot product (premise MTH-09) at every version.
+    (f"tests/roadmap/fast-math/FastMath/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/fast-math/air/dot/{v}",
+     ["--namespace", f"FastMath.V{v.replace('.', '_')}", "--prefix", "regions.dot."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
     # tests/roadmap/alloc-fba/check.sh: the wasm32-wasi translations (32-bit pointer width).
     (f"tests/roadmap/alloc-fba/AllocFba/Wasm32/V{v.replace('.', '_')}/Gen.lean",
@@ -662,7 +676,7 @@ FIXTURES = [
         ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
         ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
     # (a program with generated invariants is a module of its own: scripts/invgen.py)
-    for path in [f"{ns}/Gen.lean" if src == "std_io15" else f"expected/{ns}.lean"]
+    for path in [f"{ns}/Gen.lean" if src in ("std_io15", "std_io16") else f"expected/{ns}.lean"]
 ] + [
     # The slot `fileClose` of `Io.Threaded` (translate.sh's `threaded` table).
     (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",
