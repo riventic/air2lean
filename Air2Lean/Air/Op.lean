@@ -1223,7 +1223,7 @@ def externSymbol? (callee : String) : Option String :=
 
 /-- The values of a function that can have undefined parts, which the translation carries as their
 bytes (`Zig.Bytes T`) instead of a value of the type (`Air2Lean/UndefFlow.lean`, which computes
-them for the whole program; `docs/generated-code.md` §`undefined` operands). -/
+them for the whole program; `docs/generated-code.md`, "Values with undefined parts"). -/
 structure RawValues where
   /-- The instructions whose value is `Zig.Bytes T`, blocks (their result) and parameters (`arg`)
   included. A `ret_load` among them copies the bytes at its pointer. -/

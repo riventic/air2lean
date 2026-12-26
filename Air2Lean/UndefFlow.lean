@@ -211,7 +211,7 @@ def Locals.join (a b : Locals) : Locals :=
   | none, x | x, none => x
   | some _, some ys => ys.foldl (init := a) fun acc (r, rs) => acc.set r (union (acc.get r) rs)
 
-/-- What the walk found: the values carried as bytes with their undefined bytes, those of the
+/-- What the walk found in one function: the values carried as bytes with their undefined bytes, those of the
 result, of the arguments, and the locals that receive such a value. -/
 structure Found where
   vals : Std.HashMap InstId Ranges := {}
@@ -225,8 +225,8 @@ structure State extends Found where
   /-- The state at each `br` to a block that is being walked. -/
   exits : Std.HashMap InstId Locals := {}
 
-/-- What the whole program determines: the functions that return bytes, the parameters that are
-bytes, and the values that are decoded because a use cannot take bytes. -/
+/-- What the whole program determines: the functions that return bytes and the parameters that are
+bytes, with their undefined bytes, and the locals of each function that receive such a value. -/
 structure Tables where
   rets : Std.HashMap String Ranges := {}
   params : Std.HashMap (String × Nat) Ranges := {}
@@ -234,8 +234,7 @@ structure Tables where
 
 abbrev M := ReaderT (Ctx × Tables × Std.HashSet InstId × (String → Nat → Bool)) (StateM State)
 
-/-- The undefined bytes of `v` if it is carried as bytes, and whether they make a copy of it one:
-those of an `undefined` constant and any that there are. -/
+/-- The undefined bytes of `v`: a value carried as bytes, or a constant with undefined parts. -/
 def known (v : Val) : M (Option Ranges) := do
   let (c, _) ← read
   match v with
@@ -245,7 +244,8 @@ def known (v : Val) : M (Option Ranges) := do
     let parts := do undefParts c.f.dialect c.f.types c.f.layouts (← c.index.valTy? v) v
     return some (norm ((parts.getD #[]).map fun p => (p.off, p.size)))
 
-/-- `known`, if a copy of `v` is carried as bytes because of it. -/
+/-- `known`, if a copy of `v` has to be carried as bytes: always for a constant, and for a value if
+some byte of it is undefined. -/
 def flowing (v : Val) : M (Option Ranges) := do
   match v, ← known v with
   | .inst _, some rs => return if rs.isEmpty then none else some rs
@@ -437,8 +437,8 @@ partial def apply (funcs : Array Func) (modelled : String → Bool := fun _ => f
   let callees := funcs.map fun f => dedup (f.callees refs)
   let ctxOf (f : Func) (j : Nat) (locals : Array InstId) : Ctx :=
     let f := { f with raw := { locals } }
-    let sizeOf (t : TyId) := ((modelLayout f.types f.layouts t f.dialect.errorSetBits).toOption.map (·.1)).getD 0
-    { f, index := f.operandTypes, places := places f insts[j]! sizeOf f.dialect.errorSetBits,
+    let c : Ctx := {
+      f, index := f.operandTypes, places := {}
       byteLocals := byteLocals f, escaping := escapingAllocs f, mem := mem.contains f.name,
       retOk := !fixed.contains f.name && translated f.name
       targets := f.callTargets? refs translated
@@ -446,6 +446,7 @@ partial def apply (funcs : Array Func) (modelled : String → Bool := fun _ => f
         | .func n .. => #[n]
         | _ => ((f.calleeValFnTy? callee).map fun tn =>
             (refs.filter (·.1 == tn)).map (·.2)).getD #[] }
+    { c with places := places f insts[j]! c.sizeOf c.errBits }
   -- `decoded`: the values of each function that a use cannot take as bytes; `noParams`: the
   -- parameters among them. Both only grow, and the tables are built anew from them.
   let mut decoded : Array (Std.HashSet InstId) := funcs.map fun _ => {}
