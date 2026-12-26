@@ -171,7 +171,7 @@ def proto : Proto Tgt Gh where
   joins g := ∃ r B, g = .main .w1 r B ∨ g = .main .w2 r B
 
 instance : proto.ErrnoStable :=
-  .of_fowned fun _ _ _ _ _ hi ho => ⟨hi.own.imp fun _ => ho _ _, hi.kids, hi.main, hi.t0⟩
+  .of_fowned fun _ _ _ _ _ hi ho => ⟨hi.own.imp fun _ => ho _ _, hi.kids, hi.main, hi.t0, hi.fresh⟩
 
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun v _ m _ => v = .ok 90908 ∧ allConsumed m
