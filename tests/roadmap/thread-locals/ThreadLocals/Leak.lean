@@ -150,7 +150,7 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
       · simp [upd, h0, h1]
   rw [hsz] at ho' ⊢
   refine ⟨rfl, hcur, ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_, ?_, fun _ _ => by
-    simp [Mem.tlsOf, hth, Array.getElem?_push, hsz]⟩⟩
+    simp [Mem.tlsOf, hth, hsz, Array.getElem_push]⟩⟩
   · intro r h; rw [upd_self] at h; cases h
   · intro r h
     rw [upd_self] at h; cases h
@@ -361,8 +361,8 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
       obtain ⟨rfl, r, rfl⟩ := hg
       obtain ⟨rfl, htl, hj⟩ := kid_live hi hu hgu
       obtain ⟨rO, ho⟩ := hi.own
-      have h0 : m.tlsOf 1 = #[] := hi.fresh r hgu
-    have ho' := ho.current 1
+      have h0 : ({ m with current := 1 } : Mem).tlsOf 1 = #[] := hi.fresh r hgu
+      have ho' := ho.current 1
       have hp : KidA none (ownOf G m 1) := by
         have hK := hi.kids none r hgu
         simpa [ownOf, hj, hgu, Gh.res] using hK

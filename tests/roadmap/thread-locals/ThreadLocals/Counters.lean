@@ -508,7 +508,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
   | bumpTwice out =>
     obtain ⟨r, A, rfl⟩ := hg
     obtain ⟨hut, rO, bo, ho, hob, ho0, hA, hp⟩ := kid_facts hi hu hgu
-    have hfr : m.tlsOf u = #[] := Inv.fresh hi u _ _ _ hgu
+    have hfr : ({ m with current := u } : Mem).tlsOf u = #[] := Inv.fresh hi u _ _ _ hgu
     unfold dispatch
     fsym [WP.liftMem_tlsEnter_fowned (P := proto) tlsInit_ok, bumpTwice_eq, tlsInit, tlsOwn_ids,
       Mem.setTls_current, Mem.setTls_threads_size, setTls_threads, Array.size_modify,
@@ -688,7 +688,8 @@ theorem inv_spawn_one {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId} {B :
     · simp [upd, hw]
   obtain ⟨-, hbb, -, hb0, -, hAb, -⟩ := id hB
   refine ⟨rfl, hc, main_tlsIn ht0, rO, ⟨⟨rO, by rw [e]; exact ho'⟩, fun u h c ac dn hu => ?_,
-    ⟨.mid, rC, B, upd_self _ _ _, hB, hCa, ?_⟩, ht0, fun u _ _ _ hu => fork_tlsOf hth rfl ?_⟩, by rw [e, hX]; exact ho'⟩
+    ⟨.mid, rC, B, upd_self _ _ _, hB, hCa, ?_⟩, ht0, fun u _ _ _ hu => fork_tlsOf hth rfl ?_⟩,
+    by rw [e, hX]; exact ho'⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu
@@ -708,7 +709,7 @@ theorem inv_spawn_one {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId} {B :
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · by_cases h2 : u = 2
-      · exact .inl (by rw [hsz, h2])
+      · exact .inl (by rw [hsz, h2]; exact Nat.le_refl 2)
       · rw [upd_ne _ _ h0, upd_ne _ _ h2] at hu; exact .inr (hi.fresh u _ _ _ hu)
 
 /-- `main`'s increment ends at the first join: its instance holds 8. -/

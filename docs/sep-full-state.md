@@ -1584,8 +1584,9 @@ an atom per component. Every property below is proved once, for every component:
 * `MemAuth.env` says of every component `k` (`EnvKey.Auth`): the fragments of a resource and its frame are
   either one `own v` alone, and the memory's value is `v`, or `seen` ones, each at the memory's value or
   before it. "Before" is the component's order `EnvKey.Le`: `≤` for the count of clock reads, equality for
-  the device and the host, which have no order, and "no instance yet, or equal" for a thread's instances. So an exclusive fragment composes with no other of its
-  component (`Holds.envOwn_excl_frag`), shared ones compose, and so do fragments of different components.
+  the device and the host, which have no order, and "no instance yet, or equal" for a thread's instances.
+  So an exclusive fragment composes with no other of its component (`Holds.envOwn_excl_frag`), shared ones
+  compose, and so do fragments of different components.
 * `MemAuth.Keep.env`: every step but a component's own primitive leaves the whole environment,
   `m'.env = m.env`: one equation, not one per component (`Mem.Aux` carries it; the `Keep`
   constructors take it, by `rfl` for a step that touches no component, `Mem.env_eq_iff` for
