@@ -1744,7 +1744,7 @@
    "title": "Conservative runtime-source premise fallback",
    "status": "open",
    "requester": "Task 04 premise attribution / coordinator",
-   "progress": "PR #419 restores conservative source estimates without premise reductions. Declaration-level precision remains separate from this repair, tracked by draft PR #418 and its future fresh-main precision split.",
+   "progress": "PR #419 restores conservative source estimates without premise reductions. Declaration-level precision remains separate from this repair, tracked by draft PR #418 and its future fresh-main precision split. At 9faa5034b8, 3639 of the 3890 theorems with ENV-03 had it only from the import fallback of ZigLean.Sep.Fsym.AutoAll, wasm theorems among them.",
    "request": "Please add an engine-ledger row (slug id, e.g. `premise-runtime-fallback`), open, citing the precision PR as the plan, and label the tutorial additions as conservative estimates, as you propose.",
    "workaround_sites": [
     "scripts/premises.py",
@@ -1797,7 +1797,7 @@
    "title": "Finish sync multi-waiter contracts and retire retained old Word exports",
    "status": "open",
    "requester": "Task06 / PR #397",
-   "progress": "PR397 implements permanent AMap/Word floor and Fresh transport, actual native primitive producers, WordRules callbacks and Event/Cond MStep consumers. The approved joint LockWord.Step.locs cut uses its actual unchanged/first-address replacement/first-address append equation, with native first-index/full-record and new-record lemmas; every direct producer and internal locIdx result migrates together. The native modules and actual Sync/Threadsync Handoff clients compile, and malformed overlapping/duplicate-record controls check. The source/artifact-bound a0fe64d8a audit established zero registered legacy or adapter dependencies for native producer/consumer and real Handoff client paths, retaining all roots including thirteen old exports. Takeover6277249661 removed six exports with no external callers: Protocol.U_frame/U_own/keepK_of and Word.keepK_fstep/keep_lockWordStep/keep_waiters. Fresh source/artifact-bound qualification at65138df91 retains all2364 declaration roots,1703 theorem records and89 fresh kernel replays; every native producer/consumer and real Handoff client remains legacy-free, and all retained theorem statements match the prior report. Exactly seven old roots remain visible: Word.BlkStep.eq_set, Word.Op.block/fpAt/lockLoc/rest/word and FLock.Inv.wordOp. The earlier thirteen-root count is historical. Generic actual read/fork validity-history lemmas and direct FStepIn.afterAlloc fields preserve their headers. Existing Event/Cond singleton contracts and remaining old Word contracts stay open debt; this is not whole-module strict-zero, completion or reclassification. The source-only epoch-ABA schedule fact that ruling6264821278 requires first is kernel-checked: `FCond.epoch_aba` (`ZigLean/Sep/Sync/CondEpoch.lean`) runs the model's actual epoch load, state RMW, weak CAS, epoch RMW and futex wake/wait ops of one round, not the mutex's unlock and lock between them (the waiter registers, the signaller posts and bumps the epoch, the waiter's futex wait returns and it consumes), proves the round's effect on (state, epoch) as `(1, 0), e -> (1, 0), e + 1`, iterates it `2^32 - 1` times, and a last signal leaves the state `(1, 1)` with the epoch back at the saved value, so the saved waiter's futex wait sleeps with its signal pending. The newest-choice op lemmas it uses (`Word.Ok.load_newest`, `rmw_newest`, `weakCas_newest`, `futexWait_newest`, `apart_run`, `Thread.futexWake_run_idle`) are general (`ZigLean/Sep/Sync/WordNewest.lean`). It is a fact about op runs, not a scheduler run, and does not refute the singleton theorem. Next: the general Cond admission/accounting contract with the `< 2^32` save-to-enqueue window, then the singleton instance. The semaphore is off the one-waiter workaround (PR #575, on #599's multi-waiter `CondImpl`): `SemImpl` has no `hone`; `FSem.Inv` tracks takers (waiters back from the condition that relock the mutex) and a snapshot at `pst`, so a sleep with permits has a `pst` holder or a taker that runs (`FSem.Fits.live`); `FSem.Fits` carries the window `win` as `FCond.Fits` does, and `ioSem` proves the contract for any number of waiters and posters. `ZigLean/Sep/Sync/Sem.lean` and `Proofs/Sync/IoSemaphore.lean` are no longer workaround sites. L8j (2026-11-04) split Conc/Word: the legacy-independent word vocabulary is ZigLean/Conc/Base/Word.lean, which Sync/Word now imports instead of Conc/Word, so no full-state module reaches the legacy layer through it. The old Word-contract family stays in the legacy ZigLean/Conc/Word.lean, statements unchanged: Word.Op with its legacy LocsKeep field and producers, the step records BlkStep/AtomsStep/Keep/KeepK with their lemmas, and the seven old roots Word.BlkStep.eq_set, Word.Op.block/fpAt/lockLoc/rest/word and FLock.Inv.wordOp, moved there from Sync/Word. It leaves with Conc/Lock (stage D-d). Stage D-d (branch claude/legacy-chain): ZigLean/Conc/Word.lean is deleted with Conc/Lock, so the old Word-contract family and its seven retained roots are gone; no retained old export is left.",
+   "progress": "PR397 implements permanent AMap/Word floor and Fresh transport, actual native primitive producers, WordRules callbacks and Event/Cond MStep consumers. The approved joint LockWord.Step.locs cut uses its actual unchanged/first-address replacement/first-address append equation, with native first-index/full-record and new-record lemmas; every direct producer and internal locIdx result migrates together. The native modules and actual Sync/Threadsync Handoff clients compile, and malformed overlapping/duplicate-record controls check. The source/artifact-bound a0fe64d8a audit established zero registered legacy or adapter dependencies for native producer/consumer and real Handoff client paths, retaining all roots including thirteen old exports. Takeover6277249661 removed six exports with no external callers: Protocol.U_frame/U_own/keepK_of and Word.keepK_fstep/keep_lockWordStep/keep_waiters. Fresh source/artifact-bound qualification at65138df91 retains all2364 declaration roots,1703 theorem records and89 fresh kernel replays; every native producer/consumer and real Handoff client remains legacy-free, and all retained theorem statements match the prior report. Exactly seven old roots remain visible: Word.BlkStep.eq_set, Word.Op.block/fpAt/lockLoc/rest/word and FLock.Inv.wordOp. The earlier thirteen-root count is historical. Generic actual read/fork validity-history lemmas and direct FStepIn.afterAlloc fields preserve their headers. Existing Event/Cond singleton contracts and remaining old Word contracts stay open debt; this is not whole-module strict-zero, completion or reclassification. The source-only epoch-ABA schedule fact that ruling6264821278 requires first is kernel-checked: `FCond.epoch_aba` (`ZigLean/Sep/Sync/CondEpoch.lean`) runs the model's actual epoch load, state RMW, weak CAS, epoch RMW and futex wake/wait ops of one round, not the mutex's unlock and lock between them (the waiter registers, the signaller posts and bumps the epoch, the waiter's futex wait returns and it consumes), proves the round's effect on (state, epoch) as `(1, 0), e -> (1, 0), e + 1`, iterates it `2^32 - 1` times, and a last signal leaves the state `(1, 1)` with the epoch back at the saved value, so the saved waiter's futex wait sleeps with its signal pending. The newest-choice op lemmas it uses (`Word.Ok.load_newest`, `rmw_newest`, `weakCas_newest`, `futexWait_newest`, `apart_run`, `Thread.futexWake_run_idle`) are general (`ZigLean/Sep/Sync/WordNewest.lean`). It is a fact about op runs, not a scheduler run, and does not refute the singleton theorem. Next: the general Cond admission/accounting contract with the `< 2^32` save-to-enqueue window, then the singleton instance. The semaphore is off the one-waiter workaround (PR #575, on #599's multi-waiter `CondImpl`): `SemImpl` has no `hone`; `FSem.Inv` tracks takers (waiters back from the condition that relock the mutex) and a snapshot at `pst`, so a sleep with permits has a `pst` holder or a taker that runs (`FSem.Fits.live`); `FSem.Fits` carries the window `win` as `FCond.Fits` does, and `ioSem` proves the contract for any number of waiters and posters. `ZigLean/Sep/Sync/Sem.lean` and `Proofs/Sync/IoSemaphore.lean` are no longer workaround sites. L8j (2026-11-04) split Conc/Word: the legacy-independent word vocabulary is ZigLean/Conc/Base/Word.lean, which Sync/Word now imports instead of Conc/Word, so no full-state module reaches the legacy layer through it. The old Word-contract family stays in the legacy ZigLean/Conc/Word.lean, statements unchanged: Word.Op with its legacy LocsKeep field and producers, the step records BlkStep/AtomsStep/Keep/KeepK with their lemmas, and the seven old roots Word.BlkStep.eq_set, Word.Op.block/fpAt/lockLoc/rest/word and FLock.Inv.wordOp, moved there from Sync/Word. It leaves with Conc/Lock (stage D-d). Stage D-d (branch claude/legacy-chain): ZigLean/Conc/Word.lean is deleted with Conc/Lock, so the old Word-contract family and its seven retained roots are gone; no retained old export is left. The comment in Event.lean that the frame does not keep `Mem.seen` is out of date: `Word.ownPos_fstep` keeps the floor of each thread.",
    "request": "Complete the existing full-state Event/Cond multi-waiter contracts using caller-local seen floors, selected-subset wakes and sufficient actual broadcast counts. Derive general Cond admission/accounting over all en/ld/reg phases and finite ghost-admitted support. PR397 ruling6264821278 selects fewer than 2^32 epoch increments during save-to-enqueue, discharged by existing client cost/admission resources, with unconditional safety and the exact singleton instance. First kernel-check the source-only epoch-ABA one-round/iteration schedule fact; it is not a checked singleton refutation. Do not require every translated implementation to prove the rejected sleeping-thread liveness assumption. Keep existing client results and derive singleton/owned-ledger instances. Native-ID capacity, reservation and physical-exit accounting are the separately approved D2 change. Before READY, qualify the coherent native producer/consumer boundary required by corrections6269584785 and6273571981: actual primitive-run RestStep, actor-normalized AMap, counter, validity, history, result, exact-index and raw-block facts; WordRules callbacks; both Event/Cond MStep families; every affected Handoff client. Preserve exported Event/Cond/Impl/Handoff statements and strength. No client premise, weaker result, adapter, renamed record, reclassification or module-specific proof walk; do not hide capacity in Fits.",
    "workaround_sites": [
     "ZigLean/Sep/Sync/LockWord.lean",
@@ -2319,7 +2319,7 @@
    "title": "No generic contract for the future slots of `std.Io` (`async`, `await`, `cancel`, `checkCancel`); futures rest on the STD-09 hand model",
    "status": "open",
    "requester": "C08 lane c08-futures (2026-12-17)",
-   "progress": "Open. Today `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` are the hand model STD-09 (`ZigLean/Conc/Future.lean`), proved through `futureProto`'s `Proto.WP` rules (`ZigLean/Conc/FutureLemmas.lean`). C08's remaining items R2 (a `Future.cancel` request reaches only `Io.checkCancel`), R3 (no proof rule for a consumer of a future other than `main`; the model accepts any thread that the spawn happened before) and R4 (no Io operations) stay rejected until this contract exists: extending the hand model was rejected (coordinator 2026-12-17, option B).",
+   "progress": "Open. Today `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` are the hand model STD-09 (`ZigLean/Conc/Future.lean`), proved through `futureProto`'s `Proto.WP` rules (`ZigLean/Conc/FutureLemmas.lean`). C08's remaining items R2 (a `Future.cancel` request reaches only `Io.checkCancel`), R3 (no proof rule for a consumer of a future other than `main`; the model accepts any thread that the spawn happened before) and R4 (no Io operations) stay rejected until this contract exists: extending the hand model was rejected (coordinator 2026-12-17, option B). The contract has to state a turn cost: `FutureS.proto` has `cost := none`.",
    "request": "A future contract in the form of the other concurrent contracts (`MutexImpl`, `CondImpl`: a `*Impl` structure of `Proto.WP` rules for every protocol that fits the future's resources), not `FnSpec`: `CTriple.Run` fails closed at a spawn or a join (`SyncOp.Solo`, `ZigLean/Sep/Core/Seq.lean`), so `async`/`await` have no `CTriple`. Clients of the futures fixture are then proved against the contract only; `Io.Threaded`'s translated `async`/`await`/`cancel`/`checkCancel` prove it once the translated thread model exists (STD-02, STD-08, B11 of docs/thread-io-translation.md).",
    "workaround_sites": [
     "ZigLean/Conc/Future.lean",
@@ -3193,6 +3193,284 @@
    "request": "A plan that splits the state's `if`, or a local, plans each case in the case's own context, and a `match` there may wait for a local of that case (`noteLocal`). At a return, `(← inferType x)` after `lctx.contains x &&` ran before the test (a nested action is lifted out of `&&`), so the walk of the arena's `loop66` ended with `unknown free variable`. Without that error the return would keep the attempt that defers the split (`deferMatch`) as its last one.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "invgen-switch-loop",
+   "title": "No generator family covers a loop of a labelled switch",
+   "status": "open",
+   "requester": "P09, claude/p09-switch-loops (2026-12-26)",
+   "progress": "Not started; design in the handoff.",
+   "request": "A loop whose selector is the local `dispatchValueN` needs an invariant indexed by the selector and the measure `B * data + rank`. The families read one counter or one walk. Wanted: the rank from the graph of the transitions that consume nothing (a cycle is refused), and the invariant from a reference function of the specification that keeps its value. A relation without such a function (`countdown`) may stay refused.",
+   "workaround_sites": [
+    "tests/roadmap/dispatch-templates/TokenizerProof.lean",
+    "tests/roadmap/dispatch/CountdownProof.lean"
+   ],
+   "deletion_plan": "Delete the hand-written `inv` of both files once the family generates them."
+  },
+  {
+   "id": "invgen-fold-by-crc",
+   "title": "No generator family has the value of a fold by a specification function over the bytes passed",
+   "status": "open",
+   "requester": "P09, claude/p09-switch-loops (2026-12-26)",
+   "progress": "Not started. May become one row with `invgen-fold-by-call`.",
+   "request": "The invariant is `state = bytes poly ones (bs.take i)`, `bytes` a function of the specification. In two loops the slice itself shrinks by 8 bytes per iteration, in two the state is a memory cell.",
+   "workaround_sites": [
+    "tests/roadmap/asm-crc32/Crc32/Proofs.lean"
+   ],
+   "deletion_plan": "Delete `hardInv` and `softInv` once the family generates them."
+  },
+  {
+   "id": "invgen-fold-by-call",
+   "title": "No generator family has a value that a call folds block by block",
+   "status": "open",
+   "requester": "P09, claude/p09-indexed-fill (2026-12-26)",
+   "progress": "Not started; the generator refuses the loop today because the state behind the pointer is two translated structures.",
+   "request": "The two `loop83.inv` of SHA-2 need `state = fold of round over the blocks passed`, where the step is a call.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
+   ],
+   "deletion_plan": "Delete the two `loop83.inv` once the family generates them."
+  },
+  {
+   "id": "invgen-store-from-end",
+   "title": "No generator family has an array written from its end, nor a stored value in a local that the loop changes",
+   "status": "open",
+   "requester": "P09, claude/p09-indexed-fill (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`loop72.inv` and `loop75.inv` of SHA-2; also `powers` in the fixture loop-tactics/indexed of that branch.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
+   ],
+   "deletion_plan": "Delete `loop72.inv` and `loop75.inv` once the family generates them."
+  },
+  {
+   "id": "invgen-heap-order",
+   "title": "No generator family states the order of a binary heap",
+   "status": "open",
+   "requester": "P09, claude/p09-switch-loops (2026-12-26)",
+   "progress": "Not started; only the reasons of the generator are known.",
+   "request": "The four loops of `des_queue_drain`, in 8 translations (32 of the hand-written loops), carry `Rising`, `Sinking`, `Filled` and `Draining`, which no numeric fact gives. They also use `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, and a struct cell.",
+   "workaround_sites": [
+    "tests/roadmap/wasm-correspondence/WasmCorrespondence/Queue.lean"
+   ],
+   "deletion_plan": "Delete the hand-written invariants of the four loops once the family generates them."
+  },
+  {
+   "id": "invgen-protocol-loop",
+   "title": "No generator family covers a loop over the shared state of a protocol",
+   "status": "open",
+   "requester": "P09, claude/p09-switch-loops (2026-12-26)",
+   "progress": "Not started.",
+   "request": "18 loops speak of a lock, a futex word or ghost tokens (`WP.loop`). The source of the invariant may have to be the statement of the protocol.",
+   "workaround_sites": [
+    "Proofs/Sync/Gate/IoCode.lean",
+    "Proofs/Threads/CounterCode.lean"
+   ],
+   "deletion_plan": "Delete the hand-written invariants once the family generates them."
+  },
+  {
+   "id": "invgen-credit-call-loop",
+   "title": "No generator family covers a loop that calls through an abstract interface with credits and room",
+   "status": "open",
+   "requester": "P09, claude/p09-switch-loops (2026-12-26)",
+   "progress": "Not started; the generator refuses the loop (\"a call\").",
+   "request": "`pushAll` calls any queue. Its invariant pays the steps left (`credits`, `spent`) and splits on the room.",
+   "workaround_sites": [
+    "tests/roadmap/queue-adt/QueueAdt/Bounds.lean"
+   ],
+   "deletion_plan": "Delete `allInv` once the family generates it."
+  },
+  {
+   "id": "invgen-device-trace",
+   "title": "No generator family covers a loop that polls a volatile register",
+   "status": "open",
+   "requester": "P09, claude/p09-switch-loops (2026-12-26)",
+   "progress": "Not started; the generator refuses the loop (\"a volatile load\").",
+   "request": "The invariant is about the trace of the device.",
+   "workaround_sites": [
+    "tests/roadmap/volatile-effects/DeviceEffects/Proofs.lean"
+   ],
+   "deletion_plan": "Delete the hand-written invariant once the family generates it."
+  },
+  {
+   "id": "invgen-sweep-slice-items",
+   "title": "The sweep over a slice refuses two shapes that a client may need",
+   "status": "open",
+   "requester": "P09, claude/p09-switch-loops (2026-12-26)",
+   "progress": "No client needs them today.",
+   "request": "An item that is handled in several ways (`Zig.ItemSpec` is about vector items only), and calls that leave nothing of an item, such as a `free` per item. The two refusals are in `define`, Air2Lean/InvGenSwept.lean; tests/roadmap/loop-tactics/items/items.zig has refused loops.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "invgen-plain-caller",
+   "title": "A loop invariant that holds `unmetered` has no plan in a state that holds `plain`",
+   "status": "open",
+   "requester": "P09, claude/p09-indexed-fill (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`plain` is `noStack` and `unmetered`; the planner does not split it.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "fsym-pointer-equation",
+   "title": "The arithmetic solver does not rewrite with an equation of two pointers",
+   "status": "open",
+   "requester": "P09, claude/p09-indexed-fill (2026-12-26)",
+   "progress": "Not started. Generated invariants can avoid it by pinning the locals as one structure.",
+   "request": "With `snd.v = snd'.v` and `snd'.v.off = 0` in the context, `(A + snd.v.off.toNat) % 4 = 0` is not proved (`round256_spec` on claude/p09-indexed-fill).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "v01-memory-dictionaries",
+   "title": "The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only",
+   "status": "open",
+   "requester": "V01, claude/v01-memdict (2026-12-26)",
+   "progress": "In progress in #1593: `Sem.encOf` is one definition over pointer width, byte order, alignment cap and padding rule; 14 round-trip theorems are open.",
+   "request": "`hasDicts` and `loadAs` in Air2Lean/Sem.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "v01-lane-pointers",
+   "title": "The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes",
+   "status": "open",
+   "requester": "V01, claude/v01-memdict (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "t03-nullable-slice-order",
+   "title": "The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets",
+   "status": "open",
+   "requester": "V01, claude/v01-memdict (2026-12-26)",
+   "progress": "Soundness finding. The fix is in #1593; the generated BigEndian/Names files and the check of the model against the native s390x run are open.",
+   "request": "`emitStorageEnc` (Air2Lean/Emit.lean) writes the length little-endian; a native s390x run of tests/roadmap/big-endian/names.zig shows big-endian.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "air-certificate-registries",
+   "title": "A translation with a model registry gets no certificate",
+   "status": "open",
+   "requester": "V02, claude/v02-census (2026-12-26)",
+   "progress": "Not started. It is the largest reason in the census: 3550 of the 15060 accepted functions without a certificate.",
+   "request": "Certificates in which a registry function is an explicit premise or a named external, as other calls outside the program are; then the refusal in Air2Lean/Main.lean goes.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-os-rows",
+   "title": "The interpreter has no arm for the OS rows",
+   "status": "open",
+   "requester": "V01, claude/v01-sync (2026-12-26)",
+   "progress": "Not started.",
+   "request": "A call that `FCtx.osCall` emits is outside `Sem`, so no function over a futex, clock or lock row of the OS has a certificate.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-io-future",
+   "title": "The interpreter has no arm for `Io.async` and `Io.Future`",
+   "status": "open",
+   "requester": "V01, claude/v01-sync (2026-12-26)",
+   "progress": "Not started.",
+   "request": "The task writes a result record, which `SpawnTargets` does not hold (`boundReason`, Air2Lean/Sem.lean).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-external-ops",
+   "title": "The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs",
+   "status": "open",
+   "requester": "V01, claude/v01-sync (2026-12-26)",
+   "progress": "Not started.",
+   "request": "Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "whole-program-groups",
+   "title": "Whole-program equality is not proved for a program with an `Io.Group`",
+   "status": "open",
+   "requester": "V01, claude/v01-sync (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`LeOnS` has rules for spawn and join only (`LeOnS.joinC`, Air2Lean/SemSched.lean).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-io-in-memory",
+   "title": "`std.Io` and `Io.Group` values have no bytes in the interpreter",
+   "status": "open",
+   "requester": "V01, claude/v01-sync (2026-12-26)",
+   "progress": "Not started.",
+   "request": "Loads and stores of them are stuck; `iogroup.groupCounter` and `groupConcurrent` have no certificate for this reason.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-modules-default-build",
+   "title": "`lake build Air2Lean` does not build every `Air2Lean.Sem*` module",
+   "status": "open",
+   "requester": "V01, claude/v01-sync (2026-12-26)",
+   "progress": "Not started.",
+   "request": "A green build hid a broken Air2Lean/SemSched.lean on a merge batch. The library target should cover them, or a check should name the modules it leaves out.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "futex-word-turns",
+   "title": "A futex wait at a word next to a lock has no turn budget",
+   "status": "open",
+   "requester": "C13, claude/c13-event-budget (2026-12-26)",
+   "progress": "Charged forms of the OS rules are on the branch; the contract part is a maintainer question (a new entry of the proof-framework list).",
+   "request": "A protocol that counts turns cannot use `IoFutexImpl.waitWord_wp` and `wakeWord_wp`, which ask for `P.cost = none`, and the contract does not say that a thread whose compare failed has seen the newest write. Recommended: an optional part, as `IoFutexImpl.LockTurns`. Counterexample without it: `event_not_returns`, tests/roadmap/fair-gate/FairGate/EventStale.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "event-turns",
+   "title": "`EventImpl` has no turn budget",
+   "status": "open",
+   "requester": "C13, claude/c13-event-budget (2026-12-26)",
+   "progress": "Needs `futex-word-turns` first; the optional part is a maintainer question.",
+   "request": "Every rule of `EventImpl` asks for `P.cost = none`, so no client of an event has a completion theorem.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "threaded-futex-turns",
+   "title": "`Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns`",
+   "status": "open",
+   "requester": "C13, claude/c13-event-budget (2026-12-26)",
+   "progress": "The OS rules below it have charged forms on the branch.",
+   "request": "The rule of std's wait code (`FutexWaitCode.part_wp`, ZigLean/Sep/Std/ThreadFutexPart.lean) has no charge and does not say that the `timespec` block holds no turns. macOS needs a premise that bounds `EINTR`.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "asm-stage2-block-registers",
+   "title": "The self-hosted backend's register choice is judged per instruction, not per block",
+   "status": "open",
+   "requester": "A02, claude/a02-x64-crypto (2026-12-26)",
+   "progress": "Not started. No allowlist entry has the shape today, so no translated program is affected.",
+   "request": "With `-fno-llvm` a free register operand can share the register of an operand pinned in another instruction: ` addq %[x], %[y]\\n incq %[p]` with `[p] \"+{rax}\"` gets `y` and `p` both in `rax`. `checkAsmIsaBackend` (Air2Lean/AsmBackends.lean) would accept the block. Fix: for `stage2_x86_64`, judge the operand kinds of the whole block. Same upstream bug as docs/upstream/x86_64-stage2-asm-shared-register.md.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "premise-index-committed-fixtures",
+   "title": "The compiled premises of the committed fixtures are not compared with the index",
+   "status": "open",
+   "requester": "E03, claude/e03-compiled-premises (2026-12-26)",
+   "progress": "Not started; no concrete missing premise is known.",
+   "request": "`premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600, open) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
   }
  ],
  "mechanisms": [
