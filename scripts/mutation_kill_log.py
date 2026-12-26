@@ -11,8 +11,8 @@ this script (shell, or a check after the Lean build that rejects the mutant):
 With AIR2LEAN_MUTATION_KILL_LOG set, each NAME becomes one `<MUTANT_FILE>#<NAME> killed check
 <CHECK>` line, the format scripts/mutate.sh writes for its own mutations; unset (an ordinary CI
 run), nothing is written. `scripts/mutation-map.py kills record --log LOG` then binds the kill to
-the mutant file's sha256 in assurance/mutation-kills.json, and `check` fails once the file changes.
-Call it only after the mutant was evaluated and rejected: a line is the run's evidence of the kill.
+the mutant in assurance/mutation-kills.json (its entry of a Python mutant table and the module around
+it, or its whole file), and `check` fails once that changes. Call it only after the mutant was evaluated and rejected: a line is the run's evidence of the kill.
 """
 import argparse
 import os

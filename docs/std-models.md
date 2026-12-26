@@ -67,10 +67,9 @@ complete x86_64-linux exports in `tests/golden/<version>/slices/air` and, becaus
 AIR differs per host OS, `tests/golden/<version>/threads/air-linux`). The Threads case modules
 have the public body. Slices' 0.15.2 case has its own `sentinelArr`
 (`tests/golden/0.15.2/slices/Gen.lean`), so `Proofs/Slices/SepCases.lean` proves the theorems
-of `Proofs/Slices/Sep.lean` over that case's module, with the same statements:
-`Proofs/Slices/Reverse.lean` states the `reverse` loop's invariant and proof once over the
-loop's code (`Slices.Reverse.loop`), the public translation and the case instantiate it, and
-`fsym` walks each translation's own code. The theorem inventory derives the case theorems.
+of `Proofs/Slices/Sep.lean` over that case's module, with the same statements: the `reverse`
+loop's invariant is generated for each translation (`Proofs/Slices/Inv.lean` and the case's under
+`Proofs/Slices/Inv/`), and `fsym` walks each translation's own code. The theorem inventory derives the case theorems.
 
 Floatconv is enrolled with its nine cases (0.17.1, 0.16.0 and 0.15.2 on Linux, macOS and
 aarch64-linux; the Linux exports are complete x86_64-linux exports in
@@ -237,7 +236,7 @@ every hash from the std sources that are present.
 | `mem.Allocator.allocSentinel`, `realloc` | `mem/Allocator.zig` | 0.16.0 |
 | `Thread.spawn`, `join` | `Thread.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | `Thread.detach` | `Thread.zig` | 0.16.0, 0.17.1; 0.14.1, 0.15.2 only where std uses pthreads |
-| OS rows `os.linux.sched_yield`, `clock_gettime`; libc `sched_yield`, `__error`, `clock_gettime` | `os/linux.zig`; `c.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
+| OS rows `os.linux.sched_yield`, `clock_gettime`; libc `sched_yield`, `__error`, `__errno_location`, `sched_getaffinity`, `clock_gettime` | `os/linux.zig`; `c.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | OS rows `os.linux.futex_4arg` (0.15.2 on), `os.linux.futex_wait` (0.14.1); libc `__ulock_wait2`, `__ulock_wait` | `os/linux.zig`; `c/darwin.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | `Io.futexWait`, `futexWaitUncancelable`, `futexWake`, `Io.Group.async`, `concurrent`, `await`, `cancel` | `Io.zig` | 0.16.0 |
 | `Thread.Futex.wait`, `wake` | `Thread/Futex.zig` | 0.14.1, 0.15.2 |
@@ -272,21 +271,25 @@ examples, `tests/roadmap/model-inclusion` runs the same functions natively with
 `std.heap.page_allocator`, `FixedBufferAllocator`, `ArenaAllocator` and `DebugAllocator`,
 and the `Io` examples with `Io.Threaded` (multi- and single-threaded), and requires each native
 result to be one of the model's outcomes over the allocation policies (or schedules; a native
-hang must be a model deadlock). The known divergences of the
-[models audit](architecture-audit/models.md) (D-ALLOC-ALIAS, D-ALLOC-REMAP, D-IO-INLINE,
-D-IO-CANCEL, and D-IO-CONCURRENT, which this gate found: `global_single_threaded` makes
-`Group.concurrent` return `error.ConcurrencyUnavailable`, outside the default `available`
-policy) are listed in its `expected.json` as expected failures with reason and link; any other
-native result outside the model fails the gate, and so does a known divergence that no longer
-diverges. The model outcomes are a subset of the policies and schedules (the harness's 1 MiB
-request cap and the first four failing attempts), so an inclusion is real; a native result of
-an input above the cap is reported as unevaluated. `evidence.json` records each row (example,
-implementation, function): runs, included, the native results, and its status.
+hang must be a model deadlock). No known divergence of the
+[models audit](architecture-audit/models.md#divergences-native-vs-model) is left; `expected.json`
+would list one with reason and link. Any other native result outside the model fails the gate, and
+so does a known divergence that no longer diverges. The model runs in the environment (`Zig.Env`)
+that describes the implementation: `Io.Threaded` with `spawn = available`, the single-threaded one
+with `fallible` (`difftest --spawn`). `global_single_threaded` has no concurrency, so its
+`Group.concurrent` returns `error.ConcurrencyUnavailable` (D-IO-CONCURRENT), which no `available`
+environment gives: a theorem with the hypothesis `env.spawn = .available` does not hold for that
+`Io`. `expected.json` lists the rows that need `fallible` for this reason, and the gate checks that
+they are exactly those that fail under `available`. The model outcomes are a subset of the
+policies (no failure, with and without the harness's 1 MiB request cap, and each of the first
+four attempts failing) and schedules, so an inclusion is real. `evidence.json` records each row
+(example, implementation, function): runs, included, the native results, and its status.
+`validate` also fails when the evidence lacks a function of the examples. The gate runs in the
+`macos/0.16.0` CI row and, as every such step, in the full build on a Mac.
 
 ```sh
-AIR2LEAN_EXAMPLES="lists sync iogroup" AIR2LEAN_ZIG=<stock 0.16.0> scripts/diff.sh  # builds difftest
-bash tests/roadmap/model-inclusion/check.sh      # writes evidence.json
-python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # CI: no toolchain
+bash tests/roadmap/model-inclusion/check.sh      # builds the difftest, writes evidence.json
+python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # preflight and CI: no toolchain
 ```
 
 ## `examples/<ex>/filter`
@@ -682,8 +685,8 @@ a canceled task ends (no fairness).
 these calls get a trusted model: futex wait and wake, `clone`/`pthread_*`, clocks, sleep,
 `SIG.IO` interrupts and macOS `malloc`/`free`. They are in `ZigLean/Os/`
 ([os-threads.md](os-threads.md), premises OSF/OST/OSY/OSK/OSG/OSM-02). They use the same scheduler
-ops and memory. The translator binds `sched_yield` (OSY-01), macOS `__error` (OSK-02), the clocks
-(OSK-01) and the futex wait and wake (OSF-01, OSF-02) so far (§Retiring the hand models); the
+ops and memory. The translator binds `sched_yield` (OSY-01), `errno`'s address (macOS `__error`,
+Linux libc `__errno_location`, OSK-02), Linux libc's `sched_getaffinity` (OST-03), the clocks (OSK-01) and the futex wait and wake (OSF-01, OSF-02) so far (§Retiring the hand models); the
 others have no binding yet.
 
 ## Retiring the hand models
@@ -798,7 +801,7 @@ A row covers exactly the Zig versions of its reviewed std hashes (`StdModel.qual
 | `mem.Allocator.destroy`, `.alloc`, `.alignedAlloc`, `.dupe` | qualified | Unchanged (`allocBytesWithAlignment` is renamed `allocBytesAligned`, an internal callee). |
 | `mem.Allocator.free` | qualified | Unchanged for slices. A new `*[N]T` argument form is rejected by the slice signature check. |
 | `mem.Allocator.remap` | qualified | Unchanged for slices without a sentinel; the result type is now `?Slice(AbsorbSentinel(T))`, which differs only for a sentinel slice (already rejected) or the new `*[N]T` argument (rejected by the signature check). |
-| `mem.Allocator.allocSentinel` | qualified | Unchanged (`allocWithOptionsRetAddr` overflow and sentinel store); the 0.17.1 exporter writes `sentinel_byte` (`Compat.v16` holds). The model's rows are tested on fresh source on 0.16.0 only (`tests/roadmap/byte-sentinel`); the gate's native observations run over the translated `TestAllocator` on every version. |
+| `mem.Allocator.allocSentinel` | qualified | Unchanged (`allocWithOptionsRetAddr` overflow and sentinel store); the 0.17.1 exporter writes `sentinel_byte` (`Compat.v16` holds). The row's tests are retired; `tests/roadmap/byte-sentinel` runs the translated `allocSentinel` over the translated `TestAllocator` on every version. |
 | `Thread.spawn`, `.join`, `.yield` | qualified | Unchanged (0.17.1's `Thread.zig` changes are other targets, `setName`/`getName` and `@enumFromInt` → `@fromBackingInt` on Windows). |
 | `Io.futexWait`, `.futexWaitUncancelable`, `.futexWake` | qualified | `@intFromEnum` → `@backingInt` for an enum value: the same bits. |
 | `Io.Group.async`, `.concurrent`, `.await`, `.cancel` | qualified | Documentation only: a task may run as late as `await`/`cancel`, which the thread model already allows. |

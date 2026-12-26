@@ -674,17 +674,19 @@ end OsThreadsCheck
 
 namespace Zig.Os.EnvCX
 
-/-- The global injection in Env.Valid has an infinite domain and finite codomain.
+/-- The premise on the environment can be met (OST-03): ids are distinct among a run's threads. -/
+example : ∃ env : Os.Env, env.Valid 1000000 := ⟨_, Env.valid_example (by decide)⟩
+
+/-- It fails for a run with more threads than 32-bit ids: `n` in `Env.Valid` cannot be dropped.
 The proof is symbolic: it never enumerates 2^32 thread identifiers. -/
-theorem not_valid (env : Os.Env) : ¬ env.Valid := by
+theorem not_valid_all (env : Os.Env) : ¬ env.Valid (2 ^ 32 + 1) := by
   intro h
   let f : Nat → Nat := fun t => (env.tid t).toNat
-  have hinj : ∀ a b, f a = f b → a = b := fun a b hab =>
-    h.tid_inj a b (BitVec.eq_of_toNat_eq hab)
   have hn : ((List.range (2 ^ 32 + 1)).map f).Nodup := by
     change ((List.range (2 ^ 32 + 1)).map f).Pairwise (· ≠ ·)
     rw [List.pairwise_map]
-    exact List.nodup_range.imp fun hab heq => hab (hinj _ _ heq)
+    exact List.nodup_range.imp_of_mem fun {a b} ha hb hab heq =>
+      hab (h.tid_inj a b (List.mem_range.mp ha) (List.mem_range.mp hb) (BitVec.eq_of_toNat_eq heq))
   have hs : (List.range (2 ^ 32 + 1)).map f ⊆ List.range (2 ^ 32) := by
     intro x hx
     obtain ⟨t, _, rfl⟩ := List.mem_map.mp hx
@@ -692,7 +694,5 @@ theorem not_valid (env : Os.Env) : ¬ env.Valid := by
   have hc := hn.length_le_of_subset hs
   simp only [List.length_map, List.length_range] at hc
   omega
-
-#print axioms not_valid
 
 end Zig.Os.EnvCX

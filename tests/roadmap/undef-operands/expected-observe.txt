@@ -26,3 +26,7 @@ undefExchange error Zig.Error.unspecified
 realExchange true
 undefCarry true
 realCarry true
+undefArrayItem error Zig.Error.unspecified
+realArrayItem true
+undefItemOfItem error Zig.Error.unspecified
+realItemOfItem true

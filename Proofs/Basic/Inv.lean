@@ -1,5 +1,7 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","b660a02149cf1aa62457884acbd80ca8927181174d7e0398e8d876225b807bbf"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","71a0e61fde14afa0b627b6233a0edda9d76f2fa2c1af8ab638b48c9e0c660abb"],["Air2Lean.InvGenMain","50a594935d71c8f725c74f1c8c6f5c9a99f9292442bc3be9acb2914e85c7d481"],["Air2Lean.InvGenOffer","c290c3bc81e4608ec6ea5b2141792668c157018fa6fe192d985f7c503c8d3bd8"],["Air2Lean.InvGenRetry","70f8da9ebd0fb9e5102e8aa6e9d0ac45f71e5b25e64a9409c6816f1193a007ed"],["Air2Lean.InvGenState","323c148c2a1dfc960bc88ad8499fe6992ad8b81ef63f523c57720861541188c0"],["Air2Lean.InvGenSwept","ee1c84237a0ded410f47492ba2d25850398b88ff25607502f31effb0ce32254d"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"69c7b170300d5f434a115f3d88bebf792364614a3cfe3b5c999fd98a3df78332"},"inputs":[["Proofs/Basic/Gen.lean","f8e8da362b6500761ca5b0a3343d94acba11c7239eb016b486e89211391b8c5a"]],"loops":[{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"counted","fingerprint":"bc09b0c928dedbfe06554e0b9c58cd41978651895a738f6c728db8a04529027a","function":"sum","loop":"sum.loop7","pruned":[{"fact":"s.local3.toNat ≤ s0.local3.toNat","residual":"cand1 p0 i5 s0 { total := i17, local3 := i21 }","walk":1}]},{"fingerprint":"cd25dadb0f2cdb83c555aff878a402d1c5cc64ddb456342fd700cc70888a2330","function":"totalWeightedTardiness","loop":"totalWeightedTardiness.loop8","none":"a call of `Basic.weightedTardiness` with 2 arguments, not one"}],"module":"Proofs.Basic.Gen","namespace":"Basic","output":"e02aee703d9394b7161dfc538b9b1c4f5796a866c15ed96471931dd926f0b359","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","9a456076cc82aac5be0aa9e5ad3e5232faad4b67a7822b7da53f8905d4fb3f8d"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","5e68110f46034d92fbb4d52bc7b6b60acb253afbb7c008957108db817b4aa637"],["Air2Lean.InvGenKeep","ebd65dcb5fc3a07afd91de922927d04e29eae34a1b980d1bc149b34705208b50"],["Air2Lean.InvGenMain","abb92c6ac5a87b1e4999e69f5a6da2c8e6b9c6fe28ae6bd9b423d66fe0b4429d"],["Air2Lean.InvGenOffer","6b19ac2ff1ff4b0c7d5bdcc15e9e9cd0a769a1b6631e2e64e06db27480938837"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","ee1c84237a0ded410f47492ba2d25850398b88ff25607502f31effb0ce32254d"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"cc527ebbfd6a833d2d1854f769fac2a6cf7baa1086aa42cf9501d7a4aa6e675e"},"inputs":[["Proofs/Basic/Gen.lean","f8e8da362b6500761ca5b0a3343d94acba11c7239eb016b486e89211391b8c5a"]],"loops":[{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"counted","fingerprint":"bc09b0c928dedbfe06554e0b9c58cd41978651895a738f6c728db8a04529027a","function":"sum","loop":"sum.loop7","pruned":[{"fact":"s.local3.toNat ≤ s0.local3.toNat","residual":"cand1 p0 i5 s0 { total := i17, local3 := i21 }","walk":1}]},{"credits":{"none":"the body takes no step (`Zig.tick`): there is nothing to count"},"family":"branch","fingerprint":"cd25dadb0f2cdb83c555aff878a402d1c5cc64ddb456342fd700cc70888a2330","function":"totalWeightedTardiness","loop":"totalWeightedTardiness.loop8","pruned":[]}],"module":"Proofs.Basic.Gen","namespace":"Basic","output":"3e68c8f76194af4c542afea584451f444cb73b5edcefc3141516012054f37d66","version":3}
 import Proofs.Basic.Gen
+import ZigLean.Sep.Inv.Fold
+import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Core.Ghost
 import ZigLean.Sep.Fsym.AutoAttr
 import ZigLean.Sep.Inv.ListSeg
@@ -33,5 +35,32 @@ open Zig Zig Zig.FAssn
   ⟪r.1 = sumExit.br6 ∧
       r.2.local3.toNat = i5.toNat ∧
       r.2.total.toNat + ((p0.toList.drop r.2.local3.toNat).map BitVec.toNat).sum = s0.total.toNat + ((p0.toList.drop s0.local3.toNat).map BitVec.toNat).sum⟫
+
+/-- The invariant of `totalWeightedTardiness.loop8`, whose iteration branches: `i` goes up by 1 below `p0.size`.
+`s0` holds the locals at loop entry.
+`t` goes up by its term of the sum (`tsumFrom`).
+`cost` goes up by its term of the sum (`tsumFrom`).
+The calls that the terms and tests state in place: `weightedTardiness`, `tardiness`. -/
+@[fsym_inv] def totalWeightedTardiness.loop8.inv (p0 : Array Basic.Job) (s0 : totalWeightedTardinessLocals) (s : totalWeightedTardinessLocals) : FAssn :=
+  ⟪s0.i.toNat ≤ s.i.toNat ∧
+      s.i.toNat ≤ p0.size ∧
+      (s.t.toNat = s0.t.toNat + tsumFrom s0.i.toNat s.i.toNat fun u => p0[u]!.duration.toNat) ∧
+      (s.cost.toNat = s0.cost.toNat + tsumFrom s0.i.toNat s.i.toNat fun u => if p0[u]!.due.toNat < (s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u]!.duration.toNat then ((s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u]!.duration.toNat - p0[u]!.due.toNat) * p0[u]!.weight.toNat else 0) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.i.toNat ≤ u → (s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u].duration.toNat < 2 ^ 32) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.i.toNat ≤ u → ((s0.cost.toNat + tsumFrom s0.i.toNat u fun u => if p0[u]!.due.toNat < (s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u]!.duration.toNat then ((s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u]!.duration.toNat - p0[u]!.due.toNat) * p0[u]!.weight.toNat else 0) + if p0[u].due.toNat < (s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u].duration.toNat then ((s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u].duration.toNat - p0[u].due.toNat) * p0[u].weight.toNat else 0) < 2 ^ 64) ∧
+      (∀ (u : Nat) (h : u < p0.size), s0.i.toNat ≤ u → p0[u].due.toNat < (s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u].duration.toNat → ((s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u].duration.toNat - p0[u].due.toNat) * p0[u].weight.toNat < 2 ^ 32) ∧
+      p0.size < 2 ^ 64⟫
+
+/-- The measure of `totalWeightedTardiness.loop8`: the iterations left. -/
+@[fsym_inv] def totalWeightedTardiness.loop8.meas (p0 : Array Basic.Job) (s : totalWeightedTardinessLocals) : Nat :=
+  p0.size - s.i.toNat
+
+/-- The exit post of `totalWeightedTardiness.loop8`: the loop exits with `r`, after all iterations. -/
+@[fsym_inv] def totalWeightedTardiness.loop8.post (p0 : Array Basic.Job) (s0 : totalWeightedTardinessLocals) (r : totalWeightedTardinessExit × totalWeightedTardinessLocals) : FAssn :=
+  ⟪(r.snd.t.toNat = s0.t.toNat + tsumFrom s0.i.toNat r.snd.i.toNat fun u => p0[u]!.duration.toNat) ∧
+      (r.snd.cost.toNat = s0.cost.toNat + tsumFrom s0.i.toNat r.snd.i.toNat fun u => if p0[u]!.due.toNat < (s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u]!.duration.toNat then ((s0.t.toNat + tsumFrom s0.i.toNat u fun u => p0[u]!.duration.toNat) + p0[u]!.duration.toNat - p0[u]!.due.toNat) * p0[u]!.weight.toNat else 0) ∧
+      (match r.1 with
+        | .br7 => r.snd.i.toNat = p0.size
+        | _ => False)⟫
 
 end Basic
