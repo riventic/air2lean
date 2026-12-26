@@ -4,6 +4,16 @@ import ZigLean.Sep.Core.Extent
 /-!
 # The items that a counted loop has handled, and the ones it has not (P09)
 
+## The items of a list
+
+The items of a slice are a list `xs`, of any length. `eachItem P xs` is `P` of every one: what a loop over them
+takes and what it leaves. At the index the list is `xs = zs ++ ys`, and the invariant is `A` of the handled
+items `zs` (`eachItem (handled A) zs`) and `B` of the others `ys`: the loop's test `zs.length < xs.length` takes
+the next item off `ys`, `handled_next` puts it with the `zs`, and `handled_all` is the exit. The slice owns the
+items themselves (`itemCells`, `ZigLean/Sep/Mem/ItemCells.lean`).
+
+## The items of a vector
+
 A counted loop over `n` items runs an inner loop or calls on item `i` and turns `B i` ("before")
 into `A i` ("after"). Its invariant is `swept A B i`: `A` of the items below the index, `B` from
 it on, for any `n` and any two families of assertions about the items `i < n`.
@@ -159,5 +169,35 @@ def done (f : φ) (item : (i : Nat) → i < n → α) (gs : Vector (ItemGhost γ
   subst h; exact Weakens.refl
 
 end ItemSpec
+
+/-! ## The items of a list -/
+
+section List
+
+variable {α : Type} {P : α → FAssn} {xs : List α} {x : α}
+
+/-- `P` of every item of the list. -/
+def eachItem (P : α → FAssn) : List α → FAssn
+  | [] => FAssn.emp
+  | x :: xs => P x ⋆ eachItem P xs
+
+/-- What a loop leaves of an item that it has handled: `P`. An `@[fsym_atom]`, the key of the updates below. -/
+@[fsym_atom] def handled (P : α → FAssn) : α → FAssn := P
+
+theorem eachItem_append : ∀ (xs ys : List α), eachItem P (xs ++ ys) = (eachItem P xs ⋆ eachItem P ys)
+  | [], _ => funext fun _ => propext
+    ⟨fun h => sep_comm (sep_emp.mpr h), fun h => sep_emp.mp (sep_comm h)⟩
+  | x :: xs, ys => by simp only [List.cons_append, eachItem, eachItem_append xs ys, sep_assoc_eq]
+
+/-- **The next item is handled**: it joins the ones before it. -/
+@[fsym_upd] theorem handled_next : EUpd (eachItem (handled P) xs ⋆ P x) (eachItem (handled P) (xs ++ [x])) :=
+  EUpd.of_imp fun _ h => by
+    rw [eachItem_append]
+    exact sep_mono_right (fun _ h => sep_emp.mpr h) h
+
+/-- **Every item is handled.** -/
+@[fsym_upd] theorem handled_all : EUpd (eachItem (handled P) xs) (eachItem P xs) := EUpd.of_imp fun _ h => h
+
+end List
 
 end Zig

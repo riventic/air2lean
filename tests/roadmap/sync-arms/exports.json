@@ -1,0 +1,20 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "sync_arms.zig",
+      "filter": "sync_arms.",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air-s390x",
+      "source": "sync_arms.zig",
+      "filter": "sync_arms.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    }
+  ]
+}

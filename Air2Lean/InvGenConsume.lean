@@ -116,12 +116,6 @@ partial def armsOf? (e : Expr) : MetaM (Option (Array (Expr × Expr))) := do
     go (l.getArg! 2) (out.push (← norm (a.getArg! 2), ← norm (a.getArg! 3)))
   go (e.getArg! 3) #[]
 
-/-- The function call under the lifts between the monads. -/
-partial def unlift (e : Expr) : Expr :=
-  let e := e.consumeMData
-  if [``liftM, ``MonadLiftT.monadLift, `Zig.callM, `Zig.callMC, `Zig.callC, `Zig.callR, `Zig.callRC, `Zig.ConcM.liftMem].any
-    e.isAppOf then unlift e.appArg! else e
-
 /-- The arguments of the call `c` of an iteration with those of the contract's command, if it is the call
 that the contract is about; and the function pointer that an indirect call tests. -/
 def matchCall? (R : Rule) (c : Expr) : MetaM (Option (Array (Expr × Expr) × Option Expr)) := do

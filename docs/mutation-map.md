@@ -133,7 +133,7 @@ Four more runners report kills of mutants that are not edits of a retained trans
   data race.
 
 A research row has mutants only for code that exists. Where a row is a design without an
-implementation (C13, F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's
+implementation (F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's
 `note` says so and names the mutants that are due with the implementation.
 
 ## Kill evidence

@@ -36,7 +36,7 @@ its bytes, as `Diff.lean` writes them. A program whose initial memory the interp
 starts empty, and its pointer constants have no value (`Sem.globalReason`).
 
 A concurrent function (`Program.concFuncs`) runs as a whole program under the scheduler, its threads by the
-interpreter too (`Sem.dispatch` over the targets `(name, arguments)`), at the schedule and in the
+interpreter too (`Sem.dispatch` over the targets `Target`), at the schedule and in the
 environment of the model's outcome for that input: the choices that `Diff.lean`'s search recorded
 (`search.prefix` of the `.outcomes` line).
 
@@ -78,11 +78,10 @@ corpus function's own result (`top`) is rendered; a callee's result is not. -/
 def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
   let all := insts f
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
-  let allocs : Std.HashSet InstId :=
-    all.foldl (fun s i => if i.op matches .alloc then s.insert i.id else s) {}
+  let byId : Std.HashMap InstId Inst := all.foldl (fun m i => m.insert i.id i) {}
   let tyOf (x : InstId) : Option TyId := types[x]?
   let instReasons (i : Inst) : List String :=
-    (unsupported f allocs.contains tyOf (fun n => (p.lookup n).isSome) i).map
+    (unsupported f (cellPtr f (byId[·]?) (all.size + 1)) tyOf (fun n => (p.lookup n).isSome) i).map
       (s!"{i.op.ctorName}: {·}")
   let fuel := f.types.size + 1
   let params := f.params.toList.filterMap fun t => (kindReason f fuel t).map (s!"parameter: {·}")
@@ -365,7 +364,7 @@ partial def valueStr (f : Func) (g : Nat) (m : Zig.Mem) : TyId → Value → Opt
     | some (.errorUnion _ c) => valueStr f g m c v
     | _ => none
   | _, .errErr name => some ("{\"err\":\"" ++ name ++ "\"}", true)
-  | _, .errName _ | _, .cell _ => none
+  | _, .errName _ | _, .cell .. => none
   -- A struct is `{"<field>":<value>,…}` in field order and a vector `[<lane>,…]` lane 0 first
   -- (`common.zig`'s `renderPayload`); an array or a tuple as a result has no rendering there.
   | t, w => match f.types[t]?, w.items? with
@@ -410,9 +409,12 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
   let some (.ok ((), m0)) := (setup.run start).run | throw "the input buffers cannot be made"
   pure (input, args, m0)
 
-/-- Every function on every argument list is a spawn target: its own task. The spawn policy is that of the
-examples' translation. -/
-instance : SpawnTargets (String × List Value) := .ofTask .available some fun name args => some (name, args)
+/-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
+policy is that of the examples' translation. -/
+abbrev Target := Option Zig.Ptr × String × List Value
+
+instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args => some (none, name, args)) (·.1)
+  fun g name args => some (g, name, args)
 
 /-- The turns of one run, as `Diff.lean`'s `scheduleFuel`. -/
 def scheduleFuel : Nat := 100000
@@ -427,7 +429,7 @@ def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : Lis
     let names := p.funcs.toList.map (·.name)
     let conc := p.concFuncs.toList
     Zig.Sched.run ⟨.any, .available⟩ (dispatch p names conc) scheduleFuel (choices.getD · 0)
-      (runConc (String × List Value) p names conc f.name args) m0
+      (runConc Target p names conc f.name args) m0
 
 /-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:
 a returned value without a rendering, which the result's reason should have excluded). -/
