@@ -492,7 +492,7 @@ class FixtureTests(unittest.TestCase):
         self.gate_import()
         for name in ("Proofs", "Client"):
             self.fixture.files[f"Proofs/Fresh/{name}.lean"] = self.fixture.files[
-                f"Proofs/Fresh/{name}.lean"].replace("theorem", "def").replace("True :=", "True :=")
+                f"Proofs/Fresh/{name}.lean"].replace("theorem", "def")
         self.assertIn("generated_imports.Fresh.Gen declares registry, but no indexed theorem sees the module, so no "
                       "gate compares it", self.fixture.check()[0])
         self.fixture.config["generated_imports"]["Fresh.Gen"] = "fresh/check.sh"  # a text declares nothing
@@ -529,7 +529,8 @@ class FixtureTests(unittest.TestCase):
             f"{where} declares a binding that the translation does not have: std.Io (Io.VTable, contract Zig.Impl) "
             "under EXT-05"])
         # Another premise of the same row, or other evidence, is both: the row that is and the one declared.
-        for changed in ({"extern": {"premise": "ENV-04"}}, {"proof": None}, {"trust": "assumed"}, {"implementation": "Zig.Sched.other"}):
+        for changed in ({"extern": {"premise": "ENV-04"}}, {"proof": None}, {"trust": "assumed"},
+                        {"implementation": "Zig.Sched.other"}):
             self.assertEqual(len(errors([{**host, **changed}, assumed])), 2, changed)
         self.assertEqual(errors(imports=["ZigLean"]), [
             f"{where} names the model module ZigLean.Sched, which the translation does not import"])

@@ -255,7 +255,8 @@ def gate_binding_errors(root: Path, config: dict, module: str, sources: Path) ->
         pending += found
 
     def described(binding: Binding) -> str:
-        return " ".join([*(["assumed"] if binding.assumed else []), binding.symbol, *(["to", ", ".join(binding.declarations)] if binding.declarations else []),
+        return " ".join([*(["assumed"] if binding.assumed else []), binding.symbol,
+                         *(["to", ", ".join(binding.declarations)] if binding.declarations else []),
                          *(["under", binding.premise] if binding.premise else [])])
 
     where = f"generated_imports.{module} ({declared})"
