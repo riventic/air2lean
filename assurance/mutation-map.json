@@ -2864,6 +2864,14 @@
           "anchor": "theorem woken_not_alone"
         },
         {
+          "path": "tests/roadmap/fair-gate/FairGate/Counter.lean",
+          "anchor": "theorem noUnlock_unprovable"
+        },
+        {
+          "path": "tests/roadmap/fair-gate/FairGate/Counter.lean",
+          "anchor": "theorem noWake_unprovable"
+        },
+        {
           "path": "tests/roadmap/rwlock-contracts/Runtime.lean",
           "anchor": "| some (.error .illegal) => true"
         },
@@ -2992,6 +3000,16 @@
           "name": "waiter-woken",
           "path": "tests/roadmap/fair-gate/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "unlock-restored",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "wake-restored",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "invariant-transfer"
         },
         {
           "name": "wrong_release",
