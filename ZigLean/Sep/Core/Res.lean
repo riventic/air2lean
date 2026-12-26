@@ -1,6 +1,7 @@
 import ZigLean.Sep.Base.Pts
 import ZigLean.Sep.Core.MemAuth
 import ZigLean.Mem.Reuse
+import ZigLean.Os.Errno
 
 /-!
 # Full-state resources (prototype, `docs/sep-full-state.md`)
@@ -253,6 +254,11 @@ inductive KFact where
   changes it (`KMono`): a prefix `munmap` moves a mapping's start, which the normal form omits
   (`docs/sep-full-state.md` §Knowledge). -/
   | kind (b : BlockId) (K : BlockKind)
+  /-- Block `b` is the `errno` cell of thread `t` (`Block.ErrnoCell`): live, 4 bytes at an aligned
+  address, with some defined value. `Os.errnoPtr` gives it. No resource owns a byte of the cell
+  (`BlockKind.mappedLo`), so no rule ends it or makes it undefined, and the fact names no value:
+  a libc call may change it (`docs/sep-full-state.md` §Knowledge). -/
+  | errno (b : BlockId) (t : ThreadId)
 
 /-- A set of persistent facts. -/
 abbrev Know := KFact → Prop
@@ -311,9 +317,10 @@ def _root_.Zig.Mem.kn (m : Mem) : Know
       blk.bytes[o]? = some c
   | .dead b => ∃ blk, m.blocks[b]? = some blk ∧ blk.live = false
   | .kind b K => ∃ blk, m.blocks[b]? = some blk ∧ blk.kind.norm = K
+  | .errno b t => ∃ blk, m.blocks[b]? = some blk ∧ blk.ErrnoCell t
 
 /-- `m'` keeps every block of `m` at its address and with its kind's normal form, every live
-`const` global with its bytes, and every dead block dead. -/
+`const` global with its bytes, every dead block dead, and every `errno` cell a cell. -/
 def KMono (m m' : Mem) : Prop := Know.Sub m.kn m'.kn
 
 theorem KMono.refl (m : Mem) : KMono m m := fun _ h => h
@@ -325,10 +332,11 @@ theorem KMono.of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) : KMono m m' := 
   intro f hk; cases f <;> simpa [Mem.kn, h] using hk
 
 /-- Replacing block `b`, not a `const` global, by one with the same address and the same normal
-form of its kind that is not live again if `b` was dead, keeps the knowledge. -/
+form of its kind that is not live again if `b` was dead, and an `errno` cell if `b` was one,
+keeps the knowledge. -/
 theorem KMono.set {m m' : Mem} {b : BlockId} {blk blk' : Block} (hb : m.blocks[b]? = some blk)
     (ha : blk'.addr = blk.addr) (hc : blk.kind ≠ .constGlobal)
-    (h : m'.blocks = m.blocks.set! b blk')
+    (h : m'.blocks = m.blocks.set! b blk') (he : ∀ t, blk.ErrnoCell t → blk'.ErrnoCell t)
     (hd : blk.live = false → blk'.live = false := by intro hd; simp_all)
     (hn : blk'.kind.norm = blk.kind.norm := by first | rfl | assumption) : KMono m m' := by
   have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
@@ -359,6 +367,11 @@ theorem KMono.set {m m' : Mem} {b : BlockId} {blk blk' : Block} (hb : m.blocks[b
     by_cases e : b' = b
     · subst e; rw [hb] at hx; cases hx; exact ⟨blk', by simp [get], by rw [hn, hK]⟩
     · exact ⟨x, by simp [get, e, hx], hK⟩
+  | errno b' t =>
+    obtain ⟨x, hx, hc⟩ := hf
+    by_cases e : b' = b
+    · subst e; rw [hb] at hx; cases hx; exact ⟨blk', by simp [get], he t hc⟩
+    · exact ⟨x, by simp [get, e, hx], hc⟩
 
 /-- Blocks are never removed: a memory that knows every block of `m` has at least as many. -/
 theorem KMono.size_le {m m' : Mem} (h : KMono m m') : m.blocks.size ≤ m'.blocks.size := by
@@ -388,6 +401,7 @@ theorem KMono.push {m m' : Mem} {nb : Block} (h : m'.blocks = m.blocks.push nb) 
   | cbyte b o c => obtain ⟨x, hx, hk⟩ := hf; exact ⟨x, get _ _ hx, hk⟩
   | dead b => obtain ⟨x, hx, hl⟩ := hf; exact ⟨x, get _ _ hx, hl⟩
   | kind b K => obtain ⟨x, hx, hK⟩ := hf; exact ⟨x, get _ _ hx, hK⟩
+  | errno b t => obtain ⟨x, hx, hc⟩ := hf; exact ⟨x, get _ _ hx, hc⟩
 
 /-! ## Ghost state: epoch ledgers (`docs/sep-full-state.md` §Ghost state)
 
@@ -1797,6 +1811,12 @@ def dead (b : BlockId) : FAssn := fun r =>
 (`FAllocInv.fieldsRest`, `ZigLean/Sep/Alloc/GrantFields.lean`). -/
 def knownKind (b : BlockId) (K : BlockKind) : FAssn := fun r =>
   r.heap = FHeap.empty ∧ r.know = Know.single (.kind b K.norm) ∧ r.gh = Ghost.unit
+
+/-- **Persistent knowledge that `p` is the address of thread `t`'s `errno`** (`KFact.errno`). Owns
+nothing and says nothing of the value: a libc call of the thread may change it whatever its
+caller owns. Given by `Os.errnoPtr` (`FTriple.errnoPtr`, `ZigLean/Sep/Os/Errno.lean`). -/
+def errnoAt (p : Ptr) (t : ThreadId) : FAssn := fun r =>
+  ∃ b, p = ⟨some b, 0⟩ ∧ r.heap = FHeap.empty ∧ r.know = Know.single (.errno b t) ∧ r.gh = Ghost.unit
 
 /-- `h` owns exactly the bytes `bs` at `p` (block address `A`, size `S`, kind `K`), each with the
 atomic tag `tg`. -/

@@ -78,7 +78,7 @@ theorem wp_load1 (hi : (Pr).inv (upd G 0 (r, .run)) m) (hr : emp r)
       Q' G m n := by
   refine ViewWords.loadPtr_wp (S := S I φ b) (x := .run) rfl rfl () rfl rfl (fun a _ => rdOf a)
     ⟨_, _, rfl⟩ hi (fun Y z T j a v h0 hR hj _ => R_main hR (by rw [h0]; nofun) (by cases a <;> nofun)
-      (by rw [h0]; cases a <;> rfl) fun hv => by rw [h0] at hv; exact hv.load1 hj)
+      (by rw [h0]; cases a <;> exact ⟨rfl, rfl⟩) fun hv => by rw [h0] at hv; exact hv.load1 hj)
     fun k G₁ m' a _ hk hc hi' => ?_
   cases a with
   | none => exact h₀ k G₁ m' r hk hc hr hi'
@@ -86,7 +86,7 @@ theorem wp_load1 (hi : (Pr).inv (upd G 0 (r, .run)) m) (hr : emp r)
     obtain ⟨rA, hA, hd, hi''⟩ := ViewWords.take (S := S I φ b) (P := Pr) (x := .rd c) rfl () 1 (some c)
       (.got (some c)) ⟨_, _, rfl⟩ hi'
       (fun Y z T h0 hR => by have hv := hR.2.2; rw [h0] at hv; exact hv.pending rfl rfl)
-      (fun Y z T h0 hR => R_main hR (by rw [h0]; nofun) nofun (by rw [h0]; rfl) fun hv => by
+      (fun Y z T h0 hR => R_main hR (by rw [h0]; nofun) nofun (by rw [h0]; exact ⟨rfl, rfl⟩) fun hv => by
         rw [h0] at hv; exact hv.take1)
     have hg := sep_emp.mp (sep_comm ⟨r, rA, hd, rfl, hr, hA⟩)
     exact h₁ k G₁ m' _ c hk hc hg (Grant.isUndef hg) hi''
@@ -136,7 +136,7 @@ theorem wp_load2 {t o : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .jn t o)) m)
     rwa [hv.sum o rfl] at this
   refine ViewWords.loadPtr_wp (S := S I φ b) (x := .jn t o) rfl rfl () rfl rfl (fun a _ => lastOf o t a)
     ⟨_, _, rfl⟩ hi (fun Y z T j a v h0 hR hj hvw => R_main hR (by rw [h0]; nofun)
-      (by cases t <;> cases a <;> nofun) (by rw [h0]; cases t <;> cases a <;> rfl) fun hv => by
+      (by cases t <;> cases a <;> nofun) (by rw [h0]; cases t <;> cases a <;> exact ⟨rfl, rfl⟩) fun hv => by
         rw [h0] at hv; exact hv.load2 hj hvw)
     fun k G₁ m' a _ hk hc hi' => ?_
   -- what the last state says: `main` read what the producer stored
@@ -157,7 +157,7 @@ theorem wp_load2 {t o : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .jn t o)) m)
     obtain ⟨rA, hA, hd, hi''⟩ := ViewWords.take (S := S I φ b) (P := Pr) (x := .rd2 c o) rfl () 1 (some c)
       (.done (some c) o) ⟨_, _, rfl⟩ hi'
       (fun Y z T h0 hR => by have hv := hR.2.2; rw [h0] at hv; exact hv.pending rfl rfl)
-      (fun Y z T h0 hR => R_main hR (by rw [h0]; nofun) nofun (by rw [h0]; rfl) fun hv => by
+      (fun Y z T h0 hR => R_main hR (by rw [h0]; nofun) nofun (by rw [h0]; exact ⟨rfl, rfl⟩) fun hv => by
         rw [h0] at hv; exact hv.take2)
     obtain rfl := fin hi''
     refine h k G₁ m' _ _ hk hc ?_ hi''
@@ -195,7 +195,7 @@ theorem inv_start {A : Nat} {bs : Array Byte} {as : Array ALoc}
     (fun _ => rfl) (fun _ => rfl) (fun _ => by simpa [S] using hA) (fun _ => nofun) (by rw [hth]; rfl) (fun l hl _ => hat l hl) (by
       rw [hth]
       refine ⟨?_, .inl ⟨rfl, upd_self _ _ _⟩, ?_⟩
-      · rw [fj_upd]; exact FJ.Rel.start
+      · unfold Tab; rw [fj_upd]; exact FJ.Rel.start
       · rw [upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]
         exact ⟨⟨rfl, rfl⟩, Nat.le_refl _, Nat.le_refl _, nofun, fun _ => rfl, nofun, nofun, fun _ => rfl,
           nofun⟩)
@@ -233,22 +233,21 @@ theorem kid_id (hi : (Pr).inv G m) {u : ThreadId} (hu : 0 < u) (hg : (G u).2 = .
 /-- **The producer's end**, with or without its store. -/
 theorem kid_end (hx : x = .go ∨ ∃ c, x = .sent c) (hi : (Pr).inv (upd G 1 (r, x)) m)
     (hr : Alloc I φ vtp fns x.out r) : (Pr).QKid 1 () G m n := by
-  have hj : joinedAll 1 m := by
-    obtain ⟨_, hR⟩ := ViewWords.Inv.rel (S := S I φ b) hi
-    exact R_kid_joinedAll hR (by simp only [upd_self]; rcases hx with rfl | ⟨_, rfl⟩ <;> rfl)
-  refine ⟨_, ViewWords.move (S := S I φ b) rfl (.fin x.out) hi fun Y z h1 hR => ?_, ⟨_, rfl, hr⟩, fun _ => hj⟩
+  refine ⟨_, ViewWords.move (S := S I φ b) rfl (.fin x.out) hi fun Y z h1 hR => ?_, ⟨_, rfl, hr⟩⟩
   subst h1; exact R_fin hR hx
 
 /-- **`main`'s join**: it has the allocator again. -/
-theorem wp_join {t : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .got t)) m)
+theorem wp_join {t : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .got t)) m) (hc : m.current = 0)
     (hr : Q I φ () t r) {Q' : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' r' o, n = k + 1 → m'.current = 0 →
       (Alloc I φ vtp fns o ⋆ Q I φ () t) r' →
       (Pr).inv (upd G₁ 0 (r', .jn t o)) m' → Q' ((), s) G₁ m' k) :
     (Pr).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q' G m n := by
-  refine ViewWords.join_wp (S := S I φ b) (x := .got t) rfl rfl (fun y => .jn t y.out) ⟨_, _, rfl⟩
-    (by decide) (by decide) (by show (0 : Nat) < 1; decide)
-    (show (Pr).joins (r, .got t) from ⟨t, rfl⟩) hi (fun Y z T hR h0 => R_child hR h0)
+  refine ViewWords.join_wp (S := S I φ b) (x := .got t) rfl rfl (.wt t) (fun y => .jn t y.out)
+    ⟨_, _, rfl⟩ (by decide) (by decide) (fun _ _ => by show (0 : Nat) < 1; decide)
+    (show (Pr).joins (r, .wt t) from ⟨t, rfl⟩) hi hc (fun Y z T hR h0 => R_child hR h0)
+    (fun Y z T hR h0 => R_call hR h0) (fun Y z T hR h0 => R_wait hR h0)
+    (fun Y z m hR _ => hR.1.noCycle 0)
     (fun Y z T g ⟨o, hg, _⟩ h1 h0 hR => by rw [hg] at h1 ⊢; exact R_join hR h0 h1)
     fun k G₁ m' hk ⟨o, hg, ho⟩ _ hd hc hi' => ?_
   rw [hg] at hi'
@@ -261,14 +260,14 @@ frees it; the allocator is all that it has. -/
 theorem wp_end {a : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .done a a)) m) (hc : m.current = 0)
     (hr : (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r)
     {Q' : Unit → (ThreadId → Gh) → Mem → Nat → Prop}
-    (h : ∀ m' r', m'.current = 0 → joinedAll 0 m' → FOwned (upd (fun _ => rnil) 0 r') rnil m' →
+    (h : ∀ m' r', m'.current = 0 → allConsumed m' → FOwned (upd (fun _ => rnil) 0 r') rnil m' →
       (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r' → Q' () G m' n) :
     (Pr).WP 0 (ConcM.liftMem (free ⟨some b, 0⟩) : ConcM Tgt Unit) Q' G m n := by
   have ht := ViewWords.Inv.live (S := S I φ b) hi (u := 0) ⟨_, _, by simp only [upd_self]; rfl⟩
   obtain ⟨_, z, rE, hR, -, hE, ho⟩ := ViewWords.finish (S := S I φ b) (x := .done a a) rfl (fun r hr l => by
     rw [bauth_eq hr]; simp [Res.owned, FHeap.empty, Ghost.atExt, SCell.cell_zero]) ⟨_, _, rfl⟩ hi hc
     fun Y z h0 hR => R_end hR h0
-  have hj : joinedAll 0 m := R_joinedAll hR (upd_self _ _ _)
+  have hj : allConsumed m := R_allConsumed hR (upd_self _ _ _)
   -- the slot's bytes
   obtain ⟨rR, -, -, hh⟩ := ho.part ht.1
   rw [upd_self] at hh
@@ -296,7 +295,7 @@ theorem wp_end {a : Option Ptr} (hi : (Pr).inv (upd G 0 (r, .done a a)) m) (hc :
     fsym
   refine WP.liftMem_fownedR htt ho hc ht.1 (by rw [upd_self]; exact hE') fun _ m' r' hr' ho' hq _ => ?_
   obtain ⟨_, _, -, -, e⟩ := free_ok hr'
-  exact h m' r' (by rw [e]; exact hc) (joinedAll_of_threads hj (by rw [e]))
+  exact h m' r' (by rw [e]; exact hc) (allConsumed_of_threads hj (by rw [e]))
     (by rwa [upd_upd] at ho') hq
 
 end PublishClient

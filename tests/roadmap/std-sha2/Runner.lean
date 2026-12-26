@@ -8,7 +8,7 @@ import ZigLean.Sha2
 
 `FILE` is the output of `native.zig`: a row `name split .message .digest` for each message. The message goes
 through the generated `update`, twice, and `final`, on a memory with the state, the message and the digest as
-its blocks. The digest must be the native one (`native.sh`).
+its blocks, and whole through `hash`. Both digests must be the native one (`native.sh`).
 
     lean --run Runner.lean --published
 
@@ -52,22 +52,24 @@ def memory (state : Array Byte) (message : List (BitVec 8)) (digest : Nat) : Mem
   Mem.ofGlobals .fresh [(state, 16, .global), ((message.map Byte.int).toArray, 1, .constGlobal),
     (.replicate digest .undef, 1, .global)]
 
-/-- The digest of a message given in two pieces, by the generated functions. -/
+/-- The digest of a message by the generated functions, if it is the same one from two pieces and from `hash`. -/
 def digest (state : Array Byte) (n : Nat) (update : Ptr → Ptr → BitVec 64 → MemM Unit) (final : Ptr → Ptr → MemM Unit)
-    (r : Row) : Option (List (BitVec 8)) :=
-  let run : MemM (Vector (BitVec 8) n) := do
+    (hash : Ptr → BitVec 64 → Ptr → MemM Unit) (r : Row) : Option (List (BitVec 8)) :=
+  let pieces : MemM Unit := do
     let split := BitVec.ofNat 64 r.split
     update ⟨some 0, 0⟩ ⟨some 1, 0⟩ split
     update ⟨some 0, 0⟩ ⟨some 1, r.split⟩ (BitVec.ofNat 64 r.message.length - split)
     final ⟨some 0, 0⟩ ⟨some 2, 0⟩
-    load (Vector (BitVec 8) n) 1 ⟨some 2, 0⟩
-  match (run.run (memory state r.message n)).run with
-  | some (.ok (v, _)) => some v.toList
-  | _ => none
+  let run (c : MemM Unit) : Option (List (BitVec 8)) :=
+    match ((c *> load (Vector (BitVec 8) n) 1 ⟨some 2, 0⟩).run (memory state r.message n)).run with
+    | some (.ok (v, _)) => some v.toList
+    | _ => none
+  let whole := run (hash ⟨some 1, 0⟩ (BitVec.ofNat 64 r.message.length) ⟨some 2, 0⟩)
+  if run pieces == whole then whole else none
 
 def functions : List (String × Nat × (Row → Option (List (BitVec 8)))) :=
-  [("sha256", 64, digest (Enc.encode state256) 32 sha256Update sha256Final),
-    ("sha512", 128, digest (Enc.encode state512) 64 sha512Update sha512Final)]
+  [("sha256", 64, digest (Enc.encode state256) 32 sha256Update sha256Final sha256Hash),
+    ("sha512", 128, digest (Enc.encode state512) 64 sha512Update sha512Final sha512Hash)]
 
 /-- The digests of the message `abc` that NIST publishes with FIPS 180-4. -/
 def published : List (String × String) :=

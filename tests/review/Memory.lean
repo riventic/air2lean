@@ -158,7 +158,7 @@ private def childReadFree (joined sentinel raw : Bool) : MemM (Bool × AccessKin
   modify fun m => { m with current := child }
   let _ ← load (BitVec 8) 1 (if sentinel then p.add 1 else p)
   modify fun m => { m with current := 0 }
-  if joined then Thread.join child
+  if joined then do Thread.claim child; Thread.join child
   if raw then rawFree p 1 else poisonFree p (if sentinel then 2 else 1)
   let m ← get
   let some blk := m.blocks[0]? | throw .illegal

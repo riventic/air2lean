@@ -113,9 +113,10 @@ theorem rewrite_spec : FTTriple (Rest ⋆ spts p 4 Frac.one v) (rewrite p w)
 
 /-! ## The protocol -/
 
-/-- Where `main` is: at its two spawns, at its two joins, after them. -/
+/-- Where `main` is: at its two spawns, before each join (`j1`, `j2`), waiting at it (`w1`, `w2`), after
+them. -/
 inductive Ph where
-  | pre | one | j1 | j2 | done
+  | pre | one | j1 | w1 | j2 | w2 | done
 
 /-- The word: its pointer, its cells and `main`'s other resources. -/
 structure Word where
@@ -133,30 +134,34 @@ inductive Gh where
 def live : Ph → ThreadId → Prop
   | .pre, _ | .done, _ => False
   | .one, u => u = 1
-  | .j1, u => u = 1 ∨ u = 2
-  | .j2, u => u = 2
+  | .j1, u | .w1, u => u = 1 ∨ u = 2
+  | .j2, u | .w2, u => u = 2
 
 /-- `main`'s part: the word's share that the readers do not hold. -/
 noncomputable def mainRes (S : Word) : Ph → Res
   | .pre | .done => rsum S.E (shareRes S.H Frac.one)
-  | .one | .j2 => rsum S.E (shareRes S.H half)
-  | .j1 => S.E
+  | .one | .j2 | .w2 => rsum S.E (shareRes S.H half)
+  | .j1 | .w1 => S.E
 
 open Classical in
 /-- The parts of the threads. -/
 noncomputable def ownAt (S : Word) (ph : Ph) (u : ThreadId) : Res :=
   if u = 0 then mainRes S ph else if live ph u then shareRes S.H half else rnil
 
-/-- The threads' records. -/
+/-- The threads' records: a join call consumes the handle (`joiner`), its end sets `joined`. -/
 def recs : Ph → Array ThreadRec
   | .pre => #[{ spawner := 0, joined := true }]
   | .one => #[{ spawner := 0, joined := true }, { spawner := 0, joined := false }]
   | .j1 => #[{ spawner := 0, joined := true }, { spawner := 0, joined := false },
       { spawner := 0, joined := false }]
-  | .j2 => #[{ spawner := 0, joined := true }, { spawner := 0, joined := true },
+  | .w1 => #[{ spawner := 0, joined := true }, { spawner := 0, joined := false, joiner := some 0 },
       { spawner := 0, joined := false }]
-  | .done => #[{ spawner := 0, joined := true }, { spawner := 0, joined := true },
-      { spawner := 0, joined := true }]
+  | .j2 => #[{ spawner := 0, joined := true }, { spawner := 0, joined := true, joiner := some 0 },
+      { spawner := 0, joined := false }]
+  | .w2 => #[{ spawner := 0, joined := true }, { spawner := 0, joined := true, joiner := some 0 },
+      { spawner := 0, joined := false, joiner := some 0 }]
+  | .done => #[{ spawner := 0, joined := true }, { spawner := 0, joined := true, joiner := some 0 },
+      { spawner := 0, joined := true, joiner := some 0 }]
 
 /-- The invariant at `main`'s phase `ph` for the word `S`. -/
 structure At (v : BitVec 32) (ph : Ph) (S : Word) (G : ThreadId → Gh) (m : Mem) : Prop where
@@ -175,16 +180,11 @@ def proto (v : BitVec 32) : Proto Tgt Gh where
   init tgt g := ∃ p, tgt = .read p ∧ g = .kid p false
   fin g := ∃ p, g = .kid p true
   strict := true
-  joins g := ∃ S, g = .main .j1 S ∨ g = .main .j2 S
-
-theorem spawner0 {ph : Ph} {m : Mem} (h : m.threads = recs ph) : ∀ r ∈ m.threads, r.spawner = 0 := by
-  rw [h]; cases ph <;> simp [recs]
+  joins g := ∃ S, g = .main .w1 S ∨ g = .main .w2 S
 
 theorem live_lt {ph : Ph} {u : ThreadId} (h : live ph u) : 0 < u ∧ u < (recs ph).size := by
   cases ph <;> simp only [live] at h
-  · subst h; decide
-  · rcases h with rfl | rfl <;> decide
-  · subst h; decide
+  all_goals first | (subst h; decide) | (rcases h with rfl | rfl <;> decide)
 
 /-! ## The readers -/
 
@@ -208,11 +208,10 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : (proto v).init tgt g) (u : Thre
   rw [← hown, upd_same] at ho'
   refine ⟨.kid S.p true, ⟨ph, S, by rw [upd_ne _ _ (Ne.symm hu0)]; exact hi.main, hi.word, hi.rest,
     ⟨rO, ho'⟩, Mem.OwnsBy.fstep (m := { m with current := u }) hi.by_ hs (.inl (.inr hl)),
-    hth.trans hi.threads, fun u' q h0 hk => ?_⟩, ⟨_, rfl⟩, fun _ => ?_⟩
-  · by_cases e : u' = u
-    · subst e; rw [upd_self] at hk; cases hk
-    · rw [upd_ne _ _ e] at hk; exact hi.kids u' q h0 hk
-  · exact joinedAll_of_main (spawner0 (hth.trans hi.threads)) hu
+    hth.trans hi.threads, fun u' q h0 hk => ?_⟩, ⟨_, rfl⟩⟩
+  by_cases e : u' = u
+  · subst e; rw [upd_self] at hk; cases hk
+  · rw [upd_ne _ _ e] at hk; exact hi.kids u' q h0 hk
 
 /-! ## `main` -/
 
@@ -274,10 +273,29 @@ theorem at_spawn {G : ThreadId → Gh} {m m' : Mem} {S : Word} {ph ph' : Ph} {c 
       · exact hl.elim
       · exact .inl hl
 
+/-- **`main`'s join call**: it consumes the reader's handle and waits; nobody's part changes. -/
+theorem at_call {G : ThreadId → Gh} {m : Mem} {S : Word} {ph ph' : Ph} {u : ThreadId}
+    {rec : ThreadRec} (hi : At v ph S G m) (hc : m.current = 0) (hr : m.threads[u]? = some rec)
+    (hph : ph = .j1 ∧ u = 1 ∧ ph' = .w1 ∨ ph = .j2 ∧ u = 2 ∧ ph' = .w2) :
+    At v ph' S (upd G 0 (.main ph' S)) (m.claimed u rec) := by
+  have hl : ∀ x, live ph' x ↔ live ph x := by
+    intro x; rcases hph with ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩ <;> exact Iff.rfl
+  have e : ownAt S ph' = ownAt S ph := by
+    funext x; rcases hph with ⟨rfl, -, rfl⟩ | ⟨rfl, -, rfl⟩ <;> rfl
+  obtain ⟨rO, ho⟩ := hi.own
+  refine ⟨upd_self _ _ _, hi.word, hi.rest, ⟨rO, by rw [e]; exact ho.setThread u _⟩, ?_, ?_,
+    fun x q h0 hk => ?_⟩
+  · exact Mem.OwnsBy.mono (m := m.claimed u rec) hi.by_ fun x hx => hx.imp id (hl x).mpr
+  · show m.threads.set! u { rec with joiner := some m.current } = _
+    rw [hc]; rw [hi.threads] at hr ⊢
+    rcases hph with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;> cases hr <;> rfl
+  · rw [upd_ne _ _ (Nat.ne_of_gt h0)] at hk
+    exact ⟨(hl x).mpr (hi.kids x q h0 hk).1, (hi.kids x q h0 hk).2⟩
+
 /-- **A join of a reader**: `main` gets its half share. At the second join the two halves gather
 into the whole share, and `main` is the only holder left: every read happened before it. -/
 theorem at_join {G : ThreadId → Gh} {m m' : Mem} {S : Word} {ph ph' : Ph} {u : ThreadId}
-    (hi : At v ph S G m) (hph : ph = .j1 ∧ u = 1 ∧ ph' = .j2 ∨ ph = .j2 ∧ u = 2 ∧ ph' = .done)
+    (hi : At v ph S G m) (hph : ph = .w1 ∧ u = 1 ∧ ph' = .j2 ∨ ph = .w2 ∧ u = 2 ∧ ph' = .done)
     (hdone : ∃ q, G u = .kid q true)
     (hj : ((Thread.join u).run { m with current := 0 }).run = some (.ok ((), m'))) :
     At v ph' S (upd G 0 (.main ph' S)) m' := by
@@ -288,7 +306,7 @@ theorem at_join {G : ThreadId → Gh} {m m' : Mem} {S : Word} {ph ph' : Ph} {u :
     · exact rfl
   have hsz : 0 < m.threads.size := by
     rw [hi.threads]; rcases hph with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> decide
-  have hr : m.threads[u]? = some { spawner := 0, joined := false } := by
+  have hr : m.threads[u]? = some { spawner := 0, joined := false, joiner := some 0 } := by
     rw [hi.threads]; rcases hph with ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> rfl
   obtain ⟨-, hth⟩ := join_threads hr hj
   obtain ⟨rO, ho⟩ := hi.own
@@ -337,39 +355,49 @@ theorem at_of {G : ThreadId → Gh} {m : Mem} {ph : Ph} {S : Word} (hi : (proto 
 theorem wp_join {G : ThreadId → Gh} {m : Mem} {n : Nat} {S : Word} {ph ph' : Ph} {u : ThreadId}
     {Q : Unit × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (hph : ph = .j1 ∧ u = 1 ∧ ph' = .j2 ∨ ph = .j2 ∧ u = 2 ∧ ph' = .done)
-    (hi : At v ph S (upd G 0 (.main ph S)) m)
+    (hi : At v ph S (upd G 0 (.main ph S)) m) (hcur : m.current = 0)
     (h : ∀ k G₁ m', m'.current = 0 → At v ph' S (upd G₁ 0 (.main ph' S)) m' → Q ((), ()) G₁ m' k) :
     (proto v).WP 0 ((joinC u : CM Tgt Unit Unit).run ()) Q G m n := by
-  refine WP.joinC fun k _ => ⟨_, ⟨ph, S, hi⟩, fun G₁ m₁ hg hi₁ => ?_⟩
+  obtain ⟨pw, hw, hw'⟩ : ∃ pw : Ph, (ph = .j1 ∧ u = 1 ∧ pw = .w1 ∨ ph = .j2 ∧ u = 2 ∧ pw = .w2) ∧
+      (pw = .w1 ∧ u = 1 ∧ ph' = .j2 ∨ pw = .w2 ∧ u = 2 ∧ ph' = .done) := by
+    rcases hph with ⟨h, hu, h'⟩ | ⟨h, hu, h'⟩
+    · exact ⟨.w1, .inl ⟨h, hu, rfl⟩, .inl ⟨rfl, hu, h'⟩⟩
+    · exact ⟨.w2, .inr ⟨h, hu, rfl⟩, .inr ⟨rfl, hu, h'⟩⟩
+  have hu0 : u ≠ 0 := by rcases hph with ⟨-, rfl, -⟩ | ⟨-, rfl, -⟩ <;> decide
+  have hr : m.threads[u]? = some { spawner := 0, joined := false } := by
+    rw [hi.threads]; rcases hph with ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> rfl
+  refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; exact hu0) fun k _ =>
+    ⟨_, ⟨pw, S, upd_upd G 0 _ (Gh.main pw S) ▸ at_call hi hcur hr hw⟩, fun G₁ m₁ hg hi₁ => ?_⟩
   have h₁ := at_of hi₁ hg
-  have hr : m₁.threads[u]? = some { spawner := 0, joined := false } := by
-    rw [h₁.threads]; rcases hph with ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> rfl
-  obtain ⟨hus, hv, hrun⟩ := join_ready hr
-  refine ⟨fun _ => ⟨?_, hus, ⟨S, ?_⟩, hv⟩, fun hf => ⟨fun _ => hrun, fun m' hj =>
-    h k G₁ m' (join_threads hr hj).1 (at_join h₁ hph hf hj)⟩⟩
-  · show (0 : Nat) < u
-    rcases hph with ⟨-, rfl, -⟩ | ⟨-, rfl, -⟩ <;> decide
-  · rcases hph with ⟨rfl, -⟩ | ⟨rfl, -⟩
-    · exact .inl rfl
-    · exact .inr rfl
+  have h0 : m₁.threads[0]? = some { spawner := 0, joined := true } := by
+    rw [h₁.threads]; rcases hw' with ⟨rfl, -⟩ | ⟨rfl, -⟩ <;> rfl
+  have hr₁ : m₁.threads[u]? = some { spawner := 0, joined := false, joiner := some 0 } := by
+    rw [h₁.threads]; rcases hw' with ⟨rfl, rfl, -⟩ | ⟨rfl, rfl, -⟩ <;> rfl
+  refine ⟨fun _ => ⟨Nat.pos_of_ne_zero hu0, (Array.getElem?_eq_some_iff.mp hr₁).1, ⟨S, ?_⟩,
+    joinValid_main h0 rfl hr₁⟩, fun hf m' hj =>
+    h k G₁ m' (join_threads hr₁ hj).1 (at_join h₁ hw' hf hj)⟩
+  rcases hw' with ⟨rfl, -⟩ | ⟨rfl, -⟩
+  · exact .inl rfl
+  · exact .inr rfl
 
 /-- **A spawn in `main`'s walk** (`WP.spawnC`, `at_spawn`). -/
 theorem wp_spawn {G : ThreadId → Gh} {m : Mem} {n : Nat} {S : Word} {ph ph' : Ph}
     {Q : Except ErrName ThreadId × Unit → (ThreadId → Gh) → Mem → Nat → Prop}
     (hph : ph = .pre ∧ ph' = .one ∨ ph = .one ∧ ph' = .j1)
     (hi : At v ph S (upd G 0 (.main ph S)) m)
-    (h : ∀ k G₁ m', At v ph' S (upd G₁ 0 (.main ph' S)) m' →
+    (h : ∀ k G₁ m', m'.current = 0 → At v ph' S (upd G₁ 0 (.main ph' S)) m' →
       Q (.ok (recs ph).size, ()) G₁ m' k) :
     (proto v).WP 0 ((spawnC (.read S.p) : CM Tgt Unit _).run ()) Q G m n := by
   refine WP.spawnC fun k _ => ⟨_, ⟨ph, S, hi⟩, fun G₁ m₁ hg hi₁ => ⟨_, ⟨S.p, rfl, rfl⟩, fun c m' hf => ?_⟩⟩
   have h₁ := at_of hi₁ hg
+  have hc : m'.current = 0 := congrArg Mem.current (fork_eq hf).2
   obtain ⟨rfl, -⟩ := fork_threads hf
-  have := h k _ _ (at_spawn h₁ hph hf)
+  have := h k _ _ hc (at_spawn h₁ hph hf)
   rwa [← h₁.threads] at this
 
 /-- `main`'s post: the result, and every reader joined. -/
 def QM (w : BitVec 32) : BitVec 32 → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun x _ m _ => x = w ∧ joinedAll 0 m
+  fun x _ m _ => x = w ∧ allConsumed m
 
 theorem main_spec (σ : Placement) (d : Nat) :
     (proto v).WP 0 (prog v w) (QM w) (fun _ => .none) { mem0 σ with current := 0 } d := by
@@ -382,19 +410,19 @@ theorem main_spec (σ : Placement) (d : Nat) :
     (by show 0 < (mem0 σ).threads.size; rw [hth]; decide) hp fun p m₁ r₁ _ _ ho₁ hr₁ hs₁ => ?_)
   rw [upd_upd] at ho₁
   obtain ⟨S, rfl, h₁⟩ := at_start ho₁ hr₁ (hs₁.threads.trans hth)
-  refine WP.bind (wp_spawn (.inl ⟨rfl, rfl⟩) h₁ fun k₂ G₂ m₂ h₂ => ?_)
+  refine WP.bind (wp_spawn (.inl ⟨rfl, rfl⟩) h₁ fun k₂ G₂ m₂ _ h₂ => ?_)
   simp only [StateT.run_bind]
-  refine WP.bind (wp_spawn (.inr ⟨rfl, rfl⟩) h₂ fun k₃ G₃ m₃ h₃ => ?_)
+  refine WP.bind (wp_spawn (.inr ⟨rfl, rfl⟩) h₂ fun k₃ G₃ m₃ hc₃ h₃ => ?_)
   simp only [StateT.run_bind]
-  refine WP.bind (wp_join (.inl ⟨rfl, rfl, rfl⟩) h₃ fun k₄ G₄ m₄ _ h₄ => ?_)
-  refine WP.bind (wp_join (.inr ⟨rfl, rfl, rfl⟩) h₄ fun k₅ G₅ m₅ hc₅ h₅ => ?_)
+  refine WP.bind (wp_join (.inl ⟨rfl, rfl, rfl⟩) h₃ hc₃ fun k₄ G₄ m₄ hc₄ h₄ => ?_)
+  refine WP.bind (wp_join (.inr ⟨rfl, rfl, rfl⟩) h₄ hc₄ fun k₅ G₅ m₅ hc₅ h₅ => ?_)
   -- `main` holds the whole share and writes
   obtain ⟨rO, ho₅⟩ := h₅.own
   refine WP.callMC_fownedS (rewrite_spec (v := v)) ho₅ hc₅ (by rw [h₅.threads]; decide)
     ⟨S.E, shareRes S.H Frac.one, fun _ => .inr rfl, rfl, h₅.rest, by decide, S.H, h₅.word,
       shareRes_sheap _ _⟩ fun x m₆ r₆ _ _ _ hq hs₆ => ?_
   refine ⟨(Zig.sep_lift.mp hq).1, ?_⟩
-  unfold joinedAll
+  unfold allConsumed
   rw [hs₆.threads, h₅.threads]; simp [recs]
 
 /-! ## Every schedule -/

@@ -142,7 +142,7 @@ omit h hfit in
 is left. -/
 def QM (I : FAllocInv) (φ : Frac) (vtp : Ptr) (fns : VTableFns) (v : BitVec 32) (_ : ThreadId → Gh)
     (m : Mem) (_ : Nat) : Prop :=
-  (v = 0 ∨ v = 42) ∧ joinedAll 0 m ∧ ∃ r, FOwned (upd (fun _ => rnil) 0 r) rnil m ∧
+  (v = 0 ∨ v = 42) ∧ allConsumed m ∧ ∃ r, FOwned (upd (fun _ => rnil) 0 r) rnil m ∧
     (I.own ⋆ (I.fee φ ⋆ vtR vtp fns.toList) ⋆ plain) r
 
 omit h hfit [Ext] in

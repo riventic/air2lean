@@ -1,4 +1,5 @@
 import ZigLean.Mem.Enc
+import ZigLean.Mem.Tls
 import ZigLean.Union
 import ZigLean.Simp
 
@@ -665,20 +666,69 @@ theorem Mem.readAt_cases {m : Mem} {blk : Block} {block : BlockId} {off len : Na
     {kind : AccessKind} : (m.readAt blk block off len kind).host = m.host :=
   Mem.readAt_cases (P := fun x => x.host = m.host) rfl rfl
 
+/-! ## The thread records' `threadlocal` instances (`ZigLean/Mem/Tls.lean`) -/
+
+@[simp] theorem Mem.setTls_blocks (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) :
+    (m.setTls t ids).blocks = m.blocks := rfl
+
+@[simp] theorem Mem.setTls_current (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) :
+    (m.setTls t ids).current = m.current := rfl
+
+@[simp] theorem Mem.setTls_clocks (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) :
+    (m.setTls t ids).clocks = m.clocks := rfl
+
+@[simp] theorem Mem.setTls_footprint (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) :
+    (m.setTls t ids).footprint = m.footprint := rfl
+
+@[simp] theorem Mem.setTls_threads_size (m : Mem) (t : ThreadId)
+    (ids : Array (BlockId × BlockId)) : (m.setTls t ids).threads.size = m.threads.size := by
+  simp [Mem.setTls]
+
+theorem Mem.tlsOf_setTls (m : Mem) (t u : ThreadId) (ids : Array (BlockId × BlockId))
+    (ht : t < m.threads.size) :
+    (m.setTls t ids).tlsOf u = if u = t then ids else m.tlsOf u := by
+  unfold Mem.tlsOf Mem.setTls
+  simp only [Array.getElem?_modify]
+  by_cases hu : u = t
+  · subst hu; simp [Array.getElem?_eq_getElem ht]
+  · simp [Ne.symm hu, hu]
+
+theorem Mem.tlsOf_setTls_ne (m : Mem) {t u : ThreadId} (ids : Array (BlockId × BlockId)) (h : u ≠ t) :
+    (m.setTls t ids).tlsOf u = m.tlsOf u := by
+  unfold Mem.tlsOf Mem.setTls
+  simp [Array.getElem?_modify, Ne.symm h]
+
+/-- A thread that does not exist gets no instances. -/
+theorem Mem.setTls_of_size_le {m : Mem} {t : ThreadId} (ids : Array (BlockId × BlockId))
+    (h : m.threads.size ≤ t) : m.setTls t ids = m := by
+  have e : (m.threads.modify t fun r => { r with tls := ids }) = m.threads :=
+    Array.ext_getElem? fun i => by
+      rw [Array.getElem?_modify]
+      split
+      · rename_i h'; subst h'; simp [Array.getElem?_eq_none h]
+      · rfl
+  unfold Mem.setTls; rw [e]
+
+theorem Mem.tlsOf_of_threads {m m' : Mem} (h : m'.threads = m.threads) (t : ThreadId) :
+    m'.tlsOf t = m.tlsOf t := by
+  unfold Mem.tlsOf; rw [h]
+
 /-! ## The environment components
 
 The parts of a memory that only the environment's own primitives change: the device state
 (`Mem.dev`, L13: `vload`, `vstore`, `vasm`, `vasmEffect`), the installed host (`Mem.host`, ENV-01/03:
-`Env.Linux.read`/`write`/`close`) and the clock-read count (`Mem.os.clockReads`, OSK-01:
-`Os.readClock`). The full-state logic owns each as one exclusive fragment of one cell
-(`ZigLean/Sep/Core/MemAuth.lean`, `docs/sep-full-state.md` §Environment fragments); every other
-primitive keeps all of them at once (`Mem.env`). -/
+`Env.Linux.read`/`write`/`close`), the clock-read count (`Mem.os.clockReads`, OSK-01:
+`Os.readClock`), and which blocks are the `threadlocal` instances of thread `t` (`Mem.tlsOf`, one
+component per thread: `Mem.setTls`, the thread's start). The full-state logic speaks of each by the
+fragments of one cell (`ZigLean/Sep/Core/MemAuth.lean`, `docs/sep-full-state.md` §Environment
+fragments); every other primitive keeps all of them at once (`Mem.env`). -/
 
 /-- An environment component (module section above). -/
 inductive EnvKey where
   | dev
   | host
   | clock
+  | tls (t : ThreadId)
   deriving DecidableEq, Repr
 
 /-- The value of an environment component. -/
@@ -686,42 +736,100 @@ abbrev EnvKey.Val : EnvKey → Type
   | .dev => DevState
   | .host => Env.Host
   | .clock => Nat
+  | .tls _ => Array (BlockId × BlockId)
 
 /-- The memory's environment: the value of each component. -/
 def Mem.env (m : Mem) : (k : EnvKey) → k.Val
   | .dev => m.dev
   | .host => m.host
   | .clock => m.os.clockReads
+  | .tls t => m.tlsOf t
 
 /-- The memory with the component `k` replaced by `v`: the step of `k`'s own primitive. -/
 def Mem.putEnv (m : Mem) : (k : EnvKey) → k.Val → Mem
   | .dev, D => { m with dev := D }
   | .host, H => { m with host := H }
   | .clock, n => { m with os := { m.os with clockReads := n } }
+  | .tls t, ids => m.setTls t ids
+
+/-- `m` has the component `k`: a thread that does not exist has no instances. -/
+def EnvKey.In (m : Mem) : EnvKey → Prop
+  | .tls t => t < m.threads.size
+  | _ => True
 
 /-- Two memories have the same environment iff each component agrees: `simp` reduces a step's
 `m'.env = m.env` to its components, which a record update leaves by projection. -/
 @[simp] theorem Mem.env_eq_iff {m m' : Mem} :
-    m'.env = m.env ↔ m'.dev = m.dev ∧ m'.host = m.host ∧ m'.os.clockReads = m.os.clockReads := by
+    m'.env = m.env ↔ m'.dev = m.dev ∧ m'.host = m.host ∧ m'.os.clockReads = m.os.clockReads ∧
+      ∀ t : ThreadId, ((m'.threads[t]?).map (·.tls)).getD #[] = ((m.threads[t]?).map (·.tls)).getD #[] := by
   constructor
   · intro h
-    exact ⟨congrFun h .dev, congrFun h .host, congrFun h .clock⟩
-  · rintro ⟨h1, h2, h3⟩
-    funext k; cases k
-    · exact h1
-    · exact h2
-    · exact h3
+    exact ⟨congrFun h .dev, congrFun h .host, congrFun h .clock, fun t => congrFun h (.tls t)⟩
+  · rintro ⟨h1, h2, h3, h4⟩
+    funext k; cases k with
+    | dev => exact h1
+    | host => exact h2
+    | clock => exact h3
+    | tls t => exact h4 t
 
-@[simp] theorem Mem.env_putEnv_self (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).env k = v := by
-  cases k <;> rfl
+/-- A step that changes only the thread records, and no thread's instances, keeps the environment. -/
+theorem Mem.env_of_threads {m : Mem} {ts : Array ThreadRec}
+    (h : ∀ t : ThreadId, ((ts[t]?).map (·.tls)).getD #[] = m.tlsOf t) :
+    ({ m with threads := ts } : Mem).env = m.env :=
+  Mem.env_eq_iff.mpr ⟨rfl, rfl, rfl, h⟩
+
+/-- A new thread has no instances yet. -/
+theorem Mem.env_push (m : Mem) {rec : ThreadRec} (h : rec.tls = #[]) :
+    ({ m with threads := m.threads.push rec } : Mem).env = m.env :=
+  Mem.env_of_threads fun t => by
+    unfold Mem.tlsOf
+    rw [Array.getElem?_push]
+    split
+    · rename_i e; subst e; simp [h]
+    · rfl
+
+/-- A new record of a thread (a join, a detach) with the instances of the old one. -/
+theorem Mem.env_setThread (m : Mem) {u : ThreadId} {rec : ThreadRec}
+    (h : u < m.threads.size → rec.tls = m.tlsOf u) :
+    ({ m with threads := m.threads.set! u rec } : Mem).env = m.env :=
+  Mem.env_of_threads fun t => by
+    by_cases e : u = t
+    · subst e
+      by_cases hu : u < m.threads.size
+      · simp [Array.set!_eq_setIfInBounds, hu, h hu]
+      · simp [Mem.tlsOf, Array.set!_eq_setIfInBounds, hu]
+    · simp [Mem.tlsOf, Array.set!_eq_setIfInBounds, e]
+
+theorem Mem.env_putEnv_self (m : Mem) (k : EnvKey) (v : k.Val) (hk : k.In m) :
+    (m.putEnv k v).env k = v := by
+  cases k with
+  | tls t => exact (Mem.tlsOf_setTls m t t v hk).trans (if_pos rfl)
+  | _ => rfl
 
 /-- Setting a component to its own value changes nothing. -/
 @[simp] theorem Mem.putEnv_env (m : Mem) (k : EnvKey) : m.putEnv k (m.env k) = m := by
-  cases k <;> rfl
+  cases k with
+  | tls t =>
+    show m.setTls t (m.tlsOf t) = m
+    have e : (m.threads.modify t fun r => { r with tls := m.tlsOf t }) = m.threads := by
+      refine Array.ext_getElem? fun i => ?_
+      rw [Array.getElem?_modify]
+      split
+      · rename_i h; subst h
+        cases hr : m.threads[t]? with
+        | none => rfl
+        | some r => simp [Mem.tlsOf, hr]
+      · rfl
+    unfold Mem.setTls
+    rw [e]
+  | _ => rfl
 
 theorem Mem.env_putEnv_ne (m : Mem) {k k' : EnvKey} (v : k.Val) (h : k' ≠ k) :
     (m.putEnv k v).env k' = m.env k' := by
-  cases k <;> cases k' <;> first | rfl | exact absurd rfl h
+  cases k <;> cases k' <;> first
+    | rfl
+    | exact absurd rfl h
+    | exact Mem.tlsOf_setTls_ne m v fun e => h (by rw [e])
 
 @[simp] theorem Mem.putEnv_blocks (m : Mem) (k : EnvKey) (v : k.Val) : (m.putEnv k v).blocks = m.blocks := by
   cases k <;> rfl
@@ -743,9 +851,9 @@ theorem Mem.env_putEnv_ne (m : Mem) {k k' : EnvKey} (v : k.Val) (h : k' ≠ k) :
     (m.putEnv k v).footprint = m.footprint := by
   cases k <;> rfl
 
-@[simp] theorem Mem.putEnv_threads (m : Mem) (k : EnvKey) (v : k.Val) :
-    (m.putEnv k v).threads = m.threads := by
-  cases k <;> rfl
+@[simp] theorem Mem.putEnv_threads_size (m : Mem) (k : EnvKey) (v : k.Val) :
+    (m.putEnv k v).threads.size = m.threads.size := by
+  cases k <;> first | rfl | exact Mem.setTls_threads_size ..
 
 /-- `m'` has `m`'s stack states, placement, step count and environment (`Mem.env`): a step that
 only records accesses, reads, writes bytes, or changes the threads' vector clocks (`Mem.clocks`,
@@ -760,7 +868,7 @@ theorem Mem.Aux.refl (m : Mem) : m.Aux m := ⟨rfl, rfl, rfl, rfl⟩
 /-- Changing only the OS state preserves the environment when the clock cursor stays put. -/
 theorem Mem.Aux.osState {m : Mem} {o : OsState} (hc : o.clockReads = m.os.clockReads) :
     m.Aux { m with os := o } :=
-  ⟨rfl, rfl, rfl, Mem.env_eq_iff.mpr ⟨rfl, rfl, hc⟩⟩
+  ⟨rfl, rfl, rfl, Mem.env_eq_iff.mpr ⟨rfl, rfl, hc, fun _ => rfl⟩⟩
 
 theorem Mem.Aux.trans {m₁ m₂ m₃ : Mem} (h₁ : m₁.Aux m₂) (h₂ : m₂.Aux m₃) : m₁.Aux m₃ :=
   ⟨h₂.1.trans h₁.1, h₂.2.1.trans h₁.2.1, h₂.2.2.1.trans h₁.2.2.1, h₂.2.2.2.trans h₁.2.2.2⟩
@@ -1007,11 +1115,11 @@ theorem freeRaces_of_clock {m : Mem} {b n : Nat}
     (VClock.le_bump (m.clocks[m.current]!) m.current)
   rw [hcl] at hle; cases hle
 
-/-- The end of a block does not race if each other thread is a child of the current thread that
-it joined (and there are as many clocks as threads). -/
+/-- The end of a block does not race if the current thread joined each other thread (and there are
+as many clocks as threads). -/
 theorem freeRaces_of_joined {m : Mem} {b n : Nat} (hcs : m.clocks.size = m.threads.size)
     (h : ∀ u < m.threads.size, u = m.current ∨
-      ∃ r, m.threads[u]? = some r ∧ r.spawner = m.current ∧ r.joined = true ∧ r.released = false) :
+      ∃ r, m.threads[u]? = some r ∧ r.joiner = some m.current ∧ r.joined = true ∧ r.released = false) :
     m.freeRaces b n = false := by
   apply Bool.eq_false_iff.mpr
   intro hany
@@ -1338,10 +1446,20 @@ theorem LawfulEnc.ofTag {α : Type} {n : Nat} (tagEnc : Enc (BitVec n)) (htag : 
     rw [hdec, henc, @LawfulEnc.decode_encode _ tagEnc htag]
     exact hk v
 
-/-- `NoRace` only reads `footprint`/`clocks`/`current`, none of which `Mem.write` touches. -/
-theorem noRace_write {m : Mem} {b' : BlockId} {blk' : Block} {o' : Nat} {bs : Array Byte}
-    {block : BlockId} {off len : Nat} {kind : AccessKind} :
-    NoRace (m.write b' blk' o' bs) block off len kind ↔ NoRace m block off len kind := Iff.rfl
+/-- A write keeps every block's kind, so it changes no race check. -/
+theorem noRace_write {m : Mem} {b : BlockId} {blk : Block} {o : Nat} {bs : Array Byte}
+    (hb : m.blocks[b]? = some blk) {block : BlockId} {off len : Nat} {kind : AccessKind} :
+    NoRace (m.write b blk o bs) block off len kind ↔ NoRace m block off len kind := by
+  have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
+  have he : (m.write b blk o bs).isErrno block = m.isErrno block := by
+    unfold Mem.isErrno Mem.write
+    simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
+    by_cases h : b = block
+    · subst h; cases blk; simp [hlt, hb]; split <;> simp_all
+    · simp [h]
+  unfold NoRace raceCheck
+  rw [he]
+  rfl
 
 /-- A load from any block: it records the read unless the block is a `const` global. -/
 theorem load_read {α : Type} [Enc α] {m : Mem} {p : Ptr} {a : Nat} {b : BlockId} {blk : Block}

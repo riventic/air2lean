@@ -81,7 +81,7 @@ theorem load_shared {p : Ptr} {b : BlockId} {Al : Nat} {bs : Array Byte} {x y r�
 
 /-- `main`'s post: not 0, with every thread joined. -/
 def QM (v : Except ErrName (BitVec 32)) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  v ≠ .ok 0 ∧ (∀ e, v ≠ .error e) ∧ joinedAll 0 m
+  v ≠ .ok 0 ∧ (∀ e, v ≠ .error e) ∧ allConsumed m
 
 /-- **`storeBuffer`**, from the start memory. -/
 theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals σ₀ []) (d : Nat) :
@@ -93,7 +93,7 @@ theorem main_wp {σ₀ : Placement} {m₀ : Mem} (hm₀ : m₀ = Mem.ofGlobals �
   unfold storeBuffer
   fsym [FTriple.allocStack', inv_start (wOf := wOf), p_init (wOf := wOf),
     inv_spawn (wOf := wOf), right_wp,
-    wp_join (wOf := wOf), load_shared, Mem.Freeable.of_fowned, joinedAll_of_threads, QM, hb]
+    wp_join (wOf := wOf), load_shared, Mem.Freeable.of_fowned, allConsumed_of_threads, QM, hb]
 
 /-! ## The results -/
 

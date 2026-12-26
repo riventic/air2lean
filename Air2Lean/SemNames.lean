@@ -42,24 +42,31 @@ theorem valOk_openEnum {E : Type} {s : Bool} {w : Nat} {n : String} {tag : TyId}
     v = .int s w (bits (dec (v.toBV w))) := by
   rw [tags]; exact valOk_int (Bool.and_eq_true_iff.1 h).1
 
-/-- The tags of a search tree. -/
-def treeTags {α : Type} : Zig.TagTree α → List Int
+/-- The tags of a search tree with their values. -/
+def treeEntries {α : Type} : Zig.TagTree α → List (Int × α)
   | .nil => []
-  | .node l t _ r => treeTags l ++ t :: treeTags r
+  | .node l t b r => treeEntries l ++ (t, b) :: treeEntries r
 
-theorem mem_treeTags {α : Type} : ∀ {tr : Zig.TagTree α} {x : Int} {a : α},
-    tr.find? x = some a → x ∈ treeTags tr
+/-- The tags of a search tree. -/
+def treeTags {α : Type} (tr : Zig.TagTree α) : List Int := (treeEntries tr).map (·.1)
+
+theorem mem_treeEntries {α : Type} : ∀ {tr : Zig.TagTree α} {x : Int} {a : α},
+    tr.find? x = some a → (x, a) ∈ treeEntries tr
   | .nil, _, _, h => by simp [Zig.TagTree.find?] at h
   | .node l t b r, x, a, h => by
-    simp only [treeTags, List.mem_append, List.mem_cons]
+    simp only [treeEntries, List.mem_append, List.mem_cons]
     simp only [Zig.TagTree.find?] at h
     split at h
-    · exact .inl (mem_treeTags h)
-    · exact .inr (.inr (mem_treeTags h))
+    · exact .inl (mem_treeEntries h)
+    · exact .inr (.inr (mem_treeEntries h))
     · next h1 h2 =>
       have n1 : ¬ x < t := fun hl => by simp [Zig.TagTree.lt_iff.mpr hl] at h1
       have n2 : ¬ t < x := fun hl => by simp [Zig.TagTree.lt_iff.mpr hl] at h2
-      exact .inr (.inl (by omega))
+      cases h
+      exact .inr (.inl (by rw [show x = t by omega]))
+
+theorem mem_treeTags {α : Type} {tr : Zig.TagTree α} {x : Int} {a : α} (h : tr.find? x = some a) :
+    x ∈ treeTags tr := List.mem_map.2 ⟨_, mem_treeEntries h, rfl⟩
 
 theorem val_inj {s : Bool} {w : Nat} {a b : BitVec w} (h : Zig.val s a = Zig.val s b) : a = b := by
   cases s
@@ -129,6 +136,88 @@ theorem tagNameIn_tree {w : Nat} {first : Nat} {fields : List (String × Int)}
       simp only [List.any_eq_true, beq_iff_eq] at this
       obtain ⟨f, hf, h⟩ := this
       exact absurd (val_inj h) (h2 f hf)
+
+/-! ## Comparisons and conversions of enums -/
+
+/-- Two values of an enum are equal when their tags are. -/
+theorem beq_bits {E : Type} [DecidableEq E] {w : Nat} {bits : E → BitVec w} {dec : BitVec w → E}
+    (h : ∀ e, dec (bits e) = e) (a b : E) : (a == b) = (bits a == bits b) := by
+  rw [Bool.eq_iff_iff]
+  simp only [beq_iff_eq]
+  exact ⟨congrArg _, fun q => by rw [← h a, ← h b, q]⟩
+
+/-- `@enumFromInt` to an exhaustive enum: the generated search in its tags `tr`, when `tr` and `fields` have
+the same. -/
+theorem enumCast_tree {E : Type} {f : Func} {t tag : TyId} {n : String} {fields : Array (String × Int)}
+    {s : Bool} {w : Nat} {bits : E → BitVec w} {tr : Zig.TagTree E}
+    (ht : f.types[t]? = some (.enum n tag true fields)) (hg : f.types[tag]? = some (.int s w))
+    (found : fields.toList.all (fun p => (tr.find? p.2).isSome) = true)
+    (only : (treeEntries tr).all (fun p => bits p.2 == litBV w p.1 && fields.toList.any (·.2 == p.1)) = true)
+    (safe : Bool) (v : Int) :
+    enumCast f t safe v = (fun e => Value.int s w (bits e)) <$> Zig.enumOf (tr.find? v) safe := by
+  simp only [enumCast, enumTag?, intTy?, tyOf, ht, hg, Option.getD_some, ite_true, ← Array.any_toList]
+  cases hv : tr.find? v with
+  | none =>
+    have : fields.toList.any (fun p => p.2 == v) = false := by
+      rw [Bool.eq_false_iff]
+      intro h
+      obtain ⟨p, hp, h⟩ := List.any_eq_true.1 h
+      have := List.all_eq_true.1 found p hp
+      rw [beq_iff_eq.1 h, hv] at this
+      cases this
+    rw [this]; rfl
+  | some a =>
+    have := List.all_eq_true.1 only _ (mem_treeEntries hv)
+    obtain ⟨hb, ha⟩ := Bool.and_eq_true_iff.1 this
+    rw [ha, ← beq_iff_eq.1 hb]; rfl
+
+/-- The least and the greatest value of an integer type. -/
+def intRange (s : Bool) (w : Nat) : Int × Int := if s then (-(2 ^ (w - 1)), 2 ^ (w - 1) - 1) else (0, 2 ^ w - 1)
+
+theorem val_litBV_iff {s : Bool} {w : Nat} (hw : s = false ∨ 0 < w) (v : Int) :
+    Zig.val s (litBV w v) = v ↔ (intRange s w).1 ≤ v ∧ v ≤ (intRange s w).2 := by
+  rw [litBV_eq_ofInt]
+  cases s with
+  | false =>
+    have hp : (0 : Int) < 2 ^ w := Int.pow_pos (by decide)
+    have : Zig.val false (BitVec.ofInt w v) = v % 2 ^ w := by
+      have h0 := Int.emod_nonneg v (Int.ne_of_gt hp)
+      simp only [Zig.val, BitVec.toNat_ofInt, Int.natCast_pow, Int.cast_ofNat_Int, Bool.false_eq_true, ite_false]
+      exact Int.toNat_of_nonneg h0
+    simp only [this, intRange, Bool.false_eq_true, ite_false]
+    constructor
+    · intro h
+      have h0 := Int.emod_nonneg v (Int.ne_of_gt hp)
+      have h1 := Int.emod_lt_of_pos v hp
+      omega
+    · intro h; exact Int.emod_eq_of_lt h.1 (by omega)
+  | true =>
+    have hw : 0 < w := by simpa using hw
+    simp only [intRange, ite_true, Zig.val]
+    constructor
+    · intro h
+      have h0 := BitVec.le_toInt (BitVec.ofInt w v)
+      have h1 := BitVec.toInt_lt (x := BitVec.ofInt w v)
+      rw [h] at h0 h1
+      omega
+    · intro h; exact BitVec.toInt_ofInt_eq_self hw h.1 (by omega)
+
+/-- `@enumFromInt` to an enum that is not exhaustive: every integer in the range of the tag type. -/
+theorem enumCast_open {E : Type} {f : Func} {t tag : TyId} {n : String} {fields : Array (String × Int)}
+    {s : Bool} {w : Nat} {bits : E → BitVec w} {dec : BitVec w → E} {ofInt : Int → Option E} {lo hi : Int}
+    (ht : f.types[t]? = some (.enum n tag false fields)) (hg : f.types[tag]? = some (.int s w))
+    (hb : ∀ b, bits (dec b) = b)
+    (hof : ∀ v, ofInt v = if lo ≤ v ∧ v ≤ hi then some (dec (BitVec.ofInt w v)) else none)
+    (hr : (lo, hi) = intRange s w ∧ (s = false ∨ 0 < w)) (safe : Bool) (v : Int) :
+    enumCast f t safe v = (fun e => Value.int s w (bits e)) <$> Zig.enumOf (ofInt v) safe := by
+  obtain ⟨hr, hw⟩ := hr
+  have hi := val_litBV_iff hw v
+  rw [← hr] at hi
+  simp only [enumCast, enumTag?, intTy?, tyOf, ht, hg, Option.getD_some, Bool.false_eq_true, ite_false, beq_iff_eq, hof]
+  by_cases h : Zig.val s (litBV w v) = v
+  · rw [ite_eq_left h, ite_eq_left (hi.1 h), litBV_eq_ofInt]
+    exact congrArg (fun b => (pure (Value.int s w b) : Zig.Result Value)) (hb _).symm
+  · rw [ite_eq_right h, ite_eq_right (mt hi.2 h)]; rfl
 
 /-- `@errorName` by the position of the error in the error table, whose names are the blocks from
 `first` on. -/

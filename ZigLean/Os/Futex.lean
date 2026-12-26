@@ -64,8 +64,9 @@ paths:
 * `EDOM` (:646; WAKE :1012) needs another opcode at the same key. Every ulock call of a row
   uses `COMPARE_AND_WAIT`, and any other op is `.unspecified`. The one other opcode in a run
   is `os_unfair_lock`'s `UL_UNFAIR_LOCK`, at a `std.Thread.Mutex` word on macOS, which the
-  STD-06 hand rows model without the kernel. A ulock wait at such a lock word while a thread
-  blocks in the lock is `-EDOM` natively but not in the model. That is a model gap (audit
+  OSL-01 rows (`ZigLean/Os/UnfairLock.lean`) model by the lock's contract, without the kernel. A
+  ulock wait at such a lock word while a thread blocks in the lock is `-EDOM` natively but not in
+  the model. That is a model gap (audit
   soundness-2026-10-14 §S6, finding 4).
 
 **Address validation** happens before an interrupt, pick, word read or queue change. The

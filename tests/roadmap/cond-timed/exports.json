@@ -23,7 +23,7 @@
     {
       "out": "air-macos/{version}",
       "source": "cond_timed.zig",
-      "filter": "cond_timed.,Thread.Mutex.lock,Thread.Mutex.unlock,Thread.Condition.,Thread.ResetEvent.,debug.assert,Thread.Futex.Deadline.,math.sub,Thread.Futex.timedWait,Thread.Futex.wait,Thread.Futex.DarwinImpl.wait,Thread.Futex.wake,Thread.Futex.DarwinImpl.wake,time.Timer.,time.Instant.,posix.clock_gettime,posix.errno,posix.unexpectedErrno,math.order",
+      "filter": "cond_timed.,Thread.Mutex.lock,Thread.Mutex.unlock,Thread.Mutex.DarwinImpl.,Thread.Condition.,Thread.ResetEvent.,debug.assert,Thread.Futex.Deadline.,math.sub,Thread.Futex.timedWait,Thread.Futex.wait,Thread.Futex.DarwinImpl.wait,Thread.Futex.wake,Thread.Futex.DarwinImpl.wake,time.Timer.,time.Instant.,posix.clock_gettime,posix.errno,posix.unexpectedErrno,math.order",
       "closure": [
         "cond_timed.handoff",
         "cond_timed.producer"

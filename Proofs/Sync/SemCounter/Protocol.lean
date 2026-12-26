@@ -55,6 +55,11 @@ def Ph.count : Ph → Nat
   | .joins | .fin => 2
   | _ => 0
 
+/-- The kid's joiner while `main` is there: `main` from its join call on. -/
+def Ph.joiner : Ph → Option ThreadId
+  | .joins => some 0
+  | _ => Option.none
+
 /-- The thread has the permit. -/
 def Ph.holds : Ph → Bool
   | .work _ b _ => b
@@ -106,8 +111,9 @@ def WE : Word 32 4 := { b := StructSite.b, o := Site.so + 16 }
 
 /-- The epoch's word and the mutex's word have different futex keys (one block, offsets `so + 16`
 and `so + 8`, `Mem.wordKey_ne_off`). -/
-theorem weKey_ne (m : Mem) : WE.key m ≠ L.key m :=
-  Mem.wordKey_ne_off (o := Site.so + 16) (o' := Site.so + 8) (by have := Site.so_mod; omega)
+theorem weKey_ne (m : Mem) : WE.key m ≠ L.key m := by
+  rw [L.key_eq]
+  exact Mem.wordKey_ne_off (o := Site.so + 16) (o' := Site.so + 8) (by have := Site.so_mod; omega)
     (by have := Site.so_mod; omega) (by omega) false false
 
 /-- The bytes of the condition's two words: `so + 12 .. so + 20`. -/
@@ -186,7 +192,7 @@ did not join yet. -/
 def Shape (Y : ThreadId → Ph) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧
   ((m.threads.size = 1 ∧ Y 0 = .pre ∧ ∀ u, 1 ≤ u → Y u = .none) ∨
-   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
+   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false, joiner := (Y 0).joiner } ∧
     (Y 0 = .joins ∨ ∃ k ≤ 2, ∃ b s, Y 0 = .work k b s) ∧
     (Y 1 = .fin ∨ ∃ k ≤ 2, ∃ b s, Y 1 = .work k b s) ∧
     ∀ u, 2 ≤ u → Y u = .none))
@@ -256,7 +262,7 @@ theorem gives {semOf : Tgt → Option Ptr} : (proto semOf).Gives StructSite.env 
 omit [Site] in
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 4 ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok 4 ∧ allConsumed m
 
 end SemCounter
 end Zig

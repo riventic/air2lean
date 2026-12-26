@@ -93,7 +93,7 @@ there is no quantitative stack/quota model or native allocation adequacy theorem
 Custom allocators and runtime configuration are rejected in fallible mode. Group
 tasks retain the existing void/noreturn worker subset; arbitrary Io vtables remain outside
 this foundation. `Group.cancel` is modelled in [std-models.md](std-models.md#spurious-wakeups-and-cancelation)
-(C05); detached threads and explicit handle transfer are modelled separately
+(C05); detached threads and moved join handles are modelled separately
 ([std-models.md](std-models.md#thread-model), C07); `Io.async` futures (with their eager
 fallback under `fallible`) are qualified separately in [futures.md](futures.md). Project manifests select `spawn_policy` explicitly when
 fallible behavior is required; omission preserves the historical available default.

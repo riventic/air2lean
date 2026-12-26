@@ -154,8 +154,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
   · rw [upd_ne _ _ hu, hown u hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW rfl l, off_add, hs4]
-    show _ ↔ l.1 = Lo.b ∧ Lo.mo ≤ l.2 ∧ l.2 < Lo.mo + 4
-    rfl
+    exact (L Lo).in_iff.symm
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, rfl⟩
     · rw [hGu u hu]; exact .inr rfl
@@ -362,6 +361,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
       { m with
         clocks := (m.clocks.set! 0 (VClock.bump (m.clocks[0]!) 0)).push (VClock.bump (m.clocks[0]!) 0)
         threads := m.threads.push { spawner := 0, joined := false, gated := false }
+        born := m.born.push (VClock.bump (m.clocks[0]!) 0)
         scOff := so } := by
     intro so
     have hnew : (m.threads.push { spawner := 0, joined := false, gated := false })[k]? =
@@ -372,7 +372,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
       simp only [Array.getElem?_push]; rw [ite_eq_right (by unfold ThreadId at *; omega)]
     have hKk : Kid (fun u => (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u).2)
         { m with threads := m.threads.push { spawner := 0, joined := false, gated := false } } k :=
-      ⟨false, hnew, by simp only [hXk, Ph.isKid], nofun⟩
+      ⟨false, hnew.trans (by simp only [hX0]; simp [X.joiner]), by simp only [hXk, Ph.isKid], nofun⟩
     have h00 := hu.shape.1
     have hzero : ∀ j, k < j → ∀ u, j ≤ u →
         (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) u).2 = {} := fun j hj u hu' => by
@@ -385,7 +385,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM r
       · exact absurd (hsz.symm.trans hs) (by decide)
       · exact .inr (.inr ⟨by simp [hsz], by simp only [hX0]; rfl, by simp only [hX0]; nofun,
           by simp only [hX0]; nofun,
-          ⟨j1, by rw [hold 1 (by decide)]; exact hr1,
+          ⟨j1, by rw [hold 1 (by decide)]; exact hr1.trans (by dsimp only; rw [hX0, hG0]; rfl),
             by simpa only [hXo 1 (by decide) (by decide)] using hk1,
             fun h => by simpa only [hXo 1 (by decide) (by decide)] using hf1 h⟩,
           hKk, fun u hu' => hzero 3 (by decide) u hu'⟩)

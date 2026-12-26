@@ -77,6 +77,9 @@ def code : IoMutexCode Tgt IoFutexImpl.hand.ops where
 
 /-- **`Io.Mutex` of this program is a mutex** (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := code.impl
+
+/-- A `lock` of `Io.Mutex` takes two turns, and an `unlock` takes two (`MutexImpl.Turns`). -/
+theorem ioMutex_turns : mutex.Turns 2 2 := code.turns IoFutexImpl.hand_lockTurns
 -- END case instances
 
 end Sync.CaseContracts.V0_17_1.H_6c696e7578
@@ -149,6 +152,15 @@ futex, no panic, under every schedule. -/
 theorem mutexCounter_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (mutexCounter io) (mem0 σ)).run ≠ some (.error e) :=
   code.run_safe env henv (gs := []) (by decide) io .emp
+
+/-- **`mutexCounter` ends** under every weakly fair schedule (premise SCH-01), although its threads
+wait for a lock: from some bound on, every `fuel` gives 4 or a stack overflow (premise STK-01). -/
+theorem mutexCounter_returns (env : Env) (henv : env.spawn = .available) {σ : Placement} (io : Io) :
+    ∀ o, Sched.WeakFair env dispatch (mutexCounter io) (mem0 σ) o →
+      ∃ bound, ∀ fuel, bound ≤ fuel →
+        ∃ r, (Sched.run env dispatch fuel o (mutexCounter io) (mem0 σ)).run = some r ∧
+          ((∃ m, r = .ok (.ok 4, m)) ∨ r = .error .stackOverflow) :=
+  code.run_returns env henv (gs := []) (by decide) io .emp ioMutex_turns
 -- END case instances
 
 end Sync.CaseContracts.V0_17_1.H_6c696e7578.MutexCounter
@@ -204,6 +216,9 @@ def code : IoMutexCode Tgt IoFutexImpl.hand.ops where
 
 /-- **`Io.Mutex` of this program is a mutex** (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := code.impl
+
+/-- A `lock` of `Io.Mutex` takes two turns, and an `unlock` takes two (`MutexImpl.Turns`). -/
+theorem ioMutex_turns : mutex.Turns 2 2 := code.turns IoFutexImpl.hand_lockTurns
 -- END case instances
 
 end Sync.CaseContracts.V0_16_0.H_6c696e7578
@@ -259,6 +274,9 @@ def code : IoMutexCode Tgt IoFutexImpl.hand.ops where
 
 /-- **`Io.Mutex` of this program is a mutex** (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := code.impl
+
+/-- A `lock` of `Io.Mutex` takes two turns, and an `unlock` takes two (`MutexImpl.Turns`). -/
+theorem ioMutex_turns : mutex.Turns 2 2 := code.turns IoFutexImpl.hand_lockTurns
 -- END case instances
 
 end Sync.CaseContracts.V0_16_0.H_64617277696e

@@ -23,13 +23,12 @@ does not extend to futures, and the two are qualified separately.
 - **Idempotence.** As in std, `await` and `cancel` on a consumed future return the stored
   `result` again; they do not touch the task.
 - **Not threadsafe.** Both operations read and write the `Future` value with plain accesses, so
-  two threads that await or cancel one future concurrently race (`.illegal`). Only the thread
-  that called `Io.async` may consume the future: the join of another thread is `.illegal`
-  (`Thread.join`).
+  two threads that await or cancel one future concurrently race (`.illegal`). Any one thread that
+  the `Io.async` call happened before may consume the future (`Thread.claim`, THR-11); for another
+  thread the join is `.illegal`.
 - **A future must be consumed.** The runtime record and the task are released only by
-  `await`/`cancel` (`Io.Threaded` destroys its `Future` there). The task is a thread of its
-  spawner, so a spawner that ends with an unconsumed future fails `checkJoinedByChild`
-  (`.illegal`).
+  `await`/`cancel` (`Io.Threaded` destroys its `Future` there). The task is a thread, so a future
+  that nobody consumed is a leak when `main` ends (`Sched.State.leaks`: `.illegal`).
 - **Ownership.** The task receives its by-value argument tuple as a spawn target and owns the
   result cells of the runtime record until the join returns them to the awaiter
   (`Zig.Conc.Capture`, `Zig.FCapture`).

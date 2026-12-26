@@ -31,7 +31,7 @@ namespace Sync.Mailbox
 
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 34 ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok 34 ∧ allConsumed m
 
 variable {K : Cfg} {Tgt : Type} {swOf : Tgt → Option Ptr}
 
@@ -94,8 +94,8 @@ theorem main_spec (sw : Ptr → Tgt) (hsw : ∀ p, swOf (sw p) = some p) {Sm : T
   fsym [inv_of_box (K := K) (swOf := swOf) hG, inv_spawn (K := K) (swOf := swOf),
     wp_waitM I hLc io hgv,
     wp_loadA (K := K) (swOf := swOf), wp_loadB (K := K) (swOf := swOf),
-    inv_joins (K := K) (swOf := swOf), wp_join (K := K) (swOf := swOf),
-    StructLo.BlkOk.freeable, joinedAll_of_threads, empty_disj, hsw, hz, semBytes, hb]
+    wp_join (K := K) (swOf := swOf),
+    StructLo.BlkOk.freeable, allConsumed_of_threads, empty_disj, hsw, hz, semBytes, hb]
 
 end Walks
 

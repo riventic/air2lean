@@ -272,4 +272,31 @@ theorem left (p : Ptr) (v : BitVec 64) (b c : Bool) (z : MemM Unit)
   refine FTotalTriple.bind hz fun _ => ?_
   fsym
 
+/-! ## A step that no case gets past (ledger #stuck-step-tried-per-case) -/
+
+/-- `n` conditionals whose branches leave different values, then `z`. -/
+def differ (p : Ptr) (b : Nat → Bool) (z : MemM Unit) : Nat → MemM Unit
+  | 0 => z
+  | n + 1 => do
+    if b n then Zig.store (α := BitVec 64) 8 (p.add (8 * n)) 1 else Zig.store (α := BitVec 64) 8 (p.add (8 * n)) 2
+    differ p b z n
+
+set_option linter.unusedVariables false in
+/-- Rejected: the side goal of the only rule of `z` is false (`h` holds the claim). No case of the joined paths
+takes that rule, so the false goal is left once, for the joined state, not once per case. -/
+example (p : Ptr) (u v w : BitVec 64) (b : Nat → Bool) (z : MemM Unit) (A : FAssn)
+    (hz : 16 ∣ 2 ^ 3 → FTotalTriple A z (fun _ => A))
+    (h : FTotalTriple (up (pts p 8 u) ⋆ up (pts (p.add 8) 8 v) ⋆ up (pts (p.add 16) 8 w) ⋆ A)
+      (do differ p b z 3; if b 7 then pure () else pure ())
+      (fun _ => FAssn.ex fun u : BitVec 64 => FAssn.ex fun v : BitVec 64 => FAssn.ex fun w : BitVec 64 =>
+        up (pts p 8 u) ⋆ up (pts (p.add 8) 8 v) ⋆ up (pts (p.add 16) 8 w) ⋆ A) → False) : True := by
+  run_tac do
+    let claim := (← Lean.Meta.inferType (← Lean.Meta.getLocalDeclFromUserName `h).toExpr).bindingDomain!
+    let g ← Lean.Meta.mkFreshExprSyntheticOpaqueMVar claim
+    let gs ← Lean.Elab.Tactic.evalTacticAt (← `(tactic| (repeat unfold differ); fsym [$(Lean.mkIdent `hz)])) g.mvarId!
+    let left ← gs.mapM (·.getType)
+    unless left.length == 1 && left.all (·.isAppOfArity ``Dvd.dvd 4) do
+      Lean.throwError "expected the false side goal alone: {left}"
+  trivial
+
 end SepAuto.Joins

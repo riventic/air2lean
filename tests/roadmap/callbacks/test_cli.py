@@ -83,13 +83,29 @@ def main(exe):
                                     capture_output=True, text=True, timeout=120)
             assert result.returncode == 0, result.stderr
             assert "Zig.External.claim p0 .write *> _root_.CallbackModel.visit" in out.read_text()
-            del registry["models"][0]["footprint"]
-            result = subprocess.run([str(exe), str(air), "-o", str(out), "--namespace", "T",
-                                     "--prefix", "async_cb.", "--profile", "abi64-le-v1",
-                                     "--model-registry", registry_file(tmp, registry)],
-                                    capture_output=True, text=True, timeout=120)
-            assert result.returncode == 1 and "needs a declared 'footprint'" in result.stderr
-            checks += 2
+            missing = json.loads(json.dumps(registry))
+            del missing["models"][0]["footprint"]
+            # A recorded footprint claims nothing, so an assumption never stands for its evidence.
+            recorded = json.loads(json.dumps(registry))
+            recorded["models"][0]["footprint"] = "recorded"
+            proved = json.loads(json.dumps(recorded))
+            proved["models"][0].update(trust="proved", proof="CallbackModel.recordedEvidence")
+            for changed, error in ((missing, "needs a declared 'footprint'"),
+                                   (recorded, "a recorded footprint needs trust 'proved'"),
+                                   (proved, None)):
+                result = subprocess.run([str(exe), str(air), "-o", str(out), "--namespace", "T",
+                                         "--prefix", "async_cb.", "--profile", "abi64-le-v1",
+                                         "--model-registry", registry_file(tmp, changed)],
+                                        capture_output=True, text=True, timeout=120)
+                if error is None:
+                    assert result.returncode == 0, result.stderr
+                    text = out.read_text()
+                    assert "Zig.External.claim" not in text
+                    assert "Zig.External.recorded (_root_.CallbackModel.visit " in text
+                    assert "∧ Zig.External.Contract.Recorded _root_.CallbackModel.visit" in text
+                else:
+                    assert result.returncode == 1 and error in result.stderr, result.stderr
+            checks += 4
     print(f"callbacks CLI checks: {checks}")
 
 

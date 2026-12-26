@@ -143,7 +143,8 @@ FIRST_CONTRACTS = {
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (
         'FillSpec', ['Fill.draw_spec', 'Fill.receive_spec', 'Fill.scribble_spec']),
-    'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
+    'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': (
+        'KeepSpec', ['Keep.node', 'Keep.count', 'Keep.values', 'Keep.valuesFrom']),
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
         'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
     'tests/roadmap/loop-tactics/items/Items/Inv.lean': (
@@ -179,7 +180,7 @@ FIRST_CONTRACTS = {
                            'Zig.FTotalTriple.region_store_wpts', 'Zig.FTotalTriple.region_storeAll'])
        for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
     **{f'tests/roadmap/alloc-arena/{spec}/WalkInv.lean': (
-        f'{spec}.Tables', ['AllocArena.Core.listed', f'AllocArena.{spec}.give_back'])
+        f'{spec}.Tables', ['AllocArena.Core.listed', 'AllocArena.Core.capacity', f'AllocArena.{spec}.give_back'])
        for spec in ('ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed')},
 }
 
@@ -709,9 +710,10 @@ def main(argv=None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import par
     targets = chosen or TARGETS
-    # The largest generator (AllocArena) peaks at 2333 MiB on x86_64-linux. Leave headroom for
-    # the overlay and Lake. The outer build guard still enforces the total RSS.
-    workers = par.workers(mem_mib=2560, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1
+    # The largest generator process peaked at 5279 MiB over all targets (2026-12-26, macOS). Two of them
+    # beside Lake pass a fixture unit's 11000 MiB, so one runs there at a time. The outer build guard still
+    # enforces the total RSS.
+    workers = par.workers(mem_mib=5600, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1
     print(f'invgen: {len(targets)} targets, up to {workers} generators', flush=True)
     for path, fresh in generated(targets, workers):
         committed = ROOT / path

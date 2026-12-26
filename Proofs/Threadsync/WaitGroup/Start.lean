@@ -151,6 +151,7 @@ theorem start_tally {Y : Type} {Rc : (ThreadId → Y) → FAssn} (Lo : Layout) {
   · rw [up_bytesAt_some hW₁ rfl l]
     have e : (sPtr.add ((16 : Nat) : Int)).off.toNat = 16 := by simp [sPtr, Ptr.add]
     rw [e, Array.size_extract, hs]
+    refine .trans ?_ (FLock.prod StructSite.b 16 Rc Lo.c Lo.c_ok).in_iff.symm
     show _ ↔ l.1 = StructSite.b ∧ 16 ≤ l.2 ∧ l.2 < 16 + 4
     simp
   · by_cases hu : u = 0
@@ -250,13 +251,5 @@ theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto Lo taskOf).inv G m) {
     (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
   obtain ⟨rX, -, hu⟩ := hi
   exact StructLo.proj (S := st) hu.blk hk
-
-omit [StructSite] in
-/-- `main` spawned every thread (`spawners_of_recs`: each record of the shape names `main`). -/
-theorem spawners {Y : ThreadId → X} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_recs fun i hi => by
-    obtain ⟨h0, -, -, ⟨hs, -⟩ | ⟨hs, -, h1, -⟩ | ⟨hs, -, -, -, h1, h2, -⟩⟩ := h <;>
-      rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2) with rfl | rfl | rfl <;>
-      first | exact ⟨_, h0, rfl⟩ | exact ⟨_, h1, rfl⟩ | exact ⟨_, h2, rfl⟩ | omega
 
 end Threadsync.WG

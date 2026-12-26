@@ -25,7 +25,8 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   mkdir -p "$work/$version/HostImports"
   "$translator" "$here/air/$version/wasm32" -o "$work/$version/template.json" \
     --namespace HostImports --model-registry-template
-  python3 -B "$here/fill_registry.py" "$work/$version/template.json" "$work/$version/registry.json"
+  python3 -B tests/roadmap/models/fill_registry.py "$here/bindings.json" \
+    "$work/$version/template.json" "$work/$version/registry.json"
   "$translator" "$here/air/$version/wasm32" -o "$work/$version/HostImports/Gen.lean" \
     --namespace HostImports --prefix host_imports. --model-registry "$work/$version/registry.json"
   "${lean_cmd[@]}" -R "$work/$version" -o "$work/$version/HostImports/Gen.olean" \

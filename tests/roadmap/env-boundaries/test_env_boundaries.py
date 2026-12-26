@@ -16,7 +16,7 @@ ENV = ROOT / "ZigLean/Env.lean"
 # `Ops` and the installed host are in the premise-free data module the runtime imports.
 ENV_HOST = ROOT / "ZigLean/Env/Host.lean"
 REGISTRY_FILL = ROOT / "tests/roadmap/env-boundaries/fill_registry.py"
-HOST_IMPORTS_FILL = ROOT / "tests/roadmap/host-imports/fill_registry.py"
+HOST_IMPORTS = ROOT / "tests/roadmap/host-imports/bindings.json"
 DOC = ROOT / "docs/env-boundaries.md"
 CATALOG = ROOT / "docs/premises.md"
 CONFIG = ROOT / "assurance/premises.json"
@@ -115,7 +115,8 @@ class RegistryTests(unittest.TestCase):
         return {"schema": 1, "models": [{"symbol": symbol, "profile": profile}
                                        for symbol in bound_symbols()]}
 
-    def test_iov_bindings_have_no_concurrent_footprint(self):
+    def test_iov_bindings_have_a_recorded_footprint(self):
+        # A template's own footprint never replaces the binding's.
         for target in ("x86_64-linux-musl", self.profile["target_triple"]):
             template = self.template(target_triple=target)
             for entry in template["models"]:
@@ -125,7 +126,9 @@ class RegistryTests(unittest.TestCase):
             for name in ("readv", "writev"):
                 entry = models["os.linux." + name]
                 self.assertEqual(entry["implementation"], "Zig.Env.Linux." + name)
-                self.assertNotIn("footprint", entry)
+                self.assertEqual(entry["footprint"], "recorded")
+                self.assertEqual(entry["proof"], f"Zig.Env.Linux.{name}Binding")
+                self.assertEqual(entry["trust"], "proved")
 
     def test_no_libc_premise_cannot_override_contradictory_metadata(self):
         for linked in (True, None, 0, "false"):
@@ -168,10 +171,10 @@ class EnvBoundaryTests(unittest.TestCase):
     def test_host_import_rows_name_their_premise(self):
         """The host imports that tests/roadmap/host-imports binds are the documented ones, each under
         ENV-04."""
-        bound = runpy.run_path(str(HOST_IMPORTS_FILL))["BINDINGS"]
+        bound = {row["symbol"] for row in json.loads(HOST_IMPORTS.read_text())["models"]}
         text = section(self.doc, "Host imports of a wasm module")
         rows = {m[1]: m[0] for m in re.finditer(r"^\| `(\w+)` \| `Zig\.Env\..*$", text, re.M)}
-        self.assertEqual({f"extern:{name}" for name in rows}, set(bound))
+        self.assertEqual({f"extern:{name}" for name in rows}, bound)
         for name, row in rows.items():
             self.assertIn("ENV-04", row, name)
         self.assertEqual(self.config["runtime_modules"]["ZigLean.Env.Boxhub"], ["ENV-04"])

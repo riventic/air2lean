@@ -88,6 +88,15 @@ futex, no panic, under every schedule. -/
 theorem mutexCounter_safe (env : Env) (henv : env.spawn = .available) {σ : Placement} {fuel : Nat} {o : Nat → Nat} {e : Error} (io : Io) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (mutexCounter io) (mem0 σ)).run ≠ some (.error e) :=
   code.run_safe env henv (gs := []) (by decide) io .emp
+
+/-- **`mutexCounter` ends** under every weakly fair schedule (premise SCH-01), although its threads
+wait for a lock: from some bound on, every `fuel` gives 4 or a stack overflow (premise STK-01). -/
+theorem mutexCounter_returns (env : Env) (henv : env.spawn = .available) {σ : Placement} (io : Io) :
+    ∀ o, Sched.WeakFair env dispatch (mutexCounter io) (mem0 σ) o →
+      ∃ bound, ∀ fuel, bound ≤ fuel →
+        ∃ r, (Sched.run env dispatch fuel o (mutexCounter io) (mem0 σ)).run = some r ∧
+          ((∃ m, r = .ok (.ok 4, m)) ∨ r = .error .stackOverflow) :=
+  code.run_returns env henv (gs := []) (by decide) io .emp ioMutex_turns
 -- END case instances
 
 /-- One schedule completes: under the oracle that always picks option 0, the mutex counter returns 4 within

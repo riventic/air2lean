@@ -18,16 +18,16 @@ open Conc Conc.Proto Zig Zig.FAssn Counted
 
 /-- `rwLockTryRead`'s post: the first read gave `k ≤ 2`, or 3 for none; the last read 2. -/
 def QTry : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => (∃ k : Nat, k ≤ 3 ∧ v = .ok (BitVec.ofNat 32 (10 * k + 2))) ∧ joinedAll 0 m
+  fun v _ m _ => (∃ k : Nat, k ≤ 3 ∧ v = .ok (BitVec.ofNat 32 (10 * k + 2))) ∧ allConsumed m
 
 /-- `rwLockTryRead`'s post from the value of its result, after a first read of `k`. -/
 theorem QTry.of_toNat {r : BitVec 32} {k : Nat} {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    (hr : r.toNat = 10 * k + 2) (hk : k ≤ 2) (hj : joinedAll 0 m) : QTry (.ok r) G m d :=
+    (hr : r.toNat = 10 * k + 2) (hk : k ≤ 2) (hj : allConsumed m) : QTry (.ok r) G m d :=
   ⟨⟨k, by omega, by rw [← hr]; simp⟩, hj⟩
 
 /-- `rwLockTryRead`'s post from the value of its result, after a refusal. -/
 theorem QTry.of_refused {r : BitVec 32} {G : ThreadId → Gh} {m : Mem} {d : Nat}
-    (hr : r.toNat = 32) (hj : joinedAll 0 m) : QTry (.ok r) G m d :=
+    (hr : r.toNat = 32) (hj : allConsumed m) : QTry (.ok r) G m d :=
   ⟨⟨3, by omega, by rw [show r = 32 from BitVec.eq_of_toNat_eq hr]; rfl⟩, hj⟩
 
 /-- `rwLockTryRead` gives 2, 12, 22 or 32. -/
@@ -163,7 +163,7 @@ theorem try_wp (hS : K.toRwReadCode.At) {σ₀ : Placement}
   rw [K.T.main_eq_at (by rw [← hS.so_eq, h]) (hS.so_eq.symm.trans h) (by rw [← hS.so_eq, h]) rfl,
     Counted.mainOf] <;>
   fsym [FTriple.allocStack', inv_start (wOf := K.wOf) h (hrG := hrG), inv_spawn (wOf := K.wOf),
-    tryRead_run hS, inv_joins (wOf := K.wOf), wp_join (wOf := K.wOf), WP.liftMem_mul,
+    tryRead_run hS, wp_join (wOf := K.wOf), WP.liftMem_mul,
     hS.readShared_done, freeable_done (wOf := K.wOf), joined_free (wOf := K.wOf), QTry.of_toNat,
     QTry.of_refused, K.hsw, K.T.c_init, hzB, K.T.fin_ret, tryTailOf, tryEndOf, hb]
 

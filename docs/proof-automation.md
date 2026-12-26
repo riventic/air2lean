@@ -472,7 +472,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   a structure of values; a rule at the generated literal `mem_Alignment.«1»` for a call at the
   `{ bits := 0#6 }` that Zig 0.14.1 computes at run time; regression
   `tests/roadmap/sep-auto/SepAuto/Unify.lean`). A rule about a part of the precondition is framed (the
-  part is matched structurally, the rest is the frame). Its hypotheses are side goals: blocks
+  part is matched structurally, the rest is the frame). An atom at another pointer
+  is passed over by the pointers' terms (`ptrsApart`, `atomsApart`): two literal distances from one
+  pointer, or a pointer whose block no fact ties to the other's; only the rest is the arithmetic
+  solver's. So a rule that does not fit a load or a store costs little (regression
+  `tests/roadmap/sep-auto/SepAuto/PtrApart.lean`). Its hypotheses are side goals: blocks
   (from the context), providers (§Providers, with backtracking) and arithmetic; a side goal that
   is not arithmetic is closed by a hypothesis equal to it **up to arithmetic** in its arguments
   (`I.fits x.toNat 0` by `I.fits (n + 1) 0` with `x.toNat = n + 1`: `congrEq`, function by
@@ -769,6 +773,8 @@ program: the statement it makes is a goal of the same judgment.
 * **Where the joined state is not enough**, the cases are used on demand: a side goal, a condition or an
   unreachable branch is proved case by case (`byPaths`, the walk stays one), and a step that no rule
   takes is tried in each case (`perPath`); those paths join again after that command.
+  A step that is stuck in every case is stuck: no case is walked twice, and the views of the joined
+  state are tried without the cases, as each case tried its own.
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
   (`splitsWalk`: no conditional, `match`, loop or call of the program before the end of the join around
   it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
@@ -1323,6 +1329,13 @@ body `B`, named by their part.
   that the definition has no universe parameters, explicit parameters with names of their own,
   the locals as its last one (`s : σ`, `r : ε × σ` for the post) and an `FAssn` value (a `Nat`
   for the measure). A name is one definition, so there is one of each part per body and mode.
+* **A goal with a deadline** (`CTriple P (c.deadline d) Q`, `ZigLean/Sep/Core/Deadline.lean`) uses the
+  same registered parts: a loop whose body keeps the deadline `b` keeps `b * (B.meas s₀ + 1)`
+  (`CTriple.deadline_loop_measure`; with a ghost measure as the invariant's last parameter,
+  `CTriple.deadline_loop`). No number is given: the walk of the body adds up `b`, the largest of its
+  paths, and the goal's `d` has to pay for the loop, read as a sum of products (`d * (n + 1)`), or by a
+  fact (`n ≤ 3`). `b` is one number for every run of the body; if a run's stops depend on the locals,
+  the walk stops (`deadline_missed`).
 * **A second invariant, for the credit mode** (maintainer decision 2026-11-24). The registry is
   keyed by the loop body and the **mode** of the walk. The parts above are the plain mode's. A
   body may also register `B.credits.inv` and `B.credits.post`, for a walk that pays its steps
@@ -1340,8 +1353,9 @@ body `B`, named by their part.
     credit, and without it only a credit pays it.
   * The credit-mode invariant ends in its **exact count** `n : Nat` after the locals: the body
     runs left before the last one. It names neither credits nor receipts. The rule is the
-    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`,
-    `ZigLean/Sep/Core/Cost.lean`, which the proof imports), whose precondition is
+    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`, in a goal with a
+    deadline `CTriple.deadline_loop_exact`; `ZigLean/Sep/Core/Cost.lean`, which the proof imports),
+    whose precondition is
     `B.credits.inv … s₀ n ⋆ credits (n + 1)` and whose postcondition is
     `B.credits.post … r ⋆ spent (n + 1)`. Its step, `∀ s n, T (B.credits.inv … s n ⋆ credits 1)
     ((B xs).run s) (fun r => floopExact again (B.credits.inv …) (B.credits.post …) n r ⋆ spent 1)`,
@@ -1533,7 +1547,7 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   `f.eq_def`: its own equation lemmas split a `match` on a parameter into one lemma per case,
   which a computed argument never matches), each `--model` wrapper (`air2lean_model_<i>`) and
   `dispatch`. Also `Zig.loop` (tagged in `ZigLean/Simp.lean`) and the library models that hold a
-  loop, each tagged where it is defined (`Zig.osUnfairLockC`, `ZigLean/Conc/Call.lean`), so that
+  loop, each tagged where it is defined (`Zig.Os.Darwin.os_unfair_lock_lock`, `ZigLean/Os/UnfairLock.lean`), so that
   `ZigLean.Simp` imports no model. A new library model with a `Zig.loop` or a `partial_fixpoint`
   is tagged the same way, as is a `--model` implementation that holds one.
 * **Emission rule.** The translator ends each declaration group with
@@ -1605,6 +1619,16 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   arithmetic solver reads literal high masks (`2 ^ w - 2 ^ j`) directly.
 
 ## Debugging and budget
+
+**The step budget** (`stepBudget`, 400) bounds the engine's own loops, not the program: it counts the steps
+that a path of the walk takes without making the program shorter (an inlining, a split on a variable, a
+retry with more facts or views). A command that a rule runs and an `if` that is replaced by a branch start
+it anew, so a long function needs no more of it than a short one, and there is no option to raise it. Paths
+that join go on with the smallest budget left among them. A walk whose budget is used up stops with its goal
+open, the message "out of fuel" and the reason `fuel_exhausted`. The size of a whole walk is bounded by
+`maxHeartbeats`. The steps of a path run in a loop, so the native stack does not grow with the program's
+length; a split and the `WP` backend's steps nest. Regressions:
+`tests/roadmap/sep-auto/SepAuto/StepBudget.lean`.
 
 ### Machine-readable residual reports (P09-E1)
 

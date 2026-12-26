@@ -12,13 +12,14 @@ only (premise OSM-01: libc's `mmap`/`munmap` are `Os.mmap`/`Os.munmap` at `Os.Ta
 is no `mremap`). The allocator's only shared state is the hint word, an atomic, so no thread or
 lock primitive of the OS is reached: the premises are those of `PageAllocMacos.fallocSpec`.
 
-* `fthread_alloc`: the in-thread reading of the concurrent `alloc` (`CTriple.toSoloThread` of
-  `PageAllocMacos.alloc_ct`).
+* `fthread_alloc`: the in-thread reading of the concurrent `alloc` (`CTriple.deadline_soloThread`
+  of `PageAllocMacos.alloc_total`).
 * `fthread_free`, `fthread_resize`, `fthread_remap`: the entries of a sequential program
   (`PageSpecMacos.vt`), by the invariant and `fsym`'s thread backend.
-* `cAllocSpec`: `CAllocSpec` of the four concurrent entries (`PageConcMacos.cvt`), the page
+* `cAllocSpec_total`: `CAllocSpec` of the four concurrent entries (`PageConcMacos.cvt`), each with a
+  deadline of five stops (`cAllocSpec`: without it), the page
   allocator as an environment of an open `std.mem.Allocator` (`docs/interfaces.md`), for every
-  program's `Tgt`; every alignment, partial correctness, as `PageAllocMacos.fallocSpec`. Its
+  program's `Tgt`; every alignment, as `PageAllocMacos.fallocSpec`. Its
   `free` ends the grant's block.
 * `cAllocSpec.creation`: the state from the start memory's null hint word.
 -/
@@ -30,9 +31,9 @@ open Zig Zig.FAssn AllocTranslated.PageMacos AllocTranslated.PageSpecMacos
 
 theorem fthread_alloc (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
     (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
-    FTTriple (ainv.own ⋆ ainv.fee φ) (PageAllocMacos.vt.alloc c len k ra)
+    FTTotalTriple (ainv.own ⋆ ainv.fee φ) (PageAllocMacos.vt.alloc c len k ra)
       (ainv.allocPost len.toNat k φ) :=
-  (alloc_ct c len k ra φ hlen hk hfit).toSoloThread 16
+  (alloc_total c len k ra φ hlen hk hfit).deadline_soloThread (by decide)
 
 variable {own : FAssn}
 
@@ -64,12 +65,18 @@ theorem fthread_remap (c : Ptr) (s : Slice) (k : Nat) (n ra : BitVec 64) (φ : F
 /-- `page.zig` starts no task, so its entries have no spawn target to map. -/
 def noTgt {Tgt : Type} : PageMacos.Tgt → Tgt := nofun
 
-/-- **The translated `PageAllocator` meets the concurrent allocator contract on aarch64-macos**
-(`CAllocSpec`) in every program that runs its entries, for every alignment. The entries are the
-translated concurrent functions, with a stop before each step on shared state. -/
+/-- **The translated `PageAllocator` meets the total concurrent allocator contract on aarch64-macos**
+(`CAllocSpec` of the entries with a deadline) in every program that runs its entries, for every
+alignment. The entries are the translated concurrent functions, with a stop before each step on
+shared state; each returns after at most five stops. -/
+theorem cAllocSpec_total (c : Ptr) {Tgt : Type} :
+    CAllocSpec ((PageConcMacos.cvt.retarget noTgt : CVTable Tgt).deadline 5) c ainv :=
+  (PageAllocMacos.cvt_total c).retarget_deadline noTgt
+
+/-- The contract without the deadline. -/
 theorem cAllocSpec (c : Ptr) {Tgt : Type} :
     CAllocSpec (PageConcMacos.cvt.retarget noTgt : CVTable Tgt) c ainv :=
-  (PageAllocMacos.cvt_spec c).retarget noTgt
+  (cAllocSpec_total c).of_deadline
 
 /-- Both the context pointer and the caller's target type are visible contract arguments. -/
 def cAllocSpec.creationParameters : FAllocCreationParameters := ⟨[0, 1], []⟩

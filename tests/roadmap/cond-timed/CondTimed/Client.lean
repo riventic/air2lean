@@ -12,8 +12,9 @@ error (no race, no deadlock, no panic, no overflow in `std.time.Timer`).
 
 They hold for every timeout and every environment whose clocks premise OSK-01 allows (`Os.Env.ClockLt`)
 and whose timer clock has readings that are at most `2^64 - 10^9` nanoseconds apart (`Os.ElapsedFits` on
-`readings`, a hypothesis that no premise gives; `Runs.lean`, `overflow_run`, is a run that panics without
-it). There are such environments (`clocks_exist`). `main` owns the clock's state from
+`readings`; `Runs.lean`, `overflow_run`, is a run that panics without it). `handoff_spec_osk` and
+`handoff_safe_osk` have premise OSK-03 (`Os.Env.ClockFits`) in its place, which gives it (`readings_fit`).
+There are such environments (`clocks_exist`). `main` owns the clock's state from
 its start to its end, so only `main` can wait with a timeout.
 
 The proof uses the contracts of the sync objects only: `CondTimedImpl` for `timedWait`, `CondImpl`,
@@ -262,14 +263,19 @@ theorem main_wp (hr : ∀ i, V Timer.clk (HasEnv.env.clock Timer.clk i)) {σ₀ 
     receive_wp hv hV rfl, receiveU_wp hv hV rfl,
     wp_ewaitRun (Lo := lo) (prodOf := prodOf) event rfl ⟨⟩ env_event, timed_plain, timed_start, plain_intro,
     wp_join (Lo := lo) (prodOf := prodOf), StructLo.BlkOk.freeable,
-    StructLo.BlkOk.of_blocks, joinedAll_of_threads, prodOf, box_bytes, Out, hb]
+    StructLo.BlkOk.of_blocks, allConsumed_of_threads, prodOf, box_bytes, Out, hb]
 
 /-! ## The results -/
 
-/-- The results' two hypotheses on the environment hold together, so they are not vacuous. -/
-theorem clocks_exist : ∃ e : Os.Env, e.ClockLt ∧ ElapsedFits (@readings ⟨e⟩) Timer.clk :=
-  let ⟨e, _, hlt, _, hV, h⟩ := Timer.elapsedFits_witness
-  ⟨e, hlt, fun _ _ ⟨i, hi⟩ ⟨j, hj⟩ => hV Timer.clk _ _ (hi ▸ h _ i) (hj ▸ h _ j)⟩
+/-- Under premise OSK-03 two readings of the timer's clock are at most `2^64 - 10^9` ns apart. -/
+theorem readings_fit (hf : HasEnv.env.ClockFits) : ElapsedFits readings Timer.clk := by
+  rintro _ _ ⟨i, rfl⟩ ⟨j, rfl⟩
+  exact ElapsedFits.fitsU64 _ _ _ (hf.reading rfl i) (hf.reading rfl j)
+
+/-- The premises on the clocks hold together, and with them the results' two hypotheses. -/
+theorem clocks_exist : ∃ e : Os.Env, e.ClockLt ∧ e.ClockFits ∧ ElapsedFits (@readings ⟨e⟩) Timer.clk :=
+  let h := (Timer.steadyClock_osk .example).2
+  ⟨_, h.1, h.2, @readings_fit ⟨_⟩ h.2⟩
 
 section Results
 
@@ -293,6 +299,19 @@ theorem handoff_safe {e : Error} (he : e ≠ .stackOverflow) :
   P.run_safe env (Proto.of_available henv) dispatch G0 rfl (dispatch_wp hv hF)
     (fun _ _ _ _ hq => hq.2) (by rw [mem0, Mem.ofGlobals_threads]; rfl)
     (main_wp hv hF (fun i => ⟨i, rfl⟩) rfl all ns) he
+
+omit hF in
+/-- `handoff_spec` under the premises on the clocks: OSK-01 (`ClockLt`) and OSK-03 (`ClockFits`). -/
+theorem handoff_spec_osk (hf : HasEnv.env.ClockFits) {v : Except ErrName (BitVec 32)} {m : Mem}
+    (h : (Sched.run env dispatch fuel o (handoff all ns) (mem0 σ₀)).run = some (.ok (v, m))) :
+    v = .ok 7 :=
+  handoff_spec hv (readings_fit hf) env henv all ns h
+
+omit hF in
+/-- `handoff_safe` under the same premises. -/
+theorem handoff_safe_osk (hf : HasEnv.env.ClockFits) {e : Error} (he : e ≠ .stackOverflow) :
+    (Sched.run env dispatch fuel o (handoff all ns) (mem0 σ₀)).run ≠ some (.error e) :=
+  handoff_safe hv (readings_fit hf) env henv all ns he
 
 end Results
 

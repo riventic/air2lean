@@ -524,6 +524,11 @@ theorem Fits.wp_waitAdd (hW : W.Fits L P U ok) (hcost : P.cost = none) {σ : Typ
         (by rw [hg]; exact hfc) hnw hi', hi'⟩
   · exact .inl ⟨gt_half (by omega), hstep G₁ rY m₁ m' old true hg hU hr (iff_of_true rfl h0)⟩
 
+/-- A join call (`Thread.claim`) keeps the group's invariant. -/
+theorem Inv.claim {G : ThreadId → γ} {m : Mem} {u : ThreadId} {rec : ThreadRec}
+    (h : W.Inv L G m) : W.Inv L G (m.claimed u rec) :=
+  { h with last := by rw [claimed_size]; exact h.last }
+
 end FGroup
 
 /-- **A wait-group implementation** in generated code: `startMany(wg, n)`, `finish(wg)`, `wait(wg)`,

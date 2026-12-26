@@ -1,6 +1,7 @@
 import ZigLean.Sep.Sync.LockRest
 import ZigLean.Sep.Sync.Word
 import ZigLean.Sep.Thread.Held
+import ZigLean.Sep.Thread.ThreadCall
 import ZigLean.Sep.Thread.ThreadFacts
 
 /-!
@@ -18,8 +19,10 @@ that a thread left for another one, and a fixed `rY` (e.g. an extent that pins t
   part's until its thread left it, with that thread's clock then (`Mem.Held`).
 - What each step does to it, and that it keeps the words' writes (`Word.hist`): a thread's own code
   (`Rest.step_wp`), a view shift (`Rest.eupd`), an op at one word (`Rest.wordStep`), a spawn
-  (`Rest.fork`), a join (`Rest.join`), a resource left (`Rest.give`) and taken (`Rest.take`), the start
+  (`Rest.fork`), a join call or a detach (`Rest.setRec`), a join (`Rest.join`), a resource left (`Rest.give`) and taken (`Rest.take`), the start
   (`Rest.start`) and the end (`Rest.finish`).
+- `Conc.joinedB`: the joiner of a thread has its part. A detached thread keeps its part.
+- `Words.call_wpCur`: a call of a concurrent function on a thread's own part.
 
 The client's relation between the threads' states and the words' values is not here: it is what the
 two protocols differ in.
@@ -50,18 +53,18 @@ theorem RestStep.mono {W W' : Loc → Prop} {m m' : Mem} (h : RestStep W m m') (
   auth := h.auth
   cov := h.cov
 
-/-- **A joined thread's clock is below its parent's**: what it did happened before the parent's next
-step. (Thread 0 is nobody's child.) -/
+/-- **A joined thread's clock is below its joiner's**: what it did happened before the joiner's next
+step. -/
 def Mem.JoinedLe (m : Mem) : Prop :=
   ∀ (u : ThreadId) (r : ThreadRec), m.threads[u]? = some r → u ≠ 0 → r.joined = true →
-    VClock.le (m.clocks[u]!) (m.clocks[r.spawner]!) = true
+    r.released = false → ∃ j, r.joiner = some j ∧ VClock.le (m.clocks[u]!) (m.clocks[j]!) = true
 
 namespace Mem.JoinedLe
 
 variable {m m' : Mem} {t : ThreadId}
 
 /-- One thread has no child. -/
-theorem of_one (h1 : m.threads.size = 1) : m.JoinedLe := fun u _ hr hu _ => by
+theorem of_one (h1 : m.threads.size = 1) : m.JoinedLe := fun u _ hr hu _ _ => by
   have := (Array.getElem?_eq_some_iff.mp hr).1
   rw [h1] at this; exact absurd (Nat.lt_one_iff.mp this) hu
 
@@ -70,16 +73,31 @@ down. -/
 theorem grow (h : m.JoinedLe) (hth : m'.threads = m.threads) (ht : joinedB m t = false)
     (hs : ∀ u, u ≠ t → m'.clocks[u]! = m.clocks[u]!)
     (hg : ∀ u : Nat, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) : m'.JoinedLe :=
-  fun u r hr hu hj => by
+  fun u r hr hu hj hl => by
     rw [hth] at hr
-    have hut : u ≠ t := fun e => by subst e; simp [joinedB, hu, hr, hj] at ht
+    have hut : u ≠ t := fun e => by subst e; simp [joinedB, hu, hr, hj, hl] at ht
+    obtain ⟨j, hjn, hle⟩ := h u r hr hu hj hl
     rw [hs u hut]
-    exact VClock.le_trans (h u r hr hu hj) (hg _)
+    exact ⟨j, hjn, VClock.le_trans hle (hg _)⟩
 
 /-- A step of the current thread, which is not joined. -/
 theorem fstep {hF hR : Heap} (h : m.JoinedLe) (ht : joinedB m m.current = false)
     (hs : FStepIn hF m m' hR) : m'.JoinedLe :=
   h.grow hs.threads ht hs.others hs.clock
+
+/-- A record that is not joined, or that is detached, says nothing. -/
+theorem set {u : ThreadId} {rec' : ThreadRec} (h : m.JoinedLe)
+    (hj : rec'.joined = false ∨ rec'.released = true) :
+    ({ m with threads := m.threads.set! u rec' } : Mem).JoinedLe := fun v r hr hv hjn hl => by
+  have hr : (m.threads.set! u rec')[v]? = some r := hr
+  rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds] at hr
+  split at hr
+  · split at hr
+    · cases hr; rcases hj with e | e
+      · rw [e] at hjn; cases hjn
+      · rw [e] at hl; cases hl
+    · cases hr
+  · exact h v r hr hv hjn hl
 
 /-- A fork: the child is not joined. -/
 theorem fork {c : ThreadId} (h : m.JoinedLe) (hcs : m.clocks.size = m.threads.size)
@@ -87,24 +105,25 @@ theorem fork {c : ThreadId} (h : m.JoinedLe) (hcs : m.clocks.size = m.threads.si
     (hf : (Thread.fork.run { m with current := t }).run = some (.ok (c, m'))) : m'.JoinedLe := by
   obtain ⟨-, hm⟩ := fork_eq hf
   have hg := (fork_mem_clocks (gt := false) htl hcs hf).1
-  intro u r hr hu hj
+  intro u r hr hu hj hl
   have hr' : (m.threads.push { spawner := t, joined := false })[u]? = some r := by rw [hm] at hr; exact hr
   rw [Array.getElem?_push] at hr'
   split at hr'
   · cases hr'; cases hj
-  · have hut : u ≠ t := fun e => by subst e; simp [joinedB, hu, hr', hj] at ht
+  · have hut : u ≠ t := fun e => by subst e; simp [joinedB, hu, hr', hj, hl] at ht
     have hul : u < m.threads.size := (Array.getElem?_eq_some_iff.mp hr').1
     have e : m'.clocks[u]! = m.clocks[u]! := by
       rw [hm]
       show ((m.clocks.set! t _).push _)[u]! = _
       rw [getElem!_push, if_pos (by simpa [hcs] using hul), getElem!_set!_ite,
         if_neg fun h => hut h.1]
-    rw [e]; exact VClock.le_trans (h u r hr' hu hj) (hg _)
+    obtain ⟨j, hjn, hle⟩ := h u r hr' hu hj hl
+    exact ⟨j, hjn, by rw [e]; exact VClock.le_trans hle (hg _)⟩
 
-/-- A join of `u` by `t`, its parent. -/
+/-- A join of `u` by `t`, which consumed the handle. -/
 theorem join {u : ThreadId} (h : m.JoinedLe) (hcs : m.clocks.size = m.threads.size)
     (htl : t < m.threads.size) (ht : joinedB m t = false) {rec : ThreadRec}
-    (hrec : m.threads[u]? = some rec) (hsp : rec.spawner = t) (hut : u ≠ t)
+    (hrec : m.threads[u]? = some rec) (hsp : rec.joiner = some t) (hut : u ≠ t)
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m'))) :
     m'.JoinedLe := by
   obtain ⟨_, _, _, -, -, hg, -⟩ := join_mem hj
@@ -117,34 +136,34 @@ theorem join {u : ThreadId} (h : m.JoinedLe) (hcs : m.clocks.size = m.threads.si
   have hgr : ∀ v : Nat, VClock.le (m.clocks[v]!) (m'.clocks[v]!) = true := fun v => by
     obtain ⟨_, _, _, e, -, hg, -⟩ := join_mem hj
     rw [e]; exact hg v
-  intro v r hr hv hjn
+  intro v r hr hv hjn hl
   have hr₁ : (m.threads.set! u { rec with joined := true })[v]? = some r := by rw [hm] at hr; exact hr
   rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds] at hr₁
   by_cases e : u = v
   · subst e
     rw [if_pos rfl, if_pos (Array.getElem?_eq_some_iff.mp hrec).1] at hr₁
     cases hr₁
-    rw [hother u hut]
-    show VClock.le _ (m'.clocks[rec.spawner]!) = true
-    rw [hsp, hm]
+    refine ⟨t, hsp, ?_⟩
+    rw [hother u hut, hm]
     show VClock.le _ ((m.clocks.set! t _)[t]!) = true
     rw [getElem!_set!_ite, if_pos ⟨rfl, by rw [hcs]; exact htl⟩]
     exact VClock.le_merge_right _ _
   · rw [if_neg e] at hr₁
-    have hvt : v ≠ t := fun e => by subst e; simp [joinedB, hv, hr₁, hjn] at ht
-    rw [hother v hvt]; exact VClock.le_trans (h v r hr₁ hv hjn) (hgr _)
+    have hvt : v ≠ t := fun e => by subst e; simp [joinedB, hv, hr₁, hjn, hl] at ht
+    obtain ⟨j, hj', hle⟩ := h v r hr₁ hv hjn hl
+    exact ⟨j, hj', by rw [hother v hvt]; exact VClock.le_trans hle (hgr _)⟩
 
 /-- Once thread 0 joined every other thread, every clock is below its clock. -/
 theorem clocksLe (h : m.JoinedLe) (hcs : m.clocks.size = m.threads.size) (hc : m.current = 0)
-    (hall : ∀ u < m.threads.size, u ≠ 0 →
-      ∃ r, m.threads[u]? = some r ∧ r.spawner = 0 ∧ r.joined = true) : m.ClocksLe :=
+    (hall : ∀ u < m.threads.size, u ≠ 0 → ∃ r, m.threads[u]? = some r ∧ r.joined = true ∧
+      r.released = false ∧ r.joiner = some 0) : m.ClocksLe :=
   .of_threads hcs fun u hu => by
     rw [hc]
     by_cases e : u = 0
     · subst e; exact VClock.le_refl _
-    · obtain ⟨r, hr, hs, hj⟩ := hall u hu e
-      have := h u r hr e hj
-      rwa [hs] at this
+    · obtain ⟨r, hr, hj, hl, hn⟩ := hall u hu e
+      obtain ⟨j, hj', hle⟩ := h u r hr e hj hl
+      rw [hn] at hj'; cases hj'; exact hle
 
 end Mem.JoinedLe
 
@@ -247,19 +266,21 @@ theorem setV_ne (v : α i) (h : j ≠ i) : setV V i v j = V j := by simp [setV, 
 end Val
 
 /-- A thread that a protocol's relation says is live (`ScWords.live_ok`, `ViewWords.live_ok`) exists
-and was not joined. -/
+and no joiner has its part. -/
 theorem live_of {m : Mem} {u : ThreadId}
-    (h : u < m.threads.size ∧ (u ≠ 0 → (m.threads[u]?).map (·.joined) = some false)) :
+    (h : u < m.threads.size ∧ (u ≠ 0 →
+      (m.threads[u]?).map (fun r => r.joined && !r.released) = some false)) :
     u < m.threads.size ∧ joinedB m u = false := by
   refine ⟨h.1, ?_⟩
   unfold joinedB
   by_cases h0 : u = 0
   · simp [h0]
-  · simp [h.2 h0]
+  · rw [h.2 h0]; simp
 
 section Own
 
-/-- Thread `u`'s part: a thread that does not exist or was joined has none. -/
+/-- Thread `u`'s part: a thread that does not exist or was joined has none. A detached one keeps its
+part. -/
 def own (G : ThreadId → Res × X) (m : Mem) (u : ThreadId) : Res :=
   if u < m.threads.size ∧ joinedB m u = false then (G u).1 else rnil
 
@@ -328,7 +349,7 @@ theorem own_join {u : ThreadId} {x' : X} (ht : t < m.threads.size ∧ joinedB m 
   have hsz : m'.threads.size = m.threads.size := by
     obtain ⟨_, _, _, hm, hsz, -⟩ := join_mem hj; rw [hm]; exact hsz
   funext v
-  have hjv := joinedB_join (m := { m with current := t }) hu0 hj v
+  have hjv := joinedB_join (m := m) hu0 hj v
   by_cases h : v = t
   · subst h
     rw [own_live ⟨by rw [hsz]; exact ht.1, by rw [hjv, if_neg (Ne.symm hut)]; exact ht.2⟩,
@@ -339,17 +360,26 @@ theorem own_join {u : ThreadId} {x' : X} (ht : t < m.threads.size ∧ joinedB m 
       rw [upd_self]; unfold own
       rw [hjv, if_pos rfl]; simp
     · rw [upd_ne _ _ h']; unfold own
-      rw [hjv, if_neg h', hsz, upd_ne _ _ h]; rfl
+      rw [hjv, if_neg h', hsz, upd_ne _ _ h]
+
+/-- A change of `u`'s record that keeps whether a joiner has `u`'s part (`Conc.joinedB`) keeps the
+parts. -/
+theorem own_set {u : ThreadId} {rec rec' : ThreadRec} (hr : m.threads[u]? = some rec)
+    (h : (rec'.joined && !rec'.released) = (rec.joined && !rec.released)) :
+    own G { m with threads := m.threads.set! u rec' } = own G m := by
+  have hsz : (m.threads.set! u rec').size = m.threads.size := by simp
+  funext v; unfold own; rw [joinedB_set hr h]; simp only [hsz]
 
 /-- Once thread 0 joined every other thread, it has the one part. -/
 theorem own_alone (hall : ∀ u < m.threads.size, u ≠ 0 →
-    ∃ rec, m.threads[u]? = some rec ∧ rec.spawner = 0 ∧ rec.joined = true) {u : ThreadId}
+    ∃ rec, m.threads[u]? = some rec ∧ rec.joined = true ∧ rec.released = false ∧
+      rec.joiner = some 0) {u : ThreadId}
     (h : u ≠ 0) : own G m u = rnil := by
   unfold own
   rw [if_neg]
   rintro ⟨hu, hn⟩
-  obtain ⟨rec, hr, -, hjn⟩ := hall u hu h
-  simp [joinedB, h, hr, hjn] at hn
+  obtain ⟨rec, hr, hjn, hl, -⟩ := hall u hu h
+  simp [joinedB, h, hr, hjn, hl] at hn
 
 end Own
 
@@ -421,10 +451,12 @@ theorem disj (hr : S.Rest D DV rY pn ow m) {u v : ThreadId} (hu : u < m.threads.
 /-- The current thread owns its part, in a memory whose messages are covered: what a call on the part
 starts and goes on with (`WP.call_steps`). -/
 theorem part (hr : S.Rest D DV rY pn ow m) (hc : m.current = t) (ht : t < m.threads.size) :
-    (∃ rF, Holds m (ow t) rF) ∧ m.FConc ∧ m.OwnsRes t (ow t) ∧ m.MsgCov := by
+    (∃ rF, Holds m ⟨(ow t).heap, (ow t).know, (ow t).gh.add (Ghost.cur t)⟩ rF) ∧ m.FConc ∧
+      m.OwnsRes t (ow t) ∧ m.MsgCov := by
   obtain ⟨_, -, -, -, ho, -⟩ := hr.parts
-  obtain ⟨_, -, -, hh⟩ := ho.part ht
-  exact ⟨⟨_, hh⟩, ⟨by rw [hc, ho.csize]; exact ht, ho.conc.1, ho.conc.2.1⟩, ho.owns t ht,
+  obtain ⟨_, hR, -, hh⟩ := ho.part ht
+  exact ⟨⟨_, by have := hh.addCur (ho.part_noCur hR); rwa [hc] at this⟩,
+    ⟨by rw [hc, ho.csize]; exact ht, ho.conc.1, ho.conc.2.1⟩, ho.owns t ht,
     ho.conc.2.2⟩
 
 variable [Conc.Word.LocDisc D]
@@ -541,21 +573,37 @@ theorem partStep {r' rP rR : Res} {hO : Heap} (hr : S.Rest D DV rY pn ow m) (hcu
         rw [e'] at this
         exact hr.cellIn hin (Option.map_eq_none_iff.mp this.symm)
 
-/-- **A step of a thread's own code**: a thread triple on its part. -/
+/-- **A step of a thread's own code**: a thread triple on its part and the token `cur t`. -/
+theorem step_wpCur {Tgt α γ : Type} {P : Proto Tgt γ} {G : ThreadId → γ} {n : Nat} {e : MemM α}
+    {Pa : FAssn} {Qa : α → FAssn} (hr : S.Rest D DV rY pn ow m) (hc : m.current = t)
+    (ht : t < m.threads.size ∧ joinedB m t = false)
+    (htt : FTTriple (Pa ⋆ cur t) e (fun a => Qa a ⋆ cur t)) (hpa : Pa (ow t))
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ a m' r', (e.run m).run = some (.ok (a, m')) → Qa a r' → m'.current = t →
+      m'.threads = m.threads → m'.born = m.born →
+      (∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) →
+      S.Rest D DV rY pn (upd ow t r') m' → (∀ i, (S.W i).hist m' = (S.W i).hist m) → Q a G m' n)
+    (hret : P.Partial ∨ FTTReturns (Pa ⋆ cur t) e) :
+    P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n := by
+  obtain ⟨rP, hp, hd, hoff, ho, hh⟩ := hr.parts
+  refine WP.liftMem_fownedCurR htt ho hc ht.1 hpa (fun a m' r' hrun ho' hq ⟨rR, hR, hs⟩ => ?_) hret
+  have ⟨h1, h2⟩ := hr.partStep hc ht.2 hp hd hoff ho'
+    (hh.step ho (.of_psep hp _ _) hc ht.1 ho' ⟨rR, hR, hs⟩) hs
+  exact h a m' r' hrun hq (hs.current.trans hc) hs.threads hs.born hs.clock h1 h2
+
+/-- `step_wpCur` of a thread triple that does not name the running thread. -/
 theorem step_wp {Tgt α γ : Type} {P : Proto Tgt γ} {G : ThreadId → γ} {n : Nat} {e : MemM α}
     {Pa : FAssn} {Qa : α → FAssn} (hr : S.Rest D DV rY pn ow m) (hc : m.current = t)
     (ht : t < m.threads.size ∧ joinedB m t = false) (htt : FTTriple Pa e Qa) (hpa : Pa (ow t))
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ a m' r', (e.run m).run = some (.ok (a, m')) → Qa a r' → m'.current = t →
-      m'.threads = m.threads → (∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) →
+      m'.threads = m.threads → m'.born = m.born →
+      (∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) →
       S.Rest D DV rY pn (upd ow t r') m' → (∀ i, (S.W i).hist m' = (S.W i).hist m) → Q a G m' n)
     (hret : P.Partial ∨ FTTReturns Pa e) :
-    P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n := by
-  obtain ⟨rP, hp, hd, hoff, ho, hh⟩ := hr.parts
-  refine WP.liftMem_fownedR htt ho hc ht.1 hpa (fun a m' r' hrun ho' hq ⟨rR, hR, hs⟩ => ?_) hret
-  have ⟨h1, h2⟩ := hr.partStep hc ht.2 hp hd hoff ho'
-    (hh.step ho (.of_psep hp _ _) hc ht.1 ho' ⟨rR, hR, hs⟩) hs
-  exact h a m' r' hrun hq (hs.current.trans hc) hs.threads hs.clock h1 h2
+    P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n :=
+  hr.step_wpCur hc ht htt.frame hpa h (hret.imp_right fun hx m _ _ hh ⟨_, _, hd, e, hp, _⟩ hcm ho => by
+    subst e; exact hx m _ _ (Holds.split hd hh) hp hcm (ho.sepL rfl rfl))
 
 /-- **A view shift on `t`'s part** (`EUpd`), without a step. -/
 theorem eupd {Pa Qa : FAssn} (hr : S.Rest D DV rY pn ow m) (hc : m.current = t)
@@ -583,11 +631,22 @@ theorem fork {c : ThreadId} {r₁ r₂ : Res} (hr : S.Rest D DV rY pn ow m)
     by rw [hce]; exact hh.fork ho ht.1 hsplit hf⟩, fun i => (hw i).1,
     hr.joined.fork hr.csize ht.1 ht.2 hf⟩, fun i => (hw i).2⟩
 
-/-- **A join of its child `u` by `t`**, which gets its part, with the read shares that the two parts
+/-- **A change of `u`'s record** that leaves `u` without a joiner that is done (`hj`): a join call
+(`Thread.claim`: the record gets its joiner), or a detach. The parts follow by `own_set`. -/
+theorem setRec {u : ThreadId} {rec' : ThreadRec} (hr : S.Rest D DV rY pn ow m)
+    (hj : rec'.joined = false ∨ rec'.released = true)
+    (htls : u < m.threads.size → rec'.tls = m.tlsOf u) :
+    S.Rest D DV rY pn ow { m with threads := m.threads.set! u rec' } := by
+  obtain ⟨rP, hp, hdP, hoff, ho, hh⟩ := hr.parts
+  exact ⟨⟨rP, hp, hdP, hoff, ho.setThread u _ htls, ⟨hh.holder, hh.writes⟩⟩, fun i =>
+    ((hr.ok i).fields_size (m' := { m with threads := m.threads.set! u rec' }) rfl rfl rfl (by simp)
+      fun _ => VClock.le_refl _).1, hr.joined.set hj⟩
+
+/-- **The end of a join of `u` by `t`**, which consumed the handle; it gets `u`'s part, with the read shares that the two parts
 gather (`FOwned.gather_of_held`). -/
 theorem join {u : ThreadId} {rec : ThreadRec} (hr : S.Rest D DV rY pn ow m)
     (ht : t < m.threads.size ∧ joinedB m t = false) (hut : u ≠ t) (hrec : m.threads[u]? = some rec)
-    (hsp : rec.spawner = t)
+    (hwt : rec.joiner = some t)
     (hjn : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m'))) :
     S.Rest D DV rY pn (upd (upd ow u rnil) t (rsum (ow t) (ow u))) m' ∧
       ∀ i, (S.W i).hist m' = (S.W i).hist m := by
@@ -600,7 +659,7 @@ theorem join {u : ThreadId} {rec : ThreadRec} (hr : S.Rest D DV rY pn ow m)
   exact ⟨⟨⟨rP, hp, hdP, hoff, by
       rw [hce]; exact ho.join ht.1 hut hjn (ho.gather_of_held hh (.of_psep hp _ _) ht.1 hut hjn),
     by rw [hce]; exact hh.join (by rw [ho.csize]; exact ht.1) hut hjn⟩, fun i => (hw i).1,
-    hr.joined.join hr.csize ht.1 ht.2 hrec hsp hut hjn⟩, fun i => (hw i).2⟩
+    hr.joined.join hr.csize ht.1 ht.2 hrec hwt hut hjn⟩, fun i => (hw i).2⟩
 
 /-! ### A resource left in the rest -/
 
@@ -753,7 +812,8 @@ memory, by plain accesses too. -/
 theorem finish (hr : S.Rest D DV rY [] ow m) (hc : m.current = 0) (ht : 0 < m.threads.size)
     (hYo : ∀ l, rY.owned l = none) (hon : ∀ u, u ≠ 0 → ow u = rnil)
     (hall : ∀ u < m.threads.size, u ≠ 0 →
-      ∃ rec, m.threads[u]? = some rec ∧ rec.spawner = 0 ∧ rec.joined = true) :
+      ∃ rec, m.threads[u]? = some rec ∧ rec.joined = true ∧ rec.released = false ∧
+      rec.joiner = some 0) :
     m.ClocksLe ∧ FHeap.Disjoint (ow 0).heap (rsum (cellsAt S.In m) rY).heap ∧
       FHeap.Disjoint (cellsAt S.In m).heap rY.heap ∧
       FOwned (upd (fun _ => rnil) 0 (rsum (ow 0) (rsum (cellsAt S.In m) rY))) rnil m := by
@@ -786,5 +846,46 @@ theorem finish (hr : S.Rest D DV rY [] ow m) (hc : m.current = 0) (ht : 0 < m.th
   · exact .inl (cellsAt_none hl)
 
 end Rest
+
+/-! ## A call of a concurrent function -/
+
+/-- **A call of a concurrent function on `t`'s own part and the token `cur t`** (`WP.call_steps`), in a
+protocol whose invariant gives the parts of a family of words (`hinv`) and which has the rule of a thread's own code
+(`hstep`). The call may stop, and other threads run then: the caller's postcondition is for every ghost
+value and memory of the invariant in which `t` has the part of the call's post. -/
+theorem call_wpCur {Tgt α : Type} {P : Proto Tgt (Res × X)} {G : ThreadId → Res × X} {r : Res} {x : X}
+    {n : Nat} (hcost : P.cost = none)
+    (hinv : ∀ G m, P.inv G m → (G t).2 = x → (t < m.threads.size ∧ joinedB m t = false) ∧
+      ∃ (S : Words ι) (D : (VClock → Prop) → ALoc → Prop) (DV : ι → Array Byte → Prop) (rY : Res)
+        (pn : List (Res × VClock)), S.Rest D DV rY pn (own G m) m)
+    (hstop : ∀ G m, P.inv G m → P.inv G { m with current := t })
+    (hstep : ∀ {β : Type} {y : MemM β} {Pb : FAssn} {Qb : β → FAssn},
+      FTTriple (Pb ⋆ cur t) y (fun v => Qb v ⋆ cur t) → ∀ G m r,
+      P.inv (upd G t (r, x)) m → m.current = t → Pb r →
+      P.WP t (ConcM.liftMem y : ConcM Tgt β)
+        (fun v _ m' _ => ∃ r', Qb v r' ∧ m'.current = t ∧ P.inv (upd G t (r', x)) m') G m 0)
+    {e : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
+    (hx : CTriple (Pa ⋆ cur t) e (fun a => Qa a ⋆ cur t))
+    (hi : P.inv (upd G t (r, x)) m) (hc : m.current = t)
+    (hpa : Pa r) {Q : α → (ThreadId → Res × X) → Mem → Nat → Prop}
+    (h : ∀ a G₁ m' r' k, k ≤ n → Qa a r' → m'.current = t → P.inv (upd G₁ t (r', x)) m' → Q a G₁ m' k) :
+    P.WP t e Q G m n := by
+  refine WP.of_upd (g := (r, x)) hcost (WP.mono (fun a G₁ m₁ d₁ ⟨hd, r', hq, hc₁, hi₁⟩ g' =>
+      h a _ m₁ r' d₁ hd hq hc₁ (by rwa [upd_upd]))
+    (WP.depth (WP.call_steps (S := fun g r' => g = (r', x)) (D := fun _ _ _ _ => True)
+      (Q := fun a G₁ m₁ _ => ∃ r', Qa a r' ∧ m₁.current = t ∧ P.inv (upd G₁ t (r', x)) m₁)
+      hx hcost ?_ ?_ ?_ hi hc (r := r) (by rw [upd_self]) hpa)))
+  · intro G m r hi hs
+    obtain ⟨ht, _, _, _, _, _, hr⟩ := hinv _ _ (hstop _ _ hi) (by rw [hs])
+    have := hr.part rfl ht.1
+    rwa [own_live ht, hs] at this
+  · intro β y Pb Qb htt G m m' r v hi hs hp hr
+    have hi' : P.inv (upd G t (r, x)) { m with current := t } := by
+      rw [← hs, upd_same]; exact hstop _ _ hi
+    obtain ⟨hsz, r', hq, hc', hi''⟩ := (hstep htt G _ r hi' rfl hp).liftMem_ok hr
+    exact ⟨_, r', hq, rfl, hsz, hc', hi'', trivial⟩
+  · rintro G m m' _ r' v d - - hi' hc' rfl hq
+    exact ⟨r', hq, hc', hi'⟩
+
 end Words
 end Zig

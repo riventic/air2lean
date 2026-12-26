@@ -1,4 +1,4 @@
-import Air2Lean.Check
+import Air2Lean.UndefFlow
 import Air2Lean.Emit
 import Air2Lean.Air.Normalize
 import Air2Lean.Air.Anon
@@ -478,7 +478,7 @@ def collectProgram (units : Array FileResult) (initial : Log)
   -- collection above already reports is skipped when that call site already has a
   -- program-phase diagnostic, so one blocker is not reported twice.
   if !funcs.isEmpty then
-    let issues := programIssues funcs
+    let issues := programIssues (UndefFlow.apply funcs)
     let reported := log.programAnchors
     let mut fileOf : Std.HashMap String String := {}
     for u in safe do

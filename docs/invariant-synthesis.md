@@ -33,7 +33,7 @@ Measured on `origin/main` at `d77a7b768`. "Lemmas" counts `theorem`/`lemma` decl
 | FBA with reset ledger (`codex/fba-reset-ledger`, then unmerged; merged later in [#337](https://github.com/riventic/air2lean/pull/337)) | 782 | 15 | 20 | 0 | adds six hand ghost updates (`alloc_upd` … `reset_upd`) and `FCov` lemmas, passed as `fsym [u]` (since 2026-12-24 `Full.lean` is 53 lines, the statements over a generated invariant: "Implemented: allocator states") |
 | Arena `tests/roadmap/alloc-arena/AllocArena/Core.lean` | 2769 | 95 | 68 | 11 tactic + 1 command | invariant `own`/`OV`, ghost updates `free_last_upd` …, hand `CTriple` walks inside macros (since 2026-12-24 54 lines, no lemma: the generated `AllocArena/Inv.lean` named, and the shapes of the retaining loops: "Implemented: allocator states") |
 | Arena `AllocArena/Reset.lean` | 668 | 23 | 8 | 0 | chain split/join, coverage and release lemmas (deleted) |
-| Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction (since 2026-12-24 the entries and the resets are bare `fsym` or `fsym` with the contracts of their calls; since 2026-12-25 the loop invariants are generated, except `count_loop`'s) |
+| Arena `ArenaSpec.lean`, `ArenaSpecFixed.lean`, `ArenaSpecMacos.lean` | 328 / 214 / 211 | 13 / 12 / 12 | 7 each | 0 | loop invariants `Inv9`, `Inv19`, `Lists9` by hand; `count_loop` by hand induction (since 2026-12-24 the entries and the resets are bare `fsym` or `fsym` with the contracts of their calls; since 2026-12-26 at most 40 lines each, all loop invariants generated) |
 | Lists `Proofs/Lists/Linked.lean` | 269 | 15 | 7 | 0 | `revInv`, `sumInv` and their `*_step`/`*_loop` lemmas by hand (measured at S0; since S2d the loop invariants are generated, `Proofs/Lists/OpenInv.lean`, and since 2026-11-24 `sum_exact`'s too: the credit-mode invariant) |
 | Lists `Proofs/Lists/Alloc.lean` | 377 | 22 | 11 | 0 | `freeInv`, `freePost`, `freeAll_loop` by hand (measured at S0; since 2026-11-24 the loop invariant is generated from `destroy`'s contract, `Proofs/Lists/AllocInv.lean`, and `freeAll_exact`'s too: the credit-mode invariant) |
 
@@ -479,7 +479,7 @@ Measured as in the table above. "Hand-written" means lines in files that are nei
 * **Upstream robustness**: retranslating the arena or the FBA for another Zig version, or a
   fixture with permuted struct fields, needs a regeneration and no hand edit to build.
 * **Mutants fail closed**: seeded bugs in the translated FBA and arena entries (in the style of
-  `tests/roadmap/alloc-arena/mutant.sh`: an `alloc` that reserves nothing, a `free` that moves
+  `tests/roadmap/alloc-arena/mutants.py`: an `alloc` that reserves nothing, a `free` that moves
   `end_index` back for a slice that is not the last one) get no invariant that checks. The generator reports residual goals and the
   build fails.
 * **Determinism**: `scripts/regen.sh` twice gives byte-identical `Inv.lean` files, with the
@@ -993,14 +993,27 @@ the condition `Fits` (a request that wraps around would leave the first node unc
 
 Outside the family, each with its reason: an exit at a node (`break`, `return`), an exit that changes a
 local, a cursor that goes on to something else than a pointer loaded from its node, an inner loop, and
-more than 64 paths. A walk that keeps nothing is the list-walk family's. The relation is about the
+more than 64 paths. A walk that keeps nothing and adds up nothing is the list-walk family's. The relation is about the
 pointer locals only: that the kept node is the *best* one is not stated.
 
-Clients: the arena's search (`tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean`, specification
+**A sum over the items** (`countListCapacity`): a word local that every iteration adds to or leaves. What it adds may be
+any function of what the node holds (the arena's node has a packed size word, and the summand is that size less the
+header; `above` of `keep.zig` adds the values from a parameter on), so the generator does not read it off the body: the
+specification names the sum, a definition `M : params → List V → Nat` given by `--contract`, whose parameters before the
+list have the names and types of the loop's or the node's. A sum with other parameters is another loop's; one over
+other items than the node's gives the loop no invariant, with that reason, and a number of no list is refused. The
+candidate is `s.k.toNat + M zs = s0.k.toNat + M xs` over the nodes left, with `s0.k.toNat + M xs < 2 ^ w` as an entry
+obligation, so no checked addition overflows. Pruning drops the equation of a sum that is not the local's, and **the bound with it** (`Fact.for?`; the
+record names the fact that it was for): every iteration keeps the bound, so on its own it would stay and
+a client would have to prove it of the wrong sum (`total` of `keep.zig` counts in a `u32` what it adds up in a `u64`). A walk that only sums keeps no pointer: its nodes passed are `listSegRev N s0.it s.it ys`, which the exit
+post gives back as the whole list (`listSeg_of_passed`).
+
+Clients: the arena's `countListCapacity` in the three translations (`ArenaSpec*/WalkInv.lean`, from the node and the
+sum `Core.capacity`), where the induction `count_loop` is deleted; its search (`tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean`, specification
 `SearchSpec.lean`, theorem `search_ct`), where `Inv375`, `Exit375`, `loop375_step`, `loop375_ct` and the
 library's `NodeLayout.Search` with its two updates are deleted; and `tests/roadmap/loop-tactics/keep`
-(`keep.zig`: the last node, the largest item, the best fit with its predecessor, which `take` unlinks; two
-loops outside the family; mutants of the invariants).
+(`keep.zig`: the last node, the largest item, the best fit with its predecessor, which `take` unlinks; two sums
+in words of two sizes, and the sum of the items from a parameter on with the last such node; two loops outside the family; mutants of the invariants).
 
 ### Implemented: the sweep (counted loops over items, handled by contracts)
 
@@ -1750,8 +1763,7 @@ same layout. `AllocArena/Code.lean` holds the contracts once; `free`, `resize`, 
 the translated `allocator`, for every child, and `AllocArena/Admission.lean` its `FAdmit` companion.
 `FAllocSpec` as one record is false for the stock arena whatever its invariant
 (`ArenaObstruction.not_fallocSpec_arena`: `free` after a failed `alloc`), so the statements are its
-`free`, `resize` and `remap` fields. Still by hand: the loop invariant of
-`count_loop`, whose loop the generator does not read (its reason is in `Inv.lean`'s record).
+`free`, `resize` and `remap` fields. No loop invariant is written by hand.
 
 ### Hand-written loop invariants that remain
 

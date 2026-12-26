@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # std's software SHA-2 against FIPS 180-4 (A02): the exports of sha2.zig for every Zig version, the retained
-# 0.17.1 translation and the loop invariants generated from it, the proofs that `round` of SHA-256 and SHA-512 is the compression function of
-# ZigLean/Sha2.lean and that `update` and `final` write the digest of a message of any length, the same proof
+# 0.17.1 translation and the loop invariants generated from it, the proofs that `round` of SHA-256 and SHA-512 is
+# the compression function of ZigLean/Sha2.lean and that `update` and `final`, and std's `hash`, write the digest of a message of any length, the same proof
 # text over the 0.16.0 translation, and mutants that fail the proofs. The
 # translations of 0.15.2 and 0.14.1, whose `round` has no theorem yet, give the published digests (Runner.lean).
 # Every proof is a module of the fixture's library (tests/roadmap/lakefile.toml, scripts/fixtures.py; run
@@ -24,16 +24,16 @@ cmp "$work/0.17.1/StdSha2/Gen.lean" "$dir/StdSha2/Gen.lean"
 # The generated invariants of the loops that write an array by index.
 AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$dir"/StdSha2/{Inv,CallsInv}.lean
 python3 -B scripts/fixtures.py build StdSha2
-python3 -B scripts/fixtures.py audit StdSha2.Rules StdSha2.Proofs StdSha2.Stream --declaration StdSha2.round256_spec \
-  --declaration StdSha2.round512_spec --declaration StdSha2.digest256_spec --declaration StdSha2.digest512_spec
+python3 -B scripts/fixtures.py audit StdSha2.Rules StdSha2.Proofs StdSha2.Stream StdSha2.Hash --declaration StdSha2.round256_spec \
+  --declaration StdSha2.round512_spec --declaration StdSha2.hash256_spec --declaration StdSha2.hash512_spec
 # The same files over 0.16.0, with the invariants generated from its translation.
-cp "$dir"/StdSha2/{Calls,Rules,Proofs,Stream}.lean "$work/0.16.0/StdSha2/"
+cp "$dir"/StdSha2/{Calls,Rules,Proofs,Stream,Hash}.lean "$work/0.16.0/StdSha2/"
 for inv in Inv CallsInv; do
   AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py retranslate "$dir/StdSha2/$inv.lean" "$dir/air/linux/0.16.0" \
     "$work/0.16.0"
 done
 python3 -B scripts/fixtures.py workspace std-sha2-0-16-0 --src "$work/0.16.0"
-python3 -B scripts/fixtures.py axioms --workspace std-sha2-0-16-0 StdSha2.Proofs StdSha2.Stream
+python3 -B scripts/fixtures.py axioms --workspace std-sha2-0-16-0 StdSha2.Proofs StdSha2.Stream StdSha2.Hash
 # 0.15.2 and 0.14.1: the published digests.
 for version in 0.15.2 0.14.1; do
   python3 -B scripts/fixtures.py workspace "std-sha2-${version//./-}" --src "$work/$version"
@@ -42,4 +42,4 @@ for version in 0.15.2 0.14.1; do
 done
 python3 -B "$dir/mutations.py" --self-test
 python3 -B "$dir/mutations.py" run "$work/mutants"
-echo "std-sha2: round is the compression function; update and final write the digest"
+echo "std-sha2: round is the compression function; update, final and hash write the digest"

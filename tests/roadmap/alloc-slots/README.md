@@ -17,9 +17,11 @@ no loop.
 | `AllocSlots/Gen.lean` | the retained translation (Zig 0.17.1's); `check.sh` requires the fresh one to be byte-identical |
 | `AllocSlots/Inv.lean` | the generated state (`scripts/invgen.py`): the struct's memory `Pool.mem` and the instance of the library's slot-pool family (`ZigLean/Sep/Inv/SlotPool.lean`), `Pool.invAt` and `Pool.inv` |
 | `AllocSlots/Impl.lean` | the entries and the dispatch tables |
-| `AllocSlots/Spec.lean` | the policy: `alloc_at`, `resize_at`, `remap_at`, `free_at` give the result and the state after each entry exactly, from every state; the contract: `cAllocSpec`, `cAllocSpec_dispatch` (through the vtable), `fallocSpec`; `cAllocSpec.creation` |
+| `AllocSlots/Spec.lean` | the policy: `alloc_at`, `resize_at`, `remap_at`, `free_at` give the result and the state after each entry exactly, from every state; the total contract: `cAllocSpec_total`, `cAllocSpec_dispatch_total` (through the vtable), `fallocSpec_total`, and the partial ones from them; `cAllocSpec.creation` |
 | `AllocSlots/Client.lean` | `client_spec`: alloc-budget's client over every allocator that meets the contract |
 | `AllocSlots/Start.lean` | `client_start`: the program from its start memory, with no allocator assumed |
+| `AllocSlots/ClientTotal.lean` | the client returns, over every allocator whose entries do (`client_total`) |
+| `AllocSlots/StartTotal.lean` | `client_start_total`: the program returns from its start memory with a stack budget |
 | `AllocSlots/Admission.lean` | the creation precondition holds in a real state |
 | `AllocSlots/Eval.lean` | the translated program evaluates to `expected.txt` |
 | `AllocSlots/Neg.lean` | wrong clients, run in the kernel: a block given back twice, a foreign block, a slot never handed out, a write after free; and the control and two refusals that change nothing |
@@ -32,8 +34,11 @@ bash tests/roadmap/alloc-slots/check.sh
 AIR2LEAN_NATIVE_ZIG=/path/to/zig bash tests/roadmap/alloc-slots/check.sh   # also native, any supported version
 ```
 
-* The entries are total; `fallocSpec`, `cAllocSpec` and `client_start` are partial correctness: a run
-  that ends returns the client's sum or `1000`, or stops with a stack overflow.
+* The entries are total and take no stop, so the total contract holds with the deadline `0`
+  ([alloc-spec.md](../../../docs/alloc-spec.md), "The total contract"). `client_start_total`: from the
+  start memory with a stack budget that covers what the program pushes (`need`), the run returns the
+  client's sum or `1000`. `client_start` needs no stack budget and is partial: a run that ends returns
+  one of the two, or stops with a stack overflow.
 * The pool does not see a block that is given back twice (`Neg.twice_run`: two later grants are one
   slot). The contract excludes it, since a grant is given back once.
 * The buffer's items are an `extern union` with the link, so that they have its alignment. An `align`

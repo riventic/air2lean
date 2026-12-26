@@ -32,7 +32,8 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     cp -R "$work"/models/. "$work/$unit/"
     "$translator" "$here/air/$version/$target" -o "$work/$unit/template.json" \
       --namespace RegistryWidth --model-registry-template
-    python3 -B "$here/fill_registry.py" "$work/$unit/template.json" "$work/$unit/registry.json"
+    python3 -B tests/roadmap/models/fill_registry.py "$here/bindings.json" \
+      "$work/$unit/template.json" "$work/$unit/registry.json"
     "$translator" "$here/air/$version/$target" -o "$work/$unit/RegistryWidth/Gen.lean" \
       --namespace RegistryWidth --prefix registry_width. --model-registry "$work/$unit/registry.json"
     "${lean_cmd[@]}" -R "$work/$unit" -o "$work/$unit/RegistryWidth/Gen.olean" \

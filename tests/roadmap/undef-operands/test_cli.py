@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """CLI regressions for `undefined` constant operands, for a root-built translator.
 
-A partly `undefined` constant that a store writes is explicit undefined bytes; every other
-`undefined` operand is rejected with a stable `unsupported_semantics` diagnostic. None is
+A partly `undefined` constant that a store writes, a function returns or a call passes is explicit undefined
+bytes; an `undefined` operand of an instruction that needs its value is rejected with a stable `unsupported_semantics` diagnostic. None is
 replaced by a default. Never builds or invokes compilers: the fixtures in air/0.16.0 are
 the compiler's export of undef_operands.zig (exports.json). The rejected inputs are that export with
 one instruction or type altered in memory: the compiler does not emit them.
@@ -155,16 +155,20 @@ def main():
             del field["offset"]
     checks += reject(binary, only(store, unplaced), "whose place in memory the model does not give")
 
-    # A value result: a return of a partly or wholly `undefined` value.
+    # A return of a partly or wholly `undefined` value: its bytes.
     def ret_partial(d):
         d["ret"] = pair_type(d)
         d["body"][-1]["args"] = [dict(ty=pair_type(d), elems=[dict(ty=u32(d), val="1"),
                                                              dict(ty=u32(d), undef=True)])]
-    checks += reject(binary, only(local, ret_partial), "an `undefined` operand")
+    text = accept(binary, only(local, ret_partial))
+    assert "def localB  : Zig.MemM (Zig.Bytes (Pair))" in text and "4 (Array.replicate 4 .undef)" in text, text
+    checks += 1
 
     def ret_whole(d):
         d["body"][-1]["args"] = [dict(ty=u32(d), undef=True)]
-    checks += reject(binary, only(local, ret_whole), "an `undefined` operand")
+    text = accept(binary, only(local, ret_whole))
+    assert "def localB  : Zig.MemM (Zig.Bytes (BitVec 32))" in text and "0 (Array.replicate 4 .undef)" in text, text
+    checks += 1
 
     # Arithmetic on `undefined`.
     def arith(d):
@@ -172,13 +176,15 @@ def main():
         insert_before_ret(d, dict(id=99, tag="add_wrap", ty=u32(d), args=[loaded, dict(ty=u32(d), undef=True)]))
     checks += reject(binary, only(local, arith), "an `undefined` operand")
 
-    # `aggregate_init` with an `undefined` element.
+    # `aggregate_init` with an `undefined` element: the bytes of the struct.
     def aggregate(d):
         loaded = d["body"][-1]["args"][0]
         d["ret"] = pair_type(d)
         insert_before_ret(d, dict(id=99, tag="aggregate_init", ty=pair_type(d),
                                   args=[loaded, dict(ty=u32(d), undef=True)]))
-    checks += reject(binary, only(local, aggregate), "an `undefined` operand")
+    text = accept(binary, only(local, aggregate))
+    assert "def localB  : Zig.MemM (Zig.Bytes (Pair))" in text and "4 (Array.replicate 4 .undef)" in text, text
+    checks += 1
 
     # A call argument: a partly `undefined` `Pair` passed by value.
     documents = fixtures()
@@ -199,12 +205,13 @@ def main():
                 types=[pair_of, dict(k="void", abi_size=0, abi_align=1), dict(k="noreturn"),
                        dict(k="int", signed=False, bits=32, abi_size=4, abi_align=4)])
     called = {"undef_operands.localA.json": callee, "undef_operands.sink.json": sink}
-    # `sink` leaves its parameter unread, so no value is needed for it; `reader` reads it.
+    # `sink` leaves its parameter unread, so no value is needed for it; `reader` reads a field: it gets the bytes.
     assert "sink Zig.undefArg" in accept(binary, called)
     reader = copy.deepcopy(sink)
     reader["body"].insert(1, dict(id=2, tag="struct_field_val", ty=3, args=[{"inst": 0}], index=1))
-    checks += 1 + reject(binary, {**called, "undef_operands.sink.json": reader},
-                         "an `undefined` operand, argument 0 that 'undef_operands.sink' may read")
+    text = accept(binary, {**called, "undef_operands.sink.json": reader})
+    assert "def sink (p0 : Zig.Bytes (Pair))" in text and "Zig.Bytes.get (BitVec 32) p0 4" in text, text
+    checks += 2
 
     # A `memset` item with an `undefined` part.
     def memset(d):

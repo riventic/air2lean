@@ -79,7 +79,10 @@ theorem Shape.work {Y Y' : ThreadId → Ph} {m : Mem} {t : ThreadId} (h : Shape 
   · rcases t with _ | t
     · rw [hy0] at ht; cases ht
     · rw [hyu (t + 1) (by unfold ThreadId; omega)] at ht; cases ht
-  · refine ⟨h0, .inr ⟨hsz, h1, ?_, ?_, fun u hu => ?_⟩⟩
+  · refine ⟨h0, .inr ⟨hsz, ?_, ?_, ?_, fun u hu => ?_⟩⟩
+    · rcases t with _ | t
+      · rw [h1, ht, ht']; rfl
+      · rw [hY 0 (by unfold ThreadId; omega)]; exact h1
     · rcases t with _ | t
       · exact .inr ⟨k', hk, b', s', ht'⟩
       · rw [hY 0 (by unfold ThreadId; omega)]; exact hm

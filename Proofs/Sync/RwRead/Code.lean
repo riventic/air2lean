@@ -282,7 +282,7 @@ theorem At.read_wp (hS : K.At) {σ₀ : Placement}
   rw [K.R.main_eq_at (by rw [← hS.so_eq, h]) (hS.so_eq.symm.trans h) (by rw [← hS.so_eq, h]) rfl,
     Counted.mainOf] <;>
   fsym [FTriple.allocStack', inv_start (wOf := K.wOf) h (hrG := hrG), inv_spawn (wOf := K.wOf),
-    hS.readShared_run, inv_joins (wOf := K.wOf), wp_join (wOf := K.wOf), WP.liftMem_mul,
+    hS.readShared_run, wp_join (wOf := K.wOf), WP.liftMem_mul,
     hS.readShared_done, freeable_done (wOf := K.wOf), joined_free (wOf := K.wOf), QRead.of_toNat,
     K.hsw, K.R.c_init, hzB, K.R.fin_ret, readTailOf, hb]
 
@@ -312,7 +312,7 @@ theorem At.pair_wp (hS : K.At) {σ₀ : Placement}
     wp_lockShared (wOf := K.wOf) K.Lk hS.c_eq hS.gives rfl,
     wp_loadShare (wOf := K.wOf),
     wp_unlockShared (wOf := K.wOf) K.Lk hS.c_eq hS.gives rfl,
-    inv_joins (wOf := K.wOf), wp_join (wOf := K.wOf), WP.liftMem_mul,
+    wp_join (wOf := K.wOf), WP.liftMem_mul,
     freeable_done (wOf := K.wOf), joined_free (wOf := K.wOf), QPair.of_toNat, Thr.cnt_le,
     K.hsw, K.P.c_init, hzB, K.P.fin_ret, pairTailOf, hb]
 

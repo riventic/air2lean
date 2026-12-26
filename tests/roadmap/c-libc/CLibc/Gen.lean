@@ -1646,4 +1646,20 @@ def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
 
 attribute [zig_run] entry
 
+structure zigc_c_malloc_nomemLocals where
+  deriving Inhabited
+
+inductive zigc_c_malloc_nomemExit where
+  | ret (v : Option (Zig.Ptr))
+
+def zigc_c_malloc_nomem  : Zig.MemM (Option (Zig.Ptr)) := do
+  let e ← ((do
+    let i0 ← Zig.callM (Zig.Os.Linux.__errno_location)
+    let _i1 ← Zig.store (α := BitVec 32) 4 i0 (12 : BitVec 32)
+    pure (.ret none)) : Zig.MM zigc_c_malloc_nomemLocals zigc_c_malloc_nomemExit).run' (default : zigc_c_malloc_nomemLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] zigc_c_malloc_nomem
+
 end CLibc

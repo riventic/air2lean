@@ -97,6 +97,11 @@ theorem keep (hs : ReadShared R m) (ht : m'.threads.size = m.threads.size)
   · exact .inl ⟨hk, u, by omega, VClock.le_trans hle (hcl u hu)⟩
   · exact .inr fun u hu => VClock.le_trans (h u (by omega)) (hcl u (by omega))
 
+/-- A join call (`Thread.claim`) keeps every share. -/
+theorem claim {u : ThreadId} {rec : ThreadRec} (hs : ReadShared R m) :
+    ReadShared R (m.claimed u rec) :=
+  hs.keep (by simp) (fun _ _ => VClock.le_refl _) fun _ h _ => h
+
 /-- A step may shorten or split recorded accesses. It preserves read sharing if each
 remaining access in the region narrows one that was already in the region. -/
 theorem keepNarrow (hs : ReadShared R m) (ht : m'.threads = m.threads)
@@ -224,8 +229,8 @@ theorem outstanding_races {e : FootprintEntry} (he : e ∈ m.footprint) (hk : e.
     {b o len : Nat} (hb : e.block = b) (h1 : o < e.off + e.len) (h2 : e.off < o + len)
     (hlen : 0 < len) (hel : 0 < e.len)
     (hc : VClock.concurrent e.clock (VClock.bump (m.clocks[m.current]!) m.current) = true)
-    (hs : m.solo = false) : ¬ NoRace m b o len .write :=
-  race_of (err := .illegal) he hb h1 h2 hlen hel hc (by rw [hk]; rfl) hs
+    (hs : m.solo = false) (hE : m.isErrno b = false) : ¬ NoRace m b o len .write :=
+  race_of (err := .illegal) he hb h1 h2 hlen hel hc (by rw [hk]; rfl) hs hE
 
 /-- `std`'s `free` of a heap region (poison write, then `rawFree`) with a racing access, such as
 an outstanding read share (`outstanding_races`), throws `.illegal`. -/

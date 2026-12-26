@@ -12,7 +12,9 @@ so no invariant is written here. A loop's exit post says what the walk did to it
 
 * `last` returns the last node (`last_total`);
 * `largest` returns a node of the list, and null only for the empty list (`largest_total`);
-* `take` takes a node out of the list, which `smallest` finds with its predecessor (`take_spec`).
+* `take` takes a node out of the list, which `smallest` finds with its predecessor (`take_spec`);
+* `total` returns the sum of the values and stores the number of nodes, in words of two sizes (`total_total`);
+* `above` returns the sum of the values from `need` on and stores the last node with such a value (`above_total`).
 
 That the node is the largest or the smallest that fits is not stated: the family's relation is about the
 pointer locals and not about the items.
@@ -121,5 +123,35 @@ theorem take_spec (hd : Option Ptr) (p : Ptr) (need : BitVec 32) (xs : List (Bit
       | none => listSeg node hd none xs ⋆ up (pts p 8 hd) ⋆ plain
       | some B => Taken p B xs ⋆ plain) := by
   fsym [take, smallest_total, taken_first, taken_next]
+
+/-! ## Sums -/
+
+/-- `total` returns the sum of the values, with the number of nodes at `count`: each sum fits its own word. -/
+theorem total_total (hd : Option Ptr) (p : Ptr) (n₀ : BitVec 32) (xs : List (BitVec 32)) :
+    FTotalTriple (⟪values xs < 2 ^ 64 ∧ xs.length < 2 ^ 32⟫ ⋆ (listSeg node hd none xs ⋆ (up (pts p 4 n₀) ⋆ plain)))
+      (total hd p) (fun r => FAssn.ex fun n : BitVec 32 => ⟪r.toNat = values xs ∧ n.toNat = xs.length⟫ ⋆
+        (listSeg node hd none xs ⋆ (up (pts p 4 n) ⋆ plain))) := by
+  fsym [total, @listSeg_of_passed]
+
+/-- The list at `hd` holds `xs`, and `r` is null or one of its nodes. -/
+def Among (hd : Option Ptr) (xs : List (BitVec 32)) : Option Ptr → FAssn
+  | none => listSeg node hd none xs
+  | some B => Kept hd xs (some B)
+
+theorem above_upd {hd : Option Ptr} {s₀ s : aboveLocals} {xs : List (BitVec 32)} (h₀ : s₀.kept = none) :
+    EUpd (walked node above.loop10.step hd s₀ none s xs.reverse) (Among hd xs s.kept) :=
+  EUpd.of_imp fun _ h => by
+    rcases walked_kept (c := aboveLocals.kept) (fun h => h) h with ⟨hc, h⟩ | ⟨us, v, ws, B, q, hv, hc, h⟩
+    · rw [hc.trans h₀]
+      simpa [Among] using h
+    · rw [hc]
+      exact ⟨us, v, ws, q, sep_lift.mpr ⟨by simpa using hv, h⟩⟩
+
+/-- `above` returns the sum of the values from `need` on, with a node of the list, or null, at `found`. -/
+theorem above_total (hd q₀ : Option Ptr) (p : Ptr) (need : BitVec 32) (xs : List (BitVec 32)) :
+    FTotalTriple (⟪valuesFrom need xs < 2 ^ 32⟫ ⋆ (listSeg node hd none xs ⋆ (up (pts p 8 q₀) ⋆ plain)))
+      (above hd need p) (fun r => FAssn.ex fun q : Option Ptr => ⟪r.toNat = valuesFrom need xs⟫ ⋆
+        (Among hd xs q ⋆ (up (pts p 8 q) ⋆ plain))) := by
+  fsym [above, above_upd]
 
 end Keep.Proof
