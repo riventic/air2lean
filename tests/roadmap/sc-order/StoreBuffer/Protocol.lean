@@ -111,6 +111,8 @@ def proto (wOf : Tgt → Option Ptr) : Proto Tgt Gh where
 /-- The protocol is the library's program with shared `seq_cst` words. -/
 theorem isP : S.Of (proto wOf) := ⟨fun _ _ => Iff.rfl, rfl⟩
 
+instance : (proto wOf).ErrnoStable := isP.errnoStable
+
 /-! ## The relation's steps -/
 
 section

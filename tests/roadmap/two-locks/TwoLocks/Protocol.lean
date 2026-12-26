@@ -117,6 +117,8 @@ def proto (c : Nat) (hc : c = 1 ∨ c = 2 ∨ c = 3) (wOf : Tgt → Option Ptr) 
 theorem isP : (T c hc).Of (proto c hc wOf) :=
   ⟨fun _ _ => Iff.rfl, fun _ h => h.1, fun _ h => h.2.1, fun _ h => h.1, fun _ h => h.2.1, rfl⟩
 
+instance : (proto c hc wOf).ErrnoStable := isP.fits.1.errnoStable
+
 /-- **The protocol gives the mutex's environment** (`TwoLock.Of.gives`). -/
 theorem gives : (proto c hc wOf).Gives StructSite.env := isP.gives
 

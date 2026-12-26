@@ -11,16 +11,17 @@ inductive Target where
 private def dispatch : Target → ConcM Target Unit := fun _ => pure ()
 
 -- These kernel equalities do not run a host compiler or depend on scheduler fuel.
--- They expose the exact failure leaf, including every field of arbitrary memory.
+-- They expose the exact failure leaf, including every field of arbitrary memory: only the
+-- caller's `errno` may change (`Mem.changeErrno`, Errno.lean).
 theorem failedSpawnLeaf (c : Nat) (hc : c ≠ 0) (s : Unit) (m : Mem) (depth : Nat) :
     (spawnOutcomeC c Target.worker : CM Target Unit _).run s depth m =
-      CoN.leaf (some (.ok ((.error (spawnErrorAt (c - 1)), s), m))) := by
+      CoN.leaf (some (.ok ((.error (spawnErrorAt (c - 1)), s), m.changeErrno))) := by
   simp only [spawnOutcomeC, if_neg hc]
   rfl
 
 theorem failedConcurrentLeaf (s : Unit) (m : Mem) (depth : Nat) :
     (groupConcurrentOutcomeC 1 (⟨none, 0⟩ : Ptr) {} Target.worker : CM Target Unit _).run s depth m =
-      CoN.leaf (some (.ok ((.error "ConcurrencyUnavailable", s), m))) := by rfl
+      CoN.leaf (some (.ok ((.error "ConcurrencyUnavailable", s), m.changeErrno))) := by rfl
 
 theorem eagerCallerBody (fallback : ConcM Target Unit) (g : Ptr) (s : Unit) :
     (groupAsyncOutcomeC 1 g {} Target.worker fallback : CM Target Unit Unit).run s =
@@ -34,23 +35,28 @@ theorem failedSpawnOwnership {own : ThreadId → Res} {rO : Res} {m : Mem} {P : 
   have herr : spawnErrorAt (1 - 1) = "ThreadQuotaExceeded" := rfl
   fsym [Proto.WP.spawnFailureFrame (P := P) (G := G) (t := t) (n := depth)
     (target := Target.worker) (c := 1) (s := ())
-    (frame := fun _ m' => FOwned own rO m') (by decide) ho, herr]
+    (frame := fun _ m' => FOwned own rO m') (by decide) ho.changeErrno, herr]
 
 -- The refused second capture stays in the parent's private heap. Joining the
--- earlier child then merges only that child's disjoint part into the caller.
--- Both claims hold for arbitrary memory and every failed assignment choice.
+-- earlier child, from the memory that the refusal leaves, then merges only that child's disjoint
+-- part into the caller. Both claims hold for arbitrary memory and every failed assignment choice.
 theorem refusedSecondThenJoin {own : ThreadId → Res} {rO : Res} {m m' : Mem} {t first c : ThreadId}
     {depth : Nat} (hc : c ≠ 0) (ho : FOwned own rO m) (ht : t < m.threads.size)
     (hne : first ≠ t)
-    (hj : ((Thread.join first).run {m with current := t}).run = some (.ok ((), m')))
+    (hj : ((Thread.join first).run ({m with current := t} : Mem).changeErrno).run =
+      some (.ok ((), m')))
     -- the join gathers no read share (`Mem.OwnsGather.none`)
     (hg : ∀ l, (own t).shared l = none ∨ (own first).shared l = none) :
     (spawnOutcomeC c Target.worker : CM Target Unit _).run () depth {m with current := t} =
-      CoN.leaf (some (.ok ((.error (spawnErrorAt (c - 1)), ()), {m with current := t}))) ∧
+      CoN.leaf (some (.ok ((.error (spawnErrorAt (c - 1)), ()),
+        ({m with current := t} : Mem).changeErrno))) ∧
     FOwned (upd (upd own t (rsum (own t) (own first))) first rnil) rO m' := by
   refine ⟨failedSpawnLeaf c hc () _ depth, ?_⟩
+  have ho₁ := (ho.current t).changeErrno
+  obtain ⟨_, _, e⟩ := ({m with current := t} : Mem).changeErrno_eq
+  rw [e] at ho₁ hj
   simpa only [upd_comm own rnil (rsum (own t) (own first)) hne] using
-    FOwned.join ho ht hne hj (.none hg)
+    FOwned.join ho₁ ht hne hj (.none hg)
 
 -- At an exhausted budget the oracle range holds only the five errors, and no choice
 -- decodes to assignment.

@@ -2882,6 +2882,23 @@ theorem BlkAt.congr {m m' : Mem} (h : m'.blocks = m.blocks) {b sz a : Nat} (hb :
     BlkAt m' b sz a := by
   unfold BlkAt; rw [h]; exact hb
 
+/-- `BlkAt.congr` and `curBytes_congr` from the one block that they read. -/
+theorem BlkAt.congr_at {m m' : Mem} {b sz a : Nat} (h : m'.blocks[b]? = m.blocks[b]?)
+    (hb : BlkAt m b sz a) : BlkAt m' b sz a := by
+  unfold BlkAt; rw [h]; exact hb
+
+theorem curBytes_congr_at {m m' : Mem} {b : Nat} (h : m'.blocks[b]? = m.blocks[b]?) (o len : Nat) :
+    curBytes m' b o len = curBytes m b o len := by
+  unfold curBytes; rw [h]
+
+/-- A stack block is no `errno` cell: it stays when a spawn of `t` changes one
+(`Proto.ErrnoStable`). -/
+theorem BlkAt.changeErrno {m : Mem} {b sz a : Nat} (hb : BlkAt m b sz a) (t : ThreadId) :
+    ({ m with current := t } : Mem).changeErrno.blocks[b]? = m.blocks[b]? := by
+  obtain ⟨blk, h, -, -, hk, -⟩ := hb
+  rw [h]
+  exact Mem.changeErrno_block (m := { m with current := t }) h fun e => by rw [hk] at e; cases e
+
 /-- A new stack block is `BlkAt` its id, at an address aligned to its alignment: all that holds
 for every placement (`Mem.allocAddr_mod`). -/
 theorem BlkAt.alloc (m : Mem) (size a : Nat) (ha : 0 < a) :

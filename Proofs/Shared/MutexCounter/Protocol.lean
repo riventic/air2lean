@@ -202,6 +202,8 @@ theorem fits : (L Lo).Fits (FPrim.empty Gh) (proto Lo workOf) (U Lo) fun _ => Tr
     (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest⟩) partStable
     (.of_R fun _ => .up _)
 
+instance : (proto Lo workOf).ErrnoStable := fits.errnoStable
+
 /-! ## The `Counter` -/
 
 /-- A field pointer of the `Counter` from the protocol's invariant (`StructLo.proj`; the extent in

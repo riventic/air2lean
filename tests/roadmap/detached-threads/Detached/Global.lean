@@ -99,6 +99,14 @@ def proto : Proto Tgt Gh where
   fin g := ∃ r, g = .wk r true
   strict := true
 
+instance : proto.ErrnoStable where
+  keeps t G m _ hi := by
+    obtain ⟨rO, ho⟩ := hi.own
+    have ho := (ho.current t).changeErrno
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at ho ⊢
+    exact ⟨⟨rO, ho⟩, hi.kid, hi.shape⟩
+
 /-- `main`'s post: the result, and the worker's handle consumed by the detach. -/
 def QM (v : BitVec 32) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   v = 7 ∧ joinedAll 0 m ∧ m.threads[1]? = some Rd

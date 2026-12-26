@@ -204,6 +204,14 @@ def proto : Proto Tgt Gh where
   strict := true
   joins g := (∃ w r B, g = .main .taken w r B) ∨ ∃ r gr x ax w, g = .kid r gr x ax w false
 
+instance : (proto v).ErrnoStable where
+  keeps t G m _ hi := by
+    have ho := (hi.own.current t).changeErrno
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at ho ⊢
+    exact ⟨ho, hi.kids, hi.main, hi.t0,
+      fun ph w r B h0 hb => (hi.grp ph w r B h0 hb).congr rfl rfl⟩
+
 /-- The declared result contract of `groupAsync`. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun r _ m _ => r = .ok v ∧ joinedAll 0 m

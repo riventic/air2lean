@@ -564,6 +564,8 @@ theorem fits : L.Fits (FPrim.empty Gh) proto U fun _ => True :=
     (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest, hu.jle, hu.grp.congr rfl rfl⟩) partStable
     (.of_R fun _ => .up _)
 
+instance : proto.ErrnoStable := fits.errnoStable
+
 /-! ## `io` -/
 
 /-- **`io` is the protocol's rest** (the obligation of `FLock.Fits.wp_readRest`, the read of

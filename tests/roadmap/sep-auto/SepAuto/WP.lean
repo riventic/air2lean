@@ -333,6 +333,12 @@ def startProto : Proto Unit (Nat × Bool) :=
   { inv := fun G m => m.threads.size = 1 ∧ 0 < (G 0).1, init := fun _ g => g = gKid,
     fin := fun _ => True }
 
+instance : startProto.ErrnoStable where
+  keeps t G m _ hi := by
+    show ({ m with current := t } : Mem).changeErrno.threads.size = 1 ∧ 0 < (G 0).1
+    rw [Mem.changeErrno_threads]
+    exact hi
+
 /-- The protocol's start from what `main` owns (a client's `inv_start`: the thread's part, its
 block's bytes and extent, the start facts). -/
 theorem start_inv {m : Mem} {r : Res} {A : Nat} {bs : Array Byte}

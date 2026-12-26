@@ -251,6 +251,37 @@ theorem Inv.grow {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} (hi : Inv G m
     obtain ⟨h1, h2⟩ := hi.own e he
     exact ⟨hg.grows.threads ▸ h1, VClock.le_trans h2 (hg.grows.cle _)⟩
 
+/-- The three blocks are stack blocks, so none is an `errno` cell. -/
+instance {pushOf : Tgt → Option Ptr} : (proto pushOf).ErrnoStable where
+  keeps t G m _ hi := by
+    have h0 := hi.b0.changeErrno t
+    have h1 := hi.b1.changeErrno t
+    have h2 := hi.b2.changeErrno t
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at h0 h1 h2 ⊢
+    exact {
+      thr := hi.thr
+      b0 := hi.b0.congr_at h0
+      b1 := hi.b1.congr_at h1
+      b2 := hi.b2.congr_at h2
+      ctx := by
+        intro u hu
+        unfold U32At
+        rcases hu with rfl | rfl
+        · rw [curBytes_congr_at h1, curBytes_congr_at h1]; exact hi.ctx 1 (.inl rfl)
+        · rw [curBytes_congr_at h2, curBytes_congr_at h2]; exact hi.ctx 2 (.inr rfl)
+      head := by
+        rcases hi.head with ⟨ha, hu, hn⟩ | ⟨l, ha, hlb, hlo, hll, hlast, hpl, hc, vs, hvs, hsz, hv, hd, hnx, hcl⟩
+        · exact .inl ⟨ha, by unfold U32At; rw [curBytes_congr_at h0]; exact hu, hn⟩
+        · exact .inr ⟨l, ha, hlb, hlo, hll, by rw [curBytes_congr_at h0]; exact hlast, hpl, hc, vs, hvs,
+            hsz, hv, hd, fun j hj => by
+              unfold NextAt U32At; rw [curBytes_congr_at h0]; exact hnx j hj, hcl⟩
+      casn := fun u h hu hc => by unfold NextAt U32At; rw [curBytes_congr_at h0]; exact hi.casn u h hu hc
+      n0 := by unfold NextAt U32At; rw [curBytes_congr_at h0]; exact hi.n0
+      join := hi.join
+      fp := hi.fp
+      own := hi.own }
+
 theorem growsAt_current (m : Mem) (u : ThreadId) : GrowsAt m { m with current := u } u :=
   ⟨grows_current m u, fun _ _ => rfl⟩
 

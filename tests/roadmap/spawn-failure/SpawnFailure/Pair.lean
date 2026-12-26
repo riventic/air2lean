@@ -138,6 +138,13 @@ def proto : Proto Tgt Gh where
   strict := true
   joins g := ∃ r B, g = .main .one r B ∨ g = .main .two r B ∨ g = .main .j1 r B
 
+instance : (proto v).ErrnoStable where
+  keeps t G m _ hi := by
+    have ho := (hi.own.current t).changeErrno
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at ho ⊢
+    exact ⟨ho, hi.kids, hi.main, hi.t0⟩
+
 /-- The declared result contract: the sum, or a declared spawn error; every child joined. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun r _ m _ => (r = .ok (addWrap v (addWrap v 1)) ∨ ∃ e ∈ spawnErrors, r = .error e) ∧
@@ -426,10 +433,12 @@ theorem wp_spawn1 {σ : Type} {s : σ} {m : Mem} {n : Nat} {r : Res} {L R : Ptr}
   by_cases hc0 : c = 0
   rotate_left
   · -- A failed assignment: `main` keeps both flags.
-    simp only [spawnOutcomeC, if_neg hc0, StateT.run_pure]
-    refine WP.pure' (herr _ k _ _ _ _ (spawnErrorAt_mem hc hc0) rfl ho₅ hA hsz₅
-      (joined_of hi₅.t0 fun i h0 hlt => ?_))
-    exfalso; change i < m₅.threads.size at hlt; omega
+    simp only [spawnOutcomeC, if_neg hc0]
+    have hth := ({ m₅ with current := 0 } : Mem).changeErrno_threads
+    refine WP.callC (WP.errnoReturn (herr _ k _ _ _ _ (spawnErrorAt_mem hc hc0)
+      (Mem.changeErrno_current _) ho₅.changeErrno hA (by rw [hth]; exact hsz₅)
+      (joined_of (by rw [hth]; exact hi₅.t0) fun i h0 hlt => ?_)))
+    exfalso; rw [hth] at hlt; change i < m₅.threads.size at hlt; omega
   -- The assignment: child 1 gets `left`.
   subst hc0
   obtain ⟨rL, rRP, hdL, rfl, hLa, hRP⟩ := hA
@@ -495,8 +504,10 @@ theorem wp_spawn2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat}
   have hi₈' := inv_resume hi₈ hg₃
   by_cases hc0 : c = 0
   rotate_left
-  · simp only [spawnOutcomeC, if_neg hc0, StateT.run_pure]
-    exact WP.pure' (herr _ k _ _ r (spawnErrorAt_mem hc hc0) hi₈')
+  · simp only [spawnOutcomeC, if_neg hc0]
+    have ht₈ : 0 < m₈.threads.size := (Array.getElem?_eq_some_iff.mp hi₈.t0).1
+    exact WP.callC (WP.errnoReturn (herr _ k _ _ r (spawnErrorAt_mem hc hc0)
+      (ErrnoStable.keeps 0 _ { m₈ with current := 0 } ht₈ hi₈')))
   subst hc0
   obtain ⟨ph, hm, B', h0, hB, hma, hsh⟩ := hi₈.main
   rw [hg₃] at h0; cases h0

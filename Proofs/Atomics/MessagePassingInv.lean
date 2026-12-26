@@ -146,6 +146,25 @@ theorem Inv.grow {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (hg : Grows m
     obtain ⟨h1, h2⟩ := hi.own e he
     exact ⟨hg.threads ▸ h1, VClock.le_trans h2 (hg.cle _)⟩
 
+/-- The three blocks are stack blocks, so none is an `errno` cell. -/
+instance {wOf : Tgt → Option Ptr} : (proto wOf).ErrnoStable where
+  keeps t G m _ hi := by
+    have h0 := hi.b0.changeErrno t
+    have h1 := hi.b1.changeErrno t
+    have h2 := hi.b2.changeErrno t
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at h0 h1 h2 ⊢
+    exact {
+      thr := hi.thr
+      b0 := hi.b0.congr_at h0
+      b1 := hi.b1.congr_at h1
+      b2 := hi.b2.congr_at h2
+      ctx := by rw [curBytes_congr_at h2, curBytes_congr_at h2]; exact hi.ctx
+      data := by unfold U32At; rw [curBytes_congr_at h0]; exact hi.data
+      flag := by unfold FlagOk FlagLoc U32At; rw [curBytes_congr_at h1]; exact hi.flag
+      fp := hi.fp
+      own := hi.own }
+
 /-- A race-free access by the current thread: its clock is bumped and the entry recorded. The
 invariant holds if the entry is one of `FpOk`, and it is not a write to `data` after the writer
 ended. -/

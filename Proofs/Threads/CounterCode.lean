@@ -146,6 +146,23 @@ def proto {Tgt : Type} (bumpOf : Tgt → Option Ptr) : Proto Tgt Gh where
   fin g := ∃ p, g = .bump p n.toNat true
   strict := true
 
+/-- The three blocks are stack blocks, so none is an `errno` cell. -/
+instance {Tgt : Type} {bumpOf : Tgt → Option Ptr} : (proto n bumpOf).ErrnoStable where
+  keeps t G m _ hi := by
+    obtain ⟨⟨s, J, hG, hs, hT, hC, hK, hN, hJ, hJ1, hj, h0, hctx, ⟨hc1, hc2, hc3⟩, hfp⟩,
+      b0, b1, b2, hf, hr, s', J', hg, hhd⟩ := hi
+    have e0 := b0.changeErrno t
+    have e1 := b1.changeErrno t
+    have e2 := b2.changeErrno t
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at e0 e1 e2 ⊢
+    refine ⟨⟨s, J, hG, hs, hT, hC, hK, hN, hJ, hJ1, hj, h0, fun blk hb => hctx blk (e0 ▸ hb),
+        ⟨hc1, fun hn => ?_, fun i hi => ?_⟩, hfp⟩,
+      b0.congr_at e0, b1.congr_at e1, b2.congr_at e2, hf, hr, s', J', hg,
+      fun blk hb => hhd blk (e2 ▸ hb)⟩
+    · rw [Proto.curBytes_congr_at e1]; exact hc2 hn
+    · rw [Proto.curBytes_congr_at e1]; exact hc3 i hi
+
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
   fun v _ m _ => v = .ok (4 * n) ∧ joinedAll 0 m

@@ -235,6 +235,8 @@ theorem fits : L.Fits (FPrim.empty Gh) (proto wkOf) U ok :=
     (fun _ _ => Iff.rfl) stable (fun _ _ _ _ _ hu => ⟨hu.shape, hu.rest, hu.mid⟩) partStable
     (.of_R fun _ => .sep (.up _) (.up _))
 
+instance : (proto wkOf).ErrnoStable := (fits wkOf).errnoStable
+
 /-! ## The threads -/
 
 omit [StructSite] in

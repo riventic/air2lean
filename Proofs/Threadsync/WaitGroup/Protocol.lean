@@ -959,6 +959,8 @@ theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo taskOf) (U Lo) ok :=
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
     (.of_R fun _ => .up _)
 
+instance : (proto Lo taskOf).ErrnoStable := fitsL.errnoStable
+
 /-- **The protocol has the event** (the lock's laws as for `fitsL`). -/
 theorem fitsE : (L Lo).Fits (E.prim (L Lo)) (proto Lo taskOf) (U Lo) ok := { fitsL with
   kfin g h := by show g.2.e = _; rw [h.2.2.1]

@@ -1022,6 +1022,8 @@ theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
     (.of_R fun _ => .sep (.up _) (.up _))
 
+instance : (proto Lo kidOf).ErrnoStable := fitsL.errnoStable
+
 /-- `R` reads the program places only. -/
 theorem R_congr {Y Y' : ThreadId → X} (h : ∀ u, (Y' u).ph = (Y u).ph) : R Lo Y' = R Lo Y := by
   unfold R nOf; rw [h 0, h 1, h 2]

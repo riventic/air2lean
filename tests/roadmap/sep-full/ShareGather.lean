@@ -177,6 +177,15 @@ def proto (v : BitVec 32) : Proto Tgt Gh where
   strict := true
   joins g := ∃ S, g = .main .j1 S ∨ g = .main .j2 S
 
+instance {v : BitVec 32} : (proto v).ErrnoStable where
+  keeps t G m _ hi := by
+    obtain ⟨ph, S, hi⟩ := hi
+    obtain ⟨rO, ho⟩ := hi.own
+    have ho := (ho.current t).changeErrno
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at ho ⊢
+    exact ⟨ph, S, hi.main, hi.word, hi.rest, ⟨rO, ho⟩, hi.by_, hi.threads, hi.kids⟩
+
 theorem spawner0 {ph : Ph} {m : Mem} (h : m.threads = recs ph) : ∀ r ∈ m.threads, r.spawner = 0 := by
   rw [h]; cases ph <;> simp [recs]
 

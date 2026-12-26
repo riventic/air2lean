@@ -85,6 +85,12 @@ def proto : Proto Tgt Gh where
   strict := true
   rank := rank
 
+instance : proto.ErrnoStable where
+  keeps t G m _ hi := by
+    show InvT G ({ m with current := t } : Mem).changeErrno.threads
+    rw [Mem.changeErrno_threads]
+    exact hi
+
 /-- `main`'s post: the result, and `A`'s handle owned by `B` and consumed. -/
 def QM (v : BitVec 8) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
   v = 1 ∧ joinedAll 0 m ∧ m.threads[1]? = some (R 2 true) ∧ m.threads[2]? = some (R 0 true)

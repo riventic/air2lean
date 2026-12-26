@@ -1308,6 +1308,8 @@ theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo kidOf) (U Lo) ok :=
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
     (.of_R fun _ => .sep (.up _) (.up _))
 
+instance : (proto Lo kidOf).ErrnoStable := fitsL.errnoStable
+
 /-- **The protocol has the condition** (the lock's laws as for `fitsL`); the window: the epoch
 has at most two writes (`ep2`). -/
 theorem fitsC : (C Lo).Fits (L Lo) (proto Lo kidOf) (U Lo) ok where

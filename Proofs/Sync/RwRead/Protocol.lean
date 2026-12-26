@@ -240,6 +240,8 @@ theorem fits : W.Fits (proto wOf)
     (fun g h => ⟨h.1, h.2.1, by rw [h.2.2.1], by rw [h.2.2.1], by rw [h.2.2.1]⟩)
     (fun g h => ⟨h.1, h.2.1, by rw [h.2.2], by rw [h.2.2], by rw [h.2.2]⟩) R_off io_off
 
+instance : (proto wOf).ErrnoStable := fits.m.errnoStable
+
 /-- **The protocol gives the lock's environment** (`FRw.Base.inv_env`). -/
 theorem gives : (proto wOf).Gives StructSite.env :=
   fun _ _ hi => FRw.Base.inv_env (W := W) (E := E) hi

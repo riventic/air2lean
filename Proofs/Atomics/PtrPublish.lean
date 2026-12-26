@@ -247,6 +247,36 @@ theorem Inv.congr {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (ht : m'.thr
     (hf : m'.footprint = m.footprint) (hw : m'.waiters = m.waiters) : Inv G m' :=
   hi.grow ⟨ht, hb, ha, hf, hw, by rw [hc], fun u => by rw [hc]; exact VClock.le_refl _⟩
 
+/-- The slot is a stack block and the node a heap block, so neither is an `errno` cell. -/
+instance : proto.ErrnoStable where
+  keeps t G m _ hi := by
+    have h0 := hi.b0.changeErrno t
+    have hs := Mem.changeErrno_size { m with current := t }
+    have h1 : NodeAt m → ({ m with current := t } : Mem).changeErrno.blocks[1]? = m.blocks[1]? :=
+      fun ⟨_, hb, _, _, hk, _⟩ => by
+        rw [hb]
+        exact Mem.changeErrno_block (m := { m with current := t }) hb fun e => by rw [hk] at e; cases e
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at h0 h1 hs ⊢
+    have hn : NodeAt m → NodeAt _ := fun h => by unfold NodeAt; rw [h1 h]; exact h
+    have h42 : NodeAt m → U32At m 1 42 → U32At _ 1 42 := fun h h' => by
+      unfold U32At; rw [curBytes_congr_at (h1 h)]; exact h'
+    exact {
+      thr := by unfold ThrOk; rw [hs]; exact hi.thr
+      b0 := hi.b0.congr_at h0
+      start := by rw [hs]; exact hi.start
+      wrote := fun h => ⟨hn (hi.wrote h).1, h42 (hi.wrote h).1 (hi.wrote h).2⟩
+      slot := by
+        rcases hi.slot with ⟨ha, hb⟩ | ⟨l, ha, hlb, hlo, hll, hlast, hpl, h1 |
+            ⟨m0, m1, hms, hb0, hb1, hfin, hnd, hv, hr⟩⟩
+        · exact .inl ⟨ha, by rw [curBytes_congr_at h0]; exact hb⟩
+        · exact .inr ⟨l, ha, hlb, hlo, hll, by rw [curBytes_congr_at h0]; exact hlast, hpl, .inl h1⟩
+        · exact .inr ⟨l, ha, hlb, hlo, hll, by rw [curBytes_congr_at h0]; exact hlast, hpl,
+            .inr ⟨m0, m1, hms, hb0, hb1, hfin, hn hnd, h42 hnd hv, hr⟩⟩
+      held := fun h => hn (hi.held h)
+      fp := hi.fp
+      own := hi.own }
+
 /-- A race-free access by the current thread: its clock is bumped and the entry recorded. The
 invariant holds if the entry is one of `FpOk`, it is not a write to the node after A ended, and
 not a plain write to the slot (`main` writes it only before it is an atomic location). -/

@@ -45,8 +45,9 @@ def FlagOk (G : ThreadId → Gh) (m : Mem) : Prop :=
 /-- The invariant (see the module doc). -/
 structure Inv (G : ThreadId → Gh) (m : Mem) : Prop where
   thr : ThrOk G m
-  /-- `data` (block 0) and the context (block 2) are stack blocks: a read of them is recorded. -/
-  blks : BlkAt m 0 4 4 ∧ BlkAt m 2 16 8
+  /-- `data` (block 0) and the context (block 2) are stack blocks: a read of them is recorded. So is
+  the flag (block 1): no block is an `errno` cell (`Proto.ErrnoStable`). -/
+  blks : BlkAt m 0 4 4 ∧ BlkAt m 2 16 8 ∧ BlkAt m 1 4 4
   ctx : curBytes m 2 0 8 = Enc.encode dPtr ∧ curBytes m 2 8 8 = Enc.encode fPtr
   flag : FlagOk G m
   wrote : (G 1 = .wrote ∨ G 1 = .fin) → WrEntry m
@@ -93,6 +94,24 @@ theorem Inv.congr {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (ht : m'.thr
     rcases hf1 e he with he | hn
     · rw [hc]; exact hi.pw e he hh u (by rw [← ht]; exact hu)
     · rw [hn] at hh; cases hh
+
+/-- The three blocks are stack blocks, so none is an `errno` cell. -/
+instance {wOf : Tgt → Option Ptr} : (proto wOf).ErrnoStable where
+  keeps t G m _ hi := by
+    have h0 := hi.blks.1.changeErrno t
+    have h2 := hi.blks.2.1.changeErrno t
+    have h1 := hi.blks.2.2.changeErrno t
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at h0 h1 h2 ⊢
+    exact {
+      thr := hi.thr
+      blks := ⟨hi.blks.1.congr_at h0, hi.blks.2.1.congr_at h2, hi.blks.2.2.congr_at h1⟩
+      ctx := by rw [curBytes_congr_at h2, curBytes_congr_at h2]; exact hi.ctx
+      flag := by unfold FlagOk FlagLoc U32At; rw [curBytes_congr_at h1]; exact hi.flag
+      wrote := hi.wrote
+      view := hi.view
+      wr := hi.wr
+      pw := hi.pw }
 
 /-- The clock of thread `u` after a record by the current thread. -/
 theorem record_clock (m : Mem) (b o len : Nat) (k : AccessKind) (u : Nat)
@@ -181,7 +200,8 @@ theorem Inv.write0 {G : ThreadId → Gh} {m : Mem} {blk : Block} {o : Nat} {bs :
     (hi : Inv G m) (hb : m.blocks[0]? = some blk) (hfit : o + bs.size ≤ blk.bytes.size) :
     Inv G (m.write 0 blk o bs) where
   thr := hi.thr
-  blks := ⟨BlkAt.write hb hfit hi.blks.1, BlkAt.write hb hfit hi.blks.2⟩
+  blks := ⟨BlkAt.write hb hfit hi.blks.1, BlkAt.write hb hfit hi.blks.2.1,
+    BlkAt.write hb hfit hi.blks.2.2⟩
   ctx := by
     rw [curBytes_write_other hb hfit (.inl (by decide)), curBytes_write_other hb hfit (.inl (by decide))]
     exact hi.ctx
@@ -206,7 +226,7 @@ theorem step_ctx {G : ThreadId → Gh} {m m' : Mem} {o : Nat} {q q₀ : Ptr} (hi
   obtain ⟨b, blk, o', hacc, -, hdec, rfl⟩ := load_ok h
   obtain ⟨hpb, hblk, -, -, -, -, ho⟩ := access_eq hacc
   cases hpb
-  rw [Mem.readAt_of_ne (hi.blks.2.kind_ne hblk)]
+  rw [Mem.readAt_of_ne (hi.blks.2.1.kind_ne hblk)]
   simp only [Int.toNat_natCast] at ho
   rw [ho] at hdec
   have hx : blk.bytes.extract o (o + Enc.size Ptr) = Enc.encode q₀ := by
@@ -301,7 +321,8 @@ theorem Inv.pushFlag {G : ThreadId → Gh} {M : Mem} {l : ALoc} {m0 msg : Msg} {
     rw [this]; rfl
   exact {
     thr := thr_upd hi.thr rfl rfl (.inr ⟨rfl, .inr (.inl hg), .inr (.inr rfl)⟩)
-    blks := ⟨BlkAt.write hb hfit hi.blks.1, BlkAt.write hb hfit hi.blks.2⟩
+    blks := ⟨BlkAt.write hb hfit hi.blks.1, BlkAt.write hb hfit hi.blks.2.1,
+    BlkAt.write hb hfit hi.blks.2.2⟩
     ctx := by
       rw [hcN, hcN, curBytes_write_other hb hfit (.inl (by decide)),
         curBytes_write_other hb hfit (.inl (by decide))]
@@ -620,7 +641,7 @@ theorem pre_inv {m : Mem} (h : Pre m) (h1 : U32At m 1 0)
     (hctx : curBytes m 2 0 8 = Enc.encode dPtr ∧ curBytes m 2 8 8 = Enc.encode fPtr)
     (hv : (m.clocks[0]!).get 1 = 0) : Inv G0 m where
   thr := (MP.pre_inv h h1 hctx).thr
-  blks := ⟨h.b0, h.b2⟩
+  blks := ⟨h.b0, h.b2, h.b1⟩
   ctx := hctx
   flag := .inl ⟨h.at0, h1⟩
   wrote := fun hg => by simp [G0] at hg

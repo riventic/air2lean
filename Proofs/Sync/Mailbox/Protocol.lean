@@ -815,6 +815,8 @@ theorem fitsL : (L K).Fits (FPrim.empty Gh) (proto K swOf) (U K) ok :=
       · exact .sep (.up _) (.up _)
       · exact .emp))
 
+instance : (proto K swOf).ErrnoStable := fitsL.errnoStable
+
 /-- **The protocol keeps the semaphore** (`FSem.Fits`): the lock's laws, the steps of the
 condition's and the semaphore's code (`cstep`, `U_own`, `enterStep`, `holdStep`), the steps on
 a thread's own part (`partStable`), and
