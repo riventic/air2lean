@@ -347,6 +347,12 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     if i == idx && n != bound && fixed n && (← Swept.bvLit? n).isNone then
       let φ := s!"{len} ≤ {← text (← mkAppM ``BitVec.toNat #[n])}"
       unless facts.contains φ do facts := facts.push φ
+  -- (a store of a whole array: its encoding is lawful, but by no instance)
+  let mut first := ""
+  for t in targets do
+    let T ← whnfR t.item
+    if T.isAppOfArity ``Vector 2 then
+      first := s!"{first}have := _root_.Zig.lawfulEnc_vector (α := {← text (T.getArg! 0)}) {← text (T.getArg! 1)}\n  "
   let whats ← targets.mapM fun t => return s!"`{← text t.base}`"
   let whats := ", ".intercalate whats.toList
   some <$> Swept.output ns body again {
@@ -355,7 +361,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     says := s!"a loop that writes item `{index}` of {whats}", hidden, given := facts,
     place := #[s!"{num "s0"} ≤ {num "s"}", s!"{num "s"} ≤ {len}"] ++ state.map (· (num "s")),
     sweep := atoms, left := hidden, kept := facts ++ state.map (· (paren len)), swept := atoms,
-    exitSays := "every item written", frameText := #[], hyps := "", uses := used.map fun n => s!"_root_.{n}",
+    exitSays := "every item written", frameText := #[], hyps := "", first, uses := used.map fun n => s!"_root_.{n}",
     fails := "an iteration does not store the step's item", imports := #[`ZigLean.Sep.Inv.Fill] }
 
 end Indexed

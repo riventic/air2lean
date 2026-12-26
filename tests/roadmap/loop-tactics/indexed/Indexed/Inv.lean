@@ -1,4 +1,4 @@
--- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","f9c6fd6d75cacd5bc109b79ce1c5ae2d08642af13a6d0d2446682f686173484c"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenIndexed","9d45440257516dba4ce0b2d50952631ed670c0ba0b25856dae28b4f89f8f9357"],["Air2Lean.InvGenKeep","ef6b1c02cbb7364c90814d8790524435b795d7c4dea1729c64ef1e845d8f7915"],["Air2Lean.InvGenMain","56b2b4f5adcc6a747f473de3afafa8c4dd27ebfe71d3d7665230c141fbf5851e"],["Air2Lean.InvGenOffer","4cefc6b60567f9b01f5a65ac8d1081fad1d1a0d51e98052e773cfaec0caf11e3"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","f65c55e1211b5b4d770c75c37ed2482a39e330645964fe2b7674b079090eca97"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"40d5d16730dc8b0da6d23427b4f25587abc7b78455ff94d5aa511427bb419427"},"inputs":[["tests/roadmap/loop-tactics/indexed/Indexed/Gen.lean","846b89c28f01b2c18be808dd25220a10c9366861dd3743c6cbd7c9d2d619910e"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"b9d45eae597915f9f655ed1e62ef85721c7300105895ac803479fefb64a893c5","function":"addBlock","loop":"addBlock.loop5","pruned":[]},{"fingerprint":"5d84c76aa6d60d6f7bfa583758be40b9aaba34c2f16a3eda23addff5f1007541","function":"addInto","loop":"addInto.loop20","none":"an iteration does not store the step's item: `s.local3.toNat < i10.len.toNat` (side_condition_not_proved)"},{"fingerprint":"3cfe7f322c612ea5d6332ccd347d85dfc67233b8767374137f83b067824531b2","function":"bytesOf","loop":"bytesOf.loop5","none":"an iteration does not store the step's item: `FLogic.total.T (up (bytesAt p0 A0 S0 K0 w0) ⋆ up (arr p1 v0) ⋆ unmetered ⋆ spent 1)\n  (do\n    let _i25 ← store 1 (p0.elem 1 i12) (BitCast.toLanes (byteSwap v0[s.local2.toNat]))\n    let _i25 ← pure (_i25, s)\n    StateT.run\n        (do\n          let __do_lift ← pure bytesOfExit.br7\n          match __do_lift with\n            | bytesOfExit.br7 => do\n              let i28 ← liftM (add false s.local2 1 …` (no_rule)"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"5b4cf53c8d4151c7d08fd119bc5acb0edabedf6ed0c789695114afd578beb322","function":"fib","loop":"fib.loop5","pruned":[]},{"fingerprint":"2b678dfe77dee2f698ad1fcf91c74270f4f0f3b6ac9796ba4a44bf12cee2053c","function":"powers","loop":"powers.loop11","none":"the stored value names the local `p`, which an iteration changes"},{"fingerprint":"c04857114e5c4013383de5af3abcfa13db7330379929216202f531bba723e72e","function":"shifted","loop":"shifted.loop5","none":"an item of `p0` read at `s.i ^^^ 1`, which is not known to be below the index `i`"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"ace3ef4e9f0888aac8d6c08fba1b8b502dba2cedb6e5958d96755acdbdb00252","function":"sums","loop":"sums.loop6","pruned":[]},{"fingerprint":"167ca0165bdce170200d7adf09c42ff606b989fb560d1845438c9f6075289f0d","function":"triples","loop":"triples.loop9","none":"an iteration does not store the step's item: `s.local2.toNat < i6.len.toNat` (side_condition_not_proved)"},{"fingerprint":"044bf302f80b93d7adc6b46e4739f66f83b494878cc44bc7ac9b75b62bf68bbd","function":"twice","loop":"twice.loop5","none":"two stores to `p0` in an iteration"},{"fingerprint":"965aa02fd4c813e216788ec6942fb5ddea90898bb9370e44d90f6bebeb0cdf54","function":"upTo","loop":"upTo.loop20","none":"an exit before the last item (`break`, `return`): the items from the index `local3` on are not written"}],"module":"Indexed.Gen","namespace":"Indexed","output":"e0305a77c49b5b6521505ef4b901252f7472eb4bc50a72c2dda0f8d3a6e6ca20","version":3}
+-- air2lean-invgen: {"generator":{"lean":"4.34.0","modules":[["Air2Lean.InvGen","f9c6fd6d75cacd5bc109b79ce1c5ae2d08642af13a6d0d2446682f686173484c"],["Air2Lean.InvGenBranch","d112dd8efbc64a6d0e1e25aabcff21245a651a031e92df753fec399a988bdd7f"],["Air2Lean.InvGenConsume","9020c25450f0d7b40d1df5029457496c11237016d2263aeca15b6c3b382a09be"],["Air2Lean.InvGenIndexed","754c647c3b7938ce3c24e5cfc9e3da7f133986862514c8395339ba202e10842b"],["Air2Lean.InvGenKeep","ef6b1c02cbb7364c90814d8790524435b795d7c4dea1729c64ef1e845d8f7915"],["Air2Lean.InvGenMain","56b2b4f5adcc6a747f473de3afafa8c4dd27ebfe71d3d7665230c141fbf5851e"],["Air2Lean.InvGenOffer","747e9e07b9c17c81faa634e3b745673d77f3fbe114d8e0d50b7e519b1303e63c"],["Air2Lean.InvGenRetry","ab0b2b49b488f86595980f55453d3d7320b56b8e942b15c03d215378fc576f6e"],["Air2Lean.InvGenState","f8d28c56ab62ff5da1eb5ecf29ababce95994260cbf98de12d4d3f24aeced846"],["Air2Lean.InvGenSwap","2693bdc6f52d10172b6aa17a4bb5364e5087bd1205f8d8308d6d80033cecac5b"],["Air2Lean.InvGenSwept","f65c55e1211b5b4d770c75c37ed2482a39e330645964fe2b7674b079090eca97"],["Air2Lean.Names","ff001de88890760c80567d0faf573fc992039986507cc2e6eba9c2490f11bf61"],["Air2Lean.Revision","0abdb80bf11b8b7e1b0820755e2015f43cce91c00db65dd085b2a8afa6e65f8c"]],"revision":"2c160b19dcfec7cab347ee42da5c68dda923594af39634cd8e94fe2d5f0e32a8"},"inputs":[["tests/roadmap/loop-tactics/indexed/Indexed/Gen.lean","846b89c28f01b2c18be808dd25220a10c9366861dd3743c6cbd7c9d2d619910e"]],"loops":[{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"b9d45eae597915f9f655ed1e62ef85721c7300105895ac803479fefb64a893c5","function":"addBlock","loop":"addBlock.loop5","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"5d84c76aa6d60d6f7bfa583758be40b9aaba34c2f16a3eda23addff5f1007541","function":"addInto","loop":"addInto.loop20","pruned":[]},{"fingerprint":"3cfe7f322c612ea5d6332ccd347d85dfc67233b8767374137f83b067824531b2","function":"bytesOf","loop":"bytesOf.loop5","none":"an iteration does not store the step's item: `FLogic.total.T (up (bytesAt p0 A0 S0 K0 w0) ⋆ up (pts p1 b0 v0) ⋆ unmetered ⋆ spent 1)\n  (do\n    let _i25 ← store 1 (p0.elem 1 i12) (BitCast.toLanes (byteSwap v0[s.local2.toNat]))\n    let _i25 ← pure (_i25, s)\n    StateT.run\n        (do\n          let __do_lift ← pure bytesOfExit.br7\n          match __do_lift with\n            | bytesOfExit.br7 => do\n              let i28 ← liftM (add false s.local2…` (no_rule)"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"5b4cf53c8d4151c7d08fd119bc5acb0edabedf6ed0c789695114afd578beb322","function":"fib","loop":"fib.loop5","pruned":[]},{"fingerprint":"2b678dfe77dee2f698ad1fcf91c74270f4f0f3b6ac9796ba4a44bf12cee2053c","function":"powers","loop":"powers.loop11","none":"the stored value names the local `p`, which an iteration changes"},{"fingerprint":"c04857114e5c4013383de5af3abcfa13db7330379929216202f531bba723e72e","function":"shifted","loop":"shifted.loop5","none":"an item of `p0` read at `s.i ^^^ 1`, which is not known to be below the index `i`"},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"ace3ef4e9f0888aac8d6c08fba1b8b502dba2cedb6e5958d96755acdbdb00252","function":"sums","loop":"sums.loop6","pruned":[]},{"credits":{"none":"the contracts of the calls state no count of steps"},"family":"indexed","fingerprint":"167ca0165bdce170200d7adf09c42ff606b989fb560d1845438c9f6075289f0d","function":"triples","loop":"triples.loop9","pruned":[]},{"fingerprint":"044bf302f80b93d7adc6b46e4739f66f83b494878cc44bc7ac9b75b62bf68bbd","function":"twice","loop":"twice.loop5","none":"two stores to `p0` in an iteration"},{"fingerprint":"965aa02fd4c813e216788ec6942fb5ddea90898bb9370e44d90f6bebeb0cdf54","function":"upTo","loop":"upTo.loop20","none":"an exit before the last item (`break`, `return`): the items from the index `local3` on are not written"}],"module":"Indexed.Gen","namespace":"Indexed","output":"4a7b9ea4950dc231f2da3911799efb420e09e672b4c8f3c841a5e7e01ece23ad","version":3}
 import Indexed.Gen
 import ZigLean.Sep.Inv.Fill
 import ZigLean.Sep.Core.Ghost
@@ -16,34 +16,66 @@ namespace Indexed
 open Zig Zig Zig.FAssn
 
 /-- The invariant of `addBlock.loop5`, a loop that writes item `local2` of `p0`. `s0` holds the locals at loop entry. -/
-@[fsym_inv] def addBlock.loop5.inv (p0 : Ptr) (p1 : Ptr) (h0 : List (BitVec 32)) (v0 : List (BitVec 32)) (s0 s : addBlockLocals) : FAssn :=
-  FAssn.ex fun w0 : List (BitVec 32) =>
-  ⟪8 ≤ h0.length ∧
-      w0.length = h0.length ∧
-      1 * 8 ≤ v0.length ∧
+@[fsym_inv] def addBlock.loop5.inv (p0 : Ptr) (p1 : Ptr) (a0 : Nat) (h0 : Vector (BitVec 32) 8) (b0 : Nat) (v0 : Vector (BitVec 32) 8) (s0 s : addBlockLocals) : FAssn :=
+  FAssn.ex fun w0 : Vector (BitVec 32) 8 =>
+  ⟪4 ∣ a0 ∧
+      4 ∣ b0 ∧
       s0.local2.toNat ≤ s.local2.toNat ∧
       s.local2.toNat ≤ 8 ∧
-      Folded (fun u y => y.set u (addWrap y[u]! v0[u]!)) s0.local2.toNat h0 s.local2.toNat w0⟫ ⋆
-    up (arr p0 w0) ⋆
-    up (arr p1 v0) ⋆
+      Folded (fun u y => y.setIfInBounds u (addWrap y[u]! v0[u]!)) s0.local2.toNat h0 s.local2.toNat w0⟫ ⋆
+    up (pts p0 a0 w0) ⋆
+    up (pts p1 b0 v0) ⋆
     unmetered
 
 /-- The exit of `addBlock.loop5`: every item written. -/
-@[fsym_inv] def addBlock.loop5.post (p0 : Ptr) (p1 : Ptr) (h0 : List (BitVec 32)) (v0 : List (BitVec 32)) (s0 : addBlockLocals) (r : addBlockExit × addBlockLocals) : FAssn :=
-  FAssn.ex fun w0 : List (BitVec 32) =>
+@[fsym_inv] def addBlock.loop5.post (p0 : Ptr) (p1 : Ptr) (a0 : Nat) (h0 : Vector (BitVec 32) 8) (b0 : Nat) (v0 : Vector (BitVec 32) 8) (s0 : addBlockLocals) (r : addBlockExit × addBlockLocals) : FAssn :=
+  FAssn.ex fun w0 : Vector (BitVec 32) 8 =>
   ⟪r.1 = addBlockExit.br4 ∧
       r.2.local2.toNat = 8 ∧
-      8 ≤ h0.length ∧
-      w0.length = h0.length ∧
-      1 * 8 ≤ v0.length ∧
-      Folded (fun u y => y.set u (addWrap y[u]! v0[u]!)) s0.local2.toNat h0 8 w0⟫ ⋆
-    up (arr p0 w0) ⋆
-    up (arr p1 v0) ⋆
+      4 ∣ a0 ∧
+      4 ∣ b0 ∧
+      Folded (fun u y => y.setIfInBounds u (addWrap y[u]! v0[u]!)) s0.local2.toNat h0 8 w0⟫ ⋆
+    up (pts p0 a0 w0) ⋆
+    up (pts p1 b0 v0) ⋆
     unmetered
 
 /-- The measure of `addBlock.loop5`: the items left. -/
 @[fsym_inv] def addBlock.loop5.meas (p0 : Ptr) (p1 : Ptr) (s : addBlockLocals) : Nat :=
   8 - s.local2.toNat
+
+/-- The invariant of `addInto.loop20`, a loop that writes item `local3` of `i7.ptr`. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def addInto.loop20.inv (i7 : Slice) (i10 : Slice) (i11 : BitVec 64) (h0 : List (BitVec 16)) (v0 : List (BitVec 16)) (s0 s : addIntoLocals) : FAssn :=
+  FAssn.ex fun w0 : List (BitVec 16) =>
+  ⟪i11.toNat ≤ h0.length ∧
+      w0.length = h0.length ∧
+      i11.toNat ≤ v0.length ∧
+      i11.toNat ≤ i7.len.toNat ∧
+      i11.toNat ≤ i10.len.toNat ∧
+      s0.local3.toNat ≤ s.local3.toNat ∧
+      s.local3.toNat ≤ i11.toNat ∧
+      Folded (fun u y => y.set u (addWrap y[u]! v0[u]!)) s0.local3.toNat h0 s.local3.toNat w0⟫ ⋆
+    up (arr i7.ptr w0) ⋆
+    up (arr i10.ptr v0) ⋆
+    unmetered
+
+/-- The exit of `addInto.loop20`: every item written. -/
+@[fsym_inv] def addInto.loop20.post (i7 : Slice) (i10 : Slice) (i11 : BitVec 64) (h0 : List (BitVec 16)) (v0 : List (BitVec 16)) (s0 : addIntoLocals) (r : addIntoExit × addIntoLocals) : FAssn :=
+  FAssn.ex fun w0 : List (BitVec 16) =>
+  ⟪r.1 = addIntoExit.br19 ∧
+      r.2.local3.toNat = i11.toNat ∧
+      i11.toNat ≤ h0.length ∧
+      w0.length = h0.length ∧
+      i11.toNat ≤ v0.length ∧
+      i11.toNat ≤ i7.len.toNat ∧
+      i11.toNat ≤ i10.len.toNat ∧
+      Folded (fun u y => y.set u (addWrap y[u]! v0[u]!)) s0.local3.toNat h0 i11.toNat w0⟫ ⋆
+    up (arr i7.ptr w0) ⋆
+    up (arr i10.ptr v0) ⋆
+    unmetered
+
+/-- The measure of `addInto.loop20`: the items left. -/
+@[fsym_inv] def addInto.loop20.meas (i7 : Slice) (i10 : Slice) (i11 : BitVec 64) (s : addIntoLocals) : Nat :=
+  i11.toNat - s.local3.toNat
 
 /-- The invariant of `fib.loop5`, a loop that writes item `i` of `p0`. `s0` holds the locals at loop entry. -/
 @[fsym_inv] def fib.loop5.inv (p0 : Ptr) (p1 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (s0 s : fibLocals) : FAssn :=
@@ -83,7 +115,7 @@ open Zig Zig Zig.FAssn
   ⟪2 ∣ a0 ∧
       2 * p2.toNat ≤ h0.size ∧
       w0.size = h0.size ∧
-      1 * p2.toNat ≤ v0.length ∧
+      p2.toNat ≤ v0.length ∧
       1 ≤ s0.i.toNat ∧
       s0.i.toNat ≤ s.i.toNat ∧
       s.i.toNat ≤ p2.toNat ∧
@@ -100,7 +132,7 @@ open Zig Zig Zig.FAssn
       2 ∣ a0 ∧
       2 * p2.toNat ≤ h0.size ∧
       w0.size = h0.size ∧
-      1 * p2.toNat ≤ v0.length ∧
+      p2.toNat ≤ v0.length ∧
       1 ≤ s0.i.toNat ∧
       FirstItems (fillUp (T := BitVec 16) (fun u f => addWrap (f (u - (1 : Nat))) v0[u]!) s0.i.toNat p2.toNat (itemAt (BitVec 16) h0)) w0 p2.toNat⟫ ⋆
     up (regionIn p0 A0 S0 K0 a0 w0) ⋆
@@ -110,5 +142,35 @@ open Zig Zig Zig.FAssn
 /-- The measure of `sums.loop6`: the items left. -/
 @[fsym_inv] def sums.loop6.meas (p0 : Ptr) (p1 : Ptr) (p2 : BitVec 64) (s : sumsLocals) : Nat :=
   p2.toNat - s.i.toNat
+
+/-- The invariant of `triples.loop9`, a loop that writes item `local2` of `i6.ptr`. `s0` holds the locals at loop entry. -/
+@[fsym_inv] def triples.loop9.inv (i6 : Slice) (i7 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (s0 s : triplesLocals) : FAssn :=
+  FAssn.ex fun w0 : Array Byte =>
+  ⟪4 ∣ a0 ∧
+      4 * i7.toNat ≤ h0.size ∧
+      w0.size = h0.size ∧
+      i7.toNat ≤ i6.len.toNat ∧
+      s0.local2.toNat ≤ s.local2.toNat ∧
+      s.local2.toNat ≤ i7.toNat ∧
+      FirstItems (fillUp (T := BitVec 32) (fun u f => mulWrap (trunc (32 : Nat) (BitVec.ofNat (64 : Nat) u)) (3 : BitVec (32 : Nat))) s0.local2.toNat s.local2.toNat (itemAt (BitVec 32) h0)) w0 s.local2.toNat⟫ ⋆
+    up (regionIn i6.ptr A0 S0 K0 a0 w0) ⋆
+    unmetered
+
+/-- The exit of `triples.loop9`: every item written. -/
+@[fsym_inv] def triples.loop9.post (i6 : Slice) (i7 : BitVec 64) (A0 S0 : Nat) (K0 : BlockKind) (a0 : Nat) (h0 : Array Byte) (s0 : triplesLocals) (r : triplesExit × triplesLocals) : FAssn :=
+  FAssn.ex fun w0 : Array Byte =>
+  ⟪r.1 = triplesExit.br8 ∧
+      r.2.local2.toNat = i7.toNat ∧
+      4 ∣ a0 ∧
+      4 * i7.toNat ≤ h0.size ∧
+      w0.size = h0.size ∧
+      i7.toNat ≤ i6.len.toNat ∧
+      FirstItems (fillUp (T := BitVec 32) (fun u f => mulWrap (trunc (32 : Nat) (BitVec.ofNat (64 : Nat) u)) (3 : BitVec (32 : Nat))) s0.local2.toNat i7.toNat (itemAt (BitVec 32) h0)) w0 i7.toNat⟫ ⋆
+    up (regionIn i6.ptr A0 S0 K0 a0 w0) ⋆
+    unmetered
+
+/-- The measure of `triples.loop9`: the items left. -/
+@[fsym_inv] def triples.loop9.meas (i6 : Slice) (i7 : BitVec 64) (s : triplesLocals) : Nat :=
+  i7.toNat - s.local2.toNat
 
 end Indexed

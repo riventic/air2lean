@@ -100,6 +100,7 @@ theorem bytesOf_total (p q : Ptr) (v : Vector (BitVec 32) 8) (ha : 4 ∣ a) (hs 
       (fun _ => (FAssn.ex fun bs : Array Byte =>
         ⟪FirstItems (fun u => BitCast.toLanes (n := 4) (w := 8) (byteSwap v[u]!)) bs 8⟫ ⋆ up (regionIn p A S K a bs)) ⋆
         up (pts q a v) ⋆ plain) := by
+  have := lawfulEnc_vector (α := BitVec 8) 4
   unfold bytesOf
   fsym [FirstItems.of_fillUp (fun u => BitCast.toLanes (n := 4) (w := 8) (byteSwap v[u]!)) fun _ _ _ _ _ => rfl]
 
