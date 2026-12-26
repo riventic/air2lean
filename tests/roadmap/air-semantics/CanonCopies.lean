@@ -123,7 +123,8 @@ theorem copy_le (prog : Prog) (o : Oracle) (args : List Value) :
 theorem copy_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o copyBefore ptrArgs) mem = some (.ok (.bool false)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [copyBefore, ptrArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [copyBefore, ptrArgs, argsOk, ht, hf, air_sem,
+      decide_true, decide_false, Bool.not_true, Bool.not_false, Nat.zero_add, Nat.add_zero, beq_self_eq_true] <;>
     decide +kernel
 
 theorem copy_after (prog : Prog) (o : Oracle) :
@@ -149,7 +150,8 @@ theorem g_unbound : threadFn? "canon.g" .std = none := (rfl)
 
 theorem called_before (prog : Prog) : outcome (execFunc prog voids calledBefore []) mem = none := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [calledBefore, voids, argsOk, ht, hf, g_not_panic, g_unbound, air_sem] <;>
+    simp only [calledBefore, voids, argsOk, ht, hf, g_not_panic, g_unbound, air_sem,
+      decide_true, decide_false, Bool.not_true, Bool.not_false, Nat.zero_add, Nat.add_zero, beq_self_eq_true] <;>
     decide +kernel
 
 theorem called_after (prog : Prog) :
@@ -259,7 +261,8 @@ def frees : Oracle := fun _ _ => do
 theorem location_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (readBefore write) ptrArgs) mem = some (.ok (.int false 8 7)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [readBefore, write, ptrArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [readBefore, write, ptrArgs, argsOk, ht, hf, air_sem,
+      decide_true, decide_false, Bool.not_true, Bool.not_false, Nat.zero_add, Nat.add_zero, beq_self_eq_true] <;>
     decide +kernel
 
 theorem location_forwarded (prog : Prog) (o : Oracle) :
@@ -281,7 +284,8 @@ theorem location_not_ub (prog : Prog) (o : Oracle) :
 theorem freed_before (prog : Prog) :
     outcome (execFunc prog frees (readBefore callG) ptrArgs) mem = some (.ok (.int false 8 7)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [readBefore, callG, ptrArgs, argsOk, ht, hf, g_not_panic, g_unbound, air_sem] <;>
+    simp only [readBefore, callG, ptrArgs, argsOk, ht, hf, g_not_panic, g_unbound, air_sem,
+      decide_true, decide_false, Bool.not_true, Bool.not_false, Nat.zero_add, Nat.add_zero, beq_self_eq_true] <;>
     decide +kernel
 
 theorem freed_forwarded (prog : Prog) :
@@ -345,7 +349,8 @@ def throughEarly : Func :=
 theorem through_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o throughBefore ptrArgs) mem = some (.ok (.int false 8 9)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [throughBefore, write, ptrArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [throughBefore, write, ptrArgs, argsOk, ht, hf, air_sem,
+      decide_true, decide_false, Bool.not_true, Bool.not_false, Nat.zero_add, Nat.add_zero, beq_self_eq_true] <;>
     decide +kernel
 
 theorem through_early (prog : Prog) (o : Oracle) :

@@ -21,7 +21,7 @@ Outside the certificate fragment:
 * `slices.factorial`: inst 7: an instruction outside the fragment
 * `slices.fill`: inst 3: an instruction outside the fragment
 * `slices.indexOfScalar`: inst 10: an access through a pointer outside the fragment
-* `slices.lenOr`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `slices.lenOr`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
 * `slices.localArr`: inst 2: an operand outside the fragment
 * `slices.reverse`: inst 10: a register local read before it is set
 * `slices.sentinelArr`: inst 14: a load of a type outside the fragment
