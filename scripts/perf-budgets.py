@@ -5,9 +5,19 @@ Subcommands (docs/perf-budgets.md):
   record    run the workload suite serially and write a measurement JSON
   baseline  derive per-phase limits from a measurement into the budgets file
   gate      compare a measurement against the budgets; nonzero on a regression
-            (--portable: any platform, translator and elaboration; --normalized: also proofs)
+            (--portable: any platform, translator and elaboration; --normalized: also proofs;
+            --only output|limits: only the emitted Lean, or only the times and memory)
   stale     static: the workloads whose AIR, reference translation or proof modules changed since
             their baseline revision, and the rebaseline commands for them (--fail-on-stale)
+  modules   the workloads' proof modules against the import closure `validate` demands (--write)
+  output-changes
+            static: attribute the change of each workload's output since its baseline to the
+            merged commits that made it, and compare them with the recorded evidence
+            (`output_evidence`; --write adds the missing rows, their `effect` is written by hand)
+  accept-output
+            record a changed output that equals its reference translation and whose every
+            commit has evidence as the output the gate expects; needs the built translator, no
+            quiet host, and leaves the time and memory budgets alone
   heartbeats check|record FILE… [--tree DIR]…|show
             the heartbeat budgets of proofs that raise `maxHeartbeats` (the budgets file's
             `heartbeats` section): `check` (static, preflight) that every raise of a gated file is
@@ -22,9 +32,12 @@ and `gate` only read JSON and never start a process.
 """
 
 import argparse
+import collections
 import copy
 import datetime
+import functools
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -89,6 +102,97 @@ def phase_class(phase):
     return "lean" if phase in LEAN_PHASES else "translator"
 
 
+@functools.lru_cache(maxsize=None)
+def lean_deps():
+    """scripts/lean-deps.py, the one parser of `import` lines."""
+    spec = importlib.util.spec_from_file_location("perf_lean_deps", ROOT / "scripts/lean-deps.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def module_file(module):
+    return "/".join(module.split(".")) + ".lean"
+
+
+def module_closure(root, modules):
+    """The `Proofs` modules the given ones import, with themselves; one without a source file is
+    left out (`validate` reports a listed one)."""
+    seen, todo = set(), list(modules)
+    while todo:
+        module = todo.pop()
+        path = root / module_file(module)
+        if module in seen or not path.is_file():
+            continue
+        seen.add(module)
+        todo += [name for name in lean_deps().imports(path) if name.startswith("Proofs.")]
+    return sorted(seen)
+
+
+def closed_modules(root, workloads):
+    """{id: proof modules}: each workload's import closure. A module of several closures belongs
+    to the workload that lists it, else to the first one."""
+    owner = {module: workload["id"] for workload in reversed(workloads)
+             for module in workload.get("proof_modules", [])}
+    out = {}
+    for workload in workloads:
+        out[workload["id"]] = [module for module in module_closure(root, workload.get("proof_modules", []))
+                               if owner.setdefault(module, workload["id"]) == workload["id"]]
+    return out
+
+
+def gated_modules(workload):
+    """The proof modules whose build the recorded budget timed. Modules listed after the baseline are
+    measured by the next rebaseline (`record --rebaseline`), not held against the older limits."""
+    listed = workload.get("proof_modules", [])
+    budget = workload.get("budget") or {}
+    return [module for module in budget.get("proof_modules", listed) if module in listed]
+
+
+def unbudgeted_modules(workload):
+    return sorted(set(workload.get("proof_modules", [])) - set(gated_modules(workload)))
+
+
+def evidence_of(data, workload):
+    """The evidence rows of a workload's output changes since its recorded baseline."""
+    since = ((workload.get("budget") or {}).get("recorded") or {}).get("revision")
+    return [entry for entry in data.get("output_evidence", [])
+            if entry.get("since") == since and workload["id"] in entry.get("workloads", [])]
+
+
+def validate_evidence(data):
+    errors, seen = [], set()
+    idents = {workload.get("id") for workload in data["workloads"]}
+    for entry in data.get("output_evidence", []):
+        name = f"output_evidence {entry.get('change')!r}"
+        if not all(isinstance(entry.get(key), str) for key in ("since", "change", "effect")) \
+                or not all(isinstance(entry.get(key), list) and entry[key] for key in ("commits", "workloads")):
+            errors.append(f"{name} needs since, change, effect, commits and workloads")
+            continue
+        if (entry["since"], entry["change"]) in seen:
+            errors.append(f"{name} is listed twice")
+        seen.add((entry["since"], entry["change"]))
+        if set(entry["workloads"]) - idents:
+            errors.append(f"{name} names an unknown workload")
+    return errors
+
+
+def validate_accepted(data, workload):
+    """An accepted output is a reference translation with evidence for each change behind it."""
+    accepted = workload["budget"].get("accepted_output")
+    if accepted is None:
+        return []
+    errors = []
+    if not isinstance(accepted.get("sha256"), str):
+        errors.append("accepted_output.sha256 is required")
+    if workload.get("reference_gen") is None or accepted.get("matches_reference") is not True:
+        errors.append("accepted_output must equal the reference translation")
+    evidence = evidence_of(data, workload)
+    if not evidence or not all(entry["effect"].strip() for entry in evidence):
+        errors.append("accepted_output needs an evidence row with an effect for each change (output_evidence)")
+    return errors
+
+
 def validate_budgets(data, root=ROOT):
     """Return a list of structural errors in a budgets document."""
     errors = []
@@ -133,6 +237,9 @@ def validate_budgets(data, root=ROOT):
     workloads = data.get("workloads")
     if not isinstance(workloads, list) or not workloads:
         return errors + ["workloads must be a nonempty list"]
+    evidence_errors = validate_evidence(data)
+    errors += evidence_errors
+    measured_by = {}
     for workload in workloads:
         ident = workload.get("id")
         if not isinstance(ident, str) or not ident or ident in seen:
@@ -160,8 +267,10 @@ def validate_budgets(data, root=ROOT):
         if not isinstance(workload.get("translate_args"), list):
             errors.append(f"{ident}: translate_args must be a list")
         for module in workload.get("proof_modules", []):
-            if not (root / (module.replace(".", "/") + ".lean")).is_file():
+            if not (root / module_file(module)).is_file():
                 errors.append(f"{ident}: missing proof module {module}")
+            if measured_by.setdefault(module, ident) != ident:
+                errors.append(f"{ident}: proof module {module} is already measured by {measured_by[module]}")
         budget = workload.get("budget")
         if budget is None:
             if data.get("status") == "recorded":
@@ -181,9 +290,19 @@ def validate_budgets(data, root=ROOT):
         for module, limits in sorted(modules.items()) if isinstance(modules, dict) else ():
             if module not in workload.get("proof_modules", []) or not isinstance(limits.get("max_ratio"), (int, float)):
                 errors.append(f"{ident}: module budget {module} must name a proof module and carry max_ratio")
+        if workload.get("proof_modules") and not isinstance(budget.get("proof_modules"), list):
+            errors.append(f"{ident}: budget.proof_modules must list the modules its proof phases timed")
         output = budget.get("output", {})
         if not isinstance(output.get("sha256"), str):
             errors.append(f"{ident}: budget.output.sha256 is required")
+        if not evidence_errors:
+            errors += [f"{ident}: {error}" for error in validate_accepted(data, workload)]
+    if len(seen) == len(workloads):
+        for ident, modules in closed_modules(root, workloads).items():
+            for module in modules:
+                if module not in measured_by:
+                    errors.append(f"{ident}: proof module {module} is imported but not listed, so its time is "
+                                  "not measured (scripts/perf-budgets.py modules --write)")
     if data.get("status") == "recorded" and not data.get("reference_platform"):
         errors.append("a recorded budget needs reference_platform")
     return errors
@@ -194,7 +313,7 @@ def validate_budgets(data, root=ROOT):
 
 
 def gate(budgets, measurement, allow_pending=False, allow_platform_mismatch=False,
-         portable=False, only_phases=None, normalized=False, only_workloads=None):
+         portable=False, only_phases=None, normalized=False, only_workloads=None, only=None):
     """Compare one measurement with the budgets.
 
     `portable` checks the generous `portable_*` limits instead of the reference-platform
@@ -204,6 +323,9 @@ def gate(budgets, measurement, allow_pending=False, allow_platform_mismatch=Fals
     hotspot proof modules, whose time is compared as a multiple of the calibration workload
     measured in the same run (`max_ratio`), so a slower or faster machine cancels. The
     measurement must carry the budgets' calibration file; memory uses the portable limits.
+
+    `only` is "output" (the emitted Lean) or "limits" (times and memory): CI gates them in
+    separate steps, so a changed output does not hide a regression.
 
     Returns (exit_code, findings). Each finding is a dict with `kind`, `workload`,
     optional `phase` and a `message`. Every kind except `pending` is a failure.
@@ -272,14 +394,20 @@ def gate(budgets, measurement, allow_pending=False, allow_platform_mismatch=Fals
         if budget is None:
             add("pending", ident, "no baseline recorded; budget pending")
             continue
-        expected = budget.get("output", {})
+        expected = expected_output(budget)
         actual = result.get("output", {})
-        if expected.get("sha256") != actual.get("sha256"):
+        if only != "limits" and expected.get("sha256") != actual.get("sha256"):
             add("output-changed", ident,
                 f"emitted Lean changed ({expected.get('sha256', '?')[:12]} -> "
                 f"{str(actual.get('sha256', '?'))[:12]}); definitions are not preserved. "
-                "Rebaseline only with preservation evidence (docs/perf-budgets.md).")
+                "Accept it only with preservation evidence (docs/perf-budgets.md).")
+        if only == "output":
+            continue
         phases = result.get("phases", {})
+        timed = result.get("proof_modules")
+        if "proof.cold" in phases and timed is not None and timed != gated_modules(workload):
+            add("other-modules", ident, "the proof phases timed other modules than the budget "
+                "(a `record --rebaseline` measurement, or an older list)")
         for phase, limits in sorted(budget.get("phases", {}).items()):
             if only_phases is not None and phase not in only_phases:
                 continue
@@ -338,6 +466,11 @@ def gate(budgets, measurement, allow_pending=False, allow_platform_mismatch=Fals
 
 # ---------------------------------------------------------------------------
 # Baseline
+
+
+def expected_output(budget):
+    """The output the gate expects: the accepted one, else the baseline's."""
+    return budget.get("accepted_output") or budget.get("output", {})
 
 
 def required_phases(workload):
@@ -403,6 +536,15 @@ def derive(budgets, measurement, only=None, allow_dirty=False):
         if missing:
             raise ValueError(f"{workload['id']}: measurement lacks phases {', '.join(missing)} "
                              "(recorded with --skip-elaborate/--skip-proof?)")
+        modules = workload.get("proof_modules", [])
+        if modules and result.get("proof_modules") != modules:
+            raise ValueError(f"{workload['id']}: the measurement timed other proof modules than the listed "
+                             "ones (record with --rebaseline)")
+        budget = workload.get("budget")
+        if budget and result["output"]["sha256"] not in (budget["output"]["sha256"],
+                                                         expected_output(budget)["sha256"]):
+            raise ValueError(f"{workload['id']}: the output changed since the baseline without recorded "
+                             "evidence (accept-output first)")
         phases = {}
         for phase, got in sorted(result["phases"].items()):
             tolerance = budgets["tolerance"][phase_class(phase)]
@@ -428,6 +570,8 @@ def derive(budgets, measurement, only=None, allow_dirty=False):
             if entry:
                 phases[phase] = entry
         workload["budget"] = {"recorded": recorded, "output": result["output"], "phases": phases}
+        if modules:
+            workload["budget"]["proof_modules"] = modules
         # Hotspot proof modules (module-local cold builds, `record --per-module`) keep their own limit.
         if unit is not None and result.get("modules"):
             normalized = updated["normalized_tolerance"]["lean"]
@@ -609,12 +753,17 @@ def require_rebuilt(root, modules, since):
         raise RuntimeError(f"cold proof build did not rebuild {', '.join(stale)} (artifact cache?)")
 
 
+def translation(workload, air2lean, work):
+    """The translator command of a workload, without its output, over the AIR staged in `work`."""
+    staged = stage_air(ROOT, workload["air"], work / workload["id"] / "air", workload["air_zig_version"])
+    return [air2lean, staged, "--namespace", workload["namespace"],
+            "--prefix", workload["prefix"], *workload["translate_args"]]
+
+
 def run_workload(workload, args, work, log):
     ident = workload["id"]
     phases = {}
-    staged = stage_air(ROOT, workload["air"], work / ident / "air", workload["air_zig_version"])
-    command_base = [args.air2lean, staged, "--namespace", workload["namespace"],
-                    "--prefix", workload["prefix"], *workload["translate_args"]]
+    command_base = translation(workload, args.air2lean, work)
     outputs = []
     runs = []
     for attempt in range(args.repeat + 1):
@@ -646,8 +795,10 @@ def run_workload(workload, args, work, log):
         step = measure([args.lake, "env", "lean", generated], ROOT, log, args.timeout)
         require_success(step, "elaboration of the generated Lean")
         phases["elaborate"] = wall_and_rss(step)
-    modules = workload.get("proof_modules", [])
+    result = {"status": "ok", "phases": phases, "output": output}
+    modules = workload.get("proof_modules", []) if args.rebaseline else gated_modules(workload)
     if modules and not args.skip_proof:
+        result["proof_modules"] = modules
         env = uncached_env()
         # Bring the modules and every dependency up to date first (not measured): the cold build
         # then elaborates only the selected modules, not a stale dependency of theirs.
@@ -663,16 +814,15 @@ def run_workload(workload, args, work, log):
                 require_rebuilt(ROOT, modules, since)
         phases["proof.cold"]["artifacts_removed"] = removed
         if args.per_module:
-            result_modules = {}
+            result["modules"] = {}
             for module in modules:
                 remove_module_artifacts(ROOT, [module])
                 since = time.time()
                 step = measure([args.lake, "build", module], ROOT, log, args.timeout, env)
                 require_success(step, f"cold build of {module}")
                 require_rebuilt(ROOT, [module], since)
-                result_modules[module] = wall_and_rss(step)
-            return {"status": "ok", "phases": phases, "output": output, "modules": result_modules}
-    return {"status": "ok", "phases": phases, "output": output}
+                result["modules"][module] = wall_and_rss(step)
+    return result
 
 
 def run_calibration(args, log):
@@ -932,12 +1082,13 @@ def workload_inputs(workload):
     paths = list(workload.get("air", []))
     if workload.get("reference_gen"):
         paths.append(workload["reference_gen"])
-    paths += ["/".join(module.split(".")) + ".lean" for module in workload.get("proof_modules", [])]
+    paths += [module_file(module) for module in workload.get("proof_modules", [])]
     return paths
 
 
 def stale_workloads(budgets, changed):
-    """{id: (revision, paths)} of budgeted workloads with inputs changed after their recorded revision.
+    """{id: (revision, paths)} of budgeted workloads with inputs changed after their recorded revision,
+    or with proof modules its baseline did not time.
 
     `changed(revision, paths)` lists the paths among `paths` that differ between `revision` and HEAD.
     """
@@ -948,6 +1099,7 @@ def stale_workloads(budgets, changed):
         if not revision:
             continue
         paths = changed(revision, workload_inputs(workload))
+        paths += [path for path in map(module_file, unbudgeted_modules(workload)) if path not in paths]
         if paths:
             result[workload["id"]] = (revision, paths)
     return result
@@ -977,10 +1129,239 @@ def stale(args, budgets):
         print("rebaseline on the reference host after the calibration check (docs/perf-budgets.md):")
         print("  python3 scripts/build-guard.py --cwd \"$PWD\" --profile perf-budgets --phase proof --exclusive "
               "--lock-wait 7200 --cache unspecified --timeout 14400 --rss-mib 12288 "
-              f"-- python3 scripts/perf-budgets.py record --per-module {flags} --out M.json")
+              f"-- python3 scripts/perf-budgets.py record --rebaseline --per-module {flags} --out M.json")
         print(f"  python3 scripts/perf-budgets.py baseline --measurement M.json {flags}")
         print(f"  python3 scripts/perf-budgets.py gate --measurement M.json {flags}")
     return 1 if found and args.fail_on_stale else 0
+
+
+# ---------------------------------------------------------------------------
+# Output changes: what changed an output since its baseline, and the evidence for it
+
+
+@functools.lru_cache(maxsize=None)
+def git_blob(revision, path):
+    """The bytes of `path` at `revision`; empty when it does not exist there."""
+    run = subprocess.run(["git", "-C", str(ROOT), "show", f"{revision}:{path}"], stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, timeout=60)
+    return run.stdout if run.returncode == 0 else b""
+
+
+@functools.lru_cache(maxsize=None)
+def git_lines(*args):
+    run = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, timeout=300)
+    if run.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args[:3])} ...: {run.stderr.strip()} (a full clone is needed)")
+    return run.stdout.splitlines()
+
+
+def output_facets(workload):
+    """[(paths, view)]: what determines a workload's output. `view(revision)` lists its parts at a
+    revision: the lines of the reference translation, the profile the AIR records (the first line of
+    the output) and what the budgets file asks the translator for."""
+    budgets_path = str(BUDGETS.relative_to(ROOT))
+
+    def definitions(revision):
+        return lean_body(git_blob(revision, workload["reference_gen"])).splitlines()
+
+    def profile(revision):
+        for directory in workload["air"]:
+            for path in git_lines("ls-tree", "--name-only", revision, "--", directory + "/"):
+                if path.endswith(".json"):
+                    return [json.dumps(json.loads(git_blob(revision, path)).get("profile"), sort_keys=True)]
+        return []
+
+    def arguments(revision):
+        listed = json.loads(git_blob(revision, budgets_path) or b"{}").get("workloads", [])
+        return [f"{key}={json.dumps(entry.get(key))}" for entry in listed if entry["id"] == workload["id"]
+                for key in ("air", "namespace", "prefix", "translate_args", "reference_gen")]
+
+    return [((workload["reference_gen"],), definitions), (tuple(workload["air"]), profile),
+            ((budgets_path,), arguments)]
+
+
+def difference(new, old):
+    """{part: how many more (negative: fewer) times it occurs in `new`}, without zeros."""
+    count = collections.Counter(new)
+    count.subtract(collections.Counter(old))
+    return {part: number for part, number in count.items() if number}
+
+
+def attribute(base, paths, view):
+    """({commit: number of changed parts}, unexplained parts) of the difference of `view` between
+    `base` and HEAD.
+
+    Every commit that changed a part of the difference in its direction, or that only moved lines,
+    is listed. A merge is listed only for parts that no such commit explains (an edit made in the
+    merge itself). What nothing explains is returned, never dropped."""
+    net = difference(view("HEAD"), view(base))
+    left, found = dict(net), {}
+    if view("HEAD") == view(base):
+        return found, left
+
+    def commits(kind):
+        lines = git_lines("log", "--full-history", kind, "--format=%H %P", f"{base}..HEAD", "--", *paths)
+        return [line.split() for line in lines]
+
+    def explain(commit, changes, wanted):
+        """`changes`: the commit's difference to each parent; its own are those to all of them."""
+        parts = {part: min((change.get(part, 0) for change in changes), key=abs) for part in wanted
+                 if all(change.get(part, 0) * wanted[part] > 0 for change in changes)}
+        if parts:
+            found[commit] = sum(map(abs, parts.values()))
+        for part, number in parts.items():
+            left[part] = 0 if abs(number) >= abs(left[part]) else left[part] - number
+
+    for commit, parent in commits("--no-merges"):
+        change = difference(view(commit), view(parent))
+        if not change and view(commit) != view(parent):
+            found[commit] = 0
+        explain(commit, [change], net)
+    if any(left.values()):
+        for commit, *parents in commits("--merges"):
+            explain(commit, [difference(view(commit), view(parent)) for parent in parents],
+                    {part: number for part, number in left.items() if number})
+    return found, {part: number for part, number in left.items() if number}
+
+
+@functools.lru_cache(maxsize=None)
+def change_of(commit):
+    """The merged change a commit came with: the pull requests named by the first merge that brought
+    it in, else the commit itself."""
+    if not (merges := git_lines("log", "--merges", "--ancestry-path", "--topo-order", "--reverse",
+                                "--format=%P%x09%s", f"{commit}..HEAD")):
+        return commit[:10]
+    for line in merges:
+        parents, _, subject = line.partition("	")
+        numbers = re.findall(r"#\d+", subject)
+        if numbers and subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", commit,
+                                       parents.split()[0]], timeout=60).returncode == 1:
+            return ", ".join(dict.fromkeys(numbers))
+    return commit[:10]
+
+
+def output_changes(workload):
+    """({commit: changed parts}, unexplained parts) of a workload's output since its baseline."""
+    base = workload["budget"]["recorded"]["revision"]
+    git_lines("cat-file", "-e", base + "^{commit}")  # a shallow clone fails here, not silently
+    found, left = collections.Counter(), []
+    for paths, view in output_facets(workload):
+        commits, unexplained = attribute(base, paths, view)
+        found.update(commits)
+        left += unexplained
+    return found, left
+
+
+def missing_evidence(budgets, workload, commits):
+    """The commits of `commits` (`output_changes`) without an evidence row that states their effect."""
+    covered = {commit for entry in evidence_of(budgets, workload) if entry["effect"].strip()
+               for commit in entry["commits"]}
+    return [commit for commit in commits if commit not in covered]
+
+
+def write_evidence(budgets, workload, commits):
+    """Add a workload's commits to the evidence rows; a new row has an empty effect."""
+    rows = budgets.setdefault("output_evidence", [])
+    since = workload["budget"]["recorded"]["revision"]
+    for commit in commits:
+        change = change_of(commit)
+        row = next((row for row in rows if (row["since"], row["change"]) == (since, change)), None)
+        if row is None:
+            row = {"since": since, "change": change, "effect": "", "commits": [], "workloads": []}
+            rows.append(row)
+        for key, value in (("commits", commit), ("workloads", workload["id"])):
+            if value not in row[key]:
+                row[key].append(value)
+
+
+def comparable(workload):
+    """Workloads whose output change can be explained: one with a baseline and a reference."""
+    return bool(workload.get("budget")) and workload.get("reference_gen") is not None
+
+
+def output_changes_command(args, budgets):
+    code = 0
+    for workload in filter(comparable, budgets["workloads"]):
+        ident = workload["id"]
+        commits, left = output_changes(workload)
+        if args.write:
+            write_evidence(budgets, workload, commits)
+        missing = missing_evidence(budgets, workload, commits)
+        code = code or bool(left or missing)
+        for part in left:
+            print(f"unexplained: {ident}: no commit since the baseline explains {part!r}")
+        print(f"{ident}: {len(commits)} commit(s) changed the output" + (
+            f", {len(missing)} without evidence" if missing else ""))
+        for commit, parts in sorted(commits.items(), key=lambda item: -item[1]):
+            print(f"  {commit[:10]} {change_of(commit)}: {parts} part(s)"
+                  + (" (no evidence)" if commit in missing else ""))
+    if args.write:
+        write_json(args.budgets, budgets)
+    return int(code)
+
+
+def accept(budgets, workload, output, explain=output_changes):
+    """Make `output` the one the gate expects of `workload`; ValueError unless it is the reference
+    translation and every commit that changed it since the baseline has evidence. The budgets stay."""
+    budget = workload["budget"]
+    if output["sha256"] == budget["output"]["sha256"]:
+        return budget.pop("accepted_output", None) is not None
+    if output["matches_reference"] is not True:
+        raise ValueError(f"the output differs from its reference translation {workload.get('reference_gen')}")
+    commits, left = explain(workload)
+    if left or not commits:
+        raise ValueError("no commit since the baseline explains the change (output-changes)")
+    if missing := missing_evidence(budgets, workload, commits):
+        raise ValueError(f"no evidence for {', '.join(commit[:10] for commit in missing)} "
+                         "(output-changes --write, then state each effect)")
+    budget["accepted_output"] = output
+    return True
+
+
+def accept_output(args, budgets):
+    selected = [workload for workload in budgets["workloads"]
+                if workload.get("budget") and (not args.workload or workload["id"] in args.workload)]
+    inputs = {path for workload in selected for path in (workload["reference_gen"], *workload["air"]) if path}
+    dirty = git_lines("status", "--porcelain", "--untracked-files=no", "--", *sorted(inputs))
+    unknown = set(args.workload or ()) - {workload["id"] for workload in selected}
+    if dirty or unknown:
+        raise RuntimeError(f"unknown workloads: {', '.join(sorted(unknown))}" if unknown else
+                           f"commit the references and AIR first: {', '.join(dirty)}")
+    refused = 0
+    with tempfile.TemporaryDirectory(prefix="air2lean-accept-") as work:
+        for workload in selected:
+            generated = Path(work) / f"{workload['id']}.lean"
+            command = [*translation(workload, args.air2lean, Path(work)), "-o", generated]
+            try:
+                run = subprocess.run([str(part) for part in command], capture_output=True, text=True, timeout=600)
+                if run.returncode != 0:
+                    raise ValueError(f"the translator exited {run.returncode}: {run.stderr.strip()}")
+                accept(budgets, workload, {
+                    "bytes": generated.stat().st_size, "sha256": digest(generated),
+                    "matches_reference": matches_reference(generated, workload["reference_gen"]),
+                    "revision": git("rev-parse", "HEAD")})
+            except ValueError as error:
+                refused += 1
+                print(f"refused: {workload['id']}: {error}")
+    write_json(args.budgets, budgets)
+    print(f"{len(selected) - refused} of {len(selected)} workloads have the expected output")
+    return 1 if refused else 0
+
+
+def modules_command(args, budgets):
+    closed = closed_modules(ROOT, budgets["workloads"])
+    changed = 0
+    for workload in budgets["workloads"]:
+        listed, wanted = workload.get("proof_modules", []), closed[workload["id"]]
+        for sign, names in (("+", set(wanted) - set(listed)), ("-", set(listed) - set(wanted))):
+            for name in sorted(names):
+                changed += 1
+                print(f"{workload['id']}: {sign} {name}")
+        workload["proof_modules"] = wanted
+    if args.write:
+        write_json(args.budgets, budgets)
+        return 0
+    return 1 if changed else 0
 
 
 def main(argv=None):
@@ -1002,6 +1383,8 @@ def main(argv=None):
                      help="no calibration run (implied by --skip-proof); such a measurement cannot pass the normalized gate")
     rec.add_argument("--per-module", action="store_true",
                      help="also time each proof module's module-local cold build (informational)")
+    rec.add_argument("--rebaseline", action="store_true",
+                     help="build every listed proof module, also those the recorded budget did not time")
     rec.add_argument("--keep", action="store_true")
     rec.add_argument("--allow-unserialized", action="store_true", help=argparse.SUPPRESS)
     base = sub.add_parser("baseline", help="write limits derived from a measurement")
@@ -1023,12 +1406,24 @@ def main(argv=None):
                      help="with --portable/--normalized: restrict to these phases (default: translator and elaborate)")
     gat.add_argument("--workload", action="append",
                      help="gate only these workloads (a partial `record --workload` measurement)")
+    gat.add_argument("--only", choices=("output", "limits"),
+                     help="only the emitted Lean, or only times and memory (default: both)")
     gat.add_argument("--json", type=Path, help="also write findings as JSON")
     val = sub.add_parser("validate", help="check the budgets file structure")
     val.add_argument("--budgets", type=Path, default=BUDGETS)
     sta = sub.add_parser("stale", help="static: workloads whose inputs changed since their baseline revision")
     sta.add_argument("--budgets", type=Path, default=BUDGETS)
     sta.add_argument("--fail-on-stale", action="store_true")
+    mod = sub.add_parser("modules", help="proof modules missing from the workloads' import closures")
+    mod.add_argument("--budgets", type=Path, default=BUDGETS)
+    mod.add_argument("--write", action="store_true", help="list them")
+    cha = sub.add_parser("output-changes", help="static: the merged commits behind each changed output")
+    cha.add_argument("--budgets", type=Path, default=BUDGETS)
+    cha.add_argument("--write", action="store_true", help="add the missing evidence rows (output_evidence)")
+    acc = sub.add_parser("accept-output", help="expect a changed output that has evidence")
+    acc.add_argument("--budgets", type=Path, default=BUDGETS)
+    acc.add_argument("--air2lean", default=str(ROOT / ".lake/build/bin/air2lean"))
+    acc.add_argument("--workload", action="append")
     hb = sub.add_parser("heartbeats", help="heartbeat budgets of proofs that raise maxHeartbeats")
     hb.add_argument("--budgets", type=Path, default=BUDGETS)
     hb_sub = hb.add_subparsers(dest="action", required=True)
@@ -1047,14 +1442,24 @@ def main(argv=None):
             parser.error("--repeat must be at least 1")
         return record(args)
     budgets = load_json(args.budgets)
+    if args.command == "modules":  # before `validate`, which demands what it writes
+        return modules_command(args, budgets)
     errors = validate_budgets(budgets)
     if errors:
         print("invalid budgets:\n  " + "\n  ".join(errors), file=sys.stderr)
         return 1
     if args.command == "validate":
         pending = sum(workload.get("budget") is None for workload in budgets["workloads"])
-        print(f"{len(budgets['workloads'])} workloads, {pending} pending; status {budgets['status']}")
+        unbudgeted = sum(len(unbudgeted_modules(workload)) for workload in budgets["workloads"])
+        print(f"{len(budgets['workloads'])} workloads, {pending} pending; status {budgets['status']}; "
+              f"{unbudgeted} proof modules wait for the next rebaseline")
         return 0
+    if args.command in ("output-changes", "accept-output"):
+        try:
+            return (accept_output if args.command == "accept-output" else output_changes_command)(args, budgets)
+        except RuntimeError as error:
+            print(f"error: {error}", file=sys.stderr)
+            return 1
     if args.command == "stale":
         return stale(args, budgets)
     measurement = load_json(args.measurement)
@@ -1068,7 +1473,7 @@ def main(argv=None):
         print(f"wrote {args.budgets} (status {updated['status']})")
         return 0
     code, findings = gate(budgets, measurement, args.allow_pending, args.allow_platform_mismatch,
-                          args.portable, args.phase, args.normalized, args.workload)
+                          args.portable, args.phase, args.normalized, args.workload, args.only)
     if args.json:
         write_json(args.json, {"exit_code": code, "findings": findings})
     print_findings(code, findings)

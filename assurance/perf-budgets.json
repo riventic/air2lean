@@ -130,6 +130,7 @@
         "Proofs.Basic.Arith",
         "Proofs.Basic.Common",
         "Proofs.Basic.Gen",
+        "Proofs.Basic.Inv",
         "Proofs.Basic.Proofs",
         "Proofs.Basic.Twt"
       ],
@@ -214,7 +215,14 @@
             "portable_max_peak_rss_kib": 218244
           }
         },
-        "modules": {}
+        "modules": {},
+        "proof_modules": [
+          "Proofs.Basic.Arith",
+          "Proofs.Basic.Common",
+          "Proofs.Basic.Gen",
+          "Proofs.Basic.Proofs",
+          "Proofs.Basic.Twt"
+        ]
       }
     },
     {
@@ -230,7 +238,9 @@
       "translate_args": [],
       "reference_gen": "tests/golden/0.15.2/slices/Gen.lean",
       "proof_modules": [
+        "Proofs.Slices.Counter",
         "Proofs.Slices.Gen",
+        "Proofs.Slices.Inv",
         "Proofs.Slices.Proofs",
         "Proofs.Slices.Sep"
       ],
@@ -321,7 +331,12 @@
             "baseline_ratio": 0.313,
             "max_ratio": 1.313
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Slices.Gen",
+          "Proofs.Slices.Proofs",
+          "Proofs.Slices.Sep"
+        ]
       }
     },
     {
@@ -432,7 +447,12 @@
             "baseline_ratio": 0.313,
             "max_ratio": 1.313
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Layout.Gen",
+          "Proofs.Layout.Mem",
+          "Proofs.Layout.Proofs"
+        ]
       }
     },
     {
@@ -538,7 +558,12 @@
             "baseline_ratio": 0.3,
             "max_ratio": 1.3
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Vectors.CheckedAdd",
+          "Proofs.Vectors.Gen",
+          "Proofs.Vectors.Proofs"
+        ]
       }
     },
     {
@@ -554,6 +579,7 @@
       "reference_gen": "Proofs/Variants/Gen.lean",
       "proof_modules": [
         "Proofs.Variants.Gen",
+        "Proofs.Variants.Inv",
         "Proofs.Variants.Proofs"
       ],
       "budget": {
@@ -637,7 +663,11 @@
             "portable_max_peak_rss_kib": 227100
           }
         },
-        "modules": {}
+        "modules": {},
+        "proof_modules": [
+          "Proofs.Variants.Gen",
+          "Proofs.Variants.Proofs"
+        ]
       }
     },
     {
@@ -656,6 +686,7 @@
       "reference_gen": "tests/golden/0.15.2/floatops/Gen.lean",
       "proof_modules": [
         "Proofs.Floatops.Gen",
+        "Proofs.Floatops.Ops",
         "Proofs.Floatops.Proofs"
       ],
       "budget": {
@@ -745,7 +776,11 @@
             "baseline_ratio": 0.474,
             "max_ratio": 1.474
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Floatops.Gen",
+          "Proofs.Floatops.Proofs"
+        ]
       }
     },
     {
@@ -761,13 +796,28 @@
       "translate_args": [],
       "reference_gen": "tests/golden/0.15.2/threadsync/Gen-darwin.lean",
       "proof_modules": [
+        "Proofs.Shared.Handoff.Layout",
+        "Proofs.Shared.Handoff.Ops",
+        "Proofs.Shared.Handoff.Protocol",
+        "Proofs.Shared.Handoff.Start",
+        "Proofs.Shared.Handoff.Steps",
+        "Proofs.Shared.Handoff.ThreadCode",
+        "Proofs.Shared.MutexCounter.Protocol",
         "Proofs.Shared.MutexCounter.ThreadCode",
+        "Proofs.Threadsync.Cond",
+        "Proofs.Threadsync.CondCode",
         "Proofs.Threadsync.Deadline",
+        "Proofs.Threadsync.DeadlineInit",
+        "Proofs.Threadsync.Event",
+        "Proofs.Threadsync.EventCode",
+        "Proofs.Threadsync.Futex",
         "Proofs.Threadsync.Gen",
         "Proofs.Threadsync.Handoff",
         "Proofs.Threadsync.Mutex",
+        "Proofs.Threadsync.ThreadMutex",
         "Proofs.Threadsync.WaitGroup",
         "Proofs.Threadsync.WaitGroup.Code",
+        "Proofs.Threadsync.WaitGroup.Group",
         "Proofs.Threadsync.WaitGroup.Join",
         "Proofs.Threadsync.WaitGroup.Main",
         "Proofs.Threadsync.WaitGroup.Protocol",
@@ -893,7 +943,23 @@
             "baseline_ratio": 3.771,
             "max_ratio": 7.542
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Shared.MutexCounter.ThreadCode",
+          "Proofs.Threadsync.Deadline",
+          "Proofs.Threadsync.Gen",
+          "Proofs.Threadsync.Handoff",
+          "Proofs.Threadsync.Mutex",
+          "Proofs.Threadsync.WaitGroup",
+          "Proofs.Threadsync.WaitGroup.Code",
+          "Proofs.Threadsync.WaitGroup.Join",
+          "Proofs.Threadsync.WaitGroup.Main",
+          "Proofs.Threadsync.WaitGroup.Protocol",
+          "Proofs.Threadsync.WaitGroup.Read",
+          "Proofs.Threadsync.WaitGroup.Start",
+          "Proofs.Threadsync.WaitGroup.Task",
+          "Proofs.Threadsync.WaitGroup.Wait"
+        ]
       }
     },
     {
@@ -997,7 +1063,11 @@
             "portable_max_peak_rss_kib": 213228
           }
         },
-        "modules": {}
+        "modules": {},
+        "proof_modules": [
+          "Proofs.Asm.Gen",
+          "Proofs.Asm.Proofs"
+        ]
       }
     },
     {
@@ -1013,10 +1083,16 @@
       "reference_gen": "Proofs/Atomics/Gen.lean",
       "proof_modules": [
         "Proofs.Atomics.Gen",
+        "Proofs.Atomics.MPCode",
         "Proofs.Atomics.MessagePassing",
+        "Proofs.Atomics.MessagePassingInv",
         "Proofs.Atomics.Proofs",
         "Proofs.Atomics.Relaxed",
-        "Proofs.Atomics.Stack"
+        "Proofs.Atomics.RelaxedInv",
+        "Proofs.Atomics.Run",
+        "Proofs.Atomics.Stack",
+        "Proofs.Atomics.StackCode",
+        "Proofs.Atomics.StackInv"
       ],
       "budget": {
         "recorded": {
@@ -1120,7 +1196,14 @@
             "baseline_ratio": 0.97,
             "max_ratio": 1.97
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Atomics.Gen",
+          "Proofs.Atomics.MessagePassing",
+          "Proofs.Atomics.Proofs",
+          "Proofs.Atomics.Relaxed",
+          "Proofs.Atomics.Stack"
+        ]
       }
     },
     {
@@ -1136,6 +1219,7 @@
       "reference_gen": "Proofs/Errors/Gen.lean",
       "proof_modules": [
         "Proofs.Errors.Gen",
+        "Proofs.Errors.Inv",
         "Proofs.Errors.Proofs"
       ],
       "budget": {
@@ -1219,7 +1303,11 @@
             "portable_max_peak_rss_kib": 219408
           }
         },
-        "modules": {}
+        "modules": {},
+        "proof_modules": [
+          "Proofs.Errors.Gen",
+          "Proofs.Errors.Proofs"
+        ]
       }
     },
     {
@@ -1234,6 +1322,7 @@
       "translate_args": [],
       "reference_gen": "Proofs/Floatconv/Gen.lean",
       "proof_modules": [
+        "Proofs.Floatconv.Conv",
         "Proofs.Floatconv.Gen",
         "Proofs.Floatconv.Proofs"
       ],
@@ -1318,7 +1407,11 @@
             "portable_max_peak_rss_kib": 213612
           }
         },
-        "modules": {}
+        "modules": {},
+        "proof_modules": [
+          "Proofs.Floatconv.Gen",
+          "Proofs.Floatconv.Proofs"
+        ]
       }
     },
     {
@@ -1335,6 +1428,7 @@
       "proof_modules": [
         "Proofs.Floats.Dot",
         "Proofs.Floats.Gen",
+        "Proofs.Floats.Inv",
         "Proofs.Floats.Proofs"
       ],
       "budget": {
@@ -1418,7 +1512,12 @@
             "portable_max_peak_rss_kib": 221316
           }
         },
-        "modules": {}
+        "modules": {},
+        "proof_modules": [
+          "Proofs.Floats.Dot",
+          "Proofs.Floats.Gen",
+          "Proofs.Floats.Proofs"
+        ]
       }
     },
     {
@@ -1434,7 +1533,8 @@
       "reference_gen": "Proofs/Iogroup/Gen.lean",
       "proof_modules": [
         "Proofs.Iogroup.Counter",
-        "Proofs.Iogroup.Gen"
+        "Proofs.Iogroup.Gen",
+        "Proofs.Iogroup.Lock"
       ],
       "budget": {
         "recorded": {
@@ -1523,7 +1623,11 @@
             "baseline_ratio": 0.863,
             "max_ratio": 1.863
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Iogroup.Counter",
+          "Proofs.Iogroup.Gen"
+        ]
       }
     },
     {
@@ -1539,6 +1643,7 @@
       "reference_gen": "Proofs/Options/Gen.lean",
       "proof_modules": [
         "Proofs.Options.Gen",
+        "Proofs.Options.Inv",
         "Proofs.Options.Proofs"
       ],
       "budget": {
@@ -1622,7 +1727,11 @@
             "portable_max_peak_rss_kib": 214380
           }
         },
-        "modules": {}
+        "modules": {},
+        "proof_modules": [
+          "Proofs.Options.Gen",
+          "Proofs.Options.Proofs"
+        ]
       }
     },
     {
@@ -1728,7 +1837,12 @@
             "baseline_ratio": 0.461,
             "max_ratio": 1.461
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Pointers.Gen",
+          "Proofs.Pointers.Proofs",
+          "Proofs.Pointers.Sep"
+        ]
       }
     },
     {
@@ -1827,28 +1941,53 @@
             "portable_max_peak_rss_kib": 214380
           }
         },
-        "modules": {}
+        "modules": {},
+        "proof_modules": [
+          "Proofs.Recursion.Gen",
+          "Proofs.Recursion.Proofs"
+        ]
       }
     },
     {
       "id": "sync",
-      "description": "golden sync example (26 AIR files, Zig 0.16.0)",
+      "description": "golden sync example (33 AIR files, Zig 0.16.0, x86_64-linux)",
       "air": [
-        "tests/golden/0.16.0/sync/air"
+        "tests/golden/0.16.0/sync/air-linux"
       ],
       "air_zig_version": "0.16.0",
       "namespace": "Sync",
       "prefix": "sync.",
       "translate_args": [],
-      "reference_gen": null,
+      "reference_gen": "Proofs/Sync/Gen.lean",
       "proof_modules": [
+        "Proofs.Shared.Counted.Loop",
+        "Proofs.Shared.Counted.Site",
+        "Proofs.Shared.Handoff.IoCode",
+        "Proofs.Shared.MutexCounter.IoCode",
+        "Proofs.Sync.Cond",
+        "Proofs.Sync.Event",
         "Proofs.Sync.Gen",
         "Proofs.Sync.Handoff",
+        "Proofs.Sync.IoMutex",
+        "Proofs.Sync.IoSemaphore",
         "Proofs.Sync.Mailbox",
+        "Proofs.Sync.Mailbox.Code",
+        "Proofs.Sync.Mailbox.Main",
+        "Proofs.Sync.Mailbox.Protocol",
+        "Proofs.Sync.Mailbox.Start",
+        "Proofs.Sync.Mailbox.Steps",
         "Proofs.Sync.Mutex",
         "Proofs.Sync.Proofs",
+        "Proofs.Sync.Runs",
         "Proofs.Sync.SemCounter",
-        "Proofs.Sync.SnapshotCache"
+        "Proofs.Sync.SemCounter.Code",
+        "Proofs.Sync.SemCounter.Mem",
+        "Proofs.Sync.SemCounter.Ops",
+        "Proofs.Sync.SemCounter.Protocol",
+        "Proofs.Sync.SemCounter.Start",
+        "Proofs.Sync.SemCounter.Steps",
+        "Proofs.Sync.SnapshotCache",
+        "Proofs.Sync.SnapshotCache.Client"
       ],
       "budget": {
         "recorded": {
@@ -1962,7 +2101,16 @@
             "baseline_ratio": 1.184,
             "max_ratio": 2.368
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Sync.Gen",
+          "Proofs.Sync.Handoff",
+          "Proofs.Sync.Mailbox",
+          "Proofs.Sync.Mutex",
+          "Proofs.Sync.Proofs",
+          "Proofs.Sync.SemCounter",
+          "Proofs.Sync.SnapshotCache"
+        ]
       }
     },
     {
@@ -1978,7 +2126,9 @@
       "reference_gen": "Proofs/Threads/Gen.lean",
       "proof_modules": [
         "Proofs.Threads.Counter",
+        "Proofs.Threads.CounterCode",
         "Proofs.Threads.Disjoint",
+        "Proofs.Threads.DisjointCode",
         "Proofs.Threads.Gen",
         "Proofs.Threads.Proofs"
       ],
@@ -2079,7 +2229,13 @@
             "baseline_ratio": 0.273,
             "max_ratio": 1.273
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Threads.Counter",
+          "Proofs.Threads.Disjoint",
+          "Proofs.Threads.Gen",
+          "Proofs.Threads.Proofs"
+        ]
       }
     },
     {
@@ -2783,11 +2939,17 @@
         "Proofs.Lists.AllocInv",
         "Proofs.Lists.AllocNode",
         "Proofs.Lists.Append",
+        "Proofs.Lists.AppendCode",
         "Proofs.Lists.Bounded",
         "Proofs.Lists.Client",
+        "Proofs.Lists.ClientGeneric",
         "Proofs.Lists.Container",
+        "Proofs.Lists.ContainerGeneric",
         "Proofs.Lists.Gen",
+        "Proofs.Lists.Grants",
+        "Proofs.Lists.Growth",
         "Proofs.Lists.Linked",
+        "Proofs.Lists.Nodes",
         "Proofs.Lists.Open",
         "Proofs.Lists.OpenInv",
         "Proofs.Lists.Policy"
@@ -2894,7 +3056,21 @@
             "baseline_ratio": 0.461,
             "max_ratio": 1.461
           }
-        }
+        },
+        "proof_modules": [
+          "Proofs.Lists.Alloc",
+          "Proofs.Lists.AllocInv",
+          "Proofs.Lists.AllocNode",
+          "Proofs.Lists.Append",
+          "Proofs.Lists.Bounded",
+          "Proofs.Lists.Client",
+          "Proofs.Lists.Container",
+          "Proofs.Lists.Gen",
+          "Proofs.Lists.Linked",
+          "Proofs.Lists.Open",
+          "Proofs.Lists.OpenInv",
+          "Proofs.Lists.Policy"
+        ]
       }
     },
     {
