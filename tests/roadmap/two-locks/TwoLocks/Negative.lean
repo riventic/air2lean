@@ -136,6 +136,7 @@ theorem inner_control (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
     wp_loadX (hc := K.hM) (wOf := K.wOf), wp_loadY (hc := K.hM) (wOf := K.wOf),
     wp_storeX (hc := K.hM) (wOf := K.wOf), wp_storeY (hc := K.hM) (wOf := K.wOf), K.Fi.fin_ret]
 
+include G K d m rp t in
 /-- **The wrong release**: the holder of `b` unlocks `a`. The walk stops at that `unlock`. -/
 example : True := by
   fail_if_success
@@ -155,6 +156,7 @@ example : True := by
         K.Fi.fin_ret]
   trivial
 
+include G K d m rp t in
 /-- **The other lock's resource**: `y`, which `b` protects, under `a`. The walk stops at the load
 of `y`. -/
 example : True := by
@@ -188,6 +190,7 @@ theorem nest_control (hgv : K.P.Gives (K.M.env ⟨⟩)) (hp : rp.Plain)
     (isP (hc := K.hM) (wOf := K.wOf)).unlockB_wp K.M rfl rfl hp _ hgv,
     (isP (hc := K.hM) (wOf := K.wOf)).unlockA_wp K.M rfl rfl hp _ hgv, K.Fi.fin_ret]
 
+include G K d m rp t in
 /-- **The inverted lock order**: `a` nested in `b`. The walk stops at the `lock` of `a`. -/
 example : True := by
   fail_if_success
