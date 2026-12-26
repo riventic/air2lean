@@ -110,7 +110,6 @@
     "fold/air/fold.masked.json": "316882849bd2cef6519e9198529098dcf6d3df1951da6c44e1c0d7a954c0c88e",
     "fold/air/fold.mix.json": "e407308d6f386592f7aaf441689ba17f66666d03b259b887ade9e42b3aa9d2b9",
     "fold/air/fold.product.json": "03d45cfdbced2b82e14b93fa567ce5342ddc30d1bf0026a46078abf4d4009194",
-<<<<<<< HEAD
     "items/air/items.add.json": "928fd55c7c939a7de3fe294d84aa0173441e4a44606c07a72a8f7c6f88cd150a",
     "items/air/items.addEach.json": "faad7816f0e5d494d5fa14d1d27d05aed12ca6135fe843a9376dec32b8ddc2e9",
     "items/air/items.addFour.json": "45e195a8cbf179d950c17e5fabdf0850aca5d9003792c098da3a004600429e8d",
@@ -141,16 +140,9 @@
     "items/variants/0.16.0/air/items.putPlace.json": "7b127bdcb10f9b8f8ba99b4f6686c16c3f8775c438e5abdf0402f97aae22d73c",
     "items/variants/0.16.0/air/items.runJobs.json": "080d96793fc8bada76c41f259ad595f25eeb478141d4ae43d0c0fd16ad7ead65",
     "items/variants/0.16.0/air/items.within.json": "e7892c5430c2766d584c8759ec0a423d77ef213c9f038971203c2bb7e383c17a",
-    "keep/air/keep.everyOther.json": "c66620c5b66c24f4f9db31432e7b5ff73f00ad7841b39b50031a6af50542ca75",
-    "keep/air/keep.find.json": "2b85e31b5a8fd62fca9cf2c8b1208fabf5e966ff604b3c09af48a87c67bca85e",
-||||||| bec359bb11
-    "keep/air/keep.everyOther.json": "c66620c5b66c24f4f9db31432e7b5ff73f00ad7841b39b50031a6af50542ca75",
-    "keep/air/keep.find.json": "2b85e31b5a8fd62fca9cf2c8b1208fabf5e966ff604b3c09af48a87c67bca85e",
-=======
     "keep/air/keep.above.json": "d6770d562b216b4341813293a20396594845b1a408b24a95cbf97eb7079aa780",
     "keep/air/keep.everyOther.json": "13b89d5a918b3c15f302e01ee909bfa40139eaac4bd7d6f03a4be979503eb068",
     "keep/air/keep.find.json": "5805d810430cf7f8308fd8509f46b5d10c0ae22d3d67e7bca72739715dba8bf5",
->>>>>>> 734e4e7b4e1ea80c79eec812b8753861e3943c5b
     "keep/air/keep.largest.json": "50c3d28b72f2b5a12b642eb8c6f796932d595d1fdc870cff90f4625122aa9dcb",
     "keep/air/keep.last.json": "270907d4668bd52899b3c4255fbb23dd56919337af9f54ce6473f6e839c8e06f",
     "keep/air/keep.smallest.json": "4ad8eaba815046be2f51298ca2b901e57dcb8cdd34e8e15f3c5d53e5d2d1cd48",
@@ -373,17 +365,9 @@
     "counted/counted.zig": "9413bb4e8214daedf1ddca7698ee385a3b268fc03509c299e5baae3cd92fbfea",
     "fill/fill.zig": "e2a78011d4bd50ef6f249ebddd637b528469d48d021c6914b2a509a837d12cb7",
     "fold/fold.zig": "79977c6fb904728c5201e2cbac931c31037c5d90118e4f77df567a6b29e79079",
-<<<<<<< HEAD
     "items/items.zig": "60ec19eeedc5278cf86662a87926a53be7d8600763b165163b7d47181340fc45",
-    "keep/keep.zig": "d3f0d9d6fd85fc1043044d3c2a5b21e093814cda84f3e5b61bd86a8e3fced03a",
-    "keep/permuted/keep.zig": "d97a3dbb06cd86fb39859ae43a46630dd720ac9f5078ad724ebc29e8577c6316",
-||||||| bec359bb11
-    "keep/keep.zig": "d3f0d9d6fd85fc1043044d3c2a5b21e093814cda84f3e5b61bd86a8e3fced03a",
-    "keep/permuted/keep.zig": "d97a3dbb06cd86fb39859ae43a46630dd720ac9f5078ad724ebc29e8577c6316",
-=======
     "keep/keep.zig": "a2629d944712aa3a5d1bf2ad4335ef4744d7edebdb4c59bfb8d6189c89b3009b",
     "keep/permuted/keep.zig": "e78f97768bdc54e45488b2edc9581f0b25dee296dc75ecf3d67cb84a85ed09a9",
->>>>>>> 734e4e7b4e1ea80c79eec812b8753861e3943c5b
     "lists/layout/lists.zig": "3f9f540aee128a3f475d40dfcedc63c9c02a098c4e9f8dea806f6727e678dc5b",
     "lists/permuted/lists.zig": "447c72d305c7ace1fc5a8166a4383c2d68e787da1a32e176d73aa1c57456fe31",
     "lists/wide/lists.zig": "092e9dff32ae96f0fdc973afacf402837aca2bec233cfcbfeedfaf57fe8fab92",
