@@ -22713,13 +22713,14 @@ theorem air_checkedAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) (
   (air_checkedAdd_typed0 1).ok_of h
 def air_checkedAdd_k2 (env : Env) : Zig.Result Value := evalPure air_checkedAdd env ⟨2, 3, (.arith .add .checked (.inst 0) (.inst 1))⟩
 theorem air_checkedAdd_v2 (env : Env) : evalLanes air_checkedAdd env ⟨2, 0, (.arith .add .checked (.inst 0) (.inst 1))⟩ =
-    laneStep 4 [laneOperand air_checkedAdd env 4 (.inst 0), laneOperand air_checkedAdd env 4 (.inst 1)] air_checkedAdd_k2 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_checkedAdd env 4 (.inst 0), laneOperand air_checkedAdd env 4 (.inst 1)] air_checkedAdd_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.arith .add .checked (.inst 0) (.inst 1))) (c := 3) rfl rfl
 theorem air_checkedAdd_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_checkedAdd_k2 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_checkedAdd_k2 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_checkedAdd_k2, air_sem]
-attribute [local air_sem ↓] air_checkedAdd_ok0 air_checkedAdd_v2
-attribute [local air_sem] air_checkedAdd_w2 air_checkedAdd_k2
+attribute [local air_sem ↓] air_checkedAdd_ok0
+attribute [local air_sem] air_checkedAdd_v2 air_checkedAdd_w2 air_checkedAdd_k2
 
 theorem air_checkedAdd_slots : slotsOf air_checkedAdd = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_checkedAdd_slots
@@ -22911,13 +22912,14 @@ theorem air_satAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Val
   (air_satAdd_typed0 1).ok_of h
 def air_satAdd_k2 (env : Env) : Zig.Result Value := evalPure air_satAdd env ⟨2, 3, (.arith .add .sat (.inst 0) (.inst 1))⟩
 theorem air_satAdd_v2 (env : Env) : evalLanes air_satAdd env ⟨2, 0, (.arith .add .sat (.inst 0) (.inst 1))⟩ =
-    laneStep 4 [laneOperand air_satAdd env 4 (.inst 0), laneOperand air_satAdd env 4 (.inst 1)] air_satAdd_k2 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_satAdd env 4 (.inst 0), laneOperand air_satAdd env 4 (.inst 1)] air_satAdd_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.arith .add .sat (.inst 0) (.inst 1))) (c := 3) rfl rfl
 theorem air_satAdd_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_satAdd_k2 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_satAdd_k2 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_satAdd_k2, air_sem]
-attribute [local air_sem ↓] air_satAdd_ok0 air_satAdd_v2
-attribute [local air_sem] air_satAdd_w2 air_satAdd_k2
+attribute [local air_sem ↓] air_satAdd_ok0
+attribute [local air_sem] air_satAdd_v2 air_satAdd_w2 air_satAdd_k2
 
 theorem air_satAdd_slots : slotsOf air_satAdd = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_satAdd_slots
@@ -22948,13 +22950,14 @@ theorem air_splatAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((V
   (air_splatAdd_typed0 1).ok_of h
 def air_splatAdd_k3 (env : Env) : Zig.Result Value := evalPure air_splatAdd env ⟨3, 1, (.arith .add .wrap (.inst 0) (.inst 1))⟩
 theorem air_splatAdd_v3 (env : Env) : evalLanes air_splatAdd env ⟨3, 0, (.arith .add .wrap (.inst 0) (.inst 2))⟩ =
-    laneStep 4 [laneOperand air_splatAdd env 4 (.inst 0), laneOperand air_splatAdd env 4 (.inst 2)] air_splatAdd_k3 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_splatAdd env 4 (.inst 0), laneOperand air_splatAdd env 4 (.inst 2)] air_splatAdd_k3 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 2)]) (op' := (.arith .add .wrap (.inst 0) (.inst 1))) (c := 1) rfl rfl
 theorem air_splatAdd_w3 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (1, va.lanes.toList.map (Value.int false 32)), pure (1, vb.lanes.toList.map (Value.int false 32))] air_splatAdd_k3 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_splatAdd_k3 (laneEnv [(1, [(Value.int false 32) a]), (1, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_splatAdd_k3, air_sem]
-attribute [local air_sem ↓] air_splatAdd_ok0 air_splatAdd_v3
-attribute [local air_sem] air_splatAdd_w3 air_splatAdd_k3
+attribute [local air_sem ↓] air_splatAdd_ok0
+attribute [local air_sem] air_splatAdd_v3 air_splatAdd_w3 air_splatAdd_k3
 
 theorem air_splatAdd_slots : slotsOf air_splatAdd = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_splatAdd_slots
@@ -22983,13 +22986,14 @@ theorem air_uDotWrap_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((V
   (air_uDotWrap_typed0 1).ok_of h
 def air_uDotWrap_k2 (env : Env) : Zig.Result Value := evalPure air_uDotWrap env ⟨2, 1, (.arith .mul .wrap (.inst 0) (.inst 1))⟩
 theorem air_uDotWrap_v2 (env : Env) : evalLanes air_uDotWrap env ⟨2, 0, (.arith .mul .wrap (.inst 0) (.inst 1))⟩ =
-    laneStep 4 [laneOperand air_uDotWrap env 4 (.inst 0), laneOperand air_uDotWrap env 4 (.inst 1)] air_uDotWrap_k2 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_uDotWrap env 4 (.inst 0), laneOperand air_uDotWrap env 4 (.inst 1)] air_uDotWrap_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.arith .mul .wrap (.inst 0) (.inst 1))) (c := 1) rfl rfl
 theorem air_uDotWrap_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (1, va.lanes.toList.map (Value.int false 32)), pure (1, vb.lanes.toList.map (Value.int false 32))] air_uDotWrap_k2 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_uDotWrap_k2 (laneEnv [(1, [(Value.int false 32) a]), (1, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_uDotWrap_k2, air_sem]
-attribute [local air_sem ↓] air_uDotWrap_ok0 air_uDotWrap_v2
-attribute [local air_sem] air_uDotWrap_w2 air_uDotWrap_k2
+attribute [local air_sem ↓] air_uDotWrap_ok0
+attribute [local air_sem] air_uDotWrap_v2 air_uDotWrap_w2 air_uDotWrap_k2
 
 theorem air_uDotWrap_slots : slotsOf air_uDotWrap = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_uDotWrap_slots
@@ -23041,13 +23045,14 @@ theorem air_vAbs_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.
   (air_vAbs_typed0 1).ok_of h
 def air_vAbs_k1 (env : Env) : Zig.Result Value := evalPure air_vAbs env ⟨1, 5, (.abs (.inst 0))⟩
 theorem air_vAbs_v1 (env : Env) : evalLanes air_vAbs env ⟨1, 1, (.abs (.inst 0))⟩ =
-    laneStep 4 [laneOperand air_vAbs env 4 (.inst 0)] air_vAbs_k1 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vAbs env 4 (.inst 0)] air_vAbs_k1 :=
+  evalLanes_step (vs := [(.inst 0)]) (op' := (.abs (.inst 0))) (c := 5) rfl rfl
 theorem air_vAbs_w1 (va : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (4, va.lanes.toList.map (Value.int true 32))] air_vAbs_k1 =
       Value.ofVec (Value.int false 32) <$> va.mapM (fun a => (Value.toBV 32) <$> air_vAbs_k1 (laneEnv [(4, [(Value.int true 32) a])] 0)) :=
   laneStep_map (Value.toBV 32) fun a => by simp only [air_vAbs_k1, air_sem]
-attribute [local air_sem ↓] air_vAbs_ok0 air_vAbs_v1
-attribute [local air_sem] air_vAbs_w1 air_vAbs_k1
+attribute [local air_sem ↓] air_vAbs_ok0
+attribute [local air_sem] air_vAbs_v1 air_vAbs_w1 air_vAbs_k1
 
 theorem air_vAbs_slots : slotsOf air_vAbs = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vAbs_slots
@@ -23078,34 +23083,38 @@ theorem air_vBits_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Valu
   (air_vBits_typed0 1).ok_of h
 def air_vBits_k2 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨2, 3, (.not (.inst 0))⟩
 theorem air_vBits_v2 (env : Env) : evalLanes air_vBits env ⟨2, 0, (.not (.inst 1))⟩ =
-    laneStep 4 [laneOperand air_vBits env 4 (.inst 1)] air_vBits_k2 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vBits env 4 (.inst 1)] air_vBits_k2 :=
+  evalLanes_step (vs := [(.inst 1)]) (op' := (.not (.inst 0))) (c := 3) rfl rfl
 theorem air_vBits_w2 (va : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32))] air_vBits_k2 =
       Value.ofVec (Value.int false 32) <$> va.mapM (fun a => (Value.toBV 32) <$> air_vBits_k2 (laneEnv [(3, [(Value.int false 32) a])] 0)) :=
   laneStep_map (Value.toBV 32) fun a => by simp only [air_vBits_k2, air_sem]
 def air_vBits_k3 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨3, 3, (.bit .and (.inst 0) (.inst 1))⟩
 theorem air_vBits_v3 (env : Env) : evalLanes air_vBits env ⟨3, 0, (.bit .and (.inst 0) (.inst 2))⟩ =
-    laneStep 4 [laneOperand air_vBits env 4 (.inst 0), laneOperand air_vBits env 4 (.inst 2)] air_vBits_k3 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vBits env 4 (.inst 0), laneOperand air_vBits env 4 (.inst 2)] air_vBits_k3 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 2)]) (op' := (.bit .and (.inst 0) (.inst 1))) (c := 3) rfl rfl
 theorem air_vBits_w3 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_vBits_k3 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vBits_k3 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vBits_k3, air_sem]
 def air_vBits_k4 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨4, 3, (.bit .or (.inst 0) (.inst 1))⟩
 theorem air_vBits_v4 (env : Env) : evalLanes air_vBits env ⟨4, 0, (.bit .or (.inst 0) (.inst 1))⟩ =
-    laneStep 4 [laneOperand air_vBits env 4 (.inst 0), laneOperand air_vBits env 4 (.inst 1)] air_vBits_k4 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vBits env 4 (.inst 0), laneOperand air_vBits env 4 (.inst 1)] air_vBits_k4 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.bit .or (.inst 0) (.inst 1))) (c := 3) rfl rfl
 theorem air_vBits_w4 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_vBits_k4 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vBits_k4 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vBits_k4, air_sem]
 def air_vBits_k5 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨5, 3, (.bit .xor (.inst 0) (.inst 1))⟩
 theorem air_vBits_v5 (env : Env) : evalLanes air_vBits env ⟨5, 0, (.bit .xor (.inst 3) (.inst 4))⟩ =
-    laneStep 4 [laneOperand air_vBits env 4 (.inst 3), laneOperand air_vBits env 4 (.inst 4)] air_vBits_k5 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vBits env 4 (.inst 3), laneOperand air_vBits env 4 (.inst 4)] air_vBits_k5 :=
+  evalLanes_step (vs := [(.inst 3), (.inst 4)]) (op' := (.bit .xor (.inst 0) (.inst 1))) (c := 3) rfl rfl
 theorem air_vBits_w5 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_vBits_k5 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vBits_k5 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vBits_k5, air_sem]
-attribute [local air_sem ↓] air_vBits_ok0 air_vBits_v2 air_vBits_v3 air_vBits_v4 air_vBits_v5
-attribute [local air_sem] air_vBits_w2 air_vBits_k2 air_vBits_w3 air_vBits_k3 air_vBits_w4 air_vBits_k4 air_vBits_w5 air_vBits_k5
+attribute [local air_sem ↓] air_vBits_ok0
+attribute [local air_sem] air_vBits_v2 air_vBits_v3 air_vBits_v4 air_vBits_v5 air_vBits_w2 air_vBits_k2 air_vBits_w3 air_vBits_k3 air_vBits_w4 air_vBits_k4 air_vBits_w5 air_vBits_k5
 
 theorem air_vBits_slots : slotsOf air_vBits = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vBits_slots
@@ -23134,13 +23143,14 @@ theorem air_vLess_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value
   (air_vLess_typed0 1).ok_of h
 def air_vLess_k2 (env : Env) : Zig.Result Value := evalPure air_vLess env ⟨2, 5, (.cmp .lt (.inst 0) (.inst 1))⟩
 theorem air_vLess_v2 (env : Env) : evalLanes air_vLess env ⟨2, 2, (.cmp .lt (.inst 0) (.inst 1))⟩ =
-    laneStep 4 [laneOperand air_vLess env 4 (.inst 0), laneOperand air_vLess env 4 (.inst 1)] air_vLess_k2 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vLess env 4 (.inst 0), laneOperand air_vLess env 4 (.inst 1)] air_vLess_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.cmp .lt (.inst 0) (.inst 1))) (c := 5) rfl rfl
 theorem air_vLess_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (4, va.lanes.toList.map (Value.int true 32)), pure (4, vb.lanes.toList.map (Value.int true 32))] air_vLess_k2 =
       Value.ofVec Value.bool <$> Zig.Vec.map2M (fun a b => Value.toBool <$> air_vLess_k2 (laneEnv [(4, [(Value.int true 32) a]), (4, [(Value.int true 32) b])] 0)) va vb :=
   laneStep_map2 Value.toBool fun a b => by simp only [air_vLess_k2, air_sem]
-attribute [local air_sem ↓] air_vLess_ok0 air_vLess_v2
-attribute [local air_sem] air_vLess_w2 air_vLess_k2
+attribute [local air_sem ↓] air_vLess_ok0
+attribute [local air_sem] air_vLess_v2 air_vLess_w2 air_vLess_k2
 
 theorem air_vLess_slots : slotsOf air_vLess = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vLess_slots
@@ -23170,27 +23180,30 @@ theorem air_vMinMax_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Val
   (air_vMinMax_typed0 1).ok_of h
 def air_vMinMax_k2 (env : Env) : Zig.Result Value := evalPure air_vMinMax env ⟨2, 3, (.minMax false (.inst 0) (.inst 1))⟩
 theorem air_vMinMax_v2 (env : Env) : evalLanes air_vMinMax env ⟨2, 0, (.minMax false (.inst 0) (.inst 1))⟩ =
-    laneStep 4 [laneOperand air_vMinMax env 4 (.inst 0), laneOperand air_vMinMax env 4 (.inst 1)] air_vMinMax_k2 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vMinMax env 4 (.inst 0), laneOperand air_vMinMax env 4 (.inst 1)] air_vMinMax_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.minMax false (.inst 0) (.inst 1))) (c := 3) rfl rfl
 theorem air_vMinMax_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (3, va.lanes.toList.map (Value.int true 32)), pure (3, vb.lanes.toList.map (Value.int true 32))] air_vMinMax_k2 =
       Value.ofVec (Value.int true 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vMinMax_k2 (laneEnv [(3, [(Value.int true 32) a]), (3, [(Value.int true 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vMinMax_k2, air_sem]
 def air_vMinMax_k3 (env : Env) : Zig.Result Value := evalPure air_vMinMax env ⟨3, 3, (.minMax true (.inst 0) (.inst 1))⟩
 theorem air_vMinMax_v3 (env : Env) : evalLanes air_vMinMax env ⟨3, 0, (.minMax true (.inst 0) (.inst 1))⟩ =
-    laneStep 4 [laneOperand air_vMinMax env 4 (.inst 0), laneOperand air_vMinMax env 4 (.inst 1)] air_vMinMax_k3 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vMinMax env 4 (.inst 0), laneOperand air_vMinMax env 4 (.inst 1)] air_vMinMax_k3 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.minMax true (.inst 0) (.inst 1))) (c := 3) rfl rfl
 theorem air_vMinMax_w3 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (3, va.lanes.toList.map (Value.int true 32)), pure (3, vb.lanes.toList.map (Value.int true 32))] air_vMinMax_k3 =
       Value.ofVec (Value.int true 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vMinMax_k3 (laneEnv [(3, [(Value.int true 32) a]), (3, [(Value.int true 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vMinMax_k3, air_sem]
 def air_vMinMax_k4 (env : Env) : Zig.Result Value := evalPure air_vMinMax env ⟨4, 3, (.arith .add .wrap (.inst 0) (.inst 1))⟩
 theorem air_vMinMax_v4 (env : Env) : evalLanes air_vMinMax env ⟨4, 0, (.arith .add .wrap (.inst 2) (.inst 3))⟩ =
-    laneStep 4 [laneOperand air_vMinMax env 4 (.inst 2), laneOperand air_vMinMax env 4 (.inst 3)] air_vMinMax_k4 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vMinMax env 4 (.inst 2), laneOperand air_vMinMax env 4 (.inst 3)] air_vMinMax_k4 :=
+  evalLanes_step (vs := [(.inst 2), (.inst 3)]) (op' := (.arith .add .wrap (.inst 0) (.inst 1))) (c := 3) rfl rfl
 theorem air_vMinMax_w4 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (3, va.lanes.toList.map (Value.int true 32)), pure (3, vb.lanes.toList.map (Value.int true 32))] air_vMinMax_k4 =
       Value.ofVec (Value.int true 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vMinMax_k4 (laneEnv [(3, [(Value.int true 32) a]), (3, [(Value.int true 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vMinMax_k4, air_sem]
-attribute [local air_sem ↓] air_vMinMax_ok0 air_vMinMax_v2 air_vMinMax_v3 air_vMinMax_v4
-attribute [local air_sem] air_vMinMax_w2 air_vMinMax_k2 air_vMinMax_w3 air_vMinMax_k3 air_vMinMax_w4 air_vMinMax_k4
+attribute [local air_sem ↓] air_vMinMax_ok0
+attribute [local air_sem] air_vMinMax_v2 air_vMinMax_v3 air_vMinMax_v4 air_vMinMax_w2 air_vMinMax_k2 air_vMinMax_w3 air_vMinMax_k3 air_vMinMax_w4 air_vMinMax_k4
 
 theorem air_vMinMax_slots : slotsOf air_vMinMax = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vMinMax_slots
@@ -23217,13 +23230,14 @@ theorem air_vNarrow_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Val
   (air_vNarrow_typed0 1).ok_of h
 def air_vNarrow_k1 (env : Env) : Zig.Result Value := evalPure air_vNarrow env ⟨1, 5, (.intCast true (.inst 0))⟩
 theorem air_vNarrow_v1 (env : Env) : evalLanes air_vNarrow env ⟨1, 1, (.intCast true (.inst 0))⟩ =
-    laneStep 4 [laneOperand air_vNarrow env 4 (.inst 0)] air_vNarrow_k1 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vNarrow env 4 (.inst 0)] air_vNarrow_k1 :=
+  evalLanes_step (vs := [(.inst 0)]) (op' := (.intCast true (.inst 0))) (c := 5) rfl rfl
 theorem air_vNarrow_w1 (va : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (4, va.lanes.toList.map (Value.int true 32))] air_vNarrow_k1 =
       Value.ofVec (Value.int true 16) <$> va.mapM (fun a => (Value.toBV 16) <$> air_vNarrow_k1 (laneEnv [(4, [(Value.int true 32) a])] 0)) :=
   laneStep_map (Value.toBV 16) fun a => by simp only [air_vNarrow_k1, air_sem]
-attribute [local air_sem ↓] air_vNarrow_ok0 air_vNarrow_v1
-attribute [local air_sem] air_vNarrow_w1 air_vNarrow_k1
+attribute [local air_sem ↓] air_vNarrow_ok0
+attribute [local air_sem] air_vNarrow_v1 air_vNarrow_w1 air_vNarrow_k1
 
 theorem air_vNarrow_slots : slotsOf air_vNarrow = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vNarrow_slots
@@ -23257,34 +23271,38 @@ theorem air_vShift_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Val
   (air_vShift_typed0 1).ok_of h
 def air_vShift_k2 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨2, 5, (.trunc (.inst 0))⟩
 theorem air_vShift_v2 (env : Env) : evalLanes air_vShift env ⟨2, 2, (.trunc (.inst 1))⟩ =
-    laneStep 4 [laneOperand air_vShift env 4 (.inst 1)] air_vShift_k2 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vShift env 4 (.inst 1)] air_vShift_k2 :=
+  evalLanes_step (vs := [(.inst 1)]) (op' := (.trunc (.inst 0))) (c := 5) rfl rfl
 theorem air_vShift_w2 (va : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (4, va.lanes.toList.map (Value.int false 32))] air_vShift_k2 =
       Value.ofVec (Value.int false 5) <$> va.mapM (fun a => (Value.toBV 5) <$> air_vShift_k2 (laneEnv [(4, [(Value.int false 32) a])] 0)) :=
   laneStep_map (Value.toBV 5) fun a => by simp only [air_vShift_k2, air_sem]
 def air_vShift_k3 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨3, 4, (.shift .shl (.inst 0) (.inst 1))⟩
 theorem air_vShift_v3 (env : Env) : evalLanes air_vShift env ⟨3, 0, (.shift .shl (.inst 0) (.inst 2))⟩ =
-    laneStep 4 [laneOperand air_vShift env 4 (.inst 0), laneOperand air_vShift env 4 (.inst 2)] air_vShift_k3 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vShift env 4 (.inst 0), laneOperand air_vShift env 4 (.inst 2)] air_vShift_k3 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 2)]) (op' := (.shift .shl (.inst 0) (.inst 1))) (c := 4) rfl rfl
 theorem air_vShift_w3 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 5) 4) :
     laneStep 4 [pure (4, va.lanes.toList.map (Value.int false 32)), pure (5, vb.lanes.toList.map (Value.int false 5))] air_vShift_k3 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vShift_k3 (laneEnv [(4, [(Value.int false 32) a]), (5, [(Value.int false 5) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vShift_k3, air_sem]
 def air_vShift_k4 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨4, 4, (.shift .shr (.inst 0) (.inst 1))⟩
 theorem air_vShift_v4 (env : Env) : evalLanes air_vShift env ⟨4, 0, (.shift .shr (.inst 0) (.inst 2))⟩ =
-    laneStep 4 [laneOperand air_vShift env 4 (.inst 0), laneOperand air_vShift env 4 (.inst 2)] air_vShift_k4 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vShift env 4 (.inst 0), laneOperand air_vShift env 4 (.inst 2)] air_vShift_k4 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 2)]) (op' := (.shift .shr (.inst 0) (.inst 1))) (c := 4) rfl rfl
 theorem air_vShift_w4 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 5) 4) :
     laneStep 4 [pure (4, va.lanes.toList.map (Value.int false 32)), pure (5, vb.lanes.toList.map (Value.int false 5))] air_vShift_k4 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vShift_k4 (laneEnv [(4, [(Value.int false 32) a]), (5, [(Value.int false 5) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vShift_k4, air_sem]
 def air_vShift_k5 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨5, 4, (.bit .or (.inst 0) (.inst 1))⟩
 theorem air_vShift_v5 (env : Env) : evalLanes air_vShift env ⟨5, 0, (.bit .or (.inst 3) (.inst 4))⟩ =
-    laneStep 4 [laneOperand air_vShift env 4 (.inst 3), laneOperand air_vShift env 4 (.inst 4)] air_vShift_k5 := evalLanes_step rfl rfl
+    laneStep 4 [laneOperand air_vShift env 4 (.inst 3), laneOperand air_vShift env 4 (.inst 4)] air_vShift_k5 :=
+  evalLanes_step (vs := [(.inst 3), (.inst 4)]) (op' := (.bit .or (.inst 0) (.inst 1))) (c := 4) rfl rfl
 theorem air_vShift_w5 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
     laneStep 4 [pure (4, va.lanes.toList.map (Value.int false 32)), pure (4, vb.lanes.toList.map (Value.int false 32))] air_vShift_k5 =
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vShift_k5 (laneEnv [(4, [(Value.int false 32) a]), (4, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vShift_k5, air_sem]
-attribute [local air_sem ↓] air_vShift_ok0 air_vShift_v2 air_vShift_v3 air_vShift_v4 air_vShift_v5
-attribute [local air_sem] air_vShift_w2 air_vShift_k2 air_vShift_w3 air_vShift_k3 air_vShift_w4 air_vShift_k4 air_vShift_w5 air_vShift_k5
+attribute [local air_sem ↓] air_vShift_ok0
+attribute [local air_sem] air_vShift_v2 air_vShift_v3 air_vShift_v4 air_vShift_v5 air_vShift_w2 air_vShift_k2 air_vShift_w3 air_vShift_k3 air_vShift_w4 air_vShift_k4 air_vShift_w5 air_vShift_k5
 
 theorem air_vShift_slots : slotsOf air_vShift = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vShift_slots

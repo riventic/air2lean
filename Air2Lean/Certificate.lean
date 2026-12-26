@@ -1859,13 +1859,13 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
     out := out ++ #[
       s!"def {k} (env : Env) : Zig.Result Value := evalPure {air} env ⟨{i.id}, {c}, {opT}⟩",
       s!"theorem {air}_v{i.id} (env : Env) : evalLanes {air} env ⟨{i.id}, {i.ty}, {opV}⟩ =",
-      s!"    laneStep {n} [{", ".intercalate (vs.map fun v => s!"laneOperand {air} env {n} {printVal v}")}] {k} := evalLanes_step rfl rfl",
+      s!"    laneStep {n} [{", ".intercalate (vs.map fun v => s!"laneOperand {air} env {n} {printVal v}")}] {k} :=",
+      s!"  evalLanes_step (vs := {list printVal vs.toArray}) (op' := {opT}) (c := {c}) rfl rfl",
       s!"theorem {air}_w{i.id} {" ".intercalate ((cs.zip names).map fun (c, v) => s!"(v{v} : Zig.Vec ({(lane c).lean}) {n})")} :",
       s!"    laneStep {n} [{", ".intercalate ((cs.zip names).map fun (c, v) => s!"pure ({c}, v{v}.lanes.toList.map {(lane c).encF})")}] {k} =",
       s!"      Value.ofVec {(lane c).encF} <$> {map} {lam}{if vs.length == 1 then "" else " " ++ vecs} :=",
       s!"  {law} {(lane c).decF} fun {" ".intercalate names} => by simp only [{k}, air_sem]"]
-    pre := pre ++ [s!"{air}_v{i.id}"]
-    post := post ++ [s!"{air}_w{i.id}", k]
+    post := post ++ [s!"{air}_v{i.id}", s!"{air}_w{i.id}", k]
   unless pre.isEmpty do out := out.push s!"attribute [local air_sem ↓] {" ".intercalate pre}"
   unless post.isEmpty do out := out.push s!"attribute [local air_sem] {" ".intercalate post}"
   return out.push ""
