@@ -298,9 +298,24 @@ def bitTypes : Array Ty := #[
   .vector 4 tU1, .vector 4 tU3, .vector 4 tU4, .tuple #[tV4U8, tV4U1], .tuple #[tV4I8, tV4U1],
   .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1], .tuple #[tU8, tU8]]
 
+def tV3F32 : TyId := 147
+def tV2F64 : TyId := 148
+def tV2F80 : TyId := 149
+def tV2F128 : TyId := 150
+def tV2B : TyId := 151
+def tV2I8 : TyId := 152
+def tArrF32 : TyId := 153
+def tV2P : TyId := 154
+
+/-- Vectors of float lanes, the vectors that they are compared and converted to, `[2]f32`, and a vector of
+pointers (no lane kind of the subset). -/
+def floatVecTypes : Array Ty := #[
+  .vector 3 tF32, .vector 2 tF64, .vector 2 tF80, .vector 2 tF128, .vector 2 tBool, .vector 2 tI8,
+  .array 2 tF32 false, .vector 2 tPU8]
+
 def types : Array Ty :=
   baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
-    errTypes ++ unitTypes ++ nameTypes ++ orderTypes ++ nullTypes ++ bitTypes
+    errTypes ++ unitTypes ++ nameTypes ++ orderTypes ++ nullTypes ++ bitTypes ++ floatVecTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -386,7 +401,9 @@ def bitLayouts : Array Layout :=
 
 def layouts : Array Layout :=
   baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
-    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts ++ nullLayouts ++ bitLayouts
+    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts ++ nullLayouts ++ bitLayouts ++
+    -- The types of `floatVecTypes` have no layout: they are values only.
+    Array.replicate floatVecTypes.size ({} : Layout)
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -2614,16 +2631,71 @@ def vB (xs : List Bool) : Value := .ofList (xs.map .bool)
 def shuffle2 (mask : Array ShuffleLane) : Func :=
   fn #[tV4U8, tV4U8] #[⟨2, tV4U8, .shuffle (.inst 0) (some (.inst 1)) mask⟩, ret 3 (.inst 2)]
 
-def vecChecks : List Check := [
-  -- A lane is an integer or a `bool` (`Sem.vecLane`): a vector of any other lane kind is no value,
-  -- even where the scalar arms take that kind (an enum here; floats).
+def vS32 (xs : List Nat) : Value := .ofList (xs.map s32)
+def vD (xs : List Value) : Value := .ofList xs
+
+/-- `f32` `1`, `2`, `3`, `±2²⁴`, a quiet and a signaling NaN. -/
+def s1 := 0x3F800000
+def s2 := 0x40000000
+def s3 := 0x40400000
+def sBig := 0x4B800000
+def sBigNeg := 0xCB800000
+def sNaN := 0x7FC00000
+def sNaNs := 0x7FA00000
+
+/-- An `f80` unnormal and `f80` `1`. -/
+def f80Unnormal := fv .f80 0x3FFF0000000000000000
+def f80One := fv .f80 0x3FFF8000000000000000
+
+/-- Float lanes: each lane is the scalar float arm's, and `@reduce` rounds at each step, from lane 0. -/
+def floatVecChecks : List Check := [
+  good "vec.float.add" (bin tV2F32 tV2F32 (.arith .add .checked)) [vS32 [s1, s2], vS32 [s1, s1]] (vS32 [s2, s3]),
+  good "vec.float.div" (bin tV2F32 tV2F32 .divFloat) [vS32 [s3, s1], vS32 [s2, 0]] (vS32 [0x3FC00000, 0x7F800000]),
+  good "vec.float.sqrt" (un tV2F32 tV2F32 .sqrt) [vS32 [0x40800000, s1]] (vS32 [s2, s1]),
+  good "vec.float.neg" (un tV2F32 tV2F32 .neg) [vS32 [s1, 0]] (vS32 [0xBF800000, 0x80000000]),
+  good "vec.float.max" (bin tV2F32 tV2F32 (.minMax true)) [vS32 [s1, sNaN], vS32 [s2, s1]] (vS32 [s2, s1]),
+  bad "vec.float.max.zeros" (bin tV2F32 tV2F32 (.minMax true)) [vS32 [s1, 0], vS32 [s2, 0x80000000]] .unspecified,
+  good "vec.float.muladd" (mulAdd tV2F64) [vD [d1, d 0x3FF0000000400000], vD [d2, d 0x3FF0000000400000],
+    vD [d1, d 0xBFF0000000800000]] (vD [d3, d 0x3C30000000000000]),
+  good "vec.float.cmp" (bin tV2F32 tV2B (.cmp .lt)) [vS32 [s1, sNaN], vS32 [s2, s1]] (vB [true, false]),
+  good "vec.float.conv" (un tV2F32 tV2F64 .floatConv) [vS32 [s1, 0x3FC00000]] (vD [d1, dHalf3]),
+  good "vec.float.of.int" (un tV2I8 tV2F64 .floatFromInt) [vI8 [2, -1]] (vD [d2, d 0xBFF0000000000000]),
+  good "vec.float.to.int" (un tV2F64 tV2I8 (.intFromFloat true)) [vD [d3, d 0xC004000000000000]] (vI8 [3, -2]),
+  -- The first lane that fails gives the error: lane 1's NaN comes after lane 0's overflow.
+  bad "vec.float.to.int.first" (un tV2F64 tV2I8 (.intFromFloat true)) [vD [d 0x4072C00000000000, dNaN]] .overflow,
+  stuckOn "vec.float.format" (bin tV2F32 tV2F64 (.arith .add .checked)) [vS32 [s1, s1], vS32 [s1, s1]],
+  good "vec.float.splat" (fn #[] #[⟨0, tV2F32, .splat (.float tF32 s1)⟩, ret 1 (.inst 0)]) [] (vS32 [s1, s1]),
+  good "vec.float.select" (fn #[tV2B, tV2F32, tV2F32] #[⟨3, tV2F32, .select (.inst 0) (.inst 1) (.inst 2)⟩,
+    ret 4 (.inst 3)]) [vB [false, true], vS32 [s1, s2], vS32 [s3, sBig]] (vS32 [s3, s2]),
+  good "vec.float.shuffle" (un tV3F32 tV2F32 fun a => .shuffle a none #[.a 2, .value (.float tF32 s2)])
+    [vS32 [s1, s2, s3]] (vS32 [s3, s2]),
+  good "vec.float.item" (un tV3F32 tF32 (.arrayElemVal · (cIdx 1))) [vS32 [s1, s2, s3]] (s32 s2),
+  good "vec.float.fromArray" (un tArrF32 tV2F32 .arrayToVector) [vS32 [s1, s2]] (vS32 [s1, s2]),
+  -- `(1 + 2²⁴) - 2²⁴` is 0 in `f32`, where the other order gives 1.
+  good "vec.float.reduce.add" (un tV3F32 tF32 (.reduce .add)) [vS32 [s1, sBig, sBigNeg]] (s32 0),
+  good "vec.float.reduce.mul" (un tV3F32 tF32 (.reduce .mul)) [vS32 [s2, s3, 0x40800000]] (s32 0x41C00000),
+  good "vec.float.reduce.min" (un tV3F32 tF32 (.reduce .min)) [vS32 [sNaN, s3, s2]] (s32 s2),
+  good "vec.float.reduce.max" (un tV3F32 tF32 (.reduce .max)) [vS32 [s3, sNaN, s2]] (s32 s3),
+  bad "vec.float.reduce.max.zeros" (un tV3F32 tF32 (.reduce .max)) [vS32 [0, 0x80000000, s1]] .unspecified,
+  bad "vec.float.reduce.min.signaling" (un tV3F32 tF32 (.reduce .min)) [vS32 [s1, s2, sNaNs]] .unspecified,
+  stuckOn "vec.float.reduce.and" (un tV3F32 tF32 (.reduce .and)) [vS32 [s1, s1, s1]],
+  -- On aarch64 every `f80` lane is checked, and a multiplication has a value where its routes agree.
+  good "vec.float.reduce.f80" (un tV2F80 tF80 (.reduce .add)) [vD [f80One, f80Unnormal]]
+    (fv .f80 0x7FFFC000000000000000),
+  bad "vec.float.reduce.f80.aarch64" (withDialect aarch64 (un tV2F80 tF80 (.reduce .add)))
+    [vD [f80One, f80Unnormal]] .unspecified,
+  bad "vec.float.reduce.routes" (withDialect (rtAt .v0_17_1) (un tV2F128 tF128 (.reduce .mul)))
+    [vD [f128X31, f128X31]] .unspecified,
+  good "vec.float.reduce.routes.agree" (withDialect (rtAt .v0_17_1) (un tV2F128 tF128 (.reduce .mul)))
+    [vD [f128Two, f128Two]] (fv .f128 0x40010000000000000000000000000000)]
+
+def vecChecks : List Check := floatVecChecks ++ [
+  -- A lane is an integer, a float or a `bool` (`Sem.vecLane`): a vector of any other lane kind is no
+  -- value, even where the scalar arms take that kind (an enum, a pointer).
   stuckOn "vec.lane.enum" (bin tV4L tV4B (.cmp .eq))
     [.ofList [u8 0, u8 1, u8 2, u8 0], .ofList [u8 0, u8 0, u8 2, u8 1]],
-  stuckOn "vec.lane.float.add" (bin tV2F32 tV2F32 (.arith .add .checked))
-    [.ofList [s32 0x3f800000, s32 0x40000000], .ofList [s32 0x3f800000, s32 0x3f800000]],
-  stuckOn "vec.lane.float.sqrt" (un tV2F32 tV2F32 .sqrt) [.ofList [s32 0x40800000, s32 0x3f800000]],
-  stuckOn "vec.lane.float.splat" (fn #[] #[⟨0, tV2F32, .splat (.float tF32 0x3f800000)⟩,
-    ret 1 (.inst 0)]) [],
+  stuckOn "vec.lane.ptr" (fn #[tV2P] #[⟨1, tV2P, .shuffle (.inst 0) none #[.a 1, .a 0]⟩, ret 2 (.inst 1)])
+    [.ofList [.ptr ⟨none, 1⟩, .ptr ⟨none, 2⟩]],
   -- Lane by lane, lane 0 first: each lane is the scalar arm's.
   good "vec.add.wrap" (bin tV4U8 tV4U8 (.arith .add .wrap)) [vU8 [200, 1, 2, 3], vU8 [100, 1, 1, 1]]
     (vU8 [44, 2, 3, 4]),
@@ -3240,6 +3312,10 @@ def nullChecks : List Check := [
   -- The null tests and the unwrap.
   good "null.const" (fn #[] #[⟨0, tBool, .isNull (.ptrNull tCP)⟩, ret 1 (.inst 0)]) [] (.bool true),
   stuckOn "null.const.plain" (fn #[] #[ret 0 (.ptrNull tPU8)]) [],
+  -- A comptime address is a pointer without a block: a value, and no access through it.
+  good "ptr.int.const" (fn #[] #[ret 0 (.ptrInt tPU8 4096)]) [] (.ptr ⟨none, 4096⟩),
+  bad "ptr.int.load" (fn #[] #[⟨0, tU8, .load (.ptrInt tPU8 4096)⟩, ret 1 (.inst 0)]) [] .illegal,
+  stuckOn "ptr.int.const.type" (fn #[] #[ret 0 (.ptrInt tU8 4096)]) [],
   good "null.is.c" (un tCP tBool .isNull) [null] (.bool true),
   good "null.is.allowzero" (un tAz tBool .isNull) [null] (.bool true),
   good "null.isnon" (un tCP tBool .isNonNull) [null] (.bool false),
