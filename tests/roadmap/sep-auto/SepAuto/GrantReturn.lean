@@ -98,7 +98,6 @@ theorem ret_keep (u f : Option Ptr) (su sf : Nat) :
 A return that no update closes is planned with each of them, and again with more facts of the state: 300 to 440
 thousand heartbeats, against 52 and 78 for the two above. -/
 
-include CI c e Î³ in
 set_option maxHeartbeats 800000 in
 set_option linter.unusedVariables false in
 /-- The pointer is not aligned as the request asks. -/
@@ -112,7 +111,6 @@ example (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k : Nat) (Ï
       done
   trivial
 
-include CI c e Î³ in
 set_option maxHeartbeats 800000 in
 set_option linter.unusedVariables false in
 /-- The block starts before the index: its first bytes are another grant's. -/
@@ -126,7 +124,6 @@ example (nd : ChildNode) (ns : List ChildNode) (i : BitVec 64) (ei n k : Nat) (Ï
       done
   trivial
 
-include CI c e Î³ in
 set_option maxHeartbeats 800000 in
 set_option linter.unusedVariables false in
 /-- The new node's index word does not cover the block. -/

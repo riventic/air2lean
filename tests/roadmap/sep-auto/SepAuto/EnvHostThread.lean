@@ -33,7 +33,6 @@ theorem write_close (hC : Contract H.ops errs) (hfd : handle? fd = some h)
 
 set_option linter.unusedVariables false
 
-include A x in
 /-- Rejected: a request without the host fragment, and the write claim of a `const` global. -/
 example (hC : Contract H.ops errs) (hfd : handle? fd = some h)
     (ho : H.ops.isOpen H.env h = true) (hb : q.block = some b) (h0 : q.off = 0) : True := by
@@ -78,7 +77,6 @@ theorem share_close (hC : Contract H.ops errs) (h0 : 0 ≤ fd.toInt)
   refine .eupd hs (.ex fun γ => ?_)
   fsym
 
-include errs fd fd' l l' γ in
 /-- Rejected: the close of a file that is closed, and of a file with no token. -/
 example : True := by
   fail_if_success

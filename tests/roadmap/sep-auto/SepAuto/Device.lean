@@ -224,7 +224,6 @@ example (R : FAssn) (hp : devAddr? p = some addr) (hal : addr % align = 0)
       fsym
   trivial
 
-include D in
 /-- An answer that no premise names: the read has no rule. -/
 example (hp : devAddr? p = some addr) (hal : addr % align = 0)
     (hr : d.readable addr bits = true) : True := by

@@ -223,7 +223,6 @@ end Total
 
 set_option linter.unusedVariables false
 
-include A A' K K' S S' p q in
 /-- Rejected: the sum of a region's size and another number may overflow. -/
 example (n k : BitVec 64) (bd : Array Byte) (h1 : n.toNat = bd.size) : True := by
   fail_if_success
@@ -234,7 +233,6 @@ example (n k : BitVec 64) (bd : Array Byte) (h1 : n.toNat = bd.size) : True := b
       fsym
   trivial
 
-include A' K' S' q in
 /-- Rejected: owned bytes checked against themselves overlap, so the panic is reachable. -/
 example (n : BitVec 64) (bs : Array Byte) (h1 : n.toNat = bs.size) (hpos : 0 < n.toNat) : True := by
   fail_if_success
@@ -244,7 +242,6 @@ example (n : BitVec 64) (bs : Array Byte) (h1 : n.toNat = bs.size) (hpos : 0 < n
       fsym
   trivial
 
-include A K S p in
 /-- Rejected: a region checked against itself overlaps, so the panic is reachable (the facts of
 a pair are about two separately owned atoms). -/
 example (n : BitVec 64) (bd : Array Byte) (h1 : n.toNat = bd.size) (hpos : 0 < n.toNat) : True := by
@@ -255,7 +252,6 @@ example (n : BitVec 64) (bd : Array Byte) (h1 : n.toNat = bd.size) (hpos : 0 < n
       fsym
   trivial
 
-include A K S p in
 /-- A copy needs the source: one region alone is not copied onto itself. -/
 example (n : BitVec 64) (bd : Array Byte) (h1 : n.toNat = bd.size) (hpos : 0 < n.toNat) : True := by
   fail_if_success
@@ -264,7 +260,6 @@ example (n : BitVec 64) (bd : Array Byte) (h1 : n.toNat = bd.size) (hpos : 0 < n
       fsym
   trivial
 
-include A K S p in
 /-- A read-back is the stored value, not another. -/
 example (n : BitVec 64) (bs : Array Byte) (h : n.toNat < bs.size) : True := by
   fail_if_success

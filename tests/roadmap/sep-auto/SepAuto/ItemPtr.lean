@@ -54,7 +54,6 @@ theorem owned_items_eq {vs : List (BitVec 32)} {i j k : Nat} (hi : i < vs.length
     EUpd (up (arr p (vs.set 0 vs[i]))) (up (arr p (vs.set 0 vs[j + k]))) := by
   fsym_entail
 
-include p in
 set_option linter.unusedVariables false in
 /-- Rejected: a run of items that ends past the array. -/
 example {vs : List (BitVec 16)} {k : Nat} (hk : k + 3 ≤ vs.length) : True := by
@@ -63,7 +62,6 @@ example {vs : List (BitVec 16)} {k : Nat} (hk : k + 3 ≤ vs.length) : True := b
         (fun _ => up (arr p vs)) := by fsym; done
   trivial
 
-include p in
 set_option linter.unusedVariables false in
 /-- Rejected: the item before the first one. -/
 example {vs : List (BitVec 64)} (hk : 0 < vs.length) : True := by
@@ -73,7 +71,6 @@ example {vs : List (BitVec 64)} (hk : 0 < vs.length) : True := by
         (fun _ => up (arr p vs)) := by fsym; done
   trivial
 
-include p in
 set_option linter.unusedVariables false in
 /-- Rejected: a pointer between two items. -/
 example {vs : List (BitVec 64)} {k : Nat} (hk : k + 1 < vs.length) : True := by

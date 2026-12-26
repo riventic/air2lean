@@ -126,7 +126,6 @@ theorem first_spec (x y : BitVec 32) (hfit : I.fits (8 : BitVec 64).toNat 2)
 of another are no grant is a theorem: `tests/roadmap/sep-full/GrantLabelsCX.lean`
 (`grants_apart`). -/
 
-include vtp φ in
 set_option linter.unusedVariables false in
 /-- The rest of another pair's grant does not free this one. -/
 example (p q : Ptr) (x y : BitVec 32) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) : True := by
@@ -137,7 +136,6 @@ example (p q : Ptr) (x y : BitVec 32) (h : CAllocSpec (CVTable.env (env e) fns) 
       fsym [destroy_pair ctx vtp fns I e φ (h := h)]; done
   trivial
 
-include vtp φ in
 set_option linter.unusedVariables false in
 /-- Nor do the fields alone. -/
 example (p : Ptr) (x y : BitVec 32) (h : CAllocSpec (CVTable.env (env e) fns) ctx I) : True := by

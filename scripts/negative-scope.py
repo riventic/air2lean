@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""A `fail_if_success` block must see its section variables: a declaration has only those that its
-statement or an `include` mentions, and any other fails as "unknown identifier", whatever the test
-claims. Names bound in the proof are not reported. Usage: negative-scope.py [FILE...]"""
+"""A theorem has only the section variables its statement or an `include` mentions (an `example` has
+all it uses), so a `fail_if_success` naming another fails for that. Usage: negative-scope.py [FILE...]"""
 import re
 import subprocess
 import sys
@@ -32,8 +31,9 @@ def findings(source):  # [(line of the declaration, names)]
         elif word == 'include':
             (once if chunk.endswith(' in') else scopes[-1][1]).update(names(chunk[7:].removesuffix(' in')))
         elif not chunk.endswith(' in'):
+            theorem = re.match(r'(?:(?:private|protected|nonrec|@\[[^\]]*\])\s+)*(?:theorem|lemma)\s', chunk)
             split = re.search(r':=\s*(?:by\b|$)', chunk, re.M)
-            if split and re.search(r'(?<!`)\bfail_if_success\b(?!`)', chunk[split.end():]):
+            if theorem and split and re.search(r'(?<!`)\bfail_if_success\b(?!`)', chunk[split.end():]):
                 variables = {name: kind for scope in scopes for name, kind in scope[0].items()}
                 have = names(chunk[:split.start()]) | once | {n for scope in scopes for n in scope[1]}
                 for _ in variables:

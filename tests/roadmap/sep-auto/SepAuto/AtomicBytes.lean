@@ -71,7 +71,6 @@ example (v x : BitVec 64) :
       (fun r => ⟪r = x⟫ ⋆ apts p x) := by
   fsym
 
-include Tgt p in
 set_option linter.unusedVariables false in
 /-- Rejected: the word at `p` is not the one that the op writes. -/
 example (q : Ptr) (v x : BitVec 64) : True := by

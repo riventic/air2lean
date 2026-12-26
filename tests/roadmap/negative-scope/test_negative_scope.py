@@ -22,6 +22,11 @@ class NegativeScope(unittest.TestCase):
         self.assertEqual(found(HEAD + BODY), [['P', 'k']])
         self.assertEqual(NS.findings(HEAD + BODY)[0][0], 4)
 
+    def test_examples_and_definitions_have_every_variable_they_use(self):
+        for head in ('example : True', 'def d : True'):
+            self.assertEqual(found(HEAD + BODY.replace('theorem t : True', head)), [])
+        self.assertEqual(found(HEAD + '@[simp] private ' + BODY), [['P', 'k']])
+
     def test_include(self):
         self.assertEqual(found(HEAD + 'include P k in\n/-- Doc. -/\n' + BODY), [])
         self.assertEqual(found(HEAD + 'include P k\n\n' + BODY), [])
@@ -32,7 +37,7 @@ class NegativeScope(unittest.TestCase):
         self.assertEqual(found(HEAD + 'theorem t (h : P.ok) : True := by\n  fail_if_success exact (x : T)\n'), [])
 
     def test_names_the_proof_binds(self):
-        self.assertEqual(found(HEAD + 'example : True := by\n  fail_if_success\n'
+        self.assertEqual(found(HEAD + 'theorem t : True := by\n  fail_if_success\n'
                                       '    have : ∀ (P : Nat) k, P = k := fun P k => rfl\n  trivial\n'), [])
 
     def test_ended_section_and_no_negative_test(self):
