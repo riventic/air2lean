@@ -24,25 +24,6 @@ open FAssn Conc Conc.Proto
 
 /-! ## The start and the end of a thread always end -/
 
-theorem alloc_run_ne_none (kind : BlockKind) (size align : Nat) :
-    ∀ m, ((alloc kind size align).run m).run ≠ none := by
-  refine M.bind_run_ne_none M.get_run_ne_none fun m => ?_
-  split
-  · exact M.bind_run_ne_none (M.set_run_ne_none _) fun _ => M.pure_run_ne_none _
-  · exact M.throw_run_ne_none _
-
-theorem storeBytes_run_ne_none (p : Ptr) (align : Nat) (bs : Array Byte) (kind : AccessKind) :
-    ∀ m, ((storeBytes p align bs kind).run m).run ≠ none :=
-  M.bind_run_ne_none M.get_run_ne_none fun m =>
-    M.bind_run_ne_none (M.lift_run_ne_none (m.accessW_run_ne_none _ _ _)) fun _ =>
-      M.bind_run_ne_none (recordAccess_run_ne_none _ _ _ _) fun _ =>
-        M.bind_run_ne_none M.get_run_ne_none fun _ => M.set_run_ne_none _
-
-theorem free_run_ne_none (p : Ptr) : ∀ m, ((free p).run m).run ≠ none := by
-  refine M.bind_run_ne_none M.get_run_ne_none fun m => ?_
-  repeat' split
-  all_goals first | exact M.throw_run_ne_none _ | exact M.set_run_ne_none _
-
 theorem tlsAllocs_run_ne_none : ∀ inits m, ((tlsAllocs inits).run m).run ≠ none
   | [] => M.pure_run_ne_none _
   | _ :: rest => M.bind_run_ne_none
@@ -74,14 +55,6 @@ theorem tlsOwn.dying : ∀ {inits : List (BlockId × Array Byte × Nat)}
     exact ⟨A, bs, sep_lift.mpr ⟨(hi _ List.mem_cons_self).2, (sep_lift.mp h).2⟩⟩
   | [], _ :: _, _, _, h => h.elim
   | _ :: _, [], _, _, h => h.elim
-
-theorem Res.turns_rsum (r₁ r₂ : Res) : (rsum r₁ r₂).turns = r₁.turns + r₂.turns := by
-  simp [Res.turns]
-
-/-- The plain mode holds no turns. -/
-theorem plain_turns {r : Res} (h : plain r) : r.turns = 0 := by
-  obtain ⟨_, _, -, rfl, ⟨-, -, h₁⟩, ⟨-, -, h₂⟩⟩ := h
-  simp [Res.turns, h₁, h₂, Ghost.ofAC, ACell.fragAt]
 
 /-- A thread's instances hold no turns. -/
 theorem tlsOwn.turns : ∀ {inits : List (BlockId × Array Byte × Nat)}

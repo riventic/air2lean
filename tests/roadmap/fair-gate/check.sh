@@ -40,6 +40,7 @@ python3 -B scripts/fixtures.py audit --library FairGate \
   --declaration Zig.FairGate.kinds_exclusive --declaration Zig.FairGate.noUnlock_deadlocks \
   --declaration Zig.FairGate.counter_kind --declaration Zig.FairGate.spin_diverges \
   --declaration Zig.FairGate.spin_weakFair --declaration Zig.FairGate.tls_returns \
+  --declaration Zig.FairGate.tls_one --declaration Zig.FairGate.EventStale.waitOver_hand \
   --declaration Zig.FairGate.EventStale.event_never \
   --declaration Zig.FairGate.EventStale.event_not_returns \
   --declaration Zig.FairGate.EventStale.event_returns --declaration Zig.FairGate.EventStale.os_returns

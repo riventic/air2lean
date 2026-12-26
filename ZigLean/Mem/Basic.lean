@@ -1327,6 +1327,27 @@ def free (p : Ptr) : MemM Unit := do
       else throw .illegal
     | none => throw .illegal
 
+/-! Allocating a block, storing bytes and freeing a block always end. -/
+
+theorem alloc_run_ne_none (kind : BlockKind) (size align : Nat) :
+    ∀ m, ((alloc kind size align).run m).run ≠ none := by
+  refine M.bind_run_ne_none M.get_run_ne_none fun m => ?_
+  split
+  · exact M.bind_run_ne_none (M.set_run_ne_none _) fun _ => M.pure_run_ne_none _
+  · exact M.throw_run_ne_none _
+
+theorem storeBytes_run_ne_none (p : Ptr) (align : Nat) (bs : Array Byte) (kind : AccessKind) :
+    ∀ m, ((storeBytes p align bs kind).run m).run ≠ none :=
+  M.bind_run_ne_none M.get_run_ne_none fun m =>
+    M.bind_run_ne_none (M.lift_run_ne_none (m.accessW_run_ne_none _ _ _)) fun _ =>
+      M.bind_run_ne_none (recordAccess_run_ne_none _ _ _ _) fun _ =>
+        M.bind_run_ne_none M.get_run_ne_none fun _ => M.set_run_ne_none _
+
+theorem free_run_ne_none (p : Ptr) : ∀ m, ((free p).run m).run ≠ none := by
+  refine M.bind_run_ne_none M.get_run_ne_none fun m => ?_
+  repeat' split
+  all_goals first | exact M.throw_run_ne_none _ | exact M.set_run_ne_none _
+
 /-- The stack block of a local whose address escapes: made at function entry. -/
 @[inline] def allocStack (size align : Nat) : MemM Ptr := alloc .stack size align
 

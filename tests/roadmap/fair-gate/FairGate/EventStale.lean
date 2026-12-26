@@ -15,12 +15,14 @@ may still read the thread's own older `waiting`.
   thread's `set` has ended and the word is `is_set`; the waiter goes round forever, and no large fuel
   gives a result.
 * `event_returns`: with loads that read the newest message the same program ends.
-* `os_returns`: the same event over the model of the OS futex (`Os.futexWait`, OSF-01) ends under the
-  oracle of `event_never`. Its compare is an atomic read of the word (`Os.futexWord`), and a later load
-  of the same thread reads no older message.
+* `os_returns`: the same program, with the futex wait of the event replaced by the model of the OS futex
+  (`Os.futexWait`, OSF-01), ends under the one oracle `stale` of `event_never`. The compare there is an
+  atomic read of the word (`Os.futexWord`), and a later load of the same thread reads no older message.
+  The wake is still that of the hand model, and nothing is shown for another oracle.
+  `waitOver_hand`: the construction that `os_returns` uses, over the hand model, is std's translated wait.
 
-So `EventImpl` has no turn budget over every `IoFutexImpl`: the contract of the futex wait must say
-that a thread whose wait found another value has seen it.
+So `EventImpl` has no turn budget over every `IoFutexImpl`. The hand model is to go (STD-05), so a budget
+belongs over the OS futex.
 -/
 
 namespace Zig.FairGate.EventStale
@@ -341,25 +343,38 @@ theorem event_returns (k : Nat) :
     Io_Event_waitUncancelable, Io_Event_waitUncancelable.loop17, Io_Event_set, loop_eq_unroll 2]
   run_tac kernelRefl
 
-/-- The loop of `waitUncancelable` over the model of the OS futex: std's code (`ioEventCode`) with
-another wait. -/
-def osLoop : CM Tgt Io_Event_waitUncancelableLocals Io_Event_waitUncancelableExit :=
-  Zig.loop (IoEventCode.bodyOf
-    ⟨fun _ p e => discard (Os.futexWait p e false), IoFutexImpl.hand.ops.wake⟩
-    Io_Event.waiting ioEventCode.kB w (⟨⟩ : Io)) Io_Event_waitUncancelable.again17
+/-- The loop of `waitUncancelable` over the futex operations `O`. -/
+def loopOver (O : IoFutexOps Tgt Io) :
+    CM Tgt Io_Event_waitUncancelableLocals Io_Event_waitUncancelableExit :=
+  Zig.loop (IoEventCode.bodyOf O Io_Event.waiting ioEventCode.kB w ⟨⟩) Io_Event_waitUncancelable.again17
 
-def osWait : ConcM Tgt Unit :=
+/-- `waitUncancelable` over the futex operations `O`. -/
+def waitOver (O : IoFutexOps Tgt Io) : ConcM Tgt Unit :=
   IoEventCode.waitOf Io_Event.unset .waiting ioEventCode.kP .br2 (fun _ _ e => match e with
-    | .br2 => osLoop
-    | e => pure e) ioEventCode.fin w (⟨⟩ : Io)
+    | .br2 => loopOver O
+    | e => pure e) ioEventCode.fin w ⟨⟩
 
-/-- **Over the OS futex the event ends under the oracle of `event_never`**: the compare is a read of
-`main`, which then reads no older message. -/
+/-- Over the hand model it is std's translated wait. -/
+theorem waitOver_hand : waitOver IoFutexImpl.hand.ops = Io_Event_waitUncancelable w ⟨⟩ := by
+  have hl : loopOver IoFutexImpl.hand.ops = ioEventCode.kL w ⟨⟩ .br2 := by
+    rw [show ioEventCode.kL w ⟨⟩ .br2 = _ from ioEventCode.kL_mid w ⟨⟩, ioEventCode.body_eq]; rfl
+  rw [show Io_Event_waitUncancelable w ⟨⟩ = _ from ioEventCode.wait_eq w ⟨⟩]
+  unfold waitOver
+  rw [hl]
+  exact congrArg (fun k => IoEventCode.waitOf (O := IoFutexImpl.hand.ops) Io_Event.unset .waiting
+    ioEventCode.kP .br2 k ioEventCode.fin w ⟨⟩) (funext fun _ => funext fun _ => funext fun e => by cases e <;> rfl)
+
+/-- The wait of the OS futex, with the wake of the hand model. -/
+def osOps : IoFutexOps Tgt Io :=
+  ⟨fun _ p e => discard (Os.futexWait p e false), IoFutexImpl.hand.ops.wake⟩
+
+/-- **With the wait of the OS futex the program ends under `stale`**, the oracle of `event_never`: the
+compare is a read of `main`, which then reads no older message. -/
 theorem os_returns (k : Nat) :
-    (run env dispatch (k + 60) stale (mainWith osWait) m0).run.map (fun r => r.toOption.map (·.1)) =
-      some (some ()) := by
-  unfold osWait
-  rw [show osLoop = _ from loop_eq_unroll 2 _ _]
+    (run env dispatch (k + 60) stale (mainWith (waitOver osOps)) m0).run.map
+      (fun r => r.toOption.map (·.1)) = some (some ()) := by
+  unfold waitOver
+  rw [show loopOver osOps = _ from loop_eq_unroll 2 _ _]
   run_tac kernelRefl
 
 end Zig.FairGate.EventStale

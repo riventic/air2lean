@@ -455,6 +455,40 @@ theorem sync {op : SyncOp Tgt} {Q : op.Resp → (ThreadId → γ) → Mem → Na
     P.WP t (ConcM.sync op) Q G m n :=
   syncC (Charged.free hcost h)
 
+/-- A stop where another thread can run first (`ConcM.yield`). -/
+theorem yield_charged {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ P.Charged t .yield m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k) :
+    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n := by
+  refine syncC fun k hk => ?_
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  exact ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+
+/-- `WP.yield_charged` without a turn cost. -/
+theorem yield {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n :=
+  yield_charged (Charged.free hcost h)
+
+/-- `WP.yield_charged` for the lifted stop (`Zig.yieldC`). -/
+theorem yieldC_charged {σ : Type} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ P.Charged t .yield m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k) :
+    P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t (ConcM.yield >>= fun a => pure (a, s)) Q G m n
+  exact bind (yield_charged fun k hk => let ⟨g, hi, hch, hc⟩ := h k hk
+    ⟨g, hi, hch, fun G₁ m₁ hg hi₁ => pure' (hc G₁ m₁ hg hi₁)⟩)
+
+/-- `WP.yieldC_charged` without a turn cost. -/
+theorem yieldC {σ : Type} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n :=
+  yieldC_charged (Charged.free hcost h)
+
 /-- A loop (`Zig.loop`) with the invariant `inv` on the locals, the ghost values, the memory
 and the depth. Each repeat passes a sync op (the depth gets smaller) or makes the measure `meas`
 smaller. -/

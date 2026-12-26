@@ -364,40 +364,6 @@ theorem WP.pickC {count : Mem → Nat} {s : σ} {Q : Nat × σ → (ThreadId →
   WP.pickC_exists (fun k hk => let ⟨g, hi, hc⟩ := h k hk
     ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩) hcost
 
-/-- A stop where another thread can run first (`ConcM.yield`). -/
-theorem WP.yield_charged {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ P.Charged t .yield m.threads.size G g ∧
-      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k) :
-    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n := by
-  refine WP.syncC fun k hk => ?_
-  obtain ⟨g, hi, hch, hc⟩ := h k hk
-  exact ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
-
-/-- `WP.yield_charged` without a turn cost. -/
-theorem WP.yield {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
-      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n :=
-  WP.yield_charged (Charged.free hcost h)
-
-/-- `WP.yield_charged` for the lifted stop (`Zig.yieldC`). -/
-theorem WP.yieldC_charged {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ P.Charged t .yield m.threads.size G g ∧
-      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k) :
-    P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t (ConcM.yield >>= fun a => pure (a, s)) Q G m n
-  exact WP.bind (WP.yield_charged fun k hk => let ⟨g, hi, hch, hc⟩ := h k hk
-    ⟨g, hi, hch, fun G₁ m₁ hg hi₁ => WP.pure' (hc G₁ m₁ hg hi₁)⟩)
-
-/-- `WP.yieldC_charged` without a turn cost. -/
-theorem WP.yieldC {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
-      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n :=
-  WP.yieldC_charged (Charged.free hcost h)
-
 /-- A step on state that other threads change (`Zig.callSharedC`): a stop, then the step. -/
 theorem WP.callSharedC_charged {x : MemM α} {s : σ}
     {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}

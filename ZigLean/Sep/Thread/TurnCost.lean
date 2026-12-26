@@ -39,6 +39,14 @@ def Res.addTurns (r : Res) (n : Nat) : Res :=
 @[simp] theorem Res.turns_addTurns (r : Res) (n : Nat) : (r.addTurns n).turns = r.turns + n := by
   simp [Res.turns, Res.addTurns, Ghost.ofAC]
 
+theorem Res.turns_rsum (r₁ r₂ : Res) : (rsum r₁ r₂).turns = r₁.turns + r₂.turns := by
+  simp [Res.turns]
+
+/-- The plain mode holds no turns. -/
+theorem plain_turns {r : Res} (h : plain r) : r.turns = 0 := by
+  obtain ⟨_, _, -, rfl, ⟨-, -, h₁⟩, ⟨-, -, h₂⟩⟩ := h
+  simp [Res.turns, h₁, h₂, Ghost.ofAC, ACell.fragAt]
+
 @[simp] theorem Res.addTurns_zero (r : Res) : r.addTurns 0 = r := by
   show Res.mk _ _ (r.gh.add (Ghost.ofAC (ACell.fragAt .turn 0))) = r
   rw [ACell.fragAt_zero, show Ghost.ofAC ACell.unit = Ghost.unit from rfl, Ghost.add_unit]
