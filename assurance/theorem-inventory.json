@@ -938,16 +938,16 @@
       "outcome": "success",
       "exit_code": 0,
       "revision": {
-        "head": "1b367755e770208cb94900cadd6722ecb2eeb1b1",
+        "head": "d8b0381577c6d683256bbce1553ad5fcf0fc1b7e",
         "tracked_dirty": false
       },
-      "started_utc": "2026-12-25T19:58:14.842670+00:00",
-      "elapsed_seconds": 0.315,
+      "started_utc": "2026-12-25T20:34:05.043799+00:00",
+      "elapsed_seconds": 0.274,
       "host": {
         "machine": "x86_64",
         "system": "Linux"
       },
-      "log_sha256": "7e4895b18842a403c142be0ed363659f81958dd72616b67d20aa621c402e6c24",
+      "log_sha256": "7ea89751dddcf17813ce1a72a244c969bb35dda31828d792ea516b9881cb7f89",
       "lean_toolchain_sha256": "8733782dc070a99b312039cda424f601b80f3be6f6f512627da5ba25adc27632",
       "modules": [
         "Proofs.Atomics.MPCode",
