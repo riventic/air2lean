@@ -27,10 +27,10 @@ MUTANTS = {
         let i12""", """      let i10 ← pure false
       if i10 then (do
         let i12"""), "threadRwLockCode", "writer_waits"),
-    # `unlock` keeps the writing bit: no reader gets in again.
+    # `unlock` keeps the writing bit: the next writer's add carries out of it.
     "unlock-keeps-writing": (
         ("(18446744073709551614 : BitVec 64)", "(18446744073709551615 : BitVec 64)"),
-        "threadRwLockCode", "read_run"),
+        "threadRwLockCode", "writer_waits"),
     # A reader on the slow path is not counted.
     "slow-reader-not-counted": (
         ("8 i31 (4294967296 : BitVec 64)", "8 i31 (0 : BitVec 64)"), "threadRwLockCode", "read_during"),
