@@ -1028,8 +1028,8 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
   -- The trace's value and its type.
   let trace ← match all.find? isSet with
     | some s =>
-      unless f.body.any (·.id == s.id) do
-        throw s!"{f.name}: inst {s.id}: `set_err_return_trace` outside the top-level body"
+      if let some n := all.find? fun i => isSet i && !f.body.any (·.id == i.id) then
+        throw s!"{f.name}: inst {n.id}: `set_err_return_trace` outside the top-level body"
       if (all.takeWhile (·.id != s.id)).any reads || (all.filter isSet).size != 1 then
         throw s!"{f.name}: inst {s.id}: the error return trace is set twice or after a use of it"
       let v? : Option Val := s.args[0]?
