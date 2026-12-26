@@ -243,6 +243,11 @@ function entry. A function certifies only if the two agree: every register local
 every escaping local a block (`Certificate.localsReason`, from the emitter's own `CertShape`);
 otherwise it is excluded with the reason.
 
+Both classes and the blocks are walks of the whole body. A certificate states them once per function
+(`Certificate.localFacts`), and the kernel evaluates them on the list of the body's instructions
+(`Air2Lean/SemLocals.lean`: `walk_flat`, a walk of a body is a fold over that list). `simp` would walk the
+body again at every `alloc` and at the entry.
+
 **Why not a memory extension.** The first design kept every `alloc` a block and related the
 two memories by a block-id injection (`Mem.Ext`, as CompCert's `Mem.inject`). That relation is
 not preserved by a later allocation. ZigLean's placement oracle proposes an address by block id
