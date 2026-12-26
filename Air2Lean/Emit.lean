@@ -4938,7 +4938,7 @@ def emitFunctionBody (fc : FCtx) (localsName exitName : String)
     (retTy : TyId) (body : Array Inst) (hasNonRetExit : Bool) (ownerCheck : Bool := false) : String :=
   (lowerFunctionBody fc localsName exitName retTy body hasNonRetExit ownerCheck).codeOnly
 
-/-- Whether a value of type `root` contains a `target` (`Ty.allocator`, `Ty.io`): the type itself,
+/-- Whether a value of type `root` contains a `target` (`Ty.io`): the type itself,
 or one reached through a pointer, array, vector, optional, error-union payload, struct, union or
 tuple field. -/
 def tyReaches (types : Array Ty) (target : Ty) (root : TyId) : Bool := Id.run do
