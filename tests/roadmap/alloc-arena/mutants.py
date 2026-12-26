@@ -5,7 +5,7 @@ invariants, each of which the named proof module must reject.
     python3 -B tests/roadmap/alloc-arena/mutants.py [--group GROUP]... [--only NAME]... [--jobs N] [--list]
 
 The table's form and the runner: scripts/fixture_mutants.py. Each group is a CI step of its own. The seven
-mutants that ArenaSpecFixed.Alloc must reject cost by far the most: two at most in one group.
+mutants that ArenaSpecFixed.Alloc must reject take 16 to 23 minutes each on a busy host: one in a group.
 """
 from pathlib import Path
 import sys
@@ -69,7 +69,7 @@ MUTANTS = {
     # must fail.
     # The first node's `end_index` stays as it was (`bumps_alloc`).
     'arena-alloc-tail-not-reserved': {
-        'group': 'alloc-1',
+        'group': 'alloc-4',
         'edits': [(FIXED, ALLOC_LOOP, '8 i69 i68', '8 i69 0')],
         'fails': 'ArenaSpecFixed.Alloc',
         'expect': ['unsolved goals'],
@@ -91,7 +91,7 @@ MUTANTS = {
     # The child is asked for 8 bytes, the node's header is stored past them (`CAllocSpec.alloc_cown`,
     # `region_storeBytesAll`).
     'arena-alloc-child-short': {
-        'group': 'alloc-2',
+        'group': 'alloc-5',
         'edits': [(FIXED, ALLOC_LOOP, 'i757 mem_Alignment.«8» i760', '(8 : BitVec 64) mem_Alignment.«8» i760', 3)],
         'fails': 'ArenaSpecFixed.Alloc',
         'expect': ['unsolved goals'],
@@ -129,13 +129,13 @@ MUTANTS = {
     # step must fail without either fact.
     # The first node's local is not the head of the used nodes.
     'arena-retry-first-untied': {
-        'group': 'alloc-3',
+        'group': 'alloc-6',
         'edits': [(SEARCH, None, "s.cur_first_node = u'", 'True')],
         'fails': 'ArenaSpecFixed.Alloc',
     },
     # The loop may start with a new node that no part of the state owns.
     'arena-retry-node-unknown': {
-        'group': 'rest',
+        'group': 'alloc-7',
         'edits': [(SEARCH, None, 's.cur_new_node = none', 'True')],
         'fails': 'ArenaSpecFixed.Alloc',
     },

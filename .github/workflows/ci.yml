@@ -1976,6 +1976,18 @@ jobs:
       - name: ArenaAllocator mutants (alloc loop 3)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-3
+      - name: ArenaAllocator mutants (alloc loop 4)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-4
+      - name: ArenaAllocator mutants (alloc loop 5)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-5
+      - name: ArenaAllocator mutants (alloc loop 6)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-6
+      - name: ArenaAllocator mutants (alloc loop 7)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-7
       - name: ArenaAllocator mutants (walks, invariants, search)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-arena/check-mutants.sh --group rest
