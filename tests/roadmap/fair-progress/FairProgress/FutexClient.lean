@@ -87,7 +87,7 @@ theorem w_Qe : Wakes Qe := wakes (by decide +kernel) (by decide +kernel) (by dec
 def Joins (m : Mem) : Prop := ((Thread.join 1).run (cur m 0)).run =
     some (.ok ((), after (Thread.join 1) (cur m 0))) ∧
   ((after (Thread.join 1) (cur m 0)).ticks,
-    (after (Thread.join 1) (cur m 0)).threads.all (·.joined),
+    (after (Thread.join 1) (cur m 0)).threads.all fun r => r.joined && !r.released,
     (after (Thread.join 1) (cur m 0)).threads.size) = (1, true, 2)
 theorem j_R : Joins R := ⟨run_unit (by decide +kernel), by decide +kernel⟩
 theorem j_Rs : Joins Rs := ⟨run_unit (by decide +kernel), by decide +kernel⟩
