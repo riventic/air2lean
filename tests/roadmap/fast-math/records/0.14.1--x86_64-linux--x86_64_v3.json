@@ -1,4 +1,18 @@
 {
+ "alone": {
+  "Debug": {
+   "fm_mod_alone": "0000000000000000",
+   "fm_rem_alone": "0000000000000000"
+  },
+  "ReleaseFast": {
+   "fm_mod_alone": "0000000000000000",
+   "fm_rem_alone": "0000000000000000"
+  },
+  "ReleaseSafe": {
+   "fm_mod_alone": "0000000000000000",
+   "fm_rem_alone": "0000000000000000"
+  }
+ },
  "mcpu": "x86_64_v3",
  "regions": {
   "Debug": {
