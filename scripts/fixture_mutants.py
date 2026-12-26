@@ -22,8 +22,9 @@ replaces BEFORE, which must occur exactly once in its scope (a fifth component N
 by AFTER. The scope is the text of one definition, from its `def` line to the next one's (a
 generic instance is named without its `__anon_` hash), or, for None, the whole file.
 
-Up to --jobs mutants (default AIR2LEAN_JOBS, else 1) run at the same time, within the memory of the
-enclosing guard. Every mutant runs and has its result printed, also after one that was not
+--jobs N builds N of them at the same time, all within the memory of the enclosing guard. The default is
+one, also in a fixture unit: AIR2LEAN_JOBS there is the number of units of the whole run, and a unit that
+starts as many Lean processes outgrows its admission and is stopped. Every mutant runs and has its result printed, also after one that was not
 rejected; the run then fails and names it. Each rejected mutant is a kill by the fixture's
 `check-mutants.sh` (scripts/mutation_kill_log.py).
 
@@ -157,8 +158,7 @@ def main(file: str, table: dict, argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=f'The Lean mutants of {fixture.name} (scripts/fixture_mutants.py).')
     parser.add_argument('--group', action='append', default=[], help=f'one of {", ".join(map(str, groups))}')
     parser.add_argument('--only', action='append', default=[], metavar='NAME')
-    parser.add_argument('--jobs', type=int, default=int(os.environ.get('AIR2LEAN_JOBS') or 1),
-                        help='mutants built at the same time (default: AIR2LEAN_JOBS, else 1)')
+    parser.add_argument('--jobs', type=int, default=1, help='mutants built at the same time (default: 1)')
     parser.add_argument('--list', action='store_true', help='print the selected mutants with their groups')
     args = parser.parse_args(argv)
     if found := problems(table):

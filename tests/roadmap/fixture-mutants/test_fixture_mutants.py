@@ -131,6 +131,13 @@ class Runner(unittest.TestCase):
     def test_an_edit_that_does_not_apply_fails(self):
         self.fails('no-anchor', 'the mutated text occurs 0 times in code, not 1')
 
+    def test_a_units_job_count_is_not_the_mutants(self):
+        # fixture-checks.py passes the number of units on: with it as the default, units ran 8 mutants in the
+        # charge of one and were stopped at 11 GiB (2026-12-26).
+        with mock.patch.dict(os.environ, AIR2LEAN_JOBS='8'), mock.patch.object(fm, 'run', return_value=0) as run:
+            fm.main(str(ROOT / 'tests/roadmap/alloc-arena/mutants.py'), {'a': {'group': 'g', 'edits': [()], 'fails': 'A'}}, [])
+        self.assertEqual(run.call_args.args[2:], (['a'], 1))
+
     def test_an_unknown_name_or_group_runs_nothing(self):
         for option, what in (('--only', 'mutants'), ('--group', 'groups')):
             status, output, kills = self.run_table(option, 'absent', '--only', 'rejected')
