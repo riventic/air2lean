@@ -3069,6 +3069,16 @@
    "deletion_plan": ""
   },
   {
+   "id": "noted-local-of-case",
+   "title": "A return stops at a `match`'s local that only a case of its plan has",
+   "status": "closed",
+   "requester": "P09 (the arena's retaining reset, claude/p09-retain-land)",
+   "progress": "DONE (claude/p09-retain-land). `notedLocal?` asks for the type of a noted local only where the local is in scope, and a return whose first attempt noted any local, also one of a case that the plan split off, gets its last attempt with the splits in the plan. Regressions: `if_ex_match` and the rejected statement after it in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean; `loop66_ct` of tests/roadmap/alloc-arena/ArenaSpec/Loop66.lean.",
+   "request": "A plan that splits the state's `if`, or a local, plans each case in the case's own context, and a `match` there may wait for a local of that case (`noteLocal`). At a return, `(← inferType x)` after `lctx.contains x &&` ran before the test (a nested action is lifted out of `&&`), so the walk of the arena's `loop66` ended with `unknown free variable`. Without that error the return would keep the attempt that defers the split (`deferMatch`) as its last one.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
    "id": "invgen-indexed-fill",
    "title": "invgen has no invariant for an array filled by index, nor for one array added into another",
    "status": "open",

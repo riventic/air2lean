@@ -5384,6 +5384,11 @@
         {"name": "items-program-skips-items", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
         {"name": "items-program-one-call", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
         {"name": "items-program-stops-early", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "sweep-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-exit-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-other-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-program-flag-kept", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-program-over-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "retry-count-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "retry-exit-count", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "retry-top-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
@@ -5768,6 +5773,26 @@
         },
         {
           "name": "absdiff-gt-as-lt",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "lerp-add-as-sub",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "toi32-unchecked",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "udotwrap-mul-as-add",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "pick-lanes-swapped",
           "path": "tests/roadmap/air-semantics/test_lean.py",
           "category": "other"
         },
@@ -6509,7 +6534,7 @@
         {
           "name": "slots-top-level-only",
           "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
+          "category": "failure-cleanup"
         },
         {
           "name": "arg-index-ignored",

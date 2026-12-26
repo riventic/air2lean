@@ -11447,7 +11447,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let notedLocal? (splits : Array Expr) : TacticM (Option Expr) := g.withContext do
     let lctx ← getLCtx
     splits.findM? fun x => do
-      return x.isFVar && lctx.contains x.fvarId! && !(← inferType x).isProp
+      -- (a case that a plan split off notes its own locals: no type of one that is not in scope)
+      unless x.isFVar && lctx.contains x.fvarId! do return false
+      return !(← inferType x).isProp
   -- a returned value `v` of a non-recursive inductive type with several constructors that is not
   -- a constructor and that the postcondition depends on: split by cases (a local, `valueCases`), or
   -- generalized with its equation `hr : v = r` first (a term), as a program's `match` on a term
@@ -11532,6 +11534,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     defer.set true
     let left ← try entail finally defer.set false
     if left.isEmpty then return []
+    -- (a `match` waits for a local, of this goal or of a case that the plan split off: then the last
+    -- attempt below, which splits in the plan)
+    let waits := (← (← caches).splits.get).any (·.isFVar)
     -- (a retry of a return, with views or in a case of joined paths, leaves the update: that is how the
     -- caller sees that the retry did not help; the return itself then has its last attempt)
     let foldsLeft (left : List MVarId) : TacticM Bool := return (← folds.get) == .seen &&
@@ -11674,7 +11679,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if left'.isEmpty then return []
     -- (the first attempt again, now by the cases of the local that its `match` waits for; what a
     -- constructor fold leaves, `FoldFacts`)
-    if noted?.isSome then
+    if waits || noted?.isSome then
       s.restore
       folds.set .close
       let left ← entail
