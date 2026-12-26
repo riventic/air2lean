@@ -96,15 +96,19 @@ def proto : Proto Tgt Gh where
   init tgt g := match tgt with
     | .writeSlot _ => ∃ r, g = .wk r false
     | .readLocal _ => False
-  fin g := ∃ r, g = .wk r true
+  fin g := (∃ rM, g = .post rM) ∨ ∃ r, g = .wk r true
   strict := true
 
-/-- `main`'s post: the result, and the worker's handle consumed by the detach. -/
-def QM (v : BitVec 32) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  v = 7 ∧ allConsumed m ∧ m.threads[1]? = some Rd
+/-- No handle is left: each thread is joined or detached. -/
+def NoHandle (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true
+
+/-- `main`'s post: the result, and the worker's handle consumed by the detach; the worker may run
+on. -/
+def QM (v : BitVec 32) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
+  v = 7 ∧ proto.MainEnd G m ∧ NoHandle m ∧ m.threads[1]? = some Rd
 
 /-- Every thread record is consumed: `main`'s own, and the detached worker's. -/
-theorem allConsumed_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : allConsumed m := by
+theorem noHandle_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : NoHandle m := by
   intro r hr
   obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem hr
   have hget := Array.getElem?_eq_getElem hi
@@ -253,42 +257,64 @@ theorem main_spec (σ : Placement) (v : BitVec 32) (n : Nat) :
   refine WP.pure' ?_
   dsimp only
   have hlt : 1 < m'.threads.size := by simp [hth, hs₁]
-  refine WP.pure' ⟨rfl, ?_, ?_⟩
-  · have hs : Shape (upd (upd G₁ 1 (.wk rK false)) 0 (.post rM))
-        (m'.threads.set! 1 { R 0 false with joined := true, released := true }) := by
-      rw [Array.set!_eq_setIfInBounds]
-      refine ⟨?_, .inr ⟨rM, upd_self _ _ _, by simp [hth, hs₁], ?_, ⟨rK, false, ?_⟩, fun u hu => ?_⟩⟩
-      · rw [Array.getElem?_setIfInBounds_ne (by decide), hth, Array.getElem?_push,
-          ite_eq_right (by omega)]
-        exact h0₁
-      · simp [Array.getElem?_setIfInBounds_self_of_lt hlt]
-      · rw [upd_ne _ _ (by decide), upd_self]
-      · rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
-        exact hn₁ u (by unfold ThreadId at *; omega)
-    exact allConsumed_of hs
+  have hs : Shape (upd (upd G₁ 1 (.wk rK false)) 0 (.post rM))
+      (m'.threads.set! 1 { R 0 false with joined := true, released := true }) := by
+    rw [Array.set!_eq_setIfInBounds]
+    refine ⟨?_, .inr ⟨rM, upd_self _ _ _, by simp [hth, hs₁], ?_, ⟨rK, false, ?_⟩, fun u hu => ?_⟩⟩
+    · rw [Array.getElem?_setIfInBounds_ne (by decide), hth, Array.getElem?_push,
+        ite_eq_right (by omega)]
+      exact h0₁
+    · simp [Array.getElem?_setIfInBounds_self_of_lt hlt]
+    · rw [upd_ne _ _ (by decide), upd_self]
+    · rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
+      exact hn₁ u (by unfold ThreadId at *; omega)
+  -- The worker runs on with `slot`: `main` ends with the invariant.
+  refine WP.pure' ⟨rfl, .inr ⟨⟨.post rM, ⟨?_, fun u r d hu => ?_, hs⟩, .inl ⟨rM, rfl⟩⟩,
+    fun _ => .inl (noHandle_of hs)⟩, noHandle_of hs, ?_⟩
+  · obtain ⟨rO₁, ho₁⟩ := hi₁.own
+    have hf' := FOwned.fork (r₁ := rM) (r₂ := rK) (ho₁.current 0)
+      (by show 0 < m₁.threads.size; rw [hs₁]; decide) (by simp only [hg₁]; rfl) hd hf
+    refine ⟨rO₁, ?_⟩
+    rw [show (fun u => (upd (upd G₁ 1 (.wk rK false)) 0 (.post rM) u).res) =
+      upd (upd (fun u => (G₁ u).res) 0 rM) 1 rK from funext fun u => by
+        by_cases hu0 : u = 0
+        · subst hu0; simp [upd, Gh.res]
+        · by_cases hu1 : u = 1
+          · subst hu1; simp [upd, Gh.res]
+          · simp [upd, hu0, hu1]]
+    exact FOwned.setThread hf' _ _ (by simp [Mem.tlsOf, hth, hs₁, Array.getElem_push])
+  · by_cases hu0 : u = 0
+    · subst hu0; rw [upd_self] at hu; cases hu
+    rw [upd_ne _ _ hu0] at hu
+    by_cases hu1 : u = 1
+    · subst hu1; rw [upd_self] at hu; cases hu; exact hK
+    · rw [upd_ne _ _ hu1] at hu; exact hi₁.kid u r d hu
   · simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt hlt]
 
 /-! ## Over all schedules -/
 
+theorem detachGlobal_run (env : Env) (henv : env.spawn = .available) {σ : Placement} {v : BitVec 32}
+    {fuel : Nat} {o : Nat → Nat} {r : Except Error (BitVec 32 × Mem)}
+    (h : (Sched.run env dispatch fuel o (detachGlobal v) (mem0 σ)).run = some r) : proto.Good QM r :=
+  run_spec_end env (Proto.of_available henv) dispatch (fun _ => .none)
+    (fun tgt g hg u G m n hu hgu hi => dispatch_spec tgt g hg u G m n hu hgu hi)
+    (fun _ _ _ _ _ h => h.2.1) (mem0_size σ) (fun n => main_spec σ v n) h
+
 /-- **No error.** Under every placement, schedule and fuel, in an environment where a spawn
 succeeds, no run of `detachGlobal v` gives an error: the worker's store into `slot` does not race,
-and `main` may end without joining the detached worker. -/
+also after `main`'s end, and `main` may end without joining the detached worker. -/
 theorem detachGlobal_safe (env : Env) (henv : env.spawn = .available) (σ : Placement) (v : BitVec 32)
     (fuel : Nat) (o : Nat → Nat) (e : Error) :
     e ≠ .stackOverflow → (Sched.run env dispatch fuel o (detachGlobal v) (mem0 σ)).run ≠ some (.error e) :=
-  run_safe (P := proto) env (Proto.of_available henv) dispatch (fun _ => .none) rfl
-    (fun tgt g hg u G m n hu hgu hi => dispatch_spec tgt g hg u G m n hu hgu hi)
-    (fun _ _ _ _ h => h.2.1) (mem0_size σ) (fun n => main_spec σ v n)
+  fun he h => (detachGlobal_run env henv h).2 rfl e he rfl
 
 /-- A run of `detachGlobal v` that ends returns `7`, and the worker's handle was consumed by the
 detach (`released`: no join edge). -/
 theorem detachGlobal_result (env : Env) (henv : env.spawn = .available) {σ : Placement} {v r : BitVec 32}
     {fuel : Nat} {o : Nat → Nat} {m : Mem}
     (h : (Sched.run env dispatch fuel o (detachGlobal v) (mem0 σ)).run = some (.ok (r, m))) :
-    r = 7 ∧ allConsumed m ∧ m.threads[1]? = some Rd := by
-  obtain ⟨G, d, hv, hj, h1⟩ := run_sound (P := proto) env (Proto.of_available henv) dispatch
-    (fun _ => .none) (fun tgt g hg u G m n hu hgu hi => dispatch_spec tgt g hg u G m n hu hgu hi)
-    (fun _ _ _ _ _ h => h.2.1) (mem0_size σ) (fun n => main_spec σ v n) h
-  exact ⟨hv, hj, h1⟩
+    r = 7 ∧ NoHandle m ∧ m.threads[1]? = some Rd :=
+  let ⟨_, _, hv, _, hj, h1⟩ := (detachGlobal_run env henv h).1 r m rfl
+  ⟨hv, hj, h1⟩
 
 end Detached.Global

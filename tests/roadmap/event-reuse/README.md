@@ -6,7 +6,7 @@ A client may `reset` an event or a wait group after a wait and use it again. The
 
 | Version | Code | Result here |
 |---|---|---|
-| 0.17.1 | `Io.Event` over any `Io` | meets the contracts; the clients `twice` and `twiceTimed` are proved |
+| 0.17.1 | `Io.Event` over any `Io` | meets the contracts; the clients `twice`, `twiceTimed` and `twicePaused` are proved |
 | 0.16.0 | `Io.Event` over any `Io` | the same Lean files hold over its translation; `Timed016.lean` for its `waitTimeout` |
 | 0.15.2, 0.14.1 | `Thread.ResetEvent`, `Thread.WaitGroup` | meet the contracts; the client `twice` is proved |
 
@@ -36,8 +36,10 @@ waits again. The first task can still be inside `set` when the second round star
 is not set.
 
 - `Timed.lean` (0.17.1), `Timed016.lean` (0.16.0): std's `Io.Event` meets the contract over every
-  `Io` whose futex slots meet `IoFutexImpl` with `TimedWord`. For 0.17.1 also every clock slot, with
-  the clocks and ranges `V` that it answers and a state `R`. 0.17.1 loops to a deadline; 0.16.0 makes one futex wait and reads no clock.
+  `Io` whose futex slots meet `IoFutexImpl` with `TimedWord`. The timeouts that the slot covers and the
+  state that it needs, such as a clock's, are parameters (`Timing`). For 0.17.1 also every clock slot,
+  with the clocks and ranges `V` that it answers and a state `R`. 0.17.1 loops to a deadline; 0.16.0
+  makes one futex wait and reads no clock itself.
 - `TimedClient.lean`: `twiceTimed` gives 36 under every schedule (`twiceTimed_spec`), and no schedule
   gives an error other than a stack overflow (`twiceTimed_safe`), for every timeout without overflow.
 - `TimedRuns.lean`, `TimedRuns016.lean`: the start memory has all that these results ask for
@@ -52,6 +54,29 @@ is not set.
 0.17.1's wait passes the futex its timeout and not the deadline, so a duration starts again after an
 early return ([draft](../../../docs/upstream/event-wait-timeout-restart.md)). The contract does not say
 when a timeout comes.
+
+## A solver that works in the pauses (C04)
+
+`twicePaused` is `twice` with a budgeted solver first in each round (`solvePausedWithin`): each step
+follows a read of the clock below the deadline, and after a step without an answer the solver waits on
+the round's event until the deadline. The clock and the solver are contracts over abstract states
+(`Budget.Model`, `Proofs/Shared/Budget.lean`).
+
+- `Paused.lean`: `solvePaused_wp` holds in every client's protocol, for every `Io` whose futex slots meet
+  `IoFutexImpl` with `TimedWord`, every clock and every solver. `solved`, `expired` and `capped` have the
+  meaning of `Budget.Post`, and `error.Canceled` comes from the wait after a step. Whether the event or
+  the deadline ended a wait, the thread has the clock and the solver again. This is partial correctness:
+  a wait without a wake returns when the clock lets it, which no contract promises.
+- `PausedClient.lean`: `twicePaused` gives 36 under every schedule (`twicePaused_spec`), and no schedule
+  gives an error other than a stack overflow (`twicePaused_safe`).
+- `PausedRuns.lean`: a solver and a clock that meet the contracts (`paused_safe`). Kernel-computed runs:
+  the answer comes after a pause; the deadline comes during a pause; the event is set while the solver
+  runs, and it still returns `expired` (`late_set_run`); the cap runs out. One schedule serves both
+  versions.
+- `PausedNeg.lean`: two claims have no proof: the cap never runs out; the solver's return means that the
+  event is set.
+- `mutations.py`: a step more than the cap, an expired budget reported as an answer, and a client that
+  takes the solver's return for the event.
 
 ## The wait group
 

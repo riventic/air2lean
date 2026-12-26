@@ -629,7 +629,8 @@ theorem doubleAwait_illegal :
       outcome (Sched.run ⟨.any, .available⟩ hDispatch 20 (fun _ => 1) doubleAwait {}).run = some (.error .illegal) := by
   decide +kernel
 
-/-- The model rule behind both: a join throws for a thread that the spawn did not happen before. -/
+/-- The model rule for a consumer that the spawn did not happen before: its join call is `.illegal`.
+(`foreignAwait_ok` has the edge; the two of `doubleAwait` have it too, and consume the task twice.) -/
 theorem join_foreign_illegal (m : Mem) (tid : ThreadId) (rec : ThreadRec)
     (hr : m.threads[tid]? = some rec) (hs : rec.spawner ≠ m.current) {b : VClock}
     (hb : m.born[tid]? = some b) (hle : VClock.le b (m.clocks[m.current]!) = false) :

@@ -108,7 +108,10 @@ for air in "$here"/air-threaded/*; do
   "$translator" "$air" -o "$work/Threaded.lean" --namespace Threaded --prefix threaded. \
     --profile abi64-le-v1 --io-model translated
   "${lean_cmd[@]}" "$work/Threaded.lean"
-  if "$translator" "$air" -o "$work/Std.lean" --namespace Threaded --profile abi64-le-v1 \
+  # Only the program's own functions: std's read the fields of `std.Io`, which that model rejects first.
+  mkdir -p "$work/own-$(basename "$air")"
+  cp "$air"/threaded.* "$work/own-$(basename "$air")"
+  if "$translator" "$work/own-$(basename "$air")" -o "$work/Std.lean" --namespace Threaded --profile abi64-le-v1 \
       > "$work/std.log" 2>&1; then
     echo "global-init: accepted a constant std.Io without its translation ($air)" >&2; exit 1
   fi

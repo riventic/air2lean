@@ -91,11 +91,7 @@ Mutation check (`scripts/mutate.sh`, 5 CI jobs, one per line of `scripts/mutatio
 
 Current open work is the incomplete part of the [requirement register](ROADMAP.md#requirement-register), summarized by area in the generated [support matrix](docs/support-matrix.md#requirement-register); the acceptance for each ID is in [remaining acceptance](remaining-acceptance.md). This section lists no finished work; `scripts/support-matrix.py check` rejects a `complete` ID or a finished item in this section.
 
-The former T-series follow-ups now map to register IDs:
-
-| Former item | Register | Remaining scope |
-|---|---|---|
-| T7 (theorem inventory) | C14 | C14: `snapshotPair_spec`/`snapshotPair_safe` (`Proofs/Sync/RwLockFixture.lean`, over `RwLockImpl`) hold for the one fixed client only; reusable RwLock contracts remain. Each listed theorem's scope class, domain and current guarded check result per Zig version/target translation are in [docs/theorem-inventory.md](docs/theorem-inventory.md) (`scripts/theorem-inventory.py check`). |
+The former T7 follow-up is the theorem inventory: the scope class, domain and guarded check result of each listed theorem per Zig version and target are in [docs/theorem-inventory.md](docs/theorem-inventory.md) (`scripts/theorem-inventory.py check`).
 
 The former T6 follow-up (a release record with its gates and the review ledger for one exact source/profile state) is published as [assurance/releases/25f89bbb405821b286e04ee7676bc24aa4c7e5ae.json](assurance/releases/25f89bbb405821b286e04ee7676bc24aa4c7e5ae.json). Earlier T7 clauses whose proofs exist (`vectors.checkedAdd`, [docs/vector-proofs.md](docs/vector-proofs.md); `sync.semaphoreCounter`; `sync.rwLockRead`; 0.15.2 `Thread.Mutex` on macOS) are historical; their current check results are in docs/theorem-inventory.md.
 

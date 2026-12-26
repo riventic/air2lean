@@ -24,12 +24,15 @@ waiter needs it. So the caller looks at its predicate after each outcome.
 
 - `Spec.lean`: std's `Io.Condition` meets the contract over every `Io` whose three futex slots meet
   `IoFutexImpl` and whose clock slot answers the clocks that `V` covers, each with values of its range
-  (`ioCond`). The slot `futexWait` also needs `CancelWord` (no timeout) and `TimedWord` (any timeout).
+  (`ioCond`). The slot `futexWait` also needs `CancelWord` (no timeout) and `TimedWord` (any
+  timeout whose time left until its deadline does not overflow, with the clock's state).
   `TOk V to` says that `V` covers the clock of `to` and that std's `i96` arithmetic with `to` does not
   overflow, and `TExpired V to` what `error.Timeout` says.
 - `Client.lean`: `handoff` gives 7 under every schedule (`handoff_spec`), and no schedule gives an
   error (`handoff_safe`), for every such `Io`, every `V`, every clock state and every timeout with
-  `TOk`. The proof uses the contracts only.
+  `TOk`. The proof is that of `CancelHandoffCode` (`Proofs/Shared/Handoff/CancelCode.lean`), which uses the
+  contracts only. [`io-threaded`](../io-threaded/README.md) has the instance on std's own `Io.Threaded`
+  (`threadedHandoffTimed`).
 - `Runs.lean`: kernel-computed runs for each outcome, and an `Io` that meets every hypothesis of the
   client. Its clock counts in the program's memory, so the clock's state is not empty (`tick_env`,
   `tick_clock`, `tick_safe`).

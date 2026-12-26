@@ -9,15 +9,15 @@ schedules, what the model makes of the misuses and of the detached thread's conc
 
 1. `joinAfterDetach`: the join of a consumed handle is `.illegal`.
 2. `stackCaller` runs `detachStack` (a detached reader of a stack local) and stops twice. When the
-   reader runs after `detachStack`'s frame exit, it reads a dead block: `.illegal`. When `main`
-   ends first, the run (the process) ends before the reader reads.
+   reader runs after `detachStack`'s frame exit, it reads a dead block: `.illegal`, also after
+   `main`'s end. When the process exits first, the run gives `main`'s value.
 3. `globalReader` runs `detachGlobal` (a detached writer of `slot`), stops and reads `slot`. When
    the writer runs at the stop, the read races with its write (a detach gives no happens-before
    edge): `.illegal` (`docs/architecture-audit/2026-12-08-detached-solo-race.md`). When `main`
-   reads first and ends, the run ends: `0`.
+   reads first and the process exits: `0`.
 
-The translated `main` has no stop between the spawn and its end, so a detached thread runs only
-at a stop of a caller, here a `yield`. No `native_decide` is used. `check.sh` also runs these
+The translated `main` has no stop between the spawn and its end, so a detached thread runs at a stop
+of a caller, here a `yield`, or after `main`'s end. No `native_decide` is used. `check.sh` also runs these
 against the designated mutants of `mutations.py`.
 -/
 
@@ -61,7 +61,7 @@ def globalReader : ConcM Tgt (BitVec 32) := do
   yield
   ConcM.liftMem (load (BitVec 32) 4 ⟨some 1, 0⟩)
 
-/-- `detachGlobal` returns `7` whether or not the worker runs (it runs only after `main`'s end). -/
+/-- `detachGlobal` returns `7` whether or not the worker runs after `main`'s end. -/
 theorem detachGlobal_ok : run [] (detachGlobal 5) = .ok 7 ∧ run [1, 1, 1, 1] (detachGlobal 5) = .ok 7 := by
   decide +kernel
 
@@ -72,13 +72,16 @@ theorem join_after_detach_illegal :
 /-- The reader runs after the frame exit: a use after free. -/
 theorem stack_read_after_exit : run [0, 1] stackCaller = .illegal := by decide +kernel
 
-/-- `main` ends before the reader runs: the run (the process) ends. -/
+/-- `main` ends and the process exits before the reader runs. -/
 theorem stack_main_ends_first : run [] stackCaller = .ok 7 := by decide +kernel
+
+/-- `main` ends first and the reader runs before the process exits: a use after free. -/
+theorem stack_read_after_main : run [0, 0, 0, 1] stackCaller = .illegal := by decide +kernel
 
 /-- The writer runs at `main`'s stop: `main`'s read of `slot` races with its write. -/
 theorem global_read_races : run [0, 1] globalReader = .illegal := by decide +kernel
 
-/-- `main` reads `slot` before the writer runs and ends the run. -/
+/-- `main` reads `slot` before the writer runs, and the process exits. -/
 theorem global_main_first : run [] globalReader = .ok 0 := by decide +kernel
 
 end Detached.Witness

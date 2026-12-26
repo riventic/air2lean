@@ -1208,7 +1208,7 @@ theorem Fits.wRequest (hK : L.Fits (FPrim.ofWords L pl out calm role Ws Lv Inv M
   have hst : L.Step t m { m.leaveSc b with os := o, cancels := cs } :=
     LockWord.Step.same rfl rfl rfl rfl rfl rfl rfl (hx := Mem.Aux.osState (m := m.leaveSc b) hclock)
   have hwo := hL.w.osState b o
-  have hL' := hL.lstay hst ⟨hwo.csize, hwo.live, hwo.blk, hwo.word, hwo.one,
+  have hL' := hL.lstay hst ⟨hwo.csize, hwo.live, hwo.blk, hwo.word, hwo.noCode, hwo.one,
     ⟨hwo.loc.only, hwo.loc.ok, hwo.loc.plain⟩, hwo.wfp, hwo.rel, hwo.fq, hwo.wit, hwo.owner⟩
   have hset : upd G t (L.setPart (G t) (L.part (G t))) = G := by rw [L.setPart_self, upd_same]
   have hcl : W.cellsR { m.leaveSc b with os := o, cancels := cs } = W.cellsR m :=

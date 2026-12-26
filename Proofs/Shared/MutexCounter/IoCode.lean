@@ -203,7 +203,7 @@ theorem kid_wp (hT : cn = true → K.M.Turns 2 2) (rp : Res) (hp : plain rp)
     (a := (K.lo b io cn).left 0) (b := (K.lo b io cn).left 2)
     (s := fun r ids => gOut ids r 0) (e := fun r ids => gOut ids r 2)
     (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩) (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩)
-    (fun _ _ r ids h => inv_setTls (ids := #[]) (rp := r) h ids)
+    (fun _ _ r ids h => inv_setTls (rp := r) h ids)
     (fun G m d r ids hr h hc ht => K.work_wp b io ids hT r hr 1 G m d ⟨h, ht⟩ hc)
     (fun G _ _ _ h => by
       obtain ⟨_, -, hU⟩ := id h

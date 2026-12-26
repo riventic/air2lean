@@ -72,7 +72,7 @@ def moved : InstId → Bool := (· == 3)
 
 theorem sinkAt_moves (t : TyId) : Sink.sinkFunc moved (sinkBeforeAt t) = sinkAfterAt t := by
   simp [Sink.sinkFunc, Walk.func, Walk.body, Walk.inst, Func.withBody, Sink.sinkHead,
-    Sink.passable, Sink.passOp, Sink.makesPtr, quiet, formation, checkBody, panicHead, freeBody,
+    Sink.passable, Sink.passOp, makesPtr, quiet, formation, checkBody, panicHead, freeBody,
     freeInst, freeOp, opVals, freeVal, sinkBeforeAt, sinkAfterAt, formed, check, fn, moved]
 
 /-- What holds for the move is `≼`, whatever the pointer's type is: the function before is stuck,
@@ -159,8 +159,8 @@ def castAfter : Func :=
 
 theorem cast_moves : Sink.sinkFunc moved castBefore = castAfter := by
   simp [Sink.sinkFunc, Walk.func, Walk.body, Walk.inst, Func.withBody, Sink.sinkHead,
-    Sink.passable, Sink.passOp, Sink.makesPtr, ptrCast, Func.ptrTy, Func.plainPtr, Func.nullPtr,
-    plainPtrOf, quiet, formation, checkBody, panicHead, freeBody, freeInst, freeOp, opVals, freeVal,
+    Sink.passable, Sink.passOp, makesPtr, ptrCast, Func.ptrTy, Func.plainPtr, Func.nullPtr,
+    plainPtrOf, Layout.isLanePtr, quiet, formation, checkBody, panicHead, freeBody, freeInst, freeOp, opVals, freeVal,
     castBefore, castAfter, check, fn, moved, types, layouts, ptrLayout]
 
 /-- The move of a cast is `≼` too. -/

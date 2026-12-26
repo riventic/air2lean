@@ -2,6 +2,7 @@ import ZigLean.Sep.Std.ThreadEvent
 import ZigLean.Sep.Std.ThreadDeadlinePart
 import ZigLean.Sep.Sync.EventTimed
 import ZigLean.Sep.Sync.IoFutexTimed
+import ZigLean.Sep.Sync.StructRest
 
 /-!
 # `Thread.ResetEvent.timedWait` (`EventTimedImpl`), once for every program
@@ -17,9 +18,9 @@ with the plain mode.
 
 **What `error.Timeout` says here**: nothing about the clock (the OS may end a timed wait at any time,
 premise OSF-01) and nothing about the event (a set may come after the last read), so `Expired` is `True`.
-The waiter is out of the event's code. **The contract is conditional** on
-`Os.ElapsedFits V k`, which no premise gives: without it `Timer.read` can panic
-(`ZigLean/Sep/Std/ThreadTimer.lean`).
+The waiter is out of the event's code. The contract is for a range `V` of the
+clock with `Os.ElapsedFits V k`, without which `Timer.read` can panic; premise OSK-03 gives the range
+`Os.FitsU64` (`ZigLean/Sep/Std/ThreadTimer.lean`).
 -/
 
 namespace Zig
@@ -338,8 +339,8 @@ theorem twait_wp (hE : L.Fits (E.prim L) P U ok) (hcost : P.cost = none) (hv : e
 end
 
 /-- **`Thread.ResetEvent` is an event with a wait that can time out** (`EventTimedImpl`), over the
-program's `EventImpl` `base`, for a clock that OSK-01 allows (`ClockLt`) and under the hypothesis
-`ElapsedFits` on the clock of the code's timer (module doc). -/
+program's `EventImpl` `base`, for a clock that OSK-01 allows (`ClockLt`) and a
+range `V` of the code's timer clock with `ElapsedFits` (module doc). -/
 def implOf (base : EventImpl Tgt) (hv : env.ClockLt) (hV : ElapsedFits V X.TM.clock) :
     EventTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) (fun _ => True) where
   toEventImpl := base
@@ -355,5 +356,12 @@ def implOf (base : EventImpl Tgt) (hv : env.ClockLt) (hV : ElapsedFits V X.TM.cl
     exact ⟨h1, h2, h3.imp id fun h => .inr ⟨h, trivial⟩, rR', hK', hd', hi'⟩
 
 end ThreadEventTimedCode
+
+/-- **The clock's state at the program's start** (what the waiter of `implOf` holds): the memory has it,
+for a clock `k` whose readings from here on are in the range `V k`. -/
+theorem Mem.Has.clockIn {m : Mem} (hns : m.NoStack) {env : Os.Env} {V : Clock → Int → Prop} {k : Clock}
+    (hV : ∀ i, m.os.clockReads ≤ i → V k (env.clock k i)) : m.Has (clockIn env V k) :=
+  ((Mem.Has.emp hns).sep_env .clock fun _ h _ => by rw [h.2.2]; rfl).mono fun _ h =>
+    ⟨_, sep_lift.mpr ⟨hV, sep_emp.mp h⟩⟩
 
 end Zig

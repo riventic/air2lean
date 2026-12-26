@@ -152,7 +152,7 @@ def S (b : BlockId) : ViewWords Unit Ph where
     rw [hr]
     cases hj : r.joined with
     | false => simp [hj]
-    | true => simp [hj, (hc hj).1]⟩
+    | true => simp [hj, hc hj]⟩
   Q := Q I φ
   Y := bext b 8 .stack
 
@@ -420,7 +420,7 @@ theorem R_fin (h : (S I φ b).R Y z T) (hq : Y 1 = .go ∨ ∃ c, Y 1 = .sent c)
     rw [upd_self, upd_ne _ _ (by decide : (0 : ThreadId) ≠ 1)]; exact h.2.2.fin hq⟩
   unfold Tab
   rw [fj_upd]
-  exact h.1.fin (gv := []) (hg := nofun) (hy := by rcases hq with e | ⟨_, e⟩ <;> simp only [e] <;> rfl)
+  exact h.1.fin (gv := []) (hg := nofun) (hR := .inr rfl) (hy := by rcases hq with e | ⟨_, e⟩ <;> simp only [e] <;> rfl)
 
 /-- The spawn. -/
 theorem R_spawn (h : (S I φ b).R Y z T) (h0 : Y 0 = .pre) :
@@ -429,7 +429,7 @@ theorem R_spawn (h : (S I φ b).R Y z T) (h0 : Y 0 = .pre) :
   obtain ⟨hr, ⟨hs, -⟩ | ⟨-, e, -⟩, hv⟩ := h
   · refine ⟨hs, ?_, .inr ⟨by simp [hs], by rw [upd_self]; nofun, ?_⟩, ?_⟩
     · have := hr.spawn (t := 0) (K := emp) (ks := []) (R := emp) (a := {}) (gv := [])
-        (by simp only [h0]; rfl) rfl
+        (by simp only [h0]; rfl)
       unfold Tab; rw [fj_upd, fj_upd]; rw [hs] at this ⊢; exact this
     · rw [upd_self, Array.getElem?_push, hs]; rfl
     · have h1 := hv.pre h0; rw [h0, h1] at hv
@@ -498,7 +498,11 @@ theorem R_end {o : Option Ptr} (h : (S I φ b).R Y z T) (h0 : Y 0 = .done a o) :
 
 theorem R_allConsumed {o : Option Ptr} {m : Mem} (h : (S I φ b).R Y z m.threads)
     (h0 : Y 0 = .done a o) : allConsumed m :=
-  h.1.allConsumed (K := emp) (gv := []) (by simp only [h0]; rfl) nofun
+  allConsumed_of_recs fun u hu => by
+    by_cases hu0 : u = 0
+    · subst hu0; exact ⟨_, h.1.root, rfl⟩
+    · obtain ⟨r, hr, hj, hl, -⟩ := (R_end h h0).2 u hu hu0
+      exact ⟨r, hr, by rw [hj, hl]; rfl⟩
 
 end
 

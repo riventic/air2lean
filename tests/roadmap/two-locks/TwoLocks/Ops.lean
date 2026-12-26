@@ -306,8 +306,8 @@ theorem consumed_free {q : Ptr} {x : Unit} (h : ((free q).run m).run = some (.ok
   refine allConsumed_of_threads (fun r hr => ?_) (free_runFacts h).1
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hr
   rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-  · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0]
-  · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1]
+  · rw [Array.getElem?_eq_getElem hi] at h0; rw [Option.some.inj h0] <;> rfl
+  · rw [Array.getElem?_eq_getElem hi] at h1; rw [Option.some.inj h1] <;> rfl
 
 end TwoLocksClient
 end Zig

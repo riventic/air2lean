@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 302 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 359 rows, 101 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -62,19 +62,69 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
-| [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
+| [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean`, `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean` | Move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. Then state the event clients' part once in `Proofs/Shared`, make `EventRounds` and `EventOnce` instances of it and delete the copies in `EventOnce`; `OnceCode.run_spec` and `run_safe` stay as they are. The threads' shape is the row `client-thread-shape`, which comes first. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
 | [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
-| [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
-| [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
 | [join-right-lock-families](#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | lane c07-step2 (C07, 2026-12-25) | `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean` | The three proofs state a protocol of their own for a program without a shared word. Prove them by `ForkJoin.Rights`, as `tests/roadmap/detached-threads/Detached/Rights.lean` does, once its results also tell the detached thread's record (`detachGlobal_result`), and delete the protocols. |
 | [hint-folded-statement](#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | P09 (claude/p09-host-loops, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`. |
-| [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated | A02 (software SHA-2, claude/a02-sha2-hash) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`. |
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it | errno lane (2026-12-26, branch claude/errno-rules) | - | - |
 | [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
+| [invgen-switch-loop](#row-invgen-switch-loop) | No generator family covers a loop of a labelled switch | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/dispatch-templates/TokenizerProof.lean`, `tests/roadmap/dispatch/CountdownProof.lean` | Delete the hand-written `inv` of both files once the family generates them. |
+| [invgen-fold-by-crc](#row-invgen-fold-by-crc) | No generator family has the value of a fold by a specification function over the bytes passed | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `hardInv` and `softInv` once the family generates them. |
+| [invgen-fold-by-call](#row-invgen-fold-by-call) | No generator family has a value that a call folds block by block | P09, claude/p09-indexed-fill (2026-12-26) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the two `loop83.inv` once the family generates them. |
+| [invgen-store-from-end](#row-invgen-store-from-end) | No generator family has an array written from its end, nor a stored value in a local that the loop changes | P09, claude/p09-indexed-fill (2026-12-26) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete `loop72.inv` and `loop75.inv` once the family generates them. |
+| [invgen-heap-order](#row-invgen-heap-order) | No generator family states the order of a binary heap | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/wasm-correspondence/WasmCorrespondence/Queue.lean` | Delete the hand-written invariants of the four loops once the family generates them. |
+| [invgen-protocol-loop](#row-invgen-protocol-loop) | No generator family covers a loop over the shared state of a protocol | P09, claude/p09-switch-loops (2026-12-26) | `Proofs/Sync/Gate/IoCode.lean`, `Proofs/Threads/CounterCode.lean` | Delete the hand-written invariants once the family generates them. |
+| [invgen-credit-call-loop](#row-invgen-credit-call-loop) | No generator family covers a loop that calls through an abstract interface with credits and room | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/queue-adt/QueueAdt/Bounds.lean` | Delete `allInv` once the family generates it. |
+| [invgen-device-trace](#row-invgen-device-trace) | No generator family covers a loop that polls a volatile register | P09, claude/p09-switch-loops (2026-12-26) | `tests/roadmap/volatile-effects/DeviceEffects/Proofs.lean` | Delete the hand-written invariant once the family generates it. |
+| [invgen-sweep-slice-items](#row-invgen-sweep-slice-items) | The sweep over a slice refuses two shapes that a client may need | P09, claude/p09-switch-loops (2026-12-26) | - | None: nothing works around it. |
+| [invgen-plain-caller](#row-invgen-plain-caller) | A loop invariant that holds `unmetered` has no plan in a state that holds `plain` | P09, claude/p09-indexed-fill (2026-12-26) | - | None: nothing works around it. |
+| [fsym-pointer-equation](#row-fsym-pointer-equation) | The arithmetic solver does not rewrite with an equation of two pointers | P09, claude/p09-indexed-fill (2026-12-26) | - | None: nothing works around it. |
+| [v01-memory-dictionaries](#row-v01-memory-dictionaries) | The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
+| [v01-lane-pointers](#row-v01-lane-pointers) | The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
+| [t03-nullable-slice-order](#row-t03-nullable-slice-order) | The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets | V01, claude/v01-memdict (2026-12-26) | - | None: nothing works around it. |
+| [air-certificate-registries](#row-air-certificate-registries) | A translation with a model registry gets no certificate | V02, claude/v02-census (2026-12-26) | - | None: nothing works around it. |
+| [sem-os-rows](#row-sem-os-rows) | The interpreter has no arm for the OS rows | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
+| [sem-io-future](#row-sem-io-future) | The interpreter has no arm for `Io.async` and `Io.Future` | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
+| [sem-external-ops](#row-sem-external-ops) | The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
+| [whole-program-groups](#row-whole-program-groups) | Whole-program equality is not proved for a program with an `Io.Group` | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
+| [sem-io-in-memory](#row-sem-io-in-memory) | `std.Io` and `Io.Group` values have no bytes in the interpreter | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
+| [sem-modules-default-build](#row-sem-modules-default-build) | `lake build Air2Lean` does not build every `Air2Lean.Sem*` module | V01, claude/v01-sync (2026-12-26) | - | None: nothing works around it. |
+| [futex-word-turns](#row-futex-word-turns) | A futex wait at a word next to a lock has no turn budget | C13, claude/c13-event-budget (2026-12-26) | - | None: nothing works around it. |
+| [event-turns](#row-event-turns) | `EventImpl` has no turn budget | C13, claude/c13-event-budget (2026-12-26) | - | None: nothing works around it. |
+| [threaded-futex-turns](#row-threaded-futex-turns) | `Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns` | C13, claude/c13-event-budget (2026-12-26) | - | None: nothing works around it. |
+| [asm-stage2-block-registers](#row-asm-stage2-block-registers) | The self-hosted backend's register choice is judged per instruction, not per block | A02, claude/a02-x64-crypto (2026-12-26) | - | None: nothing works around it. |
+| [premise-index-committed-fixtures](#row-premise-index-committed-fixtures) | The compiled premises of the committed fixtures are not compared with the index | E03, claude/e03-compiled-premises (2026-12-26) | - | None: nothing works around it. |
+| [canon-item-field-chain](#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it | V02, claude/v02-canon-rest (2026-12-26) | - | None: nothing works around it. |
+| [canon-whole-array-item](#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted | V02, claude/v02-canon-rest (2026-12-26) | - | None: nothing works around it. |
+| [atomic-word-from-fresh-bytes](#row-atomic-word-from-fresh-bytes) | An owned atomic word from the plain bytes of a new block | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/session.zig` | make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`. |
+| [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
+| [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
+| [timed-wait-deadline-copies](#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | review of PR #1547 (2026-12-26) | `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean`, `tests/roadmap/io-threaded/IoThreaded/CondTimed.lean`, `tests/roadmap/event-reuse/EventReuse/Timed.lean`, `tests/roadmap/cond-timeout/CondTimeout/Spec.lean` | State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements. |
+| [sem-constant-parts](#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
+| [sem-aggregate-bitcast](#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
+| [air-certificate-switches](#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
+| [aircert-copy-slice-length](#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
+| [aircert-payload-pointers](#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
+| [aircert-atomic-value-kinds](#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
+| [p09-budget-loops](#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them. |
+| [p09-aux-decl-bound](#row-p09-aux-decl-bound) | A walk under a deadline cannot replace a section variable while a loop's bound is open | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean` | State `solveUntil_total` and `solveWithin_total` with the section's variables, as the partial theorems. |
+| [fork-join-tls](#row-fork-join-tls) | `ForkJoin` has no program with `threadlocal` globals | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
+| [threaded-status-word](#row-threaded-status-word) | No rule for the cancelation status word of a thread that `Io.Threaded` started | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
+| [long-walk-cost](#row-long-walk-cost) | one walk of a long function costs about twice as much as the walks of its parts | fsym-step-budget (claude/fsym-step-budget, PR #1532) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies. |
+| [stuck-step-nested-joins](#row-stuck-step-nested-joins) | a step that the joined state does not decide is tried in the product of the cases of nested joins | claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena) | - | - |
+| [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-union-memory](#row-cert-union-memory) | No certificate for a tagged union in memory | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -328,9 +378,16 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule |
+| [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps |
+| [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated |
 | [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
+| [event-without-lock](#row-event-without-lock) | An event has no contract for a program without a lock (`FLock` needs a word in memory) |
+| [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
+| [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
+| [cached-set-lost-lemma](#row-cached-set-lost-lemma) | a simp set cached by a run names an auxiliary lemma that a restore dropped |
 
 ## Shared mechanisms
 
@@ -1578,7 +1635,7 @@ Request: **A fact that is an implication was not proved, and not used.** A loop 
 
 Status: **closed**. Requester: arena-retain (retaining reset over wpts headers).
 
-Historical note: DONE on codex/arena-engine (Auto.lean `instArgsMissing`, before the precondition's plan); regression `tests/roadmap/sep-auto/SepAuto/AtomicPlain.lean` (`ptr_beside_word` within 250k heartbeats; without the check it hits the limit in `wpts_loadPacked`)
+Historical note: DONE on codex/arena-engine (Auto.lean `instArgsMissing`, before the precondition's plan); regression `tests/roadmap/sep-auto/SepAuto/AtomicPlain.lean` (`ptr_beside_word`: the trace names `wpts_loadPacked` as dropped for its instance)
 
 Request: **A rule was planned before its instance arguments were synthesized**: the packed load rule (`wpts_loadPacked`, `[Packed T 64]`) on a pointer load (`T := Ptr`, no instance) planned its precondition through views (26k heartbeats per vtable load in the arena's `reset`) and failed only at `synthInstArgs`. Fixed: the instance arguments that the unified command determines are synthesized first; a missing instance rejects the rule.
 
@@ -2019,7 +2076,7 @@ Status: **open**. Requester: Task 04 premise attribution / coordinator.
 
 Note: Coordinator decision: https://github.com/riventic/air2lean/pull/418#issuecomment-6214104038. This records an assurance-tooling approximation, not a new proof judgment, tactic or per-client exception.
 
-Progress: PR #419 restores conservative source estimates without premise reductions. Declaration-level precision remains separate from this repair, tracked by draft PR #418 and its future fresh-main precision split.
+Progress: PR #419 restores conservative source estimates without premise reductions. Declaration-level precision remains separate from this repair, tracked by draft PR #418 and its future fresh-main precision split. At 9faa5034b8, 3639 of the 3890 theorems with ENV-03 had it only from the import fallback of ZigLean.Sep.Fsym.AutoAll, wasm theorems among them.
 
 Request: Please add an engine-ledger row (slug id, e.g. `premise-runtime-fallback`), open, citing the precision PR as the plan, and label the tutorial additions as conservative estimates, as you propose.
 
@@ -2065,7 +2122,7 @@ Status: **open**. Requester: Task06 / PR #397.
 
 Note: Historical foundation reports showed Zig.FEvent.MStep.nextMsg, Zig.FEvent.MStep.atomics, Zig.FCond.MStep.nextMsg and Zig.FCond.MStep.atomics reaching Zig.Conc.Word.Op, BlkStep or Conc.LocsKeep. Those reports retain their original bindings. Current source derives these helpers from actual runs and the native frame/map boundary. AMap/shapes alone cannot imply full outside-record preservation on malformed overlapping arrays; native Step.locs uses actual array equations instead. The kernel controls expand the two former obligations without importing the old record and reject changed, retired and reindexed overlapping records. Handoff invariant mathematics is factored once into native lemmas. Takeover6277249661 authorizes deleting the six unused preservation wrappers; no external retention reason was found. The residual old Word-contract roots must remain unfiltered and separately disclosed; no whole-module strict-zero claim hides them. Corrections6269584785 and6273571981 supersede after-foundation ordering6268589114: no transitional exception, native producer/consumer and shared Step/Fits retirement in this PR before READY. Source-only non-implication and ABA scenarios remain distinct from checked runtime counterexamples. Earlier decisions6264023136/6264821278 and source-only ghost-support proposal6265341146 remain recorded.
 
-Progress: PR397 implements permanent AMap/Word floor and Fresh transport, actual native primitive producers, WordRules callbacks and Event/Cond MStep consumers. The approved joint LockWord.Step.locs cut uses its actual unchanged/first-address replacement/first-address append equation, with native first-index/full-record and new-record lemmas; every direct producer and internal locIdx result migrates together. The native modules and actual Sync/Threadsync Handoff clients compile, and malformed overlapping/duplicate-record controls check. The source/artifact-bound a0fe64d8a audit established zero registered legacy or adapter dependencies for native producer/consumer and real Handoff client paths, retaining all roots including thirteen old exports. Takeover6277249661 removed six exports with no external callers: Protocol.U_frame/U_own/keepK_of and Word.keepK_fstep/keep_lockWordStep/keep_waiters. Fresh source/artifact-bound qualification at65138df91 retains all2364 declaration roots,1703 theorem records and89 fresh kernel replays; every native producer/consumer and real Handoff client remains legacy-free, and all retained theorem statements match the prior report. Exactly seven old roots remain visible: Word.BlkStep.eq_set, Word.Op.block/fpAt/lockLoc/rest/word and FLock.Inv.wordOp. The earlier thirteen-root count is historical. Generic actual read/fork validity-history lemmas and direct FStepIn.afterAlloc fields preserve their headers. Existing Event/Cond singleton contracts and remaining old Word contracts stay open debt; this is not whole-module strict-zero, completion or reclassification. The source-only epoch-ABA schedule fact that ruling6264821278 requires first is kernel-checked: `FCond.epoch_aba` (`ZigLean/Sep/Sync/CondEpoch.lean`) runs the model's actual epoch load, state RMW, weak CAS, epoch RMW and futex wake/wait ops of one round, not the mutex's unlock and lock between them (the waiter registers, the signaller posts and bumps the epoch, the waiter's futex wait returns and it consumes), proves the round's effect on (state, epoch) as `(1, 0), e -> (1, 0), e + 1`, iterates it `2^32 - 1` times, and a last signal leaves the state `(1, 1)` with the epoch back at the saved value, so the saved waiter's futex wait sleeps with its signal pending. The newest-choice op lemmas it uses (`Word.Ok.load_newest`, `rmw_newest`, `weakCas_newest`, `futexWait_newest`, `apart_run`, `Thread.futexWake_run_idle`) are general (`ZigLean/Sep/Sync/WordNewest.lean`). It is a fact about op runs, not a scheduler run, and does not refute the singleton theorem. Next: the general Cond admission/accounting contract with the `< 2^32` save-to-enqueue window, then the singleton instance. The semaphore is off the one-waiter workaround (PR #575, on #599's multi-waiter `CondImpl`): `SemImpl` has no `hone`; `FSem.Inv` tracks takers (waiters back from the condition that relock the mutex) and a snapshot at `pst`, so a sleep with permits has a `pst` holder or a taker that runs (`FSem.Fits.live`); `FSem.Fits` carries the window `win` as `FCond.Fits` does, and `ioSem` proves the contract for any number of waiters and posters. `ZigLean/Sep/Sync/Sem.lean` and `Proofs/Sync/IoSemaphore.lean` are no longer workaround sites. L8j (2026-11-04) split Conc/Word: the legacy-independent word vocabulary is ZigLean/Conc/Base/Word.lean, which Sync/Word now imports instead of Conc/Word, so no full-state module reaches the legacy layer through it. The old Word-contract family stays in the legacy ZigLean/Conc/Word.lean, statements unchanged: Word.Op with its legacy LocsKeep field and producers, the step records BlkStep/AtomsStep/Keep/KeepK with their lemmas, and the seven old roots Word.BlkStep.eq_set, Word.Op.block/fpAt/lockLoc/rest/word and FLock.Inv.wordOp, moved there from Sync/Word. It leaves with Conc/Lock (stage D-d). Stage D-d (branch claude/legacy-chain): ZigLean/Conc/Word.lean is deleted with Conc/Lock, so the old Word-contract family and its seven retained roots are gone; no retained old export is left.
+Progress: PR397 implements permanent AMap/Word floor and Fresh transport, actual native primitive producers, WordRules callbacks and Event/Cond MStep consumers. The approved joint LockWord.Step.locs cut uses its actual unchanged/first-address replacement/first-address append equation, with native first-index/full-record and new-record lemmas; every direct producer and internal locIdx result migrates together. The native modules and actual Sync/Threadsync Handoff clients compile, and malformed overlapping/duplicate-record controls check. The source/artifact-bound a0fe64d8a audit established zero registered legacy or adapter dependencies for native producer/consumer and real Handoff client paths, retaining all roots including thirteen old exports. Takeover6277249661 removed six exports with no external callers: Protocol.U_frame/U_own/keepK_of and Word.keepK_fstep/keep_lockWordStep/keep_waiters. Fresh source/artifact-bound qualification at65138df91 retains all2364 declaration roots,1703 theorem records and89 fresh kernel replays; every native producer/consumer and real Handoff client remains legacy-free, and all retained theorem statements match the prior report. Exactly seven old roots remain visible: Word.BlkStep.eq_set, Word.Op.block/fpAt/lockLoc/rest/word and FLock.Inv.wordOp. The earlier thirteen-root count is historical. Generic actual read/fork validity-history lemmas and direct FStepIn.afterAlloc fields preserve their headers. Existing Event/Cond singleton contracts and remaining old Word contracts stay open debt; this is not whole-module strict-zero, completion or reclassification. The source-only epoch-ABA schedule fact that ruling6264821278 requires first is kernel-checked: `FCond.epoch_aba` (`ZigLean/Sep/Sync/CondEpoch.lean`) runs the model's actual epoch load, state RMW, weak CAS, epoch RMW and futex wake/wait ops of one round, not the mutex's unlock and lock between them (the waiter registers, the signaller posts and bumps the epoch, the waiter's futex wait returns and it consumes), proves the round's effect on (state, epoch) as `(1, 0), e -> (1, 0), e + 1`, iterates it `2^32 - 1` times, and a last signal leaves the state `(1, 1)` with the epoch back at the saved value, so the saved waiter's futex wait sleeps with its signal pending. The newest-choice op lemmas it uses (`Word.Ok.load_newest`, `rmw_newest`, `weakCas_newest`, `futexWait_newest`, `apart_run`, `Thread.futexWake_run_idle`) are general (`ZigLean/Sep/Sync/WordNewest.lean`). It is a fact about op runs, not a scheduler run, and does not refute the singleton theorem. Next: the general Cond admission/accounting contract with the `< 2^32` save-to-enqueue window, then the singleton instance. The semaphore is off the one-waiter workaround (PR #575, on #599's multi-waiter `CondImpl`): `SemImpl` has no `hone`; `FSem.Inv` tracks takers (waiters back from the condition that relock the mutex) and a snapshot at `pst`, so a sleep with permits has a `pst` holder or a taker that runs (`FSem.Fits.live`); `FSem.Fits` carries the window `win` as `FCond.Fits` does, and `ioSem` proves the contract for any number of waiters and posters. `ZigLean/Sep/Sync/Sem.lean` and `Proofs/Sync/IoSemaphore.lean` are no longer workaround sites. L8j (2026-11-04) split Conc/Word: the legacy-independent word vocabulary is ZigLean/Conc/Base/Word.lean, which Sync/Word now imports instead of Conc/Word, so no full-state module reaches the legacy layer through it. The old Word-contract family stays in the legacy ZigLean/Conc/Word.lean, statements unchanged: Word.Op with its legacy LocsKeep field and producers, the step records BlkStep/AtomsStep/Keep/KeepK with their lemmas, and the seven old roots Word.BlkStep.eq_set, Word.Op.block/fpAt/lockLoc/rest/word and FLock.Inv.wordOp, moved there from Sync/Word. It leaves with Conc/Lock (stage D-d). Stage D-d (branch claude/legacy-chain): ZigLean/Conc/Word.lean is deleted with Conc/Lock, so the old Word-contract family and its seven retained roots are gone; no retained old export is left. The comment in Event.lean that the frame does not keep `Mem.seen` is out of date: `Word.ownPos_fstep` keeps the floor of each thread.
 
 Request: Complete the existing full-state Event/Cond multi-waiter contracts using caller-local seen floors, selected-subset wakes and sufficient actual broadcast counts. Derive general Cond admission/accounting over all en/ld/reg phases and finite ghost-admitted support. PR397 ruling6264821278 selects fewer than 2^32 epoch increments during save-to-enqueue, discharged by existing client cost/admission resources, with unconditional safety and the exact singleton instance. First kernel-check the source-only epoch-ABA one-round/iteration schedule fact; it is not a checked singleton refutation. Do not require every translated implementation to prove the rejected sleeping-thread liveness assumption. Keep existing client results and derive singleton/owned-ledger instances. Native-ID capacity, reservation and physical-exit accounting are the separately approved D2 change. Before READY, qualify the coherent native producer/consumer boundary required by corrections6269584785 and6273571981: actual primitive-run RestStep, actor-normalized AMap, counter, validity, history, result, exact-index and raw-block facts; WordRules callbacks; both Event/Cond MStep families; every affected Handoff client. Preserve exported Event/Cond/Impl/Handoff statements and strength. No client premise, weaker result, adapter, renamed record, reclassification or module-specific proof walk; do not hide capacity in Fits.
 
@@ -2591,7 +2648,7 @@ Status: **open**. Requester: maintainer decision 2026-11-24 (soundness-2026-10-1
 
 Note: Kernel-checked counterexample of the hand wake: tests/roadmap/architecture-audit/soundness-1014/futex-wake/WakeCount.lean (`hand_wakes_more`, `hand_leaves_one`).
 
-Progress: Approved end state: (D) `Thread.Futex` (0.14.1, 0.15.2) translated down to the OS rows; (E) `Io.futexWait*`/`futexWake` (0.16.0, 0.17.1) a contract that `Io.Threaded`'s translated code proves; (F) `os_unfair_lock` an OS row (OSL-01). Rejected: proving the hand rows a refinement of the OS rows. DONE: D1, the OS wake rows are bound (`os.linux.futex_3arg`, `os.linux.futex_wake` for 0.14.1, `extern:__ulock_wake`; OSF-02), and the OS wake rules (`FLock.wp_osWake`, `FEvent.wp_osWake`, `FCond.wp_osWakeEp`) state the woken count within the request, which the translated `LinuxImpl.wake` needs (its result is not an errno); `__ulock_wake`'s code after a wake of nobody is `-ENOENT` or `0` (`Darwin.wakeCode`, an oracle stop before the wake: xnu returns `0` while the key's `ull` lives; review finding, soundness-2026-10-14 §S6 finding 4), so the macOS clients take `FLock.wp_pick` before `wp_osWake`. DONE: D2, the row `Thread.Futex.wake` and `ThreadFn.threadFutexWake` are deleted; `Proofs/Threadsync` walks the translated `Thread.Futex.wake` (`Proofs/Threadsync/Futex.lean`: Linux `futex_3arg`, macOS the `__ulock_wake` loop) in `Thread.Mutex.unlock` (Linux), `Condition.signal`/`broadcast` and `ResetEvent.set`. DONE: F1 (2026-12-20, branch claude/osl-01), the contract of the three calls is OSL-01's: a word in use holds the opaque handle bytes `unfairHeld` (a program read is `.unspecified`), a free one `0`; the try is an acquire RMW, a failed lock checks recursion and sleeps (`SyncOp.unfairWait`), the unlock is a release RMW and a wake (`ZigLean/Mem/Thread.lean` §`os_unfair_lock`); `DarwinMutexCode.impl` is re-walked by `fsym` over `wp_unfairTry`/`wp_recursionCheck`/`wp_unfairWait`/`wp_unfairRelease` (replacing `wp_casD`/`wp_waitD`/`wp_xchgRel`), premise THR-06 deleted, audit 2026-12-08-os-unfair-lock-word closed. DONE: F (2026-12-25, branch claude/s6-darwin-rows, PR #1474), libc's `os_unfair_lock_lock`, `os_unfair_lock_unlock` and `os_unfair_lock_trylock` are OS rows over OSL-01's operations (`ZigLean/Os/UnfairLock.lean`; every version declares them alike), `Thread.Mutex.DarwinImpl` is translated std code (0.14.1, 0.15.2), its three hand rows and `Zig.osUnfairLockC`/`osUnfairUnlockC`/`osUnfairTryLockC` are deleted, and `DarwinMutexCode` takes the two translated wrappers; `Zig.threadFutexWakeC`, the last remains of D2, is deleted too. Premise STD-06 is deleted, and OSF-01's statement names the OSL-01 rows (approved by the maintainer, 2026-12-25). OPEN: E. E2's translator part (PR #1310, row io-open-interface): with `--io-model translated` `std.Io` is the std struct and an open interface, and a call through a slot without a library contract fails closed; E's futex slots have `IoFutexImpl` (E1, below) as their contract and an `ioSlotContracts` row each (PR #1358, row io-open-interface). D2 OBSTRUCTION AND DECISION (maintainer, 2026-11-24, option (a)): the translated macOS `DarwinImpl.wake` is a loop (it repeats on `EINTR`), so it ticks, and `ResetEvent.set` reaches it. (1) `EventImpl.set_wp` stated no caller part (`ZigLean/Sep/Sync/LockRules.lean` §Caller parts), so the contract gets `set_pre`/`set_post` with `set_unmetered_pre` like `wait` and `CondImpl.signal`, and every implementation and client (`Proofs/Shared/Handoff/Ops.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`) is re-proved. (2) WaitGroup's last `finish` sets the event at the lock place `gone` (decision 2026-11-03, row l11-waitgroup-rwlock-impl), where the tick rule (`FLock.Fits.wp_tick_exact`, over `Inv.wp_liftPartLive`) had no thread facts (`Inv.ht` needs a place that is not `gone`). Approved with (a), as the coordinator reads the option: `FLock.PartTick` inside the `Fits` contract admits the ticking thread when it is not `gone` OR exists and was not joined (`L.ph (G t) ≠ .gone ∨ (t < m.threads.size ∧ joinedB m t = false)`), which strengthens the `kstep` obligation of every protocol (`U` is kept over the tick of a gone thread that was not joined). DONE for this part: the widened `PartTick`, `FLock.Inv.ht_or`, the rules `Inv.wp_liftPartUnjoined`, `Fits.wp_tick_exactUnjoined` and `Fits.wp_tick_unmetered_exactUnjoined` (existence and not joined as premises; `wp_liftPartLive`/`wp_tick_exact` are their instances at a place that is not `gone`), `FLock.Pair.TickKeeps` with the same admission, and every `kstep`: Iogroup, MutexCounter, SnapshotCache, Handoff, Mailbox, SemCounter, `FSem.Inv.partTick`, `Pair.U_partTick` and the rwlock's `Base.tickM`/`tickL` did not use the place (the last two take the thread's existence from `Inv.ht_or`); WaitGroup's `tickStable` used it for the new accesses of a native step and now uses that a tick records none (`U_own` takes `not gone, or the footprint stays`). No protocol's `U` changed. A hand row cannot stay for macOS only: `stdModel?` has no target, and the filter of `examples/threadsync` is shared. The gone setter's tick needs that it was not joined, which neither `P.inv` nor the scheduler gives (`Thread.detach` marks a running thread joined): maintainer decision 2026-11-25, option (ii'): `EventImpl.set_wp_resource` takes it as an explicit hypothesis for a `gone` setter (`L.ph g = .gone → ∀ G₁ m₁ q, G₁ t = E.set g q → P.inv G₁ m₁ → joinedB m₁ t = false`, premise THR-12); WaitGroup discharges it from its `Shape` (task 1 is joined only at `j1`, after its end); rejected: widening `PartTick` to every gone thread. Step D3 contract gap (2026-12-21): the translated `LinuxImpl.wait` pushes `allocStack 16 8` also without a timeout, and `FLock.Fits` kept `U` only over the lock's steps, stops and `PartTick` ticks, so `U₀ := m.blocks.size = N` met every obligation and the push broke it (audit case `S6-D3-stack-step`). Approved: Konstantin Rolf 2026-12-21 (maintainer decision via coordinator: FLock.Fits PartStep, S6 D3), option (A). DONE (PR #1291): `PartTick` became `FLock.PartStep` (every framed thread-local step on the thread's own part, same admission) carrying the step's whole frame (`FLock.StepFrame`: the other threads' parts, the lock's word and free resource, the protocol's rest; `StepFrame.rest`/`PartStep.fstep` give the word-and-rest frame); `Fits.kstep` covers `K.Step` only and the new `Fits.pstep` keeps `U` over a `PartStep` at a rest alike up to `Cell.norm` (`Res.Sim`, moved to Lock.lean); `Fits.wp_liftPartUnjoined`/`wp_liftPartLive`/`wp_liftPartLiveCur` are the rules (ticks are instances); `Pair.TickKeeps` became `Pair.StepKeeps` (with `m.current = t`), `U_partTick` `U_pstep`, `FSem.Inv.partTick` `Inv.partStep`, rwlock `Base.tickM`/`tickL` `Base.stepM`/`stepL` (one `Base.partStep`); every protocol re-proved (Iogroup, MutexCounter, SnapshotCache, Handoff, Gate, Mailbox, SemCounter, WaitGroup: a gone finisher writes no `Tally` byte, `frame_tally`). Rejected: a framing premise on MutexImpl, a stack-free wait model, restricting lock to a special U. Audit case fixed (`StackStep.lean` no longer elaborates; positive regression `StackStepCovered.lean`). Folds #1287 (MutexImpl lock admits a Plain caller). Open: the ofWords own case (`ownAt`) is not yet an instance of `PartStep`. DONE: D3 (2026-12-21, branch claude/s6-d3), `Zig.threadFutexWaitC`, `threadFutexWaitCOf` and `threadFutexWaitC_eq` are deleted; `Proofs/Threadsync` walks the translated `Thread.Futex.wait` (`FutexWaitCode`: `LinuxWaitCode` over `futex_4arg`, `DarwinWaitCode` over `__ulock_wait2`) in `Thread.Mutex.lock` (`ThreadMutexCode.FW`, `wait_wp`), `ResetEvent.wait` and `Condition.wait` (`ThreadFutexCode.FW`, `EventCode.futexWait_wp`, `CondCode.futexWait_wp`); the `timespec` push and its stores and free are `PartStep`s (`Fits.wp_liftPartLive`, `FEvent.wp_liftPart`, `FCond.wp_liftPart`) on a stack part the caller owns: the mutex's `lock_pre` is `stackPre 24`, `deadlinePre` `stackPre 80` (the nested 24-byte frame, `stackPre.elim`); `wp_xchgLockOn` leaves the contending thread at `spin` or `wait` (`spin` before the translated wait, which reaches `wait` only when it sleeps). The big-endian concurrency fixture runs the futex cases (`Thread.Futex.wait`, `timedWait`; 0.15.2 and 0.14.1) on s390x, mips64 and x86_64 against the native programs: the OS futex rows take the target's ABI (`Zig.Os.Linux.Abi`: byte order, errno numbering, high-address faults; OSF-01/02 widened to the big-endian targets by the maintainer's decision of 2026-12-21 on #1295). Step E (coordinator decision 2026-12-21, option (a), precedent row `io-future-contract`): the translated `Io.Threaded` does not reach the proofs yet (reproducer ~/.cache/air2lean/scratch/s6-futex-contract/probe/: `Io.Threaded.Syscall.checkCancel` and others failed with `noreturn has no values and no storage` (B1, supported since PR #1308), the macOS `pthread_t` is opaque (B4), and `Io` is a `{userdata, vtable}` pair whose `Io.Threaded.io(t)` the hand model closes; PR #1310 opens it), so E splits into E1 (the contract and the clients), E2 (the translator gaps) and E3 (`Io.Threaded` proves the contract). DONE: E1 (branch claude/s6-futex-contract-e1), the futex slots of `std.Io` are the contract `IoFutexImpl` (`ZigLean/Sep/Sync/IoFutex.lean`): the three calls `wait`/`waitCancelable`/`wake` with the implementation's abstract cancel state `Pending` (not `Mem.cancels`, so `Io.Threaded`'s `Thread.status` can prove it), its scheduler administration `Admin`, a caller part `waitPre` admitting a plain caller, and rules in the form of the OS rules: `waitLock_wp`/`wakeLock_wp` for a lock word (`FLock.Fits`, wait from `spin`), `waitWord_wp`/`wakeWord_wp` for a word next to a lock (a mismatch, a wake or a spurious return; the wake count bounded below by `min c waiters`), `waitSched_wp`/`waitCancelableSched_wp` for any protocol (the cancelable wait returns `ok` or `error.Canceled` with a `Pending` state seen). `IoMutexCode`, `IoEventCode`, `IoCondCode`, `FEvent.wp_wait`/`wp_wake`, `FCond.wp_waitEp`/`wp_wakeEp` and `FLock.wp_waitOn`/`wp_wakeOn` take the contract as a parameter; the hand rules `FLock.wp_futexWaitOn`/`wp_wait`/`wp_wake`/`wp_wordWait`/`wp_wordWaitTo`/`wp_wordWake` are deleted; `Proofs/Models/Cancel` (`Client`, `Spurious`, `Group`: for every implementation, `Group` with the admission premise `AdminKeeps F`) is stated over any `F`; the programs' instances (`Proofs/Sync`, `Proofs/Iogroup/Lock.lean`, `tests/roadmap/cancellation`) plug in the transitional `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`, the STD-05 hand model proving the contract). The `os_unfair_lock` wake of `ThreadMutex` now uses `FLock.wp_threadWakeOn` (over `wp_syncWakeOn`), which does not depend on `Io`. Negative tests: `Cancel.completed_not_provable` (a client claim that ignores `error.Canceled` is refuted for some implementation) and `Cancel.Spurious.spurious_not_provable` (one that assumes no spurious return). E3 PART DONE (2026-12-24, branch claude/io-futex-slots): `tests/roadmap/io-threaded` translates the three futex slots of `Io.Threaded` (0.16.0, 0.17.1; x86_64-linux, aarch64-macos) and proves, over the translated code, `waitLock_wp` (both targets), `wakeLock_wp` (Linux; macOS with a caller part that pays the loop's ticks) and `waitWord_wp` (macOS), by the library rules of `ZigLean/Sep/Std/ThreadFutexLock.lean`, which `Thread.Mutex` uses too. E3 OBSTRUCTION: the translated slots do not meet `IoFutexImpl` as stated. The cancelable wait reads the `threadlocal` `Thread.current`, of which the contract asks nothing (kernel-checked: `Cancel.no_impl`, no instance has the translated `futexWait`); the macOS wake ticks and the wake rules have no caller part; the Linux wake clamps its count to `maxInt(i32)` (`Linux.wake_clamps`), below the bound of `wakeWord_wp`; the Linux wait holds a `timespec` block while it sleeps, and `waitWord_wp` gives the client's facts only at the caller's own part; `Slots` asks for equality in every memory, but the slots cast `userdata`. The contract change was approved on 2026-12-24 in five points (PR #1408), to land only with its instance. E3 NEXT PART (2026-12-24, branch claude/io-futex-contract): both waits and wakes at a word next to a lock are library rules for both OSes (`FutexWaitCode.word_wp`, `LinuxWakeCode.word_wp`, `DarwinWakeCode.word_wp`), so the translated slots prove the four lock-family rules in the approved form, with two facts more for `wakeWord_wp` (`1 ≤ c`; on macOS a thread at `gone` exists and is not joined, THR-12). E3 OBSTRUCTION, not closed by the five points: `waitSched_wp` and `waitCancelableSched_wp`. (a) The kernel's compare is an atomic load, `.unspecified` at a racing mixed-size access, and the client gives only the word's bytes (kernel-checked on both OSes for every `Admin` that keeps those bytes: `Sched.no_impl`); with the client's facts of the compare (`FutexCompare`) `Macos.waitSched_wp` holds. (b) The Linux wait frees its `timespec` block after the sleep, and a client without a lock has no part for that block (kernel-checked for every `Admin` that keeps the word's bytes and a memory without dead blocks: `Linux.no_impl`). E3 CONTRACT CHANGE AND INSTANCE DONE (2026-12-24, branch claude/futex-instance, PR #1425; it closes both obstructions and replaces the refutations named above): `IoFutexImpl` has `Ready` (the implementation's state at a cancelable wait, which the caller shows), `wakePre` (admitted by a positive unmetered fragment), `1 ≤ c` and the clamp in the wake rules, a waker at `gone` that exists and is not joined, the client's facts of a wait at every part of the thread (`L.setPart g r`; without a lock a family `put r` of ghost values, which replaces `Admin`), `FutexCompare` in the two rules without a lock, and slots that meet it in each memory that knows what they need. `ThreadedFutexCode.impl` and `.cancelWord` (`ZigLean/Sep/Std/ThreadedFutex.lean`) prove the six rules and the cancelable wait next to a lock once for every program, version and OS. `tests/roadmap/io-threaded` has the instances (0.16.0 and 0.17.1, Linux and macOS), a theorem for each reason of the change, and the closed client `threadedCounter` (std's `Io.Mutex` over `Io.Threaded`'s own vtable, no `Io` left open), down to OSF-01/02. The program's start and std's thread start establish `Ready` (`SyscallCode.ready_main`, `SyscallCode.ready_of_tlsEnter`). DONE IN E3 (2026-12-25, branch claude/e03-futex-clients, PR #1450), the first part of (2): the client of an event's rounds is a shared proof (`Proofs/Shared/EventRounds`, `TwiceCode`), whose protocol carries a resource of any kind in the waiting thread's part and the `threadlocal` instances of each thread's record (`TlsSite`, `Shape.tls_main`/`tls_task`; a task makes and frees its instances by `ConcM.withTls`), and names no implementation. `tests/roadmap/event-reuse` has two instances of it over every `F : IoFutexImpl`, and `tests/roadmap/io-threaded` (`Twice.lean`) the closed program `threadedTwice`: std's cancelable `Io.Event.wait` over `Io.Threaded`'s own vtable, 0.16.0 and 0.17.1, Linux and macOS (`SyscallCode.ready_of_main` gives `Ready` at every state). DONE IN E3 (2026-12-25, branch claude/e03-cond-client, PR #1456), the second part of (2): the cancelable condition handoff is a shared proof (`Proofs/Shared/Handoff`, `CancelHandoffCode`) over every `MutexImpl`, `CondCancelImpl` and `EventImpl`, whose protocol carries a resource and the `threadlocal` instances as `EventRounds` does; the rule of a spawned thread that makes and frees its instances is one for every lock (`FLock.Fits.wp_withTls`). `tests/roadmap/cond-cancel` is an instance of it over every `F : IoFutexImpl` with a `CancelWord`, and `tests/roadmap/io-threaded` (`Handoff.lean`) the closed program `threadedHandoff`: std's cancelable `Io.Condition.wait` over `Io.Threaded`'s own vtable, 0.16.0 and 0.17.1, Linux and macOS. 0.16.0's wait breaks the condition's invariant when a waiter is canceled (register C14), so it proves the contract only where no request is ever pending (`IoCondLateCancelCode.implOf`), which this instance has. DONE IN E3 (2026-12-25, branch claude/e03-global-client, PR #1475): the closed clients keep their `Io.Threaded` in a plain global, `var threaded: Io.Threaded = .init_single_threaded` (the translator accepts it since PR #1461). The proofs need only its address in the start memory (`ptrAligned.of_global`). OPEN IN E3: (1) A task of `Io.Threaded` itself: its `Thread.current` points to a record, and `Syscall.start`/`finish` change the record's `status` word, which the canceling thread shares. That is no step on the thread's part, so `Ready` excludes it and the instance's `Pending` is `False`. The missing rule is a cancelable wait whose implementation has a word of its own in the protocol's rest (as `Word.InRest` for the client's word), from which `Pending` is read, and with it a delivery rule: a request that happened before the wait ends it with `error.Canceled`. Today a wait that ignores every request is an instance (`Cancel.deaf`). (2) The other clients of a cancelable wait whose thread's part is the plain mode alone (`Proofs/Models/Cancel/Group.lean`; with the state of the clock also `tests/roadmap/cond-timeout`) do not hold the `threadlocal` cell, so the hand model meets their hypothesis on `Ready` and `Io.Threaded` does not yet: their protocols need the thread's instances in its part, as `Proofs/Shared/EventRounds` and `Proofs/Shared/Handoff` have them; the slot `futexWait` of `Io.Threaded` with a timeout (`IoFutexImpl.TimedWord`) has no proof yet, so the clients with a clock need that too.
+Progress: Approved end state: (D) `Thread.Futex` (0.14.1, 0.15.2) translated down to the OS rows; (E) `Io.futexWait*`/`futexWake` (0.16.0, 0.17.1) a contract that `Io.Threaded`'s translated code proves; (F) `os_unfair_lock` an OS row (OSL-01). Rejected: proving the hand rows a refinement of the OS rows. DONE: D1, the OS wake rows are bound (`os.linux.futex_3arg`, `os.linux.futex_wake` for 0.14.1, `extern:__ulock_wake`; OSF-02), and the OS wake rules (`FLock.wp_osWake`, `FEvent.wp_osWake`, `FCond.wp_osWakeEp`) state the woken count within the request, which the translated `LinuxImpl.wake` needs (its result is not an errno); `__ulock_wake`'s code after a wake of nobody is `-ENOENT` or `0` (`Darwin.wakeCode`, an oracle stop before the wake: xnu returns `0` while the key's `ull` lives; review finding, soundness-2026-10-14 §S6 finding 4), so the macOS clients take `FLock.wp_pick` before `wp_osWake`. DONE: D2, the row `Thread.Futex.wake` and `ThreadFn.threadFutexWake` are deleted; `Proofs/Threadsync` walks the translated `Thread.Futex.wake` (`Proofs/Threadsync/Futex.lean`: Linux `futex_3arg`, macOS the `__ulock_wake` loop) in `Thread.Mutex.unlock` (Linux), `Condition.signal`/`broadcast` and `ResetEvent.set`. DONE: F1 (2026-12-20, branch claude/osl-01), the contract of the three calls is OSL-01's: a word in use holds the opaque handle bytes `unfairHeld` (a program read is `.unspecified`), a free one `0`; the try is an acquire RMW, a failed lock checks recursion and sleeps (`SyncOp.unfairWait`), the unlock is a release RMW and a wake (`ZigLean/Mem/Thread.lean` §`os_unfair_lock`); `DarwinMutexCode.impl` is re-walked by `fsym` over `wp_unfairTry`/`wp_recursionCheck`/`wp_unfairWait`/`wp_unfairRelease` (replacing `wp_casD`/`wp_waitD`/`wp_xchgRel`), premise THR-06 deleted, audit 2026-12-08-os-unfair-lock-word closed. DONE: F (2026-12-25, branch claude/s6-darwin-rows, PR #1474), libc's `os_unfair_lock_lock`, `os_unfair_lock_unlock` and `os_unfair_lock_trylock` are OS rows over OSL-01's operations (`ZigLean/Os/UnfairLock.lean`; every version declares them alike), `Thread.Mutex.DarwinImpl` is translated std code (0.14.1, 0.15.2), its three hand rows and `Zig.osUnfairLockC`/`osUnfairUnlockC`/`osUnfairTryLockC` are deleted, and `DarwinMutexCode` takes the two translated wrappers; `Zig.threadFutexWakeC`, the last remains of D2, is deleted too. Premise STD-06 is deleted, and OSF-01's statement names the OSL-01 rows (approved by the maintainer, 2026-12-25). OPEN: E. E2's translator part (PR #1310, row io-open-interface): with `--io-model translated` `std.Io` is the std struct and an open interface, and a call through a slot without a library contract fails closed; E's futex slots have `IoFutexImpl` (E1, below) as their contract and an `ioSlotContracts` row each (PR #1358, row io-open-interface). D2 OBSTRUCTION AND DECISION (maintainer, 2026-11-24, option (a)): the translated macOS `DarwinImpl.wake` is a loop (it repeats on `EINTR`), so it ticks, and `ResetEvent.set` reaches it. (1) `EventImpl.set_wp` stated no caller part (`ZigLean/Sep/Sync/LockRules.lean` §Caller parts), so the contract gets `set_pre`/`set_post` with `set_unmetered_pre` like `wait` and `CondImpl.signal`, and every implementation and client (`Proofs/Shared/Handoff/Ops.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`) is re-proved. (2) WaitGroup's last `finish` sets the event at the lock place `gone` (decision 2026-11-03, row l11-waitgroup-rwlock-impl), where the tick rule (`FLock.Fits.wp_tick_exact`, over `Inv.wp_liftPartLive`) had no thread facts (`Inv.ht` needs a place that is not `gone`). Approved with (a), as the coordinator reads the option: `FLock.PartTick` inside the `Fits` contract admits the ticking thread when it is not `gone` OR exists and was not joined (`L.ph (G t) ≠ .gone ∨ (t < m.threads.size ∧ joinedB m t = false)`), which strengthens the `kstep` obligation of every protocol (`U` is kept over the tick of a gone thread that was not joined). DONE for this part: the widened `PartTick`, `FLock.Inv.ht_or`, the rules `Inv.wp_liftPartUnjoined`, `Fits.wp_tick_exactUnjoined` and `Fits.wp_tick_unmetered_exactUnjoined` (existence and not joined as premises; `wp_liftPartLive`/`wp_tick_exact` are their instances at a place that is not `gone`), `FLock.Pair.TickKeeps` with the same admission, and every `kstep`: Iogroup, MutexCounter, SnapshotCache, Handoff, Mailbox, SemCounter, `FSem.Inv.partTick`, `Pair.U_partTick` and the rwlock's `Base.tickM`/`tickL` did not use the place (the last two take the thread's existence from `Inv.ht_or`); WaitGroup's `tickStable` used it for the new accesses of a native step and now uses that a tick records none (`U_own` takes `not gone, or the footprint stays`). No protocol's `U` changed. A hand row cannot stay for macOS only: `stdModel?` has no target, and the filter of `examples/threadsync` is shared. The gone setter's tick needs that it was not joined, which neither `P.inv` nor the scheduler gives (`Thread.detach` marks a running thread joined): maintainer decision 2026-11-25, option (ii'): `EventImpl.set_wp_resource` takes it as an explicit hypothesis for a `gone` setter (`L.ph g = .gone → ∀ G₁ m₁ q, G₁ t = E.set g q → P.inv G₁ m₁ → joinedB m₁ t = false`, premise THR-12); WaitGroup discharges it from its `Shape` (task 1 is joined only at `j1`, after its end); rejected: widening `PartTick` to every gone thread. Step D3 contract gap (2026-12-21): the translated `LinuxImpl.wait` pushes `allocStack 16 8` also without a timeout, and `FLock.Fits` kept `U` only over the lock's steps, stops and `PartTick` ticks, so `U₀ := m.blocks.size = N` met every obligation and the push broke it (audit case `S6-D3-stack-step`). Approved: Konstantin Rolf 2026-12-21 (maintainer decision via coordinator: FLock.Fits PartStep, S6 D3), option (A). DONE (PR #1291): `PartTick` became `FLock.PartStep` (every framed thread-local step on the thread's own part, same admission) carrying the step's whole frame (`FLock.StepFrame`: the other threads' parts, the lock's word and free resource, the protocol's rest; `StepFrame.rest`/`PartStep.fstep` give the word-and-rest frame); `Fits.kstep` covers `K.Step` only and the new `Fits.pstep` keeps `U` over a `PartStep` at a rest alike up to `Cell.norm` (`Res.Sim`, moved to Lock.lean); `Fits.wp_liftPartUnjoined`/`wp_liftPartLive`/`wp_liftPartLiveCur` are the rules (ticks are instances); `Pair.TickKeeps` became `Pair.StepKeeps` (with `m.current = t`), `U_partTick` `U_pstep`, `FSem.Inv.partTick` `Inv.partStep`, rwlock `Base.tickM`/`tickL` `Base.stepM`/`stepL` (one `Base.partStep`); every protocol re-proved (Iogroup, MutexCounter, SnapshotCache, Handoff, Gate, Mailbox, SemCounter, WaitGroup: a gone finisher writes no `Tally` byte, `frame_tally`). Rejected: a framing premise on MutexImpl, a stack-free wait model, restricting lock to a special U. Audit case fixed (`StackStep.lean` no longer elaborates; positive regression `StackStepCovered.lean`). Folds #1287 (MutexImpl lock admits a Plain caller). Open: the ofWords own case (`ownAt`) is not yet an instance of `PartStep`. DONE: D3 (2026-12-21, branch claude/s6-d3), `Zig.threadFutexWaitC`, `threadFutexWaitCOf` and `threadFutexWaitC_eq` are deleted; `Proofs/Threadsync` walks the translated `Thread.Futex.wait` (`FutexWaitCode`: `LinuxWaitCode` over `futex_4arg`, `DarwinWaitCode` over `__ulock_wait2`) in `Thread.Mutex.lock` (`ThreadMutexCode.FW`, `wait_wp`), `ResetEvent.wait` and `Condition.wait` (`ThreadFutexCode.FW`, `EventCode.futexWait_wp`, `CondCode.futexWait_wp`); the `timespec` push and its stores and free are `PartStep`s (`Fits.wp_liftPartLive`, `FEvent.wp_liftPart`, `FCond.wp_liftPart`) on a stack part the caller owns: the mutex's `lock_pre` is `stackPre 24`, `deadlinePre` `stackPre 80` (the nested 24-byte frame, `stackPre.elim`); `wp_xchgLockOn` leaves the contending thread at `spin` or `wait` (`spin` before the translated wait, which reaches `wait` only when it sleeps). The big-endian concurrency fixture runs the futex cases (`Thread.Futex.wait`, `timedWait`; 0.15.2 and 0.14.1) on s390x, mips64 and x86_64 against the native programs: the OS futex rows take the target's ABI (`Zig.Os.Linux.Abi`: byte order, errno numbering, high-address faults; OSF-01/02 widened to the big-endian targets by the maintainer's decision of 2026-12-21 on #1295). Step E (coordinator decision 2026-12-21, option (a), precedent row `io-future-contract`): the translated `Io.Threaded` does not reach the proofs yet (reproducer ~/.cache/air2lean/scratch/s6-futex-contract/probe/: `Io.Threaded.Syscall.checkCancel` and others failed with `noreturn has no values and no storage` (B1, supported since PR #1308), the macOS `pthread_t` is opaque (B4), and `Io` is a `{userdata, vtable}` pair whose `Io.Threaded.io(t)` the hand model closes; PR #1310 opens it), so E splits into E1 (the contract and the clients), E2 (the translator gaps) and E3 (`Io.Threaded` proves the contract). DONE: E1 (branch claude/s6-futex-contract-e1), the futex slots of `std.Io` are the contract `IoFutexImpl` (`ZigLean/Sep/Sync/IoFutex.lean`): the three calls `wait`/`waitCancelable`/`wake` with the implementation's abstract cancel state `Pending` (not `Mem.cancels`, so `Io.Threaded`'s `Thread.status` can prove it), its scheduler administration `Admin`, a caller part `waitPre` admitting a plain caller, and rules in the form of the OS rules: `waitLock_wp`/`wakeLock_wp` for a lock word (`FLock.Fits`, wait from `spin`), `waitWord_wp`/`wakeWord_wp` for a word next to a lock (a mismatch, a wake or a spurious return; the wake count bounded below by `min c waiters`), `waitSched_wp`/`waitCancelableSched_wp` for any protocol (the cancelable wait returns `ok` or `error.Canceled` with a `Pending` state seen). `IoMutexCode`, `IoEventCode`, `IoCondCode`, `FEvent.wp_wait`/`wp_wake`, `FCond.wp_waitEp`/`wp_wakeEp` and `FLock.wp_waitOn`/`wp_wakeOn` take the contract as a parameter; the hand rules `FLock.wp_futexWaitOn`/`wp_wait`/`wp_wake`/`wp_wordWait`/`wp_wordWaitTo`/`wp_wordWake` are deleted; `Proofs/Models/Cancel` (`Client`, `Spurious`, `Group`: for every implementation, `Group` with the admission premise `AdminKeeps F`) is stated over any `F`; the programs' instances (`Proofs/Sync`, `Proofs/Iogroup/Lock.lean`, `tests/roadmap/cancellation`) plug in the transitional `IoFutexImpl.hand` (`ZigLean/Sep/Sync/IoFutexHand.lean`, the STD-05 hand model proving the contract). The `os_unfair_lock` wake of `ThreadMutex` now uses `FLock.wp_threadWakeOn` (over `wp_syncWakeOn`), which does not depend on `Io`. Negative tests: `Cancel.completed_not_provable` (a client claim that ignores `error.Canceled` is refuted for some implementation) and `Cancel.Spurious.spurious_not_provable` (one that assumes no spurious return). E3 PART DONE (2026-12-24, branch claude/io-futex-slots): `tests/roadmap/io-threaded` translates the three futex slots of `Io.Threaded` (0.16.0, 0.17.1; x86_64-linux, aarch64-macos) and proves, over the translated code, `waitLock_wp` (both targets), `wakeLock_wp` (Linux; macOS with a caller part that pays the loop's ticks) and `waitWord_wp` (macOS), by the library rules of `ZigLean/Sep/Std/ThreadFutexLock.lean`, which `Thread.Mutex` uses too. E3 OBSTRUCTION: the translated slots do not meet `IoFutexImpl` as stated. The cancelable wait reads the `threadlocal` `Thread.current`, of which the contract asks nothing (kernel-checked: `Cancel.no_impl`, no instance has the translated `futexWait`); the macOS wake ticks and the wake rules have no caller part; the Linux wake clamps its count to `maxInt(i32)` (`Linux.wake_clamps`), below the bound of `wakeWord_wp`; the Linux wait holds a `timespec` block while it sleeps, and `waitWord_wp` gives the client's facts only at the caller's own part; `Slots` asks for equality in every memory, but the slots cast `userdata`. The contract change was approved on 2026-12-24 in five points (PR #1408), to land only with its instance. E3 NEXT PART (2026-12-24, branch claude/io-futex-contract): both waits and wakes at a word next to a lock are library rules for both OSes (`FutexWaitCode.word_wp`, `LinuxWakeCode.word_wp`, `DarwinWakeCode.word_wp`), so the translated slots prove the four lock-family rules in the approved form, with two facts more for `wakeWord_wp` (`1 ≤ c`; on macOS a thread at `gone` exists and is not joined, THR-12). E3 OBSTRUCTION, not closed by the five points: `waitSched_wp` and `waitCancelableSched_wp`. (a) The kernel's compare is an atomic load, `.unspecified` at a racing mixed-size access, and the client gives only the word's bytes (kernel-checked on both OSes for every `Admin` that keeps those bytes: `Sched.no_impl`); with the client's facts of the compare (`FutexCompare`) `Macos.waitSched_wp` holds. (b) The Linux wait frees its `timespec` block after the sleep, and a client without a lock has no part for that block (kernel-checked for every `Admin` that keeps the word's bytes and a memory without dead blocks: `Linux.no_impl`). E3 CONTRACT CHANGE AND INSTANCE DONE (2026-12-24, branch claude/futex-instance, PR #1425; it closes both obstructions and replaces the refutations named above): `IoFutexImpl` has `Ready` (the implementation's state at a cancelable wait, which the caller shows), `wakePre` (admitted by a positive unmetered fragment), `1 ≤ c` and the clamp in the wake rules, a waker at `gone` that exists and is not joined, the client's facts of a wait at every part of the thread (`L.setPart g r`; without a lock a family `put r` of ghost values, which replaces `Admin`), `FutexCompare` in the two rules without a lock, and slots that meet it in each memory that knows what they need. `ThreadedFutexCode.impl` and `.cancelWord` (`ZigLean/Sep/Std/ThreadedFutex.lean`) prove the six rules and the cancelable wait next to a lock once for every program, version and OS. `tests/roadmap/io-threaded` has the instances (0.16.0 and 0.17.1, Linux and macOS), a theorem for each reason of the change, and the closed client `threadedCounter` (std's `Io.Mutex` over `Io.Threaded`'s own vtable, no `Io` left open), down to OSF-01/02. The program's start and std's thread start establish `Ready` (`SyscallCode.ready_main`, `SyscallCode.ready_of_tlsEnter`). DONE IN E3 (2026-12-25, branch claude/e03-futex-clients, PR #1450), the first part of (2): the client of an event's rounds is a shared proof (`Proofs/Shared/EventRounds`, `TwiceCode`), whose protocol carries a resource of any kind in the waiting thread's part and the `threadlocal` instances of each thread's record (`TlsSite`, `Shape.tls_main`/`tls_task`; a task makes and frees its instances by `ConcM.withTls`), and names no implementation. `tests/roadmap/event-reuse` has two instances of it over every `F : IoFutexImpl`, and `tests/roadmap/io-threaded` (`Twice.lean`) the closed program `threadedTwice`: std's cancelable `Io.Event.wait` over `Io.Threaded`'s own vtable, 0.16.0 and 0.17.1, Linux and macOS (`SyscallCode.ready_of_main` gives `Ready` at every state). DONE IN E3 (2026-12-25, branch claude/e03-cond-client, PR #1456), the second part of (2): the cancelable condition handoff is a shared proof (`Proofs/Shared/Handoff`, `CancelHandoffCode`) over every `MutexImpl`, `CondCancelImpl` and `EventImpl`, whose protocol carries a resource and the `threadlocal` instances as `EventRounds` does; the rule of a spawned thread that makes and frees its instances is one for every lock (`FLock.Fits.wp_withTls`). `tests/roadmap/cond-cancel` is an instance of it over every `F : IoFutexImpl` with a `CancelWord`, and `tests/roadmap/io-threaded` (`Handoff.lean`) the closed program `threadedHandoff`: std's cancelable `Io.Condition.wait` over `Io.Threaded`'s own vtable, 0.16.0 and 0.17.1, Linux and macOS. 0.16.0's wait breaks the condition's invariant when a waiter is canceled (register C14), so it proves the contract only where no request is ever pending (`IoCondLateCancelCode.implOf`), which this instance has. DONE IN E3 (2026-12-25, branch claude/e03-global-client, PR #1475): the closed clients keep their `Io.Threaded` in a plain global, `var threaded: Io.Threaded = .init_single_threaded` (the translator accepts it since PR #1461). The proofs need only its address in the start memory (`ptrAligned.of_global`). DONE IN E3 (2026-12-25, branch claude/e03-timed-client, PR #1458): the slot `futexWait` with a timeout. `ThreadedFutexCode.timedWord` is `IoFutexImpl.TimedWord` for every timeout on a clock of OSK-01 without overflow, down to OSF-01, once for every program, version and OS; the closed programs are `threadedTwiceTimed` and, for `Io.Condition.waitTimeout` of 0.17.1, `threadedHandoffTimed` (`tests/roadmap/io-threaded/IoThreaded/TwiceTimed.lean`, `HandoffTimed.lean`). OPEN IN E3: (1) A task of `Io.Threaded` itself: its `Thread.current` points to a record, and `Syscall.start`/`finish` change the record's `status` word, which the canceling thread shares. That is no step on the thread's part, so `Ready` excludes it and the instance's `Pending` is `False`. The missing rule is a cancelable wait whose implementation has a word of its own in the protocol's rest (as `Word.InRest` for the client's word), from which `Pending` is read, and with it a delivery rule: a request that happened before the wait ends it with `error.Canceled`. Today a wait that ignores every request is an instance (`Cancel.deaf`). (2) The other clients of a cancelable wait whose thread's part is the plain mode alone (`Proofs/Models/Cancel/Group.lean`) do not hold the `threadlocal` cell, so the hand model meets their hypothesis on `Ready` and `Io.Threaded` does not yet: their protocols need the thread's instances in its part, as `Proofs/Shared/EventRounds` and `Proofs/Shared/Handoff` have them.
 
 Request: No engine feature. E's translator work is done: B1 (a `noreturn` value in memory, PR #1308), the open interface at `Io.Threaded.io(t)` (PR #1310, `--io-model translated`) and B4 (the opaque macOS `pthread_t`: every declared opaque type is one kind, `tests/roadmap/opaque-pointers`). For D2 (decided, see progress): the tick rule for a thread at the lock place `gone` that still owns its part (`Fits.wp_tick_exactUnjoined`; existence comes from the scheduler's resumption, `WP.sync`) and the `set` caller part in `EventImpl`. This row is also the deletion plan of the transitional items: the premise STD-06 (its rows are deleted, see progress), and the Lean definitions `Zig.futexWaitC`/`futexWaitCancelableC`/`futexWakeC` with the rows `Io.futex*` (STD-05, until E).
 
@@ -2617,7 +2674,7 @@ Deletion plan: Per hand row, when its slot has a contract: STD-05 (slot contract
 
 Status: **open**. Requester: C08 lane c08-futures (2026-12-17).
 
-Progress: Open. Today `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` are the hand model STD-09 (`ZigLean/Conc/Future.lean`), proved through `futureProto`'s `Proto.WP` rules (`ZigLean/Conc/FutureLemmas.lean`). C08's remaining items R2 (a `Future.cancel` request reaches only `Io.checkCancel`), R3 (no proof rule for a consumer of a future other than `main`; the model accepts any thread that the spawn happened before) and R4 (no Io operations) stay rejected until this contract exists: extending the hand model was rejected (coordinator 2026-12-17, option B).
+Progress: Open. Today `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` are the hand model STD-09 (`ZigLean/Conc/Future.lean`), proved through `futureProto`'s `Proto.WP` rules (`ZigLean/Conc/FutureLemmas.lean`). C08's remaining items R2 (a `Future.cancel` request reaches only `Io.checkCancel`), R3 (no proof rule for a consumer of a future other than `main`; the model accepts any thread that the spawn happened before) and R4 (no Io operations) stay rejected until this contract exists: extending the hand model was rejected (coordinator 2026-12-17, option B). The contract has to state a turn cost: `FutureS.proto` has `cost := none`.
 
 Request: A future contract in the form of the other concurrent contracts (`MutexImpl`, `CondImpl`: a `*Impl` structure of `Proto.WP` rules for every protocol that fits the future's resources), not `FnSpec`: `CTriple.Run` fails closed at a spawn or a join (`SyncOp.Solo`, `ZigLean/Sep/Core/Seq.lean`), so `async`/`await` have no `CTriple`. Clients of the futures fixture are then proved against the contract only; `Io.Threaded`'s translated `async`/`await`/`cancel`/`checkCancel` prove it once the translated thread model exists (STD-02, STD-08, B11 of docs/thread-io-translation.md).
 
@@ -3212,7 +3269,7 @@ Deletion plan: Deleted: the bound argument of `swept`'s handled items (`firstIte
 
 Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
 
-Progress: Engine part done (#1489): `joinWalk` walks the rest of a program once from the common state of the paths (atoms by head and address, differing values as variables, common facts), and keeps what each path knows as one case of `Paths`, used where the common state is not enough (docs/proof-automation.md, Joins of paths). Reproducer (SepAuto/Joins.lean, FTotalTriple, FTriple, CTriple, FTTotalTriple): n = 2: 1576 heartbeats, 4: 2782, 8: 5200, 16: 10096. Open: the client. No state of ArenaSpecFixed is deleted yet: the walk from `Searched` to the end of the give-back part (without `Placed` and `Roomy`, first node and end of the list fixed by hand) still exceeds 4000000 heartbeats, because paths around the `resize` call end with atoms that have no common form (one join keeps 2 of 3 walks, the one around it 2 of 2). Traced (`trace.fsym.join`): the path that called `resize` ends with the old bytes and, apart from them, `if len < n then (the grown bytes as a region of their own, and their claim) else emp`; the path without the call has the node's bytes in one region. Atoms are paired one by one, so no pairing exists; the two would need an entailment per path into one state, not equality up to AC. Smallest case: `SepAuto.Joins.pieces`. A join of the pieces alone is not shown to help: with `n` such calls on regions of their own, the paths that join (the grown region in one piece) cost 1586, 41594, 226823, 923202 heartbeats for n = 1 to 4, those that do not 2408, 27656, 176424, 833885. On the same engine the 12 walks of Alloc.lean take 8312774 heartbeats together, the largest 4345037 (the give-back of a node with neighbours on both sides); why that is more than the 3230385 measured for the request below is not known. `Upper`, `Taken` and `Pushed` are claude/fsym-grant-return's (#1482).
+Progress: Engine part done (#1489): `joinWalk` walks the rest of a program once from the common state of the paths (atoms by head and address, differing values as variables, common facts), and keeps what each path knows as one case of `Paths`, used where the common state is not enough (docs/proof-automation.md, Joins of paths). Reproducer (SepAuto/Joins.lean, FTotalTriple, FTriple, CTriple, FTTotalTriple): n = 2: 1576 heartbeats, 4: 2782, 8: 5200, 16: 10096. Open: the client. No state of ArenaSpecFixed is deleted yet: the walk from `Searched` to the end of the give-back part (without `Placed` and `Roomy`, first node and end of the list fixed by hand) still exceeds 4000000 heartbeats, because paths around the `resize` call end with atoms that have no common form (one join keeps 2 of 3 walks, the one around it 2 of 2). Traced (`trace.fsym.join`): the path that called `resize` ends with the old bytes and, apart from them, `if len < n then (the grown bytes as a region of their own, and their claim) else emp`; the path without the call has the node's bytes in one region. Atoms are paired one by one, so no pairing exists; the two would need an entailment per path into one state, not equality up to AC. Smallest case: `SepAuto.Joins.pieces`. A join of the pieces alone is not shown to help: with `n` such calls on regions of their own, the paths that join (the grown region in one piece) cost 1586, 41594, 226823, 923202 heartbeats for n = 1 to 4, those that do not 2408, 27656, 176424, 833885. On the same engine the 12 walks of Alloc.lean take 8312774 heartbeats together, the largest 4345037 (the give-back of a node with neighbours on both sides); why that is more than the 3230385 measured for the request below is not known. `Upper`, `Taken` and `Pushed` are claude/fsym-grant-return's (#1482). Two gaps keep paths apart: paths that leave blocks at different depths (only the innermost shared rest is marked as a join), and a path that calls on a region ends with the region in pieces. A draft on claude/p09-join-state (3b4760b79d, not merged) lists the shared rests and joins at the outermost one, and plans a path without a partner back into the state where the paths begin: `leaves` has one walk at every join (3766 heartbeats for n = 4, 10804 for n = 8), `grows_2` joins (4528), `grows_4` joins at the first conditional only (then "unknown free variable"). A complete join may not be enough: joined by hand, 1 to 4 calls cost 1586, 41594, 226823 and 923202 heartbeats.
 
 Request: At `x >>= f` each path of `x` carries its own copy of the continuation `f`, so `n` conditionals in sequence cost `2 ^ n` walks of what follows, also when every path reaches the join with the same state. An inferred post (P09-E2) is `∃ b : Bool, if b then Q₁ else Q₂`, which splits again at the next step. Reproducer (word `*p`, `n` times `if b i then *p = *p`, each branch ending in the same `up (pts p 8 v)`): FTotalTriple (up (pts p 8 v)) (writes p b n) (fun _ => up (pts p 8 v)), with `writes p b (n + 1) = do if b n then let v ← Zig.load (BitVec 64) 8 p; Zig.store (α := BitVec 64) 8 p v; writes p b n`, by `repeat unfold writes; fsym`. Heartbeats (`trace.fsym.total`): n = 1: 1055, 2: 2325, 4: 10413, 6: 43709, 8: 179980, a factor of 2 per conditional. Client: the body of `heap_ArenaAllocator_alloc.loop31` (ArenaSpecFixed/Alloc.lean), five parts in sequence with several paths each. Without the states between the parts, one `fsym` walk of that body does not finish in 40000000 heartbeats (about 45 minutes on p0); with them the 12 walks of Alloc.lean take 3230385 heartbeats together, the largest 549459. Wanted: where a branch or an exit `match` ends and the program goes on, compute one post from the posts of the paths: the atoms that all paths have (up to the terms that differ, which become existentials with the facts that all paths prove), checked by one entailment per path, and walk `f` once from it; when the paths have no common state beyond a disjunction, keep today's walk per path. Then no state between parts is written down.
 
@@ -3247,13 +3304,13 @@ Deletion plan: Deleted: `loop31_run` and `loop31_ct`. The states between the par
 
 Status: **open**. Requester: lane c14-cond-start (2026-12-25, PR #1468).
 
-Progress: Open. `Proofs/Shared/Late/Protocol.lean` was written from `Proofs/Shared/Handoff/Protocol.lean`: 969 of its 1310 nonblank lines are also in the hand-off's `Protocol`, `Steps` or `Ops` file, and 221 of the 936 of `Late/Steps.lean`. The condition's step (`cstep`) and the event's (`estep`) are the same argument. The differences are the producer's thread (3, not 1), a thread that is joined before the protocol starts (the words are `Ok` for `Alive` threads, `U.g1`) and the read-shared `io` in the hand-off's rest. Not factored in PR #1468, because PR #1455 changes the hand-off's files at the same time. Not checked: how much of `Proofs/Sync/Gate/Protocol.lean`, which has lemmas of the same names, is the same argument.
+Progress: Open. `Proofs/Shared/Late/Protocol.lean` was written from `Proofs/Shared/Handoff/Protocol.lean`: 969 of its 1310 nonblank lines are also in the hand-off's `Protocol`, `Steps` or `Ops` file, and 221 of the 936 of `Late/Steps.lean`. The condition's step (`cstep`) and the event's (`estep`) are the same argument. The differences are the producer's thread (3, not 1), a thread that is joined before the protocol starts (the words are `Ok` for `Alive` threads, `U.g1`) and the read-shared `io` in the hand-off's rest. Not factored in PR #1468, because PR #1455 changed the hand-off's files at the same time; it lands with PR #1547. Not checked: how much of `Proofs/Sync/Gate/Protocol.lean`, which has lemmas of the same names, is the same argument. The same holds for the clients of an event alone: `Facts`, `U`, `Facts.estep` and `estep` of `Proofs/Shared/EventOnce/Protocol.lean` and `U.place` and `inv_move` of `EventOnce/Steps.lean` repeat those of `Proofs/Shared/EventRounds` (review of PR #1547, 2026-12-26). `EventOnce` has one task and one round and no lock, `EventRounds` two tasks, two rounds and a lock with the data.
 
-Request: State the part of the protocol that both clients share once: `main` waits at a condition in a loop, one producer changes the data under the mutex and signals once, and an event may be set at the end. Parameters: the producer's thread, the predicate of the threads for which the words are `Ok`, the client's places with their `quiet`/`hasR`/`sigd` facts, and what a client adds to the rest. The step lemmas (`U.congrHist`, `stable`, `U_frame_native`, `U_stepIn`, `U_own_native`, `cstep`, `estep`, `fitsL`, `fitsC`, `fitsE`) are then proved once, without a new judgment or contract.
+Request: State the part of the protocol that both clients share once: `main` waits at a condition in a loop, one producer changes the data under the mutex and signals once, and an event may be set at the end. Parameters: the producer's thread, the predicate of the threads for which the words are `Ok`, the client's places with their `quiet`/`hasR`/`sigd` facts, and what a client adds to the rest. The step lemmas (`U.congrHist`, `stable`, `U_frame_native`, `U_stepIn`, `U_own_native`, `cstep`, `estep`, `fitsL`, `fitsC`, `fitsE`) are then proved once, without a new judgment or contract. For the event clients: the event's facts and its step (`Facts`, `U`, `Facts.estep`, `estep`, `U.place`, `inv_move`) over a family of tasks, with the lock and what it holds as a parameter that can be `FLock.noWord`.
 
-Workaround sites: `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean`
+Workaround sites: `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean`, `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`
 
-Deletion plan: After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are.
+Deletion plan: Move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. Then state the event clients' part once in `Proofs/Shared`, make `EventRounds` and `EventOnce` instances of it and delete the copies in `EventOnce`; `OnceCode.run_spec` and `run_safe` stay as they are. The threads' shape is the row `client-thread-shape`, which comes first.
 
 <a id="row-state-if-claim-under-ex"></a>
 ### #state-if-claim-under-ex a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return
@@ -3364,37 +3421,29 @@ Deletion plan: Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/
 <a id="row-union-payload-load-first"></a>
 ### #union-payload-load-first a load of an array item tries the tagged-union payload rule before the field rule
 
-Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
 
-Progress: 
+Historical note: DONE (claude/fsym-step-budget, PR #1532). The rule was not dear for its union: the planner compared the command's pointer with that of every typed atom of the state by the arithmetic solver and by `simp … at *` over the whole context, for each rule whose precondition has a typed atom. `ptrsApart` (ZigLean/Sep/Fsym/Auto.lean) decides by the pointers' terms: two literal distances from one pointer, or a pointer whose block no fact ties to the other's. No rule is moved or named: `FTotalTriple.encField_loadElem` is gone from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. Regression: tests/roadmap/sep-auto/SepAuto/PtrApart.lean.
 
 Request: A `load T b (p.elem k i)` at a literal index from an owned `[n]T` closes by `FTotalTriple.encField_loadElem`, but `unionPayload_load0` is tried first and fails on every load, after it has unfolded the array's encoding. In a tail call of std's SHA-256 `round` (about 130 loads) it is more than half of the walk: 367k heartbeats, and 158k with `encField_loadElem` named first in the `fsym` call. Wanted: reject the union rule from the head of the owned value's type before its premises are searched.
-
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
-
-Deletion plan: Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean.
 
 <a id="row-fsym-step-budget"></a>
 ### #fsym-step-budget a walk of straight-line code stops after 400 steps
 
-Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
 
-Progress: 
+Historical note: DONE (claude/fsym-step-budget, PR #1532). `stepBudget` (ZigLean/Sep/Fsym/Auto.lean, still 400) counts only the steps in a row that do not make the program shorter: an inlining, a split on a variable, a retry with more facts or views. A command that a rule runs and an `if` that is replaced by a branch start it anew, so it bounds the engine's own loops and `maxHeartbeats` bounds the program; there is no option to raise. `walk` is a loop over the steps, so the native stack does not grow with the program. `round256_spec` and `round512_spec` each close in one `fsym` without a name of a tail call (commit c526c4490d of the branch); they keep the 24 contracts for the time that takes (row `long-walk-cost`). Regression: tests/roadmap/sep-auto/SepAuto/StepBudget.lean (long programs in three backends; walks without progress stop with `fuel_exhausted`).
 
 Request: `fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with "out of fuel (step budget exhausted)". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.
-
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
-
-Deletion plan: Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function.
 
 <a id="row-join-right-lock-families"></a>
 ### #join-right-lock-families The right to join a thread is a resource only in programs whose threads share no word
 
 Status: **open**. Requester: lane c07-step2 (C07, 2026-12-25).
 
-Progress: Open. `ForkJoin.Rights` has the rights for programs without a shared word (`wp_spawn_right`, `wp_join_right`, `wp_detach`), and `ScWords` keeps a detached thread's part (`Mem.goneB`).
+Progress: Open. `ForkJoin.Rights` has the rights for programs without a shared word (`wp_spawn_right`, `wp_join_right`, `wp_detach`), and `ScWords` keeps a detached thread's part (`Conc.joinedB`).
 
-Request: Two libraries lack the rights. (1) The lock families (`ZigLean/Sep/Sync/Lock.lean`): `joinedB` counts a detached thread as joined, so the invariant gives it no part from the detach on, and no rule admits a detach. A right in the lock's resource (a handle that a mutex protects) also needs the lock's side of `RightsCov`: the token is then in the rest, and the clock that covers the spawn is the lock's. (2) `ScWords` with words: a client's `R` can order the joins, but the ledger is only in `ForkJoin`. In `ForkJoin` a detached thread spawns nothing (`JoinAt.leaf`), until the run goes on after `main`'s end (C07 step 3).
+Request: Two libraries lack the rights. (1) The lock families (`ZigLean/Sep/Sync/Lock.lean`) keep a detached thread's part (`joinedB`), but no rule admits a detach. A right in the lock's resource (a handle that a mutex protects) also needs the lock's side of `RightsCov`: the token is then in the rest, and the clock that covers the spawn is the lock's. (2) `ScWords` with words: a client's `R` can order the joins, but the ledger is only in `ForkJoin`. The join rules of these libraries (`ScWords.Of.join_wp`, `ViewWords.join_wp`, `TwoLock`'s `Of.join_wp`, `ZigLean/Sep/Sync/TwoLockThreads.lean`) admit only a join by the spawner (the record has `spawner := t`), and ask for a rank that puts the target above the joiner in every ghost state (`hrk`), not only in those that the invariant admits. Also open: that a turn of the scheduler is a chain of `Conc.Detach.ThreadStep`s. `Reach` has the states of the thread records (`Reach.states`) and `handleOpen_iff` for these steps, not for each memory of a run.
 
 Workaround sites: `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean`
 
@@ -3416,15 +3465,11 @@ Deletion plan: `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]
 <a id="row-undef-field-return"></a>
 ### #undef-field-return a function that returns a constant with an undefined field is not translated
 
-Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-hash).
+Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-hash).
 
-Progress: 
+Historical note: DONE (claude/a02-undef-return). `Air2Lean/UndefFlow.lean` finds every value of the program that can have undefined parts: constants, stores, locals, block results, results and arguments of calls, and the aggregates, optionals, error unions and unions made of them. `Func.raw` lists them, and they are carried as `Zig.Bytes T` (docs/generated-code.md, "Values with undefined parts"); this replaces `rawFunctions`. A read of an undefined part is `.unspecified` as before. An undefined constant that a use needs whole is rejected. Fixture on all four versions, with native rows: tests/roadmap/undef-values. In the library, owned bytes that are no value split into pieces and join again (`EUpd.split_pieces`, `EUpd.join_pieces`, ZigLean/Sep/Mem/Struct.lean), and `free` takes the pieces (`FTotalTriple.free_room_pieces`). std's `hash` is translated and proved: `hash256_spec` and `hash512_spec` (tests/roadmap/std-sha2/StdSha2/Hash.lean) replace the theorems about `update; final`.
 
 Request: std's `Sha2x32.init` and `Sha2x64.init` end in `return Self{ .s = ..., .buf = undefined, .buf_len = 0, .total_len = 0 }`. The export has this as a `ret` of a constant with an `undefined` field, and the translator rejects the function on 0.14.1 to 0.17.1: "crypto.sha2.Sha2x32(...).init: inst 0: an `undefined` operand is outside the subset" (`checkUndefOperands`, Air2Lean/Check.lean). So no caller of `init` is translated, among them `hash`, and with them every std hash that starts from such a state. Reproducer: an export of tests/roadmap/std-sha2/sha2.zig that calls `sha2.Sha256.hash(ptr[0..len], out, .{})`. The value has a form already: a function whose result is only copied returns `Zig.Bytes T` (`rawFunctions`), and a store of the same constant writes the bytes of its undefined parts as undefined (`undefParts`). Wanted: `ret` (and `br`) of a partly undefined constant makes the function return `Zig.Bytes T` with these bytes; a caller that reads the whole value decodes it and stops with `.unspecified`, as for the raw functions there are.
-
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
-
-Deletion plan: Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`.
 
 <a id="row-join-context-fact-copies"></a>
 ### #join-context-fact-copies paths whose terms hold a proof from their own copy of a context fact do not join
@@ -3511,3 +3556,652 @@ Status: **closed**. Requester: P09 (the arena's retaining reset, claude/p09-reta
 Historical note: DONE (claude/p09-retain-land). `notedLocal?` asks for the type of a noted local only where the local is in scope, and a return whose first attempt noted any local, also one of a case that the plan split off, gets its last attempt with the splits in the plan. Regressions: `if_ex_match` and the rejected statement after it in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean; `loop66_ct` of tests/roadmap/alloc-arena/ArenaSpec/Loop66.lean.
 
 Request: A plan that splits the state's `if`, or a local, plans each case in the case's own context, and a `match` there may wait for a local of that case (`noteLocal`). At a return, `(← inferType x)` after `lctx.contains x &&` ran before the test (a nested action is lifted out of `&&`), so the walk of the arena's `loop66` ended with `unknown free variable`. Without that error the return would keep the attempt that defers the split (`deferMatch`) as its last one.
+
+<a id="row-invgen-switch-loop"></a>
+### #invgen-switch-loop No generator family covers a loop of a labelled switch
+
+Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+
+Progress: Not started; design in the handoff.
+
+Request: A loop whose selector is the local `dispatchValueN` needs an invariant indexed by the selector and the measure `B * data + rank`. The families read one counter or one walk. Wanted: the rank from the graph of the transitions that consume nothing (a cycle is refused), and the invariant from a reference function of the specification that keeps its value. A relation without such a function (`countdown`) may stay refused.
+
+Workaround sites: `tests/roadmap/dispatch-templates/TokenizerProof.lean`, `tests/roadmap/dispatch/CountdownProof.lean`
+
+Deletion plan: Delete the hand-written `inv` of both files once the family generates them.
+
+<a id="row-invgen-fold-by-crc"></a>
+### #invgen-fold-by-crc No generator family has the value of a fold by a specification function over the bytes passed
+
+Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+
+Progress: Not started. May become one row with `invgen-fold-by-call`.
+
+Request: The invariant is `state = bytes poly ones (bs.take i)`, `bytes` a function of the specification. In two loops the slice itself shrinks by 8 bytes per iteration, in two the state is a memory cell.
+
+Workaround sites: `tests/roadmap/asm-crc32/Crc32/Proofs.lean`
+
+Deletion plan: Delete `hardInv` and `softInv` once the family generates them.
+
+<a id="row-invgen-fold-by-call"></a>
+### #invgen-fold-by-call No generator family has a value that a call folds block by block
+
+Status: **open**. Requester: P09, claude/p09-indexed-fill (2026-12-26).
+
+Progress: Not started; the generator refuses the loop today because the state behind the pointer is two translated structures.
+
+Request: The two `loop83.inv` of SHA-2 need `state = fold of round over the blocks passed`, where the step is a call.
+
+Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
+
+Deletion plan: Delete the two `loop83.inv` once the family generates them.
+
+<a id="row-invgen-store-from-end"></a>
+### #invgen-store-from-end No generator family has an array written from its end, nor a stored value in a local that the loop changes
+
+Status: **open**. Requester: P09, claude/p09-indexed-fill (2026-12-26).
+
+Progress: Not started.
+
+Request: `loop72.inv` and `loop75.inv` of SHA-2; also `powers` in the fixture loop-tactics/indexed of that branch.
+
+Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
+
+Deletion plan: Delete `loop72.inv` and `loop75.inv` once the family generates them.
+
+<a id="row-invgen-heap-order"></a>
+### #invgen-heap-order No generator family states the order of a binary heap
+
+Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+
+Progress: Not started; only the reasons of the generator are known.
+
+Request: The four loops of `des_queue_drain`, in 8 translations (32 of the hand-written loops), carry `Rising`, `Sinking`, `Filled` and `Draining`, which no numeric fact gives. They also use `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, and a struct cell.
+
+Workaround sites: `tests/roadmap/wasm-correspondence/WasmCorrespondence/Queue.lean`
+
+Deletion plan: Delete the hand-written invariants of the four loops once the family generates them.
+
+<a id="row-invgen-protocol-loop"></a>
+### #invgen-protocol-loop No generator family covers a loop over the shared state of a protocol
+
+Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+
+Progress: Not started.
+
+Request: 18 loops speak of a lock, a futex word or ghost tokens (`WP.loop`). The source of the invariant may have to be the statement of the protocol.
+
+Workaround sites: `Proofs/Sync/Gate/IoCode.lean`, `Proofs/Threads/CounterCode.lean`
+
+Deletion plan: Delete the hand-written invariants once the family generates them.
+
+<a id="row-invgen-credit-call-loop"></a>
+### #invgen-credit-call-loop No generator family covers a loop that calls through an abstract interface with credits and room
+
+Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+
+Progress: Not started; the generator refuses the loop ("a call").
+
+Request: `pushAll` calls any queue. Its invariant pays the steps left (`credits`, `spent`) and splits on the room.
+
+Workaround sites: `tests/roadmap/queue-adt/QueueAdt/Bounds.lean`
+
+Deletion plan: Delete `allInv` once the family generates it.
+
+<a id="row-invgen-device-trace"></a>
+### #invgen-device-trace No generator family covers a loop that polls a volatile register
+
+Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+
+Progress: Not started; the generator refuses the loop ("a volatile load").
+
+Request: The invariant is about the trace of the device.
+
+Workaround sites: `tests/roadmap/volatile-effects/DeviceEffects/Proofs.lean`
+
+Deletion plan: Delete the hand-written invariant once the family generates it.
+
+<a id="row-invgen-sweep-slice-items"></a>
+### #invgen-sweep-slice-items The sweep over a slice refuses two shapes that a client may need
+
+Status: **open**. Requester: P09, claude/p09-switch-loops (2026-12-26).
+
+Progress: No client needs them today.
+
+Request: An item that is handled in several ways (`Zig.ItemSpec` is about vector items only), and calls that leave nothing of an item, such as a `free` per item. The two refusals are in `define`, Air2Lean/InvGenSwept.lean; tests/roadmap/loop-tactics/items/items.zig has refused loops.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-invgen-plain-caller"></a>
+### #invgen-plain-caller A loop invariant that holds `unmetered` has no plan in a state that holds `plain`
+
+Status: **open**. Requester: P09, claude/p09-indexed-fill (2026-12-26).
+
+Progress: Not started.
+
+Request: `plain` is `noStack` and `unmetered`; the planner does not split it.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-fsym-pointer-equation"></a>
+### #fsym-pointer-equation The arithmetic solver does not rewrite with an equation of two pointers
+
+Status: **open**. Requester: P09, claude/p09-indexed-fill (2026-12-26).
+
+Progress: Not started. Generated invariants can avoid it by pinning the locals as one structure.
+
+Request: With `snd.v = snd'.v` and `snd'.v.off = 0` in the context, `(A + snd.v.off.toNat) % 4 = 0` is not proved (`round256_spec` on claude/p09-indexed-fill).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-v01-memory-dictionaries"></a>
+### #v01-memory-dictionaries The interpreter has memory encodings for pointers, wide integers and aggregates at 64-bit little-endian targets only
+
+Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
+
+Progress: In progress in #1593: `Sem.encOf` is one definition over pointer width, byte order, alignment cap and padding rule; 14 round-trip theorems are open.
+
+Request: `hasDicts` and `loadAs` in Air2Lean/Sem.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-v01-lane-pointers"></a>
+### #v01-lane-pointers The interpreter has no pointer to a vector lane, no big-endian bit-pointer and no vector items without byte lanes
+
+Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
+
+Progress: Not started.
+
+Request: `bitPtr?` and `kindReason` in Air2Lean/Sem.lean. 471 functions are outside the semantics for the lane pointers alone.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-t03-nullable-slice-order"></a>
+### #t03-nullable-slice-order The length of a stored `[]allowzero T` has the wrong byte order at big-endian targets
+
+Status: **open**. Requester: V01, claude/v01-memdict (2026-12-26).
+
+Progress: Soundness finding. The fix is in #1593; the generated BigEndian/Names files and the check of the model against the native s390x run are open.
+
+Request: `emitStorageEnc` (Air2Lean/Emit.lean) writes the length little-endian; a native s390x run of tests/roadmap/big-endian/names.zig shows big-endian.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-air-certificate-registries"></a>
+### #air-certificate-registries A translation with a model registry gets no certificate
+
+Status: **open**. Requester: V02, claude/v02-census (2026-12-26).
+
+Progress: Not started. It is the largest reason in the census: 3550 of the 15060 accepted functions without a certificate.
+
+Request: Certificates in which a registry function is an explicit premise or a named external, as other calls outside the program are; then the refusal in Air2Lean/Main.lean goes.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-os-rows"></a>
+### #sem-os-rows The interpreter has no arm for the OS rows
+
+Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
+
+Progress: Not started.
+
+Request: A call that `FCtx.osCall` emits is outside `Sem`, so no function over a futex, clock or lock row of the OS has a certificate.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-io-future"></a>
+### #sem-io-future The interpreter has no arm for `Io.async` and `Io.Future`
+
+Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
+
+Progress: Not started.
+
+Request: The task writes a result record, which `SpawnTargets` does not hold (`boundReason`, Air2Lean/Sem.lean).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-external-ops"></a>
+### #sem-external-ops The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs
+
+Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
+
+Progress: Not started. The flagged float operations (MTH-09) need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).
+
+Request: Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-whole-program-groups"></a>
+### #whole-program-groups Whole-program equality is not proved for a program with an `Io.Group`
+
+Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
+
+Progress: Not started.
+
+Request: `LeOnS` has rules for spawn and join only (`LeOnS.joinC`, Air2Lean/SemSched.lean).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-io-in-memory"></a>
+### #sem-io-in-memory `std.Io` and `Io.Group` values have no bytes in the interpreter
+
+Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
+
+Progress: Not started.
+
+Request: Loads and stores of them are stuck; `iogroup.groupCounter` and `groupConcurrent` have no certificate for this reason.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-modules-default-build"></a>
+### #sem-modules-default-build `lake build Air2Lean` does not build every `Air2Lean.Sem*` module
+
+Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
+
+Progress: Not started.
+
+Request: A green build hid a broken Air2Lean/SemSched.lean on a merge batch. The library target should cover them, or a check should name the modules it leaves out.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-futex-word-turns"></a>
+### #futex-word-turns A futex wait at a word next to a lock has no turn budget
+
+Status: **open**. Requester: C13, claude/c13-event-budget (2026-12-26).
+
+Progress: Charged forms of the OS rules are on the branch; the contract part is a maintainer question (a new entry of the proof-framework list).
+
+Request: A protocol that counts turns cannot use `IoFutexImpl.waitWord_wp` and `wakeWord_wp`, which ask for `P.cost = none`, and the contract does not say that a thread whose compare failed has seen the newest write. Recommended: an optional part, as `IoFutexImpl.LockTurns`. Counterexample without it: `event_not_returns`, tests/roadmap/fair-gate/FairGate/EventStale.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-event-turns"></a>
+### #event-turns `EventImpl` has no turn budget
+
+Status: **open**. Requester: C13, claude/c13-event-budget (2026-12-26).
+
+Progress: Needs `futex-word-turns` first; the optional part is a maintainer question.
+
+Request: Every rule of `EventImpl` asks for `P.cost = none`, so no client of an event has a completion theorem.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-threaded-futex-turns"></a>
+### #threaded-futex-turns `Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns`
+
+Status: **open**. Requester: C13, claude/c13-event-budget (2026-12-26).
+
+Progress: The OS rules below it have charged forms on the branch.
+
+Request: The rule of std's wait code (`FutexWaitCode.part_wp`, ZigLean/Sep/Std/ThreadFutexPart.lean) has no charge and does not say that the `timespec` block holds no turns. macOS needs a premise that bounds `EINTR`.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-asm-stage2-block-registers"></a>
+### #asm-stage2-block-registers The self-hosted backend's register choice is judged per instruction, not per block
+
+Status: **open**. Requester: A02, claude/a02-x64-crypto (2026-12-26).
+
+Progress: Not started. No allowlist entry has the shape today, so no translated program is affected.
+
+Request: With `-fno-llvm` a free register operand can share the register of an operand pinned in another instruction: ` addq %[x], %[y]\n incq %[p]` with `[p] "+{rax}"` gets `y` and `p` both in `rax`. `checkAsmIsaBackend` (Air2Lean/AsmBackends.lean) would accept the block. Fix: for `stage2_x86_64`, judge the operand kinds of the whole block. Same upstream bug as docs/upstream/x86_64-stage2-asm-shared-register.md.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-premise-index-committed-fixtures"></a>
+### #premise-index-committed-fixtures The compiled premises of the committed fixtures are not compared with the index
+
+Status: **open**. Requester: E03, claude/e03-compiled-premises (2026-12-26).
+
+Progress: Not started; no concrete missing premise is known.
+
+Request: `premises.py compiled --strict` compares Proofs/ and ZigLean, `theorem_universe.py gate` (#1600, open) gate-time translations. Every other indexed theorem file is audited by `theorem_universe.py audit`, whose report is never compared, so a premise that only elaboration brings can be missing there unnoticed. Closes when `audit` makes the same comparison and passes.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-canon-item-field-chain"></a>
+### #canon-item-field-chain The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it
+
+Status: **open**. Requester: V02, claude/v02-canon-rest (2026-12-26).
+
+Progress: Not started. Recommended: stop the fold and emit the AIR as it is (a maintainer question).
+
+Request: The fold turns `slice_elem_ptr`, a field pointer and a load into a read of the whole item and a field of its value. It reads undefined bytes of other fields and enters a larger read in the race record, so it is in none of `=`, `⊑`, `≼`. The alternative is a relation up to read entries. Reproducer: `itemField`, tests/roadmap/air-semantics/CanonRewrites.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-canon-whole-array-item"></a>
+### #canon-whole-array-item `itemReads`' fold of a whole-array load with its item is trusted
+
+Status: **open**. Requester: V02, claude/v02-canon-rest (2026-12-26).
+
+Progress: Not started. Same choice as `canon-item-field-chain`.
+
+Request: Zig 0.14.1 and 0.15.2 load an array and take one item; the fold reads the item only. The record of reads differs, and other items may be undefined. Reproducers: `whole_not_ub` (CanonConc.lean) and `local_undef` (CanonItemReads.lean), tests/roadmap/air-semantics.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-atomic-word-from-fresh-bytes"></a>
+### #atomic-word-from-fresh-bytes An owned atomic word from the plain bytes of a new block
+
+Status: **open**. Requester: M01 (claude/m01-session, 2026-12-25).
+
+Progress: 
+
+Request: `aptsE p v` (the arena's list heads, `mem CI ctx u f`) needs cells tagged with their own atomic location. At the program's start the tag can be set (`FAdmit.At.aptsE`, whose premise is `shapes m = []`), but no rule makes one of a stack slot's or a new block's plain bytes: the invariant of a memory (`FSeq`, `FConc`) does not exclude an atomic location in its list that names a block not allocated yet, so the retagging of such a block's cells is not sound for every memory it admits. Wanted: the invariant 'every atomic location is of an allocated block' in both, kept by every step, and from it a form of `allocStack` and `alloc` whose post gives tagged words. Then a program may initialize an arena in a local variable; until then a proved client keeps the arena in a global.
+
+Workaround sites: `tests/roadmap/alloc-arena/session.zig`
+
+Deletion plan: make `session_arena` and `session_fixed` locals of `arena_session` in `session.zig`, and derive `arenaAt` from the slot in `Session/Arena.lean`.
+
+<a id="row-struct-slot-as-fields"></a>
+### #struct-slot-as-fields A stack slot's struct bytes handed to a callee that takes the struct's fields
+
+Status: **open**. Requester: M01 (claude/m01-session, 2026-12-25).
+
+Progress: 
+
+Request: A function builds a linked list in its stack slots: each node is a struct written field by field, so the walk holds `bytesAt s A n .stack (writeBytes (writeBytes … (encode a)) 8 (encode b))`. The callee's precondition is a list (`listSeg`) whose node is the fields: `pts s 8 a ⋆ pts (s.add 8) 8 b`. `fsym` has the views of one stored value (`Structs`, `Fields`), but at the call it does not cut a slot's written bytes at the offsets that the callee's `pts` atoms name, and does not fold the nodes into the list from the outermost pointer. Wanted: when a planned precondition asks for `pts (s.add o) a v` and the state has a run of bytes at `s` that covers it, cut the run there (`up_bytesAt_cuts0`) and read the piece's value from the writes; then fold the constructor of a registered list family whose head pointer is known.
+
+Workaround sites: `tests/roadmap/alloc-arena/Session/Two.lean`
+
+Deletion plan: Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`.
+
+<a id="row-event-without-lock"></a>
+### #event-without-lock An event has no contract for a program without a lock (`FLock` needs a word in memory)
+
+Status: **closed**. Requester: C14 lane c14-timed-client (2026-12-25).
+
+Historical note: DONE (PR #1455). `LockWord.c` can be 0: a lock without a word (`ZigLean/Sep/Sync/LockWord.lean`). `LockWord.HasWord` (`c ≠ 0`) is the presence; the facts about the word take it, and a thread in the lock's code gives it (`WInv.hasWord`). Without a word the invariant asks for no block and nobody is in the lock's code (`WInv.noCode`, `FLock.Inv.not_busy`), so no rule of `MutexImpl` applies. `FLock.noWord` is the instance for a program whose threads share no mutex. The texts of `MutexImpl`, `CondImpl`, `EventImpl` and `EventTimedImpl` are as before. Client: `once` (`Proofs/Shared/EventOnce`, `EventTimed.Client.once_spec`, `once_safe`).
+
+Request: Done. Rejected: the word as an optional part of the invariant (a second definition next to `c`, with the same presence argument in each fact about the word); a mutex added to the client (it proves another program); a dead or missing block for the word without the change of the word's own facts (`WInv.stepIn` needs the word's cells in the frame); the event's contract over a base without a lock (it restates every rule of `Event.lean`).
+
+Deletion plan: No workaround was built. Deleted: `EventTimed/OnceGap.lean`, whose theorem `once_no_protocol` is false now.
+
+<a id="row-client-thread-shape"></a>
+### #client-thread-shape Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns)
+
+Status: **open**. Requester: C14 lane c14-timed-client (/review of PR #1455, 2026-12-25).
+
+Progress: Open. `Proofs/Shared/EventOnce` has the family for one task and `Proofs/Shared/EventRounds` for two: `Shape` with `lt`, `main`, `task`, `congr`, `updTask`, `updMain`, `tls_task` and `setTls` (`Protocol.lean`), `spawners`, `inv_setTls`, `shape_spawn` and `qkid_fin` (`Steps.lean`), `task_wp` (`Code.lean`). `Proofs/Threadsync/WaitGroup` has `Shape`, `Shape.congr`, `Shape.task`, `shape_main`, `shape_spawn`, `spawners`, `qkid_fin` and `task_wp`. `Proofs/Shared/MutexCounter/Protocol.lean` has `Shape`, `shape_upd`, `shape_tls`, `shape_setTls`, `spawners` and `inv_setTls`. The other clients in the sites have a `Shape` or `spawners` of their own. The definitions differ in the number of tasks, in the places of the client at which a task is spawned or joined, and in the `threadlocal` instances: `EventOnce`, `EventRounds` and `MutexCounter` have them in the thread's record, `WaitGroup` and `Handoff` do not.
+
+Request: A library `Shape` over `main` and a list of tasks: per task, whether it is spawned and whether it is joined, as functions of `main`'s place, and its `threadlocal` instances. With it the lemmas above, stated once: the threads with a place, a step of `main` or of a task, the spawn, the join, the start and the end of a task's instances, `spawners`, and a task's walk from its instances to its end (`task_wp`, `qkid_fin`). A client gives its places and which of them are `main`'s or a task's. It is a definition with lemmas, no new judgment. A change of the thread's record (the field `tls` of PR #1399) then changes one place.
+
+Workaround sites: `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean`
+
+Deletion plan: State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`.
+
+<a id="row-timed-wait-deadline-copies"></a>
+### #timed-wait-deadline-copies The deadline part of `Io`'s waits with a timeout is proved again for each program
+
+Status: **open**. Requester: review of PR #1547 (2026-12-26).
+
+Progress: Open. std's `Io.Timeout.toDeadline` and the check after a wake-up (`toDurationFromNow` in `Io.Event.waitTimeout`, `untilNow` in `Io.Condition.waitTimeout`) are the same code in each program, but each translation has its own names and types. So `toDeadline_spec`, `past`, `past_spec` and `loop_eq` of `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean` are near copies of those in `tests/roadmap/event-reuse/EventReuse/Timed.lean`, and `past` and `past_spec` of `IoThreaded/CondTimed.lean` of those in `tests/roadmap/cond-timeout/CondTimeout/Spec.lean`, which has `toDeadline_spec` once more. They differ in the `Io` value, the clocks and whether the range is `OkLeft` or `Ok`. The arithmetic is in the library already (`IoTimeout.Deadline`, `Ok`, `OkLeft`, `Expired`).
+
+Request: Code structures in `ZigLean/Sep/Std`, as `ThreadDeadline.lean` has for `std.Thread.Futex.Deadline`: one for `Io.Timeout.toDeadline` and one for each check, over an `IoClockSlot`, with the decoder of the program's `Io_Timeout` as a field and each generated function as a code equation. Their contracts (`toDeadline_spec`, `past_spec`) are then proved once, for every `IoClocks` range, and `loop_eq` for every `IoEventTimedCode`. `scripts/proof-framework.py` lists a structure of code as a new entry, so it needs an approval.
+
+Workaround sites: `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean`, `tests/roadmap/io-threaded/IoThreaded/CondTimed.lean`, `tests/roadmap/event-reuse/EventReuse/Timed.lean`, `tests/roadmap/cond-timeout/CondTimeout/Spec.lean`
+
+Deletion plan: State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements.
+
+<a id="row-sem-constant-parts"></a>
+### #sem-constant-parts The interpreter has no slice constants and no constants with a pointer or slice part
+
+Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+
+Progress: Not started.
+
+Request: `operand` and `constAgg` are stuck on `.sliceConst`, on pointer parts of aggregates, and on optional and error-union constants with such a payload. 303 functions are outside for slice constants (274 for nothing else), 524 for payloads. Reproducer: `constReason` in Air2Lean/Sem.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-aggregate-bitcast"></a>
+### #sem-aggregate-bitcast The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16
+
+Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+
+Progress: Not started.
+
+Request: There the cast reinterprets memory. The cast reason keeps 568 functions outside (551 for nothing else); the count is not split by kind of cast. Reproducer: the `bitcast` arm of `shapeReasons` in Air2Lean/Sem.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-air-certificate-switches"></a>
+### #air-certificate-switches Certificates take only integer selectors and no labeled switch
+
+Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+
+Progress: Not started. Selectors that are enums or a union's tag certify since #1579; labeled switches do not.
+
+Request: `Sem` has the arms (#1604); the generator rejects them ("a switch on a non-integer"). Reproducer: Air2Lean/Certificate.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-aircert-copy-slice-length"></a>
+### #aircert-copy-slice-length `Sem` has no address for the length of a read-only copy of a slice
+
+Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+
+Progress: Not started.
+
+Request: A `struct_field_ptr` into a copy is a value (`Value.ref`); a `ptr_slice_len_ptr` is stuck there, so the copy stays a memory block and `forwardReadOnlyCopies` stays trusted for the function. Reproducer: Air2Lean/Sem.lean, `evalMem`, arm `.sliceFieldPtr` (no `.ref` case).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-aircert-payload-pointers"></a>
+### #aircert-payload-pointers No certificate rule for a pointer into an optional or union payload
+
+Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+
+Progress: Not started.
+
+Request: `Sem` runs `optional_payload_ptr` and the union field pointer; the certificate stops at them. Reproducers: `pointers.bumpOpt` and `pointers.setOptJob` ("inst 2: an instruction outside the fragment", Proofs/Pointers/AirCert.lean); `variants.scale` stops earlier, at its parameter's type (Proofs/Variants/AirCert.lean).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-aircert-atomic-value-kinds"></a>
+### #aircert-atomic-value-kinds No certificate rule for atomics on enum, packed and optional types
+
+Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+
+Progress: Not started.
+
+Request: Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` ("an atomic op on a type outside the fragment"); `threads.claimOnce` ("inst 1: an operand outside the fragment").
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-p09-budget-loops"></a>
+### #p09-budget-loops No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap
+
+Status: **open**. Requester: STD-10 lane (branch claude/std10-paused, 2026-12-26).
+
+Progress: Open. Two loops have hand-written invariants: `solveUntil.loop7` (tests/roadmap/deadline-budget, a `CTriple` walk) and `solvePaused.loop8` (tests/roadmap/event-reuse, a `WP` walk whose body also waits on an event). Both invariants say only that a run of `Zig.Budget.Run` (Proofs/Shared/Budget.lean) of as many rounds as the counter leads from the states at the loop's entry to the current ones, next to what the thread owns; the measure is `cap - i`.
+
+Request: A family next to the retry and the offer family: a counted loop whose body calls functions with contracts over abstract states (`Zig.Budget.Model`) and leaves the loop at an answer. The invariant is the relation that the contracts' steps compose, with the counter as the number of rounds, and the frame of the calls. The same family needs a form for `Proto.WP`, where the body is a protocol step and the states live in the thread's part.
+
+Workaround sites: `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean`
+
+Deletion plan: Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them.
+
+<a id="row-p09-aux-decl-bound"></a>
+### #p09-aux-decl-bound A walk under a deadline cannot replace a section variable while a loop's bound is open
+
+Status: **open**. Requester: STD-10 lane (branch claude/std10-paused, 2026-12-26).
+
+Progress: Open. At a loop the walk of the body determines the stops of one run, so the bound is an unknown (`?b`) whose context has every local of the goal, also the entry that Lean keeps for the theorem's own name. When the body loads a pointer whose value the state names by a section variable `f`, the equation `loaded = f` is substituted (`substRecorded`). Lean's `substEq` then has to clear that entry, because its type names `f`, and fails: "target depends on" the theorem's own name, through the context of `?b`. The equation stays, and a contract about `f` does not unify with the call of the loaded pointer ("no rule for the command").
+
+Request: The unknowns that the loop rule opens (`loopInvRule?`, ZigLean/Sep/Fsym/Auto.lean) get a context without the entries for the theorems being proved (`LocalDecl.isAuxDecl`). Test: `solveUntil_total` with `io f hv sv hC hM` as section variables.
+
+Workaround sites: `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`
+
+Deletion plan: State `solveUntil_total` and `solveWithin_total` with the section's variables, as the partial theorems.
+
+<a id="row-tls-instance-resource"></a>
+### #tls-instance-resource No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one
+
+Status: **closed**. Requester: E03 (Io.Threaded.operate, claude/e03-operate).
+
+Historical note: DONE (claude/tls-resource). `EnvKey.tls t` with the value `Mem.tlsOf t`, and only shared fragments: `tlsRec t ids` is duplicable knowledge, as a thread registers its instances once (`EnvKey.Le`, `EnvKey.Exclusive`; the row proposed `envOwn`, which every registration and join would have had to carry). `FTotalTriple.tlsPtr` (`@[fsym]`, local by `ThreadLocal.tlsPtr`) reads `cur t ⋆ tlsRec t ids`. A thread gets the fragment at its start or later (`WP.liftMem_tlsEnter_known`, `FOwned.knowTls`), `main` at the program's start (`FTriple.run_init_tls`), and the call rules of the protocols hand `cur t` to a contract (`WP.call_steps` and its clients). `Mem.env_putEnv_self` and `EnvKey.In` carry the condition `t < m.threads.size`. Regressions: tests/roadmap/sep-auto/SepAuto/TlsPtr.lean (`bump_spec`, `twice`, `stop`, `main_run`; refused: `tlsPtr_no_contract` for a precondition without the running thread's fragment, `other_thread_no_contract`).
+
+Request: `Io.Threaded`'s slots begin with `Syscall.start`, which reads the `threadlocal` `Thread.current` (`tlsPtr`). A slot contract is a `CTriple`: it speaks about every memory in which the thread holds the precondition. Which block is the thread's instance is in the memory's thread records, which no resource holds, so the same resources fit a memory without the instance, where `tlsPtr` is `.illegal`: for a satisfiable precondition the contract is false (`tlsPtr_no_contract`). The futex slots are therefore proved in a protocol only (`Proto.WP`, ZigLean/Sep/Std/ThreadedSyscall.lean), and `operate` cannot be proved to meet the file contracts of ZigLean/Sep/Iface/FileIface.lean. Proposal (it changes the core resources, so it needs a decision before it is built): a key `.tls t` of the environment fragments (`EnvKey`, `envOwn`, ZigLean/Mem/Lemmas.lean) with the value `m.tlsOf t`, written by `setTls`; a rule for `tlsPtr` from `cur t ⋆ envOwn (.tls t) ids`, with its locality; and the start of a thread and of `main` that hand the thread its fragment. Open point: `putEnv` then has no effect for a thread without a record, so `env_putEnv_self` needs the condition `t < m.threads.size`. Rejected: a premise of the contract about the memory (`CTriple` would be another judgment), and a contract that only a protocol can use (a client of the vtable could not call it).
+
+<a id="row-fork-join-tls"></a>
+### #fork-join-tls `ForkJoin` has no program with `threadlocal` globals
+
+Status: **open**. Requester: E03, claude/tls-resource (2026-12-26).
+
+Progress: Not started.
+
+Request: `FJ.Rel` and the rules name whole thread records without instances (`{ spawner := 0, joined := false }`), so no thread that registered its instances fits, and `start` asks for a table without them. Wanted: the relation speaks of a record up to its instances, and the start rule registers them. No workaround in the tree: tests/roadmap/thread-locals has its own protocol. Reproducer: `FJ.Rel` and `start` in ZigLean/Sep/Sync/ForkJoin.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-threaded-status-word"></a>
+### #threaded-status-word No rule for the cancelation status word of a thread that `Io.Threaded` started
+
+Status: **open**. Requester: E03, claude/tls-resource (2026-12-26).
+
+Progress: Not started.
+
+Request: `Syscall.start` and `finish` are proved for other threads only. Wanted: a rule for the word that the worker shares with the thread that cancels it, so that `operate` meets its slot's contract (E03). Reproducer: ZigLean/Sep/Std/ThreadedSyscall.lean (module doc).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-long-walk-cost"></a>
+### #long-walk-cost one walk of a long function costs about twice as much as the walks of its parts
+
+Status: **open**. Requester: fsym-step-budget (claude/fsym-step-budget, PR #1532).
+
+Progress: 
+
+Request: `round` of SHA-256 and SHA-512 (64 and 80 unrolled rounds) closes in one `fsym` each: 1,983,496 and 2,482,241 heartbeats (in thousands of raw ones), against about 1.1M and 1.3M for the 12 theorems of each version by parts. The file then takes 315 to 415 s on the Mac against 168 to 179 s: the two walks are one task each, while the parts are elaborated side by side, and a fault in the code costs a mutant run two whole walks. Wanted: find what a step costs more late in a walk than early (not profiled yet; the parts start from a small context, a walk keeps the hypotheses of all rounds before), so that a long walk costs what its parts cost. The one-walk proofs are in commit c526c4490d.
+
+Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
+
+Deletion plan: Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies.
+
+<a id="row-stuck-step-tried-per-case"></a>
+### #stuck-step-tried-per-case a step that no rule takes is walked again for every combination of joined paths and views
+
+Status: **closed**. Requester: coordinator (batch 31, the mutant `kindsint-u128-alignment-is-eight` of tests/roadmap/interfaces).
+
+Historical note: DONE (claude/fsym-step-budget, PR #1532). `perPath` (ZigLean/Sep/Fsym/Auto.lean) walks a stuck case for good only once another case got past the step, and a view's retry of the step does not try the cases again (`casesProg`): each case tried its own views. Neither takes a rule whose side goal is refuted: it would count as progress and leave the false goal once per case. At a return the first case that stays open ends the attempt, as in `closingCases`. Once a rule with a refuted side goal is kept, `tryRule` gives up another one at its first refuted side goal, before its other side goals are solved. `FTotalTriple.load_reads` asks for the alignment first. Regression: the last section of tests/roadmap/sep-auto/SepAuto/Joins.lean.
+
+Request: With a grant of alignment `2 ^ 3`, the load and the store of a `u128` have no rule: the side goal `16 ∣ 2 ^ 3` is false. Since the paths join (#1489) the walk of `makeU128_spec` (Interfaces/KindsIntSpec.lean) did not say so but ran into the limit of 1600000 heartbeats, so the mutant was inconclusive; the unmutated theorem takes 40476. The same step was tried about 16 times and walked about 33 times: in each case of the joined paths, in the first case a second time, and all of it again for each view of the state. Wanted: the report of the missing rule at the cost of a few tries.
+
+<a id="row-cached-set-lost-lemma"></a>
+### #cached-set-lost-lemma a simp set cached by a run names an auxiliary lemma that a restore dropped
+
+Status: **closed**. Requester: P09 (claude/p09-arena-client, PR #1553; the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena).
+
+Historical note: DONE (claude/fsym-step-budget, PR #1532). `boolFactCtx` (ZigLean/Sep/Fsym/Auto.lean) has only lemmas that are equations (`decide_eq_false_eq`, `not_not_prop_eq` in place of two `↔`), for which `addConst` makes no auxiliary lemma. The other sets with an `↔` are built before any attempt (`arithSimpCtx` at the start of a run, the `WP` walk's at its entry). Regression: the last section of tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean. With it the mutant's `free_ct` no longer names a lost constant; it still ends at the heartbeat limit, for another reason (ledger #stuck-step-nested-joins).
+
+Request: `fsym` stops with "Unknown constant `AllocArena.ArenaSpec.free_ct._simp_1_4`". Lean's `SimpTheorems.addConst` turns an `↔` or a negation into an auxiliary lemma of the environment (`mkAuxLemma`). `boolFactCtx` was built at the first Boolean test of the run; where that was inside an attempt that failed, the restore dropped the lemma from the environment and the cache kept the set. It fails closed: a proof is lost, none is wrong. Reproducer: `EUpd X (⟪(!decide (a = b)) = true⟫ ⋆ Y)` and `EUpd X (⟪(!decide (b = a)) = true⟫ ⋆ Z)` as the caller's updates of a return with `Z`.
+
+<a id="row-stuck-step-nested-joins"></a>
+### #stuck-step-nested-joins a step that the joined state does not decide is tried in the product of the cases of nested joins
+
+Status: **open**. Requester: claude/fsym-step-budget (the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena).
+
+Progress: Not started. #stuck-step-tried-per-case removed the repeated walks, not the product.
+
+Request: `perPath` opens the newest `Paths` of the state, and the walk of each case opens the next one, so a step that no case decides costs one try per combination of cases. Where the arithmetic has many disjointness facts a try costs 50000 to 80000 heartbeats. Reproducer: `free_ct` (ArenaSpec/Entries.lean) with the arena's list heads exchanged in `AllocArena/Inv.lean` (mutant.sh, `arena-inv-lists-swapped`). After joins of 4 and 4 paths the checked subtraction `sub false i33 s.len` is tried about 23 times (1.5M), then 6 paths join and the walk goes on; it does not end within 12000000 heartbeats, while the unmutated proof has a limit of 400000. So the mutant is rejected at the limit, not at an open goal. Wanted: the failure at a cost that does not multiply with the joins, for example only the cases that name a variable of the undecided condition, as `byPaths` picks them for a side goal.
+
+<a id="row-cert-union-from-call"></a>
+### #cert-union-from-call No certificate for a tagged union that a call or a payload gives
+
+Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Progress: Not started.
+
+Request: No fact says that the payload of such a union is defined, so the fragment refuses it (Air2Lean/Certificate.lean `instReason`, "a tagged union from a call"). Wanted: the certificate of the callee also states `dec (enc r) = r` of its result, and the laws of optionals and unions hand that on to a payload. Reproducers: `innerId` (payload) and `toggled` (call) in tests/roadmap/union-values/union_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-union-memory"></a>
+### #cert-union-memory No certificate for a tagged union in memory
+
+Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Progress: Not started. The generated store of a union always writes the tag; `Sem.unionEnc` writes only undefined bytes where the payload is undefined. So `Sem.Stored` is false for unions as it stands: the law has to be restricted to values with `dec (enc x) = x`, over `Zig.Enc.Arms`. Unions as items of slices and arrays need the same law: `sides` in tests/roadmap/array-values/array_values.zig.
+
+Request: `Certificate.storable` has no union arm, although the interpreter loads and stores unions (`Sem.unionEnc`). Wanted: a law `Stored.union` beside `Typed.union`. Reproducers: `load` and `lefts` in tests/roadmap/union-values/union_values.zig; `variants.scale` and `variants.totalArea` of the examples.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-indirect-call"></a>
+### #cert-indirect-call Indirect calls have no semantics in the interpreter and no certificate
+
+Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
+
+Progress: Not started; design in the handoff claude__v02-unions.md, section 5b.
+
+Request: Air2Lean/Sem.lean refuses them ("indirect calls"). Reproducers: `layout.applyTwice` and `layout.applyOp`.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-late-register"></a>
+### #cert-late-register No certificate for a register local that is set late in a function with a loop
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started.
+
+Request: The loop step exceeds the limits of `simp`, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-vector-operands"></a>
+### #cert-vector-operands No certificate rule for vector constants as operands and for overflow pairs on vectors
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started; handoff claude__v02-arrays.md, section 4.
+
+Request: `vecFacts` in Air2Lean/Certificate.lean. Reproducers: `vDiv`, `vMod`, `vNeg` and `vOverflow` in examples/vectors/vectors.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-storage-dict"></a>
+### #cert-storage-dict The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started; the certificate refuses these types (`registeredEnc`, Air2Lean/Certificate.lean).
+
+Request: For an integer whose padding Zig 0.17 extends and for a nullable pointer the emitter names another dictionary at each access, so arrays of them, `@memset` of them and optionals over them are refused. Wanted: the facts name the dictionary that `emitStorageEnc` prints. Reproducers: `item` in tests/roadmap/array-values/array_values.zig at 0.17.1; `optStoreLoad` in tests/roadmap/null-pointers/nullpointers.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-memset-constant"></a>
+### #cert-memset-constant No certificate for `@memset` to a constant of an enum, optional or aggregate type
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started.
+
+Request: The step cannot decide that the constant is the encoding of its decoding. Wanted: a fact of the constant, as `arrayFacts` states for array constants. Reproducer: `redAll` in tests/roadmap/array-values/array_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-unchecked-unreachable"></a>
+### #sem-unchecked-unreachable The interpreter and the generated code differ on an `unreachable` without a safety check
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: The certificate refuses such a function (`localReason`), so no theorem is wrong.
+
+Request: `Sem.execInst` gives a panic, the generated code `.illegal` (`lowerTerminator`, Air2Lean/Emit.lean). Wanted: `.illegal` in `Sem` for an `.unreach` that no call of a panic handler precedes, with the row `flow.unreachable` of SemArms. Reproducer: `trustingCopy` in tests/roadmap/array-values/array_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-node-family-child-fee"></a>
+### #node-family-child-fee The arena's nodes do not say which part of the child's fee they hold
+
+Status: **open**. Requester: M01, claude/m01-session-closed (2026-12-26).
+
+Progress: Not started.
+
+Request: `ChildAlloc.cown` and the node resource hide the fraction of the child's fee that each node took. So after `deinit` a client knows the child's own state but not that its whole fee is back, and cannot reset or reuse the child through its own reset ledger. Wanted: the family counts the parts, and `arenaClosed` gives the whole fee back. Reproducer: `cown` in ZigLean/Sep/Inv/NodeBump.lean and `arenaDone` in tests/roadmap/alloc-arena/Session/Arena.lean.
+
+Deletion plan: None: nothing works around it.

@@ -14,6 +14,9 @@ the struct (`of_pieces`: the decoding reads no padding byte). Everything else is
 
 * `StructLayout.lawfulEnc`: a struct whose encoding holds its fields' encodings, all of lawful
   types, reads back what it writes (`LawfulEnc`, row #78);
+* `EUpd.split_pieces`, `EUpd.join_pieces`: an owned region of any bytes is its pieces (`piecesF`: a typed
+  value where the bytes decode, a gap elsewhere), and the pieces are the region again; a struct with an
+  `undefined` field splits like any other, with that field as a gap;
 * `StructLayout.split`: a struct's `pts` is its pieces (`piecesF`): each field's `pts` and each
   gap's bytes (row #79);
 * `StructLayout.join`: the converse, the pieces' labels read from the memory (row #79);
@@ -63,6 +66,12 @@ end SField
 /-- `n` owned bytes at `q` of any content, not of a `const` global (a struct's padding). -/
 def padBytes (q : Ptr) (n : Nat) : Assn := fun h =>
   ∃ A S K bs, bs.size = n ∧ K ≠ .constGlobal ∧ bytesAt q A S K bs h
+
+/-- `padBytes` is a region of any bytes. -/
+theorem up_padBytes_iff {q : Ptr} {n : Nat} {r : Res} :
+    up (padBytes q n) r ↔ ∃ A S K bs, bs.size = n ∧ up (regionIn q A S K 1 bs) r :=
+  ⟨fun ⟨⟨A, S, K, bs, hn, hK, hb⟩, hr⟩ => ⟨A, S, K, bs, hn, ⟨Nat.mod_one _, hK, hb⟩, hr⟩,
+    fun ⟨A, S, K, bs, hn, ⟨_, hK, hb⟩, hr⟩ => ⟨⟨A, S, K, bs, hn, hK, hb⟩, hr⟩⟩
 
 /-- The pointer `o` bytes past `p`, `p` itself at `0` (as a specification writes a struct's first
 field: `pts p …`, not `pts (p.add 0) …`). -/
@@ -249,24 +258,31 @@ theorem all_of_shape {Q : Nat × Nat × Nat → Bool} :
     simp only [List.map, List.all_cons, Bool.and_eq_true] at h
     exact ⟨h.1, all_of_shape h.2⟩
 
+/-- **Owned bytes are the pieces that they hold**: the `pts` of each field, at the alignment the
+pieces give it, and the bytes of each gap. The bytes need not be a value's: an `undefined` field is a
+gap. -/
+theorem EUpd.split_pieces {ps : List SPiece} (ht : Tiles bs.size 0 (ps.map fun x => (x.off, x.size)) = true)
+    (hal : ((ps.map fun x => (x.off, x.size, x.al)).all fun x => a % x.2.2 == 0 && x.1 % x.2.2 == 0) = true)
+    (hd : All (·.Dec bs) ps) : EUpd (up (regionIn p A S K a bs)) (piecesF p ps) :=
+  EUpd.of_imp fun r ⟨⟨ha, hK, hb⟩, hr⟩ => by
+    have h0 : 0 ≤ p.off := by obtain ⟨_, _, h0, _⟩ := id hb; exact h0
+    have hal' := All.imp (Q := fun x : SPiece => x.al ∣ a ∧ x.al ∣ x.off)
+      (fun (x : SPiece) (hx : (a % x.al == 0 && x.off % x.al == 0) = true) => by
+        simp only [Bool.and_eq_true, beq_iff_eq] at hx
+        exact ⟨Nat.dvd_of_mod_eq_zero hx.1, Nat.dvd_of_mod_eq_zero hx.2⟩)
+      (all_of_shape hal)
+    have hb' : bytesAt (p.add ((0 : Nat) : Int)) A S K (bs.extract 0 bs.size) r.heap.erase := by
+      rw [Array.extract_size]; simpa using hb
+    exact up_piecesF ⟨split_aux hK ha h0 rfl ps 0 _ ht hal' hd hb', hr⟩
+
 /-- **A struct's `pts` is its pieces** (row #79): each field's `pts` at its offset, at the
 alignment the layout gives it (dividing the struct's and the field's offset: a decided check),
 and each gap's bytes. -/
 theorem StructLayout.split {T : Type} [Enc T] (L : StructLayout T) {v : T}
     (hal : (L.shape.all fun x => a % x.2.2 == 0 && x.1 % x.2.2 == 0) = true) :
-    EUpd (up (Zig.pts p a v)) (piecesF p (L.pieces v)) :=
-  EUpd.of_imp fun r hr => by
-    obtain ⟨A, S, K, bs, ⟨ha, hs, hv, hK⟩, hb⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hr
-    have h0 : 0 ≤ p.off := by obtain ⟨_, _, h0, _⟩ := hb.1; exact h0
-    rw [← L.shape_eq v] at hal
-    have hal' := All.imp (Q := fun x : SPiece => x.al ∣ a ∧ x.al ∣ x.off) (fun (x : SPiece) (hx : (a % x.al == 0 && x.off % x.al == 0) = true) => by
-        simp only [Bool.and_eq_true, beq_iff_eq] at hx
-        exact ⟨Nat.dvd_of_mod_eq_zero hx.1, Nat.dvd_of_mod_eq_zero hx.2⟩)
-      (all_of_shape hal)
-    have hb' : bytesAt (p.add ((0 : Nat) : Int)) A S K (bs.extract 0 (Enc.size T)) r.heap.erase := by
-      rw [← hs, Array.extract_size]; simpa using hb.1
-    exact up_piecesF ⟨split_aux hK ha h0 hs (L.pieces v) 0 _ (L.tiles_of v) hal'
-      (L.get bs v hs hv) hb', hb.2⟩
+    EUpd (up (Zig.pts p a v)) (piecesF p (L.pieces v)) := fun m r rF hh hr hs => by
+  obtain ⟨A, S, K, bs, ⟨ha, hz, hv, hK⟩, hb⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hr
+  exact EUpd.split_pieces (hz ▸ L.tiles_of v) (L.shape_eq v ▸ hal) (L.get bs v hz hv) m r rF hh ⟨⟨ha, hK, hb.1⟩, hb.2⟩ hs
 
 end Split
 
@@ -403,24 +419,25 @@ theorem SPiece.assn_bytes {h : Heap} : ∀ {x : SPiece}, x.assn p h →
   | .field _, ⟨A, S, K, bs, _, hs, _, hb, hK⟩ => ⟨A, S, K, bs, hs, hK, pieceAt_eq .. ▸ hb⟩
   | .gap _ _, ⟨A, S, K, bs, hs, hK, hb⟩ => ⟨A, S, K, bs, hs, hK, pieceAt_eq .. ▸ hb⟩
 
-/-- **A struct's pieces are its `pts`** (row #79), at an alignment that one field's alignment and
-offset give (a decided check); the pieces' labels are read from the memory. -/
-theorem StructLayout.join {T : Type} [Enc T] (L : StructLayout T) {v : T}
-    (hal : (L.shape.any fun x => x.2.2 % a == 0 && x.1 % a == 0) = true) :
-    EUpd (piecesF p (L.pieces v)) (up (Zig.pts p a v)) :=
-  EUpd.trans (EUpd.of_imp fun _ => piecesF_up)
+/-- **Pieces that tile `N` bytes are one owned region** whose bytes hold them, at an alignment that
+one field's alignment and offset give (a decided check); the pieces' labels are read from the
+memory. -/
+theorem EUpd.join_pieces {ps : List SPiece} (ht : Tiles N 0 (ps.map fun x => (x.off, x.size)) = true)
+    (hal : ((ps.map fun x => (x.off, x.size, x.al)).any fun x => x.2.2 % a == 0 && x.1 % a == 0) = true) :
+    EUpd (piecesF p ps) (FAssn.ex fun A : Nat => FAssn.ex fun S : Nat => FAssn.ex fun K : BlockKind =>
+      FAssn.ex fun cs : Array Byte => ⟪cs.size = N ∧ All (·.Dec cs) ps⟫ ⋆ up (regionIn p A S K a cs)) :=
+  EUpd.trans (EUpd.of_imp fun _ => piecesF_up) <| EUpd.trans
+    (P' := up fun h => ∃ A S K cs, (cs.size = N ∧ All (·.Dec cs) ps) ∧ regionIn p A S K a cs h)
     (EUpd.up_of_heap (SizeFree.piecesA _ _) fun m hP hF hm hp => by
-      have ht := L.tiles_of v
-      rw [← L.shape_eq v] at hal
       -- the first piece gives the block
-      obtain ⟨x, ps, hxs⟩ : ∃ x ps, L.pieces v = x :: ps := by
-        cases e : L.pieces v with
-        | nil => rw [e] at hal; simp at hal
-        | cons x ps => exact ⟨x, ps, rfl⟩
+      obtain ⟨x, qs, rfl⟩ : ∃ x qs, ps = x :: qs := by
+        cases ps with
+        | nil => simp at hal
+        | cons x qs => exact ⟨x, qs, rfl⟩
       have hp' := hp
-      rw [hxs] at hp' ht
-      simp only [List.map, Tiles, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ht
-      obtain ⟨⟨hx0, hpos⟩, -⟩ := ht
+      have ht' := ht
+      simp only [List.map, Tiles, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq] at ht'
+      obtain ⟨⟨hx0, hpos⟩, -⟩ := ht'
       obtain ⟨h₁, h₂, -, rfl, hx, -⟩ := hp'
       obtain ⟨A, S, K, bs, hs, hK, hb⟩ := SPiece.assn_bytes hx
       rw [hx0] at hb
@@ -429,16 +446,23 @@ theorem StructLayout.join {T : Type} [Enc T] (L : StructLayout T) {v : T}
       have hm₁ : m.heap = h₁ ∪ (h₂ ∪ hF) := by rw [hm, Heap.union_assoc]
       obtain ⟨blk, hblk, -⟩ := Mem.heap_some (bytesAt_cell hb hm₁ hpb (j := 0) (by omega))
       obtain ⟨-, -, rfl⟩ := bytesAt_metadata hb hm₁ hpb hblk (by omega)
-      obtain ⟨cs, hcs, hbc, hdec, hals⟩ := join_aux (N := Enc.size T) hpb h0 hblk (L.pieces v) 0 _ hF
-        hm (L.tiles_of v) hp
+      obtain ⟨cs, hcs, hbc, hdec, hals⟩ := join_aux (N := N) hpb h0 hblk (x :: qs) 0 _ hF hm ht hp
       obtain ⟨y, hy, hq⟩ := All.exists_of_any hals hal
       simp only [Bool.and_eq_true, beq_iff_eq] at hq
       have hA : a ∣ blk.addr + p.off.toNat + y.off :=
         Nat.dvd_trans (Nat.dvd_of_mod_eq_zero hq.1) (Nat.dvd_of_mod_eq_zero (by rwa [Nat.add_assoc]))
-      refine ⟨blk.addr, blk.bytes.size, blk.kind, cs,
-        Nat.mod_eq_zero_of_dvd ((Nat.dvd_add_left (Nat.dvd_of_mod_eq_zero hq.2)).mp hA),
-        by simpa using hcs, L.of_pieces cs v (by simpa using hcs) (by simpa using hdec),
-        by simpa using hbc, hK⟩)
+      exact ⟨blk.addr, blk.bytes.size, blk.kind, cs, ⟨by simpa using hcs, by simpa using hdec⟩,
+        Nat.mod_eq_zero_of_dvd ((Nat.dvd_add_left (Nat.dvd_of_mod_eq_zero hq.2)).mp hA), hK, by simpa using hbc⟩)
+    (EUpd.of_imp fun _ ⟨⟨A, S, K, cs, hc, h⟩, hr⟩ => ⟨A, S, K, cs, sep_lift.mpr ⟨hc, h, hr⟩⟩)
+
+/-- **A struct's pieces are its `pts`** (row #79), at an alignment that one field's alignment and
+offset give (a decided check); the pieces' labels are read from the memory. -/
+theorem StructLayout.join {T : Type} [Enc T] (L : StructLayout T) {v : T}
+    (hal : (L.shape.any fun x => x.2.2 % a == 0 && x.1 % a == 0) = true) :
+    EUpd (piecesF p (L.pieces v)) (up (Zig.pts p a v)) :=
+  EUpd.trans (EUpd.join_pieces (L.tiles_of v) (L.shape_eq v ▸ hal)) <| EUpd.of_imp fun _ ⟨A, S, K, cs, h⟩ => by
+    obtain ⟨⟨hz, hd⟩, ⟨ha, hK, hb⟩, hr⟩ := sep_lift.mp h
+    exact FTotalTriple.up_pts_iff_bytesAt.mpr ⟨A, S, K, cs, ⟨ha, hz, L.of_pieces cs v hz hd, hK⟩, hb, hr⟩
 
 end Join
 

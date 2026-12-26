@@ -171,8 +171,7 @@ theorem inv_start {m : Mem} {A : Nat} {wb : Array Byte}
     · rfl
     · show rsum (G u).1.part (G u).1.held = rnil; rw [hgone u hu]; exact rnil_rsum _
   · rw [up_bytesAt_some hW rfl l, off_add, hs4]
-    show _ ↔ l.1 = Lo.b ∧ Lo.mo ≤ l.2 ∧ l.2 < Lo.mo + 4
-    rfl
+    exact (L Lo).in_iff.symm
   · by_cases hu : u = 0
     · subst hu; rw [hG00]; exact .inl ⟨.inl rfl, ht, by simp [joinedB]⟩
     · exact .inr (by show (G u).1.ph = _; rw [hgone u hu])

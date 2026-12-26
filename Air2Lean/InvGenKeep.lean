@@ -18,11 +18,12 @@ Three facts about the pointer locals are candidates (`Fact`): a local is null or
 local that changes only together with `c` has the value that it starts with; and then no node has been
 passed. The last says at the exit that a nonempty list leaves `c` set.
 
-A word local that every iteration adds to is a **sum over the nodes passed**. What it adds may be any
+A word local that iterations add to or leave is a **sum over the nodes passed**. What it adds may be any
 function of what the node holds, so the specification names the sum (`--contract`, a definition
-`List V → Nat`: a list's capacity), and the candidate is `s.k.toNat + M zs = s0.k.toNat + M xs` over the
-nodes left `zs`, with the bound that the whole sum fits the word, which a client proves at the loop's
-entry. A walk that only sums keeps no pointer: its nodes passed are the library's `Zig.listSegRev`.
+`params → List V → Nat`: a list's capacity), and the candidate is `s.k.toNat + M zs = s0.k.toNat + M xs` over
+the nodes left `zs`, with the bound that the whole sum fits the word, which a client proves at the loop's
+entry. The bound falls with the sum (`Fact.for?`): every iteration keeps it, so it would stay for a sum that
+is not the local's. A walk that only sums keeps no pointer: its nodes passed are the library's `Zig.listSegRev`.
 
 The body is run on expressions (`Offer.steps`, with every other command opaque: its result is an
 unknown). A condition on the loop's parameters that the specification gives (a definition
@@ -74,7 +75,7 @@ structure Shape where
   kept : Array (Name × Array Name)
   /-- The walk keeps nodes: a pointer local changes besides the cursor. -/
   keeps : Bool
-  /-- The word locals that every repeating path adds to, each with its width. -/
+  /-- The word locals that every repeating path adds to or leaves, each with its width. -/
   sums : Array (Name × Nat)
   /-- The exit's value, over the locals `s`. -/
   exit : Expr
@@ -109,7 +110,7 @@ def shape (ns structName : Name) (s : Expr) (rep exits : Array Run) (measured : 
     let some width := bitVecWidth? (← inferType old) | return none
     let adds ← rep.allM fun r => do
       let new ← field r.locals f
-      return r.ops.any fun (x, op, a, b) => x == new && op == `Zig.add && (a == old || b == old)
+      return new == old || r.ops.any fun (x, op, a, b) => x == new && op == `Zig.add && (a == old || b == old)
     return if adds then some (f, width) else none
   if tracked.isEmpty && sums.isEmpty then return none
   for r in rep do
@@ -203,15 +204,19 @@ def cand (ns body again node : Name) (conds rules measures : Array Name) (xs : A
   let mk := (getStructureCtor env structName).name
   let mut facts : Array Fact := #[{ text := "xs = ys.reverse ++ zs" }, { text := "zs.length = n" }] ++
     sh.pinned.map fun f => { text := s!"s.{f} = s0.{f}" }
+  -- the invariant's parameters with the names and types of `cs`
+  let sameNamed? (cs : Array Expr) : MetaM (Option (Array Expr)) := do
+    let mut vs := #[]
+    for y in cs do
+      let d ← y.fvarId!.getDecl
+      let ty := d.type.replaceFVars (cs.extract 0 vs.size) vs
+      let some x ← (xs ++ leads).findM? fun x => return (← x.fvarId!.getUserName) == d.userName && (← inferType x) == ty
+        | return none
+      vs := vs.push x
+    return some vs
   for c in conds do
-    let some e ← lambdaTelescope (← getConstInfoDefn c).value fun cs b => do
-        let mut vs := #[]
-        for y in cs do
-          let d ← y.fvarId!.getDecl
-          let some x ← xs.findM? fun x => return (← x.fvarId!.getUserName) == d.userName && (← inferType x) == d.type
-            | return none
-          vs := vs.push x
-        return some (b.replaceFVars cs vs)
+    let some e ← lambdaTelescope (← getConstInfoDefn c).value fun cs b =>
+        return (← sameNamed? cs).map (b.replaceFVars cs ·)
       | continue
     facts := facts.push { text := ← text e }
   facts := facts ++ sh.tested.map fun f => { text := s!"Known s.{f}", post? := some s!"Known r.2.{f}" }
@@ -222,12 +227,21 @@ def cand (ns body again node : Name) (conds rules measures : Array Name) (xs : A
         | none => pure s!"s0.{k}"
       facts := facts.push { text := s!"(s.{f} = none → s.{k} = {start})" }
     facts := facts.push { text := s!"(s.{f} = none → ys.length = 0)", post? := some s!"(r.2.{f} = none → xs.length = 0)" }
-  for (k, width) in sh.sums do
+  unless sh.sums.isEmpty do
     for m in measures do
-      let M ← text (.const m [])
-      facts := facts ++ #[
-        { text := s!"s.{k}.toNat + {M} zs = s0.{k}.toNat + {M} xs", post? := some s!"r.2.{k}.toNat = s0.{k}.toNat + {M} xs" },
-        { text := s!"s0.{k}.toNat + {M} xs < 2 ^ {width}" }]
+      let some sum ← forallTelescope (← getConstInfo m).type fun cs _ => do
+          let some vs ← sameNamed? cs.pop | return none
+          let ty := (← inferType cs.back!).replaceFVars cs.pop vs
+          unless ← isDefEq ty (← mkAppM ``List #[V]) do
+            throwError "a sum `{m}` of the items `{ty.appArg!}`, not of the node's `{V}`"
+          return some (mkAppN (.const m []) vs)
+        | continue
+      -- (not under `m`'s own parameters, which have the same names)
+      let M ← text sum
+      for (k, width) in sh.sums do
+        let sum := s!"s.{k}.toNat + {M} zs = s0.{k}.toNat + {M} xs"
+        facts := facts ++ #[{ text := sum, post? := some s!"r.2.{k}.toNat = s0.{k}.toNat + {M} xs" },
+          { text := s!"s0.{k}.toNat + {M} xs < 2 ^ {width}", for? := some sum }]
   let loc ← text σ
   let step := s!"{ns}.{name}.step"
   let conj (ts : Array String) := " ∧ ".intercalate ts.toList
@@ -255,7 +269,7 @@ def cand (ns body again node : Name) (conds rules measures : Array Name) (xs : A
     fsymArgs := if rules.isEmpty then "" else s!" [{", ".intercalate (rules.map (s!"@{·}")).toList}]"
     imports := #[`ZigLean.Sep.Inv.Walked], fam? := some "keeping-walk"
     doc := s!"/-- The invariant of `{name}`, a walk of the list `xs` at `{cur}` that {if keeps then "keeps nodes" else "adds up its items"}\
-      {if what.isEmpty then "" else s!" ({what})"}: `ys` are\nthe nodes passed, last first\
+      {if what.isEmpty then "" else s!" ({what})"}{if keeps && !sh.sums.isEmpty then " and adds up its items" else ""}: `ys` are\nthe nodes passed, last first\
       {if keeps then s!", with `{name}.step` for each" else ""}, and `zs` the `n` nodes left.\n\
       `s0` holds the locals at loop entry. -/\n" }
 
@@ -270,9 +284,10 @@ def keepFamily : Family := fun ns body again contracts => do
       return if ty.isProp || ty.isConstOf `Zig.FAssn then some (rule, ty.isProp) else none
   let nodes := given.filterMap fun (c, prop) => if prop then none else some c
   if nodes.isEmpty then return none
+  -- (`contractOf` takes a number only of a list)
   let measures ← contracts.filterMapM fun (f, rule) => do
     unless f == rule do return none
-    return if (← getConstInfo rule).type matches .forallE _ (.app (.const ``List _) _) (.const ``Nat _) _ then some rule else none
+    forallTelescope (← getConstInfo rule).type fun _ ty => return if ty.isConstOf ``Nat then some rule else none
   let some (.defnInfo d) := (← getEnv).find? body | return none
   unless (d.value.find? (·.isConstOf `Zig.optPtrIsSome)).isSome do return none
   let #[node] := nodes | throwError "more than one node assertion is given: {nodes}"

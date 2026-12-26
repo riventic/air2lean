@@ -74,7 +74,7 @@ theorem Facts.ownsFree {t : ThreadId} (hf : L.Facts G m rL) (hF : L.Free G)
   -- what the free lock owns (may read), `t` owns (may read): it is above every thread
   have hlk : ∀ (h : Heap) (w : Bool), L.toLockWord.Owns (L.pl G) m h w →
       LockWord.OwnsW w m (m.clocks[t]!) h := fun h w ho' e he hw htc => by
-    rcases ho' e he hw htc with h | ⟨i, l, hl, hle⟩
+    rcases ho' e he hw htc with h | ⟨i, l, hl, hle, _⟩
     · exact h t ht hg
     · obtain ⟨⟨v, hv, hle'⟩, -⟩ := hf.w.rel i l hl
       exact VClock.le_trans hle (VClock.le_trans hle' (hall v hv))

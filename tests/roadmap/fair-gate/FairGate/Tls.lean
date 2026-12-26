@@ -54,6 +54,9 @@ theorem tls_one {σ : Placement} (io : Io) :
         ∃ r, (run env (tlsDispatch oneTls) fuel o (mutexCounter io)
             ((Mem.ofGlobals σ oneGlobals).mainTls #[1])).run = some r ∧
           ((∃ m, r = .ok (.ok 4, m)) ∨ r = .error .stackOverflow) :=
-  tls_returns oneTls (gs := oneGlobals) (by decide) (by decide) io
+  tls_returns oneTls (gs := oneGlobals)
+    (by simp [Mem.GlobalsFit, oneGlobals, LawfulEnc.size_encode_u32, LawfulEnc.size_encode, Enc.size,
+      intSize, intAlign, alignUp])
+    (by simp [oneTls, LawfulEnc.size_encode_u32]) io
 
 end Zig.FairGate

@@ -84,6 +84,48 @@ class ProbeTests(unittest.TestCase):
         self.assertIn("clobbered", probe.placement(inst, {}, ["8(%rax,%rcx,4)"]))
         self.assertIsNone(probe.placement(inst, {0: "%dl"}, ["(%rax)"]))
 
+    def test_vector_operands(self):
+        o0 = {"name": "o0", "constraint": "=x", "bits": 128}
+        o1 = {"name": "o1", "constraint": "x", "bits": 128}
+        key = {"name": "o2", "constraint": "{xmm0}", "bits": 128}
+        inst = {"mnemonic": "sha256rnds2", "zeroed": [], "commutative": False, "template": "t",
+                "clobbers": ["xmm9"], "outputs": [o0], "inputs": [o1, key],
+                "expect": [{"reg": "xmm0"}, {"vreg": 1, "bits": 128}, {"vreg": 0, "bits": 128}]}
+        source, _ = probe.render("0.17.1", [("p1", inst)])
+        self.assertIn("a1: @Vector(4, u32)", source)
+        self.assertIn(".xmm9 = true", source)
+
+        def verdict(*ops):
+            return probe.match(inst, [("sha256rnds2", list(ops))])
+        self.assertIsNone(verdict("%xmm0", "%xmm1", "%xmm2"))
+        # The key's register is printed, an operand gets neither it nor a clobbered register, and
+        # a register of another file or width is no vector operand.
+        for bad in [("%xmm1", "%xmm2"), ("%xmm3", "%xmm1", "%xmm2"), ("%xmm0", "%xmm0", "%xmm2"),
+                    ("%xmm0", "%xmm9", "%xmm2"), ("%xmm0", "%ymm1", "%xmm2"), ("%xmm0", "%rcx", "%xmm2")]:
+            self.assertIsNotNone(verdict(*bad), bad)
+
+    def test_exchanged_sources_keep_the_destination(self):
+        ops = [{"name": f"o{k}", "constraint": c, "bits": 128} for k, c in enumerate(("=x", "{xmm9}", "x"))]
+        inst = {"mnemonic": "vpaddd", "zeroed": [], "commutative": True, "clobbers": [],
+                "outputs": ops[:1], "inputs": ops[1:],
+                "expect": [{"reg": "xmm9"}, {"vreg": 2, "bits": 128}, {"vreg": 0, "bits": 128}]}
+        for order, same in [(("%xmm9", "%xmm1", "%xmm2"), True), (("%xmm1", "%xmm9", "%xmm2"), True),
+                            (("%xmm1", "%xmm2", "%xmm9"), False), (("%xmm2", "%xmm1", "%xmm9"), False)]:
+            self.assertEqual(probe.match(inst, [("vpaddd", list(order))]) is None, same, order)
+        inst["commutative"] = False
+        self.assertIsNotNone(probe.match(inst, [("vpaddd", ["%xmm1", "%xmm9", "%xmm2"])]))
+
+    def test_every_probed_cpu_has_the_features(self):
+        for cpu in probe.cpus({"features": ["sha"]}, "has"):
+            self.assertTrue(cpu.endswith("+sha"))
+        self.assertEqual(probe.cpus({"features": []}, "lacks"), [])
+
+    def test_immediate_is_read_at_its_own_width(self):
+        want = [{"imm": 0xff, "bits": 8}]
+        self.assertIsNone(probe.match_operands(want, ["$0xff"], {}))
+        self.assertIsNone(probe.match_operands(want, ["$-0x1"], {}))
+        self.assertIsNotNone(probe.match_operands(want, ["$0x7f"], {}))
+
     def test_batch_surviving_instances_after_compiler_crash(self):
         units = [(f"p{i}", {}) for i in range(100)]
 

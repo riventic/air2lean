@@ -29,6 +29,7 @@ theorem WInv.not_held {L : LockWord} {p : ThreadId → LPh} {m : Mem} {t : Threa
     (h : L.WInv (upd p t a) m) (h' : L.WInv (upd p t b) m) (ha : a.held = false) :
     b.held = false := by
   refine Bool.eq_false_iff.mpr fun hb => ?_
+  have := h'.hasWord (u := t) (by rw [upd_self]; exact LPh.busy_of_held hb)
   obtain ⟨w, hw, hu, -⟩ := h.word
   have hfree : LockWord.Free (upd p t a) := by
     intro u hu'

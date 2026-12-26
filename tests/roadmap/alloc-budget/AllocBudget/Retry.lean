@@ -8,7 +8,7 @@ import AllocBudget.Total
 (`retry_partial`): a run that returns has a grant. It meets no total one (`retry_not_total`), whatever the deadline and
 the postcondition, although its child, the program's `FixedBufferAllocator`, meets the total contract: a request
 above the limit is refused each time (`retry_never`). So the deadline in `cAllocSpec_total` says something that
-`cAllocSpec` does not. `mutant.sh` has the same fault in the generated code (`budget-alloc-retries`).
+`cAllocSpec` does not. `mutants.py` has the same fault in the generated code (`budget-alloc-retries`).
 -/
 
 namespace AllocBudget.Start
