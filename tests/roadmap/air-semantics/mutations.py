@@ -772,8 +772,8 @@ SEM = {
         '  | some .w32 => some (encVia Zig.nullablePtrEnc .ptr ptrOf?)\n',
         'bytes.32.pointer.nullable bytes.32.pointer.nullable.zero'),
     'mem-optional-ptr-width-ignored': one(
-        '  | some .w32 => some (encVia (Zig.optPtrEnc .w32) (optInj .ptr) (optProj ptrOf?))\n',
-        '  | some .w32 => some (encVia (inferInstance : Zig.Enc (Option Zig.Ptr)) (optInj .ptr) (optProj ptrOf?))\n',
+        '  | some .w32 => some (encVia (Zig.optPtrEnc .w32) (Value.ofOpt .ptr) (optProj ptrOf?))\n',
+        '  | some .w32 => some (encVia (inferInstance : Zig.Enc (Option Zig.Ptr)) (Value.ofOpt .ptr) (optProj ptrOf?))\n',
         'bytes.32.pointer.optional bytes.32.pointer.optional.null'),
     'mem-slice-length-little-endian': one(
         ':= sliceEncBy f Zig.sliceEncOf (Zig.sliceEnc .w32)\n',
@@ -783,8 +783,8 @@ SEM = {
         '  sliceEncBy f (fun _ => Zig.nullableSliceEnc) (Zig.nullableSliceEncOf .w32)\n',
         'bytes.be.slice.nullable bytes.be.slice.nullable.zero'),
     'mem-optional-slice-length-little-endian': one(
-        'some (encVia (Zig.optSliceEncOf o) (optInj .slice) (optProj sliceOf?))',
-        'some (encVia (Zig.optSliceEncOf .little) (optInj .slice) (optProj sliceOf?))', 'bytes.be.slice.optional'),
+        'some (encVia (Zig.optSliceEncOf o) (Value.ofOpt .slice) (optProj sliceOf?))',
+        'some (encVia (Zig.optSliceEncOf .little) (Value.ofOpt .slice) (optProj sliceOf?))', 'bytes.be.slice.optional'),
     'mem-slice-length-any-width': one('  | .slice s => f.dialect.ptrBytes == 8 || s.len.toNat < 2 ^ (8 * f.dialect.ptrBytes)\n',
                                       '  | .slice _ => true\n', 'bytes.32.slice.length'),
     'mem-index-sign-bit-63': one('  if f.dialect.ptrBytes == 4 then (k.setWidth 32).signExtend 64 else k\n', '  k\n',

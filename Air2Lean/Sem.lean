@@ -1016,10 +1016,10 @@ def nullPtrEnc (f : Func) : Option (Zig.Enc Value) :=
   | some .w32 => some (encVia (Zig.nullablePtrEncOf .w32) .ptr ptrOf?)
   | none => none
 
-/-- The values of an optional whose payloads are `inj`'s, and back: `proj` of a payload. -/
-def optInj {α : Type} (inj : α → Value) : Option α → Value
+/-- An optional as a value (the encoding of a generated `Option α`), and back: `proj` of its payload. -/
+def Value.ofOpt {α : Type} (g : α → Value) : Option α → Value
+  | some a => .optSome (g a)
   | none => .optNone
-  | some a => .optSome (inj a)
 
 def optProj {α : Type} (proj : Value → Option α) : Value → Option (Option α)
   | .optNone => some none
@@ -1029,8 +1029,8 @@ def optProj {α : Type} (proj : Value → Option α) : Value → Option (Option 
 /-- An optional plain pointer (`ptrOpt`): `null` is the address 0. -/
 def optPtrEnc (f : Func) : Option (Zig.Enc Value) :=
   match ptrWidth? f with
-  | some .w64 => some (encVia (inferInstance : Zig.Enc (Option Zig.Ptr)) (optInj .ptr) (optProj ptrOf?))
-  | some .w32 => some (encVia (Zig.optPtrEnc .w32) (optInj .ptr) (optProj ptrOf?))
+  | some .w64 => some (encVia (inferInstance : Zig.Enc (Option Zig.Ptr)) (Value.ofOpt .ptr) (optProj ptrOf?))
+  | some .w32 => some (encVia (Zig.optPtrEnc .w32) (Value.ofOpt .ptr) (optProj ptrOf?))
   | none => none
 
 /-- A 32-bit target's slice as the interpreter's value: the length widened. -/
@@ -1061,8 +1061,8 @@ def nullSliceEnc (f : Func) : Option (Zig.Enc Value) :=
 /-- An optional plain slice (`ptrOpt`): `null` is a null item pointer. -/
 def optSliceEnc (f : Func) : Option (Zig.Enc Value) :=
   match ptrWidth? f, byteOrder f with
-  | some .w64, o => some (encVia (Zig.optSliceEncOf o) (optInj .slice) (optProj sliceOf?))
-  | some .w32, .little => some (encVia (Zig.optSliceEnc .w32) (optInj fun s => .slice (wideSlice s))
+  | some .w64, o => some (encVia (Zig.optSliceEncOf o) (Value.ofOpt .slice) (optProj sliceOf?))
+  | some .w32, .little => some (encVia (Zig.optSliceEnc .w32) (Value.ofOpt fun s => .slice (wideSlice s))
       (optProj fun v => (sliceOf? v).bind narrowSlice))
   | _, _ => none
 
@@ -3375,11 +3375,6 @@ def nullCast? (f : Func) (s t : TyId) : Option (NullCast × Nat) :=
     if f.plainPtr t then (ptrAlignOf f t).map (NullCast.unwrap, ·)
     else (usizeOf? f t).map (NullCast.addr ·, 0)
   else none
-
-/-- An optional as a value (the encoding of a generated `Option α`). -/
-def Value.ofOpt {α : Type} (g : α → Value) : Option α → Value
-  | some a => .optSome (g a)
-  | none => .optNone
 
 /-- An error union as a value (the encoding of a generated `Except Zig.ErrName α`). -/
 def Value.ofExcept {α : Type} (g : α → Value) : Except Zig.ErrName α → Value

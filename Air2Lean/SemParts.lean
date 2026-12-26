@@ -1063,11 +1063,11 @@ theorem decodes_structEncOf {R : Zig.Ptr → Prop} {l : Option Layout} {n : Nat}
     · cases he
   · cases he
 
-/-- A dictionary of optionals (`optInj`) decodes `null` or a payload with `P`. -/
+/-- A dictionary of optionals (`Value.ofOpt`) decodes `null` or a payload with `P`. -/
 theorem decodes_optVia {α : Type} {R : Zig.Ptr → Prop} {e : Zig.Enc (Option α)} {inj : α → Value}
     (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok (some a)) → P (inj a))
     (proj : Value → Option (Option α)) :
-    ∀ bs v, BytesIn R bs → ((encVia e (optInj inj) proj).decode bs).run = some (.ok v) → P v :=
+    ∀ bs v, BytesIn R bs → ((encVia e (Value.ofOpt inj) proj).decode bs).run = some (.ok v) → P v :=
   decodes_encVia (Q := fun o => ∀ a, o = some a → P (inj a))
     (fun bs o hbs hd a ha => he bs a hbs (by rw [hd, ha])) _ _ fun o ho => by
       cases o with

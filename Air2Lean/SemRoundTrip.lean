@@ -130,28 +130,6 @@ theorem ptrBytes_of_w32 {f : Func} (h : ptrWidth? f = some .w32) : f.dialect.ptr
   unfold ptrWidth? at h
   split at h <;> first | assumption | cases h
 
-/-- What `narrowSlice` gives, widened, is the slice. -/
-theorem narrowSlice_wide {s : Zig.Slice} (h : s.len.toNat < 2 ^ 32) :
-    ∃ s', narrowSlice s = some s' ∧ wideSlice s' = s := by
-  refine ⟨_, if_pos h, ?_⟩
-  obtain ⟨p, l⟩ := s
-  simp only [wideSlice, Zig.Slice.mk.injEq, true_and]
-  apply BitVec.eq_of_toNat_eq
-  simp only [BitVec.toNat_setWidth] at h ⊢
-  rw [Nat.mod_eq_of_lt (a := l.toNat) h]
-  exact Nat.mod_eq_of_lt (Nat.lt_trans h (by decide))
-
-theorem narrowSlice_wideSlice (s : Zig.Slice32) : narrowSlice (wideSlice s) = some s := by
-  obtain ⟨p, l⟩ := s
-  have h : (l.setWidth 64).toNat = l.toNat := by
-    rw [BitVec.toNat_setWidth]; exact Nat.mod_eq_of_lt (Nat.lt_trans l.isLt (by decide))
-  unfold narrowSlice wideSlice
-  rw [if_pos (by rw [h]; exact l.isLt)]
-  simp only [Option.some.injEq, Zig.SliceOf.mk.injEq, true_and]
-  apply BitVec.eq_of_toNat_eq
-  rw [BitVec.toNat_setWidth, h]
-  exact Nat.mod_eq_of_lt l.isLt
-
 /-- A slice whose length is a `usize` of the target (`sliceFits`), through the dictionaries `e64` and `e32`
 of either pointer width. -/
 theorem sliceEncBy_roundTrips {f : Func} {e64 : ByteOrder → Zig.Enc Zig.Slice} {e32 : Zig.Enc Zig.Slice32}
@@ -176,7 +154,7 @@ theorem nullSliceEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : nullSliceEn
 
 /-- An optional plain pointer: `null` and every pointer. -/
 theorem optPtrEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : optPtrEnc f = some e) (o : Option Zig.Ptr) :
-    RoundTrips e (optInj .ptr o) := by
+    RoundTrips e (Value.ofOpt .ptr o) := by
   obtain ⟨w, rfl⟩ := optPtrEnc_some he
   refine .via (by cases o <;> rfl) ⟨?_, Zig.optPtrEnc_roundtrip w o⟩
   cases o with
@@ -185,19 +163,19 @@ theorem optPtrEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : optPtrEnc f = 
 
 /-- An optional plain slice: `null`, and a slice whose length is a `usize` of the target. -/
 theorem optSliceEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : optSliceEnc f = some e) {o : Option Zig.Slice}
-    (hs : ∀ s, o = some s → sliceFits f (.slice s) = true) : RoundTrips e (optInj .slice o) := by
+    (hs : ∀ s, o = some s → sliceFits f (.slice s) = true) : RoundTrips e (Value.ofOpt .slice o) := by
   unfold optSliceEnc at he
   split at he <;> cases he
   · exact .via (by cases o <;> rfl) (readsBack_of_lawful (Zig.optSliceEncOf_lawful _) o)
   · next hw _ =>
     have h4 := ptrBytes_of_w32 hw
     cases o with
-    | none => exact .via (inj := optInj fun s => .slice (wideSlice s)) (a := none) rfl
+    | none => exact .via (inj := Value.ofOpt fun s => .slice (wideSlice s)) (a := none) rfl
         (readsBack_of_lawful (Zig.optSliceEnc_lawful .w32) none)
     | some s =>
       obtain ⟨s', hn, rfl⟩ := narrowSlice_wide (s := s) (by simpa [sliceFits, h4] using hs s rfl)
-      exact .via (inj := optInj fun s => .slice (wideSlice s)) (a := some s')
-        (by simp only [optInj, optProj, sliceOf?, Option.bind_some, hn, Option.map_some])
+      exact .via (inj := Value.ofOpt fun s => .slice (wideSlice s)) (a := some s')
+        (by simp only [Value.ofOpt, optProj, sliceOf?, Option.bind_some, hn, Option.map_some])
         (readsBack_of_lawful (Zig.optSliceEnc_lawful .w32) (some s'))
 
 /-! ## Enums and errors -/
@@ -224,7 +202,7 @@ theorem errSetEnc_roundTrips {b : Nat} (hb : ValidErrBits b) {d : ErrorDomain} {
 
 /-- An optional error: `null`, and an error of the declared set. -/
 theorem optErrEnc_roundTrips {b : Nat} (hb : ValidErrBits b) {d : ErrorDomain} {o : Option ErrName}
-    (hn : ∀ n, o = some n → d.names.contains n = true) : RoundTrips (optErrEnc b d) (optInj .errName o) := by
+    (hn : ∀ n, o = some n → d.names.contains n = true) : RoundTrips (optErrEnc b d) (Value.ofOpt .errName o) := by
   have h : Zig.Enc.ReadsBack (Zig.optionalErrorEncW b d).encode (Zig.optionalErrorEncW b d) o :=
     ⟨Zig.optionalErrorEncW_size_encode b d o, Zig.optionalErrorEncW_roundtrip hb d o hn⟩
   unfold optErrEnc
