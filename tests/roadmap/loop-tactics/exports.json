@@ -59,6 +59,20 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "fill/air",
+      "source": "fill/fill.zig",
+      "filter": "fill.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fill/variants/{version}/air",
+      "source": "fill/fill.zig",
+      "filter": "fill.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "keep/air",
       "source": "keep/keep.zig",
       "filter": "keep.",
@@ -101,6 +115,13 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "fold/air",
+      "source": "fold/fold.zig",
+      "filter": "fold.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "consume/air",
       "source": "consume/consume.zig",
       "filter": "consume.",
@@ -133,6 +154,15 @@
     {
       "out": "lists/variants/layout/air",
       "source": "lists/layout/lists.zig",
+      "filter": "lists.,mem.,math.,array_list.,debug.assert,debug.SafetyLock",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo",
+      "closure": ["lists.push", "lists.reverse", "lists.freeAll", "lists.sum", "lists.evens"]
+    },
+    {
+      "out": "lists/variants/wide/air",
+      "source": "lists/wide/lists.zig",
       "filter": "lists.,mem.,math.,array_list.,debug.assert,debug.SafetyLock",
       "versions": ["0.17.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],

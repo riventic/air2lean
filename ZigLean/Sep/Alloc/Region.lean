@@ -387,6 +387,15 @@ bytes are not closed (a `bool` of an abstract encoding, `BoolEnc`) this ends the
     (writeBytes a o cs).extract lo hi = cs := by
   subst lo hi; exact extract_writeBytes a o cs h
 
+/-- Bytes strictly within a write are the written ones: a part of a stored value (its integer's
+sub-word: `decode_extract_encode_bitVec`). `extract_writeBytes_written` is the whole write. -/
+@[fsym_arith] theorem _root_.Zig.extract_writeBytes_inner {a cs : Array Byte} {o lo hi : Nat}
+    (h : o + cs.size ≤ a.size) (hlo : o ≤ lo) (hle : lo ≤ hi) (hhi : hi ≤ o + cs.size)
+    (_hlt : hi - lo < cs.size) :
+    (writeBytes a o cs).extract lo hi = cs.extract (lo - o) (hi - o) := by
+  have := extract_writeBytes_in a cs o lo (hi - lo) h hlo (by omega)
+  rwa [Nat.add_sub_cancel' hle, show lo - o + (hi - lo) = hi - o by omega] at this
+
 /-- An item of a defined-value memset is the value's encoding. -/
 @[fsym_arith] theorem _root_.Zig.extract_memsetBytes_item {T : Type} [Enc T] [LawfulEnc T]
     {count lo hi : Nat} {v : T} (hpos : 0 < Enc.size T) (hitem : lo % Enc.size T = 0)
@@ -526,6 +535,59 @@ index is a `usize` of any width; `regionStore` is the 64-bit instance. -/
     FTotalTriple (up (regionIn p A S K a bs)) (Zig.store al (p.elem (Enc.size T) i) v)
       (fun _ => up (regionIn p A S K a (writeBytes bs (Enc.size T * i.toNat) (Enc.encode v)))) :=
   regionStoreOf v hpos ho hal halo
+
+/-! ### Loads of bytes whose decoding is known
+
+A load at any place of a region whose bytes there decode to `v`, by the arithmetic normalization of
+reads (`extract_writeBytes_inner`, `decode_extract_encode_bitVec`, …): a byte of an integer that a
+store or an atomic store wrote. `fsym` finds `v`; when the bytes do not normalize to a value the
+rule does not apply. The rules come before the more specific loads below, which are tried first,
+and the one at the region's own pointer before the ones at a formed pointer, so it does not carve
+a region out for them. -/
+
+/-- The load at the region's own pointer. -/
+@[fsym] theorem regionLoadDecode0 {T : Type} [Enc T] {al : Nat} {v : T}
+    (hpos : 0 < Enc.size T) (ho : Enc.size T ≤ bs.size) (hal : al ∣ a)
+    (hv : Enc.decode (bs.extract 0 (Enc.size T)) = pure v) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.load T al p)
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a bs)) := by
+  refine region_of fun hA _ => ?_
+  have t := load_bytesAt (q := p) (k := 0) (al := al) (A := A) (S := S) (K := K) (bs := bs) (v := v)
+    hpos (by simpa using ho) (by simpa using mod_add_dvd hA hal (Nat.dvd_zero al))
+    (by simpa using hv)
+  simpa only [Int.natCast_zero, Ptr.add_zero] using t
+
+/-- The load through a pointer formed with `Ptr.add`. -/
+@[fsym] theorem regionLoadDecodeAdd {T : Type} [Enc T] {k : Int} {al : Nat} {v : T}
+    (hpos : 0 < Enc.size T) (h0 : 0 ≤ k) (ho : k.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
+    (halo : al ∣ k.toNat)
+    (hv : Enc.decode (bs.extract k.toNat (k.toNat + Enc.size T)) = pure v) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.load T al (p.add k))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a bs)) := by
+  have e : p.add k = p.add ((k.toNat : Nat) : Int) := by rw [Int.toNat_of_nonneg h0]
+  rw [e]
+  exact region_of fun hA _ => load_bytesAt hpos ho (mod_add_dvd hA hal halo) hv
+
+/-- `regionLoadDecodeAdd` at item `i`. The index is a `usize` of any width; `regionLoadDecode` is
+the 64-bit instance. -/
+@[fsym] theorem regionLoadDecodeOf {T : Type} [Enc T] {w : Nat} {i : BitVec w} {al : Nat} {v : T}
+    (hpos : 0 < Enc.size T) (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
+    (halo : al ∣ Enc.size T * i.toNat)
+    (hv : Enc.decode (bs.extract (Enc.size T * i.toNat) (Enc.size T * i.toNat + Enc.size T)) =
+      pure v) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.load T al (p.elemOf (Enc.size T) i))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a bs)) := by
+  rw [Ptr.elemOf_eq]
+  exact region_of fun hA _ => load_bytesAt hpos ho (mod_add_dvd hA hal halo) hv
+
+@[fsym] theorem regionLoadDecode {T : Type} [Enc T] {i : BitVec 64} {al : Nat} {v : T}
+    (hpos : 0 < Enc.size T) (ho : Enc.size T * i.toNat + Enc.size T ≤ bs.size) (hal : al ∣ a)
+    (halo : al ∣ Enc.size T * i.toNat)
+    (hv : Enc.decode (bs.extract (Enc.size T * i.toNat) (Enc.size T * i.toNat + Enc.size T)) =
+      pure v) :
+    FTotalTriple (up (regionIn p A S K a bs)) (Zig.load T al (p.elem (Enc.size T) i))
+      (fun r => ⟪r = v⟫ ⋆ up (regionIn p A S K a bs)) :=
+  regionLoadDecodeOf hpos ho hal halo hv
 
 /-- **Load of an item that a store wrote** (at item `i`, byte `o`): its value. The index is a
 `usize` of any width; `regionLoadWritten` is the 64-bit instance. -/

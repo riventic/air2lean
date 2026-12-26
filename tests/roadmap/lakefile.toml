@@ -43,12 +43,24 @@ name = "AllocPolicy"
 srcDir = "allocation-policy"
 globs = ["AllocPolicy.+"]
 
+# M01: a program's own allocator with no child, a slot pool (alloc-slots/README.md).
+[[lean_lib]]
+name = "AllocSlots"
+srcDir = "alloc-slots"
+globs = ["AllocSlots.+"]
+
 [[lean_lib]]
 name = "AllocTranslated"
 srcDir = "alloc-translated"
 globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAlloc", "PageAllocMacos",
          "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec",
          "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
+
+# P09: slot pools whose state the generator writes (alloc-pools/README.md).
+[[lean_lib]]
+name = "AllocPools"
+srcDir = "alloc-pools"
+globs = ["AllocPools.+"]
 
 # P09: wrappers of one child whose state the generator writes (alloc-wrappers/README.md).
 [[lean_lib]]
@@ -124,7 +136,7 @@ srcDir = "../diff"
 globs = ["ListsEnvironment", "TestAllocator"]
 
 # M04: the native observations of the two sentinel programs over that environment
-# ({byte-sentinel,sentinel-realloc}/check.sh). Not modules: the tests of the `std` model.
+# ({byte-sentinel,sentinel-realloc}/check.sh). Not a module: byte-sentinel/Pipeline.lean, a script.
 [[lean_lib]]
 name = "ByteSentinel"
 srcDir = "byte-sentinel"

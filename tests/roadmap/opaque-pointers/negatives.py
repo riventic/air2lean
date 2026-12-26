@@ -8,7 +8,7 @@ of the opaque type. Zig rejects the last ones at compile time; the translator mu
 that.
 
 The cast cases change one side of a committed pointer cast into a slice (`erase`:
-`*u32 → *Handle`; `recover`: `*Handle → *u32`, admitted under `--allocator-model translated`).
+`*u32 → *Handle`; `recover`: `*Handle → *u32`), in both allocator models.
 Zig has no cast between a slice and a pointer that is not a slice (`@ptrCast` of a slice casts
 its `.ptr`); the model's slice is a pointer and a length, so the translation of such a cast
 would not type in Lean.
@@ -109,14 +109,14 @@ CASES = {
         (PTHREAD, unmarked, "type 'c.pthread_t__opaque_"),
     'a cast of a slice to an opaque pointer':
         (('air', 'opaque_ptrs.erase.json', ()), typed_pointer_to_slice, ONE_SLICE),
-    'a cast of a slice to an opaque pointer (translated allocator model)':
-        (('air', 'opaque_ptrs.erase.json', ('--allocator-model', 'translated')),
+    'a cast of a slice to an opaque pointer (std allocator model)':
+        (('air', 'opaque_ptrs.erase.json', ('--allocator-model', 'std')),
          typed_pointer_to_slice, ONE_SLICE),
     'a cast of an opaque pointer to a slice':
-        (('air-recover', 'opaque_ptrs.recover.json', ('--allocator-model', 'translated')),
-         typed_pointer_to_slice, ONE_SLICE),
-    'a cast of an opaque pointer to a slice (default allocator model)':
         (('air-recover', 'opaque_ptrs.recover.json', ()), typed_pointer_to_slice, ONE_SLICE),
+    'a cast of an opaque pointer to a slice (std allocator model)':
+        (('air-recover', 'opaque_ptrs.recover.json', ('--allocator-model', 'std')),
+         typed_pointer_to_slice, ONE_SLICE),
 }
 
 

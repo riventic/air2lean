@@ -25,7 +25,7 @@ structure CheckArgs where
   /-- `--device-contract <json>` (L13): check volatile integer accesses as device events. -/
   deviceContract : Option String := none
   allowUnqualified : Bool := false
-  allocatorModel : AllocatorModel := .std
+  allocatorModel : AllocatorModel := .default
   allocatorModelSeen : Bool := false
   ioModel : IoModel := .std
   ioModelSeen : Bool := false

@@ -13,6 +13,22 @@ structure mem_Allocator where
 instance : Zig.Enc mem_Allocator :=
   Zig.Enc.record 16 8 (fun (v : mem_Allocator) => (v.ptr, v.vtable)) (fun t => ({ ptr := t.1, vtable := t.2 } : mem_Allocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
+structure Twin where
+  child : mem_Allocator
+  id_air2lean1 : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Twin :=
+  Zig.Enc.record 24 8 (fun (v : Twin) => (v.child, v.id_air2lean1)) (fun t => ({ child := t.1, id_air2lean1 := t.2 } : Twin)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (mem_Allocator)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 32))))
+
+structure Shadow where
+  child : mem_Allocator
+  id_air2lean1 : BitVec 32
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc Shadow :=
+  Zig.Enc.record 24 8 (fun (v : Shadow) => (v.child, v.id_air2lean1)) (fun t => ({ child := t.1, id_air2lean1 := t.2 } : Shadow)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (mem_Allocator)) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (BitVec 32))))
+
 structure Quota where
   out : BitVec 64
   tag : BitVec 32
@@ -37,11 +53,11 @@ instance : Zig.Enc Peak :=
 structure Forward where
   largest : BitVec 64
   child : mem_Allocator
-  owner : BitVec 32
+  id_air2lean1 : BitVec 32
   deriving Repr, Inhabited, DecidableEq
 
 instance : Zig.Enc Forward :=
-  Zig.Enc.record 32 8 (fun (v : Forward) => (v.largest, v.child, v.owner)) (fun t => ({ largest := t.1, child := t.2.1, owner := t.2.2 } : Forward)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (mem_Allocator)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (BitVec 32)))))
+  Zig.Enc.record 32 8 (fun (v : Forward) => (v.largest, v.child, v.id_air2lean1)) (fun t => ({ largest := t.1, child := t.2.1, id_air2lean1 := t.2.2 } : Forward)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (mem_Allocator)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (BitVec 32)))))
 
 structure Counter where
   child : mem_Allocator
@@ -2075,7 +2091,7 @@ def Forward_init (p0 : mem_Allocator) (p1 : BitVec 64) : Zig.MemM (Forward) := d
   let e ← ((do
     let _i4 ← modify (fun s => { s with local2 := { s.local2 with largest := p1 } })
     let _i6 ← modify (fun s => { s with local2 := { s.local2 with child := p0 } })
-    let _i8 ← modify (fun s => { s with local2 := { s.local2 with owner := (5 : BitVec 32) } })
+    let _i8 ← modify (fun s => { s with local2 := { s.local2 with id_air2lean1 := (5 : BitVec 32) } })
     pure (.ret (← get).local2)) : Zig.MM Forward_initLocals Forward_initExit).run' (default : Forward_initLocals)
   match e with
   | .ret v => pure v
@@ -2156,6 +2172,56 @@ def Quota_init (p0 : mem_Allocator) (p1 : BitVec 64) : Zig.MemM (Quota) := do
   | .ret v => pure v
 
 attribute [zig_run] Quota_init
+
+structure Twin_allocatorLocals where
+  deriving Inhabited
+
+inductive Twin_allocatorExit where
+  | ret (v : mem_Allocator)
+
+def Twin_allocator (p0 : Zig.Ptr) : Zig.MemM (mem_Allocator) := do
+  let e ← ((do
+    let i1 ← pure p0
+    let i2 ← Zig.load (mem_Allocator) 8 i1
+    pure (.ret i2)) : Zig.MM Twin_allocatorLocals Twin_allocatorExit).run' (default : Twin_allocatorLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] Twin_allocator
+
+structure Shadow_sameChildLocals where
+  deriving Inhabited
+
+inductive Shadow_sameChildExit where
+  | ret (v : Bool)
+  | br8 (v : Bool)
+
+def Shadow_sameChild (p0 : Zig.Ptr) (p1 : Zig.Ptr) : Zig.MemM (Bool) := do
+  let e ← ((do
+    let i2 ← pure p0
+    let i3 ← pure i2
+    let i4 ← Zig.load (Zig.Ptr) 8 i3
+    let i5 ← Zig.callM (Twin_allocator p1)
+    let i6 ← pure ((i5).ptr)
+    let i7 ← Zig.callM (Zig.ptrEqAddr i4 i6)
+    match ← ((do
+      if i7 then (do
+        let i10 ← Zig.callM (Zig.ptrProject p0 (·.add 16))
+        let i11 ← Zig.load (BitVec 32) 4 i10
+        let i12 ← Zig.callM (Zig.ptrProject p1 (·.add 16))
+        let i13 ← Zig.load (BitVec 32) 4 i12
+        let i14 ← pure (i11 == i13)
+        pure (.br8 i14))
+      else (do
+        pure (.br8 false))) : Zig.MM Shadow_sameChildLocals Shadow_sameChildExit) with
+    | .br8 v8 => (do
+      pure (.ret v8))
+    | e => pure e) : Zig.MM Shadow_sameChildLocals Shadow_sameChildExit).run' (default : Shadow_sameChildLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] Shadow_sameChild
 
 structure clientLocals where
   s : Zig.Slice
@@ -2375,6 +2441,46 @@ def wrappers_client [Ext] (p0 : BitVec 8) (p1 : BitVec 64) : Zig.ConcM Tgt (BitV
   | _ => throw .panic
 
 attribute [zig_run] wrappers_client
+
+structure wrappers_twinsLocals where
+  fba : Zig.Ptr
+  twin : Zig.Ptr
+  local10 : Zig.Ptr
+  deriving Inhabited
+
+inductive wrappers_twinsExit where
+  | ret (v : Bool)
+
+def wrappers_twins (p0 : BitVec 32) : Zig.MemM (Bool) := do
+  let s1 ← Zig.allocStack 24 8
+  let s10 ← Zig.allocStack 24 8
+  let s4 ← Zig.allocStack 24 8
+  let e ← ((do
+    let i1 ← pure (← get).fba
+    let i2 ← Zig.callM (heap_FixedBufferAllocator_init (⟨(⟨some 19, 0⟩ : Zig.Ptr), (32 : BitVec 64)⟩ : Zig.Slice))
+    let _i3 ← Zig.store (α := heap_FixedBufferAllocator) 8 i1 i2
+    let i4 ← pure (← get).twin
+    let i5 ← pure i4
+    let i6 ← Zig.callM (heap_FixedBufferAllocator_allocator i1)
+    let _i7 ← Zig.store (α := mem_Allocator) 8 i5 i6
+    let i8 ← Zig.callM (Zig.ptrProject i4 (·.add 16))
+    let _i9 ← Zig.store (α := BitVec 32) 4 i8 p0
+    let i10 ← pure (← get).local10
+    let i11 ← pure i10
+    let i12 ← Zig.callM (heap_FixedBufferAllocator_allocator i1)
+    let _i13 ← Zig.store (α := mem_Allocator) 8 i11 i12
+    let i14 ← Zig.callM (Zig.ptrProject i10 (·.add 16))
+    let _i15 ← Zig.store (α := BitVec 32) 4 i14 p0
+    let i16 ← pure (i10)
+    let i17 ← Zig.callM (Shadow_sameChild i16 i4)
+    pure (.ret i17)) : Zig.MM wrappers_twinsLocals wrappers_twinsExit).run' { (default : wrappers_twinsLocals) with fba := s1, local10 := s10, twin := s4 }
+  Zig.free s4
+  Zig.free s10
+  Zig.free s1
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] wrappers_twins
 
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch [Ext] : Tgt → Zig.ConcM Tgt Unit :=

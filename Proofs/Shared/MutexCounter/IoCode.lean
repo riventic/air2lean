@@ -226,8 +226,8 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     inv_end (Lo := K.lo gs.length io) (workOf := K.workOf),
     wp_join (Lo := K.lo gs.length io) (workOf := K.workOf),
     WP.liftMem_pure (StructLo.proj (S := (K.lo gs.length io).st) _ _) rfl,
-    Mem.Freeable.of_clocksLe, joinedAll_of_threads, StructLo.BlkOk, Layout.st,
-    K.hsw, K.Mn.c_init, K.zM_bytes, K.Mn.fin_ret, tailOf, hb]
+    StructLo.BlkOk.of_fowned, StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks,
+    joinedAll_of_threads, K.hsw, K.Mn.c_init, K.zM_bytes, K.Mn.fin_ret, tailOf, hb]
 
 /-! ## The results, for every instance -/
 

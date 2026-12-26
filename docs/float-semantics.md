@@ -67,6 +67,12 @@ their own label. Prefixes may not overlap (none is a prefix of another). A famil
 theorem that takes its label is a `stale-float-semantics-label`, and the source check reports a
 prefix that names no `Air2Lean/` module.
 
+A numerical theorem of a test module (outside `Air2Lean/`, `ZigLean/` and `Proofs/`) with no entry of its own gets the
+label of the family it is about: the default of the family modules that its declaration names, directly or
+through the test's own declarations. Regressions of the interpreter and of the canonicalization
+passes (`tests/roadmap/air-semantics`) state for one program what the family's theorems state for
+every program, so their names need no entries. Families with different labels give none.
+
 A generated AIR certificate (`Proofs/<Ex>/AirCert.lean`, [air-semantics.md](air-semantics.md)) has no
 registry entry. Its theorems state runs of the interpreter, so both modes, on programs of the dialects
 that the module records, and their names (`sum_loop7`) change with the program. The gate reads the

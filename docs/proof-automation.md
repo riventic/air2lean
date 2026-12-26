@@ -407,7 +407,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   constructor equation, `o = none` or `o = some a`: `opt_*`). An assertion-level `if c then X else Y`
   (`relBytes`, `newBytes`) takes the branch the facts decide; an undecided one stays an atom and
   is split at the next return (the whole goal, before the caller's updates are tried, if there
-  are some, so that each case plans them with its own atoms; ledger #64).
+  are some, so that each case plans them with its own atoms; ledger #64), with its definitions
+  unfolded also under its existentials (`SepAuto/StateIf.lean`).
 * **Programs** are normalized with `fsym_norm` (the `MM`/`StateT` layer of generated code,
   binds, trivial results, field accessors of structure values), **at the head only**
   (`lazyMethods`): at `x >>= f` only `x` is simplified and the node rewritten (`bind_assoc`,
@@ -524,7 +525,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   serve both cases of the planner's own split, so the planner notes the condition (`noteSplit`)
   and, when no rule applies, the walk splits the goal on it, before the command is inlined; each
   case plans the decided precondition (ledger #61; regression `SepAuto/Updates.lean`,
-  `Split.rule_if`).
+  `Split.rule_if`). A `match` of the state that waits for a local is noted the same way
+  (`noteLocal`, "Assertions by cases" below).
 * **A condition that matches on a variable** (an error union's tag) splits the variable; a
   `match` on a constructor in the precondition reduces. A `match`/`Option.elim` on a term (a
   field of the locals) generalizes the term with its equation and splits it; so does a command
@@ -532,7 +534,7 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `match` run from the locals at the head of the program: a loop's continuation after a
   registered exit post that names several exits (`StateT.run (match x.fst with …) x.snd`;
   regression `SepAuto/LoopInv.lean`, `find_total`; std `fs.File.writeAll` in
-  `tests/roadmap/env-boundaries/StdIo.lean`). A `match` on a user
+  `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`). A `match` on a user
   function of a read item (a union's `tag xs[i]`) splits the item instead, whose cases decide it.
 * **Facts of items at their reads** (`itemFacts`): a hypothesis about every item of an array or
   a list (`∀ x ∈ xs.toList, p x`, `∀ x ∈ xs`, a list's `∀ x ∈ l, p x`, or
@@ -579,11 +581,17 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   literal vector's or array's, which the program's normal form reads as the list's) have one head at two
   types; a value whose arguments do not match and whose head an equation of `fsym_arith` rewrites is
   compared in that set's normal form (`headNorm?`; same regression, which also has the atoms next to
-  one matched up to an equation: dropped or framed though a bound of the match is still unknown). An atom of `Q` stuck on an unknown of a
+  one matched up to an equation: dropped or framed though a bound of the match is still unknown). At a
+  literal index such an item is the item itself (`#v[a, b][0]` is `a`, by `rfl`, whatever proves the bound:
+  `literalItem?`, a step of `reduceProjs`), in the atoms of `P` and of `Q` before they are ranked. An atom of `Q` stuck on an unknown of a
   recursive type that the state's atoms do not assign (`lseg X (some p) none ?ys`: the list a
   repetition folds a node into, or the empty prefix at a loop's entry) is tried at each
   constructor (`?ys := []`, `?ys := ?z :: ?ys'`), each with the whole plan, the first that closes
-  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). When a constructor
+  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). Where none closes it, and one
+  constructor has a plan while the others miss an atom or make the atom `False`, a return (and
+  `fsym_entail`) leaves that plan's unproved facts, about the list that the fold chose, in place of the
+  update (`FoldFacts`; the last attempt, after updates, views and splits; regression
+  `SepAuto/ListWalk.lean`). When a constructor
   argument is a record with no matching local type, `etaStructArgs` lets separate atoms fix its
   fields. In `SepAuto.Views.stored_slice_array`, the stored slice determines the descriptor's
   slice, and a separate byte range supplies its contents. Missing payload ownership fails.
@@ -614,6 +622,25 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   nothing; ledger #66); `up` atoms left over go into `Junk`; `Q`'s facts go to the
   arithmetic solver. Unproved side goals are left to the caller. `fsym_entail` is the planner on
   an `EUpd P Q` goal.
+
+* **Assertions by cases.** A loop returns a pair, its exit and its locals, so its exit post says
+  `match r.1 with | .at n => … | .done => …`. Where the plan of a return fails and a `match` of the
+  state or of the postcondition is stuck on a local or on a component of one (`r.1`, `r.2.1`, a
+  field of a structure, a tuple of such: `matchLocal?` reads it off the stuck `match`), the planner
+  splits the local into its cases, with the hypotheses that name it, and plans each case
+  (`splitLocal`). The split is kept only if every case has a plan; facts left over are goals of
+  their case. In a plan with unknowns (a rule's or an update's frame) one value cannot serve all
+  cases, so the local is noted (`noteLocal`) and the walk splits the whole goal on it: at a command
+  that no rule applies to, with the views of what the rules wanted tried first (the `match` may be of an
+  atom that no rule wants, and the split walks the rest once per case), or at a return if that closes
+  it. The first plan of a return only notes the local too: a fact or a view that completes the plan
+  costs no case. A `match` on another term, on an unknown or on a literal (`| 0#8 => …`, a test) is
+  not split here. A fact that tests a local by a `match` (the tag of a returned error union,
+  `true = !match r with | .error _ => true | .ok _ => false`) names the one constructor that passes
+  (`onlyCase`, ledger #joined-return-test). The branch taken of a state's
+  `if` is unfolded under its existentials, as the postcondition is (`unfoldLeavesEx`). Regression
+  `tests/roadmap/sep-auto/SepAuto/MatchSplit.lean`; ledger #match-on-pair-component,
+  #state-if-under-ex.
 
   Return planning may forget affine ghost resources when the postcondition does not request
   them: epoch tokens, grant-map authority/fragments, extent shares/claim receipts and ledger
@@ -678,9 +705,72 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (`readReturn`): from the state's atoms, from the memory the program wrote (the word that holds
   the new index) and from the postcondition (the grant's address; the size of unknown bytes from
   their size fact). What is read is a proposal: the update's hypotheses are side goals and both
-  plans check it. The attribute rejects a theorem that is no `EUpd` and one that names no
-  `@[fsym_atom]`, which would be tried at every return. Regression
-  `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean`.
+  plans check it. The postcondition's atoms are read together: one that several atoms of the other
+  side fit is tried again once another has fixed unknowns (a grant's region, next to the region of
+  a node's link, is told by the pointer in the grant's token, and gives the alignment), and an atom by
+  cases on an unknown is opened once the unknown is fixed (the used nodes `NodeLayout.Used … ?u`
+  by the list head in the struct). A word is also read as a registered view shows it (the `apts` that an
+  atomic op leaves, as the `wpts` of the invariant), and an atom that names a record whole is matched before one
+  that names a field of it (a node that a resize rebuilt). An update may state its atoms under a definition by cases
+  (`NodeLayout.Used` in `node_push_alloc`): it is tried where the state or the postcondition names the
+  definition, or an assertion or atom that it unfolds to (`headsBelow`). The attribute rejects a theorem that is no
+  `EUpd` and one that names no `@[fsym_atom]`, which would be tried at every return. Regressions
+  `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean` and `SepAuto/GrantReturn.lean` (the grants of
+  an allocator over nodes, from its head node and from a new one).
+* **A return that an update closes only in some cases.** An update is planned against the whole
+  postcondition, with its hypotheses to prove. One update may serve a single case of an undecided `if` of
+  the postcondition (the slot pool's `resize`: `slot_grow` where `len < n`), or only the case in which its
+  hypotheses hold (its `remap`: `slot_grow` where `len ≤ n`, `slot_shrink` where not). So where updates were
+  there to try and nothing else closes the return (updates, the split of the returned value, more facts, views),
+  `fsym` splits it and tries the updates again in each case (`caseSplit` in `walkCore`; ledger
+  #update-before-post-if): on an undecided `if` of the opened postcondition, else on the undecided hypotheses,
+  taken together, of a registered update that closes the case in which they hold. A `match` on a local is split as
+  above (Assertions by cases), with the updates tried in each case too. Each case is a return of its own, so nested
+  conditions are split one after the other. The split is kept only if every case closes; otherwise the goals left
+  are those of the unsplit return (the planner's own cases, or a caller's update with its hypotheses, which stay the
+  caller's goals). A condition that only the plan of an update's precondition meets (a range carved at an undecided
+  bound) is not split. Regression `tests/roadmap/sep-auto/SepAuto/PostSplit.lean`.
+
+## Joins of paths
+
+At `x >>= f` with several paths through `x` (an `if`, a `match`, a side condition that the facts do not
+decide, an `if` of the state), the rest `f` is walked **once** where the paths agree
+(`Auto.joinWalk`; ledger #join-state-from-paths). It works in every backend that walks a memory
+program: the statement it makes is a goal of the same judgment.
+
+* **The paths end at a mark.** The walk of `x` runs with `f` as `atJoin n f` (the identity); `f` is the
+  innermost continuation that the branches share, also below `StateT.run` (`joinCont?`). A path
+  whose program is `atJoin n f v` normalizes `f v` and waits. A path whose rest only returns, or panics,
+  or ends a path of the join around it, goes on at once.
+  A join point that the program names itself (`have k := f`, which `do` makes where both branches go on
+  to `f`) becomes the mark `atJoin 0 f` in each branch instead of a copy of `f`; the split opens it.
+* **What agrees** (`joinGroups`, `joinGoal?`). Paths are joined when their remaining programs and posts
+  are equal up to values and each atom has a partner of the same head **at the same address**. Values
+  that differ become variables `ys`: constructors part by part (`{ s with i := r }`), other data as a
+  whole. A local
+  that two paths share, because they split after a common part, becomes a variable too. The value of a
+  variable that the paths split is that variable again. Paths that end at
+  different exits of a labelled block have different programs, so they are never joined.
+* **What the joined walk knows.** A fact of one path that the others have too, or prove by arithmetic
+  (at most `maxJoinProbes` tries), is a hypothesis; so is a fact of the context about a value that
+  became a variable, if every path proves it of its own value. All that each path knows is one case of
+  `Paths (D₁ ∨ D₂ ∨ …)`: `∃` its locals, its facts, and the values of the `ys`. So the join loses
+  nothing. `Paths` is opaque to the arithmetic, whose cost is its case splits.
+* **Where the joined state is not enough**, the cases are used on demand: a side goal, a condition or an
+  unreachable branch is proved case by case (`byPaths`, the walk stays one), and a step that no rule
+  takes is tried in each case (`perPath`); those paths join again after that command.
+* **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
+  (`splitsWalk`: no conditional, `match`, loop or call of the program before the end of the join around
+  it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
+  paths do not agree (an atom without a partner, another address). Each path is then walked on from the
+  goal at which it stopped, which is the walk without joins; only the marks and the comparison were spent.
+* The paths prove the joined goal's hypotheses with their own values, which the kernel checks. A goal
+  that the walk leaves names no mark.
+* A branch whose fact refutes all cases but one opens that case: its facts are hypotheses again
+  (`prunePaths`). `trace.fsym.join` prints each join, the paths that do not join with the reason, and each
+  step taken by cases.
+
+Regression: `tests/roadmap/sep-auto/SepAuto/Joins.lean`.
 
 ## The concurrent backend (`CTriple`)
 
@@ -1021,7 +1111,8 @@ waiter, no block):
   an unknown that the second part fixed is tried again;
 * **a spawn's split of the thread's part**: a side goal `EUpd P (?A ⋆ B)` (`FJ.wp_spawn_upd`: the
   child takes `B`, the thread keeps the unknown `?A`) is the planner's: it takes `B` out of `P`,
-  and what is left is `?A`.
+  and what is left is `?A`. A caller's lemma that reads one atom of the part, wherever it is, has
+  the same premise (`StructLo.BlkOk.of_fowned`: the full extent of a client's struct).
 
 Regressions: `tests/roadmap/sep-auto/SepAuto/WPRaw.lean` (raw steps: each item above, and the cases
 that stay open) and `tests/roadmap/sep-auto/SepAuto/WP.lean` (two segments of any protocol, the second's
@@ -1267,6 +1358,13 @@ body `B`, named by their part.
   (or from the inferred exit post, once the step's walk has determined it). The
   body is inlined in the step as a generated call is (`unfoldCmd`: a generated program run from
   a state, `StateT.run (B xs) s`).
+* **A body that is a member of a recursive group** (the loop of a function that calls itself, the
+  arena's `alloc`: `partial_fixpoint`, which `unfoldCmd` leaves) is opened once in its loop's
+  step, by its unfold equation (`groupBody?`), when no rule about the body applies. A call of the
+  group in the opened body needs a contract, the caller's or the recursion's
+  (§Recursive groups). Regression: `SepAuto/LoopInv.lean` (`nest_total`: a function that
+  calls itself in its loop, by `FTotalTriple.rec_group`; `spin_ct`, concurrently, by the caller's
+  contract; a call without a contract and a wrong exit rejected).
 * **A pure function's loop.** A pure generated function (`Zig.Result`) runs its loops over
   `Zig.M σ ε`, which has no memory; a walk that inlines it (`StateT.lift (f …)`) meets the
   command `StateT.lift ((Zig.loop (B xs) again).run s₀)`. Its body registers its parts the same
@@ -1366,7 +1464,8 @@ through proof-carrying aliases and constructor-known dispatch. The full current 
 determine the invocation, including logical data supplied only by its pre/postcondition; the
 measure cannot supply missing data. Exactly one positional own-member equation is exposed.
 Every later occurrence of any member, including an identical call or a sibling lacking a
-contract, must use the ordinary contract selector and frame planner. Complete explicit, local
+contract, must use the ordinary contract selector and frame planner; the step of a registered loop
+opens its own body (§Loops), which is no call. Complete explicit, local
 or registered contracts have priority over a smaller-call contract. A failed decrease remains
 its actual side goal; it does not permit another body unfolding.
 

@@ -12,9 +12,24 @@ structure Node where
 instance : Zig.Enc Node :=
   Zig.Enc.record 16 8 (fun (v : Node) => (v.v, v.next)) (fun t => ({ v := t.1, next := t.2 } : Node)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 (inferInstance : Zig.Enc (Option (Zig.Ptr)))))
 
+structure mem_Allocator_VTable where
+  alloc : Zig.Ptr
+  resize : Zig.Ptr
+  remap : Zig.Ptr
+  free : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc mem_Allocator_VTable :=
+  Zig.Enc.record 32 8 (fun (v : mem_Allocator_VTable) => (v.alloc, v.resize, v.remap, v.free)) (fun t => ({ alloc := t.1, resize := t.2.1, remap := t.2.2.1, free := t.2.2.2 } : mem_Allocator_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
+
+structure mem_Allocator where
+  ptr : Zig.Ptr
+  vtable : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
 structure Thread_SpawnConfig where
   stack_size : BitVec 64
-  allocator : Option (Zig.Allocator)
+  allocator : Option (mem_Allocator)
   deriving Repr, Inhabited, DecidableEq
 
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/

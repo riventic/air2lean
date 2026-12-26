@@ -41,6 +41,10 @@ on the older versions. The CLI test checks the alignment cap on all four version
 | `vector_lanes.zig`, `air/<version>/vector_lanes/<target>/` | Vectors of `u9`, `i9`, `u12`, `u4`, `u1`, `u24`, `bool` and `u16` lanes stored whole and read or written through lane pointers, and an undefined vector filled lane by lane in both orders; its test is endian-aware |
 | `BigEndian/VectorLanes/<version>/<target>/Gen.lean` | Their retained translations |
 | `BigEndian/VectorLanes/<version>/Proofs.lean` | Kernel-evaluated facts on each target: the lanes the native test expects, the big-endian memory images the native lane probe printed, and the lane-by-lane fills that the model's defined-low-prefix bytes leave `.unspecified` (lane 0 first at big endian, the last lane first at little endian). Written for 0.17.1, each older version's file is that one renamed |
+| `heap_word.zig`, `air/<version>/heap_word/<target>/` | `heapWord`: an atomic store of a `u32` from a `std.mem.Allocator`, its first and last byte read back, and the word given back. Its test runs over `testing.allocator`, the page allocator and a failing one |
+| `BigEndian/HeapWord/<version>/<target>/Gen.lean` | Its translations over an open allocator (`--allocator-model translated` with the registry of `mem.Allocator`: the vtable's entries are the environment's, premise EXT-05) |
+| `BigEndian/HeapWord/<version>/Proofs.lean` | `heapWord_spec`: for every allocator that meets `CAllocSpec`, `heapWord` returns the word's outer bytes or `error.OutOfMemory`, and the allocator has its memory back. For x86_64-linux (§Concurrency). Written for 0.17.1, an older version's file is that one renamed |
+| `heap_word_run.zig`, `heap_word_run_native.zig`, `BigEndian/HeapWordRun/<version>/` | `heapWord` over std's `FixedBufferAllocator`, translated whole for each target; `Diff.lean`'s lines (24 scheduler oracles per case) equal the native ones (`observed/heap_word_run-<version>-<arch>-linux.txt`), a success and an `error.OutOfMemory` per word |
 
 `ZigLean/Endian.lean` parameterizes the byte order; `ZigLean/EndianLemmas.lean` (proof-only)
 proves the integer, float, slice, optional-slice and vector round trips at both orders and the
@@ -71,10 +75,9 @@ line for line) and 56 on 0.17.1. These are
 bounded observations of one target, backend (`stage2_llvm`) and mode (`ReleaseSafe`); they do
 not establish binary correspondence.
 
-## Concurrency and allocator models (`concurrency.zig`)
+## Concurrency (`concurrency.zig`)
 
-Atomics, threads, the allocator model and std's futex waits on both byte orders. The atomic
-messages of
+Atomics, threads and std's futex waits on both byte orders. The atomic messages of
 `ZigLean/Mem/Thread.lean` are the location's memory bytes, read and written as a little-endian
 integer. At `.big`, `ZigLean/Conc/Endian.lean` conjugates every integer atomic op by `byteSwap`:
 
@@ -87,23 +90,25 @@ The checker admits big-endian atomics on representations of at most 8 bits or th
 integer. A load or store of another integer is the op on its ABI integer (`paddedCells`: a `u24`
 in a `u32` cell, an `i12` in a `u16` cell); its RMW, and an atomic op on a `packed struct(u24)`,
 fail closed (`reject.zig`'s `atomicU12`, `atomicU24`, `atomicP24`). Pointer atomics keep their
-symbolic bytes. The std allocator and thread models read no integer from memory, so they are
+symbolic bytes. The std thread models read no integer from memory, so they are
 admitted on big-endian profiles. Of the OS rows, the Linux futex rows take the target's ABI
 (`Zig.Os.Linux.Abi`, premises OSF-01/OSF-02): the kernel compares the word by value, read in the
 target's byte order, and reads a `timespec` at that order; mips64 numbers `ETIMEDOUT` 145; s390x's
 `access_ok` admits a high address (`kernelHigh := false`). The other OS rows are rejected on a
 big-endian target (`checkOsCall`; `test_cli.py` checks it on a `clock_gettime` call).
 
-This fixture is a model-against-native comparison of byte order and contains no theorem.
+`concurrency.zig` is a model-against-native comparison of byte order and has no theorem.
 s390x-linux and mips64-linux have no memory-model qualification (premise ORD-06,
 `memory_model.unqualified` in `assurance/premises.json`): `scripts/premises.py` fails a
-concurrency theorem about these translations, and `scripts/claims.py` rejects such a goal. The
+concurrency theorem about these translations, and `scripts/claims.py` rejects such a goal. So
+`heapWord_spec` is about the x86_64-linux translation alone, and on s390x-linux and mips64-linux
+`heapWord` is compared with the native runs (`heap_word_run.zig`). The
 observations below are schedule-independent results under qemu user-mode emulation; they are not
 evidence about the hardware's memory ordering.
 
 Each function observes byte order: an atomic store read back through its bytes, plain bytes
 read atomically, an RMW carry across a byte, a 64-bit `cmpxchg`, a signed `Max`, two threads
-adding to one word, a heap word from `Allocator.create`, and two futex waits (0.15.2, 0.14.1).
+adding to one word, and two futex waits (0.15.2, 0.14.1).
 `futexNoSleep`'s expected value is the word's bytes in the other order: the wait returns at
 once, and under a byte-order mistake the model would sleep forever. `futexTimedOut` waits with a
 1 ns timeout at a word that holds the expected value until std reports `error.Timeout`: under a
@@ -129,4 +134,4 @@ AIR2LEAN_ZIG_NATIVE=<stock zig V> bash tests/roadmap/big-endian/concurrency.sh -
 
 The model's lines equal the native output on all three targets and all three versions (0.17.1,
 0.15.2, 0.14.1). The two big-endian targets give identical lines, and they differ from x86_64 on
-5 of the 7 or 9 lines.
+9 of the 15 or 17 lines.

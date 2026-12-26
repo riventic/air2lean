@@ -17,8 +17,9 @@ and requires outcome-set inclusion (native result in the model's outcomes), not 
 * `sync` and `iogroup` with `Io.Threaded` and `Io.Threaded.global_single_threaded`; the
   model's outcomes are found by the differential schedule search, with a native hang
   searched as the model's `Zig.Error.deadlock` (every thread blocked).
-* The architecture-audit probes (`tests/roadmap/architecture-audit/models`), whose model
-  outcomes come from the audit runners.
+* The `std.Io` probes of the architecture audit (`tests/roadmap/architecture-audit/models`),
+  whose model outcomes come from the audit's runner. (The audit's own check compares its
+  allocator probes: there the model is the translated allocator, so equality is required.)
 
 A row that fails inclusion must be a known divergence of `expected.json` (an expected
 failure with reason and link); any other failure fails the gate, and so does a known
@@ -49,7 +50,6 @@ LISTS = ('sumRange', 'dupe', 'dupeZLen', 'evens', 'listSum')
 IO_FUNCTIONS = {'sync': ('mutexCounter', 'handoff', 'semaphoreCounter', 'rwLockRead', 'rwLockSnapshotPair'),
                 'iogroup': ('groupCounter', 'groupConcurrent')}
 IO_PROBES = ('cancelProbe', 'handoffProbe')
-ALLOC_PROBES = ('aliasProbe', 'remapProbe')
 FAIL_PREFIX = 4
 OUT_OF_MEMORY = {'err': 'OutOfMemory'}
 HANG = 'hang'
@@ -194,22 +194,17 @@ def io_rows(work: Path) -> list[dict]:
 
 
 def probe_outcomes(path: Path) -> dict[str, set[str]]:
-    """`name[policy]=value` / `name=value` lines of the audit runners, by probe name."""
+    """`name=value` lines of the audit runner, by probe name."""
     found = collections.defaultdict(set)
     for line in lines(path):
         key, _, value = line.partition('=')
-        found[key.split('[')[0]].add(value)
+        found[key].add(value)
     return found
 
 
 def probe_rows(work: Path) -> list[dict]:
     model = probe_outcomes(work / 'probe-model.txt')
     rows = []
-    for kind in ALLOCATORS:
-        native = probe_outcomes(work / f'probe-native-{kind}.txt')
-        for name in ALLOC_PROBES:
-            values = sorted(native[name])
-            rows.append(row(f'alloc_probe/{kind}/{name}', values, [v in model[name] for v in values]))
     for kind in IOS:
         raw = json.loads((work / f'io-{kind}/native.json').read_text())
         for name in IO_PROBES:

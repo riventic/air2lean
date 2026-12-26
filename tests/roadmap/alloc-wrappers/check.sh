@@ -26,11 +26,17 @@ python3 -B - "$here/AllocWrappers/Inv.lean" <<'EOF_PY'
 import json, sys
 record = json.loads(open(sys.argv[1]).readline().split(': ', 1)[1])
 got = {s['state']: s.get('family') for s in record['states']}
-want = {'Counter': 'wrapper', 'Forward': 'wrapper', 'Quota': 'wrapper', 'Peak': None,
+# (a state whose struct is not found has its creator's name)
+want = {'Counter': 'wrapper', 'Forward': 'wrapper', 'Quota': 'wrapper', 'Peak': None, 'Twin_allocator': None,
         'heap_FixedBufferAllocator': 'bump'}
 if got != want:
     sys.exit(f'alloc-wrappers: the families are {got}, not {want}')
+why, = (s['none'] for s in record['states'] if s['state'] == 'Twin_allocator')
+if 'it is 2 translated structures, not one' not in why:
+    sys.exit(f'alloc-wrappers: `Twin` has no state for another reason: {why}')
 EOF_PY
+# The lookup of a header's struct by the names of its fields, renamed ones among them.
+lake env lean "$here/Headers.lean"
 python3 -B scripts/fixtures.py build AllocWrappers
 # Axioms of every theorem of the proof module, from the built environment: only the standard ones.
 python3 -B scripts/fixtures.py audit AllocWrappers.Spec --declaration AllocWrappers.quota \

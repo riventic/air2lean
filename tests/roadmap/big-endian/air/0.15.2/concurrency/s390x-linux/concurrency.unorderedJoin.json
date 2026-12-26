@@ -33,7 +33,7 @@
  "src": {
   "file": "concurrency.zig",
   "module": "concurrency",
-  "decl_line": 184
+  "decl_line": 175
  },
  "params": [
   0
@@ -117,7 +117,7 @@
    "ty": 5,
    "callee": {
     "ty": 6,
-    "func": "Thread.spawn__anon_1236",
+    "func": "Thread.spawn__anon_1230",
     "module": "std",
     "instance_key": "9af715b84a5ffb68fff736cafb6a20714549aff28c5e479aa573c8217d84d1c9",
     "noreturn": false,
@@ -713,7 +713,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_917)",
+   "name": "atomic.Value(Thread.Completion__enum_863)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -780,7 +780,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_917",
+   "name": "Thread.Completion__enum_863",
    "module": "std",
    "tag": 39,
    "exhaustive": true,

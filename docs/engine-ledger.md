@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 284 rows, 54 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 293 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -62,18 +62,15 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [timed-budget-concm](#row-timed-budget-concm) | TimedBudget *_sound theorems are over the opt-in TimedSched interpreter | legacy-flip lane (maintainer decision 2026-11-25; design file note on TimedBudget) | - | When the deadline wait is a `SyncOp` of `ConcM` the `TimedSched` interpreter and its `resume_sound` rule are deleted and the `*_sound` theorems are restated over `ConcM`. |
 | [contract-stack-room](#row-contract-stack-room) | a declared stack need in an interface contract, for both modes | queue-adt lane (P04/P06, ZigLean/Sep/Iface/Queue.lean, 2026-11-25) | - | - |
 | [conc-call-total](#row-conc-call-total) | no total judgment and no fsym walk for a call of a concurrent function (PageAllocator.alloc, M01) | m01-page-total lane (2026-11-26; needs a maintainer decision on the framework) | - | No workaround in the tree: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` stay `FAllocSpec FLogic.partial`. After the decision: `alloc_spec` becomes an `FTotalTriple` and both `fallocSpec`s `FAllocSpec FLogic.total`, with the invariant unchanged. |
-| [structlo-blkok-start](#row-structlo-blkok-start) | fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts | C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up) | `Proofs/Shared/MutexCounter/IoCode.lean`, `Proofs/Sync/SemCounter/Code.lean` | Add the rule (fsym-engine lane or the next StructLo lane), replace the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` in the two sites by `StructLo.BlkOk.freeable`, `StructLo.BlkOk.of_blocks`, and close the row. |
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
 | [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
-| [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment | P09 (keeping walk, claude/p09-arena-inv) | `Air2Lean/InvGenKeep.lean` | Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune. |
-| [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`. |
-| [node-grant-at-return](#row-node-grant-at-return) | the grant that `alloc` returns is not planned by the node updates | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean` | Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`. |
-| [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean` | Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`. |
+| [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
-| [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return | P09 (counting wrapper, claude/invgen-wrapper) | - | None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
-| [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split. |
+| [match-on-pair-component](#row-match-on-pair-component) | A match of the state on a component of the returned pair is not split | P09 (review of #1465, claude/p09-items) | `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean` | In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for the three modules on a scratch merge with claude/p09-retain. |
+| [publish-pointer-word](#row-publish-pointer-word) | No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it | M01 lane G4a2 (2026-12-25) | `Proofs/Atomics/PtrPublish.lean` | Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected. |
+| [hint-folded-statement](#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | P09 (claude/p09-host-loops, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`. |
 | [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
@@ -280,6 +277,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [page-alloc-large-align](#row-page-alloc-large-align) | PageAllocator.alloc for alignments above a page: the walk does not pass map's tail and prefix munmap for a symbolic 2 ^ k |
 | [typed-cell-other-elem](#row-typed-cell-other-elem) | a store or load at another element type under a typed cell (`*u32` as `*[4]u8`; L04 payload view) |
 | [struct-rest-copies](#row-struct-rest-copies) | Per-client copies of the struct-on-the-stack rest plumbing |
+| [structlo-blkok-start](#row-structlo-blkok-start) | fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts |
 | [prim-step-live](#row-prim-step-live) | A primitive's code step does not say that the stepping thread is live |
 | [p09-closed-form-entry](#row-p09-closed-form-entry) | a loop invariant with an atom in closed form (`arr p (arrMove a x₀ d x)`) is not planned at the loop's entry, nor its list equation at a return |
 | [p09-prefix-compare-test](#row-p09-prefix-compare-test) | the prefix comparison's test (`memcmp`: `@as(c_int, a[i]) -% @as(c_int, b[i]) != 0`) stays a raw `subWrap … != 0#32` over two widened items in the walk, so no prefix rewrite meets it |
@@ -310,9 +308,20 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-grant-no-padding](#row-struct-grant-no-padding) | The grant of a struct without padding is not rebuilt from its fields |
 | [ctriple-run-sealed](#row-ctriple-run-sealed) | Elaborating a `CTriple` proof evaluates the generated program |
 | [refuted-provider-candidate-first](#row-refuted-provider-candidate-first) | a contract is dropped because its first provider candidate leaves a refuted bound |
+| [fold-hides-refuted-fact](#row-fold-hides-refuted-fact) | a pure fact that fails next to a constructor fold is reported as the whole entailment |
+| [invgen-slot-pool](#row-invgen-slot-pool) | air2lean-invgen has no state family for an allocator that cuts its own buffer into slots |
+| [update-before-post-if](#row-update-before-post-if) | An update at a return is tried before the split that an undecided `if` of the postcondition needs |
 | [invgen-counting-wrapper](#row-invgen-counting-wrapper) | air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out |
 | [literal-vector-item-atoms](#row-literal-vector-item-atoms) | An atom about an item of a literal vector does not match the program's normal form of the item |
 | [drop-after-equation-match](#row-drop-after-equation-match) | An atom is not dropped after another one matched up to an equation |
+| [node-grant-at-return](#row-node-grant-at-return) | the grant that `alloc` returns is not planned by the node updates |
+| [loop-step-group-body](#row-loop-step-group-body) | the step of a registered loop does not unfold a body that is a member of a recursive group |
+| [state-if-claim-under-ex](#row-state-if-claim-under-ex) | a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return |
+| [item-read-ranks-after-free-atom](#row-item-read-ranks-after-free-atom) | An item of a literal vector under an unknown bound is matched after an atom that fits every item |
+| [p09-host-call-loops](#row-p09-host-call-loops) | No generator family covers a loop that fills a buffer by a call's result |
+| [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
+| [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
+| [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
 
 ## Shared mechanisms
 
@@ -2778,15 +2787,13 @@ Request: Each client protocol of a struct in block 0 with sync words in the prot
 <a id="row-structlo-blkok-start"></a>
 ### #structlo-blkok-start fsym cannot show `StructLo.BlkOk` from `main`'s allocation before the protocol starts
 
-Status: **open**. Requester: C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up).
+Status: **closed**. Requester: C14 lanes c14-structlo / c14-structlo2 (2026-12-17, PR #1125 and its Mailbox follow-up).
 
-Progress: Open. Observed in `Proofs/Shared/MutexCounter/IoCode.lean` (`IoMutexCounterCode.main_wp`, formerly `Sync.MutexCounter.main_spec` of `Proofs/Sync/Mutex.lean`) and `Proofs/Sync/SemCounter/Code.lean` (`Counted.main_wp`): their `fsym` hint lists keep `Mem.Freeable.of_clocksLe` with the definitions `StructLo.BlkOk` and the layout `st` (`Layout.st`) unfolded, where Handoff (`Proofs/Shared/Handoff/ThreadCode.lean`, `Proofs/Threadsync/Handoff.lean`), the mailbox and the snapshot cache use `StructLo.BlkOk.freeable` and `StructLo.BlkOk.of_blocks`. Experiment (Sync.Mutex at 7bb6e7f3a with the hints `StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks, joinedAll_of_threads` in place of `Mem.Freeable.of_clocksLe, joinedAll_of_threads, StructLo.BlkOk, Layout.st`): the free is not the obstruction. The first unsolved goal is `⊢ lo.st.BlkOk m'`, the premise of `StructLo.proj (S := lo.st)` at `main`'s field projection (`ptrProject sPtr (·.add 16)`, the store of the mutex) right after `allocStack 24 8` and the store of `io`, before `inv_start`: there is no protocol invariant yet, only `FOwned (upd (fun _ => rnil) 0 r') rnil m'`, `((up (bytesAt sPtr A 24 .stack bs) ⋆ bext 0 24 .stack) ⋆ plain) r'`, `A % 8 = 0` and `FStepIn hF m₀ m'`. With `StructLo.BlkOk` unfolded fsym closes the existential from the allocation's facts; folded, no rule concludes `S.BlkOk m` from an owned extent.
+Historical note: DONE (claude/structlo-blkok-start). `StructLo.BlkOk.of_fowned` (ZigLean/Sep/Sync/StructRest.lean), a lemma for the hint list and no engine change: `S.BlkOk m` for every `StructLo` when the running thread's part has the struct's full extent, stated as `EUpd P (R ⋆ bext S.b S.size .stack)` (as `ForkJoin.wp_spawn` states the child's part), so the planner finds the extent in any nesting and next to any split of the bytes. A premise with a fixed nesting (`((F ⋆ bext …) ⋆ R) r`) does not do: the part is `(bytes ⋆ bext) ⋆ plain` after the first store and `bytes ⋆ (bauth ⋆ plain)` after the second. Both clients use it with `StructLo.BlkOk.freeable` and `StructLo.BlkOk.of_blocks`. Regressions, with the rejected cases (an extent too small, of another block or of another kind, bytes with no extent, an extent of no part): tests/roadmap/sep-auto/SepAuto/StructStart.lean. Before: observed in `Proofs/Shared/MutexCounter/IoCode.lean` (`IoMutexCounterCode.main_wp`, formerly `Sync.MutexCounter.main_spec` of `Proofs/Sync/Mutex.lean`) and `Proofs/Sync/SemCounter/Code.lean` (`Counted.main_wp`): their `fsym` hint lists keep `Mem.Freeable.of_clocksLe` with the definitions `StructLo.BlkOk` and the layout `st` (`Layout.st`) unfolded, where Handoff (`Proofs/Shared/Handoff/ThreadCode.lean`, `Proofs/Threadsync/Handoff.lean`), the mailbox and the snapshot cache use `StructLo.BlkOk.freeable` and `StructLo.BlkOk.of_blocks`. Experiment (Sync.Mutex at 7bb6e7f3a with the hints `StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks, joinedAll_of_threads` in place of `Mem.Freeable.of_clocksLe, joinedAll_of_threads, StructLo.BlkOk, Layout.st`): the free is not the obstruction. The first unsolved goal is `⊢ lo.st.BlkOk m'`, the premise of `StructLo.proj (S := lo.st)` at `main`'s field projection (`ptrProject sPtr (·.add 16)`, the store of the mutex) right after `allocStack 24 8` and the store of `io`, before `inv_start`: there is no protocol invariant yet, only `FOwned (upd (fun _ => rnil) 0 r') rnil m'`, `((up (bytesAt sPtr A 24 .stack bs) ⋆ bext 0 24 .stack) ⋆ plain) r'`, `A % 8 = 0` and `FStepIn hF m₀ m'`. With `StructLo.BlkOk` unfolded fsym closes the existential from the allocation's facts; folded, no rule concludes `S.BlkOk m` from an owned extent.
 
 Request: One library rule for every `StructLo`: `S.BlkOk m` from `FOwned own rest m` with `(… ⋆ bext 0 S.size .stack) (own t)` (the same reading as `FOwned.bytesOf`), registered for fsym; then the two clients drop the unfolding hints and use `StructLo.BlkOk.freeable` as the others.
 
-Workaround sites: `Proofs/Shared/MutexCounter/IoCode.lean`, `Proofs/Sync/SemCounter/Code.lean`
-
-Deletion plan: Add the rule (fsym-engine lane or the next StructLo lane), replace the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` in the two sites by `StructLo.BlkOk.freeable`, `StructLo.BlkOk.of_blocks`, and close the row.
+Deletion plan: Deleted: the hints `Mem.Freeable.of_clocksLe, StructLo.BlkOk, Layout.st`/`st` of the two sites.
 
 <a id="row-prim-step-live"></a>
 ### #prim-step-live A primitive's code step does not say that the stepping thread is live
@@ -3128,15 +3135,35 @@ Deletion plan: Deleted: `alignedIndex_head` (AllocInv.lean).
 <a id="row-fold-hides-refuted-fact"></a>
 ### #fold-hides-refuted-fact a pure fact that fails next to a constructor fold is reported as the whole entailment
 
-Status: **open**. Requester: P09 (keeping walk, claude/p09-arena-inv).
+Status: **closed**. Requester: P09 (keeping walk, claude/p09-arena-inv).
 
-Progress: 
+Historical note: DONE (claude/fold-residual). `closeEntail'` tries every constructor as before and notes when none closes the update and exactly one has a plan: every other one has no plan, or its atom is `False` there (`clashAssn`: `[]` for a segment from `some p`). The last attempt of a return, after the caller's updates, the views and the splits, plans once more with that fold kept (`planFoldFacts`, `FoldFacts`), and its unproved facts are the residuals, about the lists that the fold chose; `fsym_entail` does the same. No attempt that can still close the return sees it: until then the update is left as before, also inside a retry with views, which is kept or not by that. Two constructors with a plan leave the update. Regressions: tests/roadmap/sep-auto/SepAuto/ListWalk.lean (the fact at `fsym_entail` and at a return; an atom that is `False`, and two constructors with a plan, leave the update). In the generator a fact names what it gives the exit post (`Fact.post?`), so the pruning drops both. `smallest.loop14` prunes the fact in the first walk, with the fact as its residual. Not covered: the same return where one of the caller's updates (`fsym [u]`) is needed besides the fold still leaves the update.
 
 Request: A return whose postcondition has existential lists that a constructor fold determines (`FAssn.ex fun ys => ⟪… ∧ φ s ys⟫ ⋆ walked … s ys`) leaves the whole `EUpd` when `φ` does not hold, not `φ` at the lists that the fold chose. `Air2Lean.InvGen.houdini` prunes by the head of a residual (P09-E1), so it finds no fact to drop. Reproducer: the step of `smallest.loop14` (tests/roadmap/loop-tactics/keep) with the fact `s.best = none → ys.length = 0`, which its record lists as pruned. Wanted: where every fold but one is refuted by its atoms, keep that fold and leave its pure facts as residuals.
 
-Workaround sites: `Air2Lean/InvGenKeep.lean`
+Deletion plan: Deleted: `Keep.choose` (Air2Lean/InvGenKeep.lean); its facts are candidates of `Keep.cand`.
 
-Deletion plan: Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune.
+<a id="row-invgen-slot-pool"></a>
+### #invgen-slot-pool air2lean-invgen has no state family for an allocator that cuts its own buffer into slots
+
+Status: **closed**. Requester: lane m01-slot-pool (M01, 2026-12-25).
+
+Historical note: DONE (branch claude/p09-slot-pool, PR #1523). `poolOf` (Air2Lean/InvGenState.lean) is the fourth state family: one slice, one 64-bit word and one optional pointer to an item of the slice whose link is its first word, in any order. It emits `S.mem`, `S.invAt` (`slotInvAt`) and `S.inv` (`slotInv`). The item gives the size of a slot and the slice the alignment that every slot has; the walks of the vtable's entries, from every exact state, decide whether the word counts the slots that were cut or those that were not. Clients: `tests/roadmap/alloc-slots` and `tests/roadmap/alloc-pools` (other sizes, alignments, field orders and readings, and four pools that get none, each with its reason in the record).
+
+Request: The generator knows the bump buffer, the arena's node lists and the wrapper of one child. For `Pool{slots, cut, free_list}` (tests/roadmap/alloc-slots) the struct's memory and the instance of `slotInvAt`/`slotInv` (ZigLean/Sep/Inv/SlotPool.lean) are written by hand. Wanted: a fourth family for a struct with one slice, a word and an optional pointer to a node of the slice's item type, which emits the struct's memory and the instance (slot size and alignment from the item type), with the role of the word (the slots that were cut) as a candidate that the walks of the entries decide.
+
+Deletion plan: Deleted: `mem`, `invAt` and `inv` (tests/roadmap/alloc-slots/AllocSlots/Impl.lean).
+
+<a id="row-update-before-post-if"></a>
+### #update-before-post-if An update at a return is tried before the split that an undecided `if` of the postcondition needs
+
+Status: **closed**. Requester: lane m01-slot-pool (M01, 2026-12-25).
+
+Historical note: Closed on claude/fsym-post-if. Two causes, one rule (`caseSplit` in `walkCore`'s return). (1) `resize_at`: each update is planned against the whole postcondition, both cases of its undecided `if`, and one update serves one case. (2) `remap_at` has no `if` in its postcondition: the undecided condition is `slot_grow`'s hypothesis `len ≤ n`. Where nothing else closes a return, it is split on an undecided `if` of the postcondition, else on the hypotheses of a registered update that closes the case in which they hold, and the updates are tried again in each case; the split is kept only if it closes the return. Not covered: a condition that only the plan of an update's precondition meets (a range carve at an undecided bound), and the hypotheses of a caller's update, which stay the caller's goals. Regression tests/roadmap/sep-auto/SepAuto/PostSplit.lean.
+
+Request: `resize` of a slot pool returns true whenever the new length fits, so `n < len`, `n = len` and `len < n` are open at the return, and the contract's `rresizePost` has `newBytes` with an `if len < n`. The first two cases need the shrink update or none, the last the growth update. `return-bool-split` splits the returned Bool only; within a branch each update is planned against the whole postcondition, and `slot_grow` ends with "postcondition not reached". Stating the update's result with the same `if` does not help: the state's `if` is split, but the branches do not close (`bshare b q' (p.off + n)` is not found). Reproducer: `resize_at` in tests/roadmap/alloc-slots/AllocSlots/Spec.lean without its first tactic. Wanted: where no update closes a return and the postcondition has an undecided `if`, split on its condition and try the updates again in each branch.
+
+Deletion plan: Deleted: `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`.
 
 <a id="row-invgen-counting-wrapper"></a>
 ### #invgen-counting-wrapper air2lean-invgen has no state family for an allocator that wraps one child and counts the bytes that are out
@@ -3176,39 +3203,35 @@ Deletion plan: Deleted: the bound argument of `swept`'s handled items (`firstIte
 
 Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
 
-Progress: 
+Progress: Engine part done (#1489): `joinWalk` walks the rest of a program once from the common state of the paths (atoms by head and address, differing values as variables, common facts), and keeps what each path knows as one case of `Paths`, used where the common state is not enough (docs/proof-automation.md, Joins of paths). Reproducer (SepAuto/Joins.lean, FTotalTriple, FTriple, CTriple, FTTotalTriple): n = 2: 1576 heartbeats, 4: 2782, 8: 5200, 16: 10096. Open: the client. No state of ArenaSpecFixed is deleted yet: the walk from `Searched` to the end of the give-back part (without `Placed` and `Roomy`, first node and end of the list fixed by hand) still exceeds 4000000 heartbeats, because paths around the `resize` call end with atoms that have no common form (one join keeps 2 of 3 walks, the one around it 2 of 2). `Upper`, `Taken` and `Pushed` are claude/fsym-grant-return's (#1482).
 
 Request: At `x >>= f` each path of `x` carries its own copy of the continuation `f`, so `n` conditionals in sequence cost `2 ^ n` walks of what follows, also when every path reaches the join with the same state. An inferred post (P09-E2) is `∃ b : Bool, if b then Q₁ else Q₂`, which splits again at the next step. Reproducer (word `*p`, `n` times `if b i then *p = *p`, each branch ending in the same `up (pts p 8 v)`): FTotalTriple (up (pts p 8 v)) (writes p b n) (fun _ => up (pts p 8 v)), with `writes p b (n + 1) = do if b n then let v ← Zig.load (BitVec 64) 8 p; Zig.store (α := BitVec 64) 8 p v; writes p b n`, by `repeat unfold writes; fsym`. Heartbeats (`trace.fsym.total`): n = 1: 1055, 2: 2325, 4: 10413, 6: 43709, 8: 179980, a factor of 2 per conditional. Client: the body of `heap_ArenaAllocator_alloc.loop31` (ArenaSpecFixed/Alloc.lean), five parts in sequence with several paths each. Without the states between the parts, one `fsym` walk of that body does not finish in 40000000 heartbeats (about 45 minutes on p0); with them the 12 walks of Alloc.lean take 3230385 heartbeats together, the largest 549459. Wanted: where a branch or an exit `match` ends and the program goes on, compute one post from the posts of the paths: the atoms that all paths have (up to the terms that differ, which become existentials with the facts that all paths prove), checked by one entailment per path, and walk `f` once from it; when the paths have no common state beyond a disjunction, keep today's walk per path. Then no state between parts is written down.
 
 Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean`
 
-Deletion plan: Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidO`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy` and `pass`, and prove `loop31_ct` by one `fsym`.
+Deletion plan: Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone.
 
 <a id="row-node-grant-at-return"></a>
 ### #node-grant-at-return the grant that `alloc` returns is not planned by the node updates
 
-Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
+Status: **closed**. Requester: P09 (retry loop, claude/p09-alloc-loop).
 
-Progress: 
+Historical note: DONE (branch claude/fsym-grant-return, PR #1482). `readReturn` (ZigLean/Sep/Fsym/Auto.lean) reads the unknowns of a registered update off all atoms of the return's postcondition, not the key's alone: an atom that fits several is tried again once another has fixed unknowns (`unifyUnique`: the grant's region, one of two, by the pointer in its token), an atom by cases on an unknown (`NodeLayout.Used`) opens when that is known, and a word is also read as a view shows it (`viewedAs`: an atomic op's `apts` as the `wpts`). A plan matches the atom that names a record whole before one that names a field of it (`wholeUnknowns`: a node that a resize rebuilt). The key of an update may be an assertion defined over atoms, met as itself or as what it unfolds to (`headsBelow`, AutoAttr.lean), and a wanted region that a state region matches up to instances (`N.add ↑24`, `N.add 24`) is planned once. `node_push_alloc` (ZigLean/Sep/Inv/NodeBump.lean) is registered. Regressions (tests/roadmap/sep-auto/SepAuto/GrantReturn.lean): `ret_head`, `ret_head_atomic`, `ret_head_grown`, `ret_new`, `ret_keep`, and rejected: a misaligned block, a block before the index, an index word that does not cover the block. Client: `loop31_part` (ArenaSpecFixed/Alloc.lean) states its returns by `FAllocInv.allocPost`; its 12 walks take 4969153 heartbeats (3230385 before, next to the deleted lemmas). `gfrag` is an `@[fsym_atom]`: the updates that take a grant are not planned in a state without one.
 
 Request: At a return of a block of the head node, the state has `bumps L t (nd :: ns) γ e i` and the node's index word already holds the new index; the wanted post is `FAllocInv.allocPost` of `nodeInv` (the state again and the grant). `fsym` tries the registered `bumps_alloc` and plans it from the wanted `bumps` alone: it takes the buffer's start for the grant's pointer `p` and stops with `undetermined ?a` (the alignment), although the wanted region `regionIn p _ _ _ (2 ^ k) _` has both. Reproducer: the first part of `loop31` (ArenaSpecFixed/Alloc.lean, `case first`) with the exit `(.ret v, _) => (inv CI γ e ctx).allocPost n k φ v ⋆ plain` in place of `PartT`: both returns stop with `postcondition_not_proved`. Wanted: an update whose variables the wanted atom of its key does not determine takes them from the other wanted atoms of its result (here the region, the claim and the share of the grant). Then `node_push_alloc` can be registered too.
 
-Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`
-
-Deletion plan: Register `node_push_alloc`, delete `Taken`, `taken_grant`, `PartT`, `partT_part`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`, and state the exits by the generated `loop31.post`.
+Deletion plan: Deleted: `Taken`, `taken_grant`, `PartT`, `partT_part`, `MidO`, `Pushed`, `pushed_grant`, `Upper`, `upper_fold`, `upper_push`, `PartP` and `partP_part`.
 
 <a id="row-loop-step-group-body"></a>
 ### #loop-step-group-body the step of a registered loop does not unfold a body that is a member of a recursive group
 
-Status: **open**. Requester: P09 (retry loop, claude/p09-alloc-loop).
+Status: **closed**. Requester: P09 (retry loop, claude/p09-alloc-loop).
 
-Progress: 
+Historical note: DONE (branch claude/fsym-grant-return, PR #1482). The step of a registered loop opens a body that is a member of a recursive group once, by its unfold equation (`groupBody?`, ZigLean/Sep/Fsym/Auto.lean: `recEntryEquation?` for the loop's body alone, also below `StateT.run`); the mark is scoped to the step's path and dropped when the body is opened, so a call of the group in it, the body included, needs a contract. Regressions (tests/roadmap/sep-auto/SepAuto/LoopInv.lean, section "A body that is a member of a recursive group"): `nest_total`, `spin_ct`, and rejected: a call of the group without a contract, a wrong exit. Client: `alloc_ct` (ArenaSpecFixed/AllocCt.lean) walks `loop31`.
 
 Request: The walk of `heap_ArenaAllocator_alloc` finds the registered invariant of `loop31` and proves its entry (18149 heartbeats), and then stops at the step with `no_rule` at `StateT.run (heap_ArenaAllocator_alloc.loop31 …) s`: the body is a `partial_fixpoint` member, which `unfoldCmd` does not unfold, and `recEntryEquation?` opens one only below a recursive-group rule. Reproducer: `alloc_ct` (ArenaSpecFixed/AllocCt.lean) without `loop31_run` in the list. Wanted: at the step of a registered loop, open the body once by its unfold equation (`eq_def`); a call of the group in it still needs a contract.
 
-Workaround sites: `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocCt.lean`
-
-Deletion plan: Delete `loop31_run` and `loop31_ct`, and walk the loop in `alloc_ct`.
+Deletion plan: Deleted: `loop31_run` and `loop31_ct`. The states between the parts of the loop's body are row `join-state-from-paths`.
 
 <a id="row-signal-client-protocol-copies"></a>
 ### #signal-client-protocol-copies Two condition clients with one signalling producer have copies of one protocol proof
@@ -3226,13 +3249,13 @@ Deletion plan: After PR #1455 landed: move the shared invariant and its step lem
 <a id="row-state-if-claim-under-ex"></a>
 ### #state-if-claim-under-ex a pointer's claim under the existential of a state `if` stays folded when the `if` is split at a return
 
-Status: **open**. Requester: P09 (counting wrapper, claude/invgen-wrapper).
+Status: **closed**. Requester: P09 (counting wrapper, claude/invgen-wrapper).
 
-Progress: 
+Historical note: Closed (claude/p09-gaps): `closeEntail` unfolds the branch it takes also under its existentials (`unfoldLeavesEx`). Second defect found with it: a request that the planner noted in one branch of a split could name a local of that branch, and the views at the return stopped on it (`unknown free variable`) instead of leaving the branch's goal; `viewAtoms` skips such a request. Regression `tests/roadmap/sep-auto/SepAuto/StateIf.lean` (the row's reproducer: `resize_holding`).
 
 Request: `closeEntail` (ZigLean/Sep/Fsym/Auto.lean, "an assertion-level `if` of the state") unfolds the leaves of the branch it takes with `unfoldLeaves`, which stops at an existential. The branch `ex fun t => ⟪…⟫ ⋆ up (regionIn …) ⋆ pclaim p lo hi c` of `FAllocInv.rresizePost … true` (growth) therefore keeps `pclaim p lo hi c`, while the postcondition's is `bclaim b lo hi c` for the block `b` of `p`: "the state has no atom for bclaim b …". Reproducer, `CI : ChildAlloc` and `M : FAssn` variables: `FTotalTriple (CI.rresizePost p k len n A S K q q' φ tl true ⋆ M) (pure ()) (fun _ => (CI.holding M).rresizePost p k len n A S K q q' φ tl true) := by fsym`. An entry that branches on the child's answer closes, because the walk unfolds the state again. Wanted: the taken branch unfolded under its existentials (`unfoldLeavesEx`; not tried).
 
-Deletion plan: None is needed: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom.
+Deletion plan: Nothing to delete: the forwarder's walks are stated by the child's contract next to the struct's resources (`CAllocSpec.holding_of`), whose postcondition is the state's own atom.
 
 <a id="row-sync-contract-turns"></a>
 ### #sync-contract-turns The sync contracts are partial: no completion theorem follows from them
@@ -3252,13 +3275,86 @@ Deletion plan: Closes when `gatePair` has an `EventuallyReturnsUnder` theorem ov
 
 Status: **open**. Requester: P09 (review of #1465, claude/p09-items).
 
-Progress: 
+Progress: The engine part is done (claude/fsym-match-split); the row closes with the last workaround site. Where the plan of an `EUpd` fails, `matchLocal?` reads off the local that a stuck `match` of the state or the postcondition waits for: a variable, or any path of components of one (`r.1`, `r.2.1`, a structure's field, a tuple of such). `splitLocal` splits that local with the hypotheses that name it and plans each case; the split is kept only if every case has a plan. In a plan with unknowns (a frame) the local is noted (`noteLocal`) and the walk splits the whole goal on it, as on an `if`'s condition. A `match` on another term, on an unknown or on a literal is not split. Regressions: tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with the rejected statements.
 
 Request: **`closeEntail` splits a `match` of the state or the postcondition only if it matches on a variable.** A loop returns a pair (its exit and its locals), so every generated exit post says `match r.1 with …`, and the walk of a caller stops at `EUpd (… ⋆ match v.fst with …) (match v.fst with …)` with `v` a variable. Reproducer, with `inductive Ex | at (n : Nat) | done | other` and `c : MemM (Ex × Nat)`: from `h : FTotalTriple emp c (fun r => (match r.1 with | .at n => ⟪n < 3⟫ | .done => ⟪True⟫ | .other => ⟪False⟫) ⋆ up (pts p 4 0))`, the triple with the postcondition `match r.1 with | .at n => ⟪n < 4⟫ ⋆ up (pts p 4 0) | .done => up (pts p 4 0) | .other => ⟪False⟫` by `fsym [h]`. With `c : MemM Ex` and `match r with …` it closes, also with an existential in a branch or a catch-all branch. Wanted: a match on a component of a variable of a structure type splits that variable into its components first (then the exit is a variable, and the split that exists applies).
 
 Workaround sites: `tests/roadmap/alloc-arena/ArenaSpec/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Walk.lean`, `tests/roadmap/alloc-arena/ArenaSpecMacos/Walk.lean`
 
-Deletion plan: In `loop78_ct`, delete the part after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` (the `refine` and the cases `br77`, `br68`) for one `fsym` with `hw` and the rule that the one node left of a list is a whole node of at most its capacity (`NodeLayout.whole_left`); that rule could not be tried yet, because the walk stops at the split.
+Deletion plan: In `loop78_ct` the hand split (the `refine` and the cases `br77`, `br68`) after `simp only [NodeLayout.ChainC, NodeLayout.chain_seg]` becomes `fsym [hw]` and its two facts about `node.cap` (`cap_left` for the node left, `rfl` for the empty list); checked for the three modules on a scratch merge with claude/p09-retain.
+
+<a id="row-publish-pointer-word"></a>
+### #publish-pointer-word No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it
+
+Status: **open**. Requester: M01 lane G4a2 (2026-12-25).
+
+Progress: Open. The reproducer below is kernel-checked; the design is in the request. `heapWord` of tests/roadmap/big-endian, the other program of group G4a, no longer needs the std model.
+
+Request: `Conc.Word.Ok` (ZigLean/Conc/Base/Word.lean) asks that the word's bytes and each of its messages decode as an integer, but a pointer's bytes are provenance bytes and no integer. Reproducer: `theorem ptr_not_word (W : Conc.Word 64 8) (h : curBytes m W.b W.o 8 = Enc.encode (some p : Option Ptr)) : ¬ W.Ok m A`, from `(intOfBytes 64 (Enc.encode (some p : Option Ptr))).run ≠ some (.ok v)` (`simp [Enc.encode, intOfBytes, byteBits]` with `Array.finRange 8` as a literal). So `atomicStorePtrC`/`atomicLoadPtrC` at a shared word have no rule, and `ScWords` covers `seq_cst` integer ops only and moves no resource. Wanted, as library lemmas and `@[fsym]` rules in the existing judgments: (1) the value clause of `Word.Ok` as a parameter `V : Array Byte → Prop` with today's integer decoder as the default, so that words of `Ptr` and `Option Ptr` share the native lemmas of ZigLean/Sep/Sync/Word.lean; (2) a `LocDisc` instance for stores ordered by happens-before; (3) the load and store lemmas over `atomicLoadPtrAt_ok`/`atomicStorePtrAt_ok` (ZigLean/Conc/PtrAtomicLemmas.lean); (4) a protocol component for words with writes of any order: each thread has a view (the writes known to happen before it), a store gives a resource `Q v` to the rest, an acquire load of a release store raises the view, and a thread whose view covers the write takes `Q v`, for every `Q`. A relaxed store must not let the load take it. The parts, spawn and join steps should be shared with `ScWords`, not copied.
+
+Workaround sites: `Proofs/Atomics/PtrPublish.lean`
+
+Deletion plan: Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected.
+
+<a id="row-item-read-ranks-after-free-atom"></a>
+### #item-read-ranks-after-free-atom An item of a literal vector under an unknown bound is matched after an atom that fits every item
+
+Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
+
+Historical note: DONE (claude/fsym-literal-items). The normal form of the projections (`reduceProjs`, `reduceProjsEq`) has one more step, `literalItem?`: an item of a literal collection at a literal index is the item, by `rfl`, whatever proves its bound, also inside a larger term. The postcondition has it before the planner ranks its atoms, and `closeEntail'` puts the state's atoms in it, too. `headNorm?` is not the place: it compares two atoms, after the ranking. Regressions: section LiteralItems of tests/roadmap/sep-auto/SepAuto/AtomArgs.lean, with the rejected statements.
+
+Request: **`preassign` (the final match of `closeEntail`, Auto.lean) matches the ranked atoms with `unifyAtom`, which rejects `#v[a, b][0]` against `a`**; `matchArgs` accepts it, but runs in a second loop, after an atom of unknowns alone has taken the first state atom of its head. Reproducer, with `C : List Nat → Option Ptr → FAssn`, `P : Ptr → Option Ptr → FAssn` and `one a := inBounds 2 0 fun h => ∃ x ns, P a[0] x ⋆ C ns x`: `FTotalTriple (C m y ⋆ P b y ⋆ C n x ⋆ P a x) (pure ()) (fun _ => one #v[a, b] ⋆ C m y ⋆ P b y)` by `unfold one; fsym` fails: `C ?ns ?x` takes `C m y`, and then the state has no atom for `P #v[a, b][0] y`. As the precondition of a contract it closes with the state `P a x ⋆ C n x ⋆ P b y ⋆ C m y`, and in either order without `inBounds`.
+
+<a id="row-p09-host-call-loops"></a>
+### #p09-host-call-loops No generator family covers a loop that fills a buffer by a call's result
+
+Status: **closed**. Requester: E03 WP7 (branch claude/e03-io-instances, 2026-12-25).
+
+Historical note: DONE (claude/p09-host-loops, claude/p09-fill-family). (B) The retry family takes a statement of total correctness, with the measure `0`, when its walk shows that no iteration repeats; the loops of `posix.write` and `posix.read` are generated in all eight translations (`<NS>/PosixInv.lean`). (A) The offer family has a second form, the fill family (Air2Lean/InvGenOffer.lean; docs/invariant-synthesis.md, "the fill family"): the contract may return other items than it was offered, as many of them. The library has the updates and the facts for it (ZigLean/Sep/Inv/Offer.lean: `offered_*_refill`, `Untouched`, `Refilled`, and `offered` over bytes that need not be initialized). `fs_File_readAll.loop5` is generated in its four translations from `fs_File_read_spec` (`<NS>/StdWriteSpec.lean`), whose relation `HostRead` composes (EnvStdIo.lean). Another client, no std code: tests/roadmap/loop-tactics/fill.
+
+Request: A fill family next to the offer family: the call is offered the rest of an owned buffer and returns it with the first `r` items replaced. The invariant is the contract's postcondition at the index: the items before the index are the received ones, the rest is the buffer at the loop's entry, and the facts of the calls compose (`Got.step` of EnvStdIo.lean is that step for one read). The measure is `len - index`. The exits are the full buffer, a call that returned 0 before that (end of file), and the call's error.
+
+<a id="row-hint-folded-statement"></a>
+### #hint-folded-statement A rule given to `fsym` whose type is a folded statement is not read
+
+Status: **open**. Requester: P09 (claude/p09-host-loops, 2026-12-25).
+
+Progress: Open. Checked with `ReadStmt` as a `def` and as an `abbrev`; the rule as `fun fd => posix_read_spec fd`, or with one argument given, is used.
+
+Request: **`fsym [r]` does not use `r : Stmt` where `Stmt : Prop` is a definition of `∀ xs, … → FTotalTriple P c Q`** (the statements that `air2lean-invgen` reads, `--contract`): the call of `c`'s function is walked through its body instead, without a message that `r` was not read. `@[fsym]` reads such a type (`isStepConcl` unfolds the conclusion). Reproducer: `theorem posix_read_spec : ReadStmt` (tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean) and `fsym [posix_read_spec]` in `readClose_exact`. Either the hint's type is unfolded to its binders, or a hint that states no rule is an error.
+
+Workaround sites: `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean`
+
+Deletion plan: `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`.
+
+<a id="row-state-if-under-ex"></a>
+### #state-if-under-ex The branch of a state's `if` keeps definitions folded under its existentials
+
+Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
+
+Historical note: DONE (claude/fsym-match-split). `closeEntail` unfolds the branch that it takes of a state's `if` with `unfoldLeavesEx`, under its existentials, as the postcondition is (`instQ`); so does the entry of `fsym_entail`. Regressions: `if_under_ex`, `if_under_two_ex`, `ex_over_def` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean, with a rejected statement.
+
+Request: **`closeEntail` splits an assertion-level `if` of the state (Auto.lean, `swap`) and unfolds the branch with `unfoldLeaves`, which stops at an existential.** An atom below it that is a definition stays folded in the state, while the postcondition's is unfolded (`instQ`), so the two do not match. Reproducer, with `someCell p := ∃ v, up (pts p 4 v)`, `flagged p := ∃ b : Bool, ⟪b = b⟫ ⋆ someCell p` and `h : n = m`: `FTotalTriple (if n < 2 then flagged p else emp) (pure ()) (fun _ => if m < 2 then flagged p else emp)` leaves `EUpd (someCell p) (if m < 2 then flagged p else emp)`; with `someCell` unfolded in `flagged` it closes, and so does `flagged p` without the `if`s. Two fixes: `unfoldLeavesEx` in `swap`; or a registered update's result head stays folded in the postcondition as a caller's does (`updHeads`, which also skips library heads), so that `swept_next` closes `swept A' B j` without a split of `j < n`.
+
+Deletion plan: The generator's `openAll` (it wrote `F.loopN.before` out with its definitions unfolded) becomes the specification's own `before` in the generated text. Checked on a scratch merge with claude/p09-retain: `ArenaSpec.Loop66` builds with `(Core.retained …).before (i61[i], i64[i]) gs[i].val` under `inBounds`.
+
+<a id="row-arith-fact-foreign-unknown"></a>
+### #arith-fact-foreign-unknown `omega`'s facts can hold an unknown of another metavariable context (a panic message)
+
+Status: **closed**. Requester: P09 (the sweep, claude/p09-retain).
+
+Historical note: DONE (claude/fsym-match-split). The step was `probe`: its cache returned a proof whose locals were in scope, though a restore had dropped an unknown that it names. `cachedFits` also asks that its unknowns are declared (`unknownsDeclared`), for the caches `probe`, `disch` and `hyp`; `arith` and `atomFacts` keep only proofs without unknowns. With it the reproducer has no panic message (six before) and rejects one cached proof, `probe`'s; the mutant is still rejected. Regression: the last section of tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.
+
+Request: **`omegaFactsOn` (Auto.lean) runs `mkAppM` on a split term that names an unknown which the current metavariable context does not declare**: `PANIC at Lean.MetavarContext.getDecl … unknown metavariable`, reached by `tryUpd` → `closePre` → `closeEntail'` → `arithGoals` → `omegaFactsOn` → `mkAppM`. Seen only in a walk that fails: the panic returns a default, the walk goes on and reports its open goals, and the kernel checks every proof, so it is no soundness defect; but the message hides the real one, and a proof that needs the fact would be lost. Reproducer: the mutant `arena-retain-node-dropped` of tests/roadmap/alloc-arena/mutant.sh with `--messages FILE` (six such messages in `ArenaSpec.Loop66`; the same six without the change of #item-read-ranks-after-free-atom). Not known: which step keeps the unknown (`proveClosed`, the proof cache, tests for it with `mctx.decls.contains`).
+
+<a id="row-joined-return-test"></a>
+### #joined-return-test A joined path's fact on a returned error union's tag is not read
+
+Status: **closed**. Requester: batch 31 (claude/fsym-join-state with the loops of tests/roadmap/loop-tactics/offer).
+
+Historical note: DONE (coord/batch-1225i). `boolTest?` reads a test with its literal on the left and turns it around; `onlyCase` takes the one constructor that passes a test `(match r with …) = b`, with all facts about `r`; a fact whose `match` names a substituted local inside a constructor, or that tests a substituted Boolean, is split again. A return tries its facts and views before it splits on a `match`'s local (`deferMatch`). Regressions: `tag_of_path`, `tag_of_path_error` and `no_tag` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.
+
+Request: After a join of paths the result of a call that returns an error union is a variable. The branch on `!match r with | .error _ => true | .ok _ => false` splits on that variable, and its path leaves the facts `true = !match w with …` and `match Exit.ret w with | .ret (.error e) => … | .br4 => … | _ => False`, with `w` not split: `spendAll_spec` and `spendAllVec_spec` of tests/roadmap/loop-tactics/offer/Proof.lean stop at `SpentAll l l' bytes true`. Without the join the branch splits on `w` itself.
 
 <a id="row-invgen-indexed-fill"></a>
 ### #invgen-indexed-fill invgen has no invariant for an array filled by index, nor for one array added into another

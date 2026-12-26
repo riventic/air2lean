@@ -73,6 +73,6 @@ part (a switch on a tagged union, `if` on an error union), or a lane shares its 
 byte order of the undefined bits, an error's code as a number.
 
 `threaded.zig` is an ordinary program with a global `std.Io.Threaded` and `const io = threaded.io()`
-(0.16.0 and 0.17.1). It translates and elaborates with `--io-model translated --allocator-model
-translated`. The hand-written allocator model has no value for the allocator constant in it, so the
-translator rejects the program there and names the option.
+(0.16.0 and 0.17.1). It translates and elaborates with `--io-model translated`. The hand-written allocator
+model (`--allocator-model std`) has no value for the allocator constant in it, so the translator
+rejects the program there and names the option.

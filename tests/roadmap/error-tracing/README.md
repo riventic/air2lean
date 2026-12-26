@@ -8,13 +8,13 @@
 format and the translation are in `docs/air-json.md` §Error return trace: the hidden trace
 parameter becomes a last parameter and the current trace data flow; the trace's `StackTrace` and
 address buffer are ordinary model memory, so the recorded index is exact, and a return address is
-stored as undefined bytes.
+the next word of the oracle `Mem.arbitrary`.
 
 | File | Content |
 |---|---|
 | `air/<version>` | exports of the five roots and `returnError` by patched 0.17.1, 0.16.0, 0.15.2 and 0.14.1 compilers (`exports.json`, pinned by `exports.lock.json`) |
 | `Runner.lean`, `expected.txt` | the native `main`'s calls on the generated code, and their output |
-| `test_cli.py` | the exports translate; an unresolved `StackTrace`, a trace without one, a nested `set_err_return_trace` and a `@returnAddress()` read as a number are rejected |
+| `test_cli.py` | the exports translate; an unresolved `StackTrace`, a trace without one, a nested `set_err_return_trace` and, under `--allocator-model std`, a `@returnAddress()` read as a number are rejected |
 
 ```sh
 lake build ZigLean air2lean
@@ -28,5 +28,4 @@ their error returns) and `handledTwice(x)` shows that a handled error restores t
 of every version prints `expected.txt`; so do the native runs (`check.sh --native`) of stock
 0.15.2, 0.16.0 and 0.17.1 on aarch64-macos and of all four versions on x86_64-linux (linux/amd64
 container) and aarch64-linux (linux/arm64 container). Not covered: error return tracing in
-concurrent programs through the modelled `Thread` functions and through modelled allocator calls
-(rejected), and any use of a return address other than storing it.
+concurrent programs through the modelled `Thread` functions (rejected).

@@ -187,7 +187,7 @@ STD-05, STD-08 and STD-09). `--io-model translated` turns every `Io.*` row off: 
 struct, an open interface with per-slot contracts ([interfaces.md](interfaces.md#stdio); the
 deletion plan of the rows is engine-ledger row `io-open-interface`).
 
-A handle type itself (`mem.Allocator` in the default allocator model, `Thread`, `Io`,
+A handle type itself (`mem.Allocator` under `--allocator-model std`, `Thread`, `Io`,
 `Io.Group`, `Io.Future(T)`) is one whole value in the model, without the native fields. A field
 of such a value (`a.ptr`, `io.vtable`, `g.state` of a copy, `f.result`, a literal
 `Allocator{ … }`) has no translation, so the
@@ -273,7 +273,7 @@ examples, `tests/roadmap/model-inclusion` runs the same functions natively with
 and the `Io` examples with `Io.Threaded` (multi- and single-threaded), and requires each native
 result to be one of the model's outcomes over the allocation policies (or schedules; a native
 hang must be a model deadlock). The known divergences of the
-[models audit](architecture-audit/models.md) (D-ALLOC-ALIAS, D-ALLOC-REMAP, D-IO-INLINE,
+[models audit](architecture-audit/models.md) (D-IO-INLINE,
 D-IO-CANCEL, and D-IO-CONCURRENT, which this gate found: `global_single_threaded` makes
 `Group.concurrent` return `error.ConcurrencyUnavailable`, outside the default `available`
 policy) are listed in its `expected.json` as expected failures with reason and link; any other
@@ -297,9 +297,10 @@ One name prefix per line. `scripts/check.sh` writes the AIR of every function wh
 
 ## Allocator model
 
-This section is the default `--allocator-model std`. Under `--allocator-model translated`
-the allocator rows below are inactive: `mem.Allocator` and the allocators are translated from
-their AIR down to `posix.mmap`/`munmap`/`mremap` ([allocator-model.md](allocator-model.md)).
+This section is `--allocator-model std`, which has to be asked for and will be deleted. In the
+default, `translated`, the allocator rows below are inactive: `mem.Allocator` and the allocators are
+translated from their AIR down to `posix.mmap`/`munmap`/`mremap`
+([allocator-model.md](allocator-model.md)).
 
 `std.mem.Allocator` is `Zig.Allocator` (a structure without fields; 16 bytes in memory). The model is one allocator, with its state in `Zig.Mem`. Its state has no race footprint: in concurrent code the allocator is assumed thread-safe (premise [ALC-10](premises.md#alc-10), carried by every concurrent theorem); a non-thread-safe allocator shared by unordered threads is outside the model.
 
@@ -797,7 +798,7 @@ A row covers exactly the Zig versions of its reviewed std hashes (`StdModel.qual
 | `mem.Allocator.destroy`, `.alloc`, `.alignedAlloc`, `.dupe` | qualified | Unchanged (`allocBytesWithAlignment` is renamed `allocBytesAligned`, an internal callee). |
 | `mem.Allocator.free` | qualified | Unchanged for slices. A new `*[N]T` argument form is rejected by the slice signature check. |
 | `mem.Allocator.remap` | qualified | Unchanged for slices without a sentinel; the result type is now `?Slice(AbsorbSentinel(T))`, which differs only for a sentinel slice (already rejected) or the new `*[N]T` argument (rejected by the signature check). |
-| `mem.Allocator.allocSentinel` | qualified | Unchanged (`allocWithOptionsRetAddr` overflow and sentinel store); the 0.17.1 exporter writes `sentinel_byte` (`Compat.v16` holds). The model's rows are tested on fresh source on 0.16.0 only (`tests/roadmap/byte-sentinel`); the gate's native observations run over the translated `TestAllocator` on every version. |
+| `mem.Allocator.allocSentinel` | qualified | Unchanged (`allocWithOptionsRetAddr` overflow and sentinel store); the 0.17.1 exporter writes `sentinel_byte` (`Compat.v16` holds). The row's tests are retired; `tests/roadmap/byte-sentinel` runs the translated `allocSentinel` over the translated `TestAllocator` on every version. |
 | `Thread.spawn`, `.join`, `.yield` | qualified | Unchanged (0.17.1's `Thread.zig` changes are other targets, `setName`/`getName` and `@enumFromInt` → `@fromBackingInt` on Windows). |
 | `Io.futexWait`, `.futexWaitUncancelable`, `.futexWake` | qualified | `@intFromEnum` → `@backingInt` for an enum value: the same bits. |
 | `Io.Group.async`, `.concurrent`, `.await`, `.cancel` | qualified | Documentation only: a task may run as late as `await`/`cancel`, which the thread model already allows. |

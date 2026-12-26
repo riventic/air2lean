@@ -2,8 +2,8 @@
 # std's software SHA-2 against FIPS 180-4 (A02): the exports of sha2.zig for every Zig version, the retained
 # 0.17.1 translation, the proofs that `round` of SHA-256 and SHA-512 is the compression function of
 # ZigLean/Sha2.lean and that `update` and `final` write the digest of a message of any length, the same proof
-# text over the 0.16.0 translation, and mutants that fail the proofs. 0.15.2 and
-# 0.14.1 translate, and their `round` stops in the model at an undefined item of the schedule (Runner.lean).
+# text over the 0.16.0 translation, and mutants that fail the proofs. The
+# translations of 0.15.2 and 0.14.1, whose `round` has no theorem yet, give the published digests (Runner.lean).
 # Every proof is a module of the fixture's library (tests/roadmap/lakefile.toml, scripts/fixtures.py; run
 # under scripts/build-guard.py). Needs a built translator; runs no compiler. `native.sh` has the native rows.
 set -euo pipefail
@@ -28,11 +28,11 @@ python3 -B scripts/fixtures.py audit StdSha2.Rules StdSha2.Proofs StdSha2.Stream
 cp "$dir"/StdSha2/{Rules,Proofs,Stream}.lean "$work/0.16.0/StdSha2/"
 python3 -B scripts/fixtures.py workspace std-sha2-0-16-0 --src "$work/0.16.0"
 python3 -B scripts/fixtures.py axioms --workspace std-sha2-0-16-0 StdSha2.Proofs StdSha2.Stream
-# 0.15.2 and 0.14.1: `round` stops in the model.
+# 0.15.2 and 0.14.1: the published digests.
 for version in 0.15.2 0.14.1; do
   python3 -B scripts/fixtures.py workspace "std-sha2-${version//./-}" --src "$work/$version"
   LEAN_PATH="$repo_root/tests/roadmap/.lake/workspaces/std-sha2-${version//./-}/.lake/build/lib/lean" \
-    lake env lean --run "$dir/Runner.lean" --undefined-item
+    lake env lean --run "$dir/Runner.lean" --published
 done
 python3 -B "$dir/mutations.py" --self-test
 python3 -B "$dir/mutations.py" run "$work/mutants"

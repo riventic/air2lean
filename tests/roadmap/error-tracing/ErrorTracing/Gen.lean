@@ -22,8 +22,8 @@ instance : Zig.Enc error_tracing_Big :=
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := []
 
-/-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
-def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
+/-- The memory at program start under the placement `σ`: block `k` is global `k`. The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
+def mem0 (σ : Zig.Placement) (arbitrary : Array (BitVec 64)) : Zig.Mem := { Zig.Mem.ofGlobals σ globals0 with arbitrary }
 
 structure lang_returnErrorLocals where
   deriving Inhabited
@@ -53,15 +53,16 @@ def lang_returnError (p0 : Option (Zig.Ptr)) : Zig.MemM (Unit) := do
         let i17 ← Zig.load (BitVec 64) 8 i16
         let i18 ← Zig.load (Zig.Slice) 8 i15
         let i19 ← Zig.callM (Zig.checkIndex i18.len i17) >>= fun _ => Zig.callM (Zig.ptrProject i18.ptr (·.elem 8 i17))
-        let _i20 ← Zig.storeUndef (BitVec 64) 8 i19
+        let i20 ← Zig.callM Zig.returnAddress
+        let _i21 ← Zig.store (α := BitVec 64) 8 i19 i20
         pure .br5)
       else (do
         pure .br5)) : Zig.MM lang_returnErrorLocals lang_returnErrorExit) with
     | .br5 => (do
-      let i23 ← pure i4
-      let i24 ← Zig.load (BitVec 64) 8 i23
-      let i25 ← Zig.add false i24 (1 : BitVec 64) (safe := false)
-      let _i26 ← Zig.store (α := BitVec 64) 8 i23 i25
+      let i24 ← pure i4
+      let i25 ← Zig.load (BitVec 64) 8 i24
+      let i26 ← Zig.add false i25 (1 : BitVec 64) (safe := false)
+      let _i27 ← Zig.store (α := BitVec 64) 8 i24 i26
       pure .ret)
     | e => pure e) : Zig.MM lang_returnErrorLocals lang_returnErrorExit).run' (default : lang_returnErrorLocals)
   match e with

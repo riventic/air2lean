@@ -1,0 +1,4 @@
+slots 1000 16 16 16 16 16
+values 1 4 382 763 510
+offsets 0 16 0 32
+refused true true 3

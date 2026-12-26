@@ -142,8 +142,9 @@ theorem env_runs : CVTable.env (env env0) fns = PageConc.cvt.retarget PageThread
 theorem page_spec : CAllocSpec (CVTable.env (env env0) fns) ctx PageAlloc.ainv :=
   CAllocSpec.env_retarget env_runs (PageAlloc.cvt_spec ctx)
 
-theorem page_fits : PageAlloc.ainv.fits (16 : BitVec 64).toNat 3 := by
-  show (16 : BitVec 64).toNat + 2 ^ 3 + PageSpec.P ≤ 2 ^ 64 ∧ 2 ^ 3 ≤ PageAlign.maxAlign
+theorem page_fits : PageAlloc.ainv.fits (Enc.size Node) (Enc.log2Align Node) := by
+  show Enc.size Node + 2 ^ Enc.log2Align Node + PageSpec.P ≤ 2 ^ 64 ∧
+    2 ^ Enc.log2Align Node ≤ PageAlign.maxAlign
   decide
 
 /-! ## The memory at program start holds the precondition -/

@@ -225,7 +225,8 @@ def main():
         for name, error in [
             ("reject.atomicPtrRead.json", "an atomic op on a pointer is outside the 32-bit pointer model"),
             ("reject.asmBarrier.json", "inline assembly is outside the 32-bit pointer model"),
-            ("reject.copyOf.json", "is outside the 32-bit pointer model (only create, alloc"),
+            # `Allocator.dupe` is translated std code at both widths; its export is not here.
+            ("reject.copyOf.json", "has no AIR file and no model"),
         ]:
             run(binary, one(rejects, name), error=error, prefix="reject.")
             checks += 1

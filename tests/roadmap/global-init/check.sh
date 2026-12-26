@@ -95,7 +95,7 @@ for air in "$here"/air-threaded/*; do
     --profile abi64-le-v1 --io-model translated --allocator-model translated
   "${lean_cmd[@]}" "$work/Threaded.lean"
   if "$translator" "$air" -o "$work/Std.lean" --namespace Threaded --profile abi64-le-v1 \
-      --io-model translated > "$work/std.log" 2>&1; then
+      --io-model translated --allocator-model std > "$work/std.log" 2>&1; then
     echo "global-init: accepted a constant std.mem.Allocator without its translation ($air)" >&2; exit 1
   fi
   grep -qF 'a constant `std.mem.Allocator` has no value in the hand-written allocator model' "$work/std.log" ||

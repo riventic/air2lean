@@ -443,4 +443,102 @@ example (n : BitVec 32) (h : 2 * n.toNat < 2 ^ 32) : True := by
 
 end
 
+/-! ## A body that is a member of a recursive group
+
+A function that calls itself in its loop is one recursive group with the loop's body
+(`partial_fixpoint`), which ordinary inlining leaves. The step of the registered loop opens the body once,
+by its unfold equation; a call of the group in it takes a contract, here the recursion's own. -/
+
+mutual
+/-- `fn nest(n: usize) void { var i = n; while (i != 0) : (i -= 1) nest(n - 1); }` -/
+def nest (n : Nat) : MemM Unit := do
+  let _ ← (Zig.loop (nest.loop n) fun b => b).run n
+  pure ()
+partial_fixpoint
+
+def nest.loop (n : Nat) : MM Nat Bool := do
+  let i ← get
+  if i == 0 then pure false else do
+    let _ ← callM (nest (n - 1))
+    set (i - 1)
+    pure true
+partial_fixpoint
+end
+
+@[fsym_inv] def nest.loop.inv (n : Nat) (i : Nat) : FAssn := ⟪i ≤ n⟫ ⋆ FAssn.emp
+@[fsym_inv] def nest.loop.meas (i : Nat) : Nat := i
+@[fsym_inv] def nest.loop.post (r : Bool × Nat) : FAssn := ⟪r = (false, 0)⟫ ⋆ FAssn.emp
+
+theorem nest_total (n : Nat) : FTotalTriple FAssn.emp (nest n) (fun _ => FAssn.emp) := by
+  refine FTotalTriple.rec_group nest (fun _ => FAssn.emp) (fun _ _ => FAssn.emp) id ?_ n
+  intro a smaller
+  fsym
+
+mutual
+/-- Concurrently, with an atom of the state: with `d` the loop ends in a call of the function without it. -/
+def spin {Tgt : Type} (p : Ptr) (d : Bool) : ConcM Tgt Nat := do
+  let r ← (Zig.loop (spin.loop p d) fun b => b).run 3
+  pure r.2
+partial_fixpoint
+
+def spin.loop {Tgt : Type} (p : Ptr) (d : Bool) : CM Tgt Nat Bool := do
+  callMC Zig.tick
+  let i ← get
+  if i == 0 then do
+    if d then do
+      let m ← callC (spin p false)
+      set m
+      pure false
+    else pure false
+  else do
+    set (i - 1)
+    pure true
+partial_fixpoint
+end
+
+set_option linter.unusedVariables false in
+@[fsym_inv] def spin.loop.inv (Tgt : Type) (p : Ptr) (d : Bool) (v : BitVec 64) (i : Nat) : FAssn :=
+  plain ⋆ up (pts p 8 v)
+
+@[fsym_inv] def spin.loop.post (p : Ptr) (v : BitVec 64) (r : Bool × Nat) : FAssn :=
+  ⟪r = (false, 0)⟫ ⋆ (plain ⋆ up (pts p 8 v))
+
+theorem spin_ct {Tgt : Type} (p : Ptr) (d : Bool) (v : BitVec 64)
+    (h : CTriple (Tgt := Tgt) (plain ⋆ up (pts p 8 v)) (spin p false) fun r => ⟪r = 0⟫ ⋆ (plain ⋆ up (pts p 8 v))) :
+    CTriple (Tgt := Tgt) (plain ⋆ up (pts p 8 v)) (spin p d) fun r => ⟪r = 0⟫ ⋆ (plain ⋆ up (pts p 8 v)) := by
+  unfold spin
+  fsym [h]
+
+section
+open Lean Meta Elab Tactic Zig.Auto.Report
+set_option hygiene false
+
+set_option linter.unusedVariables false in
+/-- **Without a contract the call of the group stops the walk**, also the call of the function whose loop
+this is: the body is opened at the step only, never at a call. -/
+example {Tgt : Type} (p : Ptr) (v : BitVec 64) : True := by
+  run_tac withMainContext do
+    let ty ← elabTerm (← `(CTriple (Tgt := Tgt) (plain ⋆ up (pts p 8 v))
+      ((Zig.loop (spin.loop p true) fun b => b).run 3) (fun r => ⟪r.2 = 0⟫ ⋆ (plain ⋆ up (pts p 8 v))))) none
+    Term.synthesizeSyntheticMVarsNoPostponing
+    let g ← mkFreshExprSyntheticOpaqueMVar (← instantiateMVars ty)
+    let (gs, report) ← runReport g.mvarId!
+    unless !gs.isEmpty && report.residuals.any (·.origin.reason == "no_rule") do
+      throwError "the call without a contract was not reported: {line report}"
+    unless ← gs.anyM fun g => return ((← g.getType).find? (·.isConstOf ``spin)).isSome do
+      throwError "no residual at the call: {gs}"
+  trivial
+end
+
+set_option linter.unusedVariables false in
+/-- A wrong exit of the opened body is rejected. -/
+example {Tgt : Type} (p : Ptr) (v : BitVec 64) : True := by
+  fail_if_success
+    have : CTriple (Tgt := Tgt) (plain ⋆ up (pts p 8 v)) (spin p false) fun r =>
+        ⟪r = 1⟫ ⋆ (plain ⋆ up (pts p 8 v)) := by
+      unfold spin
+      fsym
+      done
+  trivial
+
 end SepAuto.LoopInv

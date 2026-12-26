@@ -29,7 +29,8 @@ open Lists.Alloc (destroy_of_grant)
 /-! ## Nodes -/
 
 /-- The rest of a node's grant for the fee `φ` besides its fields. -/
-abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn := I.fieldsRest Node 3 φ p
+abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn :=
+  I.fieldsRest Node (Enc.log2Align Node) φ p
 
 /-- A node that `I`'s allocator granted for the fee `φ`. -/
 abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
@@ -39,8 +40,8 @@ abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Pt
 abbrev list (I : FAllocInv) (φ : Frac) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn :=
   Linked.list (nodeRest I φ) hd xs
 
-/-- The layout of `Node` in this translation: its fields fit in a grant at alignment `2 ^ 3`. -/
-theorem node_fits : Enc.IsRecord.Fits Node 3 :=
+/-- The layout of `Node` in this translation: its fields fit in a grant for a `Node`. -/
+theorem node_fits : Enc.IsRecord.Fits Node (Enc.log2Align Node) :=
   ⟨by decide, by decide⟩
 
 /-! ## The allocator -/
@@ -64,9 +65,9 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 /-- `destroy` of a grant: its fee back, and what the allocator tells about the freed pointer
 (`FAllocInv.freed`). -/
-theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
+theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = Enc.size Node)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.granted p 3 φ bs ⋆ vtR vtp fns.toList))
+    CTriple (I.own ⋆ (I.granted p (Enc.log2Align Node) φ bs ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) := by
   unfold mem_Allocator_destroy__anon_a9add1f02861
@@ -93,7 +94,8 @@ open Lists.Alloc (destroy_of_grant)
 /-! ## Nodes -/
 
 /-- The rest of a node's grant for the fee `φ` besides its fields. -/
-abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn := I.fieldsRest Node 3 φ p
+abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn :=
+  I.fieldsRest Node (Enc.log2Align Node) φ p
 
 /-- A node that `I`'s allocator granted for the fee `φ`. -/
 abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
@@ -103,8 +105,8 @@ abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Pt
 abbrev list (I : FAllocInv) (φ : Frac) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn :=
   Linked.list (nodeRest I φ) hd xs
 
-/-- The layout of `Node` in this translation: its fields fit in a grant at alignment `2 ^ 3`. -/
-theorem node_fits : Enc.IsRecord.Fits Node 3 :=
+/-- The layout of `Node` in this translation: its fields fit in a grant for a `Node`. -/
+theorem node_fits : Enc.IsRecord.Fits Node (Enc.log2Align Node) :=
   ⟨by decide, by decide⟩
 
 /-! ## The allocator -/
@@ -128,9 +130,9 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 /-- `destroy` of a grant: its fee back, and what the allocator tells about the freed pointer
 (`FAllocInv.freed`). -/
-theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
+theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = Enc.size Node)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.granted p 3 φ bs ⋆ vtR vtp fns.toList))
+    CTriple (I.own ⋆ (I.granted p (Enc.log2Align Node) φ bs ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) := by
   unfold mem_Allocator_destroy__anon_a9add1f02861
@@ -157,7 +159,8 @@ open Lists.Alloc (destroy_of_grant)
 /-! ## Nodes -/
 
 /-- The rest of a node's grant for the fee `φ` besides its fields. -/
-abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn := I.fieldsRest Node 3 φ p
+abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn :=
+  I.fieldsRest Node (Enc.log2Align Node) φ p
 
 /-- A node that `I`'s allocator granted for the fee `φ`. -/
 abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
@@ -167,8 +170,8 @@ abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Pt
 abbrev list (I : FAllocInv) (φ : Frac) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn :=
   Linked.list (nodeRest I φ) hd xs
 
-/-- The layout of `Node` in this translation: its fields fit in a grant at alignment `2 ^ 3`. -/
-theorem node_fits : Enc.IsRecord.Fits Node 3 :=
+/-- The layout of `Node` in this translation: its fields fit in a grant for a `Node`. -/
+theorem node_fits : Enc.IsRecord.Fits Node (Enc.log2Align Node) :=
   ⟨by decide, by decide⟩
 
 /-! ## The allocator -/
@@ -192,9 +195,9 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 /-- `destroy` of a grant: its fee back, and what the allocator tells about the freed pointer
 (`FAllocInv.freed`). -/
-theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
+theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = Enc.size Node)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.granted p 3 φ bs ⋆ vtR vtp fns.toList))
+    CTriple (I.own ⋆ (I.granted p (Enc.log2Align Node) φ bs ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) := by
   unfold mem_Allocator_destroy__anon_a9add1f02861
@@ -221,7 +224,8 @@ open Lists.Alloc (destroy_of_grant)
 /-! ## Nodes -/
 
 /-- The rest of a node's grant for the fee `φ` besides its fields. -/
-abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn := I.fieldsRest Node 3 φ p
+abbrev nodeRest (I : FAllocInv) (φ : Frac) (p : Ptr) : FAssn :=
+  I.fieldsRest Node (Enc.log2Align Node) φ p
 
 /-- A node that `I`'s allocator granted for the fee `φ`. -/
 abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Ptr) : FAssn :=
@@ -231,8 +235,8 @@ abbrev node (I : FAllocInv) (φ : Frac) (p : Ptr) (v : BitVec 32) (q : Option Pt
 abbrev list (I : FAllocInv) (φ : Frac) (hd : Option Ptr) (xs : List (BitVec 32)) : FAssn :=
   Linked.list (nodeRest I φ) hd xs
 
-/-- The layout of `Node` in this translation: its fields fit in a grant at alignment `2 ^ 3`. -/
-theorem node_fits : Enc.IsRecord.Fits Node 3 :=
+/-- The layout of `Node` in this translation: its fields fit in a grant for a `Node`. -/
+theorem node_fits : Enc.IsRecord.Fits Node (Enc.log2Align Node) :=
   ⟨by decide, by decide⟩
 
 /-! ## The allocator -/
@@ -256,9 +260,9 @@ variable (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv) (e : AllocEnv Tgt) (�
 
 /-- `destroy` of a grant: its fee back, and what the allocator tells about the freed pointer
 (`FAllocInv.freed`). -/
-theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = 16)
+theorem destroy_grant (p : Ptr) (bs : Array Byte) (hbs : bs.size = Enc.size Node)
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) :
-    CTriple (I.own ⋆ (I.granted p 3 φ bs ⋆ vtR vtp fns.toList))
+    CTriple (I.own ⋆ (I.granted p (Enc.log2Align Node) φ bs ⋆ vtR vtp fns.toList))
       (mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p)
       (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) := by
   unfold mem_Allocator_destroy__anon_a9add1f02861

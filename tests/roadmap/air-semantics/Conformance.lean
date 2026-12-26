@@ -428,7 +428,7 @@ translation options (`Dialect.withOptions`, as `Air2Lean/Main.lean` applies them
 (`Air2Lean.processOne`, whose module declares the translator's `main`). -/
 def decode (floatSemantics : FloatSemantics) (noLibc : Bool) (contents : String) :
     Except String Func := do
-  let f ← normalize (← Raw.parseFile contents)
+  let f ← normalize (← Raw.parseFile contents .default)
   let f := { f with dialect := f.dialect.withOptions noLibc floatSemantics }
   check f
   pure f
