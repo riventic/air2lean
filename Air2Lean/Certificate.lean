@@ -414,8 +414,10 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       dec := fun i => dec s!"(args.getD {i} .void)", decVar := fun i => dec s!"v{i}",
       ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true",
       inv := fun air h => s!"({air}_typed{t} {3 - typeDepth f t}).inv _ {h}" }
-  -- An array is the aggregate of its items, the sentinel last (`Air2Lean/SemArray.lean`).
+  -- An array is the aggregate of its items, the sentinel last (`Air2Lean/SemArray.lean`). Not one of unions:
+  -- the decoding of a union whose payload is undefined does not undo its encoding.
   | some (.array n c s) => do
+    guard !(hasUnion f c)
     let sc ← fieldScalar? f c
     let k := n + if s then 1 else 0
     let dec (v : String) := s!"(Value.toArr {k} {sc.decF} {v})"
@@ -489,7 +491,8 @@ partial def structReason (f : Func) (t : TyId) : Option String :=
       | _, some (.errorSet (some _)) | _, some (.errorUnion ..) =>
         s!"the struct `{n}`, whose field `{name}` has an error of a declared set or a payload outside the fragment"
       | _, _ => s!"the struct `{n}`, whose field `{name}` has a type outside the fragment"
-  | some (.optional c) | some (.errorUnion _ c) | some (.array _ c _) => structReason f c
+  | some (.array _ c _) => if hasUnion f c then some "an array of tagged unions" else structReason f c
+  | some (.optional c) | some (.errorUnion _ c) => structReason f c
   | _ => none
 
 /-- The struct and tagged union types among the values of the types `ts` of `f`, through optionals, error
@@ -1097,7 +1100,7 @@ def readTys (f : Func) : Array TyId :=
 /-- The types with a dictionary of their own (`memDict`) that `f` stores to memory. -/
 def writtenTys (f : Func) : Array TyId :=
   let inMem := inMemory f
-  let tys : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
+  let tys := instTys f
   let written := (allInsts f.body).filterMap fun i => match i.op with
     | .store p v => if inMem p then (match v with
         | .inst x => tys[x]?
@@ -1490,7 +1493,7 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     let sets := memsets.contains t
     let stores := written.contains t || sets
     let encFor := "(encFor_dict rfl rfl rfl)"
-    if isArray f t && !hasUnion f t then
+    if isArray f t then
       out := out ++ #[
         s!"theorem {air}_dec{t} (v : {x}) : {sc.decT (sc.enc "v")} = v :=\n  toArr_ofArr (fun _ => by first | rfl | simp only [air_sem]) v",
         s!"attribute [local air_sem ↓] {air}_dec{t}"]
@@ -2210,7 +2213,8 @@ def unfoldName (f : Func) (gen : String) : String := if enumSwitch f then gen ++
 
 /-- The first alternatives of the closing of a step of `f` (`closeAlts`) where the generated code checks a bound
 that the AIR does not have (`boundsReason`): each branch and each sum or difference that returns gives its
-inequality, and a check that these decide goes away. -/
+inequality, and a check that these decide goes away. `with_reducible`: the result of any other step (a read of a
+slice) is no sum, and unfolding it to find out is slow. -/
 def boundsStep (f : Func) : Array String :=
   if !checksBounds f then #[] else
   let nums := "BitVec.toNat_ofNat, Nat.reducePow, Nat.reduceMod"
@@ -2220,7 +2224,7 @@ def boundsStep (f : Func) : Array String :=
     s!"    | (rw [{rule} ?bound]; (case bound => simp (config := \{ failIfUnchanged := false }) only [{nums}]; omega); simp only [StateT.run_pure, pure_bind])"
   #[drop "checkSliceEnd_of", drop "checkCopyLen_of",
     "    | (refine (memcpy_count (by omega) ..).trans ?_)",
-    s!"    | (refine bind_congr_result fun _ h => ?_; first | (replace h := add_ok h; {at_}) | (replace h := sub_ok h; {at_}) | clear h)",
+    s!"    | (refine bind_congr_result fun _ h => ?_; first | (with_reducible replace h := add_ok h; {at_}) | (with_reducible replace h := sub_ok h; {at_}) | clear h)",
     s!"    | (refine ite_congr rfl (fun h => ?_) fun h => ?_ <;> {at_})"]
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp

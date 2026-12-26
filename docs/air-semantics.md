@@ -407,8 +407,8 @@ slicing with runtime safety off has no comparison and no certificate.
 
 Excluded, each with its reason:
 
-* items that are tagged unions: the generated store of a union with an undefined payload writes the tag, and
-  the interpreter's writes undefined bytes, so `Stored` does not hold of all values;
+* items that are tagged unions, of a slice or an array: the generated store of a union with an undefined
+  payload writes the tag, and the interpreter's writes undefined bytes, so `Stored` does not hold of all values;
 * a slicing with a sentinel (`s[a..b :0]`) in a function that calls the generic handler
   `sentinelMismatch__anon_<n>`;
 * an array in a struct parameter nested deeper than `Sem.argsOk` checks.
