@@ -105,9 +105,11 @@ variable {q : Ptr} {b : BlockId} {S : Nat} {bs : Array Byte}
 
 omit [Ext]
 
-/-- A duration's bytes read back. -/
+/-- A duration's bytes read back, in either version's encoding of an `i96`. -/
 instance : LawfulEnc Io_Duration :=
-  Enc.record_lawful (intEncExt_lawfulEnc .little true 96) (by decide) fun _ => rfl
+  Enc.record_lawful
+    (by first | exact intEncExt_lawfulEnc .little true 96 | exact (inferInstance : LawfulEnc (BitVec 96)))
+    (by decide) fun _ => rfl
 
 theorem laps_offsets : errUnionOffsets (Enc.size Laps) (Enc.align Laps) = (48, 0) := by decide
 
