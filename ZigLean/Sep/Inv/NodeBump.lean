@@ -120,6 +120,19 @@ theorem CAllocSpec.alloc_cown {Tgt : Type} {vt : CVTable Tgt} {CI : ChildAlloc} 
   | none => exact sep_assoc x
   | some p => exact ⟨φ.half, sep_lift.mpr ⟨Frac.half_pos hφ, of_eq (by simp only [FAllocInv.allocPost]; ac_rfl) x⟩⟩
 
+/-- **A grant given back to the child, its fee joined into the reservoir** (`ChildAlloc.cown`): `CAllocSpec.free'` with the
+refund's update (`ChildAlloc.cown_refund`) inside the call's contract, for a walk that ends in another update. -/
+theorem CAllocSpec.free_cown {Tgt : Type} {vt : CVTable Tgt} {CI : ChildAlloc} (h : CAllocSpec vt CI.cctx CI.toFAllocInv)
+    (s : Slice) (k : Nat) (ra : BitVec 64) (φ ψ : Frac) (bs : Array Byte)
+    (h1 : k < 64) (h2 : s.len.toNat = bs.size) (h3 : 0 < bs.size) (hφ : 0 < φ.val) (hψ : 0 < ψ.val) :
+    CTriple ((CI.own ⋆ CI.fee ψ) ⋆ CI.granted s.ptr k φ bs) (vt.free CI.cctx s k ra)
+      (fun _ => CI.own ⋆ FAssn.ex fun χ : Frac => ⟪0 < χ.val⟫ ⋆ CI.fee χ) := by
+  rw [show ((CI.own ⋆ CI.fee ψ) ⋆ CI.granted s.ptr k φ bs) = ((CI.own ⋆ CI.granted s.ptr k φ bs) ⋆ CI.fee ψ) by ac_rfl]
+  refine CTriple.post (CTriple.frame (h.free' s k ra φ bs h1 h2 h3) (R := CI.fee ψ)) fun _ _ x => ?_
+  refine sep_mono_right (fun _ y => ?_) (sep_assoc x)
+  obtain ⟨hp, hχ⟩ := CI.fee_join hφ hψ y
+  exact ⟨φ.add ψ, sep_lift.mpr ⟨hχ, hp⟩⟩
+
 /-! ## Nodes -/
 
 /-- **What a node looks like** (module doc). -/

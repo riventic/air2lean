@@ -561,7 +561,9 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   literal vector's or array's, which the program's normal form reads as the list's) have one head at two
   types; a value whose arguments do not match and whose head an equation of `fsym_arith` rewrites is
   compared in that set's normal form (`headNorm?`; same regression, which also has the atoms next to
-  one matched up to an equation: dropped or framed though a bound of the match is still unknown). An atom of `Q` stuck on an unknown of a
+  one matched up to an equation: dropped or framed though a bound of the match is still unknown). At a
+  literal index such an item is the item itself (`#v[a, b][0]` is `a`, by `rfl`, whatever proves the bound:
+  `literalItem?`, a step of `reduceProjs`), in the atoms of `P` and of `Q` before they are ranked. An atom of `Q` stuck on an unknown of a
   recursive type that the state's atoms do not assign (`lseg X (some p) none ?ys`: the list a
   repetition folds a node into, or the empty prefix at a loop's entry) is tried at each
   constructor (`?ys := []`, `?ys := ?z :: ?ys'`), each with the whole plan, the first that closes
