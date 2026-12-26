@@ -8,8 +8,7 @@ For SHA-256 and SHA-512, and a message of any length:
   message and those bytes;
 * `final256_spec`, `final512_spec`: `final` writes the digest of the message (FIPS 180-4 padding, one or two last blocks);
 * `digest256_spec`, `digest512_spec`: `update` and then `final`, from the state that std's `init` makes, write the digest
-  of the bytes. This is the body of std's `hash`. `hash` itself is not translated: `init` returns an undefined buffer by
-  value, and the translator rejects that.
+  of the bytes. This is the body of std's `hash`, which `Hash.lean` proves.
 
 The generic part is in `Rules.lean`; the FIPS examples of `digest` are in `ZigLean/Sha2Vectors.lean`.
 -/
