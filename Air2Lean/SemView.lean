@@ -2102,13 +2102,19 @@ theorem memFree_checkParentOf {m₀ : Mem} (f : Func) (c : TyId) (r : Zig.Ptr) :
   · exact memFree_pure trivial
   · exact memFree_checkParent _ _ _
   · exact memFree_lift okR_stuck
+
 /-- A selector is the operand itself, and the address of no register. -/
 theorem Value.selector_ok {v x : Value} (h : v.selector.run = some (.ok x)) : x = v ∧ x.noCell = true := by
-  cases v <;> unfold Value.selector at h <;> first
+  cases v
+  case aggCons a t =>
+    by_cases hc : (a.noCell && t.noCell) = true
+    · simp only [Value.selector, hc, if_true] at h
+      cases h
+      exact ⟨rfl, by simpa only [Value.noCell] using hc⟩
+    · simp only [Value.selector, hc, if_false] at h
+      cases h
+  all_goals first
     | (cases h; exact ⟨rfl, rfl⟩)
-    | (split at h
-       · cases h; exact ⟨rfl, by simpa only [Value.noCell] using ‹_›⟩
-       · cases h)
     | (cases h; done)
 
 theorem selectorOf_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}

@@ -298,7 +298,8 @@ theorem caseHit_off {x : InstId} {env env' : Env} (h : EnvOff x env env') (f : F
       have hc := List.all_eq_true.mp hr _ hr'
       simp only [Bool.and_eq_true] at hc
       exact ⟨sameVal_off h f hc.1, sameVal_off h f hc.2⟩
-  simpa only [_root_.id, Prod.eta, Array.map_id'] using hc
+  simp only [_root_.id, Prod.eta, Array.map_id', Array.map_id] at hc
+  exact hc
 
 /-! ## The body -/
 

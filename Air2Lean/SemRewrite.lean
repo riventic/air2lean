@@ -111,7 +111,10 @@ theorem argsOk_withBody (ts : List TyId) (args : List Value) :
     argsOk (f.withBody b) ts args = argsOk f ts args := by
   induction ts generalizing args with
   | nil => cases args <;> rfl
-  | cons t ts ih => cases args <;> simp only [argsOk, valOkIn_withBody, ih]
+  | cons t ts ih =>
+    cases args with
+    | nil => rfl
+    | cons v vs => simp only [argsOk, valOkIn_withBody, ih]; rfl
 
 theorem iteration_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) {α : Type} (body : StateT Frame M α) :
     iteration { c with func := c.func.withBody b } body = iteration c body := rfl
@@ -146,6 +149,9 @@ theorem itemEq_congr {f : Func} {E₁ E₂ : Env} {u v : Val} (h : SameVal f E�
     itemEq f E₁ x u = itemEq f E₂ x v := by
   simp only [itemEq, h.1, h.2]
 
+theorem isEmpty_map_array {α β : Type} (g : α → β) (xs : Array α) : (xs.map g).isEmpty = xs.isEmpty := by
+  simp only [Array.isEmpty, Array.size_map]
+
 /-- A case reads the environment only through its items and the ends of its ranges. -/
 theorem caseHit_congr {f : Func} {E₁ E₂ : Env} (g : Val → Val) (x : Value) (sc : SwitchCase)
     (b : Array Inst) (hi : ∀ v ∈ sc.items.toList, SameVal f E₁ E₂ (g v) v)
@@ -163,12 +169,12 @@ theorem caseHit_congr {f : Func} {E₁ E₂ : Env} (g : Val → Val) (x : Value)
         pure (Zig.le s l x && Zig.le s x h)) _
         fun ⟨lo, hi⟩ hm => by simp only [(hr _ hm).1.1, (hr _ hm).2.1]]
   case ptr p =>
-    simp only [caseHit, Array.toList_map, Array.isEmpty_map]
+    simp only [caseHit, Array.toList_map, isEmpty_map_array]
     rw [mapM_map_congr _ _ (fun it => do
       Zig.ptrEqAddr p (← StateT.lift (do (← operand f E₂ it).asPtr))) _
       fun it hit => by simp only [(hi it hit).1]]
   all_goals
-    simp only [caseHit, Array.toList_map, Array.isEmpty_map]
+    simp only [caseHit, Array.toList_map, isEmpty_map_array]
     rw [mapM_map_congr _ _ (itemEq f E₂ _) _ fun it hit => itemEq_congr (hi it hit) _]
 
 theorem mapM_same {f : Func} {E₁ E₂ : Env} (g : Val → Val) (l : List Val)

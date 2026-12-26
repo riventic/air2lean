@@ -365,8 +365,6 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
       pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalStep_withBody, evalMem_withBody,
       retLoadVal_withBody, ite_true, ite_false, Bool.false_eq_true]
     try rfl
-  case case30 =>
-    cases op <;> simp_all <;> try rfl
 
 theorem execFunc_erase (prog : Prog) (call : Oracle M) (f : Func) (args : List Value) :
     execFunc prog call (eraseFunc f) args = execFunc prog call f args := by
