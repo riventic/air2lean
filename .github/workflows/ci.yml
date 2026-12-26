@@ -1071,24 +1071,30 @@ jobs:
         run: python3 -I -B tests/roadmap/perf-budgets/timing_cli.py --air2lean "$PWD/.lake/build/bin/air2lean"
 
       # Q06 (docs/perf-budgets.md): translate + elaborate every budgeted golden workload and fail
-      # on a gross time/memory regression or any change of emitted Lean. Portable limits are
-      # generous multiples of the recorded baseline so runner noise does not trip them.
+      # on a gross time/memory regression. Portable limits are generous multiples of the recorded
+      # baseline so runner noise does not trip them. The emitted Lean of the same record is gated
+      # by the last of these three steps, and each runs after a failed step too (the step above
+      # compares the emitted Lean with its reference): a changed output hides no regression.
       - name: Performance budget regression gate (portable)
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        if: ${{ !env.AIR2LEAN_REUSED && !cancelled() && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
           # Timing: alone on the machine (docs/ci.md#full-build).
           AIR2LEAN_UNIT_ALONE: "1"
         run: |
           set -euo pipefail
           export LEAN_NUM_THREADS=1
-          python3 -I -B scripts/perf-budgets.py record --no-build --skip-proof --out "$RUNNER_TEMP/perf.json"
-          python3 -I -B scripts/perf-budgets.py gate --portable --measurement "$RUNNER_TEMP/perf.json" \
-            --json "$RUNNER_TEMP/perf-findings.json"
+          # `record` exits 1 when one workload failed: the gate reports it with every other finding.
+          recorded=0
+          python3 -I -B scripts/perf-budgets.py record --no-build --skip-proof --out "$RUNNER_TEMP/perf.json" \
+            || recorded=$?
+          python3 -I -B scripts/perf-budgets.py gate --portable --only limits \
+            --measurement "$RUNNER_TEMP/perf.json" --json "$RUNNER_TEMP/perf-findings.json"
+          exit "$recorded"
 
       # Q06: proof time of the hotspot workload on this runner, as a multiple of the calibration run
       # measured in the same job (docs/perf-budgets.md#proof-time-on-any-machine).
       - name: Performance budget regression gate (normalized proofs)
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        if: ${{ !env.AIR2LEAN_REUSED && !cancelled() && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
           # Timing: alone on the machine (docs/ci.md#full-build).
           AIR2LEAN_UNIT_ALONE: "1"
@@ -1096,11 +1102,21 @@ jobs:
           set -euo pipefail
           export LEAN_NUM_THREADS=1
           lake build Proofs.Threadsync.Handoff Proofs.Threadsync.WaitGroup
+          recorded=0  # as above
           python3 -I -B scripts/perf-budgets.py record --no-build --skip-elaborate --workload threadsync \
-            --per-module --out "$RUNNER_TEMP/perf-proofs.json"
-          python3 -I -B scripts/perf-budgets.py gate --normalized --workload threadsync \
+            --per-module --out "$RUNNER_TEMP/perf-proofs.json" || recorded=$?
+          python3 -I -B scripts/perf-budgets.py gate --normalized --only limits --workload threadsync \
             --phase proof.cold --phase proof.warm --measurement "$RUNNER_TEMP/perf-proofs.json" \
             --json "$RUNNER_TEMP/perf-proofs-findings.json"
+          exit "$recorded"
+
+      # The emitted Lean of every workload is the baseline's or an accepted one: a translation equal
+      # to its reviewed reference with evidence for each change (docs/perf-budgets.md#changed-outputs).
+      - name: Performance budget regression gate (emitted Lean)
+        if: ${{ !env.AIR2LEAN_REUSED && !cancelled() && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        run: |
+          python3 -I -B scripts/perf-budgets.py gate --portable --only output \
+            --measurement "$RUNNER_TEMP/perf.json" --json "$RUNNER_TEMP/perf-output-findings.json"
 
       # docs/architecture-audit/trust-chain.md: every counterexample must stay fixed (schema table
       # and admission, module identity, unchecked memcpy, volatile asm, claim binding, emitter

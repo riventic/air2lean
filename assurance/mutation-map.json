@@ -8238,6 +8238,14 @@
         },
         {
           "path": "tests/roadmap/perf-budgets/test_perf_budgets.py",
+          "anchor": "def test_a_change_without_evidence_is_refused"
+        },
+        {
+          "path": "tests/roadmap/perf-budgets/test_perf_budgets.py",
+          "anchor": "def test_validation_refuses_an_imported_module_that_no_workload_lists"
+        },
+        {
+          "path": "tests/roadmap/perf-budgets/test_perf_budgets.py",
           "anchor": "def test_a_missing_or_foreign_calibration_fails_closed"
         }
       ],
@@ -8247,6 +8255,12 @@
         {"name": "perf-missing-workload-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-unserialized-measurement-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-portable-limits-not-selected", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-accepted-output-not-the-reference", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-accepted-output-without-evidence", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-merge-edit-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-foreign-accepted-output", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-waiting-modules-rise", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-unlisted-proof-module-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-foreign-calibration-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
       ]
     },
