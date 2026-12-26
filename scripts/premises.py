@@ -1232,7 +1232,7 @@ def schedule_conditions(statement: str, variables: str = "", constant=lambda nam
     The fuel is large when the statement says more about it than `∀ fuel`: it is no single name, `∃`
     binds it, nothing binds it, or a part of the statement outside of the runs names it (`bound ≤ fuel`).
     A run whose fuel is a numeral or an unconstrained `∀ fuel` claims no end, and neither does a run in
-    a binder before the `:`, which is a hypothesis.
+    a binder before the `:`, which is a hypothesis (and a condition on its own oracle).
 
     A condition is a part between the statement's connectives that names a variable of the oracle, a
     binder excepted. A name in the oracle that nothing binds is reported itself unless `constant(name)`:
@@ -1240,29 +1240,36 @@ def schedule_conditions(statement: str, variables: str = "", constant=lambda nam
     explicit arguments, and the scheduler's own step function `Sched.go` from a state inside a run."""
     colon = len(variables) + 1 + max(top_level(statement, ":"), 0)
     text = f"{variables},{statement}"
-    runs, kept, at = [], "", 0
+    runs, at = [], 0  # (start, end, fuel, oracle); a step of the scheduler has neither
     for head in RUN_RE.finditer(text):
         args, rest = run_arguments(text[head.end():])
-        if len(args) == 4 and head.start() >= max(at, colon):
-            if not head.group(1):
-                runs.append((args[2], args[3]))
-            kept += text[at:head.start()] + " "
+        if len(args) == 4 and head.start() >= at:
             at = len(text) - len(rest)
-    parts, bound = statement_parts(kept + text[at:])
-    exists = {n for names in EXISTS_RE.findall(text) for n in re.findall(IDENT, names)}
+            runs.append((head.start(), at, *(("", "") if head.group(1) else args[2:])))
+    claims = [run for run in runs if run[0] >= colon]
 
-    def naming(name: str) -> list[str]:
+    def parts_without(runs) -> tuple[list[str], set[str]]:
+        kept, at = "", 0
+        for start, end, *_ in runs:
+            kept, at = kept + text[at:start] + " ", end
+        return statement_parts(kept + text[at:])
+
+    def naming(name: str, parts: list[str]) -> list[str]:
         word = re.compile(r"(?<![\w'.])" + re.escape(name) + r"(?![\w'])")
         return [p for p in parts if word.search(p)]
+
+    (outside, _), (parts, bound) = parts_without(runs), parts_without(claims)
+    exists = {n for names in EXISTS_RE.findall(text) for n in re.findall(IDENT, names)}
 
     def large(fuel: str) -> bool:
         if not re.search(IDENT, fuel):
             return False
-        return not re.fullmatch(IDENT, fuel) or fuel in exists or fuel not in bound or bool(naming(fuel))
+        return (not re.fullmatch(IDENT, fuel) or fuel in exists or fuel not in bound
+                or bool(naming(fuel, outside)))
 
-    names = {n for fuel, oracle in runs if large(fuel) for n in free_names(oracle, bound)}
+    names = {n for *_, fuel, oracle in claims if large(fuel) for n in free_names(oracle, bound)}
     return [part for name in sorted(names)
-            for part in (naming(name) if name in bound else [] if constant(name) else [name])]
+            for part in (naming(name, parts) if name in bound else [] if constant(name) else [name])]
 
 
 def is_constant(repo: Repository, decl: Decl, name: str) -> bool:

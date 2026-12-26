@@ -715,6 +715,8 @@ theorem flagged_spec (x : Nat) : flagged x = some (x + 1) := rfl
             theorem constant : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => zeros i) 1).isSome := sorry
             theorem assumed (o : Nat → Nat) (h : Coop o) (F : Nat) (h' : run 0 0 (F + 1) o 1 = none) :
                 F = F := sorry
+            theorem transfer (F : Nat) (o : Nat → Nat) (h : run 1 0 F o 1 = none) : run 0 0 F o 1 = none := sorry
+            theorem earlier (o : Nat → Nat) (h : run 0 0 9 o 1 ≠ none) : {end} := sorry
             section
             variable (o : Nat → Nat) {{F : Nat}}
             theorem sectionUniform : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
@@ -729,9 +731,9 @@ theorem flagged_spec (x : Nat) : flagged x = some (x + 1) := rfl
         self.assertEqual(fairness, [f"{name} states that a run ends under `{part}` without a fairness "
                                     "premise (SCH-01)" for name, part in [
             ("binder", "Coop o)"), ("both", "Coop o)"), ("coop", "Coop o"), ("coopHyp", "Coop o)"),
-            ("eta", "Coop o)"), ("flipped", "Coop o)"), ("free", "o"), ("greater", "Coop o)"),
-            ("inline", "o i = 0)"), ("more", "Coop o)"), ("positive", "Coop o)"),
-            ("sectionHyp", "Coop o)"), ("some", "Coop o)"), ("sum", "Coop o)"), ("unknown", "p")]])
+            ("earlier", "run 0 0 9 o 1 ≠ none)"), ("eta", "Coop o)"), ("flipped", "Coop o)"),
+            ("free", "o"), ("greater", "Coop o)"), ("inline", "o i = 0)"), ("more", "Coop o)"),
+            ("positive", "Coop o)"), ("sectionHyp", "Coop o)"), ("some", "Coop o)"), ("sum", "Coop o)"), ("unknown", "p")]])
 
     def test_concurrency_report_without_adequacy_premise_fails(self):
         self.fixture.titles["THR-01"] = "Scheduler"
