@@ -1376,10 +1376,10 @@ Clients: `sumDigits` (`Proofs/Errors`; the callee `parseDigit` fails with its er
 `totalWeightedTardiness` (`Proofs/Basic`; the callee `weightedTardiness` takes the job and the time,
 fails by a panic, and the time is an accumulator). Their hand-written invariants, step lemmas and
 prefix sums' lemmas are deleted; the statements are unchanged. `tests/roadmap/loop-tactics/branch`
-(`branch.zig`, Zig 0.17.1) has five other shapes (two errors by the item, a `catch`, a call that narrows,
-an exit on a running sum, struct items with nested branches) and seeded mutants. Outside, each with
-its reason in the record: a local that goes up by a value of itself (`doubling`), one that takes an
-item's value (`last`), a second counter (`over`), a callee with a loop (`unary`), and a loop that
+(`branch.zig`, Zig 0.17.1) has five other shapes (two errors by the item, a `catch`, two locals
+of which one goes up, an exit on a running sum, struct items with a callee of two parameters) and seeded mutants. Outside, each with
+its reason in the record: a local that goes up by a value of itself (`doubling`), one that some
+paths set (`last`), an exit after the iteration has changed a local (`over`), a callee with a loop (`unary`), and a loop that
 counts down.
 
 ### Implemented: item swaps

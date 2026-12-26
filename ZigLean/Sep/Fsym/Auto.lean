@@ -2014,7 +2014,8 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
   -- product of two words whose values the facts give, `i₁.toNat * i₂.toNat = w.toNat * h.toNat`)
   let ats := (relevantFacts facts tgt).foldl (fun s (_, ty) => varProducts ty (arithAtoms ty s))
     (varProducts tgt (arithAtoms tgt))
-  -- (a difference's fact `x + y = a` only for `x` there: `a` for its sum would undo it)
+  -- (a difference's fact `x + y = a` for `x` and, apart from that, for its sum `a`: one after the other they
+  -- undo each other where the fact is there twice)
   let inProduct := eqs.filter (fun e => !diffs.any (·.1 == e.1)) ++ diffs
   let mut out := #[]
   for t in ats do
@@ -2023,11 +2024,12 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
       !t.hasExprMVar do continue
     let T ← whnfR (← inferType t)
     unless T.isConstOf ``Nat || T.isConstOf ``Int do continue
-    let s ← saveState
     let isProduct := t.isAppOf ``HMul.hMul || t.isAppOf ``Nat.mul
-    match ← (try at? (if isProduct then inProduct else eqs) t cases catch _ => do s.restore; pure none) with
-    | some e => out := out.push e
-    | none => pure ()
+    for eqs in if isProduct && !diffs.isEmpty then #[inProduct, eqs] else #[eqs] do
+      let s ← saveState
+      match ← (try at? eqs t cases catch _ => do s.restore; pure none) with
+      | some e => out := out.push e
+      | none => pure ()
   return out
 where
   /-- The equation `a = c` of each atom `a` of the equations `aliases` between atoms (in both directions)
@@ -8185,7 +8187,9 @@ def itemInstance (hq ty r : Expr) (mems : Array Expr) : MetaM (Option Expr) := d
 
 /-- Add the facts of the items that `e` reads (`itemReads`) from the per-item hypotheses of the
 context (`itemInstance`) that the context lacks; `none` if there is none to add. Without `e`, at the
-reads of the context's facts. Each stays as
+reads of the context's facts; of a fact that is itself such an instance only at the read that it is the
+instance at: an instance may read a further item (`xs[xs[i]]`, items that are indices), whose instance reads
+the next one, without end. Each stays as
 stated, not split (`destruct` would unfold a user predicate, `p xs[i]` to its `match`, which
 `knownFact` does not recognize: the walk would add it again at every retry); a split of the
 item reintroduces it, and `destruct` then reduces it at the case's constructor. -/
@@ -8200,19 +8204,24 @@ def itemFacts (g : MVarId) (e? : Option Expr) : TacticM (Option MVarId) := g.wit
     unless B.isAppOfArity ``Membership.mem 5 || B.isAppOfArity ``LT.lt 4 do continue
     if ← isProp ty then hyps := hyps.push (d.toExpr, ty)
   if hyps.isEmpty then return none
+  -- the instances at the read `r`, with their types
+  let instances (r : Expr) : TacticM (Array (Expr × Expr)) := do
+    let mems ← [``Array.getElem_mem, ``Array.getElem_mem_toList, ``List.getElem_mem].toArray.filterMapM
+      fun lem => observing? (mkAppM lem #[r.getArg! 7])
+    hyps.filterMapM fun (hq, ty) => do
+      let some pf ← itemInstance hq ty r mems | return none
+      return some (pf, ← instantiateMVars (← inferType pf))
   if e?.isNone then
     for d in ← getLCtx do
       if d.isImplementationDetail then continue
       let ty ← instantiateMVars d.type
-      if ← isProp ty then for r in ← itemReads ty do unless reads.contains r do reads := reads.push r
+      unless ← isProp ty do continue
+      let rs ← itemReads ty
+      let own ← rs.filterM fun r => return (← instances r).any (·.2 == ty)
+      for r in if own.isEmpty then rs else own do unless reads.contains r do reads := reads.push r
   let mut facts := #[]
   for r in reads do
-    let h := r.getArg! 7
-    let mems ← [``Array.getElem_mem, ``Array.getElem_mem_toList, ``List.getElem_mem].toArray.filterMapM
-      fun lem => observing? (mkAppM lem #[h])
-    for (hq, ty) in hyps do
-      let some pf ← itemInstance hq ty r mems | continue
-      let fty ← instantiateMVars (← inferType pf)
+    for (pf, fty) in ← instances r do
       if facts.any (·.2 == fty) || (← knownFact fty) then continue
       facts := facts.push (pf, fty)
   if facts.isEmpty then return none

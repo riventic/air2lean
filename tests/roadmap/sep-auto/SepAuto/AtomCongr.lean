@@ -72,6 +72,11 @@ theorem product_of_sum_difference (t due d w k v : BitVec 32) (ht : t.toNat = k.
     w.toNat * d.toNat < 2 ^ 32 := by
   fsym_arith
 
+/-- The sum of that form is an equation in a product too: `n * w` is `(x + y) * w`. -/
+theorem product_of_sum (x y n w : BitVec 32) (p q r : Nat) (h : x.toNat + y.toNat = n.toNat)
+    (hp : p = n.toNat * w.toNat) (hq : q = x.toNat * w.toNat) (hr : r = y.toNat * w.toNat) : p = q + r := by
+  fsym_arith
+
 /-- Two names of each factor (`x₁ = c = x₂`, `y₁ = d = y₂`): both products are the same term. -/
 theorem product_of_aliases (c d x₁ x₂ y₁ y₂ p : BitVec 32) (h₁ : x₁.toNat = c.toNat) (h₂ : y₁.toNat = d.toNat)
     (hp : p.toNat = x₁.toNat * y₁.toNat) (h₃ : x₂.toNat = c.toNat) (h₄ : y₂.toNat = d.toNat) :

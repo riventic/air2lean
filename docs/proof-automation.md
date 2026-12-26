@@ -544,8 +544,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   (a split's discriminant, or the command when the walk needs more facts), with the read's own
   bound `h`: `p xs[i]`. A step that neither these facts nor those of the state's atoms close is walked
   again with the instances at the reads that the context's facts are about: it may be about an item that
-  it does not name (`total + y` for `y` the widened item, a sum under a test of the item). The facts grow
-  with the reads the walk meets. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
+  it does not name (`total + y` for `y` the widened item, a sum under a test of the item). A context fact that is itself an
+  instance gives only the read it is the instance at, so items that are indices (`xs[xs[i]]`) start no chain. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
   another bound (`i < k`) is not instantiated. A split read item's equation `xs[i] = C …` is
   substituted in the facts (`substCtor`) and is a rewrite of the arithmetic (`itemEqCtx`), which
   reaches the item that only a fact's normal form exposes: the items not yet read,
@@ -1222,7 +1222,8 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    non-atom first, an alias (`y.toNat = x.toNat`) only else, so the rewrites end; at `Nat` and
    `Int`; not in a probe. In a product, a checked difference (`d.toNat + b.toNat = a.toNat`) is an
    equation for its result too: `d.toNat * w` is `(a.toNat - b.toNat) * w`, which `omega` cannot
-   relate itself (elsewhere the fact is linear, and `omega` reads it as it is). Atoms that facts equate
+   relate itself (elsewhere the fact is linear, and `omega` reads it as it is); the sum
+   `a.toNat * w` is still `(d.toNat + b.toNat) * w`. Atoms that facts equate
    (`x.toNat = y.toNat`, `y.toNat = xs[i].toNat`) are one atom in a product: the one that has an equation, else the one
    that reads an item, stands for all of them. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
    non-recursive normal forms for a counter-dependent invariant (`tsumSubLt` where the term is not

@@ -207,6 +207,14 @@ example (P : FAssn) (xs ys : Array (BitVec 8)) (i : usize) (k : BitVec 32) (h : 
   run_tac panicLeft (← `(FTotalTriple P (addItem xs i k) (fun _ => P))) "side_condition_not_proved"
   trivial
 
+/-- Items that are indices: the instance at `xs[i]` reads the item at that index, whose instance would read the
+next one. A context fact that is an instance gives its own read only, so the walk ends, at the sum. -/
+example (P : FAssn) (xs : Array (BitVec 8)) (i : usize) (k : BitVec 32) (h : i.toNat < xs.size)
+    (hn : ∀ j (hj : j < xs.size), xs[j].toNat < xs.size)
+    (ho : ∀ j (hj : j < xs.size), xs[j].toNat ≤ (xs[xs[j].toNat]'(hn j hj)).toNat) : True := by
+  run_tac panicLeft (← `(FTotalTriple P (addItem xs i k) (fun _ => P))) "side_condition_not_proved"
+  trivial
+
 /-- The loop with a precondition about another array: its step leaves the panic. -/
 example (R : FAssn) (xs ys : Array Item) (hs : xs.size < 2 ^ 64)
     (hd : ∀ x ∈ ys.toList, x.Defined) : True := by
