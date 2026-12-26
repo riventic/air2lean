@@ -70,18 +70,16 @@ owned bytes `bd` at `q`, not of a `const` global (a slice of a local buffer): th
         by simp only [Nat.max_def]; split <;> omega⟩
     have e1 := hl (b, x)
     have e2 := hl' (b, x)
-    rw [if_pos ⟨rfl, by omega, by omega⟩] at e1
-    rw [if_pos ⟨rfl, hx2.1, by omega⟩] at e2
+    rw [ite_eq_left ⟨rfl, by omega, by omega⟩] at e1
+    rw [ite_eq_left ⟨rfl, hx2.1, by omega⟩] at e2
     rcases hd (b, x) with e | e
     · rw [e] at e1; cases e1
     · rw [e] at e2; cases e2
   have ec : Zig.memcpyOf sz da sa d s n n = Zig.memmoveOf sz da sa d s n := by
     unfold Zig.memcpyOf; simp [hov]
   have hd : q.add ((d.off - q.off).toNat : Nat) = d := by
-    obtain ⟨db, dof⟩ := d
-    obtain ⟨qb, qo⟩ := q
-    simp only [Ptr.add, Ptr.mk.injEq] at hdb hdo ⊢
-    exact ⟨hdb.symm, by omega⟩
+    rw [Int.toNat_of_nonneg (by omega)]
+    exact (Auto.ptr_eq_add_off_sub hdb).symm
   have t := FTotalTriple.memmoveOf_bytesAt (d := q) (s := s) (k := (d.off - q.off).toNat) (j := 0) (A := A)
     (S := S) (K := K) (A' := A') (S' := S') (K' := K') (bd := bd) (bsrc := bsrc) (sz := sz)
     (da := da) (sa := sa) (n := n) hnd (by omega)
