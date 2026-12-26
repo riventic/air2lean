@@ -267,17 +267,22 @@ def target_programs():
 def compare_targets(programs, rows, log):
     """The functions whose every case has the native outcome, and the disagreements. A function
     outside the coverage is neither (the pin tells when one leaves)."""
-    agree, differ, outside, rows = Counter(), [], {}, iter(rows)
-    for program in programs:
-        for case, native in zip(program['cases'], program['native']):
-            row = next(rows)
-            where = f'{program["name"]}:{case["fn"]}'
-            if row.get('row') == native:
-                agree[where] += 1
-            elif row.get('error', '').startswith('outside the coverage: '):
-                outside[where] = row['error'].partition(': ')[2]
-            else:
-                differ.append(f'{where} {case["args"]}: interpreter {row.get("row", row.get("error"))}, native {native}')
+    agree, differ, wrong, outside = Counter(), [], set(), {}
+    cases = [(program['name'], case, native) for program in programs
+             for case, native in zip(program['cases'], program['native'])]
+    if len(rows) != len(cases):
+        sys.exit(f'conformance: {len(rows)} outcomes for {len(cases)} cases')
+    for (name, case, native), row in zip(cases, rows):
+        where = f'{name}:{case["fn"]}'
+        if row.get('row') == native:
+            agree[where] += 1
+        elif row.get('error', '').startswith('outside the coverage: '):
+            outside[where] = row['error'].partition(': ')[2]
+        else:
+            wrong.add(where)
+            differ.append(f'{where} {case["args"]}: interpreter {row.get("row", row.get("error"))}, native {native}')
+    for where in wrong:
+        agree.pop(where, None)
     for line in differ:
         print(f'DISAGREE {line}', file=log)
     for where, reason in sorted(outside.items()):

@@ -1066,7 +1066,6 @@ def optSliceEnc (f : Func) : Option (Zig.Enc Value) :=
       (optProj fun v => (sliceOf? v).bind narrowSlice))
   | _, _ => none
 
-
 /-- An enum whose tag is `uN`/`iN` with the dictionary `e` (`intEnc`): the bytes of its tag. The
 bytes of a tag without a name are no value of an exhaustive enum: illegal behaviour, as the
 generated `instance : Zig.Enc E` decodes them. -/
@@ -2928,7 +2927,6 @@ def itemLayout (f : Func) (t : TyId) (a : Nat) : Option (Nat × Nat) := do
 def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
   let x ← operand f env v
   if f.dialect.ptrBytes == 4 then do pure ((← x.asInt 32).setWidth 64) else x.asInt 64
-
 
 /-- Load an integer `uN`/`iN` through its dictionary (`intEnc`). -/
 def loadInt (f : Func) (s : Bool) (w : Nat) (p : Zig.Ptr) (align : Nat) : MemM Value :=
