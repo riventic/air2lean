@@ -364,8 +364,9 @@ A `switch` on an enum or a union's tag is a `match` on constructors in the gener
 of tags in the interpreter. The step splits the generated `match`, and each case fixes the tag
 (`Certificate.enumSwitch`).
 
-The call of the handler of an inactive field, `inactiveUnionField__anon_<n>`, is a panic in the interpreter
-(`Sem.panicOf?`), as it is for the translator.
+A handler of a generic member of the panic interface (`inactiveUnionField`, `sentinelMismatch`) is called by
+the name of an instance, `<member>__anon_<n>`. The interpreter (`Sem.panicOf?`) and the translator
+(`panicErrorFor?`) recognise it by the same function, `panicHandler`.
 
 Excluded, each with its reason:
 

@@ -3763,11 +3763,16 @@ def panicTablesAgree : Bool := ["integerOverflow", "integerOutOfBounds", "intege
     "unwrapNull", "unwrapError", "forLenMismatch", "invalidEnumValue", "corruptSwitch", "call",
     "sentinelMismatch", "copyLenMismatch", "memcpyLenMismatch", "memcpyAlias", "castToNull",
     "incorrectAlignment", "sliceCastLenRemainder", "unexpectedErrorCode", "loadUninstantiableType",
-    "invalidErrorCode", "inactiveUnionField__anon_0123456789ab"].all (fun m =>
+    "invalidErrorCode", "inactiveUnionField", "inactiveUnionField__anon_0123456789ab", "sentinelMismatch__anon_7"].all (fun m =>
       let name := "debug.FullPanic((function 'defaultPanic'))." ++ m
       (panicOf? name).map (fun e => match e with
         | .overflow => ".overflow" | .outOfBounds => ".outOfBounds" | .divByZero => ".divByZero"
-        | .unreachable => ".unreachable" | .panic => ".panic" | _ => "") == panicErrorFor? name)
+        | .unreachable => ".unreachable" | .panic => ".panic" | _ => "") == panicErrorFor? name &&
+        (panicOf? name).isSome) &&
+  -- No handler: an unknown member, and a name inside an instance or without its number.
+  ["unknownMember", "unknownMember__anon_7", "integerOverflow__anon_7", "sentinelMismatch__anon_7.inner", "sentinelMismatch__anon_"].all (fun m =>
+      let name := "debug.FullPanic((function 'defaultPanic'))." ++ m
+      panicOf? name == none && panicErrorFor? name == none)
 
 end SemArms
 

@@ -711,8 +711,7 @@ SEM = {
                                  ('Vectors', ['callee_0'])),
     'panic-unreachable-as-panic': panic('reachedUnreachable', 'unreachable', 'panic', 'call.panic.unreachable'),
     'panic-null-as-illegal': panic('unwrapNull', 'panic', 'illegal', 'call.panic.null'),
-    'panic-inactive-field-unclassified': one('if inactiveUnionField name then some .panic else none',
-                                             'if inactiveUnionField name then none else none', 'panic.tables.agree'),
+    'panic-instance-unclassified': one('panicTable? (panicHandler name)', 'panicTable? name', 'panic.tables.agree'),
     # Aggregates as values: fields, items, `aggregate_init`, constants, argument types.
     'agg-field-next-for-first': one('  | 0, .aggCons v _ => pure v\n', '  | 0, .aggCons _ t => t.field 0\n',
                                     'agg.field.x'),
