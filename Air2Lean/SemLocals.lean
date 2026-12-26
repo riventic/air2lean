@@ -66,7 +66,7 @@ theorem walk_flat {α : Type} {add : α → α → α} {zero : α} (hz : ∀ a, 
       rw [hF, ihl (xs := zs.flatten) (by simp only [flat, hzs, Option.map_some]), bodies _ _ hys]
       simp only [List.flatten_cons, List.cons_append, List.map_cons, List.map_append, List.foldr_cons, app]
 
-/-! ## The three walks -/
+/-! ## The two walks -/
 
 section
 variable {n : Nat} {l xs : List Inst}
@@ -99,20 +99,6 @@ theorem cntBody_flat {P : Inst → Bool} (hl : flat n l = some xs) :
   unfold cntInst
   cases op <;> simp [nested, cases_, Function.comp_def]
 
-theorem regBody_flat {a : InstId} (hl : flat n l = some xs) :
-    regBody a l = (xs.map fun i => regUse a i.op).foldr (· && ·) true := by
-  refine walk_flat Bool.true_and Bool.and_assoc (by simp only [regBody]) (fun i l => ?_) hl
-  have cases_ : ∀ cs x, (regCases a cs && x) = (cs.map fun c => regBody a c.body.toList).foldr (· && ·) x := by
-    intro cs x
-    induction cs with
-    | nil => simp only [regCases, List.map_nil, List.foldr_nil, Bool.true_and]
-    | cons c cs ih => simp only [regCases, ← ih, List.map_cons, List.foldr_cons, Bool.and_assoc]
-  obtain ⟨id, ty, op⟩ := i
-  rw [regBody, ← Bool.and_assoc]
-  congr 1
-  unfold regInst
-  cases op <;> simp [nested, cases_, regUse, Bool.and_assoc, Function.comp_def]
-
 end
 
 /-! ## The classes of the locals -/
@@ -120,8 +106,10 @@ end
 /-- The number of instructions of the list for which `P` holds. -/
 def cntFlat (P : Inst → Bool) (xs : List Inst) : Nat := (xs.map fun i => if P i then 1 else 0).foldr (· + ·) 0
 
-/-- `regAlloc` on the instructions `xs` of the function. -/
-def regFlat (xs : List Inst) (a : InstId) : Bool := (xs.map fun i => regUse a i.op).foldr (· && ·) true
+/-- `regUses` on the instructions `xs` of the function `f`. -/
+def regFlat (f : Func) (xs : List Inst) : Nat → InstId → TyId → Bool
+  | 0, _, _ => false
+  | n + 1, a, t => cntFlat (fun i => !(regUse a i.op || (cellStep f a t i && regFlat f xs n i.id i.ty))) xs == 0
 
 /-- `copyAlloc` on the instructions `xs` of the function `f`. -/
 def copyFlat (f : Func) (xs : List Inst) (a : InstId) (pt : TyId) : Bool :=
@@ -131,17 +119,26 @@ def copyFlat (f : Func) (xs : List Inst) (a : InstId) (pt : TyId) : Bool :=
 /-- `slotsOf` on the instructions `xs` of the function `f`. -/
 def slotsFlat (f : Func) (xs : List Inst) : List (InstId × Nat × Nat) :=
   ((xs.map fun i => match i.op with | .alloc => [i] | _ => []).foldr (· ++ ·) []).filterMap fun i =>
-    if regFlat xs i.id || copyFlat f xs i.id i.ty then none
+    if regFlat f xs (f.types.size + 1) i.id i.ty || copyFlat f xs i.id i.ty then none
     else match (pointee? f i.ty).bind (layoutOf f), ptrAlignOf f i.ty with
       | some (size, _), some align => some (i.id, size, align)
       | _, _ => none
 
 variable {f : Func} (n : Nat)
 
-theorem regAlloc_flat {a : InstId} {b : Bool} (h : (flat n f.body.toList).map (regFlat · a) = some b) :
-    regAlloc f a = b := by
+theorem regAlloc_flat {a : InstId} {t : TyId} {b : Bool}
+    (h : (flat n f.body.toList).map (regFlat f · (f.types.size + 1) a t) = some b) : regAlloc f a t = b := by
   obtain ⟨xs, hx, rfl⟩ := Option.map_eq_some_iff.mp h
-  exact regBody_flat hx
+  have hu : ∀ m a t, regUses f m a t = regFlat f xs m a t := by
+    intro m
+    induction m with
+    | zero => intro a t; simp only [regUses, regFlat]
+    | succ m ih =>
+      intro a t
+      have hn : notReg f m a t = fun i => !(regUse a i.op || (cellStep f a t i && regFlat f xs m i.id i.ty)) :=
+        funext fun i => by simp only [notReg, ih]
+      simp only [regUses, regFlat, hn, cntBody_flat hx, cntFlat]
+  exact hu _ a t
 
 theorem copyAlloc_flat {a : InstId} {pt : TyId} {b : Bool}
     (h : (flat n f.body.toList).map (copyFlat f · a pt) = some b) : copyAlloc f a pt = b := by
@@ -156,7 +153,7 @@ theorem slotsOf_flat {ss : List (InstId × Nat × Nat)} (h : (flat n f.body.toLi
   obtain ⟨xs, hx, rfl⟩ := Option.map_eq_some_iff.mp h
   simp only [slotsOf, slotsFlat, allocsBody_flat hx]
   refine congrArg (List.filterMap · _) (funext fun i => ?_)
-  rw [slotOf, regAlloc_flat (b := regFlat xs i.id) n (by rw [hx]; rfl),
+  rw [slotOf, regAlloc_flat (b := regFlat f xs (f.types.size + 1) i.id i.ty) n (by rw [hx]; rfl),
     copyAlloc_flat (b := copyFlat f xs i.id i.ty) n (by rw [hx]; rfl)]
   rfl
 

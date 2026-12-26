@@ -1881,8 +1881,8 @@ def localFacts (f : Func) (air : String) : Except String (Array String) := do
   let mut facts := #[("slots", "slotsOf_flat", s!"slotsOf {air}", list slot (Sem.slotsOf f).toArray)]
   for i in allInsts f.body do
     unless i.op matches .alloc do continue
-    let reg := Sem.regAlloc f i.id
-    facts := facts.push (s!"reg{i.id}", "regAlloc_flat", s!"regAlloc {air} {i.id}", bool reg)
+    let reg := Sem.regAlloc f i.id i.ty
+    facts := facts.push (s!"reg{i.id}", "regAlloc_flat", s!"regAlloc {air} {i.id} {i.ty}", bool reg)
     unless reg do
       facts := facts.push (s!"copy{i.id}", "copyAlloc_flat", s!"copyAlloc {air} {i.id} {i.ty}",
         bool (Sem.copyAlloc f i.id i.ty))

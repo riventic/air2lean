@@ -2522,7 +2522,7 @@ theorem cellWrite_ok {R : Zig.Ptr → Prop} {fr : Frame} (h : FrOk R fr) (f : Fu
     · rename_i v hv
       cases hc
       obtain ⟨t, _, hv⟩ := Option.bind_eq_some_iff.1 hv
-      exact setPart_ptrsIn (undef hx) _ t (undef (h.2 k)) hv
+      exact setPart_ptrsIn (undef hx) _ t (undef (h k)) hv
     · cases hc
 
 theorem cellVal_ok {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
