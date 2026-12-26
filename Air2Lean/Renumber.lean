@@ -109,6 +109,8 @@ def renFlat (ρ : InstId → InstId) : Op → Op
   | .floatConv a => .floatConv (renVal ρ a)
   | .floatFromInt a => .floatFromInt (renVal ρ a)
   | .intFromFloat s a => .intFromFloat s (renVal ρ a)
+  | .fastBin op a b => .fastBin op (renVal ρ a) (renVal ρ b)
+  | .fastUn op a => .fastUn op (renVal ρ a)
   | .isNull a => .isNull (renVal ρ a)
   | .isNonNull a => .isNonNull (renVal ρ a)
   | .optPayload a => .optPayload (renVal ρ a)
@@ -1440,8 +1442,8 @@ theorem evalBound_frameFree (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : Th
     (args : List Val) : FrameFree (evalBound T f E fn worker args : Zig.CM Tgt Frame Value) := by
   simp only [evalBound, futexWait, Cert.spawnWithPolicyC_tree, Cert.joinC_tree, Cert.detachC_tree,
     Cert.futexWaitC_tree, Cert.futexWaitCOf_tree, Cert.futexWaitCancelableC_tree, Cert.futexWaitCancelableCOf_tree,
-    Cert.futexWakeC_tree, Cert.osUnfairLockC_tree, Cert.osUnfairUnlockC_tree, Cert.osUnfairTryLockC_tree,
-    Cert.groupConcurrentWithPolicyC_tree, Cert.groupAwaitC_tree, Cert.groupCancelC_tree, Cert.checkCancelC_tree]
+    Cert.futexWakeC_tree, Cert.groupConcurrentWithPolicyC_tree, Cert.groupAwaitC_tree, Cert.groupCancelC_tree,
+    Cert.checkCancelC_tree]
   repeat' (first
     | exact .pure _
     | exact .lift _

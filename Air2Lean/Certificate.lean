@@ -47,6 +47,7 @@ def str (s : String) : String := s.quote
 def printTy : Ty → String
   | .int s b => s!"(.int {bool s} {b})"
   | .float b => s!"(.float {b})"
+  | .floatExpr b => s!"(.floatExpr {b})"
   | .bool => ".bool"
   | .void => ".void"
   | .noreturn => ".noreturn"
@@ -61,7 +62,6 @@ def printTy : Ty → String
   | .union n l t fs =>
     s!"(.union {str n} {str l} {opt toString t} {arr (fun (a, b) => s!"({str a}, {b})") fs})"
   | .tuple fs => s!"(.tuple {arr toString fs})"
-  | .allocator => ".allocator"
   | .thread => ".thread"
   | .io => ".io"
   | .ioGroup => ".ioGroup"
@@ -1401,7 +1401,7 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
     | .futexWait | .futexWaitU =>
       unless ((futexTy? tys args).bind (futexDict? f)).isSome do
         throw s!"calls `{n}` on a word that is no 32-bit integer or enum"
-    | .join | .detach | .futexWake | .osLock | .osUnlock | .osTryLock | .groupAwait | .groupCancel | .checkCancel =>
+    | .join | .detach | .futexWake | .groupAwait | .groupCancel | .checkCancel =>
       pure ()
     | .futureAsync | .futureAwait | .futureCancel =>
       throw s!"calls `{n}`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)"

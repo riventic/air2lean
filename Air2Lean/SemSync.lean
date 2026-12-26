@@ -12,8 +12,8 @@ which no such operation reads or writes. So each is a lifted tree, the same one 
 * `RowCall.run_eq` is the one law: for every row, every `σ` and every argument, the call is `RowCall.tree`.
 
 A step rewrites with the law at each operation (`Cert.spawnC_tree`, …, each one instance of it): the two sides
-then have the same tree, and nothing about the operation is unfolded. A loop (`os_unfair_lock_lock`) or a
-recursion over a group's tasks is inside of the tree.
+then have the same tree, and nothing about the operation is unfolded. A recursion over a group's tasks is
+inside of the tree.
 
 `SameTree` is the relation behind it, with a rule per constructor of a step. `FrameFree` (one step, no
 frame) is its diagonal; the renaming theorem uses it (`Air2Lean/Renumber.lean`).
@@ -65,18 +65,6 @@ theorem ite {c : Prop} [Decidable c] {x₁ x₂ : CM Tgt σ₁ α} {y₁ y₂ : 
   · exact h₁
   · exact h₂
 
-theorem loop {x : CM Tgt σ₁ α} {y : CM Tgt σ₂ α} {again : α → Bool} (h : SameTree x y) :
-    SameTree (Zig.loop x again) (Zig.loop y again) := by
-  letI : SpawnTargets Tgt := .ofTask .available (fun _ => none) fun _ _ => none
-  obtain ⟨t, rfl, rfl⟩ := h
-  have key {σ : Type} : (Zig.loop (StateT.lift t) again : CM Tgt σ α) =
-      StateT.lift (Prod.fst <$> (Zig.loop (StateT.lift t : CM Tgt Unit α) again).run ()) := by
-    apply StateT.ext; intro s
-    rw [loop_comm (StateT.lift t) (StateT.lift t : CM Tgt Unit α) again again id (fun _ => s)
-      (fun _ => by simp only [StateT.run_lift, map_bind, map_pure, mapRes, id]) (fun _ => rfl) ()]
-    simp only [StateT.run_lift, map_eq_pure_bind, bind_assoc, pure_bind, mapRes, id]
-  exact ⟨_, key, key⟩
-
 theorem forIn {ι : Type} {k : ι → β → CM Tgt σ₁ (ForInStep β)} {l : ι → β → CM Tgt σ₂ (ForInStep β)}
     (hk : ∀ a b, SameTree (k a b) (l a b)) :
     ∀ (as : List ι) (b : β), SameTree (ForIn.forIn as b k) (ForIn.forIn as b l)
@@ -112,9 +100,6 @@ inductive RowCall (Tgt : Type) : Type → Type
   | futexWait (o : Zig.ByteOrder) (p : Zig.Ptr) (x : BitVec 32) : RowCall Tgt (Except Zig.ErrName Unit)
   | futexWaitU (o : Zig.ByteOrder) (p : Zig.Ptr) (x : BitVec 32) : RowCall Tgt Unit
   | futexWake (p : Zig.Ptr) (n : BitVec 32) : RowCall Tgt Unit
-  | osLock (p : Zig.Ptr) : RowCall Tgt Unit
-  | osUnlock (p : Zig.Ptr) : RowCall Tgt Unit
-  | osTryLock (p : Zig.Ptr) : RowCall Tgt Bool
   /-- `eager`: the task as the caller runs it. -/
   | groupAsync (policy : Zig.SpawnPolicy) (g : Zig.Ptr) (t : Tgt) (eager : ConcM Tgt Unit) : RowCall Tgt Unit
   | groupConcurrent (policy : Zig.SpawnPolicy) (g : Zig.Ptr) (t : Tgt) : RowCall Tgt (Except Zig.ErrName Unit)
@@ -135,9 +120,6 @@ def run : RowCall Tgt α → CM Tgt σ α
   | .futexWaitU .little p x => Zig.futexWaitC ⟨⟩ p x
   | .futexWaitU .big p x => Zig.futexWaitCOf .big ⟨⟩ p x
   | .futexWake p n => Zig.futexWakeC ⟨⟩ p n
-  | .osLock p => Zig.osUnfairLockC p
-  | .osUnlock p => Zig.osUnfairUnlockC p
-  | .osTryLock p => Zig.osUnfairTryLockC p
   | .groupAsync policy g t eager => Zig.groupAsyncWithPolicyC policy g ⟨⟩ t eager
   | .groupConcurrent policy g t => Zig.groupConcurrentWithPolicyC policy g ⟨⟩ t
   | .groupAwait g => Zig.groupAwaitC g ⟨⟩
@@ -191,9 +173,7 @@ theorem RowCall.same {α : Type} (c : RowCall Tgt α) : SameTree (c.run : CM Tgt
   all_goals
     simp only [RowCall.run, Zig.spawnWithPolicyC, Zig.spawnC, Zig.spawnOutcomeC, Zig.assignmentChoiceC,
       Zig.joinC, Zig.detachC, Zig.futexWaitCancelableC, Zig.futexWaitCancelableCOf, Zig.futexWaitC, Zig.futexWaitCOf,
-      Zig.futexWakeC, Zig.osUnfairLockC, Zig.osUnfairLockTry, Zig.osUnfairWaitC, Zig.osUnfairUnlockC,
-      Zig.osUnfairReleaseC, Zig.osUnfairTryLockC, Zig.osUnfairTryC, Zig.threadFutexWakeC,
-      Zig.groupAsyncWithPolicyC, Zig.groupAsyncOutcomeC, Zig.groupAsyncC, Zig.groupDeferC,
+      Zig.futexWakeC, Zig.groupAsyncWithPolicyC, Zig.groupAsyncOutcomeC, Zig.groupAsyncC, Zig.groupDeferC,
       Zig.groupConcurrentWithPolicyC, Zig.groupConcurrentC, Zig.groupConcurrentOutcomeC, Zig.groupAwaitC,
       Zig.groupCancelC, Zig.groupRequestC, Zig.checkCancelC]
     repeat' (first
@@ -205,7 +185,6 @@ theorem RowCall.same {α : Type} (c : RowCall Tgt α) : SameTree (c.run : CM Tgt
       | (with_reducible refine .bind ?_ fun _ => ?_)
       | (with_reducible refine .map _ ?_)
       | (with_reducible refine .ite ?_ ?_)
-      | (with_reducible refine .loop ?_)
       | (with_reducible refine .forInArray (fun _ _ => ?_) _ _)
       | dsimp only
       | split)
@@ -267,13 +246,6 @@ theorem futexWakeC_tree (io : Zig.Io) (p : Zig.Ptr) (k : BitVec 32) :
     (Zig.futexWakeC io p k : CM Tgt σ Unit) = StateT.lift (RowCall.futexWake p k).tree :=
   RowCall.run_eq (Tgt := Tgt) (.futexWake p k)
 
-theorem osUnfairLockC_tree (p : Zig.Ptr) : (Zig.osUnfairLockC p : CM Tgt σ Unit) = StateT.lift (RowCall.osLock p).tree :=
-  RowCall.run_eq (Tgt := Tgt) (.osLock p)
-theorem osUnfairUnlockC_tree (p : Zig.Ptr) :
-    (Zig.osUnfairUnlockC p : CM Tgt σ Unit) = StateT.lift (RowCall.osUnlock p).tree := RowCall.run_eq (Tgt := Tgt) (.osUnlock p)
-theorem osUnfairTryLockC_tree (p : Zig.Ptr) :
-    (Zig.osUnfairTryLockC p : CM Tgt σ Bool) = StateT.lift (RowCall.osTryLock p).tree := RowCall.run_eq (Tgt := Tgt) (.osTryLock p)
-
 theorem groupAsyncWithPolicyC_tree (policy : Zig.SpawnPolicy) (g : Zig.Ptr) (io : Zig.Io) (t : Tgt)
     (eager : ConcM Tgt Unit) : (Zig.groupAsyncWithPolicyC policy g io t eager : CM Tgt σ Unit) =
       StateT.lift (RowCall.groupAsync policy g t eager).tree := (RowCall.groupAsync policy g t eager).run_eq
@@ -292,9 +264,8 @@ theorem checkCancelC_tree (io : Zig.Io) :
     (Zig.checkCancelC io : CM Tgt σ _) = StateT.lift RowCall.checkCancel.tree := RowCall.run_eq (Tgt := Tgt) .checkCancel
 
 attribute [air_sem] spawnC_tree spawnWithPolicyC_tree joinC_tree detachC_tree futexWaitC_tree futexWaitCOf_tree
-  futexWaitCancelableC_tree futexWaitCancelableCOf_tree futexWakeC_tree osUnfairLockC_tree osUnfairUnlockC_tree
-  osUnfairTryLockC_tree groupAsyncWithPolicyC_tree groupConcurrentC_tree groupConcurrentWithPolicyC_tree
-  groupAwaitC_tree groupCancelC_tree checkCancelC_tree
+  futexWaitCancelableC_tree futexWaitCancelableCOf_tree futexWakeC_tree groupAsyncWithPolicyC_tree
+  groupConcurrentC_tree groupConcurrentWithPolicyC_tree groupAwaitC_tree groupCancelC_tree checkCancelC_tree
 
 end Cert
 

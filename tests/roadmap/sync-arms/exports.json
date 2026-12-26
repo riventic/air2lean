@@ -15,14 +15,6 @@
       "versions": ["0.17.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux", "-mcpu=baseline"],
       "cwd": "repo"
-    },
-    {
-      "out": "air-darwin",
-      "source": "unfair_arms.zig",
-      "filter": "unfair_arms.,Thread.Mutex.lock,Thread.Mutex.unlock,Thread.Mutex.tryLock",
-      "versions": ["0.15.2"],
-      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
-      "cwd": "repo"
     }
   ]
 }

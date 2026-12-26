@@ -42,7 +42,9 @@ passed a list of what `destroy` leaves of each. The loop with its exact step cou
 (`freeAll_exact`) is walked from the generated credit-mode invariant of the same body
 (`freeAll.loop5.credits.inv`, the second registration of `@[fsym_inv]`, which `fsym` takes in a
 walk that pays its steps with credits). These are `CTriple`s (partial correctness, no panic): the
-contract `CAllocSpec` is one, so a client of an arbitrary allocator gets no more.
+contract `CAllocSpec` is one, so a client of an arbitrary allocator gets no more. Over an allocator
+that meets the total contract (`CAllocSpec` of its entries with a deadline, `docs/alloc-spec.md`)
+`freeAll` returns too (`freeAll_total`), after exactly its step count (`freeAll_steps_total`).
 
 Each Open interface case that claims the allocator proofs has these theorems over its own
 translation, walked from the invariant generated from it (`Proofs/Lists/AllocCases.lean`: the
@@ -183,7 +185,7 @@ allocator's state, the list and the vtable (`r`) and a frame `rF`, every run of 
 one thread (`soloRun`, `CTriple.toSolo`) that returns has run exactly `xs.length + 1` steps; the
 live bytes of its final memory are the frame's and a part that holds the allocator's state, every
 node's fee and the vtable, and nothing of the list. Whether it returns is the allocator's
-business: the contract `CAllocSpec` is partial (engine-ledger row `callocspec-partial-step-count`). -/
+business: the contract `CAllocSpec` is partial (`freeAll_steps_total` for one that returns). -/
 theorem freeAll_steps (hd : Option Ptr) (xs : List (BitVec 32))
     (h : CAllocSpec (CVTable.env (env e) fns) ctx I) (fuel : Nat) {m : Mem} {r rF : Res}
     (hh : Holds m r rF) (hp : (I.own ⋆ (list I φ hd xs ⋆ vtR vtp fns.toList)) r) (hs : m.FSeq)
@@ -194,6 +196,52 @@ theorem freeAll_steps (hd : Option Ptr) (xs : List (BitVec 32))
       (I.own ⋆ ((fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ freedSeg I hd none xs.length)) r' ∧
       m'.FSeq :=
   ((freeAll_exact ctx vtp fns I e φ hd xs h).toSolo fuel).ticks_eq_post hh hp hs hc hr
+
+/-! ## `freeAll` returns, for an allocator that does -/
+
+/-- `destroy_fields` over an allocator whose entries return within `d` stops. -/
+theorem destroy_total {d : Nat} (p : Ptr) (v : BitVec 32) (q : Option Ptr)
+    (h : CAllocSpec ((CVTable.env (env e) fns).deadline d) ctx I) :
+    CTriple (I.own ⋆ (node I φ p v q ⋆ vtR vtp fns.toList))
+      ((mem_Allocator_destroy__anon_a9add1f02861 ⟨ctx, vtp⟩ p).deadline d)
+      (fun _ => I.own ⋆ (I.fee φ ⋆ (vtR vtp fns.toList ⋆ I.freed p))) :=
+  destroy_of_grant node_fits fun bs hbs => by
+    unfold mem_Allocator_destroy__anon_a9add1f02861
+    fsym [CAllocSpec.free h]
+
+theorem freeAll_done_total {d : Nat} (hd : Option Ptr) (xs : List (BitVec 32))
+    (h : CAllocSpec ((CVTable.env (env e) fns).deadline d) ctx I) :
+    CTriple ((I.own ⋆ (list I φ hd xs ⋆ vtR vtp fns.toList)) ⋆ credits (xs.length + 1))
+      ((freeAll ⟨ctx, vtp⟩ hd).deadline (d * (xs.length + 1)))
+      (fun _ => listSegRev (freeAll.loop5.done I φ) hd none xs.reverse ⋆ I.own ⋆
+        vtR vtp fns.toList ⋆ spent (xs.length + 1)) := by
+  unfold freeAll
+  fsym [destroy_total ctx vtp fns I e φ (h := h)]
+
+/-- **`freeAll` returns** (`freeAll_exact` with termination): over every allocator whose entries
+return within `d` stops, it returns within `d` stops per run of its loop's body. -/
+theorem freeAll_total {d : Nat} (hd : Option Ptr) (xs : List (BitVec 32))
+    (h : CAllocSpec ((CVTable.env (env e) fns).deadline d) ctx I) :
+    CTriple ((I.own ⋆ (list I φ hd xs ⋆ vtR vtp fns.toList)) ⋆ credits (xs.length + 1))
+      ((freeAll ⟨ctx, vtp⟩ hd).deadline (d * (xs.length + 1)))
+      (fun _ => (I.own ⋆ ((fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆
+        freedSeg I hd none xs.length)) ⋆ spent (xs.length + 1)) :=
+  freed_of_done (freeAll_done_total ctx vtp fns I e φ hd xs h)
+
+/-- **`freeAll` returns, after exactly `xs.length + 1` steps** (`freeAll_steps` without its premise
+that the run returns): over an allocator whose entries return within `d` stops, read in one thread
+at every depth that the deadline allows. -/
+theorem freeAll_steps_total {d fuel : Nat} (hd : Option Ptr) (xs : List (BitVec 32))
+    (h : CAllocSpec ((CVTable.env (env e) fns).deadline d) ctx I)
+    (hf : d * (xs.length + 1) ≤ fuel) {m : Mem} {r rF : Res}
+    (hh : Holds m r rF) (hp : (I.own ⋆ (list I φ hd xs ⋆ vtR vtp fns.toList)) r) (hs : m.FSeq)
+    (hc : CreditFree r rF) :
+    ∃ v m', (Sched.soloRun fuel (freeAll ⟨ctx, vtp⟩ hd)).run m = pure (v, m') ∧
+      m'.ticks = m.ticks + (xs.length + 1) ∧ ∃ r', FHeap.Disjoint r'.heap rF.heap ∧
+      SMatch m' (r'.heap ∪ rF.heap) (r'.gh.add rF.gh).share ∧
+      (I.own ⋆ ((fees I φ xs.length ⋆ vtR vtp fns.toList) ⋆ freedSeg I hd none xs.length)) r' ∧
+      m'.FSeq :=
+  ((freeAll_total ctx vtp fns I e φ hd xs h).deadline_solo hf).ticks_eq_post hh hp hs hc
 -- END case instances
 
 end Lists.Alloc

@@ -1,10 +1,5 @@
 {
   "air_sha256": {
-    "air-darwin/Thread.Mutex.lock.json": "b77eb8fe8a579c678ab88c100a123ff9f5dc8e2c192b0b1071a316121ea4923b",
-    "air-darwin/Thread.Mutex.tryLock.json": "12367d89f39b0da30e96c5ba91e18b865dc185a7c1afe5a0ed16a26906e4f461",
-    "air-darwin/Thread.Mutex.unlock.json": "c097d0ac2f859246eb75f83fe9ab0490c5397fe7d8b124b119656cec54ba034b",
-    "air-darwin/unfair_arms.addLocked.json": "a122195f72190572de2f903faee1ea5ef3144b6850b1968c3ab56e274c1a05c2",
-    "air-darwin/unfair_arms.tryAdd.json": "54e600a50b8601f8b89121380059c6e44aeee2f49fc2e91f6b087b112638983e",
     "air-s390x/sync_arms.canceled.json": "fcc8791232df0e30cf245b16e3acaf0019feff3e771585c06bce6f7f6dc8d974",
     "air-s390x/sync_arms.waitChange.json": "dc99adc663c1c0c37d46aa7a3f75c34db12c794939d48012c2c289b18f595e7a",
     "air-s390x/sync_arms.waitOpen.json": "e420e02bdd28bee9117d17d6a58828adf29a2e29a021df3084200c8c7ef41146",
@@ -52,14 +47,12 @@
     "air/0.17.1/sync_arms.wakeAll.json": "20cebea235b6e0da60c8bf607a12f7bd059e3fa7ff04cd71e93659e8e617ba33"
   },
   "compilers": {
-    "0.15.2": "cace2d432f7f237c6f2658c370fe188dd77c94d1f8f20980f523323d7229a21b",
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "2dee5352141e06e170b03753465f200be136128d6fde4a72554544beb5bf3ee2",
+  "manifest_sha256": "7845abe9f82cee0aa28d64986c7a622e04aa4efa339a03556c2a3afb6d1f2308",
   "schema": 1,
   "sources_sha256": {
-    "sync_arms.zig": "8de2dcaad6d31298b2beaf04e9b9f359820e8ca94ebca3a6dcec2ddb3623bc15",
-    "unfair_arms.zig": "e00d73c3ac8ff571b737ac9a7c458f1a4887cc0020ece5869838b55d72323d51"
+    "sync_arms.zig": "8de2dcaad6d31298b2beaf04e9b9f359820e8ca94ebca3a6dcec2ddb3623bc15"
   }
 }

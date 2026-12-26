@@ -40,7 +40,7 @@ their panic handler calls back into the program with an argument, which no compi
     the functions certify at every exported Zig version, the fresh certificates check, and none of
     `BIT_MUTANTS` does.
 (m) tests/roadmap/sync-arms: the functions with a call of each `std.Io` row of the thread model (futex waits
-    and the wake, tasks of a group, its await and cancel, a cancelation point) and of `os_unfair_lock` certify
+    and the wake, tasks of a group, its await and cancel, a cancelation point) certify
     and their fresh certificates check, those with a captured struct or a word of another type are rejected with
     their reason, and none of `SYNC_MUTANTS` checks.
 """
@@ -744,10 +744,6 @@ def check_sync(binary, tmp):
             if air.name != '0.16.0':
                 check_module(gen, cert, tmp)
                 print(f'sync arms {air.name}, {policy}: {len(certified)} certified functions check')
-    gen, cert, certified = certify(binary, fixture / 'air-darwin', tmp, 'SyncDarwin', 'unfair_arms.')
-    assert set(certified) >= {'unfair_arms.addLocked', 'unfair_arms.tryAdd'}, certified
-    check_module(gen, cert, tmp)
-    print(f'sync arms, os_unfair_lock: {len(certified)} certified functions check')
     reject_definitions(tmp / 'SyncAvailable0171Gen.lean', tmp / 'SyncAvailable0171Cert.lean', SYNC_MUTANTS, tmp)
 
 

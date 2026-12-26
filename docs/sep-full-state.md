@@ -164,6 +164,16 @@ hide them (`blockLabels`, `ZigLean/Sep/Alloc/GrantFields.lean`): an allocator's 
 labels of its grant's cells, and `EUpd.cells_of_pts` gives a typed value's cells the labels known
 of its block. The size label is not kept: `EUpd.relabel` changes it.
 
+**A thread's `errno` cell is knowledge** (`KFact.errno b t`, the assertion `errnoAt p t`): block
+`b` is the live cell of thread `t`, four aligned bytes that decode to a number
+(`Block.ErrnoCell`). Its bytes cannot be owned, because a libc call changes them whatever its
+caller owns (`BlockKind.mappedLo`, [os-threads.md](os-threads.md)). So the fact says that a value is
+there and never which one. `errnoPtr` gives it (`FTriple.errnoPtr`). With the token `cur t` of the
+running thread, a load gives an arbitrary value (`FTotalTriple.errno_load`) and a store of a
+defined value keeps every assertion (`FTotalTriple.errno_store`), both also as thread rules
+(`ZigLean/Sep/Os/Errno.lean`). No step ends or moves the cell. A store of `undefined` has no rule:
+it would end the fact that the bytes are defined.
+
 ### Alternatives considered
 
 * **State `AllocSpec` in the concurrent logic** (`ZigLean/Conc/Logic.lean`, where `Proto.inv` is a
@@ -198,7 +208,7 @@ about unrelated state, timing, or correspondence with compiled binaries.
 |---|---|---|
 | `Res` | `sep_comm`, `sep_assoc`, `sep_emp`, `sep_lift`, `known_dup`, `up_sep`/`sep_up`, `up_lift`, `up_emp` | the algebra: `up` embeds legacy `Assn` (any tags, no knowledge) and is a ∗-homomorphism |
 | `Triple` | `FTriple.frame`, `conseq`, `bind`, `ret`, `ex`, `lift`, `drop`, `of_pure_run` | structural rules |
-| `Triple` | `Tame.load`, `store`, `loadBytes`, `storeBytes`, `alloc`, `free`, `ptrAddr`, `pure'`, `bind` | the plain primitives keep the layout and every block's address |
+| `Triple` | `Tame.load`, `loadBytes`, `alloc`, `ptrAddr`, `pure'`, `bind` | these primitives keep the layout, every block's address and the other knowledge, from any memory (a store or a `free` does so only outside the `errno` cell) |
 | `Triple` | `FTriple.know_intro`, `FTriple.ptrAddr`, `ptrAddr_none`, `ptrFromAddr_run`, `FTriple.ptrFromAddr` | knowledge from ownership; `@intFromPtr` of live or freed pointers; `@ptrFromInt` changes nothing and never fails (an ambiguous address gives a pointer without provenance: O4 fix, `docs/address-reuse.md`) |
 | `Disjoint` | `Mem.LiveDisjoint`, `LDMono.set`/`push`/`grow`, `Mem.newAddr_addrFree` | live blocks have disjoint address ranges (`Block.clearOf`); every block update of the memory model keeps it |
 | `Triple` | `Holds.apart`, `FTriple.apart` | owned bytes of two different blocks lie in disjoint address ranges (`LiveDisjoint` is part of `FSeq`) |
@@ -675,11 +685,12 @@ arena's child, the `std.mem.Allocator` clients M01–M04) could not both hold it
   life in every later memory.
 * **Knowledge.** `Know` is a set of facts `KFact`: `.addr b A` (as before, `known b A`),
   `.cbyte b o c`, true in `m` when block `b` is a live `const` global whose byte `o` is `c`
-  (`Mem.kn`), `.dead b` (`dead b`, §Why knowledge, and not owning the dead block) and `.kind b K`
-  (`knownKind b K`, ibid.). `KMono` (every primitive's `Tame` step) keeps all four: `KMono.set`
-  takes `blk.kind ≠ .constGlobal`, which each primitive gets from the model's guards above, that
-  the new block is not live if the old one was dead, and that the kinds have one normal form (`rfl`
-  but where a mapping's base changes).
+  (`Mem.kn`), `.dead b` (`dead b`, §Why knowledge, and not owning the dead block), `.kind b K`
+  (`knownKind b K`, ibid.) and `.errno b t` (`errnoAt p t`, ibid.). `KMono` keeps all five:
+  `KMono.set` takes `blk.kind ≠ .constGlobal`, which each primitive gets from the model's guards
+  above, that the new block is not live if the old one was dead, that an `errno` cell stays one
+  (`Block.ErrnoCell`), and that the kinds have one normal form (`rfl` but where a mapping's base
+  changes).
 * **Assertions** (`ZigLean/Sep/Core/Const.lean`): `cbytesAt p A bs` (the live `const` global at
   `p`, block address `A`, holds `bs`) and the typed `cpts p a v` (`ptsR` as knowledge). Both are
   `Persistent` (no bytes, no ghost state): `Persistent.dup` (`P ⊢ P ⋆ P`), `Persistent.drop`
@@ -1904,7 +1915,7 @@ model argument, standards references and necessity/advancing-read controls.
       the `Logic` record over full-state assertions (`FLogic.partial`, `FLogic.total`). The modules
       stay proof-only like the rest of `ZigLean/Sep`, so they are not added to `ZigLean.lean`.
    2. Done (`AllocSpec.lean`, `Tame.lean`): `FAllocSpec` over `FAllocInv` (next section).
-      `FAllocSpec.ofTotal` turns a legacy total `AllocSpec` of a `VTame` vtable into a full one
+      `FAllocSpec.ofTotal` turned a legacy total `AllocSpec` into a full one
       (`AllocInv.toFull`). The `Tame` lemmas cover normalized generated code (`fsym_norm`), and the
       OS mappings (`Os.mmap`, `munmap`, `mremap`) are `Tame`. (`FAllocSpec.ofTotal` is gone with
       block extents; the FixedBufferAllocator's `FBA.fallocSpec` is now a native full-state proof,

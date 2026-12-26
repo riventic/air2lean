@@ -3235,8 +3235,10 @@ theorem raceCheck_sub {m₀ m : Mem} (hm : UpToReads m₀ m) (hwf : m₀.ClockWf
     (h0 : raceCheck m₀ (VClock.bump (m₀.clocks[m₀.current]!) m₀.current) b o n .read = none)
     (hsub : o ≤ o' ∧ o' + n' ≤ o + n) :
     raceCheck m (VClock.bump (m.clocks[m.current]!) m.current) b o' n' .read = none := by
+  have hE : m.isErrno b = m₀.isErrno b := by
+    unfold Mem.isErrno; rw [show m.blocks = m₀.blocks from (congrArg Mem.blocks hm.rest :)]
   unfold raceCheck at h0 ⊢
-  rw [hm.solo]
+  rw [hm.solo, hE]
   split
   · rfl
   · rename_i hsolo
