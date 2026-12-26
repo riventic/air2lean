@@ -8,8 +8,8 @@ exporter's real wasm32 layouts: 4-byte pointers, 8-byte slices, a 12-byte `View`
 layouts (8, 16, 24 bytes). `reject.zig` holds wasm32 operations that remain 64-bit only.
 
 The exports carry the code of the `std.mem.Allocator` wrappers that `zeros` and `release` call, and
-the translation leaves the vtable's entries open (`--allocator-model translated`,
-[interfaces.md](../../../docs/interfaces.md)).
+the translation leaves the vtable's entries open
+([interfaces.md](../../../docs/interfaces.md)).
 
 The translator selects `Zig.PtrWidth` from the profile (`docs/generated-code.md`
 §Pointer width). `PointerWidth/<Wasm32|Wasi|X64>/Gen.lean` are the retained

@@ -4651,7 +4651,6 @@ def kindReason (f : Func) : Nat → TyId → Option String
         else none
     -- A thread's handle and `std.Io` (`Value.handle`): results and arguments of the bound calls.
     | some .thread | some .io => none
-    | some .allocator => some "`std.mem.Allocator` handles (stage 6)"
     | some .ioGroup => some "`std.Io.Group` values (stage 6)"
     | some (.future _) => some "`std.Io.Future` values (stage 6)"
     | some (.floatExpr _) => some "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)"

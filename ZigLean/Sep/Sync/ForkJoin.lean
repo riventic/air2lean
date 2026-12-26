@@ -221,9 +221,8 @@ theorem start_rest {γ : Option Nat} (hγ : J.γ = γ)
     (proto C J).inv (upd G0 0 (r, .run K [] none a)) m := by
   subst hγ
   have ht : 0 < m.threads.size := by rw [hth]; decide
-  have e : ScWords.own (upd G0 0 (r, .run K [] none a)) m = upd (fun _ => rnil) 0 r := by
-    rw [ScWords.own_upd ⟨ht, by simp [Mem.goneB]⟩]
-    congr 1; funext u; unfold ScWords.own; split <;> rfl
+  have e : ScWords.own (upd G0 0 (r, .run K [] none a)) m = upd (fun _ => rnil) 0 r :=
+    Words.own_one ht
   refine inv_mk (M := GMap.empty) (inv_iff.mpr ⟨by rw [e]; exact ho, ?_, ?_, ?_⟩) ?_
     (by rw [hb, hth]; rfl)
   · rw [e]; exact .of_alone (t := 0) ho fun u hu => upd_ne _ _ hu
@@ -269,14 +268,17 @@ theorem wp_free {p : Ptr} {Pa : FAssn} {Qa : Unit → FAssn}
     (proto C J).WP t (ConcM.liftMem (free p) : ConcM Tgt Unit) Q G m n :=
   wp_step ht hi hc hp fun _ => h
 
-/-- **A call of a concurrent function** in `t`'s state, by a triple of its part (`ScWords.call_wp`). -/
+/-- **A call of a concurrent function** in `t`'s state, by a triple of its part (`Words.call_wp`). -/
 theorem call_at {x : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop} (hx : CTriple Pa x Qa)
     (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hc : m.current = t) (hp : Pa r)
     (h : ∀ v G₁ m' r' k, k ≤ n → Qa v r' → m'.current = t →
       (proto C J).inv (upd G₁ t (r', .run K ks none a gv)) m' → Q v G₁ m' k) :
     (proto C J).WP t x Q G m n :=
-  ScWords.call_wp (P := proto C J) rfl (fun _ _ ⟨_, hi, _⟩ => ⟨_, live_of, hi⟩) (fun _ _ hi => stop hi t)
+  Words.call_wp (P := proto C J) rfl
+    (fun _ _ ⟨_, hi, _⟩ hx =>
+      let ⟨_, _, hr⟩ := hi.rest
+      ⟨hi.live (by rw [hx]; exact live_of), _, _, _, _, _, hr⟩) (fun _ _ hi => stop hi t)
     (fun ht _ _ _ hi hc hp => wp_step ht hi hc hp fun _ _ r' _ hi' hq hc' => ⟨r', hq, hc', hi'⟩) hx hi hc hp h
 
 /-- **A call of a concurrent function** by its contract on a part `B` of the thread's (`call_at`),
