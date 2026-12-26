@@ -237,7 +237,7 @@ theorem env_seen {d e : EnvCell} {k : EnvKey} {v : k.Val} (h : MemAuth m c d)
 /-- **One component changes**, with its fragments: the memory with `k` set to `v'` authorizes the same
 counter cell, and an environment cell that differs only in the fragments of `k`, if `v'` authorizes
 those. Every rule of the environment cell is an instance. -/
-theorem setEnv {d' : EnvCell} (k : EnvKey) (v' : k.Val) (h : MemAuth m c d)
+theorem changeEnv {d' : EnvCell} (k : EnvKey) (v' : k.Val) (h : MemAuth m c d)
     (hk : k.Auth v' fun p => d' ⟨k, p⟩) (hne : ∀ k' p, k' ≠ k → d' ⟨k', p⟩ = d ⟨k', p⟩) :
     MemAuth (m.putEnv k v') c d' :=
   ⟨h.stack.keep_shape (by simp) (by simp) (by simp) fun _ blk' hb' =>
@@ -250,11 +250,11 @@ theorem setEnv {d' : EnvCell} (k : EnvKey) (v' : k.Val) (h : MemAuth m c d)
       · rw [Mem.env_putEnv_ne m v' e]
         exact (h.env k').mono fun p => Nat.le_of_eq (hne k' p e)⟩
 
-/-- `setEnv` where one fragment of `k`, beside the rest `e`, is replaced by another. -/
+/-- `changeEnv` where one fragment of `k`, beside the rest `e`, is replaced by another. -/
 theorem replaceEnv {d d' e : EnvCell} {k : EnvKey} {p p' : EnvPart k.Val} (v' : k.Val) (h : MemAuth m c d)
     (hd : ∀ x, d x = EnvCell.one ⟨k, p⟩ x + e x) (hd' : ∀ x, d' x = EnvCell.one ⟨k, p'⟩ x + e x)
     (hk : k.Auth v' fun q => d' ⟨k, q⟩) : MemAuth (m.putEnv k v') c d' :=
-  h.setEnv k v' hk fun k' q hne => by
+  h.changeEnv k v' hk fun k' q hne => by
     have h1 : ∀ p₀ : EnvPart k.Val, EnvCell.one ⟨k, p₀⟩ ⟨k', q⟩ = 0 := fun _ =>
       EnvCell.one_ne fun he => hne (congrArg Sigma.fst he)
     rw [hd, hd', h1, h1]
@@ -263,7 +263,7 @@ theorem replaceEnv {d d' e : EnvCell} {k : EnvKey} {p p' : EnvPart k.Val} (v' : 
 with `k` set to any `v'` authorizes the same cells. -/
 theorem putEnv_free (k : EnvKey) (v' : k.Val) (h : MemAuth m c d) (h0 : ∀ p, d ⟨k, p⟩ = 0) :
     MemAuth (m.putEnv k v') c d :=
-  h.setEnv k v' (.free h0) fun _ _ _ => rfl
+  h.changeEnv k v' (.free h0) fun _ _ _ => rfl
 
 /-- **A component's own step** (a device step, a host request, a clock read): the memory with `k`
 set to `v'` in place of `v` authorizes the cell with the fragment `⟨k, own v'⟩` in place of
@@ -296,7 +296,7 @@ theorem addSeen {d d' e : EnvCell} {k : EnvKey} {v w : k.Val} (h : MemAuth m c d
     (hd : ∀ x, d x = EnvCell.one ⟨k, .seen v⟩ x + e x)
     (hd' : ∀ x, d' x = EnvCell.one ⟨k, .seen w⟩ x + d x) : MemAuth m c d' := by
   obtain ⟨hv, h0⟩ := h.env_seen hd
-  have h1 := h.setEnv k (m.env k) (d' := d') ((h.env k).add_seen (fun u => by
+  have h1 := h.changeEnv k (m.env k) (d' := d') ((h.env k).add_seen (fun u => by
       rw [hd, EnvCell.one_ne (by intro h; cases h), h0]) (.refl _) (hw.trans hv) fun _ => hd' _)
     fun k' q hne => by rw [hd', EnvCell.one_ne fun he => hne (congrArg Sigma.fst he), Nat.zero_add]
   rwa [Mem.putEnv_env] at h1
@@ -305,7 +305,7 @@ theorem addSeen {d d' e : EnvCell} {k : EnvKey} {v w : k.Val} (h : MemAuth m c d
 fragment of `k`. -/
 theorem addEnv {d d' : EnvCell} (k : EnvKey) (h : MemAuth m c d) (h0 : ∀ p, d ⟨k, p⟩ = 0)
     (hd' : ∀ x, d' x = EnvCell.one ⟨k, .own (m.env k)⟩ x + d x) : MemAuth m c d' := by
-  have h1 := h.setEnv k (m.env k) (d' := d') (.own_only fun q => by rw [hd', h0, Nat.add_zero])
+  have h1 := h.changeEnv k (m.env k) (d' := d') (.own_only fun q => by rw [hd', h0, Nat.add_zero])
     fun k' q hne => by rw [hd', EnvCell.one_ne fun he => hne (congrArg Sigma.fst he), Nat.zero_add]
   rwa [Mem.putEnv_env] at h1
 

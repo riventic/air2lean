@@ -53,7 +53,11 @@ attribute [local fsym_atom] Reader
 
 set_option maxHeartbeats 4000000 in
 theorem laps_in_order {D mono : Io_Clock → Prop} {A B : Int} {R : (Io_Clock → Int) → FAssn} {io : V0_17_1.Io}
-    {f : Ptr} (hR : Shares io f D mono A B R) {c : Io_Clock} (hD : D c) (hm : mono c) (lo : Io_Clock → Int)
+    {f : Ptr} (hv : 0 ≤ io.vtable.off) (hAB : B - A ≤ 2 ^ 95)
+    (h : ∀ lo, FnSpec (clockOrdPre D io.userdata R lo)
+      (clockOrdPost mono nanos (fun _ v => A ≤ v ∧ v < B) R lo) (tbl.callOr env f))
+    (hdup : ∀ lo, EUpd (R lo) (R lo ⋆ R lo))
+    (hjoin : ∀ lo lo', EUpd (R lo ⋆ R lo') (R fun c => Max.max (lo c) (lo' c))) {c : Io_Clock} (hD : D c) (hm : mono c) (lo : Io_Clock → Int)
     {F : FAssn} {G : ThreadId → Res × FJ} {m : Mem} {r : Res} {n : Nat} (hcur : m.current = 0)
     (hp : (Reader io f R lo ⋆ plain ⋆ F) r)
     (hi : (ForkJoin.proto (Contract io f R c A)).inv (upd G 0 (r, .run emp [])) m) :
@@ -62,10 +66,10 @@ theorem laps_in_order {D mono : Io_Clock → Prop} {A B : Int} {R : (Io_Clock �
         ∃ r K, (ForkJoin.proto (Contract io f R c A)).inv (upd G 0 (r, .run K [])) m) G m n := by
   unfold laps
   fsym [ForkJoin.wp_step (C := Contract io f R c A), ForkJoin.wp_free (C := Contract io f R c A),
-    ForkJoin.wp_call (C := Contract io f R c A) (now_reader hR hD hm _),
-    ForkJoin.wp_call (C := Contract io f R c A) (untilNow_reader hR hD hm ?_ ?_ _ ?_),
-    ForkJoin.wp_spawn_upd (C := Contract io f R c A) (.lap _ _ _ _) (Reader.dup hR _),
-    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .refl _) (Reader.join hR _ _),
-    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .swap _ _ _) (Reader.join hR _ _)]
+    ForkJoin.wp_call (C := Contract io f R c A) (now_reader hv hAB h hD hm _),
+    ForkJoin.wp_call (C := Contract io f R c A) (untilNow_reader hv hAB h hD hm ?_ ?_ _ ?_),
+    ForkJoin.wp_spawn_upd (C := Contract io f R c A) (.lap _ _ _ _) (Reader.dup hdup _),
+    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .refl _) (Reader.join hjoin _ _),
+    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .swap _ _ _) (Reader.join hjoin _ _)]
 
 end IoClock.V0_17_1.Threads

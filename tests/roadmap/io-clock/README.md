@@ -19,7 +19,7 @@ libc's `clock_gettime` on macOS, whose meaning is premise OSK-01. std reads othe
 - `Threads.lean`: threads that read the clock with no lock. The slot meets the same contract over a state
   that any number of threads hold at once (`nowShared_slot`, the shared clock fragment `clockAtLeast`).
   `laps` starts two threads that time themselves with std's `untilNow` and joins them. For every `Io` whose
-  state can be copied for another thread and put together again (`Shares`), neither duration is negative or
+  state can be copied for another thread and put together again, neither duration is negative or
   longer than `main`'s (`laps_wp`). `lapsThreaded_every`: over the vtable of `Io.Threaded.io` on every
   schedule, with no data race and no other error. `globalsT_ok`: a program whose globals meet its
   hypotheses.

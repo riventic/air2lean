@@ -86,41 +86,38 @@ variable [HasEnv] {D mono : Io_Clock → Prop} {A B : Int} {R : (Io_Clock → In
 def Reader (io : V0_16_0.Io) (f : Ptr) (R : (Io_Clock → Int) → FAssn) (lo : Io_Clock → Int) : FAssn :=
   vtR (io.vtable.add 704) [f] ⋆ R lo
 
-/-- What `laps` asks of the `Io`: its slot `now` holds a function `f` that meets the clock contract with
-order, over a state `R` that can be copied for another thread and put together again. -/
-structure Shares (io : V0_16_0.Io) (f : Ptr) (D mono : Io_Clock → Prop) (A B : Int)
-    (R : (Io_Clock → Int) → FAssn) : Prop where
-  vt : 0 ≤ io.vtable.off
-  range : B - A ≤ 2 ^ 95
-  now : ∀ lo, FnSpec (clockOrdPre D io.userdata R lo)
-    (clockOrdPost mono nanos (fun _ v => A ≤ v ∧ v < B) R lo) (tbl.callOr env f)
-  dup : ∀ lo, EUpd (R lo) (R lo ⋆ R lo)
-  join : ∀ lo lo', EUpd (R lo ⋆ R lo') (R fun c => Max.max (lo c) (lo' c))
+/-! What the client asks of the `Io`: its slot `now` holds a function `f` that meets the clock contract with
+order (`h`), with timestamps that `i96` can subtract, over a state `R` that can be copied for another thread
+(`hdup`) and put together again (`hjoin`). -/
 
-variable {io : V0_16_0.Io} {f : Ptr} (hR : Shares io f D mono A B R) {c : Io_Clock} (hD : D c) (hm : mono c)
+variable {io : V0_16_0.Io} {f : Ptr} (hv : 0 ≤ io.vtable.off) (hAB : B - A ≤ 2 ^ 95)
+  (h : ∀ lo, FnSpec (clockOrdPre D io.userdata R lo)
+    (clockOrdPost mono nanos (fun _ v => A ≤ v ∧ v < B) R lo) (tbl.callOr env f))
+  (hdup : ∀ lo, EUpd (R lo) (R lo ⋆ R lo))
+  (hjoin : ∀ lo lo', EUpd (R lo ⋆ R lo') (R fun c => Max.max (lo c) (lo' c)))
+  {c : Io_Clock} (hD : D c) (hm : mono c)
 
-include hR in
+include hdup in
 theorem Reader.dup (lo : Io_Clock → Int) :
     EUpd (Reader io f R lo) (Reader io f R lo ⋆ Reader io f R lo) :=
-  .trans (.frame (.of_imp fun _ => vtR_dup)) <| .trans (.frameL (hR.dup lo))
+  .trans (.frame (.of_imp fun _ => vtR_dup)) <| .trans (.frameL (hdup lo))
     (.of_imp fun _ h => by unfold Reader; exact ac_cast h (by ac_rfl))
 
-include hR in
+include hjoin in
 theorem Reader.join (lo lo' : Io_Clock → Int) :
     EUpd (Reader io f R lo ⋆ Reader io f R lo') (Reader io f R fun c => Max.max (lo c) (lo' c)) :=
   .trans (.of_imp fun _ h => by unfold Reader at h; exact ac_cast h (by ac_rfl)) <|
-    .trans (Q := vtR (io.vtable.add 704) [f] ⋆ (R lo ⋆ R lo')) vtR_drop (.frameL (hR.join lo lo'))
+    .trans (Q := vtR (io.vtable.add 704) [f] ⋆ (R lo ⋆ R lo')) vtR_drop (.frameL (hjoin lo lo'))
 
-include hR hD hm
+include hv hAB h hD hm
 
 set_option maxHeartbeats 1000000 in
 /-- std's `Io.Clock.Timestamp.now` in a thread. -/
 theorem now_reader (lo : Io_Clock → Int) :
     CTriple (Reader io f R lo) (Io_Clock_Timestamp_now io c) (fun s => FAssn.ex fun lo' : Io_Clock → Int =>
       ⟪s.clock = c ∧ A ≤ nanos s.raw ∧ lo c ≤ nanos s.raw ∧ nanos s.raw ≤ lo' c⟫ ⋆ Reader io f R lo') := by
-  have hv := hR.vt
   unfold Reader
-  fsym [FnSpec.clockOrd hR.now c hD hm]
+  fsym [FnSpec.clockOrd h c hD hm]
 
 set_option maxHeartbeats 1000000 in
 /-- std's `Io.Clock.Timestamp.untilNow` in a thread, from a reading that the thread knows of. -/
@@ -130,12 +127,10 @@ theorem untilNow_reader {s : Io_Clock_Timestamp} (hc : s.clock = c) (hA : A ≤ 
       (fun d => FAssn.ex fun lo' : Io_Clock → Int =>
         ⟪lo c ≤ nanos s.raw + d.raw.nanoseconds.toInt ∧ nanos s.raw + d.raw.nanoseconds.toInt ≤ lo' c⟫ ⋆
           Reader io f R lo') := by
-  have hv := hR.vt
-  have hr := hR.range
   unfold Reader
-  fsym [FnSpec.clockOrd hR.now c hD hm]
+  fsym [FnSpec.clockOrd h c hD hm]
 
-omit hR hD hm
+omit hv hAB h hD hm
 
 /-- **What a thread of `laps` is given and gives back**: a share of the clocks and its own result, and then
 the time since `start`, which is before every later reading of a thread that knows of its end. -/
@@ -151,7 +146,7 @@ inductive Contract (io : V0_16_0.Io) (f : Ptr) (R : (Io_Clock → Int) → FAssn
 
 attribute [local fsym_atom] Reader
 
-include hR hD hm
+include hv hAB h hD hm
 
 set_option maxHeartbeats 1000000 in
 /-- The body of a thread of `laps`. -/
@@ -163,7 +158,7 @@ theorem lap_ct (s : Io_Clock_Timestamp) (out : Ptr) (X : Nat) (lo : Io_Clock →
         ⟪0 ≤ d.nanoseconds.toInt ∧ nanos s.raw + d.nanoseconds.toInt ≤ lo' c⟫ ⋆ Reader io f R lo' ⋆
           up (pts out 16 d)) := by
   refine CTriple.lift fun ⟨hc, hA, hs⟩ => ?_
-  fsym [untilNow_reader hR hD hm hc hA lo hs]
+  fsym [untilNow_reader hv hAB h hD hm hc hA lo hs]
 
 /-- The threads keep their contract. -/
 theorem contract_wp (tgt : Tgt) (P K : FAssn) (hC : Contract io f R c A tgt P K) (t : ThreadId)
@@ -172,13 +167,14 @@ theorem contract_wp (tgt : Tgt) (P K : FAssn) (hC : Contract io f R c A tgt P K)
     (ForkJoin.proto (Contract io f R c A)).WP t (dispatch tgt) (fun _ G' m' _ =>
       ∃ r', K r' ∧ (ForkJoin.proto (Contract io f R c A)).inv (upd G' t (r', .run K [])) m') G m n := by
   cases hC with
-  | lap s out X lo => exact ForkJoin.kid_of_call (lap_ct hR hD hm s out X lo) hcur hb hi
+  | lap s out X lo => exact ForkJoin.kid_of_call (lap_ct hv hAB h hD hm s out X lo) hcur hb hi
 
 /-- What `laps` promises: no duration is negative, and neither thread's is longer than `main`'s. -/
 def Ordered (l : Laps) : Prop :=
   0 ≤ l.a.nanoseconds.toInt ∧ l.a.nanoseconds.toInt ≤ l.total.nanoseconds.toInt ∧
     0 ≤ l.b.nanoseconds.toInt ∧ l.b.nanoseconds.toInt ≤ l.total.nanoseconds.toInt
 
+include hdup hjoin in
 set_option maxHeartbeats 4000000 in
 /-- **`laps`** in `main`, from any bound `lo` that `main` knows, beside anything else `F` that `main` has. -/
 theorem laps_wp (lo : Io_Clock → Int) {F : FAssn} {G : ThreadId → Res × FJ} {m : Mem} {r : Res} {n : Nat}
@@ -188,11 +184,11 @@ theorem laps_wp (lo : Io_Clock → Int) {F : FAssn} {G : ThreadId → Res × FJ}
       ∃ r K, (ForkJoin.proto (Contract io f R c A)).inv (upd G 0 (r, .run K [])) m) G m n := by
   unfold laps Ordered
   fsym [ForkJoin.wp_step (C := Contract io f R c A), ForkJoin.wp_free (C := Contract io f R c A),
-    ForkJoin.wp_call (C := Contract io f R c A) (now_reader hR hD hm _),
-    ForkJoin.wp_call (C := Contract io f R c A) (untilNow_reader hR hD hm ?_ ?_ _ ?_),
-    ForkJoin.wp_spawn_upd (C := Contract io f R c A) (.lap _ _ _ _) (Reader.dup hR _),
-    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .refl _) (Reader.join hR _ _),
-    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .swap _ _ _) (Reader.join hR _ _)]
+    ForkJoin.wp_call (C := Contract io f R c A) (now_reader hv hAB h hD hm _),
+    ForkJoin.wp_call (C := Contract io f R c A) (untilNow_reader hv hAB h hD hm ?_ ?_ _ ?_),
+    ForkJoin.wp_spawn_upd (C := Contract io f R c A) (.lap _ _ _ _) (Reader.dup hdup _),
+    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .refl _) (Reader.join hjoin _ _),
+    ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .swap _ _ _) (Reader.join hjoin _ _)]
 
 end Client
 
@@ -202,14 +198,11 @@ section Threaded
 variable [HasEnv] (hmono : HasEnv.env.ClockMono) (hlt : ∀ k i, HasEnv.env.clock k i < timespecLimit)
 include hmono hlt
 
-/-- **std's `Io.Threaded` is an `Io` whose clock any number of threads may read at once.** -/
-theorem threaded_shares (t : Ptr) : Shares ⟨some t, threadedVt⟩ threadedNow (fun c => (osClock c).isSome)
-    (KindMono osClock) 0 timespecLimit (ClocksShared t) where
-  vt := Int.le_refl 0
-  range := by decide
-  now lo := Table.contract_of_sel (C := FnSpec _ _) (by rfl) env (nowShared_slot hmono hlt t lo)
-  dup := .dup
-  join := .join
+/-- The dispatch at `Io.Threaded.now`'s address meets the contract in every thread. -/
+theorem threadedShared_dispatch (t : Ptr) (lo : Io_Clock → Int) :
+    FnSpec (clockOrdPre (fun c => (osClock c).isSome) (some t) (ClocksShared t) lo)
+      (clockOrdPost (KindMono osClock) nanos Range (ClocksShared t) lo) (tbl.callOr env threadedNow) :=
+  Table.contract_of_sel (C := FnSpec _ _) (by rfl) env (nowShared_slot hmono hlt t lo)
 
 /-- **`laps` over std's `Io.Threaded` on every schedule** (every oracle `o`, every `fuel`, every placement),
 on a monotone clock of OSK-01, in a program whose globals `gs` hold the vtable's slot and the `Io.Threaded`
@@ -224,9 +217,11 @@ theorem lapsThreaded_every {t : Ptr} {c : Io_Clock} {k : Clock} (hk : osClock c 
       some (.ok (v, m)) → ∃ l, v = .ok l ∧ Ordered l) ∧
     ∀ e, e ≠ .stackOverflow →
       (Sched.run env dispatch fuel o (lapsThreaded t c) (Mem.ofGlobals σ gs)).run ≠ some (.error e) := by
-  have hS := threaded_shares hmono hlt t
+  have hv : 0 ≤ (⟨some t, threadedVt⟩ : V0_16_0.Io).vtable.off := Int.le_refl 0
+  have hAB : (timespecLimit : Int) - 0 ≤ 2 ^ 95 := by decide
+  have hS := threadedShared_dispatch hmono hlt t
   have hD : (osClock c).isSome := by simp [hk]
-  refine ForkJoin.results henv (contract_wp hS hD ⟨k, hk, hm⟩)
+  refine ForkJoin.results henv (contract_wp hv hAB hS hD ⟨k, hk, hm⟩)
     (by rw [Mem.ofGlobals_threads]; rfl) fun n => ?_
   -- `main` holds what the globals are and the clocks, which it shares
   obtain ⟨r, hr, hg, ho, hth, -⟩ := FOwned.start_globals_main hfit hE rfl
@@ -243,7 +238,7 @@ theorem lapsThreaded_every {t : Ptr} {c : Io_Clock} {k : Clock} (hk : osClock c 
         Backdrop.copy (Persistent.vtR.sep (threadedAt_persistent t))) h)) (by unfold Reader; ac_rfl)
   unfold lapsThreaded
   fsym [ForkJoin.wp_step (C := Contract ⟨some t, threadedVt⟩ threadedNow (ClocksShared t) c 0),
-    laps_wp hS hD ⟨k, hk, hm⟩]
+    laps_wp hv hAB hS .dup .join hD ⟨k, hk, hm⟩]
 
 end Threaded
 
