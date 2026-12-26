@@ -1420,8 +1420,8 @@ CANON = {
                                          '.push { i with args := i.args, errTrace := none }',
                                          'errTraces.call errTraces.set'),
     # errTraces: a function that sets its own trace goes on with the one it received.
-    'err-traces-set-ignored': one('      | some (.inst p), some t => pure (some (Val.inst p, t))',
-                                  '      | some (.inst p), some t => pure (some (Val.inst hidden, t))', 'errTraces.set'),
+    'err-traces-set-ignored': one('        pure (some (Val.inst p, t))', '        pure (some (Val.inst hidden, t))',
+                                  'errTraces.set'),
     # errTraces: a trace that is set after a use of it: the use would read the local before its store.
     'err-traces-set-after-use': one('      if (all.takeWhile (·.id != s.id)).any reads || (all.filter isSet).size != 1 then',
                                     '      if (all.filter isSet).size != 1 then', 'errTraces.set.late'),

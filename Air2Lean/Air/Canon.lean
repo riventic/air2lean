@@ -1025,6 +1025,7 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
   let (params, arg) := match f.errTrace with
     | some (some t) => (f.params.push t, #[mk hidden "arg" t (param := some f.params.size)])
     | _ => (f.params, #[])
+  let isPtr (t : TyId) : Bool := f.types[t]? matches some (.ptr "one" ..)
   -- The trace's value and its type.
   let trace ← match all.find? isSet with
     | some s =>
@@ -1034,7 +1035,9 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
         throw s!"{f.name}: inst {s.id}: the error return trace is set twice or after a use of it"
       let v? : Option Val := s.args[0]?
       match v?, v?.bind (operandTypes f) with
-      | some (.inst p), some t => pure (some (Val.inst p, t))
+      | some (.inst p), some t =>
+        unless isPtr t do throw s!"{f.name}: inst {s.id}: `set_err_return_trace` of a non-pointer"
+        pure (some (Val.inst p, t))
       | _, _ => throw s!"{f.name}: inst {s.id}: `set_err_return_trace` needs an instruction's value"
     | none => pure <| match f.errTrace with
       | some (some t) => some (.inst hidden, t)
@@ -1046,7 +1049,7 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
       -- The operations stay for `normalizeOp` to reject with its reason.
       return f
   let payload? := match f.types[ty]? with | some (.optional c) => some c | _ => none
-  unless f.types[payload?.getD ty]? matches some (.ptr "one" ..) do
+  unless isPtr (payload?.getD ty) do
     throw s!"{f.name}: the error return trace of type {ty} is not a pointer to one `StackTrace`"
   -- The local's pointer types, to a pointer (so of its size and alignment), and `void`.
   let ptrLayout : Layout := match f.layouts[ty]? with
@@ -1080,14 +1083,13 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
           | throw s!"{f.name}: inst {i.id}: `save_err_return_trace_index` needs `index` and `ptr_ty`"
         let v ← fresh
         let field ← fresh
-        let last := mk i.id "load" fieldTy #[.inst field]
-        match payload? with
-        | some c =>
-          let p ← fresh
-          return #[mk v "load" ty #[.inst view], mk p "optional_payload" c #[.inst v],
-            mk field "struct_field_ptr" ptrTy #[.inst p] (some idx), last]
-        | none =>
-          return #[mk v "load" ty #[.inst view], mk field "struct_field_ptr" ptrTy #[.inst v] (some idx), last]
+        let p ← fresh
+        let (unwrap, base) := match payload? with
+          | some c => (#[mk p "optional_payload" c #[.inst v]], p)
+          | none => (#[], v)
+        return #[mk v "load" ty #[.inst view]] ++ unwrap ++
+          #[mk field "struct_field_ptr" ptrTy #[.inst base] (some idx),
+            mk i.id "load" fieldTy #[.inst field]]
       | _, want? =>
         if let some (.func name ..) := i.callee then
           if (allocFn? name).isSome || (threadFn? name f.ioModel).isSome ||

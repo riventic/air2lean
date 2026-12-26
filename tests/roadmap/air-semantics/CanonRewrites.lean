@@ -126,8 +126,8 @@ def traced : RawFunc :=
   { fn .v0_16_0 #[] #[tracedCall, ret 1 (.inst 0)] with errTrace := some (some tTrace) }
 
 /-- `traced` with a trace of its own, the pointer `%2`, set before the call, or after it (`late`). -/
-def tracedOwn (late : Bool) : RawFunc :=
-  let set := #[inst 2 "alloc" tPU8, inst 3 "set_err_return_trace" tVoid #[.inst 2]]
+def tracedOwn (late : Bool) (t : TyId := tPU8) : RawFunc :=
+  let set := #[inst 2 "alloc" t, inst 3 "set_err_return_trace" tVoid #[.inst 2]]
   { traced with body := (if late then #[tracedCall] ++ set else set ++ #[tracedCall]).push (ret 1 (.inst 0)) }
 
 /-- What `errTraces` makes of `f`: the parameters, and each instruction's ID, tag, parameter and operands. -/
@@ -285,6 +285,7 @@ def checks : List (String × Bool) := [
       (7, "bitcast", none, #[.inst 5]), (9, "load", none, #[.inst 7]), (8, "wrap_optional", none, #[.inst 9]),
       (0, "call", none, #[.inst 8]), (1, "ret", none, #[.inst 0])])),
   ("errTraces.set.late", (resolved (tracedOwn true)).isNone),
+  ("errTraces.set.optional", (resolved (tracedOwn false tTrace)).isNone),
   unchanged "dropDeadAllocPlaceholders.read" dropDeadAllocPlaceholders readPlaceholder,
   unchanged "dropDeadRuntimeLanePtrs.read" dropDeadRuntimeLanePtrs readLanePtr,
   unchanged "forwardReadOnlyCopies.read.before.store" forwardReadOnlyCopies readBeforeStore,

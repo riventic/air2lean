@@ -16,9 +16,9 @@ applies, so either spelling decodes alike; no alias target is an alias key, so a
 application changes nothing: `CanonTags.lean` checks it) after `Raw.checkTags` has
 rejected a tag that the file's version does not have. Likewise `normalizeCanonical` ranks the
 `arg` indices (`Raw.argRanks`) and resolves the error return trace (`Raw.errTraces`; all three
-through `Raw.decodeRaw`, and a canonical function decodes as itself, `Raw.decodesAsItself`). The table below reads the result, plus
-`div_ceil` and `array_to_vector`,
-which only 0.17.1 has (`union_from_enum` and `spirv_runtime_array_len` stay rejected). To add a
+through `Raw.decodeRaw`, and a canonical function decodes as itself, `Raw.decodesAsItself`). The
+table below reads the result, plus `div_ceil` and `array_to_vector`, which only 0.17.1 has
+(`union_from_enum` and `spirv_runtime_array_len` stay rejected). To add a
 Zig version: add it to `ZigVersion` (`Air2Lean/Air/Dialect.lean`); if a subset tag differs, add a
 version case to `normalizeOp` (`PLAN.md` §Zig version support).
 -/
