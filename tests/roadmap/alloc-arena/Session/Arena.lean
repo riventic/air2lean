@@ -109,7 +109,7 @@ theorem arenaAt_store :
 @[fsym_atom] def arenaReady (A c : Nat) : FAssn := FAssn.ex fun γ => FAssn.ex fun γ' =>
   (Code.specInv (fixedChild A c γ) γ' 0 ⟨some 22, 0⟩).own ⋆ epTok γ' 0 Frac.one
 
-/-- The arena after the session's `deinit`: its child has every block back. -/
+/-- The arena after the session's `deinit`: its ledger has no grant, next to its child's own state (`arenaClosed`). -/
 @[fsym_atom] def arenaDone (A c e : Nat) : FAssn := FAssn.ex fun γ => FAssn.ex fun γ' => arenaClosed (fixedChild A c γ) γ' ⟨some 22, 0⟩ e
 
 /-- The log after the session: its ledger has no grant, and its buffer is whole again, as at the start. -/
@@ -271,16 +271,14 @@ def Served (v : BitVec 8) (x : BitVec 64) : Prop :=
 
 set_option maxHeartbeats 1000000 in
 /-- **The session, for every byte `v` and every capacity `cap` of the buffer.** The result has the checksums or `0xffff`
-of the two requests and the log's byte (`Served`). No block is left: after `deinit` the arena's ledger has no grant
-(`arenaDone`), and neither has the log's, whose buffer is whole again (`logDone`); nobody holds a
-grant of a ledger with no grant (`Zig.noGrants_gfrag_false`). `R` is the rest of the memory: the part of
-`session_buffer` behind `cap`. Not stated: that the arena's child has its whole fee back (`ChildAlloc.cown` hides the
-fractions). -/
+of the two requests and the log's byte (`Served`). No block is left: both allocators end with the whole token of their
+epoch, so no grant is out (`arenaDone`, `logDone`; `Zig.noGrants_gfrag_false`: nobody holds a grant of such a ledger), and
+the log's buffer is whole again. `R` is what else the run leaves, not specified. Not stated: that the arena's child has
+its whole fee back (`ChildAlloc.cown` hides the fraction that each node took). -/
 theorem arena_session_spec (v : BitVec 8) (cap : BitVec 64) (A B C : Nat) (q q' : Frac) (x : heap_FixedBufferAllocator)
     (bl bb : Array Byte) (hl : bl.size = 16) (hb : bb.size = 1024) (hA : A + 16 < 2 ^ 64) (hB : B + 1024 < 2 ^ 64) (hC : C % 8 = 0) :
     CTriple (statics A B C q q' x bl bb ⋆ plain) (session_arena_session v cap)
       (fun x => FAssn.ex fun R : FAssn => ⟪Served v x⟫ ⋆ (arenaDone B (min 1024 cap.toNat) 2 ⋆ (logDone A ⋆ R))) := by
-  have hc := capped cap
   unfold session_arena_session statics
   fsym [capped, fun ctx => log_init (ctx := ctx) (q := q) hl hA,
     fun (n : BitVec 64) (hn : n.toNat ≤ 1024) => nodes_init (q := q') hb hn hB hC, fixed_allocator, arena_init_val, arenaAt_store, arenaAt_init,
