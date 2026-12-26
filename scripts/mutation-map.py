@@ -140,15 +140,15 @@ def entry_digests(text, names):
     The digest covers the entry, the table it is in, and the harness: the rest of the module, from
     which the entries of the other designated mutants are left out. An entry stays in the harness
     if anything outside it names it, since another mutant may then be built from it, or if it binds
-    a name (`:=`). A name with no entry or with several has no digest here; its caller binds it to
-    the whole file. The modules that the file imports are not covered.
+    a name (`:=`). A name with no entry or with several, or whose entry reads a mutant table, has no
+    digest here; its caller binds it to the whole file. The modules that the file imports are not covered.
     """
     try:
         module = ast.parse(text)
     except (SyntaxError, ValueError):
         return {}
     drop_docstrings(module)
-    entries, count = {}, Counter()
+    entries, count, tables = {}, Counter(), set()
     for index, node in enumerate(module.body):
         table = node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
         if not isinstance(table, ast.Dict):
@@ -157,7 +157,11 @@ def entry_digests(text, names):
         count.update(k for k in keys if isinstance(k, str))
         if all(isinstance(k, str) for k in keys):
             entries.update((k, (index, table, value)) for k, value in zip(keys, table.values) if k in names)
-    entries = {name: entry for name, entry in entries.items() if count[name] == 1}
+        if names & set(keys):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            tables.update(n.id for target in targets for n in ast.walk(target) if isinstance(n, ast.Name))
+    entries = {name: entry for name, entry in entries.items() if count[name] == 1
+               and not any(isinstance(n, ast.Name) and n.id in tables for n in ast.walk(entry[2]))}
     everywhere = words(module)
     digests = {name: [name, index, syntax(value)] for name, (index, _, value) in entries.items()}
     private = {name for name, (_, _, value) in entries.items()

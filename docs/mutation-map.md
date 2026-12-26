@@ -166,8 +166,8 @@ A record has exactly one of two fields, and `check` rejects the one that does no
   outside it names (another entry, a list of names), of one that binds a name with `:=`, and of one that is
   not designated stays in the harness: other mutants may depend on it.
 - `block_sha256`: everything else. For a `mutate.sh` mutation the hash covers its text in `mutate.sh`. For
-  any other fixture mutant (made by a loop, named by two tables, in a table with `**` or a computed key, in
-  a shell script or a Lean file) it covers the whole file at `path`, so any edit there needs a new run.
+  any other fixture mutant (made by a loop, named by two tables, in a table with `**` or a computed key, with
+  an entry that reads a mutant table, in a shell script or a Lean file) it covers the whole file at `path`, so any edit there needs a new run.
 
 Neither hash covers what the file uses from elsewhere: local modules it imports (`scripts/lean_mutant.py`),
 the check script that runs it, the mutated source and the fixture's proofs. The CI run of the check covers

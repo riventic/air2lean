@@ -375,6 +375,7 @@ class Binding(Scratch):
         self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{'late': 3, **ONE, 'swap': 4}")), {'late', 'swap'})
         self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{'t': {'late': 3}}")), {'late'})  # nested
         self.assertEqual(self.unbound(TABLE.replace("TWO = {'late': 3}", "if LIMIT:\n    TWO = {'late': 3}")), {'late'})
+        self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{'late': [ONE[n] for n in ONE]}")), {'late'})
         self.assertEqual(self.unbound(TABLE + 'def ('), NAMES)  # no Python this version can parse
         self.assertEqual(mm.file_bindings('tests/x/check.sh', TABLE.encode(), {'swap'}), {'swap': {mm.BLOCK: mm.sha256(TABLE)}})
 
