@@ -234,7 +234,7 @@ theorem storeAs_ofArr {motive : Type} (v : Vector α n)
   unfold Value.ofArr
   cases v.toList.map enc <;> rfl
 
-attribute [air_sem] item_ofArr noCell_ofArr noPtr_ofArr arrOf_eq storeAs_ofArr arrayTy itemsOperand itemsTy? countedTy
+attribute [air_sem] toArr_ofArr item_ofArr noCell_ofArr noPtr_ofArr arrOf_eq storeAs_ofArr arrayTy itemsOperand itemsTy? countedTy
   List.map_cons List.map_nil Option.or_some Option.or_none Option.none_or
 
 /-! ## Slicing

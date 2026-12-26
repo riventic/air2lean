@@ -411,7 +411,12 @@ Excluded, each with its reason:
   payload writes the tag, and the interpreter's writes undefined bytes, so `Stored` does not hold of all values;
 * a slicing with a sentinel (`s[a..b :0]`) in a function that calls the generic handler
   `sentinelMismatch__anon_<n>`;
-* an array in a struct parameter nested deeper than `Sem.argsOk` checks.
+* an array in a struct parameter nested deeper than `Sem.argsOk` checks;
+* items whose generated dictionary is not the registered instance: at Zig 0.17 an integer with padding bits
+  (`[5]u7`), whose padding is extended;
+* a `@memset` to a constant that is no number or `bool` (`@memset(s, .red)`);
+* an `unreachable` that no safety check guards (runtime safety off): reaching it is a panic in `Sem` and
+  illegal behaviour in the generated code.
 
 ### Floats
 

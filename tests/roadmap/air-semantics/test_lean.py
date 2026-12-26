@@ -597,7 +597,7 @@ def check_struct_values(binary, tmp):
 UNION_EXCLUDED = {
     'flagSet': 'a comparison', 'orHigh': 'a parameter', 'lowBits': 'a parameter', 'orSide': 'in an optional',
     'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'outside the fragment',
-    'load': 'a load', 'lefts': 'items are not',
+    'load': 'a load', 'lefts': 'whose items',
 }
 # The certified ones in parts (as `VIEW_PARTS`), each with its callees.
 UNION_PARTS = [
@@ -616,17 +616,22 @@ UNION_GEN_MUTATIONS = {
 }
 
 
-def check_values(binary, tmp, module, parts, excluded):
+def check_values(binary, tmp, module, parts, always_excluded, newest_excluded={}):
     """tests/roadmap/<module>: at every exported Zig version the functions of `parts` certify and those of
-    `excluded` are refused with their reason. The certificate of each part checks at the last version: its
-    generated modules and certificates, and their directory."""
+    `always_excluded` are refused with their reason; those of `newest_excluded` are refused at the last version and
+    certify before. The certificate of each part checks at the last version: its generated modules and
+    certificates, and their directory."""
     fixture, prefix = module.replace('_', '-'), f'{module}.'
-    for air in sorted((ROOT / 'tests/roadmap' / fixture / 'air').iterdir()):
+    exports = sorted((ROOT / 'tests/roadmap' / fixture / 'air').iterdir())
+    for air in exports:
+        newest = air == exports[-1]
+        excluded = always_excluded | (newest_excluded if newest else {})
+        expected = sorted(sum(parts, []) + ([] if newest else list(newest_excluded)))
         here = tmp / f'{fixture}-{air.name}'
         here.mkdir()
         _, cert, certified = certify(binary, air, here, 'AllValues', prefix)
         text = cert.read_text()
-        assert certified == [prefix + n for n in sorted(sum(parts, []))], (air, certified)
+        assert certified == [prefix + n for n in expected], (air, certified)
         for name, reason in excluded.items():
             assert re.search(rf'^\* `{re.escape(prefix + name)}`: .*{reason}', text, re.M), (air, name, reason)
         assert len(certified) + len(excluded) == len(list(air.glob('*.json'))), air
@@ -676,14 +681,16 @@ def check_union_values(binary, tmp):
 # The functions of tests/roadmap/array-values without a certificate, and why: a word of the reason.
 ARRAY_EXCLUDED = {
     'cellAt': 'nested deeper', 'diagonal': 'local', 'sides': 'slice', 'trusting': 'does not check',
-    'tailZ': 'sentinelMismatch', 'upTo': 'sentinelMismatch',
+    'tailZ': 'sentinelMismatch', 'upTo': 'sentinelMismatch', 'redAll': 'a constant that is no number',
+    'trustingCopy': 'without a safety check',
 }
+# Zig 0.17 extends the padding of an integer in memory: the item's dictionary is not the registered one.
+ARRAY_EXCLUDED_NEWEST = {'item': 'a type outside the fragment'}
 # The certified ones in parts, each with its callees: array values, bulk operations, slicings and loops.
 ARRAY_PARTS = [
-    ['codeZ', 'colorAt', 'get', 'handles', 'item', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
+    ['codeZ', 'colorAt', 'get', 'handles', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
-    ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll', 'redAll',
-     'trustingCopy'],
+    ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll'],
     ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'total', 'window'],
 ]
 # Mutants of the generated module of those functions: name -> (function, text, mutated text).
@@ -692,7 +699,7 @@ ARRAY_MUTANTS = {
     'array-other-sentinel': ('oneOfZ', '#v[p0, p1, (9 : BitVec 8)]', '#v[p0, p1, (8 : BitVec 8)]'),
     'array-constant-items-swapped': ('paint', '#v[Color.blue, Color.red,', '#v[Color.red, Color.blue,'),
     'memset-count-too-small': ('clearArray', '1 p0 (6 : BitVec 64)', '1 p0 (5 : BitVec 64)'),
-    'memset-other-value': ('redAll', '(some Color.red)', '(some Color.blue)'),
+    'memset-other-value': ('clearAll', '(some (0 : BitVec 64))', '(some (1 : BitVec 64))'),
     'memset-undefined-as-zero': ('forget', 'p0.ptr p0.len none', 'p0.ptr p0.len (some 0)'),
     'memcpy-direction-swapped': ('copyAll', 'Zig.memcpy 8 4 4 p0.ptr i10', 'Zig.memcpy 8 4 4 i10 p0.ptr'),
     'slice-other-length': ('head', '⟨i3, i4⟩', '⟨i3, p0.len⟩'),
@@ -701,7 +708,7 @@ ARRAY_MUTANTS = {
 
 
 def check_array_values(binary, tmp):
-    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED)
+    _, here = check_values(binary, tmp, 'array_values', ARRAY_PARTS, ARRAY_EXCLUDED, ARRAY_EXCLUDED_NEWEST)
     names = sorted({fn for fn, _, _ in ARRAY_MUTANTS.values()} | {'codeZ', 'third'})
     air = ROOT / 'tests/roadmap/array-values/air/0.17.1'
     gen, cert = certify_some(binary, air, 'array_values.', names, here, 'Mutated')

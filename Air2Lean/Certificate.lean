@@ -547,6 +547,12 @@ def isIntTy (f : Func) (t : TyId) : Bool :=
 def memValTy (f : Func) (t : TyId) : Bool :=
   isIntTy f t || f.plainPtr t || f.types[t]? matches some .bool
 
+/-- Is the dictionary that the generated code uses for the type `t` in memory its registered instance? A type
+with another one (an integer whose padding is extended, a nullable pointer) names it at each access. -/
+def registeredEnc (f : Func) (t : TyId) : Bool :=
+  (emitStorageEnc #[] f.types f.errorSetBits t f.layouts (ptrBits := f.dialect.ptrBytes * 8)
+    (intExt := f.dialect.intExtOrder?) (order := f.dialect.orderTerm)).isNone
+
 /-- A type of a value in memory, or of a part of one: `storedTerm` states that the generated dictionary is
 the interpreter's. Not an error, an error union or a struct without fields (each has a dictionary of
 its own), nor a number under a profile's alignment cap (its layout is not its width's). -/
@@ -556,7 +562,7 @@ partial def storable (f : Func) (t : TyId) : Bool :=
     (Sem.intEnc f s w).isSome && Sem.layoutOf f t == some (Zig.intSize w, Zig.intAlign w)
   | some (.float w) => (Sem.floatFmt? w).any fun fmt =>
     Sem.layoutOf f t == some (Zig.intSize fmt.width, Zig.intAlign fmt.width)
-  | some (.array _ c _) => storable f c
+  | some (.array _ c _) => storable f c && registeredEnc f c
   | some .bool | some .void => true
   | some (.ptr ..) => f.plainPtr t || f.plainSlice t || f.nullPtr t || f.nullSlice t
   | some (.optional c) => f.plainPtr c || f.plainSlice c ||
@@ -582,7 +588,7 @@ def isArray (f : Func) (t : TyId) : Bool :=
 /-- A type whose values memory holds in the fragment through the type's own dictionary (`Sem.encOf`): any
 storable one but an integer, a `bool` or a plain pointer (`memValTy`). -/
 def memDict (f : Func) (t : TyId) : Bool :=
-  Sem.hasDicts f && storable f t && (scalar? f t).isSome && !memValTy f t
+  Sem.hasDicts f && storable f t && registeredEnc f t && (scalar? f t).isSome && !memValTy f t
 
 /-- What a reason about a type in memory adds at a target where that excludes every such type. -/
 def noDictsNote (f : Func) : String :=
@@ -913,8 +919,11 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
       throw s!"inst {i.id}: a slicing outside the fragment"
   | .memset dst v => do
     let (t, c) ← itemsOf dst
-    unless Sem.countedTy f t && Sem.hasDicts f && storable f c && (scalar? f c).isSome do
+    unless Sem.countedTy f t && Sem.hasDicts f && storable f c && registeredEnc f c && (scalar? f c).isSome do
       throw s!"inst {i.id}: a `@memset` of items of a type outside the fragment{noDictsNote f}"
+    -- The step decides that a constant is the encoding of its decoding only where the two compute.
+    unless v matches .undef _ | .inst _ | .int .. | .float .. | .bool _ do
+      throw s!"inst {i.id}: a `@memset` to a constant that is no number or `bool`"
     unless v matches .undef _ do
       vals [v]
       nanFree v
@@ -1596,6 +1605,13 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   let cells := cellPtrs f
   for i in insts do instReason f tyOfInst cells i
   boundsReason f
+  -- After a call that does not return no `unreach` runs. One that runs is a panic in the semantics and illegal
+  -- behaviour in the generated code.
+  let code := insts.filter fun i => !(i.op matches .line _ | .dbg ..)
+  let leaves (i : Inst) : Bool := (i.op matches .call ..) && (f.types[i.ty]? matches some .noreturn)
+  for (i, k) in code.zipIdx do
+    if (i.op matches .unreach) && !(k > 0 && (code[k - 1]?).any leaves) then
+      throw s!"inst {i.id}: an `unreachable` without a safety check"
   -- The body printer that the certificate's statements use (`Reify` quotes every operation).
   unless (printBody f.body).isSome do throw "an instruction the certificate printer does not print"
   pure ((callsIn f).filter fun n => (panicCallee? n).isNone && (Sem.boundFn? f n).isNone)
