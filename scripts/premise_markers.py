@@ -67,6 +67,11 @@ def module_path(root: Path, module: str, *, source_files: dict[str, str] | None 
     return root / Path(*module.split(".")).with_suffix(".lean")
 
 
+def shown_path(root: Path, path: Path) -> str:
+    """`path` from `root`; the whole path of a module that a gate made outside it."""
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+
+
 class GeneratedMarkers:
     """The markers of generated modules, read once per module."""
 
@@ -91,7 +96,7 @@ class GeneratedMarkers:
     def of(self, module: str, name: str) -> dict:
         if module not in self.by_module:
             path = module_path(self.root, module, source_files=self.source_files)
-            named, errors = definitions(path.read_text(), str(path.relative_to(self.root))) \
+            named, errors = definitions(path.read_text(), shown_path(self.root, path)) \
                 if self.generated(module) and path.is_file() else ({}, [])
             self.errors += errors
             self.by_module[module] = named

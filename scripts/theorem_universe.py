@@ -139,11 +139,12 @@ def is_lake(module: str, target: Path, root: Path) -> bool:
     return module.split(".")[0] in LAKE_ROOTS and target == root / (module.replace(".", "/") + ".lean")
 
 
-def universe(root: Path = ROOT) -> tuple[list[str], list[Unit]]:
-    """Shipped Lake modules and every indexed file outside them, with its module root."""
+def universe(root: Path = ROOT, repo=None) -> tuple[list[str], list[Unit]]:
+    """Shipped Lake modules and every indexed file outside them, with its module root. `repo`: the
+    sources, when the caller has loaded them (`premises.load_repository`)."""
     premises = premises_module()
-    config = premises.load_config(root / premises.CONFIG)
-    repo = premises.source_inventory(root, config)
+    repo = repo or premises.source_inventory(root, premises.load_config(root / premises.CONFIG))
+    config = repo.config
     if repo.errors:
         raise ValueError("; ".join(repo.errors))
     shipped = shipped_modules(root)
@@ -956,17 +957,19 @@ def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: 
     copied = [f for f in GATES if Path(f).name == source.name and (ROOT / f).read_bytes() == source.read_bytes()]
     if not copied:
         raise ValueError(f"{source} is not a copy of a gate-audited file {sorted(GATES)}")
-    _, units = universe()
+    premises = premises_module()
+    config = premises.load_config(ROOT / premises.CONFIG)
+    repo = premises.load_repository(ROOT, config)
+    _, units = universe(repo=repo)
     by_file = {u.file: u for u in units}
+    sources = sources or lean_path
     lib = output / "lib"
     module = module_of(str(source), str(root))
     if module.split(".")[0] in RESERVED:
         # Lean searches the built package first, so a directory there hides this module.
         raise ValueError(f"{source}: module {module} has the name of a package or toolchain root; rename the file")
-    premises = premises_module()
-    config = premises.load_config(ROOT / premises.CONFIG)
     made = {m for u in closure([by_file[copied[0]]], by_file) for m in u.made}
-    errors = [e for m in sorted(made) for e in premises.gate_binding_errors(ROOT, config, m, sources or lean_path)]
+    errors = [e for m in sorted(made) for e in premises.gate_binding_errors(ROOT, config, m, sources)]
     if errors:
         return {"schema_version": 1, "status": "fail", "errors": errors}
     error = compile_unit(str(source), str(root), lib / (module.replace(".", "/") + ".olean"), [lib, lean_path],
@@ -974,9 +977,18 @@ def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: 
     if error:
         return {"schema_version": 1, "status": "fail", "errors": [error]}
     result = audit_modules([module], [lib, lean_path], output / "assurance.json", replay_cache)
-    ok = result["status"] == "pass" and not result["exit_code"] and result["theorem_count"] > 0
-    return {"schema_version": 1, "status": "pass" if ok else "fail", "audits": [result],
-            "errors": [] if ok else result["violations"] or ["no audited theorem"]}
+    if result["status"] != "pass" or result["exit_code"] or not result["theorem_count"]:
+        return {"schema_version": 1, "status": "fail", "audits": [result],
+                "errors": result["violations"] or ["no audited theorem"]}
+    compared = premises.compare_gate(repo, assurance_report.load(output / "assurance.json"), module, copied[0], sources)
+    write_report(output / "premises.json", compared)
+    wider = compared["wider"]
+    print(f"premises of {copied[0]}: {compared['theorem_count']} compiled theorems, "
+          f"{compared['source_gap_count']} with gaps in the index; it lists "
+          f"{sum(map(len, wider.values()))} premises beyond the graph, for {len(wider)} of them", file=sys.stderr)
+    for e in compared["errors"]: print("COLLECT", e, file=sys.stderr)  # WIP: collect only
+    for n, w in wider.items(): print("WIDER", copied[0], n, *w, file=sys.stderr)
+    return {"schema_version": 1, "status": "pass", "audits": [result], "errors": []}
 
 
 def main(argv=None) -> int:

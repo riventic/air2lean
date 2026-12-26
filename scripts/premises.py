@@ -28,7 +28,7 @@ from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
 from example_args import example_args  # noqa: E402
 from premise_markers import (Binding, GeneratedMarkers, compiled_source_files, generated_module,  # noqa: E402
                              interface_binding, is_translation, markers as premise_markers, model_binding,
-                             module_path as generated_path, record_rows)
+                             module_path as generated_path, record_rows, shown_path)
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = Path("assurance/premises.json")
@@ -1209,10 +1209,11 @@ def theorem_files(repo: Repository | SourceInventory) -> list[LeanFile]:
             and any(d.kind in THEOREM_KINDS for d in repo.files[rel].decls)]
 
 
-def build_index(repo: Repository) -> tuple[list[dict], list[str]]:
+def build_index(repo: Repository, files: list[LeanFile] | None = None) -> tuple[list[dict], list[str]]:
+    """The premises of every theorem of `files` (default: all the indexed ones)."""
     errors: list[str] = []
     entries = []
-    for lean in theorem_files(repo):
+    for lean in theorem_files(repo) if files is None else files:
         rel = lean.rel
         theorems = [d for d in lean.decls if d.kind in THEOREM_KINDS]
         names = set()
@@ -1689,7 +1690,9 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
                 if path.is_file():
                     header = profile_header(path.read_text())
                     profiles[module] = profile_premises(
-                        config, LeanFile(path, path.relative_to(root).as_posix(), module, [], header))
+                        config, LeanFile(path, shown_path(root, path), module, [], header))
+                    if not path.is_relative_to(root):  # A gate's: the source does not fix its profile.
+                        profiles[module][0][0] = config["profiles"]["gate-time"]
                     targets[module] = recorded_target(header)
                 else:
                     profiles[module] = ([config["profiles"]["gate-time"]], "generated module not in repository")
@@ -1791,6 +1794,44 @@ def compiled(report: dict, root: Path, config: dict, source: list[dict] | None,
     if source is not None:
         compare_compiled_source(result, {n["name"]: n for n in report["nodes"]}, reasons, edges,
                                 source, source_origins, source_files=source_files)
+    return result
+
+
+def compare_gate(repo: Repository, report: dict, module: str, rel: str, sources: Path) -> dict:
+    """The compiled premises of the theorems of `rel`, which a gate audited as `module`, compared with
+    the source index. The kernel graph shows what the source does not: the body of a translation that
+    the gate made. `sources` has the modules that the gate made; every other one is the
+    repository's, and a module without a source is an error. `wider`: what the index lists beyond
+    the graph, per theorem, which its fallbacks may do."""
+    root, config, lean = repo.root, repo.config, repo.files[rel]
+    source_files, missing = {module: rel}, []
+    for name in sorted({n["module"] for n in report["nodes"]} - {module, "", None}):
+        if is_runtime(name) or name.split(".")[0] in EXTERNAL_IMPORTS:
+            continue
+        made = generated_path(sources, name)
+        path = made if made.is_file() else resolve_import(name, lean, root, config["import_roots"])
+        if path is None:
+            missing.append(f"{rel}: no source of {name} in {sources}, so what it brings is unknown")
+        else:
+            source_files[name] = shown_path(root, path)
+    result, reasons, edges = compiled_graph(report, root, config, source_files=source_files)
+    entries, errors = build_index(repo, [lean])
+    result["errors"] += missing + errors
+    nodes = {n["name"]: n for n in report["nodes"]}
+    compare_compiled_source(result, nodes, reasons, edges, entries,
+                            equation_source_bounds(repo, nodes, report["theorems"], source_files=source_files),
+                            source_files=source_files)
+    indexed = {e["theorem"]: set(e["premises"]) for e in entries}
+    result["wider"] = {}
+    for theorem in result["theorems"]:
+        name = nodes[theorem["name"]].get("user_name", theorem["name"])
+        if extra := sorted(indexed.get(name, set()) - set(theorem["premises"]), key=premise_key):
+            result["wider"][name] = extra
+        if theorem.get("source_gaps"):
+            result["errors"].append(f"{rel}: the premise index lacks premises of {name}: " + "; ".join(
+                f"{p} ({theorem['gap_via'][p][0]})" for p in theorem["source_gaps"]))
+    if result["errors"]:
+        result["status"] = "fail"
     return result
 
 
