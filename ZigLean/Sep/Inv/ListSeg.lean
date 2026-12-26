@@ -88,7 +88,7 @@ theorem listSeg_of_listSegRev :
     exact listSeg_snoc (sep_comm (sep_mono_right (fun _ => listSeg_of_listSegRev) h))
 
 /-- **The whole list back**: the nodes that a walk to the list's end has passed. -/
-@[fsym_view] theorem listSeg_of_passed {vs : List V} {hd tl : Option Ptr} :
+theorem listSeg_of_passed {vs : List V} {hd tl : Option Ptr} :
     EUpd (listSegRev N hd tl vs.reverse) (listSeg N hd tl vs) :=
   EUpd.of_imp fun _ h => by simpa using listSeg_of_listSegRev h
 

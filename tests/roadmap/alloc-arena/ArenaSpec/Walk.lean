@@ -77,7 +77,7 @@ end Walks
 /-- `countListCapacity` adds up a list's buffer sizes, by its generated invariant (`ArenaSpec/WalkInv.lean`). -/
 theorem count_spec : CountCt heap_ArenaAllocator_countListCapacity := fun CI ns x => by
   simp only [NodeLayout.chain_seg]
-  fsym [heap_ArenaAllocator_countListCapacity]
+  fsym [heap_ArenaAllocator_countListCapacity, @listSeg_of_passed]
 
 -- END case instances
 
