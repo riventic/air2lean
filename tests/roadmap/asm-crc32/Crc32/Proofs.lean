@@ -95,6 +95,7 @@ theorem crc32ch (c : BitVec 32) (d : BitVec 16) : airIsa_2095546920 c d = crc32 
 theorem crc32cb (c : BitVec 32) (d : BitVec 8) : airIsa_459914653 c d = crc32 castagnoli c d := by
   simp [zig_unfold]
 
+-- (ledger #join-context-fact-copies)
 set_option maxHeartbeats 1000000 in
 /-- The accelerated function computes the CRC-32C of the message. -/
 theorem crc32cHard_spec (p : Ptr) (n : BitVec 64) (bs : List (BitVec 8)) (h : n.toNat = bs.length) :
@@ -198,6 +199,7 @@ theorem crc32h (c : BitVec 32) (d : BitVec 16) : airIsa_1168139059 c d = crc32 i
 theorem crc32b (c : BitVec 32) (d : BitVec 8) : airIsa_4079494032 c d = crc32 ieee c d := by
   simp [zig_unfold]
 
+-- (ledger #join-context-fact-copies)
 set_option maxHeartbeats 1000000 in
 /-- The accelerated function computes the CRC-32 of the message. -/
 theorem crc32Hard_spec (p : Ptr) (n : BitVec 64) (bs : List (BitVec 8)) (h : n.toNat = bs.length) :
