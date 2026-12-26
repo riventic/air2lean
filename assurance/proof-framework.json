@@ -8,6 +8,12 @@
       "approved": "coordinator 2026-10-13 (structural gate, csl)"
     },
     {
+      "name": "Agree",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26)"
+    },
+    {
       "name": "Agrees",
       "module": "Air2Lean.SemCallers",
       "status": "target",
@@ -349,6 +355,12 @@
       "approved": "Maintainer, 2026-12-25 (#1510): a data record (what a loop makes of one item: its assertions before and after, the changes of a flag that the handled items stand, the loop's frame); names no program and states no triple"
     },
     {
+      "name": "Kept",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26)"
+    },
+    {
       "name": "Layout",
       "module": "Proofs.Shared.Handoff.Layout",
       "status": "target",
@@ -557,6 +569,12 @@
       "module": "ZigLean.Conc.Logic",
       "status": "target",
       "approved": "maintainer 2026-12-25 (approval 13: Run, Safe, ThreadFree, NoRet; PRs #1512 and #1516)"
+    },
+    {
+      "name": "SameEnd",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26)"
     },
     {
       "name": "ScPrep",
