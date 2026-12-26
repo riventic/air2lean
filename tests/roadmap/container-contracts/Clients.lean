@@ -269,7 +269,10 @@ example : True := by
 every item was added. -/
 example : True := by
   fail_if_success
-    have : ∀ (Tgt : Type) (S : SeqImpl Tgt) ctx vtp fns I e φ h xs vs hroom hI,
+    have : ∀ (Tgt : Type) (S : SeqImpl Tgt) (ctx vtp : Ptr) (fns : VTableFns) (I : FAllocInv)
+        (e : AllocEnv Tgt) (φ : Frac) (h : S.H) (xs vs : List (BitVec 32))
+        (hroom : ∀ n, n < vs.length → S.Room I (xs ++ vs.take n))
+        (hI : CAllocSpec (CVTable.env (S.env e) fns) ctx I),
         CTriple ((I.own ⋆ (fees I φ vs.length ⋆ (S.Rep I φ h xs ⋆ vtR vtp fns.toList))) ⋆ plain)
           (addAll S (S.alloc ctx vtp) h vs)
           (fun r => (I.own ⋆ (S.Rep I φ r.1 (xs ++ vs) ⋆ vtR vtp fns.toList)) ⋆ plain) :=

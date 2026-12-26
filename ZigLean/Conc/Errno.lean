@@ -197,20 +197,30 @@ theorem WP.errnoReturn {f : Mem → α} {Q : α → (ThreadId → γ) → Mem �
   · rw [hr] at he; cases he
 
 /-- **The start of a thread that may change its spawner's `errno`** (`ConcM.syncErrno`): the rule
-`WP.sync`, for a protocol whose invariant does not depend on the cell. -/
+`WP.syncC`, for a protocol whose invariant does not depend on the cell. -/
+theorem WP.syncErrno_charged [P.ErrnoStable] {op : SyncOp Tgt}
+    {Q : op.Resp → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ P.Charged t op m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → t < m₁.threads.size →
+        P.Step t op G₁ m₁ fun r G₂ m₂ => Q r G₂ m₂ k)
+    (hop : op.Assigns := by exact True.intro) :
+    P.WP t (ConcM.syncErrno op) Q G m n := by
+  unfold ConcM.syncErrno
+  refine WP.bind (WP.syncC fun k hk => ?_)
+  obtain ⟨g, hi, hch, hs⟩ := h k hk
+  exact ⟨g, hi, hch, fun G₁ m₁ hg hi₁ ht => Step.mono P (fun _ _ _ hq => WP.errnoReturn hq)
+    (Step.changeErrno hop (hs G₁ _ hg (ErrnoStable.keeps t G₁ m₁ ht hi₁)
+      (by rw [Mem.changeErrno_threads]; exact ht)))⟩
+
+/-- `WP.syncErrno_charged` without a turn cost: the rule `WP.sync`. -/
 theorem WP.syncErrno [P.ErrnoStable] {op : SyncOp Tgt}
     {Q : op.Resp → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       t < m₁.threads.size → P.Step t op G₁ m₁ fun r G₂ m₂ => Q r G₂ m₂ k)
     (hcost : P.cost = none := by first | rfl | assumption)
     (hop : op.Assigns := by exact True.intro) :
-    P.WP t (ConcM.syncErrno op) Q G m n := by
-  unfold ConcM.syncErrno
-  refine WP.bind (WP.sync (fun k hk => ?_) hcost)
-  obtain ⟨g, hi, hs⟩ := h k hk
-  exact ⟨g, hi, fun G₁ m₁ hg hi₁ ht => Step.mono P (fun _ _ _ hq => WP.errnoReturn hq)
-    (Step.changeErrno hop (hs G₁ _ hg (ErrnoStable.keeps t G₁ m₁ ht hi₁)
-      (by rw [Mem.changeErrno_threads]; exact ht)))⟩
+    P.WP t (ConcM.syncErrno op) Q G m n :=
+  WP.syncErrno_charged (Charged.free hcost h) hop
 
 end Conc.Proto
 end Zig

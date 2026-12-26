@@ -111,8 +111,8 @@ in `ZigLean/Env/Linux.lean`. `tests/roadmap/env-boundaries/fill_registry.py` fil
 | `os.linux.write` | `Zig.Env.Linux.write` | `writeContract` / `writeEvidence` | reads `[1]` | `illegal`, `unspecified` | ENV-03 |
 | `os.linux.read` | `Zig.Env.Linux.read` | `readContract` / `readEvidence` | writes `[1]` | `illegal` | ENV-03 |
 | `os.linux.close` | `Zig.Env.Linux.close` | `closeContract` / `closeEvidence` | empty (no memory access) | `illegal` | ENV-03 |
-| `os.linux.writev` | `Zig.Env.Linux.writev` | `writevContract` / `writevEvidence` | none | `illegal`, `unspecified` | ENV-03 |
-| `os.linux.readv` | `Zig.Env.Linux.readv` | `readvContract` / `readvEvidence` | none | `illegal`, `unspecified` | ENV-03 |
+| `os.linux.writev` | `Zig.Env.Linux.writev` | `writevContract` / `writevBinding` | `recorded` | `illegal`, `unspecified` | ENV-03 |
+| `os.linux.readv` | `Zig.Env.Linux.readv` | `readvContract` / `readvBinding` | `recorded` | `illegal`, `unspecified` | ENV-03 |
 
 Each model returns the Linux raw convention: a `usize` byte count, or `-errno` for a modelled
 error (`wouldBlock` EAGAIN 11, `brokenPipe` EPIPE 32, `noSpaceLeft` ENOSPC 28, `accessDenied`
@@ -140,9 +140,10 @@ at all return 0 without a request. For nonempty requests the models reject more 
 than requested and reject a zero-length successful write before converting the count
 to a machine word. ENV-01 already excludes those host responses.
 Their evidence is assembled from step contracts of the parts
-(`External.Contract.ofStep`: the loads only read, the stores change only bytes). They declare no
-footprint: the bytes they access are named by the iovecs in memory, not by an argument, so a
-concurrent program cannot call them (EXT-04). The positional `preadv`/`pwritev` are not bound.
+(`External.Contract.ofStep`: the loads only read, the stores change only bytes). The iovecs in memory
+name the bytes that they access, not an argument, so their footprint is `recorded` (EXT-04): the
+evidence (`writevBinding`, `readvBinding`) also proves that the models record every access
+themselves, and a concurrent program may call them. The positional `preadv`/`pwritev` are not bound.
 
 These are the only std names bound here, and they are OS primitives. No std function above
 them has a model. The registry matches them by their AIR name. A project registry may bind
@@ -168,7 +169,7 @@ activation, and the run stops with `Error.trap`. The evidence is proved once, fo
 | `boxhub_panic` | `Zig.Env.Boxhub.panic` | `panicContract` / `panicEvidence` | reads `[0]` | `illegal`, `unspecified`, `trap` | ENV-04 |
 
 Both are families over `Zig.PtrWidth` ([external-models.md](external-models.md#pointer-width)), bound
-by explicit registry rows (`tests/roadmap/host-imports/fill_registry.py`). An empty range is a call
+by explicit registry rows (`tests/roadmap/host-imports/bindings.json`). An empty range is a call
 without a memory access. A range that is no readable memory is `.illegal` and an undefined byte is
 `.unspecified`: stricter than a host, which would read what is there. A program that calls any other
 import, for example one that returns a number or writes the program's memory, is rejected with
@@ -326,10 +327,13 @@ proved for every writer of the drain/flush contract (`Writer/EnvWriter17.lean`, 
   (`ZigLean/Sep/Std/ThreadedSyscall.lean`, `tests/roadmap/io-threaded`).
 - **Not proved: `operate`.** So the write and read theorems of 0.16.0 and 0.17.1 hold for an `Io`
   that is assumed to meet the file contracts (EXT-05), and no write of these versions is proved
-  down to the operating system. Its system calls are `os.linux.writev` and `readv`. The cancelation
-  protocol makes the program concurrent, and there a bound primitive needs a parameter footprint
-  (EXT-04), which these two do not have: the iovecs in memory name their bytes. The translator
-  rejects the program for that reason.
+  down to the operating system. Its system calls are `os.linux.writev` and `readv`. The program with
+  its cancelation protocol is concurrent; there the two are bound with the footprint `recorded`
+  (EXT-04), and a request on an open file has a rule for a thread (`ZigLean/Sep/Os/EnvIovec.lean`).
+  What is missing is the slot's proof: `Syscall.start` reads the `threadlocal` `Thread.current`, and
+  no resource of the logic holds a thread's instances, so a slot contract (`CTriple`), which speaks
+  about every memory with the caller's resources, does not hold of a call that reads one
+  ([engine ledger](engine-ledger.md), row `tls-instance-resource`).
 - **Rejected: every other slot** (`batchAwaitAsync`, `clockResolution`, …). A call
   through a slot without a contract fails closed with `no contract for std.Io.<slot>`.
 
@@ -346,7 +350,10 @@ and the file paths above are rejected.
 
 `scripts/premises.py` derives ENV-01 from the `ZigLean.Env` module mapping, ENV-01 and ENV-03
 from `ZigLean.Env.Linux`, ENV-04 from `ZigLean.Env.Boxhub`, and ENV-02 from the
-`Ops.clock`/`clockMonotone` tokens. The generated
+`Ops.clock`/`clockMonotone` tokens. A translation that a check script makes and does not commit
+brings the premises of the registry rows that it binds
+([premises.md](premises.md#how-premises-are-derived), "Translations made at gate time"): so the theorems of
+`tests/roadmap/host-imports` list ENV-04. The generated
 modules add TRU-02 and their profile premise. The other operating-system calls of translated code
 have rows of their own ([os-threads.md](os-threads.md), [allocator-model.md](allocator-model.md)):
 page mapping OSM-01 and macOS `malloc` OSM-02, futex wait and wake OSF-01 and OSF-02, threads OST-01
@@ -390,7 +397,7 @@ stated contract:
   and [`std.Io`](#stdio-zig-0160-and-0171-what-is-covered-and-what-is-rejected) are translated and
   proved. No theorem covers file I/O on macOS, `writevRaw` or `readvRaw` (they translate, with their
   bindings' evidence), or a write of 0.16.0 or 0.17.1 down to the operating system
-  (`Io.Threaded.operate`, EXT-04). Unknown calls fail translation.
+  (`Io.Threaded.operate`). Unknown calls fail translation.
 - **Concurrency.** `Zig.Env` is sequential: a request is one step of the thread that holds the
   host (`hostOwn`, or `hostFiles` when it is shared between files). Two threads that make requests
   at the same time without a lock, cancellation and reentrancy are not covered. Threads that read a
