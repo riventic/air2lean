@@ -4921,6 +4921,118 @@
       },
       "block_sha256": "71acb8a6e0ce465caa7bcdf35229a4b9401a6a2bb0c9ae152afd639dd37c7a40"
     },
+    "tests/roadmap/alloc-arena/mutants.py#alloc-arena": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "d525c52a29848f9c8a3886f993a4f6d3e7a63c41dfbafa804f0f894b07e89306"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-alloc-free-node-short": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "1c49e3708a7ecf0159f6116663020c600a6a24af0aa1c724c53fdf356ff140de"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-alloc-grow-not-reserved": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "95383567f0d8f5601d35e8716a715a2edf58c4eb7dfc8ce1d8c9c034cba462c0"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-alloc-node-not-reserved": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "2c4e74ea0b3d5a45b723c86e20fd34ead14aaffb6c54127413f320387dc1c632"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-inv-lists-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "e939ae3ee18c3a832031fddf2a0136a549f59f361f6573af241a7080147024f2"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-inv-node-align": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "0936cc6b216e6c61918ceac0fd560abc3b65d06c55ff12e09fce7ef983f5c862"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-inv-sizes-odd": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "5d81997c788c38956a0aabfa655914dd11c884ce34453c27cb9f775a71a0d372"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-inv-words-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "37c6e50af842e723f8a292aead991b59d629c08669b9366c2f5260460ef593df"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-retain-node-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "4329afe4ad7fd82aee112ff5737deb602744fb928401f1b11a60a241db92910e"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-search-chosen-unstated": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "24f189ca596f356f8928602d02b417e431a1f138d8a71c2b9f6441edae8c1e19"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-search-prev-stale": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "135ce363a6b54ce75f9d35e30a415af7f091924f0264ec2dcadc3bd3a57c04a8"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-search-prev-unstated": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "609ff18cf8cc126767f53aa817ac85293bebeb791c97fe7c92d5bd95c6ec4070"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-walk-cursor-stays": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "9afcf05b9c1ec6fb74ef919ad89a314b8fbe8c6a681b7522b220cdf12be3cfb0"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-walk-empty-unstated": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "4b065e2be422d0ae283b967ae4206c8106da191019a0862050700df3d5be208f"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-walk-kept-unstated": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "329dc49659aa0a6adc906d6145997eb6d0a0b7fec7195c1a2ef9edac9e7f2bfd"
+    },
+    "tests/roadmap/alloc-arena/mutants.py#arena-walk-last-given-back": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check-mutants.sh"
+      },
+      "entry_sha256": "79679f6cf43084dbfb15c04cfffbca4a6725ad3a75f93b2b11ea191c43c8c595"
+    },
     "tests/roadmap/alloc-budget/mutant.sh#budget-free-keeps-count": {
       "killed_by": {
         "kind": "check",
