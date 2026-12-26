@@ -5,12 +5,12 @@
     mutations.py --self-test        check every anchor
 
 Each mutant drops one way in which a computed float reaches a region, or another rejection
-(Air2Lean/FastMath.lean). The changed
-module is built alone in front of the built library (scripts/lean_mutant.py `shadow`), and the interpreted
-translator must then report other regions for the named functions of regions.zig.
+(Air2Lean/FastMath.lean). The changed module is built alone in front of the built library
+(scripts/lean_mutant.py `shadow`), and the interpreted translator must then report other regions for the
+named functions of regions.zig.
 
-A mutant of MODEL changes the model, a rule or the generated dot product; the named theorem (or negative
-example, by its line) of the file, or of the proofs over the translation, no longer elaborates.
+A mutant of MODEL changes the model or a rule, one of GENERATED the generated dot product; the named theorem
+of the file, or of the proofs over the translation, no longer elaborates.
 """
 import argparse
 import os
