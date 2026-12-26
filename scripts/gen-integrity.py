@@ -308,6 +308,10 @@ FIXTURES = [
      ["--namespace", "Consume", "--prefix", "consume."], "exact"),
     ("tests/roadmap/loop-tactics/fold/Fold/Gen.lean", "tests/roadmap/loop-tactics/fold/air",
      ["--namespace", "Fold", "--prefix", "fold."], "exact"),
+    ("tests/roadmap/loop-tactics/branch/Branch/Gen.lean", "tests/roadmap/loop-tactics/branch/air",
+     ["--namespace", "Branch", "--prefix", "branch."], "exact"),
+    ("tests/roadmap/loop-tactics/swap/Swap/Gen.lean", "tests/roadmap/loop-tactics/swap/air",
+     ["--namespace", "Swap", "--prefix", "swap."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;

@@ -1618,6 +1618,8 @@ structure Cand where
   pre : String := ""
   /-- The arguments of the check's `fsym` (` [update]`). -/
   fsymArgs : String := ""
+  /-- The heartbeat budget of one check, if not Lean's default: of a family whose iteration has many paths. -/
+  heartbeats? : Option Nat := none
   /-- The body at the loop's parameters (`@B xs`), as the check runs it. -/
   run : String
   /-- The binders of the check's theorem: `binders` with the instance parameters as instances,
@@ -1778,12 +1780,14 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
       if f.cell?.isSome then s!" {f.var}" else ""
   let inv (s : String) := s!"{q c.name}.inv {c.args}s0 {c.vargs}{s}"
   let meas (s : String) := s!"{q c.name}.meas {c.args}{c.measArgs}{s}"
+  let options := match c.heartbeats? with
+    | some n => s!"set_option maxHeartbeats {n} in\nset_option fsym.report true in\n"
+    | none => "set_option fsym.report true in\n"
   -- A list walk (ghost measure): the step of `loop_ghost_ex`, which ends in the exit post at an
   -- exit, also while pruning (its exit moves to the post's lists).
   if c.ghost then
     let text := if final then c.output keep else c.pre ++ defs ++ c.defs keep use ++ "\n" ++ c.postDef keep
-    return s!"{text}\n\
-      set_option fsym.report true in\n\
+    return s!"{text}\n{options}\
       theorem {c.name}.houdini {c.tbinders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) (n : Nat) :\n    \
         {c.triple} ({inv "s n"}) {c.cmd "s"}\n      \
         (floopNext {q c.again} ({inv ""}) ({q c.name}.post {c.args}s0 {c.vargs}) n) := by\n  \
@@ -1792,8 +1796,7 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
   let (text, atExit, unfoldPost) := if final then
       (c.output keep, s!"{q c.name}.post {c.args}s0 {c.vargs}r", s!" {q c.name}.post")
     else (defs ++ c.defs keep use, inv "r.2", "")
-  return s!"{text}\n\
-    set_option fsym.report true in\n\
+  return s!"{text}\n{options}\
     theorem {c.name}.houdini {c.tbinders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) :\n    \
       {c.triple} ({inv "s"}) {c.cmd "s"}\n      \
       (fun r => if {q c.again} r.1 then ⟪{meas "r.2"} < {meas "s"}⟫ ⋆ {inv "r.2"}\n        \
@@ -3051,7 +3054,9 @@ def generate (module ns : Name) (generator inputs : Json) (specs contracts : Arr
     let loop := relName ns b
     -- the function that runs the loop (the longest translated definition that names it, `F` of
     -- `F.loopN`) and its semantic fingerprint
-    let owners := fingerprints.filter fun (d, _) => loop.startsWith (d ++ ".")
+    -- (without the quotes: the translator writes `«until»`, `relName` `until`)
+    let bare (n : String) : String := (n.replace "«" "").replace "»" ""
+    let owners := fingerprints.filter fun (d, _) => (bare loop).startsWith (bare d ++ ".")
     let some (d, fp) := owners.foldl (init := (none : Option (String × String)))
         fun best (d, fp) => if best.all (·.1.length < d.length) then some (d, fp) else best
       | throwError "no fingerprint of the function that runs the loop {loop}"
