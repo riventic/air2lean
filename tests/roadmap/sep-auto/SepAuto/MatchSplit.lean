@@ -351,16 +351,17 @@ theorem listed_values (a : Nat) (c : MemM (Except String Nat))
     (h : FTotalTriple emp c fun r => ⟪(a = 0 ∧ r = .error "none") ∨ (¬ a = 0 ∧ r = .error "some")⟫) :
     FTotalTriple emp c fun r => ⟪match r with
       | .ok _ => False
-      | .error e => e = if a = 0 then "none" else "some"⟫ := by
-  fsym
+      | .error e => (a = 0 ∧ e = "none") ∨ (¬ a = 0 ∧ e = "some")⟫ := by
+  fsym [h]
 
-/-- Values without their tests decide nothing. -/
+/-- A value without its test decides nothing. -/
 example (a : Nat) (c : MemM (Except String Nat))
     (h : FTotalTriple emp c fun r => ⟪(a = 0 ∧ r = .error "none") ∨ r = .error "some"⟫) : True := by
   fail_if_success
     have : FTotalTriple emp c fun r => ⟪match r with
-      | .ok _ => False
-      | .error e => e = if a = 0 then "none" else "some"⟫ := by fsym; done
+        | .ok _ => False
+        | .error e => (a = 0 ∧ e = "none") ∨ (¬ a = 0 ∧ e = "some")⟫ := by
+      fsym [h]
   trivial
 
 end SepAuto.MatchSplit
