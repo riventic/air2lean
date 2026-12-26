@@ -97,7 +97,8 @@ inductive Value where
   stuck. -/
   | cell (id : InstId) (pt : TyId) (path : List Nat)
   /-- A field that is undefined, of a register local that is set field by field. It is in the cell of
-  the local only (`cellWrite`): a `load` of it is `.unspecified` (`cellRead`), so no instruction has it
+  the local only (`cellWrite`): a `load` of it is `.unspecified`, or its one value if its type has no bits
+  (`cellRead`), so no instruction has it
   as its value. -/
   | undef
   /-- The address of a read-only copy (`copyAlloc`) that holds no value yet: only the `store` of its
@@ -827,8 +828,8 @@ def unionOffsets? (f : Func) (t : TyId) : Option (Nat × Nat) :=
   | _ => none
 
 /-- `v` holds no address of a register local (`Value.cell`) or of a read-only copy (`Value.ref`), and no
-undefined field, at any depth. Only `load`, `store` and `struct_field_ptr` take the first, and `load` and
-a cast the second (`regUse`, `copyAlloc`), so neither is ever part of another value. -/
+undefined field, at any depth. Only `load`, `store` and `struct_field_ptr` take the first, and `load`, a
+cast and `struct_field_ptr` the second (`regUse`, `copyAlloc`), so neither is ever part of another value. -/
 def Value.noCell : Value → Bool
   | .cell .. | .refNew | .ref .. | .undef => false
   | .optSome v | .errOk v => v.noCell
@@ -3786,6 +3787,32 @@ def cellPtr (f : Func) (inst : InstId → Option Inst) : Nat → InstId → Bool
     | .fieldPtr (.inst b) _ => cellPtr f inst n b
     | _ => false
 
+/-- The value of the type `t` without bits: `void`, a zero-bit integer, an enum with a zero-bit tag
+(the tag 0, if it is a value), and an array, a vector, a struct or a tuple of these (an array or
+vector without items of any type). It is the only value of the type (`unitVal?_unique`). `none` for
+every other type, also for a `packed` struct and a union without bits (fail closed). The fuel bounds
+the nesting, as in `valOkIn`. -/
+def unitVal? (f : Func) : Nat → TyId → Option Value
+  | 0, _ => none
+  | n + 1, t =>
+    let items (len : Nat) (c : TyId) : Option Value :=
+      if len == 0 then some .aggNil
+      else (unitVal? f n c).map fun v => .ofList (List.replicate len v)
+    match f.types[t]? with
+    | some .void => some .void
+    | some (.int s 0) => some (.int s 0 0)
+    | some (.enum _ tag exhaustive fields) => match f.types[tag]? with
+      | some (.int s 0) =>
+        if !exhaustive || (Value.int s 0 0).named fields then some (.int s 0 0) else none
+      | _ => none
+    | some (.array len c sentinel) => items (len + if sentinel then 1 else 0) c
+    | some (.vector len c) => items len c
+    | some (.struct _ layout fields) =>
+      if layout == "packed" then none
+      else (fields.toList.mapM fun ft => unitVal? f n ft.2).map .ofList
+    | some (.tuple fields) => (fields.toList.mapM (unitVal? f n)).map .ofList
+    | _ => none
+
 /-- The part of `v` that `path` leads to: `.undef` below an undefined field, `none` if `v` has no such
 part. -/
 def Value.part : List Nat → Value → Option Value
@@ -3794,20 +3821,37 @@ def Value.part : List Nat → Value → Option Value
     | .undef => some .undef
     | v => ((v.items?).bind (·[k]?)).bind (Value.part path)
 
-/-- Is a field of `v` undefined? -/
-def Value.anyUndef : Value → Bool
-  | .undef => true
-  | .aggCons v t => v.anyUndef || t.anyUndef
-  | _ => false
+/-- Is a part of `v`, of the type `t`, undefined that has bits? The fuel bounds the nesting. -/
+def Value.undefBits (f : Func) : Nat → TyId → Value → Bool
+  | 0, _, _ => false
+  | n + 1, t, v => match v with
+    | .undef => (layoutOf f t).any fun (size, _) => size != 0
+    | v => match cellFields? f t, v.items? with
+      | some cs, some vs => (List.zipWith (Value.undefBits f n) cs.toList vs).any id
+      | _, _ => false
 
-/-- A load of the part `path` of a register local, of the type `t`: its value; `.unspecified` if it or a
-field of it is undefined, as undefined bytes read through `Zig.load`. -/
-def cellRead (t : Ty) (c : Option Value) (path : List Nat) : Result Value :=
-  match c with
-  | some v => match v.part path with
-    | some w => if valOk t w then pure w else if w.anyUndef then throw .unspecified else stuck
-    | none => stuck
-  | none => throw .unspecified
+/-- `v`, of the type `t`, with the one value of its type (`unitVal?`) in the place of each undefined part
+without bits, at any depth. Sema emits no store to such a part (`Sema.storePtr2`), and a `load` of it through
+the memory reads no byte, so it is never undefined. The fuel bounds the nesting. -/
+def Value.withUnits (f : Func) : Nat → TyId → Value → Value
+  | 0, _, v => v
+  | n + 1, t, v => match v with
+    | .undef => (unitVal? f (n + 1) t).getD .undef
+    | v => match cellFields? f t, v.items? with
+      | some cs, some vs => .ofList (List.zipWith (Value.withUnits f n) cs.toList vs)
+      | _, _ => v
+
+/-- A load of the part `path` of a register local, of the type `t`: its value, where a part without bits has
+the one value of its type (`Value.withUnits`); `.unspecified` if a part of it with bits is undefined, as undefined
+bytes read through `Zig.load`. Stuck at an undefined part without bits that `unitVal?` has no value for (a `packed`
+struct): it is not illegal in Zig. -/
+def cellRead (f : Func) (t : TyId) (c : Option Value) (path : List Nat) : Result Value :=
+  match (c.getD .undef).part path with
+  | some w =>
+    if valOk (tyOf f t) w then pure w
+    else if valOk (tyOf f t) (w.withUnits f.noBody (f.types.size + 1) t) then pure (w.withUnits f.noBody (f.types.size + 1) t)
+    else if w.undefBits f.noBody (f.types.size + 1) t then throw .unspecified else stuck
+  | none => stuck
 
 /-- `v`, of the type `t`, with `w` in the place of its part `path`. The other fields of an undefined
 struct stay undefined. -/
@@ -3984,32 +4028,6 @@ def retLoadTy? (f : Func) (pt : TyId) : Option TyId :=
     | some (size, _) => size != 0
     | none => false
 
-/-- The value of the type `t` without bits: `void`, a zero-bit integer, an enum with a zero-bit tag
-(the tag 0, if it is a value), and an array, a vector, a struct or a tuple of these (an array or
-vector without items of any type). It is the only value of the type (`unitVal?_unique`). `none` for
-every other type, also for a `packed` struct and a union without bits (fail closed). The fuel bounds
-the nesting, as in `valOkIn`. -/
-def unitVal? (f : Func) : Nat → TyId → Option Value
-  | 0, _ => none
-  | n + 1, t =>
-    let items (len : Nat) (c : TyId) : Option Value :=
-      if len == 0 then some .aggNil
-      else (unitVal? f n c).map fun v => .ofList (List.replicate len v)
-    match f.types[t]? with
-    | some .void => some .void
-    | some (.int s 0) => some (.int s 0 0)
-    | some (.enum _ tag exhaustive fields) => match f.types[tag]? with
-      | some (.int s 0) =>
-        if !exhaustive || (Value.int s 0 0).named fields then some (.int s 0 0) else none
-      | _ => none
-    | some (.array len c sentinel) => items (len + if sentinel then 1 else 0) c
-    | some (.vector len c) => items len c
-    | some (.struct _ layout fields) =>
-      if layout == "packed" then none
-      else (fields.toList.mapM fun ft => unitVal? f n ft.2).map .ofList
-    | some (.tuple fields) => (fields.toList.mapM (unitVal? f n)).map .ofList
-    | _ => none
-
 /-- The result of a `ret_load` through a pointer of the type `pt` whose pointee has no bits
 (size 0 in the export): the one value of the type. -/
 def retUnit? (f : Func) (pt : TyId) : Option Value :=
@@ -4028,7 +4046,7 @@ def retLoadVal [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (id : InstId) 
   match (operandTy env p).bind (retLoadTy? f) with
   | some t => do
     match ← liftR (operand f env p) with
-    | .cell k _ path => liftR (cellRead (tyOf f t) ((← get).cells k) path)
+    | .cell k _ path => liftR (cellRead f t ((← get).cells k) path)
     | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)
   | none => match (operandTy env p).bind (retUnit? f) with
     | some v => pure v
@@ -4535,7 +4553,7 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
   | .load p => do
     let v ← (do
       match ← liftR (operand c.func env p) with
-      | .cell k _ path => liftR (cellRead (tyOf c.func i.ty) ((← get).cells k) path)
+      | .cell k _ path => liftR (cellRead c.func i.ty ((← get).cells k) path)
       | .ref t v => liftR (if t = i.ty then pure v else stuck)
       | _ => liftMem (evalMem c.func env i))
     execBody c rest (env.set i.id i.ty v)
