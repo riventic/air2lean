@@ -987,7 +987,7 @@ theorem wp_load (hT : Enc.size μT = 24) (h : End nOf m) {G : ThreadId → Gh} {
       (by rw [hs, hT]; exact (by decide : (0 : Int) + (24 : Nat) ≤ (24 : Nat)))
       (by show (blk.addr + 0) % 8 = 0; exact ha)
       (by rw [hk]; exact Nat.zero_le _)) hdec (by rw [hk]; nofun)
-    (by unfold NoRace raceCheck; rw [ite_eq_left hsolo])
+    (by unfold NoRace raceCheck; rw [hsolo, Bool.true_or, ite_eq_left rfl])
   exact WP.liftMem_pure hrun rfl (hq v _ hv
     ⟨h.blk, h.cur, by show (m.clocks.set! _ _).size = _; rw [Array.size_set!]; exact h.csize, h.all, h.val⟩)
 

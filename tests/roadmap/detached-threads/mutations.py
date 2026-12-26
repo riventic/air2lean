@@ -97,6 +97,11 @@ MODEL_MUTANTS = {
     # `main`'s end ends the run: a detached thread takes no turn after it.
     "main-end-exits": ("ZigLean/Conc/Sched.lean", [("if s.detachedRuns s.mem then", "if false then")],
                        ["stack_read_after_main", "freed_at_end_illegal"]),
+    # After `main`'s end only detached threads take turns.
+    "main-end-detached-only": ("ZigLean/Conc/Sched.lean",
+                               [("  | fuel + 1, s =>\n    let ready := s.ready\n",
+                                 "  | fuel + 1, s =>\n    let ready := s.ready.filter fun t => s.mem.threads[t]?.any (·.released)\n")],
+                               ["undetached_beside_detached_illegal"]),
     # `main`'s end asks only for the threads that `main` spawned.
     "leak-by-child": (THREAD, [("m.threads.any fun r => !r.joined", "m.threads.any fun r => r.spawner == 0 && !r.joined")],
                       ["child_leak_illegal"]),

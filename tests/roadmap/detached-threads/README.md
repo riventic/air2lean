@@ -33,6 +33,7 @@ after it says `every` or `exactly`:
 | A handle is consumed once | `join_twice_illegal`, `join_after_detach_illegal`, `detach_after_join_illegal`, `detach_twice_illegal`, `both_join_illegal`, `both_join_sleeper_illegal`, `join_and_detach_illegal`, `detach_while_joined_illegal` |
 | No thread joins itself, and no circle of threads joins | `self_join_illegal`, `circle_illegal` |
 | `main` may not end with a handle that nobody consumed, whoever spawned the thread, unless a detached thread still runs | `unjoined_illegal`, `child_leak_illegal`, `lost_illegal`; `detached_ok`, `held_by_detached_ok` |
+| If a detached thread still runs when `main` ends, every thread that is left runs on until the process exits, detached or not | `freed_at_end_illegal`, `stack_read_after_main`, `undetached_beside_detached_illegal` |
 | A free needs an edge from the joiner of the thread that used the block | `free_unordered_illegal` |
 | Any thread that the spawns of an `Io.Group`'s tasks happened before may await or cancel it | `other_awaits_ok`, `other_awaits_deferred_ok`, `await_ordered_ok`, the guards of `mixedGroup`; `await_unordered_illegal` |
 | A group has one awaiter, and none of its tasks awaits it | `two_awaiters_illegal`, `inside_task_illegal`, `inside_task_awaited_illegal` |

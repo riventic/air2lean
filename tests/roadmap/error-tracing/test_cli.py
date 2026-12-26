@@ -76,8 +76,24 @@ class Rejections(unittest.TestCase):
             block["body" if block.get("body") else "then"].insert(0, nested)
             self.reject(files, "`set_err_return_trace` outside the top-level body")
 
+    def test_set_once_before_use(self):
+        # The backends set the trace register while they generate code, so the translator admits only
+        # Sema's one `set_err_return_trace`, before every use of the trace.
+        for version in VERSIONS:
+            for late in (False, True):
+                files = self.files(version)
+                body = files["error_tracing.traced.json"]["body"]
+                k = next(n for n, i in enumerate(body) if i["tag"] == "set_err_return_trace")
+                if late:
+                    use = next(n for n, i in enumerate(body) if i["tag"] == "save_err_return_trace_index")
+                    self.assertLess(k, use)
+                    body.insert(use, body.pop(k))
+                else:
+                    body.insert(k + 1, dict(body[k], id=100000))
+                self.reject(files, "the error return trace is set twice or after a use of it")
+
     def test_return_address_value(self):
-        # `@returnAddress()` read as a number, not stored: the oracle's word.
+        # `@returnAddress()`, also read as a number: the oracle's word.
         for version in VERSIONS:
             files = self.files(version)
             name = next(n for n in files if n.endswith("returnError.json"))

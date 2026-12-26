@@ -725,7 +725,7 @@ at `t`'s state `x'` (`hR`). `t` gets `u`'s part, whose ghost value is final, wit
 the two parts gather (`FOwned.gather_of_held`). `h` also has `R` as it was before the end of the
 join. -/
 theorem Of.join_wp (hP : S.Of P) {u : ThreadId}
-    (xw x' : X) (hl : S.live x) (hlw : S.live xw) (hut : u ≠ t) (hu0 : u ≠ 0)
+    (xw x' : X) (hl : S.live xw) (hut : u ≠ t) (hu0 : u ≠ 0)
     (hrk : ∀ G m, P.rank G m t < P.rank G m u)
     (hj : P.joins (r, xw)) (hi : P.inv (upd G t (r, x)) m) (hcur : m.current = t)
     (hrec : ∀ Y V T, S.R Y V T → Y t = x → T[u]? = some { spawner := t, joined := false })
@@ -757,7 +757,7 @@ theorem Of.join_wp (hP : S.Of P) {u : ThreadId}
   refine ⟨fun _ => ⟨hrk _ _, (Array.getElem?_eq_some_iff.mp hr).1, hj,
     joinValid_of hr rfl rfl rfl (hcyc _ _ m₁ hRV hxt)⟩, fun hfin m' hjn => ?_⟩
   obtain ⟨hd, hcur, hi'⟩ := hi.join (rec := { spawner := t, joined := false, joiner := some t }) x'
-    (by rw [hg]; exact hlw) hut hu0 hr rfl rfl hjn fun V hRV => hR _ V _ _ hfin rfl hxt hRV
+    (by rw [hg]; exact hl) hut hu0 hr rfl rfl hjn fun V hRV => hR _ V _ _ hfin rfl hxt hRV
   rw [hg] at hd hi'
   exact h k G₁ m' hk hfin ⟨hxt, V, _, hRV⟩ hd hcur ((hP.inv _ _).mpr hi')
 

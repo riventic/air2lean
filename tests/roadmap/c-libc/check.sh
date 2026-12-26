@@ -7,7 +7,8 @@
 # and `strcmp`, `strchr` (zigc) are functions of the program's own compilation, bound under
 # EXT-07 (`--assume-weak-exports`: Zig's libc exports them weakly). The translation evaluates to
 # expected.txt (Eval.lean), and `memcmp` and `strlen` are proved for every input over their generated
-# loop invariants (CLibc/Inv.lean, Proof.lean). The AIR is pinned by exports.lock.json (scripts/fixture-exports.py).
+# loop invariants (CLibc/Inv.lean, Proof.lean). `nomem` of Zig's malloc is exported too, for its store
+# to `errno` (Errno.lean). The AIR is pinned by exports.lock.json (scripts/fixture-exports.py).
 # `--native` runs native.zig with a stock Zig 0.17.1 (AIR2LEAN_ZIG_NATIVE) on x86_64-linux against
 # expected.txt.
 set -euo pipefail
@@ -54,6 +55,8 @@ cmp "$work/CLibc/Gen.lean" "$here/CLibc/Gen.lean"
 AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/CLibc/Inv.lean"
 "${lean_cmd[@]}" -R "$here" -o "$work/CLibc/Inv.olean" "$here/CLibc/Inv.lean"
 python3 -B scripts/lean-deps.py --lean -R "$here" -o "$work/Proof.olean" "$here/Proof.lean"
+# `nomem` of Zig 0.17.1's malloc: its store to `errno` (OSK-02), for a sequential program and a thread.
+python3 -B scripts/lean-deps.py --lean -R "$here" -o "$work/Errno.olean" "$here/Errno.lean"
 # The same proofs over Zig 0.16.0's compiler_rt (its `memcmp` and `strlen` only), whose translation and
 # invariants are generated again (docs/invariant-synthesis.md, "Retranslation").
 AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py retranslate "$here/CLibc/Inv.lean" \

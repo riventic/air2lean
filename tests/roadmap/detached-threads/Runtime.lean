@@ -227,6 +227,32 @@ def freedAtEnd : ConcM Tgt Nat := do
 then, so a run that ended with `main` would miss its use after free. -/
 theorem freed_at_end_illegal : exactly [.ok 0, .illegal] freedAtEnd = true := by decide +kernel
 
+/-- As `freedAtEnd`, but nobody joins or detaches the reader `a`. Beside it `main` detaches `b`, which
+sleeps, so `main`'s end reports no leak: `b` might hold `a`'s handle. -/
+def undetachedBesideDetached : ConcM Tgt Nat := do
+  let f ← mem (allocStack 8 8)
+  mem (store 8 f (0 : BitVec 64))
+  let p ← mem (allocStack 4 4)
+  mem (store 4 p (0 : BitVec 32))
+  let x ← mem (allocStack 4 4)
+  mem (store 4 x (5 : BitVec 32))
+  let _ ← spawn (.readIf f x)
+  let b ← spawn (.sleep p)
+  detach b
+  mem (free x)
+  mem (atomicStoreAt 0 .release 8 f (1 : BitVec 64))
+  pure 0
+
+/-- **Every thread that is left runs on after `main`'s end, detached or not**: `a` reads `main`'s dead
+local, whether `b` has started or sleeps. -/
+theorem undetached_beside_detached_illegal :
+    run [0, 0, 1] undetachedBesideDetached = .illegal ∧
+      run [0, 0, 2, 0, 1] undetachedBesideDetached = .illegal := by decide +kernel
+
+/-- The process exits first. -/
+theorem undetached_beside_detached_exits : run [0, 0, 0] undetachedBesideDetached = .ok 0 := by
+  decide +kernel
+
 /-- The worker publishes the address of its own local; `main` joins it and reads there (`deref`), or
 reads only the address. -/
 def joinedStack (deref : Bool) : ConcM Tgt Nat := do

@@ -1323,6 +1323,13 @@ body `B`, named by their part.
   that the definition has no universe parameters, explicit parameters with names of their own,
   the locals as its last one (`s : σ`, `r : ε × σ` for the post) and an `FAssn` value (a `Nat`
   for the measure). A name is one definition, so there is one of each part per body and mode.
+* **A goal with a deadline** (`CTriple P (c.deadline d) Q`, `ZigLean/Sep/Core/Deadline.lean`) uses the
+  same registered parts: a loop whose body keeps the deadline `b` keeps `b * (B.meas s₀ + 1)`
+  (`CTriple.deadline_loop_measure`; with a ghost measure as the invariant's last parameter,
+  `CTriple.deadline_loop`). No number is given: the walk of the body adds up `b`, the largest of its
+  paths, and the goal's `d` has to pay for the loop, read as a sum of products (`d * (n + 1)`), or by a
+  fact (`n ≤ 3`). `b` is one number for every run of the body; if a run's stops depend on the locals,
+  the walk stops (`deadline_missed`).
 * **A second invariant, for the credit mode** (maintainer decision 2026-11-24). The registry is
   keyed by the loop body and the **mode** of the walk. The parts above are the plain mode's. A
   body may also register `B.credits.inv` and `B.credits.post`, for a walk that pays its steps
@@ -1340,8 +1347,9 @@ body `B`, named by their part.
     credit, and without it only a credit pays it.
   * The credit-mode invariant ends in its **exact count** `n : Nat` after the locals: the body
     runs left before the last one. It names neither credits nor receipts. The rule is the
-    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`,
-    `ZigLean/Sep/Core/Cost.lean`, which the proof imports), whose precondition is
+    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`, in a goal with a
+    deadline `CTriple.deadline_loop_exact`; `ZigLean/Sep/Core/Cost.lean`, which the proof imports),
+    whose precondition is
     `B.credits.inv … s₀ n ⋆ credits (n + 1)` and whose postcondition is
     `B.credits.post … r ⋆ spent (n + 1)`. Its step, `∀ s n, T (B.credits.inv … s n ⋆ credits 1)
     ((B xs).run s) (fun r => floopExact again (B.credits.inv …) (B.credits.post …) n r ⋆ spent 1)`,
@@ -1533,7 +1541,7 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   `f.eq_def`: its own equation lemmas split a `match` on a parameter into one lemma per case,
   which a computed argument never matches), each `--model` wrapper (`air2lean_model_<i>`) and
   `dispatch`. Also `Zig.loop` (tagged in `ZigLean/Simp.lean`) and the library models that hold a
-  loop, each tagged where it is defined (`Zig.osUnfairLockC`, `ZigLean/Conc/Call.lean`), so that
+  loop, each tagged where it is defined (`Zig.Os.Darwin.os_unfair_lock_lock`, `ZigLean/Os/UnfairLock.lean`), so that
   `ZigLean.Simp` imports no model. A new library model with a `Zig.loop` or a `partial_fixpoint`
   is tagged the same way, as is a `--model` implementation that holds one.
 * **Emission rule.** The translator ends each declaration group with

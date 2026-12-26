@@ -1,8 +1,8 @@
 # Private state of the hand-written std models is readable by the program (2026-11-26)
 
 Class: SOUNDNESS. Status: **`Io.Group` and `Io.Future` fixed by option E** (§Resolution, lane
-`std-handles-fix`, 2026-12-04); **`Thread.Mutex.DarwinImpl` open** (§Resolution, a maintainer
-decision); the re-initialized group (§Related finding) fixed 2026-12-24. Lane `std-handles` found it with
+`std-handles-fix`, 2026-12-04); **`Thread.Mutex.DarwinImpl` fixed** by way 2 of §Resolution
+(the opaque word 2026-12-20, the OS rows 2026-12-25); the re-initialized group (§Related finding) fixed 2026-12-24. Lane `std-handles` found it with
 the probes of PR #886 (`Io.AnyFuture`) and confirmed it on main `c07988d74` and again on
 `26e195789`. The sections up to §Decision describe the state before the fix.
 
@@ -134,8 +134,9 @@ Two ways to close it, each sufficient alone:
    `Proofs/Threadsync/ThreadMutex.lean` proved again against them; macOS `threadsync` and every
    published domain stay. This is the end state; it is the larger piece of work.
 
-Until one of them lands, a theorem about a program that reads a held `DarwinImpl` lock word
-(macOS, 0.14.1/0.15.2) is a theorem about the model's 1.
+Way 2 is done: a word in use holds opaque handle bytes since 2026-12-20 (OSL-01, `unfairHeld`), so
+the read is `.unspecified`; since 2026-12-25 `DarwinImpl` is translated std code over the OS rows
+of the three C functions (`ZigLean/Os/UnfairLock.lean`), and the hand rows are deleted.
 
 ## The fact
 

@@ -19,16 +19,17 @@ The model rules of `Thread.claim` (the join call), `Thread.join` (its end) and `
   is `.illegal` (`claim_self`).
 - **No circle.** Joins that go up in a rank never wait for themselves (`Conc.joinCycle_of_rank`); a circle of
   waiting joins is `.illegal` (`Thread.joinValid`).
-- **The reachable records** (`Reach`, `HandlesOk`): from a program's start, over every thread operation
-  (a spawn, one that fails, a join call, the end of a join, a detach, an exit) and every other step, a
-  handle is in one of the four states of `ThreadRec` (`Reach.states`), and the spawner's clock covers
-  the spawn. So `Thread.handleOpen` asks exactly that the clock of the consumer covers the spawn
+- **The records that the steps reach** (`Reach`, `HandlesOk`): from a program's start, over the steps of
+  `ThreadStep` (a spawn, one that fails, a join call, the end of a join, a detach, an exit, and a step
+  that keeps the handles' records and lowers no clock), a handle is in one of the four states of
+  `ThreadRec` (`Reach.states`), and the spawner's clock covers the spawn. No theorem says yet that a turn
+  of the scheduler is a chain of these steps (ledger row `join-right-lock-families`). So `Thread.handleOpen` asks exactly that the clock of the consumer covers the spawn
   (`handleOpen_iff`); its disjunct for the spawner changes no answer.
 - **Detach.** A detached thread runs independently of its creator: the scheduler keeps running it, and
   `main` may end first (`Sched.State.leaks`, `consumed_detach`). There is no happens-before edge from
-  the detached thread to anyone (`detach_clocks`). After `main`'s end the detached threads take any
-  number of turns before the process exits (`Sched.tail`, premise THR-10), so an access that one makes
-  only after that point is explored too: `main` ends with the protocol's invariant (`Proto.MainEnd`).
+  the detached thread to anyone (`detach_clocks`). If one still runs at `main`'s end, every thread that is
+  left, detached or not, may take turns before the process exits (`Sched.tail`, premise THR-10), so an
+  access that one makes only after that point is explored too: `main` ends with the protocol's invariant (`Proto.MainEnd`).
 - **Stack data.** A detached thread can outlive the frame of the function that spawned it. The
   frame's stack blocks die at the frame's exit (`free`), and every access to a dead block, by any
   thread, throws `.illegal` (`access_dead_any`, `load_dead`, `store_dead`, `frame_exit_kills`): no
@@ -249,13 +250,13 @@ inductive ThreadStep : Mem → Mem → Prop
         r'.spawner = r.spawner ∧ r'.joined = r.joined ∧ r'.released = r.released ∧ r'.joiner = r.joiner)
       (hc : ∀ u : Nat, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) : ThreadStep m m'
 
-/-- The memories of a run that starts with `main` alone. -/
+/-- The memories that the steps of `ThreadStep` reach from the start with `main` alone. -/
 inductive Reach : Mem → Prop
   | start {m : Mem} (hth : m.threads = #[{ spawner := 0, joined := true }]) (hb : m.born = #[#[]])
       (hc : m.clocks.size = 1) (h0 : m.current = 0) : Reach m
   | step {m m' : Mem} (h : Reach m) (hs : ThreadStep m m') : Reach m'
 
-/-- What every reachable memory satisfies. -/
+/-- What every memory that these steps reach satisfies (`Reach`). -/
 structure HandlesOk (m : Mem) : Prop where
   bsize : m.born.size = m.threads.size
   csize : m.clocks.size = m.threads.size
@@ -555,18 +556,6 @@ theorem not_bytesAt_granted {own : ThreadId → Zig.Res} {rO : Zig.Res} {t c : T
 /-! ## Rules for a proof over all schedules -/
 
 variable {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {n : Nat}
-
-/-- A `MemM` call with a known successful run that keeps the number of threads. -/
-theorem WP.callMC_ok {α : Type} {x : MemM α} {v : α} {m' : Mem} {s : σ}
-    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop} (hx : (x.run m).run = some (.ok (v, m')))
-    (hsz : m'.threads.size = m.threads.size) (h : Q (v, s) G m' n) :
-    P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n := by
-  refine WP.callMC (fun e he => ?_) (fun a m'' hr => ?_) fun hn => by rw [hx] at hn; cases hn
-  · rw [hx] at he; cases he
-  · rw [hx] at hr
-    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
-    obtain ⟨rfl, rfl⟩ := hr
-    exact ⟨hsz, h⟩
 
 /-- `detachC` of an open handle: no stop, no error; the record is consumed. -/
 theorem WP.detachC_open {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}

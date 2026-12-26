@@ -466,8 +466,8 @@ theorem wp_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
   · obtain ⟨r₁, r₂, h1, h2, hc, hne, hi'⟩ := key c m' hf
     exact ⟨(r₂, .run R [] none a), ⟨B, R, a, hC, hpl, h2, rfl⟩, h _ _ _ _ _ hk hi' h1 hc hne⟩
 
-/-- `wp_spawn` after an update `hj` of a part `J` of the thread's (the thread's value in read shares,
-`EUpd.pts_halves`): the caller names the update, the planner finds `J`. -/
+/-- `wp_spawn` after an update `hj` of a part `I` of the thread's (the thread's value in read shares,
+`EUpd.pts_halves`): the caller names the update, the planner finds `I`. -/
 theorem wp_spawn_upd {tgt : Tgt} {Pa A B R I Y F : FAssn} (hC : C tgt B R) (hj : EUpd I Y)
     {Q : Except ErrName ThreadId × σ → (ThreadId → Res × FJ) → Mem → Nat → Prop}
     (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hp : Pa r) (hJ : EUpd Pa (I ⋆ F))
@@ -649,8 +649,8 @@ theorem wp_join {Pa R : FAssn} {ks' : List (ThreadId × FAssn)}
   have := hR.claim (upd_self _ _ _) hk
   rwa [upd_upd] at this
 
-/-- `wp_join` with an update `hj` of a part `J` of what the thread then has (the readers' shares
-together, `EUpd.halves_pts`): the caller names the update, the planner finds `J`. -/
+/-- `wp_join` with an update `hj` of a part `I` of what the thread then has (the readers' shares
+together, `EUpd.halves_pts`): the caller names the update, the planner finds `I`. -/
 theorem wp_join_upd {Pa R I Y F : FAssn} {ks' : List (ThreadId × FAssn)}
     (hj : EUpd I Y) {Q : Unit × σ → (ThreadId → Res × FJ) → Mem → Nat → Prop}
     (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hcur : m.current = t)

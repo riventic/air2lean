@@ -640,8 +640,9 @@ def _root_.Zig.Mem.unjoined (m : Mem) : Bool := m.threads.any fun r => !r.joined
 /-- The current thread may consume the handle of `tid` (C07), by a join or a detach: the thread
 exists, nobody joined, detached or started to join it, it is not a deferred task that its group still
 records (`Mem.isGated`), and the spawn happened before (`Mem.born`). The spawner's own later steps are
-after the spawn in program order, so its clock always covers `born`; the first disjunct only saves a
-proof that fact (`Conc.Detach.handleOpen_iff`). -/
+after the spawn in program order, so its clock covers `born` in each memory that the steps of
+`Conc.Detach.ThreadStep` reach; there the first disjunct changes no answer and only saves a proof that
+fact (`Conc.Detach.handleOpen_iff`). -/
 def handleOpen (m : Mem) (tid : ThreadId) : Bool :=
   match m.threads[tid]? with
   | some rec =>
