@@ -110,7 +110,7 @@ def seedOnly [Ext] (early : Bool) : ConcM Tgt (Except ErrName (BitVec 32)) := do
   | .error e => pure (.error e)
   | .ok h =>
     let v ← if early then ConcM.liftMem (load (BitVec 32) 4 seed) else pure 0
-    let _ ← ConcM.sync (Tgt := Tgt) (.join h)
+    let _ ← ConcM.join (Tgt := Tgt) h
     let v ← if early then pure v else ConcM.liftMem (load (BitVec 32) 4 seed)
     ConcM.liftMem (free seed)
     pure (.ok v)

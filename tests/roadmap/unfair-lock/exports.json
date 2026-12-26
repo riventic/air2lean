@@ -1,0 +1,28 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "unfair_lock.zig",
+      "filter": "unfair_lock.tries,unfair_lock.freeWord,unfair_lock.heldWord,unfair_lock.recursive,unfair_lock.unlockFree,unfair_lock.add,unfair_lock.counter,unfair_lock.release,unfair_lock.foreignUnlock",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-lc"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air-mutex/{version}",
+      "source": "unfair_mutex.zig",
+      "filter": "unfair_mutex.mutexTries,Thread.Mutex.lock,Thread.Mutex.unlock,Thread.Mutex.tryLock,Thread.Mutex.DarwinImpl.",
+      "versions": ["0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-lc"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air-reject/{version}",
+      "source": "reject.zig",
+      "filter": "reject.wordLock",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-lc"],
+      "cwd": "repo"
+    }
+  ]
+}

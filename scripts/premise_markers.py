@@ -1,8 +1,8 @@
-"""The translator's caller-obligation markers (W1; docs/premises.md ALC-09, IOM-01).
+"""The translator's caller-obligation markers (W1; docs/premises.md IOM-01).
 
-`Air2Lean/Emit.lean` (`interfacePremiseMarker`) writes `-- air2lean-premises: {"ALC-09":[0]}`
-on the line before each generated `def` with a parameter that contains a `std.mem.Allocator`
-(ALC-09) or a `std.Io` (IOM-01), with the indices of those parameters. scripts/premises.py
+`Air2Lean/Emit.lean` (`interfacePremiseMarker`) writes `-- air2lean-premises: {"IOM-01":[0]}`
+on the line before each generated `def` with a parameter that contains a `std.Io` (IOM-01),
+with the indices of those parameters. scripts/premises.py
 derives the premises from them per theorem; proof receipts and scripts/claims.py list them per
 audited theorem (`caller_obligations`). It also reads the translator's metadata of a generated
 module (`generated_module`: namespace and model bindings), from which scripts/assumptions.py

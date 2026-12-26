@@ -489,7 +489,7 @@
     "handle_fields.zig": "299a085bf6d7ab79e7258fdccca21563d4aad736ed2b3fd36cf6f86e4c6e4a76",
     "io_fields.zig": "75717843d3be6e0caa3a75c3685d637be465be67fb8393f83754be7cbf03a3ae",
     "literal_ptrs.zig": "d8845fcc8b949e7aad6cbc1743a16181fc511f5e1465ba48e67cd782d06c8e72",
-    "opaque_ptrs.zig": "6c2961739c8a5a3e732e7e618215fbad286409ea1892e7ca0a34147bd6ae3c4e",
+    "opaque_ptrs.zig": "8cf2cc9b8e8a25faed89cb35effe13d784772da5f9729dd03e24cdadf68d1e94",
     "reject.zig": "399f64fa498d94119fdaa7bea8b5a4f1d9584ee548f8883f0c96eef96133a2b0",
     "roundtrip.zig": "478123f47114c7286c9a53979a33cb7273449ce15bef916afc9a1bed06921463",
     "std_handles.zig": "2cc43ba2e7779874dd2aa271ab6fcf8b4230d90e02708a2930ecc8742f47fcd3"

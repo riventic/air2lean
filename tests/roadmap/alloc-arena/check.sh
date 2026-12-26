@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Allocator milestone 2: std.heap.ArenaAllocator (Zig 0.16.0, lock-free) translated from its AIR with
 # its child allocators (FixedBufferAllocator, page_allocator) down to posix.mmap/munmap/mremap
-# (`--allocator-model translated`, docs/alloc-arena.md). Checks: the retained translations are the
+# (docs/alloc-arena.md). Checks: the retained translations are the
 # fresh ones (the stock arena on both targets, the patched one of upstream/arena-fix.patch on
 # x86_64-linux); they elaborate; the one-thread results equal the native ones (AllocArena/Eval.lean;
 # the stock arena's O-E run is illegal where native code has undefined behaviour); obstructions
@@ -39,7 +39,7 @@ EOF
 python3 -B scripts/fixture-exports.py check alloc-arena
 translate() {  # translate VERSION DIR MODULE OUT: OUT is AllocArena.MODULE from air/VERSION/DIR
   "$translator" "$here/air/$1/$2" -o "$4" \
-    --namespace "AllocArena.$3" --prefix "arena." --allocator-model translated
+    --namespace "AllocArena.$3" --prefix "arena."
 }
 # The stock arena (both targets) and the patched one (upstream/arena-fix.patch, x86_64-linux).
 for pair in "arena-linux ArenaLinux" "arena-macos ArenaMacos" "arena-fixed-linux ArenaFixedLinux"; do
@@ -102,7 +102,7 @@ for name in Code.alloc_spec Code.cAllocSpec Code.reset_free_all_inst ArenaSpecFi
 done
 theorems+=(--declaration AllocArena.Core.free_node --declaration AllocArena.ArenaSpec.loop19_ct
   --declaration AllocArena.ArenaSpec.loop78_ct --declaration AllocArena.Admission.creation_start)
-# Each spec is split into modules that build in parallel (ArenaSpec*.lean's module doc).
+# Each spec is split into modules that build in parallel (ArenaSpec/Entries.lean's module doc).
 specs=()
 for spec in ArenaSpec ArenaSpecMacos ArenaSpecFixed; do
   specs+=("$spec")

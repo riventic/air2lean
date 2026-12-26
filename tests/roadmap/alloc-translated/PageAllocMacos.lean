@@ -6,20 +6,21 @@ import ZigLean.Sep.Core.WitnessStart
 
 The macOS counterpart of `PageAlloc.lean`: `fallocSpec`, the translated
 `std.heap.PageAllocator` (`AllocTranslated/PageMacos.lean`, aarch64-macos, 16 KiB pages) satisfies
-`FAllocSpec FLogic.partial vt c ainv`, from the generated code and the OS mapping model only
+`FAllocSpec FLogic.total vt c ainv`, from the generated code and the OS mapping model only
 (premise OSM-01: on macOS `posix.mmap`/`munmap` are libc's, modelled by the same `Os.mmap`/
 `Os.munmap` at `Os.Target.macos`; there is no `mremap`). No model of the allocator is used.
 
 * **The allocator state** is the one of x86_64-linux at this target's page size
   (`PageTok.hown`): the hint word `addr_hint` as a pointer-valued atomic points-to and, for a
   non-null hint, the knowledge of its block's address, page-aligned. **`alloc` is proved by the
-  invariant and `fsym`** (`alloc_ct`, the `CTriple` backend), as on x86_64-linux; `resize`,
+  invariant and `fsym`** (`alloc_total`, the `CTriple` backend), as on x86_64-linux; `resize`,
   `remap` and `free` frame the state (`PageSpecMacos.lean`).
 * **The call.** `alloc` is a concurrent function (its hint is an atomic); the vtable entry is its
   call in the caller's thread, each atomic op's oracle choice `0` (`Sched.soloRun`).
 * **Every alignment** (`ainv = inv own`), as on x86_64-linux (`PageAlloc.lean`): above a page,
   `map` unmaps the pages before the aligned address and behind the granted ones.
-* **Partial correctness** of `alloc` (`CTriple`); `free`, `resize` and `remap` are total.
+* **Total correctness** (`cvt_total`): in every run, whatever the other threads do at its stops, an
+  entry returns after at most five of them.
 * **Creation** (`fallocSpec.creation`, `docs/claim-strength.md`): the null hint word that the
   translated program initializes (`PageMacos.mem0`, global 0) establishes the state, for every
   placement and arbitrary input stream (`fallocSpec.creation_admission`).
@@ -46,39 +47,42 @@ set_option maxHeartbeats 7100000 in
 thread rules and the OS mapping rules (`FTotalTriple.mmapC`, `munmapPrefixR`, `munmapTailR`,
 OSM-01). The walk has eight branches with the mapping's prefix and tail `munmap`s in a symbolic
 `2 ^ k`: 5653554 (thousand) heartbeats measured, the budget 1.25 times that
-(`docs/perf-budgets.md`). -/
-theorem alloc_ct (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
+(`docs/perf-budgets.md`). It returns after at most five stops: the hint's load, `mmap`, the
+`munmap`s of the prefix and of the tail, and the `cmpxchg` of the hint. -/
+theorem alloc_total (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
     (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
-    CTriple (Tgt := Tgt) (ainv.own ⋆ ainv.fee φ) (heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra)
+    CTriple (Tgt := Tgt) (ainv.own ⋆ ainv.fee φ)
+      ((heap_PageAllocator_alloc c len ⟨BitVec.ofNat 6 k⟩ ra).deadline 5)
       (ainv.allocPost len.toNat k φ) := by
   unfold heap_PageAllocator_alloc
   fsym
 
-/-- **The translated `PageAllocator` meets the concurrent allocator contract on aarch64-macos**
-(`CAllocSpec`), for every alignment, from the generated code and OSM-01 only. Every entry stops
-before each step on shared state. -/
-theorem cvt_spec (c : Ptr) : CAllocSpec cvt c ainv :=
+/-- **The translated `PageAllocator` meets the total concurrent allocator contract on aarch64-macos**
+(`CAllocSpec` of the entries with a deadline), for every alignment, from the generated code and
+OSM-01 only. Every entry stops before each step on shared state, and returns after at most five
+stops whatever the other threads do there. -/
+theorem cvt_total (c : Ptr) : CAllocSpec (cvt.deadline 5) c ainv :=
   CAllocSpec.of_ctriples
-    (fun len k ra φ hlen hk hfit => alloc_ct c len k ra φ hlen hk hfit)
+    (fun len k ra φ hlen hk hfit => alloc_total c len k ra φ hlen hk hfit)
     (fun s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq =>
-      resize_ct (own := own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq)
+      (resize_total (own := own) c s k n ra A S K q q' φ tl hk hn hfit hpos hq hqq).deadline_mono
+        (by decide))
     (fun s k n ra φ bs hk hn hfit hlen hpos =>
-      remap_ct (own := own) c s k n ra φ bs hk hn hfit hlen hpos)
-    (fun s k ra φ bs _ hlen hpos => free_ct (own := own) c s k ra φ bs hlen hpos)
+      (remap_total (own := own) c s k n ra φ bs hk hn hfit hlen hpos).deadline_mono (by decide))
+    (fun s k ra φ bs _ hlen hpos =>
+      (free_total (own := own) c s k ra φ bs hlen hpos).deadline_mono (by decide))
+
+/-- The contract without the deadline. -/
+theorem cvt_spec (c : Ptr) : CAllocSpec cvt c ainv := (cvt_total c).of_deadline
 
 /-- The translated vtable, each entry called in the caller's thread (`Sched.soloRun`): the
 reading of a call that no other thread interrupts. -/
 def vt : RawVTable := cvt.solo 16
 
-/-- **`alloc`**, for every alignment. -/
-theorem alloc_spec (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
-    (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
-    FTriple (ainv.own ⋆ ainv.fee φ) (vt.alloc c len k ra) (ainv.allocPost len.toNat k φ) :=
-  (alloc_ct c len k ra φ hlen hk hfit).toSolo 16
-
-/-- **The translated `PageAllocator` satisfies `FAllocSpec` on aarch64-macos** (partial correctness), for
-every alignment, from the generated code and OSM-01 only. -/
-theorem fallocSpec (c : Ptr) : FAllocSpec FLogic.partial vt c ainv := (cvt_spec c).solo 16
+/-- **The translated `PageAllocator` satisfies `FAllocSpec` on aarch64-macos**, `alloc` included: every
+entry returns. For every alignment `ainv` accepts, from the generated code and OSM-01 only. -/
+theorem fallocSpec (c : Ptr) : FAllocSpec FLogic.total vt c ainv :=
+  (cvt_total c).solo_total (by decide)
 
 /-! ## Creation from the initialized hint word -/
 

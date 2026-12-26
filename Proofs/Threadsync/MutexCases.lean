@@ -30,7 +30,8 @@ namespace Threadsync.CaseContracts.V0_15_2.H_64617277696e
 open Threadsync.Gen.V0_15_2.H_64617277696e
 
 -- BEGIN case instances source unfairLock
-/-- `Thread.Mutex`'s code in this profile (`DarwinImpl`: `os_unfair_lock`, premise OSL-01). -/
+/-- `Thread.Mutex`'s code in this profile (`DarwinImpl` over the OS rows `os_unfair_lock_lock` and
+`os_unfair_lock_unlock`, premise OSL-01). -/
 def mutexCode : DarwinMutexCode Tgt where
   M := Thread_Mutex
   mutexOf w := { impl := { oul := { _os_unfair_lock_opaque := w } } }
@@ -38,16 +39,26 @@ def mutexCode : DarwinMutexCode Tgt where
     have h : (Enc.encode w).size = 4 := LawfulEnc.size_encode w
     show Enc.fields 4 [(0, Enc.fields 4 [(0, Enc.fields 4 [(0, Enc.encode w)])])] = _
     rw [fields_whole h, fields_whole h, fields_whole h]
+  F := { σ := Thread_Mutex_DarwinImpl_lockLocals, E := Thread_Mutex_DarwinImpl_lockExit,
+         ret := .ret, fin := fun | .ret => pure () }
+  darwinLock := Thread_Mutex_DarwinImpl_lock
+  darwinLock_eq _ := by
+    simp only [Thread_Mutex_DarwinImpl_lock, ThreadMutexCode.wrapOf, pure_bind]
   FL := { σ := Thread_Mutex_lockLocals, E := Thread_Mutex_lockExit, ret := .ret,
           fin := fun | .ret => pure () }
   lock := Thread_Mutex_lock
   lock_eq _ := by
-    simp only [Thread_Mutex_lock, DarwinMutexCode.callOf, pure_bind]
+    simp only [Thread_Mutex_lock, ThreadMutexCode.wrapOf, pure_bind]
+  FU := { σ := Thread_Mutex_DarwinImpl_unlockLocals, E := Thread_Mutex_DarwinImpl_unlockExit,
+          ret := .ret, fin := fun | .ret => pure () }
+  darwinUnlock := Thread_Mutex_DarwinImpl_unlock
+  darwinUnlock_eq _ := by
+    simp only [Thread_Mutex_DarwinImpl_unlock, ThreadMutexCode.wrapOf, pure_bind]
   FV := { σ := Thread_Mutex_unlockLocals, E := Thread_Mutex_unlockExit, ret := .ret,
           fin := fun | .ret => pure () }
   unlock := Thread_Mutex_unlock
   unlock_eq _ := by
-    simp only [Thread_Mutex_unlock, DarwinMutexCode.callOf, pure_bind]
+    simp only [Thread_Mutex_unlock, ThreadMutexCode.wrapOf, pure_bind]
 
 /-- This profile's `Thread.Mutex` is a mutex (`MutexImpl`). -/
 def mutex : MutexImpl Tgt := mutexCode.impl

@@ -158,12 +158,18 @@ end Ph
 
 /-- A thread's places (module doc). `sz` is `main`'s call snapshot inside its `broadcast`: the
 number of the state's writes at the call; `jd` is the number of `main`'s joins done (the joined
-waiters are `1 .. jd`). -/
+waiters are `1 .. jd`); `jw` is the waiter whose handle `main` consumed, for which it waits. -/
 structure X where
   ph : Ph := .none
   c : CPh := .out
   sz : Option Nat := none
   jd : Nat := 0
+  jw : Option ThreadId := none
+
+/-- The joiner in waiter `u`'s record at `main`'s places `x`: `main` once it consumed the handle (`j`:
+the join is done). -/
+def X.joiner (x : X) (u : ThreadId) (j : Bool) : Option ThreadId :=
+  if j || x.jw == some u then some 0 else none
 
 abbrev Gh := FLG × X
 
@@ -202,7 +208,7 @@ def ok (g : Gh) : Prop := (g.2.c).busy = false ∧ g.2.ph ≠ .hl
 /-- Thread `u` is a waiter that `main` spawned: at a waiter's place, and at its end once `main`
 joined it. -/
 def Kid (Y : ThreadId → X) (m : Mem) (u : ThreadId) : Prop :=
-  ∃ j, m.threads[u]? = some { spawner := 0, joined := j } ∧ (Y u).ph.isKid ∧
+  ∃ j, m.threads[u]? = some { spawner := 0, joined := j, joiner := (Y 0).joiner u j } ∧ (Y u).ph.isKid ∧
     (j = true → (Y u).ph = .fin)
 
 /-- The threads: `main` alone before its spawns, with the first waiter at its second spawn, and
@@ -281,7 +287,7 @@ def proto (kidOf : Tgt → Option Ptr) : Proto Tgt Gh where
 
 /-- `main`'s post: the result, and every thread joined. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 2 ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok 2 ∧ allConsumed m
 
 /-- **The protocol gives the sync objects' environments**, from the globals in its rest. -/
 theorem gives {kidOf : Tgt → Option Ptr} : (proto Lo kidOf).Gives Lo.env :=
@@ -563,18 +569,19 @@ theorem U_own_native {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {t : ThreadId
 /-- The threads' shape after a step that keeps every program place and the `X` of a thread that
 is not running yet (or `main` before its spawns). -/
 theorem Shape.congr {Y Y' : ThreadId → X} {m m' : Mem} (h : Shape Y m)
-    (hth : m'.threads = m.threads) (hph : ∀ u, (Y' u).ph = (Y u).ph)
+    (hth : m'.threads = m.threads) (hph : ∀ u, (Y' u).ph = (Y u).ph) (hjw : (Y' 0).jw = (Y 0).jw)
     (hfr : ∀ u, Y u = {} ∨ Y u = { ph := .pre } → Y' u = Y u) : Shape Y' m' := by
+  have hjo : (Y' 0).joiner = (Y 0).joiner := by unfold X.joiner; rw [hjw]
   unfold Shape Kid at *
   rw [hth]
   have hz : ∀ k u, k ≤ u → (∀ u, k ≤ u → Y u = {}) → Y' u = {} := fun k u hu hy => by
     rw [hfr u (.inl (hy u hu))]; exact hy u hu
   obtain ⟨h0, ⟨hsz, hy0, hyu⟩ | ⟨hsz, h1, hk1, hyu⟩ | ⟨hsz, h1, h2, h3, hk1, hk2, hyu⟩⟩ := h
   · exact ⟨h0, .inl ⟨hsz, by rw [hfr 0 (.inr hy0)]; exact hy0, fun u hu => hz 1 u hu hyu⟩⟩
-  · exact ⟨h0, .inr (.inl ⟨hsz, by rw [hph]; exact h1, by simp only [hph]; exact hk1,
+  · exact ⟨h0, .inr (.inl ⟨hsz, by rw [hph]; exact h1, by simp only [hph, hjo]; exact hk1,
       fun u hu => hz 2 u hu hyu⟩)⟩
   · exact ⟨h0, .inr (.inr ⟨hsz, by rw [hph]; exact h1, by rw [hph]; exact h2, by rw [hph]; exact h3,
-      by simp only [hph]; exact hk1, by simp only [hph]; exact hk2, fun u hu => hz 3 u hu hyu⟩)⟩
+      by simp only [hph, hjo]; exact hk1, by simp only [hph, hjo]; exact hk2, fun u hu => hz 3 u hu hyu⟩)⟩
 
 /-- Only `main` (thread 0) is at a place of `main`. -/
 theorem Shape.zero {Y : ThreadId → X} {m : Mem} (h : Shape Y m) {u : ThreadId}
@@ -812,7 +819,11 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     fun u => by rw [hjB, (hph 0).2.2]; exact hu.jn u,
     fun u hj => hu.jc_step hjt (fun _ e => hs.others e) (hclk 0) u (by rw [← hjB]; exact hj)⟩
   · -- shape
-    refine Shape.congr hu.shape hth (fun u => (hph u).1) fun u hfr => ?_
+    refine Shape.congr hu.shape hth (fun u => (hph u).1) (by
+      show (G' 0).2.jw = (G 0).2.jw
+      by_cases e : (0 : ThreadId) = t
+      · subst e; rw [hXt]
+      · rw [hG 0 e]) fun u hfr => ?_
     by_cases e : u = t
     · subst e
       have hc : (G u).2.c = .out := by rcases hfr with h' | h' <;> rw [h']
