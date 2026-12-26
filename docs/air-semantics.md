@@ -730,11 +730,9 @@ functions that `Raw.canonicalizeTraced` normalizes, each bound or not by `boundR
 | `dropDeadAllocPlaceholders` | 110 | 0 | the theorem is vacuous: `Sem` is stuck at the placeholder |
 | `itemReads` | 57 | 1,096 | the third pattern, a whole-array or vector `load` then `array_elem_val` |
 | `dropDeadRuntimeLanePtrs` | 26 | 0 | the theorem is vacuous for a bit-pointer |
-| `errTraces` | 24 | 0 | the input does not decode (no trace register in `Sem`) |
-| `versionTags` | 5 | 3,512 | the input does not decode |
 
-`argRanks` (842), `boolOps` (120), `dropTrueChecks` (529), `renumber` (17,123) and `sinkPastChecks`
-(20) are bound wherever they fire.
+`versionTags` (3,517), `errTraces` (24), `argRanks` (842), `boolOps` (120), `dropTrueChecks` (529),
+`renumber` (17,123) and `sinkPastChecks` (20) are bound wherever they fire.
 
 Each certificate's report names, for every function of the program, the rewrites that fired on
 it, as a line ``* `<fn>` trusted-Canon: <passes>`` (or `none`), in pipeline order. `Raw.canonicalizeTraced`

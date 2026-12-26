@@ -40,19 +40,23 @@ def main : IO Unit := do
   for (tag, reason, version) in families do
     for marked in [false, true] do
       let j := file #[instruction tag true marked] version
-      rejectedWith j reason
-      rejectedWith j s!"routing: inst 42: tag '{tag}'"
+      -- An unmarked set is decoded (`Raw.errTraces`), which names what is wrong with it.
+      let decoded := tag == "set_err_return_trace" && !marked
+      unless decoded do rejectedWith j reason
+      rejectedWith j <| if decoded then "routing: inst 42: `set_err_return_trace` needs an instruction's value"
+        else s!"routing: inst 42: tag '{tag}'"
       -- Recursive normalization preserves the nested instruction context.
       let nested := file #[obj [("id", num 7), ("tag", .str "block"),
         ("ty", num 0), ("body", .arr #[instruction tag true marked])]] version
-      rejectedWith nested s!"routing: inst 42: tag '{tag}'"
+      rejectedWith nested <| if decoded then "routing: inst 42: `set_err_return_trace` outside the top-level body"
+        else s!"routing: inst 42: tag '{tag}'"
     let (_, log) := inspect "runtime-tags.json" (file #[instruction tag] version).compress {}
     require (log.items.any (fun d => d.code == .exporterUnsupported &&
       d.anchor.instruction == some 42 && has d.message reason))
       "structured exporter marker must retain the shared reason and exported id"
   -- `ret_addr` (docs/air-json.md §Error return trace): an older exporter's marker keeps the
-  -- error-return-trace reason; an unmarked one is admitted only as a stored value (undefined
-  -- bytes), so one without any use is admitted (tests/roadmap/error-tracing rejects other uses).
+  -- error-return-trace reason; an unmarked one normalizes to `Op.retAddr`, which the check admits
+  -- by the allocator model (test_cli.py here and in tests/roadmap/error-tracing).
   let retAddr := file #[instruction "ret_addr"]
   rejectedWith retAddr "error-return-trace operation"
   rejectedWith retAddr "routing: inst 42: tag 'ret_addr'"
@@ -63,7 +67,7 @@ def main : IO Unit := do
     d.anchor.instruction == some 42 && has d.message "error-return-trace operation"))
     "structured exporter marker of ret_addr must retain the error-return-trace reason"
   require (process (file #[instruction "ret_addr" true false])).toOption.isSome
-    "an unmarked ret_addr without a use must remain admitted"
+    "an unmarked ret_addr must normalize"
   for tag in ["inferred_alloc", "inferred_alloc_comptime"] do
     for version in ["0.14.1", "0.15.2", "0.16.0"] do
       rejectedWith (file #[instruction tag false] version) "unresolved inferred allocation"

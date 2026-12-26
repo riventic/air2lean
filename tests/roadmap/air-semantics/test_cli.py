@@ -389,8 +389,8 @@ def check_error_traces(binary, work):
         fired = {f['name']: f['fired'] for f in json.loads(trace.read_text())['functions']}
         traced = [name for name, passes in fired.items() if 'errTraces' in passes]
         assert len(traced) == 6, (version, fired)
-        strong = claim_trusted(text, needs_le=True)
-        assert not [name for name in traced if strong[name]], (version, strong)
+        trusted, strong = trusted_canon(text), claim_trusted(text, needs_le=True)
+        assert not [name for name in traced if trusted[name] or 'errTraces' in strong[name]], (version, strong)
 
 
 def check_no_escape_hatches():
