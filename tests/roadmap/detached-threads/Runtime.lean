@@ -205,10 +205,10 @@ theorem stack_read_before_exit : run [0, 1] stackMain = .illegal := by decide +k
 theorem stack_read_after_exit : run [0, 0, 1] stackMain = .illegal := by decide +kernel
 
 /-- `main` ends and the process exits before the reader runs. -/
-theorem stack_main_ends_first : run [0, 0, 0] stackMain = .ok 0 := by decide +kernel
+theorem stack_main_ends_first : run [0, 0, 0, 0] stackMain = .ok 0 := by decide +kernel
 
 /-- `main` ends first and the reader runs before the process exits: a use after free. -/
-theorem stack_read_after_main : run [0, 0, 0, 1] stackMain = .illegal := by decide +kernel
+theorem stack_read_after_main : run [0, 0, 0, 0, 1] stackMain = .illegal := by decide +kernel
 
 /-- `main` frees the local that the detached reader captured, sets the flag `f` last and ends. (Nobody
 frees `f`: it stands for a global.) -/
