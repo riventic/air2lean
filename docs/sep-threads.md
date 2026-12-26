@@ -504,7 +504,8 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
   `Res`; `FCapture.fork_grant` and `join_regain` are `FOwned.fork`/`join`
   (`tests/roadmap/spawn-failure`, `tests/roadmap/thread-tuples`).
 * **Spawn failure** (`Thread/ThreadSpawn.lean`; the resource-free rules are in `SpawnLemmas.lean`):
-  the frame of a failed spawn keeps `FOwned` unchanged (`WP.spawnFailureRetains_fowned`). The
+  a failed spawn changes at most the caller's `errno` (`m' = m.changeErrno`), which no part owns, so
+  it keeps `FOwned` with the same parts (`WP.spawnFailureRetains_fowned`). The
   store of the `Io.Group` handle (`Zig.IoGroup.init`) is `fsym`'s step with the sequential
   `FTotalTriple.storeBlock` (`Mem/Local.lean`) in the thread (`ofSeq`).
 * **Detach** (`Conc/Detach.lean`, off the legacy layer): `not_bytesAt_granted` for

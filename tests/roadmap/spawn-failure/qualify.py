@@ -21,6 +21,10 @@ FIXTURE = ROOT / "tests/roadmap/spawn-failure"
 sys.path.insert(0, str(ROOT / "scripts"))
 from mutation_kill_log import killed as log_kill  # noqa: E402
 MUTANT_FILE, CHECK = "tests/roadmap/spawn-failure/qualify.py", "tests/roadmap/spawn-failure/check.sh"
+# The rows without the change of the caller's `errno`, run and rejected by Errno.lean.
+ERRNO_FILE = "tests/roadmap/spawn-failure/Errno.lean"
+ERRNO_MUTANTS = ["spawn-keeps-errno", "refused-spawn-keeps-errno", "async-choice-keeps-errno",
+                 "deferred-task-keeps-errno", "refused-concurrent-keeps-errno"]
 HEADER ="Thread assignment policy: fallible"
 HELPERS = runpy.run_path(str(ROOT / "scripts/normalize-generated.py"))
 def fresh_profile(records, version, names):
@@ -416,6 +420,12 @@ def qualify(mode, destination):
                  marker="audited spawn resource boundary passed")
         gate.run("kernel-runtime", lean + ["--run", str(FIXTURE / "Runtime.lean")],
                  marker="spawn failure kernel frames and runtime outcomes passed")
+        errno_log = gate.run("errno", lean + ["--run", str(FIXTURE / "Errno.lean")],
+                             marker="errno after a spawn passed")
+        for name in ERRNO_MUTANTS:
+            if f"mutant {name} rejected\n" not in errno_log:
+                raise RuntimeError(f"Errno.lean did not run the mutant {name}")
+        log_kill(ERRNO_FILE, ERRNO_MUTANTS, CHECK)
         generated = destination / "synthetic"
         generated.mkdir()
         gate.run("pipeline", lean + ["--run", str(FIXTURE / "Pipeline.lean"), str(generated)],

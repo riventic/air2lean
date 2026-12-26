@@ -104,8 +104,9 @@ theorem Fits.errnoStable (hF : L.Fits K P U ok) : P.ErrnoStable where
   keeps t G m ht hi := by
     have h0 : 0 < m.threads.size := Nat.lt_of_le_of_lt (Nat.zero_le t) ht
     obtain ⟨-, -, -, hi₀⟩ := hF.curT 0 hi h0
-    have hw := hF.wp_liftPartUnjoined (G := G) (G₀ := G) (g := G 0) (d := 0)
-      (Q := fun _ _ m' _ => P.inv G m') (by rw [upd_same]; exact hi₀) rfl h0 (by simp [joinedB])
+    have hw := hF.wp_liftPartUnjoined (m := { m with current := 0 }) (t := 0) (G := G) (G₀ := G)
+      (g := G 0) (d := 0) (Q := fun _ _ m' _ => P.inv G m') (by rw [upd_same]; exact hi₀) rfl h0
+      (by simp [joinedB])
       (FTTotalTriple.changeErrnoOf (P := fun r => r = L.part (G 0)) t).1 rfl
       (fun _ m' r' _ hq _ hi' => by subst hq; rwa [L.setPart_self, upd_same] at hi')
       (.inr (FTTotalTriple.changeErrnoOf t).2)

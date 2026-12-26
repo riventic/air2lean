@@ -255,8 +255,10 @@ access by another thread is `.illegal` already.
 (`__bsdthread_create`, `__pthread_kill`) also store it. A `pthread_create` that ran out of threads returned
 `EAGAIN` (35) with `ENOMEM` (12) in `errno` (observed on macOS 27.2.1, aarch64). Every other modelled libc
 call leaves the cell as it was; [OSK-02](premises.md#osk-02) gives the reason for each, and
-`tests/roadmap/os-threads/Check.lean` runs each call from `errno = 0`. The hand-written std models are not
-covered yet (ledger row [errno-std-hand-rows](engine-ledger.md#row-errno-std-hand-rows)).
+`tests/roadmap/os-threads/Check.lean` runs each call from `errno = 0`. The hand-written std models that
+start a thread change the cell too ([spawn-failure.md](spawn-failure.md#the-callers-errno)). Those of
+`mem.Allocator` and of cancelation and `await` are not covered yet (ledger row
+[errno-std-hand-rows](engine-ledger.md#row-errno-std-hand-rows)).
 
 ## Malloc
 

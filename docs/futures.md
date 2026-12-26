@@ -82,7 +82,9 @@ In `Io/Threaded.zig`, `async`, `await`, `cancel` and `checkCancel` differ only b
 `ZigLean/Conc/FutureLemmas.lean` holds the semantic rules. It is proof-only and is not part of
 `ZigLean.lean`. It provides the result-cell rules (`Holds`, `complete_holds`, `take_eq`), the
 round trips of pending and consumed futures, idempotence, and a rely-guarantee protocol for one
-task (`futureProto`). The protocol has a task rule (`task_wp`), spawner rules (`wp_asyncWithPolicyC`,
+task (`futureProto`). Its invariant puts the pending record at a nonnegative offset, so the result cells
+(8 bytes and more into it) are not in an `errno` cell, which a start may change
+([spawn-failure.md](spawn-failure.md#the-callers-errno)). The protocol has a task rule (`task_wp`), spawner rules (`wp_asyncWithPolicyC`,
 `wp_asyncC`, `wp_asyncEagerC`, `await_wp`, `cancel_wp`, `await_consumed_wp`, `cancel_consumed_wp`) and a cancelation-point rule (`wp_checkCancelC`).
 
 `Futures/Proofs.lean` applies these rules to the **generated** code of `futures.zig`. The
