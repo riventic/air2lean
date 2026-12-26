@@ -1451,12 +1451,12 @@ certificate with the first reason found:
 | an instruction outside the fragment | 11 |
 | a parameter that is not an integer, float, `bool`, vector, enum, error, pointer, slice or struct of these (optionals, unions, packed structs, …) | 10 |
 | a call of a function outside the fragment (6 of them of `atomic.Value(u32).init`) | 7 |
-| a futex, lock or `Io.Group` call, which the interpreter runs, without a certificate rule | 5 |
-| an operand outside the fragment | 4 |
+| an atomic op on a type outside the fragment (an enum) | 5 |
+| an operand outside the fragment; a store of a type outside the fragment (2 of them of a `std.Io`) | 4 each |
 | an access through a pointer outside the fragment; an operand of a vector operation outside the fragment (a constant); a load of a type outside the fragment | 3 each |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
 | a slice parameter whose items are not integers, `bool` or structs of these (floats) | 3 |
-| a store, an atomic op, a `switch` or a result outside the fragment | 2 each |
+| a `switch` or a result outside the fragment | 2 each |
 | a return type outside the fragment; an overflow builtin on vectors; a comparison of other values; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
@@ -1789,6 +1789,8 @@ Certificates and proofs, by the functions they unlock in the committed examples:
    `f_sound`: the Lean type of an error does not say which errors the parameter allows.
 6. **Concurrency** ([§Concurrent functions](#concurrent-functions)): field
    paths into a register local, which `atomic.Value(T).init` uses for its result (8 functions of `atomics`
-   and `threads` store one); certificate rules for the bound calls of `std.Io` (5 functions of `iogroup`).
+   and `threads` store one); atomic ops on an enum
+   (`Io.Mutex`, 4 functions of `iogroup`) and `std.Io` and `Io.Group` values in memory, which have no bytes in the
+   interpreter (the 3 others).
 
 Proposed classification: V01 and V02 stay **research**; this page is partial evidence for both.

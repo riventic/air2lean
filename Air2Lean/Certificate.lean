@@ -1362,10 +1362,10 @@ def viewCallsOf (funcs : Array Func) (f : Func) : Except String (List Sem.ViewCa
     if seen.any fun s => s.name == c.name && s.slots == c.slots then seen else seen ++ [c])
 
 /-- The type of the value that a futex wait expects in its word. -/
-def futexTy? (f : Func) (tys : Std.HashMap InstId TyId) (args : Array Val) : Option TyId :=
+def futexTy? (tys : Std.HashMap InstId TyId) (args : Array Val) : Option TyId :=
   args[2]?.bind fun v => match v with
     | .inst k => tys[k]?
-    | v => v.constTy?.filter fun _ => simpleVal f v
+    | v => v.constTy?
 
 /-- The dictionary of a futex word of type `t` as a term, with the rules for it (`Sem.Cert.futexWait_int`,
 `futexWait_enum`). -/
@@ -1399,7 +1399,7 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
       -- A step unfolds the encoding of a struct, and the equation of the target (`target_<fn>`) is over it.
       unless (structsIn g fields).isEmpty do throw s!"spawns `{w}` with a captured struct, which has no certificate rule"
     | .futexWait | .futexWaitU =>
-      unless ((futexTy? f tys args).bind (futexDict? f)).isSome do
+      unless ((futexTy? tys args).bind (futexDict? f)).isSome do
         throw s!"calls `{n}` on a word that is no 32-bit integer or enum"
     | .join | .detach | .futexWake | .osLock | .osUnlock | .osTryLock | .groupAwait | .groupCancel | .checkCancel =>
       pure ()
@@ -1975,7 +1975,7 @@ def concFacts (f : Func) (air : String) : List String × Array String := Id.run 
   -- The word of each futex wait: its dictionary, and an enum's bits in the generated instance.
   let words := (allInsts f.body).filterMap fun i => match i.op with
     | .call (.func n ..) args =>
-      if (Sem.boundFn? f n).any fun fn => fn matches .futexWait | .futexWaitU then futexTy? f tys args else none
+      if (Sem.boundFn? f n).any fun fn => fn matches .futexWait | .futexWaitU then futexTy? tys args else none
     | _ => none
   for t in words.toList.eraseDups do
     let some d := futexDict? f t | continue
