@@ -84,7 +84,9 @@ theorem creation_start_plain : FAdmit.Start ((mem child ⟨some 1, 0⟩ none non
     (by simp only [R]; ac_rfl)
   refine sep_mono_left (fun _ h => sep_mono_left (fun _ h => sep_mono_left (fun _ h => ?_) h)
     (sep_mono_right (fun _ h => sep_mono_left (fun _ _ => ?_) h) h)) h
-  · exact ⟨A1, 32, .global, ⟨by show (A1 + 0) % 8 = 0; omega, by decide, h.1⟩, h.2⟩
+  -- Both lists are empty: either order of the two heads (the mutant `arena-inv-lists-swapped` is `Entries`').
+  · exact ⟨A1, 32, .global, ⟨by show (A1 + 0) % 8 = 0; omega, by decide, h.1⟩,
+      by first | exact h.2 | exact sep_comm h.2⟩
   · exact sep_comm (sep_mono_left (P := emp) (fun _ h => ⟨Frac.one, sep_lift.mpr ⟨by decide, h⟩⟩) (sep_comm (sep_emp.mpr trivial)))
 
 /-- **The creation precondition is admissible**: it holds in the program's start memory. -/
