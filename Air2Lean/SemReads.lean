@@ -675,6 +675,17 @@ theorem ptrIsNull (p : Ptr) : ReadCongr (Zig.ptrIsNull p) := (ptrAddr p).bind fu
 theorem ptrRequireNonNull (p : Ptr) : ReadCongr (Zig.ptrRequireNonNull p) :=
   .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _))
 
+/-- The current thread's instance of a `threadlocal` global: its record, not its clock. -/
+theorem tlsPtr (key : BlockId) : ReadCongr (Zig.tlsPtr key) :=
+  of_read (fun m => match m.tlsInstance m.current key with
+      | some b => Pure.pure ⟨some b, 0⟩
+      | none => MonadExcept.throw .illegal)
+    (fun m => by
+      unfold Zig.tlsPtr
+      simp only [StateT.run_bind, StateT.run_get, pure_bind]
+      split <;> rfl)
+    fun _ _ _ => rfl
+
 theorem ptrNonnull (p : Ptr) : ReadCongr (Zig.ptrNonnull p) :=
   .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _))
 

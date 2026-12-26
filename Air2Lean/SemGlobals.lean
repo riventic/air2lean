@@ -1,4 +1,5 @@
 import Air2Lean.Sem
+import ZigLean.Conc.Tls
 
 /-!
 # The memory at program start
@@ -326,14 +327,14 @@ def initBytes (f : Func) (blockOf : Nat → Option Nat) (g : Global) : Option (A
 def startBlock (f : Func) (g : Global) (align : Nat) (bytes : Option (Array Zig.Byte)) :
     Option (StartBlock × Bool) :=
   let kind := if g.name.isSome && !g.isConst then .global else .constGlobal
-  let opaque := (layoutOf f g.ty).map fun l => (⟨align, kind, .inl (Array.replicate l.1 .undef)⟩, false)
+  let noAddr := (layoutOf f g.ty).map fun l => (⟨align, kind, .inl (Array.replicate l.1 .undef)⟩, false)
   match g.isExtern, bytes with
   | true, _ => match g.name, g.init, g.threadlocal, itemEnc? f g.ty with
     | some name, none, false, some e =>
       some (⟨align, kind, .inr (name, e, valOkIn f.noBody (f.types.size + 1) g.ty)⟩, true)
-    | _, _, _, _ => opaque
+    | _, _, _, _ => noAddr
   | false, some bs => some (⟨align, kind, .inl bs⟩, true)
-  | false, none => opaque
+  | false, none => noAddr
 
 /-- The blocks whose address has no value: those of `bad`, and at most `n` steps away each block that points
 into one (`refs`: the blocks that a block's initial value points into). -/
