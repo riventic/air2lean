@@ -285,12 +285,7 @@ theorem deadline_loop_measure {σ ε : Type} {body : CM Tgt σ ε} {again : ε �
     CTriple (inv s) (((Zig.loop body again).run s).deadline (b * (μ s + 1))) post := by
   refine (deadline_loop (again := again) (fun s n => ⟪n = μ s⟫ ⋆ inv s) post (fun s n => ?_) s
     (μ s)).pre fun _ hr => sep_lift.mpr ⟨rfl, hr⟩
-  refine lift fun hn => (step s).post fun ⟨e, s'⟩ x hx => ?_
-  cases ha : again e
-  · simp only [ha, Bool.false_eq_true, ↓reduceIte] at hx; exact floopNext_exit ha hx
-  · simp only [ha, ↓reduceIte] at hx
-    obtain ⟨hlt, hi⟩ := sep_lift.mp hx
-    exact floopNext_repeat ha (n' := μ s') (by omega) (sep_lift.mpr ⟨rfl, hi⟩)
+  exact lift fun hn => (step s).post (floopNext_measure hn)
 
 end CTriple
 
