@@ -94,7 +94,7 @@ def mutants(generated):
     pointers = (generated / "pointerSwitch.lean").read_text()
     # Compare the selector with the first item by its block and offset instead of its address.
     yield "pointer_switch_by_block", changed_once(pointers,
-        r"\(← Zig\.callM \(Zig\.ptrEqAddr p0 (⟨[^⟩]*4100[^⟩]*⟩)\)\)", r"(p0 == \1)")
+        r"\(← Zig\.callM \(Zig\.ptrEqAddr p0 (\(⟨none, 4100⟩ : Zig\.Ptr\))\)\)", r"(p0 == \1)")
 
 
 def main():
