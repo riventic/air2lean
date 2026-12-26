@@ -13,8 +13,8 @@ and the OS mapping model only (premise OSM-01). No model of the allocator is use
   (`known`, O1). **`alloc` is proved by the invariant and `fsym`** (`alloc_total`), the general
   symbolic executor's concurrent backend (`CTriple`, `docs/proof-automation.md`): it walks the
   generated code down to the oracle's picks at the owned hint word (`CTriple.pick_unorderedE`,
-  `pick_casPtr`), the atomic thread rules (`FTTriple.atomicLoadUnorderedEnc`,
-  `FTTriple.cmpxchgPtr`) and the OS mapping rule (`FTotalTriple.mmap'`, OSM-01); `@intFromPtr`
+  `pick_casPtr`), the atomic thread rules (`FTTotalTriple.atomicLoadUnorderedEnc`,
+  `FTTotalTriple.cmpxchgPtr`) and the OS mapping rule (`FTotalTriple.mmap'`, OSM-01); `@intFromPtr`
   of the hint reads its knowledge (the block may be unmapped), `@ptrFromInt` never fails since
   the O4 fix, and the new hint's knowledge comes from owning the mapping. `resize`, `remap` and
   `free` frame `own` (`PageConc.lean`).
@@ -70,8 +70,8 @@ ones (none for alignments up to a page), and publishes the mapping with a `cmpxc
 (`FTriple.cmpxchgPtr`); the planner gives the caller the `len` bytes at the aligned address with
 the token and the hint the mapping's address (`known_of_region`). The walk has eight branches with
 the mapping's prefix and tail `munmap`s in a symbolic `2 ^ k`: 5690672 (thousand) heartbeats
-measured, the budget 1.25 times that (`docs/perf-budgets.md`). It returns after at most five stops: the hint's load, `mmap`, the
-`munmap`s of the prefix and of the tail, and the `cmpxchg` of the hint. -/
+measured, the budget 1.25 times that (`docs/perf-budgets.md`). It returns after at most five stops:
+the hint's load, `mmap`, the `munmap`s of the prefix and of the tail, and the `cmpxchg` of the hint. -/
 theorem alloc_total (c : Ptr) (len : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac)
     (hlen : 0 < len.toNat) (hk : k < 64) (hfit : ainv.fits len.toNat k) :
     CTriple (Tgt := Tgt) (ainv.own ⋆ ainv.fee φ)
