@@ -149,8 +149,9 @@ theorem laneStep_map3 (dr : Value → δ)
 
 /-! ## Operations without a failure -/
 
-theorem mapM_pure (g : α → δ) (va : Vec α n) :
-    (va.mapM fun x => (pure (g x) : Zig.Result δ)) = pure (va.map g) := by
+/-- `Zig.Vec.mapM` runs in any monad: a certificate meets it in `Zig.M` too. -/
+theorem mapM_pure {M : Type → Type} [Monad M] [LawfulMonad M] (g : α → δ) (va : Vec α n) :
+    (va.mapM fun x => (pure (g x) : M δ)) = pure (va.map g) := by
   simp [Vec.mapM, Vec.map]
 
 theorem map2M_pure (g : α → β → δ) (va : Vec α n) (vb : Vec β n) :
@@ -246,7 +247,13 @@ encoding that is a variable. So the rules are stated for each kind of lane. -/
 
 namespace Cert
 
-attribute [air_sem] id_map' lanes_ofVec mapM_pure map2M_pure laneOperand laneEnv vecOperand splatOf vecLane
+/-- A vector is no pointer (`match_isPtr`). -/
+@[air_sem] theorem isPtr_ofVec {α : Type} {n : Nat} (enc : α → Value) (v : Vec α n) :
+    (Value.ofVec enc v).isPtr = false := by
+  unfold Value.ofVec
+  cases v.lanes.toList.map enc <;> rfl
+
+attribute [air_sem] id_map' List.map_cons List.map_nil lanes_ofVec mapM_pure map2M_pure laneOperand laneEnv vecOperand splatOf vecLane
   shuffleLane List.size_toArray List.length_cons List.length_nil Nat.reduceAdd selectOf_ofVec
 
 variable {n : Nat} {c : TyId}
