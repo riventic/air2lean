@@ -205,7 +205,7 @@ theorem onlyUses_erase {u : InstId → Op → Bool} (hu : ∀ a i, u a (eraseIns
     unfold notUse cellStep
     rw [hr]
     obtain ⟨id, ty, op⟩ := i
-    cases op <;> simp only [eraseInst, mapDebugInst, fieldOf, h, cellField_withBody]) _
+    cases op <;> simp only [eraseInst, mapDebugInst, fieldOf, h, cellField_withBody, Option.any_none, Bool.false_and]) _
 
 /-- Debug definition IDs do not make a local a register local, nor keep it from being one. -/
 theorem regAlloc_erase (f : Func) (a : InstId) (t : TyId) : regAlloc (eraseFunc f) a t = regAlloc f a t :=
@@ -232,7 +232,9 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
     cntBody_erase _ (fun i => !copyUse f a pt i) (fun i => congrArg _ (hu i)),
     cntBody_erase _ (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
       fun i => by
-        rw [hc i, show onlyUses readUse _ _ _ _ = _ from onlyUses_erase readUse_erase f _ _ _]
+        rw [hc i]
+        change (copyCast a i.op && !onlyUses readUse (eraseFunc f) _ _ _) = _
+        rw [onlyUses_erase readUse_erase]
         obtain ⟨id, ty, op⟩ := i
         cases op <;> simp only [eraseInst, mapDebugInst, copyCast, Bool.false_and]]
   rfl

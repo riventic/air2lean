@@ -1188,6 +1188,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     refine mok_bind_lift (hf _ _ rfl) fun w hw => ?_
     split
     · simp [Value.noCell] at hw
+    · simp [Value.noCell] at hw
     · refine mok_bind fun _ => ?_
       split
       · exact mok_bind fun _ => mok_pure rfl
@@ -1942,7 +1943,7 @@ theorem cast_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty
   have hplain : OkR (Value.noCell · = true) (operand f env x) → ∀ m,
       OkR (Slot f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, .bitcast s x⟩).run m) := fun hx m r hr =>
     .inl (evalMem_cf f env _ (evalPure_cf f env _ (by simpa [topVals] using hx))
-      (evalLanes_cf f env _ (by simpa [topVals] using hx)) (fun _ _ e => by cases e; exact hx) nofun m r hr)
+      (evalLanes_cf f env _ (by simpa [topVals] using hx)) (fun _ _ e => by cases e; exact hx) (fun _ _ e => by cases e) m r hr)
   cases x
   case inst a =>
     cases ha : env a with
@@ -1971,7 +1972,8 @@ theorem field_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {t
   have hplain : OkR (Value.noCell · = true) (operand f env x) → ∀ m,
       OkR (SlotOk f id ∘ Prod.fst) ((evalMem f env ⟨id, ty, .fieldPtr x idx⟩).run m) := fun hx m r hr =>
     .inl (.inl (evalMem_cf f env _ (evalPure_cf f env _ (by simpa [topVals] using hx))
-      (evalLanes_cf f env _ (by simpa [topVals] using hx)) nofun (fun _ _ e => by cases e; exact hx) m r hr))
+      (evalLanes_cf f env _ (by simpa [topVals] using hx)) (fun _ _ e => by cases e)
+      (fun _ _ e => by cases e; exact hx) m r hr))
   cases x
   case inst a =>
     cases ha : env a with
@@ -2150,7 +2152,7 @@ theorem ok_held {f : Func} {env : Env} (hinv : InvEnv f env) (i : Inst) (pv : Va
       rcases hw with (h | ⟨_, h⟩) | ⟨_, h⟩
       · simp [Value.noCell] at h
       · exact h
-      · cases h
+      · simp at h
     exact ok_bind' (ok_lift (rok_refStore _ _ _ _)) fun w hw => ok_pure fun _ e => by
       cases e; exact ⟨hw, ha⟩
   · exact ok_bind fun _ => ok_pure nofun
@@ -2506,7 +2508,8 @@ theorem evalMem_field_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (en
       | none => StateT.lift stuck) → y = renV ρ <$> y := by
     rintro y rfl
     rw [map_bind]
-    refine bind_congr fun _ => ?_
+    refine bind_congr fun ⟨q, a⟩ => ?_
+    dsimp only
     split
     · simp only [map_bind, map_pure, renV]
     · rfl
@@ -2521,6 +2524,11 @@ theorem evalMem_field_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (en
     case cell k pt path =>
       simp only [renV]
       split <;> rfl
+    case ref t v =>
+      simp only [renV]
+      split
+      · simp only [map_bind, map_pure, renV]
+      · rfl
     all_goals exact hplain _ rfl
 
 theorem mapM_map_congr {α β γ : Type} {m : Type → Type} [Monad m] [LawfulMonad m] (g : α → β)
@@ -2935,8 +2943,9 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       simp only [← bind_assoc]
       refine sim_bind ?_ (ok_true _) fun _ _ => sim_pure rfl
       simp only [bind_assoc]
-      simpa only [bind_assoc] using sim_bind (sim_cellWrite hρ c.func pt k x path)
+      have h : Sim (M := M) ρ _root_.id _ _ := sim_bind (sim_cellWrite hρ c.func pt k x path)
         (ok_true _) fun nv _ => sim_modify_setCell hρ k nv
+      simpa only [bind_assoc] using h
   case case19 =>
     intro i rest env name nr sp args hop e he _ _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -3070,15 +3079,15 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         (execBody (renCtx ρ c) (renBody ρ rest) (renEnv ρ (env.set id ty v)))
         (execBody c rest (env.set id ty v)) :=
       fun v hv => ih v (hinv.setSlot _ _ hv) (BodyOk.cons hreg).2
-    by_cases hf : ∃ x k, op = .fieldPtr x k
-    · obtain ⟨x, k, rfl⟩ := hf
+    by_cases hfp : ∃ x k, op = .fieldPtr x k
+    · obtain ⟨x, k, rfl⟩ := hfp
       simp only [renInst, renFlat, execInst, renCtx, evalStep_withBody]
       refine sim_default hρ ?_ hok ih'
       show Sim ρ (renV ρ) (liftMem (evalMem c.func (renEnv ρ env) ⟨ρ id, ty, .fieldPtr (renVal ρ x) k⟩))
         (liftMem (evalMem c.func env ⟨id, ty, .fieldPtr x k⟩))
       rw [evalMem_field_ren hρ]
       exact sim_liftMem _ _
-    have hf : ∀ x k, op ≠ .fieldPtr x k := fun x k e => hf ⟨x, k, e⟩
+    have hf : ∀ x k, op ≠ .fieldPtr x k := fun x k e => hfp ⟨x, k, e⟩
     have hid : Ok (fun v => renV ρ v = v) (evalStep c.func env ⟨id, ty, op⟩ : StateT Frame M Value) :=
       ok_mono (evalStep_slot hinv hi (fun p e => h12 p e) (fun p v e => h13 p v e) fun x k e => hf x k e)
         fun _ => renV_of_slot ρ
@@ -3091,7 +3100,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
           exact agree_of_reg hρ hinv u (cast_clear hi)
         · exact agree_of_clear hρ hinv u fun a ha => topVals_clear hi ha (fun p e => h12 p e)
             (fun p v e => h13 p v e) (fun s x e => hb ⟨s, x, e⟩) (fun x k e => hf x k e) u hu
-    clear hi
+    clear hi hfp
     clear ih hreg hinv
     cases op
     case call cv args =>
