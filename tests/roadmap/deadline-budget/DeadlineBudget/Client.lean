@@ -6,19 +6,18 @@ import ZigLean.Sep.Iface.ClockIface
 # A solver under a time budget (C04), for every `std.Io` and every solver
 
 `solveUntil` of `deadline_budget.zig` reads a monotone clock before every step of a solver, and stops at
-the first read at or past the deadline, at an answer, or after `cap` steps. `solveUntil_spec` and
-`solveWithin_spec` hold for **every `Io`** whose slot `now` meets the clock contract with order
-(`clockOrdPre`/`clockOrdPost`) and **every solver** whose `step` meets `StepSpec`: a relation `Step` on
-ghost states, so a step may be nondeterministic.
+the first read at or past the deadline, at an answer, or after `cap` steps. `solveUntil_spec` holds for
+**every `Io`** whose slot `now` meets the clock contract with order (`clockOrdPre`/`clockOrdPost`) and
+**every solver** whose `step` meets `StepSpec`: its steps are a relation on ghost states, so a step may be
+nondeterministic.
 
 What the verdicts say (`Post`), over the solver's states and the clock's reads (`Run`):
 * `solved`: a step from a reached state gave the answer, after a read **below** the deadline;
 * `expired`: a read was **at or past** the deadline, and no step was done after it;
-* `capped`: `cap` steps without an answer, each after a read below the deadline. So a run in which one of
-  the first `cap` reads is at or past the deadline is never `capped` (`Run.below`).
+* `capped`: `cap` steps without an answer, each after a read below the deadline.
 
-The reads of a run never decrease, and none is below the clock's bound at the start. `Toy.lean` has an
-implementation of each contract, and the program over them.
+The reads of a run never decrease, and none is below the clock's bound at the start. So no step is done
+once the clock's bound is at the deadline (`Run.lt_deadline`).
 -/
 
 namespace DeadlineBudget.Client
@@ -28,52 +27,96 @@ open Zig Zig.FAssn
 /-- The nanoseconds of a timestamp. -/
 abbrev nanos (t : Io_Timestamp) : Int := t.nanoseconds.toInt
 
+/-- A clock of an `Io`, as the contract with order sees it (`clockOrdPre`): the clocks it answers, those of
+them that never decrease, the range of each, and what it owns when the monotone ones are at `lo` or later. -/
+structure ClockModel where
+  D : Io_Clock → Prop
+  mono : Io_Clock → Prop
+  V : Io_Clock → Int → Prop
+  own : (Io_Clock → Int) → FAssn
+
+/-- `now` meets the clock contract with order, at the context `ctx`. -/
+def NowSpec (C : ClockModel) (ctx : Option Ptr) (now : Option Ptr × Io_Clock → ConcM Tgt Io_Timestamp) : Prop :=
+  ∀ lo, FnSpec (clockOrdPre C.D ctx C.own lo) (clockOrdPost C.mono nanos C.V C.own lo) now
+
 /-! ## The solver's contract -/
 
 section Contract
 
 variable {σ : Type}
 
-/-- **What a solver's step promises** (`Solver.step` at the context `ctx`): from a state `s` it goes to a
-state `s'` with `Step s b s'`, where `b` says that it has the answer. `S s` is what the solver owns. -/
-def StepSpec (S : σ → FAssn) (Step : σ → Bool → σ → Prop) (ctx : Option Ptr)
-    (step : Option Ptr → ConcM Tgt Bool) : Prop :=
-  ∀ s, FnSpec (fun a => ⟪a = ctx⟫ ⋆ S s) (fun _ b => FAssn.ex fun s' => ⟪Step s b s'⟫ ⋆ S s') step
+/-- A solver over the ghost states `σ`: what it owns in a state, and its steps. `Step s b s'` is a step
+from `s` to `s'`, where `b` says that it has the answer. -/
+structure Model (σ : Type) where
+  own : σ → FAssn
+  Step : σ → Bool → σ → Prop
+
+/-- **What a solver's step promises** (`Solver.step` at the context `ctx`): from each state it takes a
+step of `M`. -/
+def StepSpec (M : Model σ) (ctx : Option Ptr) (step : Option Ptr → ConcM Tgt Bool) : Prop :=
+  ∀ s, FnSpec (fun a => ⟪a = ctx⟫ ⋆ M.own s) (fun _ b => FAssn.ex fun s' => ⟪M.Step s b s'⟫ ⋆ M.own s') step
 
 /-- The step of the contract (an `fsym` rule). -/
-theorem StepSpec.step {S : σ → FAssn} {Step : σ → Bool → σ → Prop} {ctx : Option Ptr}
-    {step : Option Ptr → ConcM Tgt Bool} (h : StepSpec S Step ctx step) (s : σ) :
-    CTriple (S s) (step ctx) (fun b => FAssn.ex fun s' => ⟪Step s b s'⟫ ⋆ S s') :=
+theorem StepSpec.step {M : Model σ} {ctx : Option Ptr} {step : Option Ptr → ConcM Tgt Bool}
+    (h : StepSpec M ctx step) (s : σ) :
+    CTriple (M.own s) (step ctx) (fun b => FAssn.ex fun s' => ⟪M.Step s b s'⟫ ⋆ M.own s') :=
   ((h s).call ctx).pre fun _ hr => sep_lift.2 ⟨rfl, hr⟩
 
 /-! ## The runs of a solver under a deadline -/
 
-/-- `n` steps without an answer from `s` to `s'`, each after a read of the clock below `deadline`. No read
-is below `lo` or below an earlier one, and the last one is `v` (`lo` if there is none). -/
+/-- `Run Step deadline lo s n b s'`: `n` steps without an answer from `s` to `s'`, each after a read of the
+clock below `deadline`. The clock's bound goes from `lo` to `b`: a read is not below the bound before it,
+nor above the bound after it, so the reads never decrease. -/
 inductive Run (Step : σ → Bool → σ → Prop) (deadline lo : Int) (s : σ) : Nat → Int → σ → Prop
   | start : Run Step deadline lo s 0 lo s
-  | step {n v w s' s''} : Run Step deadline lo s n v s' → v ≤ w → w < deadline → Step s' false s'' →
-      Run Step deadline lo s (n + 1) w s''
+  | step {n b w b' s₁ s₂} : Run Step deadline lo s n b s₁ → Step s₁ false s₂ → b ≤ w → w < deadline →
+      w ≤ b' → Run Step deadline lo s (n + 1) b' s₂
 
-/-- What a verdict says (module doc), from the clock's bound `lo` and the solver's state `s`. -/
-def Post (Step : σ → Bool → σ → Prop) (deadline lo : Int) (s : σ) (cap : Nat) (r : Verdict) (s' : σ) : Prop :=
-  match r with
-  | .solved => ∃ n v w s₁, n < cap ∧ Run Step deadline lo s n v s₁ ∧ v ≤ w ∧ w < deadline ∧ Step s₁ true s'
-  | .expired => ∃ n v w, n < cap ∧ Run Step deadline lo s n v s' ∧ v ≤ w ∧ deadline ≤ w
-  | .capped => ∃ v, Run Step deadline lo s cap v s'
+/-- What a verdict says (module doc), from the clock's bound `lo` and the solver's state `s`. In `solved`
+and `expired`, `w` is the last read. -/
+inductive Post (Step : σ → Bool → σ → Prop) (deadline lo : Int) (s : σ) (cap : Nat) : Verdict → σ → Prop
+  | solved {n b w s₁ s₂} : Run Step deadline lo s n b s₁ → Step s₁ true s₂ → n < cap → b ≤ w → w < deadline →
+      Post Step deadline lo s cap .solved s₂
+  | expired {n b w s₁} : Run Step deadline lo s n b s₁ → n < cap → b ≤ w → deadline ≤ w →
+      Post Step deadline lo s cap .expired s₁
+  | capped {b s₁} : Run Step deadline lo s cap b s₁ → Post Step deadline lo s cap .capped s₁
 
-theorem Run.le {Step : σ → Bool → σ → Prop} {deadline lo v : Int} {s s' : σ} {n : Nat}
-    (h : Run Step deadline lo s n v s') : lo ≤ v := by
+section Lemmas
+
+variable {Step : σ → Bool → σ → Prop} {deadline lo b w b' : Int} {s s₁ s₂ : σ} {n m cap : Nat}
+
+/-- The clock's bound never decreases. -/
+theorem Run.le (h : Run Step deadline lo s n b s₁) : lo ≤ b := by
   induction h with
   | start => exact Int.le_refl _
-  | step _ h₁ _ _ ih => exact Int.le_trans ih h₁
+  | step _ _ hw _ hb ih => exact Int.le_trans ih (Int.le_trans hw hb)
 
-/-- The last read before a step is below the deadline. -/
-theorem Run.below {Step : σ → Bool → σ → Prop} {deadline lo v : Int} {s s' : σ} {n : Nat}
-    (h : Run Step deadline lo s n v s') (hn : n ≠ 0) : v < deadline := by
+/-- A step is done only when the clock's bound at the start is below the deadline. -/
+theorem Run.lt_deadline (h : Run Step deadline lo s n b s₁) (hn : n ≠ 0) : lo < deadline := by
   cases h with
   | start => exact absurd rfl hn
-  | step _ _ h _ => exact h
+  | step h _ hw hd _ => exact Int.lt_of_le_of_lt (Int.le_trans h.le hw) hd
+
+/-! The introduction rules, for `fsym` (counts up to arithmetic, a step's answer as the branch on it
+states it). -/
+
+@[fsym] theorem Run.zero (hn : n = 0) : Run Step deadline lo s n lo s := hn ▸ .start
+
+@[fsym] theorem Run.succ {a : Bool} (h : Run Step deadline lo s n b s₁) (hs : Step s₁ a s₂)
+    (ha : ¬a = true) (hw : b ≤ w) (hd : w < deadline) (hb : w ≤ b') (hm : m = n + 1) :
+    Run Step deadline lo s m b' s₂ :=
+  hm ▸ .step h (Bool.eq_false_iff.2 ha ▸ hs) hw hd hb
+
+@[fsym] theorem Post.of_solved (h : Run Step deadline lo s n b s₁) (hs : Step s₁ true s₂) (hn : n < cap)
+    (hw : b ≤ w) (hd : w < deadline) : Post Step deadline lo s cap .solved s₂ := .solved h hs hn hw hd
+
+@[fsym] theorem Post.of_expired (h : Run Step deadline lo s n b s₁) (hn : n < cap) (hw : b ≤ w)
+    (hd : deadline ≤ w) : Post Step deadline lo s cap .expired s₁ := .expired h hn hw hd
+
+@[fsym] theorem Post.of_capped (h : Run Step deadline lo s n b s₁) (hn : n = cap) :
+    Post Step deadline lo s cap .capped s₁ := .capped (hn ▸ h)
+
+end Lemmas
 
 end Contract
 
@@ -94,27 +137,37 @@ def stepEnv : EnvFn Tgt (Option Ptr) Bool := fun f a => Ext.call1 f a
 /-- The program's solvers, at their addresses in `mem0`. -/
 def stepTbl : Table Tgt (Option Ptr) Bool := [(⟨some 1, 0⟩, fun a => ConcM.liftMem (countStep a))]
 
-/-- The invariant of the loop: `s.i` steps without an answer, and the clock's bound is at or past its last
-read. Written by hand: the loop is in no family of `air2lean-invgen`. -/
-@[fsym_inv] def _root_.DeadlineBudget.solveUntil.loop7.inv {σ : Type} (io : Io) (sv : Solver) (dl : Io_Timestamp)
-    (cap : BitVec 32) (f : Ptr) (R : (Io_Clock → Int) → FAssn) (S : σ → FAssn)
-    (Step : σ → Bool → σ → Prop) (lo : Io_Clock → Int) (x : σ) (s₀ s : solveUntilLocals) : FAssn :=
-  FAssn.ex fun lo' : Io_Clock → Int => FAssn.ex fun v : Int => FAssn.ex fun x' : σ =>
-    ⟪s.i.toNat ≤ cap.toNat ∧ Run Step (nanos dl) (lo .awake) x s.i.toNat v x' ∧ v ≤ lo' .awake⟫ ⋆
-      vtR (io.vtable.add 704) [f] ⋆ R lo' ⋆ S x' ⋆ plain
+/-- The invariant of the loop: a run of `s.i` steps from the state `x` and the clock's bound `start`. Written
+by hand: the loop is in no family of `air2lean-invgen`. -/
+@[fsym_inv] def _root_.DeadlineBudget.solveUntil.loop7.inv (_ext : Ext) (io : Io) (_sv : Solver)
+    (dl : Io_Timestamp) (cap : BitVec 32) (σ : Type) (f : Ptr) (C : ClockModel) (M : Model σ)
+    (start : Int) (x : σ) (s0 s : solveUntilLocals) : FAssn :=
+  FAssn.ex fun lo' : Io_Clock → Int => FAssn.ex fun x' : σ =>
+    ⟪s.i.toNat ≤ cap.toNat⟫ ⋆ ⟪Run M.Step (nanos dl) start x s.i.toNat (lo' .awake) x'⟫ ⋆
+      vtR (io.vtable.add 704) [f] ⋆ C.own lo' ⋆ M.own x' ⋆ plain
 
-variable {σ : Type} {D mono : Io_Clock → Prop} {V : Io_Clock → Int → Prop} {R : (Io_Clock → Int) → FAssn}
-  {S : σ → FAssn} {Step : σ → Bool → σ → Prop}
+/-- The exit post of the loop: the verdict's meaning; leaving the loop at its condition is `capped`. -/
+@[fsym_inv] def _root_.DeadlineBudget.solveUntil.loop7.post (io : Io) (dl : Io_Timestamp) (cap : BitVec 32)
+    (σ : Type) (f : Ptr) (C : ClockModel) (M : Model σ) (start : Int) (x : σ)
+    (r : solveUntilExit × solveUntilLocals) : FAssn :=
+  FAssn.ex fun lo' : Io_Clock → Int => FAssn.ex fun x' : σ =>
+    ⟪(match r.1 with
+      | .ret v => Post M.Step (nanos dl) start x cap.toNat v x'
+      | .br6 => Post M.Step (nanos dl) start x cap.toNat .capped x'
+      | _ => False)⟫ ⋆
+      vtR (io.vtable.add 704) [f] ⋆ C.own lo' ⋆ M.own x' ⋆ plain
+
+variable {σ : Type} {C : ClockModel} {M : Model σ}
 
 set_option maxHeartbeats 4000000 in
 /-- **`solveUntil`**, for every `Io` with a monotone `awake` clock and every solver (module doc). -/
 theorem solveUntil_spec (io : Io) (f : Ptr) (hv : 0 ≤ io.vtable.off) (sv : Solver)
-    (h : ∀ lo, FnSpec (clockOrdPre D io.userdata R lo) (clockOrdPost mono nanos V R lo) (nowTbl.callOr nowEnv f))
-    (hD : D .awake) (hm : mono .awake) (hS : StepSpec S Step sv.ctx (stepTbl.callOr stepEnv sv.step))
+    (h : NowSpec C io.userdata (nowTbl.callOr nowEnv f)) (hD : C.D .awake) (hm : C.mono .awake)
+    (hS : StepSpec M sv.ctx (stepTbl.callOr stepEnv sv.step))
     (dl : Io_Timestamp) (cap : BitVec 32) (lo : Io_Clock → Int) (x : σ) :
-    CTriple (vtR (io.vtable.add 704) [f] ⋆ R lo ⋆ S x ⋆ plain) (solveUntil io sv dl cap)
-      (fun r => FAssn.ex fun x' : σ => ⟪Post Step (nanos dl) (lo .awake) x cap.toNat r x'⟫ ⋆
-        vtR (io.vtable.add 704) [f] ⋆ FAssn.ex R ⋆ S x' ⋆ plain) := by
+    CTriple (vtR (io.vtable.add 704) [f] ⋆ C.own lo ⋆ M.own x ⋆ plain) (solveUntil io sv dl cap)
+      (fun r => FAssn.ex fun x' : σ => ⟪Post M.Step (nanos dl) (lo .awake) x cap.toNat r x'⟫ ⋆
+        vtR (io.vtable.add 704) [f] ⋆ FAssn.ex C.own ⋆ M.own x' ⋆ plain) := by
   fsym [FnSpec.clockOrd h .awake hD hm, hS.step]
 
 end DeadlineBudget.Client
