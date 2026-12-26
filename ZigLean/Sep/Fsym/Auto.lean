@@ -525,6 +525,11 @@ partial def dlineField (e : Expr) : Expr :=
       else none
   r?.getD e
 
+/-- A goal of the rules of `D`, with its target type and its deadline written out. -/
+partial def dlineRead (e : Expr) : Expr :=
+  if (e.find? (·.isConstOf ``DLine.mk)).isNone then e else
+    e.replace fun s => let r := dlineField s; if r == s then none else some (dlineRead r)
+
 /-- The backend of a call with the deadline `d`. -/
 def Bk.deadline (tgt d : Expr) : Bk :=
   let (tgt, d) := (dlineField tgt, dlineField d)
@@ -10607,10 +10612,11 @@ partial def unmark (e : Expr) : Expr :=
         some (mkAppN (unmark (s.getArg! 2)) (s.getAppArgs[3:].toArray.map unmark)).headBeta
       else none
 
-/-- The goal `g` without marks and without the hypotheses of the joins: a goal the walk leaves. -/
+/-- The goal `g` without marks, without the hypotheses of the joins and with its deadline written out:
+a goal the walk leaves. -/
 def unmarkGoal (g : MVarId) : MetaM MVarId := g.withContext do
   let t ← instantiateMVars (← g.getType)
-  let t' := unmark t
+  let t' := dlineRead (unmark t)
   let mut g ← if t' == t then pure g else g.replaceTargetDefEq t'
   for d in (← getLCtx).decls.toArray.reverse do
     if let some d := d then
@@ -11904,7 +11910,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if L.dl.isSome then
       if let some (k, []) ← tryRule g (mkConst ``D.pick_any) x f then
         return ← walk k user extra (fuel - 1)
-      return ← stop "no_rule" "program" (some x) #[] none
+      return ← stop "no_rule" "program" (some x) #[]
+        (some m!"fsym: no stop of the deadline is left for the command{indentExpr x}")
     let [g'] ← evalTacticAt (← `(tactic| refine Zig.Auto.C.pick _ fun _ => ?_)) g | throwError "fsym: pick"
     return ← walk g' user extra (fuel - 1)
   -- a literal pointer that the state does not name: from the atom that holds it, before any
@@ -12041,10 +12048,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         if ← splits.allM settleDeadline then return ← rest
         Report.stopMessage m!"fsym: the deadline does not pay for the loop, or the stops of one run of \
           its body are not one number for all runs{indentExpr x}"
+        let h ← unmarkGoal h
         return splits ++ (← Report.leave g [h] "deadline_missed" "rule_continuation" (some x))
       return left ++ (← eachBranch [step, k] id fun h => do
         let some E := exit? |
-          if h == step then walkStep h else settled h do walk h user extra (fuel - 1)
+          if h == step then walkStep h else settled h (walk h user extra (fuel - 1))
         if h == step then
           let gs ← walkStep h
           stepLeft.set gs
@@ -12061,7 +12069,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
             let .forallE _ β _ _ := ty | throwError "fsym: exit post type {ty}"
             withLocalDeclD `r β fun r => mkLambdaFVars #[r] (mkApp (mkConst liftN) (mkConst ``False)))
         Report.notePost E "loop_exit" (some x)
-        settled h do return early ++ (← walk h user extra (fuel - 1)))
+        return early ++ (← settled h (walk h user extra (fuel - 1))))
     | .error why =>
       let wantedInv ← (← caches).wanted.get
       if wantedInv.size != wanted.size then
@@ -12137,8 +12145,10 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if group?.isSome then (← caches).loopBody.set none
     return ← walk (← rewriteCmd g L α P Q c x r) user extra (fuel - 1)
   if let some r ← fixedCase then return r
+  -- (a contract without a deadline, or with one that the goal's does not pay for, is no rule here)
+  let deadline := L.dl.elim m!"" fun (_, d) => m!"\nand the deadline{indentExpr d}"
   return ← stop "no_rule" "program" (some x) (← (← caches).plans.get)
-    (some m!"fsym: no rule for the command{indentExpr x}\nwith the precondition{indentExpr P}")
+    (some m!"fsym: no rule for the command{indentExpr x}\nwith the precondition{indentExpr P}{deadline}")
 
 end
 

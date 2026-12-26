@@ -375,4 +375,45 @@ theorem roundsAll_total (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (d : 
   unfold roundsAll
   fsym [h, drainAll_total k w u 3 d h]
 
+/-- `drain`'s body once more, with a ghost measure. -/
+def drainG (k : ConcM Empty Unit) : CM Empty Left Bool := drain k
+
+@[fsym_inv] def drainG.inv (_k : ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (s : Left) (n : Nat) : FAssn :=
+  ⟪n = s.n.toNat⟫ ⋆ apts w u
+
+@[fsym_inv] def drainG.post (_k : ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (_r : Bool × Left) : FAssn :=
+  apts w u
+
+/-- **A ghost measure** (`CTriple.deadline_loop`): its value at the entry is in the loop's deadline. -/
+theorem drainG_total (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) :
+    CTriple (apts w u) (((do let _ ← Zig.loop (drainG k) (fun b => b) : CM Empty Left Unit).run' ⟨n⟩).deadline
+      (d * (n.toNat + 1))) (fun _ => apts w u) := by
+  fsym [h]
+
+/-- A body that calls `k n` in the run that finds `n`. -/
+def countdown (k : Nat → ConcM Empty Unit) : CM Empty Left Bool := do
+  let n := (← get).n
+  if n == 0 then pure false
+  else
+    callC (k n.toNat)
+    let n' ← callRC (Zig.sub false n 1)
+    set (Left.mk n')
+    pure true
+
+@[fsym_inv] def countdown.inv (_k : Nat → ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (_s : Left) : FAssn :=
+  apts w u
+
+@[fsym_inv] def countdown.meas (_k : Nat → ConcM Empty Unit) (s : Left) : Nat := s.n.toNat
+
+set_option linter.unusedVariables false in
+/-- Rejected: the stops of a run of the body depend on its locals, so no one number bounds each run. -/
+example (k : Nat → ConcM Empty Unit) (w : Ptr) (u n : BitVec 64)
+    (h : ∀ j, CTriple (apts w u) ((k j).deadline j) (fun _ => apts w u)) : True := by
+  fail_if_success
+    have : CTriple (apts w u) (((do let _ ← Zig.loop (countdown k) (fun b => b) : CM Empty Left Unit).run'
+        ⟨n⟩).deadline (n.toNat * (n.toNat + 1))) (fun _ => apts w u) := by
+      fsym [h]
+  trivial
+
 end SepAuto.Conc
