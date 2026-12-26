@@ -7,7 +7,7 @@ The AIR semantics (`Air2Lean/Sem.lean`, §Floats) and the generated code compute
 the same `Zig.Float` functions, selected by the same tests on the function's dialect. The generator
 evaluated those tests when it wrote the code; here a certificate (`Air2Lean/Certificate.lean`) evaluates
 them on the semantics' side. It states the value of each test for its function (`floatFacts`), and the
-rules of this file reduce what a test does not decide: the format of an operand, a literal's bits and
+rules of this file reduce what a test does not decide: the format of an operand and
 the width of a format.
 
 The rules are in the certificates' simp set (`air_sem`).
@@ -44,19 +44,8 @@ namespace Cert
 /-- The five types of the fragment, checked as arguments (`argsOk`). -/
 @[air_sem] theorem floatFmt?_beq (fmt : FloatFmt) : (some fmt == some fmt) = true := by simp
 
-/-! A literal's bits, a `@bitCast`'s operand and its result have the width `fmt.width` in the semantics
-and its numeral in the generated code. -/
-
-@[air_sem] theorem lit_f16 (n : Nat) : Zig.Float.ofBits (fmt := .f16) (BitVec.ofNat FloatFmt.f16.width n) =
-    Zig.Float.ofBits (fmt := .f16) (BitVec.ofNat 16 n) := rfl
-@[air_sem] theorem lit_f32 (n : Nat) : Zig.Float.ofBits (fmt := .f32) (BitVec.ofNat FloatFmt.f32.width n) =
-    Zig.Float.ofBits (fmt := .f32) (BitVec.ofNat 32 n) := rfl
-@[air_sem] theorem lit_f64 (n : Nat) : Zig.Float.ofBits (fmt := .f64) (BitVec.ofNat FloatFmt.f64.width n) =
-    Zig.Float.ofBits (fmt := .f64) (BitVec.ofNat 64 n) := rfl
-@[air_sem] theorem lit_f80 (n : Nat) : Zig.Float.ofBits (fmt := .f80) (BitVec.ofNat FloatFmt.f80.width n) =
-    Zig.Float.ofBits (fmt := .f80) (BitVec.ofNat 80 n) := rfl
-@[air_sem] theorem lit_f128 (n : Nat) : Zig.Float.ofBits (fmt := .f128) (BitVec.ofNat FloatFmt.f128.width n) =
-    Zig.Float.ofBits (fmt := .f128) (BitVec.ofNat 128 n) := rfl
+/-! A `@bitCast`'s operand and its result have the width `fmt.width` in the semantics and its numeral in the
+generated code. -/
 
 theorem bitsOf_float (fmt : FloatFmt) (x : Zig.Float fmt) :
     (Value.float fmt x).bitsOf fmt.width = Zig.Float.toBits? x := by
@@ -126,8 +115,14 @@ variable {f : Func}
 /-- Without an `f80` operand aarch64's operand check checks nothing. -/
 @[air_sem] theorem softF80Chk_nil {α : Type} (r : Zig.Result α) : Zig.Float.softF80Chk [] r = r := rfl
 
-attribute [air_sem] floatUn floatBin floatArith floatCmp floatRoundFn floatDivFn floatDivFn.rounded
-  floatDivide floatQuot.anyFmt floatSqrt.legacy floatConv floatMulAdd floatMulAdd.fused floatMulAdd.chk
+attribute [air_sem] floatUn floatBin floatArith floatCmp floatDivFn floatDivFn.rounded floatDivide
+  floatSqrt.legacy floatConv
+
+/-! These read the dialect of `f`. `simp` unfolds a definition before it simplifies the arguments, so the
+certificate's facts would not find the function's name in the body; it rewrites by an equation after them. -/
+
+attribute [air_sem] softF80.eq_def floatRoundFn.eq_def floatQuot.anyFmt.eq_def floatMulAdd.eq_def
+  floatMulAdd.fused.eq_def floatMulAdd.chk.eq_def
 
 end Cert
 
