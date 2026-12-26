@@ -13,19 +13,17 @@ until its full acceptance is established.
 
 ## Current state
 
-State of 2026-12-26, after batch 34 ([#1597](https://github.com/riventic/air2lean/pull/1597)).
+State of 2026-12-26, with batch 35.
 **This page is the shared ledger**: what is complete, what is open, on which branch it lies and
 what comes next. The counts, the table of open engine rows and the requirement register are generated;
 a PR that changes the state of an open item updates [Open work](#open-work) with it.
 
-- **Done since 2026-11-06:** 35 requirements reached full acceptance (45 to 80), and the proof
+- **Done since 2026-11-06:** 39 requirements reached full acceptance (45 to 84), and the proof
   framework goal is complete: one full-state logic with `fsym`, no legacy user left, every example
-  family proved for every supported version.
+  family proved for every supported version. Batch 35 completed C07, C13, C14 and F03.
 - **New work is paused** (maintainer, 2026-12-26): open PRs are finished and merged, no new lane
   starts until the maintainer lifts the pause.
-- **Batch 35** (`coord/batch-1226d`) is the next merge. It completes C13 and F03, and C07 and C14 if
-  their last PRs make it.
-- **After it** the open requirements are E03, M01, P09, Q06, V01 and V02. V01 and V02 are by far the
+- **Open requirements:** E03, M01, P09, Q06, V01 and V02. V01 and V02 are by far the
   largest part: they ask for a checked relation to the formal AIR semantics for *every* translation the
   translator accepts.
 
@@ -41,86 +39,54 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(353 rows: 95 open, 258 closed); the open rows are [below](#open-engine-rows).
+(359 rows: 101 open, 258 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
-In the order in which it should be finished. "In batch 35" means merged into `coord/batch-1226d`, not yet
-on main.
+In the order in which it should be finished.
 
 | ID | What is missing for acceptance | Where it stands |
 |---|---|---|
-| [C13](#c13-and-f03) | nothing; the last theorem and the audit are in batch 35 | #1545, #1554, #1584, #1589 in batch 35 |
-| [F03](#c13-and-f03) | nothing; the regions of fast-math operations are in batch 35 | #1565 in batch 35 |
-| [C07](#c07-detached-threads-and-join-ownership) | accesses of detached threads after the end of `main` | #1543 in batch 35; #1549 open |
-| [C14](#c14-synchronization-clients) | the timed clients and the clock premise of `Timer` | #1535 in batch 35; #1547 and #1574 open |
-| [E03](#e03-environment-operations) | a premise index without holes; `errno` after a failed spawn, await and cancel | #1540, #1570, #1571, #1577, #1592 in batch 35; #1588 needs the maintainer |
-| [M01](#m01-allocator-clients) | the session client without its unreachable error branch | #1537 and #1552 in batch 35; the client is in #1547 |
-| [Q06](#q06-performance) | a gate that holds, then one recording on a quiet host | #1590 open |
-| [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | #1530, #1551, #1576, #1581 in batch 35; #1587 open |
-| [V01](#v01-and-v02-certified-translation) | formal semantics for every operation the translator accepts | #1582, #1595 in batch 35; #1591, #1593 and four branches open |
-| [V02](#v01-and-v02-certified-translation) | a certificate for every accepted translation; no trusted rewrite | #1575 in batch 35; #1579, #1594 and `claude/v02-canon-rest` open |
-
-### C13 and F03
-
-Both are complete in batch 35. C13: `mutexCounter_returns` proves that std's translated `Io.Mutex` lets the
-counter's threads finish under every weakly fair schedule
-([audit](docs/research/C13.md)). Follow-ups that acceptance does not ask for: a turn budget for the event
-contract and charged rules for `Io.Group`, futures and the OS futex (`claude/c13-event-budget`, no code
-yet). F03: the permitted results of fast-math regions, premise MTH-09 ([F03](docs/research/F03.md)).
-
-### C07: detached threads and join ownership
-
-- **Open:** a detached thread may still run while the process ends. Its accesses then are not explored,
-  which is a soundness gap, so C07 does not close without it.
-- **Next:** #1549 (`claude/c07-tail`) lets every thread that is left take turns after `main` returns and
-  reports memory that is still shared. It is written; its fixture units have to run on batch 35.
-- **Exit check:** the units `detached-threads`, `io-clock`, `spawn-failure` and `thread-rwlock`, and the four
-  rejection tests of the join rules (a second join, an early read, a join after a detach).
-
-### C14: synchronization clients
-
-- **Open on main:** clients of the timed waits of `Thread.ResetEvent`, `Thread.Condition` and `Io`, and the
-  reader/writer lock on 0.15.2 and 0.14.1.
-- **Next:** #1574 (contains #1547) is reviewed and merges into batch 35; its clock premise is OSK-03. All
-  clauses are met on its head.
-- **Later, not needed for acceptance:** an event with several waiters at a time, and the row
-  [cond-window-multi-waiter](docs/engine-ledger.md#row-cond-window-multi-waiter).
+| [E03](#e03-environment-operations) | a premise index without holes; `errno` after a failed spawn, await and cancel | #1588 needs the maintainer; #1600 WIP |
+| [M01](#m01-allocator-clients) | the session client without its unreachable error branch | `claude/m01-session-closed`, handoff ready |
+| [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
+| [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | #1587 and `claude/p09-join-state`, WIP |
+| [V01](#v01-and-v02-certified-translation) | formal semantics for every operation the translator accepts | #1591 and #1593, WIP |
+| [V02](#v01-and-v02-certified-translation) | a certificate for every accepted translation; no trusted rewrite | steps 4, 5, 7, 10 and 11 below |
 
 ### E03: environment operations
 
 - **Open clause:** no claim without an explicit boundary. Two gaps: (1) premises that only the *body* of a
-  translation made at check time brings in are missing from the index (`claude/e03-compiled-premises`);
-  (2) `errno` is modelled as unchanged where a failed `Thread.spawn`, an await or a cancel may change it.
+  translation made at check time brings in are missing from the index (#1600, `claude/e03-compiled-premises`:
+  written, its gate has not run); (2) `errno` is modelled as unchanged where a failed `Thread.spawn`, an await
+  or a cancel may change it.
 - **Next:** #1588 closes the spawn part. It changes three statements, so the maintainer sees them first. Then
   the same for await and cancel (`claude/errno-await`, not started), then the closing text of the register.
-- **Beside it:** `readv`/`writev` in concurrent programs (#1573, #1578) were taken out of batch 35: the evidence
-  that a recorded model must give was too weak (an entry's kind was free, entries need not pass the access
-  check, failing runs had no condition). `claude/e03-recorded-2` repairs it. #1580 makes a thread's
-  `threadlocal` instances a resource, which `Io.Threaded.operate` needs.
+- **Beside it:** `Io.Threaded.operate`, for which a thread's `threadlocal` instances are now a resource
+  ([threaded-status-word](docs/engine-ledger.md#row-threaded-status-word),
+  [fork-join-tls](docs/engine-ledger.md#row-fork-join-tls)); a turn budget for the event contract and charged
+  rules for `Io.Group`, futures and the OS futex (`claude/c13-event-budget`: the rules build, three questions
+  for the maintainer).
 
 ### M01: allocator clients
 
-- **Done in batch 35:** the hand-written allocator model is deleted with its premises (ALC-01, ALC-03, ALC-04,
+- **Done:** the hand-written allocator model is deleted with its premises (ALC-01, ALC-03, ALC-04,
   ALC-05, ALC-09, STD-01); every program runs over translated allocators.
-- **Open:** the production-style session client (in #1547) keeps a branch for an error that cannot occur.
+- **Open:** the production-style session client keeps a branch for an error that cannot occur.
   Remove it in `Session/Arena.lean` and `Start.lean`, state that no block is left at the end, then audit the
-  acceptance text clause by clause (`claude/m01-session-closed`, not started).
+  acceptance text clause by clause (`claude/m01-session-closed`).
 
 ### Q06: performance
 
-- **Open:** the regression gate is red because 35 of 36 recorded outputs changed since 2026-11-25 without
-  recorded evidence, and about 60 proof modules have no limit.
-- **Next:** #1590 records the evidence for each commit that changed an output and splits the gate. It is
-  reviewed and ready for batch 35.
-- **Last step of all:** one recording of all workloads on `neo` with nothing else running (the maintainer agreed
-  to pause the other project's CI runners for it) once everything else is merged. Commands:
+- **Done:** the evidence for each commit that changed a recorded output, and a gate split into parts (#1590).
+- **Open, last step of all:** one recording of all workloads on `neo` with nothing else running (the maintainer
+  agreed to pause the other project's CI runners for it) once everything else is merged. Commands:
   [perf-budgets](docs/perf-budgets.md).
 
 ### P09: generated invariants
 
 - **Done:** counted, searching, sweeping, keeping, filling, swapping and retrying loops, the retaining reset
-  of the arena (batch 35) and loops over the items of a slice (#1576).
+  of the arena and loops over the items of a slice.
 - **Open:** the step of the patched arena's `alloc` needs three times the heartbeats the acceptance allows and has
   hand-written states where its paths join
   ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths), `claude/p09-join-state`). About 72
@@ -134,24 +100,21 @@ yet). F03: the permitted results of fast-math regions, premise MTH-09 ([F03](doc
 
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
-literally; a census measures it (#1596). On main 82 of 146 example functions have a certificate, 91 in batch 35.
-The first full census (batch 35, 2026-12-26) counts every function of the committed exports that the
-translator accepts, 19,862: the semantics covers 12,240, and 4,802 have a certificate. The largest groups that
-one change would move are translations with a model registry, which get no certificate at all (3,550), globals
-without a block (991), functions outside the program (643), casts (498) and vector lane pointers (471).
+literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
+@@CENSUS@@
 
-| Step | What | Branch |
+| Step | What is left | Branch |
 |---|---|---|
-| 1 | Census of what is missing on both sides, in CI; the numbers may only fall | #1596 `claude/v02-census`, ready |
-| 2 | Tagged unions, optionals, enums; lock, futex and group calls | #1579; #1582 in batch 35 |
-| 3 | One definition of copies and field projections (SEM-06) | #1595 in batch 35 |
-| 4 | Canonicalizer steps still trusted: prove each, or stop the rewrite | `claude/v02-canon-rest` |
+| 1 | Census of what is missing on both sides | done |
+| 2 | Unions in memory, from a call or a payload ([cert-union-memory](docs/engine-ledger.md#row-cert-union-memory), [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call)) | handoff `claude/v02-unions` |
+| 3 | One definition of copies and field projections (SEM-06): the length of a read-only copy of a slice | handoff `claude/v01-paths` |
+| 4 | Four kinds of canonicalizer steps that are still trusted: prove each, or stop the rewrite | handoff `claude/v02-canon-rest`; stopping two folds needs the maintainer |
 | 5 | A certificate states its theorem about the raw function, checked in the kernel | not started |
-| 6 | Globals, function addresses, `threadlocal`, `extern` | #1591 `claude/v01-globals` |
-| 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | `claude/v01-external` for b and c; a not started |
+| 6 | Globals, function addresses, `threadlocal`, `extern` | #1591 `claude/v01-globals`, WIP, builds |
+| 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | not started; plan for b and c in the handoff `claude/v01-sync`, design for a in `claude/v02-unions` |
 | 8 | Values in memory at every pointer width and byte order; vectors in memory | #1593 `claude/v01-memdict`, WIP: the module `SemRoundTrip` has 14 unproved theorems |
-| 9 | Remaining instruction arms: labelled switch, casts, packed and union fields, float lanes | `claude/v01-arms` |
-| 10 | Certificate rules for arrays, slices and vectors (a, b), payload pointers (c), atomics on enums (d), `std.Io` in memory (e) | #1594 for a and b; the rest not started |
+| 9 | Remaining instruction arms: labelled switch, packed and union fields, float lanes, flagged floats | handoff `claude/v01-arms`, list in its section 4 |
+| 10 | Certificate rules: float lanes and vector constants (b), payload pointers (c), atomics on enums (d), `std.Io` in memory (e) | handoffs `claude/v02-arrays` for b, `claude/v01-paths` for c and d |
 | 11 | Certificates for translations with a model registry; for `layout`, `lists`, `sync`, `threadsync`, `floatops` (187 functions), then the fixtures | not started |
 | 12 | Refresh the trust report and close | last |
 
@@ -159,18 +122,32 @@ without a block (991), functions outside the program (643), casts (498) and vect
 length of a `[]allowzero T` in little-endian order; a native s390x run shows the right order. The fix is in
 #1593; its model side is not checked yet.
 
-V01 closes with steps 1, 6 to 9 and 12; V02 needs all of them. `Sem.lean` and `Certificate.lean` are touched by almost
+V01 closes with steps 6 to 9 and 12; V02 needs all of them. `Sem.lean` and `Certificate.lean` are touched by almost
 every step: run one lane on the semantics and one on certificates at a time.
 
 ### Work beside the open requirements
 
-| Topic | Branch |
+| Topic | What is next | Branch |
+|---|---|---|
+| Hand model STD-10 of timed waits | state C04's boundary cases over `Io.Event.waitTimeout` (needs the maintainer), then delete the model | handoff `claude/std10-paused` |
+| `fsym` on long functions | [long-walk-cost](docs/engine-ledger.md#row-long-walk-cost), [stuck-step-nested-joins](docs/engine-ledger.md#row-stuck-step-nested-joins) | handoff `claude/fsym-step-budget` |
+| x86_64 SHA and AES instructions (ASM-07) | the std client of the SHA instructions; AES needs a premise approval | handoff `claude/a02-x64-crypto` |
+| `Io.Threaded.operate` | mutants for the conditions of `RecordedRun`, then the resource for a worker's status word | handoff `claude/e03-recorded-2` |
+
+### Questions for the maintainer
+
+None blocks a merge; each names the recommended answer.
+
+| Question | Recommended |
 |---|---|
-| std's `Io.Future` and hand model STD-10 | `claude/std10-paused` |
-| `fsym`'s step limit, rule choice by the value's type | #1532 |
-| Functions that return a value with undefined fields | #1564 |
-| x86_64 SHA-256 instructions (ASM-07, approved 2026-12-26) | #1542; then the std client and AES |
-| Mutants of a fixture run in parallel (arena: 150 min to about 25 min) | #1567, #1569, ready |
+| #1588: a failed thread start may change `errno` (three statements, text of OSK-02) | yes |
+| THR-10: after `main`'s end *every* thread that is left may take turns if a detached one still runs (the model does so already) | yes |
+| SEM-06: name the calls the interpreter binds, and the two arms for a pointer to a vector lane and for the placeholder of a comptime-resolved local | yes |
+| Step 4: stop the folds `s[i].f` and the whole-array item, whose relation does not hold | yes |
+| Step 9: flagged floats run the lowered program (`FastMath.lower` becomes part of the trusted semantics) | yes |
+| STD-10: boundary cases of `Io.Event.waitTimeout` through `IoTimeout.Expired`, not through a clock in the OS futex row | yes |
+| `claude/c13-event-budget`: optional turn budget in the futex and event contracts; the futures' budget in the contract instead of the hand model | yes |
+| ASM-07: the six AES instructions | yes |
 
 ### Open engine rows
 
@@ -275,6 +252,12 @@ request, a reproducer and the deletion plan of its workarounds.
 | [cert-union-from-call](docs/engine-ledger.md#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | - |
 | [cert-union-memory](docs/engine-ledger.md#row-cert-union-memory) | No certificate for a tagged union in memory | - |
 | [cert-indirect-call](docs/engine-ledger.md#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate | - |
+| [cert-late-register](docs/engine-ledger.md#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | - |
+| [cert-vector-operands](docs/engine-ledger.md#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | - |
+| [cert-storage-dict](docs/engine-ledger.md#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names | - |
+| [cert-memset-constant](docs/engine-ledger.md#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | - |
+| [sem-unchecked-unreachable](docs/engine-ledger.md#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | - |
+| [node-family-child-fee](docs/engine-ledger.md#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions

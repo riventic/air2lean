@@ -3743,7 +3743,7 @@
    "title": "No certificate for a tagged union in memory",
    "status": "open",
    "requester": "V02, claude/v02-unions (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Not started. The generated store of a union always writes the tag; `Sem.unionEnc` writes only undefined bytes where the payload is undefined. So `Sem.Stored` is false for unions as it stands: the law has to be restricted to values with `dec (enc x) = x`, over `Zig.Enc.Arms`. Unions as items of slices and arrays need the same law: `sides` in tests/roadmap/array-values/array_values.zig.",
    "request": "`Certificate.storable` has no union arm, although the interpreter loads and stores unions (`Sem.unionEnc`). Wanted: a law `Stored.union` beside `Typed.union`. Reproducers: `load` and `lefts` in tests/roadmap/union-values/union_values.zig; `variants.scale` and `variants.totalArea` of the examples.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3755,6 +3755,66 @@
    "requester": "V02, claude/v02-unions (2026-12-26)",
    "progress": "Not started; design in the handoff claude__v02-unions.md, section 5b.",
    "request": "Air2Lean/Sem.lean refuses them (\"indirect calls\"). Reproducers: `layout.applyTwice` and `layout.applyOp`.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "cert-late-register",
+   "title": "No certificate for a register local that is set late in a function with a loop",
+   "status": "open",
+   "requester": "V02, claude/v02-arrays (2026-12-26)",
+   "progress": "Not started.",
+   "request": "The loop step exceeds the limits of `simp`, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "cert-vector-operands",
+   "title": "No certificate rule for vector constants as operands and for overflow pairs on vectors",
+   "status": "open",
+   "requester": "V02, claude/v02-arrays (2026-12-26)",
+   "progress": "Not started; handoff claude__v02-arrays.md, section 4.",
+   "request": "`vecFacts` in Air2Lean/Certificate.lean. Reproducers: `vDiv`, `vMod`, `vNeg` and `vOverflow` in examples/vectors/vectors.zig.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "cert-storage-dict",
+   "title": "The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names",
+   "status": "open",
+   "requester": "V02, claude/v02-arrays (2026-12-26)",
+   "progress": "Not started; the certificate refuses these types (`registeredEnc`, Air2Lean/Certificate.lean).",
+   "request": "For an integer whose padding Zig 0.17 extends and for a nullable pointer the emitter names another dictionary at each access, so arrays of them, `@memset` of them and optionals over them are refused. Wanted: the facts name the dictionary that `emitStorageEnc` prints. Reproducers: `item` in tests/roadmap/array-values/array_values.zig at 0.17.1; `optStoreLoad` in tests/roadmap/null-pointers/nullpointers.zig.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "cert-memset-constant",
+   "title": "No certificate for `@memset` to a constant of an enum, optional or aggregate type",
+   "status": "open",
+   "requester": "V02, claude/v02-arrays (2026-12-26)",
+   "progress": "Not started.",
+   "request": "The step cannot decide that the constant is the encoding of its decoding. Wanted: a fact of the constant, as `arrayFacts` states for array constants. Reproducer: `redAll` in tests/roadmap/array-values/array_values.zig.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-unchecked-unreachable",
+   "title": "The interpreter and the generated code differ on an `unreachable` without a safety check",
+   "status": "open",
+   "requester": "V02, claude/v02-arrays (2026-12-26)",
+   "progress": "The certificate refuses such a function (`localReason`), so no theorem is wrong.",
+   "request": "`Sem.execInst` gives a panic, the generated code `.illegal` (`lowerTerminator`, Air2Lean/Emit.lean). Wanted: `.illegal` in `Sem` for an `.unreach` that no call of a panic handler precedes, with the row `flow.unreachable` of SemArms. Reproducer: `trustingCopy` in tests/roadmap/array-values/array_values.zig.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "node-family-child-fee",
+   "title": "The arena's nodes do not say which part of the child's fee they hold",
+   "status": "open",
+   "requester": "M01, claude/m01-session-closed (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`ChildAlloc.cown` and the node resource hide the fraction of the child's fee that each node took. So after `deinit` a client knows the child's own state but not that its whole fee is back, and cannot reset or reuse the child through its own reset ledger. Wanted: the family counts the parts, and `arenaClosed` gives the whole fee back. Reproducer: `cown` in ZigLean/Sep/Inv/NodeBump.lean and `arenaDone` in tests/roadmap/alloc-arena/Session/Arena.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
   }

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 353 rows, 95 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 359 rows, 101 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -119,6 +119,12 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [cert-union-from-call](#row-cert-union-from-call) | No certificate for a tagged union that a call or a payload gives | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
 | [cert-union-memory](#row-cert-union-memory) | No certificate for a tagged union in memory | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
 | [cert-indirect-call](#row-cert-indirect-call) | Indirect calls have no semantics in the interpreter and no certificate | V02, claude/v02-unions (2026-12-26) | - | None: nothing works around it. |
+| [cert-late-register](#row-cert-late-register) | No certificate for a register local that is set late in a function with a loop | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-vector-operands](#row-cert-vector-operands) | No certificate rule for vector constants as operands and for overflow pairs on vectors | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-storage-dict](#row-cert-storage-dict) | The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [cert-memset-constant](#row-cert-memset-constant) | No certificate for `@memset` to a constant of an enum, optional or aggregate type | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [sem-unchecked-unreachable](#row-sem-unchecked-unreachable) | The interpreter and the generated code differ on an `unreachable` without a safety check | V02, claude/v02-arrays (2026-12-26) | - | None: nothing works around it. |
+| [node-family-child-fee](#row-node-family-child-fee) | The arena's nodes do not say which part of the child's fee they hold | M01, claude/m01-session-closed (2026-12-26) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -4117,7 +4123,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
 
-Progress: Not started.
+Progress: Not started. The generated store of a union always writes the tag; `Sem.unionEnc` writes only undefined bytes where the payload is undefined. So `Sem.Stored` is false for unions as it stands: the law has to be restricted to values with `dec (enc x) = x`, over `Zig.Enc.Arms`. Unions as items of slices and arrays need the same law: `sides` in tests/roadmap/array-values/array_values.zig.
 
 Request: `Certificate.storable` has no union arm, although the interpreter loads and stores unions (`Sem.unionEnc`). Wanted: a law `Stored.union` beside `Typed.union`. Reproducers: `load` and `lefts` in tests/roadmap/union-values/union_values.zig; `variants.scale` and `variants.totalArea` of the examples.
 
@@ -4131,5 +4137,71 @@ Status: **open**. Requester: V02, claude/v02-unions (2026-12-26).
 Progress: Not started; design in the handoff claude__v02-unions.md, section 5b.
 
 Request: Air2Lean/Sem.lean refuses them ("indirect calls"). Reproducers: `layout.applyTwice` and `layout.applyOp`.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-late-register"></a>
+### #cert-late-register No certificate for a register local that is set late in a function with a loop
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started.
+
+Request: The loop step exceeds the limits of `simp`, so `localsReason` (Air2Lean/Certificate.lean) refuses the function. Reproducer: `reverse` in examples/slices/slices.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-vector-operands"></a>
+### #cert-vector-operands No certificate rule for vector constants as operands and for overflow pairs on vectors
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started; handoff claude__v02-arrays.md, section 4.
+
+Request: `vecFacts` in Air2Lean/Certificate.lean. Reproducers: `vDiv`, `vMod`, `vNeg` and `vOverflow` in examples/vectors/vectors.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-storage-dict"></a>
+### #cert-storage-dict The facts of a certificate about a type in memory use the registered `Zig.Enc` instance, not the one the emitter names
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started; the certificate refuses these types (`registeredEnc`, Air2Lean/Certificate.lean).
+
+Request: For an integer whose padding Zig 0.17 extends and for a nullable pointer the emitter names another dictionary at each access, so arrays of them, `@memset` of them and optionals over them are refused. Wanted: the facts name the dictionary that `emitStorageEnc` prints. Reproducers: `item` in tests/roadmap/array-values/array_values.zig at 0.17.1; `optStoreLoad` in tests/roadmap/null-pointers/nullpointers.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-cert-memset-constant"></a>
+### #cert-memset-constant No certificate for `@memset` to a constant of an enum, optional or aggregate type
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: Not started.
+
+Request: The step cannot decide that the constant is the encoding of its decoding. Wanted: a fact of the constant, as `arrayFacts` states for array constants. Reproducer: `redAll` in tests/roadmap/array-values/array_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-unchecked-unreachable"></a>
+### #sem-unchecked-unreachable The interpreter and the generated code differ on an `unreachable` without a safety check
+
+Status: **open**. Requester: V02, claude/v02-arrays (2026-12-26).
+
+Progress: The certificate refuses such a function (`localReason`), so no theorem is wrong.
+
+Request: `Sem.execInst` gives a panic, the generated code `.illegal` (`lowerTerminator`, Air2Lean/Emit.lean). Wanted: `.illegal` in `Sem` for an `.unreach` that no call of a panic handler precedes, with the row `flow.unreachable` of SemArms. Reproducer: `trustingCopy` in tests/roadmap/array-values/array_values.zig.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-node-family-child-fee"></a>
+### #node-family-child-fee The arena's nodes do not say which part of the child's fee they hold
+
+Status: **open**. Requester: M01, claude/m01-session-closed (2026-12-26).
+
+Progress: Not started.
+
+Request: `ChildAlloc.cown` and the node resource hide the fraction of the child's fee that each node took. So after `deinit` a client knows the child's own state but not that its whole fee is back, and cannot reset or reuse the child through its own reset ledger. Wanted: the family counts the parts, and `arenaClosed` gives the whole fee back. Reproducer: `cown` in ZigLean/Sep/Inv/NodeBump.lean and `arenaDone` in tests/roadmap/alloc-arena/Session/Arena.lean.
 
 Deletion plan: None: nothing works around it.
