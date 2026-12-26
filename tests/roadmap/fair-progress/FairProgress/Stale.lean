@@ -329,63 +329,36 @@ theorem stale_never (F : Nat) : (run env dispatch F ones main m0).run = none := 
     obtain ⟨_, _, h⟩ := n3 (n + 1) (n + 2) _ _; rw [h]
     exact go_stale _ _ _ _ _ _ B_atomic
 
-theorem stateAt_stale : ∀ j g d n fp st tr f s, Atomic fp →
-    stateAt env dispatch ones g (staleAt d n fp st tr) j = some (f, s) →
-    ∃ d n fp st tr, s = staleAt d n fp st tr := by
-  intro j
-  induction j with
-  | zero =>
-    intro g d n fp st tr f s _ h
-    simp only [stateAt, Option.some.injEq, Prod.mk.injEq] at h
-    exact ⟨_, _, _, _, _, h.2.symm⟩
-  | succ j ih =>
-    intro g d n fp st tr f s hfp h
-    cases g with
-    | zero => simp [stateAt] at h
-    | succ g =>
-      simp only [stateAt] at h
-      cases d with
-      | zero => obtain ⟨t, hn⟩ := next_stale0 g n hfp st tr; rw [hn] at h; cases h
-      | succ d => rw [next_stale g d n hfp] at h; exact ih _ _ _ _ _ _ _ _ (St_atomic n hfp) h
-
 theorem stateAt_inl {fuel j : Nat} {t : ThreadId} {s s' : State Unit Unit}
     (h : next env dispatch ones fuel s = .inl (t, s')) :
     stateAt env dispatch ones (fuel + 1) s (j + 1) = stateAt env dispatch ones fuel s' j := by
   simp only [stateAt, h]
 
-/-- From turn `4` on the run is in the loop. -/
-theorem turnState_stale {F j : Nat} {s : State Unit Unit}
-    (h : turnState env dispatch ones main m0 F (j + 4) = some s) :
-    ∃ d n fp st tr, s = staleAt d n fp st tr := by
-  have hlt := turnState_lt h
-  obtain ⟨n, rfl⟩ : ∃ n, F = n + 5 := ⟨F - 5, by omega⟩
-  unfold turnState at h
-  rw [start_eq] at h
-  simp only [Option.bind_some] at h
-  split at h
-  · rename_i f s' heq
-    cases h
-    obtain ⟨_, _, h⟩ := n0 (n + 3)
-    replace heq := (stateAt_inl h).symm.trans heq
-    obtain ⟨_, _, h⟩ := n1 (n + 3) (n + 3) _ _
-    replace heq := (stateAt_inl h).symm.trans heq
-    obtain ⟨_, _, h⟩ := n2 (n + 2) (n + 3) _ _
-    replace heq := (stateAt_inl h).symm.trans heq
-    obtain ⟨_, _, h⟩ := n3 (n + 1) (n + 2) _ _
-    replace heq := (stateAt_inl h).symm.trans heq
-    exact stateAt_stale j _ _ _ B.footprint _ _ _ _ B_atomic heq
-  · cases h
+/-- Turn `4` starts the loop. -/
+theorem turnState_stale (n : Nat) : ∃ st tr, turnState env dispatch ones main m0 (n + 5) 4 =
+    some (staleAt (n + 2) 2 B.footprint st tr) := by
+  obtain ⟨_, _, h0⟩ := n0 (n + 3)
+  obtain ⟨_, _, h1⟩ := n1 (n + 3) (n + 3) _ _
+  obtain ⟨_, _, h2⟩ := n2 (n + 2) (n + 3) _ _
+  obtain ⟨_, _, h3⟩ := n3 (n + 1) (n + 2) _ _
+  unfold turnState
+  rw [start_eq, Option.bind_some, stateAt_inl h0, stateAt_inl h1, stateAt_inl h2, stateAt_inl h3]
+  exact ⟨_, _, rfl⟩
 
 /-- **The oracle is weakly fair**: from turn `4` on `main` is the only thread that is ready. -/
 theorem stale_weakFair : WeakFair env dispatch main m0 ones := by
-  intro t i
-  refine ⟨i + 4, fun F h => ?_⟩
-  obtain ⟨s, hs, ht⟩ := h (i + 4) (by omega) (Nat.le_refl _)
-  refine ⟨i + 4, by omega, Nat.le_refl _, s, hs, ?_⟩
-  obtain ⟨d, n, fp, st, tr, rfl⟩ := turnState_stale hs
-  rw [staleAt_ready] at ht
-  obtain rfl : t = 0 := by simpa using ht
-  simp [State.pick, staleAt_ready, Nat.mod_one]
+  refine weakFair_of_inv (t := 0) (j := 4) (B := 5)
+    (I := fun s => ∃ d n fp st tr, Atomic fp ∧ s = staleAt d n fp st tr) (fun F hF => ?_) ?_ ?_
+  · obtain ⟨n, rfl⟩ := Nat.exists_eq_add_of_le' hF
+    obtain ⟨_, _, h⟩ := turnState_stale n
+    exact ⟨_, h, _, _, _, _, _, B_atomic, rfl⟩
+  · rintro g _ t s' ⟨d, n, fp, st, tr, hfp, rfl⟩ h
+    cases d with
+    | zero => obtain ⟨_, hn⟩ := next_stale0 g n hfp st tr; rw [hn] at h; cases h
+    | succ d => rw [next_stale g d n hfp] at h; cases h; exact ⟨_, _, _, _, _, St_atomic n hfp, rfl⟩
+  · rintro _ ⟨d, n, fp, st, tr, -, rfl⟩ u hu
+    rw [staleAt_ready] at hu
+    simpa using hu
 
 /-- The program can return: with the same first choices, and loads that then read the newest
 message, it does. -/

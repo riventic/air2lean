@@ -2742,6 +2742,10 @@
           "anchor": "theorem one_not_returns"
         },
         {
+          "path": "tests/roadmap/fair-gate/FairGate/Spin.lean",
+          "anchor": "theorem woken_not_alone"
+        },
+        {
           "path": "tests/roadmap/rwlock-contracts/Runtime.lean",
           "anchor": "| some (.error .illegal) => true"
         },
@@ -2863,6 +2867,11 @@
         },
         {
           "name": "broadcast-restored",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "waiter-woken",
           "path": "tests/roadmap/fair-gate/mutations.py",
           "category": "other"
         },
