@@ -139,11 +139,11 @@ def runTwicePaused (l : List Nat) :=
     (gsC 1 ++ [(Enc.encode (5 : BitVec 32), 4, .global)]))
 
 attribute [local zig_run] handCall waitCall stepCall clockCall beside mainPaused run runPaused runTwicePaused
-  alone late
 
-/-- Schedules with the same outcomes for 0.17.1 and 0.16.0. In `late`, the task sets the event during the
-solver's first pause. -/
+/-- Schedules with the same outcomes for 0.17.1 and 0.16.0. In `late`, the task sets the event after
+the solver has registered for it in its first pause. -/
 def alone : List Nat := List.replicate 23 0 ++ [1]
+/-- See `alone`. -/
 def late : List Nat := [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 1] ++ List.replicate 23 0 ++ [1]
 
 /-- **The solver has its answer after a pause**, and the event is set. -/
