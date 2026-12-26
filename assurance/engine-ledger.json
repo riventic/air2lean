@@ -2998,7 +2998,7 @@
   },
   {
    "id": "p09-host-call-loops",
-   "title": "No generator family covers a loop that fills a buffer by a call's result",
+   "title": "No generator family covers a loop that fills a buffer by a call's result, nor a loop that repeats a host call only at an answer that the host's model never gives",
    "status": "closed",
    "requester": "E03 WP7 (branch claude/e03-io-instances, 2026-12-25)",
    "progress": "DONE (claude/p09-host-loops, claude/p09-fill-family). (B) The retry family takes a statement of total correctness, with the measure `0`, when its walk shows that no iteration repeats; the loops of `posix.write` and `posix.read` are generated in all eight translations (`<NS>/PosixInv.lean`). (A) The offer family has a second form, the fill family (Air2Lean/InvGenOffer.lean; docs/invariant-synthesis.md, \"the fill family\"): the contract may return other items than it was offered, as many of them. The library has the updates and the facts for it (ZigLean/Sep/Inv/Offer.lean: `offered_*_refill`, `Untouched`, `Refilled`, and `offered` over bytes that need not be initialized). `fs_File_readAll.loop5` is generated in its four translations from `fs_File_read_spec` (`<NS>/StdWriteSpec.lean`), whose relation `HostRead` composes (EnvStdIo.lean). Another client, no std code: tests/roadmap/loop-tactics/fill.",
