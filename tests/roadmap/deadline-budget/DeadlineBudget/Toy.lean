@@ -43,8 +43,9 @@ theorem tickNow_ct (t : Ptr) (s : BitVec 32) (c : Io_Clock) :
   fsym
 
 /-- **The ticking clock meets the clock contract with order.** -/
-theorem tickNow_spec [Ext] (t : Ptr) : NowSpec (tick t) (some t) (nowTbl.callOr nowEnv ⟨some 90, 0⟩) := by
-  intro lo
+theorem tickNow_spec [Ext] (t : Ptr) (lo : Io_Clock → Int) :
+    FnSpec (clockOrdPre (tick t).D (some t) (tick t).own lo)
+      (clockOrdPost (tick t).mono nanos (tick t).V (tick t).own lo) (nowTbl.callOr nowEnv ⟨some 90, 0⟩) := by
   refine Table.contract_of_sel (C := FnSpec _ _) (by rfl) nowEnv ?_
   rintro ⟨c, k⟩
   refine CTriple.lift fun ⟨hc, _⟩ => CTriple.ex fun s => CTriple.lift fun hs => ?_
@@ -66,9 +67,8 @@ theorem countStep_ct (p : Ptr) (s : BitVec 32) :
   fsym
 
 /-- **The counting solver meets the solver's contract.** -/
-theorem countStep_spec [Ext] (p : Ptr) :
-    StepSpec (count p) (some p) (stepTbl.callOr stepEnv ⟨some 1, 0⟩) := by
-  intro s
+theorem countStep_spec [Ext] (p : Ptr) (s : BitVec 32) :
+    FnSpec (stepPre (count p) (some p) s) (stepPost (count p) s) (stepTbl.callOr stepEnv ⟨some 1, 0⟩) := by
   refine Table.contract_of_sel (C := FnSpec _ _) (by rfl) stepEnv ?_
   intro a
   refine CTriple.lift fun hc => ?_

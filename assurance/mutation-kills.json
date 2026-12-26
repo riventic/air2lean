@@ -5880,6 +5880,41 @@
       },
       "block_sha256": "5e09bd6e745c2d9edbb224813216e414f835338108f125a1d054460a4249336a"
     },
+    "tests/roadmap/deadline-budget/mutations.py#budget-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/deadline-budget/check.sh"
+      },
+      "block_sha256": "0c6d4736821a3bac921fc6db2f12cc9edc00198f7c93e0bd6eed2655c7dd21ae"
+    },
+    "tests/roadmap/deadline-budget/mutations.py#cap-off-by-one": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/deadline-budget/check.sh"
+      },
+      "block_sha256": "0c6d4736821a3bac921fc6db2f12cc9edc00198f7c93e0bd6eed2655c7dd21ae"
+    },
+    "tests/roadmap/deadline-budget/mutations.py#reads-the-wall-clock": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/deadline-budget/check.sh"
+      },
+      "block_sha256": "0c6d4736821a3bac921fc6db2f12cc9edc00198f7c93e0bd6eed2655c7dd21ae"
+    },
+    "tests/roadmap/deadline-budget/mutations.py#steps-at-the-deadline": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/deadline-budget/check.sh"
+      },
+      "block_sha256": "0c6d4736821a3bac921fc6db2f12cc9edc00198f7c93e0bd6eed2655c7dd21ae"
+    },
+    "tests/roadmap/deadline-budget/mutations.py#timeout-reported-as-cap": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/deadline-budget/check.sh"
+      },
+      "block_sha256": "0c6d4736821a3bac921fc6db2f12cc9edc00198f7c93e0bd6eed2655c7dd21ae"
+    },
     "tests/roadmap/deadline-cases/mutations.py#boundary-solves-at-deadline": {
       "block_sha256": "a35538a12974ffbdd6243c33e219d4e8cb2b9209aaa496f49d5d336bc43f94fc",
       "killed_by": {

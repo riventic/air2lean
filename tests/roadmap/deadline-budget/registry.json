@@ -11,7 +11,7 @@
     {
       "interface": "Solver",
       "struct": "deadline_budget.Solver",
-      "contract": "DeadlineBudget.Client.StepSpec",
+      "contract": "DeadlineBudget.Client.stepPre",
       "premise": "EXT-05"
     }
   ]

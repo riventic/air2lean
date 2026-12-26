@@ -8,7 +8,7 @@ import ZigLean.Sep.Iface.ClockIface
 `solveUntil` of `deadline_budget.zig` reads a monotone clock before every step of a solver, and stops at
 the first read at or past the deadline, at an answer, or after `cap` steps. `solveUntil_spec` holds for
 **every `Io`** whose slot `now` meets the clock contract with order (`clockOrdPre`/`clockOrdPost`) and
-**every solver** whose `step` meets `StepSpec`: its steps are a relation on ghost states, so a step may be
+**every solver** whose `step` meets `stepPre`/`stepPost`: its steps are a relation on ghost states, so a step may be
 nondeterministic.
 
 What the verdicts say (`Post`), over the solver's states and the clock's reads (`Run`):
@@ -35,10 +35,6 @@ structure ClockModel where
   V : Io_Clock → Int → Prop
   own : (Io_Clock → Int) → FAssn
 
-/-- `now` meets the clock contract with order, at the context `ctx`. -/
-def NowSpec (C : ClockModel) (ctx : Option Ptr) (now : Option Ptr × Io_Clock → ConcM Tgt Io_Timestamp) : Prop :=
-  ∀ lo, FnSpec (clockOrdPre C.D ctx C.own lo) (clockOrdPost C.mono nanos C.V C.own lo) now
-
 /-! ## The solver's contract -/
 
 section Contract
@@ -51,14 +47,16 @@ structure Model (σ : Type) where
   own : σ → FAssn
   Step : σ → Bool → σ → Prop
 
-/-- **What a solver's step promises** (`Solver.step` at the context `ctx`): from each state it takes a
-step of `M`. -/
-def StepSpec (M : Model σ) (ctx : Option Ptr) (step : Option Ptr → ConcM Tgt Bool) : Prop :=
-  ∀ s, FnSpec (fun a => ⟪a = ctx⟫ ⋆ M.own s) (fun _ b => FAssn.ex fun s' => ⟪M.Step s b s'⟫ ⋆ M.own s') step
+/-- The precondition of a solver's step (`Solver.step`) at the argument `a`: the context, in the state `s`. -/
+def stepPre (M : Model σ) (ctx : Option Ptr) (s : σ) (a : Option Ptr) : FAssn := ⟪a = ctx⟫ ⋆ M.own s
 
-/-- The step of the contract (an `fsym` rule). -/
-theorem StepSpec.step {M : Model σ} {ctx : Option Ptr} {step : Option Ptr → ConcM Tgt Bool}
-    (h : StepSpec M ctx step) (s : σ) :
+/-- **What a solver's step promises**: a step of `M` from the state `s`. -/
+def stepPost (M : Model σ) (s : σ) (_ : Option Ptr) (b : Bool) : FAssn :=
+  FAssn.ex fun s' => ⟪M.Step s b s'⟫ ⋆ M.own s'
+
+/-- The step of the contract (an `fsym` rule: `fsym [solverStep hS]`). -/
+theorem solverStep {M : Model σ} {ctx : Option Ptr} {step : Option Ptr → ConcM Tgt Bool}
+    (h : ∀ s, FnSpec (stepPre M ctx s) (stepPost M s) step) (s : σ) :
     CTriple (M.own s) (step ctx) (fun b => FAssn.ex fun s' => ⟪M.Step s b s'⟫ ⋆ M.own s') :=
   ((h s).call ctx).pre fun _ hr => sep_lift.2 ⟨rfl, hr⟩
 
@@ -162,13 +160,14 @@ variable {σ : Type} {C : ClockModel} {M : Model σ}
 set_option maxHeartbeats 4000000 in
 /-- **`solveUntil`**, for every `Io` with a monotone `awake` clock and every solver (module doc). -/
 theorem solveUntil_spec (io : Io) (f : Ptr) (hv : 0 ≤ io.vtable.off) (sv : Solver)
-    (h : NowSpec C io.userdata (nowTbl.callOr nowEnv f)) (hD : C.D .awake) (hm : C.mono .awake)
-    (hS : StepSpec M sv.ctx (stepTbl.callOr stepEnv sv.step))
+    (h : ∀ lo, FnSpec (clockOrdPre C.D io.userdata C.own lo) (clockOrdPost C.mono nanos C.V C.own lo)
+      (nowTbl.callOr nowEnv f)) (hD : C.D .awake) (hm : C.mono .awake)
+    (hS : ∀ s, FnSpec (stepPre M sv.ctx s) (stepPost M s) (stepTbl.callOr stepEnv sv.step))
     (dl : Io_Timestamp) (cap : BitVec 32) (lo : Io_Clock → Int) (x : σ) :
     CTriple (vtR (io.vtable.add 704) [f] ⋆ C.own lo ⋆ M.own x ⋆ plain) (solveUntil io sv dl cap)
       (fun r => FAssn.ex fun x' : σ => ⟪Post M.Step (nanos dl) (lo .awake) x cap.toNat r x'⟫ ⋆
         vtR (io.vtable.add 704) [f] ⋆ FAssn.ex C.own ⋆ M.own x' ⋆ plain) := by
-  fsym [FnSpec.clockOrd h .awake hD hm, hS.step]
+  fsym [FnSpec.clockOrd h .awake hD hm, solverStep hS]
 
 omit [Ext] in
 /-- A sum in the range of an `i96` does not wrap. -/
@@ -184,8 +183,9 @@ set_option maxHeartbeats 4000000 in
 `t`, itself not below the clock's bound; the run starts at the bound `b` that this read leaves. `hB`: the
 budget after any time of the clock is in the range of a timestamp (`addDuration` is checked). -/
 theorem solveWithin_spec (io : Io) (f : Ptr) (hv : 0 ≤ io.vtable.off) (sv : Solver)
-    (h : NowSpec C io.userdata (nowTbl.callOr nowEnv f)) (hD : C.D .awake) (hm : C.mono .awake)
-    (hS : StepSpec M sv.ctx (stepTbl.callOr stepEnv sv.step)) (budget : Io_Duration)
+    (h : ∀ lo, FnSpec (clockOrdPre C.D io.userdata C.own lo) (clockOrdPost C.mono nanos C.V C.own lo)
+      (nowTbl.callOr nowEnv f)) (hD : C.D .awake) (hm : C.mono .awake)
+    (hS : ∀ s, FnSpec (stepPre M sv.ctx s) (stepPost M s) (stepTbl.callOr stepEnv sv.step)) (budget : Io_Duration)
     (hB : ∀ v, C.V .awake v → -2 ^ 95 ≤ v + budget.nanoseconds.toInt ∧ v + budget.nanoseconds.toInt < 2 ^ 95)
     (cap : BitVec 32) (lo : Io_Clock → Int) (x : σ) :
     CTriple (vtR (io.vtable.add 704) [f] ⋆ C.own lo ⋆ M.own x ⋆ plain) (solveWithin io sv budget cap)
