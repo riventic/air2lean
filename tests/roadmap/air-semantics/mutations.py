@@ -91,7 +91,7 @@ def one(old, new, kills, cert=None, proof=(), view_proof=(), view=()):
 
 
 def both(edits, kills, cert=None):
-    """An arm of `evalBound` or `callValue` and the lemma about it (`callValue_spawn`, …) changed alike."""
+    """An arm of `callValue` and a proof about it changed alike."""
     return dict(one(*edits[0], kills, cert), edits=list(edits))
 
 
@@ -551,9 +551,23 @@ SEM = {
     'cell-store-undef-stores-void': one('  | .undef _ => pure none\n  | v => some <$> operand f env v',
                                         '  | .undef _ => pure (some .void)\n  | v => some <$> operand f env v',
                                         'mem.cell.store.undef'),
-    'cell-read-untyped': one('  | some v => if valOk t v then pure v else stuck\n', '  | some v => pure v\n',
+    'cell-read-untyped': one('    | some w => if valOk t w then pure w else if w.anyUndef', '    | some w => if true then pure w else if w.anyUndef',
                              'mem.cell.type'),
-    'alloc-all-register': one('    if regAlloc c.func i.id then do', '    if true then do',
+    # A register local by its fields (`cellPtr`): the class, the part read and the part written.
+    'cell-path-escape-unseen': one('(cellStep f a t i && onlyUses u f n i.id i.ty)', 'cellStep f a t i',
+                                   'reg.class.path.escapes reg.class.path.stored'),
+    'copy-path-reads-first': one('| some c => do pure (.ref c (← StateT.lift (v.field idx)))',
+                                 '| some c => do pure (.ref c (← StateT.lift (v.field 0)))', 'copy.path.second'),
+    'cell-path-field-type-unchecked': one('.filter fun c => pointee? f rt == some c', '.filter fun _ => true',
+                                          'reg.class.path.type'),
+    'cell-path-offset-unchecked': one('decide (b ≤ a) && off % b == 0', 'decide (b ≤ a)',
+                                      'reg.class.path.align.offset'),
+    'cell-path-reads-whole': one('((v.items?).bind (·[k]?)).bind (Value.part path)', '((v.items?).bind (·[0]?)).bind (Value.part path)',
+                                 'mem.path.b mem.path.c'),
+    'cell-path-writes-first': one('.ofList (vs.set k u)', '.ofList (vs.set 0 u)', 'mem.path.b path.whole'),
+    'cell-path-partial-stuck': one('if w.anyUndef then throw .unspecified else stuck', 'stuck',
+                                   'path.unset path.unset.field path.undef.field ret.load.path.undefined'),
+    'alloc-all-register': one('    if regAlloc c.func i.id i.ty then do', '    if true then do',
                               'mem.block mem.field.a mem.frame.two'),
     'alloc-block-size-zero': one('    let p ← BodyMonad.mem (Zig.allocStack size align)',
                                  '    let p ← BodyMonad.mem (Zig.allocStack 0 align)', 'mem.block mem.field.c'),
@@ -575,11 +589,10 @@ SEM = {
     'copy-load-itself': one('  | .load p => clearOf a p\n', '  | .load _ => true\n', 'copy.class.load.itself'),
     'copy-cast-mutable': one('    | .ptr _ true c, some d => c == d\n', '    | .ptr _ _ c, some d => c == d\n',
                              'copy.class.cast.mutable copy.block.struct'),
-    'copy-cast-not-plain': one('  f.plainPtr t && (match ptrAlignOf f pt, ptrAlignOf f t with\n',
-                               '  (match ptrAlignOf f pt, ptrAlignOf f t with\n',
+    'copy-cast-not-plain': one('  f.plainPtr t && alignedAt f pt t 0 &&', '  alignedAt f pt t 0 &&',
                                'copy.class.cast.volatile copy.class.cast.bits'),
-    'copy-cast-align-any': one('    | some a, some b => decide (b ≤ a)\n', '    | some _, some _ => true\n',
-                               'copy.class.cast.align copy.block.align'),
+    'copy-cast-align-any': one('decide (b ≤ a) && off % b == 0', 'off % b == 0',
+                               'copy.class.cast.align copy.block.align reg.class.path.align.base'),
     'copy-alloc-not-plain': one('  f.plainPtr pt &&\n', '', 'copy.class.volatile'),
     'copy-cast-pointee-any': one('    | .ptr _ true c, some d => c == d\n', '    | .ptr _ true _, some _ => true\n',
                                  'copy.class.cast.pointee'),
@@ -790,8 +803,8 @@ SEM = {
         '  | .retLoad p => do let _ ← retLoadVal c.func env i.id p; pure (.ret .void)',
         'ret.load.cell ret.load.block ret.load.exit'),
     'retload-cell-at-pointer-type': one(
-        '    | .cell k => liftR (cellRead (tyOf f t) ((← get).cells k))',
-        '    | .cell k => liftR (cellRead (tyOf f ((operandTy env p).getD t)) ((← get).cells k))',
+        '    | .cell k _ path => liftR (cellRead (tyOf f t) ((← get).cells k) path)',
+        '    | .cell k _ path => liftR (cellRead (tyOf f ((operandTy env p).getD t)) ((← get).cells k) path)',
         'ret.load.cell ret.load.cell.agg'),
     'retload-memory-stuck': one('    | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)', '    | _ => liftR stuck',
                                 'ret.load.block ret.load.fields ret.load.pointee'),
@@ -1333,24 +1346,21 @@ SEM = {
                                 'pure (.ptr ((← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q).getD .null))',
                                 'atomic.optptr.load atomic.optptr.load.null'),
     # Bound concurrent calls (`callValue`, `evalBound`): the spawn, its policy and its target, the joins,
-    # the futex waits and the wake, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`.
-    'bound-spawn-policy-available': both([
-        ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .available t)'),
-        ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .available t)')],
-        'bound.spawn.fallible'),
-    'bound-spawn-policy-fallible': both([
-        ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .fallible t)'),
-        ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .fallible t)')],
-        'bound.spawn.available'),
-    'bound-join-dropped': both([
-        ('=> do Zig.joinC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
-        ('      Zig.joinC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
-         '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')],
-        'bound.spawn.join'),
-    'bound-detach-dropped': both([
-        ('=> do Zig.detachC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
-        ('      Zig.detachC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
-         '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')], 'bound.detach.join'),
+    # the futex waits and the wake, `Io.Group` and `Io.checkCancel`.
+    'bound-spawn-policy-available': one('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .available t)',
+                                        'bound.spawn.fallible'),
+    'bound-spawn-policy-fallible': one('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .fallible t)',
+                                       'bound.spawn.available'),
+    'bound-join-dropped': one('=> do Zig.joinC (← thread h); pure .void', '=> do let _ ← thread h; pure .void',
+                              'bound.spawn.join'),
+    'bound-detach-dropped': one('=> do Zig.detachC (← thread h); pure .void', '=> do let _ ← thread h; pure .void',
+                                'bound.detach.join'),
+    # A task of a group as a thread of its own, which does not enter and leave the group.
+    'bound-group-concurrent-as-thread': one('(spawnTarget T (some p) worker (← val capture))',
+                                            '(spawnTarget T none worker (← val capture))', 'bound.groupConcurrent.leave'),
+    'bound-group-async-as-thread': one('(do spawnTarget T (some p) worker (← operand c.func env capture))',
+                                       '(do spawnTarget T none worker (← operand c.func env capture))',
+                                       'bound.groupAsync.leave'),
     'bound-futex-cancelable-swapped': one('(fn == .futexWait)', '(fn != .futexWait)',
                                           'bound.futexWait.miss bound.futexWait.hit'),
     'bound-futex-wait-little': one('Zig.futexWaitCOf .big (n := d.bits)', 'Zig.futexWaitCOf .little (n := d.bits)',
@@ -1362,13 +1372,6 @@ SEM = {
                                  'bound.futexWaitU.width'),
     'bound-futex-wake-none': one('Zig.futexWakeC (← io i) (← ptr p) (← Zig.callRC (do (← operand f env n).asInt 32))',
                                  'Zig.futexWakeC (← io i) (← ptr p) 0', 'bound.futexWake'),
-    'bound-os-lock-dropped': one('do Zig.osUnfairLockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
-                                 'bound.osLock.held bound.osLock.twice'),
-    'bound-os-unlock-dropped': one('do Zig.osUnfairUnlockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
-                                   'bound.osLock.free bound.osUnlock.free'),
-    'bound-os-trylock-negated': one('pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))',
-                                    'pure (.bool (!(← Zig.osUnfairTryLockC (← ptr p))))',
-                                    'bound.osLock.held bound.osLock.free'),
     'bound-group-concurrent-available': one('Zig.groupConcurrentWithPolicyC T.policy', 'Zig.groupConcurrentWithPolicyC .available',
                                             'bound.groupConcurrent.fallible'),
     'bound-group-await-cancels': one(
@@ -1406,13 +1409,25 @@ CANON = {
         '  let rank (p : Nat) : Nat := (ranks.idxOf? p).getD slots.size\n  let body := rewriteBody', 'argRanks.slot'),
     # Decoding (`decodeRaw`) does not rank: a fired `argRanks` would no longer decode alike, and
     # every unranked snapshot would read source indices as slots.
-    'decode-without-ranks': one('RawFunc := return versionTags (← argRanks f)',
-                                'RawFunc := return versionTags f', 'decode.ranks'),
+    'decode-without-ranks': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                'RawFunc := return versionTags (← errTraces f)', 'decode.ranks'),
+    # Decoding does not resolve the error return trace: a fired `errTraces` would stay trusted.
+    'decode-without-traces': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                 'RawFunc := return versionTags (← argRanks f)', 'decode.traces'),
     # The canonical function's check accepts what decoding would rank again.
-    'decodes-as-itself-any': one('  | .ok g => g.body == f.body\n', '  | .ok _ => true\n', 'decode.self.unranked'),
+    'decodes-as-itself-any': one('  | .ok g => g.body == f.body && g.errTrace == f.errTrace && g.params == f.params &&\n'
+                                 '      g.types.size == f.types.size\n',
+                                 '  | .ok _ => true\n', 'decode.self.unranked decode.self.traced'),
     # errTraces: a call whose callee takes the error return trace does not pass it.
-    'err-traces-call-without-trace': one('          i := { i with args := i.args.push v, errTrace := none }',
-                                         '          i := { i with args := i.args, errTrace := none }', 'errTraces.call'),
+    'err-traces-call-without-trace': one('.push { i with args := i.args.push (.inst v), errTrace := none }',
+                                         '.push { i with args := i.args, errTrace := none }',
+                                         'errTraces.call errTraces.set'),
+    # errTraces: a function that sets its own trace goes on with the one it received.
+    'err-traces-set-ignored': one('        pure (some (Val.inst p, t))', '        pure (some (Val.inst hidden, t))',
+                                  'errTraces.set'),
+    # errTraces: a trace that is set after a use of it: the use would read the local before its store.
+    'err-traces-set-after-use': one('      if (all.takeWhile (·.id != s.id)).any reads || (all.filter isSet).size != 1 then',
+                                    '      if (all.filter isSet).size != 1 then', 'errTraces.set.late'),
     # dropDeadAllocPlaceholders: a placeholder that is read is dropped.
     'alloc-placeholder-read-dropped': one('  if read then return f\n', '  if false then return f\n',
                                           'dropDeadAllocPlaceholders.read'),

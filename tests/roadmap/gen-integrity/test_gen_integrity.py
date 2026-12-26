@@ -218,7 +218,7 @@ class SyntheticTests(unittest.TestCase):
         goldens = self.host_cases()
         public = "Proofs/Demo/Open.lean"
         self.fx.write(public, "")
-        args = ["--namespace", "Demo.Open", "--prefix", "demo.", "--allocator-model", "translated"]
+        args = ["--namespace", "Demo.Open", "--prefix", "demo.", "--io-model", "translated"]
         gi.FIXTURES.append((public, "tests/roadmap/interfaces/air/0.16.0/demo", args, "exact"))
         for version in ("0.15.2", "0.16.0"):
             directory = f"tests/roadmap/interfaces/air/{version}/demo"

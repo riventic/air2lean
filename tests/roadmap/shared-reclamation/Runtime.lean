@@ -36,6 +36,9 @@ open Zig Iogroup
 
 /-! ## Kernel: two readers of one heap region -/
 
+/-- A join of the thread `t` that has ended: the call, then its end. -/
+private def joined (t : ThreadId) : MemM Unit := do Thread.claim t; Thread.join t
+
 /-- Two readers read the 4-byte heap region `p`; the owner joins the first `joins` of them and
 frees the region with `std`'s `free` (poison write, then `rawFree`). -/
 private def twoReaders (joins : Nat) : MemM Unit := do
@@ -48,8 +51,8 @@ private def twoReaders (joins : Nat) : MemM Unit := do
   modify fun m => { m with current := r2 }
   let _ ← load (BitVec 32) 4 p
   modify fun m => { m with current := 0 }
-  if 1 ≤ joins then Thread.join r1
-  if 2 ≤ joins then Thread.join r2
+  if 1 ≤ joins then joined r1
+  if 2 ≤ joins then joined r2
   poisonFree p 4
 
 /-- The owner frees the region before the second reader reads it (`read`: the reader then
@@ -61,7 +64,7 @@ private def readAfterFree (read : Bool) : MemM Unit := do
   modify fun m => { m with current := r1 }
   let _ ← load (BitVec 32) 4 p
   modify fun m => { m with current := 0 }
-  Thread.join r1
+  joined r1
   let r2 ← Thread.fork
   poisonFree p 4
   if read then

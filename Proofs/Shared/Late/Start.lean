@@ -48,7 +48,7 @@ theorem inv_start {m : Mem} {A : Nat} {wb : Array Byte}
     (hw2 : wb.extract 8 12 = Enc.encode (0 : BitVec 32))
     (hA : A % Lo.align = 0) (h2 : m.threads.size = 2)
     (ht0 : m.threads[0]? = some { spawner := 0, joined := true })
-    (ht1 : m.threads[1]? = some { spawner := 0, joined := true })
+    (ht1 : m.threads[1]? = some { spawner := 0, joined := true, joiner := some 0 })
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
     (proto Lo kidOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
   have hok := Lo.ok
@@ -221,7 +221,7 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte} (hG : Back
     (hIo : Lo.io = Enc.size Io → bs.extract 0 Lo.io = Enc.encode (⟨⟩ : Io))
     (hA : A % Lo.align = 0) (h2 : m.threads.size = 2)
     (ht0 : m.threads[0]? = some { spawner := 0, joined := true })
-    (ht1 : m.threads[1]? = some { spawner := 0, joined := true })
+    (ht1 : m.threads[1]? = some { spawner := 0, joined := true, joiner := some 0 })
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) {K X : FAssn} {G : ThreadId → Gh}
     (hG₀ : ∀ g, upd G 0 g = upd G0 0 g)
     (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆

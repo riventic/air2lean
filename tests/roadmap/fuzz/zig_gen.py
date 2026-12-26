@@ -2611,8 +2611,7 @@ class Renderer:
     def translate_args(self, module):
         """The `scripts/translate.sh` options of the program."""
         filters = self.std_filters()
-        return (["--filter", ",".join([f"{module}.", *filters]), "--closure", f"{module}.*"] if filters else []) \
-            + (["--allocator-model", "translated"] if self.heap else [])
+        return ["--filter", ",".join([f"{module}.", *filters]), "--closure", f"{module}.*"] if filters else []
 
     def driver_run(self):
         """`driver`'s `report(kind)`, which prints a panic, and `run()`, which runs the inputs from `next`."""

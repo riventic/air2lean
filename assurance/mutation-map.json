@@ -2013,9 +2013,14 @@
           "path": "tests/roadmap/deadline-cases/mutations.py",
           "category": "other",
           "anchor": "'paused-expires-without-recheck'"
-        }
+        },
+        {"name": "steps-at-the-deadline", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
+        {"name": "reads-the-wall-clock", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
+        {"name": "timeout-reported-as-cap", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
+        {"name": "cap-off-by-one", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
+        {"name": "budget-dropped", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"}
       ],
-      "note": "Deadline boundary, timeout, wake-before-timeout and wake-at-timeout contracts are kernel theorems (Contracts.lean) and runtime cases (Runtime.lean). The two mutants of ZigLean/Conc/TimedBudget.lean count as killed only by errors inside its named soundness theorems (mutations.py, CI deadline-case step)."
+      "note": "The solver budget over the translated std.Io is proved for every Io and every solver (deadline-budget/DeadlineBudget/Client.lean); its five mutants change the translated code. Deadline boundary, timeout, wake-before-timeout and wake-at-timeout contracts are kernel theorems (Contracts.lean) and runtime cases (Runtime.lean). The two mutants of ZigLean/Conc/TimedBudget.lean count as killed only by errors inside its named soundness theorems (mutations.py, CI deadline-case step)."
     },
     "C05": {
       "categories": [
@@ -2252,6 +2257,46 @@
           "anchor": "theorem global_read_races"
         },
         {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem join_twice_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem both_join_sleeper_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem self_join_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem circle_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem hand_over_relaxed_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem free_unordered_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem child_leak_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem await_unordered_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem reuse_unordered_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem inside_task_awaited_illegal"
+        },
+        {
           "path": "tests/roadmap/detached-threads/targets.py",
           "anchor": "Thread.detach was admitted"
         }
@@ -2275,6 +2320,66 @@
           "anchor": "\"not-released\": ("
         },
         {
+          "name": "handle-spawner-only",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"handle-spawner-only\": ("
+        },
+        {
+          "name": "handle-no-edge",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"handle-no-edge\": ("
+        },
+        {
+          "name": "handle-after-detach",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"handle-after-detach\": ("
+        },
+        {
+          "name": "handle-while-joined",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"handle-while-joined\": ("
+        },
+        {
+          "name": "join-circle",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"join-circle\": ("
+        },
+        {
+          "name": "free-exempts-spawner",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"free-exempts-spawner\": ("
+        },
+        {
+          "name": "group-take-no-edge",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"group-take-no-edge\": ("
+        },
+        {
+          "name": "group-second-awaiter",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"group-second-awaiter\": ("
+        },
+        {
+          "name": "leak-by-child",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"leak-by-child\": ("
+        },
+        {
+          "name": "leak-never",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"leak-never\": ("
+        },
+        {
           "name": "every-target",
           "path": "tests/roadmap/detached-threads/gate_mutants.py",
           "category": "profile-selection",
@@ -2287,7 +2392,7 @@
           "anchor": "\"unrecorded-libc\": ("
         }
       ],
-      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.17.1 translation and requires the named witnesses of Detached/Witness.lean to fail. gate_mutants.py builds the translator with the target gate of Thread.detach broken; the real-export check targets.py must find an export admitted that has to be rejected."
+      "note": "mutations.py (run by detached-threads/check.sh) replaces Zig.detachC in a copy of the 0.17.1 translation and requires the named witnesses of Detached/Witness.lean to fail; its model mutants change one rule of the join handles in a copy of a ZigLean module and must break the named theorems of Runtime.lean. gate_mutants.py builds the translator with the target gate of Thread.detach broken; the real-export check targets.py must find an export admitted that has to be rejected."
     },
     "C08": {
       "categories": ["forwarding", "failure-cleanup"],
@@ -2297,8 +2402,8 @@
           "anchor": "an unconsumed future was not reported"
         },
         {
-          "path": "tests/roadmap/futures/Futures/Runtime.lean",
-          "anchor": "a future was consumed by another thread"
+          "path": "tests/roadmap/futures/Futures/Proofs.lean",
+          "anchor": "theorem join_foreign_illegal"
         },
         {
           "path": "tests/roadmap/futures/Futures/Runtime.lean",
@@ -2349,19 +2454,19 @@
       ],
       "mutants": [
         {
-          "name": "relaxed-pointer-publish",
-          "path": "tests/roadmap/pointer-atomics/Mutants.lean",
+          "name": "relaxed_publish",
+          "path": "tests/roadmap/pointer-atomics/mutants/relaxed_publish.zig",
           "category": "invariant-transfer",
-          "anchor": "relaxed-pointer-publish: the read of the node after a relaxed publish was not rejected with illegal"
+          "anchor": "slot.store(n, .monotonic);"
         },
         {
-          "name": "free-before-join",
-          "path": "tests/roadmap/pointer-atomics/Mutants.lean",
+          "name": "free_before_join",
+          "path": "tests/roadmap/pointer-atomics/mutants/free_before_join.zig",
           "category": "failure-cleanup",
-          "anchor": "free-before-join: destroying the node before the join was not rejected with illegal"
+          "anchor": "if (slot.load(.monotonic)) |p| a.destroy(p);\n    h.join();"
         }
       ],
-      "note": "Mutants.lean (CI Build proofs step) requires that a relaxed pointer publish and a free before the join are rejected with .illegal on sampled schedules, while the unmutated client (publishRead_safe) has no error."
+      "note": "The mutants of publish.zig publish the pointer with a monotonic store, and destroy the node before the join. The proofs for every allocator and schedule reject each translation in the walk of the function it changes (check-publish.sh: producer_wp, main_wp), and a kernel-checked schedule of each over FixedBufferAllocator gives .illegal."
     },
     "C10": {
       "categories": [],
@@ -2622,6 +2727,14 @@
           "anchor": "theorem lone_never"
         },
         {
+          "path": "tests/roadmap/fair-progress/FairProgress/Unprovable.lean",
+          "anchor": "theorem lone_unprovable"
+        },
+        {
+          "path": "tests/roadmap/fair-progress/FairProgress/Unprovable.lean",
+          "anchor": "theorem spin_unprovable"
+        },
+        {
           "path": "tests/roadmap/fair-progress/FairProgress/Turns.lean",
           "anchor": "theorem no_turn_from_nothing"
         },
@@ -2682,6 +2795,16 @@
           "category": "other"
         },
         {
+          "name": "duty-ends-at-publish",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "end-unpaid",
+          "path": "tests/roadmap/fair-progress/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "newest-load",
           "path": "tests/roadmap/fair-progress/mutations.py",
           "category": "other"
@@ -2722,7 +2845,7 @@
           "category": "other"
         }
       ],
-      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean): FairProgress/Turns.lean refutes a turn made from nothing or in the plain mode, and the library's rules without each of their conditions; the `turn-held`, `plain-mode-credit` and remaining `*-restored` mutants put the condition back. The change of `Proto`, the rules of the sync operations and a client do not exist yet (docs/research/C13.md). Their mutant (a waiting iteration without a due thread) is due with them."
+      "note": "`Sched.progress` (ZigLean/Conc/Fair.lean) is the scheduler half of the adequacy theorem. tests/roadmap/fair-progress refutes it without fairness, without ready due threads and without each clause of `Sched.Falls`; the five `*-restored` mutants put the dropped condition back, and the counterexample must fail. `no-spurious-return` and `newest-load` change the oracle and the load that the futex and stale-load counterexamples rest on. The negative facts of ZigLean.Conc.Total (a zero budget is not a result, readiness does not give the child a turn, a stuck program never returns) are the tests of tests/roadmap/progress. The keys `turn` and `duty` (ZigLean/Sep/Core/Turns.lean): FairProgress/Turns.lean refutes a turn made from nothing or in the plain mode, and the library's rules without each of their conditions; the `turn-held`, `plain-mode-credit` and remaining `*-restored` mutants put the condition back. `Proto.returnsFair` (ZigLean/Conc/Returns.lean) is the adequacy theorem: FairProgress/Unprovable.lean shows that no protocol proves two programs that wait forever. `duty-ends-at-publish` lets the client's thread sleep while nobody is due, and `end-unpaid` lets its last turn pay nothing. The rules of the sync operations and a translated client do not exist yet (docs/research/C13.md)."
     },
     "C14": {
       "categories": [
@@ -2836,6 +2959,26 @@
         {
           "path": "tests/roadmap/cond-timed/CondTimed/Runs.lean",
           "anchor": "theorem assume_run"
+        },
+        {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Neg.lean",
+          "anchor": "theorem readBare_wp"
+        },
+        {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Neg.lean",
+          "anchor": "theorem readLeaky_wp"
+        },
+        {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Runs.lean",
+          "anchor": "theorem bare_race"
+        },
+        {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Runs.lean",
+          "anchor": "theorem leaky_deadlock"
+        },
+        {
+          "path": "tests/roadmap/thread-rwlock/ThreadRwLock/Runs.lean",
+          "anchor": "theorem leakyWait_deadlock"
         },
         {
           "path": "tests/roadmap/event-reuse/EventReuse/TimedNeg.lean",
@@ -3129,6 +3272,41 @@
           "category": "invariant-transfer"
         },
         {
+          "name": "writer-ignores-readers",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "unlock-keeps-writing",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "slow-reader-not-counted",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "last-reader-no-post",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "try-reader-ignores-refusal",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "wait-keeps-permit",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "post-without-permit",
+          "path": "tests/roadmap/thread-rwlock/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
           "name": "darwin-timeout-not-passed",
           "path": "tests/roadmap/event-timed/mutations.py",
           "category": "invariant-transfer"
@@ -3225,6 +3403,7 @@
         {"name": "budget-limit-off-by-one", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
         {"name": "budget-no-rollback", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "failure-cleanup"},
         {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
+        {"name": "budget-alloc-retries", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
         {"name": "slots-cut-not-advanced", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-pop-keeps-head", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-size-off-by-one", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
@@ -3232,7 +3411,7 @@
         {"name": "slots-free-no-link", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-free-lost", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"}
       ],
-      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count. Over a program's own slot pool (alloc-slots): a block given back twice is handed out twice and a foreign block panics, in the kernel; the entries' proof (AllocSlots.Spec) rejects a cut that is not counted, a slot handed out that stays on the free list, a size check off by one, a missing alignment check, a free that does not write the link and a free that loses the slot."
+      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count, and the total walk (AllocBudget.Total) an alloc that asks again for ever. Over a program's own slot pool (alloc-slots): a block given back twice is handed out twice and a foreign block panics, in the kernel; the entries' proof (AllocSlots.Spec) rejects a cut that is not counted, a slot handed out that stays on the free list, a size check off by one, a missing alignment check, a free that does not write the link and a free that loses the slot."
     },
     "M02": {
       "categories": [
@@ -3822,11 +4001,7 @@
       "negative_tests": [
         {
           "path": "tests/roadmap/diagnostics/RuntimeTags.lean",
-          "anchor": "rejectedWith (file #[instruction \"add_optimized\"]) \"optimized float mode\""
-        },
-        {
-          "path": "tests/roadmap/inventory/test_inventory.py",
-          "anchor": "rows['add_optimized']['rejection'] = None"
+          "anchor": "rejectedWith (file #[instruction \"add_optimized\"]) \"export the function again\""
         },
         {
           "path": "tests/roadmap/build-modes/test_build_modes.py",
@@ -3854,11 +4029,15 @@
         },
         {
           "path": "tests/roadmap/fast-math/test_regions.py",
-          "anchor": "def test_translation_is_rejected"
+          "anchor": "def test_outside_the_premise"
         },
         {
           "path": "tests/roadmap/fast-math/Membership.lean",
           "anchor": "OUTSIDE"
+        },
+        {
+          "path": "tests/roadmap/fast-math/FastMath/V0_17_1/Proofs.lean",
+          "anchor": "theorem strict_unprovable"
         }
       ],
       "mutants": [
@@ -3903,8 +4082,48 @@
           "category": "other"
         },
         {
-          "name": "fast-math-rejection-unchecked",
-          "path": "tests/roadmap/mutation-map/mutants.py",
+          "name": "regions-shared-result-kept",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-loop-is-one-use",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-format-uncovered",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "model-guard-dropped",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "model-observe-strict",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rule-observe-strict",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rule-lanes-unguarded",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "generated-observe-strict",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "generated-strict-product",
+          "path": "tests/roadmap/fast-math/mutations.py",
           "category": "other"
         },
         {
@@ -3913,7 +4132,7 @@
           "category": "other"
         }
       ],
-      "note": "The normalizer rejects every `*_optimized` tag, the inventory requires that rejection with its current reason for each such tag, and the build-mode gate refuses tested sources that set the optimized float mode; two mutants remove the last two checks. The others drop one way in which a computed float reaches a flagged region (Air2Lean/FastMath.lean). The model of the flagged operations and its rules exist (ZigLean/Float/Fast.lean, FastOps.lean, ZigLean/Sep/Fsym/FastFloat.lean; docs/research/F03.md), and the negative tests state what they must not prove: the strict value of a flagged result, equal uses, an operand that may be NaN. Mutants of the model (a guard without the finiteness test, a dropped `fastObserve`) are due with the translator step that admits the tags; tests/roadmap/fast-math/check.sh runs the checks of the native records, which have no mutants."
+      "note": "The translator admits a flagged operation only in a closed region that premise MTH-09 covers (Air2Lean/FastMath.lean, docs/research/F03.md): the regions-* mutants drop one way in which a computed float reaches a region, the one-use rule of a rounded result or the format gate, and the region tests must then report other rejections. The model-*, rule-* and generated-* mutants change the model's guard, what a use sees, a rule's premise, and the generated dot product, and a named theorem or negative example fails. The other negative tests state what the rules must not prove (the strict value of a flagged result, equal uses, an operand that may be NaN) and that an old export without operands is rejected. The build-mode gate refuses tested sources that set the optimized float mode, with a mutant of its own."
     },
     "F04": {
       "categories": [],
@@ -4632,6 +4851,30 @@
         {
           "path": "tests/roadmap/registry-width/test_cli.py",
           "anchor": "def host_import_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/test_cli.py",
+          "anchor": "def binding_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/test_cli.py",
+          "anchor": "def rule_import_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/test_cli.py",
+          "anchor": "def python_call_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/Neg.lean",
+          "anchor": "theorem failOpen_returns"
+        },
+        {
+          "path": "tests/roadmap/host-imports/Neg.lean",
+          "anchor": "theorem failOpen_ends"
+        },
+        {
+          "path": "tests/roadmap/host-imports/Neg.lean",
+          "anchor": "theorem logShort_needs_return"
         }
       ],
       "mutants": [
@@ -4677,7 +4920,14 @@
         {"name": "implementation-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "evidence-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "last-byte-kept", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
-        {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"}
+        {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
+        {"name": "import-changes-memory", "path": "tests/roadmap/host-imports/mutations.py", "category": "invariant-transfer"},
+        {"name": "rows-64-bit", "path": "tests/roadmap/host-imports/mutations.py", "category": "layout"},
+        {"name": "panic-message-dropped", "path": "tests/roadmap/host-imports/mutations.py", "category": "forwarding"},
+        {"name": "trap-after-panic-dropped", "path": "tests/roadmap/host-imports/mutations.py", "category": "failure-cleanup"},
+        {"name": "limit-ignored", "path": "tests/roadmap/host-imports/mutations.py", "category": "other"},
+        {"name": "record-cut-after-scope", "path": "tests/roadmap/host-imports/mutations.py", "category": "other"},
+        {"name": "record-not-sent", "path": "tests/roadmap/host-imports/mutations.py", "category": "forwarding"}
       ],
       "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdWriteSpec.lean of the four file clients, FileClose/, ReadClose/, Writer/, ThrFile/), each rejected in the theorems of the changed fact."
     },
@@ -5371,6 +5621,11 @@
         {"name": "sweep-program-skips-items", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-program-one-call", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-program-stops-early", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-exit-flag-ignored", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-other-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-program-flag-kept", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
+        {"name": "sweep-program-over-limit", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "retry-count-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "retry-exit-count", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "retry-top-untied", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
@@ -5397,6 +5652,20 @@
         {"name": "fold-exit-no-iteration", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
         {"name": "fold-measure-stays", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
         {"name": "fold-sum-narrow", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
+        {"name": "branch-other-term", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-other-error", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-untied", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-other-leaf", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-measure-stays", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-exit-past-prefix", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-sum-narrow", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "branch-product-narrow", "path": "tests/roadmap/loop-tactics/branch/mutants.json", "category": "other"},
+        {"name": "swap-none-done", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-one-more", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-past-the-items", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-measure-stays", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-mirror-untied", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
+        {"name": "swap-exit-not-met", "path": "tests/roadmap/loop-tactics/swap/mutants.json", "category": "other"},
         {"name": "relation", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
@@ -5414,6 +5683,8 @@
         {"name": "arena-walk-last-given-back", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-walk-kept-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-walk-empty-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-count-node-skipped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-count-sum-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-alloc-tail-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-alloc-grow-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-alloc-node-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
@@ -6620,6 +6891,13 @@
 
 
         {"name": "cell-agg-address-unseen", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "cell-path-escape-unseen", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "copy-path-reads-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-field-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-offset-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-reads-whole", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-writes-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-partial-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
 
         {"name": "struct-wrong-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 
@@ -6628,6 +6906,8 @@
         {"name": "struct-wrong-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
 
         {"name": "struct-put-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "struct-path-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "struct-local-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 
         {"name": "struct-field-of-other", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 
@@ -6902,14 +7182,13 @@
         {"name": "bound-spawn-policy-fallible", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-join-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-detach-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-group-concurrent-as-thread", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-group-async-as-thread", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-futex-cancelable-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-futex-wait-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-futex-wait-cancelable-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-futex-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-futex-wake-none", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "bound-os-lock-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "bound-os-unlock-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "bound-os-trylock-negated", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-group-concurrent-available", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-group-await-cancels", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-group-cancel-awaits", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -6925,6 +7204,15 @@
         {"name": "spawn-self-dispatch", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "spawn-target-never", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "spawn-other-policy", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "sync-wait-other-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "sync-wait-uncancelable", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "sync-wake-one", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "sync-cancel-as-await", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "sync-other-task", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "sync-other-group", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "sync-other-eager", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "sync-task-stays", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "dispatch-group-as-thread", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "abs-int-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "abs-int-operand-sign-lost", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "atomic-bits-undetermined", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -7153,7 +7441,22 @@
           "category": "other"
         },
         {
+          "name": "decode-without-traces",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "err-traces-call-without-trace",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "err-traces-set-ignored",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "err-traces-set-after-use",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "forwarding"
         },

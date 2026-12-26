@@ -70,8 +70,8 @@ and trust report (`scripts/validate-air.py`, `scripts/trust-report.py`), the ABI
 (`scripts/abi-probe.py`), the Q01 generator's type checker and evaluator
 (`tests/roadmap/fuzz/zig_gen.py`), the native/wasm32 relation (`scripts/wasm-correspondence.py`)
 the C front-end record (`tests/roadmap/c-frontend/run.py`) and the fail-closed gates of fast math
-(F03: the `*_optimized` rejection rows of `scripts/coverage.py`, the tested sources of
-`scripts/build-modes.py`). Each one replaces one exact anchor, compiles the result under the
+(F03: the tested sources of `scripts/build-modes.py`; the mutants of the region analysis are
+`tests/roadmap/fast-math/mutations.py`). Each one replaces one exact anchor, compiles the result under the
 script's own path, swaps it into the loaded regression test module and runs only the named
 killing tests. The control (unmutated) must pass those tests. The mutant is killed only by an
 assertion failure. A test error such as a crash does not count.
