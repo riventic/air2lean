@@ -107,6 +107,8 @@ def renFlat (ρ : InstId → InstId) : Op → Op
   | .floatConv a => .floatConv (renVal ρ a)
   | .floatFromInt a => .floatFromInt (renVal ρ a)
   | .intFromFloat s a => .intFromFloat s (renVal ρ a)
+  | .fastBin op a b => .fastBin op (renVal ρ a) (renVal ρ b)
+  | .fastUn op a => .fastUn op (renVal ρ a)
   | .isNull a => .isNull (renVal ρ a)
   | .isNonNull a => .isNonNull (renVal ρ a)
   | .optPayload a => .optPayload (renVal ρ a)

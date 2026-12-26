@@ -166,10 +166,15 @@ def load_config(path: Path) -> dict:
                 raise ValueError(f"{key}.targets.{target}.condition needs exactly a non-empty "
                                  "absent_cpu_features list and a reason")
     for rule in config["rules"]:
-        if set(rule) != {"premise", "scope", "pattern"} or rule["scope"] not in {"closure", "statement"}:
+        if set(rule) != {"premise", "scope", "pattern"} or rule["scope"] not in RULE_SCOPES:
             raise ValueError(f"invalid premise rule: {rule}")
         rule["regex"] = re.compile(rule["pattern"])
     return config
+
+
+# The names that a rule reads: every name of the closure, those of the theorem's own statement, or those
+# in the generated definitions that the closure reaches.
+RULE_SCOPES = {"closure", "statement", "generated"}
 
 
 def config_ids(config: dict) -> list[tuple[str, str]]:
@@ -980,6 +985,7 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
     seen, pending, tokens = set(), [], set()
     runtime: set[str] = set()
     generated: set[str] = set()
+    generated_tokens: set[str] = set()
     visible = repo.visible(theorem.file)
     instances = [(d, need) for d, need in repo.instances() if d.file.rel in visible]
 
@@ -1006,6 +1012,8 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
         while pending:
             current = pending.pop()
             tokens |= current.tokens
+            if current.file.generated:
+                generated_tokens |= current.tokens
             for target in resolve(repo, current):
                 visit(target)
         # Instance arguments are implicit in source: assume every visible instance whose type
@@ -1041,6 +1049,7 @@ def derive(repo: Repository, theorem: Decl, binding: dict | None = None) -> dict
                         f"runtime module {dependency} (source import fallback for {module})")
     apply_rules(config, via, tokens, "closure")
     apply_rules(config, via, name_tokens(theorem.statement), "statement")
+    apply_rules(config, via, generated_tokens, "generated")
     gate = any(repo.files[rel].gate_generated for rel in repo.visible(theorem.file))
     for rel in sorted(generated):
         profile, reason = profile_premises(config, repo.files[rel])
@@ -1515,6 +1524,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
             continue
         via: dict[str, list[str]] = {p: ["universal"] for p in config["universal"]}
         seen, pending, names, modules, generated = set(), [theorem["name"]], set(), set(), set()
+        generated_names: set[str] = set()
         while pending:
             name = pending.pop()
             if name in seen:
@@ -1539,6 +1549,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
                     via.setdefault(premise, []).append(f"axiom {name}")
             if markers.generated(module):
                 generated.add(module)
+                generated_names |= {user(n) for n in node["dependencies"]}
                 apply_markers(via, user(name), markers.of(module, user(name)))
             pending.extend(node["dependencies"])
         for axiom in theorem.get("axioms", ()):
@@ -1560,6 +1571,7 @@ def compiled_graph(report: dict, root: Path, config: dict, *,
         # direct edge, type and proof.
         statement = theorem.get("statement_dependencies", nodes[theorem["name"]]["dependencies"])
         apply_rules(config, via, {user(n) for n in statement}, "statement")
+        apply_rules(config, via, generated_names, "generated")
         for module in sorted(generated):
             if module not in profiles:
                 path = generated_path(root, module, source_files=source_files)

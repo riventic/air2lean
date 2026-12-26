@@ -56,6 +56,12 @@ globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAllo
          "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec",
          "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
 
+# P09: slot pools whose state the generator writes (alloc-pools/README.md).
+[[lean_lib]]
+name = "AllocPools"
+srcDir = "alloc-pools"
+globs = ["AllocPools.+"]
+
 # P09: wrappers of one child whose state the generator writes (alloc-wrappers/README.md).
 [[lean_lib]]
 name = "AllocWrappers"
@@ -99,6 +105,12 @@ name = "LibmClient"
 srcDir = "libm-contract"
 globs = ["LibmClient.+"]
 
+# fast-math/check.sh (docs/research/F03.md): the generated flagged dot product at every version.
+[[lean_lib]]
+name = "FastMath"
+srcDir = "fast-math"
+globs = ["FastMath.+"]
+
 # interfaces/check.sh (docs/interfaces.md, M04): the retained 0.17.1 translations and the proofs over
 # them (ListsFba imports the sentinel programs' ones). Not modules: GrowNeg and KindsPadLooseSpec,
 # which hold over older versions' translations only (check.sh builds them in a workspace per
@@ -130,7 +142,7 @@ srcDir = "../diff"
 globs = ["ListsEnvironment", "TestAllocator"]
 
 # M04: the native observations of the two sentinel programs over that environment
-# ({byte-sentinel,sentinel-realloc}/check.sh). Not modules: the tests of the `std` model.
+# ({byte-sentinel,sentinel-realloc}/check.sh). Not a module: byte-sentinel/Pipeline.lean, a script.
 [[lean_lib]]
 name = "ByteSentinel"
 srcDir = "byte-sentinel"
@@ -221,6 +233,12 @@ globs = ["TryLifetimes.+"]
 name = "Outcomes"
 srcDir = "outcome-taxonomy"
 globs = ["Outcomes.+"]
+
+# A02: std's software SHA-2 against FIPS 180-4 (std-sha2/check.sh).
+[[lean_lib]]
+name = "StdSha2"
+srcDir = "std-sha2"
+globs = ["StdSha2.+"]
 
 # The strength logs that import a fixture library's module (the others import only ZigLean and
 # Proofs and are elaborated by CI's strength-log step).

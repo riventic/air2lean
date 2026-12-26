@@ -165,6 +165,9 @@ def floatFmtName (n : Nat) : String :=
   | 16 => "Zig.F16" | 32 => "Zig.F32" | 64 => "Zig.F64" | 80 => "Zig.F80" | 128 => "Zig.F128"
   | _ => s!"Zig.Float .f{n}" -- unreachable: Check.lean restricts `n`
 
+/-- The `FloatFmt` term of an `n`-bit float type. -/
+def floatFmtCtor (n : Nat) : String := s!".f{n}"
+
 /-- The Lean type of a slice for a profile with `ptrBits`-bit pointers. -/
 def sliceTyName (ptrBits : Nat) : String :=
   if ptrBits == 64 then "Zig.Slice" else s!"Zig.Slice{ptrBits}"
@@ -181,6 +184,7 @@ partial def emitTy (structNames : Array (String × String)) (types : Array Ty) (
   match ty with
   | .int _ bits => s!"BitVec {bits}"
   | .float bits => floatFmtName bits
+  | .floatExpr bits => s!"Zig.FExpr {floatFmtCtor bits}"
   | .bool => "Bool"
   | .void => "Unit"
   | .noreturn => "Empty"
@@ -1566,9 +1570,7 @@ def FCtx.floatDivSuffix (fc : FCtx) (a : Val) : String :=
 is not otherwise inferable (`Zig.Float.conv`/`Zig.Float.ofInt`'s explicit `fmt` argument). -/
 def FCtx.floatFmtTerm (fc : FCtx) (tid : TyId) : String :=
   match fc.tyOfId tid with
-  | .float n => match n with
-    | 16 => ".f16" | 32 => ".f32" | 64 => ".f64" | 80 => ".f80" | 128 => ".f128"
-    | _ => ".f64" -- unreachable: Check.lean restricts `n`
+  | .float n => floatFmtCtor n
   | _ => ".f64" -- unreachable: only called on a float-typed instruction result
 
 def FCtx.targetTy (fc : FCtx) (target : InstId) : Ty :=
@@ -2717,6 +2719,8 @@ def FCtx.directVals (fc : FCtx) (op : Op) : Array Val :=
   | .floatConv a => #[a]
   | .floatFromInt a => #[a]
   | .intFromFloat _ a => #[a]
+  | .fastBin _ a b => #[a, b]
+  | .fastUn _ a => #[a]
   | .isNull a => #[a]
   | .isNonNull a => #[a]
   | .optPayload a => #[a]
@@ -3207,6 +3211,48 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
 
 /-- A call (`FCtx.lowerCall`) as the right side of a bind: its binds past the call's own. -/
 def EmittedCode.callRhs (call : EmittedCode) : Rhs := .act call.code (call.weight - 1)
+
+/-- A flagged float operation, on scalars or lane by lane (`ZigLean/Float/FastOps.lean`). -/
+def FCtx.fastBinExpr (fc : FCtx) (op : FastBin) (a b : Val) (ra rb : String) : Rhs :=
+  let vec := fc.valTy a matches .vector ..
+  let result (f : String) : Rhs := .act (if vec then s!"Zig.Vec.map2M {f} {ra} {rb}" else s!"{f} {ra} {rb}")
+  let mem (f : String) : Rhs := .act <|
+    if vec then s!"{fc.callMName} (Zig.Vec.mapM (fun x => {f} x.1 x.2) (Zig.Vec.map2 Prod.mk {ra} {rb}))"
+    else s!"{fc.callMName} ({f} {ra} {rb})"
+  match op with
+  | .arith .add => result "Zig.Float.fastAdd"
+  | .arith .sub => result "Zig.Float.fastSub"
+  | .arith .mul => result "Zig.Float.fastMul"
+  | .quot => result "Zig.Float.fastDiv"
+  | .div .divTrunc => mem "Zig.Float.fastDivTrunc"
+  | .div .divFloor => mem "Zig.Float.fastDivFloor"
+  | .div .divCeil => mem "Zig.Float.fastDivCeil"
+  | .div .divExact => mem "Zig.Float.fastDivExact"
+  | .div .rem => mem "Zig.Float.fastRem"
+  | .div .mod => mem "Zig.Float.fastMod"
+  | .cmp op =>
+    let f := match op with
+      | .lt => "lt" | .le => "le" | .gt => "gt" | .ge => "ge" | .eq => "eq" | .ne => "ne"
+    mem s!"Zig.Float.fastCmp Zig.Float.{f}"
+
+/-- `FCtx.fastBinExpr` for one operand; `ty` is the type of the result. -/
+def FCtx.fastUnExpr (fc : FCtx) (op : FastUn) (a : Val) (ty : TyId) (ra : String) : Rhs :=
+  let vec := fc.valTy a matches .vector ..
+  let apply (f : String) : String := if vec then s!"Zig.Vec.mapM ({f}) {ra}" else s!"{f} {ra}"
+  let mem (f : String) : Rhs := .act s!"{fc.callMName} ({apply f})"
+  let lanes := s!"{ra}.lanes[0]! {ra}.lanes.toList.tail"
+  match op with
+  | .neg => .act (apply "Zig.Float.fastNeg")
+  | .reduce .add => .act s!"Zig.Float.fastReduceAdd {lanes}"
+  | .reduce .mul => .act s!"Zig.Float.fastReduceMul {lanes}"
+  | .reduce .min => .act s!"{fc.callMName} (Zig.Float.fastReduceMin {lanes})"
+  | .reduce .max => .act s!"{fc.callMName} (Zig.Float.fastReduceMax {lanes})"
+  | .reduce .and | .reduce .or | .reduce .xor => .act (placeholder "bitwise @reduce of a float vector")
+  | .toInt safe =>
+    let int := match fc.tyOfId ty with | .vector _ c => c | _ => ty
+    mem s!"Zig.Float.fastToInt{if safe then "Safe" else ""} {fc.tySigned int} {fc.tyBits int}"
+  | .leaf => .val (if vec then s!"(Zig.Vec.map Zig.FExpr.leaf {ra})" else s!"(Zig.FExpr.leaf {ra})")
+  | .observe => mem "Zig.Float.fastObserve"
 
 /-- A straight-line (non-terminator, non-`block`/`loop`) instruction on scalars: at most one
 output line. `emitSimple` lifts it to vectors; `emitScalarGuarded` adds the aarch64 `f80`
@@ -3705,6 +3751,10 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     let safeStr := if safe then "true" else "false"
     let (env, l) := bindAct fc env inst.id s!"Zig.Float.toInt {sgn} {n} {safeStr} {rv a}"
     (env, some l)
+  | .fastBin op a b =>
+    let (env, l) := bindLet fc env inst.id (fc.fastBinExpr op a b (rv a) (rv b)); (env, some l)
+  | .fastUn op a =>
+    let (env, l) := bindLet fc env inst.id (fc.fastUnExpr op a inst.ty (rv a)); (env, some l)
   | .isNull a =>
     let expr := if fc.isPtr a then Rhs.act s!"{fc.callMName} (Zig.ptrIsNull {rv a})" else
       match fc.addrOptOf? a with

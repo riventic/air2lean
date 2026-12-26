@@ -99,7 +99,12 @@ calls with 20 to 30 facts.
 * `ZigLean/Sep/Fsym/FastFloat.lean`: the step rules of the flagged float operations
   (`ZigLean/Float/FastOps.lean`, [research/F03.md](research/F03.md)). An operation gives its expression
   and needs that it `Fits`; a use (`Float.fastObserve`) gives some `Permitted` float, so a proof holds
-  for every rewrite the flags allow. Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`.
+  for every rewrite the flags allow. A vector operation has the premises and the facts of its lanes
+  (`vecFastAdd`, …). Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`; client through generated
+  code: `tests/roadmap/fast-math/FastMath`.
+* `ZigLean/Sep/Fsym/Lanes.lean`: elementwise vector operations (`Vec.mapM`) from the rule of the scalar
+  operation (`FTotalTriple.vecMapM`), and the steps before a local rest
+  (`ThreadLocal.vecMapM_bind`, `bind_bind`, …), by which a composite operation is local in a thread. A new vector operation is a one-line `@[fsym]` instance.
 * `ZigLean/Sep/Fsym/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
@@ -122,6 +127,10 @@ calls with 20 to 30 facts.
   (a local `undefined` array): `HasItem T bs i` and `itemAt T bs i`, the load of an item that is
   there and the store of one field (`regionLoadItemOf`, `regionStoreFieldOf`). The loop's invariant
   speaks of `HasItem`/`itemAt` only; `free_room_region` (`Core/Room.lean`) frees the array.
+  An array filled in order has `FirstItems f bs n` instead: the first `n` items are `f 0 … f (n - 1)`,
+  where `f` may be a recurrence. The store of item `n` extends it, a load of an earlier item is `f i`
+  (`regionLoadFirst`), and `EUpd.region_firstItems` turns the full region into a `[n]T` value.
+  Regression: `tests/roadmap/sep-auto/SepAuto/Filled.lean`.
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws
@@ -244,6 +253,14 @@ moved (`p.add k`), an index before it, a C pointer's signed index (`Ptr.elemSign
 applications `vs[i]` and `vs[j]` of equal indices are equal although their bounds are other proofs
 (`congrArgs`, the congruence of `congrEq` and `proveEq`: proofs and instances follow the arguments
 they are about). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
+
+An owned array **value** `pts p a v` (`v : Vector T n`) is read and written by item as well: at a literal
+index by the views above, and at an index the code computes by `vector_loadElem` and `vector_storeElem`
+(`Mem/Typed.lean`). `fsym_norm` reads `(v.set i x)[j]` at literal indices as `x` or `v[j]`
+(`vectorGetSet`). `FTotalTriple.store_value`, named by the caller, makes a value stored over a whole block
+that typed value; by default its bytes stay a region. A load of `n` items as one `[n]T`
+(`buf[k..][0..n].*`, the read of `std.mem.readInt`) is `itemsAt vs k n` and leaves the array whole
+(`arr_loadVecAt`, `Mem/ArrVec.lean`). Regression: `tests/roadmap/sep-auto/SepAuto/Filled.lean`.
 
 ### Atomic words
 
@@ -569,7 +586,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   recursive type that the state's atoms do not assign (`lseg X (some p) none ?ys`: the list a
   repetition folds a node into, or the empty prefix at a loop's entry) is tried at each
   constructor (`?ys := []`, `?ys := ?z :: ?ys'`), each with the whole plan, the first that closes
-  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). When a constructor
+  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). Where none closes it, and one
+  constructor has a plan while the others miss an atom or make the atom `False`, a return (and
+  `fsym_entail`) leaves that plan's unproved facts, about the list that the fold chose, in place of the
+  update (`FoldFacts`; the last attempt, after updates, views and splits; regression
+  `SepAuto/ListWalk.lean`). When a constructor
   argument is a record with no matching local type, `etaStructArgs` lets separate atoms fix its
   fields. In `SepAuto.Views.stored_slice_array`, the stored slice determines the descriptor's
   slice, and a separate byte range supplies its contents. Missing payload ownership fails.
@@ -695,6 +716,19 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `EUpd` and one that names no `@[fsym_atom]`, which would be tried at every return. Regressions
   `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean` and `SepAuto/GrantReturn.lean` (the grants of
   an allocator over nodes, from its head node and from a new one).
+* **A return that an update closes only in some cases.** An update is planned against the whole
+  postcondition, with its hypotheses to prove. One update may serve a single case of an undecided `if` of
+  the postcondition (the slot pool's `resize`: `slot_grow` where `len < n`), or only the case in which its
+  hypotheses hold (its `remap`: `slot_grow` where `len ≤ n`, `slot_shrink` where not). So where updates were
+  there to try and nothing else closes the return (updates, the split of the returned value, more facts, views),
+  `fsym` splits it and tries the updates again in each case (`caseSplit` in `walkCore`; ledger
+  #update-before-post-if): on an undecided `if` of the opened postcondition, else on the undecided hypotheses,
+  taken together, of a registered update that closes the case in which they hold. A `match` on a local is split as
+  above (Assertions by cases), with the updates tried in each case too. Each case is a return of its own, so nested
+  conditions are split one after the other. The split is kept only if every case closes; otherwise the goals left
+  are those of the unsplit return (the planner's own cases, or a caller's update with its hypotheses, which stay the
+  caller's goals). A condition that only the plan of an update's precondition meets (a range carved at an undecided
+  bound) is not split. Regression `tests/roadmap/sep-auto/SepAuto/PostSplit.lean`.
 
 ## Joins of paths
 

@@ -138,7 +138,7 @@ declaration that takes hypotheses from section variables is refused.
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
 | Device effects | [DEV-01](#dev-01) |
-| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) |
+| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) [MTH-09](#mth-09) |
 | Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
@@ -787,8 +787,11 @@ declaration that takes hypotheses from section variables is refused.
 - Kind: environment.
 - Statement: The selected operations follow the ported compiler_rt functions. Where LLVM can compute
   the operation another way (exactly by folding, or by another helper), the model has a value only
-  where every route gives the same one, and `.unspecified` elsewhere (`Zig.Float.agree`).
-- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`; header `float_semantics: compiler-rt`.
+  where every route gives the same one, and `.unspecified` elsewhere (`Zig.Float.agree`). In `ieee`
+  mode the same holds for the operations that a build computes in a wider format: `@mulAdd` on `f80`
+  (through `f128`) and on `f16` (through `f32` or `f64`), and `@sqrt` on `f128`, and on soft-float
+  `f80`, before 0.16.0 (through `f64`).
+- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`, and in either mode `fmaRoutes` and `sqrtF80ViaF64` (not `sqrtF128ViaF64`: it is in `Ops.lean`, which every float proof imports); header `float_semantics: compiler-rt`.
 - Sources: [floats.md](floats.md#--float-semantics-ieee--compiler-rt), [routes](floats.md#routes).
 
 <a id="mth-04"></a>
@@ -851,6 +854,40 @@ declaration that takes hypotheses from section variables is refused.
   translation fails `scripts/premises.py` (`admission_only`).
 - Sources: [floats.md](floats.md#contract-of-a-transcendental-function),
   [research/F02.md](research/F02.md), `tests/roadmap/libm-contract/native.json`.
+
+<a id="mth-09"></a>
+### MTH-09 — Fast-math regions of the LLVM backend
+
+- Kind: environment.
+- Statement: The LLVM backend of Zig 0.14.1 to 0.17.1 on x86_64-linux and aarch64-macos compiles a flagged region
+  such that every float that a use outside the region reads is `Permitted` for the expression that the region
+  computes over its leaves, if that expression `Fits` (`ZigLean/Float/Fast.lean`); two uses may read different
+  floats. A *region* is a maximal set of operations of one function with an `*_optimized` tag that are connected
+  through values and locals kept as values, by `+`, `-`, `*`, `/`, negation and the lanes of `@reduce(.Add)` and
+  `@reduce(.Mul)`. Its *leaves* are constants, arguments and results of calls that hold no computed float, and loads
+  of memory that the program stores no computed float to; a computed float is a result of any float operation of the
+  program, flagged or strict. A flagged rounded quotient, minimum, maximum, conversion to an integer or compare is an
+  operation on one such float for each operand. So is a flagged remainder `a % y`; but if the magnitude of `y` is a
+  power of two, at least 1, the region may go on through it as `a - t * y` instead, where the leaf `t` is one such
+  float for `a / y`, truncated to an integer. A flagged `@mod` is `if (a < 0) (a % y + y) % y else a % y` in these
+  operations, also where `a` can be a zero. The result of each operation of this kind but a compare has one use or
+  none. A flagged compare may also change which of two values that are equal as reals the program goes on with; the
+  statement covers no compare of two values that can both be a zero. The flags of a compare have no other effect on a
+  value that is not a result of a flagged operation, also if that value is a NaN or an infinity.
+- Decision: approved by the maintainer on 2026-12-25; remainder clause corrected after E7, coordinator decision
+  2026-12-26, which the maintainer has not seen yet and can veto.
+- Evidence: `tests/roadmap/fast-math` (native results of four versions on both targets, each checked against the model)
+  and a reading of LLVM's folds ([audit](architecture-audit/2026-12-08-f03-envelope.md)); neither is a proof. What
+  each clause excludes is in [research/F03.md](research/F03.md).
+- Scope: every translated program with a flagged float operation. The translator rejects a region with another leaf, a
+  rounded result with several uses, every other backend and target, and the formats without native evidence
+  ([research/F03.md](research/F03.md#translation)). It covers no self-hosted backend.
+- Derived from: a reached generated definition that names a flagged operation of the model (`Zig.FExpr`,
+  `Zig.Float.fast…`), or a statement that names `Permitted`, the floats that a flagged result may be. A statement in
+  other words about the model's flagged operations is about the model alone. The library's `fsym` rules for them are
+  imported by every `fsym` proof, so the module is no sign of a use.
+- Sources: [research/F03.md](research/F03.md),
+  [audit](architecture-audit/2026-12-08-f03-envelope.md), `tests/roadmap/fast-math`.
 
 ## Inline assembly
 
