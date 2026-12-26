@@ -505,6 +505,12 @@
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
     },
     {
+      "name": "RecordedRun",
+      "module": "ZigLean.External.Recorded",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, registry footprint recorded (EXT-04 text approved by the maintainer 2026-12-26): a condition on a model's runs, no triple and names no program"
+    },
+    {
       "name": "Rel",
       "module": "ZigLean.Sep.Sync.JoinTree",
       "status": "target",
