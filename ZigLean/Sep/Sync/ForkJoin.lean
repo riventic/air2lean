@@ -532,7 +532,7 @@ theorem waited {G₁ : ThreadId → Res × FJ} {m₁ : Mem} {Pa : FAssn} (hut : 
   have hTj : m'.threads = m₁.threads.set! u { spawner := s₁, joined := true, joiner := some t } := by
     rw [(join_threads (m := { m₁ with current := t }) hr₁ hjn).2, Array.set!_eq_setIfInBounds]
   obtain ⟨hdj, hc', hi'⟩ := hi₁.join (FJ.run K ks none a gv) ⟨_, _, _, _, _, by rw [hg]⟩ hut hu0 hr₁
-    rfl rfl rfl hjn fun _ h => FJ.Rel.join h hy ⟨_, _, hf⟩ (fun _ => .inl rfl) hr₁
+    rfl rfl hjn fun _ h => FJ.Rel.join h hy ⟨_, _, hf⟩ (fun _ => .inl rfl) hr₁
   have hbn : m'.born = m₁.born := by obtain ⟨_, -, -, rfl⟩ := join_eq hjn; rfl
   have hsz : m'.threads.size = m₁.threads.size := by rw [hTj]; simp
   obtain ⟨cs, ts, so, hm, -, hcl, -⟩ := join_mem hjn

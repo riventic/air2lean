@@ -54,10 +54,9 @@ CALLS = [
 
 # name -> (record change, witnesses of Witness.lean that must fail).
 MUTANTS = {
-    # The detach releases the thread but does not consume the handle: the join after it waits for
-    # the thread and succeeds. (`detachGlobal_ok` holds: `main`'s end does not ask for the handles
-    # while a released thread runs.)
-    "keep-handle": ("released := true", ["join_after_detach_illegal"]),
+    # The detach does not consume the handle: the join after it waits for the thread and succeeds. (With
+    # `released := true` alone the wait is `.illegal`, too: `Thread.joinValid` admits no released thread.)
+    "keep-handle": ("joined := false", ["detachGlobal_ok", "join_after_detach_illegal"]),
     # The detach consumes the handle as a join would, without `released`: `Mem.solo` counts the
     # running thread as joined and skips the race scan (docs/architecture-audit/2026-12-08-detached-solo-race.md).
     "not-released": ("joined := true", ["global_read_races"]),

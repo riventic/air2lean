@@ -1005,7 +1005,7 @@ gets `u`'s part, with the read shares that the two parts gather (`FOwned.gather_
 the state `x'`. -/
 theorem Inv.join {u : ThreadId} {rec : ThreadRec} (x' : X) (hi : S.Inv G m)
     (hl : S.live (G t).2) (hut : u ≠ t) (hu0 : u ≠ 0) (hr : m.threads[u]? = some rec)
-    (hj0 : rec.joined = false) (hrl : rec.released = false) (hwt : rec.joiner = some t)
+    (hj0 : rec.joined = false) (hwt : rec.joiner = some t)
     (hjn : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
     (hR : ∀ V, S.R (fun v => (G v).2) V m.threads →
       S.R (upd (fun v => (G v).2) t x') V (m.threads.set! u { rec with joined := true })) :
@@ -1096,7 +1096,7 @@ theorem Of.join_wp (hP : S.Of P) {u : ThreadId}
   refine ⟨fun _ => ⟨hrk _ _, (Array.getElem?_eq_some_iff.mp hr).1, hj,
     joinValid_of hr rfl rfl rfl (hcyc _ _ m₁ hRV hxt)⟩, fun hfin m' hjn => ?_⟩
   obtain ⟨hd, hcur, hi'⟩ := hi.join (rec := { spawner := t, joined := false, joiner := some t }) x'
-    (by rw [hg]; exact hlw) hut hu0 hr rfl rfl rfl hjn fun V hRV => hR _ V _ _ hfin rfl hxt hRV
+    (by rw [hg]; exact hlw) hut hu0 hr rfl rfl hjn fun V hRV => hR _ V _ _ hfin rfl hxt hRV
   rw [hg] at hd hi'
   exact h k G₁ m' hk hfin ⟨hxt, V, _, hRV⟩ hd hcur ((hP.inv _ _).mpr hi')
 
