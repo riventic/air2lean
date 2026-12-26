@@ -104,16 +104,11 @@ FIRST = [
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
-    *((f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean', 'tests/roadmap/alloc-arena',
+    *((f'tests/roadmap/alloc-arena/{spec}/{part}.lean', 'tests/roadmap/alloc-arena',
        f'AllocArena.{code}', f'AllocArena.{code}')
       for spec, code in [('ArenaSpec', 'ArenaLinux'), ('ArenaSpecMacos', 'ArenaMacos'),
-                         ('ArenaSpecFixed', 'ArenaFixedLinux')]),
-    ('tests/roadmap/alloc-arena/ArenaSpec/WalkInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
-    ('tests/roadmap/alloc-arena/ArenaSpecMacos/WalkInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaMacos', 'AllocArena.ArenaMacos'),
-    ('tests/roadmap/alloc-arena/ArenaSpecFixed/WalkInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
+                         ('ArenaSpecFixed', 'ArenaFixedLinux')]
+      for part in ['WalkInv', 'HeadsInv', 'RetainInv']),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
     *((f'tests/roadmap/env-boundaries/{ns}/{inv}.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
@@ -134,7 +129,7 @@ FIRST_CONTRACTS = {
         'FillSpec', ['Fill.draw_spec', 'Fill.receive_spec', 'Fill.scribble_spec']),
     'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
-        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
+        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
         'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
                       'Retry.EmptyStmt']),
@@ -153,8 +148,15 @@ FIRST_CONTRACTS = {
     **{f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean': (
         f'{spec}.Walk', [f'AllocArena.{spec}.loop19_ct'])
        for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
+    # (what becomes of a list, the condition on the child, and what the walk of the body is given)
+    **{f'tests/roadmap/alloc-arena/{spec}/RetainInv.lean': (
+        f'{spec}.Walk', ['AllocArena.Core.retained', 'AllocArena.Core.Room', f'AllocArena.{spec}.child_decode',
+                           f'AllocArena.{spec}.loop78_ct', 'Zig.CAllocSpec.free_cown', 'Zig.CAllocSpec.alloc_cown',
+                           'Zig.CAllocSpec.resize_upTo', 'Zig.FTotalTriple.region_storePacked_wpts',
+                           'Zig.FTotalTriple.region_store_wpts', 'Zig.FTotalTriple.region_storeAll'])
+       for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
     **{f'tests/roadmap/alloc-arena/{spec}/WalkInv.lean': (
-        f'{spec}.Tables', ['AllocArena.Core.listed', f'AllocArena.{spec}.give_back'])
+        f'{spec}.Tables', ['AllocArena.Core.listed', 'AllocArena.Core.capacity', f'AllocArena.{spec}.give_back'])
        for spec in ('ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed')},
 }
 
