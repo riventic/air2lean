@@ -760,6 +760,9 @@ program: the statement it makes is a goal of the same judgment.
   it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
   paths do not agree (an atom without a partner, another address). Each path is then walked on from the
   goal at which it stopped, which is the walk without joins; only the marks and the comparison were spent.
+* A term of the state may hold a proof from a fact of the context (an index in range). The statement of the
+  joined goal takes these facts as arguments (`JoinGoal.general`), and each path gives its own, about its
+  own values (`PathView.ownFacts`).
 * The paths prove the joined goal's hypotheses with their own values, which the kernel checks. A goal
   that the walk leaves names no mark.
 * A branch whose fact refutes all cases but one opens that case: its facts are hypotheses again

@@ -143,6 +143,23 @@ theorem bounded_spec (p : Ptr) (v w : BitVec 64) (b c : Bool) :
   unfold bounded
   fsym
 
+/-- Each conditional reads the item at an index and moves the index: the item in a path's state is named by a
+proof that the index is in range, from what the context knows of the index before this conditional. The
+joined statement takes that fact as an argument, for each path at its own index. -/
+def items (p : Ptr) (n : BitVec 64) : Nat → BitVec 64 → BitVec 8 → MemM (BitVec 8)
+  | 0, _, a => pure a
+  | k + 1, i, a => do
+    let (i, a) ← (if i < n then (do
+        let v ← Zig.load (BitVec 8) 1 (p.elem 1 i)
+        pure (i + 1, a ^^^ v)) else pure (i, a) : MemM (BitVec 64 × BitVec 8))
+    items p n k i a
+
+theorem items_3 (p : Ptr) (n i : BitVec 64) (a : BitVec 8) (bs : List (BitVec 8)) (h : n.toNat = bs.length)
+    (hi : i.toNat ≤ n.toNat) :
+    FTotalTriple (up (arr p bs)) (items p n 3 i a) (fun _ => up (arr p bs)) := by
+  repeat unfold items
+  fsym
+
 /-! ## What only one path knows -/
 
 /-- The value says which branch ran. -/
