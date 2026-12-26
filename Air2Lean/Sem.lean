@@ -5306,22 +5306,22 @@ theorem execBody_mono (prog : Prog) (f : Func) (args : List Value)
   case case2 =>
     intro i rest env ih
     simpa only [execBody] using ih
-  case case31 =>
+  case case32 =>
     intro x sc more el env ihb ihm
     unfold execSwitch
     refine monotone_bind (m := StateT Frame M) (γ := Oracle M) (α := Bool) (β := Exit)
       (fun _ => liftMem (caseHit f env x sc)) _ (monotone_const _) ?_
     exact monotone_of_monotone_apply _ fun b =>
       monotone_ite (b = true) _ _ ihb ihm
-  case case30 =>
+  case case31 =>
     intros
     simp only [execSwitch]
     assumption
-  case case32 =>
+  case case33 =>
     intros
     simp only [execLoop]
     exact monotone_loopOf _ _ (monotone_iteration (fun _ _ => rfl) ‹_›)
-  case case33 =>
+  case case34 =>
     intro id cs el env ih
     simp only [execDispatch]
     refine monotone_loopOf _ _ (monotone_iteration (fun _ _ => rfl) ?_)
@@ -5951,11 +5951,11 @@ theorem execBody_ok (c : Ctx M) : ∀ l env (bs ls : List InstId), wfBody bs ls 
       | br t v => exact absurd rfl (hne t v)
       | rep t => simpa [exitOk] using he
       | ret v => simp [exitOk]
-  case case30 =>
+  case case31 =>
     intro x el env ih bs ls _ hel
     simp only [execSwitch]
     exact ih bs ls hel
-  case case31 =>
+  case case32 =>
     intro x sc more el env ihb ihm bs ls hc hel
     simp only [wfCases, Bool.and_eq_true] at hc
     unfold execSwitch
@@ -5963,11 +5963,11 @@ theorem execBody_ok (c : Ctx M) : ∀ l env (bs ls : List InstId), wfBody bs ls 
     apply ok_ite
     · exact ihb bs ls hc.1
     · exact ihm bs ls hc.2 hel
-  case case32 =>
+  case case33 =>
     intro id body env ih bs ls h
     simp only [execLoop]
     exact ok_mono (ok_loop (ok_iteration c (ok_again (ih bs (id :: ls) h)))) fun e he => he.2
-  case case33 =>
+  case case34 =>
     intro id cs el env ih bs ls hc hel
     simp only [execDispatch]
     refine ok_mono (ok_loop (ok_iteration c (ok_again (ok_bind fun fr => ?_)))) fun e he => he.2

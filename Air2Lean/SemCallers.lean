@@ -257,6 +257,17 @@ theorem checkParentOf (f : Func) (c : TyId) (r : Ptr) : ReadCongr (Sem.checkPare
   · exact checkParent ..
   · exact .stuck
 
+theorem mapM {α β : Type} {g : α → MemM β} (h : ∀ a, ReadCongr (g a)) : ∀ l : List α, ReadCongr (l.mapM g)
+  | [] => by rw [List.mapM_nil]; exact .pure _
+  | a :: l => by rw [List.mapM_cons]; exact (h a).bind fun _ => (mapM h l).bind fun _ => .pure _
+
+theorem caseHit (f : Func) (env : Env) (x : Value) (sc : SwitchCase) : ReadCongr (Sem.caseHit f env x sc) := by
+  unfold Sem.caseHit
+  split
+  · exact .lift _
+  · exact .ite ((mapM (fun _ => (lift _).bind fun _ => ptrEqAddr ..) _).bind fun _ => .pure _) .stuck
+  · exact .ite (.lift _) .stuck
+
 /-- **The memory step of every instruction** does the same from memories up to reads. -/
 theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env i) := by
   unfold Sem.evalMem
@@ -500,6 +511,16 @@ theorem agreesS_retLoadVal (f : Func) (env : Env) (id : InstId) (p : Val) :
     · exact agreesS_pure _
     · exact agreesS_liftR _
 
+/-- Two rounds of a loop agree when their bodies do: the tick does not read the oracle. -/
+theorem agreesS_iteration (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
+    (slots : List (InstId × Zig.Ptr)) {b₁ b₂ : SM α} (h : AgreesS E l r b₁ b₂) :
+    AgreesS E l r (iteration ⟨prog, f, args, o₁, fun _ => none, slots⟩ b₁)
+      (iteration ⟨prog, f, args, o₂, fun _ => none, slots⟩ b₂) := by
+  simp only [iteration]
+  split
+  · exact agreesS_bind (agreesS_liftMem ReadCongr.tick.agrees) fun _ => h
+  · exact h
+
 /-- **One body under two oracles.** When two oracles answer every call alike up to reads, the runs of a
 body do. -/
 theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ : Oracle}
@@ -509,28 +530,35 @@ theorem execBody_agrees (prog : Prog) (f : Func) (args : List Value) {o₁ o₂ 
   apply execBody.induct ⟨prog, f, args, o₁, fun _ => none, slots⟩
     (motive2 := fun i rest env => AgreesS E l r (execInst ⟨prog, f, args, o₁, fun _ => none, slots⟩ i rest env)
       (execInst ⟨prog, f, args, o₂, fun _ => none, slots⟩ i rest env))
-    (motive3 := fun s w x cs el env => AgreesS E l r
-      (execSwitch ⟨prog, f, args, o₁, fun _ => none, slots⟩ s x cs el env)
-      (execSwitch ⟨prog, f, args, o₂, fun _ => none, slots⟩ s x cs el env))
+    (motive3 := fun x cs el env => AgreesS E l r
+      (execSwitch ⟨prog, f, args, o₁, fun _ => none, slots⟩ x cs el env)
+      (execSwitch ⟨prog, f, args, o₂, fun _ => none, slots⟩ x cs el env))
     (motive4 := fun id body env => AgreesS E l r (execLoop ⟨prog, f, args, o₁, fun _ => none, slots⟩ id body env)
       (execLoop ⟨prog, f, args, o₂, fun _ => none, slots⟩ id body env))
+    (motive5 := fun id cs el env => AgreesS E l r
+      (execDispatch ⟨prog, f, args, o₁, fun _ => none, slots⟩ id cs el env)
+      (execDispatch ⟨prog, f, args, o₂, fun _ => none, slots⟩ id cs el env))
   case case1 => intros; simp only [execBody]; exact agreesS_liftR _
   case case2 => intro i rest env ih; simp only [execBody]; exact ih
-  case case29 => intro s w x el env ih; simp only [execSwitch]; exact ih
-  case case30 =>
-    intro s w x sc more el env ihb ihm
+  case case31 => intro x el env ih; simp only [execSwitch]; exact ih
+  case case32 =>
+    intro x sc more el env ihb ihm
     unfold execSwitch
-    refine agreesS_bind (agreesS_liftR _) fun b => ?_
+    refine agreesS_bind (agreesS_liftMem (ReadCongr.caseHit ..).agrees) fun b => ?_
     split
     · exact ihb
     · exact ihm
-  case case31 =>
+  case case33 =>
     intro id body env ih
-    simp only [execLoop, iteration]
-    refine agreesS_loop _ ?_
+    simp only [execLoop]
+    exact agreesS_loop _ (agreesS_iteration prog f args slots ih)
+  case case34 =>
+    intro id cs el env ih
+    simp only [execDispatch]
+    refine agreesS_loop _ (agreesS_iteration prog f args slots (agreesS_bind agreesS_get fun fr => ?_))
     split
-    · exact agreesS_bind (agreesS_liftMem ReadCongr.tick.agrees) fun _ => ih
-    · exact ih
+    · exact ih _
+    · exact agreesS_liftR _
   all_goals
     intro i; obtain ⟨id, ty, op⟩ := i; intro rest env; intros
     simp only at *

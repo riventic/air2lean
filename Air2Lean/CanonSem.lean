@@ -158,7 +158,7 @@ theorem regInst_erase (a : InstId) (i : Inst) :
   case block b => exact regBody_erase a b.toList
   case loop b => exact regBody_erase a b.toList
   case condBr v t e => rw [regBody_erase a t.toList, regBody_erase a e.toList]
-  case switchBr v cs e =>
+  case switchBr v cs e | loopSwitchBr v cs e =>
     rw [regCases_erase a cs.toList, regBody_erase a e.toList,
       eraseCases_all cs.toList (fun items ranges =>
         items.all (clearOf a ·) && ranges.all (fun x => clearOf a x.1 && clearOf a x.2)),
@@ -236,7 +236,7 @@ end Count
 theorem regUse_erase (a : InstId) (i : Inst) : regUse a (eraseInst i).op = regUse a i.op := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [eraseInst, mapDebugInst, regUse]
-  case switchBr v cs e =>
+  case switchBr v cs e | loopSwitchBr v cs e =>
     exact congrArg (clearOf a v && ·) (by
       simpa only [List.toList_toArray] using eraseCases_all cs.toList (fun items ranges =>
         items.toList.all (clearOf a ·) && ranges.toList.all (fun x => clearOf a x.1 && clearOf a x.2)))
@@ -326,26 +326,32 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
   apply execBody.induct c
     (motive2 := fun i rest env =>
       execInst (eraseCtx c) (eraseInst i) (eraseBody rest) env = execInst c i rest env)
-    (motive3 := fun s w x cs el env =>
-      execSwitch (eraseCtx c) s x (eraseCases cs) (eraseBody el.toList).toArray env =
-        execSwitch c s x cs el env)
+    (motive3 := fun x cs el env =>
+      execSwitch (eraseCtx c) x (eraseCases cs) (eraseBody el.toList).toArray env =
+        execSwitch c x cs el env)
     (motive4 := fun id body env =>
       execLoop (eraseCtx c) id (eraseBody body.toList).toArray env = execLoop c id body env)
+    (motive5 := fun id cs el env =>
+      execDispatch (eraseCtx c) id (eraseCases cs.toList).toArray (eraseBody el.toList).toArray env =
+        execDispatch c id cs el env)
   case case1 => intros; simp only [eraseBody, mapDebugBody, execBody]
   case case2 =>
     intro i rest env ih
     simp only [eraseBody, mapDebugBody, execBody]
     exact ih
-  case case29 =>
-    intro s w x el env ih
+  case case31 =>
+    intro x el env ih
     simpa only [eraseCases, mapDebugCases, execSwitch, List.toList_toArray] using ih
-  case case30 =>
-    intro s w x sc more el env ihb ihm
+  case case32 =>
+    intro x sc more el env ihb ihm
     simp only [eraseCases, mapDebugCases, execSwitch, ihb, ihm]
     rfl
-  case case31 =>
+  case case33 =>
     intro id body env ih
     simp only [execLoop, iteration_withBody, ih]
+  case case34 =>
+    intro id cs el env ih
+    simp only [execDispatch, iteration_withBody, List.toList_toArray, ih]
   all_goals
     intro i
     obtain ⟨id, ty, op⟩ := i
@@ -354,12 +360,12 @@ theorem execBody_erase (c : Ctx M) : ∀ l env,
     simp only at *
     subst_vars
     simp_all only [eraseInst, mapDebugInst, eraseCtx, execInst,
-      regAlloc_erase, allocVal?_erase, refStore_withBody, operand_withBody, cellVal_withBody, errUnionOperand_withBody,
-      sliceOperand_withBody, indexOperand_withBody, itemLayout_withBody, tyOf_withBody,
+      regAlloc_erase, allocVal?_erase, refStore_withBody, operand_withBody, selectorOf_withBody,
+      cellVal_withBody, errUnionOperand_withBody, sliceOperand_withBody, indexOperand_withBody, itemLayout_withBody, tyOf_withBody,
       pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, evalStep_withBody, evalMem_withBody,
       retLoadVal_withBody, ite_true, ite_false, Bool.false_eq_true]
     try rfl
-  case case28 =>
+  case case30 =>
     cases op <;> simp_all <;> try rfl
 
 theorem execFunc_erase (prog : Prog) (call : Oracle M) (f : Func) (args : List Value) :
