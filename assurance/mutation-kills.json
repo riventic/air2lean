@@ -1496,7 +1496,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "00e85c25f5949b03859d92bb9a57068c876d801fd0f93b6e90a7bf0fc90929c7"
+      "entry_sha256": "9c2849ba4b38f151cbed96d8bcf55bcb40e34f86da2926ca6edbdab1467941ea"
     },
     "tests/roadmap/air-semantics/mutations.py#bound-futex-any-width": {
       "killed_by": {
@@ -1540,6 +1540,13 @@
       },
       "entry_sha256": "1c9f6e5efa059f05c60f4b91e48d17b079e1c0798d985dcd903973b18d6df6c1"
     },
+    "tests/roadmap/air-semantics/mutations.py#bound-group-async-as-thread": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "174c9e7d02da73cac3eae50ee836ed24d8b33faaccb3335f88371cd4675c20eb"
+    },
     "tests/roadmap/air-semantics/mutations.py#bound-group-async-eager-dropped": {
       "killed_by": {
         "kind": "check",
@@ -1568,6 +1575,13 @@
       },
       "entry_sha256": "2486c9ca7fe2190650a3fc953a5e96b2df6134c6716b0a198b9b94675da3ecec"
     },
+    "tests/roadmap/air-semantics/mutations.py#bound-group-concurrent-as-thread": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "4207fde8d5d125f5284ab61728ea59c72ffe7836ec78c560fa6c670063f691a3"
+    },
     "tests/roadmap/air-semantics/mutations.py#bound-group-concurrent-available": {
       "killed_by": {
         "kind": "check",
@@ -1587,7 +1601,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "9dadbce45e0d952dcef8c6aff5ee2d5b5deee80732b857265b27eb42965ce223"
+      "entry_sha256": "f999540ac05332d0e8163f322f6c9549fc756d9ad444357d78cc9b83bf230d53"
     },
     "tests/roadmap/air-semantics/mutations.py#bound-os-lock-dropped": {
       "killed_by": {
@@ -1615,14 +1629,14 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "31655195f00e9d2c7499d8771ca77fcca234b71db3f93a8e4727ea62e1973c12"
+      "entry_sha256": "66d01e40f6d1b507c4f1404079d8fa7c015ccccff0895ffbf262d76f6c9617a1"
     },
     "tests/roadmap/air-semantics/mutations.py#bound-spawn-policy-fallible": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "1f96916100cc2f599ad54c44706fa4e4551974271a80023bd66af9f9b7608f6a"
+      "entry_sha256": "fcc62ae2b145f909d0a71e14a444f64a8a22486f12d6f816c3916567373a16fd"
     },
     "tests/roadmap/air-semantics/mutations.py#br-value-dropped": {
       "killed_by": {
