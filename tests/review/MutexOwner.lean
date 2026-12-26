@@ -44,7 +44,7 @@ private def prog {T : Type} (lock unlock : Ptr → ConcM T Unit) (tgt : Ptr → 
     let _ ← ConcM.sync .yield
     n ← writes
   unless foreign do unlock p
-  ConcM.sync (.join tid)
+  ConcM.join tid
   pure n
 
 /-- Schedule oracles: periodic picks among the first options. -/

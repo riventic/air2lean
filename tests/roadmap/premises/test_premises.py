@@ -50,7 +50,7 @@ ENTRY = """\
 TITLES = {"PRF-01": "Legacy", "PRF-02": "Recorded", "PRF-03": "Gate", "ASM-01": "Opaque asm",
           "ASM-02": "Asm hypothesis", "THR-01": "Scheduler", "SEM-01": "Semantics",
           "EXT-02": "Axiom", "TRU-01": "Kernel", "TRU-02": "Translator",
-          "ALC-09": "Caller allocator", "IOM-01": "Caller Io", "ORD-06": "Memory-model adequacy",
+          "ALC-08": "Caller allocator", "IOM-01": "Caller Io", "ORD-06": "Memory-model adequacy",
           "MTH-05": "No libc", "SCH-01": "Weak fairness"}
 
 PROFILE = ('-- air2lean-profile: {"correspondence":"model","float_semantics":"ieee",'
@@ -64,7 +64,7 @@ def fixture_config():
         "excluded": {"Proofs/Bad/": "negative fixture"},
         "generated_imports": {"Fresh.Gen": "gate-time"},
         "generated_premises": ["TRU-02"],
-        "generated_markers": {"ALC-09": "allocator parameter", "IOM-01": "Io parameter"},
+        "generated_markers": {"ALC-08": "allocator parameter", "IOM-01": "Io parameter"},
         "profiles": {"absent": "PRF-01", "legacy-abi64-le": "PRF-01", "abi64-le-v1": "PRF-02",
                      "gate-time": "PRF-03"},
         "float_semantics": {"ieee": []}, "admissions": {"no-libc": ["MTH-05"]},
@@ -407,12 +407,12 @@ class FixtureTests(unittest.TestCase):
         self.renamed_translation()
         open_ = self.fixture.files["Proofs/Asm/Open.lean"]
         self.fixture.files["Proofs/Asm/Open.lean"] = open_.replace(
-            "def wrap", '-- air2lean-premises: {"ALC-09":[0]}\ndef wrap', 1)
+            "def wrap", '-- air2lean-premises: {"ALC-08":[0]}\ndef wrap', 1)
         entries = self.written()
         self.assertEqual(entries["plain_spec"]["premises"], ["PRF-02", "SEM-01", "TRU-01", "TRU-02"])
         self.assertEqual(entries["plain_spec"]["via"]["TRU-02"],
                          ["generated Proofs/Asm/Open.lean (profile abi64-le-v1, float ieee)"])
-        self.assertLessEqual({"PRF-02", "TRU-02", "ALC-09"}, set(entries["wrap_spec"]["premises"]))
+        self.assertLessEqual({"PRF-02", "TRU-02", "ALC-08"}, set(entries["wrap_spec"]["premises"]))
         self.assertEqual(entries["pure_fact"]["premises"], ["TRU-01"])
         # The index reads a record with or without the space after the colon (`profile_header`),
         # and so does the recognition.
@@ -421,7 +421,7 @@ class FixtureTests(unittest.TestCase):
 
     def test_marker_outside_a_translation_fails(self):
         self.fixture.files["Proofs/Asm/Hand.lean"] = """\
-            -- air2lean-premises: {"ALC-09":[0]}
+            -- air2lean-premises: {"ALC-08":[0]}
             def hand (x : Nat) : Nat := x
             """
         errors, _ = self.fixture.check(write=True)
@@ -445,30 +445,30 @@ class FixtureTests(unittest.TestCase):
                          ["runtime module ZigLean.Sched imports Proofs.Asm.Gen, which is not a runtime module",
                           "runtime module ZigLean.Sched imports a gate-time generated module"])
 
-    def marked(self, marker='{"ALC-09":[0]}', before="def wrap"):
+    def marked(self, marker='{"ALC-08":[0]}', before="def wrap"):
         gen = textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"])
         self.fixture.files["Proofs/Asm/Gen.lean"] = gen.replace(
             before, f"-- air2lean-premises: {marker}\n{before}", 1)
 
     def test_interface_marker_reaches_theorems(self):
         """W1: a generated def's Allocator/Io parameter is a premise of every theorem reaching it."""
-        self.marked('{"ALC-09":[0],"IOM-01":[1]}')
+        self.marked('{"ALC-08":[0],"IOM-01":[1]}')
         entries = self.written()
-        self.assertIn("ALC-09", entries["wrap_spec"]["premises"])
+        self.assertIn("ALC-08", entries["wrap_spec"]["premises"])
         self.assertIn("IOM-01", entries["wrap_spec"]["premises"])
-        self.assertEqual(entries["wrap_spec"]["via"]["ALC-09"], ["marker on Asm.wrap (parameters 0)"])
+        self.assertEqual(entries["wrap_spec"]["via"]["ALC-08"], ["marker on Asm.wrap (parameters 0)"])
         # A sibling definition without a marker, and theorems not reaching `wrap`, stay clean.
         for name in ("plain_spec", "via_helper", "pure_fact"):
-            self.assertNotIn("ALC-09", entries[name]["premises"], name)
+            self.assertNotIn("ALC-08", entries[name]["premises"], name)
 
     def test_interface_marker_fails_closed(self):
         for marker, before, message in [
-                ('{"ALC-09":[]}', "def wrap", "malformed air2lean-premises marker"),
-                ('{"ALC-09":[true]}', "def wrap", "malformed air2lean-premises marker"),
-                ('ALC-09', "def wrap", "malformed air2lean-premises marker"),
+                ('{"ALC-08":[]}', "def wrap", "malformed air2lean-premises marker"),
+                ('{"ALC-08":[true]}', "def wrap", "malformed air2lean-premises marker"),
+                ('ALC-08', "def wrap", "malformed air2lean-premises marker"),
                 ('{"ASM-01":[0]}', "def wrap", "marker names ASM-01, not a generated_markers premise"),
-                ('{"ALC-09":[0]}', "opaque airAsm_17", "air2lean-premises marker does not precede a def"),
-                ('{"ALC-09":[0]}', "end Asm", "air2lean-premises marker does not precede a def")]:
+                ('{"ALC-08":[0]}', "opaque airAsm_17", "air2lean-premises marker does not precede a def"),
+                ('{"ALC-08":[0]}', "end Asm", "air2lean-premises marker does not precede a def")]:
             with self.subTest(marker=marker, before=before):
                 temp = tempfile.TemporaryDirectory()
                 self.addCleanup(temp.cleanup)
@@ -518,6 +518,27 @@ class FixtureTests(unittest.TestCase):
                             for reason in entries["plain_spec"]["via"]["MTH-05"]), entries["plain_spec"]["via"])
         mapping = json.loads((ROOT / "assurance/premises.json").read_text())["admissions"]
         self.assertEqual(mapping["asm-cpu-features"], ["ASM-09"])
+
+    def test_generated_scope(self):
+        """A `generated` rule (MTH-09 in the repository) reads the reached generated definitions only: a
+        theorem over another definition of the same translation, or about the runtime alone, has no use."""
+        rule = {"premise": "MTH-09", "scope": "generated",
+                "pattern": r"(?:^|\.)(?:FExpr|Float\.fast[A-Z][A-Za-z]*)(?:\.|$)"}
+        self.assertIn(rule, json.loads((ROOT / "assurance/premises.json").read_text())["rules"])
+        self.fixture.titles["MTH-09"] = "Fast-math regions"
+        self.fixture.config["rules"].append(rule)
+        self.fixture.files["ZigLean/Basic.lean"] = self.fixture.files["ZigLean/Basic.lean"].replace(
+            "end Zig\n", "def Float.fastAdd (a b : Nat) : Result Nat := some (a + b)\n                end Zig\n")
+        self.fixture.files["Proofs/Asm/Gen.lean"] = self.fixture.files["Proofs/Asm/Gen.lean"].replace(
+            "end Asm\n", "def flagged (x : Nat) : Zig.Result Nat := Zig.Float.fastAdd x 1\n                end Asm\n")
+        self.fixture.files["Proofs/Asm/Proofs.lean"] += """\
+theorem flagged_spec (x : Nat) : flagged x = some (x + 1) := rfl
+                theorem flagged_again (x : Nat) : True := by have := flagged_spec x; trivial
+                theorem model_only (x : Nat) : Zig.Float.fastAdd x 1 = some (x + 1) := rfl
+                """
+        entries = self.written()
+        self.assertEqual({name for name, entry in entries.items() if "MTH-09" in entry["premises"]},
+                         {"flagged_spec", "flagged_again"})
 
     def test_admission_only_premise(self):
         """A premise of `admission_only` (MTH-08 in the repository) is accepted only over a
@@ -648,6 +669,73 @@ class FixtureTests(unittest.TestCase):
             "without a fairness premise (SCH-01)",
             "Proofs/Fair/Proofs.lean:9: named states EventuallyReturnsUnder under an unparsed premise "
             "without a fairness premise (SCH-01)"])
+
+    def test_run_that_ends_under_a_condition_on_the_schedule_needs_a_fairness_premise(self):
+        """C13, fail closed: a run for large fuels with a condition on its oracle `o` that names no
+        fairness premise is rejected, however the bound on the fuel and the condition are written."""
+        self.fixture.files["ZigLean/Fair.lean"] = """\
+            namespace Zig
+            def run (env dispatch fuel : Nat) (o : Nat → Nat) (main : Nat) : Option Nat := some main
+            def WeakFair (n : Nat) (o : Nat → Nat) : Prop := o n = o n
+            def Coop (o : Nat → Nat) : Prop := ∃ N, ∀ j, N ≤ j → o j = 0
+            def zeros : Nat → Nat := fun _ => 0
+            end Zig
+            """
+        self.fixture.config["runtime_modules"]["ZigLean.Fair"] = ["THR-01"]
+        end = "∃ bound, ∀ fuel, bound ≤ fuel → ∃ r, run 0 0 fuel o 1 = some r"
+        self.fixture.files["Proofs/Fair/Proofs.lean"] = f"""\
+            import ZigLean.Fair
+            open Zig
+            theorem uniform : ∀ o, {end} := sorry
+            theorem typed (n : Nat) (o : Nat → Nat) : {end} := sorry
+            theorem fair : ∀ o, Zig.WeakFair 1 o → {end} := sorry
+            theorem fairHyp (o : Nat → Nat) (h : WeakFair 1 o) : {end} := sorry
+            theorem one : ∃ bound, ∀ fuel, bound ≤ fuel → run 0 0 fuel (fun _ => 0) 1 = some 1 := sorry
+            theorem safe (o : Nat → Nat) (h : Coop o) (fuel : Nat) : run 0 0 fuel o 1 ≠ none := sorry
+            theorem coop : ∀ o, Coop o → {end} := sorry
+            theorem coopHyp (o : Nat → Nat) (h : Coop o) : {end} := sorry
+            theorem inline (o : Nat → Nat) (h : ∀ i, o i = 0) : {end} := sorry
+            theorem both (o : Nat → Nat) (h : WeakFair 1 o) (h' : Coop o) : {end} := sorry
+            theorem flipped (o : Nat → Nat) (h : Coop o) :
+                ∃ (N : Nat), ∀ (F : Nat), F ≥ N → (Zig.run 0 (0 + 0) F o 1).isSome := sorry
+            theorem binder (o : Nat → Nat) (h : Coop o) :
+                ∃ N, ∀ F ≥ N, (run 0 0 F o 1).isSome := sorry
+            theorem eta (o : Nat → Nat) (h : Coop o) :
+                ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
+            theorem etaUniform (o : Nat → Nat) :
+                ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
+            theorem free : {end} := sorry
+            theorem greater (o : Nat → Nat) (h : Coop o) : ∃ N, ∀ F, F > N → (run 0 0 F o 1).isSome := sorry
+            theorem more (o : Nat → Nat) (h : Coop o) : ∃ N, ∀ F r, N ≤ F → run 0 0 F o r ≠ none := sorry
+            theorem positive (o : Nat → Nat) (h : Coop o) :
+                ∃ N, 0 < N ∧ ∀ F, N ≤ F → (run 0 0 F o 1).isSome := sorry
+            theorem sum (o : Nat → Nat) (h : Coop o) : ∃ N, ∀ k, (run 0 0 (N + k) o 1).isSome := sorry
+            theorem some (o : Nat → Nat) (h : Coop o) : ∃ F, (run 0 0 F o 1).isSome := sorry
+            theorem unknown : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => p i) 1).isSome := sorry
+            theorem constant : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => zeros i) 1).isSome := sorry
+            theorem assumed (o : Nat → Nat) (h : Coop o) (F : Nat) (h' : run 0 0 (F + 1) o 1 = none) :
+                F = F := sorry
+            theorem number (o : Nat → Nat) (h : Coop o) : (run 0 0 9 o 1).isSome := sorry
+            theorem transfer (F : Nat) (o : Nat → Nat) (h : run 1 0 F o 1 = none) : run 0 0 F o 1 = none := sorry
+            theorem earlier (o : Nat → Nat) (h : run 0 0 9 o 1 ≠ none) : {end} := sorry
+            section
+            variable (o : Nat → Nat) {{F : Nat}}
+            theorem sectionUniform : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
+            theorem sectionSafe : run 0 0 F o 1 ≠ none := sorry
+            variable (h : Coop o)
+            theorem sectionHyp : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
+            end
+            theorem afterSection (o : Nat → Nat) : {end} := sorry
+            """
+        errors, _ = self.fixture.check(write=True)
+        fairness = sorted(e.split(": ", 1)[1] for e in errors if "without a fairness premise" in e)
+        self.assertEqual(fairness, [f"{name} states that a run ends under `{part}` without a fairness "
+                                    "premise (SCH-01)" for name, part in [
+            ("binder", "Coop o)"), ("both", "Coop o)"), ("coop", "Coop o"), ("coopHyp", "Coop o)"),
+            ("earlier", "run 0 0 9 o 1 ≠ none)"), ("eta", "Coop o)"), ("flipped", "Coop o)"),
+            ("free", "o"), ("greater", "Coop o)"), ("inline", "o i = 0)"), ("more", "Coop o)"),
+            ("number", "Coop o)"), ("positive", "Coop o)"), ("sectionHyp", "Coop o)"), ("some", "Coop o)"),
+            ("sum", "Coop o)"), ("unknown", "p")]])
 
     def test_concurrency_report_without_adequacy_premise_fails(self):
         self.fixture.titles["THR-01"] = "Scheduler"
@@ -1144,6 +1232,17 @@ class CompiledTests(unittest.TestCase):
                 self.assertEqual("ASM-07/x86_64" in result["theorems"][0]["premises"], carries)
                 self.assertEqual(result["errors"], problems)
 
+    def test_compiled_generated_scope(self):
+        """A `generated` rule reads the edges of the generated definitions, not the theorem's own."""
+        self.config["rules"].append({"premise": "ASM-05", "scope": "generated",
+                                     "regex": re.compile(r"(?:^|\.)fastAdd$")})
+        for user, carries in ((0, False), (1, True)):
+            report = self.report()
+            report["nodes"].append(self.node("Zig.fastAdd", "ZigLean.Basic"))
+            report["nodes"][user]["dependencies"].append("Zig.fastAdd")
+            result = premises.compiled(report, self.fixture.root, self.config, None)
+            self.assertEqual("ASM-05" in result["theorems"][0]["premises"], carries)
+
     def test_compiled_unmapped_module_and_axiom(self):
         result = premises.compiled(self.report("Zig.now", ["Fixture.extra"]), self.fixture.root, self.config, None)
         self.assertEqual(result["status"], "fail")
@@ -1332,7 +1431,7 @@ class CompiledTests(unittest.TestCase):
         report, units = self.owned_generated_report()
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(
             self.fixture.files['Proofs/Asm/Gen.lean']).replace(
-                'def wrap', '-- air2lean-premises: {"ALC-09":[0],"IOM-01":[0]}\ndef wrap')
+                'def wrap', '-- air2lean-premises: {"ALC-08":[0],"IOM-01":[0]}\ndef wrap')
         errors, source = self.fixture.check(write=True)
         self.assertEqual(errors, [])
         with mock.patch.object(theorem_universe, 'ROOT', self.fixture.root), \
@@ -1341,7 +1440,7 @@ class CompiledTests(unittest.TestCase):
             result = premises.compiled(report, self.fixture.root, self.config, source)
         self.assertEqual(result['status'], 'pass')
         self.assertEqual(result['source_gap_count'], 0)
-        self.assertLessEqual({'ALC-09', 'IOM-01'}, set(result['theorems'][0]['premises']))
+        self.assertLessEqual({'ALC-08', 'IOM-01'}, set(result['theorems'][0]['premises']))
 
     def test_owned_headerless_example_retains_translate_args_admission(self):
         import theorem_universe
@@ -1463,13 +1562,13 @@ class CompiledTests(unittest.TestCase):
     def test_equation_parent_bounds_include_own_runtime_generated_profile_and_markers(self):
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(
             self.fixture.files['Proofs/Asm/Gen.lean']).replace(
-                'def plain', '-- air2lean-premises: {"ALC-09":[0],"IOM-01":[0]}\ndef plain')
+                'def plain', '-- air2lean-premises: {"ALC-08":[0],"IOM-01":[0]}\ndef plain')
         self.fixture.write()
         repo = premises.load_repository(self.fixture.root, self.config)
         errors, source = premises.check(self.fixture.root, write=True, repo=repo)
         self.assertEqual(errors, [])
         parents = [('Zig.Sched.run', 'ZigLean.Sched', {'THR-01', 'ORD-06'}),
-                   ('Asm.plain', 'Proofs.Asm.Gen', {'TRU-02', 'PRF-02', 'ALC-09', 'IOM-01'})]
+                   ('Asm.plain', 'Proofs.Asm.Gen', {'TRU-02', 'PRF-02', 'ALC-08', 'IOM-01'})]
         for name, module, expected in parents:
             with self.subTest(parent=name):
                 helper = name + '.eq_1'
@@ -1680,25 +1779,25 @@ class CompiledTests(unittest.TestCase):
 
     def test_compiled_misplaced_marker_fails(self):
         gen = self.fixture.root / "Proofs/Asm/Gen.lean"
-        gen.write_text(gen.read_text().replace("opaque airAsm_17", '-- air2lean-premises: {"ALC-09":[0]}\nopaque airAsm_17'))
+        gen.write_text(gen.read_text().replace("opaque airAsm_17", '-- air2lean-premises: {"ALC-08":[0]}\nopaque airAsm_17'))
         result = premises.compiled(self.report(), self.fixture.root, self.config, None)
         self.assertEqual(result["status"], "fail")
         self.assertTrue(any("marker does not precede a def" in e for e in result["errors"]), result["errors"])
 
     def test_caller_obligations_reach_users_transitively(self):
         gen = self.fixture.root / "Proofs/Asm/Gen.lean"
-        gen.write_text(gen.read_text().replace("def wrap", '-- air2lean-premises: {"ALC-09":[0],"IOM-01":[0]}\ndef wrap'))
+        gen.write_text(gen.read_text().replace("def wrap", '-- air2lean-premises: {"ALC-08":[0],"IOM-01":[0]}\ndef wrap'))
         report = self.report()
         report["theorems"].append({"name": "other", "module": "Proofs.Asm.Proofs", "axioms": []})
         report["nodes"].append(self.node("other", "Proofs.Asm.Proofs", "theorem", ["Asm.airAsm_17"]))
         found = markers.caller_obligations(report, self.fixture.root)
-        self.assertEqual(found, {"wrap_spec": ["ALC-09", "IOM-01"]})
-        named, _ = markers.definitions('namespace Ns\n-- air2lean-premises: {"ALC-09":[0]}\ndef «at» (p0 : X) := 0\n', "Gen.lean")
-        self.assertEqual(named, {"Ns.at": {"ALC-09": [0]}})
-        gen.write_text(gen.read_text().replace('{"ALC-09":[0],"IOM-01":[0]}', '{"ALC-09":[]}'))
+        self.assertEqual(found, {"wrap_spec": ["ALC-08", "IOM-01"]})
+        named, _ = markers.definitions('namespace Ns\n-- air2lean-premises: {"ALC-08":[0]}\ndef «at» (p0 : X) := 0\n', "Gen.lean")
+        self.assertEqual(named, {"Ns.at": {"ALC-08": [0]}})
+        gen.write_text(gen.read_text().replace('{"ALC-08":[0],"IOM-01":[0]}', '{"ALC-08":[]}'))
         with self.assertRaisesRegex(ValueError, "malformed air2lean-premises marker"):
             markers.caller_obligations(report, self.fixture.root)
-        gen.write_text(gen.read_text().replace('{"ALC-09":[]}\ndef wrap', '{"ALC-09":[0]}\n\ndef wrap'))
+        gen.write_text(gen.read_text().replace('{"ALC-08":[]}\ndef wrap', '{"ALC-08":[0]}\n\ndef wrap'))
         with self.assertRaisesRegex(ValueError, "marker does not precede a def"):
             markers.caller_obligations(report, self.fixture.root)
 
@@ -1766,21 +1865,20 @@ class RepositoryTests(unittest.TestCase):
         # `Deadline.init` is translated with `std.time.Timer` over `clock_gettime` (OSK-01).
         self.assertIn("OSK-01", self.premises_of("Proofs/Threadsync/DeadlineInit.lean", "Threadsync.dinit_eq"))
         # The public translation is Linux FutexImpl (the macOS DarwinImpl is a case instance in
-        # MutexCases). The Darwin attribution comes only from the conservative runtime-source
-        # fallback.
+        # MutexCases). The Darwin attribution comes only from the conservative fallbacks (the source
+        # of a runtime module, and the OS modules that the futex library imports).
+        def direct(reason):
+            return "source runtime fallback" not in reason and "source import fallback" not in reason
+
         lock = self.entries[("Proofs/Threadsync/ThreadMutex.lean", "Threadsync.ThreadMutex.lock_wp")]
         self.assertIn("THR-05", lock["premises"])
         self.assertIn("OSL-01", lock["premises"])
         self.assertTrue(lock["via"]["OSL-01"])
-        self.assertTrue(all("source runtime fallback" in reason for reason in lock["via"]["OSL-01"]))
-        # Negative control: the Linux rule has no direct OSL-01 (only the conservative fallback).
-        direct_premises = {pid for pid, reasons in lock["via"].items()
-                           if any("source runtime fallback" not in reason for reason in reasons)}
-        self.assertNotIn("OSL-01", direct_premises)
+        self.assertFalse(any(map(direct, lock["via"]["OSL-01"])))
         # The macOS case's client rests on OSL-01 directly (its DarwinImpl code).
         darwin = self.entries[("Proofs/Threadsync/MutexCases.lean",
                                "Threadsync.CaseContracts.V0_15_2.H_64617277696e.MutexCounter.mutexCounter_spec")]
-        self.assertTrue(any("source runtime fallback" not in reason for reason in darwin["via"]["OSL-01"]))
+        self.assertTrue(any(map(direct, darwin["via"]["OSL-01"])))
         self.assertIn("PRF-02", self.premises_of("Proofs/Sync/RwLockFixture.lean", "Sync.RwLockRead.rwLockRead_spec"))
         self.assertIn("EXT-01", self.premises_of("tests/roadmap/models/Model.lean", "RegistryExample.evidence"))
         self.assertIn("TMR-02", {p for (f, _), e in self.entries.items()
@@ -1837,10 +1935,9 @@ class RepositoryTests(unittest.TestCase):
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.
         self.assertIn("ORD-01", self.premises_of("Proofs/Atomics/StackInv.lean", "Atomics.Stack.growsAt_loadM"))
         self.assertIn("SEM-01", self.premises_of("Proofs/Floatconv/Conv.lean", "Zig.Float.toInt_of_isNaN"))
-        # The record update does not allocate: no allocator premise. (While `AllocPolicy` had the
-        # field `byteRemap`, the runtime fallback gave it ALC-03 and, by implication, ALC-01.)
+        # The record update does not allocate: no allocation premise.
         step = self.entries[("Proofs/Threads/CounterCode.lean", "Threads.Counter.PreA.ticked")]
-        self.assertFalse({"ALC-01", "ALC-02", "ALC-03"} & set(step["premises"]))
+        self.assertNotIn("ALC-02", step["premises"])
 
     def test_assurance_fixtures_are_excluded(self):
         self.assertFalse(any(f.startswith("tests/roadmap/assurance/") for f, _ in self.entries))

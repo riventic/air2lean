@@ -57,10 +57,10 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 python3 -B scripts/lean-deps.py --build tests/roadmap/extern-abi
 python3 -B scripts/fixture-exports.py check extern-abi
 # The retained translations are the fresh ones, byte for byte.
-"$translator" "$here/air/0.17.1" -o "$work/Gen.lean" --allocator-model translated \
+"$translator" "$here/air/0.17.1" -o "$work/Gen.lean" \
   --assume-weak-exports --namespace ExternAbi --prefix abi.
 cmp "$work/Gen.lean" "$here/ExternAbi/Gen.lean"
-"$translator" "$here/air-order/0.17.1" -o "$work/Order.lean" --allocator-model translated \
+"$translator" "$here/air-order/0.17.1" -o "$work/Order.lean" \
   --assume-weak-exports --namespace ExternAbi.Order --prefix order.
 cmp "$work/Order.lean" "$here/ExternAbi/Order.lean"
 python3 -B scripts/fixtures.py build ExternAbi
