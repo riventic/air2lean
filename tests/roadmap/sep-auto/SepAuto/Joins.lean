@@ -160,6 +160,46 @@ theorem items_3 (p : Ptr) (n i : BitVec 64) (a : BitVec 8) (bs : List (BitVec 8)
   repeat unfold items
   fsym
 
+/-! ## Paths that hold the state in another form -/
+
+/-- `n` conditionals in sequence, each of which may grow one region by a call `t`: the path of the call has the
+region in two pieces, and `W`, which says the size, at another size. -/
+def grows (t : MemM Unit) (b : Nat → Bool) : Nat → MemM Unit
+  | 0 => pure ()
+  | n + 1 => do
+    if b n then t
+    grows t b n
+
+/-- The path of the call takes the form of the state where the paths begin (`refold?`). The joined state has
+`W a.size`, not a size of its own (`joinDerived`): the next call needs that. -/
+theorem grows_8 (W : Nat → FAssn) (p : Ptr) (A S : Nat) (K : BlockKind) (t : MemM Unit) (b : Nat → Bool)
+    (a : Array Byte)
+    (ht : ∀ a, FTotalTriple (W a.size ⋆ up (regionIn p A S K 1 a)) t (fun _ => FAssn.ex fun x : Array Byte =>
+      ⟪x.size = 8⟫ ⋆ (W (a.size + 8) ⋆ (up (regionIn p A S K 1 a) ⋆ up (regionIn (p.add a.size) A S K 1 x))))) :
+    FTotalTriple (W a.size ⋆ up (regionIn p A S K 1 a)) (grows t b 8)
+      (fun _ => FAssn.ex fun n : Nat => FAssn.ex fun a : Array Byte =>
+        ⟪a.size = n⟫ ⋆ (W n ⋆ up (regionIn p A S K 1 a))) := by
+  repeat unfold grows
+  fsym [ht]
+
+/-- A block in a block, `n` times: one path leaves both at once, the other works in the outer one first. The
+two end the inner block apart and the outer one alike. -/
+def leaves (p : Ptr) (b : Nat → Bool) : Nat → MemM Unit
+  | 0 => pure ()
+  | n + 1 => do
+    match ← ((do
+      match ← ((if b n then pure none else (do Zig.store (α := BitVec 64) 8 p 1; pure (some true))) :
+          MemM (Option Bool)) with
+      | some _ => (do Zig.store (α := BitVec 64) 8 p 2; pure (some ()))
+      | none => pure (some ())) : MemM (Option Unit)) with
+    | some _ => leaves p b n
+    | none => throw .illegal
+
+theorem leaves_8 (p : Ptr) (b : Nat → Bool) (v : BitVec 64) :
+    FTotalTriple (up (pts p 8 v)) (leaves p b 8) (fun _ => FAssn.ex fun w : BitVec 64 => up (pts p 8 w)) := by
+  repeat unfold leaves
+  fsym
+
 /-! ## What only one path knows -/
 
 /-- The value says which branch ran. -/
@@ -213,8 +253,8 @@ theorem elsewhere (p q : Ptr) (b c : Bool) (x y : MemM Unit) (C : FAssn)
       (fun _ => if b then up (pts p 8 (1 : BitVec 64)) else up (pts q 8 (1 : BitVec 64))) := by
   fsym [hx, hy]
 
-/-- One path has a region in one piece, the other in two (a call grew it): an atom has no partner, and the
-rest is walked for each. `W` is the atom that says the size. -/
+/-- Two regions, each of which a call may grow (`grows_8`); the calls are the last commands, so the paths of the
+second are not joined. -/
 theorem pieces (W : Nat → Nat → FAssn) (p q : Ptr) (A S A' S' : Nat) (K : BlockKind) (t u : MemM Unit) (b c : Bool)
     (a d : Array Byte)
     (ht : ∀ a, FTotalTriple (W 0 a.size ⋆ up (regionIn p A S K 1 a)) t (fun _ => FAssn.ex fun x : Array Byte =>
@@ -230,6 +270,21 @@ theorem pieces (W : Nat → Nat → FAssn) (p q : Ptr) (A S A' S' : Nat) (K : Bl
   fsym [ht, hu]
 
 /-! ## Wrong programs -/
+
+set_option linter.unusedVariables false in
+/-- Rejected: the call grows the region by 8 bytes, and `W` says 16. -/
+example (W : Nat → FAssn) (p : Ptr) (A S : Nat) (K : BlockKind) (t : MemM Unit) (b : Nat → Bool) (a : Array Byte)
+    (ht : ∀ a, FTotalTriple (W a.size ⋆ up (regionIn p A S K 1 a)) t (fun _ => FAssn.ex fun x : Array Byte =>
+      ⟪x.size = 8⟫ ⋆ (W (a.size + 16) ⋆ (up (regionIn p A S K 1 a) ⋆ up (regionIn (p.add a.size) A S K 1 x))))) :
+    True := by
+  fail_if_success
+    have : FTotalTriple (W a.size ⋆ up (regionIn p A S K 1 a)) (grows t b 2)
+        (fun _ => FAssn.ex fun n : Nat => FAssn.ex fun a : Array Byte =>
+          ⟪a.size = n⟫ ⋆ (W n ⋆ up (regionIn p A S K 1 a))) := by
+      repeat unfold grows
+      fsym [ht]
+      done
+  trivial
 
 set_option linter.unusedVariables false in
 /-- Rejected: one branch of the first conditional leaves another value. -/
