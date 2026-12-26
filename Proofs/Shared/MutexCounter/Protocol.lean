@@ -575,11 +575,6 @@ theorem inv_start {Pl : FAssn} {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte
 
 /-! ## The spawn, the ends -/
 
-/-- The plain mode alone holds no turn. -/
-theorem plain_turns {r : Res} (h : plain r) : r.turns = 0 := by
-  obtain ⟨_, _, -, rfl, ⟨-, -, h1⟩, ⟨-, -, h2⟩⟩ := h
-  simp [Res.turns, h1, h2, Ghost.ofAC]
-
 /-- **`main`'s spawn is charged** (`Charged.spawn`): it pays for the stop, and it keeps the kid's
 turns until the spawn. -/
 theorem charged_spawn {G : ThreadId → Gh} {m : Mem} {r : Res} {tgt : Tgt} (hr : plain r)

@@ -13,6 +13,9 @@ except that the start also registers the new instances in the thread's record:
 * `FLock.Fits.wp_tlsEnter`: after the start the thread's part has its instances (`tlsOwn`). The
   client gives the protocol's invariant after the registration, since its `U` may read the record.
 * `FLock.Fits.wp_tlsExit`: the end takes the instances that the record lists from the part.
+* `FLock.Fits.wp_withTls_turns`: a thread's body between the two, with the turns that the thread holds
+  in a protocol with a turn cost. Neither the start nor the end has a stop, so they pay nothing
+  (`WP.liftMem_uncharged`). `wp_withTls` is the case without a cost.
 -/
 
 namespace Zig
