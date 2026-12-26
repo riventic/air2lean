@@ -194,7 +194,7 @@ theorem At.main_wp (hS : K.At) {σ₀ : Placement} {gs : List (Array Byte × Nat
   fsym [FTriple.allocStack', inv_start (semOf := K.semOf) h hG, inv_spawn (semOf := K.semOf),
     hS.work_wp, inv_end (semOf := K.semOf), wp_join (semOf := K.semOf),
     WP.liftMem_pure (projB _ _) rfl, blk_start h,
-    StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks, joinedAll_of_threads,
+    StructLo.BlkOk.freeable, StructLo.BlkOk.of_blocks, allConsumed_of_threads,
     K.hsw, K.M.c_init, hzB, K.M.fin_ret, tailOf, hb]
 
 end Walks

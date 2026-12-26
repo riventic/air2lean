@@ -2691,10 +2691,20 @@ def cellFields? (f : Func) (t : TyId) : Option (Array TyId) :=
   | some (.tuple fields) => some fields
   | _ => none
 
+/-- Is the address `off` bytes after a pointer of the type `t` aligned as the pointer type `rt` says,
+wherever the pointer points? Then an access through it is never misaligned, which an address without
+a block could not tell. -/
+def alignedAt (f : Func) (t rt : TyId) (off : Nat) : Bool :=
+  match ptrAlignOf f t, ptrAlignOf f rt with
+  | some a, some b => decide (b ≤ a) && off % b == 0
+  | _, _ => false
+
 /-- The type of the field `idx` of the struct or tuple that a pointer of the type `t` points to, if `rt` is
-the type of a pointer to it: a `struct_field_ptr` that a register local may have (`regAlloc`). -/
+the type of a pointer to it that the field's offset aligns (`alignedAt`): a `struct_field_ptr` that a
+register local may have (`regAlloc`). -/
 def cellField? (f : Func) (t : TyId) (idx : Nat) (rt : TyId) : Option TyId :=
-  if f.ptrTy t && f.ptrTy rt then
+  if f.ptrTy t && f.ptrTy rt &&
+      (((pointee? f t).bind (f.layouts[·]?)).bind (·.offsets[idx]?)).any (alignedAt f t rt) then
     (((pointee? f t).bind (cellFields? f)).bind (·[idx]?)).filter fun c => pointee? f rt == some c
   else none
 
@@ -3883,9 +3893,7 @@ def copyCast (a : InstId) : Op → Bool
 (so neither `volatile` nor a bit-pointer) to the same pointee, of at most the `alloc`'s alignment: a
 cast to a stricter one is illegal at a misaligned address (`alignTo`), which a value does not have. -/
 def copyPtr (f : Func) (pt t : TyId) : Bool :=
-  f.plainPtr t && (match ptrAlignOf f pt, ptrAlignOf f t with
-    | some a, some b => decide (b ≤ a)
-    | _, _ => false) && match tyOf f t, pointee? f pt with
+  f.plainPtr t && alignedAt f pt t 0 && match tyOf f t, pointee? f pt with
     | .ptr _ true c, some d => c == d
     | _, _ => false
 
@@ -4436,9 +4444,6 @@ def evalBound (T : SpawnTargets Tgt) (f : Func) (env : Env) (fn : ThreadFn) (wor
   | .futexWake, [i, p, n] => do
     Zig.futexWakeC (← io i) (← ptr p) (← Zig.callRC (do (← operand f env n).asInt 32))
     pure .void
-  | .osLock, [p] => do Zig.osUnfairLockC (← ptr p); pure .void
-  | .osUnlock, [p] => do Zig.osUnfairUnlockC (← ptr p); pure .void
-  | .osTryLock, [p] => do pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))
   | .groupConcurrent, [g, i, capture] => do
     let t ← Zig.callRC (spawnTarget T worker (← val capture))
     pure (.ofExcept (fun _ => .void) (← Zig.groupConcurrentWithPolicyC T.policy (← ptr g) (← io i) t))
@@ -6382,8 +6387,8 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  givesCopy notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  onlyUses notUse cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs
+  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
+  onlyUses cellStep fieldOf cellField? alignedAt cellFields? regUse clearOf clearOfs
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
@@ -6419,6 +6424,24 @@ attribute [air_sem] match_isPtr
 first: an equation at a low priority, where the name of the definition would unfold it before its arguments are
 simplified. -/
 attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def
+
+/-! `onlyUses` walks the body once for each pointer into the local. `simp` normalizes both sides of an `&&`, so by
+the definitions it would walk the body once for each instruction, at every depth. These laws have an `if` there,
+which `simp` decides first (`reduceIte`). -/
+
+theorem notUse_inst (u : InstId → Op → Bool) (f : Func) (n : Nat) (a id : InstId) (t ty : TyId) (op : Op) :
+    notUse u f n a t ⟨id, ty, op⟩ =
+      if u a op = true then false else if cellStep f a t ⟨id, ty, op⟩ = true then !onlyUses u f n id ty else true := by
+  simp only [notUse]
+  cases u a op <;> cases cellStep f a t ⟨id, ty, op⟩ <;> rfl
+
+theorem castUsed_inst (f : Func) (a id : InstId) (ty : TyId) (op : Op) :
+    castUsed f a ⟨id, ty, op⟩ =
+      if copyCast a op = true then !onlyUses readUse f (f.types.size + 1) id ty else false := by
+  simp only [castUsed]
+  cases copyCast a op <;> rfl
+
+attribute [air_sem] notUse_inst castUsed_inst
 
 end Cert
 

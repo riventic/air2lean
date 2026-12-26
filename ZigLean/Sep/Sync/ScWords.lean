@@ -30,7 +30,10 @@ and each word of 32 or 64 bits.
 - **The threads**: `Of.spawn` (the parent splits its part), `Of.move` (a change of the state alone),
   `Of.join_wp`, `ScWords.start` from the one thread's part that holds the words' bytes, and
   `Of.finish`, by which thread 0 takes the words back as plain memory after it joined every other
-  thread (`Mem.JoinedLe`: what a joined thread did happened before).
+  thread (`Mem.JoinedLe`: what a joined thread did happened before). A detached thread keeps its part
+  (`Mem.goneB`). `Inv.setRec` is a join call or a detach.
+- **For a protocol that adds to the invariant** (`ForkJoin`: the ledger of the join rights), each rule on
+  a part is stated for `Inv` too (`Inv.step_wp`, `Inv.eupd`, `Inv.spawn`, `Inv.join`).
 
 There is no rule for a weaker order, a futex op or a host call: a thread that takes another thread's
 message by one of them can leave the SC order, and `seq_cst` ops off the order may read an older value.
@@ -170,9 +173,9 @@ structure ScWords (ι X : Type) extends Words ι where
   R : (ThreadId → X) → ((i : ι) → BitVec (bits i)) → Array ThreadRec → Prop
   /-- The states of a thread that runs. -/
   live : X → Prop
-  /-- A thread that runs exists and was not joined. -/
+  /-- A thread that runs exists, and no joiner has its part (`Mem.goneB`). -/
   live_ok : ∀ {Y V T u}, R Y V T → live (Y u) →
-    u < T.size ∧ (u ≠ 0 → (T[u]?).map (·.joined) = some false)
+    u < T.size ∧ (u ≠ 0 → (T[u]?).map (fun r => r.joined && !r.released) = some false)
   /-- The rest beside the words, e.g. an extent that pins the words' block. -/
   Y : FAssn
 
@@ -203,7 +206,7 @@ variable {S} {G : ThreadId → Res × X} {m m' : Mem} {t : ThreadId} {r : Res} {
 
 /-- A thread that runs exists and was not joined. -/
 theorem Inv.live (hi : S.Inv G m) {u : ThreadId} (hl : S.live (G u).2) :
-    u < m.threads.size ∧ joinedB m u = false := by
+    u < m.threads.size ∧ m.goneB u = false := by
   obtain ⟨V, -, hR⟩ := hi.rel
   exact Words.live_of (S.live_ok hR hl)
 
@@ -233,6 +236,22 @@ theorem Inv.stop (hi : S.Inv G m) (t : ThreadId) : S.Inv G { m with current := t
   obtain ⟨V, hV, hR⟩ := hi.rel
   exact .of_rest hY (hr.stop t) rfl (fun i => (hi.on i).of_eq rfl rfl rfl) hV hR
 
+/-- **A change of `u`'s record that moves no part** (`hgone`) and leaves `u` without a joiner that is
+done (`hj`): a join call (`Thread.claim`: the record gets its joiner), or a detach. The parts and the words
+stay; the client's relation follows at the new states (`hR`). -/
+theorem Inv.setRec {x' : X} (hi : S.Inv (upd G t (r, x)) m) {u : ThreadId} {rec rec' : ThreadRec}
+    (hr : m.threads[u]? = some rec)
+    (hgone : (rec'.joined && !rec'.released) = (rec.joined && !rec.released))
+    (hj : rec'.joined = false ∨ rec'.released = true)
+    (hR : ∀ V, S.R (upd (fun v => (G v).2) t x) V m.threads →
+      S.R (upd (fun v => (G v).2) t x') V (m.threads.set! u rec')) :
+    S.Inv (upd G t (r, x')) { m with threads := m.threads.set! u rec' } := by
+  obtain ⟨rY, hY, hrs⟩ := hi.rest
+  obtain ⟨V, hV, hRV⟩ := hi.rel
+  refine .of_rest hY (hrs.setRec hj) ((Words.own_set hr hgone).trans own_state).symm
+    (fun i => (hi.on i).of_eq rfl rfl rfl) hV ?_
+  rw [upd_snd] at hRV ⊢; exact hR V hRV
+
 /-- Thread `t`, which runs, is at an op of word `i`. -/
 theorem Inv.scAt (hi : S.Inv G m) (hc : m.current = t) (ht : t < m.threads.size) (i : ι) :
     (S.W i).ScAt m t :=
@@ -240,7 +259,7 @@ theorem Inv.scAt (hi : S.Inv G m) (hc : m.current = t) (ht : t < m.threads.size)
 
 /-- **A `seq_cst` op at word `i`** by `t`, which goes to the state `x'`. -/
 theorem Inv.wordStep [DecidableEq ι] {x' : X} {i : ι} {v new : BitVec (S.bits i)}
-    (hi : S.Inv (upd G t (r, x)) m) (ht : joinedB m m.current = false) (hv : (S.W i).Holds m v)
+    (hi : S.Inv (upd G t (r, x)) m) (ht : m.goneB m.current = false) (hv : (S.W i).Holds m v)
     (hs : (S.W i).ScStep m m' new)
     (hR : ∀ V, V i = v → S.R (upd (fun u => (G u).2) t x) V m.threads →
       S.R (upd (fun u => (G u).2) t x') (setV V i new) m.threads) :
@@ -536,7 +555,7 @@ end Ops
 
 /-- **A step of `t` on its part**, which keeps the words' writes: `R` stays. -/
 theorem Inv.partStep {r' rY : Res} (hi : S.Inv (upd G t (r, x)) m)
-    (ht : t < m.threads.size ∧ joinedB m t = false) (hY : S.Y rY) (hth : m'.threads = m.threads)
+    (ht : t < m.threads.size ∧ m.goneB t = false) (hY : S.Y rY) (hth : m'.threads = m.threads)
     (hr : S.Rest ALoc.ScOnly (fun i => Conc.Word.IntVal (S.bits i)) rY []
       (upd (own (upd G t (r, x)) m) t r') m')
     (hh : ∀ i, (S.W i).hist m' = (S.W i).hist m) (hon : ι → m'.AllOnSc) :
@@ -550,6 +569,25 @@ section Threads
 
 variable {Tgt σ α : Type} {P : Proto Tgt (Res × X)} {s : σ} {n : Nat}
 
+/-- **A step of a thread's own code**, from the invariant, for any protocol without a turn cost: a
+thread triple on its part, whose run keeps every thread on the SC order (`hsc`). The threads and the
+clocks of the spawns stay, and no clock goes down. -/
+theorem Inv.step_wp (hcost : P.cost = none) {e : MemM α} {Pa : FAssn} {Qa : α → FAssn}
+    (hl : S.live x) (hi : S.Inv (upd G t (r, x)) m) (hc : m.current = t) (htt : FTTriple Pa e Qa)
+    (hpa : Pa r) (hsc : ι → ∀ a m', (e.run m).run = some (.ok (a, m')) → m.AllOnSc → m'.AllOnSc)
+    {Q : α → (ThreadId → Res × X) → Mem → Nat → Prop}
+    (h : ∀ a m' r', (e.run m).run = some (.ok (a, m')) → Qa a r' → m'.current = t →
+      m'.threads = m.threads → m'.born = m.born →
+      (∀ v : Nat, VClock.le (m.clocks[v]!) (m'.clocks[v]!) = true) →
+      S.Inv (upd G t (r', x)) m' → Q a G m' n) :
+    P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n := by
+  have ht := hi.live (u := t) (by rw [upd_self]; exact hl)
+  obtain ⟨rY, hY, hr⟩ := hi.rest
+  exact hr.step_wp hc ht htt (by rw [own_live ht, upd_self]; exact hpa)
+    (fun a m' r' hrun hq hc' hth hb hcl hr' hh => h a m' r' hrun hq hc' hth hb hcl
+      (hi.partStep ht hY hth hr' hh fun i => hsc i a m' hrun (hi.on i)))
+    (.inl (.inr hcost))
+
 /-- **A step of a thread's own code** (module doc): a thread triple on its part, whose run keeps every
 thread on the SC order (`hsc`, by the run facts of `ZigLean/Sep/Thread/AllOnSc.lean`; nothing to show
 without a word). -/
@@ -559,60 +597,44 @@ theorem Of.step_wp (hP : S.Of P) {e : MemM α} {Pa : FAssn} {Qa : α → FAssn} 
     {Q : α → (ThreadId → Res × X) → Mem → Nat → Prop}
     (h : ∀ a m' r', (e.run m).run = some (.ok (a, m')) → Qa a r' → m'.current = t →
       m'.threads = m.threads → P.inv (upd G t (r', x)) m' → Q a G m' n) :
-    P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n := by
-  have hi' := (hP.inv _ _).mp hi
-  have ht := hi'.live (u := t) (by rw [upd_self]; exact hl)
-  obtain ⟨rY, hY, hr⟩ := hi'.rest
-  exact hr.step_wp hc ht htt (by rw [own_live ht, upd_self]; exact hpa)
-    (fun a m' r' hrun hq hc' hth _ hr' hh => h a m' r' hrun hq hc' hth
-      ((hP.inv _ _).mpr (hi'.partStep ht hY hth hr' hh fun i => hsc i a m' hrun (hi'.on i))))
-    (.inl (.inr hP.cost))
+    P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n :=
+  ((hP.inv _ _).mp hi).step_wp hP.cost hl hc htt hpa hsc fun a m' r' hr hq hc' hth _ _ hi' =>
+    h a m' r' hr hq hc' hth ((hP.inv _ _).mpr hi')
 
-/-- **A call of a concurrent function on `t`'s own part** (`WP.call_steps` with `Of.step_wp`), in a
-protocol without a word (`hι`: the call's steps need not keep the threads on the SC order; a clock read or
-a futex wait leaves it). The call may stop, and other threads run then: the caller's postcondition is for
-every ghost value and memory of the invariant in which `t` has the part of the call's post. -/
+/-- `call_wp` of the program's protocol, without a word (`hι`: the call's steps need not keep the threads on
+the SC order; a clock read or a futex wait leaves it). -/
 theorem Of.call_wp (hP : S.Of P) (hι : ι → False) {e : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
     (hx : CTriple Pa e Qa) (hl : S.live x) (hi : P.inv (upd G t (r, x)) m) (hc : m.current = t)
     (hpa : Pa r) {Q : α → (ThreadId → Res × X) → Mem → Nat → Prop}
     (h : ∀ a G₁ m' r' k, k ≤ n → Qa a r' → m'.current = t → P.inv (upd G₁ t (r', x)) m' → Q a G₁ m' k) :
-    P.WP t e Q G m n := by
-  refine WP.of_upd (g := (r, x)) hP.cost (WP.mono (fun a G₁ m₁ d₁ ⟨hd, r', hq, hc₁, hi₁⟩ g' =>
-      h a _ m₁ r' d₁ hd hq hc₁ (by rwa [upd_upd]))
-    (WP.depth (WP.call_steps (S := fun g' r => g' = (r, x)) (D := fun _ _ _ _ => True)
-      (Q := fun a G₁ m₁ _ => ∃ r', Qa a r' ∧ m₁.current = t ∧ P.inv (upd G₁ t (r', x)) m₁)
-      hx hP.cost ?_ ?_ ?_ hi hc (r := r) (by rw [upd_self]) hpa)))
-  · intro G m r hi hs
-    have hi' := ((hP.inv _ _).mp hi).stop t
-    have ht := hi'.live (u := t) (by rw [hs]; exact hl)
-    obtain ⟨rY, -, -, ho, -⟩ := hi'.parts
-    have hot : own G { m with current := t } t = r := by rw [own_live ht, hs]
-    obtain ⟨rR, -, -, hh⟩ := ho.part ht.1
-    have how := ho.owns t ht.1
-    rw [hot] at hh how
-    exact ⟨⟨_, hh⟩, ⟨ho.csize ▸ ht.1, ho.conc.1, ho.conc.2.1⟩, how, ho.conc.2.2⟩
-  · intro β y Pb Qb htt G m m' r v hi hs hp hr
-    have hi' : P.inv (upd G t (r, x)) { m with current := t } := by
-      rw [← hs, upd_same]; exact (hP.inv _ _).mpr (((hP.inv _ _).mp hi).stop t)
-    obtain ⟨hsz, r', hq, hc', hi''⟩ := (hP.step_wp (G := G) (n := 0) (Q := fun v _ m' _ =>
-      ∃ r', Qb v r' ∧ m'.current = t ∧ P.inv (upd G t (r', x)) m') hl hi' rfl htt hp
-      (fun i => (hι i).elim) fun a m' r' _ hq hc' _ hi'' => ⟨r', hq, hc', hi''⟩).liftMem_ok hr
-    exact ⟨_, r', hq, rfl, hsz, hc', hi'', trivial⟩
-  · rintro G m m' _ r' v d - - hi' hc' rfl hq
-    exact ⟨r', hq, hc', hi'⟩
+    P.WP t e Q G m n :=
+  Words.call_wp hP.cost
+    (fun G m hi hx =>
+      have hi := (hP.inv G m).mp hi
+      let ⟨_, _, hr⟩ := hi.rest
+      ⟨hi.live (by rw [hx]; exact hl), _, _, _, _, _, hr⟩)
+    (fun G m hi => (hP.inv G _).mpr (((hP.inv G m).mp hi).stop t))
+    (fun htt _ _ _ hi hc hp => hP.step_wp hl hi hc htt hp (fun i => (hι i).elim)
+      fun _ _ r' _ hq hc' _ hi' => ⟨r', hq, hc', hi'⟩) hx hi hc hpa h
 
 /-! ## The threads -/
+
+/-- **A view shift on `t`'s part** (`EUpd`), without a step, from the invariant. -/
+theorem Inv.eupd {Pa Qa : FAssn} (hl : S.live x) (hi : S.Inv (upd G t (r, x)) m)
+    (hc : m.current = t) (hpa : Pa r) (hu : EUpd Pa Qa) :
+    ∃ r', Qa r' ∧ S.Inv (upd G t (r', x)) m := by
+  have ht := hi.live (u := t) (by rw [upd_self]; exact hl)
+  obtain ⟨rY, hY, hr⟩ := hi.rest
+  obtain ⟨r', hq, hr'⟩ := hr.eupd hc ht (by rw [own_live ht, upd_self]; exact hpa) hu
+  exact ⟨r', hq, hi.partStep ht hY rfl hr' (fun _ => rfl) hi.on⟩
 
 /-- **A view shift on `t`'s part** (`EUpd`), without a step: e.g. the read shares that a join gave
 back put together. -/
 theorem Of.eupd (hP : S.Of P) {Pa Qa : FAssn} (hl : S.live x) (hi : P.inv (upd G t (r, x)) m)
     (hc : m.current = t) (hpa : Pa r) (hu : EUpd Pa Qa) :
-    ∃ r', Qa r' ∧ P.inv (upd G t (r', x)) m := by
-  have hi' := (hP.inv _ _).mp hi
-  have ht := hi'.live (u := t) (by rw [upd_self]; exact hl)
-  obtain ⟨rY, hY, hr⟩ := hi'.rest
-  obtain ⟨r', hq, hr'⟩ := hr.eupd hc ht (by rw [own_live ht, upd_self]; exact hpa) hu
-  exact ⟨r', hq, (hP.inv _ _).mpr (hi'.partStep ht hY rfl hr' (fun _ => rfl) hi'.on)⟩
+    ∃ r', Qa r' ∧ P.inv (upd G t (r', x)) m :=
+  let ⟨r', hq, hi'⟩ := ((hP.inv _ _).mp hi).eupd hl hc hpa hu
+  ⟨r', hq, (hP.inv _ _).mpr hi'⟩
 
 /-- **A change of `t`'s state alone** (e.g. its end): the part stays. -/
 theorem Of.move (hP : S.Of P) (x' : X) (hi : P.inv (upd G t (r, x)) m)
@@ -625,6 +647,28 @@ theorem Of.move (hP : S.Of P) (x' : X) (hi : P.inv (upd G t (r, x)) m)
   have := hR _ V (by simp only [upd_self]) hRV
   rwa [upd_snd, upd_upd, ← upd_snd G t (r, x')] at this
 
+/-- **A spawn by `t`**, which runs, from the invariant: `t` keeps `r₁` of its part `r₁ ⋆ r₂` and goes to
+the state `x₁`; the child starts with `r₂` at `x₀`. -/
+theorem Inv.spawn {c : ThreadId} {r₁ r₂ : Res} (x₀ x₁ : X) (hl : S.live x) (hi : S.Inv G m)
+    (hg : G t = (rsum r₁ r₂, x)) (hd : FHeap.Disjoint r₁.heap r₂.heap)
+    (hf : (Thread.fork.run { m with current := t }).run = some (.ok (c, m')))
+    (hR : ∀ V, S.R (fun v => (G v).2) V m.threads →
+      S.R (upd (upd (fun v => (G v).2) m.threads.size x₀) t x₁) V
+        (m.threads.push { spawner := t, joined := false })) :
+    S.Inv (upd (upd G c (r₂, x₀)) t (r₁, x₁)) m' := by
+  replace hi := hi.stop t
+  have ht := hi.live (u := t) (by rw [hg]; exact hl)
+  obtain ⟨rY, hY, hr⟩ := hi.rest
+  obtain ⟨V, hV, hRV⟩ := hi.rel
+  obtain ⟨hr', hw⟩ := hr.fork ht (by rw [own_live ht, hg]) hd hf
+  obtain ⟨hc, hm⟩ := fork_eq hf
+  have hth : m'.threads = m.threads.push { spawner := t, joined := false } := by rw [hm]
+  refine .of_rest hY hr' (Words.own_fork (fun _ _ => rfl) ht hf).symm
+    (fun i => fork_allOnSc hf ((hi.on i).of_eq rfl rfl rfl))
+    (fun i => (hi.ok i).holds_hist (hr'.ok i) (hw i) (hV i)) ?_
+  rw [upd_snd, upd_snd, hth, hc]
+  exact hR V hRV
+
 /-- **A spawn by `t`**, which runs: it splits its part (`hu`: `A` stays, `B` is the child's; a view
 shift, so a plain part can be copied, `EUpd.plain_split`) and goes to the state `x₁`; the child
 starts at `x₀`. -/
@@ -635,83 +679,87 @@ theorem Of.spawn (hP : S.Of P) {c : ThreadId} {Pa A B : FAssn} (x₀ x₁ : X) (
       (m.threads.push { spawner := t, joined := false })) :
     c = m.threads.size ∧ m'.current = t ∧ ∃ r₁ r₂, A r₁ ∧ B r₂ ∧
       P.inv (upd (upd G c (r₂, x₀)) t (r₁, x₁)) m' := by
-  have hi := ((hP.inv _ _).mp hi).stop t
-  have ht := hi.live (u := t) (by rw [hg]; exact hl)
-  obtain ⟨rY, hY, hr⟩ := hi.rest
-  obtain ⟨V, hV, hRV⟩ := hi.rel
-  obtain ⟨_, ⟨r₁, r₂, hd, rfl, h1, h2⟩, hr₁⟩ :=
-    hr.eupd rfl ht (show Pa _ by rw [own_live ht, hg]; exact hp) hu
-  obtain ⟨hr', hw⟩ := hr₁.fork ht (upd_self _ _ _) hd hf
+  have hi : S.Inv (upd G t (r, x)) { m with current := t } := by
+    rw [← hg, upd_same]; exact ((hP.inv _ _).mp hi).stop t
+  obtain ⟨_, ⟨r₁, r₂, hd, rfl, h1, h2⟩, hi⟩ := hi.eupd hl rfl hp hu
   obtain ⟨hc, hm⟩ := fork_eq hf
-  have hth : m'.threads = m.threads.push { spawner := t, joined := false } := by rw [hm]
-  refine ⟨hc, by rw [hm], r₁, r₂, h1, h2, (hP.inv _ _).mpr (.of_rest hY hr'
-    (Words.own_fork (fun u h => upd_ne _ _ h) ht hf).symm
-    (fun i => fork_allOnSc hf ((hi.on i).of_eq rfl rfl rfl))
-    (fun i => (hi.ok i).holds_hist (hr'.ok i) (hw i) (hV i)) ?_)⟩
-  rw [upd_snd, upd_snd, hth, hc]
-  exact hR _ V (by simp only [hg]) hRV
+  have hct : t ≠ c := by
+    rw [hc]; exact Nat.ne_of_lt (hi.live (u := t) (by rw [upd_self]; exact hl)).1
+  refine ⟨hc, by rw [hm], r₁, r₂, h1, h2, (hP.inv _ _).mpr ?_⟩
+  have := hi.spawn x₀ x₁ hl (upd_self _ _ _) hd hf fun V h => hR _ V (by simp only [upd_self]) h
+  rwa [upd_comm _ _ _ hct.symm, upd_upd, upd_comm _ _ _ hct] at this
 
-/-- **A join of `u` by `t`**, which runs, at its resume: `R` gives that `u` is a child of `t` that nobody
-joined (`hrec`) and holds again after the join, at `t`'s state `x'` (`hR`). `t` gets `u`'s part, whose
-ghost value is final, with the read shares that the two parts gather (`FOwned.gather_of_held`). -/
-theorem Of.join (hP : S.Of P) {G₁ : ThreadId → Res × X} {m₁ : Mem} {u : ThreadId}
-    (x' : X) (hl : S.live x) (hut : u ≠ t) (hu0 : u ≠ 0) (hi₁ : P.inv G₁ m₁) (hg : G₁ t = (r, x))
-    (hrec : ∀ Y V T, S.R Y V T → Y t = x → T[u]? = some { spawner := t, joined := false })
-    (hR : ∀ Y V T g, P.fin g → Y u = g.2 → Y t = x → S.R Y V T →
-      S.R (upd Y t x') V (T.set! u { spawner := t, joined := true }))
-    (hfin : P.fin (G₁ u))
-    (hjn : ((Thread.join u).run { m₁ with current := t }).run = some (.ok ((), m'))) :
-    FHeap.Disjoint r.heap (G₁ u).1.heap ∧ m'.current = t ∧
-      m'.threads = m₁.threads.set! u { spawner := t, joined := true } ∧
-      m'.atomics = m₁.atomics ∧ m'.waiters = m₁.waiters ∧
-      P.inv (upd G₁ t (rsum r (G₁ u).1, x')) m' := by
-  have hi := ((hP.inv _ _).mp hi₁).stop t
+/-- **The end of a join of `u` by `t`**, which consumed the handle and waited, from the invariant: `t`
+gets `u`'s part, with the read shares that the two parts gather (`FOwned.gather_of_held`), and goes to
+the state `x'`. -/
+theorem Inv.join {u : ThreadId} {rec : ThreadRec} (x' : X) (hi : S.Inv G m)
+    (hl : S.live (G t).2) (hut : u ≠ t) (hu0 : u ≠ 0) (hr : m.threads[u]? = some rec)
+    (hj0 : rec.joined = false) (hrl : rec.released = false) (hwt : rec.joiner = some t)
+    (hjn : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
+    (hR : ∀ V, S.R (fun v => (G v).2) V m.threads →
+      S.R (upd (fun v => (G v).2) t x') V (m.threads.set! u { rec with joined := true })) :
+    FHeap.Disjoint (G t).1.heap (G u).1.heap ∧ m'.current = t ∧
+      S.Inv (upd G t (rsum (G t).1 (G u).1, x')) m' := by
+  replace hi := hi.stop t
   obtain ⟨V, hV, hRV⟩ := hi.rel
-  have hxt : (fun v => (G₁ v).2) t = x := by simp only [hg]
-  have hr : ({ m₁ with current := t } : Mem).threads[u]? =
-    some { spawner := t, joined := false } := hrec _ _ _ hRV hxt
-  have ht := hi.live (u := t) (by rw [hg]; exact hl)
-  have hlu : u < m₁.threads.size ∧ joinedB m₁ u = false :=
-    ⟨(Array.getElem?_eq_some_iff.mp hr).1, by
-      have hr' : m₁.threads[u]? = _ := hr
-      simp [joinedB, hr']⟩
+  have ht := hi.live (u := t) hl
+  have hlu : u < m.threads.size ∧ m.goneB u = false :=
+    ⟨(Array.getElem?_eq_some_iff.mp hr).1, by simp [Mem.goneB, hr, hj0]⟩
   obtain ⟨rY, hY, hrs⟩ := hi.rest
-  have hot : own G₁ { m₁ with current := t } t = r := by rw [own_live ht, hg]
-  have hou : own G₁ { m₁ with current := t } u = (G₁ u).1 := own_live hlu
-  obtain ⟨hr', hw⟩ := hrs.join ht hut hr rfl hjn
-  obtain ⟨cs, ts, so, hm, -⟩ := join_mem hjn
-  obtain ⟨hcur, hth⟩ := join_threads (m := { m₁ with current := t }) hr hjn
+  have hot : own G { m with current := t } t = (G t).1 := own_live ht
+  have hou : own G { m with current := t } u = (G u).1 := own_live hlu
+  obtain ⟨hr', hw⟩ := hrs.join ht hut hr hwt hjn
+  obtain ⟨hcur, hth⟩ := join_threads (m := { m with current := t }) hr hjn
   rw [← Array.set!_eq_setIfInBounds] at hth
-  refine ⟨?_, hcur, hth, by rw [hm], by rw [hm], (hP.inv _ _).mpr (.of_rest hY hr' ?_
+  refine ⟨?_, hcur, .of_rest hY hr' ?_
     (fun i => join_allOnSc hjn ((hi.on i).of_eq rfl rfl rfl))
-    (fun i => (hi.ok i).holds_hist (hr'.ok i) (hw i) (hV i)) ?_)⟩
+    (fun i => (hi.ok i).holds_hist (hr'.ok i) (hw i) (hV i)) ?_⟩
   · rw [← hot, ← hou]; exact hrs.disj ht.1 hlu.1 (Ne.symm hut)
-  · rw [← Words.own_join ht hut hu0 hjn, hot, hou]
-  · rw [upd_snd, hth]
-    exact hR _ V _ _ hfin rfl hxt hRV
+  · rw [← Words.own_join (m := { m with current := t }) ht hut hu0 hr hrl hjn, hot, hou]
+  · rw [upd_snd, hth]; exact hR V hRV
 
-/-- **The join's walk** (`Of.join`). `h` also has `R` as it was before the join. -/
+/-- **A join of `u` by `t`**, which runs: `R` gives that `u` is a child of `t` whose handle nobody
+consumed (`hrec`). While `t` waits it is at the state `xw`, where `R` holds of the consumed handle
+(`hw`), gives `u`'s record (`hrecw`) and excludes a circle of joins (`hcyc`). After the join `R` holds
+at `t`'s state `x'` (`hR`). `t` gets `u`'s part, whose ghost value is final, with the read shares that
+the two parts gather (`FOwned.gather_of_held`). `h` also has `R` as it was before the end of the
+join. -/
 theorem Of.join_wp (hP : S.Of P) {u : ThreadId}
-    (x' : X) (hl : S.live x) (hut : u ≠ t) (hu0 : u ≠ 0) (hrk : P.rank t < P.rank u)
-    (hj : P.joins (r, x)) (hi : P.inv (upd G t (r, x)) m)
+    (xw x' : X) (hl : S.live x) (hlw : S.live xw) (hut : u ≠ t) (hu0 : u ≠ 0)
+    (hrk : ∀ G m, P.rank G m t < P.rank G m u)
+    (hj : P.joins (r, xw)) (hi : P.inv (upd G t (r, x)) m) (hcur : m.current = t)
     (hrec : ∀ Y V T, S.R Y V T → Y t = x → T[u]? = some { spawner := t, joined := false })
-    (hR : ∀ Y V T g, P.fin g → Y u = g.2 → Y t = x → S.R Y V T →
-      S.R (upd Y t x') V (T.set! u { spawner := t, joined := true }))
+    (hw : ∀ Y V T, S.R Y V T → Y t = x →
+      S.R (upd Y t xw) V (T.set! u { spawner := t, joined := false, joiner := some t }))
+    (hrecw : ∀ Y V T, S.R Y V T → Y t = xw →
+      T[u]? = some { spawner := t, joined := false, joiner := some t })
+    (hcyc : ∀ Y V (m : Mem), S.R Y V m.threads → Y t = xw → Thread.joinCycle m t = false)
+    (hR : ∀ Y V T g, P.fin g → Y u = g.2 → Y t = xw → S.R Y V T →
+      S.R (upd Y t x') V (T.set! u { spawner := t, joined := true, joiner := some t }))
     {Q : Unit × σ → (ThreadId → Res × X) → Mem → Nat → Prop}
     (h : ∀ k G₁ m', n = k + 1 → P.fin (G₁ u) →
-      ((G₁ t).2 = x ∧ ∃ V T, S.R (fun v => (G₁ v).2) V T) → FHeap.Disjoint r.heap (G₁ u).1.heap →
+      ((G₁ t).2 = xw ∧ ∃ V T, S.R (fun v => (G₁ v).2) V T) → FHeap.Disjoint r.heap (G₁ u).1.heap →
       m'.current = t → P.inv (upd G₁ t (rsum r (G₁ u).1, x')) m' → Q ((), s) G₁ m' k) :
     P.WP t ((joinC u : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.joinC (fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩) hP.cost
-  obtain ⟨V, -, hRV⟩ := ((hP.inv _ _).mp hi₁).rel
-  have hxt : (fun v => (G₁ v).2) t = x := by simp only [hg]
+  have hi0 := (hP.inv _ _).mp hi
+  obtain ⟨V₀, -, hRV₀⟩ := hi0.rel
+  have hr₀ := hrec _ _ _ hRV₀ (by simp only [upd_self])
+  refine WP.joinC hr₀ (handleOpen_own hr₀ hcur.symm rfl) (by rw [hcur]; exact hut)
+    (fun k hk => ⟨(r, xw), (hP.inv _ _).mpr (hi0.setRec hr₀ (by simp) (.inl rfl)
+      fun V hRy => by
+        have := hw _ V _ hRy (upd_self _ _ _)
+        rw [upd_upd] at this; rw [hcur]; exact this), fun G₁ m₁ hg hi₁ => ?_⟩) hP.cost
+  have hi := ((hP.inv _ _).mp hi₁).stop t
+  obtain ⟨V, hV, hRV⟩ := hi.rel
+  have hxt : (fun v => (G₁ v).2) t = xw := by simp only [hg]
   have hr : ({ m₁ with current := t } : Mem).threads[u]? =
-    some { spawner := t, joined := false } := hrec _ _ _ hRV hxt
-  refine ⟨fun _ => ⟨hrk, (Array.getElem?_eq_some_iff.mp hr).1, hj,
-    by simp [Thread.joinValid, Mem.isGated, hr]⟩, fun hfin => ⟨fun _ =>
-    join_run (m := { m₁ with current := t }) hr rfl rfl, fun m' hjn => ?_⟩⟩
-  obtain ⟨hd, hcur, -, -, -, hi'⟩ := hP.join x' hl hut hu0 hi₁ hg hrec hR hfin hjn
-  exact h k G₁ m' hk hfin ⟨hxt, V, _, hRV⟩ hd hcur hi'
+    some { spawner := t, joined := false, joiner := some t } := hrecw _ _ _ hRV hxt
+  refine ⟨fun _ => ⟨hrk _ _, (Array.getElem?_eq_some_iff.mp hr).1, hj,
+    joinValid_of hr rfl rfl rfl (hcyc _ _ m₁ hRV hxt)⟩, fun hfin m' hjn => ?_⟩
+  obtain ⟨hd, hcur, hi'⟩ := hi.join (rec := { spawner := t, joined := false, joiner := some t }) x'
+    (by rw [hg]; exact hlw) hut hu0 hr rfl rfl rfl hjn fun V hRV => hR _ V _ _ hfin rfl hxt hRV
+  rw [hg] at hd hi'
+  exact h k G₁ m' hk hfin ⟨hxt, V, _, hRV⟩ hd hcur ((hP.inv _ _).mpr hi')
 
 /-! ## The invariant's facts -/
 
@@ -772,7 +820,8 @@ theorem Of.finish {Tgt : Type} {P : Proto Tgt (Res × X)} (hP : S.Of P)
     (hYo : ∀ r, S.Y r → ∀ l, r.owned l = none) (hl : S.live x)
     (hi : P.inv (upd G 0 (r, x)) m) (hc : m.current = 0)
     (hall : ∀ Y V, Y 0 = x → S.R Y V m.threads → ∀ u < m.threads.size, u ≠ 0 →
-      ∃ rec, m.threads[u]? = some rec ∧ rec.spawner = 0 ∧ rec.joined = true) :
+      ∃ rec, m.threads[u]? = some rec ∧ rec.joined = true ∧ rec.released = false ∧
+        rec.joiner = some 0) :
     m.ClocksLe ∧ ∃ V rE, (∀ i, (S.W i).Holds m (V i)) ∧
       S.R (upd (fun u => (G u).2) 0 x) V m.threads ∧
       ((fun r' => r' = r) ⋆ ((fun r' => r' = cellsAt S.In m) ⋆ S.Y)) rE ∧

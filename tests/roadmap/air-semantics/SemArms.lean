@@ -925,6 +925,11 @@ def copyChecks : List Check :=
   inRegs "path.stored" (pathFn #[⟨8, tPPU8, .alloc⟩, store 9 8 (.inst 5)]) false,
   inRegs "path.type" (pathFn #[⟨8, tPU32, .fieldPtr (.inst 4) 0⟩]) false,
   inRegs "path.field" (pathFn #[⟨8, tPU8, .fieldPtr (.inst 4) 2⟩]) false,
+  -- Nor does one whose type claims an alignment that its base, or its offset, does not give.
+  inRegs "path.align.two" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 2) } true,
+  inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 8) } false,
+  inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP
+    { size := some 8, align := some 4, offsets := #[5, 0] } } false,
   -- The parts of an undefined local that no store wrote stay undefined.
   blocks "path.nested" (pathFn #[load 8 tU8 5, ret 9 (.inst 8)]) [u8 7] (u8 7) 0,
   blocks "path.whole" (pathFn #[store 8 6 (.int tU32 9), store 9 7 (.bool true), load 10 tN 1,
@@ -3719,7 +3724,6 @@ def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array 
   #[capture, bcall 10 t name #[.inst 1, .inst 2, .inst 9] (some worker)]
 def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
-def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
 def ok3 : Array Inst := #[ret 91 (cU8 3)]
 /-- `if (r is an error) return true; <rest>; return false`. -/
 def isErrOr (k : InstId) (rest : Array Inst) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
@@ -3778,13 +3782,6 @@ def boundChecks : List Whole := [
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
   { name := "bound.futexWake.none", child := childStore ++ childRet, want := [.val (u32 7), .err .deadlock],
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
-  -- `os_unfair_lock`.
-  { name := "bound.osLock.held", main := #[lockI 10 tVoid "lock", lockI 11 tBool "tryLock", ret 12 (.inst 11)],
-    want := [.val (.bool false)] },
-  { name := "bound.osLock.free", want := [.val (.bool true)],
-    main := #[lockI 9 tVoid "lock", lockI 10 tVoid "unlock", lockI 11 tBool "tryLock", ret 12 (.inst 11)] },
-  { name := "bound.osLock.twice", main := #[lockI 10 tVoid "lock", lockI 11 tVoid "lock"] ++ ok3, want := [.err .illegal] },
-  { name := "bound.osUnlock.free", main := #[lockI 10 tVoid "unlock"] ++ ok3, want := [.err .illegal] },
   -- `Io.Group.async`: a thread, this thread, or deferred to the await, which waits for each.
   { name := "bound.groupAsync.await", child := childStore ++ childRet, want := [.val (u32 7)],
     main := groupTask tVoid "Io.Group.async__anon_5" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },

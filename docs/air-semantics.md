@@ -219,6 +219,8 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
 
 * a **register local**: every use of the `alloc` is the pointer of a `load`, `store` or `ret_load`,
   debug information, or a `struct_field_ptr` to a field of a struct that is not `packed`, or of a tuple,
+  whose type claims no stricter alignment than the field's offset gives (`Sem.alignedAt`: an access through
+  another could be illegal, which a cell would not show) and
   whose own uses are again only these (`regUse` lists the operations whose operands may be checked and
   `cellStep` the field pointers; any other operation counts as taking the address). An operand names the
   `alloc` if it is a reference to it or a constant with one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
@@ -253,6 +255,10 @@ Both classes and the blocks are walks of the whole body. A certificate states th
 (`Certificate.localFacts`), and the kernel evaluates them on the list of the body's instructions
 (`Air2Lean/SemLocals.lean`: `walk_flat`, a walk of a body is a fold over that list). `simp` would walk the
 body again at every `alloc` and at the entry.
+
+A `load`, a `store` and a field pointer select their arm by the value of their pointer. A certificate opens the
+selection by one law for each value that decides it (`Air2Lean/SemLocals.lean`, §Steps through a pointer).
+`simp` would otherwise normalize all arms before the value is known, and the rest of the body with them.
 
 **Why not a memory extension.** The first design kept every `alloc` a block and related the
 two memories by a block-id injection (`Mem.Ext`, as CompCert's `Mem.inject`). That relation is
@@ -621,8 +627,8 @@ is the scheduler's part, outside the function's meaning.
   `Air2Lean/StdModels.lean` binds to the thread model (`threadFn?`) is the third kind of callee, next to
   the panic handlers and the program's functions. The interpreter runs the operation of the row: the one
   the emitted code runs, so its meaning is ZigLean's and its premises are the row's (STD-02, STD-03,
-  STD-05, STD-06, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
-  and the wake of `std.Io`, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`. `Io.async` and
+  STD-05, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
+  and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
   `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
   opaque values (`Value.handle`) without bytes: a load or store of one is stuck.
 * **Spawned functions** (`SpawnTargets`). A spawn holds its child as data: a target `t : Tgt` of the

@@ -142,7 +142,7 @@ declaration that takes hypotheses from section variables is refused.
 | Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-08](#asm-08) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
-| Hand-written std models (transitional) | [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-06](#std-06) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
+| Hand-written std models (transitional) | [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
 | OS page mapping | [OSM-01](#osm-01) |
 | OS thread primitives | [OSF-01](#osf-01) [OSF-02](#osf-02) [OST-01](#ost-01) [OST-02](#ost-02) [OST-03](#ost-03) [OSY-01](#osy-01) [OSK-01](#osk-01) [OSK-02](#osk-02) [OSG-01](#osg-01) [OSL-01](#osl-01) [OSM-02](#osm-02) |
 | Compiler and tool trust | [TRU-01](#tru-01) [TRU-02](#tru-02) [TRU-03](#tru-03) [TRU-04](#tru-04) [TRU-05](#tru-05) [TRU-06](#tru-06) [TRU-07](#tru-07) |
@@ -301,10 +301,13 @@ their numbers are not used again.
 - Statement: `Thread.spawn` is a sync op that always succeeds in an `available` environment
   (`env.spawn = .available`, a hypothesis of each theorem that needs it; in a `fallible`
   environment it may return a declared error). It copies the argument tuple and gives the child
-  a copy of the parent clock. `join` waits for the child and merges its clock. Only the handle's
-  owner (the spawner, or the thread an explicit transfer named, THR-10) may join, once. An owned
-  handle neither joined nor detached at thread end is `.illegal`. The child protocol obligation
-  (`spawnInit`) is explicit.
+  a copy of the parent clock. A handle is consumed once, by a join or a detach of any thread that
+  the spawn happened before. The join call consumes it at once, then waits for the thread's end and
+  merges its clock. A second consumption, a self-join, a circle of joins and a consumption that the
+  spawn did not happen before are `.illegal`. When `main` ends, an unconsumed handle is `.illegal`
+  unless a detached thread still runs. So a leaked handle is not reported in exactly two cases:
+  `main` does not end in the run, or a detached thread still runs when `main` ends. The child
+  protocol obligation (`spawnInit`) is explicit.
 - Derived from: `ZigLean.Conc.Sched`; tokens `spawnC`, `joinC`, `spawnInit`.
 - Sources: [std-models.md](std-models.md#thread-model), [generated-code.md](generated-code.md#atomics-and-threads).
 
@@ -388,21 +391,16 @@ their numbers are not used again.
   `tests/roadmap/idle-loops/IdleLoop/Theorems.lean`.
 
 <a id="thr-10"></a>
-### THR-10 — Detached threads and explicit handle transfer
+### THR-10 — Detached threads and process exit
 
 - Kind: environment.
-- Statement: `Thread.detach` (STD-03) consumes the owner's handle without a
+- Statement: `Thread.detach` (STD-03) consumes the handle (THR-02) without a
   happens-before edge; the thread runs on, and `main`'s end ends the run as the process exit
   does, whatever detached threads still run: no detached thread takes a turn after `main`'s
   end, so its accesses after that point are not explored. A later join or detach of the handle is
-  `.illegal`. `Thread.transferHandle` is a model step, not a `std` call: a proof or
-  hand-written client inserts it where a handle passes to another thread, which then is the
-  one thread that may join or detach it and must do so before it ends. The translator never
-  emits it, so a translated thread that joins a handle it did not spawn is `.illegal`. A
-  transfer to a thread that has already ended is not detected (its handle is then never
-  consumed and no end check reports it). A
-  strict-safety proof may order joins by a protocol rank (`Proto.rank`) instead of thread ids.
-- Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `transferHandle`, `Thread.detach`.
+  `.illegal`. A strict-safety proof may order joins by a protocol rank (`Proto.rank`), which may
+  read the ghost state and the memory, instead of by thread ids.
+- Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `Thread.detach`.
 - Sources: [std-models.md](std-models.md#thread-model), `Proofs/Models/Detach/`.
 
 <a id="thr-11"></a>
@@ -412,7 +410,9 @@ their numbers are not used again.
 - Statement: `Io.async` allocates a runtime record and spawns the task as a model thread, or
   runs it in the caller, as the run's environment picks (`SyncOp.asyncChoice`, `Env.spawn`)
   under every translation policy. `await`/`cancel` join it and return the result
-  that it wrote. Only the spawner may consume a future, and an unconsumed future is `.illegal`.
+  that it wrote. One thread that the `Io.async` call happened before may consume a future
+  (THR-02). Two threads that consume it without a happens-before edge between them are `.illegal`.
+  A future that nobody consumed is `.illegal` when `main` ends, with the two exceptions of THR-02.
   A cancelation request is delivered only at `Io.checkCancel`. Programs with `Future.cancel`
   whose tasks reach another cancelation point are rejected. Group support does not imply
   future support.
@@ -1207,9 +1207,10 @@ their numbers are not used again.
   (`FTotalTriple.ticks_le`, `ZigLean/Sep/Core/Cost.lean`); `ReturnsWithin B` bounds the scheduler
   budget uniformly in the oracle. `EventuallyReturnsUnder Fair` covers only the oracles that
   satisfy its stated premise and is not an unconditional total result. `Proto.returnsWithin`
-  (a protocol that counts turns, `Proto.cost`) bounds every schedule's turns by `main`'s
-  starting credits, uniformly in the oracle and without a fairness premise; its result is
-  `main`'s value or a stack overflow (STK-01).
+  (a protocol that counts turns, `Proto.cost`, and in which no thread is due) bounds every schedule's
+  turns by the turn cost at the start, uniformly in the oracle and without a fairness premise.
+  `Proto.returnsFair` covers the weakly fair oracles only (SCH-01), with a bound that depends on the
+  oracle. The result of both is `main`'s value or a stack overflow (STK-01).
 - Derived from: `ZigLean.Sep.Core.Logic`, `ZigLean.Sep.Core.Loop`, `ZigLean.Sep.Core.Cost`, `ZigLean.Conc.Total`, `ZigLean.Conc.Returns`.
 - Sources: `ZigLean/Sep/Core/Logic.lean`, [progress-hints.md](progress-hints.md).
 
@@ -1239,7 +1240,8 @@ their numbers are not used again.
   ZigLean's, with `run` the least fixpoint over direct calls (`runConc` for concurrent functions). Out-of-fragment and ill-typed
   steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`,
   `store` or `ret_load`, debug information, or a `struct_field_ptr` to a field of a struct that is not
-  `packed`, or of a tuple, whose own uses are again only these; `Sem.regAlloc`, decided on the AIR alone)
+  `packed`, or of a tuple, whose type claims no stricter alignment than the field's offset gives and
+  whose own uses are again only these; `Sem.regAlloc`, decided on the AIR alone)
   is a cell of the frame, not a memory block (a register local, as Clight's temporaries); such a field
   pointer names a part of the cell. An `alloc` that is a
   read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
@@ -1518,16 +1520,6 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
 - Sources: [std-models.md](std-models.md#retiring-the-hand-models), `Air2Lean/StdModels.lean`,
   `ZigLean/Conc/Call.lean`.
 
-<a id="std-06"></a>
-### STD-06 — Hand model of `Thread.Mutex.DarwinImpl`
-
-- Kind: trusted.
-- Statement: on macOS (0.14.1, 0.15.2), `Thread.Mutex.DarwinImpl.lock`, `unlock` and
-  `tryLock` are the lock contract of OSL-01 instead of std's wrappers over `os_unfair_lock_*`.
-- Derived from: implied by OSL-01.
-- Sources: [std-models.md](std-models.md#retiring-the-hand-models), `Air2Lean/StdModels.lean`,
-  `ZigLean/Conc/Call.lean`.
-
 <a id="std-08"></a>
 ### STD-08 — Hand model of `Io.Group`
 
@@ -1671,7 +1663,7 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   return or a mismatch, `__ulock_wait*` returns `--ull_nwaiters` (xnu-12377.121.6
   `sys_ulock.c:826`), or `-EFAULT` for a word that is not resident. The model leaves both to
   the oracle: one more stop, then `-EFAULT` or any non-negative `c_int`. `ENOMEM` is
-  unreachable. `EDOM` at a `std.Thread.Mutex` word (the STD-06 hand rows) is a recorded model
+  unreachable. `EDOM` at a `std.Thread.Mutex` word (the OSL-01 rows) is a recorded model
   gap ([S6, finding 4](architecture-audit/soundness-2026-10-14.md#s6-hand-rows)). The sources
   are in the `ZigLean/Os/Futex.lean` module doc.
   Other commands, flags and `val2` are outside the model
@@ -1751,9 +1743,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   waiter on that tid address, and the end of the thread's join obligation. Then the thread
   ends. Std's translated Linux join gets its edge from that store. macOS
   `pthread_join(h, null)` waits for the end of `h` and gets the
-  edge from it; `pthread_detach` releases the obligation. A join or detach by a thread that does
-  not own the handle, of a consumed handle, or a second one, is `.illegal`. A detached Linux
-  thread's `freeAndExit` is outside the model.
+  edge from it; `pthread_detach` releases the obligation. A join or detach of a
+  consumed handle, or by a thread that the spawn did not happen before, is `.illegal` (THR-02).
+  A detached Linux thread's `freeAndExit` is outside the model.
 - Model gap: `Os.Linux.cloneExit` wakes at most one waiter at `ctid` (the oracle's choice; the
   regression `cleartid_wakes_one` of
   [S6](architecture-audit/soundness-2026-10-14.md#s6-os-futex-keys-validation-and-child_cleartid-soundness-fixed-for-the-os-rows)).
@@ -1835,6 +1827,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   model stores. Only the cell's own thread may access it: an access by another thread is `.illegal`
   in the model, because it would race with the libc calls of the owner (C11 6.2.4p4 leaves it
   implementation-defined). The cell ends natively with its thread, so no use after that is claimed.
+  A program may also store `undefined` there. A load is then `.unspecified` until the next call that
+  returns the address, which gives the cell an arbitrary value like the calls above: the
+  compiler does not know what the call does to the cell, so it holds a definite value after it.
   The other modelled libc calls leave the cell as it was, because libc stores there only
   when a system call fails (or for a bad argument) and these calls make none that can:
   - macOS `__ulock_wait2`, `__ulock_wait`, `__ulock_wake` and `os_unfair_lock_*`: `ULF_NO_ERRNO`, which
@@ -1908,10 +1903,11 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   acquisition/unlock. No fairness, FIFO order, termination, time, allocation or stack bound is
   promised; starvation is permitted. Existing total and witness statements retain their
   scope or are reported as exact obstructions.
-- Implementation: the translator binds `os_unfair_lock_lock`, `_unlock` and `_trylock` (std's
-  `Thread.Mutex.DarwinImpl`, 0.14.1 and 0.15.2) to `osUnfairLockC`, `osUnfairUnlockC` and
-  `osUnfairTryLockC` (`ZigLean/Conc/Call.lean`) over the memory operations of
-  `ZigLean/Mem/Thread.lean` (§`os_unfair_lock`). The representation relation: a free word holds
+- Implementation: the translator binds libc's `os_unfair_lock_lock`, `_unlock` and `_trylock`
+  (macOS; every Zig version declares them alike in `std.c`, and `Thread.Mutex.DarwinImpl` of
+  0.14.1 and 0.15.2 is translated std code over them) to the OS rows
+  `Os.Darwin.os_unfair_lock_lock`, `_unlock` and `_trylock` (`ZigLean/Os/UnfairLock.lean`) over
+  the memory operations of `ZigLean/Mem/Thread.lean` (§`os_unfair_lock`). The representation relation: a free word holds
   the integer `0`; a word in use holds the four bytes of the model handle `.unfairLock`
   (`Zig.unfairHeld`), which no program value equals, so a program read, RMW or futex compare of
   it throws `.unspecified` (a conservative over-approximation: natively it reads the owner's
@@ -1928,9 +1924,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   (`Proofs/Threadsync/MutexCases.lean`). Regressions: `tests/roadmap/sep-full/UnfairWordCX.lean`
   (the held word has no value, a free word reads `0`, misuse is `.illegal`) and the `unfair`
   rows of `tests/roadmap/aarch64-abi/Futex.lean` (native results against the model's runs).
-- Derived from: tokens `osUnfair`, `unfairHeld`, `unfairTry`, `unfairRelease`, `unfairWait`,
+- Derived from: tokens `os_unfair_lock_`, `osUnfair`, `unfairHeld`, `unfairTry`, `unfairRelease`, `unfairWait`,
   `unfairRecursion`, `DarwinImpl`, `DarwinMutexCode`; implies THR-01, ORD-01, THR-05 (a lock's
-  sleep and wake are the scheduler's waiter queue, as a futex's), STD-06.
+  sleep and wake are the scheduler's waiter queue, as a futex's).
 - Sources: macOS SDK `os/lock.h` (opaque bytes, initialization, owner, address and starvation
   requirements), pinned libplatform
   [`src/os/lock.c`](https://github.com/apple-oss-distributions/libplatform/blob/b7ed7cf5cf7dd12b98672435db2225a860f199d8/src/os/lock.c#L646-L736)
