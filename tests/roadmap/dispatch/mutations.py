@@ -91,6 +91,10 @@ def mutants(generated):
     # Drop an extracted block-result capture while keeping the emitted source well typed.
     yield "dropped_capture", changed_once(capture,
         r"pure \(.ret i([0-9]+)\)", "pure (.ret (BitVec.ofNat 8 11))")
+    pointers = (generated / "pointerSwitch.lean").read_text()
+    # Compare the selector with the first item by its block and offset instead of its address.
+    yield "pointer_switch_by_block", changed_once(pointers,
+        r"\(← Zig\.callM \(Zig\.ptrEqAddr p0 (\(⟨none, 4100⟩ : Zig\.Ptr\))\)\)", r"(p0 == \1)")
 
 
 def main():

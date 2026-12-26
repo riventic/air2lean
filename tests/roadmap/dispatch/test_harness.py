@@ -78,9 +78,14 @@ class HarnessTests(unittest.TestCase):
             (directory/"nestedExit.lean").write_text("| br3 (v : BitVec 8)\n| dispatch4 (v : BitVec 8)\n"
                 "| dispatch7 (v : BitVec 8)\npure (.br3 (55 : BitVec 8))")
             (directory/"blockCapture.lean").write_text("pure (.ret i1)")
+            (directory/"pointerSwitch.lean").write_text(
+                "if (← Zig.callM (Zig.ptrEqAddr p0 (⟨none, 4100⟩ : Zig.Ptr))) then\n"
+                "if (← Zig.callM (Zig.ptrEqAddr p0 (⟨none, 4104⟩ : Zig.Ptr))) then")
             outputs = list(mutations.mutants(directory))
             self.assertEqual([name for name,_ in outputs],
-                ["dropped_selector","wrong_initial","wrong_target","wrong_exit","dropped_capture"])
+                ["dropped_selector","wrong_initial","wrong_target","wrong_exit","dropped_capture",
+                 "pointer_switch_by_block"])
+            self.assertIn("if (p0 == (⟨none, 4100⟩ : Zig.Ptr)) then", outputs[5][1])
             self.assertIn("pure (.dispatch2 (2 : BitVec 8))", outputs[2][1])
             self.assertIn("pure (.dispatch4 (1 : BitVec 8))", outputs[3][1])
             with self.assertRaises(AssertionError): mutations.changed_once("absent", "missing", "x")
@@ -91,7 +96,7 @@ class HarnessTests(unittest.TestCase):
             with patch.object(sys, "argv", argv), patch.object(mutations.subprocess, "run",
                     return_value=rejected) as run, patch("builtins.print"):
                 mutations.main()
-            self.assertEqual(run.call_count, 5)
+            self.assertEqual(run.call_count, 6)
             for call, (name, _) in zip(run.call_args_list, outputs):
                 self.assertEqual(call.args[0], ["lake", "env", "lean", "-R", str(output),
                     str(output/(name+".lean"))])

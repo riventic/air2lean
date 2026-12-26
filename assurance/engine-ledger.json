@@ -3389,7 +3389,7 @@
    "title": "The interpreter has no arm for libm, fast-math, assembly, `@returnAddress` and registry externs",
    "status": "open",
    "requester": "V01, claude/v01-sync (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Not started. The flagged float operations (MTH-09) need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).",
    "request": "Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3576,6 +3576,66 @@
     "tests/roadmap/cond-timeout/CondTimeout/Spec.lean"
    ],
    "deletion_plan": "State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements."
+  },
+  {
+   "id": "sem-constant-parts",
+   "title": "The interpreter has no slice constants and no constants with a pointer or slice part",
+   "status": "open",
+   "requester": "V01, claude/v01-arms (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`operand` and `constAgg` are stuck on `.sliceConst`, on pointer parts of aggregates, and on optional and error-union constants with such a payload. 303 functions are outside for slice constants (274 for nothing else), 524 for payloads. Reproducer: `constReason` in Air2Lean/Sem.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "sem-aggregate-bitcast",
+   "title": "The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16",
+   "status": "open",
+   "requester": "V01, claude/v01-arms (2026-12-26)",
+   "progress": "Not started.",
+   "request": "There the cast reinterprets memory. The cast reason keeps 568 functions outside (551 for nothing else); the count is not split by kind of cast. Reproducer: the `bitcast` arm of `shapeReasons` in Air2Lean/Sem.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "air-certificate-switches",
+   "title": "Certificates take only integer selectors and no labeled switch",
+   "status": "open",
+   "requester": "V01, claude/v01-arms (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`Sem` has the arms (#1604); the generator rejects them (\"a switch on a non-integer\"). Reproducer: Air2Lean/Certificate.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "aircert-copy-slice-length",
+   "title": "`Sem` has no address for the length of a read-only copy of a slice",
+   "status": "open",
+   "requester": "V01/V02, claude/v01-paths (2026-12-26)",
+   "progress": "Not started.",
+   "request": "A `struct_field_ptr` into a copy is a value (`Value.ref`); a `ptr_slice_len_ptr` is stuck there, so the copy stays a memory block and `forwardReadOnlyCopies` stays trusted for the function. Reproducer: Air2Lean/Sem.lean, `evalMem`, arm `.sliceFieldPtr` (no `.ref` case).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "aircert-payload-pointers",
+   "title": "No certificate rule for a pointer into an optional or union payload",
+   "status": "open",
+   "requester": "V01/V02, claude/v01-paths (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`Sem` runs `optional_payload_ptr` and the union field pointer; the certificate stops at them. Reproducers: `pointers.bumpOpt` and `pointers.setOptJob` (\"inst 2: an instruction outside the fragment\", Proofs/Pointers/AirCert.lean); `variants.scale` stops earlier, at its parameter's type (Proofs/Variants/AirCert.lean).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "aircert-atomic-value-kinds",
+   "title": "No certificate rule for atomics on enum, packed and optional types",
+   "status": "open",
+   "requester": "V01/V02, claude/v01-paths (2026-12-26)",
+   "progress": "Not started.",
+   "request": "Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` (\"an atomic op on a type outside the fragment\"); `threads.claimOnce` (\"inst 1: an operand outside the fragment\").",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
   }
  ],
  "mechanisms": [

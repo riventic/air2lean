@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 335 rows, 83 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 341 rows, 89 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -107,6 +107,12 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [struct-slot-as-fields](#row-struct-slot-as-fields) | A stack slot's struct bytes handed to a callee that takes the struct's fields | M01 (claude/m01-session, 2026-12-25) | `tests/roadmap/alloc-arena/Session/Two.lean` | Delete `field_in`, `req_in`, `text_in`, `two_in`, `two_out` and `serve_two` (Session/Two.lean) when `twoRequests_spec` is one `fsym` walk with `serve_spec`. |
 | [client-thread-shape](#row-client-thread-shape) | Clients of the sync contracts copy the shape of the threads (`main` and the tasks it spawns) | C14 lane c14-timed-client (/review of PR #1455, 2026-12-25) | `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean`, `Proofs/Shared/EventOnce/Code.lean`, `Proofs/Shared/EventRounds/Protocol.lean`, `Proofs/Shared/EventRounds/Steps.lean`, `Proofs/Shared/EventRounds/Code.lean`, `Proofs/Threadsync/WaitGroup/Protocol.lean`, `Proofs/Threadsync/WaitGroup/Start.lean`, `Proofs/Threadsync/WaitGroup/Task.lean`, `Proofs/Threadsync/WaitGroup/Main.lean`, `Proofs/Threadsync/WaitGroup/Code.lean`, `Proofs/Shared/MutexCounter/Protocol.lean`, `Proofs/Shared/Handoff/Protocol.lean`, `Proofs/Shared/Handoff/Ops.lean`, `Proofs/Sync/Gate/Protocol.lean`, `Proofs/Sync/Gate/Ops.lean`, `Proofs/Sync/Mailbox/Protocol.lean`, `Proofs/Sync/Mailbox/Start.lean`, `Proofs/Sync/SemCounter/Protocol.lean`, `Proofs/Sync/SemCounter/Start.lean`, `Proofs/Sync/SnapshotCache/Client.lean`, `Proofs/Sync/RwRead/Threads.lean`, `Proofs/Iogroup/Counter.lean` | State the library `Shape` with its lemmas next to `spawners_of_recs`. Move `EventOnce` (one task) and `EventRounds` (two) onto it first and delete their copies, then `WaitGroup` and `MutexCounter`, then the other sites. Close the row when no client defines a `Shape` of its threads or proves `spawners`. |
 | [timed-wait-deadline-copies](#row-timed-wait-deadline-copies) | The deadline part of `Io`'s waits with a timeout is proved again for each program | review of PR #1547 (2026-12-26) | `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean`, `tests/roadmap/io-threaded/IoThreaded/CondTimed.lean`, `tests/roadmap/event-reuse/EventReuse/Timed.lean`, `tests/roadmap/cond-timeout/CondTimeout/Spec.lean` | State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements. |
+| [sem-constant-parts](#row-sem-constant-parts) | The interpreter has no slice constants and no constants with a pointer or slice part | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
+| [sem-aggregate-bitcast](#row-sem-aggregate-bitcast) | The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16 | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
+| [air-certificate-switches](#row-air-certificate-switches) | Certificates take only integer selectors and no labeled switch | V01, claude/v01-arms (2026-12-26) | - | None: nothing works around it. |
+| [aircert-copy-slice-length](#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
+| [aircert-payload-pointers](#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
+| [aircert-atomic-value-kinds](#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -3753,7 +3759,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-sync (2026-12-26).
 
-Progress: Not started.
+Progress: Not started. The flagged float operations (MTH-09) need a decision: the interpreter runs the lowered program (`FastMath.lower`, recommended) or they stay outside (claude/v01-arms, 2026-12-26).
 
 Request: Each has a premise (MTH-02, MTH-09, ASM-01 to ASM-09, SEM-02, EXT-01, EXT-03, EXT-04) and needs an arm that names it (`outside?`, Air2Lean/Sem.lean).
 
@@ -3931,3 +3937,69 @@ Request: Code structures in `ZigLean/Sep/Std`, as `ThreadDeadline.lean` has for 
 Workaround sites: `tests/roadmap/io-threaded/IoThreaded/Event0_17.lean`, `tests/roadmap/io-threaded/IoThreaded/CondTimed.lean`, `tests/roadmap/event-reuse/EventReuse/Timed.lean`, `tests/roadmap/cond-timeout/CondTimeout/Spec.lean`
 
 Deletion plan: State the structures and prove their contracts in `ZigLean/Sep/Std`. Give each of the four files the instances and delete its `toDeadline_spec`, `past`, `past_spec` and `loop_eq`. `ioEventTimed`, `ioCond` and `ioCondTimed` and the clients' theorems keep their statements.
+
+<a id="row-sem-constant-parts"></a>
+### #sem-constant-parts The interpreter has no slice constants and no constants with a pointer or slice part
+
+Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+
+Progress: Not started.
+
+Request: `operand` and `constAgg` are stuck on `.sliceConst`, on pointer parts of aggregates, and on optional and error-union constants with such a payload. 303 functions are outside for slice constants (274 for nothing else), 524 for payloads. Reproducer: `constReason` in Air2Lean/Sem.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-sem-aggregate-bitcast"></a>
+### #sem-aggregate-bitcast The interpreter has no `@bitCast` of aggregates and vectors up to Zig 0.16
+
+Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+
+Progress: Not started.
+
+Request: There the cast reinterprets memory. The cast reason keeps 568 functions outside (551 for nothing else); the count is not split by kind of cast. Reproducer: the `bitcast` arm of `shapeReasons` in Air2Lean/Sem.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-air-certificate-switches"></a>
+### #air-certificate-switches Certificates take only integer selectors and no labeled switch
+
+Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
+
+Progress: Not started.
+
+Request: `Sem` has the arms (#1604); the generator rejects them ("a switch on a non-integer"). Reproducer: Air2Lean/Certificate.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-aircert-copy-slice-length"></a>
+### #aircert-copy-slice-length `Sem` has no address for the length of a read-only copy of a slice
+
+Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+
+Progress: Not started.
+
+Request: A `struct_field_ptr` into a copy is a value (`Value.ref`); a `ptr_slice_len_ptr` is stuck there, so the copy stays a memory block and `forwardReadOnlyCopies` stays trusted for the function. Reproducer: Air2Lean/Sem.lean, `evalMem`, arm `.sliceFieldPtr` (no `.ref` case).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-aircert-payload-pointers"></a>
+### #aircert-payload-pointers No certificate rule for a pointer into an optional or union payload
+
+Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+
+Progress: Not started.
+
+Request: `Sem` runs `optional_payload_ptr` and the union field pointer; the certificate stops at them. Reproducers: `pointers.bumpOpt` and `pointers.setOptJob` ("inst 2: an instruction outside the fragment", Proofs/Pointers/AirCert.lean); `variants.scale` stops earlier, at its parameter's type (Proofs/Variants/AirCert.lean).
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-aircert-atomic-value-kinds"></a>
+### #aircert-atomic-value-kinds No certificate rule for atomics on enum, packed and optional types
+
+Status: **open**. Requester: V01/V02, claude/v01-paths (2026-12-26).
+
+Progress: Not started.
+
+Request: Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` ("an atomic op on a type outside the fragment"); `threads.claimOnce` ("inst 1: an operand outside the fragment").
+
+Deletion plan: None: nothing works around it.

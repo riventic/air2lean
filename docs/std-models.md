@@ -450,8 +450,8 @@ unconsumed handle, reported at `main`'s end.
 for a flag that `main` sets as its last step, then read a local of `main`. So when `main` has ended and
 detached threads still run, each turn's oracle choice is "the process exits" or a turn of a thread that
 can go on (`Sched.tail`, `ZigLean/Conc/Sched.lean`). The result stays `main`'s value and the memory at
-`main`'s end. An error of such a turn is the run's error. The end of the fuel, and no thread that can go
-on, count as the exit. A run without a running detached thread gets no new choice.
+`main`'s end. An error of such a turn is the run's error, and a turn without a result leaves the run
+without one, as before `main`'s end. The end of the fuel, and no thread that can go on, count as the exit. A run without a running detached thread gets no new choice.
 
 In the logic `main` owes at its end (`Proto.MainEnd`, `ZigLean/Conc/Logic.lean`):
 

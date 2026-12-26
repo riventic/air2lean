@@ -103,8 +103,11 @@ theorem slotOf_withBody {i : Inst} (hr : regAlloc (f.withBody b) i.id i.ty = reg
     slotOf (f.withBody b) i = slotOf f i := by
   simp only [slotOf, hr, h, pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]
 
-theorem caseHit_withBody (env : Env) (s : Bool) {w : Nat} (x : BitVec w) (sc : SwitchCase) :
-    caseHit (f.withBody b) env s x sc = caseHit f env s x sc := rfl
+theorem selectorOf_withBody (env : Env) (v : Val) :
+    selectorOf (f.withBody b) env v = selectorOf f env v := rfl
+
+theorem caseHit_withBody (env : Env) (x : Value) (sc : SwitchCase) :
+    caseHit (f.withBody b) env x sc = caseHit f env x sc := rfl
 
 theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b) env i = evalMem f env i := by
   obtain ⟨id, ty, op⟩ := i
@@ -131,7 +134,10 @@ theorem argsOk_withBody (ts : List TyId) (args : List Value) :
     argsOk (f.withBody b) ts args = argsOk f ts args := by
   induction ts generalizing args with
   | nil => cases args <;> rfl
-  | cons t ts ih => cases args <;> simp only [argsOk, valOkIn_withBody, ih]
+  | cons t ts ih =>
+    cases args with
+    | nil => rfl
+    | cons v vs => simp only [argsOk, valOkIn_withBody, ih]; rfl
 
 theorem iteration_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) {α : Type} (body : StateT Frame M α) :
     iteration { c with func := c.func.withBody b } body = iteration c body := rfl
@@ -143,7 +149,7 @@ theorem callValue_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (
 
 end WithBody
 
-/-! ## Direct calls read the environment only through their operands -/
+/-! ## Switches and direct calls read the environment only through their operands -/
 
 section Calls
 
@@ -151,12 +157,52 @@ section Calls
 def SameVal (f : Func) (E₁ E₂ : Env) (u v : Val) : Prop :=
   operand f E₁ u = operand f E₂ v ∧ operandTy E₁ u = operandTy E₂ v
 
-theorem mapM_same {f : Func} {E₁ E₂ : Env} (g : Val → Val) : ∀ l : List Val,
-    (∀ v ∈ l, SameVal f E₁ E₂ (g v) v) → (l.map g).mapM (operand f E₁) = l.mapM (operand f E₂)
-  | [], _ => by simp only [List.map_nil, List.mapM_nil]
-  | v :: l, h => by
-    simp only [List.map_cons, List.mapM_cons, (h v List.mem_cons_self).1,
-      mapM_same g l fun w hw => h w (List.mem_cons_of_mem _ hw)]
+theorem mapM_map_congr {α β γ : Type} {m : Type → Type} [Monad m] [LawfulMonad m] (g : α → β)
+    (F : β → m γ) (G : α → m γ) : ∀ l : List α, (∀ a ∈ l, F (g a) = G a) → (l.map g).mapM F = l.mapM G
+  | [], _ => rfl
+  | a :: l, h => by
+    simp only [List.map_cons, List.mapM_cons, h a (by simp),
+      mapM_map_congr g F G l fun b hb => h b (by simp [hb])]
+
+theorem selectorOf_congr {f : Func} {E₁ E₂ : Env} {u v : Val} (h : SameVal f E₁ E₂ u v) :
+    selectorOf f E₁ u = selectorOf f E₂ v := by
+  simp only [selectorOf, h.1]
+
+theorem itemEq_congr {f : Func} {E₁ E₂ : Env} {u v : Val} (h : SameVal f E₁ E₂ u v) (x : Value) :
+    itemEq f E₁ x u = itemEq f E₂ x v := by
+  simp only [itemEq, h.1, h.2]
+
+theorem isEmpty_map_array {α β : Type} (g : α → β) (xs : Array α) : (xs.map g).isEmpty = xs.isEmpty := by
+  simp only [Array.isEmpty, Array.size_map]
+
+/-- A case reads the environment only through its items and the ends of its ranges. -/
+theorem caseHit_congr {f : Func} {E₁ E₂ : Env} (g : Val → Val) (x : Value) (sc : SwitchCase)
+    (b : Array Inst) (hi : ∀ v ∈ sc.items.toList, SameVal f E₁ E₂ (g v) v)
+    (hr : ∀ r ∈ sc.ranges.toList, SameVal f E₁ E₂ (g r.1) r.1 ∧ SameVal f E₁ E₂ (g r.2) r.2) :
+    caseHit f E₁ x { items := sc.items.map g, ranges := sc.ranges.map fun (l, h) => (g l, g h), body := b } =
+      caseHit f E₂ x sc := by
+  cases x
+  case int s w x =>
+    simp only [caseHit, Array.toList_map]
+    rw [mapM_map_congr _ _ (fun it => do pure (x == (← (← operand f E₂ it).asInt w))) _
+        fun it hit => by simp only [(hi it hit).1],
+      mapM_map_congr _ _ (fun (lo, hi) => do
+        let l ← (← operand f E₂ lo).asInt w
+        let h ← (← operand f E₂ hi).asInt w
+        pure (Zig.le s l x && Zig.le s x h)) _
+        fun ⟨lo, hi⟩ hm => by simp only [(hr _ hm).1.1, (hr _ hm).2.1]]
+  case ptr p =>
+    simp only [caseHit, Array.toList_map, isEmpty_map_array]
+    rw [mapM_map_congr _ _ (fun it => do
+      Zig.ptrEqAddr p (← StateT.lift (do (← operand f E₂ it).asPtr))) _
+      fun it hit => by simp only [(hi it hit).1]]
+  all_goals
+    simp only [caseHit, Array.toList_map, isEmpty_map_array]
+    rw [mapM_map_congr _ _ (itemEq f E₂ _) _ fun it hit => itemEq_congr (hi it hit) _]
+
+theorem mapM_same {f : Func} {E₁ E₂ : Env} (g : Val → Val) (l : List Val)
+    (h : ∀ v ∈ l, SameVal f E₁ E₂ (g v) v) : (l.map g).mapM (operand f E₁) = l.mapM (operand f E₂) :=
+  mapM_map_congr g _ _ l fun v hv => (h v hv).1
 
 /-- A bound concurrent call runs its row on the values of its operands. -/
 theorem evalBound_congr (T : SpawnTargets Tgt) {f : Func} {E₁ E₂ : Env} (fn : ThreadFn)
@@ -208,23 +254,28 @@ theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.
     ∀ l env, execBody { c with prog := q } l env = execBody c l env := by
   apply execBody.induct c
     (motive2 := fun i rest env => execInst { c with prog := q } i rest env = execInst c i rest env)
-    (motive3 := fun s w x cs el env =>
-      execSwitch { c with prog := q } s x cs el env = execSwitch c s x cs el env)
-    (motive4 := fun id body env => execLoop { c with prog := q } id body env = execLoop c id body env)
+    (motive4 := fun x cs el env =>
+      execSwitch { c with prog := q } x cs el env = execSwitch c x cs el env)
+    (motive5 := fun id body env => execLoop { c with prog := q } id body env = execLoop c id body env)
+    (motive3 := fun id cs el env =>
+      execDispatch { c with prog := q } id cs el env = execDispatch c id cs el env)
   case case1 => intros; simp only [execBody]
   case case2 =>
     intro i rest env ih
     simp only [execBody]
     exact ih
-  case case29 =>
-    intro s w x el env ih
+  case case32 =>
+    intro x el env ih
     simpa only [execSwitch] using ih
-  case case30 =>
-    intro s w x sc more el env ihb ihm
+  case case33 =>
+    intro x sc more el env ihb ihm
     simp only [execSwitch, ihb, ihm]
-  case case31 =>
+  case case34 =>
     intro id body env ih
     simp only [execLoop, iteration_prog c q h, ih]
+  case case31 =>
+    intro id cs el env ih
+    simp only [execDispatch, iteration_prog c q h, ih]
   all_goals
     intro i
     obtain ⟨id, ty, op⟩ := i
