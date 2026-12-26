@@ -6609,6 +6609,11 @@
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
+        {
+          "name": "panic-inactive-field-unclassified",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
         {"name": "agg-field-next-for-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "agg-field-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-init-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

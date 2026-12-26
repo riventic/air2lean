@@ -591,12 +591,12 @@ UNION_EXCLUDED = {
 UNION_PARTS = [
     ['coarse', 'score'],
     ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'needRight', 'needTwice',
-     'onlyRight', 'pick', 'same', 'swapArgs', 'unwrap', 'yes'],
+     'onlyRight', 'pick', 'same', 'swapArgs', 'tryColor', 'unwrap', 'yes'],
     ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
      'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
 ]
 # Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
-# field, another constant of a union, the test of another tag, and the payload in the other prong.
+# field, another constant of a union, and the test of another tag.
 UNION_GEN_MUTATIONS = {
     'union-made-of-other-field': ('pure (Side.left i1)', 'pure (Side.right i1)', 'leftSum_step'),
     'union-other-constant': ('(yes Unit_air2lean1.no)', '(yes Unit_air2lean1.yes)', 'swapArgs_step'),

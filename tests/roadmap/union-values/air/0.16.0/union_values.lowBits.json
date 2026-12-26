@@ -48,7 +48,7 @@
  "src": {
   "file": "union_values.zig",
   "module": "union_values",
-  "decl_line": 239
+  "decl_line": 249
  },
  "params": [
   0
@@ -320,7 +320,7 @@
   },
   {
    "k": "struct",
-   "name": "union_values.Bits__struct_391",
+   "name": "union_values.Bits__struct_395",
    "module": "root",
    "layout": "packed",
    "fields": [

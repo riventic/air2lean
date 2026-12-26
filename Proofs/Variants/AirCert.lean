@@ -15203,13 +15203,14 @@ theorem enum_variants'Light.inv {tag : TyId} {v : Value}
 theorem enum_variants'Light.named (v : enum_variants'Light) :
     Value.named #[("red", (0 : Int)), ("yellow", (1 : Int)), ("green", (2 : Int))] (.int false 8 (enum_variants'Light.bits v)) = Variants.Light.isNamed v := by rw [named_int]; cases v <;> rfl
 theorem enum_variants'Light.beq (a b : enum_variants'Light) : (a == b) = (enum_variants'Light.bits a == enum_variants'Light.bits b) := beq_bits enum_variants'Light.ofBits_bits a b
+theorem enum_variants'Light.bne (a b : enum_variants'Light) : (a != b) = (enum_variants'Light.bits a != enum_variants'Light.bits b) := congrArg not (enum_variants'Light.beq a b)
 theorem enum_variants'Light.toBits (v : enum_variants'Light) : Variants.Light.toBits v = enum_variants'Light.bits v := rfl
 theorem enum_variants'Light.tags :
     enum_variants'Light.bits Variants.Light.red = 0#8 ∧
     enum_variants'Light.bits Variants.Light.yellow = 1#8 ∧
     enum_variants'Light.bits Variants.Light.green = 2#8 := ⟨rfl, rfl, rfl⟩
 attribute [local air_sem] enum_variants'Light.tags
-attribute [local air_sem] enum_variants'Light.beq enum_variants'Light.toBits enum_variants'Light.ofBits_bits enum_variants'Light.named Variants.Light.isNamed
+attribute [local air_sem] enum_variants'Light.beq enum_variants'Light.bne enum_variants'Light.toBits enum_variants'Light.ofBits_bits enum_variants'Light.named Variants.Light.isNamed
 
 /-- The enum `@typeInfo(variants.Shape).@"union".tag_type.?`: its tag, and the value with a tag. -/
 abbrev enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63! : Type := Variants.ShapeTag
@@ -15222,6 +15223,7 @@ theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.named (v : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) :
     Value.named #[("circle", (0 : Int)), ("rect", (1 : Int)), ("square", (2 : Int)), ("empty", (3 : Int))] (.int false 2 (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits v)) = Variants.ShapeTag.isNamed v := by rw [named_int]; cases v <;> rfl
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.beq (a b : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) : (a == b) = (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits a == enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits b) := beq_bits enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits_bits a b
+theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bne (a b : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) : (a != b) = (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits a != enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits b) := congrArg not (enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.beq a b)
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.toBits (v : enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!) : Variants.ShapeTag.toBits v = enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits v := rfl
 theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.tags :
     enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits Variants.ShapeTag.circle = 0#2 ∧
@@ -15229,7 +15231,7 @@ theorem enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.
     enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits Variants.ShapeTag.square = 2#2 ∧
     enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bits Variants.ShapeTag.empty = 3#2 := ⟨rfl, rfl, rfl, rfl⟩
 attribute [local air_sem] enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.tags
-attribute [local air_sem] enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.beq enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.toBits enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits_bits enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.named Variants.ShapeTag.isNamed
+attribute [local air_sem] enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.beq enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.bne enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.toBits enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.ofBits_bits enum_!64!typeInfo!40!variants'Shape!41!'!64!!34!union!34!'tag_type'!63!.named Variants.ShapeTag.isNamed
 
 /-- The enum `variants.Code`: its tag, and the value with a tag. -/
 abbrev enum_variants'Code : Type := Variants.Code
@@ -15242,12 +15244,13 @@ theorem enum_variants'Code.inv {tag : TyId} {v : Value}
 theorem enum_variants'Code.named (v : enum_variants'Code) :
     Value.named #[("ok", (0 : Int)), ("warn", (1 : Int))] (.int false 8 (enum_variants'Code.bits v)) = Variants.Code.isNamed v := named_tree Variants.Code.tags (by decide) (by decide) _
 theorem enum_variants'Code.beq (a b : enum_variants'Code) : (a == b) = (enum_variants'Code.bits a == enum_variants'Code.bits b) := beq_bits enum_variants'Code.ofBits_bits a b
+theorem enum_variants'Code.bne (a b : enum_variants'Code) : (a != b) = (enum_variants'Code.bits a != enum_variants'Code.bits b) := congrArg not (enum_variants'Code.beq a b)
 theorem enum_variants'Code.toBits (v : enum_variants'Code) : Variants.Code.toBits v = enum_variants'Code.bits v := rfl
 theorem enum_variants'Code.tags :
     enum_variants'Code.bits Variants.Code.ok = 0#8 ∧
     enum_variants'Code.bits Variants.Code.warn = 1#8 := ⟨rfl, rfl⟩
 attribute [local air_sem] enum_variants'Code.tags
-attribute [local air_sem] enum_variants'Code.beq enum_variants'Code.toBits enum_variants'Code.ofBits_bits enum_variants'Code.named
+attribute [local air_sem] enum_variants'Code.beq enum_variants'Code.bne enum_variants'Code.toBits enum_variants'Code.ofBits_bits enum_variants'Code.named
 
 /-- The enum `variants.Prio`: its tag, and the value with a tag. -/
 abbrev enum_variants'Prio : Type := Variants.Prio
@@ -15260,13 +15263,14 @@ theorem enum_variants'Prio.inv {tag : TyId} {v : Value}
 theorem enum_variants'Prio.named (v : enum_variants'Prio) :
     Value.named #[("low", (-1 : Int)), ("mid", (0 : Int)), ("high", (5 : Int))] (.int true 8 (enum_variants'Prio.bits v)) = Variants.Prio.isNamed v := by rw [named_int]; cases v <;> rfl
 theorem enum_variants'Prio.beq (a b : enum_variants'Prio) : (a == b) = (enum_variants'Prio.bits a == enum_variants'Prio.bits b) := beq_bits enum_variants'Prio.ofBits_bits a b
+theorem enum_variants'Prio.bne (a b : enum_variants'Prio) : (a != b) = (enum_variants'Prio.bits a != enum_variants'Prio.bits b) := congrArg not (enum_variants'Prio.beq a b)
 theorem enum_variants'Prio.toBits (v : enum_variants'Prio) : Variants.Prio.toBits v = enum_variants'Prio.bits v := rfl
 theorem enum_variants'Prio.tags :
     enum_variants'Prio.bits Variants.Prio.low = 255#8 ∧
     enum_variants'Prio.bits Variants.Prio.mid = 0#8 ∧
     enum_variants'Prio.bits Variants.Prio.high = 5#8 := ⟨rfl, rfl, rfl⟩
 attribute [local air_sem] enum_variants'Prio.tags
-attribute [local air_sem] enum_variants'Prio.beq enum_variants'Prio.toBits enum_variants'Prio.ofBits_bits enum_variants'Prio.named Variants.Prio.isNamed
+attribute [local air_sem] enum_variants'Prio.beq enum_variants'Prio.bne enum_variants'Prio.toBits enum_variants'Prio.ofBits_bits enum_variants'Prio.named Variants.Prio.isNamed
 
 theorem air_advance_slots : slotsOf air_advance = [] := slotsOf_flat 5 (by decide +kernel)
 theorem air_advance_reg2 : regAlloc air_advance 2 = true := regAlloc_flat 5 (by decide +kernel)
@@ -15773,9 +15777,10 @@ theorem area_fix (args : List Value)
   replace h0 : valOkIn air_area 3 0 v0 = true := h0
   have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_area_typed0 0).inv _ h0).symm
   rw [(air_area_typed0 0).inv _ h0]
+  generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   funext m
   show (execFunc program gen air_area _).run m = (gen _ _).run m
-  rw [area_step gen (union_variants'Shape.dec v0) u0]
+  rw [area_step gen p0 u0]
   simp only [gen, ↓u0, air_sem]
 
 /-- `variants.codeOf`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -15814,9 +15819,10 @@ theorem isRound_fix (args : List Value)
   replace h0 : valOkIn air_isRound 3 0 v0 = true := h0
   have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_isRound_typed0 0).inv _ h0).symm
   rw [(air_isRound_typed0 0).inv _ h0]
+  generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   funext m
   show (execFunc program gen air_isRound _).run m = (gen _ _).run m
-  rw [isRound_step gen (union_variants'Shape.dec v0) u0]
+  rw [isRound_step gen p0 u0]
   simp only [gen, ↓u0, air_sem]
 
 /-- `variants.isUrgent`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
@@ -15922,9 +15928,10 @@ theorem radius_fix (args : List Value)
   replace h0 : valOkIn air_radius 3 0 v0 = true := h0
   have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_radius_typed0 0).inv _ h0).symm
   rw [(air_radius_typed0 0).inv _ h0]
+  generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   funext m
   show (execFunc program gen air_radius _).run m = (gen _ _).run m
-  rw [radius_step gen (union_variants'Shape.dec v0) u0]
+  rw [radius_step gen p0 u0]
   simp only [gen, ↓u0, air_sem]
 
 /-- `variants.severity`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/

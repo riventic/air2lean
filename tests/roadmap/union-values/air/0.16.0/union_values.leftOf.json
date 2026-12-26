@@ -166,7 +166,7 @@
        "ty": 7,
        "callee": {
         "ty": 8,
-        "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_26229",
+        "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_26234",
         "module": "std",
         "instance_key": "41b45e87b42e524bbee2e88b3624fc75d6279e8e910cfbe524e5fd3f8ad2fe5f",
         "noreturn": true

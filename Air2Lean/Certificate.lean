@@ -1319,12 +1319,12 @@ def unionDecls (c : StructCtx) (f : Func) (t : TyId) : Except String (Array Stri
   for ((m, _, unit, _, sc), i) in alts.zipIdx do
     let (tagOf, get) := (s!"{U}.{hn "tag"}", s!"{U}.{hn s!"get_{m}"}")
     let binder := if unit then "" else s!" (v : {sc.lean})"
-    let tagName := s!"{c.ns}.{tagLean}.{tagMember m}"
+    let tagCtor := s!"{c.ns}.{tagLean}.{tagMember m}"
     names := names ++ [s!"{x}.tag_{i}", s!"{x}.get_{i}", s!"{x}.other_{i}"]
     out := out ++ #[
-      s!"theorem {x}.tag_{i}{binder} : {tagOf} {ctor m unit "v"} = {tagName} := rfl",
+      s!"theorem {x}.tag_{i}{binder} : {tagOf} {ctor m unit "v"} = {tagCtor} := rfl",
       s!"theorem {x}.get_{i}{binder} : {get} {ctor m unit "v"} = pure {if unit then "()" else "v"} := rfl",
-      s!"theorem {x}.other_{i} (u : {x}) (h : {tagOf} u ≠ {tagName}) : {get} u = throw .illegal := by",
+      s!"theorem {x}.other_{i} (u : {x}) (h : {tagOf} u ≠ {tagCtor}) : {get} u = throw .illegal := by",
       "  cases u <;> first | rfl | exact absurd rfl h"]
   return out ++ #[s!"attribute [local air_sem] {" ".intercalate names}", ""]
 
@@ -2012,24 +2012,25 @@ parameter has an equation per constructor, and only its `eq_def` rewrites it at 
 def unfoldName (f : Func) (gen : String) : String := if enumSwitch f then gen ++ ".eq_def" else gen
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
-set): equal binds, equal branches (a loop after an early return is in one), and at a `try` the two
-cases of its error union, a called function's answer. The value and memory of a bind are two variables
-there: `split` then puts the case of the value into both sides. The first alternative before these is a
+set): equal binds, equal branches (a loop after an early return is in one), at a `try` the two
+cases of its error union, a called function's answer, and the cases of an `enumSwitch`. The value and memory
+of a bind are two variables at a `try`: `split` then puts the case of the value into both sides. The first alternative before these is a
 syntactic `rfl`: unfolding two sides that differ is slow, so the unrestricted one is the last. -/
 def closeAlts (f : Func) (set : String) (opt : String := "") : Array String :=
   let branch := "    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)"
   let bind := "    | (refine bind_congr fun _ => ?_)"
-  (if hasTry f then
-      #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)", bind, branch, s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt f opt} only [{set}])"]
-    else #[bind, branch] ++ if enumSwitch f then
-      #[s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt f opt} only [*, {set}])"] else #[]) ++ #["    | rfl)"]
+  (if hasTry f then #["    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)"] else #[]) ++ #[bind, branch] ++
+    (if hasTry f || enumSwitch f then
+      -- `*`: the case of an enum is a hypothesis.
+      #[s!"    | (split <;> simp (config := \{ failIfUnchanged := false }){stepOpt f opt} only [{if enumSwitch f then "*, " else ""}{set}])"]
+    else #[]) ++ #["    | rfl)"]
 
 /-- The proof of a normalized step without loops: `simp` with `set` closes it, except the two sides
-of a `try`. -/
+of a `try` and the cases of an `enumSwitch`. -/
 def flatStep (f : Func) (set : String) (opt : String := "") : Array String :=
   #[s!"  simp{stepOpt f opt} only [{set}]"] ++
-    if enumSwitch f then #["  all_goals refine Eq.symm ?_", "  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt
-    else if hasTry f then #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt else #[]
+    (if enumSwitch f then #["  all_goals refine Eq.symm ?_"] else #[]) ++
+    if enumSwitch f || hasTry f then #["  all_goals repeat (first", "    | with_reducible rfl"] ++ closeAlts f set opt else #[]
 
 /-- `f`'s `--io-model`, which selects the bound concurrent calls (`Sem.boundFn?`). -/
 def ioModelT (f : Func) : String := match f.ioModel with | .std => ".std" | .translated => ".translated"

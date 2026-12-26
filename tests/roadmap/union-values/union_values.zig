@@ -1,5 +1,5 @@
 //! Tagged unions, optionals and enum operations as values in certificates (V02,
-//! docs/air-semantics.md §Unions). `tests/roadmap/air-semantics/test_lean.py` checks which of them
+//! docs/air-semantics.md §Tagged unions). `tests/roadmap/air-semantics/test_lean.py` checks which of them
 //! have a certificate and that the certificate checks.
 
 pub const Point = struct { x: i32, y: i32 };
@@ -144,6 +144,16 @@ pub fn needTwice(s: Side) Fail!u32 {
     return v +% v;
 }
 
+/// A `try`, then a switch on an enum.
+pub fn tryColor(s: Side, c: Color) Fail!u32 {
+    const v = try needRight(s);
+    return switch (c) {
+        .red => v,
+        .green => v +% 1,
+        .blue => 7,
+    };
+}
+
 /// Optionals: a parameter of each payload, compared and unwrapped.
 pub fn orZero(v: ?u32) u32 {
     return v orelse 0;
@@ -264,6 +274,7 @@ comptime {
     _ = &onlyRight;
     _ = &needRight;
     _ = &needTwice;
+    _ = &tryColor;
     _ = &orZero;
     _ = &force;
     _ = &pointOr;

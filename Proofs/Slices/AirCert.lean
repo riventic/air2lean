@@ -37127,13 +37127,14 @@ theorem enum_slices'Color.inv {tag : TyId} {v : Value}
 theorem enum_slices'Color.named (v : enum_slices'Color) :
     Value.named #[("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))] (.int false 2 (enum_slices'Color.bits v)) = Slices.Color.isNamed v := by rw [named_int]; cases v <;> rfl
 theorem enum_slices'Color.beq (a b : enum_slices'Color) : (a == b) = (enum_slices'Color.bits a == enum_slices'Color.bits b) := beq_bits enum_slices'Color.ofBits_bits a b
+theorem enum_slices'Color.bne (a b : enum_slices'Color) : (a != b) = (enum_slices'Color.bits a != enum_slices'Color.bits b) := congrArg not (enum_slices'Color.beq a b)
 theorem enum_slices'Color.toBits (v : enum_slices'Color) : Slices.Color.toBits v = enum_slices'Color.bits v := rfl
 theorem enum_slices'Color.tags :
     enum_slices'Color.bits Slices.Color.red = 0#2 ∧
     enum_slices'Color.bits Slices.Color.green = 1#2 ∧
     enum_slices'Color.bits Slices.Color.blue = 2#2 := ⟨rfl, rfl, rfl⟩
 attribute [local air_sem] enum_slices'Color.tags
-attribute [local air_sem] enum_slices'Color.beq enum_slices'Color.toBits enum_slices'Color.ofBits_bits enum_slices'Color.named Slices.Color.isNamed
+attribute [local air_sem] enum_slices'Color.beq enum_slices'Color.bne enum_slices'Color.toBits enum_slices'Color.ofBits_bits enum_slices'Color.named Slices.Color.isNamed
 
 theorem enum_slices'Color.tagName (v : enum_slices'Color) :
     tagNameIn 2 [("red", (0 : Int)), ("green", (1 : Int)), ("blue", (2 : Int))] (enum_slices'Color.bits v) = Value.slice <$> Slices.Color.tagName v := by
