@@ -161,6 +161,8 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
     throw s!"{fnName}: near line {line}: opaque type '{name}' has no size, alignment or values: \
       only a single-item pointer to it is a value (a by-value use, and a many-item, slice or C \
       pointer to it, are outside the subset)"
+  | .floatExpr _ =>
+    throw s!"{fnName}: near line {line}: the type of a region's expression before the lowering of regions"
   | .float bits =>
     if supportedFloatWidth bits then pure ()
     else
@@ -1023,7 +1025,8 @@ def exactDivisionChecks (insts : Array Inst) : Array (InstId × ExactDivisionChe
   let isFloorOf (f : Val) (r : InstId) : Bool := match opOf f with
     | some (.floatRound .floor (.inst r')) => r' == r
     | _ => false
-  let kind (cmp : Val) : ExactDivisionCheck := match opOf cmp with
+  -- A flagged comparison too: the program is then rejected for its strict operands (`FastMath`).
+  let kind (cmp : Val) : ExactDivisionCheck := match (opOf cmp).map Op.strictTwin with
     | some (.cmp .eq a f) => match a, opOf a with
       -- The truncated quotient compared with its own floor.
       | .inst r, some (.div .divTrunc ..) => if isFloorOf f r then .float r else .compare a
@@ -2191,18 +2194,6 @@ def vectorLen? (types : Array Ty) (t : TyId) : Option Nat :=
   | some (.vector n _) => some n
   | _ => none
 
-/-- The bits of `t`'s float, or of its float lanes. -/
-def floatLaneBits (types : Array Ty) (t : TyId) : Option Nat :=
-  match types[t]? with
-  | some (.float b) => some b
-  | some (.vector _ c) => match types[c]? with
-    | some (.float b) => some b
-    | _ => none
-  | _ => none
-
-/-- `t` is a float or a vector of float lanes. -/
-def floatLanes (types : Array Ty) (t : TyId) : Bool := (floatLaneBits types t).isSome
-
 /-- `t` is `bool` for no lane count, a vector of `len` `bool`s otherwise. -/
 def boolLanes (types : Array Ty) (t : TyId) (len : Option Nat) : Bool :=
   match types[t]?, len with
@@ -2347,7 +2338,8 @@ partial def checkInst (cx : CheckCtx) (line : Nat) (inst : Inst) : Except String
   cx.checkBitPtrSource line inst.ty inst.op
   cx.checkSentinelSlice line inst
   cx.checkExactDivisionCall line inst
-  let line ← checkOp cx line inst.ty inst.op cx.tryErrorExits[inst.id]?
+  -- A flagged float operation has the types of its strict twin.
+  let line ← checkOp cx line inst.ty inst.op.strictTwin cx.tryErrorExits[inst.id]?
   -- Inline asm: A01's operand/effect-contract checks (in `checkOp`, with specific messages) come
   -- first, then the L13 allowlist.
   cx.checkAsmEffect line inst.op

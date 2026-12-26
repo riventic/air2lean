@@ -105,6 +105,12 @@ name = "LibmClient"
 srcDir = "libm-contract"
 globs = ["LibmClient.+"]
 
+# fast-math/check.sh (docs/research/F03.md): the generated flagged dot product at every version.
+[[lean_lib]]
+name = "FastMath"
+srcDir = "fast-math"
+globs = ["FastMath.+"]
+
 # interfaces/check.sh (docs/interfaces.md, M04): the retained 0.17.1 translations and the proofs over
 # them (ListsFba imports the sentinel programs' ones). Not modules: GrowNeg and KindsPadLooseSpec,
 # which hold over older versions' translations only (check.sh builds them in a workspace per

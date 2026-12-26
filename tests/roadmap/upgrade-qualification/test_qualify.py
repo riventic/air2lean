@@ -161,7 +161,7 @@ class PlanTests(Base):
                               ('emitted-unqualified', 'erased-at-emission'),
                               ('emitted-unfixtured', 'emitted-unqualified'),
                               ('emitted-unqualified', 'emitted-unfixtured'),
-                              ('emitted-unqualified', 'rejected-fast-math'),
+                              ('emitted-unqualified', 'rejected-compiler-state-or-effect'),
                               (CANDIDATE, 'emitted-unqualified'),  # legacy inventory -> L01 names
                               (REJECTED, 'rejected-unknown-tag')):
             self.assertNotIn('support:tags:add', plan_tags(before, after), (before, after))

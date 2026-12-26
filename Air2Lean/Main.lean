@@ -571,7 +571,8 @@ private def run (args : List String) : IO UInt32 := do
         checkProgram resolved models profiles[0]?
         if a.spawnSemantics == .fallible then checkFallibleSpawnCalls resolved
         unless a.assumeNoLb do checkLoadBuffering resolved
-        return resolved
+        -- After every check: these read the types that the AIR states.
+        FastMath.lower resolved
         : Except String (Array Func))
       times := { times with check := times.check + programNs }
       let inputBytes := texts.foldl (fun n text => n + text.utf8ByteSize) 0

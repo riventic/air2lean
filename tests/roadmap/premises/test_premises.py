@@ -519,6 +519,27 @@ class FixtureTests(unittest.TestCase):
         mapping = json.loads((ROOT / "assurance/premises.json").read_text())["admissions"]
         self.assertEqual(mapping["asm-cpu-features"], ["ASM-09"])
 
+    def test_generated_scope(self):
+        """A `generated` rule (MTH-09 in the repository) reads the reached generated definitions only: a
+        theorem over another definition of the same translation, or about the runtime alone, has no use."""
+        rule = {"premise": "MTH-09", "scope": "generated",
+                "pattern": r"(?:^|\.)(?:FExpr|Float\.fast[A-Z][A-Za-z]*)(?:\.|$)"}
+        self.assertIn(rule, json.loads((ROOT / "assurance/premises.json").read_text())["rules"])
+        self.fixture.titles["MTH-09"] = "Fast-math regions"
+        self.fixture.config["rules"].append(rule)
+        self.fixture.files["ZigLean/Basic.lean"] = self.fixture.files["ZigLean/Basic.lean"].replace(
+            "end Zig\n", "def Float.fastAdd (a b : Nat) : Result Nat := some (a + b)\n                end Zig\n")
+        self.fixture.files["Proofs/Asm/Gen.lean"] = self.fixture.files["Proofs/Asm/Gen.lean"].replace(
+            "end Asm\n", "def flagged (x : Nat) : Zig.Result Nat := Zig.Float.fastAdd x 1\n                end Asm\n")
+        self.fixture.files["Proofs/Asm/Proofs.lean"] += """\
+theorem flagged_spec (x : Nat) : flagged x = some (x + 1) := rfl
+                theorem flagged_again (x : Nat) : True := by have := flagged_spec x; trivial
+                theorem model_only (x : Nat) : Zig.Float.fastAdd x 1 = some (x + 1) := rfl
+                """
+        entries = self.written()
+        self.assertEqual({name for name, entry in entries.items() if "MTH-09" in entry["premises"]},
+                         {"flagged_spec", "flagged_again"})
+
     def test_admission_only_premise(self):
         """A premise of `admission_only` (MTH-08 in the repository) is accepted only over a
         translation that records its opt-in, and its reason names the platform's libm."""
@@ -1143,6 +1164,17 @@ class CompiledTests(unittest.TestCase):
                 result = premises.compiled(report, self.fixture.root, self.config, None)
                 self.assertEqual("ASM-07/x86_64" in result["theorems"][0]["premises"], carries)
                 self.assertEqual(result["errors"], problems)
+
+    def test_compiled_generated_scope(self):
+        """A `generated` rule reads the edges of the generated definitions, not the theorem's own."""
+        self.config["rules"].append({"premise": "ASM-05", "scope": "generated",
+                                     "regex": re.compile(r"(?:^|\.)fastAdd$")})
+        for user, carries in ((0, False), (1, True)):
+            report = self.report()
+            report["nodes"].append(self.node("Zig.fastAdd", "ZigLean.Basic"))
+            report["nodes"][user]["dependencies"].append("Zig.fastAdd")
+            result = premises.compiled(report, self.fixture.root, self.config, None)
+            self.assertEqual("ASM-05" in result["theorems"][0]["premises"], carries)
 
     def test_compiled_unmapped_module_and_axiom(self):
         result = premises.compiled(self.report("Zig.now", ["Fixture.extra"]), self.fixture.root, self.config, None)

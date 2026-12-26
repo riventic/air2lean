@@ -879,11 +879,13 @@ declaration that takes hypotheses from section variables is refused.
 - Evidence: `tests/roadmap/fast-math` (native results of four versions on both targets, each checked against the model)
   and a reading of LLVM's folds ([audit](architecture-audit/2026-12-08-f03-envelope.md)); neither is a proof. What
   each clause excludes is in [research/F03.md](research/F03.md).
-- Scope: no translated program uses it yet, since the translator still rejects every `*_optimized` tag. It covers no
-  self-hosted backend.
-- Derived from: a statement that names `Permitted`, the floats that a flagged result may be. A statement in other words
-  about the model's flagged operations is about the model alone. The library's `fsym` rules for them are imported by
-  every `fsym` proof, so the module is no sign of a use.
+- Scope: every translated program with a flagged float operation. The translator rejects a region with another leaf, a
+  rounded result with several uses, every other backend and target, and the formats without native evidence
+  ([research/F03.md](research/F03.md#translation)). It covers no self-hosted backend.
+- Derived from: a reached generated definition that names a flagged operation of the model (`Zig.FExpr`,
+  `Zig.Float.fast…`), or a statement that names `Permitted`, the floats that a flagged result may be. A statement in
+  other words about the model's flagged operations is about the model alone. The library's `fsym` rules for them are
+  imported by every `fsym` proof, so the module is no sign of a use.
 - Sources: [research/F03.md](research/F03.md),
   [audit](architecture-audit/2026-12-08-f03-envelope.md), `tests/roadmap/fast-math`.
 

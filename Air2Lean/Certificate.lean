@@ -47,6 +47,7 @@ def str (s : String) : String := s.quote
 def printTy : Ty → String
   | .int s b => s!"(.int {bool s} {b})"
   | .float b => s!"(.float {b})"
+  | .floatExpr b => s!"(.floatExpr {b})"
   | .bool => ".bool"
   | .void => ".void"
   | .noreturn => ".noreturn"

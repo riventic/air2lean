@@ -464,7 +464,9 @@ NON_COMPILER_AIR = {
     'tests/roadmap/air-semantics/fixtures': 'certificate fixtures: an export of caller/basic.zig and hand-written panic cycles (test_lean.py)',
     'tests/roadmap/architecture-audit': 'audit counterexamples (compiler exports and hand edits), not coverage evidence',
     'tests/roadmap/illegal-behavior': 'illegal-behaviour fixtures (compiler exports; docs/illegal-behavior.md), not coverage evidence',
-    'tests/roadmap/fast-math/air': 'compiler AIR of rejected flagged float regions (test_regions.py, exports.json); not tag evidence',
+    **{f'tests/roadmap/fast-math/air/{program}':
+           'compiler AIR of rejected flagged float regions (test_regions.py, exports.json); not tag evidence'
+       for program in ('argument', 'axpy', 'changed', 'elsewhere', 'indirect', 'result', 'shared', 'strict', 'wide')},
     'tests/roadmap/noalias': 'noalias fixtures (compiler exports; docs/illegal-behavior.md), not coverage evidence',
     'tests/roadmap/zig017/air': 'synthetic 0.17.1 AIR in the exporter schema (tests/roadmap/zig017/test_cli.py)',
     'tests/roadmap/zig017/reject': 'synthetic 0.17.1 rejection inputs (tests/roadmap/zig017/test_cli.py)',
@@ -589,7 +591,6 @@ DISPOSITIONS = {
         'emitted-unqualified': 'Exporter decodes the tag for this version, normalizeOp builds an Op, an Emit.lean dispatch arm emits it and a selected compiler-generated fixture contains it; no semantics, proof or contract qualification.',
         'emitted-unfixtured': 'Passes the same source stages as emitted-unqualified, but no selected golden or reviewed roadmap compiler export for this version contains the tag; FIXTURE_REQUESTS names unexported candidate source. Not a supported source feature.',
         'erased-at-emission': 'Exported and normalized to line/debug metadata that the emitter drops.',
-        'rejected-fast-math': 'normalizeOp rejects the fast-math marker with optimizedFloatGuidance before decoding.',
         'rejected-compiler-state-or-effect': 'runtimeTagReason? rejects the tag with a specific diagnostic.',
         'rejected-exporter-unsupported': 'The exporter writes "unsupported": true for this version; normalizeOp rejects the marker with the exporterTagReason? reason and guidance.',
         'resolved-in-canon': 'Exported, and Canon.lean resolves it before normalizeOp into the canonical tags of Canon.errTraceTags (or operands), which pass the other stages; a selected compiler-generated fixture contains it. No semantics, proof or contract qualification.',
@@ -660,8 +661,7 @@ def fixture_request(tag, source_text):
 
 # Normalize.lean definition holding the reason and guidance for each rejected disposition.
 # `rejected-unknown-tag` has none, so the L14 gate fails any such row.
-REJECTION_DEFINITIONS = {'rejected-fast-math': 'optimizedFloatGuidance',
-                         'rejected-compiler-state-or-effect': 'runtimeTagReason?',
+REJECTION_DEFINITIONS = {'rejected-compiler-state-or-effect': 'runtimeTagReason?',
                          'rejected-exporter-unsupported': 'exporterTagReason?'}
 
 
@@ -818,8 +818,7 @@ def l14_problems(inventory):
                 for d in unreviewed_air_roots()]
     table = op_table()
     reasons = {'runtimeTagReason?': table_reasons(table, 'runtime_reason'),
-               'exporterTagReason?': table_reasons(table, 'exporter_reason'),
-               'optimizedFloatGuidance': table['fast_math_reason']}
+               'exporterTagReason?': table_reasons(table, 'exporter_reason')}
     fixture_text = (ROOT/FIXTURE_SOURCE).read_text()
     tags_cache = {}
     for row in inventory['tags']:
@@ -847,7 +846,7 @@ def l14_problems(inventory):
             rejection = row.get('rejection') or {}
             definition = REJECTION_DEFINITIONS.get(disposition)
             current = reasons.get(definition) if rejection.get('definition') == definition else None
-            current = current.get(tag) if isinstance(current, dict) else current
+            current = current and current.get(tag)
             if not rejection.get('reason') or rejection['reason'] != current:
                 problems.append(f'{label}: {disposition} without a current translator reason and guidance')
     return problems
@@ -900,7 +899,6 @@ def generate(version, source, os_name='linux'):
     norms = {tag: [row['constructor']] for tag, row in table['tags'].items() if row['constructor']}
     rejection_reasons = table_reasons(table, 'runtime_reason')
     exporter_reasons = table_reasons(table, 'exporter_reason')
-    fast_guidance = table['fast_math_reason']
     # Canon.versionTags renames 0.17.1's split and renamed tags to the 0.16.0 spelling before
     # normalizeOp reads them: such a tag has its canonical tag's constructors.
     for alias, canonical in canon_aliases(cache.text(ROOT/'Air2Lean/Air/Canon.lean')).items():
@@ -929,7 +927,6 @@ def generate(version, source, os_name='linux'):
         for tag in air_tags(json.loads(cache.text(p))):
             test_tags.setdefault(tag, set()).add(str(p.relative_to(ROOT)))
     minor = version_minor(version)
-    fast_marker = table['fast_math_marker']
     # Op.emitRoute has no wildcard arm: every decoded constructor has an emitter route.
     emitted = {row['constructor'] for row in table['tags'].values() if row['emit']}
     erased = {row['constructor'] for row in table['tags'].values() if row['emit'] == 'erased'}
@@ -948,9 +945,7 @@ def generate(version, source, os_name='linux'):
         ops = norms.get(tag, [])
         unemitted = [op for op in ops if op not in emitted]
         request = None
-        if fast_marker in tag:
-            disposition = 'rejected-fast-math'
-        elif rejection_reason:
+        if rejection_reason:
             disposition = 'rejected-compiler-state-or-effect'
         elif export_status in ('explicit-arm-unsupported-marker', 'fallback-unsupported-marker'):
             # L14: an exporter rejection needs a reviewed reason and guidance in the translator.
@@ -977,14 +972,14 @@ def generate(version, source, os_name='linux'):
         if disposition == 'resolved-in-canon':
             ops = [op for canonical in resolved[tag] for op in norms.get(canonical, [])]
         reached = disposition in ('emitted-unqualified', 'emitted-unfixtured', 'erased-at-emission', 'resolved-in-canon')
-        reason = (fast_guidance if disposition == 'rejected-fast-math' else rejection_reason
+        reason = (rejection_reason
                   if disposition == 'rejected-compiler-state-or-effect' else exporter_reasons.get(tag)
                   if disposition == 'rejected-exporter-unsupported' else None)
         emission = ('erased-dispatch-arm' if disposition == 'erased-at-emission' else 'dispatch-arm') if reached else \
             'missing-dispatch-arm: ' + ', '.join(unemitted) if disposition == FORBIDDEN and unemitted else 'not-reached'
         tags.append(apply_override('tags', {'tag': tag, 'disposition': disposition,
                      'exporter': {'status': export_status, 'reason': export_reasons[export_status]},
-                     'normalization': {'status': 'explicit-source-rejection' if rejection_reason else 'fast-math-rejection' if fast_marker in tag else 'explicit-source-branch' if tag in norms else 'canon-resolved' if disposition == 'resolved-in-canon' else 'unknown-tag-rejection', 'constructors': ops},
+                     'normalization': {'status': 'explicit-source-rejection' if rejection_reason else 'explicit-source-branch' if tag in norms else 'canon-resolved' if disposition == 'resolved-in-canon' else 'unknown-tag-rejection', 'constructors': ops},
                      'parser': {'status': 'generic-schema-source-only', 'paths': ['Air2Lean/Air/Schema.lean', 'Air2Lean/Air/Json.lean', 'Air2Lean/Air/Canon.lean']},
                      'checker': {'status': 'conditional-type-and-layout-review-required', 'paths': ['Air2Lean/Check.lean']},
                      'semantics': semantics(ops, disposition),

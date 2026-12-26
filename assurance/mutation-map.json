@@ -3877,11 +3877,7 @@
       "negative_tests": [
         {
           "path": "tests/roadmap/diagnostics/RuntimeTags.lean",
-          "anchor": "rejectedWith (file #[instruction \"add_optimized\"]) \"optimized float mode\""
-        },
-        {
-          "path": "tests/roadmap/inventory/test_inventory.py",
-          "anchor": "rows['add_optimized']['rejection'] = None"
+          "anchor": "rejectedWith (file #[instruction \"add_optimized\"]) \"export the function again\""
         },
         {
           "path": "tests/roadmap/build-modes/test_build_modes.py",
@@ -3909,11 +3905,15 @@
         },
         {
           "path": "tests/roadmap/fast-math/test_regions.py",
-          "anchor": "def test_translation_is_rejected"
+          "anchor": "def test_outside_the_premise"
         },
         {
           "path": "tests/roadmap/fast-math/Membership.lean",
           "anchor": "OUTSIDE"
+        },
+        {
+          "path": "tests/roadmap/fast-math/FastMath/V0_17_1/Proofs.lean",
+          "anchor": "theorem strict_unprovable"
         }
       ],
       "mutants": [
@@ -3958,8 +3958,48 @@
           "category": "other"
         },
         {
-          "name": "fast-math-rejection-unchecked",
-          "path": "tests/roadmap/mutation-map/mutants.py",
+          "name": "regions-shared-result-kept",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-loop-is-one-use",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "regions-format-uncovered",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "model-guard-dropped",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "model-observe-strict",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rule-observe-strict",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "rule-lanes-unguarded",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "generated-observe-strict",
+          "path": "tests/roadmap/fast-math/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "generated-strict-product",
+          "path": "tests/roadmap/fast-math/mutations.py",
           "category": "other"
         },
         {
@@ -3968,7 +4008,7 @@
           "category": "other"
         }
       ],
-      "note": "The normalizer rejects every `*_optimized` tag, the inventory requires that rejection with its current reason for each such tag, and the build-mode gate refuses tested sources that set the optimized float mode; two mutants remove the last two checks. The others drop one way in which a computed float reaches a flagged region (Air2Lean/FastMath.lean). The model of the flagged operations and its rules exist (ZigLean/Float/Fast.lean, FastOps.lean, ZigLean/Sep/Fsym/FastFloat.lean; docs/research/F03.md), and the negative tests state what they must not prove: the strict value of a flagged result, equal uses, an operand that may be NaN. Mutants of the model (a guard without the finiteness test, a dropped `fastObserve`) are due with the translator step that admits the tags; tests/roadmap/fast-math/check.sh runs the checks of the native records, which have no mutants."
+      "note": "The translator admits a flagged operation only in a closed region that premise MTH-09 covers (Air2Lean/FastMath.lean, docs/research/F03.md): the regions-* mutants drop one way in which a computed float reaches a region, the one-use rule of a rounded result or the format gate, and the region tests must then report other rejections. The model-*, rule-* and generated-* mutants change the model's guard, what a use sees, a rule's premise, and the generated dot product, and a named theorem or negative example fails. The other negative tests state what the rules must not prove (the strict value of a flagged result, equal uses, an operand that may be NaN) and that an old export without operands is rejected. The build-mode gate refuses tested sources that set the optimized float mode, with a mutant of its own."
     },
     "F04": {
       "categories": [],
