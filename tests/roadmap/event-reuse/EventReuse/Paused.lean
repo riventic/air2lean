@@ -55,13 +55,13 @@ def waiting (c : κ) : FAssn := FAssn.ex fun c' => ⟪Reach C.Step c c'⟫ ⋆ C
 
 /-- What a call of the solver returns: a verdict with its meaning, or `error.Canceled` from the wait at
 the end of a round. -/
-inductive Result (deadline : Int) (c : κ) (x : σ) (cap : Nat) : Except ErrName Verdict → κ → σ → Prop
+inductive Answer (deadline : Int) (c : κ) (x : σ) (cap : Nat) : Except ErrName Verdict → κ → σ → Prop
   | verdict {v c' x'} : Post (Reach C.Step) C.Step M.Step nanos deadline c x cap (outcome v) c' x' →
-      Result deadline c x cap (.ok v) c' x'
+      Answer deadline c x cap (.ok v) c' x'
   | canceled {n c' x'} : Run (Reach C.Step) C.Step M.Step nanos deadline c x (n + 1) c' x' → n < cap →
-      Result deadline c x cap (.error "Canceled") c' x'
+      Answer deadline c x cap (.error "Canceled") c' x'
 
-attribute [fsym] Result.verdict
+attribute [fsym] Answer.verdict
 
 variable {C M} {V : Int → Prop} {io : EventReuse.Io} {f : Ptr} {sv : Solver}
   -- the clock and the solver, by contract
@@ -71,11 +71,11 @@ variable {C M} {V : Int → Prop} {io : EventReuse.Io} {f : Ptr} {sv : Solver}
   (hV : ∀ c t c', C.Step c t c' → V (nanos t))
   (hstep : ∀ x, FnSpec (stepPre M sv.ctx x) (stepPost M x) fun a => extCall (Ext.call3 sv.step a))
 
-@[fsym] theorem Result.of_canceled {deadline : Int} {c c₁ c₂ c' : κ} {x x₁ x' : σ} {cap n : Nat}
+@[fsym] theorem Answer.of_canceled {deadline : Int} {c c₁ c₂ c' : κ} {x x₁ x' : σ} {cap n : Nat}
     {t : Io_Timestamp} {a : Bool} (h : Run (Reach C.Step) C.Step M.Step nanos deadline c x n c₁ x₁)
     (hn : n < cap) (hr : C.Step c₁ t c₂) (hd : nanos t < deadline) (hs : M.Step x₁ a x')
     (ha : ¬a = true) (hw : Reach C.Step c₂ c') :
-    Result C M deadline c x cap (.error "Canceled") c' x' :=
+    Answer C M deadline c x cap (.error "Canceled") c' x' :=
   .canceled (.succ h hr hs ha hd hw rfl) hn
 
 include hv hnow in
@@ -195,7 +195,7 @@ def LoopPost (C : Model κ Io_Timestamp) (M : Model σ Bool) (io : EventReuse.Io
     (c : κ) (x : σ) (D : Nat) (e : solvePausedExit × solvePausedLocals) (G : ThreadId → γ) (m : Mem)
     (d : Nat) : Prop :=
   ∃ a, (e.1 = .ret a ∨ e.1 = .br7 ∧ a = .ok .capped) ∧ d ≤ D ∧ m.current = t ∧ ∃ c' x' r,
-    Result C M (nanos dl) c x cap.toNat a c' x' ∧ timed (owned C M io f c' x') r ∧
+    Answer C M (nanos dl) c x cap.toNat a c' x' ∧ timed (owned C M io f c' x') r ∧
       P.inv (upd G t (L.setPart g r)) m
 
 set_option maxHeartbeats 8000000 in
@@ -223,7 +223,7 @@ theorem solvePaused_wp {cap : BitVec 32} {G : ThreadId → γ} {m : Mem} {d : Na
     (hr : timed (owned C M io f c x) r) (hc : m.current = t)
     (hi : P.inv (upd G t (L.setPart g r)) m) :
     P.WP t (solvePaused io sv E.W.ptr dl cap) (fun a G' m' d' => d' ≤ d ∧ m'.current = t ∧
-      ∃ c' x' r', Result C M (nanos dl) c x cap.toNat a c' x' ∧ timed (owned C M io f c' x') r' ∧
+      ∃ c' x' r', Answer C M (nanos dl) c x cap.toNat a c' x' ∧ timed (owned C M io f c' x') r' ∧
         P.inv (upd G' t (L.setPart g r')) m') G m d := by
   unfold solvePaused
   fsym [WP.loop _ _ (LoopInv C M io f P L t g dl cap c x d) (fun _ => 0)
@@ -242,7 +242,7 @@ theorem solvePausedWithin_wp {budget : Io_Duration}
     (hi : P.inv (upd G t (L.setPart g r)) m) :
     P.WP t (solvePausedWithin io sv E.W.ptr budget cap) (fun a G' m' d' => d' ≤ d ∧ m'.current = t ∧
       ∃ now c₁ c' x' r', C.Step c now c₁ ∧
-        Result C M (nanos now + budget.nanoseconds.toInt) c₁ x cap.toNat a c' x' ∧
+        Answer C M (nanos now + budget.nanoseconds.toInt) c₁ x cap.toNat a c' x' ∧
         timed (owned C M io f c' x') r' ∧ P.inv (upd G' t (L.setPart g r')) m') G m d := by
   unfold solvePausedWithin
   fsym [wp_part hE hcost (now_ct hv hnow _ _) hgo,

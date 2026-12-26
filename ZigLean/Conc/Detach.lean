@@ -1,29 +1,34 @@
 import ZigLean.Conc.Share
+import ZigLean.Os.Thread
 import ZigLean.Sep.Thread.ThreadOwned
 import ZigLean.Sep.Fsym.AutoAttr
 
 /-!
-# Detached threads and join-handle ownership (C07)
+# Join handles and detached threads (C07)
 
-The model rules of `Thread.detach` and of an explicit handle transfer
+The model rules of `Thread.claim` (the join call), `Thread.join` (its end) and `Thread.detach`
 (`ZigLean/Mem/Thread.lean`), and what they guarantee.
 
-- **One authorized join owner.** A thread record names the owner of its join handle
-  (`ThreadRec.spawner`: the spawner, until `Thread.transferHandle` moves it) and whether the handle
-  was consumed (`joined`). From any memory, at most one thread can join or detach a handle
-  (`join_owner_unique`, `detach_owner_unique`), and after a successful join or detach every later
-  join or detach of it, by any thread, throws `.illegal` (`join_after_join`, `join_after_detach`,
-  `detach_after_join`, `detach_after_detach`). A transfer moves the right: afterwards the new owner's
-  handle is valid (`transfer_joinValid`) and every other thread, including the old owner, throws
-  `.illegal` at a join or detach (`join_after_transfer`, `detach_after_transfer`). The scheduler
-  does not wait at a join of a consumed or foreign handle (`Thread.joinValid` is `false`), so the
-  error is reported at once.
-- **Detach.** A detached thread runs independently of its parent: the scheduler keeps running
-  it, and `checkJoinedByChild` no longer requires its join (`joinedAll` counts it consumed,
-  `joinedAll_detach`), so the parent may end first. There is no happens-before edge from the
-  detached thread to anyone (`detach_clocks`). `main`'s end ends the run, as the process exit does
-  (premise THR-10): a detached thread takes no turn after `main`'s end, so an access it would
-  make only after that point is not explored by the scheduler.
+- **The right belongs to the handle.** Any thread that the spawn happened before may consume the
+  handle of a thread, by a join or a detach (`claim_run`, `detach_run`); without that edge both are
+  `.illegal` (`claim_unordered`). A spawn gives the new thread a clock above every spawn that its
+  parent knows, so a captured handle is open for it (`fork_covers`).
+- **Consumed once.** After a join call or a detach, every later join call or detach of the handle, by
+  any thread, is `.illegal`, also while the first join still waits (`claim_consumes`,
+  `detach_consumes`); no thread operation gives the right back (`ThreadStep.consumed`). A self-join
+  is `.illegal` (`claim_self`).
+- **No circle.** Joins that go up in a rank never wait for themselves (`Conc.joinCycle_of_rank`); a circle of
+  waiting joins is `.illegal` (`Thread.joinValid`).
+- **The reachable records** (`Reach`, `HandlesOk`): from a program's start, over every thread operation
+  (a spawn, one that fails, a join call, the end of a join, a detach, an exit) and every other step, a
+  handle is in one of the four states of `ThreadRec` (`Reach.states`), and the spawner's clock covers
+  the spawn. So `Thread.handleOpen` asks exactly that the clock of the consumer covers the spawn
+  (`handleOpen_iff`); its disjunct for the spawner changes no answer.
+- **Detach.** A detached thread runs independently of its creator: the scheduler keeps running it, and
+  `main` may end first (`Sched.State.leaks`, `allConsumed` counts it consumed). There is no
+  happens-before edge from the detached thread to anyone (`detach_clocks`). `main`'s end ends the run,
+  as the process exit does (premise THR-10): a detached thread takes no turn after `main`'s end, so an
+  access it would make only after that point is not explored by the scheduler.
 - **Stack data.** A detached thread can outlive the frame of the function that spawned it. The
   frame's stack blocks die at the frame's exit (`free`), and every access to a dead block, by any
   thread, throws `.illegal` (`access_dead_any`, `load_dead`, `store_dead`, `frame_exit_kills`): no
@@ -36,8 +41,6 @@ The model rules of `Thread.detach` and of an explicit handle transfer
   (`not_bytesAt_granted`), and a detached thread is never joined, so no join returns the region.
   A detached worker may only capture values, or heap/global regions that it owns and frees itself
   (`Proofs/Models/Detach/Worker.lean`).
-- **Known limit.** A transfer to a thread that has already ended is not rejected: the handle then
-  has an owner that never consumes it, and no end check reports it.
 -/
 
 namespace Zig
@@ -46,15 +49,72 @@ namespace Detach
 
 open Proto
 
-variable {m m' : Mem} {tid : ThreadId}
+variable {m m' : Mem} {tid t u : ThreadId}
 
-private theorem run_get_bind {β : Type} (f : Mem → MemM β) :
-    ((get >>= f : MemM β).run m).run = ((f m).run m).run := rfl
+private theorem get_set_self {rec : ThreadRec} (hr : m.threads[tid]? = some rec) (r : ThreadRec) :
+    (m.threads.set! tid r)[tid]? = some r := by
+  have hlt : tid < m.threads.size := (Array.getElem?_eq_some_iff.mp hr).1
+  simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt hlt]
 
-/-! ## The ops, from a result back to the memory -/
+/-! ## The ops -/
 
+/-- The run of a detach of an open handle. -/
+theorem detach_run {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
+    (h : Thread.handleOpen m tid = true) : ((Thread.detach tid).run m).run =
+      some (.ok ((), { m with threads := m.threads.set! tid { rec with joined := true, released := true } })) := by
+  unfold Thread.detach
+  rw [run_get_bind']
+  simp only [hr, h]; rfl
+
+/-- An open handle has a record. -/
+theorem rec_of_open (h : Thread.handleOpen m tid = true) : ∃ rec, m.threads[tid]? = some rec ∧
+    rec.joined = false ∧ rec.joiner = none ∧ m.isGated tid = false := by
+  unfold Thread.handleOpen at h
+  split at h
+  · rename_i rec hr
+    simp only [Bool.and_eq_true, Bool.not_eq_true', Option.isNone_iff_eq_none] at h
+    exact ⟨rec, hr, h.1.1.1, h.1.1.2, h.1.2⟩
+  · cases h
+
+theorem claim_illegal (h : Thread.handleOpen m tid = false) :
+    ((Thread.claim tid).run m).run = some (.error .illegal) := by
+  rw [claim_run_eq]; split <;> simp [h]
+
+theorem detach_illegal (h : Thread.handleOpen m tid = false) :
+    ((Thread.detach tid).run m).run = some (.error .illegal) := by
+  unfold Thread.detach
+  rw [run_get_bind']
+  cases hr : m.threads[tid]? with
+  | none => rfl
+  | some rec => simp only [h]; rfl
+
+/-- A thread that joins itself (`EDEADLK`). -/
+theorem claim_self : ((Thread.claim m.current).run m).run = some (.error .illegal) := by
+  rw [claim_run_eq]; split <;> simp
+
+/-- What a join call did. -/
+theorem claim_run_ok (h : ((Thread.claim tid).run m).run = some (.ok ((), m'))) :
+    ∃ rec, m.threads[tid]? = some rec ∧ rec.joined = false ∧ rec.joiner = none ∧
+      Thread.handleOpen m tid = true ∧ tid ≠ m.current ∧ m' = m.claimed tid rec := by
+  obtain ⟨rec, hr, ho, hc, hm⟩ := claim_eq h
+  obtain ⟨rec', hr', hj, hn, -⟩ := rec_of_open ho
+  obtain rfl : rec' = rec := Option.some.inj (hr'.symm.trans hr)
+  exact ⟨_, hr, hj, hn, ho, hc, hm⟩
+
+/-- What a detach did. -/
+theorem detach_run_ok (h : ((Thread.detach tid).run m).run = some (.ok ((), m'))) :
+    ∃ rec, m.threads[tid]? = some rec ∧ rec.joined = false ∧ rec.joiner = none ∧
+      Thread.handleOpen m tid = true ∧
+      m' = { m with threads := m.threads.set! tid { rec with joined := true, released := true } } := by
+  cases ho : Thread.handleOpen m tid
+  · rw [detach_illegal ho] at h; cases h
+  · obtain ⟨rec, hr, hj, hn, -⟩ := rec_of_open ho
+    rw [detach_run hr ho] at h; cases h
+    exact ⟨rec, hr, hj, hn, rfl, rfl⟩
+
+/-- What the end of a join did. -/
 theorem join_run_ok (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) :
-    ∃ rec, m.threads[tid]? = some rec ∧ rec.spawner = m.current ∧ rec.joined = false ∧
+    ∃ rec, m.threads[tid]? = some rec ∧ rec.joiner = some m.current ∧ rec.joined = false ∧
       m' = { m with
         clocks := m.clocks.set! m.current
           (VClock.merge (VClock.bump (m.clocks[m.current]!) m.current) (m.clocks[tid]!))
@@ -63,255 +123,360 @@ theorem join_run_ok (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) :
   obtain ⟨rec, hr, hj, rfl⟩ := join_eq h
   have hv := join_valid h
   simp only [Thread.joinValid, hr, Bool.and_eq_true, beq_iff_eq] at hv
-  exact ⟨rec, hr, hv.1.1, hj, rfl⟩
-
-theorem detach_run_ok (h : ((Thread.detach tid).run m).run = some (.ok ((), m'))) :
-    ∃ rec, m.threads[tid]? = some rec ∧ rec.spawner = m.current ∧ rec.joined = false ∧
-      m' = { m with threads := m.threads.set! tid { rec with joined := true, released := true } } := by
-  unfold Thread.detach at h
-  rw [run_get_bind] at h
-  cases hr : m.threads[tid]? with
-  | none => simp only [hr] at h; cases h
-  | some rec =>
-    simp only [hr] at h
-    by_cases hc : (rec.spawner != m.current || rec.joined || m.isGated tid) = true
-    · simp only [hc, ↓reduceIte] at h; cases h
-    · simp only [Bool.not_eq_true] at hc
-      simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
-      simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq] at hc
-      refine ⟨rec, rfl, hc.1.1, hc.1.2, ?_⟩
-      simp only [StateT.run, set, StateT.set, pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
-        Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at h
-      exact h.2.symm
-
-theorem transfer_run_ok {owner : ThreadId}
-    (h : ((Thread.transferHandle tid owner).run m).run = some (.ok ((), m'))) :
-    ∃ rec, m.threads[tid]? = some rec ∧ rec.spawner = m.current ∧ rec.joined = false ∧
-      owner ≠ tid ∧ owner < m.threads.size ∧
-      m' = { m with threads := m.threads.set! tid { rec with spawner := owner } } := by
-  unfold Thread.transferHandle at h
-  rw [run_get_bind] at h
-  cases hr : m.threads[tid]? with
-  | none => simp only [hr] at h; cases h
-  | some rec =>
-    simp only [hr] at h
-    by_cases hc : (rec.spawner != m.current || rec.joined || m.isGated tid || owner == tid ||
-        decide (m.threads.size ≤ owner)) = true
-    · simp only [hc, ↓reduceIte] at h; cases h
-    · simp only [Bool.not_eq_true] at hc
-      simp only [hc, Bool.false_eq_true, ↓reduceIte] at h
-      simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq, beq_eq_false_iff_ne,
-        decide_eq_false_iff_not, Nat.not_le] at hc
-      refine ⟨rec, rfl, hc.1.1.1.1, hc.1.1.1.2, hc.1.2, hc.2, ?_⟩
-      simp only [StateT.run, set, StateT.set, pure, ExceptT.pure, ExceptT.mk, ExceptT.run,
-        Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at h
-      exact h.2.symm
-
-/-- The run of a valid detach. -/
-theorem detach_run {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
-    (hs : rec.spawner = m.current) (hj : rec.joined = false)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
-    ((Thread.detach tid).run m).run =
-      some (.ok ((), { m with threads := m.threads.set! tid { rec with joined := true, released := true } })) := by
-  have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
-  unfold Thread.detach
-  simp [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, ExceptT.run,
-    ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure, set, StateT.set, hr, hs, hj, hng]
-
-/-- The run of a valid transfer. -/
-theorem transfer_run {owner : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
-    (hs : rec.spawner = m.current) (hj : rec.joined = false) (hne : owner ≠ tid)
-    (hlt : owner < m.threads.size) (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
-    ((Thread.transferHandle tid owner).run m).run =
-      some (.ok ((), { m with threads := m.threads.set! tid { rec with spawner := owner } })) := by
-  have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
-  unfold Thread.transferHandle
-  have hle : ¬ m.threads.size ≤ owner := Nat.not_le.mpr hlt
-  simp [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, ExceptT.run,
-    ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure, set, StateT.set, hr, hs, hj,
-    hne, hle, hng]
-
-/-! ## Invalid handles throw `.illegal` -/
-
-/-- The handle is valid exactly when the caller owns it, it is not consumed and it is not a
-gated deferred task. -/
-theorem joinValid_iff {t : ThreadId} :
-    Thread.joinValid m t tid = true ↔
-      ∃ rec, m.threads[tid]? = some rec ∧ rec.spawner = t ∧ rec.joined = false ∧
-        m.isGated tid = false := by
-  unfold Thread.joinValid
-  cases m.threads[tid]? with
-  | none => simp
-  | some rec => simp [and_assoc]
+  exact ⟨rec, hr, hv.1.1.1, hj, rfl⟩
 
 theorem join_invalid (hv : Thread.joinValid m m.current tid = false) :
     ((Thread.join tid).run m).run = some (.error .illegal) := by
-  unfold Thread.join
-  rw [run_get_bind]
-  unfold Thread.joinValid at hv
-  cases hr : m.threads[tid]? with
+  rw [join_run_eq]
+  cases m.threads[tid]? with
   | none => rfl
-  | some rec =>
-    simp only [hr, Bool.and_eq_false_iff, beq_eq_false_iff_ne, Bool.not_eq_false'] at hv ⊢
-    have hc : (rec.spawner != m.current || rec.joined || m.isGated tid) = true := by
-      rcases hv with (hv | hv) | hv <;> simp [hv]
-    simp only [hc, ↓reduceIte]; rfl
+  | some rec => simp [hv]
 
-theorem detach_invalid (hv : Thread.joinValid m m.current tid = false) :
-    ((Thread.detach tid).run m).run = some (.error .illegal) := by
-  unfold Thread.detach
-  rw [run_get_bind]
-  unfold Thread.joinValid at hv
-  cases hr : m.threads[tid]? with
-  | none => rfl
-  | some rec =>
-    simp only [hr, Bool.and_eq_false_iff, beq_eq_false_iff_ne, Bool.not_eq_false'] at hv ⊢
-    have hc : (rec.spawner != m.current || rec.joined || m.isGated tid) = true := by
-      rcases hv with (hv | hv) | hv <;> simp [hv]
-    simp only [hc, ↓reduceIte]; rfl
+/-! ## Consumed once -/
 
-/-- A detach succeeds only on a handle that is not a gated deferred task. -/
-theorem detach_not_gated (h : ((Thread.detach tid).run m).run = some (.ok ((), m'))) :
-    m.isGated tid = false := by
-  unfold Thread.detach at h
-  rw [run_get_bind] at h
-  cases hr : m.threads[tid]? with
-  | none => simp only [hr] at h; cases h
-  | some rec =>
-    simp only [hr] at h
-    cases hg : m.isGated tid
+/-- The handle of `tid` is consumed: a join call named a joiner, or the thread was joined, detached or
+exited. -/
+def Consumed (m : Mem) (tid : ThreadId) : Prop :=
+  ∃ rec, m.threads[tid]? = some rec ∧ (rec.joined = true ∨ rec.joiner ≠ none)
+
+/-- **A consumed handle has no second consumer**: a join call and a detach, by any thread, are
+`.illegal`. -/
+theorem Consumed.illegal (h : Consumed m tid) (u : ThreadId) :
+    ((Thread.claim tid).run { m with current := u }).run = some (.error .illegal) ∧
+      ((Thread.detach tid).run { m with current := u }).run = some (.error .illegal) := by
+  obtain ⟨rec, hr, hc⟩ := h
+  have ho : Thread.handleOpen { m with current := u } tid = false := by
+    cases ho : Thread.handleOpen { m with current := u } tid
     · rfl
-    · simp only [hg, Bool.or_true, Bool.true_or, ↓reduceIte] at h; cases h
+    · obtain ⟨rec', hr', hj, hn, -⟩ := rec_of_open ho
+      obtain rfl : rec' = rec := Option.some.inj (hr'.symm.trans hr)
+      rcases hc with hc | hc
+      · rw [hj] at hc; cases hc
+      · exact absurd hn hc
+  exact ⟨claim_illegal ho, detach_illegal ho⟩
 
-/-- A transfer succeeds only on a handle that is not a gated deferred task. -/
-theorem transfer_not_gated {owner : ThreadId}
-    (h : ((Thread.transferHandle tid owner).run m).run = some (.ok ((), m'))) :
-    m.isGated tid = false := by
-  unfold Thread.transferHandle at h
-  rw [run_get_bind] at h
-  cases hr : m.threads[tid]? with
-  | none => simp only [hr] at h; cases h
-  | some rec =>
-    simp only [hr] at h
-    cases hg : m.isGated tid
-    · rfl
-    · simp only [hg, Bool.or_true, Bool.true_or, ↓reduceIte] at h; cases h
+/-- **Two consumers, any order**: after a join call, a join call or detach by any thread `u` is
+`.illegal`, before the join is done too. -/
+theorem claim_consumes (h : ((Thread.claim tid).run m).run = some (.ok ((), m'))) (u : ThreadId) :
+    ((Thread.claim tid).run { m' with current := u }).run = some (.error .illegal) ∧
+      ((Thread.detach tid).run { m' with current := u }).run = some (.error .illegal) := by
+  obtain ⟨rec, hr, -, -, -, -, rfl⟩ := claim_run_ok h
+  exact Consumed.illegal ⟨_, get_set_self hr _, .inr (Option.some_ne_none _)⟩ u
 
-theorem joinValid_of_detach (h : ((Thread.detach tid).run m).run = some (.ok ((), m'))) :
-    Thread.joinValid m m.current tid = true := by
-  obtain ⟨rec, hr, hs, hj, -⟩ := detach_run_ok h
-  exact joinValid_iff.mpr ⟨rec, hr, hs, hj, detach_not_gated h⟩
+/-- After the end of a join, a join call or a detach, by any thread, is `.illegal`. -/
+theorem join_consumes (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) (u : ThreadId) :
+    ((Thread.claim tid).run { m' with current := u }).run = some (.error .illegal) ∧
+      ((Thread.detach tid).run { m' with current := u }).run = some (.error .illegal) := by
+  obtain ⟨rec, hr, -, -, rfl⟩ := join_run_ok h
+  exact Consumed.illegal ⟨_, get_set_self hr _, .inl rfl⟩ u
 
-/-! ## One authorized join owner -/
+/-- After a detach, a join call or a second detach, by any thread, is `.illegal`. -/
+theorem detach_consumes (h : ((Thread.detach tid).run m).run = some (.ok ((), m'))) (u : ThreadId) :
+    ((Thread.claim tid).run { m' with current := u }).run = some (.error .illegal) ∧
+      ((Thread.detach tid).run { m' with current := u }).run = some (.error .illegal) := by
+  obtain ⟨rec, hr, -, -, -, rfl⟩ := detach_run_ok h
+  exact Consumed.illegal ⟨_, get_set_self hr _, .inl rfl⟩ u
 
-/-- **One owner.** From one memory, at most one thread can join the handle `tid`. -/
-theorem join_owner_unique {t u : ThreadId} {m₁ m₂ : Mem}
+/-- **One waiter**: from one memory at most one thread can finish a join of `tid`. -/
+theorem join_owner_unique {m₁ m₂ : Mem}
     (h₁ : ((Thread.join tid).run { m with current := t }).run = some (.ok ((), m₁)))
     (h₂ : ((Thread.join tid).run { m with current := u }).run = some (.ok ((), m₂))) : t = u := by
   obtain ⟨r₁, hr₁, hs₁, -⟩ := join_run_ok h₁
   obtain ⟨r₂, hr₂, hs₂, -⟩ := join_run_ok h₂
-  have : r₁ = r₂ := Option.some.inj (hr₁.symm.trans hr₂)
-  subst this
-  exact hs₁.symm.trans hs₂
+  obtain rfl : r₁ = r₂ := Option.some.inj (hr₁.symm.trans hr₂)
+  exact Option.some.inj (hs₁.symm.trans hs₂)
 
-/-- At most one thread can detach the handle `tid`, and it is the one that could join it. -/
-theorem detach_owner_unique {t u : ThreadId} {m₁ m₂ : Mem}
-    (h₁ : ((Thread.detach tid).run { m with current := t }).run = some (.ok ((), m₁)))
-    (h₂ : ((Thread.join tid).run { m with current := u }).run = some (.ok ((), m₂)) ∨
-      ((Thread.detach tid).run { m with current := u }).run = some (.ok ((), m₂))) : t = u := by
-  obtain ⟨r₁, hr₁, hs₁, -⟩ := detach_run_ok h₁
-  have ⟨r₂, hr₂, hs₂⟩ : ∃ r₂, m.threads[tid]? = some r₂ ∧ r₂.spawner = u := by
-    rcases h₂ with h₂ | h₂
-    · obtain ⟨r₂, hr₂, hs₂, -⟩ := join_run_ok h₂; exact ⟨r₂, hr₂, hs₂⟩
-    · obtain ⟨r₂, hr₂, hs₂, -⟩ := detach_run_ok h₂; exact ⟨r₂, hr₂, hs₂⟩
-  have : r₁ = r₂ := Option.some.inj (hr₁.symm.trans hr₂)
-  subst this
-  exact hs₁.symm.trans hs₂
+/-! ## The consumer happens after the spawn -/
 
-/-- A consumed handle is not valid for any thread. -/
-theorem joinValid_consumed {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
-    (hj : rec.joined = true) (t : ThreadId) : Thread.joinValid m t tid = false := by
-  simp [Thread.joinValid, hr, hj]
+/-- Without the edge from the spawn, a thread other than the spawner can neither join nor detach. -/
+theorem claim_unordered {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
+    (hs : rec.spawner ≠ m.current) {b : VClock} (hb : m.born[tid]? = some b)
+    (hc : VClock.le b (m.clocks[m.current]!) = false) :
+    ((Thread.claim tid).run m).run = some (.error .illegal) ∧
+      ((Thread.detach tid).run m).run = some (.error .illegal) := by
+  have ho : Thread.handleOpen m tid = false := by
+    have hs' : (rec.spawner == m.current) = false := by simpa using hs
+    simp [Thread.handleOpen, hr, hb, hc, hs']
+  exact ⟨claim_illegal ho, detach_illegal ho⟩
 
-private theorem get_set_self {rec : ThreadRec} (hr : m.threads[tid]? = some rec) (r : ThreadRec) :
-    (m.threads.set! tid r)[tid]? = some r := by
-  have hlt : tid < m.threads.size := (Array.getElem?_eq_some_iff.mp hr).1
-  simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt hlt]
+/-- **A captured handle**: a clock below the parent's is below the new thread's, so a handle whose
+spawn the parent happens after is one whose spawn the child happens after. -/
+theorem fork_covers {gt : Bool} {c : ThreadId} {b : VClock} (hcs : m.clocks.size = m.threads.size)
+    (hb : VClock.le b (m.clocks[t]!) = true)
+    (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
+    VClock.le b (m'.clocks[c]!) = true := by
+  rw [forkWith_run] at hf; cases hf
+  refine VClock.le_trans hb ?_
+  rw [getElem!_push, ite_eq_right (by simp [hcs]), ite_eq_left (by simp [hcs])]
+  exact VClock.le_bump _ _
 
-/-- **Join once.** After a join, every later join of the handle, by any thread, throws
-`.illegal`. -/
-theorem join_after_join (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) (t : ThreadId) :
-    ((Thread.join tid).run { m' with current := t }).run = some (.error .illegal) := by
-  obtain ⟨rec, hr, -, -, rfl⟩ := join_run_ok h
-  exact join_invalid (joinValid_consumed (get_set_self hr _) rfl t)
+/-- The clock of a new handle, which its spawner's clock covers. -/
+theorem fork_born {gt : Bool} {c : ThreadId} (hbs : m.born.size = m.threads.size)
+    (hcs : m.clocks.size = m.threads.size) (ht : t < m.threads.size)
+    (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
+    ∃ b, m'.born[c]? = some b ∧ VClock.le b (m'.clocks[t]!) = true := by
+  rw [forkWith_run] at hf; cases hf
+  have ht' : t < m.clocks.size := by rw [hcs]; exact ht
+  refine ⟨_, by simp [← hbs]; rfl, ?_⟩
+  rw [getElem!_push, ite_eq_left (by simpa using ht'), getElem!_set!_ite, ite_eq_left ⟨rfl, ht'⟩]
+  exact VClock.le_refl _
 
-/-- After a join, a detach of the handle, by any thread, throws `.illegal`. -/
-theorem detach_after_join (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) (t : ThreadId) :
-    ((Thread.detach tid).run { m' with current := t }).run = some (.error .illegal) := by
-  obtain ⟨rec, hr, -, -, rfl⟩ := join_run_ok h
-  exact detach_invalid (joinValid_consumed (get_set_self hr _) rfl t)
+/-! ## The reachable records -/
 
-/-- **Detach consumes the handle.** After a detach, a join of the handle, by any thread, throws
-`.illegal`; the scheduler does not wait for the detached thread (`joinValid` is `false`). -/
-theorem join_after_detach (h : ((Thread.detach tid).run m).run = some (.ok ((), m')))
-    (t : ThreadId) :
-    Thread.joinValid m' t tid = false ∧
-      ((Thread.join tid).run { m' with current := t }).run = some (.error .illegal) := by
-  obtain ⟨rec, hr, -, -, rfl⟩ := detach_run_ok h
-  exact ⟨joinValid_consumed (get_set_self hr _) rfl t,
-    join_invalid (joinValid_consumed (get_set_self hr _) rfl t)⟩
+/-- One step of a run, as far as the join handles go: each thread operation, and any other step. -/
+inductive ThreadStep : Mem → Mem → Prop
+  /-- A spawn (`gt`: of a deferred task). -/
+  | spawn {m m' : Mem} {gt : Bool} {c : ThreadId}
+      (h : ((Thread.forkWith gt).run m).run = some (.ok (c, m'))) : ThreadStep m m'
+  /-- A spawn that the environment fails: no thread, no change. -/
+  | spawnFails {m : Mem} : ThreadStep m m
+  /-- A join call. -/
+  | claim {m m' : Mem} {tid : ThreadId}
+      (h : ((Thread.claim tid).run m).run = some (.ok ((), m'))) : ThreadStep m m'
+  /-- The end of a join. -/
+  | join {m m' : Mem} {tid : ThreadId}
+      (h : ((Thread.join tid).run m).run = some (.ok ((), m'))) : ThreadStep m m'
+  | detach {m m' : Mem} {tid : ThreadId}
+      (h : ((Thread.detach tid).run m).run = some (.ok ((), m'))) : ThreadStep m m'
+  /-- The exit of a Linux `clone` thread. -/
+  | exit {m m' : Mem} (h : (Os.markExited.run m).run = some (.ok ((), m'))) : ThreadStep m m'
+  /-- Any other step, also the start of another thread's turn: it keeps the handles' records and lowers
+  no clock. -/
+  | other {m m' : Mem} (hcur : m'.current < m'.threads.size)
+      (hsz : m'.threads.size = m.threads.size) (hcs : m'.clocks.size = m.clocks.size)
+      (hb : m'.born = m.born)
+      (hr : ∀ (u : ThreadId) r', m'.threads[u]? = some r' → ∃ r, m.threads[u]? = some r ∧
+        r'.spawner = r.spawner ∧ r'.joined = r.joined ∧ r'.released = r.released ∧ r'.joiner = r.joiner)
+      (hc : ∀ u : Nat, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true) : ThreadStep m m'
 
-/-- A second detach throws `.illegal`. -/
-theorem detach_after_detach (h : ((Thread.detach tid).run m).run = some (.ok ((), m')))
-    (t : ThreadId) :
-    ((Thread.detach tid).run { m' with current := t }).run = some (.error .illegal) := by
-  obtain ⟨rec, hr, -, -, rfl⟩ := detach_run_ok h
-  exact detach_invalid (joinValid_consumed (get_set_self hr _) rfl t)
+/-- The memories of a run that starts with `main` alone. -/
+inductive Reach : Mem → Prop
+  | start {m : Mem} (hth : m.threads = #[{ spawner := 0, joined := true }]) (hb : m.born = #[#[]])
+      (hc : m.clocks.size = 1) (h0 : m.current = 0) : Reach m
+  | step {m m' : Mem} (h : Reach m) (hs : ThreadStep m m') : Reach m'
 
-/-- **Transfer.** After a transfer of `tid` to `owner`, `owner` holds a valid handle, and it
-is the only thread that can join or detach `tid`: every other thread, including the old owner,
-throws `.illegal`. -/
-theorem transfer_joinValid {owner : ThreadId}
-    (h : ((Thread.transferHandle tid owner).run m).run = some (.ok ((), m'))) :
-    Thread.joinValid m' owner tid = true := by
-  have hg := transfer_not_gated h
-  obtain ⟨rec, hr, -, hj, -, -, rfl⟩ := transfer_run_ok h
-  refine joinValid_iff.mpr ⟨_, get_set_self hr _, rfl, hj, ?_⟩
-  have e := get_set_self (m := { m with current := m.current }) hr { rec with spawner := owner }
-  simp only [Mem.isGated, hr] at hg ⊢
-  rw [e]
-  simpa using hg
+/-- What every reachable memory satisfies. -/
+structure HandlesOk (m : Mem) : Prop where
+  bsize : m.born.size = m.threads.size
+  csize : m.clocks.size = m.threads.size
+  cur : m.current < m.threads.size
+  /-- `main` has no handle. -/
+  root : ∃ r, m.threads[0]? = some r ∧ r.joined = true ∧ r.joiner = none
+  /-- A released record has no joiner; a consumed one that is not released has one. -/
+  recs : ∀ (u : ThreadId) r, m.threads[u]? = some r → u ≠ 0 →
+    (r.released = true → r.joined = true ∧ r.joiner = none) ∧
+      (r.joined = true → r.released = false → r.joiner ≠ none)
+  /-- The spawner's clock covers the spawn. -/
+  covers : ∀ (u : ThreadId) r b, m.threads[u]? = some r → m.born[u]? = some b →
+    VClock.le b (m.clocks[r.spawner]!) = true
 
-private theorem joinValid_foreign {owner t : ThreadId} {r : ThreadRec}
-    (hr : m'.threads[tid]? = some r) (hs : r.spawner = owner) (ht : t ≠ owner) :
-    Thread.joinValid m' t tid = false := by
-  have hb : (owner == t) = false := by simp [Ne.symm ht]
-  unfold Thread.joinValid
-  rw [hr]
-  simp [hs, hb]
+private theorem set_get {ts : Array ThreadRec} {i j : Nat} {r r' : ThreadRec}
+    (h : (ts.set! i r')[j]? = some r) :
+    (j = i ∧ i < ts.size ∧ r = r') ∨ (j ≠ i ∧ ts[j]? = some r) := by
+  rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds] at h
+  split at h
+  · rename_i e; subst e
+    split at h
+    · rename_i hlt; exact .inl ⟨rfl, hlt, (Option.some.inj h).symm⟩
+    · cases h
+  · rename_i e; exact .inr ⟨Ne.symm e, h⟩
 
-theorem join_after_transfer {owner t : ThreadId}
-    (h : ((Thread.transferHandle tid owner).run m).run = some (.ok ((), m'))) (ht : t ≠ owner) :
-    ((Thread.join tid).run { m' with current := t }).run = some (.error .illegal) := by
-  obtain ⟨rec, hr, -, -, -, -, rfl⟩ := transfer_run_ok h
-  exact join_invalid (joinValid_foreign (get_set_self (m := { m with current := t }) hr _) rfl ht)
+/-- A change of one record that keeps its spawner and its table row keeps `HandlesOk`. -/
+private theorem HandlesOk.set (h : HandlesOk m) {rec rec' : ThreadRec} {cs : Array VClock}
+    (hr : m.threads[tid]? = some rec) (hsp : rec'.spawner = rec.spawner)
+    (hsz : cs.size = m.clocks.size) (hc : ∀ u : Nat, VClock.le (m.clocks[u]!) (cs[u]!) = true)
+    (h0 : tid = 0 → rec'.joined = true ∧ rec'.joiner = none)
+    (hrow : (rec'.released = true → rec'.joined = true ∧ rec'.joiner = none) ∧
+      (rec'.joined = true → rec'.released = false → rec'.joiner ≠ none) ∨ tid = 0)
+    (hth : m'.threads = m.threads.set! tid rec') (hcl : m'.clocks = cs) (hb : m'.born = m.born)
+    (hcu : m'.current = m.current) : HandlesOk m' := by
+  have hs : m'.threads.size = m.threads.size := by rw [hth]; simp
+  refine ⟨by rw [hb, hs]; exact h.bsize, by rw [hcl, hs, hsz]; exact h.csize,
+    by rw [hcu, hs]; exact h.cur, ?_, fun u r hu hne => ?_, fun u r b hu hbu => ?_⟩
+  · obtain ⟨r, hr0, h1, h2⟩ := h.root
+    by_cases e : tid = 0
+    · subst e
+      exact ⟨rec', by rw [hth]; exact get_set_self hr0 _, h0 rfl⟩
+    · exact ⟨r, by rw [hth, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne e]; exact hr0,
+        h1, h2⟩
+  · rw [hth] at hu
+    rcases set_get hu with ⟨rfl, -, rfl⟩ | ⟨-, hu⟩
+    · exact hrow.resolve_right hne
+    · exact h.recs u r hu hne
+  · rw [hb] at hbu; rw [hth] at hu; rw [hcl]
+    rcases set_get hu with ⟨rfl, -, rfl⟩ | ⟨-, hu⟩
+    · rw [hsp]; exact VClock.le_trans (h.covers _ _ _ hr hbu) (hc _)
+    · exact VClock.le_trans (h.covers _ _ _ hu hbu) (hc _)
 
-theorem detach_after_transfer {owner t : ThreadId}
-    (h : ((Thread.transferHandle tid owner).run m).run = some (.ok ((), m'))) (ht : t ≠ owner) :
-    ((Thread.detach tid).run { m' with current := t }).run = some (.error .illegal) := by
-  obtain ⟨rec, hr, -, -, -, -, rfl⟩ := transfer_run_ok h
-  exact detach_invalid (joinValid_foreign (get_set_self (m := { m with current := t }) hr _) rfl ht)
+/-- Every step keeps it. -/
+theorem HandlesOk.step (h : HandlesOk m) (hs : ThreadStep m m') : HandlesOk m' := by
+  have root_ne : ∀ {tid : ThreadId} {rec : ThreadRec}, m.threads[tid]? = some rec →
+      rec.joined = false → tid ≠ 0 := fun hr hj e => by
+    obtain ⟨r, h0, h1, -⟩ := h.root
+    subst e; rw [hr] at h0; cases h0; rw [hj] at h1; cases h1
+  cases hs with
+  | spawnFails => exact h
+  | claim hc =>
+    obtain ⟨rec, hr, hj, -, -, -, rfl⟩ := claim_run_ok hc
+    have hne := root_ne hr hj
+    refine h.set (rec' := { rec with joiner := some m.current }) (cs := m.clocks) hr rfl rfl
+      (fun _ => VClock.le_refl _) (fun e => absurd e hne)
+      (.inl ⟨fun hrel => ?_, fun _ _ => Option.some_ne_none _⟩) rfl rfl rfl rfl
+    rw [((h.recs _ _ hr hne).1 hrel).1] at hj; cases hj
+  | detach hd =>
+    obtain ⟨rec, hr, hj, hn, -, rfl⟩ := detach_run_ok hd
+    exact h.set (rec' := { rec with joined := true, released := true }) (cs := m.clocks) hr rfl rfl
+      (fun _ => VClock.le_refl _) (fun e => absurd e (root_ne hr hj))
+      (.inl ⟨fun _ => ⟨rfl, hn⟩, fun _ e => absurd e (by simp)⟩) rfl rfl rfl rfl
+  | join hj =>
+    obtain ⟨rec, hr, hjn, hjd, rfl⟩ := join_run_ok hj
+    have hne := root_ne hr hjd
+    refine h.set (rec' := { rec with joined := true }) (cs := m.clocks.set! m.current _) hr rfl
+      (by simp) (fun u => ?_) (fun e => absurd e hne)
+      (.inl ⟨fun hrel => ?_, fun _ _ => hjn ▸ Option.some_ne_none _⟩) rfl rfl rfl rfl
+    · rw [getElem!_set!_ite]
+      split
+      · rename_i e; rw [e.1]
+        exact VClock.le_trans (VClock.le_bump _ _) (VClock.le_merge_left _ _)
+      · exact VClock.le_refl _
+    · rw [((h.recs _ _ hr hne).1 hrel).1] at hjd; cases hjd
+  | exit he =>
+    obtain rfl : { m with threads := m.threads.modify m.current fun r =>
+        { r with joined := true, released := true, joiner := none } } = m' := by
+      simpa [Os.markExited] using he
+    have hr := Array.getElem?_eq_getElem h.cur
+    refine h.set (cs := m.clocks) (rec' := { m.threads[m.current]'h.cur with
+      joined := true, released := true, joiner := none }) hr rfl rfl (fun _ => VClock.le_refl _)
+      (fun _ => ⟨rfl, rfl⟩) (.inl ⟨fun _ => ⟨rfl, rfl⟩, fun _ e => absurd e (by simp)⟩) ?_ rfl rfl rfl
+    refine Array.ext_getElem? fun i => ?_
+    rw [Array.getElem?_modify, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
+    split
+    · rename_i e; subst e; simp [hr, h.cur]
+    · rfl
+  | spawn hf =>
+    rw [forkWith_run] at hf; cases hf
+    have hcur : m.current < m.clocks.size := h.csize ▸ h.cur
+    have hgrow : ∀ u : Nat, u < m.clocks.size → VClock.le (m.clocks[u]!)
+        (((m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current)).push
+          (VClock.bump (m.clocks[m.current]!) m.current))[u]!) = true := fun u hu => by
+      rw [getElem!_push, ite_eq_left (by simpa using hu), getElem!_set!_ite]
+      split
+      · rename_i e; rw [e.1]; exact VClock.le_bump _ _
+      · exact VClock.le_refl _
+    have hgr : ∀ u : Nat, VClock.le (m.clocks[u]!)
+        (((m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current)).push
+          (VClock.bump (m.clocks[m.current]!) m.current))[u]!) = true := fun u => by
+      by_cases hu : u < m.clocks.size
+      · exact hgrow u hu
+      · rw [getElem!_neg m.clocks u hu]; exact VClock.le_default _
+    refine ⟨by simp [h.bsize], by simp [h.csize], by simp; exact Nat.lt_succ_of_lt h.cur, ?_,
+      fun u r hu hne => ?_, fun u r b hu hb => ?_⟩
+    · obtain ⟨r, hr0, h1, h2⟩ := h.root
+      have := (Array.getElem?_eq_some_iff.mp hr0).1
+      exact ⟨r, by simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact hr0, h1, h2⟩
+    · simp only [Array.getElem?_push] at hu
+      split at hu
+      · cases hu; exact ⟨nofun, nofun⟩
+      · exact h.recs u r hu hne
+    · simp only [Array.getElem?_push] at hu hb
+      split at hu
+      · rename_i e; cases hu
+        rw [ite_eq_left (by rw [h.bsize]; exact e)] at hb; cases hb
+        show VClock.le _ (((m.clocks.set! m.current _).push _)[m.current]!) = true
+        rw [getElem!_push, ite_eq_left (by simpa using hcur), getElem!_set!_ite,
+          ite_eq_left ⟨rfl, hcur⟩]
+        exact VClock.le_refl _
+      · rename_i e
+        rw [ite_eq_right (by rw [h.bsize]; exact e)] at hb
+        exact VClock.le_trans (h.covers u r b hu hb) (hgr _)
+  | other hcur hsz hcs hb hr hc =>
+    refine ⟨by rw [hb, hsz]; exact h.bsize, by rw [hcs, hsz]; exact h.csize, hcur, ?_,
+      fun u r hu hne => ?_, fun u r b hu hbu => ?_⟩
+    · obtain ⟨r, hr0, h1, h2⟩ := h.root
+      have hlt : 0 < m'.threads.size := hsz ▸ (Array.getElem?_eq_some_iff.mp hr0).1
+      obtain ⟨r₀, h0', -, e2, -, e4⟩ := hr 0 _ (Array.getElem?_eq_getElem hlt)
+      rw [hr0] at h0'; cases h0'
+      exact ⟨_, Array.getElem?_eq_getElem hlt, e2.trans h1, e4.trans h2⟩
+    · obtain ⟨r₀, h0, -, e2, e3, e4⟩ := hr u r hu
+      rw [e2, e3, e4]; exact h.recs u r₀ h0 hne
+    · obtain ⟨r₀, h0, e1, -⟩ := hr u r hu
+      rw [e1]; exact VClock.le_trans (h.covers u r₀ b h0 (hb ▸ hbu)) (hc _)
 
-/-- The new owner's join succeeds (the old owner's would not: `join_after_transfer`). -/
-theorem join_after_transfer_owner {owner : ThreadId}
-    (h : ((Thread.transferHandle tid owner).run m).run = some (.ok ((), m'))) :
-    ∃ m'', ((Thread.join tid).run { m' with current := owner }).run = some (.ok ((), m'')) := by
-  have hg := transfer_not_gated h
-  obtain ⟨rec, hr, -, hj, -, -, rfl⟩ := transfer_run_ok h
-  exact join_run (get_set_self hr _) rfl hj (by
-    by_cases hgr : rec.gated = false
-    · exact .inl hgr
-    · exact .inr (by simpa [Mem.isGated, hr, hgr] using hg))
+theorem Reach.ok (h : Reach m) : HandlesOk m := by
+  induction h with
+  | @start m hth hb hc h0 =>
+    refine ⟨by rw [hb, hth]; rfl, by rw [hc, hth]; rfl, by rw [h0, hth]; decide,
+      ⟨_, by rw [hth]; rfl, rfl, rfl⟩, fun u r hu hne => ?_, fun u r b _ hbu => ?_⟩
+    · have := (Array.getElem?_eq_some_iff.mp hu).1
+      rw [hth] at this; exact absurd (Nat.lt_one_iff.mp this) hne
+    · rw [hb] at hbu
+      have := (Array.getElem?_eq_some_iff.mp hbu).1
+      obtain rfl : u = 0 := Nat.lt_one_iff.mp this
+      cases hbu; exact VClock.le_default _
+  | step _ hs ih => exact ih.step hs
+
+/-- **The four states of a handle** (the table of `ThreadRec`): open, a join waits, joined, or
+detached or exited. No other combination of the fields is reachable. -/
+theorem Reach.states (h : Reach m) (hu : u ≠ 0) {r : ThreadRec} (hr : m.threads[u]? = some r) :
+    (r.joined = false ∧ r.joiner = none ∧ r.released = false) ∨
+    (r.joined = false ∧ (∃ j, r.joiner = some j) ∧ r.released = false) ∨
+    (r.joined = true ∧ (∃ j, r.joiner = some j) ∧ r.released = false) ∨
+    (r.joined = true ∧ r.joiner = none ∧ r.released = true) := by
+  obtain ⟨h1, h2⟩ := h.ok.recs u r hr hu
+  obtain ⟨_, j, _, _, rel, jn⟩ := r
+  cases j <;> cases rel <;> cases jn <;> simp_all
+
+/-- **`Thread.handleOpen` is the rule "the consumer happens after the spawn"**: in every reachable
+memory its disjunct for the spawner implies the clock's, so it changes no answer. -/
+theorem handleOpen_iff (h : Reach m) : Thread.handleOpen m tid = true ↔
+    ∃ rec b, m.threads[tid]? = some rec ∧ m.born[tid]? = some b ∧ rec.joined = false ∧
+      rec.joiner = none ∧ m.isGated tid = false ∧ VClock.le b (m.clocks[m.current]!) = true := by
+  constructor
+  · intro ho
+    obtain ⟨rec, hr, hj, hn, hg⟩ := rec_of_open ho
+    have hlt : tid < m.born.size := h.ok.bsize ▸ (Array.getElem?_eq_some_iff.mp hr).1
+    refine ⟨rec, _, hr, Array.getElem?_eq_getElem hlt, hj, hn, hg, ?_⟩
+    simp only [Thread.handleOpen, hr, Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq,
+      Array.getElem?_eq_getElem hlt, Option.any_some] at ho
+    rcases ho.2 with hs | hs
+    · rw [← hs]; exact h.ok.covers _ _ _ hr (Array.getElem?_eq_getElem hlt)
+    · exact hs
+  · rintro ⟨rec, b, hr, hb, hj, hn, hg, hc⟩
+    simp [Thread.handleOpen, hr, hb, hj, hn, hg, hc]
+
+/-- **A consumed handle stays consumed**: no step gives the right back. -/
+theorem ThreadStep.consumed (h : ThreadStep m m') (hok : HandlesOk m) (hc : Consumed m tid) :
+    Consumed m' tid := by
+  obtain ⟨r, hr, hcr⟩ := hc
+  have hlt := (Array.getElem?_eq_some_iff.mp hr).1
+  have key : ∀ {i : ThreadId} {rec rec' : ThreadRec}, m.threads[i]? = some rec →
+      (rec.joined = true ∨ rec.joiner ≠ none → rec'.joined = true ∨ rec'.joiner ≠ none) →
+      ∃ x, (m.threads.set! i rec')[tid]? = some x ∧ (x.joined = true ∨ x.joiner ≠ none) :=
+    fun {i rec rec'} hi himp => by
+      by_cases e : i = tid
+      · subst e; rw [hr] at hi; cases hi
+        exact ⟨rec', get_set_self hr _, himp hcr⟩
+      · exact ⟨r, by rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne e]; exact hr, hcr⟩
+  cases h with
+  | spawnFails => exact ⟨r, hr, hcr⟩
+  | claim h => obtain ⟨rec, hi, -, -, -, -, rfl⟩ := claim_run_ok h; exact key hi fun _ => .inr (Option.some_ne_none _)
+  | join h => obtain ⟨rec, hi, -, -, rfl⟩ := join_run_ok h; exact key hi fun _ => .inl rfl
+  | detach h => obtain ⟨rec, hi, -, -, -, rfl⟩ := detach_run_ok h; exact key hi fun _ => .inl rfl
+  | exit h =>
+    obtain rfl : { m with threads := m.threads.modify m.current fun r =>
+        { r with joined := true, released := true, joiner := none } } = m' := by
+      simpa [Os.markExited] using h
+    by_cases e : m.current = tid
+    · exact ⟨_, by simp only [Array.getElem?_modify, e, ↓reduceIte, hr]; rfl, .inl rfl⟩
+    · exact ⟨r, by simp only [Array.getElem?_modify, e, ↓reduceIte, hr], hcr⟩
+  | spawn h =>
+    rw [forkWith_run] at h; cases h
+    exact ⟨r, by simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact hr, hcr⟩
+  | other _ hsz _ _ hrs _ =>
+    have hl : tid < m'.threads.size := by rw [hsz]; exact hlt
+    obtain ⟨r₀, h0, -, e2, -, e4⟩ := hrs tid _ (Array.getElem?_eq_getElem hl)
+    rw [hr] at h0; cases h0
+    exact ⟨_, Array.getElem?_eq_getElem hl, by rw [e2, e4]; exact hcr⟩
 
 /-! ## Detach: independent lifetime, no happens-before edge -/
 
@@ -319,26 +484,20 @@ theorem join_after_transfer_owner {owner : ThreadId}
 theorem detach_clocks (h : ((Thread.detach tid).run m).run = some (.ok ((), m'))) :
     m'.clocks = m.clocks ∧ m'.blocks = m.blocks ∧ m'.footprint = m.footprint ∧
       m'.current = m.current ∧ m'.threads.size = m.threads.size := by
-  obtain ⟨rec, -, -, -, rfl⟩ := detach_run_ok h
+  obtain ⟨rec, -, -, -, -, rfl⟩ := detach_run_ok h
   simp [Array.set!_eq_setIfInBounds]
 
-/-- After a detach, the parent no longer owes a join of the detached thread: if every other
-handle it owns is consumed, it may end (`checkJoinedByChild` passes) while the detached thread
-still runs. -/
-theorem joinedAll_detach {t : ThreadId} (h : ((Thread.detach tid).run m).run = some (.ok ((), m')))
-    (hall : ∀ u (r : ThreadRec), u ≠ tid → m.threads[u]? = some r → r.spawner = t →
-      r.joined = true) :
-    joinedAll t m' := by
-  obtain ⟨rec, hr, -, -, rfl⟩ := detach_run_ok h
-  intro r hm hs
-  dsimp only at hm
+/-- After a detach, nobody owes a join of the detached thread: if every other handle is consumed,
+`main` may end while the detached thread still runs. -/
+theorem allConsumed_detach (h : ((Thread.detach tid).run m).run = some (.ok ((), m')))
+    (hall : ∀ (u : ThreadId) (r : ThreadRec), u ≠ tid → m.threads[u]? = some r → r.joined = true) :
+    allConsumed m' := by
+  obtain ⟨rec, hr, -, -, -, rfl⟩ := detach_run_ok h
+  intro r hm
   obtain ⟨u, hu, rfl⟩ := Array.getElem_of_mem hm
-  simp only [Array.set!_eq_setIfInBounds, Array.size_setIfInBounds] at hu hs ⊢
-  by_cases hut : u = tid
-  · subst hut
-    simp [Array.getElem_setIfInBounds_self]
-  · rw [Array.getElem_setIfInBounds_ne hu (Ne.symm hut)] at hs ⊢
-    exact hall u _ hut (Array.getElem?_eq_getElem hu) hs
+  rcases set_get (Array.getElem?_eq_getElem hu) with ⟨-, -, e⟩ | ⟨hne, hu'⟩
+  · rw [e]
+  · exact hall u _ hne hu'
 
 /-! ## Stack data dies with the frame -/
 
@@ -397,25 +556,34 @@ theorem not_bytesAt_granted {own : ThreadId → Zig.Res} {rO : Zig.Res} {t c : T
 
 variable {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {n : Nat}
 
-/-- `detachC` of a handle that the current thread owns and has not consumed: no stop, no error;
-the record is consumed. A stop of `fsym`'s `WP` walk: the record from the context's facts. -/
+/-- A `MemM` call with a known successful run that keeps the number of threads. -/
+theorem WP.callMC_ok {α : Type} {x : MemM α} {v : α} {m' : Mem} {s : σ}
+    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop} (hx : (x.run m).run = some (.ok (v, m')))
+    (hsz : m'.threads.size = m.threads.size) (h : Q (v, s) G m' n) :
+    P.WP t ((callMC x : CM Tgt σ α).run s) Q G m n := by
+  refine WP.callMC (fun e he => ?_) (fun a m'' hr => ?_) fun hn => by rw [hx] at hn; cases hn
+  · rw [hx] at he; cases he
+  · rw [hx] at hr
+    simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hr
+    obtain ⟨rfl, rfl⟩ := hr
+    exact ⟨hsz, h⟩
+
+/-- `detachC` of an open handle: no stop, no error; the record is consumed. -/
+theorem WP.detachC_open {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hr : m.threads[tid]? = some rec) (h0 : Thread.handleOpen m tid = true)
+    (h : Q ((), s) G { m with threads := m.threads.set! tid { rec with joined := true, released := true } } n) :
+    P.WP t ((detachC tid : CM Tgt σ Unit).run s) Q G m n :=
+  WP.callMC_ok (detach_run hr h0) (by simp [Array.set!_eq_setIfInBounds]) h
+
+/-- `WP.detachC_open` by the thread that spawned `tid`. A stop of `fsym`'s `WP` walk: the record from
+the context's facts. -/
 @[fsym] theorem WP.detachC {rec : ThreadRec} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hr : m.threads[tid]? = some rec) (hs : rec.spawner = m.current) (hj : rec.joined = false)
     (h : Q ((), s) G { m with threads := m.threads.set! tid { rec with joined := true, released := true } } n)
+    (hn : rec.joiner = none := by exact rfl)
     (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
     P.WP t ((detachC tid : CM Tgt σ Unit).run s) Q G m n :=
-  WP.callMC_ok (detach_run hr hs hj hg) (by simp [Array.set!_eq_setIfInBounds]) h
-
-/-- `transferHandleC` of a handle that the current thread owns and has not consumed, to another
-existing thread: no stop, no error; `owner` owns the handle. -/
-theorem WP.transferHandleC {owner : ThreadId} {rec : ThreadRec} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (hr : m.threads[tid]? = some rec) (hs : rec.spawner = m.current) (hj : rec.joined = false)
-    (hne : owner ≠ tid) (hlt : owner < m.threads.size)
-    (h : Q ((), s) G { m with threads := m.threads.set! tid { rec with spawner := owner } } n)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
-    P.WP t ((transferHandleC tid owner : CM Tgt σ Unit).run s) Q G m n :=
-  WP.callMC_ok (transfer_run hr hs hj hne hlt hg) (by simp [Array.set!_eq_setIfInBounds]) h
+  WP.detachC_open hr (handleOpen_own hr hs hj hn hg) h
 
 /-! ## Helpers for client proofs -/
 

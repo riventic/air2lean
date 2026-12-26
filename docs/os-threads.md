@@ -197,14 +197,14 @@ the join obligation (`ThreadRec.joined`). The exit is no join edge (`ThreadRec.r
 end of a block that the child accessed races unless the parent's join loop ordered it
 (`Mem.freeRaces`). The thread then ends, in the same turn. Std's
 translated `LinuxThreadImpl.join` (a `seq_cst` load loop with `futex_4arg` on `child_tid`) gets
-its happens-before edge from that store. A parent that ends before its child exits is `.illegal`
-(`checkJoinedByChild`). A detached thread's `freeAndExit` (inline `munmap` + `exit`) is not
+its happens-before edge from that store. A `main` that ends before the child exits is
+`.illegal` (`Sched.State.leaks`). A detached thread's `freeAndExit` (inline `munmap` + `exit`) is not
 modelled: it needs OSM-01's `munmap` (`codex/alloc-translated-p2`).
 
 **macOS join and detach.** `pthread_join` is the scheduler's `join`, with the edge from the
 thread's end. `pthread_detach` is C07's `Thread.detach` (the obligation ends, `released`).
-A join or detach by a thread that does not own the handle, or of a consumed handle, is
-`.illegal` (std: `unreachable`).
+A join or detach of a consumed handle, or by a thread that the spawn did not happen before, is
+`.illegal` (std: `unreachable` for the first).
 
 **Yield.** `sched_yield` is the scheduler's `yield` and returns `0`.
 
@@ -242,6 +242,15 @@ arbitrary value (`Mem.arbitrary`), and each modelled libc call that may store th
 the native cell has a definite value, and a native run that branches on it goes on. The cell's bytes
 are outside the heap of the separation logic (`BlockKind.mappedLo` is 4 for the kind): no resource
 and no frame can claim that its value stays, so the rules of these calls need no premise about it.
+
+A program's own access goes through the pointer: `errnoPtr` gives the persistent fact `errnoAt p t`
+that `p` is thread `t`'s cell, a load of it gives an arbitrary value and a store of a defined value keeps every
+assertion ([sep-full-state.md](sep-full-state.md#why-knowledge-and-not-owning-the-dead-block)).
+Both need the token `cur t` of the running thread, so another thread's cell has no rule. The rule of
+`errnoPtr` is partial: the model's cell is a block, and a first use without stack room is
+`.stackOverflow` (STK-01). A program that stores `undefined` into its own cell and asks for the
+pointer again gets an arbitrary value there. The race check skips the cell (`Mem.isErrno`): an
+access by another thread is `.illegal` already.
 
 `pthread_create` and `pthread_kill` return their error, but the system calls under them
 (`__bsdthread_create`, `__pthread_kill`) also store it. A `pthread_create` that ran out of threads returned

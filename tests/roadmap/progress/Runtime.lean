@@ -20,7 +20,7 @@ private def observedBeforeJoin : ConcM Unit Nat := do
   spinLoopHint
   spinLoopHint
   let observed ← ConcM.liftMem (do pure (← get).allocs)
-  let _ ← ConcM.sync (.join tid)
+  let _ ← ConcM.join tid
   pure observed
 
 -- Kernel-checkable safety contracts for the source model operations, for any protocol that does
@@ -41,8 +41,8 @@ private def hintProtocol : Conc.Proto Unit Unit where
   spawnFails := true
 
 private theorem hintProtocol_joined {G : ThreadId → Unit} {m : Mem}
-    (h : hintProtocol.inv G m) : Conc.Proto.joinedAll 0 m := by
-  unfold Conc.Proto.joinedAll
+    (h : hintProtocol.inv G m) : Conc.Proto.allConsumed m := by
+  unfold Conc.Proto.allConsumed
   change m.threads = ({} : Mem).threads at h
   rw [h]
   simp

@@ -1359,7 +1359,7 @@ theorem write_rest {m m' : Mem} {blk : Block} {bs : Array Byte} {hF : Heap}
   have hset : m'.blocks = m.blocks.set! W.b {blk with bytes := writeBytes blk.bytes W.o bs} :=
     hblocks
   have hheap := heap_of_blocks hblocks
-  obtain ⟨hkn, hext, hauth⟩ := kmono_write hb hset hn hk ha hs.current
+  obtain ⟨hkn, hext, hauth⟩ := kmono_write hb hset hn hlo hk ha hs.current
   refine ⟨hs.threads, hs.size, hs.clock, by rw [hset]; simp, fun l hl' => ?_,
     fun l hl' => ?_, hkn, hext,
     ld_write hb hn hset,
@@ -3999,6 +3999,9 @@ variable (L W) in
 thread that has not ended (`HB`). -/
 def WordHB (G : ThreadId → γ) (m : Mem) : Prop :=
   ∀ k < (W.hist m).size, L.HB G m (W.hist m)[k]!.clock
+
+theorem WordHB.claim {G : ThreadId → γ} {m : Mem} {u : ThreadId} {rec : ThreadRec}
+    (h : L.WordHB W G m) : L.WordHB W G (m.claimed u rec) := fun k hk => (h k hk).claim
 
 /-- **A load by the lock's holder reads the newest write** of the word when every write happened
 before the holder: its floor (`Word.Floor`) is at the newest write. -/

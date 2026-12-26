@@ -32,6 +32,8 @@ inductive Ph where
   | rd (p : Ptr)
   /-- `main` before its join; it took the allocation `t`, if it read one. -/
   | got (t : Option Ptr)
+  /-- `main` waits at its join: it consumed the producer's handle. -/
+  | wt (t : Option Ptr)
   /-- `main` after its join of a producer that stored `o`. -/
   | jn (t o : Option Ptr)
   /-- As `rd`, after the join. -/
@@ -56,12 +58,12 @@ def out : Ph → Option Ptr
 /-- The pointer that `main` read. -/
 def read : Ph → Option Ptr
   | rd p | rd2 p _ => some p
-  | got t | jn t _ | done t _ => t
+  | got t | wt t | jn t _ | done t _ => t
   | _ => Option.none
 
 /-- The allocation that `main` took. -/
 def taken : Ph → Option Ptr
-  | got t | jn t _ | done t _ => t
+  | got t | wt t | jn t _ | done t _ => t
   | _ => Option.none
 
 /-- What the producer stored, as `main` knows it from its join on. -/
@@ -73,14 +75,28 @@ def sum : Ph → Option (Option Ptr)
 pointer. -/
 def knows (p : Ph) : Prop := p = .pre ∨ p.sum ≠ Option.none ∨ p.read ≠ Option.none
 
-/-- The state of the thread table: `main` has the child 1 from its spawn to its join. -/
+/-- The state of the thread table: `main` has the child 1's handle from its spawn to its join, where it
+waits for it. -/
 def fj : Ph → FJ
   | none => .none
   | run | rd _ | got _ => .run emp [(1, emp)]
+  | wt _ => .run emp [] (some (1, emp))
   | fin _ => .fin emp
   | _ => .run emp []
 
+/-- `main` consumed the producer's handle. -/
+def joiner : Ph → Option ThreadId
+  | wt _ | jn _ _ | rd2 _ _ | done _ _ => some 0
+  | _ => Option.none
+
+/-- The producer's record, at `main`'s place. -/
+def kid (p : Ph) : ThreadRec := { spawner := 0, joined := p.sum.isSome, joiner := p.joiner }
+
 end Ph
+
+/-- The thread table fits the threads' states; no join right is given away. -/
+abbrev Tab (Y : ThreadId → Ph) (T : Array ThreadRec) : Prop :=
+  FJ.Rel (fun _ => (emp, {})) GMap.empty (fun u => (Y u).fj) T
 
 /-- The slot's views. -/
 abbrev Z := Views Unit fun _ => Option Ptr
@@ -105,9 +121,9 @@ structure Vals (p q : Ph) (z : Z) : Prop where
   pre : p = .pre → q = .none
   sum : ∀ o, p.sum = some o → q = .fin o
 
-/-- The threads: `main`, and the producer from the spawn on. -/
+/-- The threads: `main`, and the producer with its record from the spawn on. -/
 def Two (Y : ThreadId → Ph) (T : Array ThreadRec) : Prop :=
-  (T.size = 1 ∧ Y 0 = .pre) ∨ (T.size = 2 ∧ Y 0 ≠ .pre ∧ ∀ r, T[1]? = some r → r.spawner = 0)
+  (T.size = 1 ∧ Y 0 = .pre) ∨ (T.size = 2 ∧ Y 0 ≠ .pre ∧ T[1]? = some (Y 0).kid)
 
 section
 variable (I : FAllocInv) (φ : Frac) (vtp : Ptr) (fns : VTableFns)
@@ -129,10 +145,14 @@ def S (b : BlockId) : ViewWords Unit Ph where
   apart i j h := (h rfl).elim
   α _ := Option Ptr
   enc _ := inferInstance
-  R Y z T := FJ.Rel (fun u => (Y u).fj) T ∧ Two Y T ∧ Vals (Y 0) (Y 1) z
-  live p := ∃ K ks, p.fj = .run K ks
-  live_ok := fun {_ _ _ u} h ⟨_, _, hu⟩ =>
-    ⟨h.1.lt u (by simp only [hu]; nofun), fun h0 => h.1.live u _ _ hu h0⟩
+  R Y z T := Tab Y T ∧ Two Y T ∧ Vals (Y 0) (Y 1) z
+  live p := ∃ ks w, p.fj = .run emp ks w
+  live_ok := fun {_ _ _ u} h ⟨_, _, hu⟩ => ⟨h.1.lt u (by simp only [hu]; nofun), fun h0 => by
+    obtain ⟨r, hr, hc⟩ := h.1.live u _ _ _ _ _ hu h0
+    rw [hr]
+    cases hj : r.joined with
+    | false => simp [hj]
+    | true => simp [hj, (hc hj).1]⟩
   Q := Q I φ
   Y := bext b 8 .stack
 
@@ -153,7 +173,7 @@ def proto : Proto Tgt Gh where
   init tgt g := wOf tgt = some (ctx, vtp, ⟨some b, 0⟩) ∧ Alloc I φ vtp fns none g.1 ∧ g.2 = .go
   fin g := ∃ o, g.2 = .fin o ∧ Alloc I φ vtp fns o g.1
   strict := true
-  joins g := ∃ t, g.2 = .got t
+  joins g := ∃ t, g.2 = .wt t
 
 end
 
@@ -293,8 +313,12 @@ theorem Vals.spawn (h : Vals .pre .none z) : Vals .run .go (z.fork 0 1) := by
     · exact absurd rfl e
     · exact absurd rfl e
 
+/-- **The join call** reads and writes no word. -/
+theorem Vals.call (h : Vals (.got t) q z) : Vals (.wt t) q z :=
+  ⟨h.hist, h.lo, h.hi, h.kid, fun k => h.all (.inr (k.resolve_left nofun)), h.read, nofun, nofun, nofun⟩
+
 /-- **The join**: `main` knows what the producer knew, so every write. -/
-theorem Vals.join {o : Option Ptr} (h : Vals (.got t) (.fin o) z) :
+theorem Vals.join {o : Option Ptr} (h : Vals (.wt t) (.fin o) z) :
     Vals (.jn t o) (.fin o) (z.learn 0 (z.vw 1)) := by
   have hv : (z.learn 0 (z.vw 1)).vw 0 () = (z.H ()).length := by
     simp only [Views.learn, upd_self]
@@ -359,26 +383,28 @@ theorem fj_upd (u : ThreadId) (x : Ph) :
   funext v; by_cases e : v = u <;> simp [upd, e]
 
 /-- A move that the thread table does not see. -/
-theorem rel_same {u : ThreadId} {x : Ph} (h : FJ.Rel (fun v => (Y v).fj) T) (e : x.fj = (Y u).fj) :
-    FJ.Rel (fun v => (upd Y u x v).fj) T := by
+theorem rel_same {u : ThreadId} {x : Ph} (h : Tab Y T) (e : x.fj = (Y u).fj) :
+    Tab (upd Y u x) T := by
+  unfold Tab
   rw [fj_upd, e]
   have : upd (fun v => (Y v).fj) u (Y u).fj = fun v => (Y v).fj := by
     funext v; by_cases e : v = u <;> simp [upd, e]
   rw [this]; exact h
 
-theorem two_upd0 {x : Ph} (h : Two Y T) (h0 : Y 0 ≠ .pre) (hx : x ≠ .pre) : Two (upd Y 0 x) T := by
+theorem two_upd0 {x : Ph} (h : Two Y T) (h0 : Y 0 ≠ .pre) (hx : x ≠ .pre) (hk : x.kid = (Y 0).kid) :
+    Two (upd Y 0 x) T := by
   rcases h with ⟨-, e⟩ | ⟨hs, -, hr⟩
   · exact absurd e h0
-  · exact .inr ⟨hs, by rwa [upd_self], hr⟩
+  · exact .inr ⟨hs, by rwa [upd_self], by rw [upd_self, hk]; exact hr⟩
 
 theorem two_upd1 {x : Ph} (h : Two Y T) : Two (upd Y 1 x) T := by
   unfold Two at *; rwa [upd_ne _ _ (by decide : (0 : ThreadId) ≠ 1)]
 
-/-- `main` moves on. -/
+/-- `main` moves on, and the thread table does not see it. -/
 theorem R_main {x : Ph} {z' : Z} (h : (S I φ b).R Y z T) (h0 : Y 0 ≠ .pre) (hx : x ≠ .pre)
-    (hf : x.fj = (Y 0).fj) (hv : Vals (Y 0) (Y 1) z → Vals x (Y 1) z') :
+    (hf : x.fj = (Y 0).fj ∧ x.kid = (Y 0).kid) (hv : Vals (Y 0) (Y 1) z → Vals x (Y 1) z') :
     (S I φ b).R (upd Y 0 x) z' T :=
-  ⟨rel_same h.1 hf, two_upd0 h.2.1 h0 hx, by
+  ⟨rel_same h.1 hf.1, two_upd0 h.2.1 h0 hx hf.2, by
     rw [upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]; exact hv h.2.2⟩
 
 /-- The producer moves on. -/
@@ -392,35 +418,55 @@ theorem R_fin (h : (S I φ b).R Y z T) (hq : Y 1 = .go ∨ ∃ c, Y 1 = .sent c)
     (S I φ b).R (upd Y 1 (.fin (Y 1).out)) z T := by
   refine ⟨?_, two_upd1 h.2.1, by
     rw [upd_self, upd_ne _ _ (by decide : (0 : ThreadId) ≠ 1)]; exact h.2.2.fin hq⟩
+  unfold Tab
   rw [fj_upd]
-  exact h.1.fin (by rcases hq with e | ⟨_, e⟩ <;> simp only [e] <;> rfl)
+  exact h.1.fin (gv := []) (hg := nofun) (hy := by rcases hq with e | ⟨_, e⟩ <;> simp only [e] <;> rfl)
 
 /-- The spawn. -/
 theorem R_spawn (h : (S I φ b).R Y z T) (h0 : Y 0 = .pre) :
     T.size = 1 ∧ (S I φ b).R (upd (upd Y T.size .go) 0 .run) (z.fork 0 T.size)
       (T.push { spawner := 0, joined := false }) := by
   obtain ⟨hr, ⟨hs, -⟩ | ⟨-, e, -⟩, hv⟩ := h
-  · refine ⟨hs, ?_, .inr ⟨by simp [hs], by rw [upd_self]; nofun, fun r hr' => ?_⟩, ?_⟩
-    · have := hr.spawn (t := 0) (K := emp) (ks := []) (R := emp) (by simp only [h0]; rfl)
-      rw [fj_upd, fj_upd]; rw [hs] at this ⊢; exact this
-    · rw [Array.getElem?_push, hs] at hr'; cases hr'; rfl
+  · refine ⟨hs, ?_, .inr ⟨by simp [hs], by rw [upd_self]; nofun, ?_⟩, ?_⟩
+    · have := hr.spawn (t := 0) (K := emp) (ks := []) (R := emp) (a := {}) (gv := [])
+        (by simp only [h0]; rfl) rfl
+      unfold Tab; rw [fj_upd, fj_upd]; rw [hs] at this ⊢; exact this
+    · rw [upd_self, Array.getElem?_push, hs]; rfl
     · have h1 := hv.pre h0; rw [h0, h1] at hv
       rw [hs, upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0), upd_self]; exact hv.spawn
   · exact absurd h0 e
 
+/-- The producer's record, once `main` spawned it. -/
+theorem R_rec (h : (S I φ b).R Y z T) (h0 : Y 0 ≠ .pre) : T.size = 2 ∧ T[1]? = some (Y 0).kid := by
+  rcases h.2.1 with ⟨-, e⟩ | ⟨hs, -, hr⟩
+  · exact absurd e h0
+  · exact ⟨hs, hr⟩
+
+/-- **The join call**: `main` consumes the producer's handle. -/
+theorem R_call (h : (S I φ b).R Y z T) (h0 : Y 0 = .got t) :
+    (S I φ b).R (upd Y 0 (.wt t)) z (T.set! 1 { spawner := 0, joined := false, joiner := some 0 }) := by
+  obtain ⟨hs, -⟩ := R_rec h (by rw [h0]; nofun)
+  obtain ⟨hr, -, hv⟩ := h
+  refine ⟨?_, .inr ⟨by simp [hs], by rw [upd_self]; nofun, ?_⟩, ?_⟩
+  · unfold Tab; rw [fj_upd]
+    exact hr.claim (t := 0) (u := 1) (K := emp) (ks := [(1, emp)]) (R := emp)
+      (by simp only [h0]; rfl) (.refl _)
+  · rw [upd_self, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt (by omega)]; rfl
+  · rw [h0] at hv
+    rw [upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0)]; exact hv.call
+
 /-- The join of the ended producer. -/
-theorem R_join {o : Option Ptr} (h : (S I φ b).R Y z T) (h0 : Y 0 = .got t) (h1 : Y 1 = .fin o) :
-    (S I φ b).R (upd Y 0 (.jn t o)) (z.learn 0 (z.vw 1)) (T.set! 1 { spawner := 0, joined := true }) := by
-  obtain ⟨hr, h2, hv⟩ := h
-  refine ⟨?_, ?_, ?_⟩
-  · rw [fj_upd]
-    exact hr.join (t := 0) (u := 1) (K := emp) (ks := [(1, emp)]) (R := emp) (by simp only [h0]; rfl)
-      ⟨emp, by simp only [h1]; rfl⟩ (.refl _)
-  · rcases h2 with ⟨-, e⟩ | ⟨hs, -, -⟩
-    · rw [h0] at e; cases e
-    · refine .inr ⟨by simp [hs], by rw [upd_self]; nofun, fun r hr' => ?_⟩
-      rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt (by omega)] at hr'
-      cases hr'; rfl
+theorem R_join {o : Option Ptr} (h : (S I φ b).R Y z T) (h0 : Y 0 = .wt t) (h1 : Y 1 = .fin o) :
+    (S I φ b).R (upd Y 0 (.jn t o)) (z.learn 0 (z.vw 1))
+      (T.set! 1 { spawner := 0, joined := true, joiner := some 0 }) := by
+  obtain ⟨hs, hk⟩ := R_rec h (by rw [h0]; nofun)
+  rw [h0] at hk
+  obtain ⟨hr, -, hv⟩ := h
+  refine ⟨?_, .inr ⟨by simp [hs], by rw [upd_self]; nofun, ?_⟩, ?_⟩
+  · unfold Tab; rw [fj_upd]
+    exact hr.join (t := 0) (u := 1) (K := emp) (R := emp) (by simp only [h0]; rfl)
+      ⟨emp, _, by simp only [h1]; rfl⟩ (fun _ => .inl rfl) hk
+  · rw [upd_self, Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt (by omega)]; rfl
   · rw [h0, h1] at hv
     rw [upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0), h1]; exact hv.join
 
@@ -430,31 +476,29 @@ theorem R_kid_id (h : (S I φ b).R Y z T) {u : ThreadId} (hu : 0 < u) (hg : Y u 
   unfold ThreadId at *
   rcases h.2.1 with ⟨hs, -⟩ | ⟨hs, -⟩ <;> omega
 
-/-- `main` before its join: its child is the producer, which it did not join. -/
+/-- `main` before its join: nobody consumed the producer's handle. -/
 theorem R_child (h : (S I φ b).R Y z T) (h0 : Y 0 = .got t) :
     T[1]? = some { spawner := 0, joined := false } :=
-  (h.1.kid 0 emp [(1, emp)] (by simp only [h0]; rfl) (1, emp) (List.mem_cons_self ..)).2.1
+  (R_rec h (by rw [h0]; nofun)).2.trans (by rw [h0]; rfl)
+
+/-- `main` at its join: it consumed the producer's handle. -/
+theorem R_wait (h : (S I φ b).R Y z T) (h0 : Y 0 = .wt t) :
+    T[1]? = some { spawner := 0, joined := false, joiner := some 0 } :=
+  (R_rec h (by rw [h0]; nofun)).2.trans (by rw [h0]; rfl)
 
 /-- At the end `main` joined every thread, and nothing is pending. -/
 theorem R_end {o : Option Ptr} (h : (S I φ b).R Y z T) (h0 : Y 0 = .done a o) : z.P = [] ∧ ∀ u < T.size, u ≠ 0 →
-    ∃ r, T[u]? = some r ∧ r.spawner = 0 ∧ r.joined = true := by
-  obtain ⟨hr, h2, hv⟩ := h
-  rw [h0] at hv
+    ∃ r, T[u]? = some r ∧ r.joined = true ∧ r.released = false ∧ r.joiner = some 0 := by
+  obtain ⟨hs, hk⟩ := R_rec h (by rw [h0]; nofun)
+  have hv := h.2.2
+  rw [h0] at hv hk
   refine ⟨hv.none_pending, fun u hu hu0 => ?_⟩
-  rcases h2 with ⟨-, e⟩ | ⟨hs, -, hsp⟩
-  · rw [h0] at e; cases e
-  · obtain rfl : u = 1 := by unfold ThreadId at *; omega
-    have h1 := Array.getElem?_eq_getElem hu
-    refine ⟨_, h1, hsp _ h1, Classical.byContradiction fun hj => ?_⟩
-    obtain ⟨_, hk, -⟩ := hr.all 0 emp [] (by simp only [h0]; rfl) 1 _ h1 (hsp _ h1) (by simpa using hj)
-    cases hk
+  obtain rfl : u = 1 := by unfold ThreadId at *; omega
+  exact ⟨_, hk, rfl, rfl, rfl⟩
 
-theorem R_joinedAll {o : Option Ptr} {m : Mem} (h : (S I φ b).R Y z m.threads) (h0 : Y 0 = .done a o) : joinedAll 0 m :=
-  h.1.joinedAll (K := emp) (by simp only [h0]; rfl)
-
-/-- Nobody but `main` spawned a thread, so the producer joined every thread that it spawned. -/
-theorem R_kid_joinedAll {m : Mem} (h : (S I φ b).R Y z m.threads) (h1 : (Y 1).fj = .run emp []) :
-    joinedAll 1 m := h.1.joinedAll (K := emp) h1
+theorem R_allConsumed {o : Option Ptr} {m : Mem} (h : (S I φ b).R Y z m.threads)
+    (h0 : Y 0 = .done a o) : allConsumed m :=
+  h.1.allConsumed (K := emp) (gv := []) (by simp only [h0]; rfl) nofun
 
 end
 
