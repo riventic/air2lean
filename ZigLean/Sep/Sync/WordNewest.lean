@@ -1,4 +1,4 @@
-import ZigLean.Sep.Atomic.Atomic
+import ZigLean.Sep.Atomic.AtomicPtr
 import ZigLean.Sep.Sync.Word
 
 /-!
@@ -24,16 +24,8 @@ open Conc Proto Zig
 
 /-- An RMW write returns in every memory. -/
 theorem rmwWrite_run_ne_none {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg)
-    (new : BitVec n) : ∀ m, ((rmwWrite li pos ord rd new).run m).run ≠ none := by
-  unfold rmwWrite rmwWriteOf
-  refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
-    M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
-  cases ord.isAcq <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
-      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _
-  · exact M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
-      M.bind_run_ne_none M.get_run_ne_none fun _ =>
-        M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _
+    (new : BitVec n) : ∀ m, ((rmwWrite li pos ord rd new).run m).run ≠ none :=
+  rmwWriteOf_run_ne_none
 
 /-- An atomic RMW returns a value or an error, for every pointer, oracle choice and memory. -/
 theorem atomicRmwAt_run_ne_none {n : Nat} (c : Nat) (op : RmwOp) (signed : Bool)
@@ -49,17 +41,6 @@ theorem atomicRmwAt_run_ne_none {n : Nat} (c : Nat) (op : RmwOp) (signed : Bool)
         M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
   · exact M.throw_run_ne_none _
 
-/-- The shared CAS preparation returns in every memory. -/
-theorem casReadPrep_run_ne_none (n align : Nat) (p : Ptr) :
-    ∀ m, ((casReadPrep n align p).run m).run ≠ none := by
-  unfold casReadPrep
-  refine M.bind_run_ne_none M.get_run_ne_none fun m => ?_
-  refine M.bind_run_ne_none (M.lift_run_ne_none (m.accessW_run_ne_none _ _ _)) fun r => ?_
-  obtain ⟨b, _, o⟩ := r
-  refine M.bind_run_ne_none (recordAccess_run_ne_none _ _ _ _) fun _ =>
-    M.bind_run_ne_none (locIdx_run_ne_none _ _ _) fun _ => ?_
-  exact M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
-
 /-- The weak CAS preparation returns in every memory. -/
 theorem weakCasPrep_run_ne_none {succ fail : AtomicOrder} (n align : Nat) (p : Ptr) (expected : BitVec n) :
     ∀ m, ((weakCasPrep n succ fail align p expected).run m).run ≠ none := by
@@ -67,15 +48,6 @@ theorem weakCasPrep_run_ne_none {succ fail : AtomicOrder} (n align : Nat) (p : P
   refine M.bind_run_ne_none (casReadPrep_run_ne_none _ _ _) fun r => ?_
   obtain ⟨li, readable⟩ := r
   exact M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
-
-/-- A successful CAS's write access returns in every memory. -/
-theorem casMarkWrite_run_ne_none (n align : Nat) (p : Ptr) :
-    ∀ m, ((casMarkWrite n align p).run m).run ≠ none := by
-  unfold casMarkWrite
-  refine M.bind_run_ne_none M.get_run_ne_none fun m => ?_
-  refine M.bind_run_ne_none (M.lift_run_ne_none (m.accessW_run_ne_none _ _ _)) fun r => ?_
-  obtain ⟨b, _, o⟩ := r
-  exact recordAccess_run_ne_none _ _ _ _
 
 /-- A weak `cmpxchg` returns a result or an error, for every pointer, oracle choice and memory. -/
 theorem cmpxchgWeakAt_run_ne_none {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat)
