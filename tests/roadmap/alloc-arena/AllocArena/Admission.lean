@@ -82,11 +82,12 @@ theorem creation_start_plain : FAdmit.Start ((mem child ⟨some 1, 0⟩ none non
           ((known 0 A0 ⋆ (bext 0 32 .constGlobal ⋆ bclaim 0 0 32)) ⋆
             (known 1 A1 ⋆ (bext 1 32 .global ⋆ bclaim 1 0 32)))) ⋆ vtR ⟨some 0, 0⟩ VTableFns.sink.toList)) ⋆ plain)
     (by simp only [R]; ac_rfl)
-  refine sep_mono_left (fun _ h => sep_mono_left (fun _ h => sep_mono_left (fun _ h => ?_) h)
+  refine sep_mono_left (fun _ h => sep_mono_left (fun _ h => ?_)
     (sep_mono_right (fun _ h => sep_mono_left (fun _ _ => ?_) h) h)) h
-  -- Both lists are empty: either order of the two heads (the mutant `arena-inv-lists-swapped` is `Entries`').
-  · exact ⟨A1, 32, .global, ⟨by show (A1 + 0) % 8 = 0; omega, by decide, h.1⟩,
-      by first | exact h.2 | exact sep_comm h.2⟩
+  · refine sep_mono_left (P := up (bytesAt ⟨some 1, 0⟩ A1 32 .global child.bytes))
+      (fun _ h => ⟨A1, 32, .global, ⟨by show (A1 + 0) % 8 = 0; omega, by decide, h.1⟩, h.2⟩) ?_
+    -- Both lists are empty: either order of the two heads (the mutant `arena-inv-lists-swapped` is `Entries`').
+    first | exact h | exact sep_mono_right (fun _ h => sep_comm h) h
   · exact sep_comm (sep_mono_left (P := emp) (fun _ h => ⟨Frac.one, sep_lift.mpr ⟨by decide, h⟩⟩) (sep_comm (sep_emp.mpr trivial)))
 
 /-- **The creation precondition is admissible**: it holds in the program's start memory. -/
