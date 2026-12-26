@@ -1520,7 +1520,7 @@ def operand (f : Func) (env : Env) : Val → Result Value
   -- A pointer constant into a global (`Air2Lean/SemGlobals.lean`): byte `off` of the global's block. A
   -- global without a block (`Global.block`) has none.
   | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with
-    | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)
+    | true, some b => pure (.ptr ⟨some b, off⟩)
     | _, _ => stuck
   | v@(.unionVal ..) => constAgg f.noBody v
   -- Address zero, a value of a C or `allowzero` pointer.

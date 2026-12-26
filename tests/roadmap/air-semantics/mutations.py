@@ -1296,7 +1296,7 @@ SEM = {
                                        '  if byteLanes f t then checkBound f t k else StateT.lift stuck',
                                        'vec.item.ptr.bits.bounds'),
     # Globals: pointer constants and `runtime_nav_ptr` (the memory at program start: start_mutations.py).
-    'global-ptr-offset-dropped': one('    | true, some b => pure (.ptr ⟨some b, Int.ofNat off⟩)\n',
+    'global-ptr-offset-dropped': one('    | true, some b => pure (.ptr ⟨some b, off⟩)\n',
                                      '    | true, some b => pure (.ptr ⟨some b, 0⟩)\n', 'global.offset'),
     'global-ptr-type-unchecked': one(
         '  | .ptrConst t g off => match f.ptrTy t, (f.globals[g]?).bind Global.block with\n',

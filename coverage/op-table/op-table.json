@@ -759,7 +759,7 @@
    "effect": "local",
    "constructor": "alloc"},
   {"tag": "runtime_nav_ptr",
-   "sem_outside_reason": "thread-local globals (stage 6)",
+   "sem_outside_reason": null,
    "runtime_reason":
    "runtime TLS/extern navigation pointers require identity and lifetime semantics outside the model; constant global pointers are not a substitute",
    "exporter_reason": null,

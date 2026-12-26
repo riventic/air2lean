@@ -179,7 +179,8 @@ Per instruction family, the emission strategy and its proof obligation:
 | Vectors | parameters, results, constants and registers of a vector type; the lane-wise operations, `splat`, `select`, `shuffle`, `reduce` | `Zig.Vec α n`; `Zig.Vec.mapM`, `map2M`, `map3M` of the scalar operation | a lane-wise operation is one instance of a library theorem, whose scalar arm then normalizes under the lane's binder ([§Vectors](#vectors)) | **done** for lanes that are integers or `bool` (float lanes go by the same theorems, but no committed example has any); not constant vectors as operands, overflow builtins or vectors in memory |
 | Structs | parameters, results, register locals, call arguments and slice items of a struct type; `struct_field_val`, `aggregate_init`, struct constants; `load`/`store` of a struct | the generated structure, its projections and constructor; the `Zig.Enc` instance `Zig.Enc.record …` | per structure type, `<S>.enc`/`<S>.dec` and one instance each of the library's typing, storage and memory lemmas ([§Structs](#structs)); then normalization | **done** for a struct that is not `packed`, with any number of fields of the value kinds above, nested; a result written through `ret_ptr` field by field is excluded ([§Structs](#structs)) |
 | Tagged unions | parameters, results, call arguments, constants, struct fields and results of a `union(enum)`, or of a bare union with a safety tag; `get_union_tag`, `struct_field_val`, `union_init` | the generated inductive type, `U.tag`, `U.get_f` | per union type, `<U>.enc`/`<U>.dec`, one instance of the library's typing law and one rule per field ([§Tagged unions](#tagged-unions)); then normalization | **done** for any number of fields of the value kinds above; not in memory, not in an optional or another union, not from a call, not built field by field |
-| Byte locals, arrays, unions in memory, enums in memory, globals, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
+| Globals | a pointer constant into a global with a block, as the operand of an access | `⟨some b, off⟩`, with `b` the block in `mem0` | normalization: `Global.block` is part of the certificate's program, whose blocks the generator compares with the emitter's table first (`Certificate.withBlocks`; tables that differ leave every global without a block) | **done** for every global that has a block (row *Globals* above); not `runtime_nav_ptr`, nor a function with a slice parameter that names a global (its view is over every memory) |
+| Byte locals, arrays, unions in memory, enums in memory, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
 
 ### Loops
 
@@ -1521,7 +1522,7 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `options` | `find` (a slice parameter, an optional return); `findOr`, `firstIndexPlusOne` (they pass the slice on to `find`) | `_view`; `find`: `_step`, the others `_run`, up to reads |
 | `recursion` | `gcd`, `fact` (self-recursive), `isEven`, `isOdd` (mutually recursive) | `_eq` |
 | `pointers` | `addTo`, `swap`, `delay`, `dueOf`, `same`, `copyJob` (memory; a load and a store of a struct); `maxPtr` (an optional pointer parameter), `setOpt` (an optional stored to memory); `sumTo` (memory, register and escaping locals, a loop, a call); `addDown` (memory, self-recursive: an entry tick and a charged stack frame) | `_run` |
-| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `lenOr` (an optional slice parameter); `total` (passes an array's items on to `sumSlice`); `factorial`, `localArr`, `sentinelArr` (arrays: a constant, items, a sentinel); `clear`, `fill` (`@memset`), `copy`, `copyWithin` (copies); `sumMid` (a slicing), `subZ` (a slicing with a sentinel check) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`, `sumMid`: `_run` up to reads |
+| `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `lenOr` (an optional slice parameter); `total` (passes an array's items on to `sumSlice`); `factorial`, `localArr`, `sentinelArr` (arrays: a constant, items, a sentinel); `clear`, `fill` (`@memset`), `copy`, `copyWithin` (copies); `sumMid` (a slicing), `subZ` (a slicing with a sentinel check); `bump` (a `var` global), `indexOfScalar` (a constant array read in a loop) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`, `sumMid`: `_run` up to reads |
 | `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW); `race`, `disjoint` (they spawn and join two threads, which get the addresses of their locals), `xchgRace` (it also stores the result of `atomic.Value(u32).init`); `atomic.Value(T).init` for its two types (a result set field by field) | `_run`; `xchgRace`: `_sound`; as spawned functions: `dispatch_`; the program: `whole_sound` |
 | `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop); `mpRelAcq`, `mpRelaxed`, `sbRelaxed`, `stackPush`, `twoPlusTwoW` (they set up atomic values, then spawn and join threads), all concurrent; `atomic.Value(u32).init` | `_run`; the five that spawn: `_sound` |
 | `floats` | `celsius` (an optional result), `clamp`, `hypot2` (`@sqrt`), `isNan`, `lerp`; `dot`, `fitness` (slices of floats) | `_run`; `dot`, `fitness`: `_view`, `_step` up to reads |
@@ -1531,7 +1532,7 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `variants` | tagged unions: `area` (a `switch` with a capture per field), `isRound`, `radius` (a checked field access); enums: `next`, `severity`, `advance` (a loop with an enum local), `lightOf`, `codeOf` (`@enumFromInt`), `prioValue` (`@intFromEnum`), `isUrgent` | `_run` |
 | `asm` | — | — |
 
-115 of the 146 functions of these 14 examples certify. Every other function is listed in its
+117 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
@@ -1540,7 +1541,7 @@ certificate with the first reason found:
 | an atomic op on a type outside the fragment (an enum) | 6 |
 | a store of a type outside the fragment | 4 |
 | a parameter that is not an integer, float, `bool`, vector, enum, error, pointer or slice, or a struct, tagged union, optional or error union of these (vectors of floats); an operand of a vector operation outside the fragment (a constant) | 3 each |
-| a load of a type outside the fragment; an access through a pointer outside the fragment (to a global) | 2 each |
+| a load of a type outside the fragment | 2 |
 | a slice parameter whose items are tagged unions; a return type outside the fragment; an overflow builtin on vectors; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
@@ -1752,14 +1753,14 @@ python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices 
 python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
 ```
 
-On 2026-12-26: 21326 functions in 1429 translations, 700 of them rejected and 20626 accepted. `Sem` covers
-13560 of the accepted ones. The generator certifies 6035, 304 of them in modules with a recursive
+On 2026-12-27: 21326 functions in 1429 translations, 700 of them rejected and 20626 accepted. `Sem` covers
+14126 of the accepted ones. The generator certifies 6763, 304 of them in modules with a recursive
 declaration group: there the census takes the generator's choice of functions only, because the
 proofs need Lean's metadata of the module. A certificate counted here is generated and not
 kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
-registry gets no certificate at all (3550 functions).
+registry gets no certificate at all (3562 functions).
 
-Of the 199 AIR tags that decode to an operation, 166 have an arm in `Sem` and 33 a reason
+Of the 199 AIR tags that decode to an operation, 167 have an arm in `Sem` and 32 a reason
 (`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
 does not cover every type, so the tags do not give the share of covered functions.
 
@@ -1900,18 +1901,18 @@ instruction. Each theorem unfolds only its own function.
 
 ## Next fragments
 
-Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-26 (a function counts
-under each of its reasons; in parentheses: by this reason only): indirect calls 1306 (377), pointers to
-a global without a block 1299 (991), `@returnAddress` 897 (409), calls out of the program 679 (643),
-pointers to a lane of a vector 656 (471), aggregates in memory with a part without an encoding 649
-(409; most at 32-bit and big-endian targets), the remaining casts 559 (498; up to Zig 0.16 a `@bitCast` of
-an aggregate reinterprets memory), optional and error-union constants with other payloads 524 (42),
-slice constants 303 (272), vectors in memory without an encoding 234 (62), fields of packed structs and
-unions 216 (63).
+Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-27 (a function counts
+under each of its reasons; in parentheses: by this reason only): indirect calls 1323 (431),
+`@returnAddress` 900 (411), aggregates in memory with a part without an encoding 673 (426; most at 32-bit
+and big-endian targets), pointers to a lane of a vector 652 (467), pointers to a global without a block 622
+(428; nearly all at 32-bit and big-endian targets, for the same missing encodings), the remaining casts 568
+(551; up to Zig 0.16 a `@bitCast` of an aggregate reinterprets memory), optional and error-union constants
+with other payloads 524 (74), calls out of the program 305 (293), slice constants 305 (282), vectors in
+memory without an encoding 295 (99), fields of packed structs and unions 218 (69).
 
 Missing certificates, by the first reason of each function: a translation with a model registry
-3550, an access through a pointer outside the fragment 1985, an operand outside it 1495, a parameter
-type 1202, a callee outside it 1024, an instruction outside it 947.
+3562, an access through a pointer outside the fragment 1504, a callee outside it 1281, an instruction
+outside it 1127, an operand outside it 852, a store of a type outside it 819.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 
