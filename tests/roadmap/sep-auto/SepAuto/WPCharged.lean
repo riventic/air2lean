@@ -45,6 +45,7 @@ theorem three_stops_unpaid (Q : Unit → (ThreadId → Nat) → Mem → Nat → 
     ¬ left.WP 0 (ConcM.yield >>= fun _ => ConcM.yield >>= fun _ => ConcM.yield) Q G m 4 := by
   intro h
   have h0 : 0 < m.threads.size := by rw [hi]; decide
+  unfold Proto.WP at h
   obtain ⟨-, g₁, -, c₁, h⟩ := h
   obtain ⟨-, g₂, -, c₂, h⟩ := h (upd G 0 g₁) m (upd_self ..) hi h0
   obtain ⟨-, g₃, -, c₃, -⟩ := h (upd (upd G 0 g₁) 0 g₂) _ (upd_self ..) hi h0

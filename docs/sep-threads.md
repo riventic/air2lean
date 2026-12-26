@@ -597,10 +597,14 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
   smaller or is excused (`CInv.step`); `Sched.progress` turns this and the fairness into a result.
 * **Clients.** `tests/roadmap/fair-progress`: a futex client returns whatever waits end without a wake
   (`futex_returns`), and no protocol proves a waiter that nobody wakes (`lone_unprovable`) or two
-  threads that wait for each other (`spin_unprovable`). No translated client yet: the rules of the
-  sync operations and the contracts take `P.cost = none` ([C13](research/C13.md)).
+  threads that wait for each other (`spin_unprovable`). The translated `mutexCounter` of
+  `examples/sync` returns 4 (`mutexCounter_returns`, `Proofs/Sync/Mutex.lean`), although its threads
+  wait for an `Io.Mutex`; without its unlock or without the wake it has no proof
+  (`tests/roadmap/fair-gate`). The contracts of the condition, event, semaphore and group still take
+  `P.cost = none` ([C13](research/C13.md)).
 * **Turns as a resource.** A protocol over `FOwned` reads the cost from the threads' parts (`turns n`,
-  `duty ℓ`, `Core/Turns.lean`), which no update mints. The rules do not read them yet.
+  `duty ℓ`, `Core/Turns.lean`), which no update mints (`turnCost`, `Thread/TurnCost.lean`; for a lock
+  `FLock.Counts`, `Sync/LockTurns.lean`).
 * **#178 theorems to state again**: `Proofs/Threads/Disjoint` (`disjoint`) and
   `Proofs/Atomics/PtrPublish` (`publishRead`).
 
