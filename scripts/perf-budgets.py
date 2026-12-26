@@ -169,9 +169,10 @@ def validate_evidence(data):
                 or not all(isinstance(entry.get(key), list) and entry[key] for key in ("commits", "workloads")):
             errors.append(f"{name} needs since, change, effect, commits and workloads")
             continue
-        if (entry["since"], entry["change"]) in seen:
-            errors.append(f"{name} is listed twice")
-        seen.add((entry["since"], entry["change"]))
+        commits = {(entry["since"], commit) for commit in entry["commits"]}
+        if commits & seen:
+            errors.append(f"{name} lists a commit of another row")
+        seen |= commits
         if set(entry["workloads"]) - idents:
             errors.append(f"{name} names an unknown workload")
     return errors
@@ -404,8 +405,7 @@ def gate(budgets, measurement, allow_pending=False, allow_platform_mismatch=Fals
         if only == "output":
             continue
         phases = result.get("phases", {})
-        timed = result.get("proof_modules")
-        if "proof.cold" in phases and timed is not None and timed != gated_modules(workload):
+        if "proof.cold" in phases and result.get("proof_modules", []) != gated_modules(workload):
             add("other-modules", ident, "the proof phases timed other modules than the budget "
                 "(a `record --rebaseline` measurement, or an older list)")
         for phase, limits in sorted(budget.get("phases", {}).items()):
@@ -571,7 +571,7 @@ def derive(budgets, measurement, only=None, allow_dirty=False):
                 phases[phase] = entry
         workload["budget"] = {"recorded": recorded, "output": result["output"], "phases": phases}
         if modules:
-            workload["budget"]["proof_modules"] = modules
+            workload["budget"]["proof_modules"] = list(modules)
         # Hotspot proof modules (module-local cold builds, `record --per-module`) keep their own limit.
         if unit is not None and result.get("modules"):
             normalized = updated["normalized_tolerance"]["lean"]
@@ -1162,6 +1162,12 @@ def budgets_at(revision):
     return {workload["id"]: workload for workload in data.get("workloads", [])}
 
 
+def request(entry):
+    """What a workload's entry asks the translator for."""
+    return [f"{key}={json.dumps(entry.get(key))}" for key in
+            ("air", "namespace", "prefix", "translate_args", "reference_gen")] if entry else []
+
+
 def output_facets(workload):
     """[(paths, view)]: what determines a workload's output. `view(revision)` lists its parts at a
     revision: the lines of the reference translation, the profile the AIR records (the first line of
@@ -1179,13 +1185,8 @@ def output_facets(workload):
                                         if key not in ("link_libc", "link_mode")}, sort_keys=True)]
         return []
 
-    def arguments(revision):
-        entry = budgets_at(revision).get(workload["id"])
-        return [] if entry is None else [f"{key}={json.dumps(entry.get(key))}" for key in
-                                         ("air", "namespace", "prefix", "translate_args", "reference_gen")]
-
     return [((workload["reference_gen"],), definitions), (tuple(workload["air"]), profile),
-            ((str(BUDGETS.relative_to(ROOT)),), arguments)]
+            ((str(BUDGETS.relative_to(ROOT)),), lambda revision: request(budgets_at(revision).get(workload["id"])))]
 
 
 def difference(new, old):
@@ -1220,10 +1221,9 @@ def attribute(base, paths, view):
         for part, number in parts.items():
             left[part] = 0 if abs(number) >= abs(left[part]) else left[part] - number
 
-    for commit, *parents in commits("--no-merges"):
-        before = view(parents[0]) if parents else []
-        change = difference(view(commit), before)
-        if not change and view(commit) != before:
+    for commit, parent in commits("--no-merges"):
+        change = difference(view(commit), view(parent))
+        if not change and view(commit) != view(parent):
             found[commit] = 0
         explain(commit, [change], net)
     if any(left.values()):
@@ -1250,7 +1250,12 @@ def change_of(commit):
 def output_changes(workload):
     """({commit: changed parts}, unexplained parts) of a workload's output since its baseline."""
     base = workload["budget"]["recorded"]["revision"]
-    git_lines("cat-file", "-e", base + "^{commit}")  # a shallow clone fails here, not silently
+    git_lines("cat-file", "-e", base + "^{commit}")
+    if git_lines("rev-list", "--max-parents=0", f"{base}..HEAD"):
+        # A shallow clone cuts the history there: that commit would look like one that added every line.
+        raise RuntimeError(f"the history since {base[:10]} is incomplete (git fetch --unshallow)")
+    if request(workload) != request(budgets_at("HEAD").get(workload["id"])):
+        raise RuntimeError(f"{workload['id']}: commit the changed workload entry first")
     found, left = collections.Counter(), []
     for paths, view in output_facets(workload):
         commits, unexplained = attribute(base, paths, view)
@@ -1267,13 +1272,14 @@ def missing_evidence(budgets, workload, commits):
 
 
 def write_evidence(budgets, workload, commits):
-    """Add a workload's commits to the evidence rows; a new row has an empty effect."""
+    """Add a workload's commits to the evidence rows. A new commit goes into a row without an effect:
+    an effect that is already written does not speak for it."""
     rows = budgets.setdefault("output_evidence", [])
     since = workload["budget"]["recorded"]["revision"]
     for commit in commits:
         change = change_of(commit)
         row = next((row for row in rows if row["since"] == since
-                    and (commit in row["commits"] or row["change"] == change)), None)
+                    and (commit in row["commits"] or row["change"] == change and not row["effect"])), None)
         if row is None:
             row = {"since": since, "change": change, "effect": "", "commits": [], "workloads": []}
             rows.append(row)
@@ -1313,7 +1319,8 @@ def accept(budgets, workload, output, explain=output_changes):
     translation and every commit that changed it since the baseline has evidence. The budgets stay."""
     budget = workload["budget"]
     if output["sha256"] == budget["output"]["sha256"]:
-        return budget.pop("accepted_output", None) is not None
+        budget.pop("accepted_output", None)
+        return
     if output["matches_reference"] is not True:
         raise ValueError(f"the output differs from its reference translation {workload.get('reference_gen')}")
     commits, left = explain(workload)
@@ -1322,8 +1329,8 @@ def accept(budgets, workload, output, explain=output_changes):
     if missing := missing_evidence(budgets, workload, commits):
         raise ValueError(f"no evidence for {', '.join(commit[:10] for commit in missing)} "
                          "(output-changes --write, then state each effect)")
-    budget["accepted_output"] = output
-    return True
+    if output["sha256"] != expected_output(budget)["sha256"]:
+        budget["accepted_output"] = output
 
 
 def accept_output(args, budgets):
@@ -1452,10 +1459,11 @@ def main(argv=None):
     budgets = load_json(args.budgets)
     if args.command == "modules":  # before `validate`, which demands what it writes
         return modules_command(args, budgets)
-    errors = validate_budgets(budgets)
-    if errors:
-        print("invalid budgets:\n  " + "\n  ".join(errors), file=sys.stderr)
-        return 1
+    if args.command != "output-changes":  # it also shows the rows whose effect is still to be written
+        errors = validate_budgets(budgets)
+        if errors:
+            print("invalid budgets:\n  " + "\n  ".join(errors), file=sys.stderr)
+            return 1
     if args.command == "validate":
         pending = sum(workload.get("budget") is None for workload in budgets["workloads"])
         unbudgeted = sum(len(unbudgeted_modules(workload)) for workload in budgets["workloads"])

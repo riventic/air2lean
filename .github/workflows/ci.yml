@@ -1073,9 +1073,10 @@ jobs:
       # Q06 (docs/perf-budgets.md): translate + elaborate every budgeted golden workload and fail
       # on a gross time/memory regression. Portable limits are generous multiples of the recorded
       # baseline so runner noise does not trip them. The emitted Lean of the same record is gated
-      # by the last of these three steps: a changed output hides no regression.
+      # by the last of these three steps, and each runs after a failed step too (the step above
+      # compares the emitted Lean with its reference): a changed output hides no regression.
       - name: Performance budget regression gate (portable)
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        if: ${{ !env.AIR2LEAN_REUSED && !cancelled() && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
           # Timing: alone on the machine (docs/ci.md#full-build).
           AIR2LEAN_UNIT_ALONE: "1"
@@ -1087,8 +1088,7 @@ jobs:
             --measurement "$RUNNER_TEMP/perf.json" --json "$RUNNER_TEMP/perf-findings.json"
 
       # Q06: proof time of the hotspot workload on this runner, as a multiple of the calibration run
-      # measured in the same job (docs/perf-budgets.md#proof-time-on-any-machine). It runs after a
-      # failed step too: no other gate hides a proof-time regression.
+      # measured in the same job (docs/perf-budgets.md#proof-time-on-any-machine).
       - name: Performance budget regression gate (normalized proofs)
         if: ${{ !env.AIR2LEAN_REUSED && !cancelled() && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:

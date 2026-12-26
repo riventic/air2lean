@@ -216,7 +216,7 @@ reference-platform check: record under the guard as above and run `gate`.
 `--only limits` gates times and memory, `--only output` the emitted Lean. CI runs three steps, and none
 hides what another one finds: `record --skip-proof` with `gate --portable --only limits`, then the
 proof time (`gate --normalized --only limits`, below), then `gate --portable --only output` on the
-first record. The last two run also after a failed step.
+first record. Each runs also after a failed step.
 
 Exit 0: every budgeted workload passed. Exit 1: any failure. Exit 3: no failure,
 but some budget is still pending (`--allow-pending` turns this into 0; pending never
@@ -257,7 +257,8 @@ unexplained or has no evidence.
 
 The evidence is the list `output_evidence` of `assurance/perf-budgets.json`: one row per merged change
 and baseline (`since`), with its commits, its workloads and its `effect` on the output. `--write` adds
-rows with an empty `effect`, which is written by hand from the commit's diff of the reference.
+rows with an empty `effect`, which is written by hand from the commit's diff of the reference. A commit
+found later never joins a row whose `effect` is written.
 `accept-output` translates each workload and writes `budget.accepted_output`, the output the gate
 then expects instead of the baseline's. It refuses an output that differs from its
 reference, an unexplained part and a commit without an `effect`, and `validate` refuses an accepted

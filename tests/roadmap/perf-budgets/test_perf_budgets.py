@@ -309,6 +309,7 @@ def calibrated_measurement(scale=1.0, unit=5.0, proof_scale=None, modules=None, 
             data["modules"] = {name: {"seconds": seconds * factor, "peak_rss_kib": 1000} for name, seconds in modules.items()}
         return data
     data = measurement(basic=workload(scale), layout=workload(scale))
+    data["workloads"]["basic"]["proof_modules"] = perf.module_closure(ROOT, modules or ())
     data["platform"] = {"system": "Linux", "machine": "aarch64"}  # not the reference platform
     data["calibration"] = {"file": perf.CALIBRATION, "sha256": CALIBRATION_SHA, "runs": [unit * scale] * 3,
                            "seconds": unit * scale}
@@ -325,9 +326,7 @@ def calibrated_budgets(modules=None):
     base = calibrated_measurement(modules=modules)
     base["platform"] = dict(PLATFORM)
     pending = pending_budgets()
-    listed = perf.module_closure(ROOT, modules or ())
-    pending["workloads"][0]["proof_modules"] = listed
-    base["workloads"]["basic"]["proof_modules"] = listed
+    pending["workloads"][0]["proof_modules"] = base["workloads"]["basic"]["proof_modules"]
     base["workloads"]["layout"].pop("modules", None)  # its proof modules are not listed here
     return perf.derive(pending, base)
 
@@ -468,6 +467,16 @@ class AcceptedOutput(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "explains the change"):
             self.accept(commits=())
 
+    def test_a_written_effect_does_not_speak_for_a_later_commit(self):
+        budgets = self.accept()
+        workload = budgets["workloads"][0]
+        with mock.patch.object(perf, "change_of", lambda commit: "#1"):
+            perf.write_evidence(budgets, workload, ["c" * 40, "f" * 40, "e" * 40])
+        self.assertEqual([(row["commits"], row["effect"]) for row in budgets["output_evidence"]],
+                         [(["c" * 40], CHANGE["effect"]), (["f" * 40, "e" * 40], "")])
+        self.assertEqual(perf.missing_evidence(budgets, workload, ["c" * 40, "f" * 40]), ["f" * 40])
+        self.assertTrue(perf.validate_budgets(budgets))
+
     def test_the_baseline_output_needs_no_acceptance(self):
         budgets = self.accept({**self.NEW, "sha256": "a" * 64, "matches_reference": False}, evidence=())
         self.assertNotIn("accepted_output", budgets["workloads"][0]["budget"])
@@ -508,6 +517,7 @@ class Attribution(unittest.TestCase):
         patched.start()
         self.addCleanup(patched.stop)
         self.git("init", "-q", "-b", "main")
+        self.commit("root", "a", "b", "c")
         self.base = self.commit("base", "a", "b", "c", "d")
 
     def git(self, *args):
@@ -523,8 +533,8 @@ class Attribution(unittest.TestCase):
         return self.git("rev-parse", "HEAD")
 
     def attribute(self):
-        view = lambda revision: perf.lean_body(perf.git_blob(revision, "Gen.lean")).splitlines()  # noqa: E731
-        return perf.attribute(self.base, ("Gen.lean",), view)
+        return perf.attribute(self.base, ("Gen.lean",),
+                              lambda revision: perf.git_blob(revision, "Gen.lean").splitlines())
 
     def test_each_change_is_attributed_to_its_commit_and_pull_request(self):
         self.git("switch", "-q", "-c", "one")
@@ -558,10 +568,19 @@ class Attribution(unittest.TestCase):
         self.assertEqual(self.attribute(), ({moved: 0}, {}))
 
     def test_a_change_that_a_merge_dropped_is_unexplained(self):
-        self.git("switch", "-q", "--orphan", "other")
-        self.commit("other root", "a", "b", "c")
-        self.git("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "-m", "Merge PR #9", "main")
-        self.assertEqual(self.attribute()[1], {b"d": -1})
+        self.git("switch", "-q", "-c", "old", self.base + "^")
+        (self.root / "other").write_text("x")
+        self.git("add", "other")
+        self.git("commit", "-q", "-m", "other")
+        self.git("merge", "-q", "-s", "ours", "-m", "Merge PR #9", "main")
+        self.assertEqual(self.attribute(), ({}, {b"d": -1}))
+
+    def test_a_history_cut_after_the_baseline_is_refused(self):
+        self.commit("new", "a", "b", "c", "d", "e")
+        head = self.commit("newer", "a", "b", "c", "d", "e", "f")
+        (self.root / ".git/shallow").write_text(head + "\n")
+        with self.assertRaisesRegex(RuntimeError, "incomplete"):
+            perf.output_changes({"budget": {"recorded": {"revision": self.base}}})
 
     def test_no_change_has_no_commits(self):
         self.commit("a", "x")
@@ -611,7 +630,6 @@ class ProofModules(unittest.TestCase):
         self.assertEqual(perf.gated_modules(basic), basic["budget"]["proof_modules"])
         # A measurement of every module is held against no limit of the fewer ones ...
         data = calibrated_measurement(modules={"Proofs.Basic.Proofs": 30.0})
-        data["workloads"]["basic"]["proof_modules"] = timed
         self.assertEqual(kinds(perf.gate(budgets, data, normalized=True)[1]), ["other-modules"])
         # ... and a baseline needs every module.
         data["platform"] = dict(PLATFORM)
@@ -631,7 +649,7 @@ class CiSteps(unittest.TestCase):
         self.assertEqual(names, [prefix + "(portable)", prefix + "(normalized proofs)", prefix + "(emitted Lean)"])
         for name, only in zip(names, ("limits", "limits", "output")):
             self.assertIn(f"--only {only}", steps[name])
-        for name in names[1:]:
+        for name in names:
             condition = next(line for line in steps[name].splitlines() if line.strip().startswith("if: "))
             self.assertIn("!cancelled()", condition)
 
