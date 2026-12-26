@@ -12,6 +12,7 @@ import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import threading
@@ -90,11 +91,8 @@ class CommittedBudgets(unittest.TestCase):
         # already measures lists none.
         proved = {workload["namespace"] for workload in data["workloads"] if workload["proof_modules"]}
         for workload in data["workloads"]:
-            if workload["reference_gen"] is not None:
-                self.assertTrue((ROOT / workload["reference_gen"]).is_file(), workload["id"])
+            self.assertTrue((ROOT / workload["reference_gen"]).is_file(), workload["id"])
             self.assertIn(workload["namespace"], proved, workload["id"])
-        modules = [module for workload in data["workloads"] for module in workload["proof_modules"]]
-        self.assertEqual(len(modules), len(set(modules)), "a proof module is measured by two workloads")
         # The default Zig version's translations are measured (Zig 0.17 first).
         default = json.loads((ROOT / "compatibility.json").read_text())["zig"]["default"]
         self.assertIn(default, {workload["air_zig_version"] for workload in data["workloads"]})
@@ -132,8 +130,7 @@ class CommittedBudgets(unittest.TestCase):
             self.assertTrue(any(workload["budget"] is None for workload in data["workloads"]))
         for workload in data["workloads"]:
             if workload["budget"] is not None:
-                expected = True if workload["reference_gen"] is not None else None
-                self.assertIs(workload["budget"]["output"]["matches_reference"], expected, workload["id"])
+                self.assertIs(perf.expected_output(workload["budget"])["matches_reference"], True, workload["id"])
 
     def test_validation_rejects_bad_documents(self):
         data = pending_budgets()
@@ -220,6 +217,15 @@ class Gate(unittest.TestCase):
             basic=measured_workload(sha="b" * 64), layout=measured_workload()))
         self.assertEqual(code, 1)
         self.assertEqual(kinds(findings), ["output-changed"])
+
+    def test_output_and_limits_are_gated_apart(self):
+        slow = measurement(basic=measured_workload(scale=100.0, sha="b" * 64), layout=measured_workload())
+        for only, kind in (("output", "output-changed"), ("limits", "time-regression")):
+            code, findings = perf.gate(recorded_budgets(), slow, portable=True, only=only)
+            self.assertEqual((code, kinds(findings)), (1, [kind]))
+            # Neither half hides a workload that was not measured.
+            missing = measurement(basic=measured_workload())
+            self.assertEqual(kinds(perf.gate(recorded_budgets(), missing, only=only)[1]), ["missing-workload"])
 
     def test_pending_budgets(self):
         code, findings = perf.gate(pending_budgets(), measurement())
@@ -319,8 +325,10 @@ def calibrated_budgets(modules=None):
     base = calibrated_measurement(modules=modules)
     base["platform"] = dict(PLATFORM)
     pending = pending_budgets()
-    for workload in pending["workloads"]:
-        workload["proof_modules"] = list(modules or ())
+    listed = perf.module_closure(ROOT, modules or ())
+    pending["workloads"][0]["proof_modules"] = listed
+    base["workloads"]["basic"]["proof_modules"] = listed
+    base["workloads"]["layout"].pop("modules", None)  # its proof modules are not listed here
     return perf.derive(pending, base)
 
 
@@ -410,6 +418,222 @@ class NormalizedGate(unittest.TestCase):
         text = (ROOT / perf.CALIBRATION).read_text()
         self.assertFalse([line for line in text.splitlines() if line.startswith("import ")])
         self.assertGreater(text.count("theorem "), 500)
+
+
+REFERENCE = "Proofs/Basic/Gen.lean"
+CHANGE = {"since": "0" * 40, "change": "#1", "effect": "a new line after each definition",
+          "commits": ["c" * 40], "workloads": ["basic"]}
+
+
+class AcceptedOutput(unittest.TestCase):
+    """A changed output is expected once it equals the reference and each change has evidence."""
+
+    NEW = {"sha256": "b" * 64, "bytes": 1, "matches_reference": True, "revision": "d" * 40}
+
+    def accept(self, output=NEW, evidence=(CHANGE,), commits=("c" * 40,), unexplained=()):
+        budgets = recorded_budgets()
+        budgets["output_evidence"] = copy.deepcopy(list(evidence))
+        perf.accept(budgets, budgets["workloads"][0], dict(output),
+                    lambda workload: (dict.fromkeys(commits, 1), list(unexplained)))
+        return budgets
+
+    def test_an_accepted_output_passes_and_leaves_the_limits_alone(self):
+        budgets = self.accept()
+        self.assertEqual(perf.validate_budgets(budgets), [])
+        self.assertEqual(budgets["workloads"][0]["budget"]["phases"],
+                         recorded_budgets()["workloads"][0]["budget"]["phases"])
+        new = measurement(basic=measured_workload(sha="b" * 64), layout=measured_workload())
+        self.assertEqual(perf.gate(budgets, new), (0, []))
+        # The next change is again a failure, also one back to the baseline's output.
+        for sha in ("a" * 64, "e" * 64):
+            other = measurement(basic=measured_workload(sha=sha), layout=measured_workload())
+            self.assertEqual(kinds(perf.gate(budgets, other)[1]), ["output-changed"])
+
+    def test_an_output_that_is_not_the_reference_is_refused(self):
+        for matches in (False, None):
+            with self.assertRaisesRegex(ValueError, "differs from its reference"):
+                self.accept({**self.NEW, "matches_reference": matches})
+
+    def test_a_change_without_evidence_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "no evidence for cccccccccc"):
+            self.accept(evidence=())
+        with self.assertRaisesRegex(ValueError, "no evidence for cccccccccc"):
+            self.accept(evidence=({**CHANGE, "effect": " "},))
+        with self.assertRaisesRegex(ValueError, "no evidence for cccccccccc"):
+            self.accept(evidence=({**CHANGE, "since": "1" * 40},))  # evidence for an older baseline
+        with self.assertRaisesRegex(ValueError, "no evidence for ffffffffff"):
+            self.accept(commits=("c" * 40, "f" * 40))
+        with self.assertRaisesRegex(ValueError, "explains the change"):
+            self.accept(unexplained=("def f := 2",))
+        with self.assertRaisesRegex(ValueError, "explains the change"):
+            self.accept(commits=())
+
+    def test_the_baseline_output_needs_no_acceptance(self):
+        budgets = self.accept({**self.NEW, "sha256": "a" * 64, "matches_reference": False}, evidence=())
+        self.assertNotIn("accepted_output", budgets["workloads"][0]["budget"])
+
+    def test_validation_refuses_a_hand_written_acceptance(self):
+        for broken in (lambda b: b.update(output_evidence=[]),
+                       lambda b: b["output_evidence"][0].update(effect=""),
+                       lambda b: b["output_evidence"][0].update(since="1" * 40),
+                       lambda b: b["workloads"][0]["budget"]["accepted_output"].update(matches_reference=False)):
+            budgets = self.accept()
+            broken(budgets)
+            self.assertTrue(any("accepted_output" in error for error in perf.validate_budgets(budgets)))
+        budgets = self.accept()
+        budgets["output_evidence"][0]["workloads"] = ["nope"]
+        self.assertTrue(any("unknown workload" in error for error in perf.validate_budgets(budgets)))
+
+    def test_a_rebaseline_needs_the_evidence_too(self):
+        new = measurement(basic=measured_workload(sha="b" * 64), layout=measured_workload())
+        with self.assertRaisesRegex(ValueError, "accept-output first"):
+            perf.derive(recorded_budgets(), new)
+        budget = perf.derive(self.accept(), new)["workloads"][0]["budget"]
+        self.assertEqual(budget["output"]["sha256"], "b" * 64)
+        self.assertNotIn("accepted_output", budget)
+
+
+class Attribution(unittest.TestCase):
+    """`attribute` and `change_of` on a real repository: BASE, two pull requests and a merge that
+    edits a line itself."""
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        for cached in (perf.git_blob, perf.git_lines, perf.change_of, perf.budgets_at):
+            cached.cache_clear()
+            self.addCleanup(cached.cache_clear)
+        patched = mock.patch.object(perf, "ROOT", self.root)
+        patched.start()
+        self.addCleanup(patched.stop)
+        self.git("init", "-q", "-b", "main")
+        self.base = self.commit("base", "a", "b", "c", "d")
+
+    def git(self, *args):
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                    "-c", "core.hooksPath=/dev/null")
+        return subprocess.run(["git", "-C", str(self.root), *identity, *args], check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    def commit(self, message, *lines):
+        (self.root / "Gen.lean").write_text("\n".join(lines) + "\n")
+        self.git("add", "Gen.lean")
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def attribute(self):
+        view = lambda revision: perf.lean_body(perf.git_blob(revision, "Gen.lean")).splitlines()  # noqa: E731
+        return perf.attribute(self.base, ("Gen.lean",), view)
+
+    def test_each_change_is_attributed_to_its_commit_and_pull_request(self):
+        self.git("switch", "-q", "-c", "one")
+        one = self.commit("change a", "A", "b", "c", "d")
+        self.git("switch", "-q", "main")
+        undone = self.commit("try x", "a", "b", "c", "d", "x")
+        self.commit("undo x", "a", "b", "c", "d")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge PR #7 (one)", "one")
+        direct = self.commit("drop d", "A", "b", "c")
+        found, left = self.attribute()
+        self.assertEqual((found, left), ({one: 2, direct: 1}, {}))
+        self.assertNotIn(undone, found)
+        self.assertEqual(perf.change_of(one), "#7")
+        self.assertEqual(perf.change_of(direct), direct[:10])
+
+    def test_an_edit_made_in_a_merge_is_the_merge_s(self):
+        self.git("switch", "-q", "-c", "one")
+        one = self.commit("change a", "A", "b", "c", "d")
+        self.git("switch", "-q", "main")
+        self.commit("other", "a", "b", "c", "D")
+        self.git("merge", "-q", "--no-ff", "--no-commit", "one")
+        (self.root / "Gen.lean").write_text("A\nB\nc\nD\n")
+        self.git("commit", "-q", "-a", "-m", "Merge PR #8 (one)")
+        found, left = self.attribute()
+        self.assertEqual(left, {})
+        self.assertEqual(found[self.git("rev-parse", "HEAD")], 2)  # b -> B
+        self.assertEqual(found[one], 2)
+
+    def test_moved_lines_are_a_change(self):
+        moved = self.commit("move", "b", "a", "c", "d")
+        self.assertEqual(self.attribute(), ({moved: 0}, {}))
+
+    def test_a_change_that_a_merge_dropped_is_unexplained(self):
+        self.git("switch", "-q", "--orphan", "other")
+        self.commit("other root", "a", "b", "c")
+        self.git("merge", "-q", "-s", "ours", "--allow-unrelated-histories", "-m", "Merge PR #9", "main")
+        self.assertEqual(self.attribute()[1], {b"d": -1})
+
+    def test_no_change_has_no_commits(self):
+        self.commit("a", "x")
+        self.commit("b", "a", "b", "c", "d")
+        self.assertEqual(self.attribute(), ({}, {}))
+
+
+class ProofModules(unittest.TestCase):
+    def test_validation_refuses_an_imported_module_that_no_workload_lists(self):
+        data = perf.load_json(perf.BUDGETS)
+        workload = next(w for w in data["workloads"] if w["id"] == "basic")
+        workload["proof_modules"].remove("Proofs.Basic.Inv")
+        self.assertTrue(any("basic: proof module Proofs.Basic.Inv is imported but not listed" in error
+                            for error in perf.validate_budgets(data)))
+
+    def test_a_shared_module_has_one_owner(self):
+        data = perf.load_json(perf.BUDGETS)
+        shared = "Proofs.Shared.Handoff.Protocol"
+        owners = [w for w in data["workloads"] if shared in w["proof_modules"]]
+        self.assertEqual(len(owners), 1)
+        other = next(w for w in data["workloads"] if w["id"] == "sync")
+        self.assertIsNot(owners[0], other)
+        self.assertIn(shared, perf.module_closure(ROOT, other["proof_modules"]))
+        other["proof_modules"].append(shared)
+        self.assertTrue(any(f"{shared} is already measured by" in error for error in perf.validate_budgets(data)))
+
+    def test_modules_writes_the_closure_that_validation_demands(self):
+        data = perf.load_json(perf.BUDGETS)
+        wanted = {w["id"]: w["proof_modules"] for w in data["workloads"]}
+        for workload in data["workloads"]:  # keep the modules the baseline timed
+            workload["proof_modules"] = perf.gated_modules(workload)
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            path = Path(temporary) / "budgets.json"
+            path.write_text(json.dumps(data))
+            self.assertEqual(perf.main(["modules", "--budgets", str(path)]), 1)
+            self.assertEqual(perf.main(["modules", "--budgets", str(path), "--write"]), 0)
+            written = perf.load_json(path)
+        self.assertEqual(perf.validate_budgets(written), [])
+        self.assertEqual({w["id"]: w["proof_modules"] for w in written["workloads"]}, wanted)
+
+    def test_a_module_listed_after_the_baseline_waits_for_the_rebaseline(self):
+        budgets = calibrated_budgets({"Proofs.Basic.Proofs": 30.0})
+        basic = budgets["workloads"][0]
+        timed = list(basic["proof_modules"])
+        basic["budget"]["proof_modules"] = [m for m in timed if m != "Proofs.Basic.Inv"]
+        self.assertEqual(perf.unbudgeted_modules(basic), ["Proofs.Basic.Inv"])
+        self.assertEqual(perf.gated_modules(basic), basic["budget"]["proof_modules"])
+        # A measurement of every module is held against no limit of the fewer ones ...
+        data = calibrated_measurement(modules={"Proofs.Basic.Proofs": 30.0})
+        data["workloads"]["basic"]["proof_modules"] = timed
+        self.assertEqual(kinds(perf.gate(budgets, data, normalized=True)[1]), ["other-modules"])
+        # ... and a baseline needs every module.
+        data["platform"] = dict(PLATFORM)
+        data["workloads"]["basic"]["proof_modules"] = perf.gated_modules(basic)
+        with self.assertRaisesRegex(ValueError, "--rebaseline"):
+            perf.derive(budgets, data)
+
+
+class CiSteps(unittest.TestCase):
+    """The three gates of the CI job are apart: none hides what another one finds."""
+
+    def test_the_output_gate_runs_last_and_a_failure_skips_no_gate(self):
+        text = (ROOT / ".github/workflows/ci.yml").read_text()
+        steps = {part.split("\n", 1)[0]: part for part in text.split("\n      - name: ")[1:]}
+        prefix = "Performance budget regression gate "
+        names = [name for name in steps if name.startswith(prefix)]
+        self.assertEqual(names, [prefix + "(portable)", prefix + "(normalized proofs)", prefix + "(emitted Lean)"])
+        for name, only in zip(names, ("limits", "limits", "output")):
+            self.assertIn(f"--only {only}", steps[name])
+        for name in names[1:]:
+            condition = next(line for line in steps[name].splitlines() if line.strip().startswith("if: "))
+            self.assertIn("!cancelled()", condition)
 
 
 class Baseline(unittest.TestCase):

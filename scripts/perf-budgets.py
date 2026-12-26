@@ -1155,12 +1155,18 @@ def git_lines(*args):
     return run.stdout.splitlines()
 
 
+@functools.lru_cache(maxsize=None)
+def budgets_at(revision):
+    """{id: workload} of the budgets file at a revision."""
+    data = json.loads(git_blob(revision, str(BUDGETS.relative_to(ROOT))) or b"{}")
+    return {workload["id"]: workload for workload in data.get("workloads", [])}
+
+
 def output_facets(workload):
     """[(paths, view)]: what determines a workload's output. `view(revision)` lists its parts at a
     revision: the lines of the reference translation, the profile the AIR records (the first line of
-    the output) and what the budgets file asks the translator for."""
-    budgets_path = str(BUDGETS.relative_to(ROOT))
-
+    the output, without the linkage fields: Air2Lean/Air/Profile.lean `toJson`) and what the
+    budgets file asks the translator for."""
     def definitions(revision):
         return lean_body(git_blob(revision, workload["reference_gen"])).splitlines()
 
@@ -1168,16 +1174,18 @@ def output_facets(workload):
         for directory in workload["air"]:
             for path in git_lines("ls-tree", "--name-only", revision, "--", directory + "/"):
                 if path.endswith(".json"):
-                    return [json.dumps(json.loads(git_blob(revision, path)).get("profile"), sort_keys=True)]
+                    record = json.loads(git_blob(revision, path)).get("profile") or {}
+                    return [json.dumps({key: value for key, value in record.items()
+                                        if key not in ("link_libc", "link_mode")}, sort_keys=True)]
         return []
 
     def arguments(revision):
-        listed = json.loads(git_blob(revision, budgets_path) or b"{}").get("workloads", [])
-        return [f"{key}={json.dumps(entry.get(key))}" for entry in listed if entry["id"] == workload["id"]
-                for key in ("air", "namespace", "prefix", "translate_args", "reference_gen")]
+        entry = budgets_at(revision).get(workload["id"])
+        return [] if entry is None else [f"{key}={json.dumps(entry.get(key))}" for key in
+                                         ("air", "namespace", "prefix", "translate_args", "reference_gen")]
 
     return [((workload["reference_gen"],), definitions), (tuple(workload["air"]), profile),
-            ((budgets_path,), arguments)]
+            ((str(BUDGETS.relative_to(ROOT)),), arguments)]
 
 
 def difference(new, old):
@@ -1212,9 +1220,10 @@ def attribute(base, paths, view):
         for part, number in parts.items():
             left[part] = 0 if abs(number) >= abs(left[part]) else left[part] - number
 
-    for commit, parent in commits("--no-merges"):
-        change = difference(view(commit), view(parent))
-        if not change and view(commit) != view(parent):
+    for commit, *parents in commits("--no-merges"):
+        before = view(parents[0]) if parents else []
+        change = difference(view(commit), before)
+        if not change and view(commit) != before:
             found[commit] = 0
         explain(commit, [change], net)
     if any(left.values()):
@@ -1228,11 +1237,9 @@ def attribute(base, paths, view):
 def change_of(commit):
     """The merged change a commit came with: the pull requests named by the first merge that brought
     it in, else the commit itself."""
-    if not (merges := git_lines("log", "--merges", "--ancestry-path", "--topo-order", "--reverse",
-                                "--format=%P%x09%s", f"{commit}..HEAD")):
-        return commit[:10]
-    for line in merges:
-        parents, _, subject = line.partition("	")
+    for line in git_lines("log", "--merges", "--ancestry-path", "--topo-order", "--reverse",
+                          "--format=%P%x09%s", f"{commit}..HEAD"):
+        parents, _, subject = line.partition("\t")
         numbers = re.findall(r"#\d+", subject)
         if numbers and subprocess.run(["git", "-C", str(ROOT), "merge-base", "--is-ancestor", commit,
                                        parents.split()[0]], timeout=60).returncode == 1:
@@ -1265,7 +1272,8 @@ def write_evidence(budgets, workload, commits):
     since = workload["budget"]["recorded"]["revision"]
     for commit in commits:
         change = change_of(commit)
-        row = next((row for row in rows if (row["since"], row["change"]) == (since, change)), None)
+        row = next((row for row in rows if row["since"] == since
+                    and (commit in row["commits"] or row["change"] == change)), None)
         if row is None:
             row = {"since": since, "change": change, "effect": "", "commits": [], "workloads": []}
             rows.append(row)
