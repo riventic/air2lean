@@ -4277,6 +4277,13 @@
       },
       "entry_sha256": "cabb277ee8a519c069e9129a6c5dbaee8b7761cb7252c8445b0d0f625c40ea0f"
     },
+    "tests/roadmap/air-semantics/mutations.py#slots-top-level-only": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "block_sha256": "2e5295221d77b9c962ef5996c4fc00b99b21e1b6aa11dd7e139651989a93edc2"
+    },
     "tests/roadmap/air-semantics/mutations.py#store-dropped": {
       "killed_by": {
         "kind": "check",
@@ -4767,12 +4774,26 @@
       },
       "block_sha256": "71acb8a6e0ce465caa7bcdf35229a4b9401a6a2bb0c9ae152afd639dd37c7a40"
     },
+    "tests/roadmap/air-semantics/test_lean.py#lerp-add-as-sub": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "4e9ba4816ee5ef0319992157fbe9e5fa297112b271822e07fc283c19008aece1"
+    },
     "tests/roadmap/air-semantics/test_lean.py#parsedigit-wrong-error": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
       "block_sha256": "71acb8a6e0ce465caa7bcdf35229a4b9401a6a2bb0c9ae152afd639dd37c7a40"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#pick-lanes-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "4e9ba4816ee5ef0319992157fbe9e5fa297112b271822e07fc283c19008aece1"
     },
     "tests/roadmap/air-semantics/test_lean.py#recursive-loop-add-as-sub": {
       "killed_by": {
@@ -4913,6 +4934,20 @@
         "target": "tests/roadmap/air-semantics/test_lean.py"
       },
       "block_sha256": "71acb8a6e0ce465caa7bcdf35229a4b9401a6a2bb0c9ae152afd639dd37c7a40"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#toi32-unchecked": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "4e9ba4816ee5ef0319992157fbe9e5fa297112b271822e07fc283c19008aece1"
+    },
+    "tests/roadmap/air-semantics/test_lean.py#udotwrap-mul-as-add": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/test_lean.py"
+      },
+      "block_sha256": "4e9ba4816ee5ef0319992157fbe9e5fa297112b271822e07fc283c19008aece1"
     },
     "tests/roadmap/air-semantics/test_lean.py#writeflag-field-offset": {
       "killed_by": {

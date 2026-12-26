@@ -15,8 +15,8 @@ open Air2Lean Air2Lean.Sem
 Outside the certificate fragment:
 
 * `pointers.bumpOpt`: inst 2: an instruction outside the fragment
-* `pointers.maxPtr`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `pointers.setOpt`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `pointers.maxPtr`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
+* `pointers.setOpt`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
 * `pointers.setOptJob`: inst 2: an instruction outside the fragment
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
