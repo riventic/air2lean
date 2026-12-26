@@ -7,9 +7,9 @@
 # the stock arena's O-E run is illegal where native code has undefined behaviour); obstructions
 # O-A and O-E are kernel-checked (ArenaObstruction.lean); `free`, `resize` and `remap` are proved
 # against FAllocSpec for each module (ArenaSpec*.lean, by fsym over the invariant of AllocArena/Core.lean);
-# an alloc that reserves nothing, a retaining reset that keeps no node, wrong invariants and wrong steps of the
-# patched arena's alloc are rejected (mutant.sh);
-# the admissions fail closed (test_cli.py).
+# the admissions fail closed (test_cli.py). The negative checks are steps of their own (check-mutants.sh): an alloc
+# that reserves nothing, a retaining reset that keeps no node, wrong invariants and wrong steps of the patched arena's
+# alloc are rejected.
 # Every Lean file is a module of the fixture's library AllocArena (tests/roadmap/lakefile.toml),
 # built by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py).
 # Zig 0.17.1: the stock arena's clients exported by exports.json (pinned by exports.lock.json) and
@@ -128,7 +128,6 @@ done
 tree=$repo_root/.lake/check-tree/alloc-arena-0.17.1
 python3 -B scripts/check-tree.py create "$tree" "${replace[@]}"
 (cd "$tree" && python3 -B scripts/fixtures.py build AllocArena && audit)
-bash "$here/mutant.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   cp "$here/arena.zig" "$here/native.zig" "$work/"
@@ -149,4 +148,4 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   "$work/native-edge" 2>> "$work/native-fixed.txt"
   diff "$here/expected-fixed.txt" "$work/native-fixed.txt"
 fi
-echo "alloc-arena: ok"
+echo "alloc-arena: ok (not run here: its mutants, bash $here/check-mutants.sh)"
