@@ -3197,16 +3197,6 @@
    "deletion_plan": ""
   },
   {
-   "id": "tls-instance-resource",
-   "title": "No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one",
-   "status": "open",
-   "requester": "E03 (Io.Threaded.operate, claude/e03-operate)",
-   "progress": "",
-   "request": "`Io.Threaded`'s slots begin with `Syscall.start`, which reads the `threadlocal` `Thread.current` (`tlsPtr`). A slot contract is a `CTriple`: it speaks about every memory in which the thread holds the precondition. Which block is the thread's instance is in the memory's thread records, which no resource holds, so the same resources fit a memory without the instance, where `tlsPtr` is `.illegal`: for a satisfiable precondition the contract is false (`tlsPtr_no_contract`, tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean). The futex slots are therefore proved in a protocol only (`Proto.WP`, ZigLean/Sep/Std/ThreadedSyscall.lean), and `operate` cannot be proved to meet the file contracts of ZigLean/Sep/Iface/FileIface.lean. Proposal (it changes the core resources, so it needs a decision before it is built): a key `.tls t` of the environment fragments (`EnvKey`, `envOwn`, ZigLean/Mem/Lemmas.lean) with the value `m.tlsOf t`, written by `setTls`; a rule for `tlsPtr` from `cur t ⋆ envOwn (.tls t) ids`, with its locality; and the start of a thread and of `main` that hand the thread its fragment. Open point: `putEnv` then has no effect for a thread without a record, so `env_putEnv_self` needs the condition `t < m.threads.size`. Rejected: a premise of the contract about the memory (`CTriple` would be another judgment), and a contract that only a protocol can use (a client of the vtable could not call it).",
-   "workaround_sites": [],
-   "deletion_plan": "Delete `tlsPtr_no_contract` from tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean when `tlsPtr` has the rule; a contract whose precondition lacks the fragment stays rejected."
-  },
-  {
    "id": "atomic-word-from-fresh-bytes",
    "title": "An owned atomic word from the plain bytes of a new block",
    "status": "open",
