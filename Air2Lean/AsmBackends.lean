@@ -104,6 +104,13 @@ def isaExplicit : Instr → List Src
     ((x86VecImm? op).toList.map fun n => .imm (n.setWidth 64)) ++ [.loc src2] ++
       (if vex then [.loc src1] else []) ++ [.loc dst]
 
+/-- Is the instruction with its first two operands (AT&T) exchanged the same? `xchg`, and `vpaddd`
+(`X86.paddd_comm`), whose sources LLVM exchanges when that gives a shorter encoding. The two-operand
+`paddd` has its destination there. -/
+def isaCommutes : Instr → Bool
+  | .xchg .. | .vec .paddd true .. => true
+  | _ => false
+
 /-- The instruction with each location and immediate replaced. -/
 def isaMap (f : Loc Reg → Loc Reg) (g : BitVec 64 → BitVec 64) : Instr → Instr
   | .bin op w src dst =>
@@ -168,8 +175,8 @@ def asmIsaForms : List Instr :=
 
 /-- Every form of the vector instructions, as `asmIsaForms`: a register slot is `.vec j`. -/
 def asmIsaVecForms : List Instr :=
-  ((x86VecOps 0).flatMap fun op => [Loc.vec 0, .mem 0].flatMap fun s =>
-    [Instr.vec op false s (.vec 1) (.vec 1), .vec op true s (.vec 1) (.vec 2)]).filter Instr.encodable
+  ((x86VecOps 0).flatMap fun op =>
+    [Instr.vec op false (.vec 0) (.vec 1) (.vec 1), .vec op true (.vec 0) (.vec 1) (.vec 2)]).filter Instr.encodable
 
 /-! ## Instances -/
 
@@ -280,7 +287,7 @@ structure AsmIsaInstance where
   zeroed : List String
   mnemonic : String
   expect : List AsmIsaExpectArg
-  /-- `xchg`: the assembler may print the operands in either order. -/
+  /-- The assembler may exchange the first two operands (`isaCommutes`). -/
   commutative : Bool
 
 /-- The instance of `form` (from `asmIsaForms` or `asmIsaVecForms`) in spelling `v`, decoded back by `asmIsaBlock`:
@@ -388,7 +395,7 @@ def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInst
          zeroed := zeroed.map (x86RegNameAt · .w32), mnemonic,
          -- The disassembler spells the implicit `xmm0` of `sha256rnds2` as the first operand.
          expect := (if stem == "sha256rnds2" then [.reg "xmm0"] else []) ++
-           (isaExplicit expected).map expectArg, commutative := stem == "xchg" }
+           (isaExplicit expected).map expectArg, commutative := isaCommutes form }
 
 /-- Repeated string instructions use implicit operands and a mandatory size suffix. -/
 def asmStrShape (op : StrOp) (w : Width) : AsmIsaShape :=
@@ -481,6 +488,23 @@ private def namedClobbers : List (List AsmIsaKind) :=
 private def llvmClobbers : List (List AsmIsaKind) :=
   namedClobbers ++ [[.reg, .clob], [.clob, .reg]]
 
+/-- The operands of a two-operand vector instruction that LLVM compiles. It refuses the read-write
+destination that is pinned (`+{xmm1}`: "Broken module"). -/
+private def llvmVecPairs : List (List AsmIsaKind) := [[.lit, .reg], [.pin, .reg], [.reg, .reg]]
+
+/-- The two sources and the destination of a three-operand vector instruction, in every spelling. A
+clobbered register is no source: no block of one instruction defines it. -/
+private def llvmVecTriples : List (List AsmIsaKind) :=
+  [AsmIsaKind.reg, .pin, .lit].flatMap fun a => [AsmIsaKind.reg, .pin, .lit].flatMap fun b =>
+    [AsmIsaKind.reg, .pin, .lit, .clob].map fun d => [a, b, d]
+
+/-- As `llvmVecTriples`, for the self-hosted backend: without a register of its choice before a pinned
+source, or beside a clobbered register (it can give both the same one). -/
+private def stage2VecTriples : List (List AsmIsaKind) :=
+  llvmVecTriples.filter fun
+    | [a, b, d] => !(a == .reg && b != .reg) && !(b == .reg && d == .clob)
+    | _ => false
+
 /-- The probe's result (module comment; `tests/roadmap/asm-semantics/check-assembler.py` checks
 that it is exactly what the probe shows). Every row holds at every supported Zig version (0.14.1
 to 0.17.1 give the same result).
@@ -490,7 +514,7 @@ to 0.17.1 give the same result).
   qualified, and it assembles `lzcnt`/`tzcnt`/`popcnt` for a CPU without the feature (`lacks`).
 * `stage2_x86_64` misassembles two spellings: a pinned operand prints at the width of the pin's
   name (`add $1, %[x]` with a `u8` `{rdi}` operand is `addq`,
-  `docs/upstream/x86_64-stage2-asm-pin-width.md`), and an `r` operand can get the register of a
+  `docs/upstream/x86_64-stage2-asm-pin-width.md`), and an `r` or `x` operand can get the register of a
   pinned or named one, including an explicit clobber
   (`docs/upstream/x86_64-stage2-asm-shared-register.md`); those shapes are
   missing below. It refuses a memory operand without the size suffix and the feature
@@ -505,6 +529,34 @@ def asmBackendTable : List AsmBackendRow := [
     each := [.reg, .pin, .lit, .clob, .imm, .zero, .modifier, .sys] },
   { backend := "stage2_llvm", mode := .has, stems := ["stos", "movs"], suffix := [true], kinds := [[]] },
   { backend := "stage2_x86_64", mode := .has, stems := ["stos", "movs"], suffix := [true], kinds := [[]] },
+  { backend := "stage2_llvm", mode := .has, stems := ["paddd", "sha256msg1", "sha256msg2", "sha256rnds2"],
+    widths := [.w128], suffix := [false], kinds := llvmVecPairs },
+  { backend := "stage2_llvm", mode := .has, stems := ["palignr"], widths := [.w128], suffix := [false],
+    kinds := llvmVecPairs.map (.imm :: ·) },
+  { backend := "stage2_llvm", mode := .has, stems := ["vpaddd"], widths := [.w128], suffix := [false],
+    kinds := llvmVecTriples },
+  { backend := "stage2_llvm", mode := .has, stems := ["vpalignr"], widths := [.w128], suffix := [false],
+    kinds := llvmVecTriples.map (.imm :: ·) },
+  { backend := "stage2_llvm", mode := .lacks, stems := ["sha256msg1", "sha256msg2", "sha256rnds2"],
+    widths := [.w128], suffix := [false], kinds := llvmVecPairs },
+  { backend := "stage2_llvm", mode := .lacks, stems := ["palignr"], widths := [.w128], suffix := [false],
+    kinds := llvmVecPairs.map (.imm :: ·) },
+  { backend := "stage2_llvm", mode := .lacks, stems := ["vpaddd"], widths := [.w128], suffix := [false],
+    kinds := llvmVecTriples },
+  { backend := "stage2_llvm", mode := .lacks, stems := ["vpalignr"], widths := [.w128], suffix := [false],
+    kinds := llvmVecTriples.map (.imm :: ·) },
+  { backend := "stage2_x86_64", mode := .has, stems := ["paddd", "sha256msg1", "sha256msg2"],
+    widths := [.w128], suffix := [false],
+    kinds := [[.lit, .lit], [.lit, .pin], [.pin, .lit], [.pin, .pin], [.reg, .lit], [.reg, .pin], [.reg, .reg]] },
+  { backend := "stage2_x86_64", mode := .has, stems := ["palignr"], widths := [.w128], suffix := [false],
+    kinds := [[.imm, .lit, .lit], [.imm, .lit, .pin], [.imm, .pin, .lit], [.imm, .pin, .pin],
+      [.imm, .reg, .lit], [.imm, .reg, .pin], [.imm, .reg, .reg]] },
+  { backend := "stage2_x86_64", mode := .has, stems := ["sha256rnds2"], widths := [.w128],
+    suffix := [false], kinds := [[.lit, .lit], [.lit, .pin], [.pin, .lit], [.pin, .pin]] },
+  { backend := "stage2_x86_64", mode := .has, stems := ["vpaddd"], widths := [.w128], suffix := [false],
+    kinds := stage2VecTriples },
+  { backend := "stage2_x86_64", mode := .has, stems := ["vpalignr"], widths := [.w128], suffix := [false],
+    kinds := stage2VecTriples.map (.imm :: ·) },
   { backend := "stage2_llvm", mode := .has,
     stems := ["inc", "dec", "neg", "not", "div"], kinds := [[.clob]] },
   { backend := "stage2_llvm", mode := .has,

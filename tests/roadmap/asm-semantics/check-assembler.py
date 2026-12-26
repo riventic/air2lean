@@ -6,8 +6,8 @@
 `air2lean --print-asm-backend-probes` gives every instance of every instruction form of the model
 (Air2Lean/AsmBackends.lean): a template with its operand constraints and the instruction the
 translator decodes from it. For each Zig version, each x86_64 backend (`stage2_llvm`: -fllvm,
-`stage2_x86_64`: -fno-llvm) and each CPU of a mode (`has`: the baseline CPU plus the
-instruction's features, and x86_64_v4; `lacks`: the baseline CPU, for an instruction with
+`stage2_x86_64`: -fno-llvm) and each CPU of a mode (`has`: the baseline CPU and x86_64_v4, each
+with the instruction's features; `lacks`: the baseline CPU, for an instruction with
 features), every instance is compiled into an object (`zig build-obj -target x86_64-linux`, a
 cross-compilation on any host), with `int3` before and after the template in the same asm
 statement. `llvm-objdump` disassembles the object; between the markers there must be exactly the
@@ -15,7 +15,8 @@ zeroing instructions for any clobbered registers it reads, then the decoded inst
 mnemonic with size suffix, each pinned or named register, an `r` or `x` operand as
 some register of its width (the same one for the same operand, distinct from the other operands'
 registers unless it is an input tied to an output), a memory operand, the immediate modulo its
-width (`xchg` either way round). A 128-bit operand is a `@Vector(4, u32)`.
+width. The first two operands may be exchanged where that is the same instruction's result (`xchg`;
+`vpaddd`, whose sources LLVM exchanges for a shorter encoding). A 128-bit operand is a `@Vector(4, u32)`.
 
 Each instance at each CPU is matched, mismatched (the backend assembled another instruction) or
 refused (a compile error: no binary exists). A shape is qualified for a (version, backend, mode)
@@ -311,7 +312,7 @@ def match(inst: dict, got: list[tuple[str, list[str]]]) -> str | None:
         return None
     if mnemonic != inst["mnemonic"]:
         return f"mnemonic {mnemonic}, expected {inst['mnemonic']}"
-    orders = [ops, list(reversed(ops))] if inst["commutative"] else [ops]
+    orders = [ops, ops[1::-1] + ops[2:]] if inst["commutative"] else [ops]
     reasons = []
     for order in orders:
         bound: dict[int, str] = {}
@@ -426,7 +427,7 @@ def pid_alive(pid: int) -> bool:
 def cpus(inst: dict, mode: str) -> list[str]:
     features = inst["features"]
     if mode == "has":
-        return ["baseline" + "".join("+" + f for f in features), TOP_CPU]
+        return [cpu + "".join("+" + f for f in features) for cpu in ("baseline", TOP_CPU)]
     return ["baseline"] if features else []
 
 

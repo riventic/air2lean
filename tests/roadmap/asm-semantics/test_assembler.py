@@ -104,6 +104,22 @@ class ProbeTests(unittest.TestCase):
                     ("%xmm0", "%xmm9", "%xmm2"), ("%xmm0", "%ymm1", "%xmm2"), ("%xmm0", "%rcx", "%xmm2")]:
             self.assertIsNotNone(verdict(*bad), bad)
 
+    def test_exchanged_sources_keep_the_destination(self):
+        ops = [{"name": f"o{k}", "constraint": c, "bits": 128} for k, c in enumerate(("=x", "{xmm9}", "x"))]
+        inst = {"mnemonic": "vpaddd", "zeroed": [], "commutative": True, "clobbers": [],
+                "outputs": ops[:1], "inputs": ops[1:],
+                "expect": [{"reg": "xmm9"}, {"vreg": 2, "bits": 128}, {"vreg": 0, "bits": 128}]}
+        for order, same in [(("%xmm9", "%xmm1", "%xmm2"), True), (("%xmm1", "%xmm9", "%xmm2"), True),
+                            (("%xmm1", "%xmm2", "%xmm9"), False), (("%xmm2", "%xmm1", "%xmm9"), False)]:
+            self.assertEqual(probe.match(inst, [("vpaddd", list(order))]) is None, same, order)
+        inst["commutative"] = False
+        self.assertIsNotNone(probe.match(inst, [("vpaddd", ["%xmm1", "%xmm9", "%xmm2"])]))
+
+    def test_every_probed_cpu_has_the_features(self):
+        for cpu in probe.cpus({"features": ["sha"]}, "has"):
+            self.assertTrue(cpu.endswith("+sha"))
+        self.assertEqual(probe.cpus({"features": []}, "lacks"), [])
+
     def test_immediate_is_read_at_its_own_width(self):
         want = [{"imm": 0xff, "bits": 8}]
         self.assertIsNone(probe.match_operands(want, ["$0xff"], {}))

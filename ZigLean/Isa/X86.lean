@@ -39,9 +39,8 @@ declares the flags clobbered for every x86 asm block (`src/codegen/llvm/FuncGen.
 leave the destination undefined (Intel) or unchanged (AMD): the model chooses neither
 (`Fault.unspecified`, a conservative `Zig.Error.unspecified` in the wrapper).
 
-The legacy SSE form of a vector instruction raises #GP for a memory operand whose address is no multiple of
-16. The state has no addresses, so the model has these forms on registers only (`Instr.encodable`); a VEX
-form accepts every address (Intel SDM vol. 1, 14.9).
+A vector instruction faults on no input: the model has it on registers only (`Instr.encodable`). With a memory
+operand the two-operand form raises #GP at an address that is no multiple of 16, and the state has no addresses.
 -/
 
 namespace Zig.Isa.X86
@@ -132,8 +131,8 @@ def Instr.mayFault : Instr → Bool
   | _ => false
 
 /-- Does the instruction exist in this form? None but the vector instructions has a 128-bit operand or an
-operand in a vector register: `mov` with one is another instruction. A vector instruction has memory for
-`src2` in its VEX form only (module comment, Faults). -/
+operand in a vector register: `mov` with one is another instruction. A vector instruction has no memory
+operand (module comment, Faults). -/
 def Instr.encodable : Instr → Bool
   | .bin _ w (.loc l) dst => w != .w128 && isGeneral l && isGeneral dst && !(l.isMem && dst.isMem)
   | .bin _ w (.imm _) dst => w != .w128 && isGeneral dst
@@ -143,8 +142,7 @@ def Instr.encodable : Instr → Bool
   | .xchg w a b => w != .w128 && isGeneral a && isGeneral b && !(a.isMem && b.isMem)
   | .div w src => w != .w128 && isGeneral src
   | .vec op vex src2 src1 dst =>
-    isVector src1 && isVector dst &&
-      if vex then op.hasVex && (isVector src2 || src2.isMem) else isVector src2 && src1 == dst
+    isVector src2 && isVector src1 && isVector dst && if vex then op.hasVex else src1 == dst
 
 def Src.reads (w : Width) : Src → List (Loc Reg × Width)
   | .loc l => [(l, w)]

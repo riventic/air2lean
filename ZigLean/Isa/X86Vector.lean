@@ -4,9 +4,8 @@ import ZigLean.Isa.Lanes
 # x86_64 vector instructions as functions of 128-bit registers (A02, premise ASM-07)
 
 What the vector instructions of the model (`ZigLean/Isa/X86.lean`, `VecOp`) compute: a reading of the
-"Operation" sections of their entries in the Intel SDM vol. 2. `src2` is the operand that a memory operand can
-stand for (`xmm3/m128`, or `xmm2/m128` of a two-operand form; AT&T: the first register written), `src1` the
-other source, which in a two-operand form is the old value of the destination. The functions `Ch`, `Maj`, `Σ₀`,
+"Operation" sections of their entries in the Intel SDM vol. 2. `src2` is the operand
+`xmm3/m128`, or `xmm2/m128` of a two-operand form (AT&T: the first register written), `src1` the other source, which in a two-operand form is the old value of the destination. The functions `Ch`, `Maj`, `Σ₀`,
 `Σ₁`, `σ₀` and `σ₁` of the SHA-256 instructions are those of FIPS 180-4 (`ZigLean/Sha2.lean`).
 `ZigLean/Isa/X86Sha.lean` proves that these instructions compute SHA-256.
 -/
@@ -47,6 +46,9 @@ def sha256msg2 (src2 src1 : BitVec 128) : BitVec 128 :=
 def paddd (src2 src1 : BitVec 128) : BitVec 128 :=
   ofLanes (lane src1 0 + lane src2 0) (lane src1 1 + lane src2 1) (lane src1 2 + lane src2 2)
     (lane src1 3 + lane src2 3)
+
+theorem paddd_comm (a b : BitVec 128) : paddd a b = paddd b a := by
+  simp only [paddd, BitVec.add_comm]
 
 /-- `palignr`: 16 bytes from byte `n` on of the 32 bytes with `src1` above `src2`; bytes beyond the 32
 are 0. -/

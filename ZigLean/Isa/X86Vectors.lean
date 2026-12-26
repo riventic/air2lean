@@ -135,7 +135,7 @@ def legacy (op : VecOp) : Block where
   inputs := [(.vec 2, .w128), (.vec 0, .w128), (xmm0, .w128)]
   outputs := [(.vec 0, .w128)]
 
-/-- `vop %[src2], %[src1], %[dst]`, with `src2` in a register or in memory. -/
+/-- `vop %[src2], %[src1], %[dst]`. -/
 def vex (op : VecOp) (src2 : Loc Reg := .vec 2) : Block where
   instrs := [.vec op true src2 (.vec 1) (.vec 0)]
   inputs := [(src2, .w128), (.vec 1, .w128)]
@@ -143,12 +143,11 @@ def vex (op : VecOp) (src2 : Loc Reg := .vec 2) : Block where
 
 example : ∀ op ∈ [VecOp.paddd, .palignr 4, .sha256msg1, .sha256msg2, .sha256rnds2],
     (legacy op).check = none := by decide
-example : ∀ op ∈ [VecOp.paddd, .palignr 4], (vex op).check = none ∧ (vex op (.mem 2)).check = none := by
-  decide
+example : ∀ op ∈ [VecOp.paddd, .palignr 4], (vex op).check = none := by decide
 
 example : (legacy .paddd).out [0x075876df2c427bf6428ee3fe35ca023c, 0xffffffffffffffffffffffffffffffff, 0] 0
     = 0x075876de2c427bf5428ee3fd35ca023b := by decide
-example : (vex (.palignr 4) (.mem 2)).out
+example : (vex (.palignr 4)).out
       [0x05da0561bd0c0c0fcffb0b2f47f779ef, 0xa238b91b7af9e7dfe7bb1355bcd1a458] 0
     = 0xbcd1a45805da0561bd0c0c0fcffb0b2f := by decide
 -- An amount of 17 bytes is beyond the lower source: zeros enter from above.
@@ -169,15 +168,14 @@ example : (legacy .sha256rnds2).out
 -- `sha256rnds2` reads `xmm0`: a block that does not declare it depends on what the register held.
 example : ({ legacy .sha256rnds2 with inputs := [(.vec 2, .w128), (.vec 0, .w128)] } : Block).check
     = some (.undefinedRead 0 xmm0) := by decide
--- The legacy form faults on a memory operand at an address that is no multiple of 16, and has two
--- operands: another register as `src1` is no such instruction. The SHA instructions have no VEX form.
-example : ({ legacy .paddd with instrs := [.vec .paddd false (.mem 2) (.vec 0) (.vec 0)] } : Block).check
-    = some (.noEncoding 0) := by decide
+-- The two-operand form with another register as `src1` is no instruction, nor is a VEX form of the SHA
+-- instructions.
 example : ({ legacy .paddd with instrs := [.vec .paddd false (.vec 2) (.vec 2) (.vec 0)] } : Block).check
     = some (.noEncoding 0) := by decide
 example : (vex .sha256msg1).check = some (.noEncoding 0) := by decide
--- A general register is no operand of a vector instruction, a vector register none of `mov`.
-example : (vex .paddd (.vreg 2)).check = some (.noEncoding 0) := by decide
+-- Neither a general register nor memory is an operand of a vector instruction; a vector register is none of
+-- `mov`.
+example : ∀ l ∈ [Loc.vreg 2, .mem 2], (vex .paddd l).check = some (.noEncoding 0) := by decide
 example : ({ instrs := [.bin .mov .w64 (.loc (.vec 1)) (.vec 0)], inputs := [(.vec 1, .w64)],
              outputs := [(.vec 0, .w64)] } : Block).check = some (.noEncoding 0) := by decide
 -- An operand of a 64-bit type does not define the upper half that the instruction reads.

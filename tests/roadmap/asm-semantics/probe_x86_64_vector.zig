@@ -27,20 +27,6 @@ fn vex(comptime text: []const u8, src2: V, src1: V) V {
     );
 }
 
-/// The memory form (`xmm3/m128`) at an address that is no multiple of 16.
-fn vexMem(comptime text: []const u8, src2: V, src1: V) V {
-    var buf: [17]u8 align(16) = undefined;
-    // Volatile accesses keep the store before the block: a clobber list is not the same syntax in
-    // every Zig version.
-    const p: *volatile [16]u8 = buf[1..17];
-    p.* = @bitCast(src2);
-    return asm volatile (text ++ " (%[p]), %[src1], %[dst]"
-        : [dst] "=x" (-> V),
-        : [src1] "x" (src1),
-          [p] "r" (p),
-    );
-}
-
 /// SplitMix64: the inputs do not depend on the version of std.
 const Gen = struct {
     s: u64,
@@ -110,7 +96,6 @@ pub fn main() void {
         const a = input(&g, k);
         const b = input(&g, k / 3);
         const r = int(vex("vpaddd", a, b));
-        if (r != int(vexMem("vpaddd", a, b))) @panic("vpaddd: the memory form differs");
         print("vpaddd {x:0>32} {x:0>32} = {x:0>32}\n", .{ int(a), int(b), r });
     }
     inline for (.{ 0, 1, 4, 8, 15, 16, 17, 28, 31, 32, 33, 128, 255 }) |imm| {
@@ -121,7 +106,6 @@ pub fn main() void {
             const r = int(legacy("palignr " ++ n ++ ",", a, b, a));
             print("palignr {s} {x:0>32} {x:0>32} = {x:0>32}\n", .{ n, int(a), int(b), r });
             const v = int(vex("vpalignr " ++ n ++ ",", a, b));
-            if (v != int(vexMem("vpalignr " ++ n ++ ",", a, b))) @panic("vpalignr: the memory form differs");
             print("vpalignr {s} {x:0>32} {x:0>32} = {x:0>32}\n", .{ n, int(a), int(b), v });
         }
     }

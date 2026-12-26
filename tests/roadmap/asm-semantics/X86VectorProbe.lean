@@ -8,9 +8,8 @@ import Air2Lean.AsmIsaBlock
 `FILE` is the output of `probe_x86_64_vector.zig`, one line for each native run of an instruction (its
 format is in that file). For each line the translator's decoder (`asmIsaBlock`) reads the template of the
 probe with the probe's operands, and the decoded block must pass the footprint check and give the native
-result. So a line is evidence for the decoder, the assembler and the semantics together. A `v` form is decoded
-with its second source in a register and in memory (the probe ran both). `check` fails unless every mnemonic
-of the decoder (`x86VecMnemonics`) has a line.
+result. So a line is evidence for the decoder, the assembler and the semantics together. `check` fails unless
+every mnemonic of the decoder (`x86VecMnemonics`) has a line.
 
 **Mutants** (`assurance/mutation-map.json`, A02): the model with one deliberate error each. The native lines
 must refute every one, else the probe could not have found that error:
@@ -39,12 +38,12 @@ abbrev Op := String × String
 def operands (ops : List Op) : Array AsmOperand :=
   (ops.map fun (name, constraint) => ({ constraint, name, ref := none } : AsmOperand)).toArray
 
-/-- The template and the inputs of the instruction `m`, with the second source as the operand `src2`. -/
-def template (m : String) (imm? : Option String) (src2 : String) : String × List Op :=
+/-- The template and the inputs of the instruction `m`. -/
+def template (m : String) (imm? : Option String) : String × List Op :=
   let head := m ++ " " ++ (imm?.map (· ++ ", ")).getD ""
   if m.startsWith "v" then
-    (head ++ "%[src2], %[src1], %[dst]", [("src1", "x"), ("src2", src2)])
-  else (head ++ "%[src2], %[dst]", [("src1", "0"), ("src2", src2), ("xmm0", "{xmm0}")])
+    (head ++ "%[src2], %[src1], %[dst]", [("src1", "x"), ("src2", "x")])
+  else (head ++ "%[src2], %[dst]", [("src1", "0"), ("src2", "x"), ("xmm0", "{xmm0}")])
 
 /-- A block with the output `dst` as the translator decodes and checks it. -/
 def block (source : String) (inputs : List Op) (bits : Nat := 128) (dst : String := "=x") :
@@ -54,8 +53,8 @@ def block (source : String) (inputs : List Op) (bits : Nat := 128) (dst : String
   | .regs .x86_64 b => return b
   | _ => throw "not a block of register instructions"
 
-def decode (m : String) (imm? : Option String) (src2 : String) : Except String X86.Block :=
-  let (source, inputs) := template m imm? src2
+def decode (m : String) (imm? : Option String) : Except String X86.Block :=
+  let (source, inputs) := template m imm?
   block source inputs
 
 /-! ## Rejections
@@ -80,9 +79,8 @@ def key : List Op := [("a", "0"), ("b", "x"), ("k", "{xmm0}")]
 #guard rejects (block "sha256rnds2 %[b], %[dst]" key (bits := 64)) "64 bits"
 -- The old destination is no input.
 #guard rejects (block "paddd %[b], %[dst]" [("b", "x")]) "do not match the instructions"
--- A two-operand form with a memory operand, and the three-operand form of an instruction without one.
-#guard rejects (block "paddd %[b], %[dst]" [("a", "0"), ("b", "m")]) "no multiple of 16"
-#guard (block "vpaddd %[b], %[a], %[dst]" [("a", "x"), ("b", "m")]).isOk
+-- A memory operand, and the three-operand form of an instruction without one.
+#guard rejects (block "vpaddd %[b], %[a], %[dst]" [("a", "x"), ("b", "m")]) "outside a vector register"
 #guard rejects (block "vsha256msg1 %[b], %[a], %[dst]" [("a", "x"), ("b", "x")]) "vsha256msg1"
 -- The number of operands is the form's.
 #guard rejects (block "paddd %[b], %[a], %[dst]" [("a", "x"), ("b", "x")]) "not the operands"
@@ -169,19 +167,18 @@ def check (path : System.FilePath) : IO UInt32 := do
   for text in ← IO.FS.lines path do
     let some l := Line.parse? text
       | IO.eprintln s!"not a line of the probe: {text}"; return 1
-    for src2 in if l.mnemonic.startsWith "v" then ["x", "m"] else ["x"] do
-      match decode l.mnemonic l.imm? src2 with
-      | .error e => bad := bad + 1; IO.eprintln s!"{text}: {e}"
-      | .ok b =>
-        lines := lines.push (l, b)
-        -- `run` with the model's function is the model.
-        let got := run VecOp.eval b l
-        let model := match l.args with
-          | [src2, src1, key] => b.out [src1, src2, key] 0
-          | _ => 0
-        unless got == l.want && model == l.want do
-          bad := bad + 1
-          IO.eprintln s!"{text}: the model gives {model.toHex}"
+    match decode l.mnemonic l.imm? with
+    | .error e => bad := bad + 1; IO.eprintln s!"{text}: {e}"
+    | .ok b =>
+      lines := lines.push (l, b)
+      -- `run` with the model's function is the model.
+      let got := run VecOp.eval b l
+      let model := match l.args with
+        | [src2, src1, key] => b.out [src1, src2, key] 0
+        | _ => 0
+      unless got == l.want && model == l.want do
+        bad := bad + 1
+        IO.eprintln s!"{text}: the model gives {model.toHex}"
   for m in x86VecMnemonics do
     unless lines.any (·.1.mnemonic == m) do
       bad := bad + 1
@@ -190,7 +187,7 @@ def check (path : System.FilePath) : IO UInt32 := do
     IO.eprintln s!"{bad} differences"
     return 1
   IO.println s!"the model of {x86VecMnemonics.length} vector mnemonics agrees with the CPU: \
-    {lines.size} blocks"
+    {lines.size} lines"
   for (name, eval) in mutants do
     match lines.find? fun (l, b) => run eval b l != l.want with
     | some (l, _) => IO.println s!"mutant {name}: refuted by {l.mnemonic} {l.imm?.getD ""}"

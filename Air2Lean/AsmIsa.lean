@@ -211,11 +211,7 @@ def asmIsaVecInstr (stmt : AsmStmt) (args : List AsmIsaArg) : Except AsmIsaError
   unless x86VecImm? op == imm do
     throw (.uncovered s!"{spelt}: an immediate that the instruction does not have, or none")
   match vex, locs with
-  | false, [src, dst] =>
-    if src.isMem then
-      throw (.uncovered s!"{spelt}: the legacy SSE form faults (#GP) on a memory operand whose address \
-        is no multiple of 16, and the model has no addresses")
-    return .vec op false src dst dst
+  | false, [src, dst] => return .vec op false src dst dst
   | true, [src2, src1, dst] => return .vec op true src2 src1 dst
   | _, _ => throw (.uncovered s!"{spelt}: not the operands of the instruction")
 
