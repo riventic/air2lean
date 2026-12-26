@@ -3600,7 +3600,7 @@
    "title": "Certificates take only integer selectors and no labeled switch",
    "status": "open",
    "requester": "V01, claude/v01-arms (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Not started. Selectors that are enums or a union's tag certify since #1579; labeled switches do not.",
    "request": "`Sem` has the arms (#1604); the generator rejects them (\"a switch on a non-integer\"). Reproducer: Air2Lean/Certificate.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3669,6 +3669,26 @@
    "request": "`Io.Threaded`'s slots begin with `Syscall.start`, which reads the `threadlocal` `Thread.current` (`tlsPtr`). A slot contract is a `CTriple`: it speaks about every memory in which the thread holds the precondition. Which block is the thread's instance is in the memory's thread records, which no resource holds, so the same resources fit a memory without the instance, where `tlsPtr` is `.illegal`: for a satisfiable precondition the contract is false (`tlsPtr_no_contract`). The futex slots are therefore proved in a protocol only (`Proto.WP`, ZigLean/Sep/Std/ThreadedSyscall.lean), and `operate` cannot be proved to meet the file contracts of ZigLean/Sep/Iface/FileIface.lean. Proposal (it changes the core resources, so it needs a decision before it is built): a key `.tls t` of the environment fragments (`EnvKey`, `envOwn`, ZigLean/Mem/Lemmas.lean) with the value `m.tlsOf t`, written by `setTls`; a rule for `tlsPtr` from `cur t ⋆ envOwn (.tls t) ids`, with its locality; and the start of a thread and of `main` that hand the thread its fragment. Open point: `putEnv` then has no effect for a thread without a record, so `env_putEnv_self` needs the condition `t < m.threads.size`. Rejected: a premise of the contract about the memory (`CTriple` would be another judgment), and a contract that only a protocol can use (a client of the vtable could not call it).",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "fork-join-tls",
+   "title": "`ForkJoin` has no program with `threadlocal` globals",
+   "status": "open",
+   "requester": "E03, claude/tls-resource (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`FJ.Rel` and the rules name whole thread records without instances (`{ spawner := 0, joined := false }`), so no thread that registered its instances fits, and `start` asks for a table without them. Wanted: the relation speaks of a record up to its instances, and the start rule registers them. No workaround in the tree: tests/roadmap/thread-locals has its own protocol. Reproducer: `FJ.Rel` and `start` in ZigLean/Sep/Sync/ForkJoin.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "threaded-status-word",
+   "title": "No rule for the cancelation status word of a thread that `Io.Threaded` started",
+   "status": "open",
+   "requester": "E03, claude/tls-resource (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`Syscall.start` and `finish` are proved for other threads only. Wanted: a rule for the word that the worker shares with the thread that cancels it, so that `operate` meets its slot's contract (E03). Reproducer: ZigLean/Sep/Std/ThreadedSyscall.lean (module doc).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
   }
  ],
  "mechanisms": [

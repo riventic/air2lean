@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 344 rows, 90 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 346 rows, 92 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -114,6 +114,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [aircert-atomic-value-kinds](#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [p09-budget-loops](#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them. |
 | [p09-aux-decl-bound](#row-p09-aux-decl-bound) | A walk under a deadline cannot replace a section variable while a loop's bound is open | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean` | State `solveUntil_total` and `solveWithin_total` with the section's variables, as the partial theorems. |
+| [fork-join-tls](#row-fork-join-tls) | `ForkJoin` has no program with `threadlocal` globals | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
+| [threaded-status-word](#row-threaded-status-word) | No rule for the cancelation status word of a thread that `Io.Threaded` started | E03, claude/tls-resource (2026-12-26) | - | None: nothing works around it. |
 
 ## Closed rows
 
@@ -3964,7 +3966,7 @@ Deletion plan: None: nothing works around it.
 
 Status: **open**. Requester: V01, claude/v01-arms (2026-12-26).
 
-Progress: Not started.
+Progress: Not started. Selectors that are enums or a union's tag certify since #1579; labeled switches do not.
 
 Request: `Sem` has the arms (#1604); the generator rejects them ("a switch on a non-integer"). Reproducer: Air2Lean/Certificate.lean.
 
@@ -4037,3 +4039,25 @@ Status: **closed**. Requester: E03 (Io.Threaded.operate, claude/e03-operate).
 Historical note: DONE (claude/tls-resource). `EnvKey.tls t` with the value `Mem.tlsOf t`, and only shared fragments: `tlsRec t ids` is duplicable knowledge, as a thread registers its instances once (`EnvKey.Le`, `EnvKey.Exclusive`; the row proposed `envOwn`, which every registration and join would have had to carry). `FTotalTriple.tlsPtr` (`@[fsym]`, local by `ThreadLocal.tlsPtr`) reads `cur t ⋆ tlsRec t ids`. A thread gets the fragment at its start or later (`WP.liftMem_tlsEnter_known`, `FOwned.knowTls`), `main` at the program's start (`FTriple.run_init_tls`), and the call rules of the protocols hand `cur t` to a contract (`WP.call_steps` and its clients). `Mem.env_putEnv_self` and `EnvKey.In` carry the condition `t < m.threads.size`. Regressions: tests/roadmap/sep-auto/SepAuto/TlsPtr.lean (`bump_spec`, `twice`, `stop`, `main_run`; refused: `tlsPtr_no_contract` for a precondition without the running thread's fragment, `other_thread_no_contract`).
 
 Request: `Io.Threaded`'s slots begin with `Syscall.start`, which reads the `threadlocal` `Thread.current` (`tlsPtr`). A slot contract is a `CTriple`: it speaks about every memory in which the thread holds the precondition. Which block is the thread's instance is in the memory's thread records, which no resource holds, so the same resources fit a memory without the instance, where `tlsPtr` is `.illegal`: for a satisfiable precondition the contract is false (`tlsPtr_no_contract`). The futex slots are therefore proved in a protocol only (`Proto.WP`, ZigLean/Sep/Std/ThreadedSyscall.lean), and `operate` cannot be proved to meet the file contracts of ZigLean/Sep/Iface/FileIface.lean. Proposal (it changes the core resources, so it needs a decision before it is built): a key `.tls t` of the environment fragments (`EnvKey`, `envOwn`, ZigLean/Mem/Lemmas.lean) with the value `m.tlsOf t`, written by `setTls`; a rule for `tlsPtr` from `cur t ⋆ envOwn (.tls t) ids`, with its locality; and the start of a thread and of `main` that hand the thread its fragment. Open point: `putEnv` then has no effect for a thread without a record, so `env_putEnv_self` needs the condition `t < m.threads.size`. Rejected: a premise of the contract about the memory (`CTriple` would be another judgment), and a contract that only a protocol can use (a client of the vtable could not call it).
+
+<a id="row-fork-join-tls"></a>
+### #fork-join-tls `ForkJoin` has no program with `threadlocal` globals
+
+Status: **open**. Requester: E03, claude/tls-resource (2026-12-26).
+
+Progress: Not started.
+
+Request: `FJ.Rel` and the rules name whole thread records without instances (`{ spawner := 0, joined := false }`), so no thread that registered its instances fits, and `start` asks for a table without them. Wanted: the relation speaks of a record up to its instances, and the start rule registers them. No workaround in the tree: tests/roadmap/thread-locals has its own protocol. Reproducer: `FJ.Rel` and `start` in ZigLean/Sep/Sync/ForkJoin.lean.
+
+Deletion plan: None: nothing works around it.
+
+<a id="row-threaded-status-word"></a>
+### #threaded-status-word No rule for the cancelation status word of a thread that `Io.Threaded` started
+
+Status: **open**. Requester: E03, claude/tls-resource (2026-12-26).
+
+Progress: Not started.
+
+Request: `Syscall.start` and `finish` are proved for other threads only. Wanted: a rule for the word that the worker shares with the thread that cancels it, so that `operate` meets its slot's contract (E03). Reproducer: ZigLean/Sep/Std/ThreadedSyscall.lean (module doc).
+
+Deletion plan: None: nothing works around it.
