@@ -50,6 +50,7 @@ open Zig Zig.FAssn Zig.Os Zig.Conc Zig.Conc.Proto IoClock.V0_17_1.Clock
 variable [Ext] [HasEnv]
 
 attribute [local fsym_atom] Reader
+attribute [local irreducible] Io_Clock_Timestamp_now Io_Clock_Timestamp_untilNow
 
 set_option maxHeartbeats 4000000 in
 theorem laps_in_order {D mono : Io_Clock → Prop} {A B : Int} {R : (Io_Clock → Int) → FAssn} {io : V0_17_1.Io}
@@ -66,7 +67,7 @@ theorem laps_in_order {D mono : Io_Clock → Prop} {A B : Int} {R : (Io_Clock �
         ∃ r K, (ForkJoin.proto (Contract io f R c A)).inv (upd G 0 (r, .run K [])) m) G m n := by
   unfold laps
   fsym [ForkJoin.wp_step (C := Contract io f R c A), ForkJoin.wp_free (C := Contract io f R c A),
-    ForkJoin.wp_call (C := Contract io f R c A) (now_reader hv hAB h hD hm _),
+    ForkJoin.wp_call (C := Contract io f R c A) (now_reader hv h hD hm _),
     ForkJoin.wp_call (C := Contract io f R c A) (untilNow_reader hv hAB h hD hm ?_ ?_ _ ?_),
     ForkJoin.wp_spawn_upd (C := Contract io f R c A) (.lap _ _ _ _) (Reader.dup hdup _),
     ForkJoin.wp_join_upd (C := Contract io f R c A) (hk := .refl _) (Reader.join hjoin _ _),

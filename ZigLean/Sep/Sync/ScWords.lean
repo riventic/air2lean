@@ -2,6 +2,7 @@ import ZigLean.Sep.Sync.LockRest
 import ZigLean.Sep.Sync.WordSc
 import ZigLean.Sep.Thread.AllOnSc
 import ZigLean.Sep.Thread.Held
+import ZigLean.Sep.Thread.ThreadCall
 import ZigLean.Sep.Thread.ThreadFacts
 
 /-!

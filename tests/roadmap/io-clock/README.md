@@ -21,7 +21,7 @@ libc's `clock_gettime` on macOS, whose meaning is premise OSK-01. std reads othe
   `laps` starts two threads that time themselves with std's `untilNow` and joins them. For every `Io` whose
   state can be copied for another thread and put together again, neither duration is negative or
   longer than `main`'s (`laps_wp`). `lapsThreaded_every`: over the vtable of `Io.Threaded.io` on every
-  schedule, with no data race and no other error. `globalsT_ok`: a program whose globals meet its
+  schedule, with no data race and no other error. `globalsT_fit`, `globalsT_knows`: a program whose globals meet its
   hypotheses.
 - `Runs.lean`: kernel-computed runs in an OS whose wall clock is set back.
 - `Limits.lean`: the start memory of the runs has the slot's state (`start`). `wallNow`, a slot that
