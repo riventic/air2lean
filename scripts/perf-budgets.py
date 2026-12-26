@@ -1186,7 +1186,8 @@ def output_facets(workload):
         return []
 
     return [((workload["reference_gen"],), definitions), (tuple(workload["air"]), profile),
-            ((str(BUDGETS.relative_to(ROOT)),), lambda revision: request(budgets_at(revision).get(workload["id"])))]
+            ((str(BUDGETS.relative_to(ROOT)),),
+             lambda revision: request(budgets_at(revision).get(workload["id"])))]
 
 
 def difference(new, old):
@@ -1336,12 +1337,11 @@ def accept(budgets, workload, output, explain=output_changes):
 def accept_output(args, budgets):
     selected = [workload for workload in budgets["workloads"]
                 if workload.get("budget") and (not args.workload or workload["id"] in args.workload)]
+    if unknown := set(args.workload or ()) - {workload["id"] for workload in selected}:
+        raise RuntimeError(f"unknown workloads: {', '.join(sorted(unknown))}")
     inputs = {path for workload in selected for path in (workload["reference_gen"], *workload["air"]) if path}
-    dirty = git_lines("status", "--porcelain", "--untracked-files=no", "--", *sorted(inputs))
-    unknown = set(args.workload or ()) - {workload["id"] for workload in selected}
-    if dirty or unknown:
-        raise RuntimeError(f"unknown workloads: {', '.join(sorted(unknown))}" if unknown else
-                           f"commit the references and AIR first: {', '.join(dirty)}")
+    if dirty := git_lines("status", "--porcelain", "--untracked-files=no", "--", *sorted(inputs)):
+        raise RuntimeError(f"commit the references and AIR first: {', '.join(dirty)}")
     refused = 0
     with tempfile.TemporaryDirectory(prefix="air2lean-accept-") as work:
         for workload in selected:
