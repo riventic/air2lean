@@ -32,6 +32,11 @@ class NegativeScope(unittest.TestCase):
         self.assertEqual(found(HEAD + 'include P k\n\n' + BODY), [])
         self.assertEqual(found(HEAD + 'include P k in\n' + BODY + BODY), [['P', 'k']])
 
+    def test_an_included_hypothesis_brings_its_type(self):
+        head = 'variable (G : Nat → Res) (m : Mem) (n : Nat)\n  (hi : (proto (C G) (upd (f (g m)) 0)).inv m)\ninclude hi\n\n'
+        self.assertEqual(found(head + BODY.replace('P.WP k', 'P.WP G m')), [])
+        self.assertEqual(found(head + BODY.replace('P.WP k', 'P.WP G m n')), [['n']])
+
     def test_the_statement_and_its_dependencies(self):
         self.assertEqual(found(HEAD + BODY.replace(': True', '(h : P.ok k) : True')), [])
         self.assertEqual(found(HEAD + 'theorem t (h : P.ok) : True := by\n  fail_if_success exact (x : T)\n'), [])

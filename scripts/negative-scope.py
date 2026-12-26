@@ -6,12 +6,22 @@ import subprocess
 import sys
 
 NAME = r"(?<![\w'.`])[^\W\d][\w']*"
-BINDER = re.compile(r"[({]\s*([^():{}\[\]]+?)\s*:((?:[^(){}]|\([^()]*\)|\{[^{}]*\})*)[)}]")
 BOUND = re.compile(r"(?:∀|∃|\bfun\b|λ)(.*?)(?:,|=>|↦)|\b(?:intro|obtain|rcases|let|have)\b([^:=\n]*)|[({]([^():{}]*):", re.S)
 
 
 def names(text):
     return set(re.findall(NAME, text))
+
+
+def binders(text):  # the (names, type) of each outermost `(x y : T)` or `{x y : T}`, T of any depth
+    depth, start = 0, 0
+    for i, char in enumerate(text):
+        if char in '({[':
+            depth, start = depth + 1, i if depth == 0 else start
+        elif char in ')}]':
+            depth -= 1
+            if depth == 0 and text[start] != '[' and ':' in text[start:i]:
+                yield text[start + 1:i].split(':', 1)
 
 
 def findings(source):  # [(line of the declaration, names)]
@@ -26,7 +36,7 @@ def findings(source):  # [(line of the declaration, names)]
         elif word == 'end':
             del scopes[max(1, len(scopes) - len((chunk.split()[1:] or [''])[0].split('.'))):]
         elif word == 'variable' and not chunk.endswith(' in'):
-            for bound, kind in BINDER.findall(chunk):
+            for bound, kind in binders(chunk):
                 scopes[-1][0].update({name: names(kind) for name in names(bound)})
         elif word == 'include':
             (once if chunk.endswith(' in') else scopes[-1][1]).update(names(chunk[7:].removesuffix(' in')))
