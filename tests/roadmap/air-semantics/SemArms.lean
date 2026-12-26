@@ -3130,16 +3130,17 @@ def globalChecks : List Check := initChecks ++ [
     #[gLit tU8 (cU8 1), gLit tPU8 (gptr tPU8 0), gLit tPU8 (gptr tPU8 3), gLit tU8 (cU8 2)]
     #[⟨0, tPU8, .load (gptr tPPU8 2)⟩, load 1 tU8 0, ⟨2, tPU8, .load (gptr tPPU8 1)⟩, load 3 tU8 2,
       ret 4 (.inst 3)] (.val (u8 1)),
-  -- A pointer under an optional, and a function's address: a block of its own that nothing reads.
+  -- A pointer under an optional, and a function's address: a block of its own that nothing reads. The type
+  -- `tNoret` has no size, as a function's type has none in an export.
   globalCheck "global.optptr.init"
     #[gNamed "p" true tOptP (some (.optSome tOptP (gptr tPU8 1))), gNamed "x" true tU8 (some (cU8 5))]
     #[⟨0, tPU8, .load (gptr tPPU8 0)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 5)),
-  globalCheck "global.func.distinct" #[gNamed "f" true tU8 (some (.func "f" false)), gNamed "h" true tU8 (some (.func "h" false))]
+  globalCheck "global.func.distinct" #[gNamed "f" true tNoret (some (.func "f" false)), gNamed "h" true tNoret (some (.func "h" false))]
     #[⟨0, tBool, .cmp .eq (gptr tPU8 0) (gptr tPU8 1)⟩, ret 1 (.inst 0)] (.val (.bool false)),
-  globalCheck "global.func.load" #[gNamed "f" true tU8 (some (.func "f" false))]
+  globalCheck "global.func.load" #[gNamed "f" true tNoret (some (.func "f" false))]
     #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] undet,
   ⟨"global.func.of.block", pure (.bool (match withGlobals { funcs := #[fnG #[gNamed "x" false tU8 (some (cU8 1)),
-      gNamed "f" true tU8 (some (.func "f" false))] #[]] } with
+      gNamed "f" true tNoret (some (.func "f" false))] #[]] } with
     | .ok s => [0, 1, 2].map s.prog.funcOfBlock? == [none, some "f", none]
     | .error _ => false)), .val (.bool true)⟩,
   -- An `extern` global has the environment's value, of its type; its pointer can lead to external storage.
@@ -3163,6 +3164,8 @@ def globalChecks : List Check := initChecks ++ [
     #[⟨0, tPU8, .load (gptr tPPU8 1)⟩, ret 1 (cU8 0)] .stuck,
   -- A global without bytes keeps its place and takes the ones that point into it, no others.
   globalCheck "global.none.other" #[gNamed "x" false tU8 none, gNamed "y" false tU8 (some (cU8 4))]
+    #[⟨0, tU8, .load (gptr tPU8 1)⟩, ret 1 (.inst 0)] (.val (u8 4)),
+  globalCheck "global.none.size" #[gExt tNoret, gNamed "y" false tU8 (some (cU8 4))]
     #[⟨0, tU8, .load (gptr tPU8 1)⟩, ret 1 (.inst 0)] (.val (u8 4)),
   globalCheck "global.none.order" #[gNamed "x" false tU8 none, gNamed "y" false tU8 (some (cU8 4))]
     #[ret 0 (gptr tPU8 1)] (.val (.ptr ⟨some 1, 0⟩)),

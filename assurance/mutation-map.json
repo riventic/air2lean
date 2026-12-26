@@ -7213,6 +7213,7 @@
         {"name": "global-vec-bits-as-strides", "path": "tests/roadmap/air-semantics/start_mutations.py", "category": "layout"},
         {"name": "global-nan-bits-dropped", "path": "tests/roadmap/air-semantics/start_mutations.py", "category": "other"},
         {"name": "global-nan-bits-under-optional", "path": "tests/roadmap/air-semantics/start_mutations.py", "category": "other"},
+        {"name": "global-func-needs-size", "path": "tests/roadmap/air-semantics/start_mutations.py", "category": "other"},
         {"name": "global-extern-ignored", "path": "tests/roadmap/air-semantics/start_mutations.py", "category": "other"},
         {"name": "global-extern-type-unchecked", "path": "tests/roadmap/air-semantics/start_mutations.py", "category": "other"},
         {"name": "global-extern-storage-dropped", "path": "tests/roadmap/air-semantics/start_mutations.py", "category": "other"},

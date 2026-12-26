@@ -26,9 +26,10 @@ A function is one undefined byte, so that a pointer to it has a block: the addre
 
 **Kinds.** A `var` is a writable block (`.global`), every other global read-only (`.constGlobal`: a store
 to it is illegal behaviour, `Zig.store`). Two unnamed constants share a block when their bytes and their
-types' alignments are equal, where the emitter compares the terms it writes (with their types: the
-interpreter's partition can only be coarser, which moves later blocks, so a disagreement on an address
-shows it).
+types' alignments are equal, where the emitter compares the terms it writes (with their types), and two
+without bytes when they are the same constant of one function. A partition that differs from the emitter's moves
+later blocks, so a disagreement on an address shows it, and a certificate compares the two tables first
+(`withBlocks`, `Air2Lean/Certificate.lean`).
 
 **`extern` globals.** The initial value of one is the environment's (`ExtInit`, the generated
 `ExternInit`): any value of its type, encoded through its type's dictionary, and any external storage
@@ -45,8 +46,8 @@ in every thread, so a pointer constant into such a global has none (`Global.bloc
 of another type than its place) keeps its place in the block table as undefined bytes, but no pointer to
 it has a value (`Global.block`, `Global.tlsKey` are `none`): a use of its address is stuck, and so are the
 globals whose initial values point into it. The rest of the program is not affected. There is no memory at
-program start at all, and no global has a block, for a global whose type has no size in the export, and for
-unnamed constants that point into each other in a cycle (`Func.constOrder`; `Check` rejects them too).
+program start at all, and no global has a block, for unnamed constants that point into each other in a cycle
+(`Func.constOrder`; `Check` rejects them too).
 
 After the globals come the names that `@tagName` and `@errorName` give (`tagNameOf`, `errorNameOf`): a
 read-only block per name, its bytes and a 0. Which names there are and their order is the program's table
@@ -323,17 +324,17 @@ def initBytes (f : Func) (blockOf : Nat → Option Nat) (g : Global) : Option (A
   | none => none
 
 /-- The block of `g`, of `f`, at program start, with the alignment `align` and the initial bytes `bytes`
-(`initBytes`), and whether its address has a value. Without bytes it is undefined bytes, of its type's size. -/
-def startBlock (f : Func) (g : Global) (align : Nat) (bytes : Option (Array Zig.Byte)) :
-    Option (StartBlock × Bool) :=
+(`initBytes`), and whether its address has a value. Without bytes it is undefined bytes, of its type's size
+(one for a type without a size in the export, as an `extern` function's). -/
+def startBlock (f : Func) (g : Global) (align : Nat) (bytes : Option (Array Zig.Byte)) : StartBlock × Bool :=
   let kind := if g.name.isSome && !g.isConst then .global else .constGlobal
-  let noAddr := (layoutOf f g.ty).map fun l => (⟨align, kind, .inl (Array.replicate l.1 .undef)⟩, false)
+  let noAddr := (⟨align, kind, .inl (Array.replicate (((layoutOf f g.ty).map (·.1)).getD 1) .undef)⟩, false)
   match g.isExtern, bytes with
   | true, _ => match g.name, g.init, g.threadlocal, itemEnc? f g.ty with
     | some name, none, false, some e =>
-      some (⟨align, kind, .inr (name, e, valOkIn f.noBody (f.types.size + 1) g.ty)⟩, true)
+      (⟨align, kind, .inr (name, e, valOkIn f.noBody (f.types.size + 1) g.ty)⟩, true)
     | _, _, _, _ => noAddr
-  | false, some bs => some (⟨align, kind, .inl bs⟩, true)
+  | false, some bs => (⟨align, kind, .inl bs⟩, true)
   | false, none => noAddr
 
 /-- The blocks whose address has no value: those of `bad`, and at most `n` steps away each block that points
@@ -364,11 +365,7 @@ def withGlobals (p : Program) : Except String Start := do
     let some f := p.funcs[k]? | throw "a global block without its function"
     let some g := f.globals[j]? | throw s!"{f.name}: a global block without its global"
     let ids := gb.ids[k]!.2
-    let bytes := initBytes f (blockOf f ids) g
-    let blockWith bytes := match startBlock f g gb.aligns[id]! bytes with
-      | some b => pure b
-      | none => throw s!"the type of `{g.name.getD s!"an unnamed constant of {f.name}"}` has no size in the export (not staged)"
-    pure (g, ← blockWith bytes, ← blockWith none,
+    pure (g, startBlock f g gb.aligns[id]! (initBytes f (blockOf f ids) g), startBlock f g gb.aligns[id]! none,
       ((g.init.map Val.ptrGlobals).getD #[]).filterMap (blockOf f ids))
   let noAddr := closeRefs (defs.map (·.2.2.2)) defs.size (defs.map fun d => !d.2.1.2)
   let blocks := defs.mapIdx fun id (_, b, b₀, _) => if noAddr.getD id true then b₀.1 else b.1

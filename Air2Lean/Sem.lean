@@ -4778,8 +4778,8 @@ def rawFieldReason : String :=
 
 /-- Why `@tagName` or `@errorName` has no name block (`Func.nameBlocks`). -/
 def nameReason : String :=
-  "a name without a block in the interpreter's initial memory: the program has none (a global of a type " ++
-    "without a size, or constants on a cycle; `withGlobals`, not staged)"
+  "a name without a block in the interpreter's initial memory: the program has none (constants on a " ++
+    "cycle; `withGlobals`, not staged)"
 
 /-- The reasons of an arm that takes only some of the value kinds: a memory access of a value
 that is not an integer, `bool` or pointer (a register local holds any value), a comparison, a
