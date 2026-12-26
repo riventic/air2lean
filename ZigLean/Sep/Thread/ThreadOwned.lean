@@ -672,7 +672,8 @@ theorem current (ho : FOwned own rO m) (t : ThreadId) : FOwned own rO { m with c
 
 /-- A change of a thread's record (a detach), which keeps the thread's `threadlocal` instances. -/
 theorem setThread (ho : FOwned own rO m) (tid : ThreadId) (rec : ThreadRec)
-    (htls : tid < m.threads.size → rec.tls = m.tlsOf tid := by intros; simp [Mem.tlsOf, *]) :
+    (htls : tid < m.threads.size → rec.tls = m.tlsOf tid := by
+      intro h; clear h; simp [Mem.tlsOf, *]) :
     FOwned own rO { m with threads := m.threads.set! tid rec } := by
   have hs : (m.threads.set! tid rec).size = m.threads.size := by simp [Array.set!_eq_setIfInBounds]
   exact ⟨by
