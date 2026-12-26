@@ -3812,19 +3812,21 @@ def copyPtr (f : Func) (pt t : TyId) (part : Option TyId) (off : Nat) : Bool :=
     | _, _ => false
 
 /-- The type and the byte offset of field `idx` of the type `t`, a struct that is not `packed` or a
-tuple. -/
-def fieldAt? (f : Func) (t : TyId) (idx : Nat) : Option (TyId × Nat) :=
+tuple. The fields of `std.Io` are not modelled: the pointer to one, of the pointee `child`, is stuck
+(`fieldRef`) whatever its type and offset are. -/
+def fieldAt? (f : Func) (child : Option TyId) (idx : Nat) (t : TyId) : Option (TyId × Nat) :=
   match f.types[t]?, (f.layouts[t]?).bind (·.offsets[idx]?) with
   | some (.struct _ layout fields), some off =>
     if layout == "packed" then none else (fields[idx]?).map (·.2, off)
   | some (.tuple fields), some off => (fields[idx]?).map (·, off)
+  | some .io, _ => child.map (·, 0)
   | _, _ => none
 
 /-- `i` is a constant projection of the address `b` of the pointer type `pt`: the pointer to a field of
 a struct or tuple, or to the length of a slice (which its item pointer comes before). -/
 def copyPart (f : Func) (b : InstId) (pt : TyId) (i : Inst) : Bool :=
   match i.op with
-  | .fieldPtr (.inst a) idx => a == b && match (pointee? f pt).bind (fieldAt? f · idx) with
+  | .fieldPtr (.inst a) idx => a == b && match (pointee? f pt).bind (fieldAt? f (pointee? f i.ty) idx) with
     | some (t, off) => copyPtr f pt i.ty (some t) off
     | none => false
   | .sliceFieldPtr true (.inst a) => a == b && (pointee? f pt).any f.sliceTy &&

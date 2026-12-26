@@ -41,7 +41,9 @@ supported version, so one translation (and the proofs over it) serves all versio
    reads the value (`struct_field_val`, `slice_len`, `slice_elem_val`). Nothing writes the copy,
    so a read through it equals the read of the value. The pass changes each such pointer
    projection to the value read, and drops the copy, the `bitcast`s and the `load`s. A slice's
-   elements remain memory: only an adjacent, single projection/load chain can read them early.
+   elements remain memory: only an adjacent, single projection/load chain that reads a part of one
+   (`s[i].f`, `s[i].len`) is changed here, to a read of the item and of that part of its value. An
+   item that is read as a whole is `itemReads`'.
 2. `itemReads`. A read of one item through a pointer is `ptr_elem_val` in 0.15.2, and
    `ptr_elem_ptr` then `load` in 0.16.0. Some reads of one item of an array (`a[i]` of a local,
    `p.*[i]`) are a `load` of the whole array then `array_elem_val` in 0.14.1 and 0.15.2, and the
@@ -495,7 +497,9 @@ def forwardReadOnlyCopies (f : RawFunc) : RawFunc := Id.run do
     match i.tag, (i.args[0]? : Option Val) with
     | "bitcast", some (.inst a) => if copyVal.contains a then ptrs := ptrs.insert i.id
     | "slice_elem_ptr", _ =>
-      if !isVolatilePtr i.ty && itemAligned f tyOf i && adjacentRead i.id all.size then
+      -- An item read as a whole is `itemReads`' (whose relation is bound); here only a part of one.
+      if (users.getD i.id #[]).all (·.tag != "load") &&
+          !isVolatilePtr i.ty && itemAligned f tyOf i && adjacentRead i.id all.size then
         ptrs := ptrs.insert i.id
     | _, some (.inst p) =>
       if i.tag != "slice_elem_ptr" && (projection? i).isSome && ptrs.contains p then
