@@ -858,6 +858,73 @@ def copyOfPlace (rest : Array Inst) : Check → Check := fun ck =>
       exec (cfn #[tPU8] (#[load 1 tU8 0, ⟨2, tPU8, .alloc⟩, store 3 2 (.inst 1),
         ⟨4, tCU8, .bitcast false (.inst 2)⟩, store 5 0 (cU8 9)] ++ rest)) [.ptr p] }
 
+/-- The types of the copies with projections, after those of `cfn`: `*const u32`, `*const N`,
+`*const { u8, bool }`, `*const bool`, `*const []u8`, `*const u64`, `*align(8) const u32`, `*const S`,
+`*const [*]u8`, a `packed` struct `Q { a: u8 }`, `std.Io` and an `extern` union `V { a: u8 }`, each of
+the three with its two pointers, and `*align(4) const u64`. -/
+def pt (k : Nat) : TyId := cp (9 + k)
+def partTypes : Array Ty := #[
+  .ptr "one" true tU32, .ptr "one" true tN, .ptr "one" true tTup, .ptr "one" true tBool, .ptr "one" true tSlice,
+  .ptr "one" true tU64, .ptr "one" true tU32, .ptr "one" true tS, .ptr "one" true tMany,
+  .struct "Q" "packed" #[("a", tU8)], .ptr "one" false (pt 9), .ptr "one" true (pt 9),
+  .io, .ptr "one" false (pt 12), .ptr "one" true (pt 12),
+  .union "V" "extern" none #[("a", tU8)], .ptr "one" false (pt 15), .ptr "one" true (pt 15), .ptr "one" true tU64]
+def partLayouts : Array Layout := #[
+  ptrLayout 4, ptrLayout 4, ptrLayout 1, ptrLayout 1, ptrLayout 8, ptrLayout 8, ptrLayout 8, ptrLayout 4,
+  ptrLayout 8, { size := some 1, align := some 1, offsets := #[0] }, ptrLayout 1, ptrLayout 1,
+  { size := some 16, align := some 8, offsets := #[0, 8] }, ptrLayout 8, ptrLayout 8,
+  { size := some 1, align := some 1, offsets := #[0] }, ptrLayout 1, ptrLayout 1, ptrLayout 4]
+
+/-- `const p = &x` for the parameter 0 of the type `t`: the copy 1 of the pointer type `ptr`, its cast 3
+to `const`, then `rest`. -/
+def partFn (t ptr const : TyId) (rest : Array Inst) : Func :=
+  let f := cfn #[t] (#[⟨1, ptr, .alloc⟩, store 2 1 (.inst 0), ⟨3, const, .bitcast false (.inst 1)⟩] ++ rest)
+  { f with types := f.types ++ partTypes, layouts := f.layouts ++ partLayouts }
+
+/-- A copy of a `P`, and of a slice. -/
+def partP : Array Inst → Func := partFn tP tPP tCP'
+def partSl : Array Inst → Func := partFn tSlice tPSlice (pt 4)
+
+/-- Whether `copyAlloc` admits the copy 1 of the pointer type `ptr` in `f`. -/
+def partIn (name : String) (ptr : TyId) (f : Func) (want : Bool) : Check :=
+  ⟨s!"copy.class.part.{name}", pure (.bool (copyAlloc f 1 ptr)), .val (.bool want)⟩
+
+/-- The constant projections of a read-only copy: a field of a struct or tuple, and a slice's length. -/
+def copyPartChecks : List Check :=
+  let val : Value := .ofList [u8 7, u32 9]
+  [blocks "copy.part.field" (partP #[⟨4, pt 0, .fieldPtr (.inst 3) 1⟩, load 5 tU32 4, ret 6 (.inst 5)]) [val]
+    (u32 9) 0,
+  blocks "copy.part.first" (partP #[⟨4, tCU8x2, .fieldPtr (.inst 3) 0⟩, load 5 tU8 4, ret 6 (.inst 5)]) [val]
+    (u8 7) 0,
+  blocks "copy.part.nested" (partFn tN tPN (pt 1) #[⟨4, tCP', .fieldPtr (.inst 3) 0⟩, load 5 tP 4,
+    ⟨6, pt 0, .fieldPtr (.inst 4) 1⟩, load 7 tU32 6, ret 8 (.inst 7)]) [.ofList [val, .bool true]] (u32 9) 0,
+  blocks "copy.part.tuple" (partFn tTup tPTup (pt 2) #[⟨4, pt 3, .fieldPtr (.inst 3) 1⟩, load 5 tBool 4,
+    ret 6 (.inst 5)]) [.ofList [u8 7, .bool true]] (.bool true) 0,
+  blocks "copy.part.len" (partSl #[⟨4, pt 5, .sliceFieldPtr true (.inst 3)⟩, load 5 tU64 4, ret 6 (.inst 5)])
+    [.slice ⟨⟨none, 4096⟩, 3⟩] (u64 3) 0,
+  -- A mutable pointer to a field leaves the copy a block, which a store changes.
+  blocks "copy.block.part" (partP #[⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, store 5 4 (.int tU32 8),
+    ⟨6, pt 0, .fieldPtr (.inst 3) 1⟩, load 7 tU32 6, ret 8 (.inst 7)]) [val] (u32 8) 1,
+  stuckOn "copy.part.io" (partFn (pt 12) (pt 13) (pt 14) #[⟨4, tCU8, .fieldPtr (.inst 3) 0⟩, ret 5 (cU8 0)])
+    [.handle .io],
+  partIn "io" (pt 13) (partFn (pt 12) (pt 13) (pt 14) #[⟨4, tCU8, .fieldPtr (.inst 3) 0⟩]) true,
+  partIn "pointee" tPP (partP #[⟨4, tCU8, .fieldPtr (.inst 3) 1⟩]) false,
+  partIn "volatile" tPP (partP #[⟨4, tVU8, .fieldPtr (.inst 3) 0⟩]) false,
+  partIn "bits" tPP (partP #[⟨4, tBitU8, .fieldPtr (.inst 3) 0⟩]) false,
+  partIn "align" tPP (partP #[⟨4, pt 6, .fieldPtr (.inst 3) 1⟩]) false,
+  partIn "index" tPP (partP #[⟨4, pt 0, .fieldPtr (.inst 3) 2⟩]) false,
+  partIn "offset" tPS (partFn tS tPS (pt 7) #[⟨4, tCU8x2, .fieldPtr (.inst 3) 1⟩]) false,
+  partIn "passed" tPP (partP #[⟨4, pt 0, .fieldPtr (.inst 3) 1⟩, ⟨5, tU8, .call (.func "arms.pair" false none)
+    #[.inst 4]⟩]) false,
+  partIn "nested.stored" tPN (partFn tN tPN (pt 1) #[⟨4, tCP', .fieldPtr (.inst 3) 0⟩,
+    ⟨5, pt 0, .fieldPtr (.inst 4) 1⟩, store 6 5 (.int tU32 8)]) false,
+  partIn "other.base" tPP (partP #[⟨4, tU8, .structFieldVal (.inst 3) 0⟩]) false,
+  partIn "slice.ptr" tPSlice (partSl #[⟨4, pt 8, .sliceFieldPtr false (.inst 3)⟩]) false,
+  partIn "len.type" tPSlice (partSl #[⟨4, pt 0, .sliceFieldPtr true (.inst 3)⟩]) false,
+  partIn "len.of.struct" tPP (partP #[⟨4, pt 18, .sliceFieldPtr true (.inst 3)⟩]) false,
+  partIn "packed" (pt 10) (partFn (pt 9) (pt 10) (pt 11) #[⟨4, tCU8, .fieldPtr (.inst 3) 0⟩]) false,
+  partIn "union" (pt 16) (partFn (pt 15) (pt 16) (pt 17) #[⟨4, tCU8, .fieldPtr (.inst 3) 0⟩]) false]
+
 def copyChecks : List Check :=
   [blocks "copy.value" (copyFn #[load 4 tU8 3, ret 5 (.inst 4)]) [u8 7] (u8 7) 0,
   blocks "copy.twice" (copyFn #[load 4 tU8 3, ⟨5, tCU8, .bitcast false (.inst 1)⟩, load 6 tU8 5,
@@ -3757,7 +3824,7 @@ def nativeRows : List String :=
 
 def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
-  memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
+  memChecks ++ copyChecks ++ copyPartChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
   unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
