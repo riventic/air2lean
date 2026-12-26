@@ -64,7 +64,8 @@ theorem take_eq {slot : Ptr} {r v : α} {m m' : Mem} (h : Holds slot r m)
 theorem takeCancel_run (m : Mem) :
     (takeCancel.run m).run = some (.ok (if m.current ∈ m.cancels then
       (.error "Canceled",
-        { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current }) else (.ok (), m))) := by
+        { m with scOff := m.scOffIf true, cancels := m.cancels.erase m.current })
+      else (.ok (), m))) := by
   unfold takeCancel
   by_cases hc : m.current ∈ m.cancels <;>
     simp [hc, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, set,
@@ -524,8 +525,9 @@ theorem store_threads {β : Type} [Enc β] {a : Nat} {q : Ptr} {v : β} {m m' : 
 
 /-- `Io.async` in the spawner `t` when a thread is assigned, in a proof for `available`
 environments (`Proto.spawnFails = false`): a runtime record, a stop at the spawn (the task starts
-with a ghost value of `init`), then the spawner writes the task's id into the record. The errors of
-the two memory steps must be admitted (`Proto.ErrOk`; a strict protocol shows that there are none). -/
+with a ghost value of `init`), then the spawner writes the task's id into the record. The errors
+of the two memory steps must be admitted (`Proto.ErrOk`; a strict protocol shows that there are
+none). -/
 theorem wp_asyncC_charged {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {mk : Ptr → Tgt}
     {eager : ConcM Tgt α} {s : σ}
     {G : ThreadId → γ} {m : Mem} {n : Nat}
@@ -704,9 +706,9 @@ theorem reads_consumed_def {p : Ptr} {r : α} {m m' : Mem} {x : Unit}
 /-- `Io.async` under either policy: the environment picks the execution
 (`SyncOp.asyncChoice`), so the caller's eager run (`c = 1`) and the thread (`c ≠ 1`) must each
 keep the protocol. -/
-theorem wp_asyncWithPolicyC_charged {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {policy : SpawnPolicy}
-    {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : ThreadId → γ} {m : Mem} {n : Nat}
-    {Q : Future α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+theorem wp_asyncWithPolicyC_charged {γ : Type} {P : Proto Tgt γ} {t : ThreadId}
+    {policy : SpawnPolicy} {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {Q : Future α × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
       P.Charged t .asyncChoice m.threads.size G g ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → ∀ c, c < 3 →
@@ -753,7 +755,7 @@ theorem wp_checkCancelC_charged {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {i
 /-- `wp_checkCancelC_charged` without a turn cost. -/
 theorem wp_checkCancelC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {io : Io} {s : σ}
     {G : ThreadId → γ} {m : Mem} {n : Nat}
-    {Q : Except ErrName Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} (_hns : P.strict = false)
+    {Q : Except ErrName Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∀ c m₂, (Future.takeCancel.run { m₁ with current := t }).run = some (.ok (c, m₂)) →
         Q (c, s) G₁ m₂ k)

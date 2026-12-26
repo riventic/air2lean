@@ -401,7 +401,8 @@ choices `cs` (`wakeAt_futexWake`), or, with `spurious`, nobody (`EINTR`). At the
 theorem WP.osFutexWake_charged {p : Ptr} {sh : Bool} {w : Option Nat} {spurious : Bool}
     {Q : Option Nat → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
-      P.Charged t (.pick fun m => wakeCountAt p sh w m + (if spurious then 1 else 0)) m.threads.size G g ∧
+      P.Charged t (.pick fun m => wakeCountAt p sh w m + (if spurious then 1 else 0))
+        m.threads.size G g ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       t < m₁.threads.size → ∃ pk, m₁.keyAt p sh = some pk ∧
       (∀ cs m', ((Thread.futexWake pk (wakeSize w (m₁.waitersAt pk).length) cs).run
@@ -473,7 +474,8 @@ private theorem WP.osFutexWaitCore {p : Ptr} {e : BitVec 32} {timed sh : Bool}
     {Q : WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ b₀ m₀, (Os.takeInterrupt.run m).run = some (.ok (b₀, m₀)) →
       ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m₀ ∧
-      P.Charged t (.pick (waitCount p e timed)) m₀.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      P.Charged t (.pick (waitCount p e timed)) m₀.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       t < m₁.threads.size →
       (∀ er, ((futexWord p).run { m₁ with current := t }).run = some (.error er) → P.ErrOk er) ∧
       (((futexWord p).run { m₁ with current := t }).run = none → P.Partial) ∧
@@ -520,7 +522,8 @@ theorem WP.osFutexWait_charged {p : Ptr} {e : BitVec 32} {sh : Bool}
     {Q : WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ b₀ m₀, (Os.takeInterrupt.run m).run = some (.ok (b₀, m₀)) →
       ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m₀ ∧
-      P.Charged t (.pick (waitCount p e false)) m₀.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      P.Charged t (.pick (waitCount p e false)) m₀.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       t < m₁.threads.size →
       (∀ er, ((futexWord p).run { m₁ with current := t }).run = some (.error er) → P.ErrOk er) ∧
       (((futexWord p).run { m₁ with current := t }).run = none → P.Partial) ∧
@@ -594,7 +597,8 @@ theorem WP.osFutexWaitTimed_charged {p : Ptr} {e : BitVec 32} {sh : Bool}
     {Q : WaitResult → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ b₀ m₀, (Os.takeInterrupt.run m).run = some (.ok (b₀, m₀)) →
       ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m₀ ∧
-      P.Charged t (.pick (waitCount p e true)) m₀.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      P.Charged t (.pick (waitCount p e true)) m₀.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       t < m₁.threads.size →
       (∀ er, ((futexWord p).run { m₁ with current := t }).run = some (.error er) → P.ErrOk er) ∧
       (((futexWord p).run { m₁ with current := t }).run = none → P.Partial) ∧
@@ -604,7 +608,8 @@ theorem WP.osFutexWaitTimed_charged {p : Ptr} {e : BitVec 32} {sh : Bool}
         (v = e → Q .interrupted G₁ m₂ k ∧ Q .timedOut G₁ m₂ k ∧
           ∃ key, m₂.keyAt p sh = some key ∧ ∀ k', k = k' + 1 →
             ∃ g', P.inv (upd G₁ t g') { m₂ with waiters := m₂.waiters.push (m₂.current, key) } ∧
-              P.Charged t .yield m₂.threads.size G₁ g' ∧ ∀ G₂ m₃, G₂ t = g' → P.inv G₂ m₃ → t < m₃.threads.size →
+              P.Charged t .yield m₂.threads.size G₁ g' ∧
+              ∀ G₂ m₃, G₂ t = g' → P.inv G₂ m₃ → t < m₃.threads.size →
                 ∀ r m₄, (timedResume.run { m₃ with current := t }).run = some (.ok (r, m₄)) →
                   Q r G₂ m₄ k')) :
     P.WP t (Os.futexWait p e true sh : ConcM Tgt WaitResult) Q G m n := by

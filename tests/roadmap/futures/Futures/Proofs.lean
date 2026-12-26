@@ -474,7 +474,7 @@ theorem cancellable_body (x : BitVec 32) (io : Io) (u : ThreadId) (g : FGh)
   rw [StateT.run'_eq]
   refine WP.map ?_
   simp only [StateT.run_bind]
-  refine WP.bind (FutureProto.wp_checkCancelC rfl fun k _ => ⟨g, ?_,
+  refine WP.bind (FutureProto.wp_checkCancelC fun k _ => ⟨g, ?_,
     fun G₁ m₁ hg hi₁ c m₂ ht => ?_⟩)
   · rw [← hgu, upd_same]; exact hi
   obtain ⟨hb, -, hc⟩ := Future.takeCancel_eq ht

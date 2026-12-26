@@ -632,8 +632,8 @@ theorem WP.groupAdd_forked {g : Ptr} {ts : List ThreadId} {v : Option ThreadId} 
 task in the caller (`fallback`). The caller uses the group (`GroupCell`), which no thread awaits
 (`Mem.groupAwaited`), and whose token `v` fits its tasks; the new task is one of the group's tasks
 then. -/
-theorem WP.groupAsyncCFail_charged {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+theorem WP.groupAsyncCFail_charged {g : Ptr} {io : Io} {tgt : Tgt}
+    {fallback : ConcM Tgt Unit} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ gh, P.inv (upd G t gh) m ∧
       P.Charged t (.spawn tgt) m.threads.size G gh ∧ ∀ G₁ m₁, G₁ t = gh → P.inv G₁ m₁ →
       (P.spawnFails = true →
@@ -689,7 +689,8 @@ theorem WP.groupAsyncC_charged {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n :=
   WP.groupAsyncCFail_charged (fun k hk => by
     obtain ⟨gh, hi, hch, hc⟩ := h k hk
-    exact ⟨gh, hi, hch, fun G₁ m₁ hg hi₁ => ⟨(fun hp => by rw [hsf] at hp; cases hp), hc G₁ m₁ hg hi₁⟩⟩)
+    exact ⟨gh, hi, hch, fun G₁ m₁ hg hi₁ =>
+      ⟨(fun hp => by rw [hsf] at hp; cases hp), hc G₁ m₁ hg hi₁⟩⟩)
 
 /-- `WP.groupAsyncC_charged` without a turn cost. -/
 theorem WP.groupAsyncC {g : Ptr} {io : Io} {tgt : Tgt} {fallback : ConcM Tgt Unit} {s : σ}

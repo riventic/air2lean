@@ -39,8 +39,8 @@ theorem WP.assignmentChoice {count : Mem → Nat} {body : Nat → CM Tgt σ α} 
 
 /-- A budgeted resource choice among `total ≥ 2` outcomes. The branch proof receives every
 outcome `o < total`; the assignment outcome `0` only when the caller's budget admits a child. -/
-theorem WP.assignmentChoiceC_charged {total : Nat} (htot : 2 ≤ total) {body : Nat → CM Tgt σ α} {s : σ}
-    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+theorem WP.assignmentChoiceC_charged {total : Nat} (htot : 2 ≤ total)
+    {body : Nat → CM Tgt σ α} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
       P.Charged t (.pick (assignmentCount total)) m.threads.size G g ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
@@ -107,8 +107,8 @@ theorem WP.spawnFallibleC {target : Tgt} {s : σ}
 
 /-- `Io.Group.async` under either policy: the environment picks the execution
 (`SyncOp.asyncChoice`), so every execution must keep the protocol. -/
-theorem WP.groupAsyncWithPolicyC_charged {policy : SpawnPolicy} {group : Ptr} {io : Io} {target : Tgt}
-    {fallback : ConcM Tgt Unit} {s : σ}
+theorem WP.groupAsyncWithPolicyC_charged {policy : SpawnPolicy} {group : Ptr} {io : Io}
+    {target : Tgt} {fallback : ConcM Tgt Unit} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
       P.Charged t .asyncChoice m.threads.size G g ∧

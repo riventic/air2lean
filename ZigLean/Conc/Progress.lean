@@ -27,8 +27,8 @@ namespace Conc.Proto.WP
 variable {Tgt γ : Type} {P : Conc.Proto Tgt γ} {t : ThreadId}
   {G : ThreadId → γ} {m : Mem} {n : Nat}
 
-/-- The hint is a yield to the scheduler (`yield_charged`). Safety rule: establish the invariant at the hint, then prove the continuation from every
-interference state satisfying it. In a protocol that counts turns the stop is charged
+/-- The hint is a yield to the scheduler (`yield_charged`). Safety rule: establish the invariant at
+the hint, then prove the continuation from every interference state satisfying it. In a protocol that counts turns the stop is charged
 (`Proto.Charged`); without a turn cost this makes no claim that the continuation will run. -/
 @[fsym] theorem spinLoopHint_charged {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (Conc.upd G t g) m ∧
