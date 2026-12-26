@@ -122,13 +122,16 @@ class CoverageTests(unittest.TestCase):
         theorems = [{'name': n['name'], 'module': n['module'], 'axioms': ['propext'], 'opaque_dependencies': [],
                      'extern_dependencies': [], 'compiler_redirections': [], 'violations': [], 'allowed': True,
                      **statement(n)} for n in self.nodes if n['kind'] == 'theorem']
-        write('audit.json', {'schema_version': 1, 'status': 'pass', 'modules': ['contract'], 'theorem_count': len(theorems),
-                             'theorems': theorems, 'nodes': self.nodes, 'violations': []})
+        self.write_audit({'schema_version': 1, 'status': 'pass', 'modules': ['contract'], 'theorem_count': len(theorems),
+                          'theorems': theorems, 'nodes': self.nodes, 'violations': []})
         write('after.json', {'context': {'sources': [{'path': str(self.base / 'contract.lean'), 'kind': 'regular',
                                                       'sha256': sha('contract.lean\n'), 'bytes': 14}]},
                              'compiled': [{'path': str(lib / 'contract.olean')}, {'path': str(lib / 'Gen/Example/Gen.olean')}],
                              'profiles': {'Gen/Example/Gen.lean': {'sha256': self.generated_sha, 'metadata': None,
                                                                    'scope': 'legacy-or-unannotated'}}})
+
+    def write_audit(self, report):
+        (self.attempt / 'audit.json').write_text(project.assurance_report.dumps(report))
 
     def write_diff(self, rows, sources=None):
         self.diff.write_text(json.dumps({'schema': 1, 'complete': True, 'qualified': False,
@@ -414,17 +417,17 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(root['goals'][0]['derived_strength'], 'safety')
         self.assertTrue(any('liveness witness absent' in b for b in root['blockers']), root['blockers'])
         # An audit from an extractor without conclusion shapes derives nothing.
-        audit = json.loads((self.attempt / 'audit.json').read_text())
+        audit = project.load_audit(self.attempt / 'audit.json')
         for theorem in audit['theorems']:
             del theorem['conclusion']
-        (self.attempt / 'audit.json').write_text(json.dumps(audit))
+        self.write_audit(audit)
         self.assertEqual(self.run_coverage()['level'], 'proved_scoped')
 
     def test_audit_without_statement_structure_fails_closed(self):
-        audit = json.loads((self.attempt / 'audit.json').read_text())
+        audit = project.load_audit(self.attempt / 'audit.json')
         for theorem in audit['theorems']:
             del theorem['statement']
-        (self.attempt / 'audit.json').write_text(json.dumps(audit))
+        self.write_audit(audit)
         root = self.run_coverage()
         self.assertEqual(root['goals'][0]['binding'], 'unbound')
         self.assertIn('statement structure', root['goals'][0]['reason'])
@@ -531,7 +534,8 @@ class CoverageTests(unittest.TestCase):
         self.assertNotFunctional(root)
 
     def test_evidence_cap_matches_the_receipt_writer(self):
-        # A receipt proof-receipt.py may write (an all-shipped audit.json exceeds 64 MiB) must be readable.
+        # A receipt proof-receipt.py may write must be readable; both take the audit's limit from
+        # scripts/assurance_report.py.
         receipt_spec = importlib.util.spec_from_file_location('proof_receipt', SCRIPT.parent / 'proof-receipt.py')
         receipt = importlib.util.module_from_spec(receipt_spec)
         receipt_spec.loader.exec_module(receipt)
@@ -630,9 +634,9 @@ class CoverageTests(unittest.TestCase):
         self.assertEqual(self.run_coverage()['goals'][0]['binding'], 'outside_contracts')
         self.nodes[1]['module'] = 'contract'
         self.write_receipt()
-        audit = json.loads((self.attempt / 'audit.json').read_text())
+        audit = project.load_audit(self.attempt / 'audit.json')
         audit['theorems'][0].update(allowed=False, violations=['sorryAx'])
-        (self.attempt / 'audit.json').write_text(json.dumps(audit))
+        self.write_audit(audit)
         root = self.run_coverage()
         self.assertEqual(root['goals'][0]['binding'], 'policy_violation')
         self.assertNotFunctional(root)

@@ -405,8 +405,8 @@ for every child allocator `CI` that meets `CAllocSpec` through the module's vtab
   thread no compare-exchange fails, so the body of `alloc`'s own loop never runs twice. That loop's invariant and
   exits are generated from `alloc`'s statement (`AllocStmt`; [the retry
   loop](invariant-synthesis.md#implemented-the-retry-loop-loops-that-try-until-a-compare-exchange-succeeds)). The states
-  between the parts of its body are written by hand: `fsym` has no state at a join (engine-ledger row
-  `join-state-from-paths`).
+  between the parts of its body are written by hand: the paths around the child's `resize` hold the node's bytes in
+  one region or in two, so `fsym` does not join them (engine-ledger row `join-state-from-paths`).
 
 **The patched arena is an instance of the whole contract** (`ArenaSpecFixed/Spec.lean`): `cAllocSpec : CAllocSpec vt
 ctx (Code.specInv CI γ e ctx)` for every child `CI` that meets `CAllocSpec`; `cAllocSpec_dispatch` through the arena's

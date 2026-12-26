@@ -272,21 +272,25 @@ examples, `tests/roadmap/model-inclusion` runs the same functions natively with
 `std.heap.page_allocator`, `FixedBufferAllocator`, `ArenaAllocator` and `DebugAllocator`,
 and the `Io` examples with `Io.Threaded` (multi- and single-threaded), and requires each native
 result to be one of the model's outcomes over the allocation policies (or schedules; a native
-hang must be a model deadlock). The known divergences of the
-[models audit](architecture-audit/models.md) (D-IO-INLINE,
-D-IO-CANCEL, and D-IO-CONCURRENT, which this gate found: `global_single_threaded` makes
-`Group.concurrent` return `error.ConcurrencyUnavailable`, outside the default `available`
-policy) are listed in its `expected.json` as expected failures with reason and link; any other
-native result outside the model fails the gate, and so does a known divergence that no longer
-diverges. The model outcomes are a subset of the policies and schedules (the harness's 1 MiB
-request cap and the first four failing attempts), so an inclusion is real; a native result of
-an input above the cap is reported as unevaluated. `evidence.json` records each row (example,
-implementation, function): runs, included, the native results, and its status.
+hang must be a model deadlock). No known divergence of the
+[models audit](architecture-audit/models.md#divergences-native-vs-model) is left; `expected.json`
+would list one with reason and link. Any other native result outside the model fails the gate, and
+so does a known divergence that no longer diverges. The model runs in the environment (`Zig.Env`)
+that describes the implementation: `Io.Threaded` with `spawn = available`, the single-threaded one
+with `fallible` (`difftest --spawn`). `global_single_threaded` has no concurrency, so its
+`Group.concurrent` returns `error.ConcurrencyUnavailable` (D-IO-CONCURRENT), which no `available`
+environment gives: a theorem with the hypothesis `env.spawn = .available` does not hold for that
+`Io`. `expected.json` lists the rows that need `fallible` for this reason, and the gate checks that
+they are exactly those that fail under `available`. The model outcomes are a subset of the
+policies (no failure, with and without the harness's 1 MiB request cap, and each of the first
+four attempts failing) and schedules, so an inclusion is real. `evidence.json` records each row
+(example, implementation, function): runs, included, the native results, and its status.
+`validate` also fails when the evidence lacks a function of the examples. The gate runs in the
+`macos/0.16.0` CI row and, as every such step, in the full build on a Mac.
 
 ```sh
-AIR2LEAN_EXAMPLES="lists sync iogroup" AIR2LEAN_ZIG=<stock 0.16.0> scripts/diff.sh  # builds difftest
-bash tests/roadmap/model-inclusion/check.sh      # writes evidence.json
-python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # CI: no toolchain
+bash tests/roadmap/model-inclusion/check.sh      # builds the difftest, writes evidence.json
+python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # preflight and CI: no toolchain
 ```
 
 ## `examples/<ex>/filter`

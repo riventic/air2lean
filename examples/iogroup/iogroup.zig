@@ -26,8 +26,8 @@ pub fn groupCounter(io: Io) !u32 {
     return c.n;
 }
 
-/// The same with `Group.concurrent` and `Group.cancel` (the model never cancels, so `cancel`
-/// waits for the tasks as `await` does): always 2.
+/// The same with `Group.concurrent` and `Group.cancel` (`add` has no cancelation point, so both
+/// tasks finish): 2, or `error.ConcurrencyUnavailable` from an `Io` without concurrency.
 pub fn groupConcurrent(io: Io) !u32 {
     var c: Counter = .{ .io = io };
     var g: Io.Group = .init;

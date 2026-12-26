@@ -75,6 +75,7 @@ OUTSIDE = {
     'tests/roadmap/aarch64-abi/test_outline_atomics.py': SELF_TEST,
     'tests/roadmap/air-semantics/test_cli.py': ARGUMENT,
     'tests/roadmap/air-semantics/test_lean.py': ARGUMENT,
+    'tests/roadmap/air-semantics/test_native_atomics.py': ARGUMENT,
     'tests/roadmap/alloc-arena/test_cli.py': ARGUMENT,
     'tests/roadmap/alloc-translated/test_cli.py': ARGUMENT,
     'tests/roadmap/architecture-audit/claims/test_cache.py': LAKE,

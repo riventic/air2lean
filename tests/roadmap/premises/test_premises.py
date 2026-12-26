@@ -1167,7 +1167,7 @@ class CompiledTests(unittest.TestCase):
         report['freshness'] = {'compiled_units': context}
         unit = theorem_universe.Unit('Proofs/Asm/Proofs.lean', 'Proofs', 'Asm.Proofs', (), (), None, ())
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(report))
+        audit_path.write_text(premises.assurance_report.dumps(report))
         order = []
         with mock.patch.object(theorem_universe, 'ROOT', self.fixture.root), \
                 mock.patch.object(theorem_universe, 'verify_compiled_report',
@@ -1213,7 +1213,7 @@ class CompiledTests(unittest.TestCase):
             self.assertNotEqual((self.fixture.root / unit.file).read_bytes(),
                                 (other.root / unit.file).read_bytes())
             audit_path, output = other.root / 'audit.json', other.root / 'compiled.json'
-            audit_path.write_text(json.dumps(report))
+            audit_path.write_text(premises.assurance_report.dumps(report))
             with mock.patch.object(theorem_universe, 'ROOT', self.fixture.root), \
                     mock.patch.object(theorem_universe, 'verify_compiled_report') as owner, \
                     mock.patch.object(theorem_universe, 'compilation_plan', return_value=[unit]), \
@@ -1235,7 +1235,7 @@ class CompiledTests(unittest.TestCase):
         report = self.report()
         report['freshness'] = {'compiled_units': {'synthetic': True}}
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(report))
+        audit_path.write_text(premises.assurance_report.dumps(report))
         (self.fixture.root / 'docs/premise-index.md').write_text('stale\n')
         for error_type in (ValueError, TypeError, RuntimeError):
             with self.subTest(error=error_type.__name__), \
@@ -1546,7 +1546,7 @@ class CompiledTests(unittest.TestCase):
 
     def test_compiled_cli_retains_graph_when_source_index_cannot_be_derived(self):
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(self.report()))
+        audit_path.write_text(premises.assurance_report.dumps(self.report()))
         for failure in (ValueError('limited source index'), IndexError('unsupported source command')):
             with self.subTest(failure=str(failure)):
                 output.write_text('{"old_report": true}\n')
@@ -1565,7 +1565,7 @@ class CompiledTests(unittest.TestCase):
     def test_compiled_cli_retains_source_index_errors_with_derived_graph(self):
         (self.fixture.root / 'docs/premise-index.md').write_text('stale\n')
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(self.report()))
+        audit_path.write_text(premises.assurance_report.dumps(self.report()))
         with contextlib.redirect_stderr(io.StringIO()):
             status = premises.main(['--root', str(self.fixture.root), 'compiled', '--assurance',
                                     str(audit_path), '--output', str(output), '--strict'])
@@ -1606,7 +1606,7 @@ class CompiledTests(unittest.TestCase):
     def test_compiled_cli_retains_source_errors_when_parent_bounds_also_fail(self):
         (self.fixture.root / 'docs/premise-index.md').write_text('stale\n')
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(self.report()))
+        audit_path.write_text(premises.assurance_report.dumps(self.report()))
         diagnostics = io.StringIO()
         with mock.patch.object(premises, 'equation_source_bounds',
                                side_effect=ValueError('equation parent source unavailable')), \
