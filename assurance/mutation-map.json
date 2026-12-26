@@ -5683,6 +5683,8 @@
         {"name": "arena-walk-last-given-back", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-walk-kept-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-walk-empty-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-count-node-skipped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "arena-count-sum-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-alloc-tail-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-alloc-grow-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
         {"name": "arena-alloc-node-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
