@@ -364,8 +364,8 @@ def hand : IoFutexImpl Tgt where
 
 /-- **The hand model's wait and wake at the lock's word cost one stop each** (`LockTurns`). -/
 theorem hand_lockTurns : (hand : IoFutexImpl Tgt).LockTurns where
-  waitLock_wp _ hP hC hc1 he _ hg hok _ hi hch h :=
-    FLock.wp_handWaitLock_covered hP (.inr hC) hc1 he hg hok hi hch h
+  waitLock_wp io hP hC hc1 he _ hg hok _ hi hch h :=
+    FLock.wp_handWaitLock_covered (io := io) hP (.inr hC) hc1 he hg hok hi hch h
   wakeLock_wp _ hP _ hc _ hg hok _ hi hch h :=
     FLock.wp_syncWakeOn_covered hP hc hg hok hi hch fun d hd G₁ m' hc' hg₁ =>
       h d hd G₁ m' hc' (by rw [hg₁]; exact Nat.le_refl _)

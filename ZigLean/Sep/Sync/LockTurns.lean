@@ -76,12 +76,12 @@ theorem Counts.due_iff (hC : L.Counts P B) (hfin : ∀ g, P.fin g → L.ph g = .
     not_acts_of_gone (hfin _ hf) h⟩⟩
 
 /-- A stop that a turn pays. -/
-theorem Covered.of_pay (hC : P.cost = none ∨ L.Counts P B ∧ t < N ∧
+theorem _root_.Zig.Conc.Proto.Covered.of_pay (hC : P.cost = none ∨ L.Counts P B ∧ t < N ∧
     (L.part g).turns + 1 ≤ (L.part (G t)).turns) : P.Covered t N G g :=
   hC.elim .of_none fun h => .pay h.1.cost h.2.1 h.2.2
 
 /-- A stop while another thread is due. -/
-theorem Covered.of_acts (hfin : ∀ g, P.fin g → L.ph g = .gone)
+theorem _root_.Zig.Conc.Proto.Covered.of_acts (hfin : ∀ g, P.fin g → L.ph g = .gone)
     (hC : P.cost = none ∨ L.Counts P B ∧ t < N ∧ (L.part g).turns ≤ (L.part (G t)).turns)
     (hn : ¬ L.Acts (G t)) (hu : ∃ u < N, L.Acts (G u)) : P.Covered t N G g :=
   hC.elim .of_none fun ⟨hC, ht, h⟩ => .excuse hC.cost (hC.due_iff hfin) ht h (by
@@ -90,14 +90,14 @@ theorem Covered.of_acts (hfin : ∀ g, P.fin g → L.ph g = .gone)
 
 /-- A thread that leaves the futex wait to try again: another thread is due, or one thread less
 waits. -/
-theorem Covered.of_wait (hfin : ∀ g, P.fin g → L.ph g = .gone)
+theorem _root_.Zig.Conc.Proto.Covered.of_wait (hfin : ∀ g, P.fin g → L.ph g = .gone)
     (hC : P.cost = none ∨ L.Counts P B ∧ t < N ∧ (L.part g).turns ≤ (L.part (G t)).turns)
     (hN : P.cost = none ∨ N ≤ B) (hw : L.ph (G t) = .wait) (hg : L.ph g = .spin) :
     P.Covered t N G g := by
   rcases hC with hc | hC
   · exact .of_none hc
   by_cases hu : ∃ u < N, L.Acts (G u)
-  · exact of_acts hfin (.inr hC) (not_acts_of_wait hw) hu
+  · exact .of_acts hfin (.inr hC) (not_acts_of_wait hw) hu
   obtain ⟨hC, ht, h⟩ := hC
   have hN : N ≤ B := hN.resolve_left fun h => by rw [hC.cost] at h; cases h
   refine .of_lt hC.cost ht h ?_
