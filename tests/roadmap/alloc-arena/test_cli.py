@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""CLI regressions for the translated `ArenaAllocator` (`--allocator-model translated`).
+"""CLI regressions for the translated `ArenaAllocator`.
 
-The retained exports (air/0.16.0) are accepted only in translated mode, and each admission that
+The retained exports (air/0.16.0) are accepted, and each admission that
 the arena needs fails closed in its neighbouring case: a pointer cast over a cyclic type graph
 that can reach error storage, and an `unordered` load of a type that no atomic op supports. Never
 builds or invokes compilers.
@@ -19,8 +19,6 @@ _spec = importlib.util.spec_from_file_location(
 base = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(base)
 base.AIR = HERE / "air"
-CYCLIC = "a pointer cast has unresolved or cyclic symbolic storage provenance"
-STD_ALLOCATOR = "a constant `std.mem.Allocator` has no value in the hand-written allocator model"
 
 
 def edit(documents, name):
@@ -46,14 +44,6 @@ def main(binary):
     assert patched["heap_ArenaAllocator.init.json"]["module"] == "root"
     assert patched["heap.FixedBufferAllocator.init.json"]["module"] == "std"
     base.accept(binary, patched, "arena.")
-
-    # Std mode keeps the built-in allocator model: an `Allocator` is its handle, so the arena's
-    # allocator constants do not decode. (The opaque round trip itself is admitted in both modes;
-    # opaque-pointers/check.sh runs it in std mode.)
-    result, report, _ = base.run(binary, linux, ["--allocator-model", "std"], "arena.")
-    assert result.returncode == 1 and report["status"] == "rejected"
-    assert any(STD_ALLOCATOR in d["message"] for d in report["diagnostics"])
-    assert not any(CYCLIC in d["message"] for d in report["diagnostics"])
 
     # The `Node` graph is cyclic (`next: ?*Node`). With an error set in it, the cast between
     # `*Node` and its bytes would expose symbolic error storage: rejected (the cycle adds

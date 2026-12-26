@@ -29,8 +29,9 @@ private def types : Array Ty := #[
   .optional 6, .optional 5, .int false 64,                                   -- 26..28: ?*u32, ?*anyopaque, usize
   .opaque "Io.AnyFuture", .ptr "one" false 29, .optional 30,                 -- 29..31: a std opaque type, its pointers
   .int false 8, .ptr "slice" false 32,                                       -- 32..33: u8, []u8
-  .allocator, .io, .thread, .future 0,                                       -- 34..37: the std model handles
-  .ptr "one" false 34, .optional 33, .ptr "one" false 13,                    -- 38..40: *Allocator, ?[]u8, *Cell
+  .struct "mem.Allocator" "auto" #[("ptr", 5), ("vtable", 5)],               -- 34: std's interface, a struct
+  .io, .thread, .future 0,                                                   -- 35..37: the std model handles
+  .ptr "one" false 35, .optional 33, .ptr "one" false 13,                    -- 38..40: *Io, ?[]u8, *Cell
   .tuple #[0, 23], .ptr "many" false 32, .optional 42,                       -- 41..43: tuple, [*]u8, ?[*]u8
   .union "m.U" "extern" none #[("a", 0), ("b", 28)], .ptr "one" false 44,    -- 44..45: extern union U, *U
   .struct "m.Holder" "auto" #[("u", 45)], .ptr "one" false 46,               -- 46..47: Holder{*U}, *Holder
@@ -65,12 +66,12 @@ private def layouts : Array Layout := #[
 
 private def tyOk (id : TyId) : Except String Unit := checkTy "probe.f" types layouts 0 id
 
-private def cx (model : AllocatorModel) (src : TyId) : CheckCtx :=
+private def cx (src : TyId) : CheckCtx :=
   { fnName := "probe.f", types, layouts, instTys := #[(0, src)], places := #[],
-    dialect := some (.ofVersion .v0_17_1), allocatorModel := model }
+    dialect := some (.ofVersion .v0_17_1) }
 
-private def ptrCast (model : AllocatorModel) (src dst : TyId) : Except String Nat :=
-  checkOp (cx model src) 0 dst (.bitcast false (.inst 0))
+private def ptrCast (src dst : TyId) : Except String Nat :=
+  checkOp (cx src) 0 dst (.bitcast false (.inst 0))
 
 private def func (params : Array TyId) (ret : TyId) (body : Array Inst) : Func := {
   -- The shared type table includes a pointer to a union containing u24.
@@ -104,29 +105,27 @@ def main : IO Unit := do
   require (has (tyOk 29) noSize) s!"type 29: {describe (tyOk 29)}"
   for id in [30, 31] do
     require (tyOk id).isOk s!"std opaque pointer {id}: {describe (tyOk id)}"
-  for model in [AllocatorModel.std, .translated] do
-    for (s, d) in [(30, 6), (6, 30), (30, 5), (5, 30), (30, 2), (2, 30)] do
-      require (ptrCast model s d).isOk s!"std opaque cast {s} → {d}: {describe (ptrCast model s d)}"
-  for model in [AllocatorModel.std, .translated] do
-    -- To an opaque pointer from error-free typed storage, between opaque pointees, a
-    -- qualifier change and the optional wrap.
-    for (s, d) in [(6, 2), (6, 5), (2, 5), (5, 2), (2, 8), (8, 2), (2, 9), (9, 2), (2, 3), (26, 3),
-        (3, 27), (27, 3)] do
-      require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
-    -- The opaque round trip, for every pointee in every allocator model: erasing error storage
-    -- and recovering a typed pointer, error-free or not. The pointer keeps its provenance; a
-    -- read of another type's bytes is `.unspecified` (`ZigLean/Mem/ForeignBytes.lean`).
-    for (s, d) in [(20, 2), (20, 5), (2, 6), (5, 6), (2, 20), (5, 20), (40, 5), (5, 40)] do
-      require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
-    -- A typed↔typed cast that changes the decoder over error storage stays rejected.
-    for (s, d) in [(20, 6), (6, 20)] do
-      require (has (ptrCast model s d) "symbolic") s!"cast {s} → {d}: {describe (ptrCast model s d)}"
-    -- A partial union field write keeps the untouched bytes, even through a recovered
-    -- pointer. Cover direct and nested recovery, padding (u24, f80), invalid bool bits,
-    -- and the equal-size pointer fields of Fns.
-    for (s, d) in [(5, 45), (2, 45), (5, 47), (5, 52), (5, 56), (5, 58),
-        (45, 5), (47, 5), (5, 49)] do
-      require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
+  for (s, d) in [(30, 6), (6, 30), (30, 5), (5, 30), (30, 2), (2, 30)] do
+    require (ptrCast s d).isOk s!"std opaque cast {s} → {d}: {describe (ptrCast s d)}"
+  -- To an opaque pointer from error-free typed storage, between opaque pointees, a
+  -- qualifier change and the optional wrap.
+  for (s, d) in [(6, 2), (6, 5), (2, 5), (5, 2), (2, 8), (8, 2), (2, 9), (9, 2), (2, 3), (26, 3),
+      (3, 27), (27, 3)] do
+    require (ptrCast s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast s d)}"
+  -- The opaque round trip, for every pointee: erasing error storage and recovering a typed
+  -- pointer, error-free or not. The pointer keeps its provenance; a read of another type's
+  -- bytes is `.unspecified` (`ZigLean/Mem/ForeignBytes.lean`).
+  for (s, d) in [(20, 2), (20, 5), (2, 6), (5, 6), (2, 20), (5, 20), (40, 5), (5, 40)] do
+    require (ptrCast s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast s d)}"
+  -- A typed↔typed cast that changes the decoder over error storage stays rejected.
+  for (s, d) in [(20, 6), (6, 20)] do
+    require (has (ptrCast s d) "symbolic") s!"cast {s} → {d}: {describe (ptrCast s d)}"
+  -- A partial union field write keeps the untouched bytes, even through a recovered
+  -- pointer. Cover direct and nested recovery, padding (u24, f80), invalid bool bits,
+  -- and the equal-size pointer fields of Fns.
+  for (s, d) in [(5, 45), (2, 45), (5, 47), (5, 52), (5, 56), (5, 58),
+      (45, 5), (47, 5), (5, 49)] do
+    require (ptrCast s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast s d)}"
   -- Zig rejects these at compile time; a hand-made AIR that has them is rejected all the same.
   let arg : Inst := { id := 0, ty := 2, op := .arg 0 }
   -- One instruction on the `*Handle` parameter, of result type `ty`.
@@ -180,12 +179,11 @@ def main : IO Unit := do
   let noFields := "which has no fields in the model"
   let outOfRange := "is out of range"
   -- One op on a value of type `src` (instruction 0), of result type `ty`.
-  let onValue (src ty : TyId) (op : Op) : Except String Nat := checkOp (cx .std src) 0 ty op
+  let onValue (src ty : TyId) (op : Op) : Except String Nat := checkOp (cx src) 0 ty op
   -- The same with instruction 0 a local that the model holds as a Lean value (a place).
   let onPlace (src ty : TyId) (op : Op) : Except String Nat :=
-    checkOp { cx .std src with places := #[0] } 0 ty op
-  for (handle, name) in [(34, "`std.mem.Allocator`"), (35, "`std.Io`"), (36, "`std.Thread`"),
-      (37, "`std.Io.Future`")] do
+    checkOp { cx src with places := #[0] } 0 ty op
+  for (handle, name) in [(35, "`std.Io`"), (36, "`std.Thread`"), (37, "`std.Io.Future`")] do
     let read := onValue handle 5 (.structFieldVal (.inst 0) 0)
     require (has read noFields && has read name) s!"field of handle {handle}: {describe read}"
     let build := onValue 5 handle (.aggregateInit #[.inst 0, .inst 0])
@@ -195,8 +193,9 @@ def main : IO Unit := do
     require (has (onValue src 0 (.structFieldVal (.inst 0) 0)) noFields)
       s!"field of type {src}: {describe (onValue src 0 (.structFieldVal (.inst 0) 0))}"
   require (has (onValue 5 0 (.aggregateInit #[.inst 0])) noFields) "a scalar literal is accepted"
-  -- Controls: the fields of a struct and of a tuple, and their literals, in range.
-  for (src, idx, ty) in [(13, 0, 2), (13, 1, 3), (41, 0, 0), (41, 1, 23)] do
+  -- Controls: the fields of a struct (also of std's `mem.Allocator`) and of a tuple, and their
+  -- literals, in range.
+  for (src, idx, ty) in [(13, 0, 2), (13, 1, 3), (34, 0, 5), (34, 1, 5), (41, 0, 0), (41, 1, 23)] do
     require (onValue src ty (.structFieldVal (.inst 0) idx)).isOk
       s!"field {idx} of type {src}: {describe (onValue src ty (.structFieldVal (.inst 0) idx))}"
   for src in [13, 41] do
@@ -219,10 +218,9 @@ def main : IO Unit := do
   -- A cast with a slice on one side only (hand-made: Zig casts the slice's `.ptr`): the model's
   -- slice is a pointer and a length, the other side is not.
   let oneSlice := "a cast between a slice (a pointer and a length) and a type that is not a slice"
-  for model in [AllocatorModel.std, .translated] do
-    for (s, d) in [(33, 5), (5, 33), (33, 6), (6, 33), (33, 42), (42, 33), (33, 28), (28, 33),
-        (39, 43), (43, 39), (39, 27), (33, 43), (42, 39)] do
-      require (has (ptrCast model s d) oneSlice) s!"cast {s} → {d}: {describe (ptrCast model s d)}"
-    for (s, d) in [(33, 33), (33, 39), (42, 43)] do
-      require (ptrCast model s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast model s d)}"
+  for (s, d) in [(33, 5), (5, 33), (33, 6), (6, 33), (33, 42), (42, 33), (33, 28), (28, 33),
+      (39, 43), (43, 39), (39, 27), (33, 43), (42, 39)] do
+    require (has (ptrCast s d) oneSlice) s!"cast {s} → {d}: {describe (ptrCast s d)}"
+  for (s, d) in [(33, 33), (33, 39), (42, 43)] do
+    require (ptrCast s d).isOk s!"cast {s} → {d} is rejected: {describe (ptrCast s d)}"
   IO.println "opaque pointer checker controls passed"

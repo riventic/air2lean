@@ -147,14 +147,14 @@ knowledge after `free` (`known`, O1).
 |---|---|---|
 | O2 | fixed: the page allocator's token owns the rest of the grant's last page and pins the mapping (`.mapped p.off`, `S = p.off + alignUp n P`); with block extents it also holds the mapping's extent authority with the fraction that the grant's share leaves (`PageTok.ptok`), and the claim on the mapping from the grant's end on (byte-range claims) | `PageTok.lean` |
 | `free`, `resize`, `remap` | proved: `free_spec`, `resize_spec`, `remap_spec` are the `FAllocSpec FLogic.total` fields for every allocator state `own`, from the generated code and OSM-01 only; x86_64-linux and aarch64-macos (no `mremap`: `remap` stays in place). They are about the `Zig.MemM` entries of a sequential program (`seq.zig`) | `tests/roadmap/alloc-translated/PageSpec.lean`, `PageSpecMacos.lean` |
-| `free`, `resize`, `remap` reached by concurrent code | proved, partial: `free_ct`, `resize_ct`, `remap_ct`, the same pre- and postconditions as `CTriple`s of the `Zig.ConcM` entries, with a stop before each `munmap` and `mremap` ([audit](architecture-audit/2026-12-24-shared-state-scheduling-points.md)) | `tests/roadmap/alloc-translated/PageConc.lean`, `PageConcMacos.lean` |
+| `free`, `resize`, `remap` reached by concurrent code | proved, total: `free_total`, `resize_total`, `remap_total`, the same pre- and postconditions as `CTriple`s of the `Zig.ConcM` entries, with a stop before each `munmap` and `mremap` and a deadline of one stop ([audit](architecture-audit/2026-12-24-shared-state-scheduling-points.md)) | `tests/roadmap/alloc-translated/PageConc.lean`, `PageConcMacos.lean` |
 | block extents | each entry collects the mapping's whole extent (the token's authority and the grant's share, `EUpd.unlend`), runs the full-state OS rules on it (`FTotalTriple.munmapWhole'`, `munmapTailR`, `mremapShrinkR`, `mremapMove'`, `ZigLean/Sep/Os/Mmap.lean`) and lends half of the new extent to the new grant. `PageSpec.inv_legacy` (the legacy reading of the invariant, for the removed wrapper contracts) is gone: a legacy grant has no extent share | `tests/roadmap/alloc-translated/PageSpec.lean`, `ZigLean/Sep/Os/Mmap.lean` |
 | size bounds | `fits n k := n + 2^k + P ≤ 2^64`; the token keeps `n + P ≤ 2^64` | `PageSpec.legacy` |
 | O1, O3 | resolved: the allocator state owns the hint word (`aptsE`) and knows its target's page-aligned address (`known`); one state for every page size | `PageTok.hown` (`PageAlloc.own`, `PageAllocMacos.own`) |
 | O4 | fixed in the memory model: an ambiguous `@ptrFromInt` gives a pointer without provenance | below |
-| `alloc` | proved for every alignment (`ainv` is `PageSpec.inv own`: `fits n k := n + 2^k + P ≤ 2^64`; for Zig 0.14.1 and 0.15.2 up to a page, `PageAlign.maxAlign`, below), partial correctness: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` are the whole `FAllocSpec FLogic.partial`, each with its creation triple from the start memory's null hint word | `tests/roadmap/alloc-translated/PageAlloc.lean`, `PageAllocMacos.lean` |
-| the concurrent contract | proved on both targets: `cvt_spec : CAllocSpec cvt c ainv` over the four concurrent entries, and `cAllocSpec`, the same in every program that runs them (`CVTable.retarget`): the allocator as an environment of an open `std.mem.Allocator` ([interfaces.md](interfaces.md)), with its creation triple; every alignment, partial correctness. The hint word, an atomic, is the allocator's only shared memory: no lock or thread primitive of the OS is reached, and the premises are those of `fallocSpec`. The reading of a call in one thread keeps thread triples (`fthread_*`) | `tests/roadmap/alloc-translated/PageAlloc.lean`, `PageThread.lean` (and `PageCreation.lean`), `PageAllocMacos.lean`, `PageThreadMacos.lean` |
-| `alloc`, total | open: no judgment of the framework states it | below |
+| `alloc` | proved for every alignment (`ainv` is `PageSpec.inv own`: `fits n k := n + 2^k + P ≤ 2^64`; for Zig 0.14.1 and 0.15.2 up to a page, `PageAlign.maxAlign`, below), total correctness: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` are the whole `FAllocSpec FLogic.total`, each with its creation triple from the start memory's null hint word | `tests/roadmap/alloc-translated/PageAlloc.lean`, `PageAllocMacos.lean` |
+| the concurrent contract | proved on both targets: `cvt_total : CAllocSpec (cvt.deadline 5) c ainv` over the four concurrent entries, and `cAllocSpec_total`, the same in every program that runs them (`CVTable.retarget`): the allocator as an environment of an open `std.mem.Allocator` ([interfaces.md](interfaces.md)), with its creation triple; every alignment, total correctness (`cvt_spec` and `cAllocSpec` are the same without the deadline). The hint word, an atomic, is the allocator's only shared memory: no lock or thread primitive of the OS is reached, and the premises are those of `fallocSpec`. The reading of a call in one thread keeps thread triples (`fthread_*`) | `tests/roadmap/alloc-translated/PageAlloc.lean`, `PageThread.lean` (and `PageCreation.lean`), `PageAllocMacos.lean`, `PageThreadMacos.lean` |
+| total correctness | every entry returns after at most five stops, whatever the other threads do at them | below |
 | O5 | fixed in the OS model (OSM-01): `mmap` fails with `ENOMEM` above `Os.Target.addrLimit`; `alloc` is proved for alignments above a page too | below |
 
 ### O4: an ambiguous `@ptrFromInt` (fixed)
@@ -188,7 +188,7 @@ takes its address (`FTriple.ptrAddr`: the hinted mapping may be unmapped), passe
 of the derived address, recovers a pointer (`FTriple.ptrFromAddr`), maps `alignUp len P` bytes
 (`FTotalTriple.mmap'`, which gives the new mapping's full extent), and publishes the new
 mapping with a `cmpxchg` that succeeds (`FTriple.cmpxchgPtr`) and a `known` taken from owning
-it (`known_of_region`). `fsym` walks the generated code (`alloc_ct`); the caller gets the first
+it (`known_of_region`). `fsym` walks the generated code (`alloc_total`); the caller gets the first
 `len` bytes with the token.
 
 `alloc` is a concurrent function. The vtable entry is its call in the caller's thread, each
@@ -197,34 +197,25 @@ atomic op's oracle choice `0` (`Sched.soloRun`; `CTriple`, `ZigLean/Sep/Core/Con
 (`Zig.callSharedC`), which one thread answers itself, so the one-thread scheduler run
 is the same reading (`alloc_run`, `Sched.run_eq_seqRun`). The scheduler's run itself is not an
 `FAllocSpec` entry: it runs as thread `0` from any memory and ends the thread
-(`checkJoinedByChild`), which fails in an `FSeq` memory with another current thread or an
-unjoined child, whatever the allocator does.
+(`Sched.State.leaks`), which fails in an `FSeq` memory with another current thread or an
+unjoined thread, whatever the allocator does.
 
-### Open: total correctness of `alloc`
+### Total correctness
 
-`free`, `resize` and `remap` are `FTotalTriple`s in a sequential program. Where concurrent code
-reaches them they are concurrent functions, and what follows holds for them as for `alloc`, except
-that they have no atomic op. `alloc` is not total, and no proof inside the
-current framework can make it one:
+The entries that concurrent code reaches are concurrent functions, and `CTriple` is partial
+correctness: a run without a result satisfies it. The total statement is the same triple of the
+entry with a deadline (`Zig.ConcM.deadline`, `ZigLean/Sep/Core/Deadline.lean`): a run that has not
+ended after `d` stops, or that diverges in a segment, is `.illegal`. So
+`CTriple P (x.deadline d) Q` says that `x` ends within `d` stops, whatever the other threads do at
+them.
 
-* `alloc` is a `ConcM` function (its two atomic ops stop at an oracle pick). The framework's
-  judgment for a `ConcM` call is `CTriple`, which is partial correctness by definition: a run
-  tree that is `leaf none` (no result at this depth) satisfies `CTriple.Run`
-  (`ZigLean/Sep/Core/Conc.lean`). There is no total judgment for a `ConcM` call.
-* The vtable entry is the `MemM` program `Sched.soloRun 16 (heap_PageAllocator_alloc …)`. Its
-  total statement `FTotalTriple (ainv.own ⋆ ainv.fee φ) (vt.alloc c len k ra) (ainv.allocPost
-  len.toNat k φ)` is well-formed, but `fsym` has no rule and no backend for the in-thread
-  reading: it stops with `fsym: no rule for the command Sched.soloRun 16
-  (heap_PageAllocator_alloc c len { bits := BitVec.ofNat 6 k } ra)`. No library equation moves
-  `soloRun` through a bind: the depth left for the rest of a bind is the depth at which the
-  first part's run ended, so `soloRun n (x >>= f)` is not a `MemM` bind of `soloRun n x`.
-* The atomic rules of the hint word (`FTTriple.atomicLoadUnorderedEnc`, `FTTriple.cmpxchgPtr`,
-  `ZigLean/Sep/Atomic/AtomicPtr.lean`) are partial too: they are proved by `FTTriple.of_step`,
-  which leaves the run without a result unconstrained.
-
-What a proof needs is a decision on the framework (a total reading of a `ConcM` call with the
-depth as a resource, and `fsym`'s walk of it), then the two atomic rules as total rules; the
-invariant and the statement above stay as they are. Engine ledger row `conc-call-total`.
+`alloc` keeps a deadline of five stops (the hint's load, `mmap`, the `munmap`s of the prefix and
+of the tail, the `cmpxchg` of the hint) and the other entries one of a single stop. `alloc_total`,
+`free_total`, `resize_total` and `remap_total` are proved by the same `fsym` walks as the partial
+statements, which follow from them (`CTriple.of_deadline`). `cvt_total` is `CAllocSpec` of the
+table with a deadline of five, `cAllocSpec_total` the same in every program that runs the entries,
+and `fallocSpec : FAllocSpec FLogic.total` the reading in a sequential caller's thread
+(`CAllocSpec.solo_total`).
 
 ### O5: alignments above a page (fixed in the model; proved)
 
@@ -247,7 +238,7 @@ at the fallback `Mem.top`, fails with `ENOMEM`, and `TotalTriple.mmap` gives the
 `map` unmaps those bytes and the pages above the granted ones.
 
 **The proof covers every `k`** (engine ledger row `page-alloc-large-align`, closed):
-`PageAlloc.alloc_ct` and `PageAllocMacos.alloc_ct` are walked by `fsym` under the unrestricted
+`PageAlloc.alloc_total` and `PageAllocMacos.alloc_total` are walked by `fsym` under the unrestricted
 `fits` of `PageSpec.inv`. A hand-walked proof over the legacy judgment had covered every
 alignment (`PageAlloc.alignPointer_gen`, `munmap_drop`, `munmap_rest`); it was removed when
 `alloc` moved to the invariant and `fsym` (2026-10-12), and from then until this row

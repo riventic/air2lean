@@ -37,7 +37,7 @@ open Zig.ConcM (retarget retarget_bind retarget_pure retarget_liftMem)
 type-correct only after unfolding `SyncOp.Resp`. -/
 def syncPick {T : Type} (c : Mem → Nat) : ConcM T Nat := ConcM.sync (.pick c)
 def syncYield {T : Type} : ConcM T Unit := ConcM.sync .yield
-def syncJoin {T : Type} (tid : ThreadId) : ConcM T Unit := ConcM.sync (.join tid)
+def syncJoin {T : Type} (tid : ThreadId) : ConcM T Unit := ConcM.join tid
 def syncSpawn {T : Type} (t : T) : ConcM T (Except ErrName ThreadId) := ConcM.sync (.spawn t)
 
 theorem pickC_eq {T σ : Type} (c : Mem → Nat) :

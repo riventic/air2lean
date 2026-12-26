@@ -21,6 +21,10 @@ The probe also checks clobbers. In the multiline `mov.8.cr` probe, the template 
 backend chose `%al`. This example exposes the register overlap even though both
 instructions produce zero. The table excludes the overlapping placement.
 
+The same happens with vector registers (2026-12-26): in `sha256rnds2 %[o1], %[o0]` with `[o0] "+x"` and
+an input pinned to `{xmm0}`, `o0` gets `xmm0`. std's own SHA-256 with SHA-NI (`=x` and an input tied to it)
+gives the right digest of "abc" in all four versions.
+
 ## Reproducer
 
 ```zig
