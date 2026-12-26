@@ -2735,7 +2735,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "9ddadc10d335b1a2e4796c8c5abd7b2ce4c6591c9b02e3be638988cf94d8c575"
+      "entry_sha256": "5a58d7290a1c6a49a367a6aba9819c85b44bffa669607006223577c8f3506dfd"
     },
     "tests/roadmap/air-semantics/mutations.py#float-abs-identity": {
       "killed_by": {
@@ -3421,7 +3421,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "962c637478f50105939cfeaa5181a5d0c61e9358d0b86676a635329ba7176e45"
+      "entry_sha256": "7a6bf353623097abefbbd27840091ed0aaf71d07cde867501a06e5285b64bf2e"
     },
     "tests/roadmap/air-semantics/mutations.py#loop-tick-always": {
       "killed_by": {
@@ -3927,6 +3927,13 @@
       },
       "entry_sha256": "9cd465fb778c0c56cbfed4994bea2a21b420129f004e1f63f03fae59f69331b3"
     },
+    "tests/roadmap/air-semantics/mutations.py#panic-instance-unclassified": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/air-semantics/mutations.py"
+      },
+      "entry_sha256": "3c3c59cd82a4fbac880088b1ecbdf1388a3dc6ded411303a618e1fb756a29fd7"
+    },
     "tests/roadmap/air-semantics/mutations.py#panic-null-as-illegal": {
       "killed_by": {
         "kind": "check",
@@ -4226,7 +4233,7 @@
         "kind": "check",
         "target": "tests/roadmap/air-semantics/mutations.py"
       },
-      "entry_sha256": "4a19e0603c7e16c842dbaa101aab25c8413239c0aa6f4e1b6d0fb3f9ffb9d921"
+      "entry_sha256": "4f847abb5bb567b850682c47668edbab13b5282c99938c20806a92bd23b52250"
     },
     "tests/roadmap/air-semantics/mutations.py#retload-cell-at-pointer-type": {
       "killed_by": {
@@ -9042,49 +9049,49 @@
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
       },
-      "block_sha256": "7cb638ddb430058b36972d18dfb9413fc5aa8c8ed5cfba4a7a4a7d9db254a8e1"
+      "block_sha256": "02e638f89e768b78064a8a26062f55a01c72d451a27753c29402139e00c4423e"
     },
     "tests/roadmap/io-open/mutations.py#io-event-set-wakes-nobody": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
       },
-      "block_sha256": "7cb638ddb430058b36972d18dfb9413fc5aa8c8ed5cfba4a7a4a7d9db254a8e1"
+      "block_sha256": "02e638f89e768b78064a8a26062f55a01c72d451a27753c29402139e00c4423e"
     },
     "tests/roadmap/io-open/mutations.py#io-file-read-checks-other-arm": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
       },
-      "block_sha256": "7cb638ddb430058b36972d18dfb9413fc5aa8c8ed5cfba4a7a4a7d9db254a8e1"
+      "block_sha256": "02e638f89e768b78064a8a26062f55a01c72d451a27753c29402139e00c4423e"
     },
     "tests/roadmap/io-open/mutations.py#io-file-write-all-forgets-index": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
       },
-      "block_sha256": "7cb638ddb430058b36972d18dfb9413fc5aa8c8ed5cfba4a7a4a7d9db254a8e1"
+      "block_sha256": "02e638f89e768b78064a8a26062f55a01c72d451a27753c29402139e00c4423e"
     },
     "tests/roadmap/io-open/mutations.py#io-file-write-reads-smaller-error-set": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
       },
-      "block_sha256": "7cb638ddb430058b36972d18dfb9413fc5aa8c8ed5cfba4a7a4a7d9db254a8e1"
+      "block_sha256": "02e638f89e768b78064a8a26062f55a01c72d451a27753c29402139e00c4423e"
     },
     "tests/roadmap/io-open/mutations.py#io-rwlock-last-reader-no-post": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
       },
-      "block_sha256": "7cb638ddb430058b36972d18dfb9413fc5aa8c8ed5cfba4a7a4a7d9db254a8e1"
+      "block_sha256": "02e638f89e768b78064a8a26062f55a01c72d451a27753c29402139e00c4423e"
     },
     "tests/roadmap/io-open/mutations.py#io-sem-post-no-signal": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/io-open/check.sh"
       },
-      "block_sha256": "7cb638ddb430058b36972d18dfb9413fc5aa8c8ed5cfba4a7a4a7d9db254a8e1"
+      "block_sha256": "02e638f89e768b78064a8a26062f55a01c72d451a27753c29402139e00c4423e"
     },
     "tests/roadmap/io-threaded/timed_mutations.py#threaded-cond-timeout-keeps-registration": {
       "killed_by": {
