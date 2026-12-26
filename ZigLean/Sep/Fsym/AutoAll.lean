@@ -7,6 +7,7 @@ import ZigLean.Sep.Fsym.SoloRun
 import ZigLean.Sep.Thread.WPSteps
 import ZigLean.Sep.Core.Const
 import ZigLean.Sep.Mem.Arr
+import ZigLean.Sep.Mem.ArrVec
 import ZigLean.Sep.Inv.ArrMove
 import ZigLean.Sep.Inv.Prefix
 import ZigLean.Sep.Mem.Typed
@@ -46,6 +47,7 @@ import ZigLean.Sep.Mem.Device
 import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Os.EnvHostThread
 import ZigLean.Sep.Os.EnvFiles
+import ZigLean.Sep.Os.EnvIovec
 import ZigLean.Sep.Os.EnvClock
 import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Inv.ListSeg
@@ -86,13 +88,14 @@ the full-state witnesses of claims (`Witness`), the step ticks
 `futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
 (`EnvHost`: `Env.Linux.write`/`read`/`close`; in every thread of a concurrent program, with the
 claim of their footprint: `EnvHostThread`; the closes of a host shared between its files:
-`EnvFiles`), a read of a clock over `clockOwn` (`EnvClock`), declared device accesses (`Device`), the
-library sum's arithmetic (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its
-registered ghost updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the
-lists of such nodes (`NodeList`), the count of the bytes that an allocator over a child has out
-(`Tally`), with the loads of a packed field of an owned word (`AtomicBits`), the atomic loads and stores
-of every width at plain owned bytes and regions (`AtomicBytes`), the items that a counted
-loop has handled (`Swept`), Writer calls through a vtable (`WriterIface`),
+`EnvFiles`; the vectored reads and writes of such a file: `EnvIovec`), a read of a clock over
+`clockOwn` or `clockAtLeast` (`EnvClock`), declared device accesses (`Device`), the library sum's
+arithmetic (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its registered
+ghost updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the lists
+of such nodes (`NodeList`), the count of the bytes that an allocator over a child has out (`Tally`),
+with the loads of a packed field of an owned word (`AtomicBits`), the atomic loads and stores of
+every width at plain owned bytes and regions (`AtomicBytes`), the items that a counted loop has
+handled (`Swept`), Writer calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
 every error width (`TryWidth`) and in granted bytes (`TryRegion`), the run facts that

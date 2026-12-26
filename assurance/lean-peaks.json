@@ -2092,10 +2092,6 @@
    "peak_mib": 810,
    "sha256": "ba3885102e52f40e5e936051eff066608df5d48b84bbdf967d60404660eb336d"
   },
-  "tests/roadmap/byte-sentinel/Check.lean": {
-   "peak_mib": 501,
-   "sha256": "eb22db6148c37be5255825727f8d20a65ae77f334fcc94ea2e253404c2531401"
-  },
   "tests/roadmap/byte-sentinel/Pipeline.lean": {
    "peak_mib": 1644,
    "sha256": "3b516033c9f13036f57b41d26d53d6864c586abe46bc04d62d56604e3a76e725"
@@ -2735,14 +2731,6 @@
   "tests/roadmap/sc-order/Sc.lean": {
    "peak_mib": 509,
    "sha256": "740c515904c9aff35dc45c8f7effdae64067334406c176a55735eac1fe2ef5ed"
-  },
-  "tests/roadmap/sentinel-realloc/Check.lean": {
-   "peak_mib": 504,
-   "sha256": "0a141b94f9f064e9edab4870a6ddaab5b84674b337cbe42f6cedab79de7a32f0"
-  },
-  "tests/roadmap/sentinel-realloc/Pipeline.lean": {
-   "peak_mib": 1636,
-   "sha256": "44f149b6495d6b7968c55e8c5ae315f7f1151d1fbd625c17491570b34e50441d"
   },
   "tests/roadmap/sep-auto/SepAuto/Arith.lean": {
    "peak_mib": 1781,

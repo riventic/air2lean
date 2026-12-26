@@ -18,6 +18,7 @@ import tempfile
 import tomllib
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import assurance_report  # noqa: E402
 import par  # noqa: E402
 import premise_markers  # noqa: E402
 
@@ -1874,15 +1875,12 @@ def verify_fresh(report: dict, allow_dirty: bool = False) -> dict:
             "artifacts": len(freshness["artifacts"])}
 
 
-def write_report(path: Path, report: dict) -> None:
+def write_text(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as handle:
         temporary = Path(handle.name)
         try:
-            # Compact: the all-shipped report is parsed by tools, never read or diffed as text, and
-            # its indentation alone was ~100 MB of a 265 MB file against the receipt's 256 MiB cap.
-            json.dump(report, handle, separators=(",", ":"))
-            handle.write("\n")
+            handle.write(text)
             handle.flush()
             os.fsync(handle.fileno())
         except BaseException:
@@ -1892,6 +1890,16 @@ def write_report(path: Path, report: dict) -> None:
         os.replace(temporary, path)  # Atomic replacement: readers see the old or the complete report.
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def write_report(path: Path, report) -> None:
+    """Plain compact JSON."""
+    write_text(path, json.dumps(report, separators=(",", ":")) + "\n")
+
+
+def write_audit(path: Path, report: dict) -> None:
+    """The audit's report in its file format; every reader decodes it (scripts/assurance_report.py)."""
+    write_text(path, assurance_report.dumps(report))
 
 
 def compile_witness_fixtures(build: bool) -> tuple[dict[str, str], dict]:
@@ -2010,15 +2018,15 @@ def main(argv=None, *, compiled_units: dict | None = None) -> int:
     try:
         # Until the audit finishes the report is a failure, so a crash (even one no handler below
         # catches) never leaves an old successful report behind.
-        write_report(args.output, {"schema_version": 1, "status": "error", "error": "the audit did not finish"})
+        write_audit(args.output, {"schema_version": 1, "status": "error", "error": "the audit did not finish"})
         # One toolchain-runtime digest for the audit and the processes it starts, checked again
         # before the report is written (runtime_run).
         with runtime_run():
             report = audit_report(args, compiled_units)
-        write_report(args.output, report)
+        write_audit(args.output, report)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError) as error:
         # Overwrite any old successful report; a failed build is never stale assurance evidence.
-        write_report(args.output, {"schema_version": 1, "status": "error", "error": str(error)})
+        write_audit(args.output, {"schema_version": 1, "status": "error", "error": str(error)})
         print(f"assurance error: {error}", file=sys.stderr)
         return 2
     print(f"assurance {report['status']}: {report['theorem_count']} checked theorems; report: {args.output}", file=sys.stderr)

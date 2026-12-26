@@ -28,13 +28,15 @@ if sys.argv[1:] == ['env', 'printenv', 'LEAN_SYSROOT']:
     sys.exit(0)
 sys.exit(int(os.environ.get('STUB_LAKE_EXIT', '0')))
 '''
-AUDIT = '''import json, os, pathlib, sys
+AUDIT = f'sys_path = {str(SCRIPT.parent)!r}\n' + '''import json, os, pathlib, sys
+sys.path.insert(0, sys_path)
+import assurance_report
 args = sys.argv[1:]
 assert '--no-build' in args, args
 fixture = json.loads(pathlib.Path(os.environ['STUB_AUDIT']).read_text())
 modules = sorted(args[i + 1] for i, a in enumerate(args) if a == '--module')
 fixture.setdefault('modules', modules)
-pathlib.Path(args[args.index('--output') + 1]).write_text(json.dumps(fixture))
+pathlib.Path(args[args.index('--output') + 1]).write_text(assurance_report.dumps(fixture))
 sys.exit(1 if fixture.get('status') == 'fail' else 0)
 '''
 

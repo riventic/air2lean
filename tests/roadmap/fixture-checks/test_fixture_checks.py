@@ -12,11 +12,13 @@ that reads it), and `RunInputs` checks the real `run_inputs` on a scratch checko
 Offline: no toolchain, no Lean.
 """
 import contextlib
+import fcntl
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -92,10 +94,23 @@ class FocusedLibraries(unittest.TestCase):
                              ["lake", "build", "Air2Lean.Check", "ZigLean", "ZigLean.Sep.Core.Cost",
                               "ZigLean.Sep.Fsym.AutoAll", "air2lean"])
 
+    def test_prepare_the_whole_root_package_for_a_step_its_job_hands_it_to(self):
+        for package, expected in ((True, True), (False, False)):
+            unit = {"checks": ["scripts/weak-cas.sh"], "run": "scripts/weak-cas.sh full\n", "package": package}
+            with tempfile.TemporaryDirectory() as tmp, \
+                    mock.patch.object(fc, "shared_build", return_value=1) as build, \
+                    mock.patch.object(fc.DEPS, "all_targets", return_value=["Proofs", "air2lean"]), \
+                    mock.patch.object(fc.assumptions, "prepared_tool", offline_prepared_tool):
+                fc.prepare_shared(Path(tmp) / "build.log", 1, None, [unit])
+            built = build.call_args_list[0].args[0] if build.call_args_list else []
+            self.assertEqual({"Proofs", "air2lean"} <= set(built), expected)
+
     def test_prepare_translator_and_imports_of_sentinel_checks(self):
-        unit = {"checks": ["tests/roadmap/sentinel-realloc/check.sh"]}
-        self.assertEqual(fc.root_build_targets([unit]),
-                         ["Air2Lean", "Air2Lean.Check", "Air2Lean.Emit", "ZigLean", "ZigLean.Mem.Alloc", "air2lean"])
+        unit = {"checks": ["tests/roadmap/byte-sentinel/check.sh"]}
+        self.assertLessEqual({"Air2Lean", "Air2Lean.Check", "Air2Lean.Emit", "ZigLean", "air2lean"},
+                             set(fc.root_build_targets([unit])))
+        self.assertIn("ZigLean.Mem.Null",
+                      fc.root_build_targets([{"checks": ["tests/roadmap/address-reuse/check.sh"]}]))
         dynamic = {"checks": [], "run": 'lake build -q ZigLean "$other" Proofs.Unknown'}
         self.assertEqual(fc.root_build_targets([dynamic]), ["ZigLean"])
 
@@ -112,7 +127,7 @@ class FocusedLibraries(unittest.TestCase):
             build.side_effect = [0, 0, 1]
             error = fc.prepare_shared(Path(tmp) / "build.log", 4, ("QueueAdt",), [unit("queue-adt")])
             self.assertIn("invariant generator", error)
-            self.assertEqual(build.call_args_list[0].args[0], ["lake", "build", "ZigLean.Sep.Iface.Queue"])
+            self.assertIn("ZigLean.Sep.Iface.Queue", build.call_args_list[0].args[0])
             self.assertEqual(build.call_args_list[1].args[0], [*fc.FIXTURE_BUILD, "QueueAdt"])
             self.assertEqual(build.call_args_list[2].args[0],
                              ["lake", "build", "-q", "air2lean-invgen", *fc.invgen.LIBRARY])
@@ -184,6 +199,52 @@ class FocusedLibraries(unittest.TestCase):
                 self.assertEqual(fc.focused_libraries([parent, unknown], package), ())
 
 
+class RootModules(unittest.TestCase):
+    """The shared build makes every root module a unit names, so that no unit's `lake build` adds
+    one while another unit's kernel replay reads the package."""
+
+    def tree(self, files):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name).resolve()
+        lakefile = '[[lean_lib]]\nname = "ZigLean"\n[[lean_lib]]\nname = "Proofs"\n'
+        for name, text in {"lakefile.toml": lakefile, **files}.items():
+            (root / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / name).write_text(text)
+        for patch in (mock.patch.object(fc, "ROOT", root), mock.patch.object(fc.DEPS, "ROOT", root)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_every_named_root_module_of_a_mock_tree(self):
+        modules = ("Imported", "Generated", "Listed", "Helper", "Shared", "Step", "Comment", "Other", "Extracted")
+        self.tree({**{"Proofs/%s.lean" % m: "" for m in modules},
+                   "tests/roadmap/x/check.sh":
+                       "# Proofs.Comment is only described here\n"
+                       "python3 -B tests/roadmap/y/gen.py\n"
+                       "cat <<'LEAN'\nimport Proofs.Generated\nLEAN\n"
+                       "sed -n p Proofs/Extracted/$1.lean  # a path, no module name\n"
+                       'translator=".lake/build/bin/air2lean"\n',
+                   "tests/roadmap/x/X/Spec.lean": "/-! Proofs.Comment -/\nimport Proofs.Imported\n"
+                                                  "import X.Gen\n",
+                   "tests/roadmap/x/mutants.py": 'targets = ["Proofs.Listed", "Proofs.Absent"]\n',
+                   "tests/roadmap/y/gen.py": 'print("import Proofs.Helper")\n',
+                   "tests/roadmap/z/check.sh": "lake build Proofs.Other\n",
+                   "scripts/gate.sh": "lake env lean Proofs.Shared\n"})
+        unit = {"checks": ["tests/roadmap/x/check.sh"], "run": "bash tests/roadmap/x/check.sh\n"}
+        self.assertEqual(fc.root_build_targets([unit]),
+                         ["Proofs.Generated", "Proofs.Helper", "Proofs.Imported", "Proofs.Listed", "air2lean"])
+        gate = {"checks": ["scripts/gate.sh"], "run": "lake build Proofs.Step && scripts/gate.sh\n"}
+        self.assertEqual(fc.root_build_targets([gate]), ["Proofs.Shared", "Proofs.Step"])
+        directory = {"checks": ["tests/roadmap/z"]}  # the check's own directory, not every fixture's
+        self.assertEqual(fc.root_build_targets([directory]), ["Proofs.Other"])
+
+    def test_the_modules_that_raced_in_batch_31_are_built_first(self):
+        with mock.patch.object(fc, "HOST", "x86_64-linux"):
+            targets = fc.root_build_targets(fc.discover(fc.Tree()))
+        for module in ("Proofs.Threadsync.EventCode", "Proofs.Threadsync.CondCode", "ZigLean.Sep.Mem.TryBlock"):
+            self.assertIn(module, targets)
+
+
 class Passes(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix="air2lean fixture-checks ")
@@ -250,6 +311,26 @@ class Passes(unittest.TestCase):
         self.assertEqual(self.run_checks()[0], 0)  # the first run's inputs: its pass, no run
         self.assertEqual(self.runs_of_unit(), 3)
         self.assertEqual(list(self.cas.iterdir()), [])  # no pass is published to the shared store
+
+    def test_a_failed_unit_ends_its_log_with_the_step_and_command(self):
+        def log():  # the unit's, not shared-build.log
+            return max((self.temp / "logs").glob("0*.log"), key=lambda p: p.stat().st_mtime_ns).read_text()
+
+        self.unit["run"] = "false\necho unreached\n"
+        status, out, err = self.run_checks()
+        self.assertEqual(status, 1, out + err)
+        self.assertTrue(log().rstrip().endswith('step "synthetic: hidden input": exit 1: false'), log())
+        self.assertIn('exit 1: false', err)
+        # Steps made one unit: the failed one and its command are named after the later ones' output.
+        steps = [{**self.unit, "job": "j", "env": {}, "name": "j: " + name, "steps": [name], "step": i,
+                  "run": run, "state": {"shared"}} for i, (name, run) in
+                 enumerate([("first", "test -e absent\n"), ("second", "echo later\n"), ("third", "exit 3\n")])]
+        [self.unit] = fc.CI_STEPS.joined(steps)
+        status, out, err = self.run_checks()
+        self.assertEqual(status, 1, out + err)
+        tail = log().split("fixture-checks: FAILED")[-1].splitlines()[1:]
+        self.assertEqual(tail, ['  step "j: first": exit 1: test -e absent', '  step "j: first": exit 1',
+                                '  step "j: third": exit 3'], log())
 
     def test_pending_only_hashes_possible_hits(self):
         (self.hidden / "input").write_text("ok\n")
@@ -472,6 +553,147 @@ class Passes(unittest.TestCase):
         self.unit["runner"] = "s390x-linux"  # a unit for another host runs no native step here
         self.assertEqual(self.run_checks()[0], 0)
 
+    def test_a_missing_declared_tool_is_refused_at_the_start_naming_it_and_the_unit(self):
+        (self.hidden / "input").write_text("ok\n")
+        self.unit["tools"] = ["sh", "no-such-tool-air2lean"]
+        status, out, err = self.run_checks()
+        self.assertEqual(status, 1, out + err)
+        self.assertIn("refused: synthetic: hidden input: needs no-such-tool-air2lean, which is not installed", err)
+        self.assertIn("NOT RUN synthetic: hidden input", err)
+        self.assertIn("0 units (0 checks) run, 0 failed, 0 with a recorded pass of the same inputs, 1 refused", out)
+        self.assertEqual(self.runs_of_unit(), 0)
+        self.assertEqual(self.run_checks("--pending")[0], 1)
+        listed = self.run_checks("--list")[1]
+        self.assertIn("needs: sh, no-such-tool-air2lean", listed)
+        self.assertIn("refused on this host: needs no-such-tool-air2lean", listed)
+        self.unit["tools"] = ["sh"]
+        self.assertEqual(self.run_checks()[0], 0)
+        self.unit.update(tools=["no-such-tool-air2lean"], skipped=["x.sh --native"])  # native runs left out
+        self.assertEqual(self.run_checks()[0], 0)
+
+    def test_a_refused_unit_keeps_the_others_running_and_recorded_and_starts_nothing_itself(self):
+        (self.hidden / "input").write_text("ok\n")
+        other = dict(self.unit, name="synthetic: needs a tool", tools=["no-such-tool-air2lean"], generated=True,
+                     run="exit 0\n")
+        with mock.patch.object(fc, "discover", lambda tree: [dict(self.unit), dict(other)]), \
+                mock.patch.object(fc, "GENERATE", ["false"]):
+            status, out, err = self.run_checks()
+            self.assertEqual(status, 1, out + err)
+            self.assertIn("1 units (1 checks) run, 0 failed", out)
+            self.assertEqual(self.runs_of_unit(), 1)
+            status, out, err = self.run_checks()  # the other unit's pass was recorded
+            self.assertEqual(status, 1, out + err)
+            self.assertIn("1 with a recorded pass of the same inputs, 1 refused", out)
+            self.assertEqual(self.runs_of_unit(), 1)
+
+    def test_a_unit_that_runs_alone_is_refused_without_an_exclusive_admission(self):
+        (self.hidden / "input").write_text("ok\n")
+        self.unit["alone"] = True
+        for grant in (None, {"exclusive": False}):
+            with mock.patch.object(fc.GUARD, "read_grant", return_value=grant):
+                status, out, err = self.run_checks()
+            self.assertEqual(status, 1, out + err)
+            self.assertIn("refused: synthetic: hidden input: runs alone", err)
+        self.assertEqual(self.runs_of_unit(), 0)
+        with mock.patch.object(fc.GUARD, "read_grant", return_value={"exclusive": True}):
+            self.assertEqual(self.run_checks("--alone")[0], 0)
+        self.assertEqual(self.runs_of_unit(), 1)
+
+    def test_alone_and_together_split_the_units(self):
+        (self.hidden / "input").write_text("ok\n")
+        self.assertIn("0 units (0 checks) run", self.run_checks("--alone")[1])
+        self.assertEqual(self.run_checks("--list-alone")[1], "")
+        self.unit["alone"] = True
+        self.assertIn("0 units (0 checks) run", self.run_checks("--together")[1])
+        self.assertEqual(self.run_checks("--list-alone")[1], "synthetic: hidden input\n")
+        self.assertEqual(self.runs_of_unit(), 0)
+
+    def test_a_unit_that_declares_no_cache_gets_nothing_the_run_shares(self):
+        (self.hidden / "input").write_text("ok\n")
+        cache = {name: "x" for name in fc.CAS.LAKE_CACHE_VARIABLES}
+        self.unit["run"] = 'echo run >> "$RUNS"\n[ -z "${LAKE_ARTIFACT_CACHE:-}${LAKE_CACHE_DIR:-}${LAKE_RESTORE_ARTIFACTS:-}${AIR2LEAN_TOOLCHAIN_RUNTIME_RUN:-}${AIR2LEAN_FIXTURE_REPLAY_CACHE:-}" ]\n'
+        with mock.patch.dict(os.environ, cache):
+            self.assertEqual(self.run_checks()[0], 1)
+            self.unit["uncached"] = True
+            self.assertEqual(self.run_checks()[0], 0)
+        with mock.patch.dict(os.environ, {"AIR2LEAN_CAS_DIR": str(self.cas)}):
+            self.assertEqual(sorted(fc.CAS.lake_env()), sorted(fc.CAS.LAKE_CACHE_VARIABLES))
+
+    def test_generated_files_are_made_before_the_units_that_need_them(self):
+        (self.hidden / "input").write_text("ok\n")
+        made = self.temp / "made"
+        self.unit.update(generated=True, run='[ -f "$MADE" ]\n', env=dict(self.unit["env"], MADE=str(made)))
+        with mock.patch.object(fc, "GENERATE", ["touch", str(made)]):
+            self.assertEqual(self.run_checks("--pending")[0], 1)
+            self.assertFalse(made.exists())
+            status, out, err = self.run_checks()
+        self.assertEqual(status, 0, out + err)
+        made.unlink()
+        with mock.patch.object(fc, "GENERATE", ["sh", "-c", "echo no network; exit 1"]):
+            status, out, err = self.run_checks("--rerun")
+        self.assertEqual(status, 1, out + err)
+        self.assertIn("could not make: no network", err)
+        self.unit.update(generated=False, run="true\n")
+        with mock.patch.object(fc, "GENERATE", ["false"]):
+            self.assertEqual(self.run_checks()[0], 0)
+
+    def two_mutating_units(self, own_tree):
+        """Two units started together, each changing src.txt in place and reading it back after the
+        other has changed it: their exit statuses."""
+        root, flags = self.temp / ("repo-%s" % own_tree), self.temp / ("flags-%s" % own_tree)
+        (root / "scripts").mkdir(parents=True)
+        flags.mkdir()
+        shutil.copy(ROOT / "scripts/check-tree.py", root / "scripts")
+        (root / "src.txt").write_text("original\n")
+        for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "c"]):
+            subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+        run = ('echo "mutant $ME" > src.txt\ntouch "$FLAGS/$ME"\n'
+               'for i in $(seq 200); do [ -e "$FLAGS/$OTHER" ] && break; sleep 0.05; done\n'
+               '[ "$(cat src.txt)" = "mutant $ME" ]\n[ "$(git ls-files src.txt)" = src.txt ]\n'
+               '[ "$(cat "$GITHUB_WORKSPACE/src.txt")" = "mutant $ME" ]\n')
+        started = []
+        with mock.patch.object(fc, "ROOT", root), mock.patch.object(fc, "resolve", no_toolchain):
+            for me, other in (("a", "b"), ("b", "a")):
+                unit = dict(self.unit, own_tree=own_tree, run=run,
+                            env={"ME": me, "OTHER": other, "FLAGS": str(flags)})
+                argv, env = fc.stage(unit, self.temp / ("scratch-%s" % own_tree) / me)
+                started.append(subprocess.Popen(argv, env=env, cwd=root, stdout=subprocess.DEVNULL,
+                                                stderr=subprocess.DEVNULL))
+        return [p.wait(timeout=60) for p in started], (root / "src.txt").read_text()
+
+    def test_units_that_change_sources_do_not_see_each_others_changes(self):
+        statuses, source = self.two_mutating_units(own_tree=True)
+        self.assertEqual((statuses, source), ([0, 0], "original\n"))
+        # The control: in one tree, one reads the other's change.
+        self.assertNotEqual(self.two_mutating_units(own_tree=False)[0], [0, 0])
+
+    def test_copies_of_a_stopped_run_are_removed_and_a_live_runs_are_not(self):
+        ended = subprocess.Popen(["true"])
+        ended.wait()
+        with mock.patch.object(fc, "ROOT", self.temp / "swept"):
+            live = fc.unit_trees(Path("run"))
+            stale = live.with_name("%d-run" % ended.pid)
+            for tree in (live, stale):
+                (tree / "00-unit").mkdir(parents=True)
+            fc.sweep_unit_trees()
+        self.assertEqual((live.exists(), stale.exists()), (True, False))
+
+    def test_a_second_mutation_run_in_one_checkout_waits_for_the_lock(self):
+        root = self.temp / "locked"
+        (root / "scripts").mkdir(parents=True)
+        (root / ".lake").mkdir()
+        shutil.copy(ROOT / "scripts/mutate.sh", root / "scripts")
+        env = dict(os.environ, AIR2LEAN_LOCK_WAIT="0")
+        env.pop("AIR2LEAN_MUTATE_LOCKED", None)
+        run = lambda: subprocess.run(["bash", str(root / "scripts/mutate.sh")], env=env, capture_output=True,
+                                     text=True, timeout=60)
+        with open(root / ".lake/mutate.lock", "w") as held:
+            fcntl.flock(held, fcntl.LOCK_EX)
+            blocked = run()
+        self.assertEqual(blocked.returncode, 1)
+        self.assertIn("another mutation run holds", blocked.stderr)
+        self.assertNotIn("another mutation run holds", run().stderr)  # free: it goes on
+
     def test_a_unit_that_rebuilds_a_root_module_fails_the_run(self):
         # The race of 2026-10-20: a unit rebuilt root modules in place while others imported them.
         shared = self.temp / "build"
@@ -489,6 +711,21 @@ class Passes(unittest.TestCase):
         self.assertEqual(status, 1, out + err)
         self.assertIn("build outputs changed while the units ran", err)
         self.assertIn("M/A.olean", err)
+        self.assertIn("M.A (written while these ran: synthetic: hidden input)", err)
+
+    def test_a_unit_that_adds_a_root_module_is_named_with_the_module(self):
+        shared = self.temp / "build"
+        shared.mkdir()
+        (self.hidden / "input").write_text("ok\n")
+        self.unit["env"]["SHARED"] = str(shared)
+        self.unit["run"] = ('echo "✔ [1/2] Built Proofs.New (1.5s)"\nmkdir -p "$SHARED/Proofs"\n'
+                            'echo x > "$SHARED/Proofs/New.olean"\n')
+        other = dict(self.unit, name="synthetic: bystander", run='echo "Built Proofs.NewOther"\n')
+        with mock.patch.object(fc, "SHARED", (shared,)), \
+                mock.patch.object(fc, "discover", lambda tree: [dict(other), dict(self.unit)]):
+            status, out, err = self.run_checks()
+        self.assertEqual(status, 1, out + err)
+        self.assertIn("Proofs.New (built by synthetic: hidden input)\n", err)
 
     def test_the_extractor_is_prepared_before_the_units(self):
         # The race of 2026-11-04: a unit's audit rebuilt tools/Assurance.olean under the others.
@@ -678,6 +915,37 @@ class Workflow(unittest.TestCase):
         for job_id, job in fc.CR.load_workflow(fc.ROOT)["jobs"].items():
             self.assertNotIn("matrix.", json.dumps(job.get("env") or {}),
                              "%s: set it on the steps that read it" % job_id)
+
+    def test_a_step_that_reaches_node_declares_it(self):
+        """A host without Node.js refuses the unit at the start, not after its proofs (exit 127)."""
+        node = re.compile(r"^\s*node\s|run=\(node\s", re.M)
+        scripts = {str(p.relative_to(fc.ROOT)) for p in (fc.ROOT / "tests/roadmap").glob("*/*.sh")
+                   if node.search(p.read_text())}
+        self.assertIn("tests/roadmap/const-bases/check.sh", scripts)
+        for job_id, job in fc.CR.load_workflow(fc.ROOT)["jobs"].items():
+            for step in job.get("steps") or []:
+                run = str(step.get("run", ""))
+                if any(re.search(re.escape(script) + r"[ \t]+--native", run) for script in scripts) \
+                        or re.search(r"wasm-correspondence\.py record[^\n]*--target wasm32", run):
+                    self.assertIn("node", str((step.get("env") or {}).get("AIR2LEAN_TOOLS", "")),
+                                  "%s: %s: AIR2LEAN_TOOLS" % (job_id, step.get("name")))
+
+    def test_what_ci_gives_a_step_is_derived_for_the_units(self):
+        with mock.patch.object(fc, "HOST", "x86_64-linux"):
+            units = fc.discover(fc.Tree())
+
+        def unit(text):
+            return next(u for u in units if text in u["name"])
+        self.assertTrue(unit("Weak CAS")["package"] and unit("Weak CAS")["generated"])
+        self.assertTrue(unit("Tutorials")["generated"])
+        self.assertTrue(unit("Performance budget regression gate (portable)")["alone"])
+        self.assertTrue(unit("(normalized proofs)")["alone"])
+        self.assertFalse(unit("Weak CAS")["alone"] or unit("Weak CAS")["uncached"])
+        self.assertTrue(unit("theorem audit receipt")["uncached"])
+        self.assertTrue(all(u["own_tree"] == ("Mutation check" in u["name"]) for u in units))
+        self.assertEqual(unit("WASM correspondence records")["tools"], ["node"])
+        fixture = unit("Callback contracts")
+        self.assertFalse(fixture["package"] or fixture["generated"] or fixture["alone"])
 
 
 class RunInputs(unittest.TestCase):

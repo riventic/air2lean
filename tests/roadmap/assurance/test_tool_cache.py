@@ -661,7 +661,7 @@ class RuntimeRunTests(unittest.TestCase):
             with patch.object(audit, 'runtime_run', side_effect=KeyboardInterrupt):
                 with self.assertRaises(KeyboardInterrupt):
                     audit.main(['--output', str(output)])
-            self.assertEqual(json.loads(output.read_text())['status'], 'error')
+            self.assertEqual(audit.assurance_report.load(output)['status'], 'error')
 
 
 class SourceInputTests(unittest.TestCase):

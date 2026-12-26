@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Derived workspace that builds alternative translations without touching the checkout.
 
-  check-tree.py create DEST [--replace PATH=SOURCE ...] [--host-goldens VERSION]
+  check-tree.py create DEST [--replace PATH=SOURCE ...] [--host-goldens VERSION] [--own-repository]
 
 Verification never writes a tracked file (docs/generated-code.md#check-trees). To build or
 differentially test a module other than the committed one (one Zig version's or host OS's
@@ -20,6 +20,11 @@ file: `tests/golden/VERSION/<ex>/Gen-<os>-<arch>.lean`, else `Gen-<os>.lean`, el
 tests committed translations without exporting AIR (the build-mode runs) thereby tests this
 host's translations, as check.sh does. An explicit `--replace` of the same module wins (a run's
 own translations, scripts/run-translations.py).
+
+`--own-repository` is for a whole run of the checkout's scripts in DEST (a fixture-check unit that
+mutates sources in place, scripts/fixture-checks.py): DEST becomes a git repository of its own
+(the checkout's HEAD and origin/main, objects borrowed from it), so git-based tools and nested
+check trees work there, and it also gets the proof-fixture package's build cache.
 
 Each run recreates DEST from scratch. DEST must be new or an earlier check tree (it holds a
 `.air2lean-check-tree.json` marker, written first), outside every tracked directory and cache.
@@ -62,6 +67,7 @@ import sys
 ROOT = Path(__file__).resolve().parent.parent
 MARKER = '.air2lean-check-tree.json'
 CACHES = ('.lake/build', 'tests/diff/.lake')
+FIXTURE_CACHE = 'tests/roadmap/.lake/build'
 
 
 def generated_paths(root):
@@ -205,7 +211,24 @@ def check_models(version, examples, root=ROOT, system=None, machine=None, mode=N
                              f'(AIR2LEAN_ZIG_VERSION={version}) or check-tree.py --host-goldens {version}')
 
 
-def create(dest, replacements, root=ROOT):
+def own_repository(root, dest):
+    """Make DEST a git repository at `root`'s HEAD and origin/main, borrowing its objects; DEST's
+    files stay as they are (what differs from HEAD shows as in `root`)."""
+    def git(*args, where=dest, check=True):
+        return subprocess.run(['git', '-C', str(where), *args], check=check, capture_output=True, text=True)
+    clone = dest / '.air2lean-clone'
+    git('clone', '-q', '--shared', '--no-checkout', str(root), str(clone), where=root)
+    (clone / '.git').rename(dest / '.git')
+    clone.rmdir()
+    main = git('rev-parse', '-q', '--verify', 'refs/remotes/origin/main', where=root, check=False).stdout.strip()
+    if main:  # the clone's origin is `root`: its origin/main would be `root`'s local main
+        git('update-ref', 'refs/remotes/origin/main', main)
+    git('reset', '-q')
+    with open(dest / '.git/info/exclude', 'a') as exclude:  # the marker is not a change
+        exclude.write(f'/{MARKER}\n')
+
+
+def create(dest, replacements, root=ROOT, repository=False):
     """Make DEST the checkout `root` with each 'PATH=SOURCE' of `replacements` applied."""
     root, dest = Path(root).resolve(), Path(os.path.realpath(dest))
     listed = subprocess.run(['git', '-C', str(root), 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
@@ -249,7 +272,9 @@ def create(dest, replacements, root=ROOT):
         (dest / path).parent.mkdir(parents=True, exist_ok=True)
         (dest / path).unlink(missing_ok=True)  # Never write through a copied symlink.
         (dest / path).write_bytes(data)
-    for cache in CACHES:
+    if repository:
+        own_repository(root, dest)
+    for cache in (*CACHES, FIXTURE_CACHE) if repository else CACHES:
         if (root / cache).is_dir():
             clone_tree(root / cache, dest / cache)
     clone_replay(root / 'tests/roadmap', dest / 'tests/roadmap')
@@ -264,6 +289,7 @@ def main(argv=None):
     make.add_argument('--replace', action='append', default=[], metavar='PATH=SOURCE')
     make.add_argument('--host-goldens', metavar='VERSION',
                       help="replace each example's module with this host's committed translation")
+    make.add_argument('--own-repository', action='store_true', help='for a run of the scripts in DEST')
     goldens = sub.add_parser('host-goldens')
     goldens.add_argument('version')
     modes = sub.add_parser('mode-translations')
@@ -284,7 +310,8 @@ def main(argv=None):
                 print(spec)
         else:
             # An explicit --replace of a module wins over its host golden (the later spec wins).
-            create(args.dest, (host_goldens(args.host_goldens) if args.host_goldens else []) + args.replace)
+            create(args.dest, (host_goldens(args.host_goldens) if args.host_goldens else []) + args.replace,
+                   repository=args.own_repository)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
         print(f'error: {error}', file=sys.stderr)
         return 1

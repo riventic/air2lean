@@ -65,7 +65,7 @@
         },
         {
           "path": "tests/roadmap/pointer-width/test_cli.py",
-          "anchor": "is outside the 32-bit pointer model (only create, alloc"
+          "anchor": "(\"reject.copyOf.json\", \"has no AIR file and no model\")"
         },
         {
           "path": "tests/roadmap/alloc-fba/check.sh",
@@ -2742,6 +2742,10 @@
           "anchor": "theorem one_not_returns"
         },
         {
+          "path": "tests/roadmap/fair-gate/FairGate/Spin.lean",
+          "anchor": "theorem woken_not_alone"
+        },
+        {
           "path": "tests/roadmap/rwlock-contracts/Runtime.lean",
           "anchor": "| some (.error .illegal) => true"
         },
@@ -2863,6 +2867,11 @@
         },
         {
           "name": "broadcast-restored",
+          "path": "tests/roadmap/fair-gate/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "waiter-woken",
           "path": "tests/roadmap/fair-gate/mutations.py",
           "category": "other"
         },
@@ -3367,6 +3376,10 @@
           "anchor": "theorem append8"
         },
         {
+          "path": "tests/roadmap/byte-sentinel/Pipeline.lean",
+          "anchor": "needs the exported sentinel value"
+        },
+        {
           "path": "ZigLean/Sep/Alloc/SentinelBuf.lean",
           "anchor": "| .error e => ⟪e = \"OutOfMemory\"⟫ ⋆ (I.granted old k φ bs ⋆ I.fee φ)"
         },
@@ -3384,16 +3397,6 @@
         {
           "name": "tag-tree-item-dropped",
           "path": "tests/roadmap/emit-large/enum_mutants.sh",
-          "category": "layout"
-        },
-        {
-          "name": "omit-extra-byte",
-          "path": "tests/roadmap/byte-sentinel/mutations.py",
-          "category": "layout"
-        },
-        {
-          "name": "wrong-sentinel-offset",
-          "path": "tests/roadmap/byte-sentinel/mutations.py",
           "category": "layout"
         },
         {
@@ -3497,7 +3500,7 @@
           "category": "layout"
         }
       ],
-      "note": "byte-sentinel and mutate.sh s mutate the retiring hand model (ZigLean/Mem/Alloc.lean); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: each raw statement without one precondition refuted for an allocator that meets the contract, ZigLean/Sep/Iface/AllocStrict.lean; Interfaces/GrowNeg.lean: the statements of growth of a sentinel slice itself refuted over Zig 0.15.2 and 0.14.1); the hand-model checks byte-sentinel/Check.lean and sentinel-realloc/Check.lean are no evidence for this row."
+      "note": "mutate.sh s frees a sentinel slice of the open lists translation without its sentinel item (Proofs/Lists/Gen); the sentinel-* mutants mutate the translated std allocator path (interfaces/Interfaces/Sentinel.lean), killed by the unchanged Interfaces.SentinelSpec in interfaces/check.sh; the wide-* mutants mutate the same path for item types wider than a byte (interfaces/Interfaces/Wide.lean: u16, u32, u64), killed by the unchanged Interfaces.WideSpec there; grow-absorb-omits-sentinel mutates std's sentinel accounting in realloc/remap/resize/free of a sentinel slice itself (mem.absorbSentinel in interfaces/Interfaces/Grow.lean), killed by the unchanged Interfaces.GrowSpec there; sentinel-realloc-failure-clobbers-old (the old buffer made undefined before OutOfMemory) and sentinel-realloc-move-omits-copy mutate the u8 realloc path, killed by SentinelSpec.realloc_spec; raw-free-alignment-is-one mutates a raw precondition (interfaces/Interfaces/Raw.lean), killed by RawSpec.give_spec; the kinds-* mutants mutate the other item kinds (interfaces/Interfaces/Kinds.lean: the sentinel 0 for 0xff, a non-null sentinel for null, -0.0 for +0.0, natural alignment for align(16), dupeSentinel without its sentinel), each killed by the unchanged Interfaces.KindsSpec theorem of that kind. The negative tests are over the contract (Interfaces/RawNeg.lean: each raw statement without one precondition refuted for an allocator that meets the contract, ZigLean/Sep/Iface/AllocStrict.lean; Interfaces/GrowNeg.lean: the statements of growth of a sentinel slice itself refuted over Zig 0.15.2 and 0.14.1) and over the export (byte-sentinel/Pipeline.lean: a sentinel slicing without its exported sentinel value is rejected)."
     },
     "M05": {
       "categories": [
@@ -3506,11 +3509,11 @@
       "negative_tests": [
         {
           "path": "tests/roadmap/address-reuse/Check.lean",
-          "anchor": "expect \"std use after free\""
+          "anchor": "expect s!\"{name} use after free\""
         },
         {
           "path": "tests/roadmap/address-reuse/Check.lean",
-          "anchor": "expect \"std double free\""
+          "anchor": "expect s!\"{name} double free\""
         },
         {
           "path": "tests/roadmap/address-reuse/Check.lean",
@@ -3537,18 +3540,6 @@
           "path": "tests/roadmap/address-reuse/Check.lean",
           "category": "other",
           "anchor": "mutant \"reuse-policy-ignored\""
-        },
-        {
-          "name": "alloc-no-stop",
-          "path": "tests/roadmap/address-reuse/Schedules.lean",
-          "category": "other",
-          "anchor": "(heap, \"alloc\", \"free\")"
-        },
-        {
-          "name": "free-no-stop",
-          "path": "tests/roadmap/address-reuse/Schedules.lean",
-          "category": "other",
-          "anchor": "(heap, \"alloc\", \"free\")"
         },
         {
           "name": "malloc-no-stop",
@@ -4141,6 +4132,11 @@
           "category": "other"
         },
         {
+          "name": "register-file-unchecked",
+          "path": "tests/roadmap/asm-effects/Placement.lean",
+          "category": "other"
+        },
+        {
           "name": "suffix-unchecked",
           "path": "tests/roadmap/asm-effects/Backends.lean",
           "category": "other"
@@ -4197,6 +4193,31 @@
         },
         {
           "name": "conditional-flags-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "checksum-data-size-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "env-system-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "env-register-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "env-mixed-unchecked",
+          "path": "tests/roadmap/asm-semantics/A64Decode.lean",
+          "category": "other"
+        },
+        {
+          "name": "env-output-unchecked",
           "path": "tests/roadmap/asm-semantics/A64Decode.lean",
           "category": "other"
         },
@@ -4276,6 +4297,76 @@
           "category": "other"
         },
         {
+          "name": "crc-polynomial-swapped",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "crc-unreflected",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "crc-inverted",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "crc-data-wide",
+          "path": "tests/roadmap/asm-semantics/A64Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "dword-upper-kept",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "word-zero-extended",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "dword-memory-extended",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "sub-operands-swapped",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "immediate-zero-extended",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "lzcnt-is-bsr",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "tzcnt-zero-source",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "div-results-swapped",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "div-overflow-unchecked",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
+          "name": "div-byte-dividend",
+          "path": "tests/roadmap/asm-semantics/X86Probe.lean",
+          "category": "other"
+        },
+        {
           "name": "premises-architecture-unnamed",
           "path": "tests/roadmap/mutation-map/mutants.py",
           "category": "other"
@@ -4319,9 +4410,51 @@
           "name": "bound-ignored",
           "path": "tests/roadmap/asm-a64/Runner.lean",
           "category": "other"
+        },
+        {"name": "state-not-added", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "big-sigma1-amount", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "big-sigma0-amount", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "ch-or", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "maj-and", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "round-word-repeated", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "sum-as-difference", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "register-shifted", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "small-sigma0-shift", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "constant-truncated", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "big-sigma1-amount-512", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "block-word-unswapped", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "block-index-fixed", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "schedule-lag", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "buffer-not-emptied", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "extra-block-late", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "total-length-lost", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "length-byte-shift", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "blocks-overlap", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "digest-unswapped", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "full-buffer-kept", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "padding-mark", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {
+          "name": "castagnoli-dropped",
+          "path": "tests/roadmap/asm-crc32/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "doubleword-narrowed",
+          "path": "tests/roadmap/asm-crc32/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "halfword-as-byte",
+          "path": "tests/roadmap/asm-crc32/Runner.lean",
+          "category": "other"
+        },
+        {
+          "name": "operands-swapped",
+          "path": "tests/roadmap/asm-crc32/Runner.lean",
+          "category": "other"
         }
       ],
-      "note": "ASM-07 per architecture (test_premises.py): a theorem names the half it relies on, and neither half covers the other's targets. asm-a64: Runner.lean's mutants are the translated blocks with one instruction changed, refuted by the native results of the whole blocks (native.sh, on an aarch64 host). aarch64 model (check-a64.sh, on an aarch64 host): A64Probe.lean's mutants are the model with one error each, refuted by the native results; A64Decode.lean's are the blocks that one rule of the decoder or the footprint check rejects, next to an accepted block that satisfies it. A02 decision 1:a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed)."
+      "note": "ASM-07 per architecture (test_premises.py): a theorem names the half it relies on, and neither half covers the other's targets. asm-a64: Runner.lean's mutants are the translated blocks with one instruction changed, refuted by the native results of the whole blocks (native.sh, on an aarch64 host). std-sha2: mutations.py's mutants are faults in the translation of std's software `round`, `update` and `final`, each rejected by the theorem of its function (check.sh). asm-crc32: Runner.lean's mutants are the CRC32 blocks of the client with the instruction changed, refuted by the native checksums (native.sh, on an aarch64 host). aarch64 model (check-a64.sh, on an aarch64 host): A64Probe.lean's mutants are the model with one error each, refuted by the native results; A64Decode.lean's are the blocks that one rule of the decoder or the footprint check rejects, next to an accepted block that satisfies it. x86_64 model (check-x86.sh): X86Probe.lean's mutants are the model with one error each, refuted by the native registers, memory and #DE. A02 decision 1:a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed)."
     },
     "A03": {
       "categories": [
@@ -4465,6 +4598,22 @@
           "anchor": "theorem wall_ordered"
         },
         {
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Neg.lean",
+          "anchor": "theorem own_newest"
+        },
+        {
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Neg.lean",
+          "anchor": "theorem laps_in_order"
+        },
+        {
+          "path": "tests/roadmap/sep-full/ClockCX.lean",
+          "anchor": "theorem readClock_not_newest"
+        },
+        {
+          "path": "tests/roadmap/sep-full/ClockCX.lean",
+          "anchor": "theorem shared_excludes_own"
+        },
+        {
           "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
           "anchor": "theorem wall_no_clock"
         },
@@ -4520,7 +4669,10 @@
         {"name": "duration-reversed", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
         {"name": "until-now-reads-wall-clock", "path": "tests/roadmap/io-clock/mutations.py", "category": "forwarding"},
         {"name": "now-wrong-entry", "path": "tests/roadmap/io-clock/mutations.py", "category": "other"},
+        {"name": "laps-one-result", "path": "tests/roadmap/io-clock/mutations.py", "category": "other"},
+        {"name": "laps-one-join", "path": "tests/roadmap/io-clock/mutations.py", "category": "other"},
         {"name": "timespec-not-normalized", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
+        {"name": "shared-read-is-newest", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
         {"name": "contract-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "implementation-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "evidence-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
@@ -4574,7 +4726,11 @@
         },
         {
           "path": "tests/roadmap/model-inclusion/test_inclusion.py",
-          "anchor": "def test_cap_limited_input_is_unevaluated_not_included"
+          "anchor": "def test_value_of_an_input_out_of_memory_in_the_model_fails"
+        },
+        {
+          "path": "tests/roadmap/model-inclusion/test_inclusion.py",
+          "anchor": "def test_io_row_is_judged_in_the_environment_of_its_implementation"
         }
       ],
       "mutants": [
@@ -4599,7 +4755,12 @@
           "category": "other"
         },
         {
-          "name": "inclusion-cap-limited-counted-included",
+          "name": "inclusion-out-of-memory-includes-any-value",
+          "path": "tests/roadmap/mutation-map/mutants.py",
+          "category": "other"
+        },
+        {
+          "name": "inclusion-threaded-in-fallible-environment",
           "path": "tests/roadmap/mutation-map/mutants.py",
           "category": "other"
         }
@@ -5183,6 +5344,16 @@
         {"name": "offer-slot-too-small", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
         {"name": "offer-measure-constant", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
         {"name": "offer-measure-of-taken", "path": "tests/roadmap/loop-tactics/offer/mutants.json", "category": "other"},
+        {"name": "fill-relation-dropped", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
+        {"name": "fill-count-off-by-one", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
+        {"name": "fill-length-not-kept", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
+        {"name": "fill-untouched-dropped", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
+        {"name": "fill-index-strict", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
+        {"name": "fill-last-call-unstated", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
+        {"name": "fill-exit-not-told-apart", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
+        {"name": "fill-error-exit-unstated", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
+        {"name": "fill-measure-constant", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
+        {"name": "fill-measure-of-filled", "path": "tests/roadmap/loop-tactics/fill/mutants.json", "category": "other"},
         {"name": "keep-last-unstated", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-predecessor-forgotten", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-other-node", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
@@ -5206,6 +5377,9 @@
         {"name": "retry-other-tie", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "retry-undefined-top", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "retry-exit-stack", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-total-other-count", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-total-exit-count", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
+        {"name": "retry-total-answer-repeats", "path": "tests/roadmap/loop-tactics/retry/mutants.json", "category": "other"},
         {"name": "consume-left-forgotten", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "consume-kept-unstated", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "consume-emptiness-dropped", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
@@ -5216,6 +5390,13 @@
         {"name": "consume-cursor-stays", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "consume-last-given-away", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
         {"name": "consume-node-kept", "path": "tests/roadmap/loop-tactics/consume/mutants.json", "category": "other"},
+        {"name": "fold-other-step", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
+        {"name": "fold-index-bound-strict", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
+        {"name": "fold-untied", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
+        {"name": "fold-counter-off", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
+        {"name": "fold-exit-no-iteration", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
+        {"name": "fold-measure-stays", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
+        {"name": "fold-sum-narrow", "path": "tests/roadmap/loop-tactics/fold/mutants.json", "category": "other"},
         {"name": "relation", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
@@ -5250,6 +5431,11 @@
         {"name": "wrapper-give-keeps-count", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
         {"name": "wrapper-counter-unchecked", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
         {"name": "wrapper-forward-writes", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
+        {"name": "pool-other-size", "path": "tests/roadmap/alloc-pools/mutant.sh", "category": "other"},
+        {"name": "pool-other-reading", "path": "tests/roadmap/alloc-pools/mutant.sh", "category": "other"},
+        {"name": "pool-item-alignment", "path": "tests/roadmap/alloc-pools/mutant.sh", "category": "other"},
+        {"name": "pool-list-forgotten", "path": "tests/roadmap/alloc-pools/mutant.sh", "category": "other"},
+        {"name": "pool-left-kept", "path": "tests/roadmap/alloc-pools/mutant.sh", "category": "other"},
         {"name": "fba-gen-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
         {"name": "fba-gen-alloc-end-unchecked", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
         {"name": "fba-gen-resize-failure-moves-end-index", "path": "tests/roadmap/alloc-fba/program-mutants.json", "category": "other"},
@@ -6402,6 +6588,25 @@
         {"name": "agg-field-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-init-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-init-sentinel-as-item", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+
+        {"name": "cell-field-read-takes-address", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+
+        {"name": "cell-agg-init-takes-address", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+
+
+        {"name": "cell-agg-address-unseen", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+
+        {"name": "struct-wrong-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+
+        {"name": "struct-swapped-fields", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+
+        {"name": "struct-wrong-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+
+        {"name": "struct-put-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+
+        {"name": "struct-field-of-other", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+
+        {"name": "struct-swapped-offsets", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
         {"name": "agg-init-reversed","path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "agg-item-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-item-bounds-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -6625,9 +6830,144 @@
         {"name": "global-threadlocal-accepted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "global-undefined-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "globals-ro-kind-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "globals-ro-bytes-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"}
+        {"name": "globals-ro-bytes-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-acquire-relaxed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-release-relaxed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-acqrel-relaxed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-monotonic-stronger", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-seqcst-acqrel", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-unordered-relaxed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-write-order-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-read-order-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-xchg-as-add", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-add-as-xor", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-sub-as-add", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-and-as-or", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-nand-as-and", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-or-as-xor", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-xor-as-or", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-max-as-min", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-min-as-max", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-bool-arith", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-enum-arith", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-packed-no-arith", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-ptr-32bit", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-ptr-nullable", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-padded-load-unmasked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-padded-cas-admitted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-padded-rmw-unmasked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-padded-rmw-big", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-packed-max-any-backend", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-cell-value-bits", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-store-zero-extended", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-load-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-store-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-load-bits-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-store-bits-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-rmw-bits-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-cas-bits-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-cas-weak-as-strong", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-cas-strong-as-weak", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-cas-orders-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-cas-operands-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-cas-ptr-strong", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-optptr-as-ptr", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-spawn-policy-available", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-spawn-policy-fallible", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-join-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-detach-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-futex-cancelable-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-futex-wait-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-futex-wait-cancelable-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-futex-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-futex-wake-none", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-os-lock-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-os-unlock-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-os-trylock-negated", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-group-concurrent-available", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-group-await-cancels", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-group-cancel-awaits", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-check-cancel-never", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-group-async-eager-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-group-async-unregistered", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-io-model-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "valok-thread-any-handle", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "valok-io-any-handle", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "spawn-other-worker", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "spawn-other-argument", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "spawn-other-dispatch", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "spawn-self-dispatch", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "spawn-target-never", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "spawn-other-policy", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "abs-int-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "abs-int-operand-sign-lost", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "atomic-bits-undetermined", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bits-cast-any-version", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bits-cast-enum-unsafe", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bits-cast-width-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bits-float-as-determined", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bits-float-nan-determined", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bits-sentinel-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bits-union-as-determined", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bound-futex-undetermined", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "cast-bool-inverted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "cast-int-to-bool-inverted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "count-clz-as-ctz", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "count-ctz-as-clz", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "count-pop-as-clz", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-cast-addr-null", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-cast-addr-w32-wraps", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-cast-unwrap-align-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-cast-unwrap-null-address", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-of-address-misaligned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "opt-of-address-nonnull", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "overflow-add-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "overflow-flag-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "overflow-lanes-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "overflow-lengths-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "overflow-mul-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "overflow-pair-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "overflow-shl-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "overflow-sub-swapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "overflow-sub-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "packed-enc-nan-defined", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "permute-bit-reverse-identity", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "permute-byte-swap-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "permute-byte-swap-as-bits", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "reg-use-count", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "reg-use-overflow", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "reg-use-permute", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "reg-use-shift", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "reg-use-shl-overflow", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-count-negative", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-count-unsigned-only", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-shl-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-shl-exact-truncates", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-shl-exact-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-shl-sat-truncates", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-shl-sat-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-shr-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-shr-exact-truncates", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-shr-exact-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "shift-shr-logical", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "slice-cast-align-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "slice-cast-of-null", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "slice-cast-of-opt-align-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "slice-cast-opt-unwrapped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "bits-clz-as-ctz", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-byteswap-as-reverse", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-shl-saturates", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-shl-sat-signed", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-shl-exact-signed", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-shr-exact-signed", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-add-overflow-signed", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-sub-overflow-swapped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-shl-overflow-signed", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-count-other-operand", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "bits-bool-cast-inverted", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"}
       ],
-      "note": "Two kinds of mutants. test_lean.py changes one operator of the AIR a committed certificate embeds (Proofs/<Ex>/AirCert.lean) and requires the certificate to fail in that function's theorem. mutations.py changes one arm of the interpreter itself (Air2Lean/Sem.lean) per mutant, over every family of arms (arithmetic in each overflow mode, division, bit and boolean operations, comparisons, casts, optionals and error unions, memory, control flow, calls and panic names): the mutated module must still build, SemArms.lean must fail the named checks, and for the arms a committed certificate exercises the certificate must fail in the named theorems. Not mutated, because Sem.lean's own theorems reject the change before any check runs: the block and loop exit arms (`execBody_ok`), the argument check of `execFunc` (`argsOk_cons`, `valOk_int`) and the `Value` accessors (their `rfl` lemmas). The order in which a frame's blocks are freed is not observable in the model (`Zig.free` accepts any live block), so its mutant is equivalent and not designated. The value kinds outside the fragment have no semantics to mutate. Two mutants weaken a hypothesis of the view theorem instead (Air2Lean/SemView.lean): `globals-ro-kind-dropped` and `globals-ro-bytes-dropped` drop the kind or the pointer-byte condition of a read-only global block (`RoBlock`, of `GlobalsRo`), and SemView.lean's own proof must fail in `memFree_loadBytes`; ViewGlobals.lean holds the counterexamples that make each condition necessary (`view.global.var.records`: a writable global block records the view's load; `view.global.ptr.records`: so does one that a `const` block's pointer reaches)."
+      "note": "Two kinds of mutants. test_lean.py changes one operator of the AIR a committed certificate embeds (Proofs/<Ex>/AirCert.lean) and requires the certificate to fail in that function's theorem. mutations.py changes one arm of the interpreter itself (Air2Lean/Sem.lean) per mutant, over every family of arms (arithmetic in each overflow mode, division, bit and boolean operations, comparisons, casts, optionals and error unions, memory, control flow, calls and panic names): the mutated module must still build, SemArms.lean must fail the named checks, and for the arms a committed certificate exercises the certificate must fail in the named theorems. Not mutated, because Sem.lean's own theorems reject the change before any check runs: the block and loop exit arms (`execBody_ok`), the argument check of `execFunc` (`argsOk_cons`, `valOk_int`) and the `Value` accessors (their `rfl` lemmas). The order in which a frame's blocks are freed is not observable in the model (`Zig.free` accepts any live block), so its mutant is equivalent and not designated. The value kinds outside the fragment have no semantics to mutate. The `spawn-*` mutants change the generated module or the spawn targets of a program with threads: the certificate must fail in the step, dispatch or target theorem that states the spawn (test_lean.py `SPAWN_MUTANTS`). `valok-thread-any-handle` and `valok-io-any-handle` are rejected by Sem.lean's own `valOk_thread` and `valOk_io`. Two mutants weaken a hypothesis of the view theorem instead (Air2Lean/SemView.lean): `globals-ro-kind-dropped` and `globals-ro-bytes-dropped` drop the kind or the pointer-byte condition of a read-only global block (`RoBlock`, of `GlobalsRo`), and SemView.lean's own proof must fail in `memFree_loadBytes`; ViewGlobals.lean holds the counterexamples that make each condition necessary (`view.global.var.records`: a writable global block records the view's load; `view.global.ptr.records`: so does one that a `const` block's pointer reaches)."
     },
     "V02": {
       "categories": [],
@@ -6853,6 +7193,26 @@
           "category": "other"
         },
         {
+          "name": "item-read-past-device-read",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-past-any-branch",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-in-other-body",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "item-read-second-use",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "item-read-any-pointer",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
@@ -6919,6 +7279,11 @@
         },
         {
           "name": "sink-past-call",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "pass-atomic-load",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },

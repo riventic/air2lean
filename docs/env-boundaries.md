@@ -104,8 +104,8 @@ in `ZigLean/Env/Linux.lean`. `tests/roadmap/env-boundaries/fill_registry.py` fil
 | `os.linux.write` | `Zig.Env.Linux.write` | `writeContract` / `writeEvidence` | reads `[1]` | `illegal`, `unspecified` | ENV-03 |
 | `os.linux.read` | `Zig.Env.Linux.read` | `readContract` / `readEvidence` | writes `[1]` | `illegal` | ENV-03 |
 | `os.linux.close` | `Zig.Env.Linux.close` | `closeContract` / `closeEvidence` | empty (no memory access) | `illegal` | ENV-03 |
-| `os.linux.writev` | `Zig.Env.Linux.writev` | `writevContract` / `writevEvidence` | none | `illegal`, `unspecified` | ENV-03 |
-| `os.linux.readv` | `Zig.Env.Linux.readv` | `readvContract` / `readvEvidence` | none | `illegal`, `unspecified` | ENV-03 |
+| `os.linux.writev` | `Zig.Env.Linux.writev` | `writevContract` / `writevBinding` | `recorded` | `illegal`, `unspecified` | ENV-03 |
+| `os.linux.readv` | `Zig.Env.Linux.readv` | `readvContract` / `readvBinding` | `recorded` | `illegal`, `unspecified` | ENV-03 |
 
 Each model returns the Linux raw convention: a `usize` byte count, or `-errno` for a modelled
 error (`wouldBlock` EAGAIN 11, `brokenPipe` EPIPE 32, `noSpaceLeft` ENOSPC 28, `accessDenied`
@@ -125,14 +125,18 @@ rejected even when the kernel could complete a shorter transfer. Individual leng
 cannot protect the raw signed result because several vectors can refer to the same memory.
 `writev` reads the bytes of the iovecs in order and offers
 their concatenation to `Ops.write` as one request. `readv` asks `Ops.read` once for at most the
-sum of the lengths and stores the received bytes across the iovecs in order. As above, no bytes
+sum of the lengths and stores the received bytes across the iovecs in order. Before the request it
+records a write of every iovec's whole range, because the kernel may write bytes that a short or
+failed call does not report: an unordered access of another thread to any of them is a race, and a
+range that leaves its block or lies in a `const` global is `.illegal`. As above, no bytes
 at all return 0 without a request. For nonempty requests the models reject more bytes
 than requested and reject a zero-length successful write before converting the count
 to a machine word. ENV-01 already excludes those host responses.
 Their evidence is assembled from step contracts of the parts
-(`External.Contract.ofStep`: the loads only read, the stores change only bytes). They declare no
-footprint: the bytes they access are named by the iovecs in memory, not by an argument, so a
-concurrent program cannot call them (EXT-04). The positional `preadv`/`pwritev` are not bound.
+(`External.Contract.ofStep`: the loads only read, the stores change only bytes). The iovecs in memory
+name the bytes that they access, not an argument, so their footprint is `recorded` (EXT-04): the
+evidence (`writevBinding`, `readvBinding`) also proves that the models record every access
+themselves, and a concurrent program may call them. The positional `preadv`/`pwritev` are not bound.
 
 These are the only std names bound here, and they are OS primitives. No std function above
 them has a model. The registry matches them by their AIR name. A project registry may bind
@@ -197,10 +201,11 @@ their translation (`EnvStd14`, `EnvStdA64v14`, `EnvStdA64v15`; `EnvStd16`, `EnvS
 `EnvStdA64v17`; `scripts/fixtures.py instance`). No std function has a hand-written model. Each
 is a total triple of the full-state logic over the host fragment `hostOwn H` and the buffer's
 bytes (`docs/sep-full-state.md` §Environment fragments), walked by `fsym` with the host rules of
-`ZigLean/Sep/Os/EnvHost.lean`; the invariant and the measure of `writeAll`'s loop are generated from
-the contract of one write, for each of the four translations (`<NS>/StdWriteSpec.lean`, `<NS>/Inv.lean`), and
-the other loops' invariants are hand-written `@[fsym_inv]` definitions (no generator family covers
-them yet, engine-ledger rows `p09-host-call-loops` and `env-host-resource`).
+`ZigLean/Sep/Os/EnvHost.lean`; the invariants and the measures of the loops of `writeAll` and `readAll` are generated
+from the contracts of one write and of one read, for each of the four translations (`<NS>/StdWriteSpec.lean`,
+`<NS>/Inv.lean`), and those of the loops of `posix.write` and `posix.read` from the two functions' statements, for all eight
+(`<NS>/PosixSpec.lean`, `<NS>/PosixInv.lean`). The invariant of `fileClose`'s loop is a hand-written
+`@[fsym_inv]` definition (no generator family covers it yet, engine-ledger row `env-host-resource`).
 
 - `writeAllClose_spec` (`FileClose/`, four translations): on an open descriptor whose buffer bytes are owned,
   the generated code never faults and terminates, and the buffer is unchanged. It either
@@ -242,12 +247,14 @@ them yet, engine-ledger rows `p09-host-call-loops` and `env-host-resource`).
   clocks of OSK-01: a read of `awake` or `boot` is not below an earlier one, and `real` has no order.
   `elapsedThreaded_spec`: a duration that std's `untilNow` measures on `awake` or `boot`, over the
   vtable of `Io.Threaded.io`, is not negative (both partial: a stack push, STK-01). A slot that
-  answers with the wall clock meets no such contract (`wall_no_clock`). `threaded_state`: the slot is
+  answers with the wall clock meets no such contract (`wall_no_clock`). `nowShared_slot`: the slot meets the
+  contract in every thread of a program whose threads read it with no lock (`clockAtLeast`), and
+  `lapsThreaded_every` is such a program, over every schedule. `threaded_state`: the slot is
   also the clock slot that std's waits with a timeout ask for (`IoClockSlot`,
   [interfaces.md](interfaces.md)). Limits: the CPU clocks
   `cpu_process` and `cpu_thread` are outside OSK-01, so no contract with them holds
   (`cpu_no_clock`); no premise says what `clock_getres` returns, so a call through
-  `clockResolution` stays rejected; one thread at a time reads the clocks (`clockOwn`).
+  `clockResolution` stays rejected.
 - `FuturesEnv17.Proofs.awaitRead_result` and `awaitRead_safe` (`tests/roadmap/futures`, also for
   0.16.0): a `read` in the task of an `Io.async` future, for every host and schedule
   ([futures.md](futures.md)).
@@ -270,10 +277,13 @@ proved for every writer of the drain/flush contract (`Writer/EnvWriter17.lean`, 
   (`ZigLean/Sep/Std/ThreadedSyscall.lean`, `tests/roadmap/io-threaded`).
 - **Not proved: `operate`.** So the write and read theorems of 0.16.0 and 0.17.1 hold for an `Io`
   that is assumed to meet the file contracts (EXT-05), and no write of these versions is proved
-  down to the operating system. Its system calls are `os.linux.writev` and `readv`. The cancelation
-  protocol makes the program concurrent, and there a bound primitive needs a parameter footprint
-  (EXT-04), which these two do not have: the iovecs in memory name their bytes. The translator
-  rejects the program for that reason.
+  down to the operating system. Its system calls are `os.linux.writev` and `readv`. The program with
+  its cancelation protocol is concurrent; there the two are bound with the footprint `recorded`
+  (EXT-04), and a request on an open file has a rule for a thread (`ZigLean/Sep/Os/EnvIovec.lean`).
+  What is missing is the slot's proof: `Syscall.start` reads the `threadlocal` `Thread.current`, and
+  no resource of the logic holds a thread's instances, so a slot contract (`CTriple`), which speaks
+  about every memory with the caller's resources, does not hold of a call that reads one
+  ([engine ledger](engine-ledger.md), row `tls-instance-resource`).
 - **Rejected: every other slot** (`batchAwaitAsync`, `clockResolution`, …). A call
   through a slot without a contract fails closed with `no contract for std.Io.<slot>`.
 
@@ -321,8 +331,8 @@ stated contract:
   and [`std.Io`](#stdio-zig-0160-and-0171-what-is-covered-and-what-is-rejected) are translated and
   proved. No theorem covers file I/O on macOS, `writevRaw` or `readvRaw` (they translate, with their
   bindings' evidence), or a write of 0.16.0 or 0.17.1 down to the operating system
-  (`Io.Threaded.operate`, EXT-04). Unknown calls fail translation.
+  (`Io.Threaded.operate`). Unknown calls fail translation.
 - **Concurrency.** `Zig.Env` is sequential: a request is one step of the thread that holds the
   host (`hostOwn`, or `hostFiles` when it is shared between files). Two threads that make requests
-  or read a clock (`clockOwn`) at the same time without a lock, cancellation and reentrancy are not
-  covered.
+  at the same time without a lock, cancellation and reentrancy are not covered. Threads that read a
+  clock at the same time are (`clockAtLeast`).

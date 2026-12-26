@@ -40,6 +40,9 @@ The whole corpus (the heavy run; under scripts/build-guard.py on a shared machin
         --diff-out "$(cat .lake/check-reports/V/diff-tree)/tests/diff/out" \\
         --diff-report tests/diff/out/report.json
 
+`--census` counts the reasons over all committed AIR exports (tests/golden and the roadmap fixtures,
+every Zig version and target) instead, each function by itself: the work list of V01.
+
 A bounded run: `AIR2LEAN_EXAMPLES="basic recursion" scripts/diff.sh`, then this script with
 `--examples "basic recursion"`. The runner is built here with scripts/fixtures.py (Lake).
 """
@@ -120,10 +123,11 @@ def dialect_options(example):
     return {'float_semantics': semantics, 'no_libc': '--assume-no-libc' in words}
 
 
-def interpret(version, examples, air_dir, execute, log):
+def interpret(version, examples, air_dir, model, log):
     """Run Conformance.lean on each example's exported AIR (`air_dir/<ex>/*.json`, the
     AIR2LEAN_OUT_DIR of scripts/check.sh; None: exported here): {(example, fn): record}.
-    `execute`: run the functions inside the coverage on their inputs (else only classify them).
+    `model`: the directory of the generated model's outcomes, to run the functions inside the coverage on
+    their inputs, a concurrent one at the schedule of the model's outcome (None: only classify them).
     AIR of another Zig version is never interpreted as this version's."""
     records = {}
     with tempfile.TemporaryDirectory(prefix='air2lean-conformance.') as tmp:
@@ -144,23 +148,59 @@ def interpret(version, examples, air_dir, execute, log):
                      'functions': functions, 'inputs': f'tests/diff/{example}/inputs',
                      **dialect_options(example)}
             manifest.append(entry)
-        out = Path(tmp) / 'out.jsonl'
-        (Path(tmp) / 'manifest.json').write_text(
-            json.dumps({'out': str(out), 'execute': execute, 'examples': manifest}))
-        for command in ([sys.executable, '-B', str(ROOT / 'scripts/fixtures.py'), 'build', RUNNER],
-                        [str(ROOT / 'tests/roadmap/.lake/build/bin' / RUNNER), str(Path(tmp) / 'manifest.json')]):
-            run = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-            if run.returncode != 0:
-                print(run.stdout, file=log)
-                sys.exit(f'conformance: {" ".join(command[:4])} failed')
-        for line in out.read_text().splitlines():
-            record = json.loads(line)
+        for record in run_runner({'examples': manifest, **({'model': str(model)} if model else {})}, tmp, log):
             records[record['example'], record['fn']] = record
     for entry in manifest:
         for fn in entry['functions']:
             if (entry['name'], fn) not in records:
                 sys.exit(f'conformance: no record for {entry["name"]}.{fn}')
     return records
+
+
+def run_runner(manifest, tmp, log):
+    """Build Conformance.lean and run it on `manifest`: its records, in order."""
+    out = Path(tmp) / 'out.jsonl'
+    (Path(tmp) / 'manifest.json').write_text(json.dumps({'out': str(out), **manifest}))
+    for command in ([sys.executable, '-B', str(ROOT / 'scripts/fixtures.py'), 'build', RUNNER],
+                    [str(ROOT / 'tests/roadmap/.lake/build/bin' / RUNNER), str(Path(tmp) / 'manifest.json')]):
+        run = subprocess.run(command, cwd=ROOT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if run.returncode != 0:
+            print(run.stdout, file=log)
+            sys.exit(f'conformance: {" ".join(command[:4])} failed')
+    return [json.loads(line) for line in out.read_text().splitlines()]
+
+
+def census(log):
+    """What the interpreter leaves out of every committed AIR export: a program is a directory of
+    scripts/validate-air.py's `committed_air`, and each of its functions counts by itself (no callee's
+    reason)."""
+    programs = defaultdict(list)
+    for path in load_script('validate-air').committed_air():
+        programs[path.parent].append(str(path))
+    with tempfile.TemporaryDirectory(prefix='air2lean-census.') as tmp:
+        rows = run_runner({'census': True, 'examples': [
+            {'name': str(d.relative_to(ROOT)), 'air': files} for d, files in sorted(programs.items())]}, tmp, log)
+    rejected = [r for r in rows if r['status'] == 'rejected']
+    records = {(r['example'], r['fn']): r for r in rows if r['status'] != 'rejected'}
+    inside = sum(r['status'] == 'inside' for r in records.values())
+    print(f'census: {len(records)} functions of {len(programs)} committed exports, {inside} without a reason; '
+          f'{len(rejected)} files that the checker rejects at the default options', file=log)
+    table = reason_table(records)
+    print_table(table, log)
+    return {'programs': len(programs), 'functions': len(records), 'inside': inside,
+            'rejected': {r['fn']: r['error'] for r in rejected}, 'reasons': named_rows(table),
+            'outside': {f'{ex}:{fn}': [x['reason'] for x in r['reasons']]
+                        for (ex, fn), r in sorted(records.items()) if r['status'] == 'skip'}}
+
+
+def named_rows(table):
+    return {reason: dict(zip(('functions', 'only', 'instructions'), row)) for reason, row in table.items()}
+
+
+def print_table(table, log):
+    print('reason | functions | only this reason | instructions', file=log)
+    for reason, (functions, alone, insts) in sorted(table.items(), key=lambda kv: (-kv[1][0], kv[0])):
+        print(f'{reason} | {functions} | {alone} | {insts}', file=log)
 
 
 def reason_table(records):
@@ -202,9 +242,7 @@ def print_coverage(records, excluded, log):
             stages[stage] += 1
     print('coverage: functions outside, by stage of a reason (a function counts once per stage): '
           + ', '.join(f'{stage} {count}' for stage, count in sorted(stages.items())), file=log)
-    print('reason | functions | only this reason | instructions', file=log)
-    for reason, (functions, alone, insts) in sorted(table.items(), key=lambda kv: (-kv[1][0], kv[0])):
-        print(f'{reason} | {functions} | {alone} | {insts}', file=log)
+    print_table(table, log)
     return run, skip, table
 
 
@@ -312,14 +350,22 @@ def main():
     ap.add_argument('--coverage-only', action='store_true', help='check the coverage only (no native side needed)')
     ap.add_argument('--update', action='store_true', help='rewrite the pinned coverage (all examples only)')
     ap.add_argument('--report', help='write the coverage table, the counts and the disagreements as JSON')
+    ap.add_argument('--census', action='store_true',
+                    help='classify every function of the committed AIR exports instead of the corpus (no compiler needed)')
     args = ap.parse_args()
+    if args.census:
+        result = census(sys.stdout)
+        if args.report:
+            Path(args.report).write_text(json.dumps(result, indent=1, sort_keys=True) + '\n')
+        return 0
     version = args.zig_version or json.loads((ROOT / 'compatibility.json').read_text())['zig']['default']
     requested = args.examples.split()
     host = f'{platform.system()}-{platform.machine()}'
     log = sys.stdout
     examples, excluded = examples_of(version, host, requested)
+    diff_out = Path(args.diff_out).resolve()
     records = interpret(version, examples, Path(args.air_dir).resolve() if args.air_dir else None,
-                        not args.coverage_only, log)
+                        None if args.coverage_only else diff_out / 'lean', log)
     run, skip, table = print_coverage(records, excluded, log)
     ok = True
     if requested:
@@ -330,10 +376,9 @@ def main():
     result = {'zig_version': version, 'host': host, 'examples': examples, 'excluded': excluded,
               'run': [f'{ex}.{fn}' for ex, fn in run],
               'outside': {f'{ex}.{fn}': records[ex, fn]['reasons'] for ex, fn in skip},
-              'reasons': {reason: dict(zip(('functions', 'only', 'instructions'), row)) for reason, row in table.items()}}
+              'reasons': named_rows(table)}
     if not args.coverage_only:
         dr = load_script('diff-report')
-        diff_out = Path(args.diff_out).resolve()
         summary = Path(args.diff_report).resolve() if args.diff_report else diff_out / 'report.json'
         agreed, disagreements, stuck = compare(dr, version, records, run, diff_out, summary, host, log)
         cases = sum(agreed.values()) + len(disagreements) + sum(stuck.values())

@@ -70,6 +70,14 @@ def Backdrop (E : FAssn) : FAssn := fun r => r.gh = Ghost.unit ∧ r.know.Has E
 /-- A program with no globals, whose sync objects ask for nothing. -/
 theorem Backdrop.nil : Backdrop emp rnil := ⟨rfl, .emp⟩
 
+/-- What the globals' memory knows can be handed out, as often as it is asked for. -/
+theorem Backdrop.copy {E : FAssn} (hE : Persistent E) {r : Res} (h : Backdrop E r) :
+    (E ⋆ Backdrop E) r := by
+  obtain ⟨hg, rE, he, hk⟩ := h
+  obtain ⟨h1, h2⟩ := hE rE he
+  refine Persistent.absorb (k := rE.know) ?_ hk ⟨hg, rE, he, hk⟩
+  rwa [← Res.eq_of (a := rE) (b := ⟨FHeap.empty, rE.know, Ghost.unit⟩) h1 rfl h2]
+
 /-- **A lock's invariant whose rest has the backdrop of `E` knows `E`** (so a protocol with it gives
 the environment `E`, `Proto.Gives`). -/
 theorem Backdrop.knows {γ : Type} {L : FLock γ} {G : ThreadId → γ} {rX : Res} {m : Mem}
@@ -195,6 +203,46 @@ theorem FOwned.start_globals {σ : Placement} {gs : List (Array Byte × Nat × B
     (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ gs).1)) hm
   obtain rfl : rK = rnil := Res.eq_of hK.1 hK.2.1 hK.2.2
   exact ⟨rX, hX, by simpa [Ghost.unit_add] using ho, by rw [Conc.upd_self]; exact plain_intro, h⟩
+
+/-- **The start of `main` with every global in its part**, for a protocol whose rest is empty
+(`ForkJoin`): `FOwned.start_globals` with the rest moved to `main`. -/
+theorem FOwned.start_globals_main {σ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
+    (hfit : Mem.GlobalsFit gs) {E : FAssn} (hE : (Mem.ofGlobals σ gs).Knows E) {m : Mem}
+    (hm : m = Mem.ofGlobals σ gs) : ∃ r, (Backdrop E ⋆ plain) r ∧ r.gh = Ghost.plain ∧
+      FOwned (Conc.upd (fun _ => rnil) 0 r) rnil { m with current := 0 } ∧
+      m.threads = #[{ spawner := 0, joined := true }] ∧ m.atomics = #[] ∧ m.waiters = #[] ∧
+      m.blocks.size = gs.length := by
+  obtain ⟨rX, hX, ho, hpl, hth, ha, hw, hb⟩ := FOwned.start_globals hfit hE hm
+  have h1 : m.threads.size = 1 := by rw [hth]; rfl
+  have hf : m.footprint = #[] := by rw [hm]; exact Mem.ofGlobals_footprint σ gs
+  rw [Conc.upd_self] at hpl
+  generalize hp : (⟨FHeap.empty, Know.none, Ghost.plain⟩ : Res) = p at ho hpl
+  have hd : FHeap.Disjoint p.heap rX.heap := by
+    have := ho.disj_rest (t := 0) (by show 0 < m.threads.size; rw [h1]; exact Nat.one_pos)
+    rwa [Conc.upd_self] at this
+  refine ⟨rsum p rX, sep_comm ⟨p, rX, hd, rfl, hpl, hX⟩, by simp [← hp, hX.1], ⟨⟨rsum p rX, ?_, ?_⟩,
+    fun u _ => ?_, fun u hu => ?_, ho.csize, ho.conc, fun u => ?_, fun v => rfl⟩, hth, ha, hw, hb⟩
+  · show sepN m.threads.size _ _
+    rw [h1]
+    exact ⟨_, rnil, FHeap.disjoint_empty _, (rsum_rnil _).symm, by rw [partOf, Conc.upd_self],
+      rfl, rfl, rfl⟩
+  · obtain ⟨rT, hs, hh⟩ := ho.holds
+    replace hs : sepN m.threads.size _ rT := hs
+    rw [h1] at hs
+    obtain ⟨r₁, r₂, -, rfl, h₁, h₂⟩ := hs
+    obtain rfl : r₂ = rnil := Res.eq_of h₂.1 h₂.2.1 h₂.2.2
+    obtain rfl : r₁ = p := by rw [h₁, Conc.upd_self]
+    rw [show (⟨r₁.heap ∪ rnil.heap, _, _⟩ : Res) = r₁ from rsum_rnil _] at hh
+    exact Holds.join hd (FHeap.disjoint_empty _)
+      (by rw [show (⟨rX.heap ∪ rnil.heap, _, _⟩ : Res) = rX from rsum_rnil _]; exact hh)
+  · exact ⟨fun e he => by simp [hf] at he, fun e he => by simp [hf] at he⟩
+  · have hu : m.threads.size ≤ u := hu
+    rw [Conc.upd_ne _ _ (by rw [h1] at hu; unfold ThreadId at *; omega)]; exact ⟨rfl, rfl, rfl⟩
+  · have h0 := ho.noCur.1 0
+    rw [Conc.upd_self] at h0
+    by_cases e : u = 0
+    · subst e; rw [Conc.upd_self]; exact Res.noCur_rsum h0 ho.noCur.2
+    · rw [Conc.upd_ne _ _ e]; exact fun _ => rfl
 
 /-! ## The struct -/
 

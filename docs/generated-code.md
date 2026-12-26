@@ -717,7 +717,9 @@ def bswap32 (p0 : BitVec 32) : Zig.Result (BitVec 32) := do
 
 **Opaque blocks (premise [ASM-01](premises.md#asm-01)).** An allowlisted block the model does not cover (today none: `air2lean --print-asm-isa-table`) is an `opaque airAsm_<hash>` (`airAsmFx_<hash>` with an effect contract): a proof gets only what the caller states about it (ASM-02), no built-in axiom for what it computes.
 
-**More than one output.** Each output is a register output (`=r`, `={reg}`) of an integer. At most one is the expression's result (`-> T`); every other one is an lvalue output: the asm writes it to its operand, a pointer. The function then returns a tuple of all outputs, in output order. The translation binds the result output, and writes each lvalue output with the code of a `store` (a local's field, or `Zig.store` through a pointer). A matching input constraint (`"1"`) can name any output. `examples/asm/asm.zig`'s `divmod` (`xorl %edx, %edx; divl`: the quotient is the result, the remainder goes to the local `rem`; the block faults on a zero divisor):
+**Vector operands.** In a defined block an operand of a 128-bit vector of 8-, 16-, 32- or 64-bit integers may be in a vector register (`x`, `{xmmN}` on x86_64; `w`, `{vN}` on aarch64). Its location carries the register file (`Loc.vec`), so an instruction of general registers rejects it, and a value of any other width in a vector class is rejected. The block's function takes and returns `BitVec 128`, lane 0 lowest; the translation converts the vector with `Zig.BitCast.ofLanes` and `toLanes`.
+
+**More than one output.** Each output is a register output (`=r`, `={reg}`) of an integer, or in a defined block of a 128-bit vector (below). At most one is the expression's result (`-> T`); every other one is an lvalue output: the asm writes it to its operand, a pointer. The function then returns a tuple of all outputs, in output order. The translation binds the result output, and writes each lvalue output with the code of a `store` (a local's field, or `Zig.store` through a pointer). A matching input constraint (`"1"`) can name any output. `examples/asm/asm.zig`'s `divmod` (`xorl %edx, %edx; divl`: the quotient is the result, the remainder goes to the local `rem`; the block faults on a zero divisor):
 
 ```lean
     let a4 ← Zig.Asm.isaFault (airIsa_3653072158_fault p0 p1) (airIsa_3653072158 p0 p1)
@@ -773,7 +775,9 @@ Two more effect forms are accepted, each only through a reviewed allowlist entry
 (`Air2Lean/AsmAllowlist.lean`):
 
 - **Environment reads** (`semantics := .envRead`, premise [ASM-05](premises.md#asm-05)):
-  `rdtsc` combined into `rax` and `rdrand` (alone or with its `setc` flag). No opaque is
+  `rdtsc` combined into `rax` and `rdrand` (alone or with its `setc` flag); on aarch64 a block of
+  `mrs` of reviewed system registers (`asmA64EnvRegs`, which also names the systems that let a program
+  read each) and hints, whose entry is derived (`asmEnvEntry?`). No opaque is
   emitted: each output is `Zig.Asm.envWord w`, the next query of the oracle `Mem.arbitrary`
   cut to `w` bits, so two reads are two answers and never one repeatable value. A device
   contract that declares the same template keeps it a device event (`Zig.vasm`, L13).

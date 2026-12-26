@@ -55,7 +55,7 @@ theorem start : Has (Clocks t fun _ => 0) := by
       FHeap.disjoint_empty _, by simp [Know.union_none, Ghost.unit_add],
       ⟨0, A, sep_lift.2 ⟨⟨rfl, Int.le_refl 0, h0, h1, h2⟩, rfl, rfl, rfl⟩⟩, plain_intro⟩
   obtain ⟨r₁, r₂, hd, he, hc, hr⟩ := envOwn_sep_intro (k := .clock) (v := m₀.env .clock) hp
-  refine ⟨_, ⟨m₀.fheap, Know.none, Ghost.unit⟩, ⟨r₁, r₂, hd, he, clocksFrom_intro _ hc, hr⟩, ?_⟩
+  refine ⟨_, ⟨m₀.fheap, Know.none, Ghost.unit⟩, ⟨r₁, r₂, hd, he, clocksOver_intro _ hc, hr⟩, ?_⟩
   simpa [Know.none_union, Ghost.unit_add] using hh
 
 /-- **A clock with order gives reads in order**, at a monotone clock and whatever its state is. -/

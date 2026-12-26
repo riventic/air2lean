@@ -4,7 +4,7 @@
   test_regions.py [AIR2LEAN]     (default .lake/build/bin/air2lean)
 
 For each program, version and function the diagnostics must name exactly the expected regions: closed (only
-the premise MTH-09 is missing) or crossed, by the expected source. No program is accepted: translation
+the translation is missing) or crossed, by the expected source. No program is accepted: translation
 fails on the first flagged operation. An edited export checks that the operands are needed.
 """
 import json
@@ -18,7 +18,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 VERSIONS = ('0.14.1', '0.15.2', '0.16.0', '0.17.1')
 CLOSED = 'no computed float enters it from outside'
-PREMISE = 'needs the premise MTH-09'
+PREMISE = 'under the premise MTH-09 about the compiler is not implemented'
 STRICT = 'is computed by the strict float operation inst'
 # Program: function: a fragment of each rejection.
 EXPECT = {
