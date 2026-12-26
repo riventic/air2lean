@@ -134,7 +134,11 @@ def main(binary):
     # An allocator call without the allocator's code has no model to fall back on.
     open_call = {name: doc for name, doc in fba.items() if not name.startswith("mem.Allocator.")}
     assert len(open_call) < len(fba)
-    reject(binary, open_call, "has no AIR file and no model", "fba.")
+    result, _ = translate(binary, open_call, [], "fba.")
+    assert result.returncode == 1 and "has no AIR file and no model" in result.stderr, result.stderr
+    report = diagnose(binary, open_call)
+    assert report["status"] == "rejected"
+    assert any(d["code"] == "CALLEE_MISSING" for d in report["diagnostics"]), report["diagnostics"][:5]
 
     # A translated function cannot reuse a trusted OS model name.
     clash = dict(page)

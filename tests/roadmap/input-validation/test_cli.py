@@ -414,9 +414,9 @@ def main():
     mutate = copy.deepcopy(typed_a)
     mutate["types"][-1]["fields"].append(dict(name="value", ty=1, offset=4))
     checks += run(binary, [mutate], "duplicate type field name")
-    mutate = copy.deepcopy(allocator)
+    mutate = copy.deepcopy(error_a)
     mutate["types"][3]["error"] = 1
-    checks += run(binary, [mutate], "not an error set", std)
+    checks += run(binary, [mutate], "not an error set")
     chain = copy.deepcopy(TARGET)
     chain["params"] = []
     chain["types"] = [dict(k="optional", child=n + 1) for n in range(257)] + [integer(), NORETURN]
