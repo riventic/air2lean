@@ -117,7 +117,7 @@ where
     let some (_, rule) := contracts.find? fun (f, _) => some f == commandFn? cmd | go (i + 1) p
     let (ms, _, concl) ← forallMetaTelescope (← getConstInfo rule).type
     let some (P, c, Q) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
-    let eqs ← try align xs c cmd catch e => throwError "the contract `{rule}` does not apply: {e.toMessageData}"
+    let eqs ← try align xs (unlift c) cmd catch e => throwError "the contract `{rule}` does not apply: {e.toMessageData}"
     let atomsOf (e : Expr) : MetaM (Array Expr) := do sepAtoms (← norm (← unfoldTop (← norm e)))
     Offer.openEx (← atomsOf P) fun pre ys => do
     let mut p := { p with eqs := p.eqs ++ eqs, exs := p.exs ++ ys, rules := p.rules.push (rule, ms) }
@@ -423,13 +423,15 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
   if listed && !bare && before.isEmpty && inBefore.isEmpty then
     throwError "the contracts leave something of an item and take nothing of it"
   let len := if listed then "xs.length" else toString n
-  let boundText ← Offer.define.atomText text bound
+  let boundNat ← match lit? with
+    | some n => pure (toString n)
+    | none => return s!"{← Offer.define.atomText text bound}.toNat"
   let counted ← if !listed then pure #[] else do
     let lens ← parts.filterMapM fun c => do
       unless c.base.isAppOfArity `Zig.Slice.ptr 1 do return none
-      return some (← Offer.define.atomText text (.app (.const `Zig.Slice.len []) c.base.appArg!))
-    let all := lens.foldl (fun as a => if as.contains a then as else as.push a) #[boundText]
-    pure (all.map (s!"{·}.toNat = {len}"))
+      return some s!"{← Offer.define.atomText text (.app (.const `Zig.Slice.len []) c.base.appArg!)}.toNat"
+    let all := lens.foldl (fun as a => if as.contains a then as else as.push a) #[boundNat]
+    pure (all.map (s!"{·} = {len}"))
   let owned ← parts.mapIdxM fun k c => do
     let of ← withLocalDeclD `x itemTy fun x => do text (← mkLambdaFVars #[x] (← part x k))
     return s!"itemCells {← Offer.define.atomText text c.base} {← Offer.define.atomText text c.al} {if partTys.size == 1 then "xs" else s!"(xs.map {paren of})"}"
@@ -484,7 +486,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (contracts : A
     return s!"({← x.fvarId!.getUserName} : {← text (← inferType x)}) ").toList
   let out := if !total then out else s!"{out}\n/-- The measure of `{name}`: the items left. -/\n\
     @[fsym_inv] def {name}.meas {bodyBinders}(s : {loc}) : Nat :=\n  \
-    {if listed then s!"{boundText}.toNat" else toString n} - s.{index}.toNat\n"
+    {boundNat} - s.{index}.toNat\n"
   let less := if total then s!"⟪{q name}.meas {bodyArgs}r.2 < {q name}.meas {bodyArgs}s⟫ ⋆ " else ""
   let uses ← p.rules.mapM fun (rule, ms) => Offer.define.ruleUse text rule ms isFixed
   let residuals ← stepResiduals ns s!"{out}\n\

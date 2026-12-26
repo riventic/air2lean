@@ -1,0 +1,122 @@
+[
+ {
+  "name": "items-after-unchanged",
+  "def": "addEach.loop10.after",
+  "old": "addWrap x.snd p2",
+  "new": "x.snd",
+  "in": [
+   "addEach_total"
+  ]
+ },
+ {
+  "name": "items-index-loose",
+  "def": "addEach.loop10.inv",
+  "old": "s.local3.toNat = zs.length",
+  "new": "s.local3.toNat ≤ zs.length",
+  "in": [
+   "addEach_total"
+  ]
+ },
+ {
+  "name": "items-length-dropped",
+  "def": "addEach.loop10.inv",
+  "old": "i7.len.toNat = xs.length",
+  "new": "True",
+  "in": [
+   "addEach_total"
+  ]
+ },
+ {
+  "name": "items-exit-one-left",
+  "def": "addEach.loop10.post",
+  "old": "r.2.local3.toNat = xs.length",
+  "new": "r.2.local3.toNat + 1 = xs.length",
+  "in": [
+   "addEach_total"
+  ]
+ },
+ {
+  "name": "items-second-call-forgotten",
+  "def": "runJobs.loop9.after",
+  "old": "addWrap x.snd x.fst.by / 2",
+  "new": "addWrap x.snd x.fst.by",
+  "in": [
+   "runJobs_total"
+  ]
+ },
+ {
+  "name": "items-measure-constant",
+  "def": "runJobs.loop9.meas",
+  "old": "i7.toNat - s.local2.toNat",
+  "new": "i7.toNat",
+  "in": [
+   "runJobs_total"
+  ]
+ },
+ {
+  "name": "items-other-part",
+  "def": "addPairs.loop20.inv",
+  "old": "fun x => x.snd.fst",
+  "new": "fun x => x.snd.snd",
+  "in": [
+   "addPairs_total"
+  ]
+ },
+ {
+  "name": "items-list-unchanged",
+  "def": "clearEach.loop9.after",
+  "old": "(List.map (fun x => 0) x.snd)",
+  "new": "x.snd",
+  "in": [
+   "clearEach_total"
+  ]
+ },
+ {
+  "name": "items-fact-dropped",
+  "def": "needEach.loop9.before",
+  "old": "x ≠ 0",
+  "new": "True",
+  "in": [
+   "needEach_total"
+  ]
+ },
+ {
+  "name": "items-bound-dropped",
+  "def": "probe.loop10.inv",
+  "old": "s.local3.toNat ≤ xs.length",
+  "new": "True",
+  "in": [
+   "probe_total"
+  ]
+ },
+ {
+  "name": "items-program-skips-items",
+  "inv": "Items/Gen.lean",
+  "def": "addEach.loop10",
+  "old": "(1 : BitVec 64)",
+  "new": "(2 : BitVec 64)",
+  "in": [
+   "addEach_total"
+  ]
+ },
+ {
+  "name": "items-program-one-call",
+  "inv": "Items/Gen.lean",
+  "def": "runJobs.loop9",
+  "old": "      let _i21 ← Zig.callM (halve i20)\n",
+  "new": "",
+  "in": [
+   "runJobs_total"
+  ]
+ },
+ {
+  "name": "items-program-stops-early",
+  "inv": "Items/Gen.lean",
+  "def": "addFour.loop5",
+  "old": "i8 (4 : BitVec 64)",
+  "new": "i8 (3 : BitVec 64)",
+  "in": [
+   "addFour_total"
+  ]
+ }
+]
