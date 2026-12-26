@@ -207,9 +207,21 @@ theorem reduceLanes_ofVec [Inhabited α] {rop : ReduceOp} {g : α → α → α}
 theorem Typed.vec {m : Nat} {dec : Value → α} (ht : f.types[t]? = some (.vector n c))
     (hl : vecLane f c = true) (hc : Typed f m c ea dec) :
     Typed f (m + 1) t (Value.ofVec ea : Vec α n → Value) (Value.toVec n dec) where
-  ok a := by
-    simp only [valOkIn, ht, hl, Value.hasCount, Value.ofVec, Value.items?_ofList]
-    simpa using fun i _ => hc.ok _
+  ok_of {v} h := by
+    have hi : v.items? = some ((Value.toVec n dec v).lanes.toList.map ea) := by
+      conv => lhs; rw [← h]
+      exact Value.items?_ofList _
+    generalize hw : Value.toVec n dec v = w at hi
+    simp only [valOkIn, ht, hl, Value.hasCount, hi, Option.map_some, List.length_map, Vector.length_toList,
+      BEq.rfl, Bool.true_and, Option.getD_some, List.all_eq_true]
+    intro x hx
+    obtain ⟨i, hn, rfl⟩ := List.getElem_of_mem hx
+    refine hc.ok_of ?_
+    simp only [List.length_map, Vector.length_toList] at hn
+    have hd : (Value.toVec n dec v).lanes[i] = dec ((w.lanes.toList.map ea)[i]'(by simpa)) := by
+      simp [Value.toVec, hi, List.getD]
+    rw [hw] at hd
+    simpa using congrArg ea hd.symm
   inv v h := by
     simp only [valOkIn, ht, Bool.and_eq_true] at h
     obtain ⟨⟨_, hn⟩, hl⟩ := h
@@ -229,9 +241,6 @@ theorem Typed.vec {m : Nat} {dec : Value → α} (ht : f.types[t]? = some (.vect
       · intro i h₁ h₂
         have := hc.inv ws[i] (by simpa using List.all_eq_true.1 hl _ (List.getElem_mem h₁))
         simp [List.getD, ← this]
-  noCell a := noCell_ofList fun v hv => by
-    obtain ⟨x, _, rfl⟩ := List.mem_map.1 hv
-    exact hc.noCell x
 
 theorem valOk_ofVec (hn : ∀ x, (ea x).noCell = true) (v : Vec α n) :
     valOk (.vector n c) (Value.ofVec ea v) = true := by
