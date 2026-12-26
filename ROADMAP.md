@@ -41,7 +41,19 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
+<<<<<<< HEAD
 (344 rows: 90 open, 254 closed); the open rows are [below](#open-engine-rows).
+||||||| merged common ancestors
+<<<<<<<<< Temporary merge branch 1
+(339 rows: 86 open, 253 closed); the open rows are [below](#open-engine-rows).
+||||||||| 93941ad6bd
+(338 rows: 86 open, 252 closed); the open rows are [below](#open-engine-rows).
+=========
+(341 rows: 89 open, 252 closed); the open rows are [below](#open-engine-rows).
+>>>>>>>>> Temporary merge branch 2
+=======
+(342 rows: 89 open, 253 closed); the open rows are [below](#open-engine-rows).
+>>>>>>> 124f64f76b
 
 ## Open work
 
