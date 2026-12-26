@@ -114,12 +114,12 @@ theorem EncVia.array {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia enc d e) :
   align := h.align
   encode v := by
     have hl : (v.toList.map enc).length = n := by simp
-    show (match (match (Value.ofArr enc v).items? with
-        | some vs => if h : vs.length = n then some (⟨vs.toArray, by simpa using h⟩ : Vector Value n) else none
-        | none => none) with
-      | some a => (a.toArray.map d.encode).flatten
-      | none => _) = (v.toArray.map e.encode).flatten
-    simp only [items?_ofArr, hl, ↓reduceDIte]
+    have hp : (arrayEnc n d).encode (Value.ofArr enc v) =
+        (Zig.Enc.vectorWith n d).encode ⟨(v.toList.map enc).toArray, by simp⟩ :=
+      (EncVia.of_via (e := Zig.Enc.vectorWith n d) (inj := fun v => Value.ofList v.toList)
+        fun a => by simp [Value.items?_ofList]; rfl).encode ⟨(v.toList.map enc).toArray, by simp⟩
+    rw [hp]
+    show ((v.toList.map enc).toArray.map d.encode).flatten = (v.toArray.map e.encode).flatten
     refine congrArg Array.flatten (Array.ext (by simp) fun i h₁ h₂ => ?_)
     simp [h.encode]
   decode bs := by
@@ -202,12 +202,12 @@ by a rule for each such instruction (`Certificate.arrayFacts`), `simp` opens nei
 
 /-- Item `k` (`array_elem_val`): both sides check the index against the length. -/
 theorem item_ofArr (v : Vector α n) (k : BitVec 64) : (Value.ofArr enc v).item k = enc <$> Zig.vindex v k := by
-  have h : Zig.index (v.toList.map enc).toArray k = Zig.index (v.toArray.map enc) k := by simp
+  have h : (v.toList.map enc).toArray = v.toArray.map enc := Array.ext' (by simp; rfl)
   simp only [Value.item, items?_ofArr, h, index_map]
   unfold Zig.index Zig.vindex
   by_cases hk : k.toNat < n
-  · rw [dif_pos (by simpa using hk), dif_pos hk]; simp
-  · rw [dif_neg (by simpa using hk), dif_neg hk]
+  · rw [dite_eq_left (by simpa using hk), dite_eq_left hk]; simp
+  · rw [dite_eq_right (by simpa using hk), dite_eq_right hk]
 
 /-- The aggregate of the values `vs`, the items of an array of `n` items with the encoding `enc`. -/
 def Value.arrOf {α : Type} (_n : Nat) (_enc : α → Value) (_dec : Value → α) (vs : List Value) : Value := .ofList vs

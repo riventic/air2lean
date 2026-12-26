@@ -24,6 +24,7 @@ inductive BoundAtom where
 structure LinSum where
   const : Int := 0
   terms : List (BoundAtom × Int) := []
+  deriving Inhabited
 
 /-- `a + k * b`. -/
 def LinSum.addMul (a : LinSum) (k : Int) (b : LinSum) : LinSum where
@@ -143,10 +144,10 @@ partial def check (b : Bounds) (facts : Array LinSum) :
       let loops := match b.loops with
         | (blocks, entry) :: outer => (i.id :: blocks, entry) :: outer
         | [] => []
-      { b with loops }.check facts body.toList
+      check { b with loops } facts body.toList
       b.check (((← get)[i.id]?).getD #[]) rest
     | .loop body => do
-      { b with loops := ([], facts) :: b.loops }.check #[] body.toList
+      check { b with loops := ([], facts) :: b.loops } #[] body.toList
       b.check #[] rest
     | .br target _ => do
       let here := atExit target facts b.loops
