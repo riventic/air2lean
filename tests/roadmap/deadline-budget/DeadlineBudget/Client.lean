@@ -170,4 +170,32 @@ theorem solveUntil_spec (io : Io) (f : Ptr) (hv : 0 ≤ io.vtable.off) (sv : Sol
         vtR (io.vtable.add 704) [f] ⋆ FAssn.ex C.own ⋆ M.own x' ⋆ plain) := by
   fsym [FnSpec.clockOrd h .awake hD hm, hS.step]
 
+omit [Ext] in
+/-- A sum in the range of an `i96` does not wrap. -/
+theorem add_i96 (a b : BitVec 96) (h : -2 ^ 95 ≤ a.toInt + b.toInt ∧ a.toInt + b.toInt < 2 ^ 95) :
+    a.saddOverflow b = false ∧ (a + b).toInt = a.toInt + b.toInt := by
+  have ho : a.saddOverflow b = false := by
+    simp only [BitVec.saddOverflow, Bool.or_eq_false_iff, decide_eq_false_iff_not]
+    omega
+  exact ⟨ho, BitVec.toInt_add_of_not_saddOverflow (by simp [ho])⟩
+
+set_option maxHeartbeats 4000000 in
+/-- **`solveWithin`**: the verdict of `solveUntil` for a deadline `dl` that is the budget after a first read
+`t`, itself not below the clock's bound; the run starts at the bound `b` that this read leaves. `hB`: the
+budget after any time of the clock is in the range of a timestamp (`addDuration` is checked). -/
+theorem solveWithin_spec (io : Io) (f : Ptr) (hv : 0 ≤ io.vtable.off) (sv : Solver)
+    (h : NowSpec C io.userdata (nowTbl.callOr nowEnv f)) (hD : C.D .awake) (hm : C.mono .awake)
+    (hS : StepSpec M sv.ctx (stepTbl.callOr stepEnv sv.step)) (budget : Io_Duration)
+    (hB : ∀ v, C.V .awake v → -2 ^ 95 ≤ v + budget.nanoseconds.toInt ∧ v + budget.nanoseconds.toInt < 2 ^ 95)
+    (cap : BitVec 32) (lo : Io_Clock → Int) (x : σ) :
+    CTriple (vtR (io.vtable.add 704) [f] ⋆ C.own lo ⋆ M.own x ⋆ plain) (solveWithin io sv budget cap)
+      (fun r => FAssn.ex fun t : Int => FAssn.ex fun b : Int => FAssn.ex fun dl : Io_Timestamp =>
+        FAssn.ex fun x' : σ =>
+        ⟪lo .awake ≤ t ∧ t ≤ b ∧ nanos dl = t + budget.nanoseconds.toInt⟫ ⋆
+        ⟪Post M.Step (nanos dl) b x cap.toNat r x'⟫ ⋆
+        vtR (io.vtable.add 704) [f] ⋆ FAssn.ex C.own ⋆ M.own x' ⋆ plain) := by
+  fsym [FnSpec.clockOrd h .awake hD hm, solveUntil_spec io f hv sv h hD hm hS]
+  · exact (add_i96 _ _ (hB _ ‹_›)).1
+  · exact (add_i96 _ _ (hB _ ‹_›)).2
+
 end DeadlineBudget.Client
