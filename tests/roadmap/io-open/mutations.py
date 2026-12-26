@@ -82,10 +82,10 @@ def main(argv):
             shadow(lib, gen, target)
             build_gen(name, target, gen, text, target)
             for module, declaration in broken.items():
-                source = lib / "IoOpen" / f"{module}.lean"
                 if module == RUNS:
-                    other_outcome(name, source, declaration, target, RUN_PREFIX)
+                    other_outcome(name, HERE / f"IoOpen/{module}.lean", declaration, target, RUN_PREFIX)
                 else:
+                    source = lib / "IoOpen" / f"{module}.lean"
                     reject(name, *run([source], target), source, [declaration])
             killed(SELF, name, CHECK)
     else:
