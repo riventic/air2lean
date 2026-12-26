@@ -269,7 +269,7 @@ where
     -- Zig 0.17.1 only (`Compat.isNewBinOp`).
     "div_ceil"]
   /-- Flagged float operations (`@setFloatMode(.optimized)`). An export from before the exporter
-  wrote their operands marks them `"unsupported"`; `Normalize` rejects both. -/
+  wrote their operands marks them `"unsupported"`, which `Normalize` rejects. -/
   flaggedTags : List String := ["add_optimized", "sub_optimized", "mul_optimized",
     "div_float_optimized", "div_trunc_optimized", "div_floor_optimized", "div_ceil_optimized",
     "div_exact_optimized", "rem_optimized", "mod_optimized", "cmp_lt_optimized",

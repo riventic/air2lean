@@ -22,6 +22,9 @@ import unittest
 sys.dont_write_bytecode = True
 ENV = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / 'scripts'))
+import assurance_report  # noqa: E402
+
 TREES = ('scripts', 'Air2Lean', 'ZigLean', 'zig-patch', 'Proofs/Provenance', 'Proofs/ProvenanceGap',
          'assurance/provenance', 'assurance/provenance-gap')
 FILES = ('Air2Lean.lean', 'ZigLean.lean', 'lean-toolchain', 'lakefile.toml', 'lake-manifest.json')
@@ -266,15 +269,15 @@ class FixtureCases:
 
     def test_replay_rejects_a_tampered_or_failing_audit(self):
         path = self.repo / self.FIX / 'receipt/audit.json'
-        audit = json.loads(path.read_text())
+        audit = assurance_report.load(path)
         audit['theorems'][0]['allowed'] = False
-        path.write_text(json.dumps(audit))
+        path.write_text(assurance_report.dumps(audit))
         report = self.replay()
         self.assertEqual(report['status'], 'stale')
         self.assertTrue(any('violate the policy' in p for p in report['problems']), report['problems'])
         audit['theorems'][0]['allowed'] = True
         audit['status'] = 'fail'
-        path.write_text(json.dumps(audit))
+        path.write_text(assurance_report.dumps(audit))
         self.assertTrue(any('did not pass' in p for p in self.replay()['problems']))
 
     def test_replay_rejects_host_local_paths(self):

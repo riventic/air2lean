@@ -218,6 +218,10 @@ def Op.effectsIn (mode : AllocatorModel) (op : Op) (io : IoModel := .std) : Effe
   | .wrapOptional p => { Effects.pure #[p] with derives := some p }
   -- The oracle that picks the routine of a call is in memory (`Zig.Float.libmCall`).
   | .libm _ a => { Effects.pure #[a] with memoryOnly := true }
+  -- A use outside the region reads the oracle in memory (`Zig.Float.fastObserve`). Every flagged
+  -- operation says so, so that the lowering changes no function's effects.
+  | .fastBin _ a b => { Effects.pure #[a, b] with memoryOnly := true }
+  | .fastUn _ a => { Effects.pure #[a] with memoryOnly := true }
   -- The name tables are in memory.
   | .tagName a | .errorName a => { Effects.pure #[a] with memoryOnly := true }
   | .errorsLenLe a => Effects.pure #[a]
@@ -382,7 +386,8 @@ def Op.ctorName : Op → String
   | .boolAnd .. => "boolAnd" | .boolOr .. => "boolOr" | .intCast .. => "intCast"
   | .trunc .. => "trunc" | .bitcast .. => "bitcast" | .floatRound .. => "floatRound"
   | .sqrt .. => "sqrt" | .libm .. => "libm" | .mulAdd .. => "mulAdd" | .floatConv .. => "floatConv"
-  | .floatFromInt .. => "floatFromInt" | .intFromFloat .. => "intFromFloat" | .isNull .. => "isNull"
+  | .floatFromInt .. => "floatFromInt" | .intFromFloat .. => "intFromFloat"
+  | .fastBin .. => "fastBin" | .fastUn .. => "fastUn" | .isNull .. => "isNull"
   | .isNonNull .. => "isNonNull" | .optPayload .. => "optPayload"
   | .wrapOptional .. => "wrapOptional" | .isNullPtr .. => "isNullPtr"
   | .optPayloadPtr .. => "optPayloadPtr" | .isErrPtr .. => "isErrPtr"

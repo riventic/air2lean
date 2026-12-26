@@ -137,11 +137,31 @@ inductive BlockKind where
   up, of a page tail shrinks the bytes, of the whole mapping ends the block. An access below
   `lo` throws `.illegal` (`Mem.access`), as one past the size does. -/
   | mapped (lo : Nat)
+  /-- The libc `errno` cell of thread `thread` (`Os.errnoPtr`, premise OSK-02): 4 bytes that the
+  program accesses through the pointer it got, and that a libc call of the thread may change
+  (`Mem.changeErrno`). So no resource owns them (`BlockKind.mappedLo`), and only that thread may
+  access them (`BlockKind.accessLo`). -/
+  | errno (thread : Nat)
   deriving DecidableEq, Repr
 
 /-- The first live offset of a block: `lo` for an OS mapping (`.mapped lo`), 0 otherwise. -/
+def BlockKind.liveLo : BlockKind → Nat
+  | .mapped lo => lo
+  | _ => 0
+
+/-- The first offset of a block that thread `t` may access: the first live offset
+(`BlockKind.liveLo`), but none of another thread's `errno` cell (4 bytes). Its owner's libc calls
+write the cell without a recorded access, so no race check would see the conflict. -/
+def BlockKind.accessLo (t : Nat) : BlockKind → Nat
+  | .errno u => if u = t then 0 else 4
+  | K => K.liveLo
+
+/-- The first offset of a block that a resource of the separation logic can own (`Mem.heap`): the
+first live offset (`BlockKind.liveLo`), but none of a thread's `errno` cell (4 bytes), which a libc
+call of the thread changes whatever its caller owns (`Mem.changeErrno`). -/
 def BlockKind.mappedLo : BlockKind → Nat
   | .mapped lo => lo
+  | .errno _ => 4
   | _ => 0
 
 /-- The block's pages are anonymous memory natively: a stack, a heap block or an OS mapping
@@ -149,13 +169,36 @@ def BlockKind.mappedLo : BlockKind → Nat
 page. -/
 def BlockKind.anon : BlockKind → Bool
   | .stack | .heap | .mapped _ => true
-  | .global | .constGlobal => false
+  | .global | .constGlobal | .errno _ => false
 
+@[simp] theorem BlockKind.liveLo_mapped (lo : Nat) : (BlockKind.mapped lo).liveLo = lo := rfl
+@[simp] theorem BlockKind.liveLo_stack : BlockKind.stack.liveLo = 0 := rfl
+@[simp] theorem BlockKind.liveLo_heap : BlockKind.heap.liveLo = 0 := rfl
+@[simp] theorem BlockKind.liveLo_global : BlockKind.global.liveLo = 0 := rfl
+@[simp] theorem BlockKind.liveLo_constGlobal : BlockKind.constGlobal.liveLo = 0 := rfl
+@[simp] theorem BlockKind.liveLo_errno (t : Nat) : (BlockKind.errno t).liveLo = 0 := rfl
 @[simp] theorem BlockKind.mappedLo_mapped (lo : Nat) : (BlockKind.mapped lo).mappedLo = lo := rfl
 @[simp] theorem BlockKind.mappedLo_stack : BlockKind.stack.mappedLo = 0 := rfl
 @[simp] theorem BlockKind.mappedLo_heap : BlockKind.heap.mappedLo = 0 := rfl
 @[simp] theorem BlockKind.mappedLo_global : BlockKind.global.mappedLo = 0 := rfl
 @[simp] theorem BlockKind.mappedLo_constGlobal : BlockKind.constGlobal.mappedLo = 0 := rfl
+@[simp] theorem BlockKind.mappedLo_errno (t : Nat) : (BlockKind.errno t).mappedLo = 4 := rfl
+@[simp] theorem BlockKind.accessLo_mapped (t lo : Nat) : (BlockKind.mapped lo).accessLo t = lo := rfl
+@[simp] theorem BlockKind.accessLo_stack (t : Nat) : BlockKind.stack.accessLo t = 0 := rfl
+@[simp] theorem BlockKind.accessLo_heap (t : Nat) : BlockKind.heap.accessLo t = 0 := rfl
+@[simp] theorem BlockKind.accessLo_global (t : Nat) : BlockKind.global.accessLo t = 0 := rfl
+@[simp] theorem BlockKind.accessLo_constGlobal (t : Nat) : BlockKind.constGlobal.accessLo t = 0 := rfl
+@[simp] theorem BlockKind.accessLo_errno (t : Nat) : (BlockKind.errno t).accessLo t = 0 := by
+  simp [BlockKind.accessLo]
+
+theorem BlockKind.liveLo_le (K : BlockKind) : K.liveLo ≤ K.mappedLo := by cases K <;> simp
+
+theorem BlockKind.liveLo_le_accessLo (K : BlockKind) (t : Nat) : K.liveLo ≤ K.accessLo t := by
+  cases K <;> simp
+
+theorem BlockKind.accessLo_le (K : BlockKind) (t : Nat) : K.accessLo t ≤ K.mappedLo := by
+  cases K <;> simp [BlockKind.accessLo]
+  split <;> omega
 
 structure Block where
   bytes : Array Byte
@@ -360,11 +403,14 @@ inductive ProvenanceMode where
 
 /-- The OS page-mapping oracle (premise OSM-01, `ZigLean/Os/Mmap.lean`). Whether an `mmap` or a
 growing `mremap` fails is the allocator failure decision (`Mem.allocDenied`, one attempt index
-for every request); this picks only whether a growth that may move does move, from the attempt
-index and the requested length in bytes. -/
+for every request); this picks whether a growth that may move does move, and which error a length
+beyond the address space gives, each from the attempt index and the requested length in bytes. -/
 structure OsPolicy where
   /-- A growth with `MREMAP.MAYMOVE` moves the mapping to a fresh address. -/
   mremapMoves : Nat → Nat → Bool := fun _ _ => false
+  /-- `mremap` to a length whose pages reach the end of the address space fails with
+  `error.InvalidSyscallParameters` (`EINVAL`), not `error.OutOfMemory`. -/
+  mremapInvalid : Nat → Nat → Bool := fun _ _ => false
   deriving Inhabited
 
 /-- Selected allocator environment: a per-request cap, finite failure indices, an arbitrary
@@ -493,7 +539,8 @@ structure OsState where
   /-- The number of clock reads so far: the index of the next one into the clock oracle
   (premise OSK-01). -/
   clockReads : Nat := 0
-  /-- Each thread's libc `errno` cell (macOS `__error()`), made at its first use. -/
+  /-- Each thread's libc `errno` cell (a block of kind `.errno thread`), made when the thread first asks
+  for its address (`Os.errnoPtr`). -/
   errno : Array (ThreadId × BlockId) := #[]
   /-- The threads that `pthread_detach` released: they stay signalable while they run. -/
   detached : Array ThreadId := #[]
@@ -689,8 +736,8 @@ def alignUp (n a : Nat) : Nat := if a = 0 then n else (n + a - 1) / a * a
 
 /-- The block and the offset of an access of `n` bytes at `p` that needs alignment `align`.
 Throws `.illegal` if the block is dead, the bytes are not all in the block (for an OS mapping:
-not all at or above its first live offset, `BlockKind.mappedLo`), or the address is not a
-multiple of `align`. -/
+not all at or above its first live offset; for an `errno` cell: of another thread,
+`BlockKind.accessLo`), or the address is not a multiple of `align`. -/
 def Mem.access (m : Mem) (p : Ptr) (n align : Nat) : Result (BlockId × Block × Nat) :=
   match p.block with
   | none => throw .illegal
@@ -699,7 +746,7 @@ def Mem.access (m : Mem) (p : Ptr) (n align : Nat) : Result (BlockId × Block ×
     | none => throw .illegal
     | some blk =>
       if blk.live ∧ 0 ≤ p.off ∧ p.off + n ≤ blk.bytes.size ∧ (blk.addr + p.off.toNat) % align = 0 ∧
-          blk.kind.mappedLo ≤ p.off.toNat
+          blk.kind.accessLo m.current ≤ p.off.toNat
       then pure (b, blk, p.off.toNat) else throw .illegal
 
 /-- `Mem.access` throws only `.illegal`. -/
@@ -1066,12 +1113,12 @@ lemmas that unfold it, e.g. `storeBytes_ok`, stay as they are). A change to `sto
 /-- `blk` does not constrain a range `[A, A + n)`: it is dead, one of the two ranges is empty, or
 they are disjoint. Zig guarantees disjoint storage for live objects, nothing else (no gap, no
 order, no separation for a zero-size object). A block occupies its live bytes
-`[addr + lo, addr + size)`, `lo` its first live offset (`BlockKind.mappedLo`, 0 but for an OS
+`[addr + lo, addr + size)`, `lo` its first live offset (`BlockKind.liveLo`, 0 but for an OS
 mapping): the pages below `lo` of a mapping were unmapped or are a thread's stack (MM-19,
 `Os.Linux.clone`), and other blocks may lie there. -/
 def Block.clearOf (blk : Block) (A n : Nat) : Bool :=
-  !blk.live || n == 0 || decide (blk.bytes.size ≤ blk.kind.mappedLo) ||
-    decide (A + n ≤ blk.addr + blk.kind.mappedLo) || decide (blk.addr + blk.bytes.size ≤ A)
+  !blk.live || n == 0 || decide (blk.bytes.size ≤ blk.kind.liveLo) ||
+    decide (A + n ≤ blk.addr + blk.kind.liveLo) || decide (blk.addr + blk.bytes.size ≤ A)
 
 /-- No live block's address range meets `[A, A + n)` (`Block.clearOf`). -/
 def Mem.addrFree (m : Mem) (A n : Nat) : Bool :=
@@ -1638,7 +1685,7 @@ def ptrFromAddr (n : Nat) : MemM Ptr := do
     | .strict => pure ⟨none, n⟩
     | .liveBlock =>
       match (hits.find? fun (_, blk) =>
-            blk.live ∧ blk.addr + blk.kind.mappedLo ≤ n ∧ n < blk.addr + blk.bytes.size) <|>
+            blk.live ∧ blk.addr + blk.kind.liveLo ≤ n ∧ n < blk.addr + blk.bytes.size) <|>
           hits.find? (·.2.live) with
       | some (b, blk) => pure ⟨some b, (n : Int) - (blk.addr : Int)⟩
       | none => pure ⟨none, n⟩

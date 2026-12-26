@@ -204,7 +204,8 @@ def chunks(code, start):
 
 
 def signature(chunk):
-    """The declaration's head: `chunk` up to the first `:=`, `where` or `deriving` outside brackets."""
+    """The declaration's head: `chunk` up to the first `:=`, `where`, `deriving` or line that begins
+    with `|` (a constructor or an alternative) outside brackets."""
     depth, i = 0, 0
     while i < len(chunk):
         c = chunk[i]
@@ -212,8 +213,8 @@ def signature(chunk):
             depth += 1
         elif c in ")]}⟩":
             depth -= 1
-        elif depth <= 0 and (chunk.startswith(":=", i) or re.match(r"(?:where|deriving)\b", chunk[i:])
-                             and not chunk[i - 1].isalnum()):
+        elif depth <= 0 and (chunk.startswith(":=", i) or re.match(r"\n\s*\|(?!\|)", chunk[i:])
+                             or re.match(r"(?:where|deriving)\b", chunk[i:]) and not chunk[i - 1].isalnum()):
             break
         i += 1
     return chunk[:i]

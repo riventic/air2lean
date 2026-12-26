@@ -636,7 +636,7 @@ theorem packedConst_run (f : Func) (t : TyId) (n : Int) :
 
 /-- The result dictionary of a packed `@bitCast` is the result type's. -/
 theorem packedCast?_snd {f : Func} {src dst : TyId} {d₁ d₂ : PackedDict}
-    (hc : packedCast? f src dst = some (d₁, d₂)) : packedAny? f dst = some d₂ := by
+    (hc : packedCast? f src dst = some (d₁, d₂)) : packable? f dst = some d₂ := by
   unfold packedCast? at hc
   split at hc
   · split at hc
@@ -764,8 +764,18 @@ theorem packedOffsets_fst : ∀ (ds : List PackedDict) (o : Nat), (packedOffsets
   | [], _ => rfl
   | d :: ds, o => by simp only [packedOffsets, List.map_cons, packedOffsets_fst ds]
 
-/-- Every value that a `packedOf` dictionary makes of bits has `P`: integers, `bool`s and
-aggregates of these. -/
+/-- Every value that a packed aggregate's dictionary makes of bits has `P` when its parts' values
+have it. -/
+theorem ofBits_structPacked {ds : List PackedDict}
+    (hds : ∀ d ∈ ds, ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b)) :
+    ∀ b, P (@Zig.Packed.ofBits Value (structPacked ds).bits (structPacked ds).inst b) := by
+  intro b
+  refine (h.ofList _).2 fun v hv => ?_
+  obtain ⟨⟨d, o⟩, hmem, rfl⟩ := List.mem_map.1 hv
+  exact hds d (by rw [← packedOffsets_fst ds 0]; exact List.mem_map_of_mem hmem) _
+
+/-- Every value that a `packedOf` dictionary makes of bits has `P`: integers, `bool`s, floats, `void`,
+a packed union's bytes and aggregates of these. -/
 theorem ofBits_packedOf (f : Func) :
     ∀ n t d, packedOf f n t = some d → ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
   intro n
@@ -777,17 +787,29 @@ theorem ofBits_packedOf (f : Func) :
     split at hd
     · cases hd; exact h.int _ _ _
     · cases hd; exact h.bool _
+    · obtain ⟨fmt, _, rfl⟩ := Option.map_eq_some_iff.1 hd
+      exact h.float _ _
+    · cases hd; exact h.void
+    · obtain ⟨d', hd', rfl⟩ := Option.map_eq_some_iff.1 hd
+      exact h.ofBits_structPacked (fun e he => (List.eq_of_mem_replicate he) ▸ ih _ _ hd') _
+    · obtain ⟨d', hd', rfl⟩ := Option.map_eq_some_iff.1 hd
+      exact h.ofBits_structPacked (fun e he => (List.eq_of_mem_replicate he) ▸ ih _ _ hd') _
     · split at hd
       · cases hd; exact h.int _ _ _
       · cases hd
     · split at hd
+      · split at hd
+        · split at hd
+          · cases hd
+          · cases hd
+            exact h.bytes _ (noFrag_ofArray (noFrag_intBytesOf _ b) _)
+        · cases hd
+      · cases hd
+    · split at hd
       · obtain ⟨ds, hds, rfl⟩ := Option.map_eq_some_iff.1 hd
-        refine (h.ofList _).2 fun v hv => ?_
-        obtain ⟨⟨d', o⟩, hmem, rfl⟩ := List.mem_map.1 hv
-        have hd' : d' ∈ ds := by
-          rw [← packedOffsets_fst ds 0]; exact List.mem_map_of_mem hmem
+        refine h.ofBits_structPacked (fun d' hd' => ?_) _
         obtain ⟨ft, _, hft⟩ := Option.mapM_mem _ _ ds hds d' hd'
-        exact ih _ _ hft _
+        exact ih _ _ hft
       · cases hd
     · cases hd
 
@@ -807,10 +829,8 @@ theorem ofBits_packedUnion {f : Func} {t : TyId} {d : PackedDict} (hd : packedUn
   unfold packedUnion? at hd
   split at hd
   · split at hd
+    · exact h.ofBits_packedOf _ _ _ _ hd
     · cases hd
-    · cases hd
-      intro b
-      exact h.bytes _ (noFrag_ofArray (noFrag_intBytesOf _ b) _)
   · cases hd
 
 /-- Every value that the dictionary of a packed struct or union makes of bits has `P`. -/
@@ -820,14 +840,6 @@ theorem ofBits_packedVal {f : Func} {t : TyId} {d : PackedDict} (hd : packedVal?
   cases hs : packedStruct? f t with
   | some d' => rw [hs] at hd; cases hd; exact h.ofBits_packedStruct hs
   | none => rw [hs] at hd; exact h.ofBits_packedUnion hd
-
-/-- Every value that the dictionary of a packable type or packed union makes of bits has `P`. -/
-theorem ofBits_packedAny {f : Func} {t : TyId} {d : PackedDict} (hd : packedAny? f t = some d) :
-    ∀ b, P (@Zig.Packed.ofBits Value d.bits d.inst b) := by
-  unfold packedAny? at hd
-  cases hs : packedUnion? f t with
-  | some d' => rw [hs] at hd; cases hd; exact h.ofBits_packedUnion hs
-  | none => rw [hs] at hd; exact h.ofBits_packedOf _ _ _ _ hd
 
 /-- The value of a packed struct or packed union constant has `P`. -/
 theorem packedConst_ok (f : Func) (t : TyId) (n : Int) :
@@ -847,12 +859,10 @@ theorem packedBitCast_ok {f : Func} {src dst : TyId} {d₁ d₂ : PackedDict}
   intro r hr
   unfold packedBitCast at hr
   split at hr
-  · split at hr
-    · obtain ⟨b, _, hr⟩ := Result.bind_ok hr
-      unfold Zig.Packed.ofBits? at hr
-      split at hr
-      · cases hr; exact h.ofBits_packedAny (packedCast?_snd hc) _
-      · cases hr
+  · obtain ⟨b, _, hr⟩ := Result.bind_ok hr
+    unfold Zig.Packed.ofBits? at hr
+    split at hr
+    · cases hr; exact h.ofBits_packedOf _ _ _ _ (packedCast?_snd hc) _
     · cases hr
   · cases hr
 
