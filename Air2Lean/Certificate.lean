@@ -627,6 +627,7 @@ def simpleVal (f : Func) : Val → Bool
   | .optSome t v => Sem.plainOpt f t && (Sem.constVal f v).run.isSome
   | .errUnionOk t v => Sem.isErrorUnion f t && (Sem.constVal f v).run.isSome
   | v@(.agg t _) => isStruct f t && (Sem.constAgg f.noBody v).run.isSome
+  | v@(.unionVal t ..) => isUnion f t && (Sem.constAgg f.noBody v).run.isSome
   | .float t _ => (Sem.floatTy? f t).isSome
   | _ => false
 
@@ -671,7 +672,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
     | .inst x => (tyOfInst x).any ok
     | .int t _ => ok t
     | .bool _ => true
-    | .agg t _ | .float t _ | .enumTag t _ => ok t
+    | .agg t _ | .float t _ | .enumTag t _ | .unionVal t .. => ok t
     | _ => false
   -- A union from a place that does not say that its payload is defined (`Sig.unionNames`): a call's result,
   -- or a union in the payload of an optional, an error union or a union.
@@ -963,7 +964,7 @@ holds), its result, its instructions and its aggregate constants. -/
 def valueTypes (f : Func) : Array TyId :=
   f.params ++ f.params.filterMap (fun p => if f.plainSlice p then Sem.pointee? f p else none) ++ #[f.ret] ++
     (allInsts f.body).flatMap fun i => #[i.ty] ++ (i.op.effects.values ++ i.op.effects.places).filterMap fun
-      | .agg t _ => some t
+      | .agg t _ | .unionVal t .. => some t
       | _ => none
 
 /-- The struct and tagged union types of `f`'s values. -/
@@ -1095,12 +1096,13 @@ def enumDecls (f : Func) (t : TyId) (ns : String) (structNames : Array (String �
       fact "by rw [named_int]; cases v <;> rfl" s!"named_tree {E}.{hn "tags"} (by decide) (by decide) _",
     -- The generated code compares two values of the enum, the semantics their tags.
     s!"theorem {e}.beq (a b : {e}) : (a == b) = ({e}.bits a == {e}.bits b) := beq_bits {e}.ofBits_bits a b",
+    s!"theorem {e}.bne (a b : {e}) : (a != b) = ({e}.bits a != {e}.bits b) := congrArg not ({e}.beq a b)",
     s!"theorem {e}.toBits (v : {e}) : {E}.{hn "toBits"} v = {e}.bits v := rfl"] ++
     (if fields.isEmpty then #[] else #[
       s!"theorem {e}.tags :\n    " ++ " ∧\n    ".intercalate (fields.toList.map fun (c, k) =>
         s!"{e}.bits {E}.{fm c} = {(Sem.litBV w k).toNat}#{w}") ++ " := " ++ conjIntro (fields.toList.map fun _ => "rfl"),
       s!"attribute [local air_sem] {e}.tags"]) ++ #[
-    s!"attribute [local air_sem] {e}.beq {e}.toBits {e}.ofBits_bits {e}.named" ++
+    s!"attribute [local air_sem] {e}.beq {e}.bne {e}.toBits {e}.ofBits_bits {e}.named" ++
       -- `isNamed` is `true` for every value of an exhaustive enum.
       if exhaustive then s!" {E}.{hn "isNamed"}" else "", ""]
   if let some (_, first) := f.nameBlocks.tags.find? (·.1 == n) then
@@ -1893,6 +1895,20 @@ def invertArgs (f : Func) (air : String) (indent : String) : Array String := Id.
   for (i, _) in declaredErrs f do
     out := out.push s!"{indent}have e{i} := valOk_err_contains h{i} rfl"
   out
+
+/-- After `invertArgs`: the decoded arguments as variables `p<i>`, those with a hypothesis `u<i>` alone if
+`all` is not set. -/
+def generalizeArgs (f : Func) (indent : String) (all : Bool := true) : Array String :=
+  let unions := unionParams f
+  (sig f).ps.filterMap fun (i, sc) =>
+    let union := unions.contains i
+    if all || union then some s!"{indent}generalize {sc.decVar i} = p{i}{if union then s!" at u{i} ⊢" else ""}" else none
+
+/-- The arguments of `f_step` after `generalizeArgs f _ false`. -/
+def stepArgs (f : Func) : String :=
+  let (s, unions) := (sig f, unionParams f)
+  " ".intercalate (s.ps.toList.map (fun (i, sc) => if unions.contains i then s!"p{i}" else sc.decVar i) ++
+    s.errNames ++ s.unionNames)
 
 /-- How the certificate runs a function: in `Zig.MemM` (the generated code runs over the same
 memory) or without memory (`Zig.M`), possibly with views of its slice parameters (`ViewParam`). -/
@@ -3200,7 +3216,7 @@ def viewCert (f : Func) (sh : CertShape) (ns gen air d : String) (calleeLemmas :
       pf.argsView.map (indent 2) ++ #[""]
   if viewCalls || answered then
     let typed : Array String := invertArgs f air "" ++
-      (s.ps.map fun (i, sc) => s!"generalize {sc.decVar i} = p{i}") ++
+      generalizeArgs f "" ++
       #["intro hr hm", "simp only [viewReady] at hr"] ++
       (views.mapIdx fun j v => s!"obtain ⟨a{v.idx}, r{v.idx}⟩ := hr{conjPart views.size j} _ rfl") ++
       (views.map fun v => s!"obtain ⟨m{v.idx}, l{v.idx}⟩ := readAt_ok r{v.idx}") ++
@@ -3471,7 +3487,7 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
       "  intro m₀ args m _",
       s!"  by_cases h : typed_{d} args = true",
       "  ·"] ++ (invertArgs f (air f) "    ") ++ #[
-      "    intro _ hm"] ++ ((sig f).ps.map fun (i, sc) => s!"    generalize {sc.decVar i} = p{i}") ++ #[
+      "    intro _ hm"] ++ generalizeArgs f "    " ++ #[
       s!"    rw [viewGen_{d} m₀ {args}, ← runOn_eq_run closed (by decide)]",
       s!"    exact relLe_answer _ (.{if eq then "of_eq" else "of_rel"} ({thm} {args} m)) (by intro v; first | rfl | (cases v <;> rfl)) hm",
       "  · intro _ _",
@@ -3522,7 +3538,7 @@ def viewsCert (views table : Array Func) (shapes : Array (String × CertShape)) 
       out := out ++ if recursive && eq then answer f true ++ #[
           "  intro m₀ args m hwf",
           s!"  by_cases h : typed_{d} args = true",
-          "  ·"] ++ invertArgs f (air f) "    " ++ ((sig f).ps.map fun (i, sc) => s!"    generalize {sc.decVar i} = p{i}") ++ #[
+          "  ·"] ++ invertArgs f (air f) "    " ++ generalizeArgs f "    " ++ #[
           "    intro hr hm",
           s!"    have hle := answers_{k} {str f.name} (by decide) m₀ _ m hwf hr hm",
           "    simp only [viewReady] at hr"] ++
@@ -3642,7 +3658,7 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
       s!"/-- `{f.name}` answers its callers as `callGen`. -/",
       s!"theorem {d}_callee : ∀ args, {agrees f eq} := by",
       "  intro args", s!"  by_cases h : typed_{d} args = true", "  ·"] ++ invertArgs f (air f) "    " ++
-      s.ps.map fun (i, sc) => s!"    generalize {sc.decVar i} = p{i}"
+      generalizeArgs f "    "
     if has views f then
       let vs ← viewSig f false
       let ready := conjIntro <| vs.views.toList.map fun v => s!"(fun s h => by cases h; exact ⟨a{v.idx}, r{v.idx}⟩)"
@@ -3742,7 +3758,7 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
         (group.flatMap fun f =>
           let s := sig f
           #[s!"  · by_cases h : typed_{stem f} args = true", "    ·"] ++ invertArgs f (air f) "      " ++
-            (s.ps.map fun (i, sc) => s!"      generalize {sc.decVar i} = p{i}") ++ #[
+            generalizeArgs f "      " ++ #[
             s!"      rw [callGen_{stem f}]",
             s!"      exact map_le_run fun m => {stem f}_least o h₁ h₂ {s.argNames} m",
             "    · simp only [callGen, h, Bool.false_eq_true, ite_false]", "      exact stuck_le_run"]) ++ #[""]
@@ -3941,9 +3957,9 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
       s!"theorem {d}_fix (args : List Value)",
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
       s!"    execFunc program genC {airName f} args = genC {str f.name} args := by"] ++
-      invertArgs f (airName f) "  " ++ #[
-      s!"  rw [{d}_step {if calls then "" else "genC "}{" ".intercalate (s.ps.toList.map (fun (i, sc) => sc.decVar i) ++ s.errNames ++ s.unionNames)}]",
-      "  simp only [genC, air_sem]", ""]
+      invertArgs f (airName f) "  " ++ generalizeArgs f "  " false ++ #[
+      s!"  rw [{d}_step {if calls then "" else "genC "}{stepArgs f}]",
+      s!"  simp only [{", ".intercalate ("genC" :: s.hypRules ++ ["air_sem"])}]", ""]
     fixes := fixes.push s!"(by intro f args hp ha; rw [lookup_{d}] at hp; cases hp; exact {d}_fix args ha)"
   out := out ++ #[
     "/-- The generated program satisfies every certified concurrent function's AIR equation. -/",
@@ -4216,11 +4232,10 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       s!"theorem {d}_fix (args : List Value)",
       s!"    (h : argsOk {airName f} {airName f}.params.toList args = true) :",
       s!"    execFunc program gen {airName f} args = gen {str f.name} args := by"] ++
-      invertArgs f (airName f) "  "
-    let stepArgs := " ".intercalate (s.ps.toList.map (fun (i, sc) => sc.decVar i) ++ s.errNames ++ s.unionNames)
+      invertArgs f (airName f) "  " ++ generalizeArgs f "  " false
     let fix := fix ++ #["  funext m",
       s!"  show (execFunc program gen {airName f} _).run m = (gen _ _).run m",
-      s!"  rw [{d}_step {if calls then "" else "gen "}{stepArgs}]",
+      s!"  rw [{d}_step {if calls then "" else "gen "}{stepArgs f}]",
       s!"  simp only [{", ".intercalate ("gen" :: s.hypRules ++ ["air_sem"])}]", ""]
     lines := lines ++ fix
     fixes := fixes.push s!"(by intro f args hp ha; rw [lookup_{d}] at hp; cases hp; exact {d}_fix args ha)"

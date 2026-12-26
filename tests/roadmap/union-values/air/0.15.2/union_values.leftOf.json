@@ -1,0 +1,263 @@
+{
+ "schema": 12,
+ "zig_version": "0.15.2",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.16-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "union_values.leftOf",
+ "module": "root",
+ "src": {
+  "file": "union_values.zig",
+  "module": "union_values",
+  "decl_line": 68
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 13
+  },
+  {
+   "id": 2,
+   "tag": "get_union_tag",
+   "ty": 3,
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "tag": "cmp_eq",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "ty": 3,
+     "enum": "0"
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "tag": "block",
+   "ty": 2,
+   "body": [
+    {
+     "id": 9,
+     "tag": "cond_br",
+     "ty": 5,
+     "args": [
+      {
+       "inst": 3
+      }
+     ],
+     "then": [
+      {
+       "id": 10,
+       "tag": "br",
+       "ty": 5,
+       "target": 8,
+       "args": [
+        {
+         "ty": 2,
+         "val": "{}"
+        }
+       ]
+      }
+     ],
+     "else": [
+      {
+       "id": 6,
+       "tag": "call",
+       "ty": 5,
+       "callee": {
+        "ty": 6,
+        "func": "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_572",
+        "module": "std",
+        "instance_key": "41b45e87b42e524bbee2e88b3624fc75d6279e8e910cfbe524e5fd3f8ad2fe5f",
+        "noreturn": true
+       },
+       "args": [
+        {
+         "inst": 2
+        },
+        {
+         "ty": 3,
+         "enum": "0"
+        }
+       ]
+      },
+      {
+       "id": 7,
+       "tag": "unreach",
+       "ty": 5
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "struct_field_val",
+   "ty": 1,
+   "args": [
+    {
+     "inst": 0
+    }
+   ],
+   "index": 0
+  },
+  {
+   "id": 12,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 13,
+   "tag": "ret_safe",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 11
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "union",
+   "name": "union_values.Side",
+   "module": "root",
+   "layout": "auto",
+   "tag": 3,
+   "fields": [
+    {
+     "name": "left",
+     "ty": 1
+    },
+    {
+     "name": "right",
+     "ty": 1
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "@typeInfo(union_values.Side).@\"union\".tag_type.?",
+   "module": "root",
+   "tag": 7,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "left",
+     "value": "0"
+    },
+    {
+     "name": "right",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "other",
+   "name": "fn (@typeInfo(union_values.Side).@\"union\".tag_type.?, @typeInfo(union_values.Side).@\"union\".tag_type.?) noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 6,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

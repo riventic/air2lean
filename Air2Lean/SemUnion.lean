@@ -12,7 +12,7 @@ every payload with a law, what it needs of them:
 * `Typed.union`: the values of the union type are the encodings of their own decodings. The fields are a
   right-nested sum `τ` (`encCons`, `decCons`), as the fields of a struct are a right-nested product;
   `TypedAlts` goes by its shape.
-* `unionField_pair`, `unionField_union`: a field's payload, read from the pair, is the generated accessor's.
+* `unionField_pair`: a field's payload, read from the pair.
 
 `U` also has a constructor `undef_f` per field, a payload that a retag left undefined (MM-13). It is no
 value of the AIR type: its encoding is the tag alone. A certificate states its theorems for a union
@@ -211,15 +211,11 @@ theorem unionField_pair (h : unionTagVal? f t k = some g) :
     unionField f t k (.aggCons g' (.aggCons x .aggNil)) = if g = g' then pure x else throw .illegal := by
   simp only [unionField, Value.field, pure_bind, h, beq_iff_eq]
 
-/-- A field of an encoded union `u` whose payload is defined (`hu`), as the generated accessor `get` reads it. -/
-theorem unionField_union {σ α : Type} {enc : σ → Value} {dec : Value → σ} {e : α → Value} {u : σ}
-    {get : σ → Zig.Result α} (h : unionTagVal? f t k = some g) (hu : dec (enc u) = u)
-    (hc : dec (enc u) = u → ∃ g' x, enc u = .aggCons g' (.aggCons x .aggNil) ∧
-      (if g = g' then pure x else throw .illegal) = e <$> get u) :
-    unionField f t k (enc u) = e <$> get u := by
-  obtain ⟨g', x, he, hg⟩ := hc hu
-  rw [he, unionField_pair h, hg]
+/-! A constant is evaluated at the function without its body (`constAgg`). -/
 
-attribute [air_sem] unionField_pair
+theorem unionTagVal?_noBody : unionTagVal? f.noBody t k = unionTagVal? f t k := rfl
+theorem unionTy_noBody : unionTy f.noBody t = unionTy f t := rfl
+
+attribute [air_sem] unionField_pair unionTagVal?_noBody unionTy_noBody
 
 end Air2Lean.Sem

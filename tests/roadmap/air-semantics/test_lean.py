@@ -39,6 +39,9 @@ their panic handler calls back into the program with an argument, which no compi
 (l) Integer bit operations, overflow builtins and casts of `bool` (`BIT_FUNCTIONS`, of three fixtures):
     the functions certify at every exported Zig version, the fresh certificates check, and none of
     `BIT_MUTANTS` does.
+(m) tests/roadmap/union-values: the functions on tagged unions, optionals and enums certify at every
+    exported Zig version, the fresh certificates of the last one check (in parts, `UNION_PARTS`), and
+    not over a mutated generated module (`UNION_GEN_MUTATIONS`).
 """
 import argparse
 import json
@@ -96,12 +99,16 @@ MUTATIONS = {
                             '(.arith .add .wrap (.inst 0) (.inst 1))', 'uDotWrap_step', 'def'),
     'pick-lanes-swapped': ('Vectors', '(.select (.inst 0) (.inst 1) (.inst 2))',
                            '(.select (.inst 0) (.inst 2) (.inst 1))', 'pick_step', 'def'),
+    # A tagged union's payload of another field of the same type, and a test of another tag; a null test.
+    'area-other-field': ('Variants', '(.structFieldVal (.inst 0) 0)', '(.structFieldVal (.inst 0) 2)', 'area_step', 'def'),
+    'isround-other-tag': ('Variants', '(.enumTag 3 (0 : Int))', '(.enumTag 3 (3 : Int))', 'isRound_step', 'def'),
+    'lenor-null-as-nonnull': ('Slices', '(.isNonNull (.inst 0))', '(.isNull (.inst 0))', 'lenOr_step', 'def'),
 }
 
 # The functions of tests/roadmap/null-pointers that certify at Zig 0.17.1.
 NULL_CERTIFIED = [f'nullpointers.{name}' for name in (
     'addIsNull allowzeroAdd allowzeroAddress allowzeroManyAddress allowzeroNextPtr arrayAz arrayNonnull '
-    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr mmioIsNull nextPtr nodeVal optWrap '
+    'cAdd cElem cIndex cNull cRead cSub cZero castChecked errPtr mmioIsNull nextPtr nodeVal optCIsNull optIsNull optStoreLoad optUnwrap optWrap '
     'toOptional valPtr').split()]
 
 # Mutants of that certificate, as in `MUTATIONS`: the offset of a C pointer read as the unsigned one
@@ -135,7 +142,7 @@ CTOR_TYPES = {
            'isNonNull', 'select', 'intFromFloat'),
     'ArithOp': ('mul', 'add', 'sub'), 'Mode': ('checked', 'wrap', 'sat', 'unchecked'),
     'CmpOp': ('gt', 'lt', 'eq', 'ne'), 'DivOp': ('rem', 'divTrunc'),
-    'Val': ('inst', 'bool', 'int', 'errUnionErr'),
+    'Val': ('inst', 'bool', 'int', 'enumTag', 'errUnionErr'),
 }
 CTOR_TYPE = {ctor: ty for ty, ctors in CTOR_TYPES.items() for ctor in ctors}
 
@@ -228,8 +235,8 @@ def check_native_binding():
     print(result.stdout, end='')
 
 
-SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem',
-                    'slices.second', 'slices.sumSlice', 'slices.sumZ', 'slices.total']
+SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.lenOr',
+                    'slices.prevItem', 'slices.second', 'slices.sumSlice', 'slices.sumZ', 'slices.total']
 
 
 def reject_mutant(name, source, old, new, theorem, scope, tmp):
@@ -574,6 +581,56 @@ def check_struct_values(binary, tmp):
         reject_generated_first(name, gen, cert, *mutation, here)
 
 
+# The functions of tests/roadmap/union-values without a certificate, and why: a word of the reason.
+UNION_EXCLUDED = {
+    'flagSet': 'a comparison', 'orHigh': 'a parameter', 'lowBits': 'a parameter', 'orSide': 'in an optional',
+    'innerId': 'payload of another value', 'toggled': 'from a call', 'turned': 'outside the fragment',
+    'load': 'a load', 'lefts': 'items are not',
+}
+# The certified ones in parts (as `VIEW_PARTS`), each with its callees.
+UNION_PARTS = [
+    ['coarse', 'score'],
+    ['halfOf', 'heldLeft', 'heldValue', 'isHigh', 'isLeft', 'leftOf', 'leftSum', 'levelOf', 'needRight', 'needTwice',
+     'onlyRight', 'pick', 'same', 'swapArgs', 'unwrap', 'yes'],
+    ['codeOf', 'colorAt', 'colorOr', 'cycle', 'force', 'levelAt', 'modeAt', 'nextColor', 'notOn', 'orOne', 'orZero',
+     'pointOr', 'putMaybe', 'sameColor', 'takeMaybe'],
+]
+# Mutants of the second part's generated module, as in `STRUCT_GEN_MUTATIONS`: a union made of another
+# field, another constant of a union, the test of another tag, and the payload in the other prong.
+UNION_GEN_MUTATIONS = {
+    'union-made-of-other-field': ('pure (Side.left i1)', 'pure (Side.right i1)', 'leftSum_step'),
+    'union-other-constant': ('(yes Unit_air2lean1.no)', '(yes Unit_air2lean1.yes)', 'swapArgs_step'),
+    'union-other-tag': ('pure (i1 == Level.high)', 'pure (i1 == Level.low)', 'isHigh_step'),
+}
+
+
+def check_union_values(binary, tmp):
+    fixture = ROOT / 'tests/roadmap/union-values/air'
+    for air in sorted(fixture.iterdir()):
+        here = tmp / f'union-values-{air.name}'
+        here.mkdir()
+        _, cert, certified = certify(binary, air, here, 'UnionValues', 'union_values.')
+        text = cert.read_text()
+        assert certified == [f'union_values.{n}' for n in sorted(sum(UNION_PARTS, []))], (air, certified)
+        for name, reason in UNION_EXCLUDED.items():
+            assert re.search(rf'^\* `union_values\.{name}`: .*{reason}', text, re.M), (air, name, reason)
+        assert len(certified) + len(UNION_EXCLUDED) == len(list(air.glob('*.json'))), air
+        print(f'union values {air.name}: {len(certified)} functions have a certificate')
+    modules = []
+    for i, part in enumerate(UNION_PARTS):
+        names = here / f'part{i}'
+        names.mkdir()
+        for name in part:
+            shutil.copy(air / f'union_values.{name}.json', names)
+        gen, cert, certified = certify(binary, names, here, f'UnionPart{i}', 'union_values.')
+        assert certified == [f'union_values.{name}' for name in part], certified
+        check_module(gen, cert, here)
+        modules.append((gen, cert))
+    print(f'union values {air.name}: the certificates check')
+    for name, mutation in UNION_GEN_MUTATIONS.items():
+        reject_generated_first(name, *modules[1], *mutation, here)
+
+
 # The functions with an integer bit operation, an overflow builtin or a cast of a `bool` that certify: the
 # fixture, its exports, the name prefix, and the functions. The last export's certificate is elaborated.
 BIT_FUNCTIONS = [
@@ -629,8 +686,8 @@ def check_bit_operations(binary, tmp):
 
 
 # Not certified: an atomic op on a packed struct, an enum or an optional pointer, whose values in memory
-# are outside the fragment, and a null test of an optional pointer (`Certificate.instReason`).
-ATOMIC_EXCLUDED = ['addPacked', 'casPtr', 'swapTag', 'takeOpt']
+# are outside the fragment (`Certificate.instReason`).
+ATOMIC_EXCLUDED = ['addPacked', 'swapTag', 'takeOpt']
 
 
 def check_atomic_arms(binary, tmp):
@@ -757,6 +814,7 @@ def main():
         check_view_calls(args.binary, Path(tmp))
         check_null_pointers(args.binary, Path(tmp))
         check_struct_values(args.binary, Path(tmp))
+        check_union_values(args.binary, Path(tmp))
         check_bit_operations(args.binary, Path(tmp))
         check_atomic_arms(args.binary, Path(tmp))
         check_spawns(args.binary, Path(tmp))
