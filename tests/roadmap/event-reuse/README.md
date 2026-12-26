@@ -68,8 +68,9 @@ the round's event until the deadline. The clock and the solver are contracts ove
 - `PausedClient.lean`: `twicePaused` gives 36 under every schedule (`twicePaused_spec`), and no schedule
   gives an error other than a stack overflow (`twicePaused_safe`).
 - `PausedRuns.lean`: a solver and a clock that meet the contracts (`paused_safe`). Kernel-computed runs:
-  the answer comes after a pause that the event ended; the deadline ends the pause and then the budget; the event
-  is set after the waiter's last look (`late_set_run`: `expired`, and the event is set); the cap runs out.
+  the answer comes after a pause that the event ended; the deadline ends the pause and then the budget;
+  the event is set while the solver runs, and it still returns `expired` (`late_set_run`); the cap runs
+  out.
 - `PausedNeg.lean`: two claims have no proof: the cap never runs out; the solver's return means that the
   event is set.
 - `mutations.py`: a step more than the cap, an expired budget reported as an answer, and a client that

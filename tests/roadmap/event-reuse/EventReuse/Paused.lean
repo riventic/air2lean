@@ -23,7 +23,7 @@ What it says (`Budget.Post`, `Budget.Run`):
   was. `error.Timeout` does not say that the event is not set (`TimedRuns.lean`, `late_set_run`), and
   the solver does not take it for that: only its own clock read ends the budget.
 
-`twicePaused` is a client: `EventRounds`' two rounds with a budgeted solver in place of the first wait.
+`twicePaused` is a client: `EventRounds`' two rounds, with the budgeted solver before each round's wait.
 -/
 
 namespace EventReuse.Paused

@@ -54,7 +54,8 @@ TIMED = {
     # At the deadline the wait does not end. (`timeout_run` then has no end; in `late_set_run` the
     # waiter's next look finds the event set.)
     "event-timeout-only-past-deadline": (
-        PASS, (NOT_LEFT, NOT_LEFT.replace("Zig.le", "Zig.lt")), ("Timed", "loop_eq"), ("TimedRuns", "late_set_run")),
+        PASS, (NOT_LEFT, NOT_LEFT.replace("Zig.le", "Zig.lt")), ("Timed", "loop_eq"),
+        ("TimedRuns", "late_set_run")),
     # A wait that timed out says that the event is set.
     "event-timeout-returns-ok": (
         PASS, (TIMEOUT, TIMEOUT.replace('.error "Timeout"', ".ok ()")), ("Timed", "loop_eq"),

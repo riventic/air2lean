@@ -11,7 +11,7 @@ leaves (`still`) or moves by one at each read.
   memory has all that `PausedClient.lean`'s results ask for; so their premises are satisfiable.
 * `solved_run`: the solver has its answer after a pause that the event ended.
 * `expired_run`: the pause ends at the deadline, and the next round finds the budget expired.
-* `late_set_run`: the task sets the event while the solver waits, and the solver returns `expired` at its
+* `late_set_run`: the task sets the event while the solver runs, and the solver returns `expired` at its
   deadline all the same. So `expired` does not say that the event is not set.
 * `capped_run`: one step is too few: neither an answer nor a timeout.
 * `twice_paused`: `twicePaused` gives 36 with a solver that has its answer in the first round and a budget
