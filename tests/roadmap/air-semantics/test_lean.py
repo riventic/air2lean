@@ -51,6 +51,9 @@ their panic handler calls back into the program with an argument, which no compi
     not over a mutated generated module (`UNION_GEN_MUTATIONS`).
 (p) tests/roadmap/array-values: the same for the functions on arrays, `@memset`, `@memcpy` and slicings
     (`ARRAY_PARTS`, `ARRAY_MUTANTS`).
+(q) tests/roadmap/global-init/escape.zig: the functions on pointers into globals certify at every Zig version,
+    the fresh certificate of the last one checks, and not over a generated module with another block or
+    offset (`GLOBAL_MUTANTS`).
 """
 import argparse
 import json
@@ -248,10 +251,10 @@ def check_native_binding():
     print(result.stdout, end='')
 
 
-SLICES_CERTIFIED = ['slices.at', 'slices.bumpAt', 'slices.clear', 'slices.colorName', 'slices.copy',
-                    'slices.copyWithin', 'slices.factorial', 'slices.failName', 'slices.fill', 'slices.lenOr',
-                    'slices.localArr', 'slices.prevItem', 'slices.second', 'slices.subZ', 'slices.sumMid',
-                    'slices.sumSlice', 'slices.sumZ', 'slices.total']
+SLICES_CERTIFIED = ['slices.at', 'slices.bump', 'slices.bumpAt', 'slices.clear', 'slices.colorName', 'slices.copy',
+                    'slices.copyWithin', 'slices.factorial', 'slices.failName', 'slices.fill',
+                    'slices.indexOfScalar', 'slices.lenOr', 'slices.localArr', 'slices.prevItem', 'slices.second',
+                    'slices.subZ', 'slices.sumMid', 'slices.sumSlice', 'slices.sumZ', 'slices.total']
 
 
 def reject_mutant(name, source, old, new, theorem, scope, tmp):
@@ -720,6 +723,31 @@ def check_array_values(binary, tmp):
     reject_together(ARRAY_MUTANTS, gen, cert, here)
 
 
+# The functions of tests/roadmap/global-init/escape.zig that certify. `throughGlobal`
+# does since Zig 0.16: before, its AIR loads the whole struct.
+GLOBAL_CERTIFIED = ['add', 'addressOf', 'bump', 'fineCode', 'finePayload', 'manyItem', 'passConstant', 'passCount',
+                    'pick', 'returned', 'sum', 'throughGlobal', 'uPickBytes', 'uPickCount', 'uPlainCode']
+# Mutants of its generated module, as in `BIT_MUTANTS`: another byte of a global, and another global.
+GLOBAL_MUTANTS = {
+    'global-other-offset': ('manyItem', '⟨some 0, 17⟩', '⟨some 0, 16⟩'),
+    'global-other-block': ('fineCode', '⟨some 2, 5⟩', '⟨some 3, 5⟩'),
+}
+
+
+def check_globals(binary, tmp):
+    exports = sorted((ROOT / 'tests/roadmap/global-init/air-escape').iterdir())
+    for air in exports:
+        here = tmp / f'globals-{air.name}'
+        here.mkdir()
+        gen, cert, certified = certify(binary, air / 'x86_64-linux', here, 'Escape', 'escape.')
+        old = air.name in ('0.14.1', '0.15.2')
+        expected = [f'escape.{name}' for name in GLOBAL_CERTIFIED if not (old and name == 'throughGlobal')]
+        assert certified == expected, (air.name, certified)
+    check_module(gen, cert, here)
+    print(f'globals {exports[-1].name}: {len(certified)} certified functions check')
+    reject_together(GLOBAL_MUTANTS, gen, cert, here)
+
+
 # The functions with an integer bit operation, an overflow builtin or a cast of a `bool` that certify: the
 # fixture, its exports, the name prefix, and the functions. The last export's certificate is elaborated.
 BIT_FUNCTIONS = [
@@ -969,6 +997,7 @@ def main():
         check_union_values(args.binary, Path(tmp))
         check_array_values(args.binary, Path(tmp))
         check_bit_operations(args.binary, Path(tmp))
+        check_globals(args.binary, Path(tmp))
         check_atomic_arms(args.binary, Path(tmp))
         check_spawns(args.binary, Path(tmp))
         check_sync(args.binary, Path(tmp))
