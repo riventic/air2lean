@@ -1618,6 +1618,7 @@ theorem tail_ok {α : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o :
     all_goals first
       | exact ih _ h
       | simpa [eq_comm] using h
+      | (rename_i e _; cases e <;> simp [Sched.outOf] at h)
 
 /-- With every thread joined, `main`'s end is the run's end. -/
 theorem allConsumed.mainEnds {α : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)
