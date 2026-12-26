@@ -95,7 +95,7 @@ variable {Tgt : Type} (C : IoMutexCode Tgt IoFutexImpl.hand.ops)
 
 /-- One run of the loop's body up to its exchange, and what follows when that finds the mutex taken: a
 stop at the futex, then the loop's repeat. -/
-theorem body_run (io : Io) (p : Ptr) (st : C.σ) (m : Mem) (n : Nat) :
+theorem lockBody_run (io : Io) (p : Ptr) (st : C.σ) (m : Mem) (n : Nat) :
     ∃ k, (C.body p io).run st (n + 1) m =
         .sync (.pick (rmwCount 32 .acquire 4 p)) { m with ticks := m.ticks + 1 } k ∧
       ∀ (c : Nat) (m' m'' : Mem) (v : C.S),
@@ -122,7 +122,7 @@ theorem lockLoop_noRet (hS : C.st.c = 2) (io : Io) {a : Nat → Nat} {N : Nat}
   | n + 1, st, m, j, hj, h => by
     rw [loop.eq_1]
     show NoRet _ _ _ _ _ (CoN.bind ((C.body W.ptr io).run st (n + 1) m) _)
-    obtain ⟨k, hk, hx⟩ := body_run C io W.ptr st m n
+    obtain ⟨k, hk, hx⟩ := lockBody_run C io W.ptr st m n
     rw [hk]
     refine .sync (h.move (m.ticks + 1) m.current) rfl ?_
     have h' := h.move (m.ticks + 1) t

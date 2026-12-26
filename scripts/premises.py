@@ -1163,10 +1163,11 @@ def fair_argument(text: str) -> str | None:
     return match.group(0) if match else None
 
 
-# A result for every large fuel, `∃ bound, ∀ fuel, bound ≤ fuel → …`: a claim that a run ends.
+# A result for every large fuel, `∃ bound, ∀ fuel, bound ≤ fuel → …` or `∃ bound, ∀ fuel ≥ bound, …`:
+# a claim that a run ends.
 LARGE_FUEL_RE = re.compile(
-    r"∃\s*\(?(" + IDENT + r")\s*(?::\s*Nat\s*\)?\s*)?,\s*∀\s*\(?(" + IDENT + r")\s*(?::\s*Nat\s*\)?\s*)?,"
-    r"\s*(?:\1\s*≤\s*\2|\2\s*≥\s*\1)\s*→")
+    r"∃\s*\(?(" + IDENT + r")\s*(?::\s*Nat\s*\)?\s*)?,\s*∀\s*\(?(" + IDENT + r")\s*"
+    r"(?:(?::\s*Nat\s*\)?\s*)?,\s*(?:\1\s*≤\s*\2|\2\s*≥\s*\1)\s*→|≥\s*\1\s*,)")
 RUN_RE = re.compile(r"(?<![\w'.)])(?:[\w']+\.)*run(?:Trace)?(?![\w'.])")
 
 
