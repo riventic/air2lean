@@ -4598,6 +4598,22 @@
           "anchor": "theorem wall_ordered"
         },
         {
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Neg.lean",
+          "anchor": "theorem own_newest"
+        },
+        {
+          "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Neg.lean",
+          "anchor": "theorem laps_in_order"
+        },
+        {
+          "path": "tests/roadmap/sep-full/ClockCX.lean",
+          "anchor": "theorem readClock_not_newest"
+        },
+        {
+          "path": "tests/roadmap/sep-full/ClockCX.lean",
+          "anchor": "theorem shared_excludes_own"
+        },
+        {
           "path": "tests/roadmap/io-clock/IoClock/V0_17_1/Limits.lean",
           "anchor": "theorem wall_no_clock"
         },
@@ -4653,7 +4669,10 @@
         {"name": "duration-reversed", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
         {"name": "until-now-reads-wall-clock", "path": "tests/roadmap/io-clock/mutations.py", "category": "forwarding"},
         {"name": "now-wrong-entry", "path": "tests/roadmap/io-clock/mutations.py", "category": "other"},
+        {"name": "laps-one-result", "path": "tests/roadmap/io-clock/mutations.py", "category": "other"},
+        {"name": "laps-one-join", "path": "tests/roadmap/io-clock/mutations.py", "category": "other"},
         {"name": "timespec-not-normalized", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
+        {"name": "shared-read-is-newest", "path": "tests/roadmap/io-clock/mutations.py", "category": "invariant-transfer"},
         {"name": "contract-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "implementation-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "evidence-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},

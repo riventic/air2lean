@@ -4,9 +4,10 @@
 #              x86_64-linux (the retained Gen.lean), aarch64-linux and aarch64-macos. One proof text
 #              holds over all of them: the slot meets the clock contract with order, clients of every
 #              such `Io` are proved from the contract, and one runs over the vtable of
-#              `Io.Threaded.io` (Clock.lean). The kernel computes the runs (Runs.lean), and they refute
+#              `Io.Threaded.io` (Clock.lean). So does one whose threads read the clock with no lock
+#              (Threads.lean). The kernel computes the runs (Runs.lean), and they refute
 #              the contract for the wrong clocks (Limits.lean).
-#              Two claims beyond the contract fail (Neg.lean), and so does each mutant (mutations.py).
+#              Four claims beyond the contract fail (Neg.lean), and so does each mutant (mutations.py).
 #              Standard axioms only. Needs a built translator; builds what the Lean files import: run
 #              it under scripts/build-guard.py. No compiler (`scripts/fixture-exports.py export
 #              io-clock` makes the exports).
@@ -60,14 +61,14 @@ PY
 }
 
 # The proofs are written for 0.17.1; the 0.16.0 ones are them with that version's names and addresses.
-for module in Clock Runs Limits; do
+for module in Clock Runs Threads Limits; do
   python3 -B scripts/fixtures.py instance "$here/IoClock/V0_17_1/$module.lean" --subst V0_17_1=V0_16_0
 done
 for air in air-a64 air-macos air; do
   use "$air"
   for version in 0.17.1 0.16.0; do
     gen "$air" "$version"
-    for module in Expected Clock Runs Limits; do proofs "$air" "$version" "$module"; done
+    for module in Expected Clock Runs Threads Limits; do proofs "$air" "$version" "$module"; done
   done
 done
 # From here on $root is the one of x86_64-linux.
@@ -88,9 +89,12 @@ import re, sys
 text, status = open(sys.argv[1]).read(), sys.argv[2]
 errors = re.findall(r"^\S*Neg\.lean:\d+:\d+: error.*", text, re.M)
 goals = [" ".join(re.sub("✝[¹²³⁴⁵⁶⁷⁸⁹⁰]*", "", g).split()) for g in re.findall(r"^⊢ (.*)$", text, re.M)]
-assert status != "0" and len(errors) == 2 and all("unsolved goals" in e for e in errors), text
-assert goals == ["0 ≤ (i8.nanoseconds - i8.nanoseconds).toInt", "nanos v = ↑(HasEnv.env.clock k n)"], text
-print("io-clock: Neg: neither claim beyond the contract is provable")
+assert status != "0" and len(errors) == 4 and all("unsolved goals" in e for e in errors), text
+assert goals == [
+    "0 ≤ (i8.nanoseconds - i8.nanoseconds).toInt", "nanos v = ↑(HasEnv.env.clock k n)",
+    "HasEnv.env.clock k i = HasEnv.env.clock k n",
+    "a.nanoseconds.toInt ≤ a.nanoseconds.toInt"], text  # of the two threads
+print("io-clock: Neg: no claim beyond the contract is provable")
 PY
 python3 -B "$here/mutations.py" run "$root"
 echo 'io-clock: ok'
