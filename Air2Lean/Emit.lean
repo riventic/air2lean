@@ -317,8 +317,9 @@ Named aggregate dictionaries choose these recursively for their fields. At a non
 error width every error union also gets an explicit dictionary, since the registered
 `Enc (Except ErrName α)` instance is the 16-bit one. A C/allowzero pointer (`layouts` gives
 allowzero) is stored with `Zig.nullablePtrEnc`: null is eight zero bytes; a nullable slice
-(`[]allowzero T`) with `Zig.nullableSliceEnc` (`Zig.nullableSliceEncAt .big` at big endian); on a 32-bit profile with their width-generic
-forms at `.w32` (`Zig.nullablePtrEncOf`, `Zig.nullableSliceEncOf`: null is four zero bytes).
+(`[]allowzero T`) with `Zig.nullableSliceEnc` (`Zig.nullableSliceEncAt .big` at big endian);
+on a 32-bit profile with their width-generic forms at `.w32` (`Zig.nullablePtrEncOf`,
+`Zig.nullableSliceEncOf`: null is four zero bytes).
 An optional of either has a flag after the payload (`Zig.Enc.optionWith`), never the scalar `Enc (Option Zig.Ptr)`.
 
 `reprOpt` (the operands of a Zig ≤0.16 representation cast): an optional below an array item
