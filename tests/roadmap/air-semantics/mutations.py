@@ -20,7 +20,8 @@ on the mutated module, must complete and fail every check the mutant names (`kil
   certificate (scripts/lean_mutant.py `reject`): the generated code of that function no longer
   agrees with the interpreter. Where the view theorem itself is false for the mutant, `view` names
   the declarations of `SemView.lean` that must fail (`reject`); every certificate imports that
-  module, so none is left to run.
+  module, so none is left to run. `local` names those of `SemLocals.lean` in the same way: the
+  certificates take a step through a pointer from its equations, not from `Sem.lean`.
 - `canon`: the condition of one rewrite of `Air2Lean/Air/Canon.lean` that has no preservation
   theorem (every rewrite but `renumber`). `CanonRewrites.lean` holds, per rewrite, a raw function
   on which that condition decides the result.
@@ -63,6 +64,8 @@ from mutation_kill_log import killed as log_kill  # noqa: E402
 
 SELF = 'tests/roadmap/air-semantics/mutations.py'
 VIEW = 'Air2Lean/SemView.lean'
+# The equations of a step through a pointer, for the certificates.
+LOCALS = 'Air2Lean/SemLocals.lean'
 # The program semantics of the concurrent functions: its simp set holds the equations of the atomic arms.
 CONC = 'Air2Lean/SemConc.lean'
 SCHED = 'Air2Lean/SemSched.lean'
@@ -84,10 +87,10 @@ COMPILED = list(dict.fromkeys([source for source, _ in GROUPS.values()] + [VIEW,
 TREES = ROOT / '.lake/check-tree'
 
 
-def one(old, new, kills, cert=None, proof=(), view_proof=(), view=()):
-    assert not (cert and view), 'a certificate needs the view theorem that the mutant breaks'
+def one(old, new, kills, cert=None, proof=(), view_proof=(), view=(), local=()):
+    assert not (cert and (view or local)), 'a certificate needs the theorem that the mutant breaks'
     return dict(edits=[(old, new)], kills=kills.split(), cert=cert, proof=list(proof), view_proof=view_proof,
-                view=list(view))
+                view=list(view), local=list(local))
 
 
 def both(edits, kills, cert=None):
@@ -505,7 +508,7 @@ SEM = {
                                    view_proof=[('memFree_loadAs hg hq _ _', 'memFree_loadAs hg (hq.add 1) _ _')]),
     'field-offset-zero': one('    | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) i.ty q (·.add off)))',
                              '    | some _ => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) i.ty q (·.add 0)))',
-                             'mem.field.a mem.field.b', ('Pointers', ['dueOf_step'])),
+                             'mem.field.a mem.field.b', local=['evalMem_fieldPtr']),
     'ptr-add-sub-swapped': one('  else if sub then (·.elemSub size k) else (·.elem size k)',
                                '  else if sub then (·.elem size k) else (·.elemSub size k)', 'mem.ptr.add mem.ptr.sub'),
     'ptr-add-item-size-one': one('do pure (.ptr (← projectTo f t i.ty q (itemPtr f t sub size k)))',
@@ -823,7 +826,7 @@ SEM = {
     # (A load of no bytes from a live block gives the one value too: only a pointer that no block
     # backs tells the mutant from the arm.)
     'retload-bitless-loaded': one('    | some (size, _) => size != 0\n', '    | some _ => true\n',
-                                  'ret.load.bitless.cell ret.load.bitless.null'),
+                                  'ret.load.bitless.null'),
     'retload-no-layout-loaded': one('    | some (size, _) => size != 0\n    | none => false\n',
                                     '    | some (size, _) => size != 0\n    | none => true\n',
                                     'ret.load.layout'),
@@ -1804,10 +1807,11 @@ def kill(tree, work, name):
             if rc == 0 or missing:
                 raise SystemExit(f'{name}: SURVIVED {path}: no failure of {missing} (failed: {sorted(failed)})')
             killers = f'{len(failed)} checks of {Path(path).name} ({", ".join(mutant["kills"])})'
-        if mutant.get('view'):
-            rc, out = lean(tree, VIEW)
-            lean_mutant.reject(name, rc, out, tree / VIEW, mutant['view'])
-            killers += f'; {VIEW} ({", ".join(mutant["view"])})'
+        for key, module in (('view', VIEW), ('local', LOCALS)):
+            if mutant.get(key):
+                rc, out = lean(tree, module)
+                lean_mutant.reject(name, rc, out, tree / module, mutant[key])
+                killers += f'; {module} ({", ".join(mutant[key])})'
         if mutant['cert']:
             example, theorems = mutant['cert']
             cert = f'Proofs/{example}/AirCert.lean'
