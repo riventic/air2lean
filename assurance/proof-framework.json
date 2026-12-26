@@ -637,6 +637,12 @@
       "approved": "coordinator 2026-10-13 (structural gate seed)"
     },
     {
+      "name": "ViewWords",
+      "module": "ZigLean.Sep.Sync.ViewWords",
+      "status": "target",
+      "approved": "maintainer, 2026-12-25 (approval 14: shared words that pass resources, a protocol family and step rules under Proto.WP, no triple; PR #1508)"
+    },
+    {
       "name": "WP",
       "module": "ZigLean.Conc.Logic",
       "status": "target",

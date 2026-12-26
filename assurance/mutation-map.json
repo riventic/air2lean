@@ -2349,19 +2349,19 @@
       ],
       "mutants": [
         {
-          "name": "relaxed-pointer-publish",
-          "path": "tests/roadmap/pointer-atomics/Mutants.lean",
+          "name": "relaxed_publish",
+          "path": "tests/roadmap/pointer-atomics/mutants/relaxed_publish.zig",
           "category": "invariant-transfer",
-          "anchor": "relaxed-pointer-publish: the read of the node after a relaxed publish was not rejected with illegal"
+          "anchor": "slot.store(n, .monotonic);"
         },
         {
-          "name": "free-before-join",
-          "path": "tests/roadmap/pointer-atomics/Mutants.lean",
+          "name": "free_before_join",
+          "path": "tests/roadmap/pointer-atomics/mutants/free_before_join.zig",
           "category": "failure-cleanup",
-          "anchor": "free-before-join: destroying the node before the join was not rejected with illegal"
+          "anchor": "if (slot.load(.monotonic)) |p| a.destroy(p);\n    h.join();"
         }
       ],
-      "note": "Mutants.lean (CI Build proofs step) requires that a relaxed pointer publish and a free before the join are rejected with .illegal on sampled schedules, while the unmutated client (publishRead_safe) has no error."
+      "note": "The mutants of publish.zig publish the pointer with a monotonic store, and destroy the node before the join. The proofs for every allocator and schedule reject each translation in the walk of the function it changes (check-publish.sh: producer_wp, main_wp), and a kernel-checked schedule of each over FixedBufferAllocator gives .illegal."
     },
     "C10": {
       "categories": [],
