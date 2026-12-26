@@ -67,7 +67,7 @@ variable {A B : FLock γ} (hp : A.Pair B) (hnA : ∀ p, A.nest p ↔ p = B.ptr)
 include hp hnA hnB hRA hRB
 
 /-- **Both locks' `Fits`**, from the generic builder (`FLock.Pair.fitsOrder`). -/
-theorem fits :
+theorem fits (hw : A.HasWord → B.HasWord) :
     A.Fits (FPrim.empty γ) (proto (Tgt := Tgt) A B) (FLock.Pair.U B fun _ _ _ => True) (okA B) ∧
       B.Fits (FPrim.empty γ) (proto (Tgt := Tgt) A B) (FLock.Pair.U A fun _ _ _ => True)
         (okB A) :=
@@ -81,7 +81,7 @@ theorem fits :
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => trivial)
     (fun _ _ _ _ _ _ => trivial) (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ⟨_, .refl _, trivial⟩)
     (fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => ⟨_, .refl _, trivial⟩)
-    (.of_R hRA) (.of_R hRB)
+    (.of_R hRA) (.of_R hRB) hw
 
 /-- **`nested` over every mutex implementation** (module doc): walked by the contract's rules for
 each lock (`MutexImpl.lock_wp`, `unlock_wp_to`, `unlock_wp`) with the builder's `Fits`, and the
@@ -94,7 +94,7 @@ theorem nested_wp (mi : MutexImpl Tgt) (hcA : A.c = mi.c) (hcB : B.c = mi.c) (t 
     (proto A B).WP t (nested mi.lock mi.unlock A.ptr B.ptr io) (fun _ G' m' _ =>
       m'.current = t ∧ ∃ g', Back A B g g' ∧ (proto (Tgt := Tgt) A B).inv (upd G' t g') m')
       G m d := by
-  obtain ⟨hA, hB⟩ := fits (Tgt := Tgt) hp hnA hnB hRA hRB
+  obtain ⟨hA, hB⟩ := fits (Tgt := Tgt) hp hnA hnB hRA hRB fun h => ⟨by rw [hcB, ← hcA]; exact h.ne⟩
   -- each relabel of `t` at one lock keeps the other kept: `Pair.U_setA` (at `hp.symm` for `B`)
   unfold nested
   -- `lock A`, away from `B`

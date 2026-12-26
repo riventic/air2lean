@@ -111,8 +111,9 @@ def WE : Word 32 4 := { b := StructSite.b, o := Site.so + 16 }
 
 /-- The epoch's word and the mutex's word have different futex keys (one block, offsets `so + 16`
 and `so + 8`, `Mem.wordKey_ne_off`). -/
-theorem weKey_ne (m : Mem) : WE.key m ≠ L.key m :=
-  Mem.wordKey_ne_off (o := Site.so + 16) (o' := Site.so + 8) (by have := Site.so_mod; omega)
+theorem weKey_ne (m : Mem) : WE.key m ≠ L.key m := by
+  rw [L.key_eq]
+  exact Mem.wordKey_ne_off (o := Site.so + 16) (o' := Site.so + 8) (by have := Site.so_mod; omega)
     (by have := Site.so_mod; omega) (by omega) false false
 
 /-- The bytes of the condition's two words: `so + 12 .. so + 20`. -/

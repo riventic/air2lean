@@ -4,6 +4,48 @@ import ZigLean
 
 namespace AllocArena.ArenaFixedLinux
 
+structure mem_Allocator where
+  ptr : Zig.Ptr
+  vtable : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc mem_Allocator :=
+  Zig.Enc.record 16 8 (fun (v : mem_Allocator) => (v.ptr, v.vtable)) (fun t => ({ ptr := t.1, vtable := t.2 } : mem_Allocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
+
+structure session_Scope where
+  allocator : mem_Allocator
+  reset : Zig.Ptr
+  deinit : Zig.Ptr
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc session_Scope :=
+  Zig.Enc.record 32 8 (fun (v : session_Scope) => (v.allocator, v.reset, v.deinit)) (fun t => ({ allocator := t.1, reset := t.2.1, deinit := t.2.2 } : session_Scope)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (mem_Allocator)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr)))))
+
+structure session_Request where
+  next : Option (Zig.Ptr)
+  fields : Option (Zig.Ptr)
+  reply : Option (BitVec 64)
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc session_Request :=
+  Zig.Enc.record 32 8 (fun (v : session_Request) => (v.next, v.fields, v.reply)) (fun t => ({ next := t.1, fields := t.2.1, reply := t.2.2 } : session_Request)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (Zig.Ptr))) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Option (Zig.Ptr))) (Zig.Enc.Parts.last 16 (inferInstance : Zig.Enc (Option (BitVec 64))))))
+
+structure session_Field where
+  next : Option (Zig.Ptr)
+  bytes : Zig.Slice
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc session_Field :=
+  Zig.Enc.record 24 8 (fun (v : session_Field) => (v.next, v.bytes)) (fun t => ({ next := t.1, bytes := t.2 } : session_Field)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (Zig.Ptr))) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Slice))))
+
+structure session_Copy where
+  next : Option (Zig.Ptr)
+  bytes : Zig.Slice
+  deriving Repr, Inhabited, DecidableEq
+
+instance : Zig.Enc session_Copy :=
+  Zig.Enc.record 24 8 (fun (v : session_Copy) => (v.next, v.bytes)) (fun t => ({ next := t.1, bytes := t.2 } : session_Copy)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Option (Zig.Ptr))) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Slice))))
+
 structure os_linux_PROT__struct_1 where
   READ : Bool
   WRITE : Bool
@@ -92,14 +134,6 @@ structure mem_Allocator_VTable where
 
 instance : Zig.Enc mem_Allocator_VTable :=
   Zig.Enc.record 32 8 (fun (v : mem_Allocator_VTable) => (v.alloc, v.resize, v.remap, v.free)) (fun t => ({ alloc := t.1, resize := t.2.1, remap := t.2.2.1, free := t.2.2.2 } : mem_Allocator_VTable)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 8 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.cons 16 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 24 (inferInstance : Zig.Enc (Zig.Ptr))))))
-
-structure mem_Allocator where
-  ptr : Zig.Ptr
-  vtable : Zig.Ptr
-  deriving Repr, Inhabited, DecidableEq
-
-instance : Zig.Enc mem_Allocator :=
-  Zig.Enc.record 16 8 (fun (v : mem_Allocator) => (v.ptr, v.vtable)) (fun t => ({ ptr := t.1, vtable := t.2 } : mem_Allocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (Zig.Ptr)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Ptr))))
 
 structure mem_Alignment where
   bits : BitVec 6
@@ -347,6 +381,9 @@ structure heap_FixedBufferAllocator where
 instance : Zig.Enc heap_FixedBufferAllocator :=
   Zig.Enc.record 24 8 (fun (v : heap_FixedBufferAllocator) => (v.end_index, v.buffer)) (fun t => ({ end_index := t.1, buffer := t.2 } : heap_FixedBufferAllocator)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 64)) (Zig.Enc.Parts.last 8 (inferInstance : Zig.Enc (Zig.Slice))))
 
+/-- The compilation's error numbering (the exporter's `error-table.air2lean`): code `i + 1` is `errorTable[i]`. -/
+def errorTable : Array Zig.ErrName := #["OutOfMemory", "ConcurrencyUnavailable", "Canceled", "InputOutput", "SystemResources", "IsDir", "ConnectionResetByPeer", "NotOpenForReading", "SocketUnconnected", "WouldBlock", "AccessDenied", "LockViolation", "Unexpected", "EndOfStream", "DiskQuota", "FileTooBig", "NoSpaceLeft", "DeviceBusy", "PermissionDenied", "BrokenPipe", "NotOpenForWriting", "NoDevice", "FileBusy", "ProcessFdQuotaExceeded", "SystemFdQuotaExceeded", "MessageOversize", "NetworkDown", "PortUnreachable", "Timeout", "PathAlreadyExists", "SymLinkLoop", "LinkQuotaExceeded", "FileNotFound", "NotDir", "ReadOnlyFileSystem", "NetworkNotFound", "NameTooLong", "BadPathName", "PipeBusy", "AntivirusInterference", "FileLocksUnsupported", "Streaming", "OperationUnsupported", "FileSystem", "UnrecognizedVolume", "DirNotEmpty", "CrossDevice", "HardwareFailure", "NotLink", "UnsupportedReparsePointType", "Unseekable", "Unimplemented", "CorruptedData", "ReadFailed", "NotTerminalDevice", "NonResizable", "LockedMemoryLimitExceeded", "ProcessNotFound", "CurrentDirUnlinked", "InvalidWtf8", "InvalidExe", "InvalidBatchScriptArg", "ResourceLimitReached", "InvalidUserId", "InvalidProcessGroupId", "InvalidName", "ProcessAlreadyExec", "UnsupportedOperation", "EnvironmentVariableMissing", "UnrecognizedFormat", "ClockUnavailable", "EntropyUnavailable", "AddressInUse", "AddressUnavailable", "AddressFamilyUnsupported", "ProtocolUnsupportedBySystem", "ProtocolUnsupportedByAddressFamily", "SocketModeUnsupported", "OptionUnsupported", "SocketNotListening", "ConnectionAborted", "BlockedByFirewall", "ProtocolFailure", "ConnectionPending", "ConnectionRefused", "HostUnreachable", "NetworkUnreachable", "FastOpenAlreadyInProgress", "SocketNotBound", "InterfaceNotFound", "UnknownHostName", "ResolvConfParseFailed", "InvalidDnsARecord", "InvalidDnsAAAARecord", "InvalidDnsCnameRecord", "NameServerFailure", "NoAddressReturned", "DetectingNetworkConfigurationFailed", "Unsupported", "WriteFailed", "Overflow", "InvalidDebugInfo", "MissingDebugInfo", "UnsupportedDebugInfo", "StreamTooLong", "NoSymtab", "NoStrtab", "BadSymtab", "TruncatedElfFile", "InvalidCompressedSection", "InvalidElfMagic", "InvalidElfVersion", "InvalidElfClass", "InvalidElfEndian", "MemoryMappingNotSupported", "CrcMismatch", "MappingAlreadyExists", "BadGzipHeader", "BadZlibHeader", "WrongGzipChecksum", "WrongGzipSize", "WrongZlibChecksum", "InvalidCode", "InvalidMatch", "WrongStoredBlockNlen", "InvalidBlockType", "InvalidDynamicBlockHeader", "OversubscribedHuffmanTree", "IncompleteHuffmanTree", "MissingEndOfBlockCode", "InvalidCharacter", "UnsupportedAddrSize", "UnimplementedUserOpcode", "InvalidOpcode", "InvalidOperation", "InvalidOperand", "InvalidRegister", "UnsupportedRegister", "UnsupportedDwarfVersion", "IncompatibleRegisterSize", "UnimplementedExpressionCall", "UnimplementedOpcode", "UnimplementedTypedComparison", "UnimplementedTypeConversion", "UnknownExpressionOpcode", "IncompleteExpressionContext", "InvalidCFAOpcode", "InvalidExpression", "InvalidFrameBase", "InvalidIntegralTypeSize", "InvalidSubExpression", "InvalidTypeLength", "TruncatedIntegralType", "DivisionByZero", "WindowTooSmall", "Closed", "ParseFailed", "UnresolvedScope", "InvalidEnd", "Incomplete", "NonCanonical", "InvalidDnsPacket", "InvalidHostName", "SectionOversize", "ThreadQuotaExceeded", "SizeTooSmall", "InvalidSyscallParameters"]
+
 /-- The program's globals at start, in block order (block `k` is global `k`): initial bytes, alignment and kind, as `mem0` places them (`Zig.Mem.ofGlobals`). -/
 @[simp] abbrev globals0 : List (Array Zig.Byte × Nat × Zig.BlockKind) := [
   -- 0: arena.small
@@ -383,9 +420,25 @@ instance : Zig.Enc heap_FixedBufferAllocator :=
   (#[.undef], 1, .constGlobal),
   -- 16: heap_ArenaAllocator.free
   (#[.undef], 1, .constGlobal),
-  -- 17: a constant
+  -- 17: session.arenaReset
+  (#[.undef], 1, .constGlobal),
+  -- 18: session.arenaDeinit
+  (#[.undef], 1, .constGlobal),
+  -- 19: session.session_log
+  (Array.replicate (Zig.Enc.size (Vector (BitVec 8) 16)) .undef, 1, .global),
+  -- 20: session.session_buffer
+  (Array.replicate (Zig.Enc.size (Vector (BitVec 8) 1024)) .undef, 1, .global),
+  -- 21: session.session_fixed
+  (Zig.Enc.encode (({ end_index := (0 : BitVec 64), buffer := (⟨(⟨some 20, 0⟩ : Zig.Ptr), (1024 : BitVec 64)⟩ : Zig.Slice) } : heap_FixedBufferAllocator) : heap_FixedBufferAllocator), 8, .global),
+  -- 22: session.session_arena
+  (Zig.Enc.encode (({ child_allocator := ({ ptr := (⟨some 21, 0⟩ : Zig.Ptr), vtable := (⟨some 25, 0⟩ : Zig.Ptr) } : mem_Allocator), state := ({ used_list := none, free_list := none } : heap_ArenaAllocator_State) } : heap_ArenaAllocator) : heap_ArenaAllocator), 8, .global),
+  -- 23: session.fixedReset
+  (#[.undef], 1, .constGlobal),
+  -- 24: session.fixedDeinit
+  (#[.undef], 1, .constGlobal),
+  -- 25: a constant
   (Zig.Enc.encode (({ alloc := (⟨some 8, 0⟩ : Zig.Ptr), resize := (⟨some 9, 0⟩ : Zig.Ptr), remap := (⟨some 10, 0⟩ : Zig.Ptr), free := (⟨some 11, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal),
-  -- 18: a constant
+  -- 26: a constant
   (Zig.Enc.encode (({ alloc := (⟨some 13, 0⟩ : Zig.Ptr), resize := (⟨some 14, 0⟩ : Zig.Ptr), remap := (⟨some 15, 0⟩ : Zig.Ptr), free := (⟨some 16, 0⟩ : Zig.Ptr) } : mem_Allocator_VTable) : mem_Allocator_VTable), 8, .constGlobal)]
 
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. The program reads arbitrary words: query `k` of a run answers `arbitrary[k]` (`Mem.arbitrary`). -/
@@ -422,7 +475,7 @@ def heap_FixedBufferAllocator_allocator (p0 : Zig.Ptr) : Zig.MemM (mem_Allocator
   let e ← ((do
     let i3 ← pure (p0)
     let _i4 ← modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
-    let _i6 ← modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 17, 0⟩ : Zig.Ptr) } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 25, 0⟩ : Zig.Ptr) } })
     pure (.ret (← get).local1)) : Zig.MM heap_FixedBufferAllocator_allocatorLocals heap_FixedBufferAllocator_allocatorExit).run' (default : heap_FixedBufferAllocator_allocatorLocals)
   match e with
   | .ret v => pure v
@@ -472,7 +525,7 @@ def heap_ArenaAllocator_allocator (p0 : Zig.Ptr) : Zig.MemM (mem_Allocator) := d
   let e ← ((do
     let i3 ← pure (p0)
     let _i4 ← modify (fun s => { s with local1 := { s.local1 with ptr := i3 } })
-    let _i6 ← modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 18, 0⟩ : Zig.Ptr) } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with vtable := (⟨some 26, 0⟩ : Zig.Ptr) } })
     pure (.ret (← get).local1)) : Zig.MM heap_ArenaAllocator_allocatorLocals heap_ArenaAllocator_allocatorExit).run' (default : heap_ArenaAllocator_allocatorLocals)
   match e with
   | .ret v => pure v
@@ -4983,6 +5036,22 @@ def heap_FixedBufferAllocator_remap (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_Al
 
 attribute [zig_run] heap_FixedBufferAllocator_remap
 
+structure heap_FixedBufferAllocator_resetLocals where
+  deriving Inhabited
+
+inductive heap_FixedBufferAllocator_resetExit where
+  | ret
+
+def heap_FixedBufferAllocator_reset (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let i1 ← pure p0
+    let _i2 ← Zig.store (α := BitVec 64) 8 i1 (0 : BitVec 64)
+    pure .ret) : Zig.MM heap_FixedBufferAllocator_resetLocals heap_FixedBufferAllocator_resetExit).run' (default : heap_FixedBufferAllocator_resetLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] heap_FixedBufferAllocator_reset
+
 structure heap_PageAllocator_remapLocals where
   deriving Inhabited
 
@@ -5025,6 +5094,893 @@ def heap_ArenaAllocator_remap (p0 : Zig.Ptr) (p1 : Zig.Slice) (p2 : mem_Alignmen
   | _ => throw .panic
 
 attribute [zig_run] heap_ArenaAllocator_remap
+
+structure mem_Allocator_create__anon_1e39676912c1Locals where
+  deriving Inhabited
+
+inductive mem_Allocator_create__anon_1e39676912c1Exit where
+  | ret (v : Except Zig.ErrName (Zig.Ptr))
+
+def mem_Allocator_create__anon_1e39676912c1 (p0 : mem_Allocator) : Zig.ConcM Tgt (Except Zig.ErrName (Zig.Ptr)) := do
+  let e ← ((do
+    let i1 ← Zig.callMC Zig.returnAddress
+    let i2 ← Zig.callC (mem_Allocator_allocBytesWithAlignment__anon_f686c272daf7 p0 (24 : BitVec 64) i1)
+    match i2 with
+    | .error _ => (do
+      let i4 ← Zig.callRC (Zig.unwrapErr i2)
+      let i5 ← pure ((.error i4) : Except Zig.ErrName (Zig.Ptr))
+      pure (.ret i5))
+    | .ok v3 => (do
+      let i7 ← pure (v3)
+      let i8 ← pure ((.ok i7) : Except Zig.ErrName (Zig.Ptr))
+      pure (.ret i8))) : Zig.CM Tgt mem_Allocator_create__anon_1e39676912c1Locals mem_Allocator_create__anon_1e39676912c1Exit).run' (default : mem_Allocator_create__anon_1e39676912c1Locals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] mem_Allocator_create__anon_1e39676912c1
+
+structure mem_Allocator_create__anon_4ec706fa1b9dLocals where
+  deriving Inhabited
+
+inductive mem_Allocator_create__anon_4ec706fa1b9dExit where
+  | ret (v : Except Zig.ErrName (Zig.Ptr))
+
+def mem_Allocator_create__anon_4ec706fa1b9d (p0 : mem_Allocator) : Zig.ConcM Tgt (Except Zig.ErrName (Zig.Ptr)) := do
+  let e ← ((do
+    let i1 ← Zig.callMC Zig.returnAddress
+    let i2 ← Zig.callC (mem_Allocator_allocBytesWithAlignment__anon_1446b3d5ad8b p0 (1 : BitVec 64) i1)
+    match i2 with
+    | .error _ => (do
+      let i4 ← Zig.callRC (Zig.unwrapErr i2)
+      let i5 ← pure ((.error i4) : Except Zig.ErrName (Zig.Ptr))
+      pure (.ret i5))
+    | .ok v3 => (do
+      let i7 ← pure (v3)
+      let i8 ← pure ((.ok i7) : Except Zig.ErrName (Zig.Ptr))
+      pure (.ret i8))) : Zig.CM Tgt mem_Allocator_create__anon_4ec706fa1b9dLocals mem_Allocator_create__anon_4ec706fa1b9dExit).run' (default : mem_Allocator_create__anon_4ec706fa1b9dLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] mem_Allocator_create__anon_4ec706fa1b9d
+
+structure mem_Allocator_destroy__anon_43960e27cc71Locals where
+  deriving Inhabited
+
+inductive mem_Allocator_destroy__anon_43960e27cc71Exit where
+  | ret
+  | br8
+
+def mem_Allocator_destroy__anon_43960e27cc71 (p0 : mem_Allocator) (p1 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i2 ← pure (p1)
+    let i3 ← pure i2
+    let i4 ← pure (i3)
+    let i5 ← pure (⟨i4, (1 : BitVec 64)⟩ : Zig.Slice)
+    let i6 ← Zig.callRC (mem_Alignment_fromByteUnits (1 : BitVec 64))
+    let i7 ← Zig.callMC Zig.returnAddress
+    match ← ((do
+      let i9 ← pure ((p0).vtable)
+      let i10 ← Zig.callMC (Zig.ptrProject i9 (·.add 24))
+      let i11 ← Zig.load (Zig.Ptr) 8 i10
+      let i12 ← pure ((p0).ptr)
+      let _i13 ← (if i11 == (⟨some 6, 0⟩ : Zig.Ptr) then Zig.callC (heap_PageAllocator_free i12 i5 i6 i7) else if i11 == (⟨some 11, 0⟩ : Zig.Ptr) then Zig.callMC (heap_FixedBufferAllocator_free i12 i5 i6 i7) else if i11 == (⟨some 16, 0⟩ : Zig.Ptr) then Zig.callC (heap_ArenaAllocator_free i12 i5 i6 i7) else throw .illegal)
+      pure .br8) : Zig.CM Tgt mem_Allocator_destroy__anon_43960e27cc71Locals mem_Allocator_destroy__anon_43960e27cc71Exit) with
+    | .br8 => (do
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt mem_Allocator_destroy__anon_43960e27cc71Locals mem_Allocator_destroy__anon_43960e27cc71Exit).run' (default : mem_Allocator_destroy__anon_43960e27cc71Locals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] mem_Allocator_destroy__anon_43960e27cc71
+
+structure mem_Allocator_dupe__anon_63991a21d32cLocals where
+  deriving Inhabited
+
+inductive mem_Allocator_dupe__anon_63991a21d32cExit where
+  | ret (v : Except Zig.ErrName (Zig.Slice))
+  | br11
+  | br23
+
+def mem_Allocator_dupe__anon_63991a21d32c (p0 : mem_Allocator) (p1 : Zig.Slice) : Zig.ConcM Tgt (Except Zig.ErrName (Zig.Slice)) := do
+  let e ← ((do
+    let i2 ← pure p1.len
+    let i3 ← Zig.callC (mem_Allocator_alloc__anon_a8254a5f2b74 p0 i2)
+    match i3 with
+    | .error _ => (do
+      let i5 ← Zig.callRC (Zig.unwrapErr i3)
+      let i6 ← pure ((.error i5) : Except Zig.ErrName (Zig.Slice))
+      pure (.ret i6))
+    | .ok v4 => (do
+      let i8 ← pure v4.len
+      let i9 ← pure p1.len
+      let i10 ← pure (i8 == i9)
+      match ← ((do
+        if i10 then (do
+          pure .br11)
+        else (do
+          throw (.site mem_Allocator_dupe__anon_63991a21d32cLocals 14 .panic))) : Zig.CM Tgt mem_Allocator_dupe__anon_63991a21d32cLocals mem_Allocator_dupe__anon_63991a21d32cExit) with
+      | .br11 => (do
+        let i16 ← pure p1.ptr
+        let i17 ← pure v4.ptr
+        let i18 ← Zig.callMC (Zig.ptrProject i16 (·.elem 1 i8))
+        let i19 ← Zig.callMC (Zig.ptrProject i17 (·.elem 1 i8))
+        let i20 ← Zig.callMC (Zig.ptrLe i18 i17)
+        let i21 ← Zig.callMC (Zig.ptrLe i19 i16)
+        let i22 ← pure (i20 || i21)
+        match ← ((do
+          if i22 then (do
+            pure .br23)
+          else (do
+            throw (.site mem_Allocator_dupe__anon_63991a21d32cLocals 26 .panic))) : Zig.CM Tgt mem_Allocator_dupe__anon_63991a21d32cLocals mem_Allocator_dupe__anon_63991a21d32cExit) with
+        | .br23 => (do
+          let _i28 ← Zig.callMC (Zig.memcpy 1 1 1 v4.ptr i16 v4.len p1.len)
+          let i29 ← pure ((.ok v4) : Except Zig.ErrName (Zig.Slice))
+          pure (.ret i29))
+        | e => pure e)
+      | e => pure e)) : Zig.CM Tgt mem_Allocator_dupe__anon_63991a21d32cLocals mem_Allocator_dupe__anon_63991a21d32cExit).run' (default : mem_Allocator_dupe__anon_63991a21d32cLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] mem_Allocator_dupe__anon_63991a21d32c
+
+structure session_copyAllLocals where
+  copies : Option (Zig.Ptr)
+  it : Option (Zig.Ptr)
+  deriving Inhabited
+
+inductive session_copyAllExit where
+  | ret (v : Except Zig.ErrName (Option (Zig.Ptr)))
+  | br13
+  | br8
+  | br6
+  | rep7
+
+def session_copyAll.again7 : session_copyAllExit → Bool
+  | .rep7 => true
+  | _ => false
+
+def session_copyAll.loop7 (p0 : mem_Allocator) : Zig.CM Tgt session_copyAllLocals session_copyAllExit := do
+  Zig.callMC Zig.tick
+  match ← ((do
+    let i9 ← pure ((← get).it)
+    let i10 ← Zig.callRC (Zig.optPtrIsSome i9)
+    if i10 then (do
+      let i12 ← Zig.optPayload i9
+      match ← ((do
+        let i14 ← Zig.callC (mem_Allocator_create__anon_1e39676912c1 p0)
+        match i14 with
+        | .error _ => (do
+          let i16 ← Zig.callRC (Zig.unwrapErr i14)
+          let i17 ← pure ((.error i16) : Except Zig.ErrName (Option (Zig.Ptr)))
+          pure (.ret i17))
+        | .ok v15 => (do
+          let i19 ← Zig.callMC (Zig.ptrProject i12 (·.add 8))
+          let i20 ← Zig.load (Zig.Slice) 8 i19
+          let i21 ← Zig.callC (mem_Allocator_dupe__anon_63991a21d32c p0 i20)
+          match i21 with
+          | .error _ => (do
+            let i23 ← Zig.callRC (Zig.unwrapErr i21)
+            let i24 ← pure ((.error i23) : Except Zig.ErrName (Option (Zig.Ptr)))
+            pure (.ret i24))
+          | .ok v22 => (do
+            let i26 ← pure v15
+            let i27 ← pure ((← get).copies)
+            let _i28 ← Zig.store (α := Option (Zig.Ptr)) 8 i26 i27
+            let i29 ← Zig.callMC (Zig.ptrProject v15 (·.add 8))
+            let _i30 ← Zig.store (α := Zig.Slice) 8 i29 v22
+            let i31 ← pure (some v15)
+            let _i32 ← modify (fun s => { s with copies := i31 })
+            pure .br13))) : Zig.CM Tgt session_copyAllLocals session_copyAllExit) with
+      | .br13 => (do
+        let i34 ← pure i12
+        let i35 ← Zig.load (Option (Zig.Ptr)) 8 i34
+        let _i36 ← modify (fun s => { s with it := i35 })
+        pure .br8)
+      | e => pure e)
+    else (do
+      pure .br6)) : Zig.CM Tgt session_copyAllLocals session_copyAllExit) with
+  | .br8 => (do
+    pure .rep7)
+  | e => pure e
+
+def session_copyAll (p0 : mem_Allocator) (p1 : Option (Zig.Ptr)) : Zig.ConcM Tgt (Except Zig.ErrName (Option (Zig.Ptr))) := do
+  let e ← ((do
+    let _i3 ← modify (fun s => { s with copies := none })
+    let _i5 ← modify (fun s => { s with it := p1 })
+    match ← ((do
+      Zig.loop (session_copyAll.loop7 p0) session_copyAll.again7) : Zig.CM Tgt session_copyAllLocals session_copyAllExit) with
+    | .br6 => (do
+      let i40 ← pure ((← get).copies)
+      let i41 ← pure ((.ok i40) : Except Zig.ErrName (Option (Zig.Ptr)))
+      pure (.ret i41))
+    | e => pure e) : Zig.CM Tgt session_copyAllLocals session_copyAllExit).run' (default : session_copyAllLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] session_copyAll.loop7 session_copyAll
+
+structure session_sumBytesLocals where
+  sum : BitVec 64
+  local3 : BitVec 64
+  deriving Inhabited
+
+inductive session_sumBytesExit where
+  | ret (v : BitVec 64)
+  | br9
+  | br6
+  | rep7
+
+def session_sumBytes.again7 : session_sumBytesExit → Bool
+  | .rep7 => true
+  | _ => false
+
+def session_sumBytes.loop7 (p0 : Array (BitVec 8)) (i5 : BitVec 64) : Zig.M session_sumBytesLocals session_sumBytesExit := do
+  let i8 ← pure ((← get).local3)
+  match ← ((do
+    let i10 ← pure (i8)
+    let i11 ← pure (i5)
+    let i12 ← pure (Zig.lt false i10 i11)
+    if i12 then (do
+      let i14 ← Zig.call (Zig.index p0 i8)
+      let i15 ← pure ((← get).sum)
+      let i16 ← Zig.intCast false false 64 i14 (safe := false)
+      let i17 ← pure (Zig.addWrap i15 i16)
+      let _i18 ← modify (fun s => { s with sum := i17 })
+      pure .br9)
+    else (do
+      pure .br6)) : Zig.M session_sumBytesLocals session_sumBytesExit) with
+  | .br9 => (do
+    let i21 ← Zig.add false i8 (1 : BitVec 64) (safe := false)
+    let _i22 ← modify (fun s => { s with local3 := i21 })
+    pure .rep7)
+  | e => pure e
+
+def session_sumBytes (p0 : Array (BitVec 8)) : Zig.Result (BitVec 64) := do
+  let e ← ((do
+    let _i2 ← modify (fun s => { s with sum := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with local3 := (0 : BitVec 64) })
+    let i5 ← pure (Zig.len p0)
+    match ← ((do
+      Zig.loop (session_sumBytes.loop7 p0 i5) session_sumBytes.again7) : Zig.M session_sumBytesLocals session_sumBytesExit) with
+    | .br6 => (do
+      let i24 ← pure ((← get).sum)
+      pure (.ret i24))
+    | e => pure e) : Zig.M session_sumBytesLocals session_sumBytesExit).run' (default : session_sumBytesLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] session_sumBytes.loop7 session_sumBytes
+
+structure session_checksumLocals where
+  sum : BitVec 64
+  it : Option (Zig.Ptr)
+  deriving Inhabited
+
+inductive session_checksumExit where
+  | ret (v : BitVec 64)
+  | br7
+  | br5
+  | rep6
+
+def session_checksum.again6 : session_checksumExit → Bool
+  | .rep6 => true
+  | _ => false
+
+def session_checksum.loop6  : Zig.MM session_checksumLocals session_checksumExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i8 ← pure ((← get).it)
+    let i9 ← Zig.callR (Zig.optPtrIsSome i8)
+    if i9 then (do
+      let i11 ← Zig.optPayload i8
+      let i12 ← pure ((← get).sum)
+      let i13 ← Zig.callM (Zig.ptrProject i11 (·.add 8))
+      let i14 ← Zig.load (Zig.Slice) 8 i13
+      let i15 ← pure (i14)
+      let i16 ← Zig.callR (session_sumBytes (← Zig.callM (Zig.readSlice (BitVec 8) 1 i15)))
+      let i17 ← pure (Zig.addWrap i12 i16)
+      let _i18 ← modify (fun s => { s with sum := i17 })
+      let i19 ← pure i11
+      let i20 ← Zig.load (Option (Zig.Ptr)) 8 i19
+      let i21 ← pure (i20)
+      let _i22 ← modify (fun s => { s with it := i21 })
+      pure .br7)
+    else (do
+      pure .br5)) : Zig.MM session_checksumLocals session_checksumExit) with
+  | .br7 => (do
+    pure .rep6)
+  | e => pure e
+
+def session_checksum (p0 : Option (Zig.Ptr)) : Zig.MemM (BitVec 64) := do
+  let e ← ((do
+    let _i2 ← modify (fun s => { s with sum := (0 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with it := p0 })
+    match ← ((do
+      Zig.loop (session_checksum.loop6 ) session_checksum.again6) : Zig.MM session_checksumLocals session_checksumExit) with
+    | .br5 => (do
+      let i26 ← pure ((← get).sum)
+      pure (.ret i26))
+    | e => pure e) : Zig.MM session_checksumLocals session_checksumExit).run' (default : session_checksumLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] session_checksum.loop6 session_checksum
+
+structure session_answerLocals where
+  deriving Inhabited
+
+inductive session_answerExit where
+  | ret (v : Except Zig.ErrName (BitVec 64))
+
+def session_answer (p0 : mem_Allocator) (p1 : Option (Zig.Ptr)) : Zig.ConcM Tgt (Except Zig.ErrName (BitVec 64)) := do
+  let e ← ((do
+    let i2 ← Zig.callC (session_copyAll p0 p1)
+    match i2 with
+    | .error _ => (do
+      let i4 ← Zig.callRC (Zig.unwrapErr i2)
+      let i5 ← pure ((.error i4) : Except Zig.ErrName (BitVec 64))
+      pure (.ret i5))
+    | .ok v3 => (do
+      let i7 ← pure (v3)
+      let i8 ← Zig.callMC (session_checksum i7)
+      let i9 ← pure ((.ok i8) : Except Zig.ErrName (BitVec 64))
+      pure (.ret i9))) : Zig.CM Tgt session_answerLocals session_answerExit).run' (default : session_answerLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] session_answer
+
+structure session_arenaDeinitLocals where
+  deriving Inhabited
+
+inductive session_arenaDeinitExit where
+  | ret
+  | br4
+
+def session_arenaDeinit (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i1 ← Zig.callMC (do pure (BitVec.ofInt 64 (← Zig.ptrAddr p0)))
+    let i2 ← pure (i1 &&& (7 : BitVec 64))
+    let i3 ← pure (i2 == (0 : BitVec 64))
+    match ← ((do
+      if i3 then (do
+        pure .br4)
+      else (do
+        throw (.site session_arenaDeinitLocals 7 .panic))) : Zig.CM Tgt session_arenaDeinitLocals session_arenaDeinitExit) with
+    | .br4 => (do
+      let i9 ← Zig.callMC (Zig.checkAlign 8 p0 >>= fun _ => pure p0)
+      let i10 ← Zig.load (heap_ArenaAllocator) 8 i9
+      let _i11 ← Zig.callC (heap_ArenaAllocator_deinit i10)
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt session_arenaDeinitLocals session_arenaDeinitExit).run' (default : session_arenaDeinitLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] session_arenaDeinit
+
+structure session_arenaResetLocals where
+  deriving Inhabited
+
+inductive session_arenaResetExit where
+  | ret
+  | br4
+
+def session_arenaReset (p0 : Zig.Ptr) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let i1 ← Zig.callMC (do pure (BitVec.ofInt 64 (← Zig.ptrAddr p0)))
+    let i2 ← pure (i1 &&& (7 : BitVec 64))
+    let i3 ← pure (i2 == (0 : BitVec 64))
+    match ← ((do
+      if i3 then (do
+        pure .br4)
+      else (do
+        throw (.site session_arenaResetLocals 7 .panic))) : Zig.CM Tgt session_arenaResetLocals session_arenaResetExit) with
+    | .br4 => (do
+      let i9 ← Zig.callMC (Zig.checkAlign 8 p0 >>= fun _ => pure p0)
+      let _i10 ← Zig.callC (heap_ArenaAllocator_reset i9 heap_ArenaAllocator_ResetMode.free_all)
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt session_arenaResetLocals session_arenaResetExit).run' (default : session_arenaResetLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] session_arenaReset
+
+structure session_arenaScopeLocals where
+  local1 : session_Scope
+  deriving Inhabited
+
+inductive session_arenaScopeExit where
+  | ret (v : session_Scope)
+
+def session_arenaScope (p0 : Zig.Ptr) : Zig.MemM (session_Scope) := do
+  let e ← ((do
+    let i3 ← Zig.callM (heap_ArenaAllocator_allocator p0)
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with allocator := i3 } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with reset := (⟨some 17, 0⟩ : Zig.Ptr) } })
+    let _i8 ← modify (fun s => { s with local1 := { s.local1 with deinit := (⟨some 18, 0⟩ : Zig.Ptr) } })
+    pure (.ret (← get).local1)) : Zig.MM session_arenaScopeLocals session_arenaScopeExit).run' (default : session_arenaScopeLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] session_arenaScope
+
+structure session_arena_closeLocals where
+  arena : Zig.Ptr
+  deriving Inhabited
+
+inductive session_arena_closeExit where
+  | ret (v : BitVec 8)
+  | br5 (v : Zig.Ptr)
+  | br16
+
+def session_arena_close (p0 : BitVec 8) (p1 : Bool) : Zig.ConcM Tgt (BitVec 8) := do
+  let s2 ← Zig.allocStack 32 8
+  let e ← ((do
+    let i2 ← pure (← get).arena
+    let i3 ← Zig.callMC (heap_ArenaAllocator_init ({ ptr := (← Zig.callMC Zig.undefPtr), vtable := (⟨some 1, 0⟩ : Zig.Ptr) } : mem_Allocator))
+    let _i4 ← Zig.store (α := heap_ArenaAllocator) 8 i2 i3
+    match ← ((do
+      let i6 ← Zig.callMC (heap_ArenaAllocator_allocator i2)
+      let i7 ← Zig.callC (mem_Allocator_create__anon_4ec706fa1b9d i6)
+      let i8 ← pure (Zig.isNonErr i7)
+      if i8 then (do
+        let i10 ← Zig.callRC (Zig.unwrapPayload i7)
+        pure (.br5 i10))
+      else (do
+        let _i12 ← Zig.callRC (Zig.unwrapErr i7)
+        pure (.ret (0 : BitVec 8)))) : Zig.CM Tgt session_arena_closeLocals session_arena_closeExit) with
+    | .br5 v5 => (do
+      let _i14 ← Zig.store (α := BitVec 8) 1 v5 p0
+      let i15 ← Zig.load (BitVec 8) 1 v5
+      match ← ((do
+        if p1 then (do
+          let i18 ← pure (i2)
+          let _i19 ← Zig.callC (session_arenaDeinit i18)
+          pure .br16)
+        else (do
+          pure .br16)) : Zig.CM Tgt session_arena_closeLocals session_arena_closeExit) with
+      | .br16 => (do
+        pure (.ret i15))
+      | e => pure e)
+    | e => pure e) : Zig.CM Tgt session_arena_closeLocals session_arena_closeExit).run' { (default : session_arena_closeLocals) with arena := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] session_arena_close
+
+structure session_arena_cross_freeLocals where
+  log : Zig.Ptr
+  arena : Zig.Ptr
+  deriving Inhabited
+
+inductive session_arena_cross_freeExit where
+  | ret (v : BitVec 8)
+  | br7 (v : Zig.Ptr)
+
+def session_arena_cross_free (p0 : BitVec 8) : Zig.ConcM Tgt (BitVec 8) := do
+  let s4 ← Zig.allocStack 32 8
+  let s1 ← Zig.allocStack 24 8
+  let e ← ((do
+    let i1 ← pure (← get).log
+    let i2 ← Zig.callMC (heap_FixedBufferAllocator_init (⟨(⟨some 19, 0⟩ : Zig.Ptr), (16 : BitVec 64)⟩ : Zig.Slice))
+    let _i3 ← Zig.store (α := heap_FixedBufferAllocator) 8 i1 i2
+    let i4 ← pure (← get).arena
+    let i5 ← Zig.callMC (heap_ArenaAllocator_init ({ ptr := (← Zig.callMC Zig.undefPtr), vtable := (⟨some 1, 0⟩ : Zig.Ptr) } : mem_Allocator))
+    let _i6 ← Zig.store (α := heap_ArenaAllocator) 8 i4 i5
+    match ← ((do
+      let i8 ← Zig.callMC (heap_ArenaAllocator_allocator i4)
+      let i9 ← Zig.callC (mem_Allocator_create__anon_4ec706fa1b9d i8)
+      let i10 ← pure (Zig.isNonErr i9)
+      if i10 then (do
+        let i12 ← Zig.callRC (Zig.unwrapPayload i9)
+        pure (.br7 i12))
+      else (do
+        let _i14 ← Zig.callRC (Zig.unwrapErr i9)
+        pure (.ret (0 : BitVec 8)))) : Zig.CM Tgt session_arena_cross_freeLocals session_arena_cross_freeExit) with
+    | .br7 v7 => (do
+      let _i16 ← Zig.store (α := BitVec 8) 1 v7 p0
+      let i17 ← Zig.callMC (heap_FixedBufferAllocator_allocator i1)
+      let _i18 ← Zig.callC (mem_Allocator_destroy__anon_43960e27cc71 i17 v7)
+      pure (.ret p0))
+    | e => pure e) : Zig.CM Tgt session_arena_cross_freeLocals session_arena_cross_freeExit).run' { (default : session_arena_cross_freeLocals) with arena := s4, log := s1 }
+  Zig.free s1
+  Zig.free s4
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] session_arena_cross_free
+
+structure session_fixedResetLocals where
+  deriving Inhabited
+
+inductive session_fixedResetExit where
+  | ret
+  | br4
+
+def session_fixedReset (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
+  let e ← ((do
+    let i1 ← Zig.callM (do pure (BitVec.ofInt 64 (← Zig.ptrAddr p0)))
+    let i2 ← pure (i1 &&& (7 : BitVec 64))
+    let i3 ← pure (i2 == (0 : BitVec 64))
+    match ← ((do
+      if i3 then (do
+        pure .br4)
+      else (do
+        throw (.site session_fixedResetLocals 7 .panic))) : Zig.MM session_fixedResetLocals session_fixedResetExit) with
+    | .br4 => (do
+      let i9 ← Zig.callM (Zig.checkAlign 8 p0 >>= fun _ => pure p0)
+      let _i10 ← Zig.callM (heap_FixedBufferAllocator_reset i9)
+      pure .ret)
+    | e => pure e) : Zig.MM session_fixedResetLocals session_fixedResetExit).run' (default : session_fixedResetLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] session_fixedReset
+
+structure session_fixedDeinitLocals where
+  deriving Inhabited
+
+inductive session_fixedDeinitExit where
+  | ret
+
+def session_fixedDeinit (p0 : Zig.Ptr) : Zig.MemM (Unit) := do
+  let e ← ((do
+    pure .ret) : Zig.MM session_fixedDeinitLocals session_fixedDeinitExit).run' (default : session_fixedDeinitLocals)
+  match e with
+  | .ret => pure ()
+
+attribute [zig_run] session_fixedDeinit
+
+structure session_serveLocals where
+  it : Option (Zig.Ptr)
+  deriving Inhabited
+
+inductive session_serveExit where
+  | ret
+  | br12 (v : Option (BitVec 64))
+  | br6
+  | br4
+  | rep5
+
+def session_serve.again5 : session_serveExit → Bool
+  | .rep5 => true
+  | _ => false
+
+def session_serve.loop5 (p0 : session_Scope) : Zig.CM Tgt session_serveLocals session_serveExit := do
+  Zig.callMC Zig.tick
+  match ← ((do
+    let i7 ← pure ((← get).it)
+    let i8 ← Zig.callRC (Zig.optPtrIsSome i7)
+    if i8 then (do
+      let i10 ← Zig.optPayload i7
+      let i11 ← Zig.callMC (Zig.ptrProject i10 (·.add 16))
+      match ← ((do
+        let i13 ← pure ((p0).allocator)
+        let i14 ← Zig.callMC (Zig.ptrProject i10 (·.add 8))
+        let i15 ← Zig.load (Option (Zig.Ptr)) 8 i14
+        let i16 ← Zig.callC (session_answer i13 i15)
+        let i17 ← pure (Zig.isNonErr i16)
+        if i17 then (do
+          let i19 ← Zig.callRC (Zig.unwrapPayload i16)
+          let i20 ← pure (some i19)
+          pure (.br12 i20))
+        else (do
+          let _i22 ← Zig.callRC (Zig.unwrapErr i16)
+          pure (.br12 none))) : Zig.CM Tgt session_serveLocals session_serveExit) with
+      | .br12 v12 => (do
+        let _i24 ← Zig.store (α := Option (BitVec 64)) 8 i11 v12
+        let i25 ← pure ((p0).reset)
+        let i26 ← pure ((p0).allocator)
+        let i27 ← pure ((i26).ptr)
+        let _i28 ← (if i25 == (⟨some 17, 0⟩ : Zig.Ptr) then Zig.callC (session_arenaReset i27) else if i25 == (⟨some 18, 0⟩ : Zig.Ptr) then Zig.callC (session_arenaDeinit i27) else if i25 == (⟨some 23, 0⟩ : Zig.Ptr) then Zig.callMC (session_fixedReset i27) else if i25 == (⟨some 24, 0⟩ : Zig.Ptr) then Zig.callMC (session_fixedDeinit i27) else throw .illegal)
+        let i29 ← pure i10
+        let i30 ← Zig.load (Option (Zig.Ptr)) 8 i29
+        let _i31 ← modify (fun s => { s with it := i30 })
+        pure .br6)
+      | e => pure e)
+    else (do
+      pure .br4)) : Zig.CM Tgt session_serveLocals session_serveExit) with
+  | .br6 => (do
+    pure .rep5)
+  | e => pure e
+
+def session_serve (p0 : session_Scope) (p1 : Option (Zig.Ptr)) : Zig.ConcM Tgt (Unit) := do
+  let e ← ((do
+    let _i3 ← modify (fun s => { s with it := p1 })
+    match ← ((do
+      Zig.loop (session_serve.loop5 p0) session_serve.again5) : Zig.CM Tgt session_serveLocals session_serveExit) with
+    | .br4 => (do
+      let i35 ← pure ((p0).deinit)
+      let i36 ← pure ((p0).allocator)
+      let i37 ← pure ((i36).ptr)
+      let _i38 ← (if i35 == (⟨some 17, 0⟩ : Zig.Ptr) then Zig.callC (session_arenaReset i37) else if i35 == (⟨some 18, 0⟩ : Zig.Ptr) then Zig.callC (session_arenaDeinit i37) else if i35 == (⟨some 23, 0⟩ : Zig.Ptr) then Zig.callMC (session_fixedReset i37) else if i35 == (⟨some 24, 0⟩ : Zig.Ptr) then Zig.callMC (session_fixedDeinit i37) else throw .illegal)
+      pure .ret)
+    | e => pure e) : Zig.CM Tgt session_serveLocals session_serveExit).run' (default : session_serveLocals)
+  match e with
+  | .ret => pure ()
+  | _ => throw .panic
+
+attribute [zig_run] session_serve.loop5 session_serve
+
+structure session_twoRequestsLocals where
+  text : Zig.Ptr
+  second : Zig.Ptr
+  first : Zig.Ptr
+  third : Zig.Ptr
+  last : Zig.Ptr
+  head : Zig.Ptr
+  deriving Inhabited
+
+inductive session_twoRequestsExit where
+  | ret (v : BitVec 64)
+  | br54 (v : BitVec 64)
+  | br62 (v : BitVec 64)
+
+def session_twoRequests (p0 : session_Scope) (p1 : BitVec 8) : Zig.ConcM Tgt (BitVec 64) := do
+  let s2 ← Zig.allocStack 3 1
+  let s7 ← Zig.allocStack 24 8
+  let s26 ← Zig.allocStack 24 8
+  let s35 ← Zig.allocStack 32 8
+  let s16 ← Zig.allocStack 24 8
+  let s43 ← Zig.allocStack 32 8
+  let e ← ((do
+    let i2 ← pure (← get).text
+    let i3 ← pure (Zig.addWrap p1 (1 : BitVec 8))
+    let i4 ← pure (Zig.addWrap p1 (2 : BitVec 8))
+    let i5 ← pure (#v[p1, i3, i4] : Vector (BitVec 8) 3)
+    let _i6 ← Zig.store (α := Vector (BitVec 8) 3) 1 i2 i5
+    let i7 ← pure (← get).second
+    let i8 ← pure i7
+    let _i9 ← Zig.store (α := Option (Zig.Ptr)) 8 i8 none
+    let i10 ← Zig.callMC (Zig.ptrProject i7 (·.add 8))
+    let i11 ← pure (i2)
+    let i12 ← Zig.callMC (Zig.ptrProject i11 (·.elem 1 (1 : BitVec 64)))
+    let i13 ← pure (i12)
+    let i14 ← pure (⟨i13, (1 : BitVec 64)⟩ : Zig.Slice)
+    let _i15 ← Zig.store (α := Zig.Slice) 8 i10 i14
+    let i16 ← pure (← get).first
+    let i17 ← pure i16
+    let i18 ← pure (some i7)
+    let _i19 ← Zig.store (α := Option (Zig.Ptr)) 8 i17 i18
+    let i20 ← Zig.callMC (Zig.ptrProject i16 (·.add 8))
+    let i21 ← pure (i2)
+    let i22 ← pure i21
+    let i23 ← pure (i22)
+    let i24 ← pure (⟨i23, (1 : BitVec 64)⟩ : Zig.Slice)
+    let _i25 ← Zig.store (α := Zig.Slice) 8 i20 i24
+    let i26 ← pure (← get).third
+    let i27 ← pure i26
+    let _i28 ← Zig.store (α := Option (Zig.Ptr)) 8 i27 none
+    let i29 ← Zig.callMC (Zig.ptrProject i26 (·.add 8))
+    let i30 ← pure (i2)
+    let i31 ← Zig.callMC (Zig.ptrProject i30 (·.elem 1 (2 : BitVec 64)))
+    let i32 ← pure (i31)
+    let i33 ← pure (⟨i32, (1 : BitVec 64)⟩ : Zig.Slice)
+    let _i34 ← Zig.store (α := Zig.Slice) 8 i29 i33
+    let i35 ← pure (← get).last
+    let i36 ← pure i35
+    let _i37 ← Zig.store (α := Option (Zig.Ptr)) 8 i36 none
+    let i38 ← Zig.callMC (Zig.ptrProject i35 (·.add 8))
+    let i39 ← pure (some i26)
+    let _i40 ← Zig.store (α := Option (Zig.Ptr)) 8 i38 i39
+    let i41 ← Zig.callMC (Zig.ptrProject i35 (·.add 16))
+    let _i42 ← Zig.store (α := Option (BitVec 64)) 8 i41 none
+    let i43 ← pure (← get).head
+    let i44 ← pure i43
+    let i45 ← pure (some i35)
+    let _i46 ← Zig.store (α := Option (Zig.Ptr)) 8 i44 i45
+    let i47 ← Zig.callMC (Zig.ptrProject i43 (·.add 8))
+    let i48 ← pure (some i16)
+    let _i49 ← Zig.store (α := Option (Zig.Ptr)) 8 i47 i48
+    let i50 ← Zig.callMC (Zig.ptrProject i43 (·.add 16))
+    let _i51 ← Zig.store (α := Option (BitVec 64)) 8 i50 none
+    let i52 ← pure (some i43)
+    let _i53 ← Zig.callC (session_serve p0 i52)
+    match ← ((do
+      let i55 ← Zig.callMC (Zig.ptrProject i43 (·.add 16))
+      let i56 ← Zig.load (Option (BitVec 64)) 8 i55
+      let i57 ← pure ((i56).isSome)
+      if i57 then (do
+        let i59 ← Zig.optPayload i56
+        pure (.br54 i59))
+      else (do
+        pure (.br54 (65535 : BitVec 64)))) : Zig.CM Tgt session_twoRequestsLocals session_twoRequestsExit) with
+    | .br54 v54 => (do
+      match ← ((do
+        let i63 ← Zig.callMC (Zig.ptrProject i35 (·.add 16))
+        let i64 ← Zig.load (Option (BitVec 64)) 8 i63
+        let i65 ← pure ((i64).isSome)
+        if i65 then (do
+          let i67 ← Zig.optPayload i64
+          pure (.br62 i67))
+        else (do
+          pure (.br62 (65535 : BitVec 64)))) : Zig.CM Tgt session_twoRequestsLocals session_twoRequestsExit) with
+      | .br62 v62 => (do
+        let i70 ← pure (Zig.shl v62 (16 : BitVec 6))
+        let i71 ← pure (v54 ||| i70)
+        pure (.ret i71))
+      | e => pure e)
+    | e => pure e) : Zig.CM Tgt session_twoRequestsLocals session_twoRequestsExit).run' { (default : session_twoRequestsLocals) with text := s2, second := s7, third := s26, last := s35, first := s16, head := s43 }
+  Zig.free s43
+  Zig.free s16
+  Zig.free s35
+  Zig.free s26
+  Zig.free s7
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] session_twoRequests
+
+structure session_arena_sessionLocals where
+  log : Zig.Ptr
+  deriving Inhabited
+
+inductive session_arena_sessionExit where
+  | ret (v : BitVec 64)
+  | br5 (v : Zig.Ptr)
+  | br22
+
+def session_arena_session (p0 : BitVec 8) (p1 : BitVec 64) : Zig.ConcM Tgt (BitVec 64) := do
+  let s2 ← Zig.allocStack 24 8
+  let e ← ((do
+    let i2 ← pure (← get).log
+    let i3 ← Zig.callMC (heap_FixedBufferAllocator_init (⟨(⟨some 19, 0⟩ : Zig.Ptr), (16 : BitVec 64)⟩ : Zig.Slice))
+    let _i4 ← Zig.store (α := heap_FixedBufferAllocator) 8 i2 i3
+    match ← ((do
+      let i6 ← Zig.callMC (heap_FixedBufferAllocator_allocator i2)
+      let i7 ← Zig.callC (mem_Allocator_create__anon_496c6df2f4ba i6)
+      let i8 ← pure (Zig.isNonErr i7)
+      if i8 then (do
+        let i10 ← Zig.callRC (Zig.unwrapPayload i7)
+        pure (.br5 i10))
+      else (do
+        let _i12 ← Zig.callRC (Zig.unwrapErr i7)
+        pure (.ret (0 : BitVec 64)))) : Zig.CM Tgt session_arena_sessionLocals session_arena_sessionExit) with
+    | .br5 v5 => (do
+      let i14 ← Zig.intCast false false 64 p0 (safe := false)
+      let _i15 ← Zig.store (α := BitVec 64) 8 v5 i14
+      let i16 ← pure (p1)
+      let i17 ← pure (Zig.min false (1024 : BitVec 64) i16)
+      let i18 ← Zig.intCast false false 11 i17 (safe := false)
+      let i19 ← Zig.intCast false false 64 i18 (safe := false)
+      let i20 ← Zig.sub false i19 (0 : BitVec 64) (safe := false)
+      let i21 ← pure (Zig.le false i19 (1024 : BitVec 64))
+      match ← ((do
+        if i21 then (do
+          pure .br22)
+        else (do
+          throw (.site session_arena_sessionLocals 25 .outOfBounds))) : Zig.CM Tgt session_arena_sessionLocals session_arena_sessionExit) with
+      | .br22 => (do
+        let i27 ← pure (⟨(⟨some 20, 0⟩ : Zig.Ptr), i20⟩ : Zig.Slice)
+        let i28 ← Zig.callMC (heap_FixedBufferAllocator_init i27)
+        let _i29 ← Zig.store (α := heap_FixedBufferAllocator) 8 (⟨some 21, 0⟩ : Zig.Ptr) i28
+        let i30 ← Zig.callMC (heap_FixedBufferAllocator_allocator (⟨some 21, 0⟩ : Zig.Ptr))
+        let i31 ← Zig.callMC (heap_ArenaAllocator_init i30)
+        let _i32 ← Zig.store (α := heap_ArenaAllocator) 8 (⟨some 22, 0⟩ : Zig.Ptr) i31
+        let i33 ← Zig.callMC (session_arenaScope (⟨some 22, 0⟩ : Zig.Ptr))
+        let i34 ← Zig.callC (session_twoRequests i33 p0)
+        let i35 ← Zig.load (BitVec 64) 8 v5
+        let i36 ← pure (Zig.shl i35 (32 : BitVec 6))
+        let i37 ← pure (i34 ||| i36)
+        let i38 ← Zig.callMC (heap_FixedBufferAllocator_allocator i2)
+        let _i39 ← Zig.callC (mem_Allocator_destroy__anon_d74a2d8a982d i38 v5)
+        pure (.ret i37))
+      | e => pure e)
+    | e => pure e) : Zig.CM Tgt session_arena_sessionLocals session_arena_sessionExit).run' { (default : session_arena_sessionLocals) with log := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] session_arena_session
+
+structure session_fixedScopeLocals where
+  local1 : session_Scope
+  deriving Inhabited
+
+inductive session_fixedScopeExit where
+  | ret (v : session_Scope)
+
+def session_fixedScope (p0 : Zig.Ptr) : Zig.MemM (session_Scope) := do
+  let e ← ((do
+    let i3 ← Zig.callM (heap_FixedBufferAllocator_allocator p0)
+    let _i4 ← modify (fun s => { s with local1 := { s.local1 with allocator := i3 } })
+    let _i6 ← modify (fun s => { s with local1 := { s.local1 with reset := (⟨some 23, 0⟩ : Zig.Ptr) } })
+    let _i8 ← modify (fun s => { s with local1 := { s.local1 with deinit := (⟨some 24, 0⟩ : Zig.Ptr) } })
+    pure (.ret (← get).local1)) : Zig.MM session_fixedScopeLocals session_fixedScopeExit).run' (default : session_fixedScopeLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] session_fixedScope
+
+structure session_arena_session_fixedLocals where
+  fixed : Zig.Ptr
+  deriving Inhabited
+
+inductive session_arena_session_fixedExit where
+  | ret (v : BitVec 64)
+  | br9
+
+def session_arena_session_fixed (p0 : BitVec 8) (p1 : BitVec 64) : Zig.ConcM Tgt (BitVec 64) := do
+  let s2 ← Zig.allocStack 24 8
+  let e ← ((do
+    let i2 ← pure (← get).fixed
+    let i3 ← pure (p1)
+    let i4 ← pure (Zig.min false (1024 : BitVec 64) i3)
+    let i5 ← Zig.intCast false false 11 i4 (safe := false)
+    let i6 ← Zig.intCast false false 64 i5 (safe := false)
+    let i7 ← Zig.sub false i6 (0 : BitVec 64) (safe := false)
+    let i8 ← pure (Zig.le false i6 (1024 : BitVec 64))
+    match ← ((do
+      if i8 then (do
+        pure .br9)
+      else (do
+        throw (.site session_arena_session_fixedLocals 12 .outOfBounds))) : Zig.CM Tgt session_arena_session_fixedLocals session_arena_session_fixedExit) with
+    | .br9 => (do
+      let i14 ← pure (⟨(⟨some 20, 0⟩ : Zig.Ptr), i7⟩ : Zig.Slice)
+      let i15 ← Zig.callMC (heap_FixedBufferAllocator_init i14)
+      let _i16 ← Zig.store (α := heap_FixedBufferAllocator) 8 i2 i15
+      let i17 ← Zig.callMC (session_fixedScope i2)
+      let i18 ← Zig.callC (session_twoRequests i17 p0)
+      pure (.ret i18))
+    | e => pure e) : Zig.CM Tgt session_arena_session_fixedLocals session_arena_session_fixedExit).run' { (default : session_arena_session_fixedLocals) with fixed := s2 }
+  Zig.free s2
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] session_arena_session_fixed
+
+structure session_arena_staleLocals where
+  arena : Zig.Ptr
+  deriving Inhabited
+
+inductive session_arena_staleExit where
+  | ret (v : BitVec 8)
+  | br4 (v : Zig.Ptr)
+
+def session_arena_stale (p0 : BitVec 8) : Zig.ConcM Tgt (BitVec 8) := do
+  let s1 ← Zig.allocStack 32 8
+  let e ← ((do
+    let i1 ← pure (← get).arena
+    let i2 ← Zig.callMC (heap_ArenaAllocator_init ({ ptr := (← Zig.callMC Zig.undefPtr), vtable := (⟨some 1, 0⟩ : Zig.Ptr) } : mem_Allocator))
+    let _i3 ← Zig.store (α := heap_ArenaAllocator) 8 i1 i2
+    match ← ((do
+      let i5 ← Zig.callMC (heap_ArenaAllocator_allocator i1)
+      let i6 ← Zig.callC (mem_Allocator_create__anon_4ec706fa1b9d i5)
+      let i7 ← pure (Zig.isNonErr i6)
+      if i7 then (do
+        let i9 ← Zig.callRC (Zig.unwrapPayload i6)
+        pure (.br4 i9))
+      else (do
+        let _i11 ← Zig.callRC (Zig.unwrapErr i6)
+        pure (.ret (0 : BitVec 8)))) : Zig.CM Tgt session_arena_staleLocals session_arena_staleExit) with
+    | .br4 v4 => (do
+      let _i13 ← Zig.store (α := BitVec 8) 1 v4 p0
+      let i14 ← pure (i1)
+      let _i15 ← Zig.callC (session_arenaReset i14)
+      let i16 ← Zig.load (BitVec 8) 1 v4
+      pure (.ret i16))
+    | e => pure e) : Zig.CM Tgt session_arena_staleLocals session_arena_staleExit).run' { (default : session_arena_staleLocals) with arena := s1 }
+  Zig.free s1
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] session_arena_stale
 
 /-- Runs a spawn target (`Zig.Sched.run`). -/
 def dispatch : Tgt → Zig.ConcM Tgt Unit :=

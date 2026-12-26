@@ -2996,6 +2996,10 @@
           "anchor": "theorem assume_run"
         },
         {
+          "path": "tests/roadmap/io-threaded/IoThreaded/HandoffTimedRuns.lean",
+          "anchor": "theorem timeout_not_unsignaled"
+        },
+        {
           "path": "tests/roadmap/event-reuse/EventReuse/Neg.lean",
           "anchor": "theorem next_early"
         },
@@ -3014,6 +3018,10 @@
         {
           "path": "tests/roadmap/event-timed/EventTimed/Neg.lean",
           "anchor": "theorem never_times_out"
+        },
+        {
+          "path": "tests/roadmap/event-timed/EventTimed/Neg.lean",
+          "anchor": "theorem once_never_late"
         },
         {
           "path": "tests/roadmap/event-timed/EventTimed/Runs.lean",
@@ -3293,6 +3301,16 @@
           "category": "invariant-transfer"
         },
         {
+          "name": "threaded-cond-timeout-keeps-registration",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "threaded-cond-timeout-without-mutex",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
           "name": "event-not-reset",
           "path": "tests/roadmap/event-reuse/mutations.py",
           "category": "invariant-transfer"
@@ -3350,6 +3368,16 @@
         {
           "name": "darwin-unlock-keeps-lock",
           "path": "tests/roadmap/cond-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "client-never-set",
+          "path": "tests/roadmap/event-timed/mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "client-no-join",
+          "path": "tests/roadmap/event-timed/mutations.py",
           "category": "invariant-transfer"
         },
         {
@@ -3474,6 +3502,18 @@
         {
           "path": "tests/roadmap/alloc-slots/AllocSlots/Neg.lean",
           "anchor": "theorem foreign_run"
+        },
+        {
+          "path": "tests/roadmap/alloc-arena/Session/Eval.lean",
+          "anchor": "theorem stale_illegal"
+        },
+        {
+          "path": "tests/roadmap/alloc-arena/Session/Eval.lean",
+          "anchor": "theorem cross_free_stops"
+        },
+        {
+          "path": "tests/roadmap/alloc-arena/Session/Eval.lean",
+          "anchor": "theorem unclosed_leaks"
         }
       ],
       "mutants": [
@@ -3491,9 +3531,13 @@
         {"name": "slots-size-off-by-one", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-alignment-unchecked", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-free-no-link", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
-        {"name": "slots-free-lost", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"}
+        {"name": "slots-free-lost", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
+        {"name": "session-no-reset", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "session-no-deinit", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "session-oom-as-reply", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "session-sum-skips", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"}
       ],
-      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count, and the total walk (AllocBudget.Total) an alloc that asks again for ever. Over a program's own slot pool (alloc-slots): a block given back twice is handed out twice and a foreign block panics, in the kernel; the entries' proof (AllocSlots.Spec) rejects a cut that is not counted, a slot handed out that stays on the free list, a size check off by one, a missing alignment check, a free that does not write the link and a free that loses the slot."
+      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count, and the total walk (AllocBudget.Total) an alloc that asks again for ever. Over a program's own slot pool (alloc-slots): a block given back twice is handed out twice and a foreign block panics, in the kernel; the entries' proof (AllocSlots.Spec) rejects a cut that is not counted, a slot handed out that stays on the free list, a size check off by one, a missing alignment check, a free that does not write the link and a free that loses the slot. The production-style client (session.zig): a read after the reset is illegal, a block of the arena given to another allocator stops that allocator's free, and without deinit the arena's page stays mapped (runs that the kernel computes); a session that does not reset, does not deinitialize, answers a request that ran out of memory, or sums a field without its first byte has no proof (Session.Spec, Session.Copies)."
     },
     "M02": {
       "categories": [
@@ -5037,6 +5081,18 @@
           "anchor": "def host_import_cases"
         },
         {
+          "path": "tests/roadmap/io-threaded/IoThreaded/TimedRuns.lean",
+          "anchor": "theorem timeout_not_unset"
+        },
+        {
+          "path": "tests/roadmap/io-threaded/IoThreaded/TimedRuns.lean",
+          "anchor": "theorem overflow_run"
+        },
+        {
+          "path": "tests/roadmap/io-threaded/IoThreaded/TimedRuns.lean",
+          "anchor": "theorem cpu_run"
+        },
+        {
           "path": "tests/roadmap/host-imports/test_cli.py",
           "anchor": "def binding_cases"
         },
@@ -5105,6 +5161,21 @@
         {"name": "evidence-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "last-byte-kept", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
         {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
+        {
+          "name": "threaded-wait-drops-timeout",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "threaded-time-left-reversed",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        },
+        {
+          "name": "threaded-timeout-unreachable",
+          "path": "tests/roadmap/io-threaded/timed_mutations.py",
+          "category": "invariant-transfer"
+        },
         {"name": "import-changes-memory", "path": "tests/roadmap/host-imports/mutations.py", "category": "invariant-transfer"},
         {"name": "rows-64-bit", "path": "tests/roadmap/host-imports/mutations.py", "category": "layout"},
         {"name": "panic-message-dropped", "path": "tests/roadmap/host-imports/mutations.py", "category": "forwarding"},
