@@ -12,12 +12,20 @@ alias and contract obligation are checked by Lean after translation. -/
 namespace Air2Lean
 open Lean (Json)
 
-/-- Declared memory footprint: zero-based indices of pointer/slice parameters whose blocks a
-call may read (`reads`) or read and write (`writes`). -/
-structure ModelFootprint where
-  reads : Array Nat
-  writes : Array Nat
+/-- Declared memory footprint. -/
+inductive ModelFootprint where
+  /-- Zero-based indices of pointer/slice parameters whose blocks a call may read (`reads`) or read
+  and write (`writes`). -/
+  | params (reads writes : Array Nat)
+  /-- `"recorded"`: no parameter names the bytes, and the entries that the call itself adds to the
+  access log do (`Zig.External.Contract.Recorded`). -/
+  | recorded
   deriving BEq, Repr
+
+/-- The parameters listed as written. -/
+def ModelFootprint.writes : ModelFootprint → Array Nat
+  | .params _ writes => writes
+  | .recorded => #[]
 
 /-- The trust cut of an extern-function binding (`docs/external-models.md` §Extern functions):
 the library the symbol must be declared with, and the premise that states the model's
@@ -361,6 +369,12 @@ def parse (contents : String) : Except String (Array ModelBinding) := do
     unless dependencies.all (fun s => !s.isEmpty) do throw "model registry: empty semantic dependency"
     let footprint ← match m.getObjVal? "footprint" with
       | .error _ => pure none
+      | .ok (.str "recorded") => do
+        -- The call claims nothing for such a row, so the evidence is never an assumption (EXT-04).
+        if proof.isNone then
+          throw s!"model registry: '{symbol}': a recorded footprint needs trust 'proved' (its proof \
+            shows Zig.External.Contract.Recorded, premise EXT-04)"
+        pure (some .recorded)
       | .ok fp => do
         keys fp ["reads", "writes"]
         let indices (k : String) : Except String (Array Nat) := do
@@ -377,7 +391,7 @@ def parse (contents : String) : Except String (Array ModelBinding) := do
           throw "model registry: footprint index listed as both read and write"
         if effects == "preserves" && !(reads.isEmpty && writes.isEmpty) then
           throw "model registry: preserves binding cannot declare footprint accesses"
-        pure (some {reads, writes : ModelFootprint})
+        pure (some (.params reads writes))
     -- The pointer width that the Lean declarations are stated for. A row without the field is of
     -- the 64-bit model; at another width only a family over `Zig.PtrWidth` is accepted (`check`),
     -- so Lean itself refuses a 64-bit declaration there, also one whose type names no `usize`.
@@ -567,8 +581,8 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
       let ids ← argumentTypeIds site.values site.args
       let types := site.function.types
       let layouts := site.function.layouts
-      if let some fp := m.footprint then
-        for index in fp.reads ++ fp.writes do
+      if let some (.params reads writes) := m.footprint then
+        for index in reads ++ writes do
           unless (match types[ids[index]!]? with | some (.ptr ..) => true | _ => false) do
             throw s!"model '{m.symbol}': footprint parameter {index} is not a pointer or slice"
       -- L13: a volatile parameter is a device effect. Its explicit contract is a write
@@ -585,7 +599,8 @@ def check (models : Array ModelBinding) (profile : BuildProfile) (funcs : Array 
   checkDependencies models
   -- E02 (premise EXT-04): in a concurrent program a model call is one scheduler step, and the
   -- emitted call claims each declared footprint block first, so a conflicting access of another
-  -- thread is a race. That needs the footprint.
+  -- thread is a race. That needs the footprint. A `recorded` one is claimed by the model's own
+  -- entries, as its evidence proves.
   unless (concFunctions funcs (models.map (·.symbol))).isEmpty do
     for m in models do
       if m.footprint.isNone then
@@ -648,7 +663,9 @@ def report (models : Array ModelBinding) : Json :=
       ("errors", Lean.toJson m.errors), ("effects", .str m.effects),
       ("dependencies", Lean.toJson m.dependencies),
       ("footprint", match m.footprint with
-        | some fp => Json.mkObj [("reads", Lean.toJson fp.reads), ("writes", Lean.toJson fp.writes)]
+        | some (.params reads writes) =>
+          Json.mkObj [("reads", Lean.toJson reads), ("writes", Lean.toJson writes)]
+        | some .recorded => .str "recorded"
         | none => .null)] ++
       -- Only an extern binding has the field: other reports are unchanged.
       (m.externBinding.map fun e => ("extern", Json.mkObj [("library", Lean.toJson e.library),

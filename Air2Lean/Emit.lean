@@ -5880,23 +5880,27 @@ def emitModel (m : ModelBinding) (index : Nat) (site : ModelRegistry.CallSite)
     (if indices.isEmpty then "fun _ => [" else "fun args => [") ++
       ", ".intercalate (indices.map fun i => s!"Zig.External.Region.block {project i}").toList ++ "]"
   let (footprintDef, obligation) := match m.footprint with
-    | some fp =>
+    | some (.params reads writes) =>
       ([s!"def {base}_footprint : Zig.External.Footprint ({argsTy}) where\n" ++
-          s!"  reads := {regions fp.reads}\n  writes := {regions fp.writes}"],
+          s!"  reads := {regions reads}\n  writes := {regions writes}"],
         s!"{holds} ∧ {base}_contract.Respects {base}_footprint")
+    | some .recorded => ([], s!"{holds} ∧ Zig.External.Contract.Recorded {decl m.implementation}")
     | none => ([], holds)
-  -- E02, EXT-04: in a concurrent program each declared footprint block is claimed first.
-  let claims := if !concurrent then "" else match m.footprint with
-    | some fp =>
-      String.join ((fp.reads.map (s!"Zig.External.claim p{·} .read *> ") ++
-        fp.writes.map (s!"Zig.External.claim p{·} .write *> ")).toList)
-    | none => ""
+  -- E02, EXT-04: in a concurrent program each declared footprint block is claimed first. The
+  -- entries of a `recorded` model are its claims.
+  let run := s!"{decl m.implementation} {tuple}"
+  let call := if !concurrent then run else match m.footprint with
+    | some (.params reads writes) =>
+      String.join ((reads.map (s!"Zig.External.claim p{·} .read *> ") ++
+        writes.map (s!"Zig.External.claim p{·} .write *> ")).toList) ++ run
+    | some .recorded => s!"Zig.External.recorded ({run})"
+    | none => run
   let evidence := match m.proof with
     | some proof => s!"theorem {base}_evidence : {obligation} := {decl proof}"
     | none => s!"-- Explicit imported-model assumption; reported in air2lean-models.\naxiom {base}_evidence : {obligation}"
   return String.intercalate "\n\n" ([
     s!"def {base}_contract : Zig.External.Contract ({argsTy}) ({result}) := {decl m.contract}",
-    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {claims}{decl m.implementation} {tuple}"] ++
+    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {call}"] ++
     runAttribute #[base] ++ footprintDef ++ [evidence])
 
 /-- The program's pointer width in bits (`FCtx.ptrBits`): every function of one export has the
@@ -6065,7 +6069,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let modelBinders := (Array.range maxModelArgs).map fun i => s!"p{i}"
   let modelNames := models.zipIdx.flatMap fun (m, i) =>
     #[s!"air2lean_model_{i}", s!"air2lean_model_{i}_contract", s!"air2lean_model_{i}_evidence"] ++
-      (if m.footprint.isSome then #[s!"air2lean_model_{i}_footprint"] else #[])
+      (if m.footprint matches some (.params ..) then #[s!"air2lean_model_{i}_footprint"] else #[])
   let apiNames := if proofApi then funcs.flatMap proofLemmaNames else #[]
   let fixed := runtimeNames ++ apiNames ++ modelNames ++ modelBinders ++
     (if memFuncs.isEmpty then #[] else
