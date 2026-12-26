@@ -109,8 +109,8 @@ def main : IO Unit := do
   require (osFn? "os.linux.clock_gettime" == some .clockGettime &&
     osFn? "extern:clock_gettime" == some .cClockGettime) "OSK-01 projection"
   require ((stdModels.filter fun m => match m.kind with
-      | .os fn => fn.env | _ => false).map (·.premise) == #[some "OSK-01", some "OSK-01"])
-    "the environment rows are the clocks"
+      | .os fn => fn.env | _ => false).map (·.premise) == #[some "OST-03", some "OSK-01", some "OSK-01"])
+    "the environment rows are the CPU count and the clocks"
   require (osFn? "os.linux.futex_4arg" == some .futex4 && osFn? "extern:__ulock_wait2" == some .ulockWait2)
     "OSF-01 projection"
   -- 0.14.1 has `futex_wait` where 0.15.2 has `futex_4arg`: the same system call, one row each.
