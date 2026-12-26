@@ -161,6 +161,8 @@
     "arena.zig": "6514747a6feed5d01aae45ee8ff3fe080b7ca4caf098cd59afee0aaaefb4ca8b",
     "native.zig": "b0f6ca28d24e3ea6b091925ec51160031d2c5044740f7b1963e42ff99930b0bd",
     "native_edge.zig": "4c7c1b05573cc0fa6961e051ad9129bbd5dbe377ff03972e9ccac0c719a113d5",
+    "native_session.zig": "d5dcd2f054cc2507bc8933f814d8395e752fdf3d656c358372f504ef659b3040",
+    "session.zig": "f2dd190b723e20f569b00c61316ea485cd507a26fd22e45538f59c8329267693",
     "upstream/oob_gep.zig": "1a6bbe005218809fe4723cfe707d9d229506744eb86f97144909c88f559bf733"
   }
 }

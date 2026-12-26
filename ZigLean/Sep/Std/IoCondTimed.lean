@@ -105,17 +105,10 @@ def tPost (F : IoFutexImpl Tgt) (P : Proto Tgt γ) (L : FLock γ) (C : FCond γ)
     ∃ rR rL, K rR ∧ FHeap.Disjoint rR.heap rF.heap ∧
       P.inv (upd G t (L.set (L.setPart g (rsum rR rF)) .holds rL)) m
 
-/-- A new part of a registered waiter. -/
-theorem gR_setPart (hC : L.Fits (C.prim L) P U ok) {g : γ} {i jr : Nat} {sn : Bool}
-    {e : BitVec 32} (r r' : Res) :
-    L.setPart (gR L C (L.setPart g r) i jr sn e) r' = gR L C (L.setPart g r') i jr sn e := by
-  have h : ∀ g p r, C.set (L.setPart g r) p = L.setPart (C.set g p) r := hC.set_part
-  rw [gR, gR, ← h, ← L.setPart_set, L.setPart_setPart, L.setPart_set]
-
 /-- One pass of the outer loop. After a wake-up that left no signal the waiter, still registered,
 reads the clock: before the deadline the loop repeats, else the waiter leaves (`leave_wp`). -/
 theorem outer_body {expires E : Prop} {K : FAssn} {dl : T}
-    {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} (hFc : F.CancelWaitAt expires w)
+    {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} (hFc : F.CancelWaitAt expires w K)
     (io : ι) (hpast : CTriple K (X.past dl io) (fun b => ⟪b = true → E⟫ ⋆ K))
     (hC' : C.Fits L P U ok) (hcost : P.cost = none)
     (hLc : L.c = X.M.c) (t : ThreadId) (g : γ) (hgx : C.ph g = .out) (hok : ok g)
@@ -149,10 +142,10 @@ theorem outer_body {expires E : Prop} {K : FAssn} {dl : T}
   have hpl : ∀ rR, (L.part (L.setPart g (rsum rR rF))).Plain := fun rR => by
     rw [L.part_setPart]; exact hplain.rsum_right _
   rw [houter]
-  refine X.outerOf_wp hFc hC' hcost hLc t _ (hgx' _) (hok' _) (hcx' _) (hsx' _) (hpl _) jr D io hgv
-    hO hOt hlive (by rw [L.part_setPart]; exact fun G₁ m₁ => hrdy G₁ m₁ rR hK hdis)
-    (hkdone _ _ _ _) s G m d (fun s' G' m' d' hd hinv => ?_)
-    (fun s' G' m' d' hd hpost => ?_) (fun s' G' m' d' hd hask hc ⟨rL, hi⟩ => ?_) h
+  refine X.outerOf_wp hFc hC' hcost hLc t g hgx hok hcx hsx hK hdis hplain jr D io hgv hO hOt hlive
+    hrdy (hkdone _ _ _ _) s G m d (fun rR s' G' m' d' hK hdis hd hinv => ?_)
+    (fun rR s' G' m' d' hK hdis hd hpost => ?_)
+    (fun rR s' G' m' d' hK hdis hd hask hc ⟨rL, hi⟩ => ?_) h
   · -- no signal: the clock
     obtain ⟨-, hc, i, hi⟩ := hinv
     rw [hkstop, StateT.run_bind]
@@ -192,16 +185,21 @@ end
 value and futex requests are this code's, with the wait. Its environment `Ev` makes the futex
 operations and the futex wait an implementation's in every memory that knows `Ev io` (`hO`, `hOt`)
 and gives the mutex's (`hM`); that implementation has a wait with every timeout at a word next to a
-lock (`TimedWord`). The clock's code meets its contracts on the clock's state `clock io`: from a
+lock (`TimedWord`), for the deadlines with `OkW`. That wait reads the clock too, so its resource is
+the clock's state. The clock's code meets its contracts on the clock's state `clock io`: from a
 timeout with `Ok`, `toDeadline` returns a deadline with `Dl to`, and the check after a wake-up says
-`true` only where the timeout expired (`hdl`, `hpast`). A deadline that never ends the futex wait
-comes only from a timeout that never expires (`hne`). -/
-def implOf {Ok Expired expires : T → Prop} (Dl : T → T → Prop) (F : IoFutexImpl Tgt)
-    (hFt : F.TimedWord T expires) (D : CondCancelImpl Tgt ι) (hc : D.c = X.M.c)
+`true` only where the timeout expired (`hdl`, `hpast`). The futex wait with that deadline does not
+overflow (`hokW`). A deadline that never ends the futex wait comes only from a timeout that never
+expires (`hne`). -/
+def implOf {Ok OkW Expired expires : T → Prop} (Dl : T → T → Prop) (F : IoFutexImpl Tgt)
+    (clock : ι → FAssn) (hFt : ∀ io, F.TimedWord T expires OkW (clock io))
+    (D : CondCancelImpl Tgt ι) (hc : D.c = X.M.c)
     (hP : D.Pending = F.Pending) (hR : D.Ready = F.Ready) (Ev : ι → FAssn) (hEv : ∀ io, Persistent (Ev io))
     (hO : ∀ io m, m.Knows (Ev io) → O.AgreesAt F io m)
-    (hOt : ∀ io (m : Mem), m.Knows (Ev io) → ∀ dl p e n, tw dl io p e n m = hFt.wait dl ⟨⟩ p e n m)
-    (hM : ∀ io (m : Mem), m.Knows (Ev io) → m.Knows (X.M.env io)) (clock : ι → FAssn)
+    (hOt : ∀ io (m : Mem), m.Knows (Ev io) → ∀ dl p e n,
+      tw dl io p e n m = (hFt io).wait dl ⟨⟩ p e n m)
+    (hM : ∀ io (m : Mem), m.Knows (Ev io) → m.Knows (X.M.env io))
+    (hokW : ∀ to dl, Ok to → Dl to dl → OkW dl)
     (hdl : ∀ io to, Ok to → CTriple (clock io) (X.toDl to io) (fun dl => ⟪Dl to dl⟫ ⋆ clock io))
     (hpast : ∀ io to dl, Dl to dl →
       CTriple (clock io) (X.past dl io) (fun b => ⟪b = true → Expired to⟫ ⋆ clock io))
@@ -234,7 +232,7 @@ def implOf {Ok Expired expires : T → Prop} (Dl : T → T → Prop) (F : IoFute
       (I := X.tInv P L C (clock io) rF t g d₁)
       (Post := X.tPost F P L C (clock io) rF (Expired to) g t d₁)
       (fun _ _ _ _ _ h => ⟨rR₁, hK₁, hdis₁, h⟩)
-      (fun jr => X.outer_body (hFt.wait_wp dl) io (hpast io to dl hDl) hC' hcost (hLc.trans hc) t g
+      (fun jr => X.outer_body ((hFt io).wait_wp dl (hokW to dl hto hDl)) io (hpast io to dl hDl) hC' hcost (hLc.trans hc) t g
         hgx hok hcx hsx hplain jr d₁ (fun _ _ h => hM io _ (hgv h)) (fun _ _ h => hO io _ (hgv h))
         (fun _ _ h => hOt io _ (hgv h) dl)
         (fun h => hlive fun he => h (hne _ _ hDl he)) hrdy)

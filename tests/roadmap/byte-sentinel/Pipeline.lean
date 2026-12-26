@@ -32,7 +32,7 @@ private def input (value : Option String) (sentinel : Bool := true) :=
       inst 0 "arg" 3 #[] [("param", num 0)], inst 1 "arg" 0 #[] [("param", num 1)],
       inst 2 "slice" 2 #[ref 0, ref 1], inst 3 "ret" 4 #[ref 2]])]
 private def process (j : Json) : Except String Func := do
-  let f ← normalize (← Raw.parseFunc j .default)
+  let f ← normalize (← Raw.parseFunc j)
   check f
   checkProgram #[f]
   pure f

@@ -35,8 +35,10 @@ CLIENT = HERE / "WriteAll.lean"
 FILE = ("EnvStd14", "EnvStd15", "EnvStdA64v14", "EnvStdA64v15")
 # Those of `std_io16.zig`, whose `posix.read` has one.
 READ = ("EnvStd16", "EnvStd17", "EnvStdA64v16", "EnvStdA64v17")
-GEN = {**{ns: HERE / ns / "Gen.lean" for ns in FILE + READ},
-       **{ns: HERE / f"expected/{ns}.lean" for ns in ("EnvWriter16", "EnvWriter17", "EnvThr17", "EnvThrConc17")}}
+# The mutated ones of `std_thrfile.zig`, whose `fileClose` has one.
+THREADED = ("EnvThr17", "EnvThrConc17")
+GEN = {**{ns: HERE / ns / "Gen.lean" for ns in FILE + READ + THREADED},
+       **{ns: HERE / f"expected/{ns}.lean" for ns in ("EnvWriter16", "EnvWriter17")}}
 # The modules about each mutated translation, in import order (EnvWriter16's proofs are the 0.17.1 ones
 # renamed). The statements of `posix.write` and `posix.read`, their loops' generated invariants, and the proofs; a
 # file client also has the contracts of one write, of one read and of the close, and the generated invariants of
@@ -45,8 +47,7 @@ PROOFS = {**{ns: (f"{ns}/PosixSpec.lean", f"{ns}/PosixInv.lean", f"{ns}/StdWrite
                   f"FileClose/{ns}.lean") for ns in FILE},
           **{ns: (f"{ns}/PosixSpec.lean", f"{ns}/PosixInv.lean", f"ReadClose/{ns}.lean") for ns in READ},
           "EnvWriter17": ("Writer/EnvWriter17.lean",),
-          "EnvThr17": ("ThrFile/EnvThr17.lean",),
-          "EnvThrConc17": ("ThrFile/EnvThrConc17.lean",)}
+          **{ns: (f"{ns}/CloseSpec.lean", f"{ns}/Inv.lean", f"ThrFile/{ns}.lean") for ns in THREADED}}
 
 # client: name -> (edits of WriteAll.lean, declarations that must fail). Each `old` occurs once.
 CLIENT_MUTANTS = {

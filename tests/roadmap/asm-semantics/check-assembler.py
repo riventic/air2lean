@@ -6,16 +6,17 @@
 `air2lean --print-asm-backend-probes` gives every instance of every instruction form of the model
 (Air2Lean/AsmBackends.lean): a template with its operand constraints and the instruction the
 translator decodes from it. For each Zig version, each x86_64 backend (`stage2_llvm`: -fllvm,
-`stage2_x86_64`: -fno-llvm) and each CPU of a mode (`has`: the baseline CPU plus the
-instruction's features, and x86_64_v4; `lacks`: the baseline CPU, for an instruction with
+`stage2_x86_64`: -fno-llvm) and each CPU of a mode (`has`: the baseline CPU and x86_64_v4, each
+with the instruction's features; `lacks`: the baseline CPU, for an instruction with
 features), every instance is compiled into an object (`zig build-obj -target x86_64-linux`, a
 cross-compilation on any host), with `int3` before and after the template in the same asm
 statement. `llvm-objdump` disassembles the object; between the markers there must be exactly the
 zeroing instructions for any clobbered registers it reads, then the decoded instruction:
-mnemonic with size suffix, each pinned or named register, an `r` operand as
+mnemonic with size suffix, each pinned or named register, an `r` or `x` operand as
 some register of its width (the same one for the same operand, distinct from the other operands'
-registers unless it is an input tied to an output), a memory operand, the immediate modulo the
-width (`xchg` either way round).
+registers unless it is an input tied to an output), a memory operand, the immediate modulo its
+width. The first two operands may be exchanged where that is the same instruction's result (`xchg`;
+`vpaddd`, whose sources LLVM exchanges for a shorter encoding). A 128-bit operand is a `@Vector(4, u32)`.
 
 Each instance at each CPU is matched, mismatched (the backend assembled another instruction) or
 refused (a compile error: no binary exists). A shape is qualified for a (version, backend, mode)
@@ -58,7 +59,8 @@ GPRS = {
     16: ["ax", "cx", "dx", "bx", "sp", "bp", "si", "di"] + [f"r{k}w" for k in range(8, 16)],
     8: ["al", "cl", "dl", "bl", "spl", "bpl", "sil", "dil"] + [f"r{k}b" for k in range(8, 16)],
 }
-REG_BITS = {name: bits for bits, names in GPRS.items() for name in names}
+XMMS = [f"xmm{k}" for k in range(16)]
+REG_BITS = {name: bits for bits, names in (GPRS | {128: XMMS}).items() for name in names}
 
 
 @functools.cache
@@ -79,7 +81,7 @@ def host_zig(version: str) -> str:
 
 
 def zig_type(bits: int) -> str:
-    return f"u{bits}"
+    return "@Vector(4, u32)" if bits == 128 else f"u{bits}"
 
 
 def struct_clobbers(version: str) -> bool:
@@ -310,19 +312,21 @@ def match(inst: dict, got: list[tuple[str, list[str]]]) -> str | None:
         return None
     if mnemonic != inst["mnemonic"]:
         return f"mnemonic {mnemonic}, expected {inst['mnemonic']}"
-    bits = int(inst["shape"].split(".")[1])
-    orders = [ops, list(reversed(ops))] if inst["commutative"] else [ops]
+    orders = [ops, ops[1::-1] + ops[2:]] if inst["commutative"] else [ops]
     reasons = []
     for order in orders:
         bound: dict[int, str] = {}
-        reason = match_operands(inst["expect"], order, bits, bound) or placement(inst, bound, order)
+        reason = match_operands(inst["expect"], order, bound) or placement(inst, bound, order)
         if reason is None:
             return None
         reasons.append(reason)
     return reasons[0]
 
 
-def family(name: str) -> int | None:
+def family(name: str) -> int | str | None:
+    """The register `name` is a part of: a general register's number, or the vector register."""
+    if name in XMMS:
+        return name
     for names in GPRS.values():
         if name in names:
             return names.index(name)
@@ -343,7 +347,7 @@ def placement(inst: dict, bound: dict[int, str], ops: list[str]) -> str | None:
             return f"operand o{k} is in the clobbered register {name}"
     operands = inst["outputs"] + inst["inputs"]
     outputs = len(inst["outputs"])
-    regs: dict[int, int | None] = {}
+    regs: dict[int, int | str | None] = {}
     for k, op in enumerate(operands):
         c = op["constraint"].lstrip("=+&")
         regs[k] = family(c[1:-1]) if c.startswith("{") else None
@@ -361,7 +365,7 @@ def placement(inst: dict, bound: dict[int, str], ops: list[str]) -> str | None:
     return None
 
 
-def match_operands(expect: list[dict], ops: list[str], bits: int, bound: dict[int, str]) -> str | None:
+def match_operands(expect: list[dict], ops: list[str], bound: dict[int, str]) -> str | None:
     if len(ops) != len(expect):
         return f"operands {ops}, expected {expect}"
     for want, op in zip(expect, ops):
@@ -371,7 +375,7 @@ def match_operands(expect: list[dict], ops: list[str], bits: int, bound: dict[in
         elif "vreg" in want:
             name = op.removeprefix("%")
             if not op.startswith("%") or REG_BITS.get(name) != want["bits"]:
-                return f"operand {op}, expected a {want['bits']}-bit general register"
+                return f"operand {op}, expected a {want['bits']}-bit register"
             if bound.setdefault(want["vreg"], op) != op:
                 return f"operand {want['vreg']} in {bound[want['vreg']]} and {op}"
         elif "mem" in want:
@@ -380,8 +384,8 @@ def match_operands(expect: list[dict], ops: list[str], bits: int, bound: dict[in
         elif "imm" in want:
             if not op.startswith("$"):
                 return f"operand {op}, expected an immediate"
-            if int(op[1:], 0) % (1 << bits) != want["imm"]:
-                return f"immediate {op}, expected {want['imm']} modulo 2^{bits}"
+            if int(op[1:], 0) % (1 << want["bits"]) != want["imm"]:
+                return f"immediate {op}, expected {want['imm']} modulo 2^{want['bits']}"
     return None
 
 
@@ -423,7 +427,7 @@ def pid_alive(pid: int) -> bool:
 def cpus(inst: dict, mode: str) -> list[str]:
     features = inst["features"]
     if mode == "has":
-        return ["baseline" + "".join("+" + f for f in features), TOP_CPU]
+        return [cpu + "".join("+" + f for f in features) for cpu in ("baseline", TOP_CPU)]
     return ["baseline"] if features else []
 
 
@@ -474,9 +478,10 @@ def main() -> int:
             per_cpu[cpu].append(insts)
     jobs = []
     disk = Disk(temp_root(), args.max_mib << 20)
+    # Before the pool: `host_zig` may run a compiler itself, on top of the pool's `--jobs`.
+    zigs = {version: host_zig(version) for version in versions}
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        for version in versions:
-            zig = host_zig(version)
+        for version, zig in zigs.items():
             for backend in BACKENDS:
                 for cpu, groups in per_cpu.items():
                     jobs.append(((version, backend, cpu), pool.submit(

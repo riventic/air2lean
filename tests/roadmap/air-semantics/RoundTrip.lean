@@ -11,6 +11,7 @@ import Proofs.Pointers.AirCert
 import Proofs.Recursion.AirCert
 import Proofs.Slices.AirCert
 import Proofs.Threads.AirCert
+import Proofs.Variants.AirCert
 import Proofs.Vectors.AirCert
 
 /-! The printed `Func` terms of the committed certificates (every one that certifies a function) are
@@ -62,4 +63,5 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
 #eval checkTable "tests/golden/0.17.1/slices/air" Slices.AirCert.views Slices.AirCert.program
 #eval checkTable "tests/golden/threads/air" Threads.AirCert.table Threads.AirCert.program
 #eval checkTable "tests/golden/threads/air" Threads.AirCert.concTable Threads.AirCert.program
+#eval checkTable "tests/golden/variants/air" Variants.AirCert.table Variants.AirCert.program
 #eval checkTable "tests/golden/vectors/air" Vectors.AirCert.table Vectors.AirCert.program
