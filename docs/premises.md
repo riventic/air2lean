@@ -55,7 +55,8 @@ the tool:
 
 The check fails if a runtime module with declarations has no mapping, if any ID is not
 defined here, if a defined premise is referenced by no rule/module/report, if an import is
-neither resolvable nor an allowed generated import, or if the committed index is stale.
+neither resolvable nor an allowed generated import, if `generated_imports` names a module that no
+file imports, or if the committed index is stale.
 Every theorem therefore has a derived premise set. TRU-01 alone means that the theorem
 uses no runtime model.
 
@@ -106,6 +107,20 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   `-- air2lean-models:` record when the closure names one of the binding's declarations
   (`air2lean_model_<i>*`) or its implementation, as the audit derives it from the evidence
   axiom or implementation opaque.
+
+**Translations made at gate time.** A module that a check script translates and does not commit has
+no source to read. Its entry in `generated_imports` names the model registry that the script
+translates with (`{"source": …, "registry": …}`), or is only a text when the translation binds
+nothing. Every theorem that sees the module gets the premise of each row (`extern.premise`, or an
+interface's `premise`) and what the row's implementation, contract and evidence bring, so the
+runtime premises of their modules. The registry may leave out what the template gives a row for one
+target (signature, profile): `tests/roadmap/models/fill_registry.py` joins the two. When the check
+script audits the theorem file, `theorem_universe.py gate` compares the
+`-- air2lean-models:` and `-- air2lean-interfaces:` records of the translation with the registry,
+and fails before it compiles anything on a binding that only one of them has.
+
+The index does not see the rest of such a translation. A premise that only its body brings (a caller
+obligation such as IOM-01, a token rule) is missing when nothing in the committed source names it.
 
 Roadmap clients outside `Proofs/` have only the source derivation. Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
 `scripts/check.sh` replaces them per Zig version. The index describes the committed files.
