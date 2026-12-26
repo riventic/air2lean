@@ -2209,6 +2209,14 @@
         {
           "path": "tests/roadmap/spawn-failure/harness-tests.py",
           "anchor": "def test_fresh_schema_endian_inventory_and_profile_fail_closed"
+        },
+        {
+          "path": "tests/roadmap/spawn-failure/Errno.lean",
+          "anchor": "theorem frame_lost"
+        },
+        {
+          "path": "tests/roadmap/spawn-failure/Errno.lean",
+          "anchor": "theorem old_value_lost"
         }
       ],
       "mutants": [
@@ -2226,9 +2234,34 @@
           "name": "no-fallback",
           "path": "tests/roadmap/spawn-failure/qualify.py",
           "category": "failure-cleanup"
+        },
+        {
+          "name": "spawn-keeps-errno",
+          "path": "tests/roadmap/spawn-failure/Errno.lean",
+          "category": "other"
+        },
+        {
+          "name": "refused-spawn-keeps-errno",
+          "path": "tests/roadmap/spawn-failure/Errno.lean",
+          "category": "failure-cleanup"
+        },
+        {
+          "name": "async-choice-keeps-errno",
+          "path": "tests/roadmap/spawn-failure/Errno.lean",
+          "category": "other"
+        },
+        {
+          "name": "deferred-task-keeps-errno",
+          "path": "tests/roadmap/spawn-failure/Errno.lean",
+          "category": "other"
+        },
+        {
+          "name": "refused-concurrent-keeps-errno",
+          "path": "tests/roadmap/spawn-failure/Errno.lean",
+          "category": "failure-cleanup"
         }
       ],
-      "note": "Fallible assignment: the no-failure mutant (spawnWithPolicyC .fallible replaced by .available) and the no-fallback mutant (groupAsyncWithPolicyC .fallible replaced by .available) rewrite the fresh translation; the allowed-outcomes harness must reject each (SOURCE_REJECTED). They run in tests/roadmap/spawn-failure/check.sh --full (patched and stock 0.16.0). Mutant ae (scripts/mutate.sh) drops the last joined Io.Group task."
+      "note": "Fallible assignment: the no-failure mutant (spawnWithPolicyC .fallible replaced by .available) and the no-fallback mutant (groupAsyncWithPolicyC .fallible replaced by .available) rewrite the fresh translation; the allowed-outcomes harness must reject each (SOURCE_REJECTED). They run in tests/roadmap/spawn-failure/check.sh --full (patched and stock 0.16.0). Mutant ae (scripts/mutate.sh) drops the last joined Io.Group task. The five keeps-errno mutants are the rows without the change of the caller's errno; Errno.lean (check.sh, both modes) runs each and reads the old value."
     },
     "C07": {
       "categories": [

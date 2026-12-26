@@ -20,14 +20,16 @@ private theorem start_owned (σ : Placement) :
   refine ⟨rnil, ?_⟩
   simpa only [SpawnFailure.mem0, Mem.ofGlobals, List.foldl_nil] using FOwned.start0_plain σ
 
-/-- Native fork and join endpoints that inhabit the refusal contract's premises.
+/-- Native fork and join endpoints that inhabit the refusal contract's premises: the join runs from
+the memory that the refusal leaves (`Mem.changeErrno`).
 The fork hands the complete plain resource to its child, leaving the parent rnil. -/
 private theorem fork_join_inputs (σ : Placement) :
     ∃ (own : ThreadId → Res) (rO : Res) (m m' : Mem) (first : ThreadId),
       (Thread.fork.run { SpawnFailure.mem0 σ with current := 0 }).run =
         some (.ok (first, m)) ∧
       FOwned own rO m ∧ 0 < m.threads.size ∧ first ≠ 0 ∧
-      ((Thread.join first).run { m with current := 0 }).run = some (.ok ((), m')) ∧
+      ((Thread.join first).run ({ m with current := 0 } : Mem).changeErrno).run =
+        some (.ok ((), m')) ∧
       own 0 = rnil ∧ own first = plainOwn 0 := by
   obtain ⟨rO, ho0⟩ := start_owned σ
   have ht0 : 0 < (SpawnFailure.mem0 σ).threads.size := by
@@ -56,7 +58,8 @@ private theorem fork_join_inputs (σ : Placement) :
       some ({ spawner := 0, joined := false, gated := false } : ThreadRec) := by
     rw [hthreads, hfirst]
     simp
-  obtain ⟨m', hj⟩ := Proto.join_run (m := { m with current := 0 }) hr rfl rfl (.inl rfl)
+  obtain ⟨m', hj⟩ := Proto.join_run (m := ({ m with current := 0 } : Mem).changeErrno)
+    (by rw [Mem.changeErrno_threads]; exact hr) (by rw [Mem.changeErrno_current]) rfl (.inl rfl)
   have hparent : own 0 = rnil := by
     simp [own, upd, Ne.symm hne]
   have hchild : own first = plainOwn 0 := by
@@ -108,7 +111,7 @@ theorem refusal_join_plain_inhabited :
       ((spawnOutcomeC 1 _root_.Target.worker : CM _root_.Target Unit _).run () 0
           { m with current := 0 } =
         CoN.leaf (some (.ok ((.error (spawnErrorAt (1 - 1)), ()),
-          { m with current := 0 }))) ∧
+          ({ m with current := 0 } : Mem).changeErrno))) ∧
         FOwned (upd (upd own 0 (rsum (own 0) (own first))) first rnil) rO m') ∧
       (upd (upd own 0 (rsum (own 0) (own first))) first rnil 0) = plainOwn 0 ∧
       plain (upd (upd own 0 (rsum (own 0) (own first))) first rnil 0) ∧
