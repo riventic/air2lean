@@ -1776,8 +1776,10 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   can be set to any value. It is no part of `Env.Valid` and does not follow from OSK-01, which allows
   the readings `0` and then `2^64`: `Timer.read` panics on them (`Timer.since_overflow`,
   `Timer.overflowClock_osk`). A theorem has it as the hypothesis `Env.ClockFits` and only if its program
-  computes such a time. OSK-01 and OSK-03 hold together (`Timer.steadyClock_osk`). Approved by the
-  maintainer, 2026-12-25 (PR #1414).
+  computes such a time. The general theorems (`once_spec`, `handoff_spec`, the `implOf` instances of the
+  timed waits) do not take it: their hypothesis is `Os.ElapsedFits` on the clock's range, which OSK-03
+  gives (`Os.ElapsedFits.fitsU64`). OSK-01 and OSK-03 hold together (`Timer.steadyClock_osk`). Approved by
+  the maintainer, 2026-12-25 (PR #1414).
 - Why it holds: these clocks count from the start of the machine, and the bound is about 584 years.
   Linux (read at v6.12) keeps the monotonic time, and the time in suspend that `BOOTTIME` adds to it, as
   a `ktime_t` each, a signed 64-bit count of nanoseconds (`kernel/time/timekeeping.c`, `tkr_mono.base`
