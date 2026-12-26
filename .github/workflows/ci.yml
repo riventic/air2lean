@@ -789,7 +789,7 @@ jobs:
           python3 -B scripts/wasm-correspondence.py check
 
       # W3: the real-allocator/Io inclusion checker and its committed evidence (the native and
-      # model runs are local: tests/roadmap/model-inclusion/check.sh).
+      # model runs are ci-macos.yml's: tests/roadmap/model-inclusion/check.sh).
       - name: Model inclusion evidence
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' }}
         run: |

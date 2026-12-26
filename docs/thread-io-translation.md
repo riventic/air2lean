@@ -25,7 +25,9 @@ std 0.16.0 in four ways:
 * Futex waits have no spurious or `EINTR` return, and wakes are FIFO.
 * `os_unfair_lock` has no owner.
 
-All four come from cutting at the `std.Io` vtable instead of at the OS.
+All four come from cutting at the `std.Io` vtable instead of at the OS. (The hand-written models
+have been corrected since: [models audit](architecture-audit/models.md#divergences-native-vs-model),
+[std-models.md](std-models.md#spurious-wakeups-and-cancelation).)
 
 ## 1. What std 0.16.0 bottoms out in
 

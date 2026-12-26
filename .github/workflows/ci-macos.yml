@@ -321,6 +321,25 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      # E04 (W3): each native result with a real std allocator or `std.Io` is a model outcome, except
+      # the known divergences (docs/std-models.md#caller-supplied-allocator-and-io).
+      - name: Model inclusion of real std allocators and Io
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.zig == '0.16.0' }}
+        env:
+          AIR2LEAN_ZIG_NATIVE: ${{ runner.temp }}/host-zig-${{ matrix.zig }}/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_INCLUSION_EVIDENCE: ${{ runner.temp }}/model-inclusion.json
+        run: bash tests/roadmap/model-inclusion/check.sh
+
+      # The probes of docs/architecture-audit/models.md: the translated std allocators give exactly
+      # the native results, and the native `std.Io` results are model outcomes.
+      - name: Models audit probes, native against model
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.zig == '0.16.0' }}
+        env:
+          AIR2LEAN_ZIG_NATIVE: ${{ runner.temp }}/host-zig-${{ matrix.zig }}/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+        run: bash tests/roadmap/architecture-audit/models/check.sh
+
       - name: macOS proofs
         if: ${{ !env.AIR2LEAN_REUSED }}
         env:
