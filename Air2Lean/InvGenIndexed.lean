@@ -327,7 +327,9 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
         return a.stride
       binders := s!"{binders}(v{j} : {ty}) "
       args := s!"{args}v{j} "
-      facts := facts.push s!"{(stride.getD s.size) / s.size} * {len} ≤ v{j}.length"
+      let k := (stride.getD s.size) / s.size
+      let k := if k == 1 then "" else s!"{k} * "
+      facts := facts.push s!"{k}{len} ≤ v{j}.length"
       atoms := atoms.push s!"up (arr {paren base} v{j})"
     else
       binders := s!"{binders}(b{j} : Nat) (v{j} : {ty}) "
@@ -340,6 +342,11 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
       if let some c ← Swept.bvLit? b then
         let φ := s!"{c} ≤ {num "s0"}"
         unless facts.contains φ do facts := facts.push φ
+  -- (an index checked against another length than the loop's bound)
+  for (i, n) in r.bounds do
+    if i == idx && n != bound && fixed n && (← Swept.bvLit? n).isNone then
+      let φ := s!"{len} ≤ {← text (← mkAppM ``BitVec.toNat #[n])}"
+      unless facts.contains φ do facts := facts.push φ
   let whats ← targets.mapM fun t => return s!"`{← text t.base}`"
   let whats := ", ".intercalate whats.toList
   some <$> Swept.output ns body again {

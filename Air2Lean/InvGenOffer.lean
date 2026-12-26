@@ -198,7 +198,7 @@ partial def steps (contracts : Array (Name × Name)) (e : Expr) (r : Run) : Meta
     steps contracts args.back! r
   | `Zig.tick, _ => return #[{ r with res := unit, tick := true }]
   | `Zig.checkSliceEnd, _ => ret unit
-  | `Zig.checkIndex, 2 => return #[{ r with res := unit, bounds := r.bounds.push (← norm args[1]!, ← norm args[0]!) }]
+  | `Zig.checkIndex, 3 => return #[{ r with res := unit, bounds := r.bounds.push (← norm args[2]!, ← norm args[1]!) }]
   | `Zig.ptrProject, 2 => ret (.app args[1]! args[0]!)
   | `Zig.add, 5 | `Zig.sub, 5 =>
     let x ← unknown (mkApp (mkConst ``BitVec) args[0]!)

@@ -136,7 +136,7 @@ theorem sums_done {H v u : Vector (BitVec w) 8} {lo n : Nat}
   subst h0 hn
   have e : u = Vector.zipWith (· + ·) H v := by
     ext1 j hj
-    rw [folded_iff.mp h, foldUp_set_getElem hj, ite_eq_left ⟨Nat.zero_le j, hj⟩, Vector.getElem_zipWith,
+    rw [folded_iff.mp h, foldUp_set_getElem (t := fun k x => addWrap x v[k]!) hj, ite_eq_left ⟨Nat.zero_le j, hj⟩, Vector.getElem_zipWith,
       vector_getElem!_eq_item hj]
     rfl
   exact e ▸ .of_imp fun _ h => h
@@ -430,17 +430,22 @@ theorem digest_done {l lo N : Nat} {t : Vector (BitVec w) 8 → Nat → (Nat →
   subst h0 hm hn hN
   rw [← hl.hash] at h
   have hw : ∀ u : Nat, (wordBytes (hashValue P H msg)[u]!).length = w / 8 := fun _ => wordBytes_length _
+  have sum8 : ((List.range 8).map fun _ => w / 8).sum = 8 * (w / 8) := by
+    show w / 8 + (w / 8 + (w / 8 + (w / 8 + (w / 8 + (w / 8 + (w / 8 + (w / 8 + 0))))))) = _
+    omega
   have g := (h.congr (g := fun u => t (hashValue P H msg) u (fillUp (t (hashValue P H msg)) 0 u f₀)) fun k hk =>
     fillUp_get (Nat.zero_le k) hk).filled
-  rw [List.flatMap_congr (g := fun u => wordBytes (hashValue P H msg)[u]!) fun u hu => e _ u (List.mem_range.mp hu) _] at g
+  rw [List.flatMap_def, List.map_congr_left (g := fun u => wordBytes (hashValue P H msg)[u]!) fun u hu =>
+    e _ u (List.mem_range.mp hu) _, ← List.flatMap_def] at g
   have d : digest P H (8 * (w / 8)) msg = (List.range 8).flatMap fun u => wordBytes (hashValue P H msg)[u]! := by
     have hv : (hashValue P H msg).toList = (List.range 8).map fun u => (hashValue P H msg)[u]! :=
       List.ext_getElem (by simp) fun i h1 h2 => by simp at h1; simp [getElem!_pos, h1]
     have hd : ((hashValue P H msg).toList.flatMap wordBytes).length = 8 * (w / 8) := by
-      simp [hv, List.length_flatMap, hw, Function.comp_def]
+      rw [hv, List.flatMap_map, List.length_flatMap]; simp only [hw]; exact sum8
     rw [digest, List.take_of_length_le (Nat.le_of_eq hd), hv, List.flatMap_map]
   rw [d]
-  exact EUpd.region_items ⟨by rw [hs]; simp [List.length_flatMap, hw]; rfl, g.item⟩ (Nat.one_dvd a)
+  exact EUpd.region_items ⟨by
+    rw [hs, List.length_flatMap]; simp only [hw]; rw [sum8]; exact (Nat.one_mul _).symm, g.item⟩ (Nat.one_dvd a)
 
 end Final
 

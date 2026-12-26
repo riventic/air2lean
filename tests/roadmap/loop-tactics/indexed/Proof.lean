@@ -83,7 +83,7 @@ theorem added_vector {p : Ptr} {H v u : Vector (BitVec 32) 8} {lo n : Nat}
   subst h0 hn
   have e : u = Vector.zipWith addWrap H v := by
     ext1 j hj
-    rw [folded_iff.mp h, foldUp_set_getElem hj, ite_eq_left ⟨Nat.zero_le j, hj⟩, Vector.getElem_zipWith,
+    rw [folded_iff.mp h, foldUp_set_getElem (t := fun k x => addWrap x v[k]!) hj, ite_eq_left ⟨Nat.zero_le j, hj⟩, Vector.getElem_zipWith,
       vector_getElem!_eq_item hj]
   exact e ▸ .of_imp fun _ h => h
 

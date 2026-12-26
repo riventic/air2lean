@@ -1097,6 +1097,42 @@ translations (`tests/roadmap/env-boundaries/EnvThr*/Inv.lean`, from `closeFd`'s 
 that is a struct, two slices side by side, an inner loop, an array behind a pointer, a call that needs a fact of
 the item, a call that only reads; three loops outside the family).
 
+### Implemented: arrays written by index (ledger #invgen-indexed-fill)
+
+A counted loop that stores item `i` of an array in iteration `i` (`Air2Lean/InvGenIndexed.lean`): `w[i] = f(i)`,
+`w[i] = w[i - 1] + w[i - 2]`, `s[i] += v[i]`, for every length, every type of the items and every bound that the loop does
+not change. It is the sweep over the items of one memory: the reading (`Offer.steps`) and the definitions
+(`Swept.output`) are the sweep's, and only the assertions differ. The body's stored value, as a term over the index `u` and
+the array's items, is the loop's step `t`; the library states the array (`ZigLean/Sep/Inv/Fill.lean`).
+
+* **No item is read, or items at `i - c` only.** The array may be undefined before the loop, so the invariant owns its bytes:
+
+      F.loopN.inv … h s0 s = ∃ w, ⟪… ∧ w.size = h.size ∧
+        FirstItems (fillUp t s0.i s.i (itemAt T h)) w s.i⟫ ⋆ up (regionIn p A S K a w) ⋆ …
+
+  with `h` the bytes at the loop's entry, which the caller's atom gives. `fillUp t lo hi f` is the items `f` after the stores
+  of `t u` at the places `lo ≤ u < hi`. So nothing is asked of the caller about what the items are, only that those below
+  the first index are there. A checked difference `i - c` gives the entry condition `c ≤ s0.i`.
+* **The item at the index is read.** The array is a value then (a `Vector` where the index is checked against a literal,
+  else a list), and it is folded as a local is: `Folded (fun u y => y.setIfInBounds u (t u y)) s0.i h s.i w`.
+
+`fsym` walks them by the pure rules `FirstItems.fill_start` and `FirstItems.fill` (the entry and one store) and by those of
+the fold. A client says what the items are where it reads the exit post: `fillUp_eq` (and the rules over it,
+`FirstItems.of_fillUp`, `EUpd.region_fillUp`) asks that each step gives the item of its own function `g` from the
+earlier items of `g`, and `foldUp_set_getElem` gives an updated array item by item. These are statements about the
+values only; the walk of the memory is the generated part.
+
+What the body reads besides is owned as it is. A load of several items at once (`p[4 * i ..][0..4]`) reads a list of
+single ones (`vectorFrom`), and a store of several bytes at a computed index (`4 * i`) is an item of that size. A call in
+the stored value needs an equation (`--contract`), unless its definition is its value.
+
+Clients: SHA-2's `round` and `final` (`tests/roadmap/std-sha2`, 8 loops of SHA-256 and SHA-512 in two translations: the
+block's words, the message schedule, the sum with the hash value, the digest's bytes; the 24 hand-written definitions,
+`Added` and `Digested` are deleted), and `tests/roadmap/loop-tactics/indexed` (`indexed.zig`, Zig 0.17.1 and 0.16.0). Outside,
+each with its reason in the record: two stores to one array in an iteration (`twice`), an exit before the last item
+(`upTo`), a stored value in a local that the loop changes (`powers`), and an item read at an index that is not known
+to be written (`shifted`).
+
 ### Implemented: the retry loop (loops that try until a compare-exchange succeeds)
 
 A loop of the family is `while (true)` around an attempt that returns when it succeeds and goes round
