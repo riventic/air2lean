@@ -5373,7 +5373,7 @@
         {"name": "sweep-program-stops-early", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "items-after-unchanged", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
         {"name": "items-index-loose", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
-        {"name": "items-length-dropped", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
+        {"name": "items-split-dropped", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
         {"name": "items-exit-one-left", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
         {"name": "items-second-call-forgotten", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},
         {"name": "items-measure-constant", "path": "tests/roadmap/loop-tactics/items/mutants.json", "category": "other"},

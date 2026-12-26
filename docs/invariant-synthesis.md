@@ -1049,7 +1049,8 @@ constructor. The loop's test takes the next item off `ys` (`zs.length < (zs ++ y
 `handled_next` and `handled_all` move it to `zs` and close the exit. The invariant holds at the entry with `zs = []`. No
 lemma about the client's list is needed. A loop that only reads its items (no contract requires or leaves anything of them)
 gets the index and the cells alone. A fact that a call needs of an item is one of the handled item too. A slice that a
-proof owns as an array (`up (arr p v)`) converts by `EUpd.itemCells_of_arr` and `EUpd.arr_of_itemCells`.
+proof owns as an array (`up (arr p v)`) converts by `EUpd.itemCells_of_arr`, which `fsym` uses by itself, and
+`EUpd.arr_of_itemCells`, which the proof names.
 
 Outside the family, each rejected with its reason: an exit before the last item (`break`, `return`), a bound that
 the loop changes, a contract that depends on the item's index, calls that take an item's resources and leave nothing of it

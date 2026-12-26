@@ -4,7 +4,7 @@
 # run (ItemsSpec.lean), regenerate the loops' invariants, measures and exit posts from them
 # (air2lean-invgen `--contract`), kernel-check Proof.lean, whose `fsym` walks apply each loop's
 # generated invariant, and run the seeded mutants (mutants.json): of the invariants (a handled item
-# unchanged or half handled, the wrong part of an item, the index, the length, the measure), and of the
+# unchanged or half handled, the wrong part of an item, the index, the split of the list, the measure), and of the
 # translation (a program that skips items, calls once, stops early). Each must fail the function's theorem.
 # The three loops outside the family have no invariant: Items/Inv.lean's record, which is regenerated,
 # states why.

@@ -61,7 +61,7 @@ theorem addFour_arr (p : Ptr) (n : BitVec 32) (xs : List (Ptr × BitVec 32)) (h 
     FTotalTriple (up (arr p (xs.map (·.1))) ⋆ eachItem (fun x => up (pts x.1 4 x.2)) xs ⋆ plain)
       (addFour p n)
       (fun _ => up (arr p (xs.map (·.1))) ⋆ eachItem (fun x => up (pts x.1 4 (addWrap x.2 n))) xs ⋆ plain) := by
-  fsym [addFour, add_spec]
+  fsym [addFour, add_spec, EUpd.arr_of_itemCells]
 
 /-- `needEach` needs every number to differ from 0. -/
 theorem needEach_total (p : Ptr) (len : BitVec 64) (xs : List (BitVec 32)) (h : len.toNat = xs.length) :

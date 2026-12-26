@@ -18,9 +18,9 @@
   ]
  },
  {
-  "name": "items-length-dropped",
+  "name": "items-split-dropped",
   "def": "addEach.loop10.inv",
-  "old": "i7.len.toNat = xs.length",
+  "old": "xs = zs ++ ys",
   "new": "True",
   "in": [
    "addEach_total"

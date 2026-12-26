@@ -18,7 +18,7 @@ open FAssn
 variable {T : Type} [Enc T] {p q : Ptr} {a k : Nat} {xs : List T}
 
 /-- The items `xs` at `p`, `Enc.size T` bytes each, every one aligned to `a`. -/
-@[fsym_atom] def itemCells (p : Ptr) (a : Nat) : List T → FAssn
+def itemCells (p : Ptr) (a : Nat) : List T → FAssn
   | [] => FAssn.emp
   | x :: xs => up (pts p a x) ⋆ itemCells (p.add (Enc.size T)) a xs
 
@@ -114,7 +114,7 @@ end Next
   simpa only [Int.natCast_mul] using (OwnsPtr.pts (T := T)).sepL
 
 /-- The items of an array, each in its cell. -/
-@[fsym_view, fsym_upd] theorem EUpd.itemCells_of_arr (hs : Enc.align T ∣ Enc.size T) :
+@[fsym_view] theorem EUpd.itemCells_of_arr (hs : Enc.align T ∣ Enc.size T) :
     EUpd (up (arr p xs)) (itemCells p (Enc.align T) xs) := by
   induction xs generalizing p with
   | nil =>
@@ -127,9 +127,9 @@ end Next
     exact EUpd.trans (EUpd.of_imp fun _ h =>
       sep_mono_left (fun _ h => ⟨arr_singleton_pts h.1 (Nat.dvd_refl _), h.2⟩) h) ih.frameL
 
-/-- The cells of the items of an array, together: where there is none, the pointer's block is known from
-the array (`Auto.facts_arr`). -/
-@[fsym_view, fsym_upd] theorem EUpd.arr_of_itemCells {b : BlockId} (hn : 0 < Enc.size T) (ha : 0 < Enc.align T)
+/-- The cells of the items of an array, together. A caller names it (`fsym [EUpd.arr_of_itemCells]`):
+where there is no item, the pointer's block is known from the array (`Auto.facts_arr`). -/
+theorem EUpd.arr_of_itemCells {b : BlockId} (hn : 0 < Enc.size T) (ha : 0 < Enc.align T)
     (hb : p.block = some b) (h0 : 0 ≤ p.off) :
     EUpd (itemCells p (Enc.align T) xs) (up (arr p xs)) := by
   induction xs generalizing p with

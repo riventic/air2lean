@@ -47,7 +47,7 @@ variable {c : MemM Unit} (q : Ptr) (xs : List (BitVec 32))
 /-- A command over the cells runs on the array, and the array is whole after it. -/
 theorem array_total (h : FTotalTriple (itemCells q 4 xs) c (fun _ => itemCells q 4 xs)) :
     FTotalTriple (up (arr q xs)) (do c; c) (fun _ => up (arr q xs)) := by
-  fsym [h]
+  fsym [h, EUpd.arr_of_itemCells]
 
 end Array
 
