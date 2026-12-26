@@ -65,6 +65,9 @@ def ioMutexCode : IoMutexCode Tgt IoFutexImpl.hand.ops where
 
 /-- **`Io.Mutex` of this program is a mutex** (`MutexImpl`). -/
 def ioMutex : MutexImpl Tgt := ioMutexCode.impl
+
+/-- A `lock` of `Io.Mutex` takes two turns, and an `unlock` takes two (`MutexImpl.Turns`). -/
+theorem ioMutex_turns : ioMutex.Turns 2 2 := ioMutexCode.turns IoFutexImpl.hand_lockTurns
 -- END case instances
 
 end Sync

@@ -7,7 +7,7 @@
 #                 also needs `Fixed.lean` (every unchecked op is `.illegal`) to hold
 #   shr-unsafe    S3b: an inexact `@shrExact` is `.overflow`, not `.illegal` (native: returns a
 #                 value, with or without safety); fixed also needs `Fixed.lean` (both `.illegal`)
-#   posix-spoof   S2: a user `posix.zig` binds `Zig.Os.mmap` (`--allocator-model translated`)
+#   posix-spoof   S2: a user `posix.zig` binds `Zig.Os.mmap`
 #   libdir-spoof  F1: a modified std lib (`--zig-lib-dir`) still binds the reviewed std model;
 #                 the export is from that lib (allocator-create.patch), so only the translation
 #                 side is re-run here. Fixed: the exporter names that std `std@modified`, which
@@ -66,8 +66,7 @@ for name in "${cases[@]}"; do
   case $name in
     unsafe-panic) case_run unsafe-panic Up up. UnsafePanic.lean '' Fixed.lean ;;
     shr-unsafe) case_run shr-unsafe Shr shr. ShrUnsafe.lean '' Fixed.lean ;;
-    posix-spoof) case_run posix-spoof Spoof spoof. PosixSpoof.lean "'root:posix.mmap' has no AIR file" '' \
-      --allocator-model translated ;;
+    posix-spoof) case_run posix-spoof Spoof spoof. PosixSpoof.lean "'root:posix.mmap' has no AIR file" '' ;;
     libdir-spoof) case_run libdir-spoof H h. LibSpoof.lean "not the reviewed lib/std" '' ;;
     *) echo "unknown case $name" >&2; exit 2 ;;
   esac

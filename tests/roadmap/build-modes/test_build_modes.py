@@ -291,8 +291,8 @@ class NegativeControls(Fixture):
         self.assertRejects("missing 'mode-dependent-layout' treatment")
 
     def test_fast_math_guard_removed(self):
-        path = self.root / 'Air2Lean/Air/Normalize.lean'
-        path.write_text(path.read_text().replace('optimized float mode is outside the subset', 'accepted'))
+        path = self.root / 'Air2Lean/FastMath.lean'
+        path.write_text(path.read_text().replace('compiled by backend', 'accepted'))
         self.assertRejects('guard text')
 
     def test_shipping_flags_drift(self):

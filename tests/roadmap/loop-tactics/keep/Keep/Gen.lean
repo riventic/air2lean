@@ -18,6 +18,76 @@ instance : Zig.Enc Node :=
 /-- The memory at program start under the placement `σ`: block `k` is global `k`. -/
 def mem0 (σ : Zig.Placement) : Zig.Mem := Zig.Mem.ofGlobals σ globals0
 
+structure aboveLocals where
+  kept : Option (Zig.Ptr)
+  sum : BitVec 32
+  it : Option (Zig.Ptr)
+  deriving Inhabited
+
+inductive aboveExit where
+  | ret (v : BitVec 32)
+  | br16
+  | br11
+  | br9
+  | rep10
+
+def above.again10 : aboveExit → Bool
+  | .rep10 => true
+  | _ => false
+
+def above.loop10 (p1 : BitVec 32) : Zig.MM aboveLocals aboveExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i12 ← pure ((← get).it)
+    let i13 ← Zig.callR (Zig.optPtrIsSome i12)
+    if i13 then (do
+      let i15 ← Zig.optPayload i12
+      match ← ((do
+        let i17 ← Zig.callM (Zig.ptrProject i15 (·.add 8))
+        let i18 ← Zig.load (BitVec 32) 4 i17
+        let i19 ← pure (Zig.ge false i18 p1)
+        if i19 then (do
+          let i21 ← pure ((← get).sum)
+          let i22 ← Zig.callM (Zig.ptrProject i15 (·.add 8))
+          let i23 ← Zig.load (BitVec 32) 4 i22
+          let i24 ← Zig.add false i21 i23
+          let _i25 ← modify (fun s => { s with sum := i24 })
+          let i26 ← pure (some i15)
+          let _i27 ← modify (fun s => { s with kept := i26 })
+          pure .br16)
+        else (do
+          pure .br16)) : Zig.MM aboveLocals aboveExit) with
+      | .br16 => (do
+        let i30 ← pure i15
+        let i31 ← Zig.load (Option (Zig.Ptr)) 8 i30
+        let _i32 ← modify (fun s => { s with it := i31 })
+        pure .br11)
+      | e => pure e)
+    else (do
+      pure .br9)) : Zig.MM aboveLocals aboveExit) with
+  | .br11 => (do
+    pure .rep10)
+  | e => pure e
+
+def above (p0 : Option (Zig.Ptr)) (p1 : BitVec 32) (p2 : Zig.Ptr) : Zig.MemM (BitVec 32) := do
+  let e ← ((do
+    let _i4 ← modify (fun s => { s with kept := none })
+    let _i6 ← modify (fun s => { s with sum := (0 : BitVec 32) })
+    let _i8 ← modify (fun s => { s with it := p0 })
+    match ← ((do
+      Zig.loop (above.loop10 p1) above.again10) : Zig.MM aboveLocals aboveExit) with
+    | .br9 => (do
+      let i36 ← pure ((← get).kept)
+      let _i37 ← Zig.store (α := Option (Zig.Ptr)) 8 p2 i36
+      let i38 ← pure ((← get).sum)
+      pure (.ret i38))
+    | e => pure e) : Zig.MM aboveLocals aboveExit).run' (default : aboveLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] above.loop10 above
+
 structure everyOtherLocals where
   found : Option (Zig.Ptr)
   it : Option (Zig.Ptr)
@@ -406,5 +476,66 @@ def take (p0 : Zig.Ptr) (p1 : BitVec 32) : Zig.MemM (Option (Zig.Ptr)) := do
   | _ => throw .panic
 
 attribute [zig_run] take
+
+structure totalLocals where
+  n : BitVec 32
+  sum : BitVec 64
+  it : Option (Zig.Ptr)
+  deriving Inhabited
+
+inductive totalExit where
+  | ret (v : BitVec 64)
+  | br10
+  | br8
+  | rep9
+
+def total.again9 : totalExit → Bool
+  | .rep9 => true
+  | _ => false
+
+def total.loop9  : Zig.MM totalLocals totalExit := do
+  Zig.callM Zig.tick
+  match ← ((do
+    let i11 ← pure ((← get).it)
+    let i12 ← Zig.callR (Zig.optPtrIsSome i11)
+    if i12 then (do
+      let i14 ← Zig.optPayload i11
+      let i15 ← pure ((← get).n)
+      let i16 ← Zig.add false i15 (1 : BitVec 32)
+      let _i17 ← modify (fun s => { s with n := i16 })
+      let i18 ← pure ((← get).sum)
+      let i19 ← Zig.callM (Zig.ptrProject i14 (·.add 8))
+      let i20 ← Zig.load (BitVec 32) 4 i19
+      let i21 ← Zig.intCast false false 64 i20 (safe := false)
+      let i22 ← Zig.add false i18 i21
+      let _i23 ← modify (fun s => { s with sum := i22 })
+      let i24 ← pure i14
+      let i25 ← Zig.load (Option (Zig.Ptr)) 8 i24
+      let _i26 ← modify (fun s => { s with it := i25 })
+      pure .br10)
+    else (do
+      pure .br8)) : Zig.MM totalLocals totalExit) with
+  | .br10 => (do
+    pure .rep9)
+  | e => pure e
+
+def total (p0 : Option (Zig.Ptr)) (p1 : Zig.Ptr) : Zig.MemM (BitVec 64) := do
+  let e ← ((do
+    let _i3 ← modify (fun s => { s with n := (0 : BitVec 32) })
+    let _i5 ← modify (fun s => { s with sum := (0 : BitVec 64) })
+    let _i7 ← modify (fun s => { s with it := p0 })
+    match ← ((do
+      Zig.loop (total.loop9 ) total.again9) : Zig.MM totalLocals totalExit) with
+    | .br8 => (do
+      let i30 ← pure ((← get).n)
+      let _i31 ← Zig.store (α := BitVec 32) 4 p1 i30
+      let i32 ← pure ((← get).sum)
+      pure (.ret i32))
+    | e => pure e) : Zig.MM totalLocals totalExit).run' (default : totalLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] total.loop9 total
 
 end Keep

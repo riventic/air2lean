@@ -31,9 +31,21 @@ or mismatched set.
 
 Eleven more golden examples were added with the same shape (`asm`, `atomics`, `errors`,
 `floatconv`, `floats`, `iogroup`, `options`, `pointers`, `recursion`, `sync`, `threads`),
-for 18 workloads on 0.15.2 and 0.16.0. `sync` has `reference_gen: null`: `Proofs/Sync/Gen.lean`
-carries a hand-added function (`rwLockSnapshotPair`) that the golden AIR does not produce, so its
-output is pinned only by the recorded SHA-256.
+for 18 workloads on 0.15.2 and 0.16.0. `sync` translates the complete x86_64-linux goldens
+(`tests/golden/0.16.0/sync/air-linux`), whose translation is `Proofs/Sync/Gen.lean`. Until
+2026-12-26 it took the shared folder, which lacks seven of the 33 files (`rwLockSnapshotPair` among
+them), and so had no reference. Its limits are still those measured on the 26 files, until the rebaseline.
+
+**Proof modules.** `proof_modules` is closed under imports: `validate` fails when a listed module
+imports a `Proofs` module that no workload lists, because its time would not be measured. A
+module that several workloads import belongs to one of them. `scripts/perf-budgets.py modules
+--write` adds what is missing. A module listed after the baseline has no limit yet:
+`budget.proof_modules` names the ones the baseline timed, `record` builds exactly those, so the
+recorded limits stay comparable, and `record --rebaseline` builds all of them.
+`waiting_proof_modules` counts the modules without a limit (60 on 2026-12-26). `validate` demands the
+exact number, `modules --write` and `baseline` only lower it, and `output-changes` refuses a number
+above an earlier one. So a proof module that is new or renamed in a listed module's imports needs a
+rebaseline of its workload in the same change.
 
 **Zig 0.17.1, the default version.** The committed 0.17.1 goldens are overlays (only the files
 that differ from the shared folder after normalization), so most do not form a uniform 0.17.1
@@ -154,10 +166,10 @@ between its recorded `revision` and HEAD, with the commands below for exactly th
 changed number is never edited by hand.
 
 1. **Evidence first.** Per workload, the new output equals its reference translation
-   (`matches_reference`; `timing_cli.py`; `scripts/gen-integrity.py check`) and a line diff of the
-   reference from the recorded revision shows only the merged change that explains it. The evidence
-   goes into this file in the same commit as the new baseline (see the 2026-11-25 and 2026-11-26
-   sections). A diff that no merged change explains is a regression, not a rebaseline.
+   (`matches_reference`; `timing_cli.py`; `scripts/gen-integrity.py check`), and each merged change
+   behind it has a row in `output_evidence` ("Changed outputs"): `accept-output` checks both, and
+   `baseline` refuses a changed output that was not accepted. A diff that no merged change explains
+   is a regression, not a rebaseline.
 2. **Host.** The reference platform (`reference_platform`: Linux x86_64, the `neo` build host), in a
    clean tracked tree at the revision to be recorded, with no load outside the build guard: neither
    a shared runner nor unguarded checkers. The load average is not the criterion (waiting for it
@@ -167,7 +179,7 @@ changed number is never edited by hand.
    if the median is within 5% of `calibration.baseline_seconds` (7.474 s) and the three runs spread
    less than 5%. Otherwise stop: absolute times from a loaded host loosen every limit by the load
    factor (11.73 s calibration would loosen them 1.6-fold).
-4. **Record.** The command of "Recording" with `--per-module` and one `--workload ID` per stale
+4. **Record.** The command of "Recording" with `--rebaseline --per-module` and one `--workload ID` per stale
    workload (a partial record keeps the other workloads' unit); `--repeat 3` (the default) warm
    translator runs. `record` takes the calibration of the same run, so a drift during the run shows
    in the `runs` list; the run's calibration median must again be within 5% of the step 3 value.
@@ -176,7 +188,8 @@ changed number is never edited by hand.
    sample per workload and module) of the record, converted to `max(baseline x ratio, baseline +
    slack)` with the `tolerance` classes above, and `baseline_ratio`/`max_ratio` against the
    calibration of the same run. `baseline` refuses a dirty tree, an unserialized run, a failed
-   workload or a mismatch with the reference translation.
+   workload, a mismatch with the reference translation, a changed output without evidence, or a
+   record without `--rebaseline` when modules wait for their first measurement.
 6. **Check the PR.** `gate --measurement M.json --workload ID…`, then `gate --normalized` for the
    same workloads, exit 0; `scripts/perf-budgets.py validate`; the diff of
    `assurance/perf-budgets.json` touches only the listed workloads (plus their `recorded`
@@ -200,10 +213,14 @@ phases that need no cold Lake build (`translate.*`, parse/normalize/check/emit a
 them from the baseline: translator phases `max(x10, +1 s)` time and `max(x3, +128 MiB)`
 RSS; Lean phases `max(x6, +30 s)` and `max(x2, +512 MiB)`. They ignore platform and
 absorb runner noise but still fail on a gross regression, any memory blow-up, a missing
-workload/phase or any change of emitted Lean (`output-changed`). CI runs
-`record --skip-proof` then `gate --portable` after building the translator (job step
-"Performance budget regression gate (portable)"). The strict gate remains the
+workload/phase or an unaccepted change of emitted Lean (`output-changed`). The strict gate remains the
 reference-platform check: record under the guard as above and run `gate`.
+
+`--only limits` gates times and memory, `--only output` the emitted Lean. CI runs three steps, and none
+hides what another one finds: `record --skip-proof` with `gate --portable --only limits`, then the
+proof time (`gate --normalized --only limits`, below), then `gate --portable --only output` on the
+first record. Each runs also after a failed step, and each gate also after a `record` in which a
+workload failed: the gate reports that one (`failed-workload`) with every other finding.
 
 Exit 0: every budgeted workload passed. Exit 1: any failure. Exit 3: no failure,
 but some budget is still pending (`--allow-pending` turns this into 0; pending never
@@ -216,10 +233,56 @@ masks a failure). Findings:
 | `missing-phase` | budgeted phase (or its time/RSS) absent |
 | `failed-workload` | translation, elaboration or proof build failed |
 | `unbudgeted-workload` | measured workload not in the budgets file |
-| `output-changed` | emitted Lean SHA-256 differs from the baseline |
+| `output-changed` | emitted Lean SHA-256 differs from the baseline's, or from the accepted output |
+| `other-modules` | the proof phases timed other modules than the budget's |
 | `platform-mismatch` | measurement host differs from `reference_platform` |
 | `unserialized-measurement` | not recorded with `LEAN_NUM_THREADS=1` |
 | `pending` | no baseline for the workload |
+
+## Changed outputs
+
+A merged translator change alters the emitted Lean of many workloads. That is no regression when
+each new output is the reviewed reference translation and each difference has a known cause. Such an
+output is recorded as the expected one without a quiet host, and the time and memory budgets
+stay as they are:
+
+```sh
+python3 scripts/perf-budgets.py output-changes          # static: the commits behind each change
+python3 scripts/perf-budgets.py output-changes --write  # add the missing evidence rows
+python3 scripts/perf-budgets.py accept-output           # needs the built translator, about 25 s
+```
+
+`output-changes` needs the history since the baselines. For each workload it lists every commit
+since the baseline's revision that changed what determines the output, with the pull request that
+merged it: the reference translation (in order), the target profile that the AIR records, or the
+workload's own entry. The paths are those the entry names at each revision, and those it names now. A
+change that a later commit takes back is listed too. A merge is listed when its result is not git's
+own merge of its parents (a resolved conflict, a dropped change).
+
+The evidence is the list `output_evidence` of `assurance/perf-budgets.json`: one row per merged change
+and baseline (`since`), with its commits, its workloads and its `effect` on the output. `--write` adds
+rows with an empty `effect`, which is written by hand from the commit's diff of the reference. A commit
+found later never joins a row whose `effect` is written.
+`accept-output` translates each workload and writes `budget.accepted_output`, the output the gate
+then expects instead of the baseline's. It refuses an output that differs from its
+reference, a change that no commit explains and a commit without an `effect`. Commit the reference
+translations, the AIR and the translator's sources first: it refuses changed or untracked files there.
+
+The comparison with the reference ignores the output's first line, the profile record. `accept-output`
+therefore stores that line (`record`) and compares it with the one of the output expected so far. A
+different line is a change of its own: it adds a row with the pseudo commit `record:<digest>`, whose
+`effect` has to be written before the output is accepted.
+
+What is checked where:
+
+| Command | Checks | Runs in |
+| --- | --- | --- |
+| `validate` | the file alone: an accepted output says that it equals the reference and has evidence rows, each with an effect; it cannot tell whether the hash or the commits are right | preflight, CI |
+| `output-changes` | the evidence against the history: each listed commit has a row, each row's commits exist and changed an output of its workloads, and each expected hash is that of the recorded first line and the committed reference | preflight in a clone with the history since the baselines (about 30 s); CI's shallow clone reports that it did not check |
+| `gate` | the translator's output against the expected hash | CI |
+
+On 2026-12-26 35 of the 36 outputs differed from the 2026-11-25 baseline. They are accepted with 45
+evidence rows; `floatconv-0.17.1` is unchanged.
 
 ## Proof time on any machine
 
@@ -242,8 +305,8 @@ python3 scripts/perf-budgets.py gate --normalized --measurement M.json [--worklo
 `--normalized` is `--portable` plus those Lean phases and modules, compared as multiples of the
 measurement's own calibration, so a slower or faster machine cancels. It fails closed: a missing,
 zero or foreign calibration (`missing-calibration`), a phase without a calibrated budget, a
-budgeted hotspot module without a timing (record with `--per-module`), or any change of emitted
-Lean. Memory uses the portable limits. `--workload` gates a partial `record --workload`
+budgeted hotspot module without a timing (record with `--per-module`), or, unless `--only limits`,
+an unaccepted change of emitted Lean. Memory uses the portable limits. `--workload` gates a partial `record --workload`
 measurement. CI runs it for the `threadsync` workload (the Handoff and WaitGroup hotspots) on
 0.16.0. Limits: the ratio assumes the machine scales CPU-bound Lean work uniformly (it does not
 model memory-bound or I/O effects), and cold builds of a runner with a warm Lake cache of
@@ -265,15 +328,16 @@ false`, every declaration counted; run it under `scripts/build-guard.py`) and re
 entries; the `set_option` lines are then set by hand and `check` confirms them. `heartbeats show`
 lists the entries, worst first: the list the `fsym` engine lane works from. Gated today: the list
 proofs over the open `Allocator` (`Proofs/Lists/Alloc.lean`, `Append.lean`, `Container.lean`),
-none of which raises the default now.
+of which one raises the default (`push_grant` in `Alloc.lean`, 286293 measured, budget 400000), and
+the arena's entries and grow loop per version (`tests/roadmap/alloc-arena/ArenaSpec*/Entries.lean` and
+`Loop66.lean`), with three raised proofs each (`free_ct`, `resize_ct`, `loop66_ct`).
 
 ## Optimizations and preservation
 
 A performance change must keep every workload's emitted Lean byte-identical (the
-gate's `output-changed` check), or carry separate preservation evidence. For
-example, `scripts/check.sh` golden/committed-translation comparison and proof
-builds on the changed output. Rebaseline a changed output with
-`baseline --workload ID` only in the same commit as that evidence.
+gate's `output-changed` check), or carry preservation evidence: an evidence row
+("Changed outputs"), and the `scripts/check.sh` golden/committed-translation comparison and proof
+builds on the changed output.
 
 ### Rebaseline 2026-11-25 (reference platform Linux x86_64)
 
@@ -343,8 +407,8 @@ reference, and `test_fixture_exports_follow_the_examples` failed on main. The fi
 example, and the fixture is re-exported with the patched 0.17.1 compiler (one new file,
 `Io.Condition.broadcast.json`; `fixture-exports.py check` ok).
 
-The six workloads stay `output-changed`: they are not rebaselined, because no quiet reference host
-was available. `--exclusive` holds back only build-guard jobs, and neo also runs a self-hosted
+The six workloads were not rebaselined, because no quiet reference host was available (their outputs
+are accepted since 2026-12-26, "Changed outputs"). `--exclusive` holds back only build-guard jobs, and neo also runs a self-hosted
 GitHub Actions runner of another project (zig tests, pytest, playwright) and kernel-replay checkers
 outside the guard. An exclusive `record --per-module` of the six workloads plus `sync`
 (2026-11-26 01:42 to 01:51, load 2.6 to 4.1) had calibration 11.73 s (runs 10.73, 11.73, 12.14)

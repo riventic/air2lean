@@ -19,6 +19,10 @@ is arbitrary too, so it covers every change before (`e = __error()` after a fail
 cell are not in the heap of the separation logic (`BlockKind.mappedLo`): no frame can say that its value
 stays. A thread's cell is never changed by another thread's calls.
 
+**Undefined.** The program can store `undefined` through the pointer. The native cell then has some
+definite value, so the next `errnoPtr` gives an arbitrary one to a cell with undefined bytes. A load
+before that is `.unspecified`, as of any undefined bytes.
+
 **One thread.** An access of the cell by another thread is `.illegal` (`BlockKind.accessLo`). C
 leaves it implementation-defined (C11 6.2.4p4), and it would race with the owner's libc calls, whose
 writes the model does not record. So the model is conservative where an access ordered after them is
@@ -30,9 +34,27 @@ pointer after that thread ended is outside the premise.
 
 namespace Zig
 
-/-- The block of the calling thread's `errno` cell, if the thread has asked for its address. -/
+/-- The block is a live `errno` cell of thread `t`: 4 bytes at an aligned address. -/
+def Block.isErrnoOf (blk : Block) (t : ThreadId) : Bool :=
+  blk.kind = .errno t && blk.live && blk.bytes.size == 4 && blk.addr % 4 == 0
+
+/-- The block is a live `errno` cell of thread `t` that holds a value: what `Os.errnoPtr` returns the
+address of, and what stays true of the block (`KFact.errno`, `ZigLean/Sep/Core/Res.lean`). -/
+def Block.ErrnoCell (blk : Block) (t : ThreadId) : Prop :=
+  blk.isErrnoOf t = true ∧ ∃ v : BitVec 32, Enc.decode blk.bytes = (pure v : Result (BitVec 32))
+
+/-- The bytes of the block are a defined 32-bit value. -/
+def Block.holdsWord (blk : Block) : Bool :=
+  match (Enc.decode blk.bytes : Result (BitVec 32)).run with
+  | some (.ok _) => true
+  | _ => false
+
+/-- The block of the calling thread's `errno` cell, if the thread has asked for its address. The
+register `OsState.errno` is an index into the blocks: the block itself says that it is the cell.
+It always does in a memory that a run reaches, since `errnoPtr` registers only cells and no step
+ends one. -/
 def Mem.errnoBlock (m : Mem) : Option BlockId :=
-  (m.os.errno.find? (·.1 == m.current)).map (·.2)
+  (m.os.errno.find? fun e => e.1 == m.current && m.blocks[e.2]?.any (·.isErrnoOf m.current)).map (·.2)
 
 /-- The memory with `v` in the `errno` cell `b`. -/
 def Mem.setErrno (m : Mem) (b : BlockId) (v : BitVec 32) : Mem :=
@@ -63,7 +85,8 @@ def errnoReturn {α : Type} (f : Mem → α) : MemM α := do
 def errnoPtr : MemM Ptr := do
   let m ← get
   match m.errnoBlock with
-  | some b => pure ⟨some b, 0⟩
+  | some b =>
+    if m.blocks[b]?.any (·.holdsWord) then pure ⟨some b, 0⟩ else errnoReturn fun _ => ⟨some b, 0⟩
   | none =>
     let p ← alloc (.errno m.current) 4 4
     modify fun m' =>
@@ -71,4 +94,36 @@ def errnoPtr : MemM Ptr := do
     errnoReturn fun _ => p
 
 end Os
+
+namespace Block
+
+variable {blk nb : Block} {t : ThreadId}
+
+theorem isErrnoOf_iff : blk.isErrnoOf t = true ↔
+    blk.kind = .errno t ∧ blk.live = true ∧ blk.bytes.size = 4 ∧ blk.addr % 4 = 0 := by
+  simp [isErrnoOf, and_assoc]
+
+/-- A block with a byte that a resource can own is no `errno` cell (`BlockKind.mappedLo`). -/
+theorem ErrnoCell.of_lo (h : blk.kind.mappedLo < blk.bytes.size) : blk.ErrnoCell t → nb.ErrnoCell t :=
+  fun ⟨hc, _⟩ => by
+    obtain ⟨hk, -, hs, -⟩ := isErrnoOf_iff.mp hc
+    rw [hk, hs] at h; exact absurd h (Nat.lt_irrefl 4)
+
+/-- A block of another kind is no `errno` cell. -/
+theorem ErrnoCell.of_kind (h : blk.kind ≠ .errno t) : blk.ErrnoCell t → nb.ErrnoCell t :=
+  fun ⟨hc, _⟩ => absurd (isErrnoOf_iff.mp hc).1 h
+
+/-- **A write to bytes that a resource can own keeps an `errno` cell**: a cell has none, so the
+write is empty. -/
+theorem ErrnoCell.write {o : Nat} {bs : Array Byte} (hlo : blk.kind.mappedLo ≤ o)
+    (hn : o + bs.size ≤ blk.bytes.size) :
+    blk.ErrnoCell t → ({ blk with bytes := writeBytes blk.bytes o bs } : Block).ErrnoCell t := by
+  by_cases h : blk.kind.mappedLo < blk.bytes.size
+  · exact ErrnoCell.of_lo h
+  · obtain rfl : bs = #[] := Array.eq_empty_of_size_eq_zero (by omega)
+    have e : writeBytes blk.bytes o #[] = blk.bytes := by
+      simp [writeBytes_eq, Array.extract_append_extract, Nat.max_eq_right (show o ≤ _ by simpa using hn)]
+    rw [e]; exact id
+
+end Block
 end Zig

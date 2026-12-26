@@ -1,4 +1,5 @@
 import ZigLean.Sep.Sync.Mutex
+import ZigLean.Sep.Sync.LockTurns
 import ZigLean.Sep.Sync.StructRest
 import ZigLean.Sep.Thread.ThreadFacts
 import ZigLean.Sep.Mem.Local
@@ -50,6 +51,8 @@ structure Layout where
   b : BlockId := 0
   ioB : Array Byte → Prop := fun bs => bs.size = Enc.size Io → Enc.decode bs = pure (⟨⟩ : Io)
   env : FAssn := emp
+  /-- The protocol counts turns (`FLock.Counts`), so its proof shows that the program ends. -/
+  counts : Bool := false
   c_ok : c = 1 ∨ c = 2 ∨ c = 3
   /-- `io`, then the mutex and the counter at the end, 4-aligned. -/
   ok : io ≤ mo ∧ mo + 8 = size ∧ mo % 4 = 0 ∧ 0 < align ∧ 4 ∣ align
@@ -67,6 +70,17 @@ def Layout.st (Lo : Layout) : StructLo where
   dec _ := instDecidableFalse
   w_in _ h := h.elim
 
+/-- `n` turns, if the protocol counts them. -/
+def Layout.tn (Lo : Layout) (n : Nat) : Nat := if Lo.counts then n else 0
+
+/-- The turns of a thread in `work` after `k` increments: four for each increment left (two for
+`lock` and two for `unlock`, `IoMutexCode.turns`), and one for its last stop, `main`'s join or the
+kid's end. -/
+def Layout.left (Lo : Layout) (k : Nat) : Nat := Lo.tn (4 * (2 - k) + 1)
+
+/-- The turns of a thread that holds the mutex for its increment `k + 1`: `lock`'s two are gone. -/
+def Layout.held (Lo : Layout) (k : Nat) : Nat := Lo.tn (4 * (2 - k) - 1)
+
 /-- Where a thread is, outside the lock's code. -/
 inductive Ph where
   | none
@@ -75,7 +89,7 @@ inductive Ph where
   /-- A thread in `work`: it did `k` increments. The kid's record lists the instances `ids` of the
   program's `threadlocal` globals, which its end frees. -/
   | work (ids : Array (BlockId × BlockId)) (k : Nat)
-  /-- `main` at its join. -/
+  /-- `main` waits at its join: it consumed the kid's handle. -/
   | joins
   /-- The kid has ended. -/
   | fin
@@ -85,6 +99,11 @@ def Ph.count : Ph → Nat
   | .work _ k => k
   | .joins | .fin => 2
   | _ => 0
+
+/-- The kid's joiner while `main` is there: `main` from its join call on. -/
+def Ph.joiner : Ph → Option ThreadId
+  | .joins => some 0
+  | _ => Option.none
 
 abbrev Gh := FLG × Ph
 
@@ -106,7 +125,7 @@ def Shape (X : ThreadId → Ph) (m : Mem) : Prop :=
   (∃ tls, m.threads[0]? = some { spawner := 0, joined := true, tls }) ∧
   ((m.threads.size = 1 ∧ X 0 = .pre ∧ ∀ u, 1 ≤ u → X u = .none) ∨
    (m.threads.size = 2 ∧ (X 0 = .joins ∨ ∃ k ≤ 2, X 0 = .work #[] k) ∧
-    (∃ tls, m.threads[1]? = some { spawner := 0, joined := false, tls } ∧
+    (∃ tls, m.threads[1]? = some { spawner := 0, joined := false, joiner := (X 0).joiner, tls } ∧
       (X 1 = .fin ∨ ∃ k ≤ 2, X 1 = .work tls k)) ∧
     ∀ u, 2 ≤ u → X u = .none))
 
@@ -121,17 +140,21 @@ structure U (G : ThreadId → Gh) (rX : Res) (m : Mem) : Prop where
 
 variable {Tgt : Type}
 
-/-- The protocol, in strict mode; `workOf` reads the kid's argument from a spawn target. -/
+/-- The protocol, in strict mode; `workOf` reads the kid's argument from a spawn target. The kid
+starts with its turns, and the turn cost is the lock's (`FLock.Counts`, for the two threads). -/
 def proto (workOf : Tgt → Option Ptr) : Proto Tgt Gh where
   inv G m := ∃ rX, (L Lo).Inv G rX m ∧ U Lo G rX m
-  init tgt g := workOf tgt = some Lo.st.ptr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, .work #[] 0)
+  init tgt g := workOf tgt = some Lo.st.ptr ∧
+    ∃ rp, plain rp ∧ g = (⟨.out, rp.addTurns (Lo.left 0), rnil⟩, .work #[] 0)
   fin g := g.1.ph = .gone ∧ g.2 = .fin ∧ ∀ l, g.1.part.shared l = none
   strict := true
   joins g := g.1.ph = .out ∧ g.2 = .joins
+  cost := if Lo.counts then some (turnCost (L Lo).part 2 ((L Lo).waits 2)) else none
+  due G u := (L Lo).Acts (G u)
 
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 4 ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok 4 ∧ allConsumed m
 
 variable {Lo} {workOf : Tgt → Option Ptr}
 
@@ -202,6 +225,18 @@ theorem fits : (L Lo).Fits (FPrim.empty Gh) (proto Lo workOf) (U Lo) fun _ => Tr
     (fun _ _ _ _ _ hu => ⟨hu.shape, hu.io, hu.rest⟩) partStable
     (.of_R fun _ => .up _)
 
+/-- **The protocol counts no turns, or it counts the turns of the lock** (`FLock.Counts`). -/
+theorem counts : (proto Lo workOf).cost = none ∧ (∀ n, Lo.tn n = 0) ∨
+    (L Lo).Counts (proto Lo workOf) 2 ∧ ∀ n, Lo.tn n = n := by
+  cases h : Lo.counts
+  · exact .inl ⟨by simp [proto, h], fun n => by simp [Layout.tn, h]⟩
+  · refine .inr ⟨⟨by simp [proto, h], fun _ _ => Iff.rfl, ?_⟩, fun n => by simp [Layout.tn, h]⟩
+    rintro G m ⟨_, -, hu⟩
+    rcases hu.shape.2 with ⟨h, -⟩ | ⟨h, -⟩ <;> omega
+
+theorem tn_add (a b : Nat) : Lo.tn (a + b) = Lo.tn a + Lo.tn b := by
+  unfold Layout.tn; split <;> rfl
+
 /-! ## The `Counter` -/
 
 /-- A field pointer of the `Counter` from the protocol's invariant (`StructLo.proj`; the extent in
@@ -240,30 +275,34 @@ theorem shape_work {X : ThreadId → Ph} {m : Mem} {t k : Nat} (h : Shape X m)
 
 /-- A thread in `work` goes to `work k'` (`k' ≤ 2`), or to its end. -/
 theorem shape_upd {X : ThreadId → Ph} {m : Mem} {t k k' : Nat} (h : Shape X m)
-    (hx : X t = .work ids k) (hk : k' ≤ 2) (p : Ph) (hp : p = .work ids k' ∨ (t = 0 ∧ p = .joins) ∨
-      (t = 1 ∧ p = .fin)) : Shape (upd X t p) m := by
+    (hx : X t = .work ids k) (hk : k' ≤ 2) (p : Ph) (hp : p = .work ids k' ∨ (t = 1 ∧ p = .fin)) :
+    Shape (upd X t p) m := by
   obtain ⟨htl, -, -⟩ := shape_work h hx
   obtain ⟨h00, ⟨-, h0, h1⟩ | ⟨hs, h0, ⟨tls, hr, h1⟩, h2⟩⟩ := h
   · rcases (by omega : t = 0 ∨ t = 1) with rfl | rfl
     · rw [h0] at hx; cases hx
     · rw [h1 1 (Nat.le_refl _)] at hx; cases hx
-  refine ⟨h00, .inr ⟨hs, ?_, ⟨tls, hr, ?_⟩, fun u hu => ?_⟩⟩
+  refine ⟨h00, .inr ⟨hs, ?_, ⟨tls, ?_, ?_⟩, fun u hu => ?_⟩⟩
   · by_cases ht : t = 0
     · subst ht; rw [upd_self]
-      rcases hp with rfl | ⟨-, rfl⟩ | ⟨h, -⟩
+      rcases hp with rfl | ⟨h, -⟩
       · obtain rfl : ids = #[] := by
           rcases h0 with h0 | ⟨_, -, h0⟩ <;> rw [h0] at hx <;> cases hx; rfl
         exact .inr ⟨k', hk, rfl⟩
-      · exact .inl rfl
       · cases h
     · rw [upd_ne _ _ (Ne.symm ht)]; exact h0
+  · by_cases ht : t = 0
+    · subst ht; rw [upd_self, hr, hx]
+      rcases hp with rfl | ⟨h, -⟩
+      · rfl
+      · cases h
+    · rw [upd_ne _ _ (Ne.symm ht)]; exact hr
   · by_cases ht : t = 1
     · subst ht; rw [upd_self]
-      rcases hp with rfl | ⟨h, -⟩ | ⟨-, rfl⟩
+      rcases hp with rfl | ⟨-, rfl⟩
       · obtain rfl : ids = tls := by
           rcases h1 with h1 | ⟨_, -, h1⟩ <;> rw [h1] at hx <;> cases hx; rfl
         exact .inr ⟨k', hk, rfl⟩
-      · cases h
       · exact .inl rfl
     · rw [upd_ne _ _ (Ne.symm ht)]; exact h1
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact h2 u hu
@@ -316,11 +355,6 @@ theorem sum_succ {X : ThreadId → Ph} {t k : Nat} (ht : t < 2) (hx : X t = .wor
   · rw [upd_self, upd_ne _ _ (by decide : (1 : Nat) ≠ 0), hx]; simp only [Ph.count]; omega
   · rw [upd_self, upd_ne _ _ (by decide : (0 : Nat) ≠ 1), hx]; simp only [Ph.count]; omega
 
-/-- `main` spawned every thread. -/
-theorem spawners {X : ThreadId → Ph} {m : Mem} (h : Shape X m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  have ⟨_, h0⟩ := h.1
-  spawners_of_two h0 rfl (h.2.imp (·.1) fun ⟨hs, _, ⟨_, h1, _⟩, _⟩ => ⟨hs, _, h1, rfl⟩)
-
 /-! ## The holder's increment -/
 
 /-- A thread in `work` out of the lock's code, after `k` increments. -/
@@ -338,6 +372,38 @@ theorem set_hold (rp : Res) (k : Nat) (rL : Res) :
     (L Lo).set (gHold ids rp k rL) .out rnil = gOut ids rp k := rfl
 theorem ph_out (rp : Res) (k : Nat) : (L Lo).ph (gOut ids rp k) = .out := rfl
 theorem ph_hold (rp : Res) (k : Nat) (rL : Res) : (L Lo).ph (gHold ids rp k rL) = .holds := rfl
+theorem setPart_out (rp r : Res) (k : Nat) : (L Lo).setPart (gOut ids rp k) r = gOut ids r k := rfl
+theorem setPart_hold (rp r : Res) (k : Nat) (rL : Res) :
+    (L Lo).setPart (gHold ids rp k rL) r = gHold ids r k rL := rfl
+
+/-- `lock` takes two of the turns that thread `t` has left before its increment `k + 1`. -/
+theorem part_lock {rp : Res} {k : Nat} (hk : k < 2) :
+    (L Lo).part (gOut ids (rp.addTurns (Lo.left k)) k) = rp.addTurns (Lo.held k + Lo.tn 2) := by
+  show rp.addTurns _ = _
+  rw [Layout.held, ← tn_add, Layout.left]; congr 2; omega
+
+/-- `unlock` takes two of the holder's turns. -/
+theorem part_unlock {rp rL : Res} {k : Nat} (hk : k < 2) :
+    (L Lo).part (gHold ids (rp.addTurns (Lo.held k)) (k + 1) rL) =
+      rp.addTurns (Lo.left (k + 1) + Lo.tn 2) := by
+  show rp.addTurns _ = _
+  rw [Layout.left, ← tn_add, Layout.held]; congr 2; omega
+
+/-- **Thread `t` is in `work` after `k` increments**, out of the lock's code, with the plain part `rp`
+and the turns that its increments left need; it has given up no turn since its last stop. -/
+def AtWork (Lo : Layout) (workOf : Tgt → Option Ptr) (ids : Array (BlockId × BlockId)) (rp : Res)
+    (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem) : Prop :=
+  (proto Lo workOf).inv (upd G t (gOut ids (rp.addTurns (Lo.left k)) k)) m ∧
+    (proto Lo workOf).TurnsLe ((L Lo).part (gOut ids (rp.addTurns (Lo.left k)) k))
+      ((L Lo).part (G t))
+
+/-- `AtWork` in a protocol that counts no turns. -/
+theorem atWork_free (h : Lo.counts = false) {rp : Res} {t : ThreadId} {k : Nat}
+    {G : ThreadId → Gh} {m : Mem} :
+    AtWork Lo workOf ids rp t k G m ↔ (proto Lo workOf).inv (upd G t (gOut ids rp k)) m := by
+  have hl : Lo.left k = 0 := by simp [Layout.left, Layout.tn, h]
+  have hc : (proto Lo workOf).cost = none := by simp [proto, h]
+  simp only [AtWork, hl, Res.addTurns_zero, Proto.TurnsLe, hc, true_or, and_true]
 
 /-! The protocol's facts for the holder's increment (`FLock.Fits.wp_hold` in the walk of `work`):
 the counter's bound and next value (forward facts of the shape), the shape and `U` at the next
@@ -415,11 +481,11 @@ theorem sep_word {I W C b pl : FAssn} {r : Res} (h : ((pl ⋆ (C ⋆ W)) ⋆ (I 
 /-- **Before the spawn**: `main` owns the `Counter` after its stores (the bytes `bs`, whose mutex
 and counter are 0, and `io`), with its extent; the program's globals are in the rest (`hB`). It
 gives `io` and the extent to the protocol's rest (`FOwned.give`), and the mutex and the counter to
-the lock (`FLock.Inv.make`). Its real plain resource remains in its caller part for the
-instrumented loops. -/
-theorem inv_start {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte} (hB : Backdrop Lo.env rB)
+the lock (`FLock.Inv.make`). The rest of its resource (`Pl`) remains in its caller part. -/
+theorem inv_start {Pl : FAssn} {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte}
+    (hB : Backdrop Lo.env rB)
     (ho : FOwned (upd (fun _ => rnil) 0 r) rB m)
-    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ plain) r)
+    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆ Pl) r)
     (hs : bs.size = Lo.size) (hio : Lo.io = Lo.mo)
     (hW : (bs.extract Lo.io bs.size).extract 0 4 = Enc.encode (0 : BitVec 32))
     (hC : (bs.extract Lo.io bs.size).extract 4 (bs.extract Lo.io bs.size).size =
@@ -427,7 +493,7 @@ theorem inv_start {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte} (hB : Backd
     (hIo : Lo.ioB (bs.extract 0 Lo.io))
     (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true, tls := ids }])
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
-    ∃ rp, rp.Plain ∧ (proto Lo workOf).inv (upd G0 0 (gPre rp)) m := by
+    ∃ rp, Pl rp ∧ (proto Lo workOf).inv (upd G0 0 (gPre rp)) m := by
   have hok := Lo.ok
   have hA4 : A % 4 = 0 := StructLo.mod_of_dvd (S := Lo.st) hok.2.2.2.2 hA
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
@@ -439,9 +505,9 @@ theorem inv_start {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte} (hB : Backd
   have hF' := sep_start (sep_mono_left (fun _ h => sep_mono_left (fun _ h => split3 hs h) h) hF)
   rw [hW, hC, hpC, hpW] at hF'
   obtain ⟨_, rIO, hd, rfl, ⟨rp, _, hdP, rfl, hp, ⟨rC, rW, hdCW, rfl, hC₁, hW₁⟩⟩, hIO⟩ := hF'
-  refine ⟨rp, Res.plain_of hp, ?_⟩
+  refine ⟨rp, hp, ?_⟩
   -- the word's block and bytes
-  have hown0 := sep_word (show ((plain ⋆ (up (bytesAt (Lo.st.ptr.add (Lo.mo + 4)) A Lo.size .stack
+  have hown0 := sep_word (show ((Pl ⋆ (up (bytesAt (Lo.st.ptr.add (Lo.mo + 4)) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))) ⋆ up (bytesAt (Lo.st.ptr.add Lo.mo) A Lo.size .stack
       (Enc.encode (0 : BitVec 32))))) ⋆
       (up (bytesAt Lo.st.ptr A Lo.size .stack (bs.extract 0 Lo.io)) ⋆
@@ -509,10 +575,29 @@ theorem inv_start {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte} (hB : Backd
 
 /-! ## The spawn, the ends -/
 
+/-- **`main`'s spawn is charged** (`Charged.spawn`): it pays for the stop, and it keeps the kid's
+turns until the spawn. -/
+theorem charged_spawn {G : ThreadId → Gh} {m : Mem} {r : Res} {tgt : Tgt} (hr : plain r)
+    (h0 : 0 < m.threads.size) (ht : Lo.tn 28 ≤ (G 0).1.part.turns) :
+    (proto Lo workOf).Charged 0 (.spawn tgt) m.threads.size G
+      (gPre (r.addTurns (Lo.left 0 + Lo.left 0))) := by
+  rcases counts (Lo := Lo) (workOf := workOf) with ⟨hc, -⟩ | ⟨hC, hn⟩
+  · exact .of_none hc
+  · have hf : ∀ g : Gh, (proto Lo workOf).fin g → (L Lo).ph g = .gone := fun _ h => h.1
+    refine .spawn hC.cost (hC.due_iff hf) h0 (j := 9) ?_ (fun h => nomatch h.1) ?_
+    · show (r.addTurns (Lo.left 0 + Lo.left 0)).turns + 9 + 1 ≤ (G 0).1.part.turns
+      rw [hn] at ht
+      simp only [Layout.left, hn, Res.turns_addTurns, plain_turns hr]; omega
+    · rintro g₀ ⟨-, rp, hp, rfl⟩
+      refine ⟨fun h => (nomatch h.1), ?_, fun G m _ => ?_⟩
+      · show (rp.addTurns (Lo.left 0)).turns ≤ 9
+        simp only [Layout.left, hn, Res.turns_addTurns, plain_turns hp]; omega
+      · rw [FLock.waits_new (by rfl)]; exact Nat.le_refl _
+
 /-- **The spawn** after copying the caller's plain fragments: each thread retains its own
 actual caller part and goes to `work 0`. -/
 theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP : Res}
-    (hP : plain rP) (hi : (proto Lo workOf).inv G m) (hg : G 0 = gPre (rsum rM rP))
+    (hP : rP.heap = FHeap.empty) (hi : (proto Lo workOf).inv G m) (hg : G 0 = gPre (rsum rM rP))
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
     c = 1 ∧ m'.current = 0 ∧
       (proto Lo workOf).inv (upd (upd G 1 (gOut #[] rP 0)) 0 (gOut #[] rM 0)) m' := by
@@ -535,7 +620,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
     · split <;> rfl
   have hL' := hL.fork (t := 0) (g₁ := gOut #[] rM 0) (g₀ := gOut #[] rP 0) (gt := false)
     (by rw [hg]; rfl) hf (by rw [hg]; rfl)
-    (by show rM.heap.Disjoint rP.heap; rw [(plain_ghost hP).1]; exact FHeap.disjoint_empty _) rfl rfl
+    (by show rM.heap.Disjoint rP.heap; rw [hP]; exact FHeap.disjoint_empty _) rfl rfl
     rfl rfl fun r hR => by
       have hR' : R Lo (fun u => (G u).2) r := hR
       show R Lo (fun u => (upd (upd G m.threads.size (gOut #[] rP 0)) 0 (gOut #[] rM 0) u).2) r
@@ -551,7 +636,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
       .inr ⟨0, by decide, by dsimp only; rw [hX]; rfl⟩,
       ⟨#[], ?_, .inr ⟨0, by decide, by dsimp only; rw [hX]; rfl⟩⟩, fun u hu => ?_⟩⟩, ?_, hu.rest⟩⟩
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00
-  · simp only [Array.getElem?_push, hs1, ↓reduceIte]
+  · simp only [Array.getElem?_push, hs1, ↓reduceIte]; rfl
   · dsimp only
     rw [hX, ite_eq_right (by unfold ThreadId at *; omega),
       ite_eq_right (by unfold ThreadId at *; omega)]
@@ -560,31 +645,92 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
     exact hu.io.fork (t := 0) (by rw [hs1]; decide) (by simp)
       (fun u hu => hcl u (by rw [hcs]; exact hu)) (by rw [← hcs]; exact hcn) fun _ he _ => he
 
-/-- `main` duplicates its real plain mode before the native fork. No held resource or protocol
-rest is borrowed, and `main` retains its entire original caller part. -/
-theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res}
-    (hp : rM.Plain) (hi : (proto Lo workOf).inv G m) (hg : G 0 = gPre rM)
+/-- `main` duplicates its real plain mode before the native fork and gives `j` of its turns to the
+kid. No held resource or protocol rest is borrowed, and `main` retains the rest of its original caller
+part. -/
+theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} {n j : Nat}
+    (hp : rM.Plain) (hi : (proto Lo workOf).inv G m) (hg : G 0 = gPre (rM.addTurns (n + j)))
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
     c = 1 ∧ m'.current = 0 ∧ ∃ rP, plain rP ∧
-      (proto Lo workOf).inv (upd (upd G 1 (gOut #[] rP 0)) 0 (gOut #[] rM 0)) m' := by
+      (proto Lo workOf).inv
+        (upd (upd G 1 (gOut #[] (rP.addTurns j) 0)) 0 (gOut #[] (rM.addTurns n) 0)) m' := by
   obtain ⟨rX, hL, hu⟩ := hi
   have hL₀ : (L Lo).Inv (upd G 0 (G 0)) rX { m with current := 0 } := by
     rw [upd_same]; exact hL.cur 0
-  obtain ⟨r, ⟨r₁, rP, hd, rfl, hr₁, hpP⟩, hL'⟩ := hL₀.eupdPart (proto Lo workOf) rfl
-    (by rw [hg]; exact fun h => nomatch h) (EUpd.plain_split (P := fun r => r = (L Lo).part (G 0))
-      fun r hr => by rw [hr, hg]; exact hp)
-  have hrM : rM = r₁ := by rw [hr₁, hg]; rfl
-  subst hrM
+  have hsplit : EUpd (fun r => r = (L Lo).part (G 0))
+      ((fun r => r = rM.addTurns n) ⋆ (plain ⋆ turns j)) := by
+    refine (EUpd.plain_split (P := fun r => r = (L Lo).part (G 0)) fun r hr => by
+      rw [hr, hg]; exact Res.addTurns_plain.mpr hp).trans (.of_imp fun r h => ?_)
+    refine sep_mono_right (fun _ => sep_comm) (sep_assoc (sep_mono_left (fun r hr => ?_) h))
+    have h0 := rM.addTurns_sep (n + j)
+    rw [turns_add] at h0
+    rw [show r = rM.addTurns (n + j) by rw [hr, hg]; rfl]
+    exact sep_mono_left (fun _ => Res.eq_addTurns) (sep_assoc' h0)
+  obtain ⟨r, ⟨r₁, r₂, hd, rfl, rfl, ⟨rP, rT, hdP, e, hpP, hT⟩⟩, hL'⟩ :=
+    hL₀.eupdPart (proto Lo workOf) rfl (by rw [hg]; exact fun h => nomatch h) hsplit
+  obtain rfl : r₂ = rP.addTurns j := Res.eq_addTurns ⟨rP, rT, hdP, e, rfl, hT⟩
   have hu₀ : U Lo G rX { m with current := 0 } := ⟨hu.shape, hu.io, hu.rest⟩
-  have hG' : upd G 0 ((L Lo).setPart (G 0) (rsum rM rP)) 0 = gPre (rsum rM rP) := by
+  have hG' : upd G 0 ((L Lo).setPart (G 0) (rsum (rM.addTurns n) (rP.addTurns j))) 0 =
+      gPre (rsum (rM.addTurns n) (rP.addTurns j)) := by
     rw [upd_self, hg]; rfl
-  obtain ⟨hc, hcur, hi'⟩ := inv_spawnParts hpP
-    ⟨rX, by simpa only [upd_same] using hL', U_part hu₀⟩ hG' hf
+  obtain ⟨hc, hcur, hi'⟩ := inv_spawnParts (rM := rM.addTurns n) (rP := rP.addTurns j)
+    (plain_ghost hpP).1 ⟨rX, by simpa only [upd_same] using hL', U_part hu₀⟩ hG' hf
   refine ⟨hc, hcur, rP, hpP, ?_⟩
-  have he : upd (upd (upd G 0 ((L Lo).setPart (G 0) (rsum rM rP))) 1 (gOut #[] rP 0))
-      0 (gOut #[] rM 0) = upd (upd G 1 (gOut #[] rP 0)) 0 (gOut #[] rM 0) := by
-    rw [upd_comm G _ _ (by decide : (0 : ThreadId) ≠ 1), upd_upd]
-  rwa [he] at hi'
+  rwa [upd_comm G _ _ (by decide : (0 : ThreadId) ≠ 1), upd_upd] at hi'
+
+/-- `main`'s ghost values at the start, with its turns: nine for its own `work` and join, nine for the
+kid, nine that pay for the kid's until the spawn, and one for the spawn. -/
+def GS (Lo : Layout) : ThreadId → Gh :=
+  upd G0 0 (⟨.gone, rnil.addTurns (Lo.tn 28), rnil⟩, .none)
+
+/-- **`main`'s spawn from its start**, with and without a turn cost: the protocol starts
+(`inv_start`), `main` pays (`charged_spawn`), and both threads are in `work`
+(`inv_spawn`). -/
+theorem wp_spawn {σ : Type} {s : σ} {tgt : Tgt} {m : Mem} {n : Nat} {r rB : Res} {A : Nat}
+    {bs : Array Byte} (hw : workOf tgt = some Lo.st.ptr) (hcur : m.current = 0)
+    (hB : Backdrop Lo.env rB) (ho : FOwned (upd (fun _ => rnil) 0 r) rB m)
+    (hF : ((up (bytesAt Lo.st.ptr A Lo.size .stack bs) ⋆ bext Lo.b Lo.size .stack) ⋆
+      (plain ⋆ turns (Lo.tn 28))) r)
+    (hs : bs.size = Lo.size) (hio : Lo.io = Lo.mo)
+    (hW : (bs.extract Lo.io bs.size).extract 0 4 = Enc.encode (0 : BitVec 32))
+    (hC : (bs.extract Lo.io bs.size).extract 4 (bs.extract Lo.io bs.size).size =
+      Enc.encode (0 : BitVec 32))
+    (hIo : Lo.ioB (bs.extract 0 Lo.io))
+    (hA : A % Lo.align = 0) (hth : m.threads = #[{ spawner := 0, joined := true, tls := ids }])
+    (hat : m.atomics = #[]) (hq : m.waiters = #[])
+    {Q : Except ErrName ThreadId × σ → (ThreadId → Gh) → Mem → Nat → Prop}
+    (h : ∀ k G₁ m' rM, n = k + 1 → rM.Plain → m'.current = 0 → AtWork Lo workOf #[] rM 0 0 G₁ m' →
+      Q (.ok 1, s) G₁ m' k) :
+    (proto Lo workOf).WP 0 ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q (GS Lo) m
+      n := by
+  refine WP.spawnC_after_charged fun k hk => ?_
+  obtain ⟨_, ⟨rM, rT, hd, rfl, hM, hT⟩, hi⟩ :=
+    inv_start (workOf := workOf) hB ho hF hs hio hW hC hIo hA hth hat hq
+  rw [Res.eq_addTurns (r := rM) ⟨rM, rT, hd, rfl, rfl, hT⟩] at hi
+  have hle : Lo.left 0 + Lo.left 0 ≤ Lo.tn 28 := by
+    unfold Layout.left Layout.tn; split <;> decide
+  have hi := fits.dropTurns hi rfl (fun h => nomatch h) hle (.inr hcur)
+  refine ⟨gPre (rM.addTurns (Lo.left 0 + Lo.left 0)), by rw [GS, upd_upd]; exact hi,
+    charged_spawn hM (by rw [hth]; exact Nat.one_pos)
+      (by simp only [GS, upd_self, Res.turns_addTurns]; exact Nat.le_add_left _ _),
+    fun G₁ m₁ hg hi₁ => ⟨⟨_, hw, rM, hM, rfl⟩, fun child m' hf => ?_⟩⟩
+  obtain ⟨rfl, hc', rP, hP, hi'⟩ := inv_spawn (Res.plain_of hM) hi₁ hg hf
+  refine ⟨_, ⟨hw, rP, hP, rfl⟩, h k _ m' rM hk (Res.plain_of hM) hc' ⟨hi', .inr ?_⟩⟩
+  rw [upd_ne _ _ (by decide : (0 : ThreadId) ≠ 1), hg]
+  show (rM.addTurns _).turns ≤ (rM.addTurns _).turns
+  simp only [Res.turns_addTurns]; omega
+
+/-- **`main`'s join call** at the end of `work`: it consumes the kid's handle (`Shape`). -/
+theorem Shape.claim {X : ThreadId → Ph} {m : Mem} {rec : ThreadRec} (h : Shape X m)
+    (hx : X 0 = .work ids 2) (hc : m.current = 0) (hr : m.threads[1]? = some rec) :
+    Shape (upd X 0 .joins) (m.claimed 1 rec) := by
+  obtain ⟨h00, ⟨-, h0, -⟩ | ⟨hs, -, ⟨tls, hr1, h1⟩, h2⟩⟩ := h
+  · rw [h0] at hx; cases hx
+  refine ⟨by rw [claimed_ne (by decide)]; exact h00, .inr ⟨by simp [hs], .inl (upd_self ..),
+    ⟨tls, ?_, ?_⟩, fun u hu => ?_⟩⟩
+  · rw [claimed_rec hr, hc, upd_self]; rw [hr1] at hr; cases hr; rfl
+  · rw [upd_ne _ _ (by decide)]; exact h1
+  · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact h2 u hu
 
 /-- **The kid's start** (`FLock.Fits.wp_tlsEnter`): the instances `ids'` of the program's
 `threadlocal` globals are in its record. -/
@@ -610,11 +756,14 @@ theorem inv_setTls {G : ThreadId → Gh} {m : Mem} {k : Nat} {rp : Res}
   rw [upd_snd, upd_upd] at this
   rw [upd_snd]; exact this
 
-/-- **A thread at the end of `work`**: `main` to its join, the kid to its end (`gone`). -/
-theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Res}
+/-- **A thread at the end of `work`**: `main` consumes the kid's handle and waits, the kid goes to its
+end (`gone`). -/
+theorem inv_end {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {g : Gh} {rp : Res}
     (hi : (proto Lo workOf).inv (upd G t (gOut ids rp 2)) m)
-    (hp : (t = 0 ∧ g = gJoin rp) ∨ (t = 1 ∧ g = (⟨.gone, rp, rnil⟩, .fin))) :
-    (proto Lo workOf).inv (upd G t g) m := by
+    (hp : (t = 0 ∧ g = gJoin rp) ∨ (t = 1 ∧ g = (⟨.gone, rp, rnil⟩, .fin)))
+    (hm : (t = 0 ∧ m.current = 0 ∧ ∃ rec, m.threads[1]? = some rec ∧ m' = m.claimed 1 rec) ∨
+      (t = 1 ∧ m' = m)) :
+    (proto Lo workOf).inv (upd G t g) m' := by
   obtain ⟨rX, hiL, hU⟩ := hi
   have hx : (fun u => (upd G t (gOut ids rp 2) u).2) t = .work ids 2 := by
     show (upd G t (gOut ids rp 2) t).2 = _; rw [upd_self]; rfl
@@ -635,45 +784,94 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Re
       have hR' : R Lo (fun u => (upd G t (gOut ids rp 2) u).2) r := hR
       show R Lo _ r; unfold R at hR' ⊢; rw [hsum]; exact hR')
   rw [upd_upd] at hl
-  refine ⟨rX, hl, ?_, hU.io, hU.rest⟩
-  · rw [upd_snd]
-    have := shape_upd hU.shape hx (Nat.le_refl 2) g.2 (by
-      rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
-      · exact .inr (.inl ⟨rfl, rfl⟩)
-      · exact .inr (.inr ⟨rfl, rfl⟩))
-    rw [upd_snd, upd_upd] at this; exact this
+  rcases hm with ⟨rfl, hc, rec, hr, rfl⟩ | ⟨rfl, rfl⟩
+  · obtain ⟨-, rfl⟩ | ⟨h, -⟩ := hp
+    · have := hU.shape.claim hx hc hr
+      rw [upd_snd, upd_upd] at this
+      exact ⟨rX, hl.claim hr, by rw [upd_snd]; exact this, hU.io.claim, hU.rest⟩
+    · cases h
+  · obtain ⟨h, -⟩ | ⟨-, rfl⟩ := hp
+    · cases h
+    · have := shape_upd hU.shape hx (Nat.le_refl 2) .fin (.inr ⟨rfl, rfl⟩)
+      rw [upd_snd, upd_upd] at this
+      exact ⟨rX, hl, by rw [upd_snd]; exact this, hU.io, hU.rest⟩
 
-/-- **The kid's end** (`QKid`): it is `gone` at `fin` and spawned no thread. Its part holds no
-read share (`hrp`), so `main`'s join gathers none (`FLock.Inv.join`). -/
-theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hrp : ∀ l, rp.shared l = none)
-    (hi : (proto Lo workOf).inv (upd G 1 (gOut ids rp 2)) m) : (proto Lo workOf).QKid 1 () G m d := by
-  have hi' := inv_end hi (.inr ⟨rfl, rfl⟩)
-  refine ⟨_, hi', ⟨rfl, rfl, hrp⟩, fun _ => ?_⟩
-  obtain ⟨rX, -, hu⟩ := hi'
-  exact joinedAll_of_main (spawners hu.shape) (by decide)
+/-- A thread at the end of `work` gives up its last turn for its last stop. -/
+theorem dropLast {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {r : Res}
+    (hi : (proto Lo workOf).inv (upd G t (gOut ids (r.addTurns (Lo.left 2)) 2)) m)
+    (hc : m.current = t) : (proto Lo workOf).inv (upd G t (gOut ids r 2)) m := by
+  have := fits.dropTurns (b := 0) hi rfl (fun h => nomatch h) (Nat.zero_le _) (.inr hc)
+  rwa [Res.addTurns_zero] at this
+
+/-- **The kid's end** (`QEnd`): it is `gone` at `fin`, spawned no thread and pays its last turn if the
+protocol counts them. Its part holds no read share (`hr`), so `main`'s join gathers none
+(`FLock.Inv.join`). -/
+theorem qend {G : ThreadId → Gh} {m : Mem} {d : Nat} {r : Res} (hr : ∀ l, r.shared l = none)
+    (hw : AtWork Lo workOf ids r 1 2 G m) (hc : m.current = 1) :
+    (proto Lo workOf).QEnd 1 () G m d := by
+  obtain ⟨hi, ht⟩ := hw
+  refine ⟨_, inv_end (dropLast hi hc) (.inr ⟨rfl, rfl⟩) (.inr ⟨rfl, rfl⟩), ⟨rfl, rfl, hr⟩, ?_⟩
+  rcases counts (Lo := Lo) (workOf := workOf) with ⟨hc, -⟩ | ⟨hC, hn⟩
+  · exact fun cr h => nomatch hc.symm.trans h
+  · obtain ⟨_, -, hu⟩ := hi
+    have h2 := (shape_work hu.shape (t := 1) (k := 2) (by
+      show (upd G 1 _ 1).2 = _; rw [upd_self]; rfl)).2.1
+    refine .pay hC.cost (by rw [h2]; decide) ?_
+    have ht : (r.addTurns (Lo.left 2)).turns ≤ (G 1).1.part.turns :=
+      ht.resolve_left fun h => nomatch h.symm.trans hC.cost
+    simp only [Layout.left, hn, Res.turns_addTurns] at ht
+    exact ht
 
 /-! ## `main`'s join and free -/
 
-/-- **`main`'s join of the kid** at `joins`: then it takes the counter (4) and the mutex's word back
-(`FLock.Inv.take`); every thread is joined, the `Counter` is block 0 and every clock is below
-`main`'s. -/
+/-- **`main`'s join is charged**: it pays with its last turn, and it is not due, since it is out of the
+lock's code. -/
+theorem charged_join {G : ThreadId → Gh} {m : Mem} {r : Res} (hw : AtWork Lo workOf ids r 0 2 G m) :
+    (proto Lo workOf).Charged 0 (.join 1) m.threads.size G (gJoin r) := by
+  obtain ⟨⟨_, -, hu⟩, ht⟩ := hw
+  have h0 : 0 < m.threads.size := by
+    rw [(shape_work hu.shape (t := 0) (k := 2) (by
+      show (upd G 0 _ 0).2 = _; rw [upd_self]; rfl)).2.1]; decide
+  rcases counts (Lo := Lo) (workOf := workOf) with ⟨hc, -⟩ | ⟨hC, hn⟩
+  · exact .of_none hc
+  · refine Covered.charged (.pay hC.cost h0 ?_) fun _ _ =>
+      ⟨fun h => (nomatch h.1), fun G' _ hG _ hd => ?_⟩
+    · have ht : (r.addTurns (Lo.left 2)).turns ≤ (G 0).1.part.turns :=
+        ht.resolve_left fun h => nomatch h.symm.trans hC.cost
+      simp only [Layout.left, hn, Res.turns_addTurns] at ht
+      exact ht
+    · exact absurd ((hC.due G' 0).mp hd.1) (by rw [hG]; exact FLock.not_acts_of_out rfl)
+
+/-- **`main`'s join of the kid** at the end of its `work`: it consumes the handle and waits; then it
+takes the counter (4) and the mutex's word back (`FLock.Inv.take`); every thread is joined, the
+`Counter` is block 0 and every clock is below `main`'s. -/
 theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rp : Res}
-    (hi : (proto Lo workOf).inv (upd G 0 (gJoin rp)) m)
+    (hw : AtWork Lo workOf ids rp 0 2 G m) (hcur : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' (own : ThreadId → Res) (rX r : Res), n = k + 1 → m'.current = 0 →
       FOwned (upd own 0 r) rX m' →
       ((fun r => r = own 0) ⋆ (up (pts (Lo.st.ptr.add (Lo.mo + 4)) 4 (BitVec.ofNat 32 4)) ⋆
         fun r => r = (L Lo).wordR m')) r →
-      Lo.st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → m'.threads.size = 2 →
+      Lo.st.BlkOk m' → m'.ClocksLe → allConsumed m' → m'.threads.size = 2 →
       (∃ w, (L Lo).U32 m' (BitVec.ofNat 32 w)) → Q ((), s) G₁ m' k) :
     (proto Lo workOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
+  have hi := dropLast hw.1 hcur
+  obtain ⟨tls₁, hr⟩ : ∃ tls, m.threads[1]? = some { spawner := 0, joined := false, tls } := by
+    obtain ⟨_, -, hu⟩ := hi
+    have hx : (fun u => (upd G 0 (gOut ids rp 2) u).2) 0 = .work ids 2 := by
+      dsimp only; rw [upd_self]; rfl
+    obtain ⟨-, ⟨-, h, -⟩ | ⟨-, -, ⟨tls, h, -⟩, -⟩⟩ := hu.shape
+    · rw [h] at hx; cases hx
+    · exact ⟨tls, by rw [h, hx]; rfl⟩
+  refine WP.joinC_charged hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
+    ⟨gJoin rp, inv_end hi (.inl ⟨rfl, rfl⟩) (.inl ⟨rfl, hcur, _, hr, rfl⟩), charged_join hw,
+      fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
   obtain ⟨⟨tls₀, h00⟩, ⟨-, h0, -⟩ | ⟨hs2, -, ⟨tls, hr1, -⟩, -⟩⟩ := hu.shape
   · exfalso; change (G₁ 0).2 = _ at h0; rw [hg] at h0; cases h0
   refine ⟨fun _ => ⟨by show (0 : Nat) < 1; decide, by rw [hs2]; decide, ⟨rfl, rfl⟩,
-    by simp [Thread.joinValid, Mem.isGated, hr1]⟩, fun hfin => ⟨fun _ =>
-    join_run (m := { m₁ with current := 0 }) hr1 rfl rfl, fun m' hj => ?_⟩⟩
+    joinValid_main h00 rfl (hr1.trans (by dsimp only; rw [hg]; rfl))⟩,
+    fun hfin m' hj => ?_⟩
   have hcs : m₁.clocks.size = 2 := by rw [hL.w.csize, hs2]
   have hcl := Mem.ClocksLe.join2 hj hcs
   obtain ⟨rec, -, -, hm'⟩ := join_eq hj
@@ -715,18 +913,11 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     unfold R at hR'; rw [h4] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left
     (fun r (h : r = rL) => by subst h; exact hR4) h) hsep) (hu.blk hL') hcl
-    (fun r hr hsp => ?_) hs2' (by
+    (allConsumed_join hj fun i hi hne => ⟨_, by
+      obtain rfl : i = 0 := by unfold ThreadId at *; omega
+      exact h00, rfl⟩) hs2' (by
       obtain ⟨w, -, hw, hz⟩ := hL'.w.word
       exact ⟨0, (L Lo).word_zero.mp (by rwa [hz.mpr hF] at hw)⟩)
-  simp only [hth] at hr
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
-  simp only [Array.size_set!] at hi'
-  simp only [Array.set!_eq_setIfInBounds, Array.getElem_setIfInBounds hi'] at hsp ⊢
-  split
-  · rfl
-  · obtain rfl : i = 0 := by omega
-    rw [Array.getElem?_eq_getElem (by omega)] at h00
-    rw [Option.some.inj h00]
 
 /-- **`main`'s mutex and counter after its join** (`wp_join`): its block holds the mutex's word
 `w` and the counter 4 at an address that is a multiple of 4, and an access by `main` to them
