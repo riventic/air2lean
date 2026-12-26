@@ -678,6 +678,10 @@ class FixtureTests(unittest.TestCase):
                 ∃ (N : Nat), ∀ (F : Nat), F ≥ N → (Zig.run 0 (0 + 0) F o 1).isSome := sorry
             theorem binder (o : Nat → Nat) (h : Coop o) :
                 ∃ N, ∀ F ≥ N, (run 0 0 F o 1).isSome := sorry
+            theorem eta (o : Nat → Nat) (h : Coop o) :
+                ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
+            theorem etaUniform (o : Nat → Nat) :
+                ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
             theorem free : {end} := sorry
             """
         errors, _ = self.fixture.check(write=True)
@@ -685,7 +689,7 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(fairness, [f"{name} states that a run ends under `{part}` without a fairness "
                                     "premise (SCH-01)" for name, part in [
             ("binder", "Coop o)"), ("both", "Coop o)"), ("coop", "Coop o"), ("coopHyp", "Coop o)"),
-            ("flipped", "Coop o)"), ("free", "o"), ("inline", "o i = 0)")]])
+            ("eta", "Coop o)"), ("flipped", "Coop o)"), ("free", "o"), ("inline", "o i = 0)")]])
 
     def test_concurrency_report_without_adequacy_premise_fails(self):
         self.fixture.titles["THR-01"] = "Scheduler"

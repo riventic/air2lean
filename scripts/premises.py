@@ -1198,17 +1198,18 @@ def schedule_conditions(statement: str) -> list[str]:
     """The parts of `statement` that put a condition on the schedule (the oracle, the argument after
     the fuel) of a run that it states to end: `∃ bound, ∀ fuel, bound ≤ fuel → … run env dispatch fuel
     o …`. The parts are what lies between the statement's connectives; a binder of the oracle and its
-    runs are none. An oracle that is a closed term is one schedule, not a condition; a name that the
-    statement does not bind may be a section variable with hypotheses, so it is reported."""
+    runs are none. The oracle is a name, or each name in a compound term that the statement binds. A
+    closed term is one schedule, not a condition; a name that the statement does not bind may be a
+    section variable with hypotheses, so it is reported. A statement inside a definition is not seen."""
     fuels = {m.group(2) for m in LARGE_FUEL_RE.finditer(statement)}
     if not fuels:
         return []
-    oracles, text, at = set(), "", 0
+    oracles, inner, text, at = set(), set(), "", 0
     for head in RUN_RE.finditer(statement):
         args, rest = run_arguments(statement[head.end():])
-        if len(args) == 4 and re.fullmatch(IDENT, args[3]):
+        if len(args) == 4:
             if args[2] in fuels:
-                oracles.add(args[3])
+                (oracles if re.fullmatch(IDENT, args[3]) else inner).update(re.findall(IDENT, args[3]))
             text += statement[at:head.start()] + " "
             at = len(statement) - len(rest)
     pieces = re.split(r"(→|,|:|∧|∨|↔)", text + statement[at:]) + [""]
@@ -1220,7 +1221,7 @@ def schedule_conditions(statement: str) -> list[str]:
             part = part[:names.start()]
         parts.append(" ".join(part.split()))
     found = []
-    for oracle in sorted(oracles):
+    for oracle in sorted(oracles | inner & bound):
         word = re.compile(r"(?<![\w'.])" + re.escape(oracle) + r"(?![\w'])")
         found += [p for p in parts if word.search(p)] if oracle in bound else [oracle]
     return found
