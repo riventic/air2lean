@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 291 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 293 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -320,6 +320,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps |
+| [stuck-step-tried-per-case](#row-stuck-step-tried-per-case) | a step that no rule takes is walked again for every combination of joined paths and views |
+| [cached-set-lost-lemma](#row-cached-set-lost-lemma) | a simp set cached by a run names an auxiliary lemma that a restore dropped |
 
 ## Shared mechanisms
 
@@ -3381,3 +3383,21 @@ Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
 Historical note: DONE (claude/fsym-step-budget, PR #1532). `stepBudget` (ZigLean/Sep/Fsym/Auto.lean, still 400) counts only the steps in a row that do not make the program shorter: an inlining, a split on a variable, a retry with more facts or views. A command that a rule runs and an `if` that is replaced by a branch start it anew, so it bounds the engine's own loops and `maxHeartbeats` bounds the program; there is no option to raise. `walk` is a loop over the steps, so the native stack does not grow with the program. `round256_spec` and `round512_spec` are one `fsym` each: the 24 `partN_spec`, their attributes, `Rest` and `FromRound` are deleted. Regression: tests/roadmap/sep-auto/SepAuto/StepBudget.lean (long programs in three backends; walks without progress stop with `fuel_exhausted`).
 
 Request: `fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with "out of fuel (step budget exhausted)". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.
+
+<a id="row-stuck-step-tried-per-case"></a>
+### #stuck-step-tried-per-case a step that no rule takes is walked again for every combination of joined paths and views
+
+Status: **closed**. Requester: coordinator (batch 31, the mutant `kindsint-u128-alignment-is-eight` of tests/roadmap/interfaces).
+
+Historical note: DONE (claude/fsym-step-budget, PR #1532). `perPath` (ZigLean/Sep/Fsym/Auto.lean) walks a stuck case for good only once another case got past the step, and a view's retry of the step does not try the cases again (`casesProg`): each case tried its own views. Neither takes a rule whose side goal is refuted: it would count as progress and leave the false goal once per case. Once a rule with a refuted side goal is kept, `tryRule` gives up another one at its first refuted side goal, before its other side goals are solved. `FTotalTriple.load_reads` asks for the alignment first. Regression: the last section of tests/roadmap/sep-auto/SepAuto/Joins.lean.
+
+Request: With a grant of alignment `2 ^ 3`, the load and the store of a `u128` have no rule: the side goal `16 ∣ 2 ^ 3` is false. Since the paths join (#1489) the walk of `makeU128_spec` (Interfaces/KindsIntSpec.lean) did not say so but ran into the limit of 1600000 heartbeats, so the mutant was inconclusive; the unmutated theorem takes 40476. The same step was tried about 16 times and walked about 33 times: in each case of the joined paths, in the first case a second time, and all of it again for each view of the state. Wanted: the report of the missing rule at the cost of a few tries.
+
+<a id="row-cached-set-lost-lemma"></a>
+### #cached-set-lost-lemma a simp set cached by a run names an auxiliary lemma that a restore dropped
+
+Status: **closed**. Requester: P09 (claude/p09-arena-client, PR #1553; the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena).
+
+Historical note: DONE (claude/fsym-step-budget, PR #1532). `runSimpSets` (ZigLean/Sep/Fsym/Auto.lean) builds the sets at the start of the run, before any attempt; the `WP` walk's sets already were. Regression: the last section of tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean.
+
+Request: `fsym` stops with "Unknown constant `AllocArena.ArenaSpec.free_ct._simp_1_4`". Lean's `SimpTheorems.addConst` turns an `↔` or a negation into an auxiliary lemma of the environment (`mkAuxLemma`). `boolFactCtx` was built at the first Boolean test of the run; where that was inside an attempt that failed, the restore dropped the lemma from the environment and the cache kept the set. It fails closed: a proof is lost, none is wrong. Reproducer: `EUpd X (⟪(!decide (a = b)) = true⟫ ⋆ Y)` and `EUpd X (⟪(!decide (b = a)) = true⟫ ⋆ Z)` as the caller's updates of a return with `Z`.

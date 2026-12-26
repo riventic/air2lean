@@ -3077,6 +3077,26 @@
    "request": "`fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with \"out of fuel (step budget exhausted)\". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "stuck-step-tried-per-case",
+   "title": "a step that no rule takes is walked again for every combination of joined paths and views",
+   "status": "closed",
+   "requester": "coordinator (batch 31, the mutant `kindsint-u128-alignment-is-eight` of tests/roadmap/interfaces)",
+   "progress": "DONE (claude/fsym-step-budget, PR #1532). `perPath` (ZigLean/Sep/Fsym/Auto.lean) walks a stuck case for good only once another case got past the step, and a view's retry of the step does not try the cases again (`casesProg`): each case tried its own views. Neither takes a rule whose side goal is refuted: it would count as progress and leave the false goal once per case. Once a rule with a refuted side goal is kept, `tryRule` gives up another one at its first refuted side goal, before its other side goals are solved. `FTotalTriple.load_reads` asks for the alignment first. Regression: the last section of tests/roadmap/sep-auto/SepAuto/Joins.lean.",
+   "request": "With a grant of alignment `2 ^ 3`, the load and the store of a `u128` have no rule: the side goal `16 ∣ 2 ^ 3` is false. Since the paths join (#1489) the walk of `makeU128_spec` (Interfaces/KindsIntSpec.lean) did not say so but ran into the limit of 1600000 heartbeats, so the mutant was inconclusive; the unmutated theorem takes 40476. The same step was tried about 16 times and walked about 33 times: in each case of the joined paths, in the first case a second time, and all of it again for each view of the state. Wanted: the report of the missing rule at the cost of a few tries.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "cached-set-lost-lemma",
+   "title": "a simp set cached by a run names an auxiliary lemma that a restore dropped",
+   "status": "closed",
+   "requester": "P09 (claude/p09-arena-client, PR #1553; the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena)",
+   "progress": "DONE (claude/fsym-step-budget, PR #1532). `runSimpSets` (ZigLean/Sep/Fsym/Auto.lean) builds the sets at the start of the run, before any attempt; the `WP` walk's sets already were. Regression: the last section of tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean.",
+   "request": "`fsym` stops with \"Unknown constant `AllocArena.ArenaSpec.free_ct._simp_1_4`\". Lean's `SimpTheorems.addConst` turns an `↔` or a negation into an auxiliary lemma of the environment (`mkAuxLemma`). `boolFactCtx` was built at the first Boolean test of the run; where that was inside an attempt that failed, the restore dropped the lemma from the environment and the cache kept the set. It fails closed: a proof is lost, none is wrong. Reproducer: `EUpd X (⟪(!decide (a = b)) = true⟫ ⋆ Y)` and `EUpd X (⟪(!decide (b = a)) = true⟫ ⋆ Z)` as the caller's updates of a return with `Z`.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

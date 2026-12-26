@@ -740,6 +740,8 @@ program: the statement it makes is a goal of the same judgment.
 * **Where the joined state is not enough**, the cases are used on demand: a side goal, a condition or an
   unreachable branch is proved case by case (`byPaths`, the walk stays one), and a step that no rule
   takes is tried in each case (`perPath`); those paths join again after that command.
+  A step that is stuck in every case is stuck: no case is walked twice, and the views of the joined
+  state are tried without the cases, as each case tried its own.
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
   (`splitsWalk`: no conditional, `match`, loop or call of the program before the end of the join around
   it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the

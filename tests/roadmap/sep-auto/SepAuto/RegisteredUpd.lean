@@ -140,4 +140,26 @@ theorem ret_nested (c p : Ptr) (cap : Nat) (i j n : BitVec 64) (hj : j.toNat = i
       (fun _ => Named c p cap ⋆ Got p i.toNat n.toNat) := by
   fsym [body_upd (n := n)]
 
+/-! ## The first Boolean fact in an attempt that is undone (ledger #cached-set-lost-lemma) -/
+
+set_option linter.unusedVariables false in
+/-- `u` is tried first, and its fact is the run's first Boolean test: what that attempt caches still holds for
+`w`, whose fact is a test too. -/
+theorem test_after_failed_update (X Y Z : FAssn) (a b : BitVec 64)
+    (u : EUpd X (⟪(!decide (a = b)) = true⟫ ⋆ Y)) (w : EUpd X (⟪(!decide (b = a)) = true⟫ ⋆ Z)) :
+    FTotalTriple X (pure ()) (fun _ => ⟪a.toNat ≠ b.toNat⟫ ⋆ Z) := by
+  fsym [u, w]
+
+/-- The simp sets of a run outlive a restore: they name no lemma made after its start. -/
+example (a b : Nat) (h : (!decide (a = b)) = true) : a ≠ b := by
+  run_tac Zig.Auto.withRunCaches do
+    Zig.Auto.runSimpSets
+    let g ← Lean.Elab.Tactic.getMainGoal
+    let h ← g.withContext do return (← Lean.Meta.getLocalDeclFromUserName `h).fvarId
+    let s ← Lean.Elab.Tactic.saveState
+    discard <| Zig.Auto.destruct g h
+    s.restore
+    Lean.Elab.Tactic.replaceMainGoal [← Zig.Auto.destruct g h]
+  assumption
+
 end SepAuto.RegisteredUpd

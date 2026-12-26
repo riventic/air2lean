@@ -917,6 +917,9 @@ structure RunCaches where
   request, or a new fact, can progress; repeating the same state cannot start another view.
   The previous path is restored by `walk.viewed`, never cached as a negative result. -/
   viewProg : IO.Ref (Option (Expr × Array ViewRetryState))
+  /-- The program whose step no case of the joined paths gets past (`perPath` in `walkCore`): a view's
+  retry of it does not try the cases again. -/
+  casesProg : IO.Ref (Option Expr)
   recBoundary : IO.Ref (Option RecBoundary)
   /-- The body of the registered loop whose step this path has entered and not yet opened
   (`groupBody?`). Scoped to a path by `walk`, as `recBoundary` is. -/
@@ -996,7 +999,7 @@ def RunCaches.new : IO RunCaches :=
            layouts := ← IO.mkRef {}, lawful := ← IO.mkRef {},
            wanted := ← IO.mkRef #[], splits := ← IO.mkRef #[], planNotes := ← IO.mkRef none, plans := ← IO.mkRef #[],
            inferPosts := ← IO.mkRef #[], wpWitnesses := ← IO.mkRef {},
-           exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none,
+           exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none, casesProg := ← IO.mkRef none,
            recBoundary := ← IO.mkRef none, loopBody := ← IO.mkRef none, userCtx := ← IO.mkRef {},
            wpProg := ← IO.mkRef none, wpHyp := ← IO.mkRef none, substs := ← IO.mkRef {},
            branchSubsts := ← IO.mkRef {},
@@ -4712,6 +4715,13 @@ def boolFactCtx : MetaM Simp.Context := do
   (← caches).boolCtx.set (some c)
   return c
 
+/-- The simp sets of a run, built at its start. An `↔` or a negation in one is an auxiliary lemma of the
+environment (`mkAuxLemma`), which the `restore` of a failed attempt drops, but not the caches: a set first
+built inside the attempt would name a lemma that is gone (ledger #cached-set-lost-lemma). -/
+def runSimpSets : MetaM Unit := do
+  discard arithSimpCtx
+  discard boolFactCtx
+
 /-- `k` on each goal of `gs` under the substitutions of that goal's branch (`caches.branchSubsts`,
 taken out; a goal without them starts from those at the call); the goals `k` leaves keep the
 substitutions they were left with. -/
@@ -8229,8 +8239,10 @@ def reportLimit {α : Type} (what : MessageData) (x : TacticM α) : TacticM α :
 /-- Try a rule on the command `x` of `x >>= f`. Returns the continuation goal and side goals.
 A sequential rule is total (`FTotalTriple`, every backend) or partial (`FTriple`, the partial
 backends); in the concurrent backend it executes a `ConcM.liftMem c` command (about `c`), and a
-`CTriple` rule a concurrent command. -/
-def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd := false) :
+`CTriple` rule a concurrent command. `unrefuted`: no rule with a refuted side goal is wanted
+(`refutedSide`), so it fails before its other side goals are solved. -/
+def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd := false)
+    (unrefuted := false) :
     TacticM (Option (MVarId × List MVarId)) :=
   g.withContext do
   let active := (← (← caches).recBoundary.get).isSome
@@ -8366,6 +8378,11 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let sides := (← args.filterM fun a => do
       if ← a.mvarId!.isAssigned then return false
       isProp (← inferType a)).toList.map (·.mvarId!) ++ (local?.map (·.mvarId!)).toList
+    -- (an instance only by `solveSides`: a `LawfulEnc` may come from its layout)
+    if unrefuted then
+      if ← refutedSide (← sides.filterM fun m => return (← isClass? (← m.getType)).isNone) then
+        trace[fsym] "rule {rule}: refuted {← sides.mapM fun g => do instantiateMVars (← g.getType)}"
+        rollback; return none
     let some ruleLeft ← solveSides sides | do
       trace[fsym] "rule {rule}: side goals failed {← sides.mapM fun g => do instantiateMVars (← g.getType)}"
       rollback; return none
@@ -11269,6 +11286,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- neither facts nor views of the folded atoms give the step what it needs
   let fixedCase : TacticM (Option (List MVarId)) := do
     (← forcedSplit? P).mapM (casesWalk g · user extra fuel)
+  -- (no case of the joined paths got past the step: `perPath`)
+  let casesStuck ← IO.mkRef false
   -- the step again with the views of the atoms that provide what the planner did not find
   -- (`viewStep`); kept only if the walk gets past the step (not stuck at the same program, nor
   -- at the same return)
@@ -11292,7 +11311,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         rollback
         return none
       ref.set (some (c, path.push state))
-      let gs ← try walk g' user extra (fuel - 1) finally ref.set prev
+      -- (each case of the joined paths tried its views already: `perPath`)
+      let casesRef := (← caches).casesProg
+      let prevCases ← casesRef.get
+      if ← casesStuck.get then casesRef.set (some (unmark c))
+      let gs ← try walk g' user extra (fuel - 1) finally ref.set prev; casesRef.set prevCases
       let stuck ← gs.anyM fun m => do
         let t := (← instantiateMVars (← m.getType)).consumeMData
         if c.isAppOfArity ``Pure.pure 4 && t.isAppOfArity ``EUpd 2 then return true
@@ -11307,6 +11330,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let perPath : TacticM (Option (List MVarId)) := do
     let some h := (← pathHyps)[0]? | return none
     let cs ← caches
+    if (← cs.casesProg.get) == some (unmark c) then return none
     let s ← saveState
     let restore ← cs.saveWalk
     let plans ← cs.plans.get
@@ -11315,7 +11339,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let gs ← joinWalk g user extra fun g => do
       let gs ← openPathsPruned g h
       trace[fsym.join] "the step in {gs.length} cases of the joined paths:{indentExpr (← view g).2.2.2.2.1}"
-      let n ← IO.mkRef 0
+      let stuck ← IO.mkRef (#[] : Array MVarId)
       let r ← eachBranch gs id fun g => do
         if gs.length ≤ 1 then return ← walk g user extra (fuel - 1)
         let (g, _, _, _, c, _) ← g.withContext (view g)
@@ -11331,13 +11355,15 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
           let some (_, _, _, _, c', _) ← observing? (view m) | return false
           return unmark c' == unmark c
         unless same do return r
-        n.modify (· + 1)
-        if (← n.get) == gs.length then return r
         s.restore; restore
-        walk g user extra (fuel - 1)
-      if gs.length > 1 && (← n.get) == gs.length then stuckAll.set true
-      return r
+        stuck.modify (·.push g)
+        return [g]
+      let stuck ← stuck.get
+      if gs.length > 1 && stuck.size == gs.length then stuckAll.set true; return r
+      -- (a case that is stuck is walked for good only once another one got past the step)
+      eachBranch r id fun g => if stuck.contains g then walk g user extra (fuel - 1) else return [g]
     unless ← stuckAll.get do return some gs
+    casesStuck.set true
     s.restore; restore
     cs.plans.set plans
     cs.wanted.set wanted
@@ -11746,7 +11772,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let restoreArith ← (← caches).saveArith active
     let res ← try
         reportLimit m!"the rule {r} on the command{indentExpr x}"
-          (tryRule g r x f (keepPre := keepPre) (recCmd := protectedCall))
+          (tryRule g r x f (keepPre := keepPre) (recCmd := protectedCall) (unrefuted := refuted?.isSome))
       catch ex => s.restore; restoreArith; throw ex
     let d := ((← IO.getNumHeartbeats) - h3) / 1000
     if d > 300 then trace[fsym.prof] "try {d} {r} {res.isSome}"
@@ -11806,14 +11832,16 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- (the step of a loop whose body is a member of a recursive group: opened once, `groupBody?`)
   let group? ← if partial?.isNone then groupBody? x else pure none
   let unfold? ← if partial?.isSome then pure none else if group?.isSome then pure group? else unfoldCmd x
-  if partial?.isNone && unfold?.isNone then partial? := refuted?
+  -- (nor where a view or a case of the joined paths tries the command, which must get past it: the refuted
+  -- goal is not provable there, and would be left once per case)
+  let probing := ((← (← caches).viewProg.get).map Prod.fst) == some c
+  if partial?.isNone && unfold?.isNone && !probing then partial? := refuted?
   let wanted ← (← caches).wanted.get
   -- more facts (of the atoms) for the rules' side goals
   -- (a rule whose command unified but whose precondition the planner did not find: with more
   -- facts, then with views, before the command is unfolded; a refuted rule: with more facts, which
   -- may give a provider goal another candidate, ledger #refuted-provider-candidate-first)
-  let unfolded? ← if partial?.isSome || ((← (← caches).viewProg.get).map Prod.fst) == some c then pure none
-    else pure unfold?
+  let unfolded? := if partial?.isSome || probing then none else unfold?
   if partial?.isSome || refuted?.isSome || unfolded?.isNone || !wanted.isEmpty then
     if let some r ← moreFacts then return r
     if let some r ← perPath then return r
@@ -13482,7 +13510,7 @@ elab "fsym_entail" : tactic => do
         pure (← applySimpResultToTarget g t rt, rt.expr)
     else pure (g, t)
   withRunCaches do
-    discard <| arithSimpCtx
+    runSimpSets
     let s ← saveState
     (← caches).wanted.set #[]
     let left ← closeEntail g
@@ -13513,7 +13541,7 @@ def run (g : MVarId) (user : Array Expr := #[]) (extra : Array Syntax := #[])
   -- a goal `∀ s, CTriple …` (a loop body for `CTriple.loop`): its binders are introduced
   let (_, g) ← g.intros
   withRunCaches do
-    discard <| arithSimpCtx
+    runSimpSets
     -- hypotheses about projections of structure values (`(finv ctx B).fits n k`) are reduced
     -- (new locals: the caller's terms follow them through the run's substitutions)
     let (g, _) ← reduceProjsHyps g (← g.withContext getPropHyps)
