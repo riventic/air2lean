@@ -517,6 +517,12 @@
       "approved": "coordinator 2026-11-07 (maintainer 2026-11-03: *Impl gate released, SemImpl and RwLockImpl built like MutexImpl/CondImpl; hroom premises maintainer 2026-11-06; PR #723)"
     },
     {
+      "name": "RwLockTryImpl",
+      "module": "ZigLean.Sep.Sync.RwLockImpl",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, #1535: contract of tryLockShared, extends RwLockImpl"
+    },
+    {
       "name": "Safe",
       "module": "ZigLean.Conc.Logic",
       "status": "target",

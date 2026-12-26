@@ -11025,6 +11025,55 @@
         "target": "tests/roadmap/thread-locals/check.sh"
       }
     },
+    "tests/roadmap/thread-rwlock/mutations.py#last-reader-no-post": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/thread-rwlock/check.sh"
+      },
+      "block_sha256": "f1d3d4ef8a1c60df105d166d4c2a26e6eedd8b1dfa103bd41363c4cea28d4dbb"
+    },
+    "tests/roadmap/thread-rwlock/mutations.py#post-without-permit": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/thread-rwlock/check.sh"
+      },
+      "block_sha256": "f1d3d4ef8a1c60df105d166d4c2a26e6eedd8b1dfa103bd41363c4cea28d4dbb"
+    },
+    "tests/roadmap/thread-rwlock/mutations.py#slow-reader-not-counted": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/thread-rwlock/check.sh"
+      },
+      "block_sha256": "f1d3d4ef8a1c60df105d166d4c2a26e6eedd8b1dfa103bd41363c4cea28d4dbb"
+    },
+    "tests/roadmap/thread-rwlock/mutations.py#try-reader-ignores-refusal": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/thread-rwlock/check.sh"
+      },
+      "block_sha256": "f1d3d4ef8a1c60df105d166d4c2a26e6eedd8b1dfa103bd41363c4cea28d4dbb"
+    },
+    "tests/roadmap/thread-rwlock/mutations.py#unlock-keeps-writing": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/thread-rwlock/check.sh"
+      },
+      "block_sha256": "f1d3d4ef8a1c60df105d166d4c2a26e6eedd8b1dfa103bd41363c4cea28d4dbb"
+    },
+    "tests/roadmap/thread-rwlock/mutations.py#wait-keeps-permit": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/thread-rwlock/check.sh"
+      },
+      "block_sha256": "f1d3d4ef8a1c60df105d166d4c2a26e6eedd8b1dfa103bd41363c4cea28d4dbb"
+    },
+    "tests/roadmap/thread-rwlock/mutations.py#writer-ignores-readers": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/thread-rwlock/check.sh"
+      },
+      "block_sha256": "f1d3d4ef8a1c60df105d166d4c2a26e6eedd8b1dfa103bd41363c4cea28d4dbb"
+    },
     "tests/roadmap/thread-tuples/check.sh#tuple-capture-order": {
       "block_sha256": "b780a56c479d53f1f91c1b59c28830c7eb28c0e9d256e0a17594d927df4af3f8",
       "killed_by": {
