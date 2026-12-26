@@ -126,6 +126,10 @@ theorem nullPtrEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : nullPtrEnc f 
   obtain ⟨w, rfl⟩ := nullPtrEnc_some he
   exact .via rfl (readsBack_of_lawful (Zig.nullablePtrEncOf_lawful w) p)
 
+theorem ptrBytes_of_w32 {f : Func} (h : ptrWidth? f = some .w32) : f.dialect.ptrBytes = 4 := by
+  unfold ptrWidth? at h
+  split at h <;> first | assumption | cases h
+
 /-- What `narrowSlice` gives, widened, is the slice. -/
 theorem narrowSlice_wide {s : Zig.Slice} (h : s.len.toNat < 2 ^ 32) :
     ∃ s', narrowSlice s = some s' ∧ wideSlice s' = s := by
@@ -158,9 +162,7 @@ theorem sliceEncBy_roundTrips {f : Func} {e64 : ByteOrder → Zig.Enc Zig.Slice}
   split at he <;> cases he
   · exact .via rfl (readsBack_of_lawful (h64 _) s)
   · next hw _ =>
-    have h4 : f.dialect.ptrBytes = 4 := by
-      unfold ptrWidth? at hw
-      split at hw <;> first | assumption | cases hw
+    have h4 := ptrBytes_of_w32 hw
     obtain ⟨s', hn, rfl⟩ := narrowSlice_wide (s := s) (by simpa [sliceFits, h4] using hs)
     exact .via (inj := fun s => .slice (wideSlice s)) hn (readsBack_of_lawful h32 s')
 
@@ -181,6 +183,23 @@ theorem optPtrEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : optPtrEnc f = 
   | none => exact Array.size_replicate ..
   | some p => exact Zig.ptrFrags_size w p
 
+/-- An optional plain slice: `null`, and a slice whose length is a `usize` of the target. -/
+theorem optSliceEnc_roundTrips {f : Func} {e : Zig.Enc Value} (he : optSliceEnc f = some e) {o : Option Zig.Slice}
+    (hs : ∀ s, o = some s → sliceFits f (.slice s) = true) : RoundTrips e (optInj .slice o) := by
+  unfold optSliceEnc at he
+  split at he <;> cases he
+  · exact .via (by cases o <;> rfl) (readsBack_of_lawful (Zig.optSliceEncOf_lawful _) o)
+  · next hw _ =>
+    have h4 := ptrBytes_of_w32 hw
+    cases o with
+    | none => exact .via (inj := optInj fun s => .slice (wideSlice s)) (a := none) rfl
+        (readsBack_of_lawful (Zig.optSliceEnc_lawful .w32) none)
+    | some s =>
+      obtain ⟨s', hn, rfl⟩ := narrowSlice_wide (s := s) (by simpa [sliceFits, h4] using hs s rfl)
+      exact .via (inj := optInj fun s => .slice (wideSlice s)) (a := some s')
+        (by simp only [optInj, optProj, sliceOf?, Option.bind_some, hn, Option.map_some])
+        (readsBack_of_lawful (Zig.optSliceEnc_lawful .w32) (some s'))
+
 /-! ## Enums and errors -/
 
 /-- An enum: a tag that names a value, or any tag of an open enum. -/
@@ -196,6 +215,22 @@ theorem enumEnc_roundTrips {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)} (he : @
     show (e.decode (e.encode x) >>= fun x =>
       if !ex || (Value.int s w x).named fields then pure (.int s w x) else throw .illegal) = _
     rw [@Zig.LawfulEnc.decode_encode _ e he x, pure_bind, if_pos h]
+
+/-- An error of the declared set, at every error width. -/
+theorem errSetEnc_roundTrips {b : Nat} (hb : ValidErrBits b) {d : ErrorDomain} {n : ErrName}
+    (hn : d.names.contains n = true) : RoundTrips (errSetEnc b d) (.errName n) := by
+  unfold errSetEnc
+  exact .via rfl ⟨Zig.errorEncW_size_encode b d n, Zig.errorEncW_roundtrip hb d n hn⟩
+
+/-- An optional error: `null`, and an error of the declared set. -/
+theorem optErrEnc_roundTrips {b : Nat} (hb : ValidErrBits b) {d : ErrorDomain} {o : Option ErrName}
+    (hn : ∀ n, o = some n → d.names.contains n = true) : RoundTrips (optErrEnc b d) (optInj .errName o) := by
+  have h : Zig.Enc.ReadsBack (Zig.optionalErrorEncW b d).encode (Zig.optionalErrorEncW b d) o :=
+    ⟨Zig.optionalErrorEncW_size_encode b d o, Zig.optionalErrorEncW_roundtrip hb d o hn⟩
+  unfold optErrEnc
+  cases o with
+  | none => exact .via (a := none) rfl h
+  | some n => exact .via (a := some n) rfl h
 
 /-- An error union over a payload that reads back, at every error width: a payload, or an error of the
 declared set. -/

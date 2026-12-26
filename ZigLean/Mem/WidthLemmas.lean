@@ -235,6 +235,28 @@ instance : LawfulEnc Slice32 where
     delta instEncSlice32
     exact sliceEnc_roundtrip .w32 s
 
+/-- `?[]T` of either width reads back as stored: a slice's first byte is a pointer's, never `null`'s zero. -/
+theorem optSliceEnc_lawful (w : PtrWidth) : @LawfulEnc (Option (SliceOf w.bits)) (optSliceEnc w) := by
+  refine @LawfulEnc.mk _ (optSliceEnc w) (fun v => ?_) (fun v => ?_)
+  · cases v with
+    | none => cases w <;> rfl
+    | some s => exact sliceEnc_size_encode w s
+  · cases v with
+    | none => cases w <;> rfl
+    | some s =>
+      have hn : ((sliceEnc w).encode s).extract 0 w.bytes ≠ Array.replicate w.bytes (.int 0) := by
+        intro h
+        have h := congrArg (·[0]?) h
+        cases w
+        · have hr : (Array.finRange 8).extract 0 4 = #[0, 1, 2, 3] := by decide
+          simp [sliceEnc, ptrEnc, ptrFrags, PtrWidth.bytes, hr] at h
+        · have hr : (Array.finRange 8).extract 0 8 = #[0, 1, 2, 3, 4, 5, 6, 7] := by decide
+          simp [sliceEnc, ptrEnc, ptrFrags, PtrWidth.bytes, hr] at h
+      show (if ((sliceEnc w).encode s).extract 0 w.bytes == Array.replicate w.bytes (.int 0) then pure none
+        else some <$> (sliceEnc w).decode ((sliceEnc w).encode s)) = pure (some s)
+      rw [beq_false_of_ne hn, sliceEnc_roundtrip]
+      rfl
+
 /-! ### C/allowzero pointers in memory at either width -/
 
 /-- A stored C/allowzero pointer has the bytes of the optional pointer that is `none` exactly at
