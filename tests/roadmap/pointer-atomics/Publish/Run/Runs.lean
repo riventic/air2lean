@@ -4,9 +4,10 @@ import ZigLean.Conc.RunResult
 /-!
 # `publishRead` over std's `FixedBufferAllocator`
 
-Runs of the closed program `publishRun` (publish_run.zig), evaluated by the kernel, so the results of
-`Publish/V0_17_1/Proofs.lean` are not empty: one schedule reads the published 42, another one reads
-nothing, and an allocator without room gives 0. The mutants fail on such schedules
+Runs of the closed program `publishRun` (publish_run.zig), evaluated by the kernel, so both values of
+`publishRead_spec` occur: one schedule reads the published 42, another one reads nothing, and an
+allocator without room gives 0. (That the hypotheses of the theorems hold together is
+`Publish.Admission.admitted`.) The mutants fail on such schedules
 (`Publish/Mutant/*/Fails.lean`): `RelaxedPublish` on the one of `reads`.
 -/
 

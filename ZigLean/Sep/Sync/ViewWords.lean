@@ -8,8 +8,8 @@ import ZigLean.Sep.Thread.ThreadCall
 A thread writes a word and leaves a resource with the write; a thread that knows the write takes the
 resource: a release store publishes a pointer and what it points to, and the acquire load that reads
 the pointer gives them to its thread. The rules are stated once, for every word of 4 or 8 bytes and
-every type of its values (an integer, a pointer, an optional pointer), every resource, every number of
-threads and words, and every order of the loads and stores.
+every type of its values (an integer; a pointer or an optional pointer in a word of 8 bytes), every
+resource, every number of threads and words, and every order of the loads and stores.
 
 - `Views`: what the threads know of the words. `H i` are the writes of word `i`, oldest first, each with
   the view that it **released**; `vw t i` is how many of them are known to have happened before thread
@@ -169,13 +169,13 @@ def after (z : Views ι α) (t : ThreadId) (i : ι) : ι → Nat :=
 /-- The writes with one more at word `i`. -/
 def pushH (H : (i : ι) → List (α i × (ι → Nat))) (i : ι) (e : α i × (ι → Nat)) :
     (i : ι) → List (α i × (ι → Nat)) :=
-  fun j => if h : i = j then h ▸ (H i ++ [e]) else H j
+  Words.setV H i (H i ++ [e])
 
 @[simp] theorem pushH_self {H : (i : ι) → List (α i × (ι → Nat))} {i : ι} {e : α i × (ι → Nat)} :
-    pushH H i e i = H i ++ [e] := by simp [pushH]
+    pushH H i e i = H i ++ [e] := Words.setV_self _
 
 theorem pushH_ne {H : (i : ι) → List (α i × (ι → Nat))} {i j : ι} {e : α i × (ι → Nat)}
-    (h : j ≠ i) : pushH H i e j = H j := by simp [pushH, Ne.symm h]
+    (h : j ≠ i) : pushH H i e j = H j := Words.setV_ne _ h
 
 /-- `t` stores `a` at word `i` and leaves a resource with the write; `rel`: a release store, which
 releases `t`'s view. -/
@@ -388,12 +388,7 @@ namespace Inv
 theorem live (hi : S.Inv G m) {u : ThreadId} (hl : S.live (G u).2) :
     u < m.threads.size ∧ joinedB m u = false := by
   obtain ⟨_, _, _, -, -, -, -, -, hR⟩ := hi
-  obtain ⟨h1, h2⟩ := S.live_ok (u := u) hR hl
-  refine ⟨h1, ?_⟩
-  unfold joinedB
-  by_cases h : u = 0
-  · simp [h]
-  · simp [h2 h]
+  exact Words.live_of (S.live_ok hR hl)
 
 /-- The client's relation, at the views. -/
 theorem rel (hi : S.Inv G m) : ∃ z, S.R (fun u => (G u).2) z m.threads :=

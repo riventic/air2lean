@@ -338,9 +338,7 @@ theorem start (ho : FOwned (upd (fun _ => rnil) 0 r) rnil m)
   have hin : ∀ l, ¬ forkJoin.In l := fun _ ⟨i, _⟩ => i.elim
   have hc : cellsAt forkJoin.In m = rnil := by
     unfold cellsAt rnil; congr 1; funext l; exact if_neg (hin l)
-  have e : ScWords.own (upd G0 0 (r, .run K [])) m = upd (fun _ => rnil) 0 r := by
-    rw [ScWords.own_upd ⟨ht, by simp [joinedB]⟩]
-    congr 1; funext u; unfold ScWords.own; split <;> rfl
+  have e : ScWords.own (upd G0 0 (r, .run K [])) m = upd (fun _ => rnil) 0 r := Words.own_one ht
   refine ⟨⟨rnil, ⟨rfl, rfl, rfl⟩, fun _ _ => rfl, ?_⟩, nofun, nofun, ?_, nofun, nofun, ?_⟩
   · rw [e, hc, rsum_rnil]
     exact ⟨ho, .of_alone (t := 0) ho fun u hu => upd_ne _ _ hu⟩

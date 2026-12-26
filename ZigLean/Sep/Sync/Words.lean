@@ -226,6 +226,37 @@ namespace Words
 
 variable {ι X : Type}
 
+section Val
+
+variable [DecidableEq ι] {α : ι → Type} {V : (i : ι) → α i} {i j : ι}
+
+/-- `V`, which gives something for each word, with `v` at word `i`. -/
+def setV (V : (i : ι) → α i) (i : ι) (v : α i) : (i : ι) → α i :=
+  fun j => if h : i = j then h ▸ v else V j
+
+@[simp] theorem setV_self (v : α i) : setV V i v i = v := by simp [setV]
+
+theorem setV_ne (v : α i) (h : j ≠ i) : setV V i v j = V j := by simp [setV, Ne.symm h]
+
+@[simp] theorem setV_same : setV V i (V i) = V := by
+  funext j
+  by_cases h : j = i
+  · subst h; exact setV_self _
+  · exact setV_ne _ h
+
+end Val
+
+/-- A thread that a protocol's relation says is live (`ScWords.live_ok`, `ViewWords.live_ok`) exists
+and was not joined. -/
+theorem live_of {m : Mem} {u : ThreadId}
+    (h : u < m.threads.size ∧ (u ≠ 0 → (m.threads[u]?).map (·.joined) = some false)) :
+    u < m.threads.size ∧ joinedB m u = false := by
+  refine ⟨h.1, ?_⟩
+  unfold joinedB
+  by_cases h0 : u = 0
+  · simp [h0]
+  · simp [h.2 h0]
+
 section Own
 
 /-- Thread `u`'s part: a thread that does not exist or was joined has none. -/

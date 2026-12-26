@@ -54,7 +54,9 @@ pointer pointees (their address-zero encoding is not qualified in memory).
   with all its memory back. `publishRead_safe`: no run gives an error other than a stack overflow: no
   race, no access to a freed node, no invalid or double free, no deadlock (lifetime under
   join-before-free: the join orders the store before `main`'s second load). Both hold for every
-  schedule, on x86_64-linux (ORD-06). `spawn` is assumed to succeed (`Env.spawn`).
+  schedule, on x86_64-linux (ORD-06). `spawn` is assumed to succeed (`Env.spawn`). The hypotheses hold
+  together at the start of a program with the library's allocator that grants nothing
+  (`Publish/Admission.lean`).
 - `publish_run.zig` runs it over std's translated `FixedBufferAllocator` (0.17.1):
   `Publish/Run/Runs.lean` has kernel-checked schedules that give 42 and 0, and one without memory.
 - `mutants/relaxed_publish.zig` stores the pointer with `.monotonic`, `mutants/free_before_join.zig`

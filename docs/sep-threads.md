@@ -481,7 +481,7 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
   writers, on every schedule).
 * **Resources through atomic words** (`Sync/ViewWords.lean`): the protocol of programs that publish a
   resource with a store and take it after a load, over the parts that `ScWords` also uses
-  (`Sync/Words.lean`). A word holds integers or pointers of 4 or 8 bytes. Each thread has a view (how
+  (`Sync/Words.lean`). A word holds integers of 4 or 8 bytes, or pointers of 8. Each thread has a view (how
   many writes of each word happened before it); a store by a thread that knows every write of its word
   leaves a resource `Q i a` with the write, a release store also gives the thread's view to the
   write, and an acquire load, a join and a spawn pass views on. `ViewWords.take` gives a write's
