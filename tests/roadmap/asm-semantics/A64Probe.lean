@@ -380,7 +380,7 @@ theorem family_complete {op : Op} {sz : Size} {dst : Option (Loc Reg)} {srcs : L
     cases s <;> cases c <;> decide
   | mulAddLong s t => cases s <;> cases t <;> decide
   | mulHigh s => cases s <;> decide
-  | crc32 c data => cases c <;> cases data <;> decide
+  | crc32 c data => cases c <;> cases data <;> first | decide | simp [Op.encodable] at h
   | hint => decide
 
 /-- Does the operation exist at the size? -/

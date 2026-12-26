@@ -250,7 +250,7 @@ def Op.encodable (sz : Size) (dst : Option (Loc Reg)) (srcs : List Src) : Op →
     | _ => false
   | .mulAddLong _ _ => sz == .x && srcs.length == 3 && srcs.all Src.isReg
   | .mulHigh _ => sz == .x && srcs.length == 2 && srcs.all Src.isReg
-  | .crc32 .. => sz == .w && srcs.length == 2 && srcs.all Src.isReg
+  | .crc32 _ data => sz == .w && data != .w128 && srcs.length == 2 && srcs.all Src.isReg
   | .hint => sz == .x && dst.isNone && srcs.isEmpty
 
 def Instr.encodable (i : Instr) : Bool :=
