@@ -81,7 +81,7 @@ theorem ewait_live {g : Gh} (hg : g.2.ph = .w) : E.SleepLive L (proto taskOf) 0 
     have e : w.1 = 1 := by simpa using he
     have hm : (G₁ w.1).2.ph.isMain = true := hu.einv.wx w.1 (.inr (hu.einv.q w hw (hu.q w hw)).1)
     rw [e] at hm; exact Ph.main_task hm htk
-  · exact (Ph.main_task (Ph.run_main h.2.1) htk).elim
+  · exact (Ph.main_task (p := (G₁ 1).2.ph) (by rw [h.2.1]; rfl) htk).elim
 
 /-- **`main`'s wait with a timeout** (`EventTimedImpl`): with `ok` the task has set the event, and its
 write happened before `main`. With an error `main` is still before the wait, and knows nothing of the
