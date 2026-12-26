@@ -92,8 +92,9 @@ inductive Value where
   /-- A single or many pointer. Its alignment and pointee come from its AIR type (`Env`). -/
   | ptr (p : Zig.Ptr)
   /-- The address of a part of the register local `id` (`regAlloc`), whose `alloc` has the type `pt`: the
-  field that `path` leads to, the whole local for `[]`. `load` and `store` read and write that part of the local's cell in the frame, and
-  `struct_field_ptr` makes the path longer. Every other operation on it is stuck. -/
+  field that `path` leads to, the whole local for `[]`. `load` and `store` read and write that part of the
+  local's cell in the frame, and `struct_field_ptr` makes the path longer. Every other operation on it is
+  stuck. -/
   | cell (id : InstId) (pt : TyId) (path : List Nat)
   /-- A field that is undefined, of a register local that is set field by field. It is in the cell of
   the local only (`cellWrite`): a `load` of it is `.unspecified` (`cellRead`), so no instruction has it
@@ -3792,7 +3793,7 @@ def Value.setPart (f : Func) (w : Value) : List Nat → TyId → Value → Optio
   | k :: path, t, v =>
     (cellFields? f t).bind fun cs => (cs[k]?).bind fun c =>
       (match v with
-        | .undef => some (List.replicate cs.size .undef)
+        | .undef => some (List.replicate cs.size Value.undef)
         | v => v.items?).bind fun vs => (vs[k]?).bind fun u =>
           (Value.setPart f w path c u).map fun u => .ofList (vs.set k u)
 

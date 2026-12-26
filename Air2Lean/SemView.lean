@@ -2290,7 +2290,8 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
       · exact memFree_pure trivial
       · exact memFree_lift okR_stuck
     · split
-      · exact memFree_liftBind (fun r hr => (ptrsIn_partWise _).field _ _ hw r hr) fun _ hv => memFree_pure hv
+      · simp only [Value.PtrsIn] at hw
+        exact memFree_liftBind (fun r hr => (ptrsIn_partWise _).field _ _ hw r hr) fun _ hv => memFree_pure hv
       · exact memFree_lift okR_stuck
     · refine memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq => ?_
       split
