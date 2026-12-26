@@ -1429,5 +1429,5 @@
    "constructor": null}],
  "format": 1,
  "fast_math_reason":
- "fast-math permits reassociation and value changes, and the model of flagged operations needs the premise MTH-09 about the compiler, which is not accepted; remove @setFloatMode(.optimized) from translated functions",
+ "fast-math permits reassociation and value changes, and the translation of flagged operations under the premise MTH-09 about the compiler is not implemented; remove @setFloatMode(.optimized) from translated functions",
  "fast_math_marker": "_optimized"}

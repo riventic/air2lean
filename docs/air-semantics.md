@@ -174,7 +174,8 @@ Per instruction family, the emission strategy and its proof obligation:
 | Loops | `loop`/`repeat` | a separate `f.loop<n>` definition under `Zig.loop` with an `f.again<n>` predicate | loop commutation ([§Loops](#loops)) | **done** (`loop_comm` in `Zig.MemM`, `loop_comm_pure` in `Zig.M`) |
 | Escaping locals | `alloc` whose address is taken | `Zig.allocStack` at function entry, `Zig.free` at return, the pointer in a `Locals` field | both sides allocate at entry ([§Locals](#locals)) | **done** (in a function with a loop: allocated before it) |
 | Register locals | `alloc` whose address is never taken | a field of the function's `Locals` structure | normalization: the semantics keeps the local in a frame cell too ([§Locals](#locals)) | **done** (at the top level, set right after the `alloc`, allocated before every loop) |
-| Floats (interpreter only) | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*` at `--float-semantics ieee` | none yet (`Sem.Value.float` holds the generated `Zig.Float fmt`) | interpreter arms with the generated code's `Zig.Float` functions and its version and target selections ([§Floats](#floats)); not certified; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod`, libm functions and vectors stay outside |
+| Floats | `f16`…`f128` values and constants; `add`/`sub`/`mul`, `div_float`, `min`/`max`, `mul_add`, `neg`, `abs`, `sqrt`, `floor`/`ceil`/`trunc_float`/`round`, comparisons, `fptrunc`/`fpext`, `float_from_int`, `int_from_float(_safe)`, `@bitCast` to and from an integer of the width; loads and stores | `Zig.Float.*`, at either `--float-semantics` | normalization: `Sem.Value.float` holds the generated `Zig.Float fmt`, and the certificate evaluates the tests on the dialect that the generator evaluated ([§Floats](#floats)) | **done** as values, and in memory as the integers; float `div_trunc`/`div_floor`/`div_ceil`/`div_exact`/`rem`/`mod` and libm functions stay outside |
+| Vectors | parameters, results, constants and registers of a vector type; the lane-wise operations, `splat`, `select`, `shuffle`, `reduce` | `Zig.Vec α n`; `Zig.Vec.mapM`, `map2M`, `map3M` of the scalar operation | a lane-wise operation is one instance of a library theorem, whose scalar arm then normalizes under the lane's binder ([§Vectors](#vectors)) | **done** for lanes that are integers or `bool` (float lanes go by the same theorems, but no committed example has any); not constant vectors as operands, overflow builtins or vectors in memory |
 | Structs | parameters, results, register locals, call arguments and slice items of a struct type; `struct_field_val`, `aggregate_init`, struct constants; `load`/`store` of a struct | the generated structure, its projections and constructor; the `Zig.Enc` instance `Zig.Enc.record …` | per structure type, `<S>.enc`/`<S>.dec` and one instance each of the library's typing, storage and memory lemmas ([§Structs](#structs)); then normalization | **done** for a struct that is not `packed`, with any number of fields of the value kinds above, nested; a result written through `ret_ptr` field by field is excluded ([§Structs](#structs)) |
 | Byte locals, arrays, unions, enums in memory, globals, threads, external models, indirect calls, asm | — | — | each needs its values in `Sem.Value` first | outside |
 
@@ -325,7 +326,7 @@ The certificate states the instances as `S`'s lemmas and rewrites with them; a t
 instance has no certificate. The exclusions, each with the reason in the report:
 
 * a `packed` struct: its value in memory is an integer of `Zig.Packed`, not a record;
-* a field whose kind is not a value of the fragment (a union, an array, a float, a function
+* a field whose kind is not a value of the fragment (a union, an array, a function
   pointer), or an error of a declared set: the Lean type `Zig.ErrName` has every name, and a
   hypothesis per field would have to pass through every call;
 * a struct in memory at a big-endian target or one without 64-bit pointers: the interpreter has no
@@ -390,6 +391,12 @@ Canon proofs rest, says that an arm reads nothing of the body). A function with 
 therefore outside the conformance run with a reason of its own (`Sem.exactDivChecked`, read from
 the AIR, not from the translator).
 
+**In a certificate** (`Air2Lean/SemFloat.lean`). Both sides call the same `Zig.Float` function, so a proof
+is a normalization. What differs is when a selection is made: the emitter evaluates a test on the dialect
+(`Sem.floatRt`, `floatRules`, `Dialect.severalRoutes`, …) when it writes the code, the interpreter when it
+runs. `Certificate.floatFacts` states the value of each such test once per function, by `decide +kernel`, and
+the proofs rewrite with it.
+
 Outside: the transcendental functions (`sin` … `log10`): the generated call
 (`Zig.Float.libmCall`) picks one of a family of opaque functions by a word of the oracle (premise
 MTH-02), so the generated code states no value that the interpreter could restate; they stay stuck. `@sqrt`,
@@ -402,6 +409,18 @@ as in `scripts/check.sh` (at a CPU with `fma` an `f16`/`f32` `@mulAdd` is an ins
 model does not state, and the AIR would not decode): `floatops.cmp64` runs (300 cases at 0.17.1
 and 0.16.0, no disagreement), `divExact64` is outside by `Sem.exactDivChecked` and `op16` …
 `op128` by `libm`.
+
+### Vectors
+
+A vector is `Zig.Vec α n` in the generated code and the aggregate of its lanes' values in the interpreter
+(`Value.ofVec enc`). The interpreter evaluates the scalar operation at each lane (`Sem.evalLanes`), the
+generated code runs `Zig.Vec.mapM`, `map2M` or `map3M`. `Air2Lean/SemVec.lean` relates the two once, for every
+length and lane type (`laneStep_map`, `laneStep_map2`, `laneStep_map3`): the lane-wise operation on encoded
+vectors is the generated one whose function on a lane is the scalar arm. `Certificate.vecFacts` states the
+instance for each lane-wise instruction, and `simp` evaluates the scalar arm under the lane's binder, so an
+operation that certifies on scalars certifies on vectors. `@select` and `@reduce` have a lemma each, and
+`@shuffle` and `@splat` normalize lane by lane. `Typed.vec` puts vectors beside the other kinds of value
+([§Structs](#structs)).
 
 ### Pure-function slices
 
@@ -1396,26 +1415,27 @@ Only the separate schema-11 fixtures need the explicit legacy profile.
 | `slices` | `at`, `bumpAt`, `prevItem`, `second`, `sumSlice`, `sumZ` (pointer arithmetic, item loads, loops); `colorName` (`@tagName`), `failName` (`@errorName`); `total` (passes an array's items on to `sumSlice`) | `_run`; `sumSlice`: `_view`, `_step` up to reads; `total`: `_run` up to reads |
 | `threads` | `writeFlag` (memory); `swapFlag`, `bump` (concurrent: an atomic RMW); `race`, `disjoint` (they spawn and join two threads, which get the addresses of their locals) | `_run`; as spawned functions: `dispatch_`; the program: `whole_sound` |
 | `atomics` | `mpWriter`, `mpWriterRelaxed`, `sb`, `ww` (atomic loads and stores), `push` (a weak `cmpxchg` loop), all concurrent | `_run` |
-| `vectors` | `sMod`, `sRem` | `_run` |
+| `floats` | `celsius` (an optional result), `clamp`, `hypot2` (`@sqrt`), `isNan`, `lerp` | `_run` |
+| `floatconv` | all 10: `bits32`, `ofBits64`, `f16ToF128`, `f64ToF16`, `f80ToF64`, `fromI64`, `fromU128`, `toByte`, `toI32`, `toU64` | `_run` |
+| `vectors` | lane-wise: `checkedAdd`, `satAdd`, `splatAdd`, `sMod`, `sRem`, `uDotWrap`, `vAbs`, `vBits`, `vLess`, `vMinMax`, `vNarrow`, `vShift`; `@reduce`: `andLanes`, `orLanes`, `xorLanes`, `maxLane`, `minLane`, `uMinLane`; `pick` (`@select`), `reverse`, `interleave` (`@shuffle`) | `_run` |
 | `iogroup` | `debug.assert` | `_run` |
-| `asm`, `floatconv`, `floats`, `variants` | — | — |
+| `asm`, `variants` | — | — |
 
-48 of the 146 functions of these 14 examples certify. Every other function is listed in its
+82 of the 146 functions of these 14 examples certify. Every other function is listed in its
 certificate with the first reason found:
 
 | Reason | Functions |
 |---|---|
-| a parameter that is not an integer, `bool`, enum, error, pointer, slice or struct of these (optionals, floats, vectors, unions, packed structs, …) | 49 |
 | an instruction outside the fragment | 11 |
+| a parameter that is not an integer, float, `bool`, vector, enum, error, pointer, slice or struct of these (optionals, unions, packed structs, …) | 10 |
 | a call of a function outside the fragment (6 of them of `atomic.Value(u32).init`) | 7 |
 | a futex, lock or `Io.Group` call, which the interpreter runs, without a certificate rule | 5 |
 | an operand outside the fragment | 4 |
-| a return type outside the fragment (unions, floats, …) | 3 |
-| an access through a pointer outside the fragment | 3 |
+| an access through a pointer outside the fragment; an operand of a vector operation outside the fragment (a constant); a load of a type outside the fragment | 3 each |
 | a slicing (the translator checks its bounds, which no AIR operation does) | 3 |
-| a slice parameter whose items are not integers, `bool` or structs of these (floats) | 2 |
-| a load, an atomic op, a `switch` or a result outside the fragment | 2 each |
-| a store of a type outside the fragment; a comparison of non-integers; a register local read before it is set | 1 each |
+| a slice parameter whose items are not integers, `bool` or structs of these (floats) | 3 |
+| a store, an atomic op, a `switch` or a result outside the fragment | 2 each |
+| a return type outside the fragment; an overflow builtin on vectors; a comparison of other values; a register local read before it is set | 1 each |
 
 The certificate of `slices` is that of its Zig 0.17.1 AIR (`tests/golden/0.17.1/slices`; the files in
 `tests/golden/slices` mix versions). Its Zig 0.15.2 files certify the same functions in
@@ -1736,7 +1756,7 @@ Certificates and proofs, by the functions they unlock in the committed examples:
 
 1. **Certificates over memory values** (the arms exist, no committed example certifies one):
    optionals and error unions in memory (`pointers.setOpt`, `pointers.bumpOpt`), aggregates and
-   enums (`basic.weightedTardiness`, `variants`), floats and vectors.
+   unions (`variants`), floats and vectors.
 2. **Remaining value kinds**: `==` and `!=` of errors, slices and optionals of other payloads
    than pointers; pointers in memory at a 32-bit target.
 3. **Wider locals and loops**: registers and escaping locals

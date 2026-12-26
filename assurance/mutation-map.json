@@ -4432,7 +4432,7 @@
         {"name": "length-byte-shift", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "blocks-overlap", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "digest-unswapped", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
-        {"name": "full-buffer-kept", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "short-buffer-flushed", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "padding-mark", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {
           "name": "castagnoli-dropped",
@@ -5746,6 +5746,26 @@
           "category": "other"
         },
         {
+          "name": "lerp-add-as-sub",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "toi32-unchecked",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "udotwrap-mul-as-add",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
+          "name": "pick-lanes-swapped",
+          "path": "tests/roadmap/air-semantics/test_lean.py",
+          "category": "other"
+        },
+        {
           "name": "clampadd-add-as-sub",
           "path": "tests/roadmap/air-semantics/test_lean.py",
           "category": "other"
@@ -6477,6 +6497,11 @@
         },
         {
           "name": "frame-not-freed",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "failure-cleanup"
+        },
+        {
+          "name": "slots-top-level-only",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "failure-cleanup"
         },
