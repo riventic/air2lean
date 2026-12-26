@@ -514,7 +514,7 @@ def failed_theorems(cert, result):
 
 # The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
 STRUCT_EXCLUDED = {
-    'pathId': 'nested deeper', 'low': 'packed', 'where': 'error of a declared set',
+    'low': 'packed', 'where': 'error of a declared set',
 }
 # A big-endian target has no dictionary for a struct in memory.
 STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
@@ -680,7 +680,7 @@ def check_union_values(binary, tmp):
 
 # The functions of tests/roadmap/array-values without a certificate, and why: a word of the reason.
 ARRAY_EXCLUDED = {
-    'cellAt': 'nested deeper', 'diagonal': 'local', 'sides': 'slice', 'trusting': 'does not check',
+    'diagonal': 'local', 'sides': 'slice', 'trusting': 'does not check',
     'tailZ': 'sentinelMismatch', 'upTo': 'sentinelMismatch', 'redAll': 'a constant that is no number',
     'trustingCopy': 'without a safety check',
 }
@@ -688,7 +688,7 @@ ARRAY_EXCLUDED = {
 ARRAY_EXCLUDED_NEWEST = {'item': 'a type outside the fragment'}
 # The certified ones in parts, each with its callees: array values, bulk operations, slicings and loops.
 ARRAY_PARTS = [
-    ['codeZ', 'colorAt', 'get', 'handles', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
+    ['cellAt', 'codeZ', 'colorAt', 'get', 'handles', 'oneOf', 'oneOfZ', 'pack', 'packZ', 'paint', 'pointAt', 'prime',
      'put', 'ratioAt', 'same', 'setItem', 'third'],
     ['clearAll', 'clearArray', 'copyAll', 'copyMany', 'forget', 'halfAll', 'paintAll', 'placeAll'],
     ['head', 'inner', 'many', 'middle', 'reach', 'reds', 'tail', 'total', 'window'],

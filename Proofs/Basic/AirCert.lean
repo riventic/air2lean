@@ -9445,8 +9445,8 @@ attribute [local air_sem] air_weightedTardiness_name air_weightedTardiness_diale
 
 theorem air_weightedTardiness_typed0 (n : Nat) : Typed air_weightedTardiness (n + 2) 0 struct_basic'Job.enc struct_basic'Job.dec :=
   ((Typed.struct (f := air_weightedTardiness) (n := n + 1) (t := 0) (toFields := (fun v : struct_basic'Job => (v.duration, v.due, v.weight))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) × (BitVec 8) => ({ duration := t.1, due := t.2.1, weight := t.2.2 } : struct_basic'Job))) (fields := #[("duration", 1), ("due", 1), ("weight", 4)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_weightedTardiness) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) (TypedFields.cons (Typed.int (f := air_weightedTardiness) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_weightedTardiness) (n := n + 0) (t := 4) (s := false) (w := 8) rfl))))) : _)
-theorem air_weightedTardiness_ok0 (w : Value) (h : struct_basic'Job.enc (struct_basic'Job.dec w) = w) : valOkIn air_weightedTardiness 3 0 w = true :=
-  (air_weightedTardiness_typed0 1).ok_of h
+theorem air_weightedTardiness_ok0 (w : Value) (h : struct_basic'Job.enc (struct_basic'Job.dec w) = w) : valOkIn air_weightedTardiness (air_weightedTardiness.types.size + 1) 0 w = true :=
+  (air_weightedTardiness_typed0 5).ok_of h
 attribute [local air_sem ↓] air_weightedTardiness_ok0
 
 theorem air_weightedTardiness_slots : slotsOf air_weightedTardiness = [] := slotsOf_flat 1 (by decide +kernel)
@@ -9609,8 +9609,8 @@ theorem weightedTardiness_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_weightedTardiness 3 0 v0 = true := h0
-  rw [(air_weightedTardiness_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_weightedTardiness (air_weightedTardiness.types.size + 1) 0 v0 = true := h0
+  rw [(air_weightedTardiness_typed0 5).inv _ h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
   funext m
@@ -9785,8 +9785,8 @@ theorem weightedTardiness_answer : ∀ (m₀ : Zig.Mem) (args : List Value) (m :
     obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
     obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
     obtain rfl := argsOk_nil h
-    replace h0 : valOkIn air_weightedTardiness 3 0 v0 = true := h0
-    rw [(air_weightedTardiness_typed0 1).inv _ h0]
+    replace h0 : valOkIn air_weightedTardiness (air_weightedTardiness.types.size + 1) 0 v0 = true := h0
+    rw [(air_weightedTardiness_typed0 5).inv _ h0]
     replace h1 : valOk (.int false 32) v1 = true := h1
     rw [valOk_int h1]
     intro _ hm

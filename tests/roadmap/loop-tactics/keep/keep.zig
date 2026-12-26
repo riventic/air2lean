@@ -55,6 +55,34 @@ export fn take(head: *?*Node, need: u32) ?*Node {
     return n;
 }
 
+/// Two sums over the nodes, in words of two sizes: their number, stored at `count`, and the sum of their values.
+export fn total(head: ?*Node, count: *u32) u64 {
+    var n: u32 = 0;
+    var sum: u64 = 0;
+    var it = head;
+    while (it) |x| : (it = x.next) {
+        n += 1;
+        sum += x.val;
+    }
+    count.* = n;
+    return sum;
+}
+
+/// A sum over some of the nodes, whose last one the walk keeps: the values from `need` on.
+export fn above(head: ?*Node, need: u32, found: *?*Node) u32 {
+    var kept: ?*Node = null;
+    var sum: u32 = 0;
+    var it = head;
+    while (it) |n| : (it = n.next) {
+        if (n.val >= need) {
+            sum += n.val;
+            kept = n;
+        }
+    }
+    found.* = kept;
+    return sum;
+}
+
 /// Outside the family: the walk ends at a node.
 export fn find(head: ?*Node, key: u32) ?*Node {
     var before: ?*Node = null;

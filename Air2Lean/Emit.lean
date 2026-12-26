@@ -1603,6 +1603,13 @@ by bits (`FCtx.packedEqByBits`); `none`: structural equality. -/
 def FCtx.packedEq? (fc : FCtx) (v : Val) (a b : String) : Option String :=
   if fc.packedEqByBits v then some s!"Zig.Packed.eq? {a} {b}" else none
 
+/-- A pointer of any kind but a slice: `==` and `switch` compare it by address (`Zig.ptrEqAddr`, MM-4),
+since two pointers with different provenance can have the same address. -/
+def addrPtr : Ty → Bool
+  | .ptr "slice" .. => false
+  | .ptr .. => true
+  | _ => false
+
 /-- The value of an instruction of type `void` that binds no name: a `void` block, an asm without
 a result output. The environment maps the instruction to this term. -/
 def voidValue : String := "()"
@@ -3500,13 +3507,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | .ptr .., .gt => some s!"Zig.ptrLt {rv b} {rv a}"
       | .ptr .., .ge => some s!"Zig.ptrLe {rv b} {rv a}"
       | _, _ => none
-    -- `==` on pointers of every kind compares the addresses (`Zig.ptrEqAddr`, MM-4), also for
-    -- optional pointers (`Zig.optPtrEqAddr`): two pointers with different provenance can have
-    -- the same address.
-    let addrPtr (t : Ty) := match t with
-      | .ptr "slice" .. => false
-      | .ptr .. => true
-      | _ => false
+    -- `==` on pointers compares the addresses (`addrPtr`), also for optional pointers
+    -- (`Zig.optPtrEqAddr`).
     let optAddrPtr (t : Ty) := match t with | .optional c => addrPtr (fc.tyOfId c) | _ => false
     let eqFn := if addrPtr (fc.valTy a) || addrPtr (fc.valTy b) then some "Zig.ptrEqAddr"
       else if optAddrPtr (fc.valTy a) || optAddrPtr (fc.valTy b) then some "Zig.optPtrEqAddr"
@@ -4854,10 +4856,12 @@ partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (sw : 
   | c :: rest =>
     let sgn := if fc.valSigned v then "true" else "false"
     let rv := fc.resolveVal env
-    -- A packed selector with undetermined bits is compared by bits (`FCtx.packedEqByBits`). Every
-    -- item of the case is compared (the `←` are hoisted out of `||`): an `.unspecified` item makes
-    -- the case `.unspecified` even after a matching one, an over-approximation.
+    -- A packed selector with undetermined bits is compared by bits (`FCtx.packedEqByBits`), a pointer
+    -- by its address (`addrPtr`). Every item of the case is compared (the `←` are hoisted out of
+    -- `||`): an `.unspecified` item makes the case `.unspecified` even after a matching one, an
+    -- over-approximation.
     let itemConds := (c.items.map fun it =>
+      if addrPtr (fc.valTy v) then s!"(← {fc.callMName} (Zig.ptrEqAddr {selector} {rv it}))" else
       ((fc.packedEq? v selector (rv it)).map (s!"(← {·})")).getD s!"{selector} == {rv it}").toList
     let rangeConds := (c.ranges.map fun (lo, hi) =>
       s!"(Zig.le {sgn} {rv lo} {selector} && Zig.le {sgn} {selector} {rv hi})").toList
@@ -5906,23 +5910,27 @@ def emitModel (m : ModelBinding) (index : Nat) (site : ModelRegistry.CallSite)
     (if indices.isEmpty then "fun _ => [" else "fun args => [") ++
       ", ".intercalate (indices.map fun i => s!"Zig.External.Region.block {project i}").toList ++ "]"
   let (footprintDef, obligation) := match m.footprint with
-    | some fp =>
+    | some (.params reads writes) =>
       ([s!"def {base}_footprint : Zig.External.Footprint ({argsTy}) where\n" ++
-          s!"  reads := {regions fp.reads}\n  writes := {regions fp.writes}"],
+          s!"  reads := {regions reads}\n  writes := {regions writes}"],
         s!"{holds} ∧ {base}_contract.Respects {base}_footprint")
+    | some .recorded => ([], s!"{holds} ∧ Zig.External.Contract.Recorded {decl m.implementation}")
     | none => ([], holds)
-  -- E02, EXT-04: in a concurrent program each declared footprint block is claimed first.
-  let claims := if !concurrent then "" else match m.footprint with
-    | some fp =>
-      String.join ((fp.reads.map (s!"Zig.External.claim p{·} .read *> ") ++
-        fp.writes.map (s!"Zig.External.claim p{·} .write *> ")).toList)
-    | none => ""
+  -- E02, EXT-04: in a concurrent program each declared footprint block is claimed first. The
+  -- entries of a `recorded` model are its claims.
+  let run := s!"{decl m.implementation} {tuple}"
+  let call := if !concurrent then run else match m.footprint with
+    | some (.params reads writes) =>
+      String.join ((reads.map (s!"Zig.External.claim p{·} .read *> ") ++
+        writes.map (s!"Zig.External.claim p{·} .write *> ")).toList) ++ run
+    | some .recorded => s!"Zig.External.recorded ({run})"
+    | none => run
   let evidence := match m.proof with
     | some proof => s!"theorem {base}_evidence : {obligation} := {decl proof}"
     | none => s!"-- Explicit imported-model assumption; reported in air2lean-models.\naxiom {base}_evidence : {obligation}"
   return String.intercalate "\n\n" ([
     s!"def {base}_contract : Zig.External.Contract ({argsTy}) ({result}) := {decl m.contract}",
-    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {claims}{decl m.implementation} {tuple}"] ++
+    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {call}"] ++
     runAttribute #[base] ++ footprintDef ++ [evidence])
 
 /-- The program's pointer width in bits (`FCtx.ptrBits`): every function of one export has the
@@ -6092,7 +6100,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let modelBinders := (Array.range maxModelArgs).map fun i => s!"p{i}"
   let modelNames := models.zipIdx.flatMap fun (m, i) =>
     #[s!"air2lean_model_{i}", s!"air2lean_model_{i}_contract", s!"air2lean_model_{i}_evidence"] ++
-      (if m.footprint.isSome then #[s!"air2lean_model_{i}_footprint"] else #[])
+      (if m.footprint matches some (.params ..) then #[s!"air2lean_model_{i}_footprint"] else #[])
   let apiNames := if proofApi then funcs.flatMap proofLemmaNames else #[]
   let fixed := runtimeNames ++ apiNames ++ modelNames ++ modelBinders ++
     (if memFuncs.isEmpty then #[] else

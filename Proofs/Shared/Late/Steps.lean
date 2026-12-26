@@ -411,7 +411,7 @@ invariant with `G'`, at the same lock places as `G` but for the producer, which 
 theorem U.reg_lk {G G' : ThreadId → Gh} {rX rX' : Res} {m : Mem} (hL : (L Lo).Inv G' rX' m)
     (hu : U Lo G rX m) (h0 : (G' 0).1.ph = (G 0).1.ph) (hh : (G' 3).1.ph = .holds) {j : Nat}
     (hj : (C Lo).RegW m j) : VClock.le ((C Lo).S.hist m)[j]!.clock (m.clocks[3]!) = true := by
-  rcases hu.reg j hj with h | ⟨-, ⟨h0', -⟩ | ⟨k, l, hl, hle⟩⟩
+  rcases hu.reg j hj with h | ⟨-, ⟨h0', -⟩ | ⟨k, l, hl, hle, -⟩⟩
   · exact h
   · exact (one_holder hL (h0.trans h0') hh).elim
   · exact VClock.le_trans hle ((hL.w.rel k l hl).2 3 (LPh.held_of_holds hh))
@@ -1034,7 +1034,7 @@ theorem wp_join3 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
   obtain ⟨blk, h1, h2, -, h4⟩ := ho.blkOf (by rw [hs4]; decide) hown
   refine h k G₁ m' hk ⟨fun c hc => ?_, fun b k' => freeRaces_of_joined ?_
     fun u hu' => ?_, allConsumed_of_recs fun i hi' =>
-      let ⟨r, hr, hj, _⟩ := hall i hi'; ⟨r, hr, hj⟩⟩
+      let ⟨r, hr, hj, hl, _⟩ := hall i hi'; ⟨r, hr, by simp [hj, hl]⟩⟩
   · rw [hbl]
     rcases List.mem_cons.mp hc with rfl | hc
     · obtain ⟨blk, h1, h2, -, h4⟩ := hu.blk; exact ⟨blk, h1, h2, h4⟩

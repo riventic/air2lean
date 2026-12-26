@@ -5,13 +5,16 @@ No Lean, Lake or Zig process starts; the record test uses a Python stand-in for
 `air2lean --timing-json` and skips elaboration/proof builds.
 """
 
+import argparse
 import contextlib
 import copy
+import hashlib
 import importlib.util
 import io
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import threading
@@ -90,11 +93,8 @@ class CommittedBudgets(unittest.TestCase):
         # already measures lists none.
         proved = {workload["namespace"] for workload in data["workloads"] if workload["proof_modules"]}
         for workload in data["workloads"]:
-            if workload["reference_gen"] is not None:
-                self.assertTrue((ROOT / workload["reference_gen"]).is_file(), workload["id"])
+            self.assertTrue((ROOT / workload["reference_gen"]).is_file(), workload["id"])
             self.assertIn(workload["namespace"], proved, workload["id"])
-        modules = [module for workload in data["workloads"] for module in workload["proof_modules"]]
-        self.assertEqual(len(modules), len(set(modules)), "a proof module is measured by two workloads")
         # The default Zig version's translations are measured (Zig 0.17 first).
         default = json.loads((ROOT / "compatibility.json").read_text())["zig"]["default"]
         self.assertIn(default, {workload["air_zig_version"] for workload in data["workloads"]})
@@ -132,8 +132,7 @@ class CommittedBudgets(unittest.TestCase):
             self.assertTrue(any(workload["budget"] is None for workload in data["workloads"]))
         for workload in data["workloads"]:
             if workload["budget"] is not None:
-                expected = True if workload["reference_gen"] is not None else None
-                self.assertIs(workload["budget"]["output"]["matches_reference"], expected, workload["id"])
+                self.assertIs(perf.expected_output(workload["budget"])["matches_reference"], True, workload["id"])
 
     def test_validation_rejects_bad_documents(self):
         data = pending_budgets()
@@ -221,6 +220,15 @@ class Gate(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertEqual(kinds(findings), ["output-changed"])
 
+    def test_output_and_limits_are_gated_apart(self):
+        slow = measurement(basic=measured_workload(scale=100.0, sha="b" * 64), layout=measured_workload())
+        for only, kind in (("output", "output-changed"), ("limits", "time-regression")):
+            code, findings = perf.gate(recorded_budgets(), slow, portable=True, only=only)
+            self.assertEqual((code, kinds(findings)), (1, [kind]))
+            # Neither half hides a workload that was not measured.
+            missing = measurement(basic=measured_workload())
+            self.assertEqual(kinds(perf.gate(recorded_budgets(), missing, only=only)[1]), ["missing-workload"])
+
     def test_pending_budgets(self):
         code, findings = perf.gate(pending_budgets(), measurement())
         self.assertEqual(code, perf.EXIT_PENDING)
@@ -303,6 +311,7 @@ def calibrated_measurement(scale=1.0, unit=5.0, proof_scale=None, modules=None, 
             data["modules"] = {name: {"seconds": seconds * factor, "peak_rss_kib": 1000} for name, seconds in modules.items()}
         return data
     data = measurement(basic=workload(scale), layout=workload(scale))
+    data["workloads"]["basic"]["proof_modules"] = perf.module_closure(ROOT, modules or ())
     data["platform"] = {"system": "Linux", "machine": "aarch64"}  # not the reference platform
     data["calibration"] = {"file": perf.CALIBRATION, "sha256": CALIBRATION_SHA, "runs": [unit * scale] * 3,
                            "seconds": unit * scale}
@@ -319,8 +328,8 @@ def calibrated_budgets(modules=None):
     base = calibrated_measurement(modules=modules)
     base["platform"] = dict(PLATFORM)
     pending = pending_budgets()
-    for workload in pending["workloads"]:
-        workload["proof_modules"] = list(modules or ())
+    pending["workloads"][0]["proof_modules"] = base["workloads"]["basic"]["proof_modules"]
+    base["workloads"]["layout"].pop("modules", None)  # its proof modules are not listed here
     return perf.derive(pending, base)
 
 
@@ -410,6 +419,443 @@ class NormalizedGate(unittest.TestCase):
         text = (ROOT / perf.CALIBRATION).read_text()
         self.assertFalse([line for line in text.splitlines() if line.startswith("import ")])
         self.assertGreater(text.count("theorem "), 500)
+
+
+REFERENCE = "Proofs/Basic/Gen.lean"
+CHANGE = {"since": "0" * 40, "change": "#1", "effect": "a new line after each definition",
+          "commits": ["c" * 40], "workloads": ["basic"]}
+
+
+class AcceptedOutput(unittest.TestCase):
+    """A changed output is expected once it equals the reference and each change has evidence."""
+
+    NEW = {"sha256": "b" * 64, "bytes": 1, "matches_reference": True, "revision": "d" * 40,
+           "record": "-- p1"}
+
+    def accept(self, output=NEW, evidence=(CHANGE,), commits=("c" * 40,)):
+        budgets = recorded_budgets()
+        budgets["output_evidence"] = copy.deepcopy(list(evidence))
+        perf.accept(budgets, budgets["workloads"][0], dict(output), lambda *_: list(commits))
+        return budgets
+
+    def test_an_accepted_output_passes_and_leaves_the_limits_alone(self):
+        budgets = self.accept()
+        self.assertEqual(perf.validate_budgets(budgets), [])
+        self.assertEqual(budgets["workloads"][0]["budget"]["phases"],
+                         recorded_budgets()["workloads"][0]["budget"]["phases"])
+        new = measurement(basic=measured_workload(sha="b" * 64), layout=measured_workload())
+        self.assertEqual(perf.gate(budgets, new), (0, []))
+        # The next change is again a failure, also one back to the baseline's output.
+        for sha in ("a" * 64, "e" * 64):
+            other = measurement(basic=measured_workload(sha=sha), layout=measured_workload())
+            self.assertEqual(kinds(perf.gate(budgets, other)[1]), ["output-changed"])
+
+    def test_an_output_that_is_not_the_reference_is_refused(self):
+        for matches in (False, None):
+            with self.assertRaisesRegex(ValueError, "differs from its reference"):
+                self.accept({**self.NEW, "matches_reference": matches})
+
+    def test_a_change_without_evidence_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "no evidence for cccccccccc"):
+            self.accept(evidence=())
+        with self.assertRaisesRegex(ValueError, "no evidence for cccccccccc"):
+            self.accept(evidence=({**CHANGE, "effect": " "},))
+        with self.assertRaisesRegex(ValueError, "no evidence for cccccccccc"):
+            self.accept(evidence=({**CHANGE, "since": "1" * 40},))  # evidence for an older baseline
+        with self.assertRaisesRegex(ValueError, "no evidence for ffffffffff"):
+            self.accept(commits=("c" * 40, "f" * 40))
+        with self.assertRaisesRegex(ValueError, "explains the change"):
+            self.accept(commits=())
+
+    def test_a_written_effect_does_not_speak_for_a_later_commit(self):
+        budgets = self.accept()
+        workload = budgets["workloads"][0]
+        with mock.patch.object(perf, "change_of", lambda commit: "#1"):
+            perf.write_evidence(budgets, workload, ["c" * 40, "f" * 40, "e" * 40])
+        self.assertEqual([(row["commits"], row["effect"]) for row in budgets["output_evidence"]],
+                         [(["c" * 40], CHANGE["effect"]), (["f" * 40, "e" * 40], "")])
+        self.assertEqual(perf.missing_evidence(budgets, workload, ["c" * 40, "f" * 40]), ["f" * 40])
+        self.assertTrue(perf.validate_budgets(budgets))
+
+    def test_the_baseline_output_needs_no_acceptance(self):
+        budgets = self.accept({**self.NEW, "sha256": "a" * 64, "matches_reference": False}, evidence=())
+        self.assertNotIn("accepted_output", budgets["workloads"][0]["budget"])
+
+    def test_another_first_line_needs_its_own_evidence(self):
+        budgets = self.accept()
+        workload = budgets["workloads"][0]
+        changed = {**self.NEW, "sha256": "e" * 64, "record": "-- p2"}
+        for effect in ("", "the first line names the profile p2"):
+            if effect:
+                budgets["output_evidence"][-1]["effect"] = effect
+                perf.accept(budgets, workload, changed, lambda *_: ["c" * 40])
+            else:
+                with self.assertRaisesRegex(ValueError, "no evidence for record:"):
+                    perf.accept(budgets, workload, changed, lambda *_: ["c" * 40])
+                self.assertEqual(workload["budget"]["accepted_output"], self.NEW)
+        self.assertEqual(workload["budget"]["accepted_output"], changed)
+        self.assertEqual(len(budgets["output_evidence"]), 2)
+        self.assertEqual(perf.validate_budgets(budgets), [])
+
+    def test_validation_refuses_an_acceptance_without_evidence_rows(self):
+        """The hash and the commits need the history: Attribution.test_a_hand_written_acceptance_is_refused."""
+        for broken in (lambda b: b.update(output_evidence=[]),
+                       lambda b: b["output_evidence"][0].update(effect=""),
+                       lambda b: b["output_evidence"][0].update(since="1" * 40),
+                       lambda b: b["workloads"][0]["budget"]["accepted_output"].update(matches_reference=False)):
+            budgets = self.accept()
+            broken(budgets)
+            self.assertTrue(any("accepted_output" in error for error in perf.validate_budgets(budgets)))
+        budgets = self.accept()
+        budgets["output_evidence"][0]["workloads"] = ["nope"]
+        self.assertTrue(any("unknown workload" in error for error in perf.validate_budgets(budgets)))
+
+    def test_a_rebaseline_needs_the_evidence_too(self):
+        new = measurement(basic=measured_workload(sha="b" * 64), layout=measured_workload())
+        with self.assertRaisesRegex(ValueError, "accept-output first"):
+            perf.derive(recorded_budgets(), new)
+        budget = perf.derive(self.accept(), new)["workloads"][0]["budget"]
+        self.assertEqual(budget["output"]["sha256"], "b" * 64)
+        self.assertNotIn("accepted_output", budget)
+
+
+class Attribution(unittest.TestCase):
+    """`output_changes` on a real repository with one workload, whose reference is Gen.lean."""
+
+    WORKLOAD = {"id": "w", "air": ["air"], "namespace": "W", "prefix": "w.", "translate_args": [],
+                "reference_gen": "Gen.lean"}
+
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name).resolve()
+        self.addCleanup(self.clear)
+        self.clear()
+        for name, value in (("ROOT", self.root), ("BUDGETS", self.root / "budgets.json")):
+            patched = mock.patch.object(perf, name, value)
+            patched.start()
+            self.addCleanup(patched.stop)
+        self.git("init", "-q", "-b", "main")
+        self.entry()
+        self.air("p1")
+        self.commit("root", "a", "b", "c")
+        self.base = self.commit("base", "a", "b", "c", "d")
+
+    @staticmethod
+    def clear():
+        if perf.object_reader.cache_info().currsize:
+            perf.object_reader().communicate()
+        for value in vars(perf).values():
+            if hasattr(value, "cache_clear"):
+                value.cache_clear()
+
+    def git(self, *args, check=True):
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                    "-c", "core.hooksPath=/dev/null")
+        return subprocess.run(["git", "-C", str(self.root), *identity, *args], check=check,
+                              capture_output=True, text=True).stdout.strip()
+
+    def entry(self, **changed):
+        perf.write_json(self.root / "budgets.json", {"workloads": [{**self.WORKLOAD, **changed}]})
+
+    def air(self, profile):
+        (self.root / "air").mkdir(exist_ok=True)
+        (self.root / "air/f.json").write_text(json.dumps({"profile": {"name": profile}}))
+
+    def commit(self, message, *lines, path="Gen.lean"):
+        if lines:
+            (self.root / path).write_text("\n".join(lines) + "\n")
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", message)
+        return self.git("rev-parse", "HEAD")
+
+    def budgets(self, **changed):
+        return {"workloads": [{**self.WORKLOAD, **changed,
+                               "budget": {"recorded": {"revision": self.base}, "output": {}}}]}
+
+    def changes(self, **changed):
+        self.clear()
+        budgets = self.budgets(**changed)
+        return set(perf.output_changes(budgets, budgets["workloads"][0]))
+
+    def test_each_change_is_attributed_to_its_commit_and_pull_request(self):
+        self.git("switch", "-q", "-c", "one")
+        one = self.commit("change a", "A", "b", "c", "d")
+        self.git("switch", "-q", "main")
+        tried = self.commit("try x", "a", "b", "c", "d", "x")
+        undone = self.commit("undo x", "a", "b", "c", "d")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge PR #7 (one)", "one")
+        direct = self.commit("drop d", "A", "b", "c")
+        self.assertEqual(self.changes(), {one, tried, undone, direct})
+        self.assertEqual(perf.change_of(one), "#7")
+        self.assertEqual(perf.change_of(direct), direct[:10])
+
+    def test_changes_that_cancel_as_a_multiset_of_lines_are_listed(self):
+        """`f` adds and `g` subtracts; afterwards it is the other way round."""
+        self.base = self.commit("functions", "f", "add", "g", "sub")
+        first = self.commit("f subtracts", "f", "sub", "g", "sub")
+        second = self.commit("g adds", "f", "sub", "g", "add")
+        self.assertEqual(self.changes(), {first, second})
+
+    def test_a_swap_made_in_a_merge_is_listed(self):
+        lines = ("f", "add", "1", "2", "3", "4", "g", "sub")
+        self.base = self.commit("functions", *lines)
+        self.git("switch", "-q", "-c", "one")
+        (self.root / "other").write_text("x")
+        self.commit("elsewhere")
+        self.git("switch", "-q", "main")
+        ours = self.commit("a line", *lines, "h")
+        self.git("merge", "-q", "--no-ff", "--no-commit", "one")
+        merge = self.commit("Merge PR #8 (one)", "f", "sub", "1", "2", "3", "4", "g", "add", "h")
+        self.assertEqual(self.changes(), {ours, merge})
+
+    def test_an_edit_made_in_a_merge_is_the_merge_s(self):
+        lines = tuple("abcdefgh")
+        self.base = self.commit("lines", *lines)
+        self.git("switch", "-q", "-c", "one")
+        one = self.commit("change a", "A", *lines[1:])
+        self.git("switch", "-q", "main")
+        other = self.commit("change h", *lines[:-1], "H")
+        self.git("merge", "-q", "--no-ff", "-m", "Merge PR #8 (one)", "one")
+        self.assertEqual(self.changes(), {one, other})  # git's own merge changes nothing itself
+        (self.root / "Gen.lean").write_text("\n".join(("A", *lines[1:4], "E", *lines[5:-1], "H")) + "\n")
+        self.git("commit", "-q", "-a", "--amend", "--no-edit")
+        self.assertEqual(self.changes(), {one, other, self.git("rev-parse", "HEAD")})
+
+    def test_a_change_that_a_merge_dropped_is_the_merge_s(self):
+        self.git("switch", "-q", "-c", "old", self.base + "^")
+        (self.root / "other").write_text("x")
+        self.commit("other")
+        self.git("merge", "-q", "-s", "ours", "-m", "Merge PR #9", "main")
+        self.assertEqual(self.changes(), {self.git("rev-parse", "HEAD")})
+
+    def test_a_merge_of_three_parents(self):
+        for name, path in (("one", "x"), ("two", "y")):
+            self.git("switch", "-q", "-c", name, self.base)
+            (self.root / path).write_text("x")
+            self.commit(name)
+        self.git("switch", "-q", "main")
+        change = self.commit("change a", "A", "b", "c", "d")
+        self.git("merge", "-q", "-m", "octopus", "one", "two")
+        self.assertEqual(len(self.git("log", "-1", "--format=%P").split()), 3)
+        self.assertEqual(self.changes(), {change})
+        (self.root / "Gen.lean").write_text("A\nb\nC\nd\n")
+        self.git("commit", "-q", "-a", "--amend", "--no-edit")
+        self.assertEqual(self.changes(), {change, self.git("rev-parse", "HEAD")})
+
+    def test_the_profile_and_the_entry_count(self):
+        self.air("p2")
+        profile = self.commit("another target")
+        self.entry(translate_args=["--x"])
+        entry = self.commit("another flag")
+        self.assertEqual(self.changes(translate_args=["--x"]), {profile, entry})
+        with self.assertRaisesRegex(RuntimeError, "commit the changed workload entry first"):
+            self.changes()
+
+    def test_the_paths_are_those_of_each_revision(self):
+        """A change of the old reference counts after the entry moved to another one."""
+        old = self.commit("change a", "A", "b", "c", "d")
+        new = self.commit("a second reference", "A", "b", "c", "d", path="New.lean")
+        self.entry(reference_gen="New.lean")
+        moved = self.commit("take it")
+        self.assertEqual(self.changes(reference_gen="New.lean"), {old, new, moved})
+
+    def test_a_history_cut_after_the_baseline_is_refused(self):
+        self.commit("new", "a", "b", "c", "d", "e")
+        head = self.commit("newer", "a", "b", "c", "d", "e", "f")
+        (self.root / ".git/shallow").write_text(head + "\n")
+        with self.assertRaisesRegex(perf.Unfetched, "incomplete"):
+            self.changes()
+        self.base = "1" * 40
+        with self.assertRaisesRegex(perf.Unfetched, "incomplete"):
+            self.changes()
+
+    def test_no_change_has_no_commits(self):
+        (self.root / "other").write_text("x")
+        self.commit("other")
+        self.assertEqual(self.changes(), set())
+
+    def command(self, budgets, *options):
+        """(exit code, error lines) of `output-changes`."""
+        self.clear()
+        path = self.root / ".git/checked.json"
+        path.write_text(json.dumps(budgets))
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            code = perf.main(["output-changes", "--budgets", str(path), *options])
+        return code, [line for line in output.getvalue().splitlines() if line.startswith("error: ")]
+
+    def accepted(self):
+        change = self.commit("change a", "A", "b", "c", "d")
+        budgets = self.budgets()
+        generated = b"-- air2lean-profile: p1\nA\nb\nc\nd\n"
+        budgets["workloads"][0]["budget"]["accepted_output"] = {
+            "sha256": hashlib.sha256(generated).hexdigest(), "bytes": len(generated), "matches_reference": True,
+            "revision": change, "record": "-- air2lean-profile: p1"}
+        budgets["output_evidence"] = [{"since": self.base, "change": "#1", "effect": "a is A",
+                                       "commits": [change], "workloads": ["w"]}]
+        return budgets
+
+    def test_a_hand_written_acceptance_is_refused(self):
+        budgets = self.accepted()
+        self.assertEqual(self.command(budgets), (0, []))
+        accepted = budgets["workloads"][0]["budget"]["accepted_output"]
+        row = budgets["output_evidence"][0]
+        for place, key, value, message in (
+                (accepted, "sha256", "f" * 64, "the output the gate expects is not Gen.lean"),
+                (accepted, "record", "-- air2lean-profile: p2", "the output the gate expects is not Gen.lean"),
+                (accepted, "record", None, "its first line is not recorded"),
+                (row, "commits", ["e" * 40], "eeeeeeeeee changed no output"),
+                (row, "commits", [*row["commits"], "e" * 40], "eeeeeeeeee changed no output"),
+                (row, "commits", [self.base], "none of its commits changed w"),
+                (row, "effect", "", "no evidence for")):
+            with self.subTest(key=key, value=value), mock.patch.dict(place, {key: value}):
+                code, errors = self.command(budgets)
+                self.assertEqual(code, 1)
+                self.assertTrue(any(message in error for error in errors), errors)
+
+    def test_the_rows_of_an_older_baseline_stay(self):
+        budgets = self.accepted()
+        old = budgets["output_evidence"]
+        budget = budgets["workloads"][0]["budget"]
+        self.base = budget["recorded"]["revision"] = self.git("rev-parse", "HEAD")
+        budget["output"] = budget.pop("accepted_output")
+        self.assertEqual(self.command(budgets), (0, []))
+        old[0]["commits"].append("e" * 40)
+        self.assertEqual(self.command(budgets)[0], 1)
+
+    def test_a_reference_changed_after_the_acceptance_is_refused(self):
+        budgets = self.accepted()
+        later = self.commit("change b", "A", "B", "c", "d")
+        code, errors = self.command(budgets)
+        self.assertEqual(code, 1)
+        self.assertEqual(len(errors), 2, errors)
+        self.assertIn(f"no evidence for {later[:10]}", errors[0])
+        self.assertIn("is not Gen.lean", errors[1])
+
+    def test_only_a_missing_history_passes_as_unfetched(self):
+        budgets = self.accepted()
+        budgets["workloads"][0]["budget"]["accepted_output"]["sha256"] = "f" * 64
+        self.assertEqual(self.command(budgets, "--allow-unfetched")[0], 1)
+        (self.root / ".git/shallow").write_text(self.git("rev-parse", "HEAD") + "\n")
+        self.assertEqual(self.command(budgets, "--allow-unfetched"), (0, []))
+        self.assertEqual(self.command(budgets)[0], 1)
+
+    def test_the_waiting_modules_never_rise_again(self):
+        budgets = self.budgets()
+        for count in (5, 3):
+            perf.write_json(self.root / "budgets.json", {"workloads": [self.WORKLOAD], perf.WAITING: count})
+            self.commit(f"{count} modules wait")
+        self.clear()
+        for count, errors in ((2, []), (3, []), (4, [f"{perf.WAITING} rose from 3 to 4"])):
+            self.assertEqual(perf.waiting_errors({**budgets, perf.WAITING: count}), errors)
+
+    def test_accept_output_needs_committed_inputs(self):
+        budgets = self.budgets()
+        args = argparse.Namespace(workload=None, air2lean="/nonexistent", budgets=None)
+        for path in ("air/new.json", "Gen.lean", "Air2Lean/Emit.lean", "ZigLean/Prim.lean", "lakefile.toml"):
+            target = self.root / path
+            before = target.read_bytes() if target.exists() else None
+            target.parent.mkdir(exist_ok=True)
+            target.write_text("changed\n")
+            with self.subTest(path=path), self.assertRaisesRegex(RuntimeError, path):
+                perf.accept_output(args, budgets)
+            target.unlink() if before is None else target.write_bytes(before)
+
+
+class ProofModules(unittest.TestCase):
+    def test_validation_refuses_an_imported_module_that_no_workload_lists(self):
+        data = perf.load_json(perf.BUDGETS)
+        workload = next(w for w in data["workloads"] if w["id"] == "basic")
+        workload["proof_modules"].remove("Proofs.Basic.Inv")
+        self.assertTrue(any("basic: proof module Proofs.Basic.Inv is imported but not listed" in error
+                            for error in perf.validate_budgets(data)))
+
+    def test_a_shared_module_has_one_owner(self):
+        data = perf.load_json(perf.BUDGETS)
+        shared = "Proofs.Shared.Handoff.Protocol"
+        owners = [w for w in data["workloads"] if shared in w["proof_modules"]]
+        self.assertEqual(len(owners), 1)
+        other = next(w for w in data["workloads"] if w["id"] == "sync")
+        self.assertIsNot(owners[0], other)
+        self.assertIn(shared, perf.module_closure(ROOT, other["proof_modules"]))
+        other["proof_modules"].append(shared)
+        self.assertTrue(any(f"{shared} is already measured by" in error for error in perf.validate_budgets(data)))
+
+    def test_the_number_of_waiting_modules_only_falls(self):
+        data = perf.load_json(perf.BUDGETS)
+        workload = next(w for w in data["workloads"] if w["id"] == "basic")
+        count = data[perf.WAITING]
+        self.assertEqual(count, sum(len(perf.unbudgeted_modules(w)) for w in data["workloads"]))
+        workload["budget"]["proof_modules"].pop()  # one more module without a limit
+        self.assertTrue(any(f"{count + 1} proof modules have no limit" in error
+                            for error in perf.validate_budgets(data)))
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            path = Path(temporary) / "budgets.json"
+            for before, after in ((count, count), (count + 5, count + 1)):
+                path.write_text(json.dumps({**data, perf.WAITING: before}))
+                perf.main(["modules", "--budgets", str(path), "--write"])
+                self.assertEqual(perf.load_json(path)[perf.WAITING], after)
+
+    def test_a_baseline_without_timed_modules_is_refused(self):
+        for value in ([], None):
+            data = perf.load_json(perf.BUDGETS)
+            workload = next(w for w in data["workloads"] if w["id"] == "basic")
+            workload["budget"]["proof_modules"] = value
+            data[perf.WAITING] = sum(len(perf.unbudgeted_modules(w)) for w in data["workloads"])
+            self.assertTrue(any("basic: budget.proof_modules must list" in error
+                                for error in perf.validate_budgets(data)))
+
+    def test_modules_writes_the_closure_that_validation_demands(self):
+        data = perf.load_json(perf.BUDGETS)
+        wanted = {w["id"]: w["proof_modules"] for w in data["workloads"]}
+        for workload in data["workloads"]:  # keep the modules the baseline timed
+            workload["proof_modules"] = perf.gated_modules(workload)
+        with tempfile.TemporaryDirectory() as temporary, contextlib.redirect_stdout(io.StringIO()):
+            path = Path(temporary) / "budgets.json"
+            path.write_text(json.dumps(data))
+            self.assertEqual(perf.main(["modules", "--budgets", str(path)]), 1)
+            self.assertEqual(perf.main(["modules", "--budgets", str(path), "--write"]), 0)
+            written = perf.load_json(path)
+        self.assertEqual(perf.validate_budgets(written), [])
+        self.assertEqual({w["id"]: w["proof_modules"] for w in written["workloads"]}, wanted)
+
+    def test_a_module_listed_after_the_baseline_waits_for_the_rebaseline(self):
+        budgets = calibrated_budgets({"Proofs.Basic.Proofs": 30.0})
+        basic = budgets["workloads"][0]
+        timed = list(basic["proof_modules"])
+        basic["budget"]["proof_modules"] = [m for m in timed if m != "Proofs.Basic.Inv"]
+        self.assertEqual(perf.unbudgeted_modules(basic), ["Proofs.Basic.Inv"])
+        self.assertEqual(perf.gated_modules(basic), basic["budget"]["proof_modules"])
+        # A measurement of every module is held against no limit of the fewer ones ...
+        data = calibrated_measurement(modules={"Proofs.Basic.Proofs": 30.0})
+        self.assertEqual(kinds(perf.gate(budgets, data, normalized=True)[1]), ["other-modules"])
+        # ... and a baseline needs every module.
+        data["platform"] = dict(PLATFORM)
+        data["workloads"]["basic"]["proof_modules"] = perf.gated_modules(basic)
+        with self.assertRaisesRegex(ValueError, "--rebaseline"):
+            perf.derive(budgets, data)
+
+
+class CiSteps(unittest.TestCase):
+    """The three gates of the CI job are apart: none hides what another one finds."""
+
+    def test_the_output_gate_runs_last_and_a_failure_skips_no_gate(self):
+        text = (ROOT / ".github/workflows/ci.yml").read_text()
+        steps = {part.split("\n", 1)[0]: part for part in text.split("\n      - name: ")[1:]}
+        prefix = "Performance budget regression gate "
+        names = [name for name in steps if name.startswith(prefix)]
+        self.assertEqual(names, [prefix + "(portable)", prefix + "(normalized proofs)", prefix + "(emitted Lean)"])
+        for name, only in zip(names, ("limits", "limits", "output")):
+            self.assertIn(f"--only {only}", steps[name])
+        for name in names:
+            condition = next(line for line in steps[name].splitlines() if line.strip().startswith("if: "))
+            self.assertIn("!cancelled()", condition)
+        # A failed workload ends `record` with 1: the gate still runs, and the step fails.
+        for name in names[:2]:
+            record, _, rest = steps[name].partition("perf-budgets.py gate ")
+            self.assertRegex(record, r"perf-budgets\.py record [^|]*\|\| recorded=\$\?\n")
+            self.assertIn('exit "$recorded"', rest)
 
 
 class Baseline(unittest.TestCase):
@@ -609,11 +1055,42 @@ class Record(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("missing-workload", kinds(findings))
 
+    def test_record_builds_the_modules_the_budget_timed_or_all_for_a_rebaseline(self):
+        workload = next(w for w in perf.load_json(perf.BUDGETS)["workloads"] if w["id"] == "options")
+        workload["proof_modules"] = ["Proofs.Options.Gen", "Proofs.Options.Inv", "Proofs.Options.Proofs"]
+        workload["budget"]["proof_modules"] = ["Proofs.Options.Gen", "Proofs.Options.Proofs"]
+        real = perf.measure
+
+        def measure(command, *rest):
+            if command[0] != "lake":
+                return real(command, *rest)
+            built.append(command[2:])
+            return {"seconds": 1.0, "peak_rss_kib": 1, "exit_code": 0, "timed_out": False}
+
+        for rebaseline, modules in ((False, workload["budget"]["proof_modules"]), (True, workload["proof_modules"])):
+            built = []
+            with tempfile.TemporaryDirectory() as temporary, mock.patch.object(perf, "measure", measure), \
+                    mock.patch.object(perf, "remove_module_artifacts", return_value=0) as removed, \
+                    mock.patch.object(perf, "require_rebuilt"):
+                fake = Path(temporary) / "air2lean"
+                fake.write_text(FAKE_AIR2LEAN)
+                fake.chmod(0o755)
+                args = mock.Mock(air2lean=str(fake), lake="lake", repeat=1, timeout=60, skip_elaborate=True,
+                                 skip_proof=False, per_module=True, rebaseline=rebaseline)
+                result = perf.run_workload(workload, args, Path(temporary), Path(temporary) / "log")
+            self.assertEqual(result["proof_modules"], modules)
+            self.assertEqual(list(result["modules"]), modules)
+            self.assertEqual(built, [modules] * 3 + [[module] for module in modules])
+            self.assertEqual(removed.call_args_list[0].args[1], modules)
+
     def test_record_refuses_unserialized_runs(self):
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.dict(os.environ, {"LEAN_NUM_THREADS": "4"}):
             with self.assertRaisesRegex(SystemExit, "build-guard"):
-                perf.main(["record", "--out", str(Path(temporary) / "m.json"), "--no-build"])
+                out = Path(temporary) / "m.json"
+                out.write_text("{}")
+                perf.main(["record", "--out", str(out), "--no-build"])
+            self.assertFalse(out.exists())  # nothing old is left for a gate to read
         # Under a shared admission other guarded workloads run meanwhile: not a timing run.
         with tempfile.TemporaryDirectory() as temporary, \
                 mock.patch.dict(os.environ, {"LEAN_NUM_THREADS": "1", "AIR2LEAN_GUARD_MODE": "shared"}):
