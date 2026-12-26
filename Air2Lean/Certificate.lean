@@ -1099,11 +1099,16 @@ partial def namedIn (f : Func) (t : TyId) : Array String := match f.types[t]? wi
   | some (.optional c) => namedIn f c
   | _ => #[]
 
+/-- The addresses of register locals of `f` and of their parts (`Sem.cellPtr`), by id. -/
+def cellPtrs (f : Func) : Array InstId :=
+  let insts := allInsts f.body
+  let byId : Std.HashMap InstId Inst := insts.foldl (fun m i => m.insert i.id i) {}
+  insts.filterMap fun i => if Sem.cellPtr f (byId[·]?) (insts.size + 1) i.id then some i.id else none
+
 /-- A pointer operand of `f` that is not a register local's. -/
 def inMemory (f : Func) : Val → Bool :=
-  let regs := (allInsts f.body).filterMap fun i =>
-    if (i.op matches .alloc) && Sem.regAlloc f i.id i.ty then some i.id else none
-  fun | .inst x => !regs.contains x | _ => true
+  let cells := cellPtrs f
+  fun | .inst x => !cells.contains x | _ => true
 
 /-- The struct types that `f` loads from memory, the items of its slices included. -/
 def readStructs (f : Func) : Array TyId :=
@@ -1207,8 +1212,8 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
   let insts := allInsts f.body
   let tys : Std.HashMap InstId TyId := insts.foldl (fun m i => m.insert i.id i.ty) {}
   let tyOfInst (x : InstId) := tys[x]?
-  let regs := registers f
-  for i in insts do instReason f tyOfInst regs i
+  let cells := cellPtrs f
+  for i in insts do instReason f tyOfInst cells i
   -- The body printer that the certificate's statements use (`Reify` quotes every operation).
   unless (printBody f.body).isSome do throw "an instruction the certificate printer does not print"
   pure ((callsIn f).filter fun n => (panicCallee? n).isNone && (Sem.boundFn? f n).isNone)
@@ -1236,6 +1241,39 @@ partial def loopCtx (bs ls : List InstId) (body : Array Inst) :
 def cellsIn (regs : Array InstId) (body : Array Inst) : Array InstId :=
   ((allInsts body).toList.flatMap fun i => instIdsOf (opVals i.op)).eraseDups.filter regs.contains |>.toArray
     |>.qsort (· < ·)
+
+/-- Is every part of a local of the type `t` set, once the parts `set` are? The part `path` is, of the
+type `t`. The fuel bounds the nesting of the fields. -/
+def allSet (f : Func) (set : Array (List Nat)) : Nat → List Nat → TyId → Bool
+  | 0, _, _ => false
+  | n + 1, path, t => set.contains path || match Sem.cellFields? f t with
+    | some cs => cs.size > 0 && (cs.mapIdx fun k c => allSet f set n (path ++ [k]) c).all id
+    | none => false
+
+/-- The index in the top level `top` of `f` of the store that completes the register local `a`, whose
+`alloc` is at `j` and whose type is `t`: stores at the top level, one of the whole local or one per field,
+that nothing reads the local before. `none` if they do not complete it. -/
+def setBy (f : Func) (top : Array Inst) (a : InstId) (j : Nat) (t : TyId) : Except String (Option Nat) := do
+  let early := s!"inst {a}: a register local read before it is set"
+  let mut parts : Array (InstId × List Nat) := #[(a, [])]
+  let mut set := #[]
+  for k in [j + 1 : top.size] do
+    let some i := top[k]? | continue
+    let part (v : Val) : Option (List Nat) := match v with
+      | .inst b => (parts.find? (·.1 == b)).map (·.2)
+      | _ => none
+    let uses (vs : List Val) : Bool := (instIdsOf vs).any fun b => parts.any (·.1 == b)
+    match i.op with
+    | .line _ | .dbg .. => continue
+    | .fieldPtr b idx => if let some path := part b then parts := parts.push (i.id, path ++ [idx])
+    | .store p v =>
+      if uses [v] then throw early
+      if let some path := part p then
+        if v matches .undef _ then throw early
+        set := set.push path
+        if allSet f set (f.types.size + 1) [] t then return some k
+    | _ => if (allInsts #[i]).any fun k => uses (opVals k.op) then throw early
+  return none
 
 /-- Why `f`'s locals or loops are outside the certificate fragment. `sh`: its emitted shape; `conc`: `f`
 is concurrent. -/
@@ -1269,19 +1307,14 @@ def localsReason (f : Func) (sh : CertShape) (conc : Bool) : Except String Unit 
   -- A register starts undefined; the translator's field starts at its default.
   for a in regs do
     let some j := top.findIdx? (·.id == a) | throw s!"inst {a}: a register local inside a nested body"
-    -- Its first use, at any depth, is a store at the top level. Without a sync op it is also the next
-    -- instruction: the one function that this leaves out (`slices.reverse`) has a loop whose step is
-    -- past `simp`'s limits.
-    let uses := fun i => (allInsts #[i]).any fun k => (instIdsOf (opVals k.op)).contains a
-    let some k := top.findIdx? uses | throw s!"inst {a}: a register local that nothing sets"
-    unless conc || (top.extract (j + 1) k).all (·.op matches .line _ | .dbg ..) do
+    let some t := (tys[a]?).bind (Sem.pointee? f) | throw s!"inst {a}: a register local of no pointer type"
+    unless (scalar? f t).isSome do throw s!"inst {a}: a register local of a type outside the fragment"
+    let some k ← setBy f top a j t | throw s!"inst {a}: a register local that nothing sets"
+    -- One that a single store sets is set by the next instruction, unless `f` has a sync op: the one
+    -- function that this leaves out (`slices.reverse`) has a loop whose step is past `simp`'s limits.
+    let whole := match (top[k]?.map (·.op) : Option Op) with | some (.store (.inst b) _) => b == a | _ => false
+    unless conc || !whole || (top.extract (j + 1) k).all (·.op matches .line _ | .dbg ..) do
       throw s!"inst {a}: a register local read before it is set"
-    match (top[k]?.map (·.op) : Option Op) with
-    | some (.store (.inst b) v) =>
-      unless b == a && !(v matches .undef _) do throw s!"inst {a}: a register local read before it is set"
-    | _ => throw s!"inst {a}: a register local read before it is set"
-    unless ((tys[a]?).bind (Sem.pointee? f) |>.bind (scalar? f)).isSome do
-      throw s!"inst {a}: a register local of a type outside the fragment"
     -- The loop lemmas map every register into the frame: it must be set before any loop.
     if firstLoop.any (· < k) then
       throw s!"inst {a}: a register local set after a loop"
