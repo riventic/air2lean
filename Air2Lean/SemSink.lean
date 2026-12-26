@@ -560,7 +560,7 @@ def UseTest (P : Inst → Bool) : Prop :=
 theorem sameUse_inst (g : List Inst → List Inst) (i : Inst) : SameUse (inst g i).op i.op := by
   intro a
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [inst] <;> try exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ => rfl⟩
+  cases op <;> simp only [inst, implies_true, and_self] <;> try exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ => rfl⟩
   case switchBr v cs e =>
     have h : regUse a (.switchBr v (cases g cs.toList).toArray (body g e.toList).toArray) =
         regUse a (.switchBr v cs e) := congrArg (clearOf a v && ·)

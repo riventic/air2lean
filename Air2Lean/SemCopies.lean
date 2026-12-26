@@ -1029,7 +1029,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
           simp only [execBody, execInst, Drop.dctx, evalStep_withBody]
           show Rl .le (liftR (pure (Value.ref u (.int false 64 n))) >>= _) (liftMem (evalMem c.func env' _) >>= _)
           rw [hn]
-          show Rl .le (liftR (pure (Value.ref u (.int false 64 n))) >>= _) (liftR (pure (.int false 64 n)) >>= _)
+          show Rl .le (liftR (pure (Value.ref u (.int false 64 n))) >>= _) (liftR (pure (Value.int false 64 n)) >>= _)
           rw [liftR_pure_bind, liftR_pure_bind]
           exact ih _ _ _ (h.turn hf ty u rfl) hrest
       case bitcast safe a =>

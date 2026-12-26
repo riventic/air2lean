@@ -85,10 +85,11 @@ CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces
                 'dropDeadAllocPlaceholders', 'dropDeadRuntimeLanePtrs', 'forwardReadOnlyCopies',
                 'itemReads', 'dropTrueChecks', 'sinkPastChecks', 'renumber']
 
-# The rewrites that a native binding to a theorem in `=` or `⊑` can take off a `trusted-Canon`
-# line (`CanonCertificate.bound`).
+# The rewrites that a native binding to a theorem in `=` or `⊑`, or to decoding (`Raw.decodeRaw`),
+# can take off a `trusted-Canon` line (`CanonCertificate.boundRel`).
 BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks', 'errTraces',
-                  'forwardReadOnlyCopies'}
+                  'forwardReadOnlyCopies', 'laneElemPtrs', 'dropDeadAllocPlaceholders',
+                  'dropDeadRuntimeLanePtrs'}
 
 
 def report_line(text, line):
