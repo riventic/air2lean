@@ -742,6 +742,14 @@ theorem word_init {n nb : Nat} {W : Word n nb} {m : Mem} {b : BlockId} {blk : Bl
   · rw [Word.hist_none hno]; exact hu
   · intro c; rw [Word.hist_none hno]; exact VClock.le_default c
 
+/-- A join call (`Thread.claim`) keeps the rest. -/
+theorem Rest.claim {rX : Res} {m : Mem} {u : ThreadId} {rec : ThreadRec} (h : S.Rest rX m) :
+    S.Rest rX (m.claimed u rec) := h
+
+/-- A join call (`Thread.claim`) keeps the struct's block. -/
+theorem BlkOk.claim {m : Mem} {u : ThreadId} {rec : ThreadRec} (h : S.BlkOk m) :
+    S.BlkOk (m.claimed u rec) := h
+
 end StructLo
 
 /-- `Before` reads only the atomics (a client's step that keeps them keeps it). -/

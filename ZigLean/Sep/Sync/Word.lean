@@ -3973,6 +3973,9 @@ thread that has not ended (`HB`). -/
 def WordHB (G : ThreadId → γ) (m : Mem) : Prop :=
   ∀ k < (W.hist m).size, L.HB G m (W.hist m)[k]!.clock
 
+theorem WordHB.claim {G : ThreadId → γ} {m : Mem} {u : ThreadId} {rec : ThreadRec}
+    (h : L.WordHB W G m) : L.WordHB W G (m.claimed u rec) := fun k hk => (h k hk).claim
+
 /-- **A load by the lock's holder reads the newest write** of the word when every write happened
 before the holder: its floor (`Word.Floor`) is at the newest write. -/
 theorem WordHB.last {G : ThreadId → γ} {m : Mem} (h : L.WordHB W G m)

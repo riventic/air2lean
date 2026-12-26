@@ -341,25 +341,111 @@ theorem WP.spawnGated {tgt : Tgt} {Q : ThreadId → (ThreadId → γ) → Mem �
   WP.sync (fun k hk => let ⟨g, hi, hc⟩ := h k hk; ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩)
     hcost
 
-/-- `Thread.join` of `tid`: it goes on after thread `tid` ended, so `fin (G₁ tid)` holds. In
-strict mode, `tid` has a higher rank (`Proto.rank`) and a valid handle even before it ends, and the join
-does not throw. -/
-theorem WP.joinC {tid : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
-      (P.strict = true → P.rank t < P.rank tid ∧ tid < m₁.threads.size ∧ P.joins g ∧
-        Thread.joinValid m₁ t tid = true) ∧ (P.fin (G₁ tid) →
-        (P.strict = true → ∃ m', ((Thread.join tid).run { m₁ with current := t }).run =
-          some (.ok ((), m'))) ∧ ∀ m',
+/-- The memory after the current thread consumed the handle of `tid`, whose record is `rec`
+(`Thread.claim`). -/
+@[reducible] def _root_.Zig.Mem.claimed (m : Mem) (tid : ThreadId) (rec : ThreadRec) : Mem :=
+  { m with threads := m.threads.set! tid { rec with joiner := some m.current } }
+
+theorem claim_run {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
+    (h : Thread.handleOpen m tid = true) (hne : tid ≠ m.current) :
+    ((Thread.claim tid).run m).run = some (.ok ((), m.claimed tid rec)) := by
+  unfold Thread.claim
+  rw [run_get_bind']
+  have : (tid == m.current) = false := by simpa using hne
+  simp only [hr, h, this]; rfl
+
+/-- The run of a join call: the claimed memory, or `.illegal`. -/
+theorem claim_run_eq (m : Mem) (tid : ThreadId) :
+    ((Thread.claim tid).run m).run = match m.threads[tid]? with
+      | none => some (.error .illegal)
+      | some rec => if Thread.handleOpen m tid = true ∧ tid ≠ m.current then
+          some (.ok ((), m.claimed tid rec)) else some (.error .illegal) := by
+  cases hr : m.threads[tid]? with
+  | none => unfold Thread.claim; rw [run_get_bind']; simp only [hr]; rfl
+  | some rec =>
+    dsimp only
+    split
+    · rename_i h; exact claim_run hr h.1 h.2
+    · rename_i h
+      have h' : (!Thread.handleOpen m tid || tid == m.current) = true := by
+        cases ho : Thread.handleOpen m tid <;> simp_all
+      unfold Thread.claim; rw [run_get_bind']; simp only [hr, h']; rfl
+
+theorem claim_some (tid : ThreadId) (m : Mem) : ((Thread.claim tid).run m).run ≠ none := by
+  rw [claim_run_eq]; split
+  · simp
+  · split <;> simp
+
+/-- What a join call did. -/
+theorem claim_eq {m m' : Mem} {tid : ThreadId}
+    (h : ((Thread.claim tid).run m).run = some (.ok ((), m'))) :
+    ∃ rec, m.threads[tid]? = some rec ∧ Thread.handleOpen m tid = true ∧ tid ≠ m.current ∧
+      m' = m.claimed tid rec := by
+  rw [claim_run_eq] at h
+  split at h
+  · cases h
+  · rename_i rec hr
+    split at h
+    · rename_i hc; cases h; exact ⟨rec, hr, hc.1, hc.2, rfl⟩
+    · cases h
+
+/-- A join call throws only `.illegal`, which stops the native program. -/
+theorem claim_native {m : Mem} {tid : ThreadId} :
+    ∀ e, ((Thread.claim tid).run m).run = some (.error e) → e.nativeStops := fun e h => by
+  rw [claim_run_eq] at h
+  split at h
+  · cases h; rfl
+  · split at h <;> cases h; rfl
+
+/-- A handle is open for the thread that spawned it. -/
+theorem handleOpen_own {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
+    (hs : rec.spawner = m.current) (hj : rec.joined = false) (hn : rec.joiner = none := by exact rfl)
+    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
+    Thread.handleOpen m tid = true := by
+  have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
+  simp [Thread.handleOpen, hr, hj, hn, hng, hs]
+
+/-- A join of `tid` (C07): the thread consumes the handle at the call (`Thread.claim`; `herr`: the
+protocol allows its error), then it waits. It goes on after thread `tid` ended, so `fin (G₁ tid)`
+holds. In strict mode `tid` has a higher rank, and the handle stays this thread's until the join is
+done. -/
+theorem WP.joinC_run {tid : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (herr : ∀ e, ((Thread.claim tid).run m).run = some (.error e) → P.ErrOk e)
+    (h : ∀ rec, m.threads[tid]? = some rec → Thread.handleOpen m tid = true → tid ≠ m.current →
+      ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) (m.claimed tid rec) ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (P.strict = true → P.rank G₁ m₁ t < P.rank G₁ m₁ tid ∧ tid < m₁.threads.size ∧ P.joins g ∧
+        Thread.joinValid m₁ t tid = true) ∧ (P.fin (G₁ tid) → ∀ m',
         ((Thread.join tid).run { m₁ with current := t }).run = some (.ok ((), m')) →
         Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.join tid)) >>= fun a =>
-    pure (a, s)) Q G m n
-  refine WP.bind (WP.map (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨g, hi, hc⟩ := h k hk
-  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => ⟨hg ▸ (hc G₁ m₁ hg hi₁).1, fun hf =>
-    ⟨((hc G₁ m₁ hg hi₁).2 hf).1, fun m' hj => WP.pure' (((hc G₁ m₁ hg hi₁).2 hf).2 m' hj)⟩⟩⟩
+  show P.WP t ((ConcM.liftMem (Thread.claim tid) >>= fun _ => ConcM.sync (Tgt := Tgt) (.join tid)) >>=
+    fun a => pure (a, s)) Q G m n
+  refine WP.bind (WP.bind (WP.liftMem herr (fun a m' hm => ?_) fun hn => ?_))
+  · obtain ⟨rec, hr, h0, hne, rfl⟩ := claim_eq hm
+    refine ⟨by simp [Mem.claimed], WP.sync (fun k hk => ?_) hcost⟩
+    obtain ⟨g, hi, hc⟩ := h rec hr h0 hne k hk
+    exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => ⟨hg ▸ (hc G₁ m₁ hg hi₁).1, fun hf =>
+      ⟨fun hs => join_of_valid (m := { m₁ with current := t }) ((hc G₁ m₁ hg hi₁).1 hs).2.2.2,
+        fun m' hj => WP.pure' ((hc G₁ m₁ hg hi₁).2 hf m' hj)⟩⟩⟩
+  · exact absurd hn (claim_some tid m)
+
+/-- `WP.joinC_run` for an open handle (`h0`; one that this thread spawned: `handleOpen_own`): the
+join call throws nothing. -/
+theorem WP.joinC {tid : ThreadId} {rec : ThreadRec} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hr : m.threads[tid]? = some rec) (h0 : Thread.handleOpen m tid = true) (hne : tid ≠ m.current)
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) (m.claimed tid rec) ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (P.strict = true → P.rank G₁ m₁ t < P.rank G₁ m₁ tid ∧ tid < m₁.threads.size ∧ P.joins g ∧
+        Thread.joinValid m₁ t tid = true) ∧ (P.fin (G₁ tid) → ∀ m',
+        ((Thread.join tid).run { m₁ with current := t }).run = some (.ok ((), m')) →
+        Q ((), s) G₁ m' k))
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n :=
+  WP.joinC_run (fun e he => by rw [claim_run hr h0 hne] at he; cases he)
+    (fun rec' hr' _ _ => by obtain rfl : rec' = rec := Option.some.inj (hr'.symm.trans hr); exact h) hcost
 
 /-- A futex wait (`futexWaitC`, the bits `e'` of `e`): the thread stops with the ghost value
 `g`. It begins not in the queue; if it sleeps, it keeps the invariant with `g`; when it goes on,
@@ -1988,15 +2074,9 @@ theorem race_of {m : Mem} {b o len : Nat} {k : AccessKind} {e : FootprintEntry}
   have := h e he
   simp [hb, h1, h2, hlen, hel, hc, hr] at this
 
-/-- `Thread.join` of a thread that the current thread spawned and did not join yet. -/
-theorem join_run {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec)
-    (hs : rec.spawner = m.current) (hj : rec.joined = false)
-    (hg : rec.gated = false ∨ m.groups.any (·.2 == .task tid) = false := by exact .inl rfl) :
-    ∃ m', ((Thread.join tid).run m).run = some (.ok ((), m')) := by
-  have hng : m.isGated tid = false := by rcases hg with hg | hg <;> simp [Mem.isGated, hr, hg]
-  unfold Thread.join
-  simp [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get, ExceptT.run,
-    ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure, set, StateT.set, hr, hs, hj, hng]
+/-- `Thread.join` of a handle that the current thread consumed (`Thread.claim`). -/
+theorem join_run {m : Mem} {tid : ThreadId} (h : Thread.joinValid m m.current tid = true) :
+    ∃ m', ((Thread.join tid).run m).run = some (.ok ((), m')) := join_of_valid h
 
 
 /-- `locIdx` does not throw: a location at `(b, o)` has the length `len`, and if there is none, no
@@ -2571,18 +2651,16 @@ theorem join_eq {m m' : Mem} {tid : ThreadId}
         (VClock.merge (VClock.bump (m.clocks[m.current]!) m.current) (m.clocks[tid]!)),
       threads := m.threads.set! tid { rec with joined := true },
       scOff := m.scOffIf (!m.onSc tid) } := by
-  unfold Thread.join at h
+  have hv := join_valid h
+  rw [join_run_eq] at h
   cases hr : m.threads[tid]? with
-  | none =>
-    simp_all [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-      ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-      throw, throwThe, MonadExceptOf.throw, StateT.lift]
+  | none => simp [hr] at h
   | some rec =>
-    refine ⟨rec, rfl, ?_⟩
-    by_cases hc : (rec.spawner != m.current || rec.joined || m.isGated tid) = true <;>
-      simp_all [StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
-        ExceptT.run, ExceptT.bind, ExceptT.mk, ExceptT.bindCont, pure, ExceptT.pure,
-        throw, throwThe, MonadExceptOf.throw, StateT.lift, set, StateT.set]
+    rw [hr] at h
+    simp only [hv, ↓reduceIte, Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at h
+    refine ⟨rec, rfl, ?_, h.2.symm⟩
+    simp only [Thread.joinValid, hr, Bool.and_eq_true, Bool.not_eq_true'] at hv
+    exact hv.1.1.2
 
 /-- An allocation gives no error but `.stackOverflow`: no room in the address space or the
 stack budget (STK-01). -/
@@ -2624,6 +2702,7 @@ theorem fork_run (m : Mem) :
       clocks := (m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current)).push
         (VClock.bump (m.clocks[m.current]!) m.current),
       threads := m.threads.push { spawner := m.current, joined := false },
+      born := m.born.push (VClock.bump (m.clocks[m.current]!) m.current),
       scOff := if m.onSc m.current then m.scOff else m.scOff.push m.threads.size })) := rfl
 
 /-- `fork_run` for a spawn or a deferred task (`Thread.forkWith`). -/
@@ -2632,6 +2711,7 @@ theorem forkWith_run (gt : Bool) (m : Mem) :
       clocks := (m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current)).push
         (VClock.bump (m.clocks[m.current]!) m.current),
       threads := m.threads.push { spawner := m.current, joined := false, gated := gt },
+      born := m.born.push (VClock.bump (m.clocks[m.current]!) m.current),
       scOff := if !gt && m.onSc m.current then m.scOff else m.scOff.push m.threads.size })) := rfl
 
 /-! ## Frames: steps that change only clocks, `current` or `seen` -/
