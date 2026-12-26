@@ -18,7 +18,7 @@ from mutations import one  # noqa: E402
 
 # The key of an unnamed constant's block: its type's alignment and its bytes.
 KEY_ALIGN = 'fun f ids g => (((f.layouts[g.ty]?).bind (·.align)).getD 1,\n'
-KEY_BYTES = '    match initBytes f (blockOf f ids) g with\n    | some bs => .inl bs\n'
+KEY_BYTES = '      match initBytes f (blockOf f ids) g with\n      | some bs => .inl bs\n'
 KIND = 'if g.name.isSome && !g.isConst then .global else .constGlobal'
 
 # name -> the edit of Air2Lean/SemGlobals.lean, and the SemArms checks that must fail.

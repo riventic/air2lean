@@ -683,7 +683,7 @@ theorem tlsPtr (key : BlockId) : ReadCongr (Zig.tlsPtr key) :=
     (fun m => by
       unfold Zig.tlsPtr
       simp only [StateT.run_bind, StateT.run_get, pure_bind]
-      split <;> rfl)
+      cases h : m.tlsInstance m.current key <;> simp only [h] <;> rfl)
     fun _ _ _ => rfl
 
 theorem ptrNonnull (p : Ptr) : ReadCongr (Zig.ptrNonnull p) :=

@@ -309,7 +309,7 @@ structure Start where
 the blocks, then the external storage. `none` for an environment that does not give each `extern` global a
 value of its type. -/
 def Start.mem (s : Start) (σ : Zig.Placement) (ext : ExtInit := {}) : Option Zig.Mem :=
-  (s.blocks.mapM fun b => (b.bytes ext).map fun bs => (bs, b.align, b.kind)).map fun blocks =>
+  (s.blocks.mapM fun (b : StartBlock) => (b.bytes ext).map fun bs => (bs, b.align, b.kind)).map fun blocks =>
     let m := Zig.Mem.ofGlobals σ (blocks ++ ext.storage.map Zig.ExternBlock.global)
     if s.tls.isEmpty then m else m.mainTls (s.tls.map (·.1)).toArray
 
@@ -353,10 +353,11 @@ def withGlobals (p : Program) : Except String Start := do
   let blockOf (f : Func) (ids : Array Nat) (g : Nat) : Option Nat :=
     if f.globals[g]?.any (·.threadlocal) then none else (ids[g]?).filter (· != noGlobalBlock)
   -- A constant's key sees the final blocks of the constants it points into (`Func.constOrder`).
-  let gb := assignGlobalBlocks p.funcs fun f ids g => (((f.layouts[g.ty]?).bind (·.align)).getD 1,
-    match initBytes f (blockOf f ids) g with
-    | some bs => .inl bs
-    | none => (.inr (f.name, g.ty, g.init) : Array Zig.Byte ⊕ (String × TyId × Option Val)))
+  let gb := assignGlobalBlocks (κ := Nat × (Array Zig.Byte ⊕ (String × TyId × Option Val))) p.funcs
+    fun f ids g => (((f.layouts[g.ty]?).bind (·.align)).getD 1,
+      match initBytes f (blockOf f ids) g with
+      | some bs => .inl bs
+      | none => .inr (f.name, g.ty, g.init))
   if let some (k, j) := gb.cyclic[0]? then
     throw s!"unnamed constant {j} of function {k} is on a cycle of pointers between constants (not staged)"
   let defs ← gb.defs.zipIdx.mapM fun ((k, j), id) => do
