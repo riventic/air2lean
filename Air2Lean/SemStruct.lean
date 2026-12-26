@@ -128,7 +128,10 @@ theorem Typed.ptr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some 
     (hs : (size == "one" || size == "many" || size == "c") = true) :
     Typed f (n + 1) t Value.ptr Value.toPtr :=
   .of_valOk (ty := .ptr size c u)
-    (fun v => by simp only [valOkIn, h]; cases v <;> simp_all [sliceFits, valOk]) (fun _ => hs)
+    (fun v => by
+      simp only [valOkIn, h]
+      cases v <;> simp_all [sliceFits, valOk]
+      rintro rfl; simp at hs) (fun _ => hs)
     (fun v hv => by cases v <;> simp_all [valOk, Value.toPtr]) fun _ => rfl
 
 /-- A slice at 64-bit pointers: every length is a `usize` (`sliceFits`). -/
@@ -313,8 +316,8 @@ theorem Stored.slice32 {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = 
 theorem Stored.slice {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
     (hp : f.plainPtr t = false) (hs : f.plainSlice t = true) (hw : ptrWidth? f = some .w64 := by rfl)
     (ho : byteOrder f = .little := by rfl) :
-    Stored f (n + 1) t Value.slice (inferInstance : Zig.Enc Zig.Slice) :=
-  .sliceAt h hp hs hw ho
+    Stored f (n + 1) t Value.slice (inferInstance : Zig.Enc Zig.Slice) := by
+  rw [← sliceEncOf_little]; exact .sliceAt h hp hs hw ho
 
 /-- A C or `allowzero` pointer: address zero is the zero bytes. -/
 theorem Stored.nullPtrAt {w : PtrWidth} {size : String} {c : Bool} {u : TyId}
@@ -348,8 +351,8 @@ theorem Stored.nullSlice32 {size : String} {c : Bool} {u : TyId} (h : f.types[t]
 theorem Stored.nullSlice {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
     (hp : f.plainPtr t = false) (hs : f.plainSlice t = false) (hn : f.nullPtr t = false)
     (hz : f.nullSlice t = true) (hw : ptrWidth? f = some .w64 := by rfl)
-    (ho : byteOrder f = .little := by rfl) : Stored f (n + 1) t Value.slice Zig.nullableSliceEnc :=
-  .nullSliceAt h hp hs hn hz hw ho
+    (ho : byteOrder f = .little := by rfl) : Stored f (n + 1) t Value.slice Zig.nullableSliceEnc := by
+  rw [← nullableSliceEncAt_little]; exact .nullSliceAt h hp hs hn hz hw ho
 
 /-- An exhaustive enum: its tag, whose decode finds the tag's value (`ofInt`). -/
 theorem Stored.enum {E : Type} {name : String} {tag : TyId} {fields : Array (String × Int)} {s : Bool} {w : Nat}
@@ -462,8 +465,8 @@ theorem Stored.optSlice32 {c : TyId} (h : f.types[t]? = some (.optional c)) (hp 
 theorem Stored.optSlice {c : TyId} (h : f.types[t]? = some (.optional c)) (hp : f.plainPtr c = false)
     (hs : f.plainSlice c = true) (hw : ptrWidth? f = some .w64 := by rfl)
     (ho : byteOrder f = .little := by rfl) :
-    Stored f (n + 1) t (Value.ofOpt Value.slice) (inferInstance : Zig.Enc (Option Zig.Slice)) :=
-  .optSliceAt h hp hs hw ho
+    Stored f (n + 1) t (Value.ofOpt Value.slice) (inferInstance : Zig.Enc (Option Zig.Slice)) := by
+  rw [← optSliceEncOf_little]; exact .optSliceAt h hp hs hw ho
 
 /-- The fields of the types `ts` at the offsets `offs`, stored as `ps`. -/
 def StoredFields {τ : Type} (f : Func) (n : Nat) (ts : List TyId) (offs : List Nat)
