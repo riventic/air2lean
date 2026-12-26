@@ -731,7 +731,7 @@ def memChecks : List Check := [
   ⟨"mem.slice.view", withBytes fun p => do
     let f := fn #[tSlice] #[⟨1, tU8, .sliceElemVal (.inst 0) (cIdx 2)⟩, ret 2 (.inst 1)]
     let view : InstId → Option (Array Value) := fun k => if k = 0 then some #[u8 1, u8 2, u8 3, u8 4] else none
-    let (e, _) ← (execBody ⟨{ funcs := #[] }, f, [whole p], oracle, view⟩ f.body.toList (fun _ => none)).run {}
+    let (e, _) ← (execBody ⟨{ funcs := #[] }, f, [whole p], oracle, view, []⟩ f.body.toList (fun _ => none)).run {}
     match e with
     | .ret v => pure v
     | _ => StateT.lift Sem.stuck, .val (u8 3)⟩,
@@ -1412,9 +1412,9 @@ def flowChecks : List Check := [
   -- The stack blocks are allocated at the entry: one in a branch that does not run is charged too,
   -- and one in a loop is charged once (`Sem.slotsOf`).
   good "flow.entry.block.nested" branchBlock [.bool true] (u8 7),
-  ⟨"flow.entry.block.charged", budgeted 0 branchBlock [.bool false], .err .stackOverflow⟩,
-  ⟨"flow.entry.block.fits", budgeted 1 branchBlock [.bool false], .val (u8 2)⟩,
-  ⟨"flow.entry.block.loop", budgeted 1 loopBlock [u8 3], .val (u8 3)⟩,
+  ⟨"flow.entry.block.charged", budgeted 1 branchBlock [.bool false], .err .stackOverflow⟩,
+  ⟨"flow.entry.block.fits", budgeted 2 branchBlock [.bool false], .val (u8 2)⟩,
+  ⟨"flow.entry.block.loop", budgeted 2 loopBlock [u8 3], .val (u8 3)⟩,
   bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .unreachable,
   bad "flow.trap" (fn #[] #[⟨0, tNoret, .trap⟩]) [] .panic,
   good "flow.try.payload" tryFn [.errOk (u8 7)] (u8 7),
