@@ -36,12 +36,22 @@ pub fn storedLenByte(c: Color, i: usize) u8 {
     return bytes[@sizeOf(usize) + i];
 }
 
+/// The same of a slice of an `allowzero` pointer (address `a`, possibly zero, and length `n`), which is
+/// stored through its own dictionary (`Zig.nullableSliceEncAt`).
+pub fn storedNullableLenByte(a: usize, n: usize, i: usize) u8 {
+    const p: [*]allowzero const u8 = @ptrFromInt(a);
+    var s: []allowzero const u8 = p[0..n];
+    const bytes: *const [2 * @sizeOf(usize)]u8 = @ptrCast(&s);
+    return bytes[@sizeOf(usize) + i];
+}
+
 comptime {
     _ = &colorName;
     _ = &levelName;
     _ = &faultName;
     _ = &nameByte;
     _ = &storedLenByte;
+    _ = &storedNullableLenByte;
 }
 
 test "names" {
@@ -53,4 +63,6 @@ test "names" {
     try std.testing.expectEqual(@as(u8, 0), nameByte(.blue, 4));
     try std.testing.expectEqual(@as(u8, 5), storedLenByte(.green, if (big) 7 else 0));
     try std.testing.expectEqual(@as(u8, 0), storedLenByte(.green, if (big) 0 else 7));
+    try std.testing.expectEqual(@as(u8, 5), storedNullableLenByte(0, 5, if (big) 7 else 0));
+    try std.testing.expectEqual(@as(u8, 0), storedNullableLenByte(0, 5, if (big) 0 else 7));
 }
