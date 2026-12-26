@@ -173,7 +173,7 @@ The proof side belongs to the full-state framework (on main since the arena land
   program owns, with a free list threaded through the free ones) has entries without a step on shared
   state, so they are thread triples and `CAllocSpec.ofRaw` gives the contract. Its invariant is an
   instance of `ZigLean/Sep/Inv/SlotPool.lean` (`slotInv`), for every slot size, alignment, number of slots
-  and pointer size; the exact entries start from the cut slots and the free list (`slotInvAt`), and
+  and pointer size, that `air2lean-invgen` writes (`AllocSlots/Inv.lean`); the exact entries start from the cut slots and the free list (`slotInvAt`), and
   `FTTotalTriple.slot_any` forgets them.
 * Other interfaces use the same `Table`/`EnvFn`/`callOr` rules with their own `FnSpec`:
   `std.Random`'s `fillFn` is the second instance: `∀ A S K bs, FnSpec (randomFillPre ctx R A S K
@@ -246,7 +246,9 @@ The proof side belongs to the full-state framework (on main since the arena land
   model of each. It implies the contract without order at the same clocks (`clockReadOn`, `clockReadIn`;
   `clockReadOn_of_ord`), which is `clockReadPre`'s when `D` is every clock. A function that reads an OS
   clock once meets it (`Os.clockOrd_of_read`), and so std's `Io.Threaded.now` does (`now_slot`,
-  `tests/roadmap/io-clock`).
+  `tests/roadmap/io-clock`), also over a state that any number of threads hold at once
+  (`Os.clockOrd_of_reads`, `Os.clocksShared`, `nowShared_slot`). A client whose threads read the clock with no
+  lock is proved for every `Io` whose state can be copied and put together again (`laps_wp`).
 * **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
   `Io.failing`, a vtable copied from it) holds a function in every slot. The functions in the
   slots without a contract are not exported (`io_vtable_cut`, `scripts/fixture-exports.py`, which

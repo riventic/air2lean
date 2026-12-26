@@ -79,7 +79,10 @@ Families (layer 2 of the design: numeric facts and measures over the variables o
   a pure callee's value at it (`summarize`: the callee at each constructor of its parameter type,
   as a `match`), with the accumulator plus the items not yet read at its entry value plus those
   from the counter's entry value on, the no-overflow fact over them and the items where the callee
-  fails excluded (entry obligations); or a value of the counter, by `tsum` as a cell's.
+  fails excluded (entry obligations); or a value of the counter or a term over the items at it, by
+  `tsum` as a cell's. In a loop that counts up, a local may also be **folded** by any other pure term
+  over itself, the counter, the items at it and values that the body does not write
+  (`Counted.folds`, `foldStep`): the library relation `Folded` (`ZigLean/Sep/Inv/Fold.lean`).
 
 * **Prefix loops** (`scanCand`, `cmpCand`): an index `x` goes up by 1 while the item at it passes a
   test `P`. The content fact is `x ≤ prefixLen P a` (`ZigLean/Sep/Inv/Prefix.lean`: the items
@@ -115,7 +118,8 @@ that is not an array item at a literal index, an increment that is not a constan
 counts down, an increment that depends on something the body writes, a bound of another width
 (`@intCast`), a `>= 0` or `<= maxInt` test (it holds until the step wraps), an inner loop that is
 not counted, whose increments are not constants or that runs a loop itself, a call without a
-contract.
+contract, a local whose new value reads another local that the body changes, a term that the reading
+does not know anywhere but in a local's new value.
 
 The body is read by a symbolic run over its monadic term (`bind`, `pure`, `get`, `modify`, `ite`,
 the lifted `Zig.load`/`Zig.store`/`Zig.add`/`Zig.sub`/`Zig.intCast`, the unsigned comparisons
@@ -227,6 +231,12 @@ inductive Sym where
   | sptr (i : Nat)
   /-- An exit with its payload. -/
   | ctor (c : Name) (a : Sym)
+  /-- **Any other pure term** (`Ctx.terms`), over the values it names: the closed function `e` of
+  these values, applied to each by `app` (`Zig.Float.mul i₁ i₂` is `app (app (fn (fun x y =>
+  Zig.Float.mul x y)) v₁) v₂`). The reading knows nothing of it; the fold of a local states it as it
+  is (`foldStep`). -/
+  | fn (e : Expr)
+  | app (f a : Sym)
   deriving Inhabited, BEq
 
 /-- `s` as a base and a constant summand. -/
@@ -252,11 +262,21 @@ partial def Sym.partialSums (s leaf : Sym) : Array Sym :=
 partial def Sym.mentions (f : Name) : Sym → Bool
   | .local g => g == f
   | .add a b | .sub a b | .mul a b | .lt a b | .le a b | .ne a b | .eq a b | .subWrap a b
-  | .min a b => a.mentions f || b.mentions f
+  | .min a b | .app a b => a.mentions f || b.mentions f
   | .toSigned _ a | .widen a | .isSome a | .some a | .payload a | .addr a _ | .nload a _ | .scale _ a
   | .sitem _ _ a | .sval _ _ a | .pitem _ _ a | .pval _ a | .aval _ a | .pcall _ a | .ctor _ a =>
     a.mentions f
   | _ => false
+
+/-- The first term in `s` that the reading does not know (`Sym.fn`). -/
+partial def Sym.unread? : Sym → Option Expr
+  | .fn e => Option.some e
+  | .add a b | .sub a b | .mul a b | .lt a b | .le a b | .ne a b | .eq a b | .subWrap a b
+  | .min a b | .app a b => a.unread? <|> b.unread?
+  | .toSigned _ a | .widen a | .isSome a | .some a | .payload a | .addr a _ | .nload a _ | .scale _ a
+  | .sitem _ _ a | .sval _ _ a | .pitem _ _ a | .pval _ a | .aval _ a | .pcall _ a | .ctor _ a =>
+    a.unread?
+  | _ => none
 
 /-- An access to an item of a header's slice (the item-move family): the slice `(i, k)`
 (`Sym.hfield i k`), the item's index, its value type and alignment, and the value stored (none: a
@@ -352,6 +372,19 @@ structure Path where
   st : St
   res : Sym
 
+/-- What a field of a header struct points to, a slice's or an optional pointer's (`scripts/invgen.py`
+`item_type`): the item's type in its function's table, its name, size and alignment, the alignment of the
+pointer, and the offsets of the item's own fields that are an optional pointer to such an item. -/
+structure Item where
+  id : Nat
+  name : String
+  size : Nat
+  align : Nat
+  ptrAlign : Nat
+  slice : Bool
+  links : Array Nat
+  deriving FromJson, Inhabited
+
 /-- A header struct that a loop parameter points to (the first struct atom, S3): the translated
 structure, the pointer's alignment, and each field at its offset of the compiler's layout, with
 the field's name and value type in the translated structure (`headersOf`). The invariant owns it
@@ -362,6 +395,8 @@ structure Header where
   source : String
   align : Nat
   fields : Array (Nat × Name × Expr)
+  /-- By offset, the item of each field that is a slice or an optional pointer. -/
+  items : Array (Nat × Item) := #[]
   deriving Inhabited
 
 /-- The loop under analysis. -/
@@ -379,6 +414,8 @@ structure Ctx where
   /-- A callee summary (`summarize`): the run of a pure function at a known constructor, whose
   pure terms are reduced (`whnf`), whose calls are evaluated and whose `throw` fails the path. -/
   summary : Bool := false
+  /-- Read a pure term that the reading does not know as it is (`Sym.fn`); else it is an error. -/
+  terms : Bool := false
 
 /-- `e` on one line. -/
 def ppLine (e : Expr) : MetaM String :=
@@ -394,13 +431,14 @@ def tripleParts? (concl : Expr) : Option (Expr × Expr × Expr) :=
 
 /-- The function that the rule `rule` is about: the head of its triple's command, or the body of the loop
 that the command runs (`(Zig.loop (B …) again).run s`). A definition of a
-proposition or an assertion (a node, a condition on a loop's parameters) is about no function: it stands
-for itself, for the families that take it. -/
+proposition, an assertion or an item's specification (a node, a condition on a loop's parameters), or an
+equation, is about no function: it stands for itself, for the families that take it. -/
 def contractOf (rule : Name) : MetaM Name := do
   let some info := (← getEnv).find? rule | throwError "no contract `{rule}`"
   unless info.levelParams.isEmpty do throwError "a contract `{rule}` with universe parameters"
   forallTelescope info.type fun _ concl => do
-    if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn) then return rule
+    if info.isDefinition && (concl.isProp || concl.isConstOf `Zig.FAssn || concl.isAppOf `Zig.ItemSpec) then return rule
+    if info.isTheorem && concl.isAppOf ``Eq then return rule
     let some (_, cmd, _) := tripleParts? concl | throwError "a contract `{rule}` that is not a triple"
     if cmd.isAppOf ``StateT.run then
       if let some l := cmd.getAppArgs.find? (·.isAppOfArity `Zig.loop 7) then
@@ -563,6 +601,13 @@ partial def evalPure (ctx : Ctx) (st : St) (e : Expr) : MetaM Sym := do
     let e' ← summaryExpr ctx e
     let w ← whnf e'
     return if w.hasFVar then .ex e'.headBeta else .val w
+  if ctx.terms && !e.hasLooseBVars then
+    -- a term over the values of its variables
+    let ids := (collectFVars {} e).fvarIds
+    let vs? := ids.mapM fun id => ctx.env[id]? <|> (ctx.params.idxOf? id).map .param
+    if let some vs := vs? then
+      unless vs.any (· matches .snap _) do
+        return vs.foldl .app (.fn (← mkLambdaFVars (ids.map .fvar) e))
   throwError "an unsupported term: {e}"
 
 /-- Access the cell `l` with value type `ty` and alignment `align` (the same at every access; a new
@@ -687,6 +732,25 @@ structure Counted where
   steps by a pure function of one parameter (`a := f a`). -/
   accs : Array (Name × Sym) := #[]
   steps : Array (Name × Name) := #[]
+  /-- The folded locals: each with its new value, a term of the local itself, the counter and values
+  the body does not write (`foldStep`). -/
+  folds : Array (Name × Sym) := #[]
+
+/-- What an iteration does to a local besides the counter. -/
+inductive Change where
+  /-- It goes up by a value: `a + t`. -/
+  | sum (t : Sym)
+  /-- It is stepped by a pure function: `f a`. -/
+  | step (f : Name)
+  /-- It takes the value of a term over itself: `a * k`, `add a (mul x y)`. -/
+  | fold
+
+/-- How the iteration changes the local `f` to `v` (`Change`), if in one of these ways. -/
+def changeOf (v : Sym) (f : Name) : Option Change := match v with
+  | .add (.local g) t | .add t (.local g) => if g == f && !t.mentions f then some (.sum t) else none
+  | .pcall h (.local g) => if g == f then some (.step h) else none
+  | .app .. | .subWrap .. | .min .. => if v.mentions f then some .fold else none
+  | _ => none
 
 /-- `R` includes the bound: the counter passes it by one before the loop exits. -/
 def Counted.incl (c : Counted) : Bool := c.rel == .le || c.rel == .ge
@@ -720,22 +784,20 @@ def counted (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) : Met
   let scratch := (changed.filter fun (_, f) => !reads f).map (·.2)
   -- The counter: the one local the iteration changes and reads, by 1 up or down. Besides it, a
   -- local may be an accumulator (it goes up by a value, `a + t`) or stepped by a pure function
-  -- (`f a`), which the counter's distance determines (`Counted.accs`, `Counted.steps`).
+  -- (`f a`), which the counter's distance determines (`Counted.accs`, `Counted.steps`), or folded
+  -- (`Counted.folds`).
   let read := changed.filter fun (_, f) => !scratch.contains f
-  let kind (v : Sym) (f : Name) : Option (Option Sym) := match v with
-    | .add (.local g) t | .add t (.local g) => if g == f && !t.mentions f then some (some t) else none
-    | .pcall _ (.local g) => if g == f then some none else none
-    | _ => none
   let tested (v : Sym) (f : Name) : Bool :=
     let (b, k) := v.split
     b == .local f && k.natAbs == 1 && c.st.cond.any (·.1.mentions f)
   let counters := match read.filter (fun (v, f) => tested v f) with
-    | #[cx] => if read.size > 1 && read.all (fun (v, f) => f == cx.2 || (kind v f).isSome) then #[cx] else read
+    | #[cx] => if read.size > 1 && read.all (fun (v, f) => f == cx.2 || (changeOf v f).isSome) then #[cx] else read
     | _ => read
   let #[(v, x)] := counters | throwError "the body writes {counters.size} locals that it reads, not one counter"
   let others := read.filter (·.2 != x)
-  let accs := others.filterMap fun (v, f) => match kind v f with | some (some t) => some (f, t) | _ => none
-  let steps := others.filterMap fun (v, f) => match v with | .pcall g _ => some (f, g) | _ => none
+  let accs := others.filterMap fun (v, f) => match changeOf v f with | some (.sum t) => some (f, t) | _ => none
+  let steps := others.filterMap fun (v, f) => match changeOf v f with | some (.step g) => some (f, g) | _ => none
+  let folds := others.filterMap fun (v, f) => match changeOf v f with | some .fold => some (f, v) | _ => none
   let (base, step) := v.split
   unless base == .local x && step.natAbs == 1 do throwError "the counter `{x}` does not step by 1"
   let down := step == -1
@@ -808,7 +870,8 @@ def counted (ctx : Ctx) (again : Expr → MetaM Bool) (paths : Array Path) : Met
       throwError "an add or subtraction that the counter's and the cells' bounds do not cover"
   -- (an exit with a payload has no label: the post then states only that it exits)
   return { counter := x, rel, bound := b, down, cells, scratch, exits := exitLabels exits,
-           plain := paths.any (·.st.tick), innerSteps := paths.any (·.st.innerSteps), move?, accs, steps }
+           plain := paths.any (·.st.tick), innerSteps := paths.any (·.st.innerSteps), move?, accs, steps,
+           folds }
 
 /-- A definition's value with its leading instance binders named (`inst0`, by position): the
 generated definitions take them as explicit parameters. -/
@@ -1327,7 +1390,7 @@ def exitLabelFact (ns : Name) (again : String) : Option (Array Name) → String
 check of `walk`). -/
 def reserved (n : Name) : Bool :=
   match n with
-  | .str .anonymous s => ["s", "s0", "v", "r", "n", "u", "x", "xs", "ys", "zs", "X", "D", "V", "up", "pts",
+  | .str .anonymous s => ["s", "s0", "v", "r", "n", "u", "x", "y", "xs", "ys", "zs", "X", "D", "V", "up", "pts",
       "arr", "tsum", "plain", "listSeg", "FAssn", "Zig", "BitVec", "List"].contains s ||
       -- (the cells' entry values `vₖ`, an array's items `wₖ` and its rest `tᵢ`)
       -- (and a header's entry value `hᵢ` and the moved items `aᵢ`)
@@ -1354,6 +1417,67 @@ partial def Sym.natText (leaf : Sym → MetaM String) : Sym → MetaM String
   | .scale k a => return s!"{k} * {← a.natText leaf}"
   | .lit n => return toString n
   | s => leaf s
+
+/-- The value `s` as a term of the type `ty`, its leaves by `leaf` (at the type they need). A term that
+the reading knows nothing of is itself at the values it is over; a value that a checked operation
+computes, which may fail, is none. -/
+partial def Sym.term (leaf : Sym → MetaM Expr) (ty : Expr) : Sym → MetaM Expr
+  | .val e => return e
+  | .lit n => mkNumeral ty n
+  | .widen a => do
+    -- (the value's own width is its leaf's, or that of the unknown term, which does not need `ty`)
+    let e ← if a matches .app .. then a.term leaf ty else leaf a
+    let Option.some m := bitVecWidth? ty | throwError "a widening to a type that is not a word"
+    return mkApp3 (mkConst ``BitVec.setWidth) (← inferType e).appArg! (mkNatLit m) e
+  | .subWrap a b => do
+    let Option.some m := bitVecWidth? ty | throwError "a difference that is not a word"
+    return mkApp3 (mkConst `Zig.subWrap) (mkNatLit m) (← a.term leaf ty) (← b.term leaf ty)
+  | .min a b => do
+    let Option.some m := bitVecWidth? ty | throwError "a minimum that is not a word"
+    return mkApp4 (mkConst `Zig.min) (mkNatLit m) (mkConst ``Bool.false) (← a.term leaf ty) (← b.term leaf ty)
+  | s@(.app ..) => do
+    let rec go : Sym → MetaM Expr
+      | .fn e => return e
+      | .app f a => do
+        let .lam _ dom b _ ← go f | throwError "a term applied to too many values"
+        return b.instantiate1 (← a.term leaf dom)
+      | _ => throwError "a term that is not a function"
+    return (← go s).headBeta
+  | .add .. | .sub .. | .mul .. | .pcall .. =>
+    throwError "a term of a value that a checked operation or a call computes"
+  | s => leaf s
+
+/-- **The step of a folded local** `a` of type `T` (`Counted.folds`), in one iteration of a loop that
+counts up by `x`: the text `k term` of its new value over the counter's value `u` and the local's
+value `y`, where `term v T` is the value `v` of type `T` as text. Besides these a value may read the
+loop's parameters `xs`, the locals that the body does not write (at their entry values: the locals `s0`
+of the structure `σ`), and items at the counter of array parameters (`p[u]!`), whose indices are
+returned. `written`: the locals that the body writes. -/
+def foldStep (σ : Name) (xs : Array Expr) (written : Array Name) (x a : Name) (T : Expr)
+    (k : (Sym → Expr → MetaM String) → MetaM String) : MetaM (String × Array Nat) := do
+  let arrs ← IO.mkRef (#[] : Array Nat)
+  let text ← withLocalDeclD `s0 (.const σ []) fun s0 => withLocalDeclD `u (.const ``Nat []) fun u =>
+    withLocalDeclD `y T fun y => do
+      let field (f : Name) : Expr := mkApp (.const (σ ++ f) []) s0
+      let leaf : Sym → MetaM Expr
+        | .local f => do
+          if f == a then return y
+          if f == x then
+            let some w := bitVecWidth? (← inferType (field x)) | throwError "a counter that is not a word"
+            return mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit w) u
+          if written.contains f then
+            throwError "a local `{a}` whose new value reads the local `{f}`, which the body changes too"
+          return field f
+        | .param i => return xs[i]!
+        | .aval j (.local f) => do
+          unless f == x do throwError "a local `{a}` whose new value reads an item at another index than `{x}`"
+          arrs.modify fun js => if js.contains j then js else js.push j
+          try mkAppM ``getElem! #[xs[j]!, u]
+          catch _ => throwError "a local `{a}` whose new value reads items of a type without a default value"
+        | _ => throwError "a local `{a}` whose new value reads something else than the counter, an item \
+            at it, a parameter or an unchanged local"
+      k fun v ty => do withOptions (pp.numericTypes.set · true) (ppLine (← v.term leaf ty))
+  return (text, ← arrs.get)
 
 /-- An arm of a callee summary: a constructor of the callee's parameter type, and the callee's value
 there as `Nat` text over the constructor's fields, which the text binds by `match` (none: every
@@ -1434,7 +1558,16 @@ structure Fact where
   stands inside that cell's existential, whose variable is `var`. -/
   cell? : Option (Nat × String) := none
   var : String := "v"
+  /-- What the fact says at the exit, over the exit `r`: a fact of the exit post while it is kept. -/
+  post? : Option String := none
   deriving Inhabited
+
+/-- The fact is over the current locals `s`. One that is not is stated without them in the pruning
+check (`Cand.check`): the kernel compares a definition's arguments before it unfolds it, so an
+ignored `s` would be compared with the locals after the iteration, whose new values it evaluates
+(`h * 16777619` against `h`: a unary multiplication by the literal). -/
+def Fact.onLocals (f : Fact) : Bool :=
+  (f.text.splitToList fun ch => !(ch.isAlphanum || ch == '_')).contains "s"
 
 /-- A resource of the invariant, in order. -/
 inductive Owned where
@@ -1469,8 +1602,9 @@ structure Cand where
   facts : Array Fact
   owned : Array Owned
   meas : String
-  /-- The exit type, and the exit post's facts over the exit `r` and its value fact of each
-  written cell `k` (not candidates: the output's walk with the post checks them, `genLoop`). -/
+  /-- The exit type, and the exit post's facts over the exit `r` (besides those of the kept facts,
+  `Fact.post?`) and its value fact of each written cell `k` (not candidates: the output's walk with the
+  post checks them, `genLoop`). -/
   exit : String
   postFacts : Array String
   postCells : Array (Nat × String)
@@ -1541,9 +1675,10 @@ def Cand.body (c : Cand) (keep : Array Bool) (fact : Nat → String) : String :=
   c.assn ((kept.filter (c.facts[·]!.cell?.isNone)).map fact)
     fun k => (kept.filter fun i => (c.facts[i]!.cell?.map (·.1)) == some k).map fact
 
-/-- The exit post's body. -/
-def Cand.post (c : Cand) : String :=
-  c.assn c.postFacts.toList (owned := c.postOwned?.getD c.owned)
+/-- The exit post's body with the kept facts. -/
+def Cand.post (c : Cand) (keep : Array Bool) : String :=
+  let kept := (c.facts.zip keep).filterMap fun (f, k) => if k then f.post? else none
+  c.assn (c.postFacts ++ kept).toList (owned := c.postOwned?.getD c.owned)
     fun k => (c.postCells.filter (·.1 == k)).toList.map (·.2)
 
 /-- The family, as the file's record names it (a ghost measure is a list walk's). -/
@@ -1562,15 +1697,15 @@ def Cand.defs (c : Cand) (keep : Array Bool) (fact : Nat → String) (attr := ""
     {attr}def {c.name}.meas {c.binders}{c.measEntry}(s : {c.loc}) : Nat :=\n  {c.meas}\n"
 
 /-- The exit post `name.post`, prefixed with `attr`. -/
-def Cand.postDef (c : Cand) (attr := "") : String :=
+def Cand.postDef (c : Cand) (keep : Array Bool) (attr := "") : String :=
   s!"/-- The exit post of `{c.name}`: the loop exits with `r`, after all iterations. -/\n\
     {attr}def {c.name}.post {c.binders}(s0 : {c.loc}) {c.entry}(r : {c.exit} × {c.loc}) : \
-    FAssn :=\n  {c.post}\n"
+    FAssn :=\n  {c.post keep}\n"
 
 /-- The generated definitions with the kept facts and the exit post `name.post`, registered for
 `fsym`'s loop rule (`@[fsym_inv]`). -/
 def Cand.output (c : Cand) (keep : Array Bool) : String :=
-  s!"{c.pre}{c.defs keep (c.facts[·]!.text) "@[fsym_inv] "}\n{c.postDef "@[fsym_inv] "}"
+  s!"{c.pre}{c.defs keep (c.facts[·]!.text) "@[fsym_inv] "}\n{c.postDef keep "@[fsym_inv] "}"
 
 /-- The body takes a step (`Zig.tick`) in every run: its invariant holds the plain mode, and a
 walk that counts its steps pays each run with a credit. -/
@@ -1631,18 +1766,22 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
   for h : i in [0:c.facts.size] do
     if !keep[i]! then continue
     let v := match c.facts[i].cell? with | some (_, ty) => s!"({c.facts[i].var} : {ty}) " | none => ""
-    defs := defs ++ s!"def {c.name}.cand{i} {c.binders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) {exB}{v}: Prop :=\n  \
+    let sB := if c.facts[i].onLocals then s!"(s : {c.loc}) " else ""
+    defs := defs ++ s!"def {c.name}.cand{i} {c.binders}(s0 : {c.loc}) {c.entry}{sB}{exB}{v}: Prop :=\n  \
       {c.facts[i].text}\n\n"
   -- The uses are qualified from the root: under the parameters' binders, a parameter named like
   -- the body's first component (`p0.loop5 (p0 : …)`) would capture a relative name.
   let q (n : String) := s!"_root_.{ns}.{n}"
-  let use (i : Nat) := s!"{q c.name}.cand{i} {c.args}s0 {c.vargs}s{exA}" ++ if c.facts[i]!.cell?.isSome then s!" {c.facts[i]!.var}" else ""
+  let use (i : Nat) :=
+    let f := c.facts[i]!
+    s!"{q c.name}.cand{i} {c.args}s0 {(c.vargs ++ if f.onLocals then "s" else "").trimAsciiEnd}{exA}" ++
+      if f.cell?.isSome then s!" {f.var}" else ""
   let inv (s : String) := s!"{q c.name}.inv {c.args}s0 {c.vargs}{s}"
   let meas (s : String) := s!"{q c.name}.meas {c.args}{c.measArgs}{s}"
   -- A list walk (ghost measure): the step of `loop_ghost_ex`, which ends in the exit post at an
   -- exit, also while pruning (its exit moves to the post's lists).
   if c.ghost then
-    let text := if final then c.output keep else c.pre ++ defs ++ c.defs keep use ++ "\n" ++ c.postDef
+    let text := if final then c.output keep else c.pre ++ defs ++ c.defs keep use ++ "\n" ++ c.postDef keep
     return s!"{text}\n\
       set_option fsym.report true in\n\
       theorem {c.name}.houdini {c.tbinders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) (n : Nat) :\n    \
@@ -1667,6 +1806,29 @@ def opens : String := "open Zig Zig Zig.FAssn"
 /-- The prefix of `fsym`'s report message (`Zig.Auto.Report.line`). -/
 def reportPrefix : String := "fsym-report "
 
+/-- How a loop's reason starts when a walk ended at a limit of the generator's run (heartbeats, recursion depth): it
+says nothing about the loop's shape, and a cheaper walk may give the invariant (`scripts/invgen.py` looks for it). -/
+def limitPrefix : String := "a limit of the walk, no reason against the loop: "
+
+/-- The reason `why` is a limit. -/
+def isLimit (why : String) : Bool := (why.splitOn limitPrefix).length > 1
+
+/-- The error `e` of a walk as such a reason, if it is one: Lean's own limit, or `fsym`'s report of the rule at which
+it was reached. -/
+def limitOf? (e : String) : Option String :=
+  if ["maximum number of heartbeats", "maximum recursion depth", "fsym: heartbeat limit in", "fsym: recursion depth limit in"].any
+      fun s => (e.splitOn s).length > 1 then
+    some (limitPrefix ++ (e.splitOn "\n").headD "") else none
+
+#guard (limitOf? "(deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached\nNote").any isLimit
+#guard (limitOf? "fsym: heartbeat limit in the rule r on the command\n  c").any isLimit
+#guard (limitOf? "unsolved goals\n⊢ P").isNone
+
+/-- The reason that the exception `ex` gives. -/
+def reasonOf (ex : Exception) : MetaM String := do
+  let e ← ex.toMessageData.toString
+  return if isLimit e then e else (limitOf? e).getD e
+
 /-- Elaborate the step check `check` (one theorem that `fsym` walks with its report on) in the
 current environment, which imports the library, with the opens of the generated file: the residuals
 of its report. It throws an error other than the unsolved goals of those residuals (a check that
@@ -1682,6 +1844,7 @@ def stepResiduals (ns : Name) (check : String) : MetaM (Array Json) := do
     let s ← m.data.toString
     if s.startsWith reportPrefix then reports := reports.push (toString (s.drop reportPrefix.length))
     else if m.severity == .error then errors := errors.push s
+  if let some why := errors.findSome? limitOf? then throwError why
   let #[report] := reports
     | throwError "the step check gave {reports.size} `fsym` reports, not one: {errors.getD 0 ""}"
   let .ok residuals := (Json.parse report).bind (·.getObjValAs? (Array Json) "residuals")
@@ -2248,12 +2411,14 @@ def loopApps (e : Expr) : MetaM (Array (Name × Name)) := do
   out.get
 
 /-- A parameter of a translated function that is a single-item pointer to a struct: its index, the pointer's
-alignment, the struct's name and its fields as `(offset, name)` in declaration order. -/
+alignment, the struct's name, its fields as `(offset, name)` in declaration order, and by offset the item of each
+field that is a slice or an optional pointer. -/
 structure Pointee where
   param : Nat
   align : Nat
   struct : String
   fields : Array (Nat × String)
+  items : Array (Nat × Item)
   deriving FromJson
 
 /-- A translated function: its definition without the namespace, its name in the source, and its parameters
@@ -2334,7 +2499,7 @@ partial def headerOf (ns module : Name) (pointees : Pointees) (D : Name) (j : Na
       | .error why => throwError "the struct that parameter {j} of `{relName ns D}` points to (fields {names}): {why}"
     let fs ← withLocalDeclD `h (.const S []) fun h => (p.fields.zip (getStructureFields env S)).mapM
       fun ((off, _), f) => return (off, f, ← inferType (mkApp (.const (S ++ f) []) h))
-    return some { struct := S, source := p.struct, align := p.align, fields := fs }
+    return some { struct := S, source := p.struct, align := p.align, fields := fs, items := p.items }
   | none =>
     let some (A, args) ← applierOf module D | return none
     let some (some j') := args[j]? | return none
@@ -2370,9 +2535,17 @@ def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Po
         if (← inferType xs[j]).isConstOf `Zig.Ptr then
           if let some hd ← headerOf ns module pointees body j then headers := headers.push (j, hd)
       let ctx : Ctx := { structName, fields, params := xs.map (·.fvarId!),
-                         arrays := ← arraysOf xs code, headers }
+                         arrays := ← arraysOf xs code, headers, terms := true }
       let st : St := { locals := fields.map .local }
       let paths ← exec ctx st code
+      -- a term that the reading does not know may be the new value of a local only (a fold)
+      for p in paths do
+        let st := p.st
+        let others := (#[st.cond, st.cond2].filterMap id ++ st.guards).map (·.1) ++ #[p.res] ++
+          st.cells.map (·.val) ++ st.nodeOps.flatMap (fun o => #[o.node] ++ o.store?.toArray) ++
+          st.itemOps.flatMap (fun o => #[o.idx] ++ o.store?.toArray) ++ st.scans.map (·.idx)
+        if let some e := others.findSome? Sym.unread? then
+          lambdaTelescope e fun _ b => throwError "an unsupported term: {b}"
       let isAgain (e : Expr) : MetaM Bool := do
         return (← whnf (mkApp (.const again []) e)).isConstOf ``Bool.true
       -- The text.
@@ -2491,7 +2664,7 @@ def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Po
       -- the other locals at their entry values, at the locals `sv`
       -- (not the scratch locals: the body sets them before it reads them)
       -- (nor the accumulators and the stepped locals: their facts are their own)
-      let moved := c.accs.map (·.1) ++ c.steps.map (·.1)
+      let moved := c.accs.map (·.1) ++ c.steps.map (·.1) ++ c.folds.map (·.1)
       let pinned (sv : String) := (fields.filter fun f => f != x && !c.scratch.contains f &&
           !moved.contains f).map
         fun f => s!"{sv}.{f} = s0.{f}"
@@ -2535,6 +2708,7 @@ def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Po
         | .local f => return if f == x then "u" else s!"s0.{f}.toNat"
         | .param i => return s!"{← pname i}.toNat"
         | .slen i => return s!"{← pname i}.len.toNat"
+        | .asize i => return s!"{← pname i}.size"
         | .cell l => match cells.findIdx? (·.1.loc == l) with
           | some k => return s!"v{k}.toNat"
           | none => throwError "an increment that reads a cell"
@@ -2591,6 +2765,7 @@ def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Po
       let dist := if c.down then s!"{X0} - {X}" else s!"{X} - {X0}"
       let mut postExtra : Array String := #[]
       let mut tsumAcc := false
+      let mut withinItems : Array Nat := #[]
       for (a, g) in c.steps do
         -- A local of an enum stepped by a pure function that rotates the enum's tags
         -- (`rotation`): after `D` steps, its tag is `D` rotations from its entry tag.
@@ -2643,12 +2818,19 @@ def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Po
         else
           -- A value `g u` of the counter's value `u` (counting up): as a cell's, with `tsum`.
           if c.down then throwError "an accumulator `{a}` that goes up by a value, in a loop that counts down"
-          unless t.over fun s => match s with
-              | .local f => f == x || !moved.contains f && !c.scratch.contains f
-              | .param _ | .slen _ | .asize _ | .lit _ => true
-              | _ => false do
-            throwError "an accumulator `{a}` that goes up by a value outside the families"
-          let gt := s!"(fun u => {← t.natText leaf})"
+          -- (a term over the items at the counter among its summands: `foldStep`)
+          let (g, reads) ← foldStep structName xs (moved ++ c.scratch) x a (← fieldTy a) fun term =>
+            t.natText fun s => match s with
+              | .app .. | .subWrap .. | .min .. | .aval .. => do
+                return s!"{paren (← term s (mkApp (mkConst ``BitVec) (mkNatLit w)))}.toNat"
+              | .local f => do
+                if f != x && (moved.contains f || c.scratch.contains f) then
+                  throwError "an accumulator `{a}` that goes up by a value of the local `{f}`, which the body changes too"
+                leaf s
+              | .param _ | .slen _ | .asize _ => leaf s
+              | _ => throwError "an accumulator `{a}` that goes up by a value outside the families"
+          for j in reads do withinItems := withinItems.push j
+          let gt := s!"(fun u => {g})"
           let rest (e y : String) := s!"(tsum {paren e} {gt} - tsum {paren y} {gt})"
           let e := s!"{bound}{one}"
           facts := facts.push { text := s!"s0.{a}.toNat + {rest e X0} < 2 ^ {w}" }
@@ -2656,6 +2838,23 @@ def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Po
           postExtra := postExtra.push s!"r.2.{a}.toNat = s0.{a}.toNat + {rest s!"{boundAt "r.2"}{one}" X0}"
           tsumAcc := true
           doc := doc.push s!"\n`{a}` goes up by `{gt} {x}` per iteration."
+      -- The folded locals: the entry value after the steps so far (`Folded`,
+      -- `ZigLean/Sep/Inv/Fold.lean`), at the exit after all of them.
+      for (a, v) in c.folds do
+        if c.down then throwError "a local `{a}` that is folded in a loop that counts down"
+        let T ← fieldTy a
+        let (g, reads) ← foldStep structName xs (moved ++ c.scratch) x a T fun term => do
+          return s!"(fun u (y : {← ppLine T}) => {← term v T})"
+        for j in reads do withinItems := withinItems.push j
+        facts := facts.push { text := s!"Folded {g} {X0} s0.{a} {X} s.{a}" }
+        let last := boundAt "r.2" ++ one
+        postExtra := postExtra.push s!"Folded {g} {X0} s0.{a} {if one.isEmpty then last else paren last} r.2.{a}"
+        doc := doc.push s!"\n`{a}` is folded: `{g} {x} {a}` is its next value."
+      -- (the index checks of the items that these terms read)
+      for j in withinItems do
+        let fact := s!"{bound}{one} ≤ {← pname j}.size"
+        unless c.bound == .asize j && one == "" || facts.any (·.text == fact) do
+          facts := facts.push { text := fact }
       for (i, h) in hdrs do
         owned := owned.push (.read s!"up (pts {← pname i} {h.align} h{i})")
         doc := doc.push s!"\n`h{i}` is `*{← pname i}`, a `{relName ns h.struct}` that the loop only reads."
@@ -2689,8 +2888,10 @@ def candLoop (ns body again : Name) (module : Name := .anonymous) (pointees : Po
         fsymArgs := if c.move?.isSome then " [Zig.arrMove_upd, Zig.arrMove_exit_upd]" else "",
         imports := (if arrs.isEmpty then #[] else #[`ZigLean.Sep.Mem.Arr]) ++
           (if c.move?.isSome then #[`ZigLean.Sep.Inv.ArrMove] else #[]) ++
-          if tsumAcc || cells.any (fun (cell, inc) => cell.stored && !inc.terms.isEmpty) then
-            #[`ZigLean.Sep.Inv.TSum] else #[],
+          (if tsumAcc || cells.any (fun (cell, inc) => cell.stored && !inc.terms.isEmpty) then
+            #[`ZigLean.Sep.Inv.TSum] else #[]) ++
+          -- (also for the items by a total index in a sum's terms)
+          (if c.folds.isEmpty && withinItems.isEmpty then #[] else #[`ZigLean.Sep.Inv.Fold]),
         doc := s!"/-- The invariant of `{name}`, a counted loop: `{x}` goes {if c.down then "down" else "up"} \
           by 1 while `{x} {c.rel.text} {boundName}`.\n`s0` holds the locals at loop entry.{String.join doc.toList} -/\n" }
 
@@ -2711,7 +2912,7 @@ def creditOf (ns : Name) (c : Cand) (keep : Array Bool) : MetaM (String × Json)
       discard <| walk ns c keep (credits? := some out)
       let count := if c.ghost then "zs.length" else c.meas
       return (s!"\n{out}", Json.mkObj [("count", count)]))
-    fun ex => return ("", Json.mkObj [("none", ← ex.toMessageData.toString)])
+    fun ex => return ("", Json.mkObj [("none", ← reasonOf ex)])
 
 /-- A loop's generated definitions (plain and credit mode) as text, its family, the pruning
 decisions and the credit mode's record entry, and the library modules they name. -/
@@ -2747,21 +2948,25 @@ definitions `body.credits.inv` and `body.credits.post` with the record's entry f
 (`creditOf`). Each loop has its own heartbeat budget: the walks of the loops before it do not
 count. `deps`: the generated definitions of the inner loops that the body runs (`Cand.deps`).
 `families`: the families that are asked first, in turn. A loop that none takes has the reason of the first
-that read it as one of its kind. -/
+that read it as one of its kind, or a limit that another walk ended at: then none of them has refused it. -/
 def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (deps := "")
     (module : Name := .anonymous) (pointees : Pointees := {}) (families : Array Family := #[]) :
     MetaM (Except String LoopOut) :=
   -- (a heartbeat or recursion limit, too, only costs this loop its invariant)
   withCurrHeartbeats <| tryCatchRuntimeEx
     (do
-      let mut why : Option Exception := none
+      let mut why : Option String := none
+      let better (old : Option String) (new : String) : String :=
+        match old with
+        | some o => if isLimit new && !isLimit o then new else o
+        | none => new
       let s ← saveState
       for family in families do
         try
           if let some out ← family ns body again contracts then return .ok out
         catch ex =>
           s.restore
-          why := why <|> some ex
+          why := some (better why (← reasonOf ex))
       try
         if (← groupOf? body).isSome then
           throwError "its body is run through the recursion of a group of functions: only a statement of the \
@@ -2772,8 +2977,8 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
         if !contracts.isEmpty then
           throwError "no call by one of the given contracts (a loop of the file generated without them)"
         return .ok (← finish ns c)
-      catch ex => throw (why.getD ex))
-    fun ex => return .error (← ex.toMessageData.toString)
+      catch ex => return .error (better why (← reasonOf ex)))
+    fun ex => return .error (← reasonOf ex)
 
 /-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the
 struct is not found), the function that makes an allocator of it, and the family with its text and

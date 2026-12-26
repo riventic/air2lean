@@ -140,7 +140,7 @@ accumulator an input exactly for `stos`, and no other register is an operand. Th
 of `stos` holds at least `s` bytes: the translator passes it at its operand width, which it
 checks equals `s`. -/
 def check (b : StrBlock) : Bool :=
-  b.params.contains rcx && b.outputs.contains rcx && b.outputs.contains rdi &&
+  b.w != .w128 && b.params.contains rcx && b.outputs.contains rcx && b.outputs.contains rdi &&
   (b.outputs.contains rsi == (b.op == .movs)) &&
   (b.params.contains 0 == (b.op == .stos)) &&
   b.outputs.all (fun r => r = rcx || r = rdi || r = rsi) &&

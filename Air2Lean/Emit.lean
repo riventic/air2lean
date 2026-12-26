@@ -2432,6 +2432,8 @@ def FCtx.osCall (fc : FCtx) (env : Array (InstId × String)) (fn : OsFn) (args :
   | .schedYield => "Zig.callC Zig.Os.Linux.sched_yield"
   | .cSchedYield => "Zig.callC Zig.Os.Darwin.sched_yield"
   | .cErrno => mem "Zig.Os.Darwin.__error"
+  | .cErrnoLinux => mem "Zig.Os.Linux.__errno_location"
+  | .cGetaffinity => mem s!"(BitVec.setWidth 32) <$> Zig.Os.Linux.sched_getaffinity {osEnv} {arg 0} {arg 1} {arg 2}"
   | .clockGettime => s!"Zig.callC (Zig.Os.Linux.clock_gettime {osEnv} {enumBits 0} {arg 1})"
   | .cClockGettime => s!"Zig.callC (Zig.Os.Darwin.clock_gettime {osEnv} {enumBits 0} {arg 1})"
   | .futex4 => s!"Zig.callC (Zig.Os.Linux.futex_4arg {arg 0} {bits 1} {arg 2} {arg 3}{abi})"
@@ -2949,13 +2951,11 @@ def asmPtrOperands (types : Array Ty) (tyOf : Val → Option TyId)
   outputs.map (fun o => isPtr ((o.ref.bind tyOf).bind (ptrChild types))) ++
     inputs.map (fun i => isPtr (i.ref.bind tyOf))
 
-/-- The bit width of `v`'s type within `f` (0 if it is not an integer): `Op.asm`'s operands, since
-`Check.lean` accepts only register (so integer) operands. -/
+/-- The bit width of `v`'s type within `f` (`asmTyBits`): `Op.asm`'s operands. -/
 def asmValBits (f : Func) (v : Val) : Nat :=
-  let tyBits (tid : TyId) : Nat := match f.types[tid]? with | some (.int _ b) => b | _ => 0
   match v with
-  | .inst id => ((f.allInsts.find? (·.id == id)).map fun i => tyBits i.ty).getD 0
-  | v => (v.constTy?.map tyBits).getD 0
+  | .inst id => ((f.allInsts.find? (·.id == id)).map fun i => asmTyBits f.types i.ty).getD 0
+  | v => (v.constTy?.map (asmTyBits f.types)).getD 0
 
 /-- The bit width of each output of an asm op: the result (no `ref`) has the instruction's type
 `resTy`; an lvalue output has its pointer's child type. -/
@@ -2963,9 +2963,8 @@ def asmOutputWidths (types : Array Ty) (tyOf : Val → Option TyId) (resTy : TyI
     (outputs : Array AsmOperand) : Array Nat :=
   -- A pointer output (a region base, A01) gets the opaque's 64-bit offset.
   let tyBits (tid : TyId) : Nat := match types[tid]? with
-    | some (.int _ b) => b
     | some (.ptr ..) => 64
-    | _ => 0
+    | _ => asmTyBits types tid
   outputs.map fun o => match o.ref with
     | none => tyBits resTy
     | some r => ((tyOf r).bind fun p => match types[p]? with
@@ -3019,8 +3018,10 @@ def emitAsmDef (d : AsmDef) : String :=
     List.replicate d.writeRegions "Array Zig.Byte"
   let ret := if results.isEmpty then "Unit" else " × ".intercalate results
   let binders := params.foldl (init := "") fun acc p => s!"{acc} {p}"
+  -- A location of the machine state has 128 bits, an operand of a string block 64.
+  let cell := if d.isa matches some (.str _) then 64 else 128
   let vals := "[" ++ ", ".intercalate ((List.range (d.inputWidths.size + d.rwWidths.size)).map
-    (s!"i{·}.setWidth 64")) ++ "]"
+    (s!"i{·}.setWidth {cell}")) ++ "]"
   let tuple (cs : List String) : String := match cs with
     | [] => "()"
     | [c] => c
@@ -4224,7 +4225,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     else
     -- Same identity as `collectAsmOps` (`asmKey`, `asmOpName`): this must name the very `opaque`
     -- def that pass emitted, or the call below resolves to nothing.
-    let inputWidths := inputs.map fun i => match fc.valTy i.ref.get! with | .int _ b => b | _ => 0
+    let inputWidths := inputs.map fun i =>
+      ((fc.valTyId? i.ref.get!).map (asmTyBits fc.types)).getD 0
     let outputWidths := asmOutputWidths fc.types fc.valTyId? inst.ty outputs
     let constraints := outputs.map (·.constraint) ++ inputs.map (·.constraint)
     -- A02: an `isa` entry's op is the defined block function (`airIsa_<hash>`).
@@ -4267,8 +4269,19 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     -- A region guard names the old values, so it follows their reads; the earlier forms keep
     -- the guard first.
     let pre := if regions.isEmpty then guard ++ rwReads else rwReads ++ guard
-    let args := (inputs.toList.zipIdx.filter fun (_, j) => !ptrAt (outputs.size + j)).map (fun (i, _) => rv i.ref.get!) ++
-      (rwOuts.filter fun (_, k) => !ptrAt k).map (rwName ·.2) ++ (List.range reads.length).map readName
+    -- A vector operand is the 128 bits of its register, lane 0 lowest (A02).
+    let outTy? (o : AsmOperand) : Option TyId := match o.ref with
+      | none => some inst.ty
+      | some ptr => (fc.valTyId? ptr).bind (ptrChild fc.types)
+    let toReg (ty? : Option TyId) (v : String) : String :=
+      if (ty?.bind (asmVecLanes? fc.types)).isSome then s!"(Zig.BitCast.ofLanes ({v}).lanes)" else v
+    let ofReg (ty? : Option TyId) (v : String) : String := match ty?.bind (asmVecLanes? fc.types) with
+      | some (n, w) => s!"⟨Zig.BitCast.toLanes (n := {n}) (w := {w}) ({v})⟩"
+      | none => v
+    let args := (inputs.toList.zipIdx.filter fun (_, j) => !ptrAt (outputs.size + j)).map
+        (fun (i, _) => toReg (fc.valTyId? i.ref.get!) (rv i.ref.get!)) ++
+      (rwOuts.filter fun (_, k) => !ptrAt k).map (fun (o, k) => toReg (outTy? o) (rwName k)) ++
+      (List.range reads.length).map readName
     let call := if args.isEmpty then name else s!"{name} {String.intercalate " " args}"
     -- S7: an opaque is total, so the allowlist entry's fault condition guards it
     -- (`Zig.asmTrap`, `Zig.Error.trap`); an entry that never faults keeps `pure`. The checker
@@ -4291,7 +4304,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | some none => .val s!"({call})"
       | some (some c) => .act s!"Zig.asmTrap ({c}) ({call})"
       | none => .act "air2lean_asm_fault_unknown"
-    if outputs.size ≤ 1 && outputs.all (·.ref.isNone) && regions.isEmpty then
+    if outputs.size ≤ 1 && outputs.all (·.ref.isNone) && regions.isEmpty &&
+        (asmVecLanes? fc.types inst.ty).isNone then
       let (env, l) := bindLet fc env inst.id guarded
       (env, some l)
     else
@@ -4315,7 +4329,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       let (env, lines) := outputs.toList.zipIdx.foldl
         (init := (env, pre ++ regionReads ++ [first] ++ regionWrites))
         fun (env, ls) (o, k) =>
-          let value := if ptrAt k then s!"(Zig.Asm.movePtr {rwName k} {proj k})" else proj k
+          let value := if ptrAt k then s!"(Zig.Asm.movePtr {rwName k} {proj k})"
+            else ofReg (outTy? o) (proj k)
           match o.ref with
           | none =>
             let (env, l) := bindVal fc env inst.id value
@@ -5973,6 +5988,17 @@ def FCtx.certShape (fc : FCtx) : CertShape :=
       | _ => none,
     other := !fc.dispatchTys.isEmpty || fc.rawRet }
 
+/-- The spawn targets of the program as the certificates read them (`Air2Lean/Certificate.lean`). -/
+structure CertSpawn where
+  policy : SpawnSemantics := .available
+  /-- For each spawned function: its Zig name, its `Tgt` constructor, and the function of its first spawn
+  with the types of the captured fields there. -/
+  targets : Array (String × String × Func × Array TyId) := #[]
+  /-- The `Tgt` constructors of the `Io.async` tasks. -/
+  futures : Array String := #[]
+  /-- Why the generated `dispatch` is no function of the target alone, if it is none. -/
+  outside : Option String := none
+
 /-- One emitted program in the pieces that `emitWithNames` concatenates. `groups` are the
 call groups (`callGroups`) in emission order: each group's member source names, the source
 names of the functions it references outside itself (`calleesOf`), and its declarations. -/
@@ -5994,12 +6020,17 @@ structure EmitParts where
   declNames : Array (String × String)
   /-- Each named type's Lean name, by its Zig name. -/
   structNames : Array (String × String) := #[]
+  /-- The `Zig.Enc` instance of a struct or enum that the module declares without one (no function
+  has it in memory), by its Zig name: the caller of a function that takes a slice of them has them in
+  memory (`Zig.readSlice`), so a certificate declares it. -/
+  dictionary : String → Option String := fun _ => none
   /-- The functions emitted in `Zig.MemM` (`memoryFunctions`) and in `Zig.ConcM`
   (`concFunctions`). -/
   memFuncs : Array String := #[]
   concFuncs : Array String := #[]
   /-- Each function's certificate shape (`CertShape`). -/
   shapes : Array (String × CertShape) := #[]
+  spawn : CertSpawn := {}
   /-- The recursive declaration groups above a bound (`DeclGroup.overLimit`). -/
   groupLimits : Array GroupLimit := #[]
 
@@ -6052,7 +6083,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (groups.map (·.1, groupCtorName) ++ futures.map (·.1, futureCtorName))
   let funcNames := ownFuncNames ++ models.mapIdx (fun i m => (m.symbol, s!"air2lean_model_{i}"))
   let structNames := structs.map fun s => (s.zigName, s.leanName)
-  let structsStr := (structs.map (emitNamed structNames (encTypeNames funcs memFuncs))).toList
+  let encNames := encTypeNames funcs memFuncs
+  let structsStr := (structs.map (emitNamed structNames encNames)).toList
   let asmStr := asmDefs.toList.map emitAsmDef
   let modelStr := (models.mapIdx fun index model =>
     match modelCalls[model.symbol]? with
@@ -6231,7 +6263,20 @@ def emitProgramParts (program : Program) (prefix_ : String)
     -- The spawn targets and the `Io.async` tasks: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
       targets.map (·.1) ++ futures.map (·.1)
-    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits }
+    spawn := {
+      policy := spawnSemantics
+      targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
+      futures := futures.map fun (nm, _) => futureCtorName (leanOf nm)
+      outside :=
+        if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
+        else if !openTys.isEmpty then some "the program has an open interface"
+        else if (targets.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+          some "a spawned function reads the OS environment"
+        else none }
+    declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits,
+    dictionary := fun name => (structs.find? (·.zigName == name)).bind fun s =>
+      if encNames.contains name || !(s.ty matches .struct .. | .enum ..) then none
+      else some (emitEnc structNames s) }
 
 /-- Convenience entry point for callers with checked source functions and model bindings. The
 CLI shares the constructed `Program` with reference semantics and certificates directly. -/

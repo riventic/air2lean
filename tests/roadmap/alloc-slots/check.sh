@@ -25,6 +25,7 @@ translate() {  # translate VERSION OUT
 }
 translate 0.17.1 "$work/Gen.lean"
 cmp "$work/Gen.lean" "$here/AllocSlots/Gen.lean"
+AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/AllocSlots/Inv.lean"
 python3 -B scripts/fixtures.py build AllocSlots
 # Axioms of every theorem of the proof modules, from the built environment: only the standard ones.
 named=()
@@ -41,7 +42,8 @@ for v in 0.16.0 0.15.2 0.14.1; do
   translate "$v" "$work/Gen-$v.lean"
   python3 -B scripts/check-tree.py create "$tree" --replace "$here/AllocSlots/Gen.lean=$work/Gen-$v.lean"
   # AllocSlots.Admission, Neg and Eval import or are every module of the library.
-  (cd "$tree" && python3 -B scripts/fixtures.py build AllocSlots.Admission AllocSlots.Neg AllocSlots.Eval &&
+  (cd "$tree" && AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py write "$here/AllocSlots/Inv.lean" &&
+    python3 -B scripts/fixtures.py build AllocSlots.Admission AllocSlots.Neg AllocSlots.Eval &&
     python3 -B scripts/fixtures.py audit "${audit[@]}")
   echo "alloc-slots: proved over Zig $v"
 done

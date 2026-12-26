@@ -164,3 +164,34 @@ export fn undefCarry() bool {
 export fn realCarry() bool {
     return carry(&cell) == 7;
 }
+
+// An item of a local array with undefined items: `undef*` reads an undefined item, `real*` a defined
+// one. Zig 0.14.1 and 0.15.2 load the whole array, check the index and then take the item out of the
+// loaded value; the other items do not matter.
+noinline fn arrayItem(i: usize) bool {
+    var a: [4]u32 = undefined;
+    a[0] = 5;
+    a[1] = 7;
+    return a[i] == 7;
+}
+// The index is itself such an item, read behind the load of `a`.
+noinline fn itemOfItem(i: usize) bool {
+    var a: [4]u32 = undefined;
+    var b: [4]u8 = undefined;
+    a[1] = 7;
+    b[0] = 1;
+    b[1] = 2;
+    return a[b[i]] == 7;
+}
+export fn undefArrayItem() bool {
+    return arrayItem(2);
+}
+export fn realArrayItem() bool {
+    return arrayItem(1);
+}
+export fn undefItemOfItem() bool {
+    return itemOfItem(1);
+}
+export fn realItemOfItem() bool {
+    return itemOfItem(0);
+}

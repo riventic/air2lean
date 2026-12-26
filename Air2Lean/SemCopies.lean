@@ -31,7 +31,8 @@ This is a compiler-correctness statement about `Sem`, not a program judgment or 
 
 namespace Air2Lean.Copies
 
-open Zig Air2Lean.Sem Air2Lean.Renumber Lean.Order
+open Zig hiding Env
+open Air2Lean.Sem Air2Lean.Renumber Lean.Order
 
 /-! ## The rewrite -/
 
@@ -399,7 +400,9 @@ end Steps
 /-! ## The simulation -/
 
 section Sim
-variable (c : Ctx) (b : Array Inst) (S K : Inst → Bool)
+variable {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+  [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+variable (c : Ctx M) (b : Array Inst) (S K : Inst → Bool)
 
 /-- The statement for a body in every pair of related environments. -/
 abbrev Stmt (l : List Inst) (env : Env) : Prop :=
@@ -451,7 +454,7 @@ theorem caseHit_fwd {f : Func} {R : Roles} {env env' : Env} (h : Inv R env env')
 
 theorem retLoadVal_fwd {f : Func} {R : Roles} {env env' : Env} (h : Inv R env env') (id : InstId)
     {p : Val} (hu : use R p = true) :
-    retLoadVal f env' id (renVal (ren R) p) = retLoadVal f env id p := by
+    (retLoadVal f env' id (renVal (ren R) p) : StateT Frame M Value) = retLoadVal f env id p := by
   have ha := h.agree f hu
   have hm : ∀ t, evalMem f env' ⟨id, t, .load (renVal (ren R) p)⟩ = evalMem f env ⟨id, t, .load p⟩ :=
     fun t => evalMem_congr (ren R) f env' env id id t (.load p) fun v hv => by
@@ -615,9 +618,9 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
     simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, (hK _ hi.2).1, hr, ↓reduceIte]
     exact Rl.bind_right fun _ => ih _ _ (h.set hf _ _) hrest
   case case15 =>
-    intro i rest env hop hr size snd align ha hl ih R env' h hok
+    intro i rest env hop hr v hv ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr ha hl
+    simp only at hr hv
     cases hS : S ⟨id, ty, .alloc⟩
     · have hs : step S c.func R ⟨id, ty, .alloc⟩ = none := by
         simp only [step, hS, Bool.false_eq_true, ↓reduceIte]
@@ -626,23 +629,24 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
       simp only [okInst, Bool.and_eq_true] at hi
       rw [fwdBody_kept hs]
       simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, (hK _ hi.2).1, hr,
-        Bool.false_eq_true, ↓reduceIte, pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, ha, hl]
-      rw [allocVal_withBody c.func b (i := ⟨id, ty, .alloc⟩) (hK _ hi.2).2]
-      exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
+        Bool.false_eq_true, ↓reduceIte, allocVal?_withBody b c (i := ⟨id, ty, .alloc⟩) (hK _ hi.2).2, hv]
+      exact ih _ _ (h.set hf _ _) hrest
     · have hs : step S c.func R ⟨id, ty, .alloc⟩ = some ((id, .new) :: R) := by
         simp only [step, hS, ↓reduceIte]
       rw [fwdBody_dropped hs]
-      simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, ha, hl, allocVal, (hreg _ hS).2, pure_bind]
-      refine ih .refNew _ _ (h.drop id .new ?_) (okBody_dropped hs hok)
+      simp only [allocVal?, (hreg _ hS).2, ↓reduceIte, Option.some.injEq] at hv
+      subst hv
+      simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, allocVal?, (hreg _ hS).2]
+      refine ih _ _ (h.drop id .new ?_) (okBody_dropped hs hok)
       exact .inr ⟨ty, by simp only [Env.set, ↓reduceIte]⟩
   case case16 =>
-    intro i rest env hop hr hne R env' h hok
+    intro i rest env hop hr hv R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr hne
+    simp only at hr hv
     have hst : execInst c ⟨id, ty, .alloc⟩ rest env = liftR stuck := by
-      simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte]
+      simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, hv]
     rw [hst]
-    exact fun _ _ => FlatOrder.rel.bot
+    exact Rl.bot (by decide) _
   case case17 =>
     intro i rest env p hop ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -672,8 +676,8 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         simp only [↓reduceIte, liftR_pure_bind]
         refine ih v _ _ (h.drop id (.val y) ?_) hrest
         exact ⟨t, v, by simp only [Env.set, ↓reduceIte], h2, h3⟩
-      · simp only [ht, ↓reduceIte]
-        exact fun _ _ => FlatOrder.rel.bot
+      · simp only [ht, ↓reduceIte, liftR_stuck_bind]
+        exact Rl.bot (by decide) _
   case case18 =>
     intro i rest env p v hop ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -694,8 +698,8 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         show cellVal c.func env' (renVal (ren R) v) = cellVal c.func env v by
           cases v <;> simp only [Agree, renVal] at hv <;> simp only [renVal, cellVal, hv.1]]
       rcases result_split (operand c.func env p) with hx | ⟨e, hx⟩ | ⟨w, hx⟩
-      · rw [hx]; exact Rl.refl _
-      · rw [hx]; exact Rl.refl _
+      · simp only [hx, liftR_stuck_bind]; exact Rl.refl _
+      · simp only [hx, liftR_throw_bind]; exact Rl.refl _
       · rw [hx]
         cases w
         case refNew =>
@@ -741,21 +745,21 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
       have ha := h a
       rw [hR] at ha
       rcases ha with ha | ⟨u, ha⟩
-      · simp only [execInst, operand, ha]
-        exact fun _ _ => FlatOrder.rel.bot
+      · simp only [execInst, operand, ha, liftR_stuck_bind]
+        exact Rl.bot (by decide) _
       simp only [execInst, operand, ha, liftR_pure_bind, map_eq_pure_bind, bind_assoc, pure_bind]
       cases hsv : env s with
       | none =>
         simp only [refStore, operandTy, ha, hsv, Option.map_none]
         split
         · rename_i hq; cases hq
-        · exact fun _ _ => FlatOrder.rel.bot
+        · rw [liftR_stuck_bind]; exact Rl.bot (by decide) _
       | some q =>
         obtain ⟨t', w⟩ := q
         have hy : env' (ren R s) = some (t', w) := (h.get hu).trans hsv
         simp only [refStore, operandTy, ha, hsv, operand, Option.map_some, Option.bind_some, pure_bind]
         cases pointee? c.func u with
-        | none => exact fun _ _ => FlatOrder.rel.bot
+        | none => simp only [liftR_stuck_bind]; exact Rl.bot (by decide) _
         | some t =>
           simp only
           by_cases hc : (t == t' && valOk (tyOf c.func t) w) = true
@@ -765,8 +769,8 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
             subst hte
             exact ih (some (.ref t w)) _ _ (Inv.drop (h.dropHold ha hy (noCell_of_valOk _ _ hok')) id
               .dead trivial) hrest
-          · simp only [hc, Bool.false_eq_true, ↓reduceIte]
-            exact fun _ _ => FlatOrder.rel.bot
+          · simp only [hc, Bool.false_eq_true, ↓reduceIte, liftR_stuck_bind]
+            exact Rl.bot (by decide) _
   case case19 =>
     intro i rest env name nr sp args hop e he R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -782,11 +786,11 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
     simp only [okInst, Bool.and_eq_true] at hi
     have ha := h.agrees c.func hi.2
     rw [fwdBody_kept hs]
-    simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, hn, Array.toList_map]
-    rw [show (args.toList.map (renVal (ren R))).mapM (operand (c.func.withBody b) env') =
-        args.toList.mapM (operand c.func env) from
-      mapM_agree args.toList fun v hv => ha v (by simp only [topVals]; exact List.mem_cons_of_mem _ hv)]
-    exact Rl.bind_right fun vs => Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
+    simp only [fwdInst, renFlat, renVal, execBody, execInst, hn]
+    rw [show (callValue (Drop.dctx c b) env' name sp (args.map (renVal (ren R))) : StateT Frame M Value) =
+        callValue c env name sp args from
+      callValue_congr c name sp (renVal (ren R)) args fun v hv => ha v (by simp only [topVals]; exact List.mem_cons_of_mem _ hv)]
+    exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
   case case21 =>
     intro i rest env n hop ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -884,8 +888,12 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         rw [hR] at ha
         obtain ⟨u, t, v, h1, h2, h3⟩ := ha
         rcases evalMem_cast_ref c.func id safe (.inr ⟨t, v, rfl⟩) h1 hp with he | he
-        · rw [he]; exact Rl.stuck (by decide) _ _
-        · rw [he]
+        · show Rl .le (liftMem (evalMem c.func env _) >>= _) _
+          rw [he]; exact Rl.stuck (by decide) _ _
+        · show Rl .le (liftMem (evalMem c.func env _) >>= _) _
+          rw [he]
+          show Rl .le (liftR (pure (Value.ref t v)) >>= _) _
+          rw [liftR_pure_bind]
           refine ih (.ref t v) _ _ (h.drop id (.ref y) ?_) hrest
           exact ⟨ty, t, v, by simp only [Env.set, ↓reduceIte], h2, h3⟩
       all_goals first
@@ -899,7 +907,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
           (execBody (Drop.dctx c b) (fwdBody S c.func R rest) (env'.set id ty v)) :=
         fun v => ih v _ _ (h.set hf _ _) hrest
       rw [fwdBody_kept hs]
-      have hm := evalMem_congr (ren R) c.func env' env id id ty op
+      have hm := evalStep_congr (M := M) (ren R) c.func env' env id id ty op
       clear ih hok hs hrest
       cases op
       case loopSwitchBr v cs el => exact Rl.stuck (by decide) _ _
@@ -909,7 +917,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         cases cv <;> first
           | exact (h14 _ _ _ _ rfl).elim
           | (simp only [renFlat, renVal] at hm
-             simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, evalMem_withBody, hm]
+             simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, evalStep_withBody, hm]
              exact Rl.bind_right ih')
       case sliceElemVal sv idx =>
         simp only [okInst, Bool.and_eq_true] at hi
@@ -917,7 +925,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         cases sv <;> first
           | exact (h18 _ _ rfl).elim
           | (simp only [renFlat, renVal] at hm
-             simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, evalMem_withBody, hm]
+             simp only [fwdInst, renFlat, renVal, execBody, execInst, Drop.dctx, evalStep_withBody, hm]
              exact Rl.bind_right ih')
       all_goals first
         | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
@@ -929,7 +937,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         | (simp only [okInst, Bool.and_eq_true] at hi
            have hm := hm (h.agrees c.func hi.2)
            simp only [renFlat] at hm
-           simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, evalMem_withBody, hm]
+           simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, evalStep_withBody, hm]
            exact Rl.bind_right ih')
 
 end Sim
@@ -951,17 +959,20 @@ def keepsAlloc (f f' : Func) (i : Inst) : Bool :=
 
 /-- The obligation of `execFunc_forward_le`, a check of `f`. -/
 def fwdOk (D : InstId → Bool) (f : Func) : Bool :=
-  okBody (sel f D) f (keepsAlloc f (fwdFunc D f)) [] f.body.toList
+  okBody (sel f D) f (keepsAlloc f (fwdFunc D f)) [] f.body.toList && slotsOf (fwdFunc D f) == slotsOf f
 
 /-- **Forwarding read-only copies refines a function's execution** (V02, Canon
 `forwardReadOnlyCopies`): for every function `f`, every set `D` of copies that meets the obligation
 (`fwdOk`), every argument list, the full memory and every oracle, wherever `f` has a behaviour, `f`
 with the copies forwarded has the same one, the memory and the placement of every block included. -/
-theorem execFunc_forward_le (D : InstId → Bool) (prog : Prog) (o : Oracle) (f : Func)
+theorem execFunc_forward_le {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)]
+    [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M]
+    (D : InstId → Bool) (prog : Prog) (o : Oracle M) (f : Func)
     (hok : fwdOk D f = true) (args : List Value) :
     execFunc prog o f args ⊑ execFunc prog o (fwdFunc D f) args :=
-  execFunc_of_body (r := .le) prog o f _ args <|
-    (execBody_forward ⟨prog, f, args, o, fun _ => none⟩ (fwdFunc D f).body (sel f D)
+  have hok := (Bool.and_eq_true _ _).mp hok
+  execFunc_of_body (r := .le) prog o f _ args (beq_iff_eq.mp hok.2) fun slots =>
+    (execBody_forward ⟨prog, f, args, o, fun _ => none, slots⟩ (fwdFunc D f).body (sel f D)
       (keepsAlloc f (fwdFunc D f))
       (fun i h => by
         simp only [sel, Bool.and_eq_true, Bool.not_eq_true'] at h
@@ -969,6 +980,6 @@ theorem execFunc_forward_le (D : InstId → Bool) (prog : Prog) (o : Oracle) (f 
       (fun i h => by
         simp only [keepsAlloc, Bool.and_eq_true, beq_iff_eq] at h
         exact h)
-      (fun _ => rfl) f.body.toList (fun _ => none) [] (fun _ => none) (fun _ => rfl) hok).run {}
+      (fun _ => rfl) f.body.toList (fun _ => none) [] (fun _ => none) (fun _ => rfl) hok.1).run {}
 
 end Air2Lean.Copies

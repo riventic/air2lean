@@ -17,9 +17,9 @@ The host installed in `Zig.Mem` (`Mem.host`) and the run's read count (`Mem.os.c
 places, and no invariant ties them: a client proved against `Contract` for the installed host says
 nothing about translated `clock_gettime`. The full-state logic owns the two apart, as the
 environment fragments `hostOwn H` and `clockOwn n` (docs/sep-full-state.md §Environment fragments).
-Translated clock code is proved over `clockOwn` with the rules of `ZigLean/Sep/Os/EnvClock.lean`,
-down to OSK-01 (`now_slot`, tests/roadmap/io-clock). `clockOwn` is exclusive, so these proofs are
-about one thread that reads the clocks at a time (engine-ledger row `env-host-resource`).
+Translated clock code is proved with the rules of `ZigLean/Sep/Os/EnvClock.lean`, down to OSK-01: over
+`clockOwn` for one thread at a time (`now_slot`, tests/roadmap/io-clock), and over the shared
+`clockAtLeast n` for any number of threads (`nowShared_slot`, `laps_wp`).
 -/
 
 namespace Zig.Env

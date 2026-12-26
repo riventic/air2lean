@@ -190,6 +190,7 @@ Findings, concurrency and atomics:
 [16-byte outline CAS](architecture-audit/2026-12-08-outline-cas16-torn-read.md),
 [128-bit seq_cst load with LSE2](architecture-audit/2026-12-14-sc-load-128-lse2.md),
 [SC floors and mixed orders](architecture-audit/2026-12-21-sc-floors-mixed-orders.md),
+[self-hosted packed atomic min/max](architecture-audit/2026-12-24-stage2-packed-rmw-minmax.md),
 [memory model and target binding](architecture-audit/memory-model-target-binding.md),
 [seen-floor frame obstruction](architecture-audit/seen-floor-frame-obstruction.md).
 
@@ -250,6 +251,7 @@ Compiler:
 [`@shrExact` check poison](upstream/shr-exact-check-poison.md),
 [x86_64 backend bool array to vector](upstream/x86_64-stage2-bool-array-to-vector.md),
 [self-hosted constant tuple with a comptime field](upstream/stage2-comptime-tuple-constant.md),
+[x86_64 backend packed atomic min/max](upstream/x86_64-stage2-packed-rmw-minmax.md),
 [zero-bit sentinel slice check](upstream/zero-bit-sentinel-slice-check.md),
 [`@errorName` sign extension (0.14.1)](upstream/zig-0.14.1-error-name-sign-extension.md).
 
