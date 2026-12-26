@@ -47,7 +47,7 @@ In the order in which it should be finished.
 
 | ID | What is missing for acceptance | Where it stands |
 |---|---|---|
-| [E03](#e03-environment-operations) | a premise index without holes; `errno` after a failed spawn, await and cancel | #1588 needs the maintainer; #1600 WIP |
+| [E03](#e03-environment-operations) | a premise index without holes; `errno` after a failed spawn, await and cancel | spawn: done (#1588); #1600 WIP |
 | [M01](#m01-allocator-clients) | the session client without its unreachable error branch | `claude/m01-session-closed`, handoff ready |
 | [Q06](#q06-performance) | one recording of all workloads on a quiet host | commands ready; last step of all |
 | [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | #1587 and `claude/p09-join-state`, WIP |
@@ -60,7 +60,7 @@ In the order in which it should be finished.
   translation made at check time brings in are missing from the index (#1600, `claude/e03-compiled-premises`:
   written, its gate has not run); (2) `errno` is modelled as unchanged where a failed `Thread.spawn`, an await
   or a cancel may change it.
-- **Next:** #1588 closes the spawn part. It changes three statements, so the maintainer sees them first. Then
+- **Next:** #1588 closed the spawn part (three statements, approved 2026-12-27). Then
   the same for await and cancel (`claude/errno-await`, not started), then the closing text of the register.
 - **Beside it:** `Io.Threaded.operate`, for which a thread's `threadlocal` instances are now a resource
   ([threaded-status-word](docs/engine-ledger.md#row-threaded-status-word),
@@ -143,8 +143,6 @@ None blocks a merge; each names the recommended answer.
 
 | Question | Recommended |
 |---|---|
-| #1588: a failed thread start may change `errno` (three statements, text of OSK-02) | yes |
-| THR-10: after `main`'s end *every* thread that is left may take turns if a detached one still runs (the model does so already) | yes |
 | SEM-06: name the calls the interpreter binds, and the two arms for a pointer to a vector lane and for the placeholder of a comptime-resolved local | yes |
 | Step 4: stop the folds `s[i].f` and the whole-array item, whose relation does not hold | yes |
 | Step 9: flagged floats run the lowered program (`FastMath.lower` becomes part of the trusted semantics) | yes |
@@ -311,14 +309,14 @@ recorded in the file named.
 | 2026-11-25 | S6 finding 4, slice D2, option (ii'): a setter that is `gone` for the lock and ticks in the translated macOS wake loop needs that it was not joined; `EventImpl.set_wp_resource` takes it as an explicit hypothesis, premise THR-12, which each client discharges (WaitGroup from its `Shape`). Rejected: widening `FLock.PartTick` to every gone thread. | docs/premises.md#thr-12, engine-ledger row s6-futex-hand-rows |
 | 2026-12-25 | Premises: MTH-09 (fast-math regions), ENV-04 (WASM host imports), THR-02/10/11 and OST-02 wording for joins, SEM-06 for error traces, ASM-05 to ASM-08, OSK-02, OST-03, OSM-01, MTH-03. STD-06 is deleted. CPython stays outside E03: a call of its C API is rejected. | docs/premises.md; [#1597](https://github.com/riventic/air2lean/pull/1597) |
 | 2026-12-26 | ASM-07 on x86_64 gains seven vector and SHA-256 instructions on `xmm` registers (low 128 bits only); EXT-04 gains the footprint `recorded`, which returns once its evidence is repaired. | #1542; #1573, #1578 |
+| 2026-12-27 | A refused thread start may change the caller's `errno`: `WP.spawnFailureFrame`, `WP.spawnFailureRetains_fowned` and `WP.failedSpawnCleanup` say so, ten thread-start rules ask for `Conc.Proto.ErrnoStable`, OSK-02 gains the text. THR-10: if a detached thread still runs at `main`'s end, every thread that is left may take turns. New work resumes. | #1588 |
 
 ### Open for the maintainer
 
-1. **#1588:** three statements about a failed spawn, which say that `errno` may change.
-2. **`boxhub_rule_decide`:** the third import of the WASM host in E03 has no contract and is rejected. Give one, or keep it out.
-3. **EINTR:** a retry after an interrupted call ends only under a premise on the environment. Without it such calls stay
+1. **`boxhub_rule_decide`:** the third import of the WASM host in E03 has no contract and is rejected. Give one, or keep it out.
+2. **EINTR:** a retry after an interrupted call ends only under a premise on the environment. Without it such calls stay
    excluded (ENV-03).
-4. **Upstream bugs:** 23 drafts in `docs/upstream/` have no row in
+3. **Upstream bugs:** 23 drafts in `docs/upstream/` have no row in
    [#131](https://github.com/riventic/air2lean/issues/131) yet.
 
 ## Milestones

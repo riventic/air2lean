@@ -410,8 +410,9 @@ their numbers are not used again.
 
 - Kind: environment.
 - Statement: `Thread.detach` (STD-03) consumes the handle (THR-02) without a
-  happens-before edge; the thread runs on. After `main`'s end detached threads may take any number
-  of turns before the process exits; an error in such a turn is an error of the run. The run's
+  happens-before edge; the thread runs on. If a detached thread still runs at `main`'s end, every
+  thread that is left, detached or not, may take any number of turns before the process exits; an
+  error in such a turn is an error of the run. The run's
   result is `main`'s value and the memory at `main`'s end. A later join or detach of the handle is
   `.illegal`. A strict-safety proof may order joins by a protocol rank (`Proto.rank`), which may
   read the ghost state and the memory, instead of by thread ids.
