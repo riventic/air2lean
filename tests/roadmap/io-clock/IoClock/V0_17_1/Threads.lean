@@ -63,7 +63,7 @@ theorem ClocksShared.dup [HasEnv] {t : Ptr} (lo : Io_Clock → Int) :
 omit [Ext] in
 /-- **The states of two threads as one**, with what either knows of the clocks. -/
 theorem ClocksShared.join [HasEnv] {t : Ptr} (lo lo' : Io_Clock → Int) :
-    EUpd (ClocksShared t lo ⋆ ClocksShared t lo') (ClocksShared t fun c => max (lo c) (lo' c)) :=
+    EUpd (ClocksShared t lo ⋆ ClocksShared t lo') (ClocksShared t fun c => Max.max (lo c) (lo' c)) :=
   .trans (.of_imp fun _ h => ac_cast h (by ac_rfl)) <|
     .trans (Q := (clocksShared HasEnv.env osClock lo ⋆ clocksShared HasEnv.env osClock lo') ⋆
       (threadedAt t ⋆ plain)) (.frameL (threadedAt_persistent t |>.drop)) (.frame clocksShared_join)
@@ -95,7 +95,7 @@ structure Shares (io : V0_17_1.Io) (f : Ptr) (D mono : Io_Clock → Prop) (A B :
   now : ∀ lo, FnSpec (clockOrdPre D io.userdata R lo)
     (clockOrdPost mono nanos (fun _ v => A ≤ v ∧ v < B) R lo) (tbl.callOr env f)
   dup : ∀ lo, EUpd (R lo) (R lo ⋆ R lo)
-  join : ∀ lo lo', EUpd (R lo ⋆ R lo') (R fun c => max (lo c) (lo' c))
+  join : ∀ lo lo', EUpd (R lo ⋆ R lo') (R fun c => Max.max (lo c) (lo' c))
 
 variable {io : V0_17_1.Io} {f : Ptr} (hR : Shares io f D mono A B R) {c : Io_Clock} (hD : D c) (hm : mono c)
 
@@ -107,7 +107,7 @@ theorem Reader.dup (lo : Io_Clock → Int) :
 
 include hR in
 theorem Reader.join (lo lo' : Io_Clock → Int) :
-    EUpd (Reader io f R lo ⋆ Reader io f R lo') (Reader io f R fun c => max (lo c) (lo' c)) :=
+    EUpd (Reader io f R lo ⋆ Reader io f R lo') (Reader io f R fun c => Max.max (lo c) (lo' c)) :=
   .trans (.of_imp fun _ h => by unfold Reader at h; exact ac_cast h (by ac_rfl)) <|
     .trans (Q := vtR (io.vtable.add 704) [f] ⋆ (R lo ⋆ R lo')) vtR_drop (.frameL (hR.join lo lo'))
 

@@ -175,19 +175,19 @@ theorem clocksShared_dup :
 /-- **What two threads know of the clocks adds up**: the shared state at the larger bound of each clock.
 A thread that joined another one, or took a lock, knows the order after the other's readings. -/
 theorem clocksShared_join : EUpd (clocksShared env kind lo ⋆ clocksShared env kind lo')
-    (clocksShared env kind fun c => max (lo c) (lo' c)) :=
+    (clocksShared env kind fun c => Max.max (lo c) (lo' c)) :=
   .ex fun n => .trans (.of_imp fun _ h => sep_comm h) <| .ex fun n' => by
     -- the count is at least both bounds, so the larger one is one of the two that are held
     rcases Nat.le_total n n' with hle | hle
     · refine .trans (.of_imp fun r h => ?_) (.trans (.envSeen_drop (k := .clock) (v := n) (R :=
-        clocksShared env kind fun c => max (lo c) (lo' c))) (.of_imp fun _ h => h))
+        clocksShared env kind fun c => Max.max (lo c) (lo' c))) (.of_imp fun _ h => h))
       obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := sep_comm h
       obtain ⟨hn, h1⟩ := sep_lift.1 h1
       obtain ⟨hn', h2⟩ := sep_lift.1 h2
       exact ⟨r₁, r₂, hd, rfl, h1, n', sep_lift.2 ⟨fun c k hk hm i hi =>
         Int.max_le.2 ⟨hn c k hk hm i (Nat.le_trans hle hi), hn' c k hk hm i hi⟩, h2⟩⟩
     · refine .trans (.of_imp fun r h => ?_) (.trans (.envSeen_drop (k := .clock) (v := n') (R :=
-        clocksShared env kind fun c => max (lo c) (lo' c))) (.of_imp fun _ h => h))
+        clocksShared env kind fun c => Max.max (lo c) (lo' c))) (.of_imp fun _ h => h))
       obtain ⟨r₁, r₂, hd, rfl, h1, h2⟩ := h
       obtain ⟨hn', h1⟩ := sep_lift.1 h1
       obtain ⟨hn, h2⟩ := sep_lift.1 h2
