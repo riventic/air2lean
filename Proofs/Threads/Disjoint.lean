@@ -53,10 +53,9 @@ theorem main_spec (σ : Placement) (d : Nat) :
   have := FOwned.start0_facts (σ := σ) (m := mem0 σ) rfl
   letI : Inhabited Res := ⟨rnil⟩
   unfold disjoint
-  fsym [inv_start (a := a) (b := b), inv_spawn_pre, inv_spawn_one, inv_join_j1, inv_join_j2,
+  fsym [inv_start (a := a) (b := b), inv_spawn_pre, inv_spawn_one, wp_join1, wp_join2,
     blk_load, FTTriple.ptrProjectAt, WP.liftMem_fownedT (x := Zig.free _),
-    protoOf, kidInit, Disjoint.Shape, KidRec,
-    ready_j1, ready_j2, joinedAll_of_threads]
+    protoOf, kidInit, allConsumed_of_threads]
 
 /-- **`disjoint a b` gives `a + b` (wrapping) under every schedule** (every oracle `o`, every
 `fuel`). -/

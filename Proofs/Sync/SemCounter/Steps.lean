@@ -18,7 +18,7 @@ them (`cstep`).
 namespace Zig
 namespace SemCounter
 
-open Conc Conc.Proto Zig Zig.FAssn
+open Conc Conc.Proto Zig Zig.FAssn Counted
 
 /-! ## The ghost values -/
 
@@ -28,7 +28,7 @@ theorem xs_upd {G : ThreadId → Gh} {t : ThreadId} {g : Gh} (h : g.2.ph = (G t)
   · rename_i e; subst e; exact h
   · rfl
 
-variable [StructSite]
+variable [Site]
 
 /-- A thread in the semaphore's code is thread 0 or 1. -/
 theorem lt2 {G : ThreadId → Gh} {rX : Res} {m : Mem} (hu : UM G rX m) (hI : S.Inv G m)
@@ -490,7 +490,7 @@ theorem cstep (G : ThreadId → Gh) (rY : Res) (m m' : Mem) (t : ThreadId) (p : 
     · rcases (hs.fp he).imp_right fun h => h.elim (twoW.fp (fun _ => two_o) hW2) (twoW.fp (fun _ => two_o) (.inr rfl)) with
         h' | ⟨-, ho⟩
       · exact h'
-      · have : e.off < 16 := hr.2.2; omega
+      · have : e.off < Site.so := hr.2.2; omega
     · rw [hs.key hu.um.we, hWI.blk.key_of_addrs hs.addrs]
       rcases hs.waiters hw with h' | rfl
       · exact hu.um.q w h'

@@ -164,6 +164,16 @@ hide them (`blockLabels`, `ZigLean/Sep/Alloc/GrantFields.lean`): an allocator's 
 labels of its grant's cells, and `EUpd.cells_of_pts` gives a typed value's cells the labels known
 of its block. The size label is not kept: `EUpd.relabel` changes it.
 
+**A thread's `errno` cell is knowledge** (`KFact.errno b t`, the assertion `errnoAt p t`): block
+`b` is the live cell of thread `t`, four aligned bytes that decode to a number
+(`Block.ErrnoCell`). Its bytes cannot be owned, because a libc call changes them whatever its
+caller owns (`BlockKind.mappedLo`, [os-threads.md](os-threads.md)). So the fact says that a value is
+there and never which one. `errnoPtr` gives it (`FTriple.errnoPtr`). With the token `cur t` of the
+running thread, a load gives an arbitrary value (`FTotalTriple.errno_load`) and a store of a
+defined value keeps every assertion (`FTotalTriple.errno_store`), both also as thread rules
+(`ZigLean/Sep/Os/Errno.lean`). No step ends or moves the cell. A store of `undefined` has no rule:
+it would end the fact that the bytes are defined.
+
 ### Alternatives considered
 
 * **State `AllocSpec` in the concurrent logic** (`ZigLean/Conc/Logic.lean`, where `Proto.inv` is a
@@ -198,7 +208,7 @@ about unrelated state, timing, or correspondence with compiled binaries.
 |---|---|---|
 | `Res` | `sep_comm`, `sep_assoc`, `sep_emp`, `sep_lift`, `known_dup`, `up_sep`/`sep_up`, `up_lift`, `up_emp` | the algebra: `up` embeds legacy `Assn` (any tags, no knowledge) and is a ∗-homomorphism |
 | `Triple` | `FTriple.frame`, `conseq`, `bind`, `ret`, `ex`, `lift`, `drop`, `of_pure_run` | structural rules |
-| `Triple` | `Tame.load`, `store`, `loadBytes`, `storeBytes`, `alloc`, `free`, `ptrAddr`, `pure'`, `bind` | the plain primitives keep the layout and every block's address |
+| `Triple` | `Tame.load`, `loadBytes`, `alloc`, `ptrAddr`, `pure'`, `bind` | these primitives keep the layout, every block's address and the other knowledge, from any memory (a store or a `free` does so only outside the `errno` cell) |
 | `Triple` | `FTriple.know_intro`, `FTriple.ptrAddr`, `ptrAddr_none`, `ptrFromAddr_run`, `FTriple.ptrFromAddr` | knowledge from ownership; `@intFromPtr` of live or freed pointers; `@ptrFromInt` changes nothing and never fails (an ambiguous address gives a pointer without provenance: O4 fix, `docs/address-reuse.md`) |
 | `Disjoint` | `Mem.LiveDisjoint`, `LDMono.set`/`push`/`grow`, `Mem.newAddr_addrFree` | live blocks have disjoint address ranges (`Block.clearOf`); every block update of the memory model keeps it |
 | `Triple` | `Holds.apart`, `FTriple.apart` | owned bytes of two different blocks lie in disjoint address ranges (`LiveDisjoint` is part of `FSeq`) |
@@ -675,11 +685,12 @@ arena's child, the `std.mem.Allocator` clients M01–M04) could not both hold it
   life in every later memory.
 * **Knowledge.** `Know` is a set of facts `KFact`: `.addr b A` (as before, `known b A`),
   `.cbyte b o c`, true in `m` when block `b` is a live `const` global whose byte `o` is `c`
-  (`Mem.kn`), `.dead b` (`dead b`, §Why knowledge, and not owning the dead block) and `.kind b K`
-  (`knownKind b K`, ibid.). `KMono` (every primitive's `Tame` step) keeps all four: `KMono.set`
-  takes `blk.kind ≠ .constGlobal`, which each primitive gets from the model's guards above, that
-  the new block is not live if the old one was dead, and that the kinds have one normal form (`rfl`
-  but where a mapping's base changes).
+  (`Mem.kn`), `.dead b` (`dead b`, §Why knowledge, and not owning the dead block), `.kind b K`
+  (`knownKind b K`, ibid.) and `.errno b t` (`errnoAt p t`, ibid.). `KMono` keeps all five:
+  `KMono.set` takes `blk.kind ≠ .constGlobal`, which each primitive gets from the model's guards
+  above, that the new block is not live if the old one was dead, that an `errno` cell stays one
+  (`Block.ErrnoCell`), and that the kinds have one normal form (`rfl` but where a mapping's base
+  changes).
 * **Assertions** (`ZigLean/Sep/Core/Const.lean`): `cbytesAt p A bs` (the live `const` global at
   `p`, block address `A`, holds `bs`) and the typed `cpts p a v` (`ptsR` as knowledge). Both are
   `Persistent` (no bytes, no ghost state): `Persistent.dup` (`P ⊢ P ⋆ P`), `Persistent.drop`
@@ -1355,7 +1366,7 @@ conjunct for the memory authority of all keys, `MemAuth m (g.add gF).ac`
 | `tick : TickAuth m c` | the meter and the receipts (§Step ticks) |
 | `noStack` | a `noStack` fragment implies `m.NoStack` (no thread has a stack budget) |
 | `onlyAuth` | only a key with `hasAuth` has authorities |
-| `cur` | the `cur` token's value is the running thread (`m.current`) |
+| `cur` | the `cur` token is the running thread's (`m.current`) |
 | `env` | each environment fragment `⟨k, v⟩` of `Ghost.env` is held at most once and names the memory's value, `m.env k = v` (§Environment fragments) |
 
 A step re-establishes `MemAuth` through `MemAuth.Keep m m'` (stack states kept, `ticks`
@@ -1573,6 +1584,7 @@ exclusively, or any number of threads share it:
 | `.dev` | `Mem.dev` (oracles and trace of L13's volatile accesses, `docs/volatile-effects.md`) | `vload`, `vstore`, `vasm`, `vasmEffect` | `devOwn D` | 2026-11-25 |
 | `.host` | `Mem.host` (the installed `Env.Host`: operations, their state, the event log; ENV-01/03) | `Env.Linux.read`, `write`, `close` | `hostOwn H` | 2026-12-17 |
 | `.clock` | `Mem.os.clockReads` (the index of the next read into the clock oracle, OSK-01) | `Os.readClock` (`clock_gettime`) | `clockOwn n`; shared: `clockAtLeast n` | 2026-12-17; shared: 2026-12-25 |
+| `.tls t` | `Mem.tlsOf t` (thread `t`'s instances of the `threadlocal` globals, key and block) | `Mem.setTls` (`tlsEnter`, `Mem.mainTls`) | shared only: `tlsRec t ids` | PR #1580 (row `tls-instance-resource`) |
 
 The 2026-12-17 decision (option (B) of PR #1135) made the device cell one family instead of adding
 an atom per component. Every property below is proved once, for every component:
@@ -1583,8 +1595,9 @@ an atom per component. Every property below is proved once, for every component:
 * `MemAuth.env` says of every component `k` (`EnvKey.Auth`): the fragments of a resource and its frame are
   either one `own v` alone, and the memory's value is `v`, or `seen` ones, each at the memory's value or
   before it. "Before" is the component's order `EnvKey.Le`: `≤` for the count of clock reads, equality for
-  the device and the host, which have no order. So an exclusive fragment composes with no other of its
-  component (`Holds.envOwn_excl_frag`), shared ones compose, and so do fragments of different components.
+  the device and the host, which have no order, and "no instance yet, or equal" for a thread's instances.
+  So an exclusive fragment composes with no other of its component (`Holds.envOwn_excl_frag`), shared ones
+  compose, and so do fragments of different components.
 * `MemAuth.Keep.env`: every step but a component's own primitive leaves the whole environment,
   `m'.env = m.env`: one equation, not one per component (`Mem.Aux` carries it; the `Keep`
   constructors take it, by `rfl` for a step that touches no component, `Mem.env_eq_iff` for
@@ -1607,7 +1620,12 @@ an atom per component. Every property below is proved once, for every component:
   (`EUpd.envOwn_share`), for good: a shared fragment does not count the others, so nothing gives the
   exclusive one back. The protocols need no new rule: a fragment is split at a spawn and dropped at a join
   as read shares are (`EUpd`).
-* A client that does no I/O and reads no clock never mentions a fragment: the frame rule carries
+* **A thread's instances are knowledge** (`tlsRec t ids`). A thread registers them once, at its start, so what
+  a fragment says stays true for good; an empty list says nothing. The component has no exclusive fragment
+  (`EnvKey.Exclusive`). So any resource can be given the fragment of what the memory records (`Holds.see`),
+  in any thread's part (`FOwned.knowTls`), and the registration is a step under every resource
+  (`Holds.setTls`), from a record without instances.
+* A client that does no I/O, reads no clock and no `threadlocal` never mentions a fragment: the frame rule carries
   it, as it carries `devOwn`.
 
 Without `devOwn` a memory with silent oracles holds the same resources, so a device read has no
@@ -1647,7 +1665,15 @@ closed), and `l` is what the host's event log records for it. `hostOwn_files` ma
 `hostOwn H` and its open descriptors. `close` has one rule (`FTotalTriple.close_hostFiles`, local to
 the thread that holds both, `ThreadLocal.close_hostFiles`): it takes the file's token and leaves every
 other one. These are the `R`, `Open` and `Closed` of the contracts of `Io`'s file slots
-(`ZigLean/Sep/Iface/FileIface.lean`). No premise frames a request's results by handle, so the limit
+(`ZigLean/Sep/Iface/FileIface.lean`). `FTotalTriple.of_hostFiles` and `ThreadLocal.of_hostFiles` make
+the rule of a request on an open file from its rule on the host itself.
+
+`ZigLean/Sep/Os/EnvIovec.lean` has the rules of `readv` and `writev`, on the host (`readv_hostOwn`,
+`writev_hostOwn`) and on an open file (`readv_hostFiles`, `writev_hostFiles`, both `fsym` rules), each
+local to the thread that holds its precondition. `vecsAt iov vs` is the table of iovecs. Those of a
+`writev` are slices of the caller's `offersAt D` in any order and number, so two iovecs may name the
+same bytes; the buffers of a `readv` are owned (`rangesAt`), and `fillParts` is what the received
+bytes make of them. No premise frames a request's results by handle, so the limit
 below holds for `hostFiles` too; a token can stay with its thread while `hostFiles` is in a lock.
 
 `ZigLean/Sep/Os/EnvClock.lean` is the clock component's own step: with `clockOwn n` the next read of the
@@ -1675,6 +1701,23 @@ A duplicable bound on the count that `MemAuth` does not read would not be enough
 clock read excludes `clockOwn` in the frame (`ClockCX.lean`: `readClock_breaks_frame`,
 `readClock_no_triple`), and only a fragment that `MemAuth` reads can do that (`holds_any_count`,
 `shared_excludes_own`).
+
+**A read of a `threadlocal`** (`ZigLean/Sep/Thread/ThreadTls.lean`). `tlsPtr key` gives the running thread's
+instance. `cur t ⋆ tlsRec t ids` names it: `FTotalTriple.tlsPtr`, `@[fsym]`, local by `ThreadLocal.tlsPtr`. So a
+function that reads a `threadlocal` has a contract (a `CTriple`, across its stops too). `cur t` is part of
+it: `tlsPtr` reads the record of the thread that runs, and another thread's fragment says nothing of that
+one. Without the running thread's fragment there is no contract, since the same resources fit a memory
+whose record lists no instance (`tests/roadmap/sep-auto/SepAuto/TlsPtr.lean`: `tlsPtr_no_contract`,
+`other_thread_no_contract`). Who hands out the fragments:
+
+* `main` of a sequential run: `FTriple.run_init_tls`, `FTotalTriple.run_init_tls`, from the start memory with
+  its instances (`Mem.mainTls`).
+* a thread at its start: `WP.liftMem_tlsEnter_known`; at any later step, and for `main` of a concurrent
+  program, `FOwned.knowTls`.
+* the token `cur t` in a call from a protocol: the protocol gives it for as long as `t` runs and has it back at
+  each stop, as no part holds it then (`WP.call_steps`, `WP.call_fownedCur`, `FLock.Fits.wp_callPartCur`,
+  `ScWords.Of.call_wpCur`, `Future.wp_callCur`). A contract that does not name `cur t` is called as before
+  (`WP.call_fowned` & co. put the token in its frame).
 
 **Concurrency limit of the host (recorded, not built).** `hostOwn` is held by one thread at a time. Two
 threads that write to two different handles without a lock cannot both hold it; such a program is proved
@@ -1904,7 +1947,7 @@ model argument, standards references and necessity/advancing-read controls.
       the `Logic` record over full-state assertions (`FLogic.partial`, `FLogic.total`). The modules
       stay proof-only like the rest of `ZigLean/Sep`, so they are not added to `ZigLean.lean`.
    2. Done (`AllocSpec.lean`, `Tame.lean`): `FAllocSpec` over `FAllocInv` (next section).
-      `FAllocSpec.ofTotal` turns a legacy total `AllocSpec` of a `VTame` vtable into a full one
+      `FAllocSpec.ofTotal` turned a legacy total `AllocSpec` into a full one
       (`AllocInv.toFull`). The `Tame` lemmas cover normalized generated code (`fsym_norm`), and the
       OS mappings (`Os.mmap`, `munmap`, `mremap`) are `Tame`. (`FAllocSpec.ofTotal` is gone with
       block extents; the FixedBufferAllocator's `FBA.fallocSpec` is now a native full-state proof,

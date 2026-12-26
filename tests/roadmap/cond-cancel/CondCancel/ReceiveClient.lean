@@ -33,7 +33,7 @@ abbrev eb : BoolEnc := ⟨inferInstance, rfl⟩
 
 /-- `receive`'s generated code. -/
 def receiver : ReceiverCode (ioMutex F) eb (ioCond F hFc).waitCancelable (fun x => !isNonErr x)
-    ReceiverCode.canceled .ok where
+    ReceiverCode.failed .ok where
   σ := receiveLocals
   E := receiveExit
   stop := .br4
@@ -93,8 +93,9 @@ def receiverU : ReceiverCode (ioMutex F) eb (ioCond F hFc).wait (fun _ => false)
 /-- `handoff`'s generated code (`CancelHandoffCode`). -/
 def code : CancelHandoffCode Tgt Receive.Io where
   M := ioMutex F
-  C := ioCond F hFc
+  C := (ioCond F hFc).toCondImpl
   Ev := ioEvent F
+  wait := (ioCond F hFc).waitCancelable
   eb := eb
   producer := producer
   producer_eq := ⟨producerLocals, producerExit, inferInstance, .ret, _, fun _ _ _ => by
@@ -142,12 +143,6 @@ noncomputable abbrev P : Proto Tgt Gh := proto (lo F io b) (prodOf io)
 (`inv_of_box`), at every state of the protocol (`IoFutexImpl.Ready`). -/
 def ReadyMain : Prop := ∀ r : Res, r.Plain → F.ReadyAt (L (lo F io b)) (P F io b) 0 r
 
-variable {F io b} in
-/-- `ReadyMain` in the form that `CancelHandoffCode`'s results ask for. -/
-theorem ReadyMain.main (h : ReadyMain F io b) : ∀ G m r, timed emp r →
-    (L (lo F io b)).part (G 0) = r → m.current = 0 → (P F io b).inv G m → F.Ready 0 r m :=
-  fun G m _ hr => h _ (timed_plain hr) G m
-
 include hFc in
 /-- **`receive`**: the producer's 7, or `error.Canceled`; `main` is out of the mutex and of the
 condition, so it can wait again. -/
@@ -158,8 +153,12 @@ theorem receive_wp {p : Ptr} (hp : p = (lo F io b).st.ptr) {rM : Res} (hpl : rM.
       (r = .ok 7 ∨ r = .error "Canceled") ∧ m'.current = 0 ∧
       (P F io b).inv (upd G' 0 (gO rM { ph := .run })) m') G m d := by
   subst hp
-  exact (code F hFc).receive_wp (b := b) io (fun _ h => h.left) (fun _ h => h) hrdy.main
-    (by rwa [timed, emp_sep_eq]) hi
+  refine WP.mono ?_ ((code F hFc).receive_wp (b := b) io (fun _ h => h.left) (T := (· = rM))
+    (fun _ h => h ▸ hpl)
+    ((code F hFc).waitCancel_ok (T := (· = rM)) io (ioCond F hFc) rfl (fun _ h => h)
+      (fun _ h => h ▸ hpl) fun G m r hr => hrdy r (hr ▸ hpl) G m) rfl hi)
+  rintro _ _ _ _ ⟨hr, hc, _, rfl, hi'⟩
+  exact ⟨hr.imp_right fun ⟨_, h, he⟩ => h.trans (by simpa using he), hc, hi'⟩
 
 /-! ## The results, for every `Io` -/
 
@@ -176,16 +175,18 @@ include hFc henv hfit hE hrdy
 theorem handoff_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env dispatch fuel o (handoff io all) (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 7 :=
-  (code F hFc).run_spec io hfit (fun _ h => h.left) (fun _ h => h.left) (fun _ h => h)
-    (fun _ h => h.left) hE (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ₀ gs).1))
-    hrdy.main all env henv h
+  (code F hFc).run_spec io hfit (fun _ h => h.left) (fun _ h => h.left) (fun _ h => h.left)
+    hE (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ₀ gs).1))
+    ((code F hFc).waitCancel_ok io (ioCond F hFc) rfl (fun _ h => h) (fun _ => timed_plain)
+      fun G m r hr => hrdy r (timed_plain hr) G m) all env henv h
 
 /-- **No run of `handoff` gives an error**: no data race, no deadlock, no illegal call. -/
 theorem handoff_safe {e : Error} (he : e ≠ .stackOverflow) :
     (Sched.run env dispatch fuel o (handoff io all) (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
-  (code F hFc).run_safe io hfit (fun _ h => h.left) (fun _ h => h.left) (fun _ h => h)
-    (fun _ h => h.left) hE (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ₀ gs).1))
-    hrdy.main all env henv he
+  (code F hFc).run_safe io hfit (fun _ h => h.left) (fun _ h => h.left) (fun _ h => h.left)
+    hE (.emp (Mem.noStack_of_stacks (Mem.ofGlobals_stacks σ₀ gs).1))
+    ((code F hFc).waitCancel_ok io (ioCond F hFc) rfl (fun _ h => h) (fun _ => timed_plain)
+      fun G m r hr => hrdy r (timed_plain hr) G m) all env henv he
 
 end Results
 

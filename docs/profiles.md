@@ -17,7 +17,8 @@ target, CPU/features, optimization mode and error-tracing setting. The compiler
 configuration supplies the backend, and the compiler supplies its Zig version and
 error-set width. The dump is analyzed AIR, before backend code generation.
 `float_mode: "per-instruction"` means strict/optimized operation tags carry the
-float choice; optimized tags remain rejected by the normalizer. It does not claim
+float choice; optimized tags are translated under premise MTH-09
+([research/F03.md](research/F03.md)). It does not claim
 that the entire source function used one float mode.
 
 Every schema-12 function has a mandatory `profile` object:

@@ -10,10 +10,10 @@ libc boundary, and a phased plan. The harness is `tests/roadmap/c-frontend/` (`c
 
 ```
 f.c ──zig translate-c──▶ c_f.zig ──patched Zig 0.17.1 (AIR only)──▶ AIR JSON ──air2lean──▶ Gen.lean ──▶ proofs
-        (stock 0.17.1,             (build-obj -fno-emit-bin -OReleaseSafe          (--allocator-model translated,
-         -target x86_64-linux-      -target x86_64-linux-musl -mcpu=baseline -lc,    --assume-weak-exports,
-         musl -lc)                  Zig's libc as the module `zigc`,                 --diagnostics-json, then
-                                    ZIG_AIR_JSON_FILTER = the closure of `c_f.`)      emission, Lean elaboration)
+        (stock 0.17.1,             (build-obj -fno-emit-bin -OReleaseSafe          (--assume-weak-exports,
+         -target x86_64-linux-      -target x86_64-linux-musl -mcpu=baseline -lc,    --diagnostics-json, then
+         musl -lc)                  Zig's libc as the module `zigc`,                 emission, Lean elaboration)
+                                    ZIG_AIR_JSON_FILTER = the closure of `c_f.`)
 ```
 
 * **translate-c** (Zig 0.17.1) is the Aro-based translator in `lib/compiler/translate-c/`,
@@ -33,10 +33,8 @@ f.c ──zig translate-c──▶ c_f.zig ──patched Zig 0.17.1 (AIR only)�
   names of the referenced functions that have no AIR and exports again, and at the end every
   exported function the C module does not reach (another instance behind the same prefix) is
   removed. Panic handlers are the translator's own boundary and are never exported.
-* The translator runs with `--allocator-model translated`
-  ([allocator-model.md](allocator-model.md)), the default. Translated C
-  has no `std.mem.Allocator`; only this mode admits recovering a typed pointer from `void *`
-  (`?*anyopaque` → `[*c]T`), which it checks to be free of error storage.
+* Translated C has no `std.mem.Allocator`. A typed pointer may be recovered from `void *`
+  (`?*anyopaque` → `[*c]T`).
 * Non-`static` C functions become `pub export fn`; `static` ones become `pub fn` with
   `callconv(.c)`. The harness exports every function reachable from `entry`.
 * The AIR is exported from the compilation that `zig build-exe -target x86_64-linux-musl -lc`
@@ -95,7 +93,7 @@ resetting any state it uses. Inputs are Q01's `INPUTS` (`tests/roadmap/fuzz/zig_
 | `translate_c` | `zig translate-c` 0.17.1; warnings, and C functions (from `nm` of the C object) that became `extern fn` | `ok`, `demoted`, `failed` |
 | `zig_native` | `zig test -OReleaseSafe -lc` on the host of the translated Zig (translated for x86_64-linux-musl) plus `expectEqual` against the C values; target-dependent header declarations such as `jmp_buf` are host-checked only | `ok`, `mismatch`, `compile_error`, `runtime_error` (a ReleaseSafe panic) |
 | `air_export` | patched Zig 0.17.1 AIR export (as `scripts/translate.sh`), closed over the std callees | `ok`, `failed` |
-| `air2lean` | `air2lean --diagnostics-json --allocator-model translated`; diagnostic codes | `checked`, `rejected` |
+| `air2lean` | `air2lean --diagnostics-json`; diagnostic codes | `checked`, `rejected` |
 | `lean` | emission, Q01's `#guard` checks of `entry` on `mem0` (`zig_gen.lean_checks`), `lake env lean` | `ok`, `guard_failed`, `elab_failed`, `emit_failed`, `deferred` |
 
 `lean` runs only when air2lean accepted the program and the translated Zig agreed with C.
@@ -426,10 +424,10 @@ Closed since the 0.16.0 baseline:
 * **G1b (d), a function pointer parameter.** The C-ABI conversion converts a function pointer and
   the calls through it (§Function pointers): `qsort`, `qsort_r` and `bsearch` bind with the
   program's comparators.
-* **G2 (Zig 0.17.1 casts of an optional pointer).** Both allocator models admit
+* **G2 (Zig 0.17.1 casts of an optional pointer).** The checker admits
   `?*anyopaque` ↔ `[*c]T` for every pointee (`memcpy_loops`; the opaque round trip,
   [audit](architecture-audit/2026-12-17-error-storage-cast-rules.md)); the self-referential struct
-  cast (`linked_list`) translates in both modes; Zig 0.17.1's `int_from_ptr`/`ptr_cast` of
+  cast (`linked_list`) translates; Zig 0.17.1's `int_from_ptr`/`ptr_cast` of
   `?*T` get the cast rules of the ≤0.16 `bitcast` (`casts`).
 * **G3 (Zig 0.16.0 `p.*.f[i]`).** Not in 0.17.1.
 * **G4 (negative `[*c]` index).** The item index of a C pointer is signed

@@ -1,6 +1,7 @@
 import ZigLean.Sep.Core.Const
 import ZigLean.Sep.Sync.Lock
 import ZigLean.Sep.Os.OsFutex
+import ZigLean.Sep.Thread.TurnCost
 
 /-!
 # The rules of a lock's code, over full-state resources
@@ -20,8 +21,8 @@ places before and after are the code's transitions (`LPh.next`, the table); a ru
 | Rule | Op | Place before | Place after |
 |---|---|---|---|
 | `wp_cas` | `cmpxchg(0 → 1)`, acquire | `out` | `holds` (with the resource), `spin` (read `1`), `spin` or `wait` (read `c`) |
-| `wp_orLock` | `or(1)`, acquire (`c = 3`) | `out` | `holds` (read `0`), or `spin` (read `1` or `3`) |
-| `wp_casWeakLock` | weak `cmpxchg(0 → 1)`, acquire (off x86) | `out` | `holds`, or `spin` (any failure) |
+| `wp_orLock` | `or(1)`, acquire (`c = 3`) | `out` | `holds` (read `0`), or `spin` or `out` (read `1` or `3`) |
+| `wp_casWeakLock` | weak `cmpxchg(0 → 1)`, acquire (off x86) | `out` | `holds`, or `spin` or `out` (any failure) |
 | `wp_loadLock` | load, relaxed | any but `gone`, `away` and `holdsAway` | the same |
 | `Fits.toWait` | (no op) | `spin` | `wait` |
 | `wp_xchgLock` | `xchg(c)`, acquire | `spin` | `holds` (read `0`), or `spin` or `wait` |
@@ -30,6 +31,7 @@ places before and after are the code's transitions (`LPh.next`, the table); a ru
 | `wp_recursionCheck` | `os_unfair_lock`'s recursion check | not holding | the same |
 | `wp_unfairWait` | `os_unfair_lock`'s sleep (`SyncOp.unfairWait`) | `wait` | `spin` |
 | `wp_unfairRelease` | release RMW `unfairHeld → 0` (`c = 1`) | `holds` | `wake` |
+| `wp_unfairWake` | `os_unfair_lock_unlock`'s wake of one waiter | `wake` | `out` |
 | `wp_osWait` | OS futex wait for `c` (`Os.futexWait`, OSF-01) | `spin` | `spin` |
 | `wp_ulockResult` | macOS wait's return code (`Os.Darwin.ulockResult`, OSF-01) | any | the same |
 | `wp_osWake` | OS futex wake of `w ≥ 1` or all (`Os.futexWake`, OSF-02) | `wake` | `out`, or `wake` (spurious `EINTR`) |
@@ -124,9 +126,15 @@ variable {γ : Type} {L : FLock γ} {K : FPrim γ} {Tgt : Type} {P : Proto Tgt �
 
 /-! ## A protocol with the lock -/
 
+/-- A thread in the lock's code (`LPh.busy`) runs a lock with a word (`LockWord.WInv.hasWord`). -/
+theorem Fits.hasWord (hP : L.Fits K P U ok) {t : ThreadId} {G : ThreadId → γ} {m : Mem} {g : γ}
+    (hi : P.inv (upd G t g) m) (hg : (L.ph g).busy = true) : L.HasWord := by
+  obtain ⟨rX, hL, -⟩ := (hP.inv _ _).mp hi
+  exact hL.w.hasWord (u := t) (by show (L.ph (upd G t g t)).busy = _; rw [upd_self]; exact hg)
+
 /-- A protocol's lock invariant makes the word a live writable word (`Mem.wordAt`), which the
 futex rows' address validation needs. -/
-theorem Fits.wordAt (hP : L.Fits K P U ok) {G : ThreadId → γ} {m : Mem} (hi : P.inv G m) :
+theorem Fits.wordAt [L.HasWord] (hP : L.Fits K P U ok) {G : ThreadId → γ} {m : Mem} (hi : P.inv G m) :
     m.wordAt L.ptr = true := by
   obtain ⟨rX, hL, -⟩ := (hP.inv _ _).mp hi
   obtain ⟨blk, hb, hl, hs, ha, hk, hlo⟩ := hL.w.blk
@@ -299,8 +307,39 @@ theorem Fits.wp_preservePart (hP : L.Fits K P U ok) {α : Type} {A : FAssn} {p :
 
 variable {σ α : Type} [Packed α 32]
 
+/-- A covered stop of a thread in the lock's code is charged, at an op that reserves nothing and
+does not wait. -/
+theorem Fits.charged (hP : L.Fits K P U ok) {t : ThreadId} {N : Nat} {G : ThreadId → γ} {g : γ}
+    {op : SyncOp Tgt} (hg : L.ph g ≠ .gone) (hch : P.Covered t N G g)
+    (hop : ∀ cr, ¬ P.fin g → P.StopOk cr t op g 0 := by exact fun _ h => ⟨h, trivial⟩) :
+    P.Charged t op N G g :=
+  hch.charged fun cr _ => hop cr fun hf => hg (hP.fin _ hf)
+
 /-- The common shape of an op's rule: a pick, then a `MemM` op of `t` from the invariant at the
-stop. -/
+stop. The op returns (`hret`), which a protocol without a turn cost need not show (`Fits.pick`). -/
+theorem Fits.pick_charged {count : Mem → Nat} {x : Nat → MemM β} (hP : L.Fits K P U ok) {s : σ}
+    {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+    (hi : P.inv (upd G t g) m) {Q : β × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hch : P.Charged t (.pick count) m.threads.size G g)
+    (hret : P.Partial ∨ ∀ c m, ((x c).run m).run ≠ none)
+    (hnoErr : ∀ (G₁ : ThreadId → γ) (rX : Res) (m₁ : Mem) (c : Nat), G₁ t = g → L.Inv G₁ rX { m₁ with current := t } →
+      (c < count { m₁ with current := t } ∨ count { m₁ with current := t } = 0 ∧ c = 0) →
+      ∀ e, ((x c).run { m₁ with current := t }).run ≠ some (.error e))
+    (h : ∀ k, n = k + 1 → ∀ (G₁ : ThreadId → γ) (rX : Res) (m₁ : Mem) (c : Nat) (r : β) (m' : Mem), G₁ t = g → L.Inv G₁ rX { m₁ with current := t } →
+      U G₁ rX { m₁ with current := t } →
+      ((x c).run { m₁ with current := t }).run = some (.ok (r, m')) → m'.threads = m₁.threads ∧
+      Q (r, s) G₁ m' k) :
+    P.WP t ((do let c ← (pickC count : CM Tgt σ Nat); callMC (x c)).run s) Q G m n := by
+  simp only [StateT.run_bind]
+  refine WP.bind (WP.pickC_charged fun k hk => ⟨g, hi, hch, fun G₁ m₁ hg₁ hi₁ ht c hcr => ?_⟩)
+  obtain ⟨rX, hiL, hU, -⟩ := hP.curT t hi₁ ht
+  have hU' := hP.curU t hU ht
+  refine WP.callMC (fun e he => (hnoErr G₁ rX m₁ c hg₁ hiL hcr e he).elim) (fun r m' hr => ?_)
+    fun hn => hret.resolve_right fun h => h _ _ hn
+  obtain ⟨h1, h2⟩ := h k hk G₁ rX m₁ c r m' hg₁ hiL hU' hr
+  exact ⟨by rw [h1], h2⟩
+
+/-- `Fits.pick_charged` without a turn cost. -/
 theorem Fits.pick {count : Mem → Nat} {x : Nat → MemM β} (hP : L.Fits K P U ok) {s : σ}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hi : P.inv (upd G t g) m)
     {Q : β × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -312,33 +351,30 @@ theorem Fits.pick {count : Mem → Nat} {x : Nat → MemM β} (hP : L.Fits K P U
       ((x c).run { m₁ with current := t }).run = some (.ok (r, m')) → m'.threads = m₁.threads ∧
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((do let c ← (pickC count : CM Tgt σ Nat); callMC (x c)).run s) Q G m n := by
-  simp only [StateT.run_bind]
-  refine WP.bind (WP.pickC_exists fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ ht c hcr => ?_⟩)
-  obtain ⟨rX, hiL, hU, -⟩ := hP.curT t hi₁ ht
-  have hU' := hP.curU t hU ht
-  refine WP.callMC (fun e he => (hnoErr G₁ rX m₁ c hg₁ hiL hcr e he).elim) fun r m' hr => ?_
-  obtain ⟨h1, h2⟩ := h k hk G₁ rX m₁ c r m' hg₁ hiL hU' hr
-  exact ⟨by rw [h1], h2⟩
+    P.WP t ((do let c ← (pickC count : CM Tgt σ Nat); callMC (x c)).run s) Q G m n :=
+  hP.pick_charged hi (.of_none hcost) (.inl (.inr hcost)) hnoErr h
 
 /-- `lock`'s first try, `cmpxchg(unlocked → locked_once)`, by thread `t` at `out` (`g`), at an
 entry place of the primitive (`hen`): it holds the lock, or it is at `spin`, or (it read
-`contended`) at `p`, the futex wait or `spin` (as `wp_xchgLockOn`). -/
-theorem wp_casOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LPh}
+`contended`) at `p`, the futex wait or `spin` (as `wp_xchgLockOn`). The stop is covered; the thread
+goes on with the ghost value that it stopped with. -/
+theorem wp_casOn_covered (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LPh}
     (hp : p = .spin ∨ p = .wait) {s : σ} {t : ThreadId}
     {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .out) (hok : ok g)
     (hen : K.enter (K.pl.ph g))
     (hi : P.inv (upd G t g) m) {Q : Option α × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t →
+    (hch : P.Covered t m.threads.size G g)
+    (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t → G₁ t = g →
       ((r = none ∧ ∃ rL, P.inv (upd G₁ t (L.set g .holds rL)) m') ∨
        (r = some S.one ∧ P.inv (upd G₁ t (L.set g .spin rnil)) m') ∨
        (r = some S.two ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
-      Q (r, s) G₁ m' k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
+      Q (r, s) G₁ m' k) :
     P.WP t ((cmpxchgAsC .acquire .relaxed 4 L.ptr S.unl S.one : CM Tgt σ (Option α)).run s)
       Q G m n := by
+  have := S.hasWord hS
   unfold cmpxchgAsC
-  refine hP.pick hi
+  refine hP.pick_charged hi (hP.charged (by rw [hg]; decide) hch)
+    (.inr fun c => cmpxchgAs_run_ne_none c _ _ _ _ _ _)
     (fun G₁ rX m₁ c hg₁ hiL hcr => hiL.w.cas_noErr S hS
       ((hiL.ht (t := t) (by rw [hg₁, hg]; decide)).1)
       (by show L.ph (G₁ t) ≠ _; rw [hg₁, hg]; decide) hcr)
@@ -351,7 +387,7 @@ theorem wp_casOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LP
     LPh.next_of_eq (by rw [hg₁, hg])
   have hen₁ : L.ph (G₁ t) = .out → K.enter (K.pl.ph (G₁ t)) := fun _ => by rw [hg₁]; exact hen
   obtain ⟨hst, hcu, hcase⟩ := hiL.w.cas S hS hph hp rfl hr
-  refine ⟨hst.threads, h k hk G₁ m' r hcu ?_⟩
+  refine ⟨hst.threads, h k hk G₁ m' r hcu hg₁ ?_⟩
   have hrel : L.ph (G₁ t) = .holds → ∀ p : LPh, p ≠ .holds →
       L.Before m' (({ m₁ with current := t } : Mem).clocks[t]!) := fun h => by
     rw [h] at hnh; cases hnh
@@ -370,6 +406,23 @@ theorem wp_casOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LP
     · have := hP.step hiL hU hok₁ (hnx _ rfl) hen₁ hst (fun h' => hrel h' _) (.none hnh rfl)
         (hiL.lstepAt hst hnh hng (by decide) hw)
       rwa [hg₁] at this
+
+/-- `wp_casOn_covered` without a turn cost. -/
+theorem wp_casOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LPh}
+    (hp : p = .spin ∨ p = .wait) {s : σ} {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .out) (hok : ok g)
+    (hen : K.enter (K.pl.ph g))
+    (hi : P.inv (upd G t g) m) {Q : Option α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t →
+      ((r = none ∧ ∃ rL, P.inv (upd G₁ t (L.set g .holds rL)) m') ∨
+       (r = some S.one ∧ P.inv (upd G₁ t (L.set g .spin rnil)) m') ∨
+       (r = some S.two ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
+      Q (r, s) G₁ m' k)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((cmpxchgAsC .acquire .relaxed 4 L.ptr S.unl S.one : CM Tgt σ (Option α)).run s)
+      Q G m n :=
+  wp_casOn_covered hP S hS hp hg hok hen hi (.of_none hcost)
+    fun k hk G₁ m' r hc _ => h k hk G₁ m' r hc
 
 /-- A lock step of `t` (not the holder) to a place `p` that does not hold the lock, as the
 protocol's invariant. -/
@@ -413,7 +466,37 @@ theorem Fits.stepRel (hP : L.Fits K P U ok) {G₁ : ThreadId → γ} {rX : Res} 
 /-- `lock`'s loop, `xchg(contended)`, by thread `t` at `spin` (`g`): it holds the lock, or it
 goes to `p`: the futex wait (`wait`, a wait model's next step) or `spin` (a wait that has steps
 of its own before it sleeps: the OS wait `wp_osWait` in std's translated `Thread.Futex.wait`, and
-the `Io` futex contract's `waitLock_wp`). -/
+the `Io` futex contract's `waitLock_wp`). The stop is covered; the thread goes on with the ghost
+value that it stopped with, and an exchange that finds the lock taken proves that it is not free. -/
+theorem wp_xchgLockOn_covered (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LPh}
+    (hp : p = .spin ∨ p = .wait) {s : σ}
+    {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .spin)
+    (hok : ok g) (hi : P.inv (upd G t g) m) {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hch : P.Covered t m.threads.size G g)
+    (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t → G₁ t = g →
+      ((r = S.unl ∧ ∃ rL, P.inv (upd G₁ t (L.set g .holds rL)) m') ∨
+       (r ≠ S.unl ∧ ¬ L.Free G₁ ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
+      Q (r, s) G₁ m' k) :
+    P.WP t ((atomicRmwAsC .xchg .acquire 4 L.ptr S.two : CM Tgt σ α).run s) Q G m n := by
+  have := S.hasWord hS
+  unfold atomicRmwAsC
+  refine hP.pick_charged hi (hP.charged (by rw [hg]; decide) hch)
+    (.inr fun c => atomicRmwAs_run_ne_none c _ _ _ _ _)
+    (fun G₁ rX m₁ c hg₁ hiL hcr => hiL.w.xchg_noErr S hS
+      ((hiL.ht (t := t) (by rw [hg₁, hg]; decide)).1)
+      (by show L.ph (G₁ t) ≠ _; rw [hg₁, hg]; decide) hcr)
+    fun k hk G₁ rX m₁ c r m' hg₁ hiL hU hr => ?_
+  have hph : L.pl G₁ t = .spin := by show L.ph (G₁ t) = _; rw [hg₁, hg]
+  obtain ⟨hst, hcu, hcase⟩ := hiL.w.xchgLock S hS hph hp rfl hr
+  refine ⟨hst.threads, h k hk G₁ m' r hcu hg₁ ?_⟩
+  rcases hcase with ⟨hr', hF, hw, hacq⟩ | ⟨hr', hnF, hw⟩
+  · exact .inl ⟨hr', hP.stepAcq hg₁ hok (LPh.next_of_eq hg rfl)
+      (fun h => nomatch hg.symm.trans h) (by rw [hg]; decide) hiL hU hst hF hacq hw⟩
+  · rcases hp with rfl | rfl <;>
+    exact .inr ⟨hr', hnF, hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl)
+      (fun h => nomatch hg.symm.trans h) (by rw [hg]; decide) (by decide) hiL hU hst hw⟩
+
+/-- `wp_xchgLockOn_covered` without a turn cost. -/
 theorem wp_xchgLockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p : LPh}
     (hp : p = .spin ∨ p = .wait) {s : σ}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .spin)
@@ -423,24 +506,37 @@ theorem wp_xchgLockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {p
        (r ≠ S.unl ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((atomicRmwAsC .xchg .acquire 4 L.ptr S.two : CM Tgt σ α).run s) Q G m n := by
+    P.WP t ((atomicRmwAsC .xchg .acquire 4 L.ptr S.two : CM Tgt σ α).run s) Q G m n :=
+  wp_xchgLockOn_covered hP S hS hp hg hok hi (.of_none hcost) fun k hk G₁ m' r hc _ hr =>
+    h k hk G₁ m' r hc (hr.imp_right fun h => ⟨h.1, h.2.2⟩)
+
+/-- `unlock`'s `xchg(unlocked)`, by the holder `t` (`g`). The stop is covered; the thread goes on with
+the ghost value that it stopped with. -/
+theorem wp_xchgUnlockOn_covered (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {s : σ}
+    {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .holds)
+    (hok : ok g) (hi : P.inv (upd G t g) m) {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hch : P.Covered t m.threads.size G g)
+    (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t → G₁ t = g →
+      ((r = S.one ∧ P.inv (upd G₁ t (L.set g .out rnil)) m') ∨
+       (r = S.two ∧ P.inv (upd G₁ t (L.set g .wake rnil)) m')) →
+      Q (r, s) G₁ m' k) :
+    P.WP t ((atomicRmwAsC .xchg .release 4 L.ptr S.unl : CM Tgt σ α).run s) Q G m n := by
+  have := S.hasWord hS
   unfold atomicRmwAsC
-  refine hP.pick hi
+  refine hP.pick_charged hi (hP.charged (by rw [hg]; decide) hch)
+    (.inr fun c => atomicRmwAs_run_ne_none c _ _ _ _ _)
     (fun G₁ rX m₁ c hg₁ hiL hcr => hiL.w.xchg_noErr S hS
       ((hiL.ht (t := t) (by rw [hg₁, hg]; decide)).1)
       (by show L.ph (G₁ t) ≠ _; rw [hg₁, hg]; decide) hcr)
     fun k hk G₁ rX m₁ c r m' hg₁ hiL hU hr => ?_
-  have hph : L.pl G₁ t = .spin := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  obtain ⟨hst, hcu, hcase⟩ := hiL.w.xchgLock S hS hph hp rfl hr
-  refine ⟨hst.threads, h k hk G₁ m' r hcu ?_⟩
-  rcases hcase with ⟨hr', hF, hw, hacq⟩ | ⟨hr', hw⟩
-  · exact .inl ⟨hr', hP.stepAcq hg₁ hok (LPh.next_of_eq hg rfl)
-      (fun h => nomatch hg.symm.trans h) (by rw [hg]; decide) hiL hU hst hF hacq hw⟩
-  · rcases hp with rfl | rfl <;>
-    exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl)
-      (fun h => nomatch hg.symm.trans h) (by rw [hg]; decide) (by decide) hiL hU hst hw⟩
+  have hph : L.pl G₁ t = .holds := by show L.ph (G₁ t) = _; rw [hg₁, hg]
+  obtain ⟨hst, hcu, hbf, hcase⟩ := hiL.w.xchgUnlock S hS hph rfl hr
+  refine ⟨hst.threads, h k hk G₁ m' r hcu hg₁ ?_⟩
+  rcases hcase with ⟨hr', hw, hrel⟩ | ⟨hr', hw, hrel⟩
+  · exact .inl ⟨hr', hP.stepRel hg₁ hok hg rfl (by decide) hiL hU hst hbf hrel hw⟩
+  · exact .inr ⟨hr', hP.stepRel hg₁ hok hg rfl (by decide) hiL hU hst hbf hrel hw⟩
 
-/-- `unlock`'s `xchg(unlocked)`, by the holder `t` (`g`). -/
+/-- `wp_xchgUnlockOn_covered` without a turn cost. -/
 theorem wp_xchgUnlockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) {s : σ}
     {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .holds)
     (hok : ok g) (hi : P.inv (upd G t g) m) {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -449,50 +545,53 @@ theorem wp_xchgUnlockOn (hP : L.Fits K P U ok) (S : States α) (hS : S.c = L.c) 
        (r = S.two ∧ P.inv (upd G₁ t (L.set g .wake rnil)) m')) →
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((atomicRmwAsC .xchg .release 4 L.ptr S.unl : CM Tgt σ α).run s) Q G m n := by
-  unfold atomicRmwAsC
-  refine hP.pick hi
-    (fun G₁ rX m₁ c hg₁ hiL hcr => hiL.w.xchg_noErr S hS
-      ((hiL.ht (t := t) (by rw [hg₁, hg]; decide)).1)
-      (by show L.ph (G₁ t) ≠ _; rw [hg₁, hg]; decide) hcr)
-    fun k hk G₁ rX m₁ c r m' hg₁ hiL hU hr => ?_
-  have hph : L.pl G₁ t = .holds := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  obtain ⟨hst, hcu, hbf, hcase⟩ := hiL.w.xchgUnlock S hS hph rfl hr
-  refine ⟨hst.threads, h k hk G₁ m' r hcu ?_⟩
-  rcases hcase with ⟨hr', hw, hrel⟩ | ⟨hr', hw, hrel⟩
-  · exact .inl ⟨hr', hP.stepRel hg₁ hok hg rfl (by decide) hiL hU hst hbf hrel hw⟩
-  · exact .inr ⟨hr', hP.stepRel hg₁ hok hg rfl (by decide) hiL hU hst hbf hrel hw⟩
+    P.WP t ((atomicRmwAsC .xchg .release 4 L.ptr S.unl : CM Tgt σ α).run s) Q G m n :=
+  wp_xchgUnlockOn_covered hP S hS hg hok hi (.of_none hcost)
+    fun k hk G₁ m' r hc _ => h k hk G₁ m' r hc
 
 /-- **The scheduler's wake** (`SyncOp.wake`) of `c ≥ 1` waiters at the lock's word, by thread `t`
 at `wake` (`g`): it goes on at `out` (`WInv.wakePtr`). The wake of `os_unfair_lock_unlock`
-(premise OSL-01, `wp_threadWakeOn`) and of the hand model of `std.Io`'s futex
-(`IoFutexImpl.hand`). -/
+(premise OSL-01, `wp_unfairWake`) and of the hand model of `std.Io`'s futex
+(`IoFutexImpl.hand`). The stop is covered; the thread goes on with the ghost value that it stopped
+with. -/
+theorem wp_syncWakeOn_covered (hP : L.Fits K P U ok) {c : Nat} (hc : 1 ≤ c) {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake) (hok : ok g)
+    (hi : P.inv (upd G t g) m) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hch : P.Covered t m.threads.size G g)
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → G₁ t = g →
+      P.inv (upd G₁ t (L.set g .out rnil)) m' → Q () G₁ m' d) :
+    P.WP t (discard (ConcM.sync (Tgt := Tgt) (.wake L.ptr c))) Q G m n := by
+  have := hP.hasWord hi (by rw [hg]; rfl)
+  show P.WP t ((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wake L.ptr c)) Q G m n
+  refine WP.map (WP.syncC fun k hk => ⟨g, hi, hP.charged (by rw [hg]; decide) hch,
+    fun G₁ m₁ hg₁ hi₁ _ cs m' hw => ?_⟩)
+  obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
+  have hph : L.pl G₁ t = .wake := by show L.ph (G₁ t) = _; rw [hg₁, hg]
+  obtain ⟨hst, hcu, hl⟩ := hiL.w.wakePtr hph hc hw
+  exact h k (by omega) G₁ m' hcu hg₁
+    (hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun h => nomatch hg.symm.trans h)
+      (by rw [hg]; decide) (by decide) hiL hU hst hl)
+
+/-- `wp_syncWakeOn_covered` without a turn cost. -/
 theorem wp_syncWakeOn (hP : L.Fits K P U ok) {c : Nat} (hc : 1 ≤ c) {t : ThreadId}
     {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake) (hok : ok g)
     (hi : P.inv (upd G t g) m) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
       Q () G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t (discard (ConcM.sync (Tgt := Tgt) (.wake L.ptr c))) Q G m n := by
-  show P.WP t ((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wake L.ptr c)) Q G m n
-  refine WP.map (WP.sync (fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ _ cs m' hw => ?_⟩) hcost)
-  obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
-  have hph : L.pl G₁ t = .wake := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  obtain ⟨hst, hcu, hl⟩ := hiL.w.wakePtr hph hc hw
-  exact h k (by omega) G₁ m' hcu
-    (hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun h => nomatch hg.symm.trans h)
-      (by rw [hg]; decide) (by decide) hiL hU hst hl)
+    P.WP t (discard (ConcM.sync (Tgt := Tgt) (.wake L.ptr c))) Q G m n :=
+  wp_syncWakeOn_covered hP hc hg hok hi (.of_none hcost) fun d hd G₁ m' hc _ => h d hd G₁ m' hc
 
-/-- `os_unfair_lock_unlock`'s wake of one waiter (`threadFutexWakeC`, premise OSL-01) by thread
-`t` at `wake` (`g`): it goes on at `out` (`wp_syncWakeOn`). -/
-theorem wp_threadWakeOn (hP : L.Fits K P U ok) {s : σ} {t : ThreadId} {G : ThreadId → γ}
+/-- `os_unfair_lock_unlock`'s wake of one waiter (`futexWakeAt`, premise OSL-01) by thread `t` at
+`wake` (`g`): it goes on at `out` (`wp_syncWakeOn`). -/
+theorem wp_unfairWake (hP : L.Fits K P U ok) {t : ThreadId} {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .wake) (hok : ok g) (hi : P.inv (upd G t g) m)
-    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (L.set g .out rnil)) m' →
-      Q ((), s) G₁ m' d)
+      Q () G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((threadFutexWakeC L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n :=
-  WP.callC (r := futexWakeAt L.ptr 1) (wp_syncWakeOn hP (by decide) hg hok hi h)
+    P.WP t (futexWakeAt L.ptr (1 : BitVec 32) : ConcM Tgt Unit) Q G m n :=
+  wp_syncWakeOn hP (by decide) hg hok hi h
 
 /-! ### `ok = True`: every thread runs the lock's code -/
 
@@ -542,12 +641,13 @@ Stated for any `ok` (a thread with `ok` runs the lock's code), as `MutexImpl` qu
 theorem Fits.toWait (hP : L.Fits K P U ok) {t : ThreadId} {G : ThreadId → γ} {m : Mem} {g : γ}
     (hok : ok g) (hg : L.ph g = .spin) (hi : P.inv (upd G t g) m) :
     P.inv (upd G t (L.set g .wait rnil)) m := by
+  have := hP.hasWord hi (by rw [hg]; rfl)
   obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi
   have hph : L.pl (upd G t g) t = .spin := by show L.ph (upd G t g t) = _; rw [upd_self]; exact hg
   have hnh : (L.pl (upd G t g) t).held = false := by rw [hph]; rfl
   have hng : L.pl (upd G t g) t ≠ .gone := by rw [hph]; decide
   have hl := hiL.w.queue (c := m.current) (ws := m.waiters) (wk := m.woken) (p := .wait) hnh hng
-    (by decide) (by decide)
+    (by decide) (by decide) (absurd ‹_›)
     (fq_keep hiL.w (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide))
     (wit_keep hiL.w hnh (by decide)
       (fun _ => hiL.w.notQ (by rw [hph]; decide) (by rw [hph]; decide) (by rw [hph]; decide))
@@ -562,17 +662,19 @@ theorem Fits.toWait (hP : L.Fits K P U ok) {t : ThreadId} {G : ThreadId → γ} 
 
 /-- `tryLock`, `or(1)` with an acquire, by thread `t` at `out` (`g`), at an entry place of the
 primitive (`hen`). -/
-theorem wp_orLock (hP : L.Fits K P U ok) (hc3 : L.c = 3) {s : σ} {t : ThreadId} {G : ThreadId → γ}
+theorem wp_orLock {p : LPh} (hp : p = .spin ∨ p = .out) (hP : L.Fits K P U ok) (hc3 : L.c = 3)
+    {s : σ} {t : ThreadId} {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g))
     (hi : P.inv (upd G t g) m)
     {Q : BitVec 32 × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t →
       ((r = 0 ∧ ∃ rL, P.inv (upd G₁ t (L.set g .holds rL)) m') ∨
-       ((r = 1 ∨ r = 3) ∧ P.inv (upd G₁ t (L.set g .spin rnil)) m')) →
+       ((r = 1 ∨ r = 3) ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((atomicRmwC .or false .acquire 4 L.ptr (1 : BitVec 32) : CM Tgt σ (BitVec 32)).run s)
       Q G m n := by
+  have : L.HasWord := ⟨by omega⟩
   unfold atomicRmwC
   refine hP.pick hi
     (fun G₁ rX m₁ c hg₁ hiL hcr => hiL.w.rmw_noErr (by omega)
@@ -580,25 +682,27 @@ theorem wp_orLock (hP : L.Fits K P U ok) (hc3 : L.c = 3) {s : σ} {t : ThreadId}
       (by show L.ph (G₁ t) ≠ _; rw [hg₁, hg]; decide) hcr)
     fun k hk G₁ rX m₁ c r m' hg₁ hiL hU hr => ?_
   have hph : L.pl G₁ t = .out := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  obtain ⟨hst, hcu, hcase⟩ := hiL.w.orLock hc3 hph rfl hr
+  obtain ⟨hst, hcu, hcase⟩ := hiL.w.orLock hp hc3 hph rfl hr
   refine ⟨hst.threads, h k hk G₁ m' r hcu ?_⟩
   rcases hcase with ⟨hr', hF, hw, hacq⟩ | ⟨hr', hw⟩
   · exact .inl ⟨hr', hP.stepAcq hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
       (by rw [hg]; decide) hiL hU hst hF hacq hw⟩
-  · exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
+  · rcases hp with rfl | rfl <;>
+    exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
       (by rw [hg]; decide) (by decide) hiL hU hst hw⟩
 
 /-- `tryLock` off x86, a weak acquire `cmpxchg` `0 → 1` (`WInv.casWeakLock`), by thread `t` at
 `out` (`g`), at an entry place of the primitive (`hen`): it holds the lock, or (any failure,
 spurious ones too) it is at `spin`. -/
-theorem wp_casWeakLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : ThreadId}
+theorem wp_casWeakLock [L.HasWord] {p : LPh} (hp : p = .spin ∨ p = .out) (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1)
+    {s : σ} {t : ThreadId}
     {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : L.ph g = .out) (hok : ok g) (hen : K.enter (K.pl.ph g))
     (hi : P.inv (upd G t g) m)
     {Q : Option (BitVec 32) × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m' r, m'.current = t →
       ((r = none ∧ ∃ rL, P.inv (upd G₁ t (L.set g .holds rL)) m') ∨
-       ((∃ v, r = some v) ∧ P.inv (upd G₁ t (L.set g .spin rnil)) m')) →
+       ((∃ v, r = some v) ∧ P.inv (upd G₁ t (L.set g p rnil)) m')) →
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((cmpxchgWeakC (n := 32) .acquire .relaxed 4 L.ptr (0 : BitVec 32) 1 :
@@ -610,17 +714,18 @@ theorem wp_casWeakLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : Th
       (by show L.ph (G₁ t) ≠ _; rw [hg₁, hg]; decide) hcr)
     fun k hk G₁ rX m₁ c r m' hg₁ hiL hU hr => ?_
   have hph : L.pl G₁ t = .out := by show L.ph (G₁ t) = _; rw [hg₁, hg]
-  obtain ⟨hst, hcu, hcase⟩ := hiL.w.casWeakLock hc1 hph rfl hr
+  obtain ⟨hst, hcu, hcase⟩ := hiL.w.casWeakLock hp hc1 hph rfl hr
   refine ⟨hst.threads, h k hk G₁ m' r hcu ?_⟩
   rcases hcase with ⟨hr', hF, hw, hacq⟩ | ⟨hr', hw⟩
   · exact .inl ⟨hr', hP.stepAcq hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
       (by rw [hg]; decide) hiL hU hst hF hacq hw⟩
-  · exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
+  · rcases hp with rfl | rfl <;>
+    exact .inr ⟨hr', hP.stepAt hg₁ hok (LPh.next_of_eq hg rfl) (fun _ => hen)
       (by rw [hg]; decide) (by decide) hiL hU hst hw⟩
 
 /-- A relaxed load of an integer word (`L.c ≠ 1`) by thread `t` (`g`, not `gone`, `away` or
 `holdsAway`; at `out` at an entry place of the primitive): no place changes. -/
-theorem wp_loadLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : ThreadId}
+theorem wp_loadLock [L.HasWord] (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : ThreadId}
     {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : L.ph g ≠ .gone) (hna : L.ph g ≠ .away)
     (hz : L.ph g ≠ .holdsAway) (hok : ok g) (hen : L.ph g = .out → K.enter (K.pl.ph g))
@@ -642,8 +747,9 @@ theorem wp_loadLock (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {s : σ} {t : Threa
 
 /-! ### `os_unfair_lock` (macOS; premise OSL-01)
 
-The C lock's contract (`ZigLean/Conc/Call.lean`), at the word of `os_unfair_lock` (`L.c = 1`: its
-in-use state is the lock's handle bytes, `LockWord.Bytes`). -/
+The operations of the C lock's contract (`ZigLean/Conc/Call.lean`), at the word of
+`os_unfair_lock` (`L.c = 1`: its in-use state is the lock's handle bytes, `LockWord.Bytes`). The OS
+rows over them have `wp_osUnfairLock` and `wp_osUnfairUnlock` (`ZigLean/Sep/Std/ThreadMutex.lean`). -/
 
 /-- One try of `os_unfair_lock_lock`/`trylock` (`osUnfairTryC`), by thread `t` at `out` (at an
 entry place of the primitive) or `spin` (`g`): it holds the lock, or it goes to `wait`. -/
@@ -657,6 +763,7 @@ theorem wp_unfairTry (hP : L.Fits K P U ok) (hc1 : L.c = 1) {s : σ} {t : Thread
       Q (r, s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((osUnfairTryC L.ptr : CM Tgt σ Bool).run s) Q G m n := by
+  have : L.HasWord := ⟨by omega⟩
   have hnh : (L.ph g).held = false := by rcases hg with h | h <;> rw [h] <;> rfl
   have hng : L.ph g ≠ .gone := by rcases hg with h | h <;> rw [h] <;> decide
   have hnx : ∀ p, p = .holds ∨ p = .wait → (L.ph g).next p = true := by
@@ -677,7 +784,7 @@ theorem wp_unfairTry (hP : L.Fits K P U ok) (hc1 : L.c = 1) {s : σ} {t : Thread
 
 /-- The recursion check of `os_unfair_lock_lock` (`Thread.unfairRecursionCheck`) by thread `t`
 (`g`, which does not hold the lock), the current thread: it passes and changes nothing. -/
-theorem wp_recursionCheck (hP : L.Fits K P U ok) {t : ThreadId} {G : ThreadId → γ}
+theorem wp_recursionCheck [L.HasWord] (hP : L.Fits K P U ok) {t : ThreadId} {G : ThreadId → γ}
     {m : Mem} {n : Nat} {g : γ} (hg : (L.ph g).held = false) (hc : m.current = t)
     (hi : P.inv (upd G t g) m) {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : Q () G m n) :
@@ -699,6 +806,7 @@ theorem wp_unfairWait (hP : L.Fits K P U ok) (hc1 : L.c = 1) {s : σ} {t : Threa
       P.inv (upd G₁ t (L.set g .spin rnil)) m' → Q ((), s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((osUnfairWaitC L.ptr : CM Tgt σ Unit).run s) Q G m n := by
+  have : L.HasWord := ⟨by omega⟩
   refine WP.osUnfairWaitC fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ => ?_⟩
   obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
   have hph : L.pl G₁ t = .wait := by show L.ph (G₁ t) = _; rw [hg₁, hg]
@@ -730,6 +838,7 @@ theorem wp_unfairRelease (hP : L.Fits K P U ok) (hc1 : L.c = 1) {s : σ} {t : Th
       P.inv (upd G₁ t (L.set g .wake rnil)) m' → Q ((), s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((osUnfairReleaseC L.ptr : CM Tgt σ Unit).run s) Q G m n := by
+  have : L.HasWord := ⟨by omega⟩
   unfold osUnfairReleaseC
   refine hP.pick hi
     (fun G₁ rX m₁ c hg₁ hiL hcr => hiL.w.unfairRelease_noErr hc1
@@ -795,6 +904,7 @@ theorem wp_osWait (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) {e : BitVec 32}
       Q r G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (Os.futexWait L.ptr e false false : ConcM Tgt Os.WaitResult) Q G m n := by
+  have := hP.hasWord hi (by rw [hg]; rfl)
   subst he
   have hng : L.ph g ≠ .gone := by rw [hg]; decide
   have hna : L.ph g ≠ .away := by rw [hg]; decide
@@ -911,6 +1021,7 @@ theorem wp_osWake (hP : L.Fits K P U ok) {w : Option Nat} (hw : ∀ k, w = some 
        spurious = true ∧ r = none ∧ P.inv (upd G₁ t g) m') → Q r G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (Os.futexWake L.ptr false w spurious : ConcM Tgt (Option Nat)) Q G m n := by
+  have := hP.hasWord hi (by rw [hg]; rfl)
   refine WP.osFutexWake fun k hk => ⟨g, hi, fun G₁ m₁ hg₁ hi₁ ht => ?_⟩
   obtain ⟨rX, hiL, hU⟩ := (hP.inv _ _).mp hi₁
   refine ⟨L.key m₁, hiL.w.blk.keyAt, fun cs m' hr => ?_, fun hs => ?_⟩

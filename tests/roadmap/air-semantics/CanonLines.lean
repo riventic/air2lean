@@ -10,12 +10,12 @@ rewrite it is.
 * bound only up to `≼` (illegal behaviour admitted before): on `ub-refined-Canon`, not on
   `trusted-Canon` and not off both lines. An item pointer folded with its `load` (`itemReads`),
   also of a C pointer and with debug information between the two (`Drop.execFunc_noDebug`),
-  an unread item pointer of a plain pointer type (`dropDeadRuntimeLanePtrs`), and a pointer
+  an unread runtime lane pointer (`dropDeadRuntimeLanePtrs`), Sema's placeholder and a pointer formed
+  from it (`dropDeadAllocPlaceholders`), and a pointer
   formation and its cast moved past a null check (`sinkPastChecks`).
-* bound in nothing that says something about the run: on `trusted-Canon`. A placeholder that
-  `Sem` leaves stuck (`dropDeadAllocPlaceholders`, admitted by the drop obligation only as
-  stuck) and a runtime lane pointer of a bit-packed vector as Zig exports it (`host_size` the
-  vector's length: no plain pointer, so its formation is stuck inside the count).
+* bound in nothing that says something about the run: on `trusted-Canon`. A lane pointer that is not
+  formed from its vector, which `Sem` leaves stuck.
+* bound in `=`: on neither line. 0.17.1's cast to a lane pointer as `ptr_elem_ptr` (`laneElemPtrs`).
 * bound in `⊑`: on neither line. A function without its `0 <= x` and its repeated check
   (`dropTrueChecks`); without the only check of a comparison, or where the drop changes a local's
   class, bound in nothing. A read-only copy read by whole `load`s (`forwardReadOnlyCopies`).
@@ -33,11 +33,12 @@ open Air2Lean Air2Lean.Raw
 /-- 0 `void`, 1 `noreturn`, 2 `u8`, 3 `*u8`, 4 `usize`, 5 `bool`, 6 `@Vector(4, bool)`,
 7 `*@Vector(4, bool)`, 8 its lane pointer as exported, 9 `[4]u8`, 10 `*[4]u8`, 11 the lane
 pointer without `host_size`, 12 `*const u8`, 13 `**u8`, 14 `*const *u8`, 15 `[*c]u8`,
-16 `*allowzero u8`. -/
+16 `*allowzero u8`, 17 the pointer to lane 1 of the vector. -/
 def types : Array Ty := #[
   .void, .noreturn, .int false 8, .ptr "one" false 2, .int false 64, .bool, .vector 4 5,
   .ptr "one" false 6, .ptr "one" false 5, .array 4 2 false, .ptr "one" false 9, .ptr "one" false 5,
-  .ptr "one" true 2, .ptr "one" false 3, .ptr "one" true 3, .ptr "c" false 2, .ptr "one" false 2]
+  .ptr "one" true 2, .ptr "one" false 3, .ptr "one" true 3, .ptr "c" false 2, .ptr "one" false 2,
+  .ptr "one" false 5]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -47,7 +48,8 @@ def layouts : Array Layout := #[
   { size := some 1, align := some 1 }, ptrLayout, { ptrLayout with runtimeLane := true, hostSize := 4 },
   { size := some 4, align := some 1 }, ptrLayout, { ptrLayout with runtimeLane := true },
   ptrLayout, { ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 },
-  { ptrLayout with allowzero := true }, { ptrLayout with allowzero := true }]
+  { ptrLayout with allowzero := true }, { ptrLayout with allowzero := true },
+  { ptrLayout with vectorIndex := some 1, hostSize := 4 }]
 
 def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
   { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
@@ -91,9 +93,19 @@ def sharedId : Func × Func :=
 def placeholder : RawFunc :=
   fn #[] 0 #[inst 0 "bitcast" 3 #[.int 4 0], inst 1 "ret" 1 #[.void]]
 
-/-- An unread runtime lane pointer of type `lane` into `*@Vector(4, bool)`. -/
-def lanePtr (lane : TyId) : RawFunc :=
-  fn #[7, 4] 0 #[arg 0 7 0, arg 1 4 1, inst 2 "ptr_elem_ptr" lane #[.inst 0, .inst 1],
+/-- The placeholder of a `[4]u8` with the unread pointer to its item 1. -/
+def placeholderItem : RawFunc :=
+  fn #[] 0 #[inst 0 "bitcast" 10 #[.int 4 0], inst 1 "ptr_elem_ptr" 3 #[.inst 0, .int 4 1], inst 2 "ret" 1 #[.void]]
+
+/-- `&v[1]` of `v: *@Vector(4, bool)` as Zig 0.17.1 writes it, passed to a function. -/
+def laneCast (base : TyId) : RawFunc :=
+  { fn #[base] 17 #[arg 0 base 0, inst 1 "ptr_cast" 17 #[.inst 0], inst 2 "ret" 1 #[.inst 1]] with
+    version? := some .v0_17_1,
+    profile := { name := "abi64-le-v1", schema := 12, zigVersion := ZigVersion.v0_17_1.toString } }
+
+/-- An unread runtime lane pointer of type `lane`, formed from a pointer of the type `base`. -/
+def lanePtr (lane : TyId) (base : TyId := 7) : RawFunc :=
+  fn #[base, 4] 0 #[arg 0 base 0, arg 1 4 1, inst 2 "ptr_elem_ptr" lane #[.inst 0, .inst 1],
     inst 3 "ret" 1 #[.void]]
 
 /-- `const p = &x; return p.*;` for the parameter `x`. -/
@@ -152,6 +164,13 @@ def checks : List (String × Bool) := [
   ("lines.noDebug.id.trusted", (CanonCertificate.boundRel sharedId.1 sharedId.2).isNone),
   ("lines.lanePtr.plain.ub",
     lines (lanePtr 11) == some (["dropDeadRuntimeLanePtrs"], [], ["dropDeadRuntimeLanePtrs"])),
+  ("lines.lanePtr.bits.ub",
+    lines (lanePtr 8) == some (["dropDeadRuntimeLanePtrs"], [], ["dropDeadRuntimeLanePtrs"])),
+  ("lines.lanePtr.array.trusted",
+    lines (lanePtr 8 10) == some (["dropDeadRuntimeLanePtrs"], ["dropDeadRuntimeLanePtrs"], [])),
+  ("lines.laneCast.bound", (lines (laneCast 7)).any fun (fired, trusted, ub) =>
+    fired.contains "laneElemPtrs" && trusted.isEmpty && ub.isEmpty),
+  ("lines.laneCast.array", (lines (laneCast 10)).any fun (fired, _, _) => !fired.contains "laneElemPtrs"),
   ("lines.sink.cast.ub", lines cPrefix == some (["sinkPastChecks"], [], ["sinkPastChecks"])),
   ("lines.trueChecks.both.bound", lines trueChecks == some (["dropTrueChecks"], [], [])),
   ("lines.trueChecks.both.le", without trueChecks [2, 3, 20, 21] == some (some .le)),
@@ -160,10 +179,10 @@ def checks : List (String × Bool) := [
   ("lines.copy.bound", lines copy == some (["forwardReadOnlyCopies"], [], [])),
   ("lines.copy.class.trusted",
     lines copyOfAddress == some (["forwardReadOnlyCopies"], ["forwardReadOnlyCopies"], [])),
-  ("lines.placeholder.trusted",
-    lines placeholder == some (["dropDeadAllocPlaceholders"], ["dropDeadAllocPlaceholders"], [])),
-  ("lines.lanePtr.bits.trusted",
-    lines (lanePtr 8) == some (["dropDeadRuntimeLanePtrs"], ["dropDeadRuntimeLanePtrs"], []))]
+  ("lines.placeholder.ub",
+    lines placeholder == some (["dropDeadAllocPlaceholders"], [], ["dropDeadAllocPlaceholders"])),
+  ("lines.placeholder.item.ub",
+    lines placeholderItem == some (["dropDeadAllocPlaceholders"], [], ["dropDeadAllocPlaceholders"]))]
 
 end CanonLines
 

@@ -48,8 +48,12 @@ inductive Ph where
   | w2
   /-- `main` in the event's wait of the second round, and after it. -/
   | e2
+  /-- `main` in its first join: it consumed the first task's handle. -/
+  | jw1
   /-- `main` after its first join. -/
   | j1
+  /-- `main` in its second join. -/
+  | jw2
   /-- A task before (or in) `lock`. -/
   | lk
   /-- A task that holds the mutex, before its store. -/
@@ -65,7 +69,7 @@ inductive Ph where
 namespace Ph
 
 def isMain : Ph → Bool
-  | .pre | .sm1 | .w1 | .e1 | .s1 | .rs | .zr | .sm2 | .w2 | .e2 | .j1 => true
+  | .pre | .sm1 | .w1 | .e1 | .s1 | .rs | .zr | .sm2 | .w2 | .e2 | .jw1 | .j1 | .jw2 => true
   | _ => false
 
 def isTask : Ph → Bool
@@ -102,12 +106,12 @@ def one : Ph → Bool
 
 /-- `main` after its second spawn. -/
 def late : Ph → Bool
-  | .w2 | .e2 | .j1 => true
+  | .w2 | .e2 | .jw1 | .j1 | .jw2 => true
   | _ => false
 
 /-- `main` in the second round. -/
 def two : Ph → Bool
-  | .zr | .sm2 | .w2 | .e2 | .j1 => true
+  | .zr | .sm2 | .w2 | .e2 | .jw1 | .j1 | .jw2 => true
   | _ => false
 
 /-- The task that finishes the group in `main`'s round. -/
@@ -115,28 +119,47 @@ def cur (p : Ph) : ThreadId := if p.two then 2 else 1
 
 /-- `main` started the round's finish. -/
 def run : Ph → Bool
-  | .sm1 | .w1 | .e1 | .s1 | .sm2 | .w2 | .e2 | .j1 => true
+  | .sm1 | .w1 | .e1 | .s1 | .sm2 | .w2 | .e2 | .jw1 | .j1 | .jw2 => true
   | _ => false
 
 /-- The waiting bit of the group's state. -/
 def wa : Ph → Bool
-  | .e1 | .s1 | .e2 | .j1 => true
+  | .e1 | .s1 | .e2 | .jw1 | .j1 | .jw2 => true
   | _ => false
 
 /-- `main` where the round's set may still come. -/
 def wt : Ph → Bool
-  | .e1 | .e2 | .j1 => true
+  | .e1 | .e2 | .jw1 | .j1 | .jw2 => true
   | _ => false
 
 /-- `main` where it may have the waiter's role. -/
 def wr : Ph → Bool
-  | .e1 | .s1 | .rs | .e2 | .j1 => true
+  | .e1 | .s1 | .rs | .e2 | .jw1 | .j1 | .jw2 => true
   | _ => false
 
 /-- `main` after its first wait. -/
 def d1 : Ph → Bool
-  | .s1 | .rs | .zr | .sm2 | .w2 | .e2 | .j1 => true
+  | .s1 | .rs | .zr | .sm2 | .w2 | .e2 | .jw1 | .j1 | .jw2 => true
   | _ => false
+
+/-- `main` from the event's wait of the second round on. -/
+def dn : Ph → Bool
+  | .e2 | .jw1 | .j1 | .jw2 => true
+  | _ => false
+
+/-- The first task's record while `main` is there: `main`'s join call consumes the handle. -/
+def rec1 : Ph → ThreadRec
+  | .jw1 => { spawner := 0, joined := false, joiner := some 0 }
+  | .j1 | .jw2 => { spawner := 0, joined := true, joiner := some 0 }
+  | _ => { spawner := 0, joined := false }
+
+/-- The second task's record while `main` is there. -/
+def rec2 : Ph → ThreadRec
+  | .jw2 => { spawner := 0, joined := false, joiner := some 0 }
+  | _ => { spawner := 0, joined := false }
+
+theorem late_main {p : Ph} (h : p.late = true) : p.isMain = true := by
+  cases p <;> first | rfl | cases h
 
 theorem cur_ne (p : Ph) : p.cur ≠ 0 := by unfold cur; split <;> decide
 
@@ -192,7 +215,7 @@ theorem pn_le (Y : ThreadId → X) : pn Y ≤ 1 := by unfold pn; split <;> omega
 
 /-! ## The threads -/
 
-/-- The threads: `main`, and the tasks that it has spawned; it joins the first one at `j1`, after
+/-- The threads: `main`, and the tasks that it has spawned; it joined the first one at `j1`, after
 its end. -/
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧ (Y 0).ph.isMain ∧
@@ -201,9 +224,8 @@ def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
    (m.threads.size = 2 ∧ (Y 0).ph.one ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
      (Y 1).ph.isTask ∧ Y 2 = {}) ∨
    (m.threads.size = 3 ∧ (Y 0).ph.late ∧ (Y 1).ph.isTask ∧ (Y 2).ph.isTask ∧
-     m.threads[1]? = some { spawner := 0, joined := decide ((Y 0).ph = .j1) } ∧
-     m.threads[2]? = some { spawner := 0, joined := false } ∧
-     ((Y 0).ph = .j1 → (Y 1).ph = .fin)))
+     m.threads[1]? = some (Y 0).ph.rec1 ∧ m.threads[2]? = some (Y 0).ph.rec2 ∧
+     ((Y 0).ph.rec1.joined = true → (Y 1).ph = .fin)))
 
 /-- `omega` does not see through `ThreadId`. -/
 theorem lt3 {u : Nat} (h : u < 3) : u = 0 ∨ u = 1 ∨ u = 2 := by omega
@@ -243,8 +265,7 @@ theorem none1 (h : Shape Y m) (hl : (Y 0).ph.start = true) : Y 1 = {} := by
 /-- After `main`'s second spawn the threads are the shape's third case. -/
 theorem size3 (h : Shape Y m) (hl : (Y 0).ph.late = true) :
     m.threads.size = 3 ∧ (Y 1).ph.isTask = true ∧ (Y 2).ph.isTask = true ∧
-    m.threads[1]? = some { spawner := 0, joined := decide ((Y 0).ph = .j1) } ∧
-    m.threads[2]? = some { spawner := 0, joined := false } := by
+    m.threads[1]? = some (Y 0).ph.rec1 ∧ m.threads[2]? = some (Y 0).ph.rec2 := by
   rcases h.2.2.2 with ⟨-, a, -⟩ | ⟨-, a, -⟩ | ⟨a, -, b, c, d, e, -⟩
   · exfalso; revert hl a; cases (Y 0).ph <;> decide
   · exfalso; revert hl a; cases (Y 0).ph <;> decide
@@ -298,7 +319,7 @@ theorem updTask {t : ThreadId} {x : X} (h : Shape Y m) (ht : (Y t).ph.isTask = t
 /-- `main` moves to another place between the same spawns and joins. -/
 theorem updMain {x : X} (h : Shape Y m) (hx : x.ph.isMain = true)
     (h1 : (Y 0).ph.start = true → x.ph.start = true) (h2 : (Y 0).ph.one = true → x.ph.one = true)
-    (h3 : (Y 0).ph.late = true → x.ph.late = true) (hj : (Y 0).ph = .j1 ↔ x.ph = .j1) :
+    (h3 : (Y 0).ph.late = true → x.ph.late = true) (hj : (Y 0).ph.rec1 = x.ph.rec1 ∧ (Y 0).ph.rec2 = x.ph.rec2) :
     Shape (upd Y 0 x) m := by
   obtain ⟨h0, -, hn, hc⟩ := h
   have e1 : upd Y 0 x 1 = Y 1 := upd_ne _ _ (by decide)
@@ -309,7 +330,20 @@ theorem updMain {x : X} (h : Shape Y m) (hx : x.ph.isMain = true)
   rcases hc with ⟨a, b, c, d⟩ | ⟨a, b, c, d, f⟩ | ⟨a, b, c, d, f, k, j⟩
   · exact .inl ⟨a, h1 b, c, d⟩
   · exact .inr (.inl ⟨a, h2 b, c, d, f⟩)
-  · exact .inr (.inr ⟨a, h3 b, c, d, by rw [f, decide_eq_decide.mpr hj], k, fun e => j (hj.mpr e)⟩)
+  · exact .inr (.inr ⟨a, h3 b, c, d, by rw [f, hj.1], by rw [k, hj.2],
+      fun e => j (by rw [hj.1]; exact e)⟩)
+
+/-- `main`'s join call or the end of its join, after both spawns: its next place names the records. -/
+theorem join {x : X} {m' : Mem} (h : Shape Y m) (hl : (Y 0).ph.late = true) (hx : x.ph.late = true)
+    (h0 : m'.threads[0]? = m.threads[0]?) (hs : m'.threads.size = m.threads.size)
+    (h1 : m'.threads[1]? = some x.ph.rec1) (h2 : m'.threads[2]? = some x.ph.rec2)
+    (hj : x.ph.rec1.joined = true → (Y 1).ph = .fin) : Shape (upd Y 0 x) m' := by
+  obtain ⟨hs3, ht1, ht2, -⟩ := h.size3 hl
+  obtain ⟨h00, -, hn, -⟩ := h
+  refine ⟨h0.trans h00, by rw [upd_self]; exact Ph.late_main hx, fun u hu => ?_, ?_⟩
+  · rw [upd_ne _ _ (ne3 hu (by decide))]; exact hn u hu
+  rw [upd_self, upd_ne _ _ (by decide : (1 : ThreadId) ≠ 0), upd_ne _ _ (by decide : (2 : ThreadId) ≠ 0)]
+  exact .inr (.inr ⟨hs.trans hs3, hx, ht1, ht2, h1, h2, hj⟩)
 
 end Shape
 
@@ -963,26 +997,30 @@ theorem back {x : X} (f : Facts Y hW hE c) (h0 : (Y 0).ph = .rs) (hx : x.ph = .z
   rw [h2, h0] at this
   rw [h1, hx]; exact this
 
-/-- **`main`'s join of the first task.** -/
-theorem join {x : X} (f : Facts Y hW hE c) (h0 : (Y 0).ph = .e2) (hx : x.ph = .j1)
+/-- **`main`'s join calls and joins** after its second wait. -/
+theorem join {x : X} (f : Facts Y hW hE c) (h0 : (Y 0).ph.dn = true) (hx : x.ph.dn = true)
     (hwk : x.wk = (Y 0).wk) (hc : ∀ u : ThreadId, VClock.le (c[u]!) (c'[u]!) = true) :
     Facts (upd Y 0 x) hW hE c' := by
-  have hm : (Y 0).ph.isMain = true := by rw [h0]; rfl
-  have hcu : x.ph.cur = (Y 0).ph.cur := by rw [h0, hx]; rfl
+  have key : ∀ p : Ph, p.dn = true → p.isMain = true ∧ p.cur = 2 ∧ p.run = true ∧ p.wa = true ∧
+      p.wt = true ∧ p.wr = true ∧ p.d1 = true ∧ p ≠ .zr := by
+    intro p h; cases p <;> first | decide | cases h
+  obtain ⟨hm, hc0, hr0, hw0, -, -, hd0, -⟩ := key _ h0
+  obtain ⟨hxm, hc1, hr1, hw1, ht1, hwr1, -, hz1⟩ := key _ hx
+  have hcu : x.ph.cur = (Y 0).ph.cur := hc1.trans hc0.symm
   have f' := f.mono hc
-  refine f.main (by rw [hx]; rfl) hm hc ?_ f'.gw f'.nW (fun _ => f'.d1 (by rw [h0]; rfl))
-    (fun _ => by rw [hx]; rfl) (fun u h1 h2 => ⟨by rw [hx]; rfl, by rw [hcu]; exact (f.sto u h1 h2).2.1⟩)
-    (fun h1 _ h3 => ?_) (fun h => ?_) (fun h => by rw [hx] at h; cases h)
-    (fun h => by rw [hx] at h; cases h)
+  refine f.main hxm hm hc ?_ f'.gw f'.nW (fun _ => f'.d1 hd0)
+    (fun _ => hwr1) (fun u h1 h2 => ⟨ht1, by rw [hcu]; exact (f.sto u h1 h2).2.1⟩)
+    (fun h1 _ h3 => ?_) (fun h => ?_) (fun h => absurd (ht1.symm.trans h) (by decide))
+    (fun h => absurd h hz1)
   · have h1 : pn (upd Y 0 x) = pn Y := by
-      unfold pn; rw [upd_self, upd_ne _ _ (Ph.cur_ne _), hcu, h0, hx]; rfl
+      unfold pn; rw [upd_self, upd_ne _ _ (Ph.cur_ne _), hcu, hr0, hr1]
     have := f.gv
-    rw [h0] at this
-    rw [h1, hx]; exact this
-  · rw [hcu] at h3 ⊢; exact f.last (hwk ▸ h1) (by rw [h0]; rfl) h3
-  · rw [hcu, hx]
+    rw [hw0] at this
+    rw [h1, hw1]; exact this
+  · rw [hcu] at h3 ⊢; exact f.last (hwk ▸ h1) hw0 h3
+  · rw [hcu]
     by_cases hp : 0 < hE.size
-    · exact ⟨rfl, (f.isw _ (by omega) FEvent.Cur.last h).2.1⟩
+    · exact ⟨hwr1, (f.isw _ (by omega) FEvent.Cur.last h).2.1⟩
     · have : hE = #[] := Array.eq_empty_of_size_eq_zero (by omega)
       subst this; exact (nw_empty h).elim
 

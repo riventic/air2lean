@@ -196,7 +196,7 @@ for v in "${versions[@]}"; do
   cmp "$w/Gen.lean" "$dir/EncExactness/$t/Gen.lean"
   # An allocator's `vtable` word (docs/architecture-audit/model-handle-bytes.md): the vtable's address.
   "$translator" "$dir/air/$v/opaque_bytes" -o "$w/Opaque.lean" \
-    --namespace "EncExactness.$t.Opaque" --prefix opaque_bytes. --allocator-model translated
+    --namespace "EncExactness.$t.Opaque" --prefix opaque_bytes.
   cmp "$w/Opaque.lean" "$dir/EncExactness/$t/Opaque.lean"
   # Packed unions whose fields have padding bits (BUG-4).
   "$translator" "$dir/air/$v/union_padding" -o "$w/UnionPadding.lean" \

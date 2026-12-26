@@ -13,7 +13,7 @@ Two comparisons ([docs/allocation-policy.md](../../../docs/allocation-policy.md)
 
 `policy.zig`'s `policy_run` makes up to six requests of `std.heap.page_allocator`, each success
 written and freed at once or held to the end. Its translation (`AllocPolicy/PolicyLinux.lean`:
-Zig 0.17.1, x86_64-linux, `--allocator-model translated`; the AIR is `exports.json`'s export) runs
+Zig 0.17.1, x86_64-linux; the AIR is `exports.json`'s export) runs
 the real `PageAllocator` down to `Zig.Os.mmap`/`munmap` (premise OSM-01). Each nonzero request is
 one `mmap` of its page-rounded length, and its failure decision is `Mem.mapDenied` under the case's
 policy: the legacy index `failAt`, a failure list, a request cap, an oracle over (attempt, bytes)

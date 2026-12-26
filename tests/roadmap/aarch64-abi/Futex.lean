@@ -185,7 +185,7 @@ def pairRun (shared timed : Bool) (val : BitVec 32) : List String :=
     let t ← spawnKid
     let r ← futex_3arg p0 (op FUTEX_WAKE shared) val
     let r ← if r = 0 then futex_3arg p0 (op FUTEX_WAKE shared) val else pure r
-    ConcM.sync (.join t)
+    ConcM.join t
     let c ← lift (load (BitVec 64) 8 slot)
     pure s!"{code r}/{code c}"
 
@@ -232,7 +232,7 @@ def eintrRun (shared timed : Bool) : List String :=
     let env := Os.Env.example
     for _ in [0, 1] do
       let _ ← ConcM.shared (tgkill env env.pid (env.tid t) SIG_IO)
-    ConcM.sync (.join t)
+    ConcM.join t
     code <$> lift (load (BitVec 64) 8 slot)
 
 /-- The first call of the `file` cases that the model has no row for: the `mmap` of one page of
@@ -300,7 +300,7 @@ def pairRun (old timed all : Bool) : List String :=
     let t ← spawnKid
     let r ← __ulock_wake (op all) (some p0) 0
     let r ← if r = negErrno32 E.NOENT then __ulock_wake (op all) (some p0) 0 else pure r
-    ConcM.sync (.join t)
+    ConcM.join t
     let c ← lift (load (BitVec 32) 4 slot)
     pure s!"{commas (if r = negErrno32 E.NOENT then [] else [r.toInt])}/{code c}"
 
@@ -328,7 +328,7 @@ def eintrRun (old timed : Bool) : List String :=
     let t ← spawnKid
     for _ in [0, 1] do
       let _ ← ConcM.shared (pthread_kill t SIG_IO)
-    ConcM.sync (.join t)
+    ConcM.join t
     code <$> lift (load (BitVec 32) 4 slot)
 
 end Darwin
@@ -385,8 +385,8 @@ def run : List String :=
     lift (store 8 counter (0 : BitVec 64))
     let a ← spawnKid
     let b ← spawnKid
-    ConcM.sync (.join a)
-    ConcM.sync (.join b)
+    ConcM.join a
+    ConcM.join b
     return toString (← lift (load (BitVec 64) 8 counter)).toNat
 
 #guard run == ["2", bound]
@@ -395,15 +395,15 @@ end Lock
 
 /-! ## `os_unfair_lock` in the model (premise OSL-01)
 
-The runs of `futex.zig`'s `unfairRows` on the contract the translator binds (`osUnfairLockC`,
-`osUnfairUnlockC`, `osUnfairTryLockC`, `ZigLean/Conc/Call.lean`). The lock is block 0 (`p0`), a
+The runs of `futex.zig`'s `unfairRows` on the OS rows the translator binds
+(`Os.Darwin.os_unfair_lock_*`, `ZigLean/Os/UnfairLock.lean`). The lock is block 0 (`p0`), a
 kid's result block 1 (`slot`). A word is read with a plain load, as `wordName`'s argument. -/
 
 namespace Unfair
 
-def lock (p : Ptr) : ConcM Tgt Unit := (osUnfairLockC (Tgt := Tgt) (σ := Unit) p).run' ()
-def unlock (p : Ptr) : ConcM Tgt Unit := (osUnfairUnlockC (Tgt := Tgt) (σ := Unit) p).run' ()
-def tryLock (p : Ptr) : ConcM Tgt Bool := (osUnfairTryLockC (Tgt := Tgt) (σ := Unit) p).run' ()
+def lock (p : Ptr) : ConcM Tgt Unit := Os.Darwin.os_unfair_lock_lock p
+def unlock (p : Ptr) : ConcM Tgt Unit := Os.Darwin.os_unfair_lock_unlock p
+def tryLock (p : Ptr) : ConcM Tgt Bool := Os.Darwin.os_unfair_lock_trylock p
 
 /-- The word as a value: its number, or the run's error (a word in use has no value). -/
 def wordOf (p : Ptr) : ConcM Tgt String := do
@@ -423,7 +423,7 @@ def contended (between : ConcM Tgt (Option String)) (after : Ptr → ConcM Tgt S
     let t ← spawnKid
     if let some v ← between then return v
     unlock p
-    ConcM.sync (.join t)
+    ConcM.join t
     after p
 
 def trylockFree : List String := outcomes noKids do toString <$> tryLock (← word 0)
@@ -437,7 +437,7 @@ def trylockOther : List String :=
     let _ ← lift (alloc .stack 4 4)
     lock p
     let t ← spawnKid
-    ConcM.sync (.join t)
+    ConcM.join t
     return toString ((← lift (load (BitVec 32) 4 slot)) == 1)
 
 def wordFree : List String := outcomes noKids do let p ← word 0; lock p; unlock p; wordOf p
@@ -453,14 +453,14 @@ def control : List String :=
     let p ← word 0
     lock p; unlock p
     let t ← spawnKid
-    ConcM.sync (.join t)
+    ConcM.join t
     return "exit0"
 def unlockUnowned : List String :=
   outcomes (fun _ => unlock p0) do
     let p ← word 0
     lock p
     let t ← spawnKid
-    ConcM.sync (.join t)
+    ConcM.join t
     return "exit0"
 def unlockFree : List String := outcomes noKids do unlock (← word 0); return "exit0"
 def lockRecursive : List String := outcomes noKids do let p ← word 0; lock p; lock p; return "exit0"
@@ -588,8 +588,8 @@ def codesForm (v : String) : Bool :=
 /-! ## `os_unfair_lock` (aarch64-macos-none)
 
 The `unfair <case> <value>` rows of `futex.zig`'s `unfairRows`: `os_unfair_lock`, at which std's
-`Thread.Mutex.DarwinImpl` (0.14.1, 0.15.2) stops. The translator binds it to premise OSL-01's
-contract (`ZigLean/Conc/Call.lean`, `osUnfairLockC`), whose runs are `Unfair` above. Each native
+`Thread.Mutex.DarwinImpl` (0.14.1, 0.15.2) stops. The translator binds its three calls to premise
+OSL-01's contract (`ZigLean/Os/UnfairLock.lean`), whose runs are `Unfair` above. Each native
 value has one answer of the model, which must be the run's only outcome (besides out of fuel):
 
 * a `true`/`false` or a free word `0` is itself (a match);
@@ -599,7 +599,7 @@ value has one answer of the model, which must be the run's only outcome (besides
   (printed as refused, not a match).
 
 `ulock_*_contended` (a `COMPARE_AND_WAIT` ulock call at the word, `-EDOM` natively: the known gap
-of STD-06, audit S6 finding 4) and `mutex` stay native observations, never counted as matches.
+of OSF-01, audit S6 finding 4) and `mutex` stay native observations, never counted as matches.
 The check fails on a missing, repeated, unknown or malformed row, on a `mutex` row whose count
 is not the product, and on a value whose answer is not the run's only outcome. -/
 

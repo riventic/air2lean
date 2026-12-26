@@ -1,0 +1,7 @@
+tries 5
+freeWord 0
+heldWord opaque
+counter 2
+recursive refused
+unlockFree refused
+foreignUnlock refused

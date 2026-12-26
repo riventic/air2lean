@@ -27,8 +27,9 @@ even every evaluation, stays finite. A flagged compare of two possible zeros is 
 
 **Premise.** That a native fast-math operation returns one of these picks is not a theorem and is
 not covered by MTH-01 (strict IEEE arithmetic). It is the premise MTH-09
-(docs/premises.md). The translator still rejects every `*_optimized` tag, so no translated code reaches
-this module, and the theorems about it concern the model only.
+(docs/premises.md), and it covers closed regions of the LLVM backend only: the translator checks that
+(`Air2Lean/FastMath.lean`) and emits these operations for such a program. A vector operation is
+`Vec.map2M`/`Vec.mapM` of the scalar one.
 -/
 
 namespace Zig

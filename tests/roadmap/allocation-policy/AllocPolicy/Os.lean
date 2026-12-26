@@ -4,7 +4,7 @@ import AllocPolicy.PolicyLinux
 # M03: allocation failure decided by the OS, over the translated `PageAllocator`
 
 `policy.zig`'s `policy_run` makes up to six requests of `std.heap.page_allocator`, translated from
-its AIR (Zig 0.17.1, x86_64-linux, `--allocator-model translated`) down to `Zig.Os.mmap`/`munmap`
+its AIR (Zig 0.17.1, x86_64-linux) down to `Zig.Os.mmap`/`munmap`
 (premise OSM-01). No `std` allocator model takes part: each nonzero request is one `mmap` of its
 page-rounded length, and its failure decision is the OS's, `Mem.mapDenied` under the case's
 policy (`Mem.failAt`, `failures`, `maxBytes`, the oracle `fails`, `budget`). The budget bounds the

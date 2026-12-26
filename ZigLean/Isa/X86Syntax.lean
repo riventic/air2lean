@@ -24,6 +24,11 @@ def isGeneral : Loc Reg → Bool
   | .reg (.gpr _) | .vreg _ | .mem _ => true
   | .reg (.xmm _) | .vec _ => false
 
+/-- Is the operand a vector register? -/
+def isVector : Loc Reg → Bool
+  | .reg (.xmm _) | .vec _ => true
+  | _ => false
+
 /-- A source operand: a location or an immediate (already sign-extended to 64 bits). -/
 inductive Src where
   | loc (l : Loc Reg)
@@ -42,6 +47,21 @@ inductive CntOp where
   | lzcnt | tzcnt | popcnt | bsr | bsf
   deriving DecidableEq, Repr
 
+/-- The operations on 128-bit vector registers. -/
+inductive VecOp where
+  | paddd
+  /-- `palignr`, with its immediate: the number of bytes. -/
+  | palignr (n : BitVec 8)
+  | sha256msg1 | sha256msg2
+  /-- `sha256rnds2`, which also reads `xmm0`. -/
+  | sha256rnds2
+  deriving DecidableEq, Repr
+
+/-- Does the operation have a VEX form (`vpaddd`)? The SHA-256 instructions have none. -/
+def VecOp.hasVex : VecOp → Bool
+  | .paddd | .palignr _ => true
+  | .sha256msg1 | .sha256msg2 | .sha256rnds2 => false
+
 /-- The modelled instructions, in AT&T operand order (source, then destination). -/
 inductive Instr where
   /-- `mov`, `add`, `sub`, `and`, `or`, `xor`. -/
@@ -53,6 +73,9 @@ inductive Instr where
   | xchg (w : Width) (a b : Loc Reg)
   /-- Unsigned divide of `rdx:rax` (8-bit: of `ax`) by the operand. -/
   | div (w : Width) (src : Loc Reg)
+  /-- A vector instruction. The legacy SSE form (`vex` false) has two operands: `src1` is `dst`. The VEX form
+  has three. -/
+  | vec (op : VecOp) (vex : Bool) (src2 src1 dst : Loc Reg)
   deriving DecidableEq, Repr
 
 /-- The string instructions (with the `rep` prefix). -/

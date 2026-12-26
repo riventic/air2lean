@@ -120,6 +120,19 @@ theorem CAllocSpec.alloc_cown {Tgt : Type} {vt : CVTable Tgt} {CI : ChildAlloc} 
   | none => exact sep_assoc x
   | some p => exact ⟨φ.half, sep_lift.mpr ⟨Frac.half_pos hφ, of_eq (by simp only [FAllocInv.allocPost]; ac_rfl) x⟩⟩
 
+/-- **A grant given back to the child, its fee joined into the reservoir** (`ChildAlloc.cown`): `CAllocSpec.free'` with the
+refund's update (`ChildAlloc.cown_refund`) inside the call's contract, for a walk that ends in another update. -/
+theorem CAllocSpec.free_cown {Tgt : Type} {vt : CVTable Tgt} {CI : ChildAlloc} (h : CAllocSpec vt CI.cctx CI.toFAllocInv)
+    (s : Slice) (k : Nat) (ra : BitVec 64) (φ ψ : Frac) (bs : Array Byte)
+    (h1 : k < 64) (h2 : s.len.toNat = bs.size) (h3 : 0 < bs.size) (hφ : 0 < φ.val) (hψ : 0 < ψ.val) :
+    CTriple ((CI.own ⋆ CI.fee ψ) ⋆ CI.granted s.ptr k φ bs) (vt.free CI.cctx s k ra)
+      (fun _ => CI.own ⋆ FAssn.ex fun χ : Frac => ⟪0 < χ.val⟫ ⋆ CI.fee χ) := by
+  rw [show ((CI.own ⋆ CI.fee ψ) ⋆ CI.granted s.ptr k φ bs) = ((CI.own ⋆ CI.granted s.ptr k φ bs) ⋆ CI.fee ψ) by ac_rfl]
+  refine CTriple.post (CTriple.frame (h.free' s k ra φ bs h1 h2 h3) (R := CI.fee ψ)) fun _ _ x => ?_
+  refine sep_mono_right (fun _ y => ?_) (sep_assoc x)
+  obtain ⟨hp, hχ⟩ := CI.fee_join hφ hψ y
+  exact ⟨φ.add ψ, sep_lift.mpr ⟨hχ, hp⟩⟩
+
 /-! ## Nodes -/
 
 /-- **What a node looks like** (module doc). -/
@@ -987,19 +1000,24 @@ ledger alone (`bumps_restart`). -/
   rw [← used_eq] at h
   exact sep_mono_right (fun _ h => sep_comm (sep_mono_right (fun _ => kept_chain) h)) h
 
-/-- **Creation** from the struct's memory with empty lists and the child's state with a part of its fee:
-the state with the whole fee of a new ledger at epoch `0` (acceptance of a request is not success). -/
-@[fsym_upd] theorem nodeInv_create [Y.Lawful] :
-    EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (FAssn.ex fun γ => (nodeInv Y CI S γ 0).creationPost) := by
+/-- **A new state** from the struct's memory with empty lists and the child's state with a part of its fee: the
+ledger is new, at epoch `0`, and its whole token is the owner's. -/
+theorem nodeInv_start [Y.Lawful] : EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList))
+    (FAssn.ex fun γ => (nodeInv Y CI S γ 0).own ⋆ epTok γ 0 Frac.one) := by
   refine EUpd.trans (ledger_new (t := CI.tag)) (EUpd.exAll fun γ => ?_)
-  refine EUpd.trans (EUpd.frame (bumps_nil (L := Y.lay CI))) (EUpd.trans (P' := (nodeInv Y CI S γ 0).own ⋆ epTok γ 0 Frac.one)
-    (EUpd.of_imp fun _ h => ?_) (EUpd.trans ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, trivial⟩)
-      (EUpd.of_imp fun _ h => ⟨γ, h⟩)))
+  refine EUpd.trans (EUpd.frame (bumps_nil (L := Y.lay CI))) (EUpd.of_imp fun _ h => ⟨γ, ?_⟩)
   exact sep_mono_left (fun _ x => ⟨0, 0, none, none, sep_mono_right (fun _ => sep_mono_right fun _ b =>
       sep_mono_left (fun _ b => sep_lift.mpr ⟨rfl, b⟩) (sep_mono_right (Q := emp) (fun _ e => ⟨[], sep_lift.mpr ⟨rfl, e⟩⟩)
         (sep_emp.mpr b))) x⟩)
     (of_eq (Q := (S none none ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ bumps (Y.lay CI) CI.tag [] γ 0 0)) ⋆ epTok γ 0 Frac.one)
       (by ac_rfl) h)
+
+/-- **Creation** from the struct's memory with empty lists and the child's state with a part of its fee:
+the state with the whole fee of a new ledger at epoch `0` (acceptance of a request is not success). -/
+@[fsym_upd] theorem nodeInv_create [Y.Lawful] :
+    EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (FAssn.ex fun γ => (nodeInv Y CI S γ 0).creationPost) :=
+  EUpd.trans nodeInv_start (EUpd.exAll fun γ => EUpd.trans
+    ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, trivial⟩) (EUpd.of_imp fun _ h => ⟨γ, h⟩))
 
 end Inv
 

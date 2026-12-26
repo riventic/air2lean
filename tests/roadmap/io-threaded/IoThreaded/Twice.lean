@@ -37,8 +37,8 @@ open Zig.EventRounds.TwiceCode (waitRetry)
 
 /-- **`main` is ready for a cancelable wait of `Io.Threaded`** wherever its record lists the
 program's instances and its part has its `Thread.current`. -/
-theorem ready {m : Mem} (hm : m.tlsOf 0 = Mem.mainIds tlsInit) {r : Res} (h : timed (idleCell 0) r) :
-    futex.Ready 0 r m := by
+theorem ready {m : Mem} (hm : m.tlsOf 0 = Mem.mainIds tlsInit) {R : FAssn} {r : Res}
+    (h : (idleCell 0 ⋆ R) r) : futex.Ready 0 r m := by
   obtain ⟨r₁, r₂, hd, rfl, h, -⟩ := h
   exact Syscall.code.ready_of_main (hm.trans (Mem.mainIds_eq _)) (Array.mem_singleton.mpr rfl)
     (h.of_sub rfl hd)

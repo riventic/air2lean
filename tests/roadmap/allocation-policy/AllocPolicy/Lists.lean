@@ -5,8 +5,8 @@ import AllocPolicy.LpLinux
 
 `lp.zig` runs the allocating functions of `examples/lists` (`sumRange`, `listSum`, `evens`,
 `dupe`, `dupeZLen`) over `std.heap.page_allocator`, from inputs made from `n` and a seed, and
-frees every result. Its translation (`AllocPolicy/LpLinux.lean`: Zig 0.17.1, x86_64-linux,
-`--allocator-model translated`) reaches `Zig.Os.mmap`/`munmap`/`mremap` (premise OSM-01); no
+frees every result. Its translation (`AllocPolicy/LpLinux.lean`: Zig 0.17.1, x86_64-linux)
+reaches `Zig.Os.mmap`/`munmap`/`mremap` (premise OSM-01); no
 allocator model takes part. `ListsCases.lean` (written by `gen_cases.py`, as `lists_cases.zig` for
 the native side) holds 200 generated policies, forty per function; `ListsLines.lean` prints the
 model's line of each, which `check.sh` compares with `expected-linux.txt`.

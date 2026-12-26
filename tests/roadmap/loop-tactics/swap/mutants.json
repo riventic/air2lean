@@ -1,0 +1,44 @@
+[
+  {
+    "name": "swap-none-done",
+    "def": "reverse.loop15.inv",
+    "old": "s0.j.toNat s.i.toNat)",
+    "new": "s0.j.toNat s0.i.toNat)",
+    "in": ["reverse_total"]
+  },
+  {
+    "name": "swap-one-more",
+    "def": "reverse.loop15.post",
+    "old": "r.2.i.toNat)",
+    "new": "(r.2.i.toNat + 1))",
+    "in": ["reverse_total"]
+  },
+  {
+    "name": "swap-past-the-items",
+    "def": "reverse.loop15.inv",
+    "old": "s0.j.toNat < a0.length",
+    "new": "s0.j.toNat + 1 < a0.length",
+    "in": ["reverse_total"]
+  },
+  {
+    "name": "swap-measure-stays",
+    "def": "reverse.loop15.meas",
+    "old": "s.j.toNat + 1 - s.i.toNat",
+    "new": "s.j.toNat + s.i.toNat",
+    "in": ["reverse_total"]
+  },
+  {
+    "name": "swap-mirror-untied",
+    "def": "flip.loop8.inv",
+    "old": "s.a.toNat + s.b.toNat = s0.a.toNat + s0.b.toNat",
+    "new": "s.a.toNat + s.b.toNat ≤ s0.a.toNat + s0.b.toNat",
+    "in": ["flip_total"]
+  },
+  {
+    "name": "swap-exit-not-met",
+    "def": "flip.loop8.post",
+    "old": "¬ r.2.a.toNat < r.2.b.toNat",
+    "new": "¬ r.2.a.toNat + 1 < r.2.b.toNat",
+    "in": ["flip_total"]
+  }
+]

@@ -31,8 +31,7 @@ def runtime_tag_cases():
               "inferred_alloc_comptime": "unresolved inferred allocation",
               "err_return_trace": "error-return-trace operation",
               "set_err_return_trace": "error-return-trace operation",
-              "save_err_return_trace_index": "error-return-trace operation",
-              "ret_addr": "error-return-trace operation"}
+              "save_err_return_trace_index": "error-return-trace operation"}
     # vector_store_elem (L09) and cmp_lt(e)_errors_len (L10) are translated ops, not rejected families.
     cases = []
     for version in ("0.14.1", "0.15.2", "0.16.0"):
@@ -186,9 +185,7 @@ def run(binary, baseline=None):
             document = function("runtime_tag", [inst(7, "block", 0, body=[child])])
             document["zig_version"] = version
             write(air, {"runtime-tag.json": document})
-            # By default `ret_addr` is the oracle's word (docs/allocator-model.md).
-            std = ("--allocator-model", "std") if tag == "ret_addr" else ()
-            report = decode(invoke(binary, air, *std), "rejected")
+            report = decode(invoke(binary, air), "rejected")
             found = [d for d in report["diagnostics"] if d["code"] == "EXPORTER_UNSUPPORTED"]
             assert len(found) == 1 and found[0]["anchor"]["instruction"] == 42
             assert found[0]["anchor"]["id_space"] == "exported"

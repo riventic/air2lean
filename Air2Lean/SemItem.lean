@@ -55,6 +55,18 @@ theorem ptrOperand_run (f : Func) (env : Env) (v : Val) :
       cases f.ptrTy t <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
+/-- The field of a value never panics. -/
+theorem field_run : ∀ (idx : Nat) (v : Value),
+    (v.field idx).run = none ∨ ∃ r, (v.field idx).run = some (.ok r)
+  | 0, .aggCons v _ => .inr ⟨v, rfl⟩
+  | idx + 1, .aggCons _ t => field_run idx t
+  | 0, .int .. | 0, .float .. | 0, .bool _ | 0, .void | 0, .ptr _ | 0, .cell .. | 0, .undef | 0, .refNew | 0, .ref ..
+  | 0, .slice _ | 0, .optNone | 0, .optSome _ | 0, .errOk _ | 0, .errErr _ | 0, .errName _ | 0, .aggNil | 0, .bytes _
+  | 0, .handle _ => .inl rfl
+  | _ + 1, .int .. | _ + 1, .float .. | _ + 1, .bool _ | _ + 1, .void | _ + 1, .ptr _ | _ + 1, .cell .. | _ + 1, .undef
+  | _ + 1, .refNew | _ + 1, .ref .. | _ + 1, .slice _ | _ + 1, .optNone | _ + 1, .optSome _ | _ + 1, .errOk _
+  | _ + 1, .errErr _ | _ + 1, .errName _ | _ + 1, .aggNil | _ + 1, .bytes _ | _ + 1, .handle _ => .inl rfl
+
 /-- A field pointer's base operand never panics. -/
 theorem fieldBaseOperand_run (f : Func) (env : Env) (v : Val) :
     (fieldBaseOperand f env v).run = none ∨ ∃ r, (fieldBaseOperand f env v).run = some (.ok r) := by
@@ -175,21 +187,35 @@ theorem projectTo_silent (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr →
   · exact .inr (.inr ⟨r, by rw [hrun]; rfl⟩)
   · exact .inr (.inl (by rw [hrun]; rfl))
 
+/-- A pointer to a lane has no behaviour but the index past the lanes. -/
+theorem lanePtrAt_silent (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) :
+    Silent (lanePtrAt f env p rt idx) := by
+  unfold lanePtrAt
+  split
+  · split
+    · exact Silent.bind (Silent.lift (ptrOperand_run f env p)) fun _ => Silent.pure _
+    · exact Silent.lift (.inl rfl)
+  · exact Silent.bind (Silent.lift (indexOperand_run f env idx)) fun k =>
+      Silent.bind (Silent.lift (ptrOperand_run f env p)) fun _ =>
+        Silent.bind (checkBound_silent _ _ _) fun _ => Silent.pure _
+  · exact Silent.lift (.inl rfl)
+
 /-- A pointer formation: an item pointer, a field pointer, pointer arithmetic. `Sem` gives each
-the value `projectTo` of its base, after the item pointer's index check. -/
+the value `projectTo` of its base, after the item pointer's index check; a pointer to a lane of a
+vector is the vector's address (`lanePtrAt`). -/
 def formation : Op → Bool
   | .elemPtr .. | .fieldPtr .. | .ptrAdd .. => true
   | _ => false
 
 /-- **A pointer formation is silent**: for every function, environment, result type and memory
-it is stuck, illegal, or a value with the memory unchanged. Whatever its type is: where the
-result type is outside `Sem` (a lane pointer of a bit-packed vector) the step is stuck or
-illegal, and where it is inside, the step is illegal or the pointer. -/
+it is stuck, illegal, or a value with the memory unchanged, whatever its type is. -/
 theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
     (h : formation op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
   cases op
   case elemPtr p idx =>
     simp only [evalMem]
+    split
+    · exact lanePtrAt_silent _ _ _ _ _
     refine Silent.bind (Silent.lift (indexOperand_run f env idx)) fun k =>
       Silent.bind (itemBase_silent f env p k) fun base => ?_
     split
@@ -197,10 +223,18 @@ theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op
     · exact Silent.lift (.inl rfl)
   case fieldPtr base idx =>
     simp only [evalMem]
-    refine Silent.bind (Silent.lift (fieldBaseOperand_run f env base)) fun qa => ?_
+    refine Silent.bind (Silent.lift (operand_run f env base)) fun w => ?_
     split
-    · exact Silent.bind (projectTo_silent _ _ _ _ _) fun _ => Silent.pure _
-    · exact Silent.lift (.inl rfl)
+    · split
+      · exact Silent.pure _
+      · exact Silent.lift (.inl rfl)
+    · split
+      · exact Silent.bind (Silent.lift (field_run _ _)) fun _ => Silent.pure _
+      · exact Silent.lift (.inl rfl)
+    · refine Silent.bind (Silent.lift (fieldBaseOperand_run f env base)) fun qa => ?_
+      split
+      · exact Silent.bind (projectTo_silent _ _ _ _ _) fun _ => Silent.pure _
+      · exact Silent.lift (.inl rfl)
   case ptrAdd sub p n =>
     simp only [evalMem]
     refine Silent.bind (Silent.lift (ptrOperand_run f env p)) fun qa =>
@@ -318,7 +352,7 @@ theorem itemRead_ptr_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (
     UbM (evalMem f env ⟨x, tx, .elemPtr p idx⟩ >>= fun v =>
           evalMem f (env.set x tx v) ⟨u, tu, .load (.inst x)⟩)
       (evalMem f env ⟨u, tu, .ptrElemVal p idx⟩) := by
-  simp only [evalMem, itemBase, ht, hslice, hsz, hp, Bool.false_eq_true, ↓reduceIte,
+  simp only [evalMem, laneTy_of_ptrTy hp, itemBase, ht, hslice, hsz, hp, Bool.false_eq_true, ↓reduceIte,
     Option.getD_some, bind_assoc, pure_bind]
   rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
@@ -374,7 +408,8 @@ theorem itemRead_slice_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId)
     UbM (evalMem f env ⟨x, tx, .elemPtr s idx⟩ >>= fun v =>
           evalMem f (env.set x tx v) ⟨u, tu, .load (.inst x)⟩)
       (evalMem f env ⟨u, tu, .sliceElemVal s idx⟩) := by
-  simp only [evalMem, itemBase, ht, hslice, itemPtr_slice hslice, hsz, hp, Option.getD_some, ↓reduceIte, bind_assoc, pure_bind]
+  simp only [evalMem, laneTy_of_ptrTy hp, itemBase, ht, hslice, itemPtr_slice hslice, hsz, hp, Bool.false_eq_true,
+    Option.getD_some, ↓reduceIte, bind_assoc, pure_bind]
   rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
     exact UbM.absorb (fun _ => .inl rfl) _ _
@@ -538,7 +573,7 @@ theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) 
   cases op <;> try (simp [ptrCast] at h; done)
   case bitcast safe a =>
     simp only [ptrCast] at h
-    simp only [evalMem, h, ↓reduceIte]
+    simp only [evalMem, laneTy_of_ptrTy h, h, Bool.false_eq_true, ↓reduceIte]
     split
     · rename_i hc
       obtain ⟨s, _, hs⟩ := Option.bind_eq_some_iff.mp hc
@@ -557,6 +592,19 @@ theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) 
             · exact ptrFromAddr_silent _
           · exact Silent.bind (checkAddr_silent _ _ _) fun _ =>
               Silent.bind (ptrFromAddr_silent _) fun _ => Silent.pure _
-        · exact castPtr_silent _ _ _ _
+        · split
+          · exact Silent.pure _
+          · exact castPtr_silent _ _ _ _
+
+/-- An instruction of type `ty` in `f` that makes a pointer, which a rewrite may move, or drop where
+nothing reads it: a pointer formation or a pointer cast. -/
+def makesPtr (f : Func) (ty : TyId) (op : Op) : Bool := formation op || ptrCast f ty op
+
+/-- Making a pointer is silent: stuck, illegal, or a value with the memory unchanged. -/
+theorem evalMem_makesPtr (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+    (h : makesPtr f ty op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
+  rcases Bool.or_eq_true _ _ ▸ h with h | h
+  · exact evalMem_silent f env id ty h
+  · exact evalMem_ptrCast_silent f env id ty h
 
 end Air2Lean.Sem

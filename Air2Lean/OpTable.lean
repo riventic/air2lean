@@ -35,16 +35,22 @@ def probeTag (tag : String) : Option Op :=
   [0, 1, 2, 3].findSome? fun n => ["eq", "Add"].findSome? fun op =>
     (normalizeOp "probe" (probeInst tag n op)).toOption
 
+/-- The tags of flagged operations: `normalizeOp` decodes them as the strict tag and `Op.flagged?`. -/
+def flaggedTags : Array String :=
+  (decodedTags.filter fun tag => (probeTag tag).any (·.flagged?.isSome)).map fun tag =>
+    if tag.endsWith "_safe" then (tag.dropEnd 5).toString ++ fastMathMarker ++ "_safe" else tag ++ fastMathMarker
+
 /-- The reasons table's tags, in table order. -/
 private def reasonTags (table : Array (Array String × String)) : Array String :=
   table.flatMap (·.1)
 
 /-- The op table (module doc), format 1. -/
 def opTableJson : Json :=
-  let tags := (decodedTags ++ reasonTags runtimeTagReasons ++ reasonTags exporterTagReasons).foldl
+  let decoded := decodedTags ++ flaggedTags
+  let tags := (decoded ++ reasonTags runtimeTagReasons ++ reasonTags exporterTagReasons).foldl
     (fun acc t => if acc.contains t then acc else acc.push t) #[]
   let rows := tags.map fun tag =>
-    let op := if decodedTags.contains tag then probeTag tag else none
+    let op := if decoded.contains tag then probeTag tag else none
     Json.mkObj [
       ("tag", toJson tag),
       ("constructor", toJson (op.map (·.ctorName))),
@@ -56,8 +62,6 @@ def opTableJson : Json :=
   Json.mkObj [
     ("format", toJson (1 : Nat)),
     ("unknown_tags", toJson "rejected"),
-    ("fast_math_marker", toJson fastMathMarker),
-    ("fast_math_reason", toJson optimizedFloatGuidance),
     ("tags", Json.arr rows)]
 
 end Air2Lean

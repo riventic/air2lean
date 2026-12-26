@@ -252,7 +252,7 @@ def main (args : List String) : IO Unit := do
       "  | .mix (_, capture1, _) => [.other, .slice capture1, .value]"] do
     require ((classes.splitOn line).length == 2) s!"capture classification lost: {line}"
   let types : Array Ty := #[.int false 8, .ptr "one" false 0, .struct "Plain" "auto" #[("x", 0)],
-    .struct "Holder" "auto" #[("p", 1)], .optional 1, .allocator, .ptr "slice" true 0,
+    .struct "Holder" "auto" #[("p", 1)], .optional 1, .ioGroup, .ptr "slice" true 0,
     .tuple #[0, 2], .array 4 1 false, .io]
   for (id, expected) in [(0, CaptureClass.value), (1, .ptr), (2, .value), (3, .other), (4, .other),
       (5, .other), (6, .slice), (7, .value), (8, .other), (9, .other)] do
@@ -271,5 +271,5 @@ def main (args : List String) : IO Unit := do
   IO.FS.writeFile (output ++ ".mutable-slices.lean") mutableSliceSource
   IO.FS.writeFile (output ++ ".aligned-slices.lean") (alignedSource ++
     "\nexample (a : Zig.Slice) : TupleAlignedSlices.dispatch (.alignedWorker a) = discard (Zig.ConcM.liftMem (do let items ← Zig.readSlice (BitVec 64) 1 a; StateT.lift (TupleAlignedSlices.alignedWorker items))) := by rfl\n" ++
-    "private def weakRead : Zig.ConcM TupleAlignedSlices.Tgt Unit := do\n  let p ← Zig.ConcM.liftMem (Zig.alloc .heap 9 1)\n  let q := p.add 1\n  Zig.ConcM.liftMem (Zig.store 1 q (42#64))\n  let .ok child ← Zig.ConcM.sync (.spawn (.alignedWorker { ptr := q, len := 1 })) | pure ()\n  let _ ← Zig.ConcM.sync (.join child)\n  pure ()\ndef main : IO Unit := do\n  unless ((Zig.Sched.run ⟨.any, .available⟩ TupleAlignedSlices.dispatch 100 (fun _ => 0) weakRead {}).run matches some (.ok ((), _))) do\n    throw (IO.userError \"valid unaligned slice rejected by stronger first capture\")\n")
+    "private def weakRead : Zig.ConcM TupleAlignedSlices.Tgt Unit := do\n  let p ← Zig.ConcM.liftMem (Zig.alloc .heap 9 1)\n  let q := p.add 1\n  Zig.ConcM.liftMem (Zig.store 1 q (42#64))\n  let .ok child ← Zig.ConcM.sync (.spawn (.alignedWorker { ptr := q, len := 1 })) | pure ()\n  let _ ← Zig.ConcM.join child\n  pure ()\ndef main : IO Unit := do\n  unless ((Zig.Sched.run ⟨.any, .available⟩ TupleAlignedSlices.dispatch 100 (fun _ => 0) weakRead {}).run matches some (.ok ((), _))) do\n    throw (IO.userError \"valid unaligned slice rejected by stronger first capture\")\n")
   IO.println "thread tuple parser/checker/emitter regressions passed"

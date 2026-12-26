@@ -10,8 +10,10 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "models"))
 from fill_registry import fill  # noqa: E402
+
+BINDINGS = json.loads((HERE / "bindings.json").read_text())
 
 VERSIONS = ("0.17.1", "0.16.0", "0.15.2", "0.14.1")
 
@@ -49,7 +51,7 @@ def width_cases(exe, tmp, version):
         # The template asks for a family where only a family is accepted.
         fields = {m.get("pointer_width") for m in empty["models"]}
         assert fields == ({"target"} if width == "w32" else {None}), (air, fields)
-        rows[target] = fill(empty)
+        rows[target] = fill(BINDINGS, empty)
         done, text = translate(exe, tmp, air, rows[target])
         assert done.returncode == 0, (air, done.stderr)
         for name in ("fillBytes", "fillBytesContract", "fillBytesEvidence", "fillSlice"):

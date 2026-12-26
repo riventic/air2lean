@@ -1,14 +1,15 @@
 import AllocArena.ArenaLinux
+import AllocArena.Admission
 import AllocArena.Code
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpec`: the walks of `free`, `resize` and `remap`
+# `ArenaSpec`: the creation and the walks of `free`, `resize` and `remap`
 
-The contracts `FreeCt`, `ResizeCt` and `RemapCt` (`AllocArena/Code.lean`) for this translation's
-entries, walked by `fsym` (see `ArenaSpec.lean`'s module doc for the invariant and the proofs), in
-their own module so that they build in parallel with `reset`'s walks (`ArenaSpec/Retain.lean`,
-`ArenaSpec/Loop66C0.lean`, `ArenaSpec/Loop66C1.lean`). The blocks between the `case instances`
+The invariant of a fresh arena (`creation`), and the contracts `FreeCt`, `ResizeCt` and `RemapCt` (`AllocArena/Code.lean`) for this translation's
+entries, walked by `fsym` (docs/alloc-arena.md has the invariant and the proofs), in
+their own module so that they build in parallel with `reset`'s walks (`ArenaSpec/Walk.lean`,
+`ArenaSpec/Loop66.lean`). The blocks between the `case instances`
 markers are the public walks: `scripts/gen-integrity.py write-instances` derives them onto the
 other translations (`ArenaSpecMacos/Entries.lean`, `ArenaSpecFixed/Entries.lean`).
 -/
@@ -17,9 +18,21 @@ namespace AllocArena.ArenaSpec
 
 open Zig Zig.Region Zig.FAssn AllocArena.Core AllocArena.ArenaLinux
 
+-- BEGIN case instances source creation
+/-- **Creation**: `allocator` of an initialized struct (`init`: the child and two empty lists) over a child
+whose state and a part of whose fee the arena takes: the invariant of a fresh ledger with a positive fee
+and an accepted request (`FAllocInv.creationPost`). -/
+theorem creation (CI : ChildAlloc) (ctx : Ptr) :
+    FTotalTriple (mem CI ctx none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (heap_ArenaAllocator_allocator ctx)
+      (fun _ => FAssn.ex fun γ => FAssn.ex fun e => (inv CI γ e ctx).creationPost) := by fsym
+
+-- The precondition holds at a program's start.
+nonvacuity_witness creation := ⟨Admission.child, ⟨some 1, 0⟩, Admission.creation_start.toFAdmit⟩
+-- END case instances
+
 -- BEGIN case instances source free
 set_option maxHeartbeats 400000 in
-/-- `free`'s run, case by case (`ArenaSpec.lean`'s module doc). -/
+/-- `free`'s run, case by case (docs/alloc-arena.md). -/
 theorem free_ct : FreeCt fun ctx s k ra => heap_ArenaAllocator_free ctx s ⟨BitVec.ofNat 6 k⟩ ra := by
   intro CI γ e ctx s k ra φ bs hlen hpos
   unfold heap_ArenaAllocator_free

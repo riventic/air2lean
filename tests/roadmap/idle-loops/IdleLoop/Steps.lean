@@ -129,7 +129,7 @@ theorem mstore (o : Nat → Nat) {f : Nat} {wp : WorkerAt} {s : Sched.State Tgt 
     exact ⟨by omega, rfl⟩
   | succ d =>
     right
-    obtain ⟨m', -, hi', htt⟩ := tt_store o f d
+    obtain ⟨m', hi', htt⟩ := tt_store o f d
       { s with step := s.step + 1, trace := s.trace.push s.ready.size } hi
     rw [htt]
     let S₂ := ((atT { s with step := s.step + 1, trace := s.trace.push s.ready.size } 0).choose o
@@ -145,9 +145,11 @@ theorem mjoin (o : Nat → Nat) {f : Nat} {s : Sched.State Tgt Unit}
     ∃ M, (Sched.go ⟨.any, .available⟩ dispatch o (f + 1) s).1 = some (.ok ((), M)) := by
   obtain ⟨d, dw, hm, hk, hi, -, -, -⟩ := hA
   rw [go_main o hne hsel hm]
-  obtain ⟨M, htt⟩ := tt_join o f d ((s.choose o s.ready.size).2) hi
+  obtain ⟨M, htt, hk'⟩ := tt_join o f d ((s.choose o s.ready.size).2) hi
+  have hd : M.detachedRuns M.mem = false := by
+    simp [Sched.State.detachedRuns, hk', Sched.State.choose, hk, workerTS]
   rw [htt]
-  exact ⟨_, rfl⟩
+  exact ⟨M.mem, by simp [Sched.mainEnds, hd]⟩
 
 /-- **One turn**, for every oracle. -/
 theorem turn (o : Nat → Nat) {f : Nat} {mp : MainAt} {wp : WorkerAt} {s : Sched.State Tgt Unit}

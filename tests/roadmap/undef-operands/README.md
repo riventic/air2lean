@@ -13,8 +13,9 @@ with an `undefined` part) was emitted with those parts as typed defaults, so a l
 | `memset` of a wholly `undefined` item | `Zig.memset … none` (unchanged) |
 | a store of a partly `undefined` value whose type has no layout in the export; a store to a packed field; a partly `undefined` `memset` item | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
 | `undefined` (wholly or partly) as a call argument that no function the call can reach reads (§Call arguments) | `Zig.undefArg` |
-| the same argument where a reached function may read it, or the call can run code that is not translated | rejected, `CONSTANT_FAILURE`, `unsupported_semantics`, naming the reader |
-| `undefined` (wholly or partly) as any other operand: return/block result, `aggregate_init` element, arithmetic, `select`, atomic operand, pointer operand; an `undefined` `shuffle` lane | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
+| `undefined` (wholly or partly) as a return or block result, a part of an optional, error union, union or aggregate, or an argument that a translated function reads, where every use of the value takes bytes | the value is carried as its bytes, `Zig.Bytes T` ([undef-values](../undef-values/README.md)) |
+| the same argument where the call can run code that is not translated, or a function needs the whole value | rejected, `CONSTANT_FAILURE`, `unsupported_semantics`, naming the reader |
+| `undefined` (wholly or partly) as any other operand: a result or a part of a value that some use needs whole, arithmetic, `select`, atomic operand, pointer operand; an `undefined` `shuffle` lane | rejected, `CONSTANT_FAILURE`, `unsupported_semantics` |
 
 `air/0.16.0` is the patched 0.16.0 compiler's export (`exports.json`) of `undef_operands.zig`:
 the roots `localA`, `localB` (a local that receives `.{ .a = 1, .b = undefined }`), `storePair`
@@ -42,19 +43,19 @@ translated (an extern or modelled function, the environment of an open interface
 `args.zig` has one root per value kind (integers, float, `bool`, enum, struct, packed struct,
 optional, error set and union, tagged union, array, vector, slice, pointers), one for each way to
 pass the argument on, and the `reads*` roots that are rejected. `air-args/` is its export for every
-Zig version. `test_args.py` checks both allocator models, `EvalArgs.lean` evaluates the accepted
+Zig version. `test_args.py` checks what is accepted and rejected, `EvalArgs.lean` evaluates the accepted
 roots to the native results in `expected-args.txt` (Debug and ReleaseSafe agree), and
 `ptrBit` shows that the address of an `undefined` pointer is `.unspecified`.
 
 ## Observing an `undefined` pointer
 
-Under `--allocator-model translated` an `undefined` pointer may be copied, cast, offset and stored
+An `undefined` pointer may be copied, cast, offset and stored
 (`undefCarry`). An operation whose result depends on its address or on whether it is null is
 `.unspecified`: native code goes on with some value. An access through it is `.illegal`
 ([audit](../../../docs/architecture-audit/2026-12-24-undefined-pointer-observation.md)).
 `observe.zig` has one pair of roots per operation: `undef*` passes `undefined`, `real*` a real
 pointer (the control). `EvalObserve.lean` evaluates both for three oracle words against
-`expected-observe.txt`; `test_args.py` checks that std mode rejects each `undef*` root and that no
+`expected-observe.txt`; `test_args.py` checks that no
 null test of a `?*T` is a test of the `Option`. `Observe.lean` proves that no protocol of a concurrent
 proof drops such a run. Two mutants give the former answers and are rejected. `check.sh --native` compares the defined lines.
 

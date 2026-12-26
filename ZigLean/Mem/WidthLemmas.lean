@@ -382,8 +382,6 @@ instance : LawfulEnc Slice where
 
 theorem sliceEnc_w64_align : (sliceEnc .w64).align = Enc.align Slice := rfl
 
-theorem allocatorEnc_w64 : allocatorEnc .w64 = (inferInstance : Enc Allocator) := rfl
-
 /-- The 64-bit C/allowzero storage dictionary is the existing `nullablePtrEnc`. -/
 theorem nullablePtrEncOf_w64 : nullablePtrEncOf .w64 = nullablePtrEnc := by
   simp only [nullablePtrEncOf]
@@ -424,29 +422,6 @@ theorem memmoveOf_64 (size dstAlign srcAlign : Nat) (dst src : Ptr) (k : BitVec 
 theorem readSliceOf_64 (α : Type) [Enc α] (align : Nat) (s : Slice) :
     readSliceOf α align s.toOf = readSlice α align s := rfl
 
-theorem zeroAllocPtrOf_w64 (align : Nat) : zeroAllocPtrOf .w64 align = zeroAllocPtr align := rfl
-
-theorem allocBytesOf_w64 (align n : Nat) : allocBytesOf .w64 align n = allocBytes align n := rfl
-
-theorem Allocator.createOf_w64 (a : Allocator) (size align : Nat) :
-    a.createOf .w64 size align = a.create size align := rfl
-
-theorem Allocator.freeOf_64 (a : Allocator) (size : Nat) (s : Slice) :
-    a.freeOf size s.toOf = a.free size s := rfl
-
-/-- At `.w64`, `allocOf` is the existing `Allocator.alloc` (its slice as `SliceOf 64`). -/
-theorem Allocator.allocOf_w64 (a : Allocator) (size align : Nat) (n : BitVec 64) :
-    a.allocOf .w64 size align n = (Except.map Slice.toOf) <$> a.alloc size align n := by
-  simp only [Allocator.allocOf, Allocator.alloc, allocBytesOf_w64, PtrWidth.bound_w64,
-    Nat.reducePow]
-  by_cases h : 18446744073709551616 ≤ size * n.toNat
-  · simp only [h, ite_true, map_pure]
-    rfl
-  · simp only [h, ite_false, map_bind]
-    congr 1
-    funext r
-    cases r <;> simp [Except.map, Slice.toOf]
-
 namespace Wasm32
 open scoped Zig.Wasm32
 
@@ -466,7 +441,6 @@ example : Enc.size Ptr = 4 := rfl
 example : Enc.size (Option Ptr) = 4 := rfl
 example : Enc.size Slice32 = 8 := rfl
 example : Enc.size (Option Slice32) = 8 := rfl
-example : Enc.size Allocator = 8 := rfl
 
 end Wasm32
 

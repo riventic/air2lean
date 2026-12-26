@@ -68,6 +68,7 @@ theorem blk_box (b : BlockId) (_ho : FOwned (upd own t r) rO m) (_hc : m.current
     P.WP t (pure ()) (fun _ _ m' _ => (box b).BlkOk m') G m k := by
   fsym [StructLo.BlkOk.of_fowned]
 
+include P t G m k in
 /-- A block that is too small for the struct. -/
 theorem blk_small (b : BlockId) (_ho : FOwned (upd own t r) rO m) (_hc : m.current = t)
     (_ht : t < m.threads.size)
@@ -77,6 +78,7 @@ theorem blk_small (b : BlockId) (_ho : FOwned (upd own t r) rO m) (_hc : m.curre
       fsym [StructLo.BlkOk.of_fowned]
   trivial
 
+include P t G m k in
 /-- The extent of another block. -/
 theorem blk_other (b c : BlockId) (_hbc : b ≠ c) (_ho : FOwned (upd own t r) rO m)
     (_hc : m.current = t) (_ht : t < m.threads.size)
@@ -86,6 +88,7 @@ theorem blk_other (b c : BlockId) (_hbc : b ≠ c) (_ho : FOwned (upd own t r) r
       fsym [StructLo.BlkOk.of_fowned]
   trivial
 
+include P t G m k in
 /-- The extent of a heap block: the struct is on the stack. -/
 theorem blk_heap (b : BlockId) (_ho : FOwned (upd own t r) rO m) (_hc : m.current = t)
     (_ht : t < m.threads.size)
@@ -95,6 +98,7 @@ theorem blk_heap (b : BlockId) (_ho : FOwned (upd own t r) rO m) (_hc : m.curren
       fsym [StructLo.BlkOk.of_fowned]
   trivial
 
+include P t G m k in
 /-- The struct's bytes with no extent: the thread does not own the block. -/
 theorem blk_not_owned (b : BlockId) (_ho : FOwned (upd own t r) rO m) (_hc : m.current = t)
     (_ht : t < m.threads.size)
@@ -104,6 +108,7 @@ theorem blk_not_owned (b : BlockId) (_ho : FOwned (upd own t r) rO m) (_hc : m.c
       fsym [StructLo.BlkOk.of_fowned]
   trivial
 
+include P t G m k in
 /-- The extent in a resource that is not the thread's part. -/
 theorem blk_no_part (b : BlockId) (r' : Res) (_ho : FOwned (upd own t r) rO m)
     (_hc : m.current = t) (_ht : t < m.threads.size)

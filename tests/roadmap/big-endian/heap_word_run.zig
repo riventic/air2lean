@@ -1,5 +1,5 @@
 //! T03 / M01: `heap_word.zig`'s `heapWord` over std's `FixedBufferAllocator`, the whole program
-//! translated for each target (`--allocator-model translated`): the model that is compared with the
+//! translated for each target: the model that is compared with the
 //! native run holds no hand-written allocator. `heap_word_run_native.zig` prints each case;
 //! `BigEndian/HeapWordRun/<V>/Diff.lean` prints the model's lines.
 const std = @import("std");

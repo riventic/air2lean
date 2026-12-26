@@ -7,7 +7,9 @@ import ZigLean.Sep.Sync.RwLockImpl
 `Io.RwLock`'s `lockUncancelable`, `unlock`, `lockSharedUncancelable` and `unlockShared` (Zig
 0.16.0's std code; 0.17.1 translates to the same code) are the same code in every program that
 uses them: only the names differ (each program's `Gen` defines its own exits and locals) and the
-outer mutex and the semaphore they call are the program's `Io.Mutex` and `Io.Semaphore`.
+outer mutex and the semaphore they call are the program's `Io.Mutex` and `Io.Semaphore`. The
+`Thread.RwLock` of 0.14.1 and 0.15.2 without libc (`DefaultRwLock`) is this code too, over
+`Thread.Mutex` and `Thread.Semaphore` (`tests/roadmap/thread-rwlock`).
 `IoRwLockCode Tgt ι` is that code (`ι` the type of the program's `Io` values) passed as
 parameters, built like `IoMutexCode` (`ZigLean/Sep/Std/IoMutex.lean`): the functions of a program's
 `Gen` with their unfolding equations over the code's normal form (`bind_assoc`, `pure_bind`), the
@@ -32,6 +34,9 @@ semaphore's (`SemImpl.post_wp_resource`, with the protocol's `upost`):
   under the outer mutex. The reader's heap has `R` at the return's client parts (`FRw.Inv.rdR`).
 - `unlockShared_wp`: `-2^32`; the last reader before a writer (`RwState.Family.last_guard`,
   `writing_guard`) posts the resource at the semaphore.
+
+`Thread.RwLock.tryLockShared` is in `ZigLean/Sep/Std/ThreadRwLock.lean`; its slow path ends in
+`slowAdd_wp` as `lockShared`'s.
 
 Each lock's code runs where the contract states its view (`FRw.Fits`, "Where each lock's code
 runs"): the walks move the caller `out → away` at the semaphore's mutex around each call of the
@@ -107,14 +112,19 @@ def bodyOf (getSt : σ → BitVec 64) (addR : BitVec 64 → Result (BitVec 64))
     else pure slow)
   kB y
 
-/-- `lockSharedUncancelable`'s slow path in normal form: `+2^32` under the outer mutex. -/
-def slowOf (M : MutexImpl Tgt ι) (ret : E) (p : Ptr) (io : ι) : CM Tgt σ E := do
-  let pm ← callMC (ptrProject p (·.add 32))
-  let _ ← callC (M.lock pm io)
+/-- The slow path of a reader that holds the outer mutex, in normal form: `+2^32`, then the outer
+mutex's unlock. -/
+def slowAddOf (M : MutexImpl Tgt ι) (ret : E) (p : Ptr) (io : ι) : CM Tgt σ E := do
   let _ ← atomicRmwC .add false .seqCst 8 p (4294967296 : BitVec 64)
   let pm' ← callMC (ptrProject p (·.add 32))
   let _ ← callC (M.unlock pm' io)
   pure ret
+
+/-- `lockSharedUncancelable`'s slow path in normal form: `+2^32` under the outer mutex. -/
+def slowOf (M : MutexImpl Tgt ι) (ret : E) (p : Ptr) (io : ι) : CM Tgt σ E := do
+  let pm ← callMC (ptrProject p (·.add 32))
+  let _ ← callC (M.lock pm io)
+  slowAddOf M ret p io
 
 /-- `lockSharedUncancelable` in normal form: the load into the local `state`, the loop, and the
 generated match on the loop's exit (`kS`: the slow path at its exit) and on the function's. -/
@@ -218,21 +228,29 @@ namespace IoRwLockCode
 
 attribute [instance] IoRwLockCode.inhL IoRwLockCode.inhU IoRwLockCode.inhR IoRwLockCode.inhS
 
-/-- **The frame of an entry point**: its locals' run from `default`, then the generated match on
-its exit, which is `pure ()` at the return. -/
+/-- **The frame of a function**: its locals' run from `default`, then the generated match on its
+exit, which returns a value at the exits it takes. -/
+theorem wp_frameV {Tgt σ E γ α : Type} [Inhabited σ] {P : Proto Tgt γ} {t : ThreadId}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} {x : CM Tgt σ E} {fin : E → ConcM Tgt α}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : P.WP t (x.run default) (fun r G' m' d' => ∃ v, fin r.1 = pure v ∧ Q v G' m' d') G m n) :
+    P.WP t (do let e ← x.run' default; fin e) Q G m n := by
+  refine WP.bind ?_
+  rw [StateT.run'_eq]
+  refine WP.map (WP.mono ?_ h)
+  rintro r G' m' d' ⟨v, hv, hq⟩
+  show P.WP t (fin r.1) Q G' m' d'
+  rw [hv]
+  exact WP.pure' hq
+
+/-- `wp_frameV` for an entry point that returns nothing, at its one return `ret`. -/
 theorem wp_frame {Tgt σ E γ : Type} [Inhabited σ] {P : Proto Tgt γ} {t : ThreadId}
     {G : ThreadId → γ} {m : Mem}
     {n : Nat} {x : CM Tgt σ E} {fin : E → ConcM Tgt Unit} {ret : E} (hfin : fin ret = pure ())
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : P.WP t (x.run default) (fun r G' m' d' => r.1 = ret ∧ Q () G' m' d') G m n) :
-    P.WP t (do let e ← x.run' default; fin e) Q G m n := by
-  refine WP.bind ?_
-  rw [StateT.run'_eq]
-  refine WP.map (WP.mono ?_ h)
-  rintro r G' m' d' ⟨he, hq⟩
-  show P.WP t (fin r.1) Q G' m' d'
-  rw [he, hfin]
-  exact WP.pure' hq
+    P.WP t (do let e ← x.run' default; fin e) Q G m n :=
+  wp_frameV (WP.mono (fun _ _ _ _ ⟨he, hq⟩ => ⟨(), by rw [he, hfin], hq⟩) h)
 
 variable (C : IoRwLockCode Tgt ι) {γ X Y : Type} {M L : FLock γ} {Cn : FCond γ}
   {S : FSem γ Y L Cn} {W : FRw γ X Y M L Cn S} {P : Proto Tgt γ}
@@ -463,6 +481,71 @@ theorem body_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (t : Threa
     rw [C.again_slow, ite_eq_right Bool.false_ne_true]
     exact ⟨hD, hc₀, .inr ⟨rfl, hi₀⟩⟩
 
+/-- A reader's share has `R` at the client's parts (`FRw.Inv.rdR`). -/
+theorem share_R (hW : W.Fits P UM US okM okS) {t : ThreadId} {g : γ} {G : ThreadId → γ} {m : Mem}
+    {q : Frac} {H : FHeap}
+    (h : P.inv (upd G t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m) :
+    W.R (W.xs (upd G t g)) ⟨H, Know.none, Ghost.unit⟩ := by
+  obtain ⟨rX, hI⟩ := hW.winv h
+  have := hI.rdR (u := t) (by rw [upd_self, W.ph_set])
+  rwa [show W.xs (upd G t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) =
+    W.xs (upd G t g) from upd_map W.x G t (by rw [W.x_set, W.x_part])] at this
+
+/-- **A reader that holds the outer mutex goes in** (`slowAddOf`, the end of `lockShared`'s slow
+path and of `tryLockShared`'s second try): `+2^32` (`FRw.wp_addR`), then the outer mutex's unlock.
+The thread took the mutex `away` from the semaphore's mutex (`Fits.lAway`) and is back at `g` with
+its share (`Fits.lUnaway`). -/
+theorem slowAdd_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc : M.c = C.M.c)
+    {σ E : Type} (ret : E) (s : σ) (t : ThreadId) (g : γ) (hg : W.Out g) (hokM : okM g)
+    (hu : 0 < (M.part g).gh.ac.frag .unmetered)
+    (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound)
+    (io : ι) (hgv : P.Gives (C.env io)) {rL : Res} (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t (M.set (L.set g .away rnil) .holds rL)) m) :
+    P.WP t ((slowAddOf C.M ret W.st.ptr io : CM Tgt σ E).run s) (fun r G' m' d' => r.1 = ret ∧
+      d' ≤ d ∧ m'.current = t ∧
+      ∃ (q : Frac) (H : FHeap), 0 < q.val ∧ W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ ∧
+        P.inv (upd G' t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m')
+      G m d := by
+  obtain ⟨hwo, hmo, hmh, hlo, hlh, hco, hso⟩ := hg
+  have hsc := FRw.splace_out hco hso
+  simp only [slowAddOf, StateT.run_bind]
+  refine WP.bind (FRw.wp_addR hW (g := M.set (L.set g .away rnil) .holds rL)
+    (by rw [(hW.ph_m _ _ _).1, W.ph_l, hwo]) (M.ph_set _ _ _)
+    (by rw [hW.splace_m, hW.splace_l]; exact hsc) hroom hi
+    fun k₄ hk₄ G₄ m₄ _ hc₄ q H hq _ hi₄ => ?_)
+  rw [M.part_set, W.pair.part_ba] at hi₄
+  -- `t`'s ghost value at the reader's place `y`, `away` from the semaphore's mutex
+  obtain ⟨y, hyd⟩ : ∃ y, y = W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H) :=
+    ⟨_, rfl⟩
+  have hy : W.set (M.setPart (M.set (L.set g .away rnil) .holds rL)
+      (rsum (M.part g) (shareRes H q))) (.rd q H) = M.set (L.set y .away rnil) .holds rL := by
+    rw [hyd, M.setPart_set, hW.wset_m, W.pair.setPart (L.set g .away rnil), L.setPart_set,
+      ← W.pair.setPart g, W.set_l]
+  rw [hy] at hi₄
+  have hly : L.ph y = .out := by rw [hyd, W.lph, W.pair.setPart, L.ph_setPart, hlo]
+  have hlhy : L.held y = rnil := by rw [hyd, W.lheld, W.pair.setPart, L.held_setPart, hlh]
+  refine WP.bind (WP.callMC_ptrProject (hW.projW hi₄ (by decide) (by decide)) ?_)
+  refine WP.bind (WP.callC (WP.mono (fun _ G₅ m₅ k₅ h₅ => ?_)
+    (C.M.unlock_wp hW.m hcost (by rw [W.ptr_m, ← W.ptr_st]) hMc t
+      (M.set (L.set y .away rnil) .holds rL) (M.ph_set _ _ _)
+      ((hW.m.ok_set _ _ _).mpr (by
+        rw [hyd]
+        exact hW.okM_awaySet ((hW.okM_part _ _ hsc).mpr hokM) (.inr (.inr rfl))
+          (by rw [hW.splace_part]; exact hsc)))
+      (by
+        rw [M.part_set, W.pair.part_ba, hyd, hW.mpart, M.part_setPart]
+        exact C.M.unlock_unmetered_pre _ _ (Res.unmetered_rsum_left hu))
+      io hgv.left G₄ m₄ k₄ hi₄ hc₄)))
+  obtain ⟨hk₅, hc₅, hi₅⟩ := h₅
+  rw [M.set_set] at hi₅
+  replace hi₅ := hW.lBack hly hlhy (.inl rfl) hi₅
+  have hmy : M.ph y = .out := by rw [hyd, hW.mph, M.ph_setPart, hmo]
+  have hmhy : M.held y = rnil := by rw [hyd, hW.mheld, M.held_setPart, hmh]
+  have hgo : M.set y .out rnil = y := by rw [← hmy, ← hmhy, M.set_self]
+  rw [hgo, hyd] at hi₅
+  simp only [StateT.run_pure]
+  exact WP.pure' ⟨rfl, by omega, hc₅, q, H, hq, share_R hW hi₅, hi₅⟩
+
 /-- **`lockSharedUncancelable`** (`RwLockImpl.lockShared_wp`): the load, the fast loop
 (`body_wp`), and the slow path under the outer mutex (`FRw.wp_addR`). The reader's heap has `R`
 at the return's client parts (`FRw.Inv.rdR`). -/
@@ -480,13 +563,6 @@ theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc
   have hmg : M.ph g ≠ .gone := by rw [hmo]; decide
   have hsc := FRw.splace_out hco hso
   obtain rfl : p = W.st.ptr := hp.trans W.ptr_st.symm
-  have hret : ∀ G' m' q H, P.inv (upd G' t
-      (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m' →
-      W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ := fun G' m' q H h => by
-    obtain ⟨rX, hI⟩ := hW.winv h
-    have := hI.rdR (u := t) (by rw [upd_self, W.ph_set])
-    rwa [show W.xs (upd G' t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) =
-      W.xs (upd G' t g) from upd_map W.x G' t (by rw [W.x_set, W.x_part])] at this
   obtain ⟨kS, fin, hls, hslow, hkret, hfin⟩ := C.lockShared_eq
   rw [hls, lockSharedOf]
   refine wp_frame hfin ?_
@@ -500,7 +576,7 @@ theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc
   rintro ⟨_, _⟩ G₂ m₂ k₂ ⟨hk₂, hc₂, ⟨rfl, q, H, hq, hi₂⟩ | ⟨rfl, hi₂⟩⟩
   · -- the fast path's return
     simp only [hkret, StateT.run_pure]
-    exact WP.pure' ⟨rfl, hk₂, hc₂, q, H, hq, hret _ _ q H hi₂, hi₂⟩
+    exact WP.pure' ⟨rfl, hk₂, hc₂, q, H, hq, share_R hW hi₂, hi₂⟩
   · -- the slow path: `+2^32` under the outer mutex, `away` from the semaphore's mutex from
     -- before the outer lock until after the outer unlock (`Fits.lAway`, `lUnaway`)
     simp only [hslow, slowOf, StateT.run_bind]
@@ -511,42 +587,10 @@ theorem lockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (hMc
         (Or.inl (by show W.ph (L.set g .away rnil) = .out; rw [W.ph_l, hwo]))
         (by rw [W.pair.part_ba]; exact hu) io hgv.left G₂ m₂ k₂ (hW.lAway hlo (.inl hmo) hi₂))))
     obtain ⟨hk₃, hc₃, rL, hi₃⟩ := h₃
-    refine WP.bind (FRw.wp_addR hW (g := M.set (L.set g .away rnil) .holds rL)
-      (by rw [(hW.ph_m _ _ _).1, W.ph_l, hwo]) (M.ph_set _ _ _)
-      (by rw [hW.splace_m, hW.splace_l]; exact hsc) hroom hi₃
-      fun k₄ hk₄ G₄ m₄ _ hc₄ q H hq _ hi₄ => ?_)
-    rw [M.part_set, W.pair.part_ba] at hi₄
-    -- `t`'s ghost value at the reader's place `y`, `away` from the semaphore's mutex
-    obtain ⟨y, hyd⟩ : ∃ y, y = W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H) :=
-      ⟨_, rfl⟩
-    have hy : W.set (M.setPart (M.set (L.set g .away rnil) .holds rL)
-        (rsum (M.part g) (shareRes H q))) (.rd q H) = M.set (L.set y .away rnil) .holds rL := by
-      rw [hyd, M.setPart_set, hW.wset_m, W.pair.setPart (L.set g .away rnil), L.setPart_set,
-        ← W.pair.setPart g, W.set_l]
-    rw [hy] at hi₄
-    have hly : L.ph y = .out := by rw [hyd, W.lph, W.pair.setPart, L.ph_setPart, hlo]
-    have hlhy : L.held y = rnil := by rw [hyd, W.lheld, W.pair.setPart, L.held_setPart, hlh]
-    refine WP.bind (WP.callMC_ptrProject (hW.projW hi₄ (by decide) (by decide)) ?_)
-    refine WP.bind (WP.callC (WP.mono (fun _ G₅ m₅ k₅ h₅ => ?_)
-      (C.M.unlock_wp hW.m hcost (by rw [W.ptr_m, ← W.ptr_st]) hMc t
-        (M.set (L.set y .away rnil) .holds rL) (M.ph_set _ _ _)
-        ((hW.m.ok_set _ _ _).mpr (by
-          rw [hyd]
-          exact hW.okM_awaySet ((hW.okM_part _ _ hsc).mpr hokM) (.inr (.inr rfl))
-            (by rw [hW.splace_part]; exact hsc)))
-        (by
-          rw [M.part_set, W.pair.part_ba, hyd, hW.mpart, M.part_setPart]
-          exact C.M.unlock_unmetered_pre _ _ (Res.unmetered_rsum_left hu.unmetered))
-        io hgv.left G₄ m₄ k₄ hi₄ hc₄)))
-    obtain ⟨hk₅, hc₅, hi₅⟩ := h₅
-    rw [M.set_set] at hi₅
-    replace hi₅ := hW.lBack hly hlhy (.inl rfl) hi₅
-    have hmy : M.ph y = .out := by rw [hyd, hW.mph, M.ph_setPart, hmo]
-    have hmhy : M.held y = rnil := by rw [hyd, hW.mheld, M.held_setPart, hmh]
-    have hgo : M.set y .out rnil = y := by rw [← hmy, ← hmhy, M.set_self]
-    rw [hgo, hyd] at hi₅
-    simp only [StateT.run_pure]
-    exact WP.pure' ⟨rfl, by omega, hc₅, q, H, hq, hret _ _ q H hi₅, hi₅⟩
+    refine WP.mono ?_ (C.slowAdd_wp hW hcost hMc _ _ t g ⟨hwo, hmo, hmh, hlo, hlh, hco, hso⟩ hokM
+      hu.unmetered hroom io hgv G₃ m₃ k₃ hi₃)
+    rintro _ G₅ m₅ k₅ ⟨he, hk₅, hc₅, q, H, hq, hR, hi₅⟩
+    exact ⟨he, by omega, hc₅, q, H, hq, hR, hi₅⟩
 
 /-! ## `unlockShared` -/
 

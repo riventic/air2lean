@@ -11,11 +11,9 @@ that a later read could observe (`docs/generated-code.md` §`undefined` operands
 
 In a byte local, a store writes the value's bytes at the place's offset (`Zig.Bytes.set`,
 `Zig.Bytes.setUndef`), a read of a place decodes only its bytes (`Zig.Bytes.get`, throws
-`.unspecified` if one is undefined). A load of the whole local whose uses only copy it (a
-`struct_field_val` of a field, a store to memory or to a byte local, a `ret`) keeps its bytes:
-a field read decodes only the field, a store to memory is `Zig.storeBytes`, and a function that
-returns it returns `Zig.Bytes T` (a caller's call is the same kind of copy, or decodes the whole
-value if it reads it otherwise).
+`.unspecified` if one is undefined). A load of the whole local whose uses only copy it keeps its
+bytes, and a function that returns it returns `Zig.Bytes T`
+([undef-values](../undef-values/README.md)).
 
 `air/0.16.0` is the patched 0.16.0 compiler's export (`exports.json`) of `undef_locals.zig`:
 

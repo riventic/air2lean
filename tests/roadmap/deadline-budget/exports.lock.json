@@ -1,0 +1,43 @@
+{
+  "air_sha256": {
+    "air/0.16.0/Io.Clock.now.json": "96b968d713f979c42bf1be196e956e225cac584c98dabacb70d296db3d6d830d",
+    "air/0.16.0/Io.Timestamp.addDuration.json": "c8a003b940cd85061a54cd3cad9a1a5e0a8102b72ff29d3ad5a28ce057f2bf67",
+    "air/0.16.0/Io.failingOperate.json": "0cc57a32613973dbbb99fa52cabba5bac13821bd8b137324f7e5de195d014448",
+    "air/0.16.0/Io.noFutexWait.json": "2ed7e3e66ee47c2ff782abbedcf23e8f0253abdad6194711233a04c6439e8d47",
+    "air/0.16.0/Io.noFutexWaitUncancelable.json": "0f18814deb195d25f62d962b02bd08af003be291d4b945b49e63b0c15f32de78",
+    "air/0.16.0/Io.noFutexWake.json": "1ff70cb7dc45aae6e3ee61e83dba5e33582df77a05d41e6db2daa1e604b46e40",
+    "air/0.16.0/Io.noRandom.json": "64b30c72c31b3b264e7c8799dbb2df2cd854f334bad87fd85bd54e5bc37b5189",
+    "air/0.16.0/Io.unreachableFileClose.json": "c82c4abe9aedf5042ef3044ab3ebe88c33c59a41a58c428cda58c901661fbcee",
+    "air/0.16.0/deadline_budget.countStep.json": "d4333549ac680ed243391a3b6c403ce39e6fcd716850a0b8de4e87ba16e0bf7e",
+    "air/0.16.0/deadline_budget.countWithin.json": "4714fa92223330a6ff9c9ab702877b36fcb57828aab00d3e0068c4f92eeb6528",
+    "air/0.16.0/deadline_budget.solveUntil.json": "cc71d72b469678ac25500867e32afbd7d1bad0ab9430f27f69b25599de8e10c7",
+    "air/0.16.0/deadline_budget.solveWithin.json": "f7b9e0d19387b315d1031f6b98bfcebcd876da32ffe45c12c9181de495120b6d",
+    "air/0.16.0/deadline_budget.tickNow.json": "ba8a28c9e00bde64a74eb6e02ca213754402219c99f90db5eb172d4825d72e06",
+    "air/0.16.0/debug.assert.json": "369f70d06080f067ae85be2310a4f5fcfd4e5c74949776b175da9b0ecbf69e60",
+    "air/0.16.0/error-table.air2lean": "989cd171c1b9da81da58d6d37f6500409d68609928188edb80ed53d8685694aa",
+    "air/0.17.1/Io.Clock.now.json": "4e310431cd8dacfeba09b42ac49be837336930054de894034ccf27577fd31500",
+    "air/0.17.1/Io.Timestamp.addDuration.json": "24f24e52b975af6a6e7d60acfc13800f0bff6c6ce1a6f43344c2575a4dd3fe0e",
+    "air/0.17.1/Io.failingOperate.json": "8346481cd503ffb85eb81786616d4aa4557009c130c4b905d91a1a7fa94eb09e",
+    "air/0.17.1/Io.noFutexWait.json": "5b6c34528ade1e22a6c2dbfc6aeb3bf991424e410e6e07391681fd1f85f2889e",
+    "air/0.17.1/Io.noFutexWaitUncancelable.json": "117b06ced91ce634f61e22be8c72a3570d55c7856a98f410eff904086eb0d32b",
+    "air/0.17.1/Io.noFutexWake.json": "bf2d694251ef1b91eff560429212be1929a717278a4a1b797d2b1f32bdd51204",
+    "air/0.17.1/Io.noRandom.json": "a316e679b275043ff61a82202b13b970bd80f38ab88cbf5b806e9b412b0fcf64",
+    "air/0.17.1/Io.unreachableFileClose.json": "4ebb5b329df840042cb8c7cdbf9f8ef01e4254b4cf45f403e532dece80312fff",
+    "air/0.17.1/deadline_budget.countStep.json": "f621ede23683d5cab54290a5b4f357232ec1570b0c2535a530e61f5349038616",
+    "air/0.17.1/deadline_budget.countWithin.json": "ddfdcbad28eeb1557df2053121048381b0a9099033a0d3c7ba14cd2d782b06ed",
+    "air/0.17.1/deadline_budget.solveUntil.json": "74121e916fc3a30295f4c3bc36ac692c90d0f271caa09f40685f795a3f958a46",
+    "air/0.17.1/deadline_budget.solveWithin.json": "eabe50fe901290fa73137f3ab09633b4e65e28aa95019737cd98be30b6d9419f",
+    "air/0.17.1/deadline_budget.tickNow.json": "aedc0621984ca36b237da426ab863b4d9147d9895b84274f01ccbcd2a3cf88ea",
+    "air/0.17.1/debug.assert.json": "28530a3942f4a5b72a0db3f0c8c374ae96a44743d476ec4e8171345130ed90a5",
+    "air/0.17.1/error-table.air2lean": "48afbf360ac39ac855005d2c9a1238820cf90b0ef7e7a7d49d00753364f6c6c7"
+  },
+  "compilers": {
+    "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
+    "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
+  },
+  "manifest_sha256": "4b355de8941660ec2b2021c8d851cf158f40aa121f88e0b51ba073271e309601",
+  "schema": 1,
+  "sources_sha256": {
+    "deadline_budget.zig": "f9441c2ec77e0a85c31a2cd503d6ef921fdd5a417159ad3ef20d261936d2f197"
+  }
+}

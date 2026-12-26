@@ -15,7 +15,7 @@ ORDER = HERE / "air-order" / "0.17.1"
 REJECTED = HERE / "air-reject" / "0.17.1"
 FNPTR_REJECTED = HERE / "air-fnptr-reject"
 FNPTR_NAMES = HERE / "air-fnptr-names"
-FLAGS = ("--allocator-model", "translated", "--assume-weak-exports")
+FLAGS = ("--assume-weak-exports",)
 
 # function of fnptr_reject.zig -> parts of its CALLEE_EXTERN_UNBOUND message
 FNPTR_REJECTS = {
@@ -98,7 +98,7 @@ def main(exe):
 
         # Zig's libc defines its functions weakly: the binding needs EXT-07.
         rejects(exe, AIR, "extern function 'strcmp' has only the weak definition", tmp,
-                flags=("--allocator-model", "translated"))
+                flags=())
 
         # A sentinel the export does not record as a value is not converted.
         def no_sentinel_byte(d):

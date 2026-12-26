@@ -139,7 +139,7 @@ def racyKid : Tgt → ConcM Tgt Unit := fun _ => lift (store 4 p0 (1 : BitVec 32
     let p ← word 0
     let t ← spawnKid 0
     let r ← Linux.futex_4arg p 0x80 7 none
-    ConcM.sync (.join t)
+    ConcM.join t
     pure r) hex64).contains "Zig.Error.illegal"
 -- macOS: woken/mismatch return -EFAULT or the oracle's non-negative `--ull_nwaiters` (2^31 + 1
 -- options, so only the first 50 schedules), a spurious return -EINTR, a timeout -ETIMEDOUT.
@@ -340,7 +340,7 @@ def wakeMain : ConcM Tgt (BitVec 64) := do
   let t ← spawnKid 0
   seqStore p0 1
   let _ ← Linux.futex_3arg p0 0x81 1
-  ConcM.sync (.join t)
+  ConcM.join t
   lift (load (BitVec 64) 8 slot)
 #guard outcomes wakeKid wakeMain hex64 == ["-11", "-4", "0"]
 
@@ -582,7 +582,7 @@ def intrKid : Tgt → ConcM Tgt Unit := fun _ => do
     let slot ← lift (alloc .heap 8 8)
     let t ← spawnKid 0
     let _ ← ConcM.shared (Linux.tgkill env 1000 1001 29)
-    ConcM.sync (.join t)
+    ConcM.join t
     lift (load (BitVec 64) 8 slot)) hex64 == ["-4", "0", "Zig.Error.deadlock"]
 -- A pending interrupt is delivered at the next wait's start: it forces nothing.
 #guard ((takeInterrupt).run { os := { interrupts := #[0] } }).run.map (·.map fun (b, m) => (b, m.os.interrupts)) ==
@@ -668,7 +668,69 @@ def freeKid : Tgt → ConcM Tgt Unit := fun _ => lift (Darwin.free (some ⟨some
     let p ← lift (mallocOk 8)
     let t ← spawnKid 0
     lift (store 1 p (1 : BitVec 8))
-    ConcM.sync (.join t)) toString).all (· ∈ ["Zig.Error.illegal", "none"])
+    ConcM.join t) toString).all (· ∈ ["Zig.Error.illegal", "none"])
+
+/-! ## OSK-02: the libc calls that may change `errno`
+
+The thread sets its `errno` to 0 and makes one call. `after` lists what the cell holds then, over every
+schedule: the call may leave 35 (the run's next arbitrary word, `EAGAIN`) where libc can store a
+code, and it leaves the 0 for the calls that the premise lists as storing none. -/
+
+/-- The calling thread's `errno` after `call`, from 0. `setup` runs before the thread asks for the
+cell, `finish` after the load. -/
+def after {α β : Type} (setup : ConcM Tgt α) (call : α → ConcM Tgt β)
+    (finish : α → β → ConcM Tgt Unit := fun _ _ => pure ()) (renv : Zig.Env := runEnv) :
+    List String :=
+  outcomes pKid (do
+    let x ← setup
+    let e ← lift Darwin.__error
+    lift (store 4 e (0 : BitVec 32))
+    let r ← call x
+    let v ← lift (load (BitVec 32) 4 e)
+    finish x r
+    pure v) hex32 (m0 := { arbitrary := #[0, 35] }) (renv := renv)
+
+/-- A running thread, by `pthread_create`, and its handle. -/
+def running : ConcM Tgt ThreadId := do
+  let (_, h) ← pSetup
+  let _ ← Darwin.pthread_create h none 0
+  lift (load ThreadId 8 h)
+def joined (t : ThreadId) : ConcM Tgt Unit := discard (Darwin.pthread_join t none)
+
+-- May change it: a create that succeeds or fails, a signal to a thread that is alive or gone, a
+-- sleep, `malloc` (also one that succeeds) and `free`.
+def created (dh : Ptr × Ptr) (r : BitVec 16) : ConcM Tgt Unit := do
+  if r = 0 then joined (← lift (load ThreadId 8 dh.2))
+#guard after pSetup (fun dh => Darwin.pthread_create dh.2 none 0) created == ["35"]
+#guard after pSetup (fun dh => Darwin.pthread_create dh.2 none 0) created
+  { runEnv with spawn := .fallible } == ["35"]
+#guard after running (fun t => lift (Darwin.pthread_kill t 23)) (fun t _ => joined t) == ["35"]
+#guard after (do let t ← running; joined t; pure t) (fun t => lift (Darwin.pthread_kill t 23)) == ["35"]
+#guard after (lift (req 5)) (fun r => Darwin.nanosleep r none) == ["35", "4"]
+#guard after (pure ()) (fun _ => lift (Darwin.malloc env 8)) == ["35"]
+#guard after (lift (mallocOk 8)) (fun p => lift (Darwin.free (some p))) == ["35"]
+
+-- Leave it: the other libc calls of the model.
+def block (n : Nat) : ConcM Tgt Ptr := lift (alloc .heap n 8)
+#guard after running (fun t => Darwin.pthread_join t none) == ["0"]
+#guard after running (fun t => lift (Darwin.pthread_detach t)) == ["0"]
+#guard after running (fun t => do lift (Darwin.pthread_threadid_np env (some t) (← block 8)))
+  (fun t _ => joined t) == ["0"]
+#guard after (block 64) (fun a => lift (do
+    let _ ← Darwin.pthread_attr_init a
+    let _ ← Darwin.pthread_attr_setstacksize a 100
+    let _ ← Darwin.pthread_attr_setguardsize a 16384
+    let _ ← Darwin.pthread_attr_destroy a
+    Darwin.pthread_self)) == ["0"]
+#guard after (pure ()) (fun _ => lift (sysctl "hw.logicalcpu")) == ["0"]
+#guard after (pure ()) (fun _ => Darwin.sched_yield) == ["0"]
+#guard after (block 16) (fun ts => Darwin.clock_gettime env 6 ts) == ["0"]
+#guard after (word 0) (fun p => do
+    let _ ← Darwin.__ulock_wait2 Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO (some p) 1 0 0
+    let _ ← Darwin.__ulock_wait Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO (some p) 1 0
+    Darwin.__ulock_wake Darwin.UL_COMPARE_AND_WAIT_NO_ERRNO (some p) 0) == ["0"]
+#guard after (lift (mallocOk 8)) (fun p => lift (Darwin.malloc_size (some p))) == ["0"]
+#guard after (block 128) (fun s => lift (Linux.sched_getaffinity env 0 128 s)) == ["0"]
 
 end OsThreadsCheck
 

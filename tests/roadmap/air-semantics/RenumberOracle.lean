@@ -130,7 +130,7 @@ theorem frame_unframed (records : Array Identity.Record) :
   have hrecursive := recursive_false_of_rows records (program_rows records)
   simp only [Program.framed, hrecursive, Bool.false_and]
 
-def oracle : Oracle := fun _ _ => pure (.cell 11)
+def oracle : Oracle := fun _ _ => pure (.cell 11 0 [])
 
 theorem identity_not_panic : panicOf? "canon.identity" = none := by rfl
 

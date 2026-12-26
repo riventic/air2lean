@@ -1,6 +1,6 @@
 import ZigLean.Env
-import ZigLean.Mem.Lemmas
-import ZigLean.External
+import ZigLean.Env.Bytes
+import ZigLean.External.Recorded
 
 /-!
 # Linux raw-syscall primitives bound to the environment boundary (E03, ENV-03)
@@ -48,23 +48,6 @@ def openHandle (fd : BitVec 32) (m : Mem) : Result Handle :=
   | some h => if m.host.ops.isOpen m.host.env h then pure h else throw .illegal
   | none => throw .illegal
 
-/-- The byte values of defined bytes; `none` if one is undefined. -/
-def byteValues? : List Byte → Option (List UInt8)
-  | [] => some []
-  | .int b :: rest => (byteValues? rest).map (UInt8.ofNat b.toNat :: ·)
-  | _ :: _ => none
-
-/-- The memory after a call of the host, which is `H` now. The host's state is shared with every
-thread and no edge of the C11 model orders its calls, so the caller leaves the SC order
-(`Mem.scOff`, ORD-07). -/
-def _root_.Zig.Mem.hostStep (m : Mem) (H : Host) : Mem := (m.putEnv .host H).leaveSc true
-
-@[simp] theorem _root_.Zig.Mem.hostStep_footprint (m : Mem) (H : Host) :
-    (m.hostStep H).footprint = m.footprint := rfl
-
-@[simp] theorem _root_.Zig.Mem.hostStep_blocks (m : Mem) (H : Host) :
-    (m.hostStep H).blocks = m.blocks := rfl
-
 /-- The host after a write request on `h` with the result `r` and state `s'`. -/
 def _root_.Zig.Env.Host.afterWrite (host : Host) (h : Handle) (buf : List UInt8) : BitVec 64 × Host :=
   match host.ops.write host.env h buf with
@@ -94,9 +77,6 @@ def write (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
     | none => ExceptT.mk none
   | _ => throw .illegal
 
-/-- The bytes of a received buffer. -/
-def received (bytes : List UInt8) : Array Byte := bytes.toArray.map fun b => .int (BitVec.ofNat 8 b.toNat)
-
 /-- `os.linux.read(fd, buf, count) usize`. A zero count returns 0 without a request; otherwise
 `Ops.read` is asked for at most `count` bytes, which are stored at `buf` (a checked, recorded
 access). -/
@@ -122,82 +102,6 @@ def close (fd : BitVec 32) : MemM (BitVec 64) := fun m =>
   | _ => throw .illegal
 
 /-! ## Run lemmas -/
-
-theorem raceAt_illegal' {fp : Array FootprintEntry} {c : VClock} {b o len : Nat} {k : AccessKind}
-    {err : Error} (h : raceAt fp c b o len k = some err) : err = .illegal := by
-  obtain ⟨e, -, he⟩ := Array.exists_of_findSome?_eq_some h
-  split at he
-  · unfold racePair at he
-    split at he
-    · cases he; rfl
-    · cases he
-  · cases he
-
-/-- `raceAt_illegal'` for the scan an access runs (`raceCheck`, which skips it while only the
-main thread can run, MM-14). -/
-theorem raceCheck_illegal' {m : Mem} {c : VClock} {b o len : Nat} {k : AccessKind}
-    {err : Error} (h : raceCheck m c b o len k = some err) : err = .illegal := by
-  unfold raceCheck at h
-  split at h
-  · cases h
-  · exact raceAt_illegal' h
-
-/-- A load either fails with `.illegal` (access or race) or performs the checked read (recorded
-unless the block is a `const` global). -/
-theorem loadBytes_cases (p : Ptr) (n a : Nat) (m : Mem) :
-    ((loadBytes p n a).run m).run = some (.error .illegal) ∨
-    ∃ b blk o, m.access p n a = pure (b, blk, o) ∧
-      ((loadBytes p n a).run m).run =
-        some (.ok (blk.bytes.extract o (o + n), m.readAt blk b o n .read)) := by
-  rcases access_cases m p n a with h | ⟨b, blk, o, h⟩
-  · left
-    simp [loadBytes, h, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get,
-      StateT.get, liftM, monadLift, MonadLift.monadLift, StateT.lift, throw, throwThe,
-      MonadExceptOf.throw, ExceptT.mk, ExceptT.bind, ExceptT.bindCont, pure, ExceptT.pure, ExceptT.run]
-  · by_cases hK : blk.kind = .constGlobal
-    · right
-      exact ⟨b, blk, o, h, by rw [loadBytes_const h hK, Mem.readAt_const hK]; rfl⟩
-    cases hr : raceCheck m (VClock.bump (m.clocks[m.current]!) m.current) b o n .read with
-    | none =>
-      right
-      exact ⟨b, blk, o, h, by rw [loadBytes_read h (fun _ => rfl) hr]; rfl⟩
-    | some e =>
-      left
-      have he := raceCheck_illegal' hr
-      subst he
-      simp [loadBytes, recordAccessIn, hK, recordAccess, h, hr, StateT.run, bind, StateT.bind, get, getThe,
-        MonadStateOf.get, StateT.get, liftM, monadLift, MonadLift.monadLift, StateT.lift, throw,
-        throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.bind, ExceptT.bindCont, pure,
-        ExceptT.pure, ExceptT.run]
-
-/-- A store either fails with `.illegal` (access, constant block or race) or performs the
-checked write. -/
-theorem storeBytes_cases (p : Ptr) (a : Nat) (bs : Array Byte) (m : Mem) :
-    ((storeBytes p a bs).run m).run = some (.error .illegal) ∨
-    ∃ b blk o, m.access p bs.size a = pure (b, blk, o) ∧
-      ((storeBytes p a bs).run m).run =
-        some (.ok ((), (m.recordAt b o bs.size .write).write b blk o bs)) := by
-  rcases access_cases m p bs.size a with h | ⟨b, blk, o, h⟩
-  · left
-    simp [storeBytes, Mem.accessW, h, StateT.run, bind, StateT.bind, get, getThe, MonadStateOf.get,
-      StateT.get, liftM, monadLift, MonadLift.monadLift, StateT.lift, throw, throwThe,
-      MonadExceptOf.throw, ExceptT.mk, ExceptT.bind, ExceptT.bindCont, pure, ExceptT.pure, ExceptT.run]
-  · by_cases hK : blk.kind = .constGlobal
-    · left
-      simp [storeBytes, Mem.accessW, h, hK, StateT.run, bind, StateT.bind, get, getThe,
-        MonadStateOf.get, StateT.get, liftM, monadLift, MonadLift.monadLift, StateT.lift, throw,
-        throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.bind, ExceptT.bindCont, pure,
-        ExceptT.pure, ExceptT.run]
-    · cases hr : raceCheck m (VClock.bump (m.clocks[m.current]!) m.current) b o bs.size .write with
-      | none => exact .inr ⟨b, blk, o, h, by rw [storeBytes_run h hK hr]; rfl⟩
-      | some e =>
-        left
-        have he := raceCheck_illegal' hr
-        subst he
-        simp [storeBytes, recordAccess, Mem.accessW, h, hK, hr, StateT.run, bind, StateT.bind, get,
-          getThe, MonadStateOf.get, StateT.get, liftM, monadLift, MonadLift.monadLift, StateT.lift,
-          throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.bind, ExceptT.bindCont, pure,
-          ExceptT.pure, ExceptT.run]
 
 /-- An open handle named by `fd`. -/
 def OpenAt (fd : BitVec 32) (m : Mem) (h : Handle) : Prop :=
@@ -412,28 +316,10 @@ theorem readEvidence :
 
 /-! ## Running the primitives on a known buffer -/
 
-/-- The memory byte of a buffer byte. -/
-def enc (x : UInt8) : Byte := .int (BitVec.ofNat 8 x.toNat)
-
-theorem received_eq (bytes : List UInt8) : received bytes = (bytes.map enc).toArray := by
-  simp [received, enc]
-
-theorem byteValues?_map (buf : List UInt8) : byteValues? (buf.map enc) = some buf := by
-  induction buf with
-  | nil => rfl
-  | cons x xs ih =>
-    simp only [List.map_cons, enc, byteValues?, ih, Option.map_some]
-    congr
-    apply UInt8.toNat_inj.mp
-    simp
-
 /-- The raw return of a `read` result. -/
 def readRet : Except IoError (List UInt8) → BitVec 64
   | .ok bytes => BitVec.ofNat 64 bytes.length
   | .error e => errReturn e
-
-theorem received_size (bytes : List UInt8) : (received bytes).size = bytes.length := by
-  simp [received]
 
 /-- `close` of an open descriptor. -/
 theorem close_ok {m : Mem} {fd : BitVec 32} {h : Handle} (ho : OpenAt fd m h) :
@@ -549,8 +435,9 @@ def iovByteLimit : Nat := 2 ^ 63 - 1
 /-- `iov[i]` of an `iovec`/`iovec_const` array (`{ base: [*]u8, len: usize }`, 16 bytes). -/
 def iovAt (iov : Ptr) (i : Nat) : Ptr := iov.add (16 * i)
 
-/-- The non-empty iovecs `iov[i..i+k]` in order, as base and length. Each length is loaded, then
-the base unless the length is 0 (the kernel does not touch the base of an empty iovec). A
+/-- The non-empty iovecs `iov[i..i+k]` in order, as base and length. The kernel copies the 16 bytes of
+every entry first, so each length and each base is read; the base of an empty iovec is not used, so its
+bytes are not decoded. A
 length exceeding the remaining signed byte budget is rejected before gathering bytes or
 asking the host. This includes a negative `isize` and conservatively rejects large sums. -/
 def loadIovecs (iov : Ptr) (i room : Nat) : Nat → MemM (List (Ptr × Nat))
@@ -559,7 +446,10 @@ def loadIovecs (iov : Ptr) (i room : Nat) : Nat → MemM (List (Ptr × Nat))
     let len ← load (BitVec 64) 8 ((iovAt iov i).add 8)
     if room < len.toNat then throw .illegal else do
     let rest ← loadIovecs iov (i + 1) (room - len.toNat) k
-    if len.toNat = 0 then pure rest else do
+    if len.toNat = 0 then do
+      loadDiscardBytes 8 8 (iovAt iov i)
+      pure rest
+    else do
     let base ← load Ptr 8 (iovAt iov i)
     pure ((base, len.toNat) :: rest)
 
@@ -579,6 +469,21 @@ def scatter : List (Ptr × Nat) → List UInt8 → MemM Unit
     if bytes.isEmpty then pure () else do
     storeBytes p 1 (received (bytes.take n))
     scatter rest (bytes.drop n)
+
+/-- A checked, recorded write access of the whole range of every iovec, which changes no byte. The
+kernel may write bytes that a short or failed `readv` does not report, so an unordered access of
+another thread to any byte of the ranges is a race. -/
+def claimRanges : List (Ptr × Nat) → MemM Unit
+  | [] => pure ()
+  | (p, n) :: rest => do
+    External.claimRange p n .write
+    claimRanges rest
+
+/-- The non-empty iovecs of a `readv`, loaded and claimed for writing. -/
+def readRanges (iov : Ptr) (count : Nat) : MemM (List (Ptr × Nat)) := do
+  let iovs ← loadIovecs iov 0 iovByteLimit count
+  claimRanges iovs
+  pure iovs
 
 -- Reject a response outside ENV-01 before narrowing the count to a machine word.
 private def validWriteCount (buf : List UInt8) : Except IoError Nat → Bool
@@ -608,13 +513,14 @@ def writev (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
 
 /-- `os.linux.readv(fd, iov, count) usize`. `Ops.read` is asked once for at most the sum of the
 lengths of the `count` iovecs at `iov`, and the received bytes are stored across the iovecs in
-order (`scatter`; as in `read`, a zero sum returns 0 without a request). More than `iovMax`
-iovecs is `.illegal`. -/
+order (`scatter`; as in `read`, a zero sum returns 0 without a request). Before the request, the
+write of every iovec's whole range is recorded (`claimRanges`). More than `iovMax` iovecs is
+`.illegal`. -/
 def readv (args : BitVec 32 × Ptr × BitVec 64) : MemM (BitVec 64) := fun m =>
   match (openHandle args.1 m).run with
   | some (.ok h) =>
     if iovMax < args.2.2.toNat then throw .illegal else
-    match loadIovecs args.2.1 0 iovByteLimit args.2.2.toNat m with
+    match readRanges args.2.1 args.2.2.toNat m with
     | some (.ok (iovs, m1)) =>
       let total := (iovs.map (·.2)).sum
       if total = 0 then pure (0, m1.leaveSc true) else
@@ -686,6 +592,12 @@ theorem readsOnly_loadBytes (p : Ptr) (n a : Nat) :
         ((m.clocks[m.current]!).bump m.current) b o n .read], by simp [Mem.recordAt],
         fun e he => by simp at he; subst he; rfl⟩, fun h => nomatch h⟩
 
+theorem readsOnly_loadDiscardBytes (n a : Nat) (p : Ptr) :
+    (readsOnly _).Holds .total iovErrors .tracked fun _ => loadDiscardBytes n a p := by
+  rw [loadDiscardBytes_eq]
+  exact External.Contract.ofStep_bind readsOnly_trans (readsOnly_loadBytes p n a) fun _ =>
+    External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _
+
 theorem readsOnly_load {α : Type} [Enc α] (hd : DecodeErrors α) (al : Nat) (p : Ptr) :
     (readsOnly α).Holds .total iovErrors .tracked fun _ => load α al p := by
   unfold load
@@ -715,7 +627,8 @@ theorem readsOnly_loadIovecs (iov : Ptr) : ∀ k i room,
     refine External.Contract.ofStep_bind readsOnly_trans
       (readsOnly_loadIovecs iov k (i + 1) (room - len.toNat)) fun rest => ?_
     refine External.Contract.ofStep_ite
-      (External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _) ?_
+      (External.Contract.ofStep_bind readsOnly_trans (readsOnly_loadDiscardBytes _ _ _) fun _ =>
+        External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _) ?_
     exact External.Contract.ofStep_bind readsOnly_trans (readsOnly_load decodeErrors_ptr _ _)
       fun _ => External.Contract.ofStep_pure (fun _ => ⟨rfl, rfl⟩) _ _
 
@@ -750,6 +663,61 @@ theorem bytesOnly_storeBytes (p : Ptr) (a : Nat) (bs : Array Byte) :
       ((m.clocks[m.current]!).bump m.current) b o bs.size .write], by simp [Mem.write, Mem.recordAt],
       fun e he => by simp at he; subst he; exact .inr rfl⟩, fun h => nomatch h⟩
 
+theorem bytesOnly_recordAccessIn (b : BlockId) (blk : Block) (o n : Nat) :
+    (bytesOnly _).Holds .total iovErrors .tracked fun _ => recordAccessIn b blk o n .write := by
+  intro _ m _
+  dsimp only
+  by_cases hK : blk.kind = .constGlobal
+  · rw [show recordAccessIn b blk o n .write m = some (.error .illegal) by
+      simp [recordAccessIn, hK, AccessKind.isWrite, throw, throwThe, MonadExceptOf.throw,
+        ExceptT.mk, liftM, monadLift, MonadLift.monadLift, StateT.lift, bind, ExceptT.bind,
+        ExceptT.bindCont]]
+    exact ⟨by simp, trivial⟩
+  · rw [show recordAccessIn b blk o n .write = recordAccess b o n .write from if_neg hK]
+    cases hr : raceCheck m (VClock.bump (m.clocks[m.current]!) m.current) b o n .write with
+    | none =>
+      rw [show recordAccess b o n .write m = _ from recordAccess_run hr]
+      exact ⟨⟨rfl, fun _ => rfl⟩, ⟨rfl, fun _ => rfl⟩, ⟨#[FootprintEntry.mk m.current
+        ((m.clocks[m.current]!).bump m.current) b o n .write], by simp,
+        fun e he => by simp at he; subst he; exact .inr rfl⟩, fun h => nomatch h⟩
+    | some e =>
+      have hx : recordAccess b o n .write m = some (.error e) := by
+        simp [recordAccess, hr, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
+          throw, throwThe, MonadExceptOf.throw, ExceptT.mk, ExceptT.bind, ExceptT.bindCont,
+          pure, ExceptT.pure, liftM, monadLift, MonadLift.monadLift, StateT.lift]
+      rw [hx]
+      exact ⟨by simp [raceCheck_illegal' hr], trivial⟩
+
+theorem bytesOnly_claimRange (p : Ptr) (n : Nat) :
+    (bytesOnly _).Holds .total iovErrors .tracked fun _ => External.claimRange p n .write := by
+  intro u m _
+  have hrun : External.claimRange p n .write m = match (m.access p n 1).run with
+      | some (.ok (b, blk, o)) => recordAccessIn b blk o n .write m
+      | some (.error e) => some (.error e)
+      | none => none := by
+    rcases access_cases m p n 1 with h | ⟨b, blk, o, h⟩ <;>
+      simp [External.claimRange, h, bind, StateT.bind, get, getThe, MonadStateOf.get, StateT.get,
+        liftM, monadLift, MonadLift.monadLift, StateT.lift, throw, throwThe, MonadExceptOf.throw,
+        ExceptT.mk, ExceptT.bind, ExceptT.bindCont, pure, ExceptT.pure, ExceptT.run]
+  dsimp only
+  rw [hrun]
+  rcases access_cases m p n 1 with h | ⟨b, blk, o, h⟩
+  · rw [h]; exact ⟨by simp, trivial⟩
+  · rw [h]; exact bytesOnly_recordAccessIn b blk o n u m trivial
+
+theorem bytesOnly_claimRanges : ∀ iovs,
+    (bytesOnly _).Holds .total iovErrors .tracked fun _ => claimRanges iovs
+  | [] => External.Contract.ofStep_pure (fun _ => ⟨rfl, fun _ => rfl⟩) _ _
+  | (p, n) :: rest => External.Contract.ofStep_bind bytesOnly_trans (bytesOnly_claimRange p n)
+      fun _ => bytesOnly_claimRanges rest
+
+theorem bytesOnly_readRanges (iov : Ptr) (n : Nat) :
+    (bytesOnly _).Holds .total iovErrors .tracked fun _ => readRanges iov n :=
+  External.Contract.ofStep_bind bytesOnly_trans
+    (readsOnly_bytesOnly (readsOnly_loadIovecs iov n 0 iovByteLimit)) fun _ =>
+      External.Contract.ofStep_bind bytesOnly_trans (bytesOnly_claimRanges _) fun _ =>
+        External.Contract.ofStep_pure (fun _ => ⟨rfl, fun _ => rfl⟩) _ _
+
 theorem bytesOnly_scatter : ∀ iovs bytes,
     (bytesOnly _).Holds .total iovErrors .tracked fun _ => scatter iovs bytes
   | [], bytes => by
@@ -766,9 +734,10 @@ theorem bytesOnly_scatter : ∀ iovs bytes,
 
 /-! ### Registry evidence of `writev` and `readv`
 
-Both are bound like `write`/`read` (`termination: total`, `effects: tracked`), but declare no
-footprint: the bytes they access are named by the iovecs in memory, not by an argument
-(`docs/external-models.md`, footprints), so a concurrent program cannot call them (EXT-04). -/
+Both are bound like `write`/`read` (`termination: total`, `effects: tracked`). The bytes they access
+are named by the iovecs in memory, not by an argument, so their footprint is `recorded` (EXT-04,
+`docs/external-models.md`): `writevBinding` and `readvBinding` also prove that the model records
+every access. -/
 
 def writevContract : External.Contract (BitVec 32 × Ptr × BitVec 64) (BitVec 64) where
   pre := fun _ _ => True
@@ -844,14 +813,15 @@ theorem readvEvidence : readvContract.Holds .total iovErrors .tracked readv := b
       exact ⟨by simp, .inl rfl, .inr (show n.toNat ≠ 0 by unfold iovMax at hmax; omega)⟩
     simp only [hmax, ↓reduceIte]
     by_cases hn : n.toNat = 0
-    · have hrun : loadIovecs iov 0 iovByteLimit n.toNat before = some (.ok ([], before)) := by
+    · have hrun : readRanges iov n.toNat before = some (.ok ([], before)) := by
         rw [hn]; rfl
       rw [hrun]
       exact ⟨⟨h, hopen, .inl ⟨rfl, rfl⟩⟩, fun _ => rfl, ⟨#[], by simp, by simp⟩,
         fun h => nomatch h⟩
-    have hr := readsOnly_bytesOnly (readsOnly_loadIovecs iov n.toNat 0 iovByteLimit) () before trivial
+    have hr := bytesOnly_readRanges iov n.toNat () before trivial
+    dsimp only at hr
     revert hr
-    rcases (loadIovecs iov 0 iovByteLimit n.toNat before :
+    rcases (readRanges iov n.toNat before :
         Option (Except Error (List (Ptr × Nat) × Mem))) with _ | e | ⟨iovs, m1⟩
     · exact fun h => nomatch h.1
     · rintro ⟨he, -⟩
@@ -888,5 +858,184 @@ theorem readvEvidence : readvContract.Holds .total iovErrors .tracked readv := b
           intro e he
           simp only [Array.toList_append, List.mem_append] at he
           exact he.elim (hk e) (hk3 e)
+
+/-! ### `writev` and `readv` record what they access (`External.Contract.Recorded`, EXT-04) -/
+
+open Zig.External (RecordedRun Trace)
+
+theorem recorded_loadIovecs (iov : Ptr) : ∀ k i room, RecordedRun Trace.Any (loadIovecs iov i room k)
+  | 0, _, _ => .pure _
+  | k + 1, i, room => by
+    unfold loadIovecs
+    exact .bindAny (.load _ _) fun _ => .ite (.throw _) (.bindAny (recorded_loadIovecs iov k _ _)
+      fun _ => .ite (.bindAny (.loadDiscardBytes _ _ _) fun _ => .pure _)
+        (.bindAny (.load _ _) fun _ => .pure _))
+
+theorem recorded_gather : ∀ iovs, RecordedRun Trace.Any (gather iovs)
+  | [] => .pure _
+  | (_, _) :: rest => .bindAny (.loadBytes _ _ _) fun _ =>
+      .bindAny (recorded_gather rest) fun _ => .pure _
+
+theorem recorded_claimRanges : ∀ iovs, RecordedRun Trace.Any (claimRanges iovs)
+  | [] => .pure _
+  | (_, _) :: rest => .bindAny (.claimRange _ _ .write) fun _ => recorded_claimRanges rest
+
+theorem recorded_readRanges (iov : Ptr) (n : Nat) : RecordedRun Trace.Any (readRanges iov n) :=
+  .bindAny (recorded_loadIovecs _ _ _ _) fun _ => .bindAny (recorded_claimRanges _) fun _ =>
+    .pure _
+
+theorem recorded_scatter : ∀ iovs bytes, RecordedRun Trace.Any (scatter iovs bytes)
+  | [], _ => by unfold scatter; exact .ite (.pure _) (.throw _)
+  | (_, _) :: rest, _ => by
+    unfold scatter
+    exact .ite (.pure _) (.bindAny (.storeBytes _ _ _) fun _ => recorded_scatter rest _)
+
+/-! The two models as a sequence of steps (`writev_eq`, `readv_eq`): the handle, the table, the bytes,
+the request. The evidence here and the rules of the full-state logic
+(`ZigLean/Sep/Os/EnvIovec.lean`) follow from the steps. -/
+
+/-- The open handle that `fd` names, as a step. -/
+def opened (fd : BitVec 32) : MemM Handle := fun m =>
+  match (openHandle fd m).run with
+  | some (.ok h) => some (.ok (h, m))
+  | _ => some (.error .illegal)
+
+/-- It depends on the host, so the run must leave the SC order later (`Trace.Settled`). -/
+private theorem recorded_opened (fd : BitVec 32) : RecordedRun Trace.Any (opened fd) :=
+  .ofView true (fun m => match (openHandle fd m).run with
+      | some (.ok h) => some (.ok h)
+      | _ => some (.error .illegal))
+    (fun m => by unfold opened; split <;> rfl)
+    fun m n h => by
+      have e : openHandle fd n = openHandle fd m := by
+        unfold openHandle; rw [(Mem.env_eq_iff.mp (h.env rfl)).2.1]
+      simp only [e]
+
+theorem opened_run {fd : BitVec 32} {m : Mem} {h : Handle} (ho : OpenAt fd m h) :
+    (opened fd).run m = pure (h, m) := by
+  simp only [StateT.run, opened, ho.run]; rfl
+
+/-- The answer to `writev`'s request for the gathered bytes, and the host after it. -/
+def writevReply (h : Handle) (bytes : List Byte) (H : Host) :
+    Option (Except Error (BitVec 64 × Host)) :=
+  if bytes.isEmpty then some (.ok (0, H)) else
+  match byteValues? bytes with
+  | some buf => if validWriteCount buf (H.ops.write H.env h buf).1 then some (.ok (H.afterWrite h buf))
+      else some (.error .illegal)
+  | none => some (.error .unspecified)
+
+/-- `writev`'s request for the gathered bytes. -/
+def writevSend (h : Handle) (bytes : List Byte) : MemM (BitVec 64) := fun m =>
+  (writevReply h bytes m.host).map (Except.map fun p => (p.1, m.hostStep p.2))
+
+/-- No bytes: no request. -/
+theorem writevSend_nil (h : Handle) (m : Mem) :
+    (writevSend h []).run m = pure (0, m.hostStep m.host) := rfl
+
+/-- Defined bytes, and a host that accepts between one byte and all of them (ENV-01). -/
+theorem writevSend_run {h : Handle} {bytes : List Byte} {buf : List UInt8} {m : Mem}
+    (hne : bytes ≠ []) (hb : byteValues? bytes = some buf)
+    (hw : ∀ n, (m.host.ops.write m.host.env h buf).1 = .ok n → 0 < n ∧ n ≤ buf.length) :
+    (writevSend h bytes).run m =
+      pure ((m.host.afterWrite h buf).1, m.hostStep (m.host.afterWrite h buf).2) := by
+  have hv : validWriteCount buf (m.host.ops.write m.host.env h buf).1 = true := by
+    cases hr : (m.host.ops.write m.host.env h buf).1 with
+    | error e => rfl
+    | ok n => simp only [validWriteCount]; have := hw n hr; simp [this]
+  have h0 : bytes.isEmpty = false := by cases bytes <;> simp_all
+  simp only [StateT.run, writevSend, writevReply, h0, hb, hv, Bool.false_eq_true, ↓reduceIte]
+  rfl
+
+theorem writev_eq (fd : BitVec 32) (iov : Ptr) (n : BitVec 64) :
+    writev (fd, iov, n) = opened fd >>= fun h => if iovMax < n.toNat then throw .illegal else
+      (loadIovecs iov 0 iovByteLimit n.toNat >>= gather) >>= writevSend h := by
+    funext m
+    rw [External.memM_bind_apply]
+    unfold writev opened
+    rcases openHandle_cases fd m with ⟨e, -⟩ | ⟨h, e, -⟩ <;> simp only [e]
+    · rfl
+    split
+    · rfl
+    generalize (loadIovecs iov 0 iovByteLimit n.toNat >>= gather) = x
+    rw [External.memM_bind_apply]
+    generalize x m = r
+    change Option (Except Error (List Byte × Mem)) at r
+    rcases r with _ | e | ⟨bytes, m1⟩
+    · rfl
+    · rfl
+    · simp only [writevSend, writevReply]
+      by_cases h0 : bytes.isEmpty = true
+      · simp only [h0, ↓reduceIte] <;> rfl
+      simp only [h0, Bool.false_eq_true, ↓reduceIte]
+      cases byteValues? bytes with
+      | none => rfl
+      | some buf =>
+        dsimp only
+        by_cases hw : validWriteCount buf (m1.host.ops.write m1.host.env h buf).1 = true
+        · simp only [hw, ↓reduceIte] <;> rfl
+        · simp only [hw, Bool.false_eq_true, ↓reduceIte] <;> rfl
+
+theorem writevRecorded : External.Contract.Recorded writev := fun (fd, iov, n) => by
+  rw [writev_eq]
+  exact .bind (Q := Trace.Leaves) (recorded_opened fd) fun h => .ite (.throw _)
+    (.bind (P := Trace.Any) (Q := Trace.Leaves) (.bindAny (recorded_loadIovecs _ _ _ _) recorded_gather)
+      fun bytes => .hostStep (writevReply h bytes) fun _ => rfl)
+
+/-- `readv`'s request for at most `total` bytes. -/
+def readvAsk (h : Handle) (total : Nat) : MemM (Except IoError (List UInt8)) := fun m =>
+  some (.ok ((m.host.afterRead h total).1, m.hostStep (m.host.afterRead h total).2))
+
+/-- `readv` of no bytes: no request. -/
+def readvNone : MemM (BitVec 64) := fun m => some (.ok (0, m.hostStep m.host))
+
+theorem readv_eq (fd : BitVec 32) (iov : Ptr) (n : BitVec 64) :
+    readv (fd, iov, n) = opened fd >>= fun h => if iovMax < n.toNat then throw .illegal else
+      readRanges iov n.toNat >>= fun iovs => if (iovs.map (·.2)).sum = 0 then readvNone else
+        readvAsk h (iovs.map (·.2)).sum >>= fun r => match r with
+          | .error e => pure (errReturn e)
+          | .ok bytes => scatter iovs bytes >>= fun _ => pure (BitVec.ofNat 64 bytes.length) := by
+    funext m
+    rw [External.memM_bind_apply]
+    unfold readv opened
+    rcases openHandle_cases fd m with ⟨e, -⟩ | ⟨h, e, -⟩ <;> simp only [e]
+    · rfl
+    split
+    · rfl
+    rw [External.memM_bind_apply]
+    rcases (readRanges iov n.toNat m :
+        Option (Except Error (List (Ptr × Nat) × Mem))) with _ | e | ⟨iovs, m1⟩
+    · rfl
+    · rfl
+    · dsimp only
+      split
+      · rfl
+      · rw [External.memM_bind_apply]
+        simp only [readvAsk]
+        cases (m1.host.afterRead h (iovs.map (·.2)).sum).1 with
+        | error e => rfl
+        | ok bytes =>
+          dsimp only
+          rw [External.memM_bind_apply]
+          generalize scatter iovs bytes (m1.hostStep (m1.host.afterRead h (iovs.map (·.2)).sum).2) = r
+          change Option (Except Error (Unit × Mem)) at r
+          rcases r with _ | e | ⟨⟨⟩, m3⟩ <;> rfl
+
+theorem readvRecorded : External.Contract.Recorded readv := fun (fd, iov, n) => by
+  rw [readv_eq]
+  refine .bind (Q := Trace.Leaves) (recorded_opened fd) fun h => .ite (.throw _)
+    (.bind (Q := Trace.Leaves) (recorded_readRanges _ _)
+    fun iovs => .ite (.hostStep (fun H => some (.ok (0, H))) fun _ => rfl)
+      (.bind (P := Trace.Leaves) (Q := Trace.Any) (.hostStep (fun H => some (.ok (H.afterRead h (iovs.map (·.2)).sum))) fun _ => rfl) fun r => ?_))
+  cases r with
+  | error e => exact .pure _
+  | ok bytes => exact .bindAny (recorded_scatter _ _) fun _ => .pure _
+
+/-- The registry evidence of `writev`: its contract, and the `recorded` footprint. -/
+theorem writevBinding : writevContract.Holds .total iovErrors .tracked writev ∧
+    External.Contract.Recorded writev := ⟨writevEvidence, writevRecorded⟩
+
+/-- The registry evidence of `readv`: its contract, and the `recorded` footprint. -/
+theorem readvBinding : readvContract.Holds .total iovErrors .tracked readv ∧
+    External.Contract.Recorded readv := ⟨readvEvidence, readvRecorded⟩
 
 end Zig.Env.Linux

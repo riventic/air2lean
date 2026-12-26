@@ -39,13 +39,12 @@ sibling still prevents recovery from a numeric field.
 
 ## Translation
 
-Two admissions, both in the default `--allocator-model translated` only (std mode rejects the
-same AIR):
+Two admissions:
 
 * **Pointer casts over a cyclic error-free type graph.** `Node.allocatedSliceUnsafe`,
   `beginResize`, `loadBuf`, `reset`, `alloc`, `free` and `resize` cast between `*Node` and its
   bytes, and `Node` points to itself (`next: ?*Node`). The capability scan of a cast's pointee
-  (`castErrorCapability`, `Air2Lean/Check.lean`; every allocator model, also for global
+  (`castErrorCapability`, `Air2Lean/Check.lean`; also for global
   aliases) is reachability of error storage, so a type met again adds nothing. A cyclic cast
   that reaches an error union stays rejected (`test_cli.py`).
 * **`*anyopaque` fields.** The arena state contains `child_allocator.ptr: *anyopaque`, so the
@@ -343,7 +342,7 @@ free list) is not attempted.
   (`expected-fixed.txt`), `check.sh` builds that native run. `arena_fit` is the regression of an
   earlier draft of the patch, which looped forever when a request fit a node whose buffer was
   shorter than the request's reservation.
-* `mutant.sh`: an `alloc` whose fast path reserves nothing (the `end_index` bump adds `0`) hands
+* `mutants.py`: an `alloc` whose fast path reserves nothing (the `end_index` bump adds `0`) hands
   out the same bytes twice; `Eval.lean` rejects it at `arena_three` (331 instead of 321: the third
   allocation gets the second one's bytes; two allocations do not show it, the first comes from a
   new node).
@@ -458,13 +457,14 @@ The proof of `reset`:
   (`Code.RetainPost`). Every node size is even (`nodeOwnC_unit`), so `retain_capacity` keeps the
   exact capacity. When the child has no room for a list's new node, the result is `false` and
   the old node is kept at its size, at most the list's capacity (`KeptAt`). Their
-  `countListCapacity` (`count_spec`: the sum `cap` of a list's buffer sizes; its loop by
-  induction on the list, `count_loop`) is overflow-checked, and a list owns every byte of its
+  `countListCapacity` (`count_spec`: the sum `cap` of a list's buffer sizes; its loop's
+  invariant is [generated](invariant-synthesis.md#implemented-the-keeping-walk-list-walks-whose-locals-keep-nodes) from that sum, `Core.capacity`) is overflow-checked, and a list owns every byte of its
   nodes, so the sizes sum to at most `2 ^ 63` (`chain_sizes_le`, from the library's
   `Holds.owned_length_le`: owned bytes have different addresses below `2 ^ 63`, from
   `Mem.LiveDisjoint` and `Mem.LiveBounded`; no premise), and with a header to at most `2 ^ 63`
-  per list (`chain_cap_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `Inv66`:
-  a list before its turn is its nodes of capacity `cu` or `cf`, after it `KeptAt` with the list's
+  per list (`chain_cap_le`, `count_spec`). `loop66` handles each list (`CTriple.loop`, `loop66_ct`; its
+  invariant is [generated](invariant-synthesis.md#items-by-a-specification-several-ways-and-a-result-flag) from
+  what becomes of a list, `Core.retained`: a list before its turn is its nodes of capacity `cu` or `cf`, after it `KeptAt` with the list's
   share `v` and that capacity, the kept size tied to the result `ok`): `loop78` gives every node
   but the last back to the child (`loop78_ct`, over a generated invariant, "the consuming walk" in
   docs/invariant-synthesis.md: the nodes left are a suffix of the list, so they hold at most its
@@ -472,7 +472,7 @@ The proof of `reset`:
   most the capacity and a header), and the last is kept: given back if the list's share of
   the limit is just a header, kept as it is if it has that size, shrunk or grown in place by the
   child's `resize` (`CAllocSpec.resize_upTo`, the walk splitting on its released bytes' `if`), or replaced by a new node from
-  the child's `alloc` (`CAllocSpec.alloc_upTo`; the old one given back, the new header's words
+  the child's `alloc` (`CAllocSpec.alloc_cown`; the old one given back, the new header's words
   stored over the granted bytes as `wpts`: `region_storePacked_wpts`, `region_store_wpts`), or
   kept as it is when the child has no room (the result `false`). The new `size` word of a node
   resized in place is a packed store into a `wpts` word in the caller's thread
@@ -518,9 +518,8 @@ The proof of `reset`:
 
 *(Merged from `docs/allocator-identity.md`, word for word.)*
 
-Allocators other than the model's `std.mem.Allocator` (`ZigLean/Mem/Alloc.lean`, blocks of kind
-`.heap`) are translated from their Zig code (`--allocator-model translated`,
-[allocator-model.md](allocator-model.md)) and proved down to the OS primitives (OSM-01):
+Every allocator is translated from its Zig code ([allocator-model.md](allocator-model.md)) and
+proved down to the OS primitives (OSM-01):
 `std.heap.FixedBufferAllocator` (`tests/roadmap/alloc-fba`: `FBA.fallocSpec`,
 `Client.client_spec`), `std.heap.PageAllocator` (`tests/roadmap/alloc-translated`) and
 `std.heap.ArenaAllocator` (`tests/roadmap/alloc-arena`, [alloc-arena.md](alloc-arena.md)). An
@@ -530,7 +529,7 @@ slice it did not grant has no token.
 
 The hand-written model that gave each allocator an id and its blocks the kind `.owned a`
 (`ZigLean/Mem/Owned.lean`, `OwnedPolicy`, `OwnedAlloc`, `AllocRef`, `Mem.allocators`, premise
-ALC-07) is deleted (steps 1 and 2 of the removal plan in [allocator-model.md](allocator-model.md)),
+ALC-07) is deleted ([allocator-model.md](allocator-model.md#the-removed-hand-written-models)),
 with its executable regressions (`tests/roadmap/allocator-identity`). No theorem rested on it:
 its proof layer (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before
 ([alloc-spec.md](alloc-spec.md), "Retired claims").
@@ -554,15 +553,20 @@ M01's theorems are stated over the translated `std.heap.ArenaAllocator` in the f
   `v1 = min (l - v0) cf`; `v - v % 2` each); either keeps at most `cu` and `cf` always. Every
   node goes back to the child except at most one per list, which is kept as it is, shrunk or
   grown in place, or replaced (`loop66_ct`).
-* the production-style session client: pending. It is to be proved once over `FAllocSpec` and a
-  reset ledger for every allocator. The patched arena is ready for it (`ArenaSpecFixed.cAllocSpec`,
-  `Code.specInv.ledger`); the stock arena meets `FAllocSpec`'s `alloc` for no child (O-E, O-B).
+* the production-style client: a request-scoped session (`session.zig`, `Session/*.lean`). Every
+  request copies its fields into the scope through `create` and `dupe`, answers from the copies and
+  leaves them there; the scope is reset after every request, answered or out of memory, and
+  deinitialized at the end. `Session.serve_spec` proves it once, for every list of requests and every
+  allocator with a reset and a deinit (`Zig.ResetScope`: `CAllocSpec` in every epoch, a
+  `ResetLedger`, the reset's and the deinit's triple): each request gets the checksum of its fields or
+  `null`, the epoch counts one reset per request, and the end state is `closed`. The instances are
+  the patched arena over every child (`Session.arenaScope`; closed: the child's own state, no grant)
+  and the `FixedBufferAllocator` itself (`Session.fixedScope`). `Session.arena_session_start` closes
+  the arena's instance over the translated fixed buffer from the program's start memory; a block of a
+  second allocator, made before the session, keeps its value across both resets and the deinit.
 
 ### Limits
 
-* In `std` mode the translator does not route `std.heap` allocator calls: those programs use
-  one `std.mem.Allocator` and their `heap.*` calls stay rejected. `--allocator-model translated`
-  translates the allocators themselves.
 * Custom allocators have no hand-written model; E01 external contracts remain the route for an
   allocator from outside the program.
 
@@ -574,12 +578,13 @@ theorems over it.
 
 The hand-written arena model (`.owned a` blocks in `ZigLean/Mem/Owned.lean`, ALC-07) and its
 `std`-mode executable checks (`tests/roadmap/allocator-identity`) are deleted
-([allocator-model.md](allocator-model.md), removal plan step 2); its proof layer
+([allocator-model.md](allocator-model.md#the-removed-hand-written-models)); its proof layer
 (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before, and M01's statements are made
 over the translated arena ([alloc-spec.md](alloc-spec.md), "Retired claims"): a slice the arena
 takes back lies in one of its nodes (`node_granted`), and `reset(.free_all)` keeps every
-other resource (`Code.reset_free_all_frame`). The session client of M01 waits for a proved
-`alloc`. In the arena's specification a use after a retaining reset is a permission
+other resource (`Code.reset_free_all_frame`). The session client of M01 is proved over the patched
+arena, whose `alloc` is proved. In the arena's specification a use after a retaining reset is a
+permission
 violation twice over: `reset` takes back every byte of every node (`Covers`, as for the
 `FixedBufferAllocator`'s `reset_spec`), and its epoch bump makes every kept token stale. A `free`
 on an arena without a node is a permission violation: there is no token of the current epoch for

@@ -18,7 +18,7 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-pools.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check alloc-pools
 "$translator" "$here/air/0.17.1/pools-linux" -o "$work/Gen.lean" --namespace AllocPools.Gen --prefix pools. \
-  --allocator-model translated --model-registry tests/roadmap/interfaces/registry-alloc.json
+  --model-registry tests/roadmap/interfaces/registry-alloc.json
 cmp "$work/Gen.lean" "$here/AllocPools/Gen.lean"
 AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$here/AllocPools/Inv.lean"
 # The family of each state, and why the others have none.

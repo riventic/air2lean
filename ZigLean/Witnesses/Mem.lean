@@ -39,6 +39,11 @@ theorem w32_access₂ : (mem2 w32 w32).access p1 (Enc.size (BitVec 32)) 4 =
 theorem mem1_single (bs : Array Byte) (kind : BlockKind) : (mem1 bs kind).SingleThread :=
   singleThread_empty rfl Nat.zero_lt_one
 
+/-- A write to its block leaves it a memory of one thread, where no access races. -/
+theorem mem1_write_noRace (bs : Array Byte) (blk : Block) (bs' : Array Byte) (b o n : Nat)
+    (k : AccessKind) : NoRace ((mem1 bs).write 0 blk 0 bs') b o n k :=
+  noRace_of_singleThread (singleThread_write (mem1_single _ _) _ _ _ _) _ _ _ _
+
 /-- The error table with the one error `A` (code 1). -/
 def tableA : ErrorTable := ⟨#["A"], by decide⟩
 
@@ -92,7 +97,7 @@ nonvacuity_witness load_run :=
 
 nonvacuity_witness load_store_same :=
   ⟨BitVec 32, inferInstance, inferInstance, mem1 w32, p0.add 0, 4, 4, 0, blk w32, 0, 0, w32_access,
-    w32_access, by decide, mem1_noRace w32 .heap _ _ _ _, trivial⟩
+    w32_access, by decide, mem1_write_noRace _ _ _ _ _ _ _, trivial⟩
 
 nonvacuity_witness load_store_other :=
   ⟨BitVec 32, BitVec 32, inferInstance, inferInstance, inferInstance, mem2 w32 w32, p0.add 0, p1,
@@ -144,7 +149,7 @@ nonvacuity_witness intFromErrorW_errorFromIntW :=
 nonvacuity_witness load_store_same_of :=
   ⟨BitVec 32, inferInstance, mem1 w32, p0.add 0, 4, 4, 0, blk w32, 0, 0,
     LawfulEnc.size_encode _, LawfulEnc.decode_encode _, w32_access, w32_access, by decide,
-    mem1_noRace w32 .heap _ _ _ _, trivial⟩
+    mem1_write_noRace _ _ _ _ _ _ _, trivial⟩
 
 /-! ## `ZigLean/VecMem.lean`, `ZigLean/ReprCast.lean` -/
 
@@ -158,8 +163,8 @@ theorem v8x4_access : (mem1 v8x4).access (p0.add 0) (Enc.size (Vec (BitVec 8) 4)
 nonvacuity_witness Vec.load_storeLane :=
   ⟨BitVec 8, 4, inferInstance, inferInstance, mem1 v8x4, p0.add 0, 1, 0, blk v8x4, 0,
     Vec.splat 0, 0, 1, v8x4_access, by decide,
-    noRace_write.mpr (noRace_of_singleThread
-      (singleThread_recordAt (singleThread_recordAt (mem1_single _ _) _ _ _ _) _ _ _ _) _ _ _ _),
+    noRace_of_singleThread (singleThread_write
+      (singleThread_recordAt (singleThread_recordAt (mem1_single _ _) _ _ _ _) _ _ _ _) _ _ _ _) _ _ _ _,
     trivial⟩
 
 nonvacuity_witness Vec.storeLane_run :=
@@ -188,7 +193,7 @@ theorem undef8_access : (mem1 (Array.replicate 8 .undef)).access (p0.add 0) 8 8 
 
 nonvacuity_witness load_store_null :=
   ⟨mem1 (Array.replicate 8 .undef), p0.add 0, 8, 8, 0, blk (Array.replicate 8 .undef), 0,
-    undef8_access, undef8_access, by decide, mem1_noRace (Array.replicate 8 .undef) .heap _ _ _ _, trivial⟩
+    undef8_access, undef8_access, by decide, mem1_write_noRace _ _ _ _ _ _ _, trivial⟩
 nonvacuity_witness ptrIsNull_nonzero := ⟨mem1 w32, p0.add 0, 4096, p0_addr, by decide, trivial⟩
 nonvacuity_witness ptrOfOptional_toOptional := ⟨mem1 w32, p0.add 0, 4096, p0_addr, by decide, trivial⟩
 nonvacuity_witness ptrProjectNonnull_ok :=

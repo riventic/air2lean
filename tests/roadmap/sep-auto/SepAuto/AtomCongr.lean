@@ -60,6 +60,36 @@ theorem alias_step (i x y : BitVec 32) (hy : y.toNat = x.toNat) (hx : x.toNat = 
     tsum y.toNat (fun u => u) = tsum i.toNat (fun u => u) + i.toNat := by
   fsym_arith
 
+/-- A factor that a checked difference gave (`d + due = t`, the form of the rules): in a product it is `t - due`. -/
+theorem product_of_difference (t due d w x y : BitVec 32) (hd : d.toNat + due.toNat = t.toNat)
+    (hx : x.toNat = w.toNat) (hfit : (t.toNat - due.toNat) * w.toNat < 2 ^ 32)
+    (hy : y.toNat = d.toNat * x.toNat) : y.toNat = (t.toNat - due.toNat) * w.toNat ∧ d.toNat * x.toNat < 2 ^ 32 := by
+  constructor <;> fsym_arith
+
+/-- The difference is of a sum, whose summands stay as they are (`t = k + v` gives no equation for `v`). -/
+theorem product_of_sum_difference (t due d w k v : BitVec 32) (ht : t.toNat = k.toNat + v.toNat)
+    (hd : d.toNat + due.toNat = t.toNat) (hfit : w.toNat * (k.toNat + v.toNat - due.toNat) < 2 ^ 32) :
+    w.toNat * d.toNat < 2 ^ 32 := by
+  fsym_arith
+
+/-- The sum of that form is an equation in a product too: `n * w` is `(x + y) * w`. -/
+theorem product_of_sum (x y n w p : BitVec 32) (h : x.toNat + y.toNat = n.toNat)
+    (hp : p.toNat = n.toNat * w.toNat) : p.toNat = (x.toNat + y.toNat) * w.toNat := by
+  fsym_arith
+
+/-- Two names of each factor (`x₁ = c = x₂`, `y₁ = d = y₂`): both products are the same term. -/
+theorem product_of_aliases (c d x₁ x₂ y₁ y₂ p : BitVec 32) (h₁ : x₁.toNat = c.toNat) (h₂ : y₁.toNat = d.toNat)
+    (hp : p.toNat = x₁.toNat * y₁.toNat) (h₃ : x₂.toNat = c.toNat) (h₄ : y₂.toNat = d.toNat) :
+    p.toNat = c.toNat * d.toNat ∧ p.toNat = x₂.toNat * y₂.toNat := by
+  constructor <;> fsym_arith
+
+set_option linter.unusedVariables false in
+/-- … and a product with another factor is not. -/
+example (c d x₁ y₁ p : BitVec 32) (h₁ : x₁.toNat = c.toNat) (hp : p.toNat = x₁.toNat * y₁.toNat) : True := by
+  fail_if_success
+    have : p.toNat = c.toNat * d.toNat := by fsym_arith
+  trivial
+
 /-- A term `g x` that is `0` gets no difference step (its right side would normalize back to the
 left one), and the solver ends. -/
 theorem zero_term (n : Nat) (h : 1 < n) (v : Nat)
@@ -75,6 +105,14 @@ set_option linter.unusedVariables false in
 example (i x : BitVec 32) (hx : x.toNat = i.toNat + 2) : True := by
   fail_if_success
     have : tsum x.toNat (fun u => u) = tsum i.toNat (fun u => u) + i.toNat := by fsym_arith
+  trivial
+
+set_option linter.unusedVariables false in
+/-- A bound on a sum is no difference: nothing is proved of the product. -/
+example (t due d w : BitVec 32) (hd : d.toNat + due.toNat ≤ t.toNat + 1)
+    (hfit : (t.toNat - due.toNat) * w.toNat < 2 ^ 32) : True := by
+  fail_if_success
+    have : d.toNat * w.toNat < 2 ^ 32 := by fsym_arith
   trivial
 
 set_option linter.unusedVariables false in
@@ -94,5 +132,18 @@ example (v x w : BitVec 64) (i n i₀ : BitVec 32)
   fail_if_success
     have : v.toNat + x.toNat < 2 ^ 64 := by fsym_arith
   trivial
+
+structure Item where
+  used : Bool
+  size : BitVec 16
+  deriving Inhabited
+
+/-- A sum under a test of the item: the test of the read item is a fact, whose bound proof is another one. -/
+theorem sum_of_tested_items (xs : Array Item) (i i' v w : BitVec 64) (h : i.toNat < xs.size)
+    (hu : xs[i.toNat].used = true) (hi : i'.toNat = i.toNat + 1)
+    (hv : v.toNat = tsum i.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0)
+    (hw : w.toNat = v.toNat + xs[i.toNat].size.toNat) :
+    w.toNat = tsum i'.toNat fun u => if xs[u]!.used = true then xs[u]!.size.toNat else 0 := by
+  fsym_arith
 
 end SepAuto.AtomCongr

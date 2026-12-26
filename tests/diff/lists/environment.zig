@@ -1,6 +1,6 @@
 //! The environment of the open lists translation in the differential test (tests/diff/Diff.lean
 //! `runLists`): the harness's `TestAllocator` (test_allocator.zig), translated with the page
-//! allocator behind it (`--allocator-model translated`, tests/diff/ListsEnvironment.lean).
+//! allocator behind it (tests/diff/ListsEnvironment.lean).
 //!
 //! `alloc`, `remap` and `free` call the vtable entry they are given, so the translation's own
 //! dispatch finds the function of a pointer. `init` and `live` are what tests/diff/lists/harness.zig

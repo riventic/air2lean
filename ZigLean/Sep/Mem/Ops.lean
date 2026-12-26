@@ -360,6 +360,7 @@ theorem Holds.write {m : Mem} {r rF : Res} {b : BlockId} {blk : Block} {o : Nat}
     Holds (m.write b blk o bs') (r.writeAt b o bs') rF := by
   have hkm : KMono m (m.write b blk o bs') :=
     KMono.set (blk' := { blk with bytes := writeBytes blk.bytes o bs' }) hb rfl hK rfl
+      fun _ => .write hlo hn
   have hin : ∀ l : Loc, l.1 = b ∧ o ≤ l.2 ∧ l.2 < o + bs'.size → r.heap l ≠ none := by
     rintro ⟨x, y⟩ ⟨rfl, h1, h2⟩
     have := hown (y - o) (by omega)

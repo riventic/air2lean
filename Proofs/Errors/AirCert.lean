@@ -965,7 +965,6 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -982,6 +981,32 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.RawValues.mk
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+@_root_.Bool.false
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -1989,7 +2014,6 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -2006,6 +2030,32 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.RawValues.mk
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+@_root_.Bool.false
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -4164,7 +4214,6 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -4181,6 +4230,32 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.AbiCall
 (@_root_.List.nil
 @_root_.Air2Lean.AbiCall))
+(@_root_.Air2Lean.RawValues.mk
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+(@_root_.List.toArray
+@_root_.Nat
+(@_root_.List.nil
+@_root_.Nat))
+@_root_.Bool.false
+(@_root_.List.toArray
+@_root_.String
+(@_root_.List.nil
+@_root_.String))
+(@_root_.List.toArray
+(@_root_.Prod
+@_root_.String
+@_root_.Nat)
+(@_root_.List.nil
+(@_root_.Prod
+@_root_.String
+@_root_.Nat))))
 (@_root_.Air2Lean.NameBlocks.mk
 (@_root_.List.toArray
 (@_root_.Prod
@@ -4251,9 +4326,10 @@ theorem air_parseDigit_slots : slotsOf air_parseDigit = [] := slotsOf_flat 4 (by
 attribute [local air_sem ↓] air_parseDigit_slots
 
 theorem air_sumDigits_slots : slotsOf air_sumDigits = [] := slotsOf_flat 6 (by decide +kernel)
-theorem air_sumDigits_reg1 : regAlloc air_sumDigits 1 = true := regAlloc_flat 6 (by decide +kernel)
-theorem air_sumDigits_reg3 : regAlloc air_sumDigits 3 = true := regAlloc_flat 6 (by decide +kernel)
+theorem air_sumDigits_reg1 : regAlloc air_sumDigits 1 3 = true := regAlloc_flat 6 (by decide +kernel)
+theorem air_sumDigits_reg3 : regAlloc air_sumDigits 3 5 = true := regAlloc_flat 6 (by decide +kernel)
 attribute [local air_sem ↓] air_sumDigits_slots air_sumDigits_reg1 air_sumDigits_reg3
+attribute [local air_sem] air_sumDigits_reg1 air_sumDigits_reg3
 
 theorem callee_0 : panicOf? "errors.parseDigit" = none := rfl
 theorem bound_0 : threadFn? "errors.parseDigit" .std = none := (rfl)
@@ -4502,7 +4578,7 @@ def enc_sumDigits : Errors.sumDigitsExit → Exit
   | .rep7 => .rep 7
 
 theorem sumDigits_loop7_body (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (6, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (s : Errors.sumDigitsLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (6, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (5, .cell 3 5 [])) (s : Errors.sumDigitsLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_sumDigits, args, (viewGen m₀), (view_sumDigits a0), slots⟩ (Array.toList #[⟨8, 6, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 8, (.bitcast false (.inst 8))⟩,
     ⟨11, 8, (.bitcast false (.inst 5))⟩,
@@ -4539,7 +4615,7 @@ theorem sumDigits_loop7_body (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.
     | rfl)
 
 theorem sumDigits_loop7_comm (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (6, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (s : Errors.sumDigitsLocals) (m : Zig.Mem) :
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (6, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (5, .cell 3 5 [])) (s : Errors.sumDigitsLocals) (m : Zig.Mem) :
     ((execLoop ⟨program, air_sumDigits, args, (viewGen m₀), (view_sumDigits a0), slots⟩ 7 #[⟨8, 6, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 8, (.bitcast false (.inst 8))⟩,
     ⟨11, 8, (.bitcast false (.inst 5))⟩,
@@ -4573,7 +4649,7 @@ theorem sumDigits_loop7_comm (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.
 theorem sumDigits_loop7_exits (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 p0) = pure a0) (x5 : BitVec 64) (s : Errors.sumDigitsLocals) (r : Errors.sumDigitsExit × Errors.sumDigitsLocals)
     (hr : ((Zig.loop (Errors.sumDigits.loop7 a0 x5) Errors.sumDigits.again7).run s).run = some (.ok r)) :
     Exit.again 7 (enc_sumDigits r.1) = false ∧ exitOk [6] [] (enc_sumDigits r.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 6 (Value.int false 64 x5)) 1 3 (.cell 1)) 3 5 (.cell 3))
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 6 (Value.int false 64 x5)) 1 3 (.cell 1 3 [])) 3 5 (.cell 3 5 []))
   exact ok_transfer_pure (F := fun s : Errors.sumDigitsLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3))))
     (fun m => sumDigits_loop7_comm m₀ a0 p0 hs0 r0 [] [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
     (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
@@ -4603,7 +4679,7 @@ theorem sumDigits_loop7 (m₀ : Zig.Mem) (a0 : Array (BitVec 8)) (args : List Va
     ⟨26, 6, (.arith .add .unchecked (.inst 8) (.int 6 (1 : Int)))⟩,
     ⟨27, 2, (.store (.inst 3) (.inst 26))⟩,
     ⟨28, 7, (.repeat 7)⟩])
-    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (6, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 (Value.toSlice (env.val 0))) = pure a0)
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (6, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (5, .cell 3 5 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (r0 : readAt m₀ (Zig.readSlice (BitVec 8) 1 (Value.toSlice (env.val 0))) = pure a0)
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
     (execLoop ⟨program, air_sumDigits, args, (viewGen m₀), (view_sumDigits a0), slots⟩ 7 B env).run st =
       StateT.lift (mapRes enc_sumDigits (fun s : Errors.sumDigitsLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.total))) 3 (some (Value.int false 64 s.local3)))) <$>

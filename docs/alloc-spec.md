@@ -90,6 +90,27 @@ allocator reads it (the refuted clients of `tutorials/memory-safety`). An alloca
 default `freed` proves the field from its old statement by `FAllocInv.free_of_emp` (or
 `sep_emp`), so no allocator statement changes.
 
+**The total contract** (engine-ledger row `conc-call-total`, [PR1485](https://github.com/riventic/air2lean/pull/1485)).
+`CAllocSpec` states the entries as `CTriple`s, which are partial: an entry that never returns meets them.
+The total contract is `CAllocSpec (vt.deadline d) ctx I`, the same structure about the entries with the
+deadline `d` (`ConcM.deadline`): each returns within `d` of its own stops, whatever the other threads do
+at them while the caller owns its part. The part includes the allocator's state `I.own`, from the call to
+the return, so the contract does not cover a second call of the same allocator that runs between two stops
+of the first one. That a stopped thread is resumed is the scheduler's business, not the contract's.
+
+| rule | use |
+|---|---|
+| `CAllocSpec.ofRaw_deadline` | entries that are memory functions with total thread triples: `d = 0` |
+| `CAllocSpec.dispatch_deadline` | calls through a vtable of the program |
+| `CAllocSpec.solo_total` | a sequential caller: `FAllocSpec FLogic.total (vt.solo n)` for `d ≤ n` |
+| `CAllocSpec.of_deadline` | the partial contract follows |
+| `CTriple.no_deadline` | refutes it for a call that never returns |
+
+`fsym` takes a callee's deadline off the caller's, both read as sums, so `5 * d` pays for five calls. A
+client with stack slots owns their room (`cur t ⋆ sp t S D`): without a stack budget a push can fail
+(STK-01). An entry that counts steps needs `unmetered`, not the whole plain mode.
+`tests/roadmap/alloc-budget` has a wrapper, a client and a closed program with it.
+
 Closure properties: `AllocSpec.toPartial` (an allocator in a sound logic is a partial one) and
 `AllocSpec.congr` (an allocator whose entries have the same runs from every sequential memory
 satisfies the same spec; this is how a translated allocator inherits a proof about its
@@ -200,7 +221,7 @@ free of the last allocation, reset, a fresh allocation) from these contracts onl
 
 ## What the other phases provide
 
-* P1 (translator, `--allocator-model=translated`): the generated `mem.Allocator` wrappers and
+* P1 (translator): the generated `mem.Allocator` wrappers and
   vtable entries as `MemM` functions; their contracts over `FAllocSpec` are proved by `fsym`
   (`tests/roadmap/alloc-fba/AllocFba/Wrappers.lean`).
   `@returnAddress()` is an oracle value: every contract here holds for every `ra`.
@@ -222,7 +243,7 @@ free of the last allocation, reset, a fresh allocation) from these contracts onl
   (`FBA.fallocSpec`, `tests/roadmap/alloc-fba/AllocFba/Full.lean`: the invariant holds a share of
   the buffer block's extent, so no pin byte; it is a reset ledger, `Zig.bumpInv.ledger`, with the fee a
   part of the epoch token and `FBA.freset_spec` taking the whole token). The page allocator's `free`, `resize` and `remap`
-  are proved against it, and its `alloc` for every alignment, as partial correctness
+  are proved against it, and its `alloc` for every alignment, total correctness
   (`PageAlloc.fallocSpec` on x86_64-linux, `PageAllocMacos.fallocSpec` on aarch64-macos,
   [alloc-page.md](alloc-page.md)).
   The full-state wrapper contracts (`FAllocSpec.toLegacy`, `LegacyTokens`,
@@ -234,8 +255,8 @@ free of the last allocation, reset, a fresh allocation) from these contracts onl
 
 ## Relation to the legacy models it replaces
 
-* `Zig.Allocator` (a unit struct, `ZigLean/Mem/Alloc.lean`) and its `rawAlloc`/`rawFree`
-  model one built-in heap; `AllocSpec` is parametric in the allocator, so a custom allocator
+* `Zig.Allocator` (a unit struct, deleted) over `rawAlloc`/`rawFree` (`ZigLean/Mem/Alloc.lean`)
+  modelled one built-in heap; `AllocSpec` is parametric in the allocator, so a custom allocator
   needs no new model.
 * `AllocPolicy` (failure indices, oracles, budgets) becomes unnecessary for
   translated allocators: failure is the `null` result that the spec always allows, and the
@@ -257,7 +278,7 @@ with `Wrap`, `Wrappers`, `Dispatch`, `Toy`) is retired (CLAUDE.md, "Trusted base
 Every claim it makes is either **replaced** by a statement over translated allocators and
 `FAllocSpec` in the full-state logic, or **retired** with the reason below. Retired claims are
 about the hand-written model itself. Its executable checks are gone too, or run over translated
-allocators ([allocator-model.md](allocator-model.md#users-of-l4), G4b).
+allocators ([allocator-model.md](allocator-model.md#the-removed-hand-written-models)).
 
 **The wrapper contracts are stated on the generated wrapper code** (decision of the D2 lane). The
 translated `std.mem.Allocator` wrappers dispatch through the vtable, so a contract on the
@@ -301,7 +322,7 @@ themselves are proved over the generated wrappers of `tests/roadmap/alloc-fba`.
 | `Mem.heap_resetOwned`, `resetOwned_*`, `Owned.reset_spec`, `Arena.deinit_spec` (M01: a reset ends exactly its blocks) | `Sep/Owned` | replaced (done) | the translated arena's `reset(.free_all)` keeps every other resource of the caller (`reset_free_all_frame`, any frame `F`) and ends at the next epoch with no grant (`reset_free_all_spec`; a client with a grant has no precondition, `granted_epTok_false`); `deinit` gives every node back to the child (`deinit_ct`), `tests/roadmap/alloc-arena/ArenaSpec*.lean`, [alloc-arena](alloc-arena.md). `reset`'s retaining modes end at the next epoch with no grant as well (`reset_retain_capacity_spec`, `reset_retain_with_limit_spec`, §What is proved there); the `std`-mode executable check `allocator-identity` keeps running the hand-written model's reset |
 | `Mem.resetOwned_own`, `Heap.dropOwned`, `Heap.dropOwned_of_none`, `Heap.dropOwned_idem`, `Mem.afterReset`, `Mem.Seq.resetOwned` | `Sep/Owned` | retired | heap algebra of the hand-written arena's reset (ALC-07); the full-state reset is stated by its frame instead |
 | `ownedRawAlloc_arena_run`, `ownedRawAlloc_fixedBuffer_run`, `Arena.init_run`, `Owned.reset_run`, `ownedState_*`, `access_block`, `wholeBlock_foreign`, `ownedFree_foreign`, `poisonFree_foreign`, `rawFree_foreign` | `Sep/Owned` | retired | run lemmas of the hand-written arena and fixed buffer (ALC-07). `access_cases` was already in `ZigLean/Mem/Lemmas.lean` |
-| `session_spec`, `session_restores`, `handleRequest_spec`, `serve_spec`, `answer_spec`, `dupeBytes_spec`, `dupeAll_spec`, `sumAll_spec`, `Grows`, `Holds`, `HoldsAll`, `Outcomes` and their lemmas (M01: a production-style client) | `Sep/ArenaClient` | replaced (pending) | a generic session client over `FAllocSpec` and a `ResetLedger` reset, proved once for every allocator that meets both, with instances for the `FixedBufferAllocator` (after its reset ledger) and the patched arena. Blocked on `alloc`: the stock arena meets `FAllocSpec`'s `alloc` for no child (`ArenaObstruction.not_fallocSpec_arena`, O-E/O-B), so a session theorem that assumed it would be vacuous for it, and the patched arena's `alloc` is not proved yet ([alloc-arena](alloc-arena.md), §What is proved). The `std`-mode session still runs as an executable regression (`tests/roadmap/allocator-identity/Check.lean`, test-local defs) |
+| `session_spec`, `session_restores`, `handleRequest_spec`, `serve_spec`, `answer_spec`, `dupeBytes_spec`, `dupeAll_spec`, `sumAll_spec`, `Grows`, `Holds`, `HoldsAll`, `Outcomes` and their lemmas (M01: a production-style client) | `Sep/ArenaClient` | replaced (done) | `Session.serve_spec` (`tests/roadmap/alloc-arena/session.zig`): the translated session, proved once for every allocator that meets `Zig.ResetScope` (`CAllocSpec` in every epoch, a `ResetLedger`, reset and deinit), for every list of requests with fields of every size, empty ones included; the instances are the patched arena over every child and `FixedBufferAllocator`. `Session.arena_session_start` closes the arena's instance from the program's start memory ([alloc-arena](alloc-arena.md), §What is proved). The stock arena meets `FAllocSpec`'s `alloc` for no child (`ArenaObstruction.not_fallocSpec_arena`), so it is no instance. Weaker in one point: `session_restores` said that the final heap is the initial one; the full-state theorem ends in the child's own state with no grant, whose cells the invariant does not compare with the start (`Junk`), and that a session leaves no block is checked on runs (`Session/Eval.lean`) |
 | `Triple.malloc`, `Triple.mfree`, `Triple.mfreeNull` (OSM-02) | `Sep/OsMalloc` | replaced (done) | `FTotalTriple.malloc`/`mallocZero`/`mfree`/`mfreeNull` (`Os/Malloc`), now total, from the full-state `rawAlloc`/`poisonFree` rules (`Mem/Block`): `malloc` and `free` are OS primitives of the trusted base, not an allocator model. `malloc(0)` without slack is a block without bytes, which the full-state logic cannot own (its `free` has no triple) |
 | `Os.Darwin.free_dead`, `free_inner`, `malloc_eq`, `heapBlockAt_of`, the kernel examples | `Sep/OsMalloc` | replaced (done) | moved to `Os/Malloc` (facts of the OS model; `heapBlockAt_of` restated over `Holds` as `heapBlockAt_run`), plus `malloc(0)` examples |
 | `afterAlloc_old`, `alloc_new_id`, `access_dead_block`, `access_stale`, `free_stale`, `reuse_witness`, `fresh_witness`, `reuse_stale_load`, `stale_int_*` (M05) | `Sep/AddrReuse` | replaced (done) | moved unchanged to `ZigLean/Mem/Reuse.lean` (with `Mem.withPlacement`): facts of the block primitives `alloc`/`free` and the placement, not of an allocator model |

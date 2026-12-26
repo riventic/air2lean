@@ -9,13 +9,13 @@ The target's pointer width as a parameter: `PtrWidth.w64` (x86_64, aarch64) or `
 (`PtrWidth.bits`), the layout of a slice (pointer, then length, each `bytes` bytes) and the
 bound of every address and byte count (`PtrWidth.bound = 2 ^ bits`).
 
-The definitions of `ZigLean/Mem/Basic.lean`, `Enc.lean` and `Alloc.lean` remain the 64-bit
+The definitions of `ZigLean/Mem/Basic.lean` and `Enc.lean` remain the 64-bit
 model. Each width-parameterized definition here is proved equal to that model at `.w64`
-(`ptrEnc_w64`, `sliceEnc_w64_encode`, `Allocator.allocOf_w64`, … in the proof-only
+(`ptrEnc_w64`, `sliceEnc_w64_encode`, `memsetOf_64`, … in the proof-only
 `ZigLean/Mem/WidthLemmas.lean`, so a differential mutation of the 64-bit model never breaks
-this runtime module), so the 64-bit generated code keeps its existing terms and proofs. Generated code for a 32-bit profile uses the
-definitions here, and opens `Zig.Wasm32` for the 4-byte encodings of `Ptr`, `?*T` and
-`std.mem.Allocator` (`docs/generated-code.md` §Pointer width).
+this runtime module), so the 64-bit generated code keeps its existing terms and proofs. Generated
+code for a 32-bit profile uses the definitions here, and opens `Zig.Wasm32` for the 4-byte
+encodings of `Ptr` and `?*T` (`docs/generated-code.md` §Pointer width).
 -/
 
 namespace Zig
@@ -124,14 +124,6 @@ def SliceOf.toSlice (s : SliceOf 64) : Slice := ⟨s.ptr, s.len⟩
     if bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0) then pure none
     else some <$> (sliceEnc w).decode bs
 
-/-- `std.mem.Allocator`: two pointers. -/
-@[instance_reducible] def allocatorEnc (w : PtrWidth) : Enc Allocator where
-  size := 2 * w.bytes
-  align := w.bytes
-  encode _ := handleBytes .allocator (2 * w.bytes)
-  decode bs := do
-    if (← handleOfBytes (2 * w.bytes) bs) = .allocator then pure ⟨⟩ else throw .unspecified
-
 /-- A C/allowzero pointer of width `w` in memory (`nullablePtrEnc` at any width): `Ptr.null` is
 `w.bytes` zero bytes, the bytes of a null `?*T` (`optPtrEnc w`), and zero bytes from any source
 read back as `Ptr.null`; every other pointer is stored as by `ptrEnc w`. -/
@@ -163,7 +155,6 @@ instance of these types. -/
 namespace Wasm32
 scoped instance (priority := 20000) encPtr : Enc Ptr := ptrEnc .w32
 scoped instance (priority := 20000) encOptPtr : Enc (Option Ptr) := optPtrEnc .w32
-scoped instance (priority := 20000) encAllocator : Enc Allocator := allocatorEnc .w32
 end Wasm32
 
 /-! ## `usize`-indexed operations
@@ -264,68 +255,5 @@ def optPtrAddrOf (w : PtrWidth) : Option Ptr → MemM (BitVec w.bits)
 theorem optPtrAddrOf_none (w : PtrWidth) : optPtrAddrOf w none = pure 0 := rfl
 
 theorem optPtrAddrOf_some (w : PtrWidth) (p : Ptr) : optPtrAddrOf w (some p) = ptrAddrOf w p := rfl
-
-/-! ## Allocation arithmetic -/
-
-/-- `zeroAllocPtr` on a target of width `w`: the highest address with the alignment. -/
-def zeroAllocPtrOf (w : PtrWidth) (align : Nat) : Ptr := ⟨none, w.bound - align⟩
-
-/-- `allocBytes` on a target of width `w`. -/
-def allocBytesOf (w : PtrWidth) (align n : Nat) : MemM (Except ErrName Ptr) := do
-  if n = 0 then return .ok (zeroAllocPtrOf w align)
-  match ← rawAlloc n align with
-  | some p => pure (.ok p)
-  | none => pure (.error "OutOfMemory")
-
-/-- `create(T)` on a target of width `w`. -/
-def Allocator.createOf (w : PtrWidth) (_ : Allocator) (size align : Nat) :
-    MemM (Except ErrName Ptr) :=
-  allocBytesOf w align size
-
-/-- `alloc(T, n)` on a target of width `w`: `n * size` bytes. A product that does not fit a
-`usize` (`math.mul` overflow) is `error.OutOfMemory`, before any allocator decision. -/
-def Allocator.allocOf (w : PtrWidth) (_ : Allocator) (size align : Nat) (n : BitVec w.bits) :
-    MemM (Except ErrName (SliceOf w.bits)) := do
-  if w.bound ≤ size * n.toNat then return .error "OutOfMemory"
-  match ← allocBytesOf w align (size * n.toNat) with
-  | .ok p => pure (.ok ⟨p, n⟩)
-  | .error e => pure (.error e)
-
-/-- `free(s)` of a slice with a length of `n` bits. -/
-def Allocator.freeOf {n : Nat} (_ : Allocator) (size : Nat) (s : SliceOf n) : MemM Unit :=
-  if size * s.len.toNat = 0 then pure () else poisonFree s.ptr (size * s.len.toNat)
-
-/-- The size check of `allocOf`: a request of `size * n ≥ 2 ^ bits` bytes is
-`error.OutOfMemory` without a change to memory, and consumes no allocation attempt. -/
-theorem Allocator.allocOf_overflow (w : PtrWidth) (a : Allocator) (size align : Nat)
-    (n : BitVec w.bits) (h : w.bound ≤ size * n.toNat) :
-    a.allocOf w size align n = pure (.error "OutOfMemory") := by
-  simp [Allocator.allocOf, h]
-
-/-- A request below the bound is the byte allocation of `size * n` bytes. -/
-theorem Allocator.allocOf_fits (w : PtrWidth) (a : Allocator) (size align : Nat)
-    (n : BitVec w.bits) (h : size * n.toNat < w.bound) :
-    a.allocOf w size align n = (do
-      match ← allocBytesOf w align (size * n.toNat) with
-      | .ok p => pure (.ok ⟨p, n⟩)
-      | .error e => pure (.error e)) := by
-  simp [Allocator.allocOf, Nat.not_le.mpr h]
-
-/-- A successful `allocOf` returns `n` items whose byte count fits the target. -/
-theorem Allocator.allocOf_ok (w : PtrWidth) (a : Allocator) (size align : Nat)
-    (n : BitVec w.bits) (m m' : Mem) (s : SliceOf w.bits)
-    (h : (a.allocOf w size align n).run m = pure (.ok s, m')) :
-    s.len = n ∧ size * s.len.toNat < w.bound := by
-  by_cases hb : w.bound ≤ size * n.toNat
-  · rw [Allocator.allocOf_overflow w a size align n hb] at h
-    simp only [StateT.run, pure, StateT.pure, ExceptT.pure, ExceptT.mk] at h
-    cases h
-  · have hlt := Nat.not_le.mp hb
-    rw [Allocator.allocOf_fits w a size align n hlt] at h
-    simp only [StateT.run, bind, StateT.bind, ExceptT.bind, ExceptT.mk] at h
-    rcases hr : (allocBytesOf w align (size * n.toNat)) m with _ | _ | ⟨_ | p, m''⟩ <;>
-      rw [hr] at h <;> simp only [ExceptT.bindCont, Option.bind, pure, StateT.pure, ExceptT.pure,
-        ExceptT.mk, reduceCtorEq] at h
-    all_goals (cases h; try exact ⟨rfl, hlt⟩)
 
 end Zig

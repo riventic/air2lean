@@ -329,4 +329,143 @@ def clearAll (p0 : Option (Zig.Ptr)) (p1 : Option (Zig.Ptr)) (p2 : Option (Zig.P
 
 attribute [zig_run] clearAll.loop17 clearAll.loop7 clearAll
 
+structure fitAllLocals where
+  ok : Bool
+  local10 : BitVec 64
+  deriving Inhabited
+
+inductive fitAllExit where
+  | ret (v : Bool)
+  | br15
+  | br21
+  | br28
+  | br12
+  | rep13
+
+def fitAll.again13 : fitAllExit → Bool
+  | .rep13 => true
+  | _ => false
+
+def fitAll.loop13 (i6 : Vector (Zig.Ptr) 3) (i7 : Vector (BitVec 32) 3) : Zig.MM fitAllLocals fitAllExit := do
+  Zig.callM Zig.tick
+  let i14 ← pure ((← get).local10)
+  match ← ((do
+    let i16 ← pure (i14)
+    let i17 ← pure (Zig.lt false i16 (3 : BitVec 64))
+    if i17 then (do
+      let i19 ← Zig.callR (Zig.vindex i6 i14)
+      let i20 ← Zig.callR (Zig.vindex i7 i14)
+      match ← ((do
+        let i22 ← Zig.load (BitVec 32) 4 i19
+        let i23 ← pure (Zig.le false i22 i20)
+        if i23 then (do
+          pure .br15)
+        else (do
+          pure .br21)) : Zig.MM fitAllLocals fitAllExit) with
+      | .br21 => (do
+        let _i27 ← Zig.callM (halve i19)
+        match ← ((do
+          let i29 ← Zig.load (BitVec 32) 4 i19
+          let i30 ← pure (Zig.le false i29 i20)
+          if i30 then (do
+            pure .br15)
+          else (do
+            pure .br28)) : Zig.MM fitAllLocals fitAllExit) with
+        | .br28 => (do
+          let _i34 ← Zig.store (α := BitVec 32) 4 i19 i20
+          let _i35 ← modify (fun s => { s with ok := false })
+          pure .br15)
+        | e => pure e)
+      | e => pure e)
+    else (do
+      pure .br12)) : Zig.MM fitAllLocals fitAllExit) with
+  | .br15 => (do
+    let i38 ← Zig.add false i14 (1 : BitVec 64) (safe := false)
+    let _i39 ← modify (fun s => { s with local10 := i38 })
+    pure .rep13)
+  | e => pure e
+
+def fitAll (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) (p3 : BitVec 32) (p4 : BitVec 32) (p5 : BitVec 32) : Zig.MemM (Bool) := do
+  let e ← ((do
+    let i6 ← pure (#v[p0, p1, p2] : Vector (Zig.Ptr) 3)
+    let i7 ← pure (#v[p3, p4, p5] : Vector (BitVec 32) 3)
+    let _i9 ← modify (fun s => { s with ok := true })
+    let _i11 ← modify (fun s => { s with local10 := (0 : BitVec 64) })
+    match ← ((do
+      Zig.loop (fitAll.loop13 i6 i7) fitAll.again13) : Zig.MM fitAllLocals fitAllExit) with
+    | .br12 => (do
+      let i41 ← pure ((← get).ok)
+      pure (.ret i41))
+    | e => pure e) : Zig.MM fitAllLocals fitAllExit).run' (default : fitAllLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] fitAll.loop13 fitAll
+
+structure fitLastLocals where
+  ok : Bool
+  local10 : BitVec 64
+  deriving Inhabited
+
+inductive fitLastExit where
+  | ret (v : Bool)
+  | br24
+  | br15
+  | br12
+  | rep13
+
+def fitLast.again13 : fitLastExit → Bool
+  | .rep13 => true
+  | _ => false
+
+def fitLast.loop13 (i6 : Vector (Zig.Ptr) 3) (i7 : Vector (BitVec 32) 3) : Zig.MM fitLastLocals fitLastExit := do
+  Zig.callM Zig.tick
+  let i14 ← pure ((← get).local10)
+  match ← ((do
+    let i16 ← pure (i14)
+    let i17 ← pure (Zig.lt false i16 (3 : BitVec 64))
+    if i17 then (do
+      let i19 ← Zig.callR (Zig.vindex i6 i14)
+      let i20 ← Zig.callR (Zig.vindex i7 i14)
+      let i21 ← Zig.load (BitVec 32) 4 i19
+      let i22 ← pure (Zig.le false i21 i20)
+      let _i23 ← modify (fun s => { s with ok := i22 })
+      match ← ((do
+        let i25 ← pure ((← get).ok)
+        let i26 ← pure (!i25)
+        if i26 then (do
+          let _i28 ← Zig.store (α := BitVec 32) 4 i19 i20
+          pure .br24)
+        else (do
+          pure .br24)) : Zig.MM fitLastLocals fitLastExit) with
+      | .br24 => (do
+        pure .br15)
+      | e => pure e)
+    else (do
+      pure .br12)) : Zig.MM fitLastLocals fitLastExit) with
+  | .br15 => (do
+    let i33 ← Zig.add false i14 (1 : BitVec 64) (safe := false)
+    let _i34 ← modify (fun s => { s with local10 := i33 })
+    pure .rep13)
+  | e => pure e
+
+def fitLast (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : Zig.Ptr) (p3 : BitVec 32) (p4 : BitVec 32) (p5 : BitVec 32) : Zig.MemM (Bool) := do
+  let e ← ((do
+    let i6 ← pure (#v[p0, p1, p2] : Vector (Zig.Ptr) 3)
+    let i7 ← pure (#v[p3, p4, p5] : Vector (BitVec 32) 3)
+    let _i9 ← modify (fun s => { s with ok := true })
+    let _i11 ← modify (fun s => { s with local10 := (0 : BitVec 64) })
+    match ← ((do
+      Zig.loop (fitLast.loop13 i6 i7) fitLast.again13) : Zig.MM fitLastLocals fitLastExit) with
+    | .br12 => (do
+      let i36 ← pure ((← get).ok)
+      pure (.ret i36))
+    | e => pure e) : Zig.MM fitLastLocals fitLastExit).run' (default : fitLastLocals)
+  match e with
+  | .ret v => pure v
+  | _ => throw .panic
+
+attribute [zig_run] fitLast.loop13 fitLast
+
 end Sweep

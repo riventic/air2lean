@@ -156,8 +156,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {A : Nat} {wb : Array Byte}
   · rw [upd_ne _ _ hu, hown u hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW rfl l, off_add, hs4]
-    show _ ↔ l.1 = Lo.b ∧ Lo.mo ≤ l.2 ∧ l.2 < Lo.mo + 4
-    rfl
+    exact (L Lo).in_iff.symm
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, rfl⟩
     · rw [hGu u hu]; exact .inr rfl

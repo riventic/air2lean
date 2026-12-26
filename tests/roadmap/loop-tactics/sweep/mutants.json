@@ -100,5 +100,52 @@
   "in": [
    "clearAll_total"
   ]
+ },
+ {
+  "name": "sweep-flag-ignored",
+  "def": "fitAll.loop13.inv",
+  "old": "fitted.done s.ok",
+  "new": "fitted.done true",
+  "in": [
+   "fitAll_spec"
+  ]
+ },
+ {
+  "name": "sweep-exit-flag-ignored",
+  "def": "fitAll.loop13.post",
+  "old": "fitted.done r.2.ok",
+  "new": "fitted.done true",
+  "in": [
+   "fitAll_spec"
+  ]
+ },
+ {
+  "name": "sweep-other-limit",
+  "def": "fitAll.loop13.inv",
+  "old": "i7[i]",
+  "new": "i7[0]",
+  "in": [
+   "fitAll_spec"
+  ]
+ },
+ {
+  "name": "sweep-program-flag-kept",
+  "inv": "Sweep/Gen.lean",
+  "def": "fitAll.loop13",
+  "old": "{ s with ok := false }",
+  "new": "{ s with ok := s.ok }",
+  "in": [
+   "fitAll_spec"
+  ]
+ },
+ {
+  "name": "sweep-program-over-limit",
+  "inv": "Sweep/Gen.lean",
+  "def": "fitAll.loop13",
+  "old": "Zig.le false i29 i20",
+  "new": "Zig.le false i20 i29",
+  "in": [
+   "fitAll_spec"
+  ]
  }
 ]

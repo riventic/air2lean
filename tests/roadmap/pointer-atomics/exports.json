@@ -1,0 +1,55 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}/publish",
+      "source": "publish.zig",
+      "filter": "publish.,atomic.Value,mem.,math.,debug.assert",
+      "versions": ["0.17.1", "0.16.0", "0.15.2", "0.14.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["publish.*"]
+    },
+    {
+      "out": "air/{version}/publish_run",
+      "source": "publish_run.zig",
+      "modules": {"publish": "publish.zig"},
+      "filter": "publish_run.,publish.,atomic.Value,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["publish_run.*", "publish.*"]
+    },
+    {
+      "out": "mutants/air/relaxed_publish",
+      "source": "mutants/relaxed_publish.zig",
+      "filter": "relaxed_publish.,atomic.Value,mem.,math.,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["relaxed_publish.*"]
+    },
+    {
+      "out": "mutants/air/relaxed_publish_run",
+      "source": "publish_run.zig",
+      "modules": {"publish": "mutants/relaxed_publish.zig"},
+      "filter": "publish_run.,relaxed_publish.,atomic.Value,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["publish_run.*", "relaxed_publish.*"]
+    },
+    {
+      "out": "mutants/air/free_before_join",
+      "source": "mutants/free_before_join.zig",
+      "filter": "free_before_join.,atomic.Value,mem.,math.,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["free_before_join.*"]
+    },
+    {
+      "out": "mutants/air/free_before_join_run",
+      "source": "publish_run.zig",
+      "modules": {"publish": "mutants/free_before_join.zig"},
+      "filter": "publish_run.,free_before_join.,atomic.Value,heap.FixedBufferAllocator,mem.,math.,debug.assert",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "closure": ["publish_run.*", "free_before_join.*"]
+    }
+  ]
+}

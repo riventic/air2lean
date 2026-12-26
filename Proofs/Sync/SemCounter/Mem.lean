@@ -8,16 +8,16 @@ the program: `UM` over a step of the lock's code (`UM.lstep`), a stop (`UM.atSto
 thread on its own part or on the mutex's resource (`UM_stepIn`), and a step at one of the
 condition's words (`UM_own_native`). The facts of the rest itself (the condition's words' cells,
 the `SemCounter` block pinned by its extent) are the library's, for the layout `st`
-(`ZigLean/Sep/Sync/StructRest.lean`): `io` at 0, the mutex at 24, the condition's words at 28 and
-32.
+(`ZigLean/Sep/Sync/StructRest.lean`): `io` at 0, the mutex at `so + 8`, the condition's words
+at `so + 12` and `so + 16`.
 -/
 
 namespace Zig
 namespace SemCounter
 
-open Conc Conc.Proto Zig Zig.FAssn
+open Conc Conc.Proto Zig Zig.FAssn Counted
 
-variable [StructSite]
+variable [Site]
 
 theorem ws_box {l : Zig.Loc} (h : WS.In l) : BoxW l := by
   obtain ⟨h1, h2, h3⟩ := h; exact ⟨h1, h2, by simp [WS] at h3; omega⟩
@@ -28,7 +28,7 @@ theorem we_box {l : Zig.Loc} (h : WE.In l) : BoxW l := by
 /-- A byte of the two words is in one of them. -/
 theorem box_cases {l : Zig.Loc} (h : BoxW l) : WS.In l ∨ WE.In l := by
   obtain ⟨h1, h2, h3⟩ := h
-  by_cases a : l.2 < 32
+  by_cases a : l.2 < Site.so + 16
   · exact .inl ⟨h1, h2, a⟩
   · exact .inr ⟨h1, by simp [WE]; omega, by simp [WE]; omega⟩
 
@@ -77,11 +77,11 @@ theorem UM.atStop {G : ThreadId → Gh} {rX : Res} {m : Mem} (t : ThreadId) (hu 
 words in its frame), with the words' validity after it given. -/
 theorem UM_frame_native {G G' : ThreadId → Gh} {rX rX' : Res} {m m' : Mem} {hF : Heap}
     (hu : UM G rX m) (hs : FStepIn hF m m')
-    (hio : ∀ x, x < 16 → hF (StructSite.b, x) ≠ none)
+    (hio : ∀ x, x < Site.so → hF (StructSite.b, x) ≠ none)
     (hrest : st.Rest rX' m') (hbk : st.BlkOk m') (hwS : WS.Ok m') (hwE : WE.Ok m')
     (hX : xs G' = xs G) : UM G' rX' m' := by
   refine ⟨by rw [hX]; unfold Shape at *; rw [hs.threads]; exact hu.shape,
-    Conc.ReadShared.prefixStep (b := StructSite.b) (n := 16) hu.io hs hio,
+    Conc.ReadShared.prefixStep (b := StructSite.b) (n := Site.so) hu.io hs hio,
     hrest, hbk, hwS, hwE, fun w hw => by
       obtain ⟨_, hb₀, -⟩ := hu.blk
       rw [hs.waiters] at hw
@@ -120,10 +120,10 @@ def Two (W : Word 32 4) : Prop := W = WS ∨ W = WE
 `.apart`, `.word`). -/
 theorem twoW : st.Words Two := by
   rintro _ (rfl | rfl)
-  · exact ⟨rfl, by show 28 % 4 = 0; decide, fun _ => ws_box⟩
-  · exact ⟨rfl, by show 32 % 4 = 0; decide, fun _ => we_box⟩
+  · exact ⟨rfl, by have := Site.so_mod; show (Site.so + 12) % 4 = 0; omega, fun _ => ws_box⟩
+  · exact ⟨rfl, by have := Site.so_mod; show (Site.so + 16) % 4 = 0; omega, fun _ => we_box⟩
 
-theorem two_o {W : Word 32 4} (h : Two W) : 28 ≤ W.o := by
+theorem two_o {W : Word 32 4} (h : Two W) : Site.so + 12 ≤ W.o := by
   rcases h with rfl | rfl <;> simp [WS, WE]
 
 theorem two_ap {W : Word 32 4} (h : Two W) : W.ApartL L.toLockWord := by
@@ -169,7 +169,7 @@ theorem UM_own_native {G G' : ThreadId → Gh} {rY : Res} {m m' : Mem}
 
 /-! ## The threads -/
 
-omit [StructSite] in
+omit [Site] in
 /-- The threads' shape after a step that keeps every program place. -/
 theorem Shape.congr {Y Y' : ThreadId → Ph} {m m' : Mem} (h : Shape Y m)
     (hth : m'.threads = m.threads) (hY : Y' = Y) : Shape Y' m' := by

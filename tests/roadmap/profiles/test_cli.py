@@ -195,7 +195,7 @@ def main():
         ("error_tracing", "false", "error_tracing"),
         ("link_libc", 1, "link_libc"), ("link_mode", "auto", "link_mode"),
         ("export_stage", "shipping-binary", "binary correspondence is unqualified"),
-        ("float_mode", "fast", "optimized AIR remains unsupported"),
+        ("float_mode", "fast", "expected 'per-instruction'"),
         ("features", ["sse", "sse"], "duplicate feature"),
     ]:
         malformed = copy.deepcopy(CURRENT)

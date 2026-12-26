@@ -681,6 +681,8 @@ structure FStepIn (hF : Heap) (m m' : Mem) (hR : Heap := Heap.empty) : Prop wher
   compared : ∀ c ∈ m'.compared, c ∈ m.compared ∨
     (c.1 = m.current ∧ ∀ x, c.2.2 ≤ x → x < c.2.2 + 4 → hF (c.2.1, x) = none) := by
       exact fun _ h => .inl h
+  /-- No step moves the clock of a spawn (`Mem.born`): who may consume a handle stays (C07). -/
+  born : m'.born = m.born := by rfl
 
 /-- Leaving the SC order concerns only the current thread. -/
 theorem Mem.onSc_scOffIf {m m' : Mem} {b : Bool} (h : m'.scOff = m.scOffIf b) (u : ThreadId)
@@ -1135,7 +1137,8 @@ theorem FStepIn.of_same (hcov : ∀ F, (m.withFp F).MsgCov → (m'.withFp F).Msg
     (hsc : ∀ u, u ≠ m.current → m'.onSc u = m.onSc u := by exact fun _ _ => rfl)
     (hcm : ∀ c ∈ m'.compared, c ∈ m.compared ∨
       (c.1 = m.current ∧ ∀ x, c.2.2 ≤ x → x < c.2.2 + 4 → hF (c.2.1, x) = none) := by
-        exact fun _ h => .inl h) :
+        exact fun _ h => .inl h)
+    (hbn : m'.born = m.born := by rfl) :
     FStepIn hF m m' hR where
   current := hc
   threads := ht
@@ -1154,6 +1157,7 @@ theorem FStepIn.of_same (hcov : ∀ F, (m.withFp F).MsgCov → (m'.withFp F).Msg
   cov := hcov
   scOthers := hsc
   compared := hcm
+  born := hbn
 
 theorem FStepIn.refl (m : Mem) (hF : Heap) : FStepIn hF m m hR where
   current := rfl
@@ -1192,7 +1196,7 @@ theorem FStepIn.trans (h₁ : FStepIn hF m m' hR) (h₂ : FStepIn hF m' m'' hR) 
     fun F h => h₂.cov F (h₁.cov F h),
     fun u hu => (h₂.scOthers u (h₁.current ▸ hu)).trans (h₁.scOthers u hu),
     fun c hc => (h₂.compared c hc).elim (h₁.compared c)
-      fun ⟨ht, ho⟩ => .inr ⟨ht.trans h₁.current, ho⟩⟩
+      fun ⟨ht, ho⟩ => .inr ⟨ht.trans h₁.current, ho⟩, h₂.born.trans h₁.born⟩
   · rcases h₂.fp e he with ⟨e₁, he₁, hn⟩ | ⟨ht, hnt, hb, hw⟩
     · rcases h₁.fp e₁ he₁ with ⟨e₀, he₀, hn'⟩ | ⟨ht, hnt, hb, hw⟩
       · exact .inl ⟨e₀, he₀, hn.trans hn'⟩
@@ -1520,7 +1524,8 @@ theorem FStepIn.ofAMap {σ : Nat → Option Nat} (ha : AMap hF m m' σ) (hn : m.
     by rw [hcl]; exact VClock.le_refl _, .of_blocks hbl, hn, ⟨σ, ha⟩,
     fun e he' => .inl ⟨e, hfp ▸ he', .refl e⟩, fun e he' => .inl ⟨e, hfp ▸ he', .refl e⟩,
     fun b _ hc => ?_, hcov, fun u _ => by unfold Mem.onSc; rw [congrArg Mem.scOff he],
-    fun c hc => .inl (((congrArg Mem.compared he).trans rfl : m'.compared = m.compared) ▸ hc)⟩
+    fun c hc => .inl (((congrArg Mem.compared he).trans rfl : m'.compared = m.compared) ▸ hc),
+    (congrArg Mem.born he).trans rfl⟩
   obtain ⟨blk, h1, h2⟩ := hc
   exact ⟨blk, hbl ▸ h1, h2⟩
 

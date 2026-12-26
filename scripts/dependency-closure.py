@@ -34,11 +34,9 @@ from example_args import example_args  # noqa: E402
 SCHEMA = 1
 KIND = 'air2lean-dependency-closure'
 VERSIONS = ('0.14.1', '0.15.2', '0.16.0')
-# The translator's default `--allocator-model`: a project names none.
-ALLOCATOR_MODEL = 'translated'
 # `Air2Lean/StdModels.lean`: a row qualifies for exactly the Zig versions of its reviewed std
-# sources (`StdReview`): a `review "file" [(version, sha256), ...]` helper, `allocatorZig`
-# (optionally restricted to a version list), `only [versions] helper` or `pthreadsOnly [versions]
+# sources (`StdReview`): a `review "file" [(version, sha256), ...]` helper (optionally
+# restricted to a version list), `only [versions] helper` or `pthreadsOnly [versions]
 # why helper`, which keeps every version (the target restriction is the translator's check).
 OSES = ('linux', 'darwin')
 IDENTITY_MARKER = re.compile(r'__(anon|enum|opaque|union|struct)_[0-9]+')
@@ -49,9 +47,8 @@ PANIC_PREFIX = "debug.FullPanic((function 'defaultPanic'))."
 PANIC_HANDLERS = frozenset(re.findall(r'\| some "(\w+)"', re.search(
     r'^def panicErrorFor\? .*?^  \| _ => none$', (ROOT / 'Air2Lean/Air/Op.lean').read_text(encoding='utf-8'),
     re.M | re.S).group()))
-# `threadModel "<symbol>" "<premise>" .<fn> #[<deps>] <reviewed>` (`StdModel.premise`); an
-# `osModel` row may add its allocator model after the reviewed sources (`linuxZig none`).
-MODEL_ROW = re.compile(r'^  (allocModel|threadModel|osModel) "([^"\n]+)" "[A-Z]{3}-\d{2}" \.\w+ #\[[^\]]*\]( [^\n]*?)?,?$', re.M)
+# `threadModel "<symbol>" "<premise>" .<fn> #[<deps>] <reviewed>` (`StdModel.premise`).
+MODEL_ROW = re.compile(r'^  (threadModel|osModel) "([^"\n]+)" "[A-Z]{3}-\d{2}" \.\w+ #\[[^\]]*\]( [^\n]*?)?,?$', re.M)
 ZIG_VERSION = re.compile(r'\.v(\d+)_(\d+)_(\d+)\b')
 REVIEW_HELPER = re.compile(r'^private def (\w+)(?: \([^)]*\))? : Array StdReview :=\s*review "[^"]+"\s*(?:<\|\s*)?\[(.*?)\]',
                            re.M | re.S)
@@ -93,9 +90,8 @@ def zig_versions(text):
     return tuple('.'.join(v) for v in ZIG_VERSION.findall(text))
 
 
-def std_models(text=None, allocator_model=None):
-    """Rows of `stdModels`: symbol -> (status, zig versions, rejection reason). With
-    ALLOCATOR_MODEL (`std`, `translated`), only the rows active in it (`StdModel.activeIn`)."""
+def std_models(text=None):
+    """Rows of `stdModels`: symbol -> (status, zig versions, rejection reason)."""
     if text is None:
         text = (ROOT / 'Air2Lean/StdModels.lean').read_text(encoding='utf-8')
     start = text.index('def stdModels')
@@ -105,14 +101,12 @@ def std_models(text=None, allocator_model=None):
 
     def reviewed(kind, expr):
         expr = (expr or '').strip()
-        if kind == 'osModel':
-            expr = re.sub(r' (?:none|\(some \.\w+\))$', '', expr)
         if expr.startswith('(') and expr.endswith(')'):
             expr = expr[1:-1].strip()
         if not expr:
             if kind == 'threadModel':
                 raise Invalid('Air2Lean/StdModels.lean: a thread model row without reviewed sources')
-            return helpers['allocatorZig' if kind == 'allocModel' else 'posixZig']
+            return helpers['posixZig']
         expr = re.sub(r'^pthreadsOnly \[[^\]]*\] \w+ ', '', expr)
         m = re.fullmatch(r'(?:only (\[[^\]]*\]) )?(\w+)(?: (\[[^\]]*\]))?', expr)
         if not m or m.group(2) not in helpers:
@@ -124,26 +118,17 @@ def std_models(text=None, allocator_model=None):
                 versions = tuple(v for v in versions if v in keep)
         return versions
 
-    def only_in(kind, expr):
-        """`StdModel.allocatorModel`: the one mode of the row, None for every mode."""
-        if kind != 'osModel':
-            return 'std' if kind == 'allocModel' else None
-        own = re.search(r' (?:none|\(some \.(\w+)\))$', expr or '')
-        return own.group(1) if own else 'translated'
     models = {}
-    inactive = set()
     for kind, symbol, expr in MODEL_ROW.findall(table):
         models[symbol] = ('modelled', reviewed(kind, expr), None)
-        if allocator_model and only_in(kind, expr) not in (None, allocator_model):
-            inactive.add(symbol)
     for symbol, reason in REJECTED_ROW.findall(table):
         models[symbol] = ('rejected', (), reason)
     for symbol, named, reason in ASYNC_REJECTED_ROW.findall(table):
         models[symbol] = ('rejected', (), f'{named} is not a qualified async API: {reason} (docs/futures.md)')
-    rows = len(re.findall(r'^  (?:allocModel|threadModel|osModel)\b', table, re.M)) + table.count('kind := .rejected')
+    rows = len(re.findall(r'^  (?:threadModel|osModel)\b', table, re.M)) + table.count('kind := .rejected')
     if not models or rows != len(models):
         raise Invalid('Air2Lean/StdModels.lean table has rows this reader cannot parse')
-    return {symbol: row for symbol, row in models.items() if symbol not in inactive}
+    return models
 
 
 def panic_handler(name):
@@ -249,7 +234,7 @@ class Closure:
     def __init__(self, functions, zig_version, models=None, registry=(), key=lambda name: name, interfaces=()):
         self.functions = functions
         self.version = zig_version
-        self.models = std_models(allocator_model=ALLOCATOR_MODEL) if models is None else models
+        self.models = std_models() if models is None else models
         self.registry = set(registry)
         self.key = key
         self.open_types = {i['function'] for i in interfaces if 'function' in i}
@@ -544,7 +529,6 @@ def merged(groups):
 
 def golden_closure(examples=None, base=ROOT):
     options = argparse.ArgumentParser(add_help=False)
-    options.add_argument('--allocator-model', default=ALLOCATOR_MODEL)
     options.add_argument('--model-registry')
     rows = (base / 'Air2Lean/StdModels.lean').read_text(encoding='utf-8')
     names = examples or sorted(p.name for p in (base / 'examples').iterdir() if p.is_dir())
@@ -560,8 +544,7 @@ def golden_closure(examples=None, base=ROOT):
             roots = sorted(name for name in functions if name.startswith(f'{example}.'))
             translation, _ = options.parse_known_args(example_args(base, example, os or 'linux'))
             bindings, interfaces = load_registry(translation.model_registry and base / translation.model_registry)
-            closure = Closure(functions, version, std_models(rows, translation.allocator_model), bindings,
-                              normalized, interfaces).run(roots)
+            closure = Closure(functions, version, std_models(rows), bindings, normalized, interfaces).run(roots)
             result = report(closure, roots, [f'{example}.'], existing,
                             source=f'examples/{example}/{example}.zig')
             result.update(example=example, host_os=os or 'other')

@@ -115,7 +115,7 @@ variable {f : Func}
 /-- Without an `f80` operand aarch64's operand check checks nothing. -/
 @[air_sem] theorem softF80Chk_nil {α : Type} (r : Zig.Result α) : Zig.Float.softF80Chk [] r = r := rfl
 
-attribute [air_sem] floatUn floatBin floatArith floatCmp floatDivFn floatDivFn.rounded floatDivide
+attribute [air_sem] Value.f80? floatUn floatBin floatMinMax floatArith floatCmp floatDivFn floatDivFn.rounded floatDivide
   floatSqrt.legacy floatConv
 
 /-! These read the dialect of `f`. `simp` unfolds a definition before it simplifies the arguments, so the

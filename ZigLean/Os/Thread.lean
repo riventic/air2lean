@@ -1,3 +1,4 @@
+import ZigLean.Os.Errno
 import ZigLean.Os.Futex
 
 /-!
@@ -30,16 +31,16 @@ same way.
 the entry function, then the kernel's `CHILD_CLEARTID` in one turn (`cloneExit`): a release store
 of `0` to the `i32` at `ctid`, which carries the thread's final clock, a wake of at most one
 waiter at `ctid` (the oracle's choice; Linux's `mm_release` wakes with count 1), and the end of
-the join obligation (`ThreadRec.joined`, so `checkJoinedByChild` of the
-parent passes only after the thread exited). Std's translated `LinuxThreadImpl.join` (a `seq_cst`
+the join obligation (`ThreadRec.joined`, so `main` ends without a leak only after the thread
+exited, `Sched.State.leaks`). Std's translated `LinuxThreadImpl.join` (a `seq_cst`
 load loop and `futex_4arg` on `child_tid`) gets the join edge from the store; the scheduler's
 `join` is not used on Linux. A detached thread's `freeAndExit` (inline `munmap` + `exit`) is not
 modelled yet: it needs the OSM-01 `munmap` (`codex/alloc-translated-p2`).
 
 **macOS join/detach** (OST-02). `pthread_join` is the scheduler's `join` (the edge from the end of
-the thread); `pthread_detach` is `Thread.detach` (C07: the caller must own the handle; the handle
-is consumed). A join or detach of a handle that the caller does
-not own, or that is consumed, is `.illegal` (std: `unreachable`). A `pthread_t` is the model's
+the thread); `pthread_detach` is `Thread.detach` (C07). Both consume
+the handle; a join or detach by a thread that the spawn does not happen before, or of a consumed
+handle, is `.illegal` (std: `unreachable`). A `pthread_t` is the model's
 `ThreadId` (`Enc ThreadId`, 8 bytes).
 
 **Ids and CPUs** (OST-03). Thread ids and the process id come from the environment (`Env.tid`,
@@ -53,6 +54,12 @@ cancelation of a blocked syscall) wakes `t` if it sleeps in a futex wait, which 
 its start. It forces no `EINTR` (a signal that arrives before the syscall runs the handler and is
 gone; the oracle `EINTR` of every wait and sleep covers the rest). The bit exists for liveness
 arguments. Installing the no-op handler (`sigaction`) has no memory effect and is not a row here.
+
+**`errno`** (OSK-02). macOS's `pthread_create` and `pthread_kill` return their error, but the
+system calls under them (`__bsdthread_create`, `__pthread_kill`) also store it in the calling
+thread's `errno`. So both end with `Os.errnoReturn`, whatever they return. The other libc calls here
+leave the cell as it was (OSK-02 says why for each), and an `os.linux` wrapper makes its system
+call without libc.
 -/
 
 namespace Zig
@@ -89,10 +96,11 @@ def interrupt (t : ThreadId) : MemM Unit := modify fun m =>
     waiters := if asleep then m.waiters.filter (·.1 != t) else m.waiters
     woken := if asleep then m.woken.push t else m.woken }
 
-/-- The current thread has exited: its join obligation ends (`checkJoinedByChild`). The exit is
-no join: the owner synchronizes only through the `CHILD_CLEARTID` store (`ThreadRec.released`). -/
+/-- The current thread has exited: its handle is consumed (`ThreadRec`). The exit is no
+join: the owner synchronizes only through the `CHILD_CLEARTID` store (`ThreadRec.released`). -/
 def markExited : MemM Unit := modify fun m =>
-  { m with threads := m.threads.modify m.current fun r => { r with joined := true, released := true } }
+  { m with threads := m.threads.modify m.current fun r =>
+    { r with joined := true, released := true, joiner := none } }
 
 /-! ## Linux (`std.os.linux`, x86_64) -/
 
@@ -288,21 +296,22 @@ def pthread_attr_setguardsize (attr : Ptr) (_guardsize : BitVec 64) : MemM (BitV
 
 /-- `pthread_create(newthread: *pthread_t, attr: ?*const pthread_attr_t, start_routine, arg) E`
 (module doc): `t` is the spawn target of `(start_routine, arg)`. Writes the handle; returns `0`,
-or `EAGAIN` when the run's environment fails the spawn (`Zig.Env.spawn`). -/
+or `EAGAIN` when the run's environment fails the spawn (`Zig.Env.spawn`). The call may change the
+caller's `errno` (`Os.errnoReturn`). -/
 def pthread_create (newthread : Ptr) (attr : Option Ptr) (t : Tgt) :
     ConcM Tgt (BitVec 16) := do
   if let some a := attr then let _ ← ConcM.liftMem (loadBytes a pthreadAttrSize 8)
   match ← ConcM.sync (.spawn t) with
-  | .ok child =>
-    ConcM.liftMem (store 8 newthread child)
-    return 0
-  | .error _ => return BitVec.ofNat 16 E.AGAIN
+  | .ok child => ConcM.liftMem do
+    store 8 newthread child
+    errnoReturn fun _ => 0
+  | .error _ => ConcM.liftMem (errnoReturn fun _ => BitVec.ofNat 16 E.AGAIN)
 
 /-- `pthread_join(thread: pthread_t, arg_return: ?*?*anyopaque) E` with `arg_return = null`:
-the scheduler's `join` (the edge from the end of `thread`); `0`. -/
+`ConcM.join`, which consumes the handle and waits (the edge from the end of `thread`); `0`. -/
 def pthread_join (thread : ThreadId) (arg_return : Option Ptr) : ConcM Tgt (BitVec 16) := do
   if arg_return ≠ none then throw .unspecified
-  ConcM.sync (.join thread)
+  ConcM.join thread
   return 0
 
 /-- `pthread_detach(thread: pthread_t) E`: the caller gives up its obligation to join `thread`
@@ -331,13 +340,14 @@ def pthread_threadid_np (env : Env) (thread : Option ThreadId) (thread_id : Ptr)
 def SIG_IO : BitVec 32 := 23
 
 /-- `pthread_kill(thread: pthread_t, sig: SIG) c_int` with `sig = .IO` (OSG-01): `0`, or `ESRCH`
-for a thread that is not alive. -/
+for a thread that is not alive. The call may change the caller's `errno` (`Os.errnoReturn`). -/
 def pthread_kill (thread : ThreadId) (sig : BitVec 32) : MemM (BitVec 32) := do
   if sig ≠ SIG_IO then throw .unspecified
   observeThreads
-  if !(← get).threadAlive thread then return BitVec.ofNat 32 E.SRCH
-  interrupt thread
-  return 0
+  if !(← get).threadAlive thread then errnoReturn fun _ => BitVec.ofNat 32 E.SRCH
+  else
+    interrupt thread
+    errnoReturn fun _ => 0
 
 /-- The bytes of `"hw.logicalcpu"`. -/
 def logicalCpuName : List (BitVec 8) := "hw.logicalcpu".toList.map fun c => BitVec.ofNat 8 c.toNat

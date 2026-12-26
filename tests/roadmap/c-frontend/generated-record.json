@@ -24,7 +24,6 @@
  "std_filter": [
   "zig.c_translation."
  ],
- "allocator_model": "translated",
  "link_premises": [
   "--assume-weak-exports"
  ],

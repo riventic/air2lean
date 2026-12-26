@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# `--allocator-model translated` (P1): std.heap.page_allocator and FixedBufferAllocator clients
+# Translated allocators (P1): std.heap.page_allocator and FixedBufferAllocator clients
 # translated from their real AIR down to `posix.mmap`/`munmap`/`mremap` (ZigLean/Os/Mmap.lean).
 # P4b: resize/remap/free of a sequential program (seq.zig) proved against the full-state FAllocSpec
 # (PageSpec.lean, PageSpecMacos.lean), the same entries as concurrent functions (page.zig;
 # PageConc.lean, PageConcMacos.lean), the whole vtable with alloc for every alignment
 # (PageAlloc.lean for x86_64-linux, PageAllocMacos.lean for aarch64-macos, over the hint state of PageTok.lean), the
 # obstructions (PageObstruction.lean), the O5 regressions (PageAlloc.alloc_high, alloc_top, alloc_edge), the
-# mutants of realloc (mutant.sh); the four entries as thread triples and CAllocSpec (PageThread.lean for
+# mutants of realloc (check-mutants.sh, a step of its own); the four entries as thread triples and CAllocSpec (PageThread.lean for
 # x86_64-linux, PageThreadMacos.lean for aarch64-macos); the memory-safety tutorial's refuted
 # clients over the page allocator (ListsPage.lean). Every Lean file is a module of the fixture's library AllocTranslated (tests/roadmap/lakefile.toml), built
 # by Lake with what it imports (scripts/fixtures.py; run it under scripts/build-guard.py). Needs
@@ -47,7 +47,7 @@ module() {  # module PROG OS: the translation's module name, `PageLinux` for `pa
 }
 translate() {  # translate VERSION PROG OS OUT: OUT is AllocTranslated.<module> of that AIR
   "$translator" "$here/air/$1/$2-$3" -o "$4" --namespace "AllocTranslated.$(module "$2" "$3")" \
-    --prefix "$2." --allocator-model translated
+    --prefix "$2."
 }
 # The retained translations are the fresh ones of Zig 0.17.1, byte for byte (Lake builds the
 # retained files). The 0.16.0 ones replace them in the check tree (below).
@@ -67,21 +67,22 @@ page_theorems=()
 for name in ListsPage.controls \
     ListsPage.reuse_happens ListsPage.pushThenFree_returns PageThread.fthread_alloc \
     PageThread.fthread_free PageThread.fthread_resize PageThread.fthread_remap \
-    PageThread.cAllocSpec PageConc.free_ct PageConc.resize_ct PageConc.remap_ct \
+    PageThread.cAllocSpec PageThread.cAllocSpec_total PageConc.free_total PageConc.resize_total \
+    PageConc.remap_total \
     PageAlloc.fallocSpec PageAlloc.fallocSpec.creation PageAlloc.fallocSpec.creation_input_at \
     PageAlloc.fallocSpec.creation_admission PageThread.cAllocSpec.creation \
-    PageAlloc.alloc_ct PageAlloc.cvt_spec PageAlloc.alloc_run PageSpec.free_spec PageSpec.resize_spec PageSpec.remap_spec; do
+    PageAlloc.alloc_total PageAlloc.cvt_total PageAlloc.alloc_run PageSpec.free_spec PageSpec.resize_spec PageSpec.remap_spec; do
   page_theorems+=(--declaration "AllocTranslated.$name")
 done
 theorems=("${page_theorems[@]}")
 for name in KernelBytes.start_admissible KernelBytes.push_succeeds \
     PageSpecMacos.free_spec PageSpecMacos.free_dead_spec PageSpecMacos.resize_spec \
-    PageSpecMacos.remap_spec PageConcMacos.free_ct PageConcMacos.resize_ct \
-    PageConcMacos.remap_ct PageAllocMacos.alloc_ct PageAllocMacos.fallocSpec \
+    PageSpecMacos.remap_spec PageConcMacos.free_total PageConcMacos.resize_total \
+    PageConcMacos.remap_total PageAllocMacos.alloc_total PageAllocMacos.cvt_total PageAllocMacos.fallocSpec \
     PageAllocMacos.fallocSpec.creation PageAllocMacos.fallocSpec.creation_input_at \
     PageAllocMacos.fallocSpec.creation_admission PageThreadMacos.fthread_alloc \
     PageThreadMacos.fthread_free PageThreadMacos.fthread_resize PageThreadMacos.fthread_remap \
-    PageThreadMacos.cAllocSpec PageThreadMacos.cAllocSpec.creation PageTok.hintAligned_iff \
+    PageThreadMacos.cAllocSpec PageThreadMacos.cAllocSpec_total PageThreadMacos.cAllocSpec.creation PageTok.hintAligned_iff \
     PageTok.HintKn_linux_eq; do
   theorems+=(--declaration "AllocTranslated.$name")
 done
@@ -94,7 +95,7 @@ prove() {  # prove LINES: build, audit and run the library of the current tree; 
   python3 -B scripts/fixtures.py build AllocTranslated
   # Axioms from the built environment. The mutants of `realloc` (a shrink that leaks the cut
   # pages, a failed remap that unmaps the old mapping, a remap to the old length) fail PageSpec
-  # (mutant.sh).
+  # (check-mutants.sh, a step of its own).
   python3 -B scripts/fixtures.py audit PageObstruction PageTok PageAlign PageSpec PageSpecMacos PageConc \
     PageConcMacos PageAlloc \
     PageAllocMacos PageEdge PageThread PageThreadMacos PageCreation ListsPage KernelBytes \
@@ -153,7 +154,6 @@ for version in 0.15.2 0.14.1; do
   python3 -B scripts/theorem_universe.py gate "$here/PageRemapOld.lean" --root "$here" \
     --lean-path "$old" --output-dir "$work/universe/$version"
 done
-bash "$here/mutant.sh"
 PYTHONDONTWRITEBYTECODE=1 python3 "$here/test_cli.py" "$translator"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   source scripts/rosetta.sh
@@ -197,4 +197,4 @@ if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   # The designated mutant: a model with the old cap in its default policy fails these lines.
   bash "$here/mutant-cap.sh" "$work/diff-native/air2lean_libm.a"
 fi
-echo "alloc-translated: ok"
+echo "alloc-translated: ok (not run here: its mutants, bash $here/check-mutants.sh)"
