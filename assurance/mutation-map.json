@@ -6632,6 +6632,12 @@
         {"name": "struct-field-of-other", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 
         {"name": "struct-swapped-offsets", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "area-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "isround-other-tag", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "lenor-null-as-nonnull", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "union-made-of-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "union-other-constant", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "union-other-tag", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "agg-init-reversed","path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "agg-item-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-item-bounds-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
