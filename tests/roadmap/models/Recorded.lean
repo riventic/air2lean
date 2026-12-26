@@ -191,11 +191,11 @@ private theorem peek_refused_at {K : BlockKind} {live : Bool} (h : Contract.Reco
 
 /-- A dead block. -/
 theorem peek_dead_refused : ¬ Contract.Recorded peek := fun h =>
-  peek_refused_at (K := .heap) (live := false) h (by decide +kernel) rfl
+  peek_refused_at (K := .heap) (live := false) h (by with_unfolding_all rfl) rfl
 
 /-- The `errno` cell of thread 1, read by thread 0. No entry on it ever races (`raceCheck`). -/
 theorem peek_errno_refused : ¬ Contract.Recorded peek := fun h =>
-  peek_refused_at (K := .errno 1) (live := true) h (by decide +kernel) rfl
+  peek_refused_at (K := .errno 1) (live := true) h (by with_unfolding_all rfl) rfl
 
 /-! ### A run without a value -/
 
@@ -214,7 +214,7 @@ private theorem racy_unchecked {x : Byte} {e : FootprintEntry} (c : Checked (rac
     ¬ e.Has 0 0 := by
   rintro ⟨hb, h0, h1⟩
   have hc : VClock.concurrent #[0, 0, 1] e.clock = true := by
-    have h2 : e.clock.get 2 = 0 := c.others 2 (by decide)
+    have h2 : e.clock.get 2 = 0 := c.others 2 (show (2 : Nat) ≠ 1 by decide)
     have h3 : 0 < e.clock.get 1 := c.own
     unfold VClock.concurrent
     rw [VClock.le_eq_false (i := 2) (by rw [h2]; decide),
@@ -223,10 +223,10 @@ private theorem racy_unchecked {x : Byte} {e : FootprintEntry} (c : Checked (rac
   have hr : raceCheck (racy x) e.clock e.block e.off e.len e.kind = none := c.free
   unfold raceCheck raceAt at hr
   rw [hb, show (racy x).solo = false from rfl, show (racy x).isErrno 0 = false from rfl,
-    if_neg (by decide), Array.findSome?_eq_none_iff] at hr
+    ite_eq_right (by decide), Array.findSome?_eq_none_iff] at hr
   have hr := hr ⟨2, #[0, 0, 1], 0, 0, 1, .write⟩ (by simp [racy])
   have hl : 0 < e.len := by omega
-  rcases c.plain with hk | hk <;> simp [hc, hl, hk, h0, racePair, AccessKind.isWrite,
+  rcases c.plain with hk | hk <;> simp [hc, hl, hk, racePair, AccessKind.isWrite,
     AccessKind.isAtomic, Nat.lt_one_iff.mp (Nat.lt_succ_of_le h0)] at hr
 
 theorem spin_refused : ¬ Contract.Recorded spin := by
@@ -280,7 +280,7 @@ theorem hostOnSc_refused : ¬ Contract.Recorded hostOnSc := by
   | true =>
     have := k.scOff
     rw [p ha] at this
-    cases congrArg Array.size this
+    exact absurd (congrArg Array.size this) (by decide +kernel)
 
 /-- The result depends on the host; the thread stays on the SC order. -/
 def askOnSc (_ : Unit) : MemM Nat := fun m => pure (m.host.log.length, m)
@@ -297,7 +297,7 @@ theorem askOnSc_refused : ¬ Contract.Recorded askOnSc := by
   | true =>
     have := k.scOff
     rw [p ha] at this
-    cases congrArg Array.size this
+    exact absurd (congrArg Array.size this) (by decide +kernel)
 
 /-- The result depends on whether the thread is on the SC order, which no other clause names. -/
 def readsSc (_ : Unit) : MemM Bool := fun m => pure (m.onSc m.current, m)
@@ -307,8 +307,9 @@ theorem readsSc_refused : ¬ Contract.Recorded readsSc := by
   obtain ⟨t, -, k, s⟩ := (h ()).1 (mem .heap 1) _ _ rfl
   obtain ⟨n', r, -⟩ := s ((mem .heap 1).leaveSc true)
     ⟨by simp [noEntries k rfl], fun _ _ h _ => h, fun _ => rfl, fun _ => rfl, rfl, rfl, rfl, rfl⟩
-  have e : false = true := Option.some.inj (congrArg val r)
-  cases e
+  have e : val (readsSc () ((mem .heap 1).leaveSc true)) = some false := by decide +kernel
+  have e : some ((mem .heap 1).onSc (mem .heap 1).current) = some false := (congrArg val r).symm.trans e
+  exact absurd (Option.some.inj e) (by decide +kernel)
 
 /-! ### State that no entry names -/
 
@@ -360,7 +361,7 @@ private def par (x y : MemM Unit) : MemM Unit := do
 /-- One empty iovec. -/
 private def empty : Mem :=
   { mem .heap 1 with blocks := (mem .heap 1).blocks.set! 0
-      ⟨Enc.encode buf ++ Enc.encode (0 : BitVec 64), 8, .heap, true, 4096⟩ }
+      (⟨Enc.encode buf ++ Enc.encode (0 : BitVec 64), 8, .heap, true, 4096⟩ : Block) }
 private def storeBase : MemM Unit := Zig.store 8 table buf
 private def storeLen : MemM Unit := Zig.store 8 (table.add 8) (0 : BitVec 64)
 private def wv : MemM Unit := recorded (discard (writev (7, table, 1)))
@@ -375,6 +376,6 @@ theorem empty_base_readv' : isIllegal (par rv storeBase empty) = true := by deci
 #guard isOk (par (pure ()) rv empty)
 -- A base that is no pointer is no fault of an empty iovec: its bytes are not decoded.
 #guard isOk (wv { empty with blocks := empty.blocks.set! 0
-  ⟨Array.replicate 8 .undef ++ Enc.encode (0 : BitVec 64), 8, .heap, true, 4096⟩ })
+  (⟨Array.replicate 8 .undef ++ Enc.encode (0 : BitVec 64), 8, .heap, true, 4096⟩ : Block) })
 
 end RecordedTest

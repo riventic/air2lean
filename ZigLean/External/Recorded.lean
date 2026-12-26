@@ -337,7 +337,7 @@ theorem bind {P Q R : Trace → Prop} {x : MemM α} {f : α → MemM β} (hx : R
       first
         | exact trivial
         | (simp_all [Trace.seq, Trace.Leaves, Trace.Settled]; done)
-        | grind [Trace.seq, Trace.Settled]) :
+        | grind [Trace.seq]) :
     RecordedRun R (x >>= f) := by
   refine ⟨fun m w m₂ h => ?_, fun m hv hi => ?_⟩
   · rw [memM_bind_apply] at h
