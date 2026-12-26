@@ -3077,6 +3077,19 @@
     "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
    ],
    "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function."
+  },
+  {
+   "id": "errunion-local-record",
+   "title": "a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union",
+   "status": "open",
+   "requester": "E03 (clocks that threads share, claude/e03-clock-frag)",
+   "progress": "",
+   "request": "`return .{ .a = a, .b = b, .total = t };` in a function of type `!Laps` is translated as `errSetOk Laps 16 q` on a stack block of undefined bytes, a store at `q`, `q + 16` and `q + 32`, and `load (Except ErrName Laps) 16 q`. `fsym` walks the three stores. For the first step it has only `FTotalTriple.errSetOk`, whose precondition is a typed union, and for the load no rule that decodes the union from the bytes that the stores wrote. `FTotalTriple.errSetOk_block` and `loadBlock_setOk` (ZigLean/Sep/Mem/TryBlock.lean) cover a payload that one store writes, as hints with hand-computed offsets. Wanted: `errSetOk` on a block's bytes as an `@[fsym]` rule whose offsets (`errUnionOffsets`) the engine evaluates, with its thread-local provider, and a load of an error union from bytes whose code and payload fields were written, by the payload's layout (`Enc.record_decode_of_reads`, `errUnion_decode_of_parts`).",
+   "workaround_sites": [
+    "tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean",
+    "Proofs/Threadsync/TimerCases.lean"
+   ],
+   "deletion_plan": "Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean."
   }
  ],
  "mechanisms": [

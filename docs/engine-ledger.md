@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 291 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 292 rows, 52 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -75,6 +75,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
+| [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 
 ## Closed rows
 
@@ -3385,3 +3386,16 @@ Request: `fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 4
 Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
 
 Deletion plan: Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function.
+
+<a id="row-errunion-local-record"></a>
+### #errunion-local-record a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union
+
+Status: **open**. Requester: E03 (clocks that threads share, claude/e03-clock-frag).
+
+Progress: 
+
+Request: `return .{ .a = a, .b = b, .total = t };` in a function of type `!Laps` is translated as `errSetOk Laps 16 q` on a stack block of undefined bytes, a store at `q`, `q + 16` and `q + 32`, and `load (Except ErrName Laps) 16 q`. `fsym` walks the three stores. For the first step it has only `FTotalTriple.errSetOk`, whose precondition is a typed union, and for the load no rule that decodes the union from the bytes that the stores wrote. `FTotalTriple.errSetOk_block` and `loadBlock_setOk` (ZigLean/Sep/Mem/TryBlock.lean) cover a payload that one store writes, as hints with hand-computed offsets. Wanted: `errSetOk` on a block's bytes as an `@[fsym]` rule whose offsets (`errUnionOffsets`) the engine evaluates, with its thread-local provider, and a load of an error union from bytes whose code and payload fields were written, by the payload's layout (`Enc.record_decode_of_reads`, `errUnion_decode_of_parts`).
+
+Workaround sites: `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean`
+
+Deletion plan: Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean.

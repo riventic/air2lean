@@ -96,8 +96,9 @@ theorem nowShared_slot [HasEnv] (hmono : HasEnv.env.ClockMono)
 
 /-! ## The result of `laps`
 
-`laps` returns its struct through a local of the type `anyerror!Laps`: the "no error" code, a store of each
-field, and a load of the whole union. -/
+`laps` returns its struct through a local of the type `!Laps`: the "no error" code, a store of each field, and
+a load of the whole union. `fsym` has rules for a union that one store fills (engine-ledger row
+`errunion-local-record`). -/
 
 section Result
 variable {q : Ptr} {b : BlockId} {S : Nat} {bs : Array Byte}
@@ -342,7 +343,7 @@ theorem threadedShared_dispatch (t : Ptr) (lo : Io_Clock → Int) :
 /-- **`laps` over std's `Io.Threaded` on every schedule** (every oracle `o`, every `fuel`, every placement),
 on a monotone clock of OSK-01, in a program whose globals `gs` hold the vtable's slot and the `Io.Threaded`
 at `t`: a run that returns gives ordered durations, and no run gives an error (no data race, no deadlock, no
-overflow, no panic). -/
+overflow, no panic), a stack overflow aside. -/
 theorem lapsThreaded_every {t : Ptr} {c : Io_Clock} {k : Clock} (hk : osClock c = some k)
     (hm : k.monotone = true) {σ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs)

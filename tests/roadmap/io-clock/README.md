@@ -21,8 +21,8 @@ libc's `clock_gettime` on macOS, whose meaning is premise OSK-01. std reads othe
   `laps` starts two threads that time themselves with std's `untilNow` and joins them. For every `Io` whose
   state can be copied for another thread and put together again, neither duration is negative or
   longer than `main`'s (`laps_wp`). `lapsThreaded_every`: over the vtable of `Io.Threaded.io` on every
-  schedule, with no data race and no other error. `globalsT_fit`, `globalsT_knows`: a program whose globals meet its
-  hypotheses.
+  schedule, with no data race and no other error, a stack overflow aside. `globalsT_fit`, `globalsT_knows`: a
+  program whose globals meet its hypotheses.
 - `Runs.lean`: kernel-computed runs in an OS whose wall clock is set back.
 - `Limits.lean`: the start memory of the runs has the slot's state (`start`). `wallNow`, a slot that
   answers with the wall clock, meets no contract with order (`wall_no_clock`), and the client then
@@ -34,8 +34,8 @@ libc's `clock_gettime` on macOS, whose meaning is premise OSK-01. std reads othe
 - `mutations.py`: eight changes of the translated code, each with another outcome of a run, and two changes
   of the clock rules, which break their proofs.
 
-`Clock.lean`, `Runs.lean`, `Threads.lean` and `Limits.lean` are written for 0.17.1. The 0.16.0 files are them renamed
-(`scripts/fixtures.py instance ... --subst V0_17_1=V0_16_0 --write` after an edit). No file names a
+`Clock.lean`, `Runs.lean`, `Threads.lean` and `Limits.lean` are written for 0.17.1. The 0.16.0 files are them
+renamed (`scripts/fixtures.py instance ... --subst V0_17_1=V0_16_0 --write` after an edit). No file names a
 target: `check.sh` compiles each version's files over the translation of each target in turn.
 
 ## Limits
