@@ -186,20 +186,6 @@ theorem projectTo_silent (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr →
   · exact .inr (.inr ⟨r, by rw [hrun]; rfl⟩)
   · exact .inr (.inl (by rw [hrun]; rfl))
 
-/-- A pointer type of the semantics is no type of a pointer to a lane. -/
-theorem laneTy_of_ptrTy {f : Func} {t : TyId} (h : f.ptrTy t = true) : f.laneTy t = false := by
-  unfold Func.ptrTy Func.plainPtr plainPtrOf Func.nullPtr at h
-  unfold Func.laneTy
-  cases hl : f.layouts[t]? with
-  | none => rfl
-  | some l =>
-    rw [hl] at h
-    cases hk : l.isLanePtr
-    · simp only [Option.any_some, hk]
-    · cases ht : f.types[t]? with
-      | none => simp [ht] at h
-      | some u => cases u <;> simp [ht, hk] at h
-
 /-- A pointer to a lane has no behaviour but the index past the lanes. -/
 theorem lanePtrAt_silent (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) :
     Silent (lanePtrAt f env p rt idx) := by
@@ -365,7 +351,7 @@ theorem itemRead_ptr_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId) (
     UbM (evalMem f env ⟨x, tx, .elemPtr p idx⟩ >>= fun v =>
           evalMem f (env.set x tx v) ⟨u, tu, .load (.inst x)⟩)
       (evalMem f env ⟨u, tu, .ptrElemVal p idx⟩) := by
-  simp only [evalMem, itemBase, ht, hslice, hsz, hp, Bool.false_eq_true, ↓reduceIte,
+  simp only [evalMem, laneTy_of_ptrTy hp, itemBase, ht, hslice, hsz, hp, Bool.false_eq_true, ↓reduceIte,
     Option.getD_some, bind_assoc, pure_bind]
   rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
@@ -421,7 +407,8 @@ theorem itemRead_slice_ub (f : Func) (env : Env) (x u : InstId) (tx tu t : TyId)
     UbM (evalMem f env ⟨x, tx, .elemPtr s idx⟩ >>= fun v =>
           evalMem f (env.set x tx v) ⟨u, tu, .load (.inst x)⟩)
       (evalMem f env ⟨u, tu, .sliceElemVal s idx⟩) := by
-  simp only [evalMem, itemBase, ht, hslice, itemPtr_slice hslice, hsz, hp, Option.getD_some, ↓reduceIte, bind_assoc, pure_bind]
+  simp only [evalMem, laneTy_of_ptrTy hp, itemBase, ht, hslice, itemPtr_slice hslice, hsz, hp, Bool.false_eq_true,
+    Option.getD_some, ↓reduceIte, bind_assoc, pure_bind]
   rcases result_cases (indexOperand_run f env idx) with hk | ⟨k, hk⟩
   · rw [hk]
     exact UbM.absorb (fun _ => .inl rfl) _ _

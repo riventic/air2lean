@@ -832,7 +832,8 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
     -- `@ptrFromInt` tells an instruction from a constant by `constTy?`, which renaming keeps.
     have hc : (renVal ρ a).constTy? = a.constTy? := by cases a <;> rfl
     have hp : placeholder f ty (renVal ρ a) = placeholder f ty a := by cases a <;> rfl
-    simp only [renFlat, evalMem, lanePtrAt, evalPure, optPtrOperand, castPtr, ptrOperand, hc, hp, h]
+    have hv : indexOperand f E₁ .void = indexOperand f E₂ .void := rfl
+    simp only [renFlat, evalMem, lanePtrAt, evalPure, optPtrOperand, castPtr, ptrOperand, hc, hp, hv, h]
   case elemPtr p idx =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true, Agree] at h
@@ -1140,7 +1141,8 @@ theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe 
         · rfl
   rcases hv with rfl | ⟨_, _, rfl⟩
   all_goals
-    simp only [evalMem, hop, hp, ↓reduceIte, ho, castPtr, hpo]
+    simp only [evalMem, laneTy_of_ptrTy hp, show placeholder f ty (.inst a) = false from rfl, hop, hp,
+      Bool.false_eq_true, ↓reduceIte, ho, castPtr, hpo]
     split
     · exact .inl rfl
     · split
@@ -1201,7 +1203,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
       split
       · exact mok_bind fun _ => mok_pure rfl
       · exact mok_lift rok_stuck
-  all_goals simp only [evalMem, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
+  all_goals simp only [evalMem, lanePtrAt, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _
     | (with_reducible apply mok_bind; intro _)
