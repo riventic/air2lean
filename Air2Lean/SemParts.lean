@@ -1082,25 +1082,27 @@ theorem decodes_optEncOf {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
     (he0 : ∀ e', e0 = some e' → ∀ bs v, BytesIn R bs → (e'.decode bs).run = some (.ok v) → P v) :
     ∀ bs v, BytesIn R bs → (e.decode bs).run = some (.ok v) → P v := by
   unfold optEncOf at he
-  repeat' split at he
-  all_goals first
-    | (cases he; done)
-    | (obtain ⟨w, rfl⟩ := optPtrEnc_some he
-       exact h.decodes_optVia (fun _ p hbs hd => hp p (decode_ptr_in w hbs (decode_orNull hd p rfl))) _)
-    | (obtain ⟨o, rfl⟩ | rfl := optSliceEnc_some he
-       · exact h.decodes_optVia (fun _ s hbs hd => hs s (decode_slice_in o hbs (decode_orNull hd s rfl))) _
-       · exact h.decodes_optVia
-           (fun _ s hbs hd => hs (wideSlice s) (decode_slice32_in hbs (decode_orNull hd s rfl))) _)
-    | (obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
-       exact decodes_encVia (decodes_optionWith (he0 _ he')) _ _ fun o ho => by
-         cases o with
-         | none => exact h.optNone
-         | some a => exact h.optSome a (ho a rfl))
-    | (obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
-       exact decodes_encVia_of _ _ _ fun o => by
-         cases o with
-         | none => exact h.optNone
-         | some n => exact h.optSome _ (h.errName n))
+  split at he
+  · obtain ⟨w, rfl⟩ := optPtrEnc_some he
+    exact h.decodes_optVia (fun _ p hbs hd => hp p (decode_ptr_in w hbs (decode_orNull hd p rfl))) _
+  split at he
+  · obtain ⟨o, rfl⟩ | rfl := optSliceEnc_some he
+    · exact h.decodes_optVia (fun _ s hbs hd => hs s (decode_slice_in o hbs (decode_orNull hd s rfl))) _
+    · exact h.decodes_optVia
+        (fun _ s hbs hd => hs (wideSlice s) (decode_slice32_in hbs (decode_orNull hd s rfl))) _
+  split at he
+  · obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+    exact decodes_encVia_of _ _ _ fun o => by
+      cases o with
+      | none => exact h.optNone
+      | some n => exact h.optSome _ (h.errName n)
+  split at he
+  · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
+    exact decodes_encVia (decodes_optionWith (he0 _ he')) _ _ fun o ho => by
+      cases o with
+      | none => exact h.optNone
+      | some a => exact h.optSome a (ho a rfl)
+  · cases he
 
 /-- An error union's dictionary (`errUnionEncOf`) decodes an error or what the payload's
 dictionary `e0` decodes. -/
