@@ -60,7 +60,8 @@ Otherwise the call is one allocation attempt, numbered by `Mem.allocs` like ever
 (`Mem.mapDenied`, equal to `Mem.allocDenied`: `failAt`, `failures`, `maxBytes`, the oracle
 `fails`, `budget`; `mapDenied_iff`; the budget counts the live `.heap` bytes plus the
 request). A failure returns `error.OutOfMemory` (`ENOMEM`) and changes nothing but the attempt
-count and the calling thread's `errno` ([os-threads.md](os-threads.md), **`errno`**). The premise assumes the kernel fails such a mapping with no other `MMapError` member:
+count and the calling thread's `errno` ([os-threads.md](os-threads.md), **`errno`**). The premise
+assumes the kernel fails such a mapping with no other `MMapError` member:
 the process locks no memory (no `EAGAIN`). A success is a new block of kind `.mapped 0` with exactly `length` zero bytes at the
 placement's address for its pages (`Mem.mapAddr`: `Mem.newAddr` of `alignUp length page` bytes
 with page alignment, [address-placement.md](address-placement.md)). A proposed address is taken

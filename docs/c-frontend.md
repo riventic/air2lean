@@ -243,7 +243,7 @@ parser, `varargs_sum`). Recorded in `tests/roadmap/c-frontend/record.json` with 
 0.17.1 and the patched AIR-only Zig 0.17.1 (`scripts/zig-air.sh 0.17.1`), every stage on the
 x86_64-linux build host.
 
-* **29 of 41 files translate end to end** and their `Gen.lean` `entry` agrees with the C
+* **30 of 41 files translate end to end** and their `Gen.lean` `entry` agrees with the C
   program on all four inputs (`#guard`). `libc_ctype` is the first with libc calls: its
   `isdigit`, `isalpha`, `isspace`, `toupper`, `tolower`, `abs` and `labs` are the functions of
   Zig's libc (`lib/c/ctype.zig`, `lib/c/stdlib.zig`), translated from the program's own
@@ -260,8 +260,9 @@ x86_64-linux build host.
   call (`snprintf`), two programs whose translated Zig panics natively where C does not
   (G8, the comparator idiom in `sort_callback` and `libc_stdlib`), and `libc_string`, whose
   `memcpy` is `compiler_rt`'s illegal vector cast (`RT-VECTOR-PTRCAST`).
-* **1 file is open:** `malloc_vec` (G1b: `lib/c/malloc.zig` calls musl's `__errno_location` and
-  `sched_getaffinity`, reason 2 of §libc boundary).
+* **No file is open.** `malloc_vec` runs Zig 0.17.1's own `malloc`, `realloc` and `free`
+  (`lib/c/malloc.zig` over `std.heap.SmpAllocator` and `PageAllocator`) down to `mmap`, `munmap`,
+  `mremap`, `__errno_location` and `sched_getaffinity` (§libc boundary, 2).
 * Every C program ran cleanly under UBSan; translate-c's Zig agreed with C natively in 32
   files. The 9 others: 6 do not compile (the demotions), `libc_stdlib`/`sort_callback` panic
   in ReleaseSafe on the comparator idiom (G8), and `setjmp_longjmp` returns 1000 where C
@@ -407,7 +408,7 @@ blocked (alone or with other gaps). G1, G3–G6 and G9 of the 0.16.0 baseline ar
 
 | # | gap | translate-c Zig shape | rejected by | files | size | depends on |
 |---|---|---|---|---|---|---|
-| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `memcpy`: `compiler_rt`'s definition is illegal behaviour by the langref (gate `RT-VECTOR-PTRCAST`; `memset`, `memcmp`, `strlen` bind since `compiler_rt` is exported in the program's compilation); (c) `lib/c/malloc.zig` calls two musl C functions without a premise (§libc boundary); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) upstream (a `compiler_rt` or langref fix); (c) L | libc boundary; Q07, M01–M03, L09 |
+| G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `memcpy`: `compiler_rt`'s definition is illegal behaviour by the langref (gate `RT-VECTOR-PTRCAST`; `memset`, `memcmp`, `strlen` bind since `compiler_rt` is exported in the program's compilation); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 1 (`libc_string`) | (b) upstream (a `compiler_rt` or langref fix) | libc boundary; Q07, M01–M03, L09 |
 | G7 | **translate-c refusals** | `goto`/labels; bitfields; variadic definitions; case labels inside nested statements | gates `TC-GOTO`, `TC-BITFIELD`, `TC-VARIADIC-DEF`, `TC-COMPLEX-SWITCH` | 6 | **limit of upstream translate-c**, all four (§Limits of translate-c); nothing of them reaches air2lean. Upstream: goto forward-only M, general L (§goto); bitfields M–L; variadic definitions L; Duff M | upstream Aro translate-c or a pinned patch (joins the trusted base) |
 | G8 | **translate-c semantic divergences** | `(a > b) - (a < b)` → `@intFromBool(a > b) - @intFromBool(a < b)` (`u1` arithmetic); `setjmp`/`longjmp` as plain calls | gates `NATIVE-DIVERGENCE`, `LIBC-SETJMP` | 3 | S: upstream promotion fix | upstream translate-c |
 
@@ -422,7 +423,7 @@ Closed since the 0.16.0 baseline:
 * **G1b (a), declarations that agree with the definition only at the C ABI.** The C-ABI
   conversion at the binding (§libc boundary, maintainer decision 2026-11-25): `strcmp`,
   `strchr`, `malloc`, `calloc`, `free` and `realloc` bind (`tests/roadmap/extern-abi`). What
-  still keeps `libc_string`, `malloc_vec` and `libc_stdlib` out is G1b above.
+  still keeps `libc_string` out is G1b above.
 * **G1b (d), a function pointer parameter.** The C-ABI conversion converts a function pointer and
   the calls through it (§Function pointers): `qsort`, `qsort_r` and `bsearch` bind with the
   program's comparators.
@@ -621,7 +622,7 @@ not harness work:
 | `memset`, `memcmp`, `strlen` | `libc_string` | **bound** (EXT-07, C-ABI conversion; `compiler_rt` in the program's compilation) | `lib/compiler_rt.zig` | |
 | `memcpy` | `libc_string` | bound; its definition is illegal behaviour: gate `RT-VECTOR-PTRCAST` (1) | `lib/compiler_rt/memcpy.zig` (`memcpyFast`) | |
 | `qsort` | `libc_stdlib` | **bound** (EXT-07, C-ABI conversion of the comparator) | `lib/c/stdlib.zig` | the file is gated for its own comparator (G8) and calls the malloc family (2) |
-| `malloc`, `calloc`, `realloc`, `free` | `libc_stdlib`, `malloc_vec` | bound (EXT-07, C-ABI conversion); their definitions are rejected (2) | `lib/c/malloc.zig` | |
+| `malloc`, `calloc`, `realloc`, `free` | `libc_stdlib`, `malloc_vec` | **bound** (EXT-07, C-ABI conversion) down to OSM-01, OSK-02 and OST-03 (2) | `lib/c/malloc.zig` | |
 | `snprintf` | `libc_stdio` | gate `EXT-VARIADIC` | musl C (`src/stdio/snprintf.c`, `vfprintf.c`) | variadic, large, locale-dependent: a trusted base contract over a byte buffer first; translating it waits for variadic definitions (G7) |
 | `setjmp`, `longjmp` | `setjmp_longjmp` | gate `LIBC-SETJMP` | musl assembly (`src/setjmp/x86_64/`) | not supported: no `returns_twice` in Zig; measured divergence |
 

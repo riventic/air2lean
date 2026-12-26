@@ -233,8 +233,9 @@ left. No duration is promised. On macOS, `EINTR`/`EINVAL` are `-1` and the threa
 (`__error()`), a 4-byte block of kind `.errno` that the thread makes at first use.
 
 **`errno`** (`ZigLean/Os/Errno.lean`). `__error()` (macOS) and `__errno_location()` (Linux libc)
-give the calling thread's cell. The program reads and writes it as any memory, and a libc call of the
-thread may change it. So a new cell has an arbitrary value (`Mem.arbitrary`), and each modelled
+give the calling thread's cell. That thread reads and writes it as any memory, and its libc calls may
+change it. An access by another thread is `.illegal` (`BlockKind.accessLo`): the model records no
+access for a libc call's write, so no race check would see the conflict. So a new cell has an arbitrary value (`Mem.arbitrary`), and each modelled
 libc call that may store there (`posix.mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`) ends with
 `Os.errnoReturn`, which puts another arbitrary value into the cell. Arbitrary, not `undefined`:
 the native cell has a definite value, and a native run that branches on it goes on. The cell's bytes are

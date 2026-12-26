@@ -1252,11 +1252,10 @@ theorem Mem.SameAddrs.wordKey {m m' : Mem} (h : m.SameAddrs m') {b : BlockId} {b
   obtain ⟨blk', hb', e⟩ := h b blk hb
   exact Mem.wordKey_of_addr (by rw [hb, hb']; simp [e]) o sh
 
-/-- `.access` only looks at `blocks`, never at `current`/`clocks`/`threads`/`footprint`, so a
+/-- `.access` only looks at `blocks` and `current`, never at `clocks`/`threads`/`footprint`, so a
 race-free `recordAccess` (`Mem.recordAt`) never changes what a further access sees. -/
 theorem access_recordAt {m : Mem} {block off len : Nat} {kind : AccessKind} {q : Ptr}
-    {n' a' : Nat} : (m.recordAt block off len kind).access q n' a' = m.access q n' a' := by
-  simp [Mem.access, Mem.recordAt]
+    {n' a' : Nat} : (m.recordAt block off len kind).access q n' a' = m.access q n' a' := rfl
 
 theorem access_readAt {m : Mem} {blk : Block} {block off len : Nat} {kind : AccessKind} {q : Ptr}
     {n' a' : Nat} : (m.readAt blk block off len kind).access q n' a' = m.access q n' a' :=
@@ -1310,7 +1309,9 @@ theorem access_write_ne {m : Mem} {q : Ptr} {n' a' : Nat} {bs : Array Byte} {b :
   | none => rfl
   | some c =>
     have hbc : b ≠ c := fun h => hq (by rw [hc, h])
-    simp [Mem.write, Array.getElem?_setIfInBounds_ne hbc]
+    have hb : (m.write b blk o bs).blocks[c]? = m.blocks[c]? := by
+      simp [Mem.write, Array.getElem?_setIfInBounds_ne hbc]
+    simp only [hb]; rfl
 
 /-! ## Typed access -/
 

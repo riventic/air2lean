@@ -1567,8 +1567,9 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
   `TASK_SIZE`, earlier versions `ENOMEM` without `MREMAP_FIXED`.
   **`errno`.** With libc, a call that fails stores its code (`ENOMEM`, `EINVAL`) in the calling
   thread's `errno`. The model gives the cell (OSK-02) an arbitrary value after every `mmap` and
-  `mremap`, successful or not, so it claims nothing about `errno` after them. `munmap` of a range that the model accepts succeeds and leaves
-  `errno` as it was. No call changes another thread's `errno`.
+  `mremap`, successful or not, so it claims nothing about `errno` after them. `munmap` of a range
+  that the model accepts succeeds and leaves `errno` as it was. No call changes another thread's
+  `errno`.
 - Derived from: `ZigLean.Os.Mmap`, `ZigLean.Os.MmapRun`, `ZigLean.Sep.Os.Mmap`; tokens `Zig.Os`;
   implies SEM-02.
 - Sources: [os-mmap.md](os-mmap.md), [allocator-model.md](allocator-model.md),
@@ -1786,8 +1787,9 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   arbitrary value when the thread first asks for the address and at each call that may store
   there (`Os.errnoReturn`: `mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`). So no theorem
   relies on the value that a libc call leaves, but for macOS `nanosleep`'s `-1`, whose code the
-  model stores. The cell ends natively with its thread: a use of the pointer after that is outside
-  the premise.
+  model stores. Only the cell's own thread may access it: an access by another thread is `.illegal`
+  in the model, because it would race with the libc calls of the owner (C11 6.2.4p4 leaves it
+  implementation-defined). The cell ends natively with its thread, so no use after that is claimed.
 - Derived from: `ZigLean.Os.Clock`, `ZigLean.Os.Errno`; tokens `Os.Linux.clock_nanosleep`,
   `Os.Darwin.nanosleep`, `Os.Darwin.__error`, `Os.Linux.__errno_location`; implies THR-01.
 - Sources: [os-threads.md](os-threads.md#clocks), `ZigLean/Os/Clock.lean`,
