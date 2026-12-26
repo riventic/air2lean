@@ -136,7 +136,7 @@ def eachItem (P : α → FAssn) : List α → FAssn
 @[fsym_atom] def handled (P : α → FAssn) : α → FAssn := P
 
 theorem eachItem_append : ∀ (xs ys : List α), eachItem P (xs ++ ys) = (eachItem P xs ⋆ eachItem P ys)
-  | [], _ => funext fun _ => propext 
+  | [], _ => funext fun _ => propext
     ⟨fun h => sep_comm (sep_emp.mpr h), fun h => sep_emp.mp (sep_comm h)⟩
   | x :: xs, ys => by simp only [List.cons_append, eachItem, eachItem_append xs ys, sep_assoc_eq]
 
