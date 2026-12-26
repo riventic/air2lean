@@ -121,6 +121,8 @@
     "ZigLean.Sha2": [],
     "ZigLean.Sha2Lemmas": [],
     "ZigLean.Sha2Vectors": [],
+    "ZigLean.Crc": [],
+    "ZigLean.CrcLemmas": [],
     "ZigLean.TagTree": ["SEM-01"],
     "ZigLean.BitCast": ["SEM-01", "SEM-02"],
     "ZigLean.Packed": ["SEM-01", "SEM-02"],
@@ -153,6 +155,7 @@
     "ZigLean.Isa.A64Syntax": [],
     "ZigLean.Isa.X86Syntax": [],
     "ZigLean.Isa.X86Arith": [],
+    "ZigLean.Isa.Lanes": [],
     "ZigLean.Isa.Core": ["ASM-07"],
     "ZigLean.Isa.Placement": ["ASM-07"],
     "ZigLean.Isa.A64": ["ASM-07/aarch64"],
@@ -301,6 +304,7 @@
     "ZigLean.Sep.Mem.Fields": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Mem.Slice": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Mem.IntSteps": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
+    "ZigLean.Sep.Os.Errno": ["OSK-02", "SEM-02", "SEM-03"],
     "ZigLean.Sep.Os.Mmap": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Atomic.Atomic": ["SEM-02", "SEM-03", "ORD-01", "THR-08"],
     "ZigLean.Sep.Mem.Block": ["SEM-02", "SEM-03", "SEM-04", "ORD-01", "STK-01"],
@@ -469,6 +473,7 @@
     "ZigLean.Sep.Sync.RwLockEnds": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Sep.Std.IoRwLock": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "THR-05", "OSM-01"],
     "ZigLean.Os.Mmap": ["OSM-01"],
+    "ZigLean.Os.Errno": ["OSK-02"],
     "ZigLean.Os.MmapRun": ["OSM-01"],
     "ZigLean.Os": ["OSF-01", "OSF-02", "OST-01", "OST-02", "OST-03", "OSY-01", "OSK-01", "OSK-02", "OSG-01", "OSM-02"],
     "ZigLean.Os.ClockKind": [],
@@ -531,7 +536,8 @@
     {"premise": "ENV-02", "scope": "closure", "pattern": "(?:^|\\.)(?:[A-Za-z]*[oO]ps\\.clock|Req\\.clock|ClockLe|clockMonotone|withOsClock)$"},
     {"premise": "MTH-02", "scope": "closure", "pattern": "(?:^|\\.)libm(?:\\.|$)"},
     {"premise": "MTH-08", "scope": "closure", "pattern": "(?:^|\\.)PlatformLibm(?:\\.|$)"},
-    {"premise": "MTH-03", "scope": "closure", "pattern": "Rt016|(?:^|\\.)mulRt$|RtChk|Xf3$|fmaRtFused|(?:mul|div|divExact|rem|mod|modAddOnce|conv)Routes$"},
+    {"premise": "MTH-09", "scope": "statement", "pattern": "(?:^|\\.)Permitted$"},
+    {"premise": "MTH-03", "scope": "closure", "pattern": "Rt016|(?:^|\\.)mulRt$|RtChk|Xf3$|fmaRtFused|(?:mul|div|divExact|rem|mod|modAddOnce|conv|fma)Routes$|sqrtF(?:80|128)ViaF64"},
     {"premise": "MTH-04", "scope": "closure", "pattern": "softF80Chk|Xf3$|fmaFused|fmaRtFused|sqrtF80ViaF64"},
     {"premise": "TRU-07", "scope": "closure", "pattern": "(?:^|\\.)boolEncLoose(?:_|$)"},
     {"premise": "ASM-01", "scope": "closure", "pattern": "(?:^|\\.)airAsm(?:Fx)?_[0-9]+$"},
@@ -550,7 +556,7 @@
     {"premise": "STK-01", "scope": "closure", "pattern": "^partial_fixpoint$|(?:^|\\.)enterFrame$"},
     {"premise": "STK-01", "scope": "closure", "pattern": "^(?:Zig\\.)?(?:allocStack|alloc|(?:Error\\.)?stackOverflow)$"},
     {"premise": "STK-02", "scope": "closure", "pattern": "(?:^|\\.)withStack$"},
-    {"premise": "OSM-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:mmap|munmap|mremap)$"},
+    {"premise": "OSM-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:mmap|munmap|mremap|mapPages|remapPages)$"},
     {"premise": "OSF-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:futexWait|Linux\\.futex_4arg|Darwin\\.__ulock_wait2?)$"},
     {"premise": "OSF-02", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:futexWake|wakeAt|Linux\\.futex_3arg|Darwin\\.__ulock_wake)$"},
     {"premise": "OST-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:Linux\\.clone|Darwin\\.pthread_create|Darwin\\.pthread_attr_[a-z]+)$"},
@@ -558,7 +564,7 @@
     {"premise": "OST-03", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:Env\\.cpus|Linux\\.(?:gettid|getpid|sched_getaffinity)|Darwin\\.(?:pthread_self|pthread_threadid_np|sysctlbyname))$"},
     {"premise": "OSY-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:Linux|Darwin)\\.sched_yield$"},
     {"premise": "OSK-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:readClock|(?:Linux|Darwin)\\.clock_gettime)$"},
-    {"premise": "OSK-02", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:Linux\\.clock_nanosleep|Darwin\\.nanosleep|Darwin\\.__error)$"},
+    {"premise": "OSK-02", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:Linux\\.clock_nanosleep|Darwin\\.nanosleep|Darwin\\.__error|Linux\\.__errno_location)$"},
     {"premise": "OSG-01", "scope": "closure", "pattern": "(?:^|\\.)Os\\.(?:interrupt|Linux\\.tgkill|Darwin\\.pthread_kill)$"},
     {"premise": "OSM-02", "scope": "closure", "pattern": "(?:^|\\.)Os\\.Darwin\\.(?:malloc|free|malloc_size)$"}
   ],
@@ -593,10 +599,12 @@
     "MTH-03": ["MTH-01"],
     "MTH-04": ["MTH-01"],
     "MTH-08": ["MTH-02"],
+    "MTH-09": ["MTH-01"],
     "ASM-01": ["TRU-04", "ASM-04"],
     "ASM-02": ["ASM-01"],
     "ASM-05": ["ASM-04"],
     "ASM-06": ["ASM-03"],
+    "ASM-07": ["ASM-08"], "ASM-07/x86_64": ["ASM-08"], "ASM-07/aarch64": ["ASM-08"],
     "EXT-04": ["EXT-01", "THR-01"],
     "EXT-02": ["EXT-01"], "EXT-03": ["EXT-01"], "EXT-07": ["EXT-03"],
     "SEM-02": ["SEM-01", "SEM-07"],
@@ -621,7 +629,7 @@
   ],
   "instruction_model_x86_64": {
     "premise": "ASM-07/x86_64",
-    "note": "ASM-07 is stated per architecture (docs/premises.md; maintainer decision 2026-12-22): one record for each, whose premise is the ID with the architecture. An inline-asm block that an instruction model covers is a defined function over it (ZigLean/Isa), and every theorem or claim whose closure reaches the model of an architecture lists that half of ASM-07 (runtime_modules; scripts/premises.py, scripts/claims.py). What the architectures share (ZigLean.Isa.Core, the generated names airIsa_<n>) maps to the plain ID, which is dropped beside a half and is an error alone. The instructions' syntax (ZigLean.Isa.Syntax, X86Syntax, A64Syntax: registers, instruction types, encodable forms) and the BitVec facts of ZigLean.Isa.X86Arith map to no premise: they say nothing about what an instruction does. Its steps, faults and footprint (InstrSet) and the footprint check are in the mapped modules, and every block is defined over them. targets: the targets whose compiled blocks the model has been compared with; a theorem that carries a half over a translation for any other target fails, so neither half can stand for the other.",
+    "note": "ASM-07 is stated per architecture (docs/premises.md; maintainer decision 2026-12-22): one record for each, whose premise is the ID with the architecture. An inline-asm block that an instruction model covers is a defined function over it (ZigLean/Isa), and every theorem or claim whose closure reaches the model of an architecture lists that half of ASM-07 (runtime_modules; scripts/premises.py, scripts/claims.py). What the architectures share (ZigLean.Isa.Core, the generated names airIsa_<n>) maps to the plain ID, which is dropped beside a half and is an error alone. The instructions' syntax (ZigLean.Isa.Syntax, X86Syntax, A64Syntax: registers, instruction types, encodable forms) and the BitVec facts of ZigLean.Isa.X86Arith and ZigLean.Isa.Lanes map to no premise: they say nothing about what an instruction does. Its steps, faults and footprint (InstrSet) and the footprint check are in the mapped modules, and every block is defined over them. targets: the targets whose compiled blocks the model has been compared with; a theorem that carries a half over a translation for any other target fails, so neither half can stand for the other.",
     "unrecorded": "A generated module without a recorded target (no profile header or the legacy profile: PRF-01) leaves the target unverified. The translator reads such a module's asm as x86_64 (the reference target), so a theorem over it carries ASM-07 for x86_64 code only: it claims nothing about the compiled block of any other architecture.",
     "targets": {
       "x86_64-linux": {
@@ -647,7 +655,8 @@
           "ZigLean/Isa/A64Vectors.lean",
           "tests/roadmap/asm-semantics/A64Probe.lean",
           "tests/roadmap/asm-semantics/check-a64.sh",
-          "tests/roadmap/asm-a64/native.sh"
+          "tests/roadmap/asm-a64/native.sh",
+          "tests/roadmap/asm-crc32/native.sh"
         ]
       },
       "aarch64-macos": {
@@ -655,7 +664,8 @@
           "ZigLean/Isa/A64Vectors.lean",
           "tests/roadmap/asm-semantics/A64Probe.lean",
           "tests/roadmap/asm-semantics/check-a64.sh",
-          "tests/roadmap/asm-a64/native.sh"
+          "tests/roadmap/asm-a64/native.sh",
+          "tests/roadmap/asm-crc32/native.sh"
         ]
       }
     },

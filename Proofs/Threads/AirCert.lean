@@ -1,6 +1,8 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
 import Air2Lean.SemSched
+import Air2Lean.SemStruct
 import Proofs.Threads.Gen
 
 set_option linter.unusedSimpArgs false
@@ -9,7 +11,7 @@ namespace Threads.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `threads.bump`, `threads.swapFlag`, `threads.writeFlag`
+/-! Certified: `threads.bump`, `threads.disjoint`, `threads.race`, `threads.swapFlag`, `threads.writeFlag`
 
 Outside the certificate fragment:
 
@@ -17,10 +19,8 @@ Outside the certificate fragment:
 * `atomic.Value(u32).init`: inst 4: an instruction outside the fragment
 * `threads.claim`: inst 6: an atomic op on a type outside the fragment
 * `threads.claimOnce`: inst 1: an operand outside the fragment
-* `threads.disjoint`: an escaping local allocated after an instruction with effects
 * `threads.parallelCounter`: inst 5: an operand outside the fragment
-* `threads.race`: an escaping local allocated after an instruction with effects
-* `threads.xchgRace`: an escaping local allocated after an instruction with effects
+* `threads.xchgRace`: calls `atomic.Value(u32).init`, which is outside the fragment
 
 Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurrent
 functions are over it, as the generated spawns are.
@@ -41483,6 +41483,28 @@ theorem entry_bump : program.entryTicked "threads.bump" = false :=
 theorem frame_bump : program.framed "threads.bump" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
 
+/-- The decoded canonical AIR of `threads.disjoint` in the original program. -/
+def air_disjoint : _root_.Air2Lean.Func := source_5
+
+theorem lookup_disjoint : program.lookup "threads.disjoint" = some air_disjoint := rfl
+theorem policy_disjoint : program.ticked "threads.disjoint" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem entry_disjoint : program.entryTicked "threads.disjoint" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+theorem frame_disjoint : program.framed "threads.disjoint" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 5 (by decide))
+
+/-- The decoded canonical AIR of `threads.race` in the original program. -/
+def air_race : _root_.Air2Lean.Func := source_7
+
+theorem lookup_race : program.lookup "threads.race" = some air_race := rfl
+theorem policy_race : program.ticked "threads.race" = true :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem entry_race : program.entryTicked "threads.race" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem frame_race : program.framed "threads.race" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+
 /-- The decoded canonical AIR of `threads.swapFlag` in the original program. -/
 def air_swapFlag : _root_.Air2Lean.Func := source_8
 
@@ -41505,6 +41527,186 @@ theorem entry_writeFlag : program.entryTicked "threads.writeFlag" = false :=
 theorem frame_writeFlag : program.framed "threads.writeFlag" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
 
+theorem air_bump_slots : slotsOf air_bump = [] := slotsOf_flat 6 (by decide +kernel)
+theorem air_bump_reg1 : regAlloc air_bump 1 = true := regAlloc_flat 6 (by decide +kernel)
+attribute [local air_sem ↓] air_bump_slots air_bump_reg1
+
+/-- struct `mem.Allocator`: the aggregate of its fields' values, and the structure of an aggregate. -/
+abbrev struct_mem'Allocator : Type := Threads.mem_Allocator
+def struct_mem'Allocator.enc (v : struct_mem'Allocator) : Value := (.aggCons (Value.ptr v.ptr) (.aggCons (Value.ptr v.vtable) .aggNil))
+def struct_mem'Allocator.dec (v : Value) : struct_mem'Allocator := { ptr := (Value.toPtr v.first), vtable := (Value.toPtr v.rest.first) }
+attribute [local air_sem] struct_mem'Allocator.enc struct_mem'Allocator.dec
+
+/-- struct `Thread.SpawnConfig`: the aggregate of its fields' values, and the structure of an aggregate. -/
+abbrev struct_Thread'SpawnConfig : Type := Threads.Thread_SpawnConfig
+def struct_Thread'SpawnConfig.enc (v : struct_Thread'SpawnConfig) : Value := (.aggCons (Value.int false 64 v.stack_size) (.aggCons (Value.ofOpt (fun x => (struct_mem'Allocator.enc x)) v.allocator) .aggNil))
+def struct_Thread'SpawnConfig.dec (v : Value) : struct_Thread'SpawnConfig := { stack_size := (Value.toBV 64 v.first), allocator := (Value.toOpt (fun x => (struct_mem'Allocator.dec x)) v.rest.first) }
+attribute [local air_sem] struct_Thread'SpawnConfig.enc struct_Thread'SpawnConfig.dec
+
+theorem air_disjoint_name : air_disjoint.name = "threads.disjoint" := rfl
+theorem air_disjoint_dialect : air_disjoint.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_disjoint_body : air_disjoint.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨38, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.int 0 (0 : Int)))⟩,
+    ⟨39, 2, (.dbg (some "x") (some (.inst 2)))⟩,
+    ⟨40, 2, (.line 3)⟩,
+    ⟨4, 3, .alloc⟩,
+    ⟨5, 2, (.store (.inst 4) (.int 0 (0 : Int)))⟩,
+    ⟨41, 2, (.dbg (some "y") (some (.inst 4)))⟩,
+    ⟨42, 2, (.line 4)⟩,
+    ⟨6, 4, .alloc⟩,
+    ⟨7, 5, (.fieldPtr (.inst 6) 0)⟩,
+    ⟨8, 2, (.store (.inst 7) (.inst 2))⟩,
+    ⟨9, 3, (.fieldPtr (.inst 6) 1)⟩,
+    ⟨10, 2, (.store (.inst 9) (.inst 0))⟩,
+    ⟨43, 2, (.dbg (some "c1") (some (.inst 6)))⟩,
+    ⟨44, 2, (.line 5)⟩,
+    ⟨11, 4, .alloc⟩,
+    ⟨12, 5, (.fieldPtr (.inst 11) 0)⟩,
+    ⟨13, 2, (.store (.inst 12) (.inst 4))⟩,
+    ⟨14, 3, (.fieldPtr (.inst 11) 1)⟩,
+    ⟨15, 2, (.store (.inst 14) (.inst 1))⟩,
+    ⟨45, 2, (.dbg (some "c2") (some (.inst 11)))⟩,
+    ⟨46, 2, (.line 6)⟩,
+    ⟨16, 6, (.aggregateInit #[(.inst 6)])⟩,
+    ⟨47, 2, (.line 6)⟩,
+    ⟨17, 7, (.call (.func "Thread.spawn__anon_38b097f79758" false (some "threads.writeFlag")) #[(.agg 9 #[(.int 10 (16777216 : Int)), (.optNull 11)]), (.inst 16)])⟩,
+    ⟨18, 12, (.try (.inst 17) #[⟨19, 13, (.errCode (.inst 17))⟩,
+    ⟨48, 2, (.line 6)⟩,
+    ⟨20, 14, (.bitcast false (.inst 19))⟩,
+    ⟨21, 1, (.wrapErr (.inst 20))⟩,
+    ⟨22, 15, (.ret (.inst 21))⟩])⟩,
+    ⟨49, 2, (.dbg (some "h1") (some (.inst 18)))⟩,
+    ⟨50, 2, (.line 8)⟩,
+    ⟨23, 6, (.aggregateInit #[(.inst 11)])⟩,
+    ⟨51, 2, (.line 8)⟩,
+    ⟨24, 7, (.call (.func "Thread.spawn__anon_38b097f79758" false (some "threads.writeFlag")) #[(.agg 9 #[(.int 10 (16777216 : Int)), (.optNull 11)]), (.inst 23)])⟩,
+    ⟨25, 12, (.try (.inst 24) #[⟨26, 13, (.errCode (.inst 24))⟩,
+    ⟨52, 2, (.line 7)⟩,
+    ⟨53, 2, (.line 7)⟩,
+    ⟨27, 2, (.call (.func "Thread.join" false none) #[(.inst 18)])⟩,
+    ⟨54, 2, (.line 8)⟩,
+    ⟨28, 14, (.bitcast false (.inst 26))⟩,
+    ⟨29, 1, (.wrapErr (.inst 28))⟩,
+    ⟨30, 15, (.ret (.inst 29))⟩])⟩,
+    ⟨55, 2, (.dbg (some "h2") (some (.inst 25)))⟩,
+    ⟨56, 2, (.line 9)⟩,
+    ⟨57, 2, (.line 9)⟩,
+    ⟨31, 2, (.call (.func "Thread.join" false none) #[(.inst 18)])⟩,
+    ⟨58, 2, (.line 10)⟩,
+    ⟨59, 2, (.line 10)⟩,
+    ⟨32, 2, (.call (.func "Thread.join" false none) #[(.inst 25)])⟩,
+    ⟨60, 2, (.line 11)⟩,
+    ⟨33, 0, (.load (.inst 2))⟩,
+    ⟨34, 0, (.load (.inst 4))⟩,
+    ⟨35, 0, (.arith .add .wrap (.inst 33) (.inst 34))⟩,
+    ⟨61, 2, (.line 11)⟩,
+    ⟨36, 1, (.wrapErrPayload (.inst 35))⟩,
+    ⟨37, 15, (.ret (.inst 36))⟩] := rfl
+theorem air_disjoint_types : air_disjoint.types = #[(.int false 32), (.errorUnion 14 0), .void, (.ptr "one" false 0), (.ptr "one" false 19), (.ptr "one" false 3), (.tuple #[4]), (.errorUnion 13 12), (.other "fn (Thread.SpawnConfig, struct { *threads.RaceCtx }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"), (.struct "Thread.SpawnConfig" "auto" #[("stack_size", 10), ("allocator", 11)]), (.int false 64), (.optional 20), .thread, (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), .noreturn, (.ptr "one" false 12), (.ptr "one" true 12), (.other "fn (Thread) void"), (.struct "threads.RaceCtx" "auto" #[("flag", 3), ("val", 0)]), (.struct "mem.Allocator" "auto" #[("ptr", 22), ("vtable", 23)]), (.struct "Thread.PosixThreadImpl" "auto" #[("handle", 24)]), (.ptr "one" false 25), (.ptr "one" true 26), (.ptr "one" false 27), (.opaque "anyopaque"), (.struct "mem.Allocator.VTable" "auto" #[("alloc", 28), ("resize", 29), ("remap", 30), ("free", 31)]), (.opaque "c.pthread_t__opaque_1"), (.ptr "one" true 32), (.ptr "one" true 33), (.ptr "one" true 34), (.ptr "one" true 35), (.other "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) bool"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize) void")] := rfl
+theorem air_disjoint_layouts : air_disjoint.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 24), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8, 16, 24], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_disjoint_params : air_disjoint.params = #[0, 0] := rfl
+theorem air_disjoint_ioModel : air_disjoint.ioModel = .std := rfl
+attribute [local air_sem] air_disjoint_name air_disjoint_dialect air_disjoint_body air_disjoint_types air_disjoint_layouts air_disjoint_params air_disjoint_ioModel
+
+
+theorem air_disjoint_slots : slotsOf air_disjoint = [(2, 4, 4), (4, 4, 4), (6, 16, 8), (11, 16, 8)] := slotsOf_flat 2 (by decide +kernel)
+theorem air_disjoint_reg2 : regAlloc air_disjoint 2 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_copy2 : copyAlloc air_disjoint 2 3 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_reg4 : regAlloc air_disjoint 4 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_copy4 : copyAlloc air_disjoint 4 3 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_reg6 : regAlloc air_disjoint 6 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_copy6 : copyAlloc air_disjoint 6 4 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_reg11 : regAlloc air_disjoint 11 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_disjoint_copy11 : copyAlloc air_disjoint 11 4 = false := copyAlloc_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_disjoint_slots air_disjoint_reg2 air_disjoint_copy2 air_disjoint_reg4 air_disjoint_copy4 air_disjoint_reg6 air_disjoint_copy6 air_disjoint_reg11 air_disjoint_copy11
+
+theorem air_race_name : air_race.name = "threads.race" := rfl
+theorem air_race_dialect : air_race.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "aarch64", os := "macos", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["aes", "aggressive_fma", "alternate_sextload_cvt_f32_pattern", "altnzcv", "am", "arith_bcc_fusion", "arith_cbz_fusion", "ccdp", "ccidx", "ccpp", "complxnum", "contextidr_el2", "crc", "disable_latency_sched_heuristic", "dit", "dotprod", "el2vmsa", "el3", "flagm", "fp16fml", "fp_armv8", "fptoint", "fullfp16", "fuse_address", "fuse_aes", "fuse_arith_logic", "fuse_crypto_eor", "fuse_csel", "fuse_literals", "jsconv", "lor", "lse", "lse2", "mpam", "neon", "nv", "pan", "pan_rwv", "pauth", "perfmon", "predres", "ras", "rcpc", "rcpc_immo", "rdm", "sb", "sel2", "sha2", "sha3", "specrestrict", "ssbs", "store_pair_suppress", "tlb_rmi", "tracev8_4", "uaops", "v8_1a", "v8_2a", "v8_3a", "v8_4a", "v8a", "vh", "zcm_fpr64", "zcm_gpr64", "zcz", "zcz_gp"], linkLibc := (some true), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_race_body : air_race.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨34, 2, (.line 2)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.int 0 (0 : Int)))⟩,
+    ⟨35, 2, (.dbg (some "flag") (some (.inst 2)))⟩,
+    ⟨36, 2, (.line 3)⟩,
+    ⟨4, 4, .alloc⟩,
+    ⟨5, 5, (.fieldPtr (.inst 4) 0)⟩,
+    ⟨6, 2, (.store (.inst 5) (.inst 2))⟩,
+    ⟨7, 3, (.fieldPtr (.inst 4) 1)⟩,
+    ⟨8, 2, (.store (.inst 7) (.inst 0))⟩,
+    ⟨37, 2, (.dbg (some "c1") (some (.inst 4)))⟩,
+    ⟨38, 2, (.line 4)⟩,
+    ⟨9, 4, .alloc⟩,
+    ⟨10, 5, (.fieldPtr (.inst 9) 0)⟩,
+    ⟨11, 2, (.store (.inst 10) (.inst 2))⟩,
+    ⟨12, 3, (.fieldPtr (.inst 9) 1)⟩,
+    ⟨13, 2, (.store (.inst 12) (.inst 1))⟩,
+    ⟨39, 2, (.dbg (some "c2") (some (.inst 9)))⟩,
+    ⟨40, 2, (.line 5)⟩,
+    ⟨14, 6, (.aggregateInit #[(.inst 4)])⟩,
+    ⟨41, 2, (.line 5)⟩,
+    ⟨15, 7, (.call (.func "Thread.spawn__anon_38b097f79758" false (some "threads.writeFlag")) #[(.agg 9 #[(.int 10 (16777216 : Int)), (.optNull 11)]), (.inst 14)])⟩,
+    ⟨16, 12, (.try (.inst 15) #[⟨17, 13, (.errCode (.inst 15))⟩,
+    ⟨42, 2, (.line 5)⟩,
+    ⟨18, 14, (.bitcast false (.inst 17))⟩,
+    ⟨19, 1, (.wrapErr (.inst 18))⟩,
+    ⟨20, 15, (.ret (.inst 19))⟩])⟩,
+    ⟨43, 2, (.dbg (some "h1") (some (.inst 16)))⟩,
+    ⟨44, 2, (.line 7)⟩,
+    ⟨21, 6, (.aggregateInit #[(.inst 9)])⟩,
+    ⟨45, 2, (.line 7)⟩,
+    ⟨22, 7, (.call (.func "Thread.spawn__anon_38b097f79758" false (some "threads.writeFlag")) #[(.agg 9 #[(.int 10 (16777216 : Int)), (.optNull 11)]), (.inst 21)])⟩,
+    ⟨23, 12, (.try (.inst 22) #[⟨24, 13, (.errCode (.inst 22))⟩,
+    ⟨46, 2, (.line 6)⟩,
+    ⟨47, 2, (.line 6)⟩,
+    ⟨25, 2, (.call (.func "Thread.join" false none) #[(.inst 16)])⟩,
+    ⟨48, 2, (.line 7)⟩,
+    ⟨26, 14, (.bitcast false (.inst 24))⟩,
+    ⟨27, 1, (.wrapErr (.inst 26))⟩,
+    ⟨28, 15, (.ret (.inst 27))⟩])⟩,
+    ⟨49, 2, (.dbg (some "h2") (some (.inst 23)))⟩,
+    ⟨50, 2, (.line 8)⟩,
+    ⟨51, 2, (.line 8)⟩,
+    ⟨29, 2, (.call (.func "Thread.join" false none) #[(.inst 16)])⟩,
+    ⟨52, 2, (.line 9)⟩,
+    ⟨53, 2, (.line 9)⟩,
+    ⟨30, 2, (.call (.func "Thread.join" false none) #[(.inst 23)])⟩,
+    ⟨54, 2, (.line 10)⟩,
+    ⟨31, 0, (.load (.inst 2))⟩,
+    ⟨55, 2, (.line 10)⟩,
+    ⟨32, 1, (.wrapErrPayload (.inst 31))⟩,
+    ⟨33, 15, (.ret (.inst 32))⟩] := rfl
+theorem air_race_types : air_race.types = #[(.int false 32), (.errorUnion 14 0), .void, (.ptr "one" false 0), (.ptr "one" false 19), (.ptr "one" false 3), (.tuple #[4]), (.errorUnion 13 12), (.other "fn (Thread.SpawnConfig, struct { *threads.RaceCtx }) error{LockedMemoryLimitExceeded,OutOfMemory,SystemResources,ThreadQuotaExceeded,Unexpected}!Thread"), (.struct "Thread.SpawnConfig" "auto" #[("stack_size", 10), ("allocator", 11)]), (.int false 64), (.optional 20), .thread, (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), (.errorSet (some #["LockedMemoryLimitExceeded", "OutOfMemory", "SystemResources", "ThreadQuotaExceeded", "Unexpected"])), .noreturn, (.ptr "one" false 12), (.ptr "one" true 12), (.other "fn (Thread) void"), (.struct "threads.RaceCtx" "auto" #[("flag", 3), ("val", 0)]), (.struct "mem.Allocator" "auto" #[("ptr", 22), ("vtable", 23)]), (.struct "Thread.PosixThreadImpl" "auto" #[("handle", 24)]), (.ptr "one" false 25), (.ptr "one" true 26), (.ptr "one" false 27), (.opaque "anyopaque"), (.struct "mem.Allocator.VTable" "auto" #[("alloc", 28), ("resize", 29), ("remap", 30), ("free", 31)]), (.opaque "c.pthread_t__opaque_1"), (.ptr "one" true 32), (.ptr "one" true 33), (.ptr "one" true 34), (.ptr "one" true 35), (.other "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) bool"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize, usize) ?[*]u8"), (.other "fn (*anyopaque, []u8, mem.Alignment, usize) void")] := rfl
+theorem air_race_layouts : air_race.layouts = #[{ size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 24), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 8), offsets := #[0, 8], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 32), align := (some 8), offsets := #[0, 8, 16, 24], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_race_params : air_race.params = #[0, 0] := rfl
+theorem air_race_ioModel : air_race.ioModel = .std := rfl
+attribute [local air_sem] air_race_name air_race_dialect air_race_body air_race_types air_race_layouts air_race_params air_race_ioModel
+
+
+theorem air_race_slots : slotsOf air_race = [(2, 4, 4), (4, 16, 8), (9, 16, 8)] := slotsOf_flat 2 (by decide +kernel)
+theorem air_race_reg2 : regAlloc air_race 2 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_race_copy2 : copyAlloc air_race 2 3 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_race_reg4 : regAlloc air_race 4 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_race_copy4 : copyAlloc air_race 4 4 = false := copyAlloc_flat 2 (by decide +kernel)
+theorem air_race_reg9 : regAlloc air_race 9 = false := regAlloc_flat 2 (by decide +kernel)
+theorem air_race_copy9 : copyAlloc air_race 9 4 = false := copyAlloc_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_race_slots air_race_reg2 air_race_copy2 air_race_reg4 air_race_copy4 air_race_reg9 air_race_copy9
+
+theorem air_swapFlag_slots : slotsOf air_swapFlag = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_swapFlag_slots
+
+theorem air_writeFlag_slots : slotsOf air_writeFlag = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_writeFlag_slots
+
+theorem callee_0 : panicOf? "Thread.spawn__anon_38b097f79758" = none := rfl
+theorem bound_0 : threadFn? "Thread.spawn__anon_38b097f79758" .std = some .spawn := (rfl)
+theorem callee_1 : panicOf? "Thread.join" = none := rfl
+theorem bound_1 : threadFn? "Thread.join" .std = some .join := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -41589,6 +41791,8 @@ theorem target_swapFlag (c0 : Zig.Ptr) :
 /-- The certified concurrent functions, by fully qualified name. -/
 def concTable : Table := [
   "threads.bump",
+  "threads.disjoint",
+  "threads.race",
   "threads.swapFlag"]
 
 /-- The generated definitions as a call oracle of the concurrent functions; a function without a
@@ -41596,6 +41800,10 @@ sync op runs with no stop. -/
 def genC : Oracle (Zig.ConcM Threads.Tgt)
   | "threads.bump", args =>
     (fun _ => Value.void) <$> Threads.bump ((args.getD 0 .void).toPtr)
+  | "threads.disjoint", args =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)
+  | "threads.race", args =>
+    (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32)
   | "threads.swapFlag", args =>
     (fun _ => Value.void) <$> Threads.swapFlag ((args.getD 0 .void).toPtr)
   | "threads.writeFlag", args => Zig.ConcM.liftMem (gen "threads.writeFlag" args)
@@ -41652,9 +41860,9 @@ def enc_bump : Threads.bumpExit → Exit
   | .br3 => .br 3 .void
   | .rep4 => .rep 4
 
-theorem bump_loop4_body (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+theorem bump_loop4_body (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1)) (s : Threads.bumpLocals) :
-    (execIteration ⟨program, air_bump, args, call, (fun _ => none)⟩ (Array.toList #[⟨5, 1, (.block #[⟨26, 1, (.line 3)⟩,
+    (execIteration ⟨program, air_bump, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨5, 1, (.block #[⟨26, 1, (.line 3)⟩,
     ⟨6, 5, (.load (.inst 1))⟩,
     ⟨27, 1, (.line 3)⟩,
     ⟨7, 4, (.fieldPtr (.inst 0) 1)⟩,
@@ -41691,9 +41899,9 @@ theorem bump_loop4_body (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Val
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem bump_loop4_comm (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+theorem bump_loop4_comm (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1)) (s : Threads.bumpLocals) :
-    (execLoop ⟨program, air_bump, args, call, (fun _ => none)⟩ 4 #[⟨5, 1, (.block #[⟨26, 1, (.line 3)⟩,
+    (execLoop ⟨program, air_bump, args, call, (fun _ => none), slots⟩ 4 #[⟨5, 1, (.block #[⟨26, 1, (.line 3)⟩,
     ⟨6, 5, (.load (.inst 1))⟩,
     ⟨27, 1, (.line 3)⟩,
     ⟨7, 4, (.fieldPtr (.inst 0) 1)⟩,
@@ -41724,17 +41932,17 @@ theorem bump_loop4_comm (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Val
       mapRes enc_bump (fun s : Threads.bumpLocals => (Frame.setCell st 1 (some (Value.int false 32 s.i)))) <$> (Zig.loop (Threads.bump.loop4 x0) Threads.bump.again4).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 4) Threads.bump.again4 enc_bump (fun s : Threads.bumpLocals => (Frame.setCell st 1 (some (Value.int false 32 s.i))))
-    (fun s => bump_loop4_body call args env st x0 h0 h1 s)
+    (fun s => bump_loop4_body call args slots env st x0 h0 h1 s)
     (by intro e; cases e <;> rfl) s
 
 theorem bump_loop4_exits (x0 : Zig.Ptr) (s : Threads.bumpLocals) :
     Returns (fun r => Exit.again 4 (enc_bump r.1) = false ∧ exitOk [3] [] (enc_bump r.1) = true) ((Zig.loop (Threads.bump.loop4 x0) Threads.bump.again4).run s) := by
   let env : Env := (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 4 (.cell 1))
   exact returns_transfer (P := fun e => Exit.again 4 e = false ∧ exitOk [3] [] e = true) (F := fun s : Threads.bumpLocals => (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.i))))
-    (bump_loop4_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (bump_loop4_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
     (execLoop_ok _ 4 _ env [3] [] (by simp [wfBody, wfInst, wfCases]))
 
-theorem bump_loop4 (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem bump_loop4 (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨5, 1, (.block #[⟨26, 1, (.line 3)⟩,
     ⟨6, 5, (.load (.inst 1))⟩,
     ⟨27, 1, (.line 3)⟩,
@@ -41765,7 +41973,7 @@ theorem bump_loop4 (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (
     ⟨22, 6, (.repeat 4)⟩])
     (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (4, .cell 1))
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) :
-    (execLoop ⟨program, air_bump, args, call, (fun _ => none)⟩ 4 B env).run st =
+    (execLoop ⟨program, air_bump, args, call, (fun _ => none), slots⟩ 4 B env).run st =
       mapRes enc_bump (fun s : Threads.bumpLocals => (Frame.setCell st 1 (some (Value.int false 32 s.i)))) <$>
         (Zig.loop (Threads.bump.loop4 (Value.toPtr (env.val 0))) Threads.bump.again4).run { (default : Threads.bumpLocals) with i := (Value.toBV 32 (st.cell 1)) } := by
   subst hB
@@ -41773,7 +41981,7 @@ theorem bump_loop4 (call : Oracle (Zig.ConcM Threads.Tgt)) (args : List Value) (
     dsimp only
     rw [Frame.setCell_eq _ _ _ hc1]
   conv => lhs; rw [← e]
-  exact bump_loop4_comm call args env st (Value.toPtr (env.val 0)) h0 h1 { (default : Threads.bumpLocals) with i := (Value.toBV 32 (st.cell 1)) }
+  exact bump_loop4_comm call args slots env st (Value.toPtr (env.val 0)) h0 h1 { (default : Threads.bumpLocals) with i := (Value.toBV 32 (st.cell 1)) }
 
 /-- `threads.bump`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem bump_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : Zig.Ptr) :
@@ -41799,6 +42007,72 @@ theorem bump_fix (args : List Value)
   replace h0 : valOk (.ptr "one" false 12) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
   rw [bump_step genC v0.toPtr]
+  simp only [genC, air_sem]
+
+theorem air_disjoint_init0 : (initCount? air_disjoint 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 6)])) = true := rfl
+theorem air_disjoint_init1 : (initCount? air_disjoint 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 11)])) = true := rfl
+theorem air_disjoint_sentinel6 : sentinelValue? air_disjoint 6 = none := rfl
+
+set_option maxHeartbeats 1000000 in
+/-- `threads.disjoint`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
+theorem disjoint_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : BitVec 32) (p1 : BitVec 32) :
+    execFunc program call air_disjoint [(Value.int false 32 p0), (Value.int false 32 p1)] =
+      (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint p0 p1 := by
+  conv => rhs; rw [Threads.disjoint]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_0, bound_0, callee_1, bound_1]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_disjoint_name, air_disjoint_dialect, air_disjoint_body, air_disjoint_types, air_disjoint_layouts, air_disjoint_params, air_disjoint_ioModel, air_sem, policy_disjoint, entry_disjoint, frame_disjoint, air_disjoint_init0, air_disjoint_init1, air_disjoint_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_5, callee_0, bound_0, callee_1, bound_1])
+    | rfl)
+
+theorem disjoint_fix (args : List Value)
+    (h : argsOk air_disjoint air_disjoint.params.toList args = true) :
+    execFunc program genC air_disjoint args = genC "threads.disjoint" args := by
+  replace h : argsOk air_disjoint [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOk (.int false 32) v0 = true := h0
+  rw [valOk_int h0]
+  replace h1 : valOk (.int false 32) v1 = true := h1
+  rw [valOk_int h1]
+  rw [disjoint_step genC (v0.toBV 32) (v1.toBV 32)]
+  simp only [genC, air_sem]
+
+theorem air_race_init0 : (initCount? air_race 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 4)])) = true := rfl
+theorem air_race_init1 : (initCount? air_race 6 == some (Array.size (α := _root_.Air2Lean.Val) #[(.inst 9)])) = true := rfl
+theorem air_race_sentinel6 : sentinelValue? air_race 6 = none := rfl
+
+set_option maxHeartbeats 800000 in
+/-- `threads.race`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
+theorem race_step (call : Oracle (Zig.ConcM Threads.Tgt)) (p0 : BitVec 32) (p1 : BitVec 32) :
+    execFunc program call air_race [(Value.int false 32 p0), (Value.int false 32 p1)] =
+      (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race p0 p1 := by
+  conv => rhs; rw [Threads.race]
+  simp (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_0, bound_0, callee_1, bound_1]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr (Prod.forall.2 fun _ _ => ?_); try dsimp only)
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | (split <;> simp (config := { failIfUnchanged := false }) (implicitDefEqProofs := false) (maxSteps := 1000000) (maxSteps := 2000000) only [air_race_name, air_race_dialect, air_race_body, air_race_types, air_race_layouts, air_race_params, air_race_ioModel, air_sem, policy_race, entry_race, frame_race, air_race_init0, air_race_init1, air_race_sentinel6, spawn_policy, Option.toList_none, Value.items?_ofList, target_writeFlag, source_7, callee_0, bound_0, callee_1, bound_1])
+    | rfl)
+
+theorem race_fix (args : List Value)
+    (h : argsOk air_race air_race.params.toList args = true) :
+    execFunc program genC air_race args = genC "threads.race" args := by
+  replace h : argsOk air_race [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOk (.int false 32) v0 = true := h0
+  rw [valOk_int h0]
+  replace h1 : valOk (.int false 32) v1 = true := h1
+  rw [valOk_int h1]
+  rw [race_step genC (v0.toBV 32) (v1.toBV 32)]
   simp only [genC, air_sem]
 
 theorem air_swapFlag_atomic0 : atomicFor? air_swapFlag (.rmw .xchg) 7 = some (.int false 32 32) := rfl
@@ -41848,7 +42122,7 @@ theorem swapFlag_fix (args : List Value)
 
 /-- The generated program satisfies every certified concurrent function's AIR equation. -/
 theorem genC_fixpoint : FixpointC program genC concTable :=
-  ⟨(by intro f args hp ha; rw [lookup_bump] at hp; cases hp; exact bump_fix args ha), (by intro f args hp ha; rw [lookup_swapFlag] at hp; cases hp; exact swapFlag_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_bump] at hp; cases hp; exact bump_fix args ha), (by intro f args hp ha; rw [lookup_disjoint] at hp; cases hp; exact disjoint_fix args ha), (by intro f args hp ha; rw [lookup_race] at hp; cases hp; exact race_fix args ha), (by intro f args hp ha; rw [lookup_swapFlag] at hp; cases hp; exact swapFlag_fix args ha), trivial⟩
 
 /-- Every tree of the AIR semantics of the certified names is below the generated program's: each
 result, panic and stop at a sync op that it has is the generated definition's. -/
@@ -41900,6 +42174,20 @@ theorem bump_run (p0 : Zig.Ptr) :
       (fun _ => Value.void) <$> Threads.bump p0 := by
   rw [runConc_of_lookup (by decide) lookup_bump]
   exact bump_step _ p0
+
+/-- `threads.disjoint` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem disjoint_run (p0 : BitVec 32) (p1 : BitVec 32) :
+    runConc Threads.Tgt program table concTable "threads.disjoint" [(Value.int false 32 p0), (Value.int false 32 p1)] =
+      (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.disjoint p0 p1 := by
+  rw [runConc_of_lookup (by decide) lookup_disjoint]
+  exact disjoint_step _ p0 p1
+
+/-- `threads.race` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem race_run (p0 : BitVec 32) (p1 : BitVec 32) :
+    runConc Threads.Tgt program table concTable "threads.race" [(Value.int false 32 p0), (Value.int false 32 p1)] =
+      (fun v => (Value.ofExcept (fun x => (Value.int false 32 x)) v)) <$> Threads.race p0 p1 := by
+  rw [runConc_of_lookup (by decide) lookup_race]
+  exact race_step _ p0 p1
 
 /-- `threads.swapFlag` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem swapFlag_run (p0 : Zig.Ptr) :

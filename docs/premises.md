@@ -138,8 +138,8 @@ declaration that takes hypotheses from section variables is refused.
 | Timers and clocks | [TMR-02](#tmr-02) |
 | Environment operations | [ENV-01](#env-01) [ENV-02](#env-02) [ENV-03](#env-03) |
 | Device effects | [DEV-01](#dev-01) |
-| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) |
-| Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-09](#asm-09) |
+| Opaque math and floats | [MTH-01](#mth-01) [MTH-02](#mth-02) [MTH-03](#mth-03) [MTH-04](#mth-04) [MTH-05](#mth-05) [MTH-08](#mth-08) [MTH-09](#mth-09) |
+| Inline assembly | [ASM-01](#asm-01) [ASM-02](#asm-02) [ASM-03](#asm-03) [ASM-04](#asm-04) [ASM-05](#asm-05) [ASM-06](#asm-06) [ASM-07](#asm-07) [ASM-08](#asm-08) [ASM-09](#asm-09) |
 | Core runtime semantics | [SEM-01](#sem-01) [SEM-02](#sem-02) [SEM-03](#sem-03) [SEM-04](#sem-04) [SEM-06](#sem-06) [SEM-07](#sem-07) |
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
 | Hand-written std models (transitional) | [STD-01](#std-01) [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-06](#std-06) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
@@ -787,8 +787,11 @@ declaration that takes hypotheses from section variables is refused.
 - Kind: environment.
 - Statement: The selected operations follow the ported compiler_rt functions. Where LLVM can compute
   the operation another way (exactly by folding, or by another helper), the model has a value only
-  where every route gives the same one, and `.unspecified` elsewhere (`Zig.Float.agree`).
-- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`; header `float_semantics: compiler-rt`.
+  where every route gives the same one, and `.unspecified` elsewhere (`Zig.Float.agree`). In `ieee`
+  mode the same holds for the operations that a build computes in a wider format: `@mulAdd` on `f80`
+  (through `f128`) and on `f16` (through `f32` or `f64`), and `@sqrt` on `f128`, and on soft-float
+  `f80`, before 0.16.0 (through `f64`).
+- Derived from: `ZigLean.Float.CompilerRt`, `ZigLean.Float.Routes`; tokens `Rt016`, `mulRt`, `RtChk`, `…Xf3`, `fmaRtFused`, `mulRoutes`, `divRoutes`, `divExactRoutes`, `remRoutes`, `modRoutes`, `modAddOnceRoutes`, `convRoutes`, and in either mode `fmaRoutes`, `sqrtF80ViaF64` and `sqrtF128ViaF64`; header `float_semantics: compiler-rt`.
 - Sources: [floats.md](floats.md#--float-semantics-ieee--compiler-rt), [routes](floats.md#routes).
 
 <a id="mth-04"></a>
@@ -851,6 +854,38 @@ declaration that takes hypotheses from section variables is refused.
   translation fails `scripts/premises.py` (`admission_only`).
 - Sources: [floats.md](floats.md#contract-of-a-transcendental-function),
   [research/F02.md](research/F02.md), `tests/roadmap/libm-contract/native.json`.
+
+<a id="mth-09"></a>
+### MTH-09 — Fast-math regions of the LLVM backend
+
+- Kind: environment.
+- Statement: The LLVM backend of Zig 0.14.1 to 0.17.1 on x86_64-linux and aarch64-macos compiles a flagged region
+  such that every float that a use outside the region reads is `Permitted` for the expression that the region
+  computes over its leaves, if that expression `Fits` (`ZigLean/Float/Fast.lean`); two uses may read different
+  floats. A *region* is a maximal set of operations of one function with an `*_optimized` tag that are connected
+  through values and locals kept as values, by `+`, `-`, `*`, `/`, negation and the lanes of `@reduce(.Add)` and
+  `@reduce(.Mul)`. Its *leaves* are constants, arguments and results of calls that hold no computed float, and loads
+  of memory that the program stores no computed float to; a computed float is a result of any float operation of the
+  program, flagged or strict. A flagged rounded quotient, minimum, maximum, conversion to an integer or compare is an
+  operation on one such float for each operand. So is a flagged remainder `a % y`; but if the magnitude of `y` is a
+  power of two, at least 1, the region may go on through it as `a - t * y` instead, where the leaf `t` is one such
+  float for `a / y`, truncated to an integer. A flagged `@mod` is `if (a < 0) (a % y + y) % y else a % y` in these
+  operations, also where `a` can be a zero. The result of each operation of this kind but a compare has one use or
+  none. A flagged compare may also change which of two values that are equal as reals the program goes on with; the
+  statement covers no compare of two values that can both be a zero. The flags of a compare have no other effect on a
+  value that is not a result of a flagged operation, also if that value is a NaN or an infinity.
+- Decision: approved by the maintainer on 2026-12-25; remainder clause corrected after E7, coordinator decision
+  2026-12-26, reported to the maintainer the same day (veto open).
+- Evidence: `tests/roadmap/fast-math` (native results of four versions on both targets, each checked against the model)
+  and a reading of LLVM's folds ([audit](architecture-audit/2026-12-08-f03-envelope.md)); neither is a proof. What
+  each clause excludes is in [research/F03.md](research/F03.md).
+- Scope: no translated program uses it yet, since the translator still rejects every `*_optimized` tag. It covers no
+  self-hosted backend.
+- Derived from: a statement that names `Permitted`, the floats that a flagged result may be. A statement in other words
+  about the model's flagged operations is about the model alone. The library's `fsym` rules for them are imported by
+  every `fsym` proof, so the module is no sign of a use.
+- Sources: [research/F03.md](research/F03.md),
+  [audit](architecture-audit/2026-12-08-f03-envelope.md), `tests/roadmap/fast-math`.
 
 ## Inline assembly
 
@@ -926,15 +961,23 @@ declaration that takes hypotheses from section variables is refused.
 
 - Kind: environment.
 - Statement: An allowlisted asm entry with `envRead` semantics (`rdtsc` combined into `rax`,
-  `rdrand` with or without its `setc` flag) reads state outside the model: each output is a
+  `rdrand` with or without its `setc` flag; on aarch64 `mrs` of a register of `asmA64EnvRegs`, on
+  an operating system that its row lists; the aarch64 words: approved by the maintainer,
+  2026-12-25) reads state outside the model: each output is a
   fresh query of the explicit oracle `Mem.arbitrary` (`Zig.Asm.envWord`), cut to the output's
   width, in output order. The instruction touches no memory and writes only its outputs and
   clobbers. No relation between reads is claimed (no monotonic counter, no randomness), and a
   failed `rdrand` returns one of the oracle's values. The entry's fault condition and the CPU's
-  support for the instruction are ASM-04 (`rdtsc` under CR4.TSD) and ASM-09 (`rdrand` without RDRAND).
+  support for the instruction are ASM-04 (`rdtsc` under CR4.TSD; `mrs`, which is an illegal
+  instruction on a system that its row does not list, and whose reads of the ID registers Linux
+  emulates since 4.11) and ASM-09 (`rdrand` without RDRAND). A block of `mrs` may have hints
+  between the reads and nothing else (`asmEnvBlock`).
 - Derived from: tokens `Asm.envWord`; implies ASM-04.
+- Evidence (not proof), aarch64: `tests/roadmap/asm-semantics/check-a64.sh` reads every register of
+  `asmA64EnvRegs` on aarch64-macos and aarch64-linux, each in a process of its own: it succeeds on
+  the systems of its row and raises SIGILL on the other.
 - Sources: [volatile-effects.md](volatile-effects.md#inline-asm), `Air2Lean/AsmAllowlist.lean`,
-  `tests/roadmap/asm-effects/AsmEnv/Proofs.lean`.
+  `tests/roadmap/asm-effects/AsmEnv/Proofs.lean`, `tests/roadmap/asm-a64/Env/Proofs.lean`.
 
 <a id="asm-06"></a>
 ### ASM-06 — Memory-region asm accesses only its declared regions
@@ -984,7 +1027,7 @@ declaration that takes hypotheses from section variables is refused.
      register) is `Zig.Error.unspecified` or rejected, never a chosen value.
   3. *Decoding.* The translator's reading of the AT&T template (`Air2Lean/AsmIsa.lean`: the
      mnemonic's size suffix, source-then-destination operand order, `%[name]`, `%%reg`, `$imm`)
-     is the assembler's. The statements come from the one template scanner
+     is the assembler's (ASM-08). The statements come from the one template scanner
      (`asmTemplateStmts`), which also feeds the CPU-feature table (ASM-09). A template with
      anything else (a prefix, an address, a symbol, a modifier) is not covered; the one
      exception is an entry with memory regions, whose template is exactly `rep` and one
@@ -994,7 +1037,10 @@ declaration that takes hypotheses from section variables is refused.
      register; no operand and no register of a memory operand's address is a clobbered
      register; every output has a register of its own, except that an input which is not an
      output too may share the register of an output that is not early-clobber (`=&`), and the
-     address of a memory operand may be held in such an output's register. On entry each
+     address of a memory operand may be held in such an output's register. A 128-bit vector
+     operand (`x`, `{xmmN}`) is in a vector register, every other register operand in a general
+     one, and the two files are disjoint; the vector's lane 0 is the lowest bits of its register
+     (approved by the maintainer, 2026-12-25). On entry each
      input's place holds the input at the width of its type (`Placement.Entry`). Nothing else
      is assumed: `Block.check_placement` proves, once for all blocks, that a block which
      passes the footprint check `Block.check` (kernel-checked for every emitted block,
@@ -1033,25 +1079,33 @@ declaration that takes hypotheses from section variables is refused.
      without flags; `cmp`, `cmn`, `neg`, `negs`), `adc`/`sbc` (`ngc`), the logical instructions
      (shifted, optionally inverted register, bitmask immediate; `tst`, `mvn`, `mov`), `lsl`, `lsr`,
      `asr`, `ror`, `clz`, `cls`, `rbit`, `rev`, `rev16`, `rev32`, `madd`/`msub` (`mul`, `mneg`),
-     `udiv`/`sdiv`, `movz`/`movn`/`movk`, `csel`/`csinc`/`csinv`/`csneg` and their aliases. A
-     32-bit register write is zero-extended to 64 bits. The model was written from the Arm ARM
+     `udiv`/`sdiv`, `movz`/`movn`/`movk`, `csel`/`csinc`/`csinv`/`csneg`, `ubfm`/`sbfm`/`bfm`,
+     `extr`, `ccmp`/`ccmn`, `smaddl`/`umaddl`/`smsubl`/`umsubl`, `smulh`/`umulh` and their aliases;
+     `crc32{b,h,w,x}` and `crc32c{b,h,w,x}`, the step of the reflected cyclic
+     redundancy check of polynomial 0x04C11DB7 (`crc32c`: 0x1EDC6F41), of a 32-bit checksum with 8, 16,
+     32 or 64 bits of data;
+     and the hints `nop`, `yield`, `sev`, `sevl` and `isb`, which change no register, no flag and
+     no memory (the wording from the bit-field moves on: approved by the maintainer, 2026-12-25).
+     A 32-bit register write is zero-extended to 64 bits. The model was written from the Arm ARM
      (DDI 0487) by hand; it is not derived from Arm's machine-readable specification.
   2. *Faults.* None of these instructions faults: a division by zero gives 0.
   3. *Decoding.* The translator's reading of the template (destination first, `%[name]`,
      `%[name:w]`, `%[name:x]`, `xN`, `wN`, `xzr`, `wzr`, `#imm`, shift and extend modifiers,
-     condition names) is the assembler's. An operand without a modifier is printed as its `x`
+     condition names) is the assembler's (ASM-08). An operand without a modifier is printed as its `x`
      register whatever its type, as LLVM does. A template with `;` is not covered: it separates
      statements on ELF targets and starts a comment on Darwin.
   4. *Operand placement.* As item 4 of x86_64, with the pins `{xN}` and `{wN}` (`{wN}` for an
-     operand of at most 32 bits) and without memory operands. `x18`, `x19`, `x29` and `sp` cannot
-     be named.
+     operand of at most 32 bits), with `w` and `{vN}` for a 128-bit vector operand, and without
+     memory operands. `x18`, `x19`, `x29` and `sp` cannot be named.
   5. *Flags.* The flags are state (`nzcv`). The compiler declares no flag clobber for an aarch64
      asm block, so a block that sets the flags must clobber `nzcv`, and one that reads them must
      set them first; the footprint check rejects any other.
 
   The CPU features of the instructions are ASM-09. An allowlisted entry the model does not cover
   stays an opaque (ASM-01).
-- Evidence (not proof), x86_64: `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
+- Evidence (not proof), x86_64: `tests/roadmap/asm-semantics/check-x86.sh` runs every form of the
+  model of general registers natively and compares the registers, memory and #DE (under Rosetta and
+  on an AMD EPYC 9634); `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
   native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
   `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
   DF = 1);
@@ -1063,7 +1117,8 @@ declaration that takes hypotheses from section variables is refused.
   `tests/roadmap/asm-semantics/check-a64.sh` runs every form of the model natively, in every
   spelling and operand kind and compiled by every supported Zig version, and compares results and
   flags; `ZigLean/Isa/A64Vectors.lean` kernel-checks a selection;
-  `tests/roadmap/asm-a64/native.sh` runs whole translated blocks against the native ones.
+  `tests/roadmap/asm-a64/native.sh` and `tests/roadmap/asm-crc32/native.sh` run whole translated
+  blocks against the native ones.
 - Derived from: the runtime modules `ZigLean.Isa.X86`, `ZigLean.Isa.X86String` (x86_64) and
   `ZigLean.Isa.A64` (aarch64), which give the architecture; tokens `airIsa_<n>`, `airIsaFx_<n>`
   give the plain ID, which stands for the half of the translation's target when the block has no
@@ -1079,6 +1134,30 @@ declaration that takes hypotheses from section variables is refused.
   `ZigLean/Isa/Core.lean`, `ZigLean/Isa/Placement.lean`, `ZigLean/Isa/X86.lean`,
   `ZigLean/Isa/X86Placement.lean`, `ZigLean/Isa/A64.lean`, `Air2Lean/AsmIsa.lean`,
   `Air2Lean/AsmIsaA64.lean`, `Proofs/Asm/Proofs.lean`.
+
+<a id="asm-08"></a>
+### ASM-08 — The assembler encodes a covered template as the decoded instructions
+
+- Kind: trusted.
+- Statement: For an inline asm block that the instruction model covers (ASM-07), the assembler of
+  the backend that compiles the program encodes the template, with the operands where the compiler
+  placed them, as the instruction list that the translator decoded (`airIsa_<hash>_block`): the
+  same operations, sizes, registers and immediates in the same order, and nothing else. It is
+  assumed only for a backend, Zig version, CPU mode and instruction shape (size, suffix, operand
+  spellings) of `asmBackendTable` (`Air2Lean/AsmBackends.lean`); the translator rejects a block
+  with any other (`checkAsmIsaBackend`), so each self-hosted backend is a row of its own and one
+  without a row qualifies nothing (approved by the maintainer, 2026-12-25).
+- Evidence (not proof), x86_64: `tests/roadmap/asm-semantics/check-assembler.py` compiles every
+  form of the model in every spelling with both backends of every supported version, disassembles
+  the object code and compares instruction and registers; its result is the table. It found the two
+  miscompiles of the self-hosted backend whose shapes are not in the table
+  (`tests/roadmap/asm-effects/Backends.lean`). aarch64, LLVM's assembler only:
+  `tests/roadmap/asm-semantics/check-a64.sh` runs every form in every spelling and compares results
+  and flags with those of the decoded instruction; it does not disassemble.
+- Derived from: implied by ASM-07.
+- Sources: [research/A02.md](research/A02.md), `Air2Lean/AsmBackends.lean`,
+  `tests/roadmap/asm-semantics/test_assembler.py`, `docs/upstream/x86_64-stage2-asm-pin-width.md`,
+  `docs/upstream/x86_64-stage2-asm-shared-register.md`.
 
 <a id="asm-09"></a>
 ### ASM-09 — The running CPU has the asm features that the profile lacks
@@ -1201,7 +1280,10 @@ declaration that takes hypotheses from section variables is refused.
   `alloc`'s alignment, or debug information; every use of such a cast the pointer of a
   `load`, or debug information) is that value, not a memory block (`Value.ref`). This is faithful
   because such a local's address is unobservable, and theorems hold for every placement `σ`
-  (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. An AIR certificate (`Proofs/<Ex>/AirCert.lean`)
+  (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
+  `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the
+  order of the `alloc`s in the body (nested bodies included; `Sem.slotsOf`), and frees them at its
+  `ret`, as native code reserves a frame in one step. An AIR certificate (`Proofs/<Ex>/AirCert.lean`)
   relates the generated definition to this meaning, so `Check.lean` and `Emit.lean` are not
   trusted for a certified function; it does not relate the meaning to Zig, the exporter or
   canonicalization (TRU-02). The plan to shrink this premise (raw-AIR certificates, executable
@@ -1537,7 +1619,8 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
   ([os-mmap.md](os-mmap.md)). `mmap` with any hint, `PROT.READ|WRITE`,
   `MAP.PRIVATE|ANONYMOUS`, `fd = -1`, offset 0 and `length > 0` either returns
   `error.OutOfMemory` (the failure decision is the allocator's `Mem.allocDenied`, one attempt
-  index for every request) with no other change, or a new block of kind `.mapped 0` of
+  index for every request) with no change to any mapping or byte that the program can access but
+  the calling thread's `errno`, or a new block of kind `.mapped 0` of
   exactly `length` zero bytes at the placement's page-aligned address for its pages (SEM-07). A
   mapping that would end above the target's user address space (`Os.Target.addrLimit`: `2^47`
   on x86_64-linux, at least `TASK_SIZE_MAX`; `MACH_VM_MAX_ADDRESS = 0x7FFFFE000000` on
@@ -1561,12 +1644,24 @@ deletion plan of each. No new hand model of std code is added (CLAUDE.md, Truste
   message from before). Page size: 4 KiB
   (`linux`), 16 KiB (`macos`), fixed per target (`Os.Target.pageSize`). An address can be
   reused after `munmap` (the placement oracle).
+  A `mremap` whose new length ends on the last page of the address space or above it
+  (`addrLimit ≤ alignUp new_len`) may also fail with `error.InvalidSyscallParameters` (oracle
+  `OsPolicy.mremapInvalid`): Linux 6.17 and later return `EINVAL` for a page-rounded length above
+  `TASK_SIZE`, earlier versions `ENOMEM` without `MREMAP_FIXED`.
+  **`errno`.** With libc, a call that fails stores its code (`ENOMEM`, `EINVAL`) in the calling
+  thread's `errno`. The model gives the cell (OSK-02) an arbitrary value after every `mmap` and
+  `mremap`, successful or not, so it claims nothing about `errno` after them. `munmap` of a range
+  that the model accepts succeeds and leaves `errno` as it was. No call changes another thread's
+  `errno`.
 - Derived from: `ZigLean.Os.Mmap`, `ZigLean.Os.MmapRun`, `ZigLean.Sep.Os.Mmap`; tokens `Zig.Os`;
   implies SEM-02.
 - Sources: [os-mmap.md](os-mmap.md), [allocator-model.md](allocator-model.md),
   `ZigLean/Os/Mmap.lean`, `tests/roadmap/os-mmap/Check.lean`, the four reviewed
   `lib/std/posix.zig` sources (SHA-256 pins in `Air2Lean/StdModels.lean`, `posixZig`),
-  [source comparison](std-models.md#zig-0171-audit), `lib/std/heap/PageAllocator.zig`.
+  [source comparison](std-models.md#zig-0171-audit), `lib/std/heap/PageAllocator.zig`. For
+  `errno` and `EINVAL`: musl `src/mman/mmap.c`, `mremap.c`, `src/internal/syscall_ret.c` (in
+  Zig 0.17.1's `lib/libc/musl`), xnu's `__mmap` wrapper (`cerror`), Linux `mm/mremap.c`
+  (`check_mremap_params`, v6.17).
 
 ## OS thread primitives
 
@@ -1713,15 +1808,23 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
 
 - Kind: environment.
 - Statement: `gettid`, `pthread_threadid_np` and `getpid` return `Env.tid t` and `Env.pid`.
-  `Env.Valid` makes thread ids distinct and positive. Ids are never reused within a run, so a
-  program that compares the id of an exited thread with a live one is outside the premise.
-  `sched_getaffinity(0, size ≥ 128, set)` writes `Env.cpuMask`, and
+  `Env.Valid` makes the ids of the threads of one run positive and distinct. It relates them to no
+  thread of another run or process. The OS may give a new thread the id of an exited one, the model
+  does not: a program that compares the id of an exited thread with one of a later thread is
+  outside the premise.
+  `sched_getaffinity(0, size, set)`, `size ≥ 128` a multiple of 8, writes `Env.cpuMask` and zeros
+  to the rest of `set`, returns `0` and leaves `errno` as it was. This is std's
+  `os.linux.sched_getaffinity` and libc's function, which make the same system call and clear the
+  same bytes. Assumed of the kernel: it has at most 1024 possible CPU ids (`nr_cpu_ids ≤ 1024`, else
+  `EINVAL` for a 128-byte set), the call does not fail for memory or by a security module, and
+  the calling thread's mask does not change during the run.
   `sysctlbyname("hw.logicalcpu")` writes `Env.cpus`, which `Env.Valid` makes at least 1. Other
   arguments are outside the model.
 - Derived from: `ZigLean.Os.Env`, `ZigLean.Os.Thread`; tokens `Os.Env.cpus`, `Os.Linux.gettid`,
   `Os.Linux.getpid`, `Os.Linux.sched_getaffinity`, `Os.Darwin.pthread_self`,
   `Os.Darwin.pthread_threadid_np`, `Os.Darwin.sysctlbyname`.
-- Sources: [os-threads.md](os-threads.md#environment), `ZigLean/Os/Env.lean`.
+- Sources: [os-threads.md](os-threads.md#environment), `ZigLean/Os/Env.lean`; musl
+  `src/sched/affinity.c`, Linux `kernel/sched/syscalls.c` (`sched_getaffinity`, v6.18).
 
 <a id="osy-01"></a>
 ### OSY-01 — Yield
@@ -1759,11 +1862,21 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
 - Statement: Linux `clock_nanosleep` and macOS `nanosleep` of a valid request are one oracle
   choice (a scheduling point). They return `0`, or `EINTR` after writing the whole request as
   the time left to a relative sleep's `remain` (macOS: `-1` with the thread's `errno` cell set).
-  No duration is promised. An invalid request is `EINVAL`. `__error()` returns the calling
-  thread's `errno` cell.
-- Derived from: `ZigLean.Os.Clock`; tokens `Os.Linux.clock_nanosleep`, `Os.Darwin.nanosleep`,
-  `Os.Darwin.__error`; implies THR-01.
-- Sources: [os-threads.md](os-threads.md#clocks), `ZigLean/Os/Clock.lean`.
+  No duration is promised. An invalid request is `EINVAL`.
+  **`errno`.** `__error()` (macOS) and `__errno_location()` (Linux libc) return the address of the
+  calling thread's `errno`: four bytes aligned to 4, the same address at each call of the thread,
+  apart from every other object and from the other threads' cells. The program may read and write
+  them. A libc call may change them, whoever holds the pointer: the model gives the cell an
+  arbitrary value when the thread first asks for the address and at each call that may store
+  there (`Os.errnoReturn`: `mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`). So no theorem
+  relies on the value that a libc call leaves, but for macOS `nanosleep`'s `-1`, whose code the
+  model stores. Only the cell's own thread may access it: an access by another thread is `.illegal`
+  in the model, because it would race with the libc calls of the owner (C11 6.2.4p4 leaves it
+  implementation-defined). The cell ends natively with its thread, so no use after that is claimed.
+- Derived from: `ZigLean.Os.Clock`, `ZigLean.Os.Errno`; tokens `Os.Linux.clock_nanosleep`,
+  `Os.Darwin.nanosleep`, `Os.Darwin.__error`, `Os.Linux.__errno_location`; implies THR-01.
+- Sources: [os-threads.md](os-threads.md#clocks), `ZigLean/Os/Clock.lean`,
+  `ZigLean/Os/Errno.lean`; musl `src/errno/__errno_location.c` (`&__pthread_self()->errno_val`).
 
 <a id="osg-01"></a>
 ### OSG-01 — Interrupting signal (`tgkill`, `pthread_kill` of `SIG.IO`)
@@ -1849,7 +1962,8 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   does nothing. `free(p)` of offset 0 of a live heap block ends the block and counts as a write
   of all its bytes. Any other pointer (double free, inner pointer, stack, global, mapping or
   arena block) is `.illegal`. `malloc_size` returns the block's byte count (`0` for `null`) and
-  is `.illegal` for other pointers, which is stricter than macOS.
+  is `.illegal` for other pointers, which is stricter than macOS. `malloc` and `free` of a block
+  may change the calling thread's `errno` (OSK-02; `ENOMEM` where `malloc` returns `null`).
 - Derived from: `ZigLean.Os.Malloc`, `ZigLean.Sep.Os.Malloc`; tokens `Os.Darwin.malloc`,
   `Os.Darwin.free`, `Os.Darwin.malloc_size`; implies SEM-02, ALC-02.
 - Sources: [os-threads.md](os-threads.md#malloc), `ZigLean/Os/Malloc.lean`, Zig 0.16.0

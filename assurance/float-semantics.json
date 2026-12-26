@@ -6755,7 +6755,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Float.Lemmas::Zig.sqrtF128ViaF64_nonneg_of_sign": {
+    "ZigLean.Float.RoutesLemmas::Zig.sqrtF128ViaF64_nonneg_of_sign": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -7574,7 +7574,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Float.RoundTrip::Zig.sqrtF128ViaF64_eq_sqrt_of_special": {
+    "ZigLean.Float.RoutesLemmas::Zig.sqrtF128ViaF64_eq_sqrt_of_special": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -9475,7 +9475,7 @@
     "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastReduceMul": {"semantics": "abstract-spec", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastReducePick": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastRem": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
-    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastRemPick": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastRemBy": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.FTotalTriple.fastSub": {
       "semantics": "abstract-spec",
       "targets": [
@@ -9520,7 +9520,8 @@
     "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastReduceMin": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastReducePick": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastRem": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
-    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastRemPick": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastRemBy": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
+    "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastRem_bind": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastToInt": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.fastToIntSafe": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"},
     "ZigLean.Sep.Fsym.FastFloat::Zig.ThreadLocal.use": {"semantics": "ieee", "targets": ["aarch64-linux", "aarch64-macos", "x86_64-linux"], "correspondence": "model"}
