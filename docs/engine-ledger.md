@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 297 rows, 53 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 298 rows, 54 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -77,6 +77,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
+| [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one | E03 (Io.Threaded.operate, claude/e03-operate) | - | Delete `tlsPtr_no_contract` from tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean when `tlsPtr` has the rule; a contract whose precondition lacks the fragment stays rejected. |
 
 ## Closed rows
 
@@ -3453,3 +3454,14 @@ Request: `return .{ .a = a, .b = b, .total = t };` in a function of type `!Laps`
 Workaround sites: `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean`
 
 Deletion plan: Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean.
+
+<a id="row-tls-instance-resource"></a>
+### #tls-instance-resource No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one
+
+Status: **open**. Requester: E03 (Io.Threaded.operate, claude/e03-operate).
+
+Progress: 
+
+Request: `Io.Threaded`'s slots begin with `Syscall.start`, which reads the `threadlocal` `Thread.current` (`tlsPtr`). A slot contract is a `CTriple`: it speaks about every memory in which the thread holds the precondition. Which block is the thread's instance is in the memory's thread records, which no resource holds, so the same resources fit a memory without the instance, where `tlsPtr` is `.illegal`: for a satisfiable precondition the contract is false (`tlsPtr_no_contract`, tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean). The futex slots are therefore proved in a protocol only (`Proto.WP`, ZigLean/Sep/Std/ThreadedSyscall.lean), and `operate` cannot be proved to meet the file contracts of ZigLean/Sep/Iface/FileIface.lean. Proposal (it changes the core resources, so it needs a decision before it is built): a key `.tls t` of the environment fragments (`EnvKey`, `envOwn`, ZigLean/Mem/Lemmas.lean) with the value `m.tlsOf t`, written by `setTls`; a rule for `tlsPtr` from `cur t ⋆ envOwn (.tls t) ids`, with its locality; and the start of a thread and of `main` that hand the thread its fragment. Open point: `putEnv` then has no effect for a thread without a record, so `env_putEnv_self` needs the condition `t < m.threads.size`. Rejected: a premise of the contract about the memory (`CTriple` would be another judgment), and a contract that only a protocol can use (a client of the vtable could not call it).
+
+Deletion plan: Delete `tlsPtr_no_contract` from tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean when `tlsPtr` has the rule; a contract whose precondition lacks the fragment stays rejected.

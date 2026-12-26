@@ -1651,11 +1651,11 @@ other one. These are the `R`, `Open` and `Closed` of the contracts of `Io`'s fil
 the rule of a request on an open file from its rule on the host itself.
 
 `ZigLean/Sep/Os/EnvIovec.lean` has the rules of `readv` and `writev`, on the host (`readv_hostOwn`,
-`writev_hostOwn`) and on an open file (`readv_hostFiles`, `writev_hostFiles`), each local to the
-thread that holds its precondition. The table of iovecs and the bytes to write are any part of the
-precondition from which they load (`IovecsRead`, `RangesRead`), so the table has no fixed layout and
-two iovecs may name the same bytes; the buffers of a `readv` are owned (`rangesAt`), and
-`fillParts` is what the received bytes make of them. No premise frames a request's results by handle, so the limit
+`writev_hostOwn`) and on an open file (`readv_hostFiles`, `writev_hostFiles`, both `fsym` rules), each
+local to the thread that holds its precondition. `vecsAt iov vs` is the table of iovecs. Those of a
+`writev` are slices of the caller's `offersAt D` in any order and number, so two iovecs may name the
+same bytes; the buffers of a `readv` are owned (`rangesAt`), and `fillParts` is what the received
+bytes make of them. No premise frames a request's results by handle, so the limit
 below holds for `hostFiles` too; a token can stay with its thread while `hostFiles` is in a lock.
 
 `ZigLean/Sep/Os/EnvClock.lean` is the clock component's own step: with `clockOwn n` the next read of the

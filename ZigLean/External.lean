@@ -266,8 +266,8 @@ def claimRange (p : Ptr) (n : Nat) (kind : AccessKind) : MemM Unit := do
 /-- The call, in a concurrent program, of a model that declares `"footprint": "recorded"`. It claims
 nothing: the entries that the model adds itself carry the race check, as its evidence proves
 (`Contract.Recorded`, `ZigLean/External/Recorded.lean`). The name marks the use of EXT-04 for the
-premise index, as `claim` does. -/
-abbrev recorded {α : Type} (call : MemM α) : MemM α := call
+premise index, as `claim` does; `fsym` walks the model (`recorded_eq`). -/
+def recorded {α : Type} (call : MemM α) : MemM α := call
 
 /-- A recorded access changes no block. -/
 theorem recordAccess_blocks {b o n : Nat} {kind : AccessKind} {m m' : Mem}

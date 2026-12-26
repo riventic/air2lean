@@ -65,6 +65,9 @@ records one access, and the block stays. A `const` global cannot be claimed for 
 @[fsym_norm] theorem seqRight_memM {α β : Type} (x : MemM α) (y : MemM β) :
     (x *> y) = x >>= fun _ => y := rfl
 
+/-- The generated call of a model with a `recorded` footprint is the model's own run. -/
+@[fsym_norm] theorem recorded_eq {α : Type} (x : MemM α) : External.recorded x = x := rfl
+
 namespace ThreadLocal
 
 /-- **A claim is local to the thread that owns the block whole** (its bytes and its extent, two

@@ -6,12 +6,12 @@ import ZigLean.Sep.Os.EnvFiles
 `Env.Linux.readv` and `writev` take a table of iovecs in memory, each a base and a length, and make
 one request for all the bytes that the table names.
 
-* **The table** (`IovecsRead`) and **the bytes to write** (`RangesRead`) are read from any
-  precondition from which they load, so the rules fix no layout: an array of `std.posix.iovec`, one of
-  `iovec_const`, or its raw bytes; and two iovecs may name the same bytes, as a splat does.
+* **The table** is `vecsAt iov vs`, an array of `std.posix.iovec` or `iovec_const`.
+* **The bytes to write** are those of the program's slices, `offersAt D`. The table names slices of
+  `D` in any order and number, so two iovecs may name the same bytes, as a splat does.
 * **The buffers to fill** (`rangesAt`) are owned; `fillParts` is their state after the request.
 * **`writev_hostOwn`, `readv_hostOwn`**: the request on the host itself. **`writev_hostFiles`,
-  `readv_hostFiles`**: the request on one open file of a host that several files share
+  `readv_hostFiles`** (`@[fsym]`): the request on one open file of a host that several files share
   (`EnvFiles.lean`); the file's log grows by what was accepted or delivered (`FileSent`,
   `FileReceived`).
 * Each request is local to the thread that holds the rule's precondition (`ThreadLocal`), so the same
@@ -44,25 +44,7 @@ theorem liveVecs_sum : ∀ vs, ((liveVecs vs).map (·.2)).sum = vecBytes vs
     · rw [ite_eq_left h, ih]; simp [vecBytes, h]
     · rw [ite_eq_right h]; simp only [List.map_cons, List.sum_cons, ih]; simp [vecBytes]
 
-/-- **`P` holds the table `vs` at `iov`**: each length loads, and the base of each non-empty iovec. -/
-structure IovecsRead (P : FAssn) (iov : Ptr) (vs : List (Ptr × BitVec 64)) : Prop where
-  len : ∀ i v, vs[i]? = some v →
-    FTotalTriple P (load (BitVec 64) 8 ((iovAt iov i).add 8)) (fun x => ⟪x = v.2⟫ ⋆ P)
-  base : ∀ i v, vs[i]? = some v → v.2 ≠ 0 →
-    FTotalTriple P (load Ptr 8 (iovAt iov i)) (fun x => ⟪x = v.1⟫ ⋆ P)
-
-/-- **`P` holds the bytes `bss` of the ranges `iovs`.** -/
-inductive RangesRead (P : FAssn) : List (Ptr × Nat) → List (List Byte) → Prop
-  | nil : RangesRead P [] []
-  | cons {p : Ptr} {n : Nat} {bs : Array Byte} {iovs : List (Ptr × Nat)} {bss : List (List Byte)}
-      (h : FTotalTriple P (loadBytes p n 1) (fun x => ⟪x = bs⟫ ⋆ P)) (t : RangesRead P iovs bss) :
-      RangesRead P ((p, n) :: iovs) (bs.toList :: bss)
-
-/-- **The thread that holds `P` reads the table's fields**: its own bytes, or a share of them. -/
-def IovecsLocal (P : FAssn) (iov : Ptr) (vs : List (Ptr × BitVec 64)) : Prop :=
-  ∀ i, i < vs.length → ReadsPtr P ((iovAt iov i).add 8) 8 ∧ ReadsPtr P (iovAt iov i) 8
-
-/-! ### From a part of the precondition
+/-! ### Loads from a part of the precondition
 
 A load leaves the resources as they are, so what loads from a part of `P` loads from `P`. Parts may
 overlap: this is how two iovecs name the same bytes. -/
@@ -88,20 +70,6 @@ theorem FTotalTriple.loadBytes_within {p : Ptr} {n a : Nat} {bs : Array Byte}
     obtain ⟨u, m', r', hrun, -, hq, hs'⟩ := (h.frame (R := R)).runs hh hr hs
     obtain ⟨b, blk, o, -, -, -, rfl⟩ := Proto.loadBytes_ok hrun
     exact ⟨u, _, r, hrun, hh.readAt _ _ _ _ _, sep_lift.mpr ⟨(sep_lift.mp (sep_assoc hq)).1, hp⟩, hs'⟩
-
-theorem IovecsRead.of_within {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : IovecsRead X iov vs)
-    (hw : Within X P) : IovecsRead P iov vs :=
-  ⟨fun i v hv => (h.len i v hv).load_within hw, fun i v hv h0 => (h.base i v hv h0).load_within hw⟩
-
-theorem RangesRead.of_within {iovs : List (Ptr × Nat)} {bss : List (List Byte)}
-    (h : RangesRead X iovs bss) (hw : Within X P) : RangesRead P iovs bss := by
-  induction h with
-  | nil => exact .nil
-  | cons h _ ih => exact .cons (h.loadBytes_within hw) ih
-
-theorem IovecsLocal.of_within {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : IovecsLocal X iov vs)
-    (hw : Within X P) : IovecsLocal P iov vs :=
-  fun i hi => ⟨(h i hi).1.of_within hw, (h i hi).2.of_within hw⟩
 
 end Within
 
@@ -129,15 +97,6 @@ theorem vecsAt_within : ∀ {vs : List (Ptr × BitVec 64)} {p : Ptr} {i : Nat} {
     rw [e]
     exact ⟨h1.sepR.sepR, h2.sepR.sepR⟩
 
-theorem IovecsRead.vecsAt {p : Ptr} {vs : List (Ptr × BitVec 64)} : IovecsRead (vecsAt p vs) p vs :=
-  ⟨fun _ _ h => (FTotalTriple.load (by decide)).load_within (vecsAt_within h).2,
-    fun _ _ h _ => (FTotalTriple.load (by decide)).load_within (vecsAt_within h).1⟩
-
-theorem IovecsLocal.vecsAt {p : Ptr} {vs : List (Ptr × BitVec 64)} : IovecsLocal (vecsAt p vs) p vs :=
-  fun _ hi =>
-    have h := vecsAt_within (p := p) (List.getElem?_eq_getElem hi)
-    ⟨(ReadsPtr.of_owns OwnsPtr.pts).of_within h.2, (ReadsPtr.of_owns OwnsPtr.pts).of_within h.1⟩
-
 /-- The table of the slices `D`. -/
 def partVecs (D : List DataPart) : List (Ptr × BitVec 64) := D.map fun d => (d.s.ptr, d.s.len)
 
@@ -156,33 +115,58 @@ theorem offersAt_len : ∀ {D : List DataPart} {r : Res}, offersAt D r →
     · exact hd
     · exact offersAt_len h x hx
 
-theorem offersAt_ranges : ∀ {D : List DataPart}, (∀ d ∈ D, d.s.len.toNat = d.bytes.length) →
-    ∃ bss, RangesRead (offersAt D) (liveVecs (partVecs D)) bss ∧
-      bss.flatten = (D.map (·.bytes)).flatten.map wbyte ∧
-      ∀ v ∈ liveVecs (partVecs D), ReadsPtr (offersAt D) v.1 v.2
-  | [], _ => ⟨[], .nil, rfl, fun _ h => nomatch h⟩
-  | d :: ds, h => by
-    have hd := h d (List.mem_cons_self ..)
-    obtain ⟨bss, hr, hb, hl⟩ := offersAt_ranges (D := ds) fun x hx => h x (List.mem_cons_of_mem _ hx)
-    have ht : Within (offersAt ds) (offersAt (d :: ds)) := (Within.refl _).sepR.sepR
-    have hh : Within (up (bytesAt d.s.ptr d.A d.S d.K (d.bytes.map wbyte).toArray)) (offersAt (d :: ds)) :=
-      ((Within.refl _).sepL).sepR
-    rw [partVecs, List.map_cons, liveVecs_cons]
-    by_cases h0 : d.s.len = 0
-    · have he : d.bytes = [] := List.eq_nil_of_length_eq_zero (by rw [← hd, h0]; rfl)
-      rw [ite_eq_left h0]
-      exact ⟨bss, hr.of_within ht, by simp [he, hb, List.map_flatten], fun v hv => (hl v hv).of_within ht⟩
-    · rw [ite_eq_right h0]
-      have hn : 0 < d.s.len.toNat := Nat.pos_of_ne_zero fun e => h0 (BitVec.eq_of_toNat_eq e)
-      have hs : (d.bytes.map wbyte).toArray.size = d.s.len.toNat := by simp [hd]
-      have hload := FTotalTriple.loadBytes_bytesAt (q := d.s.ptr) (A := d.A) (S := d.S) (K := d.K)
-        (bs := (d.bytes.map wbyte).toArray) (k := 0) (al := 1) hn (by omega) (Nat.mod_one _)
-      rw [Int.ofNat_zero, Ptr.add_zero, Nat.zero_add, ← hs, Array.extract_size, hs] at hload
-      refine ⟨_, .cons (hload.loadBytes_within hh) (hr.of_within ht), by
-        simp [hb, List.map_flatten], fun v hv => ?_⟩
-      rcases List.mem_cons.mp hv with rfl | hv
-      · exact (hs ▸ ReadsPtr.of_owns OwnsPtr.bytesAt).of_within hh
-      · exact (hl v hv).of_within ht
+theorem offersAt_within : ∀ {D : List DataPart} {d : DataPart}, d ∈ D →
+    Within (up (bytesAt d.s.ptr d.A d.S d.K (d.bytes.map wbyte).toArray)) (offersAt D)
+  | [], _, h => nomatch h
+  | x :: ds, d, h => by
+    rcases List.mem_cons.mp h with rfl | h
+    · exact ((Within.refl _).sepL).sepR
+    · exact (offersAt_within h).sepR.sepR
+
+/-- **`E` names slices of `D`**, in any order and number, and each slice has the length of its bytes
+(which `offersAt D` has as a fact: `offersAt_len`). -/
+structure Offered (D E : List DataPart) : Prop where
+  len : ∀ d ∈ D, d.s.len.toNat = d.bytes.length
+  mem : ∀ e ∈ E, e ∈ D
+
+namespace Offered
+
+variable {D E : List DataPart} {e : DataPart}
+
+theorem tail (h : Offered D (e :: E)) : Offered D E :=
+  ⟨h.len, fun x hx => h.mem x (List.mem_cons_of_mem _ hx)⟩
+
+theorem size (h : Offered D (e :: E)) : e.s.len.toNat = e.bytes.length :=
+  h.len e (h.mem e (List.mem_cons_self ..))
+
+theorem vecBytes : ∀ {E}, Offered D E → Zig.vecBytes (partVecs E) = (E.map (·.bytes)).flatten.length
+  | [], _ => rfl
+  | _ :: _, h => by
+    have ih := h.tail.vecBytes
+    simp only [Zig.vecBytes, partVecs, List.map_cons, List.sum_cons, List.flatten_cons,
+      List.length_append] at ih ⊢
+    rw [ih, h.size]
+
+private theorem bytes (h : Offered D (e :: E)) :
+    Within (up (bytesAt e.s.ptr e.A e.S e.K (e.bytes.map wbyte).toArray)) (offersAt D) :=
+  offersAt_within (h.mem e (List.mem_cons_self ..))
+
+/-- A slice's bytes load. -/
+theorem load (h : Offered D (e :: E)) (h0 : e.s.len ≠ 0) :
+    FTotalTriple (offersAt D) (Zig.loadBytes e.s.ptr e.s.len.toNat 1)
+      (fun x => ⟪x = (e.bytes.map wbyte).toArray⟫ ⋆ offersAt D) := by
+  have hn : 0 < e.s.len.toNat := Nat.pos_of_ne_zero fun e => h0 (BitVec.eq_of_toNat_eq e)
+  have hs : (e.bytes.map wbyte).toArray.size = e.s.len.toNat := by simp [h.size]
+  have hload := FTotalTriple.loadBytes_bytesAt (q := e.s.ptr) (A := e.A) (S := e.S) (K := e.K)
+    (bs := (e.bytes.map wbyte).toArray) (k := 0) (al := 1) hn (by omega) (Nat.mod_one _)
+  rw [Int.ofNat_zero, Ptr.add_zero, Nat.zero_add, ← hs, Array.extract_size, hs] at hload
+  exact hload.loadBytes_within h.bytes
+
+theorem reads (h : Offered D (e :: E)) : ReadsPtr (offersAt D) e.s.ptr e.s.len.toNat := by
+  have hs : (e.bytes.map wbyte).toArray.size = e.s.len.toNat := by simp [h.size]
+  exact (hs ▸ ReadsPtr.of_owns OwnsPtr.bytesAt).of_within h.bytes
+
+end Offered
 
 /-! ### The buffers of a `readv` -/
 
@@ -279,7 +263,15 @@ namespace FTotalTriple
 
 variable {P : FAssn}
 
-theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : IovecsRead P iov vs) :
+/-- One iovec's length, and its base. -/
+private theorem loadIovec {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : Within (vecsAt iov vs) P)
+    {i : Nat} {v : Ptr × BitVec 64} (hv : vs[i]? = some v) :
+    FTotalTriple P (Zig.load (BitVec 64) 8 ((iovAt iov i).add 8)) (fun x => ⟪x = v.2⟫ ⋆ P) ∧
+      FTotalTriple P (Zig.load Ptr 8 (iovAt iov i)) (fun x => ⟪x = v.1⟫ ⋆ P) :=
+  ⟨(FTotalTriple.load (by decide)).load_within ((vecsAt_within hv).2.trans h),
+    (FTotalTriple.load (by decide)).load_within ((vecsAt_within hv).1.trans h)⟩
+
+theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : Within (vecsAt iov vs) P) :
     ∀ k i room, i + k = vs.length → vecBytes (vs.drop i) ≤ room →
       FTotalTriple P (Env.Linux.loadIovecs iov i room k) (fun r => ⟪r = liveVecs (vs.drop i)⟫ ⋆ P)
   | 0, i, room, hi, _ => by
@@ -291,7 +283,7 @@ theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : IovecsRead P 
     rw [List.drop_eq_getElem_cons hlt] at hroom ⊢
     simp only [vecBytes, List.map_cons, List.sum_cons] at hroom
     unfold Env.Linux.loadIovecs
-    refine (h.len i _ hv).bind fun len => .lift fun e => ?_
+    refine (loadIovec h hv).1.bind fun len => .lift fun e => ?_
     subst e
     rw [ite_eq_right (by omega)]
     refine (loadIovecs h k (i + 1) (room - vs[i].2.toNat) (by omega)
@@ -303,19 +295,25 @@ theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : IovecsRead P 
       exact (ret (Q := fun r => ⟪r = _⟫ ⋆ P) _).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
     · rw [ite_eq_right (show ¬ vs[i].2.toNat = 0 from fun e => h0 (BitVec.eq_of_toNat_eq e)),
         ite_eq_right h0]
-      refine (h.base i _ hv h0).bind fun base => .lift fun e => ?_
+      refine (loadIovec h hv).2.bind fun base => .lift fun e => ?_
       subst e
       exact (ret (Q := fun r => ⟪r = _⟫ ⋆ P) _).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
 
-theorem gather {iovs : List (Ptr × Nat)} {bss : List (List Byte)} (h : RangesRead P iovs bss) :
-    FTotalTriple P (Env.Linux.gather iovs) (fun r => ⟪r = bss.flatten⟫ ⋆ P) := by
-  induction h with
-  | nil => exact (ret (Q := fun r => ⟪r = []⟫ ⋆ P) []).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
-  | cons h _ ih =>
-    unfold Env.Linux.gather
-    refine h.bind fun bs => .lift fun e => ih.bind fun r => .lift fun e' => ?_
-    subst e e'
-    exact (ret (Q := fun r => ⟪r = _⟫ ⋆ P) _).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
+theorem gather {D : List DataPart} : ∀ {E}, Offered D E →
+    FTotalTriple (offersAt D) (Env.Linux.gather (liveVecs (partVecs E)))
+      (fun r => ⟪r = (E.map (·.bytes)).flatten.map wbyte⟫ ⋆ offersAt D)
+  | [], _ => (ret (Q := fun r => ⟪r = []⟫ ⋆ offersAt D) []).pre fun _ hp => sep_lift.mpr ⟨rfl, hp⟩
+  | e :: E, h => by
+    rw [partVecs, List.map_cons, liveVecs_cons]
+    by_cases h0 : e.s.len = 0
+    · have he : e.bytes = [] := List.eq_nil_of_length_eq_zero (by rw [← h.size, h0]; rfl)
+      rw [ite_eq_left h0, List.map_cons, he]
+      exact gather h.tail
+    · rw [ite_eq_right h0]
+      unfold Env.Linux.gather
+      refine (h.load h0).bind fun bs => .lift fun e => (gather h.tail).bind fun r => .lift fun e' => ?_
+      subst e e'
+      exact (ret (Q := fun r => ⟪r = _⟫ ⋆ offersAt D) _).pre fun _ hp => sep_lift.mpr ⟨by simp, hp⟩
 
 /-- **The write claim of an owned range**: one recorded access, and the bytes stay. -/
 theorem claimRange_bytesAt {q : Ptr} {A S : Nat} {K : BlockKind} {bs : Array Byte} (hn : 0 < bs.size)
@@ -411,13 +409,19 @@ theorem opened (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true) :
     exact ⟨h, m, r, opened_run ⟨hfd, by rw [hH]; exact ho⟩, hh, sep_lift.mpr ⟨rfl, hp⟩, hs⟩
 
 /-- The table, then the bytes that it names. -/
-theorem gatherAll {iov : Ptr} {n : Nat} {vs : List (Ptr × BitVec 64)} {bss : List (List Byte)}
-    (hT : IovecsRead P iov vs) (hlen : vs.length = n) (hsum : vecBytes vs ≤ iovByteLimit)
-    (hG : RangesRead P (liveVecs vs) bss) :
-    FTotalTriple P (Env.Linux.loadIovecs iov 0 iovByteLimit n >>= Env.Linux.gather)
-      (fun r => ⟪r = bss.flatten⟫ ⋆ P) :=
-  (loadIovecs hT n 0 _ (by omega) (by simpa using hsum)).bind fun _ => .lift fun e => by
-    subst e; simpa using gather hG
+theorem gatherAll {iov : Ptr} {n : Nat} {D E : List DataPart} (hO : Offered D E) (hlen : E.length = n)
+    (hsum : (E.map (·.bytes)).flatten.length ≤ iovByteLimit) :
+    FTotalTriple (vecsAt iov (partVecs E) ⋆ offersAt D)
+      (Env.Linux.loadIovecs iov 0 iovByteLimit n >>= Env.Linux.gather)
+      (fun r => ⟪r = (E.map (·.bytes)).flatten.map wbyte⟫ ⋆
+        (vecsAt iov (partVecs E) ⋆ offersAt D)) := by
+  refine (loadIovecs (.refl _) n 0 _ (by simpa [partVecs] using hlen.symm)
+    (by simpa [hO.vecBytes] using hsum)).frame.bind fun _ => .pre (.lift fun e => ?_)
+      fun _ hq => sep_assoc hq
+  subst e
+  rw [List.drop_zero]
+  exact (gather hO).frame.conseq (fun _ hq => sep_comm hq) fun _ _ hq =>
+    sep_mono_right (fun _ hq => sep_comm hq) (sep_assoc hq)
 
 /-- The request for gathered bytes `buf`. -/
 theorem _root_.Zig.Env.Linux.writevSend_file {bytes : List Byte} {buf : List UInt8}
@@ -438,22 +442,23 @@ theorem _root_.Zig.Env.Linux.writevSend_file {bytes : List Byte} {buf : List UIn
     rw [Host.afterWritev, ite_eq_right hbuf]
     exact writevSend_run h0 hb fun n hn => hC.writeProgress _ h buf n _ ho hbuf (Prod.ext hn rfl)
 
-/-- **`writev` of defined bytes** on an open handle: one request for the concatenation `buf` of the
-ranges, the result and the host after it (`Host.afterWritev`). The table and the bytes stay. -/
-theorem writev_hostOwn {iov : Ptr} {c : BitVec 64} {vs : List (Ptr × BitVec 64)}
-    {bss : List (List Byte)} {buf : List UInt8} (hC : Contract H.ops errs)
-    (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hT : IovecsRead P iov vs)
-    (hlen : vs.length = c.toNat) (hmax : c.toNat ≤ iovMax) (hsum : vecBytes vs ≤ iovByteLimit)
-    (hG : RangesRead P (liveVecs vs) bss) (hb : byteValues? bss.flatten = some buf) :
-    FTotalTriple (hostOwn H ⋆ P) (Env.Linux.writev (fd, iov, c))
-      (fun v => ⟪v = (H.afterWritev h buf).1⟫ ⋆ (hostOwn (H.afterWritev h buf).2 ⋆ P)) := by
+/-- **`writev` of the slices `E`** on an open handle: one request for their bytes in order, the result
+and the host after it (`Host.afterWritev`). The table and the bytes stay. -/
+theorem writev_hostOwn {iov : Ptr} {c : BitVec 64} {D E : List DataPart} (hC : Contract H.ops errs)
+    (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hO : Offered D E)
+    (hlen : E.length = c.toNat) (hmax : c.toNat ≤ iovMax)
+    (hsum : (E.map (·.bytes)).flatten.length ≤ iovByteLimit) :
+    FTotalTriple (hostOwn H ⋆ (vecsAt iov (partVecs E) ⋆ offersAt D)) (Env.Linux.writev (fd, iov, c))
+      (fun v => ⟪v = (H.afterWritev h (E.map (·.bytes)).flatten).1⟫ ⋆
+        (hostOwn (H.afterWritev h (E.map (·.bytes)).flatten).2 ⋆
+          (vecsAt iov (partVecs E) ⋆ offersAt D))) := by
   rw [writev_eq]
   refine (opened hfd ho).frame.bind fun x => .pre (.lift fun e => ?_) fun _ hq => sep_assoc hq
   rw [e, ite_eq_right (by omega)]
-  refine ((gatherAll hT hlen hsum hG).frame.pre fun _ hq => sep_comm hq).bind fun bytes =>
+  refine ((gatherAll hO hlen hsum).frame.pre fun _ hq => sep_comm hq).bind fun bytes =>
     .pre (.lift fun e => ?_) fun _ hq => sep_assoc hq
   subst e
-  exact (of_request (writevSend_file hC ho hb)).frame.conseq (fun _ hq => sep_comm hq)
+  exact (of_request (writevSend_file hC ho (byteValues?_map _))).frame.conseq (fun _ hq => sep_comm hq)
     fun _ _ hq => sep_assoc hq
 
 /-- **`readv` into owned buffers** on an open handle of a host that meets ENV-01's contract: one
@@ -461,7 +466,7 @@ request for as many bytes as the buffers have, the raw return (`readRet`), the h
 (`Host.afterReadv`), and the received bytes stored over the buffers in order. The table stays. -/
 theorem readv_hostOwn {iov : Ptr} {c : BitVec 64} {D : List BufPart} (hC : Contract H.ops errs)
     (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
-    (hT : IovecsRead P iov (bufVecs D)) (hlen : D.length = c.toNat) (hmax : c.toNat ≤ iovMax)
+    (hT : Within (vecsAt iov (bufVecs D)) P) (hlen : D.length = c.toNat) (hmax : c.toNat ≤ iovMax)
     (hsum : vecBytes (bufVecs D) ≤ iovByteLimit) :
     FTotalTriple (hostOwn H ⋆ (P ⋆ rangesAt D)) (Env.Linux.readv (fd, iov, c))
       (fun v => ⟪v = readRet (H.afterReadv h (vecBytes (bufVecs D))).1⟫ ⋆
@@ -517,8 +522,7 @@ namespace ThreadLocal
 
 variable {P : FAssn}
 
-theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : IovecsRead P iov vs)
-    (hl : IovecsLocal P iov vs) :
+theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : Within (vecsAt iov vs) P) :
     ∀ k i room, i + k = vs.length → vecBytes (vs.drop i) ≤ room →
       ThreadLocal P (Env.Linux.loadIovecs iov i room k)
   | 0, _, _, _, _ => ThreadLocal.pure _
@@ -527,25 +531,30 @@ theorem loadIovecs {iov : Ptr} {vs : List (Ptr × BitVec 64)} (h : IovecsRead P 
     have hv : vs[i]? = some vs[i] := List.getElem?_eq_getElem hlt
     rw [List.drop_eq_getElem_cons hlt] at hroom
     simp only [vecBytes, List.map_cons, List.sum_cons] at hroom
+    have hr {q : Ptr} {T : Type} [Enc T] {x : T} (hx : Within (up (pts q 8 x)) (vecsAt iov vs)) :
+        ReadsPtr P q (Enc.size T) := (ReadsPtr.of_owns OwnsPtr.pts).of_within (hx.trans h)
     unfold Env.Linux.loadIovecs
-    refine bind_of (loadOwned (hl i hlt).1) (h.len i _ hv).1 fun len => .lift fun e => ?_
+    refine bind_of (loadOwned (hr (vecsAt_within hv).2)) (FTotalTriple.loadIovec h hv).1.1
+      fun len => .lift fun e => ?_
     subst e
     rw [ite_eq_right (by omega)]
-    refine bind_of (loadIovecs h hl k (i + 1) _ (by omega) (by simp only [vecBytes]; omega))
+    refine bind_of (loadIovecs h k (i + 1) _ (by omega) (by simp only [vecBytes]; omega))
       (FTotalTriple.loadIovecs h k (i + 1) _ (by omega) (by simp only [vecBytes]; omega)).1
-      fun rest => .lift fun _ => ite (fun _ => ThreadLocal.pure _) fun h0 => ?_
-    exact bind_of (loadOwned (hl i hlt).2)
-      (h.base i _ hv fun e => h0 (by rw [e]; rfl)).1 fun _ => ThreadLocal.pure _
+      fun rest => .lift fun _ => ite (fun _ => ThreadLocal.pure _) fun _ => ?_
+    exact bind_of (loadOwned (hr (vecsAt_within hv).1)) (FTotalTriple.loadIovec h hv).2.1
+      fun _ => ThreadLocal.pure _
 
-theorem gather {iovs : List (Ptr × Nat)} {bss : List (List Byte)} (h : RangesRead P iovs bss)
-    (hl : ∀ v ∈ iovs, ReadsPtr P v.1 v.2) : ThreadLocal P (Env.Linux.gather iovs) := by
-  induction h with
-  | nil => exact ThreadLocal.pure _
-  | cons h t ih =>
-    unfold Env.Linux.gather
-    exact bind_of (loadBytesOwned (hl _ (List.mem_cons_self ..))) h.1 fun _ => .lift fun _ =>
-      bind_of (ih fun v hv => hl v (List.mem_cons_of_mem _ hv)) (FTotalTriple.gather t).1
-        fun _ => ThreadLocal.pure _
+theorem gather {D : List DataPart} : ∀ {E}, Offered D E →
+    ThreadLocal (offersAt D) (Env.Linux.gather (liveVecs (partVecs E)))
+  | [], _ => ThreadLocal.pure _
+  | e :: E, h => by
+    rw [partVecs, List.map_cons, liveVecs_cons]
+    by_cases h0 : e.s.len = 0
+    · rw [ite_eq_left h0]; exact gather h.tail
+    · rw [ite_eq_right h0]
+      unfold Env.Linux.gather
+      exact bind_of (loadBytesOwned h.reads) (h.load h0).1 fun _ => .lift fun _ =>
+        bind_of (gather h.tail) (FTotalTriple.gather h.tail).1 fun _ => ThreadLocal.pure _
 
 /-- **The write claim of an owned range** is local: no other thread's access of it is unordered with
 the claim. -/
@@ -619,30 +628,32 @@ private theorem of_opened {α : Type} {f : Handle → MemM α} (hfd : handle? fd
     rw [StateT.run_bind, opened_run ⟨hfd, by rw [hm]; exact ho⟩, pure_bind]) hl
 
 /-- **`writev` is local** to the thread that holds the host, the table and a read of the bytes. -/
-theorem env_writev {iov : Ptr} {c : BitVec 64} {vs : List (Ptr × BitVec 64)}
-    {bss : List (List Byte)} {buf : List UInt8} (hC : Contract H.ops errs)
-    (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true) (hT : IovecsRead P iov vs)
-    (hTl : IovecsLocal P iov vs) (hlen : vs.length = c.toNat) (hmax : c.toNat ≤ iovMax)
-    (hsum : vecBytes vs ≤ iovByteLimit) (hG : RangesRead P (liveVecs vs) bss)
-    (hGl : ∀ v ∈ liveVecs vs, ReadsPtr P v.1 v.2) (hb : byteValues? bss.flatten = some buf) :
-    ThreadLocal (hostOwn H ⋆ P) (Env.Linux.writev (fd, iov, c)) := by
+theorem env_writev {iov : Ptr} {c : BitVec 64} {D E : List DataPart} (hC : Contract H.ops errs)
+    (hfd : handle? fd = some h) (ho : H.ops.isOpen H.env h = true)
+    (hO : Offered D E) (hlen : E.length = c.toNat) (hmax : c.toNat ≤ iovMax)
+    (hsum : (E.map (·.bytes)).flatten.length ≤ iovByteLimit) :
+    ThreadLocal (hostOwn H ⋆ (vecsAt iov (partVecs E) ⋆ offersAt D)) (Env.Linux.writev (fd, iov, c)) := by
   rw [writev_eq]
   refine of_opened hfd ho ?_
   rw [ite_eq_right (by omega)]
-  have hg : ThreadLocal P (Env.Linux.loadIovecs iov 0 iovByteLimit c.toNat >>= Env.Linux.gather) :=
-    bind_of (loadIovecs hT hTl _ _ _ (by omega) (by simpa using hsum))
-      (FTotalTriple.loadIovecs hT _ _ _ (by omega) (by simpa using hsum)).1 fun r => .lift fun e => by
-        subst e; simpa using gather hG hGl
-  refine bind_of hg.frameL ((FTotalTriple.gatherAll hT hlen hsum hG).frame.pre
+  have hl : 0 + c.toNat = (partVecs E).length := by simpa [partVecs] using hlen.symm
+  have hv : vecBytes ((partVecs E).drop 0) ≤ iovByteLimit := by simpa [hO.vecBytes] using hsum
+  have hg : ThreadLocal (vecsAt iov (partVecs E) ⋆ offersAt D)
+      (Env.Linux.loadIovecs iov 0 iovByteLimit c.toNat >>= Env.Linux.gather) :=
+    bind_of (loadIovecs (.refl _) _ _ _ hl hv).frame
+      (FTotalTriple.loadIovecs (.refl _) _ _ _ hl hv).frame.1
+      fun r => .pre (.lift fun e => by subst e; exact (gather hO).frameL) fun _ hq => sep_assoc hq
+  refine bind_of hg.frameL ((FTotalTriple.gatherAll hO hlen hsum).frame.pre
     fun _ hq => sep_comm hq).1 fun bytes => .pre (.lift fun e => ?_) fun _ hq => sep_assoc hq
   subst e
-  exact (of_hostStep (R := P) (H' := (H.afterWritev h buf).2) (c := Pure.pure (H.afterWritev h buf).1)
-    (writevSend_file hC ho hb) (ThreadLocal.pure _)).pre fun _ hq => sep_comm hq
+  exact (of_hostStep (R := vecsAt iov (partVecs E) ⋆ offersAt D) (H' := (H.afterWritev h (E.map (·.bytes)).flatten).2)
+    (c := Pure.pure (H.afterWritev h (E.map (·.bytes)).flatten).1)
+    (writevSend_file hC ho (byteValues?_map _)) (ThreadLocal.pure _)).pre fun _ hq => sep_comm hq
 
 /-- **`readv` is local** to the thread that holds the host, the table and the buffers. -/
 theorem env_readv {iov : Ptr} {c : BitVec 64} {D : List BufPart} (hfd : handle? fd = some h)
-    (ho : H.ops.isOpen H.env h = true) (hT : IovecsRead P iov (bufVecs D))
-    (hTl : IovecsLocal P iov (bufVecs D)) (hlen : D.length = c.toNat) (hmax : c.toNat ≤ iovMax)
+    (ho : H.ops.isOpen H.env h = true) (hT : Within (vecsAt iov (bufVecs D)) P)
+    (hlen : D.length = c.toNat) (hmax : c.toNat ≤ iovMax)
     (hsum : vecBytes (bufVecs D) ≤ iovByteLimit) :
     ThreadLocal (hostOwn H ⋆ (P ⋆ rangesAt D)) (Env.Linux.readv (fd, iov, c)) := by
   have hl : 0 + c.toNat = (bufVecs D).length := by simpa [bufVecs] using hlen.symm
@@ -651,7 +662,7 @@ theorem env_readv {iov : Ptr} {c : BitVec 64} {D : List BufPart} (hfd : handle? 
   rw [ite_eq_right (by omega)]
   unfold readRanges
   simp only [bind_assoc, pure_bind]
-  refine bind_of (loadIovecs hT hTl _ _ _ hl (by simpa using hsum)).frame.frameL
+  refine bind_of (loadIovecs hT _ _ _ hl (by simpa using hsum)).frame.frameL
     (((FTotalTriple.loadIovecs hT _ _ _ hl (by simpa using hsum)).frame.frame.pre
       fun _ hq => sep_comm hq)).1 fun r => .pre (.lift fun e => ?_)
         fun _ hq => sep_assoc (sep_mono_left (fun _ hq => sep_assoc hq) hq)
@@ -750,58 +761,71 @@ section Files
 variable {P : FAssn} {errs : List IoError} {γ : Nat} {fd : BitVec 32} {l : FileLog} {iov : Ptr}
   {c : BitVec 64}
 
-/-- **`writev` on an open file**: the file's log grows by the accepted bytes (`FileSent`), and every
-other file keeps its own. -/
-@[fsym] theorem FTotalTriple.writev_hostFiles {vs : List (Ptr × BitVec 64)} {bss : List (List Byte)}
-    {buf : List UInt8} (hT : IovecsRead P iov vs) (hlen : vs.length = c.toNat)
-    (hmax : c.toNat ≤ iovMax) (hsum : vecBytes vs ≤ iovByteLimit)
-    (hG : RangesRead P (liveVecs vs) bss) (hb : byteValues? bss.flatten = some buf) :
-    FTotalTriple ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ P) (Env.Linux.writev (fd, iov, c))
+variable {D E : List DataPart} {B : List BufPart}
+
+/-- What `writev_hostFiles` needs of the slices, from a resource that has their bytes. -/
+private theorem offered_of (hE : ∀ e ∈ E, e ∈ D) {r : Res}
+    (hp : ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ (vecsAt iov (partVecs E) ⋆ offersAt D)) r) :
+    Offered D E :=
+  have ⟨_, _, _, _, _, _, _, _, _, _, ho⟩ := hp
+  ⟨offersAt_len ho, hE⟩
+
+/-- **`writev` of the parts `E` of the program's slices `D`** to an open file, in one request: the
+file's log grows by the accepted bytes (`FileSent`), and every other file keeps its own. `E` may name
+a slice twice (a splat) or leave one out. -/
+@[fsym] theorem FTotalTriple.writev_hostFiles (hlen : E.length = c.toNat)
+    (hE : ∀ e ∈ E, e ∈ D) (hmax : c.toNat ≤ 1024)
+    (hsum : (E.map (·.bytes)).flatten.length ≤ 2 ^ 63 - 1) :
+    FTotalTriple ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ (vecsAt iov (partVecs E) ⋆ offersAt D))
+      (Env.Linux.writev (fd, iov, c))
       (fun v => FAssn.ex fun l' : FileLog => (hostFiles errs γ ⋆ openFile γ fd l') ⋆
-        (⟪FileSent errs buf l l' v⟫ ⋆ P)) :=
-  .of_hostFiles (Q := fun v l' => ⟪FileSent errs buf l l' v⟫ ⋆ P) fun H h hC hfd ho hl =>
-    (FTotalTriple.writev_hostOwn hC hfd ho hT hlen hmax hsum hG hb).post fun v r hq => by
-      obtain ⟨hv, hq⟩ := sep_lift.mp hq
-      obtain ⟨hR, hS⟩ := Host.afterWritev_file hC ho buf
-      rw [hl] at hS
-      exact ⟨_, sep_lift.mpr ⟨hR, sep_mono_right (fun _ hq => sep_lift.mpr ⟨hv ▸ hS, hq⟩) hq⟩⟩
+        (⟪FileSent errs (E.map (·.bytes)).flatten l l' v⟫ ⋆
+          (vecsAt iov (partVecs E) ⋆ offersAt D))) := by
+  refine FTotalTriple.pre (.lift fun hO => ?_) fun r hp => sep_lift.mpr ⟨offered_of hE hp, hp⟩
+  refine .of_hostFiles (Q := fun v l' => ⟪FileSent errs _ l l' v⟫ ⋆ _) fun H h hC hfd ho hl =>
+    (writev_hostOwn hC hfd ho hO hlen hmax hsum).post fun v r hq => ?_
+  obtain ⟨hv, hq⟩ := sep_lift.mp hq
+  obtain ⟨hR, hS⟩ := Host.afterWritev_file hC ho (E.map (·.bytes)).flatten
+  rw [hl] at hS
+  exact ⟨_, sep_lift.mpr ⟨hR, sep_mono_right (fun _ hq => sep_lift.mpr ⟨hv ▸ hS, hq⟩) hq⟩⟩
 
-/-- **`writev` on an open file is local** to the thread that holds the rule's precondition. -/
-@[fsym_provider] theorem ThreadLocal.writev_hostFiles {vs : List (Ptr × BitVec 64)}
-    {bss : List (List Byte)} {buf : List UInt8} (hT : IovecsRead P iov vs)
-    (hTl : IovecsLocal P iov vs) (hlen : vs.length = c.toNat) (hmax : c.toNat ≤ iovMax)
-    (hsum : vecBytes vs ≤ iovByteLimit) (hG : RangesRead P (liveVecs vs) bss)
-    (hGl : ∀ v ∈ liveVecs vs, ReadsPtr P v.1 v.2) (hb : byteValues? bss.flatten = some buf) :
-    ThreadLocal ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ P) (Env.Linux.writev (fd, iov, c)) :=
-  .of_hostFiles fun _ _ hC hfd ho _ => env_writev hC hfd ho hT hTl hlen hmax hsum hG hGl hb
+/-- The same call is local to the thread that holds the rule's precondition. A provider for a whole
+precondition has a variable there, so the precondition is an equation. -/
+@[fsym_provider] theorem ThreadLocal.writev_hostFiles
+    (hP : P = ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ (vecsAt iov (partVecs E) ⋆ offersAt D)))
+    (hlen : E.length = c.toNat) (hE : ∀ e ∈ E, e ∈ D) (hmax : c.toNat ≤ 1024)
+    (hsum : (E.map (·.bytes)).flatten.length ≤ 2 ^ 63 - 1) :
+    ThreadLocal P (Env.Linux.writev (fd, iov, c)) := by
+  subst hP
+  exact fun m r rF hh hp hc hs => ThreadLocal.of_hostFiles (fun _ _ hC hfd ho _ =>
+    env_writev hC hfd ho (offered_of hE hp) hlen hmax hsum) m r rF hh hp hc hs
 
-/-- **`readv` on an open file**: the delivered bytes `got` are stored over the buffers in order, the
-file's log grows by them (`FileReceived`), and every other file keeps its own. -/
-@[fsym] theorem FTotalTriple.readv_hostFiles {D : List BufPart} (hT : IovecsRead P iov (bufVecs D))
-    (hlen : D.length = c.toNat) (hmax : c.toNat ≤ iovMax)
-    (hsum : vecBytes (bufVecs D) ≤ iovByteLimit) :
-    FTotalTriple ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ (P ⋆ rangesAt D))
+/-- **`readv` into the buffers `B`** from an open file, in one request: the delivered bytes `got` are
+stored over the buffers in order, the file's log grows by them (`FileReceived`), and every other file
+keeps its own. -/
+@[fsym] theorem FTotalTriple.readv_hostFiles (hlen : B.length = c.toNat) (hmax : c.toNat ≤ 1024)
+    (hsum : vecBytes (bufVecs B) ≤ 2 ^ 63 - 1) :
+    FTotalTriple ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ (vecsAt iov (bufVecs B) ⋆ rangesAt B))
       (Env.Linux.readv (fd, iov, c))
       (fun v => FAssn.ex fun l' : FileLog => (hostFiles errs γ ⋆ openFile γ fd l') ⋆
         (FAssn.ex fun got : List UInt8 =>
-          ⟪FileReceived errs (vecBytes (bufVecs D)) got l l' v⟫ ⋆ (P ⋆ rangesAt (fillParts D got)))) :=
-  .of_hostFiles (Q := fun v l' => FAssn.ex fun got : List UInt8 =>
-    ⟪FileReceived errs (vecBytes (bufVecs D)) got l l' v⟫ ⋆ (P ⋆ rangesAt (fillParts D got)))
-    fun H h hC hfd ho hl =>
-      (FTotalTriple.readv_hostOwn hC hfd ho hT hlen hmax hsum).post fun v r hq => by
-        obtain ⟨hv, hq⟩ := sep_lift.mp hq
-        obtain ⟨hR, hS⟩ := Host.afterReadv_file hC ho (vecBytes (bufVecs D))
-        rw [hl] at hS
-        exact ⟨_, sep_lift.mpr ⟨hR, sep_mono_right (fun _ hq => ⟨_, sep_lift.mpr ⟨hv ▸ hS, hq⟩⟩) hq⟩⟩
+          ⟪FileReceived errs (vecBytes (bufVecs B)) got l l' v⟫ ⋆
+            (vecsAt iov (bufVecs B) ⋆ rangesAt (fillParts B got)))) := by
+  refine .of_hostFiles (Q := fun v l' => FAssn.ex fun got : List UInt8 =>
+    ⟪FileReceived errs _ got l l' v⟫ ⋆ (_ ⋆ rangesAt (fillParts B got))) fun H h hC hfd ho hl =>
+      (readv_hostOwn hC hfd ho (Within.refl _) hlen hmax hsum).post fun v r hq => ?_
+  obtain ⟨hv, hq⟩ := sep_lift.mp hq
+  obtain ⟨hR, hS⟩ := Host.afterReadv_file hC ho (vecBytes (bufVecs B))
+  rw [hl] at hS
+  exact ⟨_, sep_lift.mpr ⟨hR, sep_mono_right (fun _ hq => ⟨_, sep_lift.mpr ⟨hv ▸ hS, hq⟩⟩) hq⟩⟩
 
-/-- **`readv` on an open file is local** to the thread that holds the rule's precondition. -/
-@[fsym_provider] theorem ThreadLocal.readv_hostFiles {D : List BufPart}
-    (hT : IovecsRead P iov (bufVecs D)) (hTl : IovecsLocal P iov (bufVecs D))
-    (hlen : D.length = c.toNat) (hmax : c.toNat ≤ iovMax)
-    (hsum : vecBytes (bufVecs D) ≤ iovByteLimit) :
-    ThreadLocal ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ (P ⋆ rangesAt D))
-      (Env.Linux.readv (fd, iov, c)) :=
-  .of_hostFiles fun _ _ _ hfd ho _ => env_readv hfd ho hT hTl hlen hmax hsum
+/-- The same call is local to the thread that holds the rule's precondition. -/
+@[fsym_provider] theorem ThreadLocal.readv_hostFiles
+    (hP : P = ((hostFiles errs γ ⋆ openFile γ fd l) ⋆ (vecsAt iov (bufVecs B) ⋆ rangesAt B)))
+    (hlen : B.length = c.toNat) (hmax : c.toNat ≤ 1024)
+    (hsum : vecBytes (bufVecs B) ≤ 2 ^ 63 - 1) :
+    ThreadLocal P (Env.Linux.readv (fd, iov, c)) :=
+  hP ▸ .of_hostFiles fun _ _ _ hfd ho _ => env_readv hfd ho (Within.refl _) hlen hmax hsum
 
 end Files
 
