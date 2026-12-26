@@ -67,7 +67,7 @@ def blocks : List (String × Nat × A64.Block) :=
 /-- The checksum of a message that is the data of one block, in little-endian order. -/
 def single (b : A64.Block) (message : List (BitVec 8)) : BitVec 32 :=
   let word := message.foldr (fun b n => 256 * n + b.toNat) 0
-  ~~~ (b.out [0xffffffff, BitVec.ofNat 64 word] 0).setWidth 32
+  ~~~ (b.out [0xffffffff, BitVec.ofNat 128 word] 0).setWidth 32
 
 def change (f : Instr → Instr) (b : A64.Block) : A64.Block := { b with instrs := b.instrs.map f }
 

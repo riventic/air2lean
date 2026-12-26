@@ -42,6 +42,11 @@ open Zig.Isa.X86
 /-- The machine state with `v` in the general register `r` and 0 elsewhere. -/
 def only (r : Fin 16) (v : BitVec 128) : State Reg := fun l => if l = .reg (.gpr r) then v else 0
 
+/-- An input of 64 bits is held whole. -/
+theorem read_w64 (v : BitVec 128) :
+    ((v.setWidth Width.w64.bits).setWidth 128).setWidth Width.w64.bits = v.setWidth Width.w64.bits :=
+  BitVec.setWidth_setWidth_of_le _ (by decide)
+
 /-- The outputs of the placed block on the machine, from `p0`. -/
 def machine (P : Placement Reg) (b : Block) (p0 : State Reg) (k : Nat) : Option (BitVec 128) :=
   (P.exec b p0).map (P.out b · k)
@@ -65,6 +70,7 @@ theorem staleRead_admissible : shared.Admissible staleRead := by
 
 theorem staleRead_entry : shared.Entry staleRead [5] (only 0 5) := by
   simp [Placement.Entry, staleRead, shared, Placement.loc, only, initState, State.get]
+  exact (read_w64 _).symm
 
 /-- The model adds the input to 0; the machine adds the zeroed register to itself. -/
 theorem staleRead_differs :
@@ -92,6 +98,7 @@ theorem staleAddress_admissible : addressInOutput.Admissible staleAddress := by
 
 theorem staleAddress_entry : addressInOutput.Entry staleAddress [7] (only 1 7) := by
   simp [Placement.Entry, staleAddress, addressInOutput, Placement.loc, only, initState, State.get]
+  exact (read_w64 _).symm
 
 /-- The second instruction stores through `rax`, which no longer holds the address. -/
 theorem staleAddress_differs :
@@ -147,6 +154,7 @@ theorem undeclaredWrite_admissible : apart.Admissible undeclaredWrite := by
 
 theorem undeclaredWrite_entry : apart.Entry undeclaredWrite [5] (only 1 5) := by
   simp [Placement.Entry, undeclaredWrite, apart, Placement.loc, only, initState, State.get]
+  exact (read_w64 _).symm
 
 theorem undeclaredWrite_differs :
     undeclaredWrite.out [5] 0 = 5 ∧ machine apart undeclaredWrite (only 1 5) 0 = some 0 := by
@@ -223,6 +231,7 @@ theorem lzcnt_shared (x : BitVec 128) (p0 : State Reg) (h : p0 (.reg (.gpr 0)) =
       shared.out lzcnt p 0 = lzcnt.out [x] 0 := by
   have hentry : shared.Entry lzcnt [x] p0 := by
     simp [Placement.Entry, lzcnt, shared, Placement.loc, initState, State.get, h]
+    exact (read_w64 _).symm
   obtain ⟨p, hrun, hout, _⟩ := Block.check_placement lzcnt_checked lzcnt_admissible hentry
   exact ⟨p, hrun, hout 0⟩
 
