@@ -1,5 +1,5 @@
 import ZigLean.Os.Env
-import ZigLean.Mem.Alloc
+import ZigLean.Os.Errno
 
 /-!
 # macOS `malloc`, `free`, `malloc_size` (premise OSM-02)
@@ -26,6 +26,9 @@ same heap. `OSM-01` mappings (`.mapped`) are other blocks and never `free`able.
 * `malloc_size(p)`: `0` for `null`, the block's byte count for a live heap block at offset 0,
   else `.illegal` (macOS returns 0 for a pointer it does not own; the model is stricter).
 
+`malloc(n)` and `free(p)` of a block may change the calling thread's `errno` (`Os.errnoReturn`):
+`malloc` stores `ENOMEM` where it returns `null`, and both make system calls.
+
 A call depends on what other threads allocated and freed (`malloc_size` too: the block may be gone),
 so a concurrent function runs each of the three through `ConcM.shared`: a stop, then the step.
 
@@ -41,9 +44,14 @@ namespace Darwin
 /-- The alignment of every `malloc` block on aarch64-macos. -/
 def mallocAlign : Nat := 16
 
+/-- The block of `malloc(usize) ?*anyopaque` (module doc). -/
+def mallocBlock (env : Env) (size : BitVec 64) : MemM (Option Ptr) := do
+  rawAlloc (size.toNat + env.mallocSlack (← get).allocs size.toNat) mallocAlign
+
 /-- `malloc(usize) ?*anyopaque` (module doc). -/
 def malloc (env : Env) (size : BitVec 64) : MemM (Option Ptr) := do
-  rawAlloc (size.toNat + env.mallocSlack (← get).allocs size.toNat) mallocAlign
+  let p ← mallocBlock env size
+  errnoReturn fun _ => p
 
 /-- The live heap block that `p` points to the start of, else `.illegal`. -/
 def heapBlockAt (p : Ptr) : MemM Block := do
@@ -55,6 +63,7 @@ def heapBlockAt (p : Ptr) : MemM Block := do
 def free (ptr : Option Ptr) : MemM Unit := do
   let some p := ptr | return
   poisonFree p (← heapBlockAt p).bytes.size
+  errnoReturn fun _ => ()
 
 /-- `malloc_size(?*const anyopaque) usize` (module doc). -/
 def malloc_size (ptr : Option Ptr) : MemM (BitVec 64) := do

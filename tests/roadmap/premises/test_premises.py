@@ -519,6 +519,27 @@ class FixtureTests(unittest.TestCase):
         mapping = json.loads((ROOT / "assurance/premises.json").read_text())["admissions"]
         self.assertEqual(mapping["asm-cpu-features"], ["ASM-09"])
 
+    def test_generated_scope(self):
+        """A `generated` rule (MTH-09 in the repository) reads the reached generated definitions only: a
+        theorem over another definition of the same translation, or about the runtime alone, has no use."""
+        rule = {"premise": "MTH-09", "scope": "generated",
+                "pattern": r"(?:^|\.)(?:FExpr|Float\.fast[A-Z][A-Za-z]*)(?:\.|$)"}
+        self.assertIn(rule, json.loads((ROOT / "assurance/premises.json").read_text())["rules"])
+        self.fixture.titles["MTH-09"] = "Fast-math regions"
+        self.fixture.config["rules"].append(rule)
+        self.fixture.files["ZigLean/Basic.lean"] = self.fixture.files["ZigLean/Basic.lean"].replace(
+            "end Zig\n", "def Float.fastAdd (a b : Nat) : Result Nat := some (a + b)\n                end Zig\n")
+        self.fixture.files["Proofs/Asm/Gen.lean"] = self.fixture.files["Proofs/Asm/Gen.lean"].replace(
+            "end Asm\n", "def flagged (x : Nat) : Zig.Result Nat := Zig.Float.fastAdd x 1\n                end Asm\n")
+        self.fixture.files["Proofs/Asm/Proofs.lean"] += """\
+theorem flagged_spec (x : Nat) : flagged x = some (x + 1) := rfl
+                theorem flagged_again (x : Nat) : True := by have := flagged_spec x; trivial
+                theorem model_only (x : Nat) : Zig.Float.fastAdd x 1 = some (x + 1) := rfl
+                """
+        entries = self.written()
+        self.assertEqual({name for name, entry in entries.items() if "MTH-09" in entry["premises"]},
+                         {"flagged_spec", "flagged_again"})
+
     def test_admission_only_premise(self):
         """A premise of `admission_only` (MTH-08 in the repository) is accepted only over a
         translation that records its opt-in, and its reason names the platform's libm."""
@@ -1144,6 +1165,17 @@ class CompiledTests(unittest.TestCase):
                 self.assertEqual("ASM-07/x86_64" in result["theorems"][0]["premises"], carries)
                 self.assertEqual(result["errors"], problems)
 
+    def test_compiled_generated_scope(self):
+        """A `generated` rule reads the edges of the generated definitions, not the theorem's own."""
+        self.config["rules"].append({"premise": "ASM-05", "scope": "generated",
+                                     "regex": re.compile(r"(?:^|\.)fastAdd$")})
+        for user, carries in ((0, False), (1, True)):
+            report = self.report()
+            report["nodes"].append(self.node("Zig.fastAdd", "ZigLean.Basic"))
+            report["nodes"][user]["dependencies"].append("Zig.fastAdd")
+            result = premises.compiled(report, self.fixture.root, self.config, None)
+            self.assertEqual("ASM-05" in result["theorems"][0]["premises"], carries)
+
     def test_compiled_unmapped_module_and_axiom(self):
         result = premises.compiled(self.report("Zig.now", ["Fixture.extra"]), self.fixture.root, self.config, None)
         self.assertEqual(result["status"], "fail")
@@ -1167,7 +1199,7 @@ class CompiledTests(unittest.TestCase):
         report['freshness'] = {'compiled_units': context}
         unit = theorem_universe.Unit('Proofs/Asm/Proofs.lean', 'Proofs', 'Asm.Proofs', (), (), None, ())
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(report))
+        audit_path.write_text(premises.assurance_report.dumps(report))
         order = []
         with mock.patch.object(theorem_universe, 'ROOT', self.fixture.root), \
                 mock.patch.object(theorem_universe, 'verify_compiled_report',
@@ -1213,7 +1245,7 @@ class CompiledTests(unittest.TestCase):
             self.assertNotEqual((self.fixture.root / unit.file).read_bytes(),
                                 (other.root / unit.file).read_bytes())
             audit_path, output = other.root / 'audit.json', other.root / 'compiled.json'
-            audit_path.write_text(json.dumps(report))
+            audit_path.write_text(premises.assurance_report.dumps(report))
             with mock.patch.object(theorem_universe, 'ROOT', self.fixture.root), \
                     mock.patch.object(theorem_universe, 'verify_compiled_report') as owner, \
                     mock.patch.object(theorem_universe, 'compilation_plan', return_value=[unit]), \
@@ -1235,7 +1267,7 @@ class CompiledTests(unittest.TestCase):
         report = self.report()
         report['freshness'] = {'compiled_units': {'synthetic': True}}
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(report))
+        audit_path.write_text(premises.assurance_report.dumps(report))
         (self.fixture.root / 'docs/premise-index.md').write_text('stale\n')
         for error_type in (ValueError, TypeError, RuntimeError):
             with self.subTest(error=error_type.__name__), \
@@ -1546,7 +1578,7 @@ class CompiledTests(unittest.TestCase):
 
     def test_compiled_cli_retains_graph_when_source_index_cannot_be_derived(self):
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(self.report()))
+        audit_path.write_text(premises.assurance_report.dumps(self.report()))
         for failure in (ValueError('limited source index'), IndexError('unsupported source command')):
             with self.subTest(failure=str(failure)):
                 output.write_text('{"old_report": true}\n')
@@ -1565,7 +1597,7 @@ class CompiledTests(unittest.TestCase):
     def test_compiled_cli_retains_source_index_errors_with_derived_graph(self):
         (self.fixture.root / 'docs/premise-index.md').write_text('stale\n')
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(self.report()))
+        audit_path.write_text(premises.assurance_report.dumps(self.report()))
         with contextlib.redirect_stderr(io.StringIO()):
             status = premises.main(['--root', str(self.fixture.root), 'compiled', '--assurance',
                                     str(audit_path), '--output', str(output), '--strict'])
@@ -1606,7 +1638,7 @@ class CompiledTests(unittest.TestCase):
     def test_compiled_cli_retains_source_errors_when_parent_bounds_also_fail(self):
         (self.fixture.root / 'docs/premise-index.md').write_text('stale\n')
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(self.report()))
+        audit_path.write_text(premises.assurance_report.dumps(self.report()))
         diagnostics = io.StringIO()
         with mock.patch.object(premises, 'equation_source_bounds',
                                side_effect=ValueError('equation parent source unavailable')), \
@@ -1741,7 +1773,8 @@ class RepositoryTests(unittest.TestCase):
         # A02: the asm blocks of examples/asm are defined over the instruction model, so the
         # theorem rests on the x86_64 half of ASM-07 and on no opaque or instruction hypothesis.
         involutive = self.premises_of("Proofs/Asm/Proofs.lean", "bswap32_involutive")
-        self.assertIn("ASM-07/x86_64", involutive)
+        # The assembler (ASM-08) comes with it.
+        self.assertLessEqual({"ASM-07/x86_64", "ASM-08"}, set(involutive))
         self.assertFalse({"ASM-01", "ASM-02", "TRU-04"} & set(involutive), involutive)
         # A02 phase 5: a memory-region block is a defined string block (ZigLean/Isa/X86String.lean):
         # its region contract (ASM-03, ASM-06) and the instruction model (ASM-07), no opaque.
@@ -1750,6 +1783,10 @@ class RepositoryTests(unittest.TestCase):
         # ASM-07 is stated per architecture, and no theorem relies on both halves.
         limbs = self.premises_of("tests/roadmap/asm-a64/Limbs/Proofs.lean", "Limbs.add256_spec")
         self.assertIn("ASM-07/aarch64", limbs)
+        # Of the CRC client only the accelerated side runs asm blocks; std's table code runs none.
+        crc = "tests/roadmap/asm-crc32/Crc32/Proofs.lean"
+        self.assertIn("ASM-07/aarch64", self.premises_of(crc, "Crc32.crc32cHard_spec"))
+        self.assertNotIn("ASM-07/aarch64", self.premises_of(crc, "Crc32.crc32cSoft_spec"))
         for entry in self.entries.values():
             self.assertLessEqual(len([p for p in entry["premises"] if p.startswith("ASM-07")]), 1, entry)
         self.assertFalse({"ASM-01", "ASM-02"} & set(fill), fill)

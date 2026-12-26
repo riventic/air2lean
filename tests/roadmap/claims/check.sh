@@ -35,8 +35,10 @@ if [ "$write" = 1 ]; then
   python3 - "$out/assurance.json" <<'PY'
 import json, sys
 from pathlib import Path
+sys.path.insert(0, 'scripts')
+import assurance_report
 path = Path('tests/roadmap/claims/fixture-report.json')
-old, new = json.loads(path.read_text()), json.loads(Path(sys.argv[1]).read_text())
+old, new = json.loads(path.read_text()), assurance_report.load(sys.argv[1])
 fields = set().union(*(t.keys() for t in old['theorems']))
 # The selected source is unchanged; its defining module comes from the real Unit plan.
 modules = set(new['modules'])
@@ -61,8 +63,10 @@ python3 -B tests/roadmap/claims/test_allocator_imported.py "$out/allocator-impor
 python3 - "$out" <<'PY'
 import json, subprocess, sys
 from pathlib import Path
+sys.path.insert(0, 'scripts')
+import assurance_report
 out = Path(sys.argv[1])
-actual = json.loads((out / 'assurance.json').read_text())
+actual = assurance_report.load(out / 'assurance.json')
 fixture = json.loads(Path('tests/roadmap/claims/fixture-report.json').read_text())
 shape = lambda r: {t['name']: (t['conclusion'], t['statement']) for t in r['theorems']}
 assert actual['status'] == 'pass', actual['violations']
@@ -119,8 +123,10 @@ PY
 scripts/assumptions.sh --no-build --module ZigLean.Bit --module ZigLean.Witnesses.Mem \
   --output "$out/library.json"
 python3 - "$out/library.json" <<'PY'
-import json, sys
-report = json.load(open(sys.argv[1]))
+import sys
+sys.path.insert(0, 'scripts')
+import assurance_report
+report = assurance_report.load(sys.argv[1])
 found = {t['name']: t['statement']['witnesses'] for t in report['theorems']}
 w = found['Zig.shlExact_of_noOverflow']['nonvacuity']
 assert w == {'status': 'verified', 'theorem': 'Zig.shlExact_of_noOverflow.nonvacuous'}, w

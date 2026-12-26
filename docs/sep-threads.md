@@ -330,7 +330,7 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   (`Holds.retire`: a byte keeps its location or has none, and a tag constraint allows none);
   the thread rules see a retirement as an `FStepIn` whenever the removed bytes are not the
   frame's (`FStepIn.retire`). `Os.munmap` and `Os.mremap` are no longer `Tame` (the layout
-  shrinks); `Tame.munmap_mono`/`mremap_mono` keep their address and liveness facts.
+  shrinks); `Tame.munmap_mono`/`remapPages_mono` keep their address and liveness facts.
 * **S3 — `fsym` backend** (fsym-engine lane, ledger #8): the record `TLogic` (`FLogic` without
   `ofTotal`); `@[fsym]` rules with `FTTriple`/`FTTotalTriple` conclusions; in a thread goal only
   thread rules apply (an `FTotalTriple` rule there would be unsound).

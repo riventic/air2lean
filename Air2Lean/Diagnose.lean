@@ -106,9 +106,6 @@ structure FileResult where
   /-- Individually normalized direct calls of a canonical function that is blocked before
   full normalization. They contribute dependency edges only; no partial function is built. -/
   blockedCalls : Array Inst := #[]
-  /-- A function with flagged float operations: its strict twin, for the region analysis only
-  (`FastMath.regions`). -/
-  flagged : Option FastMath.Member := none
 
 def FileResult.toJson (u : FileResult) : Json := Json.mkObj [
   ("file", Lean.toJson u.file), ("function", Lean.toJson u.function),
@@ -192,9 +189,8 @@ private def boundary (file : String) (function : Option String) (code : Code)
     (phase : Phase) (category : Category) (message : String := "") : Diagnostic :=
   { file := some file, function, code, phase, category, message }
 
-/-- Explicit exporter and fast-math markers, reported with exported IDs before canonicalization. -/
-private def marked (i : Raw.RawInst) : Bool :=
-  isFlaggedTag i.tag || i.unsupported
+/-- Explicit exporter markers, reported with exported IDs before canonicalization. -/
+private def marked (i : Raw.RawInst) : Bool := i.unsupported
 
 /-- One instruction without its nested bodies; those are flattened and inspected separately. -/
 private def shallow (i : Raw.RawInst) : Raw.RawInst :=
@@ -306,21 +302,18 @@ def collectNormalization (file : String) (canonical : Raw.RawFunc) (hasMarkers :
   if !found && !hasMarkers then log := log.record context whole
   return (calls, log)
 
-/-- The flagged float regions of the program, each with the reason for its rejection. The marker of
-each flagged instruction rejects the program already. -/
+/-- Each reason for which the program's flagged float operations are not translated. -/
 def collectRegions (units : Array FileResult) (initial : Log) : Log := Id.run do
   let mut log := initial
-  let some first := units.find? (·.flagged.isSome) | return log
-  let members := units.filterMap fun u =>
-    u.flagged <|> (if u.structureValid then u.normalized.map ({ func := · }) else none)
-  unless members.size == units.size do
+  let funcs := units.filterMap fun u => if u.structureValid then u.normalized else none
+  let some first := units.find? (·.normalized.any (·.allInsts.any (·.op.isFast))) | return log
+  unless funcs.size == units.size do
     return log.add (skipped first.file first.function .program "every_selected_function_normalized")
   let fileOf (name : String) := ((units.find? (·.function == some name)).map (·.file)).getD first.file
-  for region in FastMath.regions members do
-    for (inst, message) in region.rejections do
-      log := log.add { (boundary (fileOf region.function) (some region.function) .optimizedUnsupported
-          .program .unsupportedSemantics message) with
-        anchor := { idSpace := .canonical, instruction := some inst } }
+  for (function, inst, message) in FastMath.rejections funcs do
+    log := log.add { (boundary (fileOf function) (some function) .optimizedUnsupported
+        .program .unsupportedSemantics message) with
+      anchor := { idSpace := .canonical, instruction := some inst } }
   return log
 
 /-- Pure per-file boundary used by both the CLI and kernel-checked regressions. Fatal
@@ -397,10 +390,6 @@ def inspect (file contents : String) (initial : Log) (device : Option DeviceCont
     | log := log.record { boundary file name .canonicalFailure .canonicalize .validationFailure with fatal := true } rewritten
       return (unit, log.add (skipped file name .check "canonicalized_AIR"))
   log := register log file { (log.spans.getD file {}) with canonical := spanMap src canonical.body }
-  if (Raw.flatten canonical.body).any (isFlaggedTag ·.tag) then
-    match flaggedTwin canonical with
-    | .ok (func, flagged) => unit := { unit with flagged := some { func, flagged } }
-    | .error message => log := log.add { (skipped file name .normalize "flagged_operands") with message }
   -- With the compilation's error numbering, as the translator applies it (`withErrorTable`).
   let normalized := normalizeCanonical canonical >>= (withErrorTable · errorTable)
   let .ok f := normalized

@@ -1948,23 +1948,23 @@ theorem load_native {T : Type} [Enc T] {a : Nat} {p : Ptr} {m : Mem}
     exact hd b blk o ha e (Mem.readAt_blocks ▸ he)
 
 /-- The bytes that a load of a `T` at `p` (alignment `a`) would read from `m` decode to a value.
-It depends only on the blocks (`Decodes.of_blocks`). -/
+It depends only on the blocks (`Decodes.of_blocks`), so it is about an access by any thread `t`. -/
 def Decodes (T : Type) [Enc T] (a : Nat) (p : Ptr) (m : Mem) : Prop :=
-  ∀ b blk o, m.access p (Enc.size T) a = pure (b, blk, o) →
+  ∀ t b blk o, { m with current := t }.access p (Enc.size T) a = pure (b, blk, o) →
     ∃ v, (decodeLoad m.blocks (blk.bytes.extract o (o + Enc.size T)) : Result T).run =
       some (.ok v)
 
 theorem Decodes.of_blocks {T : Type} [Enc T] {a : Nat} {p : Ptr} {m m' : Mem}
     (h : Decodes T a p m) (hb : m'.blocks = m.blocks) : Decodes T a p m' := by
-  intro b blk o ha
-  have ha' : m.access p (Enc.size T) a = pure (b, blk, o) := by
-    unfold Mem.access at ha ⊢; rw [hb] at ha; exact ha
-  rw [hb]; exact h b blk o ha'
+  intro t b blk o ha
+  have ha' : { m with current := t }.access p (Enc.size T) a = pure (b, blk, o) := by
+    unfold Mem.access at ha ⊢; dsimp only at ha ⊢; rw [hb] at ha; exact ha
+  rw [hb]; exact h t b blk o ha'
 
 /-- A load of bytes that decode throws only `.illegal`. -/
 theorem load_native_of_decode {T : Type} [Enc T] {a : Nat} {p : Ptr} {m : Mem}
     (hd : Decodes T a p m) : ∀ e, ((load T a p).run m).run = some (.error e) → e.nativeStops :=
-  load_native fun b blk o ha e he => by obtain ⟨v, hv⟩ := hd b blk o ha; rw [hv] at he; cases he
+  load_native fun b blk o ha e he => by obtain ⟨v, hv⟩ := hd _ b blk o ha; rw [hv] at he; cases he
 
 /-- A free throws only `.illegal`. -/
 theorem free_native {p : Ptr} {m : Mem} :
@@ -3243,9 +3243,9 @@ theorem curBytes_of_access {m : Mem} {p : Ptr} {n a b o : Nat} {blk : Block}
 theorem Decodes.of_curBytes {T : Type} [Enc T] [LawfulEnc T] {a : Nat} {p : Ptr} {m : Mem} {v : T}
     (h : ∀ b, p.block = some b → curBytes m b p.off.toNat (Enc.size T) = Enc.encode v) :
     Decodes T a p m := by
-  intro b blk o ha
+  intro t b blk o ha
   obtain ⟨hpb, rfl, hc⟩ := curBytes_of_access ha
-  rw [← hc, h b hpb, decodeLoad_of_decode (LawfulEnc.decode_encode _)]
+  rw [← hc, show curBytes { m with current := t } b p.off.toNat (Enc.size T) = _ from h b hpb, decodeLoad_of_decode (LawfulEnc.decode_encode _)]
   exact ⟨v, rfl⟩
 
 /-- A futex wait on a word whose bytes in `m` encode a `u32` throws only errors at which the

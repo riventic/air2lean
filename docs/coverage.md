@@ -80,7 +80,6 @@ records `mechanical` or `reviewed-override`.
 
 | Disposition | Mechanical rule |
 | --- | --- |
-| `rejected-fast-math` | The tag has the marker that `normalizeOp` rejects first (`_optimized`). |
 | `rejected-compiler-state-or-effect` | `runtimeTagReason?` gives the tag a specific diagnostic. |
 | `rejected-exporter-unsupported` | The version-selected exporter arm writes only `"unsupported": true`, or the fallback writes it for every tag it does not name, and `exporterTagReason?` gives the tag a reviewed reason; `normalizeOp` rejects the marker with that reason. Without a reason the row is forbidden. |
 | `rejected-unknown-tag` | Exported, but no `normalizeOp` branch; the fallback rejects it as an unknown AIR tag. |
@@ -135,14 +134,16 @@ semantic support claims.
   only resolves `Compat.vNN` tests; an explicit arm still needs operand and
   nested helper review. A version label that is not `0.N.P` keeps every branch,
   and a tag stays forbidden unless they agree.
-* **Normalization:** explicit tag branches (each call tag is one), fast-math and
+* **Normalization:** explicit tag branches (each call tag is one),
   runtime-reason rejections, and unknown-tag rejection are recorded with their returned
   constructors. They come from the translator's own op table
   (`air2lean --print-op-table`, committed as `coverage/op-table/op-table.json`):
   each named tag is decoded by `normalizeOp` itself, and the row records its `Op`
   constructor, its effect class (`Op.effects`, `Air2Lean/Air/Effects.lean`) and its
-  emitter route (`Op.emitRoute`). The fast-math marker and every rejection reason
-  are in the same table. `normalizeOp` has no tag prefix rule: an unlisted `call*` tag is
+  emitter route (`Op.emitRoute`). Every rejection reason
+  is in the same table. A tag of fast math (`*_optimized`) decodes like any other: whether a program's
+  flagged operations are translated depends on their regions, their format and the backend
+  (`Air2Lean/FastMath.lean`, [research/F03.md](research/F03.md)), not on the tag. `normalizeOp` has no tag prefix rule: an unlisted `call*` tag is
   an unknown tag. `tests/roadmap/op-effects/test_op_table.py` checks that the
   committed table is the translator's output and names every tag of `normalizeOp`.
 * **Parser and checker:** generic schema parsing and conditional type/layout
@@ -199,8 +200,8 @@ rules). It fails when:
 * an `emitted-unfixtured` row records fixture paths or lacks its current
   `FIXTURE_REQUESTS` entry (a function present in the request source);
 * a `rejected-*` row lacks a `rejection.reason` equal to the translator's current
-  text: `runtimeTagReason?` (compiler state/effect), `exporterTagReason?`
-  (exporter marker) or `optimizedFloatGuidance` (fast-math), all in
+  text: `runtimeTagReason?` (compiler state/effect) or `exporterTagReason?`
+  (exporter marker), both in
   `Air2Lean/Air/Normalize.lean` and read from the op table. `rejected-unknown-tag` has no reviewed reason, so
   any such row fails;
 * an AIR JSON directory under `tests/roadmap` is in neither `COMPILER_FIXTURE_ROOTS`
@@ -221,10 +222,10 @@ Counts (AIR tags passing every source stage; `coverage.py l14`):
 
 | Zig | With compiler fixture (`emitted-unqualified`) | Without (`emitted-unfixtured`) | Rejected with reason and guidance |
 | --- | ---: | ---: | ---: |
-| 0.14.1 | 157 | 0 | 38 |
-| 0.15.2 | 161 | 0 | 39 |
-| 0.16.0 | 161 | 0 | 41 |
-| 0.17.1 | 167 | 0 | 45 |
+| 0.14.1 | 179 | 0 | 17 |
+| 0.15.2 | 184 | 0 | 17 |
+| 0.16.0 | 183 | 0 | 20 |
+| 0.17.1 | 191 | 0 | 22 |
 
 No emitted tag lacks a compiler fixture. `is_null_ptr`, `is_err` and `is_err_ptr` are
 `unreachable-at-export` in every version by the producer scan: Sema only produces the `is_non_*`
@@ -235,13 +236,12 @@ four trace tags (`resolved-in-canon`). Its model runs equal the native runs of a
 on aarch64-macos (0.15.2–0.17.1), x86_64-linux and aarch64-linux.
 
 **Stage decisions for rejected tags.** Each rejection message names the tag and
-appends its reason and guidance (the structured `EXPORTER_UNSUPPORTED` /
-`OPTIMIZED_UNSUPPORTED` diagnostic carries the same text):
+appends its reason and guidance (the structured `EXPORTER_UNSUPPORTED` diagnostic carries the same
+text):
 
 | Tags | Decision | Guidance |
 | --- | --- | --- |
 | `inferred_alloc*`, `legalize_*`, `cmp_lt(e)_errors_len`, `error_set_has_value` | Not meaningful at the analyzed-AIR export stage (inference, legalization or finalized error universe) | Inspect the exporter/compiler stage; cast to a superset error set |
-| `*_optimized`, `int_from_float_optimized_safe` | Lower first: rebuild in strict float mode | Remove `@setFloatMode(.optimized)` |
 | `runtime_nav_ptr`, `vector_store_elem` | Need new semantics (TLS/extern identity, vector-lane memory) | Keep out of translated functions until modelled |
 | `breakpoint`, `prefetch`, `frame_addr`, `addrspace_cast`, `c_va_*` | Need new semantics; no model of debugger, cache, machine addresses, address spaces or variadic state | Remove, pass explicit values, or export fixed-arity functions |
 | `wasm_memory_*`, `work_*` | Outside qualified targets | Keep out of translated functions |
