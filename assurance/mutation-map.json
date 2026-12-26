@@ -6892,6 +6892,7 @@
         {"name": "cell-path-escape-unseen", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "copy-path-reads-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-field-type-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-path-offset-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-reads-whole", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-writes-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-partial-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

@@ -219,6 +219,8 @@ The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Se
 
 * a **register local**: every use of the `alloc` is the pointer of a `load`, `store` or `ret_load`,
   debug information, or a `struct_field_ptr` to a field of a struct that is not `packed`, or of a tuple,
+  whose type claims no stricter alignment than the field's offset gives (`Sem.alignedAt`: an access through
+  another could be illegal, which a cell would not show) and
   whose own uses are again only these (`regUse` lists the operations whose operands may be checked and
   `cellStep` the field pointers; any other operation counts as taking the address). An operand names the
   `alloc` if it is a reference to it or a constant with one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
