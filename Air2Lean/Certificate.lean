@@ -1803,7 +1803,7 @@ def floatFacts (f : Func) (air : String) : Array String := Id.run do
         #[(s!"routes_{fmt.width}", s!"{air}.dialect.mulAddRoutes? {floatFmt fmt}.width",
           match d.mulAddRoutes? fmt.width with
           | none => "none"
-          | some (r, rs) => s!"some ({mulAddRoute r}, {list mulAddRoute rs})")]
+          | some (r, rs) => s!"some ({mulAddRoute r}, {list mulAddRoute rs.toArray})")]
         else #[])
   for (name, lhs, rhs) in facts do
     names := names ++ [s!"{air}_{name}"]
@@ -3742,8 +3742,8 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else "") ++
-      (if frag.any (!(floatFmts ·).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
-      (if frag.any (!(vecTys ·).isEmpty) then "\nimport Air2Lean.SemVec" else ""),
+      (if frag.any (fun f => !(floatFmts f).isEmpty) then "\nimport Air2Lean.SemFloat" else "") ++
+      (if frag.any (fun f => !(vecTys f).isEmpty) then "\nimport Air2Lean.SemVec" else ""),
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
     "set_option linter.unusedSimpArgs false", ""] ++
