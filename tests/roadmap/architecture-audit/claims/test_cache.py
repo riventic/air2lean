@@ -46,6 +46,7 @@ DRIVER = re.compile(rb'(?<=/\.lake/assurance/)tmp[A-Za-z0-9_]+\.lean')
 BUILT = re.compile(r'Built AuditClaims\.')
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(ROOT / 'scripts'))
+import assurance_report  # noqa: E402
 spec = importlib.util.spec_from_file_location('snapshot', HERE / 'snapshot.py')
 snapshot = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(snapshot)
@@ -127,7 +128,8 @@ def describe(name, plain, cached):
     if not name.endswith('.json'):
         return name
     try:
-        return '%s (%s)' % (name, '; '.join(differences(json.loads(plain.get(name)), json.loads(cached.get(name)))))
+        return '%s (%s)' % (name, '; '.join(differences(*(assurance_report.decode(json.loads(side.get(name)))
+                                                               for side in (plain, cached)))))
     except (TypeError, ValueError):
         return name
 

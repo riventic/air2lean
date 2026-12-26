@@ -115,8 +115,8 @@ done
 # Fields of a std model handle (handle_fields.zig, io_fields.zig): a field of the handle's value
 # has no translation (the emitted projection or record would not type in Lean), so it is a
 # checker diagnostic; the fields' addresses in memory and the other functions translate, and
-# their translation compiles. `mem.Allocator` is a handle only under `--allocator-model std`; by
-# default it is the ordinary struct, so all of handle_fields.zig translates and compiles there.
+# their translation compiles. `std.Thread` is the handle of all four versions; `mem.Allocator` is
+# an ordinary struct, so the same uses of its fields translate and compile.
 no_fields='which has no fields in the model'
 pick() { # pick DIR SOURCE-DIR STEM NAME...: DIR holds the exports of the named functions
   local dir=$1 from=$2 stem=$3 name
@@ -132,15 +132,14 @@ compiles() { # compiles OUT TRANSLATOR-ARGS...: the translation succeeds and Lea
 }
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   from=$here/air-fields/$version
-  for name in ctxOf vtableOf nested localCtx localNested make; do
+  for name in implOf nestedImpl localImpl localNestedImpl makeThread; do
     pick "$work/fields-$version-$name" "$from" handle_fields "$name"
-    rejected "$version: field of an Allocator value ($name)" "(\`std.mem.Allocator\`), $no_fields" \
-      "$work/fields-$version-$name" --profile abi64-le-v1 --allocator-model std
+    rejected "$version: field of a Thread value ($name)" "(\`std.Thread\`), $no_fields" \
+      "$work/fields-$version-$name" --profile abi64-le-v1
   done
-  pick "$work/fields-$version-std" "$from" handle_fields vtableAddr implAddr count pass
-  compiles "$work/Fields-$version.lean" "$work/fields-$version-std" --prefix handle_fields. \
-    --allocator-model std
-  compiles "$work/FieldsTranslated-$version.lean" "$from" --prefix handle_fields.
+  pick "$work/fields-$version" "$from" handle_fields implAddr countThread passThread \
+    ctxOf vtableOf nested localCtx localNested make vtableAddr count pass
+  compiles "$work/Fields-$version.lean" "$work/fields-$version" --prefix handle_fields.
 done
 for version in 0.17.1 0.16.0; do
   from=$here/air-io-fields/$version
@@ -224,4 +223,4 @@ for version in 0.17.1 0.16.0; do
   done
 done
 python3 -B "$here/negatives.py" "$translator"
-echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, literal and round-trip pointers in both allocator models, 4 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0 (both allocator models: 2 unreadable rows and 2 values per version), the C handles of std (4 versions, Linux and macOS, both allocator models: 5 value rows, 2 unreadable and 1 rejection each), the handle fields (6 rejections and 2 compiled translations per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"
+echo "opaque pointer gate passed: checker controls, 4 versions x $(wc -l < "$here/expected.txt" | tr -d ' ') model lines (expected.txt) in both allocator models, literal and round-trip pointers in both allocator models, 4 compiler rejections and 2 compiled admissions per version, the std handles of 0.17.1 and 0.16.0 (both allocator models: 2 unreadable rows and 2 values per version), the C handles of std (4 versions, Linux and macOS, both allocator models: 5 value rows, 2 unreadable and 1 rejection each), the handle fields (Thread: 5 rejections and 1 compiled translation per version; Io: 10 rejections and 1 compiled translation for 0.17.1 and 0.16.0), the model-owned bytes of Io.Group (0.17.1 and 0.16.0, both allocator models: 4 rejections, 20 unreadable rows and 8 controls per version) and Io.Future (0.17.1 and 0.16.0, both allocator models: 8 unreadable rows and 4 controls per version), and the negatives per version"

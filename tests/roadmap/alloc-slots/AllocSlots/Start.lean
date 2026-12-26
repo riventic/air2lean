@@ -17,7 +17,7 @@ client over it.
 
 namespace AllocSlots.Start
 
-open Zig Zig.Witness Zig.FAssn Gen AllocSlots
+open Zig Zig.Witness Zig.FAssn Gen Gen.Pool AllocSlots
 
 /-- The program's buffer of four slots: global 5. -/
 abbrev bufp : Ptr := ⟨some 5, 0⟩

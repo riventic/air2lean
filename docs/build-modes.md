@@ -325,6 +325,11 @@ profile, or no longer a divergence:
   of a packed union with padding bits (`Dialect.masksPadding`); the LLVM backend is not affected
   ([2026-12-21-stage2-padding-and-shl-sat.md](architecture-audit/2026-12-21-stage2-padding-and-shl-sat.md)).
   No case of the run records has one of them.
+- **`@atomicRmw` `.Max`/`.Min` on a packed struct**: the backend orders by the signed backing integer
+  of a `packed struct(i8)`, LLVM and the model by its bits. The export does not give the backing
+  integer's type, so the translator rejects both ops on every packed struct unless the backend is
+  LLVM (`CheckCtx.checkPackedMinMax`;
+  [2026-12-24-stage2-packed-rmw-minmax.md](architecture-audit/2026-12-24-stage2-packed-rmw-minmax.md)).
 - **packed struct padding and `*|` at Zig 0.14.1**: `==` on a packed struct compares its padding
   bits, and `*|` saturates at the limits of the register. The translator rejects a value of a packed
   struct with padding bits (`Dialect.masksPackedStruct`; also on the C backend, at every version) and

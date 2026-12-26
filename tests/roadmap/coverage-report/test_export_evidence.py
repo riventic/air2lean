@@ -26,6 +26,15 @@ project = load('project', ROOT / 'scripts/project.py')
 fixtures = load('manifest_fixtures', ROOT / 'tests/roadmap/artifact-manifest/test_manifest.py')
 
 
+class CommittedManifests(unittest.TestCase):
+    def test_every_committed_manifest_declares_the_profile_of_its_air(self):
+        # CI's project and receipt steps run these manifests; the light merge gate runs this.
+        for name in ('example-project.json', 'provenance-project.json'):
+            with self.subTest(manifest=name):
+                result = project.coverage(ROOT / name)
+                self.assertEqual(result['diagnostics'], [])
+
+
 class ExportEvidenceTests(unittest.TestCase):
     def setUp(self):
         # Reuse the fixture repository builder; only its setUp/record/write helpers are used.
@@ -73,6 +82,21 @@ class ExportEvidenceTests(unittest.TestCase):
                              json.loads(self.fixture.manifest.read_text())['manifest_sha256'])
         self.assertEqual(sorted(stages['exported']['links']), ['air', 'compiler_patch', 'profile', 'source'])
         self.assertIn('not rerun', stages['exported']['reason'])
+
+    def test_linkage_is_recorded_and_bound_exactly(self):
+        linked = dict(fixtures.PROFILE, link_libc=False, link_mode='static')
+        air = self.repo / 'tests/golden/0.16.0/demo/air/demo.add.json'
+        for name in sorted(air.parent.glob('*.json')):
+            name.write_text(json.dumps(dict(json.loads(name.read_text()), profile=linked)))
+        self.fixture.commit('linkage')
+        self.fixture.manifest.unlink()
+        self.fixture.record()
+        (self.base / 'add.json').write_bytes(air.read_bytes())
+        (self.base / 'profile.json').write_text(json.dumps(linked))
+        stages = self.stages()
+        self.assertEqual((stages['analyzed']['status'], stages['exported']['status']), ('passed', 'passed'), stages)
+        (self.base / 'profile.json').write_text(json.dumps(dict(linked, link_libc=True)))
+        self.assert_failed(self.stages(unchecked=True), 'declared inputs failed preflight')
 
     def test_no_manifest_is_not_evidence(self):
         stages = project.coverage(self.path)['roots'][0]['stages']

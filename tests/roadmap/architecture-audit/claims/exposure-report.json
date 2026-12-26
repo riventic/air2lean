@@ -90,7 +90,10 @@
    "runtime_modules": [
     "ZigLean.Basic",
     "ZigLean.Isa.Core",
+    "ZigLean.Isa.Syntax",
     "ZigLean.Isa.X86",
+    "ZigLean.Isa.X86Arith",
+    "ZigLean.Isa.X86Syntax",
     "ZigLean.Lemmas",
     "ZigLean.Permutation"
    ],
@@ -468,7 +471,9 @@
    "runtime_modules": [
     "ZigLean.Basic",
     "ZigLean.Isa.Core",
+    "ZigLean.Isa.Syntax",
     "ZigLean.Isa.X86",
+    "ZigLean.Isa.X86Syntax",
     "ZigLean.Lemmas",
     "ZigLean.Permutation"
    ],

@@ -372,6 +372,19 @@ structure Path where
   st : St
   res : Sym
 
+/-- What a field of a header struct points to, a slice's or an optional pointer's (`scripts/invgen.py`
+`item_type`): the item's type in its function's table, its name, size and alignment, the alignment of the
+pointer, and the offsets of the item's own fields that are an optional pointer to such an item. -/
+structure Item where
+  id : Nat
+  name : String
+  size : Nat
+  align : Nat
+  ptrAlign : Nat
+  slice : Bool
+  links : Array Nat
+  deriving FromJson, Inhabited
+
 /-- A header struct that a loop parameter points to (the first struct atom, S3): the translated
 structure, the pointer's alignment, and each field at its offset of the compiler's layout, with
 the field's name and value type in the translated structure (`headersOf`). The invariant owns it
@@ -382,6 +395,8 @@ structure Header where
   source : String
   align : Nat
   fields : Array (Nat × Name × Expr)
+  /-- By offset, the item of each field that is a slice or an optional pointer. -/
+  items : Array (Nat × Item) := #[]
   deriving Inhabited
 
 /-- The loop under analysis. -/
@@ -1542,6 +1557,8 @@ structure Fact where
   stands inside that cell's existential, whose variable is `var`. -/
   cell? : Option (Nat × String) := none
   var : String := "v"
+  /-- What the fact says at the exit, over the exit `r`: a fact of the exit post while it is kept. -/
+  post? : Option String := none
   deriving Inhabited
 
 /-- The fact is over the current locals `s`. One that is not is stated without them in the pruning
@@ -1584,8 +1601,9 @@ structure Cand where
   facts : Array Fact
   owned : Array Owned
   meas : String
-  /-- The exit type, and the exit post's facts over the exit `r` and its value fact of each
-  written cell `k` (not candidates: the output's walk with the post checks them, `genLoop`). -/
+  /-- The exit type, and the exit post's facts over the exit `r` (besides those of the kept facts,
+  `Fact.post?`) and its value fact of each written cell `k` (not candidates: the output's walk with the
+  post checks them, `genLoop`). -/
   exit : String
   postFacts : Array String
   postCells : Array (Nat × String)
@@ -1658,9 +1676,10 @@ def Cand.body (c : Cand) (keep : Array Bool) (fact : Nat → String) : String :=
   c.assn ((kept.filter (c.facts[·]!.cell?.isNone)).map fact)
     fun k => (kept.filter fun i => (c.facts[i]!.cell?.map (·.1)) == some k).map fact
 
-/-- The exit post's body. -/
-def Cand.post (c : Cand) : String :=
-  c.assn c.postFacts.toList (owned := c.postOwned?.getD c.owned)
+/-- The exit post's body with the kept facts. -/
+def Cand.post (c : Cand) (keep : Array Bool) : String :=
+  let kept := (c.facts.zip keep).filterMap fun (f, k) => if k then f.post? else none
+  c.assn (c.postFacts ++ kept).toList (owned := c.postOwned?.getD c.owned)
     fun k => (c.postCells.filter (·.1 == k)).toList.map (·.2)
 
 /-- The family, as the file's record names it (a ghost measure is a list walk's). -/
@@ -1679,15 +1698,15 @@ def Cand.defs (c : Cand) (keep : Array Bool) (fact : Nat → String) (attr := ""
     {attr}def {c.name}.meas {c.binders}{c.measEntry}(s : {c.loc}) : Nat :=\n  {c.meas}\n"
 
 /-- The exit post `name.post`, prefixed with `attr`. -/
-def Cand.postDef (c : Cand) (attr := "") : String :=
+def Cand.postDef (c : Cand) (keep : Array Bool) (attr := "") : String :=
   s!"/-- The exit post of `{c.name}`: the loop exits with `r`, after all iterations. -/\n\
     {attr}def {c.name}.post {c.binders}(s0 : {c.loc}) {c.entry}(r : {c.exit} × {c.loc}) : \
-    FAssn :=\n  {c.post}\n"
+    FAssn :=\n  {c.post keep}\n"
 
 /-- The generated definitions with the kept facts and the exit post `name.post`, registered for
 `fsym`'s loop rule (`@[fsym_inv]`). -/
 def Cand.output (c : Cand) (keep : Array Bool) : String :=
-  s!"{c.pre}{c.defs keep (c.facts[·]!.text) "@[fsym_inv] "}\n{c.postDef "@[fsym_inv] "}"
+  s!"{c.pre}{c.defs keep (c.facts[·]!.text) "@[fsym_inv] "}\n{c.postDef keep "@[fsym_inv] "}"
 
 /-- The body takes a step (`Zig.tick`) in every run: its invariant holds the plain mode, and a
 walk that counts its steps pays each run with a credit. -/
@@ -1766,7 +1785,7 @@ def Cand.check (ns : Name) (c : Cand) (keep : Array Bool) (final := false) : Str
   -- A list walk (ghost measure): the step of `loop_ghost_ex`, which ends in the exit post at an
   -- exit, also while pruning (its exit moves to the post's lists).
   if c.ghost then
-    let text := if final then c.output keep else c.pre ++ defs ++ c.defs keep use ++ "\n" ++ c.postDef
+    let text := if final then c.output keep else c.pre ++ defs ++ c.defs keep use ++ "\n" ++ c.postDef keep
     return s!"{text}\n{options}\
       theorem {c.name}.houdini {c.tbinders}(s0 : {c.loc}) {c.entry}(s : {c.loc}) (n : Nat) :\n    \
         {c.triple} ({inv "s n"}) {c.cmd "s"}\n      \
@@ -1789,6 +1808,29 @@ def opens : String := "open Zig Zig Zig.FAssn"
 /-- The prefix of `fsym`'s report message (`Zig.Auto.Report.line`). -/
 def reportPrefix : String := "fsym-report "
 
+/-- How a loop's reason starts when a walk ended at a limit of the generator's run (heartbeats, recursion depth): it
+says nothing about the loop's shape, and a cheaper walk may give the invariant (`scripts/invgen.py` looks for it). -/
+def limitPrefix : String := "a limit of the walk, no reason against the loop: "
+
+/-- The reason `why` is a limit. -/
+def isLimit (why : String) : Bool := (why.splitOn limitPrefix).length > 1
+
+/-- The error `e` of a walk as such a reason, if it is one: Lean's own limit, or `fsym`'s report of the rule at which
+it was reached. -/
+def limitOf? (e : String) : Option String :=
+  if ["maximum number of heartbeats", "maximum recursion depth", "fsym: heartbeat limit in", "fsym: recursion depth limit in"].any
+      fun s => (e.splitOn s).length > 1 then
+    some (limitPrefix ++ (e.splitOn "\n").headD "") else none
+
+#guard (limitOf? "(deterministic) timeout at `whnf`, maximum number of heartbeats (200000) has been reached\nNote").any isLimit
+#guard (limitOf? "fsym: heartbeat limit in the rule r on the command\n  c").any isLimit
+#guard (limitOf? "unsolved goals\n⊢ P").isNone
+
+/-- The reason that the exception `ex` gives. -/
+def reasonOf (ex : Exception) : MetaM String := do
+  let e ← ex.toMessageData.toString
+  return if isLimit e then e else (limitOf? e).getD e
+
 /-- Elaborate the step check `check` (one theorem that `fsym` walks with its report on) in the
 current environment, which imports the library, with the opens of the generated file: the residuals
 of its report. It throws an error other than the unsolved goals of those residuals (a check that
@@ -1804,6 +1846,7 @@ def stepResiduals (ns : Name) (check : String) : MetaM (Array Json) := do
     let s ← m.data.toString
     if s.startsWith reportPrefix then reports := reports.push (toString (s.drop reportPrefix.length))
     else if m.severity == .error then errors := errors.push s
+  if let some why := errors.findSome? limitOf? then throwError why
   let #[report] := reports
     | throwError "the step check gave {reports.size} `fsym` reports, not one: {errors.getD 0 ""}"
   let .ok residuals := (Json.parse report).bind (·.getObjValAs? (Array Json) "residuals")
@@ -2370,12 +2413,14 @@ def loopApps (e : Expr) : MetaM (Array (Name × Name)) := do
   out.get
 
 /-- A parameter of a translated function that is a single-item pointer to a struct: its index, the pointer's
-alignment, the struct's name and its fields as `(offset, name)` in declaration order. -/
+alignment, the struct's name, its fields as `(offset, name)` in declaration order, and by offset the item of each
+field that is a slice or an optional pointer. -/
 structure Pointee where
   param : Nat
   align : Nat
   struct : String
   fields : Array (Nat × String)
+  items : Array (Nat × Item)
   deriving FromJson
 
 /-- A translated function: its definition without the namespace, its name in the source, and its parameters
@@ -2456,7 +2501,7 @@ partial def headerOf (ns module : Name) (pointees : Pointees) (D : Name) (j : Na
       | .error why => throwError "the struct that parameter {j} of `{relName ns D}` points to (fields {names}): {why}"
     let fs ← withLocalDeclD `h (.const S []) fun h => (p.fields.zip (getStructureFields env S)).mapM
       fun ((off, _), f) => return (off, f, ← inferType (mkApp (.const (S ++ f) []) h))
-    return some { struct := S, source := p.struct, align := p.align, fields := fs }
+    return some { struct := S, source := p.struct, align := p.align, fields := fs, items := p.items }
   | none =>
     let some (A, args) ← applierOf module D | return none
     let some (some j') := args[j]? | return none
@@ -2869,7 +2914,7 @@ def creditOf (ns : Name) (c : Cand) (keep : Array Bool) : MetaM (String × Json)
       discard <| walk ns c keep (credits? := some out)
       let count := if c.ghost then "zs.length" else c.meas
       return (s!"\n{out}", Json.mkObj [("count", count)]))
-    fun ex => return ("", Json.mkObj [("none", ← ex.toMessageData.toString)])
+    fun ex => return ("", Json.mkObj [("none", ← reasonOf ex)])
 
 /-- A loop's generated definitions (plain and credit mode) as text, its family, the pruning
 decisions and the credit mode's record entry, and the library modules they name. -/
@@ -2905,21 +2950,25 @@ definitions `body.credits.inv` and `body.credits.post` with the record's entry f
 (`creditOf`). Each loop has its own heartbeat budget: the walks of the loops before it do not
 count. `deps`: the generated definitions of the inner loops that the body runs (`Cand.deps`).
 `families`: the families that are asked first, in turn. A loop that none takes has the reason of the first
-that read it as one of its kind. -/
+that read it as one of its kind, or a limit that another walk ended at: then none of them has refused it. -/
 def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (deps := "")
     (module : Name := .anonymous) (pointees : Pointees := {}) (families : Array Family := #[]) :
     MetaM (Except String LoopOut) :=
   -- (a heartbeat or recursion limit, too, only costs this loop its invariant)
   withCurrHeartbeats <| tryCatchRuntimeEx
     (do
-      let mut why : Option Exception := none
+      let mut why : Option String := none
+      let better (old : Option String) (new : String) : String :=
+        match old with
+        | some o => if isLimit new && !isLimit o then new else o
+        | none => new
       let s ← saveState
       for family in families do
         try
           if let some out ← family ns body again contracts then return .ok out
         catch ex =>
           s.restore
-          why := why <|> some ex
+          why := some (better why (← reasonOf ex))
       try
         if (← groupOf? body).isSome then
           throwError "its body is run through the recursion of a group of functions: only a statement of the \
@@ -2930,8 +2979,8 @@ def genLoop (ns body again : Name) (contracts : Array (Name × Name) := #[]) (de
         if !contracts.isEmpty then
           throwError "no call by one of the given contracts (a loop of the file generated without them)"
         return .ok (← finish ns c)
-      catch ex => throw (why.getD ex))
-    fun ex => return .error (← ex.toMessageData.toString)
+      catch ex => return .error (better why (← reasonOf ex)))
+    fun ex => return .error (← reasonOf ex)
 
 /-- A generated allocator state (`Air2Lean.InvGen.statesOf`): its struct (its creator where the
 struct is not found), the function that makes an allocator of it, and the family with its text and

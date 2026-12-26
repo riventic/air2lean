@@ -6,7 +6,7 @@ import ZigLean.Sep.Fsym.AutoAll
 A moving pointer, an index before it and a C pointer's signed index (`Ptr.elemSigned`) are items of
 the owned array by their offset (`FTotalTriple.arr_loadAt`/`arr_storeAt`), at every index width and
 item size. The items `vs[i]` and `vs[j]` of equal indices are equal although their bounds are other
-proofs (`congrArgs`).
+proofs (`congrArgs`). A run of `n` items loads as one `[n]T` (`FTotalTriple.arr_loadVecAt`).
 -/
 
 namespace SepAuto.ItemPtr
@@ -30,6 +30,12 @@ theorem store_around {vs : List (BitVec 16)} {k : Nat} (h0 : 0 < k) (hk : k + 1 
       (fun _ => up (arr p (vs.set (k + 1) vs[k - 1]))) := by
   fsym
 
+/-- Four items as one `[4]T` from a moving pointer (`buf[k..][0..4].*`); the array stays whole. -/
+theorem load_vector {vs : List (BitVec 16)} {k : Nat} (hk : k + 4 ≤ vs.length) :
+    FTotalTriple (up (arr p vs)) (Zig.load (Vector (BitVec 16) 4) 2 (p.add (2 * k)))
+      (fun v => ⟪v = itemsAt vs k 4 hk⟫ ⋆ up (arr p vs)) := by
+  fsym
+
 /-- Forming the pointer one past the end, by a signed offset. -/
 theorem project_end {vs : List (BitVec 32)} {k : Nat} {i : BitVec 64} (hb : p.block = some b)
     (hi : (k : Int) + i.toInt = vs.length) (hk : k < vs.length) :
@@ -47,6 +53,14 @@ theorem owned_items_eq {vs : List (BitVec 32)} {i j k : Nat} (hi : i < vs.length
     (hj : j + k < vs.length) (h : i = k + j) :
     EUpd (up (arr p (vs.set 0 vs[i]))) (up (arr p (vs.set 0 vs[j + k]))) := by
   fsym_entail
+
+set_option linter.unusedVariables false in
+/-- Rejected: a run of items that ends past the array. -/
+example {vs : List (BitVec 16)} {k : Nat} (hk : k + 3 ≤ vs.length) : True := by
+  fail_if_success
+    have : FTotalTriple (up (arr p vs)) (Zig.load (Vector (BitVec 16) 4) 2 (p.add (2 * k)))
+        (fun _ => up (arr p vs)) := by fsym; done
+  trivial
 
 set_option linter.unusedVariables false in
 /-- Rejected: the item before the first one. -/

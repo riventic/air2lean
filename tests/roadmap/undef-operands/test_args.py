@@ -32,6 +32,8 @@ READERS = {
     "readsAddress": "argument 0 that 'args.addressOf' may read",
     "readsIndirect": "argument 0 that 'args.sum' may read",
 }
+# The roots of observe.zig that read an undefined item and pass no `undefined` argument.
+ITEMS = ("undefArrayItem", "undefItemOfItem")
 
 
 def references(node):
@@ -124,9 +126,9 @@ def main():
     for export in sorted((HERE / "air-observe").iterdir()):
         documents = {p.stem: json.loads(p.read_text()) for p in export.glob("*.json")}
         roots = sorted(n.removeprefix("observe.") for n in documents if n.startswith(("observe.undef", "observe.real")))
-        assert len(roots) == 28, roots
+        assert len(roots) == 32, roots
         for root in roots:
-            if root.startswith("undef"):
+            if root.startswith("undef") and root not in ITEMS:
                 checks += reject(binary, closure(documents, [root], "observe."), STD, " may read")
         text = accept(binary, closure(documents, roots, "observe."), TRANSLATED, "UndefObserve", "observe.")
         assert ".isSome)" not in text and ".isNone)" not in text, export.name
