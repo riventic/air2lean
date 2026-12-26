@@ -219,7 +219,6 @@ theorem first_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
       Q (.ok c, s) G' m' k) :
     (phased (first C) P₂ gN gE).WP 0
       ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
-  replace hu : EUpd Pa (A ⋆ B) := hu.trans (.of_imp fun _ h => sep_comm h)
   obtain ⟨G₁, hE, hi⟩ := hi
   have hwp : (first C).WP 0 ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s)
       (fun a G₁' m' d => ∃ (c : ThreadId) (r' : Res), a = (.ok c, s) ∧ n = d + 1 ∧
