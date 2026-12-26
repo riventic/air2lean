@@ -47,6 +47,13 @@ MUTANTS = {
     # A fair run that deadlocks counts as starvation.
     "deadlock-starves": ("Kinds", [("(run env dispatch F o main m).run = some r ∧ r ≠ .error .deadlock",
         "(run env dispatch F o main m).run = some r ∧ True")], {"kinds_exclusive"}),
+    # The waiter of the event reads the newest message from some turn on.
+    "event-load-newest": ("EventStale", [("fun i => if i = 2 then 0 else 1",
+        "fun i => if i = 2 ∨ 20 ≤ i then 0 else 1")], {"loop_noRet"}),
+    # The hand model's futex wait in place of the OS futex: its compare is not seen by the waiter.
+    "event-compare-unseen": ("EventStale", [
+        ("⟨fun _ p e => discard (Os.futexWait p e false), IoFutexImpl.hand.ops.wake⟩",
+         "IoFutexImpl.hand.ops")], {"os_returns"}),
 }
 
 

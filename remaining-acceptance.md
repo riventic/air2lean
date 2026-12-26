@@ -447,7 +447,7 @@ Completed (2026-12-26). Each clause with its theorem or test is in the [acceptan
 * *Three properties:* `Deadlocks`, `Starves` and `Diverges` exclude each other (`kinds_exclusive`), with one example each: `noUnlock_deadlocks`, `counter_kind`, `spin_diverges` (`tests/roadmap/fair-gate/FairGate/Kinds.lean`).
 * *Fuel:* a run out of fuel is `none`, neither a value nor an error, and each theorem gives a result for every fuel from some bound on.
 
-Open, and not part of the acceptance: turn budgets for the contracts of the condition, event, semaphore and group; `threadlocal` globals in a protocol with a turn cost; weak-CAS progress and store visibility under SCH-01 (two premises proposed in the design, not in the catalogue), so `idle_progress` still rests on THR-09; timed waits (a clock premise).
+Open, and not part of the acceptance: turn budgets for the contracts of the condition, event, semaphore and group, and for `Io.Threaded`'s futex; the event has none over the hand model of the futex (`event_not_returns`, `tests/roadmap/fair-gate/FairGate/EventStale.lean`); weak-CAS progress and store visibility under SCH-01 (two premises proposed in the design, not in the catalogue), so `idle_progress` still rests on THR-09; timed waits (a clock premise).
 
 ## C14 — Reader writer locks and reusable synchronization contracts
 

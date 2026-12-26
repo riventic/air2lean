@@ -14,6 +14,9 @@
 # * Taken.lean, Starve.lean: `mutexCounter` under a schedule that is not fair never returns, although a
 #   thread is always ready (C13: SCH-01 is needed); a futex wait without a wake does no harm by itself.
 # * Kinds.lean: deadlock, starvation and divergence (C13), pairwise exclusive, one example each.
+# * Tls.lean: `mutexCounter` ends in a program with any `threadlocal` globals (C13).
+# * EventStale.lean: the waiter of a set `Io.Event` never returns under a weakly fair oracle over the
+#   hand model of the futex, and returns over the model of the OS futex (C13: no turn budget yet).
 # * mutations.py: each result fails when the choice or the call it rests on is changed.
 set -euo pipefail
 repo_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../../.." && pwd)
@@ -36,6 +39,9 @@ python3 -B scripts/fixtures.py audit --library FairGate \
   --declaration Zig.FairGate.counter_early --declaration Zig.FairGate.early_weakFair \
   --declaration Zig.FairGate.kinds_exclusive --declaration Zig.FairGate.noUnlock_deadlocks \
   --declaration Zig.FairGate.counter_kind --declaration Zig.FairGate.spin_diverges \
-  --declaration Zig.FairGate.spin_weakFair
+  --declaration Zig.FairGate.spin_weakFair --declaration Zig.FairGate.tls_returns \
+  --declaration Zig.FairGate.EventStale.event_never \
+  --declaration Zig.FairGate.EventStale.event_not_returns \
+  --declaration Zig.FairGate.EventStale.event_returns --declaration Zig.FairGate.EventStale.os_returns
 python3 -B "$dir/mutations.py" "$work"
 echo 'fair-gate: the counterexamples and their mutants passed'
