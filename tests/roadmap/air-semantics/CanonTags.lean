@@ -20,6 +20,10 @@ through the certificate path (`normalizeTraced`, `CanonCertificate.reportLines`)
   `Raw.canonicalizeTraced` requires of every canonical function), so the identity renaming binds
   the pair. A swapped ranking does not bind, and an `arg` missing for a runtime parameter is
   rejected and does not decode.
+* `errTraces` writes the hidden trace parameter and the uses of the current error return trace in
+  ordinary AIR. It is decoding as well, bound in the same way. What it writes is a read-only copy of
+  the trace, and `forwardReadOnlyCopies` binds to its own theorem (`Copies.execFunc_forward_le`). A
+  function that passes another value than its trace does not bind.
 
 `main` (`lean --run`) prints one line per check and fails on a wrong outcome.
 -/
@@ -37,13 +41,19 @@ def tBoolVec : TyId := 5
 
 def tIntVec : TyId := 6
 
+def tPtr : TyId := 7
+
+def tOptPtr : TyId := 8
+
 def types : Array Ty :=
-  #[.int false 8, .int false 64, .bool, .void, .noreturn, .vector 2 tBool, .vector 2 tU8]
+  #[.int false 8, .int false 64, .bool, .void, .noreturn, .vector 2 tBool, .vector 2 tU8,
+    .ptr "one" false tU8, .optional tPtr]
 
 def layouts : Array Layout := #[
   { size := some 1, align := some 1 }, { size := some 8, align := some 8 },
   { size := some 1, align := some 1 }, { size := some 0, align := some 1 }, {},
-  { size := some 1, align := some 1 }, { size := some 2, align := some 2 }]
+  { size := some 1, align := some 1 }, { size := some 2, align := some 2 },
+  { size := some 8, align := some 8, ptrAlign := some 1 }, { size := some 8, align := some 8 }]
 
 /-- `%2 = op` of two vectors `<true, true>` and `<true, false>`. -/
 def vecValue (op : Op) : Option (Except Zig.Error Sem.Value) :=
@@ -89,6 +99,15 @@ def generic (params : Nat × Nat := (0, 3)) : RawFunc :=
   fn .v0_16_0 #[tU8, tVoid, tU8] tU8
     #[arg 0 tU8 params.1, arg 1 tU8 params.2, inst 2 "sub_wrap" tU8 #[.inst 0, .inst 1],
       inst 3 "ret" tNoret #[.inst 2]]
+
+/-- `f(p: *u8, t: *u8) u8` with the hidden trace parameter, returning `g()`, which takes the trace
+too: the function's own, or `t` once it is `set`. -/
+def traced (set : Bool) : RawFunc :=
+  let body := #[arg 0 tPtr 0, arg 1 tPtr 1] ++
+    (if set then #[inst 2 "set_err_return_trace" tVoid #[.inst 1]] else #[]) ++
+    #[{ inst 3 "call" tU8 with callee := some (.func "canon.g" false), errTrace := some (some tOptPtr) },
+      inst 4 "ret" tNoret #[.inst 3]]
+  { fn .v0_16_0 #[tPtr, tPtr] tU8 body with errTrace := some (some tOptPtr) }
 
 /-- `generic` without `b`'s `arg`: a runtime slot that no index ranks to. -/
 def missing : RawFunc :=
@@ -168,5 +187,16 @@ def main : IO Unit := do
   let swapped ← IO.ofExcept (normalizeCanonical (generic (2, 0)))
   expect "swapped slots not bound" false (CanonCertificate.bound pre swapped)
   expect "an unranked function does not decode as itself" false (Raw.decodesAsItself (generic))
+  -- `errTraces`: decoding too, and the copy that it writes is forwarded by the bound rewrite.
+  firing "the trace parameter resolved, forwarded and bound" (traced false)
+    ["errTraces", "forwardReadOnlyCopies"] []
+  firing "a set trace resolved, forwarded and bound" (traced true) ["errTraces", "forwardReadOnlyCopies"] []
+  let pre ← IO.ofExcept (normalizeCanonical (traced false))
+  let post ← IO.ofExcept (normalizeCanonical (← IO.ofExcept (Raw.errTraces (traced false))))
+  expect "a traced function decodes as its data flow" true (CanonCertificate.sameFunction pre post)
+  -- Negative control: the call passes `t`, a pointer of the same type, for the function's own trace.
+  let other ← IO.ofExcept (normalizeCanonical (traced true))
+  expect "another trace not bound" false (CanonCertificate.bound pre other)
+  expect "a function with a trace does not decode as itself" false (Raw.decodesAsItself (traced false))
   expect "a missing arg rejected" true (Raw.canonicalizeTraced missing true matches .error _)
   expect "a missing arg does not decode" true (normalizeCanonical missing matches .error _)

@@ -9,6 +9,7 @@ import Proofs.Basic.Proofs
 -/
 
 open Basic
+open scoped Zig
 
 /-- Sum of the first `k` job durations, as a natural number. -/
 def tPre (jobs : Array Job) (k : Nat) : Nat :=
@@ -22,114 +23,69 @@ def wt (jobs : Array Job) (k : Nat) : Nat :=
 def twtPre (jobs : Array Job) (k : Nat) : Nat :=
   ((List.range k).map (wt jobs)).sum
 
-theorem tPre_le (jobs : Array Job) (k : Nat) : tPre jobs k ≤ k * 2 ^ 32 := by
-  unfold tPre
-  have h := list_sum_le ((jobs.toList.take k).map Job.duration)
-  have hlen : ((jobs.toList.take k).map Job.duration).length ≤ k := by simp [Nat.min_le_left]
-  exact Nat.le_trans h (Nat.mul_le_mul_right _ hlen)
+/-- `tPre` as the sum of the generated invariant (`Proofs/Basic/Inv.lean`), over the jobs by index. -/
+theorem tPre_eq (jobs : Array Job) {k : Nat} (hk : k ≤ jobs.size) :
+    tPre jobs k = Zig.tsum k (fun u => jobs[u]!.duration.toNat) := by
+  rw [Zig.tsum_items (fun j => j.duration.toNat) jobs hk, tPre, List.map_map]
+  rfl
 
-theorem tPre_succ (jobs : Array Job) (k : Nat) (hk : k < jobs.size) :
-    tPre jobs (k + 1) = tPre jobs k + jobs[k].duration.toNat := by
-  unfold tPre
-  rw [List.map_map, Zig.sum_take_succ _ _ _ (by simpa using hk)]; simp
+/-- `wt` as the term of the generated invariant: `0` for a job that is not late. -/
+theorem wt_eq (jobs : Array Job) {k : Nat} (hk : k < jobs.size) :
+    wt jobs k = if jobs[k]!.due.toNat < Zig.tsum k (fun u => jobs[u]!.duration.toNat) + jobs[k]!.duration.toNat then
+      (Zig.tsum k (fun u => jobs[u]!.duration.toNat) + jobs[k]!.duration.toNat - jobs[k]!.due.toNat) *
+        jobs[k]!.weight.toNat else 0 := by
+  rw [wt, tPre_eq jobs (Nat.le_of_lt hk)]
+  split
+  · rfl
+  · rw [Nat.sub_eq_zero_of_le (by omega), Nat.zero_mul]
 
-theorem tPre_mono (jobs : Array Job) {k k' : Nat} (h : k ≤ k') :
-    tPre jobs k ≤ tPre jobs k' := by
-  have hd : k + (k' - k) = k' := by omega
-  unfold tPre
-  rw [← hd, List.take_add, List.map_append, List.map_append, List.sum_append]
-  omega
-
-theorem twtPre_succ (jobs : Array Job) (k : Nat) :
-    twtPre jobs (k + 1) = twtPre jobs k + wt jobs k := by
-  unfold twtPre
-  simp [List.range_succ]
-
-/-- `wt jobs k` fits in `u32`: `hw` covers the tardy case, and the non-tardy case is `0`. -/
-theorem wt_lt (jobs : Array Job) (k : Nat)
-    (hw : jobs[k]!.due.toNat < tPre jobs k + jobs[k]!.duration.toNat → wt jobs k < 2 ^ 32) :
-    wt jobs k < 2 ^ 32 := by
-  by_cases h : jobs[k]!.due.toNat < tPre jobs k + jobs[k]!.duration.toNat
-  · exact hw h
-  · unfold wt
-    have hz : tPre jobs k + jobs[k]!.duration.toNat - jobs[k]!.due.toNat = 0 := by omega
-    rw [hz]; omega
-
-theorem twtPre_le (jobs : Array Job)
-    (hw : ∀ k < jobs.size, jobs[k]!.due.toNat < tPre jobs k + jobs[k]!.duration.toNat →
-      wt jobs k < 2 ^ 32)
-    (k : Nat) (hk : k ≤ jobs.size) : twtPre jobs k ≤ k * 2 ^ 32 := by
-  induction k with
-  | zero => simp [twtPre]
-  | succ n ih =>
-    have hn : n < jobs.size := by omega
-    have hi := ih (by omega)
-    have hwn : wt jobs n < 2 ^ 32 := wt_lt jobs n (hw n hn)
-    rw [twtPre_succ]
-    omega
-
-theorem twt_loop_step (jobs : Array Job) (hs : jobs.size < 2 ^ 32)
+/-- `totalWeightedTardiness` in the full-state logic: `fsym` walks the function and its callees, with the
+loop invariant that `air2lean-invgen` generated (`Proofs/Basic/Inv.lean`: the start time and the cost
+as sums over the jobs so far, the cost's term over the start time's sum); the frame `P` stays outside. -/
+theorem totalWeightedTardiness_total (P : Zig.FAssn) (jobs : Array Job)
+    (hs : jobs.size < 2 ^ 32)
     (ht : tPre jobs jobs.size < 2 ^ 32)
     (hw : ∀ k < jobs.size, jobs[k]!.due.toNat < tPre jobs k + jobs[k]!.duration.toNat →
-      wt jobs k < 2 ^ 32)
-    (s : totalWeightedTardinessLocals) (hi : s.i.toNat ≤ jobs.size)
-    (htv : s.t.toNat = tPre jobs s.i.toNat) (hcv : s.cost.toNat = twtPre jobs s.i.toNat) :
-    ∃ e s', (totalWeightedTardiness.loop8 jobs).run s = pure (e, s') ∧
-      (if totalWeightedTardiness.again8 e then
-          (s'.i.toNat ≤ jobs.size ∧ s'.t.toNat = tPre jobs s'.i.toNat ∧
-            s'.cost.toNat = twtPre jobs s'.i.toNat) ∧
-            jobs.size - s'.i.toNat < jobs.size - s.i.toNat
-        else e = .br7 ∧ s'.cost.toNat = twtPre jobs jobs.size) := by
-  have hm : jobs.size % 18446744073709551616 = jobs.size := Nat.mod_eq_of_lt (by omega)
-  by_cases hlt : s.i.toNat < jobs.size
-  · have htsum : tPre jobs s.i.toNat + jobs[s.i.toNat].duration.toNat < 2 ^ 32 := by
-      have e1 := tPre_succ jobs s.i.toNat hlt
-      have e2 := tPre_mono jobs (k := s.i.toNat + 1) (k' := jobs.size) (by omega)
+      wt jobs k < 2 ^ 32) :
+    Zig.FTotalTriple P (StateT.lift (totalWeightedTardiness jobs) : Zig.MemM (BitVec 64))
+      (fun r => ⟪r.toNat = twtPre jobs jobs.size⟫ ⋆ P) := by
+  -- (the terms fit, and so does each sum where the loop adds one)
+  have hlt : ∀ u < jobs.size, wt jobs u < 2 ^ 32 := fun u hu => by
+    by_cases h : jobs[u]!.due.toNat < tPre jobs u + jobs[u]!.duration.toNat
+    · exact hw u hu h
+    · rw [wt, Nat.sub_eq_zero_of_le (by omega), Nat.zero_mul]; decide
+  have hdur : ∀ u (h : u < jobs.size), Zig.tsum u (fun u => jobs[u]!.duration.toNat) + jobs[u].duration.toNat < 2 ^ 32 :=
+    fun u h => by
+      have := Zig.tsum_add_le (g := fun u => jobs[u]!.duration.toNat) h
+      rw [tPre_eq jobs (Nat.le_refl _)] at ht
+      simp only [getElem!_pos jobs u h] at this
       omega
-    have h1_wt : s.t.toNat + jobs[s.i.toNat].duration.toNat < 2 ^ 32 := by
-      rw [htv]; exact htsum
-    have hwk : wt jobs s.i.toNat < 2 ^ 32 := wt_lt jobs s.i.toNat (hw s.i.toNat hlt)
-    have hji : jobs[s.i.toNat]! = jobs[s.i.toNat] := getElem!_pos jobs s.i.toNat hlt
-    have hwt_eq : wt jobs s.i.toNat =
-        (s.t.toNat + jobs[s.i.toNat].duration.toNat - jobs[s.i.toNat].due.toNat) *
-          jobs[s.i.toNat].weight.toNat := by
-      unfold wt; rw [hji, ← htv]
-    have h2_wt : (s.t.toNat + jobs[s.i.toNat].duration.toNat - jobs[s.i.toNat].due.toNat) *
-        jobs[s.i.toNat].weight.toNat < 2 ^ 32 := hwt_eq ▸ hwk
-    obtain ⟨wtr, hwtr_eq, hwtr_val⟩ := weightedTardiness_ok jobs[s.i.toNat] s.t h1_wt h2_wt
-    have hwtr_wt : wtr.toNat = wt jobs s.i.toNat := hwtr_val.trans hwt_eq.symm
-    have hp := twtPre_le jobs hw s.i.toNat (by omega)
-    have hwtrlt := wtr.isLt
-    have hwtrmod : wtr.toNat % 18446744073709551616 = wtr.toNat := Nat.mod_eq_of_lt (by omega)
-    have hTadd : ¬ 4294967296 ≤ s.t.toNat + jobs[s.i.toNat].duration.toNat := by omega
-    have hCadd : ¬ 18446744073709551616 ≤ s.cost.toNat + wtr.toNat := by omega
-    have hIinc : ¬ 18446744073709551615 ≤ s.i.toNat := by omega
-    refine ⟨.rep8,
-      { t := s.t + jobs[s.i.toNat].duration, cost := s.cost + wtr.setWidth 64, i := s.i + 1 },
-      ?_, ?_⟩
-    · unfold totalWeightedTardiness.loop8
-      simp [zig_unfold, Zig.len, Zig.index, hlt, hm, hwtr_eq, hwtrmod, hTadd, hCadd, hIinc]
-    · have hi' : (s.i + 1).toNat = s.i.toNat + 1 :=
-        Zig.toNat_add_one _ (by omega)
-      have ht' : (s.t + jobs[s.i.toNat].duration).toNat =
-          s.t.toNat + jobs[s.i.toNat].duration.toNat := by
-        rw [BitVec.toNat_add]; omega
-      have hc' : (s.cost + wtr.setWidth 64).toNat = s.cost.toNat + wtr.toNat := by
-        rw [BitVec.toNat_add, BitVec.toNat_setWidth]; omega
-      refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
-      · show (s.i + 1).toNat ≤ jobs.size
-        rw [hi']; omega
-      · show (s.t + jobs[s.i.toNat].duration).toNat = tPre jobs (s.i + 1).toNat
-        rw [ht', hi', tPre_succ jobs s.i.toNat hlt, ← htv]
-      · show (s.cost + wtr.setWidth 64).toNat = twtPre jobs (s.i + 1).toNat
-        rw [hc', hi', twtPre_succ, hcv, hwtr_wt]
-      · show jobs.size - (s.i + 1).toNat < jobs.size - s.i.toNat
-        rw [hi']; omega
-  · have heq : s.i.toNat = jobs.size := by omega
-    refine ⟨.br7, s, ?_, ?_⟩
-    · unfold totalWeightedTardiness.loop8
-      simp [zig_unfold, Zig.len, Zig.index, hlt, hm]
-    · exact ⟨rfl, heq ▸ hcv⟩
+  have hterm : ∀ u (h : u < jobs.size),
+      jobs[u].due.toNat < Zig.tsum u (fun u => jobs[u]!.duration.toNat) + jobs[u].duration.toNat →
+      (Zig.tsum u (fun u => jobs[u]!.duration.toNat) + jobs[u].duration.toNat - jobs[u].due.toNat) *
+        jobs[u].weight.toNat < 2 ^ 32 := fun u h hd => by
+    have := hlt u h
+    rw [wt_eq jobs h, getElem!_pos jobs u h, ite_eq_left hd] at this
+    exact this
+  have hsum : ∀ u ≤ jobs.size, Zig.tsum u (wt jobs) = Zig.tsum u (fun u =>
+      if jobs[u]!.due.toNat < Zig.tsum u (fun u => jobs[u]!.duration.toNat) + jobs[u]!.duration.toNat then
+        (Zig.tsum u (fun u => jobs[u]!.duration.toNat) + jobs[u]!.duration.toNat - jobs[u]!.due.toNat) *
+          jobs[u]!.weight.toNat else 0) :=
+    fun u hu => Zig.tsum_congr fun v hv => wt_eq jobs (Nat.lt_of_lt_of_le hv hu)
+  have hcost : ∀ u (h : u < jobs.size), Zig.tsum u (fun u =>
+      if jobs[u]!.due.toNat < Zig.tsum u (fun u => jobs[u]!.duration.toNat) + jobs[u]!.duration.toNat then
+        (Zig.tsum u (fun u => jobs[u]!.duration.toNat) + jobs[u]!.duration.toNat - jobs[u]!.due.toNat) *
+          jobs[u]!.weight.toNat else 0) +
+      (if jobs[u].due.toNat < Zig.tsum u (fun u => jobs[u]!.duration.toNat) + jobs[u].duration.toNat then
+        (Zig.tsum u (fun u => jobs[u]!.duration.toNat) + jobs[u].duration.toNat - jobs[u].due.toNat) *
+          jobs[u].weight.toNat else 0) < 2 ^ 64 := fun u h => by
+    have h1 := Zig.tsum_le_mul (N := u + 1) fun v hv => Nat.le_of_lt (hlt v (by omega))
+    rw [Zig.tsum_succ, hsum u (Nat.le_of_lt h), wt_eq jobs h, getElem!_pos jobs u h] at h1
+    omega
+  have htotal : twtPre jobs jobs.size = Zig.tsum jobs.size _ := hsum _ (Nat.le_refl _)
+  rw [htotal]
+  clear hw hlt ht hsum htotal
+  fsym
 
 /-- `totalWeightedTardiness` never panics when the jobs and every prefix / per-job weighted
 tardiness fit in their Zig types, and returns the exact weighted tardiness sum. -/
@@ -138,21 +94,12 @@ theorem totalWeightedTardiness_spec (jobs : Array Job)
     (ht : tPre jobs jobs.size < 2 ^ 32)
     (hw : ∀ k < jobs.size, jobs[k]!.due.toNat < tPre jobs k + jobs[k]!.duration.toNat →
       wt jobs k < 2 ^ 32) :
-    ∃ r, totalWeightedTardiness jobs = pure r ∧ r.toNat = twtPre jobs jobs.size := by
-  obtain ⟨⟨e, s'⟩, hrun, he, hpost⟩ := Zig.loop_spec (totalWeightedTardiness.loop8 jobs)
-    totalWeightedTardiness.again8
-    (fun s => s.i.toNat ≤ jobs.size ∧ s.t.toNat = tPre jobs s.i.toNat ∧
-      s.cost.toNat = twtPre jobs s.i.toNat)
-    (fun s => jobs.size - s.i.toNat)
-    (fun r => r.1 = .br7 ∧ r.2.cost.toNat = twtPre jobs jobs.size)
-    (fun s hs' => twt_loop_step jobs hs ht hw s hs'.1 hs'.2.1 hs'.2.2)
-    { t := 0, cost := 0, i := 0 } (by simp [tPre, twtPre])
-  subst he
-  refine ⟨s'.cost, ?_, ?_⟩
-  · unfold totalWeightedTardiness
-    change Zig.loop (totalWeightedTardiness.loop8 jobs) totalWeightedTardiness.again8
-      { t := 0, cost := 0, i := 0 } = some (Except.ok (totalWeightedTardinessExit.br7, s')) at hrun
-    simp only [zig_unfold]
-    rw [hrun]
-    simp [zig_unfold]
-  · exact hpost
+    ∃ r, totalWeightedTardiness jobs = pure r ∧ r.toNat = twtPre jobs jobs.size :=
+  Zig.FTotalTriple.result_spec (by
+    simpa only [Zig.Auto.sep_emp_eq'] using totalWeightedTardiness_total .emp jobs hs ht hw)
+
+/-! ## Non-vacuity witness: two jobs, the second one late -/
+
+nonvacuity_witness totalWeightedTardiness_total :=
+  ⟨Zig.FAssn.emp, #[⟨2, 5, 1⟩, ⟨4, 3, 2⟩], by decide, by decide, by decide, Zig.Witness.FAdmit.of_emp⟩
+nonvacuity_witness totalWeightedTardiness_spec := ⟨#[⟨2, 5, 1⟩, ⟨4, 3, 2⟩], by decide, by decide, by decide⟩

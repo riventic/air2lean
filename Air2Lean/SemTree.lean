@@ -46,19 +46,32 @@ partial_fixpoint
 /-- `SpawnTargets.ofTask` makes a target that decodes to a target of just this function and these
 arguments. -/
 theorem target_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Option (String × List Value)}
-    {dec : String → List Value → Option Tgt} {name : String} {args : List Value} {t : Tgt}
-    (hd : dec name args = some t) (ht : task t = some (name, args)) :
-    (SpawnTargets.ofTask policy task dec).target? name args = some t := by
-  show (dec name args).filter (fun t => task t == some (name, args)) = some t
+    {dec : String → List Value → Option Tgt} {group : Tgt → Option Zig.Ptr}
+    {groupDec : Zig.Ptr → String → List Value → Option Tgt} {name : String} {args : List Value} {t : Tgt}
+    (hd : dec name args = some t) (ht : task t = some (name, args)) (hg : group t = none) :
+    (SpawnTargets.ofTask policy task dec group groupDec).target? none name args = some t := by
+  show (dec name args).filter _ = some t
   rw [hd]
-  exact Option.filter_eq_some_iff.mpr ⟨rfl, beq_iff_eq.mpr ht⟩
+  exact Option.filter_eq_some_iff.mpr ⟨rfl, Bool.and_eq_true_iff.2 ⟨beq_iff_eq.mpr ht, beq_iff_eq.mpr hg⟩⟩
+
+/-- `target_ofTask` for a task of the group `g`. -/
+theorem group_ofTask {Tgt : Type} {policy : Zig.SpawnPolicy} {task : Tgt → Option (String × List Value)}
+    {dec : String → List Value → Option Tgt} {group : Tgt → Option Zig.Ptr}
+    {groupDec : Zig.Ptr → String → List Value → Option Tgt} {g : Zig.Ptr} {name : String} {args : List Value}
+    {t : Tgt} (hd : groupDec g name args = some t) (ht : task t = some (name, args)) (hg : group t = some g) :
+    (SpawnTargets.ofTask policy task dec group groupDec).target? (some g) name args = some t := by
+  show (groupDec g name args).filter _ = some t
+  rw [hd]
+  exact Option.filter_eq_some_iff.mpr ⟨rfl, Bool.and_eq_true_iff.2 ⟨beq_iff_eq.mpr ht, beq_iff_eq.mpr hg⟩⟩
 
 /-- What a thread spawned for `t` runs if `G` answers calls: the function that `t` stands for, on the
-captured arguments. The result is dropped, as `Thread.spawn` and `Io.Group` do. -/
+captured arguments, a task of a group between its two steps on the group (`Zig.ConcM.groupTask`). The
+result is dropped, as `Thread.spawn` and `Io.Group` do. -/
 def runTask (G : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
-  match SpawnTargets.task t with
-  | some (name, args) => discard (G name args)
-  | none => ConcM.liftMem (StateT.lift stuck)
+  match SpawnTargets.task t, SpawnTargets.group t with
+  | some (name, args), none => discard (G name args)
+  | some (name, args), some g => ConcM.groupTask g (discard (G name args))
+  | none, _ => ConcM.liftMem (StateT.lift stuck)
 
 /-- The interpreter's dispatcher: a child runs the semantics of its function. -/
 def dispatch (p : Prog) (names conc : List String) : Tgt → ConcM Tgt Unit :=
@@ -68,6 +81,7 @@ theorem runTask_mono {G H : Oracle (ConcM Tgt)} (h : G ⊑ H) (t : Tgt) : runTas
   unfold runTask
   split
   · exact MonoBind.bind_mono_left (h _ _)
+  · exact MonoBind.bind_mono_right fun _ => MonoBind.bind_mono_left (MonoBind.bind_mono_left (h _ _))
   · exact PartialOrder.rel_refl
 
 omit [SpawnTargets Tgt] in

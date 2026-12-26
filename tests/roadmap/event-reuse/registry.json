@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "models": [],
+  "interfaces": [
+    {
+      "interface": "std.Io",
+      "struct": "Io.VTable",
+      "contract": "Zig.IoFutexImpl",
+      "premise": "EXT-05"
+    },
+    {
+      "interface": "Solver",
+      "struct": "event_reuse.Solver",
+      "contract": "Zig.Budget.stepPre",
+      "premise": "EXT-05"
+    }
+  ]
+}

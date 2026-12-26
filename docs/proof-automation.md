@@ -99,7 +99,12 @@ calls with 20 to 30 facts.
 * `ZigLean/Sep/Fsym/FastFloat.lean`: the step rules of the flagged float operations
   (`ZigLean/Float/FastOps.lean`, [research/F03.md](research/F03.md)). An operation gives its expression
   and needs that it `Fits`; a use (`Float.fastObserve`) gives some `Permitted` float, so a proof holds
-  for every rewrite the flags allow. Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`.
+  for every rewrite the flags allow. A vector operation has the premises and the facts of its lanes
+  (`vecFastAdd`, …). Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`; client through generated
+  code: `tests/roadmap/fast-math/FastMath`.
+* `ZigLean/Sep/Fsym/Lanes.lean`: elementwise vector operations (`Vec.mapM`) from the rule of the scalar
+  operation (`FTotalTriple.vecMapM`), and the steps before a local rest
+  (`ThreadLocal.vecMapM_bind`, `bind_bind`, …), by which a composite operation is local in a thread. A new vector operation is a one-line `@[fsym]` instance.
 * `ZigLean/Sep/Fsym/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
@@ -467,7 +472,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   a structure of values; a rule at the generated literal `mem_Alignment.«1»` for a call at the
   `{ bits := 0#6 }` that Zig 0.14.1 computes at run time; regression
   `tests/roadmap/sep-auto/SepAuto/Unify.lean`). A rule about a part of the precondition is framed (the
-  part is matched structurally, the rest is the frame). Its hypotheses are side goals: blocks
+  part is matched structurally, the rest is the frame). An atom at another pointer
+  is passed over by the pointers' terms (`ptrsApart`, `atomsApart`): two literal distances from one
+  pointer, or a pointer whose block no fact ties to the other's; only the rest is the arithmetic
+  solver's. So a rule that does not fit a load or a store costs little (regression
+  `tests/roadmap/sep-auto/SepAuto/PtrApart.lean`). Its hypotheses are side goals: blocks
   (from the context), providers (§Providers, with backtracking) and arithmetic; a side goal that
   is not arithmetic is closed by a hypothesis equal to it **up to arithmetic** in its arguments
   (`I.fits x.toNat 0` by `I.fits (n + 1) 0` with `x.toNat = n + 1`: `congrEq`, function by
@@ -542,8 +551,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   a list (`∀ x ∈ xs.toList, p x`, `∀ x ∈ xs`, a list's `∀ x ∈ l, p x`, or
   `∀ i (h : i < xs.size), p xs[i]`) is instantiated at each read `xs[i]'h` of the current command
   (a split's discriminant, or the command when the walk needs more facts), with the read's own
-  bound `h`: `p xs[i]`. Only the reads of the command, so the facts grow with the reads the walk
-  meets. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
+  bound `h`: `p xs[i]`. A step that neither these facts nor those of the state's atoms close is walked
+  again with the instances at the reads that the context's facts are about: it may be about an item that
+  it does not name (`total + y` for `y` the widened item, a sum under a test of the item). A context fact that is itself an
+  instance gives only the read it is the instance at, so items that are indices (`xs[xs[i]]`) start no chain. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
   another bound (`i < k`) is not instantiated. A split read item's equation `xs[i] = C …` is
   substituted in the facts (`substCtor`) and is a rewrite of the arithmetic (`itemEqCtx`), which
   reaches the item that only a fact's normal form exposes: the items not yet read,
@@ -630,7 +641,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   state or of the postcondition is stuck on a local or on a component of one (`r.1`, `r.2.1`, a
   field of a structure, a tuple of such: `matchLocal?` reads it off the stuck `match`), the planner
   splits the local into its cases, with the hypotheses that name it, and plans each case
-  (`splitLocal`). The split is kept only if every case has a plan; facts left over are goals of
+  (`splitLocal`), by the fact that lists the local's values where there is one (`casesFact?`: a loop's exits, each
+  with its tests and the value it returns). The split is kept only if every case has a plan; facts left over are goals of
   their case. In a plan with unknowns (a rule's or an update's frame) one value cannot serve all
   cases, so the local is noted (`noteLocal`) and the walk splits the whole goal on it: at a command
   that no rule applies to, with the views of what the rules wanted tried first (the `match` may be of an
@@ -761,6 +773,8 @@ program: the statement it makes is a goal of the same judgment.
 * **Where the joined state is not enough**, the cases are used on demand: a side goal, a condition or an
   unreachable branch is proved case by case (`byPaths`, the walk stays one), and a step that no rule
   takes is tried in each case (`perPath`); those paths join again after that command.
+  A step that is stuck in every case is stuck: no case is walked twice, and the views of the joined
+  state are tried without the cases, as each case tried its own.
 * **When paths are not joined.** The test is made before any work on `f`: `f` splits no further
   (`splitsWalk`: no conditional, `match`, loop or call of the program before the end of the join around
   it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
@@ -1217,7 +1231,12 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    the atom with `r` for `l`, in normal form (`tsum (i.toNat + 1) g` is
    `tsum i.toNat g + g i.toNat`). Each fact rewrites an atom at most once, an equation to a
    non-atom first, an alias (`y.toNat = x.toNat`) only else, so the rewrites end; at `Nat` and
-   `Int`; not in a probe. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
+   `Int`; not in a probe. In a product, a checked difference (`d.toNat + b.toNat = a.toNat`) is an
+   equation for its result too: `d.toNat * w` is `(a.toNat - b.toNat) * w`, which `omega` cannot
+   relate itself (elsewhere the fact is linear, and `omega` reads it as it is); the sum
+   `a.toNat * w` is still `(d.toNat + b.toNat) * w`. Atoms that facts equate
+   (`x.toNat = y.toNat`, `y.toNat = xs[i].toNat`) are one atom in a product: the one that has an equation, else the one
+   that reads an item, stands for all of them. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
    non-recursive normal forms for a counter-dependent invariant (`tsumSubLt` where the term is not
    `0`, `tsum_sub_of_le`; a bound `n + 1` by `tsumSucc`, a numeral bound kept). Regression: `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean`
    (the side goals of `counted.tri`'s step; ledger #arith-atom-congruence).
@@ -1255,6 +1274,10 @@ implication among the facts gives its conclusion once its premise normalizes to 
 is a fact itself (`premiseFacts`: `omega` reads the implications between arithmetic); a fact in
 normal form that is the target closes it before `omega` (a target that is no arithmetic,
 `x0 = none`; ledger #arith-implications).
+
+A **condition that is no arithmetic** (the `b = true` of an `if` or of a rewrite's side condition, `b` a Boolean
+term) holds in the discharger where it is a fact, up to the proofs in it: an item's two reads
+`xs[i]'h` differ in the bound's. Regression: `SepAuto/Arith.lean`, `BoolConditions`.
 
 Results of the discharger and of the probes are cached per run; a cached proof is reused only
 where its free variables are in scope. **Nothing obtained under a limit is cached as a
@@ -1306,6 +1329,13 @@ body `B`, named by their part.
   that the definition has no universe parameters, explicit parameters with names of their own,
   the locals as its last one (`s : σ`, `r : ε × σ` for the post) and an `FAssn` value (a `Nat`
   for the measure). A name is one definition, so there is one of each part per body and mode.
+* **A goal with a deadline** (`CTriple P (c.deadline d) Q`, `ZigLean/Sep/Core/Deadline.lean`) uses the
+  same registered parts: a loop whose body keeps the deadline `b` keeps `b * (B.meas s₀ + 1)`
+  (`CTriple.deadline_loop_measure`; with a ghost measure as the invariant's last parameter,
+  `CTriple.deadline_loop`). No number is given: the walk of the body adds up `b`, the largest of its
+  paths, and the goal's `d` has to pay for the loop, read as a sum of products (`d * (n + 1)`), or by a
+  fact (`n ≤ 3`). `b` is one number for every run of the body; if a run's stops depend on the locals,
+  the walk stops (`deadline_missed`).
 * **A second invariant, for the credit mode** (maintainer decision 2026-11-24). The registry is
   keyed by the loop body and the **mode** of the walk. The parts above are the plain mode's. A
   body may also register `B.credits.inv` and `B.credits.post`, for a walk that pays its steps
@@ -1323,8 +1353,9 @@ body `B`, named by their part.
     credit, and without it only a credit pays it.
   * The credit-mode invariant ends in its **exact count** `n : Nat` after the locals: the body
     runs left before the last one. It names neither credits nor receipts. The rule is the
-    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`,
-    `ZigLean/Sep/Core/Cost.lean`, which the proof imports), whose precondition is
+    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`, in a goal with a
+    deadline `CTriple.deadline_loop_exact`; `ZigLean/Sep/Core/Cost.lean`, which the proof imports),
+    whose precondition is
     `B.credits.inv … s₀ n ⋆ credits (n + 1)` and whose postcondition is
     `B.credits.post … r ⋆ spent (n + 1)`. Its step, `∀ s n, T (B.credits.inv … s n ⋆ credits 1)
     ((B xs).run s) (fun r => floopExact again (B.credits.inv …) (B.credits.post …) n r ⋆ spent 1)`,
@@ -1516,7 +1547,7 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   `f.eq_def`: its own equation lemmas split a `match` on a parameter into one lemma per case,
   which a computed argument never matches), each `--model` wrapper (`air2lean_model_<i>`) and
   `dispatch`. Also `Zig.loop` (tagged in `ZigLean/Simp.lean`) and the library models that hold a
-  loop, each tagged where it is defined (`Zig.osUnfairLockC`, `ZigLean/Conc/Call.lean`), so that
+  loop, each tagged where it is defined (`Zig.Os.Darwin.os_unfair_lock_lock`, `ZigLean/Os/UnfairLock.lean`), so that
   `ZigLean.Simp` imports no model. A new library model with a `Zig.loop` or a `partial_fixpoint`
   is tagged the same way, as is a `--model` implementation that holds one.
 * **Emission rule.** The translator ends each declaration group with
@@ -1588,6 +1619,16 @@ set, `zig_run` (`ZigLean/SimpAttr.lean`), and names no generated declaration:
   arithmetic solver reads literal high masks (`2 ^ w - 2 ^ j`) directly.
 
 ## Debugging and budget
+
+**The step budget** (`stepBudget`, 400) bounds the engine's own loops, not the program: it counts the steps
+that a path of the walk takes without making the program shorter (an inlining, a split on a variable, a
+retry with more facts or views). A command that a rule runs and an `if` that is replaced by a branch start
+it anew, so a long function needs no more of it than a short one, and there is no option to raise it. Paths
+that join go on with the smallest budget left among them. A walk whose budget is used up stops with its goal
+open, the message "out of fuel" and the reason `fuel_exhausted`. The size of a whole walk is bounded by
+`maxHeartbeats`. The steps of a path run in a loop, so the native stack does not grow with the program's
+length; a split and the `WP` backend's steps nest. Regressions:
+`tests/roadmap/sep-auto/SepAuto/StepBudget.lean`.
 
 ### Machine-readable residual reports (P09-E1)
 

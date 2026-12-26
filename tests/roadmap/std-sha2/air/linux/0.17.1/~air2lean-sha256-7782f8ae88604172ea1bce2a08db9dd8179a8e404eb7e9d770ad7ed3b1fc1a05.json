@@ -1,0 +1,208 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "aarch64-linux.5.10...7.2-gnu.2.31",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "generic",
+  "features": [
+   "enable_select_opt",
+   "ete",
+   "fp_armv8",
+   "fuse_adrp_add",
+   "fuse_aes",
+   "neon",
+   "trbe",
+   "use_postra_scheduler"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "crypto.sha2.Sha2x64(.{ 7640891576956012808, 13503953896175478587, 4354685564936845355, 11912009170470909681, 5840696475078001361, 11170449401992604703, 2270897969802886507, 6620516959819538809 },512).init",
+ "module": "std",
+ "src": {
+  "file": "crypto/sha2.zig",
+  "module": "std",
+  "decl_line": 486
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "body": [
+  {
+   "id": 0,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 3,
+   "column": 13
+  },
+  {
+   "id": 1,
+   "tag": "ret_safe",
+   "ty": 3,
+   "args": [
+    {
+     "ty": 1,
+     "elems": [
+      {
+       "ty": 4,
+       "elems": [
+        {
+         "ty": 5,
+         "val": "7640891576956012808"
+        },
+        {
+         "ty": 5,
+         "val": "13503953896175478587"
+        },
+        {
+         "ty": 5,
+         "val": "4354685564936845355"
+        },
+        {
+         "ty": 5,
+         "val": "11912009170470909681"
+        },
+        {
+         "ty": 5,
+         "val": "5840696475078001361"
+        },
+        {
+         "ty": 5,
+         "val": "11170449401992604703"
+        },
+        {
+         "ty": 5,
+         "val": "2270897969802886507"
+        },
+        {
+         "ty": 5,
+         "val": "6620516959819538809"
+        }
+       ]
+      },
+      {
+       "ty": 6,
+       "undef": true
+      },
+      {
+       "ty": 7,
+       "val": "0"
+      },
+      {
+       "ty": 8,
+       "val": "0"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "struct",
+   "name": "crypto.sha2.Sha2x64(.{ 7640891576956012808, 13503953896175478587, 4354685564936845355, 11912009170470909681, 5840696475078001361, 11170449401992604703, 2270897969802886507, 6620516959819538809 },512).Options",
+   "module": "std",
+   "layout": "auto",
+   "fields": [],
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "crypto.sha2.Sha2x64(.{ 7640891576956012808, 13503953896175478587, 4354685564936845355, 11912009170470909681, 5840696475078001361, 11170449401992604703, 2270897969802886507, 6620516959819538809 },512)",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "s",
+     "ty": 4,
+     "offset": 16
+    },
+    {
+     "name": "buf",
+     "ty": 6,
+     "offset": 80
+    },
+    {
+     "name": "buf_len",
+     "ty": 7,
+     "offset": 208
+    },
+    {
+     "name": "total_len",
+     "ty": 8,
+     "offset": 0
+    }
+   ],
+   "abi_size": 224,
+   "abi_align": 16
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "array",
+   "len": 8,
+   "child": 5,
+   "sentinel": false,
+   "abi_size": 64,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "array",
+   "len": 128,
+   "child": 7,
+   "sentinel": false,
+   "abi_size": 128,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 128,
+   "abi_size": 16,
+   "abi_align": 16
+  }
+ ]
+}

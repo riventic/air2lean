@@ -146,8 +146,8 @@ theorem isSpinHint_ren (source : String) (vol : Bool) (clobbers : Array String)
   cases vol <;> simp [Op.isSpinHint, isEmpty_map]
 
 /-- **The effects of a renamed operation** are the original effects renamed. -/
-theorem effectsIn_renOp (mode : AllocatorModel) (op : Op) (io : IoModel := .std) :
-    (renOp ρ op).effectsIn mode io = renEffects ρ (op.effectsIn mode io) := by
+theorem effectsIn_renOp (op : Op) (io : IoModel) :
+    (renOp ρ op).effectsIn io = renEffects ρ (op.effectsIn io) := by
   cases op
   case call callee args =>
     cases callee <;> simp [renOp, renFlat, Op.effectsIn, renEffects, renControl, renVal, Effects.pure]
@@ -172,7 +172,7 @@ theorem effectsIn_renOp (mode : AllocatorModel) (op : Op) (io : IoModel := .std)
       Effects.projection, Effects.placeAccess, Effects.valueAccess, Effects.atomicAccess, Effects.flow]
 
 theorem effects_renOp (op : Op) : (renOp ρ op).effects = renEffects ρ op.effects :=
-  effectsIn_renOp .std op
+  effectsIn_renOp op .std
 
 /-! ## The instructions of a renamed function -/
 
@@ -694,9 +694,9 @@ theorem undefAllocs_ren (hρ : Inj ρ) (f : Func) :
     undefAllocs (renFunc ρ f) = (undefAllocs f).map ρ := by
   simp only [undefAllocs, allInsts_renFunc, Array.any_map, Function.comp_def, renInst_op,
     isUndefStore_renOp, placeRoots_ren hρ, deadUndefStores_ren hρ, apply_ite (Array.map ρ),
-    Array.map_empty, Array.foldl_map]
+    show (renFunc ρ f).raw.locals = f.raw.locals.map ρ from rfl, Array.foldl_map]
   congr 1
-  apply foldl_hom_nil
+  apply foldl_hom_mem
   rintro ⟨id, ty, op⟩ - acc
   simp only [renInst_id]
   cases op <;> try rfl

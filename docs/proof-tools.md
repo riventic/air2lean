@@ -168,7 +168,7 @@ non-comment proof lines. Statements were unchanged.
 | Proof | Before | After |
 |---|---|---|
 | `bump_spec` (`Proofs/Slices/Sep.lean`, pointer load/add/store/load) | 11 | 4 |
-| `reverse_step` (then in `Proofs/Slices/Sep.lean`, now `Slices.Reverse.step` in `Proofs/Slices/Reverse.lean`; two indexed loads and stores in a `u32` slice) | 64 | 52 |
+| `reverse_step` (then in `Proofs/Slices/Sep.lean`, since deleted: the invariant is generated, `Proofs/Slices/Inv.lean`; two indexed loads and stores in a `u32` slice) | 64 | 52 |
 | `Lists.reverse_step` (`Proofs/Lists/Sep.lean`, in-place list reversal step; the file is deleted, its full-state replacement is `Proofs/Lists/Linked.lean`) | 28 | 19 |
 | `Lists.freeAll_step` (`Proofs/Lists/Sep.lean`, read `next`, then free the node; replaced by `Proofs/Lists/Alloc.lean`) | 19 | 16 |
 | node triples `node_next_total`, `node_set_next_total`, `node_free_total`, `list_cons_eq` (new, shared) | — | 10 |
@@ -314,7 +314,8 @@ counts off such triples:
   is tight.
 - `FTotalTriple.loop_exact`: a loop whose measure drops by exactly one per body run and is zero
   at the exit runs its body `n + 1` times from the measure `n`; the client proves one body run
-  with `fsym`. `CTriple.loop_exact` is its partial form for a loop of a concurrent function.
+  with `fsym`. `CTriple.loop_exact` is its partial form for a loop of a concurrent function,
+  and `CTriple.deadline_loop_exact` the total one (a deadline of `b * (n + 1)` stops for a body of `b`).
 - `FTotalTriple.of_credits_plain`: a proof that pays its steps with credits gives the plain-mode
   statement of the same program.
 
@@ -328,7 +329,9 @@ function nor its loop, whatever the postcondition) and that `sum` returns the su
 of `freeAll` for every allocator that meets the contract `CAllocSpec`: `xs.length + 1` credits
 (one per node and the final null test) and as many receipts; the allocator's calls take none.
 `freeAll_steps` reads it: every run of `freeAll` in one thread that returns has run exactly
-`xs.length + 1` steps (the contract is partial, so whether it returns is the allocator's).
+`xs.length + 1` steps (the contract is partial, so whether it returns is the allocator's). Over an
+allocator that meets the total contract (its entries with a deadline, [alloc-spec.md](alloc-spec.md)) it
+returns: `freeAll_total`, and `freeAll_steps_total` without that premise.
 
 These counts are model counts, premise SEM-05 (`docs/premises.md`). A step has no time weight:
 straight-line code outside a loop body or a recursive entry takes none, and nothing here relates
@@ -365,10 +368,17 @@ theorem mutexCounter_completes :
 2. The kernel computes the run (`Witness.okVal`/`Witness.errOf`, `ZigLean/Conc/RunResult.lean`).
    A wrong value, a run out of fuel, or a reached loop that is not unfolded or needs more
    iterations leaves the goal unproved.
+3. The kernel keeps every step in memory, so a run shows one thing over the smallest program and
+   the shortest schedule that show it. Three rewrites make the start memory cheap
+   (`ZigLean/Mem/GlobalScan.lean`, used in `tests/roadmap/io-threaded/IoThreaded/TimedBase.lean`,
+   `scanned`): `Mem.ofGlobals_scan` places the globals in one scan, `Mem.ofGlobals_lazy` places
+   them by their sizes, so that only the bytes that the run reads are computed, and
+   `Enc.fields_scan` lays out a struct constant whose fields are in the order of their offsets
+   (std's `Io.VTable`) in one scan.
 
 The same witness is stated again over the translations of other Zig versions and targets (the case
 theorems of [theorem-inventory.md](theorem-inventory.md)). The run's path differs between them (a
-macOS `std.Thread.Mutex` enters `Zig.osUnfairLockC`'s loop on every lock, a Linux one only when
+macOS `std.Thread.Mutex` enters the loop of `os_unfair_lock_lock` on every lock, a Linux one only when
 contended), and std functions may have other names or not exist. The proof names no generated
 declaration, so it covers every translation whose run needs at most its `n` passes.
 

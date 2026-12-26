@@ -51,7 +51,7 @@ theorem FutexCompare.wp_osWait {p : Ptr} {e : BitVec 32}
   have hos : ∀ G₁ m₁ (b : Bool) (o : OsState), G₁ t = g → P.inv G₁ m₁ →
       o.clockReads = m₁.os.clockReads → P.inv G₁ { m₁.leaveSc b with os := o } :=
     fun _ _ _ _ hg hi ho => hkeep _ _ _ hg hi
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, Mem.env_eq_iff.mpr ⟨rfl, rfl, ho⟩⟩⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, ⟨rfl, rfl, rfl, Mem.env_eq_iff.mpr ⟨rfl, rfl, ho, fun _ => rfl⟩⟩⟩
   have hback : ∀ {G₁ : ThreadId → γ} {m₁ : Mem}, G₁ t = g → P.inv G₁ m₁ → P.inv (upd G₁ t g) m₁ :=
     fun hg hi => by rw [← hg, upd_same]; exact hi
   refine WP.osFutexWait (fun b₀ m₀ h₀ k hk' => ⟨g, ?_, fun G₁ m₁ hg₁ hi₁ _ => ?_⟩) hcost
@@ -115,11 +115,11 @@ theorem FutexWaitCode.sched_wp (C : FutexWaitCode Tgt) {put : Res → γ} {r₀ 
     (h : ∀ d, d ≤ n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (put r₀)) m' → Q () G₁ m' d) :
     P.WP t (C.wait p e) Q G m n :=
   C.part_wp (put' := put) (D := (· ≤ n)) hcur hi hpart
-    (fun r _ _ hi' => (hcmp r).word _ _ (upd_self _ _ _) hi')
+    (fun r _ _ hi' => (hcmp r).word _ _ (upd_self _ _ _) hi') hpart (wp_ulockSched hcost (hkeep r₀))
     (fun r _ _ _ _ hi' hk => (hcmp r).wp_osWait hcost hns hi' (hkeep r) (hbytes r) (hread r) hk)
-    hpart (wp_ulockSched hcost (hkeep r₀)) hpre h
+    hpre h
 
-/-- **`Io.Threaded`'s cancelable futex wait** by a thread that is not registered with it
+/-- **`Io.Threaded`'s cancelable futex wait without a timeout** by a thread that is not registered with it
 (`SyscallCode.Ready`), for the protocols of `FutexWaitCode.sched_wp`: it returns `ok`. -/
 theorem FutexCancelCode.sched_wp {S : SyscallCode Tgt} (C : FutexCancelCode S) {put : Res → γ}
     {r₀ : Res} {p : Ptr} {e : BitVec 32} (hcost : P.cost = none) (hns : P.strict = false)
@@ -142,10 +142,11 @@ theorem FutexCancelCode.sched_wp {S : SyscallCode Tgt} (C : FutexCancelCode S) {
     {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ d, d ≤ n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t (put r₀)) m' →
       Q (.ok ()) G₁ m' d) :
-    P.WP t (C.wait p e) Q G m n :=
-  C.part_wp (put' := put) (D := (· ≤ n)) hpre hrdy hcur hi hpart
+    P.WP t (C.wait none p e) Q G m n :=
+  C.part_wp (put' := put) (D := (· ≤ n)) (ns := none) hpre hrdy hcur hi hpart
     (fun r _ _ hi' => (hcmp r).word _ _ (upd_self _ _ _) hi')
-    (fun r _ _ _ _ hi' hk => (hcmp r).wp_osWait hcost hns hi' (hkeep r) (hbytes r) (hread r) hk)
+    (fun r _ _ _ _ hi' hk => (hcmp r).wp_osWait hcost hns hi' (hkeep r) (hbytes r) (hread r)
+      fun d hd w G₁ m₁ hw => hk d hd w G₁ m₁ fun _ => hw)
     hpart (wp_ulockSched hcost (hkeep r₀)) h
 
 end Zig

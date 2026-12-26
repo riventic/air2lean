@@ -184,7 +184,7 @@ def step (m : Mem) (regs : Array Nat) (t : ThreadId) (c : Nat) : LOp → Option 
     | some (.ok (child, m')) => if child == c + 1 then some (m', regs) else none
     | _ => none
   | .join c =>
-    match ((Thread.join (c + 1)).run { m with current := t }).run with
+    match ((do Thread.claim (c + 1); Thread.join (c + 1) : MemM Unit).run { m with current := t }).run with
     | some (.ok ((), m')) => some (m', regs)
     | _ => none
   | .mark => some (m, regs)

@@ -1,4 +1,5 @@
 import ZigLean.Sep.Sync.WordRules
+import ZigLean.Sep.Sync.LockTurns
 
 /-!
 # The futex slots of `std.Io` as a contract (`IoFutexImpl`)
@@ -38,11 +39,14 @@ that is never canceled may rule it out from its invariant, and every other clien
 The cancelable wait at a word next to a lock (the epoch of a condition whose wait may be canceled)
 is a part of its own, `IoFutexImpl.CancelWord`: only a client that has such a wait asks for it.
 The same wait with a timeout is another, `IoFutexImpl.TimedWord`, for every value of the timeout.
+What the wait and the wake at the lock's word cost in a protocol that counts turns is a third,
+`IoFutexImpl.LockTurns`.
 
 A wait's caller part pays the implementation's own stack (`waitPre`, admitted by every Plain part,
 as `MutexImpl.lock_pre`), a wake's the ticks of a loop that repeats it (`wakePre`, admitted by a
-positive unmetered fragment, as `CondImpl.signal_pre`), and the part comes back exactly. A thread
-that left the lock (`gone`) pays its wake only while it exists and is not joined.
+positive unmetered fragment, as `CondImpl.signal_pre`), and the part comes back exactly; a wait with
+a timeout gives a piece of it back changed, the state of the clock that it reads (`CancelWaitAt`). A
+thread that left the lock (`gone`) pays its wake only while it exists and is not joined.
 
 The cancelable wait reads state of its own to find the thread's requests: `Io.Threaded` a
 `threadlocal` variable. `Ready t r m` says that this state is as the implementation needs it at
@@ -252,6 +256,33 @@ structure IoFutexImpl (Tgt : Type) where
       Q a G₁ m' d) →
     P.WP t (waitCancelable io p e) Q G m n
 
+/-- **The wait and the wake at the lock's word cost one stop each** (module doc): the contract's rules
+`waitLock_wp` and `wakeLock_wp` in a protocol that counts the turns of the lock (`FLock.Counts`).
+The caller covers the stop (`Proto.Covered`: it pays a turn, or another thread is due). After the
+wait the thread's next stop at `spin` is covered too: another thread is due, or one thread less
+waits. After the wake the thread has the turns that it had at the stop. -/
+structure IoFutexImpl.LockTurns {Tgt : Type} (F : IoFutexImpl Tgt) : Prop where
+  waitLock_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {B : Nat} {e : BitVec 32}
+    {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
+    L.Fits K P U ok → L.Counts P B → L.c ≠ 1 → e = BitVec.ofNat 32 L.c → m.current = t →
+    L.ph g = .spin → ok g → F.waitPre t (L.part g) → P.inv (upd G t g) m →
+    P.Covered t m.threads.size G (L.set g .wait rnil) →
+    (∀ d, d < n → ∀ G₁ m', m'.current = t → P.Covered t m'.threads.size G₁ g →
+      P.inv (upd G₁ t g) m' → Q () G₁ m' d) →
+    P.WP t (F.wait io L.ptr e) Q G m n
+  wakeLock_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {B : Nat} {c : BitVec 32}
+    {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io),
+    L.Fits K P U ok → L.Counts P B → 1 ≤ c.toNat → m.current = t →
+    L.ph g = .wake → ok g → F.wakePre t (L.part g) → P.inv (upd G t g) m →
+    P.Covered t m.threads.size G g →
+    (∀ d, d < n → ∀ G₁ m', m'.current = t → (L.part g).turns ≤ (L.part (G₁ t)).turns →
+      P.inv (upd G₁ t (L.set g .out rnil)) m' → Q () G₁ m' d) →
+    P.WP t (F.wake io L.ptr c) Q G m n
+
 /-- **A cancelable wait `w` at a word next to a lock**, which can end by itself at any time where
 `expires` holds (module doc): `waitWord_wp`'s protocols, with the client's facts of that wait, whose
 invariant also survives the delivery of a cancelation request to `t` (`waitWord_wp`'s interrupt is a
@@ -265,15 +296,25 @@ first is its sleep in the turn of its own compare: a wake left over from an earl
 not stop it, as it stops the scheduler's wait. The second is the end of the sleep, at any time and
 for any reason: `t` goes off the queue if it is still there, and takes a wake that it has. So a
 client may not conclude anything from the end of such a wait, and must show that a wake that `t`
-takes with it is lost for nobody. -/
+takes with it is lost for nobody.
+
+The wait may use a resource of its caller, `C`: the state of the clock that a wait until a deadline
+reads. `C` is a piece of the thread's part, next to a rest `rF`; the wait gives a piece with `C` back,
+maybe changed, and the rest exactly. A client shows the part's facts (`waitPre`, `Ready`) with every
+such piece. With `emp`, the default, the part comes back exactly. -/
 structure IoFutexImpl.CancelWaitAt {Tgt : Type} (F : IoFutexImpl Tgt) (expires : Prop)
-    (w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)) : Prop where
+    (w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)) (C : FAssn := FAssn.emp) :
+    Prop where
   wait_wp : ∀ {γ : Type} {L : FLock γ} {K : FPrim γ} {P : Proto Tgt γ}
     {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {A : γ → Prop} {W : Word 32 4}
-    {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
+    {e : BitVec 32} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ} {rR rF : Res}
     {Q : Except ErrName Unit → (ThreadId → γ) → Mem → Nat → Prop} (io : Io) (p : K.Ph),
     L.Fits K P U ok → W.InRest U A → W.ApartL L.toLockWord → P.cost = none →
-    L.ph g = .out → m.current = t → F.waitPre t (L.part g) → F.Ready t (L.part g) m →
+    L.ph g = .out → m.current = t →
+    C rR → FHeap.Disjoint rR.heap rF.heap → L.part g = rsum rR rF →
+    (∀ r, C r → FHeap.Disjoint r.heap rF.heap → F.waitPre t (rsum r rF)) →
+    (∀ r G₁ m₁, C r → FHeap.Disjoint r.heap rF.heap → G₁ t = L.setPart g (rsum r rF) →
+      m₁.current = t → P.inv G₁ m₁ → F.Ready t (rsum r rF) m₁) →
     P.inv (upd G t g) m →
     (∀ r G₁ m₁ (b : Bool) (o : OsState) (cs : Array ThreadId),
       (G₁ t = L.setPart g r ∨ G₁ t = K.pl.set (L.setPart g r) p) → m₁.current = t → P.inv G₁ m₁ →
@@ -322,8 +363,10 @@ structure IoFutexImpl.CancelWaitAt {Tgt : Type} (F : IoFutexImpl Tgt) (expires :
         { m₁ with
           current := t, waiters := m₁.waiters.filter (·.1 != t), woken := m₁.woken.erase t }) →
     (∀ r, A (L.setPart g r)) → (∀ r, A (L.set (L.setPart g r) .away rnil)) →
-    (∀ d, d ≤ n → ∀ a G₁ m', m'.current = t → P.inv (upd G₁ t (K.pl.set g p)) m' →
-      (a = .ok () ∧ d < n ∨ a = .error "Canceled" ∧ ∃ g₀ G₀ m₀, (g₀ = g ∨ g₀ = K.pl.set g p) ∧
+    (∀ d, d ≤ n → ∀ a r G₁ m', C r → FHeap.Disjoint r.heap rF.heap → m'.current = t →
+      P.inv (upd G₁ t (K.pl.set (L.setPart g (rsum r rF)) p)) m' →
+      (a = .ok () ∧ d < n ∨ a = .error "Canceled" ∧ ∃ r₀ g₀ G₀ m₀,
+        (g₀ = L.setPart g r₀ ∨ g₀ = K.pl.set (L.setPart g r₀) p) ∧
         P.inv (upd G₀ t g₀) m₀ ∧ F.Pending t m₀) →
       Q a G₁ m' d) →
     P.WP t (w io W.ptr e) Q G m n
@@ -336,16 +379,52 @@ abbrev IoFutexImpl.CancelWord {Tgt : Type} (F : IoFutexImpl Tgt) : Prop :=
 /-- **The cancelable wait at a word next to a lock, for every timeout** (module doc,
 `CancelWaitAt`): the slot `futexWait` for each value of the timeout's type `T`, where `expires to`
 says that the wait with `to` can end by itself. The slot does not tell the caller why it ended:
-0.17.1's `futexWait` returns `ok` for a wake, a spurious return and a timeout. -/
+0.17.1's `futexWait` returns `ok` for a wake, a spurious return and a timeout.
+
+An implementation turns a deadline into a duration: it reads the clock, whose state is the resource
+`C`, and subtracts, which can overflow. `Ok to` says that the wait's arithmetic with `to` does not.
+With the defaults every timeout is allowed and the wait uses no resource of its caller. -/
 structure IoFutexImpl.TimedWord {Tgt : Type} (F : IoFutexImpl Tgt) (T : Type)
-    (expires : T → Prop) where
+    (expires : T → Prop) (Ok : T → Prop := fun _ => True) (C : FAssn := FAssn.emp) where
   /-- `futexWait` with the timeout. -/
   wait : T → Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)
-  wait_wp : ∀ to, F.CancelWaitAt (expires to) (wait to)
+  wait_wp : ∀ to, Ok to → F.CancelWaitAt (expires to) (wait to) C
+
+/-- Only the empty resource satisfies `emp`. -/
+theorem emp_eq_rnil {r : Res} (h : FAssn.emp r) : r = rnil := (congrFun partOf_rnil r).mpr h
 
 namespace IoFutexImpl
 
 variable {Tgt σ : Type} (F : IoFutexImpl Tgt)
+
+/-- **A wait that uses no resource of its caller** is one that gives any resource back
+(`CancelWaitAt`). -/
+theorem CancelWaitAt.frame {F : IoFutexImpl Tgt} {expires : Prop}
+    {w : Io → Ptr → BitVec 32 → ConcM Tgt (Except ErrName Unit)} (h : F.CancelWaitAt expires w)
+    (C : FAssn) : F.CancelWaitAt expires w C where
+  wait_wp io p hP hW hap hcost hg hc hC hdis hpart hpre hrdy hi hreq hret hrd hUa hlive hUs hUo
+      hsleep hend hlv hlva hQ := by
+    have hr := fun r => emp_eq_rnil (r := r)
+    refine h.wait_wp io p hP hW hap hcost hg hc (rR := rnil) ⟨rfl, rfl, rfl⟩
+      (FHeap.disjoint_empty _).symm (hpart.trans (rnil_rsum _).symm)
+      (fun r hr' _ => by rw [hr r hr', rnil_rsum]; exact hpre _ hC hdis)
+      (fun r G₁ m₁ hr' _ hg₁ => by
+        rw [hr r hr', rnil_rsum] at hg₁ ⊢; exact hrdy _ G₁ m₁ hC hdis hg₁) hi hreq hret hrd hUa hlive
+      hUs hUo hsleep hend hlv hlva fun d hd a r G₁ m' hr' _ hc' hi' ha => ?_
+    rw [hr r hr', rnil_rsum] at hi'
+    exact hQ d hd a _ G₁ m' hC hdis hc' hi' ha
+
+/-- **A wait with every timeout that uses no resource of its caller** gives any resource back. -/
+def TimedWord.frame {F : IoFutexImpl Tgt} {T : Type} {expires Ok : T → Prop}
+    (W : F.TimedWord T expires Ok) (C : FAssn) : F.TimedWord T expires Ok C where
+  wait := W.wait
+  wait_wp to h := (W.wait_wp to h).frame C
+
+/-- The wait at fewer timeouts. -/
+def TimedWord.imp {F : IoFutexImpl Tgt} {T : Type} {expires Ok Ok' : T → Prop} {C : FAssn}
+    (W : F.TimedWord T expires Ok C) (h : ∀ to, Ok' to → Ok to) : F.TimedWord T expires Ok' C where
+  wait := W.wait
+  wait_wp to ho := W.wait_wp to (h to ho)
 
 /-- The `u32` bits of a futex word's expected value (`@bitCast` to `u32`). -/
 abbrev bits32 {α : Type} {w : Nat} [Packed α w] (e : α) : BitVec 32 := (Packed.toBits e).setWidth 32
@@ -384,8 +463,26 @@ variable {Tgt : Type} (F : IoFutexImpl Tgt) {γ : Type} {L : FLock γ} {K : FPri
   {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop}
   {σ : Type} {s : σ} {t : ThreadId} {G : ThreadId → γ} {m : Mem} {n : Nat} {g : γ}
 
-/-- A lock's futex wait for `contended` (`F.waitLock_wp` in generated code), by thread `t` at
-`spin`: it goes on at `spin`. -/
+/-- A lock's futex wait for `contended` (`F.waitLock_wp`, or `F.LockTurns.waitLock_wp` in a protocol
+that counts turns, in generated code), by thread `t` at `spin`: it goes on at `spin`, and its next
+stop is covered. -/
+theorem wp_waitOn_covered {B : Nat} (hP : L.Fits K P U ok)
+    (hT : P.cost = none ∨ L.Counts P B ∧ F.LockTurns) {α : Type} [Packed α 32]
+    (S : LockWord.States α) (hS : S.c = L.c) {io : Io} (hc : m.current = t) (hg : L.ph g = .spin)
+    (hok : ok g) (hpre : F.waitPre t (L.part g)) (hi : P.inv (upd G t g) m)
+    (hch : P.Covered t m.threads.size G (L.set g .wait rnil))
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.Covered t m'.threads.size G₁ g →
+      P.inv (upd G₁ t g) m' → Q ((), s) G₁ m' d) :
+    P.WP t ((F.waitC io L.ptr S.two : CM Tgt σ Unit).run s) Q G m n := by
+  have he : bits32 S.two = BitVec.ofNat 32 L.c := by
+    show (Packed.toBits S.two).setWidth 32 = _; rw [S.bits2, hS, BitVec.setWidth_eq]
+  rcases hT with hcost | ⟨hC, hF⟩
+  · exact WP.callC (F.waitLock_wp io hP hcost (S.c_ne1 hS) he hc hg hok hpre hi
+      fun d hd G₁ m' hc' => h d hd G₁ m' hc' (.of_none hcost))
+  · exact WP.callC (hF.waitLock_wp io hP hC (S.c_ne1 hS) he hc hg hok hpre hi hch h)
+
+/-- `wp_waitOn_covered` without a turn cost. -/
 theorem wp_waitOn (hP : L.Fits K P U ok) {α : Type} [Packed α 32] (S : LockWord.States α)
     (hS : S.c = L.c) {io : Io} (hc : m.current = t) (hg : L.ph g = .spin) (hok : ok g)
     (hpre : F.waitPre t (L.part g)) (hi : P.inv (upd G t g) m)
@@ -393,10 +490,27 @@ theorem wp_waitOn (hP : L.Fits K P U ok) {α : Type} [Packed α 32] (S : LockWor
     (h : ∀ d, d < n → ∀ G₁ m', m'.current = t → P.inv (upd G₁ t g) m' → Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((F.waitC io L.ptr S.two : CM Tgt σ Unit).run s) Q G m n :=
-  WP.callC (F.waitLock_wp io hP hcost (S.c_ne1 hS) (by show (Packed.toBits S.two).setWidth 32 = _; rw [S.bits2, hS, BitVec.setWidth_eq]) hc hg hok hpre hi h)
+  wp_waitOn_covered F (B := 0) hP (.inl hcost) S hS hc hg hok hpre hi (.of_none hcost)
+    fun d hd G₁ m' hc' _ => h d hd G₁ m' hc'
 
-/-- A lock's futex wake of one waiter (`F.wakeLock_wp` in generated code), by thread `t` at
-`wake`: it goes on at `out`. -/
+/-- A lock's futex wake of one waiter (`F.wakeLock_wp`, or `F.LockTurns.wakeLock_wp` in a protocol
+that counts turns, in generated code), by thread `t` at `wake`: it goes on at `out`. -/
+theorem wp_wakeOn_covered {B : Nat} (hP : L.Fits K P U ok)
+    (hT : P.cost = none ∨ L.Counts P B ∧ F.LockTurns) {io : Io} (hc : m.current = t)
+    (hg : L.ph g = .wake) (hok : ok g) (hpre : F.wakePre t (L.part g)) (hi : P.inv (upd G t g) m)
+    (hch : P.Covered t m.threads.size G g)
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ d, d < n → ∀ G₁ m', m'.current = t →
+      (P.cost = none ∨ (L.part g).turns ≤ (L.part (G₁ t)).turns) →
+      P.inv (upd G₁ t (L.set g .out rnil)) m' → Q ((), s) G₁ m' d) :
+    P.WP t ((F.wakeC io L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n := by
+  rcases hT with hcost | ⟨hC, hF⟩
+  · exact WP.callC (F.wakeLock_wp io hP hcost (by decide) hc hg hok hpre hi
+      fun d hd G₁ m' hc' => h d hd G₁ m' hc' (.inl hcost))
+  · exact WP.callC (hF.wakeLock_wp io hP hC (by decide) hc hg hok hpre hi hch
+      fun d hd G₁ m' hc' ht => h d hd G₁ m' hc' (.inr ht))
+
+/-- `wp_wakeOn_covered` without a turn cost. -/
 theorem wp_wakeOn (hP : L.Fits K P U ok) {io : Io} (hc : m.current = t) (hg : L.ph g = .wake)
     (hok : ok g) (hpre : F.wakePre t (L.part g)) (hi : P.inv (upd G t g) m)
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -404,7 +518,8 @@ theorem wp_wakeOn (hP : L.Fits K P U ok) {io : Io} (hc : m.current = t) (hg : L.
       Q ((), s) G₁ m' d)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((F.wakeC io L.ptr (1 : BitVec 32) : CM Tgt σ Unit).run s) Q G m n :=
-  WP.callC (F.wakeLock_wp io hP hcost (by decide) hc hg hok hpre hi h)
+  wp_wakeOn_covered F (B := 0) hP (.inl hcost) hc hg hok hpre hi (.of_none hcost)
+    fun d hd G₁ m' hc' _ => h d hd G₁ m' hc'
 
 end FLock
 
