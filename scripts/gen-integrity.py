@@ -1090,18 +1090,24 @@ def triple_target(triple):
     return (parts[0], parts[1].split(".")[0]) if len(parts) == 3 else None
 
 
-def compose(dirs, destination, version, *, require_profile=False, host=None):
-    """Apply golden overlays as scripts/check.sh does: a later directory replaces every file
-    whose normalized function name it provides. Profile metadata is dropped (schema 12 is the
-    schema-11 payload plus that record) and `zig_version` is the checked version, which check.sh
-    does not compare, so that goldens recorded by several versions form one input."""
+def overlay(dirs):
+    """The golden overlay of `dirs` as scripts/check.sh applies it: a later directory replaces
+    every file whose normalized function name it provides. `{name: [(path, document)]}`."""
     chosen = {}
     for directory in dirs:
         layer = {}
         for path in sorted(directory.glob("*.json")):
             doc = json.loads(path.read_text(encoding="utf-8"))
-            layer.setdefault(IDENTITY.sub(r"__\1_N", doc["name"]), []).append((path.name, doc))
+            layer.setdefault(IDENTITY.sub(r"__\1_N", doc["name"]), []).append((path, doc))
         chosen.update(layer)
+    return chosen
+
+
+def compose(dirs, destination, version, *, require_profile=False, host=None):
+    """Write the overlay of `dirs`. Profile metadata is dropped (schema 12 is the
+    schema-11 payload plus that record) and `zig_version` is the checked version, which check.sh
+    does not compare, so that goldens recorded by several versions form one input."""
+    chosen = overlay(dirs)
     # A non-Linux host's own export (`air-<os>`) that replaces every function keeps its
     # schema-12 profile: its translation depends on the target (aarch64 floats, fix-target-floats),
     # as check.sh's does on that host. So does a set that is one export of this version (one
@@ -1131,17 +1137,17 @@ def compose(dirs, destination, version, *, require_profile=False, host=None):
                              f"{docs[0]['profile'].get('target_triple')} does not match golden host "
                              f"{host} ({'-'.join(expected or ('?', '?'))}); export it on that host")
         for entries in chosen.values():
-            for name, doc in entries:
-                (destination / name).write_text(json.dumps(doc), encoding="utf-8")
+            for path, doc in entries:
+                (destination / path.name).write_text(json.dumps(doc), encoding="utf-8")
         return
     for entries in chosen.values():
-        for name, doc in entries:
+        for path, doc in entries:
             doc = {k: v for k, v in doc.items() if k != "profile"}
             doc.update(zig_version=version, schema=min(doc["schema"], 11))
             # A legacy (schema-11) program names no modules (docs/air-json.md §Identity): the
             # identities of a schema-12 overlay go with its profile.
             doc = strip_identities(doc)
-            (destination / name).write_text(json.dumps(doc), encoding="utf-8")
+            (destination / path.name).write_text(json.dumps(doc), encoding="utf-8")
 
 
 @functools.cache
@@ -1216,6 +1222,27 @@ def first_difference(committed, fresh):
     return f"committed {len(a)} lines, fresh {len(b)} lines"
 
 
+def stage(case, air):
+    """Write the AIR input of `case` to the directory `air`; the profile arguments it needs."""
+    if case.namespaced or case.mode == "golden":
+        compose(case.dirs, air, case.version, require_profile=case.namespaced, host=case.host)
+        if case.stream == "Open":
+            for src in case.dirs[0].glob("*-table.air2lean"):
+                shutil.copyfile(src, air / src.name)
+    else:
+        # A fixture's AIR is a directory, or the one file its check translates.
+        source = case.dirs[0]
+        # With the compilation's tables: its error numbering (`error-table.air2lean`,
+        # L10) and its export records (`export-table.air2lean`).
+        for src in (sorted([*source.glob("*.json"), *source.glob("*-table.air2lean")])
+                    if source.is_dir() else [source]):
+            shutil.copyfile(src, air / src.name)
+    # Schema-11 (legacy) AIR translates only with the explicit legacy profile opt-in
+    # (docs/profiles.md), as each fixture's own check passes it.
+    return ["--profile", "legacy-abi64-le"] if "--profile" not in case.args and all(
+        json.loads(f.read_bytes()).get("schema", 0) < 12 for f in air.glob("*.json")) else []
+
+
 class Translator:
     """Fresh translations, each made once per case."""
     def __init__(self, binary, work, *, certify=False):
@@ -1251,28 +1278,12 @@ class Translator:
         if index not in self.done:
             air = self.work / f"air{index}"
             air.mkdir()
-            if case.namespaced or case.mode == "golden":
-                try:
-                    compose(case.dirs, air, case.version, require_profile=case.namespaced, host=case.host)
-                    if case.stream == "Open":
-                        for src in case.dirs[0].glob("*-table.air2lean"):
-                            shutil.copyfile(src, air / src.name)
-                except ValueError as error:
-                    self.done[index] = error
-                    raise
-            else:
-                # A fixture's AIR is a directory, or the one file its check translates.
-                source = case.dirs[0]
-                # With the compilation's tables: its error numbering (`error-table.air2lean`,
-                # L10) and its export records (`export-table.air2lean`).
-                for src in (sorted([*source.glob("*.json"), *source.glob("*-table.air2lean")])
-                            if source.is_dir() else [source]):
-                    shutil.copyfile(src, air / src.name)
+            try:
+                legacy = stage(case, air)
+            except ValueError as error:
+                self.done[index] = error
+                raise
             out = self.work / f"Gen{index}.lean"
-            # Schema-11 (legacy) AIR translates only with the explicit legacy profile opt-in
-            # (docs/profiles.md), as each fixture's own check passes it.
-            legacy = ["--profile", "legacy-abi64-le"] if "--profile" not in case.args and all(
-                json.loads(f.read_bytes()).get("schema", 0) < 12 for f in air.glob("*.json")) else []
             arguments = [str(air), "-o", str(out), *legacy, *case.args]
             if self.certify:
                 # The evidence and program must describe the very same translation.
