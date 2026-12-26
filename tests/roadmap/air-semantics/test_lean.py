@@ -503,7 +503,7 @@ def failed_theorems(cert, result):
 
 # The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
 STRUCT_EXCLUDED = {
-    'pathId': 'nested deeper', 'low': 'packed', 'where': 'error of a declared set',
+    'low': 'packed', 'where': 'error of a declared set',
 }
 # A big-endian target has no dictionary for a struct in memory.
 STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(

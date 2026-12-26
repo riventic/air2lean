@@ -510,7 +510,7 @@ theorem sameUse_inst (g : List Inst → List Inst) (i : Inst) : SameUse (inst g 
   intro a
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [inst] <;> try trivial
-  case switchBr v cs e =>
+  case switchBr v cs e | loopSwitchBr v cs e =>
     have h : regUse a (.switchBr v (cases g cs.toList).toArray (body g e.toList).toArray) =
         regUse a (.switchBr v cs e) := congrArg (clearOf a v && ·)
       (all_cases g (fun items ranges => items.toList.all (clearOf a ·) &&
@@ -689,7 +689,7 @@ theorem everyInst_both (i : Inst) :
     simp only [Bool.and_eq_true] at hp hq ⊢
     exact ⟨hR _ hp.1 hq.1, everyBody_both t.toList hp.2.1 hq.2.1,
       everyBody_both e.toList hp.2.2 hq.2.2⟩
-  case switchBr v cs e =>
+  case switchBr v cs e | loopSwitchBr v cs e =>
     intro hp hq
     unfold everyInst at hp hq ⊢
     simp only [Bool.and_eq_true] at hp hq ⊢
@@ -748,7 +748,7 @@ theorem everyInst_of_all (i : Inst) : everyInst P i = true := by
   case condBr v t e =>
     unfold everyInst
     simp only [hP, everyBody_of_all t.toList, everyBody_of_all e.toList, Bool.and_self]
-  case switchBr v cs e =>
+  case switchBr v cs e | loopSwitchBr v cs e =>
     unfold everyInst
     simp only [hP, everyCases_of_all cs.toList, everyBody_of_all e.toList, Bool.and_self]
   all_goals unfold everyInst; simp only [hP, Bool.and_true]
@@ -831,12 +831,16 @@ theorem execBody_walk
       Rl r (execBody c l env) (execBody (wctx c b) (body g l) env))
     (motive2 := fun i rest env => I env → everyInst Q i = true → everyBody Q rest = true →
       Rl r (execInst c i rest env) (execInst (wctx c b) (inst g i) (body g rest) env))
-    (motive3 := fun s _ x cs el env => I env → everyCases Q cs = true →
+    (motive4 := fun x cs el env => I env → everyCases Q cs = true →
       everyBody Q el.toList = true →
-      Rl r (execSwitch c s x cs el env)
-        (execSwitch (wctx c b) s x (cases g cs) (body g el.toList).toArray env))
-    (motive4 := fun id bd env => I env → everyBody Q bd.toList = true →
+      Rl r (execSwitch c x cs el env)
+        (execSwitch (wctx c b) x (cases g cs) (body g el.toList).toArray env))
+    (motive5 := fun id bd env => I env → everyBody Q bd.toList = true →
       Rl r (execLoop c id bd env) (execLoop (wctx c b) id (body g bd.toList).toArray env))
+    (motive3 := fun id cs el env => I env → everyCases Q cs.toList = true →
+      everyBody Q el.toList = true →
+      Rl r (execDispatch c id cs el env)
+        (execDispatch (wctx c b) id (cases g cs.toList).toArray (body g el.toList).toArray env))
   case case1 => intro env _ _; simp only [body, execBody]; exact Rl.refl _
   case case2 =>
     intro i rest env ih hI hl
@@ -845,19 +849,37 @@ theorem execBody_walk
     refine Rl.trans ?_ (hg _ env hI)
     simp only [execBody]
     exact ih hI hl.1 hl.2
-  case case29 =>
-    intro s w x el env ih hI _ hel
+  case case32 =>
+    intro x el env ih hI _ hel
     simp only [cases, execSwitch]
     exact ih hI hel
-  case case30 =>
-    intro s w x sc more el env ihb ihm hI hcs hel
+  case case33 =>
+    intro x sc more el env ihb ihm hI hcs hel
     simp only [everyCases, Bool.and_eq_true] at hcs
     simp only [cases, execSwitch, wctx, caseHit_withBody]
     exact Rl.bind_right fun hit => Rl.ite (ihb hI hcs.1) (ihm hI hcs.2 hel)
-  case case31 =>
+  case case34 =>
     intro id bd env ih hI hbd
     simp only [execLoop]
     exact Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (ih hI hbd))
+  case case31 =>
+    intro id cs el env ih hI hcs hel
+    simp only [execDispatch]
+    refine Rl.loop _ (Rl.iteration c (wctx c b) rfl rfl (Rl.bind_right fun fr => ?_))
+    cases fr.cells id with
+    | none => exact Rl.refl _
+    | some x => exact ih x hI hcs hel
+  case case28 =>
+    intro i rest env v cs el hop ih hI hi _
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [everyInst, Bool.and_eq_true] at hi
+    simp only [inst, execInst, wctx, selectorOf_withBody]
+    exact Rl.bind_right fun _ => Rl.bind_right fun _ => ih hI hi.2.1 hi.2.2
+  case case29 =>
+    intro i rest env t v hop _ _ _
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [inst, execInst, wctx, selectorOf_withBody]
+    exact Rl.refl _
   case case3 =>
     intro i rest env index hop v hv ih hI hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -916,11 +938,8 @@ theorem execBody_walk
     intro i rest env v cs el hop ih hI hi _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [everyInst, Bool.and_eq_true] at hi
-    simp only [inst, execInst, wctx, operand_withBody]
-    refine Rl.bind_right fun w => ?_
-    cases w
-    case int s n x => exact ih s n x hI hi.2.1 hi.2.2
-    all_goals exact Rl.refl _
+    simp only [inst, execInst, wctx, selectorOf_withBody]
+    exact Rl.bind_right fun x => ih x hI hi.2.1 hi.2.2
   case case14 =>
     intro i rest env hop hr ih hI hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -1022,8 +1041,8 @@ theorem execBody_walk
     case errOk x => exact ihr x (hset _ env x hi.1 hI) hrest
     case errErr n => exact ihe hI hi.2
     all_goals exact Rl.refl _
-  case case28 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 ih hI hi
+  case case30 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20 h21 h22 ih hI hi
       hrest
     obtain ⟨id, ty, op⟩ := i
     have hq := everyInst_self hi
@@ -1038,16 +1057,14 @@ theorem execBody_walk
         | exact (h18 _ _ rfl).elim
         | (simp only [inst, execInst, wctx, evalStep_withBody]
            exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
-    case loopSwitchBr =>
-      simp only [inst, execInst, wctx, evalStep_withBody]
-      exact Rl.bind (Rl.refl _) fun v => ih v (hset _ env v hq hI) hrest
     all_goals first
       | exact (h1 _ rfl).elim | exact (h2 _ rfl).elim | exact (h3 _ rfl).elim
       | exact (h4 _ _ rfl).elim | exact (h5 _ rfl).elim | exact (h6 _ rfl).elim | exact (h7 rfl).elim
       | exact (h8 rfl).elim | exact (h9 _ _ _ rfl).elim | exact (h10 _ _ _ rfl).elim
       | exact (h11 rfl).elim | exact (h12 _ rfl).elim | exact (h13 _ _ rfl).elim
       | exact (h15 _ rfl).elim | exact (h16 _ _ rfl).elim | exact (h17 _ _ rfl).elim
-      | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim
+      | exact (h19 _ rfl).elim | exact (h20 _ _ rfl).elim | exact (h21 _ _ _ rfl).elim
+      | exact (h22 _ _ rfl).elim
       | (simp only [inst, execInst, wctx, evalStep_withBody]
          exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest)
 

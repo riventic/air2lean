@@ -43,6 +43,7 @@ theorem linux_wait (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) (hcost : P.cost = no
         m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
   -- (the rows' `hword` guard: the word fact, a closed Boolean fact of the list, is a hypothesis
   -- of the walk; so here and below)
+  have := hP.hasWord hi (by rw [hg]; rfl)
   fsym [hP.wordAt hi, wp_osWait hP hc1 rfl hg hok hi]
 
 set_option linter.unusedVariables false in
@@ -67,6 +68,7 @@ theorem linux_wake (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : ThreadId)
     P.WP t (Linux.futex_3arg L.ptr 0x81 1)
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t (L.set g .out rnil)) m')
       G m d := by
+  have := hP.hasWord hi (by rw [hg]; rfl)
   fsym [hP.wordAt hi, wp_osWake hP (w := some (Linux.wakeLimit 1))
       (fun k hk => by cases hk; exact Linux.wakeLimit_pos 1) hg hok hi]
 
@@ -78,6 +80,7 @@ theorem darwin_wait (hP : L.Fits K P U ok) (hc1 : L.c ≠ 1) (hcost : P.cost = n
       (fun _ G' m' d' => d' < d ∧ m'.current = t ∧ P.inv (upd G' t g) m') G m d := by
   have he : (BitVec.ofNat 64 L.c).setWidth 32 = BitVec.ofNat 32 L.c := by
     apply BitVec.eq_of_toNat_eq; simp
+  have := hP.hasWord hi (by rw [hg]; rfl)
   fsym [hP.wordAt hi, wp_osWait hP hc1 he hg hok hi, wp_ulockResult hP]
 
 /-- macOS: `wake(p, n)` with `n > 1` sets `WAKE_ALL` (`__ulock_wake(… | WAKE_ALL, 0)`): by the
@@ -90,6 +93,7 @@ theorem darwin_wakeAll (hP : L.Fits K P U ok) (hcost : P.cost = none) (t : Threa
       (fun r G' m' d' => d' < d ∧ m'.current = t ∧
         (P.inv (upd G' t (L.set g .out rnil)) m' ∨
          r = negErrno32 Darwin.E.INTR ∧ P.inv (upd G' t g) m')) G m d := by
+  have := hP.hasWord hi (by rw [hg]; rfl)
   fsym [hP.wordAt hi, wp_pick hP hi, wp_osWake hP (w := none) (fun k hk => by cases hk) hg hok,
     Darwin.wakeCode_none]
 

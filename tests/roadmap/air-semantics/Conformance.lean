@@ -82,7 +82,7 @@ def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
     | _ => false)
   let harness := if !top then []
     else if bare then ["result: harness: a bare error has no rendering"]
-    else if unrendered f 3 f.ret then
+    else if unrendered f (f.types.size + 1) f.ret then
       ["result: harness: an array, a tuple or an untagged union has no rendering"]
     else []
   harness ++ Census.semReasons p f

@@ -178,6 +178,36 @@ MUTANTS = {
                    'r.2.capacity.toNat = s0.capacity.toNat + Core.capacity xs', 'True')],
         'fails': 'ArenaSpec.Walk',
     },
+    # Wrong sessions (M01): each changes one step of the translated client, and the proof for every allocator
+    # (Session/*.lean) must fail.
+    # The scope is not reset after a request (`serve_loop`: the next request's epoch).
+    'session-no-reset': {
+        'group': 'rest',
+        'edits': [(FIXED, 'session_serve.loop5', 'let _i28 ← (if i25 ==', 'let _i28 ← (if true then pure () else if i25 ==')],
+        'fails': 'Session.Spec',
+        'expect': ['unsolved goals'],
+    },
+    # The scope is not deinitialized at the end (`serve_spec`: `closed`).
+    'session-no-deinit': {
+        'group': 'rest',
+        'edits': [(FIXED, 'session_serve', 'let _i38 ← (if i35 ==', 'let _i38 ← (if true then pure () else if i35 ==')],
+        'fails': 'Session.Spec',
+        'expect': ['unsolved goals'],
+    },
+    # A request that ran out of memory is answered with 0 (`Answers`).
+    'session-oom-as-reply': {
+        'group': 'rest',
+        'edits': [(FIXED, 'session_serve.loop5', 'pure (.br12 none)', 'pure (.br12 (some 0))')],
+        'fails': 'Session.Spec',
+        'expect': ['unsolved goals'],
+    },
+    # The checksum leaves out the first byte of a field (`sumBytes_spec`).
+    'session-sum-skips': {
+        'group': 'rest',
+        'edits': [(FIXED, 'session_sumBytes', 'local3 := (0 :', 'local3 := (1 :')],
+        'fails': 'Session.Copies',
+        'expect': ['unsolved goals'],
+    },
 }
 
 if __name__ == '__main__':

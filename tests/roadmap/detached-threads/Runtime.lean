@@ -244,10 +244,12 @@ def undetachedBesideDetached : ConcM Tgt Nat := do
   pure 0
 
 /-- **Every thread that is left runs on after `main`'s end, detached or not**: `a` reads `main`'s dead
-local, whether `b` has started or sleeps. -/
+local when `b` has not started, when it has started, and when it sleeps (its second turn, with option 0 of
+the futex wait). -/
 theorem undetached_beside_detached_illegal :
     run [0, 0, 1] undetachedBesideDetached = .illegal ∧
-      run [0, 0, 2, 0, 1] undetachedBesideDetached = .illegal := by decide +kernel
+      run [0, 0, 2, 1] undetachedBesideDetached = .illegal ∧
+        run [0, 0, 2, 2, 0, 1] undetachedBesideDetached = .illegal := by decide +kernel
 
 /-- The process exits first. -/
 theorem undetached_beside_detached_exits : run [0, 0, 0] undetachedBesideDetached = .ok 0 := by

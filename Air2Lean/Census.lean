@@ -21,14 +21,14 @@ namespace Air2Lean.Census
 open Lean (Json toJson)
 
 /-- Why `Sem` does not cover `f` (a function of `p`): its parameter and result types
-(`Sem.kindReason` at the depth of `Sem.argsOk`), then its instructions, nested bodies included
+(`Sem.kindReason` with the fuel of `Sem.argsOk`), then its instructions, nested bodies included
 (`Sem.unsupported`), each as `<constructor>: <reason>`. One entry per occurrence. -/
 def semReasons (p : Program) (f : Func) : List String :=
   let all := Certificate.allInsts f.body
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
   let byId : Std.HashMap InstId Inst := all.foldl (fun m i => m.insert i.id i) {}
   let kind (what : String) (t : TyId) : Option String :=
-    (Sem.kindReason f 3 t).map (s!"{what}: {·}")
+    (Sem.kindReason f (f.types.size + 1) t).map (s!"{what}: {·}")
   f.params.toList.filterMap (kind "parameter") ++ (kind "result" f.ret).toList ++
     all.toList.flatMap fun i =>
       (Sem.unsupported f (Sem.cellPtr f (byId[·]?) (all.size + 1)) (types[·]?) (fun n => (p.lookup n).isSome) i).map
