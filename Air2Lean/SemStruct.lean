@@ -534,5 +534,8 @@ attribute [air_sem] constAgg constAgg_agg constAggs noBody_types noBody_layouts 
   toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true structTy aggCount? initCount?
   sentinelValue?_struct Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
+-- A register local that is set field by field (`cellWrite`): the list of its fields, with one replaced.
+attribute [air_sem] List.map_toArray List.map_cons List.map_nil List.replicate_succ
+  List.replicate_zero List.set_cons_zero List.set_cons_succ Option.filter_some
 
 end Air2Lean.Sem

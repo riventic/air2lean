@@ -6304,48 +6304,10 @@ theorem shrChk_const {n m : Nat} (s : Bool) (a : BitVec n) (k : Nat) (h : k % 2 
     Zig.shrChk s a (BitVec.ofNat m k) = pure (Zig.shr s a (BitVec.ofNat m k)) := by
   simp [Zig.shrChk, Zig.shiftCountOk, h]
 
-/-! `execInst` binds what a `store` did (`Env.hold`) and then runs the rest of the body under that
-binder. `simp` normalizes such a rest once with the bound value unknown and again when it is known,
-so a body with `n` stores costs `2 ^ n`. `execInst_store` states the same step with the rest under no
-such binder. An `if` before the rest (`alloc`: `regAlloc`, `copyAlloc`) has the same cost when both
-branches are normalized before the condition is decided, so `reduceIte` runs first (`↓`). -/
-
-/-- The environment after the store of `v` through `p`, as a function of the one before. -/
-def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
-  match (operand f env p).run with
-  | some (.ok .refNew) => match (refStore f env p v).run with
-    | some (.ok w) => env.hold p (some w)
-    | _ => env
-  | _ => env
-
-theorem run_pure_result {α : Type} (a : α) : (pure a : Result α).run = some (.ok a) := rfl
-
-theorem execInst_store (c : Ctx) (id : InstId) (ty : TyId) (p v : Val) (rest : List Inst) (env : Env) :
-    execInst c ⟨id, ty, .store p v⟩ rest env = (do
-      (do
-        match ← liftR (operand c.func env p) with
-        | .cell k pt path => do
-          let x ← liftR (cellVal c.func env v)
-          let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
-          modify (·.setCell k w)
-        | .refNew => do let _ ← liftR (refStore c.func env p v)
-        | _ => do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))
-      execBody c rest ((env.held c.func p v).set id ty .void)) := by
-  have lift_pure : ∀ {α β : Type} (a : α) (k : α → SM β), (liftR (pure a) >>= k) = k a := fun _ _ => rfl
-  simp only [execInst, bind_assoc]
-  unfold Env.held
-  rcases result_split (operand c.func env p) with h | ⟨e, h⟩ | ⟨x, h⟩
-  · rw [h]; rfl
-  · rw [h]; rfl
-  · rw [h, lift_pure, lift_pure]
-    cases x
-    case refNew =>
-      simp only [run_pure_result, bind_assoc, map_eq_pure_bind, pure_bind]
-      rcases result_split (refStore c.func env p v) with h | ⟨e, h⟩ | ⟨w, h⟩ <;> rw [h] <;> rfl
-    all_goals simp only [run_pure_result, bind_assoc, pure_bind, Env.hold_none]
-
-attribute [air_sem ↓] execInst_store reduceIte
-attribute [air_sem] Env.held run_pure_result
+/-! An `if` before the rest of a body (`alloc`: `regAlloc`, `copyAlloc`) has both branches normalized before the
+condition is decided, so `reduceIte` runs first (`↓`). A pointer's value selects the arm of a `load`, a `store` and a
+field pointer in the same way: `Air2Lean/SemLocals.lean`, §Steps through a pointer. -/
+attribute [air_sem ↓] reduceIte
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
   evalMem ptrOperand operandTy Func.plainPtr plainPtrOf loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
@@ -6377,9 +6339,9 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  copyAlloc givesCopy notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  regAlloc onlyUses notUse cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs cellRead Value.part
-  cellWrite cellVal Frame.setCell_cells
+  givesCopy notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
+  onlyUses notUse cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs
+  cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
   ptrProject_elem_size_zero Nat.min_def ite_self Nat.reduceLeDiff
@@ -6413,7 +6375,7 @@ attribute [air_sem] match_isPtr
 /-! A certificate has its own law for each lane-wise operation on vectors (`Certificate.vecFacts`), which goes
 first: an equation at a low priority, where the name of the definition would unfold it before its arguments are
 simplified. -/
-attribute [air_sem low] evalLanes.eq_def
+attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def
 
 end Cert
 

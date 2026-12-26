@@ -36,7 +36,9 @@ EXAMPLES = ['asm', 'atomics', 'basic', 'errors', 'floatconv', 'floats', 'iogroup
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
-    'atomics': ['atomics.mpWriter', 'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.ww'],
+    'atomics': ['atomic.Value(u32).init', 'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.mpWriter',
+                'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.sbRelaxed', 'atomics.stackPush',
+                'atomics.twoPlusTwoW', 'atomics.ww'],
     'basic': ['basic.absDiff', 'basic.clampAdd', 'basic.classify', 'basic.scale', 'basic.sum', 'basic.tardiness',
               'basic.totalWeightedTardiness', 'basic.weightedTardiness'],
     'errors': ['errors.digitOrZero', 'errors.parseDigit', 'errors.sumDigits'],
@@ -51,7 +53,8 @@ CERTIFIED = {
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
                'slices.sumSlice', 'slices.sumZ', 'slices.total'],
-    'threads': ['threads.bump', 'threads.disjoint', 'threads.race', 'threads.swapFlag', 'threads.writeFlag'],
+    'threads': ['atomic.Value(threads.Phase).init', 'atomic.Value(u32).init', 'threads.bump', 'threads.disjoint',
+                'threads.race', 'threads.swapFlag', 'threads.writeFlag', 'threads.xchgRace'],
     'vectors': ['vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
                 'vectors.orLanes', 'vectors.pick', 'vectors.reverse', 'vectors.sMod', 'vectors.sRem', 'vectors.satAdd',
                 'vectors.splatAdd', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',

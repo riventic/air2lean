@@ -201,6 +201,7 @@ partial def printOp : Op → Option String
       pure s!"\{ items := {arr printVal c.items}, ranges := {ranges}, body := {← printBody c.body} }"
     return s!"(.switchBr {printVal v} {arr id cases} {← printBody e})"
   | .ret v => some s!"(.ret {printVal v})"
+  | .retLoad p => some s!"(.retLoad {printVal p})"
   | .unreach => some ".unreach"
   | .trap => some ".trap"
   | .line n => some s!"(.line {n})"
@@ -728,6 +729,10 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .load p => do
     let _ ← ptrVal p
     unless cellTy p i.ty do throw s!"inst {i.id}: a load of a type outside the fragment{noDictsNote f}"
+  -- The result, read from the return pointer: a register local, or memory.
+  | .retLoad p => do
+    let some t := Sem.retLoadTy? f (← ptrVal p) | throw s!"inst {i.id}: a result without bits, read through a pointer"
+    unless cellTy p t do throw s!"inst {i.id}: a load of a type outside the fragment{noDictsNote f}"
   | .store p v => do
     let _ ← ptrVal p
     vals [v]
@@ -1113,8 +1118,13 @@ def inMemory (f : Func) : Val → Bool :=
 /-- The struct types that `f` loads from memory, the items of its slices included. -/
 def readStructs (f : Func) : Array TyId :=
   let inMem := inMemory f
+  let tys : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
+  let retTy : Val → Option TyId
+    | .inst x => (tys[x]?).bind (Sem.retLoadTy? f)
+    | _ => none
   let read := ((allInsts f.body).filterMap fun i => match i.op with
     | .load p => if inMem p then some i.ty else none
+    | .retLoad p => if inMem p then retTy p else none
     | .ptrElemVal .. | .sliceElemVal .. => some i.ty
     | _ => none) ++ f.params.filterMap fun p => if f.plainSlice p then Sem.pointee? f p else none
   read.filter (memStruct f)
@@ -1913,7 +1923,8 @@ def openFacts (c : StructCtx) (f : Func) (air : String) : Except String (Array S
 /-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
 `Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
 the kernel evaluates them (`Air2Lean/SemLocals.lean`), and a step rewrites by the results. `↓`: a fact
-applies before `simp` opens the function in it. -/
+applies before `simp` opens the function in it. The class of an `alloc` is also a rule for after its
+arguments are simplified: the instruction's id and type are projections until then. -/
 def localFacts (f : Func) (air : String) : Except String (Array String) := do
   let some depth := (List.range 256).find? fun n => (Sem.flat n f.body.toList).isSome
     | throw s!"function {f.name}: bodies nested deeper than 255"
@@ -1926,9 +1937,12 @@ def localFacts (f : Func) (air : String) : Except String (Array String) := do
     unless reg do
       facts := facts.push (s!"copy{i.id}", "copyAlloc_flat", s!"copyAlloc {air} {i.id} {i.ty}",
         bool (Sem.copyAlloc f i.id i.ty))
+  let names := facts.toList.map fun (n, _) => s!"{air}_{n}"
+  let classes := names.drop 1
   return facts.map (fun (n, law, lhs, rhs) =>
       s!"theorem {air}_{n} : {lhs} = {rhs} := {law} {depth} (by decide +kernel)") ++
-    #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map fun (n, _) => s!"{air}_{n}")}", ""]
+    #[s!"attribute [local air_sem ↓] {" ".intercalate names}"] ++
+    (if classes.isEmpty then #[] else #[s!"attribute [local air_sem] {" ".intercalate classes}"]) ++ #[""]
 
 /-- The facts of `f`'s types that a step of a concurrent function rewrites with: the kind of each atomic
 op's pointee (`Sem.atomicFor?`), the parts of each aggregate (`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/

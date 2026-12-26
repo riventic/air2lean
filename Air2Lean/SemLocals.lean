@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemUb
 
 /-!
 # The locals of a function, evaluated by the kernel
@@ -9,6 +9,8 @@ does not evaluate, and `simp` pays for each of them instruction by instruction. 
 instructions of a body by recursion on the nesting depth, and each walk is a fold over it
 (`walk_flat`). A certificate (`Air2Lean/Certificate.lean`, `localFacts`) states each class of its
 function's locals and lets the kernel evaluate the fold.
+
+§Steps through a pointer has the laws by which a certificate opens a `load`, a `store` and a field pointer.
 -/
 
 namespace Air2Lean.Sem
@@ -162,5 +164,151 @@ theorem slotsOf_flat {ss : List (InstId × Nat × Nat)} (h : (flat n f.body.toLi
   rw [slotOf, regAlloc_flat (b := regFlat f xs i.id i.ty) n (by rw [hx]; rfl),
     copyAlloc_flat (b := copyFlat f xs i.id i.ty) n (by rw [hx]; rfl)]
   rfl
+
+/-! ## Steps through a pointer
+
+A `load`, a `store` and a `struct_field_ptr` select their arm by the value of their pointer: a register local or a
+part of it, a read-only copy, an address. `simp` normalizes the arms of such a selection once with the value
+unknown and again when it is known, and a `store` (which binds what a read-only copy gets, `Env.hold`) does so with
+the rest of the body: `n` of them cost `2 ^ n`. Here each selection is a function of its own, with one law for
+each value that decides it, so `simp` opens it only then; and `execInst_store` has the rest of the body under no
+binder of the store's. -/
+
+namespace Cert
+open Zig
+
+/-- The environment after the store of `v` through `p`, as a function of the one before. -/
+def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
+  match (operand f env p).run with
+  | some (.ok .refNew) => match (refStore f env p v).run with
+    | some (.ok w) => env.hold p (some w)
+    | _ => env
+  | _ => env
+
+theorem run_pure_result {α : Type} (a : α) : (pure a : Result α).run = some (.ok a) := rfl
+
+theorem cellRead_unset (t : Ty) (path : List Nat) : cellRead t none path = throw .unspecified := rfl
+theorem cellRead_whole (t : Ty) (v : Value) : cellRead t (some v) [] =
+    if valOk t v then pure v else if v.anyUndef then throw .unspecified else stuck := rfl
+theorem cellRead_part (t : Ty) (v : Value) (k : Nat) (path : List Nat) : cellRead t (some v) (k :: path) =
+    match v.part (k :: path) with
+    | some w => if valOk t w then pure w else if w.anyUndef then throw .unspecified else stuck
+    | none => stuck := rfl
+theorem cellWrite_whole (f : Func) (pt : TyId) (c x : Option Value) : cellWrite f pt c x [] = pure x := rfl
+theorem cellWrite_part (f : Func) (pt : TyId) (c x : Option Value) (k : Nat) (path : List Nat) :
+    cellWrite f pt c x (k :: path) =
+      match (pointee? f pt).bind fun t => Value.setPart f (x.getD .undef) (k :: path) t (c.getD .undef) with
+      | some v => pure (some v)
+      | none => stuck := rfl
+
+/-- What `struct_field_ptr` does at the value `w` of its base (`evalMem`), as a function of its own: its laws
+below are for a value that is a constructor, so `simp` does not normalize the arms with the value unknown. -/
+def fieldPtrAt (f : Func) (env : Env) (base : Val) (idx : Nat) (rt : TyId) (w : Value) : MemM Value :=
+  match w with
+  | .cell a pt path =>
+    if (operandTy env base).any fun t => (cellField? f t idx rt).isSome then pure (.cell a pt (path ++ [idx]))
+    else StateT.lift stuck
+  | .ref t v => match (operandTy env base).bind fun u => if pointee? f u == some t then cellField? f u idx rt else none with
+    | some c => do pure (.ref c (← StateT.lift (v.field idx)))
+    | none => StateT.lift stuck
+  | _ => do
+    let (q, _) ← StateT.lift (fieldBaseOperand f env base)
+    match (operandTy env base).bind (fieldPtrOffset? f · idx rt) with
+    | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) rt q (·.add off)))
+    | none => StateT.lift stuck
+
+section
+variable (f : Func) (env : Env) (id ty : TyId) (base : Val) (idx : Nat)
+
+theorem evalMem_fieldPtr : evalMem f env ⟨id, ty, .fieldPtr base idx⟩ =
+    (StateT.lift (operand f env base) : MemM Value) >>= fun w => fieldPtrAt f env base idx ty w := by
+  simp only [evalMem]; rfl
+
+theorem fieldPtrAt_cell (a : InstId) (pt : TyId) (path : List Nat) :
+    fieldPtrAt f env base idx ty (.cell a pt path) =
+      if (operandTy env base).any fun t => (cellField? f t idx ty).isSome then pure (.cell a pt (path ++ [idx]))
+      else StateT.lift stuck := rfl
+
+theorem fieldPtrAt_ref (t : TyId) (v : Value) : fieldPtrAt f env base idx ty (.ref t v) =
+    match (operandTy env base).bind fun u => if pointee? f u == some t then cellField? f u idx ty else none with
+    | some c => do pure (.ref c (← StateT.lift (v.field idx)))
+    | none => StateT.lift stuck := rfl
+
+theorem fieldPtrAt_ptr (p : Zig.Ptr) : fieldPtrAt f env base idx ty (.ptr p) = (do
+    let (q, _) ← StateT.lift (fieldBaseOperand f env base)
+    match (operandTy env base).bind (fieldPtrOffset? f · idx ty) with
+    | some off => do pure (.ptr (← projectTo f ((operandTy env base).getD 0) ty q (·.add off)))
+    | none => StateT.lift stuck) := rfl
+
+end
+
+section
+variable {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
+  [BodyMonad M Tgt] (c : Ctx M) (env : Env) (id ty : TyId) (p v : Val) (rest : List Inst)
+
+/-- What a `load` does at the value `w` of its pointer (`execInst`). -/
+def loadAt (w : Value) : StateT Frame M Value :=
+  match w with
+  | .cell k _ path => do liftR (cellRead (tyOf c.func ty) ((← get).cells k) path)
+  | .ref t v => liftR (if t = ty then pure v else stuck)
+  | _ => liftMem (evalMem c.func env ⟨id, ty, .load p⟩)
+
+theorem execInst_load : execInst c ⟨id, ty, .load p⟩ rest env = (do
+    let v ← liftR (operand c.func env p) >>= fun w => loadAt c env id ty p w
+    execBody c rest (env.set id ty v)) := by
+  simp only [execInst]; rfl
+
+theorem loadAt_cell (k : InstId) (pt : TyId) (path : List Nat) : loadAt c env id ty p (.cell k pt path) =
+    (do liftR (cellRead (tyOf c.func ty) ((← get).cells k) path)) := rfl
+theorem loadAt_ref (t : TyId) (v : Value) : loadAt c env id ty p (.ref t v) =
+    liftR (if t = ty then pure v else stuck) := rfl
+theorem loadAt_ptr (q : Zig.Ptr) : loadAt c env id ty p (.ptr q) =
+    liftMem (evalMem c.func env ⟨id, ty, .load p⟩) := rfl
+
+/-- What a `store` does at the value `w` of its pointer (`execInst`), but for the value that a read-only copy
+gets (`Env.held`). -/
+def storeAt (w : Value) : StateT Frame M Unit :=
+  match w with
+  | .cell k pt path => do
+    let x ← liftR (cellVal c.func env v)
+    let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
+    modify (·.setCell k w)
+  | .refNew => do let _ ← liftR (refStore c.func env p v)
+  | _ => do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩)
+
+theorem storeAt_cell (k : InstId) (pt : TyId) (path : List Nat) : storeAt c env id ty p v (.cell k pt path) = (do
+    let x ← liftR (cellVal c.func env v)
+    let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
+    modify (·.setCell k w)) := rfl
+theorem storeAt_refNew : storeAt c env id ty p v .refNew = (do let _ ← liftR (refStore c.func env p v)) := rfl
+theorem storeAt_ptr (q : Zig.Ptr) : storeAt c env id ty p v (.ptr q) =
+    (do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩)) := rfl
+
+theorem execInst_store [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M] :
+    execInst c ⟨id, ty, .store p v⟩ rest env = (do
+      liftR (operand c.func env p) >>= fun w => storeAt c env id ty p v w
+      execBody c rest ((env.held c.func p v).set id ty .void)) := by
+  simp only [execInst, bind_assoc]
+  unfold Env.held
+  rcases result_split (operand c.func env p) with h | ⟨e, h⟩ | ⟨x, h⟩
+  · rw [h, liftR_stuck_bind, liftR_stuck_bind]
+  · rw [h, liftR_throw_bind, liftR_throw_bind]
+  · rw [h, liftR_pure_bind, liftR_pure_bind]
+    cases x
+    case refNew =>
+      simp only [run_pure_result, storeAt, bind_assoc, map_eq_pure_bind, pure_bind]
+      rcases result_split (refStore c.func env p v) with h | ⟨e, h⟩ | ⟨w, h⟩
+      · rw [h, liftR_stuck_bind, liftR_stuck_bind]
+      · rw [h, liftR_throw_bind, liftR_throw_bind]
+      · rw [h, liftR_pure_bind, liftR_pure_bind]; rfl
+    all_goals simp only [run_pure_result, storeAt, bind_assoc, pure_bind, Env.hold_none]
+end
+
+attribute [air_sem ↓] evalMem_fieldPtr execInst_load execInst_store
+attribute [air_sem] fieldPtrAt_cell fieldPtrAt_ref fieldPtrAt_ptr loadAt_cell loadAt_ref loadAt_ptr
+  storeAt_cell storeAt_refNew storeAt_ptr Env.held run_pure_result
+  cellRead_unset cellRead_whole cellRead_part cellWrite_whole cellWrite_part Value.part Value.setPart Value.anyUndef
+
+end Cert
 
 end Air2Lean.Sem
