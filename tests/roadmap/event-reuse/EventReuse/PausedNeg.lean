@@ -39,7 +39,7 @@ theorem event_set [TlsSite] (hv : 0 ≤ io.vtable.off)
     (hi : ((twiceCode F).P io).inv (upd G 0 (gO rM { ph := .w1 })) m) :
     ((twiceCode F).P io).WP 0 (solvePausedWithin io sv EV.ptr budget cap)
       (fun _ G' _ _ => (G' 0).2.ph = .s1) G m d := by
-  refine WP.mono (fun _ _ _ _ _ => ?_)
+  refine WP.mono (fun _ G' _ _ _ => ?_)
     (within_main hFt hv hnow hV hstep hB henv hrdy (.inl ⟨rfl, rfl⟩) hK hc hi)
 
 end EventReuse.PausedClient
