@@ -20,8 +20,8 @@ unfolded in a `WP` walk.
 
 - **`MemM` segments** of a thread that owns its part (`FOwned`): `WP.liftMem_fowned` (a
   partial thread triple, for a protocol with `Proto.Partial`) and `WP.liftMem_fownedT` (a total
-  one, for every protocol). The segment's triple is walked by the thread backend, its post
-  inferred.
+  one, for every protocol; `WP.allocStack_fowned` for a stack local, which may find the stack
+  full). The segment's triple is walked by the thread backend, its post inferred.
 - **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result, of a program's own
   function by the caller's lemma of its run, `fsym [square_run]`; the checked `+`/`-`/`*`
   that do not overflow by `WP.liftMem_add`/`_sub`/`_mul`, their values as facts),
