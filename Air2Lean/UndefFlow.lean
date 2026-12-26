@@ -87,6 +87,10 @@ structure Ctx where
   mem : Bool
   /-- The function can return bytes. -/
   retOk : Bool
+  /-- The functions that a call runs, all of them translated (`Func.callTargets?`), and those that an
+  indirect call can run besides other code. -/
+  targets : Val → Option (Array String)
+  known : Val → Array String
 
 def Ctx.errBits (c : Ctx) : Nat := c.f.dialect.errorSetBits
 
@@ -302,12 +306,13 @@ def step (i : Inst) : M Unit := do
           let rs := inItem rs stride
           if !rs.isEmpty then setVal i.id i.ty rs
   | .call callee args =>
-    if let .func name .. := callee then
+    if let some targets := c.targets callee then
       for (a, k) in args.zipIdx do
-        if paramOk name k then
-          if let some rs ← flowing a then
-            modify fun s => { s with args := s.args.push (name, k, rs) }
-      if let some rs := tables.rets[name]? then setVal i.id i.ty rs
+        if let some rs ← flowing a then
+          for name in targets do
+            if paramOk name k then modify fun s => { s with args := s.args.push (name, k, rs) }
+    let rets := (c.known callee).filterMap (tables.rets[·]?)
+    if !rets.isEmpty then setVal i.id i.ty (rets.foldl union #[])
   | op =>
     if let some v := op.madeValue? i.ty then
       -- The undefined parts of the constants in it, and those of the values.
@@ -383,9 +388,8 @@ def Ctx.useOk (c : Ctx) (vals : Std.HashMap InstId Ranges) (retRaw : Bool)
       | none => true
   | .ret v => isX v && retRaw
   | .br t v => isX v && vals.contains t
-  | .call callee args => match callee with
-    | .func name .. => args.zipIdx.all fun (a, k) => !isX a || argOk name k
-    | _ => false
+  | .call callee args => !isX callee && (c.targets callee).any fun targets =>
+    args.zipIdx.all fun (a, k) => !isX a || targets.all (argOk · k)
   | op => vals.contains u.id && ((op.madeValue? u.ty).bind (madeParts? types layouts c.errBits)).isSome
 
 /-! ## The program -/
@@ -395,11 +399,13 @@ function, `f` has no value to carry as bytes. -/
 private def hasUndefined (insts : Array Inst) : Bool :=
   insts.any fun i => (placeOperands i.op).any (·.hasUndefExcept fun _ => false)
 
-/-- The functions of `funcs` with a signature that the program fixes: the target of a function
-pointer, a thread or a task, or of a call with a C-ABI conversion. -/
-private def fixedSignature (funcs : Array Func) : Std.HashSet String :=
+/-- The functions of `funcs` whose signature code outside them fixes: the target of a thread or a
+task, of a call with a C-ABI conversion, or of a function pointer that the environment of an open
+interface can have (`Func.openFnTys`). `refs`: `fnRefs`. -/
+private def fixedSignature (funcs : Array Func) (refs : Array (String × String)) : Std.HashSet String :=
   .ofArray <| (spawnTargets funcs ++ groupTargets funcs).map (·.1) ++ (futureTargets funcs).map (·.1) ++
-    (fnRefs funcs).map (·.2) ++ funcs.flatMap fun f => f.abiCalls.map (·.callee)
+    funcs.flatMap fun f => f.abiCalls.map (·.callee) ++
+      (refs.filter fun (tn, _) => f.openFnTys.contains tn).map (·.2)
 
 /-- `funcs` with the values that they carry as bytes (`Func.raw`). `modelled`: the symbols with a
 registry model. -/
@@ -408,22 +414,25 @@ partial def apply (funcs : Array Func) (modelled : String → Bool := fun _ => f
   let sources := insts.map hasUndefined
   if !sources.contains true then return funcs
   let refs := fnRefs funcs
-  let fixed := fixedSignature funcs
+  let fixed := fixedSignature funcs refs
   let byName : Std.HashMap String Func := funcs.foldl (fun m f => m.insert f.name f) {}
   let translated (n : String) : Bool := match byName[n]? with
     | some f => !modelled n && !modelledStdFn n f.allocatorModel f.ioModel && !ownerCheckedUnlocks.contains n
     | none => false
   let read := readParams funcs refs translated
   let mem : Std.HashSet String := .ofArray (memoryFunctions funcs)
-  let callees := insts.map (·.filterMap fun i => match i.op with
-    | .call (.func n ..) _ => some n
-    | _ => none)
+  let callees := funcs.map fun f => dedup (f.callees refs)
   let ctxOf (f : Func) (j : Nat) (locals : Array InstId) : Ctx :=
     let f := { f with raw := { locals } }
     let sizeOf (t : TyId) := ((modelLayout f.types f.layouts t f.dialect.errorSetBits).toOption.map (·.1)).getD 0
     { f, index := f.operandTypes, places := places f insts[j]! sizeOf f.dialect.errorSetBits,
       byteLocals := byteLocals f, escaping := escapingAllocs f, mem := mem.contains f.name,
-      retOk := !fixed.contains f.name && translated f.name }
+      retOk := !fixed.contains f.name && translated f.name
+      targets := f.callTargets? refs translated
+      known := fun callee => match callee with
+        | .func n .. => #[n]
+        | _ => ((f.calleeValFnTy? callee).map fun tn =>
+            (refs.filter (·.1 == tn)).map (·.2)).getD #[] }
   -- `decoded`: the values of each function that a use cannot take as bytes; `noParams`: the
   -- parameters among them. Both only grow, and the tables are built anew from them.
   let mut decoded : Array (Std.HashSet InstId) := funcs.map fun _ => {}
@@ -493,8 +502,8 @@ partial def apply (funcs : Array Func) (modelled : String → Bool := fun _ => f
         locals := (tables.locals[f.name]?).getD #[]
         params := (Array.range f.params.size).filter fun k => tables.params.contains (f.name, k)
         ret := tables.rets.contains f.name
-        callees := dedup (callees[j]!.filter tables.rets.contains)
-        args := (dedup callees[j]!).flatMap fun n =>
+        callees := callees[j]!.filter tables.rets.contains
+        args := callees[j]!.flatMap fun n =>
           (Array.range (((byName[n]?).map (·.params.size)).getD 0)).filterMap fun k =>
             if tables.params.contains (n, k) then some (n, k) else none } }
 where

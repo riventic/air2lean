@@ -34,54 +34,56 @@ theorem copyAlloc_eq (f : Func) (a : InstId) (pt : TyId) :
       cntBody (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
         f.body.toList == 0) := rfl
 
-/-- `f` with the body `b`, everything else unchanged. -/
-def _root_.Air2Lean.Func.withBody (f : Func) (b : Array Inst) : Func := { f with body := b }
+/-- `f` with the body `b`, everything else unchanged but, if the body has other instruction IDs, the
+values carried as bytes (`Func.raw`), which `Sem` does not read. -/
+def _root_.Air2Lean.Func.withBody (f : Func) (b : Array Inst) (raw : RawValues := f.raw) : Func :=
+  { f with body := b, raw }
 
 section WithBody
-variable (f : Func) (b : Array Inst)
+variable (f : Func) (b : Array Inst) {raw : RawValues}
 
-theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b) env v = operand f env v := rfl
+theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b raw) env v = operand f env v := rfl
 
-theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b) env v = cellVal f env v := rfl
+theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b raw) env v = cellVal f env v := rfl
 
-theorem allocVal_withBody {i : Inst} (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty)
-    (size align : Nat) : allocVal (f.withBody b) i size align = allocVal f i size align := by
+theorem allocVal_withBody {i : Inst} (h : copyAlloc (f.withBody b raw) i.id i.ty = copyAlloc f i.id i.ty)
+    (size align : Nat) : allocVal (f.withBody b raw) i size align = allocVal f i size align := by
   simp only [allocVal, h]
 
 theorem refStore_withBody (env : Env) (p v : Val) :
-    refStore (f.withBody b) env p v = refStore f env p v := rfl
+    refStore (f.withBody b raw) env p v = refStore f env p v := rfl
 
 theorem errUnionOperand_withBody (env : Env) (v : Val) :
-    errUnionOperand (f.withBody b) env v = errUnionOperand f env v := rfl
+    errUnionOperand (f.withBody b raw) env v = errUnionOperand f env v := rfl
 
 theorem sliceOperand_withBody (env : Env) (v : Val) :
-    sliceOperand (f.withBody b) env v = sliceOperand f env v := rfl
+    sliceOperand (f.withBody b raw) env v = sliceOperand f env v := rfl
 
 theorem indexOperand_withBody (env : Env) (v : Val) :
-    indexOperand (f.withBody b) env v = indexOperand f env v := rfl
+    indexOperand (f.withBody b raw) env v = indexOperand f env v := rfl
 
-theorem itemLayout_withBody (t : TyId) (a : Nat) : itemLayout (f.withBody b) t a = itemLayout f t a := rfl
+theorem itemLayout_withBody (t : TyId) (a : Nat) : itemLayout (f.withBody b raw) t a = itemLayout f t a := rfl
 
-theorem tyOf_withBody (t : TyId) : tyOf (f.withBody b) t = tyOf f t := rfl
+theorem tyOf_withBody (t : TyId) : tyOf (f.withBody b raw) t = tyOf f t := rfl
 
-theorem pointee_withBody (t : TyId) : pointee? (f.withBody b) t = pointee? f t := rfl
+theorem pointee_withBody (t : TyId) : pointee? (f.withBody b raw) t = pointee? f t := rfl
 
-theorem layoutOf_withBody : layoutOf (f.withBody b) = layoutOf f := rfl
+theorem layoutOf_withBody : layoutOf (f.withBody b raw) = layoutOf f := rfl
 
-theorem ptrAlignOf_withBody (t : TyId) : ptrAlignOf (f.withBody b) t = ptrAlignOf f t := rfl
+theorem ptrAlignOf_withBody (t : TyId) : ptrAlignOf (f.withBody b raw) t = ptrAlignOf f t := rfl
 
 theorem caseHit_withBody (env : Env) (s : Bool) {w : Nat} (x : BitVec w) (sc : SwitchCase) :
-    caseHit (f.withBody b) env s x sc = caseHit f env s x sc := rfl
+    caseHit (f.withBody b raw) env s x sc = caseHit f env s x sc := rfl
 
-theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b) env i = evalMem f env i := by
+theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b raw) env i = evalMem f env i := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> rfl
 
 theorem retLoadVal_withBody (env : Env) (id : InstId) (p : Val) :
-    retLoadVal (f.withBody b) env id p = retLoadVal f env id p := rfl
+    retLoadVal (f.withBody b raw) env id p = retLoadVal f env id p := rfl
 
 theorem valOkIn_withBody (n : Nat) (t : TyId) (v : Value) :
-    valOkIn (f.withBody b) n t v = valOkIn f n t v := by
+    valOkIn (f.withBody b raw) n t v = valOkIn f n t v := by
   induction n generalizing t v with
   | zero => rfl
   | succ n ih =>
@@ -90,13 +92,13 @@ theorem valOkIn_withBody (n : Nat) (t : TyId) (v : Value) :
     split <;> (try rw [ih]) <;> (try simp only [ih]) <;> rfl
 
 theorem argsOk_withBody (ts : List TyId) (args : List Value) :
-    argsOk (f.withBody b) ts args = argsOk f ts args := by
+    argsOk (f.withBody b raw) ts args = argsOk f ts args := by
   induction ts generalizing args with
   | nil => cases args <;> rfl
   | cons t ts ih => cases args <;> simp only [argsOk, valOkIn_withBody, ih]
 
 theorem iteration_withBody (c : Ctx) {α : Type} (body : SM α) :
-    iteration { c with func := c.func.withBody b } body = iteration c body := rfl
+    iteration { c with func := c.func.withBody b raw } body = iteration c body := rfl
 
 end WithBody
 

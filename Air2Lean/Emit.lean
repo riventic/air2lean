@@ -2475,15 +2475,16 @@ partial def FCtx.copyTerm (fc : FCtx) (tid : TyId) : String :=
   | _ => leaf
 
 /-- The value of type `tid` at the pointer `ptr`, not decoded: the bytes of a byte local, or a copy
-of the bytes in memory (`Zig.loadCopy`). -/
-def FCtx.loadRaw (fc : FCtx) (env : Array (InstId × String)) (ptr : Val) (tid : TyId) : Rhs :=
+of the bytes in memory (`Zig.loadCopy`), an action (`true`). Each has one bind. -/
+def FCtx.loadRaw (fc : FCtx) (env : Array (InstId × String)) (ptr : Val) (tid : TyId) :
+    String × Bool :=
   match fc.bytePlace? ptr with
   | some (field, off) =>
     if fc.bytePlaces.any fun (p, root, _) => p == root && ptr.isInst p then
-      .val s!"(← get).{field}" (nested := 1)
-    else .val s!"(Zig.Bytes.part ({fc.emitTyOf tid}) (← get).{field} {off} {fc.sizeOf tid})" (nested := 1)
-  | none => .act s!"Zig.loadCopy ({fc.emitTyOf tid}) {fc.sizeOf tid} {fc.ptrAlign ptr} \
-      {fc.resolveVal env ptr} {fc.copyTerm tid}"
+      (s!"(← get).{field}", false)
+    else (s!"(Zig.Bytes.part ({fc.emitTyOf tid}) (← get).{field} {off} {fc.sizeOf tid})", false)
+  | none => (s!"Zig.loadCopy ({fc.emitTyOf tid}) {fc.sizeOf tid} {fc.ptrAlign ptr} \
+      {fc.resolveVal env ptr} {fc.copyTerm tid}", true)
 
 /-- A call argument. A pure callee gets the items of a `[]const T` argument (`Zig.readSlice`).
 Parameter `param` (`(callee, index)`) of type `Zig.Bytes T` gets the bytes (`rawBytes`). Another
@@ -3248,6 +3249,15 @@ def FCtx.convertedCall (fc : FCtx) (env : Array (InstId × String)) (callee lean
     | none => expr
   (s!"{lean} {String.intercalate " " (xs.map (·.1)).toList}", finish, xs.foldl (· + ·.2) 0)
 
+/-- The result of `call`, which the function `callee` (`none`: other code) returns, as the value of
+`inst`: its bytes (`Func.raw`), or the value decoded from them. With the binds nested in it. -/
+def FCtx.callResult (fc : FCtx) (inst : Inst) (callee : Option String) (call : String) : String × Nat :=
+  let ty := fc.emitTyOf inst.ty
+  match callee.any fc.raw.callees.contains, fc.raw.insts.contains inst.id with
+  | true, false => (fc.storageExpr inst.ty s!"Zig.Bytes.get ({ty}) (← {call}) 0", 1)
+  | false, true => (fc.storageExpr inst.ty s!"((Zig.Enc.encode (α := {ty}) ·) <$> {call})", 0)
+  | _, _ => (call, 0)
+
 /-- Select a call's actual lowering once, using the original canonical identity for model and
 panic classification. Only arms that name executable declarations contribute graph edges. Its
 weight is the call's (`Rhs.act`): one, and one per bind nested in its arguments and result. -/
@@ -3283,14 +3293,16 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
       let lean := (fc.funcNames.find? (·.1 == name)).map (·.2) |>.getD name
       let (term, finish, nested) :=
         fc.convertedCall env name lean args (AbiCall.of? fc.abiCalls name (some tn))
-      let call := finish (fc.callOf name term (fc.memFuncs.contains name))
+      let (call, decode) := fc.callResult inst name (finish (fc.callOf name term (fc.memFuncs.contains name)))
       { EmittedCode.withRefs
-          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {branch call nested} else " #[.function name] with
-        weight := nested }
+          s!"if {rv callee} == (⟨some {block}, 0⟩ : Zig.Ptr) then {branch call (nested + decode)} else "
+          #[.function name] with
+        weight := nested + decode }
     let (last, nested) := match fc.openFnTys.idxOf? tn with
       | some i =>
         let (argsStr, nested) := fc.callArgs env true args
-        (branch s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))" nested, nested)
+        let (call, _) := fc.callResult inst none s!"Zig.callC (Zig.extCall (Ext.call{i} {rv callee} {argsStr}))"
+        (branch call nested, nested)
       | none => ("throw .illegal", 0)
     call (EmittedCode.combine s!"({String.join (arms.toList.map (·.code))}{last})" arms)
       (arms.foldl (· + ·.weight) nested)
@@ -3301,11 +3313,8 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
     let expr := match callee with
       | .func name .. => fc.callOf name term memCallee
       | _ => fc.liftR term
-    let raw := fc.raw.callees.contains source && !fc.raw.insts.contains inst.id
-    let expr := if raw then
-      fc.storageExpr inst.ty s!"Zig.Bytes.get ({fc.emitTyOf inst.ty}) (← {expr}) 0"
-      else expr
-    let nested := nested + if raw then 1 else 0
+    let (expr, decode) := fc.callResult inst source expr
+    let nested := nested + decode
     let expr := finish expr
     match callee with
     | .func name .. => call (EmittedCode.withRefs expr #[.function name]) nested
@@ -3998,7 +4007,9 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
     | none => (env, some <| .unit inst.id (placeholder "set_union_tag with an unknown tag"))
   | .load ptr =>
     if fc.raw.insts.contains inst.id then
-      let (env, l) := bindLet fc env inst.id (fc.loadRaw env ptr inst.ty); (env, some l)
+      let (term, act) := fc.loadRaw env ptr inst.ty
+      let (env, l) := if act then bindAct fc env inst.id term else bindVal fc env inst.id term (nested := 1)
+      (env, some l)
     else if let some (field, off) := fc.bytePlace? ptr then
       -- A byte local: a typed read decodes only the bytes read.
       if !fc.isReferenced inst.id then (env, none)
@@ -4900,9 +4911,9 @@ partial def lowerTerminator (fc : FCtx) (env : Array (InstId × String)) (inst :
     | .void => EmittedCode.literal "pure .ret"
     | _ =>
       let raw := fc.raw.insts.contains inst.id
-      let (v, binds) := if raw then match fc.loadRaw env ptr fc.retTy with
-          | .val e nested => (e, nested)
-          | .act e nested => (s!"(← {e})", nested + 1)
+      let (v, binds) := if raw then
+          let (term, act) := fc.loadRaw env ptr fc.retTy
+          (if act then s!"(← {term})" else term, 1)
         else if fc.isMemPtr ptr then (s!"(← {fc.loadMem ptr (rv ptr)})", 1) else fc.loadPlace ptr
       let mark := fc.naMarkOf inst.id
       let (pre, v) := if mark.isEmpty then ("", v) else (s!"let r ← pure {v}\n{mark}\n", "r")

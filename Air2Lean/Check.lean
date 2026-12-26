@@ -4832,7 +4832,8 @@ def undefValueIssues (funcs : Array Func) : Array ProgramIssue :=
 /-- The `undefined` arguments (`Func.undefArgs`) that a function may read (`readParams`). Zig
 gives `undefined` no value: each read may see another one, and a branch on it is illegal
 behaviour, so neither a default nor one arbitrary value stands for it. An argument that no
-function of the call reads needs none. `modelled`: the symbols with a registry model. -/
+function of the call reads needs none, and one that a function takes as bytes (`Func.raw`) has its
+undefined parts in them. `modelled`: the symbols with a registry model. -/
 def undefArgIssues (funcs : Array Func) (modelled : String → Bool) : Array ProgramIssue := Id.run do
   let calls := funcs.flatMap fun f => f.allInsts.flatMap fun i =>
     (f.undefArgs i.op).map fun (k, _) => (f, i, k)
@@ -4845,15 +4846,15 @@ def undefArgIssues (funcs : Array Func) (modelled : String → Bool) : Array Pro
   let read := readParams funcs refs translated.contains
   calls.filterMap fun (f, i, k) => do
     let .call callee args := i.op | none
-    if let .func name .. := callee then
-      -- The callee takes the argument's bytes (`UndefFlow`).
-      if f.raw.args.contains (name, k) && f.hasUndefParts (args[k]?.getD .void) then none
+    -- A callee can take the argument's bytes (`Func.raw`).
+    let bytes := f.hasUndefParts (args[k]?.getD .void)
     let converted := (f.abiCallsAt callee).any (·.param? k |>.isSome)
     let why : String ← match f.callTargets? refs translated.contains callee with
       | none => some "of a call that can run code that is not translated"
       | some targets =>
         if converted then some "with a C-ABI conversion" else
-        (targets.find? fun t => read.contains (t, k)).map fun t => s!"that '{t}' may read"
+        (targets.find? fun t => read.contains (t, k) && !(bytes && f.raw.args.contains (t, k))).map
+          fun t => s!"that '{t}' may read"
     some { kind := .undefArgument, function := f.name, instruction := i.id,
            message := undefMessage f i.id s!"an `undefined` operand, argument {k} {why}," }
 
