@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 293 rows, 52 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 294 rows, 53 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -74,6 +74,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean. |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
+| [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it | errno lane (2026-12-26, branch claude/errno-rules) | - | - |
 | [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 
@@ -3055,9 +3056,9 @@ Deletion plan: No workaround was built.
 
 Status: **closed**. Requester: X01 lane (2026-12-24, PR #1385).
 
-Historical note: DONE (branch claude/x01-land). `errno` is a block of its own kind (`BlockKind.errno`, ZigLean/Os/Errno.lean) outside the heap of the logic (`BlockKind.mappedLo` against `liveLo`). `Os.mmap`, `Os.mremap`, macOS `nanosleep`, `malloc` and `free` end with `Os.errnoReturn`: the calling thread's cell gets an arbitrary value, as a new cell does, so a failure before the first `__error()` is covered too. `mremap` to a length whose pages reach the end of the address space may fail with `error.InvalidSyscallParameters` (oracle `OsPolicy.mremapInvalid`). Rules: ZigLean/Sep/Os/Errno.lean (`FTotalTriple.bind_errnoReturn`, `ThreadLocal.bind_errnoReturn`). Regressions: tests/roadmap/os-mmap/Check.lean.
+Historical note: DONE (branch claude/x01-land). `errno` is a block of its own kind (`BlockKind.errno`, ZigLean/Os/Errno.lean) outside the heap of the logic (`BlockKind.mappedLo` against `liveLo`). `Os.mmap`, `Os.mremap`, macOS `nanosleep`, `malloc`, `free`, `pthread_create` and `pthread_kill` end with `Os.errnoReturn`: the calling thread's cell gets an arbitrary value, as a new cell does, so a failure before the first `__error()` is covered too. `mremap` to a length whose pages reach the end of the address space may fail with `error.InvalidSyscallParameters` (oracle `OsPolicy.mremapInvalid`). Rules: ZigLean/Sep/Os/Errno.lean (`FTotalTriple.bind_errnoReturn`, `ThreadLocal.bind_errnoReturn`). Regressions: tests/roadmap/os-mmap/Check.lean, tests/roadmap/os-threads/Check.lean (every modelled libc call from `errno = 0`). OSK-02 gives the reason for each call that leaves the cell. (3) was found after the first two and is fixed on branch claude/errno-rules.
 
-Request: Done. Not modelled: macOS `pthread_create` and `pthread_kill` return their error and may also store it in `errno`. The gaps were: (1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2).
+Request: Done. The gaps were: (1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2). (3) macOS `pthread_create` and `pthread_kill` return their error, and the model kept `errno`; the system calls under them store it too. Counterexample on aarch64-macos (macOS 27.2.1): from `errno = 0`, the `pthread_create` that runs out of threads returns `EAGAIN` and leaves 12.
 
 <a id="row-record-law-own-dictionaries"></a>
 ### #record-law-own-dictionaries A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts`
@@ -3387,6 +3388,15 @@ Request: `fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 4
 Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`
 
 Deletion plan: Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function.
+
+<a id="row-errno-std-hand-rows"></a>
+### #errno-std-hand-rows The hand-written std models leave `errno` unchanged where std's code may change it
+
+Status: **open**. Requester: errno lane (2026-12-26, branch claude/errno-rules).
+
+Progress: 
+
+Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). With libc linked, std's code under `mem.Allocator.*` (STD-01), `Thread.spawn` (STD-02), `Io.Group.*` (STD-08) and `Io.async`/`Io.Future` (STD-09) calls `mmap`, `malloc`, `pthread_create` or `pthread_kill`, which may store `errno`; the hand models keep the cell. Counterexample (aarch64-macos, Zig 0.16.0 and 0.17.1): `const e = std.c._errno(); e.* = 0; const s = gpa.alloc(u8, n) catch return e.*;` with `gpa` the page allocator or `c_allocator` and `n = 1 << 60` returns 12 natively; under `--allocator-model std` the translation is accepted and returns 0 in every run. The same program with `Thread.spawn` under `--spawn-policy fallible` is accepted and returns 0 too. Needed: the four models end with `Os.errnoReturn`. For the allocator that is `FTotalTriple.bind_errnoReturn` in the rules of ZigLean/Mem/Alloc.lean. For the threads it is the scheduler's spawn step, successful or failed (`Thread.fork`, `State.spawnOutcome`), whose memory every client of `WP.spawnC` sees. Rejected: a translator error for a program that has both, because std's `posix.clock_gettime` reads `errno` on macOS (after a -1 only), so it would reject examples/threadsync at 0.15.2; and an arbitrary result for every load of the cell, because std's `sleepNanosleep` needs the code of a failed `nanosleep`. Retiring the hand rows closes the row too.
 
 <a id="row-errno-cell-access-rule"></a>
 ### #errno-cell-access-rule No rule loads or stores the `errno` cell

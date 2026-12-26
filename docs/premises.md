@@ -1785,15 +1785,40 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   apart from every other object and from the other threads' cells. The program may read and write
   them. A libc call may change them, whoever holds the pointer: the model gives the cell an
   arbitrary value when the thread first asks for the address and at each call that may store
-  there (`Os.errnoReturn`: `mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`). So no theorem
-  relies on the value that a libc call leaves, but for macOS `nanosleep`'s `-1`, whose code the
+  there (`Os.errnoReturn`: `mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`,
+  `pthread_create`, `pthread_kill`), whether it fails or succeeds. So no theorem
+  relies on the value that such a call leaves, but for macOS `nanosleep`'s `-1`, whose code the
   model stores. Only the cell's own thread may access it: an access by another thread is `.illegal`
   in the model, because it would race with the libc calls of the owner (C11 6.2.4p4 leaves it
   implementation-defined). The cell ends natively with its thread, so no use after that is claimed.
+  The other modelled libc calls leave the cell as it was, because libc stores there only
+  when a system call fails (or for a bad argument) and these calls make none that can:
+  - macOS `__ulock_wait2`, `__ulock_wait`, `__ulock_wake` and `os_unfair_lock_*`: `ULF_NO_ERRNO`, which
+    the model requires of the first three; the kernel then returns the code in the result.
+  - macOS `pthread_join`, `pthread_detach`: `__ulock_*` with `ULF_NO_ERRNO`, and Mach calls, which have
+    no `errno`. The one other system call of `pthread_join` (`__semwait_signal_nocancel`) is for a
+    thread on a stack that the program gave, which the model cannot make.
+  - macOS `pthread_attr_init`, `_destroy`, `_setstacksize`, `_setguardsize`, `pthread_self`,
+    `pthread_threadid_np`, `sched_yield`, `malloc_size`: memory, locks and Mach calls only.
+  - `munmap`, macOS `clock_gettime` and `sysctlbyname("hw.logicalcpu")`, Linux `sched_getaffinity`: with the
+    arguments that the model accepts, their system calls succeed (OSM-01, OSK-01, OST-03).
+
+  The `std.os.linux` functions make their system calls without libc.
+- Model gap: four hand-written std models keep the cell although std's own code may change it
+  with libc: `mem.Allocator` (STD-01: `mmap`, `malloc`), `Thread.spawn` (STD-02: `malloc`,
+  `pthread_create`), `Io.Group` (STD-08) and `Io.async`/`Io.Future` (STD-09: worker threads, their
+  memory and `pthread_kill`). A theorem about a program that calls one of these and also reads
+  `errno` through a pointer from `__error()` or `__errno_location()` is outside this premise
+  ([engine-ledger.md](engine-ledger.md#row-errno-std-hand-rows)).
 - Derived from: `ZigLean.Os.Clock`, `ZigLean.Os.Errno`; tokens `Os.Linux.clock_nanosleep`,
   `Os.Darwin.nanosleep`, `Os.Darwin.__error`, `Os.Linux.__errno_location`; implies THR-01.
 - Sources: [os-threads.md](os-threads.md#clocks), `ZigLean/Os/Clock.lean`,
-  `ZigLean/Os/Errno.lean`; musl `src/errno/__errno_location.c` (`&__pthread_self()->errno_val`).
+  `ZigLean/Os/Errno.lean`; musl `src/errno/__errno_location.c` (`&__pthread_self()->errno_val`),
+  `src/internal/syscall_ret.c`, `src/sched/affinity.c`; for macOS libpthread-539.100.4 (`src/pthread.c`,
+  `src/pthread_cancelable.c`), libplatform-375.120.2 (`src/os/lock.c`), Libc-1752.120.2
+  (`gen/clock_gettime.c`, `gen/nanosleep.c`, `gen/FreeBSD/sysctlbyname.c`), libmalloc-812.100.31
+  (`src/malloc.c`), xnu-12377.121.6 (`bsd/kern/sys_ulock.c`: `ULF_NO_ERRNO`);
+  `tests/roadmap/os-threads/Check.lean` (each call from `errno = 0`).
 
 <a id="osg-01"></a>
 ### OSG-01 — Interrupting signal (`tgkill`, `pthread_kill` of `SIG.IO`)
