@@ -2928,7 +2928,7 @@
   },
   {
    "id": "signal-client-protocol-copies",
-   "title": "Clients with one signalling or setting task have copies of one protocol proof",
+   "title": "Two condition clients with one signalling producer have copies of one protocol proof",
    "status": "open",
    "requester": "lane c14-cond-start (2026-12-25, PR #1468)",
    "progress": "Open. `Proofs/Shared/Late/Protocol.lean` was written from `Proofs/Shared/Handoff/Protocol.lean`: 969 of its 1310 nonblank lines are also in the hand-off's `Protocol`, `Steps` or `Ops` file, and 221 of the 936 of `Late/Steps.lean`. The condition's step (`cstep`) and the event's (`estep`) are the same argument. The differences are the producer's thread (3, not 1), a thread that is joined before the protocol starts (the words are `Ok` for `Alive` threads, `U.g1`) and the read-shared `io` in the hand-off's rest. Not factored in PR #1468, because PR #1455 changed the hand-off's files at the same time; it lands with PR #1547. Not checked: how much of `Proofs/Sync/Gate/Protocol.lean`, which has lemmas of the same names, is the same argument. The same holds for the clients of an event alone: `Facts`, `U`, `Facts.estep` and `estep` of `Proofs/Shared/EventOnce/Protocol.lean` and `U.place` and `inv_move` of `EventOnce/Steps.lean` repeat those of `Proofs/Shared/EventRounds` (review of PR #1547, 2026-12-26). `EventOnce` has one task and one round and no lock, `EventRounds` two tasks, two rounds and a lock with the data.",
