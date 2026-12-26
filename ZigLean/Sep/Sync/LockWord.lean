@@ -2495,9 +2495,7 @@ theorem WInv.held_of_sleep {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} (h
     ⟨-, hb, -⟩ | ⟨-, bid, blk, o, v, ha, -, hv, ⟨rfl, -, -⟩ | ⟨-, hb, -⟩⟩
   · cases hb
   · obtain ⟨blk₀, hb₀, -, -, ha₀, -⟩ := hi.blk.access
-    have ha : m.access L.ptr 4 4 = pure (bid, blk, o) := ha
-    rw [ha₀] at ha
-    cases ha
+    cases access_unique rfl ha₀ ha
     have h2 : L.Word m L.c := (L.word_bytes hb₀).mpr ((L.bytes_int hc1).mpr hv)
     exact not_free_iff.mp fun hF => absurd ((hi.free_iff L.valC h2).mpr hF) L.c_ne0
   · cases hb
