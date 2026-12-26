@@ -908,8 +908,17 @@ Acceptance (docs/invariant-synthesis.md, "Acceptance"):
   seeded mutants of the entries get no checking invariant; `scripts/regen.sh` reproduces every
   `Inv.lean` byte for byte with the network disabled.
 
-Checked 2026-12-25 (every point above except the arena's; [PR1477](https://github.com/riventic/air2lean/pull/1477)):
+Checked 2026-12-25 ([PR1477](https://github.com/riventic/air2lean/pull/1477)):
 
+- **ArenaAllocator** (2026-12-26). `AllocArena/Core.lean` has 67 lines and no lemma, `Reset.lean`, the tactic
+  macros and `arena_spec_statements` are deleted with their entries, and `ArenaSpec.lean`, `ArenaSpecMacos.lean` and
+  `ArenaSpecFixed.lean` hold statements only (36, 36 and 38 lines), each proved by one `fsym` with the contracts of its
+  calls. Every loop invariant of `deinit`, `reset` and `countListCapacity` is generated from the specification
+  (`ArenaSpec*/{WalkInv,HeadsInv,RetainInv}.lean`). `creation` with its witness is in `ArenaSpec*/Entries.lean`.
+  The largest of these walks is `loop66_ct`, 3.36M heartbeats in the build. Not met: "no proof above the 4M heartbeat
+  gate" (docs/invariant-synthesis.md, "Acceptance") for the step of the patched arena's `alloc`
+  (`ArenaSpecFixed/Alloc.lean`, limit 12M), whose states between the parts of the body are also hand-written
+  (ledger `join-state-from-paths`).
 - **FixedBufferAllocator.** `AllocFba/Full.lean` has 53 lines; its four entries, `freset_spec` and
   `creation` are bare `fsym`, `fits` is `rfl`, it has no lemma of its own, and there is no hints file.
   `AllocFba/Admission.lean` is the `FAdmit` companion (`creation_start`).
