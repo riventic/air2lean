@@ -22,6 +22,7 @@ the ledger is closed by one of the family's updates, registered once for every m
 | `bump_shrink_last`, `bump_grow_last` | the last grant changes its length, the index moves with it |
 | `bump_shrink_other` | any grant gives back its end, which becomes junk |
 | `bump_reset` | the whole epoch token: no grant is out, the region is free again, the next epoch starts |
+| `bump_close` | the whole epoch token: no grant is out, the region goes back whole, the ledger stays with none (no `@[fsym_upd]`: `bump_reset` has the same start) |
 | `bump_start` | a free region with its claim starts a new ledger at epoch `0` |
 | `bump_junk` | a client that is done with its allocator keeps the bytes as junk |
 
@@ -142,6 +143,22 @@ theorem bump_reset :
     refine EUpd.trans (EUpd.of_ac ?_) (EUpd.trans (EUpd.frame (bumps_first hN hq hlab))
       (EUpd.of_imp fun _ h => sep_mono_left (fun _ x => ⟨q, x⟩) h))
     simp only [BumpLayout.wholes, BumpLayout.mem, bumpBuf, Bool.false_eq_true, ite_false, Zig.sep_emp_eq]
+
+/-- **A bump allocator given up**: with the whole epoch token no grant is out, so its ledger has none and the region
+is whole again, with its bytes, its claim and the share that came with it. -/
+theorem bump_close :
+    EUpd (bump t N γ e ei ⋆ epTok γ e Frac.one)
+      (FAssn.ex fun q => (noGrants t γ (e + 1) ⋆ epTok γ (e + 1) Frac.one) ⋆ (bumpBuf N).whole t q) :=
+  EUpd.ex fun q => by
+    refine EUpd.trans (EUpd.of_imp (P' := (bumps (bumpBuf N) t [q] γ e ei ⋆ epTok γ e Frac.one) ⋆
+      ((bumpBuf N).headMem [q] ⋆ emp)) fun _ h => of_eq (by
+        simp only [BumpLayout.headMem, BumpLayout.mem, bumpBuf, Bool.false_eq_true, ite_false, Zig.sep_emp_eq]) h)
+      (EUpd.trans (bumps_release fun hl => absurd hl (by simp)) (EUpd.exAll fun jh => EUpd.lift fun _ =>
+        EUpd.of_imp fun _ h => ?_))
+    have h := of_eq (Q := JunkAt jh ⋆ ((gauthP γ (e + 1) GMap.empty t ⋆ LedgerRcpts γ (e + 1) GMap.empty) ⋆
+      (epTok γ (e + 1) Frac.one ⋆ (bumpBuf N).whole t q))) (by
+        simp only [BumpLayout.wholes, BumpLayout.mem, bumpBuf, Bool.false_eq_true, ite_false, Zig.sep_emp_eq]; ac_rfl) h
+    exact ⟨q, of_eq (by simp only [noGrants]; ac_rfl) (sep_mono_left (Q := Junk) (fun _ h => JunkAt.junk h) h)⟩
 
 /-- **A new bump allocator**: a free region of a held block, with its claim in the world `t`,
 starts a ledger at epoch `0`, whose whole epoch token is the owner's. -/

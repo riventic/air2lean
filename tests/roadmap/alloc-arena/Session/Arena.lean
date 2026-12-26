@@ -10,6 +10,8 @@ capacity `cap` of the buffer, so for every point at which the memory runs out. N
 A second allocator, the log, holds a grant with `v` through the whole session: the result has `v` from that grant after
 every reset and `deinit` of the arena (`x`'s high word), and the grant goes back to the log, not to the arena.
 
+The log has room for its one block (`createWord_room`), so `catch return 0` in `arena_session` is never taken.
+
 The arena and its child are globals of the program: an owned atomic word (`aptsE`, the arena's list heads) comes from
 the program's start (`FAdmit.At.aptsE`), and the logic has no rule that makes one of a stack slot's plain bytes
 (ledger `atomic-word-from-fresh-bytes`).
@@ -113,22 +115,6 @@ theorem arenaAt_store :
 /-- The log after the session: its ledger has no grant, and its buffer is whole again, as at the start. -/
 @[fsym_atom] def logDone (A : Nat) : FAssn := FAssn.ex fun γ => FAssn.ex fun q =>
   (noGrants none γ 1 ⋆ epTok γ 1 Frac.one) ⋆ (bumpBuf (logBuf A)).whole none q
-
-/-- **A bump allocator given up**: with the whole epoch token no grant is out, so its ledger has none and the region
-is whole again, with its bytes, its claim and the share that came with it. -/
-theorem bump_close {t : STag} {N : BumpBuf} {γ e ei : Nat} :
-    EUpd (bump t N γ e ei ⋆ epTok γ e Frac.one)
-      (FAssn.ex fun q => (noGrants t γ (e + 1) ⋆ epTok γ (e + 1) Frac.one) ⋆ (bumpBuf N).whole t q) :=
-  EUpd.ex fun q => by
-    refine EUpd.trans (EUpd.of_imp (P' := (bumps (bumpBuf N) t [q] γ e ei ⋆ epTok γ e Frac.one) ⋆
-      ((bumpBuf N).headMem [q] ⋆ emp)) fun _ h => of_eq (by
-        simp only [BumpLayout.headMem, BumpLayout.mem, bumpBuf, Bool.false_eq_true, ite_false, Zig.sep_emp_eq]) h)
-      (EUpd.trans (bumps_release fun hl => absurd hl (by simp)) (EUpd.exAll fun jh => EUpd.lift fun _ =>
-        EUpd.of_imp fun _ h => ?_))
-    have h := of_eq (Q := JunkAt jh ⋆ ((gauthP γ (e + 1) GMap.empty t ⋆ LedgerRcpts γ (e + 1) GMap.empty) ⋆
-      (epTok γ (e + 1) Frac.one ⋆ (bumpBuf N).whole t q))) (by
-        simp only [BumpLayout.wholes, BumpLayout.mem, bumpBuf, Bool.false_eq_true, ite_false, Zig.sep_emp_eq]; ac_rfl) h
-    exact ⟨q, of_eq (by simp only [noGrants]; ac_rfl) (sep_mono_left (Q := Junk) (fun _ h => JunkAt.junk h) h)⟩
 
 /-- `log.allocator().destroy(kept)`: the log's only grant goes back with the whole fee, so the log is done. Its struct
 stays with the caller. -/
@@ -284,7 +270,13 @@ def Served (v : BitVec 8) (x : BitVec 64) : Prop :=
   ∃ r1 r2, Replies v r1 r2 ∧ x = r1.getD 65535#64 ||| (r2.getD 65535#64) <<< 16 ||| (v.setWidth 64) <<< 32
 
 set_option maxHeartbeats 1000000 in
-theorem arena_session_walk (v : BitVec 8) (cap : BitVec 64) (A B C : Nat) (q q' : Frac) (x : heap_FixedBufferAllocator)
+/-- **The session, for every byte `v` and every capacity `cap` of the buffer.** The result has the checksums or `0xffff`
+of the two requests and the log's byte (`Served`). No block is left: after `deinit` the arena's ledger has no grant
+(`arenaDone`), and neither has the log's, whose buffer is whole again (`logDone`); nobody holds a
+grant of a ledger with no grant (`Zig.noGrants_gfrag_false`). `R` is the rest of the memory: the part of
+`session_buffer` behind `cap`. Not stated: that the arena's child has its whole fee back (`ChildAlloc.cown` hides the
+fractions). -/
+theorem arena_session_spec (v : BitVec 8) (cap : BitVec 64) (A B C : Nat) (q q' : Frac) (x : heap_FixedBufferAllocator)
     (bl bb : Array Byte) (hl : bl.size = 16) (hb : bb.size = 1024) (hA : A + 16 < 2 ^ 64) (hB : B + 1024 < 2 ^ 64) (hC : C % 8 = 0) :
     CTriple (statics A B C q q' x bl bb ⋆ plain) (session_arena_session v cap)
       (fun x => FAssn.ex fun R : FAssn => ⟪Served v x⟫ ⋆ (arenaDone B (min 1024 cap.toNat) 2 ⋆ (logDone A ⋆ R))) := by

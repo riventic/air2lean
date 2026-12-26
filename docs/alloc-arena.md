@@ -563,7 +563,11 @@ M01's theorems are stated over the translated `std.heap.ArenaAllocator` in the f
   the patched arena over every child (`Session.arenaScope`; closed: the child's own state, no grant)
   and the `FixedBufferAllocator` itself (`Session.fixedScope`). `Session.arena_session_start` closes
   the arena's instance over the translated fixed buffer from the program's start memory; a block of a
-  second allocator, made before the session, keeps its value across both resets and the deinit.
+  second allocator, made before the session, keeps its value across both resets and the deinit. Every run that ends
+  has the two replies and that value as its result, and no block is left in its memory: the ledgers of the arena and of
+  the second allocator have no grant (`arenaDone`, `logDone`; `Zig.noGrants_gfrag_false`). Limit: for the arena's child
+  the end state says its own state and some part of its fee, not that the whole fee is back
+  (`ChildAlloc.cown` hides the fraction that each node took).
 
 ### Limits
 
