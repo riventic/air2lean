@@ -1429,24 +1429,7 @@ their numbers are not used again.
   `const` global is never written: a write claim of one is `.illegal`, and a read claim records
   nothing (it races with nothing, MM-20). A binding without a footprint is rejected in a
   concurrent program.
-  A binding may declare `"footprint": "recorded"` instead. Its evidence then also proves
-  `Zig.External.Contract.Recorded implementation`: for every successful call,
-  - each entry that the call adds to the access log passed the race check, with a clock that no
-    other thread knows yet;
-  - every byte that the call changes lies in an added write entry, and apart from the environment
-    nothing else in the memory changes (no `const` global, and no block's liveness, kind, size or
-    address);
-  - the result, the added entries, the environment after the call and the changed bytes are the same
-    from every memory that agrees on the bytes of the added entries, on every `const` global, on the
-    environment, and on what `Zig.Mem.access` and the race check read without an entry: every block's
-    liveness, kind, size and address, and the threads with their clocks and the access log. A read of
-    a `const` global adds no entry, since no step writes one: it cannot race and gives the same bytes
-    at every time.
-
-  The generated call claims nothing (`Zig.External.recorded`), since the model's own entries are
-  checked against concurrent access. A model whose native counterpart may touch more bytes than one
-  run does records the larger range.
-- Derived from: tokens `External.claim` and `External.recorded`; implies EXT-01 and THR-01.
+- Derived from: tokens `External.claim`; implies EXT-01 and THR-01.
 - Sources: [external-models.md](external-models.md#callback-contracts-e02),
   `tests/roadmap/callbacks/Callbacks/AsyncProofs.lean`.
 

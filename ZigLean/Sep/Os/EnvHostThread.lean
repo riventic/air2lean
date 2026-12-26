@@ -26,8 +26,7 @@ the spawn (a task's capture), a lock or a join.
   to a thread, as `Holds.addEnv` does for a sequential program; `FOwned.env` reads it off a
   thread's part at the end.
 
-`readv` and `writev` record their accesses themselves (the footprint `recorded`, EXT-04), so their
-calls claim nothing: `ZigLean/Sep/Os/EnvIovec.lean`.
+`readv` and `writev` have no footprint, so no concurrent program can call them (EXT-04).
 -/
 
 namespace Zig
@@ -64,9 +63,6 @@ records one access, and the block stays. A `const` global cannot be claimed for 
 /-- The generated model call `claim … *> implementation` as the bind that the walk steps. -/
 @[fsym_norm] theorem seqRight_memM {α β : Type} (x : MemM α) (y : MemM β) :
     (x *> y) = x >>= fun _ => y := rfl
-
-/-- The generated call of a model with a `recorded` footprint is the model's own run. -/
-@[fsym_norm] theorem recorded_eq {α : Type} (x : MemM α) : External.recorded x = x := rfl
 
 namespace ThreadLocal
 
@@ -180,10 +176,10 @@ private theorem run_bind_match {β : Type} (c : MemM α) (f : α → MemM β) (m
   | some x => cases x <;> rfl
 
 /-- A run that agrees with `c`'s wherever the host is `H`. -/
-theorem of_run {P : FAssn} (hw : Within (hostOwn H) P) {f c : MemM α}
-    (hf : ∀ m : Mem, m.host = H → f.run m = c.run m) (hl : ThreadLocal P c) : ThreadLocal P f := by
+theorem of_run {f c : MemM α} (hf : ∀ m : Mem, m.host = H → f.run m = c.run m)
+    (hl : ThreadLocal (hostOwn H ⋆ R) c) : ThreadLocal (hostOwn H ⋆ R) f := by
   intro m r rF hh hp hc ho
-  have hH : m.host = H := hh.env (hw r hp).choose_spec
+  have hH : m.host = H := hh.env hp
   rw [hf m hH, hf m.noFp hH]
   exact hl m r rF hh hp hc ho
 
@@ -269,7 +265,7 @@ owned read of the bytes, then the host step. -/
     | some buf => fun m =>
       Pure.pure ((m.host.afterWrite h buf).1, m.hostStep (m.host.afterWrite h buf).2)
     | none => MonadExcept.throw .unspecified
-  refine of_run (c := Zig.loadBytes p c.toNat 1 >>= send) (fun _ hr => ⟨_, hr⟩) (fun m hH => ?_)
+  refine of_run (c := Zig.loadBytes p c.toNat 1 >>= send) (fun m hH => ?_)
     (bind (Q := fun _ => hostOwn H ⋆ R) (loadBytesOwned fun b hb r hp x h1 h2 => ?_)
       (fun m r rF hh hp hs v m₁ e => ?_) fun bytes => ?_)
   · subst hH
