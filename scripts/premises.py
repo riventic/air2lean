@@ -1848,6 +1848,16 @@ def compare_compiled_source(result: dict, nodes: dict, reasons: dict, edges: dic
             theorem["gap_via"] = {p: sorted(set(reasons[theorem["name"]][p])) for p in gaps}
         return not gaps
 
+    def made_for(theorem: dict) -> list[set]:
+        """The source bound of the indexed theorem that a helper is named after (`t._simp_1_1`, which
+        the elaboration of `t` made and its proof term need not name)."""
+        name = nodes[theorem["name"]].get("user_name", theorem["name"])
+        source_file = (source_files or {}).get(theorem["module"])
+        table, owner = (by_file, source_file) if source_file is not None else (by_name, theorem["module"])
+        parts = name.split(".")
+        return next(([table[key]] for n in range(len(parts) - 1, 0, -1)
+                     if (key := (owner, ".".join(parts[:n]))) in table), [])
+
     passed, missing = [], []
     for theorem in result["theorems"]:
         node = nodes[theorem["name"]]
@@ -1876,6 +1886,8 @@ def compare_compiled_source(result: dict, nodes: dict, reasons: dict, edges: dic
             bound = (origins or {}).get(key)
             if bound is not None:
                 candidates.append(bound)
+            if not candidates:
+                candidates += made_for(theorem)
             if candidates:
                 # Never union unrelated source bounds to manufacture complete coverage.
                 if len(candidates) == 1:
