@@ -257,6 +257,14 @@ variable {P} in
 theorem Charged.of_none {t : ThreadId} {op : SyncOp Tgt} {N : Nat} {G : ThreadId → γ} {g : γ}
     (h : P.cost = none) : P.Charged t op N G g := fun _ hc => by rw [h] at hc; cases hc
 
+variable {P} in
+/-- **A stop without a turn cost is a charged one**: the premise of a rule for a protocol with
+`cost = none` gives the premise of its general form (`WP.syncC`, `WP.pickC_charged`, …). -/
+theorem Charged.free {t : ThreadId} {op : SyncOp Tgt} {N n : Nat} {G : ThreadId → γ} {I : γ → Prop}
+    {R : Nat → γ → Prop} (hcost : P.cost = none) (h : ∀ k, n = k + 1 → ∃ g, I g ∧ R k g) :
+    ∀ k, n = k + 1 → ∃ g, I g ∧ P.Charged t op N G g ∧ R k g :=
+  fun k hk => let ⟨g, hi, hr⟩ := h k hk; ⟨g, hi, .of_none hcost, hr⟩
+
 theorem Step.mono {t : ThreadId} {op : SyncOp Tgt} {G : ThreadId → γ} {m : Mem}
     {K K' : op.Resp → (ThreadId → γ) → Mem → Prop} (h : ∀ r G m, K r G m → K' r G m)
     (hs : P.Step t op G m K) : P.Step t op G m K' := by
@@ -434,7 +442,7 @@ theorem sync {op : SyncOp Tgt} {Q : op.Resp → (ThreadId → γ) → Mem → Na
       t < m₁.threads.size → P.Step t op G₁ m₁ fun r G₂ m₂ => Q r G₂ m₂ k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (ConcM.sync op) Q G m n :=
-  syncC fun k hk => let ⟨g, hi, hs⟩ := h k hk; ⟨g, hi, Charged.of_none hcost, hs⟩
+  syncC (.free hcost h)
 
 /-- A loop (`Zig.loop`) with the invariant `inv` on the locals, the ghost values, the memory
 and the depth. Each repeat passes a sync op (the depth gets smaller) or makes the measure `meas`

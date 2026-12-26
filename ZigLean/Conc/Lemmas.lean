@@ -200,8 +200,27 @@ theorem WP.callRC_ok {x : Result α} {v : α} {s : σ} {Q : α × σ → (Thread
   WP.callRC (fun e he => by rw [hx] at he; cases he) (fun a ha => by
     rw [hx] at ha; cases ha; exact h) fun hn => by rw [hx] at hn; cases hn
 
+/-! **The sync operations.** Each has one general rule, `…_charged`: at the stop the thread shows
+the invariant and that its turn is charged (`Proto.Charged`: it pays a turn, or a due thread excuses
+it). The rule of a protocol that counts no turns (`P.cost = none`) is its instance
+(`Charged.free`). -/
+
 /-- A stop where the oracle picks one of `count m` options: the post holds for every pick, and
 the thread goes on as a thread that exists (`t < m₁.threads.size`, `Safe`'s resumption). -/
+theorem WP.pickC_charged {count : Mem → Nat} {s : σ}
+    {Q : Nat × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t (.pick count) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      t < m₁.threads.size →
+      ∀ c, (c < count { m₁ with current := t } ∨ count { m₁ with current := t } = 0 ∧ c = 0) →
+        Q (c, s) G₁ { m₁ with current := t } k) :
+    P.WP t ((pickC count : CM Tgt σ Nat).run s) Q G m n := by
+  show P.WP t (ConcM.sync (.pick count) >>= fun a => pure (a, s)) Q G m n
+  refine WP.bind (WP.syncC fun k hk => ?_)
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  exact ⟨g, hi, hch, fun G₁ m₁ hg hi₁ ht c hcr => WP.pure' (hc G₁ m₁ hg hi₁ ht c hcr)⟩
+
+/-- `WP.pickC_charged` without a turn cost. -/
 theorem WP.pickC_exists {count : Mem → Nat} {s : σ}
     {Q : Nat × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
@@ -209,11 +228,8 @@ theorem WP.pickC_exists {count : Mem → Nat} {s : σ}
       ∀ c, (c < count { m₁ with current := t } ∨ count { m₁ with current := t } = 0 ∧ c = 0) →
         Q (c, s) G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((pickC count : CM Tgt σ Nat).run s) Q G m n := by
-  show P.WP t (ConcM.sync (.pick count) >>= fun a => pure (a, s)) Q G m n
-  refine WP.bind (WP.sync (fun k hk => ?_) hcost)
-  obtain ⟨g, hi, hc⟩ := h k hk
-  exact ⟨g, hi, fun G₁ m₁ hg hi₁ ht c hcr => WP.pure' (hc G₁ m₁ hg hi₁ ht c hcr)⟩
+    P.WP t ((pickC count : CM Tgt σ Nat).run s) Q G m n :=
+  WP.pickC_charged (.free hcost h)
 
 /-- A stop where the oracle picks one of `count m` options: the post holds for every pick. -/
 theorem WP.pickC {count : Mem → Nat} {s : σ} {Q : Nat × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -226,74 +242,104 @@ theorem WP.pickC {count : Mem → Nat} {s : σ} {Q : Nat × σ → (ThreadId →
     ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩) hcost
 
 /-- A stop where another thread can run first (`ConcM.yield`). -/
+theorem WP.yield_charged {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ P.Charged t .yield m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k) :
+    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n := by
+  refine WP.syncC fun k hk => ?_
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  exact ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+
+/-- `WP.yield_charged` without a turn cost. -/
 theorem WP.yield {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n := by
-  refine WP.sync (fun k hk => ?_) hcost
-  obtain ⟨g, hi, hc⟩ := h k hk
-  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+    P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n :=
+  WP.yield_charged (.free hcost h)
 
-/-- `WP.yield` for the lifted stop (`Zig.yieldC`). -/
+/-- `WP.yield_charged` for the lifted stop (`Zig.yieldC`). -/
+theorem WP.yieldC_charged {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ P.Charged t .yield m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k) :
+    P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t (ConcM.yield >>= fun a => pure (a, s)) Q G m n
+  exact WP.bind (WP.yield_charged fun k hk => let ⟨g, hi, hch, hc⟩ := h k hk
+    ⟨g, hi, hch, fun G₁ m₁ hg hi₁ => WP.pure' (hc G₁ m₁ hg hi₁)⟩)
+
+/-- `WP.yieldC_charged` without a turn cost. -/
 theorem WP.yieldC {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t (ConcM.yield >>= fun a => pure (a, s)) Q G m n
-  exact WP.bind (WP.yield (fun k hk => let ⟨g, hi, hc⟩ := h k hk
-    ⟨g, hi, fun G₁ m₁ hg hi₁ => WP.pure' (hc G₁ m₁ hg hi₁)⟩) hcost)
+    P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n :=
+  WP.yieldC_charged (.free hcost h)
 
 /-- A step on state that other threads change (`Zig.callSharedC`): a stop, then the step. -/
+theorem WP.callSharedC_charged {x : MemM α} {s : σ}
+    {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ P.Charged t .yield m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+        P.WP t ((Zig.callMC x : CM Tgt σ α).run s) Q G₁ { m₁ with current := t } k) :
+    P.WP t ((Zig.callSharedC x : CM Tgt σ α).run s) Q G m n := by
+  show P.WP t ((ConcM.yield >>= fun _ => ConcM.liftMem x) >>= fun a => pure (a, s)) Q G m n
+  rw [bind_assoc]
+  exact WP.bind (WP.yield_charged h)
+
+/-- `WP.callSharedC_charged` without a turn cost. -/
 theorem WP.callSharedC {x : MemM α} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       P.WP t ((Zig.callMC x : CM Tgt σ α).run s) Q G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((Zig.callSharedC x : CM Tgt σ α).run s) Q G m n := by
-  show P.WP t ((ConcM.yield >>= fun _ => ConcM.liftMem x) >>= fun a => pure (a, s)) Q G m n
-  rw [bind_assoc]
-  exact WP.bind (WP.yield h hcost)
+    P.WP t ((Zig.callSharedC x : CM Tgt σ α).run s) Q G m n :=
+  WP.callSharedC_charged (.free hcost h)
 
-/-- The requests of a canceled group (`groupRequestFrom`): a thread whose ghost value `g` and
-invariant survive one request to any of the tasks keeps them over all of them, in any order. -/
-theorem WP.groupRequestFrom {s : σ} {g : γ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    {all : List ThreadId}
-    (hstep : ∀ G₁ m₁ u m₂, u ∈ all → P.inv (upd G₁ t g) m₁ → m₁.current = t →
-      ((Thread.requestCancel #[u]).run m₁).run = some (.ok ((), m₂)) → P.inv (upd G₁ t g) m₂)
-    (h : ∀ G₁ m₁ k, P.inv (upd G₁ t g) m₁ → m₁.current = t → Q ((), s) G₁ m₁ k)
-    (hcur : ∀ G₁ m₁, P.inv G₁ m₁ → P.inv G₁ { m₁ with current := t })
-    (hcost : P.cost = none := by first | rfl | assumption) :
+/-- The requests of a canceled group (`groupRequestFrom`), one stop per request. The thread's ghost
+value is `g k` while `k` requests are left: it keeps the invariant over one request to any of the
+tasks (`hstep`), in any order, and each stop is charged (the first `hfirst`, the others `hch`). -/
+theorem WP.groupRequestFrom_charged {s : σ} {g : Nat → γ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} {all : List ThreadId}
+    (hstep : ∀ G₁ m₁ u m₂ k, u ∈ all → P.inv (upd G₁ t (g (k + 1))) m₁ → m₁.current = t →
+      ((Thread.requestCancel #[u]).run m₁).run = some (.ok ((), m₂)) → P.inv (upd G₁ t (g k)) m₂)
+    (hch : ∀ G₁ m₁ k count, 0 < k → G₁ t = g (k + 1) → P.inv (upd G₁ t (g k)) m₁ →
+      P.Charged t (.pick count) m₁.threads.size G₁ (g k))
+    (h : ∀ G₁ m₁ k, P.inv (upd G₁ t (g 0)) m₁ → m₁.current = t → Q ((), s) G₁ m₁ k)
+    (hcur : ∀ G₁ m₁, P.inv G₁ m₁ → P.inv G₁ { m₁ with current := t }) :
     ∀ (k : Nat) (tids : List ThreadId) {G : ThreadId → γ} {m : Mem} {n : Nat},
-      k = tids.length → (∀ u ∈ tids, u ∈ all) → P.inv (upd G t g) m → m.current = t →
+      k = tids.length → (∀ u ∈ tids, u ∈ all) → P.inv (upd G t (g k)) m → m.current = t →
+      (hfirst : ∀ count, 0 < k → P.Charged t (.pick count) m.threads.size G (g k)) →
       P.WP t ((Zig.groupRequestFrom k tids : CM Tgt σ Unit).run s) Q G m n
-  | 0, _, _, _, _, _, _, hi, hc => WP.pure' (h _ _ _ hi hc)
-  | k + 1, tids, G, m, n, hk, hall, hi, hc => by
+  | 0, _, _, _, _, _, _, hi, hc, _ => WP.pure' (h _ _ _ hi hc)
+  | k + 1, tids, G, m, n, hk, hall, hi, hc, hfirst => by
     simp only [Zig.groupRequestFrom, StateT.run_bind]
-    refine WP.bind (WP.pickC (fun d _ => ⟨g, hi, fun G₁ m₁ hg hi₁ c hcr => ?_⟩) hcost)
+    refine WP.bind (WP.pickC_charged fun d _ =>
+      ⟨g (k + 1), hi, hfirst _ (Nat.succ_pos k), fun G₁ m₁ hg hi₁ _ c hcr => ?_⟩)
     have hlt : c < tids.length := by
       rcases hcr with hcr | ⟨h0, -⟩
       · exact hcr
       · exact absurd (h0 : tids.length = 0) (by omega)
     have hu : tids[c]?.toArray = #[tids[c]] := by simp [List.getElem?_eq_getElem hlt]
-    have hi₁' : P.inv (upd G₁ t g) { m₁ with current := t } := by
+    have hi₁' : P.inv (upd G₁ t (g (k + 1))) { m₁ with current := t } := by
       rw [← hg, upd_same]; exact hcur _ _ hi₁
-    refine WP.bind (WP.callMC (fun e he => ?_) fun _ m₂ hr => ?_)
+    refine WP.bind (WP.callMC (fun e he => ?_) (fun _ m₂ hr => ?_) fun hn => ?_)
     · simp [Thread.requestCancel, StateT.run_modify] at he
+    rotate_left
+    · simp [Thread.requestCancel, StateT.run_modify] at hn
     · rw [hu] at hr
-      have hi₂ := hstep _ _ _ _ (hall _ (List.getElem_mem hlt)) hi₁' rfl hr
+      have hi₂ := hstep _ _ _ _ k (hall _ (List.getElem_mem hlt)) hi₁' rfl hr
       have hc₂ : m₂.current = t := by
         simp only [Thread.requestCancel, StateT.run_modify] at hr
         cases hr; rfl
       have ht₂ : m₂.threads = m₁.threads := by
         simp only [Thread.requestCancel, StateT.run_modify] at hr
         cases hr; rfl
-      refine ⟨by rw [ht₂], WP.groupRequestFrom hstep h hcur hcost k _ ?_ (fun u hu =>
-        hall u (List.mem_of_mem_eraseIdx hu)) hi₂ hc₂⟩
+      refine ⟨by rw [ht₂], WP.groupRequestFrom_charged hstep hch h hcur k _ ?_ (fun u hu =>
+        hall u (List.mem_of_mem_eraseIdx hu)) hi₂ hc₂ fun count hk => hch _ _ _ count hk hg hi₂⟩
       rw [List.length_eraseIdx_of_lt hlt]; omega
 
-/-- A cancelation request for each of the tasks `tids` (`groupRequestC`): the thread's ghost value
-and invariant survive one request to any of them (`hstep`) and its own turn (`hcur`). -/
+/-- A cancelation request for each of the tasks `tids` (`groupRequestC`,
+`WP.groupRequestFrom_charged`), without a turn cost: the thread's ghost value and invariant survive
+one request to any of them (`hstep`) and its own turn (`hcur`). -/
 theorem WP.groupRequestC {s : σ} {g : γ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     {tids : List ThreadId} (hi : P.inv (upd G t g) m) (hc : m.current = t)
     (hstep : ∀ G₁ m₁ u m₂, u ∈ tids → P.inv (upd G₁ t g) m₁ → m₁.current = t →
@@ -302,7 +348,9 @@ theorem WP.groupRequestC {s : σ} {g : γ} {Q : Unit × σ → (ThreadId → γ)
     (h : ∀ G₁ m₁ k, P.inv (upd G₁ t g) m₁ → m₁.current = t → Q ((), s) G₁ m₁ k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.groupRequestC tids : CM Tgt σ Unit).run s) Q G m n :=
-  WP.groupRequestFrom hstep h hcur hcost _ tids rfl (fun _ hu => hu) hi hc
+  WP.groupRequestFrom_charged (g := fun _ => g) (fun G₁ m₁ u m₂ _ => hstep G₁ m₁ u m₂)
+    (fun _ _ _ _ _ _ _ => .of_none hcost) h hcur _ tids rfl (fun _ hu => hu) hi hc
+    fun _ _ => .of_none hcost
 
 /-- A call to another concurrent function: its post, with the locals of the caller. -/
 theorem WP.callC {r : ConcM Tgt α} {s : σ} {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -312,7 +360,26 @@ theorem WP.callC {r : ConcM Tgt α} {s : σ} {Q : α × σ → (ThreadId → γ)
   exact WP.bind (WP.mono (fun _ _ _ _ hq => WP.pure' hq) h)
 
 /-- `Thread.spawn` of `tgt` in a proof for `available` environments (`Proto.spawnFails = false`):
-the new thread starts with the ghost value `g₀`. -/
+the new thread starts with the ghost value `g₀`. The turn cost of the new thread is reserved at this
+stop (`Proto.Reserves`, in `Proto.Charged`). -/
+theorem WP.spawnC_charged {tgt : Tgt} {s : σ}
+    {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t (.spawn tgt) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
+        (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
+        Q (.ok child, s) (upd G₁ child g₀) m' k)
+    (hsf : P.spawnFails = false := by rfl) :
+    P.WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
+  show P.WP t (ConcM.sync (.spawn tgt) >>= fun a => pure (a, s)) Q G m n
+  refine WP.bind (WP.syncC fun k hk => ?_)
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  refine ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => ?_⟩
+  obtain ⟨g₀, hg₀, hk'⟩ := hc G₁ m₁ hg hi₁
+  exact ⟨(fun hp => by rw [hsf] at hp; cases hp), g₀, hg₀,
+    fun child m' hf => WP.pure' (hk' child m' hf)⟩
+
+/-- `WP.spawnC_charged` without a turn cost. -/
 theorem WP.spawnC {tgt : Tgt} {s : σ} {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∃ g₀, P.init tgt g₀ ∧ ∀ child m',
@@ -320,17 +387,22 @@ theorem WP.spawnC {tgt : Tgt} {s : σ} {Q : Except ErrName ThreadId × σ → (T
         Q (.ok child, s) (upd G₁ child g₀) m' k)
     (hsf : P.spawnFails = false := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
-  show P.WP t (ConcM.sync (.spawn tgt) >>= fun a => pure (a, s)) Q G m n
-  refine WP.bind (WP.sync (fun k hk => ?_) hcost)
-  obtain ⟨g, hi, hc⟩ := h k hk
-  refine ⟨g, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
-  obtain ⟨g₀, hg₀, hk'⟩ := hc G₁ m₁ hg hi₁
-  exact ⟨(fun hp => by rw [hsf] at hp; cases hp), g₀, hg₀,
-    fun child m' hf => WP.pure' (hk' child m' hf)⟩
+    P.WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n :=
+  WP.spawnC_charged (.free hcost h) hsf
 
-/-- The spawn of a deferred task `tgt` (`SyncOp.spawnGated`, `groupDeferC`): as `WP.spawnC`;
+/-- The spawn of a deferred task `tgt` (`SyncOp.spawnGated`, `groupDeferC`): as `WP.spawnC_charged`;
 in strict mode the new thread's ghost value `g₀` satisfies `joins` (it waits at its `gate`). -/
+theorem WP.spawnGated_charged {tgt : Tgt} {Q : ThreadId → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t (.spawnGated tgt) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      ∃ g₀, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧ ∀ child m',
+        (Thread.forkGated.run { m₁ with current := t }).run = some (.ok (child, m')) →
+        Q child (upd G₁ child g₀) m' k) :
+    P.WP t (ConcM.sync (.spawnGated tgt)) Q G m n :=
+  WP.syncC fun k hk => let ⟨g, hi, hch, hc⟩ := h k hk
+    ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩
+
+/-- `WP.spawnGated_charged` without a turn cost. -/
 theorem WP.spawnGated {tgt : Tgt} {Q : ThreadId → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∃ g₀, P.init tgt g₀ ∧ (P.strict = true → P.joins g₀) ∧ ∀ child m',
@@ -338,8 +410,7 @@ theorem WP.spawnGated {tgt : Tgt} {Q : ThreadId → (ThreadId → γ) → Mem �
         Q child (upd G₁ child g₀) m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (ConcM.sync (.spawnGated tgt)) Q G m n :=
-  WP.sync (fun k hk => let ⟨g, hi, hc⟩ := h k hk; ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩)
-    hcost
+  WP.spawnGated_charged (.free hcost h)
 
 /-- The memory after the current thread consumed the handle of `tid`, whose record is `rec`
 (`Thread.claim`). -/
@@ -408,7 +479,31 @@ theorem handleOpen_own {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.thre
 /-- A join of `tid` (C07): the thread consumes the handle at the call (`Thread.claim`; `herr`: the
 protocol allows its error), then it waits. It goes on after thread `tid` ended, so `fin (G₁ tid)`
 holds. In strict mode `tid` has a higher rank, and the handle stays this thread's until the join is
-done. -/
+done. A thread that is due joins only an ended thread (`Proto.StopOk`, in `Proto.Charged`). -/
+theorem WP.joinC_run_charged {tid : ThreadId} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (herr : ∀ e, ((Thread.claim tid).run m).run = some (.error e) → P.ErrOk e)
+    (h : ∀ rec, m.threads[tid]? = some rec → Thread.handleOpen m tid = true → tid ≠ m.current →
+      ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) (m.claimed tid rec) ∧
+      P.Charged t (.join tid) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (P.strict = true → P.rank G₁ m₁ t < P.rank G₁ m₁ tid ∧ tid < m₁.threads.size ∧ P.joins g ∧
+        Thread.joinValid m₁ t tid = true) ∧ (P.fin (G₁ tid) → ∀ m',
+        ((Thread.join tid).run { m₁ with current := t }).run = some (.ok ((), m')) →
+        Q ((), s) G₁ m' k)) :
+    P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t ((ConcM.liftMem (Thread.claim tid) >>= fun _ => ConcM.sync (Tgt := Tgt) (.join tid)) >>=
+    fun a => pure (a, s)) Q G m n
+  refine WP.bind (WP.bind (WP.liftMem herr (fun a m' hm => ?_) fun hn => ?_))
+  · obtain ⟨rec, hr, h0, hne, rfl⟩ := claim_eq hm
+    have hsz : (m.claimed tid rec).threads.size = m.threads.size := by simp [Mem.claimed]
+    refine ⟨hsz, WP.syncC fun k hk => ?_⟩
+    obtain ⟨g, hi, hch, hc⟩ := h rec hr h0 hne k hk
+    exact ⟨g, hi, by rw [hsz]; exact hch, fun G₁ m₁ hg hi₁ _ => ⟨hg ▸ (hc G₁ m₁ hg hi₁).1, fun hf =>
+      ⟨fun hs => join_of_valid (m := { m₁ with current := t }) ((hc G₁ m₁ hg hi₁).1 hs).2.2.2,
+        fun m' hj => WP.pure' ((hc G₁ m₁ hg hi₁).2 hf m' hj)⟩⟩⟩
+  · exact absurd hn (claim_some tid m)
+
+/-- `WP.joinC_run_charged` without a turn cost. -/
 theorem WP.joinC_run {tid : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (herr : ∀ e, ((Thread.claim tid).run m).run = some (.error e) → P.ErrOk e)
     (h : ∀ rec, m.threads[tid]? = some rec → Thread.handleOpen m tid = true → tid ≠ m.current →
@@ -419,20 +514,25 @@ theorem WP.joinC_run {tid : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId →
         ((Thread.join tid).run { m₁ with current := t }).run = some (.ok ((), m')) →
         Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t ((ConcM.liftMem (Thread.claim tid) >>= fun _ => ConcM.sync (Tgt := Tgt) (.join tid)) >>=
-    fun a => pure (a, s)) Q G m n
-  refine WP.bind (WP.bind (WP.liftMem herr (fun a m' hm => ?_) fun hn => ?_))
-  · obtain ⟨rec, hr, h0, hne, rfl⟩ := claim_eq hm
-    refine ⟨by simp [Mem.claimed], WP.sync (fun k hk => ?_) hcost⟩
-    obtain ⟨g, hi, hc⟩ := h rec hr h0 hne k hk
-    exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ => ⟨hg ▸ (hc G₁ m₁ hg hi₁).1, fun hf =>
-      ⟨fun hs => join_of_valid (m := { m₁ with current := t }) ((hc G₁ m₁ hg hi₁).1 hs).2.2.2,
-        fun m' hj => WP.pure' ((hc G₁ m₁ hg hi₁).2 hf m' hj)⟩⟩⟩
-  · exact absurd hn (claim_some tid m)
+    P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n :=
+  WP.joinC_run_charged herr fun rec hr h0 hne => .free hcost (h rec hr h0 hne)
 
-/-- `WP.joinC_run` for an open handle (`h0`; one that this thread spawned: `handleOpen_own`): the
-join call throws nothing. -/
+/-- `WP.joinC_run_charged` for an open handle (`h0`; one that this thread spawned:
+`handleOpen_own`): the join call throws nothing. -/
+theorem WP.joinC_charged {tid : ThreadId} {rec : ThreadRec} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (hr : m.threads[tid]? = some rec) (h0 : Thread.handleOpen m tid = true) (hne : tid ≠ m.current)
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) (m.claimed tid rec) ∧
+      P.Charged t (.join tid) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (P.strict = true → P.rank G₁ m₁ t < P.rank G₁ m₁ tid ∧ tid < m₁.threads.size ∧ P.joins g ∧
+        Thread.joinValid m₁ t tid = true) ∧ (P.fin (G₁ tid) → ∀ m',
+        ((Thread.join tid).run { m₁ with current := t }).run = some (.ok ((), m')) →
+        Q ((), s) G₁ m' k)) :
+    P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n :=
+  WP.joinC_run_charged (fun e he => by rw [claim_run hr h0 hne] at he; cases he)
+    fun rec' hr' _ _ => by obtain rfl : rec' = rec := Option.some.inj (hr'.symm.trans hr); exact h
+
+/-- `WP.joinC_charged` without a turn cost. -/
 theorem WP.joinC {tid : ThreadId} {rec : ThreadRec} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (hr : m.threads[tid]? = some rec) (h0 : Thread.handleOpen m tid = true) (hne : tid ≠ m.current)
@@ -444,12 +544,41 @@ theorem WP.joinC {tid : ThreadId} {rec : ThreadRec} {s : σ}
         Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n :=
-  WP.joinC_run (fun e he => by rw [claim_run hr h0 hne] at he; cases he)
-    (fun rec' hr' _ _ => by obtain rfl : rec' = rec := Option.some.inj (hr'.symm.trans hr); exact h) hcost
+  WP.joinC_charged hr h0 hne (.free hcost h)
 
 /-- A futex wait (`futexWaitC`, the bits `e'` of `e`): the thread stops with the ghost value
 `g`. It begins not in the queue; if it sleeps, it keeps the invariant with `g`; when it goes on,
-`Q` holds, also after a spurious return in place of the sleep (the memory before the wait). In strict mode it keeps `Live` and does not throw. -/
+`Q` holds, also after a spurious return in place of the sleep (the memory before the wait). In strict
+mode it keeps `Live` and does not throw. While it sleeps, another thread is due (`Proto.StopOk`, in
+`Proto.Charged`). -/
+theorem WP.futexWaitC_charged {ε : Type} {w : Nat} [Packed ε w] {io : Io} {p : Ptr} {e : ε} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t (.wait p ((Packed.toBits e).setWidth 32) false) m.threads.size G g ∧
+      ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      let e' := (Packed.toBits e).setWidth 32
+      (P.strict = true → P.Live t G₁ m₁) ∧ (m₁.waiters.any (·.1 == t) = false →
+        (P.strict = true → ∃ b m',
+          ((Thread.futexWait p e' false).run { m₁ with current := t }).run = some (.ok (b, m'))) ∧
+        (∀ e₁, ((Thread.futexWait p e' false).run { m₁ with current := t }).run = some (.error e₁) →
+          e₁.nativeStops) ∧
+        ∀ b m', ((Thread.futexWait p e' false).run { m₁ with current := t }).run =
+            some (.ok (b, m')) →
+          if b then P.inv G₁ m' ∧ Q ((), s) G₁ { m₁ with current := t } k
+          else Q ((), s) G₁ m' k)) :
+    P.WP t ((futexWaitC io p e : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt)
+    (.wait p ((Packed.toBits e).setWidth 32) false)) >>= fun a => pure (a, s)) Q G m n
+  refine WP.bind (WP.map (WP.syncC fun k hk => ?_))
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  refine ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => ⟨(hc G₁ m₁ hg hi₁).1, fun hq =>
+    ⟨((hc G₁ m₁ hg hi₁).2 hq).1, ((hc G₁ m₁ hg hi₁).2 hq).2.1, fun b m' hr => ?_⟩⟩⟩
+  have := ((hc G₁ m₁ hg hi₁).2 hq).2.2 b m' hr
+  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at this ⊢
+  · exact WP.pure' this
+  · exact ⟨this.1, WP.pure' this.2⟩
+
+/-- `WP.futexWaitC_charged` without a turn cost. -/
 theorem WP.futexWaitC {ε : Type} {w : Nat} [Packed ε w] {io : Io} {p : Ptr} {e : ε} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
@@ -464,36 +593,62 @@ theorem WP.futexWaitC {ε : Type} {w : Nat} [Packed ε w] {io : Io} {p : Ptr} {e
           if b then P.inv G₁ m' ∧ Q ((), s) G₁ { m₁ with current := t } k
           else Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWaitC io p e : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt)
-    (.wait p ((Packed.toBits e).setWidth 32) false)) >>= fun a => pure (a, s)) Q G m n
-  refine WP.bind (WP.map (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨g, hi, hc⟩ := h k hk
-  refine ⟨g, hi, fun G₁ m₁ hg hi₁ _ => ⟨(hc G₁ m₁ hg hi₁).1, fun hq =>
-    ⟨((hc G₁ m₁ hg hi₁).2 hq).1, ((hc G₁ m₁ hg hi₁).2 hq).2.1, fun b m' hr => ?_⟩⟩⟩
-  have := ((hc G₁ m₁ hg hi₁).2 hq).2.2 b m' hr
-  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at this ⊢
-  · exact WP.pure' this
-  · exact ⟨this.1, WP.pure' this.2⟩
+    P.WP t ((futexWaitC io p e : CM Tgt σ Unit).run s) Q G m n :=
+  WP.futexWaitC_charged (.free hcost h)
 
 /-- A futex wake (`futexWakeC`) at `p`'s private key, resolved in the memory of the wake
 (`Thread.futexWakePtr`): the thread stops with the ghost value `g`; `Q` holds after the wake. -/
+theorem WP.futexWakeC_charged {io : Io} {p : Ptr} {c : BitVec 32} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} (hu : p.isUndef = false)
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t (.wake p c.toNat) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      ∀ cs m', ((Thread.futexWakePtr p c.toNat cs).run { m₁ with current := t }).run =
+        some (.ok ((), m')) → Q ((), s) G₁ m' k) :
+    P.WP t ((futexWakeC io p c : CM Tgt σ Unit).run s) Q G m n := by
+  rw [Zig.futexWakeC, futexWakeAt, hu]
+  show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wake p c.toNat)) >>= fun a =>
+    pure (a, s)) Q G m n
+  refine WP.bind (WP.map (WP.syncC fun k hk => ?_))
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  exact ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ cs m' hw => WP.pure' (hc G₁ m₁ hg hi₁ cs m' hw)⟩
+
+/-- `WP.futexWakeC_charged` without a turn cost. -/
 theorem WP.futexWakeC {io : Io} {p : Ptr} {c : BitVec 32} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop} (hu : p.isUndef = false)
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       ∀ cs m', ((Thread.futexWakePtr p c.toNat cs).run { m₁ with current := t }).run =
         some (.ok ((), m')) → Q ((), s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((futexWakeC io p c : CM Tgt σ Unit).run s) Q G m n := by
-  rw [Zig.futexWakeC, futexWakeAt, hu]
-  show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.wake p c.toNat)) >>= fun a =>
-    pure (a, s)) Q G m n
-  refine WP.bind (WP.map (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨g, hi, hc⟩ := h k hk
-  exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ cs m' hw => WP.pure' (hc G₁ m₁ hg hi₁ cs m' hw)⟩
+    P.WP t ((futexWakeC io p c : CM Tgt σ Unit).run s) Q G m n :=
+  WP.futexWakeC_charged hu (.free hcost h)
 
 /-- The sleep of `os_unfair_lock_lock` (`osUnfairWaitC`, `SyncOp.unfairWait`): as
-`WP.futexWaitC`, with the compare of the lock's handle bytes (`Thread.unfairWait`). -/
+`WP.futexWaitC_charged`, with the compare of the lock's handle bytes (`Thread.unfairWait`). -/
+theorem WP.osUnfairWaitC_charged {p : Ptr} {s : σ}
+    {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t (.unfairWait p) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (P.strict = true → P.Live t G₁ m₁) ∧ (m₁.waiters.any (·.1 == t) = false →
+        (P.strict = true → ∃ b m',
+          ((Thread.unfairWait p).run { m₁ with current := t }).run = some (.ok (b, m'))) ∧
+        (∀ e₁, ((Thread.unfairWait p).run { m₁ with current := t }).run = some (.error e₁) →
+          e₁.nativeStops) ∧
+        ∀ b m', ((Thread.unfairWait p).run { m₁ with current := t }).run = some (.ok (b, m')) →
+          if b then P.inv G₁ m' ∧ Q ((), s) G₁ { m₁ with current := t } k
+          else Q ((), s) G₁ m' k)) :
+    P.WP t ((osUnfairWaitC p : CM Tgt σ Unit).run s) Q G m n := by
+  show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.unfairWait p)) >>= fun a =>
+    pure (a, s)) Q G m n
+  refine WP.bind (WP.map (WP.syncC fun k hk => ?_))
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  refine ⟨g, hi, hch, fun G₁ m₁ hg hi₁ _ => ⟨(hc G₁ m₁ hg hi₁).1, fun hq =>
+    ⟨((hc G₁ m₁ hg hi₁).2 hq).1, ((hc G₁ m₁ hg hi₁).2 hq).2.1, fun b m' hr => ?_⟩⟩⟩
+  have := ((hc G₁ m₁ hg hi₁).2 hq).2.2 b m' hr
+  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at this ⊢
+  · exact WP.pure' this
+  · exact ⟨this.1, WP.pure' this.2⟩
+
+/-- `WP.osUnfairWaitC_charged` without a turn cost. -/
 theorem WP.osUnfairWaitC {p : Ptr} {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       (P.strict = true → P.Live t G₁ m₁) ∧ (m₁.waiters.any (·.1 == t) = false →
@@ -505,17 +660,8 @@ theorem WP.osUnfairWaitC {p : Ptr} {s : σ} {Q : Unit × σ → (ThreadId → γ
           if b then P.inv G₁ m' ∧ Q ((), s) G₁ { m₁ with current := t } k
           else Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((osUnfairWaitC p : CM Tgt σ Unit).run s) Q G m n := by
-  show P.WP t (((fun _ => ()) <$> ConcM.sync (Tgt := Tgt) (.unfairWait p)) >>= fun a =>
-    pure (a, s)) Q G m n
-  refine WP.bind (WP.map (WP.sync (fun k hk => ?_) hcost))
-  obtain ⟨g, hi, hc⟩ := h k hk
-  refine ⟨g, hi, fun G₁ m₁ hg hi₁ _ => ⟨(hc G₁ m₁ hg hi₁).1, fun hq =>
-    ⟨((hc G₁ m₁ hg hi₁).2 hq).1, ((hc G₁ m₁ hg hi₁).2 hq).2.1, fun b m' hr => ?_⟩⟩⟩
-  have := ((hc G₁ m₁ hg hi₁).2 hq).2.2 b m' hr
-  cases b <;> simp only [Bool.false_eq_true, ↓reduceIte] at this ⊢
-  · exact WP.pure' this
-  · exact ⟨this.1, WP.pure' this.2⟩
+    P.WP t ((osUnfairWaitC p : CM Tgt σ Unit).run s) Q G m n :=
+  WP.osUnfairWaitC_charged (.free hcost h)
 
 /-- `Thread.isTask`: whether the current thread is an `Io` task; the memory stays. -/
 theorem isTask_run (m : Mem) : (Thread.isTask.run m).run = some (.ok (m.current != 0, m)) := rfl
