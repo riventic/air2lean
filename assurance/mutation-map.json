@@ -7153,7 +7153,22 @@
           "category": "other"
         },
         {
+          "name": "decode-without-traces",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "err-traces-call-without-trace",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "err-traces-set-ignored",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "err-traces-set-after-use",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "forwarding"
         },

@@ -1032,7 +1032,8 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
         throw s!"{f.name}: inst {s.id}: `set_err_return_trace` outside the top-level body"
       if (all.takeWhile (·.id != s.id)).any reads || (all.filter isSet).size != 1 then
         throw s!"{f.name}: inst {s.id}: the error return trace is set twice or after a use of it"
-      match s.args[0]?, (s.args[0]?).bind (operandTypes f) with
+      let v? : Option Val := s.args[0]?
+      match v?, v?.bind (operandTypes f) with
       | some (.inst p), some t => pure (some (Val.inst p, t))
       | _, _ => throw s!"{f.name}: inst {s.id}: `set_err_return_trace` needs an instruction's value"
     | none => pure <| match f.errTrace with
@@ -1052,7 +1053,7 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
     | some l => { size := l.size, align := l.align, ptrAlign := l.align }
     | none => {}
   let (placeTy, viewTy, voidTy) := (f.types.size, f.types.size + 1, f.types.size + 2)
-  let local := if !all.any reads then #[] else
+  let copy := if !all.any reads then #[] else
     #[mk place "alloc" placeTy, mk stored "store" voidTy #[.inst place, value],
       mk view "bitcast" viewTy #[.inst place]]
   let fresh : StateT InstId (Except String) InstId := modifyGet fun n => (n, n + 1)
@@ -1068,7 +1069,7 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
       let i := { i with
         body := ← expand i.body, thenBody := ← expand i.thenBody, elseBody := ← expand i.elseBody,
         cases := ← i.cases.mapM fun c => return { c with body := ← expand c.body } }
-      if isSet i then return local
+      if isSet i then return copy
       unless reads i do return #[i]
       match i.tag, i.errTrace with
       | "err_return_trace", _ =>
@@ -1096,8 +1097,9 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
         let v ← fresh
         return (← read v (want?.join.getD ty)).push { i with args := i.args.push (.inst v), errTrace := none }
   let (body, _) ← (expand f.body).run next
-  let atEntry := if all.any isSet then arg else arg ++ local
-  return { f with params, body := atEntry ++ body, errTrace := none,
+  let atEntry := if all.any isSet then arg else arg ++ copy
+  return { f with
+    params, body := atEntry ++ body, errTrace := none,
     types := f.types ++ #[.ptr "one" false ty, .ptr "one" true ty, .void],
     layouts := f.layouts ++ #[ptrLayout, ptrLayout, { size := some 0, align := some 1 }] }
 
