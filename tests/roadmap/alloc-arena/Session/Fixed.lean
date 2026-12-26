@@ -37,6 +37,18 @@ theorem alloc_ct (n : BitVec 64) (k : Nat) (ra : BitVec 64)
     FTTotalTriple ((finv ctx N γ e).own ⋆ (finv ctx N γ e).fee φ) (impl.alloc ctx n k ra)
       ((finv ctx N γ e).allocPost n.toNat k φ) := by fsym
 
+/-- The invariant's state when the index word holds `i`: `(finv ctx N γ e).own` is `∃ i, stateAt ctx N γ e i`. -/
+abbrev stateAt (i : BitVec 64) : FAssn := hdr ctx N i ⋆ bump none N γ e i.toNat
+
+/-- **`alloc` succeeds when the request has room behind the index `i`**, whatever the padding (less than `2 ^ k`
+bytes): the bound of the bump ledger, which the contract `CAllocSpec.alloc` does not say. -/
+theorem alloc_room (i n : BitVec 64) (k : Nat) (ra : BitVec 64) (φ : Frac) (hn : 0 < n.toNat) (hk : k < 64)
+    (hfit : (finv ctx N γ e).fits n.toNat k) (hroom : i.toNat + 2 ^ k + n.toNat ≤ N.cap + 1) :
+    FTTotalTriple (stateAt ctx N γ e i ⋆ (finv ctx N γ e).fee φ) (impl.alloc ctx n k ra)
+      (fun r => FAssn.ex fun p => ⟪r = some p⟫ ⋆ (finv ctx N γ e).allocPost n.toNat k φ (some p)) := by
+  have := Nat.two_pow_pos k
+  fsym
+
 theorem resize_ct (s : Slice) (k : Nat) (n ra : BitVec 64)
     (A S : Nat) (K : BlockKind) (q q' φ : Frac) (tl : Array Byte) (hk : k < 64) (hn : 0 < n.toNat)
     (hfit : (finv ctx N γ e).fits n.toNat k) (hpos : 0 < s.len.toNat) (hq : q'.val ≤ q.val) :

@@ -21,11 +21,11 @@ open Zig Zig.FAssn AllocArena AllocArena.Core AllocArena.ArenaFixedLinux AllocAr
 
 /-! ## Creation -/
 
-/-- `allocator()` of an initialized fixed buffer starts its ledger. -/
+/-- `allocator()` of an initialized fixed buffer starts its ledger, at the index `0`. -/
 theorem fixed_init (ctx : Ptr) (N : BumpBuf) :
     FTTotalTriple (bumpInit (Fixed.hdr ctx N 0) N) (heap_FixedBufferAllocator_allocator ctx)
       (fun a => ⟪a = (⟨ctx, ⟨some 25, 0⟩⟩ : mem_Allocator)⟫ ⋆
-        FAssn.ex fun γ => (Fixed.finv ctx N γ 0).own ⋆ epTok γ 0 Frac.one) := by
+        FAssn.ex fun γ => Fixed.stateAt ctx N γ 0 0 ⋆ epTok γ 0 Frac.one) := by
   fsym
 
 /-- `allocator()` of a fixed buffer over the `n` bytes at `p`. -/
@@ -33,7 +33,7 @@ theorem fixed_init_len (ctx p : Ptr) (n : BitVec 64) (A Sz : Nat) (K : BlockKind
     FTTotalTriple (bumpInit (alignedAt ctx 8 ⋆ up (pts ctx 8 0#64) ⋆ up (pts (ctx.add 8) 8 (⟨p, n⟩ : Slice)))
         ⟨p, n.toNat, A, Sz, K⟩) (heap_FixedBufferAllocator_allocator ctx)
       (fun a => ⟪a = (⟨ctx, ⟨some 25, 0⟩⟩ : mem_Allocator)⟫ ⋆
-        FAssn.ex fun γ => (Fixed.finv ctx ⟨p, n.toNat, A, Sz, K⟩ γ 0).own ⋆ epTok γ 0 Frac.one) := by
+        FAssn.ex fun γ => Fixed.stateAt ctx ⟨p, n.toNat, A, Sz, K⟩ γ 0 0 ⋆ epTok γ 0 Frac.one) := by
   have h := fixed_init ctx ⟨p, n.toNat, A, Sz, K⟩
   simp only [Fixed.hdr, AllocArena.ArenaLinux.heap_FixedBufferAllocator.hdr, BitVec.ofNat_toNat, BitVec.setWidth_eq] at h
   exact h
