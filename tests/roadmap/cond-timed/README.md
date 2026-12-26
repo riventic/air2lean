@@ -17,14 +17,16 @@ condition is the same code on both.
 ## What is proved, and under which premises
 
 - `Spec.lean`, `timedCond`: std's condition with `timedWait` meets `CondTimedImpl` for every clock that
-  premise OSK-01 allows (`Os.Env.ClockLt`) and a waiter whose clock state has readings in the range
-  `Os.FitsU64`. Premise OSK-03 (`Os.Env.ClockFits`) gives that state: the timer's clock reads at most
+  premise OSK-01 allows (`Os.Env.ClockLt`) and a waiter whose clock state has readings in a
+  range where the elapsed time fits (`Os.ElapsedFits`). Premise OSK-03 (`Os.Env.ClockFits`) gives such a
+  range (`Os.FitsU64`): the timer's clock reads at most
   `2^64 - 10^9` ns, about 584 years after its start. The two premises hold together (`Client.lean`,
   `clocks_exist`). OSK-03 is necessary: with a clock that jumps by `2^64` ns, which
   OSK-01 allows (`Timer.overflowClock_osk`), `Timer.read` panics (`Runs.lean`, `overflow_run`).
 - `Client.lean`: `handoff` gives 7 under every schedule (`handoff_spec`), and no schedule gives an error
-  other than a stack overflow (`handoff_safe`), for every timeout, with `signal` and `broadcast`, under
-  OSK-01 and OSK-03. The proof uses the contracts of the sync objects only.
+  other than a stack overflow (`handoff_safe`), for every timeout, with `signal` and `broadcast`, for
+  clocks with `Os.ElapsedFits`. `handoff_spec_osk` and `handoff_safe_osk` have the premises OSK-01 and
+  OSK-03. The proof uses the contracts of the sync objects only.
 
 After either result the caller holds the mutex and is out of the condition. `ok` is as after `wait`.
 `error.Timeout` gives nothing more: the OS may end a timed wait at any time, so it says nothing about the

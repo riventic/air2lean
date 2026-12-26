@@ -22,9 +22,9 @@ wake-up, `ETIMEDOUT` gives `error.Timeout`, and the model (OSF-01) gives no othe
 
 ## What is proved, and under which premises
 
-`Spec.lean`, `timedEvent`: std's event with `timedWait` meets `EventTimedImpl` for every clock that premise OSK-01 allows (`Os.Env.ClockLt`)
-and a waiter whose clock state has readings in the range `Os.FitsU64`. Premise OSK-03 (`Os.Env.ClockFits`)
-gives that state: the timer's clock reads at most `2^64 - 10^9` ns, about 584 years after its start. The
+`Spec.lean`, `timedEvent`: std's event with `timedWait` meets `EventTimedImpl` for every clock that premise
+OSK-01 allows (`Os.Env.ClockLt`) and a waiter whose clock state has readings in a range where the elapsed
+time fits (`Os.ElapsedFits`). Premise OSK-03 (`Os.Env.ClockFits`) gives such a range (`Os.FitsU64`): the timer's clock reads at most `2^64 - 10^9` ns, about 584 years after its start. The
 two premises hold together (`Timer.steadyClock_osk`). OSK-03 is necessary: with a clock that reads 0 and then `2^64` ns, which
 OSK-01 allows (`Timer.overflowClock_osk`), `Timer.read` panics (`Runs.lean`, `measure_overflow_run`, `once_overflow_run`).
 
@@ -38,7 +38,8 @@ event.
 - `Client.lean`: `once(ns)` gives 0, 2 or 3 under every schedule, for every `ns`, and no schedule gives an
   error (`once_spec`, `once_safe`). 1 never comes: a wait that returned with the event not set. The proof is
   in `Proofs/Shared/EventOnce`, once for every implementation of `EventTimedImpl` and every translation;
-  here are the names. The hypotheses on the clocks are the premises OSK-01 and OSK-03. They hold together (`hypotheses_hold`), and each of the three results has a run there
+  here are the names. `once_spec_osk` and `once_safe_osk` have the premises OSK-01 and OSK-03 on the clocks; `once_spec` and
+  `once_safe` have any range with `Os.ElapsedFits` in place of OSK-03. The premises hold together (`hypotheses_hold`), and each of the three results has a run there
   (`results_reached`), so no stronger statement about the result holds. `once` has no mutex: its protocol
   has the lock without a word (`FLock.noWord`), and no thread is ever in a lock's code (`no_lock_code`).
 - `Neg.lean`: "after `error.Timeout` nobody set the event", "the wait never times out" and "`once` never

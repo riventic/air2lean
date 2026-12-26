@@ -30,7 +30,7 @@ namespace EventTimed.Runs
 open Zig Zig.Conc EventTimed
 
 /-- The environment of the runs of `once`: the example's with a clock that counts up to 1000 and stays
-there, so that the elapsed time fits (`Client.lean`, `hypotheses_hold`). -/
+there, so that it meets OSK-01 and OSK-03 (`Client.lean`, `hypotheses_hold`). -/
 def steady : Os.Env := Timer.steadyClock .example
 
 /-- `once(ns)` in the environment `env` by the schedule that takes the options `l`, then always 0. -/
