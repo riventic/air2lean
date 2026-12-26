@@ -88,6 +88,7 @@ globs = [
   "ZigLean.Sep.Core.Claims",
   "ZigLean.Sep.Core.Conc",
   "ZigLean.Sep.Core.Const",
+  "ZigLean.Sep.Core.Deadline",
   "ZigLean.Sep.Core.Disjoint",
   "ZigLean.Sep.Core.ErrTriple",
   "ZigLean.Sep.Core.Extent",

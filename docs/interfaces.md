@@ -166,6 +166,10 @@ The proof side belongs to the full-state framework (on main since the arena land
      the globals hold there: a `const` vtable is known (`gblock_vtR`), and a buffer is a region with a
      share of its block (`gblock_region`).
 
+  With termination the steps are the same over the entries with a deadline ([alloc-spec.md](alloc-spec.md),
+  "The total contract"): the child's deadline `d` is a variable, an entry that calls its child once keeps
+  it, and a client's deadline is the number of its calls times `d`.
+
   `Budget` there refuses a request above a byte limit, and one proof text holds for every supported
   Zig version. Its proof also shows that the whole fee, back
   after the client, means a count of zero (`tallyInv_whole`).
