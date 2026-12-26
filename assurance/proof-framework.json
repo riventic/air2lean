@@ -14,6 +14,12 @@
       "approved": "coordinator 2026-12-24, V02: compares the run of the AIR interpreter with the generated definition in a certificate, as RelR, RelLe and UpToReads; no way to prove a program meets a specification"
     },
     {
+      "name": "AllLeaves",
+      "module": "Air2Lean.Sem",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, V01 (#1538): states what the AIR interpreter's concurrent runs give a certificate, the ConcM twin of what LoopMonad and Fixpoint state for MemM; no way to prove a program meets a specification"
+    },
+    {
       "name": "ArrayListCode",
       "module": "Proofs.Lists.AppendCode",
       "status": "target",
@@ -280,6 +286,12 @@
       "module": "ZigLean.Sep.Sync.WaitGroup",
       "status": "target",
       "approved": "coordinator 2026-12-21 (FGroup.Fits is L.Fits over E.prim with the state word's cells, the group invariant and the setter laws; precedent FSem.Fits / FCond.Fits / FRw.Fits; PR #1321)"
+    },
+    {
+      "name": "FixpointC",
+      "module": "Air2Lean.SemTree",
+      "status": "target",
+      "approved": "coordinator 2026-12-26, V01 (#1538): states what the AIR interpreter's concurrent runs give a certificate, the ConcM twin of what LoopMonad and Fixpoint state for MemM; no way to prove a program meets a specification"
     },
     {
       "name": "Float.AllowedSpec",
