@@ -101,7 +101,10 @@ In the order in which it should be finished.
 V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
 relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
 literally; a census in CI measures it and its numbers may only fall (`python3 -B tests/roadmap/air-semantics/census.py show`).
-@@CENSUS@@
+Of the 20,626 functions of the committed exports that the translator accepts, the semantics covers 13,560 and
+6,035 have a certificate (2026-12-26); of the 146 example functions, 115. The largest groups that one change would
+move are translations with a model registry, which get no certificate at all (3,562), globals without a block (1,005),
+casts (551), vector lane pointers (467) and indirect calls (411).
 
 | Step | What is left | Branch |
 |---|---|---|
