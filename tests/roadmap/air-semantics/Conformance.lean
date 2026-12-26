@@ -36,7 +36,7 @@ its bytes, as `Diff.lean` writes them. A program whose initial memory the interp
 starts empty, and its pointer constants have no value (`Sem.globalReason`).
 
 A concurrent function (`Program.concFuncs`) runs as a whole program under the scheduler, its threads by the
-interpreter too (`Sem.dispatch` over the targets `(name, arguments)`), at the schedule and in the
+interpreter too (`Sem.dispatch` over the targets `Target`), at the schedule and in the
 environment of the model's outcome for that input: the choices that `Diff.lean`'s search recorded
 (`search.prefix` of the `.outcomes` line).
 
@@ -78,11 +78,10 @@ corpus function's own result (`top`) is rendered; a callee's result is not. -/
 def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
   let all := insts f
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
-  let allocs : Std.HashSet InstId :=
-    all.foldl (fun s i => if i.op matches .alloc then s.insert i.id else s) {}
+  let byId : Std.HashMap InstId Inst := all.foldl (fun m i => m.insert i.id i) {}
   let tyOf (x : InstId) : Option TyId := types[x]?
   let instReasons (i : Inst) : List String :=
-    (unsupported f allocs.contains tyOf (fun n => (p.lookup n).isSome) i).map
+    (unsupported f (cellPtr f (byId[·]?) (all.size + 1)) tyOf (fun n => (p.lookup n).isSome) i).map
       (s!"{i.op.ctorName}: {·}")
   let params := f.params.toList.filterMap fun t => (kindReason f 3 t).map (s!"parameter: {·}")
   -- An error set as the result, or inside an optional result, has no rendering (`valueStr`).
@@ -364,7 +363,7 @@ partial def valueStr (f : Func) (g : Nat) (m : Zig.Mem) : TyId → Value → Opt
     | some (.errorUnion _ c) => valueStr f g m c v
     | _ => none
   | _, .errErr name => some ("{\"err\":\"" ++ name ++ "\"}", true)
-  | _, .errName _ | _, .cell _ => none
+  | _, .errName _ | _, .cell .. => none
   -- A struct is `{"<field>":<value>,…}` in field order and a vector `[<lane>,…]` lane 0 first
   -- (`common.zig`'s `renderPayload`); an array or a tuple as a result has no rendering there.
   | t, w => match f.types[t]?, w.items? with
@@ -409,9 +408,12 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
   let some (.ok ((), m0)) := (setup.run start).run | throw "the input buffers cannot be made"
   pure (input, args, m0)
 
-/-- Every function on every argument list is a spawn target: its own task. The spawn policy is that of the
-examples' translation. -/
-instance : SpawnTargets (String × List Value) := .ofTask .available some fun name args => some (name, args)
+/-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
+policy is that of the examples' translation. -/
+abbrev Target := Option Zig.Ptr × String × List Value
+
+instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args => some (none, name, args)) (·.1)
+  fun g name args => some (g, name, args)
 
 /-- The turns of one run, as `Diff.lean`'s `scheduleFuel`. -/
 def scheduleFuel : Nat := 100000
@@ -426,7 +428,7 @@ def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : Lis
     let names := p.funcs.toList.map (·.name)
     let conc := p.concFuncs.toList
     Zig.Sched.run ⟨.any, .available⟩ (dispatch p names conc) scheduleFuel (choices.getD · 0)
-      (runConc (String × List Value) p names conc f.name args) m0
+      (runConc Target p names conc f.name args) m0
 
 /-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:
 a returned value without a rendering, which the result's reason should have excluded). -/
@@ -470,14 +472,16 @@ def scheduleOf (line : String) : Except String (Array Nat) := do
 /-- One corpus function: its record for `conformance.py`. `model`: the directory of the model's outcomes,
 to run the function on its inputs (else only its coverage is recorded). An input that the harness cannot
 hand to the interpreter is a reason of its own, never a dropped line. `start`: the memory at program
-start. -/
-def runFunction (p : Program) (start : Zig.Mem) (ex fn : String) (inputs : System.FilePath)
+start; `none` for a program with an `extern` global, whose value no input gives. -/
+def runFunction (p : Program) (start : Option Zig.Mem) (ex fn : String) (inputs : System.FilePath)
     (model : Option System.FilePath) : IO Json := do
   let some f := p.lookup s!"{ex}.{fn}"
     | return skipRecord ex fn
         #[(s!"{ex}.{fn}", "harness: the corpus function is not an AIR function of the example", 0)]
   let rs := reasons p f
   unless rs.isEmpty do return skipRecord ex fn rs
+  let some start := start
+    | return skipRecord ex fn #[(f.name, "harness: no input gives the value of an `extern` global", 0)]
   let mut prepared := #[]
   for line in ← IO.FS.lines inputs do
     if line.trimAscii.isEmpty then continue
@@ -513,11 +517,9 @@ def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle)
     | .ok funcs =>
       -- The globals' blocks; without them (`withGlobals` fails) the memory starts empty and
       -- every pointer constant is outside the coverage (`globalReason`).
-      let (p, blocks) : Program × List (Array Zig.Byte × Nat × Zig.BlockKind) :=
-        match withGlobals ⟨funcs, #[]⟩ with
-        | .ok r => r
-        | .error _ => (⟨funcs, #[]⟩, [])
-      let start := Zig.Mem.ofGlobals .fresh blocks
+      let (p, start) : Program × Option Zig.Mem := match withGlobals ⟨funcs, #[]⟩ with
+        | .ok s => (s.prog, s.mem .fresh)
+        | .error _ => (⟨funcs, #[]⟩, some (Zig.Mem.ofGlobals .fresh []))
       fns.mapM fun fn =>
         runFunction p start name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") model
     | .error e => pure (fns.map fun fn =>
@@ -545,7 +547,7 @@ def censusExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
     | .error e => records := records.push (Json.mkObj [("example", str name), ("fn", str path),
         ("status", str "rejected"), ("error", str e)])
   let p : Program := match withGlobals ⟨funcs, #[]⟩ with
-    | .ok (p, _) => p
+    | .ok s => s.prog
     | .error _ => ⟨funcs, #[]⟩
   for f in p.funcs do
     let rs := funcReasons p f false

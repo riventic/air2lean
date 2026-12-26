@@ -100,6 +100,11 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
   case isNull a => exact evalMem_null_still f env id ty (.inl rfl)
   case isNonNull a => exact evalMem_null_still f env id ty (.inr (.inl rfl))
   case optPayload a => exact evalMem_null_still f env id ty (.inr (.inr rfl))
+  case runtimeNavPtr g =>
+    simp only [evalMem]
+    split
+    · exact StillM.of_silent (Silent.bind (tlsPtr_silent _) fun _ => Silent.pure _)
+    · exact StillM.lift _
   case sliceLen sv =>
     simp only [evalMem]
     split

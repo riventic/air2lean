@@ -8,8 +8,8 @@ register_simp_attr zig_unfold
 /-- Simp set of the definitions a kernel-computed run unfolds: every executable declaration of
 generated code (the translator tags each function, loop body, recursive member by `eq_def`,
 model wrapper and `dispatch`), `Zig.loop` (tagged in `ZigLean.Simp`) and the models that hold a
-loop (tagged where they are defined: `Zig.osUnfairLockC`, `ZigLean.Conc.Call`). A run witness
-uses it as
+loop (tagged where they are defined: `Zig.Os.Darwin.os_unfair_lock_lock`,
+`ZigLean.Os.UnfairLock`). A run witness uses it as
 `iterate n (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])`
 and then `decide +kernel`, naming no generated declaration (docs/proof-automation.md, kernel-run
 witnesses); a loop of many iterations adds `Zig.loop_eq_unroll N` to the call and wraps each

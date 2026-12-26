@@ -132,7 +132,7 @@ theorem LeOnS.spawnC {t : Tgt} (h : P t) : LeOnS P (Zig.spawnC t : Zig.CM Tgt σ
   .lift (.sync _ fun _ ht => Option.some.inj ht ▸ h)
 
 theorem LeOnS.joinC (tid : Zig.ThreadId) : LeOnS P (Zig.joinC tid : Zig.CM Tgt σ Unit) :=
-  .lift (.discard (.sync _ nofun))
+  .lift (.bind (.liftMem _) fun _ => .sync _ nofun)
 
 end Rules
 
@@ -257,19 +257,40 @@ theorem anyRunning_eq {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) : s�
       generalize kids₁[i] = a; generalize kids₂[i] = b
       intro hi this; cases this <;> exact hi
 
+/-- Whether a detached thread still runs is read from the stops and the memory alone. -/
+theorem detachedRuns_eq {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) (m : Mem) :
+    s₁.detachedRuns m = s₂.detachedRuns m := by
+  obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
+  unfold State.detachedRuns
+  rw [Bool.eq_iff_iff, Array.any_eq_true, Array.any_eq_true]
+  simp only [Array.size_zipIdx, Array.getElem_zipIdx]
+  constructor
+  · rintro ⟨i, h₁, hi⟩
+    refine ⟨i, hs ▸ h₁, ?_⟩
+    have := hk i h₁ (hs ▸ h₁)
+    revert this hi
+    generalize kids₁[i] = a; generalize kids₂[i]'(hs ▸ h₁) = b
+    intro hi this; cases this <;> exact hi
+  · rintro ⟨i, h₂, hi⟩
+    refine ⟨i, hs ▸ h₂, ?_⟩
+    have := hk i (hs ▸ h₂) h₂
+    revert this hi
+    generalize kids₁[i]'(hs ▸ h₂) = a; generalize kids₂[i] = b
+    intro hi this; cases this <;> exact hi
+
 theorem settle_rel {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) (t : Zig.ThreadId) {n : Nat}
     {x y : CoN Tgt (β × Mem) n} (hxy : LeOn P x y) : ResRel P (settle t s₁ x) (settle t s₂ y) := by
+  have hl (m : Mem) : s₁.leaks m = s₂.leaks m := by simp only [State.leaks, detachedRuns_eq h]
   obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
   cases hxy with
   | bot y => exact .none _
   | leaf r =>
     rcases r with e | ⟨v, m⟩
     · exact .error _
-    · simp only [settle]
+    · simp only [settle, hl]
       split
-      · exact .ok _ _ _ _ _ .done ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
       · exact .error _
-      · exact .none _
+      · exact .ok _ _ _ _ _ .done ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
   | sync op m₀ k₁ k₂ hop hk' =>
     exact .ok _ _ _ _ _ (.paused _ op k₁ k₂ hop hk') ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
 
@@ -514,13 +535,13 @@ not certified), `hd` holds of any `D`, and so does the theorem: a run that start
 result on the left. `program_eq` is the statement without that gap. -/
 theorem program_le {p : Prog} {names conc : List String} {G : Oracle (ConcM Tgt)}
     (hG : runConc Tgt p names conc ⊑ G) {D : Tgt → ConcM Tgt Unit}
-    (hd : ∀ t : Tgt, runTask G t ⊑ D t)
+    (hd : ∀ t : Tgt, threadStorage (tlsOf p) (runTask G t) ⊑ D t)
     (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Mem) (name : String) (args : List Value)
     {r : Except Zig.Error (Value × Mem)}
     (h : (Zig.Sched.run env (dispatch p names conc) fuel o (runConc Tgt p names conc name args) m₀).run = some r) :
     (Zig.Sched.run env D fuel o (G name args) m₀).run = some r := by
   have hdisp (t : Tgt) : dispatch p names conc t ⊑ D t :=
-    PartialOrder.rel_trans (runTask_mono hG t) (hd t)
+    PartialOrder.rel_trans (threadStorage_mono _ (runTask_mono hG t)) (hd t)
   exact wholeRun_le (P := fun _ => True) env (fun t _ n m => .of_le (fun _ => trivial) (hdisp t n m))
     (fun n m => .of_le (fun _ => trivial) (hG name args n m)) fuel o m₀ h
 

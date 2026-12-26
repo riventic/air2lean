@@ -8,7 +8,7 @@ import ZigLean.Float.LibmCall
 
 The contracts of the `std.mem.Allocator` wrappers (`alloc`, `alignedAlloc`, `create`, `destroy`,
 `free`, `dupe`, `allocSentinel`, `realloc`) are stated on the **generated** wrappers of a translated
-program (`--allocator-model translated`), for every allocator invariant `I` with
+program, for every allocator invariant `I` with
 `FAllocSpec L impl ctx I` of the allocator behind the `Allocator` value (`docs/alloc-spec.md`,
 §The wrappers over `FAllocSpec`). There is no hand-written model of the wrappers: `fsym` walks
 their generated code, with the allocator's `FAllocSpec` fields as the rules of the vtable calls.

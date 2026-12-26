@@ -1,5 +1,5 @@
-import Proofs.Slices.Gen
-import Proofs.Slices.Reverse
+import Proofs.Slices.Counter
+import Proofs.Slices.Inv
 import ZigLean.Sep.Core.Cost
 
 /-!
@@ -9,9 +9,8 @@ import ZigLean.Sep.Core.Cost
 with a separation invariant). Each spec is a total triple of the full-state logic (`FTotalTriple`):
 the run returns and the frame (the rest of the memory) stays unchanged. `fsym` walks the
 generated code with the library's array rules (`ZigLean/Sep/Mem/Arr.lean`: items, item pointers,
-`@memset`, `@memmove`); the `reverse` loop is `Slices.Reverse.loop`
-(`Proofs/Slices/Reverse.lean`: the invariant, the measure and the loop proof, stated once for
-every translation), whose two facts about the loop body `fsym` walks here. These are the proofs
+`@memset`, `@memmove`) and, for the `reverse` loop, the generated invariant (`Proofs/Slices/Inv.lean`).
+These are the proofs
 for the public translation; `Proofs/Slices/SepCases.lean` has the same theorems for each golden
 case with its own translation. The strength log
 (`tests/roadmap/strength-log/ProofsSlices.lean`) gives back the legacy statements.
@@ -47,37 +46,13 @@ theorem fill_sep (sl : Slice) (vs : List (BitVec 8)) (v : BitVec 8) (hlen : sl.l
 
 /-! ## `reverse` -/
 
-/-- One iteration with `i < j`: items `i` and `j` are swapped, `i` goes up and `j` down. -/
-theorem reverse_swap (sl : Slice) :
-    Reverse.Swaps (·.i) (·.j) (reverse.loop15 sl) .rep15 sl.ptr sl.len.toNat := by
-  intro ws s hlt hj hlen
-  unfold reverse.loop15
-  fsym
-
-/-- The iteration with `j ≤ i`: the loop exits. -/
-theorem reverse_exit (sl : Slice) : Reverse.Exits (·.i) (·.j) (reverse.loop15 sl) .br14 := by
-  intro R s hge
-  unfold reverse.loop15
-  fsym
-
-/-- The generated loop of `reverse`, as a rule for `fsym`: from `i = 0` and `j = n - 1` it exits
-with the items in the other order. -/
-theorem reverse_loop {mb : Lean.Order.MonoBind (MM reverseLocals)} (sl : Slice)
-    (vs : List (BitVec 32)) (hlen : sl.len.toNat = vs.length) (s : reverseLocals)
-    (hi : s.i.toNat = 0) (hj : s.j.toNat + 1 = vs.length) :
-    FTotalTriple (up (arr sl.ptr vs) ⋆ plain)
-      ((@Zig.loop (MM reverseLocals) _ _ mb _ (reverse.loop15 sl) reverse.again15).run s)
-      (fun r => FAssn.ex fun t : reverseLocals =>
-        ⟪r = (.br14, t)⟫ ⋆ (up (arr sl.ptr vs.reverse) ⋆ plain)) :=
-  Reverse.loop (·.i) (·.j) (reverse.loop15 sl) reverse.again15 .rep15 .br14 rfl rfl sl.ptr vs
-    (hlen ▸ reverse_swap sl) (reverse_exit sl) s hi hj
-
-/-- `reverse` reverses the items in place. Its loop's steps run in the plain mode. -/
+/-- `reverse` reverses the items in place. Its loop's steps run in the plain mode; its invariant is the one that
+`air2lean-invgen` generated (`Proofs/Slices/Inv.lean`: the items after the swaps so far, `arrFlip`). -/
 theorem reverse_spec (sl : Slice) (vs : List (BitVec 32)) (hlen : sl.len.toNat = vs.length) :
     FTotalTriple (up (arr sl.ptr vs) ⋆ plain) (reverse sl)
       (fun _ => up (arr sl.ptr vs.reverse) ⋆ plain) := by
   unfold reverse
-  fsym [reverse_loop sl vs hlen]
+  fsym [arrFlip_upd, arrFlip_reverse_upd]
   -- The empty slice returns before the loop: its items are their own reverse.
   obtain rfl : vs = [] := List.eq_nil_of_length_eq_zero (by simp_all)
   exact EUpd.of_imp fun _ h => h

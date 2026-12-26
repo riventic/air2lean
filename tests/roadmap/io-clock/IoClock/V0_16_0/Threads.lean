@@ -367,8 +367,8 @@ theorem lapsThreaded_every {t : Ptr} {c : Io_Clock} {k : Clock} (hk : osClock c 
     (fun _ => by rw [hg]; rfl) (Mem.env _ .clock)
   rw [Mem.putEnv_env] at ho'
   have hi := ForkJoin.start (C := Contract ⟨some t, threadedVt⟩ threadedNow (ClocksShared t) c 0) (K := emp)
-    ho' hth
-  obtain ⟨r₂, hr₂, hi⟩ := ForkJoin.isP.eupd ⟨_, _, rfl⟩ hi rfl hr'
+    ho' hth (by show (Mem.ofGlobals σ gs).born.size = 1; rw [Mem.ofGlobals_eq]; rfl)
+  obtain ⟨r₂, hr₂, hi⟩ := ForkJoin.eupd hi hr'
     (.trans (.frame .clock_share) (.frameL (.frameL .plain_dup)))
   have hp : (Reader ⟨some t, threadedVt⟩ threadedNow (ClocksShared t) (fun _ => 0) ⋆ plain ⋆
       Backdrop (vtR (threadedVt.add 704) [threadedNow] ⋆ threadedAt t)) r₂ := by

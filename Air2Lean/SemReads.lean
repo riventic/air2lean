@@ -226,8 +226,9 @@ theorem raceAt_none_of {m m' : Mem} (h : Near m m') {b : BlockId} {o n : Nat} {k
 theorem raceCheck_eq {m m' : Mem} (h : Near m m') (b : BlockId) (o n : Nat) (k : AccessKind) :
     raceCheck m' (next m') b o n k = raceCheck m (next m) b o n k := by
   have hs : m'.solo = m.solo := by unfold Mem.solo; rw [h.current, h.threads]
+  have he : m'.isErrno b = m.isErrno b := by unfold Mem.isErrno; rw [h.blocks]
   unfold raceCheck
-  rw [hs]
+  rw [hs, he]
   split
   · rfl
   · rcases raceAt_cases m.footprint (next m) b o n k with h1 | h1 <;>
@@ -673,6 +674,17 @@ theorem ptrIsNull (p : Ptr) : ReadCongr (Zig.ptrIsNull p) := (ptrAddr p).bind fu
 
 theorem ptrRequireNonNull (p : Ptr) : ReadCongr (Zig.ptrRequireNonNull p) :=
   .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _))
+
+/-- The current thread's instance of a `threadlocal` global: its record, not its clock. -/
+theorem tlsPtr (key : BlockId) : ReadCongr (Zig.tlsPtr key) :=
+  of_read (fun m => match m.tlsInstance m.current key with
+      | some b => Pure.pure ⟨some b, 0⟩
+      | none => MonadExcept.throw .illegal)
+    (fun m => by
+      unfold Zig.tlsPtr
+      simp only [StateT.run_bind, StateT.run_get, pure_bind]
+      cases h : m.tlsInstance m.current key <;> simp only [h] <;> rfl)
+    fun _ _ _ => rfl
 
 theorem ptrNonnull (p : Ptr) : ReadCongr (Zig.ptrNonnull p) :=
   .ite (.pure _) ((ptrIsNull p).bind fun _ => .ite (.throw _) (.pure _))

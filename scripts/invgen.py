@@ -19,11 +19,12 @@ reproduced byte for byte with the network disabled: scripts/preflight.sh, script
 
 `TARGETS` lists each `Inv.lean` with the fixture root it is elaborated under (`lean -R`), the
 translated module it is generated from and that module's namespace. For each target (all, or the
-given paths), the translated module is compiled into a scratch directory and `air2lean-invgen`
-(`lake exe`, which builds it) writes the file there. `check` fails when a committed file differs
-from it; `write` replaces the stale ones, but it keeps a file and fails when a loop that has an
-invariant there would get a refusal instead (`--allow-lost LOOP`: an intended loss). The translated
-modules must be current first
+given paths), the translated module is compiled into a scratch directory and the generator
+(`Air2Lean/InvGenMain.lean`, by `lean --run` with the native `fsym` that the Lake build loads: its checks
+take the time and the heartbeats of the proof's build, which the executable's interpreter exceeds) writes
+the file there. `check` fails when the committed file differs from it; `write` replaces the stale ones,
+but it keeps a file and fails when a loop that has an invariant there would get a refusal instead
+(`--allow-lost LOOP`: an intended loss). The translated modules must be current first
 (`scripts/gen-integrity.py`): scripts/regen.py runs this as its `invgen` step, right after `gen`,
 and a fixture check repeats the comparison for the file it proves against. Lean runs unguarded here: callers
 run it under scripts/build-guard.py. `scripts/gen-integrity.py invgen` checks the files' records
@@ -52,18 +53,22 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
-# item-move family's closed form with its updates, the families of allocators over nodes, over one child and of
-# slots, the rules of the keeping and the consuming walks, and the fold of a local.
-LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
+# closed forms of the item-move and the item-swap family and their updates, the families of allocators
+# over nodes, over one child and of slots, the rules of the keeping and the consuming walks, the fold of a
+# local, and the prefix and the sums of a branching iteration.
+LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove', 'ZigLean.Sep.Inv.ArrFlip',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
-           'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold']
-BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
+           'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Prefix',
+           'ZigLean.Sep.Inv.TSum']
+BUILD_COMMAND = ['lake', 'build', '-q', 'Air2Lean.InvGenMain', *LIBRARY]
 
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
 # aarch64-linux): one fixture holds them side by side, each under its own namespace.
 ENV_STD = ('EnvStd14', 'EnvStd15', 'EnvStdA64v14', 'EnvStdA64v15')
 # Those of std_io16.zig (0.16.0 and 0.17.1).
 ENV_READ = ('EnvStd16', 'EnvStd17', 'EnvStdA64v16', 'EnvStdA64v17')
+# Those of std_thrfile.zig: std's `Io.Threaded.fileClose` in a program with one thread, and in a concurrent one.
+ENV_THREADED = tuple(f'EnvThr{conc}{target}' for conc in ('', 'Conc') for target in ('16', '17', 'A64v16', 'A64v17'))
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -80,11 +85,16 @@ FIRST = [
      'Keep.Gen', 'Keep'),
     ('tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean', 'tests/roadmap/loop-tactics/sweep',
      'Sweep.Gen', 'Sweep'),
+    ('tests/roadmap/loop-tactics/items/Items/Inv.lean', 'tests/roadmap/loop-tactics/items',
+     'Items.Gen', 'Items'),
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
      'Consume.Gen', 'Consume'),
     ('tests/roadmap/loop-tactics/fold/Fold/Inv.lean', 'tests/roadmap/loop-tactics/fold', 'Fold.Gen', 'Fold'),
+    ('tests/roadmap/loop-tactics/branch/Branch/Inv.lean', 'tests/roadmap/loop-tactics/branch',
+     'Branch.Gen', 'Branch'),
+    ('tests/roadmap/loop-tactics/swap/Swap/Inv.lean', 'tests/roadmap/loop-tactics/swap', 'Swap.Gen', 'Swap'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -104,22 +114,19 @@ FIRST = [
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
-    *((f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean', 'tests/roadmap/alloc-arena',
+    *((f'tests/roadmap/alloc-arena/{spec}/{part}.lean', 'tests/roadmap/alloc-arena',
        f'AllocArena.{code}', f'AllocArena.{code}')
       for spec, code in [('ArenaSpec', 'ArenaLinux'), ('ArenaSpecMacos', 'ArenaMacos'),
-                         ('ArenaSpecFixed', 'ArenaFixedLinux')]),
-    ('tests/roadmap/alloc-arena/ArenaSpec/WalkInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
-    ('tests/roadmap/alloc-arena/ArenaSpecMacos/WalkInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaMacos', 'AllocArena.ArenaMacos'),
-    ('tests/roadmap/alloc-arena/ArenaSpecFixed/WalkInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
+                         ('ArenaSpecFixed', 'ArenaFixedLinux')]
+      for part in ['WalkInv', 'HeadsInv', 'RetainInv']),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
     *((f'tests/roadmap/env-boundaries/{ns}/{inv}.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
       for ns in ENV_STD for inv in ('PosixInv', 'Inv')),
     *((f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
       for ns in ENV_READ),
+    *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_THREADED),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -134,7 +141,9 @@ FIRST_CONTRACTS = {
         'FillSpec', ['Fill.draw_spec', 'Fill.receive_spec', 'Fill.scribble_spec']),
     'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
-        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
+        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
+    'tests/roadmap/loop-tactics/items/Items/Inv.lean': (
+        'ItemsSpec', [f'Items.{f}_spec' for f in ('add', 'halve', 'put', 'need', 'within', 'clear')]),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
         'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
                       'Retry.EmptyStmt']),
@@ -147,14 +156,23 @@ FIRST_CONTRACTS = {
     **{f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean':
            (f'{ns}.PosixSpec', [f'{ns}.Proofs.{stmt}' for stmt in stmts])
        for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
+    **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
+           (f'{ns}.CloseSpec', [f'{ns}.Proofs.closeFd_{"spec" if "Conc" in ns else "thread"}']) for ns in ENV_THREADED},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
     **{f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean': (
         f'{spec}.Walk', [f'AllocArena.{spec}.loop19_ct'])
        for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
+    # (what becomes of a list, the condition on the child, and what the walk of the body is given)
+    **{f'tests/roadmap/alloc-arena/{spec}/RetainInv.lean': (
+        f'{spec}.Walk', ['AllocArena.Core.retained', 'AllocArena.Core.Room', f'AllocArena.{spec}.child_decode',
+                           f'AllocArena.{spec}.loop78_ct', 'Zig.CAllocSpec.free_cown', 'Zig.CAllocSpec.alloc_cown',
+                           'Zig.CAllocSpec.resize_upTo', 'Zig.FTotalTriple.region_storePacked_wpts',
+                           'Zig.FTotalTriple.region_store_wpts', 'Zig.FTotalTriple.region_storeAll'])
+       for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
     **{f'tests/roadmap/alloc-arena/{spec}/WalkInv.lean': (
-        f'{spec}.Tables', ['AllocArena.Core.listed', f'AllocArena.{spec}.give_back'])
+        f'{spec}.Tables', ['AllocArena.Core.listed', 'AllocArena.Core.capacity', f'AllocArena.{spec}.give_back'])
        for spec in ('ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed')},
 }
 
@@ -175,6 +193,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/fill': ('tests/roadmap/loop-tactics/fill/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0', 'permuted']),
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/items': ('tests/roadmap/loop-tactics/items/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',
@@ -246,8 +265,10 @@ OPEN_TARGETS, OPEN_CONTRACTS = open_cases()
 # `<Family>.Gen.V<v>.H_<host>`) at `<directory>/V<v>/H_<host>.lean`.
 GOLDEN = {
     'Proofs/Basic/Inv.lean': ('Proofs.Basic.Gen', 'Basic', 'Proofs/Basic/Inv', []),
+    'Proofs/Errors/Inv.lean': ('Proofs.Errors.Gen', 'Errors', 'Proofs/Errors/Inv', []),
     'Proofs/Floats/Inv.lean': ('Proofs.Floats.Gen', 'Floats', 'Proofs/Floats/Inv', []),
     'Proofs/Options/Inv.lean': ('Proofs.Options.Gen', 'Options', 'Proofs/Options/Inv', []),
+    'Proofs/Slices/Inv.lean': ('Proofs.Slices.Gen', 'Slices', 'Proofs/Slices/Inv', ['0.15.2']),
     'Proofs/Variants/Inv.lean': ('Proofs.Variants.Gen', 'Variants', 'Proofs/Variants/Inv', ['0.14.1']),
 }
 
@@ -490,7 +511,8 @@ def prepare(root, module, namespace, work, spec, contracts, over=None, air=None)
             options += ['--contract', contract]
     overlay.link()
     return lean_overlay, overlay.lean_path(), [
-        str(ROOT / '.lake/build/bin/air2lean-invgen'), module, namespace, '--source', src, *options,
+        os.environ.get('LEAN') or 'lean', *lean_overlay.deps().native_code(LIBRARY), '--run',
+        'Air2Lean/InvGenMain.lean', module, namespace, '--source', src, *options,
         '--fingerprints', str(work / 'fingerprints.json'), '--headers', str(work / 'headers.json'),
         '-o', str(out)]
 

@@ -1,4 +1,4 @@
-import Air2Lean.Sem
+import Air2Lean.SemTree
 import ZigLean.Conc.Sched
 
 /-!
@@ -20,7 +20,7 @@ with a fixed answer at each choice, on one and on two threads), and the calls bo
 
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
 any check failed. `mutations.py` requires each designated mutant of `Air2Lean/Sem.lean` to fail
-the checks it names.
+the checks it names, and `test_lean.py` each of `Air2Lean/SemTree.lean`.
 -/
 
 namespace SemArms
@@ -622,12 +622,15 @@ def cellLocal (rest : Array Inst) : Func := fn #[tU8] (#[⟨1, tPU8, .alloc⟩] 
 def store (id : InstId) (p : InstId) (v : Val) : Inst := ⟨id, tVoid, .store (.inst p) v⟩
 def load (id : InstId) (t : TyId) (p : InstId) : Inst := ⟨id, t, .load (.inst p)⟩
 
-/-- The struct `S { a: u8, b: u8, c: u32 }` in a block: `b := 9`, `a := 5`, `c := 0x01020304`,
-then the load of the field `read` at type `t` through a pointer of type `pt`. -/
-def fields (read : Nat) (pt t : TyId) : Func :=
-  fn #[] #[⟨0, tPS, .alloc⟩, ⟨1, tPU8, .fieldPtr (.inst 0) 1⟩, ⟨2, tPU8, .fieldPtr (.inst 0) 0⟩,
-    ⟨3, tPU32, .fieldPtr (.inst 0) 2⟩, store 4 1 (cU8 9), store 5 2 (cU8 5),
-    store 6 3 (.int tU32 16909060), ⟨7, pt, .fieldPtr (.inst 0) read⟩, load 8 t 7, ret 9 (.inst 8)]
+/-- The struct `S { a: u8, b: u8, c: u32 }` in a block (`block`: the local's pointer is cast) or in a
+register local: `b := 9`, `a := 5`, `c := 0x01020304`, then the load of the field `read` at type `t`
+through a pointer of type `pt`. -/
+def fields (read : Nat) (pt t : TyId) (block : Bool := true) : Func :=
+  let s : Val := .inst (if block then 10 else 0)
+  fn #[] (#[⟨0, tPS, .alloc⟩] ++ (if block then #[⟨10, tPS, .bitcast false (.inst 0)⟩] else #[]) ++
+    #[⟨1, tPU8, .fieldPtr s 1⟩, ⟨2, tPU8, .fieldPtr s 0⟩,
+    ⟨3, tPU32, .fieldPtr s 2⟩, store 4 1 (cU8 9), store 5 2 (cU8 5),
+    store 6 3 (.int tU32 16909060), ⟨7, pt, .fieldPtr s read⟩, load 8 t 7, ret 9 (.inst 8)])
 
 /-- A function of one pointer or slice parameter of type `pt`, run on the four bytes. -/
 def onBytes (name : String) (pt : TyId) (arg : Zig.Ptr → Value) (body : Array Inst) (want : Outcome) :
@@ -679,6 +682,9 @@ def memChecks : List Check := [
   good "mem.field.a" (fields 0 tPU8 tU8) [] (u8 5),
   good "mem.field.b" (fields 1 tPU8 tU8) [] (u8 9),
   good "mem.field.c" (fields 2 tPU32 tU32) [] (u32 16909060),
+  good "mem.path.a" (fields 0 tPU8 tU8 (block := false)) [] (u8 5),
+  good "mem.path.b" (fields 1 tPU8 tU8 (block := false)) [] (u8 9),
+  good "mem.path.c" (fields 2 tPU32 tU32 (block := false)) [] (u32 16909060),
   onBytes "mem.ptr.add" tMany .ptr #[⟨1, tMany, .ptrAdd false (.inst 0) (cIdx 2)⟩,
     load 2 tU8 1, ret 3 (.inst 2)] (.val (u8 30)),
   onBytes "mem.ptr.sub" tMany (fun p => .ptr (p.elem 1 3)) #[⟨1, tMany, .ptrAdd true (.inst 0) (cIdx 1)⟩,
@@ -749,7 +755,7 @@ def memChecks : List Check := [
 
 /-- The types of the copy functions, after `types`: `*const u8`, `*const volatile u8`, `**const u8`,
 `*const i8`, `*const P`, `*align(2) const u8`, the bit-pointer `*align(1:0:1) const u8`,
-`*volatile u8` and `*align(2) u8`. -/
+`*volatile u8`, `*align(2) u8` and `*const N`. -/
 def cp (k : Nat) : TyId := types.size + k
 def tCU8 : TyId := cp 0
 def tVU8 : TyId := cp 1
@@ -760,15 +766,16 @@ def tCU8x2 : TyId := cp 5
 def tBitU8 : TyId := cp 6
 def tPVU8 : TyId := cp 7
 def tPU8x2 : TyId := cp 8
+def tCN : TyId := cp 9
 
 def cfn (params : Array TyId) (body : Array Inst) : Func :=
   { fn params body with
     types := types ++ #[.ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tCU8,
       .ptr "one" true tI8, .ptr "one" true tP, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" false tU8,
-      .ptr "one" false tU8],
+      .ptr "one" false tU8, .ptr "one" true tN],
     layouts := layouts ++ #[ptrLayout 1, { ptrLayout 1 with isVolatile := true }, ptrLayout 8,
       ptrLayout 1, ptrLayout 4, ptrLayout 2, { ptrLayout 1 with hostSize := 1 },
-      { ptrLayout 1 with isVolatile := true }, ptrLayout 2] }
+      { ptrLayout 1 with isVolatile := true }, ptrLayout 2, ptrLayout 4] }
 
 /-- `const p = &x`: the copy 1 of the parameter 0, and its cast 3 to a const pointer. -/
 def copyFn (rest : Array Inst) : Func :=
@@ -802,11 +809,17 @@ def partsOf (p : Val) : List (String × Val) := [
 
 /-- Whether `regAlloc` admits the local 1 of `f`. -/
 def inRegs (name : String) (f : Func) (want : Bool) : Check :=
-  ⟨s!"reg.class.{name}", pure (.bool (regAlloc f 1)), .val (.bool want)⟩
+  ⟨s!"reg.class.{name}", pure (.bool (f.allInsts.any fun i => i.id == 1 && regAlloc f 1 i.ty)), .val (.bool want)⟩
 
 /-- A local 1 that only a store and a load use, then `rest`. -/
 def localFn (rest : Array Inst) : Func :=
   fn #[tU8] (#[⟨1, tPU8, .alloc⟩, store 2 1 (.inst 0), load 3 tU8 1] ++ rest)
+
+/-- A local 1 of the type `N { p: P, on: bool }`, whose field `p.x` holds the parameter, then `rest`:
+4 is the pointer to `p`, 5 that to `p.x`, 6 that to `p.y`, 7 that to `on`. -/
+def pathFn (rest : Array Inst) (r : TyId := tU8) : Func :=
+  { fn #[tU8] (#[⟨1, tPN, .alloc⟩, ⟨4, tPP, .fieldPtr (.inst 1) 0⟩, ⟨5, tPU8, .fieldPtr (.inst 4) 0⟩,
+    ⟨6, tPU32, .fieldPtr (.inst 4) 1⟩, ⟨7, tPBool, .fieldPtr (.inst 1) 1⟩, store 3 5 (.inst 0)] ++ rest) with ret := r }
 
 /-- Every operation that takes an operand, on `p`: none but a `load` may take a copy's cast. -/
 def usesOf (p : Val) : List (String × Op) := [
@@ -867,6 +880,16 @@ def copyChecks : List Check :=
   -- A struct with padding: the same value from the copy and from a block.
   blocks "copy.struct" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
     load 4 tP 3, ret 5 (.inst 4)]) [.ofList [u8 7, u32 9]] (.ofList [u8 7, u32 9]) 0,
+  -- A field of the copy, read through a pointer to it, or to a field of a field.
+  blocks "copy.path.second" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
+    ⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, load 5 tU32 4, ret 6 (.inst 5)]) [.ofList [u8 7, u32 9]] (u32 9) 0,
+  blocks "copy.path.nested" (cfn #[tN] #[⟨1, tPN, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCN, .bitcast false (.inst 1)⟩,
+    ⟨4, tPP, .fieldPtr (.inst 3) 0⟩, ⟨5, tPU32, .fieldPtr (.inst 4) 1⟩, load 6 tU32 5, ret 7 (.inst 6)])
+    [.ofList [.ofList [u8 7, u32 9], .bool true]] (u32 9) 0,
+  -- One that is written through, or passed on, leaves the copy a block.
+  blocks "copy.path.escapes" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0), ⟨3, tCP', .bitcast false (.inst 1)⟩,
+    ⟨4, tPU32, .fieldPtr (.inst 3) 1⟩, store 5 4 (.int tU32 5), load 6 tU32 4, ret 7 (.inst 6)])
+    [.ofList [u8 7, u32 9]] (u32 5) 1,
   blocks "copy.block.struct" (cfn #[tP] #[⟨1, tPP, .alloc⟩, store 2 1 (.inst 0),
     ⟨3, tPP, .bitcast false (.inst 1)⟩, load 4 tP 3, ret 5 (.inst 4)]) [.ofList [u8 7, u32 9]]
     (.ofList [u8 7, u32 9]) 1,
@@ -896,6 +919,28 @@ def copyChecks : List Check :=
   inClass "nav" (copyFn #[⟨4, tPU8, .runtimeNavPtr 0⟩]) true, inClass "retAddr" (copyFn #[⟨4, tU64, .retAddr⟩]) true,
   inClass "dispatch.others" (copyFn #[⟨4, tNoret, .switchDispatch 4 (.inst 0)⟩]) false,
   inRegs "alone" (localFn #[]) true, inRegs "pass" (localFn #[⟨4, tU8, .wrapOptional (.inst 1)⟩]) false,
+  -- A field pointer that a load and a store use keeps the local a register, also one of a field of a
+  -- field; one that is used otherwise, or that is no pointer to that field, does not.
+  inRegs "path" (pathFn #[]) true, inRegs "path.escapes" (pathFn #[⟨8, tU64, .bitcast false (.inst 5)⟩]) false,
+  inRegs "path.stored" (pathFn #[⟨8, tPPU8, .alloc⟩, store 9 8 (.inst 5)]) false,
+  inRegs "path.type" (pathFn #[⟨8, tPU32, .fieldPtr (.inst 4) 0⟩]) false,
+  inRegs "path.field" (pathFn #[⟨8, tPU8, .fieldPtr (.inst 4) 2⟩]) false,
+  -- Nor does one whose type claims an alignment that its base, or its offset, does not give.
+  inRegs "path.align.two" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 2) } true,
+  inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 8) } false,
+  inRegs "path.align.offset" { pathFn #[] with
+    layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP { size := some 8, align := some 4, offsets := #[5, 0] } } false,
+  -- The parts of an undefined local that no store wrote stay undefined.
+  blocks "path.nested" (pathFn #[load 8 tU8 5, ret 9 (.inst 8)]) [u8 7] (u8 7) 0,
+  blocks "path.whole" (pathFn #[store 8 6 (.int tU32 9), store 9 7 (.bool true), load 10 tN 1,
+    ret 11 (.inst 10)] tN) [u8 7] (.ofList [.ofList [u8 7, u32 9], .bool true]) 0,
+  blocks "path.over" (pathFn #[store 8 1 (.agg tN #[.agg tP #[cU8 1, .int tU32 9], .bool true]), store 9 5 (.inst 0),
+    load 10 tN 1, ret 11 (.inst 10)] tN) [u8 7] (.ofList [.ofList [u8 7, u32 9], .bool true]) 0,
+  bad "path.unset" (pathFn #[load 8 tU32 6, ret 9 (.inst 8)] tU32) [u8 7] .unspecified,
+  bad "path.unset.field" (pathFn #[load 8 tP 4, ret 9 (.inst 8)] tP) [u8 7] .unspecified,
+  bad "path.undef" (pathFn #[store 8 1 (.undef tN), load 9 tU8 5, ret 10 (.inst 9)]) [u8 7] .unspecified,
+  bad "path.undef.field" (pathFn #[store 8 5 (.undef tU8), load 9 tU8 5, ret 10 (.inst 9)]) [u8 7] .unspecified,
+  stuckOn "path.type" (pathFn #[store 8 5 (.bool true), load 9 tU8 5, ret 10 (.inst 9)]) [u8 7],
   -- Neither class counts a constant as a use, and the local is no block.
   blocks "reg.agg.elsewhere" (localFn #[⟨4, tPP, .alloc⟩, store 5 4 (.agg tP #[cU8 7, .int tU32 9]), ret 6 (.inst 3)])
     [u8 7] (u8 7) 0,
@@ -1118,11 +1163,13 @@ def retLoad (id : InstId) (p : InstId) : Inst := ⟨id, tNoret, .retLoad (.inst 
 def u0 : Value := .int false 0 0
 
 /-- `return .{ .x = 7, .y = 9 }` as Sema emits it: the fields stored through field pointers of the
-return pointer (so it is a block), then `ret_load`. `both`: `y` is stored too. -/
-def retFields (both : Bool) : Func :=
-  fn #[] (#[⟨0, tPP, .alloc⟩, ⟨1, tPU8, .fieldPtr (.inst 0) 0⟩, store 2 1 (cU8 7),
-    ⟨3, tPU32, .fieldPtr (.inst 0) 1⟩] ++ (if both then #[store 4 3 (.int tU32 9)] else #[]) ++
-    #[retLoad 5 0])
+return pointer, then `ret_load`. `both`: `y` is stored too. `block`: the return pointer is cast, so it is
+a block and no register local. -/
+def retFields (both : Bool) (block : Bool := true) : Func :=
+  let s : InstId := if block then 6 else 0
+  fn #[] (#[⟨0, tPP, .alloc⟩] ++ (if block then #[⟨6, tPP, .bitcast false (.inst 0)⟩] else #[]) ++
+    #[⟨1, tPU8, .fieldPtr (.inst s) 0⟩, store 2 1 (cU8 7), ⟨3, tPU32, .fieldPtr (.inst s) 1⟩] ++
+    (if both then #[store 4 3 (.int tU32 9)] else #[]) ++ #[retLoad 5 s])
 
 def retLoadChecks : List Check := [
   -- A return pointer that only `store` and `ret_load` use is a register local.
@@ -1138,6 +1185,8 @@ def retLoadChecks : List Check := [
   bad "ret.load.block.undefined" (blockLocal #[retLoad 3 2]) [u8 7] .unspecified,
   good "ret.load.fields" (retFields true) [] (pair 7 9),
   bad "ret.load.fields.undefined" (retFields false) [] .unspecified,
+  good "ret.load.path" (retFields true (block := false)) [] (pair 7 9),
+  bad "ret.load.path.undefined" (retFields false (block := false)) [] .unspecified,
   -- The loaded type is the pointee of the operand's type: the low byte of a `u32` through a `*u8`.
   good "ret.load.pointee" (fn #[tU32] #[⟨1, tPU32, .alloc⟩, ⟨2, tPU8, .bitcast false (.inst 1)⟩,
     store 3 1 (.inst 0), retLoad 4 2]) [u32 16909060] (u8 4),
@@ -2935,12 +2984,12 @@ def fnG (gs : Array Global) (body : Array Inst) : Func :=
   { fn #[] body with globals := gs }
 
 /-- `f` in a program of its own, run on `args` from that program's memory at program start
-(`withGlobals`); a program without one runs as it is from the empty memory. -/
-def execG (f : Func) (args : List Value := []) : Zig.MemM Value :=
+(`withGlobals`) for the environment `ext`; a program without one runs as it is from the empty memory. -/
+def execG (f : Func) (args : List Value := []) (ext : ExtInit := {}) : Zig.MemM Value :=
   match withGlobals { funcs := #[f] } with
-  | .ok (p, blocks) => do
-    set (Zig.Mem.ofGlobals .fresh blocks)
-    execFunc p oracle (p.funcs.getD 0 f) args
+  | .ok s => match s.mem .fresh ext with
+    | some m => do set m; execFunc s.prog oracle (s.prog.funcs.getD 0 f) args
+    | none => StateT.lift Sem.stuck
   | .error _ => exec f args
 
 def gptr (t g : Nat) (off : Nat := 0) : Val := .ptrConst t g off
@@ -2951,7 +3000,77 @@ def gArr (a b c d : Int) : Val := .agg tArr #[cU8 a, cU8 b, cU8 c, cU8 d]
 def globalCheck (name : String) (gs : Array Global) (body : Array Inst) (want : Outcome) : Check :=
   ⟨name, execG (fnG gs body), want⟩
 
-def globalChecks : List Check := [
+/-- The byte `k` of a global of the type `t` with the initial value `v`, before the globals `gs`. -/
+def initByte (name : String) (t : TyId) (v : Val) (k : Nat) (want : Outcome) (gs : Array Global := #[]) : Check :=
+  ⟨name, execG { ufn #[] #[⟨0, tU8, .load (gptr tPU8 0 k)⟩, ret 1 (.inst 0)] with
+    globals := #[gNamed "g" true t (some v)] ++ gs }, want⟩
+
+/-- A byte that is not determined. -/
+def undet : Outcome := .err .unspecified
+
+/-- An `extern` global. -/
+def gExt (t : TyId) (init : Option Val := none) : Global :=
+  { gNamed "g" false t init with isExtern := true }
+
+/-- An environment that gives `g` the value `v`. -/
+def gives (v : Value) (storage : List Zig.ExternBlock := []) : ExtInit :=
+  { value := fun n => if n == "g" then some v else none, storage }
+
+/-- A `threadlocal` global. -/
+def gTls (n : String) (t : TyId) (init : Val) : Global :=
+  { gNamed n false t (some init) with threadlocal := true }
+
+/-- Every kind of initial value, byte by byte: the defined parts and the `undefined` ones around them. -/
+def initChecks : List Check :=
+  let s := .agg tS #[cU8 1, .undef tU8, .int tU32 0x01020304]
+  let a := .agg tArr #[cU8 1, .undef tU8, cU8 3, cU8 4]
+  let o := .agg pkO #[.undef pkU4, .agg pkI #[.int pkU4 5, cU8 7]]
+  let v := .agg tV3U8s #[cU8 1, .undef tU8, cU8 3]
+  let w := .agg tV4U7 #[.int tU7 1, .undef tU7, .int tU7 3, .int tU7 4]
+  let d := .sliceConst tSlice (.undef tMany) (cIdx 3)
+  let nan := .float tF32 0x7fc00001
+  [initByte "init.struct" tS s 4 (.val (u8 4)), initByte "init.struct.undef" tS s 1 undet,
+    initByte "init.struct.padding" tS s 2 undet,
+    initByte "init.array" tArr a 2 (.val (u8 3)), initByte "init.array.undef" tArr a 1 undet,
+    initByte "init.array.sentinel" tArrZ (.agg tArrZ #[cU8 1, .undef tU8, cU8 0]) 2 (.val (u8 0)),
+    -- A `bool` is read as one: only bit 0 of its byte is determined at this dialect (`Zig.boolEncLoose`).
+    globalCheck "init.tuple" #[gNamed "g" true tTup (some (.agg tTup #[.undef tU8, .bool true]))]
+      #[⟨0, tBool, .load (gptr tPBool 0 1)⟩, ret 1 (.inst 0)] (.val (.bool true)),
+    initByte "init.tuple.undef" tTup (.agg tTup #[.undef tU8, .bool true]) 0 undet,
+    initByte "init.opt.flag" tOpt (.optSome tOpt (.undef tU8)) 1 (.val (u8 1)),
+    initByte "init.opt.undef" tOpt (.optSome tOpt (.undef tU8)) 0 undet,
+    initByte "init.opt.payload" tOpt (.optSome tOpt (cU8 9)) 0 (.val (u8 9)),
+    initByte "init.opt.null" tOpt (.optNull tOpt) 1 (.val (u8 0)),
+    initByte "init.opt.null.payload" tOpt (.optNull tOpt) 0 undet,
+    initByte "init.errunion.code" tEU32 (.errUnionOk tEU32 (.undef tU32)) 4 (.val (u8 0)),
+    initByte "init.errunion.undef" tEU32 (.errUnionOk tEU32 (.undef tU32)) 0 undet,
+    initByte "init.union.tag" unU (.unionVal unU 1 (.undef tU8)) 4 (.val (u8 1)),
+    initByte "init.union.undef" unU (.unionVal unU 1 (.undef tU8)) 0 undet,
+    initByte "init.union.payload" unU (.unionVal unU 1 (cU8 9)) 0 (.val (u8 9)),
+    initByte "init.union.rest" unU (.unionVal unU 1 (cU8 9)) 1 undet,
+    initByte "init.union.tag.first" unTU (.unionVal unTU 1 (cU8 9)) 0 (.val (u8 7)),
+    initByte "init.union.extern" unE (.unionVal unE 1 (cU8 9)) 0 (.val (u8 9)),
+    initByte "init.union.extern.rest" unE (.unionVal unE 1 (cU8 9)) 1 undet,
+    initByte "init.packed" pkQ (.agg pkQ #[.int pkU3 5, .bool true, .int pkU4 2]) 0 (.val (u8 45)),
+    initByte "init.packed.part" pkO o 1 (.val (u8 7)), initByte "init.packed.undef" pkO o 0 undet,
+    initByte "init.union.packed" unH (.unionVal unH 1 (cU8 9)) 0 (.val (u8 9)),
+    initByte "init.union.packed.rest" unH (.unionVal unH 1 (cU8 9)) 1 undet,
+    initByte "init.enum" tL (.enumTag tL 2) 0 (.val (u8 2)),
+    -- A lane at its stride is its bytes; the bits of packed lanes run on: lane 2 has the bits 14 to 20.
+    initByte "init.vec" tV3U8s v 2 (.val (u8 3)), initByte "init.vec.undef" tV3U8s v 1 undet,
+    initByte "init.vec.bits" tV4U7 w 2 (.val (u8 0x80)), initByte "init.vec.bits.undef" tV4U7 w 1 undet,
+    -- An `undefined` pointer of a slice leaves its length determined.
+    initByte "init.slice.len" tSlice d 8 (.val (u8 3)), initByte "init.slice.undef" tSlice d 0 undet,
+    -- A NaN has its exact bits as the value itself, and none under an optional.
+    initByte "init.nan" tF32 nan 0 (.val (u8 1)),
+    initByte "init.nan.high" tF32 nan 3 (.val (u8 0x7f)),
+    initByte "init.nan.opt" tOptF32 (.optSome tOptF32 nan) 0 undet,
+    initByte "init.nan.opt.flag" tOptF32 (.optSome tOptF32 nan) 4 (.val (u8 1)),
+    -- A part of another type than its place has no bytes, and then the whole global has none.
+    initByte "init.part.type" tS (.agg tS #[cU8 1, cU8 2, cU8 3]) 0 .stuck,
+    initByte "init.agg.short" tArr (.agg tArr #[cU8 1]) 0 .stuck]
+
+def globalChecks : List Check := initChecks ++ [
   -- An extern union copies all fragments of a read-only global pointer.
   ⟨"global.const.union-roundtrip", execG { ufn #[]
     #[⟨0, unPUn, .unionInit 0 (gptr tPU8 0)⟩, ⟨1, tPU8, .structFieldVal (.inst 0) 0⟩,
@@ -3011,9 +3130,50 @@ def globalChecks : List Check := [
     #[gLit tU8 (cU8 1), gLit tPU8 (gptr tPU8 0), gLit tPU8 (gptr tPU8 3), gLit tU8 (cU8 2)]
     #[⟨0, tPU8, .load (gptr tPPU8 2)⟩, load 1 tU8 0, ⟨2, tPU8, .load (gptr tPPU8 1)⟩, load 3 tU8 2,
       ret 4 (.inst 3)] (.val (u8 1)),
+  -- A pointer under an optional, and a function's address: a block of its own that nothing reads. The type
+  -- `tNoret` has no size, as a function's type has none in an export.
+  globalCheck "global.optptr.init"
+    #[gNamed "p" true tOptP (some (.optSome tOptP (gptr tPU8 1))), gNamed "x" true tU8 (some (cU8 5))]
+    #[⟨0, tPU8, .load (gptr tPPU8 0)⟩, load 1 tU8 0, ret 2 (.inst 1)] (.val (u8 5)),
+  globalCheck "global.func.distinct" #[gNamed "f" true tNoret (some (.func "f" false)), gNamed "h" true tNoret (some (.func "h" false))]
+    #[⟨0, tBool, .cmp .eq (gptr tPU8 0) (gptr tPU8 1)⟩, ret 1 (.inst 0)] (.val (.bool false)),
+  globalCheck "global.func.load" #[gNamed "f" true tNoret (some (.func "f" false))]
+    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] undet,
+  ⟨"global.func.of.block", pure (.bool (match withGlobals { funcs := #[fnG #[gNamed "x" false tU8 (some (cU8 1)),
+      gNamed "f" true tNoret (some (.func "f" false))] #[]] } with
+    | .ok s => [0, 1, 2].map s.prog.funcOfBlock? == [none, some "f", none]
+    | .error _ => false)), .val (.bool true)⟩,
+  -- An `extern` global has the environment's value, of its type; its pointer can lead to external storage.
+  ⟨"global.extern", execG (fnG #[gExt tU8] #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)]) [] (gives (u8 6)),
+    .val (u8 6)⟩,
+  ⟨"global.extern.unknown", execG (fnG #[gExt tU8] #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)]), .stuck⟩,
+  ⟨"global.extern.type", execG (fnG #[gExt tU8] #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)]) [] (gives (u32 6)),
+    .stuck⟩,
+  ⟨"global.extern.storage", execG (fnG #[gExt tPU8] #[⟨0, tPU8, .load (gptr tPPU8 0)⟩, load 1 tU8 0, ret 2 (.inst 1)])
+    [] (gives (.ptr ⟨some 1, 0⟩) [{ bytes := #[.int 8], align := 1, writable := false }]), .val (u8 8)⟩,
+  -- `runtime_nav_ptr`: the main thread's instance of a `threadlocal` global, which keeps a store.
+  globalCheck "global.tls" #[gTls "g" tU8 (cU8 2)] #[⟨0, tPU8, .runtimeNavPtr 0⟩, load 1 tU8 0, ret 2 (.inst 1)]
+    (.val (u8 2)),
+  globalCheck "global.tls.store" #[gTls "g" tU8 (cU8 2)] #[⟨0, tPU8, .runtimeNavPtr 0⟩, store 1 0 (cU8 3),
+    ⟨2, tPU8, .runtimeNavPtr 0⟩, load 3 tU8 2, ret 4 (.inst 3)] (.val (u8 3)),
+  globalCheck "global.tls.plain" #[gNamed "g" false tU8 (some (cU8 2))]
+    #[⟨0, tPU8, .runtimeNavPtr 0⟩, load 1 tU8 0, ret 2 (.inst 1)] .stuck,
+  -- No constant points into a `threadlocal` global: not an operand, not a part of an initial value.
+  globalCheck "global.tls.const" #[gTls "g" tU8 (cU8 2)] #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck,
+  globalCheck "global.tls.init" #[gTls "g" tU8 (cU8 2), gNamed "p" true tPU8 (some (gptr tPU8 0))]
+    #[⟨0, tPU8, .load (gptr tPPU8 1)⟩, ret 1 (cU8 0)] .stuck,
+  -- A global without bytes keeps its place and takes the ones that point into it, no others.
+  globalCheck "global.none.other" #[gNamed "x" false tU8 none, gNamed "y" false tU8 (some (cU8 4))]
+    #[⟨0, tU8, .load (gptr tPU8 1)⟩, ret 1 (.inst 0)] (.val (u8 4)),
+  globalCheck "global.none.size" #[gExt tNoret, gNamed "y" false tU8 (some (cU8 4))]
+    #[⟨0, tU8, .load (gptr tPU8 1)⟩, ret 1 (.inst 0)] (.val (u8 4)),
+  globalCheck "global.none.order" #[gNamed "x" false tU8 none, gNamed "y" false tU8 (some (cU8 4))]
+    #[ret 0 (gptr tPU8 1)] (.val (.ptr ⟨some 1, 0⟩)),
+  globalCheck "global.none.reach" #[gNamed "x" false tU8 none, gNamed "p" true tPU8 (some (gptr tPU8 0)),
+      gNamed "q" true tPPU8 (some (gptr tPPU8 1))]
+    #[ret 0 (gptr tPPU8 2)] .stuck,
   -- Fail closed: a pointer constant of a type that is no plain pointer, literals that point into
-  -- each other, a global without an initial value, an initial value of another type, a NaN, an
-  -- `extern` and a `threadlocal` global (then the program has no global blocks).
+  -- each other, a global without an initial value and an initial value of another type.
   globalCheck "global.ptr.type" #[gNamed "g" false tU8 (some (cU8 2))] #[ret 0 (gptr tSlice 0)] .stuck,
   -- A global that never went through `withGlobals` has no block: its pointer constant has no
   -- value (never block 0).
@@ -3024,13 +3184,7 @@ def globalChecks : List Check := [
   globalCheck "global.noinit" #[gNamed "g" false tU8 none]
     #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck,
   globalCheck "global.init.type" #[gNamed "g" false tU32 (some (.bool true))]
-    #[⟨0, tU32, .load (gptr tPU32 0)⟩, ret 1 (.inst 0)] .stuck,
-  globalCheck "global.nan" #[gNamed "n" true tF64 (some (.float tF64 0x7ff8000000000000))]
-    #[⟨0, tF64, .load (gptr tPF64 0)⟩, ret 1 (.inst 0)] .stuck,
-  globalCheck "global.extern" #[{ gNamed "g" false tU8 (some (cU8 2)) with isExtern := true }]
-    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck,
-  globalCheck "global.threadlocal" #[{ gNamed "g" false tU8 (some (cU8 2)) with threadlocal := true }]
-    #[⟨0, tU8, .load (gptr tPU8 0)⟩, ret 1 (.inst 0)] .stuck]
+    #[⟨0, tU32, .load (gptr tPU32 0)⟩, ret 1 (.inst 0)] .stuck]
 
 /-! ## Names, slices with a sentinel, and casts of errors -/
 
@@ -3508,19 +3662,26 @@ Whole runs under the scheduler: `c.main` spawns `c.child`, both hand-written AIR
 by the interpreter too (`SpawnTargets.task`). A check states the set of the outcomes over every
 schedule and every choice of the environment, enumerated from the option counts of the runs. -/
 
-/-- The spawn targets: `c.child` on its captured arguments, and one that is no function here. -/
+/-- The spawn targets: `c.child` on its captured arguments, a thread of its own or a task of the group `g`, and
+one that is no function here. -/
 inductive ST where
-  | child (p : Zig.Ptr) (x : BitVec 32)
+  | child (g : Option Zig.Ptr) (p : Zig.Ptr) (x : BitVec 32)
   | other
   deriving DecidableEq
 
 @[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) : SpawnTargets ST := .ofTask policy
   (fun
-    | .child p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
+    | .child _ p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
     | .other => none)
+  (childOf none)
   (fun
-    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child p (x.setWidth 32))
-    | _, _ => some .other)
+    | .child g .. => g
+    | .other => none)
+  (childOf ∘ some)
+where
+  childOf (g : Option Zig.Ptr) : String → List Value → Option ST
+    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g p (x.setWidth 32))
+    | _, _ => some .other
 
 def tTh : TyId := at' 12
 def tIo : TyId := at' 13
@@ -3542,27 +3703,29 @@ def bfn (name : String) (params : Array TyId) (body : Array Inst) (d : Dialect :
   { f with name, types := f.types ++ boundTypes, layouts := f.layouts ++ boundLayouts, ioModel := io }
 
 /-- A run of `c.main(p, g, io)` with the child's body `cb` under the schedule `o`, and its option
-counts. `p` is a `u32` 0 and `g` an `Io.Group.init`. A call of any other function gives the byte 9. -/
+counts, both functions with the globals `gs`. `p` is a `u32` 0 and `g` an `Io.Group.init`. A call of any
+other function gives the byte 9. -/
 def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io : IoModel)
-    (cb mb : Array Inst) (o : Nat → Nat) : Outcome × Array Nat :=
+    (cb mb : Array Inst) (gs : Array Global) (o : Nat → Nat) : Outcome × Array Nat :=
+  let main := { bfn "c.main" #[tPU32, tPGroup, tIo] mb d io with globals := gs }
+  let child := { bfn "c.child" #[tPU32, tU32, tIo] cb d with globals := gs }
+  let s := (withGlobals { funcs := #[main, child] }).toOption.getD ⟨{ funcs := #[] }, [], []⟩
   letI : SpawnTargets ST := childTargets policy
   let none' : Oracle (Zig.ConcM ST) := fun _ _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
   let G : Oracle (Zig.ConcM ST) := fun name args =>
     if name == "c.child" then
-      execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (bfn "c.child" #[tPU32, tU32, tIo] cb d) args
+      execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (s.prog.funcs.getD 1 child) args
     else pure (u8 9)
-  let dispatch : ST → Zig.ConcM ST Unit := fun t => match SpawnTargets.task t with
-    | some (name, args) => discard (G name args)
-    | none => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
+  let dispatch : ST → Zig.ConcM ST Unit := fun t => threadStorage (some s.tls) (runTask G t)
   let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
     let p ← Zig.allocStack 4 4
     Zig.store 4 p (0 : BitVec 32)
     let g ← Zig.allocStack 16 8
     Zig.store 8 g Zig.IoGroup.init
     pure (p, g)
-  match (start.run {}).run with
+  match (start.run ((s.mem .fresh).getD {})).run with
   | some (.ok ((p, g), m)) =>
-    let main := execFunc (M := Zig.ConcM ST) { funcs := #[] } G (bfn "c.main" #[tPU32, tPGroup, tIo] mb d io)
+    let main := execFunc (M := Zig.ConcM ST) { funcs := #[] } G (s.prog.funcs.getD 0 main)
       [.ptr p, .ptr g, .handle .io]
     let (r, counts) := Zig.Sched.runTrace ⟨env, .available⟩ dispatch 40 o main m
     (match r with
@@ -3589,9 +3752,10 @@ structure Whole where
   env : Zig.AsyncEnv := .any
   d : Dialect := llvm .v0_17_1
   io : IoModel := .std
+  globals : Array Global := #[]
 
 def Whole.passes (c : Whole) : Bool :=
-  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main)
+  let got := sweep (wholeRun c.policy c.env c.d c.io c.child c.main c.globals)
   got.all c.want.contains && c.want.all got.contains
 
 def bcall (id : InstId) (t : TyId) (name : String) (args : Array Val) (worker : Option String := none) : Inst :=
@@ -3621,15 +3785,29 @@ def childIfErr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
 def groupCall (id : InstId) (t : TyId) (name : String) : Inst := bcall id t name #[.inst 1, .inst 2]
 def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array Inst :=
   #[capture, bcall 10 t name #[.inst 1, .inst 2, .inst 9] (some worker)]
+/-- A plain copy of the group's first word into a local. -/
+def copyToken : Array Inst := #[⟨20, tPU64, .alloc⟩, ⟨21, tMany, .bitcast false (.inst 20)⟩,
+  ⟨22, tSlice, .slice (.inst 21) (cIdx 8)⟩, ⟨23, tMany, .bitcast false (.inst 1)⟩,
+  ⟨24, tSlice, .slice (.inst 23) (cIdx 8)⟩, ⟨25, tVoid, .memcpy false (.inst 22) (.inst 24)⟩]
 def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
-def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
 def ok3 : Array Inst := #[ret 91 (cU8 3)]
 /-- `if (r is an error) return true; <rest>; return false`. -/
 def isErrOr (k : InstId) (rest : Array Inst) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
   ⟨31, tNoret, .condBr (.inst 30) #[ret 32 (.bool true)] (rest ++ #[ret 33 (.bool false)])⟩]
 
+/-- `%k = &g` of the `threadlocal` global 0, a `u32`. -/
+def navI (k : InstId) : Inst := ⟨k, tPU32, .runtimeNavPtr 0⟩
+
 def boundChecks : List Whole := [
+  -- A spawned thread has an instance of its own with the initial value, whatever this thread stored, and
+  -- its store reaches no other thread's.
+  { name := "bound.tls.initial", globals := #[gTls "t" tU32 (cU32 5)], want := [.val (u32 5)],
+    main := #[navI 20, store 21 20 (cU32 6)] ++ spawnI ++ #[joinI 12] ++ retCell,
+    child := #[navI 20, load 21 tU32 20, store 22 0 (.inst 21)] ++ childRet },
+  { name := "bound.tls.own", globals := #[gTls "t" tU32 (cU32 5)], want := [.val (u32 5)],
+    main := spawnI ++ #[joinI 12, navI 20, load 21 tU32 20, ret 22 (.inst 21)],
+    child := #[navI 20, store 21 20 (cU32 6)] ++ childRet },
   -- The child runs its function on the captured arguments; the join waits for it.
   { name := "bound.spawn.join", main := spawnI ++ #[joinI 12] ++ retCell, child := childStore ++ childRet,
     want := [.val (u32 7)] },
@@ -3682,13 +3860,6 @@ def boundChecks : List Whole := [
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
   { name := "bound.futexWake.none", child := childStore ++ childRet, want := [.val (u32 7), .err .deadlock],
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
-  -- `os_unfair_lock`.
-  { name := "bound.osLock.held", main := #[lockI 10 tVoid "lock", lockI 11 tBool "tryLock", ret 12 (.inst 11)],
-    want := [.val (.bool false)] },
-  { name := "bound.osLock.free", want := [.val (.bool true)],
-    main := #[lockI 9 tVoid "lock", lockI 10 tVoid "unlock", lockI 11 tBool "tryLock", ret 12 (.inst 11)] },
-  { name := "bound.osLock.twice", main := #[lockI 10 tVoid "lock", lockI 11 tVoid "lock"] ++ ok3, want := [.err .illegal] },
-  { name := "bound.osUnlock.free", main := #[lockI 10 tVoid "unlock"] ++ ok3, want := [.err .illegal] },
   -- `Io.Group.async`: a thread, this thread, or deferred to the await, which waits for each.
   { name := "bound.groupAsync.await", child := childStore ++ childRet, want := [.val (u32 7)],
     main := groupTask tVoid "Io.Group.async__anon_5" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
@@ -3707,6 +3878,14 @@ def boundChecks : List Whole := [
   { name := "bound.groupConcurrent.fallible",
     main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ isErrOr 10 #[groupCall 11 tEUV "Io.Group.await"],
     child := childRet, want := [.val (.bool false), .val (.bool true)], policy := .fallible },
+  -- A task leaves its group (`Zig.ConcM.groupTask`): a write of the group's first word, which races with a plain
+  -- read of it before the await.
+  { name := "bound.groupConcurrent.leave", child := childRet, want := [.err .illegal],
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ copyToken ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupAsync.leave", child := childRet, want := [.err .illegal], env := .threaded 8,
+    main := groupTask tVoid "Io.Group.async__anon_5" ++ copyToken ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupConcurrent.copy", child := childRet, want := [.val (u32 0)],
+    main := copyToken ++ groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
   { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
     want := [.val (.bool false)] },
   -- `cancel` requests and then joins: the child sees the request at `checkCancel` (7), or has ended

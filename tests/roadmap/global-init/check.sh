@@ -58,16 +58,28 @@ generate() {
   case $3 in */s390x-linux) profile=abi64-be-v1 ;; esac
   mkdir -p "$1/Global"
   "$translator" "$3" -o "$1/Global/Gen.lean" --namespace Global --prefix "$2." --profile "$profile"
+  local roots tls=[]
+  roots=$(sed -n 's/^pub export fn \([A-Za-z]*\)() u32 {$/  .of "\1" Global.\1,/p' "$here/$2.zig" | sed '$s/,$//')
   {
     cat "$here/Rows.lean"
-    echo 'def main : IO Unit := printRows ['
-    sed -n 's/^pub export fn \([A-Za-z]*\)() u32 {$/  .of "\1" Global.\1,/p' "$here/$2.zig" | sed '$s/,$//'
-    echo '  ] (Global.mem0 .fresh)'
+    printf 'def main : IO Unit := printRows [\n%s\n  ] (Global.mem0 .fresh)\n' "$roots"
   } > "$1/Run.lean"
+  if [ "$2" = tls ]; then tls=Global.tlsInit; fi
+  {
+    grep '^import' "$here/Interp.lean"
+    grep -hv '^import' "$here/Rows.lean" "$here/Interp.lean"
+    printf 'def main : IO UInt32 := compareStart "%s" "%s" [\n%s\n  ] (Global.mem0 .fresh) %s\n' \
+      "$repo_root/$3" "$2" "$roots" "$tls"
+  } > "$1/Interp.lean"
 }
 rows() { # rows DIR: evaluate the rows into DIR/rows.txt
   "${lean_cmd[@]}" -R "$1" -o "$1/Global/Gen.olean" "$1/Global/Gen.lean"
   LEAN_PATH="$1:$LEAN_PATH" "${lean_cmd[@]}" --run "$1/Run.lean" > "$1/rows.txt"
+}
+interpreted() { # interpreted DIR LABEL: the AIR interpreter's start memory and roots (Interp.lean)
+  local line
+  line=$(LEAN_PATH="$1:$LEAN_PATH" "${lean_cmd[@]}" --run "$1/Interp.lean") || return 1
+  echo "$2: $line" >> "$work/interp.txt"
 }
 expected() { # expected STEM VERSION
   case $2 in
@@ -84,21 +96,23 @@ for stem in parts tls escape; do
     generate "$dir" "$stem" "$air"
     rows "$dir"
     diff <(expected "$stem" "$version") "$dir/rows.txt"
+    interpreted "$dir" "$stem $version $(basename "$air")"
     count=$((count + 1))
   done
 done
+diff "$here/interp.txt" "$work/interp.txt"
 python3 -B "$here/mutants.py" "$work"
 # A global `std.Io.Threaded` and `const io = threaded.io()` translate and elaborate; with the
-# hand-written allocator model its allocator constant has no value.
+# hand-written Io model the constant `std.Io` has no value.
 for air in "$here"/air-threaded/*; do
   "$translator" "$air" -o "$work/Threaded.lean" --namespace Threaded --prefix threaded. \
-    --profile abi64-le-v1 --io-model translated --allocator-model translated
+    --profile abi64-le-v1 --io-model translated
   "${lean_cmd[@]}" "$work/Threaded.lean"
   if "$translator" "$air" -o "$work/Std.lean" --namespace Threaded --profile abi64-le-v1 \
-      --io-model translated --allocator-model std > "$work/std.log" 2>&1; then
-    echo "global-init: accepted a constant std.mem.Allocator without its translation ($air)" >&2; exit 1
+      > "$work/std.log" 2>&1; then
+    echo "global-init: accepted a constant std.Io without its translation ($air)" >&2; exit 1
   fi
-  grep -qF 'a constant `std.mem.Allocator` has no value in the hand-written allocator model' "$work/std.log" ||
+  grep -qF 'a constant `std.Io` has no value in the hand-written Io model' "$work/std.log" ||
     { cat "$work/std.log" >&2; exit 1; }
 done
 echo "global-init: ok ($count row tables)"

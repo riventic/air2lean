@@ -70,8 +70,8 @@ and trust report (`scripts/validate-air.py`, `scripts/trust-report.py`), the ABI
 (`scripts/abi-probe.py`), the Q01 generator's type checker and evaluator
 (`tests/roadmap/fuzz/zig_gen.py`), the native/wasm32 relation (`scripts/wasm-correspondence.py`)
 the C front-end record (`tests/roadmap/c-frontend/run.py`) and the fail-closed gates of fast math
-(F03: the `*_optimized` rejection rows of `scripts/coverage.py`, the tested sources of
-`scripts/build-modes.py`). Each one replaces one exact anchor, compiles the result under the
+(F03: the tested sources of `scripts/build-modes.py`; the mutants of the region analysis are
+`tests/roadmap/fast-math/mutations.py`). Each one replaces one exact anchor, compiles the result under the
 script's own path, swaps it into the loaded regression test module and runs only the named
 killing tests. The control (unmutated) must pass those tests. The mutant is killed only by an
 assertion failure. A test error such as a crash does not count.
@@ -119,6 +119,10 @@ Four more runners report kills of mutants that are not edits of a retained trans
   named theorems. `canon`: one mutant per Canon rewrite without a preservation theorem, which
   drops the condition that makes the rewrite meaning-preserving; `CanonRewrites.lean` holds a raw
   function per rewrite on which that condition decides the result.
+- `tests/roadmap/air-semantics/start_mutations.py` (V01, V02): mutants of the interpreter's memory
+  at program start (`Air2Lean/SemGlobals.lean`): one per rule about the bytes of an initial value,
+  the blocks, `extern` and `threadlocal` globals. Each must fail the `init.*`, `global.*` or
+  `bound.tls.*` checks of `SemArms.lean` that it names.
 - `tests/roadmap/sc-order/mutations.py` (C10): mutants that put an SC floor back into
   `ZigLean/Mem/Thread.lean` (docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md) or make
   the `unordered` load or store of `ZigLean/Mem/Unordered.lean` stronger or weaker (`MODEL_MUTANTS`:
@@ -133,7 +137,7 @@ Four more runners report kills of mutants that are not edits of a retained trans
   data race.
 
 A research row has mutants only for code that exists. Where a row is a design without an
-implementation (C13, F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's
+implementation (F02), or the mutants cover only part of it (C10, F03, V01, V02), the entry's
 `note` says so and names the mutants that are due with the implementation.
 
 ## Kill evidence
