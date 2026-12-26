@@ -542,8 +542,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   a list (`∀ x ∈ xs.toList, p x`, `∀ x ∈ xs`, a list's `∀ x ∈ l, p x`, or
   `∀ i (h : i < xs.size), p xs[i]`) is instantiated at each read `xs[i]'h` of the current command
   (a split's discriminant, or the command when the walk needs more facts), with the read's own
-  bound `h`: `p xs[i]`. Only the reads of the command, so the facts grow with the reads the walk
-  meets. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
+  bound `h`: `p xs[i]`. A step that neither these facts nor those of the state's atoms close is walked
+  again with the instances at the reads that the context's facts are about: it may be about an item that
+  it does not name (`total + y` for `y` the widened item, a sum under a test of the item). A context fact that is itself an
+  instance gives only the read it is the instance at, so items that are indices (`xs[xs[i]]`) start no chain. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
   another bound (`i < k`) is not instantiated. A split read item's equation `xs[i] = C …` is
   substituted in the facts (`substCtor`) and is a rewrite of the arithmetic (`itemEqCtx`), which
   reaches the item that only a fact's normal form exposes: the items not yet read,
@@ -630,7 +632,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   state or of the postcondition is stuck on a local or on a component of one (`r.1`, `r.2.1`, a
   field of a structure, a tuple of such: `matchLocal?` reads it off the stuck `match`), the planner
   splits the local into its cases, with the hypotheses that name it, and plans each case
-  (`splitLocal`). The split is kept only if every case has a plan; facts left over are goals of
+  (`splitLocal`), by the fact that lists the local's values where there is one (`casesFact?`: a loop's exits, each
+  with its tests and the value it returns). The split is kept only if every case has a plan; facts left over are goals of
   their case. In a plan with unknowns (a rule's or an update's frame) one value cannot serve all
   cases, so the local is noted (`noteLocal`) and the walk splits the whole goal on it: at a command
   that no rule applies to, with the views of what the rules wanted tried first (the `match` may be of an
@@ -1217,7 +1220,12 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    the atom with `r` for `l`, in normal form (`tsum (i.toNat + 1) g` is
    `tsum i.toNat g + g i.toNat`). Each fact rewrites an atom at most once, an equation to a
    non-atom first, an alias (`y.toNat = x.toNat`) only else, so the rewrites end; at `Nat` and
-   `Int`; not in a probe. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
+   `Int`; not in a probe. In a product, a checked difference (`d.toNat + b.toNat = a.toNat`) is an
+   equation for its result too: `d.toNat * w` is `(a.toNat - b.toNat) * w`, which `omega` cannot
+   relate itself (elsewhere the fact is linear, and `omega` reads it as it is); the sum
+   `a.toNat * w` is still `(d.toNat + b.toNat) * w`. Atoms that facts equate
+   (`x.toNat = y.toNat`, `y.toNat = xs[i].toNat`) are one atom in a product: the one that has an equation, else the one
+   that reads an item, stands for all of them. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
    non-recursive normal forms for a counter-dependent invariant (`tsumSubLt` where the term is not
    `0`, `tsum_sub_of_le`; a bound `n + 1` by `tsumSucc`, a numeral bound kept). Regression: `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean`
    (the side goals of `counted.tri`'s step; ledger #arith-atom-congruence).
@@ -1255,6 +1263,10 @@ implication among the facts gives its conclusion once its premise normalizes to 
 is a fact itself (`premiseFacts`: `omega` reads the implications between arithmetic); a fact in
 normal form that is the target closes it before `omega` (a target that is no arithmetic,
 `x0 = none`; ledger #arith-implications).
+
+A **condition that is no arithmetic** (the `b = true` of an `if` or of a rewrite's side condition, `b` a Boolean
+term) holds in the discharger where it is a fact, up to the proofs in it: an item's two reads
+`xs[i]'h` differ in the bound's. Regression: `SepAuto/Arith.lean`, `BoolConditions`.
 
 Results of the discharger and of the probes are cached per run; a cached proof is reused only
 where its free variables are in scope. **Nothing obtained under a limit is cached as a

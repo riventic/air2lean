@@ -307,7 +307,7 @@ Options:
 **Recommendation: the offline generator for all synthesized content, plus small permanent engine
 features that consume it and serve as its oracle.**
 
-* The generator `air2lean-invgen` is a Lean executable (a `def main`, no `syntax`/`macro`/`elab`).
+* The generator `air2lean-invgen` is a Lean program (a `def main`, no `syntax`/`macro`/`elab`).
   It imports the generated module and the library, calls `fsym` through its single entry point
   for checking and pruning, and writes `<Module>/Inv.lean`. Engine row #14 (open) is to expose
   that entry point as `Zig.Auto.run`.
@@ -535,8 +535,10 @@ walk that pays its steps with credits ("Implemented: the credit mode" below).
 ### Implemented: counted loops (S2, first slice)
 
 `air2lean-invgen` (`Air2Lean/InvGen.lean`, executable `Air2Lean/InvGenMain.lean`, lake target
-`air2lean-invgen`) is the generator of decision 5: a compiled Lean program in this package, with
-no `syntax`, `macro`, `elab`, tactic or command. `air2lean-invgen MODULE NAMESPACE --source SRC -o FILE`, run
+`air2lean-invgen`) is the generator of decision 5: a Lean program in this package, with
+no `syntax`, `macro`, `elab`, tactic or command. `scripts/invgen.py` runs it by `lean --run` with the library's
+native code (`scripts/lean-deps.py`, as the proofs' checks do), because the executable interprets `fsym`: a walk
+there takes about ten times as long. `air2lean-invgen MODULE NAMESPACE --source SRC -o FILE`, run
 under `lake env`, imports the translated module (and `ZigLean.Sep.Fsym.AutoAll`, for the
 pruning walks of S2f), finds every `Zig.loop body again` in its
 definitions and reads the body as the elaborated term that `fsym` walks: a symbolic run over
@@ -603,7 +605,7 @@ no inner step or loop lemma (P09-E4 deleted `inner_step` and `inner_loop`), and 
 unchanged. `nested/check.sh`:
 
 * regenerates `Inv.lean` from the committed translation and compares it byte for byte
-  (`lake exe air2lean-invgen`, as `scripts/invgen.py check` does);
+  (as `scripts/invgen.py check` does);
 * checks the proof against it;
 * checks three seeded mutants of the generated file (a wrong cell relation, a dropped bound `x ≤ b`,
   a measure that does not decrease): each still elaborates, and the proof then fails with an
@@ -1342,10 +1344,61 @@ statements unchanged. Proofs/Basic/Inv.lean is one too: `Basic.sum`'s loop folds
 definitions of `Basic.sum.loop7` for the unchanged body (the walk closes) and for a mutated one
 (`total += xs[i] + 1`: the walk of the step leaves goals). Outside (each recorded): a stepped local
 of a non-enum or by a step that is not a rotation, a fold over items of a loop that counts down or
-at another index than the counter, a callee of several parameters (`Basic.totalWeightedTardiness`),
-of a recursive or indexed type, or with several paths at one constructor, a step the symbolic run
+at another index than the counter, a callee of a recursive or indexed type, a step the symbolic run
 does not read (`growCapacity`'s `Zig.divTrunc`), and a pure function whose loop body has a second
-test that is not of an item (the prefix family below a bound).
+test that is not of an item (the prefix family below a bound). A callee of several parameters or with
+several paths at one constructor is the branch family's (next).
+
+### Implemented: branches and calls in an iteration (the branch family)
+
+A loop of a pure function that counts up by 1 below a bound, and whose iteration branches and calls:
+`for (s) |c| total += try parseDigit(c)` (`Air2Lean/InvGenBranch.lean`). The body is run on symbolic
+values with its calls of pure functions run in place, whatever their parameters and results are. An
+iteration is then a **decision tree**: its tests, and at each leaf an iteration that repeats, one that
+leaves the loop, or a failure. All that the family states is read off that tree:
+
+* the **passing prefix** `prefixLen P p` (`ZigLean/Sep/Inv/Prefix.lean`): the items at which the
+  iteration repeats, `P` the tree with its repeating leaves true and its leaving ones false. A callee
+  that returns an error at some items is one case of it: the loop leaves with that error at the end of
+  the prefix. Without a leaving leaf the prefix is the whole range;
+* each local that only goes up is its entry value plus the **sum** `tsumFrom x₀ x g`
+  (`ZigLean/Sep/Inv/TSum.lean`), `g u` the tree with the amounts at its leaves. An amount may read
+  another such local, at that local's own sum (the running time in `totalWeightedTardiness`);
+* the **obligations** of the checked operations, entry obligations of the client: each sum, difference,
+  product and narrowing that a path computes fits, at every counter value of the passing prefix where
+  the path's tests hold. The obligations of one sum are one fact. A failing leaf is the obligation that
+  its last test goes the other way;
+* the exit post: at the bound, or at the end of the prefix with the value that the leaf returns there.
+
+An item may be a word, an enum or a struct, whose fields the tree reads.
+
+Clients: `sumDigits` (`Proofs/Errors`; the callee `parseDigit` fails with its error) and
+`totalWeightedTardiness` (`Proofs/Basic`; the callee `weightedTardiness` takes the job and the time,
+fails by a panic, and the time is an accumulator). Their hand-written invariants, step lemmas and
+prefix sums' lemmas are deleted; the statements are unchanged. `tests/roadmap/loop-tactics/branch`
+(`branch.zig`, Zig 0.17.1) has five other shapes (two errors by the item, a `catch`, two locals
+of which one goes up, an exit on a running sum, struct items with a callee of two parameters) and seeded mutants. Outside, each with
+its reason in the record: a local that goes up by a value of itself (`doubling`), one that some
+paths set (`last`), an exit after the iteration has changed a local (`over`), a callee with a loop (`unary`), and a loop that
+counts down.
+
+### Implemented: item swaps
+
+A loop that reverses a range of a slice in place: `i` goes up by 1, `j` down by 1, and each iteration
+below `i < j` swaps the items `i` and `j` (`Air2Lean/InvGenSwap.lean`). The library's closed form is
+`Zig.arrFlip a l r x` (`ZigLean/Sep/Inv/ArrFlip.lean`): `a` after `x - l` swaps from the ends `l` and
+`r` inwards. The invariant owns the slice's items at it, with `X + Y = X₀ + Y₀`, `X₀ ≤ X`, `Y₀` within the
+slice and the measure `Y + 1 - X`. The step's update is `arrFlip_upd` (`arrFlip_back_upd` when the body
+stores the back item first), and `arrFlip_reverse_upd` reads the exit over a whole slice as the
+reversed list. They are updates that a client names (`fsym [arrFlip_upd, arrFlip_reverse_upd]`), as the
+item moves' are.
+
+Clients: `reverse` of `Proofs/Slices`, public and in its 0.15.2 case: `Proofs/Slices/Reverse.lean`'s
+invariant, step and loop proof and the per-translation loop lemmas are deleted, and `reverse_spec` is
+unchanged. `tests/roadmap/loop-tactics/swap` (`swap.zig`) has a second client, a range of a slice of
+structs, and seeded mutants. Outside, each with its reason in the record: an exit inside the
+swaps (`until`), steps other than 1 (`sparse`), another local that changes (`counting`), and one counter whose mirror
+index is computed (`mirror`, `s[len - 1 - i]` below `len / 2`: refused at its division).
 
 ### Implemented: folds by any term
 
@@ -1506,7 +1559,7 @@ What the slices do not have yet (next slices, sizes S < M < L):
 | S2b | **Done** (2026-11-25): each loop's entry in the record names its function and that function's semantic fingerprint, and `scripts/invgen.py check` names the functions that changed (above) | S |
 | S2c′ | **Done** (2026-11-25): array items, counter-dependent sums and inner counted loops ("Implemented: array items, counter-dependent sums, inner loops"). Still outside: a counter-dependent increment in a loop that counts down, an inner loop whose increments are not constants, loops nested three deep | M |
 | S2d | the list-walk family on the library list family (layer 1, measure the ghost list's length): `revInv`, `sumInv` (`Proofs/Lists/Linked.lean`), `freeInv` (`Proofs/Lists/Alloc.lean`), `loop-tactics/Queue.lean` unchanged on top. Not covered yet (checked 2026-11-06 by running `air2lean-invgen Proofs.Lists.Gen Lists`): `reverse.loop6` and `sum.loop6` give "an unsupported term: i8.isSome", and `freeAll.loop5` gives "an unsupported term: i7.isSome". The loop test is on an optional node pointer (`?*Node`), not on a counter. The engine side is done (ledger #list-walk-step, `docs/proof-automation.md`): `fsym` splits the ghost list at the cursor's test, folds the node back constructor by constructor at a repetition (a node at a segment's end by the caller's update `lseg_snoc_upd`), and applies an `@[fsym_inv]` invariant with a ghost measure (`B.inv … s n`, the nodes left, which the locals do not determine; `loop_ghost_ex`). `Proofs/Lists/Linked.lean`'s `reverse` and `sum` are bare `fsym` walks; their step and loop lemmas are deleted. **Generator done (PR #725)**: `air2lean-invgen` reads `Option.isSome`/`some`/`Zig.optPayload` on an optional-pointer cursor and the loads and stores of a node's fields (`Zig.ptrProject` offsets), recognizes a list walk (a visit, or a reversal that points each node back to a prefix local; accumulators that add the item or a constant), and emits the invariant, with a ghost measure, over the library list family `listSeg` (`ZigLean/Sep/Inv/ListSeg.lean`, the S3 list family) at the node layout read off the body (`F.loopN.node`: `next`, the item field if read, the rest as a parameter); the facts are Houdini candidates, the step's walk with the exit post decides. `Proofs/Lists/OpenInv.lean` (target of `scripts/invgen.py`) replaces the hand invariants of `Linked.lean`, whose `node`/`lseg`/`list` are the family's instance; `reverse` is proved for every node with a `next` field. **`freeAll.loop5` done** (2026-11-24; "the consuming walk" above): the generator reads `CM` bodies and the contract of the call (`--spec`/`--contract`), and states the nodes passed over `listSegRev` at what the contract leaves of a node, so no fold over an unknown `Nat` is needed; `Proofs/Lists/AllocInv.lean` replaces `freeInv` and the hand step and loop lemmas of `Proofs/Lists/Alloc.lean`. **Exact step counts done** (2026-11-24, "the credit mode" above): `sum_exact` and `freeAll_exact` walk their loops from generated credit-mode invariants, the second registration of the body | L |
-| S2e | loops over array contents. First increment (`claude/p09-invgen`): the **item-move family**, a counted loop that copies item `x` of one array to item `x - d` (constant `d`), over the library closed form `Zig.arrMove` (ZigLean/Sep/Inv/ArrMove.lean, with its step and exit updates `arrMove_upd`/`arrMove_exit_upd`), the array reached through a slice field of a read-only header struct (the first struct atom of S3 in the generator: the header owned as one `pts q a (h : T)` at the translated type, its fields read off the AIR sidecar's canonical types, `air2lean-invgen --headers`), and index-check paths that the invariant's bound facts close. Built: library and generator; the generated invariant's step and exit walk close. Blocked: the client's walk does not plan the invariant at the loop's entry (engine-ledger row `p09-closed-form-entry`), so `Shift_pop.loop22` of `tests/roadmap/queue-adt` keeps its hand loop until that row closes (then `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` are deleted). Later: `Proofs/Slices/Reverse.lean`'s `Slices.Reverse.inv` (quantified item facts from a permutation template) | L |
+| S2e | loops over array contents. First increment (`claude/p09-invgen`): the **item-move family**, a counted loop that copies item `x` of one array to item `x - d` (constant `d`), over the library closed form `Zig.arrMove` (ZigLean/Sep/Inv/ArrMove.lean, with its step and exit updates `arrMove_upd`/`arrMove_exit_upd`), the array reached through a slice field of a read-only header struct (the first struct atom of S3 in the generator: the header owned as one `pts q a (h : T)` at the translated type, its fields read off the AIR sidecar's canonical types, `air2lean-invgen --headers`), and index-check paths that the invariant's bound facts close. Built: library and generator; the generated invariant's step and exit walk close. Blocked: the client's walk does not plan the invariant at the loop's entry (engine-ledger row `p09-closed-form-entry`), so `Shift_pop.loop22` of `tests/roadmap/queue-adt` keeps its hand loop until that row closes (then `popInv`, `popPost`, `pop_step`, `pop_loop_exact`, `moved_upd`, `moved_exit_upd` are deleted). **`reverse` of `Proofs/Slices` done** ("item swaps" above) | L |
 
 S3 to S6 follow the staging table above.
 
@@ -1619,17 +1672,14 @@ one of them. "Asked" gives the generator's own reason for the loop.
 | Loops | Count | Family | Why |
 |---|---|---|---|
 | `WP.loop` over a protocol: `Proofs/Atomics`, `Iogroup`, `Shared` (5), `Sync/Gate`, `Threads` (4), `Threadsync` (2); `tests/roadmap/cond-timed` (2), `cond-timeout` (2) | 18 | none | the invariant is about the protocol's shared state (a lock, a futex word, ghost tokens); every family is sequential |
-| `Proofs/Basic` `totalWeightedTardiness` | 1 | none | asked: a call with two arguments, not one |
-| `Proofs/Errors` `sumDigits` | 1 | none | asked: a match on an unknown value (the error exit of a call) |
-| `Proofs/Slices` `reverse` | 1 | none | asked: a pointer projection that is not of a node (items swapped by two indices) |
 | `tests/roadmap/queue-adt` `pushAll` | 1 | none | asked: a call (for every queue, with ghost room) |
-| `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer) |
+| `tests/roadmap/callbacks` `forEach` | 1 | none | asked: a call (`Zig.callM`, the callback through the function pointer). The families take the contract of a named function only, and the statement is over the block-level contract `CallbackContract.Holds`, for every memory (the context may be dead or alias the items), which gives no triple (engine-ledger row `p09-callback-loop`) |
 | `tests/roadmap/volatile-effects` `putc` | 1 | none | asked: a volatile load (the device's trace) |
 | `tests/roadmap/wasm-correspondence` `des_queue_drain`, 4 loops in 8 translations | 32 | none | asked (0.17.1 x86_64): `Zig.mul`, `Zig.divTrunc`, an item at an index that is no literal, a cell that is a struct; all four invariants also carry the heap order (`Rising`, `Sinking`, `Filled`, `Draining`), which no numeric fact gives |
 | `tests/roadmap/dispatch` (3), `dispatch-templates` (3) | 6 | none | loops of a labeled `switch`: the measure ranks the states |
 | `tests/roadmap/env-boundaries` `fileClose`, 8 translations | 8 | none | a counted loop that hands each item of a slice to a call that takes a resource (engine-ledger row `env-host-resource`); the counted family has no calls |
 
-So 70 loops keep a hand-written invariant: 18 concurrent and 52 sequential, 40 of these in the
+So 67 loops keep a hand-written invariant: 18 concurrent and 49 sequential, 40 of these in the
 translations of `des_queue_drain` and `fileClose` (each written once; the
 other translations have the same text).
 

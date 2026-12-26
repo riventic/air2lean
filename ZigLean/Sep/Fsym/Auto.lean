@@ -1860,6 +1860,18 @@ def omegaDisch (cases := true) : Simp.Discharge := fun e => do
           match r.proof? with
           | some eq => pure (some (← mkOfEqTrue eq))
           | none => pure (some (mkConst ``True.intro))
+        -- a condition that `omega` does not read (`b = true` of a Boolean term, an `if`'s): a fact, up to
+        -- the proofs in it (`c[i]'h`)
+        else if !(← isArithProp r.expr) && !r.expr.isFalse then
+          let isFact (f : Expr) : MetaM Bool := do
+            let ty ← instantiateMVars (← inferType f)
+            if ty == r.expr then return true
+            unless ty.getAppFn == r.expr.getAppFn do return false
+            withNewMCtxDepth <| withReducible <| isDefEq ty r.expr
+          let some pf ← facts.findM? isFact | pure none
+          match r.proof? with
+          | some eq => pure (some (← mkEqMPR eq pf))
+          | none => pure (some pf)
         else
           let extra ← extraFacts facts r.expr cases
           -- (a rewrite's side condition, a bound: a probe, ledger #probe-case-budget)
@@ -1950,6 +1962,9 @@ def renormFacts (facts : Array Expr) (tgt : Expr) (cases := true) :
 `2 * x`): `omega` reads each as an atom of its own (`atomCongr`). -/
 partial def varProducts (e : Expr) (acc : Std.HashSet Expr := {}) : Std.HashSet Expr := Id.run do
   let e := e.consumeMData
+  -- (a bound under premises, as `arithAtoms`)
+  if let .forallE _ d b _ := e then
+    return if b.hasLooseBVars then acc else varProducts b (varProducts d acc)
   let .const c _ := e.getAppFn | return acc
   let some k := arithOps.get? c | return acc
   let args := e.getAppArgs
@@ -1964,17 +1979,21 @@ fact `l = r` (`l` itself an atom: a word's value, `x.toNat = i.toNat + 1`) equal
 `r` for `l`, in normal form (`tsum (i.toNat + 1) g` is `tsum i.toNat g + g i.toNat`,
 `fsym_arith`). These equations, for `omega`, which reads `tsum x.toNat g` and `tsum i.toNat g` as
 unrelated atoms (ledger #arith-atom-congruence). The atoms are those of `tgt` and of the facts
-relevant to it; only at `Nat` and `Int`. The equations are any fact's, each fact used at most
-once for an atom (one of its directions): first one whose other side is not an atom (`x = i + 1`),
-else an alias (`x₃ = x`, which a later equation of `x` may continue), so the rewrites end and
-an alias does not hide the equation behind it. An atom whose step fails is skipped. `facts`:
-proofs with their types. -/
+relevant to it; only at `Nat` and `Int`. The equations are any fact's, each used at most
+once for an atom: first one whose other side is not an atom (`x = i + 1`),
+else the aliases (`x₃ = x`), so the rewrites end. The atoms that aliases join have one representative, so
+that two names of a value give the same term (`x₁ = c`, `x₂ = c`: `x₁ * w` and `x₂ * w`), and it is one
+with an equation of its own if there is one, so that an alias does not hide that equation. In a product, whose factors `omega` does not relate to
+anything, a checked difference is an equation too: the rules state `a - y` as `x + y = a`, which gives
+`x = a - y` (`(a - y) * w` for `x * w`). An atom whose step fails is skipped. `facts`: proofs with their
+types. -/
 def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : MetaM (Array Expr) := do
   -- the equations `l = r` whose side `l` is an atom, as `(fact, l, r, proof of l = r)`, those
   -- whose `r` is no atom first
   let isAtom (e : Expr) : Bool := let s := arithAtoms e; s.size == 1 && s.contains e
   let mut eqs : Array (Nat × Expr × Expr × Expr) := #[]
   let mut aliases : Array (Nat × Expr × Expr × Expr) := #[]
+  let mut diffs : Array (Nat × Expr × Expr × Expr) := #[]
   for i in [0:facts.size] do
     let (f, ty) := facts[i]!
     if ty.hasExprMVar then continue
@@ -1985,12 +2004,19 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
     | true, false => eqs := eqs.push (i, l, r, f)
     | false, true => eqs := eqs.push (i, r, l, ← mkEqSymm f)
     | false, false => pure ()
-  eqs := eqs ++ aliases
-  if eqs.isEmpty then return #[]
+    -- (the rules' form of a difference only: a sum is `z = x + y`, and neither summand is rewritten)
+    if T.isConstOf ``Nat && l.isAppOfArity ``HAdd.hAdd 6 && isAtom (l.getArg! 4) then
+      let (x, y) := (l.getArg! 4, l.getArg! 5)
+      diffs := diffs.push (i, x, mkNatSub r y, mkApp4 (mkConst ``Nat.eq_sub_of_add_eq) r y x f)
+  eqs := eqs ++ (← representatives facts.size aliases fun a => eqs.any (·.2.1 == a))
+  if eqs.isEmpty && diffs.isEmpty then return #[]
   -- (and the products of two variable terms, which `omega` reads as atoms of their own: the
   -- product of two words whose values the facts give, `i₁.toNat * i₂.toNat = w.toNat * h.toNat`)
   let ats := (relevantFacts facts tgt).foldl (fun s (_, ty) => varProducts ty (arithAtoms ty s))
     (varProducts tgt (arithAtoms tgt))
+  -- (a difference's fact `x + y = a` for `x` and, apart from that, for its sum `a`: one after the other they
+  -- undo each other where the fact is there twice)
+  let inProduct := eqs.filter (fun e => !diffs.any (·.1 == e.1)) ++ diffs
   let mut out := #[]
   for t in ats do
     -- (a constant's application or a local function's: a caller's `f : Nat → Nat`)
@@ -1998,14 +2024,41 @@ def atomCongr (facts : Array (Expr × Expr)) (tgt : Expr) (cases := true) : Meta
       !t.hasExprMVar do continue
     let T ← whnfR (← inferType t)
     unless T.isConstOf ``Nat || T.isConstOf ``Int do continue
-    let s ← saveState
-    match ← (try at? eqs t cases catch _ => do s.restore; pure none) with
-    | some e => out := out.push e
-    | none => pure ()
+    let isProduct := t.isAppOf ``HMul.hMul || t.isAppOf ``Nat.mul
+    for es in if isProduct && !diffs.isEmpty then #[inProduct, eqs] else #[eqs] do
+      let s ← saveState
+      match ← (try at? es t cases catch _ => do s.restore; pure none) with
+      | some e => out := out.push e
+      | none => pure ()
   return out
 where
-  /-- `t = t'` for the atom `t`: each round the first equation that applies (at most one per
-  fact), then `fsym_arith`'s normal form; `none` if nothing changed. -/
+  /-- The equation `a = c` of each atom `a` of the equations `aliases` between atoms (in both directions)
+  with the representative `c` of its class, one with `first c` if there is one, else an item read (`omega`
+  identifies two reads of one item with different bound proofs, this rewrite does not); numbered from `n` on. -/
+  representatives (n : Nat) (aliases : Array (Nat × Expr × Expr × Expr)) (first : Expr → Bool) :
+      MetaM (Array (Nat × Expr × Expr × Expr)) := do
+    let atoms := aliases.map (·.2.1)
+    let mut seen : Std.HashSet Expr := {}
+    let mut out := #[]
+    let isRead (a : Expr) : Bool := (a.find? (·.isAppOfArity ``GetElem.getElem 8)).isSome
+    for c in atoms.filter first ++ atoms.filter isRead ++ atoms do
+      if seen.contains c then continue
+      seen := seen.insert c
+      -- (the atoms of the class found so far, each with its proof of `b = c`)
+      let mut found : Array (Expr × Option Expr) := #[(c, none)]
+      let mut k := 0
+      while h : k < found.size do
+        let (b, hb?) := found[k]
+        k := k + 1
+        for (_, a, b', ha) in aliases do
+          if b' == b && !seen.contains a then
+            seen := seen.insert a
+            let pf ← match hb? with | some hb => mkEqTrans ha hb | none => pure ha
+            found := found.push (a, some pf)
+            out := out.push (n + out.size, a, c, pf)
+    return out
+  /-- `t = t'` for the atom `t`: each round the first equation that applies (each at most
+  once), then `fsym_arith`'s normal form; `none` if nothing changed. -/
   at? (eqs : Array (Nat × Expr × Expr × Expr)) (t : Expr) (cases : Bool) : MetaM (Option Expr) := do
     let mut cur : Simp.Result := { expr := t }
     let mut used : Array Nat := #[]
@@ -7144,6 +7197,47 @@ partial def wholeUnknowns (env : Environment) (e : Expr) (acc : Array Expr := #[
   | .mdata _ x => wholeUnknowns env x acc
   | _ => acc
 
+/-- **A fact that lists the values of a variable** of the side conditions `φs` (ledger
+#stored-union-payload): a disjunction, or a definition that is one (a contract's result `FileWrote …
+r`: canceled, a count, an error), each of whose cases gives the variable's value (`r = …`, under
+`∃` and `∧`). A side condition about that value (`Enc.ReadsBack` of a stored error union) is
+decided in each case, where `r` alone decides nothing; so is a `match` on it (`valueCases`). The fact and its
+disjunction. -/
+def casesFact? (φs : List Expr) : MetaM (Option (FVarId × Expr)) := do
+  -- (a value with constructors to match on; a number's cases are the arithmetic's)
+  let vs ← (φs.foldl (init := {}) fun s φ => collectFVars s φ).fvarIds.filterM fun v => do
+    let .const tn _ := (← whnfR (← inferType (.fvar v))).getAppFn | return false
+    return (← caseInduct? tn).any (!·.isRec)
+  if vs.isEmpty then return none
+  -- every case of `t` gives the value of `v`
+  let rec gives (v : FVarId) (t : Expr) (fuel : Nat) : MetaM Bool := do
+    let fuel + 1 := fuel | return false
+    let t ← whnfR t
+    if t.isAppOfArity ``Or 2 then return (← gives v (t.getArg! 0) fuel) && (← gives v (t.getArg! 1) fuel)
+    if t.isAppOfArity ``And 2 then return (← gives v (t.getArg! 0) fuel) || (← gives v (t.getArg! 1) fuel)
+    if t.isAppOfArity ``Exists 2 then
+      return ← lambdaTelescope (t.getArg! 1) fun _ b => gives v b fuel
+    let some (_, l, r) := t.eq? | return false
+    return (l == .fvar v && !r.isFVar) || (r == .fvar v && !l.isFVar)
+  for d in (← propHyps).reverse do
+    let ty ← instantiateMVars d.type
+    unless vs.any (ty.containsFVar ·) do continue
+    let t ← whnfR ty
+    let t ← if t.isAppOfArity ``Or 2 then pure t else
+      match ← withDefault (unfoldDefinition? t) with
+      | some t' => whnfR t'
+      | none => continue
+    unless t.isAppOfArity ``Or 2 do continue
+    if ← vs.anyM fun v => return ty.containsFVar v && (← gives v t 16) then return some (d.fvarId, t)
+  return none
+
+/-- What a split on the local `x` splits: the fact that lists its values (`casesFact?`: a loop's exits, each
+with its tests and the value it returns), or `x` itself. -/
+def valueCases (g : MVarId) (x : FVarId) : MetaM (MVarId × FVarId) := g.withContext do
+  match ← casesFact? [mkFVar x] with
+  | some (h, ty) => return (← g.replaceLocalDeclDefEq h ty, h)
+  | none => return (g, x)
+
 /-- Close `EUpd P Q`: open `Q`'s existentials, plan regions and shares, match the remaining
 atoms (up to provable equations of their arguments), drop `up` atoms into `Junk`, prove `Q`'s
 facts by arithmetic. Unproved facts are left as goals; on failure the update goal is left. -/
@@ -7317,14 +7411,15 @@ partial def closeEntail (g : MVarId) (sizes : Array (Expr × Expr) := #[]) : Tac
   return left
 where
   isUnplanned (m : MVarId) : TacticM Bool := return (← instantiateMVars (← m.getType)).isAppOfArity ``EUpd 2
-  /-- The update goal in each case of the local `x`: the hypotheses split again (as `casesThen`), a
+  /-- The update goal in each case of the local `x` (`valueCases`): the hypotheses split again (as `casesThen`), a
   contradictory case closed, the state in the walk's form (`normPre`). Throws at the first case without
   a plan, so that a failing split costs one. -/
   splitLocal (g : MVarId) (x : FVarId) : TacticM (List MVarId) := do
     trace[fsym] "split on {mkFVar x}, which a `match` waits for"
     let cs ← caches
     let m0 ← cs.substs.get
-    let branches ← g.cases x
+    let (g, d) ← valueCases g x
+    let branches ← g.cases d
     for b in branches do
       cs.branchSubsts.modify (·.insert b.mvarId (b.subst.map.foldl (fun m k v => m.insert k v) m0))
     let left ← eachBranch branches.toList (·.mvarId) fun b => do
@@ -8054,9 +8149,11 @@ def stateFacts (P : Expr) : TacticM (Option (Expr × Expr)) := do
 
 A hypothesis about every item of an array or a list, `∀ x ∈ c, p x` (`c` an `Array`, its
 `toList` or a `List`) or `∀ i (h : i < c.size), p c[i]` (`List`: `c.length`), is instantiated
-at each read `c[i]'h` of the current command, with the read's own bound `h`: `p c[i]`. Only the
-reads of the command, so the facts grow with the reads the walk meets, not with the
-hypotheses' instances. A hypothesis over another collection, over a part of `c` (`c.take k`)
+at each read `c[i]'h` of the current command, with the read's own bound `h`: `p c[i]`. Where
+neither those nor the atoms' facts give the step what it needs, at the reads that the context's facts are
+about: the step may be about an item without naming it (`total + x` for `x` the widened item, a sum under a
+test of the item). Only reads that the walk met, so the facts grow with them, not with the hypotheses'
+instances. A hypothesis over another collection, over a part of `c` (`c.take k`)
 or with another bound (`i < k`) is not instantiated. Regression:
 `tests/roadmap/sep-auto/SepAuto/ItemFacts.lean`. -/
 
@@ -8089,13 +8186,16 @@ def itemInstance (hq ty r : Expr) (mems : Array Expr) : MetaM (Option Expr) := d
   return none
 
 /-- Add the facts of the items that `e` reads (`itemReads`) from the per-item hypotheses of the
-context (`itemInstance`) that the context lacks; `none` if there is none to add. Each stays as
+context (`itemInstance`) that the context lacks; `none` if there is none to add. Without `e`, at the
+reads of the context's facts; of a fact that is itself such an instance only at the read that it is the
+instance at: an instance may read a further item (`xs[xs[i]]`, items that are indices), whose instance reads
+the next one, without end. Each stays as
 stated, not split (`destruct` would unfold a user predicate, `p xs[i]` to its `match`, which
 `knownFact` does not recognize: the walk would add it again at every retry); a split of the
 item reintroduces it, and `destruct` then reduces it at the case's constructor. -/
-def itemFacts (g : MVarId) (e : Expr) : TacticM (Option MVarId) := g.withContext do
-  let reads ← itemReads (← instantiateMVars e)
-  if reads.isEmpty then return none
+def itemFacts (g : MVarId) (e? : Option Expr) : TacticM (Option MVarId) := g.withContext do
+  let mut reads ← (e?.toArray).flatMapM fun e => do itemReads (← instantiateMVars e)
+  if reads.isEmpty && e?.isSome then return none
   let mut hyps := #[]
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
@@ -8104,14 +8204,24 @@ def itemFacts (g : MVarId) (e : Expr) : TacticM (Option MVarId) := g.withContext
     unless B.isAppOfArity ``Membership.mem 5 || B.isAppOfArity ``LT.lt 4 do continue
     if ← isProp ty then hyps := hyps.push (d.toExpr, ty)
   if hyps.isEmpty then return none
+  -- the instances at the read `r`, with their types
+  let instances (r : Expr) : TacticM (Array (Expr × Expr)) := do
+    let mems ← [``Array.getElem_mem, ``Array.getElem_mem_toList, ``List.getElem_mem].toArray.filterMapM
+      fun lem => observing? (mkAppM lem #[r.getArg! 7])
+    hyps.filterMapM fun (hq, ty) => do
+      let some pf ← itemInstance hq ty r mems | return none
+      return some (pf, ← instantiateMVars (← inferType pf))
+  if e?.isNone then
+    for d in ← getLCtx do
+      if d.isImplementationDetail then continue
+      let ty ← instantiateMVars d.type
+      unless ← isProp ty do continue
+      let rs ← itemReads ty
+      let own ← rs.filterM fun r => return (← instances r).any (·.2 == ty)
+      for r in if own.isEmpty then rs else own do unless reads.contains r do reads := reads.push r
   let mut facts := #[]
   for r in reads do
-    let h := r.getArg! 7
-    let mems ← [``Array.getElem_mem, ``Array.getElem_mem_toList, ``List.getElem_mem].toArray.filterMapM
-      fun lem => observing? (mkAppM lem #[h])
-    for (hq, ty) in hyps do
-      let some pf ← itemInstance hq ty r mems | continue
-      let fty ← instantiateMVars (← inferType pf)
+    for (pf, fty) in ← instances r do
       if facts.any (·.2 == fty) || (← knownFact fty) then continue
       facts := facts.push (pf, fty)
   if facts.isEmpty then return none
@@ -9888,39 +9998,6 @@ def joinPosts (Q : Expr) (gs : List MVarId) : TacticM (List MVarId) := do
     out := out ++ [g]
   return out
 
-/-- **A fact that lists the values of a variable** of the side conditions `φs` (ledger
-#stored-union-payload): a disjunction, or a definition that is one (a contract's result `FileWrote …
-r`: canceled, a count, an error), each of whose cases gives the variable's value (`r = …`, under
-`∃` and `∧`). A side condition about that value (`Enc.ReadsBack` of a stored error union) is
-decided in each case, where `r` alone decides nothing. The fact and its disjunction. -/
-def casesFact? (φs : List Expr) : MetaM (Option (FVarId × Expr)) := do
-  -- (a value with constructors to match on; a number's cases are the arithmetic's)
-  let vs ← (φs.foldl (init := {}) fun s φ => collectFVars s φ).fvarIds.filterM fun v => do
-    let .const tn _ := (← whnfR (← inferType (.fvar v))).getAppFn | return false
-    return (← caseInduct? tn).any (!·.isRec)
-  if vs.isEmpty then return none
-  -- every case of `t` gives the value of `v`
-  let rec gives (v : FVarId) (t : Expr) (fuel : Nat) : MetaM Bool := do
-    let fuel + 1 := fuel | return false
-    let t ← whnfR t
-    if t.isAppOfArity ``Or 2 then return (← gives v (t.getArg! 0) fuel) && (← gives v (t.getArg! 1) fuel)
-    if t.isAppOfArity ``And 2 then return (← gives v (t.getArg! 0) fuel) || (← gives v (t.getArg! 1) fuel)
-    if t.isAppOfArity ``Exists 2 then
-      return ← lambdaTelescope (t.getArg! 1) fun _ b => gives v b fuel
-    let some (_, l, r) := t.eq? | return false
-    return (l == .fvar v && !r.isFVar) || (r == .fvar v && !l.isFVar)
-  for d in (← propHyps).reverse do
-    let ty ← instantiateMVars d.type
-    unless vs.any (ty.containsFVar ·) do continue
-    let t ← whnfR ty
-    let t ← if t.isAppOfArity ``Or 2 then pure t else
-      match ← withDefault (unfoldDefinition? t) with
-      | some t' => whnfR t'
-      | none => continue
-    unless t.isAppOfArity ``Or 2 do continue
-    if ← vs.anyM fun v => return ty.containsFVar v && (← gives v t 16) then return some (d.fvarId, t)
-  return none
-
 /-- **A ghost argument to split at a branch** (a list walk's cursor test, ledger
 #list-walk-step): a variable `d` of a recursive type (a list; not `Nat`, which is arithmetic) that
 is an argument of a state atom that does not unfold because its definition is by cases on `d`
@@ -11255,7 +11332,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let cmd := if c.isAppOfArity ``Bind.bind 6 then c.getArg! 4
       else if c.isAppOfArity ``ite 5 then c.getArg! 1 else c
     if let some g' ← itemFacts g cmd then return some (← walk g' user extra (fuel - 1))
-    (← addFacts g).mapM (walk · user extra (fuel - 1))
+    if let some g' ← addFacts g then return some (← walk g' user extra (fuel - 1))
+    (← itemFacts g none).mapM (walk · user extra (fuel - 1))
   -- the step again with the case of a ghost list that the state fixes (`forcedSplit?`): when
   -- neither facts nor views of the folded atoms give the step what it needs
   let fixedCase : TacticM (Option (List MVarId)) := do
@@ -11371,7 +11449,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     splits.findM? fun x => do
       return x.isFVar && lctx.contains x.fvarId! && !(← inferType x).isProp
   -- a returned value `v` of a non-recursive inductive type with several constructors that is not
-  -- a constructor and that the postcondition depends on: split by cases (a local), or
+  -- a constructor and that the postcondition depends on: split by cases (a local, `valueCases`), or
   -- generalized with its equation `hr : v = r` first (a term), as a program's `match` on a term
   let splitValue (v : Expr) : TacticM (Option (List MVarId)) := g.withContext do
     let v ← instantiateMVars v
@@ -11386,7 +11464,9 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       return none
     if ← hasExitPost (mkApp Q v).headBeta then return none
     trace[fsym] "return: split the value {v}"
-    if v.isFVar then return some (← closingCases g v user extra fuel)
+    if v.isFVar then
+      let (g, d) ← valueCases g v.fvarId!
+      return some (← closingCases g (.fvar d) user extra fuel)
     let some (xs, g') ← observing? (g.generalize #[{ expr := v, xName? := `r, hName? := `hr }])
       | return none
     return some (← closingCases g' (.fvar xs[0]!) user extra fuel)

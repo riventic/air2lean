@@ -343,4 +343,22 @@ example : True := by
     unless later == some other do Lean.throwError "a proof with an unknown that is gone is reused"
   trivial
 
+/-- A returned value that a fact lists with a test each (a loop's exits): the fact is split, not the value. -/
+theorem listed_values (a : Nat) (c : MemM (Except String Nat))
+    (h : FTotalTriple emp c fun r => ⟪(a = 0 ∧ r = .error "none") ∨ (¬ a = 0 ∧ r = .error "some")⟫) :
+    FTotalTriple emp c fun r => ⟪match r with
+      | .ok _ => False
+      | .error e => (a = 0 ∧ e = "none") ∨ (¬ a = 0 ∧ e = "some")⟫ := by
+  fsym [h]
+
+/-- A value without its test decides nothing. -/
+example (a : Nat) (c : MemM (Except String Nat))
+    (h : FTotalTriple emp c fun r => ⟪(a = 0 ∧ r = .error "none") ∨ r = .error "some"⟫) : True := by
+  fail_if_success
+    have : FTotalTriple emp c fun r => ⟪match r with
+        | .ok _ => False
+        | .error e => (a = 0 ∧ e = "none") ∨ (¬ a = 0 ∧ e = "some")⟫ := by
+      fsym [h]
+  trivial
+
 end SepAuto.MatchSplit

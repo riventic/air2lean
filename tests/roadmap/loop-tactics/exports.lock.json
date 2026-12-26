@@ -1,5 +1,17 @@
 {
   "air_sha256": {
+    "branch/air/branch.budget.json": "3b4f23a77de9bee6fe9b1882dc8c771e0c882813f4794c4e94a09058863663d1",
+    "branch/air/branch.charge.json": "c778a66a2e73e49e07ad67ab34fe67a2201705d8de06b725c9139465c3cbd56b",
+    "branch/air/branch.digit.json": "0d0b7626d48631c21f3da824bb1228dd1641230cc2ba39d046620b597a00a418",
+    "branch/air/branch.digits.json": "81c83d8e97c4eaec96737e2b401b761a39d0e45a6aed415e1a0e3c1b04f0ed77",
+    "branch/air/branch.doubling.json": "aea857bc1f66125bad55d3cf3e7fc476aed6c4efa28bfef5ac59fdf5bb9a4962",
+    "branch/air/branch.halves.json": "7c64016d48dd6ab27b01d4e68124c26138ce8dd4e905b3f8546cecc2397c44fe",
+    "branch/air/branch.invoice.json": "da55319f8ba73a03f76e70009dc99f809a8a99f80e0d7b9c7a1db0635a9b92f4",
+    "branch/air/branch.last.json": "c2823228941c2dcf4781709395a1c08913bc8853227c6f669db85c1d510f102d",
+    "branch/air/branch.lenient.json": "e3613410635c39e8047884d9811de65307996046818d3ce6ac2a94f20e83f404",
+    "branch/air/branch.ones.json": "3a11b5d948fbbfa65e94c87bae2c45f4c02aa14d5063602fbc8cc48b79a3b5c2",
+    "branch/air/branch.over.json": "81db6e53778fdad901c20993c09a0bcdc870f93a97e508efda6f0d88a15d9e87",
+    "branch/air/branch.unary.json": "645b8498a7312a995789c017c4150d72ec39f4fa2ed60edad063a542724b33cc",
     "consume/air/consume.clear.json": "67719e1e8476c769ac142066b63446f2a35d50639b7407b34a5a7aa318fa5ffa",
     "consume/air/consume.clearAll.json": "7546ed3d2b58b2b6db1165a0f5a1ce18a010fae23e43e01f88c468a41c345976",
     "consume/air/consume.drain.json": "88427283ade8be6c5152854dd4a19d6e5a9ef2c19884fb6eb87ccbe641ea152b",
@@ -278,6 +290,12 @@
     "search/variants/0.16.0/air/search.len16.json": "cf899835e7d0375a8132e18637e360ce58c0bbca372664448f29ae3ac323d8e3",
     "search/variants/0.16.0/air/search.len32.json": "14355025d62c885fbe19a15d4d8b96a47d04ab99ef3482c7515ac34322e50e7a",
     "search/variants/0.16.0/air/search.len8.json": "bdd26e33517bd682461f755633886588cbae33a73cbfd37fc5dd89d5c58e014a",
+    "swap/air/swap.counting.json": "9c2c8d2a27271d54bb81234c391dfc3f977735d859e8392a3ae3e40899d535b3",
+    "swap/air/swap.flip.json": "1a61595d146d97c6fede269273c98cfb5ecb613c99cb5d08e3e44677304f2ea6",
+    "swap/air/swap.mirror.json": "6c43e551441405eed9dfd655ba593940f6c8dfe1817854555f81100de3157eaa",
+    "swap/air/swap.reverse.json": "8aa9e2fc7423d27d69220c1e51df89f14f09c833693055eec328972acd898028",
+    "swap/air/swap.sparse.json": "e84d56a30c7781181c3fca07101f8176c7a91884df7780a91a98191ee13ac17b",
+    "swap/air/swap.until.json": "6a1e1fc52076102b7a7ba3e550903d28c016df5331e230206db53d635310c199",
     "sweep/air/sweep.add.json": "333a96d90b54f75c7f7ced99d11f2b3882f82062ecbe3f0f4945dc439a45c133",
     "sweep/air/sweep.addAll.json": "4d5e3c3b17262198f7e89f50f16d4bb1247c9a1ace0100cfdcbac9659e9d7f4b",
     "sweep/air/sweep.addInto.json": "0049a42d46dcbbcb0e72c6de67c3d0669e6b9e40facac7e9b60ff550e2fa415e",
@@ -299,9 +317,10 @@
     "0.16.0": "2b1353278486f72e7ad7e8f3d5adaedb3617184c6e136624c598b759ca27b8f0",
     "0.17.1": "a313a797924eaf9e9c85dd97b98e7d0dee625d1c7d751f75322b6e804b4d40db"
   },
-  "manifest_sha256": "9c82c04961302d87bc1d176581600512adfe334b6f568c7f40078419900024bc",
+  "manifest_sha256": "fda00b33a24e5e1062d2fac4e335010576a296479fd497d0591c869af8272476",
   "schema": 1,
   "sources_sha256": {
+    "branch/branch.zig": "f9a7c13381603f8066381f424ba19531c6e41241d11354fd7cc7a30dddd9e151",
     "consume/consume.zig": "cef418d89a981fa1242fafa12941d025f06fa5a1db9dc27b7b773db9be4813bd",
     "counted/counted.zig": "9413bb4e8214daedf1ddca7698ee385a3b268fc03509c299e5baae3cd92fbfea",
     "fill/fill.zig": "e2a78011d4bd50ef6f249ebddd637b528469d48d021c6914b2a509a837d12cb7",
@@ -315,6 +334,7 @@
     "offer/offer.zig": "8faefaf8bedba3432e28097407517faf88af083edd0f1f8ff5bfed668c92ab53",
     "retry/retry.zig": "db13173d5c6866f4f177e9fcf13aaa9699fde94067af62a5d99b9d76331a888e",
     "search/search.zig": "abfeb8abcdcc8117cc89acf3a5a05e4ac2dd511e52a3b90122db1fc1258a8532",
+    "swap/swap.zig": "21bb2e60eba99dbaa110907c4d318ef30cde86c7a25cefe11d8ca2f726b67c9b",
     "sweep/sweep.zig": "0351f22b73cd5882d6492c91e39d95dd2e1fa9425e8e1fd5885b9b30186ea68b"
   }
 }
