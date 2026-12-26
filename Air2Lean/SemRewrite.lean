@@ -64,6 +64,31 @@ theorem tyOf_withBody (t : TyId) : tyOf (f.withBody b) t = tyOf f t := rfl
 
 theorem pointee_withBody (t : TyId) : pointee? (f.withBody b) t = pointee? f t := rfl
 
+theorem cellField_withBody : cellField? (f.withBody b) = cellField? f := rfl
+
+theorem cellWrite_withBody : cellWrite (f.withBody b) = cellWrite f := by
+  have h : Value.setPart (f.withBody b) = Value.setPart f := by
+    funext w p
+    induction p with
+    | nil => rfl
+    | cons k p ih => funext t v; simp only [Value.setPart, ih]; rfl
+  funext t c x p
+  cases p <;> simp only [cellWrite, h]
+
+theorem cellTy_withBody : cellTy? (f.withBody b) = cellTy? f := rfl
+
+/-- `f` with the body `b` has the register locals of `f` if the tests of its uses count alike, each under
+the hypothesis that the classes of the field pointers agree. -/
+theorem regUses_congr
+    (h : ∀ n, (∀ a t, regUses (f.withBody b) n a t = regUses f n a t) → ∀ a t,
+      cntBody (notReg (f.withBody b) n a t) b.toList = cntBody (notReg f n a t) f.body.toList) :
+    ∀ n a t, regUses (f.withBody b) n a t = regUses f n a t
+  | 0, _, _ => by simp only [regUses]
+  | n + 1, a, t => by
+    have := h n (regUses_congr h n) a t
+    simp only [regUses]
+    exact congrArg (· == 0) this
+
 theorem layoutOf_withBody : layoutOf (f.withBody b) = layoutOf f := rfl
 
 theorem ptrAlignOf_withBody (t : TyId) : ptrAlignOf (f.withBody b) t = ptrAlignOf f t := rfl
@@ -75,7 +100,7 @@ theorem allocVal?_withBody (c : Ctx M) {i : Inst}
   simp only [allocVal?, h]
 
 /-- An `alloc` that has the same class with the body `b` has the same stack block. -/
-theorem slotOf_withBody {i : Inst} (hr : regAlloc (f.withBody b) i.id = regAlloc f i.id)
+theorem slotOf_withBody {i : Inst} (hr : regAlloc (f.withBody b) i.id i.ty = regAlloc f i.id i.ty)
     (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty) :
     slotOf (f.withBody b) i = slotOf f i := by
   simp only [slotOf, hr, h, pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]
