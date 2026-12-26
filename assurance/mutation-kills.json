@@ -5220,7 +5220,7 @@
         "kind": "check",
         "target": "tests/roadmap/c-ptr-arith/check.sh"
       },
-      "block_sha256": "cb36bc60ea6cf42f8302d406ddeb39a7c8f7b373e9b107216063283163ad92ee"
+      "block_sha256": "26b79bc5735e0bddbda447ebab16ba9e6b6f5389e068bba6fa6fa595601ca8f5"
     },
     "tests/roadmap/callbacks/mutants.py#claim_dropped": {
       "killed_by": {
