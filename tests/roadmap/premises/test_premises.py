@@ -504,6 +504,10 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(premises.gate_binding_errors(self.fixture.root, config, "Fresh.Base", gate), [])
         errors([added], Base="import Fresh.Gen\n")
         self.assertEqual(len(premises.gate_binding_errors(self.fixture.root, config, "Fresh.Base", gate)), 3)
+        # So may a committed one, which the client does not import.
+        (self.fixture.root / "Proofs/Asm/Open.lean").write_text((gate / "Fresh/Gen.lean").read_text())
+        errors([], [], module="Plain.Gen", imports=["Proofs.Asm.Open"])
+        self.assertEqual(len(premises.gate_binding_errors(self.fixture.root, config, "Plain.Gen", gate)), 2)
         # What cannot be read is not taken for a translation without bindings.
         (gate / "Fresh/Gen.lean").unlink()
         self.assertIn(f"Fresh.Base: no source of Fresh.Gen in {gate}, so what it binds is unknown",

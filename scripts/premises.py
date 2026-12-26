@@ -24,7 +24,7 @@ from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import assurance_report  # noqa: E402
-from assumptions import LAKE_ROOTS, STANDARD_AXIOMS, write_report  # noqa: E402
+from assumptions import STANDARD_AXIOMS, write_report  # noqa: E402
 from example_args import example_args  # noqa: E402
 from premise_markers import (Binding, GeneratedMarkers, compiled_source_files, generated_module,  # noqa: E402
                              interface_binding, is_translation, markers as premise_markers, model_binding,
@@ -212,9 +212,10 @@ def gate_registry(root: Path, config: dict, module: str) -> Registry:
 
 def gate_binding_errors(root: Path, config: dict, module: str, sources: Path) -> list[str]:
     """How the translations that the gate-time `module` is or imports differ from the registry that
-    `generated_imports` declares for it. `sources` holds the modules that the gate made. A binding
-    that is not declared would be a premise that no theorem lists, and a declared one that the
-    translation does not have a premise that no theorem needs."""
+    `generated_imports` declares for it. `sources` holds the modules that the gate made; those of
+    `Proofs` are the repository's, and the library and the translator are no translations. A
+    binding that is not declared would be a premise that no theorem lists, and a declared one that
+    the translation does not have a premise that no theorem needs."""
     registry = gate_registry(root, config, module)
     declared = registry.path or "no registry"
     errors: list[str] = []
@@ -223,10 +224,11 @@ def gate_binding_errors(root: Path, config: dict, module: str, sources: Path) ->
     pending, seen = [module], set()
     while pending:
         current = pending.pop()
-        if current in seen or current.split(".")[0] in (*LAKE_ROOTS, *EXTERNAL_IMPORTS):
+        top = current.split(".")[0]
+        if current in seen or top in ("ZigLean", "Air2Lean", *EXTERNAL_IMPORTS):
             continue
         seen.add(current)
-        path = generated_path(sources, current)
+        path = generated_path(root if top == "Proofs" else sources, current)
         if not path.is_file():
             if current not in registry.imports:
                 errors.append(f"{module}: no source of {current} in {sources}, so what it binds is unknown")
