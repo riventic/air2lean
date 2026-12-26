@@ -185,6 +185,11 @@ def _root_.Air2Lean.Sem.Env.held (f : Func) (env : Env) (p v : Val) : Env :=
     | _ => env
   | _ => env
 
+/-- The value of a pointer operand reaches the arm that it selects as soon as it is known. -/
+theorem lift_pure {σ α : Type} {m : Type → Type} [Monad m] [LawfulMonad m] (a : α) :
+    (StateT.lift (pure a) : StateT σ m α) = pure a := by
+  apply StateT.ext; intro s; simp only [StateT.run_lift, StateT.run_pure, pure_bind]
+
 theorem run_pure_result {α : Type} (a : α) : (pure a : Result α).run = some (.ok a) := rfl
 
 theorem cellRead_unset (t : Ty) (path : List Nat) : cellRead t none path = throw .unspecified := rfl
@@ -304,9 +309,13 @@ theorem execInst_store [LawfulMonad M] [MonadExceptOf Zig.Error M] [LawfulBody M
     all_goals simp only [run_pure_result, storeAt, bind_assoc, pure_bind, Env.hold_none]
 end
 
+/-- `ptrProject_elem_zero` at the literal that `simp` writes a constant index as. -/
+theorem ptrProject_elem_lit_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (·.elem size (BitVec.ofNat 64 0)) = pure p :=
+  ptrProject_elem_zero p size
+
 attribute [air_sem ↓] evalMem_fieldPtr execInst_load execInst_store
 attribute [air_sem] fieldPtrAt_cell fieldPtrAt_ref fieldPtrAt_ptr loadAt_cell loadAt_ref loadAt_ptr
-  storeAt_cell storeAt_refNew storeAt_ptr Env.held run_pure_result
+  storeAt_cell storeAt_refNew storeAt_ptr lift_pure ptrProject_elem_lit_zero Env.held run_pure_result
   cellRead_unset cellRead_whole cellRead_part cellWrite_whole cellWrite_part Value.part Value.setPart Value.anyUndef
 
 end Cert

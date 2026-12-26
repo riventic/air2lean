@@ -1769,11 +1769,14 @@ def stepOpt (f : Func) (opt : String := "") : String :=
   opt ++ if (structTys f).isEmpty then "" else " (maxSteps := 2000000)"
 
 /-- The budget of the step of `f`. Every state after the entry has the frees of all stack blocks at its
-returns, so the cost of a normalization grows with their number: Lean's default for each block and for the
-rest. -/
+returns, so the cost of a normalization grows with their number, and with the length of the body: Lean's
+default for each block, for each 64 instructions and for the rest. `simp` goes one binder deeper for each
+instruction, so a body of more than 64 also gets a recursion depth for its length. -/
 def stepBudget (f : Func) : Array String :=
-  let blocks := (Sem.slotsOf f).length
-  if blocks ≤ 1 then #[] else #[s!"set_option maxHeartbeats {200000 * (blocks + 1)} in"]
+  let insts := (allInsts f.body).size
+  let units := (Sem.slotsOf f).length + insts / 64
+  (if units ≤ 1 then #[] else #[s!"set_option maxHeartbeats {200000 * (units + 1)} in"]) ++
+    if insts ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 16 * insts} in"]
 
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
 
