@@ -62,21 +62,25 @@ theorem dot_error {a b : Nat → Rat} {W : Rat} (hW : 1 ≤ W)
     have h := sep_lift.mp h; sep_lift.mpr ⟨FExpr.dot_error hW hf hg h.1, h.2⟩
 
 /-- The strict result is not provable: the compiler may add in another order. -/
-theorem strict_unprovable (_hfit : (FExpr.dot f g n.toNat).Fits) : True := by
+theorem strict_unprovable : True := by
   fail_if_success
-    have : FTotalTriple (items x y f g n.toNat A S B T K L bs cs) (run x y n)
-        (fun r => ⟪r = (FExpr.dot f g n.toNat).eval⟫ ⋆ items x y f g n.toNat A S B T K L bs cs) := by
-      obtain ⟨hadd, hmul⟩ := FExpr.dot_step _hfit
+    have strict (x y : Ptr) (f g : Nat → F64) (n : BitVec 64) (A S B T : Nat) (K L : BlockKind)
+        (bs cs : Array Byte) (hfit : (FExpr.dot f g n.toNat).Fits) :
+        FTotalTriple (items x y f g n.toNat A S B T K L bs cs) (run x y n)
+          (fun r => ⟪r = (FExpr.dot f g n.toNat).eval⟫ ⋆ items x y f g n.toNat A S B T K L bs cs) := by
+      obtain ⟨hadd, hmul⟩ := FExpr.dot_step hfit
       have h0 : (Zig.Float.ofBits 0#64 : F64) = Float.zero false := by decide +kernel
       fsym
       all_goals grind [FExpr.dot, Zig.lt_unsigned]
   trivial
 
 /-- Without the premise that the sum fits, a flagged operation may be poison. -/
-example : True := by
+theorem unfit_unprovable : True := by
   fail_if_success
-    have : FTotalTriple (items x y f g n.toNat A S B T K L bs cs) (run x y n)
-        (fun _ => items x y f g n.toNat A S B T K L bs cs) := by
+    have unfit (x y : Ptr) (f g : Nat → F64) (n : BitVec 64) (A S B T : Nat) (K L : BlockKind)
+        (bs cs : Array Byte) :
+        FTotalTriple (items x y f g n.toNat A S B T K L bs cs) (run x y n)
+          (fun _ => items x y f g n.toNat A S B T K L bs cs) := by
       have h0 : (Zig.Float.ofBits 0#64 : F64) = Float.zero false := by decide +kernel
       fsym
       all_goals grind [FExpr.dot, Zig.lt_unsigned]
