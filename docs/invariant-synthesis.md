@@ -1136,6 +1136,11 @@ the fold. A client says what the items are where it reads the exit post: `fillUp
 earlier items of `g`, and `foldUp_set_getElem` gives an updated array item by item. These are statements about the
 values only; the walk of the memory is the generated part.
 
+The locals that an iteration keeps are one equation of structures, `s = { s0 with i := i' }`, in the invariant and in the
+exit post (`Swept.output`, so in the sweep too). The caller's walk replaces the locals by it. With one equation a field, a
+caller with several pointers in its locals is left with two names of each, and `fsym`'s arithmetic does not rewrite with
+equations of pointers (ledger #fsym-pointer-equation).
+
 What the body reads besides is owned as it is. A load of several items at once (`p[4 * i ..][0..4]`) reads a list of
 single ones (`vectorFrom`), and a store of several bytes at a computed index (`4 * i`) is an item of that size. A call in
 the stored value needs an equation (`--contract`), unless its definition is its value.

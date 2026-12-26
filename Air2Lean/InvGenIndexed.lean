@@ -54,7 +54,7 @@ structure Source where
   item : Expr
   size : Nat
   al : Expr
-  /-- The items at once of a load, and whether it is a cell. -/
+  /-- Whether it is a cell. -/
   cell : Bool := false
   deriving Inhabited
 
@@ -345,12 +345,10 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
       args := s!"{args}b{j} v{j} "
       facts := facts.push s!"{← text s.al} ∣ b{j}"
       atoms := atoms.push s!"up (pts {paren base} b{j} v{j})"
-  -- (a checked difference `i - c` needs `c` below the first index)
-  for (_, op, a, b) in r.ops do
-    if op == `Zig.sub && a == idx then
-      if let some c ← Swept.bvLit? b then
-        let φ := s!"{c} ≤ {num "s0"}"
-        unless facts.contains φ do facts := facts.push φ
+  -- (a checked difference `i - c` needs that the first index is no less than `c`; the largest `c` gives the others)
+  let lags ← r.ops.filterMapM fun (_, op, a, b) => if op == `Zig.sub && a == idx then Swept.bvLit? b else return none
+  let lag := lags.foldl max 0
+  if lag != 0 then facts := facts.push s!"{lag} ≤ {num "s0"}"
   -- (an index checked against another length than the loop's bound)
   for (i, n) in r.bounds do
     if i == idx && n != bound && fixed n && (← Swept.bvLit? n).isNone then

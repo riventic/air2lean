@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 361 rows, 102 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 359 rows, 101 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -64,8 +64,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean`, `Proofs/Shared/EventOnce/Protocol.lean`, `Proofs/Shared/EventOnce/Steps.lean` | Move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. Then state the event clients' part once in `Proofs/Shared`, make `EventRounds` and `EventOnce` instances of it and delete the copies in `EventOnce`; `OnceCode.run_spec` and `run_safe` stay as they are. The threads' shape is the row `client-thread-shape`, which comes first. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
-| [invgen-store-from-end](#row-invgen-store-from-end) | invgen has no invariant for an array written from its end, nor for a stored value in a local that the loop changes | P09 (claude/p09-indexed-fill, 2026-12-26) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete `loop72` and `loop75`'s `.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Stream.lean and `LengthFrom` of Rules.lean beside it: generated into StdSha2/Inv.lean then. |
-| [invgen-fold-by-call](#row-invgen-fold-by-call) | invgen has no invariant for a value that a call folds block by block | P09 (claude/p09-indexed-fill, 2026-12-26) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the two `loop83` `.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Stream.lean: generated into a file with `round`'s contract then. |
+| [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py). |
 | [join-right-lock-families](#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | lane c07-step2 (C07, 2026-12-25) | `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean` | The three proofs state a protocol of their own for a program without a shared word. Prove them by `ForkJoin.Rights`, as `tests/roadmap/detached-threads/Detached/Rights.lean` does, once its results also tell the detached thread's record (`detachGlobal_result`), and delete the protocols. |
 | [hint-folded-statement](#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | P09 (claude/p09-host-loops, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`. |
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
@@ -379,7 +378,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
-| [invgen-indexed-fill](#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another |
 | [union-payload-load-first](#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule |
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps |
 | [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated |
@@ -3410,37 +3408,15 @@ Request: After a join of paths the result of a call that returns an error union 
 <a id="row-invgen-indexed-fill"></a>
 ### #invgen-indexed-fill invgen has no invariant for an array filled by index, nor for one array added into another
 
-Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
+Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-soft).
 
-Historical note: DONE (claude/p09-indexed-fill): both families are generated (Air2Lean/InvGenIndexed.lean, ZigLean/Sep/Inv/Fill.lean; docs/invariant-synthesis.md, "arrays written by index"), for every length and item type: a region filled in order, whose items may be computed from earlier ones, and an array updated in place. Deleted: the 18 definitions of Proofs.lean and the six of `final`'s digest loops in Stream.lean. The other twelve of Stream.lean are other families: rows #invgen-store-from-end (the length bytes) and #invgen-fold-by-call (`update`'s blocks).
+Progress: 
 
 Request: `air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with "a pointer projection of a parameter that is not an item at a literal index" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: "the struct that parameter 0 points to is 2 translated structures, not one" (SHA-256 and SHA-512 have the same field names) and "an unsupported lifted step: @Zig.mul". Their loops are an upper bound on the blocks of a message done so far (`update`), the length written byte by byte from the end of the block, and the digest written word by word (`final`): each has a hand-written `.inv/.meas/.post` in Stream.lean, `Upto`, `LengthFrom` and `Digested` with the counter.
 
-<a id="row-invgen-store-from-end"></a>
-### #invgen-store-from-end invgen has no invariant for an array written from its end, nor for a stored value in a local that the loop changes
+Workaround sites: `tests/roadmap/std-sha2/StdSha2/Proofs.lean`, `tests/roadmap/std-sha2/StdSha2/Stream.lean`
 
-Status: **open**. Requester: P09 (claude/p09-indexed-fill, 2026-12-26).
-
-Progress: 
-
-Request: The length bytes of `final` (`loop72`, SHA-512 `loop75`): `buf[63 - i] = @truncate(len); len >>= 8`. The store is at an index that goes down while the counter goes up, into a buffer that already holds the message's end, and the stored value is in a local that the loop changes (the fixture's `powers` is refused for the same reason). Wanted: the local's fold (`Folded`) as a value of the step `t u`, and an update in place at any index computed from the counter, over bytes that hold values (`Filled`). Counterexample to `fillUp` here: the items written are the last ones, so no prefix of the region is what the loop has written.
-
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
-
-Deletion plan: Delete `loop72` and `loop75`'s `.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Stream.lean and `LengthFrom` of Rules.lean beside it: generated into StdSha2/Inv.lean then.
-
-<a id="row-invgen-fold-by-call"></a>
-### #invgen-fold-by-call invgen has no invariant for a value that a call folds block by block
-
-Status: **open**. Requester: P09 (claude/p09-indexed-fill, 2026-12-26).
-
-Progress: 
-
-Request: The whole blocks of `update` (`loop83`): `while (off + 64 <= b.len) : (off += 64) d.round(b[off..][0..64])`. A call with a contract changes the value of a cell from the message's block at the index (`v := compress v block`), and the counter moves by the block's size below a bound on its next value. Wanted: the fold of a value by a call's contract at a stride (`Upto` is its fact, by hand).
-
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
-
-Deletion plan: Delete the two `loop83` `.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Stream.lean: generated into a file with `round`'s contract then.
+Deletion plan: Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and the eighteen of Stream.lean beside it, and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py).
 
 <a id="row-union-payload-load-first"></a>
 ### #union-payload-load-first a load of an array item tries the tagged-union payload rule before the field rule
