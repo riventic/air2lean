@@ -6755,7 +6755,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Float.Lemmas::Zig.sqrtF128ViaF64_nonneg_of_sign": {
+    "ZigLean.Float.RoutesLemmas::Zig.sqrtF128ViaF64_nonneg_of_sign": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -7574,7 +7574,7 @@
       ],
       "correspondence": "model"
     },
-    "ZigLean.Float.RoundTrip::Zig.sqrtF128ViaF64_eq_sqrt_of_special": {
+    "ZigLean.Float.RoutesLemmas::Zig.sqrtF128ViaF64_eq_sqrt_of_special": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
