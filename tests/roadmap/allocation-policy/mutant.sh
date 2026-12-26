@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Negative check (M03, designated mutant `budget-ignores-mappings`): a model whose allocation
 # budget counts only heap blocks, not OS mappings (`Mem.liveAllocBytes` in ZigLean/Mem/Alloc.lean
-# as before M03's OS-level cases), must fail the OS-level policy cases. Under
-# `--allocator-model translated` every allocation is a mapping, so such a budget bounds each
+# as before M03's OS-level cases), must fail the OS-level policy cases. There
+# every allocation is a mapping, so such a budget bounds each
 # request but not the live total: `budget-held` gives `11111` instead of the native `11010`. The
 # mutated model replaces the file in a check tree (scripts/check-tree.py); there the fixture's
 # `AllocPolicy.Os` must fail to elaborate at its `#guard` of `budget-held`.

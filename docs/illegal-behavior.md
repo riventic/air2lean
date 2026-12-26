@@ -165,7 +165,7 @@ pointer on is rejected.
 | `@truncate`, wrapping and saturating ops, `<<|` with any count | defined | value |
 | `extern`/`packed` union field reads | reinterpretation is defined | `Zig.Raw.get`/`Zig.PackedU.get` |
 | `@bitCast` of a NaN to an integer, `@min`/`@max` of `+0` and `-0` (every format) | result left open | `.unspecified` |
-| `@setFloatMode(.optimized)` | fast-math changes values | *rejected* |
+| `@setFloatMode(.optimized)` | fast-math changes values; a NaN or infinite operand or result is poison | some permitted float at each use, `.illegal` where a NaN, an infinity or a compare of two possible zeros can occur (premise MTH-09, [research/F03.md](research/F03.md)); *rejected* where a region is not closed |
 
 ## Gaps
 

@@ -1,4 +1,5 @@
 import ZigLean.Sep.Sync.LockRules
+import ZigLean.Sep.Sync.LockTurns
 
 /-!
 # The mutex contract, over full-state resources
@@ -102,6 +103,33 @@ structure MutexImpl (Tgt : Type) (ι : Type := Io) where
     P.WP t (unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (L.set g .out rnil)) m') G m d
 
+/-- **What a mutex costs** in a protocol that counts turns (`FLock.Counts`): `lock` takes `a` turns
+from the caller's part and `unlock` takes `b`, however often the code retries, sleeps or returns
+without a wake. `r` is the part without the turns, `n` the turns that stay. The caller has given up no
+turn since its last stop (`(L.part g).turns ≤ (L.part (G t)).turns`), and the same holds of the
+result, so that a turn given up next pays for the caller's next stop (`Proto.Covered.pay`). An
+optional part of the contract: the rules of `MutexImpl` hold for every implementation, this one for
+an implementation that proves it (`IoMutexCode.turns`). -/
+structure MutexImpl.Turns {Tgt ι : Type} (C : MutexImpl Tgt ι) (a b : Nat) : Prop where
+  lock_wp : ∀ {γ : Type} {L : FLock γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop}
+    {ok : γ → Prop} {K : FPrim γ} {B : Nat}, L.Fits K P U ok → L.Counts P B →
+    ∀ {p : Ptr}, p = L.ptr → L.c = C.c → ∀ (t : ThreadId) (g : γ), L.ph g = .out → ok g →
+    K.enter (K.pl.ph g) → ∀ (r : Res) (n : Nat), L.part g = r.addTurns (n + a) → r.Plain →
+    ∀ (io : ι), P.Gives (C.env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
+    P.inv (upd G t g) m → m.current = t → (L.part g).turns ≤ (L.part (G t)).turns →
+    P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+      (r.addTurns n).turns ≤ (L.part (G' t)).turns ∧
+      ∃ rL, P.inv (upd G' t (L.set (L.setPart g (r.addTurns n)) .holds rL)) m') G m d
+  unlock_wp : ∀ {γ : Type} {L : FLock γ} {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop}
+    {ok : γ → Prop} {K : FPrim γ} {B : Nat}, L.Fits K P U ok → L.Counts P B →
+    ∀ {p : Ptr}, p = L.ptr → L.c = C.c → ∀ (t : ThreadId) (g : γ), L.ph g = .holds → ok g →
+    ∀ (r : Res) (n : Nat), L.part g = r.addTurns (n + b) → r.Plain →
+    ∀ (io : ι), P.Gives (C.env io) → ∀ (G : ThreadId → γ) (m : Mem) (d : Nat),
+    P.inv (upd G t g) m → m.current = t → (L.part g).turns ≤ (L.part (G t)).turns →
+    P.WP t (C.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
+      (r.addTurns n).turns ≤ (L.part (G' t)).turns ∧
+      P.inv (upd G' t (L.set (L.setPart g (r.addTurns n)) .out rnil)) m') G m d
+
 namespace MutexImpl
 
 /-- The exact-part rule for a Plain caller part, derived from the implementation's actual
@@ -141,6 +169,53 @@ theorem unlock_wp_to (mi : MutexImpl Tgt ι) {γ : Type} {L : FLock γ} {P : Pro
     (mi.unlock_wp hF hcost hp hLc t _ (L.ph_set _ _ _) ((hF.ok_set _ _ _).mpr hok)
       (by rw [L.part_set]; exact hu) io hgv G m d hi hc)
   rwa [hg] at hi'
+
+/-- **`lock` for a client that is proved once with and without a turn cost**: `a` and `b` are the
+mutex's turns (`Turns`), or `0` in a protocol that counts none. -/
+theorem lock_wp_priced (C : MutexImpl Tgt ι) {a b : Nat} {γ : Type} {L : FLock γ} {P : Proto Tgt γ}
+    {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {K : FPrim γ} {B : Nat}
+    (hP : L.Fits K P U ok)
+    (hT : P.cost = none ∧ a = 0 ∧ b = 0 ∨ L.Counts P B ∧ C.Turns a b) {p : Ptr} (hp : p = L.ptr)
+    (hS : L.c = C.c) (t : ThreadId) (g : γ) (hg : L.ph g = .out) (hok : ok g)
+    (hen : K.enter (K.pl.ph g)) (r : Res) (n : Nat) (hr : L.part g = r.addTurns (n + a))
+    (hpl : r.Plain) (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) (hc : m.current = t)
+    (ht : P.TurnsLe (L.part g) (L.part (G t))) :
+    P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
+      P.TurnsLe (r.addTurns n) (L.part (G' t)) ∧
+      ∃ rL, P.inv (upd G' t (L.set (L.setPart g (r.addTurns n)) .holds rL)) m') G m d := by
+  rcases hT with ⟨hcost, rfl, -⟩ | ⟨hC, hT⟩
+  · have hr : L.part g = r.addTurns n := hr
+    refine WP.mono ?_ (C.lock_wp hP hcost hp hS t g hg hok hen
+      (by rw [hr]; exact Res.addTurns_plain.mpr hpl) io hgv G m d hi)
+    rintro _ G' m' d' ⟨hd, hc, rL, hi⟩
+    exact ⟨hd, hc, .inl hcost, rL, by rwa [← hr, L.setPart_self]⟩
+  · refine WP.mono ?_ (hT.lock_wp hP hC hp hS t g hg hok hen r n hr hpl io hgv G m d hi hc
+      (ht.resolve_left fun h => nomatch h.symm.trans hC.cost))
+    exact fun _ _ _ _ h => ⟨h.1, h.2.1, .inr h.2.2.1, h.2.2.2⟩
+
+/-- **`unlock` for a client that is proved once with and without a turn cost** (`lock_wp_priced`). -/
+theorem unlock_wp_priced (C : MutexImpl Tgt ι) {a b : Nat} {γ : Type} {L : FLock γ}
+    {P : Proto Tgt γ} {U : (ThreadId → γ) → Res → Mem → Prop} {ok : γ → Prop} {K : FPrim γ} {B : Nat}
+    (hP : L.Fits K P U ok)
+    (hT : P.cost = none ∧ a = 0 ∧ b = 0 ∨ L.Counts P B ∧ C.Turns a b) {p : Ptr} (hp : p = L.ptr)
+    (hS : L.c = C.c) (t : ThreadId) (g : γ) (hg : L.ph g = .holds) (hok : ok g)
+    (r : Res) (n : Nat) (hr : L.part g = r.addTurns (n + b))
+    (hpl : r.Plain) (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
+    (hi : P.inv (upd G t g) m) (hc : m.current = t)
+    (ht : P.TurnsLe (L.part g) (L.part (G t))) :
+    P.WP t (C.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
+      P.TurnsLe (r.addTurns n) (L.part (G' t)) ∧
+      P.inv (upd G' t (L.set (L.setPart g (r.addTurns n)) .out rnil)) m') G m d := by
+  rcases hT with ⟨hcost, -, rfl⟩ | ⟨hC, hT⟩
+  · have hr : L.part g = r.addTurns n := hr
+    refine WP.mono ?_ (C.unlock_wp hP hcost hp hS t g hg hok
+      (C.unlock_unmetered_pre t _ (by rw [hr, Res.addTurns_unmetered]; exact hpl.2)) io hgv G m d hi hc)
+    rintro _ G' m' d' ⟨hd, hc, hi⟩
+    exact ⟨hd, hc, .inl hcost, by rwa [← hr, L.setPart_self]⟩
+  · refine WP.mono ?_ (hT.unlock_wp hP hC hp hS t g hg hok r n hr hpl io hgv G m d hi hc
+      (ht.resolve_left fun h => nomatch h.symm.trans hC.cost))
+    exact fun _ _ _ _ h => ⟨h.1, h.2.1, .inr h.2.2.1, h.2.2.2⟩
 
 end MutexImpl
 

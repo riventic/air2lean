@@ -183,33 +183,74 @@ theorem selectOf_ofVec (p : Vec Bool n) (va vb : Vec α n) :
   rw [h]; rfl
 
 /-- `@reduce` of lanes on which one step is the function `g` of the generated code. -/
-theorem reduceLanes_ofVec [Inhabited α] {rop : ReduceOp} {g : α → α → α} (hn : 0 < n)
-    (hstep : ∀ x y, reduceStep rop (ea x) (ea y) = pure (ea (g x y))) (v : Vec α n) :
-    reduceLanes rop (v.lanes.toList.map ea) = pure (ea (Vec.reduce g v)) := by
+theorem reduceLanes_ofVecM [Inhabited α] {f : Func} {rop : ReduceOp} {g : α → α → Zig.Result α} (hn : 0 < n)
+    (hstep : ∀ x y, reduceStep f rop (ea x) (ea y) = ea <$> g x y) (v : Vec α n) :
+    reduceLanes f rop (v.lanes.toList.map ea) =
+      softF80 f (v.lanes.toList.map ea) (ea <$> Vec.reduceM g v) := by
   obtain ⟨xs, hx⟩ : ∃ xs, v.lanes.toArray = ⟨xs⟩ := ⟨_, rfl⟩
   have hl : xs.length = n := by have := v.lanes.size_toArray; rw [hx] at this; simpa using this
   have ht : v.lanes.toList = xs := by simp [Vector.toList, hx]
-  simp only [ht, Vec.reduce, hx]
+  simp only [ht, Vec.reduceM, hx]
   cases xs with
   | nil => simp at hl; omega
   | cons x xs =>
     simp only [List.length_cons] at hl
     have he : (List.extract (x :: xs) 1 n) = xs := by
       subst hl; simp [List.extract]
-    simp only [List.map_cons, reduceLanes, List.extract_toArray, he, List.foldl_toArray]
+    simp only [List.map_cons, reduceLanes, List.extract_toArray, he, List.foldlM_toArray]
     simp only [List.getElem!_toArray, List.getElem!_cons_zero]
+    congr 1
     clear hl he ht hx
     induction xs generalizing x with
-    | nil => rfl
-    | cons y ys ih => simp only [List.map_cons, List.foldlM_cons, hstep, pure_bind, List.foldl_cons, ih]
+    | nil => simp
+    | cons y ys ih =>
+      simp only [List.map_cons, List.foldlM_cons, hstep, map_eq_pure_bind, bind_assoc, pure_bind]
+      simp only [ih, map_eq_pure_bind]
+
+/-- The soft-float check reads only `f80` values. -/
+theorem softF80_none {f : Func} {β : Type} {vs : List Value} (h : ∀ v ∈ vs, v.f80? = none)
+    (r : Zig.Result β) : softF80 f vs r = r := by
+  unfold softF80
+  rw [List.filterMap_eq_nil_iff.2 h]
+  split <;> rfl
+
+/-- `reduceLanes_ofVecM` for a step that has a result on every pair of lanes. -/
+theorem reduceLanes_pure [Inhabited α] {f : Func} {rop : ReduceOp} {g : α → α → α} (hn : 0 < n)
+    (hstep : ∀ x y, reduceStep f rop (ea x) (ea y) = pure (ea (g x y))) (v : Vec α n) :
+    reduceLanes f rop (v.lanes.toList.map ea) =
+      softF80 f (v.lanes.toList.map ea) (pure (ea (Vec.reduce g v))) := by
+  rw [reduceLanes_ofVecM (g := fun x y => pure (g x y)) hn (fun x y => by rw [hstep, map_pure]) v]
+  simp only [Vec.reduceM, Array.foldlM_pure, map_pure, Vec.reduce]
+
+/-- `reduceLanes_pure` for lanes that are no `f80`. -/
+theorem reduceLanes_ofVec [Inhabited α] {f : Func} {rop : ReduceOp} {g : α → α → α} (hn : 0 < n)
+    (hstep : ∀ x y, reduceStep f rop (ea x) (ea y) = pure (ea (g x y))) (v : Vec α n)
+    (hf : ∀ x, (ea x).f80? = none := by intro _; rfl) :
+    reduceLanes f rop (v.lanes.toList.map ea) = pure (ea (Vec.reduce g v)) := by
+  rw [reduceLanes_pure hn hstep v, softF80_none]
+  intro w hw
+  obtain ⟨x, _, rfl⟩ := List.mem_map.1 hw
+  exact hf x
 
 /-- A vector type (`SemStruct.lean`, `Typed`): its values are the encodings of the generated vectors. -/
 theorem Typed.vec {m : Nat} {dec : Value → α} (ht : f.types[t]? = some (.vector n c))
     (hl : vecLane f c = true) (hc : Typed f m c ea dec) :
     Typed f (m + 1) t (Value.ofVec ea : Vec α n → Value) (Value.toVec n dec) where
-  ok a := by
-    simp only [valOkIn, ht, hl, Value.hasCount, Value.ofVec, Value.items?_ofList]
-    simpa using fun i _ => hc.ok _
+  ok_of {v} h := by
+    have hi : v.items? = some ((Value.toVec n dec v).lanes.toList.map ea) := by
+      conv => lhs; rw [← h]
+      exact Value.items?_ofList _
+    generalize hw : Value.toVec n dec v = w at hi
+    simp only [valOkIn, ht, hl, Value.hasCount, hi, Option.map_some, List.length_map, Vector.length_toList,
+      BEq.rfl, Bool.true_and, Option.getD_some, List.all_eq_true]
+    intro x hx
+    obtain ⟨i, hn, rfl⟩ := List.getElem_of_mem hx
+    refine hc.ok_of ?_
+    simp only [List.length_map, Vector.length_toList] at hn
+    have hd : (Value.toVec n dec v).lanes[i] = dec ((w.lanes.toList.map ea)[i]'(by simpa)) := by
+      simp [Value.toVec, hi, List.getD]
+    rw [hw] at hd
+    simpa using congrArg ea hd.symm
   inv v h := by
     simp only [valOkIn, ht, Bool.and_eq_true] at h
     obtain ⟨⟨_, hn⟩, hl⟩ := h
@@ -229,9 +270,6 @@ theorem Typed.vec {m : Nat} {dec : Value → α} (ht : f.types[t]? = some (.vect
       · intro i h₁ h₂
         have := hc.inv ws[i] (by simpa using List.all_eq_true.1 hl _ (List.getElem_mem h₁))
         simp [List.getD, ← this]
-  noCell a := noCell_ofList fun v hv => by
-    obtain ⟨x, _, rfl⟩ := List.mem_map.1 hv
-    exact hc.noCell x
 
 theorem valOk_ofVec (hn : ∀ x, (ea x).noCell = true) (v : Vec α n) :
     valOk (.vector n c) (Value.ofVec ea v) = true := by
@@ -289,33 +327,50 @@ variable {n : Nat} {c : TyId}
 /-! `@reduce`. -/
 
 section
-variable (s : Bool) (w : Nat) (v : Vec (BitVec w) n) (hn : 0 < n)
+variable {f : Func} (s : Bool) (w : Nat) (v : Vec (BitVec w) n) (hn : 0 < n)
 include hn
-@[air_sem] theorem reduce_and : reduceLanes .and (v.lanes.toList.map (.int s w)) =
+@[air_sem] theorem reduce_and : reduceLanes f .and (v.lanes.toList.map (.int s w)) =
     pure (.int s w (Vec.reduce (fun x y => x &&& y) v)) := reduceLanes_ofVec hn (fun _ _ => by simp [reduceStep]) v
-@[air_sem] theorem reduce_or : reduceLanes .or (v.lanes.toList.map (.int s w)) =
+@[air_sem] theorem reduce_or : reduceLanes f .or (v.lanes.toList.map (.int s w)) =
     pure (.int s w (Vec.reduce (fun x y => x ||| y) v)) := reduceLanes_ofVec hn (fun _ _ => by simp [reduceStep]) v
-@[air_sem] theorem reduce_xor : reduceLanes .xor (v.lanes.toList.map (.int s w)) =
+@[air_sem] theorem reduce_xor : reduceLanes f .xor (v.lanes.toList.map (.int s w)) =
     pure (.int s w (Vec.reduce (fun x y => x ^^^ y) v)) := reduceLanes_ofVec hn (fun _ _ => by simp [reduceStep]) v
-@[air_sem] theorem reduce_min : reduceLanes .min (v.lanes.toList.map (.int s w)) =
+@[air_sem] theorem reduce_min : reduceLanes f .min (v.lanes.toList.map (.int s w)) =
     pure (.int s w (Vec.reduce (Zig.min s) v)) := reduceLanes_ofVec hn (fun _ _ => by simp [reduceStep]) v
-@[air_sem] theorem reduce_max : reduceLanes .max (v.lanes.toList.map (.int s w)) =
+@[air_sem] theorem reduce_max : reduceLanes f .max (v.lanes.toList.map (.int s w)) =
     pure (.int s w (Vec.reduce (Zig.max s) v)) := reduceLanes_ofVec hn (fun _ _ => by simp [reduceStep]) v
-@[air_sem] theorem reduce_add : reduceLanes .add (v.lanes.toList.map (.int s w)) =
+@[air_sem] theorem reduce_add : reduceLanes f .add (v.lanes.toList.map (.int s w)) =
     pure (.int s w (Vec.reduce Zig.addWrap v)) := reduceLanes_ofVec hn (fun _ _ => by simp [reduceStep]) v
-@[air_sem] theorem reduce_mul : reduceLanes .mul (v.lanes.toList.map (.int s w)) =
+@[air_sem] theorem reduce_mul : reduceLanes f .mul (v.lanes.toList.map (.int s w)) =
     pure (.int s w (Vec.reduce Zig.mulWrap v)) := reduceLanes_ofVec hn (fun _ _ => by simp [reduceStep]) v
 end
 
 section
-variable (v : Vec Bool n) (hn : 0 < n)
+variable {f : Func} (v : Vec Bool n) (hn : 0 < n)
 include hn
-@[air_sem] theorem reduce_boolAnd : reduceLanes .and (v.lanes.toList.map .bool) =
+@[air_sem] theorem reduce_boolAnd : reduceLanes f .and (v.lanes.toList.map .bool) =
     pure (.bool (Vec.reduce (fun x y => x && y) v)) := reduceLanes_ofVec hn (fun _ _ => rfl) v
-@[air_sem] theorem reduce_boolOr : reduceLanes .or (v.lanes.toList.map .bool) =
+@[air_sem] theorem reduce_boolOr : reduceLanes f .or (v.lanes.toList.map .bool) =
     pure (.bool (Vec.reduce (fun x y => x || y) v)) := reduceLanes_ofVec hn (fun _ _ => rfl) v
-@[air_sem] theorem reduce_boolXor : reduceLanes .xor (v.lanes.toList.map .bool) =
+@[air_sem] theorem reduce_boolXor : reduceLanes f .xor (v.lanes.toList.map .bool) =
     pure (.bool (Vec.reduce (fun x y => x ^^ y) v)) := reduceLanes_ofVec hn (fun _ _ => rfl) v
+end
+
+section
+variable {f : Func} (fmt : Zig.FloatFmt) (v : Vec (Zig.Float fmt) n) (hn : 0 < n)
+include hn
+theorem reduce_floatAdd : reduceLanes f .add (v.lanes.toList.map (.float fmt)) =
+    softF80 f (v.lanes.toList.map (.float fmt)) (pure (.float fmt (Vec.reduce Zig.Float.add v))) :=
+  reduceLanes_pure hn (fun _ _ => by simp [reduceStep, floatArith, Value.asFloat]) v
+theorem reduce_floatMul : reduceLanes f .mul (v.lanes.toList.map (.float fmt)) =
+    softF80 f (v.lanes.toList.map (.float fmt)) (.float fmt <$> Vec.reduceM (floatArith f .mul) v) :=
+  reduceLanes_ofVecM hn (fun _ _ => by simp [reduceStep, Value.asFloat]) v
+theorem reduce_floatMin : reduceLanes f .min (v.lanes.toList.map (.float fmt)) =
+    softF80 f (v.lanes.toList.map (.float fmt)) (.float fmt <$> Vec.reduceM Zig.Float.minChk v) :=
+  reduceLanes_ofVecM hn (fun _ _ => by simp [reduceStep, floatMinMax, Value.asFloat]) v
+theorem reduce_floatMax : reduceLanes f .max (v.lanes.toList.map (.float fmt)) =
+    softF80 f (v.lanes.toList.map (.float fmt)) (.float fmt <$> Vec.reduceM Zig.Float.maxChk v) :=
+  reduceLanes_ofVecM hn (fun _ _ => by simp [reduceStep, floatMinMax, Value.asFloat]) v
 end
 
 end Cert
