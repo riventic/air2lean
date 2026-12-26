@@ -51,6 +51,12 @@ def errorOf (c : MemM Unit) (m : Mem) : Option Error :=
   | some (.error e) => some e
   | _ => none
 
+theorem errorOf_throw {c : MemM Unit} {m : Mem} {e : Error}
+    (h : c.run m = MonadExcept.throw e) : errorOf c m = some e := by rw [errorOf, h]; rfl
+
+theorem errorOf_pure {c : MemM Unit} {m : Mem} {x : Unit × Mem} (h : c.run m = pure x) :
+    errorOf c m = none := by rw [errorOf, h]; rfl
+
 /-- **"`boxhub_panic` does not return" is no consequence of ENV-04**: the handler without a `@trap()`
 does not stop the module for every host. The recording host runs on. -/
 theorem failOpen_returns : ¬ ∀ (H : Host) (A : Nat), FErrTriple (fun _ => True)
@@ -60,7 +66,7 @@ theorem failOpen_returns : ¬ ∀ (H : Host) (A : Nat), FErrTriple (fun _ => Tru
   obtain ⟨A, r, rF, hh, hp, hs⟩ := mem_holds recording
   obtain ⟨e, -, he⟩ := (h recording A).run_err hh hp hs
   have hn : errorOf (failOpen msgPtr 2) (mem recording) = none := by decide +kernel
-  simp [errorOf, he] at hn
+  cases (errorOf_throw he).symm.trans hn
 
 /-- **"`boxhub_panic` returns" is no consequence of ENV-04**: for the throwing host the same handler
 has no result. -/
@@ -69,9 +75,9 @@ theorem failOpen_ends : ¬ ∀ (H : Host) (A : Nat), FTotalTriple
     (fun _ _ => True) := by
   intro h
   obtain ⟨A, r, rF, hh, hp, hs⟩ := mem_holds throwing
-  obtain ⟨v, m', hr, -⟩ := (h throwing A).runs hh hp hs
+  obtain ⟨v, m', r', hr, -⟩ := (h throwing A).runs hh hp hs
   have hn : errorOf (failOpen msgPtr 2) (mem throwing) = some .trap := by decide +kernel
-  simp [errorOf, hr] at hn
+  cases (errorOf_pure hr).symm.trans hn
 
 /-- **Without "`boxhub_log` returns"** a client that logs has no total proof: a host may end the
 activation in the log call. -/
@@ -80,10 +86,10 @@ theorem logShort_needs_return : ¬ ∀ (H : Host) (A : Nat), FTotalTriple
     (fun _ _ => True) := by
   intro h
   obtain ⟨A, r, rF, hh, hp, hs⟩ := mem_holds (host fun _ => true)
-  obtain ⟨v, m', hr, -⟩ := (h (host fun _ => true) A).runs hh hp hs
+  obtain ⟨v, m', r', hr, -⟩ := (h (host fun _ => true) A).runs hh hp hs
   have hn : errorOf (logShort msgPtr 2 8) (mem (host fun _ => true)) = some .trap := by
     decide +kernel
-  simp [errorOf, hr] at hn
+  cases (errorOf_pure hr).symm.trans hn
 
 /-- The same clients under what ENV-04 does say, from the same memory: the recording host has the
 message in its log when the module stops itself, and the log call reaches it. -/
