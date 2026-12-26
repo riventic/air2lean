@@ -256,7 +256,7 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/event-reuse/EventReuse/Gen.lean", "tests/roadmap/event-reuse/air/0.17.1",
      ["--namespace", "EventReuse", "--prefix", "event_reuse.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),
+      "--model-registry", "tests/roadmap/event-reuse/registry.json", "--io-model", "translated"], "exact"),
     ("tests/roadmap/cond-late/CondLate/Gen.lean", "tests/roadmap/cond-late/air/0.17.1",
      ["--namespace", "CondLate", "--prefix", "cond_late.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/io-open/registry-futex.json", "--io-model", "translated"], "exact"),

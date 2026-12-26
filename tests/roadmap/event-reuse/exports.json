@@ -7,6 +7,7 @@
       "closure": [
         "event_reuse.twice",
         "event_reuse.twiceTimed",
+        "event_reuse.twicePaused",
         "event_reuse.add"
       ],
       "versions": [

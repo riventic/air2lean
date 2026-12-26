@@ -582,7 +582,7 @@ theorem inv_spawnK {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM : Res
     (hp : rM.Plain) (hi : (proto taskOf).inv G m) (hg : G 0 = gO rM { ph := p₀ })
     (hk : (k = 1 ∧ p₀ = .pre ∧ p₁ = .w1) ∨ (k = 2 ∧ p₀ = .zr ∧ p₁ = .w2))
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
-    c = k ∧ ∃ rP, plain rP ∧
+    c = k ∧ m'.current = 0 ∧ ∃ rP, plain rP ∧
       (proto taskOf).inv (upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ })) m' := by
   obtain ⟨rX, hL, hU⟩ := hi
   have hL₀ : L.Inv (upd G 0 (G 0)) rX { m with current := 0 } := by
@@ -604,7 +604,8 @@ theorem inv_spawnK {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM : Res
       0 (gO rM { ph := p₁ }) = upd (upd G k (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ }) := by
     rw [upd_comm G _ _ (Ne.symm hk0), upd_upd]
   suffices hs : c = k ∧ (proto taskOf).inv (upd (upd (upd G 0 (L.setPart (G 0) (rsum rM rP))) k
-      (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ })) m' from ⟨hs.1, rP, hpP, he ▸ hs.2⟩
+      (gO rP { ph := .lk })) 0 (gO rM { ph := p₁ })) m' from
+    ⟨hs.1, by have h := hf; rw [fork_run] at h; cases h; rfl, rP, hpP, he ▸ hs.2⟩
   clear he
   generalize upd G 0 (L.setPart (G 0) (rsum rM rP)) = G₀ at hL' hU' hG' ⊢
   have hk' : (k = 1 ∧ (G₀ 0).2.ph = .pre ∧ p₁ = .w1) ∨ (k = 2 ∧ (G₀ 0).2.ph = .zr ∧ p₁ = .w2) := by
@@ -627,7 +628,7 @@ theorem inv_spawnK {G : ThreadId → Gh} {m m' : Mem} {c k : ThreadId} {rM : Res
 theorem inv_spawn1 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} (hp : rM.Plain)
     (hi : (proto taskOf).inv G m) (hg : G 0 = gO rM { ph := .pre })
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
-    c = 1 ∧ ∃ rP, plain rP ∧
+    c = 1 ∧ m'.current = 0 ∧ ∃ rP, plain rP ∧
       (proto taskOf).inv (upd (upd G 1 (gO rP { ph := .lk })) 0 (gO rM { ph := .w1 })) m' :=
   inv_spawnK hp hi hg (.inl ⟨rfl, rfl, rfl⟩) hf
 
@@ -635,7 +636,7 @@ theorem inv_spawn1 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} 
 theorem inv_spawn2 {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} (hp : rM.Plain)
     (hi : (proto taskOf).inv G m) (hg : G 0 = gO rM { ph := .zr })
     (hf : (Thread.fork.run { m with current := 0 }).run = some (.ok (c, m'))) :
-    c = 2 ∧ ∃ rP, plain rP ∧
+    c = 2 ∧ m'.current = 0 ∧ ∃ rP, plain rP ∧
       (proto taskOf).inv (upd (upd G 2 (gO rP { ph := .lk })) 0 (gO rM { ph := .w2 })) m' :=
   inv_spawnK hp hi hg (.inr ⟨rfl, rfl, rfl⟩) hf
 

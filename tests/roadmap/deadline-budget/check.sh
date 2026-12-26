@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# C04: a solver under a time budget on a monotone clock, over the translated `std.Io` (contract
-# `clockOrdPre`, ZigLean/Sep/Iface/ClockIface.lean).
+# C04: a solver under a time budget on a monotone clock, over the translated `std.Io` (contracts
+# `Budget.Model`, Proofs/Shared/Budget.lean).
 #   check.sh   deadline_budget.zig translates under `--io-model translated` for 0.17.1 (the retained
-#              Gen.lean) and 0.16.0. Over both, `solveUntil` and `solveWithin` meet their specification for
-#              every `Io` with a monotone clock and every solver (Client.lean), and a clock and a solver of
+#              Gen.lean) and 0.16.0. Over both, `solveUntil` and `solveWithin` meet their specification, and
+#              return, for every `Io` with a clock and every solver (Client.lean), and a clock and a solver of
 #              the program meet the contracts (Toy.lean). Standard axioms only.
 #              A claim beyond the contracts fails (Neg.lean), and so does each mutant (mutations.py).
 #              Needs a built translator; builds what the Lean files import: run it under

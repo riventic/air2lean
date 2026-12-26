@@ -5,13 +5,13 @@
     {
       "interface": "std.Io",
       "struct": "Io.VTable",
-      "contract": "Zig.clockOrdPre",
+      "contract": "Zig.Budget.stepPre",
       "premise": "EXT-05"
     },
     {
       "interface": "Solver",
       "struct": "deadline_budget.Solver",
-      "contract": "DeadlineBudget.Client.stepPre",
+      "contract": "Zig.Budget.stepPre",
       "premise": "EXT-05"
     }
   ]

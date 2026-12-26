@@ -70,7 +70,70 @@ pub fn twiceTimed(io: Io, timeout: Io.Timeout) !u32 {
     return 10 * x + y;
 }
 
+/// A solver with its state behind `ctx`: `step` does one step and says whether it has the answer.
+pub const Solver = struct {
+    ctx: ?*anyopaque,
+    step: *const fn (?*anyopaque) bool,
+};
+
+pub const Verdict = enum(u8) {
+    solved,
+    expired,
+    /// The cap on the steps ran out first: neither an answer nor a timeout.
+    capped,
+};
+
+/// At most `cap` steps, each after a read of the clock below `deadline`. After a step without an answer
+/// it waits until the event is set or the deadline has passed.
+fn solvePaused(io: Io, solver: Solver, ev: *Io.Event, deadline: Io.Timestamp, cap: u32) Io.Cancelable!Verdict {
+    var i: u32 = 0;
+    while (i < cap) : (i += 1) {
+        const now = Io.Clock.awake.now(io);
+        if (now.nanoseconds >= deadline.nanoseconds) return .expired;
+        if (solver.step(solver.ctx)) return .solved;
+        ev.waitTimeout(io, .{ .deadline = deadline.withClock(.awake) }) catch |e| switch (e) {
+            error.Timeout => {},
+            error.Canceled => |c| return c,
+        };
+    }
+    return .capped;
+}
+
+/// The same with a budget from now.
+fn solvePausedWithin(io: Io, solver: Solver, ev: *Io.Event, budget: Io.Duration, cap: u32) Io.Cancelable!Verdict {
+    const start = Io.Clock.awake.now(io);
+    return solvePaused(io, solver, ev, start.addDuration(budget), cap);
+}
+
+/// `next`, whose wait for the round's event goes on in a solver's pauses first.
+fn nextPaused(b: *Box, io: Io, solver: Solver, budget: Io.Duration, cap: u32) u32 {
+    if (solvePausedWithin(io, solver, &b.ev, budget, cap)) |_| {} else |_| {}
+    b.ev.waitUncancelable(io);
+    std.debug.assert(b.ev.isSet());
+    b.m.lockUncancelable(io);
+    defer b.m.unlock(io);
+    return b.v;
+}
+
+/// `twice` with a solver that works in the pauses of `main`.
+pub fn twicePaused(io: Io, solver: Solver, budget: Io.Duration, cap: u32) !u32 {
+    var b: Box = .{};
+    const t = try std.Thread.spawn(.{}, add, .{ &b, io });
+    const x = nextPaused(&b, io, solver, budget, cap);
+    b.ev.reset();
+    std.debug.assert(!b.ev.isSet());
+    const u = std.Thread.spawn(.{}, add, .{ &b, io }) catch |e| {
+        t.join();
+        return e;
+    };
+    const y = nextPaused(&b, io, solver, budget, cap);
+    t.join();
+    u.join();
+    return 10 * x + y;
+}
+
 comptime {
     _ = &twice;
     _ = &twiceTimed;
+    _ = &twicePaused;
 }

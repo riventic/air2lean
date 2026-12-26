@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 341 rows, 89 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 343 rows, 91 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -113,6 +113,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [aircert-copy-slice-length](#row-aircert-copy-slice-length) | `Sem` has no address for the length of a read-only copy of a slice | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [aircert-payload-pointers](#row-aircert-payload-pointers) | No certificate rule for a pointer into an optional or union payload | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
 | [aircert-atomic-value-kinds](#row-aircert-atomic-value-kinds) | No certificate rule for atomics on enum, packed and optional types | V01/V02, claude/v01-paths (2026-12-26) | - | None: nothing works around it. |
+| [p09-budget-loops](#row-p09-budget-loops) | No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean` | Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them. |
+| [p09-aux-decl-bound](#row-p09-aux-decl-bound) | A walk under a deadline cannot replace a section variable while a loop's bound is open | STD-10 lane (branch claude/std10-paused, 2026-12-26) | `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean` | State `solveUntil_total` and `solveWithin_total` with the section's variables, as the partial theorems. |
 
 ## Closed rows
 
@@ -4003,3 +4005,29 @@ Progress: Not started.
 Request: Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` ("an atomic op on a type outside the fragment"); `threads.claimOnce` ("inst 1: an operand outside the fragment").
 
 Deletion plan: None: nothing works around it.
+
+<a id="row-p09-budget-loops"></a>
+### #p09-budget-loops No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap
+
+Status: **open**. Requester: STD-10 lane (branch claude/std10-paused, 2026-12-26).
+
+Progress: Open. Two loops have hand-written invariants: `solveUntil.loop7` (tests/roadmap/deadline-budget, a `CTriple` walk) and `solvePaused.loop8` (tests/roadmap/event-reuse, a `WP` walk whose body also waits on an event). Both invariants say only that a run of `Zig.Budget.Run` (Proofs/Shared/Budget.lean) of as many rounds as the counter leads from the states at the loop's entry to the current ones, next to what the thread owns; the measure is `cap - i`.
+
+Request: A family next to the retry and the offer family: a counted loop whose body calls functions with contracts over abstract states (`Zig.Budget.Model`) and leaves the loop at an answer. The invariant is the relation that the contracts' steps compose, with the counter as the number of rounds, and the frame of the calls. The same family needs a form for `Proto.WP`, where the body is a protocol step and the states live in the thread's part.
+
+Workaround sites: `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`, `tests/roadmap/event-reuse/EventReuse/Paused.lean`
+
+Deletion plan: Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them.
+
+<a id="row-p09-aux-decl-bound"></a>
+### #p09-aux-decl-bound A walk under a deadline cannot replace a section variable while a loop's bound is open
+
+Status: **open**. Requester: STD-10 lane (branch claude/std10-paused, 2026-12-26).
+
+Progress: Open. At a loop the walk of the body determines the stops of one run, so the bound is an unknown (`?b`) whose context has every local of the goal, also the entry that Lean keeps for the theorem's own name. When the body loads a pointer whose value the state names by a section variable `f`, the equation `loaded = f` is substituted (`substRecorded`). Lean's `substEq` then has to clear that entry, because its type names `f`, and fails: "target depends on" the theorem's own name, through the context of `?b`. The equation stays, and a contract about `f` does not unify with the call of the loaded pointer ("no rule for the command").
+
+Request: The unknowns that the loop rule opens (`loopInvRule?`, ZigLean/Sep/Fsym/Auto.lean) get a context without the entries for the theorems being proved (`LocalDecl.isAuxDecl`). Test: `solveUntil_total` with `io f hv sv hC hM` as section variables.
+
+Workaround sites: `tests/roadmap/deadline-budget/DeadlineBudget/Client.lean`
+
+Deletion plan: State `solveUntil_total` and `solveWithin_total` with the section's variables, as the partial theorems.

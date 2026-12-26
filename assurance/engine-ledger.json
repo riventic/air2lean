@@ -3636,6 +3636,31 @@
    "request": "Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` (\"an atomic op on a type outside the fragment\"); `threads.claimOnce` (\"inst 1: an operand outside the fragment\").",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "p09-budget-loops",
+   "title": "No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap",
+   "status": "open",
+   "requester": "STD-10 lane (branch claude/std10-paused, 2026-12-26)",
+   "progress": "Open. Two loops have hand-written invariants: `solveUntil.loop7` (tests/roadmap/deadline-budget, a `CTriple` walk) and `solvePaused.loop8` (tests/roadmap/event-reuse, a `WP` walk whose body also waits on an event). Both invariants say only that a run of `Zig.Budget.Run` (Proofs/Shared/Budget.lean) of as many rounds as the counter leads from the states at the loop's entry to the current ones, next to what the thread owns; the measure is `cap - i`.",
+   "request": "A family next to the retry and the offer family: a counted loop whose body calls functions with contracts over abstract states (`Zig.Budget.Model`) and leaves the loop at an answer. The invariant is the relation that the contracts' steps compose, with the counter as the number of rounds, and the frame of the calls. The same family needs a form for `Proto.WP`, where the body is a protocol step and the states live in the thread's part.",
+   "workaround_sites": [
+    "tests/roadmap/deadline-budget/DeadlineBudget/Client.lean",
+    "tests/roadmap/event-reuse/EventReuse/Paused.lean"
+   ],
+   "deletion_plan": "Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them."
+  },
+  {
+   "id": "p09-aux-decl-bound",
+   "title": "A walk under a deadline cannot replace a section variable while a loop's bound is open",
+   "status": "open",
+   "requester": "STD-10 lane (branch claude/std10-paused, 2026-12-26)",
+   "progress": "Open. At a loop the walk of the body determines the stops of one run, so the bound is an unknown (`?b`) whose context has every local of the goal, also the entry that Lean keeps for the theorem's own name. When the body loads a pointer whose value the state names by a section variable `f`, the equation `loaded = f` is substituted (`substRecorded`). Lean's `substEq` then has to clear that entry, because its type names `f`, and fails: \"target depends on\" the theorem's own name, through the context of `?b`. The equation stays, and a contract about `f` does not unify with the call of the loaded pointer (\"no rule for the command\").",
+   "request": "The unknowns that the loop rule opens (`loopInvRule?`, ZigLean/Sep/Fsym/Auto.lean) get a context without the entries for the theorems being proved (`LocalDecl.isAuxDecl`). Test: `solveUntil_total` with `io f hv sv hC hM` as section variables.",
+   "workaround_sites": [
+    "tests/roadmap/deadline-budget/DeadlineBudget/Client.lean"
+   ],
+   "deletion_plan": "State `solveUntil_total` and `solveWithin_total` with the section's variables, as the partial theorems."
   }
  ],
  "mechanisms": [
