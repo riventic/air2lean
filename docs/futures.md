@@ -168,7 +168,7 @@ translation, a task that hides its error and a parent that ignores the task's co
 ## Limits
 
 - An environment operation in a task is a bound OS primitive with a footprint (`read`, `write`,
-  `close`, `readv`, `writev`; EXT-04). std's own I/O through the `Io` vtable (`Io.operate`,
+  `close`; not `readv`/`writev`, EXT-04). std's own I/O through the `Io` vtable (`Io.operate`,
   `Io.File`, batches) stays rejected. The task that makes a request holds the host exclusively:
   two tasks that make requests at the same time need a lock
   ([sep-full-state.md](sep-full-state.md), Concurrency limit).

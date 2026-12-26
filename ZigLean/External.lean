@@ -241,8 +241,7 @@ without synchronization, which is a race and so `.illegal` in the model. A model
 its own accesses, so in a concurrent program the generated call first claims the whole block of
 each declared footprint parameter (`claim`): one recorded access of the block, read or write,
 checked against every concurrent access (`recordAccess`). A conflicting unsynchronized access by
-another thread then throws `.illegal`, before or after the call. A model whose bytes no parameter
-names proves instead that it records every access itself (`recorded`). -/
+another thread then throws `.illegal`, before or after the call. -/
 
 /-- Record one access to the whole block of `r` (none for a pointer without a block: the
 model's own access then throws, as the contract allows). A `const` global is never written: a
@@ -262,12 +261,6 @@ live block, and a write claim of a `const` global, throw `.illegal`. -/
 def claimRange (p : Ptr) (n : Nat) (kind : AccessKind) : MemM Unit := do
   let (b, blk, o) ← (← get).access p n 1
   recordAccessIn b blk o n kind
-
-/-- The call, in a concurrent program, of a model that declares `"footprint": "recorded"`. It claims
-nothing: the entries that the model adds itself carry the race check, as its evidence proves
-(`Contract.Recorded`, `ZigLean/External/Recorded.lean`). The name marks the use of EXT-04 for the
-premise index, as `claim` does; `fsym` walks the model (`recorded_eq`). -/
-def recorded {α : Type} (call : MemM α) : MemM α := call
 
 /-- A recorded access changes no block. -/
 theorem recordAccess_blocks {b o n : Nat} {kind : AccessKind} {m m' : Mem}
