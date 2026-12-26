@@ -377,16 +377,26 @@ theorem wp_free {p : Ptr} {Pa : FAssn} {Qa : Unit → FAssn}
     (proto C).WP t (ConcM.liftMem (free p) : ConcM Tgt Unit) Q G m n :=
   wp_step ht hi hc hp fun _ => h
 
-/-- **A call of a concurrent function** by its contract on a part `B` of the thread's (`ScWords.Of.call_wp`),
-beside what the thread keeps, `A` (`hu`: what the planner of `fsym` leaves): the other threads may run at each
-of the call's stops. -/
+/-- **A call of a concurrent function** by its contract on a part `B` of the thread's and the token
+`cur t` (`ScWords.Of.call_wpCur`), beside what the thread keeps, `A` (`hu`: what the planner of `fsym`
+leaves): the other threads may run at each of the call's stops. -/
+theorem wp_callCur {x : ConcM Tgt α} {Pa A B : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop}
+    (hx : CTriple (B ⋆ cur t) x (fun a => Qa a ⋆ cur t))
+    (hi : (proto C).inv (upd G t (r, .run K ks)) m) (hc : m.current = t) (hp : Pa r) (hu : EUpd Pa (B ⋆ A))
+    (h : ∀ a k G₁ m' r', k ≤ n → (proto C).inv (upd G₁ t (r', .run K ks)) m' → (Qa a ⋆ A) r' →
+      m'.current = t → Q a G₁ m' k) : (proto C).WP t x Q G m n :=
+  isP.call_wpCur nofun (CTriple.eupd hu.frame ((hx.frame (R := A)).conseq (fun _ h => ac_cast h (by ac_rfl))
+      fun _ _ h => ac_cast h (by ac_rfl))) ⟨_, _, rfl⟩ hi hc hp
+    fun a G₁ m' r' k hk hq hc' hi' => h a k G₁ m' r' hk hi' hq hc'
+
+/-- `wp_callCur` of a contract that does not name the running thread. -/
 theorem wp_call {x : ConcM Tgt α} {Pa A B : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop} (hx : CTriple B x Qa)
     (hi : (proto C).inv (upd G t (r, .run K ks)) m) (hc : m.current = t) (hp : Pa r) (hu : EUpd Pa (B ⋆ A))
     (h : ∀ a k G₁ m' r', k ≤ n → (proto C).inv (upd G₁ t (r', .run K ks)) m' → (Qa a ⋆ A) r' →
       m'.current = t → Q a G₁ m' k) : (proto C).WP t x Q G m n :=
-  isP.call_wp nofun (CTriple.eupd hu hx.frame) ⟨_, _, rfl⟩ hi hc hp
-    fun a G₁ m' r' k hk hq hc' hi' => h a k G₁ m' r' hk hi' hq hc'
+  wp_callCur hx.frame hi hc hp hu h
 
 /-- **A spawn** of `tgt` with the contract `B`, `R`: the thread splits its part into the child's `B`
 and what it keeps, `A` (`hu`: what the planner of `fsym` leaves, with the read share that it keeps);

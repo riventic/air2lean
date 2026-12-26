@@ -1573,7 +1573,7 @@ exclusively, or any number of threads share it:
 | `.dev` | `Mem.dev` (oracles and trace of L13's volatile accesses, `docs/volatile-effects.md`) | `vload`, `vstore`, `vasm`, `vasmEffect` | `devOwn D` | 2026-11-25 |
 | `.host` | `Mem.host` (the installed `Env.Host`: operations, their state, the event log; ENV-01/03) | `Env.Linux.read`, `write`, `close` | `hostOwn H` | 2026-12-17 |
 | `.clock` | `Mem.os.clockReads` (the index of the next read into the clock oracle, OSK-01) | `Os.readClock` (`clock_gettime`) | `clockOwn n`; shared: `clockAtLeast n` | 2026-12-17; shared: 2026-12-25 |
-| `.tls t` | `Mem.tlsOf t` (thread `t`'s instances of the `threadlocal` globals, key and block) | `Mem.setTls` (`tlsEnter`, `Mem.mainTls`) | shared only: `tlsRec t ids` | recorded in the PR of engine-ledger row `tls-instance-resource` |
+| `.tls t` | `Mem.tlsOf t` (thread `t`'s instances of the `threadlocal` globals, key and block) | `Mem.setTls` (`tlsEnter`, `Mem.mainTls`) | shared only: `tlsRec t ids` | PR #1580 (row `tls-instance-resource`) |
 
 The 2026-12-17 decision (option (B) of PR #1135) made the device cell one family instead of adding
 an atom per component. Every property below is proved once, for every component:

@@ -332,8 +332,8 @@ theorem addEnv (ho : FOwned own rO m) (ht : t < m.threads.size) (v : k.Val)
     cases k <;> exact hown
   · rw [hth] at hu
     rw [upd_ne _ _ (Nat.ne_of_gt (Nat.lt_of_lt_of_le ht hu))]; exact ho.outside u hu
-  · cases k <;> exact ho.csize
-  · cases k <;> exact ho.conc
+  · cases k <;> first | exact ho.csize | exact hk.elim
+  · cases k <;> first | exact ho.conc | exact hk.elim
   · by_cases e : u = t
     · subst e; rw [upd_self]; simpa [Ghost.envAt] using ho.noCur.1 u w
     · rw [upd_ne _ _ e]; exact ho.noCur.1 u w
