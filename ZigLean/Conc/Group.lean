@@ -648,7 +648,7 @@ theorem WP.groupAsyncCFail [P.ErrnoStable] {g : Ptr} {io : Io} {tgt : Tgt} {fall
     P.WP t ((Zig.groupAsyncC g io tgt fallback : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupAsyncC
   simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.syncErrno trivial (fun k hk => ?_) hcost))
+  refine WP.bind (WP.bind (WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨gh, hi, hc⟩ := h k hk
   refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
   obtain ⟨hfail, g₀, ts, v, hg₀, hsz, hna, hv, hb, hcl, hk'⟩ := hc G₁ m₁ hg hi₁
@@ -694,7 +694,7 @@ theorem WP.groupDeferC [P.ErrnoStable] {g : Ptr} {io : Io} {tgt : Tgt} {s : σ}
     P.WP t ((Zig.groupDeferC g io tgt : CM Tgt σ Unit).run s) Q G m n := by
   unfold Zig.groupDeferC
   simp only [StateT.run_bind]
-  refine WP.bind (WP.bind (WP.syncErrno trivial (fun k hk => ?_) hcost))
+  refine WP.bind (WP.bind (WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨gh, hi, hc⟩ := h k hk
   refine ⟨gh, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
   obtain ⟨g₀, ts, v, hg₀, hj₀, hsz, hna, hv, hb, hcl, hk'⟩ := hc G₁ m₁ hg hi₁

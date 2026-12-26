@@ -1,4 +1,5 @@
 import ZigLean.Conc.Logic
+import ZigLean.Mem.Lemmas
 
 /-!
 # A thread's start may change its spawner's `errno`
@@ -135,7 +136,9 @@ theorem Thread.forkWith_changeErrno {gt : Bool} {m m' : Mem} {c : ThreadId}
   rw [run] at h
   cases h
   obtain ⟨_, _, e⟩ := m.changeErrno_eq
-  rw [run, Mem.changeErrno_with, e]
+  refine (run _).trans (.trans ?_ (congrArg (fun x => some (Except.ok (m.threads.size, x)))
+    (Mem.changeErrno_with m _ _ _).symm))
+  rw [e]
   rfl
 
 /-- The ops of `ConcM.syncErrno`: a thread's start, and the choice of how to run a task. -/
@@ -194,11 +197,12 @@ theorem WP.errnoReturn {f : Mem → α} {Q : α → (ThreadId → γ) → Mem �
 
 /-- **The start of a thread that may change its spawner's `errno`** (`ConcM.syncErrno`): the rule
 `WP.sync`, for a protocol whose invariant does not depend on the cell. -/
-theorem WP.syncErrno [P.ErrnoStable] {op : SyncOp Tgt} (hop : op.Assigns)
+theorem WP.syncErrno [P.ErrnoStable] {op : SyncOp Tgt}
     {Q : op.Resp → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       t < m₁.threads.size → P.Step t op G₁ m₁ fun r G₂ m₂ => Q r G₂ m₂ k)
-    (hcost : P.cost = none := by first | rfl | assumption) :
+    (hcost : P.cost = none := by first | rfl | assumption)
+    (hop : op.Assigns := by exact True.intro) :
     P.WP t (ConcM.syncErrno op) Q G m n := by
   unfold ConcM.syncErrno
   refine WP.bind (WP.sync (fun k hk => ?_) hcost)

@@ -82,7 +82,7 @@ theorem WP.groupAsyncWithPolicyC [P.ErrnoStable] {policy : SpawnPolicy} {group :
       Q G m n := by
   unfold Zig.groupAsyncWithPolicyC
   simp only [StateT.run_bind, StateT.run_lift]
-  refine WP.bind (WP.bind (WP.syncErrno trivial (fun k hk => ?_) hcost))
+  refine WP.bind (WP.bind (WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨g, hi, hb⟩ := h k hk
   exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ c hc => WP.pure' (hb G₁ m₁ hg hi₁ c hc)⟩
 

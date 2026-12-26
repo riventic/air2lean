@@ -563,7 +563,7 @@ theorem wp_asyncC {γ : Type} {P : Proto Tgt γ} [P.ErrnoStable] {t : ThreadId} 
   refine Proto.WP.bind (Proto.WP.callMC (Proto.ErrOk.of_run hns Proto.alloc_native)
     fun slot m₁ ha => ⟨?_, ?_⟩)
   · obtain ⟨-, rfl⟩ := Proto.alloc_ok ha; rfl
-  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.syncErrno trivial (fun k hk => ?_) hcost))
+  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨g, hi, hc⟩ := h slot m₁ ha k hk
   refine ⟨g, hi, fun G₁ m₂ hg hi₂ _ => ?_⟩
   obtain ⟨g₀, hg₀, hk'⟩ := hc G₁ m₂ hg hi₂
@@ -709,7 +709,7 @@ theorem wp_asyncWithPolicyC {γ : Type} {P : Proto Tgt γ} [P.ErrnoStable] {t : 
     P.WP t ((asyncWithPolicyC policy mk eager : CM Tgt σ (Future α)).run s) Q G m n := by
   unfold asyncWithPolicyC
   simp only [StateT.run_bind, StateT.run_lift]
-  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.syncErrno trivial (fun k hk => ?_) hcost))
+  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨g, hi, hb⟩ := h k hk
   exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ c hc => Proto.WP.pure' (hb G₁ m₁ hg hi₁ c hc)⟩
 

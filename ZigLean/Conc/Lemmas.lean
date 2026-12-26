@@ -323,7 +323,7 @@ theorem WP.spawnC [P.ErrnoStable] {tgt : Tgt} {s : σ} {Q : Except ErrName Threa
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
   show P.WP t (ConcM.syncErrno (.spawn tgt) >>= fun a => pure (a, s)) Q G m n
-  refine WP.bind (WP.syncErrno trivial (fun k hk => ?_) hcost)
+  refine WP.bind (WP.syncErrno (fun k hk => ?_) hcost)
   obtain ⟨g, hi, hc⟩ := h k hk
   refine ⟨g, hi, fun G₁ m₁ hg hi₁ _ => ?_⟩
   obtain ⟨g₀, hg₀, hk'⟩ := hc G₁ m₁ hg hi₁
