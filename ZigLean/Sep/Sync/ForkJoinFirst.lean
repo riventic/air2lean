@@ -107,7 +107,7 @@ theorem first_kid {dispatch : Tgt → ConcM Tgt Unit}
       fun _ _ r' _ hi' hk' _ hth => ⟨r', hk', hth, hi'⟩) ?_)
   rintro a m' hrun - ⟨r', hk', hth, hi'⟩
   obtain ⟨ha, hw⟩ := hx _ _ _ hrun
-  obtain ⟨r₁, h1, hi₁⟩ := (kidPost_of (n := 0) () _ _ _ ⟨r', hk', hi'⟩).fin
+  obtain ⟨r₁, h1, hi₁⟩ := (kidPost_of () _ _ 0 ⟨r', hk', hi'⟩).fin
   refine ⟨((r₁, .fin K), []), ⟨by rw [upd_fst]; exact hi₁, ?_⟩, K, {}, rfl, h1⟩
   rw [upd_ne _ _ hu0]
   exact ⟨ha.trans hq.atomics, hw.trans hq.waiters, by rw [hth]; exact hq.old,
