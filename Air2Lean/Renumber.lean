@@ -2950,7 +2950,8 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       simp only [← bind_assoc]
       refine sim_bind (g := _root_.id) ?_ (ok_true _) fun _ _ => sim_pure rfl
       simp only [bind_assoc]
-      have h : Sim (M := M) ρ _root_.id _ _ := sim_bind (sim_cellWrite hρ c.func pt k x path)
+      have h := sim_bind (g' := _root_.id) (k₁ := fun nv => modify fun x => x.setCell (ρ k) nv)
+        (k₂ := fun nv => modify fun x => x.setCell k nv) (sim_cellWrite (M := M) hρ c.func pt k x path)
         (ok_true _) fun nv _ => sim_modify_setCell hρ k nv
       simpa only [bind_assoc] using h
   case case19 =>
