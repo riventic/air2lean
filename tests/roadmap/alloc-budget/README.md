@@ -19,7 +19,7 @@ over every child and the closed program for every environment.
 | `AllocBudget/Admission.lean` | the creation precondition holds in a real state |
 | `AllocBudget/Eval.lean` | the translated program evaluates to `expected.txt` |
 | `AllocBudget/Neg.lean` | wrong clients, run in the kernel: a block given to the wrong allocator (both ways), a use after free; and a refusal that changes nothing |
-| `mutant.sh` | four mutants of the entries that `Spec.lean` rejects |
+| `mutants.py` (`check-mutants.sh`, not run by `check.sh`) | four mutants of the entries that `Spec.lean` rejects |
 | `native.zig`, `expected.txt` | the native run (`check.sh` with `AIR2LEAN_NATIVE_ZIG`) |
 
 ```sh
@@ -38,7 +38,7 @@ translation: `check.sh` builds and audits the library over 0.17.1's (the retaine
 0.16.0's, 0.15.2's and 0.14.1's, each in a check tree, with the child's invariant generated again from
 it. No proof module is changed for a version.
 
-`Budget`'s own functions translate to the same code from every version, so a mutant that `mutant.sh`
+`Budget`'s own functions translate to the same code from every version, so a mutant that `mutants.py`
 rejects is a mutant of each. The versions differ in std: the wrappers' code (0.15.2's and 0.14.1's go
 through `mem.sliceAsBytes` and `mem.bytesAsSlice`), some of the `FixedBufferAllocator`'s and, before
 0.16.0, one more start global, the empty constant that `mem.sliceAsBytes` returns for an empty slice.
