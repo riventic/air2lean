@@ -1,6 +1,6 @@
 import ZigLean.Sep.Inv.Fold
+import ZigLean.Sep.Mem.ArrRegion
 import ZigLean.Sep.Mem.ArrVec
-import ZigLean.Sep.Mem.Items
 
 /-!
 # An array written item by item at a loop's counter (P09)
@@ -20,6 +20,8 @@ A client states what the items are by a function `g` of its own (`fillUp_eq`), o
 -/
 
 namespace Zig
+
+open FAssn
 
 variable {T : Type}
 
@@ -59,6 +61,16 @@ theorem fillUp_eq (h0 : ∀ k, k < lo → f k = g k)
       · next e => exact ih k (Nat.lt_of_le_of_ne (Nat.le_of_lt_succ hk) e)
     · rw [fillUp_of_le (by omega)]; exact h0 k (by omega)
 
+/-- An item that the loop wrote is its step's value. -/
+theorem fillUp_get (hl : lo ≤ k) (hk : k < hi) : fillUp t lo hi f k = t k (fillUp t lo k f) := by
+  induction hi with
+  | zero => exact absurd hk (Nat.not_lt_zero k)
+  | succ hi ih =>
+    rw [fillUp_succ (by omega), fillAt]
+    split
+    · next e => subst e; rfl
+    · next e => exact ih (by omega)
+
 section Region
 
 variable [Enc T] {bs : Array Byte}
@@ -82,7 +94,53 @@ theorem FirstItems.congr (h : FirstItems f bs n) (e : ∀ k, k < n → f k = g k
   refine (h.congr fun i hi => (fillUp_succ_lt hl hi).symm).store rfl ho hfit ?_
   rw [fillUp_succ hl, fillAt, ite_eq_left rfl]; exact hv
 
+/-- **At the exit**: the items are those of `g` (`fillUp_eq`). -/
+theorem FirstItems.of_fillUp (g : Nat → T) (ht : ∀ u, lo ≤ u → u < hi → ∀ h : Nat → T, (∀ k, k < u → h k = g k) → t u h = g u)
+    (h : FirstItems (fillUp t lo hi f) bs n) (h0 : ∀ k, k < lo → f k = g k) (hn : hi = n) : FirstItems g bs n :=
+  h.congr fun _ hk => fillUp_eq h0 ht (hn ▸ hk)
+
+/-- Items of `l` single items each are the single items one after the other. -/
+theorem FirstItems.filled {l : Nat} {f : Nat → Vector T l} (h : FirstItems f bs n) :
+    Filled bs ((List.range n).flatMap fun i => (f i).toList) := by
+  have len : ∀ m, ((List.range m).flatMap fun i => (f i).toList).length = m * l := by
+    intro m
+    induction m with
+    | zero => simp
+    | succ m ih =>
+      rw [List.range_succ, List.flatMap_append, List.length_append, ih, List.flatMap_singleton, Vector.length_toList,
+        Nat.succ_mul]
+  induction n with
+  | zero => exact .nil
+  | succ n ih =>
+    have ih := ih ⟨fun i hi => h.item i (Nat.lt_succ_of_lt hi)⟩
+    have hlen := len n
+    rw [List.range_succ, List.flatMap_append, List.flatMap_singleton]
+    refine ⟨fun i hi => ?_⟩
+    by_cases hx : i < n * l
+    · rw [List.getElem_append_left (hlen ▸ hx)]; exact ih.item i (hlen ▸ hx)
+    · obtain ⟨j, rfl⟩ := Nat.exists_eq_add_of_le (Nat.le_of_not_lt hx)
+      have hj : j < l := by rw [List.length_append, hlen, Vector.length_toList] at hi; omega
+      have e := vector_decode_iff.mp (h.item n (Nat.lt_succ_self n)) j hj
+      have hm : (j + 1) * Enc.size T ≤ l * Enc.size T := Nat.mul_le_mul_right _ hj
+      rw [Nat.succ_mul] at hm
+      rw [List.getElem_append_right (by rw [hlen]; omega)]
+      simp only [hlen, Nat.add_sub_cancel_left, Vector.getElem_toList]
+      have e1 : Enc.size T * (n * l + j) = l * Enc.size T * n + j * Enc.size T := by
+        rw [Nat.mul_add, Nat.mul_comm (Enc.size T) j]; congr 1; ac_rfl
+      rw [← e, itemBytes, itemBytes, Array.extract_extract, show Enc.size (Vector T l) = l * Enc.size T from rfl,
+        Nat.min_eq_left (by omega), e1, Nat.add_assoc]
+
 end Region
+
+/-- **A region filled to its end is an array**: the items of `g`. -/
+theorem EUpd.region_fillUp [Enc T] {bs : Array Byte} {p : Ptr} {A S a : Nat} {K : BlockKind} (g : Nat → T)
+    (ht : ∀ u, lo ≤ u → u < hi → ∀ h : Nat → T, (∀ k, k < u → h k = g k) → t u h = g u)
+    (h : FirstItems (fillUp t lo hi f) bs n) (h0 : ∀ k, k < lo → f k = g k) (hn : hi = n) (hs : bs.size = Enc.size T * n)
+    (ha : Enc.align T ∣ a) :
+    EUpd (up (regionIn p A S K a bs)) (up (arr p ((List.range n).map g))) := by
+  have h := h.of_fillUp g ht h0 hn
+  exact EUpd.region_items ⟨by rw [hs, List.length_map, List.length_range], fun i hi => by
+    rw [List.getElem_map, List.getElem_range]; exact h.item i (by simpa using hi)⟩ ha
 
 /-! ## Updates in place -/
 
@@ -95,18 +153,36 @@ end Region
   getElem!_pos xs k h
 
 /-- The `n` items of `xs` from item `k` on, by total indices: what a load of several items at once reads. -/
-def itemsFrom [Inhabited T] (xs : List T) (k n : Nat) : Vector T n := Vector.ofFn fun j => xs[k + j.val]!
+def vectorFrom [Inhabited T] (xs : List T) (k n : Nat) : Vector T n := Vector.ofFn fun j => xs[k + j.val]!
 
-@[fsym_arith] theorem itemsAt_eq_itemsFrom [Inhabited T] {xs : List T} {k n : Nat} (h : k + n ≤ xs.length) :
-    itemsAt xs k n h = itemsFrom xs k n := by
+@[fsym_arith] theorem itemsAt_eq_vectorFrom [Inhabited T] {xs : List T} {k n : Nat} (h : k + n ≤ xs.length) :
+    itemsAt xs k n h = vectorFrom xs k n := by
   ext j hj
-  rw [itemsFrom, Vector.getElem_ofFn, getElem!_pos xs (k + j) (by omega)]
+  rw [vectorFrom, Vector.getElem_ofFn, getElem!_pos xs (k + j) (by omega)]
   simp [itemsAt]
 
 /-- The store at a place inside the array. -/
 @[fsym_arith] theorem vector_setIfInBounds_eq {xs : Vector T n} {k : Nat} {x : T} (h : k < n) :
     xs.setIfInBounds k x = xs.set k x := by
   ext j hj; simp [Vector.getElem_setIfInBounds, Vector.getElem_set]
+
+/-- `foldUp_set_getElem` for a list. -/
+theorem foldUp_listSet_getElem [Inhabited T] {t : Nat → T → T} {xs : List T} {k : Nat} (hk : k < xs.length) :
+    (foldUp (fun u a => a.set u (t u a[u]!)) lo hi xs)[k]? = some (if lo ≤ k ∧ k < hi then t k xs[k] else xs[k]) := by
+  induction hi with
+  | zero => rw [foldUp_of_le (Nat.zero_le _), ite_eq_right (by omega), List.getElem?_eq_getElem hk]
+  | succ hi ih =>
+    by_cases h : lo ≤ hi
+    · have hl := (List.getElem?_eq_some_iff.mp ih).1
+      rw [foldUp_succ h, List.getElem?_set]
+      split
+      · next e =>
+        subst e
+        have e : (foldUp (fun u a => a.set u (t u a[u]!)) lo hi xs)[hi]! = xs[hi] := by
+          rw [ite_eq_right (by omega)] at ih; rw [List.getElem!_eq_getElem?_getD, ih]; rfl
+        rw [ite_eq_left hl, e, ite_eq_left (by omega)]
+      · next e => rw [ih]; exact congrArg some (ite_congr (propext (by omega)) (fun _ => rfl) (fun _ => rfl))
+    · rw [foldUp_of_le (by omega), ite_eq_right (by omega), List.getElem?_eq_getElem hk]
 
 /-- **An update of each item** from its value before the loop: the items at `lo ≤ k < hi` are updated, the others are as
 before. -/

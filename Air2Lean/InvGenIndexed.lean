@@ -131,12 +131,13 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     let some (_, c) := r.cmds.find? (·.1 == k) | return none
     unless c.isAppOf `Zig.mul do return none
     let args := c.getAppArgs
-    let some (a, b) := do return (← args[2]?, ← args[3]?) | return none
+    let (some a, some b) := (args[2]?, args[3]?) | return none
     if b == idx then Swept.bvLit? a else if a == idx then Swept.bvLit? b else return none
   let isItem (a : Access) (size : Nat) : MetaM Bool := return (← scale a.k).any (a.stride * · == size)
-  unless ← r.stores.anyM fun (_, _, p, _) => do
-      let some a := access? p | return false
-      return (← scale a.k).isSome do return none
+  let indexed ← r.stores.anyM fun (_, _, p, _) => do
+    let some a := access? p | return false
+    return (← scale a.k).isSome
+  unless indexed do return none
   -- (from here on the loop is the family's, and a reason is its reason)
   if rep.size > 1 then throwError "an iteration that writes its item in {rep.size} ways"
   let fixed (e : Expr) : Bool := !e.hasExprMVar && !e.containsFVar s.fvarId!
@@ -196,7 +197,8 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     if targets.any (·.base == a.base) then continue
     -- (`n` items at once are `n` single items)
     let several := (← whnfR T).isAppOfArity ``Vector 2
-    let item := if several then (← whnfR T).getArg! 0 else T
+    let T' ← whnfR T
+    let item := if several then T'.getArg! 0 else T
     let ty ← if several then mkAppM ``List #[item] else arrayTy T a.k
     let size ← sizeOf item (← synthInstance (← mkAppM `Zig.Enc #[item]))
     unless size != 0 && a.stride % size == 0 do throwError "an item of `{← text a.base}` at a part of its size"
@@ -260,7 +262,7 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
       let k ← if a.stride == sources[j]!.size then pure k
         else mkAppM ``HMul.hMul #[mkNatLit (a.stride / sources[j]!.size), k]
       if (← whnfR T).isAppOfArity ``Vector 2 then
-        return .done (← mkAppM `Zig.itemsFrom #[vs[j]!, k, (← whnfR T).getArg! 1])
+        return .done (← mkAppM `Zig.vectorFrom #[vs[j]!, k, (← whnfR T).getArg! 1])
       return .done (← total vs[j]! k T))
     if out.hasExprMVar then throwError "the stored value names a value that the loop computes"
     return out

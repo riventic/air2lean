@@ -330,6 +330,7 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/keep", "Keep", "keep."),
                                       ("tests/roadmap/loop-tactics/sweep", "Sweep", "sweep."),
                                       ("tests/roadmap/loop-tactics/items", "Items", "items."),
+                                      ("tests/roadmap/loop-tactics/indexed", "Indexed", "indexed."),
                                       ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
                                       ("tests/roadmap/loop-tactics/consume", "Consume", "consume.")]
       for directory, versions in [INVGEN_VARIANTS[root]] for version in versions],

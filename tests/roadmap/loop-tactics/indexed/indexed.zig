@@ -7,17 +7,14 @@ export fn triples(out: [*]u32, len: usize) void {
     for (out[0..len], 0..) |*x, i| x.* = @as(u32, @truncate(i)) *% 3;
 }
 
-/// Items computed from the two before.
+/// Items computed from the two before; the caller has stored the first two.
 export fn fib(out: [*]u64, len: usize) void {
-    out[0] = 1;
-    out[1] = 1;
     var i: usize = 2;
     while (i < len) : (i += 1) out[i] = out[i - 1] +% out[i - 2];
 }
 
-/// Items computed from the one before and another array.
+/// Items computed from the one before and another array; the caller has stored the first one.
 export fn sums(out: [*]u16, xs: [*]const u16, len: usize) void {
-    out[0] = xs[0];
     var i: usize = 1;
     while (i < len) : (i += 1) out[i] = out[i - 1] +% xs[i];
 }

@@ -48,7 +48,7 @@
  "src": {
   "file": "indexed.zig",
   "module": "indexed",
-  "decl_line": 26
+  "decl_line": 23
  },
  "params": [
   0,

@@ -2,14 +2,15 @@ import ZigLean.Sha2Lemmas
 import ZigLean.VecCast
 import ZigLean.Sep.Fsym.AutoAll
 import ZigLean.Sep.Mem.ArrRegion
+import ZigLean.Sep.Inv.Fill
 
 /-!
 # Rules for std's software SHA-2 (A02)
 
 What the walks of `crypto.hash.sha2` need, once for the family (word size `w`, parameters `P`). For `round`:
-the last store of a round completes the array of the working variables (`round_store`), the stores of the
-schedule's words (`store_word`, `next_word`), the schedule as an array (`words_done`), and the final sums
-(`Added`); `Proofs.lean` has the invariants and the theorems. For `update` and `final` (`Stream.lean`): the
+the last store of a round completes the array of the working variables (`round_store`), the two loops that fill
+the schedule leave it as an array (`schedule_done`), and the last one the sums (`sums_done`); `Proofs.lean` has the
+theorems. For `update` and `final` (`Stream.lean`): the
 state after a message (`HashState`), the buffer (`Buffered`), `round` on a part of an array and on the buffer
 (`round_slice`, `round_buffer`), and the padding, the length and the digest byte by byte.
 -/
@@ -78,90 +79,73 @@ theorem round_store0 {h1 h2} (h0 : P.Sigma0 = (r₁, r₂, r₃)) (h1' : P.Sigma
 
 end Round
 
-/-! ## The schedule -/
+/-! ## The schedule
+
+`round` fills an `undefined` array with it in two loops. The generated invariants (`Inv.lean`, `CallsInv.lean`) say that the
+first loop's items are the words that it loads, and that the second one computes each from earlier items (`fillUp`). -/
 
 section Schedule
 
-variable {M : Nat → BitVec w} {ws : Array Byte} {n m o : Nat}
+variable {M : Nat → BitVec w}
 
-/-- **The next word of the schedule, stored**: `W[n-16] + W[n-7] + σ₀(W[n-15]) + σ₁(W[n-2])`. std loads the
-words of `σ₀` and `σ₁` once for each use, each at an index of its own. -/
-@[fsym] theorem next_word {j a b c c' c'' d d' d'' r₁ r₂ q₁ q₂ : Nat} {r₃ q₃ : BitVec j}
-    (h : FirstItems (schedule P M) ws n) (h0 : P.sigma0 = (r₁, r₂, r₃.toNat)) (h1 : P.sigma1 = (q₁, q₂, q₃.toNat))
-    (hn : 16 ≤ n) (ha : a = n - 16) (hb : b = n - 7) (hc : c = n - 15) (hc' : c' = n - 15) (hc'' : c'' = n - 15)
-    (hd : d = n - 2) (hd' : d' = n - 2) (hd'' : d'' = n - 2) (ho : o = Enc.size (BitVec w) * n)
-    (hfit : o + Enc.size (BitVec w) ≤ ws.size) (hm : m = n + 1) :
-    FirstItems (schedule P M) (writeBytes ws o (Enc.encode
-      (addWrap (addWrap (addWrap (schedule P M a) (schedule P M b))
-        ((schedule P M c).rotateRight r₁ ^^^ (schedule P M c').rotateRight r₂ ^^^ shr false (schedule P M c'') r₃))
-        ((schedule P M d).rotateRight q₁ ^^^ (schedule P M d').rotateRight q₂ ^^^ shr false (schedule P M d'') q₃)))) m := by
-  have := lawfulEnc_bitVec w
-  refine h.store hm ho hfit ?_
-  subst ha hb hc hc' hc'' hd hd' hd''
-  rw [schedule_ge hn, smallSigma, smallSigma, h0, h1]
+/-- **The next word of the schedule** as std computes it from the earlier ones:
+`W[n-16] + W[n-7] + σ₀(W[n-15]) + σ₁(W[n-2])`. -/
+theorem next_word {j r₁ r₂ q₁ q₂ : Nat} {r₃ q₃ : BitVec j} (h0 : P.sigma0 = (r₁, r₂, r₃.toNat))
+    (h1 : P.sigma1 = (q₁, q₂, q₃.toNat)) (n : Nat) (f : Nat → BitVec w) (hn : 16 ≤ n)
+    (hf : ∀ k, k < n → f k = schedule P M k) :
+    addWrap (addWrap (addWrap (f (n - 16)) (f (n - 7)))
+        ((f (n - 15)).rotateRight r₁ ^^^ (f (n - 15)).rotateRight r₂ ^^^ shr false (f (n - 15)) r₃))
+      ((f (n - 2)).rotateRight q₁ ^^^ (f (n - 2)).rotateRight q₂ ^^^ shr false (f (n - 2)) q₃) = schedule P M n := by
+  rw [hf _ (by omega), hf _ (by omega), hf _ (by omega), hf _ (by omega), schedule_ge hn, smallSigma, smallSigma, h0, h1]
   simp only [addWrap, shr, Bool.false_eq_true, ite_false]
   ac_rfl
 
-/-- **Word `n` of the block, stored** (`n < 16`): the big-endian load of its bytes, which start at `k`. The word
-size is a product here, so the walk uses it at each member's own word size (`load_word`). -/
-theorem store_word {l : Nat} {P : Params (l * 8)} {bs : List (BitVec 8)} {n m k o : Nat} {hl : k + l ≤ bs.length}
-    (h : FirstItems (schedule P (blockWord (l * 8) bs)) ws n) (hn : n < 16) (hk : k = l * n)
-    (ho : o = Enc.size (BitVec (l * 8)) * n) (hfit : o + Enc.size (BitVec (l * 8)) ≤ ws.size) (hm : m = n + 1) :
-    FirstItems (schedule P (blockWord (l * 8) bs))
-      (writeBytes ws o (Enc.encode (byteSwap (BitCast.ofLanes (itemsAt bs k l hl))))) m := by
-  have := lawfulEnc_bitVec (l * 8)
-  refine h.store hm ho hfit ?_
-  rw [schedule_lt hn, byteSwap_ofLanes, itemsAt_toList, blockWord, Nat.mul_div_cancel _ (by decide), hk]
+/-- **Word `n` of the block** is the big-endian load of its bytes. The word size is a product here, so a member of the
+family uses it at its own word size. -/
+theorem block_word (l : Nat) (bs : List (BitVec 8)) (h : 16 * l ≤ bs.length) (n : Nat) (hn : n < 16) :
+    byteSwap (BitCast.ofLanes (vectorFrom bs (l * n) l)) = blockWord (l * 8) bs n := by
+  have hl : l * n + l ≤ bs.length := by
+    have := Nat.mul_le_mul_left l (Nat.succ_le_of_lt hn)
+    rw [Nat.mul_succ, Nat.mul_comm l 16] at this; omega
+  rw [← itemsAt_eq_vectorFrom hl, byteSwap_ofLanes, itemsAt_toList, blockWord, Nat.mul_div_cancel _ (by decide)]
 
-/-- The whole schedule is an array value. -/
-theorem words_done {f : Nat → BitVec w} {q : Ptr} {A S N : Nat} {K : BlockKind} (h : FirstItems f ws n) (hn : n = N)
+/-- **The two loops leave the schedule**, an array value: `t₁` gives the words of the block, `t₂` the others. -/
+theorem schedule_done {t₁ t₂ : Nat → (Nat → BitVec w) → BitVec w} {f₀ : Nat → BitVec w} {ws₁ ws : Array Byte}
+    {lo₁ hi₁ n₁ lo₂ hi₂ n : Nat} {q : Ptr} {A S al N : Nat} {K : BlockKind}
+    (h₁ : FirstItems (fillUp t₁ lo₁ hi₁ f₀) ws₁ n₁) (h : FirstItems (fillUp t₂ lo₂ hi₂ (itemAt (BitVec w) ws₁)) ws n)
+    (e₁ : ∀ u, u < 16 → ∀ f, t₁ u f = M u)
+    (e₂ : ∀ u f, 16 ≤ u → (∀ k, k < u → f k = schedule P M k) → t₂ u f = schedule P M u)
+    (i₁ : lo₁ = 0) (i₂ : hi₁ = 16) (i₃ : n₁ = 16) (i₄ : lo₂ = 16) (i₅ : hi₂ = n) (hn : n = N)
     (hs : ws.size = Enc.size (BitVec w) * N) :
-    EUpd (up (regionIn q A S K al ws)) (up (pts q al (words N f))) := by
-  subst hn
-  exact .region_firstItems h hs (by rw [words])
+    EUpd (up (regionIn q A S K al ws)) (up (pts q al (words N (schedule P M)))) := by
+  subst i₁ i₂ i₃ i₄ i₅ hn
+  refine .region_firstItems (h.congr fun k hk => fillUp_eq (g := schedule P M) (fun k hk => ?_)
+    (fun u h1 _ f hf => e₂ u f h1 hf) hk) hs (by rw [words])
+  rw [h₁.itemAt_eq hk]
+  exact fillUp_eq (g := schedule P M) (fun k hk => absurd hk (Nat.not_lt_zero k))
+    (fun u _ h2 f _ => (e₁ u h2 f).trans (schedule_lt h2).symm) hk
 
 end Schedule
 
 /-! ## The sums -/
 
-section Sums
-
-variable {H v u : Vector (BitVec w) 8} {n m i : Nat}
-
-/-- The first `n` words of `u` are the sums of `H` and `v`, the others are those of `H`. -/
-structure Added (H v u : Vector (BitVec w) 8) (n : Nat) : Prop where
-  item : ∀ j (hj : j < 8), u[j] = if j < n then H[j] + v[j] else H[j]
-
-@[fsym] theorem Added.zero (h0 : n = 0) : Added H v H n :=
-  ⟨fun _ _ => by rw [h0, ite_eq_right (Nat.not_lt_zero _)]⟩
-
-@[fsym] theorem Added.store {hi : i < 8} (h : Added H v u n) (e : i = n) (hm : m = n + 1) :
-    Added H v (u.set i (addWrap u[i] v[i]) hi) m := by
-  subst e hm
-  refine ⟨fun j hj => ?_⟩
-  rw [Vector.getElem_set]
-  split
-  · next e => subst e; rw [ite_eq_left (by omega), h.item i hi, ite_eq_right (by omega)]; rfl
-  · next e => rw [h.item j hj]; exact ite_congr (propext (by omega)) (fun _ => rfl) (fun _ => rfl)
-
 /-- After all eight additions. -/
-theorem Added.sum (h : Added H v u 8) :
-    EUpd (up (pts p al u)) (up (pts p al (Vector.zipWith (· + ·) H v))) := by
+theorem sums_done {H v u : Vector (BitVec w) 8} {lo n : Nat}
+    (h : Folded (fun k (y : Vector (BitVec w) 8) => y.setIfInBounds k (addWrap y[k]! v[k]!)) lo H n u) (h0 : lo = 0)
+    (hn : n = 8) : EUpd (up (pts p al u)) (up (pts p al (Vector.zipWith (· + ·) H v))) := by
+  subst h0 hn
   have e : u = Vector.zipWith (· + ·) H v := by
-    ext1 j hj; rw [h.item j hj, ite_eq_left hj, Vector.getElem_zipWith]
+    ext1 j hj
+    rw [folded_iff.mp h, foldUp_set_getElem hj, ite_eq_left ⟨Nat.zero_le j, hj⟩, Vector.getElem_zipWith,
+      vector_getElem!_eq_item hj]
+    rfl
   exact e ▸ .of_imp fun _ h => h
-
-end Sums
 
 /-! ## Contracts
 
-The two assertions that the contracts of `round`'s loops and tail calls share, for every member of the family. -/
+The contract that `round`'s tail calls share, for every member of the family. -/
 
 section Contracts
-
-/-- The schedule in memory, an array of `S` bytes: its first `n` words are those of `f`. -/
-abbrev filled (S al : Nat) (q : Ptr) (A : Nat) (f : Nat → BitVec w) (n : Nat) : FAssn :=
-  FAssn.ex fun ws : Array Byte => ⟪ws.size = S ∧ FirstItems f ws n⟫ ⋆ up (regionIn q A S .stack al ws)
 
 /-- **The rest of `round` after `t` of its `N` rounds**, for any code `c` of it: from the array after `t`
 rounds, `c` ends (at the exit `ret`) with the sum of the hash value and the array after all rounds. The
@@ -435,47 +419,28 @@ theorem LengthFrom.store {m' k : Nat} (h : LengthFrom w pre msg bd i m) (hi : i 
   subst hi
   simpa using h.filled
 
-/-- The bytes of the first `i` words of `V` are written. -/
-structure Digested (V : Vector (BitVec w) 8) (bd : Array Byte) (i : Nat) : Prop where
-  filled : Filled bd ((V.toList.take i).flatMap wordBytes)
-
-@[fsym] theorem Digested.zero (h0 : i = 0) : Digested v bd i := ⟨by subst h0; exact .nil⟩
-
-theorem Digested.length (V : Vector (BitVec w) 8) {i : Nat} (h : i ≤ 8) :
-    ((V.toList.take i).flatMap wordBytes).length = w / 8 * i := by
-  have : ∀ l : List (BitVec w), (l.flatMap wordBytes).length = w / 8 * l.length := by
-    intro l
-    induction l with
-    | nil => rfl
-    | cons x l ih => rw [List.flatMap_cons, List.length_append, ih, wordBytes_length, List.length_cons, Nat.mul_succ]; omega
-  rw [this, List.length_take, Vector.length_toList, Nat.min_eq_left h]
-
-/-- The next word, stored big-endian. The word size is a product, as in `store_word`. -/
-theorem Digested.step {l : Nat} {V : Vector (BitVec (l * 8)) 8} {hj : j < 8} (h : Digested V bd i) (hi : j = i)
-    (ho : o = l * i) (hs : o + l ≤ bd.size) (hm : m = i + 1) :
-    Digested V (writeBytes bd o (Enc.encode (BitCast.toLanes (w := 8) (n := l) (byteSwap V[j])))) m := by
-  subst hi hm
-  refine ⟨?_⟩
-  have g := Filled.pushAll (u := BitCast.toLanes (w := 8) (n := l) (byteSwap V[j])) h.filled (o := o)
-    (by rw [Digested.length _ (Nat.le_of_lt hj), Nat.mul_div_cancel _ (by decide), ho]; exact (Nat.one_mul _).symm)
-    (by rw [show Enc.size (BitVec 8) = 1 from rfl, Nat.mul_one]; exact hs)
-  rw [toLanes_byteSwap] at g
-  rw [List.take_add_one, List.getElem?_eq_getElem (by simpa using hj), List.flatMap_append]
-  simpa using g
-
-/-- **The digest is written**: the output is the bytes of the hash value of the message. -/
-theorem Digested.done {p : Ptr} {A S a N : Nat} {K : BlockKind} (hl : LastBlock P H msg pre v)
-    (h : Digested (compress P v (blockWord w (pre ++ lengthBytes w msg.length))) bd i) (hi : i = 8) (hN : N = 8 * (w / 8))
-    (hs : bd.size = N) : EUpd (up (regionIn p A S K a bd)) (up (arr p (digest P H N msg))) := by
-  subst hi hN
-  have g := h.filled
-  have e := Digested.length (compress P v (blockWord w (pre ++ lengthBytes w msg.length))) (Nat.le_refl 8)
-  rw [← hl.hash] at g e
-  rw [List.take_of_length_le (Nat.le_of_eq Vector.length_toList)] at g e
-  have d : digest P H (8 * (w / 8)) msg = (hashValue P H msg).toList.flatMap wordBytes := by
-    rw [digest, List.take_of_length_le (by omega)]
+/-- **The digest is written**: the last loop of `final` (`Inv.lean`) stores the words of the hash value `V` of the message
+big-endian (`e`), so the output is the message's digest. -/
+theorem digest_done {l lo N : Nat} {t : Vector (BitVec w) 8 → Nat → (Nat → Vector (BitVec 8) l) → Vector (BitVec 8) l}
+    {f₀ : Nat → Vector (BitVec 8) l} {p : Ptr} {A S a : Nat} {K : BlockKind}
+    (e : ∀ V u, u < 8 → ∀ f, (t V u f).toList = wordBytes V[u]!) (hl : LastBlock P H msg pre v)
+    (h : FirstItems (fillUp (t (compress P v (blockWord w (pre ++ lengthBytes w msg.length)))) lo m f₀) bd n) (h0 : lo = 0)
+    (hm : m = n) (hn : n = 8) (hN : N = 8 * (w / 8)) (hs : bd.size = N) :
+    EUpd (up (regionIn p A S K a bd)) (up (arr p (digest P H N msg))) := by
+  subst h0 hm hn hN
+  rw [← hl.hash] at h
+  have hw : ∀ u : Nat, (wordBytes (hashValue P H msg)[u]!).length = w / 8 := fun _ => wordBytes_length _
+  have g := (h.congr (g := fun u => t (hashValue P H msg) u (fillUp (t (hashValue P H msg)) 0 u f₀)) fun k hk =>
+    fillUp_get (Nat.zero_le k) hk).filled
+  rw [List.flatMap_congr (g := fun u => wordBytes (hashValue P H msg)[u]!) fun u hu => e _ u (List.mem_range.mp hu) _] at g
+  have d : digest P H (8 * (w / 8)) msg = (List.range 8).flatMap fun u => wordBytes (hashValue P H msg)[u]! := by
+    have hv : (hashValue P H msg).toList = (List.range 8).map fun u => (hashValue P H msg)[u]! :=
+      List.ext_getElem (by simp) fun i h1 h2 => by simp at h1; simp [getElem!_pos, h1]
+    have hd : ((hashValue P H msg).toList.flatMap wordBytes).length = 8 * (w / 8) := by
+      simp [hv, List.length_flatMap, hw, Function.comp_def]
+    rw [digest, List.take_of_length_le (Nat.le_of_eq hd), hv, List.flatMap_map]
   rw [d]
-  exact EUpd.region_items ⟨by rw [hs, e]; show _ = 1 * _; omega, g.item⟩ (Nat.one_dvd a)
+  exact EUpd.region_items ⟨by rw [hs]; simp [List.length_flatMap, hw]; rfl, g.item⟩ (Nat.one_dvd a)
 
 end Final
 

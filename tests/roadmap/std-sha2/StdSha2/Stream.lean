@@ -85,16 +85,6 @@ local notation "final" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904
 local notation "FLocals" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalLocals
 local notation "FExit" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_finalExit
 
-/-- Up to Zig 0.16 a word is cast to its bytes through memory. -/
-theorem word_bytes (x : BitVec 32) : reprCast (Vector (BitVec 8) 4) x = pure (BitCast.toLanes x) :=
-  reprCast_int_array 1 4 rfl rfl x
-
-/-- `Digested.step` at the word size. -/
-@[fsym] theorem digest_word {V : Vector (BitVec 32) 8} {bo : Array Byte} {i j m o : Nat} {hj : j < 8} (h : Digested V bo i)
-    (hi : j = i) (ho : o = 4 * i) (hs : o + 4 ≤ bo.size) (hm : m = i + 1) :
-    Digested V (writeBytes bo o (Enc.encode (BitCast.toLanes (w := 8) (n := 4) (byteSwap V[j])))) m :=
-  Digested.step (l := 4) h hi ho hs hm
-
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop72.inv (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
     (s : FLocals) : FAssn :=
   FAssn.ex fun bd : Array Byte =>
@@ -107,18 +97,6 @@ theorem word_bytes (x : BitVec 32) : reprCast (Vector (BitVec 8) 4) x = pure (Bi
     (r : FExit × FLocals) : FAssn :=
   FAssn.ex fun bd : Array Byte => ⟪r.1 = .br71 ∧ bd.size = 64 ∧ Filled bd (pre ++ lengthBytes 32 msg.length)⟫ ⋆
     up (regionIn (p0.add 40) A S K 1 bd) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop111.inv (p1 i107 : Ptr) (V : Vector (BitVec 32) 8) (A S : Nat)
-    (K : BlockKind) (s : FLocals) : FAssn :=
-  FAssn.ex fun bo : Array Byte => ⟪s.local108.toNat ≤ 8 ∧ bo.size = 32 ∧ Digested V bo s.local108.toNat⟫ ⋆
-    up (pts i107 16 V) ⋆ up (regionIn p1 A S K 1 bo) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop111.meas (s : FLocals) : Nat := 8 - s.local108.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final.loop111.post (p1 i107 : Ptr) (V : Vector (BitVec 32) 8) (A S : Nat)
-    (K : BlockKind) (r : FExit × FLocals) : FAssn :=
-  FAssn.ex fun bo : Array Byte => ⟪r.1 = .br110 ∧ bo.size = 32 ∧ Digested V bo 8⟫ ⋆
-    up (pts i107 16 V) ⋆ up (regionIn p1 A S K 1 bo) ⋆ unmetered
 
 set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-256 `final`** writes the digest of the message, however long it is. The output may be undefined
@@ -136,7 +114,7 @@ theorem _root_.StdSha2.final256_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
     rw [← hm] at hl
     unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_final
     fsym [round_buffer (round_block (κ := κ) hk) (B := 64) rfl (xs := (ys ++ 0x80 :: List.replicate (55 - ys.length) 0) ++ lengthBytes 32 msg.length)
-        (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
+        (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, digest_done (l := 4) fun V u hu _ => toLanes_byteSwap (n := 4) V[u]!, word_bytes]
   · have hl := hc.lastTwo (l := 4) (ys := ys) (y := 63 - ys.length) (by decide) (by omega) (by omega)
     rw [← hm] at hl
     generalize hp : List.replicate (14 * 4) (0 : BitVec 8) = pre at hl
@@ -147,7 +125,7 @@ theorem _root_.StdSha2.final256_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
     fsym [round_buffer (round_block (κ := κ) hk) (B := 64) rfl (xs := ys ++ 0x80 :: List.replicate (63 - ys.length) 0)
         (by simp; omega),
       round_buffer (round_block (κ := κ) hk) (B := 64) rfl (xs := pre ++ lengthBytes 32 msg.length)
-        (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
+        (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, digest_done (l := 4) fun V u hu _ => toLanes_byteSwap (n := 4) V[u]!, word_bytes]
 
 /-- **The digest of a message**, from the state that std's `init` makes: `update` with the message, then `final` (the body
 of std's `hash`). A message in more parts has one `update256_spec` for each. -/
@@ -237,16 +215,6 @@ local notation "final" => crypto_sha2_Sha2x64____7640891576956012808__1350395389
 local notation "FLocals" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalLocals
 local notation "FExit" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_finalExit
 
-/-- Up to Zig 0.16 a word is cast to its bytes through memory. -/
-theorem word_bytes (x : BitVec 64) : reprCast (Vector (BitVec 8) 8) x = pure (BitCast.toLanes x) :=
-  reprCast_int_array 1 8 rfl rfl x
-
-/-- `Digested.step` at the word size. -/
-@[fsym] theorem digest_word {V : Vector (BitVec 64) 8} {bo : Array Byte} {i j m o : Nat} {hj : j < 8} (h : Digested V bo i)
-    (hi : j = i) (ho : o = 8 * i) (hs : o + 8 ≤ bo.size) (hm : m = i + 1) :
-    Digested V (writeBytes bo o (Enc.encode (BitCast.toLanes (w := 8) (n := 8) (byteSwap V[j])))) m :=
-  Digested.step (l := 8) h hi ho hs hm
-
 @[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop75.inv (p0 : Ptr) (msg pre : List (BitVec 8)) (A S : Nat) (K : BlockKind)
     (s : FLocals) : FAssn :=
   FAssn.ex fun bd : Array Byte =>
@@ -259,18 +227,6 @@ theorem word_bytes (x : BitVec 64) : reprCast (Vector (BitVec 8) 8) x = pure (Bi
     (r : FExit × FLocals) : FAssn :=
   FAssn.ex fun bd : Array Byte => ⟪r.1 = .br74 ∧ bd.size = 128 ∧ Filled bd (pre ++ lengthBytes 64 msg.length)⟫ ⋆
     up (regionIn (p0.add 80) A S K 1 bd) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop117.inv (p1 i113 : Ptr) (V : Vector (BitVec 64) 8) (A S : Nat)
-    (K : BlockKind) (s : FLocals) : FAssn :=
-  FAssn.ex fun bo : Array Byte => ⟪s.local114.toNat ≤ 8 ∧ bo.size = 64 ∧ Digested V bo s.local114.toNat⟫ ⋆
-    up (pts i113 8 V) ⋆ up (regionIn p1 A S K 1 bo) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop117.meas (s : FLocals) : Nat := 8 - s.local114.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final.loop117.post (p1 i113 : Ptr) (V : Vector (BitVec 64) 8) (A S : Nat)
-    (K : BlockKind) (r : FExit × FLocals) : FAssn :=
-  FAssn.ex fun bo : Array Byte => ⟪r.1 = .br116 ∧ bo.size = 64 ∧ Digested V bo 8⟫ ⋆
-    up (pts i113 8 V) ⋆ up (regionIn p1 A S K 1 bo) ⋆ unmetered
 
 set_option maxHeartbeats 1000000 in
 /-- **std's software SHA-512 `final`** writes the digest of the message, however long it is. The output may be undefined
@@ -288,7 +244,7 @@ theorem _root_.StdSha2.final512_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
     rw [← hm] at hl
     unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_final
     fsym [round_buffer (round_block (κ := κ) hk) (B := 128) rfl (xs := (ys ++ 0x80 :: List.replicate (111 - ys.length) 0) ++ lengthBytes 64 msg.length)
-        (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
+        (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, digest_done (l := 8) fun V u hu _ => toLanes_byteSwap (n := 8) V[u]!, word_bytes]
   · have hl := hc.lastTwo (l := 8) (ys := ys) (y := 127 - ys.length) (by decide) (by omega) (by omega)
     rw [← hm] at hl
     generalize hp : List.replicate (14 * 8) (0 : BitVec 8) = pre at hl
@@ -299,7 +255,7 @@ theorem _root_.StdSha2.final512_spec {κ : StackPos} [κ.Budgeted] {k : Nat} (hk
     fsym [round_buffer (round_block (κ := κ) hk) (B := 128) rfl (xs := ys ++ 0x80 :: List.replicate (127 - ys.length) 0)
         (by simp; omega),
       round_buffer (round_block (κ := κ) hk) (B := 128) rfl (xs := pre ++ lengthBytes 64 msg.length)
-        (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, Digested.done, word_bytes]
+        (by simp [lengthBytes_length]; omega), FTotalTriple.memsetFill, digest_done (l := 8) fun V u hu _ => toLanes_byteSwap (n := 8) V[u]!, word_bytes]
 
 /-- **The digest of a message**, from the state that std's `init` makes: `update` with the message, then `final` (the body
 of std's `hash`). A message in more parts has one `update512_spec` for each. -/

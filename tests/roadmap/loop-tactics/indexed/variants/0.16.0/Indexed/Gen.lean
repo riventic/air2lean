@@ -194,59 +194,55 @@ structure fibLocals where
 
 inductive fibExit where
   | ret
-  | br10
-  | br8
-  | rep9
+  | br6
+  | br4
+  | rep5
 
-def fib.again9 : fibExit → Bool
-  | .rep9 => true
+def fib.again5 : fibExit → Bool
+  | .rep5 => true
   | _ => false
 
-def fib.loop9 (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MM fibLocals fibExit := do
+def fib.loop5 (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MM fibLocals fibExit := do
   Zig.callM Zig.tick
   match ← ((do
-    let i11 ← pure ((← get).i)
-    let i12 ← pure (i11)
-    let i13 ← pure (p1)
-    let i14 ← pure (Zig.lt false i12 i13)
-    if i14 then (do
-      let i16 ← pure ((← get).i)
-      let i17 ← Zig.callM (Zig.ptrProject p0 (·.elem 8 i16))
-      let i18 ← pure ((← get).i)
-      let i19 ← Zig.sub false i18 (1 : BitVec 64)
-      let i20 ← Zig.callM (Zig.load (BitVec 64) 8 (p0.elem 8 i19))
-      let i21 ← pure ((← get).i)
-      let i22 ← Zig.sub false i21 (2 : BitVec 64)
-      let i23 ← Zig.callM (Zig.load (BitVec 64) 8 (p0.elem 8 i22))
-      let i24 ← pure (Zig.addWrap i20 i23)
-      let _i25 ← Zig.store (α := BitVec 64) 8 i17 i24
-      let i26 ← pure ((← get).i)
-      let i27 ← Zig.add false i26 (1 : BitVec 64)
-      let _i28 ← modify (fun s => { s with i := i27 })
-      pure .br10)
+    let i7 ← pure ((← get).i)
+    let i8 ← pure (i7)
+    let i9 ← pure (p1)
+    let i10 ← pure (Zig.lt false i8 i9)
+    if i10 then (do
+      let i12 ← pure ((← get).i)
+      let i13 ← Zig.callM (Zig.ptrProject p0 (·.elem 8 i12))
+      let i14 ← pure ((← get).i)
+      let i15 ← Zig.sub false i14 (1 : BitVec 64)
+      let i16 ← Zig.callM (Zig.load (BitVec 64) 8 (p0.elem 8 i15))
+      let i17 ← pure ((← get).i)
+      let i18 ← Zig.sub false i17 (2 : BitVec 64)
+      let i19 ← Zig.callM (Zig.load (BitVec 64) 8 (p0.elem 8 i18))
+      let i20 ← pure (Zig.addWrap i16 i19)
+      let _i21 ← Zig.store (α := BitVec 64) 8 i13 i20
+      let i22 ← pure ((← get).i)
+      let i23 ← Zig.add false i22 (1 : BitVec 64)
+      let _i24 ← modify (fun s => { s with i := i23 })
+      pure .br6)
     else (do
-      pure .br8)) : Zig.MM fibLocals fibExit) with
-  | .br10 => (do
-    pure .rep9)
+      pure .br4)) : Zig.MM fibLocals fibExit) with
+  | .br6 => (do
+    pure .rep5)
   | e => pure e
 
 def fib (p0 : Zig.Ptr) (p1 : BitVec 64) : Zig.MemM (Unit) := do
   let e ← ((do
-    let i2 ← pure p0
-    let _i3 ← Zig.store (α := BitVec 64) 8 i2 (1 : BitVec 64)
-    let i4 ← Zig.callM (Zig.ptrProject p0 (·.elem 8 (1 : BitVec 64)))
-    let _i5 ← Zig.store (α := BitVec 64) 8 i4 (1 : BitVec 64)
-    let _i7 ← modify (fun s => { s with i := (2 : BitVec 64) })
+    let _i3 ← modify (fun s => { s with i := (2 : BitVec 64) })
     match ← ((do
-      Zig.loop (fib.loop9 p0 p1) fib.again9) : Zig.MM fibLocals fibExit) with
-    | .br8 => (do
+      Zig.loop (fib.loop5 p0 p1) fib.again5) : Zig.MM fibLocals fibExit) with
+    | .br4 => (do
       pure .ret)
     | e => pure e) : Zig.MM fibLocals fibExit).run' (default : fibLocals)
   match e with
   | .ret => pure ()
   | _ => throw .panic
 
-attribute [zig_run] fib.loop9 fib
+attribute [zig_run] fib.loop5 fib
 
 structure powersLocals where
   p : BitVec 32
@@ -363,57 +359,54 @@ structure sumsLocals where
 
 inductive sumsExit where
   | ret
-  | br10
-  | br8
-  | rep9
+  | br7
+  | br5
+  | rep6
 
-def sums.again9 : sumsExit → Bool
-  | .rep9 => true
+def sums.again6 : sumsExit → Bool
+  | .rep6 => true
   | _ => false
 
-def sums.loop9 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MM sumsLocals sumsExit := do
+def sums.loop6 (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MM sumsLocals sumsExit := do
   Zig.callM Zig.tick
   match ← ((do
-    let i11 ← pure ((← get).i)
-    let i12 ← pure (i11)
-    let i13 ← pure (p2)
-    let i14 ← pure (Zig.lt false i12 i13)
-    if i14 then (do
-      let i16 ← pure ((← get).i)
-      let i17 ← Zig.callM (Zig.ptrProject p0 (·.elem 2 i16))
+    let i8 ← pure ((← get).i)
+    let i9 ← pure (i8)
+    let i10 ← pure (p2)
+    let i11 ← pure (Zig.lt false i9 i10)
+    if i11 then (do
+      let i13 ← pure ((← get).i)
+      let i14 ← Zig.callM (Zig.ptrProject p0 (·.elem 2 i13))
+      let i15 ← pure ((← get).i)
+      let i16 ← Zig.sub false i15 (1 : BitVec 64)
+      let i17 ← Zig.callM (Zig.load (BitVec 16) 2 (p0.elem 2 i16))
       let i18 ← pure ((← get).i)
-      let i19 ← Zig.sub false i18 (1 : BitVec 64)
-      let i20 ← Zig.callM (Zig.load (BitVec 16) 2 (p0.elem 2 i19))
-      let i21 ← pure ((← get).i)
-      let i22 ← Zig.callM (Zig.load (BitVec 16) 2 (p1.elem 2 i21))
-      let i23 ← pure (Zig.addWrap i20 i22)
-      let _i24 ← Zig.store (α := BitVec 16) 2 i17 i23
-      let i25 ← pure ((← get).i)
-      let i26 ← Zig.add false i25 (1 : BitVec 64)
-      let _i27 ← modify (fun s => { s with i := i26 })
-      pure .br10)
+      let i19 ← Zig.callM (Zig.load (BitVec 16) 2 (p1.elem 2 i18))
+      let i20 ← pure (Zig.addWrap i17 i19)
+      let _i21 ← Zig.store (α := BitVec 16) 2 i14 i20
+      let i22 ← pure ((← get).i)
+      let i23 ← Zig.add false i22 (1 : BitVec 64)
+      let _i24 ← modify (fun s => { s with i := i23 })
+      pure .br7)
     else (do
-      pure .br8)) : Zig.MM sumsLocals sumsExit) with
-  | .br10 => (do
-    pure .rep9)
+      pure .br5)) : Zig.MM sumsLocals sumsExit) with
+  | .br7 => (do
+    pure .rep6)
   | e => pure e
 
 def sums (p0 : Zig.Ptr) (p1 : Zig.Ptr) (p2 : BitVec 64) : Zig.MemM (Unit) := do
   let e ← ((do
-    let i3 ← pure p0
-    let i4 ← Zig.callM (Zig.load (BitVec 16) 2 (p1.elem 2 (0 : BitVec 64)))
-    let _i5 ← Zig.store (α := BitVec 16) 2 i3 i4
-    let _i7 ← modify (fun s => { s with i := (1 : BitVec 64) })
+    let _i4 ← modify (fun s => { s with i := (1 : BitVec 64) })
     match ← ((do
-      Zig.loop (sums.loop9 p0 p1 p2) sums.again9) : Zig.MM sumsLocals sumsExit) with
-    | .br8 => (do
+      Zig.loop (sums.loop6 p0 p1 p2) sums.again6) : Zig.MM sumsLocals sumsExit) with
+    | .br5 => (do
       pure .ret)
     | e => pure e) : Zig.MM sumsLocals sumsExit).run' (default : sumsLocals)
   match e with
   | .ret => pure ()
   | _ => throw .panic
 
-attribute [zig_run] sums.loop9 sums
+attribute [zig_run] sums.loop6 sums
 
 structure triplesLocals where
   local2 : BitVec 64
