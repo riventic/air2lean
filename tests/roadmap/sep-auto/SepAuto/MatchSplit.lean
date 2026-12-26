@@ -275,6 +275,26 @@ example (CI : ChildAlloc) (M M' : FAssn) (p : Ptr) (k len n A S : Nat) (K : Bloc
       fsym
   trivial
 
+/-- A loop's exit under an existential in a branch: the `match` waits for a local of the branch only. -/
+theorem if_ex_match (p : Ptr) (n : Nat) :
+    FTotalTriple (if n < 2 then FAssn.ex fun r : Ex × Nat => match r.1 with
+        | .at k => ⟪k < 3⟫ ⋆ word p 0
+        | .done => word p 0
+        | .other => ⟪False⟫
+      else word p 0) (pure ()) (fun _ => word p 0) := by
+  fsym
+
+/-- Rejected: the last exit is possible, and it has no cell. -/
+example (p : Ptr) (n : Nat) : True := by
+  fail_if_success
+    have : FTotalTriple (if n < 2 then FAssn.ex fun r : Ex × Nat => match r.1 with
+          | .at k => ⟪k < 3⟫ ⋆ word p 0
+          | .done => word p 0
+          | .other => emp
+        else word p 0) (pure ()) (fun _ => word p 0) := by
+      fsym
+  trivial
+
 /-- Rejected: the other pointer's cell. -/
 example (p q : Ptr) (n m : Nat) (h : n = m) : True := by
   fail_if_success

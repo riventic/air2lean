@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 291 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 292 rows, 51 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -320,6 +320,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
 
 ## Shared mechanisms
 
@@ -3346,6 +3347,15 @@ Status: **closed**. Requester: batch 31 (claude/fsym-join-state with the loops o
 Historical note: DONE (coord/batch-1225i). `boolTest?` reads a test with its literal on the left and turns it around; `onlyCase` takes the one constructor that passes a test `(match r with …) = b`, with all facts about `r`; a fact whose `match` names a substituted local inside a constructor, or that tests a substituted Boolean, is split again. A return tries its facts and views before it splits on a `match`'s local (`deferMatch`). Regressions: `tag_of_path`, `tag_of_path_error` and `no_tag` in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean.
 
 Request: After a join of paths the result of a call that returns an error union is a variable. The branch on `!match r with | .error _ => true | .ok _ => false` splits on that variable, and its path leaves the facts `true = !match w with …` and `match Exit.ret w with | .ret (.error e) => … | .br4 => … | _ => False`, with `w` not split: `spendAll_spec` and `spendAllVec_spec` of tests/roadmap/loop-tactics/offer/Proof.lean stop at `SpentAll l l' bytes true`. Without the join the branch splits on `w` itself.
+
+<a id="row-noted-local-of-case"></a>
+### #noted-local-of-case A return stops at a `match`'s local that only a case of its plan has
+
+Status: **closed**. Requester: P09 (the arena's retaining reset, claude/p09-retain-land).
+
+Historical note: DONE (claude/p09-retain-land). `notedLocal?` asks for the type of a noted local only where the local is in scope, and a return whose first attempt noted any local, also one of a case that the plan split off, gets its last attempt with the splits in the plan. Regressions: `if_ex_match` and the rejected statement after it in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean; `loop66_ct` of tests/roadmap/alloc-arena/ArenaSpec/Loop66.lean.
+
+Request: A plan that splits the state's `if`, or a local, plans each case in the case's own context, and a `match` there may wait for a local of that case (`noteLocal`). At a return, `(← inferType x)` after `lctx.contains x &&` ran before the test (a nested action is lifted out of `&&`), so the walk of the arena's `loop66` ended with `unknown free variable`. Without that error the return would keep the attempt that defers the split (`deferMatch`) as its last one.
 
 <a id="row-invgen-indexed-fill"></a>
 ### #invgen-indexed-fill invgen has no invariant for an array filled by index, nor for one array added into another

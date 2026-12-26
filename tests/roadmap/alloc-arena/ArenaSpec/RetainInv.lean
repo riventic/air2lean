@@ -17,18 +17,16 @@ namespace AllocArena.ArenaLinux
 open Zig Zig Zig.FAssn
 
 /-- Item `i` of `heap_ArenaAllocator_reset.loop66` before the loop handles it: `AllocArena.Core.retained`'s. -/
-def heap_ArenaAllocator_reset.loop66.before (i61 : Vector Ptr 2) (i64 : Vector (BitVec 64) 2) (CI : ChildAlloc) (gs : Vector (ItemGhost Nat) 2) (i : Nat) : FAssn :=
+def heap_ArenaAllocator_reset.loop66.before (p0 : Ptr) (i61 : Vector Ptr 2) (i64 : Vector (BitVec 64) 2) (CI : ChildAlloc) (A : Nat) (S : Nat) (K : BlockKind) (gs : Vector (ItemGhost Nat) 2) (i : Nat) : FAssn :=
   inBounds 2 i fun h =>
-  FAssn.ex fun x : Option Ptr =>
-  FAssn.ex fun ns : List ChildNode =>
-  ⟪Core.node.cap ns = gs[i].val ∧ i64[i].toNat ≤ gs[i].val ∧ i64[i].toNat + 24 ≤ 2 ^ 63⟫ ⋆ aptsE i61[i] x ⋆ Core.node.Chain CI ns x
+  (Core.retained CI p0 A S K).before (i61[i], i64[i]) gs[i].val
 
 /-- The invariant of `heap_ArenaAllocator_reset.loop66`, a loop over 2 items: what `AllocArena.Core.retained` makes of the ones below `local55`,
 `heap_ArenaAllocator_reset.loop66.before` of the others. `s0` holds the locals at loop entry.
 Nothing is said of `it`, which an iteration changes. -/
 @[fsym_inv] def heap_ArenaAllocator_reset.loop66.inv (p0 : Ptr) (i61 : Vector Ptr 2) (i64 : Vector (BitVec 64) 2) (CI : ChildAlloc) (A : Nat) (S : Nat) (K : BlockKind) (g0 g1 : Nat) (s0 s : heap_ArenaAllocator_resetLocals) : FAssn :=
   ⟪s.local55.toNat ≤ 2⟫ ⋆
-    swept 2 ((Core.retained CI p0 A S K).done s.ok (fun i h => (i61[i], i64[i])) #v[⟨g0⟩, ⟨g1⟩]) (heap_ArenaAllocator_reset.loop66.before i61 i64 CI #v[⟨g0⟩, ⟨g1⟩]) s.local55.toNat ⋆
+    swept 2 ((Core.retained CI p0 A S K).done s.ok (fun i h => (i61[i], i64[i])) #v[⟨g0⟩, ⟨g1⟩]) (heap_ArenaAllocator_reset.loop66.before p0 i61 i64 CI A S K #v[⟨g0⟩, ⟨g1⟩]) s.local55.toNat ⋆
     Core.Cm CI p0 A S K ⋆
     plain
 
