@@ -4823,6 +4823,62 @@
       },
       "block_sha256": "a61ee03e7720799b76a7ea825bb6a0497ec550d825f9afc88008382e4f0f06c8"
     },
+    "tests/roadmap/asm-semantics/X86VectorProbe.lean#add-whole": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-semantics/check-x86-vector.sh"
+      },
+      "block_sha256": "a01489eed4061efb915d3b912634b7bcca902492e290cd6c4f5d2a271b640238"
+    },
+    "tests/roadmap/asm-semantics/X86VectorProbe.lean#align-bits": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-semantics/check-x86-vector.sh"
+      },
+      "block_sha256": "a01489eed4061efb915d3b912634b7bcca902492e290cd6c4f5d2a271b640238"
+    },
+    "tests/roadmap/asm-semantics/X86VectorProbe.lean#align-modulo": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-semantics/check-x86-vector.sh"
+      },
+      "block_sha256": "a01489eed4061efb915d3b912634b7bcca902492e290cd6c4f5d2a271b640238"
+    },
+    "tests/roadmap/asm-semantics/X86VectorProbe.lean#msg1-next-word": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-semantics/check-x86-vector.sh"
+      },
+      "block_sha256": "a01489eed4061efb915d3b912634b7bcca902492e290cd6c4f5d2a271b640238"
+    },
+    "tests/roadmap/asm-semantics/X86VectorProbe.lean#msg2-old-words": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-semantics/check-x86-vector.sh"
+      },
+      "block_sha256": "a01489eed4061efb915d3b912634b7bcca902492e290cd6c4f5d2a271b640238"
+    },
+    "tests/roadmap/asm-semantics/X86VectorProbe.lean#rounds-key-high": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-semantics/check-x86-vector.sh"
+      },
+      "block_sha256": "a01489eed4061efb915d3b912634b7bcca902492e290cd6c4f5d2a271b640238"
+    },
+    "tests/roadmap/asm-semantics/X86VectorProbe.lean#rounds-key-order": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-semantics/check-x86-vector.sh"
+      },
+      "block_sha256": "a01489eed4061efb915d3b912634b7bcca902492e290cd6c4f5d2a271b640238"
+    },
+    "tests/roadmap/asm-semantics/X86VectorProbe.lean#sources-swapped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/asm-semantics/check-x86-vector.sh"
+      },
+      "block_sha256": "a01489eed4061efb915d3b912634b7bcca902492e290cd6c4f5d2a271b640238"
+    },
     "tests/roadmap/asm-wrappers/harness.py#operand_order": {
       "block_sha256": "d8284f97476d427ea394b13190b62a97bdf8ccb44072860a0e7f3748a93af209",
       "killed_by": {

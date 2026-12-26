@@ -5,7 +5,8 @@ import ZigLean.Isa.Lanes
 
 What the vector instructions of the model (`ZigLean/Isa/X86.lean`, `VecOp`) compute: a reading of the
 "Operation" sections of their entries in the Intel SDM vol. 2. `src2` is the operand
-`xmm3/m128`, or `xmm2/m128` of a two-operand form (AT&T: the first register written), `src1` the other source, which in a two-operand form is the old value of the destination. The functions `Ch`, `Maj`, `Σ₀`,
+`xmm3/m128`, or `xmm2/m128` of a two-operand form (AT&T: the first register written), `src1` the other
+source, which in a two-operand form is the old value of the destination. The functions `Ch`, `Maj`, `Σ₀`,
 `Σ₁`, `σ₀` and `σ₁` of the SHA-256 instructions are those of FIPS 180-4 (`ZigLean/Sha2.lean`).
 `ZigLean/Isa/X86Sha.lean` proves that these instructions compute SHA-256.
 -/

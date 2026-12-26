@@ -30,7 +30,8 @@ of a template, where it would prefix the compiler's next instruction.
 **Sources.**
 * x86_64: the feature column of the Zig compiler's own encoding table,
   `src/codegen/x86_64/encodings.zon` (0.17.1; its rows over general registers, memory and
-  immediates; for a mnemonic without such a row, its rows over `xmm` registers), which agrees with the CPUID feature flag of each instruction's entry in the Intel
+  immediates; for a mnemonic without such a row, its rows over `xmm` registers), which agrees
+  with the CPUID feature flag of each instruction's entry in the Intel
   SDM vol. 2. Two rows are stricter than that file: `cmpxchg16b` needs `cx16` (LLVM `X86.td`
   `HasCX16`, CPUID.01H:ECX[13]; the file says none), and `rdtscp` is left out (CPUID.80000001H:
   EDX[27]; no Zig/LLVM feature names it, so the profile cannot show it).

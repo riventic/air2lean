@@ -176,7 +176,8 @@ def asmIsaForms : List Instr :=
 /-- Every form of the vector instructions, as `asmIsaForms`: a register slot is `.vec j`. -/
 def asmIsaVecForms : List Instr :=
   ((x86VecOps 0).flatMap fun op =>
-    [Instr.vec op false (.vec 0) (.vec 1) (.vec 1), .vec op true (.vec 0) (.vec 1) (.vec 2)]).filter Instr.encodable
+    [Instr.vec op false (.vec 0) (.vec 1) (.vec 1), .vec op true (.vec 0) (.vec 1) (.vec 2)]).filter
+      Instr.encodable
 
 /-! ## Instances -/
 
@@ -227,7 +228,8 @@ def asmIsaProbeImms : Width → List Int
 /-- How one instance spells its form. -/
 structure AsmIsaVariant where
   /-- A pinned or named register slot `j` gets the register `(rot + 5 j) % n` of the `n` of
-  `asmIsaFormRegs` (distinct for the slots), a general pin is spelt at width `asmIsaWidths[rot % 4]` (`{rdi}`, `{edi}`, …);
+  `asmIsaFormRegs` (distinct for the slots), a general pin is spelt at width `asmIsaWidths[rot % 4]`
+  (`{rdi}`, `{edi}`, …);
   immediates rotate too. -/
   rot : Nat
   /-- The spelling of register slot `j` (`.reg`, `.pin`, `.lit` or `.clob`), by slot number. -/
@@ -290,8 +292,8 @@ structure AsmIsaInstance where
   /-- The assembler may exchange the first two operands (`isaCommutes`). -/
   commutative : Bool
 
-/-- The instance of `form` (from `asmIsaForms` or `asmIsaVecForms`) in spelling `v`, decoded back by `asmIsaBlock`:
-an error when the decoder does not give the instruction the instance was rendered from. -/
+/-- The instance of `form` (from `asmIsaForms` or `asmIsaVecForms`) in spelling `v`, decoded back by
+`asmIsaBlock`: an error when the decoder does not give the instruction the instance was rendered from. -/
 def asmIsaInstance (form : Instr) (v : AsmIsaVariant) : Except String AsmIsaInstance := do
   let regs := asmIsaFormRegs form
   let regAt (j : Nat) : Reg := (regs[(v.rot + 5 * j) % regs.length]?).getD (.gpr 0)
