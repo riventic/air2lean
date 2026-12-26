@@ -3077,6 +3077,18 @@
     "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
    ],
    "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function."
+  },
+  {
+   "id": "join-context-fact-copies",
+   "title": "paths whose terms hold a proof from their own copy of a context fact do not join",
+   "status": "open",
+   "requester": "A02 (CRC-32 client, claude/a02-land)",
+   "progress": "",
+   "request": "A path that replaced an outer local has its own copy of each fact about it. What the path knows (`Paths`) leaves the copy out, because the context has the fact, but a term of the state may hold a proof from the copy (`itemsAt bs k n h`), so `joinGoal?` stops with \"a local of one path is left\" and the rest is walked for each path: the joins 5 and 3 of `crc32cHard_spec` (`trace.fsym.join`). Naming the context's fact instead (`b.replaceFVar` where `joinGoal?` skips the copy) makes both join, but then the walk costs more, not less. The joined facts do not say that the pointer keeps its block, so each load and slice step runs once per case (`perPath`), and the first load after join 3 passes 2 million heartbeats. With the block equation stated too (`solveBlock` for a fact that is not arithmetic), the load is one step, and the walk after it does not finish within 200000 heartbeats and seven minutes (most of it in the interpreter, cause not found). Needed: the copy named by the context's fact, the block equations of moved pointers as facts of the join, and a walk after it whose cost does not grow with the proofs in the state.",
+   "workaround_sites": [
+    "tests/roadmap/asm-crc32/Crc32/Proofs.lean"
+   ],
+   "deletion_plan": "Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit."
   }
  ],
  "mechanisms": [
