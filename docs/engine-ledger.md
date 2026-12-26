@@ -1570,7 +1570,7 @@ Request: **A fact that is an implication was not proved, and not used.** A loop 
 
 Status: **closed**. Requester: arena-retain (retaining reset over wpts headers).
 
-Historical note: DONE on codex/arena-engine (Auto.lean `instArgsMissing`, before the precondition's plan); regression `tests/roadmap/sep-auto/SepAuto/AtomicPlain.lean` (`ptr_beside_word` within 250k heartbeats; without the check it hits the limit in `wpts_loadPacked`)
+Historical note: DONE on codex/arena-engine (Auto.lean `instArgsMissing`, before the precondition's plan); regression `tests/roadmap/sep-auto/SepAuto/AtomicPlain.lean` (`ptr_beside_word`: the trace names `wpts_loadPacked` as dropped for its instance)
 
 Request: **A rule was planned before its instance arguments were synthesized**: the packed load rule (`wpts_loadPacked`, `[Packed T 64]`) on a pointer load (`T := Ptr`, no instance) planned its precondition through views (26k heartbeats per vtable load in the arena's `reset`) and failed only at `synthInstArgs`. Fixed: the instance arguments that the unified command determines are synthesized first; a missing instance rejects the rule.
 
@@ -3399,7 +3399,7 @@ Request: With a grant of alignment `2 ^ 3`, the load and the store of a `u128` h
 
 Status: **closed**. Requester: P09 (claude/p09-arena-client, PR #1553; the mutant `arena-inv-lists-swapped` of tests/roadmap/alloc-arena).
 
-Historical note: DONE (claude/fsym-step-budget, PR #1532). `runSimpSets` (ZigLean/Sep/Fsym/Auto.lean) builds the sets at the start of the run, before any attempt; the `WP` walk's sets already were. Regression: the last section of tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean. With it the mutant's `free_ct` no longer names a lost constant; it still ends at the heartbeat limit, for another reason (ledger #stuck-step-nested-joins).
+Historical note: DONE (claude/fsym-step-budget, PR #1532). `boolFactCtx` (ZigLean/Sep/Fsym/Auto.lean) has only lemmas that are equations (`decide_eq_false_eq`, `not_not_prop_eq` in place of two `↔`), for which `addConst` makes no auxiliary lemma. The other sets with an `↔` are built before any attempt (`arithSimpCtx` at the start of a run, the `WP` walk's at its entry). Regression: the last section of tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean. With it the mutant's `free_ct` no longer names a lost constant; it still ends at the heartbeat limit, for another reason (ledger #stuck-step-nested-joins).
 
 Request: `fsym` stops with "Unknown constant `AllocArena.ArenaSpec.free_ct._simp_1_4`". Lean's `SimpTheorems.addConst` turns an `↔` or a negation into an auxiliary lemma of the environment (`mkAuxLemma`). `boolFactCtx` was built at the first Boolean test of the run; where that was inside an attempt that failed, the restore dropped the lemma from the environment and the cache kept the set. It fails closed: a proof is lost, none is wrong. Reproducer: `EUpd X (⟪(!decide (a = b)) = true⟫ ⋆ Y)` and `EUpd X (⟪(!decide (b = a)) = true⟫ ⋆ Z)` as the caller's updates of a return with `Z`.
 

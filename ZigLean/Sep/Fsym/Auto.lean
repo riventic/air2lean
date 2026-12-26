@@ -4703,24 +4703,24 @@ def boolTest? (ty : Expr) : Option (Expr × Bool) := do
 def isBoolTest (ty : Expr) : Bool :=
   (boolTest? ty).any fun (e, _) => [``Decidable.decide, ``not, ``and, ``or].any e.isAppOf
 
-/-- The simp context that turns a Boolean test (`isBoolTest`) into a proposition; once per run. -/
+theorem decide_eq_false_eq {p : Prop} [Decidable p] : (decide p = false) = ¬p :=
+  propext decide_eq_false_iff_not
+
+theorem not_not_prop_eq {p : Prop} [Decidable p] : (¬¬p) = p := propext Decidable.not_not
+
+/-- The simp context that turns a Boolean test (`isBoolTest`) into a proposition; once per run. Every
+lemma is an equation: `addConst` makes an auxiliary lemma of the environment out of an `↔`, which the
+`restore` of a failed attempt drops while the cache keeps the set (ledger #cached-set-lost-lemma). -/
 def boolFactCtx : MetaM Simp.Context := do
   if let some c ← (← caches).boolCtx.get then return c
   let mut thms : SimpTheorems := {}
   for n in [``Bool.not_eq_true', ``Bool.not_eq_false', ``Bool.not_eq_true, ``Bool.not_eq_false,
-      ``decide_eq_true_eq, ``decide_eq_false_iff_not, ``Bool.and_eq_true, ``Bool.or_eq_true,
-      ``Decidable.not_not] do
+      ``decide_eq_true_eq, ``decide_eq_false_eq, ``Bool.and_eq_true, ``Bool.or_eq_true,
+      ``not_not_prop_eq] do
     thms ← thms.addConst n
   let c ← Simp.mkContext (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
   (← caches).boolCtx.set (some c)
   return c
-
-/-- The simp sets of a run, built at its start. An `↔` or a negation in one is an auxiliary lemma of the
-environment (`mkAuxLemma`), which the `restore` of a failed attempt drops, but not the caches: a set first
-built inside the attempt would name a lemma that is gone (ledger #cached-set-lost-lemma). -/
-def runSimpSets : MetaM Unit := do
-  discard arithSimpCtx
-  discard boolFactCtx
 
 /-- `k` on each goal of `gs` under the substitutions of that goal's branch (`caches.branchSubsts`,
 taken out; a goal without them starts from those at the call); the goals `k` leaves keep the
@@ -13514,7 +13514,7 @@ elab "fsym_entail" : tactic => do
         pure (← applySimpResultToTarget g t rt, rt.expr)
     else pure (g, t)
   withRunCaches do
-    runSimpSets
+    discard <| arithSimpCtx
     let s ← saveState
     (← caches).wanted.set #[]
     let left ← closeEntail g
@@ -13545,7 +13545,7 @@ def run (g : MVarId) (user : Array Expr := #[]) (extra : Array Syntax := #[])
   -- a goal `∀ s, CTriple …` (a loop body for `CTriple.loop`): its binders are introduced
   let (_, g) ← g.intros
   withRunCaches do
-    runSimpSets
+    discard <| arithSimpCtx
     -- hypotheses about projections of structure values (`(finv ctx B).fits n k`) are reduced
     -- (new locals: the caller's terms follow them through the run's substitutions)
     let (g, _) ← reduceProjsHyps g (← g.withContext getPropHyps)

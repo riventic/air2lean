@@ -150,10 +150,9 @@ theorem test_after_failed_update (X Y Z : FAssn) (a b : BitVec 64)
     FTotalTriple X (pure ()) (fun _ => ⟪a.toNat ≠ b.toNat⟫ ⋆ Z) := by
   fsym [u, w]
 
-/-- The simp sets of a run outlive a restore: they name no lemma made after its start. -/
+/-- The set that turns a test into a proposition outlives a restore: it names no lemma made with it. -/
 example (a b : Nat) (h : (!decide (a = b)) = true) : a ≠ b := by
   run_tac Zig.Auto.withRunCaches do
-    Zig.Auto.runSimpSets
     let g ← Lean.Elab.Tactic.getMainGoal
     let h ← g.withContext do return (← Lean.Meta.getLocalDeclFromUserName `h).fvarId
     let s ← Lean.Elab.Tactic.saveState
