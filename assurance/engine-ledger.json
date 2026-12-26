@@ -2755,10 +2755,10 @@
   {
    "id": "osm-01-errno-mremap",
    "title": "OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory`",
-   "status": "open",
+   "status": "closed",
    "requester": "X01 lane (2026-12-24, PR #1385)",
-   "progress": "Found while reviewing OSM-01 for Zig 0.17.1; both hold for every Zig version. The statement of the premise is unchanged: a new wording is proposed in PR #1385 and is a maintainer decision.",
-   "request": "(1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2).",
+   "progress": "DONE (branch claude/x01-land). `errno` is a block of its own kind (`BlockKind.errno`, ZigLean/Os/Errno.lean) outside the heap of the logic (`BlockKind.mappedLo` against `liveLo`). `Os.mmap`, `Os.mremap`, macOS `nanosleep`, `malloc` and `free` end with `Os.errnoReturn`: the calling thread's cell gets an arbitrary value, as a new cell does, so a failure before the first `__error()` is covered too. `mremap` to a length whose pages reach the end of the address space may fail with `error.InvalidSyscallParameters` (oracle `OsPolicy.mremapInvalid`). Rules: ZigLean/Sep/Os/Errno.lean (`FTotalTriple.bind_errnoReturn`, `ThreadLocal.bind_errnoReturn`). Regressions: tests/roadmap/os-mmap/Check.lean.",
+   "request": "Done. Not modelled: macOS `pthread_create` and `pthread_kill` return their error and may also store it in `errno`. The gaps were: (1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2).",
    "workaround_sites": [],
    "deletion_plan": ""
   },
@@ -3106,6 +3106,26 @@
     "tests/roadmap/asm-crc32/Crc32/Proofs.lean"
    ],
    "deletion_plan": "Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit."
+  },
+  {
+   "id": "errno-cell-access-rule",
+   "title": "No rule loads or stores the `errno` cell",
+   "status": "open",
+   "requester": "X01 lane (2026-12-26, branch claude/x01-land)",
+   "progress": "",
+   "request": "`std.c._errno().* = 12` (`nomem` of `lib/c/malloc.zig`, Zig 0.17.1) stores through the pointer of `Os.errnoPtr`. The cell's bytes are in no resource (`BlockKind.mappedLo`: a libc call changes them whatever its caller owns), so neither the store rule nor the load rule applies. Needed: a persistent fact that a pointer is the cell of thread `t` (`Mem.kn`: kind `.errno t`, live, 4 bytes, aligned; no `free` or `munmap` ends it) with `errnoPtr` as its source, a store rule that keeps every assertion, and a load rule with an arbitrary result, which needs that the cell never holds an `undefined` byte. The concurrent logic needs nothing more: the kind records the cell's thread, and an access by another thread is `.illegal` (`BlockKind.accessLo`), so no race check can fail there.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "ptr-from-int-held-block",
+   "title": "`@ptrFromInt` of an address inside a held block has no rule that gives its pointer",
+   "status": "open",
+   "requester": "X01 lane (2026-12-26, branch claude/x01-land)",
+   "progress": "",
+   "request": "`std.heap.SmpAllocator` keeps its free lists and its next free slot as integers (`@intFromPtr`) and turns them back with `@ptrFromInt`. `FTriple.ptrFromAddr` frames everything and says nothing about the result. Needed: with a held byte at `p` in a block whose address is known, `@ptrFromInt` of `p`'s address is `p`. True under `AllocPolicy.provenance = .liveBlock` (an address strictly inside a live block's live bytes), and under `.strict` only when no other block, live or dead, covers the address: `munmap` leaves a dead block whose address a later mapping may take (docs/address-reuse.md). So the rule needs the provenance policy as a premise, as the address-sensitive contracts there do.",
+   "workaround_sites": [],
+   "deletion_plan": ""
   }
  ],
  "mechanisms": [

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 294 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 296 rows, 52 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -64,7 +64,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [conc-call-total](#row-conc-call-total) | no total judgment and no fsym walk for a call of a concurrent function (PageAllocator.alloc, M01) | m01-page-total lane (2026-11-26; needs a maintainer decision on the framework) | - | No workaround in the tree: `PageAlloc.fallocSpec` and `PageAllocMacos.fallocSpec` stay `FAllocSpec FLogic.partial`. After the decision: `alloc_spec` becomes an `FTotalTriple` and both `fallocSpec`s `FAllocSpec FLogic.total`, with the invariant unchanged. |
 | [env-host-resource](#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | E03 lane e03-stdio (2026-12-17) | - | - |
 | [sc-order-mixed-threads](#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | C10 | - | - |
-| [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` | X01 lane (2026-12-24, PR #1385) | - | - |
 | [join-state-from-paths](#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | P09 (retry loop, claude/p09-alloc-loop) | `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocInv.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/AllocHead.lean`, `tests/roadmap/alloc-arena/ArenaSpecFixed/Alloc.lean` | Delete `cut`, `Rest`, `At`, `Mid`, `Part`, `MidF`, `Chosen`, `Stolen`, `Searched`, `Placed`, `Roomy`, `pass` and `loop31_part`, and walk the loop in `alloc_ct` alone. |
 | [signal-client-protocol-copies](#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | lane c14-cond-start (2026-12-25, PR #1468) | `Proofs/Shared/Late/Protocol.lean`, `Proofs/Shared/Late/Steps.lean` | After PR #1455 landed: move the shared invariant and its step lemmas to one file of `Proofs/Shared`, make the hand-off and `late` instances of it, and delete the copies in the two sites. The lemmas about the layout alone (`key_EV`, `Three`, `threeW`, `three_o`, `ne_VS`, `ne_VE`) move to `Proofs/Shared/Handoff/Layout.lean`. The statements of `LateCode.run_spec`, `run_safe` and the hand-off's results stay as they are. |
 | [sync-contract-turns](#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | C14 lane fair-gate (2026-12-25) | - | Closes when `gatePair` has an `EventuallyReturnsUnder` theorem over every `MutexImpl` and `CondImpl`, with each progress premise listed in docs/premises.md. |
@@ -75,6 +74,8 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
 | [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated | A02 (software SHA-2, claude/a02-sha2-hash) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`. |
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
+| [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
+| [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 
 ## Closed rows
 
@@ -301,6 +302,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [registry-model-no-stop](#row-registry-model-no-stop) | A call of a registry model that changes the host's state takes no stop in a concurrent function |
 | [undef-ptr-cmpxchg](#row-undef-ptr-cmpxchg) | A pointer compare-exchange compares an `undefined` expected pointer by identity |
 | [undef-ptr-null-test](#row-undef-ptr-null-test) | A null test of an optional pointer that holds an `undefined` pointer answers "not null" |
+| [osm-01-errno-mremap](#row-osm-01-errno-mremap) | OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory` |
 | [record-law-own-dictionaries](#row-record-law-own-dictionaries) | A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts` |
 | [stored-union-payload](#row-stored-union-payload) | An error union stored in a raw stack block is read back only when its payload has `LawfulEnc`: std's `writeStreaming` and `readStreaming` stop at `finiteTryPayloadPtr` |
 | [write-all-loop-invariant](#row-write-all-loop-invariant) | The invariant generator rejects the loop of std's `writeStreamingAll`: its call returns a count that advances the index |
@@ -3054,11 +3056,11 @@ Deletion plan: No workaround was built.
 <a id="row-osm-01-errno-mremap"></a>
 ### #osm-01-errno-mremap OSM-01: a failing mapping call leaves `errno` unchanged, and an oversized `mremap` fails only with `OutOfMemory`
 
-Status: **open**. Requester: X01 lane (2026-12-24, PR #1385).
+Status: **closed**. Requester: X01 lane (2026-12-24, PR #1385).
 
-Progress: Found while reviewing OSM-01 for Zig 0.17.1; both hold for every Zig version. The statement of the premise is unchanged: a new wording is proposed in PR #1385 and is a maintainer decision.
+Historical note: DONE (branch claude/x01-land). `errno` is a block of its own kind (`BlockKind.errno`, ZigLean/Os/Errno.lean) outside the heap of the logic (`BlockKind.mappedLo` against `liveLo`). `Os.mmap`, `Os.mremap`, macOS `nanosleep`, `malloc` and `free` end with `Os.errnoReturn`: the calling thread's cell gets an arbitrary value, as a new cell does, so a failure before the first `__error()` is covered too. `mremap` to a length whose pages reach the end of the address space may fail with `error.InvalidSyscallParameters` (oracle `OsPolicy.mremapInvalid`). Rules: ZigLean/Sep/Os/Errno.lean (`FTotalTriple.bind_errnoReturn`, `ThreadLocal.bind_errnoReturn`). Regressions: tests/roadmap/os-mmap/Check.lean.
 
-Request: (1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2).
+Request: Done. Not modelled: macOS `pthread_create` and `pthread_kill` return their error and may also store it in `errno`. The gaps were: (1) `Os.mmap` and `Os.mremap` never touch the thread's `errno` cell. Counterexample on macOS: `e.* = 0` with `e = std.c._errno()`, a denied `posix.mmap`, then `e.*` is 0 in the model and 12 (`ENOMEM`) natively (aarch64-macos 0.16.0 and 0.17.1; aarch64-linux-musl with libc on all four versions). (2) `Os.mremap` to a length above the address space fails with `error.OutOfMemory`; Linux 7.0 returns `EINVAL` from 2^56 bytes on (observed on x86_64 and aarch64), which std maps to `error.InvalidSyscallParameters`. `std.heap.PageAllocator` turns every `mremap` error into `null`, so its results do not depend on (2).
 
 <a id="row-record-law-own-dictionaries"></a>
 ### #record-law-own-dictionaries A struct with a field stored by another dictionary than its type's registered one (a `bool` up to Zig 0.16, `boolEncLoose`) had no `LawfulEnc`, so the bytes of a stored struct did not fold into its `pts`
@@ -3419,3 +3421,21 @@ Request: A path that replaced an outer local has its own copy of each fact about
 Workaround sites: `tests/roadmap/asm-crc32/Crc32/Proofs.lean`
 
 Deletion plan: Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit.
+
+<a id="row-errno-cell-access-rule"></a>
+### #errno-cell-access-rule No rule loads or stores the `errno` cell
+
+Status: **open**. Requester: X01 lane (2026-12-26, branch claude/x01-land).
+
+Progress: 
+
+Request: `std.c._errno().* = 12` (`nomem` of `lib/c/malloc.zig`, Zig 0.17.1) stores through the pointer of `Os.errnoPtr`. The cell's bytes are in no resource (`BlockKind.mappedLo`: a libc call changes them whatever its caller owns), so neither the store rule nor the load rule applies. Needed: a persistent fact that a pointer is the cell of thread `t` (`Mem.kn`: kind `.errno t`, live, 4 bytes, aligned; no `free` or `munmap` ends it) with `errnoPtr` as its source, a store rule that keeps every assertion, and a load rule with an arbitrary result, which needs that the cell never holds an `undefined` byte. The concurrent logic needs nothing more: the kind records the cell's thread, and an access by another thread is `.illegal` (`BlockKind.accessLo`), so no race check can fail there.
+
+<a id="row-ptr-from-int-held-block"></a>
+### #ptr-from-int-held-block `@ptrFromInt` of an address inside a held block has no rule that gives its pointer
+
+Status: **open**. Requester: X01 lane (2026-12-26, branch claude/x01-land).
+
+Progress: 
+
+Request: `std.heap.SmpAllocator` keeps its free lists and its next free slot as integers (`@intFromPtr`) and turns them back with `@ptrFromInt`. `FTriple.ptrFromAddr` frames everything and says nothing about the result. Needed: with a held byte at `p` in a block whose address is known, `@ptrFromInt` of `p`'s address is `p`. True under `AllocPolicy.provenance = .liveBlock` (an address strictly inside a live block's live bytes), and under `.strict` only when no other block, live or dead, covers the address: `munmap` leaves a dead block whose address a later mapping may take (docs/address-reuse.md). So the rule needs the provenance policy as a premise, as the address-sensitive contracts there do.
