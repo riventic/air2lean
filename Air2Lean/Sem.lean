@@ -4386,14 +4386,24 @@ theorem callValue_call [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} (
       liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
   unfold callValue; rw [h]
 
-/-- Every row but `Io.Group.async`, whose task the caller can run (`callValue_groupAsync`,
-`Air2Lean/SemConc.lean`). -/
+/-- Can a call of the row call back into the program? The caller can run the task of an `Io.Group.async`.
+Reducible: `simp` compares the discharged side condition of `callValue_bound` with it at that transparency. -/
+@[reducible] def callsBack : ThreadFn → Bool
+  | .groupAsync => true
+  | _ => false
+
+/-- Every other row (`callValue_groupAsync` in `Air2Lean/SemConc.lean` is about that one). `h` names the row for
+`simp`, which finds `fn` by it. -/
 theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} {fn : ThreadFn}
-    (h : boundFn? c.func name = some fn) (hf : fn ≠ .groupAsync) (env : Env) (worker : Option String)
-    (args : Array Val) : (callValue c env name worker args : StateT Frame M Value) =
+    (h : (boundFn? c.func name).getD .groupAsync = fn) (hf : callsBack fn = false) (env : Env)
+    (worker : Option String) (args : Array Val) : (callValue c env name worker args : StateT Frame M Value) =
       liftC (evalBound (BodyMonad.targets M) c.func env fn worker args.toList) := by
-  unfold callValue; rw [h]
-  cases fn <;> first | rfl | exact absurd rfl hf
+  unfold callValue
+  cases h' : boundFn? c.func name with
+  | none => rw [h'] at h; subst h; cases hf
+  | some fn' =>
+    rw [h'] at h; subst h
+    cases fn' <;> first | rfl | cases hf
 
 /-- Over memory only a bound concurrent call is stuck, before its operands. -/
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
@@ -6313,7 +6323,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
-  callValue_call callValue_bound boundFn? evalBound spawnTarget Value.asThread Value.asIo
+  callValue_call callValue_bound callsBack boundFn? evalBound spawnTarget Value.asThread Value.asIo
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some

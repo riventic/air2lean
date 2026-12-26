@@ -3560,14 +3560,15 @@ def spawnPolicyT (spawn : CertSpawn) : String :=
 private structure CertTarget where
   f : Func
   ctor : String
-  /-- The captured fields, `c<i>` each. -/
+  /-- The captured fields, `c<i>` each. One whose `Value` does not depend on it (a `std.Io`) has no variable: a
+  rewrite with the target's equation could not find it. -/
   fields : Array Scalar
   /-- A task of an `Io.Group`: the constructor has the group, `g`. -/
   group : Bool
 
 private def CertTarget.binders (t : CertTarget) : String :=
   (if t.group then " (g : Zig.Ptr)" else "") ++
-    String.join (t.fields.mapIdx (fun i sc => s!" (c{i} : {sc.lean})")).toList
+    String.join (t.fields.mapIdx (fun i sc => if sc.ignoresValue then "" else s!" (c{i} : {sc.lean})")).toList
 
 /-- The target with the captured fields `vs`, in the group `g`. -/
 private def CertTarget.term (t : CertTarget) (vs : Array String) (g : String := "g") : String :=
@@ -3577,7 +3578,8 @@ private def CertTarget.term (t : CertTarget) (vs : Array String) (g : String := 
 private def CertTarget.stem (t : CertTarget) (declOf : Func → String) : String :=
   declOf t.f ++ if t.group then "_task" else ""
 
-private def CertTarget.vars (t : CertTarget) : Array String := t.fields.mapIdx fun i _ => s!"c{i}"
+private def CertTarget.vars (t : CertTarget) : Array String :=
+  t.fields.mapIdx fun i sc => if sc.ignoresValue then sc.dec i else s!"c{i}"
 
 private def CertTarget.args (t : CertTarget) : String :=
   s!"[{", ".intercalate (t.fields.mapIdx fun i sc => sc.enc s!"c{i}").toList}]"
@@ -3645,7 +3647,8 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
       s!"  simp only [genC, gen, {ns}.dispatch, Cert.discard_map, air_sem]", ""]
   let arms := covered.map (fun t =>
       s!"  | {t.term t.vars} => exact rel_of_eq ({" ".intercalate
-        (s!"dispatch_{t.stem declOf}" :: (if t.group then ["g"] else []) ++ t.vars.toList)})") ++
+        (s!"dispatch_{t.stem declOf}" :: (if t.group then ["g"] else []) ++
+          (t.vars.zip t.fields).toList.filterMap fun (v, sc) => if sc.ignoresValue then none else some v)})") ++
     others.map fun c => s!"  | .{c} .. => exact liftMem_stuck_le _"
   out := out ++ #[s!"theorem dispatch_le (t : {T}) : Lean.Order.PartialOrder.rel (runTask genC t) ({ns}.dispatch t) := by"] ++
     (if arms.isEmpty then #["  cases t"] else #["  match t with"] ++ arms) ++ #["",
@@ -3806,7 +3809,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
   let errorNames := frag.any (allInsts ·.body |>.any (·.op.isErrorName))
   -- `head`: the function term (default: the generated definition).
   let genRes (f : Func) (args : String) (head := genName f) : String := genResult f args head (isMem f)
-  let entries := max ((errorTableOf funcs).elim 0 (·.size)) <| match funcs[0]? with
+  -- A type table is past the default depth at about 250 types (a function with a `std.Io`).
+  let types := funcs.foldl (fun n f => max n f.types.size) 0
+  let entries := max (if types ≤ 200 then 0 else types) <| max ((errorTableOf funcs).elim 0 (·.size)) <| match funcs[0]? with
     | some f => max f.nameBlocks.errors.size ((tagNameEnums funcs).foldl (fun n (_, fields, _) => max n fields.size) 0)
     | none => 0
   let mut lines : Array String := #[
@@ -3822,7 +3827,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     s!"import {genModule}", "",
     -- One simp set serves every function: an argument a function does not need is expected.
     "set_option linter.unusedSimpArgs false", ""] ++
-    -- The proofs recurse over the error table and the names, one level per entry (`Emit.vectorLit`).
+    -- The proofs recurse over the error table, the names and the types, one level per entry (`Emit.vectorLit`).
     (if entries ≤ 64 then #[] else #[s!"set_option maxRecDepth {512 + 8 * entries}", ""]) ++ #[
     s!"namespace {ns}.AirCert", "", "open Air2Lean Air2Lean.Sem", "",
     "/-! Certified: " ++ (if frag.isEmpty then "(none)" else ", ".intercalate (frag.toList.map (s!"`{·.name}`"))),
@@ -3927,7 +3932,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     -- `none = none`, which does not discharge the premise of `Sem.callValue_call`.
     if (panicCallee? n).isNone then if let some f := funcs[0]? then
       let row := match Sem.boundFn? f n with
-        | some fn => s!"some {(repr fn).pretty}"
+        | some fn => s!"some .{((repr fn).pretty.splitOn ".").getLastD ""}"
         | none => "none"
       lines := lines.push s!"theorem bound_{k} : threadFn? {str n} {ioModelT f} = {row} := (rfl)"
       panicLemmas := panicLemmas.push (n, s!"bound_{k}")
