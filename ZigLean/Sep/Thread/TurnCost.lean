@@ -40,14 +40,21 @@ def Res.addTurns (r : Res) (n : Nat) : Res :=
   simp [Res.turns, Res.addTurns, Ghost.ofAC]
 
 @[simp] theorem Res.addTurns_zero (r : Res) : r.addTurns 0 = r := by
-  simp [Res.addTurns, Ghost.ofAC, ACell.fragAt_zero]
+  show Res.mk _ _ (r.gh.add (Ghost.ofAC (ACell.fragAt .turn 0))) = r
+  rw [ACell.fragAt_zero, show Ghost.ofAC ACell.unit = Ghost.unit from rfl, Ghost.add_unit]
 
 @[simp] theorem Res.addTurns_unmetered (r : Res) (n : Nat) :
     (r.addTurns n).gh.ac.frag .unmetered = r.gh.ac.frag .unmetered := by
   simp [Res.addTurns, Ghost.ofAC, ACell.fragAt]
 
+@[simp] theorem Res.excl_addTurns (r : Res) (n : Nat) : (r.addTurns n).excl = r.excl :=
+  Res.excl_addGh
+
+@[simp] theorem Res.shared_addTurns (r : Res) (n : Nat) : (r.addTurns n).shared = r.shared :=
+  Res.shared_addGh
+
 theorem Res.addTurns_sep (r : Res) (n : Nat) : ((fun r' => r' = r) ⋆ Zig.turns n) (r.addTurns n) :=
-  sep_fragOwn_intro rfl .turn n
+  sep_fragOwn_intro (R := fun r' => r' = r) rfl .turn n
 
 theorem Res.eq_addTurns {r r' : Res} {n : Nat} (h : ((fun r' => r' = r) ⋆ Zig.turns n) r') :
     r' = r.addTurns n := by
@@ -82,6 +89,7 @@ theorem FOwned.addTurns {r rO : Res} {m : Mem} (ho : FOwned (Conc.upd (fun _ => 
   obtain ⟨r₁, r₂, -, rfl, h₁, h₂⟩ := hs
   obtain rfl : r₁ = r := by simpa only [partOf, Conc.upd_self] using h₁
   obtain rfl : r₂ = rnil := by cases r₂; obtain ⟨rfl, rfl, rfl⟩ := h₂; rfl
+  replace hh : Holds m (rsum r₁ rnil) rO := hh
   rw [rsum_rnil] at hh
   refine ⟨⟨r₁.addTurns n, ?_, hh.addFrag rfl n fun L hL => ?_⟩, fun u hu => ?_, fun u hu => ?_, hcs,
     hco, fun u => ?_, hnO⟩
@@ -91,7 +99,8 @@ theorem FOwned.addTurns {r rO : Res} {m : Mem} (ho : FOwned (Conc.upd (fun _ => 
   · simp [hr, hO] at hL
   · obtain rfl : u = 0 := by unfold ThreadId at *; omega
     have := how 0 hu
-    rw [Conc.upd_self] at this ⊢; exact this
+    rw [Conc.upd_self] at this ⊢
+    exact ⟨by rw [Res.excl_addTurns]; exact this.1, by rw [Res.shared_addTurns]; exact this.2⟩
   · rw [Conc.upd_ne _ _ (by unfold ThreadId at *; omega)]
     exact ⟨rfl, rfl, rfl⟩
   · by_cases hu : u = 0
@@ -129,7 +138,7 @@ theorem Covered.charged (h : P.Covered t N G g)
 /-- The turn cost (module doc). -/
 def turnCost (part : γ → Res) (B : Nat) (x : Nat → (ThreadId → γ) → Nat) (N : Nat)
     (G : ThreadId → γ) : Nat :=
-  1 + (B + 1) * tsum N (fun u => (part (G u)).turns) + min B (x N G)
+  1 + (B + 1) * tsum N (fun u => (part (G u)).turns) + Min.min B (x N G)
 
 /-- The threads that hold a duty. -/
 def dutyDue (part : γ → Res) (G : ThreadId → γ) (u : ThreadId) : Prop :=
@@ -158,7 +167,7 @@ theorem turnCost_pay (ht : t < N) {j : Nat} (h : (part g).turns + j + 1 ≤ (par
   omega
 
 theorem turnCost_le (ht : t < N) (h : (part g).turns ≤ (part (G t)).turns) {a : Nat}
-    (hx : min B (x N (upd G t g)) + a ≤ min B (x N G)) :
+    (hx : Min.min B (x N (upd G t g)) + a ≤ Min.min B (x N G)) :
     turnCost part B x N (upd G t g) + a ≤ turnCost part B x N G := by
   have hs := tsum_turns (part := part) (G := G) ht g
   have := Nat.mul_le_mul_left (B + 1) (show tsum N (fun u => (part (upd G t g u)).turns) ≤
@@ -175,7 +184,7 @@ theorem Covered.pay (hc : P.cost = some (turnCost part B x)) (ht : t < N)
 /-- A stop that makes the number `x` smaller costs the thread no turn. -/
 theorem Covered.of_lt (hc : P.cost = some (turnCost part B x)) (ht : t < N)
     (h : (part g).turns ≤ (part (G t)).turns)
-    (hx : min B (x N (upd G t g)) + 1 ≤ min B (x N G)) : P.Covered t N G g := fun cr hcr => by
+    (hx : Min.min B (x N (upd G t g)) + 1 ≤ Min.min B (x N G)) : P.Covered t N G g := fun cr hcr => by
   rw [hc] at hcr; cases hcr
   exact ⟨one_le_turnCost, .inl (turnCost_le ht h hx)⟩
 
@@ -183,7 +192,7 @@ theorem Covered.of_lt (hc : P.cost = some (turnCost part B x)) (ht : t < N)
 thread's own ghost value (`D`). -/
 theorem Covered.excuse (hc : P.cost = some (turnCost part B x)) {D : γ → Prop}
     (hd : ∀ G u, P.Due G u ↔ D (G u)) (ht : t < N) (h : (part g).turns ≤ (part (G t)).turns)
-    (hx : min B (x N (upd G t g)) ≤ min B (x N G)) (hnd : ¬ D (G t))
+    (hx : Min.min B (x N (upd G t g)) ≤ Min.min B (x N G)) (hnd : ¬ D (G t))
     (hu : ∃ u < N, D (G u)) : P.Covered t N G g := fun cr hcr => by
   rw [hc] at hcr; cases hcr
   have hkeep : ∀ u, P.Due G u → P.Due (upd G t g) u := fun u hu => by
@@ -199,8 +208,8 @@ theorem Charged.spawn (hc : P.cost = some (turnCost part B x)) {D : γ → Prop}
     (hd : ∀ G u, P.Due G u ↔ D (G u)) (ht : t < N) {tgt : Tgt} {j : Nat}
     (h : (part g).turns + j + 1 ≤ (part (G t)).turns) (hf : ¬ P.fin g)
     (hin : ∀ g₀, P.init tgt g₀ → ¬ P.fin g₀ ∧ (part g₀).turns ≤ j ∧
-      ∀ G m, P.inv G m → min B (x (m.threads.size + 1) (upd G m.threads.size g₀)) ≤
-        min B (x m.threads.size G)) :
+      ∀ G m, P.inv G m → Min.min B (x (m.threads.size + 1) (upd G m.threads.size g₀)) ≤
+        Min.min B (x m.threads.size G)) :
     P.Charged t (.spawn tgt) N G g := fun cr hcr => by
   rw [hc] at hcr; cases hcr
   refine ⟨(B + 1) * j, ⟨hf, fun g₀ hg₀ => ?_⟩, one_le_turnCost, .inl (turnCost_pay ht h)⟩

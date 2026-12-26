@@ -361,7 +361,8 @@ theorem Of.holdA_wp (hP : T.Of P) {b : LPh} (x' : X)
       show T.RA (fun u => (upd (upd G t _) t _ u).2) r
       rw [upd_upd, ex]; exact hR v r hq)
     (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩) (fun rX m' r _ hU _ hs hth hi' => ?_)
-    (fun v m' r hc' hth hq hi' => h v m' r hc' hth hq (by rwa [upd_upd] at hi')) (.inr hP.cost)
+    (fun v m' r hc' hth hq hi' => h v m' r hc' hth hq (by rwa [upd_upd] at hi'))
+    (.inl (.inr hP.cost))
   refine T.pair.U_partStep hU hs hi' (by rw [upd_self]; rfl) (by rw [upd_self]; rfl)
     (fun r' hr => ?_) fun sB rL rH rY he _ _ hu => ?_
   · have h : T.RB (fun u => (upd G t (gv .holds rA b rB rp x) u).2) r' := hr
@@ -392,7 +393,8 @@ theorem Of.holdB_wp (hP : T.Of P) {a : LPh} (x' : X)
       show T.RB (fun u => (upd (upd G t _) t _ u).2) r
       rw [upd_upd, ex]; exact hR v r hq)
     (fun r => by rw [upd_self]; exact ⟨rfl, rfl, rfl⟩) (fun rX m' r _ hU _ hs hth hi' => ?_)
-    (fun v m' r hc' hth hq hi' => h v m' r hc' hth hq (by rwa [upd_upd] at hi')) (.inr hP.cost)
+    (fun v m' r hc' hth hq hi' => h v m' r hc' hth hq (by rwa [upd_upd] at hi'))
+    (.inl (.inr hP.cost))
   refine T.pair.symm.U_partStep hU hs hi' (by rw [upd_self]; rfl) (by rw [upd_self]; rfl)
     (fun r' hr => ?_) fun sB rL rH rY he _ _ hu => ?_
   · have h : T.RA (fun u => (upd G t (gv a rA .holds rB rp x) u).2) r' := hr

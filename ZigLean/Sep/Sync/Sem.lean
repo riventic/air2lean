@@ -1349,7 +1349,8 @@ theorem Fits.wp_cnt (hS : L.Fits S.prim P U ok) (hcost : P.cost = none) {α : Ty
       show L.part (L.set g .holds r) = L.part (upd G t (L.set g .holds rL) t)
       rw [upd_self, L.part_set, L.part_set], L.held_set _ _ _⟩)
     (fun rX m' r hL hU _ hfs _ hL' => ?_)
-    (fun a m' r hc' ht hq hi' => h a m' r hc' ht hq (by rwa [upd_upd] at hi')) (.inr hcost)
+    (fun a m' r hc' ht hq hi' => h a m' r hc' ht hq (by rwa [upd_upd] at hi'))
+    (.inl (.inr hcost))
   -- `U`: a step of the semaphore's own code that keeps the places
   have hsub := hS.sub _ rX m hU
   have hht : L.ph (upd G t (L.set g .holds rL) t) = .holds := by rw [upd_self, L.ph_set]
@@ -1474,7 +1475,7 @@ theorem Fits.wp_take (hS : L.Fits S.prim P U ok) (hcost : P.cost = none) {α : T
     (Qh := fun a => Qa a ⋆ S.Pool (S.xs (upd G t (gx (S.xs (upd G t g))))))
     (g' := fun rp rh => S.set (L.set (L.setPart (gx (S.xs (upd G t g))) rp) .holds rh)
       (.pst (C.S.hist m) (m.clocks[t]!)))
-    hi hc (by rw [upd_self, L.ph_set]) ?_ ?_ ?_ ?_ ?_ ?_ (.inr hcost)
+    hi hc (by rw [upd_self, L.ph_set]) ?_ ?_ ?_ ?_ ?_ ?_ (.inl (.inr hcost))
   · refine FTTriple.conseq ((FTTriple.frame (R := S.Pool (S.xs (upd G t g))) htt).frameL
       (R := fun r => r = L.part g)) (fun _ h => h) (fun a r hq => ?_)
     have h1 := sep_mono_right (fun _ => sep_mono_right hpool) hq
@@ -1543,7 +1544,7 @@ theorem Fits.wp_give (hS : L.Fits S.prim P U ok) (hcost : P.cost = none) {α : T
       (up (pts S.p 8 (S.cnt (upd G t g))) ⋆ S.Pool (S.xs (upd G t g)))))
     (Qp := fun _ rp => rp = L.part gx) (Qh := fun a => Qa a ⋆ S.Pool (S.xs (upd G t gx)))
     (g' := fun _ rh => S.set (L.set gx .holds rh) (.pst (C.S.hist m) (m.clocks[t]!)))
-    hi hc (by rw [upd_self, L.ph_set]) ?_ ?_ ?_ ?_ ?_ ?_ (.inr hcost)
+    hi hc (by rw [upd_self, L.ph_set]) ?_ ?_ ?_ ?_ ?_ ?_ (.inl (.inr hcost))
   · refine FTTriple.conseq (((FTTriple.frame (R := S.Pool (S.xs (upd G t g))) htt).frameL
       (R := fun r => r = rT)).frameL (R := fun r => r = L.part gx)) (fun _ h => h)
       (fun a r hq => sep_mono_right (fun r' hr' => sep_mono_right hpool

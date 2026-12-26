@@ -546,7 +546,8 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
   act. A turn may leave the number as it is only if it is `Proto.Excused`: the thread was not due,
   some thread is due, and every due thread stays due. A **due thread can always go on**
   (`Proto.StopOk`): it waits at a join only of an ended thread, not at a gate, and it does not sleep.
-  While a thread sleeps at a futex, some thread is due. So a waiter may try again any number of times
+  In a turn that puts a thread to sleep at a futex, some thread is due; later nobody need be, since a
+  sleeping thread takes no turn. So a waiter may try again any number of times
   while somebody has to act, and a wait while nobody is due has no proof (`free_needs_due`).
 * **No result.** `Safe`'s `leaf none` case is `Partial ∨ depth = 0` (`Partial := strict = false
   ∨ cost = none`): a strict protocol with a cost needs every `MemM` step to return. The FOwned
@@ -568,10 +569,18 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
   assumes that a step stops the native program (`raw_unspecified` in
   `tests/roadmap/sep-auto/SepAuto/WP.lean`). `run_native` states it of every run.
 * **`cost = none` is exactly the partial-correctness `Safe`** (`Safe.sync_none`; no existing
-  statement changes). The generic rules (`WP.sync`, `pickC`, `spawnC`, `joinC`, futex, group,
-  lock rules, …) take `(hcost : P.cost = none := by first | rfl | assumption)`, which a concrete
-  protocol discharges by `rfl`; `WP.syncC` is the charged form. The reusable Sync contracts
-  quantify over protocols with `P.cost = none`, which is what they meant before the field.
+  statement changes). Each generic rule (`WP.pickC_charged`, `spawnC_charged`, `joinC_charged`, the
+  futex, yield and group rules) has the stop's charge as a premise (`Proto.Charged`), and its form for
+  `(hcost : P.cost = none := by first | rfl | assumption)` is the instance `Charged.of_none`. The
+  reusable Sync contracts quantify over protocols with `P.cost = none`; what a mutex costs in a
+  protocol that counts turns is an optional part of its contract (`MutexImpl.Turns`, next item).
+* **The turns of a client** (`ZigLean/Sep/Thread/TurnCost.lean`). `turnCost part B x` counts the
+  `turns` that all threads hold in their parts, so a thread pays by giving up one
+  (`Covered.pay`, `Charged.spawn`, `EndCharged.pay`); `main` gets the turns at the start
+  (`FOwned.addTurns`). `FLock.Counts` (`ZigLean/Sep/Sync/LockTurns.lean`) is the cost of a protocol
+  with a lock: the holder and a thread about to wake are due, so a retry and a futex wait cost the
+  waiter nothing. `Io.Mutex` takes two turns for a `lock` and two for an `unlock`
+  (`IoMutexCode.turns`), however often it retries or sleeps.
 * **The theorems** (`ZigLean/Conc/Returns.lean`), for a strict protocol proof with `cost = some cr`:
 
   | Theorem | Oracles | Turns |
