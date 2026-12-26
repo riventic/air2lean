@@ -79,6 +79,7 @@ theorem sentinelFrom_of_at {m : Mem} {p : Ptr} {b : BlockId} {blk : Block} {s : 
     (hp : p.block = some b) (hb : m.blocks[b]? = some blk) (hl : blk.live = true)
     (h0 : 0 ≤ p.off) (hlo : blk.kind.mappedLo ≤ p.off.toNat)
     (hk : blk.bytes[p.off.toNat]? = some (.int s)) : m.sentinelFrom p s = true := by
+  replace hlo := Nat.le_trans (blk.kind.accessLo_le m.current) hlo
   obtain ⟨pb, po⟩ := p
   simp only at hp h0 hlo hk; subst hp
   have hlt : po.toNat < blk.bytes.size := by
@@ -98,6 +99,7 @@ theorem sentinelFrom_of_mem {m : Mem} {p : Ptr} {b : BlockId} {blk : Block} {s :
     (h0 : 0 ≤ p.off) (hlo : blk.kind.mappedLo ≤ p.off.toNat)
     (hk : Byte.int s ∈ blk.bytes.extract p.off.toNat (p.off.toNat + n)) :
     m.sentinelFrom p s = true := by
+  replace hlo := Nat.le_trans (blk.kind.accessLo_le m.current) hlo
   obtain ⟨pb, po⟩ := p
   simp only at hp h0 hlo hk; subst hp
   obtain ⟨i, hi, he⟩ := Array.mem_iff_getElem.mp hk

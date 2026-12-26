@@ -19,7 +19,6 @@ deriving instance ToExpr for ZigVersion
 deriving instance ToExpr for Endian
 deriving instance ToExpr for FloatSemantics
 deriving instance ToExpr for Dialect
-deriving instance ToExpr for AllocatorModel
 deriving instance ToExpr for IoModel
 deriving instance ToExpr for Ty
 deriving instance ToExpr for Val
@@ -38,6 +37,8 @@ deriving instance ToExpr for FloatRoundOp
 deriving instance ToExpr for LibmOp
 deriving instance ToExpr for AtomicOrder
 deriving instance ToExpr for RmwOp
+deriving instance ToExpr for FastBin
+deriving instance ToExpr for FastUn
 
 deriving instance ToExpr for Op, SwitchCase, Inst
 deriving instance ToExpr for SentinelItem

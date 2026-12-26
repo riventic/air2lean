@@ -731,7 +731,7 @@ def memChecks : List Check := [
   ⟨"mem.slice.view", withBytes fun p => do
     let f := fn #[tSlice] #[⟨1, tU8, .sliceElemVal (.inst 0) (cIdx 2)⟩, ret 2 (.inst 1)]
     let view : InstId → Option (Array Value) := fun k => if k = 0 then some #[u8 1, u8 2, u8 3, u8 4] else none
-    let (e, _) ← (execBody ⟨{ funcs := #[] }, f, [whole p], oracle, view⟩ f.body.toList (fun _ => none)).run {}
+    let (e, _) ← (execBody ⟨{ funcs := #[] }, f, [whole p], oracle, view, []⟩ f.body.toList (fun _ => none)).run {}
     match e with
     | .ret v => pure v
     | _ => StateT.lift Sem.stuck, .val (u8 3)⟩,
@@ -1343,6 +1343,21 @@ def budgeted (S : Nat) (f : Func) (args : List Value) : Zig.MemM Value := do
   modify fun m => { m with stacks := #[{ budget := some S }] }
   exec f args { funcs := #[f] }
 
+/-- A block local in one branch of a conditional. -/
+def branchBlock : Func :=
+  fn #[tBool] #[⟨1, tNoret, .condBr (.inst 0)
+    #[⟨2, tPU8, .alloc⟩, ⟨3, tPU8, .bitcast false (.inst 2)⟩, store 4 3 (cU8 7), load 5 tU8 3, ret 6 (.inst 5)]
+    #[ret 7 (cU8 2)]⟩]
+
+/-- `count` with a block local in its loop, which each iteration stores to and loads from. -/
+def loopBlock : Func :=
+  fn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (cU8 0), ⟨3, tNoret, .loop #[load 4 tU8 1,
+    ⟨11, tPU8, .alloc⟩, ⟨12, tPU8, .bitcast false (.inst 11)⟩, store 13 12 (.inst 4), load 14 tU8 12,
+    ⟨5, tBool, .cmp .lt (.inst 14) (.inst 0)⟩,
+    ⟨6, tNoret, .condBr (.inst 5)
+      #[⟨7, tU8, .arith .add .checked (.inst 4) (cU8 1)⟩, store 8 1 (.inst 7), ⟨9, tNoret, .«repeat» 3⟩]
+      #[ret 10 (.inst 14)]⟩]⟩]
+
 /-- The stack depth that a run of `recursive` (base case) leaves behind under the budget `S`. -/
 def frameLeft (S : Nat) : Zig.MemM Value := do
   let _ ← budgeted S recursive [.bool false, .ptr Zig.Ptr.null]
@@ -1394,6 +1409,12 @@ def flowChecks : List Check := [
   ⟨"flow.entry.frame.released", frameLeft 16, .val (u64 0)⟩,
   -- A function without recursion charges no frame.
   ⟨"flow.entry.frame.nonrecursive", budgeted 0 countMem [u8 2, .ptr Zig.Ptr.null], .val (u8 2)⟩,
+  -- The stack blocks are allocated at the entry: one in a branch that does not run is charged too,
+  -- and one in a loop is charged once (`Sem.slotsOf`).
+  good "flow.entry.block.nested" branchBlock [.bool true] (u8 7),
+  ⟨"flow.entry.block.charged", budgeted 1 branchBlock [.bool false], .err .stackOverflow⟩,
+  ⟨"flow.entry.block.fits", budgeted 2 branchBlock [.bool false], .val (u8 2)⟩,
+  ⟨"flow.entry.block.loop", budgeted 2 loopBlock [u8 3], .val (u8 3)⟩,
   bad "flow.unreachable" (fn #[] #[⟨0, tNoret, .unreach⟩]) [] .unreachable,
   bad "flow.trap" (fn #[] #[⟨0, tNoret, .trap⟩]) [] .panic,
   good "flow.try.payload" tryFn [.errOk (u8 7)] (u8 7),
@@ -3602,7 +3623,6 @@ def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array 
   #[capture, bcall 10 t name #[.inst 1, .inst 2, .inst 9] (some worker)]
 def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
-def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
 def ok3 : Array Inst := #[ret 91 (cU8 3)]
 /-- `if (r is an error) return true; <rest>; return false`. -/
 def isErrOr (k : InstId) (rest : Array Inst) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
@@ -3661,13 +3681,6 @@ def boundChecks : List Whole := [
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
   { name := "bound.futexWake.none", child := childStore ++ childRet, want := [.val (u32 7), .err .deadlock],
     main := spawnI ++ #[waitI 12 tVoid "Io.futexWaitUncancelable__anon_3" (cU32 0), joinI 13] ++ retCell },
-  -- `os_unfair_lock`.
-  { name := "bound.osLock.held", main := #[lockI 10 tVoid "lock", lockI 11 tBool "tryLock", ret 12 (.inst 11)],
-    want := [.val (.bool false)] },
-  { name := "bound.osLock.free", want := [.val (.bool true)],
-    main := #[lockI 9 tVoid "lock", lockI 10 tVoid "unlock", lockI 11 tBool "tryLock", ret 12 (.inst 11)] },
-  { name := "bound.osLock.twice", main := #[lockI 10 tVoid "lock", lockI 11 tVoid "lock"] ++ ok3, want := [.err .illegal] },
-  { name := "bound.osUnlock.free", main := #[lockI 10 tVoid "unlock"] ++ ok3, want := [.err .illegal] },
   -- `Io.Group.async`: a thread, this thread, or deferred to the await, which waits for each.
   { name := "bound.groupAsync.await", child := childStore ++ childRet, want := [.val (u32 7)],
     main := groupTask tVoid "Io.Group.async__anon_5" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },

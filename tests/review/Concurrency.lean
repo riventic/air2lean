@@ -1,4 +1,5 @@
 import ZigLean.Conc
+import ZigLean.Os.UnfairLock
 
 open Zig
 
@@ -238,8 +239,8 @@ function terminates the process); a contended lock with a sleeping waiter still 
 the word of a held lock has no program value (`.unspecified`), a free one reads `0`, and a
 recursive lock is `.illegal`. -/
 private def unfairTests : IO Unit := do
-  let lock := fun (p : Ptr) => (Zig.osUnfairLockC (Tgt := Bool × Ptr) (σ := Unit) p).run' ()
-  let unlock := fun (p : Ptr) => (Zig.osUnfairUnlockC (Tgt := Bool × Ptr) (σ := Unit) p).run' ()
+  let lock := Zig.Os.Darwin.os_unfair_lock_lock (Tgt := Bool × Ptr)
+  let unlock := Zig.Os.Darwin.os_unfair_lock_unlock (Tgt := Bool × Ptr)
   -- the target: `(true, p)` unlocks the lock of another thread; `(false, p)` locks, then unlocks
   let dispatch : Bool × Ptr → ConcM (Bool × Ptr) Unit := fun (foreign, p) =>
     if foreign then unlock p else do lock p; unlock p

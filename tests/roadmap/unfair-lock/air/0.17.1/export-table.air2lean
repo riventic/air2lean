@@ -1,0 +1,22 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "exports": [
+  {
+   "name": "main",
+   "linkage": "strong",
+   "visibility": "default",
+   "function": {
+    "module": "std",
+    "name": "start.main",
+    "cc": "aarch64_aapcs_darwin"
+   }
+  },
+  {
+   "name": "_mh_execute_header",
+   "linkage": "weak",
+   "visibility": "default",
+   "function": null
+  }
+ ]
+}

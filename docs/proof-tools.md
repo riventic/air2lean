@@ -168,7 +168,7 @@ non-comment proof lines. Statements were unchanged.
 | Proof | Before | After |
 |---|---|---|
 | `bump_spec` (`Proofs/Slices/Sep.lean`, pointer load/add/store/load) | 11 | 4 |
-| `reverse_step` (then in `Proofs/Slices/Sep.lean`, now `Slices.Reverse.step` in `Proofs/Slices/Reverse.lean`; two indexed loads and stores in a `u32` slice) | 64 | 52 |
+| `reverse_step` (then in `Proofs/Slices/Sep.lean`, since deleted: the invariant is generated, `Proofs/Slices/Inv.lean`; two indexed loads and stores in a `u32` slice) | 64 | 52 |
 | `Lists.reverse_step` (`Proofs/Lists/Sep.lean`, in-place list reversal step; the file is deleted, its full-state replacement is `Proofs/Lists/Linked.lean`) | 28 | 19 |
 | `Lists.freeAll_step` (`Proofs/Lists/Sep.lean`, read `next`, then free the node; replaced by `Proofs/Lists/Alloc.lean`) | 19 | 16 |
 | node triples `node_next_total`, `node_set_next_total`, `node_free_total`, `list_cons_eq` (new, shared) | — | 10 |
@@ -368,7 +368,7 @@ theorem mutexCounter_completes :
 
 The same witness is stated again over the translations of other Zig versions and targets (the case
 theorems of [theorem-inventory.md](theorem-inventory.md)). The run's path differs between them (a
-macOS `std.Thread.Mutex` enters `Zig.osUnfairLockC`'s loop on every lock, a Linux one only when
+macOS `std.Thread.Mutex` enters the loop of `os_unfair_lock_lock` on every lock, a Linux one only when
 contended), and std functions may have other names or not exist. The proof names no generated
 declaration, so it covers every translation whose run needs at most its `n` passes.
 

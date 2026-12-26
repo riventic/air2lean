@@ -120,7 +120,8 @@ example : ({ instrs := [.bin .mov .w32 (.loc (.vreg 2)) (.vreg 0),
              inputs := [(.vreg 2, .w32)], outputs := [(.vreg 0, .w32), (.mem 1, .w32)],
              early := [.vreg 0] } : Block).check = none := by decide
 -- A clobbered register carries an operand.
-example : ({ instrs := [], inputs := [(rax, .w32)], outputs := [], clobbers := [0] } : Block).check
+example : ({ instrs := [], inputs := [(rax, .w32)], outputs := [],
+             clobbers := [.gpr 0] } : Block).check
     = some .declaration := by decide
 
 /-! ## `rep` string instructions (`ZigLean/Isa/X86String.lean`)

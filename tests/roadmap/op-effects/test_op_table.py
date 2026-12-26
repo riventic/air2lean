@@ -136,14 +136,18 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(len(decoded), len(set(decoded)))
         self.assertEqual(decoded, list_tags(self.normalize, 'decodedTags'))
         rows = self.table['tags']
-        self.assertEqual({t for t, r in rows.items() if r['constructor']}, set(decoded))
-        for tag in decoded:
+        flagged = {t for t in rows if '_optimized' in t}
+        self.assertEqual({t for t, r in rows.items() if r['constructor']}, {*decoded, *flagged})
+        # `normalizeOp` reads a flagged tag as the strict tag's operation, flagged.
+        self.assertEqual({rows[t]['constructor'] for t in flagged}, {'fastBin', 'fastUn'})
+        self.assertLessEqual({t.replace('_optimized', '') for t in flagged}, set(decoded))
+        for tag in {*decoded, *flagged}:
             self.assertTrue(rows[tag]['effect'] and rows[tag]['emit'], tag)
         for name, column in (('runtimeTagReasons', 'runtime_reason'), ('exporterTagReasons', 'exporter_reason')):
             tags = reason_tags(self.normalize, name)
             self.assertTrue(tags, name)
             self.assertEqual(set(coverage.table_reasons(self.table, column)), set(tags), name)
-        self.assertEqual(set(rows), set(decoded) | {t for t, r in rows.items() if r['runtime_reason'] or r['exporter_reason']})
+        self.assertEqual(set(rows), {*decoded, *flagged} | {t for t, r in rows.items() if r['runtime_reason'] or r['exporter_reason']})
 
     def test_every_op_constructor_has_a_tag(self):
         ops = op_constructors((ROOT / 'Air2Lean/Air/Op.lean').read_text())
