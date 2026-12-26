@@ -1543,6 +1543,8 @@ jobs:
           bash tests/roadmap/loop-tactics/search/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Search.log"
           # Loops that offer the rest of a slice to a call, the offer family (P09).
           bash tests/roadmap/loop-tactics/offer/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Offer.log"
+          # Loops that let a call fill the rest of a buffer, the fill family (P09).
+          bash tests/roadmap/loop-tactics/fill/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Fill.log"
           # List walks whose locals keep nodes that they passed, the keeping walk (P09).
           bash tests/roadmap/loop-tactics/keep/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Keep.log"
           # Loops that count over items and handle each by calls and inner loops, the sweep (P09).
