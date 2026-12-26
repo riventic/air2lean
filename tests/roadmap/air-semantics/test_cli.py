@@ -49,7 +49,9 @@ EXCLUDED = {
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
-    'atomics': ['atomics.mpWriter', 'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.ww'],
+    'atomics': ['atomic.Value(u32).init', 'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.mpWriter',
+                'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.sbRelaxed', 'atomics.stackPush',
+                'atomics.twoPlusTwoW', 'atomics.ww'],
     'basic': ['basic.absDiff', 'basic.clampAdd', 'basic.classify', 'basic.scale', 'basic.sum', 'basic.tardiness',
               'basic.totalWeightedTardiness', 'basic.weightedTardiness'],
     'errors': ['errors.digitOrZero', 'errors.parseDigit', 'errors.sumDigits'],
@@ -64,7 +66,8 @@ CERTIFIED = {
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
                'slices.sumSlice', 'slices.sumZ', 'slices.total'],
-    'threads': ['threads.bump', 'threads.disjoint', 'threads.race', 'threads.swapFlag', 'threads.writeFlag'],
+    'threads': ['atomic.Value(threads.Phase).init', 'atomic.Value(u32).init', 'threads.bump', 'threads.disjoint',
+                'threads.race', 'threads.swapFlag', 'threads.writeFlag', 'threads.xchgRace'],
     'vectors': ['vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
                 'vectors.orLanes', 'vectors.pick', 'vectors.reverse', 'vectors.sMod', 'vectors.sRem', 'vectors.satAdd',
                 'vectors.splatAdd', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',
@@ -132,6 +135,17 @@ def claim_trusted(text, needs_le):
             for name, passes in trusted.items()}
 
 
+# Concurrent functions that call certified functions: every behaviour of the AIR run is the generated
+# definition's, and no theorem has the other direction (docs/air-semantics.md, §Concurrent functions).
+SOUND_ONLY = {'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.sbRelaxed', 'atomics.stackPush', 'atomics.twoPlusTwoW',
+              'threads.xchgRace'}
+
+
+def stem(ex, name):
+    """The certificate's name of the function NAME: `mangleName` of `Air2Lean/Emit.lean`."""
+    return re.sub(r'\W', '_', name.removeprefix(ex + '.').replace(')', ''))
+
+
 def check_example(binary, ex, work):
     plain = work / f'{ex}.lean'
     cert = work / f'{ex}.cert.lean'
@@ -196,21 +210,21 @@ def check_example(binary, ex, work):
     assert not canon.exists(), f'{ex}: combined mode wrote an output file'
     assert combined.stdout == result.stdout + plain.read_text(), ex
     for name in certified:
-        # The certificate's stem: the generated name (prefix stripped), other characters as `_`.
-        decl = re.sub(r'\W', '_', name.removeprefix(ex + '.'))
+        decl = stem(ex, name)
         # Equality with `run`. A function without memory with a slice parameter is certified at the
         # call boundary through its view (`_view`, and `_step` up to read entries; when it calls
-        # certified functions, `_call` from their answers and `_run` for the program). No example
-        # has a function with one direction only (`_sound` without `_eq` or `_run`).
+        # certified functions, `_call` from their answers and `_run` for the program). Only the
+        # concurrent functions with certified calls have one direction (`_sound`).
         if re.search(rf'^theorem {decl}_view ', text, re.M):
             assert re.search(rf'^theorem {decl}_step ', text, re.M) or (
                 re.search(rf'^theorem {decl}_call ', text, re.M) and
                 re.search(rf'^theorem {decl}_run ', text, re.M)), (ex, name)
             continue
         assert re.search(rf'^theorem {decl}_step ', text, re.M), (ex, name)
-        assert re.search(rf'^theorem {decl}_(run|eq) ', text, re.M), (ex, name)
-    if any(not re.search(rf'^theorem {re.sub(r"\W", "_", n.removeprefix(ex + "."))}_view ', text, re.M)
-           for n in certified):
+        both = re.search(rf'^theorem {decl}_(run|eq) ', text, re.M)
+        assert bool(both) != (name in SOUND_ONLY), (ex, name)
+        assert both or re.search(rf'^theorem {decl}_sound ', text, re.M), (ex, name)
+    if any(not re.search(rf'^theorem {stem(ex, n)}_view ', text, re.M) for n in certified):
         assert re.search(r'^theorem run_le_gen ', text, re.M)
     if certified:
         # The step policies are one kernel evaluation (the call graph computed once); each

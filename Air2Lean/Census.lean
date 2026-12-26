@@ -26,13 +26,12 @@ open Lean (Json toJson)
 def semReasons (p : Program) (f : Func) : List String :=
   let all := Certificate.allInsts f.body
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
-  let allocs : Std.HashSet InstId :=
-    all.foldl (fun s i => if i.op matches .alloc then s.insert i.id else s) {}
+  let byId : Std.HashMap InstId Inst := all.foldl (fun m i => m.insert i.id i) {}
   let kind (what : String) (t : TyId) : Option String :=
     (Sem.kindReason f 3 t).map (s!"{what}: {·}")
   f.params.toList.filterMap (kind "parameter") ++ (kind "result" f.ret).toList ++
     all.toList.flatMap fun i =>
-      (Sem.unsupported f allocs.contains (types[·]?) (fun n => (p.lookup n).isSome) i).map
+      (Sem.unsupported f (Sem.cellPtr f (byId[·]?) (all.size + 1)) (types[·]?) (fun n => (p.lookup n).isSome) i).map
         (s!"{i.op.ctorName}: {·}")
 
 /-- How far the certificate generator went for a translation: `built` (the whole file, not
