@@ -702,9 +702,10 @@ def main(argv=None):
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import par
     targets = chosen or TARGETS
-    # The largest generator process peaked at 5279 MiB over all targets (2026-12-26, macOS): two run at once
-    # in a fixture unit's 11000 MiB. The outer build guard still enforces the total RSS.
-    workers = par.workers(mem_mib=5400, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1
+    # The largest generator process peaked at 5279 MiB over all targets (2026-12-26, macOS). Two of them
+    # beside Lake pass a fixture unit's 11000 MiB, so one runs there at a time. The outer build guard still
+    # enforces the total RSS.
+    workers = par.workers(mem_mib=5600, count=len(targets)) if os.environ.get('AIR2LEAN_MEM_MIB') else 1
     print(f'invgen: {len(targets)} targets, up to {workers} generators', flush=True)
     for path, fresh in generated(targets, workers):
         committed = ROOT / path
