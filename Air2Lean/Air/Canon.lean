@@ -834,9 +834,9 @@ def dropDeadAllocPlaceholders (f : RawFunc) : RawFunc := Id.run do
         if let (some t, some (.int s 0)) := (i.ty, (i.args[0]? : Option Val)) then
           if t == s && f.types[t]? == some (.int false 8) then zeros := zeros.insert i.id
   if zeros.isEmpty && !all.any placeholder then return f
-  -- Pointer placeholders are stuck, so projections through a bitcast are
-  -- stuck too. A byte identity is a value. Its projections must stay within
-  -- the silent address formations covered by Drop.aloneOk.
+  -- A pointer placeholder is an undefined pointer (Sem.placeholder), so every projection of it
+  -- goes. A byte identity is a value. Its projections must stay within the silent address
+  -- formations covered by Drop.aloneOk.
   let mut dead : Std.HashSet InstId := {}
   for i in all do
     if placeholder i then dead := dead.insert i.id

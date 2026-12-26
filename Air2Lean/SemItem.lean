@@ -595,9 +595,8 @@ theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) 
           · exact Silent.pure _
           · exact castPtr_silent _ _ _ _
 
-/-- An instruction of type `ty` in `f` that makes a pointer, which a rewrite may move, or drop
-where nothing reads it: a pointer formation
-or a pointer cast. -/
+/-- An instruction of type `ty` in `f` that makes a pointer, which a rewrite may move, or drop where
+nothing reads it: a pointer formation or a pointer cast. -/
 def makesPtr (f : Func) (ty : TyId) (op : Op) : Bool := formation op || ptrCast f ty op
 
 /-- Making a pointer is silent: stuck, illegal, or a value with the memory unchanged. -/

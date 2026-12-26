@@ -206,12 +206,13 @@ def lanesBound (pre post : Func) : Bool :=
   Walk.keeps (Lanes.laneHead pre casts.contains) pre && sameFunction (Lanes.laneFunc casts.contains pre) post
 
 /-- `Sem` gives the instruction `i` of `f`, which makes a pointer, a value where its operands have one,
-by the static types `T`: its result type is a pointer type of `Sem`, or that of a pointer to a lane of
-the vector that the base points to; a field pointer's field has an offset; and an integer constant
+by the static types `T`: its result type is a pointer type of `Sem`, or that of a pointer to the lane
+`idx` of the vector that the base points to; a field pointer's field has an offset; and an integer constant
 is Sema's placeholder. -/
 def formed (f : Func) (T : InstId → Option TyId) (i : Inst) : Bool :=
   match i.op with
-  | .elemPtr p _ => f.plainPtr i.ty || ((Sem.valTy T p).bind (Sem.lanePtr? f · i.ty)).isSome
+  | .elemPtr p idx =>
+    f.plainPtr i.ty || ((Sem.valTy T p).bind (Sem.lanePtr? f · i.ty)).any fun k => k.all (Sem.laneIdx · idx)
   | .fieldPtr p idx => ((Sem.valTy T p).bind (Sem.fieldPtrOffset? f · idx i.ty)).isSome
   | .bitcast _ (.int t n) => Sem.placeholder f i.ty (.int t n)
   | _ => f.plainPtr i.ty
