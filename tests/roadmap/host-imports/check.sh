@@ -30,7 +30,8 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     --namespace HostImports --prefix host_imports. --model-registry "$work/$version/registry.json"
   "${lean_cmd[@]}" -R "$work/$version" -o "$work/$version/HostImports/Gen.olean" \
     "$work/$version/HostImports/Gen.lean"
-  "${lean_cmd[@]}" -R "$here" -o "$work/$version/HostProofs.olean" "$here/HostProofs.lean" ||
+  LEAN_PATH="$work/$version:$LEAN_PATH" \
+    "${lean_cmd[@]}" -R "$here" -o "$work/$version/HostProofs.olean" "$here/HostProofs.lean" ||
     { echo "host-imports: HostProofs.lean fails for Zig $version" >&2; exit 1; }
   for file in HostProofs Neg; do
     python3 -B scripts/theorem_universe.py gate "$here/$file.lean" --root "$here" \
