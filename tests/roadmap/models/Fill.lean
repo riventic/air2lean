@@ -1,4 +1,6 @@
-import ZigLean.External.Recorded
+import ZigLean.External
+import ZigLean.Sep.Base.Heap
+import ZigLean.Conc.Logic
 
 /-! A buffer-filling external with a declared write footprint (E01). `fill`, `contract`,
 `footprint` and `evidence` are the project model module a registry entry binds. The client
@@ -106,12 +108,6 @@ theorem evidence : contract.Holds .total [.illegal] .tracked fill ∧ contract.R
     exact .inl (by simp [footprint, External.Region.block, hblock])
   · intro args before after _ frame b outside
     exact frame b fun h => outside (by simp [footprint, External.Region.block, h])
-
-/-- Registry `proof` of the same model with `"footprint": "recorded"`: its one store is its only
-access, and it records it. -/
-theorem recordedEvidence :
-    contract.Holds .total [.illegal] .tracked fill ∧ External.Contract.Recorded fill :=
-  ⟨evidence.1, fun _ => .storeBytes _ _ _⟩
 
 /-! ## Client reasoning from the contract alone -/
 

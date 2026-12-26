@@ -410,9 +410,9 @@ their numbers are not used again.
 
 - Kind: environment.
 - Statement: `Thread.detach` (STD-03) consumes the handle (THR-02) without a
-  happens-before edge; the thread runs on, and `main`'s end ends the run as the process exit
-  does, whatever detached threads still run: no detached thread takes a turn after `main`'s
-  end, so its accesses after that point are not explored. A later join or detach of the handle is
+  happens-before edge; the thread runs on. After `main`'s end detached threads may take any number
+  of turns before the process exits; an error in such a turn is an error of the run. The run's
+  result is `main`'s value and the memory at `main`'s end. A later join or detach of the handle is
   `.illegal`. A strict-safety proof may order joins by a protocol rank (`Proto.rank`), which may
   read the ghost state and the memory, instead of by thread ids.
 - Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `Thread.detach`.
@@ -1004,7 +1004,12 @@ their numbers are not used again.
      result at the operand width, a 32-bit register write zero-extended to 64 bits, an 8- or
      16-bit one keeping the upper bits. The model was written from the Intel SDM and the AMD
      APM by hand; it is not derived from a vendor's machine-readable specification (A02
-     decision 2, open).
+     decision 2, open). On `xmm` registers, each modelled vector instruction (`paddd` and
+     `palignr`, in the two-operand form and in the three-operand VEX form (`vpaddd`,
+     `vpalignr`), `sha256msg1`, `sha256msg2` and `sha256rnds2`, which takes the words of its two
+     rounds from the low half of `xmm0`) sets the low 128 bits of its destination to what
+     `Instr.step` computes with `ZigLean/Isa/X86Vector.lean`; nothing is said about the bits
+     above them (approved by the maintainer, 2026-12-26).
   2. *Faults.* `Instr.fault` is the instruction's whole fault set for register and declared
      memory operands: `div` raises #DE exactly for a zero divisor or a quotient that does not
      fit. A result that the architecture leaves open (`bsr`/`bsf` of zero, `bswap` of a 16-bit
@@ -1093,6 +1098,8 @@ their numbers are not used again.
   native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
   `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
   DF = 1);
+  `tests/roadmap/asm-semantics/check-x86-vector.sh` does the same for the vector instructions
+  (an AMD EPYC and an Intel Core i7-12700H);
   the differential test runs the generated wrappers of `examples/asm` against the real inline
   asm on x86_64-linux (`scripts/diff.sh`, mutation (i) of `scripts/mutate.sh`); the asm
   harnesses compare every defined block with a second, independent interpretation of its
@@ -1425,28 +1432,13 @@ their numbers are not used again.
   function pointer such as an asynchronous callback run by a spawned thread) is one scheduler
   step. Its memory accesses lie in the blocks of its declared footprint parameters, which the
   generated call claims first (`Zig.External.claim`: one recorded whole-block access, read or
-  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A
+  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A claim
+  of a dead block, or of another thread's `errno` cell, is `.illegal`: a free and a libc call's
+  change of `errno` record nothing that it could race with. A
   `const` global is never written: a write claim of one is `.illegal`, and a read claim records
   nothing (it races with nothing, MM-20). A binding without a footprint is rejected in a
   concurrent program.
-  A binding may declare `"footprint": "recorded"` instead. Its evidence then also proves
-  `Zig.External.Contract.Recorded implementation`: for every successful call,
-  - each entry that the call adds to the access log passed the race check, with a clock that no
-    other thread knows yet;
-  - every byte that the call changes lies in an added write entry, and apart from the environment
-    nothing else in the memory changes (no `const` global, and no block's liveness, kind, size or
-    address);
-  - the result, the added entries, the environment after the call and the changed bytes are the same
-    from every memory that agrees on the bytes of the added entries, on every `const` global, on the
-    environment, and on what `Zig.Mem.access` and the race check read without an entry: every block's
-    liveness, kind, size and address, and the threads with their clocks and the access log. A read of
-    a `const` global adds no entry, since no step writes one: it cannot race and gives the same bytes
-    at every time.
-
-  The generated call claims nothing (`Zig.External.recorded`), since the model's own entries are
-  checked against concurrent access. A model whose native counterpart may touch more bytes than one
-  run does records the larger range.
-- Derived from: tokens `External.claim` and `External.recorded`; implies EXT-01 and THR-01.
+- Derived from: tokens `External.claim`; implies EXT-01 and THR-01.
 - Sources: [external-models.md](external-models.md#callback-contracts-e02),
   `tests/roadmap/callbacks/Callbacks/AsyncProofs.lean`.
 

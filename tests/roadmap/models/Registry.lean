@@ -286,7 +286,7 @@ def main (args : List String) : IO Unit := do
     Json.mkObj [("reads", toJson reads), ("writes", toJson writes)]
   let fillDocument := fillDoc (← get <| fillEntry "tracked" (footprintJson [] [0]))
   let fillModels ← get <| ModelRegistry.parse fillDocument.compress
-  require (fillModels[0]!.footprint == some (.params #[] #[0])) "footprint parsed"
+  require (fillModels[0]!.footprint == some {reads := #[], writes := #[0]}) "footprint parsed"
   let _ ← get <| checkProgram #[fillFunc] fillModels (some raw.profile)
   for (fp, effects, part) in [
       (footprintJson [] [2], "tracked", "is not a parameter"),
@@ -350,31 +350,8 @@ def main (args : List String) : IO Unit := do
     "  rw [fillClient_eq] at run\n" ++
     "  exact FillExample.client_fills_both air2lean_model_0_evidence separate run\n" ++
     "end FillClient\n"
-  -- `"footprint": "recorded"` (EXT-04): the obligation is `Contract.Recorded`, and there is no
-  -- footprint definition. Only a proof admits it, and no other text is a footprint.
-  let withField (entry : Json) (key : String) (value : Json) : Except String Json := do
-    pure <| Json.mkObj <| ((← entry.getObj?).toArray.toList.filter (·.1 != key)) ++ [(key, value)]
-  let recordedEntry ← get <| do
-    withField (← fillEntry "tracked" (.str "recorded")) "proof" (.str "FillExample.recordedEvidence")
-  let recordedModels ← get <| ModelRegistry.parse (fillDoc recordedEntry).compress
-  require (recordedModels[0]!.footprint == some .recorded) "recorded footprint parsed"
-  let _ ← get <| checkProgram #[fillFunc] recordedModels (some raw.profile)
-  require ((((ModelRegistry.report recordedModels).getObjValD "bindings").getArrVal? 0).toOption.getD .null
-    |>.getObjValD "footprint" |> (· == .str "recorded")) "report lists the recorded footprint"
-  let recordedSource := emit #[fillFunc] "FillClient" "" recordedModels
-  require (decide ((recordedSource.splitOn ("∧ Zig.External.Contract.Recorded _root_.FillExample.fill " ++
-    ":= _root_.FillExample.recordedEvidence")).length > 1)) "recorded obligation"
-  require (decide ((recordedSource.splitOn "air2lean_model_0_footprint").length == 1))
-    "a recorded binding has no footprint definition"
-  let recordedAssumed := Json.mkObj <| ((← get recordedEntry.getObj?).toArray.toList.filter
-    (fun (k, _) => k != "proof" && k != "trust")) ++ [("trust", .str "assumed")]
-  expectError (ModelRegistry.parse (fillDoc recordedAssumed).compress) "a recorded footprint needs trust 'proved'"
-  for other in [Json.str "record", .str "", .null, .arr #[.str "recorded"]] do
-    expectError (do ModelRegistry.parse (fillDoc (← withField recordedEntry "footprint" other)).compress)
-      "object expected"
   -- The CLI's `-- air2lean-models:` marker feeds scripts/external-contracts.py.
   let marker (models : Array ModelBinding) := "-- air2lean-models: " ++ (ModelRegistry.report models).compress ++ "\n"
-  IO.FS.writeFile (directory / "FillRecordedGenerated.lean") (marker recordedModels ++ recordedSource)
   IO.FS.writeFile (directory / "FillGenerated.lean") (marker fillModels ++ fillSource ++ fillClient)
   IO.FS.writeFile (directory / "FillAssumedGenerated.lean") (marker assumedModels ++ assumedSource ++ fillClient)
   IO.println "model registry tests passed; generated typed client obligation"

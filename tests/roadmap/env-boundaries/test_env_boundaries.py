@@ -115,8 +115,7 @@ class RegistryTests(unittest.TestCase):
         return {"schema": 1, "models": [{"symbol": symbol, "profile": profile}
                                        for symbol in bound_symbols()]}
 
-    def test_iov_bindings_have_a_recorded_footprint(self):
-        # A template's own footprint never replaces the binding's.
+    def test_iov_bindings_have_no_concurrent_footprint(self):
         for target in ("x86_64-linux-musl", self.profile["target_triple"]):
             template = self.template(target_triple=target)
             for entry in template["models"]:
@@ -126,9 +125,7 @@ class RegistryTests(unittest.TestCase):
             for name in ("readv", "writev"):
                 entry = models["os.linux." + name]
                 self.assertEqual(entry["implementation"], "Zig.Env.Linux." + name)
-                self.assertEqual(entry["footprint"], "recorded")
-                self.assertEqual(entry["proof"], f"Zig.Env.Linux.{name}Binding")
-                self.assertEqual(entry["trust"], "proved")
+                self.assertNotIn("footprint", entry)
 
     def test_no_libc_premise_cannot_override_contradictory_metadata(self):
         for linked in (True, None, 0, "false"):

@@ -521,9 +521,9 @@ end WP
 
 /-! ## Soundness: the scheduler keeps the protocol -/
 
-/-- Every handle is consumed: each thread was joined or detached (or exited, `Os.markExited`). It
-is what `main`'s end needs (`Sched.State.leaks`). -/
-def allConsumed (m : Mem) : Prop := ∀ r ∈ m.threads, r.joined = true
+/-- Every handle is consumed by a join: no thread is left, and none was detached (or exited without
+a join, `Os.markExited`), so no thread runs after `main`'s end (`MainEnd`). -/
+def allConsumed (m : Mem) : Prop := ∀ r ∈ m.threads, (r.joined && !r.released) = true
 
 /-- `allConsumed` reads only the threads (a step that keeps them keeps it). -/
 theorem allConsumed_of_threads {m m' : Mem} (h : allConsumed m)
@@ -568,12 +568,55 @@ theorem upd_same (G : ThreadId → γ) (t : ThreadId) : upd G t (G t) = G := by
 theorem upd_upd (G : ThreadId → γ) (t : ThreadId) (a b : γ) : upd (upd G t a) t b = upd G t b := by
   funext u; by_cases h : u = t <;> simp [upd, h]
 
-theorem no_leak {α : Type} {s : Sched.State Tgt α} {m : Mem} (h : allConsumed m) :
-    s.leaks m = false := by
-  have : m.unjoined = false := by
-    unfold Mem.unjoined; rw [Array.any_eq_false]
-    intro i hi; simp [h _ (Array.getElem_mem hi)]
-  simp [Sched.State.leaks, this]
+variable (P) in
+/-- What `main`'s end needs: every thread was joined, or the threads that are left keep the
+protocol while they run on (`Sched.tail`): the invariant holds with a last ghost value of `main`
+that satisfies `fin`, as at a spawned thread's end (`QKid`). In strict mode no handle is left for good
+(`Sched.State.leaks`): each is consumed, or a detached thread still runs. -/
+def MainEnd (G : ThreadId → γ) (m : Mem) : Prop :=
+  allConsumed m ∨ (∃ g, P.inv (upd G 0 g) m ∧ P.fin g) ∧ (P.strict = true →
+    (∀ r ∈ m.threads, r.joined = true) ∨
+      ∃ (u : Nat) (r : ThreadRec), m.threads[u + 1]? = some r ∧ r.released = true ∧ ¬ P.fin (G (u + 1)))
+
+theorem not_unjoined {m : Mem} (h : ∀ r ∈ m.threads, r.joined = true) : m.unjoined = false := by
+  unfold Mem.unjoined; rw [Array.any_eq_false]
+  intro i hi; simp [h _ (Array.getElem_mem hi)]
+
+/-- With every thread joined no thread is detached, so nothing runs after `main`'s end. -/
+theorem allConsumed.no_detached {α : Type} {s : Sched.State Tgt α} {m : Mem} (h : allConsumed m) :
+    s.detachedRuns m = false := by
+  unfold Sched.State.detachedRuns; rw [Array.any_eq_false]
+  intro i _
+  generalize s.kids.zipIdx[i] = x
+  obtain ⟨ts, j⟩ := x
+  cases ts with
+  | paused p =>
+    cases hr : m.threads[j + 1]? with
+    | none => simp [hr]
+    | some r =>
+      have := h r (Array.mem_of_getElem? hr)
+      simp only [Bool.and_eq_true, Bool.not_eq_true'] at this
+      simp [hr, this.2]
+  | done => simp
+
+/-- In strict mode `main`'s end leaves no handle for good, if a kid that has ended has `fin`. -/
+theorem MainEnd.no_leak {α : Type} {s : Sched.State Tgt α} {G : ThreadId → γ} {m : Mem}
+    (h : P.MainEnd G m) (hstr : P.strict = true) (hsz : m.threads.size ≤ s.kids.size + 1)
+    (hd : ∀ i, s.kids[i]? = some .done → P.fin (G (i + 1))) : s.leaks m = false := by
+  unfold Sched.State.leaks
+  rcases h with h | ⟨-, h⟩
+  · simp [not_unjoined fun r hr => (Bool.and_eq_true_iff.mp (h r hr)).1]
+  rcases h hstr with h | ⟨u, r, hr, hrel, hf⟩
+  · simp [not_unjoined h]
+  have hu : u < s.kids.size := by
+    have := (Array.getElem?_eq_some_iff.mp hr).1; omega
+  have hruns : s.detachedRuns m = true := by
+    unfold Sched.State.detachedRuns
+    refine Array.any_eq_true.mpr ⟨u, by simpa using hu, ?_⟩
+    cases hk : s.kids[u] with
+    | done => exact absurd (hd u (by rw [Array.getElem?_eq_getElem hu, hk])) hf
+    | paused p => simp [hk, hr, hrel]
+  simp [hruns]
 
 theorem fork_ok {m m' : Mem} {c : ThreadId}
     (h : (Thread.fork.run m).run = some (.ok (c, m'))) :
@@ -895,12 +938,13 @@ theorem settle_ok {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) �
     obtain ⟨rfl, rfl, rfl⟩ := h
     exact ⟨rfl, hN, .inl ⟨rfl, _, g, rfl, hi, hk, hN ▸ hch, rfl⟩⟩
 
-/-- An error of `settle` is one the protocol allows (`ErrOk`), if in strict mode an end of `main`
-(thread 0) satisfies `allConsumed`. -/
+/-- An error of `settle` is one the protocol allows (`ErrOk`), if each kid that has ended has `fin`
+and an end of `main` (thread 0) satisfies `MainEnd`. -/
 theorem settle_err {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
     {s : Sched.State Tgt α} {n N : Nat} {G : ThreadId → γ} {tree : CoN Tgt (β × Mem) n}
-    (hs : P.Safe t Q N G tree)
-    (hQ : t = 0 → P.strict = true → ∀ b G m d, Q b G m d → allConsumed m) {e : Error}
+    (hs : P.Safe t Q N G tree) (hQ : t = 0 → ∀ b G m d, Q b G m d → P.MainEnd G m)
+    (hN : N ≤ s.kids.size + 1)
+    (hd : ∀ i, s.kids[i]? = some .done → P.fin (G (i + 1))) {e : Error}
     (h : Sched.settle t s tree = .error (some e)) : P.ErrOk e := by
   cases tree with
   | leaf r =>
@@ -915,19 +959,9 @@ theorem settle_err {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) �
         simp only [Except.error.injEq, Option.some.injEq] at h; subst h
         cases hstr : P.strict
         · exact .inl ⟨hstr, rfl⟩
-        · rw [no_leak (hQ hc.1 hstr _ _ _ _ hs.2)] at hc; cases hc.2
+        · rw [(hQ hc.1 _ _ _ _ hs.2).no_leak hstr (by rw [hs.1]; exact hN) hd] at hc; cases hc.2
       · simp at h
   | sync op m k => simp [Sched.settle] at h
-
-/-- In strict mode `settle` gives no error, if an end of `main` (thread 0) satisfies `allConsumed`. -/
-theorem settle_safe {α β : Type} {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop}
-    {s : Sched.State Tgt α} {n N : Nat} {G : ThreadId → γ} {tree : CoN Tgt (β × Mem) n}
-    (hstr : P.strict = true) (hs : P.Safe t Q N G tree)
-    (hQ : t = 0 → ∀ b G m d, Q b G m d → allConsumed m) {e : Error} (he : e ≠ .stackOverflow) :
-    Sched.settle t s tree ≠ .error (some e) := fun h => by
-  rcases settle_err hs (fun h0 _ => hQ h0) h with ⟨hf, -⟩ | h
-  · rw [hstr] at hf; cases hf
-  · exact he h
 
 variable (P) in
 /-- What a turn of thread `t` from its stop `p` gives (`turn_ok`): new ghost values `G₂` that
@@ -1197,31 +1231,52 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
     (dispatch : Tgt → ConcM Tgt Unit) (fuel : Nat) (o : Nat → Nat)
     {t : ThreadId} {Q : β → (ThreadId → γ) → Mem → Nat → Prop} {s : Sched.State Tgt α}
     {G : ThreadId → γ} {p : Sched.Paused Tgt β}
-    (hinv : P.inv G s.mem) (hp : P.PausedOk t Q (G t) p) (ht : t < s.mem.threads.size)
-    (hQ : t = 0 → P.strict = true → ∀ b G m d, Q b G m d → allConsumed m)
+    (hinv : P.inv G s.mem) (hsz : s.mem.threads.size = s.kids.size + 1)
+    (hp : P.PausedOk t Q (G t) p) (ht : t < s.mem.threads.size)
+    (hQ : t = 0 → ∀ b G m d, Q b G m d → P.MainEnd G m)
     (hgo : Sched.canGo s t p.op = true) (hdone : ∀ u, s.isDone u = true → P.fin (G u))
     {e : Error} (h : Sched.turn env dispatch fuel o t s p = .error (some e)) : P.ErrOk e := by
   obtain ⟨d, op, k⟩ := p
   have hstep := hp G s.mem rfl hinv ht
+  have hd : ∀ i, s.kids[i]? = some .done → P.fin (G (i + 1)) := fun i hi =>
+    hdone _ (by simp [Sched.State.isDone, hi])
+  -- the thread's run after an op that adds no thread, and after a spawn
+  have err : ∀ {s₁ : Sched.State Tgt α} {N : Nat} {tree : CoN Tgt (β × Mem) d},
+      P.Safe t Q N G tree → Sched.settle t s₁ tree = .error (some e) → s₁.kids = s.kids →
+      N = s.mem.threads.size → P.ErrOk e := fun hs h hk hN =>
+    settle_err hs hQ (by rw [hk, hN, hsz]; exact Nat.le_refl _) (by rw [hk]; exact hd) h
+  have errNew : ∀ {s₁ : Sched.State Tgt α} {child N : Nat} {g : γ} {q : Sched.Paused Tgt Unit}
+      {tree : CoN Tgt (β × Mem) d}, P.Safe t Q N (upd G child g) tree →
+      Sched.settle t s₁ tree = .error (some e) → s₁.kids = s.kids.push (.paused q) →
+      child = s.mem.threads.size ∧ N = s.mem.threads.size + 1 →
+      P.ErrOk e := fun {_ child _ _ _ _} hs h hk hN => by
+    refine settle_err hs hQ (by rw [hk, hN.2, hsz, Array.size_push]; exact Nat.le_refl _)
+      (fun i hi => ?_) h
+    rw [hk, Array.getElem?_push] at hi
+    split at hi
+    · cases hi
+    · have hlt := (Array.getElem?_eq_some_iff.mp hi).1
+      rw [upd_ne G _ (show i + 1 ≠ child by
+        rw [hN.1, hsz]; exact Nat.ne_of_lt (Nat.succ_lt_succ hlt))]; exact hd i hi
   cases op with
   | yield =>
     simp only [Sched.turn, Sched.turnTrace] at h
-    exact settle_err hstep hQ h
+    exact err hstep h rfl rfl
   | choose n =>
     simp only [Sched.turn, Sched.turnTrace, Sched.State.choose] at h
-    exact settle_err (hstep _ (choice_lt _ _)) hQ h
+    exact err (hstep _ (choice_lt _ _)) h rfl rfl
   | pick count =>
     simp only [Sched.turn, Sched.turnTrace, Sched.State.choose] at h
-    exact settle_err (hstep _ (choice_lt _ _)) hQ h
+    exact err (hstep _ (choice_lt _ _)) h rfl rfl
   | wake ptr n =>
     simp only [Sched.turn, Sched.turnTrace] at h
     generalize hso : Sched.State.chooseWake { s with mem := { s.mem with current := t } } o ptr n = so
       at h
     obtain ⟨cs, s₀⟩ := so
     obtain ⟨st, tr, rfl⟩ := chooseWake_eq hso
-    obtain ⟨m₁, hw, -⟩ := futexWake_ok ptr n cs { s.mem with current := t }
+    obtain ⟨m₁, hw, hth⟩ := futexWake_ok ptr n cs { s.mem with current := t }
     simp only [Sched.State.onMem, bind, Except.bind, hw] at h
-    exact settle_err (hstep cs m₁ hw) hQ h
+    exact err (hstep cs m₁ hw) h rfl (congrArg Array.size hth)
   | wait ptr e' sh =>
     have hq0 : ({ s.mem with current := t } : Mem).waiters.any (·.1 == t) = false := by
       simpa [Sched.canGo] using hgo
@@ -1242,11 +1297,11 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
       | true =>
         simp only [↓reduceIte, Sched.State.choose, two_ne_zero_nat] at h hK
         split at h
-        · exact settle_err hK.2 hQ h
+        · exact err hK.2 h rfl rfl
         · simp at h
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h hK
-        exact settle_err hK hQ h
+        exact err hK h rfl (by have e := congrArg Array.size (futexWait_threads hw); exact e)
   | unfairWait ptr =>
     have hq0 : ({ s.mem with current := t } : Mem).waiters.any (·.1 == t) = false := by
       simpa [Sched.canGo] using hgo
@@ -1267,18 +1322,18 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
       | true =>
         simp only [↓reduceIte, Sched.State.choose, two_ne_zero_nat] at h hK
         split at h
-        · exact settle_err hK.2 hQ h
+        · exact err hK.2 h rfl rfl
         · simp at h
       | false =>
         simp only [Bool.false_eq_true, ↓reduceIte] at h hK
-        exact settle_err hK hQ h
+        exact err hK h rfl (by have e := congrArg Array.size (unfairWait_threads hw); exact e)
   | asyncChoice =>
     simp only [Sched.turn, Sched.turnTrace] at h
     generalize hso : Sched.State.asyncChoice env { s with mem := { s.mem with current := t } } o = so
       at h
     obtain ⟨c, s₀⟩ := so
     obtain ⟨⟨st, tr, rfl⟩, hc3⟩ := asyncChoice_eq hso
-    exact settle_err (hstep c hc3) hQ h
+    exact err (hstep c hc3) h rfl rfl
   | spawn tgt =>
     obtain ⟨hfail, g₀, hg₀, hk⟩ := hstep
     simp only [Sched.turn, Sched.turnTrace] at h
@@ -1290,7 +1345,7 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
     split at h
     rotate_left
     · rename_i hc
-      exact settle_err (hfail (henv (hcf hc)) _) hQ h
+      exact err (hfail (henv (hcf hc)) _) h rfl rfl
     simp only [Sched.State.onMem, bind, Except.bind] at h
     match hf : (Thread.fork.run { s.mem with current := t }).run with
     | none =>
@@ -1303,7 +1358,7 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
         ExceptT.bind, ExceptT.bindCont, Option.bind] at hf
     | some (.ok (child, m₁)) =>
       simp only [hf] at h
-      exact settle_err (hk child m₁ hf) hQ h
+      exact errNew (hk child m₁ hf) h rfl (by have e := fork_ok hf; exact e)
   | spawnGated tgt =>
     obtain ⟨g₀, hg₀, -, hk⟩ := hstep
     simp only [Sched.turn, Sched.turnTrace, Sched.State.onMem, bind, Except.bind] at h
@@ -1318,10 +1373,10 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
         ExceptT.mk, ExceptT.run, ExceptT.bind, ExceptT.bindCont, Option.bind] at hf
     | some (.ok (child, m₁)) =>
       simp only [hf] at h
-      exact settle_err (hk child m₁ hf) hQ h
+      exact errNew (hk child m₁ hf) h rfl (by have e := forkGated_ok hf; exact e)
   | gate =>
     simp only [Sched.turn, Sched.turnTrace] at h
-    exact settle_err hstep.2 hQ h
+    exact err hstep.2 h rfl rfl
   | join tid =>
     simp only [Sched.turn, Sched.turnTrace, Sched.State.onMem, bind, Except.bind] at h
     match hj : ((Thread.join tid).run { s.mem with current := t }).run with
@@ -1339,7 +1394,7 @@ theorem turn_err {α β : Type} (env : Env) (henv : env.spawn = .fallible → P.
       simp only [hj] at h
       have hv : Thread.joinValid s.mem t tid = true := join_valid hj
       have hf : P.fin (G tid) := hdone tid (by simpa [Sched.canGo, hv] using hgo)
-      exact settle_err ((hstep.2 hf).2 m₁ hj) hQ h
+      exact err ((hstep.2 hf).2 m₁ hj) h rfl (by have e := join_ok hj; exact e)
 
 variable (P) in
 /-- The state between two turns keeps the protocol with the ghost values `G`: the invariant
@@ -1391,14 +1446,30 @@ theorem SInv.lt_size {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat 
     (h : u < s.kids.size + 1) : u < s.mem.threads.size :=
   hs.size ▸ h
 
-theorem SInv.done {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
-    {s : Sched.State Tgt α} {G : ThreadId → γ} (hs : P.SInv K QM s G) :
+variable (P) in
+/-- The part of `SInv` that also holds after `main`'s end (`Sched.tail`): `main` may have ended,
+with a ghost value that satisfies `fin`. -/
+structure KInv {α : Type} (K : ThreadId → Unit → (ThreadId → γ) → Mem → Nat → Prop)
+    (s : Sched.State Tgt α) (G : ThreadId → γ) : Prop where
+  inv : P.inv G s.mem
+  size : s.mem.threads.size = s.kids.size + 1
+  main : s.main = .done → P.fin (G 0)
+  kids : ∀ i (h : i < s.kids.size), P.KidOk K (i + 1) (G (i + 1)) s.kids[i]
+
+theorem SInv.kinv {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
+    {s : Sched.State Tgt α} {G : ThreadId → γ} (hs : P.SInv K QM s G) : P.KInv K s G :=
+  ⟨hs.inv, hs.size, fun h => (by obtain ⟨p, hp, -⟩ := hs.main; rw [hp] at h; cases h), hs.kids⟩
+
+theorem KInv.done {α : Type} {s : Sched.State Tgt α} {G : ThreadId → γ} (hs : P.KInv K s G) :
     ∀ u, s.isDone u = true → P.fin (G u) := by
   intro u hu
   unfold Sched.State.isDone at hu
   split at hu
-  · obtain ⟨p, hp, _⟩ := hs.main
-    rw [hp] at hu; simp at hu
+  · rename_i hu0
+    subst hu0
+    split at hu
+    · rename_i hm; exact hs.main hm
+    · simp at hu
   · rename_i hu0
     obtain ⟨j, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hu0
     split at hu
@@ -1410,6 +1481,10 @@ theorem SInv.done {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat →
       rw [he] at this
       exact this
     · simp at hu
+
+theorem SInv.done {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
+    {s : Sched.State Tgt α} {G : ThreadId → γ} (hs : P.SInv K QM s G) :
+    ∀ u, s.isDone u = true → P.fin (G u) := hs.kinv.done
 
 /-- The kids after a turn of thread `t` keep the protocol, except thread `t` itself. -/
 theorem kids_after {kids kids₂ : Array (Sched.TS Tgt Unit)} {G G₂ G' : ThreadId → γ}
@@ -1432,24 +1507,168 @@ theorem kids_after {kids kids₂ : Array (Sched.TS Tgt Unit)} {G G₂ G' : Threa
       have : i = kids.size := by omega
       subst this; exact hnk
 
+/-- An error of a kid's turn is one the protocol allows. -/
+theorem KInv.turn_err {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
+    (dispatch : Tgt → ConcM Tgt Unit) (fuel : Nat) (o : Nat → Nat) {s : Sched.State Tgt α}
+    {G : ThreadId → γ} (hs : P.KInv K s G) {i : Nat} {p : Sched.Paused Tgt Unit}
+    (hk : s.kids[i]? = some (.paused p)) (hgo : Sched.canGo s (i + 1) p.op = true) {e : Error}
+    (h : Sched.turn env dispatch fuel o (i + 1) s p = .error (some e)) : P.ErrOk e := by
+  obtain ⟨hlt, he⟩ := Array.getElem?_eq_some_iff.mp hk
+  have hok := hs.kids i hlt
+  rw [he] at hok
+  exact Proto.turn_err env henv dispatch fuel o hs.inv hs.size hok
+    (hs.size ▸ Nat.succ_lt_succ hlt) (fun h0 => absurd h0 (Nat.succ_ne_zero _)) hgo hs.done h
+
+/-- A kid's turn keeps the protocol, `main` and its ghost value. -/
+theorem KInv.turn_ok {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
+    (dispatch : Tgt → ConcM Tgt Unit) (fuel : Nat) (o : Nat → Nat)
+    (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
+      P.WP u (dispatch tgt) (K u) G { m with current := u } n)
+    (hK : ∀ u G m d, K u () G m d → P.QKid u () G m d)
+    {s : Sched.State Tgt α} {G : ThreadId → γ} (hs : P.KInv K s G) {i : Nat}
+    {p : Sched.Paused Tgt Unit} (hk : s.kids[i]? = some (.paused p))
+    (hgo : Sched.canGo s (i + 1) p.op = true) {ts : Sched.TS Tgt Unit} {ov : Option Unit}
+    {s₂ : Sched.State Tgt α}
+    (h : Sched.turn env dispatch fuel o (i + 1) s p = .ok (ts, ov, s₂)) :
+    s₂.main = s.main ∧ ∃ G', G' 0 = G 0 ∧ P.KInv K { s₂ with kids := s₂.kids.set! i ts } G' := by
+  obtain ⟨hlt, he⟩ := Array.getElem?_eq_some_iff.mp hk
+  have hok := hs.kids i hlt
+  rw [he] at hok
+  obtain ⟨G₂, hagree, hmain, hsize, hkids, hr⟩ := Proto.turn_ok env henv dispatch fuel o hdisp
+    hs.inv hs.size hok (hs.size ▸ Nat.succ_lt_succ hlt) hgo hs.done h
+  have hG0 : ∀ g, upd G₂ (i + 1) g 0 = G 0 := fun g => by
+    rw [upd_ne G₂ g (show (0 : Nat) ≠ i + 1 by omega), hagree 0 (Nat.succ_pos _)]
+  have hkids' : ∀ g (ts' : Sched.TS Tgt Unit), P.KidOk K (i + 1) g ts' →
+      ∀ j (h : j < (s₂.kids.set! i ts').size),
+        P.KidOk K (j + 1) (upd G₂ (i + 1) g (j + 1)) (s₂.kids.set! i ts')[j] := by
+    intro g ts' hts j hj
+    simp only [Array.set!, Array.size_setIfInBounds] at hj ⊢
+    rw [Array.getElem_setIfInBounds hj]
+    split
+    · rename_i hij; subst hij; rw [upd_self]; exact hts
+    · rename_i hij
+      exact kids_after hs.kids hagree (hkids.imp_left And.left) (fun u hu => upd_ne G₂ g hu) j hj (by omega)
+  have key : ∀ g (ts' : Sched.TS Tgt Unit), P.inv (upd G₂ (i + 1) g) s₂.mem → P.KidOk K (i + 1) g ts' →
+      ∃ G', G' 0 = G 0 ∧ P.KInv K { s₂ with kids := s₂.kids.set! i ts' } G' := fun g ts' hi hts =>
+    ⟨upd G₂ (i + 1) g, hG0 g, hi, by simp [hsize], fun hm => by rw [hG0]; exact hs.main (hmain ▸ hm),
+      hkids' g ts' hts⟩
+  refine ⟨hmain, ?_⟩
+  rcases hr with ⟨-, p', g, rfl, hi, hpk, -⟩ | ⟨b, d, rfl, -, hq⟩
+  · exact key g _ hi hpk
+  · obtain ⟨g, hi, hfin⟩ := hK _ _ _ _ hq
+    exact key g .done hi hfin
+
+/-- The turns after `main`'s end keep its result, or end in an error that the protocol allows. -/
+theorem tail_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
+    (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat) (r₀ : α × Mem)
+    (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
+      P.WP u (dispatch tgt) (K u) G { m with current := u } n)
+    (hK : ∀ u G m d, K u () G m d → P.QKid u () G m d) :
+    ∀ (fuel : Nat) (s : Sched.State Tgt α) (G : ThreadId → γ), s.main = .done → P.KInv K s G →
+      ∀ {e}, (Sched.tail env dispatch o r₀ fuel s).1 = some (.error e) → P.ErrOk e := by
+  intro fuel
+  induction fuel with
+  | zero => intro s G _ _ e h; simp [Sched.tail] at h
+  | succ fuel ih =>
+    intro s G hm hs e h
+    simp only [Sched.tail, Sched.State.choose, Nat.add_one_ne_zero, ↓reduceIte] at h
+    split at h
+    · simp at h
+    split at h
+    · simp at h
+    rename_i hi0
+    have hmem : s.ready[o s.step % (s.ready.size + 1) - 1]! ∈ s.ready := by
+      have := Nat.mod_lt (o s.step) (show 0 < s.ready.size + 1 by omega)
+      rw [getElem!_pos s.ready _ (by omega)]; exact Array.getElem_mem _
+    generalize s.ready[o s.step % (s.ready.size + 1) - 1]! = t at h hmem
+    -- The state after the choice: only `step` and `trace` differ.
+    generalize hs₁ : ({ s with step := s.step + 1, trace := s.trace.push (s.ready.size + 1) } :
+      Sched.State Tgt α) = s₁ at h
+    have hS₁ : P.KInv K s₁ G := by rw [← hs₁]; exact ⟨hs.inv, hs.size, hs.main, hs.kids⟩
+    have hm₁ : s₁.main = .done := by rw [← hs₁]; exact hm
+    split at h
+    · rename_i p hk
+      rcases mem_ready hmem with ⟨-, p', hp', -⟩ | ⟨i, p', rfl, hi, hgo⟩
+      · rw [hm] at hp'; cases hp'
+      simp only [Nat.add_sub_cancel] at hk h
+      rw [hk] at hi; cases hi
+      have hk₁ : s₁.kids[i]? = some (.paused p) := by rw [← hs₁]; exact hk
+      have hgo₁ : Sched.canGo s₁ (i + 1) p.op = true := by rw [← hs₁]; exact hgo
+      split at h
+      · rename_i e' he
+        obtain rfl : e' = some _ := by
+          cases e' <;> simp [Sched.outOf] at h ⊢; exact h
+        exact hS₁.turn_err env henv dispatch fuel o hk₁ hgo₁ he
+      · rename_i ts ov s₂ ht
+        obtain ⟨hmain, G', -, hS⟩ := hS₁.turn_ok env henv dispatch fuel o hdisp hK hk₁ hgo₁ ht
+        exact ih { s₂ with kids := s₂.kids.set! i ts } G' (hmain.trans hm₁) hS h
+    · simp at h
+
+/-- A run's `ok` result keeps the value and the memory of `main`'s end. -/
+theorem tail_ok {α : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)
+    (r₀ : α × Mem) : ∀ (fuel : Nat) (s : Sched.State Tgt α) {r},
+      (Sched.tail env dispatch o r₀ fuel s).1 = some (.ok r) → r = r₀ := by
+  intro fuel
+  induction fuel with
+  | zero => intro s r h; simpa [Sched.tail, eq_comm] using h
+  | succ fuel ih =>
+    intro s r h
+    simp only [Sched.tail] at h
+    repeat' split at h
+    all_goals first
+      | exact ih _ h
+      | simpa [eq_comm] using h
+      | (rename_i e _; cases e <;> simp [Sched.outOf] at h)
+
+/-- With every thread joined, `main`'s end is the run's end. -/
+theorem allConsumed.mainEnds {α : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)
+    (fuel : Nat) (v : α) {s : Sched.State Tgt α} (h : allConsumed s.mem) :
+    Sched.mainEnds env dispatch o fuel v s = (some (.ok (v, s.mem)), s.trace) := by
+  simp [Sched.mainEnds, h.no_detached]
+
 variable (P) in
-/-- A result of a run: an `ok` result satisfies `QM`; in strict mode it is not an error. -/
-def Good {α : Type} (QM : α → (ThreadId → γ) → Mem → Nat → Prop) (r : Except Error (α × Mem)) :
+/-- A result of a run: an `ok` result satisfies `QM`; if `main`'s end satisfies `MainEnd`, an error
+is one the protocol allows (`ErrOk`): in strict mode only `.stackOverflow`, in partial correctness
+also another error at which the native program stops, never `.unspecified` or
+`.unsupportedTimer`. -/
+def ResOk {α : Type} (QM : α → (ThreadId → γ) → Mem → Nat → Prop) (r : Except Error (α × Mem)) :
     Prop :=
   (∀ v m, r = .ok (v, m) → ∃ G d, QM v G m d) ∧
-    (P.strict = true → ∀ e, e ≠ .stackOverflow → r ≠ .error e)
+    ((∀ v G m d, QM v G m d → P.MainEnd G m) → ∀ e, r = .error e → P.ErrOk e)
 
-/-- A `Good` result whose error, if any, the protocol allows (`ErrOk`): in strict mode only
-`.stackOverflow`, in partial correctness also another error at which the native program stops,
-never `.unspecified` or `.unsupportedTimer`. -/
-theorem good_of {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
-    {r : Except Error (α × Mem)} (hok : ∀ v m, r = .ok (v, m) → ∃ G d, QM v G m d)
-    (herr : ∀ e, r = .error e → P.ErrOk e) :
-    P.Good QM r ∧ ∀ e, r = .error e → P.ErrOk e := by
-  refine ⟨⟨hok, fun hstr e hne he => ?_⟩, herr⟩
-  rcases herr e he with ⟨hf, -⟩ | hso
-  · rw [hstr] at hf; cases hf
-  · exact hne hso
+theorem ResOk.ok {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop} {v : α}
+    {G : ThreadId → γ} {m : Mem} {d : Nat} (h : QM v G m d) : P.ResOk QM (.ok (v, m)) :=
+  ⟨fun _ _ he => (by cases he; exact ⟨G, d, h⟩), fun _ _ he => by cases he⟩
+
+theorem ResOk.error {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop} {e : Error}
+    (h : (∀ v G m d, QM v G m d → P.MainEnd G m) → P.ErrOk e) : P.ResOk QM (.error e) :=
+  ⟨fun _ _ he => (by cases he), fun hQM _ he => by cases he; exact h hQM⟩
+
+/-- `main`'s end, with the turns of the threads that are left. -/
+theorem mainEnds_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
+    (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)
+    {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
+    (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
+      P.WP u (dispatch tgt) (K u) G { m with current := u } n)
+    (hK : ∀ u G m d, K u () G m d → P.QKid u () G m d)
+    {fuel : Nat} {s : Sched.State Tgt α} {G : ThreadId → γ} {v : α} {d : Nat}
+    (hq : QM v G s.mem d) (hsz : s.mem.threads.size = s.kids.size + 1)
+    (hkids : ∀ i (h : i < s.kids.size), P.KidOk K (i + 1) (G (i + 1)) s.kids[i])
+    {r : Except Error (α × Mem)} (h : (Sched.mainEnds env dispatch o fuel v s).1 = some r) :
+    P.ResOk QM r := by
+  unfold Sched.mainEnds at h
+  split at h
+  · rename_i hrun
+    match r, h with
+    | .ok r, h => cases tail_ok env dispatch o _ fuel _ h; exact .ok hq
+    | .error e, h =>
+      refine .error fun hQM => ?_
+      rcases hQM v G s.mem d hq with hc | ⟨⟨g, hi, hfin⟩, -⟩
+      · rw [hc.no_detached] at hrun; cases hrun
+      · exact tail_spec env henv dispatch o _ hdisp hK fuel { s with main := .done } (upd G 0 g) rfl
+          ⟨hi, hsz, fun _ => by rw [upd_self]; exact hfin, fun i hi' => by
+            rw [upd_ne G g (Nat.succ_ne_zero i)]; exact hkids i hi'⟩ h
+  · cases h; exact .ok hq
 
 /-- A valid join handle is not a gated deferred task. -/
 theorem gated_of_joinValid {m : Mem} {t tid : ThreadId} (h : Thread.joinValid m t tid = true) :
@@ -1600,18 +1819,15 @@ theorem ready_ne {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → 
   obtain ⟨p, hp, -⟩ := hs.main
   exact hup _ 0 rfl (by rw [hsz]; exact Nat.succ_pos _) (by simp [Sched.State.isDone, hp]) (.inl rfl)
 
-/-- Up to `fuel` turns from a state that keeps the protocol: a result of `main` is `Good`, and
-an error is one the protocol allows. -/
+/-- Up to `fuel` turns from a state that keeps the protocol: a result is `ResOk`. -/
 theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
     (dispatch : Tgt → ConcM Tgt Unit) (o : Nat → Nat)
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (K u) G { m with current := u } n)
-    (hK : ∀ u G m d, K u () G m d → P.QKid u () G m d)
-    (hQM : P.strict = true → ∀ v G m d, QM v G m d → allConsumed m) :
+    (hK : ∀ u G m d, K u () G m d → P.QKid u () G m d) :
     ∀ (fuel : Nat) (s : Sched.State Tgt α) (G : ThreadId → γ), P.SInv K QM s G →
-      ∀ {r}, (Sched.go env dispatch o fuel s).1 = some r →
-        P.Good QM r ∧ ∀ e, r = .error e → P.ErrOk e := by
+      ∀ {r}, (Sched.go env dispatch o fuel s).1 = some r → P.ResOk QM r := by
   intro fuel
   induction fuel with
   | zero => intro s G _ r h; simp [Sched.go] at h
@@ -1624,8 +1840,7 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
         obtain ⟨p, hp, -⟩ := hs.main; simp [Sched.State.anyRunning, hp]
       simp only [hrun, ↓reduceIte, Option.some.injEq] at h
       subst h
-      refine good_of (fun _ _ h => by cases h) fun e he => ?_
-      cases he
+      refine .error fun _ => ?_
       cases hstr : P.strict
       · exact .inl ⟨hstr, rfl⟩
       · exact (ready_ne hstr hs (Array.isEmpty_iff.mp hemp)).elim
@@ -1662,21 +1877,17 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
           | some e' =>
             simp only [Sched.outOf, Option.some.injEq] at h
             subst h
-            exact good_of (fun _ _ h => by cases h) fun _ heq => by
-              cases heq
-              exact turn_err env henv dispatch fuel o hS₁.inv hok (hS₁.lt_size (Nat.succ_pos _))
-                (fun _ => hQM) hgo hS₁.done he
+            exact .error fun hQM => turn_err env henv dispatch fuel o hS₁.inv hS₁.size hok
+              (hS₁.lt_size (Nat.succ_pos _)) (fun _ => hQM) hgo hS₁.done he
         · rename_i ts v' s₂ ht
-          obtain ⟨G₂, -, -, -, -, hr⟩ := turn_ok env henv dispatch fuel o hdisp hS₁.inv hS₁.size
-            hok (hS₁.lt_size (Nat.succ_pos _)) hgo hS₁.done ht
-          simp only [Option.some.injEq] at h
-          subst h
-          refine good_of (fun v m h => ?_) fun _ h => by cases h
-          simp only [Except.ok.injEq, Prod.mk.injEq] at h
-          obtain ⟨rfl, rfl⟩ := h
+          obtain ⟨G₂, hagree, -, hsize, hkids, hr⟩ := turn_ok env henv dispatch fuel o hdisp
+            hS₁.inv hS₁.size hok (hS₁.lt_size (Nat.succ_pos _)) hgo hS₁.done ht
           rcases hr with ⟨hov, -⟩ | ⟨b, d, -, hov, hq⟩
           · cases hov
-          · cases hov; exact ⟨G₂, d, hq⟩
+          · cases hov
+            exact mainEnds_spec env henv dispatch o hdisp hK hq hsize (fun i hi' =>
+              kids_after (t := 0) hS₁.kids hagree (hkids.imp_left And.left) (fun _ _ => rfl) i hi'
+                (Nat.succ_ne_zero i)) h
         · rename_i ts s₂ ht
           obtain ⟨G₂, hagree, hmain, hsize, hkids, hr⟩ := turn_ok env henv dispatch fuel o hdisp
             hS₁.inv hS₁.size hok (hS₁.lt_size (Nat.succ_pos _)) hgo hS₁.done ht
@@ -1694,10 +1905,7 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
           · exact absurd h0 ht0
           simp only [Nat.add_sub_cancel] at hk
           rw [hk] at hi; cases hi
-          rw [← hk₁, Array.getElem?_eq_some_iff] at hk
-          obtain ⟨hlt, he⟩ := hk
-          have hok := hS₁.kids i hlt
-          rw [he] at hok
+          rw [← hk₁] at hk
           split at h
           · rename_i e he
             cases e with
@@ -1705,37 +1913,13 @@ theorem go_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
             | some e' =>
               simp only [Sched.outOf, Option.some.injEq] at h
               subst h
-              exact good_of (fun _ _ h => by cases h) fun _ heq => by
-                cases heq; exact turn_err (s := s₁) env henv dispatch fuel o hS₁.inv hok
-                  (hS₁.lt_size (Nat.succ_lt_succ hlt)) (fun h0 => absurd h0 (Nat.succ_ne_zero _))
-                  (hgo₁ _ _ hgo) hS₁.done he
+              exact .error fun _ => hS₁.kinv.turn_err env henv dispatch fuel o hk (hgo₁ _ _ hgo) he
           · rename_i ts ov s₂ ht
-            obtain ⟨G₂, hagree, hmain, hsize, hkids, hr⟩ := turn_ok (s := s₁) env henv dispatch fuel o
-              hdisp hS₁.inv hS₁.size hok (hS₁.lt_size (Nat.succ_lt_succ hlt)) (hgo₁ _ _ hgo)
-              hS₁.done ht
+            obtain ⟨hmain, G', hG0, hS⟩ := hS₁.kinv.turn_ok env henv dispatch fuel o hdisp hK hk
+              (hgo₁ _ _ hgo) ht
             obtain ⟨p₀, hp₀, hok₀⟩ := hS₁.main
-            have hmain' : ∀ g, ∃ p, s₂.main = .paused p ∧
-                P.PausedOk 0 QM (upd G₂ (i + 1) g 0) p :=
-              fun g => ⟨p₀, hmain ▸ hp₀, by
-                rw [upd_ne G₂ g (show (0 : Nat) ≠ i + 1 by omega), hagree 0 (Nat.succ_pos _)]
-                exact hok₀⟩
-            have hkids' : ∀ g (ts' : Sched.TS Tgt Unit), P.KidOk K (i + 1) g ts' →
-                ∀ j (h : j < (s₂.kids.set! i ts').size),
-                  P.KidOk K (j + 1) (upd G₂ (i + 1) g (j + 1)) (s₂.kids.set! i ts')[j] := by
-              intro g ts' hts j hj
-              simp only [Array.set!, Array.size_setIfInBounds] at hj ⊢
-              rw [Array.getElem_setIfInBounds hj]
-              split
-              · rename_i hij; subst hij; rw [upd_self]; exact hts
-              · rename_i hij
-                exact kids_after hS₁.kids hagree (hkids.imp_left And.left) (fun u hu => upd_ne G₂ g hu) j hj
-                  (by omega)
-            rcases hr with ⟨-, p', g, rfl, hi, hpk, -⟩ | ⟨b, d, rfl, -, hq⟩
-            · exact ih { s₂ with kids := s₂.kids.set! i (.paused p') } (upd G₂ (i + 1) g)
-                ⟨hi, by simp [hsize], hmain' g, hkids' g (.paused p') hpk⟩ h
-            · obtain ⟨g, hi, hfin⟩ := hK _ _ _ _ hq
-              exact ih { s₂ with kids := s₂.kids.set! i .done } (upd G₂ (i + 1) g)
-                ⟨hi, by simp [hsize], hmain' g, hkids' g .done hfin⟩ h
+            exact ih { s₂ with kids := s₂.kids.set! i ts } G'
+              ⟨hS.inv, hS.size, ⟨p₀, hmain ▸ hp₀, by rw [hG0]; exact hok₀⟩, hS.kids⟩ h
         · simp at h
 
 /-- An `available` environment: no thread assignment fails, so every proof covers it. -/
@@ -1743,18 +1927,17 @@ theorem of_available {env : Env} (h : env.spawn = .available) :
     env.spawn = .fallible → P.spawnFails = true := fun h' => by rw [h] at h'; cases h'
 
 /-- **Soundness, with the errors.** Every result of a run, under every schedule `o` and every
-`fuel`, is `Good`, and an error is one the protocol allows (`ErrOk`). -/
+`fuel`, is `ResOk`: an `ok` result satisfies `QM`, and if `main`'s end satisfies `MainEnd`, an error is
+one the protocol allows (`ErrOk`). -/
 theorem run_specE {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
     (dispatch : Tgt → ConcM Tgt Unit) {main : ConcM Tgt α} {m0 : Mem}
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
-    (hQM : P.strict = true → ∀ v G m d, QM v G m d → allConsumed m)
     (hsize : m0.threads.size = 1)
     (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n)
     {fuel : Nat} {o : Nat → Nat} {r : Except Error (α × Mem)}
-    (h : (Sched.run env dispatch fuel o main m0).run = some r) :
-    P.Good QM r ∧ ∀ e, r = .error e → P.ErrOk e := by
+    (h : (Sched.run env dispatch fuel o main m0).run = some r) : P.ResOk QM r := by
   simp only [Sched.run, Sched.runTrace, Sched.startWith, ExceptT.run, ExceptT.mk] at h
   have hsafe : P.Safe 0 QM 1 G0 (main fuel { m0 with current := 0 }) := by
     have := hmain fuel; unfold WP at this; rwa [show ({ m0 with current := 0 } : Mem).threads.size = 1
@@ -1766,22 +1949,19 @@ theorem run_specE {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     | some e' =>
       simp only [Sched.outOf, Option.some.injEq] at h
       subst h
-      exact good_of (fun _ _ h => by cases h) fun _ heq => by
-        cases heq; exact settle_err hsafe (fun _ => hQM) he
+      exact .error fun hQM => settle_err hsafe (fun _ => hQM) (Nat.le_refl _)
+        (fun i hi => by simp at hi) he
   · rename_i ts v' s₁ hs
     obtain ⟨-, -, hr⟩ := settle_ok hsafe hs
     simp only [Option.some.injEq] at h
     subst h
-    refine good_of (fun v m h => ?_) fun _ h => by cases h
-    simp only [Except.ok.injEq, Prod.mk.injEq] at h
-    obtain ⟨rfl, rfl⟩ := h
     rcases hr with ⟨hov, -⟩ | ⟨b, d, -, hov, hq⟩
     · cases hov
-    · cases hov; exact ⟨G0, d, hq⟩
+    · cases hov; exact .ok hq
   · rename_i ts s₁ hs
     obtain ⟨e, hN, hr⟩ := settle_ok hsafe hs
     rcases hr with ⟨-, p, g, rfl, hi, hpk, -⟩ | ⟨b, d, -, hov, -⟩
-    · refine go_spec env henv dispatch o hdisp (fun _ _ _ _ h => h) hQM fuel { s₁ with main := .paused p } (upd G0 0 g)
+    · refine go_spec env henv dispatch o hdisp (fun _ _ _ _ h => h) fuel { s₁ with main := .paused p } (upd G0 0 g)
         ⟨hi, ?_, ⟨p, rfl, by rw [upd_self]; exact hpk⟩, ?_⟩ h
       · show s₁.mem.threads.size = s₁.kids.size + 1
         rw [hN, e]; rfl
@@ -1790,10 +1970,35 @@ theorem run_specE {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
         simp only [this] at hi; omega
     · cases hov
 
+variable (P) in
+/-- A result of a run: an `ok` result satisfies `QM`; in strict mode it is not an error. -/
+def Good {α : Type} (QM : α → (ThreadId → γ) → Mem → Nat → Prop) (r : Except Error (α × Mem)) :
+    Prop :=
+  (∀ v m, r = .ok (v, m) → ∃ G d, QM v G m d) ∧
+    (P.strict = true → ∀ e, e ≠ .stackOverflow → r ≠ .error e)
+
 /-- **Soundness.** If `main` keeps the protocol from the start with the post `QM`, and each
 spawn target that the protocol allows keeps it with the post `QKid`, then every result of a
 run, under every schedule `o` and every `fuel`, is `Good`: an `ok` result satisfies `QM`, and in
-strict mode no run gives an error (no data race, no deadlock, no panic). -/
+strict mode no run gives an error (no data race, no deadlock, no panic), nor does a thread that
+runs on after `main`'s end (`MainEnd`). -/
+theorem run_spec_end {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
+    (dispatch : Tgt → ConcM Tgt Unit) {main : ConcM Tgt α} {m0 : Mem}
+    {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ)
+    (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
+      P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
+    (hQM : P.strict = true → ∀ v G m d, QM v G m d → P.MainEnd G m)
+    (hsize : m0.threads.size = 1)
+    (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n)
+    {fuel : Nat} {o : Nat → Nat} {r : Except Error (α × Mem)}
+    (h : (Sched.run env dispatch fuel o main m0).run = some r) : P.Good QM r := by
+  obtain ⟨hok, herr⟩ := run_specE env henv dispatch G0 hdisp hsize hmain h
+  refine ⟨hok, fun hstr e hne he => ?_⟩
+  rcases herr (hQM hstr) e he with ⟨hf, -⟩ | hso
+  · rw [hstr] at hf; cases hf
+  · exact hne hso
+
+/-- `run_spec_end` for a `main` that leaves no thread behind (`allConsumed`). -/
 theorem run_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
     (dispatch : Tgt → ConcM Tgt Unit) {main : ConcM Tgt α} {m0 : Mem}
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ)
@@ -1804,7 +2009,8 @@ theorem run_spec {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spa
     (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n)
     {fuel : Nat} {o : Nat → Nat} {r : Except Error (α × Mem)}
     (h : (Sched.run env dispatch fuel o main m0).run = some r) : P.Good QM r :=
-  (run_specE env henv dispatch G0 hdisp hQM hsize hmain h).1
+  run_spec_end env henv dispatch G0 hdisp (fun hstr v G m d hq => .inl (hQM hstr v G m d hq))
+    hsize hmain h
 
 /-- Partial correctness: every `ok` result of a run satisfies `QM`. -/
 theorem run_sound {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spawnFails = true)
@@ -1846,12 +2052,12 @@ theorem run_native {α : Type} (env : Env) (henv : env.spawn = .fallible → P.s
     {QM : α → (ThreadId → γ) → Mem → Nat → Prop} (G0 : ThreadId → γ)
     (hdisp : ∀ tgt g, P.init tgt g → ∀ u G m n, 0 < u → G u = g → P.inv G m →
       P.WP u (dispatch tgt) (P.QKid u) G { m with current := u } n)
-    (hQM : P.strict = true → ∀ v G m d, QM v G m d → allConsumed m)
+    (hQM : ∀ v G m d, QM v G m d → P.MainEnd G m)
     (hsize : m0.threads.size = 1)
     (hmain : ∀ n, P.WP 0 main QM G0 { m0 with current := 0 } n)
     {fuel : Nat} {o : Nat → Nat} {e : Error}
     (h : (Sched.run env dispatch fuel o main m0).run = some (.error e)) : e.nativeStops := by
-  rcases (run_specE env henv dispatch G0 hdisp hQM hsize hmain h).2 e rfl with ⟨-, hn⟩ | rfl
+  rcases (run_specE env henv dispatch G0 hdisp hsize hmain h).2 hQM e rfl with ⟨-, hn⟩ | rfl
   · exact hn
   · rfl
 

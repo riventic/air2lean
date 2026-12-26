@@ -67,6 +67,8 @@ BUILD_COMMAND = ['lake', 'build', '-q', 'Air2Lean.InvGenMain', *LIBRARY]
 ENV_STD = ('EnvStd14', 'EnvStd15', 'EnvStdA64v14', 'EnvStdA64v15')
 # Those of std_io16.zig (0.16.0 and 0.17.1).
 ENV_READ = ('EnvStd16', 'EnvStd17', 'EnvStdA64v16', 'EnvStdA64v17')
+# Those of std_thrfile.zig: std's `Io.Threaded.fileClose` in a program with one thread, and in a concurrent one.
+ENV_THREADED = tuple(f'EnvThr{conc}{target}' for conc in ('', 'Conc') for target in ('16', '17', 'A64v16', 'A64v17'))
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -83,6 +85,8 @@ FIRST = [
      'Keep.Gen', 'Keep'),
     ('tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean', 'tests/roadmap/loop-tactics/sweep',
      'Sweep.Gen', 'Sweep'),
+    ('tests/roadmap/loop-tactics/items/Items/Inv.lean', 'tests/roadmap/loop-tactics/items',
+     'Items.Gen', 'Items'),
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
@@ -121,6 +125,8 @@ FIRST = [
       for ns in ENV_STD for inv in ('PosixInv', 'Inv')),
     *((f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
       for ns in ENV_READ),
+    *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_THREADED),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -133,9 +139,12 @@ FIRST_CONTRACTS = {
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
     'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (
         'FillSpec', ['Fill.draw_spec', 'Fill.receive_spec', 'Fill.scribble_spec']),
-    'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
+    'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': (
+        'KeepSpec', ['Keep.node', 'Keep.count', 'Keep.values', 'Keep.valuesFrom']),
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
         'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
+    'tests/roadmap/loop-tactics/items/Items/Inv.lean': (
+        'ItemsSpec', [f'Items.{f}_spec' for f in ('add', 'halve', 'put', 'need', 'within', 'clear')]),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
         'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
                       'Retry.EmptyStmt']),
@@ -148,6 +157,8 @@ FIRST_CONTRACTS = {
     **{f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean':
            (f'{ns}.PosixSpec', [f'{ns}.Proofs.{stmt}' for stmt in stmts])
        for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
+    **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
+           (f'{ns}.CloseSpec', [f'{ns}.Proofs.closeFd_{"spec" if "Conc" in ns else "thread"}']) for ns in ENV_THREADED},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
@@ -183,6 +194,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/fill': ('tests/roadmap/loop-tactics/fill/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0', 'permuted']),
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/items': ('tests/roadmap/loop-tactics/items/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',

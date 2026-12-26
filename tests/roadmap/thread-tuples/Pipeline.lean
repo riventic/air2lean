@@ -252,7 +252,7 @@ def main (args : List String) : IO Unit := do
       "  | .mix (_, capture1, _) => [.other, .slice capture1, .value]"] do
     require ((classes.splitOn line).length == 2) s!"capture classification lost: {line}"
   let types : Array Ty := #[.int false 8, .ptr "one" false 0, .struct "Plain" "auto" #[("x", 0)],
-    .struct "Holder" "auto" #[("p", 1)], .optional 1, .allocator, .ptr "slice" true 0,
+    .struct "Holder" "auto" #[("p", 1)], .optional 1, .ioGroup, .ptr "slice" true 0,
     .tuple #[0, 2], .array 4 1 false, .io]
   for (id, expected) in [(0, CaptureClass.value), (1, .ptr), (2, .value), (3, .other), (4, .other),
       (5, .other), (6, .slice), (7, .value), (8, .other), (9, .other)] do
