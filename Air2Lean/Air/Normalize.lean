@@ -88,21 +88,24 @@ def runtimeTagReasons : Array (Array String × String) := #[
 def runtimeTagReason? (tag : String) : Option String :=
   (runtimeTagReasons.find? (·.1.contains tag)).map (·.2)
 
-/-- The marker of every fast-math tag (`add_optimized`, `int_from_float_optimized_safe`), rejected
-before decoding. -/
+/-- The marker of every fast-math tag (`add_optimized`, `int_from_float_optimized_safe`). -/
 def fastMathMarker : String := "_optimized"
 
-/-- `tag` is a float operation under `@setFloatMode(.optimized)`. -/
+/-- `tag` is an operation under `@setFloatMode(.optimized)`. -/
 def isFlaggedTag (tag : String) : Bool := (tag.splitOn fastMathMarker).length > 1
 
-/-- What a translation of flagged operations rests on (`docs/research/F03.md`). -/
-def optimizedFloatPremise : String :=
-  "the translation of flagged operations under the premise MTH-09 about the compiler is not implemented"
+/-- The tag of the same operation without the flag. -/
+def strictTag (tag : String) : String := "".intercalate (tag.splitOn fastMathMarker)
 
-/-- Reason and guidance for every fast-math (`*_optimized`) tag. -/
+/-- What the translation of flagged operations rests on (`docs/research/F03.md`). -/
+def optimizedFloatPremise : String :=
+  "a flagged float operation is translated under premise MTH-09, which covers a region that no computed \
+    float enters from outside, compiled by the LLVM backend for x86_64-linux or aarch64-macos"
+
+/-- Reason and guidance for a flagged operation that is not translated. -/
 def optimizedFloatGuidance : String :=
-  "fast-math permits reassociation and value changes, and " ++ optimizedFloatPremise ++
-    "; remove @setFloatMode(.optimized) from translated functions"
+  "fast-math permits reassociation and value changes: " ++ optimizedFloatPremise ++
+    "; remove @setFloatMode(.optimized) from the function, or make its float operations one region"
 
 /-- Reason and guidance (`reason; guidance`) for tags the exporter marks `unsupported`.
 `scripts/coverage.py` requires a reason for every such tag of every supported compiler. -/
@@ -171,9 +174,15 @@ mutual
 
 /-- The AIR tag table, shared by every supported version. -/
 partial def normalizeOp (fnName : String) (raw : Raw.RawInst) : Except String Op := do
-  -- Fast-math tags, first: a decoded one would get the strict semantics (`flaggedTwin`).
+  -- Fast-math tags, first: the operation of the strict tag, flagged (`Op.flagged?`).
   if isFlaggedTag raw.tag then
-    throw s!"{fnName}: inst {raw.id}: optimized float mode is outside the subset ({raw.tag}): {optimizedFloatGuidance}"
+    if raw.unsupported then
+      throw s!"{fnName}: inst {raw.id}: the export has no operands of '{raw.tag}'; export the function \
+        again with the current exporter"
+    let strict ← normalizeOp fnName { raw with tag := strictTag raw.tag }
+    let some op := strict.flagged?
+      | throw s!"{fnName}: inst {raw.id}: unknown AIR tag '{raw.tag}' (no flagged operation)"
+    return op
   rejectRuntimeTag fnName raw
   if raw.unsupported then
     throw s!"{fnName}: inst {raw.id}: tag '{raw.tag}' is unsupported by the exporter{markedTagGuidance raw.tag}"
@@ -571,6 +580,18 @@ def externCodeGlobal (types : Array Ty) (g : Global) : Global :=
     else g
   | _, _ => g
 
+/-- `body` with each flagged operation on integers as its strict twin. Sema flags every operation of an
+optimized scope (a loop's counter too), and the backends read the flag only for floats
+(`FuncGen.airAdd`, `cmp`). `mayBeFloat`: the operand's type is a float, float lanes, or not known. -/
+partial def dropIntegerFlags (mayBeFloat : Val → Bool) (body : Array Inst) : Array Inst :=
+  body.map fun i =>
+    let i := i.mapBodies (dropIntegerFlags mayBeFloat)
+    let operands : Array Val := match i.op with
+      | .fastBin _ a b => #[a, b]
+      | .fastUn _ a => #[a]
+      | _ => #[]
+    if operands.all mayBeFloat then i else { i with op := i.op.strictTwin }
+
 /-- Tag interpretation after successful canonicalization. Shared by the ordinary
 translator and diagnostic path so the rewrites are applied exactly once. -/
 def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
@@ -581,7 +602,12 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   -- source index's rank (`Raw.decodeRaw`), so a snapshot of `Raw.canonicalizeTraced` from
   -- before `versionTags` or `argRanks` decodes as after it. A canonical function decodes as
   -- itself (`Raw.decodesAsItself`, checked there).
-  let body ← (← Raw.decodeRaw raw).body.mapM (normalizeInst raw.name)
+  let decoded ← Raw.decodeRaw raw
+  let tys : Std.HashMap InstId TyId := (Raw.flatten decoded.body).foldl (init := {}) fun m i =>
+    match i.ty with | some ty => m.insert i.id ty | none => m
+  let body := dropIntegerFlags (body := ← decoded.body.mapM (normalizeInst raw.name)) fun v =>
+    !(v matches .bool _ | .void | .func ..) &&
+      (match v with | .inst id => tys[id]? | v => v.constTy?).all (floatLanes raw.types)
   -- Sema's expanded `@enumFromInt` (Zig 0.14.1, self-hosted x86_64): its unchecked cast is
   -- checked by the instructions right after it (`Dialect.enumFromIntExpanded`).
   let body := if dialect.enumFromIntExpanded then checkExpandedEnumCasts raw.types body else body
@@ -635,18 +661,6 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
            projections := raw.projections, fnTypes := raw.fnTypes,
            allocatorModel := raw.allocatorModel, ioModel := raw.ioModel, targetOs := BuildProfile.tripleOs raw.profile.targetTriple,
            libmKey := raw.profile.libmKey }
-
-/-- For the region analysis only (`Air2Lean/FastMath.lean`): `raw` with each flagged tag read as its
-strict twin, and the flagged instructions. The twin has another meaning than the function, so it is
-never checked or emitted. -/
-def flaggedTwin (raw : Raw.RawFunc) : Except String (Func × Std.HashSet InstId) := do
-  let flagged := (Raw.flatten raw.body).filter (isFlaggedTag ·.tag)
-  if let some i := flagged.find? (·.unsupported) then
-    throw s!"{raw.name}: inst {i.id}: the export has no operands of '{i.tag}'; export the function \
-      again with the current exporter"
-  let strict (i : Raw.RawInst) := some { i with tag := "".intercalate (i.tag.splitOn fastMathMarker) }
-  let twin ← normalizeCanonical { raw with body := Raw.rewriteBody strict raw.body }
-  return (twin, .ofArray (flagged.map (·.id)))
 
 /-- `normalize`, with the Canon rewrites that fired when `track` (`Raw.CanonTrace.steps`), in
 pipeline order, each with its actual input and output decoded (`none` if either does not decode:

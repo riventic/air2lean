@@ -3703,6 +3703,8 @@ def outside? : Op → Option String
   | .floatRound .. | .neg .. | .abs .. => none
   | .libm .. =>
     some "float transcendental functions: `Zig.Float.libmCall` picks an opaque function, premise MTH-02 (stage 5)"
+  | .fastBin .. | .fastUn .. =>
+    some "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)"
   -- Vectors (stage 5): the lane-wise operations are their scalar arms' (`evalLanes`).
   | .splat .. | .select .. | .shuffle .. | .reduce .. | .arrayToVector .. => none
   | .vectorStoreElem .. =>

@@ -529,6 +529,7 @@
     {"premise": "MTH-02", "scope": "closure", "pattern": "(?:^|\\.)libm(?:\\.|$)"},
     {"premise": "MTH-08", "scope": "closure", "pattern": "(?:^|\\.)PlatformLibm(?:\\.|$)"},
     {"premise": "MTH-09", "scope": "statement", "pattern": "(?:^|\\.)Permitted$"},
+    {"premise": "MTH-09", "scope": "generated", "pattern": "(?:^|\\.)(?:FExpr|Float\\.fast[A-Z][A-Za-z]*)(?:\\.|$)"},
     {"premise": "MTH-03", "scope": "closure", "pattern": "Rt016|(?:^|\\.)mulRt$|RtChk|Xf3$|fmaRtFused|(?:mul|div|divExact|rem|mod|modAddOnce|conv|fma)Routes$|sqrtF80ViaF64"},
     {"premise": "MTH-04", "scope": "closure", "pattern": "softF80Chk|Xf3$|fmaFused|fmaRtFused|sqrtF80ViaF64"},
     {"premise": "TRU-07", "scope": "closure", "pattern": "(?:^|\\.)boolEncLoose(?:_|$)"},

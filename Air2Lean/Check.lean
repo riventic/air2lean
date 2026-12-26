@@ -2169,18 +2169,6 @@ def vectorLen? (types : Array Ty) (t : TyId) : Option Nat :=
   | some (.vector n _) => some n
   | _ => none
 
-/-- The bits of `t`'s float, or of its float lanes. -/
-def floatLaneBits (types : Array Ty) (t : TyId) : Option Nat :=
-  match types[t]? with
-  | some (.float b) => some b
-  | some (.vector _ c) => match types[c]? with
-    | some (.float b) => some b
-    | _ => none
-  | _ => none
-
-/-- `t` is a float or a vector of float lanes. -/
-def floatLanes (types : Array Ty) (t : TyId) : Bool := (floatLaneBits types t).isSome
-
 /-- `t` is `bool` for no lane count, a vector of `len` `bool`s otherwise. -/
 def boolLanes (types : Array Ty) (t : TyId) (len : Option Nat) : Bool :=
   match types[t]?, len with
@@ -2318,6 +2306,27 @@ def CheckCtx.checkNoreturnVariant (cx : CheckCtx) (line : Nat) (ty : TyId) (op :
     cx.fail line s!"{what} the noreturn variant '{f}' of union '{u}': the variant has no \
       values, so this code is unreachable in Zig and outside the subset"
 
+/-- A flagged float operation is outside the subset unless premise MTH-09 covers it: the LLVM backend for
+x86_64-linux or aarch64-macos. The text of the premise names no format, but its native evidence
+(`tests/roadmap/fast-math`) is of `f16`, `f32` and `f64`, and of `f80` on the x87, so the others are rejected
+too: a compiler_rt routine of `f128` or of a soft `f80` need not be correctly rounded. -/
+def CheckCtx.checkFastMath (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  unless op.isFast do return
+  let some d := cx.dialect | cx.fail line "a flagged float operation without a target profile is outside the subset"
+  let reject {α : Type} (why : String) : Except String α :=
+    cx.fail line s!"a flagged float operation (@setFloatMode(.optimized)) {why} is outside the subset: \
+      {optimizedFloatGuidance}"
+  unless d.backendKind == .llvm do reject s!"compiled by backend '{d.backend}'"
+  unless [("x86_64", "linux"), ("aarch64", "macos")].contains (d.arch, d.os) do reject s!"on {d.arch}-{d.os}"
+  let operand := match op with
+    | .fastBin _ a _ | .fastUn _ a => (cx.operandTy? a).bind (floatLaneBits cx.types)
+    | _ => none
+  let some bits := operand | cx.fail line "a flagged float operation needs an operand of a float type"
+  unless [16, 32, 64].contains bits || (bits == 80 && d.arch == "x86_64" && d.f80Arith) do
+    reject s!"on f{bits} on {d.arch}-{d.os}"
+  if op matches .fastUn .leaf _ | .fastUn .observe _ then
+    cx.fail line "a conversion between a float and a region's expression before the lowering of regions"
+
 mutual
 
 partial def checkInst (cx : CheckCtx) (line : Nat) (inst : Inst) : Except String Nat := do
@@ -2325,7 +2334,9 @@ partial def checkInst (cx : CheckCtx) (line : Nat) (inst : Inst) : Except String
   cx.checkBitPtrSource line inst.ty inst.op
   cx.checkSentinelSlice line inst
   cx.checkExactDivisionCall line inst
-  let line ← checkOp cx line inst.ty inst.op cx.tryErrorExits[inst.id]?
+  cx.checkFastMath line inst.op
+  -- A flagged float operation has the types of its strict twin.
+  let line ← checkOp cx line inst.ty inst.op.strictTwin cx.tryErrorExits[inst.id]?
   -- Inline asm: A01's operand/effect-contract checks (in `checkOp`, with specific messages) come
   -- first, then the L13 allowlist.
   cx.checkAsmEffect line inst.op
