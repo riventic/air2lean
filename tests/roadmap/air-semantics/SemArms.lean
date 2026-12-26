@@ -945,8 +945,8 @@ def copyChecks : List Check :=
   -- Nor does one whose type claims an alignment that its base, or its offset, does not give.
   inRegs "path.align.two" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 2) } true,
   inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 8) } false,
-  inRegs "path.align.offset" { pathFn #[] with
-    layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP { size := some 8, align := some 4, offsets := #[5, 0] } } false,
+  inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP (
+    { size := some 8, align := some 4, offsets := #[5, 0] }) } false,
   -- The parts of an undefined local that no store wrote stay undefined.
   blocks "path.nested" (pathFn #[load 8 tU8 5, ret 9 (.inst 8)]) [u8 7] (u8 7) 0,
   blocks "path.whole" (pathFn #[store 8 6 (.int tU32 9), store 9 7 (.bool true), load 10 tN 1,
@@ -1191,7 +1191,39 @@ def retFields (both : Bool) (block : Bool := true) : Func :=
     #[⟨1, tPU8, .fieldPtr (.inst s) 0⟩, store 2 1 (cU8 7), ⟨3, tPU32, .fieldPtr (.inst s) 1⟩] ++
     (if both then #[store 4 3 (.int tU32 9)] else #[]) ++ #[retLoad 5 s])
 
-def retLoadChecks : List Check := [
+/-- A local set field by field, as Sema emits it: no store goes to a field without bits. `deep = false`: of the
+type `Z { a: u8, z: void }`, with `a := 7`; else of `D { p: Z, e: E, t: struct { void, u0 }, b: u8 }`, with
+`p.a := 7` and, if `all`, `b := 9`. Then the whole local by a `load` or, if `out`, by `ret_load`. `block`: as in
+`retFields`. `packed`: the type of `z` is a `packed struct {}`. -/
+def unitFields (deep block out : Bool) (all : Bool := true) (packed : Bool := false) : Func :=
+  let z := types.size
+  let s : InstId := if block then 1 else 0
+  let (t, p) := if deep then (z + 2, z + 3) else (z, z + 1)
+  { fn #[] (#[⟨0, p, .alloc⟩] ++ (if block then #[⟨1, p, .bitcast false (.inst 0)⟩] else #[]) ++
+      (if deep then #[⟨2, z + 1, .fieldPtr (.inst s) 0⟩, ⟨3, tPU8, .fieldPtr (.inst 2) 0⟩]
+        else #[⟨3, tPU8, .fieldPtr (.inst s) 0⟩]) ++ #[store 4 3 (cU8 7)] ++
+      (if deep && all then #[⟨5, tPU8, .fieldPtr (.inst s) 3⟩, store 6 5 (cU8 9)] else #[]) ++
+      if out then #[retLoad 7 s] else #[load 7 t s, ret 8 (.inst 7)]) with
+    ret := t
+    types := types ++ #[.struct "Z" "auto" #[("a", tU8), ("z", if packed then z + 4 else tVoid)], .ptr "one" false z,
+      .struct "D" "auto" #[("p", z), ("e", tE), ("t", tTupZ), ("b", tU8)], .ptr "one" false (z + 2),
+      .struct "Z0" "packed" #[]]
+    layouts := layouts ++ #[{ size := some 1, align := some 1, offsets := #[0, 1] }, ptrLayout 1,
+      { size := some 2, align := some 1, offsets := #[0, 2, 2, 1] }, ptrLayout 1, unitLayout] }
+
+/-- The register local and the block give the same value: a part without bits has the one value of its type. A
+`packed struct {}` has none in `unitVal?`: the local is stuck there, and not `.unspecified`. -/
+def unitFieldChecks : List Check :=
+  [false, true].flatMap fun out => [false, true].flatMap fun block =>
+    let name (s : String) := s!"unit.{s}.{if out then "ret" else "load"}.{if block then "block" else "cell"}"
+    [good (name "field") (unitFields false block out) [] (two (u8 7) .void),
+     good (name "deep") (unitFields true block out) []
+       (.ofList [two (u8 7) .void, .aggNil, two .void u0, u8 9]),
+     bad (name "unset") (unitFields true block out (all := false)) [] .unspecified,
+     if block then good (name "packed") (unitFields false block out (packed := true)) [] (two (u8 7) .aggNil)
+     else stuckOn (name "packed") (unitFields false block out (packed := true)) []]
+
+def retLoadChecks : List Check := unitFieldChecks ++ [
   -- A return pointer that only `store` and `ret_load` use is a register local.
   good "ret.load.cell" (cellLocal #[store 2 1 (.inst 0), retLoad 3 1]) [u8 7] (u8 7),
   bad "ret.load.cell.undefined" (cellLocal #[retLoad 2 1]) [u8 7] .unspecified,

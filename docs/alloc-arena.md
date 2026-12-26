@@ -342,7 +342,7 @@ free list) is not attempted.
   (`expected-fixed.txt`), `check.sh` builds that native run. `arena_fit` is the regression of an
   earlier draft of the patch, which looped forever when a request fit a node whose buffer was
   shorter than the request's reservation.
-* `mutant.sh`: an `alloc` whose fast path reserves nothing (the `end_index` bump adds `0`) hands
+* `mutants.py`: an `alloc` whose fast path reserves nothing (the `end_index` bump adds `0`) hands
   out the same bytes twice; `Eval.lean` rejects it at `arena_three` (331 instead of 321: the third
   allocation gets the second one's bytes; two allocations do not show it, the first comes from a
   new node).

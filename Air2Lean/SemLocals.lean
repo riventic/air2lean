@@ -192,12 +192,16 @@ theorem lift_pure {σ α : Type} {m : Type → Type} [Monad m] [LawfulMonad m] (
 
 theorem run_pure_result {α : Type} (a : α) : (pure a : Result α).run = some (.ok a) := rfl
 
-theorem cellRead_unset (t : Ty) (path : List Nat) : cellRead t none path = throw .unspecified := rfl
-theorem cellRead_whole (t : Ty) (v : Value) : cellRead t (some v) [] =
-    if valOk t v then pure v else if v.anyUndef then throw .unspecified else stuck := rfl
-theorem cellRead_part (t : Ty) (v : Value) (k : Nat) (path : List Nat) : cellRead t (some v) (k :: path) =
+theorem cellRead_whole (f : Func) (t : TyId) (v : Value) : cellRead f t (some v) [] =
+    if valOk (tyOf f t) v then pure v
+    else if valOk (tyOf f t) (v.withUnits f.noBody (f.types.size + 1) t) then pure (v.withUnits f.noBody (f.types.size + 1) t)
+    else if v.undefBits f.noBody (f.types.size + 1) t then throw .unspecified else stuck := rfl
+theorem cellRead_part (f : Func) (t : TyId) (v : Value) (k : Nat) (path : List Nat) :
+    cellRead f t (some v) (k :: path) =
     match v.part (k :: path) with
-    | some w => if valOk t w then pure w else if w.anyUndef then throw .unspecified else stuck
+    | some w => if valOk (tyOf f t) w then pure w
+      else if valOk (tyOf f t) (w.withUnits f.noBody (f.types.size + 1) t) then pure (w.withUnits f.noBody (f.types.size + 1) t)
+      else if w.undefBits f.noBody (f.types.size + 1) t then throw .unspecified else stuck
     | none => stuck := rfl
 theorem cellWrite_whole (f : Func) (pt : TyId) (c x : Option Value) : cellWrite f pt c x [] = pure x := rfl
 theorem cellWrite_part (f : Func) (pt : TyId) (c x : Option Value) (k : Nat) (path : List Nat) :
@@ -223,7 +227,7 @@ def fieldPtrAt (f : Func) (env : Env) (base : Val) (idx : Nat) (rt : TyId) (w : 
     | none => StateT.lift stuck
 
 section
-variable (f : Func) (env : Env) (id ty : TyId) (base : Val) (idx : Nat)
+variable (f : Func) (env : Env) (id : InstId) (ty : TyId) (base : Val) (idx : Nat)
 
 theorem evalMem_fieldPtr : evalMem f env ⟨id, ty, .fieldPtr base idx⟩ =
     (StateT.lift (operand f env base) : MemM Value) >>= fun w => fieldPtrAt f env base idx ty w := by
@@ -249,12 +253,12 @@ end
 
 section
 variable {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
-  [BodyMonad M Tgt] (c : Ctx M) (env : Env) (id ty : TyId) (p v : Val) (rest : List Inst)
+  [BodyMonad M Tgt] (c : Ctx M) (env : Env) (id : InstId) (ty : TyId) (p v : Val) (rest : List Inst)
 
 /-- What a `load` does at the value `w` of its pointer (`execInst`). -/
 def loadAt (w : Value) : StateT Frame M Value :=
   match w with
-  | .cell k _ path => do liftR (cellRead (tyOf c.func ty) ((← get).cells k) path)
+  | .cell k _ path => do liftR (cellRead c.func ty ((← get).cells k) path)
   | .ref t v => liftR (if t = ty then pure v else stuck)
   | _ => liftMem (evalMem c.func env ⟨id, ty, .load p⟩)
 
@@ -264,7 +268,7 @@ theorem execInst_load : execInst c ⟨id, ty, .load p⟩ rest env = (do
   simp only [execInst]; rfl
 
 theorem loadAt_cell (k : InstId) (pt : TyId) (path : List Nat) : loadAt c env id ty p (.cell k pt path) =
-    (do liftR (cellRead (tyOf c.func ty) ((← get).cells k) path)) := rfl
+    (do liftR (cellRead c.func ty ((← get).cells k) path)) := rfl
 theorem loadAt_ref (t : TyId) (v : Value) : loadAt c env id ty p (.ref t v) =
     liftR (if t = ty then pure v else stuck) := rfl
 theorem loadAt_ptr (q : Zig.Ptr) : loadAt c env id ty p (.ptr q) =
@@ -316,7 +320,7 @@ theorem ptrProject_elem_lit_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (
 attribute [air_sem ↓] evalMem_fieldPtr execInst_load execInst_store
 attribute [air_sem] fieldPtrAt_cell fieldPtrAt_ref fieldPtrAt_ptr loadAt_cell loadAt_ref loadAt_ptr
   storeAt_cell storeAt_refNew storeAt_ptr lift_pure ptrProject_elem_lit_zero Env.held run_pure_result
-  cellRead_unset cellRead_whole cellRead_part cellWrite_whole cellWrite_part Value.part Value.setPart Value.anyUndef
+  cellRead_whole cellRead_part cellWrite_whole cellWrite_part Value.part Value.setPart
 
 end Cert
 

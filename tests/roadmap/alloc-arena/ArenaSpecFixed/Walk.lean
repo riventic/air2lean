@@ -3,7 +3,7 @@ import ArenaSpecFixed.WalkInv
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpecFixed`: the walks that give a list's nodes back
+# `ArenaSpecFixed`: the walks over a list's nodes
 
 `ArenaSpec/Walk.lean` over the patched arena's translation (generated blocks,
 `scripts/gen-integrity.py write-instances`).

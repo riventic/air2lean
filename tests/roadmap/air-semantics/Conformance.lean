@@ -1,7 +1,7 @@
 import Air2Lean.Air.Anon
 import Air2Lean.Air.Effects
 import Air2Lean.Air.Normalize
-import Air2Lean.Certificate
+import Air2Lean.Census
 import Air2Lean.Check
 import Air2Lean.SemConc
 import Lean.Data.Json
@@ -72,31 +72,20 @@ def unrendered (f : Func) : Nat → TyId → Bool
     | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun ft => unrendered f n ft.2
     | _ => false
 
-/-- The reasons of `f` alone: its parameter and result types (`Sem.kindReason` with the fuel of
-`argsOk`), then its instructions (`Sem.unsupported`), each as `<constructor>: <reason>`. Only the
-corpus function's own result (`top`) is rendered; a callee's result is not. -/
+/-- The reasons of `f` alone: the interpreter's (`Census.semReasons`), and those of this harness. Only
+the corpus function's own result (`top`) is rendered; a callee's result is not. -/
 def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
-  let all := insts f
-  let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
-  let byId : Std.HashMap InstId Inst := all.foldl (fun m i => m.insert i.id i) {}
-  let tyOf (x : InstId) : Option TyId := types[x]?
-  let instReasons (i : Inst) : List String :=
-    (unsupported f (cellPtr f (byId[·]?) (all.size + 1)) tyOf (fun n => (p.lookup n).isSome) i).map
-      (s!"{i.op.ctorName}: {·}")
-  let fuel := f.types.size + 1
-  let params := f.params.toList.filterMap fun t => (kindReason f fuel t).map (s!"parameter: {·}")
   -- An error set as the result, or inside an optional result, has no rendering (`valueStr`).
   let isErrorSet (t : TyId) : Bool := f.types[t]? matches some (.errorSet _)
   let bare : Bool := isErrorSet f.ret || (match f.types[f.ret]? with
     | some (.optional c) => isErrorSet c
     | _ => false)
-  let ret := if top && bare then ["result: harness: a bare error has no rendering"]
-    else match kindReason f fuel f.ret with
-      | some r => [s!"result: {r}"]
-      | none => if top && unrendered f fuel f.ret then
-          ["result: harness: an array, a tuple or an untagged union has no rendering"]
-        else []
-  params ++ ret ++ all.toList.flatMap instReasons
+  let harness := if !top then []
+    else if bare then ["result: harness: a bare error has no rendering"]
+    else if unrendered f (f.types.size + 1) f.ret then
+      ["result: harness: an array, a tuple or an untagged union has no rendering"]
+    else []
+  harness ++ Census.semReasons p f
 
 /-- The functions of `p` that `f` reaches by direct calls and spawns, `f` first. -/
 def reach (p : Program) (f : Func) : Array Func := Id.run do
@@ -456,7 +445,7 @@ translation options (`Dialect.withOptions`, as `Air2Lean/Main.lean` applies them
 (`Air2Lean.processOne`, whose module declares the translator's `main`). -/
 def decode (floatSemantics : FloatSemantics) (noLibc : Bool) (contents : String) :
     Except String Func := do
-  let f ← normalize (← Raw.parseFile contents .default)
+  let f ← normalize (← Raw.parseFile contents)
   let f := { f with dialect := f.dialect.withOptions noLibc floatSemantics }
   check f
   pure f
@@ -528,36 +517,6 @@ def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle)
   for record in records do out.putStrLn record.compress
   out.flush
 
-/-! ## Census
-
-What the interpreter leaves out of a committed AIR export (`conformance.py --census`): one record per
-function that the checker admits, with the reasons of that function alone (`funcReasons`, no callee's),
-and one per file that it rejects. The dialect options of a fixture are not in its AIR: a file is
-decoded at the defaults, else with `--assume-no-libc`. -/
-
-def censusExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
-  let name ← IO.ofExcept (ex.getObjValAs? String "name")
-  let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
-  let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
-  let (_, texts) := Anon.renumberAllWithNames texts
-  let mut funcs := #[]
-  let mut records := #[]
-  for (path, text) in air.zip texts do
-    match (decode .ieee false text).orElseLazy fun _ => decode .ieee true text with
-    | .ok f => funcs := funcs.push f
-    | .error e => records := records.push (Json.mkObj [("example", str name), ("fn", str path),
-        ("status", str "rejected"), ("error", str e)])
-  let p : Program := match withGlobals ⟨funcs, #[]⟩ with
-    | .ok (p, _) => p
-    | .error _ => ⟨funcs, #[]⟩
-  for f in p.funcs do
-    let rs := funcReasons p f false
-    records := records.push <| if rs.isEmpty then
-        Json.mkObj [("example", str name), ("fn", str f.name), ("status", str "inside")]
-      else skipRecord name f.name (rs.eraseDups.toArray.map fun r => (f.name, r, rs.count r))
-  for record in records do out.putStrLn record.compress
-  out.flush
-
 end Conformance
 
 def main (args : List String) : IO UInt32 := do
@@ -567,8 +526,7 @@ def main (args : List String) : IO UInt32 := do
   let examples ← IO.ofExcept (j.getObjValAs? (Array Json) "examples")
   let outPath ← IO.ofExcept (j.getObjValAs? String "out")
   let model := (j.getObjValAs? String "model").toOption.map System.FilePath.mk
-  let census := (j.getObjValAs? Bool "census").toOption.getD false
   IO.FS.withFile outPath .write fun out => do
     for ex in examples do
-      if census then Conformance.censusExample ex out else Conformance.runExample ex model out
+      Conformance.runExample ex model out
   return 0
