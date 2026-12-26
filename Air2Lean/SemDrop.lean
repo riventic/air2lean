@@ -239,7 +239,7 @@ termination_by l => (sizeOf l, 0)
 def okInst (i : Inst) : Bool :=
   if D i.id then isDebug i.op || (r != .eq && stuckIn D f i.ty i.op)
   else (r != .ub || T i.id == some i.ty) && match _h : i.op with
-    | .alloc => regAlloc f' i.id == regAlloc f i.id &&
+    | .alloc => regAlloc f' i.id i.ty == regAlloc f i.id i.ty &&
         copyAlloc f' i.id i.ty == copyAlloc f i.id i.ty
     | .block b | .loop b | .«try» _ b | .tryPtr _ b => okBody b.toList
     | .condBr _ t e => okBody t.toList && okBody e.toList
@@ -981,7 +981,7 @@ theorem execBody_drop_next (hview : r = .ub → ∀ k, c.view k = none) : ∀ l 
     · obtain ⟨hF, hi, hrest⟩ := okBody_kept hok hD rfl
       rw [dropBody_keep D F rest hD hF]
       simp only [dropInst, execBody, execInst, dctx, operand_withBody, evalMem_withBody, cellVal_withBody,
-        refStore_withBody]
+        cellWrite_withBody, refStore_withBody]
       exact Rl.bind_right fun held => (ih held).1 ((henv.hold p held).set hD (okInst_ty hD hi) _) hrest
     · exact absurd hD (okBody_live hok rfl fun _ _ _ => rfl)
   case case19 =>

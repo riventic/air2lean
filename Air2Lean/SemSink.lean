@@ -920,7 +920,7 @@ theorem execBody_walk
     have hq := everyInst_self hi
     have hra : regAlloc (c.func.withBody b) id ty = regAlloc c.func id ty := (hreg _ hq rfl).1
     simp only [inst, execInst, wctx, hra, hr, ↓reduceIte]
-    exact Rl.bind_right fun _ => ih (hset _ env (.cell id []) hq hI) hrest
+    exact Rl.bind_right fun _ => ih (hset _ env (.cell id ty []) hq hI) hrest
   case case15 =>
     intro i rest env hop hr v hv ih hI hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -950,7 +950,7 @@ theorem execBody_walk
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hq := everyInst_self hi
     simp only [inst, execInst, wctx, operand_withBody, evalMem_withBody, cellVal_withBody,
-      refStore_withBody]
+      cellWrite_withBody, refStore_withBody]
     exact Rl.bind_right fun held => ih held (hset _ _ .void hq (hhold env p held hI)) hrest
   case case19 =>
     intro i rest env name nr sp args hop e he _ _ _

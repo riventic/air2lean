@@ -223,7 +223,7 @@ def renSlot {α : Type} (ρ : InstId → InstId) (s : InstId × α) : InstId × 
 
 /-- A value with every register-cell name renamed. -/
 def renV (ρ : InstId → InstId) : Value → Value
-  | .cell k path => .cell (ρ k) path
+  | .cell k pt path => .cell (ρ k) pt path
   | .optSome v => .optSome (renV ρ v)
   | .errOk v => .errOk (renV ρ v)
   | .ref t v => .ref t (renV ρ v)
@@ -1141,11 +1141,12 @@ theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe 
 
 /-- A field pointer into a register local is the address of that part of it, or stuck. -/
 theorem evalMem_field_cell (f : Func) {env : Env} (id : InstId) (ty : TyId) (idx : Nat) {a : InstId}
-    {u : TyId} {k : InstId} {path : List Nat} (ha : env a = some (u, .cell k path)) :
+    {u : TyId} {k : InstId} {pt : TyId} {path : List Nat} (ha : env a = some (u, .cell k pt path)) :
     evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift stuck ∨
-      evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift (pure (.cell k (path ++ [idx]))) := by
-  have ho : operand f env (.inst a) = pure (.cell k path) := by simp only [operand, ha]
-  have e : ∀ g : Value → MemM Value, (StateT.lift (pure (.cell k path) : Result Value) >>= g) = g (.cell k path) :=
+      evalMem f env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift (pure (.cell k pt (path ++ [idx]))) := by
+  have ho : operand f env (.inst a) = pure (.cell k pt path) := by simp only [operand, ha]
+  have e : ∀ g : Value → MemM Value, (StateT.lift (pure (.cell k pt path) : Result Value) >>= g) =
+      g (.cell k pt path) :=
     fun _ => rfl
   simp only [evalMem, ho, e]
   split
@@ -1579,7 +1580,7 @@ def Slot (f : Func) (j : InstId) (v : Value) : Prop := v.noCell = true ∨ (RefA
 local or of a field pointer into it; that of a read-only copy, in the slot of the copy or of a cast of
 it; or a value without such addresses. -/
 def SlotOk (f : Func) (j : InstId) (v : Value) : Prop :=
-  Slot f j v ∨ (RegAt f j ∧ ∃ k path, v = .cell k path)
+  Slot f j v ∨ (RegAt f j ∧ ∃ k pt path, v = .cell k pt path)
 
 /-- The SSA environment of a run. -/
 def InvEnv (f : Func) (env : Env) : Prop := ∀ j t v, env j = some (t, v) → SlotOk f j v
@@ -1717,8 +1718,8 @@ theorem RegAt.of_alloc {f : Func} {j : InstId} {t : TyId} (hr : regAlloc f j t =
   ⟨_, t, hr⟩
 
 theorem InvEnv.setReg {f : Func} {env : Env} (h : InvEnv f env) {j : InstId} {t : TyId}
-    (hr : regAlloc f j t = true) : InvEnv f (env.set j t (.cell j [])) :=
-  h.setSlot j t (.inr ⟨.of_alloc hr, j, [], rfl⟩)
+    (hr : regAlloc f j t = true) : InvEnv f (env.set j t (.cell j t [])) :=
+  h.setSlot j t (.inr ⟨.of_alloc hr, j, t, [], rfl⟩)
 
 theorem topVals_regUse {a : InstId} {op : Op} (h : regUse a op = true) (hl : ∀ p, op ≠ .load p)
     (hs : ∀ p v, op ≠ .store p v) : ∀ v ∈ topVals op, clearOf a v = true := by
@@ -1806,7 +1807,7 @@ theorem rok_operand_const (f : Func) (env : Env) (v : Val) (hv : ∀ j, v ≠ .i
 /-- An operand's value is an address in a register local, a read-only copy's address or neither. -/
 theorem operand_inv {f : Func} {env : Env} (hinv : InvEnv f env) (v : Val) {w : Value}
     (hw : (operand f env v).run = some (.ok w)) :
-    (w.noCell = true ∨ (IsRef w ∧ ∃ a, v = .inst a ∧ RefAt f a)) ∨ ∃ k path, w = .cell k path := by
+    (w.noCell = true ∨ (IsRef w ∧ ∃ a, v = .inst a ∧ RefAt f a)) ∨ ∃ k pt path, w = .cell k pt path := by
   cases v
   case inst j =>
     simp only [operand] at hw
@@ -1946,7 +1947,7 @@ theorem field_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {t
     | some p =>
       obtain ⟨u, w⟩ := p
       have hno : ∀ {P : Prop}, clearOf a (.inst a) = true → P := fun h => by simp [clearOf] at h
-      rcases hinv a u w ha with (hw | ⟨hr, hw⟩) | ⟨hr, k, path, rfl⟩
+      rcases hinv a u w ha with (hw | ⟨hr, hw⟩) | ⟨hr, k, pt, path, rfl⟩
       · exact hplain (by simp only [operand, ha]; exact rok_pure hw)
       · rcases h.use (.inr hr) with hu | hu | hu | ⟨hu, _⟩ | ⟨_, hr'⟩
         · exact hno hu
@@ -1961,7 +1962,7 @@ theorem field_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {t
         · simp [copyCast] at hu
         · rcases evalMem_field_cell f id ty idx ha with e | e <;> rw [e]
           · exact mok_lift rok_stuck
-          · exact mok_lift (rok_pure (.inr ⟨hr', _, _, rfl⟩))
+          · exact mok_lift (rok_pure (.inr ⟨hr', _, _, _, rfl⟩))
   all_goals exact hplain (rok_operand_const f env _ fun _ h => by cases h)
 
 /-- What `evalMem` gives an instruction's slot. -/
@@ -2112,9 +2113,9 @@ theorem slot_allocVal? {f : Func} {slots : List (InstId × Zig.Ptr)} {i : Inst} 
 theorem ok_held {f : Func} {env : Env} (hinv : InvEnv f env) (i : Inst) (pv : Val × Val) :
     Ok (Held f pv.1) (do
       match ← liftR (operand f env pv.1) with
-      | .cell k path => do
+      | .cell k pt path => do
         let x ← liftR (cellVal f env pv.2)
-        let w ← liftR (cellWrite f (cellTy? f env k) ((← get).cells k) x path)
+        let w ← liftR (cellWrite f pt ((← get).cells k) x path)
         modify (·.setCell k w)
         pure none
       | .refNew => some <$> liftR (refStore f env pv.1 pv.2)
@@ -2273,7 +2274,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     refine ok_bind' (ok_lift fun w hw => operand_inv hinv p hw) fun w hw => ?_
     split
     · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _)
-    · exact ok_lift (rok_refLoad hw (by rintro ⟨_, _, h⟩; cases h))
+    · exact ok_lift (rok_refLoad hw (by rintro ⟨_, _, _, h⟩; cases h))
     · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun)
   case case18 =>
     intro i rest env p v hop ih hinv hreg
@@ -2495,7 +2496,7 @@ theorem evalMem_field_ren {ρ : InstId → InstId} (hρ : Inj ρ) (f : Func) (en
       fun _ _ => rfl
     rw [show (renV ρ <$> (pure w : Result Value)) = pure (renV ρ w) from rfl, e, e]
     cases w
-    case cell k path =>
+    case cell k pt path =>
       simp only [renV]
       split <;> rfl
     all_goals exact hplain _ rfl
@@ -2652,7 +2653,7 @@ theorem sim_cellRead (hρ : Inj ρ) (t : Ty) (k : InstId) (path : List Nat) :
   simp only [StateT.run_bind, StateT.run_get, pure_bind, renFrame_cells hρ]
   exact sim_liftR_eq rfl s
 
-theorem sim_cellWrite (hρ : Inj ρ) (f : Func) (t : Option TyId) (k : InstId) (x : Option Value) (path : List Nat) :
+theorem sim_cellWrite (hρ : Inj ρ) (f : Func) (t : TyId) (k : InstId) (x : Option Value) (path : List Nat) :
     Sim (M := M) ρ id (get >>= fun fr : Frame => liftR (cellWrite f t (fr.cells (ρ k)) x path))
       (get >>= fun fr : Frame => liftR (cellWrite f t (fr.cells k) x path)) := by
   intro s
@@ -2857,9 +2858,9 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     refine sim_bind (g := _root_.id) (Q := (Value.noCell · = true)) ?_ ?_
       fun v hv => sim_env (renEnv_set_cf hρ hv) (ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2)
     · refine sim_bind (sim_liftR (renV ρ) _)
-        (Q := fun w => (operand c.func env p).run = some (.ok w) ∧ ((w.noCell = true ∨ (IsRef w ∧ ∃ a, p = .inst a ∧ RefAt c.func a)) ∨ ∃ k path, w = .cell k path))
+        (Q := fun w => (operand c.func env p).run = some (.ok w) ∧ ((w.noCell = true ∨ (IsRef w ∧ ∃ a, p = .inst a ∧ RefAt c.func a)) ∨ ∃ k pt path, w = .cell k pt path))
         (ok_lift fun w hw => ⟨hw, operand_inv hinv p hw⟩) fun w ⟨hX, hw⟩ => ?_
-      rcases hw with hw | ⟨k, path, rfl⟩
+      rcases hw with hw | ⟨k, pt, path, rfl⟩
       · have hr : renV ρ w = w := hw.elim (renV_of_noCell ρ) fun h => renV_of_isRef ρ h.1
         have hag : Agree ρ c.func (renEnv ρ env) env p :=
           ⟨by rw [operand_ren hρ, operand_renVals, map_renV_of_rok (rok_of_run hX hr)],
@@ -2874,23 +2875,23 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     · exact ok_bind' (ok_lift fun w hw => operand_inv hinv p hw) fun w hw => by
         split
         · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _)
-        · exact ok_lift (rok_refLoad hw (by rintro ⟨_, _, h⟩; cases h))
+        · exact ok_lift (rok_refLoad hw (by rintro ⟨_, _, _, h⟩; cases h))
         · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun)
   case case18 =>
     intro i rest env p v hop ih hinv hreg
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hcv : ∀ a, Taken c.func a → clearOf a v = true := fun a ha => (BodyOk.cons hreg).1.store ha
     simp only [renInst, renFlat, execInst, renCtx, operand_withBody, evalMem_withBody, cellVal_withBody,
-      refStore_withBody, cellWrite_withBody, cellTy_withBody]
+      refStore_withBody, cellWrite_withBody]
     rw [operand_ren hρ, operand_renVals]
     refine sim_bind (g := _root_.id) (Q := Held c.func p) ?_
       (ok_held hinv _ (p, v)) fun held hh =>
         sim_env (by rw [_root_.id, renEnv_hold hρ hh, renEnv_set_cf hρ (v := .void) rfl])
           (ih held ((hinv.hold hh).set _ _ rfl) (BodyOk.cons hreg).2)
     refine sim_bind (sim_liftR (renV ρ) _)
-      (Q := fun w => (operand c.func env p).run = some (.ok w) ∧ ((w.noCell = true ∨ (IsRef w ∧ ∃ a, p = .inst a ∧ RefAt c.func a)) ∨ ∃ k path, w = .cell k path))
+      (Q := fun w => (operand c.func env p).run = some (.ok w) ∧ ((w.noCell = true ∨ (IsRef w ∧ ∃ a, p = .inst a ∧ RefAt c.func a)) ∨ ∃ k pt path, w = .cell k pt path))
       (ok_lift fun w hw => ⟨hw, operand_inv hinv p hw⟩) fun w ⟨hX, hw⟩ => ?_
-    rcases hw with hw | ⟨k, path, rfl⟩
+    rcases hw with hw | ⟨k, pt, path, rfl⟩
     · have hr : renV ρ w = w := hw.elim (renV_of_noCell ρ) fun h => renV_of_isRef ρ h.1
       have hag : Agree ρ c.func (renEnv ρ env) env p :=
         ⟨by rw [operand_ren hρ, operand_renVals, map_renV_of_rok (rok_of_run hX hr)],
@@ -2908,13 +2909,11 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         · exact hag
         · exact agree_of_clear hρ hinv _ hcv
     · simp only [renV]
-      rw [show cellTy? c.func (renEnv ρ env) (ρ k) = cellTy? c.func env k by
-        simp only [cellTy?, renEnv_apply hρ]; cases env k <;> rfl]
       refine sim_bind (sim_liftR_eq (cellVal_ren hρ hinv v hcv)) (ok_true _) fun x _ => ?_
       simp only [← bind_assoc]
       refine sim_bind ?_ (ok_true _) fun _ _ => sim_pure rfl
       simp only [bind_assoc]
-      simpa only [bind_assoc] using sim_bind (sim_cellWrite hρ c.func (cellTy? c.func env k) k x path)
+      simpa only [bind_assoc] using sim_bind (sim_cellWrite hρ c.func pt k x path)
         (ok_true _) fun nv _ => sim_modify_setCell hρ k nv
   case case19 =>
     intro i rest env name nr sp args hop e he _ _
@@ -2998,9 +2997,9 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         dsimp only
         rw [operand_ren hρ, operand_renVals]
         refine sim_bind (sim_liftR (renV ρ) _)
-          (Q := fun w => (operand c.func env p).run = some (.ok w) ∧ ((w.noCell = true ∨ (IsRef w ∧ ∃ a, p = .inst a ∧ RefAt c.func a)) ∨ ∃ k path, w = .cell k path))
+          (Q := fun w => (operand c.func env p).run = some (.ok w) ∧ ((w.noCell = true ∨ (IsRef w ∧ ∃ a, p = .inst a ∧ RefAt c.func a)) ∨ ∃ k pt path, w = .cell k pt path))
           (ok_lift fun w hw => ⟨hw, operand_inv hinv p hw⟩) fun w ⟨hX, hw⟩ => ?_
-        rcases hw with hw | ⟨k, path, rfl⟩
+        rcases hw with hw | ⟨k, pt, path, rfl⟩
         · have hr : renV ρ w = w := hw.elim (renV_of_noCell ρ) fun h => renV_of_isRef ρ h.1
           have hag : Agree ρ c.func (renEnv ρ env) env p :=
             ⟨by rw [operand_ren hρ, operand_renVals, map_renV_of_rok (rok_of_run hX hr)],

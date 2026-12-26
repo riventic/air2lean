@@ -462,9 +462,9 @@ theorem retLoadVal_fwd {f : Func} {R : Roles} {env env' : Env} (h : Inv R env en
       exact hv ▸ ha
   simp only [retLoadVal, ha.1, ha.2, hm]
 
-theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = false ∧
+theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty = false ∧
       copyAlloc c.func i.id i.ty = true)
-    (hK : ∀ i, K i = true → regAlloc (c.func.withBody b) i.id = regAlloc c.func i.id ∧
+    (hK : ∀ i, K i = true → regAlloc (c.func.withBody b) i.id i.ty = regAlloc c.func i.id i.ty ∧
       copyAlloc (c.func.withBody b) i.id i.ty = copyAlloc c.func i.id i.ty)
     (hview : ∀ k, c.view k = none) : ∀ l env, Stmt c b S K l env := by
   apply execBody.induct c
@@ -694,7 +694,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
       simp only [renFlat] at hm
       rw [fwdBody_kept hs]
       simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, operand_withBody, evalMem_withBody,
-        cellVal_withBody, refStore_withBody, hp.1, hm, refStore_agree hp.2 hv,
+        cellVal_withBody, cellWrite_withBody, refStore_withBody, hp.1, hm, refStore_agree hp.2 hv,
         show cellVal c.func env' (renVal (ren R) v) = cellVal c.func env v by
           cases v <;> simp only [Agree, renVal] at hv <;> simp only [renVal, cellVal, hv.1]]
       rcases result_split (operand c.func env p) with hx | ⟨e, hx⟩ | ⟨w, hx⟩
@@ -947,7 +947,7 @@ end Sim
 /-- `f` with the copies that `D` names forwarded: an `alloc` in `D` that `Sem` gives no block
 (`Sem.copyAlloc`). -/
 def sel (f : Func) (D : InstId → Bool) (i : Inst) : Bool :=
-  D i.id && !regAlloc f i.id && copyAlloc f i.id i.ty
+  D i.id && !regAlloc f i.id i.ty && copyAlloc f i.id i.ty
 
 /-- `Raw.forwardReadOnlyCopies` on the decoded function, for the copies `D`. -/
 abbrev fwdFunc (D : InstId → Bool) (f : Func) : Func :=
@@ -955,7 +955,7 @@ abbrev fwdFunc (D : InstId → Bool) (f : Func) : Func :=
 
 /-- An `alloc` that has the same class in `f` and in `f'`. -/
 def keepsAlloc (f f' : Func) (i : Inst) : Bool :=
-  regAlloc f' i.id == regAlloc f i.id && copyAlloc f' i.id i.ty == copyAlloc f i.id i.ty
+  regAlloc f' i.id i.ty == regAlloc f i.id i.ty && copyAlloc f' i.id i.ty == copyAlloc f i.id i.ty
 
 /-- The obligation of `execFunc_forward_le`, a check of `f`. -/
 def fwdOk (D : InstId → Bool) (f : Func) : Bool :=

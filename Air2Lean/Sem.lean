@@ -91,10 +91,10 @@ inductive Value where
   | void
   /-- A single or many pointer. Its alignment and pointee come from its AIR type (`Env`). -/
   | ptr (p : Zig.Ptr)
-  /-- The address of a part of a register local (`regAlloc`): the field that `path` leads to, the whole
-  local for `[]`. `load` and `store` read and write that part of the local's cell in the frame, and
+  /-- The address of a part of the register local `id` (`regAlloc`), whose `alloc` has the type `pt`: the
+  field that `path` leads to, the whole local for `[]`. `load` and `store` read and write that part of the local's cell in the frame, and
   `struct_field_ptr` makes the path longer. Every other operation on it is stuck. -/
-  | cell (id : InstId) (path : List Nat)
+  | cell (id : InstId) (pt : TyId) (path : List Nat)
   /-- A field that is undefined, of a register local that is set field by field. It is in the cell of
   the local only (`cellWrite`): a `load` of it is `.unspecified` (`cellRead`), so no instruction has it
   as its value. -/
@@ -3424,8 +3424,8 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
   | .fieldPtr base idx => do
     match ← StateT.lift (operand f env base) with
     -- A field of a register local is no address in the memory.
-    | .cell a path =>
-      if (operandTy env base).any fun t => (cellField? f t idx i.ty).isSome then pure (.cell a (path ++ [idx]))
+    | .cell a pt path =>
+      if (operandTy env base).any fun t => (cellField? f t idx i.ty).isSome then pure (.cell a pt (path ++ [idx]))
       else StateT.lift stuck
     | _ => do
       let (q, _) ← StateT.lift (fieldBaseOperand f env base)
@@ -3781,9 +3781,6 @@ def cellRead (t : Ty) (c : Option Value) (path : List Nat) : Result Value :=
     | none => stuck
   | none => throw .unspecified
 
-/-- The type of the register local `a`. -/
-def cellTy? (f : Func) (env : Env) (a : InstId) : Option TyId := (env a).bind fun q => pointee? f q.1
-
 /-- `v`, of the type `t`, with `w` in the place of its part `path`. The other fields of an undefined
 struct stay undefined. -/
 def Value.setPart (f : Func) (w : Value) : List Nat → TyId → Value → Option Value
@@ -3795,11 +3792,11 @@ def Value.setPart (f : Func) (w : Value) : List Nat → TyId → Value → Optio
         | v => v.items?).bind fun vs => (vs[k]?).bind fun u =>
           (Value.setPart f w path c u).map fun u => .ofList (vs.set k u)
 
-/-- The contents of a register local of the type `t` after the store of `x` (`none`: `undefined`) to its
-part `path`. -/
-def cellWrite (f : Func) (t : Option TyId) (c x : Option Value) : List Nat → Result (Option Value)
+/-- The contents of a register local, whose `alloc` has the type `pt`, after the store of `x` (`none`:
+`undefined`) to its part `path`. -/
+def cellWrite (f : Func) (pt : TyId) (c x : Option Value) : List Nat → Result (Option Value)
   | [] => pure x
-  | k :: path => match t.bind fun t => Value.setPart f (x.getD .undef) (k :: path) t (c.getD .undef) with
+  | k :: path => match (pointee? f pt).bind fun t => Value.setPart f (x.getD .undef) (k :: path) t (c.getD .undef) with
     | some v => pure (some v)
     | none => stuck
 
@@ -4006,7 +4003,7 @@ def retLoadVal [Monad M] [BodyMonad M Tgt] (f : Func) (env : Env) (id : InstId) 
   match (operandTy env p).bind (retLoadTy? f) with
   | some t => do
     match ← liftR (operand f env p) with
-    | .cell k path => liftR (cellRead (tyOf f t) ((← get).cells k) path)
+    | .cell k _ path => liftR (cellRead (tyOf f t) ((← get).cells k) path)
     | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)
   | none => match (operandTy env p).bind (retUnit? f) with
     | some v => pure v
@@ -4509,23 +4506,23 @@ def execInst (c : Ctx M) (i : Inst) (rest : List Inst) (env : Env) : StateT Fram
     if regAlloc c.func i.id i.ty then do
       -- A register local starts undefined.
       modify (·.setCell i.id none)
-      execBody c rest (env.set i.id i.ty (.cell i.id []))
+      execBody c rest (env.set i.id i.ty (.cell i.id i.ty []))
     else match allocVal? c.func c.slots i with
       | some v => execBody c rest (env.set i.id i.ty v)
       | none => liftR stuck
   | .load p => do
     let v ← (do
       match ← liftR (operand c.func env p) with
-      | .cell k path => liftR (cellRead (tyOf c.func i.ty) ((← get).cells k) path)
+      | .cell k _ path => liftR (cellRead (tyOf c.func i.ty) ((← get).cells k) path)
       | .ref t v => liftR (if t = i.ty then pure v else stuck)
       | _ => liftMem (evalMem c.func env i))
     execBody c rest (env.set i.id i.ty v)
   | .store p v => do
     let held ← (do
       match ← liftR (operand c.func env p) with
-      | .cell k path => do
+      | .cell k pt path => do
         let x ← liftR (cellVal c.func env v)
-        let w ← liftR (cellWrite c.func (cellTy? c.func env k) ((← get).cells k) x path)
+        let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
         modify (·.setCell k w)
         pure none
       | .refNew => some <$> liftR (refStore c.func env p v)
@@ -6322,9 +6319,9 @@ theorem execInst_store (c : Ctx) (id : InstId) (ty : TyId) (p v : Val) (rest : L
     execInst c ⟨id, ty, .store p v⟩ rest env = (do
       (do
         match ← liftR (operand c.func env p) with
-        | .cell k path => do
+        | .cell k pt path => do
           let x ← liftR (cellVal c.func env v)
-          let w ← liftR (cellWrite c.func (cellTy? c.func env k) ((← get).cells k) x path)
+          let w ← liftR (cellWrite c.func pt ((← get).cells k) x path)
           modify (·.setCell k w)
         | .refNew => do let _ ← liftR (refStore c.func env p v)
         | _ => do let _ ← liftMem (evalMem c.func env ⟨id, ty, .store p v⟩))
@@ -6376,7 +6373,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
   copyAlloc givesCopy notRead notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  regAlloc regUses notReg cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs cellRead Value.part cellTy?
+  regAlloc regUses notReg cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs cellRead Value.part
   cellWrite cellVal Frame.setCell_cells
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero

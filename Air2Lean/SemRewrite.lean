@@ -64,8 +64,6 @@ theorem tyOf_withBody (t : TyId) : tyOf (f.withBody b) t = tyOf f t := rfl
 
 theorem pointee_withBody (t : TyId) : pointee? (f.withBody b) t = pointee? f t := rfl
 
-theorem cellField_withBody : cellField? (f.withBody b) = cellField? f := rfl
-
 theorem cellWrite_withBody : cellWrite (f.withBody b) = cellWrite f := by
   have h : Value.setPart (f.withBody b) = Value.setPart f := by
     funext w p
@@ -73,9 +71,9 @@ theorem cellWrite_withBody : cellWrite (f.withBody b) = cellWrite f := by
     | nil => rfl
     | cons k p ih => funext t v; simp only [Value.setPart, ih]; rfl
   funext t c x p
-  cases p <;> simp only [cellWrite, h]
+  cases p <;> simp only [cellWrite, h, pointee_withBody]
 
-theorem cellTy_withBody : cellTy? (f.withBody b) = cellTy? f := rfl
+theorem cellField_withBody : cellField? (f.withBody b) = cellField? f := rfl
 
 /-- `f` with the body `b` has the register locals of `f` if the tests of its uses count alike, each under
 the hypothesis that the classes of the field pointers agree. -/
