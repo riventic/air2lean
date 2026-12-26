@@ -2386,7 +2386,7 @@ holds the lock. Else `t` goes to `spin`. The futex wait for `c` (`WInv.wait`) an
 theorem WInv.sleep {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool} (hi : L.WInv P m)
     (hph : P t = .wait) (hq : m.waiters.any (·.1 == t) = false)
     (h : (b = false ∧ m' = { m with current := t, woken := m.woken.erase t }) ∨
-      ∃ bid blk o, m.access L.ptr 4 4 = pure (bid, blk, o) ∧
+      ∃ bid blk o, ({ m with current := t } : Mem).access L.ptr 4 4 = pure (bid, blk, o) ∧
         ((L.Bytes (blk.bytes.extract o (o + 4)) L.c ∧ b = true ∧
             m' = { ({ m with current := t } : Mem).futexCompare bid o
               with waiters := m.waiters.push (t, blk.key o false) }) ∨
@@ -2443,8 +2443,7 @@ theorem WInv.sleep {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool}
       exact ⟨u0, hu0s, fun hw => (by rw [hw] at hu0; cases hu0), LPh.busy_of_held hu0,
         fun _ => h2⟩
   · obtain ⟨blk₀, hb₀, -, -, ha₀, -⟩ := hi.blk.access
-    rw [ha₀] at ha
-    cases ha
+    cases access_unique rfl ha₀ ha
     exact ⟨hsM, rfl, hspin M M.woken hiM rfl⟩
 
 /-- `lock`'s futex wait for `c` by thread `t` (at `wait`, not in the queue), at an integer word

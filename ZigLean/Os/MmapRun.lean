@@ -158,6 +158,7 @@ theorem access_illegal {m : Mem} {q : Ptr} {n a : Nat} {b : BlockId} {nb : Block
   simp only [hq, hb]
   rw [if_neg]
   rintro ⟨hl, h0, hn, -, hlo⟩
+  have hle := nb.kind.liveLo_le_accessLo m.current
   rcases h with h | h | h
   · rw [hl] at h; cases h
   · omega

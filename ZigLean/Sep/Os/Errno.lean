@@ -134,7 +134,8 @@ theorem _root_.Zig.Mem.changeErrno_withFp (m : Mem) (F : Array FootprintEntry) :
   | none => rfl
   | some b =>
     have hg : (m.withFp F).blocks[b]? = m.blocks[b]? := rfl
-    simp only [Mem.setErrno, hg]
+    have hc : (m.withFp F).current = m.current := rfl
+    simp only [Mem.setErrno, hg, hc]
     cases m.blocks[b]? with
     | none => rfl
     | some blk => dsimp only; split <;> rfl

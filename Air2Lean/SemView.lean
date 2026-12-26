@@ -1426,7 +1426,7 @@ theorem sim_liftMem {le : Bool} {α : Type} {m₀ : Mem} {R : Zig.Ptr → Prop} 
   intro fr m hfr hm
   refine .inr ?_
   simp only [liftMem, StateT.run_lift, StateT.run_bind, StateT.run_pure, hx m hm,
-    hx m₀ rfl, bind_map_left]
+    hx m₀ (.refl m₀), bind_map_left]
   exact relR_bind (relR_self hr) fun a b ⟨hab, hP⟩ => by subst hab; exact relR_pure ⟨rfl, hP, hfr, hm, rfl⟩
 
 theorem memFree_pure {α : Type} {m₀ : Mem} {P : α → Prop} {a : α} (h : P a) :
@@ -1453,13 +1453,13 @@ theorem memFree_bind {α β : Type} {m₀ : Mem} {P : α → Prop} {Q : β → P
   refine ⟨r >>= fun a => Prod.fst <$> (g a).run m₀, fun b hb => ?_, fun m hm => ?_⟩
   · obtain ⟨a, ha, hb⟩ := Result.bind_ok hb
     obtain ⟨ra, hra, hga⟩ := hg a (hr a ha)
-    rw [hga m₀ rfl, Functor.map_map] at hb
+    rw [hga m₀ (.refl m₀), Functor.map_map] at hb
     exact hra b (by simpa using hb)
   · rw [StateT.run_bind, hx m hm, bind_map_left, map_bind]
     apply bind_congr_ok r P hr
     intro a ha
     obtain ⟨ra, _, hga⟩ := hg a ha
-    rw [hga m hm, hga m₀ rfl, Functor.map_map, Functor.map_map]
+    rw [hga m hm, hga m₀ (.refl m₀), Functor.map_map, Functor.map_map]
 
 /-- A step of `Result` and then a memory step. -/
 theorem memFree_liftBind {α β : Type} {m₀ : Mem} {P : α → Prop} {Q : β → Prop} {r : Result α}
@@ -1583,7 +1583,7 @@ theorem memFree_ptrProject {m₀ : Mem} (p : Zig.Ptr) (proj : Zig.Ptr → Zig.Pt
     · split at hq
       · cases hq; exact .inr rfl
       · cases hq
-  · have hb : ∀ q, m.inBounds q = m₀.inBounds q := fun q => by unfold Mem.inBounds; rw [hm]
+  · have hb : ∀ q, m.inBounds q = m₀.inBounds q := fun q => by unfold Mem.inBounds; rw [hm.blocks]
     simp only [Zig.ptrProject, StateT.run, hb]
     split
     · rfl
