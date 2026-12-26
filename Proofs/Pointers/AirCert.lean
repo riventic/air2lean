@@ -12677,9 +12677,9 @@ def enc_sumTo : Pointers.sumToExit → Exit
   | .br5 => .br 5 .void
   | .rep6 => .rep 6
 
-theorem sumTo_loop6_body (args : List Value) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
+theorem sumTo_loop6_body (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) (m : Zig.Mem) :
-    ((execIteration ⟨program, air_sumTo, args, callGen, (fun _ => none)⟩ (Array.toList #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
+    ((execIteration ⟨program, air_sumTo, args, callGen, (fun _ => none), slots⟩ (Array.toList #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
     ⟨8, 0, (.load (.inst 3))⟩,
     ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
     ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
@@ -12704,9 +12704,9 @@ theorem sumTo_loop6_body (args : List Value) (env : Env) (st : Frame) (x0 : BitV
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem sumTo_loop6_comm (args : List Value) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
+theorem sumTo_loop6_comm (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : BitVec 32) (x1 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.int false 32 x0))) (h1 : env 1 = some (3, (Value.ptr x1))) (h3 : env 3 = some (4, .cell 3)) (s : Pointers.sumToLocals) :
-    (execLoop ⟨program, air_sumTo, args, callGen, (fun _ => none)⟩ 6 #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
+    (execLoop ⟨program, air_sumTo, args, callGen, (fun _ => none), slots⟩ 6 #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
     ⟨8, 0, (.load (.inst 3))⟩,
     ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
     ⟨10, 5, (.condBr (.inst 9) #[⟨26, 2, (.line 4)⟩,
@@ -12725,7 +12725,7 @@ theorem sumTo_loop6_comm (args : List Value) (env : Env) (st : Frame) (x0 : BitV
       mapRes enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i)))) <$> (Zig.loop (Pointers.sumTo.loop6 x0 x1) Pointers.sumTo.again6).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 6) Pointers.sumTo.again6 enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i))))
-    (fun s => by funext m; exact sumTo_loop6_body args env st x0 x1 h0 h1 h3 s m)
+    (fun s => by funext m; exact sumTo_loop6_body args slots env st x0 x1 h0 h1 h3 s m)
     (by intro e; cases e <;> rfl) s
 
 theorem sumTo_loop6_exits (x0 : BitVec 32) (x1 : Zig.Ptr) (s : Pointers.sumToLocals) (m : Zig.Mem) (r : (Pointers.sumToExit × Pointers.sumToLocals) × Zig.Mem)
@@ -12733,10 +12733,10 @@ theorem sumTo_loop6_exits (x0 : BitVec 32) (x1 : Zig.Ptr) (s : Pointers.sumToLoc
     Exit.again 6 (enc_sumTo r.1.1) = false ∧ exitOk [5] [] (enc_sumTo r.1.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.int false 32 x0)) 1 3 (Value.ptr x1)) 3 4 (.cell 3))
   exact ok_transfer (F := fun s : Pointers.sumToLocals => (Frame.setCell ({} : Frame) 3 (some (Value.int false 32 s.i))))
-    (sumTo_loop6_comm [] env {} x0 x1 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (sumTo_loop6_comm [] [] env {} x0 x1 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
     (execLoop_ok _ 6 _ env [5] [] (by simp [wfBody, wfInst, wfCases])) m r hr
 
-theorem sumTo_loop6 (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem sumTo_loop6 (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨7, 2, (.block #[⟨25, 2, (.line 4)⟩,
     ⟨8, 0, (.load (.inst 3))⟩,
     ⟨9, 6, (.cmp .lt (.inst 8) (.inst 0))⟩,
@@ -12755,7 +12755,7 @@ theorem sumTo_loop6 (args : List Value) (env : Env) (st : Frame) (B : Array Inst
     ⟨18, 5, (.repeat 6)⟩])
     (h0 : env 0 = some (0, (Value.int false 32 (Value.toBV 32 (env.val 0))))) (h1 : env 1 = some (3, (Value.ptr (Value.toPtr (env.val 1))))) (h3 : env 3 = some (4, .cell 3))
     (hc3 : st.cells 3 = some (Value.int false 32 (Value.toBV 32 (st.cell 3)))) :
-    (execLoop ⟨program, air_sumTo, args, callGen, (fun _ => none)⟩ 6 B env).run st =
+    (execLoop ⟨program, air_sumTo, args, callGen, (fun _ => none), slots⟩ 6 B env).run st =
       mapRes enc_sumTo (fun s : Pointers.sumToLocals => (Frame.setCell st 3 (some (Value.int false 32 s.i)))) <$>
         (Zig.loop (Pointers.sumTo.loop6 (Value.toBV 32 (env.val 0)) (Value.toPtr (env.val 1))) Pointers.sumTo.again6).run { (default : Pointers.sumToLocals) with i := (Value.toBV 32 (st.cell 3)), acc := Value.toPtr (env.val 1) } := by
   subst hB
@@ -12763,7 +12763,7 @@ theorem sumTo_loop6 (args : List Value) (env : Env) (st : Frame) (B : Array Inst
     dsimp only
     rw [Frame.setCell_eq _ _ _ hc3]
   conv => lhs; rw [← e]
-  exact sumTo_loop6_comm args env st (Value.toBV 32 (env.val 0)) (Value.toPtr (env.val 1)) h0 h1 h3 { (default : Pointers.sumToLocals) with i := (Value.toBV 32 (st.cell 3)), acc := Value.toPtr (env.val 1) }
+  exact sumTo_loop6_comm args slots env st (Value.toBV 32 (env.val 0)) (Value.toPtr (env.val 1)) h0 h1 h3 { (default : Pointers.sumToLocals) with i := (Value.toBV 32 (st.cell 3)), acc := Value.toPtr (env.val 1) }
 
 /-- `pointers.sumTo`: the AIR semantics of the decoded function, with `callGen` answering its calls,
 equals the generated definition. -/
