@@ -368,7 +368,7 @@ theorem mutexCounter_completes :
 
 The same witness is stated again over the translations of other Zig versions and targets (the case
 theorems of [theorem-inventory.md](theorem-inventory.md)). The run's path differs between them (a
-macOS `std.Thread.Mutex` enters `Zig.osUnfairLockC`'s loop on every lock, a Linux one only when
+macOS `std.Thread.Mutex` enters the loop of `os_unfair_lock_lock` on every lock, a Linux one only when
 contended), and std functions may have other names or not exist. The proof names no generated
 declaration, so it covers every translation whose run needs at most its `n` passes.
 

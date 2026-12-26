@@ -616,8 +616,8 @@ is the scheduler's part, outside the function's meaning.
   `Air2Lean/StdModels.lean` binds to the thread model (`threadFn?`) is the third kind of callee, next to
   the panic handlers and the program's functions. The interpreter runs the operation of the row: the one
   the emitted code runs, so its meaning is ZigLean's and its premises are the row's (STD-02, STD-03,
-  STD-05, STD-06, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
-  and the wake of `std.Io`, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`. `Io.async` and
+  STD-05, STD-08, STD-09 and the thread model's). The arms cover `Thread.spawn`, `join` and `detach`, the futex waits
+  and the wake of `std.Io`, `Io.Group` and `Io.checkCancel`. `Io.async` and
   `Io.Future` have no arm (a future's task writes a result record). A thread's handle and `std.Io` are
   opaque values (`Value.handle`) without bytes: a load or store of one is stuck.
 * **Spawned functions** (`SpawnTargets`). A spawn holds its child as data: a target `t : Tgt` of the

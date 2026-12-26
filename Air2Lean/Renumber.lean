@@ -1520,9 +1520,7 @@ theorem evalBound_frameFree (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : Th
     (args : List Val) : FrameFree (evalBound T f E fn worker args : Zig.CM Tgt Frame Value) := by
   simp only [evalBound, futexWait, Zig.spawnWithPolicyC, Zig.spawnC, Zig.spawnOutcomeC, Zig.assignmentChoiceC,
     Zig.joinC, Zig.detachC, Zig.futexWaitCancelableC, Zig.futexWaitCancelableCOf, Zig.futexWaitC, Zig.futexWaitCOf,
-    Zig.futexWakeC, Zig.osUnfairLockC, Zig.osUnfairLockTry, Zig.osUnfairWaitC, Zig.osUnfairUnlockC,
-    Zig.osUnfairReleaseC, Zig.osUnfairTryLockC, Zig.osUnfairTryC, Zig.threadFutexWakeC,
-    Zig.groupConcurrentWithPolicyC, Zig.groupConcurrentC, Zig.groupConcurrentOutcomeC, Zig.groupAwaitC,
+    Zig.futexWakeC, Zig.groupConcurrentWithPolicyC, Zig.groupConcurrentC, Zig.groupConcurrentOutcomeC, Zig.groupAwaitC,
     Zig.groupCancelC, Zig.groupRequestC, Zig.checkCancelC]
   repeat' (first
     | exact .pure _

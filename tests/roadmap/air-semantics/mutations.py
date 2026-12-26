@@ -1333,7 +1333,7 @@ SEM = {
                                 'pure (.ptr ((← atomicLoadPtr (Option Zig.Ptr) (orderOf? ord) a q).getD .null))',
                                 'atomic.optptr.load atomic.optptr.load.null'),
     # Bound concurrent calls (`callValue`, `evalBound`): the spawn, its policy and its target, the joins,
-    # the futex waits and the wake, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`.
+    # the futex waits and the wake, `Io.Group` and `Io.checkCancel`.
     'bound-spawn-policy-available': both([
         ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .available t)'),
         ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .available t)')],
@@ -1362,13 +1362,6 @@ SEM = {
                                  'bound.futexWaitU.width'),
     'bound-futex-wake-none': one('Zig.futexWakeC (← io i) (← ptr p) (← Zig.callRC (do (← operand f env n).asInt 32))',
                                  'Zig.futexWakeC (← io i) (← ptr p) 0', 'bound.futexWake'),
-    'bound-os-lock-dropped': one('do Zig.osUnfairLockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
-                                 'bound.osLock.held bound.osLock.twice'),
-    'bound-os-unlock-dropped': one('do Zig.osUnfairUnlockC (← ptr p); pure .void', 'do let _ ← ptr p; pure .void',
-                                   'bound.osLock.free bound.osUnlock.free'),
-    'bound-os-trylock-negated': one('pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))',
-                                    'pure (.bool (!(← Zig.osUnfairTryLockC (← ptr p))))',
-                                    'bound.osLock.held bound.osLock.free'),
     'bound-group-concurrent-available': one('Zig.groupConcurrentWithPolicyC T.policy', 'Zig.groupConcurrentWithPolicyC .available',
                                             'bound.groupConcurrent.fallible'),
     'bound-group-await-cancels': one(
