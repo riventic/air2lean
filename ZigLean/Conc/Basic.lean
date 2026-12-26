@@ -55,8 +55,8 @@ inductive AsyncEnv where
 
 /-- The environment of a run: how `Io.Group.async` executes and whether assignment can fail. The
 `Io.Group.async` outcomes come from the environment alone (the translation's `--spawn-policy`
-does not add any). The heap is assumed thread-safe in a concurrent run
-(premise ALC-10, `ZigLean/Mem/Alloc.lean`): its state has no race footprint. -/
+does not add any). The allocation primitives (the C heap, the page mapping)
+are assumed thread-safe in a concurrent run (premise ALC-10): their state has no race footprint. -/
 structure Env where
   io : AsyncEnv
   spawn : SpawnPolicy

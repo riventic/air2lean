@@ -527,8 +527,8 @@ other module is stored under the SHA-256 of `<module>:<name>` ([filenames](expor
 
 **Keys in the translator.** Before parsing, `Air2Lean/Air/Identity.lean` replaces every
 identity by its key, and every lookup uses the key: callee resolution, shared types and
-globals, std models (`StdModels.lean`), the special std types (`mem.Allocator`, `Thread`,
-`Io`), panic handlers and the Lean names.
+globals, std models (`StdModels.lean`), the special std types (`Thread`, `Io`), panic handlers and the
+Lean names.
 
 | Module | Key |
 |---|---|

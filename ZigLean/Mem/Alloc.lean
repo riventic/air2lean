@@ -22,8 +22,9 @@ translated Zig code, whose contract is `FAllocSpec` (`docs/allocator-model.md`).
 `rawAlloc` and `rawFree` below are heap steps, not Zig's vtable calls
 `std.mem.Allocator.rawAlloc` and `rawFree`.
 
-The heap's state (`nextAddr`, `allocs`, the policy) has no race footprint: in concurrent
-code (`Zig.Sched.run`) the C heap is assumed thread-safe (premise ALC-10, `docs/premises.md`).
+The heap's state (`nextAddr`, `allocs`, the policy) has no race footprint: in concurrent code
+(`Zig.Sched.run`) the C heap and the page mapping, which shares that state, are assumed thread-safe
+(premise ALC-10, `docs/premises.md`).
 Which call comes first still changes the results (addresses, failures), so a concurrent
 function runs each call through `ConcM.shared` (`Zig.callSharedC`): a stop, then the step.
 -/

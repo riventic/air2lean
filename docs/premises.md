@@ -252,12 +252,13 @@ their numbers are not used again.
 
 - Kind: environment.
 - Statement: In a concurrent run (`Zig.Sched.run`), the primitives that make and end blocks (the
-  C heap of OSM-02, the page mapping of OSM-01) are thread-safe: calls by threads that are not
-  ordered by happens-before give disjoint blocks. The state they share (`nextAddr`, `allocs`, the
-  policy) has no race footprint. The premise is not about a `std.mem.Allocator`: an allocator's
-  own state is program memory, and its translated code races like any other code
-  (`FixedBufferAllocator.allocator()` used from two threads). Every concurrent theorem carries
-  this premise; it holds vacuously for a program that calls the primitives from one thread only.
+  C heap of OSM-02, the page mapping of OSM-01, the runtime record that `Io.async` allocates, THR-11)
+  are thread-safe: calls by threads that are not ordered by happens-before give disjoint blocks. The
+  state they share (`nextAddr`, `allocs`, the policy) has no race footprint. The premise is not about
+  a `std.mem.Allocator`: an allocator's own state is program memory, and its translated code races
+  like any other code (`FixedBufferAllocator.allocator()` used from two threads). Every concurrent
+  theorem carries this premise; it holds vacuously for a program that calls the primitives from one
+  thread only.
 - Derived from: `ZigLean.Conc.Sched`.
 - Sources: [allocator-model.md](allocator-model.md), `ZigLean/Mem/Alloc.lean`.
 
