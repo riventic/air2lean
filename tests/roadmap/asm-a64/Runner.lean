@@ -136,7 +136,8 @@ def main (path : System.FilePath) : IO UInt32 := do
       if model != some r.outputs then
         IO.eprintln s!"{c.name} {r.inputs}: model {model}, native {r.outputs}"
         return 1
-    let refuted (b : A64.Block) (r : Row) : Bool := c.order.map (b.out r.inputs) != r.outputs
+    let refuted (b : A64.Block) (r : Row) : Bool :=
+      c.order.map (fun k => (b.out (r.inputs.map (·.setWidth 128)) k).setWidth 64) != r.outputs
     if rows.any (refuted c.block) then
       IO.eprintln s!"{c.name}: the unchanged block is refuted"; return 1
     for (name, f) in c.mutants do

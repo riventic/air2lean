@@ -1,6 +1,7 @@
 import ZigLean.Os.Malloc
 import ZigLean.Sep.Mem.Block
 import ZigLean.Sep.Base.Region
+import ZigLean.Sep.Os.Errno
 
 /-!
 # macOS `malloc`/`free` in the full-state logic (premise OSM-02; proof-only)
@@ -32,9 +33,9 @@ namespace Zig
 
 open FAssn Os
 
-/-- `malloc` is `rawAlloc` of the request plus the slack of this attempt. -/
-theorem _root_.Zig.Os.Darwin.malloc_eq (env : Os.Env) (n : BitVec 64) (m : Mem) :
-    (Darwin.malloc env n).run m =
+/-- `malloc`'s block is `rawAlloc` of the request plus the slack of this attempt. -/
+theorem _root_.Zig.Os.Darwin.mallocBlock_eq (env : Os.Env) (n : BitVec 64) (m : Mem) :
+    (Darwin.mallocBlock env n).run m =
       (rawAlloc (n.toNat + env.mallocSlack m.allocs n.toNat) Darwin.mallocAlign).run m := rfl
 
 /-- What `malloc(n)` returns: `null` and nothing, or a new heap block of `S ≥ n` undefined bytes at
@@ -49,8 +50,8 @@ def fmallocPost (n : Nat) : Option Ptr → FAssn
 theorem malloc_of_rawAlloc {Q : Option Ptr → FAssn} (env : Os.Env) (n : BitVec 64)
     (h : ∀ k, FTotalTriple emp (rawAlloc (n.toNat + env.mallocSlack k n.toNat) Darwin.mallocAlign) Q) :
     FTotalTriple emp (Darwin.malloc env n) Q :=
-  FTotalTriple.of_runEq fun m _ _ hh _ hs =>
-    ⟨_, m, Os.Darwin.malloc_eq env n m, hh, hs, h m.allocs⟩
+  (FTotalTriple.of_runEq fun m _ _ hh _ hs =>
+    ⟨_, m, Os.Darwin.mallocBlock_eq env n m, hh, hs, h m.allocs⟩).bind_errnoReturn fun _ _ _ h => h
 
 /-- `rawAlloc` of `S ≥ n` bytes, `S > 0`, gives what `malloc(n)` returns. -/
 theorem rawAlloc_fmalloc {n S : Nat} (hS : n ≤ S) (hpos : 0 < S) :
@@ -109,8 +110,9 @@ full extent go. -/
       (fun _ => emp) :=
   FTotalTriple.of_runEq fun m r rF hh hp hs => by
     obtain ⟨blk, hblk, hsz⟩ := heapBlockAt_run hh (sep_comm hp) hpb h0
-    refine ⟨Zig.poisonFree p S, m, ?_, hh, hs, (FTotalTriple.poisonFree hpb hS h0).pre
-      fun _ h => sep_mono_left (fun _ hu => ⟨hu.1.2.2, hu.2⟩) h⟩
+    refine ⟨do Zig.poisonFree p S; Os.errnoReturn fun _ => (), m, ?_, hh, hs,
+      ((FTotalTriple.poisonFree hpb hS h0).pre
+        fun _ h => sep_mono_left (fun _ hu => ⟨hu.1.2.2, hu.2⟩) h).bind_errnoReturn fun _ _ _ h => h⟩
     simp only [StateT.run] at hblk ⊢
     simp [Darwin.free, zig_unfold, hblk, hsz]
 

@@ -256,6 +256,7 @@ def audit(modules: list[str], declarations: list[str], output: Path | None, lib:
     extractor's driver on that package (scripts/assumptions.py --extract-in); a fixture Unit
     audit only while Lake resolves exactly its compiler-owned lookup path."""
     scripts_on_path()
+    import assurance_report
     from assumptions import LAKE_ROOTS, STANDARD_AXIOMS  # Lazy: scripts/lean-deps.py loads this file for `files`.
     import theorem_universe
     work = Path(tempfile.mkdtemp(prefix="air2lean-fixtures-audit."))
@@ -296,7 +297,7 @@ def audit(modules: list[str], declarations: list[str], output: Path | None, lib:
                                                    replay_cache, all_declarations=all_declarations,
                                                    compiled_units=context, extract_in=extract_in)
             audit_code, audit_output = result['exit_code'], ''
-        report = json.loads(report_path.read_text()) if report_path.is_file() else {"status": "error"}
+        report = assurance_report.load(report_path) if report_path.is_file() else {"status": "error"}
         problems = []
         if report.get("status") == "error":
             problems.append(f"assumptions.py exited {audit_code}: {report.get('error')}")

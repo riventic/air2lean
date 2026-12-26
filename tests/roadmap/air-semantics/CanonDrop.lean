@@ -80,7 +80,11 @@ def noFold : InstId → Option Drop.Fold := fun _ => none
 def noTy : InstId → Option TyId := fun _ => none
 
 theorem placeholder_ok : Drop.dropOk .le dropZero noFold noTy placeholder = true := by
-  simp only [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.fused, Drop.stuckIn, Drop.isDebug,
+  have hs : (slotsOf (Drop.dropFunc dropZero noFold placeholder) == slotsOf placeholder) = true := by
+    simp [slotsOf, allocsBody, allocsInst, Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, Drop.fused,
+      placeholder, fn, dropZero, noFold]
+  rw [Drop.dropOk, hs]
+  simp only [Drop.okBody, Drop.okInst, Drop.fused, Drop.stuckIn, Drop.isDebug,
     placeholder, fn, dropZero, noFold] <;> rfl
 
 theorem placeholder_before (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
@@ -88,9 +92,10 @@ theorem placeholder_before (prog : Prog) (hf : prog.framed "canon.f" = false) (o
   have hst : evalMem placeholder (fun _ => none) ⟨0, 3, .bitcast false (.int 4 0)⟩ =
       StateT.lift stuck :=
     Drop.evalMem_stuck (D := dropZero) (fun _ _ => rfl) 0 rfl
+  have hs : slotsOf placeholder = [] := by simp [slotsOf, allocsBody, allocsInst, placeholder, fn]
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, placeholder, fn, argsOk, ht, hf, execBody, execInst] <;>
-    simp only [placeholder, fn] at hst <;> simp only [hst] <;> rfl
+    simp only [execFunc, ↓hs, allocSlots, placeholder, fn, argsOk, ht, hf, execBody, execInst] <;>
+    simp only [placeholder, fn] at hst <;> simp only [evalStep_memM, hst] <;> rfl
 
 theorem placeholder_after (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
     (m : Zig.Mem) :
@@ -128,7 +133,7 @@ def lanePtrTy (t : TyId) : InstId → Option TyId := fun id => #[7, 4, t, 1][id]
 
 theorem lanePtrAt_ok (t : TyId) :
     Drop.dropOk .ub keepAll lanePtrFold (lanePtrTy t) (lanePtrAt t) = true := by
-  simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.aloneOk, Drop.fused, Drop.dropFunc,
+  simp [Drop.dropOk, slotsOf, allocsBody, allocsInst, Drop.okBody, Drop.okInst, Drop.aloneOk, Drop.fused, Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, formation, freeBody, freeInst, freeOp, opVals,
     clearOf, freeVal,lanePtrAt, fn, keepAll, lanePtrFold, lanePtrTy]
 
@@ -360,7 +365,8 @@ theorem adj_fold : Drop.dropFunc keepAll adjFold adjBefore = adjAfter := by
   rfl
 
 theorem adj_ok : Drop.dropOk .ub keepAll adjFold adjTy adjBefore = true := by
-  simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused, Drop.dropFunc,
+  simp [Drop.dropOk, slotsOf, allocsBody, allocsInst, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused,
+    Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
     clearOf, freeVal,adjBefore, fn, keepAll, adjFold, adjTy, valTy, Func.sliceTy, Func.plainSlice,
     Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Func.nullPtr,
@@ -393,7 +399,8 @@ theorem slice_fold : Drop.dropFunc keepAll sliceFold sliceBefore = sliceAfter :=
   rfl
 
 theorem slice_ok : Drop.dropOk .ub keepAll sliceFold sliceTy sliceBefore = true := by
-  simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused, Drop.dropFunc,
+  simp [Drop.dropOk, slotsOf, allocsBody, allocsInst, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused,
+    Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
     clearOf, freeVal,sliceBefore, fn, keepAll, sliceFold, sliceTy, valTy, Func.sliceTy, Func.plainSlice,
     Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Func.nullPtr,
@@ -423,7 +430,8 @@ theorem cptr_fold : Drop.dropFunc keepAll adjFold cptrBefore = cptrAfter := by
   rfl
 
 theorem cptr_ok : Drop.dropOk .ub keepAll adjFold cptrTy cptrBefore = true := by
-  simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused, Drop.dropFunc,
+  simp [Drop.dropOk, slotsOf, allocsBody, allocsInst, Drop.okBody, Drop.okInst, Drop.pairOk, Drop.foldOk, Drop.fused,
+    Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
     freeVal, cptrBefore, fn, keepAll, adjFold, cptrTy, valTy, Func.sliceTy, Func.plainSlice,
     Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Func.nullPtr,
@@ -460,8 +468,8 @@ theorem spaced_noDebug : Drop.noDebug spacedDebug spacedBefore = adjBefore ∧
 theorem spaced_ok : Drop.noDebugOk spacedDebug spacedBefore = true ∧
     Drop.noDebugOk spacedDebug spacedAfter = true := by
   constructor <;>
-    simp [Drop.dropOk, Drop.okBody, Drop.okInst, Drop.fused, Drop.isDebug, spacedBefore, spacedAfter,
-      fn, spacedDebug]
+    simp [Drop.dropOk, Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, slotsOf, allocsBody, allocsInst,
+      Drop.okBody, Drop.okInst, Drop.fused, Drop.isDebug, spacedBefore, spacedAfter, fn, spacedDebug]
 
 /-- `spacedBefore` is below `spacedAfter` in `≼`, for every program, oracle, argument list and
 memory. -/

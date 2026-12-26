@@ -61,6 +61,7 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'scripts'))
+import assurance_report  # noqa: E402
 import par  # noqa: E402
 PY = sys.executable
 LOCK_BUSY = 75
@@ -302,7 +303,7 @@ def step_assurance_statements(check):
     audit = WORK / 'statement-binding.json'
     guarded('assurance-statements-audit', ['bash', 'scripts/assumptions.sh', '--no-build',
                                            '--module', module, '--output', audit], env=env)
-    report = json.loads(audit.read_text())
+    report = assurance_report.load(audit)
     if report['status'] != 'pass':
         raise Failed('statement-binding assurance audit failed')
     fields = ('name', 'module', 'dependencies', 'statement_dependencies', 'conclusion_dependencies',

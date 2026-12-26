@@ -1564,23 +1564,27 @@ Kernel-checked in `TicksCX.lean`: `two_steps_exact`, `two_steps_tight` and `two_
 family.)
 
 A memory carries state that only the environment's own primitives change. Each such
-**environment component** (`EnvKey`, `ZigLean/Mem/Lemmas.lean`; its value `Mem.env k`) is an
-exclusive ghost component of the full-state logic, as the stack depth and the step ticks are:
+**environment component** (`EnvKey`, `ZigLean/Mem/Lemmas.lean`; its value `Mem.env k`) is a
+ghost component of the full-state logic, as the stack depth and the step ticks are. One thread holds it
+exclusively, or any number of threads share it:
 
 | Component | Field | Its own primitives | Instance | Decision |
 |---|---|---|---|---|
 | `.dev` | `Mem.dev` (oracles and trace of L13's volatile accesses, `docs/volatile-effects.md`) | `vload`, `vstore`, `vasm`, `vasmEffect` | `devOwn D` | 2026-11-25 |
 | `.host` | `Mem.host` (the installed `Env.Host`: operations, their state, the event log; ENV-01/03) | `Env.Linux.read`, `write`, `close` | `hostOwn H` | 2026-12-17 |
-| `.clock` | `Mem.os.clockReads` (the index of the next read into the clock oracle, OSK-01) | `Os.readClock` (`clock_gettime`) | `clockOwn n` | 2026-12-17 |
+| `.clock` | `Mem.os.clockReads` (the index of the next read into the clock oracle, OSK-01) | `Os.readClock` (`clock_gettime`) | `clockOwn n`; shared: `clockAtLeast n` | 2026-12-17; shared: 2026-12-25 |
 
 The 2026-12-17 decision (option (B) of PR #1135) made the device cell one family instead of adding
 an atom per component. Every property below is proved once, for every component:
 
-* `Ghost.env : EnvCell` counts the exclusive fragments `⟨k, v⟩ : EnvFrag`
-  (`ZigLean/Sep/Core/MemAuth.lean`); composition adds the counts.
-* `MemAuth.env`: every fragment of a resource and its frame names the memory's value of its
-  component, at most once. So two fragments of one component never compose
-  (`Holds.envOwn_excl`); fragments of different components do.
+* `Ghost.env : EnvCell` counts the fragments `⟨k, p⟩ : EnvFrag` (`ZigLean/Sep/Core/MemAuth.lean`);
+  composition adds the counts. A fragment `p : EnvPart` is of one of two kinds: `own v`, exclusive, or
+  `seen v`, shared.
+* `MemAuth.env` says of every component `k` (`EnvKey.Auth`): the fragments of a resource and its frame are
+  either one `own v` alone, and the memory's value is `v`, or `seen` ones, each at the memory's value or
+  before it. "Before" is the component's order `EnvKey.Le`: `≤` for the count of clock reads, equality for
+  the device and the host, which have no order. So an exclusive fragment composes with no other of its
+  component (`Holds.envOwn_excl_frag`), shared ones compose, and so do fragments of different components.
 * `MemAuth.Keep.env`: every step but a component's own primitive leaves the whole environment,
   `m'.env = m.env`: one equation, not one per component (`Mem.Aux` carries it; the `Keep`
   constructors take it, by `rfl` for a step that touches no component, `Mem.env_eq_iff` for
@@ -1589,13 +1593,20 @@ an atom per component. Every property below is proved once, for every component:
   the signal preserves the cursor by construction. Both paths use `Mem.Aux.osState`.
   Allowing an arbitrary OS replacement would also allow advancing `clockReads` from zero
   to one, invalidating a protocol invariant that requires zero reads.
-* `envOwn k v` (`ZigLean/Sep/Core/Ghost.lean`) holds the fragment `⟨k, v⟩`: the memory's value of
+* `envOwn k v` (`ZigLean/Sep/Core/Ghost.lean`) holds the exclusive fragment: the memory's value of
   `k` is `v` (`Holds.env`). The component's own primitive changes both together
   (`Holds.putEnv`, over `MemAuth.putEnv`; the memory side is `Mem.putEnv`). A component nobody
   owns may change under any resource (`MemAuth.putEnv_free`). A frame-preserving ghost update
   keeps the environment cell (`Upd`); only an adequacy theorem adds `envOwn k (m.env k)`
   (`Holds.addEnv`), as with the running thread's token. A fragment is affine
   (`MemAuth.dropEnv`, `GOk.mono`).
+* `envSeen k v` holds a shared fragment: the memory's value of `k` is `v` or later (`Holds.env_le`). It is
+  duplicable, at the same value or an earlier one (`EUpd.envSeen_split`). The component's own primitive may
+  move the value on under it (`Holds.putEnvSeen`), beside any frame that `Holds` admits: the other holders'
+  fragments stay true, and nobody owns the component. The owner shares a component by an update
+  (`EUpd.envOwn_share`), for good: a shared fragment does not count the others, so nothing gives the
+  exclusive one back. The protocols need no new rule: a fragment is split at a spawn and dropped at a join
+  as read shares are (`EUpd`).
 * A client that does no I/O and reads no clock never mentions a fragment: the frame rule carries
   it, as it carries `devOwn`.
 
@@ -1647,15 +1658,29 @@ for every clock id, and the `timespec` may be any memory that the caller can sto
 OSK-01 has no triple. `Os.clocksFrom` is the state of an implementation of the clock contract with
 order (`ZigLean/Sep/Iface/ClockIface.lean`).
 
-**Concurrency limit (recorded, not built).** An exclusive `hostOwn` or `clockOwn` is held by one
-thread at a time. Two threads that write to two different handles without a lock, or read a clock
-each, cannot both hold it; such a program is proved today only with the fragment inside a lock's
-resource or a protocol invariant. The two ways out and the recommendation are in the engine-ledger
-row `env-host-resource`. For the clock, a duplicable bound on the count of reads is not enough: a frame
-that holds `clockOwn n` may stand beside it, and a read makes that frame false. So the precondition of
-a rule for a clock read excludes `clockOwn` in the frame (`tests/roadmap/sep-full/ClockCX.lean`:
-`readClock_breaks_frame`, `readClock_no_triple`), and only a fragment that `MemAuth` reads can do that
-(`holds_any_count`).
+**Threads that read a clock at once** share it: `EUpd.clock_share` turns `clockOwn n` into `clockAtLeast n`,
+and each thread holds one. A read over `clockAtLeast n` gives `env.clock k i` for some `i ≥ n`, and
+`clockAtLeast (i + 1)` remains (`FTotalTriple.readClock_shared`): on a clock that OSK-01 calls monotone the
+value is not below any earlier one that the thread knows of, its own or one that it learned of at a join or
+from a lock. The rule does not say `i = n`: another thread may have read in between
+(`tests/roadmap/sep-full/ClockCX.lean`, `readClock_not_newest`), and it orders no two threads' readings.
+`Os.clocksShared` is the state of an implementation of the clock contract with order that any number of
+threads hold (`clocksShared_dup`), and `clocksShared_join` puts together what two threads know. One theorem
+gives the contract over either kind of fragment (`Os.clockOrd_of_reads`). A call of a function with such a
+contract in a thread of a fork/join program is `ForkJoin.wp_call`. The first client is `laps`
+(`tests/roadmap/io-clock`): two threads read the clock of any such `Io` with no lock.
+
+A duplicable bound on the count that `MemAuth` does not read would not be enough: a frame that holds
+`clockOwn n` could stand beside it, and a read makes that frame false. So the precondition of a rule for a
+clock read excludes `clockOwn` in the frame (`ClockCX.lean`: `readClock_breaks_frame`,
+`readClock_no_triple`), and only a fragment that `MemAuth` reads can do that (`holds_any_count`,
+`shared_excludes_own`).
+
+**Concurrency limit of the host (recorded, not built).** `hostOwn` is held by one thread at a time. Two
+threads that write to two different handles without a lock cannot both hold it; such a program is proved
+today only with the fragment inside a lock's resource or a protocol invariant. The shared kind does not help:
+the host has no order, so a shared fragment of it would allow no request. The way out, per-handle
+fragments, needs a stronger ENV-01 (engine-ledger row `env-host-resource`).
 
 ## Ghost state: epoch ledgers (revocable allocator tokens)
 

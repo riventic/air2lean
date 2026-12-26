@@ -2386,7 +2386,7 @@ holds the lock. Else `t` goes to `spin`. The futex wait for `c` (`WInv.wait`) an
 theorem WInv.sleep {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool} (hi : L.WInv P m)
     (hph : P t = .wait) (hq : m.waiters.any (·.1 == t) = false)
     (h : (b = false ∧ m' = { m with current := t, woken := m.woken.erase t }) ∨
-      ∃ bid blk o, m.access L.ptr 4 4 = pure (bid, blk, o) ∧
+      ∃ bid blk o, ({ m with current := t } : Mem).access L.ptr 4 4 = pure (bid, blk, o) ∧
         ((L.Bytes (blk.bytes.extract o (o + 4)) L.c ∧ b = true ∧
             m' = { ({ m with current := t } : Mem).futexCompare bid o
               with waiters := m.waiters.push (t, blk.key o false) }) ∨
@@ -2416,7 +2416,7 @@ theorem WInv.sleep {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool}
       Array.contains_iff_mem.mpr ((Array.mem_erase_of_ne hu).mpr (Array.contains_iff_mem.mp h))),
       rfl, hspin m _ hi rfl⟩
   · -- it sleeps: the word is `c`
-    obtain ⟨blk₀, hb₀, -, -, ha₀, -⟩ := hi.blk.access
+    obtain ⟨blk₀, hb₀, -, -, ha₀, -⟩ := hi₀.blk.access
     rw [ha₀] at ha
     have hkey : blk₀.key L.o false = L.key M := (Mem.wordKey_of (m := M) hb₀ L.o false).symm
     cases ha
@@ -2442,9 +2442,8 @@ theorem WInv.sleep {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {b : Bool}
       obtain ⟨hu0s, -⟩ := hiM.live u0 (LPh.ne_gone_of_held hu0)
       exact ⟨u0, hu0s, fun hw => (by rw [hw] at hu0; cases hu0), LPh.busy_of_held hu0,
         fun _ => h2⟩
-  · obtain ⟨blk₀, hb₀, -, -, ha₀, -⟩ := hi.blk.access
-    rw [ha₀] at ha
-    cases ha
+  · obtain ⟨blk₀, hb₀, -, -, ha₀, -⟩ := hi₀.blk.access
+    cases access_unique rfl ha₀ ha
     exact ⟨hsM, rfl, hspin M M.woken hiM rfl⟩
 
 /-- `lock`'s futex wait for `c` by thread `t` (at `wait`, not in the queue), at an integer word
@@ -2621,7 +2620,8 @@ are not the word's. If it sleeps, the invariant holds with `t` in the queue; els
 `out`. -/
 theorem WInv.waitOff {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {p : Ptr} {e : BitVec 32}
     {sh b : Bool} (hi : L.WInv P m) (hph : P t = .away) (hp : m.keyAt p sh ≠ some (L.key m))
-    (hoff : ∀ bid blk o, m.access p 4 4 = pure (bid, blk, o) → bid ≠ L.b ∨ o + 4 ≤ L.o ∨ L.o + 4 ≤ o)
+    (hoff : ∀ bid blk o, ({ m with current := t } : Mem).access p 4 4 = pure (bid, blk, o) →
+      bid ≠ L.b ∨ o + 4 ≤ L.o ∨ L.o + 4 ≤ o)
     (hq : m.waiters.any (·.1 == t) = false)
     (h : ((Thread.futexWait p e sh).run { m with current := t }).run = some (.ok (b, m'))) :
     if b then L.WInv P m' else (m'.current = t ∧ L.WInv (upd P t .out) m') := by
@@ -2636,8 +2636,9 @@ theorem WInv.waitOff {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {p : Ptr
       (wit_keep hii hnh (by decide) nofun fun h => by rw [hph] at h; cases h)
   rcases futexWait_eq h with ⟨-, rfl, rfl⟩ | ⟨-, bid, blk, o, v, ha, -, -, hc⟩
   · exact ⟨rfl, hout m _ hi rfl⟩
-  have ha' : m.access p 4 4 = pure (bid, blk, o) := ha
-  have hk : blk.key o sh ≠ L.key m := fun e => hp (by rw [Mem.keyAt_of_access ha' sh, e])
+  have ha' : ({ m with current := t } : Mem).access p 4 4 = pure (bid, blk, o) := ha
+  have hk : blk.key o sh ≠ L.key m := fun e =>
+    hp ((Mem.keyAt_of_access ha' sh).trans (congrArg some e))
   have hiM : L.WInv P
       (({ m with current := t } : Mem).futexCompare bid o) :=
     ((hi.current t).readK (by decide) (hoff bid blk o ha')).sc _ _
@@ -2668,13 +2669,15 @@ wait at a nest futex has no rule: its key is no lock word's (`NestKey`), fail cl
 theorem WInv.waitNest {P : ThreadId → LPh} {m m' : Mem} {t : ThreadId} {p : Ptr} {e : BitVec 32}
     {b : Bool} (hi : L.WInv P m) (hph : P t = .holdsAway) (hp : m.keyAt p false ≠ some (L.key m))
     (hn : L.nest p)
-    (hoff : ∀ bid blk o, m.access p 4 4 = pure (bid, blk, o) → bid ≠ L.b ∨ o + 4 ≤ L.o ∨ L.o + 4 ≤ o)
+    (hoff : ∀ bid blk o, ({ m with current := t } : Mem).access p 4 4 = pure (bid, blk, o) →
+      bid ≠ L.b ∨ o + 4 ≤ L.o ∨ L.o + 4 ≤ o)
     (h : ((Thread.futexWait p e false).run { m with current := t }).run = some (.ok (b, m'))) :
     L.WInv P m' := by
   rcases futexWait_eq h with ⟨-, rfl, rfl⟩ | ⟨-, bid, blk, o, v, ha, -, -, hc⟩
   · exact hi.requeue hi.fq hi.wit
-  have ha' : m.access p 4 4 = pure (bid, blk, o) := ha
-  have hk : blk.key o false ≠ L.key m := fun e => hp (by rw [Mem.keyAt_of_access ha' false, e])
+  have ha' : ({ m with current := t } : Mem).access p 4 4 = pure (bid, blk, o) := ha
+  have hk : blk.key o false ≠ L.key m := fun e =>
+    hp ((Mem.keyAt_of_access ha' false).trans (congrArg some e))
   have hiM : L.WInv P
       (({ m with current := t } : Mem).futexCompare bid o) :=
     ((hi.current t).readK (by decide) (hoff bid blk o ha')).sc _ _
@@ -3348,8 +3351,9 @@ theorem WInv.wait_ok {P : ThreadId → LPh} {m : Mem} {t : ThreadId} {e : BitVec
       some (.ok (b, m')) := by
   by_cases hw : ({ m with current := t } : Mem).woken.contains ({ m with current := t } : Mem).current = true
   · exact ⟨_, _, futexWait_run_woken hw⟩
-  · obtain ⟨blk, hb, -, -, ha, -⟩ := hi.blk.access
+  · obtain ⟨blk, hb, -, -, ha, -⟩ := (hi.current t).blk.access
     obtain ⟨w, -, hu, -⟩ := hi.word
+    replace hb : m.blocks[L.b]? = some blk := hb
     rw [L.word_u32 hc1, u32_bytes hb] at hu
     exact ⟨_, _, futexWait_run_go (by simpa using hw) ha
       ((hi.current t).noRace (k := .atomicRead) rfl ht hg) hu⟩
@@ -3505,7 +3509,7 @@ theorem WInv.unfairWait_ok {P : ThreadId → LPh} {m : Mem} {t : ThreadId} (hi :
     ∃ b m', ((Thread.unfairWait L.ptr).run { m with current := t }).run = some (.ok (b, m')) := by
   by_cases hw : ({ m with current := t } : Mem).woken.contains ({ m with current := t } : Mem).current = true
   · exact ⟨_, _, unfairWait_run_woken hw⟩
-  · obtain ⟨blk, hb, -, -, ha, -⟩ := hi.blk.access
+  · obtain ⟨blk, hb, -, -, ha, -⟩ := (hi.current t).blk.access
     exact ⟨_, _, unfairWait_run_go (by simpa using hw) ha
       ((hi.current t).noRace (k := .atomicRead) rfl ht hg)⟩
 

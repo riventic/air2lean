@@ -59,6 +59,20 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "fill/air",
+      "source": "fill/fill.zig",
+      "filter": "fill.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "fill/variants/{version}/air",
+      "source": "fill/fill.zig",
+      "filter": "fill.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "keep/air",
       "source": "keep/keep.zig",
       "filter": "keep.",

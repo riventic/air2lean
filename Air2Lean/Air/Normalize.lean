@@ -97,7 +97,7 @@ def isFlaggedTag (tag : String) : Bool := (tag.splitOn fastMathMarker).length > 
 
 /-- What a translation of flagged operations rests on (`docs/research/F03.md`). -/
 def optimizedFloatPremise : String :=
-  "the model of flagged operations needs the premise MTH-09 about the compiler, which is not accepted"
+  "the translation of flagged operations under the premise MTH-09 about the compiler is not implemented"
 
 /-- Reason and guidance for every fast-math (`*_optimized`) tag. -/
 def optimizedFloatGuidance : String :=
