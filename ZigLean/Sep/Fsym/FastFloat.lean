@@ -1,6 +1,6 @@
 import ZigLean.Float.FastOps
 import ZigLean.Sep.Alloc.Wrappers
-import ZigLean.Sep.Fsym.AutoThread
+import ZigLean.Sep.Fsym.Lanes
 
 /-!
 # Rules of fast-math operations (`ZigLean/Float/FastOps.lean`, F03)
@@ -15,8 +15,10 @@ A rounded quotient, a remainder, a minimum and `@intFromFloat` use their operand
 floats that they saw. Their premises are facts of the envelopes (a divisor that cannot be zero, an
 integer range), so they hold for every permitted result.
 
+A vector operation has the premises and the facts of its lanes (`vecFastAdd`, ..., by `Lanes.lean`).
+
 The rules are about the model. For native code they need the premise MTH-09
-(`ZigLean/Float/FastOps.lean`, Premise); the translator emits none of these operations yet.
+(`ZigLean/Float/FastOps.lean`, Premise), which the translator checks and a claim over its output lists.
 -/
 
 namespace Zig
@@ -65,16 +67,6 @@ private theorem fastFit_step {e : FExpr fmt} (h : e.Fits) :
     FTotalTriple P (Float.fastObserve e) (fun r => ⟪e.Permitted r⟫ ⋆ P) :=
   (returnAddress (P := P)).bind fun _ => (returnAddress (P := P)).bind fun _ =>
     (FTotalTriple.ret _).pre fun _ hp => sep_lift.mpr ⟨FExpr.pick_permitted h _, hp⟩
-
-/-- The end of a sequence of uses. -/
-private theorem done {α : Type} {φ : α → Prop} {v : α} (h : φ v) :
-    FTotalTriple P (pure v : MemM α) (fun r => ⟪φ r⟫ ⋆ P) :=
-  (FTotalTriple.ret (Q := fun r => ⟪φ r⟫ ⋆ P) v).pre fun _ hp => sep_lift.mpr ⟨h, hp⟩
-
-/-- A step with a fact, then the rest. -/
-private theorem andThen {α β : Type} {φ : α → Prop} {c : MemM α} {f : α → MemM β} {Q : β → FAssn}
-    (hc : FTotalTriple P c (fun r => ⟪φ r⟫ ⋆ P)) (hf : ∀ v, φ v → FTotalTriple P (f v) Q) :
-    FTotalTriple P (c >>= f) Q := hc.bind fun v => FTotalTriple.lift (hf v)
 
 /-- A weaker fact about the result. -/
 private theorem weaken {α : Type} {φ ψ : α → Prop} {c : MemM α} (hc : FTotalTriple P c (fun r => ⟪φ r⟫ ⋆ P))
@@ -291,100 +283,240 @@ private theorem truncated_range {e : FExpr fmt} {x : Float fmt} {lo hi : Int} (h
   rw [ite_eq_right (by omega)]
   exact fastToInt h hlo hhi
 
+/-! ### Vectors
+
+Each rule has the scalar rule's premises at every lane, and its facts at every lane. -/
+
+variable {n : Nat} {a b : Vec (FExpr fmt) n}
+
+/-- The value of an elementwise operation whose lanes fit. -/
+private theorem vecPure {β : Type} {c : Result β} {v : β} {φ : Prop} (hc : c = pure v) (h : φ) :
+    FTotalTriple P (StateT.lift c : MemM β) (fun r => ⟪r = v ∧ φ⟫ ⋆ P) := by
+  rw [hc]
+  exact (FTotalTriple.ret _).pre fun _ hp => sep_lift.mpr ⟨⟨rfl, h⟩, hp⟩
+
+@[fsym] theorem vecFastAdd (h : ∀ i (hi : i < n), (FExpr.add a.lanes[i] b.lanes[i]).Fits) :
+    FTotalTriple P (StateT.lift (Vec.map2M Float.fastAdd a b) : MemM (Vec (FExpr fmt) n))
+      (fun r => ⟪r = Vec.map2 .add a b ∧ ∀ i (hi : i < n), (FExpr.add a.lanes[i] b.lanes[i]).Fits⟫ ⋆ P) :=
+  vecPure (Vec.map2M_eq_pure fun i hi => Float.fastFit_ok (h i hi)) h
+
+@[fsym] theorem vecFastSub (h : ∀ i (hi : i < n), (FExpr.sub a.lanes[i] b.lanes[i]).Fits) :
+    FTotalTriple P (StateT.lift (Vec.map2M Float.fastSub a b) : MemM (Vec (FExpr fmt) n))
+      (fun r => ⟪r = Vec.map2 .sub a b ∧ ∀ i (hi : i < n), (FExpr.sub a.lanes[i] b.lanes[i]).Fits⟫ ⋆ P) :=
+  vecPure (Vec.map2M_eq_pure fun i hi => Float.fastFit_ok (h i hi)) h
+
+@[fsym] theorem vecFastMul (h : ∀ i (hi : i < n), (FExpr.mul a.lanes[i] b.lanes[i]).Fits) :
+    FTotalTriple P (StateT.lift (Vec.map2M Float.fastMul a b) : MemM (Vec (FExpr fmt) n))
+      (fun r => ⟪r = Vec.map2 .mul a b ∧ ∀ i (hi : i < n), (FExpr.mul a.lanes[i] b.lanes[i]).Fits⟫ ⋆ P) :=
+  vecPure (Vec.map2M_eq_pure fun i hi => Float.fastFit_ok (h i hi)) h
+
+@[fsym] theorem vecFastDiv (h : ∀ i (hi : i < n), (FExpr.div a.lanes[i] b.lanes[i]).Fits) :
+    FTotalTriple P (StateT.lift (Vec.map2M Float.fastDiv a b) : MemM (Vec (FExpr fmt) n))
+      (fun r => ⟪r = Vec.map2 .div a b ∧ ∀ i (hi : i < n), (FExpr.div a.lanes[i] b.lanes[i]).Fits⟫ ⋆ P) :=
+  vecPure (Vec.map2M_eq_pure fun i hi => Float.fastFit_ok (h i hi)) h
+
+@[fsym] theorem vecFastNeg (h : ∀ i (hi : i < n), a.lanes[i].Fits) :
+    FTotalTriple P (StateT.lift (Vec.mapM Float.fastNeg a) : MemM (Vec (FExpr fmt) n))
+      (fun r => ⟪r = a.map .neg ∧ ∀ i (hi : i < n), (FExpr.neg a.lanes[i]).Fits⟫ ⋆ P) :=
+  vecPure (Vec.mapM_eq_pure fun i hi => Float.fastFit_ok (e := .neg a.lanes[i]) (h i hi)) h
+
+@[fsym] theorem vecFastObserve (h : ∀ i (hi : i < n), a.lanes[i].Fits) :
+    FTotalTriple P (Vec.mapM Float.fastObserve a)
+      (fun r => ⟪∀ i (hi : i < n), a.lanes[i].Permitted r.lanes[i]⟫ ⋆ P) :=
+  vecMapM fun i hi => fastObserve (h i hi)
+
+@[fsym] theorem vecFastCmp {op : Float fmt → Float fmt → Bool} (ha : ∀ i (hi : i < n), a.lanes[i].Fits)
+    (hb : ∀ i (hi : i < n), b.lanes[i].Fits)
+    (h0 : ∀ i (hi : i < n), a.lanes[i].err < a.lanes[i].real.abs ∨ b.lanes[i].err < b.lanes[i].real.abs) :
+    FTotalTriple P (Vec.mapM (fun x => Float.fastCmp op x.1 x.2) (Vec.map2 Prod.mk a b))
+      (fun r => ⟪∀ i (hi : i < n), ∃ x y, a.lanes[i].Permitted x ∧ b.lanes[i].Permitted y ∧
+        r.lanes[i] = op x y⟫ ⋆ P) :=
+  vecMapM₂ fun i hi => fastCmp (ha i hi) (hb i hi) (h0 i hi)
+
+@[fsym] theorem vecFastDivTrunc (h : ∀ i (hi : i < n), (FExpr.div a.lanes[i] b.lanes[i]).Fits) :
+    FTotalTriple P (Vec.mapM (fun x => Float.fastDivTrunc x.1 x.2) (Vec.map2 Prod.mk a b))
+      (fun r => ⟪∀ i (hi : i < n), ∃ x, (FExpr.div a.lanes[i] b.lanes[i]).Permitted x ∧
+        r.lanes[i] = .leaf x.trunc ∧ r.lanes[i].Fits⟫ ⋆ P) :=
+  vecMapM₂ fun i hi => fastDivTrunc (h i hi)
+
+@[fsym] theorem vecFastDivFloor (h : ∀ i (hi : i < n), (FExpr.div a.lanes[i] b.lanes[i]).Fits) :
+    FTotalTriple P (Vec.mapM (fun x => Float.fastDivFloor x.1 x.2) (Vec.map2 Prod.mk a b))
+      (fun r => ⟪∀ i (hi : i < n), ∃ x, (FExpr.div a.lanes[i] b.lanes[i]).Permitted x ∧
+        r.lanes[i] = .leaf x.floor ∧ r.lanes[i].Fits⟫ ⋆ P) :=
+  vecMapM₂ fun i hi => fastDivFloor (h i hi)
+
+@[fsym] theorem vecFastDivCeil (h : ∀ i (hi : i < n), (FExpr.div a.lanes[i] b.lanes[i]).Fits) :
+    FTotalTriple P (Vec.mapM (fun x => Float.fastDivCeil x.1 x.2) (Vec.map2 Prod.mk a b))
+      (fun r => ⟪∀ i (hi : i < n), ∃ x, (FExpr.div a.lanes[i] b.lanes[i]).Permitted x ∧
+        r.lanes[i] = .leaf x.ceil ∧ r.lanes[i].Fits⟫ ⋆ P) :=
+  vecMapM₂ fun i hi => fastDivCeil (h i hi)
+
+@[fsym] theorem vecFastDivExact (h : ∀ i (hi : i < n), (FExpr.div a.lanes[i] b.lanes[i]).Fits)
+    (hq : ∀ i (hi : i < n), ∀ x y, a.lanes[i].Permitted x → b.lanes[i].Permitted y →
+      Float.exactQuotient x y (x.div y) = true) :
+    FTotalTriple P (Vec.mapM (fun x => Float.fastDivExact x.1 x.2) (Vec.map2 Prod.mk a b))
+      (fun r => ⟪∀ i (hi : i < n), r.lanes[i] = .div a.lanes[i] b.lanes[i] ∧
+        (FExpr.div a.lanes[i] b.lanes[i]).Fits⟫ ⋆ P) :=
+  vecMapM₂ fun i hi => fastDivExact (h i hi) (hq i hi)
+
+@[fsym] theorem vecFastRem (ha : ∀ i (hi : i < n), a.lanes[i].Fits) (hb : ∀ i (hi : i < n), b.lanes[i].Fits)
+    (h0 : ∀ i (hi : i < n), b.lanes[i].err < b.lanes[i].real.abs)
+    (h : ∀ i (hi : i < n), ∀ y, b.lanes[i].Permitted y → a.lanes[i].RemFits y) :
+    FTotalTriple P (Vec.mapM (fun x => Float.fastRem x.1 x.2) (Vec.map2 Prod.mk a b))
+      (fun r => ⟪∀ i (hi : i < n), ∃ y, b.lanes[i].Permitted y ∧ a.lanes[i].RemBy y r.lanes[i] ∧
+        r.lanes[i].Fits⟫ ⋆ P) :=
+  vecMapM₂ fun i hi => fastRem (ha i hi) (hb i hi) (h0 i hi) (h i hi)
+
+@[fsym] theorem vecFastMod (ha : ∀ i (hi : i < n), a.lanes[i].Fits) (hb : ∀ i (hi : i < n), b.lanes[i].Fits)
+    (h0 : ∀ i (hi : i < n), b.lanes[i].err < b.lanes[i].real.abs)
+    (h : ∀ i (hi : i < n), ∀ y, b.lanes[i].Permitted y → a.lanes[i].RemFits y)
+    (hs : ∀ i (hi : i < n), ∀ y r z, b.lanes[i].Permitted y → a.lanes[i].RemBy y r → a.lanes[i].Permitted z →
+      z.lt (Float.zero false) = true → (FExpr.add r b.lanes[i]).Fits ∧
+        ∀ y', b.lanes[i].Permitted y' → (FExpr.add r b.lanes[i]).RemFits y') :
+    FTotalTriple P (Vec.mapM (fun x => Float.fastMod x.1 x.2) (Vec.map2 Prod.mk a b))
+      (fun s => ⟪∀ i (hi : i < n), s.lanes[i].Fits ∧ ∃ y r z, b.lanes[i].Permitted y ∧ a.lanes[i].RemBy y r ∧
+        a.lanes[i].Permitted z ∧ (z.lt (Float.zero false) = false ∧ s.lanes[i] = r ∨
+          z.lt (Float.zero false) = true ∧
+            ∃ y', b.lanes[i].Permitted y' ∧ (FExpr.add r b.lanes[i]).RemBy y' s.lanes[i])⟫ ⋆ P) :=
+  vecMapM₂ fun i hi => fastMod (ha i hi) (hb i hi) (h0 i hi) (h i hi) (hs i hi)
+
+@[fsym] theorem vecFastToInt {s : Bool} {w : Nat} (h : ∀ i (hi : i < n), a.lanes[i].Fits)
+    (hlo : ∀ i (hi : i < n), intLo s w ≤ truncRat (a.lanes[i].real - a.lanes[i].err))
+    (hhi : ∀ i (hi : i < n), truncRat (a.lanes[i].real + a.lanes[i].err) ≤ intHi s w) :
+    FTotalTriple P (Vec.mapM (Float.fastToInt s w) a)
+      (fun r => ⟪∀ i (hi : i < n), ∃ x, a.lanes[i].Permitted x ∧
+        r.lanes[i] = BitVec.ofInt w x.truncated⟫ ⋆ P) :=
+  vecMapM fun i hi => fastToInt (h i hi) (hlo i hi) (hhi i hi)
+
+@[fsym] theorem vecFastToIntSafe {s : Bool} {w : Nat} (h : ∀ i (hi : i < n), a.lanes[i].Fits)
+    (hlim : (w : Int) - (if s then 1 else 0) ≤ fmt.emax)
+    (hlo : ∀ i (hi : i < n), intLo s w ≤ truncRat (a.lanes[i].real - a.lanes[i].err))
+    (hhi : ∀ i (hi : i < n), truncRat (a.lanes[i].real + a.lanes[i].err) ≤ intHi s w) :
+    FTotalTriple P (Vec.mapM (Float.fastToIntSafe s w) a)
+      (fun r => ⟪∀ i (hi : i < n), ∃ x, a.lanes[i].Permitted x ∧
+        r.lanes[i] = BitVec.ofInt w x.truncated⟫ ⋆ P) :=
+  vecMapM fun i hi => fastToIntSafe (h i hi) hlim (hlo i hi) (hhi i hi)
+
 end FTotalTriple
+
+/-! ### In a thread
+
+An operation reads the oracle's words, not the record or a byte, so it is local; so are its lanes. -/
 
 namespace ThreadLocal
 
-/-- **A use of a flagged value** is local: it reads the oracle's words, not the record or a byte. -/
-theorem fastObserve {e : FExpr fmt} : ThreadLocal P (Float.fastObserve e) :=
-  bind_of returnAddress FTotalTriple.returnAddress.toPartial fun _ => arbitraryWord_map _
+namespace Step
 
-/-- A use, then a local step. -/
-private theorem use {β : Type} {e : FExpr fmt} {f : Float fmt → MemM β} (hf : ∀ v, ThreadLocal P (f v)) :
-    ThreadLocal P (Float.fastObserve e >>= f) := by
-  refine bind_of fastObserve (Q := fun _ => P) ?_ hf
+theorem fastObserve {e : FExpr fmt} : Step P (Float.fastObserve e) := ⟨fun hk => by
+  refine bind_of (bind_of ThreadLocal.returnAddress FTotalTriple.returnAddress.toPartial fun _ => arbitraryWord_map _)
+    (Q := fun _ => P) ?_ hk
   exact ((FTotalTriple.returnAddress (P := P)).bind fun _ => (FTotalTriple.returnAddress (P := P)).bind fun _ =>
-    FTotalTriple.ret (Q := fun _ => P) _).toPartial
+    FTotalTriple.ret (Q := fun _ => P) _).toPartial⟩
 
-/-- **A flagged comparison** is local. -/
-theorem fastCmp {op : Float fmt → Float fmt → Bool} {a b : FExpr fmt} : ThreadLocal P (Float.fastCmp op a b) :=
-  liftR_bind fun _ => liftR_bind fun _ => ite (fun _ => throw _) fun _ => use fun _ => use fun _ => pure _
+private theorem returnAddress : Step P Zig.returnAddress :=
+  ⟨bind_of ThreadLocal.returnAddress (Q := fun _ => P) FTotalTriple.returnAddress.toPartial⟩
+
+theorem fastCmp {op : Float fmt → Float fmt → Bool} {a b : FExpr fmt} : Step P (Float.fastCmp op a b) :=
+  (liftR _).bind fun _ => (liftR _).bind fun _ => ite (throw _) <|
+    fastObserve.bind fun _ => fastObserve.bind fun _ => pure _
 
 private theorem fastDivRound {f : Float fmt → Float fmt} {a b : FExpr fmt} :
-    ThreadLocal P (Float.fastDivRound f a b) := liftR_bind fun _ => use fun _ => pure _
+    Step P (Float.fastDivRound f a b) := (liftR _).bind fun _ => fastObserve.bind fun _ => pure _
 
-theorem fastDivTrunc {a b : FExpr fmt} : ThreadLocal P (Float.fastDivTrunc a b) := fastDivRound
-theorem fastDivFloor {a b : FExpr fmt} : ThreadLocal P (Float.fastDivFloor a b) := fastDivRound
-theorem fastDivCeil {a b : FExpr fmt} : ThreadLocal P (Float.fastDivCeil a b) := fastDivRound
+theorem fastDivTrunc {a b : FExpr fmt} : Step P (Float.fastDivTrunc a b) := fastDivRound
+theorem fastDivFloor {a b : FExpr fmt} : Step P (Float.fastDivFloor a b) := fastDivRound
+theorem fastDivCeil {a b : FExpr fmt} : Step P (Float.fastDivCeil a b) := fastDivRound
 
-theorem fastDivExact {a b : FExpr fmt} : ThreadLocal P (Float.fastDivExact a b) :=
-  liftR_bind fun _ => use fun _ => use fun _ => ite (fun _ => pure _) fun _ => throw _
+theorem fastDivExact {a b : FExpr fmt} : Step P (Float.fastDivExact a b) :=
+  (liftR _).bind fun _ => fastObserve.bind fun _ => fastObserve.bind fun _ => ite (pure _) (throw _)
 
-private theorem fastRemBy {β : Type} {a : FExpr fmt} {y : Float fmt} {f : FExpr fmt → MemM β}
-    (hf : ∀ v, ThreadLocal P (f v)) : ThreadLocal P (Float.fastRemBy a y >>= f) := by
-  unfold Float.fastRemBy
-  split
-  · exact throw _
-  · rw [bind_assoc]
-    refine bind_of returnAddress (Q := fun _ => P) FTotalTriple.returnAddress.toPartial fun _ => ?_
-    split
-    · rw [bind_assoc]
-      refine liftR_bind fun _ => ?_
-      rw [bind_assoc]
-      exact use fun _ => liftR_bind hf
-    · rw [bind_assoc]
-      exact use fun _ => by rw [pure_bind]; exact hf _
+private theorem fastRemBy {a : FExpr fmt} {y : Float fmt} : Step P (Float.fastRemBy a y) :=
+  ite (throw _) <| returnAddress.bind fun _ => ite
+    ((liftR _).bind fun _ => fastObserve.bind fun _ => liftR _) (fastObserve.bind fun _ => pure _)
 
-private theorem fastRem_bind {β : Type} {a b : FExpr fmt} {f : FExpr fmt → MemM β}
-    (hf : ∀ v, ThreadLocal P (f v)) : ThreadLocal P (Float.fastRem a b >>= f) := by
-  unfold Float.fastRem
-  rw [bind_assoc]
-  refine liftR_bind fun _ => ?_
-  rw [bind_assoc]
-  refine liftR_bind fun _ => ?_
-  rw [bind_assoc]
-  exact use fun _ => fastRemBy hf
+theorem fastRem {a b : FExpr fmt} : Step P (Float.fastRem a b) :=
+  (liftR _).bind fun _ => (liftR _).bind fun _ => fastObserve.bind fun _ => fastRemBy
 
-theorem fastRem {a b : FExpr fmt} : ThreadLocal P (Float.fastRem a b) := by
-  rw [← bind_pure (Float.fastRem a b)]
-  exact fastRem_bind fun _ => pure _
+theorem fastMod {a b : FExpr fmt} : Step P (Float.fastMod a b) :=
+  fastRem.bind fun _ => fastObserve.bind fun _ => ite ((liftR _).bind fun _ => fastRem) (pure _)
 
-theorem fastMod {a b : FExpr fmt} : ThreadLocal P (Float.fastMod a b) :=
-  fastRem_bind fun _ => use fun _ => ite (fun _ => liftR_bind fun _ => fastRem) fun _ => pure _
-
-private theorem fastObserveAll {β : Type} : ∀ {es : List (FExpr fmt)} {f : List (Float fmt) → MemM β},
-    (∀ v, ThreadLocal P (f v)) → ThreadLocal P (Float.fastObserveAll es >>= f)
-  | [], _, hf => by unfold Float.fastObserveAll; rw [pure_bind]; exact hf _
-  | e :: es, _, hf => by
-    unfold Float.fastObserveAll
-    rw [bind_assoc]
-    refine liftR_bind fun _ => ?_
-    rw [bind_assoc]
-    refine use fun _ => ?_
-    rw [bind_assoc]
-    exact fastObserveAll fun _ => by rw [pure_bind]; exact hf _
+private theorem fastObserveAll : ∀ {es : List (FExpr fmt)}, Step P (Float.fastObserveAll es)
+  | [] => pure _
+  | _ :: _ => (liftR _).bind fun _ => fastObserve.bind fun _ => fastObserveAll.bind fun _ => pure _
 
 private theorem fastReducePick {op : Float fmt → Float fmt → Float fmt} {e : FExpr fmt}
-    {es : List (FExpr fmt)} : ThreadLocal P (Float.fastReducePick op e es) :=
-  liftR_bind fun _ => use fun _ => fastObserveAll fun _ => pure _
+    {es : List (FExpr fmt)} : Step P (Float.fastReducePick op e es) :=
+  (liftR _).bind fun _ => fastObserve.bind fun _ => fastObserveAll.bind fun _ => pure _
 
-theorem fastReduceMin {e : FExpr fmt} {es : List (FExpr fmt)} : ThreadLocal P (Float.fastReduceMin e es) :=
+theorem fastReduceMin {e : FExpr fmt} {es : List (FExpr fmt)} : Step P (Float.fastReduceMin e es) :=
   fastReducePick
-theorem fastReduceMax {e : FExpr fmt} {es : List (FExpr fmt)} : ThreadLocal P (Float.fastReduceMax e es) :=
+theorem fastReduceMax {e : FExpr fmt} {es : List (FExpr fmt)} : Step P (Float.fastReduceMax e es) :=
   fastReducePick
 
-theorem fastToInt {s : Bool} {n : Nat} {e : FExpr fmt} : ThreadLocal P (Float.fastToInt s n e) :=
-  liftR_bind fun _ => use fun _ => liftR _
+theorem fastToInt {s : Bool} {n : Nat} {e : FExpr fmt} : Step P (Float.fastToInt s n e) :=
+  (liftR _).bind fun _ => fastObserve.bind fun _ => liftR _
 
-theorem fastToIntSafe {s : Bool} {n : Nat} {e : FExpr fmt} : ThreadLocal P (Float.fastToIntSafe s n e) :=
-  liftR_bind fun _ => ite (fun _ => throw _) fun _ => use fun _ => use fun _ =>
-    ite (fun _ => throw _) fun _ => fastToInt
+theorem fastToIntSafe {s : Bool} {n : Nat} {e : FExpr fmt} : Step P (Float.fastToIntSafe s n e) :=
+  (liftR _).bind fun _ => ite (throw _) <| fastObserve.bind fun _ => fastObserve.bind fun _ =>
+    ite (throw _) fastToInt
+
+end Step
+
+variable {n : Nat} {a b : FExpr fmt} {u v : Vec (FExpr fmt) n}
+
+theorem fastObserve : ThreadLocal P (Float.fastObserve a) := Step.fastObserve.threadLocal
+theorem fastCmp {op : Float fmt → Float fmt → Bool} : ThreadLocal P (Float.fastCmp op a b) :=
+  Step.fastCmp.threadLocal
+theorem fastDivTrunc : ThreadLocal P (Float.fastDivTrunc a b) := Step.fastDivTrunc.threadLocal
+theorem fastDivFloor : ThreadLocal P (Float.fastDivFloor a b) := Step.fastDivFloor.threadLocal
+theorem fastDivCeil : ThreadLocal P (Float.fastDivCeil a b) := Step.fastDivCeil.threadLocal
+theorem fastDivExact : ThreadLocal P (Float.fastDivExact a b) := Step.fastDivExact.threadLocal
+theorem fastRem : ThreadLocal P (Float.fastRem a b) := Step.fastRem.threadLocal
+theorem fastMod : ThreadLocal P (Float.fastMod a b) := Step.fastMod.threadLocal
+theorem fastReduceMin {es : List (FExpr fmt)} : ThreadLocal P (Float.fastReduceMin a es) :=
+  Step.fastReduceMin.threadLocal
+theorem fastReduceMax {es : List (FExpr fmt)} : ThreadLocal P (Float.fastReduceMax a es) :=
+  Step.fastReduceMax.threadLocal
+theorem fastToInt {s : Bool} {w : Nat} : ThreadLocal P (Float.fastToInt s w a) := Step.fastToInt.threadLocal
+theorem fastToIntSafe {s : Bool} {w : Nat} : ThreadLocal P (Float.fastToIntSafe s w a) :=
+  Step.fastToIntSafe.threadLocal
+
+theorem vecFastObserve : ThreadLocal P (Vec.mapM Float.fastObserve v) :=
+  (Step.vecMapM fun _ => Step.fastObserve).threadLocal
+theorem vecFastCmp {op : Float fmt → Float fmt → Bool} :
+    ThreadLocal P (Vec.mapM (fun x => Float.fastCmp op x.1 x.2) (Vec.map2 Prod.mk u v)) :=
+  (Step.vecMapM fun _ => Step.fastCmp).threadLocal
+theorem vecFastDivTrunc :
+    ThreadLocal P (Vec.mapM (fun x => Float.fastDivTrunc x.1 x.2) (Vec.map2 Prod.mk u v)) :=
+  (Step.vecMapM fun _ => Step.fastDivTrunc).threadLocal
+theorem vecFastDivFloor :
+    ThreadLocal P (Vec.mapM (fun x => Float.fastDivFloor x.1 x.2) (Vec.map2 Prod.mk u v)) :=
+  (Step.vecMapM fun _ => Step.fastDivFloor).threadLocal
+theorem vecFastDivCeil :
+    ThreadLocal P (Vec.mapM (fun x => Float.fastDivCeil x.1 x.2) (Vec.map2 Prod.mk u v)) :=
+  (Step.vecMapM fun _ => Step.fastDivCeil).threadLocal
+theorem vecFastDivExact :
+    ThreadLocal P (Vec.mapM (fun x => Float.fastDivExact x.1 x.2) (Vec.map2 Prod.mk u v)) :=
+  (Step.vecMapM fun _ => Step.fastDivExact).threadLocal
+theorem vecFastRem :
+    ThreadLocal P (Vec.mapM (fun x => Float.fastRem x.1 x.2) (Vec.map2 Prod.mk u v)) :=
+  (Step.vecMapM fun _ => Step.fastRem).threadLocal
+theorem vecFastMod :
+    ThreadLocal P (Vec.mapM (fun x => Float.fastMod x.1 x.2) (Vec.map2 Prod.mk u v)) :=
+  (Step.vecMapM fun _ => Step.fastMod).threadLocal
+theorem vecFastToInt {s : Bool} {w : Nat} : ThreadLocal P (Vec.mapM (Float.fastToInt s w) v) :=
+  (Step.vecMapM fun _ => Step.fastToInt).threadLocal
+theorem vecFastToIntSafe {s : Bool} {w : Nat} : ThreadLocal P (Vec.mapM (Float.fastToIntSafe s w) v) :=
+  (Step.vecMapM fun _ => Step.fastToIntSafe).threadLocal
 
 end ThreadLocal
 
 attribute [fsym_provider] ThreadLocal.fastObserve ThreadLocal.fastCmp ThreadLocal.fastDivTrunc
   ThreadLocal.fastDivFloor ThreadLocal.fastDivCeil ThreadLocal.fastDivExact ThreadLocal.fastRem
   ThreadLocal.fastMod ThreadLocal.fastReduceMin ThreadLocal.fastReduceMax ThreadLocal.fastToInt
-  ThreadLocal.fastToIntSafe
+  ThreadLocal.fastToIntSafe ThreadLocal.vecFastObserve ThreadLocal.vecFastCmp
+  ThreadLocal.vecFastDivTrunc ThreadLocal.vecFastDivFloor ThreadLocal.vecFastDivCeil
+  ThreadLocal.vecFastDivExact ThreadLocal.vecFastRem ThreadLocal.vecFastMod ThreadLocal.vecFastToInt
+  ThreadLocal.vecFastToIntSafe
 
 end Zig

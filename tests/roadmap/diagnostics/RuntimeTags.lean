@@ -72,7 +72,7 @@ def main : IO Unit := do
   rejectedWith (file #[instruction "unknown_plain" true false]) "unknown AIR tag 'unknown_plain'"
   rejectedWith (file #[instruction "unknown_plain"]) "unsupported by the exporter"
   rejectedWith (file #[instruction "add" true false]) "needs 2 args"
-  rejectedWith (file #[instruction "add_optimized"]) "optimized float mode"
+  rejectedWith (file #[instruction "add_optimized"]) "premise MTH-09"
   -- L14: exporter-marked and fast-math tags carry their reviewed reason and guidance in
   -- both the normalizer error and the structured exporter-marker diagnostic.
   let marked := #[

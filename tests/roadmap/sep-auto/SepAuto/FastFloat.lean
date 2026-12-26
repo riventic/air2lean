@@ -17,6 +17,7 @@ local of the loop whose value is the expression so far, and the return is its on
 * `clear_of_gap`: a flagged comparison that the envelopes decide.
 * `average_total`, `bucket_total`, `lowest_total`, `snap_total`: a sum of lanes over a quotient, a truncated
   quotient as an index, a minimum of lanes, a remainder.
+* `scaled_total`: a vector, with the scalar rules at every lane.
 * Rejected: the strict value of a flagged result, two uses of one value being equal, an operation on an
   operand that may be NaN, a quotient without a premise on its divisor, the truncated strict quotient, a
   conversion in the range of the exact value only, and the strict sum of lanes.
@@ -295,7 +296,50 @@ theorem snap_total (R : FAssn) (x y : Float fmt) (hx : (FExpr.leaf x).Fits) (hy 
   fsym
   all_goals grind
 
+/-! ## Vectors -/
+
+/-- `x * y + z` in vectors, all flagged, as the translator emits it. -/
+def scaled {n : Nat} (x y z : Vec (Float fmt) n) : MemM (Vec (Float fmt) n) := do
+  let p ← (StateT.lift (Vec.map2M Float.fastMul (x.map .leaf) (y.map .leaf)) : MemM (Vec (FExpr fmt) n))
+  let s ← (StateT.lift (Vec.map2M Float.fastAdd p (z.map .leaf)) : MemM (Vec (FExpr fmt) n))
+  Vec.mapM Float.fastObserve s
+
+/-- Each lane is a region of its own. -/
+theorem scaled_total {n : Nat} (R : FAssn) (x y z : Vec (Float fmt) n)
+    (hfit : ∀ i (hi : i < n), (FExpr.add (.mul (.leaf x.lanes[i]) (.leaf y.lanes[i])) (.leaf z.lanes[i])).Fits) :
+    FTotalTriple R (scaled x y z) (fun r => ⟪∀ i (hi : i < n),
+      (FExpr.add (.mul (.leaf x.lanes[i]) (.leaf y.lanes[i])) (.leaf z.lanes[i])).Permitted r.lanes[i]⟫ ⋆ R) := by
+  have hmul := fun i (hi : i < n) => (hfit i hi).add.1
+  unfold scaled
+  fsym
+  all_goals simp_all
+
+theorem scaled_thread {n : Nat} (R : FAssn) (x y z : Vec (Float fmt) n)
+    (hfit : ∀ i (hi : i < n), (FExpr.add (.mul (.leaf x.lanes[i]) (.leaf y.lanes[i])) (.leaf z.lanes[i])).Fits) :
+    FTTotalTriple R (scaled x y z) (fun r => ⟪∀ i (hi : i < n),
+      (FExpr.add (.mul (.leaf x.lanes[i]) (.leaf y.lanes[i])) (.leaf z.lanes[i])).Permitted r.lanes[i]⟫ ⋆ R) := by
+  have hmul := fun i (hi : i < n) => (hfit i hi).add.1
+  unfold scaled
+  fsym
+  all_goals simp_all
+
+/-- A flagged quotient of vectors, truncated: every lane truncates some permitted quotient of its own. -/
+theorem quotients_thread {n : Nat} (R : FAssn) (a b : Vec (FExpr fmt) n)
+    (h : ∀ i (hi : i < n), (FExpr.div a.lanes[i] b.lanes[i]).Fits) :
+    FTTotalTriple R (Vec.mapM (fun x => Float.fastDivTrunc x.1 x.2) (Vec.map2 Prod.mk a b))
+      (fun r => ⟪∀ i (hi : i < n), ∃ x, (FExpr.div a.lanes[i] b.lanes[i]).Permitted x ∧
+        r.lanes[i] = .leaf x.trunc⟫ ⋆ R) := by
+  fsym
+  all_goals grind
+
 /-! ## Rejected -/
+
+/-- The strict value of a lane. -/
+example {n : Nat} (e : Vec (FExpr fmt) n) (_h : ∀ i (hi : i < n), e.lanes[i].Fits) : True := by
+  fail_if_success
+    have : FTotalTriple emp (Vec.mapM Float.fastObserve e)
+        (fun r => ⟪∀ i (hi : i < n), r.lanes[i] = e.lanes[i].eval⟫) := by fsym
+  trivial
 
 /-- The strict value of a flagged result: a use sees some permitted float. -/
 example (e : FExpr fmt) (_h : e.Fits) : True := by

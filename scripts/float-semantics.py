@@ -5,8 +5,9 @@ Every user-stated theorem whose checked dependency closure reaches `ZigLean.Floa
 which semantics it concerns: `ieee` (the model's IEEE 754 operation semantics),
 `compiler-rt@<zig versions>` (the ported compiler_rt helpers of those Zig versions),
 `ieee+compiler-rt@<every supported version>` (a theorem stated for every dialect, so for both
-`--float-semantics` modes, that reaches both) or `abstract-spec` (format, rounding and value
-facts that select no operation semantics).
+`--float-semantics` modes, that reaches both), `fast-envelope` (the flagged operations of
+`@setFloatMode(.optimized)`, any permitted result of which a use may see) or `abstract-spec` (format,
+rounding and value facts that select no operation semantics).
 Every label also lists the target profiles (`targets`, a subset of `TARGETS`) whose float rules it
 holds for (docs/floats.md §Targets). Labels live in
 `assurance/float-semantics.json`. Every label concerns the Lean model only: a binary, native or
@@ -36,7 +37,9 @@ REGISTRY = Path('assurance/float-semantics.json')
 COMBINED = 'ieee+compiler-rt'
 # `libm-contract@<implementation>`: about transcendental routines that meet `Zig.LibmContract`.
 CONTRACT = 'libm-contract'
-SEMANTICS = ('ieee', 'compiler-rt', COMBINED, 'abstract-spec', CONTRACT)
+# `fast-envelope`: about the model of the flagged operations (docs/research/F03.md), premise MTH-09.
+FAST = 'fast-envelope'
+SEMANTICS = ('ieee', 'compiler-rt', COMBINED, 'abstract-spec', CONTRACT, FAST)
 VERSIONED = ('compiler-rt', COMBINED)
 # `open`: every routine that meets the contract. The others assume premise MTH-08: of the libm
 # they name, or (`platform`) of every platform's.
@@ -60,6 +63,7 @@ RT_MODULE = 'ZigLean.Float.CompilerRt'
 ROUTES_MODULE = 'ZigLean.Float.Routes'
 CONTRACT_MODULE = 'ZigLean.Float.LibmContract'
 PLATFORM_MODULE = 'ZigLean.Float.PlatformLibm'
+FAST_MODULE = 'ZigLean.Float.FastOps'
 # The definitions of `Zig.LibmMono`, which name no declaration of the contract module.
 CONTRACT_DEFINITIONS = frozenset(('Zig.LibmMono', 'Zig.LibmOp.Rises', 'Zig.LibmOp.Falls'))
 # Module-family defaults (`module_defaults`) may only name modules under this root.
@@ -70,9 +74,9 @@ OWN_LABEL = ('ZigLean', 'Proofs', 'Air2Lean')
 # each certified function's source records.
 CERTIFICATE_DIALECT = re.compile(r'^\(@_root_\.Air2Lean\.Dialect\.mk\n@_root_\.Air2Lean\.ZigVersion\.v(\d+_\d+_\d+)\n'
                                  r'"(\w+)"\n"(\w+)"$', re.M)
-FLOAT, OPS, RT, LIBM, PLATFORM = 1, 2, 4, 8, 16
+FLOAT, OPS, RT, LIBM, PLATFORM, FLAGGED = 1, 2, 4, 8, 16, 32
 MODULE_FLAGS = {OPS_MODULE: OPS, TARGET_OPS_MODULE: OPS, RT_MODULE: RT, ROUTES_MODULE: RT,
-                CONTRACT_MODULE: LIBM, PLATFORM_MODULE: PLATFORM}
+                CONTRACT_MODULE: LIBM, PLATFORM_MODULE: PLATFORM, FAST_MODULE: FLAGGED}
 NAME = re.compile(r"[A-Za-z_][A-Za-z_0-9!?']*(\.[A-Za-z_][A-Za-z_0-9!?']*)*")
 # Lean-generated companions of a declaration: equation, match congruence, injectivity, sizeOf,
 # sparse-case and abstracted proof lemmas. They are reported, but their parent states the claim.
@@ -415,6 +419,9 @@ def label_theorems(nodes, theorems, modules, registry):
         elif bool(bits & (LIBM | PLATFORM)) != (semantics == CONTRACT):
             issue(name, module, 'float-semantics-mismatch', CONTRACT + ' label without a contract dependency'
                   if semantics == CONTRACT else 'depends on the libm contract but is labeled ' + semantics)
+        elif bool((bits | own_flags(module)) & FLAGGED) != (semantics == FAST):
+            issue(name, module, 'float-semantics-mismatch', FAST + ' label without a flagged operation'
+                  if semantics == FAST else 'depends on the flagged operations but is labeled ' + semantics)
         elif semantics == CONTRACT and bool(bits & PLATFORM) != (entry['implementation'] != 'open'):
             issue(name, module, 'float-semantics-mismatch', 'platform premise and implementation '
                   + entry['implementation'] + ' disagree')

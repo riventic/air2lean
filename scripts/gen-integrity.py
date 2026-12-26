@@ -391,6 +391,11 @@ FIXTURES = [
         ("0.15.2", "Macos", "aarch64-macos",
          ["--allow-unqualified-build-mode", "--assume-platform-libm"]))
 ] + [
+    # tests/roadmap/fast-math/check.sh: the flagged dot product (premise MTH-09) at every version.
+    (f"tests/roadmap/fast-math/FastMath/V{v.replace('.', '_')}/Gen.lean", f"tests/roadmap/fast-math/air/dot/{v}",
+     ["--namespace", f"FastMath.V{v.replace('.', '_')}", "--prefix", "regions.dot."], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
     # tests/roadmap/alloc-fba/check.sh: the wasm32-wasi translations (32-bit pointer width).
     (f"tests/roadmap/alloc-fba/AllocFba/Wasm32/V{v.replace('.', '_')}/Gen.lean",
      f"tests/roadmap/alloc-fba/air/{v}/client-wasm32",

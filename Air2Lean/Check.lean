@@ -1026,7 +1026,7 @@ def exactDivisionChecks (insts : Array Inst) : Array (InstId × ExactDivisionChe
     | some (.floatRound .floor (.inst r')) => r' == r
     | _ => false
   -- A flagged comparison too: the program is then rejected for its strict operands (`FastMath`).
-  let kind (cmp : Val) : ExactDivisionCheck := match (opOf cmp).map (·.strictTwin) with
+  let kind (cmp : Val) : ExactDivisionCheck := match (opOf cmp).map Op.strictTwin with
     | some (.cmp .eq a f) => match a, opOf a with
       -- The truncated quotient compared with its own floor.
       | .inst r, some (.div .divTrunc ..) => if isFloorOf f r then .float r else .compare a

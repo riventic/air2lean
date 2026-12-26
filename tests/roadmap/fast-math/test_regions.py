@@ -34,7 +34,7 @@ REJECTED = {
     'wide': {'product': ['a flagged operation on f128 on x86_64-linux']},
 }
 # Zig 0.14.1 checks the range of `@intFromFloat` in Sema: the operand less the integer, converted back strictly.
-EXCEPTIONS = {('strict', '0.14.1'): {'toInt': [STRICT]}}
+EXCEPTIONS = {('strict', '0.14.1'): {'toInt': [STRICT, SHARED]}}
 # Every flagged tag that the source language reaches in these versions, but `div_ceil_optimized` (0.17).
 TAGS = {f'{t}_optimized' for t in (
     'add', 'sub', 'mul', 'neg', 'div_float', 'div_trunc', 'div_floor', 'div_exact', 'rem', 'mod', 'reduce',
@@ -144,8 +144,8 @@ class Regions(unittest.TestCase):
         def profile(**fields):
             return lambda document: document['profile'].update(fields)
         cases = (('ops', profile(backend='stage2_x86_64', build_mode='Debug'), "compiled by backend 'stage2_x86_64'"),
-                 ('ops', profile(backend='stage2_c'), "compiled by backend 'stage2_c'"),
-                 ('dot', profile(target_triple='aarch64-linux.5.10...7.2-gnu', cpu='generic', features=[]),
+                 ('dot', profile(backend='stage2_c'), "compiled by backend 'stage2_c'"),
+                 ('dot', profile(target_triple='aarch64-linux.5.10...7.2-gnu', abi='gnu', cpu='generic', features=['fp_armv8', 'neon']),
                   'on aarch64-linux'))
         for version in VERSIONS:
             for name, edit, reason in cases:
@@ -163,7 +163,7 @@ class Regions(unittest.TestCase):
         for version in VERSIONS:
             items = self.edited('dot', version, drop)
             self.assertEqual(regions(items), {})
-            self.assertTrue(any("has no operands of 'mul_optimized'" in d['message'] for d in items))
+            self.assertTrue(any("'mul_optimized' is explicitly unsupported" in d['message'] for d in items))
 
 
 if __name__ == '__main__':

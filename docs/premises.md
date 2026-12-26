@@ -881,7 +881,7 @@ declaration that takes hypotheses from section variables is refused.
   each clause excludes is in [research/F03.md](research/F03.md).
 - Scope: every translated program with a flagged float operation. The translator rejects a region with another leaf, a
   rounded result with several uses, every other backend and target, and the formats without native evidence
-  ([coverage.md](coverage.md)). It covers no self-hosted backend.
+  ([research/F03.md](research/F03.md#translation)). It covers no self-hosted backend.
 - Derived from: a reached generated definition that names a flagged operation of the model (`Zig.FExpr`,
   `Zig.Float.fast…`), or a statement that names `Permitted`, the floats that a flagged result may be. A statement in
   other words about the model's flagged operations is about the model alone. The library's `fsym` rules for them are

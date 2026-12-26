@@ -418,8 +418,9 @@ The records exclude these separately:
 
 - **fast-math** (`@setFloatMode(.optimized)`): value-changing float rewrites are outside
   the IEEE and compiler-rt models (MTH-01, MTH-03). ReleaseFast does not select it.
-  `*_optimized` tags are rejected by the normalizer, and the profile requires
-  `float_mode: per-instruction`.
+  An `*_optimized` tag has a model of its own, under premise MTH-09 and for the LLVM backend only
+  ([research/F03.md](research/F03.md)); no record of this file qualifies it, and a qualified source may not
+  set the float mode. The profile requires `float_mode: per-instruction`.
 - **mode-dependent-layout** (BM-1, BM-4): ReleaseFast and ReleaseSmall have other type layouts
   and other comptime branches, so nothing transfers to them
   ([above](#why-releasefast-and-releasesmall-are-not-qualified)). The translator rejects their AIR

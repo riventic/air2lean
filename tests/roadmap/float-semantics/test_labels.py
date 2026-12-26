@@ -422,6 +422,20 @@ class GraphTests(unittest.TestCase):
                 report = self.report(self.raw([(name, dependencies)], extra), self.labels(**{name: entry}))
                 self.assertEqual(self.classes(report), [(name, 'float-semantics-mismatch')])
 
+    def test_fast_label_is_for_flagged_operations(self):
+        """`fast-envelope` exactly for what reaches the model of the flagged operations (F03, MTH-09)."""
+        fast = dict(IEEE, semantics='fast-envelope')
+        extra = [self.node('Zig.Float.fastObserve', 'ZigLean.Float.FastOps', ['Zig.Float.add']),
+                 self.node('Zig.FExpr.Permitted', 'ZigLean.Float.Fast', ['Zig.Float.roundRat'])]
+        report = self.report(self.raw([('spec', ['Zig.Float.fastObserve'])], extra), self.labels(spec=fast))
+        self.assertEqual(report['status'], 'pass', report['violations'])
+        self.assertEqual(report['float_semantics']['labels'], {'fast-envelope': 1})
+        for dependency, entry in [('Zig.Float.fastObserve', IEEE), ('Zig.Float.add', fast),
+                                  ('Zig.FExpr.Permitted', fast)]:
+            with self.subTest(dependency=dependency, entry=entry):
+                report = self.report(self.raw([('spec', [dependency])], extra), self.labels(spec=entry))
+                self.assertEqual(self.classes(report), [('spec', 'float-semantics-mismatch')])
+
     def test_contract_label_names_the_assumed_implementation(self):
         """`libm-contract@open` for a contract that is a hypothesis, `@<platform>` exactly with
         the platform premise (MTH-08)."""
