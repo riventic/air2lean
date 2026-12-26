@@ -1,0 +1,160 @@
+[
+ {
+  "name": "indexed-step-other-value",
+  "def": "triples.loop9.inv",
+  "old": "(3 : BitVec (32 : Nat))",
+  "new": "(5 : BitVec (32 : Nat))",
+  "in": [
+   "triples_total"
+  ]
+ },
+ {
+  "name": "indexed-step-other-item",
+  "def": "fib.loop5.inv",
+  "old": "f (u - (2 : Nat))",
+  "new": "f (u - (1 : Nat))",
+  "in": [
+   "fib_total"
+  ]
+ },
+ {
+  "name": "indexed-source-forgotten",
+  "def": "sums.loop6.inv",
+  "old": " v0[u]!)",
+  "new": " 0)",
+  "in": [
+   "sums_total"
+  ]
+ },
+ {
+  "name": "indexed-one-item-more",
+  "def": "fib.loop5.inv",
+  "old": "w0 s.i.toNat⟫",
+  "new": "w0 (s.i.toNat + 1)⟫",
+  "in": [
+   "fib_total"
+  ]
+ },
+ {
+  "name": "indexed-bound-dropped",
+  "def": "sums.loop6.inv",
+  "old": "s.i.toNat ≤ p2.toNat",
+  "new": "True",
+  "in": [
+   "sums_total"
+  ]
+ },
+ {
+  "name": "indexed-size-dropped",
+  "def": "triples.loop9.inv",
+  "old": "w0.size = h0.size",
+  "new": "True",
+  "in": [
+   "triples_total"
+  ]
+ },
+ {
+  "name": "indexed-length-dropped",
+  "def": "addInto.loop20.inv",
+  "old": "w0.length = h0.length",
+  "new": "True",
+  "in": [
+   "addInto_total"
+  ]
+ },
+ {
+  "name": "indexed-exit-one-item-more",
+  "def": "fib.loop5.post",
+  "old": "w0 p1.toNat⟫",
+  "new": "w0 (p1.toNat + 1)⟫",
+  "in": [
+   "fib_total"
+  ]
+ },
+ {
+  "name": "indexed-update-overwrites",
+  "def": "addInto.loop20.inv",
+  "old": "addWrap y[u]! v0[u]!",
+  "new": "v0[u]!",
+  "in": [
+   "addInto_total"
+  ]
+ },
+ {
+  "name": "indexed-update-twice",
+  "def": "addBlock.loop5.inv",
+  "old": "addWrap y[u]! v0[u]!",
+  "new": "addWrap (addWrap y[u]! v0[u]!) v0[u]!",
+  "in": [
+   "addBlock_total"
+  ]
+ },
+ {
+  "name": "indexed-bytes-unswapped",
+  "def": "bytesOf.loop5.inv",
+  "old": "byteSwap v0[u]!",
+  "new": "v0[u]!",
+  "in": [
+   "bytesOf_total"
+  ]
+ },
+ {
+  "name": "indexed-measure-constant",
+  "def": "triples.loop9.meas",
+  "old": " - s.local2.toNat",
+  "new": "",
+  "in": [
+   "triples_total"
+  ]
+ },
+ {
+  "name": "indexed-program-other-value",
+  "inv": "Indexed/Gen.lean",
+  "def": "triples.loop9",
+  "old": "(3 : BitVec 32)",
+  "new": "(5 : BitVec 32)",
+  "in": [
+   "triples_total"
+  ]
+ },
+ {
+  "name": "indexed-program-other-item",
+  "inv": "Indexed/Gen.lean",
+  "def": "fib.loop5",
+  "old": "Zig.sub false i17 (2 : BitVec 64)",
+  "new": "Zig.sub false i17 (1 : BitVec 64)",
+  "in": [
+   "fib_total"
+  ]
+ },
+ {
+  "name": "indexed-program-skips-items",
+  "inv": "Indexed/Gen.lean",
+  "def": "sums.loop6",
+  "old": "Zig.add false i22 (1 : BitVec 64)",
+  "new": "Zig.add false i22 (2 : BitVec 64)",
+  "in": [
+   "sums_total"
+  ]
+ },
+ {
+  "name": "indexed-program-subtracts",
+  "inv": "Indexed/Gen.lean",
+  "def": "addInto.loop20",
+  "old": "Zig.addWrap",
+  "new": "Zig.subWrap",
+  "in": [
+   "addInto_total"
+  ]
+ },
+ {
+  "name": "indexed-program-unswapped",
+  "inv": "Indexed/Gen.lean",
+  "def": "bytesOf.loop5",
+  "old": "Zig.byteSwap i11",
+  "new": "i11",
+  "in": [
+   "bytesOf_total"
+  ]
+ }
+]

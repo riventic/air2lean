@@ -142,6 +142,14 @@ theorem EUpd.region_fillUp [Enc T] {bs : Array Byte} {p : Ptr} {A S a : Nat} {K 
   exact EUpd.region_items ⟨by rw [hs, List.length_map, List.length_range], fun i hi => by
     rw [List.getElem_map, List.getElem_range]; exact h.item i (by simpa using hi)⟩ ha
 
+/-- `EUpd.region_fillUp` for a loop from the first item on: nothing is asked of the memory before it. -/
+theorem EUpd.region_fillUp_zero [Enc T] {bs : Array Byte} {p : Ptr} {A S a : Nat} {K : BlockKind} (g : Nat → T)
+    (ht : ∀ u, u < hi → ∀ h : Nat → T, (∀ k, k < u → h k = g k) → t u h = g u)
+    (h : FirstItems (fillUp t lo hi f) bs n) (hl : lo = 0) (hn : hi = n) (hs : bs.size = Enc.size T * n)
+    (ha : Enc.align T ∣ a) :
+    EUpd (up (regionIn p A S K a bs)) (up (arr p ((List.range n).map g))) :=
+  .region_fillUp g (fun u _ => ht u) h (fun k hk => absurd (hl ▸ hk) (Nat.not_lt_zero k)) hn hs ha
+
 /-! ## Updates in place -/
 
 /-- An item by a total index inside the array: the item that the program read. -/
@@ -152,10 +160,11 @@ theorem EUpd.region_fillUp [Enc T] {bs : Array Byte} {p : Ptr} {A S a : Nat} {K 
     xs[k]! = xs[k] :=
   getElem!_pos xs k h
 
-/-- The `n` items of `xs` from item `k` on, by total indices: what a load of several items at once reads. -/
+/-- The `n` items of `xs` from item `k` on, by total indices: what a load of several items at once reads.
+The walk states a load so (`itemsAt_eq_vectorFrom`): the place is then a number like any other, with no proof in it. -/
 def vectorFrom [Inhabited T] (xs : List T) (k n : Nat) : Vector T n := Vector.ofFn fun j => xs[k + j.val]!
 
-@[fsym_arith] theorem itemsAt_eq_vectorFrom [Inhabited T] {xs : List T} {k n : Nat} (h : k + n ≤ xs.length) :
+@[fsym_norm] theorem itemsAt_eq_vectorFrom [Inhabited T] {xs : List T} {k n : Nat} (h : k + n ≤ xs.length) :
     itemsAt xs k n h = vectorFrom xs k n := by
   ext j hj
   rw [vectorFrom, Vector.getElem_ofFn, getElem!_pos xs (k + j) (by omega)]

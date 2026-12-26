@@ -238,6 +238,9 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     let out ← Core.transform (← instantiateMVars e) (pre := fun e => do
       if e == idx then return .done (mkApp2 (mkConst ``BitVec.ofNat) (mkNatLit w) u)
       if e == s then throwError "the stored value names the locals as a whole"
+      -- (the amount of a call's equation, `x.rotateRight (7#32).toNat`: the walk reads the number)
+      if e.isAppOfArity ``BitVec.toNat 2 then
+        if let some n ← Swept.bvLit? e.appArg! then return .done (mkNatLit n)
       if e.isApp && e.appArg! == s then
         let some f := e.getAppFn.constName? | return .continue
         let f := f.replacePrefix structName .anonymous
@@ -320,16 +323,18 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
     let ty ← text s.ty
     let base ← text s.base
     if !s.cell && isList s.ty then
-      let stride := r.cmds.findSome? fun (_, c) => do
-        guard (c.isAppOfArity `Zig.load 4)
-        let a ← access? (c.getArg! 3)
-        guard (a.base == s.base)
-        return a.stride
+      -- (`c` items an iteration, and a load of `n` of them at once)
+      let mut (c, n) := (1, 1)
+      for (_, T, _, _, q) in loads do
+        let some a := access? q | continue
+        unless a.base == s.base do continue
+        if let some k ← scale a.k then c := max c (a.stride * k / s.size)
+        if (← whnfR T).isAppOfArity ``Vector 2 then n := max n ((natLit? ((← whnfR T).getArg! 1)).getD 1)
       binders := s!"{binders}(v{j} : {ty}) "
       args := s!"{args}v{j} "
-      let k := (stride.getD s.size) / s.size
-      let k := if k == 1 then "" else s!"{k} * "
-      facts := facts.push s!"{k}{len} ≤ v{j}.length"
+      let k := if c == 1 then "" else s!"{c} * "
+      let more := if n ≤ c then "" else s!" + {n - c}"
+      facts := facts.push s!"{k}{len}{more} ≤ v{j}.length"
       atoms := atoms.push s!"up (arr {paren base} v{j})"
     else
       binders := s!"{binders}(b{j} : Nat) (v{j} : {ty}) "
