@@ -90,6 +90,7 @@ theorem _root_.Zig.FStepIn.withFp {hF hR : Heap} {m m₀ : Mem} (hs : FStepIn hF
       simp [Mem.withFp, Array.append_assoc]
     rw [e2]; exact hs.cov _ (e1 ▸ h)
   scOthers := hs.scOthers
+  born := hs.born
   compared := hs.compared
 
 /-- **A byte that comes alive is the thread's**: a byte of a block of `m` that is live in `m'`
