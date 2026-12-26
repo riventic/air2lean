@@ -422,7 +422,7 @@ theorem inv_setTls {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {rp : Res} {p 
       (by rw [upd_self]; rfl) (by rw [upd_self]; rfl) (fun r hR => R_upd (by rw [upd_self]; rfl) hR)
     rw [hG] at this
     refine this.setTls t ids ((hu.shape.tls_task (t := t) (by rw [upd_self]; exact hp)).trans ?_)
-    rw [upd_self]
+    exact congrArg (·.2.tls) (upd_self _ _ _)
   · have := hu.place (t := t) (g := gO rp { ph := p, tls := ids }) (m' := m.setTls t ids) rfl rfl rfl
       (fun _ => rfl) (Mem.setTls_threads_size m t ids) rfl (Nat.le_refl _) (fun _ => VClock.le_refl _)
       (by rw [upd_self]; exact .inl rfl) rfl (by rw [upd_self]; exact id)
