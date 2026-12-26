@@ -1,6 +1,6 @@
 # Remaining acceptance — portable companion
 
-All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->78 complete, 6 partial, 2 open and 4 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
+All <!-- register:total -->90<!-- /register:total --> IDs, order, classifications and remaining acceptance statements are retained. Counts are <!-- register:counts-plain -->79 complete, 6 partial, 1 open and 4 research<!-- /register:counts-plain -->. Merged bounded work does not automatically close broader acceptance. Published navigation: [roadmap](https://github.com/riventic/air2lean/blob/main/ROADMAP.md) and [this acceptance register](https://github.com/riventic/air2lean/blob/main/remaining-acceptance.md). These are the published navigation destinations. Evidence details remain in the separately reconciled handoff; this companion needs no temporary/private evidence paths.
 
 Use `python3 scripts/register.py remaining` to list incomplete requirements and
 `python3 scripts/register.py show P09` to read one section by ID.
@@ -1214,7 +1214,7 @@ Completed in [PR128](https://github.com/riventic/air2lean/pull/128): Seven check
 
 ## X01 — C programs via translate-c
 
-Classification: open.
+Classification: complete.
 
 verify C programs through stock `zig translate-c` and the existing Zig route; state the trust added by translate-c and the libc headers. Acceptance: every corpus file is translated and `#guard`-checked or rejected by a named, documented gate; every libc symbol the corpus calls is translated from pinned real code or a trusted-base model with a stated contract; known compiler bugs are gated or avoided by a qualified Zig version; the heavy coverage run is reproducible and CI checks its record (docs/c-frontend.md).
 
@@ -1232,5 +1232,12 @@ Function pointers: the conversion covers pointers to C functions whose types dif
 
 `malloc` and `errno` (2026-12-26): `lib/c/malloc.zig` calls, with libc linked, musl's C functions `__errno_location` and `sched_getaffinity`. The first gives the thread's `errno` cell (OSK-02), which a libc call may change (OSM-01, OSM-02); the second is bound to the model of std's own wrapper of the same system call (OST-03). So `malloc_vec` is `lean_ok`: its `malloc`, `realloc` and `free` are the translated `SmpAllocator` and `PageAllocator`. No theorem about them exists yet: the proof rules for the `errno` cell and for `@ptrFromInt` of an address in a held block are missing (ledger rows `errno-cell-access-rule`, `ptr-from-int-held-block`).
 
-Remaining: nothing in the corpus is open. The gates stay until upstream changes: `memcpy` is `compiler_rt`'s `memcpyFast`, illegal behaviour by the langref (`libc_string`, gate `RT-VECTOR-PTRCAST`; [upstream draft](docs/upstream/compiler-rt-memcpy-vector-ptrcast.md)); translate-c demotes `goto`, bitfields, variadic definitions and nested case labels (docs/c-frontend.md §Limits of translate-c); its `u1` comparator arithmetic differs from C (`NATIVE-DIVERGENCE`).
+Completed (PR #1555, 2026-12-26), each acceptance criterion checked on its own (docs/c-frontend.md, `tests/roadmap/c-frontend/record.json`):
+
+* *Every corpus file is translated and `#guard`-checked or rejected by a named, documented gate:* 41 files, 30 `lean_ok`, 11 gated, none open.
+* *Every libc symbol the corpus calls is translated from pinned real code or a model with a stated contract:* `isdigit`, `isalpha`, `isspace`, `toupper`, `tolower`, `abs`, `labs`, `malloc`, `realloc` and `free` are Zig 0.17.1's own code. The primitives under them are the premises OSM-01, OSK-02 and OST-03; the binding is EXT-07.
+* *Known compiler bugs are gated or avoided by a qualified Zig version:* the 0.16.0 bug G3 is absent in 0.17.1, the qualified version of the route.
+* *The heavy coverage run is reproducible and CI checks its record:* a full run on another host gave the recorded results for every file but `malloc_vec` and `libc_stdlib`, whose translation this change unblocks (`libc_stdlib` stays gated by `NATIVE-DIVERGENCE`); `check.sh --light` checks the record.
+
+What the status does not say. It is about translation and evaluation: no theorem about `malloc`, `realloc`, `free` or `malloc_vec` exists (the two ledger rows above). The gates stay until upstream changes: `memcpy` is `compiler_rt`'s `memcpyFast`, illegal behaviour by the langref (`libc_string`, gate `RT-VECTOR-PTRCAST`; [upstream draft](docs/upstream/compiler-rt-memcpy-vector-ptrcast.md)); translate-c demotes `goto`, bitfields, variadic definitions and nested case labels (docs/c-frontend.md §Limits of translate-c); its `u1` comparator arithmetic differs from C (`NATIVE-DIVERGENCE`).
 <!-- register:acceptance:end -->
