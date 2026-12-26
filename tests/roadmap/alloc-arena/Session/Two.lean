@@ -225,5 +225,5 @@ theorem twoRequests_spec (h : ResetScope (CVTable.dispatch tables fns) ctx (call
         ((closed (e + 2) ⋆ vtR vtp fns.toList) ⋆ plain)) := by
   unfold session_twoRequests
   fsym [serve_two h hf h1 e, free_req, free_field, free_text] <;>
-    exact ⟨_, _, ⟨by assumption, by assumption⟩, rfl⟩
+    (cases ‹session_twoRequestsExit.ret _ = _›; exact ⟨_, _, ⟨by assumption, by assumption⟩, rfl⟩)
 end Session
