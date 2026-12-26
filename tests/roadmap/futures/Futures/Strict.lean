@@ -101,7 +101,7 @@ theorem Inv.pending_rec {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}
     {tk : List (ThreadId × Tgt × Nat)} {c : ThreadId} {tgt : Tgt} {A : Nat} {slot : Ptr}
     (hi : Inv slotOf Done R (upd G 0 (.main r tk)) m) (hm : (c, tgt, A) ∈ tk)
     (hsl : slotOf tgt = some slot) : slot.off = 0 ∧ A % Future.align α = 0 := by
-  obtain ⟨r', tk', h0, hp⟩ := hi.main
+  obtain ⟨r', tk', w, h0, hp⟩ := hi.main
   rw [upd_self] at h0; cases h0
   obtain ⟨-, -, rc, d, hg⟩ := hp.1 c tgt A hm
   obtain ⟨-, hT⟩ := hi.tasks c rc tgt A d hg
