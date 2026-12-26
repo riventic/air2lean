@@ -859,14 +859,14 @@ theorem wp_join2 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     (proto Lo kidOf).WP 0 ((joinC 2 : CM Tgt σ Unit).run s) Q G m n := by
   have hr : m.threads[2]? = some { spawner := 0, joined := false } := by
     obtain ⟨_, -, hu⟩ := id hi
-    have := (hu.shape.run (by dsimp only; rw [upd_self]; rfl)).2.1
-    dsimp only at this; rw [upd_self] at this; exact this
+    have := (hu.shape.run (by rw [upd_self]; rfl)).2.1
+    rw [upd_self] at this; exact this
   refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
     ⟨_, inv_call hi (.inl ⟨rfl, rfl, rfl⟩) hcur hr, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
   have hX0 : (G₁ 0).2 = { ph := .jw } := by rw [hg]; rfl
   obtain ⟨hs4, hr2, hb2, hr3, hp3⟩ := hu.shape.run (by show (G₁ 0).2.ph.isRun = true; rw [hX0]; rfl)
-  dsimp only at hr2 hr3; rw [hX0] at hr2 hr3
+  rw [hX0] at hr2 hr3
   have hr2' : m₁.threads[2]? = some { spawner := 0, joined := false, joiner := some 0 } := hr2
   refine ⟨fun _ => ⟨by show (0 : Nat) < 2; decide, by rw [hs4]; decide, ⟨rfl, .inl rfl, rfl, rfl⟩,
     joinValid_main hu.shape.1 rfl hr2'⟩, fun hfin m' hj => ?_⟩
@@ -999,14 +999,14 @@ theorem wp_join3 {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} 
     (proto Lo kidOf).WP 0 ((joinC 3 : CM Tgt σ Unit).run s) Q G m n := by
   have hr : m.threads[3]? = some { spawner := 0, joined := false } := by
     obtain ⟨_, -, hu⟩ := id hi
-    have := (hu.shape.run (by dsimp only; rw [upd_self]; rfl)).2.2.2.1
-    dsimp only at this; rw [upd_self] at this; exact this
+    have := (hu.shape.run (by rw [upd_self]; rfl)).2.2.2.1
+    rw [upd_self] at this; exact this
   refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
     ⟨_, inv_call hi (.inr ⟨rfl, rfl, rfl⟩) hcur hr, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
   have hX0 : (G₁ 0).2 = { ph := .j3 } := by rw [hg]; rfl
   obtain ⟨hs4, hr2, -, hr3, -⟩ := hu.shape.run (by show (G₁ 0).2.ph.isRun = true; rw [hX0]; rfl)
-  dsimp only at hr2 hr3; rw [hX0] at hr2 hr3
+  rw [hX0] at hr2 hr3
   replace hr3 : m₁.threads[3]? = some { spawner := 0, joined := false, joiner := some 0 } := hr3
   refine ⟨fun _ => ⟨by show (0 : Nat) < 3; decide, by rw [hs4]; decide, ⟨rfl, .inr rfl, rfl, rfl⟩,
     joinValid_main hu.shape.1 rfl hr3⟩, fun _ m' hj => ?_⟩
