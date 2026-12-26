@@ -256,17 +256,13 @@ theorem Inv.setRec {x' : X} (hi : S.Inv (upd G t (r, x)) m) {u : ThreadId} {rec 
 
 /-- The invariant reads no `errno` cell. -/
 theorem Inv.changeErrnoOf (hi : S.Inv G m) (t : ThreadId) : S.Inv G (m.changeErrnoOf t) := by
-  obtain ⟨rY, hY, hoff, ho, hh⟩ := hi.parts
+  obtain ⟨rY, hY, hr⟩ := hi.rest
   obtain ⟨V, hV, hR⟩ := hi.rel
-  have ho' := ho.changeErrnoOf t
-  have hok := fun i => (hi.ok i).changeErrnoOf t
-  have hV' := fun i => (hi.ok i).holds_hist (hok i).1 (hok i).2 (hV i)
-  have hc : cellsAt S.In (m.changeErrnoOf t) = cellsAt S.In m := by
-    unfold cellsAt; rw [Mem.heap_changeErrnoOf]
+  obtain ⟨hr', hh⟩ := hr.changeErrnoOf t
+  have hV' := fun i => (hi.ok i).holds_hist (hr'.ok i) (hh i) (hV i)
   obtain ⟨_, _, e⟩ := m.changeErrnoOf_eq t
-  rw [e] at ho' hok hV' hc ⊢
-  exact ⟨⟨rY, hY, hoff, hc ▸ ho', hc ▸ ⟨hh.holder, hh.writes⟩⟩, fun i => (hok i).1, fun i => (hi.on i).of_eq rfl rfl rfl,
-    hi.joined, V, hV', hR⟩
+  rw [e] at hr' hV' ⊢
+  exact .of_rest hY hr' rfl (fun i => (hi.on i).of_eq rfl rfl rfl) hV' hR
 
 /-- A spawn in the protocol may change the spawner's `errno`. -/
 theorem Of.errnoStable {Tgt : Type} {P : Proto Tgt (Res × X)} (hP : S.Of P) : P.ErrnoStable where

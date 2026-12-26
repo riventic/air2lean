@@ -3919,9 +3919,9 @@ theorem preserve_apart {n' nb' : Nat} {V : Word n' nb'} {m m' : Mem}
   exact ⟨hv.fstep hs₀ hcover hnorm, hist_fstep hv hs₀ hcover hnorm⟩
 
 /-- A change of a thread's `errno` (`Mem.changeErrnoOf`) preserves every word and its history. -/
-theorem Ok.changeErrnoOf {D : (VClock → Prop) → ALoc → Prop} [LocDisc D] {m : Mem}
-    (hw : W.Ok m A D) (t : ThreadId) :
-    W.Ok (m.changeErrnoOf t) A D ∧ W.hist (m.changeErrnoOf t) = W.hist m := by
+theorem Ok.changeErrnoOf {D : (VClock → Prop) → ALoc → Prop} [LocDisc D] {DV : Array Byte → Prop}
+    {m : Mem} (hw : W.Ok m A D DV) (t : ThreadId) :
+    W.Ok (m.changeErrnoOf t) A D DV ∧ W.hist (m.changeErrnoOf t) = W.hist m := by
   have hs : FStepIn m.heap m (m.changeErrnoOf t) := (m.changeErrnoOf_step t).1
   have hc : ∀ l, W.In l → m.heap l ≠ none := fun _ hl => hw.cellIn hl
   have hn : ∀ l, W.In l →
