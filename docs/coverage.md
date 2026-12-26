@@ -222,10 +222,10 @@ Counts (AIR tags passing every source stage; `coverage.py l14`):
 
 | Zig | With compiler fixture (`emitted-unqualified`) | Without (`emitted-unfixtured`) | Rejected with reason and guidance |
 | --- | ---: | ---: | ---: |
-| 0.14.1 | 157 | 0 | 38 |
-| 0.15.2 | 161 | 0 | 39 |
-| 0.16.0 | 161 | 0 | 41 |
-| 0.17.1 | 167 | 0 | 45 |
+| 0.14.1 | 179 | 0 | 17 |
+| 0.15.2 | 184 | 0 | 17 |
+| 0.16.0 | 183 | 0 | 20 |
+| 0.17.1 | 191 | 0 | 22 |
 
 No emitted tag lacks a compiler fixture. `is_null_ptr`, `is_err` and `is_err_ptr` are
 `unreachable-at-export` in every version by the producer scan: Sema only produces the `is_non_*`
