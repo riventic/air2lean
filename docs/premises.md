@@ -875,7 +875,7 @@ declaration that takes hypotheses from section variables is refused.
   statement covers no compare of two values that can both be a zero. The flags of a compare have no other effect on a
   value that is not a result of a flagged operation, also if that value is a NaN or an infinity.
 - Decision: approved by the maintainer on 2026-12-25; remainder clause corrected after E7, coordinator decision
-  2026-12-26, which the maintainer has not seen yet and can veto.
+  2026-12-26, reported to the maintainer the same day (veto open).
 - Evidence: `tests/roadmap/fast-math` (native results of four versions on both targets, each checked against the model)
   and a reading of LLVM's folds ([audit](architecture-audit/2026-12-08-f03-envelope.md)); neither is a proof. What
   each clause excludes is in [research/F03.md](research/F03.md).
