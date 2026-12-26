@@ -1,6 +1,7 @@
 import ZigLean.Conc.Fair
 import ZigLean.Conc.Lemmas
 import ZigLean.Conc.Total
+import ZigLean.Sep.Inv.TSum
 
 /-!
 # Concurrent termination from the turn cost (`Proto.cost`, `Proto.due`)
@@ -111,31 +112,6 @@ namespace Conc
 namespace Proto
 
 variable {Tgt γ : Type} {P : Proto Tgt γ}
-
-/-! ## Sums -/
-
-/-- The sum `f 0 + … + f (n - 1)`. -/
-def rsum (f : Nat → Nat) : Nat → Nat
-  | 0 => 0
-  | n + 1 => rsum f n + f n
-
-theorem rsum_congr {f g : Nat → Nat} : ∀ {n}, (∀ j < n, f j = g j) → rsum f n = rsum g n
-  | 0, _ => rfl
-  | n + 1, h => by
-    simp only [rsum]
-    rw [rsum_congr fun j hj => h j (by omega), h n (by omega)]
-
-theorem rsum_upd {f : Nat → Nat} {i v : Nat} :
-    ∀ {n}, i < n → rsum (upd f i v) n + f i = rsum f n + v
-  | 0, h => absurd h (Nat.not_lt_zero _)
-  | n + 1, h => by
-    simp only [rsum]
-    by_cases hi : i = n
-    · subst hi
-      have : rsum (upd f i v) i = rsum f i := rsum_congr fun j hj => upd_ne _ _ (Nat.ne_of_lt hj)
-      rw [this, upd_self]; omega
-    · have ih : rsum (upd f i v) n + f i = rsum f n + v := rsum_upd (by omega)
-      rw [upd_ne _ _ (Ne.symm hi)]; omega
 
 /-! ## A turn has a result -/
 
@@ -480,7 +456,7 @@ def CInv {α : Type} (cr : Nat → (ThreadId → γ) → Nat) (QM : α → (Thre
   ∃ G r, P.SInv P.QEnd QM s G ∧
     (∀ u op d, s.waitsAt u = some (op, d) → P.StopOk cr u op (G u) (r u) ∧ f ≤ d + 1) ∧
     s.mem.threads.size + f ≤ F + 1 ∧ 1 ≤ cr s.mem.threads.size G ∧
-    a = cr s.mem.threads.size G + rsum r s.mem.threads.size ∧
+    a = cr s.mem.threads.size G + tsum s.mem.threads.size r ∧
     D = fun u => u < s.mem.threads.size ∧ P.Due G u
 
 theorem SInv.waits_lt {α : Type} {QM : α → (ThreadId → γ) → Mem → Nat → Prop}
@@ -615,17 +591,17 @@ theorem CInv.step {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
         fun u hu => by rw [he]; exact upd_ne _ _ (Nat.ne_of_lt hu)⟩
   obtain ⟨hcr, hkeep, hle, hle', hag⟩ := hG₂
   -- the reservations: thread `t`'s becomes `k'`, a new thread has none
-  have hres : ∀ k', rsum (upd (fun u => if u < N then r u else 0) t k') N' + r t = rsum r N + k' := by
+  have hres : ∀ k', tsum N' (upd (fun u => if u < N then r u else 0) t k') + r t = tsum N r + k' := by
     intro k'
-    have h0 : rsum (fun u => if u < N then r u else 0) N = rsum r N :=
-      rsum_congr fun j hj => by simp [hj]
-    have h2 := rsum_upd (f := fun u => if u < N then r u else 0) (v := k') htN
-    simp only [htN, ↓reduceIte, h0] at h2
+    have h0 : tsum N (fun u => if u < N then r u else 0) = tsum N r :=
+      tsum_congr fun j hj => by simp [hj]
+    have h2 := tsum_upd (g := fun u => if u < N then r u else 0)
+      (g' := upd (fun u => if u < N then r u else 0) t k') htN fun _ hu => upd_ne _ _ hu
+    simp only [htN, ↓reduceIte, h0, upd_self] at h2
     rcases Nat.lt_or_eq_of_le hle' with h | rfl
     · obtain rfl : N' = N := by omega
       exact h2
-    · simp only [rsum]
-      rw [upd_ne _ _ (Ne.symm (Nat.ne_of_lt htN))]
+    · rw [tsum_succ, upd_ne _ _ (Ne.symm (Nat.ne_of_lt htN))]
       simpa using h2
   -- what every thread owes in the new state
   have hstops : ∀ k', (∀ op' d', s'.waitsAt t = some (op', d') → P.StopOk cr t op' g k' ∧ f ≤ d' + 1) →
@@ -668,7 +644,7 @@ theorem CInv.step {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     rcases hpay with hpay | ⟨hpay, hnd, hstay, hex⟩
     · left; omega
     · rcases Nat.lt_or_ge (cr N' (upd G₂ t g) +
-        rsum (upd (fun u => if u < N then r u else 0) t k') N') (cr N G + rsum r N) with h | h
+        tsum N' (upd (fun u => if u < N then r u else 0) t k')) (cr N G + tsum N r) with h | h
       · exact .inl h
       · exact .inr ⟨by omega, fun hd => hnd (hkeep t htN hd.2),
           fun u hu => ⟨by omega, hstay u (by omega) (hkeep u hu.1 hu.2)⟩, hex⟩
@@ -744,8 +720,8 @@ theorem CInv.start {α : Type} (env : Env) (dispatch : Tgt → ConcM Tgt Unit) (
     have hN' : ({ s₁ with main := .paused p } : Sched.State Tgt α).mem.threads.size = 1 := hN
     refine ⟨_, _, ⟨?_, ?_⟩, upd G0 0 g, fun _ => k, hS, fun u op d' hu => ?_, by rw [hN']; omega,
       by rw [hN']; exact h1, rfl, rfl⟩
-    · rw [hN']; simp only [rsum]; rcases hpay with h | ⟨h, -⟩ <;> omega
-    · rw [hN']; simp only [rsum]
+    · rw [hN', tsum_succ, tsum_zero]; rcases hpay with h | ⟨h, -⟩ <;> omega
+    · rw [hN', tsum_succ, tsum_zero]
       rcases hpay with h | ⟨-, -, -, h⟩
       · left; omega
       · exact .inr h

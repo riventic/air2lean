@@ -882,7 +882,8 @@ agree with `G` on the threads so far, the same `main`, the same kids or one new 
 protocol, and the thread waits at its next op with a new ghost value and the invariant, or it has
 ended with `Q`. The next stop paid for the turn (`Proto.Charged`) and is one level deeper, unless
 the thread fell asleep again at the futex wait it stopped at. -/
-def TurnPost {α β : Type} (K : ThreadId → Unit → (ThreadId → γ) → Mem → Nat → Prop) (t : ThreadId) (Q : β → (ThreadId → γ) → Mem → Nat → Prop)
+def TurnPost {α β : Type} (K : ThreadId → Unit → (ThreadId → γ) → Mem → Nat → Prop)
+    (t : ThreadId) (Q : β → (ThreadId → γ) → Mem → Nat → Prop)
     (s : Sched.State Tgt α) (G : ThreadId → γ) (p : Sched.Paused Tgt β) (fuel : Nat)
     (ts : Sched.TS Tgt β) (ov : Option β) (s' : Sched.State Tgt α) : Prop :=
   ∃ G₂, (∀ u, u < s.kids.size + 1 → G₂ u = G u) ∧ s'.main = s.main ∧
@@ -1291,8 +1292,9 @@ variable (P) in
 /-- The state between two turns keeps the protocol with the ghost values `G`: the invariant
 holds, the kids are threads `1 … kids.size`, `main` waits and keeps the protocol with the
 post `QM`, and each kid keeps it or has ended. -/
-structure SInv {α : Type} (K : ThreadId → Unit → (ThreadId → γ) → Mem → Nat → Prop) (QM : α → (ThreadId → γ) → Mem → Nat → Prop) (s : Sched.State Tgt α)
-    (G : ThreadId → γ) : Prop where
+structure SInv {α : Type} (K : ThreadId → Unit → (ThreadId → γ) → Mem → Nat → Prop)
+    (QM : α → (ThreadId → γ) → Mem → Nat → Prop) (s : Sched.State Tgt α) (G : ThreadId → γ) :
+    Prop where
   inv : P.inv G s.mem
   size : s.mem.threads.size = s.kids.size + 1
   main : ∃ p, s.main = .paused p ∧ P.PausedOk 0 QM (G 0) p
