@@ -483,7 +483,7 @@ end Rewrite
 /-! ## The register classification -/
 
 section Reg
-variable (g : List Inst → List Inst) (a : InstId)
+variable (g : List Inst → List Inst)
 
 /-- The rewrite keeps every case's items and ranges. -/
 theorem all_cases (P : Array Val → Array (Val × Val) → Bool) (cs : List SwitchCase) :
@@ -492,65 +492,15 @@ theorem all_cases (P : Array Val → Array (Val × Val) → Bool) (cs : List Swi
   | nil => simp only [cases]
   | cons sc more ih => simp only [cases, List.all_cons, ih]
 
-variable (hg : ∀ l, regBody a (g l) = regBody a l)
-include hg
-
--- `regCases_cases` uses `hg` only through `regBody_body`, which the linter does not follow.
-set_option linter.unusedSectionVars false in
-mutual
-
-theorem regBody_body : ∀ l, regBody a (body g l) = regBody a l
-  | [] => by simp only [body]
-  | i :: rest => by
-    simp only [body]
-    rw [hg]
-    simp only [regBody, regInst_inst i, regBody_body rest]
-termination_by l => (sizeOf l, 0)
-
-theorem regInst_inst (i : Inst) : regInst a (inst g i) = regInst a i := by
-  obtain ⟨id, ty, op⟩ := i
-  cases op
-  case block b | loop b | «try» _ b =>
-    simp only [inst]; unfold regInst; dsimp only
-    rw [regBody_body b.toList]; rfl
-  case condBr v t e =>
-    simp only [inst]; unfold regInst; dsimp only
-    rw [regBody_body t.toList, regBody_body e.toList]; rfl
-  case switchBr v cs e =>
-    simp only [inst]; unfold regInst; dsimp only
-    rw [regCases_cases cs.toList, regBody_body e.toList]
-    have h := all_cases g (fun items ranges => items.toList.all (clearOf a ·) &&
-      ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) cs.toList
-    simp only [regUse]
-    exact congrArg (fun z => (clearOf a v && z) && (regCases a cs.toList && regBody a e.toList)) h
-  case loopSwitchBr | tryPtr => simp only [inst]; unfold regInst; rfl
-  all_goals simp only [inst]
-termination_by (sizeOf i, 1)
-decreasing_by
-  all_goals simp_wf
-  all_goals try simp only [sizeOf_toList]
-  all_goals omega
-
-theorem regCases_cases : ∀ cs, regCases a (cases g cs) = regCases a cs
-  | [] => by simp only [cases]
-  | sc :: more => by
-    simp only [cases, regCases, regBody_body sc.body.toList, regCases_cases more]
-termination_by cs => (sizeOf cs, 0)
-decreasing_by
-  all_goals simp_wf
-  all_goals try simp only [sizeOf_toList]
-  all_goals (try have := sizeOf_case_body sc); omega
-
-end
-
 end Reg
 
-/-! ## The read-only copies -/
+/-! ## The classes of the locals -/
 
-/-- Two operations use every local alike, as a read-only copy or a cast of one
-(`Sem.copyAlloc`). -/
+/-- Two operations use every local alike, as a read-only copy or a cast of one (`Sem.copyAlloc`), and as
+a register local or a part of one (`Sem.regAlloc`). -/
 def SameUse (o o' : Op) : Prop := ∀ a, copyStore a o = copyStore a o' ∧ copyCast a o = copyCast a o' ∧
-  otherUse a o = otherUse a o' ∧ readUse a o = readUse a o'
+  otherUse a o = otherUse a o' ∧ readUse a o = readUse a o' ∧ regUse a o = regUse a o' ∧
+  fieldOf a o = fieldOf a o'
 
 /-- A test of an instruction by its ID, its type and its uses of locals. -/
 def UseTest (P : Inst → Bool) : Prop :=
@@ -565,7 +515,7 @@ theorem sameUse_inst (g : List Inst → List Inst) (i : Inst) : SameUse (inst g 
         regUse a (.switchBr v cs e) := congrArg (clearOf a v && ·)
       (all_cases g (fun items ranges => items.toList.all (clearOf a ·) &&
         ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) cs.toList)
-    exact ⟨rfl, rfl, h, h⟩
+    exact ⟨rfl, rfl, h, h, h, rfl⟩
 
 section Count
 variable (g : List Inst → List Inst) (P : Inst → Bool) (hP : UseTest P)
@@ -613,6 +563,22 @@ end
 
 end Count
 
+/-- `notUse` is a test of the uses of locals, for each of the two kinds of uses. -/
+theorem useTest_notUse {u : InstId → Op → Bool} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u a x = u a y)
+    (f : Func) (n : Nat) (a : InstId) (t : TyId) : UseTest (notUse u f n a t) :=
+  fun i j hid hty hu => by
+    simp only [notUse, cellStep, hv hu a, (hu a).2.2.2.2.2, hid, hty]
+
+/-- A rewrite that keeps the count of every test of the uses of locals keeps the uses of an address. -/
+theorem onlyUses_func {u : InstId → Op → Bool} (hv : ∀ {x y : Op}, SameUse x y → ∀ a, u a x = u a y)
+    (g : List Inst → List Inst) (f : Func)
+    (hg : ∀ P, UseTest P → ∀ l, cntBody P (g l) = cntBody P l) :
+    ∀ n a t, onlyUses u (func g f) n a t = onlyUses u f n a t :=
+  onlyUses_congr f _ u fun n h a t => by
+    simp only [show notUse u (func g f) n a t = notUse u f n a t from
+      funext fun i => by simp only [notUse, h, cellStep, func, cellField_withBody]]
+    exact cntBody_body g _ (useTest_notUse hv f n a t) (hg _ (useTest_notUse hv f n a t)) _
+
 /-- A rewrite that keeps the count of every test of the uses of locals keeps the read-only
 copies. -/
 theorem copyAlloc_func (g : List Inst → List Inst) (f : Func)
@@ -623,14 +589,66 @@ theorem copyAlloc_func (g : List Inst → List Inst) (f : Func)
   have h1 := h (fun i => copyStore a i.op) fun _ _ _ _ hu => (hu a).1
   have h2 := h (fun i => !copyUse f a pt i) fun _ _ _ ht hu => by
     simp only [copyUse, (hu a).1, (hu a).2.1, (hu a).2.2.1, ht]
-  have h3 : ∀ b, _ := fun b => h (fun j => !readUse b j.op) fun _ _ _ _ hu => by
-    simp only [(hu b).2.2.2]
-  have h4 := h (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
-    fun _ _ hi _ hu => by simp only [(hu a).2.1, hi]
+  have h3 : ∀ n b t, onlyUses readUse (f.withBody (body g f.body.toList).toArray) n b t = onlyUses readUse f n b t :=
+    onlyUses_func (fun hu a => (hu a).2.2.2.1) g f hg
+  have h4 := h (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
+    fun _ _ hi ht hu => by simp only [(hu a).2.1, hi, ht]
   have hu : (fun i => !copyUse (func g f) a pt i) = fun i => !copyUse f a pt i := rfl
-  simp only [func, Func.withBody] at hu
+  simp only [func, Func.withBody] at hu h3
   simp only [copyAlloc_eq, func, Func.withBody, hu, List.toList_toArray, h1, h2, h3, h4]
   rfl
+
+/-- A rewrite that keeps the count of every test of the uses of locals keeps the register locals. -/
+theorem regAlloc_func (g : List Inst → List Inst) (f : Func)
+    (hg : ∀ P, UseTest P → ∀ l, cntBody P (g l) = cntBody P l) (a : InstId) (t : TyId) :
+    regAlloc (func g f) a t = regAlloc f a t :=
+  onlyUses_func (fun hu a => (hu a).2.2.2.2.1) g f hg _ a t
+
+/-! ## The stack blocks -/
+
+section Allocs
+variable (g : List Inst → List Inst) (hg : ∀ l, allocsBody (g l) = allocsBody l)
+include hg
+
+-- `allocsCases_cases` uses `hg` only through `allocsBody_body`, which the linter does not follow.
+set_option linter.unusedSectionVars false in
+mutual
+
+/-- A rewrite that keeps every list's `alloc`s and their order keeps the function's. -/
+theorem allocsBody_body : ∀ l, allocsBody (body g l) = allocsBody l
+  | [] => by simp only [body]
+  | i :: rest => by
+    simp only [body]
+    rw [hg]
+    simp only [allocsBody, allocsInst_inst i, allocsBody_body rest]
+termination_by l => (sizeOf l, 0)
+
+theorem allocsInst_inst (i : Inst) : allocsInst (inst g i) = allocsInst i := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> simp only [inst] <;> unfold allocsInst <;> simp only
+  case block b | loop b | «try» _ b | tryPtr _ b => exact allocsBody_body b.toList
+  case condBr v t e => exact congr (congrArg _ (allocsBody_body t.toList)) (allocsBody_body e.toList)
+  case switchBr v cs e | loopSwitchBr v cs e =>
+    exact congr (congrArg _ (allocsCases_cases cs.toList)) (allocsBody_body e.toList)
+termination_by (sizeOf i, 1)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals omega
+
+theorem allocsCases_cases : ∀ cs, allocsCases (cases g cs) = allocsCases cs
+  | [] => by simp only [cases]
+  | sc :: more => by
+    simp only [cases, allocsCases, allocsBody_body sc.body.toList, allocsCases_cases more]
+termination_by cs => (sizeOf cs, 0)
+decreasing_by
+  all_goals simp_wf
+  all_goals try simp only [sizeOf_toList]
+  all_goals (try have := sizeOf_case_body sc); omega
+
+end
+
+end Allocs
 
 /-! ## The instructions that a body runs
 
@@ -762,25 +780,28 @@ def allocAt (P : InstId → TyId → Bool) (i : Inst) : Bool :=
   | _ => true
 
 /-- What a list rewrite of `f` has to keep: each `alloc` of `f` is a register local of the
-function after exactly when it is one of `f`, and so for a read-only copy. A rewrite that only moves instructions keeps every
-list's classification (`keeps_of_reg`); one that drops instructions is checked. -/
+function after exactly when it is one of `f`, and so for a read-only copy; and the function after has
+the stack blocks of `f`, in the same order. A rewrite that only moves instructions keeps every
+list's classification (`keeps_of_count`); one that drops instructions is checked. -/
 def keeps (g : List Inst → List Inst) (f : Func) : Bool :=
-  -- The two bodies, once: not once for each `alloc`.
-  let before := f.body.toList
-  let after := body g before
-  let f' := f.withBody after.toArray
-  everyBody (allocAt fun a t => regBody a after == regBody a before &&
-    copyAlloc f' a t == copyAlloc f a t) before
+  -- The function after, once: not once for each `alloc`.
+  let f' := func g f
+  everyBody (allocAt fun a t => regAlloc f' a t == regAlloc f a t && copyAlloc f' a t == copyAlloc f a t)
+    f.body.toList && slotsOf f' == slotsOf f
 
-theorem keeps_of_reg (g : List Inst → List Inst) (f : Func)
-    (hreg : ∀ a l, regBody a (g l) = regBody a l)
-    (hcnt : ∀ P, UseTest P → ∀ l, cntBody P (g l) = cntBody P l) : keeps g f = true :=
-  everyBody_of_all _ (fun i => by
+theorem keeps_of_count (g : List Inst → List Inst) (f : Func)
+    (hcnt : ∀ P, UseTest P → ∀ l, cntBody P (g l) = cntBody P l)
+    (hall : ∀ l, allocsBody (g l) = allocsBody l) : keeps g f = true :=
+  (Bool.and_eq_true _ _).mpr ⟨everyBody_of_all _ (fun i => by
     unfold allocAt
     split
-    · exact (Bool.and_eq_true _ _).mpr ⟨beq_iff_eq.mpr (regBody_body g i.id (hreg i.id) f.body.toList),
+    · exact (Bool.and_eq_true _ _).mpr ⟨beq_iff_eq.mpr (regAlloc_func g f hcnt i.id i.ty),
         beq_iff_eq.mpr (copyAlloc_func g f hcnt i.id i.ty)⟩
-    · rfl) _
+    · rfl) _, beq_iff_eq.mpr (by
+      simp only [slotsOf, show (f.withBody (body g f.body.toList).toArray).body.toList =
+        body g f.body.toList from rfl, allocsBody_body g hall]
+      exact congrArg (List.filterMap · _) (funext fun i =>
+        slotOf_withBody f _ (regAlloc_func g f hcnt i.id i.ty) (copyAlloc_func g f hcnt i.id i.ty)))⟩
 
 /-! ## The simulation -/
 
@@ -801,7 +822,7 @@ theorem execBody_walk
     (hset : ∀ i env v, Q i = true → I env → I (env.set i.id i.ty v))
     (hhold : ∀ env p held, I env → I (env.hold p held))
     (hreg : ∀ i, Q i = true → i.op = .alloc →
-      regAlloc (c.func.withBody b) i.id = regAlloc c.func i.id ∧
+      regAlloc (c.func.withBody b) i.id i.ty = regAlloc c.func i.id i.ty ∧
         copyAlloc (c.func.withBody b) i.id i.ty = copyAlloc c.func i.id i.ty) :
     ∀ l env, I env → everyBody Q l = true →
       Rl r (execBody c l env) (execBody (wctx c b) (body g l) env) := by
@@ -905,30 +926,27 @@ theorem execBody_walk
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only at hr
     have hq := everyInst_self hi
-    have hra : regAlloc (c.func.withBody b) id = regAlloc c.func id := (hreg _ hq rfl).1
+    have hra : regAlloc (c.func.withBody b) id ty = regAlloc c.func id ty := (hreg _ hq rfl).1
     simp only [inst, execInst, wctx, hra, hr, ↓reduceIte]
-    exact Rl.bind_right fun _ => ih (hset _ env (.cell id) hq hI) hrest
+    exact Rl.bind_right fun _ => ih (hset _ env (.cell id ty []) hq hI) hrest
   case case15 =>
-    intro i rest env hop hr size snd align ha hl ih hI hi hrest
+    intro i rest env hop hr v hv ih hI hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr ha hl
+    simp only at hr hv
     have hq := everyInst_self hi
-    have hra : regAlloc (c.func.withBody b) id = regAlloc c.func id := (hreg _ hq rfl).1
+    have hra : regAlloc (c.func.withBody b) id ty = regAlloc c.func id ty := (hreg _ hq rfl).1
     simp only [inst, execInst, wctx, hra, hr, Bool.false_eq_true, ↓reduceIte,
-      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, ha, hl]
-    rw [allocVal_withBody c.func b (i := ⟨id, ty, .alloc⟩) (hreg _ hq rfl).2]
-    exact Rl.bind_right fun v => ih v (hset _ env v hq hI) hrest
+      allocVal?_withBody b c (i := ⟨id, ty, .alloc⟩) (hreg _ hq rfl).2, hv]
+    exact ih (hset _ env v hq hI) hrest
   case case16 =>
-    intro i rest env hop hr hne _ hi _
+    intro i rest env hop hr hv _ hi _
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr hne
-    have hra : regAlloc (c.func.withBody b) id = regAlloc c.func id :=
-      (hreg _ (everyInst_self hi) rfl).1
+    simp only at hr hv
+    have hq := everyInst_self hi
+    have hra : regAlloc (c.func.withBody b) id ty = regAlloc c.func id ty := (hreg _ hq rfl).1
     simp only [inst, execInst, wctx, hra, hr, Bool.false_eq_true, ↓reduceIte,
-      pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]
-    rcases h1 : (pointee? c.func ty).bind (layoutOf c.func) with _ | ⟨size, snd⟩ <;>
-      rcases h2 : ptrAlignOf c.func ty with _ | align <;> (try simp only [h1, h2]) <;>
-      first | exact Rl.refl _ | exact absurd h2 fun h => hne _ _ _ h1 h
+      allocVal?_withBody b c (i := ⟨id, ty, .alloc⟩) (hreg _ hq rfl).2, hv]
+    exact Rl.refl _
   case case17 =>
     intro i rest env p hop ih hI hi hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -940,7 +958,7 @@ theorem execBody_walk
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     have hq := everyInst_self hi
     simp only [inst, execInst, wctx, operand_withBody, evalMem_withBody, cellVal_withBody,
-      refStore_withBody]
+      cellWrite_withBody, refStore_withBody]
     exact Rl.bind_right fun held => ih held (hset _ _ .void hq (hhold env p held hI)) hrest
   case case19 =>
     intro i rest env name nr sp args hop e he _ _ _
@@ -1057,9 +1075,10 @@ theorem execFunc_walk_inv {r : Rel} (g : List Inst → List Inst) (f : Func) (I 
     (hreg : keeps g f = true)
     (prog : Prog) (o : Oracle M) (args : List Value) :
     RlM r (execFunc prog o f args) (execFunc prog o (func g f) args) := by
-  let K := allocAt fun a t => regBody a (body g f.body.toList) == regBody a f.body.toList &&
+  let K := allocAt fun a t => regAlloc (func g f) a t == regAlloc f a t &&
     copyAlloc (func g f) a t == copyAlloc f a t
-  have hs := (execBody_walk ⟨prog, f, args, o, fun _ => none⟩ (body g f.body.toList).toArray g I
+  obtain ⟨hreg, hslots⟩ := (Bool.and_eq_true _ _).mp hreg
+  have hs := fun slots => (execBody_walk ⟨prog, f, args, o, fun _ => none, slots⟩ (body g f.body.toList).toArray g I
     (fun i => K i && P i) (hg _ ⟨_, rfl⟩)
     (fun i env v h hI => hset i env v ((Bool.and_eq_true _ _).mp h).2 hI) hhold
     (fun i h ha => by
@@ -1068,7 +1087,7 @@ theorem execFunc_walk_inv {r : Rel} (g : List Inst → List Inst) (f : Func) (I 
       exact ⟨beq_iff_eq.mp hk.1, beq_iff_eq.mp hk.2⟩)
     f.body.toList (fun _ => none) h0
     (everyBody_both K P _ (fun _ hk hp => by simp only [hk, hp, Bool.and_self]) _ hreg hP)).run {}
-  exact execFunc_of_body prog o f _ args hs
+  exact execFunc_of_body prog o f _ args (beq_iff_eq.mp hslots) hs
 
 /-- **A list rewrite that is in a relation on every list is in it on every function**:
 `execFunc_walk_inv` for the trivial invariant (the rewrite in `r` in every environment). -/
@@ -1243,26 +1262,6 @@ theorem execBody_sinkHead (f : Func) (S : InstId → Bool) (c : Ctx M) (hc : ∃
 
 end Run
 
-theorem regBody_append (a : InstId) (l₁ l₂ : List Inst) :
-    regBody a (l₁ ++ l₂) = (regBody a l₁ && regBody a l₂) := by
-  induction l₁ with
-  | nil => simp only [List.nil_append, regBody, Bool.true_and]
-  | cons i l ih => simp only [List.cons_append, regBody, ih, Bool.and_assoc]
-
-/-- Moving an instruction keeps the list's register classification. -/
-theorem regBody_sinkHead (f : Func) (S : InstId → Bool) (a : InstId) (l : List Inst) :
-    regBody a (sinkHead f S l) = regBody a l := by
-  rcases l with _ | ⟨i, r⟩
-  · rfl
-  · simp only [sinkHead]
-    split
-    · have hr : regBody a r = (regBody a (r.takeWhile (passable i.id i.op)) &&
-          regBody a (r.dropWhile (passable i.id i.op))) := by
-        rw [← regBody_append]; simp
-      simp only [regBody_append, regBody, hr]
-      exact Bool.and_left_comm ..
-    · rfl
-
 theorem cntBody_append (P : Inst → Bool) (l₁ l₂ : List Inst) :
     cntBody P (l₁ ++ l₂) = cntBody P l₁ + cntBody P l₂ := by
   induction l₁ with
@@ -1283,6 +1282,33 @@ theorem cntBody_sinkHead (f : Func) (S : InstId → Bool) (P : Inst → Bool) (l
       omega
     · rfl
 
+theorem allocsBody_append (l₁ l₂ : List Inst) :
+    allocsBody (l₁ ++ l₂) = allocsBody l₁ ++ allocsBody l₂ := by
+  induction l₁ with
+  | nil => simp only [List.nil_append, allocsBody]
+  | cons i l ih => simp only [List.cons_append, allocsBody, ih, List.append_assoc]
+
+/-- An instruction that makes a pointer has no `alloc`. -/
+theorem allocsInst_makesPtr {f : Func} {i : Inst} (h : makesPtr f i.ty i.op = true) : allocsInst i = [] := by
+  obtain ⟨id, ty, op⟩ := i
+  unfold allocsInst
+  cases op <;> first | rfl | simp [makesPtr, formation, ptrCast] at h
+
+/-- Moving an instruction that makes a pointer keeps the `alloc`s and their order. -/
+theorem allocsBody_sinkHead (f : Func) (S : InstId → Bool) (l : List Inst) :
+    allocsBody (sinkHead f S l) = allocsBody l := by
+  rcases l with _ | ⟨i, r⟩
+  · rfl
+  · simp only [sinkHead]
+    split
+    · rename_i h
+      have hr : allocsBody r = allocsBody (r.takeWhile (passable i.id i.op)) ++
+          allocsBody (r.dropWhile (passable i.id i.op)) := by
+        rw [← allocsBody_append]; simp
+      simp only [allocsBody_append, allocsBody, allocsInst_makesPtr ((Bool.and_eq_true _ _).mp h).2,
+        List.nil_append, hr]
+    · rfl
+
 /-- **Moving pointer formations and casts past safety checks refines a function's execution up to
 illegal behaviour before** (V02, Canon `sinkPastChecks`): for every function, every set `S` of
 instruction IDs, every argument list, the full memory and every oracle, the function before is
@@ -1295,7 +1321,8 @@ theorem execFunc_sink {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M]
     [LawfulBody M] (S : InstId → Bool) (prog : Prog) (o : Oracle M) (f : Func)
     (args : List Value) : UbM (execFunc prog o f args) (execFunc prog o (sinkFunc S f) args) :=
   Walk.execFunc_walk (r := .ub) (sinkHead f S) f (execBody_sinkHead f S)
-    (Walk.keeps_of_reg _ f (regBody_sinkHead f S) fun P _ => cntBody_sinkHead f S P) prog o args
+    (Walk.keeps_of_count _ f (fun P _ => cntBody_sinkHead f S P)
+      (allocsBody_sinkHead f S)) prog o args
 
 /-- Where the function before the move returns or panics on the memory `m` otherwise than by
 illegal behaviour, the function after has the same outcome. -/

@@ -4,7 +4,7 @@ import ZigLean.Float.Ops
 # Float operations of one target (`docs/floats.md` §Targets, premise MTH-04)
 
 What a translation calls where the target computes an operation differently from `Ops.lean`: `@mulAdd`
-by the target's instruction or helpers, and `f80` in software. A module of its own, so that a proof
+by the target's instruction or helpers, `f80` in software, and `@sqrt` through `f64`. A module of its own, so that a proof
 about the IEEE operations does not import them.
 -/
 
@@ -37,6 +37,12 @@ def Float.viaF64 (op : Float .f64 → Float .f64 → Float .f64 → Result (Floa
 /-- A multiplication and an addition in place of a multiply-add (wasm32's `f16` `@mulAdd`). -/
 def Float.mulThenAdd {fmt : FloatFmt} (a b c : Float fmt) : Result (Float fmt) :=
   pure (Float.add (Float.mul a b) c)
+
+/-- `@sqrt` on `f128` before Zig 0.16.0: compiler_rt's `sqrtq` rounds to `f64`, takes the `f64`
+root and extends back (`docs/floats.md` §Per-version differences). The emitter uses it for
+0.14.1 and 0.15.2 only. -/
+def Float.sqrtF128ViaF64 (x : Float .f128) : Float .f128 :=
+  Float.conv .f128 (Float.sqrt (Float.conv .f64 x))
 
 /-- `@sqrt` on `f80` on aarch64 before Zig 0.16.0: compiler_rt's soft-float `__sqrtx` is
 `sqrtq` of the `f128` extension, so it rounds to `f64` too (`docs/floats.md` §Targets). x86_64

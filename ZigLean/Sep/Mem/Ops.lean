@@ -360,6 +360,7 @@ theorem Holds.write {m : Mem} {r rF : Res} {b : BlockId} {blk : Block} {o : Nat}
     Holds (m.write b blk o bs') (r.writeAt b o bs') rF := by
   have hkm : KMono m (m.write b blk o bs') :=
     KMono.set (blk' := { blk with bytes := writeBytes blk.bytes o bs' }) hb rfl hK rfl
+      fun _ => .write hlo hn
   have hin : ∀ l : Loc, l.1 = b ∧ o ≤ l.2 ∧ l.2 < o + bs'.size → r.heap l ≠ none := by
     rintro ⟨x, y⟩ ⟨rfl, h1, h2⟩
     have := hown (y - o) (by omega)
@@ -590,19 +591,19 @@ theorem storeBytes_bytesAt {bs' : Array Byte} (hn : 0 < bs'.size) (hk : k + bs'.
   of_run fun m r rF hh hp hs => by
     obtain ⟨b, blk, hacc, hb, hKn, -⟩ := hh.bytesAt_access hp hn hk ha
     obtain ⟨hpb, -, hl, -, hfit, -, -⟩ := access_eq hacc
-    have hlo := access_lo hacc
     have hK' : blk.kind ≠ .constGlobal := fun e => hK (by
       have h : K.norm = .constGlobal := by rw [← hKn, e]; rfl
       cases K <;> simp_all [BlockKind.norm])
     have hrun := storeBytes_run (kind := .write) hacc hK' (noRace_of_singleThread hs.1.single _ _ _ _)
     have hpb' : q.block = some b := by simpa using hpb
+    have hown : ∀ i, i < bs'.size → r.heap (b, q.off.toNat + k + i) ≠ none := fun i hi => by
+      obtain ⟨fc, hfc, -⟩ := up_bytesAt_cell hp hpb' (j := k + i) (by omega)
+      rw [← Nat.add_assoc] at hfc; rw [hfc]; simp
     obtain ⟨-, -, h0, -⟩ := hp.1
     have hfit' : q.off.toNat + k + bs'.size ≤ blk.bytes.size := by
       simp only [Ptr.add] at hfit; omega
-    refine ⟨(), _, _, hrun, (hh.recordAt _ _ _ _).write hb hl hfit' hlo hK' fun i hi => ?_,
+    refine ⟨(), _, _, hrun, (hh.recordAt _ _ _ _).write hb hl hfit' (hh.owned_lo hb (hown 0 hn)) hK' hown,
       up_bytesAt_writeAt hp hpb' hk, ?_⟩
-    · obtain ⟨fc, hfc, -⟩ := up_bytesAt_cell hp hpb' (j := k + i) (by omega)
-      rw [← Nat.add_assoc] at hfc; rw [hfc]; simp
     · exact ⟨⟨singleThread_write (singleThread_recordAt hs.1.single _ _ _ _) _ _ _ _⟩, hs.2.1,
         (LDMono.set (nb := { blk with bytes := writeBytes blk.bytes (q.off.toNat + k) bs' }) hb id
           rfl (by simp only; rw [writeBytes_size _ _ _ hfit']; exact Nat.le_refl _) rfl) hs.2.2⟩

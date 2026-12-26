@@ -1,0 +1,5185 @@
+{
+ "schema": 12,
+ "zig_version": "0.17.1",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "aarch64-linux.5.10...7.2-gnu.2.31",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "gnu",
+  "zig_version": "0.17.1",
+  "backend": "stage2_llvm",
+  "cpu": "generic",
+  "features": [
+   "enable_select_opt",
+   "ete",
+   "fp_armv8",
+   "fuse_adrp_add",
+   "fuse_aes",
+   "neon",
+   "trbe",
+   "use_postra_scheduler"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "ioclock.lapsThreaded",
+ "module": "root",
+ "src": {
+  "file": "ioclock.zig",
+  "module": "ioclock",
+  "decl_line": 48
+ },
+ "params": [
+  0,
+  1
+ ],
+ "noalias": [],
+ "ret": 2,
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "arg",
+   "ty": 1,
+   "param": 1
+  },
+  {
+   "id": 2,
+   "tag": "alloc",
+   "ty": 3
+  },
+  {
+   "id": 3,
+   "tag": "store_safe",
+   "ty": 4,
+   "args": [
+    {
+     "inst": 2
+    },
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "tag": "ptr_cast",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 21
+  },
+  {
+   "id": 6,
+   "tag": "load",
+   "ty": 0,
+   "args": [
+    {
+     "inst": 4
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 21
+  },
+  {
+   "id": 8,
+   "tag": "call",
+   "ty": 6,
+   "callee": {
+    "ty": 7,
+    "func": "Io.Threaded.io",
+    "module": "std",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 6
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 16
+  },
+  {
+   "id": 10,
+   "tag": "call",
+   "ty": 8,
+   "callee": {
+    "ty": 9,
+    "func": "ioclock.laps",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 8
+    },
+    {
+     "inst": 1
+    }
+   ]
+  },
+  {
+   "id": 11,
+   "tag": "dbg_stmt",
+   "ty": 4,
+   "line": 2,
+   "column": 5
+  },
+  {
+   "id": 12,
+   "tag": "error_cast",
+   "ty": 2,
+   "args": [
+    {
+     "inst": 10
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "tag": "ret_safe",
+   "ty": 10,
+   "args": [
+    {
+     "inst": 12
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 11,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Clock",
+   "module": "std",
+   "tag": 12,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "real",
+     "value": "0"
+    },
+    {
+     "name": "awake",
+     "value": "1"
+    },
+    {
+     "name": "boot",
+     "value": "2"
+    },
+    {
+     "name": "cpu_process",
+     "value": "3"
+    },
+    {
+     "name": "cpu_thread",
+     "value": "4"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "error_union",
+   "error": 13,
+   "payload": 14,
+   "abi_size": 64,
+   "abi_align": 16
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 0,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "userdata",
+     "ty": 15,
+     "offset": 0
+    },
+    {
+     "name": "vtable",
+     "ty": 16,
+     "offset": 8
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (*Io.Threaded) Io"
+  },
+  {
+   "k": "error_union",
+   "error": 17,
+   "payload": 14,
+   "abi_size": 64,
+   "abi_align": 16
+  },
+  {
+   "k": "other",
+   "name": "fn (Io, Io.Clock) @typeInfo(@typeInfo(@TypeOf(ioclock.laps)).@\"fn\".return_type.?).error_union.error_set!ioclock.Laps"
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "allocator",
+     "ty": 18,
+     "offset": 752
+    },
+    {
+     "name": "mutex",
+     "ty": 19,
+     "offset": 844
+    },
+    {
+     "name": "cond",
+     "ty": 20,
+     "offset": 848
+    },
+    {
+     "name": "run_queue",
+     "ty": 21,
+     "offset": 0
+    },
+    {
+     "name": "join_requested",
+     "ty": 22,
+     "offset": 878
+    },
+    {
+     "name": "stack_size",
+     "ty": 23,
+     "offset": 528
+    },
+    {
+     "name": "wait_group",
+     "ty": 24,
+     "offset": 536
+    },
+    {
+     "name": "async_limit",
+     "ty": 25,
+     "offset": 552
+    },
+    {
+     "name": "concurrent_limit",
+     "ty": 25,
+     "offset": 560
+    },
+    {
+     "name": "cpu_count_error",
+     "ty": 26,
+     "offset": 868
+    },
+    {
+     "name": "busy_count",
+     "ty": 23,
+     "offset": 568
+    },
+    {
+     "name": "worker_threads",
+     "ty": 27,
+     "offset": 576
+    },
+    {
+     "name": "pid",
+     "ty": 28,
+     "offset": 856
+    },
+    {
+     "name": "have_signal_handler",
+     "ty": 22,
+     "offset": 877
+    },
+    {
+     "name": "old_sig_io",
+     "ty": 29,
+     "offset": 584
+    },
+    {
+     "name": "old_sig_pipe",
+     "ty": 29,
+     "offset": 608
+    },
+    {
+     "name": "use_sendfile",
+     "ty": 30,
+     "offset": 876
+    },
+    {
+     "name": "use_copy_file_range",
+     "ty": 31,
+     "offset": 874
+    },
+    {
+     "name": "use_fcopyfile",
+     "ty": 32,
+     "offset": 870
+    },
+    {
+     "name": "use_fchmodat2",
+     "ty": 33,
+     "offset": 873
+    },
+    {
+     "name": "disable_memory_mapping",
+     "ty": 22,
+     "offset": 872
+    },
+    {
+     "name": "stderr_writer",
+     "ty": 34,
+     "offset": 768
+    },
+    {
+     "name": "stderr_mode",
+     "ty": 35,
+     "offset": 870
+    },
+    {
+     "name": "stderr_writer_initialized",
+     "ty": 22,
+     "offset": 871
+    },
+    {
+     "name": "stderr_mutex",
+     "ty": 19,
+     "offset": 864
+    },
+    {
+     "name": "stderr_mutex_locker",
+     "ty": 36,
+     "offset": 840
+    },
+    {
+     "name": "stderr_mutex_lock_count",
+     "ty": 23,
+     "offset": 744
+    },
+    {
+     "name": "argv0",
+     "ty": 37,
+     "offset": 875
+    },
+    {
+     "name": "environ_initialized",
+     "ty": 22,
+     "offset": 875
+    },
+    {
+     "name": "environ",
+     "ty": 38,
+     "offset": 632
+    },
+    {
+     "name": "dl",
+     "ty": 39,
+     "offset": 877
+    },
+    {
+     "name": "null_file",
+     "ty": 40,
+     "offset": 860
+    },
+    {
+     "name": "random_file",
+     "ty": 41,
+     "offset": 878
+    },
+    {
+     "name": "pipe_file",
+     "ty": 42,
+     "offset": 878
+    },
+    {
+     "name": "csprng",
+     "ty": 43,
+     "offset": 8
+    },
+    {
+     "name": "system_basic_information",
+     "ty": 44,
+     "offset": 879
+    },
+    {
+     "name": "process_spawn_mutex",
+     "ty": 4,
+     "offset": 879
+    }
+   ],
+   "abi_size": 880,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 3,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "LockedMemoryLimitExceeded",
+    "OutOfMemory",
+    "SystemResources",
+    "ThreadQuotaExceeded",
+    "Unexpected"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "ioclock.Laps",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "a",
+     "ty": 45,
+     "offset": 0
+    },
+    {
+     "name": "b",
+     "ty": 45,
+     "offset": 16
+    },
+    {
+     "name": "total",
+     "ty": 45,
+     "offset": 32
+    }
+   ],
+   "abi_size": 48,
+   "abi_align": 16
+  },
+  {
+   "k": "optional",
+   "child": 46,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 47,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "LockedMemoryLimitExceeded",
+    "OutOfMemory",
+    "SystemResources",
+    "ThreadQuotaExceeded",
+    "Unexpected"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "mem.Allocator",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "ptr",
+     "ty": 46,
+     "offset": 0
+    },
+    {
+     "name": "vtable",
+     "ty": 48,
+     "offset": 8
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Mutex",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "state",
+     "ty": 49,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "Io.Condition",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "state",
+     "ty": 50,
+     "offset": 0
+    },
+    {
+     "name": "epoch",
+     "ty": 51,
+     "offset": 4
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "SinglyLinkedList",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "first",
+     "ty": 52,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "bool",
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.WaitGroup",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "state",
+     "ty": 53,
+     "offset": 0
+    },
+    {
+     "name": "event",
+     "ty": 54,
+     "offset": 8
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Limit",
+   "module": "std",
+   "tag": 23,
+   "exhaustive": false,
+   "fields": [
+    {
+     "name": "nothing",
+     "value": "0"
+    },
+    {
+     "name": "unlimited",
+     "value": "18446744073709551615"
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 55,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(?*Io.Threaded.Thread)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 56,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.Pid__enum_5",
+   "module": "std",
+   "tag": 57,
+   "exhaustive": false,
+   "fields": [
+    {
+     "name": "unknown",
+     "value": "0"
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "os.linux.Sigaction",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "handler",
+     "ty": 58,
+     "offset": 0
+    },
+    {
+     "name": "mask",
+     "ty": 59,
+     "offset": 8
+    },
+    {
+     "name": "flags",
+     "ty": 60,
+     "offset": 16
+    }
+   ],
+   "abi_size": 24,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.UseSendfile__enum_6",
+   "module": "std",
+   "tag": 61,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "enabled",
+     "value": "0"
+    },
+    {
+     "name": "disabled",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.UseCopyFileRange__enum_7",
+   "module": "std",
+   "tag": 61,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "enabled",
+     "value": "0"
+    },
+    {
+     "name": "disabled",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.UseFcopyfile__enum_8",
+   "module": "std",
+   "tag": 62,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "disabled",
+     "value": "0"
+    }
+   ],
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.UseFchmodat2__enum_9",
+   "module": "std",
+   "tag": 61,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "enabled",
+     "value": "0"
+    },
+    {
+     "name": "disabled",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.File.Writer",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "io",
+     "ty": 6,
+     "offset": 0
+    },
+    {
+     "name": "file",
+     "ty": 63,
+     "offset": 56
+    },
+    {
+     "name": "err",
+     "ty": 64,
+     "offset": 64
+    },
+    {
+     "name": "mode",
+     "ty": 65,
+     "offset": 70
+    },
+    {
+     "name": "pos",
+     "ty": 66,
+     "offset": 16
+    },
+    {
+     "name": "write_file_err",
+     "ty": 67,
+     "offset": 66
+    },
+    {
+     "name": "seek_err",
+     "ty": 68,
+     "offset": 68
+    },
+    {
+     "name": "interface",
+     "ty": 69,
+     "offset": 24
+    }
+   ],
+   "abi_size": 72,
+   "abi_align": 8
+  },
+  {
+   "k": "union",
+   "name": "Io.Terminal.Mode",
+   "module": "std",
+   "layout": "auto",
+   "tag": 70,
+   "fields": [
+    {
+     "name": "no_color",
+     "ty": 4
+    },
+    {
+     "name": "escape_codes",
+     "ty": 4
+    },
+    {
+     "name": "windows_api",
+     "ty": 10
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Argv0__struct_10",
+   "module": "std",
+   "layout": "auto",
+   "fields": [],
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Environ",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "process_environ",
+     "ty": 71,
+     "offset": 0
+    },
+    {
+     "name": "exist",
+     "ty": 72,
+     "offset": 110
+    },
+    {
+     "name": "string",
+     "ty": 73,
+     "offset": 16
+    },
+    {
+     "name": "zig_progress_file",
+     "ty": 74,
+     "offset": 96
+    },
+    {
+     "name": "err",
+     "ty": 75,
+     "offset": 108
+    }
+   ],
+   "abi_size": 112,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Dl__struct_11",
+   "module": "std",
+   "layout": "auto",
+   "fields": [],
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.NullFile__struct_12",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "fd",
+     "ty": 57,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.RandomFile__struct_13",
+   "module": "std",
+   "layout": "auto",
+   "fields": [],
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.PipeFile__struct_14",
+   "module": "std",
+   "layout": "auto",
+   "fields": [],
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Csprng",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "rng",
+     "ty": 76,
+     "offset": 0
+    }
+   ],
+   "abi_size": 520,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.SystemBasicInformation__struct_15",
+   "module": "std",
+   "layout": "auto",
+   "fields": [],
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.Duration",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "nanoseconds",
+     "ty": 77,
+     "offset": 0
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 16
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 78,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.VTable",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "crashHandler",
+     "ty": 79,
+     "offset": 0
+    },
+    {
+     "name": "async",
+     "ty": 80,
+     "offset": 8
+    },
+    {
+     "name": "concurrent",
+     "ty": 81,
+     "offset": 16
+    },
+    {
+     "name": "await",
+     "ty": 82,
+     "offset": 24
+    },
+    {
+     "name": "cancel",
+     "ty": 82,
+     "offset": 32
+    },
+    {
+     "name": "groupAsync",
+     "ty": 83,
+     "offset": 40
+    },
+    {
+     "name": "groupConcurrent",
+     "ty": 84,
+     "offset": 48
+    },
+    {
+     "name": "groupAwait",
+     "ty": 85,
+     "offset": 56
+    },
+    {
+     "name": "groupCancel",
+     "ty": 86,
+     "offset": 64
+    },
+    {
+     "name": "recancel",
+     "ty": 79,
+     "offset": 72
+    },
+    {
+     "name": "swapCancelProtection",
+     "ty": 87,
+     "offset": 80
+    },
+    {
+     "name": "checkCancel",
+     "ty": 88,
+     "offset": 88
+    },
+    {
+     "name": "futexWait",
+     "ty": 89,
+     "offset": 96
+    },
+    {
+     "name": "futexWaitUncancelable",
+     "ty": 90,
+     "offset": 104
+    },
+    {
+     "name": "futexWake",
+     "ty": 90,
+     "offset": 112
+    },
+    {
+     "name": "operate",
+     "ty": 91,
+     "offset": 120
+    },
+    {
+     "name": "batchAwaitAsync",
+     "ty": 92,
+     "offset": 128
+    },
+    {
+     "name": "batchAwaitConcurrent",
+     "ty": 93,
+     "offset": 136
+    },
+    {
+     "name": "batchCancel",
+     "ty": 94,
+     "offset": 144
+    },
+    {
+     "name": "dirCreateDir",
+     "ty": 95,
+     "offset": 152
+    },
+    {
+     "name": "dirCreateDirPath",
+     "ty": 96,
+     "offset": 160
+    },
+    {
+     "name": "dirCreateDirPathOpen",
+     "ty": 97,
+     "offset": 168
+    },
+    {
+     "name": "dirOpenDir",
+     "ty": 98,
+     "offset": 176
+    },
+    {
+     "name": "dirStat",
+     "ty": 99,
+     "offset": 184
+    },
+    {
+     "name": "dirStatFile",
+     "ty": 100,
+     "offset": 192
+    },
+    {
+     "name": "dirAccess",
+     "ty": 101,
+     "offset": 200
+    },
+    {
+     "name": "dirCreateFile",
+     "ty": 102,
+     "offset": 208
+    },
+    {
+     "name": "dirCreateFileAtomic",
+     "ty": 103,
+     "offset": 216
+    },
+    {
+     "name": "dirOpenFile",
+     "ty": 104,
+     "offset": 224
+    },
+    {
+     "name": "dirClose",
+     "ty": 105,
+     "offset": 232
+    },
+    {
+     "name": "dirRead",
+     "ty": 106,
+     "offset": 240
+    },
+    {
+     "name": "dirRealPath",
+     "ty": 107,
+     "offset": 248
+    },
+    {
+     "name": "dirRealPathFile",
+     "ty": 108,
+     "offset": 256
+    },
+    {
+     "name": "dirDeleteFile",
+     "ty": 109,
+     "offset": 264
+    },
+    {
+     "name": "dirDeleteDir",
+     "ty": 110,
+     "offset": 272
+    },
+    {
+     "name": "dirRename",
+     "ty": 111,
+     "offset": 280
+    },
+    {
+     "name": "dirRenamePreserve",
+     "ty": 112,
+     "offset": 288
+    },
+    {
+     "name": "dirSymLink",
+     "ty": 113,
+     "offset": 296
+    },
+    {
+     "name": "dirReadLink",
+     "ty": 114,
+     "offset": 304
+    },
+    {
+     "name": "dirSetOwner",
+     "ty": 115,
+     "offset": 312
+    },
+    {
+     "name": "dirSetFileOwner",
+     "ty": 116,
+     "offset": 320
+    },
+    {
+     "name": "dirSetPermissions",
+     "ty": 117,
+     "offset": 328
+    },
+    {
+     "name": "dirSetFilePermissions",
+     "ty": 118,
+     "offset": 336
+    },
+    {
+     "name": "dirSetTimestamps",
+     "ty": 119,
+     "offset": 344
+    },
+    {
+     "name": "dirHardLink",
+     "ty": 120,
+     "offset": 352
+    },
+    {
+     "name": "fileStat",
+     "ty": 121,
+     "offset": 360
+    },
+    {
+     "name": "fileLength",
+     "ty": 122,
+     "offset": 368
+    },
+    {
+     "name": "fileClose",
+     "ty": 123,
+     "offset": 376
+    },
+    {
+     "name": "fileWritePositional",
+     "ty": 124,
+     "offset": 384
+    },
+    {
+     "name": "fileWriteFileStreaming",
+     "ty": 125,
+     "offset": 392
+    },
+    {
+     "name": "fileWriteFilePositional",
+     "ty": 126,
+     "offset": 400
+    },
+    {
+     "name": "fileReadPositional",
+     "ty": 127,
+     "offset": 408
+    },
+    {
+     "name": "fileSeekBy",
+     "ty": 128,
+     "offset": 416
+    },
+    {
+     "name": "fileSeekTo",
+     "ty": 129,
+     "offset": 424
+    },
+    {
+     "name": "fileSync",
+     "ty": 130,
+     "offset": 432
+    },
+    {
+     "name": "fileIsTty",
+     "ty": 131,
+     "offset": 440
+    },
+    {
+     "name": "fileEnableAnsiEscapeCodes",
+     "ty": 132,
+     "offset": 448
+    },
+    {
+     "name": "fileSupportsAnsiEscapeCodes",
+     "ty": 131,
+     "offset": 456
+    },
+    {
+     "name": "fileSetLength",
+     "ty": 133,
+     "offset": 464
+    },
+    {
+     "name": "fileSetOwner",
+     "ty": 134,
+     "offset": 472
+    },
+    {
+     "name": "fileSetPermissions",
+     "ty": 135,
+     "offset": 480
+    },
+    {
+     "name": "fileSetTimestamps",
+     "ty": 136,
+     "offset": 488
+    },
+    {
+     "name": "fileLock",
+     "ty": 137,
+     "offset": 496
+    },
+    {
+     "name": "fileTryLock",
+     "ty": 138,
+     "offset": 504
+    },
+    {
+     "name": "fileUnlock",
+     "ty": 139,
+     "offset": 512
+    },
+    {
+     "name": "fileDowngradeLock",
+     "ty": 140,
+     "offset": 520
+    },
+    {
+     "name": "fileRealPath",
+     "ty": 141,
+     "offset": 528
+    },
+    {
+     "name": "fileHardLink",
+     "ty": 142,
+     "offset": 536
+    },
+    {
+     "name": "fileMemoryMapCreate",
+     "ty": 143,
+     "offset": 544
+    },
+    {
+     "name": "fileMemoryMapDestroy",
+     "ty": 144,
+     "offset": 552
+    },
+    {
+     "name": "fileMemoryMapSetLength",
+     "ty": 145,
+     "offset": 560
+    },
+    {
+     "name": "fileMemoryMapRead",
+     "ty": 146,
+     "offset": 568
+    },
+    {
+     "name": "fileMemoryMapWrite",
+     "ty": 147,
+     "offset": 576
+    },
+    {
+     "name": "processExecutableOpen",
+     "ty": 148,
+     "offset": 584
+    },
+    {
+     "name": "processExecutablePath",
+     "ty": 149,
+     "offset": 592
+    },
+    {
+     "name": "lockStderr",
+     "ty": 150,
+     "offset": 600
+    },
+    {
+     "name": "tryLockStderr",
+     "ty": 151,
+     "offset": 608
+    },
+    {
+     "name": "unlockStderr",
+     "ty": 79,
+     "offset": 616
+    },
+    {
+     "name": "processCurrentPath",
+     "ty": 152,
+     "offset": 624
+    },
+    {
+     "name": "processSetCurrentDir",
+     "ty": 153,
+     "offset": 632
+    },
+    {
+     "name": "processSetCurrentPath",
+     "ty": 154,
+     "offset": 640
+    },
+    {
+     "name": "processReplace",
+     "ty": 155,
+     "offset": 648
+    },
+    {
+     "name": "processSpawn",
+     "ty": 156,
+     "offset": 656
+    },
+    {
+     "name": "childWait",
+     "ty": 157,
+     "offset": 664
+    },
+    {
+     "name": "childKill",
+     "ty": 158,
+     "offset": 672
+    },
+    {
+     "name": "progressParentFile",
+     "ty": 159,
+     "offset": 680
+    },
+    {
+     "name": "inheritParentDir",
+     "ty": 160,
+     "offset": 688
+    },
+    {
+     "name": "inheritParentFile",
+     "ty": 161,
+     "offset": 696
+    },
+    {
+     "name": "now",
+     "ty": 162,
+     "offset": 704
+    },
+    {
+     "name": "clockResolution",
+     "ty": 163,
+     "offset": 712
+    },
+    {
+     "name": "sleep",
+     "ty": 164,
+     "offset": 720
+    },
+    {
+     "name": "random",
+     "ty": 165,
+     "offset": 728
+    },
+    {
+     "name": "randomSecure",
+     "ty": 166,
+     "offset": 736
+    },
+    {
+     "name": "netListenIp",
+     "ty": 167,
+     "offset": 744
+    },
+    {
+     "name": "netAccept",
+     "ty": 168,
+     "offset": 752
+    },
+    {
+     "name": "netBindIp",
+     "ty": 169,
+     "offset": 760
+    },
+    {
+     "name": "netConnectIp",
+     "ty": 170,
+     "offset": 768
+    },
+    {
+     "name": "netListenUnix",
+     "ty": 171,
+     "offset": 776
+    },
+    {
+     "name": "netConnectUnix",
+     "ty": 172,
+     "offset": 784
+    },
+    {
+     "name": "netSocketCreatePair",
+     "ty": 173,
+     "offset": 792
+    },
+    {
+     "name": "netWriteFile",
+     "ty": 174,
+     "offset": 800
+    },
+    {
+     "name": "netClose",
+     "ty": 175,
+     "offset": 808
+    },
+    {
+     "name": "netShutdown",
+     "ty": 176,
+     "offset": 816
+    },
+    {
+     "name": "netInterfaceNameResolve",
+     "ty": 177,
+     "offset": 824
+    },
+    {
+     "name": "netInterfaceName",
+     "ty": 178,
+     "offset": 832
+    },
+    {
+     "name": "netLookup",
+     "ty": 179,
+     "offset": 840
+    }
+   ],
+   "abi_size": 848,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 180,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(Io.Mutex.State)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 181,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(Io.Condition.State)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 182,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(u32)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 36,
+     "offset": 0
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "optional",
+   "child": 183,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(usize)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 23,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Event",
+   "module": "std",
+   "tag": 36,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "unset",
+     "value": "0"
+    },
+    {
+     "name": "waiting",
+     "value": "1"
+    },
+    {
+     "name": "is_set",
+     "value": "2"
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "PermissionDenied",
+    "SystemResources",
+    "Unexpected",
+    "Unsupported"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "optional",
+   "child": 184,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "union",
+   "name": "os.linux.Sigaction__union_16",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "handler",
+     "ty": 185
+    },
+    {
+     "name": "sigaction",
+     "ty": 186
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "array",
+   "len": 1,
+   "child": 60,
+   "sentinel": false,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 0,
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.File",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "handle",
+     "ty": 57,
+     "offset": 0
+    },
+    {
+     "name": "flags",
+     "ty": 187,
+     "offset": 4
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "optional",
+   "child": 188,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "enum",
+   "name": "Io.File.Reader.Mode",
+   "module": "std",
+   "tag": 12,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "streaming",
+     "value": "0"
+    },
+    {
+     "name": "positional",
+     "value": "1"
+    },
+    {
+     "name": "streaming_simple",
+     "value": "2"
+    },
+    {
+     "name": "positional_simple",
+     "value": "3"
+    },
+    {
+     "name": "failure",
+     "value": "4"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 64,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 189,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "optional",
+   "child": 190,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "Io.Writer",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "vtable",
+     "ty": 191,
+     "offset": 0
+    },
+    {
+     "name": "buffer",
+     "ty": 192,
+     "offset": 8
+    },
+    {
+     "name": "end",
+     "ty": 23,
+     "offset": 24
+    }
+   ],
+   "abi_size": 32,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "@typeInfo(Io.Terminal.Mode).@\"union\".tag_type.?",
+   "module": "std",
+   "tag": 193,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "no_color",
+     "value": "0"
+    },
+    {
+     "name": "escape_codes",
+     "value": "1"
+    },
+    {
+     "name": "windows_api",
+     "value": "2"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "process.Environ",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "block",
+     "ty": 194,
+     "offset": 0
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Environ.Exist",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "NO_COLOR",
+     "ty": 22,
+     "offset": 0
+    },
+    {
+     "name": "CLICOLOR_FORCE",
+     "ty": 22,
+     "offset": 1
+    }
+   ],
+   "abi_size": 2,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Environ.String__struct_18",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "PATH",
+     "ty": 195,
+     "offset": 0
+    },
+    {
+     "name": "DEBUGINFOD_CACHE_PATH",
+     "ty": 195,
+     "offset": 16
+    },
+    {
+     "name": "XDG_CACHE_HOME",
+     "ty": 195,
+     "offset": 32
+    },
+    {
+     "name": "HOME",
+     "ty": 195,
+     "offset": 48
+    },
+    {
+     "name": "TERM",
+     "ty": 195,
+     "offset": 64
+    }
+   ],
+   "abi_size": 80,
+   "abi_align": 8
+  },
+  {
+   "k": "error_union",
+   "error": 196,
+   "payload": 63,
+   "abi_size": 12,
+   "abi_align": 4
+  },
+  {
+   "k": "optional",
+   "child": 197,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "Random.ChaCha",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "state",
+     "ty": 198,
+     "offset": 8
+    },
+    {
+     "name": "offset",
+     "ty": 23,
+     "offset": 0
+    }
+   ],
+   "abi_size": 520,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": true,
+   "bits": 96,
+   "abi_size": 16,
+   "abi_align": 16
+  },
+  {
+   "k": "other",
+   "name": "anyopaque"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 199,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 200,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 201,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 202,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 203,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 204,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 205,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 206,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 207,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 208,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 209,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 210,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 211,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 212,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 213,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 214,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 215,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 216,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 217,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 218,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 219,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 220,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 221,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 222,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 223,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 224,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 225,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 226,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 227,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 228,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 229,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 230,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 231,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 232,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 233,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 234,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 235,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 236,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 237,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 238,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 239,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 240,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 241,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 242,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 243,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 244,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 245,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 246,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 247,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 248,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 249,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 250,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 251,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 252,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 253,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 254,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 255,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 256,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 257,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 258,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 259,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 260,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 261,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 262,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 263,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 264,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 265,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 266,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 267,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 268,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 269,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 270,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 271,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 272,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 273,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 274,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 275,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 276,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 277,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 278,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 279,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 280,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 281,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 282,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 283,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 284,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 285,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 286,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 287,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 288,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 289,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 290,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 291,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 292,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 293,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 294,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 295,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 296,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 297,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 298,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 299,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "mem.Allocator.VTable",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "alloc",
+     "ty": 300,
+     "offset": 0
+    },
+    {
+     "name": "resize",
+     "ty": 301,
+     "offset": 8
+    },
+    {
+     "name": "remap",
+     "ty": 302,
+     "offset": 16
+    },
+    {
+     "name": "free",
+     "ty": 303,
+     "offset": 24
+    }
+   ],
+   "abi_size": 32,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Mutex.State",
+   "module": "std",
+   "tag": 36,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "unlocked",
+     "value": "0"
+    },
+    {
+     "name": "locked_once",
+     "value": "1"
+    },
+    {
+     "name": "contended",
+     "value": "2"
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "struct",
+   "name": "Io.Condition.State",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "waiters",
+     "ty": 304
+    },
+    {
+     "name": "signals",
+     "ty": 304
+    }
+   ],
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 305,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": false,
+   "child": 306,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 307,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 308,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.File.Flags",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "nonblocking",
+     "ty": 22,
+     "offset": 0
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "AccessDenied",
+    "BrokenPipe",
+    "Canceled",
+    "DeviceBusy",
+    "DiskQuota",
+    "FileBusy",
+    "FileTooBig",
+    "InputOutput",
+    "LockViolation",
+    "NoDevice",
+    "NoSpaceLeft",
+    "NotOpenForWriting",
+    "PermissionDenied",
+    "SystemResources",
+    "Unexpected",
+    "WouldBlock"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "AccessDenied",
+    "BrokenPipe",
+    "Canceled",
+    "CorruptedData",
+    "DeviceBusy",
+    "DiskQuota",
+    "EndOfStream",
+    "FileBusy",
+    "FileTooBig",
+    "InputOutput",
+    "LockViolation",
+    "NoDevice",
+    "NoSpaceLeft",
+    "NotOpenForWriting",
+    "PermissionDenied",
+    "ReadFailed",
+    "SystemResources",
+    "Unexpected",
+    "Unimplemented",
+    "WouldBlock"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "AccessDenied",
+    "Canceled",
+    "Unexpected",
+    "Unseekable"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 309,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": false,
+   "child": 310,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 2,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "struct",
+   "name": "process.Environ.PosixBlock",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "slice",
+     "ty": 311,
+     "offset": 0
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 312,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "EnvironmentVariableMissing",
+    "UnrecognizedFormat",
+    "UnsupportedOperation"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "error_set",
+   "errors": [
+    "OutOfMemory",
+    "Unexpected"
+   ],
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "array",
+   "len": 512,
+   "child": 310,
+   "sentinel": false,
+   "abi_size": 512,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, []u8, mem.Alignment, []const u8, mem.Alignment, *const fn (*const anyopaque, *anyopaque) void) ?*Io.AnyFuture"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, usize, mem.Alignment, []const u8, mem.Alignment, *const fn (*const anyopaque, *anyopaque) void) error{ConcurrencyUnavailable}!*Io.AnyFuture"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.AnyFuture, []u8, mem.Alignment) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.Group, []const u8, mem.Alignment, *const fn (*const anyopaque) void) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.Group, []const u8, mem.Alignment, *const fn (*const anyopaque) void) error{ConcurrencyUnavailable}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.Group, *anyopaque) error{Canceled}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.Group, *anyopaque) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.CancelProtection) Io.CancelProtection"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque) error{Canceled}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *const u32, u32, Io.Timeout) error{Canceled}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *const u32, u32) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Operation) error{Canceled}!Io.Operation.Result__union_1"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.Batch) error{Canceled}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.Batch, Io.Timeout) error{Canceled,ConcurrencyUnavailable,Timeout}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.Batch) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir.CreatePathStatus"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2, Io.Dir.OpenOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,DiskQuota,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.Dir"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir.OpenOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,NameTooLong,NetworkNotFound,NoDevice,NotDir,PermissionDenied,ProcessFdQuotaExceeded,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!Io.Dir"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir) error{AccessDenied,Canceled,PermissionDenied,Streaming,SystemResources,Unexpected}!Io.File.Stat"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir.StatFileOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,Streaming,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.File.Stat"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir.AccessOptions) error{AccessDenied,BadPathName,Canceled,FileBusy,FileNotFound,InputOutput,NameTooLong,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir.CreateFileOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.File"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir.CreateFileAtomicOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,FileBusy,FileNotFound,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.File.Atomic"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir.OpenFileOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,FileBusy,FileLocksUnsupported,FileNotFound,FileTooBig,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.File"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, []const Io.Dir) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.Dir.Reader, []Io.Dir.Entry) error{AccessDenied,Canceled,PermissionDenied,SystemResources,Unexpected}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []u8) error{AccessDenied,AntivirusInterference,Canceled,DeviceBusy,FileBusy,FileNotFound,FileSystem,FileTooBig,InputOutput,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,OperationUnsupported,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,UnrecognizedVolume}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, []u8) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,FileBusy,FileNotFound,FileSystem,FileTooBig,InputOutput,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,OperationUnsupported,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,UnrecognizedVolume}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8) error{AccessDenied,BadPathName,Canceled,FileBusy,FileNotFound,FileSystem,IsDir,NameTooLong,NetworkNotFound,NotDir,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8) error{AccessDenied,BadPathName,Canceled,DirNotEmpty,FileBusy,FileNotFound,FileSystem,NameTooLong,NetworkNotFound,NotDir,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir, []const u8) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,CrossDevice,DirNotEmpty,DiskQuota,FileBusy,FileNotFound,HardwareFailure,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,PermissionDenied,PipeBusy,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir, []const u8) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,CrossDevice,DirNotEmpty,DiskQuota,FileBusy,FileNotFound,HardwareFailure,IsDir,LinkQuotaExceeded,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,OperationUnsupported,PathAlreadyExists,PermissionDenied,PipeBusy,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, []const u8, Io.Dir.SymLinkFlags) error{AccessDenied,BadPathName,Canceled,DiskQuota,FileNotFound,FileSystem,NameTooLong,NetworkNotFound,NoSpaceLeft,NotDir,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, []u8) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,FileBusy,FileNotFound,FileSystem,NameTooLong,NetworkNotFound,NotDir,NotLink,PermissionDenied,SymLinkLoop,SystemResources,Unexpected,UnsupportedReparsePointType}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, ?u32, ?u32) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, ?u32, ?u32, Io.Dir.SetFileOwnerOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, Io.File.Permissions__enum_2) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.File.Permissions__enum_2, Io.Dir.SetFilePermissionsOptions) error{AccessDenied,BadPathName,Canceled,FileNotFound,InputOutput,NameTooLong,OperationUnsupported,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir.SetTimestampsOptions) error{AccessDenied,BadPathName,Canceled,NameTooLong,PermissionDenied,ReadOnlyFileSystem,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir, []const u8, Io.Dir, []const u8, Io.File.HardLinkOptions) error{AccessDenied,BadPathName,Canceled,CrossDevice,DiskQuota,FileNotFound,HardwareFailure,LinkQuotaExceeded,NameTooLong,NoSpaceLeft,NotDir,OperationUnsupported,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File) error{AccessDenied,Canceled,PermissionDenied,Streaming,SystemResources,Unexpected}!Io.File.Stat"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File) error{AccessDenied,Canceled,PermissionDenied,Streaming,SystemResources,Unexpected}!u64"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, []const Io.File) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, []const u8, []const []const u8, usize, u64) error{AccessDenied,BrokenPipe,Canceled,DeviceBusy,DiskQuota,FileBusy,FileTooBig,InputOutput,LockViolation,NoDevice,NoSpaceLeft,NotOpenForWriting,PermissionDenied,SystemResources,Unexpected,Unseekable,WouldBlock}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, []const u8, *Io.File.Reader, Io.Limit) error{AccessDenied,BrokenPipe,Canceled,CorruptedData,DeviceBusy,DiskQuota,EndOfStream,FileBusy,FileTooBig,InputOutput,LockViolation,NoDevice,NoSpaceLeft,NotOpenForWriting,PermissionDenied,ReadFailed,SystemResources,Unexpected,Unimplemented,WouldBlock}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, []const u8, *Io.File.Reader, Io.Limit, u64) error{AccessDenied,BrokenPipe,Canceled,CorruptedData,DeviceBusy,DiskQuota,EndOfStream,FileBusy,FileTooBig,InputOutput,LockViolation,NoDevice,NoSpaceLeft,NotOpenForWriting,PermissionDenied,ReadFailed,SystemResources,Unexpected,Unimplemented,Unseekable,WouldBlock}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, []const []u8, u64) error{AccessDenied,Canceled,InputOutput,IsDir,LockViolation,NotOpenForReading,SystemResources,Unexpected,Unseekable,WouldBlock}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, i64) error{AccessDenied,Canceled,Unexpected,Unseekable}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, u64) error{AccessDenied,Canceled,Unexpected,Unseekable}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File) error{AccessDenied,Canceled,DiskQuota,InputOutput,NoSpaceLeft,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File) error{Canceled}!bool"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File) error{Canceled,NotTerminalDevice,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, u64) error{AccessDenied,Canceled,FileBusy,FileTooBig,InputOutput,NonResizable,PermissionDenied,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, ?u32, ?u32) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, Io.File.Permissions__enum_2) error{AccessDenied,Canceled,FileNotFound,InputOutput,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, Io.File.SetTimestampsOptions) error{AccessDenied,Canceled,PermissionDenied,ReadOnlyFileSystem,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, Io.File.Lock) error{Canceled,FileLocksUnsupported,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, Io.File.Lock) error{Canceled,FileLocksUnsupported,SystemResources,Unexpected}!bool"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File) error{Canceled,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, []u8) error{AccessDenied,AntivirusInterference,Canceled,DeviceBusy,FileBusy,FileNotFound,FileSystem,FileTooBig,InputOutput,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,OperationUnsupported,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,UnrecognizedVolume}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, Io.Dir, []const u8, Io.File.HardLinkOptions) error{AccessDenied,BadPathName,Canceled,CrossDevice,DiskQuota,FileNotFound,HardwareFailure,LinkQuotaExceeded,NameTooLong,NoSpaceLeft,NotDir,OperationUnsupported,PathAlreadyExists,PermissionDenied,ReadOnlyFileSystem,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.File, Io.File.MemoryMap.CreateOptions) error{AccessDenied,Canceled,InputOutput,IsDir,LockViolation,LockedMemoryLimitExceeded,NotOpenForReading,OutOfMemory,PermissionDenied,ProcessFdQuotaExceeded,SystemFdQuotaExceeded,SystemResources,Unexpected,Unseekable,WouldBlock}!Io.File.MemoryMap"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.File.MemoryMap) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.File.MemoryMap, usize) error{AccessDenied,Canceled,FileBusy,FileTooBig,InputOutput,LockedMemoryLimitExceeded,NonResizable,OperationUnsupported,OutOfMemory,PermissionDenied,ProcessFdQuotaExceeded,SystemFdQuotaExceeded,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.File.MemoryMap) error{AccessDenied,Canceled,InputOutput,IsDir,LockViolation,NotOpenForReading,SystemResources,Unexpected,Unseekable,WouldBlock}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *Io.File.MemoryMap) error{AccessDenied,BrokenPipe,Canceled,DeviceBusy,DiskQuota,FileBusy,FileTooBig,InputOutput,LockViolation,NoDevice,NoSpaceLeft,NotOpenForWriting,PermissionDenied,SystemResources,Unexpected,Unseekable,WouldBlock}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir.OpenFileOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,FileBusy,FileLocksUnsupported,FileNotFound,FileSystem,FileTooBig,InputOutput,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,NotLink,OperationUnsupported,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ProcessNotFound,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,UnrecognizedVolume,WouldBlock}!Io.File"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, []u8) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,FileNotFound,FileSystem,FileTooBig,InputOutput,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,NotLink,OperationUnsupported,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessFdQuotaExceeded,ProcessNotFound,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,UnrecognizedVolume}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, ?Io.Terminal.Mode) error{Canceled}!Io.LockedStderr"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, ?Io.Terminal.Mode) error{Canceled}!?Io.LockedStderr"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, []u8) error{Canceled,CurrentDirUnlinked,NameTooLong,PathExceedsLimit,Unexpected}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Dir) error{AccessDenied,BadPathName,Canceled,FileNotFound,FileSystem,NameTooLong,NoDevice,NotDir,OperationUnsupported,Unexpected,UnrecognizedVolume}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, []const u8) error{AccessDenied,BadPathName,Canceled,FileNotFound,FileSystem,InvalidWtf8,NameTooLong,NoDevice,NotDir,OperationUnsupported,SymLinkLoop,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, process.ReplaceOptions) error{AccessDenied,BadPathName,Canceled,FileBusy,FileNotFound,FileSystem,InvalidExe,IsDir,NameTooLong,NotDir,OperationUnsupported,OutOfMemory,PermissionDenied,ProcessFdQuotaExceeded,SystemFdQuotaExceeded,SystemResources,Unexpected}"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, process.SpawnOptions) error{AccessDenied,AntivirusInterference,BadPathName,Canceled,DeviceBusy,FileBusy,FileLocksUnsupported,FileNotFound,FileSystem,FileTooBig,InvalidBatchScriptArg,InvalidExe,InvalidName,InvalidProcessGroupId,InvalidUserId,InvalidWtf8,IsDir,NameTooLong,NetworkNotFound,NoDevice,NoSpaceLeft,NotDir,OperationUnsupported,OutOfMemory,PathAlreadyExists,PermissionDenied,PipeBusy,ProcessAlreadyExec,ProcessFdQuotaExceeded,ReadOnlyFileSystem,ResourceLimitReached,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,UnrecognizedVolume,WouldBlock}!process.Child"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *process.Child) error{AccessDenied,Canceled,Unexpected}!process.Child.Term"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *process.Child) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque) error{EnvironmentVariableMissing,UnrecognizedFormat,UnsupportedOperation}!Io.File"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, i32) error{Canceled,Unexpected,UnsupportedOperation}!Io.Dir"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, i32, Io.File.Flags) error{Canceled,Unexpected,UnsupportedOperation}!Io.File"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Clock) Io.Timestamp"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Clock) error{ClockUnavailable,Unexpected}!Io.Duration"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.Timeout) error{Canceled}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, []u8) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, []u8) error{Canceled,EntropyUnavailable}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *const Io.net.IpAddress, Io.net.IpAddress.ListenOptions) error{AccessDenied,AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,NetworkDown,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected}!Io.net.Socket"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, i32, void) error{BlockedByFirewall,Canceled,ConnectionAborted,NetworkDown,ProcessFdQuotaExceeded,ProtocolFailure,SocketNotListening,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!Io.net.Socket"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *const Io.net.IpAddress, Io.net.IpAddress.BindOptions) error{AccessDenied,AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,NetworkDown,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected}!Io.net.Socket"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *const Io.net.IpAddress, Io.net.IpAddress.ConnectOptions) error{AccessDenied,AddressFamilyUnsupported,AddressUnavailable,Canceled,ConnectionPending,ConnectionRefused,ConnectionResetByPeer,HostUnreachable,NetworkDown,NetworkUnreachable,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Timeout,Unexpected,WouldBlock}!Io.net.Socket"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *const Io.net.UnixAddress, Io.net.UnixAddress.ListenOptions) error{AccessDenied,AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,FileNotFound,NetworkDown,NotDir,PermissionDenied,ProcessFdQuotaExceeded,ReadOnlyFileSystem,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected}!i32"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *const Io.net.UnixAddress) error{AccessDenied,AddressFamilyUnsupported,Canceled,ConnectionRefused,FileNotFound,NetworkDown,NotDir,PermissionDenied,ProcessFdQuotaExceeded,ProtocolUnsupportedBySystem,ReadOnlyFileSystem,SocketModeUnsupported,SymLinkLoop,SystemFdQuotaExceeded,SystemResources,Unexpected,WouldBlock}!i32"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.net.Socket.CreatePairOptions) error{AccessDenied,AddressFamilyUnsupported,Canceled,OperationUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected}![2]Io.net.Socket"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, i32, []const u8, *Io.File.Reader, Io.Limit) error{AddressFamilyUnsupported,Canceled,ConnectionRefused,ConnectionResetByPeer,ConnectionTimedOut,EndOfStream,FastOpenAlreadyInProgress,HostUnreachable,NetworkDown,NetworkUnreachable,ReadFailed,SocketNotBound,SocketUnconnected,SystemResources,Unexpected,Unimplemented}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, []const Io.net.Socket) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, i32, Io.net.ShutdownHow) error{Canceled,ConnectionAborted,ConnectionResetByPeer,NetworkDown,SocketUnconnected,SystemResources,Unexpected}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, *const Io.net.Interface.Name) error{AccessDenied,Canceled,InterfaceNotFound,SystemResources,Unexpected}!Io.net.Interface"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.net.Interface) error{Canceled,InterfaceNotFound,NameTooLong,Unexpected}!Io.net.Interface.Name"
+  },
+  {
+   "k": "other",
+   "name": "fn (?*anyopaque, Io.net.HostName, *Io.Queue(Io.net.HostName.LookupResult), Io.net.HostName.LookupOptions) error{AccessDenied,AddressFamilyUnsupported,AddressInUse,AddressUnavailable,Canceled,DetectingNetworkConfigurationFailed,InvalidDnsAAAARecord,InvalidDnsARecord,InvalidDnsCnameRecord,NameServerFailure,NetworkDown,NoAddressReturned,OptionUnsupported,ProcessFdQuotaExceeded,ProtocolUnsupportedByAddressFamily,ProtocolUnsupportedBySystem,ResolvConfParseFailed,SocketModeUnsupported,SystemFdQuotaExceeded,SystemResources,Unexpected,UnknownHostName}!void"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 313,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 314,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 315,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 316,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 16,
+   "abi_size": 2,
+   "abi_align": 2
+  },
+  {
+   "k": "struct",
+   "name": "SinglyLinkedList.Node",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "next",
+     "ty": 52,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Thread",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "next",
+     "ty": 56,
+     "offset": 0
+    },
+    {
+     "name": "id",
+     "ty": 36,
+     "offset": 536
+    },
+    {
+     "name": "handle",
+     "ty": 4,
+     "offset": 540
+    },
+    {
+     "name": "status",
+     "ty": 317,
+     "offset": 8
+    },
+    {
+     "name": "cancel_protection",
+     "ty": 318,
+     "offset": 540
+    },
+    {
+     "name": "futex_waiter",
+     "ty": 319,
+     "offset": 541
+    },
+    {
+     "name": "unpark_flag",
+     "ty": 4,
+     "offset": 541
+    },
+    {
+     "name": "park_tid",
+     "ty": 4,
+     "offset": 541
+    },
+    {
+     "name": "csprng",
+     "ty": 43,
+     "offset": 16
+    }
+   ],
+   "abi_size": 544,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 320,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 321,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Writer.VTable",
+   "module": "std",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "drain",
+     "ty": 322,
+     "offset": 0
+    },
+    {
+     "name": "sendFile",
+     "ty": 323,
+     "offset": 8
+    },
+    {
+     "name": "flush",
+     "ty": 324,
+     "offset": 16
+    },
+    {
+     "name": "rebase",
+     "ty": 325,
+     "offset": 24
+    }
+   ],
+   "abi_size": 32,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": true,
+   "child": 326,
+   "ptr_align": 8,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": true,
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "slice",
+   "const": true,
+   "child": 310,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": true,
+   "sentinel_byte": "0",
+   "host_size": 0,
+   "abi_size": 16,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, usize, mem.Alignment, usize) ?[*]u8"
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, []u8, mem.Alignment, usize, usize) bool"
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, []u8, mem.Alignment, usize, usize) ?[*]u8"
+  },
+  {
+   "k": "other",
+   "name": "fn (*anyopaque, []u8, mem.Alignment, usize) void"
+  },
+  {
+   "k": "struct",
+   "name": "atomic.Value(Io.Threaded.Thread.Status)",
+   "module": "std",
+   "layout": "extern",
+   "fields": [
+    {
+     "name": "raw",
+     "ty": 327,
+     "offset": 0
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.CancelProtection",
+   "module": "std",
+   "tag": 61,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "unblocked",
+     "value": "0"
+    },
+    {
+     "name": "blocked",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "optional",
+   "child": 10,
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "other",
+   "name": "fn (os.linux.SIG__enum_4) callconv(.c) void"
+  },
+  {
+   "k": "other",
+   "name": "fn (os.linux.SIG__enum_4, *const os.linux.siginfo_t__struct_17, ?*anyopaque) callconv(.c) void"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 328,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 329,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 330,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 331,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "optional",
+   "child": 332,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "struct",
+   "name": "Io.Threaded.Thread.Status",
+   "module": "std",
+   "layout": "packed",
+   "fields": [
+    {
+     "name": "cancelation",
+     "ty": 333
+    },
+    {
+     "name": "awaitable",
+     "ty": 334
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "fn (*Io.Writer, []const []const u8, usize) error{WriteFailed}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (*Io.Writer, *Io.File.Reader, Io.Limit) error{EndOfStream,ReadFailed,Unimplemented,WriteFailed}!usize"
+  },
+  {
+   "k": "other",
+   "name": "fn (*Io.Writer) error{WriteFailed}!void"
+  },
+  {
+   "k": "other",
+   "name": "fn (*Io.Writer, usize, usize) error{WriteFailed}!void"
+  },
+  {
+   "k": "ptr",
+   "size": "many",
+   "const": true,
+   "child": 310,
+   "ptr_align": 1,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": true,
+   "sentinel_byte": "0",
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.Thread.Status__enum_19",
+   "module": "std",
+   "tag": 12,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "none",
+     "value": "0"
+    },
+    {
+     "name": "parked",
+     "value": "1"
+    },
+    {
+     "name": "blocked",
+     "value": "3"
+    },
+    {
+     "name": "blocked_alertable",
+     "value": "2"
+    },
+    {
+     "name": "canceling",
+     "value": "6"
+    },
+    {
+     "name": "canceled",
+     "value": "7"
+    },
+    {
+     "name": "blocked_canceling",
+     "value": "5"
+    },
+    {
+     "name": "blocked_alertable_canceling",
+     "value": "4"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "enum",
+   "name": "Io.Threaded.AwaitableId",
+   "module": "std",
+   "tag": 335,
+   "exhaustive": false,
+   "fields": [
+    {
+     "name": "null",
+     "value": "0"
+    },
+    {
+     "name": "all_ones",
+     "value": "2305843009213693951"
+    }
+   ],
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 61,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "os.linux.SIG__enum_4"
+  },
+  {
+   "k": "ptr",
+   "size": "one",
+   "const": true,
+   "child": 338,
+   "volatile": false,
+   "allowzero": false,
+   "address_space": "generic",
+   "sentinel": false,
+   "host_size": 0,
+   "abi_size": 8,
+   "abi_align": 8
+  },
+  {
+   "k": "other",
+   "name": "os.linux.siginfo_t__struct_17"
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 7,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 9,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 199,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 200,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 201,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 202,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 203,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 204,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 205,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 206,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 207,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 208,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 209,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 210,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 211,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 212,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 213,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 214,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 215,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 216,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 217,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 218,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 219,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 220,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 221,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 222,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 223,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 224,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 225,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 226,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 227,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 228,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 229,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 230,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 231,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 232,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 233,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 234,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 235,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 236,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 237,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 238,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 239,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 240,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 241,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 242,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 243,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 244,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 245,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 246,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 247,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 248,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 249,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 250,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 251,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 252,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 253,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 254,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 255,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 256,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 257,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 258,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 259,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 260,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 261,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 262,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 263,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 264,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 265,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 266,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 267,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 268,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 269,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 270,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 271,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 272,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 273,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 274,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 275,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 276,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 277,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 278,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 279,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 280,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 281,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 282,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 283,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 284,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 285,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 286,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 287,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 288,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 289,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 290,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 291,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 292,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 293,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 294,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 295,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 296,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 297,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 298,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 299,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 313,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 314,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 315,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 316,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 320,
+   "cc": "aarch64_aapcs",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 336,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 4
+  },
+  {
+   "ty": 321,
+   "cc": "aarch64_aapcs",
+   "c": true,
+   "varargs": false,
+   "params": [
+    {
+     "ty": 336,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 337,
+     "noalias": false,
+     "comptime": false
+    },
+    {
+     "ty": 15,
+     "noalias": false,
+     "comptime": false
+    }
+   ],
+   "ret": 4
+  },
+  {
+   "ty": 328,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 329,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 330,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 331,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

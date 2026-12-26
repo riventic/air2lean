@@ -54,9 +54,8 @@ be stated, let alone proved.
   (`concFunctions`). The environment can also call back every function whose address the program
   takes, so each of them that has a step on shared state is concurrent too.
 * **Fail closed.** `--proof-api` rejects a program with open interfaces (its generated lemmas do
-  not carry `[Ext]` yet; `--air-certificate` already excludes every model registry). The
-  `std` allocator model has no vtable calls, so an `std.mem.Allocator` entry there is unused and
-  rejected. All four Zig versions take the same path: the entry names the struct, not the
+  not carry `[Ext]` yet; `--air-certificate` already excludes every model registry).
+  All four Zig versions take the same path: the entry names the struct, not the
   version's signatures.
 
 ## Proof side (`ZigLean/Sep/Iface/Dispatch.lean`)
@@ -166,6 +165,10 @@ The proof side belongs to the full-state framework (on main since the arena land
      the globals hold there: a `const` vtable is known (`gblock_vtR`), and a buffer is a region with a
      share of its block (`gblock_region`).
 
+  With termination the steps are the same over the entries with a deadline ([alloc-spec.md](alloc-spec.md),
+  "The total contract"): the child's deadline `d` is a variable, an entry that calls its child once keeps
+  it, and a client's deadline is the number of its calls times `d`.
+
   `Budget` there refuses a request above a byte limit, and one proof text holds for every supported
   Zig version. Its proof also shows that the whole fee, back
   after the client, means a count of zero (`tallyInv_whole`).
@@ -246,7 +249,9 @@ The proof side belongs to the full-state framework (on main since the arena land
   model of each. It implies the contract without order at the same clocks (`clockReadOn`, `clockReadIn`;
   `clockReadOn_of_ord`), which is `clockReadPre`'s when `D` is every clock. A function that reads an OS
   clock once meets it (`Os.clockOrd_of_read`), and so std's `Io.Threaded.now` does (`now_slot`,
-  `tests/roadmap/io-clock`).
+  `tests/roadmap/io-clock`), also over a state that any number of threads hold at once
+  (`Os.clockOrd_of_reads`, `Os.clocksShared`, `nowShared_slot`). A client whose threads read the clock with no
+  lock is proved for every `Io` whose state can be copied and put together again (`laps_wp`).
 * **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
   `Io.failing`, a vtable copied from it) holds a function in every slot. The functions in the
   slots without a contract are not exported (`io_vtable_cut`, `scripts/fixture-exports.py`, which
@@ -328,8 +333,8 @@ spurious return) are refuted for some implementation.
 in the part of the waiting thread, and the `threadlocal` instances that each thread's record lists.
 `Proofs/Shared/EventRounds` (`TwiceCode`) and `Proofs/Shared/Handoff` (`CancelHandoffCode`) have both:
 `main`'s part is `timed R`, and `Shape` gives the instances (`Shape.tls_main`), which a spawned thread
-makes and frees (`ConcM.withTls`, with one rule for every lock, `FLock.Fits.wp_withTls`). They name no
-implementation. For `Io.Threaded`, `R` is the cell of `Thread.current` (`idleCell`), and
+makes and frees (`ConcM.withTls`, with one rule for every lock, `FLock.Fits.wp_withTls`; in a protocol
+that counts turns `wp_withTls_turns`). They name no implementation. For `Io.Threaded`, `R` is the cell of `Thread.current` (`idleCell`), and
 `SyscallCode.ready_of_main` gives `Ready` at every state.
 
 Today only the hand model meets the readiness hypothesis of `Proofs/Models/Cancel` (`ReadyTask`) and of
@@ -501,8 +506,8 @@ code differently, the generator renames the public text through a fixed table (`
 `scripts/gen-integrity.py`: 0.14.1's `ArrayListAlignedUnmanaged` is `array_list.Aligned` since 0.15)
 and Lean checks the renamed proof over that version's code.
 
-The translated allocators themselves (`--allocator-model translated` down to `posix.mmap`) need
-Zig 0.16.0 or 0.17.1 ([allocator-model.md](allocator-model.md)); the proofs above take the
+The translated allocators themselves go down to `posix.mmap`
+([allocator-model.md](allocator-model.md)); the proofs above take the
 allocator as an open interface, which every version translates.
 
 ## Premise

@@ -128,6 +128,10 @@ supported version, so one translation (and the proofs over it) serves all versio
 8. `renumber`. Instruction IDs name generated definitions (`<fn>.loop<id>`, `.br<id>`), and the
    debug instructions that a version adds shift them. The pass gives the non-debug instructions
    the IDs `0, 1, …` in body order, then the debug instructions the IDs after them.
+9. `errTraces` (it runs after `argRanks`). A build with error return tracing passes the trace in a
+   hidden parameter and names it by operations of its own. The pass writes them in ordinary AIR:
+   the trace is a constant local, which `forwardReadOnlyCopies` then forwards. It is decoding, like
+   `argRanks`: `normalizeCanonical` reads every function through it (`decodeRaw`).
 -/
 
 namespace Air2Lean.Raw
@@ -973,168 +977,148 @@ def argRanks (f : RawFunc) : Except String RawFunc := do
     some (if i.tag == "arg" then { i with param := i.param.map rank } else i)
   pure { f with body }
 
-/-- The raw part of decoding: `Normalize.normalizeCanonical` reads every function through the tag
-renames of `versionTags` (0) and the ranks of `argRanks` (4), so a snapshot of
-`canonicalizeTraced` from before either rewrite decodes as after it. -/
-def decodeRaw (f : RawFunc) : Except String RawFunc := return versionTags (← argRanks f)
-
-/-- `f` decodes as itself: `decodeRaw` succeeds and changes nothing. `canonicalizeTraced` requires
-it of every canonical function, so that decoding reads the parameter slots `argRanks` chose. It
-holds there: ranked indices rank to themselves (their sorted distinct values are the slots), and
-no alias target of `versionTags` is an alias key (`CanonTags.lean`). -/
-def decodesAsItself (f : RawFunc) : Bool :=
-  -- `decodeRaw` changes only the body (`versionTags` and `argRanks` both return `{ f with body }`).
-  match decodeRaw f with
-  | .ok g => g.body == f.body
-  | .error _ => false
-
 /-- The AIR tags of error return tracing that `errTraces` resolves before `normalizeOp`, each with
 the canonical tags it becomes (`scripts/coverage.py` reads this table). -/
 def errTraceTags : List (String × List String) :=
-  [("err_return_trace", ["wrap_optional"]), ("set_err_return_trace", []),
-   ("save_err_return_trace_index", ["optional_payload", "struct_field_ptr", "load"]),
-   ("ret_addr", [])]
+  [("err_return_trace", ["load", "wrap_optional"]),
+   ("set_err_return_trace", ["alloc", "store", "bitcast"]),
+   ("save_err_return_trace_index", ["load", "optional_payload", "struct_field_ptr"])]
 
-/-- The state of `errTraces`' walk: the next fresh instruction id, the current trace (its value
-and type), and the values that replace resolved instructions. -/
-private structure TraceWalk where
-  next : InstId
-  reg : Option (Val × TyId)
-  subst : Std.HashMap InstId Val := {}
-  /-- The type of every instruction, the synthesized ones included. -/
-  tys : Std.HashMap InstId TyId := {}
+/-- `errTraces`: the meaning of error return tracing, in the operations of ordinary AIR
+(docs/air-json.md §Error return trace). A backend holds the *current trace* in one register, which
+is defined once and only read after that. Here it is a constant local, `const trace = v;`, in
+Sema's form of a read-only copy (`alloc`, one `store`, a `bitcast` to a const pointer):
 
-/-- `errTraces`: error return tracing as data flow. Every function that the
-backends give the hidden trace parameter (`RawFunc.errTrace`: `cc == .auto` in a build with error
-tracing) gets it as a last parameter; `set_err_return_trace` (only in the top-level body) replaces
-the current trace for the instructions after it; `err_return_trace` is the current trace (wrapped
-when it was set from a pointer); `save_err_return_trace_index` loads its field through the trace's
-pointer (`optional_payload`, `struct_field_ptr`, `load`, as `airSaveErrReturnTraceIndex`); a call
-whose callee takes the trace passes the current one as a last argument. `ret_addr` is an unknown
-machine address: the model stores it as undefined bytes, its only admitted use (under
-`--allocator-model translated` it stays the oracle op). -/
+* a function that the backends give the hidden trace parameter (`RawFunc.errTrace`: `cc == .auto`
+  in a build with error tracing) has it as a last parameter, and `v` is its value;
+* in a function with a `set_err_return_trace v`, `v` is that operand instead, from there on. Sema
+  writes at most one, in the top-level body and before every use of the trace
+  (`Sema.setupErrorReturnTrace`); any other shape is rejected;
+* `err_return_trace` is a `load` of the local, wrapped in an optional when `v` is a pointer;
+* `save_err_return_trace_index` loads its field through the trace's pointer;
+* a call whose callee takes the trace passes a `load` of the local as a last argument.
+
+Each instruction is replaced on its own, and every value is read from the local: no reference is
+substituted here. `forwardReadOnlyCopies` forwards the copy, as any other one, and its theorem
+(`Copies.execFunc_forward_le`) covers that. This pass is decoding, like `argRanks`: `decodeRaw`
+reads every function through it, since the four operations have no other meaning in `Sem`. The
+function without trace operations that it gives decodes as itself. -/
 partial def errTraces (f : RawFunc) : Except String RawFunc := do
   let all := flatten f.body
-  -- Under `--allocator-model translated` `ret_addr` is the oracle op (`Op.retAddr`), left as is.
-  let oracleRet := f.allocatorModel == .translated
-  let traceUse (i : RawInst) :=
-    !i.unsupported && (((errTraceTags.lookup i.tag).isSome && !(oracleRet && i.tag == "ret_addr")) ||
-      i.errTrace.isSome)
-  if f.errTrace.isNone && !all.any traceUse then return f
-  let producers : Std.HashMap InstId TyId := all.foldl (init := {}) fun m i =>
-    match i.ty with | some t => m.insert i.id t | none => m
-  let unresolved := s!"{f.name}: the exporter could not resolve `std.builtin.StackTrace` for the \
-    error return trace; re-export after a function that uses it is analysed, or without error tracing"
-  for i in all do
-    if i.tag == "ret_addr" && !i.unsupported && !oracleRet then
-      let stores := all.filter fun u => u.uses.contains i.id
-      unless stores.all fun u => (u.tag == "store" || u.tag == "store_safe") &&
-          u.args[1]? == some (.inst i.id) && u.args[0]? != some (.inst i.id) do
-        throw s!"{f.name}: inst {i.id}: `@returnAddress()` is a machine address outside the memory \
-          model; it is admitted only as a stored value (undefined bytes), as in `std.builtin.returnError`"
-    if let some none := i.errTrace then throw unresolved
-  let isPtr (t : TyId) : Bool := match f.types[t]? with | some (.ptr "one" ..) => true | _ => false
-  let mk (id : InstId) (tag : String) (ty : TyId) (args : Array Val) (index param : Option Nat := none) :
-      RawInst :=
+  let isSet (i : RawInst) := !i.unsupported && i.tag == "set_err_return_trace"
+  let reads (i : RawInst) := !i.unsupported &&
+    (i.tag == "err_return_trace" || i.tag == "save_err_return_trace_index" || i.errTrace.isSome)
+  if f.errTrace.isNone && !all.any (fun i => isSet i || reads i) then return f
+  if f.errTrace == some none || all.any (·.errTrace == some none) then
+    throw s!"{f.name}: the exporter could not resolve `std.builtin.StackTrace` for the \
+      error return trace; re-export after a function that uses it is analysed, or without error tracing"
+  let mk (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[])
+      (index param : Option Nat := none) : RawInst :=
     { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
       target := none, param, callee := none, index, name := none, line := none, order := none,
       rmwOp := none, successOrder := none, failureOrder := none, op := none, mask := #[], asm := none,
       unsupported := false }
-  -- `v` (of type `t`) as a value of the optional type `want` (`?*StackTrace`): itself, or a
-  -- `wrap_optional` with id `id` of the pointer it was set from.
-  let asOptional (v : Val) (t want : TyId) (id : InstId) : Except String (Option RawInst × Val) := do
-    if t == want then return (none, v)
-    match f.types[want]? with
-    | some (.optional c) =>
-      unless c == t do throw s!"{f.name}: the error return trace has type {t}, not the payload of {want}"
-      return (some (mk id "wrap_optional" want #[v]), .inst id)
-    | _ => throw s!"{f.name}: the error return trace type {want} is not an optional pointer"
-  let rec walk (top : Bool) (body : Array RawInst) (st : TraceWalk) :
-      Except String (Array RawInst × TraceWalk) := do
-    let mut st := st
-    let mut out := #[]
-    for i0 in body do
-      let i := i0.mapVals fun v => match v with | .inst x => (st.subst[x]?).getD v | v => v
-      let reg := fun (what : String) => match st.reg with
-        | some r => pure r
-        | none => throw s!"{f.name}: inst {i.id}: {what} without an error return trace (a function \
-            that neither receives one nor sets one)"
-      if i.unsupported then out := out.push i; continue
-      match i.tag with
-      | "ret_addr" =>
-        if oracleRet then out := out.push i; continue
-        let some ty := i.ty | throw s!"{f.name}: inst {i.id}: `ret_addr` without a type"
-        st := { st with subst := st.subst.insert i.id (.undef ty) }
-      | "set_err_return_trace" =>
-        unless top do
-          throw s!"{f.name}: inst {i.id}: `set_err_return_trace` outside the top-level body"
-        let some v := i.args[0]? | throw s!"{f.name}: inst {i.id}: `set_err_return_trace` needs an operand"
-        let some t := (match v with | .inst x => st.tys[x]? | _ => none)
-          | throw s!"{f.name}: inst {i.id}: `set_err_return_trace` of a constant"
-        unless isPtr t do throw s!"{f.name}: inst {i.id}: `set_err_return_trace` of a non-pointer"
-        st := { st with reg := some (v, t) }
-      | "err_return_trace" =>
-        -- Without a current trace, the operation stays for `normalizeOp` to reject with its reason.
-        if st.reg.isNone then out := out.push i; continue
-        let (v, t) ← reg "`err_return_trace`"
-        let some want := i.ty | throw s!"{f.name}: inst {i.id}: `err_return_trace` without a type"
-        match ← asOptional v t want i.id with
-        | (some w, _) => out := out.push w
-        | (none, v) => st := { st with subst := st.subst.insert i.id v }
-      | "save_err_return_trace_index" =>
-        if st.reg.isNone then out := out.push i; continue
-        let (v, t) ← reg "`save_err_return_trace_index`"
-        let (some ptrTy, some idx, some ty) := (i.ptrTy, i.index, i.ty)
-          | throw s!"{f.name}: inst {i.id}: `save_err_return_trace_index` needs `index` and `ptr_ty`"
-        let p ← match f.types[t]? with
-          | some (.optional c) =>
-            let payload := st.next
-            out := out.push (mk payload "optional_payload" c #[v])
-            st := { st with next := payload + 1, tys := st.tys.insert payload c }
-            pure (Val.inst payload)
-          | some (.ptr "one" ..) => pure v
-          | _ => throw s!"{f.name}: inst {i.id}: the error return trace is not a pointer"
-        let field := st.next
-        st := { st with next := field + 1, tys := st.tys.insert field ptrTy }
-        out := out.push (mk field "struct_field_ptr" ptrTy #[p] (some idx))
-        out := out.push (mk i.id "load" ty #[.inst field])
-      | _ =>
-        let mut i := i
-        if let some (some want) := i.errTrace then
-          if let some (.func name ..) := i.callee then
-            if (allocFn? name).isSome || (threadFn? name f.ioModel).isSome ||
-                (rejectedThreadFn? name f.ioModel).isSome then
-              throw s!"{f.name}: inst {i.id}: a call of the std model `{name}` with error return tracing \
-                is outside the subset; export without error tracing (`-fno-error-tracing`)"
-          let (v, t) ← reg "a call that passes the error return trace"
-          let (w, v) ← asOptional v t want st.next
-          if let some w := w then
-            out := out.push w
-            st := { st with next := st.next + 1, tys := st.tys.insert st.next want }
-          i := { i with args := i.args.push v, errTrace := none }
-        let (b, st1) ← walk false i.body st
-        let (tb, st2) ← walk false i.thenBody st1
-        let (eb, st3) ← walk false i.elseBody st2
-        let mut st4 := st3
-        let mut cases := #[]
-        for c in i.cases do
-          let (cb, s) ← walk false c.body st4
-          st4 := s
-          cases := cases.push { c with body := cb }
-        -- A nested body's trace never leaks out (`set_err_return_trace` is top-level only).
-        st := { st4 with reg := st.reg }
-        out := out.push { i with body := b, thenBody := tb, elseBody := eb, cases }
-    return (out, st)
   let start := (all.foldl (fun m i => max m i.id) 0) + 1
-  let (params, reg, args, next) ← match f.errTrace with
-    | some (some t) =>
-      pure (f.params.push t, some (Val.inst start, t),
-        #[mk start "arg" t #[] (param := some f.params.size)], start + 1)
-    | some none => throw unresolved
-    | none => pure (f.params, none, #[], start)
-  let tys := match reg with | some (.inst x, t) => producers.insert x t | _ => producers
-  let (body, _) ← walk true f.body { next, reg, tys }
-  return { f with params, body := args ++ body, errTrace := none }
+  let (hidden, place, stored, view, next) := (start, start + 1, start + 2, start + 3, start + 4)
+  let (params, arg) := match f.errTrace with
+    | some (some t) => (f.params.push t, #[mk hidden "arg" t (param := some f.params.size)])
+    | _ => (f.params, #[])
+  let isPtr (t : TyId) : Bool := f.types[t]? matches some (.ptr "one" ..)
+  -- The trace's value and its type.
+  let trace ← match all.find? isSet with
+    | some s =>
+      if let some n := all.find? fun i => isSet i && !f.body.any (·.id == i.id) then
+        throw s!"{f.name}: inst {n.id}: `set_err_return_trace` outside the top-level body"
+      if (all.takeWhile (·.id != s.id)).any reads || (all.filter isSet).size != 1 then
+        throw s!"{f.name}: inst {s.id}: the error return trace is set twice or after a use of it"
+      let v? : Option Val := s.args[0]?
+      match v?, v?.bind (operandTypes f) with
+      | some (.inst p), some t =>
+        unless isPtr t do throw s!"{f.name}: inst {s.id}: `set_err_return_trace` of a non-pointer"
+        pure (some (Val.inst p, t))
+      | _, _ => throw s!"{f.name}: inst {s.id}: `set_err_return_trace` needs an instruction's value"
+    | none => pure <| match f.errTrace with
+      | some (some t) => some (.inst hidden, t)
+      | _ => none
+  let some (value, ty) := trace
+    | if let some i := all.find? fun i => !i.unsupported && i.errTrace.isSome then
+        throw s!"{f.name}: inst {i.id}: a call that passes the error return trace without an error \
+          return trace (a function that neither receives one nor sets one)"
+      -- The operations stay for `normalizeOp` to reject with its reason.
+      return f
+  let payload? := match f.types[ty]? with | some (.optional c) => some c | _ => none
+  unless isPtr (payload?.getD ty) do
+    throw s!"{f.name}: the error return trace of type {ty} is not a pointer to one `StackTrace`"
+  -- The local's pointer types, to a pointer (so of its size and alignment), and `void`.
+  let ptrLayout : Layout := match f.layouts[ty]? with
+    | some l => { size := l.size, align := l.align, ptrAlign := l.align }
+    | none => {}
+  let (placeTy, viewTy, voidTy) := (f.types.size, f.types.size + 1, f.types.size + 2)
+  let copy := if !all.any reads then #[] else
+    #[mk place "alloc" placeTy, mk stored "store" voidTy #[.inst place, value],
+      mk view "bitcast" viewTy #[.inst place]]
+  let fresh : StateT InstId (Except String) InstId := modifyGet fun n => (n, n + 1)
+  -- The current trace as a value of the type `want`, in the instruction `id`.
+  let read (id : InstId) (want : TyId) : StateT InstId (Except String) (Array RawInst) := do
+    if want == ty then return #[mk id "load" ty #[.inst view]]
+    unless f.types[want]? == some (.optional ty) do
+      throw s!"{f.name}: inst {id}: the error return trace has the type {ty}, not {want} or its payload"
+    let v ← fresh
+    return #[mk v "load" ty #[.inst view], mk id "wrap_optional" want #[.inst v]]
+  let rec expand (body : Array RawInst) : StateT InstId (Except String) (Array RawInst) :=
+    body.flatMapM fun i => do
+      let i := { i with
+        body := ← expand i.body, thenBody := ← expand i.thenBody, elseBody := ← expand i.elseBody,
+        cases := ← i.cases.mapM fun c => return { c with body := ← expand c.body } }
+      if isSet i then return copy
+      unless reads i do return #[i]
+      match i.tag, i.errTrace with
+      | "err_return_trace", _ =>
+        let some want := i.ty | throw s!"{f.name}: inst {i.id}: `err_return_trace` without a type"
+        read i.id want
+      | "save_err_return_trace_index", _ =>
+        let (some ptrTy, some idx, some fieldTy) := (i.ptrTy, i.index, i.ty)
+          | throw s!"{f.name}: inst {i.id}: `save_err_return_trace_index` needs `index` and `ptr_ty`"
+        let v ← fresh
+        let field ← fresh
+        let p ← fresh
+        let (unwrap, base) := match payload? with
+          | some c => (#[mk p "optional_payload" c #[.inst v]], p)
+          | none => (#[], v)
+        return #[mk v "load" ty #[.inst view]] ++ unwrap ++
+          #[mk field "struct_field_ptr" ptrTy #[.inst base] (some idx),
+            mk i.id "load" fieldTy #[.inst field]]
+      | _, want? =>
+        if let some (.func name ..) := i.callee then
+          if (threadFn? name f.ioModel).isSome || (rejectedThreadFn? name f.ioModel).isSome then
+            throw s!"{f.name}: inst {i.id}: a call of the std model `{name}` with error return tracing \
+              is outside the subset; export without error tracing (`-fno-error-tracing`)"
+        let v ← fresh
+        return (← read v (want?.join.getD ty)).push { i with args := i.args.push (.inst v), errTrace := none }
+  let (body, _) ← (expand f.body).run next
+  let atEntry := if all.any isSet then arg else arg ++ copy
+  return { f with
+    params, body := atEntry ++ body, errTrace := none,
+    types := f.types ++ #[.ptr "one" false ty, .ptr "one" true ty, .void],
+    layouts := f.layouts ++ #[ptrLayout, ptrLayout, { size := some 0, align := some 1 }] }
+
+/-- The raw part of decoding: `Normalize.normalizeCanonical` reads every function through the tag
+renames of `versionTags` (0), the ranks of `argRanks` (4) and the current error return trace of
+`errTraces` (9), so a snapshot of `canonicalizeTraced` from before any of them decodes as after it. -/
+def decodeRaw (f : RawFunc) : Except String RawFunc := return versionTags (← errTraces (← argRanks f))
+
+/-- `f` decodes as itself: `decodeRaw` succeeds and changes nothing. `canonicalizeTraced` requires
+it of every canonical function, so that decoding reads the parameter slots `argRanks` chose. It
+holds there: ranked indices rank to themselves (their sorted distinct values are the slots), and
+no alias target of `versionTags` is an alias key (`CanonTags.lean`), and `errTraces` leaves no trace
+operation. -/
+def decodesAsItself (f : RawFunc) : Bool :=
+  -- Beside the body, `decodeRaw` changes only what `errTraces` resolves: the trace itself, and the
+  -- parameter and the types that it appends.
+  match decodeRaw f with
+  | .ok g => g.body == f.body && g.errTrace == f.errTrace && g.params == f.params &&
+      g.types.size == f.types.size
+  | .error _ => false
 
 /-- `sinkPastChecks` (module doc): a pointer formation from a C/allowzero base, which may be
 moved past a safety check. `tyOf`: the type of an operand. -/

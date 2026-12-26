@@ -112,20 +112,6 @@ theorem execBody_boolHead (f : Func) (c : Ctx M) (hc : ∃ b, c.func = f.withBod
 
 end Run
 
-/-- The rename keeps a list's register classification: `bool_and`/`bool_or` use their operands
-as `bit_and`/`bit_or` do. -/
-theorem regBody_boolHead (f : Func) (a : InstId) (l : List Inst) :
-    regBody a (boolHead f l) = regBody a l := by
-  rcases l with _ | ⟨⟨x, t, op⟩, r⟩
-  · rfl
-  · simp only [boolHead, regBody]
-    congr 1
-    unfold boolOp
-    split
-    · split <;> (unfold regInst; simp only [regUse])
-    · split <;> (unfold regInst; simp only [regUse])
-    · rfl
-
 /-- The rename keeps every count of a test of the uses of locals (`Walk.UseTest`). -/
 theorem cntBody_boolHead (f : Func) (P : Inst → Bool) (hP : Walk.UseTest P) (l : List Inst) :
     cntBody P (boolHead f l) = cntBody P l := by
@@ -134,9 +120,9 @@ theorem cntBody_boolHead (f : Func) (P : Inst → Bool) (hP : Walk.UseTest P) (l
   · have h : P ⟨x, t, boolOp f t op⟩ = P ⟨x, t, op⟩ := hP _ _ rfl rfl fun a => by
       unfold boolOp
       split
-      · split <;> exact ⟨rfl, rfl, rfl, rfl⟩
-      · split <;> exact ⟨rfl, rfl, rfl, rfl⟩
-      · exact ⟨rfl, rfl, rfl, rfl⟩
+      · split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · split <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     simp only [boolHead, cntBody]
     congr 1
     unfold cntInst
@@ -147,6 +133,18 @@ theorem cntBody_boolHead (f : Func) (P : Inst → Bool) (hP : Walk.UseTest P) (l
       cases o <;> simp only [boolOp] <;> try rfl
       all_goals generalize boolTy f t = u; cases u <;> rfl
 
+/-- The rename keeps the `alloc`s and their order. -/
+theorem allocsBody_boolHead (f : Func) (l : List Inst) : allocsBody (boolHead f l) = allocsBody l := by
+  rcases l with _ | ⟨⟨x, t, op⟩, r⟩
+  · rfl
+  · simp only [boolHead, allocsBody]
+    congr 1
+    unfold boolOp
+    split
+    · split <;> (unfold allocsInst; rfl)
+    · split <;> (unfold allocsInst; rfl)
+    · rfl
+
 /-- **Renaming `bit_and`/`bit_or` of `bool` or `bool` vector type keeps a function's execution**
 (V02, Canon `boolOps`): for every function `f`, every argument list, the full memory and every
 oracle, `f` and `f` with every such `bit_and`/`bit_or` as `bool_and`/`bool_or`, in every body, have
@@ -156,6 +154,7 @@ theorem execFunc_boolOps {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad
     [LawfulBody M] (prog : Prog) (o : Oracle M) (f : Func) (args : List Value) :
     execFunc prog o f args = execFunc prog o (boolFunc f) args :=
   Walk.execFunc_walk (r := .eq) (boolHead f) f (execBody_boolHead f)
-    (Walk.keeps_of_reg _ f (regBody_boolHead f) (cntBody_boolHead f)) prog o args
+    (Walk.keeps_of_count _ f (cntBody_boolHead f)
+      (allocsBody_boolHead f)) prog o args
 
 end Air2Lean.BoolOps

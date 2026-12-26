@@ -494,6 +494,7 @@ theorem unionAlias_ok (d : ErrorDomain) (bs : Array Byte) (hs : bs.size = 8) (x 
   unfold unionAlias
   fsym
 
+include p A S K in
 /-- A union that holds an error has no payload to write: the walk of a store that expects one
 fails. -/
 theorem union_error_store_rejected (d : ErrorDomain) (bs : Array Byte) (_hs : bs.size = 8)

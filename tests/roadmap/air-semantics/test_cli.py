@@ -36,10 +36,16 @@ EXAMPLES = ['asm', 'atomics', 'basic', 'errors', 'floatconv', 'floats', 'iogroup
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
-    'atomics': ['atomics.mpWriter', 'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.ww'],
+    'atomics': ['atomic.Value(u32).init', 'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.mpWriter',
+                'atomics.mpWriterRelaxed', 'atomics.push', 'atomics.sb', 'atomics.sbRelaxed', 'atomics.stackPush',
+                'atomics.twoPlusTwoW', 'atomics.ww'],
     'basic': ['basic.absDiff', 'basic.clampAdd', 'basic.classify', 'basic.scale', 'basic.sum', 'basic.tardiness',
               'basic.totalWeightedTardiness', 'basic.weightedTardiness'],
     'errors': ['errors.digitOrZero', 'errors.parseDigit', 'errors.sumDigits'],
+    'floatconv': ['floatconv.bits32', 'floatconv.f16ToF128', 'floatconv.f64ToF16', 'floatconv.f80ToF64',
+                  'floatconv.fromI64', 'floatconv.fromU128', 'floatconv.ofBits64', 'floatconv.toByte',
+                  'floatconv.toI32', 'floatconv.toU64'],
+    'floats': ['floats.celsius', 'floats.clamp', 'floats.hypot2', 'floats.isNan', 'floats.lerp'],
     'iogroup': ['debug.assert'],
     'options': ['options.find', 'options.findOr', 'options.firstIndexPlusOne'],
     'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf', 'pointers.same',
@@ -47,8 +53,12 @@ CERTIFIED = {
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
                'slices.sumSlice', 'slices.sumZ', 'slices.total'],
-    'threads': ['threads.bump', 'threads.swapFlag', 'threads.writeFlag'],
-    'vectors': ['vectors.sMod', 'vectors.sRem'],
+    'threads': ['atomic.Value(threads.Phase).init', 'atomic.Value(u32).init', 'threads.bump', 'threads.disjoint',
+                'threads.race', 'threads.swapFlag', 'threads.writeFlag', 'threads.xchgRace'],
+    'vectors': ['vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
+                'vectors.orLanes', 'vectors.pick', 'vectors.reverse', 'vectors.sMod', 'vectors.sRem', 'vectors.satAdd',
+                'vectors.splatAdd', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',
+                'vectors.vLess', 'vectors.vMinMax', 'vectors.vNarrow', 'vectors.vShift', 'vectors.xorLanes'],
 }
 
 
@@ -80,7 +90,7 @@ CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces
 
 # The rewrites that a native binding to a theorem in `=` or `⊑` can take off a `trusted-Canon`
 # line (`CanonCertificate.bound`).
-BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks',
+BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks', 'errTraces',
                   'forwardReadOnlyCopies'}
 
 
@@ -110,6 +120,17 @@ def claim_trusted(text, needs_le):
         assert passes and not set(passes) & set(trusted[name]), (name, passes)
     return {name: sorted(passes + (ub.get(name, []) if needs_le else []), key=CANON_PASSES.index)
             for name, passes in trusted.items()}
+
+
+# Concurrent functions that call certified functions: every behaviour of the AIR run is the generated
+# definition's, and no theorem has the other direction (docs/air-semantics.md, §Concurrent functions).
+SOUND_ONLY = {'atomics.mpRelAcq', 'atomics.mpRelaxed', 'atomics.sbRelaxed', 'atomics.stackPush', 'atomics.twoPlusTwoW',
+              'threads.xchgRace'}
+
+
+def stem(ex, name):
+    """The certificate's name of the function NAME: `mangleName` of `Air2Lean/Emit.lean`."""
+    return re.sub(r'\W', '_', name.removeprefix(ex + '.').replace(')', ''))
 
 
 def check_example(binary, ex, work):
@@ -166,21 +187,21 @@ def check_example(binary, ex, work):
     assert not canon.exists(), f'{ex}: combined mode wrote an output file'
     assert combined.stdout == result.stdout + plain.read_text(), ex
     for name in certified:
-        # The certificate's stem: the generated name (prefix stripped), other characters as `_`.
-        decl = re.sub(r'\W', '_', name.removeprefix(ex + '.'))
+        decl = stem(ex, name)
         # Equality with `run`. A function without memory with a slice parameter is certified at the
         # call boundary through its view (`_view`, and `_step` up to read entries; when it calls
-        # certified functions, `_call` from their answers and `_run` for the program). No example
-        # has a function with one direction only (`_sound` without `_eq` or `_run`).
+        # certified functions, `_call` from their answers and `_run` for the program). Only the
+        # concurrent functions with certified calls have one direction (`_sound`).
         if re.search(rf'^theorem {decl}_view ', text, re.M):
             assert re.search(rf'^theorem {decl}_step ', text, re.M) or (
                 re.search(rf'^theorem {decl}_call ', text, re.M) and
                 re.search(rf'^theorem {decl}_run ', text, re.M)), (ex, name)
             continue
         assert re.search(rf'^theorem {decl}_step ', text, re.M), (ex, name)
-        assert re.search(rf'^theorem {decl}_(run|eq) ', text, re.M), (ex, name)
-    if any(not re.search(rf'^theorem {re.sub(r"\W", "_", n.removeprefix(ex + "."))}_view ', text, re.M)
-           for n in certified):
+        both = re.search(rf'^theorem {decl}_(run|eq) ', text, re.M)
+        assert bool(both) != (name in SOUND_ONLY), (ex, name)
+        assert both or re.search(rf'^theorem {decl}_sound ', text, re.M), (ex, name)
+    if any(not re.search(rf'^theorem {stem(ex, n)}_view ', text, re.M) for n in certified):
         assert re.search(r'^theorem run_le_gen ', text, re.M)
     if certified:
         # The step policies are one kernel evaluation (the call graph computed once); each
@@ -314,7 +335,7 @@ def check_bound_rewrites(binary, work):
         stem = f'{ex}-{version}'
         out, cert, trace = work / f'{stem}.lean', work / f'{stem}.cert.lean', work / f'{stem}.json'
         result = subprocess.run([str(binary), str(ROOT / 'tests/golden' / version / ex / 'air'), '-o', str(out),
-                                 '--allocator-model', 'translated', '--namespace', 'X', '--air-certificate', str(cert),
+                                 '--namespace', 'X', '--air-certificate', str(cert),
                                  '--air-certificate-import', 'X', '--canon-trace-json', str(trace)],
                                 capture_output=True, text=True, timeout=300)
         assert result.returncode == 0, result.stderr
@@ -367,14 +388,28 @@ TRUSTED_ITEM_READS = {
 }
 
 
+def check_error_traces(binary, work):
+    """`errTraces` fires on six functions of every version's error tracing fixture and is off both
+    lines of each: its meaning is part of decoding (`Raw.decodeRaw`), so the function before decodes
+    as the function after, and the copy forwarding of the trace's local is bound by its own theorem."""
+    for version in ('0.14.1', '0.15.2', '0.16.0', '0.17.1'):
+        out, cert, trace = (work / f'traces-{version}.{ext}' for ext in ('lean', 'cert.lean', 'json'))
+        result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/error-tracing/air' / version), '-o', str(out),
+                                 '--namespace', 'X', '--air-certificate', str(cert),
+                                 '--air-certificate-import', 'X', '--canon-trace-json', str(trace)],
+                                capture_output=True, text=True, timeout=300)
+        assert result.returncode == 0, result.stderr
+        text = cert.read_text()
+        fired = {f['name']: f['fired'] for f in json.loads(trace.read_text())['functions']}
+        traced = [name for name, passes in fired.items() if 'errTraces' in passes]
+        assert len(traced) == 6, (version, fired)
+        trusted, strong = trusted_canon(text), claim_trusted(text, needs_le=True)
+        assert not [name for name in traced if trusted[name] or 'errTraces' in strong[name]], (version, strong)
+
+
 def check_no_escape_hatches():
-    paths = [ROOT / 'Air2Lean/Sem.lean', ROOT / 'Air2Lean/SemView.lean', ROOT / 'Air2Lean/SemAttr.lean',
-             ROOT / 'Air2Lean/SemNames.lean', ROOT / 'Air2Lean/SemConc.lean', ROOT / 'Air2Lean/SemSched.lean',
-             ROOT / 'Air2Lean/SemReads.lean', ROOT / 'Air2Lean/SemCallers.lean',
-             ROOT / 'Air2Lean/Certificate.lean',
-             ROOT / 'Air2Lean/CanonSem.lean', ROOT / 'Air2Lean/CanonCertificate.lean',
-             ROOT / 'Air2Lean/Renumber.lean', ROOT / 'Air2Lean/SemRewrite.lean',
-             ROOT / 'Air2Lean/RenumberProgram.lean',
+    paths = [*sorted((ROOT / 'Air2Lean').glob('Sem*.lean')), *sorted((ROOT / 'Air2Lean').glob('Canon*.lean')),
+             *sorted((ROOT / 'Air2Lean').glob('Renumber*.lean')), ROOT / 'Air2Lean/Certificate.lean',
              *(ROOT / 'Proofs' / ex.capitalize() / 'AirCert.lean' for ex in EXAMPLES)]
     for path in paths:
         code = re.sub(r'/-.*?-/|--[^\n]*', '', path.read_text(), flags=re.S)
@@ -429,6 +464,7 @@ def main():
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             list(pool.map(lambda ex: check_example(args.binary, ex, work), EXAMPLES))
         check_bound_rewrites(args.binary, work)
+        check_error_traces(args.binary, work)
         check_flags(args.binary, work)
     print('AIR semantics certificate checks passed')
 

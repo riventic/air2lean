@@ -73,7 +73,7 @@ theorem share_close (hC : Contract H.ops errs) (h0 : 0 ≤ fd.toInt)
       (fun _ => FAssn.ex fun γ => hostFiles errs γ ⋆ closedFile γ fd (fileLog fd.toNat H.log)) := by
   have hs := hostOwn_files (fds := [fd]) hC ⟨by simp, fun x hx => by
     rw [List.mem_singleton.mp hx]; exact ⟨h0, ho⟩⟩
-  simp only [openFiles, eachFile, List.map_cons, List.map_nil, Zig.sep_emp_eq] at hs
+  simp only [openFiles, eachFile, eachItem, List.map_cons, List.map_nil, Zig.sep_emp_eq] at hs
   refine .eupd hs (.ex fun γ => ?_)
   fsym
 

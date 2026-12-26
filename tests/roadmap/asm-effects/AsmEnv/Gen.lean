@@ -40,7 +40,7 @@ def airIsa_1506351414_block : Zig.Isa.X86.Block where
 theorem airIsa_1506351414_wf : airIsa_1506351414_block.check = none := by decide
 
 def airIsa_1506351414 (i0 : BitVec 64) : BitVec 64 :=
-  (airIsa_1506351414_block.out [i0.setWidth 64] 0).setWidth 64
+  (airIsa_1506351414_block.out [i0.setWidth 128] 0).setWidth 64
 
 attribute [zig_unfold] airIsa_1506351414_block airIsa_1506351414
 
