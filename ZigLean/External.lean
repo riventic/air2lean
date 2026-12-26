@@ -255,6 +255,13 @@ def claim {α : Type} [Region α] (r : α) (kind : AccessKind) : MemM Unit := fu
     | some blk => (recordAccessIn b blk 0 blk.bytes.size kind).run m
     | none => pure ((), m)
 
+/-- Record one access to the `n` bytes at `p`, for a model whose native counterpart may touch bytes
+that one run of the model does not (`Env.Linux.readv`). It changes no byte. A range that is not in one
+live block, and a write claim of a `const` global, throw `.illegal`. -/
+def claimRange (p : Ptr) (n : Nat) (kind : AccessKind) : MemM Unit := do
+  let (b, blk, o) ← (← get).access p n 1
+  recordAccessIn b blk o n kind
+
 /-- A recorded access changes no block. -/
 theorem recordAccess_blocks {b o n : Nat} {kind : AccessKind} {m m' : Mem}
     (h : (recordAccess b o n kind).run m = pure ((), m')) : m'.blocks = m.blocks := by

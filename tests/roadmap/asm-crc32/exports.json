@@ -1,0 +1,10 @@
+{"exports": [
+  {"out": "air/linux/{version}", "source": "crc32.zig", "closure": ["crc32.*"],
+   "filter": "crc32.,hash.crc.,mem.readInt",
+   "versions": ["0.17.1", "0.16.0", "0.15.2"],
+   "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-linux-gnu", "-mcpu=generic+crc"], "cwd": "repo"},
+  {"out": "air/macos/{version}", "source": "crc32.zig", "closure": ["crc32.*"],
+   "filter": "crc32.,hash.crc.,mem.readInt",
+   "versions": ["0.17.1", "0.16.0", "0.15.2"],
+   "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=apple_m1"], "cwd": "repo"}
+]}

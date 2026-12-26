@@ -54,10 +54,14 @@ inductive Ph where
   | run
   /-- `main` in the event's `set`. -/
   | st
-  /-- `main` at its join of the bystander. -/
+  /-- `main` before its join of the bystander. -/
   | jn
-  /-- `main` at its join of the producer. -/
+  /-- `main` waits for the bystander: its join call consumed the handle. -/
+  | jw
+  /-- `main` before its join of the producer. -/
   | j2
+  /-- `main` waits for the producer. -/
+  | j3
   /-- The bystander before or in the event's `wait`. -/
   | bw
   /-- The bystander at its end. -/
@@ -80,7 +84,7 @@ namespace Ph
 
 /-- `main`'s places after its spawns. -/
 def isRun : Ph → Bool
-  | .run | .st | .jn | .j2 => true
+  | .run | .st | .jn | .jw | .j2 | .j3 => true
   | _ => false
 
 /-- The bystander's places. -/
@@ -95,13 +99,24 @@ def isProd : Ph → Bool
 
 /-- `main` in or after the event's `set`. -/
 def setr : Ph → Bool
-  | .st | .jn | .j2 => true
+  | .st | .jn | .jw | .j2 | .j3 => true
   | _ => false
 
 /-- `main` after the event's `set`. -/
 def after : Ph → Bool
-  | .jn | .j2 => true
+  | .jn | .jw | .j2 | .j3 => true
   | _ => false
+
+/-- The bystander's record at `main`'s place: `main`'s join call consumes the handle. -/
+def recB : Ph → ThreadRec
+  | .jw => { spawner := 0, joined := false, joiner := some 0 }
+  | .j2 | .j3 => { spawner := 0, joined := true, joiner := some 0 }
+  | _ => { spawner := 0, joined := false }
+
+/-- The producer's record at `main`'s place. -/
+def recP : Ph → ThreadRec
+  | .j3 => { spawner := 0, joined := false, joiner := some 0 }
+  | _ => { spawner := 0, joined := false }
 
 /-- A thread at this place uses no sync object: it is not there yet, or joined, or `main` before its
 spawns. -/
@@ -205,17 +220,17 @@ def ok (g : Gh) : Prop :=
   (g.2.c).busy = false ∧ g.2.e = .out ∧ g.2.ph ≠ .hl ∧ g.2.ph ≠ .v7
 
 /-- The threads: `main` and the joined helper; then the bystander too, then the producer too. `main`
-joins the bystander first (at `j2` it did). -/
+joins the bystander first (at `j2` it did; `Ph.recB`, `Ph.recP`). -/
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧
-  m.threads[1]? = some { spawner := 0, joined := true } ∧ Y 1 = { ph := .jnd } ∧
+  m.threads[1]? = some { spawner := 0, joined := true, joiner := some 0 } ∧ Y 1 = { ph := .jnd } ∧
   ((m.threads.size = 2 ∧ Y 0 = { ph := .pre } ∧ ∀ u, 2 ≤ u → Y u = {}) ∨
    (m.threads.size = 3 ∧ Y 0 = { ph := .one } ∧
     m.threads[2]? = some { spawner := 0, joined := false } ∧ (Y 2).ph.isBy = true ∧
     ∀ u, 3 ≤ u → Y u = {}) ∨
    (m.threads.size = 4 ∧ (Y 0).ph.isRun = true ∧
-    m.threads[2]? = some { spawner := 0, joined := decide ((Y 0).ph = .j2) } ∧
-    (Y 2).ph.isBy = true ∧ m.threads[3]? = some { spawner := 0, joined := false } ∧
+    m.threads[2]? = some (Y 0).ph.recB ∧
+    (Y 2).ph.isBy = true ∧ m.threads[3]? = some (Y 0).ph.recP ∧
     (Y 3).ph.isProd = true ∧ ∀ u, 4 ≤ u → Y u = {}))
 
 /-- The rest of the invariant (module doc). -/
@@ -277,7 +292,7 @@ def proto (kidOf : Tgt → Option (Bool × Ptr)) : Proto Tgt Gh where
   fin g := g.1.ph = .gone ∧ (g.2.ph = .jnd ∨ g.2.ph = .bf ∨ g.2.ph = .fin) ∧ g.2.c = .out ∧
     g.2.e = .out ∧ ∀ l, g.1.part.shared l = none
   strict := true
-  joins g := g.1.ph = .out ∧ g.2.ph.after = true ∧ g.2.c = .out ∧ g.2.e = .out
+  joins g := g.1.ph = .out ∧ (g.2.ph = .jw ∨ g.2.ph = .j3) ∧ g.2.c = .out ∧ g.2.e = .out
 
 variable {Lo}
 

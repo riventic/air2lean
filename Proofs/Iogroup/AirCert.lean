@@ -1,8 +1,11 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
 import Proofs.Iogroup.Gen
 
 set_option linter.unusedSimpArgs false
+
+set_option maxRecDepth 2424
 
 namespace Iogroup.AirCert
 
@@ -12,13 +15,13 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `Io.Mutex.lock`: a concurrent function (`Zig.ConcM`)
-* `Io.Mutex.lockUncancelable`: a concurrent function (`Zig.ConcM`)
-* `Io.Mutex.tryLock`: a concurrent function (`Zig.ConcM`)
-* `Io.Mutex.unlock`: a concurrent function (`Zig.ConcM`)
-* `iogroup.add`: a concurrent function (`Zig.ConcM`)
-* `iogroup.groupConcurrent`: a concurrent function (`Zig.ConcM`)
-* `iogroup.groupCounter`: a concurrent function (`Zig.ConcM`)
+* `Io.Mutex.lock`: inst 6: an atomic op on a type outside the fragment
+* `Io.Mutex.lockUncancelable`: inst 6: an atomic op on a type outside the fragment
+* `Io.Mutex.tryLock`: inst 4: an atomic op on a type outside the fragment
+* `Io.Mutex.unlock`: inst 5: an atomic op on a type outside the fragment
+* `iogroup.add`: inst 3: a load of a type outside the fragment
+* `iogroup.groupConcurrent`: inst 3: a store of a type outside the fragment
+* `iogroup.groupCounter`: inst 3: a store of a type outside the fragment
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -20608,7 +20611,6 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -40866,7 +40868,6 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -43012,7 +43013,6 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -62416,7 +62416,6 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -63089,7 +63088,6 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -81655,7 +81653,6 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -101808,7 +101805,6 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -121893,7 +121889,6 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -121981,6 +121976,9 @@ theorem entry_debug_assert : program.entryTicked "debug.assert" = false :=
   congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
 theorem frame_debug_assert : program.framed "debug.assert" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 4 (by decide))
+
+theorem air_debug_assert_slots : slotsOf air_debug_assert = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_debug_assert_slots
 
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).reachedUnreachable" = some .unreachable := rfl
 

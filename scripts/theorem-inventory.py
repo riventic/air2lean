@@ -53,7 +53,7 @@ TEMPLATE = Path('docs/theorem-inventory.template.md')
 DOC = Path('docs/theorem-inventory.md')
 MATERIALIZE = 'run python3 scripts/generated.py materialize (whole-tree generated file, not committed)'
 BEGIN, END = '<!-- BEGIN theorem-inventory -->', '<!-- END theorem-inventory -->'
-SCOPES = ('single-step', 'single-schedule', 'bounded-schedules', 'all-schedules', 'sequential')
+SCOPES = ('single-step', 'single-schedule', 'bounded-schedules', 'fair-schedules', 'all-schedules', 'sequential')
 # Host keys of the translation files (`Gen-<target>.lean`, as scripts/check.sh selects them).
 TARGETS = ('linux', 'darwin', 'linux-aarch64')
 # Documents whose claims are checked against the scopes. Lean doc comments of listed theorems
@@ -786,6 +786,8 @@ def results(root: Path, inv: dict, runs: bool = True,
         if thm['scope'] == 'all-schedules' and not all_schedules_statement(decl['statement']):
             errors.append(f'{name}: scope all-schedules, but its statement does not quantify '
                           f'`Sched.run` over every fuel and oracle')
+        if thm['scope'] == 'fair-schedules' and not re.search(r'\bWeakFair\b', decl['statement']):
+            errors.append(f'{name}: scope fair-schedules, but its statement does not assume `Sched.WeakFair`')
         if thm['scope'] != 'all-schedules' and ALL_SCHEDULES_RE.search(decl['doc']):
             errors.append(f'{name}: its doc comment claims every schedule, scope is {thm["scope"]}')
         errors += completion_errors(thm, decl, listed, decl_cache)
@@ -845,7 +847,7 @@ def results(root: Path, inv: dict, runs: bool = True,
 DATA_TYPE = re.compile(r'Env|Placement|Mem|Nat|Nat → Nat|Error|Io|BitVec \d+|Except ErrName \(BitVec \d+\)'
                        r'|(?:Zig\.Os\.)?HasEnv')
 # The hypotheses that every differential run meets: its environment is `⟨.any, .available⟩`
-# (tests/diff/Concurrent.lean `runWith`), and a `.stackOverflow` run is no exact match (STK-01).
+# (tests/diff/Concurrent.lean `diffEnv`), and a `.stackOverflow` run is no exact match (STK-01).
 RUN_HYPOTHESIS = re.compile(r'env\.spawn = \.available'
                             r'|\(Sched\.run env dispatch .*\)\.run = some \(\.ok \(v, m\)\)|e ≠ \.stackOverflow')
 

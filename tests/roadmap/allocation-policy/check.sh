@@ -31,11 +31,11 @@ python3 -B scripts/fixture-exports.py check allocation-policy
 python3 -B "$here/gen_cases.py" check
 # The allocator that the lists differential links to the model's side (tests/diff/Diff.lean).
 "$translator" "$here/air/0.17.1/environment-linux" -o "$work/ListsEnvironment.lean" \
-  --namespace DiffTest.ListsEnvironment --prefix environment. --allocator-model translated
+  --namespace DiffTest.ListsEnvironment --prefix environment.
 cmp "$work/ListsEnvironment.lean" tests/diff/ListsEnvironment.lean
 translate() {  # translate VERSION PROG MODULE OUT
   "$translator" "$here/air/$1/$2-linux" -o "$4" --namespace "AllocPolicy.$3" \
-    --prefix "$2." --allocator-model translated
+    --prefix "$2."
 }
 replace=()
 for pm in policy:PolicyLinux lp:LpLinux; do

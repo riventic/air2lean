@@ -86,7 +86,7 @@ def outcome {α : Type} (x : Zig.MemM α) (m : Zig.Mem) : Option (Option Zig.Err
 
 theorem outcome_ub {α : Type} {x y : Zig.MemM α} (h : UbM x y) (m : Zig.Mem) :
     outcome x m = none ∨ outcome x m = some (some .illegal) ∨ outcome x m = outcome y m := by
-  rcases h m with h | h | h
+  rcases ubM_memM.mp h m with h | h | h
   · exact .inl (by simp only [outcome, h])
   · exact .inr (.inl (by simp only [outcome, h]))
   · exact .inr (.inr (by simp only [outcome, h]))
@@ -132,7 +132,11 @@ theorem zeroAt_drops (t : TyId) :
 theorem zeroAt_keeps (t : TyId) :
     Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe (zeroBeforeAt t)) dropped) (zeroBeforeAt t) =
       true := by
-  simp [Walk.keeps, Walk.everyBody, Walk.everyInst, Walk.allocAt, zeroBeforeAt, check, fn]
+  have h : Walk.func (TrueCheck.trueHead (TrueCheck.zeroLe (zeroBeforeAt t)) dropped) (zeroBeforeAt t) =
+      zeroAfterAt t := zeroAt_drops t
+  rw [Walk.keeps, h]
+  simp [slotsOf, allocsBody, allocsInst, Walk.everyBody, Walk.everyInst, Walk.allocAt,
+    zeroBeforeAt, zeroAfterAt, check, fn]
 
 open Lean.Order in
 /-- What holds for the drop is `⊑`, whatever the type of `x` is: the function after has every
@@ -187,16 +191,28 @@ theorem both_drops_dup (t : TyId) :
     Walk.func, Walk.body, Walk.inst, Func.withBody, TrueCheck.between, TrueCheck.checkOf, checkBody, panicHead,
     freeBody, freeInst, freeOp, opVals, freeVal, bothAt, check, fn, bothDropped]
 
+theorem both_keeps_zero (t : TyId) :
+    Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe (bothAt t true true)) bothDropped) (bothAt t true true) = true := by
+  have h : Walk.func (TrueCheck.trueHead (TrueCheck.zeroLe (bothAt t true true)) bothDropped) (bothAt t true true) =
+      bothAt t false true := both_drops_zero t
+  rw [Walk.keeps, h]
+  simp [slotsOf, allocsBody, allocsInst, Walk.everyBody, Walk.everyInst, Walk.allocAt, bothAt, check, fn]
+
+theorem both_keeps_dup (t : TyId) : Walk.keeps (DupCheck.dupHead bothDropped) (bothAt t false true) = true := by
+  have h : Walk.func (DupCheck.dupHead bothDropped) (bothAt t false true) = bothAt t false false := both_drops_dup t
+  rw [Walk.keeps, h]
+  simp [slotsOf, allocsBody, allocsInst, Walk.everyBody, Walk.everyInst, Walk.allocAt, bothAt, check, fn]
+
 open Lean.Order in
 /-- The drop of both is `⊑`, whatever the type of `x` is (`DupCheck.execFunc_trueChecks`). -/
 theorem both_le (t : TyId) (prog : Prog) (o : Oracle) (args : List Value) :
     execFunc prog o (bothAt t true true) args ⊑ execFunc prog o (bothAt t false false) args :=
   DupCheck.execFunc_trueChecks bothDropped prog o _ _ args
-    (by simp [Walk.keeps, Walk.everyBody, Walk.everyInst, Walk.allocAt, bothAt, check, fn])
+    (both_keeps_zero t)
     (by
       rw [both_drops_zero, ← both_drops_dup]
       exact DupCheck.execFunc_dup bothDropped prog o _
-        (by simp [Walk.keeps, Walk.everyBody, Walk.everyInst, Walk.allocAt, bothAt, check, fn]) args)
+        (both_keeps_dup t) args)
 
 theorem both_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o (bothAt 5 true true) [.bool true, .bool true]) mem = none := by
@@ -272,6 +288,10 @@ def dupAfter : Func :=
   fn #[3, 3] 3 #[⟨0, 3, .arg 0⟩, ⟨1, 3, .arg 1⟩, ⟨4, 5, .cmp .lt (.inst 0) (.inst 1)⟩, check 5 4,
     ⟨2, 0, .call (.func "g" false) #[]⟩, ⟨9, 1, .ret (.inst 0)⟩]
 
+/-- `g` is no bound concurrent call: `callValue_call` rewrites a call of it. `(rfl)`: as `bound_<k>` of a
+certificate. -/
+theorem g_unbound : threadFn? "g" .std = none := (rfl)
+
 /-- An oracle whose every call leaves the first block of `mem` above the second. -/
 def swap : Oracle := fun _ _ => do
   set (memAt 16384)
@@ -283,13 +303,15 @@ def dupArgs : List Value := [.ptr ⟨some 0, 0⟩, .ptr ⟨some 1, 0⟩]
 theorem dup_before (prog : Prog) :
     outcome (execFunc prog swap dupBefore dupArgs) mem = some (some .unreachable) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, dupBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, dupBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 theorem dup_after (prog : Prog) :
     outcome (execFunc prog swap dupAfter dupArgs) mem = some none := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, dupAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, dupAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 /-- Dropping a duplicate pointer comparison after a call is not `≼` for every oracle: the
@@ -312,13 +334,15 @@ def orderAfter : Func :=
 theorem order_before (prog : Prog) :
     outcome (execFunc prog swap orderBefore dupArgs) mem = some (some .unreachable) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, orderBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, orderBefore, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 theorem order_after (prog : Prog) :
     outcome (execFunc prog swap orderAfter dupArgs) mem = some none := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, orderAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, orderAfter, check, dupArgs, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 /-- Where the checks are does not matter: dropping a duplicate whose comparison runs after the
@@ -446,7 +470,8 @@ theorem int_agree (prog : Prog) :
       outcome (execFunc prog swap intAfter [.int false 8 2, .int false 8 1]) mem =
         some (some .unreachable) := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;> cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, intBefore, intAfter, check, fn, types, layouts, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, intBefore, intAfter, check, fn, types, layouts, argsOk, ht, hf, g_unbound,
+      air_sem] <;>
     decide +kernel
 
 /-! ## The native binding -/

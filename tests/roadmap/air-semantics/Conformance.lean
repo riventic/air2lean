@@ -3,7 +3,7 @@ import Air2Lean.Air.Effects
 import Air2Lean.Air.Normalize
 import Air2Lean.Certificate
 import Air2Lean.Check
-import Air2Lean.Sem
+import Air2Lean.SemConc
 import Lean.Data.Json
 
 /-!
@@ -34,6 +34,11 @@ memory at program start (`Sem.withGlobals`, under the harness's placement `.fres
 block `g + i`. A result is written relative to the first buffer, and a pointer into a global as
 its bytes, as `Diff.lean` writes them. A program whose initial memory the interpreter cannot build
 starts empty, and its pointer constants have no value (`Sem.globalReason`).
+
+A concurrent function (`Program.concFuncs`) runs as a whole program under the scheduler, its threads by the
+interpreter too (`Sem.dispatch` over the targets `Target`), at the schedule and in the
+environment of the model's outcome for that input: the choices that `Diff.lean`'s search recorded
+(`search.prefix` of the `.outcomes` line).
 
 The output lines have `Diff.lean`'s wire format (`{"ok":…}`, `{"fail":"Zig.Error.…"}`), with
 `Outcome.lean`'s kind next to each.
@@ -73,11 +78,10 @@ corpus function's own result (`top`) is rendered; a callee's result is not. -/
 def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
   let all := insts f
   let types : Std.HashMap InstId TyId := all.foldl (fun m i => m.insert i.id i.ty) {}
-  let allocs : Std.HashSet InstId :=
-    all.foldl (fun s i => if i.op matches .alloc then s.insert i.id else s) {}
+  let byId : Std.HashMap InstId Inst := all.foldl (fun m i => m.insert i.id i) {}
   let tyOf (x : InstId) : Option TyId := types[x]?
   let instReasons (i : Inst) : List String :=
-    (unsupported f allocs.contains tyOf (fun n => (p.lookup n).isSome) i).map
+    (unsupported f (cellPtr f (byId[·]?) (all.size + 1)) tyOf (fun n => (p.lookup n).isSome) i).map
       (s!"{i.op.ctorName}: {·}")
   let params := f.params.toList.filterMap fun t => (kindReason f 3 t).map (s!"parameter: {·}")
   -- An error set as the result, or inside an optional result, has no rendering (`valueStr`).
@@ -93,7 +97,7 @@ def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
         else []
   params ++ ret ++ all.toList.flatMap instReasons
 
-/-- The functions of `p` that `f` reaches by direct calls, `f` first. -/
+/-- The functions of `p` that `f` reaches by direct calls and spawns, `f` first. -/
 def reach (p : Program) (f : Func) : Array Func := Id.run do
   let mut seen : Array Func := #[f]
   let mut k := 0
@@ -102,9 +106,10 @@ def reach (p : Program) (f : Func) : Array Func := Id.run do
     let some g := seen[k]? | break
     k := k + 1
     for i in insts g do
-      if let .call (.func callee ..) _ := i.op then
-        if let some h := p.lookup callee then
-          unless seen.any (·.name == h.name) do seen := seen.push h
+      if let .call (.func callee _ worker) _ := i.op then
+        for name in callee :: worker.toList do
+          if let some h := p.lookup name then
+            unless seen.any (·.name == h.name) do seen := seen.push h
   return seen
 
 /-- The coverage reasons of the corpus function `f`: `(function holding the instructions,
@@ -358,7 +363,7 @@ partial def valueStr (f : Func) (g : Nat) (m : Zig.Mem) : TyId → Value → Opt
     | some (.errorUnion _ c) => valueStr f g m c v
     | _ => none
   | _, .errErr name => some ("{\"err\":\"" ++ name ++ "\"}", true)
-  | _, .errName _ | _, .cell _ => none
+  | _, .errName _ | _, .cell .. => none
   -- A struct is `{"<field>":<value>,…}` in field order and a vector `[<lane>,…]` lane 0 first
   -- (`common.zig`'s `renderPayload`); an array or a tuple as a result has no rendering there.
   | t, w => match f.types[t]?, w.items? with
@@ -403,11 +408,33 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
   let some (.ok ((), m0)) := (setup.run start).run | throw "the input buffers cannot be made"
   pure (input, args, m0)
 
+/-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
+policy is that of the examples' translation. -/
+abbrev Target := Option Zig.Ptr × String × List Value
+
+instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args => some (none, name, args)) (·.1)
+  fun g name args => some (g, name, args)
+
+/-- The turns of one run, as `Diff.lean`'s `scheduleFuel`. -/
+def scheduleFuel : Nat := 100000
+
+/-- A run of `f`: over memory, or with a `schedule` the whole concurrent program at its choices, in the
+environment of `tests/diff/Concurrent.lean`. -/
+def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : List Value) (m0 : Zig.Mem) :
+    Zig.Result (Value × Zig.Mem) :=
+  match schedule with
+  | none => (run p f.name args).run m0
+  | some choices =>
+    let names := p.funcs.toList.map (·.name)
+    let conc := p.concFuncs.toList
+    Zig.Sched.run ⟨.any, .available⟩ (dispatch p names conc) scheduleFuel (choices.getD · 0)
+      (runConc Target p names conc f.name args) m0
+
 /-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:
 a returned value without a rendering, which the result's reason should have excluded). -/
-def runLine (p : Program) (f : Func) (g : Nat) (input : Input) (args : List Value) (m0 : Zig.Mem) :
-    Option (String × String) :=
-  match ((run p f.name args).run m0).run with
+def runLine (p : Program) (f : Func) (g : Nat) (schedule : Option (Array Nat)) (input : Input)
+    (args : List Value) (m0 : Zig.Mem) : Option (String × String) :=
+  match (execute p f schedule args m0).run with
   | none => some ("{\"stuck\":true}", "stuck")
   | some (.error e) => some ("{\"fail\":\"" ++ reprStr e ++ "\"}", errorKind e)
   | some (.ok (v, m)) => do
@@ -438,11 +465,16 @@ def skipRecord (ex fn : String) (rs : Array (String × String × Nat)) : Json :=
     ("reasons", Json.arr (rs.map fun (w, r, n) =>
       Json.mkObj [("where", str w), ("reason", str r), ("insts", n)]))]
 
-/-- One corpus function: its record for `conformance.py`. `execute`: run it on its inputs (else
-only its coverage is recorded). An input that the harness cannot hand to the interpreter is a
-reason of its own, never a dropped line. `start`: the memory at program start. -/
+/-- The choices of the model's outcome in one `.outcomes` line of a concurrent function. -/
+def scheduleOf (line : String) : Except String (Array Nat) := do
+  (← (← Json.parse line).getObjVal? "search").getObjValAs? (Array Nat) "prefix"
+
+/-- One corpus function: its record for `conformance.py`. `model`: the directory of the model's outcomes,
+to run the function on its inputs (else only its coverage is recorded). An input that the harness cannot
+hand to the interpreter is a reason of its own, never a dropped line. `start`: the memory at program
+start. -/
 def runFunction (p : Program) (start : Zig.Mem) (ex fn : String) (inputs : System.FilePath)
-    (execute : Bool) : IO Json := do
+    (model : Option System.FilePath) : IO Json := do
   let some f := p.lookup s!"{ex}.{fn}"
     | return skipRecord ex fn
         #[(s!"{ex}.{fn}", "harness: the corpus function is not an AIR function of the example", 0)]
@@ -455,15 +487,20 @@ def runFunction (p : Program) (start : Zig.Mem) (ex fn : String) (inputs : Syste
     | .ok x => prepared := prepared.push x
     | .error e => return skipRecord ex fn #[(f.name, s!"harness: {e}", 0)]
   let mut out := #[]
-  if execute then
-    for (input, args, m0) in prepared do
-      let some (l, kind) := runLine p f start.blocks.size input args m0
+  if let some model := model then
+    let schedules ← if p.concFuncs.contains f.name then
+        (← IO.FS.lines (model / ex / s!"{fn}.jsonl.outcomes")).mapM fun line => some <$> IO.ofExcept (scheduleOf line)
+      else pure (Array.replicate prepared.size none)
+    unless schedules.size == prepared.size do
+      throw (IO.userError s!"{f.name}: the model has {schedules.size} outcomes for {prepared.size} inputs")
+    for ((input, args, m0), schedule) in prepared.zip schedules do
+      let some (l, kind) := runLine p f start.blocks.size schedule input args m0
         | throw (IO.userError s!"{f.name}: a returned value without a rendering")
       out := out.push (Json.mkObj [("line", str l), ("kind", str kind)])
   return Json.mkObj [("example", str ex), ("fn", str fn), ("status", str "run"),
     ("outcomes", Json.arr out)]
 
-def runExample (ex : Json) (execute : Bool) (out : IO.FS.Handle) : IO Unit := do
+def runExample (ex : Json) (model : Option System.FilePath) (out : IO.FS.Handle) : IO Unit := do
   let name ← IO.ofExcept (ex.getObjValAs? String "name")
   let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
   let fns ← IO.ofExcept (ex.getObjValAs? (Array String) "functions")
@@ -484,9 +521,39 @@ def runExample (ex : Json) (execute : Bool) (out : IO.FS.Handle) : IO Unit := do
         | .error _ => (⟨funcs, #[]⟩, [])
       let start := Zig.Mem.ofGlobals .fresh blocks
       fns.mapM fun fn =>
-        runFunction p start name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") execute
+        runFunction p start name fn (System.FilePath.mk inputs / s!"{fn}.jsonl") model
     | .error e => pure (fns.map fun fn =>
         skipRecord name fn #[(name, s!"harness: the example's AIR does not decode: {e}", 0)])
+  for record in records do out.putStrLn record.compress
+  out.flush
+
+/-! ## Census
+
+What the interpreter leaves out of a committed AIR export (`conformance.py --census`): one record per
+function that the checker admits, with the reasons of that function alone (`funcReasons`, no callee's),
+and one per file that it rejects. The dialect options of a fixture are not in its AIR: a file is
+decoded at the defaults, else with `--assume-no-libc`. -/
+
+def censusExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
+  let name ← IO.ofExcept (ex.getObjValAs? String "name")
+  let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
+  let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
+  let (_, texts) := Anon.renumberAllWithNames texts
+  let mut funcs := #[]
+  let mut records := #[]
+  for (path, text) in air.zip texts do
+    match (decode .ieee false text).orElseLazy fun _ => decode .ieee true text with
+    | .ok f => funcs := funcs.push f
+    | .error e => records := records.push (Json.mkObj [("example", str name), ("fn", str path),
+        ("status", str "rejected"), ("error", str e)])
+  let p : Program := match withGlobals ⟨funcs, #[]⟩ with
+    | .ok (p, _) => p
+    | .error _ => ⟨funcs, #[]⟩
+  for f in p.funcs do
+    let rs := funcReasons p f false
+    records := records.push <| if rs.isEmpty then
+        Json.mkObj [("example", str name), ("fn", str f.name), ("status", str "inside")]
+      else skipRecord name f.name (rs.eraseDups.toArray.map fun r => (f.name, r, rs.count r))
   for record in records do out.putStrLn record.compress
   out.flush
 
@@ -498,7 +565,9 @@ def main (args : List String) : IO UInt32 := do
   let j ← IO.ofExcept (Json.parse (← IO.FS.readFile manifest))
   let examples ← IO.ofExcept (j.getObjValAs? (Array Json) "examples")
   let outPath ← IO.ofExcept (j.getObjValAs? String "out")
-  let execute ← IO.ofExcept (j.getObjValAs? Bool "execute")
+  let model := (j.getObjValAs? String "model").toOption.map System.FilePath.mk
+  let census := (j.getObjValAs? Bool "census").toOption.getD false
   IO.FS.withFile outPath .write fun out => do
-    for ex in examples do Conformance.runExample ex execute out
+    for ex in examples do
+      if census then Conformance.censusExample ex out else Conformance.runExample ex model out
   return 0

@@ -430,7 +430,7 @@ partial def apply (funcs : Array Func) (modelled : String → Bool := fun _ => f
   let fixed := fixedSignature funcs refs
   let byName : Std.HashMap String Func := funcs.foldl (fun m f => m.insert f.name f) {}
   let translated (n : String) : Bool := match byName[n]? with
-    | some f => !modelled n && !modelledStdFn n f.allocatorModel f.ioModel && !ownerCheckedUnlocks.contains n
+    | some f => !modelled n && !modelledStdFn n f.ioModel && !ownerCheckedUnlocks.contains n
     | none => false
   let read := readParams funcs refs translated
   let mem : Std.HashSet String := .ofArray (memoryFunctions funcs)
