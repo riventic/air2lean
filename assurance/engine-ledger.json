@@ -2835,38 +2835,32 @@
   {
    "id": "fold-hides-refuted-fact",
    "title": "a pure fact that fails next to a constructor fold is reported as the whole entailment",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 (keeping walk, claude/p09-arena-inv)",
-   "progress": "",
+   "progress": "DONE (claude/fold-residual). `closeEntail'` tries every constructor as before and notes when none closes the update and exactly one has a plan: every other one has no plan, or its atom is `False` there (`clashAssn`: `[]` for a segment from `some p`). The last attempt of a return, after the caller's updates, the views and the splits, plans once more with that fold kept (`planFoldFacts`, `FoldFacts`), and its unproved facts are the residuals, about the lists that the fold chose; `fsym_entail` does the same. No attempt that can still close the return sees it: until then the update is left as before, also inside a retry with views, which is kept or not by that. Two constructors with a plan leave the update. Regressions: tests/roadmap/sep-auto/SepAuto/ListWalk.lean (the fact at `fsym_entail` and at a return; an atom that is `False`, and two constructors with a plan, leave the update). In the generator a fact names what it gives the exit post (`Fact.post?`), so the pruning drops both. `smallest.loop14` prunes the fact in the first walk, with the fact as its residual. Not covered: the same return where one of the caller's updates (`fsym [u]`) is needed besides the fold still leaves the update.",
    "request": "A return whose postcondition has existential lists that a constructor fold determines (`FAssn.ex fun ys => ⟪… ∧ φ s ys⟫ ⋆ walked … s ys`) leaves the whole `EUpd` when `φ` does not hold, not `φ` at the lists that the fold chose. `Air2Lean.InvGen.houdini` prunes by the head of a residual (P09-E1), so it finds no fact to drop. Reproducer: the step of `smallest.loop14` (tests/roadmap/loop-tactics/keep) with the fact `s.best = none → ys.length = 0`, which its record lists as pruned. Wanted: where every fold but one is refuted by its atoms, keep that fold and leave its pure facts as residuals.",
-   "workaround_sites": [
-    "Air2Lean/InvGenKeep.lean"
-   ],
-   "deletion_plan": "Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `Keep.choose` (Air2Lean/InvGenKeep.lean); its facts are candidates of `Keep.cand`."
   },
   {
    "id": "invgen-slot-pool",
    "title": "air2lean-invgen has no state family for an allocator that cuts its own buffer into slots",
-   "status": "open",
+   "status": "closed",
    "requester": "lane m01-slot-pool (M01, 2026-12-25)",
-   "progress": "",
+   "progress": "DONE (branch claude/p09-slot-pool, PR #1523). `poolOf` (Air2Lean/InvGenState.lean) is the fourth state family: one slice, one 64-bit word and one optional pointer to an item of the slice whose link is its first word, in any order. It emits `S.mem`, `S.invAt` (`slotInvAt`) and `S.inv` (`slotInv`). The item gives the size of a slot and the slice the alignment that every slot has; the walks of the vtable's entries, from every exact state, decide whether the word counts the slots that were cut or those that were not. Clients: `tests/roadmap/alloc-slots` and `tests/roadmap/alloc-pools` (other sizes, alignments, field orders and readings, and four pools that get none, each with its reason in the record).",
    "request": "The generator knows the bump buffer, the arena's node lists and the wrapper of one child. For `Pool{slots, cut, free_list}` (tests/roadmap/alloc-slots) the struct's memory and the instance of `slotInvAt`/`slotInv` (ZigLean/Sep/Inv/SlotPool.lean) are written by hand. Wanted: a fourth family for a struct with one slice, a word and an optional pointer to a node of the slice's item type, which emits the struct's memory and the instance (slot size and alignment from the item type), with the role of the word (the slots that were cut) as a candidate that the walks of the entries decide.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-slots/AllocSlots/Impl.lean"
-   ],
-   "deletion_plan": "Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `mem`, `invAt` and `inv` (tests/roadmap/alloc-slots/AllocSlots/Impl.lean)."
   },
   {
    "id": "update-before-post-if",
    "title": "An update at a return is tried before the split that an undecided `if` of the postcondition needs",
-   "status": "open",
+   "status": "closed",
    "requester": "lane m01-slot-pool (M01, 2026-12-25)",
-   "progress": "",
+   "progress": "Closed on claude/fsym-post-if. Two causes, one rule (`caseSplit` in `walkCore`'s return). (1) `resize_at`: each update is planned against the whole postcondition, both cases of its undecided `if`, and one update serves one case. (2) `remap_at` has no `if` in its postcondition: the undecided condition is `slot_grow`'s hypothesis `len ≤ n`. Where nothing else closes a return, it is split on an undecided `if` of the postcondition, else on the hypotheses of a registered update that closes the case in which they hold, and the updates are tried again in each case; the split is kept only if it closes the return. Not covered: a condition that only the plan of an update's precondition meets (a range carve at an undecided bound), and the hypotheses of a caller's update, which stay the caller's goals. Regression tests/roadmap/sep-auto/SepAuto/PostSplit.lean.",
    "request": "`resize` of a slot pool returns true whenever the new length fits, so `n < len`, `n = len` and `len < n` are open at the return, and the contract's `rresizePost` has `newBytes` with an `if len < n`. The first two cases need the shrink update or none, the last the growth update. `return-bool-split` splits the returned Bool only; within a branch each update is planned against the whole postcondition, and `slot_grow` ends with \"postcondition not reached\". Stating the update's result with the same `if` does not help: the state's `if` is split, but the branches do not close (`bshare b q' (p.off + n)` is not found). Reproducer: `resize_at` in tests/roadmap/alloc-slots/AllocSlots/Spec.lean without its first tactic. Wanted: where no update closes a return and the postcondition has an undecided `if`, split on its condition and try the updates again in each branch.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-slots/AllocSlots/Spec.lean"
-   ],
-   "deletion_plan": "Drop the `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `rcases Nat.lt_trichotomy` in `resize_at` and `remap_at`."
   },
   {
    "id": "invgen-counting-wrapper",
@@ -3005,16 +2999,26 @@
   {
    "id": "p09-host-call-loops",
    "title": "No generator family covers a loop that fills a buffer by a call's result, nor a loop that repeats a host call only at an answer that the host's model never gives",
-   "status": "open",
+   "status": "closed",
    "requester": "E03 WP7 (branch claude/e03-io-instances, 2026-12-25)",
-   "progress": "Open. `air2lean-invgen` was asked over `EnvStd15.Gen` (tests/roadmap/env-boundaries, `std_io15.zig` of Zig 0.15.2) with these specifications. (A) `fs_File_readAll.loop5` (`while (index != buffer.len) { amt = read(buffer[index..]); if (amt == 0) break; index += amt; }`), with the contract `FTotalTriple (openHost errs f.handle.toNat H ⋆ up (bytesAt s.ptr A S K (bytes.map wbyte).toArray) ⋆ plain) (fs_File_read f s) (fun r => plain ⋆ ex fun H' => ex fun got => ⟪got.length = bytes.length ∧ AtMost r bytes.length⟫ ⋆ openHost errs f.handle.toNat H' ⋆ up (bytesAt s.ptr A S K (got.map wbyte).toArray))`: \"the contract returns `got`, which is no new value of what it takes\"; with the bytes as one array `bs`, returned as `cs`: \"the contract does not state the offered items as one list\". The offer family wants the offered items back unchanged. (B) `posix_write.loop9` (`while (true)` around the system call and a switch on its error, which goes round again only at `EINTR`), with the function's statement as the contract (the retry family): \"the statement is of total correctness: a loop that tries again has no measure\". `posix_read.loop9` with a statement of partial correctness, for a nonempty buffer: the family takes the statement's precondition as the invariant, and its walk stops after the call of `Env.Linux.read`, at the switch on `posix.errno` (the proofs give `fsym` the module's rules `errno_ok` and `errno_err` there; the generator has no way to take them).",
-   "request": "(A) A fill family next to the offer family: the call is offered the rest of an owned buffer and returns it with the first `r` items replaced. The invariant is the contract's postcondition at the index: the items before the index are the received ones, the rest is the buffer at the loop's entry, and the facts of the calls compose (`Got.step` of EnvStdIo.lean is that step for one read). The measure is `len - index`. The exits are the full buffer, a call that returned 0 before that (end of file), and the call's error. (B) The retry family for a statement of total correctness, when the walk shows that no path of an iteration repeats: measure 0, invariant the precondition, exit post the postcondition at the value returned; and rules of the specification module that the generator's walk uses (such as `errno_ok`, `errno_err`).",
+   "progress": "DONE (claude/p09-host-loops, claude/p09-fill-family). (B) The retry family takes a statement of total correctness, with the measure `0`, when its walk shows that no iteration repeats; the loops of `posix.write` and `posix.read` are generated in all eight translations (`<NS>/PosixInv.lean`). (A) The offer family has a second form, the fill family (Air2Lean/InvGenOffer.lean; docs/invariant-synthesis.md, \"the fill family\"): the contract may return other items than it was offered, as many of them. The library has the updates and the facts for it (ZigLean/Sep/Inv/Offer.lean: `offered_*_refill`, `Untouched`, `Refilled`, and `offered` over bytes that need not be initialized). `fs_File_readAll.loop5` is generated in its four translations from `fs_File_read_spec` (`<NS>/StdWriteSpec.lean`), whose relation `HostRead` composes (EnvStdIo.lean). Another client, no std code: tests/roadmap/loop-tactics/fill.",
+   "request": "A fill family next to the offer family: the call is offered the rest of an owned buffer and returns it with the first `r` items replaced. The invariant is the contract's postcondition at the index: the items before the index are the received ones, the rest is the buffer at the loop's entry, and the facts of the calls compose (`Got.step` of EnvStdIo.lean is that step for one read). The measure is `len - index`. The exits are the full buffer, a call that returned 0 before that (end of file), and the call's error.",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "hint-folded-statement",
+   "title": "A rule given to `fsym` whose type is a folded statement is not read",
+   "status": "open",
+   "requester": "P09 (claude/p09-host-loops, 2026-12-25)",
+   "progress": "Open. Checked with `ReadStmt` as a `def` and as an `abbrev`; the rule as `fun fd => posix_read_spec fd`, or with one argument given, is used.",
+   "request": "**`fsym [r]` does not use `r : Stmt` where `Stmt : Prop` is a definition of `∀ xs, … → FTotalTriple P c Q`** (the statements that `air2lean-invgen` reads, `--contract`): the call of `c`'s function is walked through its body instead, without a message that `r` was not read. `@[fsym]` reads such a type (`isStepConcl` unfolds the conclusion). Reproducer: `theorem posix_read_spec : ReadStmt` (tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean) and `fsym [posix_read_spec]` in `readClose_exact`. Either the hint's type is unfolded to its binders, or a hint that states no rule is an error.",
    "workaround_sites": [
     "tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean",
     "tests/roadmap/env-boundaries/FileClose/EnvStd15.lean",
     "tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean"
    ],
-   "deletion_plan": "Delete the hand-written `@[fsym_inv]` definitions `posix_write.loop9.*` (StdWriteSpec.lean), `posix_read.loop9.*` and `fs_File_readAll.loop5.*` (FileClose/) and `posix_read.loop13.*` (ReadClose/), generate them into each translation's `Inv.lean` (scripts/invgen.py), and re-instance the other translations' files (`scripts/fixtures.py instance`)."
+   "deletion_plan": "`fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`."
   },
   {
    "id": "state-if-under-ex",
@@ -3045,6 +3049,42 @@
    "request": "After a join of paths the result of a call that returns an error union is a variable. The branch on `!match r with | .error _ => true | .ok _ => false` splits on that variable, and its path leaves the facts `true = !match w with …` and `match Exit.ret w with | .ret (.error e) => … | .br4 => … | _ => False`, with `w` not split: `spendAll_spec` and `spendAllVec_spec` of tests/roadmap/loop-tactics/offer/Proof.lean stop at `SpentAll l l' bytes true`. Without the join the branch splits on `w` itself.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "invgen-indexed-fill",
+   "title": "invgen has no invariant for an array filled by index, nor for one array added into another",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "`air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with \"a pointer projection of a parameter that is not an item at a literal index\" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: \"the struct that parameter 0 points to is 2 translated structures, not one\" (SHA-256 and SHA-512 have the same field names) and \"an unsupported lifted step: @Zig.mul\".",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py)."
+  },
+  {
+   "id": "union-payload-load-first",
+   "title": "a load of an array item tries the tagged-union payload rule before the field rule",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "A `load T b (p.elem k i)` at a literal index from an owned `[n]T` closes by `FTotalTriple.encField_loadElem`, but `unionPayload_load0` is tried first and fails on every load, after it has unfolded the array's encoding. In a tail call of std's SHA-256 `round` (about 130 loads) it is more than half of the walk: 367k heartbeats, and 158k with `encField_loadElem` named first in the `fsym` call. Wanted: reject the union rule from the head of the owned value's type before its premises are searched.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean."
+  },
+  {
+   "id": "fsym-step-budget",
+   "title": "a walk of straight-line code stops after 400 steps",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "`fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with \"out of fuel (step budget exhausted)\". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function."
   }
  ],
  "mechanisms": [

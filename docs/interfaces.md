@@ -173,7 +173,7 @@ The proof side belongs to the full-state framework (on main since the arena land
   program owns, with a free list threaded through the free ones) has entries without a step on shared
   state, so they are thread triples and `CAllocSpec.ofRaw` gives the contract. Its invariant is an
   instance of `ZigLean/Sep/Inv/SlotPool.lean` (`slotInv`), for every slot size, alignment, number of slots
-  and pointer size; the exact entries start from the cut slots and the free list (`slotInvAt`), and
+  and pointer size, that `air2lean-invgen` writes (`AllocSlots/Inv.lean`); the exact entries start from the cut slots and the free list (`slotInvAt`), and
   `FTTotalTriple.slot_any` forgets them.
 * Other interfaces use the same `Table`/`EnvFn`/`callOr` rules with their own `FnSpec`:
   `std.Random`'s `fillFn` is the second instance: `∀ A S K bs, FnSpec (randomFillPre ctx R A S K

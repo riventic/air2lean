@@ -1,6 +1,5 @@
 import ZigLean.Conc.Call
 import ZigLean.Conc.Outcomes
-import ZigLean.Mem.Alloc
 import ZigLean.Mem.Device
 import ZigLean.Os.Malloc
 import ZigLean.Os.Mmap
@@ -40,9 +39,6 @@ structure Heap where
   free : Ptr → MemM Unit
   /-- The bytes that one block takes of a budget. -/
   size : Nat
-
-/-- The allocator model that `std.mem.Allocator` calls run on (`ZigLean/Mem/Alloc.lean`). -/
-def heap : Heap := ⟨rawAlloc 8 8, fun p => rawFree p 8, 8⟩
 
 /-- macOS `malloc` and `free`. -/
 def malloc : Heap := ⟨Os.Darwin.malloc Os.Env.example 8, fun p => Os.Darwin.free (some p), 8⟩
@@ -229,7 +225,7 @@ structure Case where
   op : String
   client : String
   main : M (BitVec 32)
-  heap : Heap := Schedules.heap
+  heap : Heap := malloc
   mem : Mem := {}
   /-- The results with the stop. -/
   all : List String
@@ -240,8 +236,7 @@ def illegal : String := reprStr Error.illegal
 
 def cases : List Case := Id.run do
   let mut cs := []
-  for (h, a, f) in [(heap, "alloc", "free"), (malloc, "malloc", "c-free"),
-      (mmap, "mmap", "munmap")] do
+  for (h, a, f) in [(malloc, "malloc", "c-free"), (mmap, "mmap", "munmap")] do
     cs := cs ++ [
       { op := a, client := "reuse", main := reuse h, heap := h, mem := samePlace,
         all := ["0", "1"], before := ["0"] },
@@ -255,9 +250,9 @@ def cases : List Case := Id.run do
       heap := mmap, mem := neighbours, all := ["0", "1"], before := ["0"] },
     { op := "malloc-size", client := "sizeOfFreed", main := sizeOfFreed malloc,
       heap := malloc, all := ["8", illegal], before := ["8"] },
-    { op := "device", client := "events", main := events heap, mem := counter,
+    { op := "device", client := "events", main := events malloc, mem := counter,
       all := ["0", "1"], before := ["0"] },
-    { op := "pthread-kill", client := "signalJoined", main := signalJoined heap,
+    { op := "pthread-kill", client := "signalJoined", main := signalJoined malloc,
       all := ["0", "1"], before := ["0"] }]
 
 def expect (name : String) (c : Case) (stop : Bool) (want : List String) : IO Unit := do
