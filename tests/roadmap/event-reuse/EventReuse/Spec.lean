@@ -2,6 +2,7 @@ import EventReuse.Gen
 import ZigLean.Sep.Std.IoMutex
 import ZigLean.Sep.Std.IoEvent
 import ZigLean.Sep.Sync.IoSlots
+import ZigLean.Sep.Std.IoTimeout
 
 /-!
 # std's `Io.Mutex` and `Io.Event` with `reset` and `isSet`, over every `std.Io`
@@ -15,7 +16,7 @@ timeout differs between the two: `Timed.lean` and `Timed016.lean`.
 
 namespace EventReuse.Spec
 
-open Zig Zig.Conc Zig.Conc.Proto
+open Zig Zig.Conc Zig.Conc.Proto Zig.FAssn
 
 variable [Ext]
 
@@ -174,5 +175,50 @@ def ioEventCode : IoEventCode Tgt (IoFutexSlots.ops slots) where
 over every implementation `F` of the futex contract behind the vtable. -/
 def ioEvent (F : IoFutexImpl Tgt) : EventImpl Tgt EventReuse.Io :=
   ioEventCode.implOf F (F.Env slots) (F.env_persistent slots) fun _ _ => F.env_agreesAt
+
+/-! ## The clock of a wait with a timeout -/
+
+/-- The slot `now` (at 704) of the `Io` value `v`. -/
+def clockSlot (v : EventReuse.Io) : IoClockSlot Tgt Io_Clock Io_Timestamp where
+  toIoVtable := ⟨v.userdata, v.vtable⟩
+  off := 704
+  call f a := extCall (Ext.call2 f a.1 a.2)
+
+/-- The timeout in nanoseconds; none for a value with an undefined part. -/
+def dec : Io_Timeout → Option (IoTimeout Io_Clock)
+  | .none => some .none
+  | .duration d => some (.duration d.clock d.raw.nanoseconds.toInt)
+  | .deadline t => some (.deadline t.clock t.raw.nanoseconds.toInt)
+  | .undef_duration _ _ | .undef_deadline _ _ => none
+
+section Clock
+
+variable (V : IoClocks Io_Clock) (R : FAssn)
+
+/-- `V` covers the timeout's clock, and std's arithmetic for a wait with the timeout does not overflow
+while the clock is in `V`. -/
+def TOk (to : Io_Timeout) : Prop := ∃ t, dec to = some t ∧ t.OkLeft V
+
+/-- What a thread needs to read the clock of `v`: its slot meets the clock contract at the clocks
+`V` with the state `R`, and `R`. -/
+def clock (v : EventReuse.Io) : FAssn :=
+  (clockSlot v).State V (fun t => t.nanoseconds.toInt) R
+
+end Clock
+
+/-- **A caller's clock as the wait's state**: from the slot `now` with a function that meets the clock
+contract with the state `R'`, next to the rest `K'` with the plain mode, and back. `J` is what the
+caller learns again about the slot. -/
+theorem clock_open {V : IoClocks Io_Clock} {R' K' : FAssn} {v : EventReuse.Io} {f : Ptr} (hv : 0 ≤ v.vtable.off)
+    (hf : FnSpec (clockReadOn V.on v.userdata R')
+      (clockReadIn (fun k (t : Io_Timestamp) => V k t.nanoseconds.toInt) R')
+      fun a => extCall (Ext.call2 f a.1 a.2)) (hK : ∀ r, K' r → r.Plain) {r : Res}
+    (h : (vtR (v.vtable.add 704) [f] ⋆ R' ⋆ K') r) :
+    ∃ J K : FAssn, (∀ r, K r → r.Plain) ∧ (clock V R' v ⋆ K) r ∧
+      ∀ r, (clock V R' v ⋆ K) r → (J ⋆ R' ⋆ K') r :=
+  ⟨FAssn.ex fun f => (clockSlot v).Slot 704 f, K', hK,
+    sep_mono_left (fun _ h => ⟨f, hf, h⟩)
+      (sep_assoc' (sep_mono_left (fun _ h => sep_lift.2 ⟨hv, h⟩) h)),
+    fun _ h => sep_assoc (sep_mono_left (fun _ ⟨f, _, h⟩ => sep_mono_left (fun _ h => ⟨f, h⟩) h) h)⟩
 
 end EventReuse.Spec

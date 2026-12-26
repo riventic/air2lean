@@ -1,0 +1,418 @@
+{
+ "schema": 12,
+ "zig_version": "0.15.2",
+ "target_endian": "little",
+ "unchecked_ib": [
+  "for_len",
+  "copy_len",
+  "slice_end",
+  "slice_sentinel",
+  "slice_nonnull"
+ ],
+ "profile": {
+  "name": "abi64-le-v1",
+  "target_triple": "x86_64-linux.5.10...6.16-musl",
+  "pointer_bits": 64,
+  "endian": "little",
+  "abi": "musl",
+  "zig_version": "0.15.2",
+  "backend": "stage2_llvm",
+  "cpu": "x86_64",
+  "features": [
+   "64bit",
+   "cmov",
+   "cx8",
+   "fxsr",
+   "idivq_to_divl",
+   "macrofusion",
+   "mmx",
+   "nopl",
+   "slow_3ops_lea",
+   "slow_incdec",
+   "sse",
+   "sse2",
+   "vzeroupper",
+   "x87"
+  ],
+  "build_mode": "ReleaseSafe",
+  "float_mode": "per-instruction",
+  "error_set_bits": 16,
+  "error_layout": "type-table",
+  "error_tracing": false,
+  "link_libc": false,
+  "link_mode": "static",
+  "export_stage": "analyzed-air"
+ },
+ "name": "values.okChoiceOf",
+ "module": "root",
+ "src": {
+  "file": "values.zig",
+  "module": "values",
+  "decl_line": 215
+ },
+ "params": [
+  0
+ ],
+ "noalias": [],
+ "ret": 1,
+ "export": {
+  "name": "okChoiceOf",
+  "cc": "x86_64_sysv"
+ },
+ "body": [
+  {
+   "id": 0,
+   "tag": "arg",
+   "ty": 0,
+   "param": 0
+  },
+  {
+   "id": 1,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 21
+  },
+  {
+   "id": 2,
+   "tag": "call",
+   "ty": 3,
+   "callee": {
+    "ty": 4,
+    "func": "values.choiceOf",
+    "module": "root",
+    "noreturn": false
+   },
+   "args": [
+    {
+     "inst": 0
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "tag": "dbg_stmt",
+   "ty": 2,
+   "line": 2,
+   "column": 13
+  },
+  {
+   "id": 4,
+   "tag": "get_union_tag",
+   "ty": 5,
+   "args": [
+    {
+     "inst": 2
+    }
+   ]
+  },
+  {
+   "id": 21,
+   "tag": "switch_br",
+   "ty": 6,
+   "args": [
+    {
+     "inst": 4
+    }
+   ],
+   "cases": [
+    {
+     "items": [
+      {
+       "ty": 5,
+       "enum": "0"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 6,
+       "tag": "struct_field_val",
+       "ty": 7,
+       "args": [
+        {
+         "inst": 2
+        }
+       ],
+       "index": 0
+      },
+      {
+       "id": 7,
+       "tag": "dbg_var_val",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 6
+        }
+       ],
+       "name": "s"
+      },
+      {
+       "id": 8,
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 3,
+       "column": 28
+      },
+      {
+       "id": 9,
+       "tag": "struct_field_val",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 6
+        }
+       ],
+       "index": 2
+      },
+      {
+       "id": 10,
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 3,
+       "column": 20
+      },
+      {
+       "id": 11,
+       "tag": "intcast",
+       "ty": 1,
+       "args": [
+        {
+         "inst": 9
+        }
+       ]
+      },
+      {
+       "id": 12,
+       "tag": "ret_safe",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 11
+        }
+       ]
+      }
+     ]
+    },
+    {
+     "items": [
+      {
+       "ty": 5,
+       "enum": "1"
+      }
+     ],
+     "ranges": [],
+     "body": [
+      {
+       "id": 13,
+       "tag": "struct_field_val",
+       "ty": 0,
+       "args": [
+        {
+         "inst": 2
+        }
+       ],
+       "index": 1
+      },
+      {
+       "id": 14,
+       "tag": "dbg_var_val",
+       "ty": 2,
+       "args": [
+        {
+         "inst": 13
+        }
+       ],
+       "name": "n"
+      },
+      {
+       "id": 15,
+       "tag": "dbg_stmt",
+       "ty": 2,
+       "line": 4,
+       "column": 19
+      },
+      {
+       "id": 16,
+       "tag": "intcast",
+       "ty": 1,
+       "args": [
+        {
+         "inst": 13
+        }
+       ]
+      },
+      {
+       "id": 17,
+       "tag": "ret_safe",
+       "ty": 6,
+       "args": [
+        {
+         "inst": 16
+        }
+       ]
+      }
+     ]
+    }
+   ],
+   "else": [
+    {
+     "id": 18,
+     "tag": "dbg_stmt",
+     "ty": 2,
+     "line": 2,
+     "column": 13
+    },
+    {
+     "id": 19,
+     "tag": "call",
+     "ty": 6,
+     "callee": {
+      "ty": 8,
+      "func": "debug.FullPanic((function 'defaultPanic')).corruptSwitch",
+      "module": "std",
+      "noreturn": true
+     },
+     "args": []
+    },
+    {
+     "id": 20,
+     "tag": "unreach",
+     "ty": 6
+    }
+   ]
+  }
+ ],
+ "types": [
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 8,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 32,
+   "abi_size": 4,
+   "abi_align": 4
+  },
+  {
+   "k": "void",
+   "abi_size": 0,
+   "abi_align": 1
+  },
+  {
+   "k": "union",
+   "name": "values.Choice",
+   "module": "root",
+   "layout": "auto",
+   "tag": 5,
+   "fields": [
+    {
+     "name": "st",
+     "ty": 7
+    },
+    {
+     "name": "n",
+     "ty": 0
+    }
+   ],
+   "abi_size": 20,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "fn (u8) values.Choice"
+  },
+  {
+   "k": "enum",
+   "name": "@typeInfo(values.Choice).@\"union\".tag_type.?",
+   "module": "root",
+   "tag": 9,
+   "exhaustive": true,
+   "fields": [
+    {
+     "name": "st",
+     "value": "0"
+    },
+    {
+     "name": "n",
+     "value": "1"
+    }
+   ],
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "noreturn"
+  },
+  {
+   "k": "struct",
+   "name": "values.State",
+   "module": "root",
+   "layout": "auto",
+   "fields": [
+    {
+     "name": "s",
+     "ty": 10,
+     "offset": 0
+    },
+    {
+     "name": "buf",
+     "ty": 11,
+     "offset": 8
+    },
+    {
+     "name": "len",
+     "ty": 0,
+     "offset": 12
+    }
+   ],
+   "abi_size": 16,
+   "abi_align": 4
+  },
+  {
+   "k": "other",
+   "name": "fn () noreturn"
+  },
+  {
+   "k": "int",
+   "signed": false,
+   "bits": 1,
+   "abi_size": 1,
+   "abi_align": 1
+  },
+  {
+   "k": "array",
+   "len": 2,
+   "child": 1,
+   "sentinel": false,
+   "abi_size": 8,
+   "abi_align": 4
+  },
+  {
+   "k": "array",
+   "len": 4,
+   "child": 0,
+   "sentinel": false,
+   "abi_size": 4,
+   "abi_align": 1
+  }
+ ],
+ "fn_types": [
+  {
+   "ty": 4,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  },
+  {
+   "ty": 8,
+   "cc": "auto",
+   "c": false,
+   "varargs": false
+  }
+ ]
+}

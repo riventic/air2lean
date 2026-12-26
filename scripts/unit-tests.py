@@ -138,6 +138,7 @@ OUTSIDE = {
     'tests/roadmap/tuple-memory/test_cli.py': ARGUMENT,
     'tests/roadmap/undef-operands/test_args.py': ARGUMENT,
     'tests/roadmap/undef-operands/test_cli.py': ARGUMENT,
+    'tests/roadmap/undef-values/test_rejected.py': ARGUMENT,
     'tests/roadmap/union-bases/test_cli.py': ARGUMENT,
     'tests/roadmap/vector-layouts/test_lane_reads.py': ARGUMENT,
     'tests/roadmap/volatile-effects/test_cli.py': SELF_TEST,

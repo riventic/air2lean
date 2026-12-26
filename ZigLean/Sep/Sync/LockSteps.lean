@@ -131,51 +131,6 @@ theorem Fits.eupdPart (hF : L.Fits K P U ok) {Qa : FAssn} {G : ThreadId → γ} 
     (Q := fun _ _ m' _ => ∃ r, Qa r ∧ P.inv (upd G t (L.setPart g r)) m') hi hc hg htt.1 rfl
     (fun _ _ r _ hq _ hi' => ⟨r, hq, hi'⟩) (.inr htt.2)).liftMem_ok (v := ()) (m' := m) rfl).2
 
-/-- **A call of a concurrent function by a live thread on its own part** (`WP.call_steps` with
-`Fits.wp_liftPartLive`): the call's `CTriple` on the part, at any lock place that is not `gone`,
-inside another object's code too (a condition's waiter that reads a clock while it holds the lock,
-or while it is registered). The call may stop, and other threads run then: the caller's
-postcondition is for every ghost value and memory of the invariant in which `t` stands at `g` with
-the part of the call's post. -/
-theorem Fits.wp_callPart (hF : L.Fits K P U ok) (hcost : P.cost = none) {α : Type}
-    {x : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
-    {Q : α → (ThreadId → γ) → Mem → Nat → Prop} {G : ThreadId → γ} {g : γ} {t : ThreadId}
-    {m : Mem} {d : Nat} (hx : CTriple Pa x Qa) (hi : P.inv (upd G t g) m) (hc : m.current = t)
-    (hg : L.ph g ≠ .gone) (hp : Pa (L.part g))
-    (h : ∀ a G₁ m₁ r d₁, d₁ ≤ d → Qa a r → m₁.current = t →
-      P.inv (upd G₁ t (L.setPart g r)) m₁ → Q a G₁ m₁ d₁) :
-    P.WP t x Q G m d := by
-  refine WP.of_upd (g := g) hcost (WP.mono (fun a G₁ m₁ d₁ ⟨hd, r, hq, hc₁, hi₁⟩ g' =>
-      h a _ m₁ r d₁ hd hq hc₁ (by rwa [upd_upd]))
-    (WP.depth (WP.call_steps (S := fun g' r => g' = L.setPart g r) (D := fun _ _ _ _ => True)
-      (Q := fun a G₁ m₁ _ => ∃ r, Qa a r ∧ m₁.current = t ∧ P.inv (upd G₁ t (L.setPart g r)) m₁)
-      hx hcost ?_ ?_ ?_ hi hc (r := L.part g) (by rw [upd_self, L.setPart_self]) hp)))
-  · intro G m r hi hs
-    have hg' : L.ph (G t) ≠ .gone := by rw [hs, L.ph_setPart]; exact hg
-    obtain ⟨rX, hL, -, -⟩ := hF.cur t hi hg'
-    obtain ⟨ht, hj⟩ := hL.ht hg'
-    obtain ⟨rL, ho, -⟩ := hL.rest
-    obtain ⟨rR, -, -, hh⟩ := ho.part ht
-    have how := ho.owns t ht
-    rw [own_live hj, hs, L.part_setPart, L.held_setPart] at hh how
-    have hd := hL.pdisj t
-    rw [hs, L.part_setPart, L.held_setPart] at hd
-    exact ⟨⟨_, hh.split hd⟩, ⟨ho.csize ▸ ht, ho.conc.1, ho.conc.2.1⟩, how.sepL rfl rfl,
-      ho.conc.2.2⟩
-  · intro β y Pb Qb htt G m m' r v hi hs hp hr
-    have hg' : L.ph (G t) ≠ .gone := by rw [hs, L.ph_setPart]; exact hg
-    have hi' := hF.inv_cur t hi hg'
-    rw [← upd_same G t, hs] at hi'
-    obtain ⟨hsz, r', hq, hc', hi''⟩ := (hF.wp_liftPartLive (G := G) (G₀ := G) (d := 0)
-      (Q := fun v _ m' _ => ∃ r', Qb v r' ∧ m'.current = t ∧
-        P.inv (upd G t (L.setPart (L.setPart g r) r')) m') hi' rfl (by rwa [← hs]) htt
-      (by rwa [L.part_setPart]) (fun a m' r' _ hq hc' hi'' => ⟨r', hq, hc', hi''⟩)
-      (.inl (.inr hcost))).liftMem_ok hr
-    rw [L.setPart_setPart] at hi''
-    exact ⟨_, r', hq, rfl, hsz, hc', hi'', trivial⟩
-  · rintro G m m' _ r' v d' - - hi' hc' rfl hq
-    exact ⟨r', hq, hc', hi'⟩
-
 /-- The cur-aware step of a live thread on its own part (`Inv.wp_liftPartLiveCur`): the token is
 provided only for the step; the protocol's `U` is kept by its `Fits.pstep`. -/
 theorem Fits.wp_liftPartLiveCur (hF : L.Fits K P U ok) {α : Type} {x : MemM α} {Pa : FAssn}
@@ -197,6 +152,63 @@ theorem Fits.wp_liftPartLiveCur (hF : L.Fits K P U ok) {α : Type} {x : MemM α}
   obtain ⟨rX, hL, hU⟩ := (hF.inv _ _).mp hi
   exact hL.wp_liftPartLiveCur hc hg htt hp (fun a m' r' hr hq hs hc' hL' =>
     h a m' r' hr hq hc' (hF.inv_partStep hc (.inl hg) hL hU hs hL')) hret
+
+/-- **A call of a concurrent function by a live thread on its own part** (`WP.call_steps` with
+`Fits.wp_liftPartLiveCur`): the call's `CTriple` on the part and the token `cur t`, at any lock place
+that is not `gone`, inside another object's code too (a condition's waiter that reads a clock while it
+holds the lock, or while it is registered). The call may stop, and other threads run then: the
+caller's postcondition is for every ghost value and memory of the invariant in which `t` stands at `g`
+with the part of the call's post. -/
+theorem Fits.wp_callPartCur (hF : L.Fits K P U ok) (hcost : P.cost = none) {α : Type}
+    {x : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop} {G : ThreadId → γ} {g : γ} {t : ThreadId}
+    {m : Mem} {d : Nat} (hx : CTriple (Pa ⋆ Zig.cur t) x (fun a => Qa a ⋆ Zig.cur t))
+    (hi : P.inv (upd G t g) m) (hc : m.current = t) (hg : L.ph g ≠ .gone) (hp : Pa (L.part g))
+    (h : ∀ a G₁ m₁ r d₁, d₁ ≤ d → Qa a r → m₁.current = t →
+      P.inv (upd G₁ t (L.setPart g r)) m₁ → Q a G₁ m₁ d₁) :
+    P.WP t x Q G m d := by
+  refine WP.of_upd (g := g) hcost (WP.mono (fun a G₁ m₁ d₁ ⟨hd, r, hq, hc₁, hi₁⟩ g' =>
+      h a _ m₁ r d₁ hd hq hc₁ (by rwa [upd_upd]))
+    (WP.depth (WP.call_steps (S := fun g' r => g' = L.setPart g r) (D := fun _ _ _ _ => True)
+      (Q := fun a G₁ m₁ _ => ∃ r, Qa a r ∧ m₁.current = t ∧ P.inv (upd G₁ t (L.setPart g r)) m₁)
+      hx hcost ?_ ?_ ?_ hi hc (r := L.part g) (by rw [upd_self, L.setPart_self]) hp)))
+  · intro G m r hi hs
+    have hg' : L.ph (G t) ≠ .gone := by rw [hs, L.ph_setPart]; exact hg
+    obtain ⟨rX, hL, -, -⟩ := hF.cur t hi hg'
+    obtain ⟨ht, hj⟩ := hL.ht hg'
+    obtain ⟨rL, ho, -⟩ := hL.rest
+    obtain ⟨rR, hR, -, hh⟩ := ho.part ht
+    have hnc := ho.part_noCur hR
+    have how := ho.owns t ht
+    rw [own_live hj, hs, L.part_setPart, L.held_setPart] at hh how hnc
+    have hd := hL.pdisj t
+    rw [hs, L.part_setPart, L.held_setPart] at hd
+    exact ⟨⟨_, (hh.split hd).addCur (by simpa only [Ghost.add_assoc] using hnc)⟩,
+      ⟨ho.csize ▸ ht, ho.conc.1, ho.conc.2.1⟩, how.sepL rfl rfl, ho.conc.2.2⟩
+  · intro β y Pb Qb htt G m m' r v hi hs hp hr
+    have hg' : L.ph (G t) ≠ .gone := by rw [hs, L.ph_setPart]; exact hg
+    have hi' := hF.inv_cur t hi hg'
+    rw [← upd_same G t, hs] at hi'
+    obtain ⟨hsz, r', hq, hc', hi''⟩ := (hF.wp_liftPartLiveCur (G := G) (G₀ := G) (d := 0)
+      (Q := fun v _ m' _ => ∃ r', Qb v r' ∧ m'.current = t ∧
+        P.inv (upd G t (L.setPart (L.setPart g r) r')) m') hi' rfl (by rwa [← hs]) htt
+      (by rwa [L.part_setPart]) (fun a m' r' _ hq hc' hi'' => ⟨r', hq, hc', hi''⟩)
+      (.inl (.inr hcost))).liftMem_ok hr
+    rw [L.setPart_setPart] at hi''
+    exact ⟨_, r', hq, rfl, hsz, hc', hi'', trivial⟩
+  · rintro G m m' _ r' v d' - - hi' hc' rfl hq
+    exact ⟨r', hq, hc', hi'⟩
+
+/-- `Fits.wp_callPartCur` of a contract that does not name the running thread. -/
+theorem Fits.wp_callPart (hF : L.Fits K P U ok) (hcost : P.cost = none) {α : Type}
+    {x : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop} {G : ThreadId → γ} {g : γ} {t : ThreadId}
+    {m : Mem} {d : Nat} (hx : CTriple Pa x Qa) (hi : P.inv (upd G t g) m) (hc : m.current = t)
+    (hg : L.ph g ≠ .gone) (hp : Pa (L.part g))
+    (h : ∀ a G₁ m₁ r d₁, d₁ ≤ d → Qa a r → m₁.current = t →
+      P.inv (upd G₁ t (L.setPart g r)) m₁ → Q a G₁ m₁ d₁) :
+    P.WP t x Q G m d :=
+  hF.wp_callPartCur hcost hx.frame hi hc hg hp h
 
 /-- An instrumentation tick with its EXACT computed memory post, paid by the caller's part
 (`Fits.wp_liftPartUnjoined` at `Zig.tick`): the continuation retains all unchanged memory

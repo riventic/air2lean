@@ -158,6 +158,8 @@ structure Inv (G : ThreadId → Gh) (m : Mem) : Prop where
   kids : ∀ u r out A d, G u = .kid r out A d → KidA out A d r
   main : ∃ ph r B, G 0 = .main ph r B ∧ B.Ok ∧ MainA B ph r ∧ Shape B G m ph
   t0 : m.threads[0]? = some mainRec
+  /-- A kid's record lists no instance before it runs. -/
+  fresh : ∀ u r out A, G u = .kid r out A false → m.tlsOf u = #[]
 
 def proto : Proto Tgt Gh where
   inv := Inv
@@ -218,6 +220,16 @@ theorem ownOf_upd {G : ThreadId → Gh} {m m' : Mem} {u : ThreadId} {g : Gh}
 /-- A thread start's registration in the thread table. -/
 theorem setTls_threads (m : Mem) (u : ThreadId) (ids : Array (BlockId × BlockId)) :
     (m.setTls u ids).threads = m.threads.modify u fun r => { r with tls := ids } := rfl
+
+/-- A spawn adds a record without instances. -/
+theorem fork_tlsOf {m m' : Mem} {rec : ThreadRec} {u : ThreadId} (hth : m'.threads = m.threads.push rec)
+    (hr : rec.tls = #[]) (h : m.threads.size ≤ u ∨ m.tlsOf u = #[]) : m'.tlsOf u = #[] := by
+  have h : m.tlsOf u = #[] := h.elim (fun h => by simp [Mem.tlsOf, Array.getElem?_eq_none h]) id
+  unfold Mem.tlsOf at h ⊢
+  rw [hth, Array.getElem?_push]
+  split
+  · simp [hr]
+  · exact h
 
 /-- A kid's thread start changes only its own record. -/
 theorem setTls_get_ne {m : Mem} {u v : ThreadId} {ids : Array (BlockId × BlockId)} (h : v ≠ u) :
@@ -338,7 +350,7 @@ theorem kid_done {G : ThreadId → Gh} {m m₁ m' : Mem} {u : ThreadId} {r r' rO
     intro v jn jo hr
     obtain ⟨tls, hr'⟩ := setTls_kidRec (u := u) (ids := ids) hr
     exact ⟨tls, by rw [ht']; exact hr'⟩
-  refine ⟨⟨rO, ?_⟩, fun w h' o' A'' d' hw => ?_, ?_, ?_⟩
+  refine ⟨⟨rO, ?_⟩, fun w h' o' A'' d' hw => ?_, ?_, ?_, fun w _ _ _ hw => ?_⟩
   · rw [ownOf_upd hjb hj]; exact ho
   · by_cases hwu : w = u
     · subst hwu; rw [upd_self] at hw; cases hw
@@ -389,6 +401,10 @@ theorem kid_done {G : ThreadId → Gh} {m m₁ m' : Mem} {u : ThreadId} {r r' rO
       exact ⟨by rw [hsz]; exact hsz', hkid _ _ _ r1, hik 1 _ k1 (.inr rfl), hnone 2 hn⟩
     | mid | j1 | w1 | j2 | w2 => exact both _ _ _ hsh
   · rw [ht', setTls_get_ne (Ne.symm hu0)]; exact hi.t0
+  · by_cases hwu : w = u
+    · subst hwu; rw [upd_self] at hw; cases hw
+    · rw [upd_ne _ _ hwu] at hw
+      rw [Mem.tlsOf_of_threads ht', Mem.tlsOf_setTls_ne _ _ hwu]; exact hi.fresh w _ _ _ hw
 
 /-- **The kid's end** (`tlsExit`): its part is its output, with 9, and its instance `b`; the exit
 frees the instance, and the kid is done.
@@ -443,6 +459,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
   | bumpTwice out =>
     obtain ⟨r, A, rfl⟩ := hg
     obtain ⟨hut, rO, bo, ho, hob, ho0, hA, hp⟩ := kid_facts hi hu hgu
+    have hfr : ({ m with current := u } : Mem).tlsOf u = #[] := Inv.fresh hi u _ _ _ hgu
     unfold dispatch
     fsym [WP.liftMem_tlsEnter_fowned (P := proto) tlsInit_ok, bumpTwice_eq, tlsInit, tlsOwn_ids,
       Mem.setTls_current, Mem.setTls_threads_size, setTls_threads, Array.size_modify,
@@ -477,7 +494,7 @@ theorem start (σ : Placement) : ∃ rO Ac, Ac % 4 = 0 ∧ ∃ r, (cnt Ac 7 ⋆ 
     initRes_holds_plain σ gs0 (by intro g hg; simp at hg; subst hg; rfl)
   have hs := Mem.init_fseq σ gs0 (by simp [Mem.GlobalsFit, gs0, LawfulEnc.size_encode_u32])
   have ho := FOwned.one (m := { mem0 σ with current := 0 })
-    (Holds.congrMem (m := Mem.ofGlobals σ gs0) rfl rfl hh) rfl rfl rfl hs.2.1 hs.2.2
+    (hh.setTls (t := 0) rfl _) rfl rfl rfl hs.2.1 hs.2.2
     (Mem.MsgCov.of_atomics rfl) (fun v => by simp [Ghost.plain]) (fun _ => rfl)
   have hg' : (gblock 0 (Enc.encode (7 : BitVec 32)) 4 .global ⋆ emp) r1 := hg
   obtain ⟨Ac, hg⟩ := sep_emp.mp hg'
@@ -516,8 +533,10 @@ theorem inv_start {m : Mem} {r rO : Res} {a b : Ptr} {ka kb : BlockId} {Aa Ab Ac
   obtain ⟨rM, rK, hd, rfl, hM, hK⟩ := sep_assoc' hBlocks
   refine ⟨B, rM, rK, rfl, hd, hM, hK, ⟨_, by rw [ownOf_main]; exact ho'⟩, fun u _ _ _ _ hu => ?_,
     ⟨.pre, rsum rM rK, B, upd_self _ _ _, hB, hAll, by rw [hth]; rfl, fun u hu => ?_⟩,
-    by rw [hth]; rfl⟩
-  · by_cases h0 : u = 0
+    by rw [hth]; rfl, fun u _ _ _ hu => ?_⟩
+  rotate_right
+  all_goals try
+    by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu; cases hu
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]
@@ -550,7 +569,8 @@ theorem inv_spawn_pre {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId} {B :
   have hjb1 : joinedB m 1 = false := by
     simp [joinedB, Array.getElem?_eq_none (show m.threads.size ≤ 1 by omega)]
   obtain ⟨hab, -, ha0, -, hAa, -⟩ := id hB
-  refine ⟨⟨rO, ?_⟩, fun u h c ac dn hu => ?_, ⟨.one, rP, B, upd_self _ _ _, hB, hPa, ?_⟩, ?_⟩
+  refine ⟨⟨rO, ?_⟩, fun u h c ac dn hu => ?_, ⟨.one, rP, B, upd_self _ _ _, hB, hPa, ?_⟩, ?_,
+    fun u _ _ _ hu => fork_tlsOf hth rfl (.inl ?_)⟩
   · have e : ownOf (upd (upd G 1 (.kid rK B.a B.A1 false)) 0 (.main .one rP B)) m' =
         upd (upd (ownOf G m) 0 rP) 1 rK := by
       funext u
@@ -574,6 +594,8 @@ theorem inv_spawn_pre {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId} {B :
     · rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega),
         hn u (by unfold ThreadId at *; omega)]
   · rw [hth, Array.getElem?_push, if_neg (by omega)]; exact hi.t0
+  · rw [hsz]
+    exact Nat.pos_of_ne_zero fun h0 => by subst h0; rw [upd_self] at hu; cases hu
 
 /-- The second spawn: kid 2 gets `b`; `main` keeps its instance, which it then increments
 (`.mid`). -/
@@ -617,7 +639,8 @@ theorem inv_spawn_one {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId} {B :
     · simp [upd, hw]
   obtain ⟨-, hbb, -, hb0, -, hAb, -⟩ := id hB
   refine ⟨rfl, hc, main_tlsIn ht0, rO, ⟨⟨rO, by rw [e]; exact ho'⟩, fun u h c ac dn hu => ?_,
-    ⟨.mid, rC, B, upd_self _ _ _, hB, hCa, ?_⟩, ht0⟩, by rw [e, hX]; exact ho'⟩
+    ⟨.mid, rC, B, upd_self _ _ _, hB, hCa, ?_⟩, ht0, fun u _ _ _ hu => fork_tlsOf hth rfl ?_⟩,
+    by rw [e, hX]; exact ho'⟩
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ h0] at hu
@@ -634,6 +657,11 @@ theorem inv_spawn_one {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId} {B :
       exact ⟨h', d', hd', by rw [upd_ne _ _ (by decide), upd_ne _ _ (by decide)]; exact hk⟩
     · rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega),
         hn u (by unfold ThreadId at *; omega)]
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · by_cases h2 : u = 2
+      · exact .inl (by rw [hsz, h2]; exact Nat.le_refl 2)
+      · rw [upd_ne _ _ h0, upd_ne _ _ h2] at hu; exact .inr (hi.fresh u _ _ _ hu)
 
 /-- `main`'s increment ends at the first join: its instance holds 8. -/
 theorem inv_mid {G : ThreadId → Gh} {m m' : Mem} {r r' rO : Res} {B : Blks}
@@ -651,7 +679,8 @@ theorem inv_mid {G : ThreadId → Gh} {m m' : Mem} {r r' rO : Res} {B : Blks}
   have hik : ∀ w, w ≠ 0 → IsKid B (upd G 0 (.main .mid r B)) w none →
       IsKid B (upd G 0 (.main .j1 r' B)) w none :=
     fun w hw ⟨h', d', hd', hk⟩ => ⟨h', d', hd', by rw [hG w hw]; exact hk⟩
-  refine ⟨⟨rO, ?_⟩, fun u h c ac dn hu => ?_, ⟨.j1, r', B, upd_self _ _ _, hB, hC, ?_⟩, ?_⟩
+  refine ⟨⟨rO, ?_⟩, fun u h c ac dn hu => ?_, ⟨.j1, r', B, upd_self _ _ _, hB, hC, ?_⟩, ?_,
+    fun u _ _ _ hu => ?_⟩
   · have e : ownOf (upd G 0 (.main .j1 r' B)) m' =
         upd (ownOf (upd G 0 (.main .mid r B)) m) 0 r' := by
       funext w
@@ -668,6 +697,9 @@ theorem inv_mid {G : ThreadId → Gh} {m m' : Mem} {r r' rO : Res} {B : Blks}
     exact ⟨by rw [hth]; exact hsz, hrec _ _ _ r1, hrec _ _ _ r2, hik 1 (by decide) k1,
       hik 2 (by decide) k2, fun w hw => by rw [hG w (by unfold ThreadId at *; omega)]; exact hn w hw⟩
   · rw [hth]; exact hi.t0
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [Mem.tlsOf_of_threads hth]; exact hi.fresh u _ _ _ (by rw [← hG u h0]; exact hu)
 
 /-- **`main`'s join call**: it consumes the kid's handle and waits. -/
 theorem inv_call {G : ThreadId → Gh} {m : Mem} {B : Blks} {r : Res} {ph ph' : Ph} {k : ThreadId}
@@ -695,7 +727,8 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {B : Blks} {r : Res} {ph ph' : 
   obtain ⟨rO, ho⟩ := hi.own
   obtain ⟨p, q, B', h0, hB, hma, hsh⟩ := hi.main
   rw [upd_self] at h0; cases h0
-  refine ⟨⟨rO, ?_⟩, fun u r' out A d hu => ?_, ⟨ph', r, B, upd_self _ _ _, hB, ?_, ?_⟩, ?_⟩
+  refine ⟨⟨rO, ?_⟩, fun u r' out A d hu => ?_, ⟨ph', r, B, upd_self _ _ _, hB, ?_, ?_⟩, ?_,
+    fun u _ _ _ hu => ?_⟩
   · have e : ownOf (upd G 0 (.main ph' r B)) (m.claimed k rec) =
         ownOf (upd G 0 (.main ph r B)) m := by
       funext u
@@ -712,6 +745,10 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {B : Blks} {r : Res} {ph ph' : 
     · exact both _ _ _ _ _ hsh self (other 2 (by decide))
     · exact both _ _ _ _ _ hsh (other 1 (by decide)) self
   · rw [claimed_ne (by rcases hk with ⟨-, rfl, -⟩ | ⟨-, rfl, -⟩ <;> decide)]; exact hi.t0
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [hne _ _ h0] at hu
+      rw [tlsOf_claimed hr]; exact hi.fresh u _ _ _ (by rw [hne _ _ h0]; exact hu)
 
 /-- `main` may wait for a kid whose handle it consumed. -/
 theorem kid_valid {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (hi : Inv G m)
@@ -757,7 +794,7 @@ theorem inv_join_j1 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r rk1 : Res} 
     have := ho.disj (u := 0) (v := 1) (by rw [hsz]; decide) (by rw [hsz]; decide) (by decide)
     rwa [e0, e1] at this
   refine ⟨rsum r rk1, hc, ⟨rO, ?_⟩, fun u h c ac dn hu => ?_, ⟨.j2, rsum r rk1, B, upd_self _ _ _,
-    hB, ⟨r, rk1, hdk, rfl, hma, hka1⟩, ?_⟩, ?_⟩
+    hB, ⟨r, rk1, hdk, rfl, hma, hka1⟩, ?_⟩, ?_, fun u _ _ _ hu => ?_⟩
   · have e : ownOf (upd G 0 (.main .j2 (rsum r rk1) B)) m' =
         upd (upd (ownOf G m) 1 rnil) 0 (rsum r rk1) := by
       funext u
@@ -781,6 +818,12 @@ theorem inv_join_j1 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r rk1 : Res} 
       exact ⟨h'', d'', hd'', by rw [upd_ne _ _ (by decide)]; exact hk⟩
     · rw [upd_ne _ _ (by unfold ThreadId at *; omega), hn u hu]
   · rw [hth, Array.getElem?_setIfInBounds_ne (by decide)]; exact hi.t0
+  · by_cases h0 : u = 0
+    · subst h0; rw [upd_self] at hu; cases hu
+    · rw [upd_ne _ _ h0] at hu
+      have h1 : (1 : Nat) ≠ u := fun h => by subst h; rw [hf1] at hu; cases hu
+      unfold Mem.tlsOf
+      rw [hth, Array.getElem?_setIfInBounds_ne h1]; exact hi.fresh u _ _ _ hu
 
 /-- The join of kid 2: `main` gets `b` back, with 9; every record is consumed. -/
 theorem inv_join_j2 {G : ThreadId → Gh} {m m' : Mem} {B : Blks} {r rk2 : Res} {out : Ptr}

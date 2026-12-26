@@ -434,7 +434,8 @@ theorem inv_setTls {G : ThreadId → Gh} {m : Mem} {rp : Res} {p : Ph} (hp : p.i
         rw [upd_upd]
         exact R_upd (by rw [upd_self, upd_self]; rfl) (by rw [upd_self, upd_self]; rfl) hR
     rw [upd_upd] at this
-    exact this.setTls 1 ids
+    refine this.setTls 1 ids ((hu.shape.tls_prod (by rw [upd_self]; exact hp)).trans ?_)
+    rw [upd_self]; rfl
   · by_cases e : u = 1
     · subst e; rw [upd_self, upd_self]; exact ⟨rfl, rfl, rfl⟩
     · rw [upd_ne _ _ e, upd_ne _ _ e]; exact ⟨rfl, rfl, rfl⟩

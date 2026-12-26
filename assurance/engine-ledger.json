@@ -3066,18 +3066,6 @@
    "deletion_plan": ""
   },
   {
-   "id": "long-walk-cost",
-   "title": "one walk of a long function costs about twice as much as the walks of its parts",
-   "status": "open",
-   "requester": "fsym-step-budget (claude/fsym-step-budget, PR #1532)",
-   "progress": "",
-   "request": "`round` of SHA-256 and SHA-512 (64 and 80 unrolled rounds) closes in one `fsym` each: 1,983,496 and 2,482,241 heartbeats (in thousands of raw ones), against about 1.1M and 1.3M for the 12 theorems of each version by parts. The file then takes 315 to 415 s on the Mac against 168 to 179 s: the two walks are one task each, while the parts are elaborated side by side, and a fault in the code costs a mutant run two whole walks. Wanted: find what a step costs more late in a walk than early (not profiled yet; the parts start from a small context, a walk keeps the hypotheses of all rounds before), so that a long walk costs what its parts cost. The one-walk proofs are in commit c526c4490d.",
-   "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
-   ],
-   "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies."
-  },
-  {
    "id": "join-right-lock-families",
    "title": "The right to join a thread is a resource only in programs whose threads share no word",
    "status": "open",
@@ -3108,14 +3096,12 @@
   {
    "id": "undef-field-return",
    "title": "a function that returns a constant with an undefined field is not translated",
-   "status": "open",
+   "status": "closed",
    "requester": "A02 (software SHA-2, claude/a02-sha2-hash)",
-   "progress": "",
+   "progress": "DONE (claude/a02-undef-return). `Air2Lean/UndefFlow.lean` finds every value of the program that can have undefined parts: constants, stores, locals, block results, results and arguments of calls, and the aggregates, optionals, error unions and unions made of them. `Func.raw` lists them, and they are carried as `Zig.Bytes T` (docs/generated-code.md, \"Values with undefined parts\"); this replaces `rawFunctions`. A read of an undefined part is `.unspecified` as before. An undefined constant that a use needs whole is rejected. Fixture on all four versions, with native rows: tests/roadmap/undef-values. In the library, owned bytes that are no value split into pieces and join again (`EUpd.split_pieces`, `EUpd.join_pieces`, ZigLean/Sep/Mem/Struct.lean), and `free` takes the pieces (`FTotalTriple.free_room_pieces`). std's `hash` is translated and proved: `hash256_spec` and `hash512_spec` (tests/roadmap/std-sha2/StdSha2/Hash.lean) replace the theorems about `update; final`.",
    "request": "std's `Sha2x32.init` and `Sha2x64.init` end in `return Self{ .s = ..., .buf = undefined, .buf_len = 0, .total_len = 0 }`. The export has this as a `ret` of a constant with an `undefined` field, and the translator rejects the function on 0.14.1 to 0.17.1: \"crypto.sha2.Sha2x32(...).init: inst 0: an `undefined` operand is outside the subset\" (`checkUndefOperands`, Air2Lean/Check.lean). So no caller of `init` is translated, among them `hash`, and with them every std hash that starts from such a state. Reproducer: an export of tests/roadmap/std-sha2/sha2.zig that calls `sha2.Sha256.hash(ptr[0..len], out, .{})`. The value has a form already: a function whose result is only copied returns `Zig.Bytes T` (`rawFunctions`), and a store of the same constant writes the bytes of its undefined parts as undefined (`undefParts`). Wanted: `ret` (and `br`) of a partly undefined constant makes the function return `Zig.Bytes T` with these bytes; a caller that reads the whole value decodes it and stops with `.unspecified`, as for the raw functions there are.",
-   "workaround_sites": [
-    "tests/roadmap/std-sha2/StdSha2/Stream.lean"
-   ],
-   "deletion_plan": "Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`."
+   "workaround_sites": [],
+   "deletion_plan": ""
   },
   {
    "id": "join-context-fact-copies",
@@ -3610,7 +3596,7 @@
    "title": "Certificates take only integer selectors and no labeled switch",
    "status": "open",
    "requester": "V01, claude/v01-arms (2026-12-26)",
-   "progress": "Not started.",
+   "progress": "Not started. Selectors that are enums or a union's tag certify since #1579; labeled switches do not.",
    "request": "`Sem` has the arms (#1604); the generator rejects them (\"a switch on a non-integer\"). Reproducer: Air2Lean/Certificate.lean.",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
@@ -3644,6 +3630,73 @@
    "request": "Reproducers (heads of Proofs/Iogroup/AirCert.lean and Proofs/Threads/AirCert.lean): `Io.Mutex.{lock,lockUncancelable,tryLock,unlock}` and `threads.claim` (\"an atomic op on a type outside the fragment\"); `threads.claimOnce` (\"inst 1: an operand outside the fragment\").",
    "workaround_sites": [],
    "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "p09-budget-loops",
+   "title": "No generator family covers a loop that calls a clock and a solver by contract until a deadline or a cap",
+   "status": "open",
+   "requester": "STD-10 lane (branch claude/std10-paused, 2026-12-26)",
+   "progress": "Open. Two loops have hand-written invariants: `solveUntil.loop7` (tests/roadmap/deadline-budget, a `CTriple` walk) and `solvePaused.loop8` (tests/roadmap/event-reuse, a `WP` walk whose body also waits on an event). Both invariants say only that a run of `Zig.Budget.Run` (Proofs/Shared/Budget.lean) of as many rounds as the counter leads from the states at the loop's entry to the current ones, next to what the thread owns; the measure is `cap - i`.",
+   "request": "A family next to the retry and the offer family: a counted loop whose body calls functions with contracts over abstract states (`Zig.Budget.Model`) and leaves the loop at an answer. The invariant is the relation that the contracts' steps compose, with the counter as the number of rounds, and the frame of the calls. The same family needs a form for `Proto.WP`, where the body is a protocol step and the states live in the thread's part.",
+   "workaround_sites": [
+    "tests/roadmap/deadline-budget/DeadlineBudget/Client.lean",
+    "tests/roadmap/event-reuse/EventReuse/Paused.lean"
+   ],
+   "deletion_plan": "Delete `solveUntil.loop7.inv/.meas/.post` in Client.lean and `LoopInv`/`LoopPost` in Paused.lean; `scripts/invgen.py` writes them."
+  },
+  {
+   "id": "p09-aux-decl-bound",
+   "title": "A walk under a deadline cannot replace a section variable while a loop's bound is open",
+   "status": "open",
+   "requester": "STD-10 lane (branch claude/std10-paused, 2026-12-26)",
+   "progress": "Open. At a loop the walk of the body determines the stops of one run, so the bound is an unknown (`?b`) whose context has every local of the goal, also the entry that Lean keeps for the theorem's own name. When the body loads a pointer whose value the state names by a section variable `f`, the equation `loaded = f` is substituted (`substRecorded`). Lean's `substEq` then has to clear that entry, because its type names `f`, and fails: \"target depends on\" the theorem's own name, through the context of `?b`. The equation stays, and a contract about `f` does not unify with the call of the loaded pointer (\"no rule for the command\").",
+   "request": "The unknowns that the loop rule opens (`loopInvRule?`, ZigLean/Sep/Fsym/Auto.lean) get a context without the entries for the theorems being proved (`LocalDecl.isAuxDecl`). Test: `solveUntil_total` with `io f hv sv hC hM` as section variables.",
+   "workaround_sites": [
+    "tests/roadmap/deadline-budget/DeadlineBudget/Client.lean"
+   ],
+   "deletion_plan": "State `solveUntil_total` and `solveWithin_total` with the section's variables, as the partial theorems."
+  },
+  {
+   "id": "tls-instance-resource",
+   "title": "No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one",
+   "status": "closed",
+   "requester": "E03 (Io.Threaded.operate, claude/e03-operate)",
+   "progress": "DONE (claude/tls-resource). `EnvKey.tls t` with the value `Mem.tlsOf t`, and only shared fragments: `tlsRec t ids` is duplicable knowledge, as a thread registers its instances once (`EnvKey.Le`, `EnvKey.Exclusive`; the row proposed `envOwn`, which every registration and join would have had to carry). `FTotalTriple.tlsPtr` (`@[fsym]`, local by `ThreadLocal.tlsPtr`) reads `cur t ⋆ tlsRec t ids`. A thread gets the fragment at its start or later (`WP.liftMem_tlsEnter_known`, `FOwned.knowTls`), `main` at the program's start (`FTriple.run_init_tls`), and the call rules of the protocols hand `cur t` to a contract (`WP.call_steps` and its clients). `Mem.env_putEnv_self` and `EnvKey.In` carry the condition `t < m.threads.size`. Regressions: tests/roadmap/sep-auto/SepAuto/TlsPtr.lean (`bump_spec`, `twice`, `stop`, `main_run`; refused: `tlsPtr_no_contract` for a precondition without the running thread's fragment, `other_thread_no_contract`).",
+   "request": "`Io.Threaded`'s slots begin with `Syscall.start`, which reads the `threadlocal` `Thread.current` (`tlsPtr`). A slot contract is a `CTriple`: it speaks about every memory in which the thread holds the precondition. Which block is the thread's instance is in the memory's thread records, which no resource holds, so the same resources fit a memory without the instance, where `tlsPtr` is `.illegal`: for a satisfiable precondition the contract is false (`tlsPtr_no_contract`). The futex slots are therefore proved in a protocol only (`Proto.WP`, ZigLean/Sep/Std/ThreadedSyscall.lean), and `operate` cannot be proved to meet the file contracts of ZigLean/Sep/Iface/FileIface.lean. Proposal (it changes the core resources, so it needs a decision before it is built): a key `.tls t` of the environment fragments (`EnvKey`, `envOwn`, ZigLean/Mem/Lemmas.lean) with the value `m.tlsOf t`, written by `setTls`; a rule for `tlsPtr` from `cur t ⋆ envOwn (.tls t) ids`, with its locality; and the start of a thread and of `main` that hand the thread its fragment. Open point: `putEnv` then has no effect for a thread without a record, so `env_putEnv_self` needs the condition `t < m.threads.size`. Rejected: a premise of the contract about the memory (`CTriple` would be another judgment), and a contract that only a protocol can use (a client of the vtable could not call it).",
+   "workaround_sites": [],
+   "deletion_plan": ""
+  },
+  {
+   "id": "fork-join-tls",
+   "title": "`ForkJoin` has no program with `threadlocal` globals",
+   "status": "open",
+   "requester": "E03, claude/tls-resource (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`FJ.Rel` and the rules name whole thread records without instances (`{ spawner := 0, joined := false }`), so no thread that registered its instances fits, and `start` asks for a table without them. Wanted: the relation speaks of a record up to its instances, and the start rule registers them. No workaround in the tree: tests/roadmap/thread-locals has its own protocol. Reproducer: `FJ.Rel` and `start` in ZigLean/Sep/Sync/ForkJoin.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "threaded-status-word",
+   "title": "No rule for the cancelation status word of a thread that `Io.Threaded` started",
+   "status": "open",
+   "requester": "E03, claude/tls-resource (2026-12-26)",
+   "progress": "Not started.",
+   "request": "`Syscall.start` and `finish` are proved for other threads only. Wanted: a rule for the word that the worker shares with the thread that cancels it, so that `operate` meets its slot's contract (E03). Reproducer: ZigLean/Sep/Std/ThreadedSyscall.lean (module doc).",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "long-walk-cost",
+   "title": "one walk of a long function costs about twice as much as the walks of its parts",
+   "status": "open",
+   "requester": "fsym-step-budget (claude/fsym-step-budget, PR #1532)",
+   "progress": "",
+   "request": "`round` of SHA-256 and SHA-512 (64 and 80 unrolled rounds) closes in one `fsym` each: 1,983,496 and 2,482,241 heartbeats (in thousands of raw ones), against about 1.1M and 1.3M for the 12 theorems of each version by parts. The file then takes 315 to 415 s on the Mac against 168 to 179 s: the two walks are one task each, while the parts are elaborated side by side, and a fault in the code costs a mutant run two whole walks. Wanted: find what a step costs more late in a walk than early (not profiled yet; the parts start from a small context, a walk keeps the hypotheses of all rounds before), so that a long walk costs what its parts cost. The one-walk proofs are in commit c526c4490d.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean, as in commit c526c4490d, where mutations.py has the matching copies."
   },
   {
    "id": "stuck-step-tried-per-case",

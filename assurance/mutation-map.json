@@ -1789,6 +1789,31 @@
           "category": "layout"
         },
         {
+          "name": "undef-constant-as-filler",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
+          "name": "undef-part-defined-by-copy",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
+          "name": "undef-operand-bytes-dropped",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
+          "name": "undef-optional-flag-ignored",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
+          "name": "undef-error-code-ignored",
+          "path": "tests/roadmap/undef-values/check.sh",
+          "category": "other"
+        },
+        {
           "name": "error-code-as-number",
           "path": "tests/roadmap/global-init/mutants.py",
           "category": "other"
@@ -2023,9 +2048,12 @@
         {"name": "reads-the-wall-clock", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
         {"name": "timeout-reported-as-cap", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
         {"name": "cap-off-by-one", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
-        {"name": "budget-dropped", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"}
+        {"name": "budget-dropped", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
+        {"name": "event-paused-cap-off-by-one", "path": "tests/roadmap/event-reuse/mutations.py", "category": "other"},
+        {"name": "event-paused-expired-is-solved", "path": "tests/roadmap/event-reuse/mutations.py", "category": "other"},
+        {"name": "event-paused-client-goes-on", "path": "tests/roadmap/event-reuse/mutations.py", "category": "other"}
       ],
-      "note": "The solver budget over the translated std.Io is proved for every Io and every solver (deadline-budget/DeadlineBudget/Client.lean); its five mutants change the translated code. Deadline boundary, timeout, wake-before-timeout and wake-at-timeout contracts are kernel theorems (Contracts.lean) and runtime cases (Runtime.lean). The two mutants of ZigLean/Conc/TimedBudget.lean count as killed only by errors inside its named soundness theorems (mutations.py, CI deadline-case step)."
+      "note": "The solver budget over the translated std.Io is proved for every Io and every solver (deadline-budget/DeadlineBudget/Client.lean); its five mutants change the translated code. A solver that waits on an `Io.Event` between its steps is proved in every client's protocol (event-reuse/EventReuse/Paused.lean); each of its three mutants breaks the proof and a kernel-computed run. Deadline boundary, timeout, wake-before-timeout and wake-at-timeout contracts are kernel theorems (Contracts.lean) and runtime cases (Runtime.lean). The two mutants of ZigLean/Conc/TimedBudget.lean count as killed only by errors inside its named soundness theorems (mutations.py, CI deadline-case step)."
     },
     "C05": {
       "categories": [
@@ -4818,6 +4846,10 @@
         {"name": "digest-unswapped", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "short-buffer-flushed", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "padding-mark", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "init-word", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "init-buffer-defined", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "message-dropped", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "digest-into-state", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {
           "name": "castagnoli-dropped",
           "path": "tests/roadmap/asm-crc32/Runner.lean",
@@ -4839,7 +4871,7 @@
           "category": "other"
         }
       ],
-      "note": "ASM-07 per architecture (test_premises.py): a theorem names the half it relies on, and neither half covers the other's targets. asm-a64: Runner.lean's mutants are the translated blocks with one instruction changed, refuted by the native results of the whole blocks (native.sh, on an aarch64 host). std-sha2: mutations.py's mutants are faults in the translation of std's software `round`, `update` and `final`, each rejected by the theorem of its function (check.sh). asm-crc32: Runner.lean's mutants are the CRC32 blocks of the client with the instruction changed, refuted by the native checksums (native.sh, on an aarch64 host). aarch64 model (check-a64.sh, on an aarch64 host): A64Probe.lean's mutants are the model with one error each, refuted by the native results; A64Decode.lean's are the blocks that one rule of the decoder or the footprint check rejects, next to an accepted block that satisfies it. x86_64 model (check-x86.sh): X86Probe.lean's mutants are the model with one error each, refuted by the native registers, memory and #DE. A02 decision 1:a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed). x86_64 vector instructions (check-x86-vector.sh, on any host): X86VectorProbe.lean's mutants are the model with one error each, refuted by the recorded native lines, which the probe must print again on an x86_64 CPU with SHA and AVX"
+      "note": "ASM-07 per architecture (test_premises.py): a theorem names the half it relies on, and neither half covers the other's targets. asm-a64: Runner.lean's mutants are the translated blocks with one instruction changed, refuted by the native results of the whole blocks (native.sh, on an aarch64 host). std-sha2: mutations.py's mutants are faults in the translation of std's software `round`, `update`, `final`, `init` and `hash`, each rejected by the theorem of its function (check.sh). asm-crc32: Runner.lean's mutants are the CRC32 blocks of the client with the instruction changed, refuted by the native checksums (native.sh, on an aarch64 host). aarch64 model (check-a64.sh, on an aarch64 host): A64Probe.lean's mutants are the model with one error each, refuted by the native results; A64Decode.lean's are the blocks that one rule of the decoder or the footprint check rejects, next to an accepted block that satisfies it. x86_64 model (check-x86.sh): X86Probe.lean's mutants are the model with one error each, refuted by the native registers, memory and #DE. A02 decision 1:a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed). x86_64 vector instructions (check-x86-vector.sh, on any host): X86VectorProbe.lean's mutants are the model with one error each, refuted by the recorded native lines, which the probe must print again on an x86_64 CPU with SHA and AVX"
     },
     "A03": {
       "categories": [
@@ -7191,6 +7223,11 @@
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
+        {
+          "name": "panic-inactive-field-unclassified",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
         {"name": "agg-field-next-for-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "agg-field-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-init-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -7226,6 +7263,21 @@
         {"name": "struct-field-of-other", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 
         {"name": "struct-swapped-offsets", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "area-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "isround-other-tag", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "lenor-null-as-nonnull", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "union-made-of-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "union-other-constant", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "union-other-tag", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "array-items-swapped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "array-other-sentinel", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
+        {"name": "array-constant-items-swapped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "memset-count-too-small", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "memset-other-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "memset-undefined-as-zero", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "memcpy-direction-swapped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "slice-other-length", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "slice-end-other-bound", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "agg-init-reversed","path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "agg-item-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-item-bounds-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

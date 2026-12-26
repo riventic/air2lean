@@ -5,7 +5,8 @@
 #              (Spec.lean, Client.lean), two runs complete (Runs.lean), a claim beyond the contract
 #              fails (Neg.lean), and so does each mutant, in the proof and in a run (mutations.py).
 #              The same for the wait with a timeout (Timed.lean, TimedClient.lean, TimedRuns.lean,
-#              TimedNeg.lean).
+#              TimedNeg.lean), and for a solver with a budget that waits between its steps (Paused.lean,
+#              PausedClient.lean, PausedRuns.lean, PausedNeg.lean).
 #              0.16.0: the same Lean files hold over its translation, with Timed016.lean and
 #              TimedRuns016.lean for the wait with a timeout, whose code differs.
 #              0.15.2, 0.14.1: std's `Thread.WaitGroup` in the translation of group.zig, with `reset`
@@ -80,7 +81,7 @@ for v in 0.17.1 0.16.0; do
   use "$v"
   "$translator" "$here/air/$v" -o "$root/EventReuse/Gen.lean" --namespace EventReuse \
     --prefix event_reuse. --profile abi64-le-v1 \
-    --model-registry tests/roadmap/io-open/registry-futex.json --io-model translated
+    --model-registry "$here/registry.json" --io-model translated
   build Gen
   proofs Spec Client
   if [ "$v" = 0.17.1 ]; then
@@ -93,6 +94,7 @@ for v in 0.17.1 0.16.0; do
     proofs TimedClient Runs TimedRuns016
     audit Timed016 TimedRuns016
   fi
+  proofs Paused PausedClient PausedRuns
 done
 use 0.17.1
 cmp "$root/EventReuse/Gen.lean" "$here/EventReuse/Gen.lean"
@@ -113,6 +115,7 @@ PY
 }
 neg Neg False
 neg TimedNeg "¬(G' 1).snd.Pst" 'Except.error "Timeout" = Except.error "Canceled"' 'FEvent.SleepLive L✝ E✝ P✝ t g'
+neg PausedNeg 'Verdict.capped ≠ Verdict.capped' "(G' 0).snd.ph = Ph.s1"
 python3 -B "$here/mutations.py" run "$root"
 
 # The futex, event and mutex instances of Proofs/Threadsync, over this translation.

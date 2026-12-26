@@ -46,6 +46,10 @@ structure Timing where
   Ok : Io_Timeout → Prop
   clock : EventReuse.Io → FAssn
 
+/-- A futex wait that reads the clocks `V` with the state `R`, at the timeouts whose arithmetic does not
+overflow (the name for both versions). -/
+abbrev Timing.of (V : IoClocks Io_Clock) (R : FAssn) : Timing := ⟨TOk V, Spec.clock V R⟩
+
 /-- `error.Timeout` says nothing: also a wait without a timeout returns it, after a wake-up that finds
 the event not set (`TimedRuns016.lean`, `spurious_run`). -/
 def Timing.Expired (_ : Timing) (_to : Io_Timeout) : Prop := True

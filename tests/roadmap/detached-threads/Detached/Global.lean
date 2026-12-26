@@ -282,7 +282,7 @@ theorem main_spec (σ : Placement) (v : BitVec 32) (n : Nat) :
         · by_cases hu1 : u = 1
           · subst hu1; simp [upd, Gh.res]
           · simp [upd, hu0, hu1]]
-    exact FOwned.setThread hf' _ _
+    exact FOwned.setThread hf' _ _ (by simp [Mem.tlsOf, hth, hs₁, Array.getElem_push])
   · by_cases hu0 : u = 0
     · subst hu0; rw [upd_self] at hu; cases hu
     rw [upd_ne _ _ hu0] at hu

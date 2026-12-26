@@ -150,10 +150,11 @@ theorem Mem.Has.sep_known {m : Mem} {E K : FAssn} (hE : Persistent E) (hk : m.Kn
 /-- **An environment component of the memory** (`envOwn`; the count of clock reads), next to a resource
 that has none of it. -/
 theorem Mem.Has.sep_env {m : Mem} {K : FAssn} (k : EnvKey) (h : m.Has K)
-    (hK : ∀ r, K r → ∀ v, r.gh.env ⟨k, v⟩ = 0) : m.Has (envOwn k (m.env k) ⋆ K) := by
+    (hK : ∀ r, K r → ∀ v, r.gh.env ⟨k, v⟩ = 0) (hk : k.Exclusive := by trivial) :
+    m.Has (envOwn k (m.env k) ⋆ K) := by
   obtain ⟨r, rF, h, hF, hc, ha, hh⟩ := h
   exact ⟨_, rF, envOwn_sep_intro h, hF, fun v => by simpa using hc v, fun L => by simpa using ha L,
-    hh.addEnv k fun v => by simp [hK r h v, hF]⟩
+    hh.addEnv k (fun v => by simp [hK r h v, hF]) hk⟩
 
 /-- **The plain mode**, next to a resource that the memory has. -/
 theorem Mem.Has.sep_plain {m : Mem} {K : FAssn} (hns : m.NoStack) (h : m.Has K) :

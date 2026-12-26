@@ -61,12 +61,6 @@
       "approved": "coordinator, 2026-12-25, PR #1425: predicates and code structures, not judgments"
     },
     {
-      "name": "ClockModel",
-      "module": "tests.roadmap.deadline-budget.DeadlineBudget.Client",
-      "status": "target",
-      "approved": "coordinator 2026-12-26, #1559: records of ownership predicates and ghost data, no judgment over a program"
-    },
-    {
       "name": "Conc.Proto.Gives",
       "module": "ZigLean.Sep.Sync.LockRules",
       "status": "target",
@@ -428,9 +422,9 @@
     },
     {
       "name": "Model",
-      "module": "tests.roadmap.deadline-budget.DeadlineBudget.Client",
+      "module": "Proofs.Shared.Budget",
       "status": "target",
-      "approved": "coordinator 2026-12-26, #1559: records of ownership predicates and ghost data, no judgment over a program"
+      "approved": "coordinator 2026-12-26: one shared step model for budget proofs, replaces ClockModel and Model"
     },
     {
       "name": "MutexImpl",
