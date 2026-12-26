@@ -1221,6 +1221,9 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
         throw "a function with a slice parameter and a pointer parameter"
       unless (declaredErrs f).isEmpty do
         throw "a function with a slice parameter and a parameter of a declared error set"
+      -- Its statement is for every memory (`GlobalsRo.of_noBlocks`).
+      if f.globals.any (·.block.isSome) then
+        throw "a function with a slice parameter that names a global (its block is an assumption on the memory, `Sem.GlobalsRo`)"
       -- The view runs only where the function reads memory through its viewed slices (`roBody`).
       -- `fragment` checks the slices that a call passes on (`viewCall`), once the callees are known.
       let keys := views.map (·.arg)
