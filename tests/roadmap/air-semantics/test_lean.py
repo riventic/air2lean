@@ -86,6 +86,16 @@ MUTATIONS = {
     # Names: the block of an enum's first tag name, and that of an error's name.
     'colorname-wrong-block': ('Slices', '(.pair "slices.Color" 2)', '(.pair "slices.Color" 3)', 'colorName_step', 'def'),
     'failname-wrong-block': ('Slices', '(.pair "TooLong" 6)', '(.pair "TooLong" 5)', 'failName_step', 'def'),
+    # Floats and vectors: an operation, the overflow check of a conversion, the scalar arm of a lane-wise
+    # operation, and the two vectors of a `@select`.
+    'lerp-add-as-sub': ('Floats', '(.arith .add .unchecked (.inst 0) (.inst 4))',
+                        '(.arith .sub .unchecked (.inst 0) (.inst 4))', 'lerp_step', 'def'),
+    'toi32-unchecked': ('Floatconv', '(.intFromFloat true (.inst 0))', '(.intFromFloat false (.inst 0))',
+                        'toI32_step', 'def'),
+    'udotwrap-mul-as-add': ('Vectors', '(.arith .mul .wrap (.inst 0) (.inst 1))',
+                            '(.arith .add .wrap (.inst 0) (.inst 1))', 'uDotWrap_step', 'def'),
+    'pick-lanes-swapped': ('Vectors', '(.select (.inst 0) (.inst 1) (.inst 2))',
+                           '(.select (.inst 0) (.inst 2) (.inst 1))', 'pick_step', 'def'),
 }
 
 # The functions of tests/roadmap/null-pointers that certify at Zig 0.17.1.
@@ -122,8 +132,8 @@ BINDING_MUTANTS = {
 # an application on a line of its own (`Reify.term`; one long line made the `.ilean` writer slow).
 CTOR_TYPES = {
     'Op': ('arith', 'cmp', 'div', 'ret', 'fieldPtr', 'structFieldVal', 'store', 'isNonErr', 'isErr', 'isNull',
-           'isNonNull'),
-    'ArithOp': ('mul', 'add', 'sub'), 'Mode': ('checked', 'wrap', 'sat'),
+           'isNonNull', 'select', 'intFromFloat'),
+    'ArithOp': ('mul', 'add', 'sub'), 'Mode': ('checked', 'wrap', 'sat', 'unchecked'),
     'CmpOp': ('gt', 'lt', 'eq', 'ne'), 'DivOp': ('rem', 'divTrunc'),
     'Val': ('inst', 'bool', 'int', 'errUnionErr'),
 }
