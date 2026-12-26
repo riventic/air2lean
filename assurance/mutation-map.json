@@ -6456,6 +6456,8 @@
         {"name": "struct-wrong-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
 
         {"name": "struct-put-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "struct-path-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "struct-local-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 
         {"name": "struct-field-of-other", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 

@@ -496,35 +496,35 @@ def failed_theorems(cert, result):
 # The functions of tests/roadmap/struct-values without a certificate, and why: a word of the reason.
 STRUCT_EXCLUDED = {
     'pathId': 'nested deeper', 'low': 'packed', 'where': 'error of a declared set',
-    'swapped': 'an instruction outside',
 }
-# Since 0.16.0 the comparison is over copies in locals.
-STRUCT_NEW_EXCLUDED = STRUCT_EXCLUDED | {'greater': 'place differently'}
 # A big-endian target has no dictionary for a struct in memory.
 STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
-    ['greater', 'put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'Sem.hasDicts')
+    ['put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'Sem.hasDicts')
 # Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
 # padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
 STRUCT_EXPORTS = {
     'air/0.14.1': (STRUCT_EXCLUDED, True), 'air/0.15.2': (STRUCT_EXCLUDED, False),
-    'air/0.16.0': (STRUCT_NEW_EXCLUDED, False), 'air-s390x': (STRUCT_BIG_EXCLUDED, True),
-    'air/0.17.1': (STRUCT_NEW_EXCLUDED, True),
+    'air/0.16.0': (STRUCT_EXCLUDED, False), 'air-s390x': (STRUCT_BIG_EXCLUDED, True),
+    'air/0.17.1': (STRUCT_EXCLUDED, True),
 }
 
-# Mutants of that certificate, as in `MUTATIONS`: another field read, a wrong field value, and
-# another field of a struct in memory.
+# Mutants of that certificate, as in `MUTATIONS`: another field read, another field of a struct in memory, and
+# another field of a register local (`swapped` sets its result field by field).
 STRUCT_MUTATIONS = {
     'struct-wrong-field': ('(.structFieldVal (.inst 0) 1)', '(.structFieldVal (.inst 0) 0)', 'width_step', 'def'),
     'struct-put-other-field': ('(.fieldPtr (.inst 0) 0)', '(.fieldPtr (.inst 0) 1)', 'put_step', 'def'),
+    'struct-path-other-field': ('(.fieldPtr (.inst 1) 1)', '(.fieldPtr (.inst 1) 0)', 'swapped_step', 'def'),
 }
 
 # Mutants of the generated code that the certificate is about: name -> (old, new, the first theorem
 # that must break). A struct made of its values in the wrong order, one made of a wrong value, a
-# struct of another type passed on, and the two fields' offsets exchanged in the memory dictionary.
+# struct of another type passed on, a store to the other field of a local, and the two fields' offsets
+# exchanged in the memory dictionary.
 STRUCT_GEN_MUTATIONS = {
     'struct-swapped-fields': ('{ lo := i1, hi := i2 : Range }', '{ lo := i2, hi := i1 : Range }', 'between_step'),
     'struct-wrong-value': ('hi := (9 : BitVec 32) }', 'hi := (8 : BitVec 32) }', 'origin_step'),
     'struct-field-of-other': ('let i7 ← pure ((i6).x)', 'let i7 ← pure ((i6).y)', 'reach_step'),
+    'struct-local-other-field': ('{ s.local1 with y := i6 }', '{ s.local1 with x := i6 }', 'swapped_step'),
     'struct-swapped-offsets': (
         '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 0 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 4 ',
         '({ lo := t.1, hi := t.2 } : Range)) (Zig.Enc.Parts.cons 4 (inferInstance : Zig.Enc (BitVec 32)) (Zig.Enc.Parts.last 0 ',
