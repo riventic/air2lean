@@ -59,13 +59,12 @@ The fragment:
   `@bitCast` and `==` of a packed one, and a pointer to a field;
 * floats (`Zig.Float`, §Floats): arithmetic, the division family, `@mulAdd`, `@sqrt`, rounding,
   comparisons and conversions as the generated code computes them at `--float-semantics ieee`;
-* vectors of integer and `bool` lanes (§Vectors): a vector is the aggregate of its lanes, lane 0
-  first; a lane-wise operation is the scalar arm on each lane (`evalLanes`); `@splat`,
-  `@select`, `@reduce`, `@shuffle` and the casts between an array and a vector of its items have
-  arms of their own; a vector in memory goes through its lanes' encoding (`vecEncOf`: packed
-  lanes, or the self-hosted x86_64 backend's strided lanes); an item pointer into a vector
-  exists only for lanes with a byte of their own (`byteLanes`); a vector of float lanes is no
-  value (`vecLane`);
+* vectors of integer, float and `bool` lanes (`vecLane`, §Vectors): a vector is the aggregate of
+  its lanes, lane 0 first; a lane-wise operation is the scalar arm on each lane (`evalLanes`);
+  `@splat`, `@select`, `@reduce`, `@shuffle` and the casts between an array and a vector of its
+  items have arms of their own; a vector of integers or `bool`s in memory goes through its lanes'
+  encoding (`vecEncOf`: packed lanes, or the self-hosted x86_64 backend's strided lanes); an item
+  pointer into a vector exists only for lanes with a byte of their own (`byteLanes`);
 * direct calls through an oracle (`Ctx.call`); `run` ties the oracle to the program;
 * debug instructions have no effect.
 
@@ -760,10 +759,11 @@ def structTy (f : Func) (t : TyId) : Bool :=
   | some (.tuple _) => true
   | _ => false
 
-/-- Is `c` a lane type of the vectors here: an integer or `bool` (a positive list, so a lane kind
-that a scalar arm admits later, floats, reaches no vector arm unreviewed)? -/
+/-- Is `c` a lane type of the vectors here: an integer, `bool` or a float of a Zig format (`floatFmt?`)?
+A positive list, the lanes that the checker accepts (`Check.lean`): a lane kind that a scalar arm
+admits later reaches no vector arm unreviewed. -/
 def vecLane (f : Func) (c : TyId) : Bool :=
-  f.types[c]? matches some (.int ..) || f.types[c]? matches some .bool
+  f.types[c]? matches some (.int ..) || f.types[c]? matches some .bool || (floatTy? f c).isSome
 
 /-- Is `t` an array or a vector (of `vecLane` lanes): a type with items (`array_elem_val`)? -/
 def arrayTy (f : Func) (t : TyId) : Bool :=
@@ -1508,6 +1508,9 @@ def operand (f : Func) (env : Env) : Val → Result Value
   | v@(.unionVal ..) => constAgg f.noBody v
   -- Address zero, a value of a C or `allowzero` pointer.
   | .ptrNull t => if f.nullPtr t then pure (.ptr Zig.Ptr.null) else stuck
+  -- A comptime address (`Check.lean`'s `admitIntPtr`): a pointer without a block, so every access
+  -- through it is illegal.
+  | .ptrInt t a => if f.ptrTy t then pure (.ptr ⟨none, a⟩) else stuck
   | _ => stuck
 
 /-- An operand's AIR type: an instruction's from the environment, a constant's own. -/
@@ -1558,6 +1561,11 @@ oracle (premise MTH-02, `docs/air-semantics.md` §Floats). -/
 /-- `--float-semantics compiler-rt` (`Dialect.floatSemantics`; the emitter's `FCtx.rtSuffix`). -/
 def floatRt (f : Func) : Bool := f.dialect.floatSemantics == .compilerRt
 
+/-- The `f80` of a value that is one. -/
+def Value.f80? : Value → Option (Zig.Float .f80)
+  | .float .f80 x => some x
+  | _ => none
+
 /-- `Zig.Float.softF80Chk` over the `f80` operands among `vs` where `f80` is soft-float
 (aarch64, `Dialect.floatRules`): there a float operation reads its `f80` operands through
 compiler_rt, and a noncanonical encoding is `.unspecified` (`FCtx.softF80Reads`,
@@ -1565,7 +1573,7 @@ compiler_rt, and a noncanonical encoding is `.unspecified` (`FCtx.softF80Reads`,
 none. Elsewhere `r`. -/
 def softF80 (f : Func) {α : Type} (vs : List Value) (r : Result α) : Result α :=
   if f.dialect.floatRules == .aarch64 then
-    Zig.Float.softF80Chk (vs.filterMap fun | .float .f80 x => some x | _ => none) r
+    Zig.Float.softF80Chk (vs.filterMap Value.f80?) r
   else r
 
 /-- A unary float operation of the instruction's format `fmt`: the operand must be a float of
@@ -2103,10 +2111,17 @@ def vecOperand (f : Func) (env : Env) (v : Val) : Result (List Value) :=
   | some (n, _) => do (← operand f env v).lanes n
   | none => stuck
 
-/-- One step of `@reduce` over integer or `bool` lanes: `.Add` and `.Mul` wrap (Zig's `@reduce` of
-integers), `.Min` and `.Max` by the lanes' signedness; `bool` lanes take only `.And`, `.Or` and
-`.Xor`. -/
-def reduceStep (op : ReduceOp) : Value → Value → Result Value
+/-- `@min`/`@max` of floats: a NaN gives way to the number; of `+0` and `-0`, or of a signaling NaN
+and a number, `.unspecified`. -/
+def floatMinMax (isMax : Bool) {fmt : FloatFmt} (a b : Zig.Float fmt) : Result (Zig.Float fmt) :=
+  if isMax then Zig.Float.maxChk a b else Zig.Float.minChk a b
+
+/-- One step of `@reduce`. Over integer lanes `.Add` and `.Mul` wrap (Zig's `@reduce` of integers),
+`.Min` and `.Max` go by the lanes' signedness; `bool` lanes take only `.And`, `.Or` and `.Xor`; float
+lanes only `.Add`, `.Mul` (`floatArith`: each step rounds), `.Min` and `.Max` (`floatMinMax`). A
+flagged reduction (`reduce_optimized`, MTH-09) is no `Op.reduce`: the translator makes it a flagged
+region (`FastMath.lean`). -/
+def reduceStep (f : Func) (op : ReduceOp) : Value → Value → Result Value
   | .int s w x, .int _ w' y =>
     if h : w' = w then
       let y := y.cast h
@@ -2124,6 +2139,14 @@ def reduceStep (op : ReduceOp) : Value → Value → Result Value
     | .or => pure (.bool (x || y))
     | .xor => pure (.bool (x ^^ y))
     | _ => stuck
+  | .float fmt x, y => do
+    let y ← y.asFloat fmt
+    match op with
+    | .add => pure (.float fmt (← floatArith f .add x y))
+    | .mul => pure (.float fmt (← floatArith f .mul x y))
+    | .min => pure (.float fmt (← floatMinMax false x y))
+    | .max => pure (.float fmt (← floatMinMax true x y))
+    | _ => stuck
   | _, _ => stuck
 
 /-- `@select`: lane `k` of `a` where lane `k` of the predicate `p` is true, of `b` elsewhere. -/
@@ -2133,10 +2156,11 @@ def selectOf (n : Nat) (p a b : Value) : Result Value := do
   let ys ← b.lanes n
   pure (.ofList (← (ps.zip (xs.zip ys)).mapM fun (q, x, y) => do pure (if ← q.asBool then x else y)))
 
-/-- `@reduce`: the lanes folded from lane 0 on. No Zig vector has no lanes. -/
-def reduceLanes (op : ReduceOp) : List Value → Result Value
+/-- `@reduce`: the lanes folded from lane 0 on (langref §`@reduce`: a float `.Add` or `.Mul` is
+sequential), after the check of all soft-float lanes (`softF80`). No Zig vector has no lanes. -/
+def reduceLanes (f : Func) (op : ReduceOp) : List Value → Result Value
   | [] => stuck
-  | x :: xs => xs.foldlM (reduceStep op) x
+  | x :: xs => softF80 f (x :: xs) (xs.foldlM (reduceStep f op) x)
 
 /-- One lane of a `@shuffle`: lane `k` of `a` (`xs`) or of `b` (`ys`), or a comptime value. An
 `undefined` lane has no value here (stuck). -/
@@ -2196,9 +2220,7 @@ def evalPure (f : Func) (env : Env) (i : Inst) : Result Value :=
     | some fmt => floatBin f env fmt a b (floatDivFn f op)
     | none => intBin f env i.ty a b fun s _ x y => divFn op s x y
   | .minMax isMax a b => match floatTy? f i.ty with
-    -- `@min`/`@max` of `+0` and `-0`, or of a signaling NaN and a number, is `.unspecified`.
-    | some fmt => floatBin f env fmt a b fun x y =>
-      if isMax then Zig.Float.maxChk x y else Zig.Float.minChk x y
+    | some fmt => floatBin f env fmt a b (floatMinMax isMax)
     | none => intBin f env i.ty a b fun s _ x y =>
       pure (if isMax then Zig.max s x y else Zig.min s x y)
   | .divFloat a b => match floatTy? f i.ty with
@@ -2476,7 +2498,7 @@ def evalVec (f : Func) (env : Env) (i : Inst) : Result Value :=
   | .select pred a b => match vecTy? f i.ty with
     | some (n, _) => do selectOf n (← operand f env pred) (← operand f env a) (← operand f env b)
     | none => stuck
-  | .reduce op a => do reduceLanes op (← vecOperand f env a)
+  | .reduce op a => do reduceLanes f op (← vecOperand f env a)
   | .shuffle a b mask => match vecTy? f i.ty with
     | some (n, _) =>
       if mask.size = n then do
@@ -2745,8 +2767,8 @@ def countOf? (f : Func) (t : TyId) : Option (Nat × Bool) :=
 of it, as an item of an array is? Its lanes are integers that the self-hosted x86_64 backend
 keeps at their ABI stride (`Layout.stridedLanes`), or whose bits fill their size (`u8`, `u32`),
 which every backend lays out one after the other. A `bool` lane, and a lane the LLVM backend
-packs into bits (`u3`, `u24`), has no byte of its own; nor, here, has a lane that is no `vecLane`
-(a float). A pointer to anything else: yes. -/
+packs into bits (`u3`, `u24`), has no byte of its own; nor, here, has a float lane: a vector of
+them has no encoding in memory (`vecLaneEnc`). A pointer to anything else: yes. -/
 def byteLanes (f : Func) (t : TyId) : Bool :=
   match pointee? f t with
   | some v => match f.types[v]? with
@@ -4682,15 +4704,10 @@ def kindReason (f : Func) : Nat → TyId → Option String
     | some (.errorUnion _ p) => kindReason f n p
     | some (.float n) =>
       if (floatFmt? n).isSome then none else some "a float of a width outside 16, 32, 64, 80, 128"
-    -- A vector of the lanes `vecLane` lists, the lane kinds `evalLanes`, `reduceStep` and
-    -- `vecEncOf` model; any other lane kind by a reason of its own, so a lane kind that the scalar
-    -- arms admit later (floats) does not reach the vector arms unreviewed.
+    -- A vector of the lanes `vecLane` lists, the lane kinds of `evalLanes` and `reduceStep`; the
+    -- checker rejects every other lane kind too (a pointer's).
     | some (.vector _ c) =>
-      if vecLane f c then none else
-      match f.types[c]? with
-      | some (.float _) => some "vectors of float lanes (stage 5)"
-      | some (.ptr ..) => some "vectors of pointers (not staged)"
-      | _ => some "vectors of lanes that are no integer, float, `bool` or pointer"
+      if vecLane f c then none else some "vectors of lanes that are no integer, float or `bool` (not staged)"
     | some (.array _ c _) => kindReason f n c
     | some (.struct _ layout fields) =>
       if layout == "packed" then
@@ -4746,9 +4763,9 @@ def constReason (storeOk inAgg : Bool) : Val → Option String
   | .unionVal _ _ v => constReason false true v
   | .agg _ ⟨elems⟩ => constReasons elems
   -- A pointer constant outside an aggregate is `operand`'s (`globalReason`).
-  | .ptrConst .. | .ptrNull _ => if inAgg then some "aggregate constants with a pointer part (stage 4)" else none
+  | .ptrConst .. | .ptrNull _ | .ptrInt .. =>
+    if inAgg then some "aggregate constants with a pointer part (stage 4)" else none
   | .ptrOther .. => some "comptime pointers (not staged)"
-  | .ptrInt .. => some "pointers from integers (not staged)"
   | .sliceConst .. => some "slice constants (stage 4)"
 
 /-- The first reason among the parts of an aggregate constant. -/
@@ -4762,7 +4779,7 @@ end
 def pointerTypeReason : String := "pointer constants of a type that is no pointer of the interpreter (not staged)"
 
 /-- Why `operand` has no value for the pointer constant `v` of `f`, or `none`: it takes address
-zero of a nullable pointer, and a pointer into a global that has a block (`Global.block`, set by `withGlobals` for every global of
+zero of a nullable pointer, a comptime address, and a pointer into a global that has a block (`Global.block`, set by `withGlobals` for every global of
 a program whose initial memory it can build). -/
 def globalReason (f : Func) : Val → Option String
   | .ptrConst t g _ =>
@@ -4771,6 +4788,7 @@ def globalReason (f : Func) : Val → Option String
         "has an `extern` or `threadlocal` global or an initial value without a memory encoding (`withGlobals`, not staged)")
     else if !f.ptrTy t then some pointerTypeReason else none
   | .ptrNull t => if !f.nullPtr t then some pointerTypeReason else none
+  | .ptrInt t _ => if !f.ptrTy t then some pointerTypeReason else none
   | _ => none
 
 /-- The operands that an arm evaluates (debug instructions evaluate none; a constructor
@@ -4939,7 +4957,7 @@ def shapeReasons (f : Func) (isAlloc : InstId → Bool) (tyOf : InstId → Optio
   | .ptrElemVal p _ => mem (some i.ty) ++
       operand p (byteLanes f) "an item, through its pointer, of a vector whose lanes have no byte of their own (stage 5)"
   | .sliceElemVal .. => mem (some i.ty)
-  -- A vector's comparison is its lanes' (`lane`), each an integer or `bool` (`vecLane`).
+  -- A vector's comparison is its lanes' (`lane`, of a `vecLane` kind).
   | .cmp op a _ => operand a (fun t => sameShape t && (isTag (lane t) || isFloat (lane t) ||
       f.types[lane t]? matches some .bool || f.ptrTy (lane t) ||
       ((op == .eq || op == .ne) && ((packedVal? f (lane t)).isSome || optPtrTy f (lane t)))))

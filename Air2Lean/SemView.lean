@@ -973,27 +973,38 @@ theorem selectOf_ok {n : Nat} {p a b : Value} (ha : P a) (hb : P b) : OkR P (sel
   · exact hP.lanes_ok ha hxs x hxy.1
   · exact hP.lanes_ok hb hys y hxy.2
 
-theorem reduceStep_ok (op : ReduceOp) (x y : Value) : OkR P (reduceStep op x y) := by
+theorem reduceStep_ok (f : Func) (op : ReduceOp) (x y : Value) : OkR P (reduceStep f op x y) := by
   unfold reduceStep
   split
   · split
     · exact okR_pure (hP.int _ _ _)
     · exact okR_stuck
   · split <;> first | exact okR_pure (hP.bool _) | exact okR_stuck
+  · refine okR_bind fun y => ?_
+    split <;> first | exact okR_bind fun _ => okR_pure (hP.float _ _) | exact okR_stuck
   · exact okR_stuck
 
-theorem foldlM_reduceStep_ok (op : ReduceOp) :
-    ∀ (xs : List Value) (x : Value), P x → OkR P (xs.foldlM (reduceStep op) x)
+theorem foldlM_reduceStep_ok (f : Func) (op : ReduceOp) :
+    ∀ (xs : List Value) (x : Value), P x → OkR P (xs.foldlM (reduceStep f op) x)
   | [], x, hx => by simp only [List.foldlM_nil]; exact okR_pure hx
   | y :: ys, x, _ => by
     simp only [List.foldlM_cons]
-    exact okR_bind' (hP.reduceStep_ok op x y) fun z hz => foldlM_reduceStep_ok op ys z hz
+    exact okR_bind' (hP.reduceStep_ok f op x y) fun z hz => foldlM_reduceStep_ok f op ys z hz
 
-theorem reduceLanes_ok (op : ReduceOp) {xs : List Value} (hxs : ∀ x ∈ xs, P x) :
-    OkR P (reduceLanes op xs) := by
+omit hP in
+theorem softF80_ok (f : Func) (vs : List Value) {r : Result Value} (h : OkR P r) : OkR P (softF80 f vs r) := by
+  unfold softF80 Zig.Float.softF80Chk
+  split
+  · split
+    · exact okR_throw
+    · exact h
+  · exact h
+
+theorem reduceLanes_ok (f : Func) (op : ReduceOp) {xs : List Value} (hxs : ∀ x ∈ xs, P x) :
+    OkR P (reduceLanes f op xs) := by
   cases xs with
   | nil => exact okR_stuck
-  | cons x xs => exact hP.foldlM_reduceStep_ok op xs x (hxs x (List.mem_cons_self ..))
+  | cons x xs => exact softF80_ok f _ (hP.foldlM_reduceStep_ok f op xs x (hxs x (List.mem_cons_self ..)))
 
 theorem shuffleLane_ok {f : Func} {env : Env} {xs ys : List Value} (l : ShuffleLane)
     (hxs : ∀ x ∈ xs, P x) (hys : ∀ y ∈ ys, P y) (hl : ∀ v ∈ laneVals l, OkR P (operand f env v)) :
@@ -1097,7 +1108,7 @@ theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
       · exact okR_bind fun _ => okR_bind' (hops _ (by simp [opVals])) fun _ ha =>
           okR_bind' (hops _ (by simp [opVals])) fun _ hb => hP.selectOf_ok ha hb
       · exact okR_stuck
-    · exact okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun _ hxs => hP.reduceLanes_ok _ hxs
+    · exact okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun _ hxs => hP.reduceLanes_ok _ _ hxs
     · split
       · split
         · refine okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun xs hxs => ?_

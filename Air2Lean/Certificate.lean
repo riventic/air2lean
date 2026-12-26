@@ -387,7 +387,8 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
     else none
   -- A vector is the aggregate of its lanes (`Air2Lean/SemVec.lean`).
   | some (.vector n c) => do
-    unless Sem.vecLane f c do none
+    -- Of float lanes the semantics has a value, and the certificates no rules yet.
+    unless Sem.vecLane f c && (Sem.floatTy? f c).isNone do none
     let sc ← scalar? f c
     let dec (v : String) := s!"(Value.toVec {n} {sc.decF} {v})"
     some {
