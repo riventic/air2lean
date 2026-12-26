@@ -215,18 +215,19 @@ theorem sliceFree_plainSlice {f : Func} {n : Nat} {c : TyId} (h : sliceFree f n 
 
 theorem noFrag_intEnc {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)}
     (he : intEnc f s w = some e) (x : BitVec w) : noFrag (e.encode x) = true := by
-  have at_ : noFrag (@Zig.Enc.encode _ (intEncAt f w) x) = true := by
-    unfold intEncAt
-    split
+  have at_ : ∀ e', intEncAt f w = e' → noFrag (e'.encode x) = true := by
+    intro e' h
+    unfold intEncAt at h
+    split at h <;> subst h
     · exact noFrag_padTo (noFrag_intBytes x) _
     · exact noFrag_padTo (noFrag_intBytesOf _ x) _
     · exact noFrag_padTo (noFrag_intBytesOf _ x) _
   unfold intEnc at he
   split at he
-  · cases he; exact at_
+  · cases he; exact at_ _ rfl
   · split at he
     · cases he; exact noFrag_padTo (noFrag_intBytesOf _ _) _
-    · cases he; exact at_
+    · cases he; exact at_ _ rfl
     · cases he
 
 section
@@ -442,8 +443,9 @@ theorem noFrag_packedImage (s : PackedStore) (d : PackedDict) (v : Value) :
 
 theorem noFrag_backingEnc (s : PackedStore) {w : Nat} (x : BitVec w) :
     noFrag ((backingEnc s w).encode x) = true := by
-  unfold backingEnc
-  split
+  generalize h : backingEnc s w = e
+  unfold backingEnc at h
+  split at h <;> subst h
   · exact noFrag_arrange _ (noFrag_maskedBytes _ _)
   · exact noFrag_padTo (noFrag_intBytesOf _ _) _
 
@@ -2359,7 +2361,9 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
   case sliceLen sv =>
     split
     · exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
-    · exact memFree_lift okR_stuck
+    · split
+      · exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
+      · exact memFree_lift okR_stuck
   case fieldParentPtr fp idx =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
     split
