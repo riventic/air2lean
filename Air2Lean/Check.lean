@@ -42,8 +42,8 @@ subset.
 
 namespace Air2Lean
 
-/-- Is `c` a register constraint (`docs/generated-code.md` §asm)? Register class letter `r`, or a
-named register in braces — either alone or with a leading `=` (write-only) marker. -/
+/-- Is `c` a register constraint (`docs/generated-code.md` §asm)? A register class letter, or a named
+register in braces — either alone or with a leading `=` (write-only) marker. -/
 def isRegisterConstraint (c : String) : Bool :=
   let body := if c.startsWith "=&" then c.drop 2 else if c.startsWith "=" then c.drop 1 else c
   (asmRegBody? body.toString).isSome
@@ -1357,6 +1357,25 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
       ({size}), is outside the subset: {why}; use an integer whose \
       width is a power-of-two number of bytes (u8, u16, u32, u64, u128) or a type backed by one"
 
+/-- An RMW `.Max`/`.Min` on a packed struct. LLVM compares its bits unsigned whatever the signedness
+of the backing integer (`Type.isSignedInt` is false for a struct), as the model does
+(`Zig.atomicRmwAs`). The self-hosted x86_64 backend compares by the backing integer
+(`Type.intInfo`), so a `packed struct(i8)` compares signed there; the export does not give the
+signedness, so every packed struct is rejected where the backend is not LLVM
+(docs/architecture-audit/2026-12-24-stage2-packed-rmw-minmax.md). -/
+def CheckCtx.checkPackedMinMax (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let (ptr, what) ← match op with
+    | .atomicRmw .max _ p _ => pure (p, "@atomicRmw .Max")
+    | .atomicRmw .min _ p _ => pure (p, "@atomicRmw .Min")
+    | _ => return
+  let some d := cx.dialect.filter (!·.llvmLowered) | return
+  let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
+  if cx.types[c]? matches some (.struct _ "packed" _) then
+    cx.fail line s!"{what} on type {c}, a packed struct, is outside the subset with backend \
+      {d.backend} at Zig {d.version}: the order can be that of a signed backing integer, which the \
+      export does not give; the LLVM backend is not affected (it compares the bits unsigned, as the \
+      model does)"
+
 /-- The pointee of an atomic op's pointer when its integer representation is 16 bytes (`u128`,
 `i128`, an `enum(u128)`, a packed struct backed by `u128`, a padded width up to 128 bits). -/
 def CheckCtx.atomicCell16? (cx : CheckCtx) (ptr : Val) : Option TyId := do
@@ -1914,7 +1933,10 @@ def CheckCtx.checkAsmEffect (cx : CheckCtx) (line : Nat) (op : Op) : Except Stri
   if let some entry := op.asmAllowEntry? cx.targetArch then
     if entry.semantics == .spinHint && !op.isSpinHint then
       cx.fail line s!"asm {source.quote} is allowlisted as a spin hint, which has no operands"
-    unless entry.semantics == .envRead && op.isDeclaredAsm cx.device do return
+    unless entry.semantics == .envRead && op.isDeclaredAsm cx.device do
+      if let .error e := checkAsmEnvRead cx.dialect entry then
+        cx.fail line s!"asm {source.quote} is rejected: {e} (A01, premise ASM-05)"
+      return
   -- A spin hint off its target's list stays rejected: the emitter would make it a hint, not an event.
   if op.isSpinHint then
     cx.fail line s!"spin hint {source.quote} is not allowlisted for target \
@@ -2337,6 +2359,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkVolatile line ty op
   cx.checkPackedLayout line ty op
   cx.checkPaddedAtomic line op
+  cx.checkPackedMinMax line op
   cx.checkOutlineAtomic line op
   cx.checkSeqCstLowering line op
   cx.checkStage2Backend line op
@@ -2939,6 +2962,17 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         it may write any memory, and neither a reviewed registry entry declares this block pure \
         (`Air2Lean/AsmContract.lean`'s `asmPureRegistry`) nor an allowlist entry declares its \
         memory regions (`Air2Lean/AsmAllowlist.lean`, A01)"
+    -- The register file is part of an instruction's meaning (`movq` on `x` operands is not the
+    -- general-register `mov`): an operand of a vector class is a vector, never an integer (A02).
+    let checkClass (name : String) (reg : Option AsmRegBody) (tid : TyId) : Except String Unit := do
+      if let some (.vec letter) := reg then
+        if isIntTy tid then
+          throw s!"{fnName}: near line {line}: asm operand '{name}' is an integer in the vector \
+            register class '{letter}': only a 128-bit vector operand has a model there (A02)"
+    -- A vector operand only in a block of the instruction model, which checks its register
+    -- (`asmIsaFileWidths`); an opaque block has integer operands.
+    let isaBlock := (op.asmAllowEntry? cx.targetArch).any (·.semantics == .isa)
+    let isVecTy (tid : TyId) : Bool := isaBlock && (asmVecLanes? cx.types tid).isSome
     -- One output can be the expression's own result (`-> T`, no `ref`); every other output
     -- is a store through its pointer `ref` (an lvalue output).
     let mut parsed : Array AsmOutput := #[]
@@ -2968,9 +3002,11 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- A region's base pointer (ASM-06) is a read-write register output: the instructions
       -- move it, they cannot make a pointer from nothing.
       let ptrOut := regionBase k && regionPtrTy outTy && po.readWrite && !po.memory
-      if !isIntTy outTy && !ptrOut then
+      checkClass o.name po.reg outTy
+      if !isIntTy outTy && !ptrOut && !(isVecTy outTy && !po.memory) then
         throw s!"{fnName}: near line {line}: asm output is not an integer register value (M21), \
-          nor a read-write pointer that an allowlisted memory region uses (A01)"
+          nor a read-write pointer that an allowlisted memory region uses (A01), nor a 128-bit \
+          vector of integers in a block of the instruction model (A02)"
       if po.memory then
         match cx.types[outTy]? with
         | some (.int _ b) =>
@@ -3001,7 +3037,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     let family? (pin : Option String) : Option Nat := pin.bind x86RegFamily
     let clobbered := clobbers.filterMap x86RegFamily
     let outPins := parsed.filterMap fun po => family? po.pin
-    let inputPin? (c : String) : Option Nat := (asmRegBody? c).bind family?
+    let inputPin? (c : String) : Option Nat := family? ((asmRegBody? c).bind (·.pin?))
     let inPins := inputs.filterMap fun i => inputPin? i.constraint
     let dup (xs : Array Nat) : Bool := xs.zipIdx.any fun (x, k) => (xs.extract 0 k).contains x
     if (outPins ++ inPins).any clobbered.contains then
@@ -3019,11 +3055,12 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
         or read-write output (A01)"
     for (i, j) in inputs.zipIdx do
       let tied := match i.constraint.toNat? with
-        | some k => (parsed[k]?).map fun po => !po.readWrite && !po.memory && !po.earlyClobber
+        -- An input tied to an early-clobber output is that output's register before the write.
+        | some k => (parsed[k]?).map fun po => !po.readWrite && !po.memory
         | none => none
       if tied == some false then
         throw s!"{fnName}: near line {line}: asm input constraint '{i.constraint}' ties to a \
-          read-write, memory or early-clobber output (A01)"
+          read-write or memory output (A01)"
       -- An `m` input of an integer is its value: the compiler spills it to a private stack
       -- slot (`codegen/llvm/FuncGen.zig` `airAssembly`), so the instructions read a copy (A01).
       let memInput := i.constraint == "m"
@@ -3036,9 +3073,11 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       let some rty := cx.valTy? r
         | cx.fail line s!"asm input '{i.name}': operand has no known type"
       let ptrIn := regionBase (outputs.size + j) && regionPtrTy rty && !memInput
-      if !isIntTy rty && !ptrIn then
+      checkClass i.name (asmRegBody? i.constraint) rty
+      if !isIntTy rty && !ptrIn && !(isVecTy rty && !memInput) then
         throw s!"{fnName}: near line {line}: asm input '{i.name}' is not an integer register \
-          value (M21), nor a pointer that an allowlisted memory region uses (A01)"
+          value (M21), nor a pointer that an allowlisted memory region uses (A01), nor a 128-bit \
+          vector of integers in a block of the instruction model (A02)"
     -- Each region's length is an integer operand (the entry is reviewed; the operand types are
     -- the program's).
     let operandTy (k : Nat) : Option TyId :=
@@ -3060,9 +3099,10 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     -- (`Air2Lean/AsmIsaBlock.lean`); the entry's reviewed fault must agree with the instructions.
     if let some entry := op.asmAllowEntry? cx.targetArch then
       if entry.semantics == .isa then
-        let bitsOf (t : Option TyId) : Nat := match t.bind (cx.types[·]?) with
-          | some (.int _ b) => b
-          | _ => 0
+        -- An integer wider than 64 bits is no value of one general register.
+        let bitsOf (t : Option TyId) : Nat := match t with
+          | some t => if isIntTy t && asmTyBits cx.types t > 64 then 0 else asmTyBits cx.types t
+          | none => 0
         let outBits := outputs.map fun o => bitsOf <| match o.ref with
           | none => some ty
           | some r => (cx.valTy? r).bind (ptrChild cx.types)
@@ -4942,8 +4982,8 @@ def osPageSize? (targetOs : String) : Option Nat :=
 /-- `posix.mmap`/`munmap`/`mremap` (`--allocator-model translated`, OSM-01): the per-version
 signatures the emitter passes to `Zig.Os.*`. Pointers are page-aligned `u8` pointers,
 `prot`/`flags` are 32-bit packed structs (except `prot : u32` before 0.16.0), the result is an
-error union over a mutable page-aligned byte slice whose error set admits `OutOfMemory` (the
-only error the model returns). `mremap` exists only on Linux. -/
+error union over a mutable page-aligned byte slice whose error set admits the errors that the model
+returns: `OutOfMemory`, and `InvalidSyscallParameters` for `mremap`, which exists only on Linux. -/
 def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret : TyId)
     (index : OperandTypes) : Except String Unit := do
   let fail (what : String) : Except String Unit :=
@@ -4982,10 +5022,10 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   let packed32 (k : Nat) : Bool := match argId k, argTy k with
     | some t, some (.struct name "packed" _) => packedBits f.types t == some 32 && stdNamed name
     | _, _ => false
-  let mapping : Bool := match f.types[ret]? with
+  let mapping (errors : List String) : Bool := match f.types[ret]? with
     | some (.errorUnion set p) =>
       pageBytes (some p) "slice" false && match f.types[set]? with
-        | some (.errorSet (some names)) => names.contains "OutOfMemory"
+        | some (.errorSet (some names)) => errors.all names.contains
         | some (.errorSet none) => true
         | _ => false
     | _ => false
@@ -5026,7 +5066,7 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     require (optPage 0 && isSize 1 && prot && packed32 3) "hint/length/prot/flags"
     require (argTy 4 == some (.int true 32)) "fd"
     require (match argTy 5 with | some (.int _ 64) => true | _ => false) "offset"
-    require mapping "error-union page slice result"
+    require (mapping ["OutOfMemory"]) "error-union page slice result"
   | .munmap =>
     require (args.size == 1) "argument count"
     require (pageBytes (argId 0) "slice" true) "page slice argument"
@@ -5035,7 +5075,7 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     require (f.targetOs == "linux") "Linux-only mremap"
     require (args.size == 5) "argument count"
     require (optPage 0 && isSize 1 && isSize 2 && packed32 3 && optPage 4) "address/lengths/flags/new address"
-    require mapping "error-union page slice result"
+    require (mapping ["OutOfMemory", "InvalidSyscallParameters"]) "error-union page slice result"
   -- OSY-01: the raw Linux wrapper (`usize`, `-errno` on failure) and libc's `c_int`.
   | .schedYield =>
     require (f.targetOs == "linux") "Linux-only os.linux"
@@ -5043,8 +5083,12 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   | .cSchedYield =>
     require (f.targetOs == "macos") "macOS libc"
     require (args.isEmpty && f.types[ret]? == some (.int true 32)) "() c_int"
-  | .cErrno =>
-    require (f.targetOs == "macos") "macOS libc"
+  | .cGetaffinity =>
+    require (f.targetOs == "linux") "Linux libc"
+    require (args.size == 3 && int32 true 0 && isSize 1 && plainPtr (argId 2) false (fun _ => true) &&
+      cIntRet) "(c_int, usize, *cpu_set_t) c_int"
+  | .cErrno | .cErrnoLinux =>
+    require (f.targetOs == if fn == .cErrno then "macos" else "linux") "libc"
     require (args.isEmpty && match f.types[ret]? with
       | some (.ptr "one" false child) => f.types[child]? == some (.int true 32)
       | _ => false) "() *c_int"

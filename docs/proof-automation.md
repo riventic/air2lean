@@ -126,6 +126,12 @@ calls with 20 to 30 facts.
   where `f` may be a recurrence. The store of item `n` extends it, a load of an earlier item is `f i`
   (`regionLoadFirst`), and `EUpd.region_firstItems` turns the full region into a `[n]T` value.
   Regression: `tests/roadmap/sep-auto/SepAuto/Filled.lean`.
+* `ZigLean/Sep/Mem/ArrRegion.lean` (imported by name, not by `AutoAll`): a buffer that is filled up to a length. The
+  invariant says `Filled bs xs`, the region's first items are the list `xs`. `memcpyFill` (`@memcpy` of a part of an
+  array) and `memsetFill` append to `xs`, `Filled.over` is a store over an item, and `EUpd.region_items` turns the full
+  region into `arr`. `FTotalTriple.arr_slice` lifts a contract about a slice to the whole array. Pass the two
+  `FTotalTriple` rules to `fsym` as arguments; what the caller says about the bytes is a pure lemma of its own
+  (`padded` in the regression, the same file; `Buffered.done` in `tests/roadmap/std-sha2/StdSha2/Rules.lean`).
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws
@@ -247,7 +253,9 @@ moved (`p.add k`), an index before it, a C pointer's signed index (`Ptr.elemSign
 `(q.off - p.off) / size`; a pointer between two items or outside the array has no rule. The
 applications `vs[i]` and `vs[j]` of equal indices are equal although their bounds are other proofs
 (`congrArgs`, the congruence of `congrEq` and `proveEq`: proofs and instances follow the arguments
-they are about). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
+they are about). A load of `n` items as one `[n]T` (`buf[k..][0..n].*`, the read of
+`std.mem.readInt`) is `itemsAt vs k n` and leaves the array whole (`arr_loadVecAt`,
+`Mem/ArrVec.lean`). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
 
 An owned array **value** `pts p a v` (`v : Vector T n`) is read and written by item as well: at a literal
 index by the views above, and at an index the code computes by `vector_loadElem` and `vector_storeElem`
@@ -711,6 +719,19 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `EUpd` and one that names no `@[fsym_atom]`, which would be tried at every return. Regressions
   `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean` and `SepAuto/GrantReturn.lean` (the grants of
   an allocator over nodes, from its head node and from a new one).
+* **A return that an update closes only in some cases.** An update is planned against the whole
+  postcondition, with its hypotheses to prove. One update may serve a single case of an undecided `if` of
+  the postcondition (the slot pool's `resize`: `slot_grow` where `len < n`), or only the case in which its
+  hypotheses hold (its `remap`: `slot_grow` where `len ≤ n`, `slot_shrink` where not). So where updates were
+  there to try and nothing else closes the return (updates, the split of the returned value, more facts, views),
+  `fsym` splits it and tries the updates again in each case (`caseSplit` in `walkCore`; ledger
+  #update-before-post-if): on an undecided `if` of the opened postcondition, else on the undecided hypotheses,
+  taken together, of a registered update that closes the case in which they hold. A `match` on a local is split as
+  above (Assertions by cases), with the updates tried in each case too. Each case is a return of its own, so nested
+  conditions are split one after the other. The split is kept only if every case closes; otherwise the goals left
+  are those of the unsplit return (the planner's own cases, or a caller's update with its hypotheses, which stay the
+  caller's goals). A condition that only the plan of an update's precondition meets (a range carved at an undecided
+  bound) is not split. Regression `tests/roadmap/sep-auto/SepAuto/PostSplit.lean`.
 
 ## Joins of paths
 
@@ -745,6 +766,9 @@ program: the statement it makes is a goal of the same judgment.
   it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
   paths do not agree (an atom without a partner, another address). Each path is then walked on from the
   goal at which it stopped, which is the walk without joins; only the marks and the comparison were spent.
+* A term of the state may hold a proof from a fact of the context (an index in range). The statement of the
+  joined goal takes these facts as arguments (`JoinGoal.general`), and each path gives its own, about its
+  own values (`PathView.ownFacts`).
 * The paths prove the joined goal's hypotheses with their own values, which the kernel checks. A goal
   that the walk leaves names no mark.
 * A branch whose fact refutes all cases but one opens that case: its facts are hypotheses again

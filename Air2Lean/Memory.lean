@@ -582,12 +582,14 @@ def asmConstraints (outputs inputs : Array AsmOperand) : List String :=
 
 /-- The allowlist entry of an asm op on the target `arch`, if any: a reviewed one, else, on an
 architecture whose instruction model needs no review, the entry of a block that the model covers
-(`asmIsaEntry?`; it does not read the operand values). -/
+(`asmIsaEntry?`; it does not read the operand values) or of a block of environment reads
+(`asmEnvEntry?`). -/
 def Op.asmAllowEntry? (arch : String) : Op → Option AsmAllowEntry
   | .asm source _ clobbers outputs inputs =>
     let shape (os : Array AsmOperand) := os.map fun o => { o with ref := none }
     asmAllowed? arch source (asmConstraints outputs inputs) clobbers.toList <|>
-      asmIsaEntry? arch source (shape outputs) (shape inputs) clobbers.toList
+      asmIsaEntry? arch source (shape outputs) (shape inputs) clobbers.toList <|>
+      asmEnvEntry? arch source (shape outputs) (shape inputs) clobbers.toList
   | _ => none  -- keep: only `asm` has an allowlist entry
 
 /-- An inline asm op that is not on the reviewed allowlist for the target `arch`. The checker

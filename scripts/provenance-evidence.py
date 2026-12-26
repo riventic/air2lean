@@ -46,6 +46,7 @@ ROOT = Path(__file__).absolute().parents[1]
 _spec = importlib.util.spec_from_file_location('artifact_manifest', ROOT / 'scripts/artifact-manifest.py')
 am = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(am)
+assurance_report = am.receipt.assurance_report
 
 # The compiler the committed fixtures were exported with: a fixture's version, not the default.
 VERSION = '0.16.0'
@@ -155,7 +156,8 @@ def replay(fx, strict, root=ROOT):
     """Replay the committed receipt against the tree, without its revision or its attempt directory."""
     root = Path(root)
     folder = root / fx['dir'] / 'receipt'
-    receipt, plan, audit = (json.loads((folder / n).read_text()) for n in ('receipt.json', 'plan.json', 'audit.json'))
+    receipt, plan = (json.loads((folder / n).read_text()) for n in ('receipt.json', 'plan.json'))
+    audit = assurance_report.load(folder / 'audit.json')
     manifest = json.loads((root / fx['dir'] / 'manifest.json').read_text())
     module = fx['proof_module']
     problems = []
@@ -367,8 +369,10 @@ def install(fx, a):
     target = fx['path'] / 'receipt'
     target.mkdir(exist_ok=True)
     # Read and redact everything first, so a failure leaves the committed fixture untouched.
-    texts = {name: json.dumps(redact(am.load(attempt / name), prefixes), sort_keys=True, separators=(',', ':')) + '\n'
-             for name in RECEIPT_COPY}
+    copies = {name: redact(am.load(attempt / name), prefixes) for name in RECEIPT_COPY if name != 'audit.json'}
+    # The report is redacted, not its file: two paths may become one placeholder, one atom of the file.
+    copies['audit.json'] = assurance_report.encode(redact(am.receipt.load_audit(attempt / 'audit.json'), prefixes))
+    texts = {name: json.dumps(value, sort_keys=True, separators=(',', ':')) + '\n' for name, value in copies.items()}
     leaked = host_paths([json.loads(t) for t in texts.values()], [])
     am.demand(not leaked, 'redaction left host-local paths: %s' % leaked[:3])
     for path in target.iterdir():

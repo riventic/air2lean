@@ -789,7 +789,7 @@ jobs:
           python3 -B scripts/wasm-correspondence.py check
 
       # W3: the real-allocator/Io inclusion checker and its committed evidence (the native and
-      # model runs are local: tests/roadmap/model-inclusion/check.sh).
+      # model runs are ci-macos.yml's: tests/roadmap/model-inclusion/check.sh).
       - name: Model inclusion evidence
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' }}
         run: |
@@ -1160,7 +1160,7 @@ jobs:
           # The drop, sink, true-check, tag and copy theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
-          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopies CanonCopyCast CanonItemReads; do
+          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopies CanonCopyCast CanonConc CanonItemReads; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -1543,6 +1543,8 @@ jobs:
           bash tests/roadmap/loop-tactics/search/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Search.log"
           # Loops that offer the rest of a slice to a call, the offer family (P09).
           bash tests/roadmap/loop-tactics/offer/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Offer.log"
+          # Loops that let a call fill the rest of a buffer, the fill family (P09).
+          bash tests/roadmap/loop-tactics/fill/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Fill.log"
           # List walks whose locals keep nodes that they passed, the keeping walk (P09).
           bash tests/roadmap/loop-tactics/keep/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Keep.log"
           # Loops that count over items and handle each by calls and inner loops, the sweep (P09).
@@ -2090,6 +2092,15 @@ jobs:
           bash tests/roadmap/std-sha2/check.sh
           bash tests/roadmap/std-sha2/native.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
 
+      # A02: the x86_64 instruction model against this CPU, registers, memory and #DE of every form,
+      # with its designated mutants (docs/research/A02.md).
+      - name: x86_64 instruction model against the CPU (A02)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        run: |
+          set -euo pipefail
+          lake build Air2Lean.AsmBackends
+          bash tests/roadmap/asm-semantics/check-x86.sh "$GITHUB_WORKSPACE/host-zig/zig"
+
       # P04: finite maps behind an interface: two implementations of map.zig meet the library's
       # map contract (MapIface.lean), the clients are proved once from it and instantiated, over
       # every Zig version's translation; seeded mutants fail; the native run with stock 0.17.1.
@@ -2488,6 +2499,7 @@ jobs:
       - name: Nested constant pointer bases (L06)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_TOOLS: node
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
         run: |
           set -euo pipefail
@@ -2928,6 +2940,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I -B tests/roadmap/air-semantics/test_conformance.py
+          # The atomic checks of SemArms.lean: their values are what native code gives.
+          python3 -I -B tests/roadmap/air-semantics/test_native_atomics.py "$PWD/host-zig/zig"
           python3 -I -B tests/roadmap/air-semantics/conformance.py --zig-version '${{ matrix.zig }}' \
             --air-dir "$RUNNER_TEMP/air-out" \
             --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out" \
@@ -3173,6 +3187,7 @@ jobs:
         run: |
           set -euo pipefail
           bash tests/roadmap/asm-a64/check.sh
+          bash tests/roadmap/asm-crc32/check.sh
 
       - name: Assurance environment regressions
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
@@ -3648,6 +3663,7 @@ jobs:
           lake build Air2Lean.AsmBackends
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          bash tests/roadmap/asm-crc32/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
 
       # T04 weak ordering (docs/weak-ordering.md): the litmus tests natively for every version;
       # each observed outcome, and each committed observation, must be an outcome of the model's
