@@ -24,7 +24,7 @@ trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check alloc-fba
 translate() {  # translate VERSION OUT
   "$translator" "$here/air/$1/client-linux" -o "$2" \
-    --namespace AllocFba.Gen --prefix client. --allocator-model translated
+    --namespace AllocFba.Gen --prefix client.
 }
 # The retained translation is the fresh one, byte for byte (Lake builds the retained file).
 translate 0.17.1 "$work/Gen.lean"
@@ -36,7 +36,7 @@ AIR2LEAN_TRANSLATOR=$translator python3 -B scripts/invgen.py check --offline "$h
 for v in 0.17.1 0.16.0; do
   V="V${v//./_}"
   "$translator" "$here/air/$v/client-wasm32" -o "$work/Gen-wasm32-$v.lean" \
-    --namespace "AllocFba.Wasm32.$V.Gen" --prefix client. --allocator-model translated
+    --namespace "AllocFba.Wasm32.$V.Gen" --prefix client.
   cmp "$work/Gen-wasm32-$v.lean" "$here/AllocFba/Wasm32/$V/Gen.lean"
 done
 python3 -B scripts/fixtures.py instance "$here/AllocFba/Wasm32/V0_17_1/Eval.lean" --subst V0_17_1=V0_16_0
@@ -59,7 +59,7 @@ walk(doc["body"])
 json.dump(doc, open(path, "w"))
 EOF
 if "$translator" "$work/retaddr64" -o "$work/retaddr64.lean" --namespace X --prefix client. \
-    --allocator-model translated 2> "$work/retaddr64.err"; then
+    2> "$work/retaddr64.err"; then
   echo "alloc-fba: a 64-bit @returnAddress on wasm32 was accepted" >&2; exit 1
 fi
 grep -q "@returnAddress must have type usize" "$work/retaddr64.err" \

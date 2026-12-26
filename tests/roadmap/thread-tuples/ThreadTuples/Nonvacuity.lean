@@ -173,7 +173,7 @@ theorem atomic_grant_at_source (first second : BitVec 32) :
 spawn, and also the ownership and run premises needed by `worker_join`. The raw
 fork/join are bookkeeping steps; this is not a scheduler or worker execution proof. -/
 theorem mixed_capture_fork_join_source (first second : BitVec 32) :
-    ∃ (m mfork mjoin : Mem) (own : ThreadId → Res) (keep outCell otherCell : Res),
+    ∃ (m mfork mcall mjoin : Mem) (own : ThreadId → Res) (keep outCell otherCell : Res),
       (makeZeroPair.run (ThreadTuples.mem0 Placement.fresh)).run =
         some (.ok (((⟨some 0, 0⟩ : Ptr), (⟨some 1, 0⟩ : Ptr)), m)) ∧
       FOwned own rnil m ∧ 0 < m.threads.size ∧
@@ -190,7 +190,9 @@ theorem mixed_capture_fork_join_source (first second : BitVec 32) :
         { captured := .mixedWorker (first, ⟨some 0, 0⟩, second, ⟨some 1, 0⟩),
           privateRes := rsum outCell otherCell } ∧
       0 < mfork.threads.size ∧ m.threads.size ≠ 0 ∧
-      ((Thread.join m.threads.size).run {mfork with current := 0}).run =
+      ((Thread.claim m.threads.size).run {mfork with current := 0}).run =
+        some (.ok ((), mcall)) ∧
+      ((Thread.join m.threads.size).run {mcall with current := 0}).run =
         some (.ok ((), mjoin)) := by
   obtain ⟨m, r, hr, ho, hp, _, hthreads⟩ := zero_pair_owned
   obtain ⟨child, keep, hd, rfl, hchild, _⟩ := hp
@@ -211,11 +213,18 @@ theorem mixed_capture_fork_join_source (first second : BitVec 32) :
       some { spawner := 0, joined := false, gated := false } := by
     rw [htf]
     simp
-  obtain ⟨mjoin, hj⟩ := Proto.join_run (m := {mfork with current := 0}) hrec rfl rfl
+  have hrec : ({mfork with current := 0} : Mem).threads[m.threads.size]? =
+      some { spawner := 0, joined := false } := hrec
+  have h0 : mfork.threads[0]? = some { spawner := 0, joined := true } := by
+    rw [htf, hthreads]; rfl
   have hlt : 0 < mfork.threads.size := by rw [htf]; simp
   have hne : m.threads.size ≠ 0 := by rw [hthreads]; decide
-  exact ⟨m, mfork, mjoin, own, keep, outCell, otherCell, hr, ho, ht, hsplit,
-    hd.symm, hdo, hout, hother, hf, hfork.1, hfork.2, hlt, hne, hj⟩
+  have hcl := Proto.claim_run hrec (Proto.handleOpen_own hrec rfl rfl) hne
+  obtain ⟨mjoin, hj⟩ := Proto.join_run (tid := m.threads.size)
+    (m := ({mfork with current := 0} : Mem).claimed m.threads.size { spawner := 0, joined := false })
+    (joinValid_main ((claimed_ne (Ne.symm hne)).trans h0) rfl (claimed_rec hrec))
+  exact ⟨m, mfork, _, mjoin, own, keep, outCell, otherCell, hr, ho, ht, hsplit,
+    hd.symm, hdo, hout, hother, hf, hfork.1, hfork.2, hlt, hne, hcl, hj⟩
 
 /-- The complete second cell moves into the protocol's rest by `FOwned.give`.
 The native atomic-capture theorem then receives its original owned/shared mode

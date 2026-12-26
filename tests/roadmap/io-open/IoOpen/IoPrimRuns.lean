@@ -37,7 +37,7 @@ def main (pre wake : ConcM Tgt Unit) : ConcM Tgt (Except ErrName (BitVec 32)) :=
   | .error e => pure (.error e)
   | .ok t =>
     wake
-    let _ ← ConcM.sync (Tgt := Tgt) (.join t)
+    let _ ← ConcM.join (Tgt := Tgt) t
     pure (.ok 0)
 
 /-- The run of `main pre wake`, whose second thread is `sleeper`. The oracle's picks are the bits

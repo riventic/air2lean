@@ -5,6 +5,8 @@ import Proofs.Iogroup.Gen
 
 set_option linter.unusedSimpArgs false
 
+set_option maxRecDepth 2424
+
 namespace Iogroup.AirCert
 
 open Air2Lean Air2Lean.Sem
@@ -13,13 +15,13 @@ open Air2Lean Air2Lean.Sem
 
 Outside the certificate fragment:
 
-* `Io.Mutex.lock`: calls `Io.futexWait__anon_3b6f741ff2d1`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
-* `Io.Mutex.lockUncancelable`: calls `Io.futexWaitUncancelable__anon_66142888cd0b`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
+* `Io.Mutex.lock`: inst 6: an atomic op on a type outside the fragment
+* `Io.Mutex.lockUncancelable`: inst 6: an atomic op on a type outside the fragment
 * `Io.Mutex.tryLock`: inst 4: an atomic op on a type outside the fragment
-* `Io.Mutex.unlock`: calls `Io.futexWake__anon_abb0e28be9a9`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
+* `Io.Mutex.unlock`: inst 5: an atomic op on a type outside the fragment
 * `iogroup.add`: inst 3: a load of a type outside the fragment
-* `iogroup.groupConcurrent`: calls `Io.Group.concurrent__anon_b9fb58a31be9`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
-* `iogroup.groupCounter`: calls `Io.Group.async__anon_505b5abe572d`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)
+* `iogroup.groupConcurrent`: inst 3: a store of a type outside the fragment
+* `iogroup.groupCounter`: inst 3: a store of a type outside the fragment
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -20609,7 +20611,6 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -40841,7 +40842,6 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -42961,7 +42961,6 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -62339,7 +62338,6 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -62986,7 +62984,6 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -81526,7 +81523,6 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -101653,7 +101649,6 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -121712,7 +121707,6 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some

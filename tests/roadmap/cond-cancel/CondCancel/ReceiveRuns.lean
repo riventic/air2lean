@@ -113,8 +113,8 @@ def mainCancel : ConcM Tgt (Except ErrName (BitVec 32)) := do
     | .error e => pure (.error e)
     | .ok b =>
       producer box io false
-      let _ ← ConcM.sync (Tgt := Tgt) (.join a)
-      let _ ← ConcM.sync (Tgt := Tgt) (.join b)
+      let _ ← ConcM.join (Tgt := Tgt) a
+      let _ ← ConcM.join (Tgt := Tgt) b
       pure (.ok 0)
 
 /-- The run whose schedule's first choices are `l` (then option 0). -/
