@@ -89,9 +89,12 @@ import re, sys
 text, status = open(sys.argv[1]).read(), sys.argv[2]
 errors = re.findall(r"^\S*Neg\.lean:\d+:\d+: error.*", text, re.M)
 goals = [" ".join(re.sub("✝[¹²³⁴⁵⁶⁷⁸⁹⁰]*", "", g).split()) for g in re.findall(r"^⊢ (.*)$", text, re.M)]
-assert status != "0" and len(errors) == 2 and all("unsolved goals" in e for e in errors), text
-assert goals == ["0 ≤ (i8.nanoseconds - i8.nanoseconds).toInt", "nanos v = ↑(HasEnv.env.clock k n)"], text
-print("io-clock: Neg: neither claim beyond the contract is provable")
+assert status != "0" and len(errors) == 4 and all("unsolved goals" in e for e in errors), text
+assert goals == [
+    "0 ≤ (i8.nanoseconds - i8.nanoseconds).toInt", "nanos v = ↑(HasEnv.env.clock k n)",
+    "HasEnv.env.clock k i = HasEnv.env.clock k n",
+    "a.nanoseconds.toInt ≤ a.nanoseconds.toInt"], text  # of the two threads
+print("io-clock: Neg: no claim beyond the contract is provable")
 PY
 python3 -B "$here/mutations.py" run "$root"
 echo 'io-clock: ok'
