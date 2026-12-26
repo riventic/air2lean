@@ -555,6 +555,77 @@ def censusExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
   for record in records do out.putStrLn record.compress
   out.flush
 
+/-! ## Other targets
+
+Runs of a committed AIR export on cases whose native outcome was observed on its target
+(`conformance.py --targets`): a case is a function and its arguments as integers in a row (an array's
+items one by one, a float's bits), and its outcome the result's integers in a row. -/
+
+def rowArg (f : Func) : Nat → TyId → List Int → Except String (Value × List Int)
+  | 0, _, _ => throw "an argument type nested too deep"
+  | n + 1, t, xs =>
+    match f.types[t]?, xs with
+    | some (.int s w), x :: xs => pure (.int s w (BitVec.ofInt w x), xs)
+    | some .bool, x :: xs => pure (.bool (x != 0), xs)
+    | some (.float w), x :: xs => do
+      let some fmt := floatFmt? w | throw s!"a float of {w} bits"
+      pure (.float fmt (Zig.Float.ofBits (BitVec.ofInt fmt.width x)), xs)
+    | some (.array len c false), _ => do
+      let mut vs := #[]
+      let mut rest := xs
+      for _ in [:len] do
+        let (v, xs) ← rowArg f n c rest
+        vs := vs.push v
+        rest := xs
+      pure (.ofList vs.toList, rest)
+    | _, _ => throw "an argument that is no row of integers"
+
+def rowOf : Nat → Value → Except String (List Int)
+  | 0, _ => throw "a result nested too deep"
+  | n + 1, v => match v with
+    | .int s _ x => pure [Zig.val s x]
+    | .bool b => pure [if b then 1 else 0]
+    | .float _ x => pure [x.bits.toNat]
+    | v => do
+      let some vs := v.items? | throw "a result that is no row of integers"
+      pure (← vs.mapM (rowOf n)).flatten
+
+def runCase (p : Program) (start : Zig.Mem) (case : Json) : Except String String := do
+  let fn ← case.getObjValAs? String "fn"
+  let args ← case.getObjValAs? (Array Int) "args"
+  let some f := p.lookup fn | throw "no function of the export"
+  let rs := reasons p f |>.filter fun (_, r, _) => !r.startsWith "result: harness:"
+  unless rs.isEmpty do throw s!"outside the coverage: {"; ".intercalate (rs.map (·.2.1)).toList}"
+  let mut vs := #[]
+  let mut rest := args.toList
+  for t in f.params do
+    let (v, xs) ← rowArg f 3 t rest
+    vs := vs.push v
+    rest := xs
+  unless rest.isEmpty do throw "more arguments than parameters"
+  match ((run p f.name vs.toList).run start).run with
+  | none => throw "stuck"
+  | some (.error e) => throw (reprStr e)
+  | some (.ok (v, _)) => pure (" ".intercalate ((← rowOf 4 v).map toString))
+
+def targetExample (ex : Json) (out : IO.FS.Handle) : IO Unit := do
+  let name ← IO.ofExcept (ex.getObjValAs? String "name")
+  let air ← IO.ofExcept (ex.getObjValAs? (Array String) "air")
+  let cases ← IO.ofExcept (ex.getObjValAs? (Array Json) "cases")
+  let texts ← air.mapM fun path => IO.FS.readFile (System.FilePath.mk path)
+  let (_, texts) := Anon.renumberAllWithNames texts
+  let funcs ← IO.ofExcept ((texts.mapM (decode .ieee false)).mapError (s!"{name}: {·}"))
+  let (p, blocks) : Program × List (Array Zig.Byte × Nat × Zig.BlockKind) :=
+    match withGlobals ⟨funcs, #[]⟩ with
+    | .ok r => r
+    | .error _ => (⟨funcs, #[]⟩, [])
+  for case in cases do
+    let (key, text) := match runCase p (Zig.Mem.ofGlobals .fresh blocks) case with
+      | .ok row => ("row", row)
+      | .error e => ("error", e)
+    out.putStrLn (Json.mkObj [("example", str name), (key, str text)]).compress
+  out.flush
+
 end Conformance
 
 def main (args : List String) : IO UInt32 := do
@@ -564,8 +635,10 @@ def main (args : List String) : IO UInt32 := do
   let examples ← IO.ofExcept (j.getObjValAs? (Array Json) "examples")
   let outPath ← IO.ofExcept (j.getObjValAs? String "out")
   let model := (j.getObjValAs? String "model").toOption.map System.FilePath.mk
-  let census := (j.getObjValAs? Bool "census").toOption.getD false
+  let mode (k : String) := (j.getObjValAs? Bool k).toOption.getD false
   IO.FS.withFile outPath .write fun out => do
     for ex in examples do
-      if census then Conformance.censusExample ex out else Conformance.runExample ex model out
+      if mode "census" then Conformance.censusExample ex out
+      else if mode "targets" then Conformance.targetExample ex out
+      else Conformance.runExample ex model out
   return 0

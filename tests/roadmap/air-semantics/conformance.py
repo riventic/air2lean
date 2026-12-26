@@ -40,6 +40,11 @@ The whole corpus (the heavy run; under scripts/build-guard.py on a shared machin
         --diff-out "$(cat .lake/check-reports/V/diff-tree)/tests/diff/out" \\
         --diff-report tests/diff/out/report.json
 
+`--targets` runs the committed exports of other targets (s390x, mips64: big endian; wasm32: 32-bit pointers)
+on the cases whose outcome was observed natively there (tests/roadmap/big-endian/observed and
+pointer-width/observed): every outcome must be the native one, and `conformance/targets.txt` pins the
+functions compared.
+
 `--census` counts the reasons over all committed AIR exports (tests/golden and the roadmap fixtures,
 every Zig version and target) instead, each function by itself: the work list of V01.
 
@@ -55,6 +60,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -193,6 +199,104 @@ def census(log):
                         for (ex, fn), r in sorted(records.items()) if r['status'] == 'skip'}}
 
 
+# The fixtures with native observations of other targets: (AIR directory, observation, module prefix,
+# the program that printed it; None: the lines name the function and its arguments). `{v}` and `{t}` are
+# the Zig version and the target directory, `{w}` the observation's target name.
+BIG, WIDTH = ROOT / 'tests/roadmap/big-endian', ROOT / 'tests/roadmap/pointer-width'
+TARGET_LINES = [
+    (BIG, 'air/{v}/{t}', '{v}-{t}-musl-ReleaseSafe.txt', 'big_endian', None),
+    (BIG, 'air/{v}/f80/{t}', 'f80-{v}-{t}.txt', 'f80', None),
+    *((WIDTH, f'air/{{v}}/{s}/{{t}}', f'{s}-{{w}}.txt', s, f'{s}_native.zig')
+      for s in ('cptrs', 'vectors', 'vectors_runtime', 'c_char')),
+]
+TARGETS = {'s390x-linux': 64, 'mips64-linux': 64, 'x86_64-linux': 64, 'aarch64-linux': 64,
+           'wasm32-wasi': 32, 'wasm32-freestanding': 32}
+
+
+def named_cases(source, bits):
+    """`name -> (function, arguments)` of the lines `p("name: {d}\\n", .{f(args)})` of a native program,
+    at a `usize` of `bits` bits; a float argument as its `f32` bits."""
+    names = {'max': 2 ** bits - 1, 'true': 1, 'false': 0, 'min': -2 ** (bits - 1)}
+    cases = {}
+    for line in source.splitlines():
+        m = re.search(r'p\("(\w+): \{d\}\\n", \.\{(?:@intFromBool\()?\w+\.(\w+)\((.*?)\)+\}\);',
+                      line.replace('std.math.minInt(isize)', 'min'))
+        if not m:
+            if 'p("' in line:
+                sys.exit(f'conformance: a native case that is not understood: {line.strip()}')
+            continue
+        args = []
+        for word in filter(None, (w.strip() for w in m[3].split(','))):
+            base, _, less = word.partition(' - ')
+            if re.fullmatch(r'\d+\.\d+', base):
+                args.append(struct.unpack('<I', struct.pack('<f', float(base)))[0])
+            else:
+                args.append((names[base] if base in names else int(base, 0)) - int(less or 0))
+        cases[m[1]] = (m[2], args)
+    return cases
+
+
+def target_programs():
+    """Every committed export with native lines: {name, air, cases: [{fn, args}], native: [row]}."""
+    programs = []
+    for case_dir, air, observed, module, source in TARGET_LINES:
+        for version in sorted(p.name for p in (case_dir / 'air').iterdir()):
+            for target, bits in TARGETS.items():
+                files = sorted((case_dir / air.format(v=version, t=target)).glob('*.json'))
+                path = case_dir / 'observed' / observed.format(
+                    v=version, t=target, w='wasm32' if bits == 32 else target)
+                if not files or not path.is_file():
+                    continue
+                named = named_cases((case_dir / source).read_text(), bits) if source else None
+                cases, native = [], []
+                for line in path.read_text().splitlines():
+                    if named is None:
+                        call, _, row = line.partition(' -> ')
+                        fn, *args = call.split()
+                        args = [int(x) for x in args]
+                    else:
+                        name, _, row = line.partition(': ')
+                        fn, args = named[name]
+                    cases.append({'fn': f'{module}.{fn}', 'args': args})
+                    native.append(row)
+                programs.append({'name': f'{files[0].parent.relative_to(ROOT / "tests/roadmap")}',
+                                 'air': [str(p) for p in files], 'cases': cases, 'native': native})
+    return programs
+
+
+def compare_targets(programs, rows, log):
+    """The functions whose every case has the native outcome, and the disagreements. A function
+    outside the coverage is neither (the pin tells when one leaves)."""
+    agree, differ, outside, rows = Counter(), [], {}, iter(rows)
+    for program in programs:
+        for case, native in zip(program['cases'], program['native']):
+            row = next(rows)
+            where = f'{program["name"]}:{case["fn"]}'
+            if row.get('row') == native:
+                agree[where] += 1
+            elif row.get('error', '').startswith('outside the coverage: '):
+                outside[where] = row['error'].partition(': ')[2]
+            else:
+                differ.append(f'{where} {case["args"]}: interpreter {row.get("row", row.get("error"))}, native {native}')
+    for line in differ:
+        print(f'DISAGREE {line}', file=log)
+    for where, reason in sorted(outside.items()):
+        print(f'outside: {where}: {reason}', file=log)
+    print(f'targets: {len(programs)} exports, {len(agree)} functions, {sum(agree.values())} cases as natively, '
+          f'{len(differ)} disagree, {len(outside)} functions outside the coverage', file=log)
+    return sorted(agree), differ
+
+
+def targets(update, log):
+    """Run the interpreter on the cases that were observed natively on other targets."""
+    programs = target_programs()
+    with tempfile.TemporaryDirectory(prefix='air2lean-targets.') as tmp:
+        rows = run_runner({'targets': True, 'examples': [
+            {k: p[k] for k in ('name', 'air', 'cases')} for p in programs]}, tmp, log)
+    agree, differ = compare_targets(programs, rows, log)
+    return check_pin('targets', agree, update, log) and not differ
+
+
 def named_rows(table):
     return {reason: dict(zip(('functions', 'only', 'instructions'), row)) for reason, row in table.items()}
 
@@ -246,17 +350,16 @@ def print_coverage(records, excluded, log):
     return run, skip, table
 
 
-def check_pin(version, run, update, log):
-    """The functions that run are the pinned ones. The pin was written on aarch64-macos; `asm`,
-    which only an x86_64 host selects, is outside the coverage, and a host whose export differs
-    in the set reports it here."""
+def check_pin(name, current, update, log):
+    """The functions that run, `current`, are the ones of `conformance/<name>.txt`. A version's pin was
+    written on aarch64-macos; `asm`, which only an x86_64 host selects, is outside the coverage, and
+    a host whose export differs in the set reports it here."""
     # One function per line. Not JSON: scripts/validate-air.py reads every committed `.json`
     # below a directory named `air…` as AIR.
-    path = HERE / 'conformance' / f'{version}.txt'
-    current = [f'{ex}.{fn}' for ex, fn in run]
+    path = HERE / 'conformance' / f'{name}.txt'
     if update:
         path.parent.mkdir(exist_ok=True)
-        path.write_text(''.join(name + '\n' for name in current))
+        path.write_text(''.join(line + '\n' for line in current))
         return True
     if not path.is_file():
         print(f'conformance: no pinned coverage {path.relative_to(ROOT)} (--update writes it)', file=log)
@@ -352,7 +455,12 @@ def main():
     ap.add_argument('--report', help='write the coverage table, the counts and the disagreements as JSON')
     ap.add_argument('--census', action='store_true',
                     help='classify every function of the committed AIR exports instead of the corpus (no compiler needed)')
+    ap.add_argument('--targets', action='store_true',
+                    help='run the committed exports of other targets on the cases observed natively there '
+                    '(no compiler needed)')
     args = ap.parse_args()
+    if args.targets:
+        return 0 if targets(args.update, sys.stdout) else 1
     if args.census:
         result = census(sys.stdout)
         if args.report:
@@ -372,7 +480,7 @@ def main():
         if args.update:
             sys.exit('conformance: --update pins every example; drop --examples')
     else:
-        ok = check_pin(version, run, args.update, log)
+        ok = check_pin(version, [f'{ex}.{fn}' for ex, fn in run], args.update, log)
     result = {'zig_version': version, 'host': host, 'examples': examples, 'excluded': excluded,
               'run': [f'{ex}.{fn}' for ex, fn in run],
               'outside': {f'{ex}.{fn}': records[ex, fn]['reasons'] for ex, fn in skip},
