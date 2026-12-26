@@ -368,6 +368,8 @@ theorem ptrOperand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none
 theorem elemPtr_untyped (f : Func) {env : Env} (id : InstId) (ty : TyId) {p : Val} (idx : Val)
     (h : operandTy env p = none) : evalMem f env ⟨id, ty, .elemPtr p idx⟩ = StateT.lift stuck := by
   simp only [evalMem]
+  split
+  · simp only [lanePtrAt, h, Option.bind_none]
   refine bind_lift_stuck (indexOperand_run f env idx) _ fun k => ?_
   simp only [itemBase, h]
   rfl
@@ -502,7 +504,7 @@ end OkLemmas
 /-- `c` running the body `b`. -/
 abbrev dctx {M : Type → Type} (c : Ctx M) (b : Array Inst) : Ctx M := { c with func := c.func.withBody b }
 
-/-- The item pointer that `elem_ptr` forms. -/
+/-- The item pointer that `elem_ptr` forms, of a type that is not a pointer to a lane. -/
 def elemPtrP (f : Func) (env : Env) (tx : TyId) (p idx : Val) : MemM Zig.Ptr := do
   let k ← StateT.lift (indexOperand f env idx)
   let base ← itemBase f env p k
@@ -512,9 +514,9 @@ def elemPtrP (f : Func) (env : Env) (tx : TyId) (p idx : Val) : MemM Zig.Ptr := 
   | _, _ => StateT.lift stuck
 
 /-- `elem_ptr` has a pointer value. -/
-theorem evalMem_elemPtr (f : Func) (env : Env) (x : InstId) (tx : TyId) (p idx : Val) :
+theorem evalMem_elemPtr (f : Func) (env : Env) (x : InstId) {tx : TyId} (p idx : Val) (hl : f.laneTy tx = false) :
     evalMem f env ⟨x, tx, .elemPtr p idx⟩ = elemPtrP f env tx p idx >>= fun q => pure (.ptr q) := by
-  simp only [evalMem, elemPtrP, bind_assoc]
+  simp only [evalMem, elemPtrP, hl, Bool.false_eq_true, ↓reduceIte, bind_assoc]
   refine bind_congr fun k => bind_congr fun base => ?_
   rcases (pointee? f tx).bind (layoutOf f) with _ | ⟨size, snd⟩ <;> cases f.ptrTy tx <;> rfl
 
@@ -544,7 +546,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
         liftMem (elemPtrP c.func env tx p idx) >>= fun q =>
           liftMem (evalMem c.func (env.set x tx (.ptr q)) ⟨u, tu, .load (.inst x)⟩) >>= fun w =>
             execBody c rest ((env.set x tx (.ptr q)).set u tu w) := by
-      simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, execBody, evalMem_elemPtr, liftMem_bind,
+      simp only [execInst, evalStep, atomicOp, Bool.false_eq_true, execBody, evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), liftMem_bind,
         liftMem_pure, bind_assoc, pure_bind, operand, Env.set, ↓reduceIte, liftR_pure_bind]
     -- After the pair, the pointer's binding does not matter to the rewritten body.
     have hK : ∀ q w, Ub (execBody c rest ((env.set x tx (.ptr q)).set u tu w))
@@ -555,7 +557,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
     cases slice with
     | false =>
       have hstep := itemRead_ptr_ub c.func env x u tx tu t p idx ht hs ha hp hsz hlay hax
-      rw [evalMem_elemPtr, bind_assoc] at hstep
+      rw [evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), bind_assoc] at hstep
       simp only [pure_bind] at hstep
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp false (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .ptrElemVal p idx⟩) >>= fun w =>
@@ -566,7 +568,7 @@ theorem execInst_fold (hview : ∀ k, c.view k = none) {env : Env} (hT : EnvT T 
       exact Ub.bind_pair hstep hK
     | true =>
       have hstep := itemRead_slice_ub c.func env x u tx tu t p idx ht hs ha hp hsz hlay hax
-      rw [evalMem_elemPtr, bind_assoc] at hstep
+      rw [evalMem_elemPtr _ _ _ _ _ (laneTy_of_ptrTy hp), bind_assoc] at hstep
       simp only [pure_bind] at hstep
       have ha' : execBody (dctx c b) (⟨u, tu, foldOp true (.elemPtr p idx)⟩ :: post) env =
           liftMem (evalMem c.func env ⟨u, tu, .sliceElemVal p idx⟩) >>= fun w =>
