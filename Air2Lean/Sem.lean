@@ -6391,12 +6391,17 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some
-  evalLanes evalVec laneOf? vecTy? vecLane byteLanes checkBound
+  evalVec laneOf? vecTy? vecLane byteLanes checkBound
   Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr
   optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
   errCast? errCast errSubset widensErrUnion errInt? Zig.errorIn List.all_toArray'
   tagNameOf errorNameOf nameTy enumTag? optCast optCastOk castOf? List.find?_toArray List.find?_cons List.isEmpty_toArray List.isEmpty_cons Option.isNone_none Option.isNone_some
+
+/-! A certificate has its own law for each lane-wise operation on vectors (`Certificate.vecFacts`), which goes
+first: an equation at a low priority, where the name of the definition would unfold it before its arguments are
+simplified. -/
+attribute [air_sem low] evalLanes.eq_def
 
 end Cert
 
