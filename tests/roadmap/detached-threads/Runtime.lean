@@ -13,8 +13,8 @@ file pins, by kernel evaluation of `Sched.run`, what the model accepts and rejec
 1. **Stack data.** `launch` keeps a 4-byte stack local, spawns a reader with its address,
    detaches the reader, yields once and exits its frame (frees the block). `main` goes on
    after `launch` returns. A schedule where the reader runs before the frame exit reads `5`;
-   one where it runs after reads a dead block: `.illegal`. A schedule where `main` ends first
-   ends the run (the process exit) before the reader reads.
+   one where it runs after reads a dead block: `.illegal`, also when `main` ended before it. Only the
+   schedule where the process exits first gives `main`'s value.
 2. **Any holder consumes.** A thread that did not spawn `a` joins or detaches it: accepted, with the
    join edge to the thread that joined.
 3. **Consumed once.** A second join or detach by any thread is `.illegal`, also while the first join
@@ -64,6 +64,8 @@ inductive Tgt where
   | drop (h : ThreadId)
   /-- Spawns a thread that joins `h`, and joins that thread. -/
   | joinJoiner (h : ThreadId)
+  /-- If it reads `1` at `x`: reads the `u32` at `p`. -/
+  | readIf (x p : Ptr)
   /-- Reads a handle at `p` with the order `o`, and joins it if there is one. -/
   | take (o : AtomicOrder) (p : Ptr)
   /-- Spawns a thread and ends without consuming the handle. -/
@@ -115,6 +117,9 @@ def dispatch : Tgt → ConcM Tgt Unit
   | .join h => join h
   | .detach h => detach h
   | .joinJoiner h => do join (← spawn (.join h))
+  | .readIf x p => do
+    let v : BitVec 64 ← mem (atomicLoadAt 0 .acquire 8 x)
+    if v = 1 then let _ ← mem (load (BitVec 32) 4 p); pure ()
   | .take o p => do
     let v : BitVec 64 ← mem (atomicLoadAt 0 o 8 p)
     if v = 0 then pure () else join v.toNat
@@ -199,8 +204,54 @@ theorem stack_read_before_exit : run [0, 1] stackMain = .illegal := by decide +k
 /-- The reader runs after the frame exit: a use after free. -/
 theorem stack_read_after_exit : run [0, 0, 1] stackMain = .illegal := by decide +kernel
 
-/-- `main` ends before the reader runs: the run (the process) ends. -/
-theorem stack_main_ends_first : run [0, 0, 0] stackMain = .ok 0 := by decide +kernel
+/-- `main` ends and the process exits before the reader runs. -/
+theorem stack_main_ends_first : run [0, 0, 0, 0] stackMain = .ok 0 := by decide +kernel
+
+/-- `main` ends first and the reader runs before the process exits: a use after free. -/
+theorem stack_read_after_main : run [0, 0, 0, 0, 1] stackMain = .illegal := by decide +kernel
+
+/-- `main` frees the local that the detached reader captured, sets the flag `f` last and ends. (Nobody
+frees `f`: it stands for a global.) -/
+def freedAtEnd : ConcM Tgt Nat := do
+  let f ← mem (allocStack 8 8)
+  mem (store 8 f (0 : BitVec 64))
+  let x ← mem (allocStack 4 4)
+  mem (store 4 x (5 : BitVec 32))
+  let w ← spawn (.readIf f x)
+  detach w
+  mem (free x)
+  mem (atomicStoreAt 0 .release 8 f (1 : BitVec 64))
+  pure 0
+
+/-- **After `main`'s end detached threads run on** until the process exits: the reader sees the flag only
+then, so a run that ended with `main` would miss its use after free. -/
+theorem freed_at_end_illegal : exactly [.ok 0, .illegal] freedAtEnd = true := by decide +kernel
+
+/-- As `freedAtEnd`, but nobody joins or detaches the reader `a`. Beside it `main` detaches `b`, which
+sleeps, so `main`'s end reports no leak: `b` might hold `a`'s handle. -/
+def undetachedBesideDetached : ConcM Tgt Nat := do
+  let f ← mem (allocStack 8 8)
+  mem (store 8 f (0 : BitVec 64))
+  let p ← mem (allocStack 4 4)
+  mem (store 4 p (0 : BitVec 32))
+  let x ← mem (allocStack 4 4)
+  mem (store 4 x (5 : BitVec 32))
+  let _ ← spawn (.readIf f x)
+  let b ← spawn (.sleep p)
+  detach b
+  mem (free x)
+  mem (atomicStoreAt 0 .release 8 f (1 : BitVec 64))
+  pure 0
+
+/-- **Every thread that is left runs on after `main`'s end, detached or not**: `a` reads `main`'s dead
+local, whether `b` has started or sleeps. -/
+theorem undetached_beside_detached_illegal :
+    run [0, 0, 1] undetachedBesideDetached = .illegal ∧
+      run [0, 0, 2, 0, 1] undetachedBesideDetached = .illegal := by decide +kernel
+
+/-- The process exits first. -/
+theorem undetached_beside_detached_exits : run [0, 0, 0] undetachedBesideDetached = .ok 0 := by
+  decide +kernel
 
 /-- The worker publishes the address of its own local; `main` joins it and reads there (`deref`), or
 reads only the address. -/

@@ -6,54 +6,232 @@ Zig. Start with the [README](README.md); [PLAN](PLAN.md) lists the implemented m
 [coverage](docs/coverage.md) the supported domains. Standing rules for every change are in
 [CLAUDE.md](CLAUDE.md).
 
-The register has <!-- register:counts -->**90 requirements: 82 complete, 5 partial, 1 open and 2 research**<!-- /register:counts -->;
-<!-- register:incomplete -->8<!-- /register:incomplete --> are incomplete, even where a useful
+The register has <!-- register:counts -->**90 requirements: 83 complete, 4 partial, 1 open and 2 research**<!-- /register:counts -->;
+<!-- register:incomplete -->7<!-- /register:incomplete --> are incomplete, even where a useful
 bounded feature has shipped. A bounded slice does not change a requirement's classification
 until its full acceptance is established.
 
 ## Current state
 
-**Current goal: one proof framework on main.** Use full-state separation logic with
-`fsym` for partial, total and concurrent proofs. The legacy logic has been removed.
-The [framework register](assurance/proof-framework.json) tracks what remains, and
-[legacy retirement](docs/legacy-retirement.md) records the migration history.
+State of 2026-12-26, after batch 34 ([#1597](https://github.com/riventic/air2lean/pull/1597)).
+**This page is the shared ledger**: what is complete, what is open, on which branch it lies and
+what comes next. The counts, the table of open engine rows and the requirement register are generated;
+a PR that changes the state of an open item updates [Open work](#open-work) with it.
 
-[Case-family enrollment](docs/engine-ledger.md#row-case-family-enrollment) is complete:
-every golden family is a case family, and the last transitional command, `when_defined`,
-is deleted, so the framework register has no `legacy-to-retire` entry left.
+- **Done since 2026-11-06:** 35 requirements reached full acceptance (45 to 80), and the proof
+  framework goal is complete: one full-state logic with `fsym`, no legacy user left, every example
+  family proved for every supported version.
+- **New work is paused** (maintainer, 2026-12-26): open PRs are finished and merged, no new lane
+  starts until the maintainer lifts the pause.
+- **Batch 35** (`coord/batch-1226d`) is the next merge. It completes C13 and F03, and C07 and C14 if
+  their last PRs make it.
+- **After it** the open requirements are E03, M01, P09, Q06, V01 and V02. V01 and V02 are by far the
+  largest part: they ask for a checked relation to the formal AIR semantics for *every* translation the
+  translator accepts.
 
-1. Keep the [strength log](tests/roadmap/strength-log/) compiled through the final
-   deletion PR. It preserves the old statements for comparison.
-2. Done: the proof directories are grouped by subject (`ZigLean/Sep/{Base,Core,Mem,…}`) and the
-   logic's namespace is `Zig`, with no statement changed. The mapping is
-   [proof-dirs.json](assurance/relocations/proof-dirs.json); a branch made before the move applies
-   it to itself with `scripts/regen.sh --relocate`.
+### Take over open work
 
-For the first change, follow the [implementation guide](#implementation-guide-for-the-next-agent).
-It includes the proof interfaces, negative tests and exit checks for each stage.
+1. Read [CLAUDE.md](CLAUDE.md), then the item in [Open work](#open-work) and its register file:
+   `python3 scripts/register.py show P09`. `python3 scripts/register.py remaining` lists all open items.
+2. Every branch named below has a handoff on the development Mac,
+   `~/.cache/air2lean/handoffs/<branch, / as __>.md`, with its exact state, checks, next steps and dead
+   ends; `INDEX.md` there lists them and `lane-rules.md` has the working rules. Scripts and drafts are
+   under `handoffs/files/`.
+3. The [open PRs](https://github.com/riventic/air2lean/pulls) show the live heads. A PR counts as
+   progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
+4. A proof that needs a missing `fsym` rule cites its row in the
+   [engine ledger](docs/engine-ledger.md)
+(302 rows: 51 open, 251 closed); the open rows are [below](#open-engine-rows).
 
-### Find the next check
+## Open work
 
-Run these read-only commands from the repository root. Replace `P09` with the ID
-you are working on.
+In the order in which it should be finished. "In batch 35" means merged into `coord/batch-1226d`, not yet
+on main.
 
-```sh
-python3 scripts/register.py remaining
-python3 scripts/register.py show P09
-```
+| ID | What is missing for acceptance | Where it stands |
+|---|---|---|
+| [C13](#c13-and-f03) | nothing; the last theorem and the audit are in batch 35 | #1545, #1554, #1584, #1589 in batch 35 |
+| [F03](#c13-and-f03) | nothing; the regions of fast-math operations are in batch 35 | #1565 in batch 35 |
+| [C07](#c07-detached-threads-and-join-ownership) | accesses of detached threads after the end of `main` | #1543 in batch 35; #1549 open |
+| [C14](#c14-synchronization-clients) | the timed clients and the clock premise of `Timer` | #1535 in batch 35; #1547 and #1574 open |
+| [E03](#e03-environment-operations) | a premise index without holes; `errno` after a failed spawn, await and cancel | #1540, #1570, #1571, #1577, #1592 in batch 35; #1588 needs the maintainer |
+| [M01](#m01-allocator-clients) | the session client without its unreachable error branch | #1537 and #1552 in batch 35; the client is in #1547 |
+| [Q06](#q06-performance) | a gate that holds, then one recording on a quiet host | #1590 open |
+| [P09](#p09-generated-invariants) | the loop families without a generator; the join states of the patched arena's `alloc` | #1530, #1551, #1576, #1581 in batch 35; #1587 open |
+| [V01](#v01-and-v02-certified-translation) | formal semantics for every operation the translator accepts | #1582, #1595 in batch 35; #1591, #1593 and four branches open |
+| [V02](#v01-and-v02-certified-translation) | a certificate for every accepted translation; no trusted rewrite | #1575 in batch 35; #1579, #1594 and `claude/v02-canon-rest` open |
 
-The list includes partial, open and research items in register order. For the work
-already delivered, read the matching file in [assurance/register](assurance/register/).
-Choose a specific outstanding criterion and a check that would demonstrate it.
-If multiple proofs need the same missing rule, track the rule once and keep each
-proof's failing example with it.
+### C13 and F03
 
-The engine features these steps wait on are rows of the [engine ledger](docs/engine-ledger.md)
-(302 rows: 51 open, 251 closed).
+Both are complete in batch 35. C13: `mutexCounter_returns` proves that std's translated `Io.Mutex` lets the
+counter's threads finish under every weakly fair schedule
+([audit](docs/research/C13.md)). Follow-ups that acceptance does not ask for: a turn budget for the event
+contract and charged rules for `Io.Group`, futures and the OS futex (`claude/c13-event-budget`, no code
+yet). F03: the permitted results of fast-math regions, premise MTH-09 ([F03](docs/research/F03.md)).
 
-For live work, use the [open PRs](https://github.com/riventic/air2lean/pulls)
-and check the tested commit against the [merge and main health workflow](CLAUDE.md#workflow).
-A PR marked ready still needs to land before it counts as progress on main.
+### C07: detached threads and join ownership
+
+- **Open:** a detached thread may still run while the process ends. Its accesses then are not explored,
+  which is a soundness gap, so C07 does not close without it.
+- **Next:** #1549 (`claude/c07-tail`) lets every thread that is left take turns after `main` returns and
+  reports memory that is still shared. It is written; its fixture units have to run on batch 35.
+- **Exit check:** the units `detached-threads`, `io-clock`, `spawn-failure` and `thread-rwlock`, and the four
+  rejection tests of the join rules (a second join, an early read, a join after a detach).
+
+### C14: synchronization clients
+
+- **Open on main:** clients of the timed waits of `Thread.ResetEvent`, `Thread.Condition` and `Io`, and the
+  reader/writer lock on 0.15.2 and 0.14.1.
+- **Next:** #1574 (contains #1547) is reviewed and merges into batch 35; its clock premise is OSK-03. All
+  clauses are met on its head.
+- **Later, not needed for acceptance:** an event with several waiters at a time, and the row
+  [cond-window-multi-waiter](docs/engine-ledger.md#row-cond-window-multi-waiter).
+
+### E03: environment operations
+
+- **Open clause:** no claim without an explicit boundary. Two gaps: (1) premises that only the *body* of a
+  translation made at check time brings in are missing from the index (`claude/e03-compiled-premises`);
+  (2) `errno` is modelled as unchanged where a failed `Thread.spawn`, an await or a cancel may change it.
+- **Next:** #1588 closes the spawn part. It changes three statements, so the maintainer sees them first. Then
+  the same for await and cancel (`claude/errno-await`, not started), then the closing text of the register.
+- **Beside it:** `readv`/`writev` in concurrent programs (#1573, #1578) were taken out of batch 35: the evidence
+  that a recorded model must give was too weak (an entry's kind was free, entries need not pass the access
+  check, failing runs had no condition). `claude/e03-recorded-2` repairs it. #1580 makes a thread's
+  `threadlocal` instances a resource, which `Io.Threaded.operate` needs.
+
+### M01: allocator clients
+
+- **Done in batch 35:** the hand-written allocator model is deleted with its premises (ALC-01, ALC-03, ALC-04,
+  ALC-05, ALC-09, STD-01); every program runs over translated allocators.
+- **Open:** the production-style session client (in #1547) keeps a branch for an error that cannot occur.
+  Remove it in `Session/Arena.lean` and `Start.lean`, state that no block is left at the end, then audit the
+  acceptance text clause by clause (`claude/m01-session-closed`, not started).
+
+### Q06: performance
+
+- **Open:** the regression gate is red because 35 of 36 recorded outputs changed since 2026-11-25 without
+  recorded evidence, and about 60 proof modules have no limit.
+- **Next:** #1590 records the evidence for each commit that changed an output and splits the gate. It is
+  reviewed and ready for batch 35.
+- **Last step of all:** one recording of all workloads on `neo` with nothing else running (the maintainer agreed
+  to pause the other project's CI runners for it) once everything else is merged. Commands:
+  [perf-budgets](docs/perf-budgets.md).
+
+### P09: generated invariants
+
+- **Done:** counted, searching, sweeping, keeping, filling, swapping and retrying loops, the retaining reset
+  of the arena (batch 35) and loops over the items of a slice (#1576).
+- **Open:** the step of the patched arena's `alloc` needs three times the heartbeats the acceptance allows and has
+  hand-written states where its paths join
+  ([join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths), `claude/p09-join-state`). About 72
+  hand-written loop invariants remain, listed by family in
+  [invariant synthesis](docs/invariant-synthesis.md).
+- **Next families:** arrays filled by index (#1587: std's software SHA-2, 12 loops), the CRC loops (4), then labelled
+  switches (3; only the tokenizer and `countdown` are real targets), heap order (32), concurrent protocol loops
+  (18), loops that call through a function pointer.
+
+### V01 and V02: certified translation
+
+V01 wants the formal semantics to cover every operation the translator accepts; V02 wants a kernel-checked
+relation between that semantics and the generated Lean for every accepted translation. "Accepted" is read
+literally; a census measures it (#1596). On main 82 of 146 example functions have a certificate, 91 in batch 35.
+The first full census (batch 35, 2026-12-26) counts every function of the committed exports that the
+translator accepts, 19,862: the semantics covers 12,240, and 4,802 have a certificate. The largest groups that
+one change would move are translations with a model registry, which get no certificate at all (3,550), globals
+without a block (991), functions outside the program (643), casts (498) and vector lane pointers (471).
+
+| Step | What | Branch |
+|---|---|---|
+| 1 | Census of what is missing on both sides, in CI; the numbers may only fall | #1596 `claude/v02-census`, ready |
+| 2 | Tagged unions, optionals, enums; lock, futex and group calls | #1579; #1582 in batch 35 |
+| 3 | One definition of copies and field projections (SEM-06) | #1595 in batch 35 |
+| 4 | Canonicalizer steps still trusted: prove each, or stop the rewrite | `claude/v02-canon-rest` |
+| 5 | A certificate states its theorem about the raw function, checked in the kernel | not started |
+| 6 | Globals, function addresses, `threadlocal`, `extern` | #1591 `claude/v01-globals` |
+| 7 | Calls: indirect calls (a), OS rows and futures (b), registry externs, libm, asm (c) | `claude/v01-external` for b and c; a not started |
+| 8 | Values in memory at every pointer width and byte order; vectors in memory | #1593 `claude/v01-memdict`, WIP: the module `SemRoundTrip` has 14 unproved theorems |
+| 9 | Remaining instruction arms: labelled switch, casts, packed and union fields, float lanes | `claude/v01-arms` |
+| 10 | Certificate rules for arrays, slices and vectors (a, b), payload pointers (c), atomics on enums (d), `std.Io` in memory (e) | #1594 for a and b; the rest not started |
+| 11 | Certificates for translations with a model registry; for `layout`, `lists`, `sync`, `threadsync`, `floatops` (187 functions), then the fixtures | not started |
+| 12 | Refresh the trust report and close | last |
+
+**Open soundness finding** (not on the list of a requirement): at big-endian targets the generated code stores the
+length of a `[]allowzero T` in little-endian order; a native s390x run shows the right order. The fix is in
+#1593; its model side is not checked yet.
+
+V01 closes with steps 1, 6 to 9 and 12; V02 needs all of them. `Sem.lean` and `Certificate.lean` are touched by almost
+every step: run one lane on the semantics and one on certificates at a time.
+
+### Work beside the open requirements
+
+| Topic | Branch |
+|---|---|
+| std's `Io.Future` and hand model STD-10 | `claude/std10-paused` |
+| `fsym`'s step limit, rule choice by the value's type | #1532 |
+| Functions that return a value with undefined fields | #1564 |
+| x86_64 SHA-256 instructions (ASM-07, approved 2026-12-26) | #1542; then the std client and AES |
+| Mutants of a fixture run in parallel (arena: 150 min to about 25 min) | #1567, #1569, ready |
+
+### Open engine rows
+
+Generated from [the ledger](docs/engine-ledger.md) by `scripts/engine-ledger.py generate`; each row there has the
+request, a reproducer and the deletion plan of its workarounds.
+
+<!-- engine-ledger:open:begin -->
+| Row | What is missing | Workaround sites |
+|---|---|---|
+| [protocol-tick-transport](docs/engine-ledger.md#row-protocol-tick-transport) | Transport protocol observations and caller resources across composite ticks | - |
+| [kernel-proj-ctor](docs/engine-ledger.md#row-kernel-proj-ctor) | Projections of values that reduce to constructors are left to the kernel as definitional steps | 1 |
+| [lake-needs-race](docs/engine-ledger.md#row-lake-needs-race) | Lake 4.34 creates the jobs of concurrent `needs` facet keys twice and can deadlock | 2 |
+| [code-instance-copies](docs/engine-ledger.md#row-code-instance-copies) | A std module's code-structure instance is hand-written text repeated per translation: five copies of the `LinuxWakeCode`/`ThreadMutexCode` instance, three each of `ThreadFutexCode`, `ThreadCondCode` and `ThreadEventCode`, six of `ThreadHandoffCode` | 17 |
+| [27](docs/engine-ledger.md#row-27) | Planning a user rule whose precondition holds an if-guarded grant (I.owned 0 s.ptr bs = if bs.size = 0 then... | 1 |
+| [arena-resize-update-cost](docs/engine-ledger.md#row-arena-resize-update-cost) | (perf) whole-state updates at every return: the arena's resize | - |
+| [carve-size-probes](docs/engine-ledger.md#row-carve-size-probes) | A carve's size probes searched the case facts of other regions | - |
+| [naming-simprocs-cost](docs/engine-ledger.md#row-naming-simprocs-cost) | the name-keeping normalization costs no more than the lemmas it replaces | - |
+| [cond-start-anywhere](docs/engine-ledger.md#row-cond-start-anywhere) | a condition's start at any point of a program: `FCond.Inv.start` asks an empty futex queue and the condition's words `Ok` at every thread | - |
+| [lock-start-under-sleeper](docs/engine-ledger.md#row-lock-start-under-sleeper) | a lock's start while a thread already sleeps at an unrelated futex: `LockWord.Queue` keeps the sleeper live, so its clock must cover the lock's creating stores | - |
+| [recursive-group-total](docs/engine-ledger.md#row-recursive-group-total) | Generic total correctness of a recursive function group | - |
+| [fowned-bridges](docs/engine-ledger.md#row-fowned-bridges) | Step through the WP.liftMem_fowned* / callMC_fownedS bridges | 5 |
+| [stack-child-budget](docs/engine-ledger.md#row-stack-child-budget) | A spawned thread's stack budget, reserve and sp token | - |
+| [stack-wp-cur](docs/engine-ledger.md#row-stack-wp-cur) | The WP walk hands cur t to a thread's segment (WP.liftMem_fownedCurS) | - |
+| [allocator-creation-admissibility](docs/engine-ledger.md#row-allocator-creation-admissibility) | Bind allocator creation admissibility to the visible instance claimed | - |
+| [admission-at-state](docs/engine-ledger.md#row-admission-at-state) | Expose exact FAdmit side goals from the currently held full state | - |
+| [premise-runtime-fallback](docs/engine-ledger.md#row-premise-runtime-fallback) | Conservative runtime-source premise fallback | 9 |
+| [word-family-views](docs/engine-ledger.md#row-word-family-views) | A word's plain rules are reached only under the word's own head | 1 |
+| [fold-recursive-pred](docs/engine-ledger.md#row-fold-recursive-pred) | Fold a recursive user predicate to match a call rule's precondition instead of unfolding the callee | - |
+| [seen-floor-sync-retirement](docs/engine-ledger.md#row-seen-floor-sync-retirement) | Finish sync multi-waiter contracts and retire retained old Word exports | 6 |
+| [cond-window-multi-waiter](docs/engine-ledger.md#row-cond-window-multi-waiter) | The condition's epoch window with two or more registered waiters | - |
+| [l10-native-lock-step-contract](docs/engine-ledger.md#row-l10-native-lock-step-contract) | Native lock-step contract before semaphore resource-transfer walks | - |
+| [literal-pointer-provider](docs/engine-ledger.md#row-literal-pointer-provider) | A literal pointer in a state region, found by the planner instead of a walk rewrite | 1 |
+| [mutex-held-foreign-wait](docs/engine-ledger.md#row-mutex-held-foreign-wait) | Keep mutex ownership across a wait at an independent sync object | - |
+| [fevent-live-exit](docs/engine-ledger.md#row-fevent-live-exit) | A thread with FEvent's waiter role stays in the event word's live set after its last access | - |
+| [guard-lifeline-mirror](docs/engine-ledger.md#row-guard-lifeline-mirror) | build-guard mirrors a lifeline ticket in `merge/` for guards of checkouts before PR #661 | 3 |
+| [two-lock-product](docs/engine-ledger.md#row-two-lock-product) | The generic two-lock product over FLock (lock nesting) is not built yet | - |
+| [second-pass-speculative-cost](docs/engine-ledger.md#row-second-pass-speculative-cost) | the arithmetic's second pass runs on the failed side goals of rules that do not apply | 1 |
+| [fsym-abstract-shape](docs/engine-ledger.md#row-fsym-abstract-shape) | fsym walks over an abstract code shape (continuations as hypotheses) | 4 |
+| [s6-futex-hand-rows](docs/engine-ledger.md#row-s6-futex-hand-rows) | Audit S6 finding 4: the hand rows of std's futex interface still in use, each with its deletion step | 3 |
+| [io-open-interface](docs/engine-ledger.md#row-io-open-interface) | E03 R1: `std.Io` as an open interface; the transitional `--io-model` switch and the hand `Io.*` rows it keeps | 3 |
+| [io-future-contract](docs/engine-ledger.md#row-io-future-contract) | No generic contract for the future slots of `std.Io` (`async`, `await`, `cancel`, `checkCancel`); futures rest on the STD-09 hand model | 3 |
+| [timed-budget-concm](docs/engine-ledger.md#row-timed-budget-concm) | TimedBudget *_sound theorems are over the opt-in TimedSched interpreter | - |
+| [contract-stack-room](docs/engine-ledger.md#row-contract-stack-room) | a declared stack need in an interface contract, for both modes | - |
+| [conc-call-total](docs/engine-ledger.md#row-conc-call-total) | no total judgment and no fsym walk for a call of a concurrent function (PageAllocator.alloc, M01) | - |
+| [env-host-resource](docs/engine-ledger.md#row-env-host-resource) | The full-state logic has no assertion about the installed environment (`Mem.host`, ENV-01/03) or the clock-read count (`Mem.os.clockReads`, OSK-01), and no rule for their primitives | - |
+| [sc-order-mixed-threads](docs/engine-ledger.md#row-sc-order-mixed-threads) | `seq_cst` words in programs where another thread left the SC order | - |
+| [join-state-from-paths](docs/engine-ledger.md#row-join-state-from-paths) | a join of a program has no state of its own: every path walks the rest again | 3 |
+| [signal-client-protocol-copies](docs/engine-ledger.md#row-signal-client-protocol-copies) | Two condition clients with one signalling producer have copies of one protocol proof | 2 |
+| [sync-contract-turns](docs/engine-ledger.md#row-sync-contract-turns) | The sync contracts are partial: no completion theorem follows from them | - |
+| [invgen-indexed-fill](docs/engine-ledger.md#row-invgen-indexed-fill) | invgen has no invariant for an array filled by index, nor for one array added into another | 2 |
+| [union-payload-load-first](docs/engine-ledger.md#row-union-payload-load-first) | a load of an array item tries the tagged-union payload rule before the field rule | 1 |
+| [fsym-step-budget](docs/engine-ledger.md#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | 1 |
+| [join-right-lock-families](docs/engine-ledger.md#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | 3 |
+| [hint-folded-statement](docs/engine-ledger.md#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | 3 |
+| [undef-field-return](docs/engine-ledger.md#row-undef-field-return) | a function that returns a constant with an undefined field is not translated | 1 |
+| [join-context-fact-copies](docs/engine-ledger.md#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | 1 |
+| [ptr-from-int-held-block](docs/engine-ledger.md#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | - |
+| [errunion-local-record](docs/engine-ledger.md#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | 2 |
+| [errno-std-hand-rows](docs/engine-ledger.md#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it | - |
+| [p09-callback-loop](docs/engine-ledger.md#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | 1 |
+<!-- engine-ledger:open:end -->
 
 ## Decisions
 
@@ -79,6 +257,8 @@ recorded in the file named.
 | 2026-11-24 | P09: `@[fsym_inv]` takes a second invariant per loop body selected by mode (credits): `B.credits.inv`/`B.credits.post` at the exact count of the body runs left, which `fsym` takes when the state at the loop holds credits and no plain mode (the counted loop rule `loop_exact`), and which `air2lean-invgen` emits from the plain-mode one and the kernel checks. A credit walk never takes a plain-mode invariant (fail closed). Rejected: one mode-generic invariant with a higher-order parameter `K : Nat → FAssn` (the planner cannot assign a higher-order unknown), and keeping the hand-written counted loops. A registry extension only: no new tactic, judgment or attribute; P09-E5 stays unapproved and is not needed. | docs/proof-automation.md §Loops, docs/invariant-synthesis.md, engine ledger #list-walk-step |
 | 2026-11-24 | D0: after "one proof framework on main" the next goal is the soundness tracks and the residuals (Remaining order, items 1 and 2); light side tracks of the next-wave plan may run in parallel with it. | this file, "Remaining order after the goal" |
 | 2026-11-24 | D8: native x86_64-linux jobs (T06 stage2 ReleaseSmall, the C10 native observation) run on the build host `neo`. | docs/research/C10.md |
+| 2026-12-08 | Ready PRs are merged as one batch: merged together, built and checked once, landed in one step. | CLAUDE.md "Workflow" |
+| 2026-12-26 | New work is paused; open PRs are finished and merged, and every lane leaves a handoff. ROADMAP.md is the shared ledger. | this file |
 
 ### Semantics and soundness
 
@@ -99,12 +279,36 @@ recorded in the file named.
 | 2026-11-24 | D5: I07 closes with its limits stated in TRU-05 (no release key in CI, since a key there lets a compromised workflow sign any manifest; no revocation, timestamp or log; native link is identity only; replay scope). | docs/premises.md TRU-05, `assurance/register/I07.md` |
 | 2026-11-24 | Audit S6 finding 4: std's untimed futex calls leave the hand rows. Approved end state: `Thread.Futex` (0.14.1, 0.15.2) is translated down to the OS rows (STD-05 step D); `Io.futexWait*`/`futexWake` (0.16.0, 0.17.1) become a contract that `Io.Threaded`'s translated code proves (step E); `os_unfair_lock` is an OS row (OSL-01). Rejected: proving the hand rows a refinement of the OS rows. | soundness-2026-10-14 §S6 finding 4, docs/std-models.md §Retiring the hand models, engine-ledger row s6-futex-hand-rows |
 | 2026-11-25 | S6 finding 4, slice D2, option (ii'): a setter that is `gone` for the lock and ticks in the translated macOS wake loop needs that it was not joined; `EventImpl.set_wp_resource` takes it as an explicit hypothesis, premise THR-12, which each client discharges (WaitGroup from its `Shape`). Rejected: widening `FLock.PartTick` to every gone thread. | docs/premises.md#thr-12, engine-ledger row s6-futex-hand-rows |
+| 2026-12-25 | Premises: MTH-09 (fast-math regions), ENV-04 (WASM host imports), THR-02/10/11 and OST-02 wording for joins, SEM-06 for error traces, ASM-05 to ASM-08, OSK-02, OST-03, OSM-01, MTH-03. STD-06 is deleted. CPython stays outside E03: a call of its C API is rejected. | docs/premises.md; [#1597](https://github.com/riventic/air2lean/pull/1597) |
+| 2026-12-26 | ASM-07 on x86_64 gains seven vector and SHA-256 instructions on `xmm` registers (low 128 bits only); EXT-04 gains the footprint `recorded`, which returns once its evidence is repaired. | #1542; #1573, #1578 |
 
 ### Open for the maintainer
 
-1. **Closing #581 and #602**: #581 is obsolete on main, and #602's measurement failed.
+1. **#1588:** three statements about a failed spawn, which say that `errno` may change.
+2. **`boxhub_rule_decide`:** the third import of the WASM host in E03 has no contract and is rejected. Give one, or keep it out.
+3. **EINTR:** a retry after an interrupted call ends only under a premise on the environment. Without it such calls stay
+   excluded (ENV-03).
+4. **Upstream bugs:** 23 drafts in `docs/upstream/` have no row in
+   [#131](https://github.com/riventic/air2lean/issues/131) yet.
 
-## Since 2026-10-21
+## Milestones
+
+### 2026-11-06 to 2026-12-26
+
+More than 400 merged PRs, since December mostly in batches. 35 requirements completed:
+
+| Theme | Completed | Result |
+|---|---|---|
+| Proof framework | P03 to P08 | The legacy logic and its last command are deleted; recursion, stack room, cost and allocation bounds are resources of the one logic; diagnostics point to source lines. |
+| Allocators | M02, M03, M04 | Page, arena and fixed-buffer allocators, remap and failure policies are proved from std's translated code for every supported version. |
+| Concurrency | C01, C08, C10, C12 | Spawn ownership, futures, the scheduler-order model of `seq_cst`, thread-locals. The unsound order floors and three futex findings are fixed. |
+| Numerics and machine code | A02, F02, F04 | An instruction model for inline asm (aarch64 and x86_64) compared with real CPUs; libm as an explicit premise per profile; `fma`. |
+| Language and layout | L03, L04, L07, L08, L09 | Error unions, packed and extern layouts, vectors, comptime-dependent types; encodings exact at every width. |
+| Targets | T02 to T06 | 32-bit and big-endian targets, WASM correspondence, backend and build-mode qualification. |
+| Assurance | I06, I07, I08, Q01, Q02, Q03, Q07, V03 | Typed claims, signed manifests, contained runs, mutant kill records bound to their tests, a declared trust boundary for each translation stage. |
+| C | X01 | C through `zig translate-c`, with libc calls and `errno` as premises. |
+
+### 2026-10-21 to 2026-11-06
 
 156 PRs merged between 2026-10-21 and 2026-11-06 (`gh pr list --state merged`). By theme:
 
@@ -120,7 +324,7 @@ recorded in the file named.
 | Assurance | #543, #564, #574, #594, #609, #614, #623, #627, #686, #687, #689, #587 | Audit E1 fixed (the extractor runs no initializer of an audited module); bounded-memory kernel replay that fails closed on a killed checker; replay trace checks cover every olean `leanchecker` reads; compiled outputs of deleted modules are pruned. |
 | Build and process | #534, #545, #583, #586, #589, #593, #595, #596, #600, #608, #635, #661, #698 | Usage-aware and elastic build-guard admission (each Lean process charged its measured peak), a background lane, fail-closed hang detection; the remote build host; fixtures as Lake modules; the light merge gate. |
 
-## Earlier milestones
+### Before 2026-10-21
 
 | Period | Highlights |
 |---|---|
@@ -145,68 +349,28 @@ versus runtime 38 discrepancy is unqualified. Concurrency proofs keep explicit o
 lifetime, join-before-free, schedule and fuel premises; they imply no fairness, termination or
 general synchronization library ([standard models](docs/std-models.md)).
 
-## Parked tracks and architecture work
+## Parked tracks
 
 | Track | State |
 |---|---|
-| Encode/decode exactness | Every row of [enc-exactness](docs/architecture-audit/enc-exactness.md) is closed. Left: the C backend's padded integers, which the translator rejects ([L09](assurance/register/L09.md)). |
-| Canon out of the trusted base | Certificates report every fired Canon rewrite (Stage 0) and `renumber` is proved (Stage 2). Next: Stage 1 (lazy poison, deletes `sinkPastChecks`) after the goal, Stage 3 (cells). `codex/canon-cert` stays parked. |
-| Windows target (`codex/windows-target`) | Parked: `x86_64-windows-gnu` profile, fail-closed checks for OS-backed models, a local Wine differential (T04). |
-| Smaller exporter patch (`codex/exporter-split`) | Parked: a minimal per-version hook, serialization built separately, byte-identical exports. |
-| CI once-parts on 0.17.1 (`codex/ci-once-017`) | Parked. |
-| Soundness audit S5 | Open, steps D and E (the same plan as S6 finding 4). |
+| Lazy pointer poison (SEM-08, proposed id) | Approved 2026-10-12, not built: out-of-range pointer arithmetic stays `.illegal`, which is sound but stricter than native code. |
+| Hand models of std's futex interface | [s6-futex-hand-rows](docs/engine-ledger.md#row-s6-futex-hand-rows): the remaining rows go when `Io.Threaded` meets the file and futex contracts. |
+| Windows target (`codex/windows-target`) | `x86_64-windows-gnu` profile, fail-closed checks for OS-backed models, a local Wine differential. |
+| Smaller exporter patch (`codex/exporter-split`) | A minimal per-version hook, byte-identical exports. |
+| Module pilot (#1349) | Draft of another session. |
 
-## Remaining order after the goal
+## Follow-ups without a requirement
 
-1. Soundness tracks first: V01/V02 Stage 1 (lazy poison, SEM-08 (proposed id, not yet allocated; not implemented)), S5/S6
-   steps D and E.
-2. Residuals of merged batches: V06; the scoped follow-ups of entries closed on 2026-11-24, which have no
-   register ID of their own: a relational claim class and strength (from I06), macOS
-   descendant containment beyond sampling (from I08), a manifest check of a bound's value and
-   exact result-existence obligations in `claims.py` (from P05), proved slice and other spawn
-   captures beyond the fixtures and general ownership inference (from C01); then X01 (C via
-   `zig translate-c`).
-3. Allocators and concurrency: M01–M04, C07, C14 (RwLock).
-4. Research: P09 beyond counted loops, F02, F03, C10 before C13, A02, V01/V02 Stages 3–7
-   (the preservation proofs V03 leaves as unverified-assumption stages), source/IR and
-   IR/binary correspondence (from V03), exhaustive all-schedule correspondence and proved
-   schedule reductions (from Q03, with C10/C13).
-5. C08; Q07 last.
+Ideas that belong to closed requirements or to none. The maintainer selects one before work starts.
 
-Work happens in a fresh worktree of current main (`scripts/worktree-init.sh`). Lean runs go
-through `scripts/build-guard.py` with a memory cap, and builds share the CAS cache
-(`AIR2LEAN_CAS_DIR`, [build cache](docs/build-cache.md)). Zig compiler bugs found on the way are
-drafted in `docs/upstream/` and tracked in one issue,
-[#131](https://github.com/riventic/air2lean/issues/131); none is filed upstream.
+- Relational claims in `claims.py`, and result agreement between Zig versions beyond `copy` and `reverse`.
+- Machine-code validation: a proof about the executable instead of the AIR. Matching hashes and differential runs
+  prove nothing about it.
+- Deadlock freedom and linearizability as claims of their own; exhaustive schedules with proved reductions.
+- Developer tools: contract skeletons from Zig signatures, an editor view of the diagnostics.
+- A complete verified application on top of the library contracts.
 
-## Implementation guide for the next agent
-
-**Start with [Lists growth and append](#lists-growth-and-append).** Recheck
-the [enrollment steps](#finish-case-family-enrollment) on the current base. Pick the
-first unmet step within the current goal, after ready work and soundness findings.
-
-The numbers below identify the 100 proposed improvements for handoff. They **do not set
-execution order or grant approval**. Follow [Current state](#current-state), then
-[Remaining order after the goal](#remaining-order-after-the-goal) (decision D0). For
-example, after enrollment and the separate proof directory cleanup, resume the soundness
-tracks before expanding agreement. An ID such as P09 refers to the maintained register.
-An unassigned idea stays a proposal until the maintainer selects it. A follow-up to a
-closed ID leaves that ID closed. Check the current sources and tests before assuming a
-historical gap still exists.
-
-| Work to pick when scheduled | Actions | Starting point |
-|---|---|---|
-| Current framework goal | 1–8 | [Case enrollment](#finish-case-family-enrollment) |
-| Soundness and translation | 9–18 | [Semantics and certificates](#semantics-and-certificates) |
-| Relational claims and upgrades | 19–26 | [Observable agreement](#observable-agreement) |
-| Target correspondence research | 27–34 | [Executable evidence](#executable-evidence) |
-| Proof generation and developer tools | 35–49 | [Invariants and specifications](#invariants-and-specifications) |
-| Allocators, synchronization and IO | 50–65 | [Ownership and concurrency](#ownership-and-concurrency) |
-| Failure reports and strength checks | 66–78 | [Diagnostics and specification quality](#diagnostics-and-specification-quality) |
-| Cost, portability and scaling | 79–94 | [Resources and targets](#resources-and-targets) |
-| Evidence and applications | 95–100 | [Claims and real programs](#claims-and-real-programs) |
-
-### Contract for one change
+## Contract for one change
 
 1. Record the base commit and read the branch handoff and [working rules](CLAUDE.md).
    Read the relevant `assurance/register/<ID>.md` and run `python3 scripts/register.py show ID`.
@@ -233,384 +397,17 @@ historical gap still exists.
    original passes. A broken import, resource cap or timeout proves nothing. Finish with
    the [handoff checks](#checks-and-handoff).
 
-### Finish case-family enrollment
-
-Done: rows [lists-open-cases](docs/engine-ledger.md#row-lists-open-cases),
-[threadsync-code-cases](docs/engine-ledger.md#row-threadsync-code-cases) and
-[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment) are closed.
-The steps below record how it was done. The coverage denominator stays the complete
-golden enumeration in [gen-integrity.py](scripts/gen-integrity.py): every example
-family is a case family. These read-only checks show it on any baseline.
-
-```sh
-git rev-parse HEAD
-rg -n 'when_defined|end_when|ZigLean\.VersionGate' Proofs
-python3 scripts/gen-integrity.py case-coverage
-python3 scripts/gen-integrity.py instances
-python3 scripts/theorem-inventory.py check --list
-```
-
-#### Lists growth and append
-
-**1.** Follow [lists-open-cases](docs/engine-ledger.md#row-lists-open-cases).
-Start by separating the two streams in [Lists.Cases](Proofs/Lists/Cases.lean).
-The three standard `Lists.Gen` cases use the std heap model. The proofs use the four
-`Lists.Open` interface translations. Preserve the existing coverage of each.
-
-| Linux Open translations | Required proof coverage |
-|---|---|
-| 0.17.1, 0.16.0, 0.15.2 | Linked, Bounded, Alloc, Append, Policy, Container and their clients |
-| 0.14.1 | Linked and Bounded. Retain the interface fixture's check for the distinct generated list API. |
-
-Read [Append](Proofs/Lists/Append.lean), [Growth](Proofs/Lists/Growth.lean)
-and [GrowthCases](Proofs/Lists/GrowthCases.lean). The public open translation takes
-one length argument. The 0.15.2 translation takes capacity and requested length and
-runs a loop. The conditional region around `growCapacity.loop4` hides this difference.
-
-- Trace callers of `growStep_run`, `growCapacity_run` and `growCapacity_step` and the
-  actual growth call in each supported Append case. Reuse its existing `Growth.Code`.
-  `Growth.ofCall` selects a formula by type. Only `Code.run` proves that the code computes it.
-- At full capacity derive `n.toNat = c.toNat + 1` from the append path and its
-  non-overflow facts. Apply the shared growth result there. Use the saturating step
-  from capacity on 0.15.2 and from length on 0.16.0 and 0.17.1. Never assume equal
-  capacities across those implementations. Keep any stronger general loop result
-  needed by other callers in the case where that loop exists.
-- Factor `alist`, `ensured` and `appended` over ownership of the header fields
-  (items pointer, length, capacity and the unlocked `pointer_stability` where present).
-  Check each representation against `hdrVal` in [ListHeader](tests/roadmap/interfaces/ListHeader.lean).
-  Keep the generated header type local to the instance. Carry growth and its bound
-  in the shared code structure. Use `fsym` on `append` and `ensureTotalCapacityPrecise`.
-- Keep the public API in `Append.lean`. Instantiate each eligible case in
-  `Proofs/Lists/AppendCases.lean` and the corresponding client case modules
-  before removing the conditional. Keep
-  `append_cap_spec`, `append_bounded` and `append_spec` for arbitrary `CAllocSpec`.
-  The allocator contract gives partial correctness. Do not infer termination.
-- Check empty, spare-capacity, successful remap, allocate/copy/free fallback and
-  out-of-memory paths. On failure preserve the original list, buffer and fee. Check
-  the capacity bound and fee accounting on success. A changed growth base on an input
-  where the formulas differ must fail the exact growth proof even if the bound holds.
-  Build `Proofs.Lists.GrowthCases`, `Proofs.Lists.Append`, the case modules and importers
-  including `Proofs.Lists.Container` and `Proofs.Lists.Policy`.
-- Build the case theorems and clients directly in the
-  [interfaces check](tests/roadmap/interfaces/check.sh) before deleting `lists_tree`.
-  Keep the header check for each Append translation when removing the swaps. Run
-  that fixture and [Lists FBA](tests/roadmap/lists-fba/check.sh) under the guard.
-  Stop here for review before picking up Threadsync.
-
-#### Threadsync wake and mutex
-
-**2.** Follow [threadsync-code-cases](docs/engine-ledger.md#row-threadsync-code-cases).
-Check all four Linux profiles (0.14.1 and 0.15.2 on x86-64 and AArch64) and
-the 0.15.2 Darwin profile against the current golden enumeration.
-Compare [Futex](Proofs/Threadsync/Futex.lean) with
-[FutexCases](Proofs/Threadsync/FutexCases.lean). Keep the public Linux instance and
-move the Darwin-only equations to a source that imports its actual generated module.
-Reuse `LinuxWakeCode` and `DarwinWakeCode` in [ThreadFutex](ZigLean/Sep/Std/ThreadFutex.lean).
-Preserve the Linux count clamp, errno and wake operation, and the Darwin operation
-bits and retry loop. Update the source of the generated case blocks in
-`gen-integrity.py` together with the move. Run
-`python3 scripts/gen-integrity.py write-instances`, then repeat the `instances` check.
-Deleting the Darwin instance must still be detected.
-
-**3–4.** Done 2026-12-20: `DarwinMutexCode`, every profile's clients, and `Variant.lean`
-deleted. Treat [ThreadMutex](Proofs/Threadsync/ThreadMutex.lean) and
-`Variant.lean` together where imports require it. Follow
-[MutexCases](Proofs/Threadsync/MutexCases.lean) and [Sync's example](Proofs/Sync/CondCases.lean).
-Keep the Linux `ThreadMutexCode` equations for both acquire shapes (OR and weak CAS).
-The Darwin unfair lock has its own representation and resource proof. Derive
-`mutexOf`, `mutexC` and the lock precondition from the matching implementation
-(Linux contended value 3, Darwin 1). Expose the common `MutexImpl` to clients.
-Check lock, unlock, contended wake and client completion witnesses under each
-applicable profile. Build the public and case modules including their clients.
-Run the guarded [Threadsync mutations](tests/roadmap/threadsync-versions/check.sh).
-A wrong wake or dropped signal must fail the corresponding proof.
-
-Before removing selectors, instantiate the Darwin condition and the MutexCounter,
-WaitGroup and both handoff clients, including safety, result and concrete completion.
-Require the same client coverage checks as for Linux. Only then delete the remaining
-Threadsync conditional blocks, `Variant.lean` and the corresponding CI module swaps.
-
-#### Delete the transition
-
-**5–8.** Done ([PR1283](https://github.com/riventic/air2lean/pull/1283)):
-families are derived from goldens unconditionally, and the markers, the enrollment
-history check, `scripts/case-transition.py` and the proof-module swap builds of the
-inventory and [check.sh](scripts/check.sh) are deleted. The theorem inventory checks
-each listed theorem in every golden case (`derived_case`, `case_result` in
-[theorem-inventory.py](scripts/theorem-inventory.py)) and in every Open case of
-`OPEN_INSTANCES` (`open_translations`, `open_case_errors`). A missing Open instance,
-an Open case module that imports the public copy, or a case block that names another
-translation fails. Done 2026-12-21: no proof
-uses `when_defined`, so `ZigLean/VersionGate.lean`, its framework register entry and
-its handling in `scripts/premises.py` are deleted, and the ledger row
-[case-family-enrollment](docs/engine-ledger.md#row-case-family-enrollment) is closed.
-Reorganize directories separately.
-
-### Semantics and certificates
-
-**Soundness first.** The [encoding audit](docs/architecture-audit/enc-exactness.md) has no
-open row. For a new value kind, backend or version add its row to
-[enc-exactness](tests/roadmap/enc-exactness/) before changing the model. Distinguish bits guaranteed by the compiler from one observed byte. Require a round
-trip for defined values and reject or model unspecified bits explicitly. For S5/S6
-follow [the hand-model retirement plan](docs/std-models.md) through steps D and E.
-Check actual translated `Thread.Futex` and `Io.Threaded` implementations down to OS
-operations. Keep external IO as a contract obligation.
-
-**9–11 · V01/V02.** Follow the [staged decisions](docs/research/V01-V02.md#staged-plan)
-against the live [AIR semantics](docs/air-semantics.md). Stage 1 needs a maintainer
-decision on the proposed SEM-08 premise before relying on it. Test pointer formation
-separately from inspection, including unused out-of-range pointers, comparisons and
-dereferences. Recheck slices and the atomic stack before retiring any rewrite.
-
-For each instruction family, trace the raw operands and types through decoding,
-[Sem](Air2Lean/Sem.lean), normalization and emission. Supply semantics or an explicit
-outside-fragment reason. Prove a generic theorem over decoded functions and check
-the actual before/after pair of each fired rewrite in
-[CanonCertificate](Air2Lean/CanonCertificate.lean). Preserve the distinction between
-equality, refinement and refinement allowing earlier illegal behavior (`≼`). The
-last relation cannot establish absence of illegal behavior in the input. Keep any
-unbound or vacuous step visible in the trust report.
-
-**12–18 · Certificate expansion.** Take one family per change in the
-[next-fragment order](docs/air-semantics.md#next-fragments).
-
-1. Start with [SemView](Air2Lean/SemView.lean) and [Certificate](Air2Lean/Certificate.lean).
-   For `sumDigits → parseDigit` establish that the callee preserves memory as required.
-   For `findOr → find` relate the caller's materialized slice to the callee view.
-   Track read history explicitly. Do not assume an arbitrary oracle is pure.
-2. Cover optional and error-union parameters and memory (null, payload and error),
-   then aggregate construction, field projection and enum branches. Check layouts
-   and invalid tags. Use `setOpt`, `bumpOpt` and `weightedTardiness` as instances.
-3. Extend the simulation to nested loops and escaping locals. Respect placement and
-   the [placement counterexample](tests/roadmap/air-semantics/PlacementCounterexample.lean)
-   before claiming read-only-copy forwarding. For memory callers such as `sumTo`,
-   distinguish soundness from completeness. Account for stack budgets before
-   certifying recursive call groups.
-4. Regenerate certificates with the repository's `aircert` step. Check the expected
-   functions and exclusion reasons, the decoded golden round trip and a mutated
-   operator using [AIR certificate tests](tests/roadmap/air-semantics/). A missing
-   certificate must prevent a claim that requires it. Record coverage gained and
-   any newly trusted step, including steps outside the certified fragment.
-
-### Observable agreement
-
-**19–20 · P04 and the I06 follow-up.** Continue [PR #1253](https://github.com/riventic/air2lean/pull/1253)
-from [ArrRead](ZigLean/Sep/Mem/ArrRead.lean), [Agreement](Proofs/Slices/Agreement.lean)
-and [SepCases](Proofs/Slices/SepCases.lean). The initial proofs compare selected
-generated Lean programs. Enumerate applicable translations and missing contracts
-before claiming all-version coverage.
-
-1. Choose one abstract result, such as `copyItems xs d s n` or `xs.reverse`. Prove
-   each generated call's total contract for that result once. Use `runs_arr` for one
-   run and `agree_arr` for two, discharging encoding, frame and sequential-state
-   obligations separately. Quantify over implementations satisfying the contract
-   so adding a version needs one instance rather than a matrix of proof bodies.
-2. Obtain each final memory **before** quantifying over indices. Each read starts
-   from its own final memory. Keep placements, frames and read histories independent.
-   Empty arrays still require both returns. Test zero length, equal regions, overlap
-   in both directions and odd-length reversal. Expecting unchanged contents for
-   reversal must fail on a non-palindrome.
-3. **21–25.** Extend the same argument to result values, records, optional tags,
-   errors and payloads. For mutable containers use the representation predicate in
-   [SeqImpl](Proofs/Lists/Container.lean). Compare logical contents across layouts.
-   For allocators relate success and failure to the allowed outcomes of each policy.
-   Two runs satisfying a nondeterministic contract need not agree. For partial
-   contracts compare returning executions only. Never infer equal addresses, equal
-   allocation success or termination without proof.
-4. **26.** Feed lost instances and changed observations into
-   [upgrade qualification](scripts/qualify-upgrade.py). Distinguish a missing proof
-   from a replayed behavioral difference. Recheck shared obligations on a version
-   bump, keeping the newest patch of each supported minor line.
-
-### Executable evidence
-
-**27–34 · T04, T05, T06 and V03 research.** The
-[WASM correspondence fixture](tests/roadmap/wasm-correspondence/) covers integer kernels, queue
-drain and numerical kernels ([T05](docs/research/T05.md)). Extend it the same way: state the common
-observation first, compare return values, defined memory effects and failure outcomes under each
-profile, and classify exact, explicitly tolerated and target-specific results separately.
-
-Machine-code validation is a separate research proposal. Start with one defined
-integer kernel on x86-64, then AArch64 and WebAssembly. Specify the input state,
-calling convention, preserved registers, memory, return state and permitted traps.
-Account for linking, relocation, loading and environment assumptions. Bind both
-artifacts and the exact build profile to the evidence. A changed artifact must
-invalidate reuse. Report source-to-AIR, AIR-to-Lean and AIR-to-executable evidence
-separately. Neither a matching hash nor differential execution proves preservation.
-
-### Invariants and specifications
-
-**35–43 · P03/P09.** Follow the [synthesis acceptance criteria](docs/invariant-synthesis.md#c-acceptance).
-Inspect [InvGen](Air2Lean/InvGen.lean) and the targets in [invgen.py](scripts/invgen.py)
-before extending a family. Counted loops, searches and some walks already work.
-
-- Extract guards, updates and callee contracts. Infer ranges and relations, then loop
-  invariants and decreasing measures for remaining loops and recursion. Extend
-  prefix/suffix partitions to traversals, missing ownership and allocator bookkeeping
-  only where the corresponding checked rules exist.
-- Generate reproducible definitions offline. Keep the existing `@[fsym_inv]` selection
-  for plain and credit modes. Never fall back from credits to plain. Do not assume
-  approval of P09-E5. No repository code goes to external AI services.
-- Check initialization, preservation, exit, decrease and resource accounting with
-  `fsym` and the kernel. Run guarded `python3 scripts/invgen.py check --offline`
-  and the affected proofs. Change a loop bound and regenerate. A stale or false
-  candidate must leave an attributed residual goal. Check creation witnesses with
-  the [non-vacuity fixtures](tests/roadmap/invariant-synthesis/).
-
-**44–49 · Proposed developer tools.** Start with P08 source locations and P04 models.
-Bind a Zig declaration and its versioned signature to an existing Lean specification.
-If approved, generate reviewable skeletons for preconditions, postconditions and
-abstract data models. A missing clause stays unresolved. Detect stale signatures,
-ambiguous names and mismatched types. A future editor integration should consume the
-same diagnostics as the command line and clear stale results after edits.
-
-### Ownership and concurrency
-
-**50–57 · M01–M04, P04, L04, L08.** Start with [full-state resources](docs/sep-full-state.md)
-and [allocator fixtures](tests/roadmap/alloc-translated/). Parameterize address widths,
-bit ranges and alignment. Track the owner, extent, fee and outstanding grants of
-each live allocation. Test two allocators with different policies. Reject a release
-through the wrong owner and a write through a read share.
-
-For M02 prove in-place resize, moved remap and allocation/copy/free fallback
-against the real translated implementations. Cover M04 sentinel operations and
-M03 failure policies separately. Establish precisely
-which prefix survives and when the old grant is consumed. Check the original grant
-survives failure where promised. Use [allocation-policy](tests/roadmap/allocation-policy/)
-to vary the failure point. Check frame preservation, callback transfers, cleanup on
-early error returns and the no-leak claim on every specified path. Infer the frame
-from disjoint resources. Never add a premise of disjointness to hide possible aliasing.
-
-**58–65 · C07, C14, C10 before C13, then C08.** Track ownership from spawn to join
-or detach and through future completion and cancellation. Start with
-[detached threads](tests/roadmap/detached-threads/) and the translated reader/writer
-lock contracts. Test premature free, missing wake and two simultaneous writers.
-For a linearizability claim identify the abstract operation and prove a legal history
-respecting real-time order. Deadlock freedom needs a separate progress argument.
-Both are proposed extensions where existing rules lack coverage.
-
-Follow the approved ordering model in [C10](docs/research/C10.md) and check allowed
-and forbidden litmus outcomes. Use [C13](docs/research/C13.md) for conditional progress
-under the stated scheduler assumptions. Do not infer starvation freedom from weak
-fairness, safety or a successful bounded schedule. Minimize a failing schedule by
-replaying each reduction. Keep reductions for exhaustive exploration separate until
-their preservation argument is proved.
-
-For E03, start with the actual clock and Python/WASM calls at the boundary. Give
-each operation a contract for handles, partial success, errors and cleanup. Exercise
-a short read or write followed by failure. Keep the host implementation outside the
-claim unless its contract has been discharged.
-
-### Diagnostics and specification quality
-
-**66–71 · P08.** Follow [residual goals](docs/counterexamples.md) from the generated
-binder through [residual-sites.py](scripts/residual-sites.py) to the AIR ID, source
-span and violated clause. Extend attribution to unit commands such as stores and
-local updates. Test a real statement and a missing span with
-[residual-sites](tests/roadmap/residual-sites/). Preserve explicit missing locations
-until schema-12 re-export supplies them. Never invent an absolute line from a relative one.
-
-Extend [counterexample replay](scripts/counterexample.py) to shrink mutable inputs
-while retaining aliasing, lengths, initial memory and any schedule. Replay the same
-contract on each named model and native profile. Save minimized reproducible failures
-as regression fixtures with a correct twin. A failed replay remains unconfirmed.
-Timeouts, fuel limits and unresolved proof goals remain unsolved. A bounded search
-without a witness does not establish a theorem.
-
-**72–78 · Q01/Q02, I06 and P05 follow-ups.** Require a reachable creation witness
-where needed (`FAdmit` for allocator contracts). Check satisfiable preconditions,
-reachable branches, and exact result-existence and bound claims. For a sorting
-contract, a constant array of the right length can be sorted while losing elements.
-An input with two distinct values must expose the missing permutation property.
-
-- Extend the [program generator](tests/roadmap/fuzz/) to the outstanding float,
-  thread, allocator and generic families. Retain the seed, version and profile.
-- Mutate implementation and specification separately. A wrong operation must fail
-  the intended theorem. Dropping a postcondition can still compile, so require a
-  distinguishing witness or a rejected strength comparison. Restore and rebuild.
-- Track translated, certified, proved, natively exercised, excluded and unresolved
-  cases separately. Compare the same denominator before and after the change.
-  Keep V06 outcome categories intact. An excluded case is never a successful check.
-
-### Resources and targets
-
-**79–83 · P06.** Start from `append_cap_spec` and `append_bounded`. Separate retained
-capacity from peak live storage during reallocation and cumulative allocations.
-Count operations using existing credits. Prove a symbolic bound before deriving
-asymptotics. Account for stack depth across calls. Check zero, boundary and growth
-cases, and show that a too-small bound fails. Compare the same cost unit and policy
-across versions. Model bytes and steps carry no native timing guarantee.
-
-**84–89 · T02–T06, L04, L07–L09, A02, F02/F03 and X01.** Work from the register's
-supported profiles. Start with Zig 0.17, then cover each older supported line via
-shared rules and explicit deltas.
-
-- Derive pointer width, byte order, layout and ABI from the profile. Exercise a
-  width boundary. For T03 test encode/decode round trips and compare asymmetric
-  byte patterns with native output before qualifying an endian profile.
-  Check pointer-form `try`, optional and
-  aggregate bitcasts, packed fields and vector lanes. Preserve D4 rejections.
-  Require the declared CPU features for assembly and check every operand mapping.
-- Qualify each backend and build mode separately. For numerical code state exact
-  bits, an explicit tolerance or the permitted result set. Exercise NaNs, signed
-  zero and rounding boundaries. Respect the profile-specific libm and fast-math
-  decisions. Do not apply a tolerance retrospectively to a mismatch.
-- For C, retain the input, flags, target and `zig translate-c` output. Apply the same
-  Zig pipeline and rejection rules. State the C translation boundary explicitly.
-
-**90–94 · Q06.** Measure a cold build, a warm build, a body-only change and a contract
-change under [build budgets](docs/build-budgets.md). Use the existing
-[cache](docs/build-cache.md). Include toolchain, options, imports, generated inputs
-and relevant premise identities in reuse decisions. Invalidate affected dependents
-on a changed contract. Compare cached results with a clean replay before expanding
-reuse across worktrees. Record time, peak memory and the costly theorem or module.
-
-### Claims and real programs
-
-**95–98 · I06/I07 and V03 follow-ups.** Extend [claims.py](scripts/claims.py) and
-[proof receipts](tests/roadmap/proof-receipts/) from checked theorem types. For a
-relational result identify both computations and the exact observation. Include
-premise IDs and dependencies, outstanding trusted rewrites, profile and toolchain,
-source/AIR/Lean identities and any linked executable. Diff assumptions in review.
-Reject a mismatched theorem, changed bound, missing premise or stale artifact.
-Replay from the declared inputs in a clean checkout. Preserve the TRU-05 limits.
-
-**99–100 · Proposed applications.** Select one real client of an existing generic
-contract. Progress from memory, math and sorting to lists, maps, queues and
-allocators, then synchronization, IO, parsers and complete applications. Verify
-the real translated implementations. For each client show successful construction,
-normal use, failure cleanup and a public contract violation caught by a mutant.
-Report the exact entry point, supported targets and external effects. A proved
-component alone establishes no whole-application guarantee.
-
 ### Checks and handoff
 
-For the first Lists change, a targeted build from the repository root looks like
-this. Extend the targets to the actual importers. Follow [build budgets](docs/build-budgets.md)
-for admission and the [workflow](CLAUDE.md#workflow) for fixture and full-build rules.
-
-```sh
-run_dir=$(mktemp -d) || exit 1
-python3 scripts/build-guard.py --cwd "$PWD" --profile runtime --phase proof \
-  --cache warm --timeout 900 --rss-mib 8192 --input lean-toolchain \
-  --input Proofs/Lists/Append.lean --tool lean \
-  --report "$run_dir/build.json" --log "$run_dir/build.log" \
-  -- lake build Proofs.Lists.GrowthCases Proofs.Lists.Append \
-     Proofs.Lists.Container Proofs.Lists.Policy
-```
-
-- Guard every Lean invocation, including fixture scripts. Use `scripts/full-build.sh`
-  before checks that elaborate via `lake env lean`. Regenerate through the repository
-  workflow. Keep [whole-tree outputs](docs/ci.md#whole-tree-generated-files) out of PRs.
-- Run the relevant unit tests and fixtures, review and simplify the full diff, then
-  follow the current merge gate in [CLAUDE.md](CLAUDE.md#workflow), including
-  `scripts/preflight.sh --no-translator`. Record failures even if later steps pass.
-  For register changes edit the source ID, run `python3 scripts/register.py generate`
-  and `python3 scripts/register.py check`. Only full acceptance changes status.
-- In the branch handoff record base and tested head, property and scope, instances
-  gained or lost, unchanged assumptions or approved deltas, positive and negative
-  results, exact commands and logs, blockers and the next check. Clearly separate
-  local results, ready heads and changes confirmed on main.
+- Guard every Lean invocation, fixture scripts included ([build budgets](docs/build-budgets.md)). Use
+  `scripts/full-build.sh` before checks that elaborate through `lake env lean`. Keep
+  [whole-tree outputs](docs/ci.md#whole-tree-generated-files) out of PRs.
+- Run the affected unit tests and fixtures, `/review` and `/simple` over the whole diff, then the current merge gate
+  in [CLAUDE.md](CLAUDE.md#workflow). For register changes edit the source file and run
+  `python3 scripts/register.py generate` and `check`. Only full acceptance changes a status.
+- In the handoff record the base and tested head, the property and its scope, unchanged assumptions or approved
+  changes, positive and negative results with commands and logs, blockers and the next check. Separate local
+  results, ready heads and what is on main. Update [Open work](#open-work).
 
 ## Requirement register
 
@@ -650,7 +447,7 @@ edit those files, not the table.
 | C04 | Clocks deadlines and timeout races | complete | Completed in [PR124](https://github.com/riventic/air2lean/pull/124): tests/roadmap/deadline-cases states deadline boundary, timeout, wake-before-timeout and wake-at-timeout as kernel/interpreter theorems over explicit awake monotonic observations, with runtime cases. The opt-in `ZigLean.Conc.TimedBudget` solver budget path has distinct monotonic timestamp, monotonic duration and wall-clock types; `*_sound` holds for every oracle, fuel, wake schedule and monotone clock, and the one liveness theorem takes an explicit clock-reaches-deadline premise. Boundary and no-recheck mutants are rejected by the soundness proofs. Scope: the selected timed interpreter; no OS clock, cancellation or native correspondence. |
 | C05 | Cancellation and spurious wakeups | complete | Completed in [PR126](https://github.com/riventic/air2lean/pull/126): every futex wait may return spuriously (`Sched.spuriousWake`) and `WP.futexWaitC` requires the post of that return, so the std sync proofs show their callers recheck predicates; `Io.Group.cancel` gives each task a request (`Mem.cancels`, waking a sleeping task) and joins it, and cancelable futex waits, `Io.Group.await` and `Io.checkCancel` deliver `error.Canceled` as the audited 0.16.0 std source does; `Proofs/Models/Cancel/Group.lean` proves for every schedule that a canceled task either completes or reports cancelation with its unfinished work, its words return to `main` and every block is freed; other cancelable `std.Io` APIs (recancel, cancel protection, `Batch`, `sleep`, `operate`) are rejected with a reason, and client mutants (cancel as await, dropped cleanup) are rejected. Scope: `std.Io` 0.16.0; `Io.checkCancel` is shared with C08 futures. |
 | C06 | Spawn failure and group fallback behavior | complete | Completed in [PR125](https://github.com/riventic/air2lean/pull/125): failure leaves ownership with the caller (`WP.spawnFailureRetains_fowned`: a refused spawn keeps the C01 `FCapture.grant` of the generated captures, so the caller frees it); the synchronous fallback of `Group.async` and an assigned task establish the same declared post (`afterAsync_spec`, `await_spec`); a per-caller thread budget (`Mem.spawnLimit`) makes several failures in one run possible; `threadPair_spec`/`threadPair_safe` and `groupAsync_spec`/`groupAsync_safe` hold for every schedule, resource outcome and budget on the translated retained 0.16.0 export (`tests/roadmap/spawn-failure`). Scope: model proofs; no native adequacy, fairness, termination, `groupConcurrent` contract or process-wide quota. |
-| C07 | Detached threads and broader join ownership | partial | [PR126](https://github.com/riventic/air2lean/pull/126): `Thread.detach` (0.16.0) consumes the handle (a later join or detach is `.illegal`); the detached thread runs on independently and any access to its creator's dead stack blocks is `.illegal` (`frame_exit_kills`), and a frame exit is a write of the whole block for the race check, so an access before the exit that the exit does not happen after is `.illegal` too (`stack_read_before_exit`); strict proofs order joins by a protocol rank (`Proofs/Models/Detach/Worker.lean`, `Transfer.lean`); premise THR-10 records that no detached thread runs after `main` ends. [PR999](https://github.com/riventic/air2lean/pull/999): on real 0.16.0 compiler output (`tests/roadmap/detached-threads`), a detached worker that owns a global is proved over every schedule (`detachGlobal_safe`, `detachGlobal_result`), and kernel witnesses on the translated code show a detached reader of a dead frame, a join after a detach and a race with a detached writer `.illegal`; the race check no longer skips after a detach (`Mem.solo`, [audit note](docs/architecture-audit/2026-12-08-detached-solo-race.md)); native `detachGlobal` returns 7 (x86_64-linux, aarch64-macos). [PR1112](https://github.com/riventic/air2lean/pull/1112): on real compiler output (`handles.zig`, admitted by 0.17.1, 0.16.0, 0.15.2 and 0.14.1; natively every export returns 5), a handle moves as a by-value spawn argument, through a global and as a result. [PR1382](https://github.com/riventic/air2lean/pull/1382): `Thread.detach` is admitted for 0.17.1 and 0.16.0, and for 0.15.2 and 0.14.1 where std uses pthreads (macOS, Linux with libc); Linux without libc on these two is rejected, because the kernel writes into the exited thread's unmapped block there ([audit note](docs/architecture-audit/2026-12-24-detach-clear-tid.md), with a native witness); ten exports translate alike (`targets.py`). The same PR records the approved design of a join right that belongs to the handle ([std-models.md](docs/std-models.md#join-right-of-a-thread-handle-c07)). [PR1399](https://github.com/riventic/air2lean/pull/1399): step 1 of it. Any thread that the spawn happened before may join or detach a handle, once; the join call consumes it at once. A second join or detach, a self-join, a circle of joins and a hand-over without an edge are `.illegal`; a free needs an edge from the joiner; `main`'s end reports a leaked handle, whoever spawned the thread, unless a detached thread still runs. The await and the cancel of an `Io.Group` follow the same rule (any thread that the spawns of its tasks happened before). The three translated moves return their value (`Handles/Witness.lean`), and a join of a moved handle is proved over every schedule and fuel (`Proofs/Models/Detach/Transfer.lean`). Mutants of the model are killed (`mutations.py`). `transferHandleC` is gone. [PR1491](https://github.com/riventic/air2lean/pull/1491): step 2 for programs whose threads share no atomic word and no lock. The right to join is a ledger token (`joinRight`) that travels like any assertion; `wp_join_right` and `wp_detach` spend it, whoever spawned the thread, and no part holds two (`ForkJoin.one_token`). The three translated moves (`Handles/Moved.lean`) and a detached worker (`Detached/Rights.lean`) are proved for every placement, schedule and fuel, and the rules reject a second join and a join after a detach. Remaining: step 2 for the lock families, so for a handle that a lock protects (engine ledger `join-right-lock-families`), and step 3 (turns of detached threads after `main`'s end: accesses there are not explored, a soundness gap, so C07 does not close without it). |
+| C07 | Detached threads and broader join ownership | complete | [PR126](https://github.com/riventic/air2lean/pull/126): `Thread.detach` (0.16.0) consumes the handle (a later join or detach is `.illegal`); the detached thread runs on independently and any access to its creator's dead stack blocks is `.illegal` (`frame_exit_kills`), and a frame exit is a write of the whole block for the race check, so an access before the exit that the exit does not happen after is `.illegal` too (`stack_read_before_exit`); strict proofs order joins by a protocol rank (`Proofs/Models/Detach/Worker.lean`, `Transfer.lean`); premise THR-10 recorded that no detached thread runs after `main` ends (until step 3). [PR999](https://github.com/riventic/air2lean/pull/999): on real 0.16.0 compiler output (`tests/roadmap/detached-threads`), a detached worker that owns a global is proved over every schedule (`detachGlobal_safe`, `detachGlobal_result`), and kernel witnesses on the translated code show a detached reader of a dead frame, a join after a detach and a race with a detached writer `.illegal`; the race check no longer skips after a detach (`Mem.solo`, [audit note](docs/architecture-audit/2026-12-08-detached-solo-race.md)); native `detachGlobal` returns 7 (x86_64-linux, aarch64-macos). [PR1112](https://github.com/riventic/air2lean/pull/1112): on real compiler output (`handles.zig`, admitted by 0.17.1, 0.16.0, 0.15.2 and 0.14.1; natively every export returns 5), a handle moves as a by-value spawn argument, through a global and as a result. [PR1382](https://github.com/riventic/air2lean/pull/1382): `Thread.detach` is admitted for 0.17.1 and 0.16.0, and for 0.15.2 and 0.14.1 where std uses pthreads (macOS, Linux with libc); Linux without libc on these two is rejected, because the kernel writes into the exited thread's unmapped block there ([audit note](docs/architecture-audit/2026-12-24-detach-clear-tid.md), with a native witness); ten exports translate alike (`targets.py`). The same PR records the approved design of a join right that belongs to the handle ([std-models.md](docs/std-models.md#join-right-of-a-thread-handle-c07)). [PR1399](https://github.com/riventic/air2lean/pull/1399): step 1 of it. Any thread that the spawn happened before may join or detach a handle, once; the join call consumes it at once. A second join or detach, a self-join, a circle of joins and a hand-over without an edge are `.illegal`; a free needs an edge from the joiner; `main`'s end reports a leaked handle, whoever spawned the thread, unless a detached thread still runs. The await and the cancel of an `Io.Group` follow the same rule (any thread that the spawns of its tasks happened before). The three translated moves return their value (`Handles/Witness.lean`), and a join of a moved handle is proved over every schedule and fuel (`Proofs/Models/Detach/Transfer.lean`). Mutants of the model are killed (`mutations.py`). `transferHandleC` is gone. [PR1491](https://github.com/riventic/air2lean/pull/1491): step 2 for programs whose threads share no atomic word and no lock. The right to join is a ledger token (`joinRight`) that travels like any assertion; `wp_join_right` and `wp_detach` spend it, whoever spawned the thread, and no part holds two (`ForkJoin.one_token`). The three translated moves (`Handles/Moved.lean`) and a detached worker (`Detached/Rights.lean`) are proved for every placement, schedule and fuel, and the rules reject a second join and a join after a detach. [PR1543](https://github.com/riventic/air2lean/pull/1543) lands both steps. [PR1549](https://github.com/riventic/air2lean/pull/1549): step 3. After `main`'s end the detached threads that still run take any number of turns until the process exits (`Sched.tail`), and an error of such a turn is an error of the run, so a use after free that a detached thread can make only then is found (`freed_at_end_illegal`; mutant `main-end-exits`). In the logic `main` ends with every thread joined or with the invariant for the threads that run on (`Proto.MainEnd`), and `run_spec_end` covers those turns. A detached thread may spawn, join and detach (`ForkJoin`), and it keeps its part in every invariant (`joinedB`). Proofs of programs that keep a handle in a lock's resource, or that detach in a lock protocol, need more rules (engine ledger `join-right-lock-families`); the model covers these programs. |
 | C08 | Futures and general async IO | complete | [PR126](https://github.com/riventic/air2lean/pull/126): `Io.async`, `Future(T).await`/`.cancel` and `Io.checkCancel` (0.17.1 and 0.16.0, with every proof and schedule check over both versions' translations) are a separate model (`ZigLean/Conc/Future.lean`, docs/futures.md): a task is a model thread that writes its result into a runtime record, await and cancel join and consume it, error unions propagate, cancel records a request observed at `Io.checkCancel`, a second await returns the stored result, an unconsumed or foreign-consumed future is `.illegal`, and the `fallible` policy covers the audited eager fallbacks; generated-code proofs for every oracle and fuel (`awaitValue_result`, `awaitError_result`, `cancelValue_result`, idempotence, kernel-checked illegal schedules); `Io.concurrent`, `Select`, `Batch`, Io operations, recancel and cancel protection are rejected with reasons, and group support is not reported as async support. [PR1144](https://github.com/riventic/air2lean/pull/1144) proves strict safety for `awaitValue`, `awaitError`, `cancelValue`, `awaitOwned` and `awaitPair` (two tasks joined oldest first) over all schedules and fuel with available spawn, excluding stack overflow. Completed ([PR1377](https://github.com/riventic/air2lean/pull/1377), 2026-12-24): a task that makes a `read(2)` through the host model of ENV-03 (`awaitRead`, 0.17.1 and 0.16.0) returns the host's answer, or the error, to its parent for every host that meets ENV-01, every schedule and fuel (`awaitRead_result`, `awaitRead_safe`); a request with a declared footprint has rules in every thread (`ZigLean/Sep/Os/EnvHostThread.lean`); `awaitOwned_result` states what `awaitOwned` returns. Scope: a `Future.cancel` request reaches only `Io.checkCancel` (programs whose tasks reach another cancelation point are rejected), only the spawner may consume a future, and `Io.concurrent`, `Select`, `Batch` and std's own Io operations are rejected. |
 | C09 | Pointer atomics and other atomic values | complete | Completed in [PR126](https://github.com/riventic/air2lean/pull/126): atomic ops on `*T`, `[*]T` and `?*T` are pointer ops whose messages hold the pointer's bytes with its block (`ZigLean/Mem/AtomicPtr.lean`); `cmpxchg` compares identities (block and offset), a different pointer at the same address is `.unspecified`, never a success, and only `.Xchg` is a pointer RMW; `publishRead_spec`/`publishRead_safe` prove visibility (0 or 42) and lifetime (no error other than a stack overflow; the published node is destroyed once, after the join) for every schedule and every allocator that meets `CAllocSpec`, over the translation of a Zig program for the four versions (`tests/roadmap/pointer-atomics/Publish`); float, slice, C and allowzero pointer atomics are rejected with their reasons, and relaxed-publish and free-before-join mutants are rejected. Scope: 64-bit profiles; a `usize` from `@intFromPtr` stays an integer atomic. |
 | C10 | Sequential consistency and unordered operations | complete | Design and recommendation in [docs/research/C10.md](docs/research/C10.md): a global order of the `seq_cst` operations, checked against an executable RC11 oracle over litmus tests, and an LLVM-faithful `unordered` load and store in every allocator mode (Zig has no fence in 0.14.1 to 0.17.1, and rejects `unordered` RMW/`cmpxchg`). Evidence: `tests/roadmap/sc-order` (native litmus on aarch64-macos, aarch64-linux and x86_64-linux). Phases 0 and 1 of the plan are done: `scripts/weak-ordering.py observe --suite sc-order` (CI on aarch64-linux, 0.14.1 to 0.17.1) and an executable RC11 oracle in `Sc.lean`. Phase 2, the SC order (premise ORD-07): the scheduler's order of the `seq_cst` operations is the SC order of the threads that depend on others only by edges which RC11's SC order respects; a thread that reads another's message with a weaker order, or learns something from the kernel, the host, a device or a clock, leaves it for good (`Mem.scOff`), and `cmpxchg` reads a message under its success or failure order as the value matches. The first version, floors for every thread, was unsound for programs that mix orders and is removed ([docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md](docs/architecture-audit/2026-12-21-sc-floors-mixed-orders.md)). `Sc.lean` compares the model with the RC11 oracle over litmus tests with `cmpxchg`, exchange, `unordered`, futex, spawn and join events, and over the 1280 assignments of orders to the single operations of `mp`, `sb`, `s`, `r` and `2+2w`: no RC11 outcome is lost, and one test (`sb+flag`) has an outcome more. So `sb`, `2+2w` and `iriw` tell `seq_cst` from release/acquire. `Kernel.lean` checks every edge between threads that is no memory access. A designated mutant for each part of the rule is killed (`docs/mutation-map.md`). Phase 3: `unordered` loads and stores are modelled (`ZigLean/Mem/Unordered.lean`, premise ORD-08) and translated in every allocator mode for every atomic pointee, at both byte orders (`tests/roadmap/big-endian/concurrency.zig`, compared with native runs), with `fsym` rules for an owned 64-bit word, as for the other orders; an `unordered` load has no read-read coherence, which a litmus test (`corr`) tells from relaxed. The aarch64 lowering check (`tests/roadmap/aarch64-abi/Lowering.lean`) requires RCsc for every `seq_cst` row (load, store, every RMW, strong and weak `cmpxchg`, every width, the helpers they call; 0.14.1 to 0.17.1, both profiles): a read is an RCsc acquire or after a `dmb ish`, a write a release or followed by one. The soundness finding it found ([docs/architecture-audit/2026-12-14-sc-load-128-lse2.md](docs/architecture-audit/2026-12-14-sc-load-128-lse2.md): with `lse2`, aarch64-macos's default, a `seq_cst` 16-byte load is `ldp; dmb ish`, which a `seq_cst` `stlr` before it does not order, so store buffering that `seq_cst` excludes is allowed) is closed fail-closed: the translator rejects that load (`SEQ_CST_LOWERING`, `tests/roadmap/aarch64-abi/test_outline_atomics.py` at eight CPUs and every version), and the check declares the lowering as a divergence. Phase 4, client rules: a program whose threads all stay on the SC order is proved by interleaving reasoning (`ZigLean/Sep/Sync/ScWords.lean`: any number of threads and words of 32 or 64 bits, every op). The first client is store buffering from Zig source (`tests/roadmap/sc-order/store_buffer.zig`, 0.14.1 to 0.17.1): under every schedule the two loads do not both read 0 and no run gives an error (given that spawns succeed; a stack overflow is excepted); with `monotonic` or release/acquire a kernel-checked schedule reads 0 twice. Remaining: `seq_cst` words beside threads that left the SC order (a futex wait, a host call), and the other `seq_cst` litmus shapes from Zig source; the litmus proofs that need no SC order (phase 4); translations of the std users of `unordered` (`Thread.Mutex.DebugImpl`, `Io.Threaded.lockStderr`). |
@@ -671,7 +468,7 @@ edit those files, not the table.
 | F05 | Complete version-specific f128 proofs | complete | Completed in [PR125](https://github.com/riventic/air2lean/pull/125): `op128_spec_full` states every `f128` selector against each translation's division and `@sqrt` helpers (`op128Profile`: legacy for 0.14.1/0.15.2, v016 for 0.16.0), checked by guarded floatops runs for all three versions; `op128_eq_opSpec_of_special` gives `opSpec` for NaN, infinite or zero operands on every version (the IEEE result for `/`, `@divTrunc`, `@divFloor` and `@sqrt`); 0.16.0 deep-underflow division (`divRt016`) and 0.14/0.15 finite `@sqrt` (`sqrtF128ViaF64`) are specified by their compiler-rt ports, with IEEE agreement proved where it holds (`divRt016_eq_div_of_exp`, `divRt_eq_div_of_not_subnormal`). Scope: theorems about the model's ports; port/compiler_rt agreement is probe and diff-test evidence. |
 | F06 | Practical numerical reasoning | complete | Completed in [PR128](https://github.com/riventic/air2lean/pull/128): ZigLean/Float/Error.lean: non-NaN closure; relative rounding bounds `u·A + η` for `+`, `-`, `*`, `/`, `@sqrt`, `@floatCast` (exact when widening) and single-rounding `@mulAdd` on every format (f80 with `u = 2^-64`), double-rounding bounds for f16/f80 `@mulAdd`; compiler-rt bounds `fmaRt_error_f32` and `divRt_error_f128` (0.14.1/0.15.2), with the Dekker fma, f128 `__multf3` and 0.16.0 subnormal f128 division ports documented out of scope with native reproducers; NaN propagation lemmas; left-fold accumulated error applied to the translated dot product and to a fitness case study (Proofs/Floats/Fitness.lean: error bound, NaN, length-mismatch panic and threshold comparison) with a fitness differential test. Scope: correctly rounded `ieee` mode plus the two stated compiler-rt helpers. |
 | A01 | Assembly effects and operand coverage | complete | Qualified register-only assembly. [PR126](https://github.com/riventic/air2lean/pull/126): read-write and memory asm operands are accepted only through an explicit effect contract (premise ASM-03): the opaque `airAsmFx_<hash>` is a pure function of the register inputs and the old read-write values, and the generated wrapper holds every memory effect (alias guard, loads, call, one store per lvalue output); `incm_frame`/`setm_frame`/`swapm_frame` prove that a run changes only the declared operands, aliased `+m` operands are `.unspecified`, a reviewed registry entry covers a `memory`-clobber barrier, 25 forms are rejected, and wrapper mutants fail the A03 interpreter harness. | Batch I: memory-operand and observable-effect contracts. `rdtsc`/`rdrand` are allowlisted environment reads (premise ASM-05): each output is a fresh query of the explicit oracle `Mem.arbitrary` (`Zig.Asm.envWord`), never a repeatable opaque, and a device contract that declares the template keeps it a device event; an integer `m` input is its value (the compiler's private spill); `rep stosb`/`rep movsb` with a `"memory"` clobber are accepted through reviewed memory-region contracts (premise ASM-06: pointer-operand regions read with `Zig.Asm.readRegion` and written with `writeRegion` through checked accesses, pointer outputs moved with their provenance, written regions under the alias guard). Fresh 0.17.1/0.16.0/0.15.2 exports of `asm_env.zig` (0.14.1 exports no inline asm) translate identically; `tests/roadmap/asm-effects/AsmEnv/Proofs.lean` proves two `rdtsc` are two answers (`elapsed_not_repeatable`), `fill_frame`, `fill_zero`, `copy_frame` (only the declared region changes) and `loadm_eq`; `test_env_cli.py` rejects the forms outside the entries. Scope: other instructions need reviewed entries (port I/O, fences, `cpuid` stay rejected). |
-| A02 | Instruction semantics and target expansion | complete | Design and recommendation in [docs/research/A02.md](docs/research/A02.md): an instruction-semantics library (`ZigLean/Isa`) keyed by the decoded instruction, replacing the opaque `airAsm_<hash>` for covered blocks, with the template decoded and its register footprint checked in the translator, each instruction anchored to a formal ISA specification (Sail Arm/ASL extraction where it extracts, cross-model vectors for x86) and to native execution on real CPUs, the assembler checked by an assemble-and-disassemble row (proposed ASM-07/ASM-08) and the CPU requirement derived from `profile.features` (admission ASM-09); x86_64 migrates the 19 allowlist entries first, aarch64 follows. `tests/roadmap/asm-semantics/check.sh` records native observations of 0.17.1 (x86_64 under Rosetta, aarch64 on the host): `bsr(1)=0` against `lzcnt(1)=63` (`lzcnt`'s encoding runs as `bsr` without LZCNT, by the Intel and AMD manuals), aarch64 `udiv` by zero is `0` where x86 `divl` traps, `cntvct_el0` is an EL0 environment read, and at the baseline CPU the self-hosted x86_64 backend rejects `lzcnt`/`popcnt`/`rdrand` that LLVM assembles (upstream row 05). Done (maintainer decision 2026-11-24, D1; phase 3 of the plan, by mnemonic): the CPU features of every inline-asm instruction come from one table (`Air2Lean/AsmFeatures.lean`: x86_64 and aarch64, Zig/LLVM feature names, compared with the Zig compiler's encoding tables by `tests/roadmap/asm-semantics/check-feature-table.sh`); `checkAsmCpuFeatures` rejects an asm block, allowlisted or declared by a device contract, with an instruction whose feature `profile.features` lacks or that is not in the table, and `--assume-asm-cpu-features <f,...>` admits named features only (premise ASM-09, recorded in the header with the features). This closes the finding that the baseline profile has no `rdrnd`/`popcnt`/`lzcnt` although the allowlist accepted them, and a second one: a device contract that declared `rdrand` skipped the check. Done (maintainer decision 2026-11-24, decision 1; phases 1 and 2 for x86_64): an x86_64 instruction model (`ZigLean/Isa/X86.lean`: `mov add sub and or xor inc dec neg not bswap lzcnt tzcnt popcnt bsr bsf xchg div` at 8 to 64 bits, faults `#DE` as `trap` and architecturally open results as `unspecified`, premise ASM-07); the translator decodes each block of a `semantics := .isa` allowlist entry (12 of the 19 x86_64 entries) from the one template scanner (`Air2Lean/AsmIsa.lean`) and emits it as `def airIsa_<hash>` over the model with a kernel-checked footprint check (`airIsa_<hash>_wf`) and, for a faulting block, its own fault guard (`Zig.Asm.isaFault`); a template outside the model or a block whose operands do not match the instructions is rejected, never approximated, and an entry whose fault condition disagrees with the model is rejected. `Proofs/Asm/Proofs.lean` and `tests/roadmap/asm-effects` prove the wrappers from the definitions with no instruction hypothesis; the differential test runs the generated wrappers against the native instructions (the `@[csimp]`/`sorry` archive is gone); `tests/roadmap/asm-wrappers` cross-checks each definition against an independent interpretation of its template; `ZigLean/Isa/X86Vectors.lean` checks the recorded native vectors; `scripts/claims.py` lists ASM-07 for every claim whose closure reaches the model. Every instruction is now proved from the model (ASM-07) or marked as an assumption: opaque blocks are ASM-01/ASM-02/ASM-06, environment reads ASM-05, entry fault conditions ASM-04, spin hints THR-07, CPU features ASM-09. `scripts/claims.py` reports ASM-07 apart from the wrapper's premises (`tests/roadmap/claims/test_claims.py`: a defined block's goals carry `['ASM-07']` and no opaque premise). Done (2026-11-26): placement independence of a checked block is a theorem, stated once for all blocks (`ZigLean/Isa/X86Placement.lean`, `Block.check_placement`): for a block that passes `Block.check`, every admissible placement (`Placement.Admissible`: the register of each `r` operand and the registers of each memory operand's address, an input possibly in the register of an output without `&`) and every machine state that holds the inputs in their places, the placed instructions access each memory operand only while its address registers are intact, every output is the value of `Block.out` and the fault is `Block.fault`'s; so the value depends neither on the placement nor on the other contents of the registers (`Block.placement_independent`). ASM-07 item 4 no longer assumes this: it keeps only what the compiler guarantees of a placement. No accepted block is a counterexample; `tests/roadmap/asm-effects/Placement.lean` shows, for six rules of the check (stale read, stale address, undefined read, undeclared write, memory width, undefined output), a block that only this rule rejects and that computes another value on the machine (six designated mutants). The model has no address, symbol, branch or instruction pointer, so there is no dependence on the load address to prove. Done (2026-12-17): the assemble-and-disassemble row and the backend rule. `Air2Lean/AsmBackends.lean` renders every instruction form of the model (each operation, width and operand kind) in every spelling a program uses (`%[x]` of an `r`, pinned or memory operand, `%%reg` of an operand or a clobber, with and without the size suffix, every register but `rsp`, immediates at the range ends) and decodes each back with the translator's decoder; `tests/roadmap/asm-semantics/check-assembler.py` compiles each with both x86_64 backends of every supported Zig version (0.14.1–0.17.1) at the CPUs of both feature modes, disassembles it and compares every instruction and register placement, and fails unless the result is exactly the committed table `asmBackendTable`. `checkAsmIsaBackend` rejects every decoded instruction whose shape (stem, width, suffix, operand spellings) the table does not qualify for the profile's Zig version, backend and CPU mode; a backend without probe rows (`stage2_c`, a legacy profile's unverified backend) qualifies nothing. The probe found two miscompiles of the self-hosted backend in every version (a pinned operand printed at the width of the pin's name; an `r` operand placed in a pinned or clobbered register; drafts `docs/upstream/x86_64-stage2-asm-pin-width.md`, `docs/upstream/x86_64-stage2-asm-shared-register.md`); those spellings are not qualified for `stage2_x86_64`, and a test pins each rejection. Done (2026-12-17, phase 5): `rep stos{b,w,l,q}` and `rep movs{b,w,l,q}` are defined (`ZigLean/Isa/X86String.lean`: the SDM loop in both directions of the direction flag, the generated block its instance at the entry flag, clear); the decoder admits a region entry only when its regions are exactly what the instruction accesses (`asmIsaStrBlock`), the translator rejects any asm that leaves DF set, and no allowlist entry is opaque any more (closing evidence 1); `tests/roadmap/asm-effects/AsmEnv/Proofs.lean` proves the exact bytes (`fill_bytes`, `copy_bytes`) with no hypothesis, and the native rows of `tests/roadmap/asm-semantics` (both directions) are kernel-checked in `ZigLean/Isa/X86Vectors.lean`. Done (2026-12-25, phase 6, software side): std's software SHA-2 `round` (`tests/roadmap/std-sha2`) is proved to be the compression function of FIPS 180-4, for SHA-256 and SHA-512, any hash value and any block, with one proof text over the 0.17.1 and 0.16.0 translations. The specification is generic over the family (`ZigLean/Sha2.lean`) and checked in the kernel on the NIST examples; compiled `update`/`final` agree with the translation on aarch64-macos and x86_64-linux; 22 seeded faults fail the proofs. For a message of any length, `update` and then `final` from the state that `init` makes write its FIPS 180-4 digest, for SHA-256 and SHA-512 on 0.17.1 and 0.16.0 (`digest256_spec`, `digest512_spec`). The translations of 0.15.2 and 0.14.1 give the published digests; their `round` has no theorem yet. Open: std's `hash` itself, whose `init` returns an undefined buffer by value (ledger `undef-field-return`). Remaining (close-out review 2026-11-26), measured against the closing evidence in docs/research/A02.md §"Acceptance evidence that would close the row": (1) decided (maintainer, 2026-12-22): the hand-written models are trusted premises, ASM-07 for each architecture; (2) done (2026-12-25, approved by the maintainer): ASM-08, the assembler, is in the catalogue and implied by ASM-07; (3) instruction-level atomics (`lock`, `xchg` with memory) only after C12's model covers them, and ASM-06's retirement for the defined string blocks (a catalogue change); (4) aarch64: done (2026-12-21) the model of the first scalar family over a core shared with x86_64 (`ZigLean/Isa/Core.lean`, `Placement.lean`, `A64.lean`: add/sub, carry, logic, shifts, bit counts and reversals, multiply-add, divide, wide moves and conditional selects at 32 and 64 bits, with shifted and extended operands and the flags), its fail-closed decoder (`Air2Lean/AsmIsaA64.lean`) and native rows on aarch64-macos and aarch64-linux for every operation, result and flags (`tests/roadmap/asm-semantics/check-a64.sh`, 8 model and 7 decoder mutants); done (2026-12-22, maintainer decision: ASM-07 is stated per architecture, `ASM-07/x86_64` and `ASM-07/aarch64`, and neither half stands for the other): the translator defines every covered aarch64 block over the model through the emission path of x86_64 (`Air2Lean/AsmIsaCore.lean`), the backend rule accepts LLVM's assembler on native rows of every spelling and operand kind for each supported Zig version, and a client proves two whole blocks with `fsym` (`tests/roadmap/asm-a64`: a 256-bit carry chain and a remainder), with native rows and 4 mutants; done (2026-12-24): the bit-field moves with their aliases, `extr`, the conditional compares, the long multiplies and the hints (`nop yield sev sevl isb`), with native rows for every operation and spelling (5867 instances on 324 inputs, both systems, Zig 0.14.1 to 0.17.1), 7 more model and 3 more decoder mutants and three more proved client blocks; `mrs` of a register that every CPU has is accepted as a declared device event only; done (2026-12-25, ASM-05 names it, approved by the maintainer): a block of `mrs` of the 18 reviewed system registers and hints is an environment read, a fresh oracle value for each output (`tests/roadmap/asm-a64/Env`), rejected on a system that does not let a program read the register (native probe on both systems); open: (b) loads and stores of general registers, which ASM-07/aarch64 items 2 and 4 and ASM-06 exclude as written (maintainer decision; the proposal is in the PR of the 2026-12-24 step), (c) done (2026-12-26): the provenance record of every modelled instruction, and the Sail Arm extraction with a negative result (the public Lean extraction does not compile and has no instructions today); (5) phase 6: done (2026-12-24) `crc32{b,h,w,x}` and `crc32c{b,h,w,x}` of aarch64 in the model, for a CPU with `crc` only, with native rows and published vectors, and a client (`tests/roadmap/asm-crc32`) that proves an aarch64 loop over them equal to std's translated table-driven CRC-32C and CRC-32 for every message; open: `crc32` of x86_64, the only checksum assembly that std has (0.17.1), and the vector registers of both architectures for std's SHA-256, AES and GHASH. The words for (4) (b) and (5) are approved (2026-12-25; #1389 and #1418) and enter the premises with the model that they describe. Done (2026-12-26): native rows of every form of the x86_64 model (`tests/roadmap/asm-semantics/check-x86.sh`: registers, memory and #DE of 483 instances on 324 inputs, 10 mutants). Acceptance judged (2026-12-26, docs/research/A02.md, "Judgement of the evidence"): the five points of the closing evidence hold. An instruction's behavior is defined and proved from the model (ASM-07) or marked as an assumption, and `scripts/claims.py` and `scripts/premises.py` list the instruction premises apart from the wrapper's. Later work, which extends the library and changes no point: 3 (waits for C12), 4 (b), the rest of 5. |
+| A02 | Instruction semantics and target expansion | complete | Design and recommendation in [docs/research/A02.md](docs/research/A02.md): an instruction-semantics library (`ZigLean/Isa`) keyed by the decoded instruction, replacing the opaque `airAsm_<hash>` for covered blocks, with the template decoded and its register footprint checked in the translator, each instruction anchored to a formal ISA specification (Sail Arm/ASL extraction where it extracts, cross-model vectors for x86) and to native execution on real CPUs, the assembler checked by an assemble-and-disassemble row (proposed ASM-07/ASM-08) and the CPU requirement derived from `profile.features` (admission ASM-09); x86_64 migrates the 19 allowlist entries first, aarch64 follows. `tests/roadmap/asm-semantics/check.sh` records native observations of 0.17.1 (x86_64 under Rosetta, aarch64 on the host): `bsr(1)=0` against `lzcnt(1)=63` (`lzcnt`'s encoding runs as `bsr` without LZCNT, by the Intel and AMD manuals), aarch64 `udiv` by zero is `0` where x86 `divl` traps, `cntvct_el0` is an EL0 environment read, and at the baseline CPU the self-hosted x86_64 backend rejects `lzcnt`/`popcnt`/`rdrand` that LLVM assembles (upstream row 05). Done (maintainer decision 2026-11-24, D1; phase 3 of the plan, by mnemonic): the CPU features of every inline-asm instruction come from one table (`Air2Lean/AsmFeatures.lean`: x86_64 and aarch64, Zig/LLVM feature names, compared with the Zig compiler's encoding tables by `tests/roadmap/asm-semantics/check-feature-table.sh`); `checkAsmCpuFeatures` rejects an asm block, allowlisted or declared by a device contract, with an instruction whose feature `profile.features` lacks or that is not in the table, and `--assume-asm-cpu-features <f,...>` admits named features only (premise ASM-09, recorded in the header with the features). This closes the finding that the baseline profile has no `rdrnd`/`popcnt`/`lzcnt` although the allowlist accepted them, and a second one: a device contract that declared `rdrand` skipped the check. Done (maintainer decision 2026-11-24, decision 1; phases 1 and 2 for x86_64): an x86_64 instruction model (`ZigLean/Isa/X86.lean`: `mov add sub and or xor inc dec neg not bswap lzcnt tzcnt popcnt bsr bsf xchg div` at 8 to 64 bits, faults `#DE` as `trap` and architecturally open results as `unspecified`, premise ASM-07); the translator decodes each block of a `semantics := .isa` allowlist entry (12 of the 19 x86_64 entries) from the one template scanner (`Air2Lean/AsmIsa.lean`) and emits it as `def airIsa_<hash>` over the model with a kernel-checked footprint check (`airIsa_<hash>_wf`) and, for a faulting block, its own fault guard (`Zig.Asm.isaFault`); a template outside the model or a block whose operands do not match the instructions is rejected, never approximated, and an entry whose fault condition disagrees with the model is rejected. `Proofs/Asm/Proofs.lean` and `tests/roadmap/asm-effects` prove the wrappers from the definitions with no instruction hypothesis; the differential test runs the generated wrappers against the native instructions (the `@[csimp]`/`sorry` archive is gone); `tests/roadmap/asm-wrappers` cross-checks each definition against an independent interpretation of its template; `ZigLean/Isa/X86Vectors.lean` checks the recorded native vectors; `scripts/claims.py` lists ASM-07 for every claim whose closure reaches the model. Every instruction is now proved from the model (ASM-07) or marked as an assumption: opaque blocks are ASM-01/ASM-02/ASM-06, environment reads ASM-05, entry fault conditions ASM-04, spin hints THR-07, CPU features ASM-09. `scripts/claims.py` reports ASM-07 apart from the wrapper's premises (`tests/roadmap/claims/test_claims.py`: a defined block's goals carry `['ASM-07']` and no opaque premise). Done (2026-11-26): placement independence of a checked block is a theorem, stated once for all blocks (`ZigLean/Isa/X86Placement.lean`, `Block.check_placement`): for a block that passes `Block.check`, every admissible placement (`Placement.Admissible`: the register of each `r` operand and the registers of each memory operand's address, an input possibly in the register of an output without `&`) and every machine state that holds the inputs in their places, the placed instructions access each memory operand only while its address registers are intact, every output is the value of `Block.out` and the fault is `Block.fault`'s; so the value depends neither on the placement nor on the other contents of the registers (`Block.placement_independent`). ASM-07 item 4 no longer assumes this: it keeps only what the compiler guarantees of a placement. No accepted block is a counterexample; `tests/roadmap/asm-effects/Placement.lean` shows, for six rules of the check (stale read, stale address, undefined read, undeclared write, memory width, undefined output), a block that only this rule rejects and that computes another value on the machine (six designated mutants). The model has no address, symbol, branch or instruction pointer, so there is no dependence on the load address to prove. Done (2026-12-17): the assemble-and-disassemble row and the backend rule. `Air2Lean/AsmBackends.lean` renders every instruction form of the model (each operation, width and operand kind) in every spelling a program uses (`%[x]` of an `r`, pinned or memory operand, `%%reg` of an operand or a clobber, with and without the size suffix, every register but `rsp`, immediates at the range ends) and decodes each back with the translator's decoder; `tests/roadmap/asm-semantics/check-assembler.py` compiles each with both x86_64 backends of every supported Zig version (0.14.1–0.17.1) at the CPUs of both feature modes, disassembles it and compares every instruction and register placement, and fails unless the result is exactly the committed table `asmBackendTable`. `checkAsmIsaBackend` rejects every decoded instruction whose shape (stem, width, suffix, operand spellings) the table does not qualify for the profile's Zig version, backend and CPU mode; a backend without probe rows (`stage2_c`, a legacy profile's unverified backend) qualifies nothing. The probe found two miscompiles of the self-hosted backend in every version (a pinned operand printed at the width of the pin's name; an `r` operand placed in a pinned or clobbered register; drafts `docs/upstream/x86_64-stage2-asm-pin-width.md`, `docs/upstream/x86_64-stage2-asm-shared-register.md`); those spellings are not qualified for `stage2_x86_64`, and a test pins each rejection. Done (2026-12-17, phase 5): `rep stos{b,w,l,q}` and `rep movs{b,w,l,q}` are defined (`ZigLean/Isa/X86String.lean`: the SDM loop in both directions of the direction flag, the generated block its instance at the entry flag, clear); the decoder admits a region entry only when its regions are exactly what the instruction accesses (`asmIsaStrBlock`), the translator rejects any asm that leaves DF set, and no allowlist entry is opaque any more (closing evidence 1); `tests/roadmap/asm-effects/AsmEnv/Proofs.lean` proves the exact bytes (`fill_bytes`, `copy_bytes`) with no hypothesis, and the native rows of `tests/roadmap/asm-semantics` (both directions) are kernel-checked in `ZigLean/Isa/X86Vectors.lean`. Done (2026-12-25, phase 6, software side): std's software SHA-2 `round` (`tests/roadmap/std-sha2`) is proved to be the compression function of FIPS 180-4, for SHA-256 and SHA-512, any hash value and any block, with one proof text over the 0.17.1 and 0.16.0 translations. The specification is generic over the family (`ZigLean/Sha2.lean`) and checked in the kernel on the NIST examples; compiled `update`/`final` agree with the translation on aarch64-macos and x86_64-linux; 22 seeded faults fail the proofs. For a message of any length, `update` and then `final` from the state that `init` makes write its FIPS 180-4 digest, for SHA-256 and SHA-512 on 0.17.1 and 0.16.0 (`digest256_spec`, `digest512_spec`). The translations of 0.15.2 and 0.14.1 give the published digests; their `round` has no theorem yet. Open: std's `hash` itself, whose `init` returns an undefined buffer by value (ledger `undef-field-return`). Remaining (close-out review 2026-11-26), measured against the closing evidence in docs/research/A02.md §"Acceptance evidence that would close the row": (1) decided (maintainer, 2026-12-22): the hand-written models are trusted premises, ASM-07 for each architecture; (2) done (2026-12-25, approved by the maintainer): ASM-08, the assembler, is in the catalogue and implied by ASM-07; (3) instruction-level atomics (`lock`, `xchg` with memory) only after C12's model covers them, and ASM-06's retirement for the defined string blocks (a catalogue change); (4) aarch64: done (2026-12-21) the model of the first scalar family over a core shared with x86_64 (`ZigLean/Isa/Core.lean`, `Placement.lean`, `A64.lean`: add/sub, carry, logic, shifts, bit counts and reversals, multiply-add, divide, wide moves and conditional selects at 32 and 64 bits, with shifted and extended operands and the flags), its fail-closed decoder (`Air2Lean/AsmIsaA64.lean`) and native rows on aarch64-macos and aarch64-linux for every operation, result and flags (`tests/roadmap/asm-semantics/check-a64.sh`, 8 model and 7 decoder mutants); done (2026-12-22, maintainer decision: ASM-07 is stated per architecture, `ASM-07/x86_64` and `ASM-07/aarch64`, and neither half stands for the other): the translator defines every covered aarch64 block over the model through the emission path of x86_64 (`Air2Lean/AsmIsaCore.lean`), the backend rule accepts LLVM's assembler on native rows of every spelling and operand kind for each supported Zig version, and a client proves two whole blocks with `fsym` (`tests/roadmap/asm-a64`: a 256-bit carry chain and a remainder), with native rows and 4 mutants; done (2026-12-24): the bit-field moves with their aliases, `extr`, the conditional compares, the long multiplies and the hints (`nop yield sev sevl isb`), with native rows for every operation and spelling (5867 instances on 324 inputs, both systems, Zig 0.14.1 to 0.17.1), 7 more model and 3 more decoder mutants and three more proved client blocks; `mrs` of a register that every CPU has is accepted as a declared device event only; done (2026-12-25, ASM-05 names it, approved by the maintainer): a block of `mrs` of the 18 reviewed system registers and hints is an environment read, a fresh oracle value for each output (`tests/roadmap/asm-a64/Env`), rejected on a system that does not let a program read the register (native probe on both systems); open: (b) loads and stores of general registers, which ASM-07/aarch64 items 2 and 4 and ASM-06 exclude as written (maintainer decision; the proposal is in the PR of the 2026-12-24 step), (c) done (2026-12-26): the provenance record of every modelled instruction, and the Sail Arm extraction with a negative result (the public Lean extraction does not compile and has no instructions today); (5) phase 6: done (2026-12-24) `crc32{b,h,w,x}` and `crc32c{b,h,w,x}` of aarch64 in the model, for a CPU with `crc` only, with native rows and published vectors, and a client (`tests/roadmap/asm-crc32`) that proves an aarch64 loop over them equal to std's translated table-driven CRC-32C and CRC-32 for every message; done (2026-12-26): 128-bit vector registers in the state of both models, and the SHA-256 instructions of x86_64 with the two that std uses beside them (`sha256rnds2`, `sha256msg1`, `sha256msg2`, `paddd`, `palignr`; `ZigLean/Isa/X86Vector.lean`), named in ASM-07/x86_64 item 1 (approved by the maintainer, 2026-12-26) and proved to be the rounds and the message schedule of FIPS 180-4 (`ZigLean/Isa/X86Sha.lean`), with native lines from an AMD and an Intel CPU and 8 model mutants (`tests/roadmap/asm-semantics/check-x86-vector.sh`); open: std's `round` over them, `crc32` of x86_64, the only checksum assembly that std has (0.17.1), the SHA-256 instructions of aarch64, and AES and GHASH on both. The words for (4) (b) and (5) are approved (2026-12-25; #1389 and #1418) and enter the premises with the model that they describe. Done (2026-12-26): native rows of every form of the x86_64 model (`tests/roadmap/asm-semantics/check-x86.sh`: registers, memory and #DE of 483 instances on 324 inputs, 10 mutants). Acceptance judged (2026-12-26, docs/research/A02.md, "Judgement of the evidence"): the five points of the closing evidence hold. An instruction's behavior is defined and proved from the model (ASM-07) or marked as an assumption, and `scripts/claims.py` and `scripts/premises.py` list the instruction premises apart from the wrapper's. Later work, which extends the library and changes no point: 3 (waits for C12), 4 (b), the rest of 5. |
 | A03 | End-to-end assembly testing | complete | [PR120](https://github.com/riventic/air2lean/pull/120): Generated asm wrappers run unchanged under a test-only x86_64 interpretation bound to the translator's asm hash (tests/roadmap/asm-wrappers); operand-order, result-placement and wrapper-store mutants fail; harness assumptions AH-01..06 listed (instruction semantics hand-written from the Intel manual, not hardware-validated); audit.py keeps the harness out of theorem dependencies. |
 | E01 | User-defined external function contracts | complete | [PR119](https://github.com/riventic/air2lean/pull/119): Exact-symbol/signature registry contracts with typed pre/post, errors, termination, effects, validated pointer/slice block footprints (Contract.Respects) and proved/assumed trust; scripts/external-contracts.py lists each used contract as an assumption unless its proved evidence kernel-checks with standard axioms only; Fill client proves frame preservation from the contract, also through the generated binding. |
 | E02 | Callback and function pointer contracts | complete | [PR122](https://github.com/riventic/air2lean/pull/122): ZigLean.External.Callback: `CallbackContract` over an explicit context pointer with a fixed context/re-entry footprint, reentrancy and cancellation flags, a borrowed-context lifetime rule, `Contract.comap` and a dispatch model whose unknown-target arm never succeeds; forEach/evaluate clients are proved from the contract alone, a concrete callback on the E01 fill contract, and uncontracted/havoc callbacks get no effects. | Batch I: translated function-pointer call sites bind to registry contracts through the callable-address table: the address of an `extern fn` becomes the function block of `extern:<symbol>` and binds like a direct extern call (export definition or registry model, else CALLEE_EXTERN_UNBOUND); a model at a code address is checked at every call through a pointer of its type; `Contract.Holds.dispatch`/`CallbackContract.Holds.dispatch` lift a contract met by every target to the call site at every pointer. `tests/roadmap/callbacks` (fresh 0.17.1, 0.16.0, 0.15.2, 0.14.1 exports) proves the evaluator, a vtable call through memory, the observer loop (`Zig.loopMM_partial`) and the `&ext_visit` vtable chain from the assumed callback contract alone, and that the translated target meets the same contract. Asynchronous callbacks: a binding in a concurrent program needs a footprint, whose blocks the call claims for race detection (premise EXT-04); `async_cb.zig` (a spawned thread and the caller each call the callback) translates on all versions with `worker_spec`. Scope: callbacks passed in from outside the program (no address in the model) have no binding and throw `.illegal`. |
@@ -702,11 +499,11 @@ edit those files, not the table.
 | V05 | Schema and whole-program validation | complete | Supported-schema/profile and whole-program structural/type/global/call rejection policy merged; future schemas/mixed inputs fail closed. |
 | V06 | Explicit outcome taxonomy | complete | [PR96](https://github.com/riventic/air2lean/pull/96) merged with explicit outcomes and exclusions. [PR119](https://github.com/riventic/air2lean/pull/119): scripts/outcomes.py maps typed differential observations onto one taxonomy (valid, nondeterministic_valid, error_return, panic, illegal/unspecified, unsupported_semantics, deadlock, divergence/fuel, search_cap); claims.py check --diff and project.py coverage refuse no-panic/guaranteed-return absence claims whose evidence has a capped, fuel-bounded, unsupported or unspecified outcome or a denied failure, and error returns never refuse no-panic; a Lean fixture keeps error returns apart from model failures. [PR126](https://github.com/riventic/air2lean/pull/126): unsupported timers are their own outcome: `Zig.Error.unsupportedTimer` (generated `time.Timer.start`/`.read`, `Thread.Futex.timedWait`, and the timed scheduler's no-clock, wrong-clock and unselected-timeout paths) is `unspecified_timer` in outcomes, accounting and claims, refuses no-panic/guaranteed-return with a timer-specific reason, and `claims.py check --diff` accepts only summaries bound to the current tree. Batch A: the taxonomy is the vocabulary of contracts too: every manifest goal has an outcome contract (`goals[].outcome_contract`), by default values and error returns, or a declared `"outcomes": {"admits": [...]}` that the manifest loader refuses when it names an unknown or duplicate outcome, admits an outcome its own strength rules out, or admits an incomplete-evidence class (search cap, divergence, unspecified, unspecified timer, unsupported); sampled outcomes outside the contract refute it and block functional levels, incomplete evidence leaves it unassessed, evidence never proves it, and it is separate from correspondence. Theorem check: `tools/OutcomeContracts.lean` derives a conservative constructor upper bound from the audited kernel postcondition (including nested Option/Except ErrName wrappers); explicit narrower declarations fail closed, equal bounds are verified, wider declarations are reported as under-claims, and unsupported or opaque predicates cannot establish a contract. Claims and receipt coverage share the check. Partial postconditions retain unexcluded divergence/stack overflow; implicit defaults are labelled strength-relative rather than a proved complete outcome set. Real audited fixtures, receipt regressions and mutant `outcome-contract-ignores-theorem` cover the gate. |
 | Q01 | Generated program and parser fuzzing | complete | [PR120](https://github.com/riventic/air2lean/pull/120): tests/roadmap/fuzz: a seeded malformed-AIR fuzzer with delta-debugging shrinking found and fixed 3 checker gaps (debug-instruction operand refs, non-pointer pointer arithmetic, array_to_slice of a non-array pointee), kept as 6 minimal regressions; 300 seeds run in CI; a typed Zig program generator runs in light mode. [PR128](https://github.com/riventic/air2lean/pull/128): the heavy Zig differential ran over seeds 0-39 (a corrupted-expectation control is rejected); the one translator bug it found (seeds 18/19/39: Sema's dead address-0 placeholders of a comptime-resolved const local, a missing memory-use flag for `@ptrFromInt` and missing `Zig.Enc` instances for global types) is fixed with regression tests/roadmap/const-locals, and all 40 seeds pass; harness bugs fixed (primitive-type name shadowing, unbounded and drifting shrinking); CI runs `--heavy` over seeds 0-2 with explicit caps. Batch A: the generator has a `wide` profile beside the unchanged `core` one (u16/u64/i64 and a cast table, arrays with element-pointer aliasing, slices with `for` loops, optionals, structs with copies, field pointers and pointer-taking helpers); the heavy differential ran core seeds 40-139 and wide seeds 0-99 (all pass; control rejected), the malformed-AIR fuzzer 20000 more seeds (0 failures), and CI now runs 1000 AIR seeds and heavy seeds 0-2 of both profiles. Branch claude/q17-b: `air_fuzz.py --zig-version V` fuzzes one version's seed set (schema-12 in-file seeds, V's committed goldens and fixture exports, foreign tags and version labels); 4x2500 Zig 0.17.1 seeds (0 failures) and heavy core/wide seeds 0-9 on 0.17.1 pass; `replay` also requires every in-file seed of every version to be accepted (15/15); CI runs 1000 seeds of the default version's set. Branch claude/q01-fuzz: a third `ext` profile draws its own types (integers of 1-128 bits, f16/f32/f64, arrays, structs, optionals), uses run-time divisors and shifts, floats (with a soft-float reference), `@intFromFloat`, allocation from a fixed buffer, unions, `try`/`catch` and `unreachable`, and generates only illegal behaviour that a native safety check reports; every seed is compared on eight inputs against native code on aarch64-macos and x86_64-linux (Docker/Rosetta), including panics. Heavy runs: 0.17.1 and 0.16.0 seeds 0-99 and 100-199 (no model/native disagreement; seeds 108 and 140 were rejected fail-closed on both versions before main of 2026-12-08 was merged: one generated function became a 1000+ line Lean definition that exceeded Lean's code-generator heartbeat budget; with that main they translate and agree with native code, kept with seed 127 of an earlier generator as `regressions/zig-ext-*`; ext seeds 0-11 re-run on the merged tree, 100-199 not). `check.sh --control` plants six model bugs and all are caught on 0.17.1 and 0.16.0; `check.sh --regressions` replays the kept reproducers; CI runs ext seeds 0-2, the control and the regressions in the 0.16.0 job. [PR1038](https://github.com/riventic/air2lean/pull/1038): a fourth `lang` profile (packed structs, vectors, tuples, enums, two-error sets, recursion, two-dimensional arrays, labels, bit and saturating operations, overflow builtins, optional pointers, bare unions, `@memcpy`/`@memset`, function pointers, sentinel arrays, an `ArenaAllocator`, single-threaded atomics, multi-item switches); the reference follows each version's safety checks (0.14.1 `LEGACY_CHECKS`); three fixes (an atomic op on a local's address, a typed vector `@splat`, the `<<|` exponent cap); heavy runs 0.17.1 and 0.16.0 lang 0-399, 0.15.2 lang 0-49 / ext 0-24, 0.14.1 lang 0-99 / ext 0-49 without a native/model mismatch. [PR1100](https://github.com/riventic/air2lean/pull/1100): a harness that crashes at unchecked illegal behaviour is restarted after that input, so every other input is compared natively, and each run prints a start marker, so a harness killed before its first input is a mismatch. [PR1338](https://github.com/riventic/air2lean/pull/1338): a `conc` profile generates threads (spawn/join, nested and inline tasks), atomics, compare-exchange loops, mutexes, rwlocks, semaphores, events, spin locks, release/acquire publication and thread-local variables, in programs whose result no schedule changes; each input runs 20 times natively and under 24 model schedules; five seeded synchronization bugs are caught on 0.17.1 and 0.16.0; every run is bounded in time and leaves no process; a shrunk case is a pruned Zig source (lang seed 56: 117 to 23 lines). Campaigns on 0.17.1 (2026-12-24, main 4ffe64412): conc 25-124 and mem 0-99, 199 of 200 seeds agree with native code and one is rejected, fail closed (load buffering). Completed (PR #1371, 2026-12-24): a directed type sweep gives every AIR tag of a version's committed exports operands and results of every other kind of type; together with 12000 generated random cases per version it ends with no emitter placeholder on any of the four versions, after three general fixes (an instruction without a result is no operand, `ptr_slice_len_ptr`/`ptr_slice_ptr_ptr` need a pointer to a slice, the value of a `void` block is `()`). The reference follows 0.17's poison of a padded packed-union member read as the other sign; `--control` (14 seeded bugs) and `--regressions` pass on 0.17.1 and 0.16.0. Scope: no IO other than `std.Io`'s locks and events; 0.14.1 rejects thread-local variables and spin loops, fail closed; a program whose outcome depends on a declared `align(N)` of a global cannot be compared by evaluation (the export does not record it). |
-| Q02 | Property coverage and mutation expansion | complete | [PR119](https://github.com/riventic/air2lean/pull/119): assurance/mutation-map.json maps every register ID to negative tests and designated mutants by category; scripts/mutation-map.py check fails any complete row lacking negative tests or a designated mutant per declared category, and any unmapped mutant; in-memory Python-side mutants (tests/roadmap/mutation-map/mutants.py) are killed only by assertion failures of named regressions. The checker proves designated Lean/Zig mutants exist, not that they are killed. [PR128](https://github.com/riventic/air2lean/pull/128): assurance/mutation-kills.json records which regression (differential example or proof module) killed each mutate.sh mutant, bound to the mutation's block hash; all 33 mutate.sh mutants are killed (d/i on the linux/amd64 reference host); `check` fails a designated mutant without a current kill and CI shards `verify` their logs; mutate.sh aborts when a mutation changes no source; new negative tests for C07/C12/C14/L09/L12/L14. Python-side mutants now also cover the Q01 generator oracle, Q03 schedule-cap accounting, Q06 perf gate, Q07 upgrade record, V03 AIR validator and trust report, T04 ABI probe and I08 safe publish (negative tests added for the atomic no-clobber race and an evidence-free qualification result). Fixture-local kills (this PR): `assurance/mutation-kills.json` also binds a `check` kill to each designated mutant that lives in a fixture file (`path#name`, the sha256 of the mutant file; `scripts/mutation_kill_log.py` is the runners' one logging call; `scripts/mutation-map.py kills record --log` records, never by hand), and `check` fails a designated fixture mutant without a current kill or whose file changed since; the fixture-local mutants of the earlier PRs now log their kills in their CI checks (`byte-permutation` and `error-storage` steps ran in no CI job before and were added). New designated mutants and negative tests close the gaps of F04 (mutate.sh `ag`/`ah`, killed by `Proofs.Floats.AllowedNeg`), M04 (translated sentinel allocation: `sentinel-alloc-omits-extra-byte`, `sentinel-stored-at-item-0`, run by `interfaces/check.sh`), P07 (`fingerprint-*` and `sidecar-runtime-revision-unchecked`), P03 (`queue-overflow-premise-dropped`, `queue-sum-off-by-one`) and T03 (byte-order mutants of the 0.17.1 s390x translation, killed by `BigEndian.V0_17_1.Proofs` failing under `scripts/fixtures.py mutant`). The five unrecorded `resize-remap` mutants retired with the hand model's byte remap. M02's designated mutants target the translated `PageAllocator.realloc` (`tests/roadmap/alloc-translated/mutant.sh`). Fixture-local Lean mutants of the retained translations close the gaps of T02 (`tests/roadmap/pointer-width/mutations.py`: 64-bit/32-bit layout swapped, `usize` add wrapping, inverted byte-count overflow flag, bounds check off by one, allocation item size; `PointerWidth.Proofs` must fail in the theorems of the changed fact), C08 (`tests/roadmap/futures/mutations.py`: wrong task result, dropped second-await result, lost capture write, swallowed error, cancel as await, skipped cancelation point, leaked future storage; each rejected by the runtime schedules with the named `require` message or by `Futures.Proofs` in `awaitValue_wp`) and E03 (`tests/roadmap/env-boundaries/mutations.py`: five contract-violating instances of the scripted client, five changed translations of std write/read/close, each rejected in the named theorems of `WriteAll.lean`/`StdIo.lean`); `scripts/lean_mutant.py` accepts a kill only when Lean fails with every error inside the checked file and in the expected declarations. Gaps closed for T05 (Python-side mutants of `scripts/wasm-correspondence.py`: a target-specific kernel checked against the native width on both sides, a one-sided NaN or an out-of-bound ulp distance tolerated, a stale record compared), X01 (of the C front-end record `tests/roadmap/c-frontend/run.py`: a file with a demoted function or a deferred Lean run counted as checked, a native mismatch ungated), M01 (the translated allocators' existing mutants now report their kills: a `FixedBufferAllocator` alloc that keeps `end_index`, rejected by `FBA.fallocSpec`, and a `PageAllocator` shrink that keeps the cut pages mapped, rejected by `PageSpec`) and P09 (the 19 seeded wrong invariants, measures and credit counts of `tests/roadmap/loop-tactics/{counted,nested}/mutants.json`, each rejected inside its named theorems by `invgen_mutants.py`, which now reports the kills). Gaps closed for L07 (the ten wrong-model results of `tests/roadmap/packed-casts/expected/wrong.txt`: a sentinel left out of the bits, a forced result sentinel, an array of `void` with bits, a float array and a packed union with swapped bytes; `check.sh` puts each in place of the model's line and reports the kill when the comparison with the retained native observation fails) and for the research rows that have code to mutate: C10 (`tests/roadmap/sc-order/check.sh`, a new CI step, runs `Sc.lean` on the committed observations; `mutations.py` holds five wrong observations it must reject and six mutants of its SC oracle and observation check, killed by one of its named checks, by a committed observation or by a wrong observation the mutant accepts), F03 (Python-side mutants of the fail-closed gates: an inventory row of a `*_optimized` tag without the translator's rejection, a tested source that sets the optimized float mode), V01 (the 13 one-operator AIR mutants of `tests/roadmap/air-semantics/test_lean.py`, each rejected in its function's certificate theorem) and V02 (a wrong view key, a guessed motive order of a recursive clique, and the ten wrong canonical functions of `CanonBinding.lean` that the native debug-ID and `renumber` bindings must not bind); `test_lean.py` now names these mutants and reports their kills. For these four rows the mutants cover what exists (the SC oracle, the rejection gates, the interpreted AIR of the certified fragment, the proved Canon bindings), not the unimplemented semantics; the map's notes say which mutants are due with the implementation. Remaining: designated mutants for C13 and negative tests and designated mutants for F02. Both rows are designs without an implementation to mutate (C13: no `WeakFair`, wait token, rule or client, only the bounded countdown family whose negative facts are now mapped as its negative tests; F02: no `LibmContract` premise, instance or client), so their mutants are due with their first implementation slice. [PR909](https://github.com/riventic/air2lean/pull/909): tests/roadmap/air-semantics/mutations.py mutates the translator's own sources in a check tree: 105 one-arm changes of the interpreter Air2Lean/Sem.lean over every family of arms (V01), each killed by the named checks of SemArms.lean and 18 of them also by named theorems of a committed certificate, and one mutant per Canon rewrite without a preservation theorem (V02, 9), each killed by its check of CanonRewrites.lean; all kills are recorded. Not designated: the arms that Sem.lean's own theorems pin (block and loop exits, the argument check of `execFunc`, the `Value` accessors), where no mutant builds, and the free order of a frame's blocks, which the model does not observe. [PR961](https://github.com/riventic/air2lean/pull/961): scripts/mutate.sh mutates the translator outside Sem.lean in a check tree: (ai)-(ap) one change of the emitter `Air2Lean/Emit.lean` each (operand order of integer division, checked arithmetic, `@memcpy` and pointer `>=`; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of `wrap_optional`), whose translation of the unmodified example the differential test rejects (V02); (aq) a version fact of `Air2Lean/Air/Dialect.lean` (a pre-0.17 `@bitCast` in 0.17's bit order), killed by the comparison of `tests/roadmap/packed-casts/check.sh` with its retained translations (T01); kills recorded. Q02 survivors (this PR): difftest bounds each case by the CPU time of its model thread (120 s, `tests/diff/cpuclock/cpuclock.c`; the native run of a case takes microseconds and the model has no fuel), so a diverging model call is a `budget_exceeded` mismatch naming the case and the function's later inputs are `not_run`; layout gains `copyShape` (a whole tagged union stored and read back), `bumpTagged` (a pointer to a tagged union's payload field) and `bumpInner` (a pointer to a packed field at a non-zero bit offset behind a bit-pointer base), compared with native code on 0.14.1, 0.15.2, 0.16.0 and 0.17.1 (no mismatch); designated mutants (ar) a store that keeps the place's old value (basic, killed by the budget), (at) a `try` error path that skips its cleanup calls (lists' `errdefer` deinit), (au) a tagged union's payload encoded at its tag's offset, (av) a tagged union's field pointer at the union's address, (aw) a packed field pointer that drops its base's bit offset (killed on 0.15.2: 0.16.0+ keep that field a bit-pointer, so mutate.sh's `version_mutations` skips it there) and (as) a pre-0.17 profile's padded integers stored extended (`intPaddingExtended`, killed by `tests/roadmap/zig017/test_cli.py`'s upgrade check); kills recorded. Completed (PR #1371, 2026-12-24): tests/roadmap/compiler-rt-floats: the compiler_rt float ports against native x86_64-linux baseline rows of 0.14.1, 0.15.2, 0.16.0 and 0.17.1, kernel-checked, and 12 designated mutants of the ports, all killed. No host without FMA is needed: a baseline build calls compiler_rt whatever CPU runs it. |
+| Q02 | Property coverage and mutation expansion | complete | [PR119](https://github.com/riventic/air2lean/pull/119): assurance/mutation-map.json maps every register ID to negative tests and designated mutants by category; scripts/mutation-map.py check fails any complete row lacking negative tests or a designated mutant per declared category, and any unmapped mutant; in-memory Python-side mutants (tests/roadmap/mutation-map/mutants.py) are killed only by assertion failures of named regressions. The checker proves designated Lean/Zig mutants exist, not that they are killed. [PR128](https://github.com/riventic/air2lean/pull/128): assurance/mutation-kills.json records which regression (differential example or proof module) killed each mutate.sh mutant, bound to the mutation's block hash; all 33 mutate.sh mutants are killed (d/i on the linux/amd64 reference host); `check` fails a designated mutant without a current kill and CI shards `verify` their logs; mutate.sh aborts when a mutation changes no source; new negative tests for C07/C12/C14/L09/L12/L14. Python-side mutants now also cover the Q01 generator oracle, Q03 schedule-cap accounting, Q06 perf gate, Q07 upgrade record, V03 AIR validator and trust report, T04 ABI probe and I08 safe publish (negative tests added for the atomic no-clobber race and an evidence-free qualification result). Fixture-local kills (this PR): `assurance/mutation-kills.json` also binds a `check` kill to each designated mutant that lives in a fixture file (`path#name`, the sha256 of the mutant file; `scripts/mutation_kill_log.py` is the runners' one logging call; `scripts/mutation-map.py kills record --log` records, never by hand), and `check` fails a designated fixture mutant without a current kill or whose file changed since; the fixture-local mutants of the earlier PRs now log their kills in their CI checks (`byte-permutation` and `error-storage` steps ran in no CI job before and were added). New designated mutants and negative tests close the gaps of F04 (mutate.sh `ag`/`ah`, killed by `Proofs.Floats.AllowedNeg`), M04 (translated sentinel allocation: `sentinel-alloc-omits-extra-byte`, `sentinel-stored-at-item-0`, run by `interfaces/check.sh`), P07 (`fingerprint-*` and `sidecar-runtime-revision-unchecked`), P03 (`queue-overflow-premise-dropped`, `queue-sum-off-by-one`) and T03 (byte-order mutants of the 0.17.1 s390x translation, killed by `BigEndian.V0_17_1.Proofs` failing under `scripts/fixtures.py mutant`). The five unrecorded `resize-remap` mutants retired with the hand model's byte remap. M02's designated mutants target the translated `PageAllocator.realloc` (`tests/roadmap/alloc-translated/mutants.py`). Fixture-local Lean mutants of the retained translations close the gaps of T02 (`tests/roadmap/pointer-width/mutations.py`: 64-bit/32-bit layout swapped, `usize` add wrapping, inverted byte-count overflow flag, bounds check off by one, allocation item size; `PointerWidth.Proofs` must fail in the theorems of the changed fact), C08 (`tests/roadmap/futures/mutations.py`: wrong task result, dropped second-await result, lost capture write, swallowed error, cancel as await, skipped cancelation point, leaked future storage; each rejected by the runtime schedules with the named `require` message or by `Futures.Proofs` in `awaitValue_wp`) and E03 (`tests/roadmap/env-boundaries/mutations.py`: five contract-violating instances of the scripted client, five changed translations of std write/read/close, each rejected in the named theorems of `WriteAll.lean`/`StdIo.lean`); `scripts/lean_mutant.py` accepts a kill only when Lean fails with every error inside the checked file and in the expected declarations. Gaps closed for T05 (Python-side mutants of `scripts/wasm-correspondence.py`: a target-specific kernel checked against the native width on both sides, a one-sided NaN or an out-of-bound ulp distance tolerated, a stale record compared), X01 (of the C front-end record `tests/roadmap/c-frontend/run.py`: a file with a demoted function or a deferred Lean run counted as checked, a native mismatch ungated), M01 (the translated allocators' existing mutants now report their kills: a `FixedBufferAllocator` alloc that keeps `end_index`, rejected by `FBA.fallocSpec`, and a `PageAllocator` shrink that keeps the cut pages mapped, rejected by `PageSpec`) and P09 (the 19 seeded wrong invariants, measures and credit counts of `tests/roadmap/loop-tactics/{counted,nested}/mutants.json`, each rejected inside its named theorems by `invgen_mutants.py`, which now reports the kills). Gaps closed for L07 (the ten wrong-model results of `tests/roadmap/packed-casts/expected/wrong.txt`: a sentinel left out of the bits, a forced result sentinel, an array of `void` with bits, a float array and a packed union with swapped bytes; `check.sh` puts each in place of the model's line and reports the kill when the comparison with the retained native observation fails) and for the research rows that have code to mutate: C10 (`tests/roadmap/sc-order/check.sh`, a new CI step, runs `Sc.lean` on the committed observations; `mutations.py` holds five wrong observations it must reject and six mutants of its SC oracle and observation check, killed by one of its named checks, by a committed observation or by a wrong observation the mutant accepts), F03 (Python-side mutants of the fail-closed gates: an inventory row of a `*_optimized` tag without the translator's rejection, a tested source that sets the optimized float mode), V01 (the 13 one-operator AIR mutants of `tests/roadmap/air-semantics/test_lean.py`, each rejected in its function's certificate theorem) and V02 (a wrong view key, a guessed motive order of a recursive clique, and the ten wrong canonical functions of `CanonBinding.lean` that the native debug-ID and `renumber` bindings must not bind); `test_lean.py` now names these mutants and reports their kills. For these four rows the mutants cover what exists (the SC oracle, the rejection gates, the interpreted AIR of the certified fragment, the proved Canon bindings), not the unimplemented semantics; the map's notes say which mutants are due with the implementation. Remaining: designated mutants for C13 and negative tests and designated mutants for F02. Both rows are designs without an implementation to mutate (C13: no `WeakFair`, wait token, rule or client, only the bounded countdown family whose negative facts are now mapped as its negative tests; F02: no `LibmContract` premise, instance or client), so their mutants are due with their first implementation slice. [PR909](https://github.com/riventic/air2lean/pull/909): tests/roadmap/air-semantics/mutations.py mutates the translator's own sources in a check tree: 105 one-arm changes of the interpreter Air2Lean/Sem.lean over every family of arms (V01), each killed by the named checks of SemArms.lean and 18 of them also by named theorems of a committed certificate, and one mutant per Canon rewrite without a preservation theorem (V02, 9), each killed by its check of CanonRewrites.lean; all kills are recorded. Not designated: the arms that Sem.lean's own theorems pin (block and loop exits, the argument check of `execFunc`, the `Value` accessors), where no mutant builds, and the free order of a frame's blocks, which the model does not observe. [PR961](https://github.com/riventic/air2lean/pull/961): scripts/mutate.sh mutates the translator outside Sem.lean in a check tree: (ai)-(ap) one change of the emitter `Air2Lean/Emit.lean` each (operand order of integer division, checked arithmetic, `@memcpy` and pointer `>=`; struct field offsets, a tagged union's payload offset, a packed struct's field offsets; the payload of `wrap_optional`), whose translation of the unmodified example the differential test rejects (V02); (aq) a version fact of `Air2Lean/Air/Dialect.lean` (a pre-0.17 `@bitCast` in 0.17's bit order), killed by the comparison of `tests/roadmap/packed-casts/check.sh` with its retained translations (T01); kills recorded. Q02 survivors (this PR): difftest bounds each case by the CPU time of its model thread (120 s, `tests/diff/cpuclock/cpuclock.c`; the native run of a case takes microseconds and the model has no fuel), so a diverging model call is a `budget_exceeded` mismatch naming the case and the function's later inputs are `not_run`; layout gains `copyShape` (a whole tagged union stored and read back), `bumpTagged` (a pointer to a tagged union's payload field) and `bumpInner` (a pointer to a packed field at a non-zero bit offset behind a bit-pointer base), compared with native code on 0.14.1, 0.15.2, 0.16.0 and 0.17.1 (no mismatch); designated mutants (ar) a store that keeps the place's old value (basic, killed by the budget), (at) a `try` error path that skips its cleanup calls (lists' `errdefer` deinit), (au) a tagged union's payload encoded at its tag's offset, (av) a tagged union's field pointer at the union's address, (aw) a packed field pointer that drops its base's bit offset (killed on 0.15.2: 0.16.0+ keep that field a bit-pointer, so mutate.sh's `version_mutations` skips it there) and (as) a pre-0.17 profile's padded integers stored extended (`intPaddingExtended`, killed by `tests/roadmap/zig017/test_cli.py`'s upgrade check); kills recorded. Completed (PR #1371, 2026-12-24): tests/roadmap/compiler-rt-floats: the compiler_rt float ports against native x86_64-linux baseline rows of 0.14.1, 0.15.2, 0.16.0 and 0.17.1, kernel-checked, and 12 designated mutants of the ports, all killed. No host without FMA is needed: a baseline build calls compiler_rt whatever CPU runs it. |
 | Q03 | Concurrent schedule exploration | complete | Completed (decision 2026-11-24): [PR108](https://github.com/riventic/air2lean/pull/108) merged: Bounded Outcome FIFO/DFS enumeration and replay; differential reports (`scripts/diff-report.py`) publish separate observed-matching and bounded-enumeration coverage (schedules explored, fuel/cap/node/prefix limits, truncation, replay seeds) and state them in the `SCHEDULES:` headline; one capped case, a truncated enumeration or a bounded no-result branch blocks correspondence for its scope, and every report and `scripts/schedules.py` receipt is `qualified: false` (tests/roadmap/schedule-caps/test_exploration.py: `test_cli_headline_states_schedules_and_limits`, `test_one_capped_case_disqualifies_otherwise_matching_scope`, `test_truncated_enumeration_disqualifies_matching_scope`, `test_reduction_is_declared_absent_and_unproved`; CI). Scope: bounded enumeration only, no reduction is used. Follow-up: exhaustive all-schedule correspondence and proved schedule reductions (research, ROADMAP.md "Remaining order after the goal", item 4, with C10/C13). |
 | Q04 | Host and skipped-case accounting | complete | Completed in [PR126](https://github.com/riventic/air2lean/pull/126): the published cross-version accounting table is assembled from the committed `diff-summary` artifacts of CI run 37747391759 (main 9f39e80): Zig 0.15.2 and 0.16.0 Linux-x86_64 rows with separate exact/host/illegal/unspecified/capped/bounded/mismatch/setup columns, skipped examples/functions and proof exclusions, headline 171,934 exact matches only; `check` and `claims --require-full-versions` pass and the tests re-check every committed table against its summaries; the macOS job uploads its own summaries (Q05). Scope: `qualified=false`, no cross-target rows, proof applicability unevaluated; the original Outcome-scope report is unchanged. |
 | Q05 | Cross-target continuous integration | complete | Completed in [PR126](https://github.com/riventic/air2lean/pull/126): the 0.14.1 Linux and 0.15.2 macOS target-probe gaps are closed: the test job's 0.14.1 row and the macOS job's 0.15.2 steps run `scripts/abi-probe.py observe` against per-version contracts recorded with stock compilers, the target matrix records no gaps and CI runs `target-matrix.py check --strict`; T04's aarch64-linux-gnu and aarch64-macos-none ABI profiles are backed by native probes on their own hosts, and the macOS job uploads its differential summaries. Scope: the declared paths; WASM execution correspondence stays with T02/T05. |
-| Q06 | Translation and proof performance budgets | partial | [PR116](https://github.com/riventic/air2lean/pull/116) merged: Real-module workload suite (7 uniform golden AIR sets with reference translations), air2lean --timing-json per-phase timing, cold/warm translate/elaborate/proof recorder with peak RSS and output hash, recorded Darwin arm64 baseline and regression gate. No measurement-driven optimization yet; budgets are reference-platform specific. [PR129](https://github.com/riventic/air2lean/pull/129): 18 workloads with recorded reference-platform budgets and per-module proof timings; a portable gate (generous `portable_max_*` limits on any runner, CI step) catches gross regressions and any emitted-Lean change; measured hotspots documented; two optimizations: Anon renumbering skips functions without marker instances (renumber phase sync 91→73 ms, threadsync 13.9→6.8 ms; 58 AIR dirs byte-identical) and two RwLock facts lifted to standalone lemmas (module 11.3→9.4 s, same theorems). [PR154](https://github.com/riventic/air2lean/pull/154): proof time is gated on any machine: `record` times a pure-Lean calibration workload (`tests/roadmap/perf-budgets/Calibration.lean`, about 5.8 s) and `gate --normalized` compares elaboration, proof builds and 6 to 8 hotspot proof modules per workload as multiples of it (`max_ratio`, `budget.modules`), failing closed without a matching calibration or per-module timings, with CI gating the `threadsync` workload on 0.16.0; the hotspot analysis found that `Threadsync.Handoff.enc_box` was an async-profiling artifact (0.4 s serially) and fixed the real `Threadsync.WaitGroup` one by the general lemma `Zig.Result.eq_pure_of_run` (module 19-22 s to 15-17 s, no statement changed); 18 workloads rebaselined with unchanged emitted Lean. Branch claude/q17-b: 18 Zig 0.17.1 workloads (fixture exports of every 0.17.1 example plus `lists` with its proofs); the reference platform moved to Linux x86_64 and all 36 workloads were recorded and baselined there; the 18 `output-changed` outputs carry preservation evidence (only #562's step ticks and #690's `zig_run` attributes, each output equal to its reference translation); the measurement found and fixed a translator regression (call-graph successor table rebuilt at every lookup: threadsync emit 0.45 s to 0.045 s, output byte-identical) and a recorder gap (cold proof builds restored from Lake's artifact cache; now off and checked). Branch claude/q06-quiet: the `sync` 0.17.1 fixture export follows the example filter again (#840 had added `Io.Condition.broadcast` to the example only; re-exported, unit test green); evidence for the six outputs that differ on main (`layout`, `layout-0.17.1`, `asm`, `asm-0.17.1`, `threadsync`, `sync-0.17.1`: #800, #812, #859, #822, #840, each equal to its reference translation); a recording of main had `sync`/`threadsync` `proof.cold` at 8.45/9.76 calibration units, at or below the baseline's 8.68/10.60, so the earlier rise was load noise, not a regression. Remaining: those six workloads stay `output-changed` until a rebaseline on a reference host without load outside the build guard (neo runs another project's CI runner; calibration 11.73 s instead of 7.47 s; a probe found no quiet window in 3 h); the kernel checking of the large `refine`-chain proofs in `Threadsync.Handoff` (17 s) and `WaitGroup` (9 s) is not reduced; the ratio assumes CPU-bound work scales uniformly across machines. Gap list 2026-12-08 (static, no measurement; `scripts/perf-budgets.py stale`): 15 of 36 workloads have AIR, reference translation or proof modules changed since the recorded revision `446c159cf`; nine reference translations differ from the recorded output (the six above plus `iogroup` and `iogroup-0.17.1` (model handles, 3a0b6a2d0) and `floatops-0.17.1` (T04 f16 `@mulAdd`)), and `layout` (0.16.0) has 51 changed AIR files; the rebaseline procedure is written down (docs/perf-budgets.md, "Rebaseline procedure"); the rebaseline itself needs a quiet reference host and is not done. |
+| Q06 | Translation and proof performance budgets | partial | [PR116](https://github.com/riventic/air2lean/pull/116) merged: Real-module workload suite (7 uniform golden AIR sets with reference translations), air2lean --timing-json per-phase timing, cold/warm translate/elaborate/proof recorder with peak RSS and output hash, recorded Darwin arm64 baseline and regression gate. No measurement-driven optimization yet; budgets are reference-platform specific. [PR129](https://github.com/riventic/air2lean/pull/129): 18 workloads with recorded reference-platform budgets and per-module proof timings; a portable gate (generous `portable_max_*` limits on any runner, CI step) catches gross regressions and any emitted-Lean change; measured hotspots documented; two optimizations: Anon renumbering skips functions without marker instances (renumber phase sync 91→73 ms, threadsync 13.9→6.8 ms; 58 AIR dirs byte-identical) and two RwLock facts lifted to standalone lemmas (module 11.3→9.4 s, same theorems). [PR154](https://github.com/riventic/air2lean/pull/154): proof time is gated on any machine: `record` times a pure-Lean calibration workload (`tests/roadmap/perf-budgets/Calibration.lean`, about 5.8 s) and `gate --normalized` compares elaboration, proof builds and 6 to 8 hotspot proof modules per workload as multiples of it (`max_ratio`, `budget.modules`), failing closed without a matching calibration or per-module timings, with CI gating the `threadsync` workload on 0.16.0; the hotspot analysis found that `Threadsync.Handoff.enc_box` was an async-profiling artifact (0.4 s serially) and fixed the real `Threadsync.WaitGroup` one by the general lemma `Zig.Result.eq_pure_of_run` (module 19-22 s to 15-17 s, no statement changed); 18 workloads rebaselined with unchanged emitted Lean. Branch claude/q17-b: 18 Zig 0.17.1 workloads (fixture exports of every 0.17.1 example plus `lists` with its proofs); the reference platform moved to Linux x86_64 and all 36 workloads were recorded and baselined there; the 18 `output-changed` outputs carry preservation evidence (only #562's step ticks and #690's `zig_run` attributes, each output equal to its reference translation); the measurement found and fixed a translator regression (call-graph successor table rebuilt at every lookup: threadsync emit 0.45 s to 0.045 s, output byte-identical) and a recorder gap (cold proof builds restored from Lake's artifact cache; now off and checked). Branch claude/q06-quiet: the `sync` 0.17.1 fixture export follows the example filter again (#840 had added `Io.Condition.broadcast` to the example only; re-exported, unit test green); evidence for the six outputs that differ on main (`layout`, `layout-0.17.1`, `asm`, `asm-0.17.1`, `threadsync`, `sync-0.17.1`: #800, #812, #859, #822, #840, each equal to its reference translation); a recording of main had `sync`/`threadsync` `proof.cold` at 8.45/9.76 calibration units, at or below the baseline's 8.68/10.60, so the earlier rise was load noise, not a regression. PR #1590: a changed output that equals its reference translation is recorded as the expected one with an evidence row for each merged change behind it (`perf-budgets.py output-changes`, `accept-output`), without a quiet host and without touching the time budgets; all 35 outputs changed since `446c159cf` are accepted (40 rows), `sync` has a reference translation, CI gates times, proof time and emitted Lean in separate steps, and `validate` demands every proof module in the import closure of the measured ones. Remaining: the rebaseline of all 36 workloads on the drained reference host (`stale` reports 36 of 36; 60 proof modules wait for their first limit; docs/perf-budgets.md, "Rebaseline procedure"). Not in the acceptance: kernel checking of the large `refine`-chain proofs in `Threadsync.Handoff` (17 s) and `WaitGroup` (9 s) is not reduced; the ratio assumes CPU-bound work scales uniformly across machines. |
 | Q07 | Compiler and model upgrade qualification | complete | [PR119](https://github.com/riventic/air2lean/pull/119): scripts/qualify-upgrade.py turns coverage.py's inventory diff into an obligation record (support-expansion reviews ranked by coverage.py's disposition vocabulary, std-model, universe and compiler-source reviews, float/layout probes, affected example translations and proof dependency audits), runs command obligations with per-obligation logs, and check fails on missing/failing results, unaccepted or evidence-free support/model reviews, edited logs or stale plans. The Zig 0.17.0 to 0.17.1 upgrade was qualified through it: [`qualification/0.17.1.json`](qualification/0.17.1.json) (59 obligations: 11 probes on x86_64-linux, aarch64-linux and aarch64-macos, 19 example translations, 26 proof dependency audits, the model-boundary, tags and compiler-sources reviews accepted with evidence, `threadsync` reviewed not-applicable because `examples/threadsync/zig-versions` omits 0.17.1) with per-obligation logs in `qualification/0.17.1.d/`, described in [docs/zig-0.17-ci.md](docs/zig-0.17-ci.md) and used by [docs/support-matrix.md](docs/support-matrix.md); `scripts/qualify-upgrade.py check qualification/0.17.1.json` exits 0 and now runs in `scripts/preflight.sh` and the CI `inputs` part, so the committed record cannot rot or lose a result unnoticed. The `--before/--after` staleness comparison needs the whole-tree coverage inventories of the time of the plan, which are regenerated per tree, so it is a step of making a record, not of checking a committed one. |
 | Q08 | Review and release evidence | complete | Completed in [PR121](https://github.com/riventic/air2lean/pull/121): the first release record, assurance/releases/25f89bbb405821b286e04ee7676bc24aa4c7e5ae.json, is published from a main push run: 259 gates passed with reproducible commands and no unavailable checks; REVIEW_COVERAGE.tsv names each reviewed revision and `release-record.py ledger` verifies it. [PR122](https://github.com/riventic/air2lean/pull/122) maps negative tests and killed pull-request-run, masked-failure and missing-reviewed-revision mutants. |
 | D01 | Reconcile stale milestones | complete | [PR109](https://github.com/riventic/air2lean/pull/109) merged: scripts/support-matrix.py generates docs/support-matrix.md and the README/PLAN version regions from committed sources; its CI check fails on stale regions or README/PLAN/ROADMAP-count/CI/CLI-help disagreement. PLAN's milestone table is historical and its open-work section names only incomplete register IDs. |

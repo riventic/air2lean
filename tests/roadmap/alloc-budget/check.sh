@@ -5,9 +5,9 @@
 # allocator is proved for every allocator (Client.lean) and closed from the program's start (Start.lean); the
 # same with termination (Total.lean, ClientTotal.lean, StartTotal.lean), which an entry that retries for ever does
 # not have (Retry.lean); the program evaluates to the native results (Eval.lean), wrong clients fail in the kernel
-# (Neg.lean), and mutated allocators fail the proof (mutant.sh). The retained translation is Zig 0.17.1's; over
-# 0.16.0's, 0.15.2's and 0.14.1's, each in a check tree, the whole library is built and audited again (README, "Every
-# Zig version").
+# (Neg.lean), and mutated allocators fail the proof (check-mutants.sh, a step of its own). The retained translation
+# is Zig 0.17.1's; over 0.16.0's, 0.15.2's and 0.14.1's, each in a check tree, the whole library is built and audited
+# again (README, "Every Zig version").
 # Every Lean file is a module of the library AllocBudget (tests/roadmap/lakefile.toml), built by Lake with what
 # it imports (scripts/fixtures.py; run it under scripts/build-guard.py). Needs a built translator; runs no
 # compiler. With AIR2LEAN_NATIVE_ZIG (a stock Zig of a supported version), also builds and runs native.zig and
@@ -53,11 +53,10 @@ for v in 0.16.0 0.15.2 0.14.1; do
     python3 -B scripts/fixtures.py audit "${audit[@]}")
   echo "alloc-budget: proved over Zig $v"
 done
-bash "$here/mutant.sh"
 if [ -n "${AIR2LEAN_NATIVE_ZIG:-}" ]; then
   "$AIR2LEAN_NATIVE_ZIG" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe "$here/native.zig" \
     --cache-dir "$work/cache" --global-cache-dir "$work/cache" -femit-bin="$work/native"
   "$work/native" 2> "$work/native.txt"
   diff "$here/expected.txt" "$work/native.txt"
 fi
-echo "alloc-budget: ok"
+echo "alloc-budget: ok (not run here: its mutants, bash $here/check-mutants.sh)"

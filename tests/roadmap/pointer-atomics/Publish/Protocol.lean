@@ -429,7 +429,7 @@ theorem R_spawn (h : (S I φ b).R Y z T) (h0 : Y 0 = .pre) :
   obtain ⟨hr, ⟨hs, -⟩ | ⟨-, e, -⟩, hv⟩ := h
   · refine ⟨hs, ?_, .inr ⟨by simp [hs], by rw [upd_self]; nofun, ?_⟩, ?_⟩
     · have := hr.spawn (t := 0) (K := emp) (ks := []) (R := emp) (a := {}) (gv := [])
-        (by simp only [h0]; rfl) rfl
+        (by simp only [h0]; rfl)
       unfold Tab; rw [fj_upd, fj_upd]; rw [hs] at this ⊢; exact this
     · rw [upd_self, Array.getElem?_push, hs]; rfl
     · have h1 := hv.pre h0; rw [h0, h1] at hv
@@ -498,7 +498,11 @@ theorem R_end {o : Option Ptr} (h : (S I φ b).R Y z T) (h0 : Y 0 = .done a o) :
 
 theorem R_allConsumed {o : Option Ptr} {m : Mem} (h : (S I φ b).R Y z m.threads)
     (h0 : Y 0 = .done a o) : allConsumed m :=
-  h.1.allConsumed (K := emp) (gv := []) (by simp only [h0]; rfl) nofun
+  allConsumed_of_recs fun u hu => by
+    by_cases hu0 : u = 0
+    · subst hu0; exact ⟨_, h.1.root, rfl⟩
+    · obtain ⟨r, hr, hj, hl, -⟩ := (R_end h h0).2 u hu hu0
+      exact ⟨r, hr, by rw [hj, hl]; rfl⟩
 
 end
 
