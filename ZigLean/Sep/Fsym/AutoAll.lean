@@ -93,7 +93,7 @@ claim of their footprint: `EnvHostThread`; the closes of a host shared between i
 `EnvFiles`; the host imports of a wasm module: `EnvImport`; the vectored reads and writes of an open
 file: `EnvIovec`), a read of a clock over `clockOwn` or `clockAtLeast`
 (`EnvClock`), declared device accesses (`Device`),
-the library sum's arithmetic (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its
+library sum's arithmetic (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its
 registered ghost updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the
 lists of such nodes (`NodeList`), the count of the bytes that an allocator over a child has out
 (`Tally`), with the loads of a packed field of an owned word (`AtomicBits`), the atomic loads and stores
