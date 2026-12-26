@@ -107,6 +107,7 @@ check 'tutorial layout and premise lists' python3 -B scripts/tutorials.py lint
 check 'theorem list (scopes, claims, tables)' python3 -B scripts/theorem-inventory.py check --list
 check 'sorry/admit/native_decide and kernel escape hatches' scripts/no-sorry.sh
 check 'one proof framework: no new judgment, tactic or legacy-logic user' python3 -B scripts/proof-framework.py
+check 'negative tests see their section variables' python3 -B scripts/negative-scope.py
 check 'fsym engine ledger: rows, view, row count, citations' python3 -B scripts/engine-ledger.py check
 check 'golden AIR export validation' python3 -B scripts/validate-air.py
 # No compiler: a change to zig-patch/, a fixture's source or its manifest makes its committed
