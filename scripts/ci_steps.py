@@ -141,6 +141,19 @@ def state(run: str, env: dict) -> set[str]:
     return {temp or report for text in (run, *env.values()) for temp, report in STATE.findall(text)}
 
 
+# Where a unit's script records what failed, as NUL-ended records (scripts/fixture-checks.py names
+# them at the end of the unit's log).
+FAILURES = 'AIR2LEAN_UNIT_FAILURES'
+RECORD = '>>"${%s:-/dev/null}"' % FAILURES
+
+
+def traced(name: str, run: str) -> str:
+    """The script RUN of step NAME, recording each command of it that fails."""
+    record = 'printf %s "$?" "$BASH_COMMAND" %s' % (
+        ' '.join(map(shlex.quote, ('step "%s": exit %s: %s\\0', name))), RECORD)
+    return 'trap %s ERR\n%s' % (shlex.quote(record), run)
+
+
 def joined(units: list[dict]) -> list[dict]:
     """UNITS with the ones of a job row that share state made one unit of that row. A unit without
     'state' (every fixture's) stays as it is."""
@@ -167,12 +180,16 @@ def joined(units: list[dict]) -> list[dict]:
     for group, where in groups.values():
         steps = ''.join('step %s env %s bash --noprofile --norc -e -o pipefail -c %s\n' % (
             shlex.quote(u['name']), ' '.join(shlex.quote('%s=%s' % kv) for kv in u['env'].items()),
-            shlex.quote(u['run'])) for u in group)
+            shlex.quote(traced(u['name'], u['run']))) for u in group)
         out.append({**group[0], 'rows': where, 'env': {}, 'checks': sorted({c for u in group for c in u['checks']}),
                     'steps': (names := [u['steps'][0] for u in group]),
                     'name': '%s: %s' % (group[0]['job'], ' + '.join(names)),
                     'error': next((u['error'] for u in group if u['error']), None),
-                    'run': 'failed=()\nstep() { echo "== $1"; "${@:2}" || failed+=("$1"); }\n' + steps +
+                    **{key: any(u.get(key) for u in group)
+                       for key in ('generated', 'package', 'alone', 'uncached', 'own_tree')},
+                    'tools': sorted({t for u in group for t in u.get('tools', ())}),
+                    'run': 'failed=()\nstep() {\n  echo "== $1"\n  "${@:2}" || { printf \'step "%s": exit %s\\0\' "$1" "$?" '
+                           + RECORD + '; failed+=("$1"); }\n}\n' + steps +
                            '[ "${#failed[@]}" = 0 ] || { printf \'failed: %s\\n\' "${failed[@]}" >&2; exit 1; }\n'})
     return out
 

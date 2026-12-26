@@ -333,6 +333,7 @@ def scripted (n : Nat) : Ops Hist where
       (.ok (min 2 bytes.length), hist ++ [.write h bytes])
     else (.error .brokenPipe, hist ++ [.write h bytes])
   close hist h := hist ++ [.close h]
+  call hist c := (false, hist ++ [.call c])
 
 /-- The scripted host meets ENV-01's contract, whatever `n` is. -/
 theorem scripted_contract (n : Nat) : Contract (scripted n) [.brokenPipe] where

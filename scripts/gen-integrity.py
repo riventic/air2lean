@@ -283,6 +283,8 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/callbacks/registry-async-0.17.1.json"], "exact"),
     ("tests/roadmap/asm-effects/AsmEnv/Gen.lean", "tests/roadmap/asm-effects/air-env/0.17.1",
      ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/std-sha2/StdSha2/Gen.lean", "tests/roadmap/std-sha2/air/linux/0.17.1",
+     ["--namespace", "StdSha2", "--prefix", "sha2.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/asm-a64/Limbs/Gen.lean", "tests/roadmap/asm-a64/air/linux/0.17.1",
      ["--namespace", "Limbs", "--prefix", "limbs.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
@@ -306,6 +308,8 @@ FIXTURES = [
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
      ["--namespace", "Consume", "--prefix", "consume."], "exact"),
+    ("tests/roadmap/loop-tactics/fold/Fold/Gen.lean", "tests/roadmap/loop-tactics/fold/air",
+     ["--namespace", "Fold", "--prefix", "fold."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -359,6 +363,10 @@ FIXTURES = [
     # tests/roadmap/alloc-slots/check.sh: a program's own allocator with no child.
     ("tests/roadmap/alloc-slots/AllocSlots/Gen.lean", "tests/roadmap/alloc-slots/air/0.17.1/slots-linux",
      ["--namespace", "AllocSlots.Gen", "--prefix", "slots.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
+    # tests/roadmap/alloc-pools/check.sh: other slot pools, for the generated state family.
+    ("tests/roadmap/alloc-pools/AllocPools/Gen.lean", "tests/roadmap/alloc-pools/air/0.17.1/pools-linux",
+     ["--namespace", "AllocPools.Gen", "--prefix", "pools.", "--allocator-model", "translated",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     # tests/roadmap/alloc-wrappers/check.sh: other wrappers of one child, for the generated state family.
     ("tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean", "tests/roadmap/alloc-wrappers/air/0.17.1/wrappers-linux",

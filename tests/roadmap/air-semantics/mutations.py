@@ -1150,8 +1150,21 @@ CANON = {
     'item-read-ptr-stricter-align': one('if !lane && itemAligned f tyOf x && u.tag', 'if !lane && u.tag',
                                         'itemReads.ptr.stricter.align'),
     # itemReads: an item of a loaded array is read from memory after a later write.
-    'item-read-past-write': one('u.tag == "array_elem_val" &&\n          u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then',
-                                'u.tag == "array_elem_val" &&\n          u.args[0]? == some (.inst x.id) then', 'itemReads.write.between'),
+    'item-read-past-write': one(' && stretch[x.id]? == stretch[u.id]? then', ' then',
+                                'itemReads.write.between itemReads.write.after.check itemReads.barriers '
+                                'itemReads.item.in.loop'),
+    # itemReads: what may stand between a loaded array and its item (`readPassable`, `stretches`). One
+    # mutant per condition: a device read passes, a branch passes whatever it holds, and a body continues
+    # the stretch of the one before it.
+    'item-read-past-device-read': one('.bind (f.layouts[·]?)).any (!·.isVolatile)', '.bind (f.layouts[·]?)).isSome',
+                                      'itemReads.device.read.between'),
+    'item-read-past-any-branch': one('(controlTags.contains i.tag && nested.all (·.all (readPassable f tyOf)))',
+                                     'controlTags.contains i.tag', 'itemReads.barriers'),
+    'item-read-in-other-body': one('      unless pass i do n := n + 1\n    n := n + 1\n',
+                                   '      unless pass i do n := n + 1\n', 'itemReads.item.in.block'),
+    # itemReads: a loaded value with a second reader loses its load.
+    'item-read-second-use': one('    | #[u] => some u\n    | _ => none\n  -- The non-debug',
+                                '    | us => us.back?\n  -- The non-debug', 'itemReads.second.use'),
     # itemReads: a whole-array load that another thread's write can race with becomes the read of one
     # item (docs/architecture-audit/2026-12-24-narrowed-reads.md). One mutant per condition: any
     # pointer, a load of another type than the pointee, a base that a cast formed, a bit-pointer, a

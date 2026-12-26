@@ -35,6 +35,7 @@ The proofs follow the loop's evaluation order; none reassociates a float sum.
 -/
 
 open Floats
+open scoped Zig
 
 local notation "u64" => Zig.FloatFmt.f64.unitRoundoff
 local notation "η64" => Zig.FloatFmt.f64.underflowError
@@ -68,68 +69,36 @@ def fitTermErr (B W P : Rat) : Rat :=
 
 /-- The `i`-th rounded term `w * x - penalty * (d * d)`, `d = x - target`, in the generated
 code's operation order. -/
-def fitTerm (xs ws : Array Zig.F64) (target penalty : Zig.F64) (i : Nat) : Zig.F64 :=
+@[fsym_arith] def fitTerm (xs ws : Array Zig.F64) (target penalty : Zig.F64) (i : Nat) : Zig.F64 :=
   let d := Zig.Float.sub xs[i]! target
   Zig.Float.sub (Zig.Float.mul ws[i]! xs[i]!) (Zig.Float.mul penalty (Zig.Float.mul d d))
 
 /-- The loop's partial sum after `k` iterations. -/
-def fitAcc (xs ws : Array Zig.F64) (target penalty : Zig.F64) (k : Nat) : Zig.F64 :=
+@[fsym_arith] def fitAcc (xs ws : Array Zig.F64) (target penalty : Zig.F64) (k : Nat) : Zig.F64 :=
   Zig.Float.sumLeft (Zig.Float.ofBits (0 : BitVec 64)) (fitTerm xs ws target penalty) k
 
 /-! ## The loop is a left fold -/
 
-theorem fitness_loop_step (xs ws : Array Zig.F64) (target penalty : Zig.F64)
-    (hs : xs.size < 2 ^ 64) (hlen : xs.size = ws.size) (s : fitnessLocals)
-    (hk : s.local6.toNat ≤ xs.size) (ht : s.s = fitAcc xs ws target penalty s.local6.toNat) :
-    ∃ e s', (fitness.loop17 xs ws target penalty (Zig.len xs)).run s = pure (e, s') ∧
-      (if fitness.again17 e then
-          (s'.local6.toNat ≤ xs.size ∧ s'.s = fitAcc xs ws target penalty s'.local6.toNat) ∧
-            xs.size - s'.local6.toNat < xs.size - s.local6.toNat
-        else e = .br16 ∧ s'.s = fitAcc xs ws target penalty xs.size) := by
-  unfold fitness.loop17
-  have hm : xs.size % 18446744073709551616 = xs.size := Nat.mod_eq_of_lt (by omega)
-  by_cases hlt : s.local6.toNat < xs.size
-  · have hlt' : s.local6.toNat < ws.size := hlen ▸ hlt
-    have hinc : ¬ 18446744073709551615 ≤ s.local6.toNat := by omega
-    refine ⟨.rep17, ⟨Zig.Float.add s.s
-      (Zig.Float.sub (Zig.Float.mul (ws[s.local6.toNat]'hlt') (xs[s.local6.toNat]'hlt))
-        (Zig.Float.mul penalty
-          (Zig.Float.mul (Zig.Float.sub (xs[s.local6.toNat]'hlt) target)
-            (Zig.Float.sub (xs[s.local6.toNat]'hlt) target)))), s.local6 + 1⟩, ?_, ?_⟩
-    · simp [zig_unfold, Zig.len, Zig.index, hlt, hlt', hm, hinc, StateT.lift]
-    · have h5 : (s.local6 + 1).toNat = s.local6.toNat + 1 := Zig.toNat_add_one _ (by omega)
-      refine ⟨⟨?_, ?_⟩, ?_⟩
-      · rw [h5]; omega
-      · rw [h5, ht]
-        simp [fitAcc, Zig.Float.sumLeft, fitTerm, hlt, hlt']
-      · rw [h5]; omega
-  · have heq : s.local6.toNat = xs.size := by omega
-    refine ⟨.br16, s, ?_, ?_⟩
-    · simp [zig_unfold, Zig.len, Zig.index, hlt, hm]
-    · simp only [fitness.again17, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨trivial, heq ▸ ht⟩
+/-- `fitness` in the full-state logic, by the generated loop invariant (as `dot_total`). -/
+theorem fitness_total (P : Zig.FAssn) (xs ws : Array Zig.F64) (target penalty : Zig.F64)
+    (hs : xs.size < 2 ^ 64) (hlen : xs.size = ws.size) :
+    Zig.FTotalTriple P (StateT.lift (fitness xs ws target penalty) : Zig.MemM Zig.F64)
+      (fun r => ⟪r = fitAcc xs ws target penalty xs.size⟫ ⋆ P) := by
+  fsym
+
+nonvacuity_witness fitness_total :=
+  ⟨Zig.FAssn.emp, #[], #[], Zig.Float.zero false, Zig.Float.zero false, by decide, rfl,
+    Zig.Witness.FAdmit.of_emp⟩
 
 /-- `fitness` of two equal-length slices is the left fold of the rounded terms from `+0`, in
 loop order. -/
 theorem fitness_eq_sumLeft (xs ws : Array Zig.F64) (target penalty : Zig.F64)
     (hs : xs.size < 2 ^ 64) (hlen : xs.size = ws.size) :
     fitness xs ws target penalty = pure (fitAcc xs ws target penalty xs.size) := by
-  obtain ⟨⟨e, s'⟩, hrun, he, hpost⟩ := Zig.loop_spec
-    (fitness.loop17 xs ws target penalty (Zig.len xs)) fitness.again17
-    (fun s => s.local6.toNat ≤ xs.size ∧ s.s = fitAcc xs ws target penalty s.local6.toNat)
-    (fun s => xs.size - s.local6.toNat)
-    (fun r => r.1 = .br16 ∧ r.2.s = fitAcc xs ws target penalty xs.size)
-    (fun s hs' => fitness_loop_step xs ws target penalty hs hlen s hs'.1 hs'.2)
-    { s := Zig.Float.ofBits (0 : BitVec 64), local6 := 0 }
-    (by simp [fitAcc, Zig.Float.sumLeft])
-  subst he
-  have hne : (Zig.len xs = Zig.len ws) = True := eq_true (by simp [Zig.len, hlen])
-  unfold fitness
-  change Zig.loop (fitness.loop17 xs ws target penalty (Zig.len xs)) fitness.again17
-    { s := Zig.Float.ofBits 0#64, local6 := 0#64 } = some (Except.ok (fitnessExit.br16, s'))
-    at hrun
-  simp only at hpost
-  simp [zig_unfold, hne, StateT.bind, hrun, hpost]
+  obtain ⟨r, hr, rfl⟩ := Zig.FTotalTriple.result_spec
+    (post := fun r => r = fitAcc xs ws target penalty xs.size)
+    (by simpa only [Zig.Auto.sep_emp_eq'] using fitness_total .emp xs ws target penalty hs hlen)
+  exact hr
 
 /-- **Panic condition.** Slices of different lengths panic (`for (xs, ws)` checks them). -/
 theorem fitness_panic (xs ws : Array Zig.F64) (target penalty : Zig.F64)

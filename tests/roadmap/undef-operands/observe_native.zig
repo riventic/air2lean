@@ -8,6 +8,7 @@ pub fn main() void {
     const names = .{
         "IsSet", "IsNull",   "Unwraps", "SliceSet",   "SetInMemory", "CIsNull",  "Equal",
         "OptEqual", "Below", "AddressBit", "FieldBit", "ItemSet",     "Exchange", "Carry",
+        "ArrayItem", "ItemOfItem",
     };
     inline for (names) |name| {
         inline for (.{ "undef", "real" }) |kind| {

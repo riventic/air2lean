@@ -4528,7 +4528,7 @@
       ],
       "correspondence": "model"
     },
-    "Proofs.Floats.Dot::dot_loop_step": {
+    "Proofs.Floats.Dot::dot_pos_of_gap": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -4537,7 +4537,16 @@
       ],
       "correspondence": "model"
     },
-    "Proofs.Floats.Dot::dot_pos_of_gap": {
+    "Proofs.Floats.Dot::dot_total": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "Proofs.Floats.Dot::dot_total.nonvacuous": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -4591,7 +4600,7 @@
       ],
       "correspondence": "model"
     },
-    "Proofs.Floats.Fitness::fitness_loop_step": {
+    "Proofs.Floats.Fitness::fitness_panic": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -4600,7 +4609,16 @@
       ],
       "correspondence": "model"
     },
-    "Proofs.Floats.Fitness::fitness_panic": {
+    "Proofs.Floats.Fitness::fitness_total": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "Proofs.Floats.Fitness::fitness_total.nonvacuous": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -6133,6 +6151,15 @@
       "correspondence": "model"
     },
     "ZigLean.Float.Error::Zig.sub_isNaN_right": {
+      "semantics": "ieee",
+      "targets": [
+        "aarch64-linux",
+        "aarch64-macos",
+        "x86_64-linux"
+      ],
+      "correspondence": "model"
+    },
+    "ZigLean.Float.Error::Zig.sumLeft_eq_foldUp": {
       "semantics": "ieee",
       "targets": [
         "aarch64-linux",
@@ -9785,6 +9812,12 @@
       "labels": [
         "compiler-rt@0.14.1,0.15.2",
         "compiler-rt@0.14.1,0.15.2,0.16.0,0.17.1",
+        "ieee"
+      ],
+      "correspondence": "model"
+    },
+    "tests/roadmap/loop-tactics/fold/Proof.lean": {
+      "labels": [
         "ieee"
       ],
       "correspondence": "model"

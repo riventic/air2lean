@@ -106,12 +106,12 @@ class Inclusion(unittest.TestCase):
         self.assertEqual({r['status'] for r in rows}, {'fail'})
         self.assertEqual(rows[0]['note'], 'capped schedule search')
 
-    def test_probe_outcomes_strip_policy_labels(self):
-        write(self.work / 'probe-model.txt', ['aliasProbe[default]=0', 'aliasProbe[fail0]=error.OutOfMemory',
-                                              'cancelProbe=error:Zig.Error.deadlock'])
+    def test_probe_outcomes_collect_every_schedule(self):
+        write(self.work / 'probe-model.txt', ['cancelProbe=1', 'cancelProbe=error:Zig.Error.deadlock',
+                                              'handoffProbe=5'])
         found = inclusion.probe_outcomes(self.work / 'probe-model.txt')
-        self.assertEqual(found['aliasProbe'], {'0', 'error.OutOfMemory'})
-        self.assertEqual(found['cancelProbe'], {'error:Zig.Error.deadlock'})
+        self.assertEqual(found['cancelProbe'], {'1', 'error:Zig.Error.deadlock'})
+        self.assertEqual(found['handoffProbe'], {'5'})
 
     def test_judge(self):
         rows = [inclusion.row('a/new', ['1'], [False]), inclusion.row('a/known', ['2'], [False]),

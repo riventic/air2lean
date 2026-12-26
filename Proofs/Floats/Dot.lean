@@ -1,5 +1,7 @@
 import ZigLean.Float.Error
-import Proofs.Floats.Gen
+import Proofs.Floats.Inv
+import ZigLean.Sep.Fsym.AutoAll
+import ZigLean.Sep.Core.Witness
 import ZigLean.Witness
 
 /-!
@@ -19,64 +21,38 @@ The proofs follow the loop's accumulation order; none reassociates a float sum.
 -/
 
 open Floats
+open scoped Zig
 
 local notation "u64" => Zig.FloatFmt.f64.unitRoundoff
 local notation "η64" => Zig.FloatFmt.f64.underflowError
 local notation "Ω64" => Zig.FloatFmt.f64.overflowBound
 
 /-- The `i`-th rounded product `xs[i] * ys[i]`. -/
-def dotTerm (xs ys : Array Zig.F64) (i : Nat) : Zig.F64 := Zig.Float.mul xs[i]! ys[i]!
+@[fsym_arith] def dotTerm (xs ys : Array Zig.F64) (i : Nat) : Zig.F64 := Zig.Float.mul xs[i]! ys[i]!
 
 /-- The loop's partial sum after `k` iterations. -/
-def dotAcc (xs ys : Array Zig.F64) (k : Nat) : Zig.F64 :=
+@[fsym_arith] def dotAcc (xs ys : Array Zig.F64) (k : Nat) : Zig.F64 :=
   Zig.Float.sumLeft (Zig.Float.ofBits (0 : BitVec 64)) (dotTerm xs ys) k
 
-theorem dot_loop_step (xs ys : Array Zig.F64) (hs : xs.size < 2 ^ 64) (hlen : xs.size = ys.size)
-    (s : dotLocals) (hk : s.local4.toNat ≤ xs.size) (ht : s.s = dotAcc xs ys s.local4.toNat) :
-    ∃ e s', (dot.loop15 xs ys (Zig.len xs)).run s = pure (e, s') ∧
-      (if dot.again15 e then
-          (s'.local4.toNat ≤ xs.size ∧ s'.s = dotAcc xs ys s'.local4.toNat) ∧
-            xs.size - s'.local4.toNat < xs.size - s.local4.toNat
-        else e = .br14 ∧ s'.s = dotAcc xs ys xs.size) := by
-  unfold dot.loop15
-  have hm : xs.size % 18446744073709551616 = xs.size := Nat.mod_eq_of_lt (by omega)
-  by_cases hlt : s.local4.toNat < xs.size
-  · have hlt' : s.local4.toNat < ys.size := hlen ▸ hlt
-    have hinc : ¬ 18446744073709551615 ≤ s.local4.toNat := by omega
-    refine ⟨.rep15, ⟨Zig.Float.add s.s
-      (Zig.Float.mul (xs[s.local4.toNat]'hlt) (ys[s.local4.toNat]'hlt')), s.local4 + 1⟩, ?_, ?_⟩
-    · simp [zig_unfold, Zig.len, Zig.index, hlt, hlt', hm, hinc, StateT.lift]
-    · have h5 : (s.local4 + 1).toNat = s.local4.toNat + 1 := Zig.toNat_add_one _ (by omega)
-      refine ⟨⟨?_, ?_⟩, ?_⟩
-      · rw [h5]; omega
-      · rw [h5, ht]
-        simp [dotAcc, Zig.Float.sumLeft, dotTerm, hlt, hlt']
-      · rw [h5]; omega
-  · have heq : s.local4.toNat = xs.size := by omega
-    refine ⟨.br14, s, ?_, ?_⟩
-    · simp [zig_unfold, Zig.len, Zig.index, hlt, hm]
-    · simp only [dot.again15, Bool.false_eq_true, ↓reduceIte]
-      exact ⟨trivial, heq ▸ ht⟩
+/-- `dot` in the full-state logic: `fsym` walks the function, with the loop invariant that
+`air2lean-invgen` generated (`Proofs/Floats/Inv.lean`, the fold of the loop's step); the frame `P`
+stays outside. -/
+theorem dot_total (P : Zig.FAssn) (xs ys : Array Zig.F64) (hs : xs.size < 2 ^ 64)
+    (hlen : xs.size = ys.size) :
+    Zig.FTotalTriple P (StateT.lift (dot xs ys) : Zig.MemM Zig.F64)
+      (fun r => ⟪r = dotAcc xs ys xs.size⟫ ⋆ P) := by
+  fsym
+
+nonvacuity_witness dot_total :=
+  ⟨Zig.FAssn.emp, #[], #[], by decide, rfl, Zig.Witness.FAdmit.of_emp⟩
 
 /-- `dot` of two equal-length slices is the left fold of the rounded products from `+0`, in
 loop order. -/
 theorem dot_eq_sumLeft (xs ys : Array Zig.F64) (hs : xs.size < 2 ^ 64) (hlen : xs.size = ys.size) :
     dot xs ys = pure (dotAcc xs ys xs.size) := by
-  obtain ⟨⟨e, s'⟩, hrun, he, hpost⟩ := Zig.loop_spec (dot.loop15 xs ys (Zig.len xs))
-    dot.again15
-    (fun s => s.local4.toNat ≤ xs.size ∧ s.s = dotAcc xs ys s.local4.toNat)
-    (fun s => xs.size - s.local4.toNat)
-    (fun r => r.1 = .br14 ∧ r.2.s = dotAcc xs ys xs.size)
-    (fun s hs' => dot_loop_step xs ys hs hlen s hs'.1 hs'.2)
-    { s := Zig.Float.ofBits (0 : BitVec 64), local4 := 0 } (by simp [dotAcc, Zig.Float.sumLeft])
-  subst he
-  have hne : (Zig.len xs = Zig.len ys) = True := eq_true (by simp [Zig.len, hlen])
-  unfold dot
-  change Zig.loop (dot.loop15 xs ys (Zig.len xs)) dot.again15
-    { s := Zig.Float.ofBits 0#64, local4 := 0#64 } = some (Except.ok (dotExit.br14, s'))
-    at hrun
-  simp only at hpost
-  simp [zig_unfold, hne, StateT.bind, hrun, hpost]
+  obtain ⟨r, hr, rfl⟩ := Zig.FTotalTriple.result_spec (post := fun r => r = dotAcc xs ys xs.size)
+    (by simpa only [Zig.Auto.sep_emp_eq'] using dot_total .emp xs ys hs hlen)
+  exact hr
 
 /-- The `f64` zero `dot` starts from has the exact value `0`. -/
 theorem dot_init_toRat : (Zig.Float.ofBits (0 : BitVec 64) : Zig.F64).toRat? = some 0 := by
