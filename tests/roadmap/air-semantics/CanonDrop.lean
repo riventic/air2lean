@@ -10,30 +10,24 @@ Kernel-checked, for every program in which `canon.f` charges no stack frame (`Pr
 recursive memory function's frame, which the rewrites leave alone and which can overflow before
 the body runs), call oracle and memory:
 
-* `placeholder_not_equal`: dropping Sema's dead address-0 placeholder
-  (`Raw.dropDeadAllocPlaceholders`) is no equality of `Sem.execFunc`. `Sem` gives the placeholder
-  no meaning, so the function before the drop is stuck and the function after returns. The
-  theorem for this rewrite is therefore the refinement `Drop.execFunc_drop_le`.
+* `placeholder_ub`: dropping Sema's dead address-0 placeholder and a pointer formed from it
+  (`Raw.dropDeadAllocPlaceholders`) is `≼` (`Drop.execFunc_drop_ub`). It says something about the
+  run: `Sem` gives the placeholder a value (an `undefined` pointer, `Sem.placeholder`), and the
+  function before the drop returns (`placeholder_before`).
 * `lanePtr_not_refined`: dropping a dead runtime lane pointer (`Raw.dropDeadRuntimeLanePtrs`) is
-  not even that refinement. `Sem` checks the index of an item pointer against the vector's
-  count where the pointer is formed, so the function before the drop is `.illegal` for an index
+  no refinement `⊑`. `Sem` checks the index against the vector's count where the pointer is
+  formed (`Sem.lanePtrAt`), so the function before the drop is `.illegal` for an index
   past the count, and the function after returns. What holds is `≼` (`lanePtr_ub`, an instance
-  of `Drop.execFunc_drop_ub`).
-* `lanePtr_in_range`, `lanePtrPlain_in_range`: for an index inside the count, the function before
-  the drop is stuck, both when the lane pointer type is a bit-pointer (`host_size` is the vector
-  length, as the compiler exports it) and when the type entry has no `host_size`: the `bool`
-  lanes have no byte of their own (`Sem.byteLanes`), so `Sem.checkCount` gives no item pointer
-  into them whatever the pointer's type. `≼` holds in both (`lanePtr_ub`, `lanePtrPlain_ub`):
-  the theorem asks nothing of the dropped pointer's type.
-
+  of `Drop.execFunc_drop_ub`), and for an index inside the count the function before the drop
+  returns too (`lanePtr_in_range`).
 * `adj_ub`, `slice_ub`: what holds for `Raw.itemReads` on a pointer pair and on a slice pair is
   `≼` (`Drop.execFunc_drop_ub`), whose obligation `Drop.dropOk .ub` is satisfiable.
 
 These are statements about `Sem`, not native miscompilations: the compiler generates no code
 for either dropped instruction.
 
-`main` (`lean --run`) binds the actual output of `Raw.dropDeadAllocPlaceholders` to the
-refinement and checks that everything else stays unbound.
+`main` (`lean --run`) binds the actual output of the two rewrites to `≼` and checks that everything
+else stays unbound.
 -/
 
 namespace CanonDrop
@@ -48,7 +42,7 @@ def types : Array Ty := #[
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
 /-- Type 8 is the runtime lane pointer as Zig 0.14.1/0.15.2 export it (`host_size` is the vector
-length); type 12 is the same entry without a `host_size`; 13 is `[*c]u8` and 14 its item pointer,
+length); type 12 is the same entry without a `host_size`, a lane pointer all the same; 13 is `[*c]u8` and 14 its item pointer,
 `*allowzero u8`. -/
 def layouts : Array Layout := #[
   { size := some 0, align := some 1 }, {}, { size := some 1, align := some 1 }, ptrLayout,
@@ -67,50 +61,42 @@ def fn (params : Array TyId) (body : Array Inst) : Func :=
   { dialect := .ofVersion .v0_15_2, name := "canon.f", params, ret := 0, body, types, layouts,
     globals := #[], libmKey := profile.libmKey }
 
-/-- `%0 = bitcast(*u8, @as(usize, 0))`, the placeholder, then `ret void`. -/
-def placeholder : Func := fn #[] #[⟨0, 3, .bitcast false (.int 4 0)⟩, ⟨1, 1, .ret .void⟩]
-
-def dropZero : InstId → Bool := (· == 0)
+/-- `%0 = bitcast(*[4]u8, @as(usize, 0))`, the placeholder, `%1 = ptr_elem_ptr(%0, 1)`, then
+`ret void`. -/
+def placeholder : Func :=
+  fn #[] #[⟨0, 10, .bitcast false (.int 4 0)⟩, ⟨1, 3, .elemPtr (.inst 0) (.int 4 1)⟩, ⟨2, 1, .ret .void⟩]
 
 def keepAll : InstId → Bool := fun _ => false
 
-/-- No fold, and no static types (the refinement `⊑` needs none). -/
-def noFold : InstId → Option Drop.Fold := fun _ => none
+/-- Both pointers go alone. -/
+def placeholderFold : InstId → Option Drop.Fold := fun id => if id < 2 then some .alone else none
 
-def noTy : InstId → Option TyId := fun _ => none
+def placeholderAfter : Func := fn #[] #[⟨2, 1, .ret .void⟩]
 
-theorem placeholder_ok : Drop.dropOk .le dropZero noFold noTy placeholder = true := by
-  have hs : (slotsOf (Drop.dropFunc dropZero noFold placeholder) == slotsOf placeholder) = true := by
-    simp [slotsOf, allocsBody, allocsInst, Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, Drop.fused,
-      placeholder, fn, dropZero, noFold]
-  rw [Drop.dropOk, hs]
-  simp only [Drop.okBody, Drop.okInst, Drop.fused, Drop.stuckIn, Drop.isDebug,
-    placeholder, fn, dropZero, noFold] <;> rfl
+theorem placeholder_drop : Drop.dropFunc keepAll placeholderFold placeholder = placeholderAfter := by
+  simp only [Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, Drop.fused, placeholder,
+    placeholderAfter, fn, keepAll, placeholderFold]
+  rfl
 
+theorem placeholder_ok :
+    Drop.dropOk .ub keepAll placeholderFold (fun id => #[10, 3, 1][id]?) placeholder = true := by
+  have h : placeholder.ptrTy 10 = true := rfl
+  simp [Drop.dropOk, slotsOf, allocsBody, allocsInst, Drop.okBody, Drop.okInst, Drop.aloneOk, Drop.fused,
+    Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, makesPtr, formation, ptrCast, freeBody,
+    freeInst, freeOp, opVals, clearOf, freeVal, placeholder, fn, keepAll, placeholderFold] at h ⊢
+  exact h
+
+/-- What holds for the dead placeholder and the pointer formed from it is `≼`. -/
+theorem placeholder_ub (prog : Prog) (o : Oracle) (args : List Value) :
+    UbM (execFunc prog o placeholder args) (execFunc prog o placeholderAfter args) :=
+  placeholder_drop ▸ Drop.execFunc_drop_ub prog o placeholder args placeholder_ok
+
+/-- The function before the drop returns: `≼` is not vacuous there. -/
 theorem placeholder_before (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
-    (m : Zig.Mem) : ((execFunc prog o placeholder []).run m).run = none := by
-  have hst : evalMem placeholder (fun _ => none) ⟨0, 3, .bitcast false (.int 4 0)⟩ =
-      StateT.lift stuck :=
-    Drop.evalMem_stuck (D := dropZero) (fun _ _ => rfl) 0 rfl
-  have hs : slotsOf placeholder = [] := by simp [slotsOf, allocsBody, allocsInst, placeholder, fn]
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, ↓hs, allocSlots, placeholder, fn, argsOk, ht, hf, execBody, execInst] <;>
-    simp only [placeholder, fn] at hst <;> simp only [evalStep_memM, hst] <;> rfl
-
-theorem placeholder_after (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
     (m : Zig.Mem) :
-    ((execFunc prog o (Drop.dropFunc dropZero noFold placeholder) []).run m).run ≠ none := by
+    ∃ m', ((execFunc prog o placeholder []).run m).run = some (.ok (.void, m')) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, Drop.dropFunc, Func.withBody, Drop.dropBody, Drop.dropInst, Drop.fused,
-      placeholder, fn, dropZero, noFold, argsOk, ht, hf, air_sem] <;> simp <;> rfl
-
-/-- Dropping the placeholder is no equality: before the drop the function is stuck. -/
-theorem placeholder_not_equal (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
-    (m : Zig.Mem) :
-    (execFunc prog o placeholder []).run m ≠
-      (execFunc prog o (Drop.dropFunc dropZero noFold placeholder) []).run m := by
-  intro h
-  exact placeholder_after prog hf o m (h ▸ placeholder_before prog hf o m)
+    simp only [execFunc, placeholder, fn, argsOk, ht, hf, air_sem] <;> simp <;> exact ⟨_, rfl⟩
 
 /-- `%2 = ptr_elem_ptr(%0, %1)` of a `*@Vector(4, bool)` and a runtime index, of the type `t` and
 never read, then `ret void`. -/
@@ -134,7 +120,7 @@ def lanePtrTy (t : TyId) : InstId → Option TyId := fun id => #[7, 4, t, 1][id]
 theorem lanePtrAt_ok (t : TyId) :
     Drop.dropOk .ub keepAll lanePtrFold (lanePtrTy t) (lanePtrAt t) = true := by
   simp [Drop.dropOk, slotsOf, allocsBody, allocsInst, Drop.okBody, Drop.okInst, Drop.aloneOk, Drop.fused, Drop.dropFunc,
-    Func.withBody, Drop.dropBody, Drop.dropInst, formation, freeBody, freeInst, freeOp, opVals,
+    Func.withBody, Drop.dropBody, Drop.dropInst, makesPtr, formation, freeBody, freeInst, freeOp, opVals,
     clearOf, freeVal,lanePtrAt, fn, keepAll, lanePtrFold, lanePtrTy]
 
 /-- What holds for the dead item pointer is `≼`, whatever its type is: the function before the
@@ -183,47 +169,20 @@ theorem lanePtr_ub (prog : Prog) (o : Oracle) (args : List Value) :
     UbM (execFunc prog o lanePtr args) (execFunc prog o lanePtrAfter args) :=
   lanePtrAt_ub 8 prog o args
 
-/-! ### An index inside the count
-
-After the index check the instruction is stuck whatever the lane pointer's own type: the
-vector's `bool` lanes have no byte of their own (`Sem.byteLanes`), so `Sem.checkCount` gives no
-item pointer into them, also where the type entry without a `host_size` is a plain pointer to the
-lane type. Neither matters to `Drop.execFunc_drop_ub`, which asks nothing of the type of a
-pointer formation that goes alone. -/
-
 /-- A vector pointer and the index 0. -/
 def laneArgs (p : Zig.Ptr) : List Value := [.ptr p, .int false 64 0]
 
-/-- With the exported type, the function before the drop is stuck at the lane pointer. -/
+/-- For an index inside the count the function before the drop returns: `≼` is not vacuous there. -/
 theorem lanePtr_in_range (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
     (m : Zig.Mem) (p : Zig.Ptr) :
-    ((execFunc prog o lanePtr (laneArgs p)).run m).run = none := by
+    ∃ m', ((execFunc prog o lanePtr (laneArgs p)).run m).run = some (.ok (.void, m')) := by
   cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, lanePtr, lanePtrAt,laneArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;> rfl
+    simp only [execFunc, lanePtr, lanePtrAt,laneArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;> exact ⟨_, rfl⟩
 
-/-- `lanePtr` with the lane pointer typed without a `host_size` (type 12). -/
-def lanePtrPlain : Func := lanePtrAt 12
-
-/-- That type is a plain pointer with a pointee layout, although it is marked a runtime lane
-pointer. -/
-theorem lanePtrPlain_ty : lanePtrPlain.plainPtr 12 = true ∧
-    (pointee? lanePtrPlain 12).bind (layoutOf lanePtrPlain) = some (1, 1) :=
+/-- The same type entry without a `host_size` (type 12) is a lane pointer too: no access through it
+is an ordinary one. -/
+theorem lanePtr_noPlain : (lanePtrAt 12).plainPtr 12 = false ∧ (lanePtrAt 12).laneTy 12 = true :=
   ⟨rfl, rfl⟩
-
-/-- The vector's `bool` lanes have no byte of their own. -/
-theorem lanePtrPlain_noBytes : byteLanes lanePtrPlain 7 = false := rfl
-
-/-- So `Sem` gives that lane pointer no value either: the function is stuck at it. -/
-theorem lanePtrPlain_in_range (prog : Prog) (hf : prog.framed "canon.f" = false) (o : Oracle)
-    (m : Zig.Mem) (p : Zig.Ptr) :
-    ((execFunc prog o lanePtrPlain (laneArgs p)).run m).run = none := by
-  cases ht : prog.entryTicked "canon.f" <;>
-    simp only [execFunc, lanePtrPlain, lanePtrAt, laneArgs, fn, argsOk, ht, hf, air_sem] <;> simp <;> rfl
-
-/-- `≼` holds for the plain-typed lane pointer too (`lanePtrAt_ub`). -/
-theorem lanePtrPlain_ub (prog : Prog) (o : Oracle) (args : List Value) :
-    UbM (execFunc prog o lanePtrPlain args) (execFunc prog o lanePtrAfter args) :=
-  lanePtrAt_ub 12 prog o args
 
 /-! ## `itemReads` folds only a `load` directly after its item pointer
 
@@ -558,23 +517,23 @@ def main : IO Unit := do
     if want == got then IO.println s!"native-drop-binding: {label}"
     else throw (IO.userError s!"native drop binding: {label}: expected {want}")
   let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadAllocPlaceholders rawPlaceholder)
-  expect "dead placeholder bound to the refinement" true (CanonCertificate.dropBound .le pre post)
-  expect "dead placeholder not bound to the equality" false (CanonCertificate.dropBound .eq pre post)
+  expect "dead placeholder bound to ≼" true (CanonCertificate.dropBound .ub pre post)
+  expect "dead placeholder not bound to the refinement" false (CanonCertificate.dropBound .le pre post)
   -- Debug information alone binds to the equality.
   let lineOnly : Func := { post with body := post.body.filter (·.id != 3) }
   expect "debug line bound to the equality" true (CanonCertificate.dropBound .eq post lineOnly)
-  expect "changed operand rejected" false (CanonCertificate.dropBound .le pre
+  expect "changed operand rejected" false (CanonCertificate.dropBound .ub pre
     { post with body := post.body.modify 1 fun i => { i with op := .ret (.bool true) } })
   expect "changed function metadata rejected" false
-    (CanonCertificate.dropBound .le pre { post with ret := 1 })
+    (CanonCertificate.dropBound .ub pre { post with ret := 1 })
   expect "dropped live instruction rejected" false
-    (CanonCertificate.dropBound .le pre { post with body := post.body.filter (·.id != 4) })
+    (CanonCertificate.dropBound .ub pre { post with body := post.body.filter (·.id != 4) })
   -- A kept `alloc` whose only address-taking use is dropped changes from a block to a register
   -- local, so the drop is rejected.
   let escaping : Func := fn #[] #[⟨0, 3, .alloc⟩, ⟨1, 3, .bitcast false (.int 4 0)⟩,
     ⟨2, 3, .elemPtr (.inst 1) (.inst 0)⟩, ⟨3, 1, .ret .void⟩]
   expect "changed register classification rejected" false
-    (CanonCertificate.dropBound .le escaping
+    (CanonCertificate.dropBound .ub escaping
       { escaping with body := escaping.body.filter fun i => i.id == 0 || i.id == 3 })
   let raw := rawBytePlaceholder
   let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadAllocPlaceholders raw)
@@ -630,14 +589,15 @@ def main : IO Unit := do
   let loaded : Func := fn #[3] #[⟨0, 3, .arg 0⟩, ⟨1, 2, .load (.inst 0)⟩, ⟨2, 1, .ret .void⟩]
   expect "dropped unread load rejected" false
     (CanonCertificate.dropBound .ub loaded (without loaded 1))
-  -- A pointer formation over a base that goes is not typed by the environment: it goes with its
-  -- base (`Drop.stuckIn`), under the refinement already.
-  let projected : Func := fn #[] #[⟨0, 3, .bitcast false (.int 4 0)⟩,
-    ⟨1, 3, .elemPtr (.inst 0) (.int 4 0)⟩, ⟨2, 1, .ret .void⟩]
-  expect "placeholder and its item pointer bound to the refinement" true
-    (CanonCertificate.dropBound .le projected (without (without projected 0) 1))
   expect "placeholder and its item pointer bound to ≼" true
-    (CanonCertificate.dropBound .ub projected (without (without projected 0) 1))
+    (CanonCertificate.dropBound .ub placeholder placeholderAfter)
+  expect "placeholder and its item pointer pass the report's nonvacuity check" true
+    (CanonCertificate.ubDropBound placeholder placeholderAfter)
+  -- `Sem` gives no value to the address 1 or to a placeholder of a `volatile` type.
+  let one : Func := { placeholder with body := placeholder.body.modify 0 fun i =>
+    { i with op := .bitcast false (.int 4 1) } }
+  expect "cast of another constant fails the report's nonvacuity check" false
+    (CanonCertificate.ubDropBound one placeholderAfter)
   -- `itemReads` leaves a `load` that is not directly after its item pointer
   -- (`itemReads_not_preserved` is why), and still folds an adjacent pair: the kernel-checked
   -- pair of the open finding (`itemReads_adjacent_not_preserved`) is its input and its output.

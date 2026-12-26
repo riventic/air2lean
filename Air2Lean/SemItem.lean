@@ -186,21 +186,49 @@ theorem projectTo_silent (f : Func) (t rt : TyId) (q : Zig.Ptr) (g : Zig.Ptr →
   · exact .inr (.inr ⟨r, by rw [hrun]; rfl⟩)
   · exact .inr (.inl (by rw [hrun]; rfl))
 
+/-- A pointer type of the semantics is no type of a pointer to a lane. -/
+theorem laneTy_of_ptrTy {f : Func} {t : TyId} (h : f.ptrTy t = true) : f.laneTy t = false := by
+  unfold Func.ptrTy Func.plainPtr plainPtrOf Func.nullPtr at h
+  unfold Func.laneTy
+  cases hl : f.layouts[t]? with
+  | none => rfl
+  | some l =>
+    rw [hl] at h
+    cases hk : l.isLanePtr
+    · simp only [Option.any_some, hk]
+    · cases ht : f.types[t]? with
+      | none => simp [ht] at h
+      | some u => cases u <;> simp [ht, hk] at h
+
+/-- A pointer to a lane has no behaviour but the index past the lanes. -/
+theorem lanePtrAt_silent (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) :
+    Silent (lanePtrAt f env p rt idx) := by
+  unfold lanePtrAt
+  split
+  · split
+    · exact Silent.bind (Silent.lift (ptrOperand_run f env p)) fun _ => Silent.pure _
+    · exact Silent.lift (.inl rfl)
+  · exact Silent.bind (Silent.lift (indexOperand_run f env idx)) fun k =>
+      Silent.bind (Silent.lift (ptrOperand_run f env p)) fun _ =>
+        Silent.bind (checkBound_silent _ _ _) fun _ => Silent.pure _
+  · exact Silent.lift (.inl rfl)
+
 /-- A pointer formation: an item pointer, a field pointer, pointer arithmetic. `Sem` gives each
-the value `projectTo` of its base, after the item pointer's index check. -/
+the value `projectTo` of its base, after the item pointer's index check; a pointer to a lane of a
+vector is the vector's address (`lanePtrAt`). -/
 def formation : Op → Bool
   | .elemPtr .. | .fieldPtr .. | .ptrAdd .. => true
   | _ => false
 
 /-- **A pointer formation is silent**: for every function, environment, result type and memory
-it is stuck, illegal, or a value with the memory unchanged. Whatever its type is: where the
-result type is outside `Sem` (a lane pointer of a bit-packed vector) the step is stuck or
-illegal, and where it is inside, the step is illegal or the pointer. -/
+it is stuck, illegal, or a value with the memory unchanged, whatever its type is. -/
 theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
     (h : formation op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
   cases op
   case elemPtr p idx =>
     simp only [evalMem]
+    split
+    · exact lanePtrAt_silent _ _ _ _ _
     refine Silent.bind (Silent.lift (indexOperand_run f env idx)) fun k =>
       Silent.bind (itemBase_silent f env p k) fun base => ?_
     split
@@ -557,7 +585,7 @@ theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) 
   cases op <;> try (simp [ptrCast] at h; done)
   case bitcast safe a =>
     simp only [ptrCast] at h
-    simp only [evalMem, h, ↓reduceIte]
+    simp only [evalMem, laneTy_of_ptrTy h, h, Bool.false_eq_true, ↓reduceIte]
     split
     · rename_i hc
       obtain ⟨s, _, hs⟩ := Option.bind_eq_some_iff.mp hc
@@ -576,6 +604,20 @@ theorem evalMem_ptrCast_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) 
             · exact ptrFromAddr_silent _
           · exact Silent.bind (checkAddr_silent _ _ _) fun _ =>
               Silent.bind (ptrFromAddr_silent _) fun _ => Silent.pure _
-        · exact castPtr_silent _ _ _ _
+        · split
+          · exact Silent.pure _
+          · exact castPtr_silent _ _ _ _
+
+/-- An instruction of type `ty` in `f` that makes a pointer, which a rewrite may move, or drop
+where nothing reads it: a pointer formation
+or a pointer cast. -/
+def makesPtr (f : Func) (ty : TyId) (op : Op) : Bool := formation op || ptrCast f ty op
+
+/-- Making a pointer is silent: stuck, illegal, or a value with the memory unchanged. -/
+theorem evalMem_makesPtr (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
+    (h : makesPtr f ty op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
+  rcases Bool.or_eq_true _ _ ▸ h with h | h
+  · exact evalMem_silent f env id ty h
+  · exact evalMem_ptrCast_silent f env id ty h
 
 end Air2Lean.Sem

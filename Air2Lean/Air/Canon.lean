@@ -197,39 +197,28 @@ partial def rewriteBody (g : RawInst → Option RawInst) (body : Array RawInst) 
 the lane index, typed as the lane pointer for a lane that is not a power-of-two number of whole
 bytes (`u9`, `u24`, `bool`, `f80`) and as a plain element pointer `*T` for the others (`u8`,
 `u32`, `f64`). This gives every 0.17.1 `&v[i]` the 0.16.0 form of the first case: `ptr_elem_ptr`
-of the vector pointer and the lane index (adding the `usize` type if the table lacks it), keeping
-the lane pointer type (`Check.lean`'s `CheckCtx.lanePtr` then compares the type's lane with the
-index). The type decides the model: a lane pointer type, whatever its lane, is the vector's
+of the vector pointer, keeping the lane pointer type. The index is `{}`: the type names the lane
+(`Sem.laneIdx`), and an integer would need a type that the table may lack. The type decides the
+model: a lane pointer type, whatever its lane, is the vector's
 address with the lane in the type (`lanePtrLayout`), as natively (`@intFromPtr(&v[1])` is
 `@intFromPtr(v)` in 0.17.1, `lang-long-tail/lane_values.zig`); a plain `*T` is the element's
 address. A `ptr_cast` to a lane pointer from anything else than a pointer to its vector stays a
-cast. -/
+cast. `Lanes.execFunc_lanes` proves that the execution stays. -/
 def laneElemPtrs (f : RawFunc) : RawFunc := Id.run do
   let producers : Std.HashMap InstId TyId := (flatten f.body).foldl (init := {}) fun m i =>
     match i.ty with | some t => m.insert i.id t | none => m
-  let mut repl : Std.HashMap InstId Nat := {}
+  let mut lanes : Std.HashSet InstId := {}
   for i in flatten f.body do
     let (true, #[.inst p], some ty) := (i.tag == "ptr_cast", i.args, i.ty) | continue
     let some (.ptr "one" _ lane) := f.types[ty]? | continue
     let some k := (f.layouts[ty]?).bind (·.vectorIndex) | continue
     let some (.ptr "one" _ vec) := (producers[p]?).bind (f.types[·]?) | continue
     let some (.vector n child) := f.types[vec]? | continue
-    if child == lane && k < n then repl := repl.insert i.id k
-  if repl.isEmpty then return f
-  let mut types := f.types
-  let mut layouts := f.layouts
-  let usize : Layout := { size := some 8, align := some 8 }
-  let u := match (types.zip layouts).findIdx? (· == (.int false 64, usize)) with
-    | some u => u
-    | none => types.size
-  if u == types.size then
-    types := types.push (.int false 64)
-    layouts := layouts.push usize
+    if child == lane && k < n then lanes := lanes.insert i.id
+  if lanes.isEmpty then return f
   let body := rewriteBody (body := f.body) fun i =>
-    some <| match repl[i.id]? with
-      | some k => { i with tag := "ptr_elem_ptr", args := #[i.args[0]!, .int u k] }
-      | none => i
-  return { f with body, types, layouts }
+    some <| if lanes.contains i.id then { i with tag := "ptr_elem_ptr", args := i.args.push .void } else i
+  return { f with body }
 
 /-- The tag check that comes before every rewrite (module doc, 0): a tag that the file's
 `zig_version` does not have is rejected. -/

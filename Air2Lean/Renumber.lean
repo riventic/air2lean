@@ -831,7 +831,13 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
       and_true, Agree] at h
     -- `@ptrFromInt` tells an instruction from a constant by `constTy?`, which renaming keeps.
     have hc : (renVal ρ a).constTy? = a.constTy? := by cases a <;> rfl
-    simp only [renFlat, evalMem, evalPure, optPtrOperand, castPtr, ptrOperand, hc, h]
+    have hp : placeholder f ty (renVal ρ a) = placeholder f ty a := by cases a <;> rfl
+    simp only [renFlat, evalMem, lanePtrAt, evalPure, optPtrOperand, castPtr, ptrOperand, hc, hp, h]
+  case elemPtr p idx =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true, Agree] at h
+    have hl : ∀ k, laneIdx k (renVal ρ idx) = laneIdx k idx := fun k => by cases idx <;> rfl
+    simp only [renFlat, evalMem, lanePtrAt, hl, ptrOperand, sliceOperand, indexOperand, itemBase, h]
   case memset d v =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h

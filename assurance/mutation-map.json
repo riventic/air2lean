@@ -6965,6 +6965,12 @@
         {"name": "packed-byte-field-offset-zero", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "packed-byte-field-endian-ignored", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "bitptr-lane-unknown-accepted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "lane-index-any", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "lane-past-accepted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "lane-other-vector", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "lane-runtime-bound-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "placeholder-any-constant", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "placeholder-nullable", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "bitptr-base-offset-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "bitptr-bigendian-accepted", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},
         {"name": "packed-int-field-unsigned", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -7486,7 +7492,17 @@
           "category": "other"
         },
         {
-          "name": "ub-stuck-drop-bound",
+          "name": "lane-cast-unbound",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "lane-cast-other-lane",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "copy-folds-whole-item",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
