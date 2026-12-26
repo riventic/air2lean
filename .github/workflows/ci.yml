@@ -2490,6 +2490,7 @@ jobs:
       - name: Nested constant pointer bases (L06)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_TOOLS: node
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
         run: |
           set -euo pipefail
