@@ -704,9 +704,13 @@ SEM = {
                                        '    modify (·.setCell t ((← get).cells t <|> some x))\n    pure (.rep t)',
                                        'flow.dispatch.int flow.dispatch.sum flow.dispatch.nested'),
     'dispatch-to-innermost-switch': one('    | none => liftR stuck) (Exit.again id)', '    | none => liftR stuck) (· matches .rep _)',
-                                        'flow.dispatch.outer flow.dispatch.in.loop'),
-    'dispatch-round-without-step': one('  Zig.loop (iteration c do\n    match (← get).cells id with', '  Zig.loop (do\n    match (← get).cells id with',
-                                       'flow.dispatch.ticks'),
+                                        'flow.dispatch.outer flow.dispatch.in.loop', proof=['execBody_ok']),
+    # The proofs of the round hold without its step.
+    'dispatch-round-without-step': both([
+        ('  Zig.loop (iteration c do\n    match (← get).cells id with', '  Zig.loop (do\n    match (← get).cells id with'),
+        ('refine monotone_loopOf _ _ (monotone_iteration (fun _ _ => rfl) ?_)', 'refine monotone_loopOf _ _ ?_'),
+        ('refine ok_mono (ok_loop (ok_iteration c (ok_again (ok_bind fun fr => ?_)))) fun',
+         'refine ok_mono (ok_loop (ok_again (ok_bind fun fr => ?_))) fun')], 'flow.dispatch.ticks'),
     'arg-depth-fixed': dict(one('  | t :: ts, v :: vs => valOkIn f (f.types.size + 1) t v &&',
                                 '  | t :: ts, v :: vs => valOkIn f 3 t v &&', 'agg.arg.depth'),
                             edits=[('  | t :: ts, v :: vs => valOkIn f (f.types.size + 1) t v &&',
