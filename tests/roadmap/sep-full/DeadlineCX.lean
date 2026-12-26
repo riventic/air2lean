@@ -20,6 +20,9 @@ Kernel-checked here, for each part of that definition, what goes wrong without i
    it; one more stop after it has a result at no depth (`greedy_bind`). So the deadline counts the
    stops, and `greedy` keeps none (`greedy_total`).
 4. **A deadline that is too small is refuted**, not vacuous: `two_total`, `two_not_one`.
+5. **A segment that ends in no result is hidden too.** `overflow_partial`, `diverge_partial`: a call that
+   overflows the stack, and one that diverges between two stops, meet every `CTriple`. `overflow_total`,
+   `diverge_total`: neither keeps a deadline.
 -/
 
 namespace Zig.DeadlineCX
@@ -168,6 +171,26 @@ theorem two_not_one (Q : Unit → FAssn) : ¬ CTriple emp (two.deadline 1) Q := 
   obtain ⟨_, e, _⟩ := CTriple.Run.deadline_sync (hk m rF rfl hh hc ho () trivial (.inl rfl))
   cases e
 
+/-! ## 5. A stack overflow, and a segment that diverges -/
+
+def overflow : ConcM T Unit := ConcM.liftMem (throw .stackOverflow)
+
+def diverge : ConcM T Unit := ConcM.liftMem fun _ => ExceptT.mk none
+
+theorem overflow_partial : CTriple emp overflow (fun _ => ⟪False⟫) :=
+  fun n _ _ _ _ _ _ _ => CTriple.Run.error_iff (n := n).mpr rfl
+
+theorem overflow_total (Q : Unit → FAssn) (d : Nat) : ¬ CTriple emp (overflow.deadline d) Q :=
+  have ⟨_, _, _, hh, hp, hs, _⟩ := emp_admit
+  overflow_partial.no_deadline hh hp hs
+
+theorem diverge_partial : CTriple emp diverge (fun _ => ⟪False⟫) :=
+  fun n _ _ _ _ _ _ _ => CTriple.Run.out (n := n)
+
+theorem diverge_total (Q : Unit → FAssn) (d : Nat) : ¬ CTriple emp (diverge.deadline d) Q :=
+  have ⟨_, _, _, hh, hp, hs, _⟩ := emp_admit
+  diverge_partial.no_deadline hh hp hs
+
 end Zig.DeadlineCX
 
 #print axioms Zig.DeadlineCX.spin_partial
@@ -178,3 +201,5 @@ end Zig.DeadlineCX
 #print axioms Zig.DeadlineCX.greedy_bind
 #print axioms Zig.DeadlineCX.greedy_total
 #print axioms Zig.DeadlineCX.two_not_one
+#print axioms Zig.DeadlineCX.overflow_total
+#print axioms Zig.DeadlineCX.diverge_total

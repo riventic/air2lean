@@ -1516,7 +1516,7 @@ jobs:
           import re, sys
           text = open(sys.argv[1]).read()
           used = {a.strip() for group in re.findall(r'axioms: \[([^\]]*)\]', text) for a in group.split(',')}
-          assert ': error' not in text and text.count('axioms') == 8, text
+          assert ': error' not in text and text.count('axioms') == 10, text
           assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
           EOF
           # An owned atomic word whose location has a message not covered by the recorded accesses

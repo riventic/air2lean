@@ -18,6 +18,17 @@ So the total statement about a call is the triple the framework has, of `x.deadl
   `CTriple P (x.deadline d) Q`: from `P`, whatever the other threads do at the stops and whatever
   the oracle answers, `x` ends within `d` stops, and with `Q`.
 
+What it says, and what not:
+
+* `d` counts the stops of the call itself. The steps of the other threads are not counted or bounded:
+  at a stop the call goes on in every memory in which its thread still owns the part it held there
+  (`CTriple.Run`). So a resource in `P` is one that no other thread takes during the call: an
+  allocator's `I.own` is the caller's from the call to the return.
+* That a thread at a stop is resumed at all is the scheduler's business (`ZigLean/Conc/Fair.lean`).
+* It is a triple, so it says nothing from a `P` that no memory holds: a claim has its witness
+  (`docs/claim-strength.md`). Where a memory holds `P`, a call that never returns, diverges in a
+  segment or overflows the stack is refuted (`CTriple.no_deadline`, `tests/roadmap/sep-full/DeadlineCX.lean`).
+
 * `CTriple.of_deadline`: it gives the partial statement.
 * `CTriple.deadline_solo`: a sequential caller's reading at every depth `n ≥ d` is an
   `FTotalTriple`.
