@@ -1044,9 +1044,9 @@ of its items. -/
 partial def arraysIn (f : Func) (ts : Array TyId) : Array TyId := Id.run do
   let mut out : Array TyId := #[]
   for t in ts do
-    let inner := match f.types[t]? with
+    let inner : Array TyId := match f.types[t]? with
       | some (.array _ c _) => arraysIn f #[c] ++ if (scalar? f t).isSome then #[t] else #[]
-      | some (.struct _ _ fields) | some (.union _ _ _ fields) => arraysIn f (fields.map (·.2))
+      | some (.struct _ _ fields) | some (.union _ _ _ fields) => arraysIn f (fields.map fun (_, c) => c)
       | some (.optional c) | some (.errorUnion _ c) => arraysIn f #[c]
       | _ => #[]
     for c in inner do unless out.contains c do out := out.push c
