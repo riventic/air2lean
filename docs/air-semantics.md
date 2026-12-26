@@ -339,9 +339,8 @@ instance has no certificate. The exclusions, each with the reason in the report:
   dictionaries there (`Sem.hasDicts`); struct values that stay out of memory certify;
 * a parameter nested deeper than `Sem.argsOk` checks (a struct in a struct in a struct, or an
   optional field there): the semantics has no run of such a call;
-* a local, or a result written through `ret_ptr`, of which a field is accessed by its address
-  (`best.x` of a `var best`): `struct_field_ptr` counts as taking the address, so the semantics
-  keeps the struct in a block and the generated code in a `Locals` field ([§Locals](#locals)).
+* a local, or a result written through `ret_ptr`, that some store or load reads through a pointer to its field
+  before the function has set all its fields (`Certificate.localsReason`, [§Locals](#locals)).
 
 ### Floats
 
@@ -1209,13 +1208,13 @@ the environment after the rewrite holds, at the copied instruction, the value th
 before it. In a loop the roles hold for the iteration that binds them.
 
 `CanonCertificate.copyBound` compares `fwdFunc` of the actual decoded input with the actual decoded
-output natively (TRU-02), as for the other rewrites. Of the 4,523 tracked functions on which the
-rewrite fires it binds 3,713. The others stay `trusted-Canon`: 735 read a field or a slice field of
-the copy, and 75 fold an item pointer with its `load`.
+output natively (TRU-02), as for the other rewrites. It binds a copy that is read whole or through
+pointers to its fields (`Copies.proj`). A function stays `trusted-Canon` if the rewrite folds a pointer to a
+slice's length or pointer (`ptr_slice_len_ptr`, `ptr_slice_ptr_ptr`) or an item pointer of the copy with its
+`load`: `Sem.copyAlloc` leaves such a copy a block.
 
 `tests/roadmap/air-semantics/CanonCopies.lean` has the kernel-checked boundaries: `copy_not_eq` (no
-equality: an oracle returns a value of another type, and the `store` is stuck), `field_not_ub` (a
-field read through the copy, on the rewrite's own output: none of `=`, `⊑`, `≼`), and
+equality: an oracle returns a value of another type, and the `store` is stuck), and
 `location_not_ub`, `freed_not_ub`, `escaped_not_ub` and `early_not_ub` for four rewrites that would
 do more: read the source place again after a write or after a call that frees it, forward a copy that
 is written through an escaped address, and move a read *through* the copied pointer up to the copy.
