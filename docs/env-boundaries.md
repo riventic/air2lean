@@ -253,8 +253,8 @@ bytes (`docs/sep-full-state.md` §Environment fragments), walked by `fsym` with 
 `ZigLean/Sep/Os/EnvHost.lean`; the invariants and the measures of the loops of `writeAll` and `readAll` are generated
 from the contracts of one write and of one read, for each of the four translations (`<NS>/StdWriteSpec.lean`,
 `<NS>/Inv.lean`), and those of the loops of `posix.write` and `posix.read` from the two functions' statements, for all eight
-(`<NS>/PosixSpec.lean`, `<NS>/PosixInv.lean`). The invariant of `fileClose`'s loop is a hand-written
-`@[fsym_inv]` definition (no generator family covers it yet, engine-ledger row `env-host-resource`).
+(`<NS>/PosixSpec.lean`, `<NS>/PosixInv.lean`). The invariant of `fileClose`'s loop is generated from the contract of
+`closeFd` (`<NS>/CloseSpec.lean`, `<NS>/Inv.lean`), for all eight translations.
 
 - `writeAllClose_spec` (`FileClose/`, four translations): on an open descriptor whose buffer bytes are owned,
   the generated code never faults and terminates, and the buffer is unchanged. It either

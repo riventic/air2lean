@@ -464,9 +464,10 @@ their numbers are not used again.
 - Statement: over the run's trace, a thread that is ready at every turn from some turn on is
   picked at some later turn. It is a hypothesis of a progress theorem, never a property of the
   model: every oracle stays a legal schedule and the safety theorems quantify over all of them.
-  It supersedes THR-09 (whose `Cooperative` implies nothing about fairness). Native reading:
-  default time-sharing classes; false for `SCHED_FIFO`/real-time and for SIGSTOP-ed threads. It
-  says nothing about time.
+  It takes THR-09's place as the scheduler premise (`Cooperative` implies nothing about fairness), and
+  says nothing about which message a load reads: for that THR-09 stays. Native reading: default
+  time-sharing classes; false for `SCHED_FIFO`/real-time and for SIGSTOP-ed threads. It says nothing
+  about time.
 - Derived from: `ZigLean.Conc.Fair` (`Zig.Sched.WeakFair env dispatch main m0 o`, over the turns
   of `Sched.go`: one window of turns per thread and start turn serves every fuel); token
   `WeakFair`. The maintainer decision of 2026-10-12 (ROADMAP.md) approved it as the one
@@ -475,7 +476,9 @@ their numbers are not used again.
 - Sources: [C13.md](research/C13.md) (the native probe
   [c13-probe](research/c13-probe/): a relocking thread takes 96% of the acquisitions of an
   `Io.Mutex`-style futex lock, and a futex wait returns with `EINTR` unwoken),
-  `ZigLean/Conc/Fair.lean` (`zero_not_weakFair`, `roundRobin_weakFair`).
+  `ZigLean/Conc/Fair.lean` (`zero_not_weakFair`, `roundRobin_weakFair`),
+  `tests/roadmap/fair-gate/FairGate/Starve.lean` (`counter_needs_fairness`: a mutex client that does
+  not return without this premise).
 
 ## Memory ordering
 
@@ -1253,14 +1256,18 @@ their numbers are not used again.
   decoded `Air2Lean.Func`, with a typed SSA environment, over ZigLean's primitive operations and
   `Zig.MemM`, or `Zig.ConcM` for a concurrent function (`Program.concFuncs`), where an atomic op is
   ZigLean's, with `run` the least fixpoint over direct calls (`runConc` for concurrent functions). Out-of-fragment and ill-typed
-  steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`
-  or `store`, or debug information; `Sem.regAlloc`, decided on the AIR alone) is a cell of the
-  frame, not a memory block (a register local, as Clight's temporaries). An `alloc` that is a
+  steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`,
+  `store` or `ret_load`, debug information, or a `struct_field_ptr` to a field of a struct that is not
+  `packed`, or of a tuple, whose type claims no stricter alignment than the field's offset gives and
+  whose own uses are again only these; `Sem.regAlloc`, decided on the AIR alone)
+  is a cell of the frame, not a memory block (a register local, as Clight's temporaries); such a field
+  pointer names a part of the cell. An `alloc` that is a
   read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
   in the whole body, of an instruction's value; every other use a cast to a const plain pointer
   (`Func.plainPtr`: neither `volatile` nor a bit-pointer) to the same pointee, of at most the
   `alloc`'s alignment, or debug information; every use of such a cast the pointer of a
-  `load`, or debug information) is that value, not a memory block (`Value.ref`). This is faithful
+  `load`, debug information, or a `struct_field_ptr` as above whose own uses are again only these) is
+  that value, and such a field pointer names that field of it, not a memory block (`Value.ref`). This is faithful
   because such a local's address is unobservable, and theorems hold for every placement `σ`
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
   `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the
