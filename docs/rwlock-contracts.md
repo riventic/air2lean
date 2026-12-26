@@ -171,7 +171,8 @@ as compiled finite witnesses (complete runs with 10 / 34, joined threads, freed 
 
 std's `Thread.RwLock` of 0.14.1 and 0.15.2 meets `RwLockImpl` with the same code
 (`IoRwLockCode.impl`; `tests/roadmap/thread-rwlock`), and the two clients are proved over it by
-the same walks. `tryLock` is in no contract: the one of 0.14.1, 0.15.2 and 0.16.0 lets a writer in next
+the same walks. It also meets `RwLockTryImpl`, the contract with `tryLockShared`
+(`ThreadRwLockTryCode.impl`). `tryLock` is in no contract: the one of 0.14.1, 0.15.2 and 0.16.0 lets a writer in next
 to a reader ([draft](upstream/rwlock-trylock-shares-with-reader.md)).
 
 Not covered, stated: fairness, termination and starvation freedom (every contract is partial

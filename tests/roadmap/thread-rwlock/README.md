@@ -15,9 +15,9 @@ of the futex, the mutex and the condition from `Proofs/Threadsync` and puts them
 ## What is proved
 
 - `Spec.lean`: `threadSem` is a `SemImpl` (`wait`, `post`); `threadRwLock` is a `RwLockImpl` (`lock`,
-  `unlock`, `lockShared`, `unlockShared`); `threadRwLockTryCode` is `DefaultRwLock`'s code with
-  `tryLockShared`, whose rule is `ThreadRwLockTryCode.tryLockShared_wp`: `true` as after `lockShared`, or
-  `false` with nothing changed for the caller.
+  `unlock`, `lockShared`, `unlockShared`); `threadRwLockTry` is a `RwLockTryImpl`, the
+  contract with `tryLockShared` (`ThreadRwLockTryCode.impl`): `true` as after `lockShared`, or `false` with
+  nothing changed for the caller.
 - `Client.lean`: under every schedule, where spawns succeed, `rwLockRead` gives 2, 12 or 22,
   `rwLockSnapshotPair` 0, 11 or 22 (both reads agree), `rwLockTryRead` 2, 12, 22 or 32, and
   `semaphoreCounter` 4 (`*_spec`). No schedule gives an error other than a stack overflow (`*_safe`).

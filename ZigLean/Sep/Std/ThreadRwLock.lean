@@ -9,8 +9,8 @@ The `Thread.RwLock` of 0.14.1 and 0.15.2 without libc (`DefaultRwLock`) is `Io.R
 `IoRwLockCode.impl`. This file adds its `tryLockShared`: `ThreadRwLockTryCode` is the code structure
 with that function, and `ThreadRwLockTryCode.tryLockShared_wp` its rule, for every protocol that has
 the lock (`FRw.Fits`). The admission is `lockShared`'s, with a strong compare-exchange once, and the
-outer mutex only if it is free: both slow paths end in `IoRwLockCode.slowAdd_wp`. The rule is of the
-code and not of the contract: `RwLockImpl` has no `tryLockShared`.
+outer mutex only if it is free: both slow paths end in `IoRwLockCode.slowAdd_wp`. So the code is an
+instance of the contract with that function, `RwLockTryImpl` (`ThreadRwLockTryCode.impl`).
 
 `DefaultRwLock.tryLock` has no rule and can have none (`ZigLean/Sep/Sync/RwLock.lean`, module doc).
 -/
@@ -200,6 +200,14 @@ theorem tryLockShared_wp (hW : W.Fits P UM US okM okS) (hcost : P.cost = none) (
     refine WP.pure' ?_
     rw [hkS]
     exact hslow _ G₁ m₁ k₁ (by omega) hi₁
+
+/-- **`Thread.RwLock` with its `tryLockShared`** (`RwLockTryImpl`), in every program whose code it
+is. -/
+def impl : RwLockTryImpl Tgt where
+  toRwLockImpl := C.toIoRwLockCode.impl
+  tryLockShared := C.tryLockShared
+  tryLockShared_wp hW hcost hMc _ := fun hp t g hg hokM _ =>
+    C.tryLockShared_wp hW hcost hMc hp t g hg hokM
 
 end ThreadRwLockTryCode
 

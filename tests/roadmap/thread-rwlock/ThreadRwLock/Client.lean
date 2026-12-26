@@ -105,7 +105,7 @@ def rwCode : RwRead.RwReadCode Tgt where
 /-- The generated code of `rwLockTryRead` is the client's of `tryLockShared`. -/
 def tryCode : RwRead.RwTryCode Tgt where
   toRwReadCode := rwCode
-  LT := threadRwLockTryCode
+  LT := threadRwLockTry
   σt := tryReadLocals
   Et := tryReadExit
   tret := .ret

@@ -147,8 +147,7 @@ def threadRwLockCode [HasEnv] : IoRwLockCode Tgt where
 `lockShared` and `unlockShared` (`DefaultRwLock`, std's choice without libc). -/
 def threadRwLock [HasEnv] : RwLockImpl Tgt := threadRwLockCode.impl
 
-/-- **`Thread.RwLock`'s code with `tryLockShared`** in this program: its rule is
-`ThreadRwLockTryCode.tryLockShared_wp`. -/
+/-- `Thread.RwLock`'s code with `tryLockShared` in this program. -/
 def threadRwLockTryCode [HasEnv] : ThreadRwLockTryCode Tgt where
   toIoRwLockCode := threadRwLockCode
   MC := mutexCode
@@ -167,5 +166,8 @@ def threadRwLockTryCode [HasEnv] : ThreadRwLockTryCode Tgt where
     simp only [tryLockShared_eq, Thread_RwLock_DefaultRwLock_tryLockShared,
       ThreadRwLockTryCode.tryLockSharedOf, pure_bind]
     rfl, by rfl, by rfl, fun _ _ => by rfl, fun _ _ => by rfl, by rfl, by rfl, fun _ => by rfl⟩
+
+/-- **`Thread.RwLock` of this program with its `tryLockShared`** (`RwLockTryImpl`). -/
+def threadRwLockTry [HasEnv] : RwLockTryImpl Tgt := threadRwLockTryCode.impl
 
 end ThreadRwLock.Spec

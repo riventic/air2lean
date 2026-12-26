@@ -22,8 +22,8 @@ and the canceled `lock`'s `And ~is_writing`), `set_writing` (`tryLock`'s
 
 The contract `RwLockImpl` (`ZigLean/Sep/Sync/RwLockImpl.lean`) states only the four uncancelable entry points
 `lockUncancelable`, `unlock`, `lockSharedUncancelable` and `unlockShared`.
-The contract has no `tryLockShared` either; std's `Thread.RwLock.tryLockShared` has a rule of its code
-(`ThreadRwLockTryCode.tryLockShared_wp`). `tryLock` and the cancelable `lock`/`lockShared` are not
+Its extension `RwLockTryImpl` has `tryLockShared`; std's `Thread.RwLock` is an instance
+(`ThreadRwLockTryCode.impl`). `tryLock` and the cancelable `lock`/`lockShared` are not
 modelled: there is no contract rule for them, so a client that calls them has
 no rule to walk the call with and its proof fails closed. Before they enter the
 contract the protocol has two open obligations: `tryLock` sets writing without a
