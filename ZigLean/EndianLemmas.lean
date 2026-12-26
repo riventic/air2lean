@@ -463,7 +463,7 @@ theorem nullableSliceEncAt_lawful (o : ByteOrder) : @LawfulEnc Slice (nullableSl
 length 1 has its 1 in the last byte, not in byte 8. -/
 theorem nullableSliceEncAt_big_len :
     (nullableSliceEncAt .big).encode ⟨Ptr.null, 1⟩ =
-      Array.replicate 15 (.int 0) ++ #[.int 1] := by decide
+      Array.replicate 15 (.int 0) ++ #[.int 1] := by decide +kernel
 
 -- The integer and slice instances of big-endian generated code (`Zig.BigEndian`) are lawful, as
 -- the little-endian ones are by their global instances: a store rule then applies to them.
