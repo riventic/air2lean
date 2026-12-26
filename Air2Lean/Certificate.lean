@@ -1,6 +1,7 @@
 import Air2Lean.Air.Op
 import Air2Lean.Emit
 import Air2Lean.SemCallers
+import Air2Lean.SemLocals
 import Air2Lean.Reify
 
 /-!
@@ -1653,6 +1654,26 @@ def openStruct (c : StructCtx) (f : Func) (air : String) : Except String (Array 
   if (structTys f).isEmpty then return #[]
   return (← airFields f air) ++ #[s!"attribute [local air_sem] {" ".intercalate (fieldLemmas air)}", ""] ++
     structFacts c f air
+
+/-- The stack blocks of `f` and the class of each of its `alloc`s (`Sem.slotsOf`, `Sem.regAlloc`,
+`Sem.copyAlloc`). `Sem` reads them off the whole body, which costs `simp` a walk of the body for each: here
+the kernel evaluates them (`Air2Lean/SemLocals.lean`), and a step rewrites by the results. `↓`: a fact
+applies before `simp` opens the function in it. -/
+def localFacts (f : Func) (air : String) : Except String (Array String) := do
+  let some depth := (List.range 256).find? fun n => (Sem.flat n f.body.toList).isSome
+    | throw s!"function {f.name}: bodies nested deeper than 255"
+  let slot (s : InstId × Nat × Nat) := s!"({s.1}, {s.2.1}, {s.2.2})"
+  let mut facts := #[("slots", "slotsOf_flat", s!"slotsOf {air}", list slot (Sem.slotsOf f).toArray)]
+  for i in allInsts f.body do
+    unless i.op matches .alloc do continue
+    let reg := Sem.regAlloc f i.id
+    facts := facts.push (s!"reg{i.id}", "regAlloc_flat", s!"regAlloc {air} {i.id}", bool reg)
+    unless reg do
+      facts := facts.push (s!"copy{i.id}", "copyAlloc_flat", s!"copyAlloc {air} {i.id} {i.ty}",
+        bool (Sem.copyAlloc f i.id i.ty))
+  return facts.map (fun (n, law, lhs, rhs) =>
+      s!"theorem {air}_{n} : {lhs} = {rhs} := {law} {depth} (by decide +kernel)") ++
+    #[s!"attribute [local air_sem ↓] {" ".intercalate (facts.toList.map fun (n, _) => s!"{air}_{n}")}", ""]
 
 /-- The facts of `f`'s types that a step of a concurrent function rewrites with: the kind of each atomic
 op's pointee (`Sem.atomicFor?`), the parts of each aggregate (`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/
@@ -3502,6 +3523,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     "-- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.",
     (if !callers.isEmpty then "import Air2Lean.SemCallers"
       else if frag.any (isView · memFuncs) then "import Air2Lean.SemView" else "import Air2Lean.Sem") ++
+      "\nimport Air2Lean.SemLocals" ++
       (if frag.any (concFuncs.contains ·.name) then "\nimport Air2Lean.SemSched" else "") ++
       (if enums.isEmpty && !errorNames then "" else "\nimport Air2Lean.SemNames") ++
       (if frag.any hasAggregates then "\nimport Air2Lean.SemStruct" else ""),
@@ -3591,6 +3613,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         declared := declared.push n
         lines := lines ++ (← structDecls structs f t)
     lines := lines ++ (← openStruct structs f (airName f))
+    lines := lines ++ (← localFacts f (airName f))
   -- The semantics has the error numbering itself, the generated code its definition.
   if (errorTableOf funcs).isSome then
     lines := lines ++ #[s!"attribute [local air_sem] {ns}.errorTable", ""]
