@@ -410,9 +410,9 @@ their numbers are not used again.
 
 - Kind: environment.
 - Statement: `Thread.detach` (STD-03) consumes the handle (THR-02) without a
-  happens-before edge; the thread runs on, and `main`'s end ends the run as the process exit
-  does, whatever detached threads still run: no detached thread takes a turn after `main`'s
-  end, so its accesses after that point are not explored. A later join or detach of the handle is
+  happens-before edge; the thread runs on. After `main`'s end detached threads may take any number
+  of turns before the process exits; an error in such a turn is an error of the run. The run's
+  result is `main`'s value and the memory at `main`'s end. A later join or detach of the handle is
   `.illegal`. A strict-safety proof may order joins by a protocol rank (`Proto.rank`), which may
   read the ghost state and the memory, instead of by thread ids.
 - Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `Thread.detach`.
@@ -1004,7 +1004,12 @@ their numbers are not used again.
      result at the operand width, a 32-bit register write zero-extended to 64 bits, an 8- or
      16-bit one keeping the upper bits. The model was written from the Intel SDM and the AMD
      APM by hand; it is not derived from a vendor's machine-readable specification (A02
-     decision 2, open).
+     decision 2, open). On `xmm` registers, each modelled vector instruction (`paddd` and
+     `palignr`, in the two-operand form and in the three-operand VEX form (`vpaddd`,
+     `vpalignr`), `sha256msg1`, `sha256msg2` and `sha256rnds2`, which takes the words of its two
+     rounds from the low half of `xmm0`) sets the low 128 bits of its destination to what
+     `Instr.step` computes with `ZigLean/Isa/X86Vector.lean`; nothing is said about the bits
+     above them (approved by the maintainer, 2026-12-26).
   2. *Faults.* `Instr.fault` is the instruction's whole fault set for register and declared
      memory operands: `div` raises #DE exactly for a zero divisor or a quotient that does not
      fit. A result that the architecture leaves open (`bsr`/`bsf` of zero, `bswap` of a 16-bit
@@ -1093,6 +1098,8 @@ their numbers are not used again.
   native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
   `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
   DF = 1);
+  `tests/roadmap/asm-semantics/check-x86-vector.sh` does the same for the vector instructions
+  (an AMD EPYC and an Intel Core i7-12700H);
   the differential test runs the generated wrappers of `examples/asm` against the real inline
   asm on x86_64-linux (`scripts/diff.sh`, mutation (i) of `scripts/mutate.sh`); the asm
   harnesses compare every defined block with a second, independent interpretation of its
@@ -1258,8 +1265,8 @@ their numbers are not used again.
   ZigLean's, with `run` the least fixpoint over direct calls (`runConc` for concurrent functions). Out-of-fragment and ill-typed
   steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`,
   `store` or `ret_load`, debug information, or a `struct_field_ptr` to a field of a struct that is not
-  `packed`, or of a tuple, whose type claims no stricter alignment than the field's offset gives and
-  whose own uses are again only these; `Sem.regAlloc`, decided on the AIR alone)
+  `packed`, or of a tuple, between plain or nullable pointer types, whose alignment is at most the base
+  pointer's and divides the field's offset, and whose own uses are again only these; `Sem.regAlloc`, decided on the AIR alone)
   is a cell of the frame, not a memory block (a register local, as Clight's temporaries); such a field
   pointer names a part of the cell. An `alloc` that is a
   read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
@@ -1425,7 +1432,9 @@ their numbers are not used again.
   function pointer such as an asynchronous callback run by a spawned thread) is one scheduler
   step. Its memory accesses lie in the blocks of its declared footprint parameters, which the
   generated call claims first (`Zig.External.claim`: one recorded whole-block access, read or
-  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A
+  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A claim
+  of a dead block, or of another thread's `errno` cell, is `.illegal`: a free and a libc call's
+  change of `errno` record nothing that it could race with. A
   `const` global is never written: a write claim of one is `.illegal`, and a read claim records
   nothing (it races with nothing, MM-20). A binding without a footprint is rejected in a
   concurrent program.

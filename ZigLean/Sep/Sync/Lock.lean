@@ -1802,6 +1802,7 @@ theorem Inv.join {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t u : ThreadId} 
   have ho' := ho.join ht hut hj hgat
   obtain ⟨hw, hown⟩ := hi.w.join hut hu0 (by exact hout) (by exact huo) hj
   obtain ⟨rec, hr, -, rfl⟩ := Proto.join_eq hj
+  have hrl : rec.released = false := Proto.join_released hj hr
   have hul : u < m.threads.size := (Array.getElem?_eq_some_iff.mp hr).1
   have hjb : ∀ so w, joinedB { m with
       scOff := so,
@@ -1813,7 +1814,7 @@ theorem Inv.join {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t u : ThreadId} 
     unfold joinedB
     simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
     by_cases hw : w = u
-    · subst hw; simp [hu0, hul]
+    · subst hw; simp [hu0, hul, hrl]
     · simp [hw, Ne.symm hw]
   have hpl : L.pl (upd G t g) = L.pl G := by
     rw [pl_upd, hgo, ← hout]; funext w; simp only [LockWord.upd_apply]; split

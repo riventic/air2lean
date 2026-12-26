@@ -1119,17 +1119,6 @@ def passOp : Op → Bool
   | .block b => checkBody b.toList
   | op => quiet op
 
-/-- An instruction of type `ty` in `f` that makes a pointer, which may be moved: a pointer formation
-or a pointer cast. -/
-def makesPtr (f : Func) (ty : TyId) (op : Op) : Bool := formation op || ptrCast f ty op
-
-/-- Making a pointer is silent: stuck, illegal, or a value with the memory unchanged. -/
-theorem evalMem_makesPtr (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op}
-    (h : makesPtr f ty op = true) : Silent (evalMem f env ⟨id, ty, op⟩) := by
-  rcases Bool.or_eq_true _ _ ▸ h with h | h
-  · exact evalMem_silent f env id ty h
-  · exact evalMem_ptrCast_silent f env id ty h
-
 /-- An instruction that makes a pointer runs by `execInst`'s last arm. -/
 theorem execInst_makesPtr {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMonad M]
     [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [MonadExceptOf Zig.Error M] [BodyMonad M Tgt]

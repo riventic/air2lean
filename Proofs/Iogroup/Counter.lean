@@ -1075,12 +1075,7 @@ theorem inv_join {G₁ : ThreadId → Gh} {m m' : Mem} {rM : Res} {i k : Nat} (h
     rw [Proto.getElem!_set!_ite, if_neg (fun h => hv h.1)]
   have hgrow : VClock.le (m.clocks[0]!) (m'.clocks[0]!) = true := by
     rw [hc0]; exact VClock.le_trans (VClock.le_bump _ _) (VClock.le_merge_left _ _)
-  have hjb' : ∀ u, joinedB m' u = (if u = i' + 1 then true else joinedB m u) := by
-    intro u; unfold joinedB; rw [hth]
-    simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
-    by_cases hu : u = i' + 1
-    · subst hu; simp [hsz, show i' + 1 < k' + 1 by omega]
-    · simp [hu, Ne.symm hu]
+  have hjb' : ∀ u, joinedB m' u = (if u = i' + 1 then true else joinedB m u) := joinedB_join hu0 hj
   -- the records' joiners at `main`'s new place are the same: it consumed this handle at the call
   have hjo : ∀ u, (Ph.joins i' k' true).joinerOf u = (Ph.joins (i' + 1) k' false).joinerOf u :=
     fun _ => rfl
@@ -1449,7 +1444,7 @@ theorem inv_final {G : ThreadId → Gh} {m₀ : Mem} {rM : Res} {k : Nat} (hc : 
       unfold joinedB at hjt
       rw [hr'] at hjt
       simp only [Option.map_some, Option.getD_some, Bool.and_eq_true] at hjt
-      exact ⟨_, hr', hjt.2⟩
+      exact ⟨_, hr', by simpa using hjt.2⟩
   refine ⟨m, hrun, congrArg Array.size hth, by rw [← hm]; exact hrec'.current.trans hc, _, _, _, ho,
     sep_mono_right (fun _ h => sep_mono_left (fun r (h : r = rL) => by subst h; exact hR3) h) hsep,
     (congrArg Array.size hth).trans hsz, allConsumed_of_threads hcons hth, blk0 hiL hrest, blk1 hiL hrest,

@@ -831,7 +831,14 @@ theorem evalMem_congr (ρ : InstId → InstId) (f : Func) (E₁ E₂ : Env) (id�
       and_true, Agree] at h
     -- `@ptrFromInt` tells an instruction from a constant by `constTy?`, which renaming keeps.
     have hc : (renVal ρ a).constTy? = a.constTy? := by cases a <;> rfl
-    simp only [renFlat, evalMem, evalPure, optPtrOperand, castPtr, ptrOperand, hc, h]
+    have hp : placeholder f ty (renVal ρ a) = placeholder f ty a := by cases a <;> rfl
+    have hv : indexOperand f E₁ .void = indexOperand f E₂ .void := rfl
+    simp only [renFlat, evalMem, lanePtrAt, evalPure, optPtrOperand, castPtr, ptrOperand, hc, hp, hv, h]
+  case elemPtr p idx =>
+    simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+      and_true, Agree] at h
+    have hl : ∀ k, laneIdx k (renVal ρ idx) = laneIdx k idx := fun k => by cases idx <;> rfl
+    simp only [renFlat, evalMem, lanePtrAt, hl, ptrOperand, sliceOperand, indexOperand, itemBase, h]
   case memset d v =>
     simp only [topVals, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
       and_true] at h
@@ -1134,7 +1141,8 @@ theorem evalMem_cast_ref (f : Func) {env : Env} (id : InstId) {ty : TyId} (safe 
         · rfl
   rcases hv with rfl | ⟨_, _, rfl⟩
   all_goals
-    simp only [evalMem, hop, hp, ↓reduceIte, ho, castPtr, hpo]
+    simp only [evalMem, laneTy_of_ptrTy hp, show placeholder f ty (.inst a) = false from rfl, hop, hp,
+      Bool.false_eq_true, ↓reduceIte, ho, castPtr, hpo]
     split
     · exact .inl rfl
     · split
@@ -1195,7 +1203,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
       split
       · exact mok_bind fun _ => mok_pure rfl
       · exact mok_lift rok_stuck
-  all_goals simp only [evalMem, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
+  all_goals simp only [evalMem, lanePtrAt, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _
     | (with_reducible apply mok_bind; intro _)
@@ -1996,18 +2004,18 @@ theorem evalStep_slotOk {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} 
 
 end OkMem
 
-theorem rok_cellRead (t : Ty) (v : Option Value) (path : List Nat) :
-    OkR (Value.noCell · = true) (cellRead t v path) := by
+theorem rok_cellRead (f : Func) (t : TyId) (v : Option Value) (path : List Nat) :
+    OkR (Value.noCell · = true) (cellRead f t v path) := by
   unfold cellRead
   split
   · split
+    · exact rok_pure (noCell_of_valOk _ _ ‹_›)
     · split
-      · exact rok_pure (noCell_of_valOk t _ ‹_›)
+      · exact rok_pure (noCell_of_valOk _ _ ‹_›)
       · split
         · exact rok_throw
         · exact rok_stuck
-    · exact rok_stuck
-  · exact rok_throw
+  · exact rok_stuck
 
 /-- `execInst`'s last arm: every operation without an arm of its own is `evalStep`'s. -/
 theorem execInst_default {M : Type → Type} {Tgt : Type} [Monad M] [∀ α, Lean.Order.CCPO (M α)]
@@ -2214,7 +2222,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     refine ok_bind' (Q := (Value.noCell · = true)) ?_ fun v hv => ih v (hinv.set _ _ hv) (BodyOk.cons hreg).2
     refine ok_bind' (ok_lift fun w hw => operand_inv hinv p hw) fun w hw => ?_
     split
-    · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _)
+    · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _ _)
     · exact ok_lift (rok_refLoad hw (by rintro ⟨_, _, _, h⟩; cases h))
     · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun)
   case case18 =>
@@ -2280,7 +2288,7 @@ theorem execBody_flow : ∀ l env, InvEnv c.func env → BodyOk c.func l → Ok 
     | some t =>
       refine ok_bind fun w => ?_
       split
-      · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _)
+      · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _ _)
       · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun)
   case case27 =>
     intro i rest env p eb hop ihr ihe hinv hreg
@@ -2600,9 +2608,9 @@ theorem sim_modify_setCell (hρ : Inj ρ) (k : InstId) (v : Option Value) :
     Sim (M := M) ρ id (modify fun x => x.setCell (ρ k) v) (modify fun x => x.setCell k v) := by
   intro s; simp only [StateT.run_modify, map_pure, mapRes, id, renFrame_setCell hρ]
 
-theorem sim_cellRead (hρ : Inj ρ) (t : Ty) (k : InstId) (path : List Nat) :
-    Sim (M := M) ρ id (get >>= fun fr : Frame => liftR (cellRead t (fr.cells (ρ k)) path))
-      (get >>= fun fr : Frame => liftR (cellRead t (fr.cells k) path)) := by
+theorem sim_cellRead (hρ : Inj ρ) (f : Func) (t : TyId) (k : InstId) (path : List Nat) :
+    Sim (M := M) ρ id (get >>= fun fr : Frame => liftR (cellRead f t (fr.cells (ρ k)) path))
+      (get >>= fun fr : Frame => liftR (cellRead f t (fr.cells k) path)) := by
   intro s
   simp only [StateT.run_bind, StateT.run_get, pure_bind, renFrame_cells hρ]
   exact sim_liftR_eq rfl s
@@ -2825,10 +2833,10 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
         · exact sim_liftR_eq rfl
         · exact sim_liftMem_eq (evalMem_congr ρ c.func _ _ (ρ id) id ty (.load p)
             fun u hu => by simp only [topVals, List.mem_singleton] at hu; subst hu; exact hag)
-      · exact sim_cellRead hρ _ k path
+      · exact sim_cellRead hρ _ _ k path
     · exact ok_bind' (ok_lift fun w hw => operand_inv hinv p hw) fun w hw => by
         split
-        · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _)
+        · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _ _)
         · exact ok_lift (rok_refLoad hw (by rintro ⟨_, _, _, h⟩; cases h))
         · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun)
   case case18 =>
@@ -2966,7 +2974,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
           · simp [Value.noCell, IsRef] at hw
           · exact sim_liftMem_eq (evalMem_congr ρ c.func _ _ (ρ id) id t (.load p)
               fun u hu => by simp only [topVals, List.mem_singleton] at hu; subst hu; exact hag)
-        · exact sim_cellRead hρ _ k path
+        · exact sim_cellRead hρ _ _ k path
     · cases (operandTy env p).bind (retLoadTy? c.func) with
       | none =>
         cases hu : (operandTy env p).bind (retUnit? c.func) with
@@ -2975,7 +2983,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
       | some t =>
         refine ok_bind fun w => ?_
         split
-        · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _)
+        · exact ok_bind fun _ => ok_lift (rok_cellRead _ _ _ _)
         · exact ok_liftMem (evalMem_cf _ _ _ rok_stuck rok_stuck nofun nofun)
   case case27 =>
     intro i rest env p eb hop ihr ihe hinv hreg

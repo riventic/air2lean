@@ -966,7 +966,7 @@ theorem races (h : End nOf m) (b : BlockId) (k : Nat) : m.freeRaces b k = false 
     rw [h.cur]; exact h3.imp_right fun h3 => ⟨r, hr, h3, h1, h2⟩
 
 theorem joined (h : End nOf m) : allConsumed m :=
-  allConsumed_of_recs fun i hi => let ⟨r, hr, hj, _⟩ := h.all i hi; ⟨r, hr, hj⟩
+  allConsumed_of_recs fun i hi => let ⟨r, hr, hj, hl, _⟩ := h.all i hi; ⟨r, hr, by simp [hj, hl]⟩
 
 /-- **`main`'s load of the whole `Tally`** after its joins: no other thread runs, so no access races
 with it (`Mem.solo`). -/
