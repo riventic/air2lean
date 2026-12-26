@@ -15,15 +15,15 @@ open Air2Lean Air2Lean.Sem
 Outside the certificate fragment:
 
 * `vectors.addTo`: inst 2: a load of a type outside the fragment
-* `vectors.fDot`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
-* `vectors.fMax`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
-* `vectors.fMin`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
+* `vectors.fDot`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these
+* `vectors.fMax`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these
+* `vectors.fMin`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these
 * `vectors.twiceInMem`: inst 2: a store of a type outside the fragment
 * `vectors.vDiv`: inst 2: a vector operand outside the fragment
 * `vectors.vMod`: inst 2: a vector operand outside the fragment
 * `vectors.vNeg`: inst 1: a vector operand outside the fragment
 * `vectors.vOverflow`: inst 2: an overflow builtin on vectors
-* `vectors.vToFloat`: a return type that is not an integer, float, bool, vector, enum, error, plain pointer, slice, void or struct of these, or an optional or error union of one
+* `vectors.vToFloat`: a return type that is not an integer, float, bool, vector, enum, error, plain pointer, slice, void, or a struct or tagged union of these, or an optional or error union of one
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).

@@ -104,7 +104,8 @@ OPTIONS = [
     ('vector-layouts/air-reads/*', [PLAIN]),
     ('vector-layouts/air-*', [UNQUALIFIED]),
     *((pattern, [PLAIN]) for pattern in (
-        'air-semantics/fixtures/*', 'alloc-fba/air/permuted/*', 'architecture-audit/*', 'asm-a64/air/macos/*',
+        'air-semantics/fixtures/*', 'alloc-fba/air/permuted/*', 'architecture-audit/*', 'array-values/*',
+        'asm-a64/air/macos/*',
         'asm-crc32/air/macos/*', 'atomic-arms/*', 'big-endian/air/*/s390x-reject', 'bitops-native/shift-panic/*',
         'c-ptr-arith/air/*/signed/*', 'cond-broadcast/*', 'cond-timed/air-macos/*', 'detached-threads/air-*',
         'emit-large/*', 'error-width/air-fresh/*', 'event-reuse/air-group/*', 'event-timed/air-macos/*',
@@ -114,7 +115,7 @@ OPTIONS = [
         'null-pointers/air-reject/*', 'opaque-pointers/*', 'packed-casts/air*', 'pointer-bytes/*',
         'pointer-width/air/*', 'profiles', 'queue-adt/air/permuted', 'registry-width/air/*/host-import',
         'runtime-tags/*', 'spawn-arms/*', 'struct-values/*', 'sync-arms/*', 'thread-rwlock/air-aarch64/*',
-        'tuple-memory/*', 'undef-operands/air-*', 'unfair-lock/*', 'view-calls/*', 'zig017/*')),
+        'tuple-memory/*', 'undef-operands/air-*', 'unfair-lock/*', 'union-values/*', 'view-calls/*', 'zig017/*')),
 ]
 # Option sets that a check gives an export beside those of its retained translation.
 EXTRA = [

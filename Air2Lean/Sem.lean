@@ -1911,11 +1911,15 @@ def overflowVal (op : Option ArithOp) (s : Bool) (w : Nat) (a b : Value) : Resul
   let p ← overflowBits op s (← a.asInt w) b
   pure (.int s w p.1, .int false 1 p.2)
 
+/-- Is `name` an instance of the generic member `inactiveUnionField` of `debug.FullPanic(defaultPanic)`?
+The compiler names each instance `…__anon_<suffix>`. -/
+def inactiveUnionField (name : String) : Bool :=
+  "debug.FullPanic((function 'defaultPanic')).inactiveUnionField__anon_".toList.isPrefixOf name.toList
+
 /-- The panic of a call to a safety-panic handler: Zig's default panic handler and the
-non-generic members of `debug.FullPanic(defaultPanic)`, by exact name. The same classification
-as the translator's `panicErrorFor?` (`docs/generated-code.md` §Panics) for these names; a
-generic member (`inactiveUnionField__anon_<n>`) is outside the fragment. Stated as a literal
-table so that a proof can evaluate it. -/
+members of `debug.FullPanic(defaultPanic)`, the non-generic ones by exact name. The same
+classification as the translator's `panicErrorFor?` (`docs/generated-code.md` §Panics). Stated as a
+literal table so that a proof can evaluate it. -/
 def panicOf? : String → Option Zig.Error
   | "debug.defaultPanic" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).integerOverflow" => some .overflow
@@ -1947,7 +1951,7 @@ def panicOf? : String → Option Zig.Error
   | "debug.FullPanic((function 'defaultPanic')).sliceCastLenRemainder" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).unexpectedErrorCode" => some .panic
   | "debug.FullPanic((function 'defaultPanic')).loadUninstantiableType" => some .panic
-  | _ => none
+  | name => if inactiveUnionField name then some .panic else none
 
 /-- `struct_field_val`: field `idx` of a struct or tuple value. -/
 def Value.field : Nat → Value → Result Value
@@ -6427,8 +6431,8 @@ theorem ptrProject_add_zero (p : Zig.Ptr) : Zig.ptrProject p (·.add 0) = pure p
   rfl
 
 /-- An item projection by no bytes is the pointer itself (no instruction natively). -/
-theorem ptrProject_elem_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (·.elem size 0) = pure p := by
-  have : (fun q : Zig.Ptr => q.elem size 0) = (·.add 0) := by
+theorem ptrProject_elem_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (·.elem size 0#64) = pure p := by
+  have : (fun q : Zig.Ptr => q.elem size 0#64) = (·.add 0) := by
     funext q; simp [Zig.Ptr.elem]
   rw [this, ptrProject_add_zero]
 
@@ -6543,7 +6547,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some
   evalVec laneOf? vecTy? vecLane byteLanes checkBound
-  Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr
+  Func.nullable Func.nullPtr Func.nullSlice Func.ptrTy Func.sliceTy projectTo itemPtr cPtrTy sameAddr Zig.optPtrIsNull
   optPtrTy isBool plainOptPtr optAlignOf sliceCast? sliceCast lanedTy nullCast? nullCast nullConv ptrOfAddr nullPtrOfAddr addrOf Value.bitsOf checkAddr_one ptrOfOptional_some optPtrOperand optPayloadTy? elemSigned_const elemSubSigned_const
   checkSliceIndex Func.sentinelTy Option.any_some Option.any_none
   errCast? errCast errSubset widensErrUnion errInt? Zig.errorIn List.all_toArray'

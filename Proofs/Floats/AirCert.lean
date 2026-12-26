@@ -1,6 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
-import Air2Lean.Sem
+import Air2Lean.SemView
 import Air2Lean.SemLocals
+import Air2Lean.SemStruct
 import Air2Lean.SemFloat
 import Proofs.Floats.Gen
 
@@ -10,12 +11,11 @@ namespace Floats.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `floats.celsius`, `floats.clamp`, `floats.hypot2`, `floats.isNan`, `floats.lerp`
+/-! Certified: `floats.celsius`, `floats.clamp`, `floats.dot`, `floats.fitness`, `floats.hypot2`, `floats.isNan`, `floats.lerp`
 
 Outside the certificate fragment:
 
-* `floats.dot`: a slice parameter whose items are not integers, `bool` or structs of these
-* `floats.fitness`: a slice parameter whose items are not integers, `bool` or structs of these
+(none)
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -7721,6 +7721,28 @@ theorem entry_clamp : program.entryTicked "floats.clamp" = false :=
 theorem frame_clamp : program.framed "floats.clamp" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
 
+/-- The decoded canonical AIR of `floats.dot` in the original program. -/
+def air_dot : _root_.Air2Lean.Func := source_2
+
+theorem lookup_dot : program.lookup "floats.dot" = some air_dot := rfl
+theorem policy_dot : program.ticked "floats.dot" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem entry_dot : program.entryTicked "floats.dot" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem frame_dot : program.framed "floats.dot" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+
+/-- The decoded canonical AIR of `floats.fitness` in the original program. -/
+def air_fitness : _root_.Air2Lean.Func := source_3
+
+theorem lookup_fitness : program.lookup "floats.fitness" = some air_fitness := rfl
+theorem policy_fitness : program.ticked "floats.fitness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem entry_fitness : program.entryTicked "floats.fitness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+theorem frame_fitness : program.framed "floats.fitness" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 3 (by decide))
+
 /-- The decoded canonical AIR of `floats.hypot2` in the original program. -/
 def air_hypot2 : _root_.Air2Lean.Func := source_4
 
@@ -7812,6 +7834,153 @@ attribute [local air_sem ↓] air_clamp_rt air_clamp_aarch64 air_clamp_legacyRt 
 theorem air_clamp_slots : slotsOf air_clamp = [] := slotsOf_flat 5 (by decide +kernel)
 attribute [local air_sem ↓] air_clamp_slots
 
+theorem air_dot_name : air_dot.name = "floats.dot" := rfl
+theorem air_dot_dialect : air_dot.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_dot_body : air_dot.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨35, 2, (.line 1)⟩,
+    ⟨2, 3, .alloc⟩,
+    ⟨3, 2, (.store (.inst 2) (.float 1 0))⟩,
+    ⟨36, 2, (.dbg (some "s") (some (.inst 2)))⟩,
+    ⟨4, 4, .alloc⟩,
+    ⟨5, 2, (.store (.inst 4) (.int 5 (0 : Int)))⟩,
+    ⟨37, 2, (.line 1)⟩,
+    ⟨6, 5, (.sliceLen (.inst 0))⟩,
+    ⟨7, 5, (.sliceLen (.inst 1))⟩,
+    ⟨8, 6, (.cmp .eq (.inst 6) (.inst 7))⟩,
+    ⟨9, 2, (.block #[⟨10, 7, (.condBr (.inst 8) #[⟨11, 7, (.br 9 .void)⟩] #[⟨12, 7, (.call (.func "debug.FullPanic((function 'defaultPanic')).forLenMismatch" true none) #[])⟩,
+    ⟨13, 7, .unreach⟩])⟩])⟩,
+    ⟨14, 2, (.block #[⟨15, 7, (.loop #[⟨16, 5, (.load (.inst 4))⟩,
+    ⟨17, 2, (.block #[⟨18, 9, (.bitcast false (.inst 16))⟩,
+    ⟨19, 9, (.bitcast false (.inst 6))⟩,
+    ⟨20, 6, (.cmp .lt (.inst 18) (.inst 19))⟩,
+    ⟨21, 7, (.condBr (.inst 20) #[⟨22, 1, (.sliceElemVal (.inst 0) (.inst 16))⟩,
+    ⟨38, 2, (.dbg (some "x") (some (.inst 22)))⟩,
+    ⟨23, 1, (.sliceElemVal (.inst 1) (.inst 16))⟩,
+    ⟨39, 2, (.dbg (some "y") (some (.inst 23)))⟩,
+    ⟨40, 2, (.line 1)⟩,
+    ⟨24, 1, (.load (.inst 2))⟩,
+    ⟨41, 2, (.line 1)⟩,
+    ⟨25, 1, (.arith .mul .unchecked (.inst 22) (.inst 23))⟩,
+    ⟨42, 2, (.line 1)⟩,
+    ⟨26, 1, (.arith .add .unchecked (.inst 24) (.inst 25))⟩,
+    ⟨27, 2, (.store (.inst 2) (.inst 26))⟩,
+    ⟨43, 2, (.line 1)⟩,
+    ⟨44, 2, (.dbg none none)⟩,
+    ⟨28, 7, (.br 17 .void)⟩] #[⟨29, 7, (.br 14 .void)⟩])⟩])⟩,
+    ⟨30, 5, (.arith .add .unchecked (.inst 16) (.int 5 (1 : Int)))⟩,
+    ⟨31, 2, (.store (.inst 4) (.inst 30))⟩,
+    ⟨32, 7, (.repeat 15)⟩])⟩])⟩,
+    ⟨45, 2, (.line 1)⟩,
+    ⟨33, 1, (.load (.inst 2))⟩,
+    ⟨46, 2, (.line 1)⟩,
+    ⟨34, 7, (.ret (.inst 33))⟩] := rfl
+theorem air_dot_types : air_dot.types = #[(.ptr "slice" true 1), (.float 64), .void, (.ptr "one" false 1), (.ptr "one" false 5), (.int false 64), .bool, .noreturn, (.other "fn () noreturn"), (.int false 64)] := rfl
+theorem air_dot_layouts : air_dot.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_dot_params : air_dot.params = #[0, 0] := rfl
+theorem air_dot_ioModel : air_dot.ioModel = .std := rfl
+attribute [local air_sem] air_dot_name air_dot_dialect air_dot_body air_dot_types air_dot_layouts air_dot_params air_dot_ioModel
+
+theorem air_dot_stored1 (n : Nat) :
+    Stored air_dot.noBody (n + 1) 1 (Value.float Zig.FloatFmt.f64) (inferInstance : Zig.Enc Zig.F64) :=
+  ((Stored.float (f := air_dot.noBody) (n := n + 0) (t := 1) rfl rfl (by decide)) : _)
+theorem air_dot_load1 (p : Zig.Ptr) (al : Nat) : loadEnc air_dot 1 p al = (fun v => (Value.float Zig.FloatFmt.f64) v) <$> Zig.load Zig.F64 al p :=
+  Stored.loadEnc (air_dot_stored1 10) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_dot_load1
+
+theorem air_dot_rt : floatRt air_dot = false := by decide +kernel
+theorem air_dot_aarch64 : (air_dot.dialect.floatRules == .aarch64) = false := by decide +kernel
+theorem air_dot_legacyRt : (air_dot.dialect.version.compilerRt == .legacy) = true := by decide +kernel
+theorem air_dot_rt017 : (air_dot.dialect.version.compilerRt == .v017) = false := by decide +kernel
+theorem air_dot_mul_64 : floatSeveral air_dot .mul Zig.FloatFmt.f64 = false := by decide +kernel
+attribute [local air_sem ↓] air_dot_rt air_dot_aarch64 air_dot_legacyRt air_dot_rt017 air_dot_mul_64
+
+theorem air_dot_slots : slotsOf air_dot = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_dot_reg2 : regAlloc air_dot 2 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_dot_reg4 : regAlloc air_dot 4 4 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_dot_slots air_dot_reg2 air_dot_reg4
+attribute [local air_sem] air_dot_reg2 air_dot_reg4
+
+theorem air_fitness_name : air_fitness.name = "floats.fitness" := rfl
+theorem air_fitness_dialect : air_fitness.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_fitness_body : air_fitness.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨2, 1, (.arg 2)⟩,
+    ⟨3, 1, (.arg 3)⟩,
+    ⟨41, 2, (.line 2)⟩,
+    ⟨4, 3, .alloc⟩,
+    ⟨5, 2, (.store (.inst 4) (.float 1 0))⟩,
+    ⟨42, 2, (.dbg (some "s") (some (.inst 4)))⟩,
+    ⟨6, 4, .alloc⟩,
+    ⟨7, 2, (.store (.inst 6) (.int 5 (0 : Int)))⟩,
+    ⟨43, 2, (.line 3)⟩,
+    ⟨8, 5, (.sliceLen (.inst 0))⟩,
+    ⟨9, 5, (.sliceLen (.inst 1))⟩,
+    ⟨10, 6, (.cmp .eq (.inst 8) (.inst 9))⟩,
+    ⟨11, 2, (.block #[⟨12, 7, (.condBr (.inst 10) #[⟨13, 7, (.br 11 .void)⟩] #[⟨14, 7, (.call (.func "debug.FullPanic((function 'defaultPanic')).forLenMismatch" true none) #[])⟩,
+    ⟨15, 7, .unreach⟩])⟩])⟩,
+    ⟨16, 2, (.block #[⟨17, 7, (.loop #[⟨18, 5, (.load (.inst 6))⟩,
+    ⟨19, 2, (.block #[⟨20, 9, (.bitcast false (.inst 18))⟩,
+    ⟨21, 9, (.bitcast false (.inst 8))⟩,
+    ⟨22, 6, (.cmp .lt (.inst 20) (.inst 21))⟩,
+    ⟨23, 7, (.condBr (.inst 22) #[⟨24, 1, (.sliceElemVal (.inst 0) (.inst 18))⟩,
+    ⟨44, 2, (.dbg (some "x") (some (.inst 24)))⟩,
+    ⟨25, 1, (.sliceElemVal (.inst 1) (.inst 18))⟩,
+    ⟨45, 2, (.dbg (some "w") (some (.inst 25)))⟩,
+    ⟨46, 2, (.line 4)⟩,
+    ⟨26, 1, (.arith .sub .unchecked (.inst 24) (.inst 2))⟩,
+    ⟨47, 2, (.dbg (some "d") (some (.inst 26)))⟩,
+    ⟨48, 2, (.line 5)⟩,
+    ⟨27, 1, (.load (.inst 4))⟩,
+    ⟨49, 2, (.line 5)⟩,
+    ⟨28, 1, (.arith .mul .unchecked (.inst 25) (.inst 24))⟩,
+    ⟨50, 2, (.line 5)⟩,
+    ⟨29, 1, (.arith .mul .unchecked (.inst 26) (.inst 26))⟩,
+    ⟨51, 2, (.line 5)⟩,
+    ⟨30, 1, (.arith .mul .unchecked (.inst 3) (.inst 29))⟩,
+    ⟨52, 2, (.line 5)⟩,
+    ⟨31, 1, (.arith .sub .unchecked (.inst 28) (.inst 30))⟩,
+    ⟨53, 2, (.line 5)⟩,
+    ⟨32, 1, (.arith .add .unchecked (.inst 27) (.inst 31))⟩,
+    ⟨33, 2, (.store (.inst 4) (.inst 32))⟩,
+    ⟨54, 2, (.line 6)⟩,
+    ⟨55, 2, (.dbg none none)⟩,
+    ⟨34, 7, (.br 19 .void)⟩] #[⟨35, 7, (.br 16 .void)⟩])⟩])⟩,
+    ⟨36, 5, (.arith .add .unchecked (.inst 18) (.int 5 (1 : Int)))⟩,
+    ⟨37, 2, (.store (.inst 6) (.inst 36))⟩,
+    ⟨38, 7, (.repeat 17)⟩])⟩])⟩,
+    ⟨56, 2, (.line 7)⟩,
+    ⟨39, 1, (.load (.inst 4))⟩,
+    ⟨57, 2, (.line 7)⟩,
+    ⟨40, 7, (.ret (.inst 39))⟩] := rfl
+theorem air_fitness_types : air_fitness.types = #[(.ptr "slice" true 1), (.float 64), .void, (.ptr "one" false 1), (.ptr "one" false 5), (.int false 64), .bool, .noreturn, (.other "fn () noreturn"), (.int false 64)] := rfl
+theorem air_fitness_layouts : air_fitness.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_fitness_params : air_fitness.params = #[0, 0, 1, 1] := rfl
+theorem air_fitness_ioModel : air_fitness.ioModel = .std := rfl
+attribute [local air_sem] air_fitness_name air_fitness_dialect air_fitness_body air_fitness_types air_fitness_layouts air_fitness_params air_fitness_ioModel
+
+theorem air_fitness_stored1 (n : Nat) :
+    Stored air_fitness.noBody (n + 1) 1 (Value.float Zig.FloatFmt.f64) (inferInstance : Zig.Enc Zig.F64) :=
+  ((Stored.float (f := air_fitness.noBody) (n := n + 0) (t := 1) rfl rfl (by decide)) : _)
+theorem air_fitness_load1 (p : Zig.Ptr) (al : Nat) : loadEnc air_fitness 1 p al = (fun v => (Value.float Zig.FloatFmt.f64) v) <$> Zig.load Zig.F64 al p :=
+  Stored.loadEnc (air_fitness_stored1 10) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_fitness_load1
+
+theorem air_fitness_rt : floatRt air_fitness = false := by decide +kernel
+theorem air_fitness_aarch64 : (air_fitness.dialect.floatRules == .aarch64) = false := by decide +kernel
+theorem air_fitness_legacyRt : (air_fitness.dialect.version.compilerRt == .legacy) = true := by decide +kernel
+theorem air_fitness_rt017 : (air_fitness.dialect.version.compilerRt == .v017) = false := by decide +kernel
+theorem air_fitness_mul_64 : floatSeveral air_fitness .mul Zig.FloatFmt.f64 = false := by decide +kernel
+attribute [local air_sem ↓] air_fitness_rt air_fitness_aarch64 air_fitness_legacyRt air_fitness_rt017 air_fitness_mul_64
+
+theorem air_fitness_slots : slotsOf air_fitness = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_fitness_reg4 : regAlloc air_fitness 4 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_fitness_reg6 : regAlloc air_fitness 6 4 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_fitness_slots air_fitness_reg4 air_fitness_reg6
+attribute [local air_sem] air_fitness_reg4 air_fitness_reg6
+
 theorem air_hypot2_name : air_hypot2.name = "floats.hypot2" := rfl
 theorem air_hypot2_dialect : air_hypot2.dialect = { version := Air2Lean.ZigVersion.v0_15_2, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
 theorem air_hypot2_body : air_hypot2.body =
@@ -7899,6 +8068,7 @@ attribute [local air_sem ↓] air_lerp_rt air_lerp_aarch64 air_lerp_legacyRt air
 theorem air_lerp_slots : slotsOf air_lerp = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_lerp_slots
 
+theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).forLenMismatch" = some .panic := rfl
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -8106,5 +8276,397 @@ theorem lerp_complete (p0 : Zig.F64) (p1 : Zig.F64) (p2 : Zig.F64) (m : Zig.Mem)
     Lean.Order.PartialOrder.rel ((fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.lerp p0 p1 p2)
       ((runOn program table "floats.lerp" [(Value.float Zig.FloatFmt.f64 p0), (Value.float Zig.FloatFmt.f64 p1), (Value.float Zig.FloatFmt.f64 p2)]).run m) :=
   rel_of_eq (lerp_run p0 p1 p2 m).symm
+
+/-- The items of `floats.dot`'s slice parameters, by their `arg` instruction. -/
+def view_dot (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) : InstId → Option (Array Value) :=
+  fun k => if k = 0 then some (a0.map (fun x => (Value.float Zig.FloatFmt.f64 x))) else if k = 1 then some (a1.map (fun x => (Value.float Zig.FloatFmt.f64 x))) else none
+
+/-- The item type of each viewed slice. -/
+def viewTy_dot : InstId → TyId :=
+  fun k => if k = 0 then 1 else if k = 1 then 1 else 0
+
+
+/-- The generated exits of `floats.dot` as AIR exits. -/
+def enc_dot : Floats.dotExit → Exit
+  | .ret v => .ret (Value.float Zig.FloatFmt.f64 v)
+  | .br9 => .br 9 .void
+  | .br17 => .br 17 .void
+  | .br14 => .br 14 .void
+  | .rep15 => .rep 15
+
+theorem dot_loop15_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x6 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h6 : env 6 = some (5, (Value.int false 64 x6))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Floats.dotLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_dot, args, call, (view_dot a0 a1), slots⟩ (Array.toList #[⟨16, 5, (.load (.inst 4))⟩,
+    ⟨17, 2, (.block #[⟨18, 9, (.bitcast false (.inst 16))⟩,
+    ⟨19, 9, (.bitcast false (.inst 6))⟩,
+    ⟨20, 6, (.cmp .lt (.inst 18) (.inst 19))⟩,
+    ⟨21, 7, (.condBr (.inst 20) #[⟨22, 1, (.sliceElemVal (.inst 0) (.inst 16))⟩,
+    ⟨38, 2, (.dbg (some "x") (some (.inst 22)))⟩,
+    ⟨23, 1, (.sliceElemVal (.inst 1) (.inst 16))⟩,
+    ⟨39, 2, (.dbg (some "y") (some (.inst 23)))⟩,
+    ⟨40, 2, (.line 1)⟩,
+    ⟨24, 1, (.load (.inst 2))⟩,
+    ⟨41, 2, (.line 1)⟩,
+    ⟨25, 1, (.arith .mul .unchecked (.inst 22) (.inst 23))⟩,
+    ⟨42, 2, (.line 1)⟩,
+    ⟨26, 1, (.arith .add .unchecked (.inst 24) (.inst 25))⟩,
+    ⟨27, 2, (.store (.inst 2) (.inst 26))⟩,
+    ⟨43, 2, (.line 1)⟩,
+    ⟨44, 2, (.dbg none none)⟩,
+    ⟨28, 7, (.br 17 .void)⟩] #[⟨29, 7, (.br 14 .void)⟩])⟩])⟩,
+    ⟨30, 5, (.arith .add .unchecked (.inst 16) (.int 5 (1 : Int)))⟩,
+    ⟨31, 2, (.store (.inst 4) (.inst 30))⟩,
+    ⟨32, 7, (.repeat 15)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4)))).run m =
+      (fun r => ((enc_dot r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 r.2.s))) 4 (some (Value.int false 64 r.2.local4)))), m)) <$> (Floats.dot.loop15 a0 a1 x6).run s := by
+  conv => rhs; rw [Floats.dot.loop15]
+  simp only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h6, h2, h4, Env.val, Frame.cell]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
+
+theorem dot_loop15_comm (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x6 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h6 : env 6 = some (5, (Value.int false 64 x6))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Floats.dotLocals) (m : Zig.Mem) :
+    ((execLoop ⟨program, air_dot, args, call, (view_dot a0 a1), slots⟩ 15 #[⟨16, 5, (.load (.inst 4))⟩,
+    ⟨17, 2, (.block #[⟨18, 9, (.bitcast false (.inst 16))⟩,
+    ⟨19, 9, (.bitcast false (.inst 6))⟩,
+    ⟨20, 6, (.cmp .lt (.inst 18) (.inst 19))⟩,
+    ⟨21, 7, (.condBr (.inst 20) #[⟨22, 1, (.sliceElemVal (.inst 0) (.inst 16))⟩,
+    ⟨38, 2, (.dbg (some "x") (some (.inst 22)))⟩,
+    ⟨23, 1, (.sliceElemVal (.inst 1) (.inst 16))⟩,
+    ⟨39, 2, (.dbg (some "y") (some (.inst 23)))⟩,
+    ⟨40, 2, (.line 1)⟩,
+    ⟨24, 1, (.load (.inst 2))⟩,
+    ⟨41, 2, (.line 1)⟩,
+    ⟨25, 1, (.arith .mul .unchecked (.inst 22) (.inst 23))⟩,
+    ⟨42, 2, (.line 1)⟩,
+    ⟨26, 1, (.arith .add .unchecked (.inst 24) (.inst 25))⟩,
+    ⟨27, 2, (.store (.inst 2) (.inst 26))⟩,
+    ⟨43, 2, (.line 1)⟩,
+    ⟨44, 2, (.dbg none none)⟩,
+    ⟨28, 7, (.br 17 .void)⟩] #[⟨29, 7, (.br 14 .void)⟩])⟩])⟩,
+    ⟨30, 5, (.arith .add .unchecked (.inst 16) (.int 5 (1 : Int)))⟩,
+    ⟨31, 2, (.store (.inst 4) (.inst 30))⟩,
+    ⟨32, 7, (.repeat 15)⟩] env).run (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4)))).run m =
+      (fun r => (mapRes enc_dot (fun s : Floats.dotLocals => (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4)))) r, m)) <$> (Zig.loop (Floats.dot.loop15 a0 a1 x6) Floats.dot.again15).run s := by
+  unfold execLoop
+  exact loop_comm_pure _ _ (Exit.again 15) Floats.dot.again15 enc_dot (fun s : Floats.dotLocals => (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4))))
+    (fun s m => dot_loop15_body call a0 a1 p0 hs0 p1 hs1 args slots env st x6 h0 h1 h6 h2 h4 s m)
+    (by intro e; cases e <;> rfl) s m
+
+theorem dot_loop15_exits (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (x6 : BitVec 64) (s : Floats.dotLocals) (r : Floats.dotExit × Floats.dotLocals)
+    (hr : ((Zig.loop (Floats.dot.loop15 a0 a1 x6) Floats.dot.again15).run s).run = some (.ok r)) :
+    Exit.again 15 (enc_dot r.1) = false ∧ exitOk [14] [] (enc_dot r.1) = true := by
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 1 0 (Value.slice p1)) 6 5 (Value.int false 64 x6)) 2 3 (.cell 2 3 [])) 4 4 (.cell 4 4 []))
+  exact ok_transfer_pure (F := fun s : Floats.dotLocals => (Frame.setCell (Frame.setCell ({} : Frame) 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4))))
+    (fun m => dot_loop15_comm (fun _ _ => StateT.lift stuck) a0 a1 p0 hs0 p1 hs1 [] [] env {} x6 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (execLoop_ok _ 15 _ env [14] [] (by simp [wfBody, wfInst, wfCases])) r hr
+
+theorem dot_loop15 (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
+    (hB : B = #[⟨16, 5, (.load (.inst 4))⟩,
+    ⟨17, 2, (.block #[⟨18, 9, (.bitcast false (.inst 16))⟩,
+    ⟨19, 9, (.bitcast false (.inst 6))⟩,
+    ⟨20, 6, (.cmp .lt (.inst 18) (.inst 19))⟩,
+    ⟨21, 7, (.condBr (.inst 20) #[⟨22, 1, (.sliceElemVal (.inst 0) (.inst 16))⟩,
+    ⟨38, 2, (.dbg (some "x") (some (.inst 22)))⟩,
+    ⟨23, 1, (.sliceElemVal (.inst 1) (.inst 16))⟩,
+    ⟨39, 2, (.dbg (some "y") (some (.inst 23)))⟩,
+    ⟨40, 2, (.line 1)⟩,
+    ⟨24, 1, (.load (.inst 2))⟩,
+    ⟨41, 2, (.line 1)⟩,
+    ⟨25, 1, (.arith .mul .unchecked (.inst 22) (.inst 23))⟩,
+    ⟨42, 2, (.line 1)⟩,
+    ⟨26, 1, (.arith .add .unchecked (.inst 24) (.inst 25))⟩,
+    ⟨27, 2, (.store (.inst 2) (.inst 26))⟩,
+    ⟨43, 2, (.line 1)⟩,
+    ⟨44, 2, (.dbg none none)⟩,
+    ⟨28, 7, (.br 17 .void)⟩] #[⟨29, 7, (.br 14 .void)⟩])⟩])⟩,
+    ⟨30, 5, (.arith .add .unchecked (.inst 16) (.int 5 (1 : Int)))⟩,
+    ⟨31, 2, (.store (.inst 4) (.inst 30))⟩,
+    ⟨32, 7, (.repeat 15)⟩])
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h1 : env 1 = some (0, Value.slice (Value.toSlice (env.val 1)))) (h6 : env 6 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 6))))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (hs1 : a1.size = (Value.toSlice (env.val 1)).len.toNat)
+    (hc2 : st.cells 2 = some (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (st.cell 2)))) (hc4 : st.cells 4 = some (Value.int false 64 (Value.toBV 64 (st.cell 4)))) :
+    (execLoop ⟨program, air_dot, args, call, (view_dot a0 a1), slots⟩ 15 B env).run st =
+      StateT.lift (mapRes enc_dot (fun s : Floats.dotLocals => (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 s.s))) 4 (some (Value.int false 64 s.local4)))) <$>
+        (Zig.loop (Floats.dot.loop15 a0 a1 (Value.toBV 64 (env.val 6))) Floats.dot.again15).run { (default : Floats.dotLocals) with s := (Value.toFloat Zig.FloatFmt.f64 (st.cell 2)), local4 := (Value.toBV 64 (st.cell 4)) }) := by
+  subst hB
+  have e : (Frame.setCell (Frame.setCell st 2 (some (Value.float Zig.FloatFmt.f64 { (default : Floats.dotLocals) with s := (Value.toFloat Zig.FloatFmt.f64 (st.cell 2)), local4 := (Value.toBV 64 (st.cell 4)) }.s))) 4 (some (Value.int false 64 { (default : Floats.dotLocals) with s := (Value.toFloat Zig.FloatFmt.f64 (st.cell 2)), local4 := (Value.toBV 64 (st.cell 4)) }.local4))) = st := by
+    dsimp only
+    rw [Frame.setCell_eq _ _ _ hc2, Frame.setCell_eq _ _ _ hc4]
+  conv => lhs; rw [← e]
+  apply StateT.ext; intro m
+  rw [lift_map_run]
+  exact dot_loop15_comm call a0 a1 (Value.toSlice (env.val 0)) hs0 (Value.toSlice (env.val 1)) hs1 args slots env st (Value.toBV 64 (env.val 6)) h0 h1 h6 h2 h4 { (default : Floats.dotLocals) with s := (Value.toFloat Zig.FloatFmt.f64 (st.cell 2)), local4 := (Value.toBV 64 (st.cell 4)) } m
+
+/-- `floats.dot` run with the items of its slices as a view equals the generated definition. -/
+theorem dot_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (Zig.F64)) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (a1 : Array (Zig.F64)) (hs1 : a1.size = p1.len.toNat) (m : Zig.Mem) :
+    (execFuncV program call (view_dot a0 a1) air_dot [Value.slice p0, Value.slice p1]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.dot a0 a1 := by
+  conv => rhs; rw [Floats.dot]
+  simp only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr_ok _ _ (fun r hr => dot_loop15_exits a0 a1 p0 hs0 p1 hs1 _ _ r hr) ?_
+       rintro ⟨e, s⟩ ⟨ha, hk⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_dot_name, air_dot_dialect, air_dot_body, air_dot_types, air_dot_layouts, air_dot_params, air_dot_ioModel, air_sem, enc_dot, policy_dot, entry_dot, frame_dot, source_2, callee_0, execFuncV, view_dot, len_of_size hs0, hs0, len_of_size hs1, hs1, dot_loop15, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
+
+/-- `floats.dot`, called with the items its caller read (`Zig.readSlice`, from `m`): the AIR
+semantics has the generated definition's values and errors, and its memory is `m` up to read
+entries of the running thread (`UpToReads`). -/
+theorem dot_step (call : Oracle) (p0 : Zig.Slice) (p1 : Zig.Slice) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (Zig.F64)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (Zig.F64) 8 p0).run m).run = some (.ok (a0, m0))) (a1 : Array (Zig.F64)) (m1 : Zig.Mem)
+    (r1 : ((Zig.readSlice (Zig.F64) 8 p1).run m).run = some (.ok (a1, m1))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((execFunc program call air_dot [Value.slice p0, Value.slice p1]).run m)
+      ((fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.dot a0 a1) := by
+  obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_dot) (t := 1) (a := 8)
+    (fun x => (Value.float Zig.FloatFmt.f64 x)) r0 hwf (fun q al => by simp only [air_sem, source_2, callee_0])
+    (fun size al h => by
+      simp only [air_sem, source_2, callee_0, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      decide)
+  obtain ⟨v1, hs1, -⟩ := holds_of_readSlice (f := air_dot) (t := 1) (a := 8)
+    (fun x => (Value.float Zig.FloatFmt.f64 x)) r1 hwf (fun q al => by simp only [air_sem, source_2, callee_0])
+    (fun size al h => by
+      simp only [air_sem, source_2, callee_0, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      decide)
+  rw [← dot_view call p0 a0 hs0 p1 a1 hs1 m]
+  refine execFunc_view program m air_dot _ call (view_dot a0 a1) viewTy_dot
+    (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sem, source_2, callee_0, view_dot, viewTy_dot,
+      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])
+    ⟨by simp [Value.noPtr], ?_⟩ policy_dot (GlobalsRo.of_noBlocks (by decide) m)
+  intro k items idx t hk ha
+  simp only [view_dot] at hk
+  split at hk
+  · cases hk
+    subst_vars
+    rw [show argAt air_dot 0 = some (0, 0) from rfl] at ha
+    cases ha
+    exact ⟨p0, 8, rfl, rfl, v0, by simp [Value.noPtr]⟩
+  split at hk
+  · cases hk
+    subst_vars
+    rw [show argAt air_dot 1 = some (1, 0) from rfl] at ha
+    cases ha
+    exact ⟨p1, 8, rfl, rfl, v1, by simp [Value.noPtr]⟩
+  all_goals cases hk
+
+/-- The items of `floats.fitness`'s slice parameters, by their `arg` instruction. -/
+def view_fitness (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) : InstId → Option (Array Value) :=
+  fun k => if k = 0 then some (a0.map (fun x => (Value.float Zig.FloatFmt.f64 x))) else if k = 1 then some (a1.map (fun x => (Value.float Zig.FloatFmt.f64 x))) else none
+
+/-- The item type of each viewed slice. -/
+def viewTy_fitness : InstId → TyId :=
+  fun k => if k = 0 then 1 else if k = 1 then 1 else 0
+
+
+/-- The generated exits of `floats.fitness` as AIR exits. -/
+def enc_fitness : Floats.fitnessExit → Exit
+  | .ret v => .ret (Value.float Zig.FloatFmt.f64 v)
+  | .br11 => .br 11 .void
+  | .br19 => .br 19 .void
+  | .br16 => .br 16 .void
+  | .rep17 => .rep 17
+
+theorem fitness_loop17_body (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x2 : Zig.F64) (x3 : Zig.F64) (x8 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 x2))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 x3))) (h8 : env 8 = some (5, (Value.int false 64 x8))) (h4 : env 4 = some (3, .cell 4 3 [])) (h6 : env 6 = some (4, .cell 6 4 [])) (s : Floats.fitnessLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_fitness, args, call, (view_fitness a0 a1), slots⟩ (Array.toList #[⟨18, 5, (.load (.inst 6))⟩,
+    ⟨19, 2, (.block #[⟨20, 9, (.bitcast false (.inst 18))⟩,
+    ⟨21, 9, (.bitcast false (.inst 8))⟩,
+    ⟨22, 6, (.cmp .lt (.inst 20) (.inst 21))⟩,
+    ⟨23, 7, (.condBr (.inst 22) #[⟨24, 1, (.sliceElemVal (.inst 0) (.inst 18))⟩,
+    ⟨44, 2, (.dbg (some "x") (some (.inst 24)))⟩,
+    ⟨25, 1, (.sliceElemVal (.inst 1) (.inst 18))⟩,
+    ⟨45, 2, (.dbg (some "w") (some (.inst 25)))⟩,
+    ⟨46, 2, (.line 4)⟩,
+    ⟨26, 1, (.arith .sub .unchecked (.inst 24) (.inst 2))⟩,
+    ⟨47, 2, (.dbg (some "d") (some (.inst 26)))⟩,
+    ⟨48, 2, (.line 5)⟩,
+    ⟨27, 1, (.load (.inst 4))⟩,
+    ⟨49, 2, (.line 5)⟩,
+    ⟨28, 1, (.arith .mul .unchecked (.inst 25) (.inst 24))⟩,
+    ⟨50, 2, (.line 5)⟩,
+    ⟨29, 1, (.arith .mul .unchecked (.inst 26) (.inst 26))⟩,
+    ⟨51, 2, (.line 5)⟩,
+    ⟨30, 1, (.arith .mul .unchecked (.inst 3) (.inst 29))⟩,
+    ⟨52, 2, (.line 5)⟩,
+    ⟨31, 1, (.arith .sub .unchecked (.inst 28) (.inst 30))⟩,
+    ⟨53, 2, (.line 5)⟩,
+    ⟨32, 1, (.arith .add .unchecked (.inst 27) (.inst 31))⟩,
+    ⟨33, 2, (.store (.inst 4) (.inst 32))⟩,
+    ⟨54, 2, (.line 6)⟩,
+    ⟨55, 2, (.dbg none none)⟩,
+    ⟨34, 7, (.br 19 .void)⟩] #[⟨35, 7, (.br 16 .void)⟩])⟩])⟩,
+    ⟨36, 5, (.arith .add .unchecked (.inst 18) (.int 5 (1 : Int)))⟩,
+    ⟨37, 2, (.store (.inst 6) (.inst 36))⟩,
+    ⟨38, 7, (.repeat 17)⟩]) env).run (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6)))).run m =
+      (fun r => ((enc_fitness r.1, (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 r.2.s))) 6 (some (Value.int false 64 r.2.local6)))), m)) <$> (Floats.fitness.loop17 a0 a1 x2 x3 x8).run s := by
+  conv => rhs; rw [Floats.fitness.loop17]
+  simp only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, h0, h1, h2, h3, h8, h4, h6, Env.val, Frame.cell]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
+
+theorem fitness_loop17_comm (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x2 : Zig.F64) (x3 : Zig.F64) (x8 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (0, (Value.slice p1))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 x2))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 x3))) (h8 : env 8 = some (5, (Value.int false 64 x8))) (h4 : env 4 = some (3, .cell 4 3 [])) (h6 : env 6 = some (4, .cell 6 4 [])) (s : Floats.fitnessLocals) (m : Zig.Mem) :
+    ((execLoop ⟨program, air_fitness, args, call, (view_fitness a0 a1), slots⟩ 17 #[⟨18, 5, (.load (.inst 6))⟩,
+    ⟨19, 2, (.block #[⟨20, 9, (.bitcast false (.inst 18))⟩,
+    ⟨21, 9, (.bitcast false (.inst 8))⟩,
+    ⟨22, 6, (.cmp .lt (.inst 20) (.inst 21))⟩,
+    ⟨23, 7, (.condBr (.inst 22) #[⟨24, 1, (.sliceElemVal (.inst 0) (.inst 18))⟩,
+    ⟨44, 2, (.dbg (some "x") (some (.inst 24)))⟩,
+    ⟨25, 1, (.sliceElemVal (.inst 1) (.inst 18))⟩,
+    ⟨45, 2, (.dbg (some "w") (some (.inst 25)))⟩,
+    ⟨46, 2, (.line 4)⟩,
+    ⟨26, 1, (.arith .sub .unchecked (.inst 24) (.inst 2))⟩,
+    ⟨47, 2, (.dbg (some "d") (some (.inst 26)))⟩,
+    ⟨48, 2, (.line 5)⟩,
+    ⟨27, 1, (.load (.inst 4))⟩,
+    ⟨49, 2, (.line 5)⟩,
+    ⟨28, 1, (.arith .mul .unchecked (.inst 25) (.inst 24))⟩,
+    ⟨50, 2, (.line 5)⟩,
+    ⟨29, 1, (.arith .mul .unchecked (.inst 26) (.inst 26))⟩,
+    ⟨51, 2, (.line 5)⟩,
+    ⟨30, 1, (.arith .mul .unchecked (.inst 3) (.inst 29))⟩,
+    ⟨52, 2, (.line 5)⟩,
+    ⟨31, 1, (.arith .sub .unchecked (.inst 28) (.inst 30))⟩,
+    ⟨53, 2, (.line 5)⟩,
+    ⟨32, 1, (.arith .add .unchecked (.inst 27) (.inst 31))⟩,
+    ⟨33, 2, (.store (.inst 4) (.inst 32))⟩,
+    ⟨54, 2, (.line 6)⟩,
+    ⟨55, 2, (.dbg none none)⟩,
+    ⟨34, 7, (.br 19 .void)⟩] #[⟨35, 7, (.br 16 .void)⟩])⟩])⟩,
+    ⟨36, 5, (.arith .add .unchecked (.inst 18) (.int 5 (1 : Int)))⟩,
+    ⟨37, 2, (.store (.inst 6) (.inst 36))⟩,
+    ⟨38, 7, (.repeat 17)⟩] env).run (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6)))).run m =
+      (fun r => (mapRes enc_fitness (fun s : Floats.fitnessLocals => (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6)))) r, m)) <$> (Zig.loop (Floats.fitness.loop17 a0 a1 x2 x3 x8) Floats.fitness.again17).run s := by
+  unfold execLoop
+  exact loop_comm_pure _ _ (Exit.again 17) Floats.fitness.again17 enc_fitness (fun s : Floats.fitnessLocals => (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6))))
+    (fun s m => fitness_loop17_body call a0 a1 p0 hs0 p1 hs1 args slots env st x2 x3 x8 h0 h1 h2 h3 h8 h4 h6 s m)
+    (by intro e; cases e <;> rfl) s m
+
+theorem fitness_loop17_exits (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (hs1 : a1.size = p1.len.toNat) (x2 : Zig.F64) (x3 : Zig.F64) (x8 : BitVec 64) (s : Floats.fitnessLocals) (r : Floats.fitnessExit × Floats.fitnessLocals)
+    (hr : ((Zig.loop (Floats.fitness.loop17 a0 a1 x2 x3 x8) Floats.fitness.again17).run s).run = some (.ok r)) :
+    Exit.again 17 (enc_fitness r.1) = false ∧ exitOk [16] [] (enc_fitness r.1) = true := by
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 1 0 (Value.slice p1)) 2 1 (Value.float Zig.FloatFmt.f64 x2)) 3 1 (Value.float Zig.FloatFmt.f64 x3)) 8 5 (Value.int false 64 x8)) 4 3 (.cell 4 3 [])) 6 4 (.cell 6 4 []))
+  exact ok_transfer_pure (F := fun s : Floats.fitnessLocals => (Frame.setCell (Frame.setCell ({} : Frame) 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6))))
+    (fun m => fitness_loop17_comm (fun _ _ => StateT.lift stuck) a0 a1 p0 hs0 p1 hs1 [] [] env {} x2 x3 x8 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (execLoop_ok _ 17 _ env [16] [] (by simp [wfBody, wfInst, wfCases])) r hr
+
+theorem fitness_loop17 (call : Oracle) (a0 : Array (Zig.F64)) (a1 : Array (Zig.F64)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
+    (hB : B = #[⟨18, 5, (.load (.inst 6))⟩,
+    ⟨19, 2, (.block #[⟨20, 9, (.bitcast false (.inst 18))⟩,
+    ⟨21, 9, (.bitcast false (.inst 8))⟩,
+    ⟨22, 6, (.cmp .lt (.inst 20) (.inst 21))⟩,
+    ⟨23, 7, (.condBr (.inst 22) #[⟨24, 1, (.sliceElemVal (.inst 0) (.inst 18))⟩,
+    ⟨44, 2, (.dbg (some "x") (some (.inst 24)))⟩,
+    ⟨25, 1, (.sliceElemVal (.inst 1) (.inst 18))⟩,
+    ⟨45, 2, (.dbg (some "w") (some (.inst 25)))⟩,
+    ⟨46, 2, (.line 4)⟩,
+    ⟨26, 1, (.arith .sub .unchecked (.inst 24) (.inst 2))⟩,
+    ⟨47, 2, (.dbg (some "d") (some (.inst 26)))⟩,
+    ⟨48, 2, (.line 5)⟩,
+    ⟨27, 1, (.load (.inst 4))⟩,
+    ⟨49, 2, (.line 5)⟩,
+    ⟨28, 1, (.arith .mul .unchecked (.inst 25) (.inst 24))⟩,
+    ⟨50, 2, (.line 5)⟩,
+    ⟨29, 1, (.arith .mul .unchecked (.inst 26) (.inst 26))⟩,
+    ⟨51, 2, (.line 5)⟩,
+    ⟨30, 1, (.arith .mul .unchecked (.inst 3) (.inst 29))⟩,
+    ⟨52, 2, (.line 5)⟩,
+    ⟨31, 1, (.arith .sub .unchecked (.inst 28) (.inst 30))⟩,
+    ⟨53, 2, (.line 5)⟩,
+    ⟨32, 1, (.arith .add .unchecked (.inst 27) (.inst 31))⟩,
+    ⟨33, 2, (.store (.inst 4) (.inst 32))⟩,
+    ⟨54, 2, (.line 6)⟩,
+    ⟨55, 2, (.dbg none none)⟩,
+    ⟨34, 7, (.br 19 .void)⟩] #[⟨35, 7, (.br 16 .void)⟩])⟩])⟩,
+    ⟨36, 5, (.arith .add .unchecked (.inst 18) (.int 5 (1 : Int)))⟩,
+    ⟨37, 2, (.store (.inst 6) (.inst 36))⟩,
+    ⟨38, 7, (.repeat 17)⟩])
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h1 : env 1 = some (0, Value.slice (Value.toSlice (env.val 1)))) (h2 : env 2 = some (1, (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (env.val 2))))) (h3 : env 3 = some (1, (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (env.val 3))))) (h8 : env 8 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 8))))) (h4 : env 4 = some (3, .cell 4 3 [])) (h6 : env 6 = some (4, .cell 6 4 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (hs1 : a1.size = (Value.toSlice (env.val 1)).len.toNat)
+    (hc4 : st.cells 4 = some (Value.float Zig.FloatFmt.f64 (Value.toFloat Zig.FloatFmt.f64 (st.cell 4)))) (hc6 : st.cells 6 = some (Value.int false 64 (Value.toBV 64 (st.cell 6)))) :
+    (execLoop ⟨program, air_fitness, args, call, (view_fitness a0 a1), slots⟩ 17 B env).run st =
+      StateT.lift (mapRes enc_fitness (fun s : Floats.fitnessLocals => (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 s.s))) 6 (some (Value.int false 64 s.local6)))) <$>
+        (Zig.loop (Floats.fitness.loop17 a0 a1 (Value.toFloat Zig.FloatFmt.f64 (env.val 2)) (Value.toFloat Zig.FloatFmt.f64 (env.val 3)) (Value.toBV 64 (env.val 8))) Floats.fitness.again17).run { (default : Floats.fitnessLocals) with s := (Value.toFloat Zig.FloatFmt.f64 (st.cell 4)), local6 := (Value.toBV 64 (st.cell 6)) }) := by
+  subst hB
+  have e : (Frame.setCell (Frame.setCell st 4 (some (Value.float Zig.FloatFmt.f64 { (default : Floats.fitnessLocals) with s := (Value.toFloat Zig.FloatFmt.f64 (st.cell 4)), local6 := (Value.toBV 64 (st.cell 6)) }.s))) 6 (some (Value.int false 64 { (default : Floats.fitnessLocals) with s := (Value.toFloat Zig.FloatFmt.f64 (st.cell 4)), local6 := (Value.toBV 64 (st.cell 6)) }.local6))) = st := by
+    dsimp only
+    rw [Frame.setCell_eq _ _ _ hc4, Frame.setCell_eq _ _ _ hc6]
+  conv => lhs; rw [← e]
+  apply StateT.ext; intro m
+  rw [lift_map_run]
+  exact fitness_loop17_comm call a0 a1 (Value.toSlice (env.val 0)) hs0 (Value.toSlice (env.val 1)) hs1 args slots env st (Value.toFloat Zig.FloatFmt.f64 (env.val 2)) (Value.toFloat Zig.FloatFmt.f64 (env.val 3)) (Value.toBV 64 (env.val 8)) h0 h1 h2 h3 h8 h4 h6 { (default : Floats.fitnessLocals) with s := (Value.toFloat Zig.FloatFmt.f64 (st.cell 4)), local6 := (Value.toBV 64 (st.cell 6)) } m
+
+/-- `floats.fitness` run with the items of its slices as a view equals the generated definition. -/
+theorem fitness_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (Zig.F64)) (hs0 : a0.size = p0.len.toNat) (p1 : Zig.Slice) (a1 : Array (Zig.F64)) (hs1 : a1.size = p1.len.toNat) (p2 : Zig.F64) (p3 : Zig.F64) (m : Zig.Mem) :
+    (execFuncV program call (view_fitness a0 a1) air_fitness [Value.slice p0, Value.slice p1, (Value.float Zig.FloatFmt.f64 p2), (Value.float Zig.FloatFmt.f64 p3)]).run m =
+      (fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.fitness a0 a1 p2 p3 := by
+  conv => rhs; rw [Floats.fitness]
+  simp only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell]
+  all_goals repeat (first
+    | with_reducible rfl
+    | (refine bind_congr_ok _ _ (fun r hr => fitness_loop17_exits a0 a1 p0 hs0 p1 hs1 _ _ _ _ r hr) ?_
+       rintro ⟨e, s⟩ ⟨ha, hk⟩
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_fitness_name, air_fitness_dialect, air_fitness_body, air_fitness_types, air_fitness_layouts, air_fitness_params, air_fitness_ioModel, air_sem, enc_fitness, policy_fitness, entry_fitness, frame_fitness, source_3, callee_0, execFuncV, view_fitness, len_of_size hs0, hs0, len_of_size hs1, hs1, fitness_loop17, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+    | (refine bind_congr fun _ => ?_)
+    | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
+    | rfl)
+
+/-- `floats.fitness`, called with the items its caller read (`Zig.readSlice`, from `m`): the AIR
+semantics has the generated definition's values and errors, and its memory is `m` up to read
+entries of the running thread (`UpToReads`). -/
+theorem fitness_step (call : Oracle) (p0 : Zig.Slice) (p1 : Zig.Slice) (p2 : Zig.F64) (p3 : Zig.F64) (m : Zig.Mem) (hwf : m.ClockWf)
+    (a0 : Array (Zig.F64)) (m0 : Zig.Mem)
+    (r0 : ((Zig.readSlice (Zig.F64) 8 p0).run m).run = some (.ok (a0, m0))) (a1 : Array (Zig.F64)) (m1 : Zig.Mem)
+    (r1 : ((Zig.readSlice (Zig.F64) 8 p1).run m).run = some (.ok (a1, m1))) :
+    RelR (fun p q => p.1 = q.1 ∧ UpToReads m p.2 ∧ q.2 = m)
+      ((execFunc program call air_fitness [Value.slice p0, Value.slice p1, (Value.float Zig.FloatFmt.f64 p2), (Value.float Zig.FloatFmt.f64 p3)]).run m)
+      ((fun v => ((Value.float Zig.FloatFmt.f64 v), m)) <$> Floats.fitness a0 a1 p2 p3) := by
+  obtain ⟨v0, hs0, -⟩ := holds_of_readSlice (f := air_fitness) (t := 1) (a := 8)
+    (fun x => (Value.float Zig.FloatFmt.f64 x)) r0 hwf (fun q al => by simp only [air_sem, source_3, callee_0])
+    (fun size al h => by
+      simp only [air_sem, source_3, callee_0, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      decide)
+  obtain ⟨v1, hs1, -⟩ := holds_of_readSlice (f := air_fitness) (t := 1) (a := 8)
+    (fun x => (Value.float Zig.FloatFmt.f64 x)) r1 hwf (fun q al => by simp only [air_sem, source_3, callee_0])
+    (fun size al h => by
+      simp only [air_sem, source_3, callee_0, Option.some.injEq, Prod.mk.injEq] at h
+      obtain ⟨rfl, rfl⟩ := h
+      decide)
+  rw [← fitness_view call p0 a0 hs0 p1 a1 hs1 p2 p3 m]
+  refine execFunc_view program m air_fitness _ call (view_fitness a0 a1) viewTy_fitness
+    (by simp only [roBody, Walk.everyBody, Walk.everyInst, Walk.everyCases, roInst, ViewCall.fits, argAt, air_sem, source_3, callee_0, view_fitness, viewTy_fitness,
+      List.find?_cons, List.find?_nil, cond_true, cond_false, Option.isSome_some])
+    ⟨by simp [Value.noPtr], ?_⟩ policy_fitness (GlobalsRo.of_noBlocks (by decide) m)
+  intro k items idx t hk ha
+  simp only [view_fitness] at hk
+  split at hk
+  · cases hk
+    subst_vars
+    rw [show argAt air_fitness 0 = some (0, 0) from rfl] at ha
+    cases ha
+    exact ⟨p0, 8, rfl, rfl, v0, by simp [Value.noPtr]⟩
+  split at hk
+  · cases hk
+    subst_vars
+    rw [show argAt air_fitness 1 = some (1, 0) from rfl] at ha
+    cases ha
+    exact ⟨p1, 8, rfl, rfl, v1, by simp [Value.noPtr]⟩
+  all_goals cases hk
+
+/-- The functions certified through a view of their slices, by fully qualified name. -/
+def views : Table := [
+  "floats.dot",
+  "floats.fitness"]
 
 end Floats.AirCert

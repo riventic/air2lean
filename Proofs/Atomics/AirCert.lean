@@ -44951,8 +44951,10 @@ theorem air_mpRelAcq_stored5 (n : Nat) :
   ((Stored.struct (f := air_mpRelAcq.noBody) (n := n + 1) (t := 5) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 3)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_mpRelAcq.noBody) (n := n + 0) (t := 3) (s := false) (w := 32) rfl rfl))) : _)
 theorem air_mpRelAcq_store5 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
     storeEnc air_mpRelAcq (some 5) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
-  Stored.storeEnc (air_mpRelAcq_stored5 46) (encFor_struct rfl rfl rfl) (air_mpRelAcq_typed5 46) p al h
-attribute [local air_sem ↓] air_mpRelAcq_store5
+  Stored.storeEnc (air_mpRelAcq_stored5 46) (encFor_dict rfl rfl rfl) (air_mpRelAcq_typed5 46) p al h
+theorem air_mpRelAcq_storeUndef5 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_mpRelAcq 5 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
+  Stored.storeUndefEnc (air_mpRelAcq_stored5 46) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_mpRelAcq_store5 air_mpRelAcq_storeUndef5
 
 theorem air_mpRelAcq_slots : slotsOf air_mpRelAcq = [(0, 4, 4), (2, 4, 4), (5, 16, 8)] := slotsOf_flat 3 (by decide +kernel)
 theorem air_mpRelAcq_reg0 : regAlloc air_mpRelAcq 0 2 = false := regAlloc_flat 3 (by decide +kernel)
@@ -45028,8 +45030,10 @@ theorem air_mpRelaxed_stored5 (n : Nat) :
   ((Stored.struct (f := air_mpRelaxed.noBody) (n := n + 1) (t := 5) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 3)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_mpRelaxed.noBody) (n := n + 0) (t := 3) (s := false) (w := 32) rfl rfl))) : _)
 theorem air_mpRelaxed_store5 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
     storeEnc air_mpRelaxed (some 5) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
-  Stored.storeEnc (air_mpRelaxed_stored5 46) (encFor_struct rfl rfl rfl) (air_mpRelaxed_typed5 46) p al h
-attribute [local air_sem ↓] air_mpRelaxed_store5
+  Stored.storeEnc (air_mpRelaxed_stored5 46) (encFor_dict rfl rfl rfl) (air_mpRelaxed_typed5 46) p al h
+theorem air_mpRelaxed_storeUndef5 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_mpRelaxed 5 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
+  Stored.storeUndefEnc (air_mpRelaxed_stored5 46) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_mpRelaxed_store5 air_mpRelaxed_storeUndef5
 
 theorem air_mpRelaxed_slots : slotsOf air_mpRelaxed = [(0, 4, 4), (2, 4, 4), (5, 16, 8)] := slotsOf_flat 3 (by decide +kernel)
 theorem air_mpRelaxed_reg0 : regAlloc air_mpRelaxed 0 2 = false := regAlloc_flat 3 (by decide +kernel)
@@ -45147,8 +45151,10 @@ theorem air_sbRelaxed_stored3 (n : Nat) :
   ((Stored.struct (f := air_sbRelaxed.noBody) (n := n + 1) (t := 3) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 5)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_sbRelaxed.noBody) (n := n + 0) (t := 5) (s := false) (w := 32) rfl rfl))) : _)
 theorem air_sbRelaxed_store3 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
     storeEnc air_sbRelaxed (some 3) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
-  Stored.storeEnc (air_sbRelaxed_stored3 40) (encFor_struct rfl rfl rfl) (air_sbRelaxed_typed3 40) p al h
-attribute [local air_sem ↓] air_sbRelaxed_store3
+  Stored.storeEnc (air_sbRelaxed_stored3 40) (encFor_dict rfl rfl rfl) (air_sbRelaxed_typed3 40) p al h
+theorem air_sbRelaxed_storeUndef3 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_sbRelaxed 3 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
+  Stored.storeUndefEnc (air_sbRelaxed_stored3 40) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_sbRelaxed_store3 air_sbRelaxed_storeUndef3
 
 theorem air_sbRelaxed_slots : slotsOf air_sbRelaxed = [(0, 4, 4), (3, 4, 4), (6, 4, 4), (8, 4, 4), (10, 24, 8), (17, 24, 8)] := slotsOf_flat 2 (by decide +kernel)
 theorem air_sbRelaxed_reg0 : regAlloc air_sbRelaxed 0 2 = false := regAlloc_flat 2 (by decide +kernel)
@@ -45287,8 +45293,10 @@ theorem air_stackPush_stored4 (n : Nat) :
   ((Stored.struct (f := air_stackPush.noBody) (n := n + 1) (t := 4) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 6)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_stackPush.noBody) (n := n + 0) (t := 6) (s := false) (w := 32) rfl rfl))) : _)
 theorem air_stackPush_store4 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
     storeEnc air_stackPush (some 4) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
-  Stored.storeEnc (air_stackPush_stored4 50) (encFor_struct rfl rfl rfl) (air_stackPush_typed4 50) p al h
-attribute [local air_sem ↓] air_stackPush_store4
+  Stored.storeEnc (air_stackPush_stored4 50) (encFor_dict rfl rfl rfl) (air_stackPush_typed4 50) p al h
+theorem air_stackPush_storeUndef4 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_stackPush 4 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
+  Stored.storeUndefEnc (air_stackPush_stored4 50) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_stackPush_store4 air_stackPush_storeUndef4
 
 theorem air_stackPush_slots : slotsOf air_stackPush = [(0, 16, 4), (11, 16, 8), (16, 16, 8)] := slotsOf_flat 3 (by decide +kernel)
 theorem air_stackPush_reg0 : regAlloc air_stackPush 0 2 = false := regAlloc_flat 3 (by decide +kernel)
@@ -45398,8 +45406,10 @@ theorem air_twoPlusTwoW_stored3 (n : Nat) :
   ((Stored.struct (f := air_twoPlusTwoW.noBody) (n := n + 1) (t := 3) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 5)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_twoPlusTwoW.noBody) (n := n + 0) (t := 5) (s := false) (w := 32) rfl rfl))) : _)
 theorem air_twoPlusTwoW_store3 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
     storeEnc air_twoPlusTwoW (some 3) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
-  Stored.storeEnc (air_twoPlusTwoW_stored3 43) (encFor_struct rfl rfl rfl) (air_twoPlusTwoW_typed3 43) p al h
-attribute [local air_sem ↓] air_twoPlusTwoW_store3
+  Stored.storeEnc (air_twoPlusTwoW_stored3 43) (encFor_dict rfl rfl rfl) (air_twoPlusTwoW_typed3 43) p al h
+theorem air_twoPlusTwoW_storeUndef3 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_twoPlusTwoW 3 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
+  Stored.storeUndefEnc (air_twoPlusTwoW_stored3 43) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_twoPlusTwoW_store3 air_twoPlusTwoW_storeUndef3
 
 theorem air_twoPlusTwoW_slots : slotsOf air_twoPlusTwoW = [(0, 4, 4), (3, 4, 4), (6, 16, 8), (11, 16, 8)] := slotsOf_flat 2 (by decide +kernel)
 theorem air_twoPlusTwoW_reg0 : regAlloc air_twoPlusTwoW 0 2 = false := regAlloc_flat 2 (by decide +kernel)

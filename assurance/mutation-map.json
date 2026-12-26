@@ -7194,6 +7194,11 @@
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },
+        {
+          "name": "panic-inactive-field-unclassified",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
         {"name": "agg-field-next-for-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "agg-field-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-init-count-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -7229,6 +7234,21 @@
         {"name": "struct-field-of-other", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
 
         {"name": "struct-swapped-offsets", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "area-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "isround-other-tag", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "lenor-null-as-nonnull", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "union-made-of-other-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "union-other-constant", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "union-other-tag", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "array-items-swapped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "array-other-sentinel", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "layout"},
+        {"name": "array-constant-items-swapped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "memset-count-too-small", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "memset-other-value", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "memset-undefined-as-zero", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "memcpy-direction-swapped", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
+        {"name": "slice-other-length", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
+        {"name": "slice-end-other-bound", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "other"},
         {"name": "agg-init-reversed","path": "tests/roadmap/air-semantics/mutations.py", "category": "operand-order"},
         {"name": "agg-item-struct-guard-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "agg-item-bounds-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},

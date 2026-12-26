@@ -17,8 +17,8 @@ open Air2Lean Air2Lean.Sem
 Outside the certificate fragment:
 
 * `threads.claim`: inst 6: an atomic op on a type outside the fragment
-* `threads.claimOnce`: inst 1: an operand outside the fragment
-* `threads.parallelCounter`: inst 5: an operand outside the fragment
+* `threads.claimOnce`: inst 36: an atomic op on a type outside the fragment
+* `threads.parallelCounter`: inst 26: a store of a type outside the fragment
 
 Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurrent
 functions are over it, as the generated spawns are.
@@ -41557,7 +41557,15 @@ theorem enum_threads'Phase.inv {tag : TyId} {v : Value}
     v = .int false 32 (enum_threads'Phase.bits (enum_threads'Phase.ofBits (v.toBV 32))) := valOk_enum _ _ (by decide) h
 theorem enum_threads'Phase.named (v : enum_threads'Phase) :
     Value.named #[("idle", (0 : Int)), ("busy", (1 : Int)), ("done", (2 : Int))] (.int false 32 (enum_threads'Phase.bits v)) = Threads.Phase.isNamed v := by rw [named_int]; cases v <;> rfl
-attribute [local air_sem] enum_threads'Phase.ofBits_bits enum_threads'Phase.named Threads.Phase.isNamed
+theorem enum_threads'Phase.beq (a b : enum_threads'Phase) : (a == b) = (enum_threads'Phase.bits a == enum_threads'Phase.bits b) := beq_bits enum_threads'Phase.ofBits_bits a b
+theorem enum_threads'Phase.bne (a b : enum_threads'Phase) : (a != b) = (enum_threads'Phase.bits a != enum_threads'Phase.bits b) := congrArg not (enum_threads'Phase.beq a b)
+theorem enum_threads'Phase.toBits (v : enum_threads'Phase) : Threads.Phase.toBits v = enum_threads'Phase.bits v := rfl
+theorem enum_threads'Phase.tags :
+    enum_threads'Phase.bits Threads.Phase.idle = 0#32 ∧
+    enum_threads'Phase.bits Threads.Phase.busy = 1#32 ∧
+    enum_threads'Phase.bits Threads.Phase.done = 2#32 := ⟨rfl, rfl, rfl⟩
+attribute [local air_sem] enum_threads'Phase.tags
+attribute [local air_sem] enum_threads'Phase.beq enum_threads'Phase.bne enum_threads'Phase.toBits enum_threads'Phase.ofBits_bits enum_threads'Phase.named Threads.Phase.isNamed
 
 /-- struct `atomic.Value(threads.Phase)`: the aggregate of its fields' values, and the structure of an aggregate. -/
 abbrev struct_atomic'Value!40!threads'Phase!41! : Type := Threads.atomic_Value_threads_Phase
@@ -41874,8 +41882,10 @@ theorem air_xchgRace_stored4 (n : Nat) :
   ((Stored.struct (f := air_xchgRace.noBody) (n := n + 1) (t := 4) (toFields := (fun v : struct_atomic'Value!40!u32!41! => (v.raw))) (ofFields := (fun t : (BitVec 32) => ({ raw := t } : struct_atomic'Value!40!u32!41!))) (fields := #[("raw", 0)]) (l := { size := (some 4), align := (some 4), offsets := #[0], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }) rfl rfl rfl rfl rfl rfl (fun _ => rfl) (StoredFields.last (Stored.int (f := air_xchgRace.noBody) (n := n + 0) (t := 0) (s := false) (w := 32) rfl rfl))) : _)
 theorem air_xchgRace_store4 (p : Zig.Ptr) (al : Nat) (w : Value) (h : struct_atomic'Value!40!u32!41!.enc (struct_atomic'Value!40!u32!41!.dec w) = w) :
     storeEnc air_xchgRace (some 4) p al w = Zig.store al p (struct_atomic'Value!40!u32!41!.dec w) :=
-  Stored.storeEnc (air_xchgRace_stored4 44) (encFor_struct rfl rfl rfl) (air_xchgRace_typed4 44) p al h
-attribute [local air_sem ↓] air_xchgRace_store4
+  Stored.storeEnc (air_xchgRace_stored4 44) (encFor_dict rfl rfl rfl) (air_xchgRace_typed4 44) p al h
+theorem air_xchgRace_storeUndef4 (p : Zig.Ptr) (al : Nat) : storeUndefEnc air_xchgRace 4 p al = Zig.storeUndef struct_atomic'Value!40!u32!41! al p :=
+  Stored.storeUndefEnc (air_xchgRace_stored4 44) (encFor_dict rfl rfl rfl) p al
+attribute [local air_sem ↓] air_xchgRace_store4 air_xchgRace_storeUndef4
 
 theorem air_xchgRace_slots : slotsOf air_xchgRace = [(2, 4, 4), (5, 16, 8), (10, 16, 8)] := slotsOf_flat 2 (by decide +kernel)
 theorem air_xchgRace_reg2 : regAlloc air_xchgRace 2 3 = false := regAlloc_flat 2 (by decide +kernel)
