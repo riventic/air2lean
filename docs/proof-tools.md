@@ -314,7 +314,8 @@ counts off such triples:
   is tight.
 - `FTotalTriple.loop_exact`: a loop whose measure drops by exactly one per body run and is zero
   at the exit runs its body `n + 1` times from the measure `n`; the client proves one body run
-  with `fsym`. `CTriple.loop_exact` is its partial form for a loop of a concurrent function.
+  with `fsym`. `CTriple.loop_exact` is its partial form for a loop of a concurrent function,
+  and `CTriple.deadline_loop_exact` the total one (a deadline of `b * (n + 1)` stops for a body of `b`).
 - `FTotalTriple.of_credits_plain`: a proof that pays its steps with credits gives the plain-mode
   statement of the same program.
 
@@ -328,7 +329,9 @@ function nor its loop, whatever the postcondition) and that `sum` returns the su
 of `freeAll` for every allocator that meets the contract `CAllocSpec`: `xs.length + 1` credits
 (one per node and the final null test) and as many receipts; the allocator's calls take none.
 `freeAll_steps` reads it: every run of `freeAll` in one thread that returns has run exactly
-`xs.length + 1` steps (the contract is partial, so whether it returns is the allocator's).
+`xs.length + 1` steps (the contract is partial, so whether it returns is the allocator's). Over an
+allocator that meets the total contract (its entries with a deadline, [alloc-spec.md](alloc-spec.md)) it
+returns: `freeAll_total`, and `freeAll_steps_total` without that premise.
 
 These counts are model counts, premise SEM-05 (`docs/premises.md`). A step has no time weight:
 straight-line code outside a loop body or a recursive entry takes none, and nothing here relates
