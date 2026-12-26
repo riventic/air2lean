@@ -344,25 +344,29 @@ theorem event_returns (k : Nat) :
   run_tac kernelRefl
 
 /-- The loop of `waitUncancelable` over the futex operations `O`. -/
-def loopOver (O : IoFutexOps Tgt Io) :
+def loopOver (O : IoFutexOps Tgt Io) (p : Ptr) (io : Io) :
     CM Tgt Io_Event_waitUncancelableLocals Io_Event_waitUncancelableExit :=
-  Zig.loop (IoEventCode.bodyOf O Io_Event.waiting ioEventCode.kB w ⟨⟩) Io_Event_waitUncancelable.again17
+  Zig.loop (IoEventCode.bodyOf O Io_Event.waiting ioEventCode.kB p io) Io_Event_waitUncancelable.again17
 
 /-- `waitUncancelable` over the futex operations `O`. -/
 def waitOver (O : IoFutexOps Tgt Io) : ConcM Tgt Unit :=
-  IoEventCode.waitOf Io_Event.unset .waiting ioEventCode.kP .br2 (fun _ _ e => match e with
-    | .br2 => loopOver O
-    | e => pure e) ioEventCode.fin w ⟨⟩
+  IoEventCode.waitOf Io_Event.unset .waiting ioEventCode.kP .br2 (fun p io e => match e with
+    | .br2 => loopOver O p io
+    | e => pure e) ioEventCode.fin w (⟨⟩ : Io)
+
+theorem loopOver_hand (p : Ptr) (io : Io) :
+    loopOver IoFutexImpl.hand.ops p io = ioEventCode.kL p io .br2 :=
+  (congrArg (fun b => Zig.loop b Io_Event_waitUncancelable.again17)
+    (ioEventCode.body_eq p io)).symm.trans (ioEventCode.kL_mid p io).symm
 
 /-- Over the hand model it is std's translated wait. -/
 theorem waitOver_hand : waitOver IoFutexImpl.hand.ops = Io_Event_waitUncancelable w ⟨⟩ := by
-  have hl : loopOver IoFutexImpl.hand.ops = ioEventCode.kL w ⟨⟩ .br2 := by
-    rw [show ioEventCode.kL w ⟨⟩ .br2 = _ from ioEventCode.kL_mid w ⟨⟩, ioEventCode.body_eq]; rfl
-  rw [show Io_Event_waitUncancelable w ⟨⟩ = _ from ioEventCode.wait_eq w ⟨⟩]
-  unfold waitOver
-  rw [hl]
-  exact congrArg (fun k => IoEventCode.waitOf (O := IoFutexImpl.hand.ops) Io_Event.unset .waiting
-    ioEventCode.kP .br2 k ioEventCode.fin w ⟨⟩) (funext fun _ => funext fun _ => funext fun e => by cases e <;> rfl)
+  refine Eq.trans ?_ (ioEventCode.wait_eq w ⟨⟩).symm
+  refine congrArg (fun k => IoEventCode.waitOf Io_Event.unset .waiting ioEventCode.kP .br2 k
+    ioEventCode.fin w (⟨⟩ : Io)) (funext fun p => funext fun io => funext fun e => ?_)
+  cases e
+  case br2 => exact loopOver_hand p io
+  all_goals rfl
 
 /-- The wait of the OS futex, with the wake of the hand model. -/
 def osOps : IoFutexOps Tgt Io :=
@@ -374,7 +378,7 @@ theorem os_returns (k : Nat) :
     (run env dispatch (k + 60) stale (mainWith (waitOver osOps)) m0).run.map
       (fun r => r.toOption.map (·.1)) = some (some ()) := by
   unfold waitOver
-  rw [show loopOver osOps = _ from loop_eq_unroll 2 _ _]
+  rw [show loopOver osOps = _ from funext fun _ => funext fun _ => loop_eq_unroll 2 _ _]
   run_tac kernelRefl
 
 end Zig.FairGate.EventStale
