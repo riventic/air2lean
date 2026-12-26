@@ -29,7 +29,7 @@ STRICT = {
     'mul_add': 0xbc90000000000000, 'div_trunc': 0x4040800000000000,
 }
 # Cases whose fast result differs from the strict one in every release mode (ReleaseSafe and
-# ReleaseFast) on every record.
+# ReleaseFast) on every record, but `fma_shape` where the CPU has no fused instruction (`fuses`).
 DIVERGES = {'sum', 'fma_shape', 'self_ne', 'nan_lt', 'eq_inf', 'mul_zero',
             'mul_zero_nan', 'sub_self', 'div_three'}
 # Divergence that depends on how the optimizer vectorizes: `sum_cancel` is reassociated by 0.15.2 and later on
@@ -44,6 +44,11 @@ DIV_ZERO = ('div_zero', 'div_zero_zero')
 VERSIONS = {'0.14.1', '0.15.2', '0.16.0', '0.17.1'}
 # E7: the result of remainder.zig at 51, by target and whether the mode is a release mode.
 ALONE_ON, EIGHT, ZERO = 'aarch64-macos', '4020000000000000', '0000000000000000'
+
+
+def fuses(record: dict) -> bool:
+    """The baseline x86_64 CPU has no FMA: `x * y - z` stays two operations there."""
+    return record['target'] != 'x86_64-linux' or record['mcpu'] != 'baseline'
 
 
 def is_nan(word: int) -> bool:
@@ -98,6 +103,10 @@ def check(path: Path) -> list[str]:
                 continue  # no LLVM optimizer: the rewrites below need one (but see self_ne)
             expect_diverge = case in DIVERGES or zig != '0.14.1' and (
                 case == 'add_zero' or case == 'sum_cancel' and record['target'] == SUM_CANCEL_ON)
+            if case == 'fma_shape' and not fuses(record):
+                expect_diverge = False
+                if not same(strict, fast):
+                    errors.append(f'{where}: fma_shape is fused on a CPU without FMA, got {strict} / {fast}')
             if expect_diverge and same(strict, fast):
                 errors.append(f'{where}: {case} should diverge in fast mode, both are {strict}')
             if case == 'add_zero' and zig == ADD_ZERO_FOLDED and not same(strict, fast):
