@@ -66,14 +66,6 @@ def mainRest (g : Ptr) (B : ConcM Tgt Unit) : ConcM Tgt (Except ErrName (BitVec 
 def gate : Ptr := ⟨some 0, 0⟩
 def cond : Ptr := ⟨some 0, 20⟩
 
-/-- The thread of a tree that stops, and the memory of the stop. -/
-def stopOf {β : Type} : {n : Nat} → CoN Tgt (β × Mem) n → TS Tgt β × Option Mem
-  | _, .sync op m k => (.paused ⟨_, op, k⟩, some m)
-  | _, .leaf _ => (.done, none)
-
-/-- The memory before `main`'s last tick. -/
-def untick (m : Mem) : Mem := { m with ticks := m.ticks - 1 }
-
 /-- The state at turn 17 of the run with fuel `k + 60`. -/
 def at17 (k : Nat) : Option (State Tgt (Except ErrName (BitVec 32))) :=
   turnState env dispatch order (gatePair ⟨⟩) m0 (k + 60) 17
@@ -98,14 +90,14 @@ theorem at17_spec (k : Nat) : (at17 k).isSome = true ∧
 abbrev J : Mem → Prop := Newest cond 0 20 2 2 #[1, 2]
 
 theorem rest_noRet {n i : Nat} (hi : 31 ≤ i + 1) {m : Mem} (hm : J m) :
-    NoRet order 0 J i (mainRest gate (openRest (bcastRest cond)) n m) := by
+    NoRet (fun _ => True) order 0 J i (mainRest gate (openRest (bcastRest cond)) n m) := by
   have h := loop_noRet ioCondCode ⟨⟩ (v := { waiters := 2, signals := 0 }) (by decide +kernel)
     (by run_tac kernelRefl) (by decide +kernel) order_one n st0 m i hi rfl hm
-  have hb : NoRet order 0 J i (bcastRest cond n m) := by
+  have hb : NoRet (fun _ => True) order 0 J i (bcastRest cond n m) := by
     unfold bcastRest
     simp only [StateT.run'_eq, StateT.run_bind, map_bind, bind_assoc]
     exact h.call _
-  have ho : NoRet order 0 J i (openRest (bcastRest cond) n m) := by
+  have ho : NoRet (fun _ => True) order 0 J i (openRest (bcastRest cond) n m) := by
     unfold openRest callC
     simp only [StateT.run'_eq, StateT.run_bind, StateT.run_lift, map_bind, bind_assoc]
     exact hb.call _

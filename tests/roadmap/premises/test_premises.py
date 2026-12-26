@@ -803,6 +803,73 @@ theorem flagged_spec (x : Nat) : flagged x = some (x + 1) := rfl
             "Proofs/Fair/Proofs.lean:9: named states EventuallyReturnsUnder under an unparsed premise "
             "without a fairness premise (SCH-01)"])
 
+    def test_run_that_ends_under_a_condition_on_the_schedule_needs_a_fairness_premise(self):
+        """C13, fail closed: a run for large fuels with a condition on its oracle `o` that names no
+        fairness premise is rejected, however the bound on the fuel and the condition are written."""
+        self.fixture.files["ZigLean/Fair.lean"] = """\
+            namespace Zig
+            def run (env dispatch fuel : Nat) (o : Nat → Nat) (main : Nat) : Option Nat := some main
+            def WeakFair (n : Nat) (o : Nat → Nat) : Prop := o n = o n
+            def Coop (o : Nat → Nat) : Prop := ∃ N, ∀ j, N ≤ j → o j = 0
+            def zeros : Nat → Nat := fun _ => 0
+            end Zig
+            """
+        self.fixture.config["runtime_modules"]["ZigLean.Fair"] = ["THR-01"]
+        end = "∃ bound, ∀ fuel, bound ≤ fuel → ∃ r, run 0 0 fuel o 1 = some r"
+        self.fixture.files["Proofs/Fair/Proofs.lean"] = f"""\
+            import ZigLean.Fair
+            open Zig
+            theorem uniform : ∀ o, {end} := sorry
+            theorem typed (n : Nat) (o : Nat → Nat) : {end} := sorry
+            theorem fair : ∀ o, Zig.WeakFair 1 o → {end} := sorry
+            theorem fairHyp (o : Nat → Nat) (h : WeakFair 1 o) : {end} := sorry
+            theorem one : ∃ bound, ∀ fuel, bound ≤ fuel → run 0 0 fuel (fun _ => 0) 1 = some 1 := sorry
+            theorem safe (o : Nat → Nat) (h : Coop o) (fuel : Nat) : run 0 0 fuel o 1 ≠ none := sorry
+            theorem coop : ∀ o, Coop o → {end} := sorry
+            theorem coopHyp (o : Nat → Nat) (h : Coop o) : {end} := sorry
+            theorem inline (o : Nat → Nat) (h : ∀ i, o i = 0) : {end} := sorry
+            theorem both (o : Nat → Nat) (h : WeakFair 1 o) (h' : Coop o) : {end} := sorry
+            theorem flipped (o : Nat → Nat) (h : Coop o) :
+                ∃ (N : Nat), ∀ (F : Nat), F ≥ N → (Zig.run 0 (0 + 0) F o 1).isSome := sorry
+            theorem binder (o : Nat → Nat) (h : Coop o) :
+                ∃ N, ∀ F ≥ N, (run 0 0 F o 1).isSome := sorry
+            theorem eta (o : Nat → Nat) (h : Coop o) :
+                ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
+            theorem etaUniform (o : Nat → Nat) :
+                ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
+            theorem free : {end} := sorry
+            theorem greater (o : Nat → Nat) (h : Coop o) : ∃ N, ∀ F, F > N → (run 0 0 F o 1).isSome := sorry
+            theorem more (o : Nat → Nat) (h : Coop o) : ∃ N, ∀ F r, N ≤ F → run 0 0 F o r ≠ none := sorry
+            theorem positive (o : Nat → Nat) (h : Coop o) :
+                ∃ N, 0 < N ∧ ∀ F, N ≤ F → (run 0 0 F o 1).isSome := sorry
+            theorem sum (o : Nat → Nat) (h : Coop o) : ∃ N, ∀ k, (run 0 0 (N + k) o 1).isSome := sorry
+            theorem some (o : Nat → Nat) (h : Coop o) : ∃ F, (run 0 0 F o 1).isSome := sorry
+            theorem unknown : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => p i) 1).isSome := sorry
+            theorem constant : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => zeros i) 1).isSome := sorry
+            theorem assumed (o : Nat → Nat) (h : Coop o) (F : Nat) (h' : run 0 0 (F + 1) o 1 = none) :
+                F = F := sorry
+            theorem number (o : Nat → Nat) (h : Coop o) : (run 0 0 9 o 1).isSome := sorry
+            theorem transfer (F : Nat) (o : Nat → Nat) (h : run 1 0 F o 1 = none) : run 0 0 F o 1 = none := sorry
+            theorem earlier (o : Nat → Nat) (h : run 0 0 9 o 1 ≠ none) : {end} := sorry
+            section
+            variable (o : Nat → Nat) {{F : Nat}}
+            theorem sectionUniform : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
+            theorem sectionSafe : run 0 0 F o 1 ≠ none := sorry
+            variable (h : Coop o)
+            theorem sectionHyp : ∃ N, ∀ F, N ≤ F → (run 0 0 F (fun i => o i) 1).isSome := sorry
+            end
+            theorem afterSection (o : Nat → Nat) : {end} := sorry
+            """
+        errors, _ = self.fixture.check(write=True)
+        fairness = sorted(e.split(": ", 1)[1] for e in errors if "without a fairness premise" in e)
+        self.assertEqual(fairness, [f"{name} states that a run ends under `{part}` without a fairness "
+                                    "premise (SCH-01)" for name, part in [
+            ("binder", "Coop o)"), ("both", "Coop o)"), ("coop", "Coop o"), ("coopHyp", "Coop o)"),
+            ("earlier", "run 0 0 9 o 1 ≠ none)"), ("eta", "Coop o)"), ("flipped", "Coop o)"),
+            ("free", "o"), ("greater", "Coop o)"), ("inline", "o i = 0)"), ("more", "Coop o)"),
+            ("number", "Coop o)"), ("positive", "Coop o)"), ("sectionHyp", "Coop o)"), ("some", "Coop o)"),
+            ("sum", "Coop o)"), ("unknown", "p")]])
+
     def test_concurrency_report_without_adequacy_premise_fails(self):
         self.fixture.titles["THR-01"] = "Scheduler"
         self.fixture.write()
