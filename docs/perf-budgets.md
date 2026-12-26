@@ -34,15 +34,18 @@ Eleven more golden examples were added with the same shape (`asm`, `atomics`, `e
 for 18 workloads on 0.15.2 and 0.16.0. `sync` translates the complete x86_64-linux goldens
 (`tests/golden/0.16.0/sync/air-linux`), whose translation is `Proofs/Sync/Gen.lean`. Until
 2026-12-26 it took the shared folder, which lacks seven of the 33 files (`rwLockSnapshotPair` among
-them), and so had no reference.
+them), and so had no reference. Its limits are still those measured on the 26 files, until the rebaseline.
 
 **Proof modules.** `proof_modules` is closed under imports: `validate` fails when a listed module
 imports a `Proofs` module that no workload lists, because its time would not be measured. A
 module that several workloads import belongs to one of them. `scripts/perf-budgets.py modules
 --write` adds what is missing. A module listed after the baseline has no limit yet:
 `budget.proof_modules` names the ones the baseline timed, `record` builds exactly those, so the
-recorded limits stay comparable, and `record --rebaseline` builds all of them. `validate` prints how
-many wait for the next rebaseline (60 on 2026-12-26).
+recorded limits stay comparable, and `record --rebaseline` builds all of them.
+`waiting_proof_modules` counts the modules without a limit (60 on 2026-12-26). `validate` demands the
+exact number, `modules --write` and `baseline` only lower it, and `output-changes` refuses a number
+above an earlier one. So a proof module that is new or renamed in a listed module's imports needs a
+rebaseline of its workload in the same change.
 
 **Zig 0.17.1, the default version.** The committed 0.17.1 goldens are overlays (only the files
 that differ from the shared folder after normalization), so most do not form a uniform 0.17.1
@@ -216,7 +219,8 @@ reference-platform check: record under the guard as above and run `gate`.
 `--only limits` gates times and memory, `--only output` the emitted Lean. CI runs three steps, and none
 hides what another one finds: `record --skip-proof` with `gate --portable --only limits`, then the
 proof time (`gate --normalized --only limits`, below), then `gate --portable --only output` on the
-first record. Each runs also after a failed step.
+first record. Each runs also after a failed step, and each gate also after a `record` in which a
+workload failed: the gate reports that one (`failed-workload`) with every other finding.
 
 Exit 0: every budgeted workload passed. Exit 1: any failure. Exit 3: no failure,
 but some budget is still pending (`--allow-pending` turns this into 0; pending never
@@ -248,12 +252,12 @@ python3 scripts/perf-budgets.py output-changes --write  # add the missing eviden
 python3 scripts/perf-budgets.py accept-output           # needs the built translator, about 25 s
 ```
 
-`output-changes` needs the full history. For each workload it compares the baseline's revision
-with HEAD: the lines of the reference translation, the target profile of the AIR (the output's first
-line) and the workload's own entry. It lists every commit that changed a part of the difference
-in its direction, with the pull request that merged it. A part that no commit explains, for
-example a change that a merge dropped, is reported as `unexplained`. Exit 1: something is
-unexplained or has no evidence.
+`output-changes` needs the history since the baselines. For each workload it lists every commit
+since the baseline's revision that changed what determines the output, with the pull request that
+merged it: the reference translation (in order), the target profile that the AIR records, or the
+workload's own entry. The paths are those the entry names at each revision, and those it names now. A
+change that a later commit takes back is listed too. A merge is listed when its result is not git's
+own merge of its parents (a resolved conflict, a dropped change).
 
 The evidence is the list `output_evidence` of `assurance/perf-budgets.json`: one row per merged change
 and baseline (`since`), with its commits, its workloads and its `effect` on the output. `--write` adds
@@ -261,13 +265,24 @@ rows with an empty `effect`, which is written by hand from the commit's diff of 
 found later never joins a row whose `effect` is written.
 `accept-output` translates each workload and writes `budget.accepted_output`, the output the gate
 then expects instead of the baseline's. It refuses an output that differs from its
-reference, an unexplained part and a commit without an `effect`, and `validate` refuses an accepted
-output without evidence. Commit the reference translations and AIR first.
+reference, a change that no commit explains and a commit without an `effect`. Commit the reference
+translations, the AIR and the translator's sources first: it refuses changed or untracked files there.
 
-On 2026-12-26 (base `44f4234535`) 35 of the 36 outputs differed from the 2026-11-25 baseline. They are
-accepted with 40 evidence rows; `floatconv-0.17.1` is unchanged. Limit: a change of the
-output's first lines that comes from the translator alone, not from the AIR, is not attributed; if
-nothing else changed, the output is refused as unexplained.
+The comparison with the reference ignores the output's first line, the profile record. `accept-output`
+therefore stores that line (`record`) and compares it with the one of the output expected so far. A
+different line is a change of its own: it adds a row with the pseudo commit `record:<digest>`, whose
+`effect` has to be written before the output is accepted.
+
+What is checked where:
+
+| Command | Checks | Runs in |
+| --- | --- | --- |
+| `validate` | the file alone: an accepted output says that it equals the reference and has evidence rows, each with an effect; it cannot tell whether the hash or the commits are right | preflight, CI |
+| `output-changes` | the evidence against the history: each listed commit has a row, each row's commits exist and changed an output of its workloads, and each expected hash is that of the recorded first line and the committed reference | preflight in a clone with the history since the baselines (about 30 s); CI's shallow clone reports that it did not check |
+| `gate` | the translator's output against the expected hash | CI |
+
+On 2026-12-26 35 of the 36 outputs differed from the 2026-11-25 baseline. They are accepted with 45
+evidence rows; `floatconv-0.17.1` is unchanged.
 
 ## Proof time on any machine
 

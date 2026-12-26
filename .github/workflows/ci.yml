@@ -1083,9 +1083,13 @@ jobs:
         run: |
           set -euo pipefail
           export LEAN_NUM_THREADS=1
-          python3 -I -B scripts/perf-budgets.py record --no-build --skip-proof --out "$RUNNER_TEMP/perf.json"
+          # `record` exits 1 when one workload failed: the gate reports it with every other finding.
+          recorded=0
+          python3 -I -B scripts/perf-budgets.py record --no-build --skip-proof --out "$RUNNER_TEMP/perf.json" \
+            || recorded=$?
           python3 -I -B scripts/perf-budgets.py gate --portable --only limits \
             --measurement "$RUNNER_TEMP/perf.json" --json "$RUNNER_TEMP/perf-findings.json"
+          exit "$recorded"
 
       # Q06: proof time of the hotspot workload on this runner, as a multiple of the calibration run
       # measured in the same job (docs/perf-budgets.md#proof-time-on-any-machine).
@@ -1098,11 +1102,13 @@ jobs:
           set -euo pipefail
           export LEAN_NUM_THREADS=1
           lake build Proofs.Threadsync.Handoff Proofs.Threadsync.WaitGroup
+          recorded=0  # as above
           python3 -I -B scripts/perf-budgets.py record --no-build --skip-elaborate --workload threadsync \
-            --per-module --out "$RUNNER_TEMP/perf-proofs.json"
+            --per-module --out "$RUNNER_TEMP/perf-proofs.json" || recorded=$?
           python3 -I -B scripts/perf-budgets.py gate --normalized --only limits --workload threadsync \
             --phase proof.cold --phase proof.warm --measurement "$RUNNER_TEMP/perf-proofs.json" \
             --json "$RUNNER_TEMP/perf-proofs-findings.json"
+          exit "$recorded"
 
       # The emitted Lean of every workload is the baseline's or an accepted one: a translation equal
       # to its reviewed reference with evidence for each change (docs/perf-budgets.md#changed-outputs).

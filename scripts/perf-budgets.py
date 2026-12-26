@@ -12,8 +12,9 @@ Subcommands (docs/perf-budgets.md):
   modules   the workloads' proof modules against the import closure `validate` demands (--write)
   output-changes
             static: attribute the change of each workload's output since its baseline to the
-            merged commits that made it, and compare them with the recorded evidence
-            (`output_evidence`; --write adds the missing rows, their `effect` is written by hand)
+            merged commits that made it, and check the recorded evidence (`output_evidence`; --write
+            adds the missing rows, their `effect` is written by hand) and that each expected output
+            is the reference translation; needs the history since the baselines
   accept-output
             record a changed output that equals its reference translation and whose every
             commit has evidence as the output the gate expects; needs the built translator, no
@@ -32,7 +33,6 @@ and `gate` only read JSON and never start a process.
 """
 
 import argparse
-import collections
 import copy
 import datetime
 import functools
@@ -72,6 +72,10 @@ CALIBRATION = "tests/roadmap/perf-budgets/Calibration.lean"
 CALIBRATION_RUNS = 3
 NORMALIZED_PHASES = LEAN_PHASES
 HOTSPOT_SECONDS = 2.0
+# Budgets-file key: how many listed proof modules have no limit yet (`unbudgeted_modules`).
+WAITING = "waiting_proof_modules"
+# An evidence row's "commit" for a change of an output's first line, which no commit is named for.
+RECORD = "record:"
 
 
 def digest(path):
@@ -146,7 +150,7 @@ def gated_modules(workload):
     measured by the next rebaseline (`record --rebaseline`), not held against the older limits."""
     listed = workload.get("proof_modules", [])
     budget = workload.get("budget") or {}
-    return [module for module in budget.get("proof_modules", listed) if module in listed]
+    return [module for module in budget.get("proof_modules", listed) or () if module in listed]
 
 
 def unbudgeted_modules(workload):
@@ -179,7 +183,8 @@ def validate_evidence(data):
 
 
 def validate_accepted(data, workload):
-    """An accepted output is a reference translation with evidence for each change behind it."""
+    """An accepted output is recorded as a reference translation and has evidence rows. That its hash is
+    the reference's, and that the rows name the commits behind it, needs the history: `output-changes`."""
     accepted = workload["budget"].get("accepted_output")
     if accepted is None:
         return []
@@ -291,13 +296,19 @@ def validate_budgets(data, root=ROOT):
         for module, limits in sorted(modules.items()) if isinstance(modules, dict) else ():
             if module not in workload.get("proof_modules", []) or not isinstance(limits.get("max_ratio"), (int, float)):
                 errors.append(f"{ident}: module budget {module} must name a proof module and carry max_ratio")
-        if workload.get("proof_modules") and not isinstance(budget.get("proof_modules"), list):
+        if workload.get("proof_modules") and not (isinstance(budget.get("proof_modules"), list)
+                                                  and budget["proof_modules"]):  # empty: nothing has a limit
             errors.append(f"{ident}: budget.proof_modules must list the modules its proof phases timed")
         output = budget.get("output", {})
         if not isinstance(output.get("sha256"), str):
             errors.append(f"{ident}: budget.output.sha256 is required")
         if not evidence_errors:
             errors += [f"{ident}: {error}" for error in validate_accepted(data, workload)]
+    waiting = sum(len(unbudgeted_modules(workload)) for workload in workloads)
+    if waiting != data.get(WAITING, 0):
+        errors.append(f"{waiting} proof modules have no limit, but {WAITING} is {data.get(WAITING, 0)}: "
+                      + ("lower it (scripts/perf-budgets.py modules --write)" if waiting < data.get(WAITING, 0) else
+                         "rebaseline the workloads of the new modules (docs/perf-budgets.md)"))
     if len(seen) == len(workloads):
         for ident, modules in closed_modules(root, workloads).items():
             for module in modules:
@@ -582,6 +593,7 @@ def derive(budgets, measurement, only=None, allow_dirty=False):
                 for module, got in sorted(result["modules"].items())
                 if isinstance(got.get("seconds"), (int, float)) and got["seconds"] >= HOTSPOT_SECONDS}
     updated["reference_platform"] = measurement.get("platform")
+    updated[WAITING] = sum(len(unbudgeted_modules(workload)) for workload in updated["workloads"])
     if all(workload.get("budget") for workload in updated["workloads"]):
         updated["status"] = "recorded"
         updated.pop("note", None)
@@ -664,6 +676,15 @@ def matches_reference(generated, reference):
         return None
     path = ROOT / reference
     return path.is_file() and lean_body(generated.read_bytes()) == lean_body(path.read_bytes())
+
+
+def output_of(workload, generated):
+    """The recorded facts of an emitted file. `record` is its first line, the profile record."""
+    data = generated.read_bytes()
+    body = lean_body(data)
+    return {"bytes": len(data), "sha256": digest(generated),
+            "matches_reference": matches_reference(generated, workload.get("reference_gen")),
+            "record": data[:len(data) - len(body)].decode().rstrip("\n")}
 
 
 def maxrss_kib(usage):
@@ -788,9 +809,8 @@ def run_workload(workload, args, work, log):
         phases[phase] = {"seconds": round(statistics.median(
             report["phases_ns"][phase] for _, report in warm) / 1e9, 6)}
     generated = outputs[0]
-    output = {"bytes": generated.stat().st_size, "sha256": digest(generated),
-              "matches_reference": matches_reference(generated, workload.get("reference_gen")),
-              "functions": runs[0][1].get("functions"), "input_bytes": runs[0][1].get("input_bytes")}
+    output = {**output_of(workload, generated), "functions": runs[0][1].get("functions"),
+              "input_bytes": runs[0][1].get("input_bytes")}
     if not args.skip_elaborate:
         step = measure([args.lake, "env", "lean", generated], ROOT, log, args.timeout)
         require_success(step, "elaboration of the generated Lean")
@@ -846,6 +866,7 @@ def git(*args):
 
 
 def record(args):
+    args.out.unlink(missing_ok=True)  # a gate after a failed run must not read an older measurement
     budgets = load_json(args.budgets)
     errors = validate_budgets(budgets)
     if errors:
@@ -1140,104 +1161,159 @@ def stale(args, budgets):
 
 
 @functools.lru_cache(maxsize=None)
-def git_blob(revision, path):
-    """The bytes of `path` at `revision`; empty when it does not exist there."""
-    run = subprocess.run(["git", "-C", str(ROOT), "show", f"{revision}:{path}"], stdout=subprocess.PIPE,
-                         stderr=subprocess.DEVNULL, timeout=60)
-    return run.stdout if run.returncode == 0 else b""
+def object_reader():
+    return subprocess.Popen(["git", "-C", str(ROOT), "cat-file", "--batch"], stdin=subprocess.PIPE,
+                            stdout=subprocess.PIPE)
 
 
 @functools.lru_cache(maxsize=None)
+def shared(data):
+    """One copy of equal contents: most revisions hold the same file."""
+    return data
+
+
+@functools.lru_cache(maxsize=None)
+def git_object(revision, path=None):
+    """The bytes of the file or tree `path` at `revision`, or of the object `revision`; empty when it
+    does not exist."""
+    reader = object_reader()
+    reader.stdin.write((f"{revision}:{path}\n" if path else f"{revision}\n").encode())
+    reader.stdin.flush()
+    header = reader.stdout.readline().split()
+    if not header:
+        raise RuntimeError("git cat-file ended early")
+    if header[-1] == b"missing":
+        return b""
+    data = reader.stdout.read(int(header[2]))
+    reader.stdout.read(1)
+    return shared(data)
+
+
 def git_lines(*args):
-    run = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, timeout=300)
+    run = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, timeout=600)
     if run.returncode != 0:
         raise RuntimeError(f"git {' '.join(args[:3])} ...: {run.stderr.strip()} (a full clone is needed)")
     return run.stdout.splitlines()
 
 
 @functools.lru_cache(maxsize=None)
-def budgets_at(revision):
-    """{id: workload} of the budgets file at a revision."""
-    data = json.loads(git_blob(revision, str(BUDGETS.relative_to(ROOT))) or b"{}")
-    return {workload["id"]: workload for workload in data.get("workloads", [])}
+def parsed(data):
+    return json.loads(data or b"{}")
+
+
+@functools.lru_cache(maxsize=None)
+def budgets_path():
+    return BUDGETS.relative_to(ROOT).as_posix()
+
+
+@functools.lru_cache(maxsize=None)
+def entries_of(data):
+    return {workload["id"]: workload for workload in parsed(data).get("workloads", [])}
+
+
+@functools.lru_cache(maxsize=None)
+def entry_at(revision, ident):
+    """The workload `ident` in the budgets file at a revision, or None."""
+    return entries_of(git_object(revision, budgets_path())).get(ident)
 
 
 def request(entry):
     """What a workload's entry asks the translator for."""
-    return [f"{key}={json.dumps(entry.get(key))}" for key in
-            ("air", "namespace", "prefix", "translate_args", "reference_gen")] if entry else []
+    return tuple(f"{key}={json.dumps(entry.get(key))}" for key in
+                 ("air", "namespace", "prefix", "translate_args", "reference_gen")) if entry else ()
 
 
-def output_facets(workload):
-    """[(paths, view)]: what determines a workload's output. `view(revision)` lists its parts at a
-    revision: the lines of the reference translation, the profile the AIR records (the first line of
-    the output, without the linkage fields: Air2Lean/Air/Profile.lean `toJson`) and what the
-    budgets file asks the translator for."""
-    def definitions(revision):
-        return lean_body(git_blob(revision, workload["reference_gen"])).splitlines()
-
-    def profile(revision):
-        for directory in workload["air"]:
-            for path in git_lines("ls-tree", "--name-only", revision, "--", directory + "/"):
-                if path.endswith(".json"):
-                    record = json.loads(git_blob(revision, path)).get("profile") or {}
-                    return [json.dumps({key: value for key, value in record.items()
-                                        if key not in ("link_libc", "link_mode")}, sort_keys=True)]
-        return []
-
-    return [((workload["reference_gen"],), definitions), (tuple(workload["air"]), profile),
-            ((str(BUDGETS.relative_to(ROOT)),),
-             lambda revision: request(budgets_at(revision).get(workload["id"])))]
+def definitions(entry, revision):
+    """The reference translation that `entry` names, without its profile record."""
+    reference = (entry or {}).get("reference_gen")
+    return lean_body(git_object(revision, reference)) if reference else b""
 
 
-def difference(new, old):
-    """{part: how many more (negative: fewer) times it occurs in `new`}, without zeros."""
-    count = collections.Counter(new)
-    count.subtract(collections.Counter(old))
-    return {part: number for part, number in count.items() if number}
+@functools.lru_cache(maxsize=None)
+def tree_profile(tree):
+    """The target profile that the first AIR file of a directory records, without the linkage fields,
+    which the output's first line omits (Air2Lean/Air/Profile.lean `toJson`)."""
+    # A tree object: "<mode> <name>\0<20-byte id>" per entry.
+    for name, blob in re.findall(rb"\d+ ([^\0]+)\0(.{20})", tree, re.S):
+        if name.endswith(b".json"):
+            record = parsed(git_object(blob.hex())).get("profile") or {}
+            return json.dumps({key: value for key, value in record.items()
+                               if key not in ("link_libc", "link_mode")}, sort_keys=True)
+    return ""
 
 
-def attribute(base, paths, view):
-    """({commit: number of changed parts}, unexplained parts) of the difference of `view` between
-    `base` and HEAD.
+def air_profile(entry, revision):
+    return tuple(tree_profile(git_object(revision, path)) for path in (entry or {}).get("air", []))
 
-    Every commit that changed a part of the difference in its direction, or that only moved lines,
-    is listed. A merge is listed only for parts that no such commit explains (an edit made in the
-    merge itself). What nothing explains is returned, never dropped."""
-    net = difference(view("HEAD"), view(base))
-    left, found = dict(net), {}
-    if view("HEAD") == view(base):
-        return found, left
 
-    def commits(kind):
-        lines = git_lines("log", "--full-history", kind, "--format=%H %P", f"{base}..HEAD", "--", *paths)
-        return [line.split() for line in lines]
+@functools.lru_cache(maxsize=None)
+def touching(base, paths):
+    """[(commit, parents, files)] of the commits since `base` that touch `paths`: the changed files
+    and their directories."""
+    out, files = {}, set()
+    for kind in (("--no-merges",), ("--merges", "-m")):
+        for line in git_lines("log", "--full-history", *kind, "--name-only", "--format=@%H %P",
+                              f"{base}..HEAD", "--", *paths):
+            if line.startswith("@"):
+                commit, *parents = line[1:].split()
+                files = out.setdefault(commit, (commit, tuple(parents), set()))[2]
+            elif line:
+                files.update((line, line.rpartition("/")[0]))
+    return list(out.values())
 
-    def explain(commit, changes, wanted):
-        """`changes`: the commit's difference to each parent; its own are those to all of them."""
-        parts = {part: min((change.get(part, 0) for change in changes), key=abs) for part in wanted
-                 if all(change.get(part, 0) * wanted[part] > 0 for change in changes)}
-        if parts:
-            found[commit] = sum(map(abs, parts.values()))
-        for part, number in parts.items():
-            left[part] = 0 if abs(number) >= abs(left[part]) else left[part] - number
 
-    for commit, parent in commits("--no-merges"):
-        change = difference(view(commit), view(parent))
-        if not change and view(commit) != view(parent):
-            found[commit] = 0
-        explain(commit, [change], net)
-    if any(left.values()):
-        for commit, *parents in commits("--merges"):
-            explain(commit, [difference(view(commit), view(parent)) for parent in parents],
-                    {part: number for part, number in left.items() if number})
-    return found, {part: number for part, number in left.items() if number}
+@functools.lru_cache(maxsize=None)
+def merge_bases(parents):
+    return git_lines("merge-base", "--all", *(["--octopus"] if len(parents) > 2 else []), *parents)
+
+
+@functools.lru_cache(maxsize=None)
+def merge_edits(commit, paths):
+    """Whether a merge of two parents differs in `paths` from git's own merge of them."""
+    return bool(git_lines("show", "--remerge-diff", "--name-only", "--format=", commit, "--", *paths))
+
+
+def changed_part(part, paths, commit, parents):
+    """Whether a commit changed `part`, a function of a revision's `paths`. A merge did when it has
+    another value than the one the parents and their merge base give, and, where two sides changed it,
+    than git's own merge has (which cannot merge more than two parents)."""
+    value, values = part(commit), {part(parent) for parent in parents}
+    if values == {value}:
+        return False
+    if len(parents) == 1:
+        return True
+    bases = {part(base) for base in merge_bases(parents)}
+    if len(bases) == 1 and values - bases == {value}:
+        return False
+    return len(parents) > 2 or merge_edits(commit, paths)
+
+
+def changed_output(workload, change):
+    """Whether a commit (`touching`) made a change of its own to what determines a workload's output:
+    its entry, its reference translation (in order) and its AIR's profile. Both paths count: those the
+    entry had at the commit, and the ones it has now."""
+    commit, parents, _ = change
+    then = functools.partial(entry_at, ident=workload["id"])
+    if changed_part(lambda revision: request(then(revision)), (budgets_path(),), commit, parents):
+        return True
+    for entry in then, lambda _: workload:
+        named = [entry(revision) or {} for revision in (commit, *parents)]
+        references = {listed["reference_gen"] for listed in named if listed.get("reference_gen")}
+        air = {path for listed in named for path in listed.get("air", [])}
+        if (changed_part(lambda revision: definitions(entry(revision), revision), tuple(sorted(references)),
+                         commit, parents)
+                or changed_part(lambda revision: air_profile(entry(revision), revision), tuple(sorted(air)),
+                                commit, parents)):
+            return True
+    return False
 
 
 @functools.lru_cache(maxsize=None)
 def change_of(commit):
     """The merged change a commit came with: the pull requests named by the first merge that brought
     it in, else the commit itself."""
+    if commit.startswith(RECORD):
+        return commit
     for line in git_lines("log", "--merges", "--ancestry-path", "--topo-order", "--reverse",
                           "--format=%P%x09%s", f"{commit}..HEAD"):
         parents, _, subject = line.partition("\t")
@@ -1248,21 +1324,39 @@ def change_of(commit):
     return commit[:10]
 
 
-def output_changes(workload):
-    """({commit: changed parts}, unexplained parts) of a workload's output since its baseline."""
+class Unfetched(RuntimeError):
+    """This clone lacks a part of the history."""
+
+
+@functools.lru_cache(maxsize=None)
+def require_history(base):
+    """Refuse a history in which some change since `base` is out of sight."""
+    # A shallow clone cuts the history at commits without parents: such a commit would look like one
+    # that added every line.
+    if not git_object(base) or git_lines("rev-list", "--max-parents=0", f"{base}..HEAD"):
+        raise Unfetched(f"the history since {base[:10]} is incomplete (git fetch --unshallow)")
+    git_lines("merge-base", "--is-ancestor", base, "HEAD")
+
+
+def output_changes(budgets, workload):
+    """The commits since a workload's baseline that changed what determines its output, each one,
+    also when another commit undid the change. An automatic merge changes nothing of its own."""
     base = workload["budget"]["recorded"]["revision"]
-    git_lines("cat-file", "-e", base + "^{commit}")
-    if git_lines("rev-list", "--max-parents=0", f"{base}..HEAD"):
-        # A shallow clone cuts the history there: that commit would look like one that added every line.
-        raise RuntimeError(f"the history since {base[:10]} is incomplete (git fetch --unshallow)")
-    if request(workload) != request(budgets_at("HEAD").get(workload["id"])):
+    require_history(base)
+    if request(workload) != request(entry_at("HEAD", workload["id"])):
         raise RuntimeError(f"{workload['id']}: commit the changed workload entry first")
-    found, left = collections.Counter(), []
-    for paths, view in output_facets(workload):
-        commits, unexplained = attribute(base, paths, view)
-        found.update(commits)
-        left += unexplained
-    return found, left
+    revisions = [base, *(change[0] for change in touching(base, (budgets_path(),)))]
+    past = {revision: parsed(git_object(revision, budgets_path())).get("workloads", []) for revision in revisions}
+    listed = [entry for entries in (*past.values(), budgets["workloads"]) for entry in entries]
+
+    def paths(ident=None):
+        """The files and directories that the entries of a workload (of all) ever named."""
+        return {path for entry in listed if ident in (None, entry["id"])
+                for path in (entry.get("reference_gen"), *entry["air"]) if path} | {budgets_path()}
+
+    own = paths(workload["id"])
+    return [change[0] for change in touching(base, tuple(sorted(paths())))
+            if not own.isdisjoint(change[2]) and changed_output(workload, change)]
 
 
 def missing_evidence(budgets, workload, commits):
@@ -1289,49 +1383,108 @@ def write_evidence(budgets, workload, commits):
                 row[key].append(value)
 
 
-def comparable(workload):
-    """Workloads whose output change can be explained: one with a baseline and a reference."""
-    return bool(workload.get("budget")) and workload.get("reference_gen") is not None
+def evidence_errors(budgets, found):
+    """Evidence rows that name something `found` ({workload id: commits}) does not have. A workload
+    rebaselined since is no longer in `found` with the commits of its old rows."""
+    errors, current = [], {}
+    for workload in budgets["workloads"]:
+        commits = found.get(workload["id"], [])
+        for row in evidence_of(budgets, workload):
+            current.setdefault(id(row), set()).add(workload["id"])
+            if not any(commit in commits or commit.startswith(RECORD) for commit in row["commits"]):
+                errors.append(f"output_evidence {row['change']}: none of its commits changed {workload['id']}")
+    known = {commit for commits in found.values() for commit in commits}
+    return errors + [f"output_evidence {row['change']}: {commit[:10]} changed no output"
+                     for row in budgets.get("output_evidence", []) for commit in row["commits"]
+                     if commit not in known and not commit.startswith(RECORD)
+                     and (current.get(id(row)) == set(row["workloads"]) or not git_object(commit))]
+
+
+def output_errors(workload, reference):
+    """Why the output the gate expects is not the reference translation (its bytes): the hash is that of
+    the recorded first line and the reference's definitions."""
+    expected = expected_output(workload["budget"])
+    if not isinstance(expected.get("record"), str):
+        return ["its first line is not recorded (accept-output)"]
+    first = expected["record"].encode() + b"\n" if expected["record"] else b""
+    if hashlib.sha256(first + lean_body(reference)).hexdigest() != expected["sha256"]:
+        return [f"the output the gate expects is not {workload['reference_gen']} (accept-output)"]
+    return []
+
+
+def waiting_errors(budgets):
+    """The recorded number of proof modules without a limit never rises, on any branch merged since."""
+    before = [parsed(git_object(change[0], budgets_path())).get(WAITING)
+              for base in {workload["budget"]["recorded"]["revision"] for workload in budgets["workloads"]
+                           if workload.get("budget")}
+              for change in touching(base, (budgets_path(),))]
+    least = min((count for count in before if count is not None), default=None)
+    count = budgets.get(WAITING, 0)
+    return [f"{WAITING} rose from {least} to {count}"] if least is not None and count > least else []
 
 
 def output_changes_command(args, budgets):
-    code = 0
-    for workload in filter(comparable, budgets["workloads"]):
-        ident = workload["id"]
-        commits, left = output_changes(workload)
+    comparable = [workload for workload in budgets["workloads"] if workload.get("budget")]
+    if args.allow_unfetched:
+        try:
+            for workload in comparable:
+                require_history(workload["budget"]["recorded"]["revision"])
+        except Unfetched as error:
+            print(f"output changes not checked: {error}")
+            return 0
+    found = {workload["id"]: output_changes(budgets, workload) for workload in comparable}
+    errors = []
+    for workload in comparable:
+        ident, commits = workload["id"], found[workload["id"]]
         if args.write:
             write_evidence(budgets, workload, commits)
         missing = missing_evidence(budgets, workload, commits)
-        code = code or bool(left or missing)
-        for part in left:
-            print(f"unexplained: {ident}: no commit since the baseline explains {part!r}")
-        print(f"{ident}: {len(commits)} commit(s) changed the output" + (
-            f", {len(missing)} without evidence" if missing else ""))
-        for commit, parts in sorted(commits.items(), key=lambda item: -item[1]):
-            print(f"  {commit[:10]} {change_of(commit)}: {parts} part(s)"
-                  + (" (no evidence)" if commit in missing else ""))
+        print(f"{ident}: {len(commits)} commit(s) changed the output")
+        for commit in commits:
+            print(f"  {commit[:10]} {change_of(commit)}" + (" (no evidence)" if commit in missing else ""))
+        errors += [f"{ident}: no evidence for {commit[:10]}" for commit in missing]
+        errors += [f"{ident}: {error}" for error in
+                   output_errors(workload, git_object("HEAD", workload["reference_gen"]))]
+    errors += evidence_errors(budgets, found) + waiting_errors(budgets)
     if args.write:
         write_json(args.budgets, budgets)
-    return int(code)
+    for error in errors:
+        print(f"error: {error}")
+    return 1 if errors else 0
 
 
 def accept(budgets, workload, output, explain=output_changes):
     """Make `output` the one the gate expects of `workload`; ValueError unless it is the reference
-    translation and every commit that changed it since the baseline has evidence. The budgets stay."""
+    translation and every commit that changed it since the baseline has evidence. The budgets stay.
+
+    The reference comparison ignores the first line (the profile record), so a first line that differs
+    from the expected output's is a change of its own, with its own evidence row."""
     budget = workload["budget"]
     if output["sha256"] == budget["output"]["sha256"]:
         budget.pop("accepted_output", None)
+        budget["output"].setdefault("record", output["record"])
         return
     if output["matches_reference"] is not True:
         raise ValueError(f"the output differs from its reference translation {workload.get('reference_gen')}")
-    commits, left = explain(workload)
-    if left or not commits:
+    expected = expected_output(budget)
+    if output["sha256"] == expected["sha256"]:
+        expected.setdefault("record", output["record"])
+    changes = list(explain(budgets, workload))
+    if expected.get("record", output["record"]) != output["record"]:
+        changes.append(RECORD + hashlib.sha256(output["record"].encode()).hexdigest()[:16])
+        write_evidence(budgets, workload, changes[-1:])
+    if not changes:
         raise ValueError("no commit since the baseline explains the change (output-changes)")
-    if missing := missing_evidence(budgets, workload, commits):
-        raise ValueError(f"no evidence for {', '.join(commit[:10] for commit in missing)} "
-                         "(output-changes --write, then state each effect)")
-    if output["sha256"] != expected_output(budget)["sha256"]:
+    if missing := missing_evidence(budgets, workload, changes):
+        names = ", ".join(change if change.startswith(RECORD) else change[:10] for change in missing)
+        raise ValueError(f"no evidence for {names} (output-changes --write, then state each effect)")
+    if output["sha256"] != expected["sha256"]:
         budget["accepted_output"] = output
+
+
+# What `air2lean` is built from (lakefile.toml).
+TRANSLATOR_SOURCES = ("Air2Lean", "Air2Lean.lean", "ZigLean", "ZigLean.lean", "lakefile.toml",
+                      "lake-manifest.json", "lean-toolchain")
 
 
 def accept_output(args, budgets):
@@ -1339,9 +1492,10 @@ def accept_output(args, budgets):
                 if workload.get("budget") and (not args.workload or workload["id"] in args.workload)]
     if unknown := set(args.workload or ()) - {workload["id"] for workload in selected}:
         raise RuntimeError(f"unknown workloads: {', '.join(sorted(unknown))}")
-    inputs = {path for workload in selected for path in (workload["reference_gen"], *workload["air"]) if path}
-    if dirty := git_lines("status", "--porcelain", "--untracked-files=no", "--", *sorted(inputs)):
-        raise RuntimeError(f"commit the references and AIR first: {', '.join(dirty)}")
+    inputs = {path for workload in selected for path in (workload["reference_gen"], *workload["air"])}
+    if dirty := git_lines("status", "--porcelain", "--untracked-files=all", "--", *sorted(inputs),
+                          *TRANSLATOR_SOURCES):
+        raise RuntimeError(f"commit the references, AIR and translator sources first: {', '.join(dirty)}")
     refused = 0
     with tempfile.TemporaryDirectory(prefix="air2lean-accept-") as work:
         for workload in selected:
@@ -1351,10 +1505,7 @@ def accept_output(args, budgets):
                 run = subprocess.run([str(part) for part in command], capture_output=True, text=True, timeout=600)
                 if run.returncode != 0:
                     raise ValueError(f"the translator exited {run.returncode}: {run.stderr.strip()}")
-                accept(budgets, workload, {
-                    "bytes": generated.stat().st_size, "sha256": digest(generated),
-                    "matches_reference": matches_reference(generated, workload["reference_gen"]),
-                    "revision": git("rev-parse", "HEAD")})
+                accept(budgets, workload, {**output_of(workload, generated), "revision": git("rev-parse", "HEAD")})
             except ValueError as error:
                 refused += 1
                 print(f"refused: {workload['id']}: {error}")
@@ -1373,6 +1524,8 @@ def modules_command(args, budgets):
                 changed += 1
                 print(f"{workload['id']}: {sign} {name}")
         workload["proof_modules"] = wanted
+    # It only falls: a new module needs a limit, not a higher count.
+    budgets[WAITING] = min(budgets.get(WAITING, 0), sum(len(unbudgeted_modules(w)) for w in budgets["workloads"]))
     if args.write:
         write_json(args.budgets, budgets)
         return 0
@@ -1435,6 +1588,8 @@ def main(argv=None):
     cha = sub.add_parser("output-changes", help="static: the merged commits behind each changed output")
     cha.add_argument("--budgets", type=Path, default=BUDGETS)
     cha.add_argument("--write", action="store_true", help="add the missing evidence rows (output_evidence)")
+    cha.add_argument("--allow-unfetched", action="store_true",
+                     help="report and pass in a clone without the history since the baselines (CI)")
     acc = sub.add_parser("accept-output", help="expect a changed output that has evidence")
     acc.add_argument("--budgets", type=Path, default=BUDGETS)
     acc.add_argument("--air2lean", default=str(ROOT / ".lake/build/bin/air2lean"))
@@ -1466,9 +1621,8 @@ def main(argv=None):
             return 1
     if args.command == "validate":
         pending = sum(workload.get("budget") is None for workload in budgets["workloads"])
-        unbudgeted = sum(len(unbudgeted_modules(workload)) for workload in budgets["workloads"])
         print(f"{len(budgets['workloads'])} workloads, {pending} pending; status {budgets['status']}; "
-              f"{unbudgeted} proof modules wait for the next rebaseline")
+              f"{budgets.get(WAITING, 0)} proof modules wait for the next rebaseline")
         return 0
     if args.command in ("output-changes", "accept-output"):
         try:

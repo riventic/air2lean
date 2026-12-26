@@ -114,6 +114,7 @@
       }
     ]
   },
+  "waiting_proof_modules": 60,
   "workloads": [
     {
       "id": "basic",
@@ -227,7 +228,8 @@
           "bytes": 9275,
           "sha256": "1a897a2db0eae0a71ef095ef62dd2043cba0c814322e92fc55a8436d16fa8ece",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -347,7 +349,8 @@
           "bytes": 30211,
           "sha256": "6a27c870f7b6eb37ed703edbfefae8374985d4e54658f8ce856c2881572461b9",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"znver4\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"adx\",\"aes\",\"allow_light_256_bit\",\"avx\",\"avx2\",\"avx512bf16\",\"avx512bitalg\",\"avx512bw\",\"avx512cd\",\"avx512dq\",\"avx512f\",\"avx512ifma\",\"avx512vbmi\",\"avx512vbmi2\",\"avx512vl\",\"avx512vnni\",\"avx512vpopcntdq\",\"bmi\",\"bmi2\",\"branchfusion\",\"clflushopt\",\"clwb\",\"clzero\",\"cmov\",\"crc32\",\"cx16\",\"cx8\",\"evex512\",\"f16c\",\"fast_15bytenop\",\"fast_bextr\",\"fast_dpwssd\",\"fast_imm16\",\"fast_lzcnt\",\"fast_movbe\",\"fast_scalar_fsqrt\",\"fast_scalar_shift_masks\",\"fast_variable_perlane_shuffle\",\"fast_vector_fsqrt\",\"fma\",\"fsgsbase\",\"fsrm\",\"fxsr\",\"gfni\",\"idivq_to_divl\",\"invpcid\",\"lzcnt\",\"macrofusion\",\"mmx\",\"movbe\",\"mwaitx\",\"nopl\",\"pclmul\",\"pku\",\"popcnt\",\"prfchw\",\"rdpid\",\"rdpru\",\"rdrnd\",\"rdseed\",\"sahf\",\"sbb_dep_breaking\",\"sha\",\"shstk\",\"slow_shld\",\"smap\",\"smep\",\"sse\",\"sse2\",\"sse3\",\"sse4_1\",\"sse4_2\",\"sse4a\",\"ssse3\",\"vaes\",\"vpclmulqdq\",\"vzeroupper\",\"wbnoinvd\",\"x87\",\"xsave\",\"xsavec\",\"xsaveopt\",\"xsaves\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -469,7 +472,8 @@
           "bytes": 64850,
           "sha256": "37508e6259ea0014b472768d8e4f6df2d100c05830a5bbbe6bd11d8797a6cea8",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"znver4\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"adx\",\"aes\",\"allow_light_256_bit\",\"avx\",\"avx2\",\"avx512bf16\",\"avx512bitalg\",\"avx512bw\",\"avx512cd\",\"avx512dq\",\"avx512f\",\"avx512ifma\",\"avx512vbmi\",\"avx512vbmi2\",\"avx512vl\",\"avx512vnni\",\"avx512vpopcntdq\",\"bmi\",\"bmi2\",\"branchfusion\",\"clflushopt\",\"clwb\",\"clzero\",\"cmov\",\"crc32\",\"cx16\",\"cx8\",\"evex512\",\"f16c\",\"fast_15bytenop\",\"fast_bextr\",\"fast_dpwssd\",\"fast_imm16\",\"fast_lzcnt\",\"fast_movbe\",\"fast_scalar_fsqrt\",\"fast_scalar_shift_masks\",\"fast_variable_perlane_shuffle\",\"fast_vector_fsqrt\",\"fma\",\"fsgsbase\",\"fsrm\",\"fxsr\",\"gfni\",\"idivq_to_divl\",\"invpcid\",\"lzcnt\",\"macrofusion\",\"mmx\",\"movbe\",\"mwaitx\",\"nopl\",\"pclmul\",\"pku\",\"popcnt\",\"prfchw\",\"rdpid\",\"rdpru\",\"rdrnd\",\"rdseed\",\"sahf\",\"sbb_dep_breaking\",\"sha\",\"shstk\",\"smap\",\"smep\",\"sse\",\"sse2\",\"sse3\",\"sse4_1\",\"sse4_2\",\"sse4a\",\"ssse3\",\"vaes\",\"vpclmulqdq\",\"vzeroupper\",\"wbnoinvd\",\"x87\",\"xsave\",\"xsavec\",\"xsaveopt\",\"xsaves\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}"
         }
       }
     },
@@ -586,7 +590,8 @@
           "bytes": 17952,
           "sha256": "7a5327843c490795b0f12f6d54a9c6d12b7db724e2a348bfecb684d2b51a97e0",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}"
         }
       }
     },
@@ -696,7 +701,8 @@
           "bytes": 16442,
           "sha256": "13aee9190341c24273b78e58eb7929d4b01cd26df67cdd99226bcf5e5d4d261a",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -815,7 +821,8 @@
           "bytes": 40577,
           "sha256": "3b03e55266d39962156192cd93b0b42958f2607a37458cf974d2dce55734e706",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"compiler-rt\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -1000,7 +1007,8 @@
           "bytes": 109208,
           "sha256": "e0027c51d7f32d40a9f16bcd69175f333f3596ab7651229d4cfb9651d1e041da",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"none\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"apple_m1\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm\",\"zcz\",\"zcz_gp\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"aarch64-macos.13.0...15.6-none\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -1114,7 +1122,8 @@
           "bytes": 4928,
           "sha256": "eab97180a9d9379d58fcdd15d6403440921d3bca71216c37b9d16d280dad042b",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}"
         }
       }
     },
@@ -1256,7 +1265,8 @@
           "bytes": 27489,
           "sha256": "33b1aaa8aa47b7332d4569b259a183bf72c6efd854f80cc61ed170fffe0321d0",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"none\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"apple_m1\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"aarch64-macos.13.0...15.6-none\",\"zig_version\":\"0.16.0\"}}"
         }
       }
     },
@@ -1366,7 +1376,8 @@
           "bytes": 4630,
           "sha256": "8b6b8d2a565c98d3e462811125bf96162bea4de3d2de140bca92a8a52491a690",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -1476,7 +1487,8 @@
           "bytes": 4397,
           "sha256": "bafce77739e13649612509a8e7375a95080c5a53c23d269b69ea352130ad57b4",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -1588,7 +1600,8 @@
           "bytes": 7917,
           "sha256": "338267b6cf45e8ea01a51170f3459af78e8f096d197746129bf8e4d9024f6190",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -1704,7 +1717,8 @@
           "bytes": 19179,
           "sha256": "6c61f3df5fcb3da218738900fcda174650389c2337778d7079516783d174794c",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}"
         }
       }
     },
@@ -1814,7 +1828,8 @@
           "bytes": 3812,
           "sha256": "556bf4e1384137d76311cf11b96e22e302cca8cb3f2b79aa37f37c28c0d7823a",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -1931,7 +1946,8 @@
           "bytes": 9784,
           "sha256": "bb48968f6de8b896eccebee87219b07ee28c5853d562f0eefb3516a1c812ce9c",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -2040,7 +2056,8 @@
           "bytes": 3668,
           "sha256": "94d419e96580b7eca751dbde4244f4d9e8db7841fcc6f6179b95b6de74b74c60",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.16-gnu.2.31\",\"zig_version\":\"0.15.2\"}}"
         }
       }
     },
@@ -2211,7 +2228,8 @@
           "bytes": 79023,
           "sha256": "bc6297b0d984c2a8d38ffb98b86eb2b3f6358ced0a20e74b1b90dea81d78a709",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...6.19-gnu.2.31\",\"zig_version\":\"0.16.0\"}}"
         }
       }
     },
@@ -2342,7 +2360,8 @@
           "bytes": 28636,
           "sha256": "f1ac9c5467f2690549187c8953e3db2dc9524c57adf8c8d816c614dfc5f5c1f7",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"none\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"apple_m1\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"aes\",\"aggressive_fma\",\"alternate_sextload_cvt_f32_pattern\",\"altnzcv\",\"am\",\"arith_bcc_fusion\",\"arith_cbz_fusion\",\"ccdp\",\"ccidx\",\"ccpp\",\"complxnum\",\"contextidr_el2\",\"crc\",\"disable_latency_sched_heuristic\",\"dit\",\"dotprod\",\"el2vmsa\",\"el3\",\"flagm\",\"fp16fml\",\"fp_armv8\",\"fptoint\",\"fullfp16\",\"fuse_address\",\"fuse_aes\",\"fuse_arith_logic\",\"fuse_crypto_eor\",\"fuse_csel\",\"fuse_literals\",\"jsconv\",\"lor\",\"lse\",\"lse2\",\"mpam\",\"neon\",\"nv\",\"pan\",\"pan_rwv\",\"pauth\",\"perfmon\",\"predres\",\"ras\",\"rcpc\",\"rcpc_immo\",\"rdm\",\"sb\",\"sel2\",\"sha2\",\"sha3\",\"specrestrict\",\"ssbs\",\"store_pair_suppress\",\"tlb_rmi\",\"tracev8_4\",\"uaops\",\"v8_1a\",\"v8_2a\",\"v8_3a\",\"v8_4a\",\"v8a\",\"vh\",\"zcm_fpr64\",\"zcm_gpr64\",\"zcz\",\"zcz_gp\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"aarch64-macos.13.0...15.6-none\",\"zig_version\":\"0.16.0\"}}"
         }
       }
     },
@@ -2426,7 +2445,8 @@
           "bytes": 4924,
           "sha256": "4e02538d0c648805f2caac643dd77e46d89f56c3a884500cc232053506746956",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"admission\":\"asm-cpu-features\",\"asm_cpu_features\":[\"lzcnt\",\"popcnt\"],\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -2507,7 +2527,8 @@
           "bytes": 26937,
           "sha256": "031af18a2c59182031a1f6e7b0bdf5d4e56d1ce415ca20a52a3654d94078b314",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -2588,7 +2609,8 @@
           "bytes": 9271,
           "sha256": "108c56a3632490f328e6ad3ccea7101c089463e52390b9614988fd6e9e583392",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -2669,7 +2691,8 @@
           "bytes": 4626,
           "sha256": "2faf7818a539ba8e742e5bd94d90cc6fabeca915d984ff24130fbf4c116f956a",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -2696,7 +2719,8 @@
           "sha256": "1448c5b7190c32b064b00e753077ff176f7792e0df2b7f0a4b646b90cd51dd91",
           "matches_reference": true,
           "functions": 10,
-          "input_bytes": 16290
+          "input_bytes": 16290,
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         },
         "phases": {
           "check": {
@@ -2829,7 +2853,8 @@
           "bytes": 40655,
           "sha256": "58bfa84a38d353d1f83bfe8ca2ca69d175b5982abb9e9c11c1a7dde86fa0681d",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"admission\":\"no-libc\",\"correspondence\":\"model\",\"float_semantics\":\"compiler-rt\",\"profile\":{\"abi\":\"gnu\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-gnu.2.31\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -2910,7 +2935,8 @@
           "bytes": 7913,
           "sha256": "2328038445f3acb969bfc6ea11794d5f98f917f9a1a9191ed12541df4a67aef7",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -2991,7 +3017,8 @@
           "bytes": 19175,
           "sha256": "8ecd72f6e500083ebed30d193ce08ca44b7aa5bea1ba236f9ab1013be8f3df18",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3072,7 +3099,8 @@
           "bytes": 64465,
           "sha256": "4085dd07f48bcbcae534d58cb816e64ef0a147c0ba6377c82d6a57f9f6cc6f54",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3231,7 +3259,8 @@
           "bytes": 88224,
           "sha256": "dc12311905ec4d692cc4fdb6e48188883df1131c53fe1132d7fe843e7052aada",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3312,7 +3341,8 @@
           "bytes": 3808,
           "sha256": "8c0e6125079e3c8b20ac3eb1bfad4a28205524e564f54d206085c7d84cdc919b",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3393,7 +3423,8 @@
           "bytes": 9780,
           "sha256": "1a877ad21d96fe37e9b17eae2cc920b884de87094266a945c0f9f3bc1def32d0",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3474,7 +3505,8 @@
           "bytes": 3664,
           "sha256": "ec1dca0905caf10fe8bff3870c802ccc546bb7b6db2dce4649862836c021c422",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3555,7 +3587,8 @@
           "bytes": 29796,
           "sha256": "54adb3ceb7fab8598cb939190383c5a68aed2ef629bed38b3d8381b408ad93a9",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3636,7 +3669,8 @@
           "bytes": 74850,
           "sha256": "3f6ab2a79f92e197fa35d57b4a05778e2ba33487b93995f0329f6daa5d25a338",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3717,7 +3751,8 @@
           "bytes": 28084,
           "sha256": "193cf47e26f5d2c0dc53a8d09b7d9650cca987a8e646ed7fd9b8505803d55338",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3798,7 +3833,8 @@
           "bytes": 16438,
           "sha256": "2054c2afe08b8ec100c3f15966bfa9790ff6adcb182dd145cb510c8f5b8a44cf",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     },
@@ -3879,7 +3915,8 @@
           "bytes": 17948,
           "sha256": "499c54223730e4502482da9ae80fa345194fbd7861e5433ab3edb56b5edacd95",
           "matches_reference": true,
-          "revision": "c73ad7007b3863c5027853c2c4330d131add1343"
+          "revision": "c73ad7007b3863c5027853c2c4330d131add1343",
+          "record": "-- air2lean-profile: {\"correspondence\":\"model\",\"float_semantics\":\"ieee\",\"profile\":{\"abi\":\"musl\",\"backend\":\"stage2_llvm\",\"build_mode\":\"ReleaseSafe\",\"cpu\":\"x86_64\",\"endian\":\"little\",\"error_layout\":\"type-table\",\"error_set_bits\":16,\"error_tracing\":false,\"export_stage\":\"analyzed-air\",\"features\":[\"64bit\",\"cmov\",\"cx8\",\"fxsr\",\"idivq_to_divl\",\"macrofusion\",\"mmx\",\"nopl\",\"slow_3ops_lea\",\"slow_incdec\",\"sse\",\"sse2\",\"vzeroupper\",\"x87\"],\"float_mode\":\"per-instruction\",\"name\":\"abi64-le-v1\",\"pointer_bits\":64,\"schema\":12,\"target_triple\":\"x86_64-linux.5.10...7.2-musl\",\"zig_version\":\"0.17.1\"}}"
         }
       }
     }
@@ -3974,7 +4011,8 @@
         "pointers",
         "recursion",
         "threads",
-        "layout-0.17.1"
+        "layout-0.17.1",
+        "sync"
       ]
     },
     {
@@ -4367,7 +4405,7 @@
     {
       "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
       "change": "#1066",
-      "effect": "a pointer decoded from bytes checks its alignment (`Zig.ptrEncAligned`)",
+      "effect": "a pointer decoded from bytes checks its alignment (`Zig.ptrEncAligned`); the same pull request takes it back (`0d2767a952`)",
       "commits": [
         "a1cc7bd83e5a71ad8813aad67cdaf9c6d1d803f2"
       ],
@@ -4482,6 +4520,70 @@
       ],
       "workloads": [
         "lists-0.17.1"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "#1201",
+      "effect": "the AIR records its complete target profile: `libmImpl` names it instead of a legacy model (floatops), and it is the first line's (slices); a merge conflict in the asm goldens keeps the re-exported ones, with their profile",
+      "commits": [
+        "21315f5af16c0947d790a6a3679a9b4143602836",
+        "3462ff95026ca072ad85aad64c3f5a41204f13dd"
+      ],
+      "workloads": [
+        "slices",
+        "floatops",
+        "asm",
+        "floatops-0.17.1"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "#939",
+      "effect": "the example's 0.15.2 goldens are added as schema 12, with their target profile (first line; no definition changes)",
+      "commits": [
+        "9d81545ac4ef3b4fe99c71d2bfd33a7e16e9bb27"
+      ],
+      "workloads": [
+        "slices"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "#1333",
+      "effect": "a merge conflict between #1292's `Zig.Enc.record` and #1270's `Zig.boolEncLoose` keeps one side; `343c180f0d` regenerates both files",
+      "commits": [
+        "5b3d5de33988ab9b2ed84b16999cb2ca9697b657"
+      ],
+      "workloads": [
+        "threadsync",
+        "sync"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "#840",
+      "effect": "a merge conflict in the translation of `broadcast` and the wake it calls keeps one side; the next commit regenerates it",
+      "commits": [
+        "51d5db2b608ef97ab280864e92a88e48ab472866"
+      ],
+      "workloads": [
+        "threadsync"
+      ]
+    },
+    {
+      "since": "446c159cf85bfe6666fae5e35d97c9955bea2745",
+      "change": "#1066",
+      "effect": "pointers in memory have the plain encoding again: `a1cc7bd83e`'s `Zig.ptrEncAligned` is gone",
+      "commits": [
+        "0d2767a9525ba6b24086016ec9dc79abe71f6692"
+      ],
+      "workloads": [
+        "atomics",
+        "threads",
+        "atomics-0.17.1",
+        "lists-0.17.1",
+        "threads-0.17.1"
       ]
     }
   ]

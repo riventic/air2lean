@@ -8165,7 +8165,9 @@
         {"name": "perf-portable-limits-not-selected", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-accepted-output-not-the-reference", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-accepted-output-without-evidence", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
-        {"name": "perf-unexplained-change-dropped", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-merge-edit-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-foreign-accepted-output", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-waiting-modules-rise", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-unlisted-proof-module-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-foreign-calibration-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
       ]
