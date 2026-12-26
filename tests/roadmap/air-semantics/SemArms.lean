@@ -944,7 +944,8 @@ def copyChecks : List Check :=
   inRegs "path.field" (pathFn #[⟨8, tPU8, .fieldPtr (.inst 4) 2⟩]) false,
   -- Nor does one whose type claims an alignment that its base, or its offset, does not give.
   inRegs "path.align.two" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 2) } true,
-  inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 8) } false,
+  -- (`y` is at offset 0, which every alignment divides: only the base's alignment tells.)
+  inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU32 (ptrLayout 8) } false,
   inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP (
     { size := some 8, align := some 4, offsets := #[5, 0] }) } false,
   -- The parts of an undefined local that no store wrote stay undefined.

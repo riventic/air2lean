@@ -115,7 +115,7 @@ theorem absorbed_run : letI := ticking
   rw [(@waitRun ticking _ _ _).2]; decide +kernel
 
 /-- **`error.Timeout` does not say that nobody signaled.** -/
-theorem timeout_not_unsignaled : ¬ ∀ (e : Os.HasEnv) l w,
+theorem timeout_not_unsignaled : ¬ ∀ (e : Os.HasEnv) (l : List Nat) w,
     outcome (@run e _ (@mainWait e true deadline) l boxMem signaler) = some (.error "Timeout", w) →
       ∀ s ∈ w, s ≠ Enc.encode (BitVec.ofNat 32 (1 + 65536 * 1)) := fun h =>
   h ticking _ _ absorbed_run _ (.tail _ (.tail _ (.head _))) rfl
