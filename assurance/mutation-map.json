@@ -6956,6 +6956,9 @@
         {"name": "cell-path-offset-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-reads-whole", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-writes-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-unit-unset", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-unit-unspecified", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-unit-top-only", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-partial-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
 
         {"name": "struct-wrong-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
