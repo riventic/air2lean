@@ -40,10 +40,12 @@ def counterWith (unlock : Ptr → Io → ConcM Tgt Unit) : ConcM Tgt (Except Err
 theorem counterWith_unlock : counterWith Io_Mutex_unlock = mutexCounter ⟨⟩ := by
   have h : counterWork Io_Mutex_unlock = work := by
     funext p
-    have hb : work.loop4 = Counted.bodyOf Io_Mutex_lockUncancelable Io_Mutex_unlock 16 20
-        Sync.MutexCounter.worker.cnt .br6 .br3 Sync.MutexCounter.worker.kB :=
+    have hb : Sync.MutexCounter.worker.body = Counted.bodyOf Io_Mutex_lockUncancelable
+        Io_Mutex_unlock 16 20 Sync.MutexCounter.worker.cnt _ _ Sync.MutexCounter.worker.kB :=
       funext Sync.MutexCounter.worker.body_eq
-    exact (hb ▸ (Sync.MutexCounter.worker.work_eq p).symm :)
+    refine Eq.trans ?_ (Sync.MutexCounter.worker.work_eq p).symm
+    rw [hb]
+    rfl
   rw [counterWith, h]
   exact (Sync.MutexCounter.code.Mn.main_eq ⟨⟩).symm
 
@@ -113,7 +115,7 @@ theorem noWake_ends (k : Nat) :
         some (.error .deadlock) := by
   unfold counterWith counterDispatch counterWork
   simp (config := { unfoldPartialApp := true }) only [Io_Mutex_lockUncancelable,
-    Io_Mutex_lockUncancelable.loop23, Counted.workOf, loop_eq_unroll 2]
+    Io_Mutex_lockUncancelable.loop23, Counted.workOf, loop_eq_unroll 3]
   constructor
   all_goals run_tac kernelRefl
 
