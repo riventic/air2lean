@@ -3,8 +3,8 @@ import AllocFba.Gen
 /-!
 # The translated client evaluates to the native results (`expected.txt`, `native.zig`)
 
-Every `std.mem.Allocator` wrapper and the `FixedBufferAllocator` are translated from the AIR
-(`--allocator-model translated`); `@returnAddress()` reads the oracle `Mem.arbitrary`, so other
+Every `std.mem.Allocator` wrapper and the `FixedBufferAllocator` are translated from the
+AIR; `@returnAddress()` reads the oracle `Mem.arbitrary`, so other
 oracle values give the same results.
 -/
 

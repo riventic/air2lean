@@ -132,7 +132,7 @@ theorem LeOnS.spawnC {t : Tgt} (h : P t) : LeOnS P (Zig.spawnC t : Zig.CM Tgt σ
   .lift (.sync _ fun _ ht => Option.some.inj ht ▸ h)
 
 theorem LeOnS.joinC (tid : Zig.ThreadId) : LeOnS P (Zig.joinC tid : Zig.CM Tgt σ Unit) :=
-  .lift (.discard (.sync _ nofun))
+  .lift (.bind (.liftMem _) fun _ => .sync _ nofun)
 
 end Rules
 
@@ -140,7 +140,7 @@ end Rules
 
 namespace Whole
 
-open Zig.Sched (TS Paused State Out outOf settle turnTrace go nextWith startWith canGo)
+open Zig.Sched (TS Paused State Out outOf settle turnTrace tail mainEnds go nextWith startWith canGo)
 
 variable {Tgt α β : Type} {P : Tgt → Prop}
 
@@ -257,19 +257,40 @@ theorem anyRunning_eq {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) : s�
       generalize kids₁[i] = a; generalize kids₂[i] = b
       intro hi this; cases this <;> exact hi
 
+/-- Whether a detached thread still runs is read from the stops and the memory alone. -/
+theorem detachedRuns_eq {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) (m : Mem) :
+    s₁.detachedRuns m = s₂.detachedRuns m := by
+  obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
+  unfold State.detachedRuns
+  rw [Bool.eq_iff_iff, Array.any_eq_true, Array.any_eq_true]
+  simp only [Array.size_zipIdx, Array.getElem_zipIdx]
+  constructor
+  · rintro ⟨i, h₁, hi⟩
+    refine ⟨i, hs ▸ h₁, ?_⟩
+    have := hk i h₁ (hs ▸ h₁)
+    revert this hi
+    generalize kids₁[i] = a; generalize kids₂[i]'(hs ▸ h₁) = b
+    intro hi this; cases this <;> exact hi
+  · rintro ⟨i, h₂, hi⟩
+    refine ⟨i, hs ▸ h₂, ?_⟩
+    have := hk i (hs ▸ h₂) h₂
+    revert this hi
+    generalize kids₁[i]'(hs ▸ h₂) = a; generalize kids₂[i] = b
+    intro hi this; cases this <;> exact hi
+
 theorem settle_rel {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) (t : Zig.ThreadId) {n : Nat}
     {x y : CoN Tgt (β × Mem) n} (hxy : LeOn P x y) : ResRel P (settle t s₁ x) (settle t s₂ y) := by
+  have hl (m : Mem) : s₁.leaks m = s₂.leaks m := by simp only [State.leaks, detachedRuns_eq h]
   obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
   cases hxy with
   | bot y => exact .none _
   | leaf r =>
     rcases r with e | ⟨v, m⟩
     · exact .error _
-    · simp only [settle]
+    · simp only [settle, hl]
       split
-      · exact .ok _ _ _ _ _ .done ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
       · exact .error _
-      · exact .none _
+      · exact .ok _ _ _ _ _ .done ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
   | sync op m₀ k₁ k₂ hop hk' =>
     exact .ok _ _ _ _ _ (.paused _ op k₁ k₂ hop hk') ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
 
@@ -383,6 +404,69 @@ theorem turn_rel (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t))
     rw [hmem]
     exact settle_rel hu t (hk' _ _)
 
+/-- Related stops of the kid `i` keep the states related. -/
+theorem StateRel.setKid {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) (i : Nat) {t₁ t₂ : TS Tgt Unit}
+    (ht : TSRel P t₁ t₂) :
+    StateRel P { s₁ with kids := s₁.kids.set! i t₁ } { s₂ with kids := s₂.kids.set! i t₂ } := by
+  obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
+  refine ⟨_, _, _, _, _, _, _, hm, by simp only [Array.size_set!, hs], fun j h₁ h₂ => ?_⟩
+  simp only [Array.set!_eq_setIfInBounds]
+  rw [Array.getElem_setIfInBounds (by simpa using h₁), Array.getElem_setIfInBounds (by simpa using h₂)]
+  split
+  · exact ht
+  · exact hk _ _ _
+
+/-- The turns after `main`'s end. -/
+theorem tail_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) (o : Nat → Nat) (r : α × Mem)
+    (fuel : Nat) : ∀ {s₁ s₂ : State Tgt α}, StateRel P s₁ s₂ →
+      (tail env D₁ o r fuel s₁).1 = none ∨ (tail env D₁ o r fuel s₁).1 = (tail env D₂ o r fuel s₂).1 := by
+  induction fuel with
+  | zero => intros; exact .inr rfl
+  | succ fuel ih =>
+    intro s₁ s₂ h
+    simp only [tail, ready_eq h]
+    generalize s₂.ready = ready
+    split
+    · exact .inr rfl
+    obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
+    have rel (step : Nat) (trace : Array Nat) :
+        StateRel P ⟨m₁, kids₁, mem, step, trace⟩ ⟨m₂, kids₂, mem, step, trace⟩ :=
+      ⟨_, _, _, _, _, _, _, hm, hs, hk⟩
+    simp only [State.choose, Nat.add_one_ne_zero, ↓reduceIte]
+    split
+    · exact .inr rfl
+    generalize ready[(_ : Nat)]! = t
+    rcases kids_getElem? hs hk (t - 1) with ⟨e₁, e₂⟩ | ⟨t₁, t₂, e₁, e₂, hkid⟩
+    · simp only [e₁, e₂]; exact .inr trivial
+    simp only [e₁, e₂]
+    cases hkid with
+    | done => exact .inr rfl
+    | paused d op k₁ k₂ hop hk' =>
+      have ht := turn_rel env hD fuel o t (rel (step + 1) (trace.push (ready.size + 1)))
+        d op k₁ k₂ hop hk'
+      revert ht
+      dsimp only
+      generalize turnTrace env D₁ fuel o t _ _ = q₁
+      generalize turnTrace env D₂ fuel o t _ _ = q₂
+      obtain ⟨r₁, tr₁⟩ := q₁; obtain ⟨r₂, tr₂⟩ := q₂
+      intro ht
+      cases ht with
+      | none r => exact .inl rfl
+      | error e => exact .inr rfl
+      | ok ts₁ ts₂ v u₁ u₂ hts hu => exact ih (hu.setKid _ hts)
+
+/-- `main`'s end with the same value. -/
+theorem mainEnds_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) (o : Nat → Nat) (fuel : Nat)
+    (v : α) {s₁ s₂ : State Tgt α} (h : StateRel P s₁ s₂) :
+    (mainEnds env D₁ o fuel v s₁).1 = none ∨
+      (mainEnds env D₁ o fuel v s₁).1 = (mainEnds env D₂ o fuel v s₂).1 := by
+  have hd (m : Mem) := detachedRuns_eq h m
+  obtain ⟨m₁, m₂, kids₁, kids₂, mem, step, trace, hm, hs, hk⟩ := h
+  simp only [mainEnds, hd]
+  split
+  · exact tail_le env hD o _ fuel ⟨_, _, _, _, _, _, _, .done, hs, hk⟩
+  · exact .inr rfl
+
 theorem go_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) (o : Nat → Nat) (fuel : Nat) :
     ∀ {s₁ s₂ : State Tgt α}, StateRel P s₁ s₂ →
       (go env D₁ o fuel s₁).1 = none ∨ (go env D₁ o fuel s₁).1 = (go env D₂ o fuel s₂).1 := by
@@ -416,10 +500,11 @@ theorem go_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) (o
         | none r => exact .inl rfl
         | error e => exact .inr rfl
         | ok ts₁ ts₂ v u₁ u₂ hts hu =>
-          obtain ⟨_, _, _, _, _, _, _, _, hs', hk''⟩ := hu
           cases v with
-          | some v => exact .inr rfl
-          | none => exact ih ⟨_, _, _, _, _, _, _, hts, hs', hk''⟩
+          | some v => exact mainEnds_le env hD o fuel v hu
+          | none =>
+            obtain ⟨_, _, _, _, _, _, _, _, hs', hk''⟩ := hu
+            exact ih ⟨_, _, _, _, _, _, _, hts, hs', hk''⟩
     · rcases kids_getElem? hs hk (t - 1) with ⟨e₁, e₂⟩ | ⟨t₁, t₂, e₁, e₂, hkid⟩
       · simp only [e₁]; exact .inl trivial
       simp only [e₁, e₂]
@@ -437,14 +522,7 @@ theorem go_le (env : Zig.Env) (hD : ∀ t, P t → LeOnM P (D₁ t) (D₂ t)) (o
         cases ht with
         | none r => exact .inl rfl
         | error e => exact .inr rfl
-        | ok ts₁ ts₂ v u₁ u₂ hts hu =>
-          obtain ⟨_, _, _, _, _, _, _, hm', hs', hk''⟩ := hu
-          refine ih ⟨_, _, _, _, _, _, _, hm', by simp only [Array.size_set!, hs'], fun i h₁ h₂ => ?_⟩
-          simp only [Array.set!_eq_setIfInBounds]
-          rw [Array.getElem_setIfInBounds (by simpa using h₁), Array.getElem_setIfInBounds (by simpa using h₂)]
-          split
-          · exact hts
-          · exact hk'' _ _ _
+        | ok ts₁ ts₂ v u₁ u₂ hts hu => exact ih (hu.setKid _ hts)
 
 end Whole
 

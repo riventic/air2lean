@@ -54,7 +54,7 @@ if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
 python3 -B scripts/lean-deps.py --build tests/roadmap/c-ptr-arith
 python3 -B scripts/fixture-exports.py check c-ptr-arith
 # The retained translation is the fresh one, byte for byte; the library holds its proofs.
-"$translator" "$here/air/0.17.1/cursor" -o "$work/Gen.lean" --allocator-model translated \
+"$translator" "$here/air/0.17.1/cursor" -o "$work/Gen.lean" \
   --namespace CPtrArith --prefix cursor.
 cmp "$work/Gen.lean" "$here/CPtrArith/Gen.lean"
 python3 -B scripts/fixtures.py build CPtrArith

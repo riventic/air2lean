@@ -112,7 +112,8 @@ class InventoryTests(unittest.TestCase):
         self.assertEqual(rows['call_never_inline']['constructor'], 'call')
         self.assertEqual({rows[t]['emit'] for t in ('dbg_stmt', 'dbg_var_val')}, {'erased'})
         self.assertTrue(all(row['emit'] for row in rows.values() if row['constructor']))
-        self.assertEqual(table['fast_math_marker'], '_optimized')
+        # A flagged tag decodes like its strict twin; its regions decide (Air2Lean/FastMath.lean).
+        self.assertEqual(rows['add_optimized']['constructor'], 'fastBin')
         self.assertIn('breakpoint', coverage.table_reasons(table, 'exporter_reason'))
         self.assertIn('runtime_nav_ptr', coverage.table_reasons(table, 'runtime_reason'))
 
@@ -144,12 +145,11 @@ class InventoryTests(unittest.TestCase):
         # An unfixtured tag needs a current request; a rejected tag needs the current reason.
         rows['is_err'].update(disposition='emitted-unfixtured', fixture_request=None)
         rows['prefetch']['rejection']['reason'] = 'stale text'
-        rows['add_optimized']['rejection'] = None
         # A reason recorded under the wrong translator definition is not current.
         rows['breakpoint']['rejection']['definition'] = 'runtimeTagReason?'
         problems = coverage.l14_problems(inventory)
-        self.assertEqual(len(problems), 5, problems)
-        for tag in ('add', 'is_err', 'prefetch', 'add_optimized', 'breakpoint'):
+        self.assertEqual(len(problems), 4, problems)
+        for tag in ('add', 'is_err', 'prefetch', 'breakpoint'):
             self.assertTrue(any(f': {tag}:' in p for p in problems), tag)
         self.assertIsNone(coverage.fixture_request('no_such_tag', ''))
         with patch.dict(coverage.FIXTURE_REQUESTS, {'sub_sat': 'missingFunction'}):

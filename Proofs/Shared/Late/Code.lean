@@ -312,12 +312,12 @@ theorem kid_wp (tgt : Tgt) (g : Gh) (hg : (K.P₂ io b V).init tgt g) (u : Threa
     obtain rfl : u = 2 := hU.shape.by2 (u := u) (by show (G u).2.ph.isBy = true; rw [hsh]; rfl)
     refine WP.map (WP.mono ?_ (K.by_wp io hE G _ d (Res.plain_of hpP) hi' rfl))
     rintro _ G' m' _ ⟨-, h⟩
-    exact qkid hu (.inl rfl) hpP h
+    exact qkid (.inl rfl) hpP h
   | true =>
     obtain rfl : u = 3 := hU.shape.prod (u := u) (by show (G u).2.ph.isProd = true; rw [hsh]; rfl)
     refine WP.map (WP.mono ?_ (K.prod_wp io hM hC G _ d (Res.plain_of hpP) hi' rfl))
     rintro _ G' m' _ ⟨-, h⟩
-    exact qkid hu (.inr rfl) hpP h
+    exact qkid (.inr rfl) hpP h
 
 /-- **The helper's body** keeps its contract, and makes no atomic location and no waiter. -/
 theorem helper_ok (tgt : Tgt) (B R : FAssn) (h : K.Seed tgt B R) :
@@ -334,7 +334,7 @@ theorem dispatch_wp : ∀ (tgt : Tgt) (g : Phased ForkJoin.FG Gh), (K.P io b V).
     ∀ (u : ThreadId) (G : ThreadId → Phased ForkJoin.FG Gh) (m : Mem) (d : Nat), 0 < u → G u = g →
     (K.P io b V).inv G m →
     (K.P io b V).WP u (K.dispatch tgt) ((K.P io b V).QKid u) G { m with current := u } d :=
-  phased_kid rfl rfl rfl fin_gE rfl rfl (ForkJoin.first_kid K.helper_ok) (K.kid_wp io hM hC hE)
+  phased_kid rfl (fun _ _ _ => rfl) rfl fin_gE rfl rfl (ForkJoin.first_kid K.helper_ok) (K.kid_wp io hM hC hE)
 
 end Kids
 
@@ -342,7 +342,7 @@ end Kids
 
 /-- `main`'s post: `late` returns 7, and every thread is joined. -/
 def QM {γ : Type} : Except ErrName (BitVec 32) → (ThreadId → γ) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 7 ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok 7 ∧ allConsumed m
 
 /-- The loop's invariant: `main` holds the mutex at `run`. -/
 def loopInv {σ : Type} (rM : Res) (_ : σ) (G : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
@@ -487,7 +487,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
   obtain ⟨⟨hc, hA⟩, hq₃⟩ := sep_lift.mp hq₃
   subst hf₂
   obtain rfl : b = c := Option.some.inj hc
-  refine WP.bind (ForkJoin.first_spawn (P₂ := K.P₂ io b V) rfl rfl rfl (⟨_, K.hswH _, rfl, rfl⟩ :
+  refine WP.bind (ForkJoin.first_spawn (P₂ := K.P₂ io b V) rfl (fun _ _ _ => rfl) rfl (⟨_, K.hswH _, rfl, rfl⟩ :
     K.Seed _ _ _) hi₃ hq₃ (.of_imp fun _ h => h)
     fun d₁ G₁ m₄ r₄ c _ hi₄ hr₄ hc₄ h0 hkn => ?_)
   obtain rfl : c = 1 := by
@@ -495,7 +495,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     rcases hkn 1 (by decide) h with h | ⟨_, h, _⟩ <;> cases h
   dsimp only
   simp only [StateT.run_bind]
-  refine WP.bind (ForkJoin.first_join (P₂ := K.P₂ io b V) rfl rfl rfl hi₄ (.refl _) hr₄
+  refine WP.bind (ForkJoin.first_join (P₂ := K.P₂ io b V) rfl (fun _ _ _ => rfl) rfl hi₄ hc₄ (.refl _) hr₄
     fun d₂ G₂ m₅ r₅ _ hi₅ hr₅ hc₅ => ?_)
   refine WP.mono (fun a G₃ m₆ d₃ h => ?_) (K.rest_wp io hM hC hE hk hbody hk₂ har has hbs hA d₂ hi₅ hc₅
     (by refine Eq.mp (congrFun ?_ _) hr₅; ac_rfl))

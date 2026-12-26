@@ -100,7 +100,7 @@ theorem Step.rest {t : ThreadId} {m m' : Mem} (hs : L.Step t m m') (hb : L.BlkOk
       have hw : m'.blocks = m.blocks.set! L.b { blk with bytes := writeBytes blk.bytes L.o bs } := by
         rw [h5]; rfl
       obtain ⟨k1, k2, k3⟩ := kmono_write (m' := { m' with current := m.current }) hblk hw
-        (by omega) hk hs.aux
+        (by omega) hlo hk hs.aux
       exact ⟨k1, k2, ld_write hblk (by omega) hw, k3⟩
   refine ⟨hs.threads, hs.csize, hs.clocks, hs.bsize, fun l hl => hs.heap hl, fun l hl => ?_,
     hmeta.1, hmeta.2.1, hmeta.2.2.1, fun b x hx => ?_, fun hw => ?_, fun e he => ?_, hmeta.2.2.2,
@@ -1705,13 +1705,15 @@ theorem Inv.fork {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t c : ThreadId} 
         scOff := so,
         current := t,
         clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
-        threads := m.threads.push { spawner := t, joined := false, gated := gt } } = joinedB m :=
+        threads := m.threads.push { spawner := t, joined := false, gated := gt },
+        born := m.born.push (VClock.bump (m.clocks[t]!) t) } = joinedB m :=
       fun _ => hjb
     have e : ∀ so, L.own (upd (upd G m.threads.size g₀) t g₁) { m with
         scOff := so,
         current := t,
         clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
-        threads := m.threads.push { spawner := t, joined := false, gated := gt } } =
+        threads := m.threads.push { spawner := t, joined := false, gated := gt },
+        born := m.born.push (VClock.bump (m.clocks[t]!) t) } =
         upd (upd (L.own G m) t (L.part g₁)) m.threads.size (L.part g₀) := by
       intro so; funext u
       unfold FLock.own
@@ -1742,6 +1744,17 @@ theorem Inv.fork {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t c : ThreadId} 
     rw [show upd (upd G m.threads.size g₀) t g₁ u = G u by simp [upd, hc', hut]]
     exact hRk _ (hi.res u hu)
 
+/-- **A join call** (`Thread.claim`) keeps the lock's invariant at the same ghost values. -/
+theorem Inv.claim {G : ThreadId → γ} {rX : Res} {m : Mem} {u : ThreadId} {rec : ThreadRec}
+    (hi : L.Inv G rX m) (hr : m.threads[u]? = some rec) : L.Inv G rX (m.claimed u rec) := by
+  obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
+  obtain ⟨hw, hown⟩ := hi.w.claim hr
+  have e : L.own G (m.claimed u rec) = L.own G m := by
+    funext v; unfold FLock.own; rw [joinedB_claimed hr]
+  exact ⟨hw, ⟨rL, by rw [e]; exact ho.setThread u _, hLoff, hLX,
+    fun hf => let ⟨h1, h2⟩ := hF hf; ⟨h1, hown _ _ h2.1, hown _ _ h2.2⟩, hnF⟩, hi.xoff, hi.pdisj,
+    hi.idle, hi.res⟩
+
 /-- A join of `u` by `t`, both out of the lock's code: `t` takes `u`'s part and owns the bytes that
 the two parts gather (`hgat`, as in `FOwned.join`). -/
 theorem Inv.join {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t u : ThreadId} {g : γ}
@@ -1759,6 +1772,7 @@ theorem Inv.join {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t u : ThreadId} 
   have ho' := ho.join ht hut hj hgat
   obtain ⟨hw, hown⟩ := hi.w.join hut hu0 (by exact hout) (by exact huo) hj
   obtain ⟨rec, hr, -, rfl⟩ := Proto.join_eq hj
+  have hrl : rec.released = false := Proto.join_released hj hr
   have hul : u < m.threads.size := (Array.getElem?_eq_some_iff.mp hr).1
   have hjb : ∀ so w, joinedB { m with
       scOff := so,
@@ -1770,7 +1784,7 @@ theorem Inv.join {G : ThreadId → γ} {rX : Res} {m m' : Mem} {t u : ThreadId} 
     unfold joinedB
     simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
     by_cases hw : w = u
-    · subst hw; simp [hu0, hul]
+    · subst hw; simp [hu0, hul, hrl]
     · simp [hw, Ne.symm hw]
   have hpl : L.pl (upd G t g) = L.pl G := by
     rw [pl_upd, hgo, ← hout]; funext w; simp only [LockWord.upd_apply]; split
@@ -2108,6 +2122,11 @@ theorem HB.mono {G G' : ThreadId → γ} {m m' : Mem} {c : VClock} (h : L.HB G m
   · exact .inr (.inl (hbef c hb))
   · exact .inr (.inr (fun u hu hg =>
       VClock.le_trans (hlive u (ht ▸ hu) (hgone u hg)) (hcl u)))
+
+/-- **`HB` over a join call** (`Thread.claim`). -/
+theorem HB.claim {G : ThreadId → γ} {m : Mem} {c : VClock} {u : ThreadId} {rec : ThreadRec}
+    (h : L.HB G m c) : L.HB G (m.claimed u rec) c := by
+  unfold HB LockWord.LiveLe at *; rw [AllLeOn_claimed]; exact h
 
 /-- **`HB` over a step that adds a thread** (a spawn by `t`, which has not ended): the new
 thread's clock is above `t`'s, so a clock below every thread that has not ended is below the new
