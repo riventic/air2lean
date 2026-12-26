@@ -288,7 +288,7 @@ def NextPost {α : Type} (QM : α → (ThreadId → γ) → Mem → Nat → Prop
           (op = .spawn tgt ∧ cop = .yield ∨ op = .spawnGated tgt ∧ cop = .gate)) ∧
     ((∃ op' d', s'.waitsAt t = some (op', d') ∧ P.Charged t op' s'.mem.threads.size G₂ g ∧
         d' + 1 = d) ∨
-     (s'.waitsAt t = some (op, d) ∧ g = G₂ t ∧ op.sleeps = true ∧
+     (s'.waitsAt t = some (op, d) ∧ g = G₂ t ∧ Sleeps t op s.mem s'.mem ∧
         s'.mem.threads.size = s.mem.threads.size ∧ s'.mem.waiters.any (·.1 == t) = true) ∨
      (s'.waitsAt t = none ∧ P.EndCharged t s'.mem.threads.size G₂ g))
 
@@ -359,7 +359,7 @@ theorem next_ok {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
           rw [h4]
       · rcases hch with ⟨hch, hdd⟩ | ⟨rfl, rfl, hkk, hsl, hq⟩
         · exact .inl ⟨p'.op, p'.depth, by simp [Sched.State.waitsAt], hch, hdd⟩
-        · exact .inr (.inl ⟨by simp [Sched.State.waitsAt], rfl, hsl,
+        · exact .inr (.inl ⟨by simp [Sched.State.waitsAt], rfl, hme₁ ▸ hsl,
             by show s₂.mem.threads.size = _; rw [hsize, hkk, hk₁, hsz], hq⟩)
   · -- a kid's turn
     have hgo : Sched.canGo s₁ (i + 1) p₀.op = true := by
@@ -440,7 +440,7 @@ theorem next_ok {α : Type} (env : Env) (henv : env.spawn = .fallible → P.spaw
       · refine ⟨G₂, g, _, _, hw₀, by rw [← hme₁]; exact hltm, hSI g hi hpk, hother, hgrow, ?_⟩
         rcases hch with ⟨hch, hdd⟩ | ⟨rfl, rfl, hkk, hsl, hq⟩
         · exact .inl ⟨p'.op, p'.depth, hself _ rfl, hch, hdd⟩
-        · exact .inr (.inl ⟨hself _ rfl, rfl, hsl,
+        · exact .inr (.inl ⟨hself _ rfl, rfl, hme₁ ▸ hsl,
             by show s₂.mem.threads.size = _; rw [hsize, hkk, hk₁, hsz], hq⟩)
       · exact ⟨G₂, g, _, _, hw₀, by rw [← hme₁]; exact hltm, hSI g hi hfin, hother, hgrow,
           .inr (.inr ⟨hself _ rfl, hend⟩)⟩
@@ -535,11 +535,11 @@ theorem CInv.ready {α : Type} {cr : Nat → (ThreadId → γ) → Nat}
     | wait =>
       cases hq : s.mem.waiters.any (·.1 == u)
       · simp [Sched.canGo, hq]
-      · exact absurd hdue (hok G _ rfl hs.inv hq).1
+      · exact absurd hdue (hok.1 G _ rfl hs.inv hq)
     | unfairWait =>
       cases hq : s.mem.waiters.any (·.1 == u)
       · simp [Sched.canGo, hq]
-      · exact absurd hdue (hok G _ rfl hs.inv hq).1
+      · exact absurd hdue (hok.1 G _ rfl hs.inv hq)
     | gate =>
       cases hq : s.mem.isGated u
       · simp [Sched.canGo, hq]
@@ -655,10 +655,11 @@ theorem CInv.step {α : Type} (env : Env) (henv : env.spawn = .fallible → P.sp
     obtain rfl : N' = N := hNN
     rw [upd_same] at hs'
     have hslp : ¬ P.Due G₂ t ∧ ∃ u < N', P.Due G₂ u := by
-      cases op <;> simp only [SyncOp.sleeps, Bool.false_eq_true] at hsl
+      cases op <;> try exact hsl.elim
       all_goals
-        have := hop G₂ s'.mem rfl hs'.inv hq
-        rwa [hNe'] at this
+        have := hop.2 G₂ s.mem s'.mem rfl hs.inv hs'.inv hsl hq
+        rw [hNe'] at this
+        exact ⟨hop.1 G₂ s'.mem rfl hs'.inv hq, this⟩
     refine ⟨_, _, ⟨G₂, r, hs', fun u op' d' hu => ?_, by rw [hNe']; exact hF', by rw [hNe']; exact h1,
       rfl, rfl⟩, .inr ⟨by rw [hNe'], fun hd => hslp.1 hd.2, fun u hu => by rw [hNe']; exact hu, by
         rw [hNe']; exact hslp.2⟩⟩

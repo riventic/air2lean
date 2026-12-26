@@ -1,4 +1,4 @@
-import Air2Lean.SemTree
+import Air2Lean.SemSync
 import ZigLean.Sep.Fsym.AutoConc
 
 /-!
@@ -16,27 +16,55 @@ open Lean.Order
 
 variable {Tgt : Type}
 
-/-- The two halves of `Io.Group.async` (`callValue`) are the operation of the generated code, with the
-task that the caller runs as its fallback. -/
-theorem groupAsyncStep_eq {σ : Type} (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) (eager : ConcM Tgt Unit)
-    (policy : Zig.SpawnPolicy) :
-    (groupAsyncStep g io t >>= fun left => if left.isSome then Zig.callC eager else pure () :
-      Zig.CM Tgt σ Unit) = Zig.groupAsyncWithPolicyC policy g io t eager := by
-  unfold groupAsyncStep Zig.groupAsyncWithPolicyC
-  rw [bind_assoc]
-  refine bind_congr fun choice => ?_
-  by_cases h0 : choice = 0
-  · simp only [h0, Zig.groupAsyncOutcomeC, Zig.groupAsyncC, ite_true, bind_assoc]
-    refine bind_congr fun r => ?_
-    cases r with
-    | ok tid => simp only [bind_assoc, pure_bind, Option.isSome_none, Bool.false_eq_true, ite_false,
-        bind_pure_unit]
-    | error e => simp only [pure_bind, Option.isSome_some, ite_true]
-  by_cases h1 : choice = 1
-  · simp only [h1, Zig.groupAsyncOutcomeC, Nat.one_ne_zero, ite_true, ite_false, pure_bind,
-      Option.isSome_some]
-  · simp only [h0, h1, Zig.groupAsyncOutcomeC, ite_false, bind_assoc, pure_bind, Option.isSome_none,
-      Bool.false_eq_true, bind_pure_unit]
+/-- The task of `t` as the caller runs it: an ordinary call, its result dropped. -/
+def eagerTask [SpawnTargets Tgt] (call : Oracle (ConcM Tgt)) (t : Tgt) : ConcM Tgt Unit :=
+  match SpawnTargets.task t with
+  | some (name, args) => discard (call name args)
+  | none => ConcM.liftMem (StateT.lift stuck)
+
+/-- `Io.Group.async` (`callValue`) is the operation of the generated code, with the task that the caller runs
+as its fallback. -/
+theorem callValue_groupAsync [SpawnTargets Tgt] {c : Ctx (ConcM Tgt)} {name : String}
+    (h : boundFn? c.func name = some .groupAsync) (env : Env) (worker : Option String) (g io capture : Val) :
+    (callValue c env name worker #[g, io, capture] : StateT Frame (ConcM Tgt) Value) = liftC (do
+      let p ← Zig.callRC (do (← operand c.func env g).asPtr)
+      let t ← Zig.callRC (do spawnTarget inferInstance (some p) worker (← operand c.func env capture))
+      let i ← Zig.callRC (do (← operand c.func env io).asIo)
+      Zig.groupAsyncWithPolicyC (SpawnTargets.policy Tgt) p i t (eagerTask c.call t)
+      pure .void) := by
+  have key (g : Zig.Ptr) (io : Zig.Io) (t : Tgt) :
+      (groupAsyncStep g io t >>= fun eager => (match eager with
+        | some t => match SpawnTargets.task t with
+          | some (name, vs) => do let _ ← StateT.lift (c.call name vs); pure .void
+          | none => Zig.callRC stuck
+        | none => pure .void) : Zig.CM Tgt Frame Value) =
+      Zig.groupAsyncWithPolicyC (SpawnTargets.policy Tgt) g io t (eagerTask c.call t) >>= fun _ => pure .void := by
+    have eager : (match SpawnTargets.task t with
+          | some (name, vs) => do let _ ← StateT.lift (c.call name vs); pure .void
+          | none => Zig.callRC stuck : Zig.CM Tgt Frame Value) = Zig.callC (eagerTask c.call t) >>= fun _ => pure .void := by
+      unfold eagerTask
+      split
+      · apply StateT.ext; intro s
+        simp only [discard, Functor.discard, Zig.callC, StateT.run_bind, StateT.run_lift, StateT.run_pure,
+          LawfulFunctor.map_const, map_eq_pure_bind, Function.comp_apply, Function.const, bind_assoc, pure_bind]
+      · rfl
+    unfold groupAsyncStep Zig.groupAsyncWithPolicyC
+    rw [bind_assoc, bind_assoc]
+    refine bind_congr fun choice => ?_
+    by_cases h0 : choice = 0
+    · simp only [h0, Zig.groupAsyncOutcomeC, Zig.groupAsyncC, ite_true, bind_assoc]
+      refine bind_congr fun r => ?_
+      cases r with
+      | ok tid => simp only [bind_assoc, pure_bind]
+      | error e => simp only [pure_bind]; exact eager
+    by_cases h1 : choice = 1
+    · simp only [h1, Zig.groupAsyncOutcomeC, Nat.one_ne_zero, ite_true, ite_false, pure_bind]; exact eager
+    · simp only [h0, h1, Zig.groupAsyncOutcomeC, ite_false, bind_assoc, pure_bind]
+  unfold callValue
+  rw [h]
+  have lift {α : Type} (x : Zig.CM Tgt Frame α) : (liftC x : StateT Frame (ConcM Tgt) α) = x := rfl
+  simp only [lift, bind_assoc]
+  exact bind_congr fun p => bind_congr fun t => bind_congr fun i => key p i t
 
 /-- After a loop, two continuations need to agree only on the results that the loop has. -/
 theorem bind_congr_returns [SpawnTargets Tgt] {α β : Type} {x : ConcM Tgt α} {Q : α → Prop} (hx : Returns Q x)
@@ -131,39 +159,40 @@ theorem discard_map (f : α → β) (x : ConcM Tgt α) : (discard (f <$> x) : Co
   simp only [discard, Functor.discard, LawfulFunctor.map_const, Function.comp_apply, Functor.map_map,
     Function.const_apply, Function.const]
 
-/-- A spawn's stop, with the result type written out: `simp` does not unfold `SyncOp.Resp`. -/
-def spawnStop (t : Tgt) : ConcM Tgt (Except Zig.ErrName Zig.ThreadId) := ConcM.sync (.spawn t)
+/-! ### The futex waits
 
-/-- `Zig.spawnWithPolicyC` without the locals, which it does not read. -/
-def spawnTree (policy : Zig.SpawnPolicy) (t : Tgt) : ConcM Tgt (Except Zig.ErrName Zig.ThreadId) :=
-  match policy with
-  | .available => spawnStop t
-  | .fallible => do
-    let c : Nat ← ConcM.sync (.pick (Zig.assignmentCount (Zig.spawnErrors.size + 1)))
-    let admits ← ConcM.liftMem (do pure (← get).spawnAdmits)
-    let choice := Zig.assignmentOutcome admits c
-    if choice = 0 then spawnStop t else pure (.error (Zig.spawnErrorAt (choice - 1)))
+The interpreter waits on a `Value` with the dictionary of its type, the generated code on a value of its own
+type with its own dictionary. Only the bits count. -/
 
-theorem spawnWithPolicyC_lift (policy : Zig.SpawnPolicy) (t : Tgt) :
-    (Zig.spawnWithPolicyC policy t : Zig.CM Tgt σ _) = StateT.lift (spawnTree policy t) := by
-  cases policy with
-  | available => rfl
-  | fallible =>
-    have lift_bind {α β : Type} (x : ConcM Tgt α) (f : α → ConcM Tgt β) :
-        (StateT.lift (x >>= f) : Zig.CM Tgt σ β) = StateT.lift x >>= fun a => StateT.lift (f a) := by
-      apply StateT.ext; intro s
-      simp only [StateT.run_lift, StateT.run_bind, bind_assoc, pure_bind]
-    unfold Zig.spawnWithPolicyC Zig.assignmentChoiceC Zig.spawnOutcomeC spawnTree
-    simp only [bind_assoc, pure_bind]
-    refine .trans ?_ (lift_bind _ _).symm
-    refine bind_congr fun c => ?_
-    refine .trans ?_ (lift_bind _ _).symm
-    refine bind_congr fun a => ?_
-    by_cases h : Zig.assignmentOutcome a c = 0
-    · simp only [h, ite_true]; rfl
-    · simp only [h, ite_false]; rfl
+theorem futexWait_int (o : Zig.ByteOrder) (cancelable s : Bool) (io : Zig.Io) (p : Zig.Ptr) (x : BitVec 32) :
+    (futexWait o cancelable io p (intPacked s 32) (.int s 32 x) : Zig.CM Tgt Frame Value) =
+      if cancelable then .ofExcept (fun _ => .void) <$> StateT.lift (RowCall.futexWait o p x).tree
+      else (fun _ => .void) <$> StateT.lift (RowCall.futexWaitU o p x).tree := by
+  cases o <;> cases cancelable <;>
+    simp only [futexWait, futexWaitC_tree, futexWaitCOf_tree, futexWaitCancelableC_tree, futexWaitCancelableCOf_tree,
+      Bool.false_eq_true, ite_true, ite_false] <;> rfl
 
-theorem spawnC_lift (t : Tgt) : (Zig.spawnC t : Zig.CM Tgt σ _) = StateT.lift (spawnTree .available t) := rfl
+theorem futexWait_enum (o : Zig.ByteOrder) (cancelable s e : Bool) (fs : Array (String × Int)) (io : Zig.Io)
+    (p : Zig.Ptr) (x : BitVec 32) :
+    (futexWait o cancelable io p (enumPacked s 32 e fs) (.int s 32 x) : Zig.CM Tgt Frame Value) =
+      if cancelable then .ofExcept (fun _ => .void) <$> StateT.lift (RowCall.futexWait o p x).tree
+      else (fun _ => .void) <$> StateT.lift (RowCall.futexWaitU o p x).tree :=
+  futexWait_int o cancelable s io p x
+
+theorem intPacked_bits (s : Bool) (w : Nat) : (intPacked s w).bits = w := rfl
+theorem intPacked_det (s : Bool) (w : Nat) : (intPacked s w).det = true := rfl
+theorem intPacked_ok (s : Bool) (w : Nat) (x : BitVec w) : (intPacked s w).ok (.int s w x) = true := by
+  simp only [intPacked, beq_self_eq_true, Bool.and_self]
+theorem enumPacked_bits (s : Bool) (w : Nat) (e : Bool) (fs : Array (String × Int)) :
+    (enumPacked s w e fs).bits = w := rfl
+theorem enumPacked_det (s : Bool) (w : Nat) (e : Bool) (fs : Array (String × Int)) :
+    (enumPacked s w e fs).det = true := rfl
+theorem enumPacked_ok (s : Bool) (w : Nat) (e : Bool) (fs : Array (String × Int)) (x : BitVec w) :
+    (enumPacked s w e fs).ok (.int s w x) = (!e || (Value.int s w x).named fs) := by
+  simp only [enumPacked, beq_self_eq_true, Bool.and_self, Bool.true_and]
+theorem isFutexWait : (ThreadFn.futexWait == .futexWait) = true := rfl
+theorem isFutexWaitU : (ThreadFn.futexWaitU == .futexWait) = false := rfl
+theorem packed_bitVec {w : Nat} (x : BitVec w) : Zig.Packed.toBits x = x := rfl
 
 /-! ### Atomic ops on a `bool`
 
@@ -256,7 +285,8 @@ end BoolAtomic
 attribute [air_sem] boolPacked_ok atomicLoadBits_bool atomicLoadBits_bool_unordered atomicStoreBits_bool
   atomicStoreBits_bool_unordered atomicRmwBits_bool cmpxchgBits_bool
 
-attribute [air_sem] spawnWithPolicyC_lift spawnC_lift Zig.joinC Zig.detachC
+attribute [air_sem] callValue_groupAsync discard_map futexWait_int intPacked_bits intPacked_det
+  intPacked_ok futexWait_enum enumPacked_bits enumPacked_det enumPacked_ok isFutexWait isFutexWaitU packed_bitVec
 
 attribute [air_sem] liftMem_map liftMem_lift_map liftMem_lift_bind liftMem_lift_ite
   Zig.Auto.liftMem_bind Zig.Auto.liftMem_ite Zig.Auto.liftMem_throw Zig.CNorm.liftMem_pure Zig.CNorm.liftMem_lift_pure

@@ -5889,23 +5889,27 @@ def emitModel (m : ModelBinding) (index : Nat) (site : ModelRegistry.CallSite)
     (if indices.isEmpty then "fun _ => [" else "fun args => [") ++
       ", ".intercalate (indices.map fun i => s!"Zig.External.Region.block {project i}").toList ++ "]"
   let (footprintDef, obligation) := match m.footprint with
-    | some fp =>
+    | some (.params reads writes) =>
       ([s!"def {base}_footprint : Zig.External.Footprint ({argsTy}) where\n" ++
-          s!"  reads := {regions fp.reads}\n  writes := {regions fp.writes}"],
+          s!"  reads := {regions reads}\n  writes := {regions writes}"],
         s!"{holds} ∧ {base}_contract.Respects {base}_footprint")
+    | some .recorded => ([], s!"{holds} ∧ Zig.External.Contract.Recorded {decl m.implementation}")
     | none => ([], holds)
-  -- E02, EXT-04: in a concurrent program each declared footprint block is claimed first.
-  let claims := if !concurrent then "" else match m.footprint with
-    | some fp =>
-      String.join ((fp.reads.map (s!"Zig.External.claim p{·} .read *> ") ++
-        fp.writes.map (s!"Zig.External.claim p{·} .write *> ")).toList)
-    | none => ""
+  -- E02, EXT-04: in a concurrent program each declared footprint block is claimed first. The
+  -- entries of a `recorded` model are its claims.
+  let run := s!"{decl m.implementation} {tuple}"
+  let call := if !concurrent then run else match m.footprint with
+    | some (.params reads writes) =>
+      String.join ((reads.map (s!"Zig.External.claim p{·} .read *> ") ++
+        writes.map (s!"Zig.External.claim p{·} .write *> ")).toList) ++ run
+    | some .recorded => s!"Zig.External.recorded ({run})"
+    | none => run
   let evidence := match m.proof with
     | some proof => s!"theorem {base}_evidence : {obligation} := {decl proof}"
     | none => s!"-- Explicit imported-model assumption; reported in air2lean-models.\naxiom {base}_evidence : {obligation}"
   return String.intercalate "\n\n" ([
     s!"def {base}_contract : Zig.External.Contract ({argsTy}) ({result}) := {decl m.contract}",
-    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {claims}{decl m.implementation} {tuple}"] ++
+    s!"def {base} {" ".intercalate binders.toList} : Zig.MemM ({result}) := {call}"] ++
     runAttribute #[base] ++ footprintDef ++ [evidence])
 
 /-- The program's pointer width in bits (`FCtx.ptrBits`): every function of one export has the
@@ -6002,6 +6006,8 @@ structure CertSpawn where
   /-- For each spawned function: its Zig name, its `Tgt` constructor, and the function of its first spawn
   with the types of the captured fields there. -/
   targets : Array (String × String × Func × Array TyId) := #[]
+  /-- The same for each function that a task of an `Io.Group` runs. -/
+  groups : Array (String × String × Func × Array TyId) := #[]
   /-- The `Tgt` constructors of the `Io.async` tasks. -/
   futures : Array String := #[]
   /-- Why the generated `dispatch` is no function of the target alone, if it is none. -/
@@ -6064,16 +6070,16 @@ def emitProgramParts (program : Program) (prefix_ : String)
   let errorTable := errorTableOf funcs
   let libm := libmDecl funcs
   let targets := spawnTargets funcs
-  let groups := groupTargets funcs
+  let groupTasks := groupTargets funcs
   let futures := futureTargets funcs
-  let extendedCapture := (targets ++ groups).any (fun (_, _, fields) => fields.size != 1) ||
+  let extendedCapture := (targets ++ groupTasks).any (fun (_, _, fields) => fields.size != 1) ||
     !futures.isEmpty
   let modelCalls := firstModelCalls models funcs
   let maxModelArgs := modelCalls.fold (fun count _ site => max count site.args.size) 0
   let modelBinders := (Array.range maxModelArgs).map fun i => s!"p{i}"
   let modelNames := models.zipIdx.flatMap fun (m, i) =>
     #[s!"air2lean_model_{i}", s!"air2lean_model_{i}_contract", s!"air2lean_model_{i}_evidence"] ++
-      (if m.footprint.isSome then #[s!"air2lean_model_{i}_footprint"] else #[])
+      (if m.footprint matches some (.params ..) then #[s!"air2lean_model_{i}_footprint"] else #[])
   let apiNames := if proofApi then funcs.flatMap proofLemmaNames else #[]
   let fixed := runtimeNames ++ apiNames ++ modelNames ++ modelBinders ++
     (if memFuncs.isEmpty then #[] else
@@ -6087,8 +6093,8 @@ def emitProgramParts (program : Program) (prefix_ : String)
     (if device.isSome then #[deviceDefName] else #[]) ++
     (if nameBoolEnc then #[boolEncName] else #[])
   let (structs, ownFuncNames) := allocateDeclNames (collectNamed funcs prefix_) funcs prefix_ fixed
-    (targets ++ groups ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
-    (groups.map (·.1, groupCtorName) ++ futures.map (·.1, futureCtorName))
+    (targets ++ groupTasks ++ futures.map fun (nm, f, fields, _) => (nm, f, fields)) extendedCapture
+    (groupTasks.map (·.1, groupCtorName) ++ futures.map (·.1, futureCtorName))
   let funcNames := ownFuncNames ++ models.mapIdx (fun i m => (m.symbol, s!"air2lean_model_{i}"))
   let structNames := structs.map fun s => (s.zigName, s.leanName)
   let encNames := encTypeNames funcs memFuncs
@@ -6141,7 +6147,7 @@ def emitProgramParts (program : Program) (prefix_ : String)
         (emitTy structNames f.types f.types[a]!, adapter)
       (nm, leanOf nm, args, kind)
   let targetDescriptions := targets.map fun (nm, f, fields) => describe nm f fields
-  let groupDescriptions := groups.map fun (nm, f, fields) => describe nm f fields
+  let groupDescriptions := groupTasks.map fun (nm, f, fields) => describe nm f fields
   -- `Io.async` tasks: the description, the result write and the capture classes.
   let futureDescriptions := futures.map fun (nm, f, fields, r) =>
     let (_, name, args, kind) := describe nm f fields
@@ -6161,9 +6167,9 @@ def emitProgramParts (program : Program) (prefix_ : String)
         (name, args, kind, complete, classes))
       -- `dispatch` takes the OS environment when a task it runs does (`envFunctions`).
       ((if openTys.isEmpty then "" else "[Ext] ") ++
-        if ((targets ++ groups).map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+        if ((targets ++ groupTasks).map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
           "[Zig.Os.HasEnv] " else "")
-      ((groups.zip groupDescriptions).map fun ((_, f, fields), (_, name, args, kind)) =>
+      ((groupTasks.zip groupDescriptions).map fun ((_, f, fields), (_, name, args, kind)) =>
         (name, args, kind, fields.map (captureClass f.types)))
   let tgtStr := tgtStr ++ emitExt structNames funcs openTys
   let allNames := funcs.map (·.name)
@@ -6268,17 +6274,18 @@ def emitProgramParts (program : Program) (prefix_ : String)
     groups
     declGroups
     dispatch := dispatchStr ++ runAttribute (if dispatchStr.isEmpty then #[] else #["dispatch"])
-    -- The spawn targets and the `Io.async` tasks: `dispatch` calls each by name.
+    -- The spawn targets and the tasks of `Io.Group` and `Io.async`: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
-      targets.map (·.1) ++ futures.map (·.1)
+      targets.map (·.1) ++ groupTasks.map (·.1) ++ futures.map (·.1)
     spawn := {
       policy := spawnSemantics
       targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
+      groups := groupTasks.map fun (nm, f, fields) => (nm, groupCtorName (leanOf nm), f, fields)
       futures := futures.map fun (nm, _) => futureCtorName (leanOf nm)
       outside :=
         if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
         else if !openTys.isEmpty then some "the program has an open interface"
-        else if (targets.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+        else if (targets.map (·.1) ++ groupTasks.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
           some "a spawned function reads the OS environment"
         else none }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits,

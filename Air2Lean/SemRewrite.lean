@@ -31,7 +31,7 @@ open Zig
 theorem copyAlloc_eq (f : Func) (a : InstId) (pt : TyId) :
     copyAlloc f a pt = (f.plainPtr pt && cntBody (fun i => copyStore a i.op) f.body.toList == 1 &&
       cntBody (fun i => !copyUse f a pt i) f.body.toList == 0 &&
-      cntBody (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
+      cntBody (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
         f.body.toList == 0) := rfl
 
 /-- `f` with the body `b`, everything else unchanged. -/
@@ -64,6 +64,29 @@ theorem tyOf_withBody (t : TyId) : tyOf (f.withBody b) t = tyOf f t := rfl
 
 theorem pointee_withBody (t : TyId) : pointee? (f.withBody b) t = pointee? f t := rfl
 
+theorem cellWrite_withBody : cellWrite (f.withBody b) = cellWrite f := by
+  have h : Value.setPart (f.withBody b) = Value.setPart f := by
+    funext w p
+    induction p with
+    | nil => rfl
+    | cons k p ih => funext t v; simp only [Value.setPart, ih]; rfl
+  funext t c x p
+  cases p <;> simp only [cellWrite, h, pointee_withBody]
+
+theorem cellField_withBody : cellField? (f.withBody b) = cellField? f := rfl
+
+/-- An address has only the uses that `u` admits in `f` with the body `b` exactly when it has in `f`, if the
+tests of its uses count alike, each under the hypothesis that the uses of the field pointers agree. -/
+theorem onlyUses_congr (u : InstId → Op → Bool)
+    (h : ∀ n, (∀ a t, onlyUses u (f.withBody b) n a t = onlyUses u f n a t) → ∀ a t,
+      cntBody (notUse u (f.withBody b) n a t) b.toList = cntBody (notUse u f n a t) f.body.toList) :
+    ∀ n a t, onlyUses u (f.withBody b) n a t = onlyUses u f n a t
+  | 0, _, _ => by simp only [onlyUses]
+  | n + 1, a, t => by
+    have := h n (onlyUses_congr u h n) a t
+    simp only [onlyUses]
+    exact congrArg (· == 0) this
+
 theorem layoutOf_withBody : layoutOf (f.withBody b) = layoutOf f := rfl
 
 theorem ptrAlignOf_withBody (t : TyId) : ptrAlignOf (f.withBody b) t = ptrAlignOf f t := rfl
@@ -75,7 +98,7 @@ theorem allocVal?_withBody (c : Ctx M) {i : Inst}
   simp only [allocVal?, h]
 
 /-- An `alloc` that has the same class with the body `b` has the same stack block. -/
-theorem slotOf_withBody {i : Inst} (hr : regAlloc (f.withBody b) i.id = regAlloc f i.id)
+theorem slotOf_withBody {i : Inst} (hr : regAlloc (f.withBody b) i.id i.ty = regAlloc f i.id i.ty)
     (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty) :
     slotOf (f.withBody b) i = slotOf f i := by
   simp only [slotOf, hr, h, pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]

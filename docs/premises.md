@@ -55,7 +55,8 @@ the tool:
 
 The check fails if a runtime module with declarations has no mapping, if any ID is not
 defined here, if a defined premise is referenced by no rule/module/report, if an import is
-neither resolvable nor an allowed generated import, or if the committed index is stale.
+neither resolvable nor an allowed generated import, if `generated_imports` names a module that no
+file imports, or if the committed index is stale.
 Every theorem therefore has a derived premise set. TRU-01 alone means that the theorem
 uses no runtime model.
 
@@ -106,6 +107,20 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   `-- air2lean-models:` record when the closure names one of the binding's declarations
   (`air2lean_model_<i>*`) or its implementation, as the audit derives it from the evidence
   axiom or implementation opaque.
+
+**Translations made at gate time.** A module that a check script translates and does not commit has
+no source to read. Its entry in `generated_imports` names the model registry that the script
+translates with (`{"source": …, "registry": …}`), or is only a text when the translation binds
+nothing. Every theorem that sees the module gets the premise of each row (`extern.premise`, or an
+interface's `premise`) and what the row's implementation, contract and evidence bring, so the
+runtime premises of their modules. The registry may leave out what the template gives a row for one
+target (signature, profile): `tests/roadmap/models/fill_registry.py` joins the two. When the check
+script audits the theorem file, `theorem_universe.py gate` compares the
+`-- air2lean-models:` and `-- air2lean-interfaces:` records of the translation with the registry,
+and fails before it compiles anything on a binding that only one of them has.
+
+The index does not see the rest of such a translation. A premise that only its body brings (a caller
+obligation such as IOM-01, a token rule) is missing when nothing in the committed source names it.
 
 Roadmap clients outside `Proofs/` have only the source derivation. Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
 `scripts/check.sh` replaces them per Zig version. The index describes the committed files.
@@ -449,9 +464,10 @@ their numbers are not used again.
 - Statement: over the run's trace, a thread that is ready at every turn from some turn on is
   picked at some later turn. It is a hypothesis of a progress theorem, never a property of the
   model: every oracle stays a legal schedule and the safety theorems quantify over all of them.
-  It supersedes THR-09 (whose `Cooperative` implies nothing about fairness). Native reading:
-  default time-sharing classes; false for `SCHED_FIFO`/real-time and for SIGSTOP-ed threads. It
-  says nothing about time.
+  It takes THR-09's place as the scheduler premise (`Cooperative` implies nothing about fairness), and
+  says nothing about which message a load reads: for that THR-09 stays. Native reading: default
+  time-sharing classes; false for `SCHED_FIFO`/real-time and for SIGSTOP-ed threads. It says nothing
+  about time.
 - Derived from: `ZigLean.Conc.Fair` (`Zig.Sched.WeakFair env dispatch main m0 o`, over the turns
   of `Sched.go`: one window of turns per thread and start turn serves every fuel); token
   `WeakFair`. The maintainer decision of 2026-10-12 (ROADMAP.md) approved it as the one
@@ -460,7 +476,9 @@ their numbers are not used again.
 - Sources: [C13.md](research/C13.md) (the native probe
   [c13-probe](research/c13-probe/): a relocking thread takes 96% of the acquisitions of an
   `Io.Mutex`-style futex lock, and a futex wait returns with `EINTR` unwoken),
-  `ZigLean/Conc/Fair.lean` (`zero_not_weakFair`, `roundRobin_weakFair`).
+  `ZigLean/Conc/Fair.lean` (`zero_not_weakFair`, `roundRobin_weakFair`),
+  `tests/roadmap/fair-gate/FairGate/Starve.lean` (`counter_needs_fairness`: a mutex client that does
+  not return without this premise).
 
 ## Memory ordering
 
@@ -1238,14 +1256,18 @@ their numbers are not used again.
   decoded `Air2Lean.Func`, with a typed SSA environment, over ZigLean's primitive operations and
   `Zig.MemM`, or `Zig.ConcM` for a concurrent function (`Program.concFuncs`), where an atomic op is
   ZigLean's, with `run` the least fixpoint over direct calls (`runConc` for concurrent functions). Out-of-fragment and ill-typed
-  steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`
-  or `store`, or debug information; `Sem.regAlloc`, decided on the AIR alone) is a cell of the
-  frame, not a memory block (a register local, as Clight's temporaries). An `alloc` that is a
+  steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`,
+  `store` or `ret_load`, debug information, or a `struct_field_ptr` to a field of a struct that is not
+  `packed`, or of a tuple, whose type claims no stricter alignment than the field's offset gives and
+  whose own uses are again only these; `Sem.regAlloc`, decided on the AIR alone)
+  is a cell of the frame, not a memory block (a register local, as Clight's temporaries); such a field
+  pointer names a part of the cell. An `alloc` that is a
   read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
   in the whole body, of an instruction's value; every other use a cast to a const plain pointer
   (`Func.plainPtr`: neither `volatile` nor a bit-pointer) to the same pointee, of at most the
   `alloc`'s alignment, or debug information; every use of such a cast the pointer of a
-  `load`, or debug information) is that value, not a memory block (`Value.ref`). This is faithful
+  `load`, debug information, or a `struct_field_ptr` as above whose own uses are again only these) is
+  that value, and such a field pointer names that field of it, not a memory block (`Value.ref`). This is faithful
   because such a local's address is unobservable, and theorems hold for every placement `σ`
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
   `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the
@@ -1407,7 +1429,24 @@ their numbers are not used again.
   `const` global is never written: a write claim of one is `.illegal`, and a read claim records
   nothing (it races with nothing, MM-20). A binding without a footprint is rejected in a
   concurrent program.
-- Derived from: tokens `External.claim`; implies EXT-01 and THR-01.
+  A binding may declare `"footprint": "recorded"` instead. Its evidence then also proves
+  `Zig.External.Contract.Recorded implementation`: for every successful call,
+  - each entry that the call adds to the access log passed the race check, with a clock that no
+    other thread knows yet;
+  - every byte that the call changes lies in an added write entry, and apart from the environment
+    nothing else in the memory changes (no `const` global, and no block's liveness, kind, size or
+    address);
+  - the result, the added entries, the environment after the call and the changed bytes are the same
+    from every memory that agrees on the bytes of the added entries, on every `const` global, on the
+    environment, and on what `Zig.Mem.access` and the race check read without an entry: every block's
+    liveness, kind, size and address, and the threads with their clocks and the access log. A read of
+    a `const` global adds no entry, since no step writes one: it cannot race and gives the same bytes
+    at every time.
+
+  The generated call claims nothing (`Zig.External.recorded`), since the model's own entries are
+  checked against concurrent access. A model whose native counterpart may touch more bytes than one
+  run does records the larger range.
+- Derived from: tokens `External.claim` and `External.recorded`; implies EXT-01 and THR-01.
 - Sources: [external-models.md](external-models.md#callback-contracts-e02),
   `tests/roadmap/callbacks/Callbacks/AsyncProofs.lean`.
 
