@@ -72,7 +72,7 @@ def unrendered (f : Func) : Nat → TyId → Bool
     | some (.struct _ _ fields) | some (.union _ _ _ fields) => fields.any fun ft => unrendered f n ft.2
     | _ => false
 
-/-- The reasons of `f` alone: its parameter and result types (`Sem.kindReason` at the depth of
+/-- The reasons of `f` alone: its parameter and result types (`Sem.kindReason` with the fuel of
 `argsOk`), then its instructions (`Sem.unsupported`), each as `<constructor>: <reason>`. Only the
 corpus function's own result (`top`) is rendered; a callee's result is not. -/
 def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
@@ -84,16 +84,17 @@ def funcReasons (p : Program) (f : Func) (top : Bool) : List String :=
   let instReasons (i : Inst) : List String :=
     (unsupported f allocs.contains tyOf (fun n => (p.lookup n).isSome) i).map
       (s!"{i.op.ctorName}: {·}")
-  let params := f.params.toList.filterMap fun t => (kindReason f 3 t).map (s!"parameter: {·}")
+  let fuel := f.types.size + 1
+  let params := f.params.toList.filterMap fun t => (kindReason f fuel t).map (s!"parameter: {·}")
   -- An error set as the result, or inside an optional result, has no rendering (`valueStr`).
   let isErrorSet (t : TyId) : Bool := f.types[t]? matches some (.errorSet _)
   let bare : Bool := isErrorSet f.ret || (match f.types[f.ret]? with
     | some (.optional c) => isErrorSet c
     | _ => false)
   let ret := if top && bare then ["result: harness: a bare error has no rendering"]
-    else match kindReason f 3 f.ret with
+    else match kindReason f fuel f.ret with
       | some r => [s!"result: {r}"]
-      | none => if top && unrendered f 3 f.ret then
+      | none => if top && unrendered f fuel f.ret then
           ["result: harness: an array, a tuple or an untagged union has no rendering"]
         else []
   params ++ ret ++ all.toList.flatMap instReasons
