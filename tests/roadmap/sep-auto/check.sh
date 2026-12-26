@@ -14,7 +14,7 @@
 # fields at several arities and both byte orders, overlapping fields rejected) and plain accesses
 # of atomic words that keep their tag (AtomicPlain) and accesses of a struct whose fields several
 # parts own (Parts) and thread steps by the sequential rules with the locality of their command
-# (Threads; EnvHostThread: host requests with the claim of their buffer, and the closes of the host's files) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
+# (Threads; EnvHostThread: host requests with the claim of their buffer, and the closes of the host's files; EnvIovec: `writev` and `readv` on one file) and views of atoms at stuck steps (Views: atomic words as bytes, a value's encoding, two fees) and structs
 # as their fields (Structs: a derived layout's `LawfulEnc`, split and join, padding, fail-closed
 # cases) and a struct's fields as a specification names them (StructAtoms: `ptsFields` at two layouts
 # of one struct, lists over such nodes, alignments, grants to fields and back, with and
@@ -84,7 +84,7 @@
 # and a client's struct before its protocol starts (StructStart: its block from the extent the
 # thread owns; an extent too small, of another block or kind, or of no part of the thread rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
-# failure (none now).
+# failure or as the theorem that no rule can hold (now: no call contract covers a `threadlocal` read).
 # Its large user is
 # the FixedBufferAllocator
 # (tests/roadmap/alloc-fba/AllocFba/Full.lean). Every example is a module of the fixture's library
