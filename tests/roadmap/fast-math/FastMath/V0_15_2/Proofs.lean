@@ -43,7 +43,7 @@ theorem dot_total (hfit : (FExpr.dot f g n.toNat).Fits) :
   obtain ⟨hadd, hmul⟩ := FExpr.dot_step hfit
   have h0 : (Zig.Float.ofBits 0#64 : F64) = Float.zero false := by decide +kernel
   fsym
-  all_goals grind [FExpr.dot, Zig.lt]
+  all_goals grind [FExpr.dot, Zig.lt_unsigned]
 
 /-- **In numbers**, for items of magnitude at most `W`: the distance to the exact sum. -/
 theorem dot_error {a b : Nat → Rat} {W : Rat} (hW : 1 ≤ W)
@@ -69,7 +69,7 @@ theorem strict_unprovable (_hfit : (FExpr.dot f g n.toNat).Fits) : True := by
       obtain ⟨hadd, hmul⟩ := FExpr.dot_step _hfit
       have h0 : (Zig.Float.ofBits 0#64 : F64) = Float.zero false := by decide +kernel
       fsym
-      all_goals grind [FExpr.dot, Zig.lt]
+      all_goals grind [FExpr.dot, Zig.lt_unsigned]
   trivial
 
 /-- Without the premise that the sum fits, a flagged operation may be poison. -/
@@ -79,7 +79,7 @@ example : True := by
         (fun _ => items x y f g n.toNat A S B T K L bs cs) := by
       have h0 : (Zig.Float.ofBits 0#64 : F64) = Float.zero false := by decide +kernel
       fsym
-      all_goals grind [FExpr.dot, Zig.lt]
+      all_goals grind [FExpr.dot, Zig.lt_unsigned]
   trivial
 
 end FastMath.V0_15_2
