@@ -1182,6 +1182,13 @@ jobs:
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
 
+      # V01/V02 (docs/air-semantics.md §Census): over every committed AIR export with its option sets,
+      # the functions outside the interpreter, without a certificate, with a trusted Canon rewrite
+      # and rejected; no count is above census.json. The exports are of every Zig version: one row.
+      - name: AIR semantics census
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        run: python3 -I -B tests/roadmap/air-semantics/census.py check
+
       # Q02 (docs/mutation-map.md): the mutants of the interpreter's arms (Air2Lean/Sem.lean) and of
       # the Canon rewrites without a preservation theorem, each applied in a check tree and killed
       # by SemArms.lean or CanonRewrites.lean and, for an arm a committed certificate exercises, by
