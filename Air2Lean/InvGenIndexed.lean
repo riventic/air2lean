@@ -228,7 +228,10 @@ def define (ns body again : Name) (xs : Array Expr) (code : Expr) (eqs : Array N
           return ← mkAppM (if op == `Zig.add then ``HAdd.hAdd else ``HSub.hSub) #[← nat fuel a, ← nat fuel b]
         if let some (_, c) := r.cmds.find? (·.1 == e) then
           if c.isAppOf `Zig.mul then
-            return ← mkAppM ``HMul.hMul #[← nat fuel (c.getArg! 2), ← nat fuel (c.getArg! 3)]
+            -- (a literal factor first, however the program orders them: one text for `4 * i` and `i * 4`)
+            let (a, b) := (c.getArg! 2, c.getArg! 3)
+            let (a, b) := if (← Swept.bvLit? b).isSome then (b, a) else (a, b)
+            return ← mkAppM ``HMul.hMul #[← nat fuel a, ← nat fuel b]
           if c.isAppOf `Zig.intCast then return ← nat fuel (c.getArg! 4)
       mkAppM ``BitVec.toNat #[← value e]
     let word (e : Expr) : MetaM Expr := do

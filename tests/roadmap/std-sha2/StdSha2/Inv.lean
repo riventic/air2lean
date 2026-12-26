@@ -198,7 +198,7 @@ open Zig Zig Zig.FAssn
       8 * 16 ≤ v0.length ∧
       s0.i.toNat ≤ s.i.toNat ∧
       s.i.toNat ≤ 16 ∧
-      FirstItems (fillUp (T := BitVec 64) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 (u * (8 : Nat)) (8 : Nat)))) s0.i.toNat s.i.toNat (itemAt (BitVec 64) h0)) w0 s.i.toNat ∧
+      FirstItems (fillUp (T := BitVec 64) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 ((8 : Nat) * u) (8 : Nat)))) s0.i.toNat s.i.toNat (itemAt (BitVec 64) h0)) w0 s.i.toNat ∧
       s.s = s0.s ∧
       s.v = s0.v ∧
       s.local4316 = s0.local4316⟫ ⋆
@@ -215,7 +215,7 @@ open Zig Zig Zig.FAssn
       8 * 16 ≤ h0.size ∧
       w0.size = h0.size ∧
       8 * 16 ≤ v0.length ∧
-      FirstItems (fillUp (T := BitVec 64) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 (u * (8 : Nat)) (8 : Nat)))) s0.i.toNat 16 (itemAt (BitVec 64) h0)) w0 16 ∧
+      FirstItems (fillUp (T := BitVec 64) (fun u f => byteSwap (BitCast.ofLanes (vectorFrom v0 ((8 : Nat) * u) (8 : Nat)))) s0.i.toNat 16 (itemAt (BitVec 64) h0)) w0 16 ∧
       r.2.s = s0.s ∧
       r.2.v = s0.v ∧
       r.2.local4316 = s0.local4316⟫ ⋆

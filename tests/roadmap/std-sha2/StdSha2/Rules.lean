@@ -112,9 +112,9 @@ theorem block_word (l : Nat) (bs : List (BitVec 8)) (h : 16 * l ≤ bs.length) (
 /-- **The two loops leave the schedule**, an array value: `t₁` gives the words of the block, `t₂` the others. -/
 theorem schedule_done {t₁ t₂ : Nat → (Nat → BitVec w) → BitVec w} {f₀ : Nat → BitVec w} {ws₁ ws : Array Byte}
     {lo₁ hi₁ n₁ lo₂ hi₂ n : Nat} {q : Ptr} {A S al N : Nat} {K : BlockKind}
-    (h₁ : FirstItems (fillUp t₁ lo₁ hi₁ f₀) ws₁ n₁) (h : FirstItems (fillUp t₂ lo₂ hi₂ (itemAt (BitVec w) ws₁)) ws n)
     (e₁ : ∀ u, u < 16 → ∀ f, t₁ u f = M u)
     (e₂ : ∀ u f, 16 ≤ u → (∀ k, k < u → f k = schedule P M k) → t₂ u f = schedule P M u)
+    (h₁ : FirstItems (fillUp t₁ lo₁ hi₁ f₀) ws₁ n₁) (h : FirstItems (fillUp t₂ lo₂ hi₂ (itemAt (BitVec w) ws₁)) ws n)
     (i₁ : lo₁ = 0) (i₂ : hi₁ = 16) (i₃ : n₁ = 16) (i₄ : lo₂ = 16) (i₅ : hi₂ = n) (hn : n = N)
     (hs : ws.size = Enc.size (BitVec w) * N) :
     EUpd (up (regionIn q A S K al ws)) (up (pts q al (words N (schedule P M)))) := by
