@@ -6,7 +6,8 @@ is that AIR's translation, and checks that
     Proofs/<Ex>/Gen.lean body);
 (b) the certificate equals the committed Proofs/<Ex>/AirCert.lean;
 (c) the certified set is the expected one, and every other function of the example is listed
-    with a reason (fail closed);
+    with a reason (fail closed); an example without a certificate is in EXCLUDED with its reason;
+    the census (census.py, `--semantics-census-json`) gives the same reasons;
 (d) the flag's argument checks reject incomplete or clashing outputs, and a fired Canon rewrite
     leaves a `trusted-Canon` line only where its native binding to a theorem holds;
 (e) the semantics, the generator and the certificates contain no sorry/admit/native_decide.
@@ -27,12 +28,24 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import census  # noqa: E402
 from example_args import example_args  # noqa: E402
 
 # The examples with a committed certificate: those whose committed Gen.lean is the translation of
-# `golden(ex)` (not layout, threadsync, floatops).
+# `golden(ex)`. The others are in EXCLUDED.
 EXAMPLES = ['asm', 'atomics', 'basic', 'errors', 'floatconv', 'floats', 'iogroup', 'options', 'pointers',
             'recursion', 'slices', 'threads', 'variants', 'vectors']
+# The examples without a committed certificate. census.py counts the functions of every example.
+OVERLAY = 'its Gen.lean translates golden directories laid over each other (scripts/check.sh), not one'
+VERSION_GOLDEN = 'its goldens are one directory per Zig version, and no certificate is committed for one yet'
+EXCLUDED = {
+    'floatops': OVERLAY,
+    'layout': VERSION_GOLDEN,
+    'lists': 'its Gen.lean has a model registry, which `--air-certificate` refuses (`check_flags`)',
+    'sync': OVERLAY,
+    'threadsync': OVERLAY,
+}
 # The certified functions (none for an example not listed); every other function must be listed
 # as excluded.
 CERTIFIED = {
@@ -175,6 +188,16 @@ def check_example(binary, ex, work):
     for name, passes in fired.items():
         assert [p for p in passes if p in trusted[name]] == trusted[name], (ex, name)
         assert set(passes) - set(trusted[name]) <= BOUND_REWRITES, (ex, name, passes)
+    # The census (census.py) gives the same functions, with the certificate's reasons and lines.
+    counted, report = work / f'{ex}.counted.lean', work / f'{ex}.census.json'
+    result = run(binary, ex, counted, '--semantics-census-json', str(report))
+    assert result.returncode == 0, result.stderr
+    assert plain.read_bytes() == counted.read_bytes(), f'{ex}: --semantics-census-json changed generated Lean'
+    record = {f['name']: f for f in json.loads(report.read_text())['functions']}
+    assert sorted(record) == names, ex
+    reasons = dict(re.findall(r'^\* `([^`]+)`: (.*)$', text, re.M))
+    assert {name: f['certificate'] for name, f in record.items()} == {name: reasons.get(name) for name in names}, ex
+    assert {name: f['trusted_canon'] for name, f in record.items()} == trusted_canon(text), ex
     canon = work / f'{ex}.canon.json'
     result = run(binary, ex, canon, '--canon-certificate')
     assert result.returncode == 0, result.stderr
@@ -265,6 +288,17 @@ def check_flags(binary, work):
         assert duplicate.returncode == 1 and 'duplicate --canon-certificate' in duplicate.stderr, duplicate
     clash = run(binary, 'basic', out, '--canon-trace-json', str(out))
     assert clash.returncode == 1 and '--canon-trace-json must not name another output' in clash.stderr, clash
+    counted = '--semantics-census-json'
+    clash = run(binary, 'basic', out, counted, str(out))
+    assert clash.returncode == 1 and f'{counted} must not name another output' in clash.stderr, clash
+    twice = run(binary, 'basic', out, counted, 'a.json', counted, 'b.json')
+    assert twice.returncode == 1 and f'duplicate {counted}' in twice.stderr, twice
+    for flags in (['--canon-certificate'], ['--model-registry-template'], ['--split-modules', 'Flags']):
+        clash = run(binary, 'basic', work / 'Flags.lean', counted, str(work / 's.json'), *flags)
+        assert clash.returncode == 1 and f'{counted} cannot be combined' in clash.stderr, clash
+    refused = run(binary, 'basic', out, '--model-registry', str(ROOT / 'tests/roadmap/interfaces/registry-alloc.json'),
+                  '--air-certificate', str(work / 'r.lean'), '--air-certificate-import', 'M')
+    assert refused.returncode == 1 and 'cannot be combined with model registries' in refused.stderr, refused
     clash = run(binary, 'basic', out, '--canon-trace-json', str(work / 't.json'), '--canon-certificate')
     assert clash.returncode == 1 and 'cannot be combined' in clash.stderr, clash
     extra = run(binary, 'basic', out, '--canon-certificate', 'unexpected.lean')
@@ -407,6 +441,37 @@ def check_error_traces(binary, work):
         assert not [name for name in traced if trusted[name] or 'errTraces' in strong[name]], (version, strong)
 
 
+def check_census(binary, work):
+    """census.py on the translator's records: a function that leaves the interpreter's coverage is a
+    rise that names it, its certificate goes with it, and a function that the checker rejects counts
+    by its diagnostic's code while the others of its program keep their records."""
+    source = sorted((ROOT / golden('floats')).glob('*.json'))
+
+    def counted(change):
+        def stage(air):
+            for path in source:
+                document = json.loads(path.read_text())
+                if document['name'] == 'floats.hypot2':
+                    document = json.loads(change(json.dumps(document)))
+                (air / path.name).write_text(json.dumps(document))
+            return []
+        translation = census.Translation(tuple(str(p.relative_to(ROOT)) for p in source), (), stage)
+        return census.tables_of([(translation, census.Census(binary).functions(translation))])
+
+    base = census.counts(counted(lambda text: text))
+    assert 'rejected' not in base or not base['rejected'], base['rejected']
+    outside = counted(lambda text: text.replace('"sqrt"', '"sin"'))
+    rises, falls = census.compare(outside, base)
+    assert not falls and [(t, g) for t, _, g, _, _ in rises] == \
+        [('semantics', 'examples/floats'), ('certificates', 'examples/floats')], (rises, falls)
+    (_, name, reason), = outside['semantics'][rises[0][1]]['examples/floats']
+    assert name == 'floats.hypot2.json' and reason.startswith('libm: float transcendental'), (name, reason)
+    rejected = counted(lambda text: text.replace('"sqrt"', '"no_such_tag"'))
+    assert [(code, [name for _, name, _ in groups['examples/floats']]) for code, groups in rejected['rejected'].items()] \
+        == [('AIR_DECODE', ['floats.hypot2.json'])], rejected['rejected']
+    assert census.compare(rejected, base)[0][0][0] == 'rejected'
+
+
 def check_no_escape_hatches():
     paths = [*sorted((ROOT / 'Air2Lean').glob('Sem*.lean')), *sorted((ROOT / 'Air2Lean').glob('Canon*.lean')),
              *sorted((ROOT / 'Air2Lean').glob('Renumber*.lean')), ROOT / 'Air2Lean/Certificate.lean',
@@ -422,6 +487,8 @@ def check_coverage():
     certifies a function is in the round trip (RoundTrip.lean)."""
     committed = sorted(p.parent.name.lower() for p in (ROOT / 'Proofs').glob('*/AirCert.lean'))
     assert committed == EXAMPLES, (committed, EXAMPLES)
+    examples = sorted(p.parent.name for p in (ROOT / 'examples').glob('*/*.zig') if p.stem == p.parent.name)
+    assert sorted([*EXAMPLES, *EXCLUDED]) == examples, (examples, 'an example without a certificate or a reason')
     round_trip = (ROOT / 'tests/roadmap/air-semantics/RoundTrip.lean').read_text()
     evals = re.findall(r'^#eval checkTable "([^"]+)" (\w+)\.AirCert\.(table|views|concTable) \2\.AirCert\.program$', round_trip, re.M)
     listed = [(ns.lower(), table) for _, ns, table in evals]
@@ -466,6 +533,7 @@ def main():
         check_bound_rewrites(args.binary, work)
         check_error_traces(args.binary, work)
         check_flags(args.binary, work)
+        check_census(args.binary, work)
     print('AIR semantics certificate checks passed')
 
 

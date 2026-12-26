@@ -122,7 +122,7 @@
         {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
-        {"name": "fba-wasm32-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
+        {"name": "fba-wasm32-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
         {"name": "wasm32-0141-usize-add-wraps", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-0141-c-long-add-unsigned", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-0141-error-name-length-plus-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
@@ -144,7 +144,7 @@
         {"name": "f80-arith-big-endian-only", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
         {"name": "f80-narrowing-admitted", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"}
       ],
-      "note": "f80_mutants.py builds a translator whose f80-arithmetic rejection covers no unmodelled target, ignores x86_64's soft_float, covers big-endian targets only, or takes every @floatCast to f80 as a widening (docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md); test_cli.py's check_f80 (real wasm32 and x86_64 +soft_float exports of f80_ops.zig) misses an expected rejection on each. mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
+      "note": "f80_mutants.py builds a translator whose f80-arithmetic rejection covers no unmodelled target, ignores x86_64's soft_float, covers big-endian targets only, or takes every @floatCast to f80 as a widening (docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md); test_cli.py's check_f80 (real wasm32 and x86_64 +soft_float exports of f80_ops.zig) misses an expected rejection on each. mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutants.py deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
     },
     "T03": {
       "categories": [
@@ -2282,6 +2282,10 @@
         },
         {
           "path": "tests/roadmap/detached-threads/Runtime.lean",
+          "anchor": "theorem freed_at_end_illegal"
+        },
+        {
+          "path": "tests/roadmap/detached-threads/Runtime.lean",
           "anchor": "theorem child_leak_illegal"
         },
         {
@@ -2366,6 +2370,18 @@
           "path": "tests/roadmap/detached-threads/mutations.py",
           "category": "invariant-transfer",
           "anchor": "\"group-second-awaiter\": ("
+        },
+        {
+          "name": "main-end-exits",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"main-end-exits\": ("
+        },
+        {
+          "name": "main-end-detached-only",
+          "path": "tests/roadmap/detached-threads/mutations.py",
+          "category": "invariant-transfer",
+          "anchor": "\"main-end-detached-only\": ("
         },
         {
           "name": "leak-by-child",
@@ -3455,14 +3471,15 @@
         }
       ],
       "mutants": [
-        {"name": "fba-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "page-shrink-tail-kept-mapped", "path": "tests/roadmap/alloc-translated/mutant.sh", "category": "other"},
-        {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "budget-free-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
-        {"name": "budget-limit-off-by-one", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
-        {"name": "budget-no-rollback", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "failure-cleanup"},
-        {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
-        {"name": "budget-alloc-retries", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
+        {"name": "fba-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
+        {"name": "page-shrink-tail-kept-mapped", "path": "tests/roadmap/alloc-translated/mutants.py", "category": "other"},
+        {"name": "alloc-arena", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "budget-free-keeps-count", "path": "tests/roadmap/alloc-budget/mutants.py", "category": "other"},
+        {"name": "budget-limit-off-by-one", "path": "tests/roadmap/alloc-budget/mutants.py", "category": "other"},
+        {"name": "budget-no-rollback", "path": "tests/roadmap/alloc-budget/mutants.py", "category": "failure-cleanup"},
+        {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutants.py", "category": "other"},
+        {"name": "budget-alloc-retries", "path": "tests/roadmap/alloc-budget/mutants.py", "category": "other"},
         {"name": "slots-cut-not-advanced", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-pop-keeps-head", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-size-off-by-one", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
@@ -3490,32 +3507,32 @@
       "mutants": [
         {
           "name": "fba-resize-failure-moves-end-index",
-          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "path": "tests/roadmap/alloc-fba/mutants.py",
           "category": "failure-cleanup"
         },
         {
           "name": "fba-resize-grow-keeps-end-index",
-          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "path": "tests/roadmap/alloc-fba/mutants.py",
           "category": "layout"
         },
         {
           "name": "fba-remap-failure-returns-pointer",
-          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "path": "tests/roadmap/alloc-fba/mutants.py",
           "category": "layout"
         },
         {
           "name": "fba-realloc-moved-keeps-old",
-          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "path": "tests/roadmap/alloc-fba/mutants.py",
           "category": "other"
         },
         {
           "name": "page-remap-failure-unmaps-old",
-          "path": "tests/roadmap/alloc-translated/mutant.sh",
+          "path": "tests/roadmap/alloc-translated/mutants.py",
           "category": "failure-cleanup"
         },
         {
           "name": "page-remap-keeps-old-length",
-          "path": "tests/roadmap/alloc-translated/mutant.sh",
+          "path": "tests/roadmap/alloc-translated/mutants.py",
           "category": "layout"
         }
       ],
@@ -4595,6 +4612,46 @@
           "category": "other"
         },
         {
+          "name": "sources-swapped",
+          "path": "tests/roadmap/asm-semantics/X86VectorProbe.lean",
+          "category": "other"
+        },
+        {
+          "name": "rounds-key-high",
+          "path": "tests/roadmap/asm-semantics/X86VectorProbe.lean",
+          "category": "other"
+        },
+        {
+          "name": "rounds-key-order",
+          "path": "tests/roadmap/asm-semantics/X86VectorProbe.lean",
+          "category": "other"
+        },
+        {
+          "name": "msg1-next-word",
+          "path": "tests/roadmap/asm-semantics/X86VectorProbe.lean",
+          "category": "other"
+        },
+        {
+          "name": "msg2-old-words",
+          "path": "tests/roadmap/asm-semantics/X86VectorProbe.lean",
+          "category": "other"
+        },
+        {
+          "name": "add-whole",
+          "path": "tests/roadmap/asm-semantics/X86VectorProbe.lean",
+          "category": "other"
+        },
+        {
+          "name": "align-bits",
+          "path": "tests/roadmap/asm-semantics/X86VectorProbe.lean",
+          "category": "other"
+        },
+        {
+          "name": "align-modulo",
+          "path": "tests/roadmap/asm-semantics/X86VectorProbe.lean",
+          "category": "other"
+        },
+        {
           "name": "dword-upper-kept",
           "path": "tests/roadmap/asm-semantics/X86Probe.lean",
           "category": "other"
@@ -4732,7 +4789,7 @@
           "category": "other"
         }
       ],
-      "note": "ASM-07 per architecture (test_premises.py): a theorem names the half it relies on, and neither half covers the other's targets. asm-a64: Runner.lean's mutants are the translated blocks with one instruction changed, refuted by the native results of the whole blocks (native.sh, on an aarch64 host). std-sha2: mutations.py's mutants are faults in the translation of std's software `round`, `update` and `final`, each rejected by the theorem of its function (check.sh). asm-crc32: Runner.lean's mutants are the CRC32 blocks of the client with the instruction changed, refuted by the native checksums (native.sh, on an aarch64 host). aarch64 model (check-a64.sh, on an aarch64 host): A64Probe.lean's mutants are the model with one error each, refuted by the native results; A64Decode.lean's are the blocks that one rule of the decoder or the footprint check rejects, next to an accepted block that satisfies it. x86_64 model (check-x86.sh): X86Probe.lean's mutants are the model with one error each, refuted by the native registers, memory and #DE. A02 decision 1:a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed)."
+      "note": "ASM-07 per architecture (test_premises.py): a theorem names the half it relies on, and neither half covers the other's targets. asm-a64: Runner.lean's mutants are the translated blocks with one instruction changed, refuted by the native results of the whole blocks (native.sh, on an aarch64 host). std-sha2: mutations.py's mutants are faults in the translation of std's software `round`, `update` and `final`, each rejected by the theorem of its function (check.sh). asm-crc32: Runner.lean's mutants are the CRC32 blocks of the client with the instruction changed, refuted by the native checksums (native.sh, on an aarch64 host). aarch64 model (check-a64.sh, on an aarch64 host): A64Probe.lean's mutants are the model with one error each, refuted by the native results; A64Decode.lean's are the blocks that one rule of the decoder or the footprint check rejects, next to an accepted block that satisfies it. x86_64 model (check-x86.sh): X86Probe.lean's mutants are the model with one error each, refuted by the native registers, memory and #DE. A02 decision 1:a block outside the instruction model or whose operands do not match its instructions is rejected (test_cli.py), only uncovered entries stay opaque (test_env_cli.py), and mutation (i) breaks the model's bswap, which the differential test of examples/asm must detect. Placement independence (Block.check_placement): Placement.lean has, for each rule of the footprint check, a block that only this rule rejects and that computes another value on the machine under an admissible placement; the check without the rule would accept it. Backend rule (ASM-08 row): Backends.lean has the two blocks the self-hosted x86_64 backend miscompiles, rejected for it and accepted for LLVM, and for each arm of the shape (the size suffix, a pinned operand) a qualified shape the rule without that arm would give the miscompiled block. Phase 5 (rep string blocks, ZigLean/Isa/X86String.lean): no entry stays opaque (test_env_cli.py check_isa_coverage), an accumulator of the wrong width and an asm that leaves DF set are rejected, and a string block with another operand size keeps its footprint check but fails fill_block/copy_block (stos_width_changed, movs_width_changed). x86_64 vector instructions (check-x86-vector.sh, on any host): X86VectorProbe.lean's mutants are the model with one error each, refuted by the recorded native lines, which the probe must print again on an x86_64 CPU with SHA and AVX"
     },
     "A03": {
       "categories": [
@@ -4817,6 +4874,18 @@
       ],
       "negative_tests": [
         {
+          "path": "tests/roadmap/models/Claim.lean",
+          "anchor": "theorem errno_store"
+        },
+        {
+          "path": "tests/roadmap/models/Claim.lean",
+          "anchor": "theorem errno_libc"
+        },
+        {
+          "path": "tests/roadmap/models/Claim.lean",
+          "anchor": "theorem freed"
+        },
+        {
           "path": "tests/roadmap/callbacks/test_cli.py",
           "anchor": "CALLEE_EXTERN_UNBOUND"
         },
@@ -4844,6 +4913,18 @@
           "name": "claim_dropped",
           "path": "tests/roadmap/callbacks/mutants.py",
           "category": "other"
+        },
+        {
+          "name": "claim-of-dead-block",
+          "path": "tests/roadmap/models/mutations.py",
+          "category": "other",
+          "anchor": "\"claim-of-dead-block\": ("
+        },
+        {
+          "name": "claim-of-foreign-errno",
+          "path": "tests/roadmap/models/mutations.py",
+          "category": "other",
+          "anchor": "\"claim-of-foreign-errno\": ("
         },
         {
           "name": "model_stop_dropped",
@@ -5669,6 +5750,9 @@
         {"name": "keep-emptiness-dropped", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-key-start", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "keep-known-dropped", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
+        {"name": "keep-sum-unstated", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
+        {"name": "keep-sum-bound-false", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
+        {"name": "keep-some-sum-of-all", "path": "tests/roadmap/loop-tactics/keep/mutants.json", "category": "other"},
         {"name": "sweep-after-unchanged", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-index-strict", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
         {"name": "sweep-exit-one-left", "path": "tests/roadmap/loop-tactics/sweep/mutants.json", "category": "other"},
@@ -5743,30 +5827,30 @@
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "measure", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
-        {"name": "fba-inv-fits-any", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "fba-inv-fits-none", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "fba-inv-buffer-short", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "fba-inv-next-epoch", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "arena-inv-sizes-odd", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-inv-node-align", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-inv-words-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-inv-lists-swapped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-walk-cursor-stays", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-walk-last-given-back", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-walk-kept-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-walk-empty-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-count-node-skipped", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-count-sum-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-tail-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-grow-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-node-not-reserved", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-child-short", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-alloc-free-node-short", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-search-prev-stale", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-search-prev-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-search-chosen-unstated", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-retry-first-untied", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
-        {"name": "arena-retry-node-unknown", "path": "tests/roadmap/alloc-arena/mutant.sh", "category": "other"},
+        {"name": "fba-inv-fits-any", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
+        {"name": "fba-inv-fits-none", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
+        {"name": "fba-inv-buffer-short", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
+        {"name": "fba-inv-next-epoch", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
+        {"name": "arena-inv-sizes-odd", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-inv-node-align", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-inv-words-swapped", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-inv-lists-swapped", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-walk-cursor-stays", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-walk-last-given-back", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-walk-kept-unstated", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-walk-empty-unstated", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-count-node-skipped", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-count-sum-unstated", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-alloc-tail-not-reserved", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-alloc-grow-not-reserved", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-alloc-node-not-reserved", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-alloc-child-short", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-alloc-free-node-short", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-search-prev-stale", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-search-prev-unstated", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-search-chosen-unstated", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-retry-first-untied", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
+        {"name": "arena-retry-node-unknown", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
         {"name": "wrapper-limit-other-word", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
         {"name": "wrapper-count-other-word", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
         {"name": "wrapper-invented-limit", "path": "tests/roadmap/alloc-wrappers/mutant.sh", "category": "other"},
@@ -5797,7 +5881,7 @@
         {"name": "list-gen-free-node-kept", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
         {"name": "list-gen-free-before-next", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"}
       ],
-      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutant.sh). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh). Each wrong program (program-mutants.json: the entries of the FixedBufferAllocator, the list functions, the queue's pop) gets no checking invariant when the invariants are generated again from it: the generator writes none, or the unchanged proof fails over what it writes (invgen_program_mutants.py)."
+      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutants.py), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutants.py). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh). Each wrong program (program-mutants.json: the entries of the FixedBufferAllocator, the list functions, the queue's pop) gets no checking invariant when the invariants are generated again from it: the generator writes none, or the unchanged proof fails over what it writes (invgen_program_mutants.py)."
     },
     "I01": {
       "categories": [
@@ -6969,6 +7053,9 @@
         {"name": "cell-path-offset-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-reads-whole", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-writes-first", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-unit-unset", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-unit-unspecified", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
+        {"name": "cell-unit-top-only", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "cell-path-partial-stuck", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
 
         {"name": "struct-wrong-field", "path": "tests/roadmap/air-semantics/test_lean.py", "category": "operand-order"},
@@ -8238,6 +8325,14 @@
         },
         {
           "path": "tests/roadmap/perf-budgets/test_perf_budgets.py",
+          "anchor": "def test_a_change_without_evidence_is_refused"
+        },
+        {
+          "path": "tests/roadmap/perf-budgets/test_perf_budgets.py",
+          "anchor": "def test_validation_refuses_an_imported_module_that_no_workload_lists"
+        },
+        {
+          "path": "tests/roadmap/perf-budgets/test_perf_budgets.py",
           "anchor": "def test_a_missing_or_foreign_calibration_fails_closed"
         }
       ],
@@ -8247,6 +8342,12 @@
         {"name": "perf-missing-workload-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-unserialized-measurement-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-portable-limits-not-selected", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-accepted-output-not-the-reference", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-accepted-output-without-evidence", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-merge-edit-ignored", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-foreign-accepted-output", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-waiting-modules-rise", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
+        {"name": "perf-unlisted-proof-module-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"},
         {"name": "perf-foreign-calibration-accepted", "path": "tests/roadmap/mutation-map/mutants.py", "category": "other"}
       ]
     },

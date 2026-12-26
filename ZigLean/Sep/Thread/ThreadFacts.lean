@@ -9,7 +9,7 @@ Lemmas that every concurrent client proof needs, once, generic in the spawn shap
 size and the encoding width (CLAUDE.md "Build generic, prove individual items"). A client's own
 invariant supplies the premises (who spawned which thread, which block holds which object).
 
-- **Threads**: every handle is consumed, by the records' indices (`allConsumed_of_recs`, `main`'s end
+- **Threads**: every thread is joined, by the records' indices (`allConsumed_of_recs`, `main`'s end
   in strict mode); a clock below `main`'s, while `main` is the only thread, is below every thread's
   (`allLe_of_one`).
 - **Blocks**: `Mem.BlkOk m b S a K` (block `b` live with `S` bytes of kind `K` at an address that is
@@ -30,19 +30,20 @@ open FAssn Conc Proto
 
 /-! ## Threads -/
 
-/-- **`main`'s end**: every handle is consumed when every other thread's record is joined (or
-detached); `main`'s own always is. -/
+/-- **`main`'s end**: every thread is joined when every other thread's record is joined and not
+detached; `main`'s own always is. -/
 theorem allConsumed_of_recs {m : Mem}
-    (h : ∀ i, i < m.threads.size → ∃ r : ThreadRec, m.threads[i]? = some r ∧ r.joined = true) :
+    (h : ∀ i, i < m.threads.size → ∃ r : ThreadRec, m.threads[i]? = some r ∧ (r.joined && !r.released) = true) :
     allConsumed m := fun r hr => by
   obtain ⟨i, hi, rfl⟩ := Array.mem_iff_getElem.mp hr
   obtain ⟨r, hr, hj⟩ := h i hi
   rw [Array.getElem?_eq_getElem hi] at hr; rw [Option.some.inj hr]; exact hj
 
-/-- **After the last join**: every handle is consumed when every other record was joined before. -/
+/-- **After the last join**: every thread is joined when every other thread was joined before. -/
 theorem allConsumed_join {m m' : Mem} {t u : ThreadId}
     (hj : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
-    (h : ∀ i : ThreadId, i < m.threads.size → i ≠ u → ∃ r, m.threads[i]? = some r ∧ r.joined = true) :
+    (h : ∀ i : ThreadId, i < m.threads.size → i ≠ u →
+      ∃ r, m.threads[i]? = some r ∧ (r.joined && !r.released) = true) :
     allConsumed m' := by
   obtain ⟨rec, hr, -, hm'⟩ := join_eq hj
   have hth : m'.threads = m.threads.set! u { rec with joined := true } := by rw [hm']
@@ -50,7 +51,7 @@ theorem allConsumed_join {m m' : Mem} {t u : ThreadId}
   rw [hth, Array.set!_eq_setIfInBounds] at hi ⊢
   rw [Array.size_setIfInBounds] at hi
   by_cases e : i = u
-  · subst e; exact ⟨_, Array.getElem?_setIfInBounds_self_of_lt hi, rfl⟩
+  · subst e; exact ⟨_, Array.getElem?_setIfInBounds_self_of_lt hi, by simp [join_released hj hr]⟩
   · rw [Array.getElem?_setIfInBounds_ne (Ne.symm e)]; exact h i hi e
 
 /-- **A move of a program place that may be the join call of `u`**: the memory stays, and with it who

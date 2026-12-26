@@ -200,7 +200,7 @@ structure ViewWords (ι X : Type) extends Words ι where
   R : (ThreadId → X) → Views ι α → Array ThreadRec → Prop
   /-- The states of a thread that runs. -/
   live : X → Prop
-  /-- A thread that runs exists, and no joiner has its part (`Mem.goneB`). -/
+  /-- A thread that runs exists, and no joiner has its part (`Conc.joinedB`). -/
   live_ok : ∀ {Y z T u}, R Y z T → live (Y u) →
     u < T.size ∧ (u ≠ 0 → (T[u]?).map (fun r => r.joined && !r.released) = some false)
   /-- The resource that a write of a value leaves at a word. -/
@@ -386,7 +386,7 @@ namespace Inv
 
 /-- A thread that runs exists and was not joined. -/
 theorem live (hi : S.Inv G m) {u : ThreadId} (hl : S.live (G u).2) :
-    u < m.threads.size ∧ m.goneB u = false := by
+    u < m.threads.size ∧ joinedB m u = false := by
   obtain ⟨_, _, _, -, -, -, -, -, hR⟩ := hi
   exact Words.live_of (S.live_ok hR hl)
 
@@ -405,7 +405,7 @@ theorem stop (hi : S.Inv G m) (t : ThreadId) : S.Inv G { m with current := t } :
 /-- **A step of `t` on its part**, which keeps the words' writes: what the steps of `Words.Rest` give,
 put together. -/
 private theorem of_step {r' rY : Res} {z : Views ι S.α} {L : List ((ι × Nat) × Res)}
-    (ht : t < m.threads.size ∧ m.goneB t = false) (hth : m'.threads = m.threads)
+    (ht : t < m.threads.size ∧ joinedB m t = false) (hth : m'.threads = m.threads)
     (hcl : ∀ u : ThreadId, VClock.le (m.clocks[u]!) (m'.clocks[u]!) = true)
     (hh : ∀ i, (S.W i).hist m' = (S.W i).hist m) (hY : S.Y rY)
     (hr : S.Rest ALoc.Any S.DV rY (S.pend m L) (upd (Words.own (upd G t (r, x)) m) t r') m')
@@ -820,7 +820,7 @@ theorem Inv.setRec {x' : X} (hi : S.Inv (upd G t (r, x)) m) {u : ThreadId} {rec 
 gets `u`'s part, learns what `u` knew, and goes to the state `x'`. -/
 theorem Inv.join {u : ThreadId} {rec : ThreadRec} (x' : X) (hi : S.Inv G m)
     (hl : S.live (G t).2) (hut : u ≠ t) (hu0 : u ≠ 0) (hr : m.threads[u]? = some rec)
-    (hj0 : rec.joined = false) (hrl : rec.released = false) (hwt : rec.joiner = some t)
+    (hj0 : rec.joined = false) (hwt : rec.joiner = some t)
     (hjn : ((Thread.join u).run { m with current := t }).run = some (.ok ((), m')))
     (hR : ∀ z, S.R (fun v => (G v).2) z m.threads → S.R (upd (fun v => (G v).2) t x')
       (z.learn t (z.vw u)) (m.threads.set! u { rec with joined := true })) :
@@ -829,8 +829,8 @@ theorem Inv.join {u : ThreadId} {rec : ThreadRec} (x' : X) (hi : S.Inv G m)
   replace hi := hi.stop t
   have ht := hi.live (u := t) hl
   obtain ⟨rY, z, L, hY, hrs, hf, hLP, hQ, hRz⟩ := hi
-  have hlu : u < m.threads.size ∧ m.goneB u = false :=
-    ⟨(Array.getElem?_eq_some_iff.mp hr).1, by simp [Mem.goneB, hr, hj0]⟩
+  have hlu : u < m.threads.size ∧ joinedB m u = false :=
+    ⟨(Array.getElem?_eq_some_iff.mp hr).1, by simp [joinedB, hr, hj0]⟩
   have hot : Words.own G { m with current := t } t = (G t).1 := Words.own_live ht
   have hou : Words.own G { m with current := t } u = (G u).1 := Words.own_live hlu
   obtain ⟨hr', hh⟩ := hrs.join ht hut hr hwt hjn
@@ -848,7 +848,7 @@ theorem Inv.join {u : ThreadId} {rec : ThreadRec} (x' : X) (hi : S.Inv G m)
     exact VClock.le_merge_right _ _
   refine ⟨by rw [← hot, ← hou]; exact hrs.disj ht.1 hlu.1 (Ne.symm hut), hcur, rY,
     z.learn t (z.vw u), L, hY, ?_, (hf.mono hh hcl).learn fun i k hk => ?_, hLP, hQ, ?_⟩
-  · have e := Words.own_join (G := G) (m := { m with current := t }) (x' := x') ht hut hu0 hr hrl hjn
+  · have e := Words.own_join (G := G) (m := { m with current := t }) (x' := x') ht hut hu0 hjn
     rw [hot, hou] at e hr'
     rw [e, pend_congr (m := { m with current := t }) fun q _ => by rw [hh]]
     exact hr'
@@ -894,7 +894,7 @@ theorem join_wp (hP : P.inv = S.Inv) (hcost : P.cost = none) {u : ThreadId}
     some { spawner := t, joined := false, joiner := some t } := hrecw _ _ _ hRz hxt
   refine ⟨fun _ => ⟨hrk _ _, (Array.getElem?_eq_some_iff.mp hr).1, hj,
     joinValid_of hr rfl rfl rfl (hcyc _ _ m₁ hRz hxt)⟩, fun hfin m' hjn => ?_⟩
-  obtain ⟨hd, hcur, hi'⟩ := hi.join (x' (G₁ u).2) (by rw [hg]; exact hl) hut hu0 hr rfl rfl rfl hjn
+  obtain ⟨hd, hcur, hi'⟩ := hi.join (x' (G₁ u).2) (by rw [hg]; exact hl) hut hu0 hr rfl rfl hjn
     fun z hRz => hR _ z _ _ hfin rfl hxt hRz
   rw [hg] at hd hi'
   exact h k G₁ m' hk hfin ⟨hxt, z, _, hRz⟩ hd hcur (by rw [hP]; exact hi')

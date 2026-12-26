@@ -35,11 +35,22 @@ open FAssn Conc
 
 /-! ## The claim of a footprint block -/
 
+/-- Every thread may access a block whose extent is held (`Block.Open`): the block is live and has a
+byte that a resource can own. -/
+private theorem open_of_bext {b : BlockId} {S : Nat} {K : BlockKind} {P : FAssn}
+    (he : Within (bext b S K) P) {m : Mem} {r rF : Res} (hh : Holds m r rF) (hp : P r) :
+    ∃ blk, m.blocks[b]? = some blk ∧ blk.bytes.size = S ∧ blk.kind = K ∧ ∀ t, blk.Open t := by
+  obtain ⟨R, hr⟩ := he r hp
+  obtain ⟨blk, hb, hl, hS, hK, hlo⟩ := hh.bauth hr
+  exact ⟨blk, hb, hS, hK, fun t => ⟨hl, .inr (by
+    rw [hK, hS]; exact Nat.lt_of_le_of_lt (K.accessLo_le t) hlo)⟩⟩
+
 /-- A claim's run on the block of its parameter. -/
 private theorem claim_run {α : Type} [External.Region α] {x : α} {k : AccessKind} {b : BlockId}
-    {blk : Block} {m : Mem} (hx : External.Region.block x = some b) (hb : m.blocks[b]? = some blk) :
+    {blk : Block} {m : Mem} (hx : External.Region.block x = some b) (hb : m.blocks[b]? = some blk)
+    (ho : ∀ t, blk.Open t) :
     (External.claim x k).run m = (recordAccessIn b blk 0 blk.bytes.size k).run m := by
-  simp only [External.claim, StateT.run, hx, hb]
+  simp only [External.claim, StateT.run, hx, hb, if_pos (ho _)]
 
 /-- **The claim of a block that the program owns whole** (its extent and all its bytes): it
 records one access, and the block stays. A `const` global cannot be claimed for writing. -/
@@ -50,9 +61,11 @@ records one access, and the block stays. A `const` global cannot be claimed for 
     FTotalTriple (up (bytesAt q A S K bs) ⋆ bext b S K) (External.claim x k)
       (fun _ => up (bytesAt q A S K bs) ⋆ bext b S K) :=
   .of_run fun m r rF hh hp hs => by
-    obtain ⟨blk, hblk, -, -, hkd⟩ :=
-      (BlockIs.of_within BlockIs.bext (Within.refl _).sepR) m r rF hh hp
-    obtain ⟨m', hrun, hm'⟩ := External.claim_run x k hs.1.single fun b' blk' h1 h2 h3 => by
+    obtain ⟨blk, hblk, -, hkd, hop⟩ := open_of_bext (Within.refl _).sepR hh hp
+    obtain ⟨m', hrun, hm'⟩ := External.claim_run x k hs.1.single (fun b' blk' h1 h2 => by
+      cases (hx.trans hb).symm.trans h1
+      cases hblk.symm.trans h2
+      exact hop _) fun b' blk' h1 h2 h3 => by
       cases (hx.trans hb).symm.trans h1
       cases hblk.symm.trans h2
       exact Bool.eq_false_iff.mpr fun hw => hK hw (hkd.symm.trans h3)
@@ -76,7 +89,7 @@ unordered with the claim. -/
     (hS : bs.size = S) :
     ThreadLocal P (External.claim x k) := by
   refine intro fun m r rF hh hp hc ho => ?_
-  obtain ⟨blk, hblk, -, hsz, -⟩ := BlockIs.of_within BlockIs.bext he m r rF hh hp
+  obtain ⟨blk, hblk, hsz, -, hop⟩ := open_of_bext he hh hp
   have hblk₀ : m.noFp.blocks[b]? = some blk := hblk
   have hown : ∀ y, 0 ≤ y → y < 0 + blk.bytes.size → r.heap.erase (b, y) ≠ none := fun y _ h => by
     obtain ⟨R, hr⟩ := hw r hp
@@ -84,10 +97,10 @@ unordered with the claim. -/
   have hnr := noRace_owned (k := k) hc ho hown
   refine ⟨?_, fun v m₀ e => ?_⟩
   · unfold RunFp
-    rw [claim_run (m := m.noFp.withFp m.footprint) (hx.trans hb) hblk₀,
-      claim_run (hx.trans hb) hblk₀]
+    rw [claim_run (m := m.noFp.withFp m.footprint) (hx.trans hb) hblk₀ hop,
+      claim_run (hx.trans hb) hblk₀ hop]
     exact RunFp.recordAccessIn hnr.1 hnr.2
-  · rw [claim_run (hx.trans hb) hblk₀] at e
+  · rw [claim_run (hx.trans hb) hblk₀ hop] at e
     have hnc : k.isWrite = true → ¬ m.noFp.IsConst b := by
       rintro hw ⟨blk', h1, h2⟩
       rw [hblk₀] at h1; cases h1
