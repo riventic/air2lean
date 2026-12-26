@@ -15,10 +15,12 @@ mutants, each mutant with one category. `check` fails when
     the record names a regression that does not exist (a `check` must be a script a workflow step
     names), was recorded for another version of the mutant (stale), or the ledger names a mutant
     that is gone. A scripts/mutate.sh mutation is keyed by its label and bound to the sha256 of its
-    block; a fixture-local mutant is keyed `<path>#<name>` and bound to the sha256 of its file, so
-    any edit of that file needs a new recorded run. A mutant that cannot run on the recording host
-    (asm is x86_64 only) may carry `{"unrecorded": reason, block_sha256}`: `check` lists it as a
-    kill gap, and only `kills record` from a host that runs it clears it. The Python mutants are
+    block (`block_sha256`). A fixture-local mutant is keyed `<path>#<name>`. One that is an entry
+    of a module-level dictionary literal of a Python file is bound to that entry and the rest of
+    the module without the other mutants (`entry_sha256`, `entry_digests`); any other one to the
+    sha256 of its whole file (`block_sha256`). A mutant that cannot run on the recording host (asm
+    is x86_64 only) may carry `{"unrecorded": reason}` instead of `killed_by`: `check` lists it as
+    a kill gap, and only `kills record` from a host that runs it clears it. The Python mutants are
     killed by assertion failures in every CI run of mutants.py, which needs no ledger.
 Gaps of incomplete rows (declared category without a mutant, no negative test, no mutant) are
 reported, not failed: a partial row may still lack evidence.
@@ -26,16 +28,21 @@ reported, not failed: a partial row may still lack evidence.
 `check` reads committed text only; it never runs a test, a mutant or a toolchain. The kills come
 from runs with AIR2LEAN_MUTATION_KILL_LOG set: of `scripts/mutate.sh`, and of the fixture checks,
 whose mutant runners report each kill they observed (scripts/mutation_kill_log.py):
-  kills record --log LOG   merge the killed mutants of LOG into the ledger (fails on a survivor)
+  kills record --log LOG   merge the killed mutants of LOG into the ledger (fails on a survivor);
+                           with --at COMMIT, where LOG was made, only those unchanged since then
   kills verify --log LOG   fail unless LOG's mutants were killed by the regression the ledger names
+  kills rebind             turn a whole-file record of a mutant now bound to its entry into an entry
+                           record, if the file's recorded content in git history gives the same digest
 """
 
 import argparse
 import ast
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +59,8 @@ SHARDS = 'scripts/mutation-shards.txt'
 KILLS = 'assurance/mutation-kills.json'
 KILLS_SCHEMA = 'air2lean-mutation-kills/1'
 KILL_KINDS = ('diff', 'proof', 'check')
+# What a record is bound to: a text block or a whole file, or one entry of a Python mutant table.
+BLOCK, ENTRY = 'block_sha256', 'entry_sha256'
 WORKFLOWS = '.github/workflows'
 MUTATION_MARK = re.compile(r'^echo "== mutation \(([a-z]+)\)', re.M)
 BLOCK_END = '[ "$mutations_run" -gt 0 ]'
@@ -67,31 +76,124 @@ def mutate_sh_labels(root):
     return set(re.findall(r'^echo "== mutation \(([a-z]+)\)', (root / MUTATE_SH).read_text(), re.M))
 
 
-def mutation_blocks(root):
+def sha256(data):
+    return hashlib.sha256(data if isinstance(data, bytes) else data.encode()).hexdigest()
+
+
+def git(root, *args):
+    """Standard output of `git ARGS` in ROOT, or None if git rejects them."""
+    done = subprocess.run(['git', '-C', str(root), *args], capture_output=True, check=False)
+    return done.stdout if done.returncode == 0 else None
+
+
+def source(root, rel, at=None):
+    """The bytes of the file REL in the working tree, or at the commit AT; None without such a file."""
+    if at is not None:
+        return git(root, 'cat-file', 'blob', f'{at}:{rel}')
+    return (root / rel).read_bytes() if (root / rel).is_file() else None
+
+
+def mutation_blocks(root, at=None):
     """label -> sha256 of the text of that mutation in scripts/mutate.sh (marker to the next)."""
-    text = (root / MUTATE_SH).read_text()
+    text = (source(root, MUTATE_SH, at) or b'').decode()
     marks = list(MUTATION_MARK.finditer(text))
     end = text.find(BLOCK_END)
     blocks = {}
     for i, mark in enumerate(marks):
         stop = marks[i + 1].start() if i + 1 < len(marks) else (end if end > mark.start() else len(text))
-        blocks[mark.group(1)] = hashlib.sha256(text[mark.start():stop].encode()).hexdigest()
+        blocks[mark.group(1)] = sha256(text[mark.start():stop])
     return blocks
 
 
-def fixture_blocks(root, keys):
-    """`<path>#<name>` -> sha256 of the file that defines that fixture-local mutant."""
-    digests = {}
+def syntax(node):
+    """The syntax NODE as text, without positions and comments. Unlike `ast.dump`, whose output
+    depends on the Python version, it leaves out every empty field and is ASCII."""
+    if isinstance(node, ast.AST):
+        fields = [f'{name}={syntax(value)}' for name, value in ast.iter_fields(node)
+                  if value != [] and (value is not None or isinstance(node, ast.Constant) and name == 'value')]
+        return f'{type(node).__name__}({", ".join(fields)})'
+    if isinstance(node, list):
+        return f'[{", ".join(map(syntax, node))}]'
+    return ascii(node)
+
+
+def drop_docstrings(module):
+    for node in ast.walk(module):
+        if (isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef))
+                and ast.get_docstring(node, clean=False) is not None):
+            del node.body[0]
+
+
+def words(node):
+    """How often each string, and each word in a string, occurs as a constant below NODE."""
+    found = Counter()
+    for n in ast.walk(node):
+        if isinstance(n, ast.Constant) and isinstance(n.value, str):
+            found.update({n.value, *re.findall(r'[\w.-]+', n.value)})
+    return found
+
+
+def entry_digests(text, names):
+    """name -> digest, for those designated mutants NAMES of the Python source TEXT that are one entry
+    of a mutant table: a module-level assignment of a dictionary literal with string literal keys only.
+
+    The digest covers the entry, the table it is in, and the harness: the rest of the module, from
+    which the entries of the other designated mutants are left out. An entry stays in the harness
+    if anything outside it names it, since another mutant may then be built from it, or if it binds
+    a name (`:=`). A name with no entry or with several has no digest here; its caller binds it to
+    the whole file. The modules that the file imports are not covered.
+    """
+    try:
+        module = ast.parse(text)
+    except (SyntaxError, ValueError):
+        return {}
+    drop_docstrings(module)
+    entries, count = {}, Counter()
+    for index, node in enumerate(module.body):
+        table = node.value if isinstance(node, (ast.Assign, ast.AnnAssign)) else None
+        if not isinstance(table, ast.Dict):
+            continue
+        keys = [k.value if isinstance(k, ast.Constant) else None for k in table.keys]
+        count.update(k for k in keys if isinstance(k, str))
+        if all(isinstance(k, str) for k in keys):
+            entries.update((k, (index, table, value)) for k, value in zip(keys, table.values) if k in names)
+    entries = {name: entry for name, entry in entries.items() if count[name] == 1}
+    everywhere = words(module)
+    digests = {name: [name, index, syntax(value)] for name, (index, _, value) in entries.items()}
+    private = {name for name, (_, _, value) in entries.items()
+               if everywhere[name] == 1 + words(value)[name]
+               and not any(isinstance(n, ast.NamedExpr) for n in ast.walk(value))}
+    for table in {id(table): table for _, table, _ in entries.values()}.values():
+        kept = [(k, v) for k, v in zip(table.keys, table.values) if k.value not in private]
+        table.keys, table.values = [k for k, _ in kept], [v for _, v in kept]
+    harness = syntax(module)
+    return {name: sha256(json.dumps([*entry, harness])) for name, entry in digests.items()}
+
+
+def file_bindings(path, data, names):
+    """name -> the binding of each mutant NAMES of the file PATH with the content DATA (or None)."""
+    digests = entry_digests(data, names) if data is not None and path.endswith('.py') else {}
+    whole = {BLOCK: None if data is None else sha256(data)}
+    return {name: {ENTRY: digests[name]} if name in digests else whole for name in names}
+
+
+def names_by_path(keys):
+    """path -> the names of the fixture-local mutants KEYS (`<path>#<name>`) that it defines."""
+    paths = {}
     for k in keys:
-        path = root / k.rsplit('#', 1)[0]
-        if path not in digests:
-            digests[path] = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else None
-    return {k: digests[root / k.rsplit('#', 1)[0]] for k in keys}
+        path, name = k.rsplit('#', 1)
+        paths.setdefault(path, set()).add(name)
+    return paths
 
 
-def mutant_blocks(root, fixture):
-    """Ledger key -> the sha256 its kill is bound to: every mutate.sh block, the given fixture keys."""
-    return {**mutation_blocks(root), **fixture_blocks(root, fixture)}
+def mutant_blocks(root, fixture, at=None):
+    """Ledger key -> what its kill is bound to, `{BLOCK or ENTRY: digest}`, in the working tree or at
+    the commit AT: every mutate.sh mutation, and the designated fixture mutants FIXTURE."""
+    blocks = {label: {BLOCK: digest} for label, digest in mutation_blocks(root, at).items()}
+    for path, names in names_by_path(fixture).items():
+        for name, binding in file_bindings(path, source(root, path, at), names).items():
+            blocks[mutant_key(path, name)] = binding
+    return blocks
 
 
 def map_fixture_keys(root):
@@ -119,6 +221,10 @@ def kill_target_exists(root, kind, target):
     return bool(re.fullmatch(r'\w+(\.\w+)+', target)) and (root / (target.replace('.', '/') + '.lean')).is_file()
 
 
+def recorded_binding(entry):
+    return {field: entry[field] for field in (BLOCK, ENTRY) if field in entry}
+
+
 def check_kills(root, kills, designated, blocks, problems, gaps):
     """Every designated mutant outside mutants.py needs a current recorded kill by an existing regression."""
     if not isinstance(kills, dict) or kills.get('schema') != KILLS_SCHEMA or not isinstance(kills.get('mutants'), dict):
@@ -132,18 +238,25 @@ def check_kills(root, kills, designated, blocks, problems, gaps):
         if entry is None:
             problems.append(f'{where}: designated mutant has no recorded kill')
             continue
-        by = entry.get('killed_by') if isinstance(entry, dict) else None
-        if isinstance(entry, dict) and set(entry) == {'unrecorded', 'block_sha256'} and isinstance(entry['unrecorded'], str):
-            if entry['block_sha256'] != blocks.get(name):
-                problems.append(f'{where}: unrecorded entry is for a different version of the mutation')
+        entry = entry if isinstance(entry, dict) else {}
+        by, bound = entry.get('killed_by'), recorded_binding(entry)
+        unrecorded = len(bound) == 1 and entry.keys() - bound.keys() == {'unrecorded'} and isinstance(entry['unrecorded'], str)
+        if unrecorded:
             gaps.append(f'{name}: {entry["unrecorded"]}')
-        elif (not isinstance(entry, dict) or set(entry) != {'killed_by', 'block_sha256'} or not isinstance(by, dict) or set(by) != {'kind', 'target'}
+        elif (len(bound) != 1 or entry.keys() - bound.keys() != {'killed_by'} or not isinstance(by, dict) or set(by) != {'kind', 'target'}
                 or by['kind'] not in KILL_KINDS or not isinstance(by['target'], str)):
-            problems.append(f'{where}: needs killed_by {{kind: {"|".join(KILL_KINDS)}, target}} and block_sha256')
+            problems.append(f'{where}: needs killed_by {{kind: {"|".join(KILL_KINDS)}, target}} and {BLOCK} or {ENTRY}')
+            continue
         elif not kill_target_exists(root, by['kind'], by['target']):
             problems.append(f'{where}: killing {by["kind"]} regression {by["target"]!r} does not exist')
-        elif entry['block_sha256'] != blocks.get(name):
-            problems.append(f'{where}: kill recorded for a different version of the mutation; rerun it and `kills record`')
+            continue
+        current = blocks.get(name, {})
+        if bound.keys() == {BLOCK} and current.keys() == {ENTRY}:
+            problems.append(f'{where}: recorded with {BLOCK}, but the mutant is bound to its entry ({ENTRY}); '
+                            '`kills rebind`, or rerun it and `kills record`')
+        elif bound != current:
+            problems.append(f'{where}: unrecorded entry is for a different version of the mutation' if unrecorded else
+                            f'{where}: kill recorded for a different version of the mutation; rerun it and `kills record`')
 
 
 def shard_labels(root):
@@ -305,10 +418,58 @@ def read_kill_log(path):
     return log
 
 
+def past_contents(root, rel):
+    """Every content that the file REL had at an ancestor of HEAD, the newest first."""
+    log = git(root, 'log', '--full-history', '-m', '--raw', '--no-abbrev', '--no-renames', '--format=', 'HEAD', '--', rel)
+    blobs = dict.fromkeys(line.split()[3] for line in (log or b'').decode().splitlines() if line.startswith(':'))
+    return [data for data in (git(root, 'cat-file', 'blob', blob) for blob in blobs if set(blob) != {'0'}) if data is not None]
+
+
+def rebind(root, mutants):
+    """Give each whole-file record in MUTANTS of a mutant that is now bound to its entry that binding, if
+    the file content it was recorded for has the entry and the harness of the working tree. Return the
+    names of the records converted and of those left stale."""
+    done, left = [], []
+    fixture = map_fixture_keys(root)
+    blocks = mutant_blocks(root, fixture)
+    old = {k for k in fixture if ENTRY in blocks[k] and 'killed_by' in mutants.get(k, {}) and BLOCK in mutants[k]}
+    designated = names_by_path(fixture)
+    for path, names in names_by_path(old).items():
+        data = source(root, path)
+        contents, then = {sha256(data): data}, {}
+        if any(mutants[mutant_key(path, name)][BLOCK] not in contents for name in names):
+            contents.update((sha256(data), data) for data in past_contents(root, path))
+        for name in sorted(names):
+            k = mutant_key(path, name)
+            recorded = mutants[k][BLOCK]
+            if recorded not in then:
+                then[recorded] = file_bindings(path, contents.get(recorded), designated[path])
+            if then[recorded][name] == blocks[k]:
+                mutants[k] = {'killed_by': mutants[k]['killed_by'], **blocks[k]}
+                done.append(k)
+            else:
+                left.append(k)
+    return done, left
+
+
+def write_ledger(path, ledger):
+    ledger['mutants'] = dict(sorted(ledger['mutants'].items()))
+    path.write_text(json.dumps(ledger, indent=2) + '\n')
+
+
 def kills_command(args):
-    log, blocks = read_kill_log(args.log), mutant_blocks(args.root, map_fixture_keys(args.root))
     path = args.root / KILLS
     ledger = json.loads(path.read_text()) if path.is_file() else {'schema': KILLS_SCHEMA, 'mutants': {}}
+    if args.kills_command == 'rebind':
+        done, left = rebind(args.root, ledger['mutants'])
+        if done:
+            write_ledger(path, ledger)
+        for name in left:
+            print(f'error: {name}: the recorded version differs, or is not in the history; rerun it', file=sys.stderr)
+        print(f'kills rebind: {len(done)} records now bound to their entry, {len(left)} stale')
+        return 1 if left else 0
+    fixture = map_fixture_keys(args.root)
+    log, blocks = read_kill_log(args.log), mutant_blocks(args.root, fixture)
     problems = [f'{name}: survived (ran {kind} {target})' for name, (status, kind, target) in sorted(log.items())
                 if status != 'killed']
     problems += [f'{name}: not a {MUTATE_SH} mutation or a designated fixture mutant'
@@ -323,14 +484,23 @@ def kills_command(args):
                     and (entry is None or entry['killed_by'] != {'kind': kind, 'target': target})):
                 problems.append(f'{name}: killed by {kind} {target}, ledger records {entry and entry["killed_by"]}')
     elif not problems:
+        if args.at is not None:
+            commit = git(args.root, 'rev-parse', '--verify', '--quiet', '--end-of-options', f'{args.at}^{{commit}}')
+            if commit is None:
+                raise ValueError(f'--at {args.at}: no such commit')
+            then = mutant_blocks(args.root, fixture, commit.decode().strip())
+            changed = sorted(name for name in log if then.get(name) != blocks[name])
+            problems = [f'{name}: changed since {args.at}; not recorded, rerun it' for name in changed]
+            log = {name: kill for name, kill in log.items() if name not in changed}
         for name, (_, kind, target) in log.items():
-            ledger['mutants'][name] = {'killed_by': {'kind': kind, 'target': target}, 'block_sha256': blocks[name]}
-        ledger['mutants'] = dict(sorted(ledger['mutants'].items()))
-        path.write_text(json.dumps(ledger, indent=2) + '\n')
+            ledger['mutants'][name] = {'killed_by': {'kind': kind, 'target': target}, **blocks[name]}
+        if log:
+            write_ledger(path, ledger)
+            print(f'kills record: {len(log)} kills recorded')
     for problem in problems:
         print(f'error: {problem}', file=sys.stderr)
-    if not problems:
-        print(f'kills {args.kills_command}: {len(log)} mutations killed')
+    if not problems and args.kills_command == 'verify':
+        print(f'kills verify: {len(log)} mutations killed')
     return 1 if problems else 0
 
 
@@ -341,10 +511,16 @@ def main(argv=None):
     check.add_argument('--root', type=Path, default=ROOT)
     check.add_argument('--json', action='store_true', help='print the report as JSON')
     kills = sub.add_parser('kills', help='record or verify which regression kills each designated mutant')
-    kills.add_argument('kills_command', choices=('record', 'verify'))
+    kills.add_argument('kills_command', choices=('record', 'verify', 'rebind'))
     kills.add_argument('--root', type=Path, default=ROOT)
-    kills.add_argument('--log', type=Path, required=True, help='AIR2LEAN_MUTATION_KILL_LOG of a mutate.sh or fixture-check run')
+    kills.add_argument('--log', type=Path, help='AIR2LEAN_MUTATION_KILL_LOG of a mutate.sh or fixture-check run')
+    kills.add_argument('--at', metavar='COMMIT', help='record: the commit on which the log was made (default: the working tree)')
     args = parser.parse_args(argv)
+    if args.command == 'kills':
+        if (args.log is None) != (args.kills_command == 'rebind'):
+            kills.error('record and verify need --log; rebind takes none')
+        if args.at is not None and args.kills_command != 'record':
+            kills.error('--at belongs to record')
     try:
         if args.command == 'kills':
             return kills_command(args)

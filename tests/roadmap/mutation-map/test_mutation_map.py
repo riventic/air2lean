@@ -105,7 +105,7 @@ class Scratch(unittest.TestCase):
         blocks = mm.mutant_blocks(self.root, FIXTURE)
         by = {'a': {'kind': 'diff', 'target': 'ex'}, 'b': {'kind': 'proof', 'target': 'Proofs.Mod.Thm'},
               **{k: CHECK for k in FIXTURE}}
-        mutants = {n: {'killed_by': by[n], 'block_sha256': blocks[n]} for n in blocks if n in by}
+        mutants = {n: {'killed_by': by[n], **blocks[n]} for n in blocks if n in by}
         mutants.update(changes)
         write(self.root / mm.KILLS, json.dumps({'schema': mm.KILLS_SCHEMA, 'mutants': mutants}))
 
@@ -212,9 +212,9 @@ class Kills(Scratch):
     def test_complete_row_cannot_rely_on_an_unrecorded_kill(self):
         # T01 is complete: its mutate.sh mutant a, and a fixture mutant once T01 designates one.
         blocks = mm.mutant_blocks(self.root, FIXTURE)
-        self.record(a={'unrecorded': 'x86_64 only', 'block_sha256': blocks['a']})
+        self.record(a={'unrecorded': 'x86_64 only', **blocks['a']})
         self.assertEqual(self.problems(), ['T01: complete row relies on mutant a, whose kill is unrecorded'])
-        self.record(**{'tests/x/mutations.py#swap': {'unrecorded': 'no CI check runs it', 'block_sha256': blocks['tests/x/mutations.py#swap']}})
+        self.record(**{'tests/x/mutations.py#swap': {'unrecorded': 'no CI check runs it', **blocks['tests/x/mutations.py#swap']}})
         self.assertEqual(self.problems(), [])  # swap belongs to the partial row L02: a gap
         self.data['requirements']['T01']['mutants'].append(mutant('swap', 'operand-order'))
         self.assertEqual(self.problems(), ['T01: complete row relies on mutant tests/x/mutations.py#swap, whose kill is unrecorded'])
@@ -225,11 +225,11 @@ class Kills(Scratch):
         write(self.root / mm.KILLS, json.dumps(ledger))
         self.assertEqual(self.problems(), [f'{mm.KILLS}: tests/x/mutations.py#swap: designated mutant has no recorded kill'])
 
-    def test_edit_of_a_fixture_mutant_file_makes_its_kills_stale(self):
-        write(self.root / 'tests/x/mutations.py', GEN + '# edited\n')
-        self.assertEqual(sorted(self.problems()), [
-            f'{mm.KILLS}: tests/x/mutations.py#{n}: kill recorded for a different version of the mutation; '
-            'rerun it and `kills record`' for n in ('drop', 'swap')])
+    def test_edit_of_a_file_without_a_table_makes_its_kills_stale(self):
+        write(self.root / 'tests/x/check.sh', 'worker capture0 capture2 capture1\n# edited\n')
+        self.assertEqual(self.problems(), [
+            f'{mm.KILLS}: tests/x/check.sh#inline: kill recorded for a different version of the mutation; '
+            'rerun it and `kills record`'])
 
     def test_ledger_entry_for_an_undesignated_fixture_mutant_fails(self):
         self.record(**{'tests/x/mutations.py#gone': {'killed_by': CHECK, 'block_sha256': 'x'}})
@@ -239,14 +239,14 @@ class Kills(Scratch):
         blocks = mm.mutant_blocks(self.root, FIXTURE)
         swap = 'tests/x/mutations.py#swap'
         # The widened rule: a hyphenated tests/roadmap/<a-b> fixture's check names a killer.
-        self.record(**{swap: {'killed_by': {'kind': 'check', 'target': 'tests/a-b/check.sh'}, 'block_sha256': blocks[swap]}})
+        self.record(**{swap: {'killed_by': {'kind': 'check', 'target': 'tests/a-b/check.sh'}, **blocks[swap]}})
         self.assertEqual(self.problems(), [])
         write(self.root / 'tests/x/other.sh', '')
         write(self.root / 'tests/a-b/check.sh.orig', '')
         for target in ('tests/x/other.sh',          # exists, but no workflow step runs it
                        'tests/a-b/check.sh.orig',   # a CI-named path is not a prefix match
                        'tests/x/gone.sh', '/tmp/check.sh', 'tests/x/../x/check.sh', 'examples/ex/ex.zig'):
-            self.record(**{swap: {'killed_by': {'kind': 'check', 'target': target}, 'block_sha256': blocks[swap]}})
+            self.record(**{swap: {'killed_by': {'kind': 'check', 'target': target}, **blocks[swap]}})
             self.assertProblem(f'killing check regression {target!r} does not exist')
 
     def test_fixture_kill_log_records_and_verifies(self):
@@ -288,6 +288,207 @@ class Kills(Scratch):
         write(self.root / 'kill.log', 'a maybe diff ex\n')
         with contextlib.redirect_stderr(err):
             self.assertEqual(mm.main(['kills', 'verify', '--root', str(self.root), '--log', str(self.root / 'kill.log')]), 2)
+
+
+TABLE = '''"""Two tables."""
+import helper  # the harness
+
+LIMIT = 1
+
+ONE = {
+    'swap': helper.edit('a', 'b'),
+    'drop': ('c', LIMIT),
+}
+TWO = {'late': 3}
+
+
+def run(name):
+    """Run NAME."""
+    return {**ONE, **TWO}[name]
+'''
+NAMES = {'swap', 'drop', 'late'}
+
+
+class Binding(Scratch):
+    """What a fixture mutant's kill is bound to: its table entry and the harness, or its whole file."""
+
+    def changed(self, *edits, text=TABLE, names=NAMES):
+        """The mutants whose digest differs, or is gone, once each (old, new) of EDITS is applied."""
+        before, after = mm.entry_digests(text, names), text
+        self.assertEqual(before.keys(), names)
+        for old, new in edits:
+            self.assertEqual(after.count(old), 1, old)
+            after = after.replace(old, new)
+        then = mm.entry_digests(after, names)
+        return {name for name in names if then.get(name) != before[name]}
+
+    def unbound(self, text, names=NAMES):
+        """The mutants of TEXT that have no entry digest, so that `file_bindings` binds the whole file."""
+        bindings = mm.file_bindings('tests/x/mutations.py', text.encode(), names)
+        whole = {mm.BLOCK: mm.sha256(text)}
+        self.assertTrue(all(b == whole or b.keys() == {mm.ENTRY} for b in bindings.values()))
+        return {name for name, b in bindings.items() if b == whole}
+
+    def test_a_changed_entry_changes_only_its_own_digest(self):
+        self.assertEqual(self.changed(("edit('a', 'b')", "edit('a', 'c')")), {'swap'})
+        self.assertEqual(self.changed(("('c', LIMIT)", "('c', LIMIT + 1)")), {'drop'})
+
+    def test_a_changed_harness_changes_every_digest(self):
+        for edit in (('LIMIT = 1', 'LIMIT = 2'), ('import helper', 'import helper2 as helper'),
+                     ('**ONE, **TWO', '**TWO, **ONE'), ('ONE = {\n', 'ONE = FIRST = {\n'), ('LIMIT = 1', '')):
+            self.assertEqual(self.changed(edit), NAMES, edit)
+
+    def test_comments_layout_and_docstrings_change_nothing(self):
+        self.assertEqual(self.changed(('# the harness', '# edited'), ('Two tables.', 'Edited.'), ('"""Run NAME."""', '"""Edited."""'),
+                                      ("('c', LIMIT)", "(\n        'c',\n        LIMIT)"), ("TWO = {'late': 3}", "TWO = {\n  'late': 3,\n}")), set())
+
+    def test_an_added_designated_entry_changes_nothing(self):
+        added = ("    'drop': ('c', LIMIT),\n", "    'new': 7,\n    'drop': ('c', LIMIT),\n")
+        digests = mm.entry_digests(TABLE, NAMES | {'new'})
+        self.assertEqual(digests, mm.entry_digests(TABLE, NAMES))  # the map may name it first
+        then = mm.entry_digests(TABLE.replace(*added), NAMES | {'new'})
+        self.assertEqual({n: then[n] for n in NAMES}, digests)
+        self.assertIn('new', then)
+        # Not designated, it may be a setting of the harness.
+        self.assertEqual(self.changed(added), NAMES)
+
+    def test_an_entry_moved_to_another_table_changes(self):
+        self.assertEqual(self.changed(("    'drop': ('c', LIMIT),\n", ''), ("{'late': 3}", "{'late': 3, 'drop': ('c', LIMIT)}")), {'drop'})
+
+    def test_an_entry_that_others_may_read_stays_in_the_harness(self):
+        for use in ("BASE = ONE['late2'] = ONE['swap']", "SHARED = 'x swap'.split()"):
+            text = TABLE.replace('LIMIT = 1', f'LIMIT = 1\n{use}')
+            self.assertEqual(self.changed(("edit('a', 'b')", "edit('a', 'c')"), text=text), NAMES, use)
+            self.assertEqual(self.changed(("('c', LIMIT)", "('d', LIMIT)"), text=text), {'drop'}, use)
+        text = TABLE.replace("'late': 3", "'late': dict(base='swap')")
+        self.assertEqual(self.changed(("edit('a', 'b')", "edit('a', 'c')"), text=text), NAMES)
+        text = TABLE.replace("edit('a', 'b')", "edit(A := 'a', 'b')")
+        self.assertEqual(self.changed(("A := 'a'", "A := 'c'"), text=text), NAMES)
+
+    def test_a_name_without_exactly_one_literal_entry_is_bound_to_the_file(self):
+        self.assertEqual(self.unbound(TABLE), set())
+        self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{'late': 3, 'swap': 4}")), {'swap'})  # two tables
+        self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{'late': 3, 'late': 4}")), {'late'})  # twice in one
+        self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{f'la{x}': x for x in ['te']}")), {'late'})  # a loop
+        self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{'late': 3, **ONE}")), {'late'})
+        self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{'late': 3, LIMIT: 4}")), {'late'})
+        self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{'late': 3, **ONE, 'swap': 4}")), {'late', 'swap'})
+        self.assertEqual(self.unbound(TABLE.replace("{'late': 3}", "{'t': {'late': 3}}")), {'late'})  # nested
+        self.assertEqual(self.unbound(TABLE.replace("TWO = {'late': 3}", "if LIMIT:\n    TWO = {'late': 3}")), {'late'})
+        self.assertEqual(self.unbound(TABLE + 'def ('), NAMES)  # no Python this version can parse
+        self.assertEqual(mm.file_bindings('tests/x/check.sh', TABLE.encode(), {'swap'}), {'swap': {mm.BLOCK: mm.sha256(TABLE)}})
+
+    def test_the_digest_does_not_depend_on_the_python_version(self):
+        # `ast.dump` does: from Python 3.13 it leaves out empty fields.
+        self.assertEqual(mm.syntax(mm.ast.parse('f(1, None, "\\u00e9")').body[0]),
+                         "Expr(value=Call(func=Name(id='f', ctx=Load()), args=[Constant(value=1), Constant(value=None), "
+                         "Constant(value='\\xe9')]))")
+
+    def test_a_record_with_the_field_of_the_other_binding_fails(self):
+        swap, inline = 'tests/x/mutations.py#swap', 'tests/x/check.sh#inline'
+        self.record(**{swap: {'killed_by': CHECK, mm.BLOCK: mm.sha256(GEN)}})
+        self.assertEqual(self.problems(), [f'{mm.KILLS}: {swap}: recorded with block_sha256, but the mutant is bound to its entry '
+                                           '(entry_sha256); `kills rebind`, or rerun it and `kills record`'])
+        blocks = mm.mutant_blocks(self.root, FIXTURE)
+        self.record(**{inline: {'killed_by': CHECK, mm.ENTRY: blocks[inline][mm.BLOCK]}})
+        self.assertProblem(f'{inline}: kill recorded for a different version')
+        for both in ({**blocks[swap], mm.BLOCK: mm.sha256(GEN)}, {}):
+            self.record(**{swap: {'killed_by': CHECK, **both}})
+            self.assertProblem(f'{swap}: needs killed_by')
+
+
+class History(Scratch):
+    """`kills record --at` and `kills rebind` compare the mutants of a past commit."""
+
+    SWAP, DROP = 'tests/x/mutations.py#swap', 'tests/x/mutations.py#drop'
+
+    def git(self, *args):
+        return subprocess.run(['git', '-C', str(self.root), '-c', 'user.name=t', '-c', 'user.email=t@localhost',
+                               '-c', 'commit.gpgsign=false', *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def commit(self, text):
+        write(self.root / 'tests/x/mutations.py', text)
+        self.git('add', '-A')
+        self.git('commit', '-q', '--allow-empty', '-m', 'step')
+        return self.git('rev-parse', 'HEAD')
+
+    def setUp(self):
+        super().setUp()
+        self.git('init', '-q')
+        self.first = self.commit(GEN)
+
+    def ledger(self):
+        return json.loads((self.root / mm.KILLS).read_text())['mutants']
+
+    def run_kills(self, *args):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = mm.main(['kills', args[0], '--root', str(self.root), *args[1:]])
+        return code, err.getvalue()
+
+    def old_records(self, *names, sha):
+        self.record(**{name: {'killed_by': CHECK, mm.BLOCK: sha} for name in names})
+
+    def test_record_at_keeps_the_unchanged_mutants_and_rejects_the_others(self):
+        self.commit("# edited\n" + GEN.replace('2', '3'))
+        self.record()
+        ledger = self.ledger()
+        del ledger[self.SWAP], ledger[self.DROP]
+        write(self.root / mm.KILLS, json.dumps({'schema': mm.KILLS_SCHEMA, 'mutants': ledger}))
+        log = self.root / 'kill.log'
+        write(log, ''.join(f'{k} killed check tests/x/check.sh\n' for k in sorted(FIXTURE)) + 'a killed diff ex\n')
+        code, err = self.run_kills('record', '--log', str(log), '--at', self.first)
+        self.assertEqual((code, err), (1, f'error: {self.DROP}: changed since {self.first}; not recorded, rerun it\n'))
+        self.assertEqual(self.problems(), [f'{mm.KILLS}: {self.DROP}: designated mutant has no recorded kill'])
+        # A changed harness, shell file or mutate.sh block rejects its mutants.
+        self.commit(GEN + 'LIMIT = 2\n')
+        write(self.root / 'tests/x/check.sh', 'worker capture0 capture2 capture1 \n')
+        write(self.root / mm.MUTATE_SH, MUTATE.replace('one', 'one, edited'))
+        before = self.ledger()
+        code, err = self.run_kills('record', '--log', str(log), '--at', self.first)
+        self.assertEqual((code, err.count('changed since')), (1, 4))
+        self.assertEqual(self.ledger(), before)
+
+    def test_record_at_needs_a_commit_and_a_log_without_survivors(self):
+        log = self.root / 'kill.log'
+        write(log, 'a survived diff ex\n')
+        self.assertIn('survived', self.run_kills('record', '--log', str(log), '--at', self.first)[1])
+        write(log, 'a killed diff ex\n')
+        code, err = self.run_kills('record', '--log', str(log), '--at', 'gone')
+        self.assertEqual((code, err), (2, 'error: --at gone: no such commit\n'))
+        for args in (('verify', '--log', str(log), '--at', self.first), ('rebind', '--log', str(log)), ('record',)):
+            with self.assertRaises(SystemExit):
+                self.run_kills(*args)
+
+    def test_rebind_converts_records_of_the_same_mutant_and_harness(self):
+        self.commit(GEN.replace('2', '3') + '# edited\n')
+        self.old_records(self.SWAP, self.DROP, sha=mm.sha256(GEN))
+        code, err = self.run_kills('rebind')
+        self.assertEqual((code, err.count('\n')), (1, 1))
+        self.assertIn(f'{self.DROP}: the recorded version differs', err)
+        self.assertEqual(self.ledger()[self.SWAP], {'killed_by': CHECK, **mm.mutant_blocks(self.root, FIXTURE)[self.SWAP]})
+        self.assertEqual(self.ledger()[self.DROP], {'killed_by': CHECK, mm.BLOCK: mm.sha256(GEN)})
+        # The content of the working tree counts too, committed or not.
+        text = GEN + '# not committed\n'
+        write(self.root / 'tests/x/mutations.py', text)
+        self.old_records(self.SWAP, self.DROP, sha=mm.sha256(text))
+        self.assertEqual(self.run_kills('rebind'), (0, ''))
+        self.assertEqual(self.problems(), [])
+
+    def test_rebind_leaves_everything_else(self):
+        self.commit(GEN + 'LIMIT = 2\n')
+        for sha in (mm.sha256(GEN), 'x'):  # another harness; a content that no commit has
+            self.old_records(self.SWAP, sha=sha)
+            before = self.ledger()
+            self.assertEqual(self.run_kills('rebind')[0], 1)
+            self.assertEqual(self.ledger(), before)
+        # No recorded kill, none afterwards.
+        self.record(**{self.SWAP: {'unrecorded': 'no CI check runs it', mm.BLOCK: mm.sha256(GEN + 'LIMIT = 2\n')}})
+        ledger = self.ledger()
+        del ledger[self.DROP]
+        write(self.root / mm.KILLS, json.dumps({'schema': mm.KILLS_SCHEMA, 'mutants': ledger}))
+        self.assertEqual(self.run_kills('rebind'), (0, ''))
+        self.assertEqual(self.ledger(), ledger)
 
 
 class NoOpMutation(unittest.TestCase):
