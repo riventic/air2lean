@@ -300,6 +300,8 @@ FIXTURES = [
      ["--namespace", "Search", "--prefix", "search."], "exact"),
     ("tests/roadmap/loop-tactics/offer/Offer/Gen.lean", "tests/roadmap/loop-tactics/offer/air",
      ["--namespace", "Offer", "--prefix", "offer."], "exact"),
+    ("tests/roadmap/loop-tactics/fill/Fill/Gen.lean", "tests/roadmap/loop-tactics/fill/air",
+     ["--namespace", "Fill", "--prefix", "fill."], "exact"),
     ("tests/roadmap/loop-tactics/keep/Keep/Gen.lean", "tests/roadmap/loop-tactics/keep/air",
      ["--namespace", "Keep", "--prefix", "keep."], "exact"),
     ("tests/roadmap/loop-tactics/sweep/Sweep/Gen.lean", "tests/roadmap/loop-tactics/sweep/air",
@@ -320,6 +322,7 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
                                       ("tests/roadmap/loop-tactics/search", "Search", "search."),
                                       ("tests/roadmap/loop-tactics/offer", "Offer", "offer."),
+                                      ("tests/roadmap/loop-tactics/fill", "Fill", "fill."),
                                       ("tests/roadmap/loop-tactics/keep", "Keep", "keep."),
                                       ("tests/roadmap/loop-tactics/sweep", "Sweep", "sweep."),
                                       ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
@@ -662,7 +665,7 @@ FIXTURES = [
         ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
         ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
     # (a program with generated invariants is a module of its own: scripts/invgen.py)
-    for path in [f"{ns}/Gen.lean" if src == "std_io15" else f"expected/{ns}.lean"]
+    for path in [f"{ns}/Gen.lean" if src in ("std_io15", "std_io16") else f"expected/{ns}.lean"]
 ] + [
     # The slot `fileClose` of `Io.Threaded` (translate.sh's `threaded` table).
     (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",
