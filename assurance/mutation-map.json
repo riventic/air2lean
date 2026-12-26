@@ -4818,6 +4818,18 @@
       ],
       "negative_tests": [
         {
+          "path": "tests/roadmap/models/Claim.lean",
+          "anchor": "theorem errno_store"
+        },
+        {
+          "path": "tests/roadmap/models/Claim.lean",
+          "anchor": "theorem errno_libc"
+        },
+        {
+          "path": "tests/roadmap/models/Claim.lean",
+          "anchor": "theorem freed"
+        },
+        {
           "path": "tests/roadmap/callbacks/test_cli.py",
           "anchor": "CALLEE_EXTERN_UNBOUND"
         },
@@ -4845,6 +4857,18 @@
           "name": "claim_dropped",
           "path": "tests/roadmap/callbacks/mutants.py",
           "category": "other"
+        },
+        {
+          "name": "claim-of-dead-block",
+          "path": "tests/roadmap/models/mutations.py",
+          "category": "other",
+          "anchor": "\"claim-of-dead-block\": ("
+        },
+        {
+          "name": "claim-of-foreign-errno",
+          "path": "tests/roadmap/models/mutations.py",
+          "category": "other",
+          "anchor": "\"claim-of-foreign-errno\": ("
         },
         {
           "name": "model_stop_dropped",
