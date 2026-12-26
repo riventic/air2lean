@@ -6,9 +6,9 @@
 #              its closed run publish_run.zig, the mutants of mutants/*.zig; exports.json), compare
 #              with Publish/**/Gen.lean, check that the older versions' proofs are the 0.17.1 ones
 #              with the version renamed, build the library Publish (tests/roadmap/lakefile.toml: the
-#              client over every allocator, the runs, each mutant's failing schedule), audit its
-#              axioms, and require that the proofs reject each mutant's translation in the walk of
-#              the function it changes.
+#              client over every allocator, a start that admits its hypotheses, the runs, each
+#              mutant's failing schedule), audit its axioms, and require that the proofs reject each
+#              mutant's translation in the walk of the function it changes.
 #
 # Needs a built translator; Lake builds the library with what it imports (scripts/fixtures.py; run
 # it under scripts/build-guard.py). No compiler: `scripts/fixture-exports.py export pointer-atomics`
@@ -46,6 +46,7 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   audited+=(--declaration "Publish.$module.publishRead_spec" --declaration "Publish.$module.publishRead_safe")
 done
 retained_run air/0.17.1/publish_run Publish.Run Publish/Run/Gen.lean
+audited+=(--declaration Publish.Admission.admitted)
 for theorem in reads reads_nothing no_room; do
   audited+=(--declaration "Publish.Run.$theorem")
 done

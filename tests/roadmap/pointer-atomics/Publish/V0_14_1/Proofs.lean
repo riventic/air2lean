@@ -179,8 +179,9 @@ theorem publishRead_spec {v : BitVec 32} {m : Mem}
     (by rw [hs.one]; rfl) (main_wp h hs) hr
   exact ⟨hv, hm⟩
 
-/-- **Lifetime, for every allocator**: no run of `publishRead` gives an error, under any schedule: no
-data race, no access to a freed allocation, no invalid or double free, no deadlock, no panic. -/
+/-- **Lifetime, for every allocator**: no run of `publishRead` gives an error other than a stack
+overflow, under any schedule: no data race, no access to a freed allocation, no invalid or double
+free, no deadlock, no panic. -/
 theorem publishRead_safe {err : Error} : err ≠ .stackOverflow →
     (Sched.run sys dispatch fuel o (publishRead ⟨ctx, vtp⟩) m₀).run ≠ some (.error err) :=
   (P ctx vtp fns I φ m₀.blocks.size).run_safe sys (Proto.of_available hsys) dispatch G0 rfl

@@ -178,28 +178,7 @@ namespace ScWords
 
 variable {ι X : Type}
 
-section Val
-
-variable [DecidableEq ι] {bits : ι → Nat} {V : (i : ι) → BitVec (bits i)} {i j : ι}
-
-/-- The values `V` with `v` at word `i`. -/
-def setV (V : (i : ι) → BitVec (bits i)) (i : ι) (v : BitVec (bits i)) : (i : ι) → BitVec (bits i) :=
-  fun j => if h : i = j then h ▸ v else V j
-
-@[simp] theorem setV_self (v : BitVec (bits i)) : setV V i v i = v := by simp [setV]
-
-theorem setV_ne (v : BitVec (bits i)) (h : j ≠ i) : setV V i v j = V j := by
-  simp [setV, Ne.symm h]
-
-@[simp] theorem setV_same : setV V i (V i) = V := by
-  funext j
-  by_cases h : j = i
-  · subst h; exact setV_self _
-  · exact setV_ne _ h
-
-end Val
-
-export Words (own own_live own_congr own_upd own_state)
+export Words (own own_live own_congr own_upd own_state setV setV_self setV_ne setV_same)
 
 variable (S : ScWords ι X)
 
@@ -224,12 +203,7 @@ variable {S} {G : ThreadId → Res × X} {m m' : Mem} {t : ThreadId} {r : Res} {
 theorem Inv.live (hi : S.Inv G m) {u : ThreadId} (hl : S.live (G u).2) :
     u < m.threads.size ∧ joinedB m u = false := by
   obtain ⟨V, -, hR⟩ := hi.rel
-  obtain ⟨h1, h2⟩ := S.live_ok (u := u) hR hl
-  refine ⟨h1, ?_⟩
-  unfold joinedB
-  by_cases h : u = 0
-  · simp [h]
-  · simp [h2 h]
+  exact Words.live_of (S.live_ok hR hl)
 
 /-- The parts of the invariant, for the steps of `Words.Rest`. -/
 theorem Inv.rest (hi : S.Inv G m) : ∃ rY, S.Y rY ∧
