@@ -202,8 +202,7 @@ theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW₁ rfl l, o24, hs4]
-    show _ ↔ l.1 = StructSite.b ∧ 24 ≤ l.2 ∧ l.2 < 24 + 4
-    rfl
+    exact L.in_iff.symm
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, by simp [joinedB, hth]⟩
     · rw [hGu u hu]; exact .inr rfl

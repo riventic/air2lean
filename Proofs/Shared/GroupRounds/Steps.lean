@@ -476,7 +476,7 @@ theorem U.place {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g 
   obtain ⟨hwG, hhG⟩ := hu.wg.fields_size hb ha hf hts hclk
   obtain ⟨hwE, hhE⟩ := hu.ev.fields_size hb ha hf hts hclk
   have hkE : EV.key m' = EV.key m := Mem.wordKey_of_blocks hb _ _ _
-  have hkL : (L Lo).key m' = (L Lo).key m := Mem.wordKey_of_blocks hb _ _ _
+  have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_blocks hb
   refine ⟨hu.rest.congr fun l _ => hh l, hu.blk.of_blocks hb, hwG.anti fun u h => ?_,
     hwE.anti fun u h => ?_,
     hI.frame (t := t) (fun _ _ => rfl) rfl rfl hhE hw hclk (Nat.le_of_eq hts.symm) id id

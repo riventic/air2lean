@@ -29,6 +29,10 @@ namespace EventTimed.Runs
 
 open Zig Zig.Conc EventTimed
 
+/-- The environment of the runs of `once`: the example's with a clock that counts up to 1000 and stays
+there, so that the elapsed time fits (`Client.lean`, `hypotheses_hold`). -/
+def steady : Os.Env := { Os.Env.example with clock := fun _ i => Nat.min i 1000 }
+
 /-- `once(ns)` in the environment `env` by the schedule that takes the options `l`, then always 0. -/
 def onceRun (env : Os.Env) (ns : BitVec 64) (l : List Nat) : Result (Except ErrName (BitVec 32) × Mem) :=
   Sched.run ⟨.any, .available⟩ dispatch 400 (fun i => l.getD i 0) (@once ⟨env⟩ ns) (mem0 .fresh)
@@ -37,34 +41,34 @@ def onceRun (env : Os.Env) (ns : BitVec 64) (l : List Nat) : Result (Except ErrN
 def measureRun (env : Os.Env) : Result (Except ErrName (BitVec 32) × Mem) :=
   Sched.run ⟨.any, .available⟩ dispatch 400 (fun _ => 0) (@measure ⟨env⟩) (mem0 .fresh)
 
-theorem returned_run : Witness.okVal (onceRun .example 5 [0, 1, 1, 0, 1]) = some 3 := by
+theorem returned_run : Witness.okVal (onceRun steady 5 [0, 1, 1, 0, 1]) = some 3 := by
   decide +kernel
 
 theorem returned_late_run :
-    Witness.okVal (onceRun .example 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]) = some 3 := by
+    Witness.okVal (onceRun steady 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]) = some 3 := by
   unfold onceRun
   iterate 12 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
-theorem timeout_run : Witness.okVal (onceRun .example 5 []) = some 0 := by
+theorem timeout_run : Witness.okVal (onceRun steady 5 []) = some 0 := by
   unfold onceRun
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem timeout_zero_run : Witness.okVal
-    (onceRun .example 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]) = some 0 := by
+    (onceRun steady 0 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1]) = some 0 := by
   unfold onceRun
   iterate 8 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem late_set_run : Witness.okVal
-    (onceRun .example 5 [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]) = some 2 := by
+    (onceRun steady 5 [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]) = some 2 := by
   unfold onceRun
   iterate 12 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel
 
 theorem late_set_zero_run : Witness.okVal
-    (onceRun .example 0 [0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1]) = some 2 := by
+    (onceRun steady 0 [0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1]) = some 2 := by
   unfold onceRun
   iterate 12 (simp (config := { singlePass := true, unfoldPartialApp := true }) only [zig_run])
   decide +kernel

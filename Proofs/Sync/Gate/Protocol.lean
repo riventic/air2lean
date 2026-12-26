@@ -310,6 +310,7 @@ end Layout
 `Gate`'s size, `Mem.wordKey_ne_off`). -/
 theorem weKey_ne (m : Mem) : Lo.WE.key m ≠ (L Lo).key m := by
   have := Lo.ok; have := Lo.fits
+  rw [(L Lo).key_eq]
   exact Mem.wordKey_ne_off (by show Lo.so + 4 ≠ Lo.mo; omega)
     (by show Lo.so + 4 < Lo.mo + 2 ^ 64; omega)
     (by show Lo.mo < Lo.so + 4 + 2 ^ 64; omega) false false

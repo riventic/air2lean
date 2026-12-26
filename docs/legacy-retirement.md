@@ -350,10 +350,9 @@ allocators. The byte-sentinel, sentinel-realloc and resize-remap Check/Kernel fi
 only (std-mode regressions; `appendSentinel` is test-local). Engine row #21a cites the new workaround site.
 **L5b note (2026-10-14, coordinator ruling):** Sep/Owned, Sep/ArenaClient, allocator-identity/Kernel deleted on
 codex/l5b-owned; M01 (a) `Zig.node_granted` (`Core.granted_in_node` until 2026-12-24), (b) `ArenaSpec.reset_free_all_frame` (tests/roadmap/alloc-arena; since 2026-12-21 `Code.reset_free_all_frame`, once for every translation).
-(c) session_spec & co. = "replaced (pending)". **Planned lane (not started):** ONE generic session client over
-`FAllocSpec` + a `ResetLedger` reset (translated Zig client, proved once for every allocator meeting both), instances:
-FixedBufferAllocator after codex/fba-reset-ledger merges; patched arena after its `alloc` is proved (wpts headers).
-Blocker for the arena instance: stock arena has no `alloc` (`not_fallocSpec_arena`, O-E/O-B), patched `alloc` unproved.
+(c) session_spec & co. = "replaced (done)": one generic session client over `ResetScope` (`CAllocSpec` + `ResetLedger`
+reset + deinit), `Session.serve_spec` (tests/roadmap/alloc-arena), with the patched arena and the FixedBufferAllocator as
+instances. The stock arena has no `alloc` (`not_fallocSpec_arena`, O-E/O-B).
 **L5c note (2026-10-15):** `AllocPolicy.asOracle`, `allocDenied_asOracle`, `rawAlloc_asOracle` moved to `ZigLean/Mem/AllocLemmas`
 (model vocabulary), plus `mapDenied_asOracle` (`Os/MmapRun`) for the translated allocators' `mmap`/`mremap`; the
 translated page allocator runs under list/oracle/cap policies with several failures (`alloc-translated/AllocTranslated/Eval.lean`).
@@ -597,5 +596,5 @@ Handoff notes: nothing in the repo was edited. Branch order assumptions: fold-de
 5. claims.py: reserved-names mechanism for legacy claim heads, approved (L7).
 Start now: L1, L2, tick design. L3 (Sep/Base split, keystone) starts after merge waves 7 (csl) and 8 (fold) land, to avoid conflicts with queued branches. Group 2 after L3.
 
-## PLANNED LANE (coordinator 2026-10-14, from L5b)
-Generic session client over FAllocSpec + ResetLedger reset (replaces retired Sep/ArenaClient session_spec/session_restores/handleRequest_spec). Instances: FBA after codex/fba-reset-ledger; patched arena after its alloc proof. Start after FBA ResetLedger lands.
+## Landed lane (planned 2026-10-14, from L5b)
+Generic session client over CAllocSpec + ResetLedger reset (replaces the retired Sep/ArenaClient session_spec/session_restores/handleRequest_spec): `Session.serve_spec`, instances FixedBufferAllocator and the patched arena (tests/roadmap/alloc-arena).

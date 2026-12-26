@@ -138,7 +138,11 @@ theorem Ok.key_of_addrs {m m' : Mem} (hW : W.Ok m A D) (h : m.SameAddrs m') : W.
 /-- A word apart from the lock's has another futex key, in either domain, in a memory with the live
 layout: two live bytes have different keys (`Mem.keyAt_ne`, premise OSF-02). -/
 theorem ApartL.keyAt_ne {L : LockWord} {m : Mem} (hap : W.ApartL L) (hl : m.LiveLayout)
-    (hW : W.Ok m A D) (hL : L.BlkOk m) (sh : Bool) : m.keyAt W.ptr sh ≠ some (L.key m) := by
+    (hW : W.Ok m A D) (hL : [L.HasWord] → L.BlkOk m) (sh : Bool) :
+    m.keyAt W.ptr sh ≠ some (L.key m) := by
+  by_cases hw : L.HasWord
+  case neg => exact fun e => L.keyAt_ne_key hw m e rfl
+  have hL := hL
   rw [← hL.keyAt]
   obtain ⟨blk, hb, hv, hs, -, -, ho⟩ := hW.blk
   obtain ⟨blk', hb', hv', hs', -, -, ho'⟩ := hL
@@ -409,8 +413,8 @@ theorem Inv.wordStep {G : ThreadId → γ} {rY : Res} {m m' : Mem}
   have hjb : joinedB m' = joinedB m := LockWord.joinedB_congr hr.threads
   have hown : L.own G m' = L.own G m := by funext u; unfold FLock.own; rw [hjb]
   have hnw : ∀ l, L.In l → ¬ W.In l := fun _ hL hW => hap.not_in hW hL
-  have hLcells : ∀ x, L.o ≤ x → x < L.o + 4 → m'.heap (L.b, x) = m.heap (L.b, x) :=
-    fun x h1 h2 => hr.heap _ (hnw _ ⟨rfl, h1, h2⟩)
+  have hLcells : ∀ [L.HasWord] (x), L.o ≤ x → x < L.o + 4 → m'.heap (L.b, x) = m.heap (L.b, x) :=
+    fun x h1 h2 => hr.heap _ (hnw _ ⟨rfl, h1, h2, ‹_›⟩)
   obtain ⟨rL, ho, hLoff, hLX, hF, hnF⟩ := hi.rest
   have hXY := FHeap.disjoint_union_right.mp hLX
   have hLW : ∀ l, W.In l → rL.heap l = none := fun l hl =>
@@ -423,10 +427,10 @@ theorem Inv.wordStep {G : ThreadId → γ} {rY : Res} {m m' : Mem}
     intro e
     simp only [rsum, FHeap.union_apply, Option.or_eq_none_iff] at e
     exact cellsAt_some hin (hw.cellIn hin) e.2.2.1)
-  have hframeL : ∀ x, L.o ≤ x → x < L.o + 4 →
+  have hframeL : ∀ [L.HasWord] (x), L.o ≤ x → x < L.o + 4 →
       (rsum (L.wordR m) rL).owned (L.b, x) ≠ none := fun x h1 h2 => Res.owned_of_heap fun he => by
     simp only [rsum, FHeap.union_apply, Option.or_eq_none_iff] at he
-    exact cellsAt_some (m := m) (W := L.In) ⟨rfl, h1, h2⟩ (hi.w.blk.cell h1 h2) he.1
+    exact cellsAt_some (m := m) (W := L.In) ⟨rfl, h1, h2, ‹_›⟩ (hi.w.blk.cell h1 h2) he.1
   have hwi := hi.w.stepIn hframe hframeL (fun _ _ _ => rfl) (fun x h1 h2 => by rw [hLcells x h1 h2])
   have hWw : FHeap.Disjoint (W.cellsR m).heap (L.wordR m).heap := fun l => by
     by_cases hl : W.In l
@@ -451,7 +455,7 @@ theorem Inv.wordStep {G : ThreadId → γ} {rY : Res} {m m' : Mem}
     congr 1; funext ⟨b, x⟩
     split
     · rename_i hl
-      obtain ⟨h1, h2, h3⟩ := hl
+      obtain ⟨h1, h2, h3, _⟩ := hl
       simp only at h1 h2 h3; subst h1
       rw [hLcells x h2 h3]
     · rfl
@@ -1241,7 +1245,7 @@ theorem Ok.lockStep [LocDisc D] {L : LockWord} {t : ThreadId} {m m' : Mem} (hw :
     · exact (hw.plain i l ((hloc i l).mp hl)).of_fp fun e he =>
         (hs.fp e he).imp id fun h => plainHit_atomic h.2.2.2.1
   have hoff : L.Off (W.cellsR m).heap.erase := by
-    intro x h1 h2
+    intro _ x h1 h2
     have hn : ¬ W.In (L.b, x) := by
       rintro ⟨hb, h3, h4⟩
       rcases hap with h | h | h

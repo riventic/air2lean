@@ -24,7 +24,7 @@ name = "AllocArena"
 srcDir = "alloc-arena"
 globs = ["AllocArena.+", "ArenaObstruction", "ArenaSpec", "ArenaSpec.+", "ArenaSpecFixed", "ArenaSpecFixed.+",
          "ArenaSpecMacos", "ArenaSpecMacos.+",
-         "HeaderMixCX", "HeaderTagCX"]
+         "HeaderMixCX", "HeaderTagCX", "Session.+"]
 
 # M01: a program's own allocator, a byte budget over any child (alloc-budget/README.md).
 [[lean_lib]]

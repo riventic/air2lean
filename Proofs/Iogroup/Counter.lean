@@ -1492,6 +1492,7 @@ theorem inv_start {m : Mem} {own : ThreadId → Res} {io : Io} {A A' : Nat} {rIO
   · rw [upd_ne _ _ hu, hown u hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW rfl l, enc_mutex_size]
+    refine .trans ?_ L.in_iff.symm
     show _ ↔ l.1 = 0 ∧ 16 ≤ l.2 ∧ l.2 < 16 + 4
     simp [cPtr, Ptr.add]
   · by_cases hu : u = 0

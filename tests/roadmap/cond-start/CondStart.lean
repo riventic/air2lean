@@ -146,7 +146,7 @@ theorem zero_at {n o : Nat}
   rcases h with ⟨rfl, rfl⟩ | ⟨rfl, rfl | rfl | rfl | rfl⟩ <;> decide +kernel
 
 /-- Both mutexes' words at the start (`LockWord.WInv.make`, the word part of `FLock.Pair.start`). -/
-theorem lock_starts {L : LockWord} (hb : L.b = 1) (ho : L.o = 16 ∨ L.o = 32) {P : ThreadId → LPh}
+theorem lock_starts {L : LockWord} [L.HasWord] (hb : L.b = 1) (ho : L.o = 16 ∨ L.o = 32) {P : ThreadId → LPh}
     (h0 : P 0 = .out) (h2 : P 2 = .away) (hg : ∀ u, u ≠ 0 → u ≠ 2 → P u = .gone) :
     L.WInv P (mem false) := by
   obtain ⟨blk, hbk, hl, hs, ha, hk⟩ := mem_blk
@@ -164,7 +164,7 @@ theorem lock_starts {L : LockWord} (hb : L.b = 1) (ho : L.o = 16 ∨ L.o = 32) {
       by rw [hk]; exact Nat.zero_le _⟩
   · obtain ⟨hw2, h16, -, h32⟩ := mem_keys w hw
     refine ⟨?_, by rw [hw2]; exact h2⟩
-    unfold LockWord.key; rw [hb]
+    rw [L.key_eq, hb]
     rcases ho with ho | ho <;> rw [ho] <;> assumption
   · by_cases e0 : u = 0
     · subst e0; exact (lock_fp e he (hh.1.trans hb)).1
@@ -296,7 +296,7 @@ theorem sleeper_clock {L : LockWord} {P : ThreadId → LPh} {m : Mem} (hi : L.WI
 
 /-- **A sleeper from before the lock's stores is refused** (module doc): the lock's own limit, not
 the condition's. -/
-theorem sleeper_first_refused {L : LockWord} (hb : L.b = 1) (ho : L.o = 32)
+theorem sleeper_first_refused {L : LockWord} [L.HasWord] (hb : L.b = 1) (ho : L.o = 32)
     {P : ThreadId → LPh} : ¬ L.WInv P (mem true) := fun hi => by
   have hq : ((mem true).waiters.any fun w => w.1 == 2 && w.2 != (mem true).wordKey 1 32) = true := by
     decide +kernel
@@ -307,8 +307,8 @@ theorem sleeper_first_refused {L : LockWord} (hb : L.b = 1) (ho : L.o = 32)
   simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true', bne_iff_ne] at he hw
   obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, ha⟩, hc⟩ := he
   have := sleeper_clock hi (Array.getElem_mem hj)
-    (by unfold LockWord.key; rw [hb, ho]; exact hw.2) (Array.getElem_mem hi')
-    ⟨h1.trans hb.symm, 32, by omega, by omega, by omega, by omega⟩ ha
+    (by rw [L.key_eq, hb, ho]; exact hw.2) (Array.getElem_mem hi')
+    ⟨h1.trans hb.symm, 32, by omega, by omega, by omega, by omega, ‹_›⟩ ha
   rw [hw.1, hc] at this; cases this
 
 end Zig.CondStartAnywhere

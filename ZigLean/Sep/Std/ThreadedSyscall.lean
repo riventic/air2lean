@@ -63,6 +63,10 @@ theorem FTTriple.load_keep {T : Type} [Enc T] {al : Nat} {p : Ptr} {r₀ : Res} 
 def idleCell (b : BlockId) : FAssn :=
   up (pts ⟨some b, 0⟩ 8 (none : Option Ptr)) ⋆ fun _ => True
 
+theorem idleCell.of_pts {b : BlockId} {r : Res} (h : up (pts ⟨some b, 0⟩ 8 (none : Option Ptr)) r) :
+    idleCell b r :=
+  ⟨r, rnil, fun _ => .inr rfl, (rsum_rnil r).symm, h, trivial⟩
+
 /-- Only the part's bytes matter. -/
 theorem idleCell.of_sub {b : BlockId} {r r' x : Res} (h : idleCell b r)
     (hr : r'.heap = r.heap ∪ x.heap) (hd : FHeap.Disjoint r.heap x.heap) : idleCell b r' := by

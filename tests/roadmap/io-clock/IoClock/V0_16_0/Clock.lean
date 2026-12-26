@@ -36,11 +36,6 @@ def osClock : Io_Clock → Option Clock
 /-- The nanoseconds of a timestamp. -/
 abbrev nanos (t : Io_Timestamp) : Int := t.nanoseconds.toInt
 
-/-- What the slot reads of its `userdata`: the address of the `Io.Threaded`, 8-aligned. -/
-def threadedAt (t : Ptr) : FAssn := FAssn.ex fun b : BlockId => FAssn.ex fun A : Nat =>
-  ⟪t.block = some b ∧ 0 ≤ t.off ∧ 0 < A + t.off.toNat ∧ A + t.off.toNat < 2 ^ 64 ∧
-    (A + t.off.toNat) % 8 = 0⟫ ⋆ known b A
-
 set_option maxHeartbeats 1000000 in
 /-- **`Io.Threaded.nowPosix`** gives the next read of the clock, in nanoseconds. -/
 theorem nowPosix_ct [HasEnv] {c : Io_Clock} {k : Clock} {n : Nat} (hk : osClock c = some k)
@@ -55,16 +50,16 @@ theorem nowPosix_ct [HasEnv] {c : Io_Clock} {k : Clock} {n : Nat} (hk : osClock 
 
 theorem now_ct [HasEnv] {c : Io_Clock} {k : Clock} {n : Nat} {t : Ptr} (hk : osClock c = some k)
     (hl : HasEnv.env.clock k n < timespecLimit) :
-    CTriple (clockOwn n ⋆ (threadedAt t ⋆ plain)) (Io_Threaded_now (some t) c)
-      (fun r => ⟪nanos r = HasEnv.env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ (threadedAt t ⋆ plain)) := by
-  unfold threadedAt
+    CTriple (clockOwn n ⋆ (ptrAligned t 8 ⋆ plain)) (Io_Threaded_now (some t) c)
+      (fun r => ⟪nanos r = HasEnv.env.clock k n⟫ ⋆ clockOwn (n + 1) ⋆ (ptrAligned t 8 ⋆ plain)) := by
+  unfold ptrAligned
   fsym [nowPosix_ct hk hl]
 
 /-! ## The slot -/
 
 /-- What the calls of the slot share: the threaded clock's state, the `Io.Threaded` at `t`. -/
 abbrev Clocks [HasEnv] (t : Ptr) (lo : Io_Clock → Int) : FAssn :=
-  clocksFrom HasEnv.env osClock lo ⋆ (threadedAt t ⋆ plain)
+  clocksFrom HasEnv.env osClock lo ⋆ (ptrAligned t 8 ⋆ plain)
 
 /-- The range of a reading: it fits a `timespec`. -/
 abbrev Range (_ : Io_Clock) (v : Int) : Prop := 0 ≤ v ∧ v < timespecLimit
@@ -136,7 +131,7 @@ theorem threaded_dispatch (t : Ptr) (lo : Io_Clock → Int) :
       (clockOrdPost (KindMono osClock) nanos Range (Clocks t) lo) (tbl.callOr env threadedNow) :=
   Table.contract_of_sel (C := FnSpec _ _) (by rfl) env (now_slot hmono hlt t lo)
 
-attribute [local fsym_atom] clocksFrom threadedAt
+attribute [local fsym_atom] clocksFrom
 
 /-- **`elapsed` over std's `Io.Threaded`** on `awake` and `boot` is not negative: the vtable is the one
 that `Io.Threaded.io` returns. -/
@@ -211,8 +206,8 @@ theorem duration_ok {c : Io_Clock} (hc : (osClock c).isSome) {d : Int} (h₀ : 0
 /-- `wallNow` gives the next read of the wall clock, whatever clock it is asked for. -/
 theorem wallNow_ct [HasEnv] {c : Io_Clock} {n : Nat} {t : Ptr}
     (hl : HasEnv.env.clock .real n < timespecLimit) :
-    CTriple (clockOwn n ⋆ (threadedAt t ⋆ plain)) (wallNow (some t) c)
-      (fun r => ⟪nanos r = HasEnv.env.clock .real n⟫ ⋆ clockOwn (n + 1) ⋆ (threadedAt t ⋆ plain)) := by
+    CTriple (clockOwn n ⋆ (ptrAligned t 8 ⋆ plain)) (wallNow (some t) c)
+      (fun r => ⟪nanos r = HasEnv.env.clock .real n⟫ ⋆ clockOwn (n + 1) ⋆ (ptrAligned t 8 ⋆ plain)) := by
   fsym [now_ct (c := .real) rfl hl]
 
 end IoClock.V0_16_0.Clock

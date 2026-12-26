@@ -987,19 +987,24 @@ ledger alone (`bumps_restart`). -/
   rw [← used_eq] at h
   exact sep_mono_right (fun _ h => sep_comm (sep_mono_right (fun _ => kept_chain) h)) h
 
-/-- **Creation** from the struct's memory with empty lists and the child's state with a part of its fee:
-the state with the whole fee of a new ledger at epoch `0` (acceptance of a request is not success). -/
-@[fsym_upd] theorem nodeInv_create [Y.Lawful] :
-    EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (FAssn.ex fun γ => (nodeInv Y CI S γ 0).creationPost) := by
+/-- **A new state** from the struct's memory with empty lists and the child's state with a part of its fee: the
+ledger is new, at epoch `0`, and its whole token is the owner's. -/
+theorem nodeInv_start [Y.Lawful] : EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList))
+    (FAssn.ex fun γ => (nodeInv Y CI S γ 0).own ⋆ epTok γ 0 Frac.one) := by
   refine EUpd.trans (ledger_new (t := CI.tag)) (EUpd.exAll fun γ => ?_)
-  refine EUpd.trans (EUpd.frame (bumps_nil (L := Y.lay CI))) (EUpd.trans (P' := (nodeInv Y CI S γ 0).own ⋆ epTok γ 0 Frac.one)
-    (EUpd.of_imp fun _ h => ?_) (EUpd.trans ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, trivial⟩)
-      (EUpd.of_imp fun _ h => ⟨γ, h⟩)))
+  refine EUpd.trans (EUpd.frame (bumps_nil (L := Y.lay CI))) (EUpd.of_imp fun _ h => ⟨γ, ?_⟩)
   exact sep_mono_left (fun _ x => ⟨0, 0, none, none, sep_mono_right (fun _ => sep_mono_right fun _ b =>
       sep_mono_left (fun _ b => sep_lift.mpr ⟨rfl, b⟩) (sep_mono_right (Q := emp) (fun _ e => ⟨[], sep_lift.mpr ⟨rfl, e⟩⟩)
         (sep_emp.mpr b))) x⟩)
     (of_eq (Q := (S none none ⋆ ((CI.cown ⋆ vtR CI.vtp CI.fns.toList) ⋆ bumps (Y.lay CI) CI.tag [] γ 0 0)) ⋆ epTok γ 0 Frac.one)
       (by ac_rfl) h)
+
+/-- **Creation** from the struct's memory with empty lists and the child's state with a part of its fee:
+the state with the whole fee of a new ledger at epoch `0` (acceptance of a request is not success). -/
+@[fsym_upd] theorem nodeInv_create [Y.Lawful] :
+    EUpd (S none none ⋆ (CI.cown ⋆ vtR CI.vtp CI.fns.toList)) (FAssn.ex fun γ => (nodeInv Y CI S γ 0).creationPost) :=
+  EUpd.trans nodeInv_start (EUpd.exAll fun γ => EUpd.trans
+    ((nodeInv.ledger Y CI S γ 0).creationPost ⟨1, 0, by decide, by decide, trivial⟩) (EUpd.of_imp fun _ h => ⟨γ, h⟩))
 
 end Inv
 

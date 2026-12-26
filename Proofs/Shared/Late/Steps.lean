@@ -346,7 +346,7 @@ invariant with `G'`, at the same lock places as `G` but for the producer, which 
 theorem U.reg_lk {G G' : ThreadId → Gh} {rX rX' : Res} {m : Mem} (hL : (L Lo).Inv G' rX' m)
     (hu : U Lo G rX m) (h0 : (G' 0).1.ph = (G 0).1.ph) (hh : (G' 3).1.ph = .holds) {j : Nat}
     (hj : (C Lo).RegW m j) : VClock.le ((C Lo).S.hist m)[j]!.clock (m.clocks[3]!) = true := by
-  rcases hu.reg j hj with h | ⟨-, ⟨h0', -⟩ | ⟨k, l, hl, hle⟩⟩
+  rcases hu.reg j hj with h | ⟨-, ⟨h0', -⟩ | ⟨k, l, hl, hle, -⟩⟩
   · exact h
   · exact (one_holder hL (h0.trans h0') hh).elim
   · exact VClock.le_trans hle ((hL.w.rel k l hl).2 3 (LPh.held_of_holds hh))

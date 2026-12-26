@@ -12,7 +12,7 @@ import ZigLean.Sep.Sync.IoSlots
 std's futex wrappers and `Io.Clock`, which call the `Io`'s vtable. Here they are a `MutexImpl`, an
 `EventImpl` and a `CondTimedImpl` (`ioCond`: `waitTimeout`, with `deregister`, `signal` and
 `broadcast`) for **every `Io`** whose futex slots meet the contract `IoFutexImpl`, with the wait with
-every timeout next to a lock (`IoFutexImpl.TimedWord`), and whose slot `now` meets the clock contract
+a timeout next to a lock (`IoFutexImpl.TimedWord`), and whose slot `now` meets the clock contract
 with `V`, the clocks it covers and a range of nanoseconds for each (`IoClocks`), and any state `R` of its
 own (`IoClockSlot.State`).
 
@@ -477,23 +477,29 @@ def ioCondTimedCode (F : IoFutexImpl Tgt) :
 
 section Impl
 
-variable (F : IoFutexImpl Tgt) (hFc : F.CancelWord)
-  (hFt : F.TimedWord Io_Timeout fun to => to ≠ .none)
+/-- The futex wait's condition `OkW` on its timeout holds at every deadline that the condition's wait
+gives it. The futex wait may compute `deadline - now`, the condition's own check is `now - deadline`. -/
+abbrev WaitOk (V : IoClocks Io_Clock) (OkW : Io_Timeout → Prop) : Prop :=
+  ∀ to dl, TOk V to → TDeadline V to dl → OkW dl
+
+variable (F : IoFutexImpl Tgt) (hFc : F.CancelWord) {OkW : Io_Timeout → Prop}
+  {V : IoClocks Io_Clock} {R : FAssn}
+  (hFt : ∀ v, F.TimedWord Io_Timeout (fun to => to ≠ .none) OkW (clock V R v))
+  (hokW : WaitOk V OkW)
 
 /-- What the vtable of `v` must hold for the wait with a timeout: the three futex slots' functions. -/
-def timedEnv (v : CondTimeout.Io) : FAssn := F.Env slots v ⋆ IoFutexImpl.TimedEnv hFt tslot v
+def timedEnv (v : CondTimeout.Io) : FAssn := F.Env slots v ⋆ IoFutexImpl.TimedEnv (hFt v) tslot v
 
 /-- **std's translated `Io.Condition` is a condition with a wait with a timeout** (`CondTimedImpl`),
-over every implementation `F` of the futex contract behind the vtable that has a wait with every timeout at
+over every implementation `F` of the futex contract behind the vtable that has a wait with a timeout at
 a word next to a lock, and every clock (`clock`). Its cancelable wait is `waitTimeout` at `.none`. -/
-def ioCond (V : IoClocks Io_Clock) (R : FAssn) :
-    CondTimedImpl Tgt CondTimeout.Io (TOk V) (TExpired V) :=
-  (ioCondTimedCode F).implOf (TDeadline V) F hFt (ioCondCancel F hFc) rfl rfl rfl
+def ioCond : CondTimedImpl Tgt CondTimeout.Io (TOk V) (TExpired V) :=
+  (ioCondTimedCode F).implOf (TDeadline V) F (clock V R) hFt (ioCondCancel F hFc) rfl rfl rfl
     (timedEnv F hFt)
-    (fun v => (F.env_persistent slots v).sep (IoFutexImpl.timedEnv_persistent hFt tslot v))
+    (fun v => (F.env_persistent slots v).sep (IoFutexImpl.timedEnv_persistent (hFt v) tslot v))
     (fun _ _ h => F.env_agreesAt h.left)
     (fun _ _ h to p e n => IoFutexImpl.timedEnv_wait h.right to p e n)
-    (fun _ _ h => h.left) (clock V R) (fun v to h => toDeadline_spec v to h)
+    (fun _ _ h => h.left) hokW (fun v to h => toDeadline_spec v to h)
     (fun v to dl h => past_spec v to dl h) fun to dl h he hn => by
       obtain ⟨t, d, ht, hd, -, hD⟩ := h
       obtain ⟨t', ht', he⟩ := he

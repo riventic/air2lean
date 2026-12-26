@@ -22,6 +22,7 @@ import ZigLean.Sep.Alloc.Region
 import ZigLean.Sep.Atomic.AtomicBytes
 import ZigLean.Sep.Mem.Items
 import ZigLean.Sep.Alloc.TryRegion
+import ZigLean.Sep.Mem.RegionRead
 import ZigLean.Sep.Mem.Slice
 import ZigLean.Sep.Mem.IntSteps
 import ZigLean.Sep.Alloc.Wrappers
@@ -62,6 +63,7 @@ import ZigLean.Sep.Iface.MapIface
 import ZigLean.Sep.Iface.WriterIface
 import ZigLean.Sep.Iface.FileIface
 import ZigLean.Sep.Iface.ClockIface
+import ZigLean.Sep.Iface.Userdata
 import ZigLean.VecMem
 import ZigLean.ReprCast
 import ZigLean.Sep.Thread.WPSolo
@@ -96,7 +98,8 @@ of every width at plain owned bytes and regions (`AtomicBytes`), the items that 
 loop has handled (`Swept`), Writer calls through a vtable (`WriterIface`),
 the size of a float's encoding (`ReprCast`), a value's bytes at another element type (`EncViews`),
 the payload of an error union or optional as a cell of its own (`TryPayload`), error unions at
-every error width (`TryWidth`) and in granted bytes (`TryRegion`), the run facts that
+every error width (`TryWidth`) and in granted bytes (`TryRegion`), the read of a slice's items
+from a region and the order of a pointer and an integer address (`RegionRead`), the run facts that
 keep every thread on the SC order (`AllOnSc`), the in-thread run of a concurrent call (`SoloRun`) and the WP-walk stops for the spin hint
 (`Conc.Progress`) and a detach (`Conc.Detach`).
 

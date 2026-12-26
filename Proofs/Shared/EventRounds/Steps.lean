@@ -150,6 +150,7 @@ theorem inv_of_box_part {Q : FAssn} {m : Mem} {r rG : Res} {A : Nat} {bs : Array
   · rw [up_bytesAt_some hW₁ rfl l]
     have e : (sPtr.add ((0 : Nat) : Int)).off.toNat = 0 := by simp [Ptr.add]
     rw [e, Array.size_extract, hs]
+    refine .trans ?_ L.in_iff.symm
     show _ ↔ l.1 = StructSite.b ∧ 0 ≤ l.2 ∧ l.2 < 0 + 4
     simp
   · by_cases hu : u = 0

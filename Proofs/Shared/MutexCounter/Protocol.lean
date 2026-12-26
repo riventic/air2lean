@@ -478,8 +478,7 @@ theorem inv_start {m : Mem} {r rB : Res} {A : Nat} {bs : Array Byte} (hB : Backd
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW₁ rfl l, hoff, hs4]
-    show _ ↔ l.1 = Lo.b ∧ Lo.mo ≤ l.2 ∧ l.2 < Lo.mo + 4
-    rfl
+    exact (L Lo).in_iff.symm
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, hjb 0⟩
     · rw [hGu u hu]; exact .inr rfl
@@ -780,7 +779,7 @@ theorem main_counter {own : ThreadId → Res} {rX r : Res} {m : Mem} {w : Nat}
   · have hcell : m.heap (Lo.b, x) ≠ none := by
       simp [Mem.heap, hblk, hl, hk, BlockKind.mappedLo]; omega
     refine rsum_heap_ne.mpr (.inr ?_)
-    rw [hr₂]; exact cellsAt_some ⟨rfl, h1, hx4⟩ hcell
+    rw [hr₂]; exact cellsAt_some ((L Lo).in_iff.mpr ⟨rfl, h1, hx4⟩) hcell
   · refine rsum_heap_ne.mpr (.inl ?_)
     exact (up_bytesAt_some ⟨hbA, hkn, hgh⟩ (rfl : (Lo.st.ptr.add (Lo.mo + 4)).block = some Lo.b)
       (Lo.b, x)).mpr ⟨rfl, by rw [hoff]; omega, by rw [hoff, hbs, h4]; omega⟩
