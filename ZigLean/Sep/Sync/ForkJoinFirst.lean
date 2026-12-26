@@ -107,7 +107,7 @@ theorem first_kid {dispatch : Tgt → ConcM Tgt Unit}
       fun _ _ r' _ hi' hk' _ hth => ⟨r', hk', hth, hi'⟩) ?_)
   rintro a m' hrun - ⟨r', hk', hth, hi'⟩
   obtain ⟨ha, hw⟩ := hx _ _ _ hrun
-  obtain ⟨r₁, h1, hi₁⟩ := (kidPost_of (n := 0) () _ _ _ ⟨r', hk', hi'⟩).fin
+  obtain ⟨r₁, h1, hi₁⟩ := (kidPost_of () _ _ 0 ⟨r', hk', hi'⟩).fin
   refine ⟨((r₁, .fin K), []), ⟨by rw [upd_fst]; exact hi₁, ?_⟩, K, {}, rfl, h1⟩
   rw [upd_ne _ _ hu0]
   exact ⟨ha.trans hq.atomics, hw.trans hq.waiters, by rw [hth]; exact hq.old,
@@ -233,7 +233,7 @@ theorem first_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
           (∀ u : ThreadId, u ≠ 0 → u < c → u ∈ S ∨ ∃ k ∈ ks, k.1 = u) ∧
           (first C).inv (upd (upd G₂ c ((r₂, .run R []), [])) 0
             ((r₁, .run emp ((c, R) :: ks)), S)) m' := fun c m' hf => by
-      obtain ⟨r₁, r₂, h1, h2, hcur, -, hi'⟩ := spawned (R := R) (a := {}) (by rw [hg]) hi₂ hp hu rfl hf
+      obtain ⟨r₁, r₂, h1, h2, hcur, -, hi'⟩ := spawned (R := R) (a := {}) (by rw [hg]) hi₂ hp hu hf
       have h0 : 0 < m₂.threads.size := let ⟨_, hR⟩ := rel hi₂; (Array.getElem?_eq_some_iff.mp hR.root).1
       obtain ⟨hc, hm⟩ := fork_eq hf
       have hkn : ∀ u : ThreadId, u ≠ 0 → u < m₂.threads.size → u ∈ S ∨ ∃ k ∈ ks, k.1 = u :=
