@@ -3033,7 +3033,10 @@ def initChecks : List Check :=
     initByte "init.struct.padding" tS s 2 undet,
     initByte "init.array" tArr a 2 (.val (u8 3)), initByte "init.array.undef" tArr a 1 undet,
     initByte "init.array.sentinel" tArrZ (.agg tArrZ #[cU8 1, .undef tU8, cU8 0]) 2 (.val (u8 0)),
-    initByte "init.tuple" tTup (.agg tTup #[.undef tU8, .bool true]) 1 (.val (u8 1)),
+    -- A `bool` is read as one: only bit 0 of its byte is determined at this dialect (`Zig.boolEncLoose`).
+    globalCheck "init.tuple" #[gNamed "g" true tTup (some (.agg tTup #[.undef tU8, .bool true]))]
+      #[⟨0, tBool, .load (gptr tPBool 0 1)⟩, ret 1 (.inst 0)] (.val (.bool true)),
+    initByte "init.tuple.undef" tTup (.agg tTup #[.undef tU8, .bool true]) 0 undet,
     initByte "init.opt.flag" tOpt (.optSome tOpt (.undef tU8)) 1 (.val (u8 1)),
     initByte "init.opt.undef" tOpt (.optSome tOpt (.undef tU8)) 0 undet,
     initByte "init.opt.payload" tOpt (.optSome tOpt (cU8 9)) 0 (.val (u8 9)),
