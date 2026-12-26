@@ -75,7 +75,7 @@ GENERIC_ROOTS = {
     # `add` at `x`'s unsigned static type (`evalMem_addLe`, `execBody_addHead`). `0 <= x` checks
     # and these in one function compose in `⊑` (`execFunc_trueChecks`).
     "Air2Lean.CanonDupCheck": frozenset(f"Air2Lean.DupCheck.{name}" for name in (
-        "evalMem_stillOp", "execInst_stillOp", "checkOf_ok", "evalMem_cmp_lifted_of",
+        "evalMem_stillOp", "execInst_stillOp", "checkOf_cases", "evalMem_cmp_lifted_of",
         "evalMem_cmp_lifted",
         "ptrOperand_noPtr", "execBody_dupTail", "execBody_dupHeadW", "execBody_dupHead",
         "evalMem_addLe", "execBody_addHead",
