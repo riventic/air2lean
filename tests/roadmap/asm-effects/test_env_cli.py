@@ -362,10 +362,11 @@ def check_cpu_features(binary, docs):
     document["profile"].update(target_triple="aarch64-linux.5.10...6.16-gnu.2.31", abi="gnu", cpu="generic")
     block = asm_inst(document)
     for source, features, marker in (
-            ("crc32b w0, w0, w0", [], "instruction 'crc32b' needs the CPU feature(s) [crc]"),
             ("nop %%%% crc32b w0, w0, w0", [], "an aarch64 template with '%%'"),
             ("nop %%%% crc32b w0, w0, w0", ["crc"], "an aarch64 template with '%%'"),
-            ("crc32b w0, w0, w0", ["crc"], None)):
+            # With `mrs` the block is outside the instruction model, so it is a device asm.
+            ("mrs x0, cntvct_el0\n\tcrc32b w0, w0, w0", [], "instruction 'crc32b' needs the CPU feature(s) [crc]"),
+            ("mrs x0, cntvct_el0\n\tcrc32b w0, w0, w0", ["crc"], None)):
         block["source"] = source
         document["profile"]["features"] = ["fp_armv8", *features]
         checks += device_case(binary, "asm_env.random.json", document, marker)
