@@ -1,6 +1,6 @@
 import ZigLean.Env
 import ZigLean.Mem.Lemmas
-import ZigLean.External
+import ZigLean.External.Recorded
 
 /-!
 # Linux raw-syscall primitives bound to the environment boundary (E03, ENV-03)
@@ -960,5 +960,133 @@ theorem readvEvidence : readvContract.Holds .total iovErrors .tracked readv := b
           intro e he
           simp only [Array.toList_append, List.mem_append] at he
           exact he.elim (hk e) (hk3 e)
+
+/-! ### `writev` and `readv` record what they access (`External.Contract.Recorded`, EXT-04) -/
+
+open Zig.External (RecordedRun)
+
+theorem recorded_loadIovecs (iov : Ptr) : ∀ k i room, RecordedRun (loadIovecs iov i room k)
+  | 0, _, _ => .pure _
+  | k + 1, i, room => by
+    unfold loadIovecs
+    exact .bind (.load _ _) fun _ => .ite (.throw _) (.bind (recorded_loadIovecs iov k _ _)
+      fun _ => .ite (.pure _) (.bind (.load _ _) fun _ => .pure _))
+
+theorem recorded_gather : ∀ iovs, RecordedRun (gather iovs)
+  | [] => .pure _
+  | (_, _) :: rest => .bind (.loadBytes _ _ _) fun _ => .bind (recorded_gather rest) fun _ => .pure _
+
+theorem recorded_claimRanges : ∀ iovs, RecordedRun (claimRanges iovs)
+  | [] => .pure _
+  | (_, _) :: rest => .bind (.claimRange _ _ _) fun _ => recorded_claimRanges rest
+
+theorem recorded_readRanges (iov : Ptr) (n : Nat) : RecordedRun (readRanges iov n) :=
+  .bind (recorded_loadIovecs _ _ _ _) fun _ => .bind (recorded_claimRanges _) fun _ => .pure _
+
+theorem recorded_scatter : ∀ iovs bytes, RecordedRun (scatter iovs bytes)
+  | [], _ => by unfold scatter; exact .ite (.pure _) (.throw _)
+  | (_, _) :: rest, _ => by
+    unfold scatter
+    exact .ite (.pure _) (.bind (.storeBytes _ _ _) fun _ => recorded_scatter rest _)
+
+/-- The open handle that `fd` names, as a step. -/
+private def opened (fd : BitVec 32) : MemM Handle := fun m =>
+  match (openHandle fd m).run with
+  | some (.ok h) => some (.ok (h, m))
+  | _ => some (.error .illegal)
+
+private theorem recorded_opened (fd : BitVec 32) : RecordedRun (opened fd) :=
+  .ofView (fun m => match (openHandle fd m).run with
+      | some (.ok h) => some (.ok h)
+      | _ => some (.error .illegal))
+    (fun m => by unfold opened; split <;> rfl)
+    fun m n h => by
+      have e : openHandle fd n = openHandle fd m := by
+        unfold openHandle; rw [(Mem.env_eq_iff.mp h.env).2.1]
+      simp only [e]
+
+theorem writevRecorded : External.Contract.Recorded writev := by
+  rintro ⟨fd, iov, n⟩
+  let reply (h : Handle) (bytes : List Byte) (H : Host) : Option (Except Error (BitVec 64 × Host)) :=
+    if bytes.isEmpty then some (.ok (0, H)) else
+    match byteValues? bytes with
+    | some buf => if validWriteCount buf (H.ops.write H.env h buf).1 then some (.ok (H.afterWrite h buf))
+        else some (.error .illegal)
+    | none => some (.error .unspecified)
+  let send (h : Handle) (bytes : List Byte) : MemM (BitVec 64) := fun m =>
+    (reply h bytes m.host).map (Except.map fun p => (p.1, m.hostStep p.2))
+  have e : writev (fd, iov, n) = opened fd >>= fun h => if iovMax < n.toNat then throw .illegal else
+      (loadIovecs iov 0 iovByteLimit n.toNat >>= gather) >>= send h := by
+    funext m
+    rw [External.memM_bind_apply]
+    unfold writev opened
+    rcases openHandle_cases fd m with ⟨e, -⟩ | ⟨h, e, -⟩ <;> simp only [e]
+    · rfl
+    split
+    · rfl
+    generalize (loadIovecs iov 0 iovByteLimit n.toNat >>= gather) = x
+    rw [External.memM_bind_apply]
+    generalize x m = r
+    change Option (Except Error (List Byte × Mem)) at r
+    rcases r with _ | e | ⟨bytes, m1⟩
+    · rfl
+    · rfl
+    · simp only [send, reply]
+      by_cases h0 : bytes.isEmpty = true
+      · simp only [h0, ↓reduceIte] <;> rfl
+      simp only [h0, Bool.false_eq_true, ↓reduceIte]
+      cases byteValues? bytes with
+      | none => rfl
+      | some buf =>
+        dsimp only
+        by_cases hw : validWriteCount buf (m1.host.ops.write m1.host.env h buf).1 = true
+        · simp only [hw, ↓reduceIte] <;> rfl
+        · simp only [hw, Bool.false_eq_true, ↓reduceIte] <;> rfl
+  rw [e]
+  exact .bind (recorded_opened fd) fun h => .ite (.throw _) (.bind (.bind (recorded_loadIovecs _ _ _ _)
+    recorded_gather) fun bytes => .hostStep (reply h bytes) fun _ => rfl)
+
+theorem readvRecorded : External.Contract.Recorded readv := by
+  rintro ⟨fd, iov, n⟩
+  let ask (h : Handle) (total : Nat) : MemM (Except IoError (List UInt8)) := fun m =>
+    some (.ok ((m.host.afterRead h total).1, m.hostStep (m.host.afterRead h total).2))
+  let quit : MemM (BitVec 64) := fun m => some (.ok (0, m.hostStep m.host))
+  have e : readv (fd, iov, n) = opened fd >>= fun h => if iovMax < n.toNat then throw .illegal else
+      readRanges iov n.toNat >>= fun iovs => if (iovs.map (·.2)).sum = 0 then quit else
+        ask h (iovs.map (·.2)).sum >>= fun r => match r with
+          | .error e => pure (errReturn e)
+          | .ok bytes => scatter iovs bytes >>= fun _ => pure (BitVec.ofNat 64 bytes.length) := by
+    funext m
+    rw [External.memM_bind_apply]
+    unfold readv opened
+    rcases openHandle_cases fd m with ⟨e, -⟩ | ⟨h, e, -⟩ <;> simp only [e]
+    · rfl
+    split
+    · rfl
+    rw [External.memM_bind_apply]
+    rcases (readRanges iov n.toNat m :
+        Option (Except Error (List (Ptr × Nat) × Mem))) with _ | e | ⟨iovs, m1⟩
+    · rfl
+    · rfl
+    · dsimp only
+      split
+      · rfl
+      · rw [External.memM_bind_apply]
+        simp only [ask]
+        cases (m1.host.afterRead h (iovs.map (·.2)).sum).1 with
+        | error e => rfl
+        | ok bytes =>
+          dsimp only
+          rw [External.memM_bind_apply]
+          generalize scatter iovs bytes (m1.hostStep (m1.host.afterRead h (iovs.map (·.2)).sum).2) = r
+          change Option (Except Error (Unit × Mem)) at r
+          rcases r with _ | e | ⟨⟨⟩, m3⟩ <;> rfl
+  rw [e]
+  refine .bind (recorded_opened fd) fun h => .ite (.throw _) (.bind (recorded_readRanges _ _)
+    fun iovs => .ite (.hostStep (fun H => some (.ok (0, H))) fun _ => rfl) (.bind
+      (.hostStep (fun H => some (.ok (H.afterRead h (iovs.map (·.2)).sum))) fun _ => rfl) fun r => ?_))
+  cases r with
+  | error e => exact .pure _
+  | ok bytes => exact .bind (recorded_scatter _ _) fun _ => .pure _
 
 end Zig.Env.Linux
