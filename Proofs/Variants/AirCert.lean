@@ -15394,8 +15394,8 @@ attribute [local air_sem] air_area_name air_area_dialect air_area_body air_area_
 
 theorem air_area_typed0 (n : Nat) : Typed air_area (n + 3) 0 union_variants'Shape.enc union_variants'Shape.dec :=
   ((Typed.union (f := air_area) (n := n + 1) (t := 0) (ofSum := union_variants'Shape.ofSum) rfl rfl union_variants'Shape.enc_ofSum (TypedAlts.cons (Typed.int (f := air_area) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.cons (Typed.struct (f := air_area) (n := n + 1) (t := 6) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 5), ("h", 5)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_area) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_area) (n := n + 0) (t := 5) (s := false) (w := 32) rfl)))) (TypedAlts.cons (Typed.int (f := air_area) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.last (Typed.void (f := air_area) (n := n + 1) (t := 2) rfl)))))) : _)
-theorem air_area_ok0 (w : Value) (h : union_variants'Shape.enc (union_variants'Shape.dec w) = w) : valOkIn air_area 3 0 w = true :=
-  (air_area_typed0 0).ok_of h
+theorem air_area_ok0 (w : Value) (h : union_variants'Shape.enc (union_variants'Shape.dec w) = w) : valOkIn air_area (air_area.types.size + 1) 0 w = true :=
+  (air_area_typed0 7).ok_of h
 attribute [local air_sem ↓] air_area_ok0
 
 theorem air_area_union0 : unionTy air_area 0 = true := rfl
@@ -15448,8 +15448,8 @@ attribute [local air_sem] air_isRound_name air_isRound_dialect air_isRound_body 
 
 theorem air_isRound_typed0 (n : Nat) : Typed air_isRound (n + 3) 0 union_variants'Shape.enc union_variants'Shape.dec :=
   ((Typed.union (f := air_isRound) (n := n + 1) (t := 0) (ofSum := union_variants'Shape.ofSum) rfl rfl union_variants'Shape.enc_ofSum (TypedAlts.cons (Typed.int (f := air_isRound) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.cons (Typed.struct (f := air_isRound) (n := n + 1) (t := 6) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 5), ("h", 5)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_isRound) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_isRound) (n := n + 0) (t := 5) (s := false) (w := 32) rfl)))) (TypedAlts.cons (Typed.int (f := air_isRound) (n := n + 1) (t := 5) (s := false) (w := 32) rfl) (TypedAlts.last (Typed.void (f := air_isRound) (n := n + 1) (t := 2) rfl)))))) : _)
-theorem air_isRound_ok0 (w : Value) (h : union_variants'Shape.enc (union_variants'Shape.dec w) = w) : valOkIn air_isRound 3 0 w = true :=
-  (air_isRound_typed0 0).ok_of h
+theorem air_isRound_ok0 (w : Value) (h : union_variants'Shape.enc (union_variants'Shape.dec w) = w) : valOkIn air_isRound (air_isRound.types.size + 1) 0 w = true :=
+  (air_isRound_typed0 6).ok_of h
 attribute [local air_sem ↓] air_isRound_ok0
 
 theorem air_isRound_union0 : unionTy air_isRound 0 = true := rfl
@@ -15514,8 +15514,8 @@ attribute [local air_sem] air_radius_name air_radius_dialect air_radius_body air
 
 theorem air_radius_typed0 (n : Nat) : Typed air_radius (n + 3) 0 union_variants'Shape.enc union_variants'Shape.dec :=
   ((Typed.union (f := air_radius) (n := n + 1) (t := 0) (ofSum := union_variants'Shape.ofSum) rfl rfl union_variants'Shape.enc_ofSum (TypedAlts.cons (Typed.int (f := air_radius) (n := n + 1) (t := 1) (s := false) (w := 32) rfl) (TypedAlts.cons (Typed.struct (f := air_radius) (n := n + 1) (t := 7) (toFields := (fun v : struct_variants'Rect => (v.w, v.h))) (ofFields := (fun t : (BitVec 32) × (BitVec 32) => ({ w := t.1, h := t.2 } : struct_variants'Rect))) (fields := #[("w", 1), ("h", 1)]) rfl rfl (fun _ => rfl) (TypedFields.cons (Typed.int (f := air_radius) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) (TypedFields.last (Typed.int (f := air_radius) (n := n + 0) (t := 1) (s := false) (w := 32) rfl)))) (TypedAlts.cons (Typed.int (f := air_radius) (n := n + 1) (t := 1) (s := false) (w := 32) rfl) (TypedAlts.last (Typed.void (f := air_radius) (n := n + 1) (t := 2) rfl)))))) : _)
-theorem air_radius_ok0 (w : Value) (h : union_variants'Shape.enc (union_variants'Shape.dec w) = w) : valOkIn air_radius 3 0 w = true :=
-  (air_radius_typed0 0).ok_of h
+theorem air_radius_ok0 (w : Value) (h : union_variants'Shape.enc (union_variants'Shape.dec w) = w) : valOkIn air_radius (air_radius.types.size + 1) 0 w = true :=
+  (air_radius_typed0 7).ok_of h
 attribute [local air_sem ↓] air_radius_ok0
 
 theorem air_radius_union0 : unionTy air_radius 0 = true := rfl
@@ -15763,9 +15763,9 @@ theorem area_fix (args : List Value)
   replace h : argsOk air_area [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_area 3 0 v0 = true := h0
-  have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_area_typed0 0).inv _ h0).symm
-  rw [(air_area_typed0 0).inv _ h0]
+  replace h0 : valOkIn air_area (air_area.types.size + 1) 0 v0 = true := h0
+  have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_area_typed0 7).inv _ h0).symm
+  rw [(air_area_typed0 7).inv _ h0]
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   funext m
   show (execFunc program gen air_area _).run m = (gen _ _).run m
@@ -15805,9 +15805,9 @@ theorem isRound_fix (args : List Value)
   replace h : argsOk air_isRound [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_isRound 3 0 v0 = true := h0
-  have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_isRound_typed0 0).inv _ h0).symm
-  rw [(air_isRound_typed0 0).inv _ h0]
+  replace h0 : valOkIn air_isRound (air_isRound.types.size + 1) 0 v0 = true := h0
+  have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_isRound_typed0 6).inv _ h0).symm
+  rw [(air_isRound_typed0 6).inv _ h0]
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   funext m
   show (execFunc program gen air_isRound _).run m = (gen _ _).run m
@@ -15914,9 +15914,9 @@ theorem radius_fix (args : List Value)
   replace h : argsOk air_radius [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_radius 3 0 v0 = true := h0
-  have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_radius_typed0 0).inv _ h0).symm
-  rw [(air_radius_typed0 0).inv _ h0]
+  replace h0 : valOkIn air_radius (air_radius.types.size + 1) 0 v0 = true := h0
+  have u0 := congrArg (fun v => (union_variants'Shape.dec v)) ((air_radius_typed0 7).inv _ h0).symm
+  rw [(air_radius_typed0 7).inv _ h0]
   generalize (union_variants'Shape.dec v0) = p0 at u0 ⊢
   funext m
   show (execFunc program gen air_radius _).run m = (gen _ _).run m

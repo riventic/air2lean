@@ -37178,8 +37178,8 @@ attribute [local air_sem] air_lenOr_name air_lenOr_dialect air_lenOr_body air_le
 
 theorem air_lenOr_typed0 (n : Nat) : Typed air_lenOr (n + 2) 0 (Value.ofOpt (fun x => (Value.slice x))) (Value.toOpt (fun x => (Value.toSlice x))) :=
   ((Typed.opt (f := air_lenOr) (n := n + 1) (t := 0) rfl rfl (Typed.slice (f := air_lenOr) (n := n + 0) (t := 5) rfl)) : _)
-theorem air_lenOr_ok0 (w : Value) (h : (Value.ofOpt (fun x => (Value.slice x))) ((Value.toOpt (fun x => (Value.toSlice x))) w) = w) : valOkIn air_lenOr 3 0 w = true :=
-  (air_lenOr_typed0 1).ok_of h
+theorem air_lenOr_ok0 (w : Value) (h : (Value.ofOpt (fun x => (Value.slice x))) ((Value.toOpt (fun x => (Value.toSlice x))) w) = w) : valOkIn air_lenOr (air_lenOr.types.size + 1) 0 w = true :=
+  (air_lenOr_typed0 9).ok_of h
 attribute [local air_sem ↓] air_lenOr_ok0
 
 theorem air_lenOr_slots : slotsOf air_lenOr = [] := slotsOf_flat 3 (by decide +kernel)
@@ -37347,8 +37347,8 @@ theorem lenOr_fix (args : List Value)
   replace h : argsOk air_lenOr [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_lenOr 3 0 v0 = true := h0
-  rw [(air_lenOr_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_lenOr (air_lenOr.types.size + 1) 0 v0 = true := h0
+  rw [(air_lenOr_typed0 9).inv _ h0]
   funext m
   show (execFunc program gen air_lenOr _).run m = (gen _ _).run m
   rw [lenOr_step gen (Value.toOpt (fun x => (Value.toSlice x)) v0)]

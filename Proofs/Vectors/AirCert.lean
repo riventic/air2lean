@@ -22652,8 +22652,8 @@ attribute [local air_sem] air_andLanes_name air_andLanes_dialect air_andLanes_bo
 theorem air_andLanes_typed0 (n : Nat) :
     Typed air_andLanes (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_andLanes) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_andLanes) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_andLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_andLanes 3 0 w = true :=
-  (air_andLanes_typed0 1).ok_of h
+theorem air_andLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_andLanes (air_andLanes.types.size + 1) 0 w = true :=
+  (air_andLanes_typed0 3).ok_of h
 attribute [local air_sem ↓] air_andLanes_ok0
 
 theorem air_andLanes_slots : slotsOf air_andLanes = [] := slotsOf_flat 1 (by decide +kernel)
@@ -22678,8 +22678,8 @@ attribute [local air_sem] air_checkedAdd_name air_checkedAdd_dialect air_checked
 theorem air_checkedAdd_typed0 (n : Nat) :
     Typed air_checkedAdd (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_checkedAdd) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_checkedAdd) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_checkedAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_checkedAdd 3 0 w = true :=
-  (air_checkedAdd_typed0 1).ok_of h
+theorem air_checkedAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_checkedAdd (air_checkedAdd.types.size + 1) 0 w = true :=
+  (air_checkedAdd_typed0 3).ok_of h
 def air_checkedAdd_k2 (env : Env) : Zig.Result Value := evalPure air_checkedAdd env ⟨2, 3, (.arith .add .checked (.inst 0) (.inst 1))⟩
 theorem air_checkedAdd_v2 (env : Env) : evalLanes air_checkedAdd env ⟨2, 0, (.arith .add .checked (.inst 0) (.inst 1))⟩ =
     laneStep 4 [laneOperand air_checkedAdd env 4 (.inst 0), laneOperand air_checkedAdd env 4 (.inst 1)] air_checkedAdd_k2 :=
@@ -22713,8 +22713,8 @@ attribute [local air_sem] air_interleave_name air_interleave_dialect air_interle
 theorem air_interleave_typed0 (n : Nat) :
     Typed air_interleave (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_interleave) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_interleave) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_interleave_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_interleave 3 0 w = true :=
-  (air_interleave_typed0 1).ok_of h
+theorem air_interleave_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_interleave (air_interleave.types.size + 1) 0 w = true :=
+  (air_interleave_typed0 3).ok_of h
 attribute [local air_sem ↓] air_interleave_ok0
 
 theorem air_interleave_slots : slotsOf air_interleave = [] := slotsOf_flat 1 (by decide +kernel)
@@ -22738,8 +22738,8 @@ attribute [local air_sem] air_maxLane_name air_maxLane_dialect air_maxLane_body 
 theorem air_maxLane_typed0 (n : Nat) :
     Typed air_maxLane (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_maxLane) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_maxLane) (n := n + 0) (t := 1) (s := true) (w := 32) rfl) : _)
-theorem air_maxLane_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_maxLane 3 0 w = true :=
-  (air_maxLane_typed0 1).ok_of h
+theorem air_maxLane_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_maxLane (air_maxLane.types.size + 1) 0 w = true :=
+  (air_maxLane_typed0 3).ok_of h
 attribute [local air_sem ↓] air_maxLane_ok0
 
 theorem air_maxLane_slots : slotsOf air_maxLane = [] := slotsOf_flat 1 (by decide +kernel)
@@ -22763,8 +22763,8 @@ attribute [local air_sem] air_minLane_name air_minLane_dialect air_minLane_body 
 theorem air_minLane_typed0 (n : Nat) :
     Typed air_minLane (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_minLane) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_minLane) (n := n + 0) (t := 1) (s := true) (w := 32) rfl) : _)
-theorem air_minLane_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_minLane 3 0 w = true :=
-  (air_minLane_typed0 1).ok_of h
+theorem air_minLane_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_minLane (air_minLane.types.size + 1) 0 w = true :=
+  (air_minLane_typed0 3).ok_of h
 attribute [local air_sem ↓] air_minLane_ok0
 
 theorem air_minLane_slots : slotsOf air_minLane = [] := slotsOf_flat 1 (by decide +kernel)
@@ -22788,8 +22788,8 @@ attribute [local air_sem] air_orLanes_name air_orLanes_dialect air_orLanes_body 
 theorem air_orLanes_typed0 (n : Nat) :
     Typed air_orLanes (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_orLanes) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_orLanes) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_orLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_orLanes 3 0 w = true :=
-  (air_orLanes_typed0 1).ok_of h
+theorem air_orLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_orLanes (air_orLanes.types.size + 1) 0 w = true :=
+  (air_orLanes_typed0 3).ok_of h
 attribute [local air_sem ↓] air_orLanes_ok0
 
 theorem air_orLanes_slots : slotsOf air_orLanes = [] := slotsOf_flat 1 (by decide +kernel)
@@ -22815,13 +22815,13 @@ attribute [local air_sem] air_pick_name air_pick_dialect air_pick_body air_pick_
 theorem air_pick_typed0 (n : Nat) :
     Typed air_pick (n + 2) 0 ((Value.ofVec Value.bool) : Zig.Vec (Bool) 4 → Value) (Value.toVec 4 Value.toBool) :=
   (Typed.vec (f := air_pick) (m := n + 1) (t := 0) rfl rfl (Typed.bool (f := air_pick) (n := n + 0) (t := 4) rfl) : _)
-theorem air_pick_ok0 (w : Value) (h : (Value.ofVec Value.bool) ((Value.toVec 4 Value.toBool) w) = w) : valOkIn air_pick 3 0 w = true :=
-  (air_pick_typed0 1).ok_of h
+theorem air_pick_ok0 (w : Value) (h : (Value.ofVec Value.bool) ((Value.toVec 4 Value.toBool) w) = w) : valOkIn air_pick (air_pick.types.size + 1) 0 w = true :=
+  (air_pick_typed0 5).ok_of h
 theorem air_pick_typed1 (n : Nat) :
     Typed air_pick (n + 2) 1 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_pick) (m := n + 1) (t := 1) rfl rfl (Typed.int (f := air_pick) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) : _)
-theorem air_pick_ok1 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_pick 3 1 w = true :=
-  (air_pick_typed1 1).ok_of h
+theorem air_pick_ok1 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_pick (air_pick.types.size + 1) 1 w = true :=
+  (air_pick_typed1 5).ok_of h
 attribute [local air_sem ↓] air_pick_ok0 air_pick_ok1
 
 theorem air_pick_slots : slotsOf air_pick = [] := slotsOf_flat 1 (by decide +kernel)
@@ -22845,8 +22845,8 @@ attribute [local air_sem] air_reverse_name air_reverse_dialect air_reverse_body 
 theorem air_reverse_typed0 (n : Nat) :
     Typed air_reverse (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_reverse) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_reverse) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_reverse_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_reverse 3 0 w = true :=
-  (air_reverse_typed0 1).ok_of h
+theorem air_reverse_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_reverse (air_reverse.types.size + 1) 0 w = true :=
+  (air_reverse_typed0 3).ok_of h
 attribute [local air_sem ↓] air_reverse_ok0
 
 theorem air_reverse_slots : slotsOf air_reverse = [] := slotsOf_flat 1 (by decide +kernel)
@@ -22877,8 +22877,8 @@ attribute [local air_sem] air_satAdd_name air_satAdd_dialect air_satAdd_body air
 theorem air_satAdd_typed0 (n : Nat) :
     Typed air_satAdd (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_satAdd) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_satAdd) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_satAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_satAdd 3 0 w = true :=
-  (air_satAdd_typed0 1).ok_of h
+theorem air_satAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_satAdd (air_satAdd.types.size + 1) 0 w = true :=
+  (air_satAdd_typed0 3).ok_of h
 def air_satAdd_k2 (env : Env) : Zig.Result Value := evalPure air_satAdd env ⟨2, 3, (.arith .add .sat (.inst 0) (.inst 1))⟩
 theorem air_satAdd_v2 (env : Env) : evalLanes air_satAdd env ⟨2, 0, (.arith .add .sat (.inst 0) (.inst 1))⟩ =
     laneStep 4 [laneOperand air_satAdd env 4 (.inst 0), laneOperand air_satAdd env 4 (.inst 1)] air_satAdd_k2 :=
@@ -22915,8 +22915,8 @@ attribute [local air_sem] air_splatAdd_name air_splatAdd_dialect air_splatAdd_bo
 theorem air_splatAdd_typed0 (n : Nat) :
     Typed air_splatAdd (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_splatAdd) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_splatAdd) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_splatAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_splatAdd 3 0 w = true :=
-  (air_splatAdd_typed0 1).ok_of h
+theorem air_splatAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_splatAdd (air_splatAdd.types.size + 1) 0 w = true :=
+  (air_splatAdd_typed0 3).ok_of h
 def air_splatAdd_k3 (env : Env) : Zig.Result Value := evalPure air_splatAdd env ⟨3, 1, (.arith .add .wrap (.inst 0) (.inst 1))⟩
 theorem air_splatAdd_v3 (env : Env) : evalLanes air_splatAdd env ⟨3, 0, (.arith .add .wrap (.inst 0) (.inst 2))⟩ =
     laneStep 4 [laneOperand air_splatAdd env 4 (.inst 0), laneOperand air_splatAdd env 4 (.inst 2)] air_splatAdd_k3 :=
@@ -22951,8 +22951,8 @@ attribute [local air_sem] air_uDotWrap_name air_uDotWrap_dialect air_uDotWrap_bo
 theorem air_uDotWrap_typed0 (n : Nat) :
     Typed air_uDotWrap (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_uDotWrap) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_uDotWrap) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_uDotWrap_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_uDotWrap 3 0 w = true :=
-  (air_uDotWrap_typed0 1).ok_of h
+theorem air_uDotWrap_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_uDotWrap (air_uDotWrap.types.size + 1) 0 w = true :=
+  (air_uDotWrap_typed0 3).ok_of h
 def air_uDotWrap_k2 (env : Env) : Zig.Result Value := evalPure air_uDotWrap env ⟨2, 1, (.arith .mul .wrap (.inst 0) (.inst 1))⟩
 theorem air_uDotWrap_v2 (env : Env) : evalLanes air_uDotWrap env ⟨2, 0, (.arith .mul .wrap (.inst 0) (.inst 1))⟩ =
     laneStep 4 [laneOperand air_uDotWrap env 4 (.inst 0), laneOperand air_uDotWrap env 4 (.inst 1)] air_uDotWrap_k2 :=
@@ -22985,8 +22985,8 @@ attribute [local air_sem] air_uMinLane_name air_uMinLane_dialect air_uMinLane_bo
 theorem air_uMinLane_typed0 (n : Nat) :
     Typed air_uMinLane (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_uMinLane) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_uMinLane) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_uMinLane_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_uMinLane 3 0 w = true :=
-  (air_uMinLane_typed0 1).ok_of h
+theorem air_uMinLane_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_uMinLane (air_uMinLane.types.size + 1) 0 w = true :=
+  (air_uMinLane_typed0 3).ok_of h
 attribute [local air_sem ↓] air_uMinLane_ok0
 
 theorem air_uMinLane_slots : slotsOf air_uMinLane = [] := slotsOf_flat 1 (by decide +kernel)
@@ -23010,8 +23010,8 @@ attribute [local air_sem] air_vAbs_name air_vAbs_dialect air_vAbs_body air_vAbs_
 theorem air_vAbs_typed0 (n : Nat) :
     Typed air_vAbs (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vAbs) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vAbs) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
-theorem air_vAbs_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vAbs 3 0 w = true :=
-  (air_vAbs_typed0 1).ok_of h
+theorem air_vAbs_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vAbs (air_vAbs.types.size + 1) 0 w = true :=
+  (air_vAbs_typed0 5).ok_of h
 def air_vAbs_k1 (env : Env) : Zig.Result Value := evalPure air_vAbs env ⟨1, 5, (.abs (.inst 0))⟩
 theorem air_vAbs_v1 (env : Env) : evalLanes air_vAbs env ⟨1, 1, (.abs (.inst 0))⟩ =
     laneStep 4 [laneOperand air_vAbs env 4 (.inst 0)] air_vAbs_k1 :=
@@ -23048,8 +23048,8 @@ attribute [local air_sem] air_vBits_name air_vBits_dialect air_vBits_body air_vB
 theorem air_vBits_typed0 (n : Nat) :
     Typed air_vBits (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vBits) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vBits) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
-theorem air_vBits_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vBits 3 0 w = true :=
-  (air_vBits_typed0 1).ok_of h
+theorem air_vBits_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vBits (air_vBits.types.size + 1) 0 w = true :=
+  (air_vBits_typed0 3).ok_of h
 def air_vBits_k2 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨2, 3, (.not (.inst 0))⟩
 theorem air_vBits_v2 (env : Env) : evalLanes air_vBits env ⟨2, 0, (.not (.inst 1))⟩ =
     laneStep 4 [laneOperand air_vBits env 4 (.inst 1)] air_vBits_k2 :=
@@ -23108,8 +23108,8 @@ attribute [local air_sem] air_vLess_name air_vLess_dialect air_vLess_body air_vL
 theorem air_vLess_typed0 (n : Nat) :
     Typed air_vLess (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vLess) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vLess) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
-theorem air_vLess_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vLess 3 0 w = true :=
-  (air_vLess_typed0 1).ok_of h
+theorem air_vLess_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vLess (air_vLess.types.size + 1) 0 w = true :=
+  (air_vLess_typed0 5).ok_of h
 def air_vLess_k2 (env : Env) : Zig.Result Value := evalPure air_vLess env ⟨2, 5, (.cmp .lt (.inst 0) (.inst 1))⟩
 theorem air_vLess_v2 (env : Env) : evalLanes air_vLess env ⟨2, 2, (.cmp .lt (.inst 0) (.inst 1))⟩ =
     laneStep 4 [laneOperand air_vLess env 4 (.inst 0), laneOperand air_vLess env 4 (.inst 1)] air_vLess_k2 :=
@@ -23145,8 +23145,8 @@ attribute [local air_sem] air_vMinMax_name air_vMinMax_dialect air_vMinMax_body 
 theorem air_vMinMax_typed0 (n : Nat) :
     Typed air_vMinMax (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vMinMax) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vMinMax) (n := n + 0) (t := 3) (s := true) (w := 32) rfl) : _)
-theorem air_vMinMax_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vMinMax 3 0 w = true :=
-  (air_vMinMax_typed0 1).ok_of h
+theorem air_vMinMax_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vMinMax (air_vMinMax.types.size + 1) 0 w = true :=
+  (air_vMinMax_typed0 3).ok_of h
 def air_vMinMax_k2 (env : Env) : Zig.Result Value := evalPure air_vMinMax env ⟨2, 3, (.minMax false (.inst 0) (.inst 1))⟩
 theorem air_vMinMax_v2 (env : Env) : evalLanes air_vMinMax env ⟨2, 0, (.minMax false (.inst 0) (.inst 1))⟩ =
     laneStep 4 [laneOperand air_vMinMax env 4 (.inst 0), laneOperand air_vMinMax env 4 (.inst 1)] air_vMinMax_k2 :=
@@ -23195,8 +23195,8 @@ attribute [local air_sem] air_vNarrow_name air_vNarrow_dialect air_vNarrow_body 
 theorem air_vNarrow_typed0 (n : Nat) :
     Typed air_vNarrow (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vNarrow) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vNarrow) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
-theorem air_vNarrow_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vNarrow 3 0 w = true :=
-  (air_vNarrow_typed0 1).ok_of h
+theorem air_vNarrow_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vNarrow (air_vNarrow.types.size + 1) 0 w = true :=
+  (air_vNarrow_typed0 5).ok_of h
 def air_vNarrow_k1 (env : Env) : Zig.Result Value := evalPure air_vNarrow env ⟨1, 5, (.intCast true (.inst 0))⟩
 theorem air_vNarrow_v1 (env : Env) : evalLanes air_vNarrow env ⟨1, 1, (.intCast true (.inst 0))⟩ =
     laneStep 4 [laneOperand air_vNarrow env 4 (.inst 0)] air_vNarrow_k1 :=
@@ -23236,8 +23236,8 @@ attribute [local air_sem] air_vShift_name air_vShift_dialect air_vShift_body air
 theorem air_vShift_typed0 (n : Nat) :
     Typed air_vShift (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_vShift) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vShift) (n := n + 0) (t := 4) (s := false) (w := 32) rfl) : _)
-theorem air_vShift_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vShift 3 0 w = true :=
-  (air_vShift_typed0 1).ok_of h
+theorem air_vShift_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vShift (air_vShift.types.size + 1) 0 w = true :=
+  (air_vShift_typed0 5).ok_of h
 def air_vShift_k2 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨2, 5, (.trunc (.inst 0))⟩
 theorem air_vShift_v2 (env : Env) : evalLanes air_vShift env ⟨2, 2, (.trunc (.inst 1))⟩ =
     laneStep 4 [laneOperand air_vShift env 4 (.inst 1)] air_vShift_k2 :=
@@ -23294,8 +23294,8 @@ attribute [local air_sem] air_xorLanes_name air_xorLanes_dialect air_xorLanes_bo
 theorem air_xorLanes_typed0 (n : Nat) :
     Typed air_xorLanes (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
   (Typed.vec (f := air_xorLanes) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_xorLanes) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
-theorem air_xorLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_xorLanes 3 0 w = true :=
-  (air_xorLanes_typed0 1).ok_of h
+theorem air_xorLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_xorLanes (air_xorLanes.types.size + 1) 0 w = true :=
+  (air_xorLanes_typed0 3).ok_of h
 attribute [local air_sem ↓] air_xorLanes_ok0
 
 theorem air_xorLanes_slots : slotsOf air_xorLanes = [] := slotsOf_flat 1 (by decide +kernel)
@@ -23386,8 +23386,8 @@ theorem andLanes_fix (args : List Value)
   replace h : argsOk air_andLanes [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_andLanes 3 0 v0 = true := h0
-  rw [(air_andLanes_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_andLanes (air_andLanes.types.size + 1) 0 v0 = true := h0
+  rw [(air_andLanes_typed0 3).inv _ h0]
   funext m
   show (execFunc program gen air_andLanes _).run m = (gen _ _).run m
   rw [andLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
@@ -23407,10 +23407,10 @@ theorem checkedAdd_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_checkedAdd 3 0 v0 = true := h0
-  rw [(air_checkedAdd_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_checkedAdd 3 0 v1 = true := h1
-  rw [(air_checkedAdd_typed0 1).inv _ h1]
+  replace h0 : valOkIn air_checkedAdd (air_checkedAdd.types.size + 1) 0 v0 = true := h0
+  rw [(air_checkedAdd_typed0 3).inv _ h0]
+  replace h1 : valOkIn air_checkedAdd (air_checkedAdd.types.size + 1) 0 v1 = true := h1
+  rw [(air_checkedAdd_typed0 3).inv _ h1]
   funext m
   show (execFunc program gen air_checkedAdd _).run m = (gen _ _).run m
   rw [checkedAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
@@ -23430,10 +23430,10 @@ theorem interleave_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_interleave 3 0 v0 = true := h0
-  rw [(air_interleave_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_interleave 3 0 v1 = true := h1
-  rw [(air_interleave_typed0 1).inv _ h1]
+  replace h0 : valOkIn air_interleave (air_interleave.types.size + 1) 0 v0 = true := h0
+  rw [(air_interleave_typed0 3).inv _ h0]
+  replace h1 : valOkIn air_interleave (air_interleave.types.size + 1) 0 v1 = true := h1
+  rw [(air_interleave_typed0 3).inv _ h1]
   funext m
   show (execFunc program gen air_interleave _).run m = (gen _ _).run m
   rw [interleave_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
@@ -23452,8 +23452,8 @@ theorem maxLane_fix (args : List Value)
   replace h : argsOk air_maxLane [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_maxLane 3 0 v0 = true := h0
-  rw [(air_maxLane_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_maxLane (air_maxLane.types.size + 1) 0 v0 = true := h0
+  rw [(air_maxLane_typed0 3).inv _ h0]
   funext m
   show (execFunc program gen air_maxLane _).run m = (gen _ _).run m
   rw [maxLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
@@ -23472,8 +23472,8 @@ theorem minLane_fix (args : List Value)
   replace h : argsOk air_minLane [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_minLane 3 0 v0 = true := h0
-  rw [(air_minLane_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_minLane (air_minLane.types.size + 1) 0 v0 = true := h0
+  rw [(air_minLane_typed0 3).inv _ h0]
   funext m
   show (execFunc program gen air_minLane _).run m = (gen _ _).run m
   rw [minLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
@@ -23492,8 +23492,8 @@ theorem orLanes_fix (args : List Value)
   replace h : argsOk air_orLanes [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_orLanes 3 0 v0 = true := h0
-  rw [(air_orLanes_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_orLanes (air_orLanes.types.size + 1) 0 v0 = true := h0
+  rw [(air_orLanes_typed0 3).inv _ h0]
   funext m
   show (execFunc program gen air_orLanes _).run m = (gen _ _).run m
   rw [orLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
@@ -23514,12 +23514,12 @@ theorem pick_fix (args : List Value)
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain ⟨v2, args, rfl, h2, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_pick 3 0 v0 = true := h0
-  rw [(air_pick_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_pick 3 1 v1 = true := h1
-  rw [(air_pick_typed1 1).inv _ h1]
-  replace h2 : valOkIn air_pick 3 1 v2 = true := h2
-  rw [(air_pick_typed1 1).inv _ h2]
+  replace h0 : valOkIn air_pick (air_pick.types.size + 1) 0 v0 = true := h0
+  rw [(air_pick_typed0 5).inv _ h0]
+  replace h1 : valOkIn air_pick (air_pick.types.size + 1) 1 v1 = true := h1
+  rw [(air_pick_typed1 5).inv _ h1]
+  replace h2 : valOkIn air_pick (air_pick.types.size + 1) 1 v2 = true := h2
+  rw [(air_pick_typed1 5).inv _ h2]
   funext m
   show (execFunc program gen air_pick _).run m = (gen _ _).run m
   rw [pick_step gen (Value.toVec 4 Value.toBool v0) (Value.toVec 4 (Value.toBV 32) v1) (Value.toVec 4 (Value.toBV 32) v2)]
@@ -23538,8 +23538,8 @@ theorem reverse_fix (args : List Value)
   replace h : argsOk air_reverse [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_reverse 3 0 v0 = true := h0
-  rw [(air_reverse_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_reverse (air_reverse.types.size + 1) 0 v0 = true := h0
+  rw [(air_reverse_typed0 3).inv _ h0]
   funext m
   show (execFunc program gen air_reverse _).run m = (gen _ _).run m
   rw [reverse_step gen (Value.toVec 4 (Value.toBV 32) v0)]
@@ -23605,10 +23605,10 @@ theorem satAdd_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_satAdd 3 0 v0 = true := h0
-  rw [(air_satAdd_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_satAdd 3 0 v1 = true := h1
-  rw [(air_satAdd_typed0 1).inv _ h1]
+  replace h0 : valOkIn air_satAdd (air_satAdd.types.size + 1) 0 v0 = true := h0
+  rw [(air_satAdd_typed0 3).inv _ h0]
+  replace h1 : valOkIn air_satAdd (air_satAdd.types.size + 1) 0 v1 = true := h1
+  rw [(air_satAdd_typed0 3).inv _ h1]
   funext m
   show (execFunc program gen air_satAdd _).run m = (gen _ _).run m
   rw [satAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
@@ -23628,8 +23628,8 @@ theorem splatAdd_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_splatAdd 3 0 v0 = true := h0
-  rw [(air_splatAdd_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_splatAdd (air_splatAdd.types.size + 1) 0 v0 = true := h0
+  rw [(air_splatAdd_typed0 3).inv _ h0]
   replace h1 : valOk (.int false 32) v1 = true := h1
   rw [valOk_int h1]
   funext m
@@ -23651,10 +23651,10 @@ theorem uDotWrap_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_uDotWrap 3 0 v0 = true := h0
-  rw [(air_uDotWrap_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_uDotWrap 3 0 v1 = true := h1
-  rw [(air_uDotWrap_typed0 1).inv _ h1]
+  replace h0 : valOkIn air_uDotWrap (air_uDotWrap.types.size + 1) 0 v0 = true := h0
+  rw [(air_uDotWrap_typed0 3).inv _ h0]
+  replace h1 : valOkIn air_uDotWrap (air_uDotWrap.types.size + 1) 0 v1 = true := h1
+  rw [(air_uDotWrap_typed0 3).inv _ h1]
   funext m
   show (execFunc program gen air_uDotWrap _).run m = (gen _ _).run m
   rw [uDotWrap_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
@@ -23673,8 +23673,8 @@ theorem uMinLane_fix (args : List Value)
   replace h : argsOk air_uMinLane [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_uMinLane 3 0 v0 = true := h0
-  rw [(air_uMinLane_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_uMinLane (air_uMinLane.types.size + 1) 0 v0 = true := h0
+  rw [(air_uMinLane_typed0 3).inv _ h0]
   funext m
   show (execFunc program gen air_uMinLane _).run m = (gen _ _).run m
   rw [uMinLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
@@ -23693,8 +23693,8 @@ theorem vAbs_fix (args : List Value)
   replace h : argsOk air_vAbs [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_vAbs 3 0 v0 = true := h0
-  rw [(air_vAbs_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_vAbs (air_vAbs.types.size + 1) 0 v0 = true := h0
+  rw [(air_vAbs_typed0 5).inv _ h0]
   funext m
   show (execFunc program gen air_vAbs _).run m = (gen _ _).run m
   rw [vAbs_step gen (Value.toVec 4 (Value.toBV 32) v0)]
@@ -23714,10 +23714,10 @@ theorem vBits_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_vBits 3 0 v0 = true := h0
-  rw [(air_vBits_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_vBits 3 0 v1 = true := h1
-  rw [(air_vBits_typed0 1).inv _ h1]
+  replace h0 : valOkIn air_vBits (air_vBits.types.size + 1) 0 v0 = true := h0
+  rw [(air_vBits_typed0 3).inv _ h0]
+  replace h1 : valOkIn air_vBits (air_vBits.types.size + 1) 0 v1 = true := h1
+  rw [(air_vBits_typed0 3).inv _ h1]
   funext m
   show (execFunc program gen air_vBits _).run m = (gen _ _).run m
   rw [vBits_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
@@ -23737,10 +23737,10 @@ theorem vLess_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_vLess 3 0 v0 = true := h0
-  rw [(air_vLess_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_vLess 3 0 v1 = true := h1
-  rw [(air_vLess_typed0 1).inv _ h1]
+  replace h0 : valOkIn air_vLess (air_vLess.types.size + 1) 0 v0 = true := h0
+  rw [(air_vLess_typed0 5).inv _ h0]
+  replace h1 : valOkIn air_vLess (air_vLess.types.size + 1) 0 v1 = true := h1
+  rw [(air_vLess_typed0 5).inv _ h1]
   funext m
   show (execFunc program gen air_vLess _).run m = (gen _ _).run m
   rw [vLess_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
@@ -23760,10 +23760,10 @@ theorem vMinMax_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_vMinMax 3 0 v0 = true := h0
-  rw [(air_vMinMax_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_vMinMax 3 0 v1 = true := h1
-  rw [(air_vMinMax_typed0 1).inv _ h1]
+  replace h0 : valOkIn air_vMinMax (air_vMinMax.types.size + 1) 0 v0 = true := h0
+  rw [(air_vMinMax_typed0 3).inv _ h0]
+  replace h1 : valOkIn air_vMinMax (air_vMinMax.types.size + 1) 0 v1 = true := h1
+  rw [(air_vMinMax_typed0 3).inv _ h1]
   funext m
   show (execFunc program gen air_vMinMax _).run m = (gen _ _).run m
   rw [vMinMax_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
@@ -23782,8 +23782,8 @@ theorem vNarrow_fix (args : List Value)
   replace h : argsOk air_vNarrow [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_vNarrow 3 0 v0 = true := h0
-  rw [(air_vNarrow_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_vNarrow (air_vNarrow.types.size + 1) 0 v0 = true := h0
+  rw [(air_vNarrow_typed0 5).inv _ h0]
   funext m
   show (execFunc program gen air_vNarrow _).run m = (gen _ _).run m
   rw [vNarrow_step gen (Value.toVec 4 (Value.toBV 32) v0)]
@@ -23803,10 +23803,10 @@ theorem vShift_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_vShift 3 0 v0 = true := h0
-  rw [(air_vShift_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_vShift 3 0 v1 = true := h1
-  rw [(air_vShift_typed0 1).inv _ h1]
+  replace h0 : valOkIn air_vShift (air_vShift.types.size + 1) 0 v0 = true := h0
+  rw [(air_vShift_typed0 5).inv _ h0]
+  replace h1 : valOkIn air_vShift (air_vShift.types.size + 1) 0 v1 = true := h1
+  rw [(air_vShift_typed0 5).inv _ h1]
   funext m
   show (execFunc program gen air_vShift _).run m = (gen _ _).run m
   rw [vShift_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
@@ -23825,8 +23825,8 @@ theorem xorLanes_fix (args : List Value)
   replace h : argsOk air_xorLanes [0] args = true := h
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_xorLanes 3 0 v0 = true := h0
-  rw [(air_xorLanes_typed0 1).inv _ h0]
+  replace h0 : valOkIn air_xorLanes (air_xorLanes.types.size + 1) 0 v0 = true := h0
+  rw [(air_xorLanes_typed0 3).inv _ h0]
   funext m
   show (execFunc program gen air_xorLanes _).run m = (gen _ _).run m
   rw [xorLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]

@@ -339,6 +339,14 @@ partial def hasUnion (f : Func) (t : TyId) : Bool :=
   | some (.optional c) | some (.errorUnion _ c) => hasUnion f c
   | _ => false
 
+/-- `Sem.argsOk`'s test of the argument `v` of the type `t` of the function `air`. -/
+def argTest (air : String) (t : TyId) (v : String) : String :=
+  s!"valOkIn {air} ({air}.types.size + 1) {t} {v} = true"
+
+/-- The fuel that `Sem.argsOk` has left below a value of the type `t`: the argument of the law
+`<air>_typed<t>`. -/
+def argFuel (f : Func) (t : TyId) : Nat := f.types.size + 1 - typeDepth f t
+
 mutual
 
 /-- The type of a field of a struct, or the payload of an optional or error union in one: a `scalar?`
@@ -399,14 +407,15 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
     else none
   -- A vector is the aggregate of its lanes (`Air2Lean/SemVec.lean`).
   | some (.vector n c) => do
-    unless Sem.vecLane f c do none
+    -- Of float lanes the semantics has a value, and the certificates no rules yet.
+    unless Sem.vecLane f c && (Sem.floatTy? f c).isNone do none
     let sc ← scalar? f c
     let dec (v : String) := s!"(Value.toVec {n} {sc.decF} {v})"
     some {
       lean := s!"Zig.Vec ({sc.lean}) {n}", enc := fun v => s!"(Value.ofVec {sc.encF} {v})", decT := dec,
       dec := fun i => dec s!"(args.getD {i} .void)", decVar := fun i => dec s!"v{i}",
-      ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true",
-      inv := fun air h => s!"({air}_typed{t} {3 - typeDepth f t}).inv _ {h}" }
+      ok := fun air v => argTest air t v,
+      inv := fun air h => s!"({air}_typed{t} {argFuel f t}).inv _ {h}" }
   -- An enum is its tag in the semantics, a type of its own in the generated code (`enumDecls`).
   | some (.enum n tag _ _) => do
     let .int s w ← f.types[tag]? | none
@@ -429,7 +438,7 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       lean := "Zig.ErrName", enc := fun v => s!"(Value.errName {v})",
       dec := fun i => s!"((args.getD {i} .void).toErr)", decVar := fun i => s!"v{i}.toErr",
       decT := fun t => s!"(Value.toErr {t})",
-      ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true", inv := fun _ h => s!"valOk_err {h} rfl" }
+      ok := fun air v => argTest air t v, inv := fun _ h => s!"valOk_err {h} rfl" }
   -- A struct is the aggregate of its fields in the semantics, a structure in the generated code
   -- (`structDecls`). A `packed` one is its bits in memory and in a `@bitCast`.
   | some (.struct n layout fields) => do
@@ -439,8 +448,8 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       lean := x, enc := fun v => s!"({x}.enc {v})", decT := fun v => s!"({x}.dec {v})",
       encF := s!"{x}.enc", decF := s!"{x}.dec",
       dec := fun i => s!"({x}.dec (args.getD {i} .void))", decVar := fun i => s!"({x}.dec v{i})",
-      ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true",
-      inv := fun air h => s!"({air}_typed{t} {3 - typeDepth f t}).inv _ {h}" }
+      ok := fun air v => argTest air t v,
+      inv := fun air h => s!"({air}_typed{t} {argFuel f t}).inv _ {h}" }
   -- A tagged union is the pair of its tag and its payload, an inductive type in the generated code
   -- (`unionDecls`).
   | some (.union n _ (some _) fields) => do
@@ -450,11 +459,11 @@ partial def scalar? (f : Func) (t : TyId) : Option Scalar :=
       lean := x, enc := fun v => s!"({x}.enc {v})", decT := fun v => s!"({x}.dec {v})",
       encF := s!"{x}.enc", decF := s!"{x}.dec",
       dec := fun i => s!"({x}.dec (args.getD {i} .void))", decVar := fun i => s!"({x}.dec v{i})",
-      ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true",
-      inv := fun air h => s!"({air}_typed{t} {3 - typeDepth f t}).inv _ {h}" }
+      ok := fun air v => argTest air t v,
+      inv := fun air h => s!"({air}_typed{t} {argFuel f t}).inv _ {h}" }
   | some (.optional _) | some (.errorUnion ..) => (fieldScalar? f t).map fun sc => { sc with
-      ok := fun air v => s!"valOkIn {air} 3 {t} {v} = true",
-      inv := fun air h => s!"({air}_typed{t} {3 - typeDepth f t}).inv _ {h}" }
+      ok := fun air v => argTest air t v,
+      inv := fun air h => s!"({air}_typed{t} {argFuel f t}).inv _ {h}" }
   | _ => none
 
 end
@@ -1391,11 +1400,11 @@ def structFacts (c : StructCtx) (f : Func) (air : String) : Array String := Id.r
     if isParam || stores then
       out := out.push s!"theorem {air}_typed{t} (n : Nat) : Typed {air} (n + {d}) {t} {enc} {dec} :=\n  ({typedTerm c f air d t} : _)"
     if isParam then
-      out := out.push s!"theorem {air}_ok{t} (w : Value) (h : {enc} ({dec} w) = w) : valOkIn {air} 3 {t} w = true :=\n  ({air}_typed{t} {3 - d}).ok_of h"
+      out := out.push s!"theorem {air}_ok{t} (w : Value) (h : {enc} ({dec} w) = w) : {argTest air t "w"} :=\n  ({air}_typed{t} {argFuel f t}).ok_of h"
       names := names ++ [s!"{air}_ok{t}"]
     if read.contains t || stores then
       out := out.push s!"theorem {air}_stored{t} (n : Nat) :\n    Stored {air}.noBody (n + {d}) {t} {enc} (inferInstance : Zig.Enc {x}) :=\n  ({storedTerm c f air d t} : _)"
-    let fuel := f.types.size + 1 - d
+    let fuel := argFuel f t
     if read.contains t then
       out := out.push s!"theorem {air}_load{t} (p : Zig.Ptr) (al : Nat) : loadEnc {air} {t} p al = (fun v => {enc} v) <$> Zig.load {x} al p :=\n  Stored.loadEnc ({air}_stored{t} {fuel}) {encFor} p al"
       names := names ++ [s!"{air}_load{t}"]
@@ -1442,7 +1451,6 @@ def localReason (f : Func) (mem : Bool) : Except String (Array String) := do
       throw "a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice, or a struct, tagged union, optional or error union of these"
     if hasUnion f (payloadTy f p) && payloadTy f p != p then
       throw "a parameter of a tagged union in an optional or error union"
-    unless typeDepth f p ≤ 3 do throw "a parameter of a struct nested deeper than `Sem.argsOk` checks"
   if !mem then
     if f.params.any f.nullSlice then throw "a slice parameter of a nullable pointer"
     let views ← viewParams f
@@ -2195,8 +2203,8 @@ def vecFacts (f : Func) (air : String) : Array String := Id.run do
       s!"theorem {air}_typed{t} (n : Nat) :",
       s!"    Typed {air} (n + {d}) {t} ({enc} : Zig.Vec ({(lane c).lean}) {n} → Value) {dec} :=",
       s!"  (Typed.vec (f := {air}) (m := n + {d - 1}) (t := {t}) rfl rfl {law} : _)",
-      s!"theorem {air}_ok{t} (w : Value) (h : {enc} ({dec} w) = w) : valOkIn {air} 3 {t} w = true :=",
-      s!"  ({air}_typed{t} {3 - d}).ok_of h"]
+      s!"theorem {air}_ok{t} (w : Value) (h : {enc} ({dec} w) = w) : {argTest air t "w"} :=",
+      s!"  ({air}_typed{t} {argFuel f t}).ok_of h"]
     pre := pre ++ [s!"{air}_ok{t}"]
   for i in allInsts f.body do
     let some (vs, op) := Sem.laneOf? i.op | continue

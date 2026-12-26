@@ -12262,8 +12262,8 @@ attribute [local air_sem] air_maxPtr_name air_maxPtr_dialect air_maxPtr_body air
 
 theorem air_maxPtr_typed0 (n : Nat) : Typed air_maxPtr (n + 2) 0 (Value.ofOpt (fun x => (Value.ptr x))) (Value.toOpt (fun x => (Value.toPtr x))) :=
   ((Typed.opt (f := air_maxPtr) (n := n + 1) (t := 0) rfl rfl (Typed.ptr (f := air_maxPtr) (n := n + 0) (t := 2) rfl (by decide))) : _)
-theorem air_maxPtr_ok0 (w : Value) (h : (Value.ofOpt (fun x => (Value.ptr x))) ((Value.toOpt (fun x => (Value.toPtr x))) w) = w) : valOkIn air_maxPtr 3 0 w = true :=
-  (air_maxPtr_typed0 1).ok_of h
+theorem air_maxPtr_ok0 (w : Value) (h : (Value.ofOpt (fun x => (Value.ptr x))) ((Value.toOpt (fun x => (Value.toPtr x))) w) = w) : valOkIn air_maxPtr (air_maxPtr.types.size + 1) 0 w = true :=
+  (air_maxPtr_typed0 5).ok_of h
 attribute [local air_sem ↓] air_maxPtr_ok0
 
 theorem air_maxPtr_slots : slotsOf air_maxPtr = [] := slotsOf_flat 3 (by decide +kernel)
@@ -12288,8 +12288,8 @@ attribute [local air_sem] air_setOpt_name air_setOpt_dialect air_setOpt_body air
 
 theorem air_setOpt_typed1 (n : Nat) : Typed air_setOpt (n + 2) 1 (Value.ofOpt (fun x => (Value.int false 32 x))) (Value.toOpt (fun x => (Value.toBV 32 x))) :=
   ((Typed.opt (f := air_setOpt) (n := n + 1) (t := 1) rfl rfl (Typed.int (f := air_setOpt) (n := n + 0) (t := 4) (s := false) (w := 32) rfl)) : _)
-theorem air_setOpt_ok1 (w : Value) (h : (Value.ofOpt (fun x => (Value.int false 32 x))) ((Value.toOpt (fun x => (Value.toBV 32 x))) w) = w) : valOkIn air_setOpt 3 1 w = true :=
-  (air_setOpt_typed1 1).ok_of h
+theorem air_setOpt_ok1 (w : Value) (h : (Value.ofOpt (fun x => (Value.int false 32 x))) ((Value.toOpt (fun x => (Value.toBV 32 x))) w) = w) : valOkIn air_setOpt (air_setOpt.types.size + 1) 1 w = true :=
+  (air_setOpt_typed1 4).ok_of h
 theorem air_setOpt_stored1 (n : Nat) :
     Stored air_setOpt.noBody (n + 2) 1 (Value.ofOpt (fun x => (Value.int false 32 x))) (inferInstance : Zig.Enc (Option (BitVec 32))) :=
   ((Stored.opt (f := air_setOpt.noBody) (n := n + 1) (t := 1) rfl rfl rfl rfl rfl (Stored.int (f := air_setOpt.noBody) (n := n + 0) (t := 4) (s := false) (w := 32) rfl rfl)) : _)
@@ -12450,10 +12450,10 @@ theorem maxPtr_fix (args : List Value)
   obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
   obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
   obtain rfl := argsOk_nil h
-  replace h0 : valOkIn air_maxPtr 3 0 v0 = true := h0
-  rw [(air_maxPtr_typed0 1).inv _ h0]
-  replace h1 : valOkIn air_maxPtr 3 0 v1 = true := h1
-  rw [(air_maxPtr_typed0 1).inv _ h1]
+  replace h0 : valOkIn air_maxPtr (air_maxPtr.types.size + 1) 0 v0 = true := h0
+  rw [(air_maxPtr_typed0 5).inv _ h0]
+  replace h1 : valOkIn air_maxPtr (air_maxPtr.types.size + 1) 0 v1 = true := h1
+  rw [(air_maxPtr_typed0 5).inv _ h1]
   funext m
   show (execFunc program gen air_maxPtr _).run m = (gen _ _).run m
   rw [maxPtr_step gen (Value.toOpt (fun x => (Value.toPtr x)) v0) (Value.toOpt (fun x => (Value.toPtr x)) v1)]
@@ -12498,8 +12498,8 @@ theorem setOpt_fix (args : List Value)
   obtain rfl := argsOk_nil h
   replace h0 : valOk (.ptr "one" false 1) v0 = true := h0
   rw [valOk_ptr (hs := by decide) h0]
-  replace h1 : valOkIn air_setOpt 3 1 v1 = true := h1
-  rw [(air_setOpt_typed1 1).inv _ h1]
+  replace h1 : valOkIn air_setOpt (air_setOpt.types.size + 1) 1 v1 = true := h1
+  rw [(air_setOpt_typed1 4).inv _ h1]
   funext m
   show (execFunc program gen air_setOpt _).run m = (gen _ _).run m
   rw [setOpt_step gen v0.toPtr (Value.toOpt (fun x => (Value.toBV 32 x)) v1)]
