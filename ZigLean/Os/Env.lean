@@ -24,8 +24,9 @@ parameters or premises of every concurrent theorem, never constants of the model
 CPU, ids of those threads that are distinct and positive, monotone clocks for `awake` and `boot`
 (`Env.ClockMono`), and clock values that fit a `timespec` (`Env.ClockLt`). The ids are distinct only
 among the threads of one run: 32 bits do not hold a distinct id for every natural number. An
-environment meets it (`Env.valid_example`). Libc's `malloc`/`free` are thread-safe (OSM-02): no
-allocator flag is needed for them.
+environment meets it (`Env.valid_example`). `Env.ClockFits` is a premise of its
+own (OSK-03): the readings of `awake` and `boot` are so small that their differences fit in a `u64`.
+Libc's `malloc`/`free` are thread-safe (OSM-02): no allocator flag is needed for them.
 -/
 
 namespace Zig
@@ -68,6 +69,13 @@ def Env.ClockMono (env : Env) : Prop :=
 its own (as `Env.ClockMono`). -/
 def Env.ClockLt (env : Env) : Prop :=
   ∀ k i, env.clock k i < timespecLimit
+
+/-- **The monotone clocks read at most `2^64 - 10^9` nanoseconds** (premise OSK-03), about 584 years
+from their start, so the time between two readings fits the `u64` in which std computes it.
+`real` is not covered: it can be set. It is no part of `Env.Valid`, and a theorem takes it only for a
+program that computes such a difference. -/
+def Env.ClockFits (env : Env) : Prop :=
+  ∀ k : Clock, k.monotone = true → ∀ i, env.clock k i ≤ 2 ^ 64 - 1000000000
 
 /-- The premise on the environment of a run of at most `n` threads (module doc; `n` bounds
 `Mem.threads`, whose indices are the model's thread ids). -/

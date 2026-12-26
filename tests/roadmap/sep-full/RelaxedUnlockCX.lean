@@ -264,7 +264,8 @@ theorem start_inv : ∃ rP, rP.Plain ∧ P.inv (G0 rP) mF := by
   refine ⟨rP, hpl, rnil, FLock.Inv.make (L := L) (m := mF) (G := G0 rP) (own := own) (rX := rnil) (rL := rL)
     (rW := rW) (t := 0) ho hj0 (by rw [hts]; decide) (fun u hu => ?_) ?_
     (FHeap.disjoint_union_right.mpr ⟨hd'.2.symm, hd'.1.symm⟩) hdo.symm
-    (fun l => (pts_cells hw l).trans (by simp [LockWord.In, FLock.prod]; intro _; exact Iff.rfl)) hw.2.1 hw.2.2
+    (fun l => (pts_cells hw l).trans (by
+      refine .trans ?_ L.in_iff.symm; simp [FLock.prod]; intro _; exact Iff.rfl)) hw.2.1 hw.2.2
     (fun u => ?_) (fun u => ?_) ⟨0, hq⟩ ?_ ?_ (fun l hl => by rw [hat] at hl; simp at hl)
     (LockWord.waiters_empty hwt) (fun u hu _ => ?_), trivial⟩
   · rw [hown u hu]
@@ -283,9 +284,11 @@ theorem start_inv : ∃ rP, rP.Plain ∧ P.inv (G0 rP) mF := by
   · by_cases h0 : u = 0
     · subst h0; rfl
     · by_cases h1 : u = 1 <;> simp [G0, FLock.prod, h0, h1]
-  · have hsz : 0 < mF.blocks.size := by decide +kernel
+  · intro _
+    have hsz : 0 < mF.blocks.size := by decide +kernel
     refine ⟨mF.blocks[0]'hsz, Array.getElem?_eq_getElem hsz, ?_, ?_, ?_, ?_, ?_⟩ <;> decide +kernel +revert
-  · show (intOfBytes 32 (curBytes mF 0 0 4)).run = some (.ok 0)
+  · intro _
+    show (intOfBytes 32 (curBytes mF 0 0 4)).run = some (.ok 0)
     decide +kernel
   · rcases (by omega : u = 0 ∨ u = 1) with rfl | rfl
     · exact hle00
@@ -321,7 +324,7 @@ theorem no_inv_after (G : ThreadId → FLG × Unit) (g : FLG × Unit) (hg : g.1.
     Bool.or_eq_true] at hp
   obtain ⟨⟨⟨⟨⟨hb1, ho1⟩, hl1⟩, -⟩, hc1⟩, hrel⟩ := hp
   rcases hown e he (fun h => by cases h) (.inl ⟨0, by omega, by omega, by rw [hb1]; exact hcell⟩)
-    with hlive | ⟨i, l, ⟨hf, hli⟩, hle⟩
+    with hlive | ⟨i, l, ⟨hf, hli⟩, hle, -⟩
   · have := hlive 1 (by omega) (by
       show (upd G 0 g 1).1.ph ≠ .gone
       rw [upd_ne _ _ (by decide)]; exact h1)

@@ -1226,7 +1226,7 @@ theorem Holds.current {m : Mem} {r rF : Res} {R : FAssn} {t : ThreadId} (hh : Ho
     (h : (cur t ⋆ R) r) : m.current = t := by
   obtain ⟨r₁, r₂, -, rfl, ⟨-, -, g1⟩, -⟩ := h
   have := hh.ghost.2.2.2.cur (t, 0) (by simp [g1, Ghost.cur, Ghost.ofAC, curCell]; omega)
-  exact this.symm
+  exact (congrArg Prod.fst this).symm
 
 /-- **The running thread's token is authorized** next to a resource and a frame without one. -/
 theorem Holds.addCur {m : Mem} {r rF : Res} (hh : Holds m r rF)
@@ -1268,14 +1268,34 @@ theorem Holds.dropCurF {m : Mem} {r rF : Res} {t : ThreadId}
   · funext b; simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit]
 
+/-- **A resource holds the running thread's token or none** (`MemAuth.cur`). -/
+theorem Holds.cur_cases {m : Mem} {r rF : Res} (hh : Holds m r rF) :
+    r.NoCur ∨ ∃ g : Ghost, r.gh = g.add (Ghost.cur m.current) := by
+  by_cases h : r.gh.ac.ex .cur (m.current, 0) = 0
+  · refine .inl fun v => Classical.byContradiction fun hv => hv ?_
+    rw [hh.ghost.2.2.2.cur v (Nat.lt_of_lt_of_le (Nat.pos_of_ne_zero hv) (Nat.le_add_right _ _))]
+    exact h
+  · refine .inr ⟨{ r.gh with ac := { r.gh.ac with
+      ex := fun k v => r.gh.ac.ex k v - (curCell m.current).ex k v } }, ?_⟩
+    have e : r.gh.ac = ({ r.gh.ac with ex := fun k v => r.gh.ac.ex k v - (curCell m.current).ex k v } : KCell).add
+        (curCell m.current) := by
+      refine ACell.ext (by funext k; simp [curCell]) ?_ (by funext k n; simp [curCell])
+      funext k v
+      simp only [ACell.add_ex, curCell, ACell.exAt_ex]
+      split
+      · next e => obtain ⟨rfl, rfl⟩ := e; omega
+      · omega
+    refine Ghost.ext ?_ ?_ ?_ e ?_ ?_ <;> (try funext x) <;> (try funext y) <;>
+      simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit]
+
 /-! ## Environment fragments (`docs/sep-full-state.md` §Environment fragments)
 
 The environment components (`EnvKey`, `Mem.env`: the device state `Mem.dev` with its oracles and
 trace, L13; the installed host `Mem.host`, ENV-01/03; the clock-read count `Mem.os.clockReads`,
-OSK-01) are ghost components, one family with two kinds of fragments (`EnvPart`; maintainer decisions
-2026-11-25 for the device state, 2026-12-17 option (B) of PR #1135 for the family, 2026-12-25 option
-(R) of PR #1496 for the shared kind). What the memory demands of them is `EnvKey.Auth`
-(`MemAuth.env`).
+OSK-01; the `threadlocal` instances of a thread, `Mem.tlsOf`) are ghost components, one family with
+two kinds of fragments (`EnvPart`; maintainer decisions 2026-11-25 for the device state, 2026-12-17
+option (B) of PR #1135 for the family, 2026-12-25 option (R) of PR #1496 for the shared kind). What
+the memory demands of them is `EnvKey.Auth` (`MemAuth.env`).
 
 * **`envOwn k v`**, exclusive: it names the memory's value (`Holds.env`), nothing else holds a fragment
   of `k` beside it (`Holds.envOwn_excl`, `Holds.envSeen_excl`), and `k`'s own primitive replaces both
@@ -1286,6 +1306,10 @@ OSK-01) are ghost components, one family with two kinds of fragments (`EnvPart`;
   holder knows the new value, and every other holder's fragment stays true. `clockAtLeast` is the
   instance. The owner may share a component (`EUpd.envOwn_share`), for good: no fragment knows how
   many shared ones there are.
+* **`tlsRec t ids`**, the shared fragment of a thread's `threadlocal` instances, is knowledge: a thread
+  registers them once, at its start, so what the fragment says stays true for good. No resource holds
+  this component exclusively (`EnvKey.Exclusive`). So the fragment can be made in every memory
+  (`Holds.see`), and a registration is a step under every resource (`Holds.moveOn`).
 
 No step but `k`'s own primitive changes the value (`MemAuth.Keep.env`). A pure ghost update keeps the
 environment cell (`Upd`), and only an adequacy theorem hands `envOwn k (m.env k)` to a program
@@ -1327,6 +1351,11 @@ abbrev clockOwn (n : Nat) : FAssn := envOwn .clock n
 /-- **`clockAtLeast n`**: at least `n` clock reads have run so far, by any thread that shares the
 clock. -/
 abbrev clockAtLeast (n : Nat) : FAssn := envSeen .clock n
+
+/-- **`tlsRec t ids`**: the `threadlocal` instances of thread `t` are `ids` (key, block; `Mem.tlsOf`),
+if `ids` is not empty; an empty list says nothing. Knowledge of the thread's record: the instances'
+bytes are resources of their own (`tlsOwn`). -/
+abbrev tlsRec (t : ThreadId) (ids : Array (BlockId × BlockId)) : FAssn := envSeen (.tls t) ids
 
 /-- The environment cell of a resource and its frame, with one fragment split off. -/
 theorem Ghost.envAt_add_env (k : EnvKey) (p : EnvPart k.Val) (g gF : Ghost) (x : EnvFrag) :
@@ -1444,11 +1473,26 @@ theorem Holds.putEnv {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val} (v' : k.Val
 holds the resource with `envSeen k v'` in place of `envSeen k v`, beside the same frame, whatever
 shared fragments of `k` the frame holds. -/
 theorem Holds.putEnvSeen {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val} (v' : k.Val)
-    (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt k (.seen v)).add r.gh⟩ rF) (hle : k.Le (m.env k) v') :
+    (hh : Holds m ⟨r.heap, r.know, (Ghost.envAt k (.seen v)).add r.gh⟩ rF) (hle : k.Le (m.env k) v')
+    (hin : k.In m := by trivial) :
     Holds (m.putEnv k v') ⟨r.heap, r.know, (Ghost.envAt k (.seen v')).add r.gh⟩ rF :=
   hh.envChange k v' (Ghost.ext rfl rfl rfl rfl rfl rfl)
     (hh.ghost.2.2.2.putSeen v' hle (Ghost.envAt_add_env k _ r.gh rF.gh)
-      (Ghost.envAt_add_env k _ r.gh rF.gh))
+      (Ghost.envAt_add_env k _ r.gh rF.gh) hin)
+
+/-- **A component that nobody can own moves on** (a thread registers its `threadlocal` instances):
+every resource stays, with every fragment that it has. -/
+theorem Holds.moveOn {m : Mem} {r rF : Res} (k : EnvKey) (v' : k.Val) (hh : Holds m r rF)
+    (hk : ¬ k.Exclusive) (hle : k.Le (m.env k) v') (hin : k.In m) : Holds (m.putEnv k v') r rF :=
+  hh.envChange k v' rfl (hh.ghost.2.2.2.moveOn k v' hk hle hin)
+
+/-- **A thread registers its `threadlocal` instances** (`Mem.setTls`: `tlsEnter`, `Mem.mainTls`), as it
+had none: every resource stays. -/
+theorem Holds.setTls {m : Mem} {r rF : Res} {t : ThreadId} (hh : Holds m r rF) (h0 : m.tlsOf t = #[])
+    (ids : Array (BlockId × BlockId)) : Holds (m.setTls t ids) r rF := by
+  by_cases ht : t < m.threads.size
+  · exact hh.moveOn (.tls t) ids id (.inl h0) ht
+  · rw [Mem.setTls_of_size_le ids (Nat.le_of_not_lt ht)]; exact hh
 
 /-- `Holds.envChange` without a change of the component: only the fragments change. -/
 theorem Holds.envCell {m : Mem} {r rF : Res} {g' : Ghost} (k : EnvKey) (hh : Holds m r rF)
@@ -1461,9 +1505,17 @@ theorem Holds.envCell {m : Mem} {r rF : Res} {g' : Ghost} (k : EnvKey) (hh : Hol
 which hold no fragment of `k`, holds `r` with `envOwn k (m.env k)` added. Only an adequacy theorem
 uses it: no judgment can (the frame is fixed, and may hold a fragment). -/
 theorem Holds.addEnv {m : Mem} {r rF : Res} (k : EnvKey) (hh : Holds m r rF)
-    (h0 : ∀ p : EnvPart k.Val, (r.gh.add rF.gh).env ⟨k, p⟩ = 0) :
+    (h0 : ∀ p : EnvPart k.Val, (r.gh.add rF.gh).env ⟨k, p⟩ = 0) (hk : k.Exclusive := by trivial) :
     Holds m ⟨r.heap, r.know, (Ghost.envAt k (.own (m.env k))).add r.gh⟩ rF :=
   hh.envCell k (by rw [Ghost.add_assoc, Ghost.envAt_add_eq])
-    (hh.ghost.2.2.2.addEnv k h0 fun x => by simp [Nat.add_assoc])
+    (hh.ghost.2.2.2.addEnv k h0 (fun x => by simp [Nat.add_assoc]) hk)
+
+/-- **What the memory says of a component that nobody can own** (`tlsRec`) can be added to every
+resource, beside every frame. -/
+theorem Holds.see {m : Mem} {r rF : Res} {k : EnvKey} {v : k.Val} (hh : Holds m r rF)
+    (hk : ¬ k.Exclusive) (hv : k.Le v (m.env k)) :
+    Holds m ⟨r.heap, r.know, (Ghost.envAt k (.seen v)).add r.gh⟩ rF :=
+  hh.envCell k (by rw [Ghost.add_assoc, Ghost.envAt_add_eq])
+    (hh.ghost.2.2.2.see hk hv fun x => by simp [Nat.add_assoc])
 
 end Zig

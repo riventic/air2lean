@@ -289,7 +289,7 @@ over both versions, with the same proof text.
 
 ### Negative checks
 
-`tests/roadmap/alloc-translated/mutant.sh` mutates the translated `realloc` three ways, each of
+`tests/roadmap/alloc-translated/mutants.py` mutates the translated `realloc` three ways, each of
 which runs without an error of its own, and rechecks `PageSpec.lean`, which then fails:
 
 - the tail `munmap` is deleted (a shrink that leaks the cut pages): the size-pinning token

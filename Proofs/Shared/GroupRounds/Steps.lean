@@ -465,7 +465,7 @@ theorem U.place {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {t : ThreadId} {g 
   obtain ⟨hwG, hhG⟩ := hu.wg.fields_size hb ha hf hts hclk
   obtain ⟨hwE, hhE⟩ := hu.ev.fields_size hb ha hf hts hclk
   have hkE : EV.key m' = EV.key m := Mem.wordKey_of_blocks hb _ _ _
-  have hkL : (L Lo).key m' = (L Lo).key m := Mem.wordKey_of_blocks hb _ _ _
+  have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_blocks hb
   refine ⟨hu.rest.congr fun l _ => hh l, hu.blk.of_blocks hb, hwG.anti fun u h => ?_,
     hwE.anti fun u h => ?_,
     hI.frame (t := t) (fun _ _ => rfl) rfl rfl hhE hw hclk (Nat.le_of_eq hts.symm) id id
@@ -966,7 +966,7 @@ theorem races (h : End nOf m) (b : BlockId) (k : Nat) : m.freeRaces b k = false 
     rw [h.cur]; exact h3.imp_right fun h3 => ⟨r, hr, h3, h1, h2⟩
 
 theorem joined (h : End nOf m) : allConsumed m :=
-  allConsumed_of_recs fun i hi => let ⟨r, hr, hj, _⟩ := h.all i hi; ⟨r, hr, hj⟩
+  allConsumed_of_recs fun i hi => let ⟨r, hr, hj, hl, _⟩ := h.all i hi; ⟨r, hr, by simp [hj, hl]⟩
 
 /-- **`main`'s load of the whole `Tally`** after its joins: no other thread runs, so no access races
 with it (`Mem.solo`). -/

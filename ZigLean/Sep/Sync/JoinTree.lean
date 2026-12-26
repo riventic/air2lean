@@ -6,14 +6,14 @@ import ZigLean.Sep.Thread.JoinRight
 - **A thread's state** (`FJ`): it runs, with the promise `K` it ends with, its children that it may
   still join, each with its promise, the thread for which it waits in a join, and the children whose
   join right it gave away; or it has ended.
-- **A thread's place** (`JoinAt`): a level and whether it is a leaf. A thread spawned into the
+- **A thread's place** (`JoinAt`): a level. A thread spawned into the
   spawner's list has the spawner's place; one whose right becomes a token (`joinRight`) has the place
   that the table `prom` gives the token's name.
 - **The order of the joins** (`FJ.Below`): a thread waits only for one of a higher level, or of its own
   level that is later. So no joins make a circle, whoever holds the handles (`FJ.Rel.noCycle`), and
   every thread has a rank (`FJ.rank`).
-- **A leaf spawns nothing.** Only a leaf may be detached: `main`'s end then finds every thread joined
-  or detached (`FJ.Rel.allConsumed`), as a detached thread leaves none behind that nobody joined.
+- **`main`'s end** finds every thread joined or detached, or a detached thread that still runs
+  (`FJ.Rel.consumed`): that thread, or one below it, has the handle that is open.
 - `FJ.Rel` relates the states, the ledger of the join rights and the thread table. It asks nothing
   of a token that is gone (`FJ.Rel.mono`), so a thread may drop one; the thread it was for then
   stays in its spawner's list of rights given away, and the spawner needs the receipt (`joinDone`) to
@@ -28,8 +28,6 @@ open FAssn Conc Conc.Proto
 place between any two. -/
 structure JoinAt where
   lvl : Rat := 0
-  /-- It spawns no thread, so it may be detached. -/
-  leaf : Bool := false
 
 /-- **A thread's state** (module doc). -/
 inductive FJ where
@@ -65,10 +63,9 @@ structure Rel (prom : Nat → FAssn × JoinAt) (M : GMap) (Y : ThreadId → FJ) 
     Prop where
   root : T[0]? = some { spawner := 0, joined := true }
   lt : ∀ u, Y u ≠ .none → u < T.size
-  /-- A joined thread does not run; a detached one may, and is a leaf. -/
+  /-- A joined thread does not run; a detached one may. -/
   live : ∀ u K ks w a gv, Y u = .run K ks w a gv → u ≠ 0 →
-    ∃ r, T[u]? = some r ∧ (r.joined = true → r.released = true ∧ a.leaf = true)
-  leaf : ∀ t K ks w a gv, Y t = .run K ks w a gv → a.leaf = true → ks = [] ∧ gv = []
+    ∃ r, T[u]? = some r ∧ (r.joined = true → r.released = true)
   /-- A child in the list has an open handle and no token. -/
   kid : ∀ t K ks w a gv, Y t = .run K ks w a gv → ∀ u R, (u, R) ∈ ks → t < u ∧
     T[u]? = some { spawner := t, joined := false } ∧ (Y u).sig = some (R, a) ∧ M u = Option.none
@@ -84,7 +81,7 @@ structure Rel (prom : Nat → FAssn × JoinAt) (M : GMap) (Y : ThreadId → FJ) 
   dom : ∀ u g, M u = some g → g = JoinRight.doneCode ∨ ∃ k, g = JoinRight.code k
   /-- The spawner of an unjoined thread is an earlier one that runs, and it knows the thread. -/
   all : ∀ u r, T[u]? = some r → r.joined = false → r.spawner < u ∧ ∃ K ks w a gv,
-    Y r.spawner = .run K ks w a gv ∧ a.leaf = false ∧
+    Y r.spawner = .run K ks w a gv ∧
       ((∃ R, (u, R) ∈ ks) ∨ u ∈ gv ∨ ∃ R, w = some (u, R))
   waiter : ∀ u r j, T[u]? = some r → r.joined = false → r.joiner = some j →
     ∃ K ks R a gv, Y j = .run K ks (some (u, R)) a gv
@@ -109,7 +106,7 @@ theorem start : Rel prom GMap.empty (upd (fun _ => .none) 0 (.run K [] Option.no
   constructor <;> grind [GMap.empty, upd]
 
 theorem mono (h : Rel prom M Y T) (hM : ∀ u, M' u = Option.none ∨ M' u = M u) : Rel prom M' Y T := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   constructor <;> grind
 
 /-- The table after a write of `u`'s record. -/
@@ -133,7 +130,7 @@ theorem size_none (h : Rel prom M Y T) : M T.size = Option.none ∧ Y T.size = .
     · obtain ⟨_, hr, -⟩ := h.right _ _ hM
       rw [this] at hr; cases hr
 
-theorem spawn (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv) (hl : a.leaf = false) :
+theorem spawn (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv) :
     Rel prom M (upd (upd Y T.size (.run R [] Option.none a)) t (.run K ((T.size, R) :: ks) Option.none a gv))
       (T.push { spawner := t, joined := false }) := by
   have hT := fun v => push_get (T := T) (rec := { spawner := t, joined := false }) v
@@ -144,7 +141,7 @@ theorem spawn (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv) (hl :
   have hY : ∀ v, upd (upd Y T.size (.run R [] Option.none a)) t (.run K ((T.size, R) :: ks) Option.none a gv) v =
       if v = t then .run K ((T.size, R) :: ks) Option.none a gv else if v = T.size then .run R [] Option.none a else Y v :=
     fun v => rfl
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   generalize upd (upd Y T.size (.run R [] Option.none a)) t (.run K ((T.size, R) :: ks) Option.none a gv) = Y' at *
   generalize T.push { spawner := t, joined := false } = T' at *
   generalize T.size = c at *
@@ -153,37 +150,36 @@ theorem spawn (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv) (hl :
   have hTc := (hT c).trans (ite_eq_left rfl)
   have hYt := (hY t).trans (ite_eq_left rfl)
   constructor
-  · clear h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h2 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
   · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h6 h7 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h7 h8 h9 h10 h11 h12 hs; intro t' K' ks' w' a' gv' hy'
+  · clear h1 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h7 h8 h9 h10 h11 h12 hs; intro t' K' ks' w' a' gv' hy'
     by_cases e : t' = t
     · subst e; rw [hY, ite_eq_left rfl] at hy'; cases hy'
       rw [List.map_cons, List.nodup_cons]
       exact ⟨by grind, h6 _ _ _ _ _ _ hy⟩
     · grind
-  · clear h1 h3 h4 h5 h6 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h10 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h10 h11 h12 hs; grind
   · exact h10
   · intro u r hu hj
     by_cases e : u = c
     · subst e; rw [hTc] at hu; cases hu
-      exact ⟨htl, _, _, _, _, _, hYt, hl, .inl ⟨R, List.mem_cons_self ..⟩⟩
+      exact ⟨htl, _, _, _, _, _, hYt, .inl ⟨R, List.mem_cons_self ..⟩⟩
     · rw [hT, ite_eq_right e] at hu
-      obtain ⟨q1, _, _, _, _, _, q2, q3, q4⟩ := h11 u r hu hj
+      obtain ⟨q1, _, _, _, _, _, q2, q4⟩ := h11 u r hu hj
       by_cases e' : r.spawner = t
       · rw [e'] at q1 q2 ⊢
         rw [hy] at q2; cases q2
-        exact ⟨q1, _, _, _, _, _, hYt, hl, by grind⟩
+        exact ⟨q1, _, _, _, _, _, hYt, by grind⟩
       · have e2 : r.spawner ≠ c := fun e2 => by rw [e2, hYc] at q2; cases q2
-        exact ⟨q1, _, _, _, _, _, by rw [hY, ite_eq_right e', ite_eq_right e2]; exact q2, q3, q4⟩
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 hs; grind
+        exact ⟨q1, _, _, _, _, _, by rw [hY, ite_eq_right e', ite_eq_right e2]; exact q2, q4⟩
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 hs; grind
 
 /-- `t` spawns a child whose right it holds as a token. -/
-theorem spawnRight (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv) (hl : a.leaf = false) :
+theorem spawnRight (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv) :
     Rel prom (M.set T.size (some (JoinRight.code k)))
       (upd (upd Y T.size (.run (prom k).1 [] Option.none (prom k).2)) t (.run K ks Option.none a (T.size :: gv)))
       (T.push { spawner := t, joined := false }) := by
@@ -201,7 +197,7 @@ theorem spawnRight (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv) 
     fun v => rfl
   have hcd := @JoinRight.code_ne
   have hci := @JoinRight.code_inj
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   generalize upd (upd Y T.size _) t _ = Y' at *
   generalize M.set T.size _ = M' at *
   generalize T.push { spawner := t, joined := false } = T' at *
@@ -211,29 +207,28 @@ theorem spawnRight (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv) 
   have hTc := (hT c).trans (ite_eq_left rfl)
   have hYt := (hY t).trans (ite_eq_left rfl)
   constructor
-  · clear h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h2 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
   · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h6 h7 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h11 h12 hs; grind
+  · clear h1 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h10 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h11 h12 hs; grind
   · intro u r hu hj
     by_cases e : u = c
     · subst e; rw [hTc] at hu; cases hu
-      exact ⟨htl, _, _, _, _, _, hYt, hl, .inr (.inl (List.mem_cons_self ..))⟩
+      exact ⟨htl, _, _, _, _, _, hYt, .inr (.inl (List.mem_cons_self ..))⟩
     · rw [hT, ite_eq_right e] at hu
-      obtain ⟨q1, _, _, _, _, _, q2, q3, q4⟩ := h11 u r hu hj
+      obtain ⟨q1, _, _, _, _, _, q2, q4⟩ := h11 u r hu hj
       by_cases e' : r.spawner = t
       · rw [e'] at q1 q2 ⊢
         rw [hy] at q2; cases q2
-        exact ⟨q1, _, _, _, _, _, hYt, hl, by grind⟩
+        exact ⟨q1, _, _, _, _, _, hYt, by grind⟩
       · have e2 : r.spawner ≠ c := fun e2 => by rw [e2, hYc] at q2; cases q2
-        exact ⟨q1, _, _, _, _, _, by rw [hY, ite_eq_right e', ite_eq_right e2]; exact q2, q3, q4⟩
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 hs; grind
+        exact ⟨q1, _, _, _, _, _, by rw [hY, ite_eq_right e', ite_eq_right e2]; exact q2, q4⟩
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 hs; grind
 
 /-- `t` consumes the handle of its child `u` (a join call), for which it then waits. -/
 theorem claim (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv)
@@ -251,24 +246,23 @@ theorem claim (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv)
   have hsz : (T.set! u { spawner := t, joined := false, joiner := some t }).size = T.size := by simp
   have hY : ∀ v, upd Y t (.run K ks' (some (u, R)) a gv) v =
       if v = t then .run K ks' (some (u, R)) a gv else Y v := fun v => rfl
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   generalize upd Y t _ = Y' at *
   generalize T.set! u _ = T' at *
   have hYt := (hY t).trans (ite_eq_left rfl)
   have hs : ∀ v, (Y' v).sig = (Y v).sig := by grind
   constructor
-  · clear h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h2 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
   · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h6 h7 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h8 h9 h10 h11 h12; grind [Below]
-  · clear h1 h3 h4 h5 h6 h7 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h10 h11 h12 hs; grind
+  · clear h1 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h8 h9 h10 h11 h12; grind [Below]
+  · clear h1 h3 h5 h6 h7 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h10 h11 h12 hs; grind
   · exact h10
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h12 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 hs; grind
 
 /-- `t` consumes the handle of `u` with its right: the ledger's token is spent. -/
 theorem claimRight (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv)
@@ -283,25 +277,24 @@ theorem claimRight (h : Rel prom M Y T) (hy : Y t = .run K ks Option.none a gv)
       if v = t then .run K ks (some (u, (prom k).1)) a gv else Y v := fun v => rfl
   have hM' : ∀ v, (M.set u Option.none) v = if v = u then Option.none else M v := fun v => rfl
   have hsu : (Y u).sig = some (prom k) := let ⟨_, _, h⟩ := h.right _ _ hM; h
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   generalize upd Y t _ = Y' at *
   generalize T.set! u _ = T' at *
   generalize M.set u _ = M' at *
   have hYt := (hY t).trans (ite_eq_left rfl)
   have hs : ∀ v, (Y' v).sig = (Y v).sig := by grind
   constructor
-  · clear h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h2 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
   · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h6 h7 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h8 h9 h10 h11 h12; grind [Below]
-  · clear h1 h3 h4 h5 h6 h7 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 hs; grind
+  · clear h1 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h8 h9 h10 h11 h12; grind [Below]
+  · clear h1 h3 h5 h6 h7 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h10 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h12 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 hs; grind
 
 /-- `t` waited for `u`, which has ended: `u` is joined. With `M' = M.set u doneCode` the ledger records
 it. -/
@@ -317,28 +310,27 @@ theorem join (h : Rel prom M Y T) (hy : Y t = .run K ks (some (u, R)) a gv)
       if v = t then .run K ks Option.none a gv else Y v := fun v => rfl
   have hcd := @JoinRight.code_ne
   have hMu := (h.wait _ _ _ _ _ _ _ hy).1
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   generalize upd Y t _ = Y' at *
   generalize T.set! u _ = T' at *
   have hYt := (hY t).trans (ite_eq_left rfl)
   have hs : ∀ v, (Y' v).sig = (Y v).sig := by grind
   have hut : u ≠ t := by grind
   constructor
-  · clear h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h2 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
   · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h6 h7 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 hs; grind
+  · clear h1 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h10 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h11 h12 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h12 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 hs; grind
 
-/-- The holder of `u`'s right detaches it: `u`'s place is a leaf. -/
-theorem detach (h : Rel prom M Y T) (hM : M u = some (JoinRight.code k)) (hl : (prom k).2.leaf = true)
+/-- The holder of `u`'s right detaches it. -/
+theorem detach (h : Rel prom M Y T) (hM : M u = some (JoinRight.code k))
     {s : ThreadId} (hr : T[u]? = some { spawner := s, joined := false }) :
     Rel prom (M.set u (some JoinRight.doneCode)) Y
       (T.set! u { spawner := s, joined := true, released := true }) := by
@@ -349,50 +341,54 @@ theorem detach (h : Rel prom M Y T) (hM : M u = some (JoinRight.code k)) (hl : (
     fun v => rfl
   have hcd := @JoinRight.code_ne
   have hsu : (Y u).sig = some (prom k) := let ⟨_, _, h⟩ := h.right _ _ hM; h
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   generalize T.set! u _ = T' at *
   generalize M.set u _ = M' at *
   constructor
-  · clear h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12; grind
-  · clear h1 h4 h5 h6 h7 h8 h9 h10 h11 h12; grind
-  · exact h4
-  · clear h1 h3 h4 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h2 h3 h5 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h1 h5 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h6 h7 h8 h9 h10 h11 h12; grind
   · exact h6
-  · clear h1 h3 h4 h5 h6 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11; grind
+  · clear h1 h3 h5 h6 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h10 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h11 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h12; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h11; grind
 
-/-- A running thread that joined its children, and knows that the others' handles are consumed, ends. -/
+/-- A running thread that joined its children, and knows that the others' handles are consumed, ends
+with its promise `K`; nobody waits for `main`, which ends with any. -/
 theorem fin (h : Rel prom M Y T) (hy : Y t = .run K [] Option.none a gv)
-    (hg : ∀ u ∈ gv, M u = some JoinRight.doneCode) : Rel prom M (upd Y t (.fin K a)) T := by
-  have hY : ∀ v, upd Y t (.fin K a) v = if v = t then .fin K a else Y v := fun v => rfl
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
+    (hg : ∀ u ∈ gv, M u = some JoinRight.doneCode) (hR : t = 0 ∨ R = K) :
+    Rel prom M (upd Y t (.fin R a)) T := by
+  have hY : ∀ v, upd Y t (.fin R a) v = if v = t then .fin R a else Y v := fun v => rfl
+  obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9, h10, h11, h12⟩ := h
   generalize upd Y t _ = Y' at *
   have hYt := (hY t).trans (ite_eq_left rfl)
-  have hs : ∀ v, (Y' v).sig = (Y v).sig := by grind
+  have hs : ∀ v, v ≠ 0 → (Y' v).sig = (Y v).sig := by grind
   constructor
   · exact h1
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h4 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
   · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h6 h7 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h7 h8 h9 h10 h11 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h8 h9 h10 h11 h12; grind
-  · clear h1 h3 h4 h5 h6 h7 h9 h10 h11 h12; grind
+  · clear h1 h5 h6 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h1 h3 h6 h7 h8 h9 h10 h11 h12; grind
+  · clear h1 h3 h5 h7 h8 h9 h10 h11 h12 hs; grind
+  · clear h3 h5 h6 h8 h9 h10 h11 h12; grind
+  · clear h3 h5 h6 h7 h9 h10 h11 h12; grind
   · exact h9
   · exact h10
-  · clear h1 h3 h4 h5 h6 h7 h8 h10 h12 hs; grind
-  · clear h1 h3 h4 h5 h6 h7 h8 h9 h10 h11 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h10 h12 hs; grind
+  · clear h1 h3 h5 h6 h7 h8 h9 h10 h11 hs; grind
 
-/-- **`main` at its end joined or detached every thread**: the ancestors of an unjoined thread all
-run, up to a child of `main`. -/
-theorem allConsumed {m : Mem} (h : Rel prom M Y m.threads) (hy : Y 0 = .run K [] Option.none a gv)
-    (hg : ∀ u ∈ gv, M u = some JoinRight.doneCode) : ∀ r ∈ m.threads, r.joined = true := by
-  have key : ∀ n (u : ThreadId) r, u ≤ n → m.threads[u]? = some r → r.joined = true := by
+/-- **At `main`'s end every thread is joined or detached, or a detached thread still runs**: the
+ancestors of an unjoined thread all run, up to a child of `main` or a detached thread. -/
+theorem consumed (h : Rel prom M Y T) (hy : Y 0 = .run K [] Option.none a gv)
+    (hg : ∀ u ∈ gv, M u = some JoinRight.doneCode) :
+    (∀ r ∈ T, r.joined = true) ∨ ∃ u r, T[u + 1]? = some r ∧ r.released = true ∧
+      ∃ K ks w a gv, Y (u + 1) = .run K ks w a gv := by
+  refine Classical.byContradiction fun hno => ?_
+  obtain ⟨ha, hd⟩ := not_or.mp hno
+  have key : ∀ n (u : ThreadId) r, u ≤ n → T[u]? = some r → r.joined = true := by
     intro n
     induction n with
     | zero =>
@@ -403,18 +399,21 @@ theorem allConsumed {m : Mem} (h : Rel prom M Y m.threads) (hy : Y 0 = .run K []
       intro u r hu hr
       refine Classical.byContradiction fun hj => ?_
       replace hj : r.joined = false := by simpa using hj
-      obtain ⟨hlt, K₁, ks₁, w₁, a₁, gv₁, hs, hl, hc⟩ := h.all u r hr hj
-      by_cases h0 : r.spawner = 0
-      · rw [h0, hy] at hs; cases hs
+      obtain ⟨hlt, K₁, ks₁, w₁, a₁, gv₁, hs, hc⟩ := h.all u r hr hj
+      cases h0 : r.spawner with
+      | zero =>
+        rw [h0, hy] at hs; cases hs
         rcases hc with ⟨_, hc⟩ | hc | ⟨_, hc⟩
         · cases hc
         · obtain ⟨r', hr', hj'⟩ := h.done u (hg u hc)
           rw [hr] at hr'; cases hr'; rw [hj] at hj'; cases hj'
         · cases hc
-      · obtain ⟨r', hr', hc'⟩ := h.live _ _ _ _ _ _ hs h0
-        have := (hc' (ih _ _ (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hlt hu)) hr')).2
-        rw [hl] at this; cases this
-  intro r hr
+      | succ s =>
+        rw [h0] at hs hlt
+        obtain ⟨r', hr', hc'⟩ := h.live _ _ _ _ _ _ hs (Nat.succ_ne_zero s)
+        exact hd ⟨s, r', hr', hc' (ih _ _ (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le hlt hu)) hr'),
+          _, _, _, _, _, hs⟩
+  refine ha fun r hr => ?_
   obtain ⟨u, hu, rfl⟩ := Array.mem_iff_getElem.mp hr
   exact key u u _ (Nat.le_refl _) (Array.getElem?_eq_getElem hu)
 

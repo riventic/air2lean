@@ -267,7 +267,7 @@ invariant with `G'`, at the same lock places as `G` but for the producer, which 
 theorem U.reg_lk {G G' : ThreadId → Gh} {rX rX' : Res} {m : Mem} (hL : (L Lo).Inv G' rX' m)
     (hu : U Lo G rX m) (h0 : (G' 0).1.ph = (G 0).1.ph) (hh : (G' 1).1.ph = .holds) {j : Nat}
     (hj : (C Lo).RegW m j) : VClock.le ((C Lo).S.hist m)[j]!.clock (m.clocks[1]!) = true := by
-  rcases hu.reg j hj with h | ⟨-, ⟨h0', -⟩ | ⟨k, l, hl, hle⟩⟩
+  rcases hu.reg j hj with h | ⟨-, ⟨h0', -⟩ | ⟨k, l, hl, hle, -⟩⟩
   · exact h
   · exact (one_holder hL (h0.trans h0') hh).elim
   · exact VClock.le_trans hle ((hL.w.rel k l hl).2 1 (LPh.held_of_holds hh))
@@ -434,7 +434,8 @@ theorem inv_setTls {G : ThreadId → Gh} {m : Mem} {rp : Res} {p : Ph} (hp : p.i
         rw [upd_upd]
         exact R_upd (by rw [upd_self, upd_self]; rfl) (by rw [upd_self, upd_self]; rfl) hR
     rw [upd_upd] at this
-    exact this.setTls 1 ids
+    refine this.setTls 1 ids ((hu.shape.tls_prod (by rw [upd_self]; exact hp)).trans ?_)
+    rw [upd_self]; rfl
   · by_cases e : u = 1
     · subst e; rw [upd_self, upd_self]; exact ⟨rfl, rfl, rfl⟩
     · rw [upd_ne _ _ e, upd_ne _ _ e]; exact ⟨rfl, rfl, rfl⟩

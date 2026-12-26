@@ -32,7 +32,7 @@ CHECK = 'tests/roadmap/compiler-rt-floats/check.sh'
 ROWS = HERE / 'RtFloats.lean'
 # RtFloats.lean peaks at 5388 MiB on x86_64-linux.
 MUTANT_MIB = 5632
-RT, OPS = Path('ZigLean/Float/CompilerRt.lean'), Path('ZigLean/Float/Ops.lean')
+RT, TARGET_OPS = Path('ZigLean/Float/CompilerRt.lean'), Path('ZigLean/Float/TargetOps.lean')
 # name -> (module, old, new, prefix of the names of the rows it breaks)
 MUTANTS = {
     # `fmaf` before 0.17.1 rounds once, as a CPU with FMA does.
@@ -68,7 +68,7 @@ MUTANTS = {
     'rt-legacy-round-pseudo-denormal': (RT, '  if x.isPseudoDenormalF80 then\n    Float.roundRat',
                                         '  if false then\n    Float.roundRat', 'ceil_f80_'),
     # `f128` square root before 0.16.0 is correctly rounded.
-    'rt-sqrtq-via-f64-dropped': (OPS, '  Float.conv .f128 (Float.sqrt (Float.conv .f64 x))\n', '  Float.sqrt x\n',
+    'rt-sqrtq-via-f64-dropped': (TARGET_OPS, '  Float.conv .f128 (Float.sqrt (Float.conv .f64 x))\n', '  Float.sqrt x\n',
                                  'sqrt_f128_'),
 }
 

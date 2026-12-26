@@ -1424,4 +1424,20 @@ theorem unitVal?_unique (f : Func) : ∀ n t v, unitVal? f n t = some v →
         exact hfields fields.toList id hv (by rw [Array.length_toList]; exact hw.1) hw.2
       · cases hv
 
+/-! ## Pointer types -/
+
+/-- A pointer type of the semantics is no type of a pointer to a lane. -/
+theorem laneTy_of_ptrTy {f : Func} {t : TyId} (h : f.ptrTy t = true) : f.laneTy t = false := by
+  unfold Func.ptrTy Func.plainPtr plainPtrOf Func.nullPtr at h
+  unfold Func.laneTy
+  cases hl : f.layouts[t]? with
+  | none => rfl
+  | some l =>
+    rw [hl] at h
+    cases hk : l.isLanePtr
+    · simp only [Option.any_some, hk]
+    · cases ht : f.types[t]? with
+      | none => simp [ht] at h
+      | some u => cases u <;> simp [ht, hk] at h
+
 end Air2Lean.Sem

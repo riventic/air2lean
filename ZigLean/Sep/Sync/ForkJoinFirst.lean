@@ -203,7 +203,7 @@ theorem first_spawn {tgt : Tgt} {Pa A B R : FAssn} (hC : C tgt B R)
           (∀ u : ThreadId, u ≠ 0 → u < c → u ∈ S ∨ ∃ k ∈ ks, k.1 = u) ∧
           (first C).inv (upd (upd G₂ c ((r₂, .run R []), [])) 0
             ((r₁, .run emp ((c, R) :: ks)), S)) m' := fun c m' hf => by
-      obtain ⟨r₁, r₂, h1, h2, hcur, -, hi'⟩ := spawned (R := R) (a := {}) (by rw [hg]) hi₂ hp hu rfl hf
+      obtain ⟨r₁, r₂, h1, h2, hcur, -, hi'⟩ := spawned (R := R) (a := {}) (by rw [hg]) hi₂ hp hu hf
       have h0 : 0 < m₂.threads.size := let ⟨_, hR⟩ := rel hi₂; (Array.getElem?_eq_some_iff.mp hR.root).1
       obtain ⟨hc, hm⟩ := fork_eq hf
       have hkn : ∀ u : ThreadId, u ≠ 0 → u < m₂.threads.size → u ∈ S ∨ ∃ k ∈ ks, k.1 = u :=
@@ -328,7 +328,7 @@ theorem First.facts {G : ThreadId → Phased FG γ₂} (hi : First C G r [] S m)
   refine ⟨?_, hq.atomics, hq.waiters, hroot, hq.old, hall⟩
   have ht : 0 < m.threads.size := (Array.getElem?_eq_some_iff.mp hroot).1
   have e : ScWords.own (upd (fun u => (G₁ u).1) 0 (r, .run emp [])) m = upd (fun _ => rnil) 0 r := by
-    rw [ScWords.own_upd ⟨ht, by simp [Mem.goneB]⟩]
+    rw [ScWords.own_upd ⟨ht, by simp [joinedB]⟩]
     funext u
     by_cases h0 : u = 0
     · subst h0; rw [upd_self, upd_self]
@@ -336,7 +336,7 @@ theorem First.facts {G : ThreadId → Phased FG γ₂} (hi : First C G r [] S m)
       unfold ScWords.own
       by_cases hu : u < m.threads.size
       · have := hq.old u (hall u h0 hu)
-        simp [Mem.goneB, this, h0]
+        simp [joinedB, this, h0]
       · simp [hu]
   rwa [e] at ho
 

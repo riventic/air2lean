@@ -17,6 +17,7 @@ its rules, the C14 contract clients, and the single-schedule and single-step fac
 | `single-step` | one operation or one step of a concurrent program (a `WP` rule or a step fact); a program theorem uses it, it is not one |
 | `single-schedule` | one concrete oracle and fuel of `Sched.run`, computed by the kernel |
 | `bounded-schedules` | a finite, enumerated set of schedules or a bounded fuel/oracle domain (no listed theorem has it; the differential schedule search of `tests/diff` is a test, not a theorem) |
+| `fair-schedules` | every weakly fair oracle (`Sched.WeakFair`, premise SCH-01): a result for every fuel from some bound on. Termination; the statement must assume `WeakFair` |
 | `all-schedules` | every fuel and every oracle of `Sched.run`: the statement binds both. Partial correctness or strict safety in the model; no termination or fairness |
 
 Only an `all-schedules` theorem can be said to hold "under every schedule". The checker
@@ -124,8 +125,8 @@ translation files remain committed goldens; this is not a fresh Zig export.
   contract `RwLockImpl`) hold for one fixed client: main reader, one writer, writer count
   at most 2. `cache_spec`/`cache_safe` and `mailbox_spec`/`mailbox_safe` are Lean model
   clients proved only against the full-state contracts `MutexImpl`/`SemImpl`, for every
-  implementation; they have no Zig source or native/model differential. There is
-  no reusable RwLock contract for arbitrary readers or resources, the event and wait-group
+  implementation; they have no Zig source or native/model differential. The
+  reader/writer contract is `RwLockImpl`, the event and wait-group
   contracts (`EventImpl`, `WaitGroupImpl`) have one waiter at a time, and there is no fairness
   or native adequacy claim ([rwlock-contracts.md](rwlock-contracts.md)).
 

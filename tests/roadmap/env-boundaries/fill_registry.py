@@ -18,12 +18,12 @@ BINDINGS = {
                        {"reads": [1], "writes": []}),
     "os.linux.read": ("read", "readContract", "readEvidence", ["illegal"],
                       {"reads": [], "writes": [1]}),
-    # The iovecs name the bytes in memory, not an argument: no footprint (not callable from
-    # concurrent code, EXT-04).
-    "os.linux.writev": ("writev", "writevContract", "writevEvidence", ["illegal", "unspecified"],
-                        None),
-    "os.linux.readv": ("readv", "readvContract", "readvEvidence", ["illegal", "unspecified"],
-                       None),
+    # The iovecs in memory name the bytes, not an argument: the proof shows that the model records
+    # every access itself (EXT-04).
+    "os.linux.writev": ("writev", "writevContract", "writevBinding", ["illegal", "unspecified"],
+                        "recorded"),
+    "os.linux.readv": ("readv", "readvContract", "readvBinding", ["illegal", "unspecified"],
+                       "recorded"),
 }
 
 
@@ -52,12 +52,8 @@ def fill(template: dict, *, assume_no_libc=False) -> dict:
             "errors": errors,
             "effects": "tracked",
             "dependencies": [],
+            "footprint": footprint,
         })
-        if footprint is not None:
-            entry["footprint"] = footprint
-        else:
-            # A template cannot grant concurrency to a model without footprint evidence.
-            entry.pop("footprint", None)
         models.append(entry)
     return {"schema": template["schema"], "models": models}
 

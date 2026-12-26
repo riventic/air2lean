@@ -37,7 +37,8 @@ theorem foreign_away {G : ThreadId → γ} {rX : Res} {m : Mem} (hu : W.Base E S
     · exact absurd h h1
     · exact h
     · rcases hnest p hp with rfl | rfl
-      · exact absurd (Option.some.inj (hk.symm.trans hL.blk.keyAt)) h2
+      · have := S.hasWord
+        exact absurd (Option.some.inj (hk.symm.trans hL.blk.keyAt)) h2
       · exact absurd (Option.some.inj (hk.symm.trans (hu.sub.1.2 C.Ep (.inr rfl)).1.keyAt)) h3
   · rcases hL.fq w hw with ⟨h, -⟩ | ⟨-, h⟩ | ⟨-, -, p, hp, -⟩
     · exact absurd h h2

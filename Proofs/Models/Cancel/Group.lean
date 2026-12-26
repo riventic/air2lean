@@ -820,7 +820,7 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {rG : Res} {W : Words} {rec : T
       by_cases h0 : u = 0
       · subst h0; rw [upd_self, upd_self]; rfl
       · rw [hne _ _ h0, hne _ _ h0]
-    rw [e]; exact hi.own.setThread 1 _
+    rw [e]; exact hi.own.setThread 1 _ fun _ => by rw [Mem.tlsOf, hr]; rfl
   · by_cases h0 : u = 0
     · subst h0; rw [upd_self]; trivial
     · have := hi.task u; rwa [hne _ _ h0] at this ⊢

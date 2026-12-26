@@ -55,7 +55,8 @@ the tool:
 
 The check fails if a runtime module with declarations has no mapping, if any ID is not
 defined here, if a defined premise is referenced by no rule/module/report, if an import is
-neither resolvable nor an allowed generated import, or if the committed index is stale.
+neither resolvable nor an allowed generated import, if `generated_imports` names a module that no
+file imports, or if the committed index is stale.
 Every theorem therefore has a derived premise set. TRU-01 alone means that the theorem
 uses no runtime model.
 
@@ -107,6 +108,20 @@ theorems with gaps. They were closed by general rules, not per-theorem entries:
   (`air2lean_model_<i>*`) or its implementation, as the audit derives it from the evidence
   axiom or implementation opaque.
 
+**Translations made at gate time.** A module that a check script translates and does not commit has
+no source to read. Its entry in `generated_imports` names the model registry that the script
+translates with (`{"source": …, "registry": …}`), or is only a text when the translation binds
+nothing. Every theorem that sees the module gets the premise of each row (`extern.premise`, or an
+interface's `premise`) and what the row's implementation, contract and evidence bring, so the
+runtime premises of their modules. The registry may leave out what the template gives a row for one
+target (signature, profile): `tests/roadmap/models/fill_registry.py` joins the two. When the check
+script audits the theorem file, `theorem_universe.py gate` compares the
+`-- air2lean-models:` and `-- air2lean-interfaces:` records of the translation with the registry,
+and fails before it compiles anything on a binding that only one of them has.
+
+The index does not see the rest of such a translation. A premise that only its body brings (a caller
+obligation such as IOM-01, a token rule) is missing when nothing in the committed source names it.
+
 Roadmap clients outside `Proofs/` have only the source derivation. Committed `Proofs/*/Gen.lean` files are the 0.16.0 translations;
 `scripts/check.sh` replaces them per Zig version. The index describes the committed files.
 
@@ -144,7 +159,7 @@ declaration that takes hypotheses from section variables is refused.
 | External models | [EXT-01](#ext-01) [EXT-02](#ext-02) [EXT-03](#ext-03) [EXT-04](#ext-04) [EXT-05](#ext-05) [EXT-06](#ext-06) [EXT-07](#ext-07) |
 | Hand-written std models (transitional) | [STD-02](#std-02) [STD-03](#std-03) [STD-05](#std-05) [STD-08](#std-08) [STD-09](#std-09) [STD-10](#std-10) |
 | OS page mapping | [OSM-01](#osm-01) |
-| OS thread primitives | [OSF-01](#osf-01) [OSF-02](#osf-02) [OST-01](#ost-01) [OST-02](#ost-02) [OST-03](#ost-03) [OSY-01](#osy-01) [OSK-01](#osk-01) [OSK-02](#osk-02) [OSG-01](#osg-01) [OSL-01](#osl-01) [OSM-02](#osm-02) |
+| OS thread primitives | [OSF-01](#osf-01) [OSF-02](#osf-02) [OST-01](#ost-01) [OST-02](#ost-02) [OST-03](#ost-03) [OSY-01](#osy-01) [OSK-01](#osk-01) [OSK-02](#osk-02) [OSK-03](#osk-03) [OSG-01](#osg-01) [OSL-01](#osl-01) [OSM-02](#osm-02) |
 | Compiler and tool trust | [TRU-01](#tru-01) [TRU-02](#tru-02) [TRU-03](#tru-03) [TRU-04](#tru-04) [TRU-05](#tru-05) [TRU-06](#tru-06) [TRU-07](#tru-07) |
 
 ## Target and build profiles
@@ -395,9 +410,9 @@ their numbers are not used again.
 
 - Kind: environment.
 - Statement: `Thread.detach` (STD-03) consumes the handle (THR-02) without a
-  happens-before edge; the thread runs on, and `main`'s end ends the run as the process exit
-  does, whatever detached threads still run: no detached thread takes a turn after `main`'s
-  end, so its accesses after that point are not explored. A later join or detach of the handle is
+  happens-before edge; the thread runs on. After `main`'s end detached threads may take any number
+  of turns before the process exits; an error in such a turn is an error of the run. The run's
+  result is `main`'s value and the memory at `main`'s end. A later join or detach of the handle is
   `.illegal`. A strict-safety proof may order joins by a protocol rank (`Proto.rank`), which may
   read the ghost state and the memory, instead of by thread ids.
 - Derived from: `ZigLean.Conc.Detach`; tokens `detachC`, `Thread.detach`.
@@ -449,9 +464,10 @@ their numbers are not used again.
 - Statement: over the run's trace, a thread that is ready at every turn from some turn on is
   picked at some later turn. It is a hypothesis of a progress theorem, never a property of the
   model: every oracle stays a legal schedule and the safety theorems quantify over all of them.
-  It supersedes THR-09 (whose `Cooperative` implies nothing about fairness). Native reading:
-  default time-sharing classes; false for `SCHED_FIFO`/real-time and for SIGSTOP-ed threads. It
-  says nothing about time.
+  It takes THR-09's place as the scheduler premise (`Cooperative` implies nothing about fairness), and
+  says nothing about which message a load reads: for that THR-09 stays. Native reading: default
+  time-sharing classes; false for `SCHED_FIFO`/real-time and for SIGSTOP-ed threads. It says nothing
+  about time.
 - Derived from: `ZigLean.Conc.Fair` (`Zig.Sched.WeakFair env dispatch main m0 o`, over the turns
   of `Sched.go`: one window of turns per thread and start turn serves every fuel); token
   `WeakFair`. The maintainer decision of 2026-10-12 (ROADMAP.md) approved it as the one
@@ -460,7 +476,9 @@ their numbers are not used again.
 - Sources: [C13.md](research/C13.md) (the native probe
   [c13-probe](research/c13-probe/): a relocking thread takes 96% of the acquisitions of an
   `Io.Mutex`-style futex lock, and a futex wait returns with `EINTR` unwoken),
-  `ZigLean/Conc/Fair.lean` (`zero_not_weakFair`, `roundRobin_weakFair`).
+  `ZigLean/Conc/Fair.lean` (`zero_not_weakFair`, `roundRobin_weakFair`),
+  `tests/roadmap/fair-gate/FairGate/Starve.lean` (`counter_needs_fairness`: a mutex client that does
+  not return without this premise).
 
 ## Memory ordering
 
@@ -650,7 +668,8 @@ their numbers are not used again.
   the same numbers on both targets), `write` offers exactly the `count` bytes at `buf` and `read`
   stores the received bytes there; `writev` offers the bytes of its `count` iovecs, concatenated
   in order, as one `Ops.write` request, and `readv` asks one `Ops.read` for at most the sum of
-  the iovec lengths and stores the received bytes across the iovecs in order. `readv` records a
+  the iovec lengths and stores the received bytes across the iovecs in order. Both read all 16
+  bytes of every iovec, also the base of an empty one. `readv` records a
   write of every iovec's whole range before the request. The models are
   stricter than the kernel: a descriptor that is negative or not open is `.illegal` (no `EBADF`,
   no reuse), an iovec count above 1024 (`IOV_MAX`) or an iovec length that is negative as an
@@ -839,7 +858,7 @@ their numbers are not used again.
   statement covers no compare of two values that can both be a zero. The flags of a compare have no other effect on a
   value that is not a result of a flagged operation, also if that value is a NaN or an infinity.
 - Decision: approved by the maintainer on 2026-12-25; remainder clause corrected after E7, coordinator decision
-  2026-12-26, reported to the maintainer the same day (veto open).
+  2026-12-26, reported to the maintainer the same day (no objection before the merge).
 - Evidence: `tests/roadmap/fast-math` (native results of four versions on both targets, each checked against the model)
   and a reading of LLVM's folds ([audit](architecture-audit/2026-12-08-f03-envelope.md)); neither is a proof. What
   each clause excludes is in [research/F03.md](research/F03.md).
@@ -986,7 +1005,12 @@ their numbers are not used again.
      result at the operand width, a 32-bit register write zero-extended to 64 bits, an 8- or
      16-bit one keeping the upper bits. The model was written from the Intel SDM and the AMD
      APM by hand; it is not derived from a vendor's machine-readable specification (A02
-     decision 2, open).
+     decision 2, open). On `xmm` registers, each modelled vector instruction (`paddd` and
+     `palignr`, in the two-operand form and in the three-operand VEX form (`vpaddd`,
+     `vpalignr`), `sha256msg1`, `sha256msg2` and `sha256rnds2`, which takes the words of its two
+     rounds from the low half of `xmm0`) sets the low 128 bits of its destination to what
+     `Instr.step` computes with `ZigLean/Isa/X86Vector.lean`; nothing is said about the bits
+     above them (approved by the maintainer, 2026-12-26).
   2. *Faults.* `Instr.fault` is the instruction's whole fault set for register and declared
      memory operands: `div` raises #DE exactly for a zero divisor or a quotient that does not
      fit. A result that the architecture leaves open (`bsr`/`bsf` of zero, `bswap` of a 16-bit
@@ -1075,6 +1099,8 @@ their numbers are not used again.
   native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
   `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
   DF = 1);
+  `tests/roadmap/asm-semantics/check-x86-vector.sh` does the same for the vector instructions
+  (an AMD EPYC and an Intel Core i7-12700H);
   the differential test runs the generated wrappers of `examples/asm` against the real inline
   asm on x86_64-linux (`scripts/diff.sh`, mutation (i) of `scripts/mutate.sh`); the asm
   harnesses compare every defined block with a second, independent interpretation of its
@@ -1238,14 +1264,18 @@ their numbers are not used again.
   decoded `Air2Lean.Func`, with a typed SSA environment, over ZigLean's primitive operations and
   `Zig.MemM`, or `Zig.ConcM` for a concurrent function (`Program.concFuncs`), where an atomic op is
   ZigLean's, with `run` the least fixpoint over direct calls (`runConc` for concurrent functions). Out-of-fragment and ill-typed
-  steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`
-  or `store`, or debug information; `Sem.regAlloc`, decided on the AIR alone) is a cell of the
-  frame, not a memory block (a register local, as Clight's temporaries). An `alloc` that is a
+  steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`,
+  `store` or `ret_load`, debug information, or a `struct_field_ptr` to a field of a struct that is not
+  `packed`, or of a tuple, between plain or nullable pointer types, whose alignment is at most the base
+  pointer's and divides the field's offset, and whose own uses are again only these; `Sem.regAlloc`, decided on the AIR alone)
+  is a cell of the frame, not a memory block (a register local, as Clight's temporaries); such a field
+  pointer names a part of the cell. An `alloc` that is a
   read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
   in the whole body, of an instruction's value; every other use a cast to a const plain pointer
   (`Func.plainPtr`: neither `volatile` nor a bit-pointer) to the same pointee, of at most the
   `alloc`'s alignment, or debug information; every use of such a cast the pointer of a
-  `load`, or debug information) is that value, not a memory block (`Value.ref`). This is faithful
+  `load`, debug information, or a `struct_field_ptr` as above whose own uses are again only these) is
+  that value, and such a field pointer names that field of it, not a memory block (`Value.ref`). This is faithful
   because such a local's address is unobservable, and theorems hold for every placement `σ`
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
   `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the
@@ -1403,11 +1433,39 @@ their numbers are not used again.
   function pointer such as an asynchronous callback run by a spawned thread) is one scheduler
   step. Its memory accesses lie in the blocks of its declared footprint parameters, which the
   generated call claims first (`Zig.External.claim`: one recorded whole-block access, read or
-  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A
+  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A claim
+  of a dead block, or of another thread's `errno` cell, is `.illegal`: a free and a libc call's
+  change of `errno` record nothing that it could race with. A
   `const` global is never written: a write claim of one is `.illegal`, and a read claim records
   nothing (it races with nothing, MM-20). A binding without a footprint is rejected in a
   concurrent program.
-- Derived from: tokens `External.claim`; implies EXT-01 and THR-01.
+  A binding may declare `"footprint": "recorded"` instead. Its evidence then also proves
+  `Zig.External.Contract.Recorded implementation`: for every call that ends with a value,
+  - each entry that the call adds to the access log is a plain read or write, never an atomic
+    access, by the calling thread, of bytes that `Zig.Mem.access` lets it access (a write not of a
+    `const` global), and it passed the race check, with a clock that no other thread knows yet;
+  - every byte that the call changes lies in an added write entry, and nothing else in the memory
+    changes (no `const` global, and no block's liveness, kind, size or address) but the environment,
+    the thread's own component of its clock, which moves on, and that the thread may leave the SC
+    order;
+  - the result, the added entries, the clocks and the environment after the call and the changed bytes
+    are the same from every memory that agrees on the bytes of the added entries, on every `const`
+    global, on the environment, and on what `Zig.Mem.access` and the race check read without an entry:
+    every block's liveness, kind, size and address, the calling thread, and the threads with their
+    clocks and the access log. A read of a `const` global adds no entry, since no step writes one: it
+    cannot race and gives the same bytes at every time;
+  - a call that depends on the environment or changes it leaves the SC order (ORD-07).
+
+  For a call that ends with an error other than `.illegal`, or that does not end, there are entries as
+  in the first item such that the call ends in the same way from every memory that agrees, as in the
+  third item, on their bytes: also such a call depends on no byte without a race check. What it
+  changed before its end is not in the model. A call that ends with `.illegal` reports undefined
+  behaviour and needs no more evidence.
+
+  The generated call claims nothing (`Zig.External.recorded`), since the model's own entries are
+  checked against concurrent access. A model whose native counterpart may touch more bytes than one
+  run does records the larger range.
+- Derived from: tokens `External.claim` and `External.recorded`; implies EXT-01 and THR-01.
 - Sources: [external-models.md](external-models.md#callback-contracts-e02),
   `tests/roadmap/callbacks/Callbacks/AsyncProofs.lean`.
 
@@ -1854,6 +1912,34 @@ decision D2). Zig 0.16.0, x86_64-linux and aarch64-macos. Details: [os-threads.m
   (`gen/clock_gettime.c`, `gen/nanosleep.c`, `gen/FreeBSD/sysctlbyname.c`), libmalloc-812.100.31
   (`src/malloc.c`), xnu-12377.121.6 (`bsd/kern/sys_ulock.c`: `ULF_NO_ERRNO`);
   `tests/roadmap/os-threads/Check.lean` (each call from `errno = 0`).
+
+<a id="osk-03"></a>
+### OSK-03 — Monotone clocks stay within 584 years
+
+- Kind: environment.
+- Statement: During one run, every reading of the clocks `awake` and `boot` is at most
+  `2^64 - 10^9` nanoseconds (`Env.ClockFits`): Linux `MONOTONIC`/`BOOTTIME`, macOS
+  `UPTIME_RAW`/`MONOTONIC_RAW`/`MONOTONIC`. So the time between two readings fits the `u64` in which
+  `std.time.Timer` (0.14.1, 0.15.2) computes it with checked arithmetic. `REALTIME` is not covered: it
+  can be set to any value. It is no part of `Env.Valid` and does not follow from OSK-01, which allows
+  the readings `0` and then `2^64`: `Timer.read` panics on them (`Timer.since_overflow`,
+  `Timer.overflowClock_osk`). A theorem has it as the hypothesis `Env.ClockFits` and only if its program
+  computes such a time. The general theorems (`once_spec`, `handoff_spec`, the `implOf` instances of the
+  timed waits) do not take it: their hypothesis is `Os.ElapsedFits` on the clock's range, which OSK-03
+  gives (`Os.ElapsedFits.fitsU64`). OSK-01 and OSK-03 hold together (`Timer.steadyClock_osk`). Approved by
+  the maintainer, 2026-12-25 (PR #1414).
+- Why it holds: these clocks count from the start of the machine, and the bound is about 584 years.
+  Linux (read at v6.12) keeps the monotonic time, and the time in suspend that `BOOTTIME` adds to it, as
+  a `ktime_t` each, a signed 64-bit count of nanoseconds (`kernel/time/timekeeping.c`, `tkr_mono.base`
+  and `offs_boot`). Setting the wall clock does not move them (`do_settimeofday64` subtracts the change
+  from `wall_to_monotonic`). A time namespace can shift them, to at most `KTIME_SEC_MAX / 2`, about 146
+  years, when it is set (`proc_timens_set_offset` in `kernel/time/namespace.c`). macOS (Libc
+  `gen/clock_gettime.c`) computes `UPTIME_RAW` and `MONOTONIC_RAW` in a `uint64_t` as
+  `mach_time * numer / denom`. On Apple silicon, where a tick is 125/3 ns, that is at most `2^64 / 3`.
+  `MONOTONIC` is the wall clock minus the time of the start, which moves with it.
+- Derived from: token `Env.ClockFits`.
+- Sources: [os-threads.md](os-threads.md#clocks), `ZigLean/Os/Env.lean`,
+  `ZigLean/Sep/Std/ThreadTimer.lean`.
 
 <a id="osg-01"></a>
 ### OSG-01 — Interrupting signal (`tgkill`, `pthread_kill` of `SIG.IO`)

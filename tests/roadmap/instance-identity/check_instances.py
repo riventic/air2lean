@@ -80,6 +80,11 @@ def program(work, name):
     for path in sorted((work / name).glob("*.json")):
         document = json.loads(path.read_text())
         own = document["name"]
+        # The rest of std that `dupe` and the start code need is there for the translation only: the start
+        # code has instances without a key, and Zig 0.14.1 numbers the instructions of a std instance by the
+        # order of compilation.
+        if not own.startswith((name + ".", "lib.")):
+            continue
         refs = list(references(document.get("body", [])))
         for ref in refs:
             if INSTANCE.match(ref["func"]):

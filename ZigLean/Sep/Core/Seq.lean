@@ -57,6 +57,16 @@ theorem canGo_solo {s : State Tgt α} {op : SyncOp Tgt} (h : SyncOp.Solo op = tr
     canGo s 0 op = true := by
   cases op <;> simp_all [SyncOp.Solo, canGo]
 
+theorem settle_kids {t : ThreadId} {s s' : State Tgt α} {n : Nat} {tree : CoN Tgt (β × Mem) n}
+    {ts : TS Tgt β} {ov : Option β} (h : settle t s tree = .ok (ts, ov, s')) :
+    s'.kids = s.kids := by
+  unfold settle at h
+  split at h
+  · cases h
+  · cases h
+  · split at h <;> cases h; rfl
+  · cases h; rfl
+
 theorem leaf_solo (env : Env) (d : Tgt → ConcM Tgt Unit) (f n : Nat) (v : α) (m : Mem) (s : State Tgt α)
     (hk : s.kids = #[]) :
     (match settle 0 s (CoN.leaf (some (.ok (v, m))) : CoN Tgt (α × Mem) n) with
@@ -64,9 +74,7 @@ theorem leaf_solo (env : Env) (d : Tgt → ConcM Tgt Unit) (f n : Nat) (v : α) 
       | .ok (_, some v, s') => some (.ok (v, s'.mem))
       | .ok (ts, none, s') => (go env d (fun _ => 0) f { s' with main := ts }).1) =
       seqTree (CoN.leaf (some (.ok (v, m))) : CoN Tgt (α × Mem) n) := by
-  have hd : s.detachedRuns m = false := by
-    unfold State.detachedRuns; rw [Array.any_eq_false]; intro i hi; simp [hk] at hi
-  have hl : s.leaks m = m.unjoined := by simp [State.leaks, hd]
+  have hl : s.leaks m = m.unjoined := by simp [State.leaks, detachedRuns_solo m hk]
   simp only [settle, seqTree, hl, true_and]
   cases m.unjoined <;> rfl
 
@@ -120,24 +128,33 @@ theorem step_solo (env : Env) (d : Tgt → ConcM Tgt Unit) :
           ⟨TS.paused ⟨n, .yield, k⟩, #[], { m with current := 0 }, step + 1, trace.push 1⟩ rfl
         simp only [turnTrace, seqTree, soloResp]
         rw [← this]
-        generalize settle 0 _ _ = x
-        rcases x with e | ⟨ts, _ | v, s'⟩ <;> rfl
+        generalize hx : settle 0 _ _ = x
+        rcases x with e | ⟨ts, _ | v, s'⟩
+        · rfl
+        · rfl
+        · exact congrArg Prod.fst (mainEnds_solo env d _ f v (settle_kids hx))
       | choose c =>
         have := ih n (by omega) (k (0 : Nat) { m with current := 0 }) (hrest _ _)
           ⟨TS.paused ⟨n, .choose c, k⟩, #[], { m with current := 0 }, step + 1 + 1,
             (trace.push 1).push c⟩ rfl
         simp only [turnTrace, seqTree, soloResp, State.choose, Nat.zero_mod, ite_self]
         rw [← this]
-        generalize settle 0 _ _ = x
-        rcases x with e | ⟨ts, _ | v, s'⟩ <;> rfl
+        generalize hx : settle 0 _ _ = x
+        rcases x with e | ⟨ts, _ | v, s'⟩
+        · rfl
+        · rfl
+        · exact congrArg Prod.fst (mainEnds_solo env d _ f v (settle_kids hx))
       | pick count =>
         have := ih n (by omega) (k (0 : Nat) { m with current := 0 }) (hrest _ _)
           ⟨TS.paused ⟨n, .pick count, k⟩, #[], { m with current := 0 }, step + 1 + 1,
             (trace.push 1).push (count { m with current := 0 })⟩ rfl
         simp only [turnTrace, seqTree, soloResp, State.choose, Nat.zero_mod, ite_self]
         rw [← this]
-        generalize settle 0 _ _ = x
-        rcases x with e | ⟨ts, _ | v, s'⟩ <;> rfl
+        generalize hx : settle 0 _ _ = x
+        rcases x with e | ⟨ts, _ | v, s'⟩
+        · rfl
+        · rfl
+        · exact congrArg Prod.fst (mainEnds_solo env d _ f v (settle_kids hx))
       | spawn _ => simp [SyncOp.Solo] at hsolo
       | asyncChoice => simp [SyncOp.Solo] at hsolo
       | spawnGated _ => simp [SyncOp.Solo] at hsolo

@@ -38,7 +38,7 @@ theorem go_main (o : Nat → Nat) {f : Nat} {s : Sched.State Tgt Unit} {p : Sche
     (Sched.go ⟨.any, .available⟩ dispatch o (f + 1) s).1 =
       match (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 (s.choose o s.ready.size).2 p).1 with
       | .error e => Sched.outOf e
-      | .ok (_, some v, s') => some (.ok (v, s'.mem))
+      | .ok (_, some v, s') => (Sched.mainEnds ⟨.any, .available⟩ dispatch o f v s').1
       | .ok (ts, none, s') => (Sched.go ⟨.any, .available⟩ dispatch o f { s' with main := ts }).1 := by
   rw [Sched.go, Sched.nextWith]
   simp only [hne, Bool.false_eq_true, ↓reduceIte]
@@ -166,7 +166,8 @@ theorem tt_store_zero (o : Nat → Nat) (f : Nat) (S : Sched.State Tgt Unit) (hi
   rw [htt, mainStore_zero hs hc' hi'.thr]; rfl
 
 theorem tt_join (o : Nat → Nat) (f d : Nat) (S : Sched.State Tgt Unit) (hi : Inv true S.mem) :
-    ∃ M, (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 S (mainP .join d)).1 = .ok (.done, some (), M) := by
+    ∃ M, (Sched.turnTrace ⟨.any, .available⟩ dispatch f o 0 S (mainP .join d)).1 = .ok (.done, some (), M) ∧
+      M.kids = S.kids := by
   have hth : (atT S 0).mem.threads = thr0 true := hi.thr
   obtain ⟨m', hj⟩ := join_run (m := (atT S 0).mem) (tid := 1)
     (joinValid_main (m := (atT S 0).mem) (r := { spawner := 0, joined := true }) (by rw [hth]; rfl) rfl
@@ -179,6 +180,6 @@ theorem tt_join (o : Nat → Nat) (f d : Nat) (S : Sched.State Tgt Unit) (hi : I
     rw [hth]; decide +kernel
   simp only [Sched.turnTrace, mainP, Sched.State.onMem, hj, Sched.settle, bind, Except.bind,
     Sched.State.leaks, hu, Bool.false_and, Bool.false_eq_true, and_false, ↓reduceIte]
-  exact ⟨_, rfl⟩
+  exact ⟨_, rfl, rfl⟩
 
 end IdleLoop.Client

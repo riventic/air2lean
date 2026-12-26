@@ -473,42 +473,12 @@ theorem accessW_of_blocks {m m' : Mem} (h : m'.blocks = m.blocks) (hc : m'.curre
     (p : Ptr) (n a : Nat) : m'.accessW p n a = m.accessW p n a := by
   unfold Mem.accessW; rw [access_of_blocks h hc]
 
-/-- The shared CAS preparation returns in every memory. -/
-theorem casReadPrep_run_ne_none (n align : Nat) (p : Ptr) :
-    ∀ m, ((casReadPrep n align p).run m).run ≠ none := by
-  unfold casReadPrep
-  exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
-    M.bind_run_ne_none (M.lift_run_ne_none (Mem.accessW_run_ne_none _ _ _ _)) fun _ =>
-    M.bind_run_ne_none (recordAccess_run_ne_none _ _ _ _) fun _ =>
-    M.bind_run_ne_none (locIdx_run_ne_none _ _ _) fun _ =>
-    M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
-
 theorem casPtrPrep_run_ne_none {α : Type} [Enc α] [DecidableEq α] [AtomicPtrVal α]
     (succ fail : AtomicOrder) (align : Nat) (p : Ptr) (expected : α) :
     ∀ m, ((casPtrPrep succ fail align p expected).run m).run ≠ none := by
   unfold casPtrPrep
   exact M.bind_run_ne_none (casReadPrep_run_ne_none _ _ _) fun _ =>
     M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
-
-/-- A successful CAS's write access returns in every memory. -/
-theorem casMarkWrite_run_ne_none (n align : Nat) (p : Ptr) :
-    ∀ m, ((casMarkWrite n align p).run m).run ≠ none := by
-  unfold casMarkWrite
-  exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
-    M.bind_run_ne_none (M.lift_run_ne_none (Mem.accessW_run_ne_none _ _ _ _)) fun _ =>
-    recordAccess_run_ne_none _ _ _ _
-
-/-- An RMW write returns in every memory. -/
-theorem rmwWriteOf_run_ne_none {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Array Byte}
-    (m : Mem) : ((rmwWriteOf li pos ord rd bs).run m).run ≠ none := by
-  unfold rmwWriteOf
-  rw [MemM.leaveScIf_run]
-  cases hq : ord.isAcq <;> simp only [Bool.false_eq_true, ↓reduceIte]
-  · exact M.bind_run_ne_none M.get_run_ne_none (fun _ =>
-      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _) _
-  · exact M.bind_run_ne_none (M.modify_run_ne_none _) (fun _ =>
-      M.bind_run_ne_none M.get_run_ne_none fun _ =>
-      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _) _
 
 theorem casPtrFinish_run_ne_none {α : Type} [Enc α] (succ fail : AtomicOrder) (align : Nat) (p : Ptr)
     (li pos : Nat) (rd : Msg) (old new : α) (ok : Bool) :

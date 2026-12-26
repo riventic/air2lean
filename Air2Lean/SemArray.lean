@@ -1,0 +1,300 @@
+import Air2Lean.SemStruct
+
+/-!
+# Arrays, bulk memory and slicing in certificates
+
+The generated code holds a Zig array `[n]T` (`[n:s]T`: `n + 1` items, the sentinel last) in a `Vector T n`,
+the AIR semantics (`Air2Lean/Sem.lean`) in the aggregate of its items' values. This file relates the two for
+every length and every item type with an encoding (`Typed`, `Stored`):
+
+* `Typed.array`, `Stored.array`: the values of the type and its memory dictionary, from those of the items.
+* `item_ofArr`: `array_elem_val` is the generated `Zig.vindex`; `evalPure_arrayInit`: `aggregate_init`.
+* `Stored.memset`: `@memset` through the interpreter's dictionary is the generated `Zig.memset`.
+* `checkSliceEnd_of`, `add_ok`, `sub_ok`: the bounds check that the generated code does at a slicing, and
+  Sema's check before it, which the AIR has as an instruction of its own.
+-/
+
+namespace Air2Lean.Sem
+
+open Zig
+
+/-! ## Values -/
+
+/-- The value of an array whose items `enc` encodes. -/
+def Value.ofArr {α : Type} {n : Nat} (enc : α → Value) (v : Vector α n) : Value :=
+  .ofList (v.toList.map enc)
+
+/-- The array of `n` items that a value holds; a missing item is that of `.void`. -/
+def Value.toArr {α : Type} (n : Nat) (dec : Value → α) (v : Value) : Vector α n :=
+  Vector.ofFn fun i => dec (((v.items?).getD []).getD i .void)
+
+theorem items?_ofArr {α : Type} {n : Nat} (enc : α → Value) (v : Vector α n) :
+    (Value.ofArr enc v).items? = some (v.toList.map enc) := Value.items?_ofList _
+
+variable {f : Func} {m n : Nat} {t c : TyId} {α : Type} {enc : α → Value} {dec : Value → α}
+
+/-- An array that is the encoding of its own decoding has `n` items, each the encoding of its own decoding. -/
+theorem Typed.items_ok (hc : Typed f m c enc dec) {v : Value} (h : Value.ofArr enc (v.toArr n dec) = v) :
+    (v.hasCount n && (v.items?.getD []).all fun x => valOkIn f m c x) = true := by
+  have hi : v.items? = some ((v.toArr n dec).toList.map enc) := by
+    conv => lhs; rw [← h]
+    exact items?_ofArr _ _
+  generalize hw : v.toArr n dec = w at hi
+  simp only [Value.hasCount, hi, Option.map_some, List.length_map, Vector.length_toList, BEq.rfl, Bool.true_and,
+    Option.getD_some, List.all_eq_true]
+  intro x hx
+  obtain ⟨i, hn, rfl⟩ := List.getElem_of_mem hx
+  refine hc.ok_of ?_
+  simp only [List.length_map, Vector.length_toList] at hn
+  have hd : (v.toArr n dec)[i] = dec ((w.toList.map enc)[i]'(by simpa)) := by simp [Value.toArr, hi, List.getD]
+  rw [hw] at hd
+  simpa using congrArg enc hd.symm
+
+/-- Conversely, `n` items of the type are the encoding of their decoding. -/
+theorem Typed.items_inv (hc : Typed f m c enc dec) {v : Value}
+    (h : (v.hasCount n && (v.items?.getD []).all fun x => valOkIn f m c x) = true) :
+    v = Value.ofArr enc (v.toArr n dec) := by
+  obtain ⟨hn, hl⟩ := Bool.and_eq_true_iff.1 h
+  unfold Value.hasCount at hn
+  cases hi : v.items? with
+  | none => simp [hi] at hn
+  | some ws =>
+    have hw : ws.length = n := by simpa [hi] using hn
+    have hv : v = .ofList ws := ofList_of_items? hi
+    subst hw
+    rw [hi] at hl
+    conv => lhs; rw [hv]
+    simp only [Value.ofArr, Value.toArr, hi, Option.getD_some]
+    congr 1
+    apply List.ext_getElem
+    · simp
+    · intro i h₁ h₂
+      have := hc.inv ws[i] (by simpa using List.all_eq_true.1 hl _ (List.getElem_mem h₁))
+      simp [List.getD, ← this]
+
+/-- An array type: the aggregate of its items, the sentinel counted. -/
+theorem Typed.array {len : Nat} {s : Bool} (h : f.types[t]? = some (.array len c s))
+    (hn : (len + if s then 1 else 0) = n) (hc : Typed f m c enc dec) :
+    Typed f (m + 1) t (Value.ofArr enc : Vector α n → Value) (Value.toArr n dec) where
+  ok_of hv := by simp only [valOkIn, h, hn]; exact hc.items_ok hv
+  inv v hv := by simp only [valOkIn, h, hn] at hv; exact hc.items_inv hv
+
+theorem toArr_ofArr (h : ∀ a, dec (enc a) = a) (v : Vector α n) : (Value.ofArr enc v).toArr n dec = v := by
+  simp only [Value.toArr, items?_ofArr, Option.getD_some]
+  ext i hi
+  simp [List.getD, h]
+
+theorem noCell_ofArr (h : ∀ x, (enc x).noCell = true) (v : Vector α n) : (Value.ofArr enc v).noCell = true :=
+  noCell_ofList fun w hw => by
+    obtain ⟨x, _, rfl⟩ := List.mem_map.1 hw
+    exact h x
+
+theorem noPtr_ofList : ∀ {vs : List Value}, (∀ v ∈ vs, v.noPtr = true) → (Value.ofList vs).noPtr = true
+  | [], _ => rfl
+  | v :: vs, h => by
+    simp only [Value.ofList, Value.noPtr, h v (by simp), Bool.true_and]
+    exact noPtr_ofList fun w hw => h w (by simp [hw])
+
+theorem noPtr_ofArr (h : ∀ x, (enc x).noPtr = true) (v : Vector α n) : (Value.ofArr enc v).noPtr = true :=
+  noPtr_ofList fun w hw => by
+    obtain ⟨x, _, rfl⟩ := List.mem_map.1 hw
+    exact h x
+
+/-! ## Memory -/
+
+theorem mapM_map_enc {β : Type} (enc : α → Value) (g : β → Zig.Result α) :
+    ∀ l : List β, (l.mapM fun i => enc <$> g i) = (·.map enc) <$> l.mapM g
+  | [] => by simp
+  | x :: l => by simp only [List.mapM_cons, bind_map_left, map_bind, mapM_map_enc enc g l, map_pure, List.map_cons]
+
+/-- The dictionary of an array, item by item. -/
+theorem EncVia.array {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia enc d e) :
+    EncVia (Value.ofArr enc) (arrayEnc n d) (Zig.Enc.vectorWith n e) where
+  size := congrArg (n * ·) h.size
+  align := h.align
+  encode v := by
+    have hl : (v.toList.map enc).length = n := by simp
+    have hp : (arrayEnc n d).encode (Value.ofArr enc v) =
+        (Zig.Enc.vectorWith n d).encode ⟨(v.toList.map enc).toArray, by simp⟩ :=
+      (EncVia.of_via (e := Zig.Enc.vectorWith n d) (inj := fun v => Value.ofList v.toList)
+        fun a => by simp [Value.items?_ofList]; rfl).encode ⟨(v.toList.map enc).toArray, by simp⟩
+    rw [hp]
+    show ((v.toList.map enc).toArray.map d.encode).flatten = (v.toArray.map e.encode).flatten
+    refine congrArg Array.flatten (Array.ext (by simp) fun i h₁ h₂ => ?_)
+    simp [h.encode]
+  decode bs := by
+    show (fun v : Vector Value n => Value.ofList v.toList) <$> (do
+        let xs ← (Array.range n).mapM fun i => d.decode (bs.extract (i * d.size) ((i + 1) * d.size))
+        if h : xs.size = n then pure ⟨xs, h⟩ else throw .unspecified : Zig.Result (Vector Value n)) =
+      Value.ofArr enc <$> (do
+        let xs ← (Array.range n).mapM fun i => e.decode (bs.extract (i * e.size) ((i + 1) * e.size))
+        if h : xs.size = n then pure ⟨xs, h⟩ else throw .unspecified : Zig.Result (Vector α n))
+    have hm : ((Array.range n).mapM fun i => (d.decode (bs.extract (i * d.size) ((i + 1) * d.size)) : Zig.Result Value)) =
+        (fun xs => xs.map enc) <$> (Array.range n).mapM fun i =>
+          (e.decode (bs.extract (i * e.size) ((i + 1) * e.size)) : Zig.Result α) := by
+      simp only [h.decode, h.size, Array.mapM_eq_mapM_toList, mapM_map_enc, Functor.map_map, List.map_toArray]
+    rw [hm, map_bind, map_bind, bind_map_left]
+    refine bind_congr fun xs => ?_
+    by_cases hx : xs.size = n
+    · simp [hx, Value.ofArr]
+    · simp [hx]
+
+theorem Stored.array {len : Nat} {s : Bool} {e : Zig.Enc α} (h : f.types[t]? = some (.array len c s))
+    (hn : (len + if s then 1 else 0) = n) (hc : Stored f m c enc e) :
+    Stored f (m + 1) t (Value.ofArr enc : Vector α n → Value) (Zig.Enc.vectorWith n e) := by
+  obtain ⟨d, hd, he⟩ := hc
+  exact ⟨arrayEnc n d, by simp only [encOf, h, hd, Option.map_some, hn], he.array⟩
+
+/-! ## Bulk memory -/
+
+/-- `@Zig.memset` through the interpreter's dictionary. -/
+theorem EncVia.memset {d : Zig.Enc Value} {e : Zig.Enc α} (h : EncVia enc d e) (al : Nat) (p : Zig.Ptr)
+    (k : BitVec 64) (x : Option α) :
+    @Zig.memset Value d al p k (x.map enc) = @Zig.memset α e al p k x := by
+  unfold Zig.memset
+  cases x <;> simp only [h.size, h.encode, Option.map_none, Option.map_some]
+
+/-- `@memset` of the items of the type `t` to `x`, a value of the operand (`memsetAs`). -/
+def memsetItem (f : Func) (t : TyId) (p : Zig.Ptr) (k : BitVec 64) (al : Nat) (x : Option Value) : MemM Unit :=
+  match itemEnc? f t with
+  | some e => if x.all (valOkIn f.noBody (f.types.size + 1) t) then @Zig.memset Value e al p k x
+    else StateT.lift stuck
+  | none => StateT.lift stuck
+
+/-- The item of a `@memset` is read before its type's dictionary, which there is. -/
+theorem memsetAs_item (h : (itemEnc? f t).isSome = true) (env : Env) (p : Zig.Ptr) (k : BitVec 64) (al : Nat)
+    (v : Val) : memsetAs f env t p k al v = (do memsetItem f t p k al (← StateT.lift (cellVal f env v))) := by
+  obtain ⟨e, he⟩ := Option.isSome_iff_exists.1 h
+  simp only [memsetAs, memsetItem, he]
+
+/-- The dictionary of the items of a bulk memory operation. -/
+theorem Stored.itemEnc {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 1) t enc e) (hd : hasDicts f = true) :
+    ∃ d, itemEnc? f t = some d ∧ EncVia enc d e := by
+  obtain ⟨d, hs, he⟩ := h
+  exact ⟨d, by simp only [itemEnc?, hd, hs, Bool.not_true, Bool.false_eq_true, ↓reduceIte], he⟩
+
+theorem Stored.itemEnc_isSome {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 1) t enc e)
+    (hd : hasDicts f = true) : (itemEnc? f t).isSome = true := by
+  obtain ⟨d, hs, _⟩ := h.itemEnc hd
+  rw [hs]; rfl
+
+/-- `@memset` to a value. -/
+theorem Stored.memset {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 1) t enc e) (hd : hasDicts f = true)
+    (ht : Typed f (f.types.size + 1) t enc dec) (p : Zig.Ptr) (k : BitVec 64) (al : Nat) {w : Value}
+    (hw : enc (dec w) = w) : memsetItem f t p k al (some w) = @Zig.memset α e al p k (some (dec w)) := by
+  obtain ⟨d, hs, he⟩ := h.itemEnc hd
+  have hk := ht.ok_of hw
+  simp only [memsetItem, hs, Option.all_some, valOkIn_noBody, hk, ↓reduceIte]
+  rw [← he.memset, Option.map_some, hw]
+
+/-- `@memset` to `undefined`. -/
+theorem Stored.memset_undef {e : Zig.Enc α} (h : Stored f.noBody (f.types.size + 1) t enc e)
+    (hd : hasDicts f = true) (p : Zig.Ptr) (k : BitVec 64) (al : Nat) :
+    memsetItem f t p k al none = @Zig.memset α e al p k none := by
+  obtain ⟨d, hs, he⟩ := h.itemEnc hd
+  simp only [memsetItem, hs, Option.all_none, ↓reduceIte]
+  exact he.memset al p k none
+
+/-! ## Operations
+
+A certificate keeps an array in the form `Value.ofArr enc v`: a constant and an `aggregate_init` become one
+by a rule for each such instruction (`Certificate.arrayFacts`), `simp` opens neither. -/
+
+/-- Item `k` (`array_elem_val`): both sides check the index against the length. -/
+theorem item_ofArr (v : Vector α n) (k : BitVec 64) : (Value.ofArr enc v).item k = enc <$> Zig.vindex v k := by
+  have h : (v.toList.map enc).toArray = v.toArray.map enc := Array.ext' (by simp; rfl)
+  simp only [Value.item, items?_ofArr, h, index_map]
+  unfold Zig.index Zig.vindex
+  by_cases hk : k.toNat < n
+  · rw [dite_eq_left (by simpa using hk), dite_eq_left hk]; simp
+  · rw [dite_eq_right (by simpa using hk), dite_eq_right hk]
+
+/-- The aggregate of the values `vs`, the items of an array of `n` items with the encoding `enc`. -/
+def Value.arrOf {α : Type} (_n : Nat) (_enc : α → Value) (_dec : Value → α) (vs : List Value) : Value := .ofList vs
+
+/-- `aggregate_init` of an array: its operands, and the sentinel `s` that follows them. -/
+theorem evalPure_arrayInit {env : Env} {id : InstId} {elems : List Val} (n : Nat) (enc : α → Value) (dec : Value → α)
+    (s : List Value) (hn : (initCount? f t == some elems.length) = true) (hs : (sentinelValue? f t).toList = s) :
+    evalPure f env ⟨id, t, .aggregateInit ⟨elems⟩⟩ =
+      (do pure (.arrOf n enc dec ((← elems.mapM (operand f env)) ++ s))) := by
+  simp only [evalPure, List.size_toArray, hn, hs, ↓reduceIte, Value.arrOf]
+
+theorem arrOf_eq {vs : List Value} (h : (vs.map fun w => enc (dec w)) = vs)
+    (hn : (vs.map dec).toArray.size = n) :
+    Value.arrOf n enc dec vs = Value.ofArr enc (⟨(vs.map dec).toArray, hn⟩ : Vector α n) := by
+  conv => lhs; rw [Value.arrOf, ← h]
+  simp [Value.ofArr, Function.comp_def]
+
+/-- An array has an arm of its own in no match on a kind of value (`storeAs`). -/
+theorem storeAs_ofArr {motive : Type} (v : Vector α n)
+    (int : ∀ (_ : Bool) (w : Nat), BitVec w → motive) (bool : Bool → motive) (ptr : Zig.Ptr → motive)
+    (other : Value → motive) :
+    storeAs.match_1 (motive := fun _ => motive) (Value.ofArr enc v) int bool ptr other =
+      other (Value.ofArr enc v) := by
+  unfold Value.ofArr
+  cases v.toList.map enc <;> rfl
+
+attribute [air_sem] toArr_ofArr item_ofArr noCell_ofArr noPtr_ofArr arrOf_eq storeAs_ofArr arrayTy itemsOperand itemsTy? countedTy
+  List.map_cons List.map_nil Option.or_some Option.or_none Option.none_or
+
+/-! ## Slicing
+
+The generated code checks the bounds of each slicing itself (`Zig.checkSliceEnd`), the AIR has Sema's check
+as a branch before it. So the two are equal below that branch: `checkSliceEnd_of` removes the check where it
+holds, from the branch's condition and from what the checked arithmetic of its operands says (`add_ok`,
+`sub_ok`: an unsigned `+` or `-` that returns did not wrap). -/
+
+theorem checkSliceEnd_of {w e : Nat} {len start k : BitVec w} (h : start.toNat + k.toNat + e ≤ len.toNat) :
+    Zig.checkSliceEnd len start k e = pure () := by simp only [Zig.checkSliceEnd, h, ↓reduceIte]
+
+theorem checkCopyLen_of {w : Nat} {a b : BitVec w} (h : a.toNat = b.toNat) : Zig.checkCopyLen a b = pure () := by
+  simp only [Zig.checkCopyLen, BitVec.eq_of_toNat_eq h, ↓reduceIte]
+
+@[air_sem] theorem checkCopyLen_self {w : Nat} (a : BitVec w) : Zig.checkCopyLen a a = pure () := checkCopyLen_of rfl
+
+/-- `@memcpy` with the destination's count for the source's, which are equal. -/
+theorem memcpy_count {β : Type} {k l : BitVec 64} (h : k.toNat = l.toNat) (size da sa : Nat) (d s : Zig.Ptr)
+    (μ : Zig.Mem) (rest : Unit × Zig.Mem → Result β) :
+    (Zig.memcpy size da sa d s k k).run μ >>= rest = (Zig.memcpy size da sa d s k l).run μ >>= rest := by
+  rw [BitVec.eq_of_toNat_eq h]
+
+/-- The rest of a run after a step, for the results of the step. -/
+theorem bind_congr_result {α β : Type} {x : Result α} {k₁ k₂ : α → Result β}
+    (h : ∀ r, x.run = some (.ok r) → k₁ r = k₂ r) : x >>= k₁ = x >>= k₂ :=
+  bind_congr_ok x _ (fun _ hr => hr) h
+
+theorem add_ok {w : Nat} {safe : Bool} {a b r : BitVec w} (h : (Zig.add false a b safe).run = some (.ok r)) :
+    r.toNat = a.toNat + b.toNat := by
+  simp only [Zig.add, Bool.false_eq_true, ↓reduceIte] at h
+  split at h
+  · cases h
+  · next ho =>
+    cases h
+    simp only [BitVec.uaddOverflow, ge_iff_le, decide_eq_true_eq, Nat.not_le] at ho
+    rw [BitVec.toNat_add, Nat.mod_eq_of_lt ho]
+
+theorem sub_ok {w : Nat} {safe : Bool} {a b r : BitVec w} (h : (Zig.sub false a b safe).run = some (.ok r)) :
+    r.toNat + b.toNat = a.toNat := by
+  simp only [Zig.sub, Bool.false_eq_true, ↓reduceIte] at h
+  split at h
+  · cases h
+  · next ho =>
+    cases h
+    simp only [BitVec.usubOverflow, decide_eq_true_eq, Nat.not_lt] at ho
+    have := a.isLt
+    rw [BitVec.toNat_sub]
+    rw [show 2 ^ w - b.toNat + a.toNat = 2 ^ w + (a.toNat - b.toNat) by omega, Nat.add_mod_left,
+      Nat.mod_eq_of_lt (by omega)]
+    omega
+
+/-- Sema's bounds check as an inequality of numbers. -/
+theorem le_toNat {w : Nat} {a b : BitVec w} : Zig.le false a b = true ↔ a.toNat ≤ b.toNat := by
+  simp [Zig.le, BitVec.ule]
+
+theorem lt_toNat {w : Nat} {a b : BitVec w} : Zig.lt false a b = true ↔ a.toNat < b.toNat := by
+  simp [Zig.lt, BitVec.ult]
+
+theorem eq_toNat {w : Nat} {a b : BitVec w} : (a == b) = true ↔ a.toNat = b.toNat := by
+  rw [beq_iff_eq, BitVec.toNat_inj]
+
+end Air2Lean.Sem

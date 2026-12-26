@@ -11,22 +11,20 @@ and call oracle (1 to 3 for every start memory, 4 on one memory). They are state
 formal AIR semantics `Sem` (`Air2Lean/Sem.lean`). None is a native miscompilation: the
 translator's output for the canonical function is what the compiler's code does.
 
-## 1. `dropDeadAllocPlaceholders`: no equality (the function before is stuck)
+## 1. `dropDeadAllocPlaceholders`: no equality (the function before was stuck; closed 2026-12-26)
 
 ```
 %0 = bitcast(*u8, @as(usize, 0))     ; Sema's placeholder of a comptime-resolved local
 ret void
 ```
 
-`Sem` has no value for an integer as a pointer operand, so `execFunc` of this function is stuck
-(`CanonDrop.placeholder_before`). Without `%0` it returns (`placeholder_after`). So
-`execFunc (R f) = execFunc f` is false (`placeholder_not_equal`).
+`Sem` had no value for an integer as a pointer operand, so `execFunc` of this function was stuck and
+only a refinement that says nothing on the paths that run a placeholder held.
 
-What holds is the refinement `Drop.execFunc_drop_le`: `execFunc f ⊑ execFunc (R f)`. It is the
-strongest statement over today's `Sem`, and it says nothing on the paths that run a placeholder.
-An equality needs `Sem` to give the unread placeholder a meaning (a value that no operation
-accepts), which changes the meaning that SEM-06 trusts: a maintainer decision. Until then the
-rewrite stays on the `trusted-Canon` lines.
+Closed (V02, 2026-12-26): the placeholder is an `undefined` pointer (`Sem.placeholder`,
+`Zig.Ptr.isUndef`), so this function returns (`CanonDrop.placeholder_before`), and the drop is an
+instance of `Drop.execFunc_drop_ub` with a function before that has a behaviour
+(`CanonDrop.placeholder_ub`).
 
 ## 2. `dropDeadRuntimeLanePtrs`: not a refinement (the function before is `.illegal`)
 
@@ -65,6 +63,12 @@ lane pointer type is outside the fragment, without the condition):
   lane's address. A function with a lane pointer type stays outside conformance
   (`Sem.kindReason`, "pointers to a lane of a vector").
 
+Changed (V02, 2026-12-26): `Sem` gives a pointer to a lane the vector's address, with the index checked
+(`Sem.lanePtrAt`), and `Func.plainPtr` excludes every `Layout.isLanePtr`. So `%2` has a value for an
+index inside the count, whatever its `host_size` is (`CanonDrop.lanePtr_in_range`,
+`CanonDrop.lanePtr_noPlain`); the points above describe `Sem` before that. An access through such a
+pointer has no arm.
+
 A theorem about this rewrite must therefore not rest on the dropped instruction being stuck
 after its check. The one below does not.
 
@@ -85,8 +89,7 @@ silent in `Sem` whatever its result type is (`Sem.evalMem_silent`: stuck, illega
 with the memory unchanged), so the theorem covers both cases above. The native binding
 `CanonCertificate.dropBound .ub` checks the obligation and fails closed (a later reader, a
 reader in a nested body, an unread instruction that is no formation); on the function above the
-obligation holds and the theorem is instantiated in the kernel (`CanonDrop.lanePtr_ub`, and
-`CanonDrop.lanePtrPlain_ub` for the `host_size` 0 form). Decision (2026-12-17, option C): a
+obligation holds and the theorem is instantiated in the kernel (`CanonDrop.lanePtr_ub`). Decision (2026-12-17, option C): a
 rewrite bound only up to `≼` leaves `trusted-Canon` for the `ub-refined-Canon` line, which every
 claim of no illegal behaviour treats as trusted
 ([docs/air-semantics.md](../air-semantics.md#the-refinement-that-admits-illegal-behaviour-before)).

@@ -55,6 +55,7 @@ deriving instance ToExpr for ProjectionStep
 deriving instance ToExpr for ConstProjection
 deriving instance ToExpr for FnSigParam
 deriving instance ToExpr for FnSig
+deriving instance ToExpr for RawValues
 deriving instance ToExpr for Func
 deriving instance ToExpr for BuildProfile
 deriving instance ToExpr for ModelFootprint

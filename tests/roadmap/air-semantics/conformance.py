@@ -40,8 +40,7 @@ The whole corpus (the heavy run; under scripts/build-guard.py on a shared machin
         --diff-out "$(cat .lake/check-reports/V/diff-tree)/tests/diff/out" \\
         --diff-report tests/diff/out/report.json
 
-`--census` counts the reasons over all committed AIR exports (tests/golden and the roadmap fixtures,
-every Zig version and target) instead, each function by itself: the work list of V01.
+census.py counts the reasons over every committed AIR export instead, each function by itself.
 
 A bounded run: `AIR2LEAN_EXAMPLES="basic recursion" scripts/diff.sh`, then this script with
 `--examples "basic recursion"`. The runner is built here with scripts/fixtures.py (Lake).
@@ -168,29 +167,6 @@ def run_runner(manifest, tmp, log):
             print(run.stdout, file=log)
             sys.exit(f'conformance: {" ".join(command[:4])} failed')
     return [json.loads(line) for line in out.read_text().splitlines()]
-
-
-def census(log):
-    """What the interpreter leaves out of every committed AIR export: a program is a directory of
-    scripts/validate-air.py's `committed_air`, and each of its functions counts by itself (no callee's
-    reason)."""
-    programs = defaultdict(list)
-    for path in load_script('validate-air').committed_air():
-        programs[path.parent].append(str(path))
-    with tempfile.TemporaryDirectory(prefix='air2lean-census.') as tmp:
-        rows = run_runner({'census': True, 'examples': [
-            {'name': str(d.relative_to(ROOT)), 'air': files} for d, files in sorted(programs.items())]}, tmp, log)
-    rejected = [r for r in rows if r['status'] == 'rejected']
-    records = {(r['example'], r['fn']): r for r in rows if r['status'] != 'rejected'}
-    inside = sum(r['status'] == 'inside' for r in records.values())
-    print(f'census: {len(records)} functions of {len(programs)} committed exports, {inside} without a reason; '
-          f'{len(rejected)} files that the checker rejects at the default options', file=log)
-    table = reason_table(records)
-    print_table(table, log)
-    return {'programs': len(programs), 'functions': len(records), 'inside': inside,
-            'rejected': {r['fn']: r['error'] for r in rejected}, 'reasons': named_rows(table),
-            'outside': {f'{ex}:{fn}': [x['reason'] for x in r['reasons']]
-                        for (ex, fn), r in sorted(records.items()) if r['status'] == 'skip'}}
 
 
 def named_rows(table):
@@ -350,14 +326,7 @@ def main():
     ap.add_argument('--coverage-only', action='store_true', help='check the coverage only (no native side needed)')
     ap.add_argument('--update', action='store_true', help='rewrite the pinned coverage (all examples only)')
     ap.add_argument('--report', help='write the coverage table, the counts and the disagreements as JSON')
-    ap.add_argument('--census', action='store_true',
-                    help='classify every function of the committed AIR exports instead of the corpus (no compiler needed)')
     args = ap.parse_args()
-    if args.census:
-        result = census(sys.stdout)
-        if args.report:
-            Path(args.report).write_text(json.dumps(result, indent=1, sort_keys=True) + '\n')
-        return 0
     version = args.zig_version or json.loads((ROOT / 'compatibility.json').read_text())['zig']['default']
     requested = args.examples.split()
     host = f'{platform.system()}-{platform.machine()}'

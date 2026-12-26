@@ -209,15 +209,16 @@ theorem loop_noRet (K : IoCondCode Tgt O) (io : ι) {v : K.S} (hv : Packed.toBit
     (hd : (Packed.ofBits? (α := K.S) e).run = some (.ok v)) (hg : gt false (K.wa v) (K.si v) = true)
     {a : Nat → Nat} {N : Nat} (ho : ∀ j, N ≤ j → a j = 1) :
     ∀ (n : Nat) (st : K.σb) (m : Mem) (j : Nat), N ≤ j + 1 → K.bprev st = v → Newest p b o i e ws m →
-      NoRet a 0 (Newest p b o i e ws) j (((loop (K.bbody p io) K.bagain).run st : ConcM Tgt _) n m)
+      NoRet (fun _ => True) a 0 (Newest p b o i e ws) j
+        (((loop (K.bbody p io) K.bagain).run st : ConcM Tgt _) n m)
   | 0, st, m, _, _, hst, _ => by
     rw [loop.eq_1]
-    show NoRet _ _ _ _ (CoN.bind ((K.bbody p io).run st 0 m) _)
+    show NoRet _ _ _ _ _ (CoN.bind ((K.bbody p io).run st 0 m) _)
     rw [(body_run K io hg 0 m hst).1]
     exact .out
   | n + 1, st, m, j, hj, hst, ⟨x, h⟩ => by
     rw [loop.eq_1]
-    show NoRet _ _ _ _ (CoN.bind ((K.bbody p io).run st (n + 1) m) _)
+    show NoRet _ _ _ _ _ (CoN.bind ((K.bbody p io).run st (n + 1) m) _)
     obtain ⟨-, k, hk, hc⟩ := body_run K io hg n m hst
     rw [hk]
     have h' := h.tick (m.ticks + 1)
@@ -230,12 +231,12 @@ theorem loop_noRet (K : IoCondCode Tgt O) (io : ι) {v : K.S} (hv : Packed.toBit
     have hc := hc (one (weakCasCount 32 .release .relaxed 4 p (Packed.toBits v) m')) m'
     split at hc
     · rw [hc]; exact .out
-    · rw [hc]; exact .err _
+    · rw [hc]; exact .err trivial
     · rename_i w m'' hr
       obtain ⟨hw, h''⟩ := cas_held hv hd h' rfl hr
       cases hw
       rw [hc]
-      show NoRet _ _ _ _ ((if K.bagain K.brep = true then loop (K.bbody p io) K.bagain else pure K.brep).run
+      show NoRet _ _ _ _ _ ((if K.bagain K.brep = true then loop (K.bbody p io) K.bagain else pure K.brep).run
         (K.bsetPrev st v) n m'')
       rw [K.bagain_rep, ite_eq_left rfl]
       exact loop_noRet K io hv hd hg ho n _ m'' _ (by omega) (K.bprev_set _ _) ⟨x, h''⟩

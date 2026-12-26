@@ -175,8 +175,7 @@ theorem inv_of_box {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
   · rw [up_bytesAt_some hW₁ rfl l, show (sPtr.add 8).off.toNat = 8 from rfl, hs4]
-    show _ ↔ l.1 = StructSite.b ∧ 8 ≤ l.2 ∧ l.2 < 8 + 4
-    rfl
+    exact (L K).in_iff.symm
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, rfl⟩
     · rw [hGu u hu]; exact .inr rfl

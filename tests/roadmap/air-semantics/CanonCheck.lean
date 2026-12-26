@@ -132,8 +132,8 @@ theorem zeroAt_drops (t : TyId) :
 theorem zeroAt_keeps (t : TyId) :
     Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe (zeroBeforeAt t)) dropped) (zeroBeforeAt t) =
       true := by
-  have h : (zeroBeforeAt t).withBody (Walk.body (TrueCheck.trueHead (TrueCheck.zeroLe (zeroBeforeAt t)) dropped)
-      (zeroBeforeAt t).body.toList).toArray = zeroAfterAt t := zeroAt_drops t
+  have h : Walk.func (TrueCheck.trueHead (TrueCheck.zeroLe (zeroBeforeAt t)) dropped) (zeroBeforeAt t) =
+      zeroAfterAt t := zeroAt_drops t
   rw [Walk.keeps, h]
   simp [slotsOf, allocsBody, allocsInst, Walk.everyBody, Walk.everyInst, Walk.allocAt,
     zeroBeforeAt, zeroAfterAt, check, fn]
@@ -193,14 +193,13 @@ theorem both_drops_dup (t : TyId) :
 
 theorem both_keeps_zero (t : TyId) :
     Walk.keeps (TrueCheck.trueHead (TrueCheck.zeroLe (bothAt t true true)) bothDropped) (bothAt t true true) = true := by
-  have h : (bothAt t true true).withBody (Walk.body (TrueCheck.trueHead (TrueCheck.zeroLe (bothAt t true true))
-      bothDropped) (bothAt t true true).body.toList).toArray = bothAt t false true := both_drops_zero t
+  have h : Walk.func (TrueCheck.trueHead (TrueCheck.zeroLe (bothAt t true true)) bothDropped) (bothAt t true true) =
+      bothAt t false true := both_drops_zero t
   rw [Walk.keeps, h]
   simp [slotsOf, allocsBody, allocsInst, Walk.everyBody, Walk.everyInst, Walk.allocAt, bothAt, check, fn]
 
 theorem both_keeps_dup (t : TyId) : Walk.keeps (DupCheck.dupHead bothDropped) (bothAt t false true) = true := by
-  have h : (bothAt t false true).withBody (Walk.body (DupCheck.dupHead bothDropped)
-      (bothAt t false true).body.toList).toArray = bothAt t false false := both_drops_dup t
+  have h : Walk.func (DupCheck.dupHead bothDropped) (bothAt t false true) = bothAt t false false := both_drops_dup t
   rw [Walk.keeps, h]
   simp [slotsOf, allocsBody, allocsInst, Walk.everyBody, Walk.everyInst, Walk.allocAt, bothAt, check, fn]
 

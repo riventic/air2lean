@@ -52,6 +52,8 @@ structure Inv (G : ThreadId → Gh) (m : Mem) : Prop where
     (∃ c rK, G 1 = .kid c rK) ∧ ∀ v, v ≠ 0 → v ≠ 1 → G v = .none
   main : ∃ spawned r, G 0 = .main spawned r
   kids : ∀ c r, G 1 = .kid c r → KidA c r
+  /-- The kid's record lists no instance before it runs. -/
+  fresh : ∀ r, G 1 = .kid none r → m.tlsOf 1 = #[]
 
 def proto : Proto Tgt Gh where
   inv := Inv
@@ -107,7 +109,8 @@ theorem inv_start {m : Mem} {r rO : Res} {R : FAssn}
     ∃ rP rK, FHeap.Disjoint rP.heap rK.heap ∧ R rP ∧ KidA none rK ∧
       Inv (upd (fun _ => .none) 0 (.main false (rsum rP rK))) m := by
   obtain ⟨rP, rK, hd, rfl, hP, hK⟩ := hp
-  refine ⟨rP, rK, hd, hP, hK, ⟨⟨rO, ?_⟩, ?_, ?_, ?_, ?_⟩⟩
+  refine ⟨rP, rK, hd, hP, hK, ⟨⟨rO, ?_⟩, ?_, ?_, ?_, ?_, fun r h => by
+    rw [upd_ne _ _ (by decide)] at h; cases h⟩⟩
   · rw [ownOf_main]; exact ho
   · intro r h
     cases h
@@ -146,7 +149,8 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {child : ThreadId}
       · simp [upd, h0, h1]
   rw [hsz] at ho' ⊢
   refine ⟨rfl, hcur, by rw [hth, Array.getElem?_push, ite_eq_left hsz.symm],
-    ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_⟩⟩
+    ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_, fun _ _ => by
+      simp [Mem.tlsOf, hth, hsz, Array.getElem_push]⟩⟩
   · intro r h; rw [upd_self] at h; cases h
   · intro r h
     rw [upd_self] at h; cases h
@@ -184,7 +188,7 @@ theorem inv_kid_done {G : ThreadId → Gh} {m mA m' : Mem} {r r' rO : Res} {c : 
     by_cases hu : u = 1
     · subst u; simp [hj, upd, Gh.res]
     · rw [upd_ne _ _ hu, upd_ne _ _ hu]
-  refine ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_⟩
+  refine ⟨⟨rO, by rw [he]; exact ho'⟩, ?_, ?_, ?_, ?_, fun r h => by rw [upd_self] at h; cases h⟩
   · intro rP h0
     rw [upd_ne _ _ (by decide)] at h0
     have hn := (hi.pre rP h0).1 1 (by decide)
@@ -230,7 +234,8 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {rec : ThreadRec} (hi : Inv G m
   have he : ownOf G (m.claimed 1 rec) = ownOf G m := by
     funext u; unfold ownOf; rw [joinedB_claimed hr]
   obtain ⟨rO, ho⟩ := hi.own
-  refine ⟨⟨rO, by rw [he]; exact ho.setThread 1 _⟩, fun r h => ?_, fun r h => ?_, hi.main, hi.kids⟩
+  refine ⟨⟨rO, by rw [he]; exact ho.setThread 1 _⟩, fun r h => ?_, fun r h => ?_, hi.main, hi.kids,
+    fun r h => by rw [tlsOf_claimed hr]; exact hi.fresh r h⟩
   · exact ⟨(hi.pre r h).1, claimed_size.trans (hi.pre r h).2⟩
   · obtain ⟨hs, hj, hk, hn⟩ := hi.post r h
     exact ⟨claimed_size.trans hs, by rw [joinedB_claimed hr]; exact hj, hk, hn⟩
@@ -269,7 +274,7 @@ theorem start_owned :
   have ho := FOwned.one hh' rfl rfl rfl hs.2.1 hs.2.2 (Mem.MsgCov.of_atomics rfl)
     (by intro v; rfl) (by intro v; simp [initRes_ac, ACell.unit])
   simpa [mem0, startGlobals, Mem.mainTls, plainOwn] using
-    (ho.setTls 0 #[(0, 0)]).current 0
+    (ho.setTls 0 #[(0, 0)] rfl).current 0
 
 theorem start_facts :
     FOwned plainOwn (initRes .fresh startGlobals) { mem0 .fresh with current := 0 } ∧
@@ -362,6 +367,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
       obtain ⟨rfl, r, rfl⟩ := hg
       obtain ⟨rfl, htl, hj⟩ := kid_live hi hu hgu
       obtain ⟨rO, ho⟩ := hi.own
+      have h0 : ({ m with current := 1 } : Mem).tlsOf 1 = #[] := hi.fresh r hgu
       have ho' := ho.current 1
       have hp : KidA none (ownOf G m 1) := by
         have hK := hi.kids none r hgu

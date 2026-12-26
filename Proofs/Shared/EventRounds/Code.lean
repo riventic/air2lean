@@ -203,7 +203,7 @@ include hE
 
 theorem waitPlain_ok (R : FAssn) {σ : Type} {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res}
     (hK : timed R rM) {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ)
-    (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    (_ : m.current = 0) (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
     (K.P io).WP 0 ((waitPlain K.Ev sPtr io).run s) (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
       ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d := by
   have hpl := timed_plain hK
@@ -220,7 +220,7 @@ theorem waitRetry_ok {T : Type} {Ok Ends Expired : T → Prop}
       (K.P io).inv G m → eti.Ready 0 r m)
     {σ : Type} {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed (eti.clock io) rM)
     {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ)
-    (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    (_ : m.current = 0) (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
     (K.P io).WP 0 ((waitRetry K.Ev (fun p io => eti.waitTimeout p io to) sPtr io).run s)
       (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
         ∃ rM', timed (eti.clock io) rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m')
@@ -292,7 +292,7 @@ variable {R : FAssn}
   -- round's task has set the event
   (hw : ∀ {σ : Type} {q₀ q₁ : Ph}, Waits q₀ q₁ → ∀ {rM : Res}, timed R rM →
     ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ),
-    (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m →
+    m.current = 0 → (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m →
     (K.P io).WP 0 ((K.wait sPtr io).run s) (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
       ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d)
 
@@ -301,7 +301,7 @@ include hw
 
 /-- **A round of `main`**: it waits for the round's task and reads the value. -/
 theorem next_wp {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed R rM) {G : ThreadId → Gh}
-    {m : Mem} {d : Nat} (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
+    {m : Mem} {d : Nat} (hc₀ : m.current = 0) (hi : (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m) :
     (K.P io).WP 0 (K.next sPtr io) (fun r G' m' _ => r = BitVec.ofNat 32 q₁.val ∧ m'.current = 0 ∧
       ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d := by
   obtain ⟨σ, E, _, ret, fin, he, hfin⟩ := K.next_eq
@@ -309,7 +309,7 @@ theorem next_wp {q₀ q₁ : Ph} (hq : Waits q₀ q₁) {rM : Res} (hK : timed R
   have hl : q₁ ≠ .hl := by rcases ha with rfl | rfl <;> decide
   rw [he, nextOf, StateT.run'_eq, StateT.run_bind, map_bind, bind_assoc]
   clear he
-  refine WP.bind (WP.mono (fun x G₁ m₁ d₁ h => ?_) (hw hq hK default hi))
+  refine WP.bind (WP.mono (fun x G₁ m₁ d₁ h => ?_) (hw hq hK default hc₀ hi))
   obtain ⟨rfl, hc, rM', hK', hi'⟩ := h
   clear hw hi hK
   have hpl := timed_plain hK'
@@ -372,7 +372,7 @@ variable {gs : List (Array Byte × Nat × BlockKind)} (hfit : Mem.GlobalsFit gs)
   (hw : letI := K.site gs V
     ∀ {σ : Type} {q₀ q₁ : Ph}, Waits q₀ q₁ → ∀ {rM : Res}, timed R rM →
     ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} (s : σ),
-    (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m →
+    m.current = 0 → (K.P io).inv (upd G 0 (gO rM { ph := q₀ })) m →
     (K.P io).WP 0 ((K.wait sPtr io).run s) (fun r G' m' _ => r = ((), s) ∧ m'.current = 0 ∧
       ∃ rM', timed R rM' ∧ (K.P io).inv (upd G' 0 (gO rM' { ph := q₁ })) m') G m d)
 

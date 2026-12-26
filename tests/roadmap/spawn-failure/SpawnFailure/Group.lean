@@ -705,7 +705,7 @@ theorem await_spec {σ : Type} {s : σ} (io : Io) (B : Blks) {G : ThreadId → G
           · simp only [upd, h0, ↓reduceIte]
         have ho₃ : FOwned (ownOf (upd G 0 (.main .async w h B)) m) h m₃ := by
           rw [← hm₃]; exact ho.keep rfl rfl rfl rfl rfl
-        rw [e]; exact ho₃.setThread _ _
+        rw [e]; exact ho₃.setThread _ _ fun _ => by rw [Mem.tlsOf, r1]; rfl
       · by_cases h0 : u = 0
         · subst h0; rw [upd_self] at hu; cases hu
         · rw [upd_ne _ _ h0] at hu
@@ -802,11 +802,11 @@ theorem final_joined {G : ThreadId → Gh} {m : Mem} {ph : Ph} {w : BitVec 32} {
   have hget : m.threads[i]? = some m.threads[i] := Array.getElem?_eq_getElem hil
   rcases hph with rfl | rfl
   · have : i = 0 := by have := hsh.1; omega
-    subst this; rw [Option.some.inj (hget.symm.trans hi.t0)]
+    subst this; rw [Option.some.inj (hget.symm.trans hi.t0)] <;> rfl
   · obtain ⟨hsz, ⟨gt, r1⟩, -⟩ := hsh
     rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · rw [Option.some.inj (hget.symm.trans hi.t0)]
-    · rw [Option.some.inj (hget.symm.trans r1)]
+    · rw [Option.some.inj (hget.symm.trans hi.t0)] <;> rfl
+    · rw [Option.some.inj (hget.symm.trans r1)] <;> rfl
 
 /-! ## `main` -/
 

@@ -72,7 +72,8 @@ stated as possibilities (`∃ σ, …`, witnessed by `Placement.fresh`).
 ## Pointer equality
 
 `==` and `!=` on pointers of every kind compare addresses (`Zig.ptrEqAddr`; `Zig.optPtrEqAddr`
-for `?*T`), as LLVM's `icmp` does. Two pointers with different provenance at the same address
+for `?*T`), as LLVM's `icmp` does, and so does a `switch` on a pointer
+([architecture-audit/pointer-switch.md](architecture-audit/pointer-switch.md)). Two pointers with different provenance at the same address
 are equal (`Proofs/Pointers/Proofs.lean`, `same_address`). Block identity is used only for
 liveness and provenance: an access, `free` and `@ptrFromInt`'s provenance recovery
 ([address-reuse.md](address-reuse.md)).

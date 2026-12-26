@@ -31,8 +31,11 @@ translate() {
 }
 
 programs="a a_reordered b"
+# std's `mem.Allocator.dupe` with the functions that it calls.
+dupe=mem.Allocator.dupe,mem.Allocator.alloc,mem.Allocator.rawAlloc,mem.Alignment.,mem.absorbSentinel
+dupe+=,mem.bytesAsSlice,mem.sliceAsBytes,math.isPowerOfTwo,math.mul,math.compare,debug.assert
 for p in $programs; do
-  export_air "$p" "$p.,lib."
+  export_air "$p" "$p.,lib.,$dupe"
   translate "$p" || { cat "$work/$p.translate.log" >&2; fail "translation of $p.zig failed"; }
 done
 python3 "$fixture/check_instances.py" "$work" $programs

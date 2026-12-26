@@ -9,8 +9,9 @@ ZIG_SOURCE is the pristine compiler source tree of Zig 0.17.1 (`scripts/cas.py s
 1. Every feature name of the table is a `std.Target.<arch>.Feature` name
    (`lib/std/Target/x86.zig`, `aarch64.zig`): the spelling of `profile.features`.
 2. x86_64: every mnemonic of the table is a mnemonic of `src/codegen/x86_64/encodings.zon`, and
-   its features are the feature column of that file over the general-register rows, without
-   the x86-64 base (`BASE`), except the documented stricter rows (`STRICTER`).
+   its features are the feature column of that file over the general-register rows (for a
+   mnemonic without one, over the `xmm` rows), without the x86-64 base (`BASE`), except the
+   documented stricter rows (`STRICTER`).
 3. aarch64: no pattern of a feature-free mnemonic has a `.requires` in
    `src/codegen/aarch64/instructions.zon`; the mnemonics that file lacks are
    `GENERIC_AARCH64`. (It has no `crc32*` pattern either; `crc` is checked as a feature name only.)
@@ -37,6 +38,8 @@ GENERIC_AARCH64 = {"cmp", "cmn", "negs", "ngc", "ngcs", "bic", "bics", "orn", "e
                    "ccmp", "ccmn"}
 # Operand kinds outside the general-register subset.
 OTHER_OPERAND = re.compile(r"^(xmm|ymm|zmm|mm|st|sreg|cr|dr)")
+# Operand kinds of the vector instructions on 128-bit registers (no `ymm`, no AVX-512 mask).
+XMM_OPERAND = re.compile(r"xmm0?|xmm_m128|m128|imm8")
 ROW = re.compile(r'^\s*\.\{\s*\.(@"[^"]+"|\w+),\s*\.\w+,\s*\.\{([^}]*)\},\s*\.\{[^}]*\},\s*\d+,\s*\.\w+,'
                  r'\s*\.(@"[^"]+"|\w+)\s*\},', re.M)
 
@@ -52,16 +55,22 @@ def feature_names(path):
 
 
 def x86_encodings(path):
-    """mnemonic -> features of its general-register rows, without BASE and 32-bit-only rows."""
-    found = {}
+    """mnemonic -> features of its general-register rows (of its `xmm` rows when it has none),
+    without BASE and 32-bit-only rows."""
+    general, vector = {}, {}
     for mnemonic, operands, feature in ROW.findall(path.read_text()):
         kinds = [o.strip().lstrip(".") for o in operands.split(",") if o.strip()]
         feature = unquote(feature)
-        if any(OTHER_OPERAND.match(k) for k in kinds) or feature.endswith("32bit"):
+        if feature.endswith("32bit"):
             continue
-        feature = feature.removesuffix(" 64bit")
-        found.setdefault(unquote(mnemonic), set()).update({feature} - BASE)
-    return found
+        if not any(OTHER_OPERAND.match(k) for k in kinds):
+            found = general
+        elif all(XMM_OPERAND.fullmatch(k) for k in kinds):
+            found = vector
+        else:
+            continue
+        found.setdefault(unquote(mnemonic), set()).update(set(feature.split()) - BASE)
+    return vector | general
 
 
 def aarch64_requires(path):
@@ -95,7 +104,7 @@ def main(table_path, source):
             continue  # prefixes are not rows of encodings.zon (`Instruction.Prefix`)
         for mnemonic in row["mnemonics"]:
             if mnemonic not in encodings:
-                errors.append(f"x86_64: '{mnemonic}' has no general-register row in encodings.zon")
+                errors.append(f"x86_64: '{mnemonic}' has no general-register or xmm row in encodings.zon")
                 continue
             want = STRICTER.get(mnemonic, encodings[mnemonic])
             if mnemonic in STRICTER and not encodings[mnemonic] <= want:

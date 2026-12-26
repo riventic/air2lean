@@ -87,7 +87,7 @@ theorem w_Qe : Wakes Qe := wakes (by decide +kernel) (by decide +kernel) (by dec
 def Joins (m : Mem) : Prop := ((Thread.join 1).run (cur m 0)).run =
     some (.ok ((), after (Thread.join 1) (cur m 0))) ∧
   ((after (Thread.join 1) (cur m 0)).ticks,
-    (after (Thread.join 1) (cur m 0)).threads.all (·.joined),
+    (after (Thread.join 1) (cur m 0)).threads.all fun r => r.joined && !r.released,
     (after (Thread.join 1) (cur m 0)).threads.size) = (1, true, 2)
 theorem j_R : Joins R := ⟨run_unit (by decide +kernel), by decide +kernel⟩
 theorem j_Rs : Joins Rs := ⟨run_unit (by decide +kernel), by decide +kernel⟩
@@ -218,10 +218,10 @@ theorem waiter_safe : ∀ (n : Nat) (G : ThreadId → Nat) (m : Mem), G 1 = 1 �
       rw [this]
       refine ⟨rfl, 1, by rw [hG]; exact ⟨.inr (.inl ⟨h0, h1, hs⟩), h2⟩, ?_, ?_⟩
       · intro cr hcr; cases hcr
-        refine ⟨0, ⟨by simp [proto], fun G' m' hg hi hq => ?_⟩, by rw [hG]; simp; omega, .inr ⟨by rw [hG]; exact Nat.le_refl _, ?_⟩⟩
+        refine ⟨0, ⟨by simp [proto], fun _ _ _ _ _ h => absurd ((due_iff _ _).mp h).1 (by decide),
+          fun G' _ m' hg _ hi _ hq => ?_⟩, by rw [hG]; simp; omega, .inr ⟨by rw [hG]; exact Nat.le_refl _, ?_⟩⟩
         · have := asleep_main (by simpa [hg] using (show Inv (G' 0) (G' 1) m' from hi.1)) hq
-          exact ⟨fun h => absurd ((due_iff _ _).mp h).1 (by decide), 0, by rw [this.2.1]; decide,
-            (due_iff _ _).mpr ⟨rfl, this.1⟩⟩
+          exact ⟨0, by rw [this.2.1]; decide, (due_iff _ _).mpr ⟨rfl, this.1⟩⟩
         · rw [hG]
           exact ⟨fun h => absurd ((due_iff _ _).mp h).1 (by decide), fun _ _ h => h, 0,
             by rw [hv.1]; decide, (due_iff _ _).mpr ⟨rfl, .inr h0⟩⟩

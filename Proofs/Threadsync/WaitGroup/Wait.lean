@@ -44,7 +44,7 @@ theorem U_main {G : ThreadId → Gh} {rX : Res} {m m' : Mem} {x₁ : X} (hu : U 
   obtain ⟨hwG, hhG⟩ := hu.wg.fields_size hb ha hf hts hclk
   obtain ⟨hwE, hhE⟩ := hu.ev.fields_size hb ha hf hts hclk
   have hkE : EV.key m' = EV.key m := Mem.wordKey_of_blocks hb _ _ _
-  have hkL : (L Lo).key m' = (L Lo).key m := Mem.wordKey_of_blocks hb _ _ _
+  have hkL : (L Lo).key m' = (L Lo).key m := (L Lo).key_of_blocks hb
   have hI : E.Inv (L Lo) (upd G 0 ((G 0).1, x₁)) m' :=
     hu.einv.frame (t := 0) (fun u hu => upd_ne _ _ hu) (by rw [upd_self]; exact he)
       (by rw [upd_self]; rfl) hhE hw hclk (Nat.le_of_eq hts.symm)
