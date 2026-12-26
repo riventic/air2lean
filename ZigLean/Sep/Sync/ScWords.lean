@@ -822,12 +822,11 @@ section Threads
 
 variable {Tgt σ α : Type} {P : Proto Tgt (Res × X)} {s : σ} {n : Nat}
 
-/-- **A step of a thread's own code** (module doc): a thread triple on its part and the
-token `cur t`, whose run keeps every
-thread on the SC order (`hsc`, by the run facts of `ZigLean/Sep/Thread/AllOnSc.lean`; nothing to show
+/-- **A step of a thread's own code** (module doc): a thread triple on its part and the token `cur t`,
+whose run keeps every thread on the SC order (`hsc`, by the run facts of `ZigLean/Sep/Thread/AllOnSc.lean`; nothing to show
 without a word). -/
 theorem Of.step_wpCur (hP : S.Of P) {e : MemM α} {Pa : FAssn} {Qa : α → FAssn} (hl : S.live x)
-    (hi : P.inv (upd G t (r, x)) m) (hc : m.current = t) 
+    (hi : P.inv (upd G t (r, x)) m) (hc : m.current = t)
     (htt : FTTriple (Pa ⋆ cur t) e (fun a => Qa a ⋆ cur t)) (hpa : Pa r)
     (hsc : ι → ∀ a m', (e.run m).run = some (.ok (a, m')) → m.AllOnSc → m'.AllOnSc)
     {Q : α → (ThreadId → Res × X) → Mem → Nat → Prop}
@@ -854,13 +853,13 @@ theorem Of.step_wp (hP : S.Of P) {e : MemM α} {Pa : FAssn} {Qa : α → FAssn} 
     P.WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n :=
   hP.step_wpCur hl hi hc htt.frame hpa hsc h
 
-/-- **A call of a concurrent function on `t`'s own part and the token `cur t`** (`WP.call_steps` with `Of.step_wpCur`), in a
-protocol without a word (`hι`: the call's steps need not keep the threads on the SC order; a clock read or
+/-- **A call of a concurrent function on `t`'s own part and the token `cur t`** (`WP.call_steps` with
+`Of.step_wpCur`), in a protocol without a word (`hι`: the call's steps need not keep the threads on the SC order; a clock read or
 a futex wait leaves it). The call may stop, and other threads run then: the caller's postcondition is for
 every ghost value and memory of the invariant in which `t` has the part of the call's post. -/
 theorem Of.call_wpCur (hP : S.Of P) (hι : ι → False) {e : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
-    (hx : CTriple (Pa ⋆ cur t) e (fun a => Qa a ⋆ cur t)) (hl : S.live x) (hi : P.inv (upd G t (r, x)) m) (hc : m.current = t)
-    (hpa : Pa r) {Q : α → (ThreadId → Res × X) → Mem → Nat → Prop}
+    (hx : CTriple (Pa ⋆ cur t) e (fun a => Qa a ⋆ cur t)) (hl : S.live x)
+    (hi : P.inv (upd G t (r, x)) m) (hc : m.current = t) (hpa : Pa r) {Q : α → (ThreadId → Res × X) → Mem → Nat → Prop}
     (h : ∀ a G₁ m' r' k, k ≤ n → Qa a r' → m'.current = t → P.inv (upd G₁ t (r', x)) m' → Q a G₁ m' k) :
     P.WP t e Q G m n := by
   refine WP.of_upd (g := (r, x)) hP.cost (WP.mono (fun a G₁ m₁ d₁ ⟨hd, r', hq, hc₁, hi₁⟩ g' =>

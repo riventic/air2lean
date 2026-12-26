@@ -34,7 +34,8 @@
 # memory that the invariant describes, by the caller's equations, `∃` lemmas and run lemmas, with
 # cases that must stay open; WPOsFutex: the OS futex
 # rows of std's Thread.Futex at a lock's word, by the rows' rules and the lock's OS wait and wake
-# rules; LockQueue: a lock step queues only its own thread, `LockWord.Step.newQ`) and total stack
+# rules; LockQueue: a lock step queues only its own thread, `LockWord.Step.newQ`; TlsPtr: a contract
+# that reads and writes a `threadlocal`, and none without the running thread's fragment) and total stack
 # pushes of a thread with a stack budget
 # (Stack: the token rules, a thread, the start, rejected pushes without room; Room: the stack
 # room of a contract in both stack modes and both logics, rejected needs above it) and step ticks

@@ -1557,12 +1557,12 @@ theorem task_wp_value {body : Result α} {v : α} {slot : Ptr} {tgt : Tgt} {A : 
   task_wp_value_of hi hp hslot hbody rfl (fun w hw => by rw [hw]; exact hs) hal
 
 /-- **A call of a concurrent function by a thread of the protocol**: the call's `CTriple` on a
-portion of the thread's part and the token `cur t`, next to the portion `F` that it keeps. `mk r` is the thread's ghost
-value with the part `r`. The call can stop, and other threads run then. The protocol owes that the
+portion of the thread's part and the token `cur t`, next to the portion `F` that it keeps. `mk r` is the
+thread's ghost value with the part `r`. The call can stop, and other threads run then. The protocol owes that the
 thread is live (`hlive`) and that a step on its part which leaves `F` keeps the invariant
 (`hstep`). -/
 theorem wp_callCur {β : Type} {t : ThreadId} {mk : Res → Gh Tgt} {F Pa : FAssn} {x : ConcM Tgt β}
-    {Qa : β → FAssn} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} 
+    {Qa : β → FAssn} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res}
     (hx : CTriple (Pa ⋆ cur t) x (fun v => Qa v ⋆ cur t))
     (hmk : ∀ r, (mk r).res = r)
     (hlive : ∀ {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}, Inv slotOf Done R (upd G t (mk r)) m →
@@ -1594,8 +1594,8 @@ theorem wp_callCur {β : Type} {t : ThreadId} {mk : Res → Gh Tgt} {F Pa : FAss
     have hnc := ho.part_noCur hR
     have how := ho.owns t htl
     rw [hown (hi.current t)] at hh how hnc
-    exact ⟨⟨_, (hh.split hd).addCur (by simpa only [Ghost.add_assoc] using hnc)⟩, ⟨ho.csize ▸ htl, ho.conc.1, ho.conc.2.1⟩, how.sepL rfl rfl,
-      ho.conc.2.2⟩
+    exact ⟨⟨_, (hh.split hd).addCur (by simpa only [Ghost.add_assoc] using hnc)⟩,
+      ⟨ho.csize ▸ htl, ho.conc.1, ho.conc.2.1⟩, how.sepL rfl rfl, ho.conc.2.2⟩
   · rintro β y Pb Qb htt G m m' r v hi ⟨rb, hg, hrb⟩ hp hr
     replace hi : Inv slotOf Done R G m := hi
     rw [← upd_same G t, hg] at hi

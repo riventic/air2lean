@@ -1,3 +1,4 @@
+import ZigLean.Sep.Thread.ThreadCall
 import ZigLean.Sep.Thread.ThreadTls
 import ZigLean.Sep.Fsym.AutoAll
 
@@ -59,19 +60,18 @@ abbrev gs : List (Array Byte × Nat × BlockKind) := [(Enc.encode (7 : BitVec 32
 /-- **The program's start gives `main` its fragments**: the two increments of `main` return, with 8. -/
 theorem main_run (σ : Placement) :
     ∃ m', (bump 0 >>= fun _ => bump 0).run ((Mem.ofGlobals σ gs).mainTls #[0]) = pure (8, m') := by
-  obtain ⟨r, m', r', hr, -, hq, -⟩ := FTotalTriple.run_init_tls (Q := fun r => ⟪r = 8⟫ ⋆ fun _ => True) σ gs
+  have hp {A B C D E : FAssn} {r : Res} (h : ((A ⋆ (B ⋆ C) ⋆ D) ⋆ E) r) : ((E ⋆ (A ⋆ B)) ⋆ (C ⋆ D)) r :=
+    ac_cast h (by ac_rfl)
+  have ht := ((twice (t := 0) (key := 0) (b := 0) (ids := #[0].map fun k => (k, k)) (v := 7) (by simp)).frame
+    (R := fun _ => True)).conseq
+      (P' := (tlsRec 0 (#[0].map fun k => (k, k)) ⋆ globals gs ⋆ plain) ⋆ cur 0) (Q' := fun r => ⟪r = 8⟫ ⋆ fun _ => True)
+      (fun _ h => sep_mono_right (fun _ _ => trivial) (hp (sep_mono_left (fun _ h => sep_mono_right
+        (fun _ h => sep_mono_left (fun _ h => globals_pts (gs := gs) (j := 0) (a := 4) (K := .global) rfl
+          (LawfulEnc.size_encode _) (LawfulEnc.decode_encode (7 : BitVec 32)) (by decide) (by decide) h) h) h) h)))
+      fun _ _ h => let ⟨e, _⟩ := sep_lift.mp (sep_assoc h); sep_lift.mpr ⟨e, trivial⟩
+  obtain ⟨r, m', r', hr, -, hq, -⟩ := ht.run_init_tls σ gs
     (by simp [Mem.GlobalsFit, gs, LawfulEnc.size_encode_u32])
     (by intro g hg; simp at hg; subst hg; rfl) #[0]
-    (c := bump 0 >>= fun _ => bump 0)
-    ((twice (t := 0) (key := 0) (b := 0) (ids := #[0].map fun k => (k, k)) (v := 7) (by simp)).frame
-      (R := fun _ => True) |>.conseq (fun r h => ?_) fun r _ h => ?_)
-  rotate_left
-  · have h1 := sep_mono_right (sep_mono_right (sep_mono_left fun _ => globals_pts (j := 0) rfl
-      (LawfulEnc.size_encode _) (LawfulEnc.decode_encode (7 : BitVec 32)) (by decide) (by decide)))
-      (sep_comm h)
-    exact sep_mono_right (fun _ _ => trivial) (ac_cast h1 (by ac_rfl))
-  · obtain ⟨e, h⟩ := sep_lift.mp (sep_assoc h)
-    exact sep_lift.mpr ⟨e, trivial⟩
   obtain ⟨rfl, -⟩ := sep_lift.mp hq
   exact ⟨m', hr⟩
 
@@ -128,8 +128,9 @@ theorem other_thread_memory (σ : Placement) {Tgt α : Type} {Q : α → FAssn} 
     clocks := m₀.clocks.push m₀.clocks[0]! }
   have hs : m₀.FSeq := Mem.init_fseq σ [] (by simp [Mem.GlobalsFit])
   have h0 : Holds m ⟨FHeap.empty, Know.none, Ghost.unit⟩ ⟨FHeap.empty, Know.none, Ghost.unit⟩ := by
+    have hb : m.blocks = #[] := Array.eq_empty_of_size_eq_zero (by simpa using Mem.ofGlobals_size σ [])
     have h := holds_exts (m := m) (h := FHeap.empty) (k := Know.none) (E := fun _ => none)
-      (fun _ _ h => by cases h) (fun _ h => h.elim) (exts_true fun _ _ _ h => by cases h)
+      ⟨fun l => by simp [Mem.heap, hb, FHeap.empty], fun _ _ h => by cases h⟩ (fun _ h => h.elim) (exts_true fun _ _ _ h => by cases h)
       (Mem.noStack_of_stacks rfl)
     rwa [Ghost.exts_none] at h
   have h1 := (h0.see (k := .tls 1) (v := #[(key, b)]) id (.inr rfl)).addCur fun v => by simp [Ghost.envAt]

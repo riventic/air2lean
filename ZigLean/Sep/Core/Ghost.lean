@@ -1291,10 +1291,10 @@ theorem Holds.cur_cases {m : Mem} {r rF : Res} (hh : Holds m r rF) :
 
 The environment components (`EnvKey`, `Mem.env`: the device state `Mem.dev` with its oracles and
 trace, L13; the installed host `Mem.host`, ENV-01/03; the clock-read count `Mem.os.clockReads`,
-OSK-01; the `threadlocal` instances of a thread, `Mem.tlsOf`) are ghost components, one family with two kinds of fragments (`EnvPart`; maintainer decisions
-2026-11-25 for the device state, 2026-12-17 option (B) of PR #1135 for the family, 2026-12-25 option
-(R) of PR #1496 for the shared kind). What the memory demands of them is `EnvKey.Auth`
-(`MemAuth.env`).
+OSK-01; the `threadlocal` instances of a thread, `Mem.tlsOf`) are ghost components, one family with
+two kinds of fragments (`EnvPart`; maintainer decisions 2026-11-25 for the device state, 2026-12-17
+option (B) of PR #1135 for the family, 2026-12-25 option (R) of PR #1496 for the shared kind). What
+the memory demands of them is `EnvKey.Auth` (`MemAuth.env`).
 
 * **`envOwn k v`**, exclusive: it names the memory's value (`Holds.env`), nothing else holds a fragment
   of `k` beside it (`Holds.envOwn_excl`, `Holds.envSeen_excl`), and `k`'s own primitive replaces both
