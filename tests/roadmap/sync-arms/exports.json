@@ -1,0 +1,28 @@
+{
+  "exports": [
+    {
+      "out": "air/{version}",
+      "source": "sync_arms.zig",
+      "filter": "sync_arms.",
+      "versions": ["0.16.0", "0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air-s390x",
+      "source": "sync_arms.zig",
+      "filter": "sync_arms.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "s390x-linux", "-mcpu=baseline"],
+      "cwd": "repo"
+    },
+    {
+      "out": "air-darwin",
+      "source": "unfair_arms.zig",
+      "filter": "unfair_arms.,Thread.Mutex.lock,Thread.Mutex.unlock,Thread.Mutex.tryLock",
+      "versions": ["0.15.2"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "aarch64-macos", "-mcpu=baseline"],
+      "cwd": "repo"
+    }
+  ]
+}

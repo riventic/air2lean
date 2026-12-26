@@ -837,14 +837,15 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   | .br _ v | .ret v => vals [v]
   | .call (.func n _ worker) args =>
     match Sem.boundFn? f n with
-    | some .spawn => do  -- its configuration is not read (`Sem.evalBound`)
-      for v in args.toList.drop 1 do
+    | some fn => do
+      -- The configuration of `Thread.spawn` is not read (`Sem.evalBound`).
+      for (v, k) in (args.toList.zipIdx).drop (if fn == .spawn then 1 else 0) do
         match v with
         | .agg t _ => do
+          unless fn.spawnArgs? == some k do throw s!"inst {i.id}: an operand outside the fragment"
           captured t
           unless (constTuple? f v).isSome do throw s!"inst {i.id}: a captured constant outside the fragment"
         | v => vals [v]
-    | some _ => vals args.toList
     | none => if worker.isSome then throw s!"inst {i.id}: a call with a function argument" else vals args.toList
   | .call .. => throw s!"inst {i.id}: an indirect call"
   | .condBr c _ _ => vals [c]
@@ -869,16 +870,23 @@ def registers (f : Func) : Array InstId :=
   ((allInsts f.body).filterMap fun i => if (i.op matches .alloc) && Sem.regAlloc f i.id then some i.id else none)
     |>.qsort (· < ·)
 
+/-- The type of each instruction of `f`. -/
+def instTys (f : Func) : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
+
+/-- The functions that `f` calls. The task of an `Io.Group.async` is one: the caller can run it itself. -/
 def callsIn (f : Func) : Array String :=
+  (allInsts f.body).flatMap fun i => match i.op with
+    | .call (.func n _ worker) _ =>
+      #[n] ++ if Sem.boundFn? f n == some ThreadFn.groupAsync then worker.toArray else #[]
+    | _ => #[]
+
+/-- The functions that `f` starts as threads or as tasks of an `Io.Group`, each with the row of its call. -/
+def tasksIn (f : Func) : Array (String × ThreadFn) :=
   (allInsts f.body).filterMap fun i => match i.op with
-    | .call (.func n _ _) _ => some n
+    | .call (.func n _ (some worker)) _ => (Sem.boundFn? f n).map (worker, ·)
     | _ => none
 
-/-- The functions that `f` spawns as threads. -/
-def spawnsIn (f : Func) : Array String :=
-  (allInsts f.body).filterMap fun i => match i.op with
-    | .call (.func n _ worker) _ => if Sem.boundFn? f n == some ThreadFn.spawn then worker else none
-    | _ => none
+def spawnsIn (f : Func) : Array String := (tasksIn f).map (·.1)
 
 /-- The functions of the program that `f` runs or spawns: a certificate of `f` needs theirs. -/
 def usesIn (f : Func) : Array String := callsIn f ++ spawnsIn f
@@ -1353,27 +1361,50 @@ def viewCallsOf (funcs : Array Func) (f : Func) : Except String (List Sem.ViewCa
   pure (cs.foldl (init := []) fun seen c =>
     if seen.any fun s => s.name == c.name && s.slots == c.slots then seen else seen ++ [c])
 
+/-- The type of the value that a futex wait expects in its word. -/
+def futexTy? (f : Func) (tys : Std.HashMap InstId TyId) (args : Array Val) : Option TyId :=
+  args[2]?.bind fun v => match v with
+    | .inst k => tys[k]?
+    | v => v.constTy?.filter fun _ => simpleVal f v
+
+/-- The dictionary of a futex word of type `t` as a term, with the rules for it (`Sem.Cert.futexWait_int`,
+`futexWait_enum`). -/
+def futexDict? (f : Func) (t : TyId) : Option String :=
+  match f.types[t]? with
+  | some (.int s 32) => some s!"intPacked {bool s} 32"
+  | some (.enum _ tag exhaustive fields) => match f.types[tag]? with
+    | some (.int s 32) => if isEnumTy f t then
+        some s!"enumPacked {bool s} 32 {bool exhaustive} #{list (fun (a, b) => s!"({str a}, {int b})") fields}" else none
+    | _ => none
+  | _ => none
+
 /-- Why the concurrent function `f` (`Zig.ConcM`) is outside the certificate fragment, before the
 reasons that every function has (`localReason`). -/
 def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
   if ownerCheckedUnlocks.contains f.name then
     throw "starts with the owner check of a mutex unlock, which no AIR operation does"
+  let tys := instTys f
   for i in allInsts f.body do
-    let .call (.func n _ worker) _ := i.op | continue
+    let .call (.func n _ worker) args := i.op | continue
     let some fn := Sem.boundFn? f n | continue
+    -- Every row but the futures' has the one rule `Sem.RowCall.run_eq`. No wildcard: a new row needs a decision.
     match fn with
-    | .spawn =>
+    | .spawn | .groupAsync | .groupConcurrent =>
       if let some why := spawn.outside then throw s!"spawns a thread, and {why}"
-      let some (w, _, g, fields) := worker.bind fun w => spawn.targets.find? (·.1 == w)
+      let some (w, _, g, fields) := worker.bind fun w =>
+          (if fn == .spawn then spawn.targets else spawn.groups).find? (·.1 == w)
         | throw s!"calls `{n}`, whose spawned function is unknown"
       unless fields.all fun t => (scalar? g t).isSome do
         throw s!"spawns `{w}` with a captured value outside the fragment"
       -- A step unfolds the encoding of a struct, and the equation of the target (`target_<fn>`) is over it.
       unless (structsIn g fields).isEmpty do throw s!"spawns `{w}` with a captured struct, which has no certificate rule"
-    | .join | .detach => pure ()
+    | .futexWait | .futexWaitU =>
+      unless ((futexTy? f tys args).bind (futexDict? f)).isSome do
+        throw s!"calls `{n}` on a word that is no 32-bit integer or enum"
+    | .join | .detach | .futexWake | .osLock | .osUnlock | .osTryLock | .groupAwait | .groupCancel | .checkCancel =>
+      pure ()
     | .futureAsync | .futureAwait | .futureCancel =>
       throw s!"calls `{n}`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)"
-    | _ => throw s!"calls `{n}`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)"
 
 /-- Split the functions into the certificate fragment (closed under direct calls) and the
 others, each with a reason. -/
@@ -1900,7 +1931,7 @@ def localFacts (f : Func) (air : String) : Except String (Array String) := do
 /-- The facts of `f`'s types that a step of a concurrent function rewrites with: the kind of each atomic
 op's pointee (`Sem.atomicFor?`), the parts of each aggregate (`Sem.initCount?`, `Sem.sentinelValue?`) and the value of each constant one (`constTuple?`). -/
 def concFacts (f : Func) (air : String) : List String × Array String := Id.run do
-  let tys : Std.HashMap InstId TyId := (allInsts f.body).foldl (fun m i => m.insert i.id i.ty) {}
+  let tys := instTys f
   let mut uses : Array (Sem.AtomicUse × String × TyId) := #[]
   for i in allInsts f.body do
     let some (u, su, p) := (match i.op with
@@ -1941,6 +1972,19 @@ def concFacts (f : Func) (air : String) : List String × Array String := Id.run 
     let n := names.length
     names := names ++ [s!"{air}_const{n}"]
     out := out.push s!"theorem {air}_const{n} : constAgg {air}.noBody {v} = pure ({w}) := rfl"
+  -- The word of each futex wait: its dictionary, and an enum's bits in the generated instance.
+  let words := (allInsts f.body).filterMap fun i => match i.op with
+    | .call (.func n ..) args =>
+      if (Sem.boundFn? f n).any fun fn => fn matches .futexWait | .futexWaitU then futexTy? f tys args else none
+    | _ => none
+  for t in words.toList.eraseDups do
+    let some d := futexDict? f t | continue
+    names := names ++ [s!"{air}_word{t}"]
+    out := out.push s!"theorem {air}_word{t} : packable? {air} {t} = some ({d}) := rfl"
+    if let some (.enum n ..) := f.types[t]? then
+      names := names ++ [s!"{air}_wordBits{t}"]
+      out := out.push
+        s!"theorem {air}_wordBits{t} (v : {enumName n}) : Zig.Packed.toBits v = {enumName n}.bits v := rfl"
   return (names, out)
 
 /-- The loop machinery of a function with loops (`docs/air-semantics.md` §Loops): its AIR's field
@@ -3518,13 +3562,20 @@ private structure CertTarget where
   ctor : String
   /-- The captured fields, `c<i>` each. -/
   fields : Array Scalar
+  /-- A task of an `Io.Group`: the constructor has the group, `g`. -/
+  group : Bool
 
 private def CertTarget.binders (t : CertTarget) : String :=
-  String.join (t.fields.mapIdx (fun i sc => s!" (c{i} : {sc.lean})")).toList
+  (if t.group then " (g : Zig.Ptr)" else "") ++
+    String.join (t.fields.mapIdx (fun i sc => s!" (c{i} : {sc.lean})")).toList
 
-/-- The target with the captured fields `vs`. -/
-private def CertTarget.term (t : CertTarget) (vs : Array String) : String :=
-  s!"(.{t.ctor} {if vs.size == 1 then vs[0]! else s!"({", ".intercalate vs.toList})"})"
+/-- The target with the captured fields `vs`, in the group `g`. -/
+private def CertTarget.term (t : CertTarget) (vs : Array String) (g : String := "g") : String :=
+  s!"(.{t.ctor} {if t.group then g ++ " " else ""}{if vs.size == 1 then vs[0]! else s!"({", ".intercalate vs.toList})"})"
+
+/-- The names of the target's facts end with it. -/
+private def CertTarget.stem (t : CertTarget) (declOf : Func → String) : String :=
+  declOf t.f ++ if t.group then "_task" else ""
 
 private def CertTarget.vars (t : CertTarget) : Array String := t.fields.mapIdx fun i _ => s!"c{i}"
 
@@ -3535,9 +3586,9 @@ private def CertTarget.args (t : CertTarget) : String :=
 private def certTargets (spawn : CertSpawn) (certified : Array Func) : Array CertTarget × Array String := Id.run do
   let mut covered := #[]
   let mut others := spawn.futures
-  for (w, ctor, g, fields) in spawn.targets do
+  for ((w, ctor, g, fields), group) in spawn.targets.map (·, false) ++ spawn.groups.map (·, true) do
     match certified.find? (·.name == w), fields.mapM (scalar? g), spawn.outside with
-    | some f, some fields, none => covered := covered.push { f, ctor, fields }
+    | some f, some fields, none => covered := covered.push { f, ctor, fields, group }
     | _, _, _ => others := others.push ctor
   return (covered, others)
 
@@ -3546,22 +3597,36 @@ rewrites of a spawn. -/
 private def targetsCert (spawn : CertSpawn) (T : String) (covered : Array CertTarget) (others : Array String)
     (declOf : Func → String) : Array String := Id.run do
   let stuck := others.map fun c => s!"    | .{c} .. => none"
-  let task := covered.map fun t => s!"    | {t.term t.vars} => some ({str t.f.name}, {t.args})"
+  let task := covered.map fun t =>
+    s!"    | {t.term t.vars "_"} => some ({str t.f.name}, {t.args})"
   let arms := task ++ stuck
+  let groups := covered.filter (·.group)
   let mut out := #["/-- The spawn targets as functions of the program on their captured arguments, and the spawn policy.",
     "A target without a task is no certified function: its child is stuck. -/",
     s!"instance targets : SpawnTargets {T} := .ofTask {spawnPolicyT spawn}",
     if arms.isEmpty then "  nofun" else "  (fun\n" ++ "\n".intercalate arms.toList ++ ")",
     "  (fun"] ++
-    covered.map (fun t =>
+    (covered.filter (!·.group)).map (fun t =>
       let args := if t.fields.isEmpty then "_" else "args"
       s!"    | {str t.f.name}, {args} => some {t.term (t.fields.mapIdx fun i sc => sc.dec i)}") ++
-    #["    | _, _ => none)", "",
+    #["    | _, _ => none)"] ++
+    -- The tasks of an `Io.Group`: the group of a target, and the target of a task in it.
+    (if groups.isEmpty then #[] else
+      #["  (fun"] ++ groups.map (fun t => s!"    | .{t.ctor} g _ => some g") ++
+      ((covered.filter (!·.group)).map (·.ctor) ++ others).map (fun c => s!"    | .{c} .. => none") ++
+      #["  )", "  (fun"] ++ groups.map (fun t =>
+        let args := if t.fields.isEmpty then "_" else "args"
+        s!"    | g, {str t.f.name}, {args} => some {t.term (t.fields.mapIdx fun i sc => sc.dec i)}") ++
+      #["    | _, _, _ => none)"]) ++ #["",
     s!"theorem spawn_policy : SpawnTargets.policy {T} = {spawnPolicyT spawn} := rfl", ""]
   for t in covered do
-    out := out ++ #[s!"theorem target_{declOf t.f}{t.binders} :",
-      s!"    SpawnTargets.target? {str t.f.name} {t.args} = some ({t.term t.vars} : {T}) :=",
-      "  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl", ""]
+    let (group, rule) := if t.group then ("(some g)", "group_ofTask") else ("none", "target_ofTask")
+    out := out ++ #[s!"theorem target_{t.stem declOf}{t.binders} :",
+      s!"    SpawnTargets.target? {group} {str t.f.name} {t.args} = some ({t.term t.vars} : {T}) :=",
+      s!"  {rule} (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl", ""]
+    if t.group then
+      out := out ++ #[s!"theorem eager_{t.stem declOf} (call : Oracle (Zig.ConcM {T})){t.binders} :",
+        s!"    eagerTask call ({t.term t.vars} : {T}) = discard (call {str t.f.name} {t.args}) := rfl", ""]
   return out
 
 /-- The dispatch equations and the statement about whole runs, after `runConc_le_gen`. -/
@@ -3569,16 +3634,18 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
     (declOf : Func → String) : Array String := Id.run do
   let mut out := #[]
   for t in covered do
-    let d := declOf t.f
+    let d := t.stem declOf
+    let run := s!"discard (genC {str t.f.name} {t.args})"
     out := out ++ #[
-      s!"/-- A thread spawned for `{t.f.name}` runs it on the captured arguments: the generated dispatcher runs",
+      s!"/-- A {if t.group then "task" else "thread"} spawned for `{t.f.name}` runs it on the captured arguments: the generated dispatcher runs",
       "the same definition. -/",
       s!"theorem dispatch_{d}{t.binders} :",
       s!"    runTask genC ({t.term t.vars} : {T}) = {ns}.dispatch {t.term t.vars} := by",
-      s!"  show (discard (genC {str t.f.name} {t.args}) : Zig.ConcM {T} Unit) = _",
+      s!"  show ({if t.group then s!"Zig.ConcM.groupTask g ({run})" else run} : Zig.ConcM {T} Unit) = _",
       s!"  simp only [genC, gen, {ns}.dispatch, Cert.discard_map, air_sem]", ""]
   let arms := covered.map (fun t =>
-      s!"  | {t.term t.vars} => exact rel_of_eq ({" ".intercalate (s!"dispatch_{declOf t.f}" :: t.vars.toList)})") ++
+      s!"  | {t.term t.vars} => exact rel_of_eq ({" ".intercalate
+        (s!"dispatch_{t.stem declOf}" :: (if t.group then ["g"] else []) ++ t.vars.toList)})") ++
     others.map fun c => s!"  | .{c} .. => exact liftMem_stuck_le _"
   out := out ++ #[s!"theorem dispatch_le (t : {T}) : Lean.Order.PartialOrder.rel (runTask genC t) ({ns}.dispatch t) := by"] ++
     (if arms.isEmpty then #["  cases t"] else #["  match t with"] ++ arms) ++ #["",
@@ -3636,7 +3703,8 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
     let (factNames, facts) := concFacts f (airName f)
     let factNames := factNames ++ if (spawnsIn f).isEmpty then [] else
       ["spawn_policy", "Option.toList_none", "Value.items?_ofList"] ++
-        ((covered.filter fun t => (spawnsIn f).contains t.f.name).map fun t => s!"target_{declOf t.f}").toList
+        (covered.toList.filter fun t => (tasksIn f).any fun (w, fn) => w == t.f.name && t.group == (fn != .spawn)).flatMap fun t =>
+          [s!"target_{t.stem declOf}"] ++ if t.group then [s!"eager_{t.stem declOf}"] else []
     let rhs := s!"{encMap s} <$> {genName f} {s.argNames}"
     let stmt := stepBudget f ++ #[
       s!"/-- `{f.name}`: the tree of the AIR semantics{if calls then ", with the generated program answering its calls," else " (under any call oracle)"} equals the generated definition's. -/",
@@ -3858,12 +3926,9 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     -- `(rfl)` keeps the fact out of `dsimp`: a definitional step would leave `simp` with a proof of
     -- `none = none`, which does not discharge the premise of `Sem.callValue_call`.
     if (panicCallee? n).isNone then if let some f := funcs[0]? then
-      let row ← match Sem.boundFn? f n with
-        | some .spawn => pure "some .spawn"
-        | some .join => pure "some .join"
-        | some .detach => pure "some .detach"
-        | some _ => throw s!"the bound call `{n}` has no certificate rule"  -- `concReason` excludes it
-        | none => pure "none"
+      let row := match Sem.boundFn? f n with
+        | some fn => s!"some {(repr fn).pretty}"
+        | none => "none"
       lines := lines.push s!"theorem bound_{k} : threadFn? {str n} {ioModelT f} = {row} := (rfl)"
       panicLemmas := panicLemmas.push (n, s!"bound_{k}")
   lines := lines.push ""

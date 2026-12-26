@@ -5994,6 +5994,8 @@ structure CertSpawn where
   /-- For each spawned function: its Zig name, its `Tgt` constructor, and the function of its first spawn
   with the types of the captured fields there. -/
   targets : Array (String × String × Func × Array TyId) := #[]
+  /-- The same for each function that a task of an `Io.Group` runs. -/
+  groups : Array (String × String × Func × Array TyId) := #[]
   /-- The `Tgt` constructors of the `Io.async` tasks. -/
   futures : Array String := #[]
   /-- Why the generated `dispatch` is no function of the target alone, if it is none. -/
@@ -6260,17 +6262,18 @@ def emitProgramParts (program : Program) (prefix_ : String)
     groups
     declGroups
     dispatch := dispatchStr ++ runAttribute (if dispatchStr.isEmpty then #[] else #["dispatch"])
-    -- The spawn targets and the `Io.async` tasks: `dispatch` calls each by name.
+    -- The spawn targets and the tasks of `Io.Group` and `Io.async`: `dispatch` calls each by name.
     dispatchTargets := if dispatchStr.isEmpty then #[] else
-      targets.map (·.1) ++ futures.map (·.1)
+      targets.map (·.1) ++ groups.map (·.1) ++ futures.map (·.1)
     spawn := {
       policy := spawnSemantics
       targets := targets.map fun (nm, f, fields) => (nm, leanOf nm, f, fields)
+      groups := groups.map fun (nm, f, fields) => (nm, groupCtorName (leanOf nm), f, fields)
       futures := futures.map fun (nm, _) => futureCtorName (leanOf nm)
       outside :=
         if globals.any (·.tls) then some "a thread makes its own `threadlocal` globals"
         else if !openTys.isEmpty then some "the program has an open interface"
-        else if (targets.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
+        else if (targets.map (·.1) ++ groups.map (·.1) ++ futures.map (·.1)).any envFuncs.contains then
           some "a spawned function reads the OS environment"
         else none }
     declNames := ownFuncNames, structNames, memFuncs, concFuncs, shapes, groupLimits,

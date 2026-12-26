@@ -3508,19 +3508,26 @@ Whole runs under the scheduler: `c.main` spawns `c.child`, both hand-written AIR
 by the interpreter too (`SpawnTargets.task`). A check states the set of the outcomes over every
 schedule and every choice of the environment, enumerated from the option counts of the runs. -/
 
-/-- The spawn targets: `c.child` on its captured arguments, and one that is no function here. -/
+/-- The spawn targets: `c.child` on its captured arguments, a thread of its own or a task of the group `g`, and
+one that is no function here. -/
 inductive ST where
-  | child (p : Zig.Ptr) (x : BitVec 32)
+  | child (g : Option Zig.Ptr) (p : Zig.Ptr) (x : BitVec 32)
   | other
   deriving DecidableEq
 
 @[instance_reducible] def childTargets (policy : Zig.SpawnPolicy) : SpawnTargets ST := .ofTask policy
   (fun
-    | .child p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
+    | .child _ p x => some ("c.child", [.ptr p, .int false 32 x, .handle .io])
     | .other => none)
+  (childOf none)
   (fun
-    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child p (x.setWidth 32))
-    | _, _ => some .other)
+    | .child g .. => g
+    | .other => none)
+  (childOf ∘ some)
+where
+  childOf (g : Option Zig.Ptr) : String → List Value → Option ST
+    | "c.child", [.ptr p, .int _ _ x, .handle .io] => some (.child g p (x.setWidth 32))
+    | _, _ => some .other
 
 def tTh : TyId := at' 12
 def tIo : TyId := at' 13
@@ -3551,9 +3558,10 @@ def wholeRun (policy : Zig.SpawnPolicy) (env : Zig.AsyncEnv) (d : Dialect) (io :
     if name == "c.child" then
       execFunc (M := Zig.ConcM ST) { funcs := #[] } none' (bfn "c.child" #[tPU32, tU32, tIo] cb d) args
     else pure (u8 9)
-  let dispatch : ST → Zig.ConcM ST Unit := fun t => match SpawnTargets.task t with
-    | some (name, args) => discard (G name args)
-    | none => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
+  let dispatch : ST → Zig.ConcM ST Unit := fun t => match SpawnTargets.task t, SpawnTargets.group t with
+    | some (name, args), none => discard (G name args)
+    | some (name, args), some g => Zig.ConcM.groupTask g (discard (G name args))
+    | none, _ => Zig.ConcM.liftMem (StateT.lift Sem.stuck)
   let start : Zig.MemM (Zig.Ptr × Zig.Ptr) := do
     let p ← Zig.allocStack 4 4
     Zig.store 4 p (0 : BitVec 32)
@@ -3621,6 +3629,10 @@ def childIfErr (k : InstId) : Array Inst := #[⟨30, tBool, .isErr (.inst k)⟩,
 def groupCall (id : InstId) (t : TyId) (name : String) : Inst := bcall id t name #[.inst 1, .inst 2]
 def groupTask (t : TyId) (name : String) (worker : String := "c.child") : Array Inst :=
   #[capture, bcall 10 t name #[.inst 1, .inst 2, .inst 9] (some worker)]
+/-- A plain copy of the group's first word into a local. -/
+def copyToken : Array Inst := #[⟨20, tPU64, .alloc⟩, ⟨21, tMany, .bitcast false (.inst 20)⟩,
+  ⟨22, tSlice, .slice (.inst 21) (cIdx 8)⟩, ⟨23, tMany, .bitcast false (.inst 1)⟩,
+  ⟨24, tSlice, .slice (.inst 23) (cIdx 8)⟩, ⟨25, tVoid, .memcpy false (.inst 22) (.inst 24)⟩]
 def waitI (id : InstId) (t : TyId) (name : String) (v : Val) : Inst := bcall id t name #[.inst 2, .inst 0, v]
 def wakeI (id : InstId) : Inst := bcall id tVoid "Io.futexWake__anon_4" #[.inst 2, .inst 0, cU32 1]
 def lockI (id : InstId) (t : TyId) (op : String) : Inst := bcall id t ("Thread.Mutex.DarwinImpl." ++ op) #[.inst 0]
@@ -3707,6 +3719,14 @@ def boundChecks : List Whole := [
   { name := "bound.groupConcurrent.fallible",
     main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ isErrOr 10 #[groupCall 11 tEUV "Io.Group.await"],
     child := childRet, want := [.val (.bool false), .val (.bool true)], policy := .fallible },
+  -- A task leaves its group (`Zig.ConcM.groupTask`): a write of the group's first word, which races with a plain
+  -- read of it before the await.
+  { name := "bound.groupConcurrent.leave", child := childRet, want := [.err .illegal],
+    main := groupTask tEUV "Io.Group.concurrent__anon_6" ++ copyToken ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupAsync.leave", child := childRet, want := [.err .illegal], env := .threaded 8,
+    main := groupTask tVoid "Io.Group.async__anon_5" ++ copyToken ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
+  { name := "bound.groupConcurrent.copy", child := childRet, want := [.val (u32 0)],
+    main := copyToken ++ groupTask tEUV "Io.Group.concurrent__anon_6" ++ #[groupCall 11 tEUV "Io.Group.await"] ++ retCell },
   { name := "bound.groupAwait.value", main := #[groupCall 10 tEUV "Io.Group.await"] ++ retIsErr 10,
     want := [.val (.bool false)] },
   -- `cancel` requests and then joins: the child sees the request at `checkCancel` (7), or has ended

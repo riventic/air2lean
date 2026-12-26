@@ -217,30 +217,39 @@ the ZigLean operation that the emitted code runs, through `BodyMonad.conc`. A sp
 data, a `Tgt`; `SpawnTargets` ties that data to a function of the program and its arguments. -/
 
 /-- What a spawn target of a program stands for: `task t` is the function of the program and its
-captured arguments. `target?` is the target that a spawn of a function on arguments makes. Both may be
-`none` (a capture without a `Value`, an `Io.async` task): the spawn, or the child, is then stuck. A stuck
-run is below every other, so a certificate of a spawner is an equation of trees, never only `⊑`.
+captured arguments, `group t` the `Io.Group` that it is a task of (`none`: a thread of its own).
+`target?` is the target that a spawn of a function on arguments makes, in a group or not. `task` and
+`target?` may be `none` (a capture without a `Value`, an `Io.async` task): the spawn, or the child, is then
+stuck. A stuck run is below every other, so a certificate of a spawner is an equation of trees, never only `⊑`.
 
 Where each field is checked:
 * `policy` (the program's spawn policy, `--spawn-policy`) and `target?`: by the certificate. The step
   equation of a spawner has the generated spawns on its other side, and holds at no other policy or target.
 * `task_target`: here, by whoever builds the structure (`ofTask` by a check at each spawn).
-* `task`, as what the scheduler runs for `t`: by nothing here. The scheduler runs a dispatcher, and that the
+* `task` and `group`, as what the scheduler runs for `t`: by nothing here. The scheduler runs a dispatcher, and that the
   generated one runs `task t` is a hypothesis of the whole-program theorems (`hd` of `program_le` and
   `program_eq`, `Air2Lean/SemSched.lean`). A certificate proves it (`dispatch_<fn>`). -/
 class SpawnTargets (Tgt : Type) where
   policy : Zig.SpawnPolicy
-  target? : String → List Value → Option Tgt
+  target? : Option Zig.Ptr → String → List Value → Option Tgt
   task : Tgt → Option (String × List Value)
-  task_target : ∀ {name args t}, target? name args = some t → task t = some (name, args)
+  group : Tgt → Option Zig.Ptr
+  task_target : ∀ {g name args t}, target? g name args = some t → task t = some (name, args) ∧ group t = g
 
-/-- The targets that decode from a function and its arguments (`dec`) and stand for exactly them. -/
+/-- The targets that decode from a function and its arguments (`dec`, and `groupDec` for a task of a group)
+and stand for exactly them. -/
 @[instance_reducible] def SpawnTargets.ofTask {Tgt : Type} (policy : Zig.SpawnPolicy)
-    (task : Tgt → Option (String × List Value)) (dec : String → List Value → Option Tgt) : SpawnTargets Tgt where
+    (task : Tgt → Option (String × List Value)) (dec : String → List Value → Option Tgt)
+    (group : Tgt → Option Zig.Ptr := fun _ => none)
+    (groupDec : Zig.Ptr → String → List Value → Option Tgt := fun _ _ _ => none) : SpawnTargets Tgt where
   policy := policy
-  target? name args := (dec name args).filter fun t => task t == some (name, args)
+  target? g name args := (g.elim (dec name args) (groupDec · name args)).filter fun t =>
+    task t == some (name, args) && group t == g
   task := task
-  task_target h := eq_of_beq (Option.filter_eq_some_iff.mp h).2
+  group := group
+  task_target h := by
+    have h := Bool.and_eq_true_iff.1 (Option.filter_eq_some_iff.mp h).2
+    exact ⟨eq_of_beq h.1, eq_of_beq h.2⟩
 
 /-- A program without a spawn has no target. -/
 instance : SpawnTargets Empty := .ofTask .available nofun fun _ _ => none
@@ -4275,10 +4284,10 @@ def Value.asIo : Value → Result Zig.Io
   | .handle .io => pure ⟨⟩
   | _ => stuck
 
-/-- The target of a spawn of `worker` on the captured tuple `v`. -/
-def spawnTarget (T : SpawnTargets Tgt) (worker : Option String) (v : Value) : Result Tgt :=
+/-- The target of a spawn of `worker` on the captured tuple `v`, as a task of the group `g` or not. -/
+def spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Option String) (v : Value) : Result Tgt :=
   match worker, v.items? with
-  | some name, some vs => match T.target? name vs with
+  | some name, some vs => match T.target? g name vs with
     | some t => pure t
     | none => stuck
   | _, _ => stuck
@@ -4318,7 +4327,7 @@ def evalBound (T : SpawnTargets Tgt) (f : Func) (env : Env) (fn : ThreadFn) (wor
   let thread (v : Val) : Zig.CM Tgt Frame Zig.ThreadId := Zig.callRC (do (← operand f env v).asThread)
   match fn, args with
   | .spawn, [_, capture] => do
-    let t ← Zig.callRC (spawnTarget T worker (← val capture))
+    let t ← Zig.callRC (spawnTarget T none worker (← val capture))
     pure (.ofExcept (fun tid => .handle (.thread tid)) (← Zig.spawnWithPolicyC T.policy t))
   | .join, [h] => do Zig.joinC (← thread h); pure .void
   | .detach, [h] => do Zig.detachC (← thread h); pure .void
@@ -4335,8 +4344,9 @@ def evalBound (T : SpawnTargets Tgt) (f : Func) (env : Env) (fn : ThreadFn) (wor
   | .osUnlock, [p] => do Zig.osUnfairUnlockC (← ptr p); pure .void
   | .osTryLock, [p] => do pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))
   | .groupConcurrent, [g, i, capture] => do
-    let t ← Zig.callRC (spawnTarget T worker (← val capture))
-    pure (.ofExcept (fun _ => .void) (← Zig.groupConcurrentWithPolicyC T.policy (← ptr g) (← io i) t))
+    let p ← ptr g
+    let t ← Zig.callRC (spawnTarget T (some p) worker (← val capture))
+    pure (.ofExcept (fun _ => .void) (← Zig.groupConcurrentWithPolicyC T.policy p (← io i) t))
   | .groupAwait, [g, i] => do
     pure (.ofExcept (fun _ => .void) (← Zig.groupAwaitC (← ptr g) (← io i)))
   | .groupCancel, [g, i] => do Zig.groupCancelC (← ptr g) (← io i); pure .void
@@ -4356,9 +4366,9 @@ def callValue [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String
     StateT.lift (c.call name vs)
   | some .groupAsync, [g, io, capture] => do
     let eager ← liftC (do
-      let t ← Zig.callRC (do spawnTarget T worker (← operand c.func env capture))
-      groupAsyncStep (← Zig.callRC (do (← operand c.func env g).asPtr))
-        (← Zig.callRC (do (← operand c.func env io).asIo)) t)
+      let p ← Zig.callRC (do (← operand c.func env g).asPtr)
+      let t ← Zig.callRC (do spawnTarget T (some p) worker (← operand c.func env capture))
+      groupAsyncStep p (← Zig.callRC (do (← operand c.func env io).asIo)) t)
     match eager with
     | some t => match T.task t with
       | some (name, vs) => do
@@ -4376,25 +4386,14 @@ theorem callValue_call [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} (
       liftR (args.toList.mapM (operand c.func env)) >>= fun vs => StateT.lift (c.call name vs) := by
   unfold callValue; rw [h]
 
-theorem callValue_spawn [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String}
-    (h : boundFn? c.func name = some .spawn) (env : Env) (worker : Option String) (config capture : Val) :
-    (callValue c env name worker #[config, capture] : StateT Frame M Value) = liftC (do
-      let t ← Zig.callRC (spawnTarget (BodyMonad.targets M) worker (← Zig.callRC (operand c.func env capture)))
-      pure (.ofExcept (fun tid => .handle (.thread tid))
-        (← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t))) := by
-  unfold callValue; rw [h]; rfl
-
-theorem callValue_join [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String}
-    (h : boundFn? c.func name = some .join) (env : Env) (worker : Option String) (v : Val) :
-    (callValue c env name worker #[v] : StateT Frame M Value) = liftC (do
-      Zig.joinC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void) := by
-  unfold callValue; rw [h]; rfl
-
-theorem callValue_detach [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String}
-    (h : boundFn? c.func name = some .detach) (env : Env) (worker : Option String) (v : Val) :
-    (callValue c env name worker #[v] : StateT Frame M Value) = liftC (do
-      Zig.detachC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void) := by
-  unfold callValue; rw [h]; rfl
+/-- Every row but `Io.Group.async`, whose task the caller can run (`callValue_groupAsync`,
+`Air2Lean/SemConc.lean`). -/
+theorem callValue_bound [Monad M] [BodyMonad M Tgt] {c : Ctx M} {name : String} {fn : ThreadFn}
+    (h : boundFn? c.func name = some fn) (hf : fn ≠ .groupAsync) (env : Env) (worker : Option String)
+    (args : Array Val) : (callValue c env name worker args : StateT Frame M Value) =
+      liftC (evalBound (BodyMonad.targets M) c.func env fn worker args.toList) := by
+  unfold callValue; rw [h]
+  cases fn <;> first | rfl | exact absurd rfl hf
 
 /-- Over memory only a bound concurrent call is stuck, before its operands. -/
 theorem callValue_memM (c : Ctx) (env : Env) (name : String) (worker : Option String) (args : Array Val) :
@@ -6314,7 +6313,7 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   free_cons bind_pure_unit List.contains_cons List.contains_nil List.all_cons List.all_nil Bool.and_self
   index_map
   mem_memM mem_concM conc_concM targets_concM run_liftC evalStep atomicOp
-  callValue_call callValue_spawn callValue_join callValue_detach boundFn? spawnTarget Value.asThread
+  callValue_call callValue_bound boundFn? evalBound spawnTarget Value.asThread Value.asIo
   bitAccess? bitPtr? fieldBaseOperand fieldPtrOffset? packedCast? packedStruct? Option.isSome_none
   packedVal? packedUnion? packedUnionBits? Option.orElse
   Option.isSome_some

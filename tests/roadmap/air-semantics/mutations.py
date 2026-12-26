@@ -91,7 +91,7 @@ def one(old, new, kills, cert=None, proof=(), view_proof=(), view=()):
 
 
 def both(edits, kills, cert=None):
-    """An arm of `evalBound` or `callValue` and the lemma about it (`callValue_spawn`, …) changed alike."""
+    """An arm of `callValue` and a proof about it changed alike."""
     return dict(one(*edits[0], kills, cert), edits=list(edits))
 
 
@@ -1334,23 +1334,20 @@ SEM = {
                                 'atomic.optptr.load atomic.optptr.load.null'),
     # Bound concurrent calls (`callValue`, `evalBound`): the spawn, its policy and its target, the joins,
     # the futex waits and the wake, `os_unfair_lock`, `Io.Group` and `Io.checkCancel`.
-    'bound-spawn-policy-available': both([
-        ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .available t)'),
-        ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .available t)')],
-        'bound.spawn.fallible'),
-    'bound-spawn-policy-fallible': both([
-        ('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .fallible t)'),
-        ('(← Zig.spawnWithPolicyC (BodyMonad.targets M).policy t)', '(← Zig.spawnWithPolicyC .fallible t)')],
-        'bound.spawn.available'),
-    'bound-join-dropped': both([
-        ('=> do Zig.joinC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
-        ('      Zig.joinC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
-         '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')],
-        'bound.spawn.join'),
-    'bound-detach-dropped': both([
-        ('=> do Zig.detachC (← thread h); pure .void', '=> do let _ ← thread h; pure .void'),
-        ('      Zig.detachC (← Zig.callRC (do (← operand c.func env v).asThread)); pure .void)',
-         '      let _ ← Zig.callRC (do (← operand c.func env v).asThread); pure .void)')], 'bound.detach.join'),
+    'bound-spawn-policy-available': one('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .available t)',
+                                        'bound.spawn.fallible'),
+    'bound-spawn-policy-fallible': one('(← Zig.spawnWithPolicyC T.policy t)', '(← Zig.spawnWithPolicyC .fallible t)',
+                                       'bound.spawn.available'),
+    'bound-join-dropped': one('=> do Zig.joinC (← thread h); pure .void', '=> do let _ ← thread h; pure .void',
+                              'bound.spawn.join'),
+    'bound-detach-dropped': one('=> do Zig.detachC (← thread h); pure .void', '=> do let _ ← thread h; pure .void',
+                                'bound.detach.join'),
+    # A task of a group as a thread of its own, which does not enter and leave the group.
+    'bound-group-concurrent-as-thread': one('(spawnTarget T (some p) worker (← val capture))',
+                                            '(spawnTarget T none worker (← val capture))', 'bound.groupConcurrent.leave'),
+    'bound-group-async-as-thread': one('(do spawnTarget T (some p) worker (← operand c.func env capture))',
+                                       '(do spawnTarget T none worker (← operand c.func env capture))',
+                                       'bound.groupAsync.leave'),
     'bound-futex-cancelable-swapped': one('(fn == .futexWait)', '(fn != .futexWait)',
                                           'bound.futexWait.miss bound.futexWait.hit'),
     'bound-futex-wait-little': one('Zig.futexWaitCOf .big (n := d.bits)', 'Zig.futexWaitCOf .little (n := d.bits)',
