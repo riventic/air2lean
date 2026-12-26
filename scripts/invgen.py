@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The generated loop invariants (P09, docs/invariant-synthesis.md): every committed `Inv.lean`.
 
-    python3 -B scripts/invgen.py check|write [--offline] [INV_LEAN...]
+    python3 -B scripts/invgen.py check|write [--offline] [--allow-lost LOOP]... [INV_LEAN...]
     python3 -B scripts/invgen.py retranslate INV_LEAN AIR OUT_DIR
 
 `retranslate` regenerates a target from another export of its program (another Zig version,
@@ -19,9 +19,12 @@ reproduced byte for byte with the network disabled: scripts/preflight.sh, script
 
 `TARGETS` lists each `Inv.lean` with the fixture root it is elaborated under (`lean -R`), the
 translated module it is generated from and that module's namespace. For each target (all, or the
-given paths), the translated module is compiled into a scratch directory and `air2lean-invgen`
-(`lake exe`, which builds it) writes the file there. `check` fails when a committed file differs
-from it; `write` replaces the stale ones. The translated modules must be current first
+given paths), the translated module is compiled into a scratch directory and the generator
+(`Air2Lean/InvGenMain.lean`, by `lean --run` with the native `fsym` that the Lake build loads: its checks
+take the time and the heartbeats of the proof's build, which the executable's interpreter exceeds) writes
+the file there. `check` fails when the committed file differs from it; `write` replaces the stale ones,
+but it keeps a file and fails when a loop that has an invariant there would get a refusal instead
+(`--allow-lost LOOP`: an intended loss). The translated modules must be current first
 (`scripts/gen-integrity.py`): scripts/regen.py runs this as its `invgen` step, right after `gen`,
 and a fixture check repeats the comparison for the file it proves against. Lean runs unguarded here: callers
 run it under scripts/build-guard.py. `scripts/gen-integrity.py invgen` checks the files' records
@@ -50,16 +53,20 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # The library modules that air2lean-invgen imports besides the translated module: `fsym` for the
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
-# item-move family's closed form with its updates, the families of allocators over nodes, over one child and of
-# slots, the rules of the keeping and the consuming walks, and the fold of a local.
-LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove',
+# closed forms of the item-move and the item-swap family and their updates, the families of allocators
+# over nodes, over one child and of slots, the rules of the keeping and the consuming walks, the fold of a
+# local, and the prefix and the sums of a branching iteration.
+LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove', 'ZigLean.Sep.Inv.ArrFlip',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
-           'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold']
-BUILD_COMMAND = ['lake', 'build', '-q', 'air2lean-invgen', *LIBRARY]
+           'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Prefix',
+           'ZigLean.Sep.Inv.TSum']
+BUILD_COMMAND = ['lake', 'build', '-q', 'Air2Lean.InvGenMain', *LIBRARY]
 
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
 # aarch64-linux): one fixture holds them side by side, each under its own namespace.
 ENV_STD = ('EnvStd14', 'EnvStd15', 'EnvStdA64v14', 'EnvStdA64v15')
+# Those of std_io16.zig (0.16.0 and 0.17.1).
+ENV_READ = ('EnvStd16', 'EnvStd17', 'EnvStdA64v16', 'EnvStdA64v17')
 
 # The first translation of each client: (Inv.lean, fixture root, translated module, its namespace)
 FIRST = [
@@ -71,6 +78,7 @@ FIRST = [
      'Search.Gen', 'Search'),
     ('tests/roadmap/loop-tactics/offer/Offer/Inv.lean', 'tests/roadmap/loop-tactics/offer',
      'Offer.Gen', 'Offer'),
+    ('tests/roadmap/loop-tactics/fill/Fill/Inv.lean', 'tests/roadmap/loop-tactics/fill', 'Fill.Gen', 'Fill'),
     ('tests/roadmap/loop-tactics/keep/Keep/Inv.lean', 'tests/roadmap/loop-tactics/keep',
      'Keep.Gen', 'Keep'),
     ('tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean', 'tests/roadmap/loop-tactics/sweep',
@@ -80,6 +88,9 @@ FIRST = [
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
      'Consume.Gen', 'Consume'),
     ('tests/roadmap/loop-tactics/fold/Fold/Inv.lean', 'tests/roadmap/loop-tactics/fold', 'Fold.Gen', 'Fold'),
+    ('tests/roadmap/loop-tactics/branch/Branch/Inv.lean', 'tests/roadmap/loop-tactics/branch',
+     'Branch.Gen', 'Branch'),
+    ('tests/roadmap/loop-tactics/swap/Swap/Inv.lean', 'tests/roadmap/loop-tactics/swap', 'Swap.Gen', 'Swap'),
     ('Proofs/Lists/OpenInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('Proofs/Lists/AllocInv.lean', '.', 'Proofs.Lists.Open', 'Lists.Open'),
     ('tests/roadmap/queue-adt/QueueAdt/Inv.lean', 'tests/roadmap/queue-adt', 'QueueAdt.Gen',
@@ -99,20 +110,17 @@ FIRST = [
      'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
     ('tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean', 'tests/roadmap/alloc-arena',
      'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
-    *((f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean', 'tests/roadmap/alloc-arena',
+    *((f'tests/roadmap/alloc-arena/{spec}/{part}.lean', 'tests/roadmap/alloc-arena',
        f'AllocArena.{code}', f'AllocArena.{code}')
       for spec, code in [('ArenaSpec', 'ArenaLinux'), ('ArenaSpecMacos', 'ArenaMacos'),
-                         ('ArenaSpecFixed', 'ArenaFixedLinux')]),
-    ('tests/roadmap/alloc-arena/ArenaSpec/WalkInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaLinux', 'AllocArena.ArenaLinux'),
-    ('tests/roadmap/alloc-arena/ArenaSpecMacos/WalkInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaMacos', 'AllocArena.ArenaMacos'),
-    ('tests/roadmap/alloc-arena/ArenaSpecFixed/WalkInv.lean', 'tests/roadmap/alloc-arena',
-     'AllocArena.ArenaFixedLinux', 'AllocArena.ArenaFixedLinux'),
+                         ('ArenaSpecFixed', 'ArenaFixedLinux')]
+      for part in ['WalkInv', 'HeadsInv', 'RetainInv']),
     ('tests/roadmap/io-open/IoOpen/IoFileInv.lean', 'tests/roadmap/io-open', 'IoOpen.IoFile',
      'IoOpen.IoFile'),
-    *((f'tests/roadmap/env-boundaries/{ns}/Inv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
-      for ns in ENV_STD),
+    *((f'tests/roadmap/env-boundaries/{ns}/{inv}.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_STD for inv in ('PosixInv', 'Inv')),
+    *((f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean', 'tests/roadmap/env-boundaries', f'{ns}.Gen', ns)
+      for ns in ENV_READ),
 ]
 
 # A target generated with contracts (`air2lean-invgen --spec … --contract …`): the hand-written
@@ -123,22 +131,35 @@ FIRST_CONTRACTS = {
     'Proofs/Lists/AllocInv.lean': ('Proofs.Lists.AllocNode', ['Lists.Alloc.node', 'Lists.Alloc.destroy_fields']),
     'tests/roadmap/loop-tactics/offer/Offer/Inv.lean': (
         'OfferSpec', ['Offer.feed_spec', 'Offer.guess_spec', 'Offer.spend_spec', 'Offer.spendVec_spec']),
+    'tests/roadmap/loop-tactics/fill/Fill/Inv.lean': (
+        'FillSpec', ['Fill.draw_spec', 'Fill.receive_spec', 'Fill.scribble_spec']),
     'tests/roadmap/loop-tactics/keep/Keep/Inv.lean': ('KeepSpec', ['Keep.node']),
     'tests/roadmap/loop-tactics/sweep/Sweep/Inv.lean': (
-        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec']),
+        'SweepSpec', ['Sweep.add_spec', 'Sweep.halve_spec', 'Sweep.clear_spec', 'Sweep.fitted']),
     'tests/roadmap/loop-tactics/retry/Retry/Inv.lean': (
-        'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt']),
+        'RetrySpec', ['Retry.ClaimStmt', 'Retry.PushStmt', 'Retry.DrainStmt', 'Retry.TakeStmt', 'Retry.TakeAnyStmt',
+                      'Retry.EmptyStmt']),
     'tests/roadmap/loop-tactics/consume/Consume/Inv.lean': (
         'ConsumeSpec', ['Consume.node', 'Consume.put_spec', 'Consume.clear_spec']),
     'tests/roadmap/io-open/IoOpen/IoFileInv.lean': (
         'IoOpen.IoFileSpec', ['IoOpen.IoFileSpec.writeStreaming_one']),
     **{f'tests/roadmap/env-boundaries/{ns}/Inv.lean':
-           (f'{ns}.StdWriteSpec', [f'{ns}.Proofs.fs_File_write_spec']) for ns in ENV_STD},
+           (f'{ns}.StdWriteSpec', [f'{ns}.Proofs.fs_File_{call}_spec' for call in ('write', 'read')]) for ns in ENV_STD},
+    **{f'tests/roadmap/env-boundaries/{ns}/PosixInv.lean':
+           (f'{ns}.PosixSpec', [f'{ns}.Proofs.{stmt}' for stmt in stmts])
+       for names, stmts in [(ENV_STD, ('WriteStmt', 'ReadStmt')), (ENV_READ, ('ReadStmt',))] for ns in names},
     'tests/roadmap/alloc-arena/ArenaSpecFixed/SearchInv.lean': (
         'ArenaSpecFixed.SearchSpec', ['AllocArena.ArenaSpecFixed.alignedIndex_of', 'AllocArena.Core.listed',
                                       'AllocArena.ArenaSpecFixed.Fits', 'AllocArena.ArenaSpecFixed.AllocStmt']),
     **{f'tests/roadmap/alloc-arena/{spec}/HeadsInv.lean': (
         f'{spec}.Walk', [f'AllocArena.{spec}.loop19_ct'])
+       for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
+    # (what becomes of a list, the condition on the child, and what the walk of the body is given)
+    **{f'tests/roadmap/alloc-arena/{spec}/RetainInv.lean': (
+        f'{spec}.Walk', ['AllocArena.Core.retained', 'AllocArena.Core.Room', f'AllocArena.{spec}.child_decode',
+                           f'AllocArena.{spec}.loop78_ct', 'Zig.CAllocSpec.free_cown', 'Zig.CAllocSpec.alloc_cown',
+                           'Zig.CAllocSpec.resize_upTo', 'Zig.FTotalTriple.region_storePacked_wpts',
+                           'Zig.FTotalTriple.region_store_wpts', 'Zig.FTotalTriple.region_storeAll'])
        for spec in ['ArenaSpec', 'ArenaSpecMacos', 'ArenaSpecFixed']},
     **{f'tests/roadmap/alloc-arena/{spec}/WalkInv.lean': (
         f'{spec}.Tables', ['AllocArena.Core.listed', f'AllocArena.{spec}.give_back'])
@@ -159,6 +180,7 @@ VARIANTS = {
                                            ['0.16.0', '0.15.2', '0.14.1']),
     'tests/roadmap/loop-tactics/search': ('tests/roadmap/loop-tactics/search/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/offer': ('tests/roadmap/loop-tactics/offer/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/fill': ('tests/roadmap/loop-tactics/fill/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0', 'permuted']),
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
@@ -232,8 +254,10 @@ OPEN_TARGETS, OPEN_CONTRACTS = open_cases()
 # `<Family>.Gen.V<v>.H_<host>`) at `<directory>/V<v>/H_<host>.lean`.
 GOLDEN = {
     'Proofs/Basic/Inv.lean': ('Proofs.Basic.Gen', 'Basic', 'Proofs/Basic/Inv', []),
+    'Proofs/Errors/Inv.lean': ('Proofs.Errors.Gen', 'Errors', 'Proofs/Errors/Inv', []),
     'Proofs/Floats/Inv.lean': ('Proofs.Floats.Gen', 'Floats', 'Proofs/Floats/Inv', []),
     'Proofs/Options/Inv.lean': ('Proofs.Options.Gen', 'Options', 'Proofs/Options/Inv', []),
+    'Proofs/Slices/Inv.lean': ('Proofs.Slices.Gen', 'Slices', 'Proofs/Slices/Inv', ['0.15.2']),
     'Proofs/Variants/Inv.lean': ('Proofs.Variants.Gen', 'Variants', 'Proofs/Variants/Inv', ['0.14.1']),
 }
 
@@ -381,18 +405,48 @@ def fingerprints(doc):
     return sorted([e['definition'], e['fingerprint']] for e in semantic['fingerprints'](unversioned).values())
 
 
+def record_entries(text):
+    """The entries of the record of the generated file `text`: its loops and allocator states.
+    `ValueError`: it has no readable record."""
+    prefix = integrity()['INVGEN_PREFIX']
+    first = text.split(b'\n', 1)[0]
+    if not first.startswith(prefix):
+        raise ValueError('no record')
+    record = json.loads(first[len(prefix):])
+    if not isinstance(record, dict) or 'loops' not in record:
+        raise ValueError('a record without loops')
+    return record['loops'] + record.get('states', [])
+
+
+def previous(path):
+    """The generated file that `write` replaces: the one in the checkout or, if its record cannot be
+    read (a merge conflict), the last commit's; None if there is neither."""
+    file = ROOT / path
+    texts = [file.read_bytes()] if file.is_file() else []
+    head = subprocess.run(['git', 'show', f'HEAD:{path}'], cwd=ROOT, capture_output=True)
+    for text in texts + ([head.stdout] if head.returncode == 0 else []):
+        try:
+            record_entries(text)
+            return text
+        except ValueError:
+            continue
+    return None
+
+
+def lost_loops(old, fresh):
+    """The loops and states that have an invariant in the generated file `old` and a refusal in
+    `fresh`, as `(name, reason)`. One that `fresh` does not name is no refusal: the program changed."""
+    had = {e.get('loop') or e['state'] for e in record_entries(old) if 'family' in e}
+    return [(name, e['none']) for e in record_entries(fresh)
+            if 'none' in e and (name := e.get('loop') or e['state']) in had]
+
+
 def changed_functions(committed, fresh):
     """The functions whose fingerprints differ between the records of two generated files (each
     loop's and allocator state's `function` and `fingerprint`), with their loops and states; a
     function only one record has counts as changed."""
     def loops(text):
-        prefix = integrity()['INVGEN_PREFIX']
-        first = text.split(b'\n', 1)[0]
-        if not first.startswith(prefix):
-            raise ValueError('no record')
-        record = json.loads(first[len(prefix):])
-        return [(e.get('loop') or e['state'], e['function'], e['fingerprint'])
-                for e in record['loops'] + record.get('states', [])]
+        return [(e.get('loop') or e['state'], e['function'], e['fingerprint']) for e in record_entries(text)]
     try:
         old, new = loops(committed), loops(fresh)
     except (ValueError, KeyError, TypeError):
@@ -446,7 +500,8 @@ def prepare(root, module, namespace, work, spec, contracts, over=None, air=None)
             options += ['--contract', contract]
     overlay.link()
     return lean_overlay, overlay.lean_path(), [
-        str(ROOT / '.lake/build/bin/air2lean-invgen'), module, namespace, '--source', src, *options,
+        os.environ.get('LEAN') or 'lean', *lean_overlay.deps().native_code(LIBRARY), '--run',
+        'Air2Lean/InvGenMain.lean', module, namespace, '--source', src, *options,
         '--fingerprints', str(work / 'fingerprints.json'), '--headers', str(work / 'headers.json'),
         '-o', str(out)]
 
@@ -480,15 +535,49 @@ def retranslate(target, air, out):
     inv.write_bytes(text)
 
 
+def spec_sources(root, spec):
+    """The sources that the specification module `spec` of a target of the fixture at `root` imports,
+    transitively (its own among them), relative to the repository."""
+    imports = integrity()['sibling']('lean-deps.py')['imports']
+    roots, found, todo = (root, spec_root(root, spec), '.'), set(), [spec]
+    written = {t[0] for t in TARGETS}
+    while todo:
+        name = todo.pop()
+        # (a target that is not written yet counts too)
+        path = next((p for r in roots if (ROOT / (p := source(r, name))).is_file() or p in written), None)
+        if path and path not in found:
+            found.add(path)
+            todo += imports(ROOT / path) if (ROOT / path).is_file() else ()
+    return found
+
+
+def waves(targets):
+    """`targets` in the order of generation: first those without contracts, then each target when the
+    generated files that its specification module imports are there (a specification can be proved by
+    invariants generated from another one: `EnvStd15/StdWriteSpec.lean` by `EnvStd15/PosixInv.lean`)."""
+    plain = [t for t in targets if t[0] not in CONTRACTS]
+    if plain:
+        yield plain
+    left = [t for t in targets if t[0] in CONTRACTS]
+    chained = {t[0] for t in left} if len(left) > 1 else set()
+    needs = {t[0]: chained & spec_sources(t[1], CONTRACTS[t[0]][0]) - {t[0]} if chained else set() for t in left}
+    while left:
+        waiting = {t[0] for t in left}
+        ready = [t for t in left if not needs[t[0]] & waiting]
+        if not ready:
+            sys.exit('specifications that import each other\'s generated invariants: ' + ', '.join(sorted(waiting)))
+        yield ready
+        left = [t for t in left if t not in ready]
+
+
 def generated(targets, workers):
     # Specifications can import generated invariants (AllocNode → Linked → OpenInv).
-    # Publish every ordinary result before compiling any specification. The caller
-    # alone writes files, in input order within each phase.
+    # Publish every result of a wave before compiling a specification that imports it. The caller
+    # alone writes files, in input order within each wave.
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        for contracts in (False, True):
-            phase = [t for t in targets if (t[0] in CONTRACTS) == contracts]
-            # Finish reads before the caller replaces any source in this phase.
-            results = list(pool.map(generate_target, phase))
+        for wave in waves(targets):
+            # Finish reads before the caller replaces any source in this wave.
+            results = list(pool.map(generate_target, wave))
             yield from results
 
 
@@ -570,11 +659,14 @@ def main(argv=None):
                         help='run with the network disabled (fails where there is no sandbox)')
     parser.add_argument('paths', nargs='*',
                         help='Inv.lean files of TARGETS (default: all); retranslate: INV_LEAN AIR OUT_DIR')
+    parser.add_argument('--allow-lost', action='append', default=[], metavar='LOOP',
+                        help='write: LOOP may lose the invariant that its file has now (repeatable)')
     # (intermixed: before Python 3.12, `check --offline PATH` leaves `PATH` unparsed otherwise)
     args = parser.parse_intermixed_args(argv)
     # (where the network is off already, as in a container without one, no sandbox is needed)
     if args.offline and not os.environ.get(OFFLINE_ENV) and not network_disabled():
-        inner = [sys.executable, '-B', str(Path(__file__).resolve()), args.mode, *args.paths]
+        inner = [sys.executable, '-B', str(Path(__file__).resolve()), args.mode, *args.paths,
+                 *(option for loop in args.allow_lost for option in ('--allow-lost', loop))]
         wrapped = offline_argv(inner)
         if wrapped is None:
             sys.exit(f'--offline: no network sandbox on {sys.platform}')
@@ -592,7 +684,7 @@ def main(argv=None):
         subprocess.run(BUILD_COMMAND, cwd=ROOT, check=True)
         return retranslate(target, *map(Path, args.paths[1:]))
     chosen = [known_target(parser, p) for p in dict.fromkeys(args.paths)]
-    stale = []
+    stale, refused = [], []
     # The generator, and the library it imports for its pruning walks (Air2Lean/InvGenMain.lean).
     subprocess.run(BUILD_COMMAND, cwd=ROOT, check=True)
     sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -610,11 +702,20 @@ def main(argv=None):
             changed = changed_functions(committed.read_bytes(), fresh) if committed.is_file() else 'new file'
             stale.append(f'{path} (functions changed: {changed})')
         else:
+            old = previous(path)
+            lost = [(loop, why) for loop, why in (lost_loops(old, fresh) if old else [])
+                    if loop not in args.allow_lost]
+            if lost:
+                refused += [f'{path}: {loop}: {(why.splitlines() or [""])[0]}' for loop, why in lost]
+                continue
             committed.parent.mkdir(parents=True, exist_ok=True)
             committed.write_bytes(fresh)
             print('wrote ' + path)
     if stale:
         sys.exit('stale generated invariants (regenerate with scripts/invgen.py write): ' + ', '.join(stale))
+    if refused:
+        sys.exit('these loops have a generated invariant and would lose it; their files are kept (an intended '
+                 'loss: scripts/invgen.py write --allow-lost LOOP PATH):\n  ' + '\n  '.join(refused))
 
 
 if __name__ == '__main__':

@@ -238,7 +238,8 @@ specification gives. -/
 def keepFamily : Family := fun ns body again contracts => do
   let given ← contracts.filterMapM fun (f, rule) => do
     unless f == rule && !(← isStatement rule) do return none
-    forallTelescope (← getConstInfo rule).type fun _ ty => return some (rule, ty.isProp)
+    forallTelescope (← getConstInfo rule).type fun _ ty =>
+      return if ty.isProp || ty.isConstOf `Zig.FAssn then some (rule, ty.isProp) else none
   let nodes := given.filterMap fun (c, prop) => if prop then none else some c
   if nodes.isEmpty then return none
   let some (.defnInfo d) := (← getEnv).find? body | return none

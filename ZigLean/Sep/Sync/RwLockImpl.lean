@@ -208,12 +208,13 @@ A client with a fixed set of threads discharges both `hroom` premises from its t
 
 ## Scope (fail closed)
 
-`tryLock`, `tryLockShared` and the cancelable `lock` / `lockShared` have no rule here, so a client
-that calls them cannot be walked and its proof fails closed (`ZigLean/Sep/Sync/RwLock.lean`, module
-doc: their two open protocol obligations). The proof that a version's `Io.RwLock` code satisfies
-`RwLockImpl` is the instance's (`ZigLean/Sep/Std/IoRwLock.lean`); a client builds `FRw.Fits` for
-its protocol from the two-lock product (ledger `two-lock-product`, item (5)). No instance and no
-client is in this module.
+`tryLockShared` is in the extension `RwLockTryImpl`, for the implementations proved to have it
+(`ZigLean/Sep/Std/ThreadRwLock.lean`). `tryLock` and the cancelable `lock` / `lockShared` have no
+rule here, so a client that calls them cannot be walked and its proof fails closed
+(`ZigLean/Sep/Sync/RwLock.lean`, module doc: their two open protocol obligations, and why the
+`tryLock` of 0.14.1 to 0.16.0 can have none). The proof that a version's `Io.RwLock` code satisfies
+`RwLockImpl` is the instance's (`ZigLean/Sep/Std/IoRwLock.lean`); a client builds `FRw.Fits` for its protocol from the two-lock
+product (ledger `two-lock-product`, item (5)). No instance and no client is in this module.
 -/
 
 namespace Zig
@@ -2891,36 +2892,41 @@ theorem Fits.enterR (hW : W.Fits P UM US okM okS) {G₁ : ThreadId → γ} {rY :
     have hL₁ := hL.takeRestR hgt (fun _ => .inl rfl) (hL.ownsShare hgt (fun _ => rfl) hR' hX)
     rwa [hg₁] at hL₁
 
-/-- **A reader's fast weak CAS** (`lockSharedUncancelable`'s `cmpxchgWeak(state, state + 2^32)`,
-under the code's guard that the expected value has no writer): on success `t` is at `rd q H` with
-the share in its part (`Fits.enterR`: the old value is `exp`, so no thread holds the writing bit,
-`RwState.Family.read_guard`); on failure `t` stays and the value read is `MsgOk` (`Inv.load`). The
-room is `lockShared_wp`'s (`hroom`). -/
-theorem wp_casR (hW : W.Fits P UM US okM okS) {succ fail : AtomicOrder} {exp new : BitVec 64}
+/-- **A reader's CAS at the word** (`state → state + 2^32` under the code's guard that the expected
+value has no writer), in the word rule's continuation (`FLock.wp_wordWeakCas`, `wp_wordCas`: a
+strong CAS's run is one of the weak one, `cmpxchgAt_weak`): on success `t` is at `rd q H` with the
+share in its part (`Fits.enterR`: the old value is `exp`, so no thread holds the writing bit,
+`RwState.Family.read_guard`); on failure `t` stays and the value read is `MsgOk` (`Inv.load`). -/
+theorem Fits.casR (hW : W.Fits P UM US okM okS) {succ fail : AtomicOrder} {exp : BitVec 64}
     (hout : W.ph g = .out) (hmo : M.ph g = .out ∨ M.ph g = .holds)
     (hsc : S.place.ph g = (.out, .out))
     (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound)
-    (hguard : exp &&& RwState.lowMask = 0) (hnew : new = exp + BitVec.ofNat 64 RwState.readerUnit)
-    (hi : P.inv (upd G t g) m) {Q : Option (BitVec 64) × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (hs : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t → ∀ q H, 0 < q.val →
-      W.R (W.xs G₁) ⟨H, Know.none, Ghost.unit⟩ →
-      P.inv (upd G₁ t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m' →
-      Q (none, s) G₁ m' k)
-    (hf : ∀ k, n = k + 1 → ∀ G₁ m' b, m'.current = t → MsgOk b → P.inv (upd G₁ t g) m' →
-      Q (some b, s) G₁ m' k)
-    (hrel : succ.isRel = true := by rfl) (hacq : succ.isAcq = true := by rfl)
-    (hcost : P.cost = none := by first | rfl | assumption) :
-    P.WP t ((cmpxchgWeakC (n := 64) succ fail 8 W.st.ptr exp new : CM Tgt σ _).run s) Q G m n := by
-  subst hnew
+    (hguard : exp &&& RwState.lowMask = 0) (hrel : succ.isRel = true) (hacq : succ.isAcq = true)
+    {G₁ : ThreadId → γ} {rY : Res} {m₁ m' : Mem} (hg₁ : G₁ t = g) (hc₁ : m₁.current = t)
+    (hU : UM G₁ (rsum (W.st.cellsR m₁) rY) m₁) (hiL : M.Inv G₁ (rsum (W.st.cellsR m₁) rY) m₁)
+    (hY : ∀ l, W.st.In l → rY.heap l = none) (hw' : W.st.Ok m' fun u => M.ph (G₁ u) ≠ .gone)
+    (hw₀ : W.st.Ok m₁ fun u => M.ph (G₁ u) ≠ .gone) (hct : t < m₁.clocks.size)
+    (hrun : ∃ c r, ((cmpxchgWeakAt c succ fail 8 W.st.ptr exp
+      (exp + BitVec.ofNat 64 RwState.readerUnit)).run m₁).run = some (.ok (r, m')))
+    (hA : ∀ hF : Heap, (∀ x, W.st.o ≤ x → x < W.st.o + 8 → hF (W.st.b, x) = none) →
+      FStepIn hF m₁ m')
+    (hL : M.Inv G₁ (rsum (W.st.cellsR m') rY) m') :
+    ((W.st.hist m₁)[(W.st.hist m₁).size - 1]!.Val exp →
+      W.st.hist m' = (W.st.hist m₁).push (Word.rmwEnt m' t succ
+        (W.st.hist m₁)[(W.st.hist m₁).size - 1]! (exp + BitVec.ofNat 64 RwState.readerUnit)) →
+      (succ.isAcq = true →
+        VClock.le (W.st.hist m₁)[(W.st.hist m₁).size - 1]!.relClock (m'.clocks[t]!) = true) →
+      m'.current = t ∧ ∃ q H, 0 < q.val ∧ W.R (W.xs G₁) ⟨H, Know.none, Ghost.unit⟩ ∧
+        P.inv (upd G₁ t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m') ∧
+    (∀ j b, j < (W.st.hist m₁).size → (W.st.hist m₁)[j]!.Val b → W.st.hist m' = W.st.hist m₁ →
+      m'.current = t ∧ MsgOk b ∧ P.inv (upd G₁ t g) m') := by
   have hmg := not_gone hmo
-  refine FLock.wp_wordWeakCas hW.m hW.inRest hW.m.apart hi (hlv := hmg)
-    fun k hk G₁ rY m₁ m' hg₁ hc₁ hU hiL hY hw' hw₀ hct hrun hA _ hL => ?_
   obtain ⟨c, r, hr⟩ := hrun
   obtain ⟨hrest, hfp⟩ := casFacts hw₀ (hg₁ ▸ hmg) hc₁ hct hiL.w.csize hr
   have hop := hA (fun _ => none) (fun _ _ _ => rfl)
   have hc' : m'.current = t := hop.current.trans hc₁
   have hI₁ : W.Inv G₁ (rsum (W.st.cellsR m₁) rY) m₁ := hW.m.sub _ _ _ hU
-  refine ⟨fun hv _ hh hac _ => ?_, fun j b hj hv _ _ hh _ => ?_⟩
+  refine ⟨fun hv hh hac => ⟨hc', ?_⟩, fun j b hj hv hh => ⟨hc', hI₁.msgOk hj hv, ?_⟩⟩
   · have hg := hguard
     rw [hI₁.old hv] at hg
     have hwr := ((RwState.Family.read_guard hI₁.room.2 _).mp hg).2
@@ -2928,14 +2934,61 @@ theorem wp_casR (hW : W.Fits P UM US okM okS) {succ fail : AtomicOrder} {exp new
       cases hu : (W.ph (G₁ u)).isW
       · rfl
       · rw [writing_of (hI₁.ex u fun e => by rw [e] at hu; cases hu) hu] at hwr; cases hwr
-    obtain ⟨q, H, hq, hR, hP⟩ := hW.enterR hg₁ hc₁ hc' hU hiL hY hout hmo hsc hnoW hroom hrest hA
-      hw' hv hh hrel (hac hacq) hfp hL
-    exact hs k hk G₁ m' hc' q H hq hR hP
-  · refine hf k hk G₁ m' b hc' (hI₁.msgOk hj hv) ?_
-    have := hW.atWord_keep (a := W.ph g) hg₁ hc₁ hU hiL hrest hA hL hsc hmo
+    exact hW.enterR hg₁ hc₁ hc' hU hiL hY hout hmo hsc hnoW hroom hrest hA hw' hv hh hrel (hac hacq)
+      hfp hL
+  · have := hW.atWord_keep (a := W.ph g) hg₁ hc₁ hU hiL hrest hA hL hsc hmo
         (fun _ _ h => .inl h) fun hI => by
       rw [W.set_self, ← hg₁, upd_same]; exact hI.load hY hrest hw' hh
     rwa [W.set_self] at this
+
+section
+
+variable (hW : W.Fits P UM US okM okS) {succ fail : AtomicOrder} {exp new : BitVec 64}
+  (hout : W.ph g = .out) (hmo : M.ph g = .out ∨ M.ph g = .holds) (hsc : S.place.ph g = (.out, .out))
+  (hroom : ∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound)
+  (hguard : exp &&& RwState.lowMask = 0) (hnew : new = exp + BitVec.ofNat 64 RwState.readerUnit)
+  (hi : P.inv (upd G t g) m) {Q : Option (BitVec 64) × σ → (ThreadId → γ) → Mem → Nat → Prop}
+  (hs : ∀ k, n = k + 1 → ∀ G₁ m', m'.current = t → ∀ q H, 0 < q.val →
+    W.R (W.xs G₁) ⟨H, Know.none, Ghost.unit⟩ →
+    P.inv (upd G₁ t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m' →
+    Q (none, s) G₁ m' k)
+  (hf : ∀ k, n = k + 1 → ∀ G₁ m' b, m'.current = t → MsgOk b → P.inv (upd G₁ t g) m' →
+    Q (some b, s) G₁ m' k)
+
+include hW hout hmo hsc hroom hguard hnew hi hs hf
+
+/-- **A reader's fast weak CAS** (`lockSharedUncancelable`'s `cmpxchgWeak(state, state + 2^32)`,
+`Fits.casR`). The room is `lockShared_wp`'s (`hroom`). -/
+theorem wp_casR (hrel : succ.isRel = true := by rfl) (hacq : succ.isAcq = true := by rfl)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((cmpxchgWeakC (n := 64) succ fail 8 W.st.ptr exp new : CM Tgt σ _).run s) Q G m n := by
+  subst hnew
+  refine FLock.wp_wordWeakCas hW.m hW.inRest hW.m.apart hi (hlv := not_gone hmo)
+    fun k hk G₁ rY m₁ m' hg₁ hc₁ hU hiL hY hw' hw₀ hct hrun hA _ hL => ?_
+  have H := hW.casR hout hmo hsc hroom hguard hrel hacq hg₁ hc₁ hU hiL hY hw' hw₀ hct hrun hA hL
+  refine ⟨fun hv _ hh hac _ => ?_, fun j b hj hv _ _ hh _ => ?_⟩
+  · obtain ⟨hc', q, H, hq, hR, hP⟩ := H.1 hv hh hac
+    exact hs k hk G₁ m' hc' q H hq hR hP
+  · obtain ⟨hc', hb, hP⟩ := H.2 j b hj hv hh
+    exact hf k hk G₁ m' b hc' hb hP
+
+/-- **A reader's strong CAS** (`tryLockShared`'s `cmpxchgStrong(state, state + 2^32)`): as
+`wp_casR`. -/
+theorem wp_casStrongR (hrel : succ.isRel = true := by rfl) (hacq : succ.isAcq = true := by rfl)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((cmpxchgC (n := 64) succ fail 8 W.st.ptr exp new : CM Tgt σ _).run s) Q G m n := by
+  subst hnew
+  refine FLock.wp_wordCas hW.m hW.inRest hW.m.apart hi (hlv := not_gone hmo)
+    fun k hk G₁ rY m₁ m' hg₁ hc₁ hU hiL hY hw' hw₀ hct hrun hA _ hL => ?_
+  have H := hW.casR hout hmo hsc hroom hguard hrel hacq hg₁ hc₁ hU hiL hY hw' hw₀ hct
+    (hrun.imp fun _ h => h.imp fun _ => cmpxchgAt_weak) hA hL
+  refine ⟨fun hv _ hh hac _ => ?_, fun j b _ hj hv _ _ hh _ => ?_⟩
+  · obtain ⟨hc', q, H, hq, hR, hP⟩ := H.1 hv hh hac
+    exact hs k hk G₁ m' hc' q H hq hR hP
+  · obtain ⟨hc', hb, hP⟩ := H.2 j b hj hv hh
+    exact hf k hk G₁ m' b hc' hb hP
+
+end
 
 /-- **A slow reader's `+2^32`** (`lockSharedUncancelable` under the outer mutex, at `out`): `t` is
 at `rd q H` with the share in its part (`Fits.enterR`). No other thread holds the writing bit: its
@@ -3386,5 +3439,27 @@ structure RwLockImpl (Tgt : Type) (ι : Type := Io) where
     ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m → m.current = t →
     P.WP t (unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
       P.inv (upd G' t (M.set (W.set (M.setPart g r₀) .out) .out rnil)) m') G m d
+
+/-- **A reader/writer lock with its `tryLockShared`**, which never blocks: `true` and the thread is a
+reader, as after `lockShared`; or `false` and it is where it was. No promise says that it succeeds on
+a free lock (the outer mutex's `tryLock` may be a weak compare-exchange). -/
+structure RwLockTryImpl (Tgt : Type) (ι : Type := Io) extends RwLockImpl Tgt ι where
+  /-- `tryLockShared(p, io)`. -/
+  tryLockShared : Ptr → ι → ConcM Tgt Bool
+  tryLockShared_wp : ∀ {γ X Y : Type} {M L : FLock γ} {C : FCond γ} {S : FSem γ Y L C}
+    {W : FRw γ X Y M L C S} {P : Proto Tgt γ} {UM US : (ThreadId → γ) → Res → Mem → Prop}
+    {okM okS : γ → Prop}, W.Fits P UM US okM okS → P.cost = none → M.c = c → L.c = c →
+    ∀ {p : Ptr}, p = W.p → ∀ (t : ThreadId) (g : γ), W.Out g → okM g → okS g →
+    0 < (M.part g).gh.ac.frag .unmetered →
+    -- room (`rwlock-reader-admission-room`), as for `lockShared`
+    (∀ G m, P.inv G m → W.ph (G t) = .out → W.nrd G m + 1 < RwState.countBound) →
+    ∀ (io : ι), P.Gives (env io) →
+    ∀ (G : ThreadId → γ) (m : Mem) (d : Nat), P.inv (upd G t g) m →
+    P.WP t (tryLockShared p io) (fun r G' m' d' => d' < d ∧ m'.current = t ∧
+      ((r = true ∧ ∃ (q : Frac) (H : FHeap), 0 < q.val ∧
+          W.R (W.xs (upd G' t g)) ⟨H, Know.none, Ghost.unit⟩ ∧
+          P.inv (upd G' t (W.set (M.setPart g (rsum (M.part g) (shareRes H q))) (.rd q H))) m') ∨
+       (r = false ∧ P.inv (upd G' t g) m')))
+      G m d
 
 end Zig

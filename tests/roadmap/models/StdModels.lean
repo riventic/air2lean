@@ -69,33 +69,31 @@ def main : IO Unit := do
     for v in ZigVersion.all do
       require (m.qualifies v == m.reviewed.any (·.zigVersion == v))
         s!"{m.symbol}: {v} qualification without its reviewed std source"
-    -- The typed projections agree with the row in its `--allocator-model`, including
-    -- anonymous instances; the row is absent in the other mode.
-    for mode in #[AllocatorModel.std, .translated] do
+    -- The typed projections agree with the row in its `--io-model`, including anonymous
+    -- instances; an `Io` row is absent when std's `Io` code is translated.
+    for io in #[IoModel.std, .translated] do
       for name in #[m.symbol, m.symbol ++ "__anon_7"] do
-        if m.activeIn mode then
-          require ((stdModel? name mode).map (·.symbol) == some m.symbol) s!"{name}: lookup"
-          require (modelledStdFn name mode == !(rejectedThreadFn? name).isSome) s!"{name}: disposition"
-          require ((allocFn? name mode).isSome || (threadFn? name).isSome || (osFn? name mode).isSome ||
-            (rejectedThreadFn? name).isSome) s!"{name}: projection"
+        if m.activeIn io then
+          require ((stdModel? name io).map (·.symbol) == some m.symbol) s!"{name}: lookup"
+          require (modelledStdFn name io == !(rejectedThreadFn? name io).isSome) s!"{name}: disposition"
+          require ((threadFn? name io).isSome || (osFn? name).isSome || (rejectedThreadFn? name io).isSome)
+            s!"{name}: projection"
         else
-          require ((stdModel? name mode).isNone && !modelledStdFn name mode) s!"{name}: inactive row"
-  -- Allocator rows are std-only, OS rows translated-only (`docs/allocator-model.md`).
-  require (stdModels.all fun m => match m.kind with
-    | .alloc _ => m.allocatorModel == some .std
-    -- The page-mapping rows are translated-allocator-only; the other OS rows are active in
-    -- every mode (their std callers, `Thread.yield`, are translated in both).
-    | .os .mmap | .os .munmap | .os .mremap =>
-      -- posix.zig is reviewed for every supported release (`ZigVersion.all`), none more or fewer.
-      m.allocatorModel == some .translated && coversEveryRelease m.zigVersions
-    | _ => m.allocatorModel.isNone) "allocator-model row scopes"
+          require ((stdModel? name io).isNone && !modelledStdFn name io) s!"{name}: inactive row"
+  -- The page mappings: posix.zig is reviewed for every supported release (`ZigVersion.all`),
+  -- none more or fewer.
+  for fn in #[OsFn.mmap, .munmap, .mremap] do
+    require (stdModels.any fun m => m.kind == .os fn && coversEveryRelease m.zigVersions)
+      s!"{repr fn}: not reviewed for every release"
   require (coversEveryRelease #[.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1] &&
     !coversEveryRelease #[.v0_16_0, .v0_17_1] && !coversEveryRelease #[.v0_17_1, .v0_17_1, .v0_15_2, .v0_14_1])
     "row scope check catches a wrong scope"
-  require ((allocFn? "mem.Allocator.alloc__anon_3" .translated).isNone) "translated allocator wrappers"
-  require (osFn? "posix.mmap" .translated == some .mmap && (osFn? "posix.mmap").isNone) "OS projection"
+  -- `mem.Allocator.*` has no model: the wrappers are translated from std (`docs/allocator-model.md`).
+  require (stdModels.all fun m => !m.symbol.startsWith "mem.") "a model row for std.mem"
+  require ((stdModel? "mem.Allocator.alloc__anon_3").isNone) "translated allocator wrappers"
+  require (osFn? "posix.mmap" == some .mmap) "OS projection"
   require (osFn? "os.linux.sched_yield" == some .schedYield && osFn? "extern:sched_yield" == some .cSchedYield)
-    "OSY-01 projection in every allocator model"
+    "OSY-01 projection"
   -- `Thread.yield` has no model: it is translated from std down to `sched_yield` (OSY-01).
   require (stdModel? "Thread.yield").isNone "Thread.yield is translated"
   require ((stdModel? "Thread.joinAll__anon_1").isNone) "prefix is not a model name"
@@ -116,10 +114,10 @@ def main : IO Unit := do
   require ((stdModel? "os.linux.futex_wait").map (·.zigVersions) == some #[.v0_14_1] &&
     (stdModel? "os.linux.futex_4arg").map (·.zigVersions) == some #[.v0_15_2, .v0_16_0, .v0_17_1])
     "futex wait rows per version"
-  -- The wake rows (OSF-02), active in every allocator model: `futex_wake` (0.14.1) and
+  -- The wake rows (OSF-02): `futex_wake` (0.14.1) and
   -- `futex_3arg` (0.15.2 on) are the same system call, one row each.
   require (osFn? "os.linux.futex_3arg" == some .futex3 && osFn? "extern:__ulock_wake" == some .ulockWake &&
-    osFn? "os.linux.futex_wake" (mode := .translated) == some .futexWakeRaw) "OSF-02 projection"
+    osFn? "os.linux.futex_wake" == some .futexWakeRaw) "OSF-02 projection"
   require ((stdModel? "os.linux.futex_wake").map (·.zigVersions) == some #[.v0_14_1] &&
     (stdModel? "os.linux.futex_3arg").map (·.zigVersions) == some #[.v0_15_2, .v0_16_0, .v0_17_1] &&
     #["os.linux.futex_3arg", "os.linux.futex_wake", "extern:__ulock_wake"].all fun s =>
@@ -244,8 +242,7 @@ def main : IO Unit := do
     require (projectStdBinding? symbol).isNone s!"{symbol}: OS primitive refused"
   let _ ← get <| ModelRegistry.check #[{ model with symbol := "os.linux.read" }] raw.profile
     #[caller f "client" "os.linux.read"]
-  -- `posix.mmap` is the built-in OS boundary of `--allocator-model translated` (OSM-01): a
-  -- project binding never shadows it, in either mode.
+  -- `posix.mmap` is a built-in OS boundary (OSM-01): a project binding never shadows it.
   expectError (ModelRegistry.check #[{ model with symbol := "posix.mmap" }] raw.profile
     #[caller f "client" "posix.mmap"]) "model 'posix.mmap' conflicts with translated AIR or a built-in model"
   -- A user module's names never trigger the std rule (the registry example binds `project.*`).

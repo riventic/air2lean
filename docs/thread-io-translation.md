@@ -8,9 +8,8 @@ and retired in L21: the full-state contracts replace them ([thread-specs.md](thr
 
 **Principle (user decision, 2026-10-08).** Only base OS primitives get trusted models. Std code
 above them is translated from its AIR and proved. The allocator track does this already: OSM-01
-trusts `posix.mmap`/`munmap`/`mremap`, `AllocSpec` is the generic vtable spec, and
-`--allocator-model translated` is the dual mode (`docs/allocator-model.md` on
-`codex/alloc-translated-p1`). This document applies the same plan to threads, futexes and
+trusts `posix.mmap`/`munmap`/`mremap` and `AllocSpec` is the generic vtable spec
+(`docs/allocator-model.md`). This document applies the same plan to threads, futexes and
 `std.Io`.
 
 **Why.** The concurrency audit (`codex/audit-concurrency`, `docs/architecture-audit/concurrency.md`
@@ -25,7 +24,9 @@ std 0.16.0 in four ways:
 * Futex waits have no spurious or `EINTR` return, and wakes are FIFO.
 * `os_unfair_lock` has no owner.
 
-All four come from cutting at the `std.Io` vtable instead of at the OS.
+All four come from cutting at the `std.Io` vtable instead of at the OS. (The hand-written models
+have been corrected since: [models audit](architecture-audit/models.md#divergences-native-vs-model),
+[std-models.md](std-models.md#spurious-wakeups-and-cancelation).)
 
 ## 1. What std 0.16.0 bottoms out in
 
@@ -313,9 +314,8 @@ are ported to state this premise. A concrete corollary for `Io.Threaded` follows
 
 ### 4.4 What gets replaced (migration, dual mode)
 
-* **Add `--thread-model std|translated`**, a sibling of `--allocator-model`. Translated thread
-  mode requires translated allocator mode, because thread stacks and `Task`/`Future` blocks come
-  from translated allocators.
+* **Add `--thread-model std|translated`.** Thread stacks and `Task`/`Future` blocks come from
+  translated allocators, the only allocators there are.
   * In `std` mode (the default) the output is **byte-identical**. Check this with P1's
     `goldens.py` over every committed golden and the fresh 0.16.0/0.15.2/0.14.1 example exports.
     New rows are gated by `StdModel.activeIn`.

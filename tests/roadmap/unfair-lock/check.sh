@@ -2,7 +2,7 @@
 # macOS `os_unfair_lock_lock`, `os_unfair_lock_unlock` and `os_unfair_lock_trylock` as OS rows
 # (premise OSL-01; ZigLean/Os/UnfairLock.lean).
 #   check.sh   over the committed aarch64-macos AIR of every version (exports.lock.json; no compiler):
-#              direct calls through std.c translate in both allocator models and run in the kernel
+#              direct calls through std.c translate and run in the kernel
 #              (Runs.lean); so does std.Thread.Mutex with `tryLock` in 0.15.2 and 0.14.1
 #              (RunsMutex.lean). A program's own declaration of the lock with another type is rejected.
 #              Needs a built translator; run it under scripts/build-guard.py.
@@ -36,19 +36,17 @@ translator=${AIR2LEAN_TRANSLATOR:-"$repo_root/.lake/build/bin/air2lean"}
 python3 -B scripts/fixture-exports.py check unfair-lock
 lean_cmd=(lake env lean)
 if [ -n "${AIR2LEAN_LEAN:-}" ]; then lean_cmd=("$AIR2LEAN_LEAN"); fi
-runs() { # runs EXPORT VERSION PREFIX NAMESPACE RUNS MODEL
-  local out=$work/$4-$2-$6.lean
-  "$translator" "$here/$1/$2" -o "$work/gen.lean" --namespace "$4" --prefix "$3" --allocator-model "$6"
+runs() { # runs EXPORT VERSION PREFIX NAMESPACE RUNS
+  local out=$work/$4-$2.lean
+  "$translator" "$here/$1/$2" -o "$work/gen.lean" --namespace "$4" --prefix "$3"
   { echo 'import ZigLean.Conc.RunResult'; cat "$work/gen.lean" "$here/$5"; } > "$out"
   python3 -B scripts/lean-deps.py --build "$out" > "$work/build.log" 2>&1 || { cat "$work/build.log" >&2; exit 1; }
   "${lean_cmd[@]}" "$out"
-  echo "unfair-lock: $1/$2 ($6): the runs hold"
+  echo "unfair-lock: $1/$2: the runs hold"
 }
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
-  for model in std translated; do
-    runs air "$version" unfair_lock. UnfairLock Runs.lean "$model"
-    if has_mutex "$version"; then runs air-mutex "$version" unfair_mutex. UnfairMutex RunsMutex.lean "$model"; fi
-  done
+  runs air "$version" unfair_lock. UnfairLock Runs.lean
+  if has_mutex "$version"; then runs air-mutex "$version" unfair_mutex. UnfairMutex RunsMutex.lean; fi
   if "$translator" "$here/air-reject/$version" -o "$work/rejected.lean" --namespace Rejected \
       > "$work/reject.log" 2>&1; then
     echo "unfair-lock: $version: another declaration of the lock is accepted" >&2; exit 1

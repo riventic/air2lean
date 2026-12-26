@@ -50,7 +50,7 @@ ENTRY = """\
 TITLES = {"PRF-01": "Legacy", "PRF-02": "Recorded", "PRF-03": "Gate", "ASM-01": "Opaque asm",
           "ASM-02": "Asm hypothesis", "THR-01": "Scheduler", "SEM-01": "Semantics",
           "EXT-02": "Axiom", "TRU-01": "Kernel", "TRU-02": "Translator",
-          "ALC-09": "Caller allocator", "IOM-01": "Caller Io", "ORD-06": "Memory-model adequacy",
+          "ALC-08": "Caller allocator", "IOM-01": "Caller Io", "ORD-06": "Memory-model adequacy",
           "MTH-05": "No libc", "SCH-01": "Weak fairness"}
 
 PROFILE = ('-- air2lean-profile: {"correspondence":"model","float_semantics":"ieee",'
@@ -64,7 +64,7 @@ def fixture_config():
         "excluded": {"Proofs/Bad/": "negative fixture"},
         "generated_imports": {"Fresh.Gen": "gate-time"},
         "generated_premises": ["TRU-02"],
-        "generated_markers": {"ALC-09": "allocator parameter", "IOM-01": "Io parameter"},
+        "generated_markers": {"ALC-08": "allocator parameter", "IOM-01": "Io parameter"},
         "profiles": {"absent": "PRF-01", "legacy-abi64-le": "PRF-01", "abi64-le-v1": "PRF-02",
                      "gate-time": "PRF-03"},
         "float_semantics": {"ieee": []}, "admissions": {"no-libc": ["MTH-05"]},
@@ -407,12 +407,12 @@ class FixtureTests(unittest.TestCase):
         self.renamed_translation()
         open_ = self.fixture.files["Proofs/Asm/Open.lean"]
         self.fixture.files["Proofs/Asm/Open.lean"] = open_.replace(
-            "def wrap", '-- air2lean-premises: {"ALC-09":[0]}\ndef wrap', 1)
+            "def wrap", '-- air2lean-premises: {"ALC-08":[0]}\ndef wrap', 1)
         entries = self.written()
         self.assertEqual(entries["plain_spec"]["premises"], ["PRF-02", "SEM-01", "TRU-01", "TRU-02"])
         self.assertEqual(entries["plain_spec"]["via"]["TRU-02"],
                          ["generated Proofs/Asm/Open.lean (profile abi64-le-v1, float ieee)"])
-        self.assertLessEqual({"PRF-02", "TRU-02", "ALC-09"}, set(entries["wrap_spec"]["premises"]))
+        self.assertLessEqual({"PRF-02", "TRU-02", "ALC-08"}, set(entries["wrap_spec"]["premises"]))
         self.assertEqual(entries["pure_fact"]["premises"], ["TRU-01"])
         # The index reads a record with or without the space after the colon (`profile_header`),
         # and so does the recognition.
@@ -421,7 +421,7 @@ class FixtureTests(unittest.TestCase):
 
     def test_marker_outside_a_translation_fails(self):
         self.fixture.files["Proofs/Asm/Hand.lean"] = """\
-            -- air2lean-premises: {"ALC-09":[0]}
+            -- air2lean-premises: {"ALC-08":[0]}
             def hand (x : Nat) : Nat := x
             """
         errors, _ = self.fixture.check(write=True)
@@ -445,30 +445,30 @@ class FixtureTests(unittest.TestCase):
                          ["runtime module ZigLean.Sched imports Proofs.Asm.Gen, which is not a runtime module",
                           "runtime module ZigLean.Sched imports a gate-time generated module"])
 
-    def marked(self, marker='{"ALC-09":[0]}', before="def wrap"):
+    def marked(self, marker='{"ALC-08":[0]}', before="def wrap"):
         gen = textwrap.dedent(self.fixture.files["Proofs/Asm/Gen.lean"])
         self.fixture.files["Proofs/Asm/Gen.lean"] = gen.replace(
             before, f"-- air2lean-premises: {marker}\n{before}", 1)
 
     def test_interface_marker_reaches_theorems(self):
         """W1: a generated def's Allocator/Io parameter is a premise of every theorem reaching it."""
-        self.marked('{"ALC-09":[0],"IOM-01":[1]}')
+        self.marked('{"ALC-08":[0],"IOM-01":[1]}')
         entries = self.written()
-        self.assertIn("ALC-09", entries["wrap_spec"]["premises"])
+        self.assertIn("ALC-08", entries["wrap_spec"]["premises"])
         self.assertIn("IOM-01", entries["wrap_spec"]["premises"])
-        self.assertEqual(entries["wrap_spec"]["via"]["ALC-09"], ["marker on Asm.wrap (parameters 0)"])
+        self.assertEqual(entries["wrap_spec"]["via"]["ALC-08"], ["marker on Asm.wrap (parameters 0)"])
         # A sibling definition without a marker, and theorems not reaching `wrap`, stay clean.
         for name in ("plain_spec", "via_helper", "pure_fact"):
-            self.assertNotIn("ALC-09", entries[name]["premises"], name)
+            self.assertNotIn("ALC-08", entries[name]["premises"], name)
 
     def test_interface_marker_fails_closed(self):
         for marker, before, message in [
-                ('{"ALC-09":[]}', "def wrap", "malformed air2lean-premises marker"),
-                ('{"ALC-09":[true]}', "def wrap", "malformed air2lean-premises marker"),
-                ('ALC-09', "def wrap", "malformed air2lean-premises marker"),
+                ('{"ALC-08":[]}', "def wrap", "malformed air2lean-premises marker"),
+                ('{"ALC-08":[true]}', "def wrap", "malformed air2lean-premises marker"),
+                ('ALC-08', "def wrap", "malformed air2lean-premises marker"),
                 ('{"ASM-01":[0]}', "def wrap", "marker names ASM-01, not a generated_markers premise"),
-                ('{"ALC-09":[0]}', "opaque airAsm_17", "air2lean-premises marker does not precede a def"),
-                ('{"ALC-09":[0]}', "end Asm", "air2lean-premises marker does not precede a def")]:
+                ('{"ALC-08":[0]}', "opaque airAsm_17", "air2lean-premises marker does not precede a def"),
+                ('{"ALC-08":[0]}', "end Asm", "air2lean-premises marker does not precede a def")]:
             with self.subTest(marker=marker, before=before):
                 temp = tempfile.TemporaryDirectory()
                 self.addCleanup(temp.cleanup)
@@ -518,6 +518,27 @@ class FixtureTests(unittest.TestCase):
                             for reason in entries["plain_spec"]["via"]["MTH-05"]), entries["plain_spec"]["via"])
         mapping = json.loads((ROOT / "assurance/premises.json").read_text())["admissions"]
         self.assertEqual(mapping["asm-cpu-features"], ["ASM-09"])
+
+    def test_generated_scope(self):
+        """A `generated` rule (MTH-09 in the repository) reads the reached generated definitions only: a
+        theorem over another definition of the same translation, or about the runtime alone, has no use."""
+        rule = {"premise": "MTH-09", "scope": "generated",
+                "pattern": r"(?:^|\.)(?:FExpr|Float\.fast[A-Z][A-Za-z]*)(?:\.|$)"}
+        self.assertIn(rule, json.loads((ROOT / "assurance/premises.json").read_text())["rules"])
+        self.fixture.titles["MTH-09"] = "Fast-math regions"
+        self.fixture.config["rules"].append(rule)
+        self.fixture.files["ZigLean/Basic.lean"] = self.fixture.files["ZigLean/Basic.lean"].replace(
+            "end Zig\n", "def Float.fastAdd (a b : Nat) : Result Nat := some (a + b)\n                end Zig\n")
+        self.fixture.files["Proofs/Asm/Gen.lean"] = self.fixture.files["Proofs/Asm/Gen.lean"].replace(
+            "end Asm\n", "def flagged (x : Nat) : Zig.Result Nat := Zig.Float.fastAdd x 1\n                end Asm\n")
+        self.fixture.files["Proofs/Asm/Proofs.lean"] += """\
+theorem flagged_spec (x : Nat) : flagged x = some (x + 1) := rfl
+                theorem flagged_again (x : Nat) : True := by have := flagged_spec x; trivial
+                theorem model_only (x : Nat) : Zig.Float.fastAdd x 1 = some (x + 1) := rfl
+                """
+        entries = self.written()
+        self.assertEqual({name for name, entry in entries.items() if "MTH-09" in entry["premises"]},
+                         {"flagged_spec", "flagged_again"})
 
     def test_admission_only_premise(self):
         """A premise of `admission_only` (MTH-08 in the repository) is accepted only over a
@@ -1144,6 +1165,17 @@ class CompiledTests(unittest.TestCase):
                 self.assertEqual("ASM-07/x86_64" in result["theorems"][0]["premises"], carries)
                 self.assertEqual(result["errors"], problems)
 
+    def test_compiled_generated_scope(self):
+        """A `generated` rule reads the edges of the generated definitions, not the theorem's own."""
+        self.config["rules"].append({"premise": "ASM-05", "scope": "generated",
+                                     "regex": re.compile(r"(?:^|\.)fastAdd$")})
+        for user, carries in ((0, False), (1, True)):
+            report = self.report()
+            report["nodes"].append(self.node("Zig.fastAdd", "ZigLean.Basic"))
+            report["nodes"][user]["dependencies"].append("Zig.fastAdd")
+            result = premises.compiled(report, self.fixture.root, self.config, None)
+            self.assertEqual("ASM-05" in result["theorems"][0]["premises"], carries)
+
     def test_compiled_unmapped_module_and_axiom(self):
         result = premises.compiled(self.report("Zig.now", ["Fixture.extra"]), self.fixture.root, self.config, None)
         self.assertEqual(result["status"], "fail")
@@ -1167,7 +1199,7 @@ class CompiledTests(unittest.TestCase):
         report['freshness'] = {'compiled_units': context}
         unit = theorem_universe.Unit('Proofs/Asm/Proofs.lean', 'Proofs', 'Asm.Proofs', (), (), None, ())
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(report))
+        audit_path.write_text(premises.assurance_report.dumps(report))
         order = []
         with mock.patch.object(theorem_universe, 'ROOT', self.fixture.root), \
                 mock.patch.object(theorem_universe, 'verify_compiled_report',
@@ -1213,7 +1245,7 @@ class CompiledTests(unittest.TestCase):
             self.assertNotEqual((self.fixture.root / unit.file).read_bytes(),
                                 (other.root / unit.file).read_bytes())
             audit_path, output = other.root / 'audit.json', other.root / 'compiled.json'
-            audit_path.write_text(json.dumps(report))
+            audit_path.write_text(premises.assurance_report.dumps(report))
             with mock.patch.object(theorem_universe, 'ROOT', self.fixture.root), \
                     mock.patch.object(theorem_universe, 'verify_compiled_report') as owner, \
                     mock.patch.object(theorem_universe, 'compilation_plan', return_value=[unit]), \
@@ -1235,7 +1267,7 @@ class CompiledTests(unittest.TestCase):
         report = self.report()
         report['freshness'] = {'compiled_units': {'synthetic': True}}
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(report))
+        audit_path.write_text(premises.assurance_report.dumps(report))
         (self.fixture.root / 'docs/premise-index.md').write_text('stale\n')
         for error_type in (ValueError, TypeError, RuntimeError):
             with self.subTest(error=error_type.__name__), \
@@ -1332,7 +1364,7 @@ class CompiledTests(unittest.TestCase):
         report, units = self.owned_generated_report()
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(
             self.fixture.files['Proofs/Asm/Gen.lean']).replace(
-                'def wrap', '-- air2lean-premises: {"ALC-09":[0],"IOM-01":[0]}\ndef wrap')
+                'def wrap', '-- air2lean-premises: {"ALC-08":[0],"IOM-01":[0]}\ndef wrap')
         errors, source = self.fixture.check(write=True)
         self.assertEqual(errors, [])
         with mock.patch.object(theorem_universe, 'ROOT', self.fixture.root), \
@@ -1341,7 +1373,7 @@ class CompiledTests(unittest.TestCase):
             result = premises.compiled(report, self.fixture.root, self.config, source)
         self.assertEqual(result['status'], 'pass')
         self.assertEqual(result['source_gap_count'], 0)
-        self.assertLessEqual({'ALC-09', 'IOM-01'}, set(result['theorems'][0]['premises']))
+        self.assertLessEqual({'ALC-08', 'IOM-01'}, set(result['theorems'][0]['premises']))
 
     def test_owned_headerless_example_retains_translate_args_admission(self):
         import theorem_universe
@@ -1463,13 +1495,13 @@ class CompiledTests(unittest.TestCase):
     def test_equation_parent_bounds_include_own_runtime_generated_profile_and_markers(self):
         self.fixture.files['Proofs/Asm/Gen.lean'] = PROFILE + textwrap.dedent(
             self.fixture.files['Proofs/Asm/Gen.lean']).replace(
-                'def plain', '-- air2lean-premises: {"ALC-09":[0],"IOM-01":[0]}\ndef plain')
+                'def plain', '-- air2lean-premises: {"ALC-08":[0],"IOM-01":[0]}\ndef plain')
         self.fixture.write()
         repo = premises.load_repository(self.fixture.root, self.config)
         errors, source = premises.check(self.fixture.root, write=True, repo=repo)
         self.assertEqual(errors, [])
         parents = [('Zig.Sched.run', 'ZigLean.Sched', {'THR-01', 'ORD-06'}),
-                   ('Asm.plain', 'Proofs.Asm.Gen', {'TRU-02', 'PRF-02', 'ALC-09', 'IOM-01'})]
+                   ('Asm.plain', 'Proofs.Asm.Gen', {'TRU-02', 'PRF-02', 'ALC-08', 'IOM-01'})]
         for name, module, expected in parents:
             with self.subTest(parent=name):
                 helper = name + '.eq_1'
@@ -1546,7 +1578,7 @@ class CompiledTests(unittest.TestCase):
 
     def test_compiled_cli_retains_graph_when_source_index_cannot_be_derived(self):
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(self.report()))
+        audit_path.write_text(premises.assurance_report.dumps(self.report()))
         for failure in (ValueError('limited source index'), IndexError('unsupported source command')):
             with self.subTest(failure=str(failure)):
                 output.write_text('{"old_report": true}\n')
@@ -1565,7 +1597,7 @@ class CompiledTests(unittest.TestCase):
     def test_compiled_cli_retains_source_index_errors_with_derived_graph(self):
         (self.fixture.root / 'docs/premise-index.md').write_text('stale\n')
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(self.report()))
+        audit_path.write_text(premises.assurance_report.dumps(self.report()))
         with contextlib.redirect_stderr(io.StringIO()):
             status = premises.main(['--root', str(self.fixture.root), 'compiled', '--assurance',
                                     str(audit_path), '--output', str(output), '--strict'])
@@ -1606,7 +1638,7 @@ class CompiledTests(unittest.TestCase):
     def test_compiled_cli_retains_source_errors_when_parent_bounds_also_fail(self):
         (self.fixture.root / 'docs/premise-index.md').write_text('stale\n')
         audit_path, output = self.fixture.root / 'audit.json', self.fixture.root / 'compiled.json'
-        audit_path.write_text(json.dumps(self.report()))
+        audit_path.write_text(premises.assurance_report.dumps(self.report()))
         diagnostics = io.StringIO()
         with mock.patch.object(premises, 'equation_source_bounds',
                                side_effect=ValueError('equation parent source unavailable')), \
@@ -1680,25 +1712,25 @@ class CompiledTests(unittest.TestCase):
 
     def test_compiled_misplaced_marker_fails(self):
         gen = self.fixture.root / "Proofs/Asm/Gen.lean"
-        gen.write_text(gen.read_text().replace("opaque airAsm_17", '-- air2lean-premises: {"ALC-09":[0]}\nopaque airAsm_17'))
+        gen.write_text(gen.read_text().replace("opaque airAsm_17", '-- air2lean-premises: {"ALC-08":[0]}\nopaque airAsm_17'))
         result = premises.compiled(self.report(), self.fixture.root, self.config, None)
         self.assertEqual(result["status"], "fail")
         self.assertTrue(any("marker does not precede a def" in e for e in result["errors"]), result["errors"])
 
     def test_caller_obligations_reach_users_transitively(self):
         gen = self.fixture.root / "Proofs/Asm/Gen.lean"
-        gen.write_text(gen.read_text().replace("def wrap", '-- air2lean-premises: {"ALC-09":[0],"IOM-01":[0]}\ndef wrap'))
+        gen.write_text(gen.read_text().replace("def wrap", '-- air2lean-premises: {"ALC-08":[0],"IOM-01":[0]}\ndef wrap'))
         report = self.report()
         report["theorems"].append({"name": "other", "module": "Proofs.Asm.Proofs", "axioms": []})
         report["nodes"].append(self.node("other", "Proofs.Asm.Proofs", "theorem", ["Asm.airAsm_17"]))
         found = markers.caller_obligations(report, self.fixture.root)
-        self.assertEqual(found, {"wrap_spec": ["ALC-09", "IOM-01"]})
-        named, _ = markers.definitions('namespace Ns\n-- air2lean-premises: {"ALC-09":[0]}\ndef «at» (p0 : X) := 0\n', "Gen.lean")
-        self.assertEqual(named, {"Ns.at": {"ALC-09": [0]}})
-        gen.write_text(gen.read_text().replace('{"ALC-09":[0],"IOM-01":[0]}', '{"ALC-09":[]}'))
+        self.assertEqual(found, {"wrap_spec": ["ALC-08", "IOM-01"]})
+        named, _ = markers.definitions('namespace Ns\n-- air2lean-premises: {"ALC-08":[0]}\ndef «at» (p0 : X) := 0\n', "Gen.lean")
+        self.assertEqual(named, {"Ns.at": {"ALC-08": [0]}})
+        gen.write_text(gen.read_text().replace('{"ALC-08":[0],"IOM-01":[0]}', '{"ALC-08":[]}'))
         with self.assertRaisesRegex(ValueError, "malformed air2lean-premises marker"):
             markers.caller_obligations(report, self.fixture.root)
-        gen.write_text(gen.read_text().replace('{"ALC-09":[]}\ndef wrap', '{"ALC-09":[0]}\n\ndef wrap'))
+        gen.write_text(gen.read_text().replace('{"ALC-08":[]}\ndef wrap', '{"ALC-08":[0]}\n\ndef wrap'))
         with self.assertRaisesRegex(ValueError, "marker does not precede a def"):
             markers.caller_obligations(report, self.fixture.root)
 
@@ -1741,7 +1773,8 @@ class RepositoryTests(unittest.TestCase):
         # A02: the asm blocks of examples/asm are defined over the instruction model, so the
         # theorem rests on the x86_64 half of ASM-07 and on no opaque or instruction hypothesis.
         involutive = self.premises_of("Proofs/Asm/Proofs.lean", "bswap32_involutive")
-        self.assertIn("ASM-07/x86_64", involutive)
+        # The assembler (ASM-08) comes with it.
+        self.assertLessEqual({"ASM-07/x86_64", "ASM-08"}, set(involutive))
         self.assertFalse({"ASM-01", "ASM-02", "TRU-04"} & set(involutive), involutive)
         # A02 phase 5: a memory-region block is a defined string block (ZigLean/Isa/X86String.lean):
         # its region contract (ASM-03, ASM-06) and the instruction model (ASM-07), no opaque.
@@ -1750,6 +1783,10 @@ class RepositoryTests(unittest.TestCase):
         # ASM-07 is stated per architecture, and no theorem relies on both halves.
         limbs = self.premises_of("tests/roadmap/asm-a64/Limbs/Proofs.lean", "Limbs.add256_spec")
         self.assertIn("ASM-07/aarch64", limbs)
+        # Of the CRC client only the accelerated side runs asm blocks; std's table code runs none.
+        crc = "tests/roadmap/asm-crc32/Crc32/Proofs.lean"
+        self.assertIn("ASM-07/aarch64", self.premises_of(crc, "Crc32.crc32cHard_spec"))
+        self.assertNotIn("ASM-07/aarch64", self.premises_of(crc, "Crc32.crc32cSoft_spec"))
         for entry in self.entries.values():
             self.assertLessEqual(len([p for p in entry["premises"] if p.startswith("ASM-07")]), 1, entry)
         self.assertFalse({"ASM-01", "ASM-02"} & set(fill), fill)
@@ -1831,10 +1868,9 @@ class RepositoryTests(unittest.TestCase):
         # `.relaxed` is the unique AtomicOrder constructor; `throw .unspecified` is a Zig.Error.
         self.assertIn("ORD-01", self.premises_of("Proofs/Atomics/StackInv.lean", "Atomics.Stack.growsAt_loadM"))
         self.assertIn("SEM-01", self.premises_of("Proofs/Floatconv/Conv.lean", "Zig.Float.toInt_of_isNaN"))
-        # The record update does not allocate: no allocator premise. (While `AllocPolicy` had the
-        # field `byteRemap`, the runtime fallback gave it ALC-03 and, by implication, ALC-01.)
+        # The record update does not allocate: no allocation premise.
         step = self.entries[("Proofs/Threads/CounterCode.lean", "Threads.Counter.PreA.ticked")]
-        self.assertFalse({"ALC-01", "ALC-02", "ALC-03"} & set(step["premises"]))
+        self.assertNotIn("ALC-02", step["premises"])
 
     def test_assurance_fixtures_are_excluded(self):
         self.assertFalse(any(f.startswith("tests/roadmap/assurance/") for f, _ in self.entries))

@@ -71,9 +71,7 @@ theorem Holds.unstack {m : Mem} {r rF : Res} (hh : Holds m r rF) (hr : r.gh = Gh
   have hd := hh.ghost.2.2.2.env
   rw [hr] at hd
   have hM : MemAuth m.unstacked ACell.unit rF.gh.env :=
-    (MemAuth.unit (Mem.noStack_of_stacks rfl)).withEnv fun f hf => by
-      have := hd f (by simpa using hf)
-      exact ⟨by simpa using this.1, this.2⟩
+    (MemAuth.unit (Mem.noStack_of_stacks rfl)).withEnv fun k => (hd k).mono fun _ => by simp
   refine hh.reAC rfl rfl ?_ ?_ ?_ (by simpa using ACell.valid_unit) (by simpa using hM)
     (by rw [hr]; funext _; simp [Ghost.ofAC])
   · rw [hr]; funext γ; simp [Ghost.add, Ghost.ofAC, Ghost.unit]

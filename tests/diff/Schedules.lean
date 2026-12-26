@@ -65,7 +65,7 @@ def execute (request : Json) : IO Json := do
   let fuel ← boundedNat request "fuel" 100000
   let nodeCap ← boundedNat request "node_cap" 2000
   let prefixCap ← boundedNat request "prefix_cap" 4096
-  let run ← DiffConcurrent.runner ex fn input fuel
+  let run ← DiffConcurrent.runner ex fn input fuel DiffConcurrent.diffEnv
   let common := [("schema", Lean.toJson (1 : Nat)), ("mode", Json.str mode),
     ("qualified", Lean.toJson false), ("fuel", Lean.toJson fuel),
     ("node_cap", Lean.toJson nodeCap), ("prefix_cap", Lean.toJson prefixCap)]

@@ -860,7 +860,7 @@
     "global_init.zig": "5f318c4be702b4a4398415bed428c425c288459bf17623906e0b0daf7992e3c4",
     "native.zig": "56f22c4ec20fe8408444e9c3240af233e1714cebf20e28d4fc2ae9321fc97971",
     "parts.zig": "06948b11de49c4ee314c0f00d6ede439b1be1a18bcdbebc13fd2821a4c627780",
-    "threaded.zig": "28f4442f1da7919f7314722c7b6cbdcac675cb9e2d9d1f61cd833d25b8922ff1",
+    "threaded.zig": "2c49ff759c71d0c30b66880e6181b0b3884ce25f9a97fc087dfd0b0ec8415ff1",
     "tls.zig": "21b7dc6ff9ab573c1d261508e61b2768dd1bd0bec72157be111a6c324daf2a70"
   }
 }

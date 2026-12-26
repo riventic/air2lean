@@ -13,24 +13,24 @@ def airIsa_3500345798_block : Zig.Isa.X86.Block where
 theorem airIsa_3500345798_wf : airIsa_3500345798_block.check = none := by decide
 
 def airIsa_3500345798 (i0 : BitVec 32) : BitVec 32 :=
-  (airIsa_3500345798_block.out [i0.setWidth 64] 0).setWidth 32
+  (airIsa_3500345798_block.out [i0.setWidth 128] 0).setWidth 32
 
 attribute [zig_unfold] airIsa_3500345798_block airIsa_3500345798
 
 def airIsa_3653072158_block : Zig.Isa.X86.Block where
-  instrs := [.bin .xor .w32 (.loc (.reg 2)) (.reg 2), .div .w32 (.vreg 3)]
-  inputs := [(.reg 0, .w32), (.vreg 3, .w32)]
-  outputs := [(.reg 0, .w32), (.reg 2, .w32)]
-  early := [.reg 2]
+  instrs := [.bin .xor .w32 (.loc (.reg (.gpr 2))) (.reg (.gpr 2)), .div .w32 (.vreg 3)]
+  inputs := [(.reg (.gpr 0), .w32), (.vreg 3, .w32)]
+  outputs := [(.reg (.gpr 0), .w32), (.reg (.gpr 2), .w32)]
+  early := [.reg (.gpr 2)]
   clobbers := []
 
 theorem airIsa_3653072158_wf : airIsa_3653072158_block.check = none := by decide
 
 def airIsa_3653072158 (i0 : BitVec 32) (i1 : BitVec 32) : BitVec 32 × BitVec 32 :=
-  ((airIsa_3653072158_block.out [i0.setWidth 64, i1.setWidth 64] 0).setWidth 32, (airIsa_3653072158_block.out [i0.setWidth 64, i1.setWidth 64] 1).setWidth 32)
+  ((airIsa_3653072158_block.out [i0.setWidth 128, i1.setWidth 128] 0).setWidth 32, (airIsa_3653072158_block.out [i0.setWidth 128, i1.setWidth 128] 1).setWidth 32)
 
 def airIsa_3653072158_fault (i0 : BitVec 32) (i1 : BitVec 32) : Option Zig.Isa.X86.Fault :=
-  airIsa_3653072158_block.fault [i0.setWidth 64, i1.setWidth 64]
+  airIsa_3653072158_block.fault [i0.setWidth 128, i1.setWidth 128]
 
 attribute [zig_unfold] airIsa_3653072158_block airIsa_3653072158 airIsa_3653072158_fault
 
@@ -44,7 +44,7 @@ def airIsa_3884223243_block : Zig.Isa.X86.Block where
 theorem airIsa_3884223243_wf : airIsa_3884223243_block.check = none := by decide
 
 def airIsa_3884223243 (i0 : BitVec 64) : BitVec 64 :=
-  (airIsa_3884223243_block.out [i0.setWidth 64] 0).setWidth 64
+  (airIsa_3884223243_block.out [i0.setWidth 128] 0).setWidth 64
 
 attribute [zig_unfold] airIsa_3884223243_block airIsa_3884223243
 
@@ -58,7 +58,7 @@ def airIsa_4040357768_block : Zig.Isa.X86.Block where
 theorem airIsa_4040357768_wf : airIsa_4040357768_block.check = none := by decide
 
 def airIsa_4040357768 (i0 : BitVec 64) : BitVec 64 :=
-  (airIsa_4040357768_block.out [i0.setWidth 64] 0).setWidth 64
+  (airIsa_4040357768_block.out [i0.setWidth 128] 0).setWidth 64
 
 attribute [zig_unfold] airIsa_4040357768_block airIsa_4040357768
 

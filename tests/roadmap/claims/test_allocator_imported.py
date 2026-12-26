@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """Both audit modes retain imported creation roots and exact selected-module declarations."""
-import json
 from pathlib import Path
 import sys
 
@@ -48,4 +47,4 @@ def check(default, enabled):
 
 
 if __name__ == '__main__':
-    check(*(json.loads(Path(path).read_text()) for path in sys.argv[1:]))
+    check(*(claims.ASSURANCE_REPORT.load(path) for path in sys.argv[1:]))

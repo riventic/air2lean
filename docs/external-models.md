@@ -114,7 +114,7 @@ must still be audited (for example with `#print axioms`) before claiming impleme
 verification. `dependencies` is the project's explicit semantic dependency inventory, not an
 automatically inferred proof-dependency closure. Each entry must be unique and name another
 binding in the same registry, a modelled built-in std model qualified for the binding's Zig
-version (for example `mem.Allocator.create`; `mem.Allocator.allocSentinel` needs 0.16.0 or 0.17.1), or
+version (for example `Thread.join`; `os.linux.futex_4arg` needs 0.15.2 or later), or
 a Lean identifier. A rejected std name (`Io.futexWaitTimeout`) and any cycle between bindings,
 including a self-dependency, are rejected before output is written.
 
