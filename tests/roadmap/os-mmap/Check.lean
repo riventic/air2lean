@@ -1,3 +1,4 @@
+import ZigLean.Mem.Lemmas
 import ZigLean.Os.Mmap
 
 /-! Runtime regressions of the OS page-mapping model (premise OSM-01, `docs/os-mmap.md`): every
@@ -158,11 +159,11 @@ example (m : Mem) (b : BlockId) (blk : Block) (n o : Nat) (hb : m.blocks[b]? = s
     ∃ blk', (m.mremapShrunk b blk 0 (alignUp n P)).access ⟨some b, o⟩ 1 1 = pure (b, blk', o) := by
   have hb' : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
   refine ⟨{ blk with bytes := blk.bytes.extract 0 (0 + alignUp n P) }, ?_⟩
-  simp only [Mem.access, Mem.mremapShrunk, Array.set!_eq_setIfInBounds,
-    Array.getElem?_setIfInBounds_self_of_lt hb']
-  rw [ite_eq_left ⟨hl, by omega, by simp only [Array.size_extract]; omega, Nat.mod_one _,
-    by simp [hk, BlockKind.accessLo]⟩]
-  simp
+  have hget : (m.mremapShrunk b blk 0 (alignUp n P)).blocks[b]?
+      = some { blk with bytes := blk.bytes.extract 0 (0 + alignUp n P) } :=
+    Array.getElem?_setIfInBounds_self_of_lt hb'
+  exact access_of rfl hget hl (Int.natCast_nonneg o)
+    (by simp only [Array.size_extract]; omega) (Nat.mod_one _) (by simp [hk, BlockKind.mappedLo])
 
 /-- 8192 bytes, `9` in the last byte of the first page, shrunk to 4095 bytes. -/
 def shrunk : MemM Slice := do

@@ -93,7 +93,7 @@ theorem complete_holds {slot : Ptr} {r : α} {m m' : Mem}
   have hq : (m.recordAt b o (Enc.size α) .write).access (slot.add (resultOff α))
       (Enc.size α) (Enc.align α) = pure (b, blk, o) := by
     rw [access_recordAt]; exact ha
-  cases access_unique rfl (access_write_same hp hq) ha'
+  cases access_unique (by rfl) (access_write_same hp hq) ha'
   obtain ⟨-, -, -, h0, hn, -, ho⟩ := access_eq ha
   have hx := extract_writeBytes blk.bytes o (Enc.encode r) (by omega)
   simp only
@@ -114,7 +114,7 @@ theorem load_after_store {β : Type} [Enc β] {q : Ptr} {a : Nat} {v w : β} {m 
     rw [access_recordAt, hs]; exact ha
   have hq : (m.recordAt b o (Enc.size β) .write).access q (Enc.size β) a = pure (b, blk, o) := by
     rw [access_recordAt]; exact ha
-  cases access_unique rfl (access_write_same hp hq) ha'
+  cases access_unique (by rfl) (access_write_same hp hq) ha'
   obtain ⟨-, -, -, h0, hn, -, ho⟩ := access_eq ha
   have hx := extract_writeBytes blk.bytes o (Enc.encode v) (by omega)
   simp only at hd
@@ -135,7 +135,7 @@ theorem decodes_after_store {β : Type} [Enc β] {q : Ptr} {a : Nat} {v : β} {m
     rw [access_recordAt, hs]; exact ha
   have hq : (m.recordAt b o (Enc.size β) .write).access q (Enc.size β) a = pure (b, blk, o) := by
     rw [access_recordAt]; exact ha
-  cases access_unique rfl (access_write_same hp hq) ha'
+  cases access_unique (by rfl) (access_write_same hp hq) ha'
   obtain ⟨-, -, -, h0, hn, -, ho⟩ := access_eq ha
   have hx := extract_writeBytes blk.bytes o (Enc.encode v) (by omega)
   simp only
