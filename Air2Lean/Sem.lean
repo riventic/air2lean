@@ -4331,9 +4331,6 @@ def evalBound (T : SpawnTargets Tgt) (f : Func) (env : Env) (fn : ThreadFn) (wor
   | .futexWake, [i, p, n] => do
     Zig.futexWakeC (← io i) (← ptr p) (← Zig.callRC (do (← operand f env n).asInt 32))
     pure .void
-  | .osLock, [p] => do Zig.osUnfairLockC (← ptr p); pure .void
-  | .osUnlock, [p] => do Zig.osUnfairUnlockC (← ptr p); pure .void
-  | .osTryLock, [p] => do pure (.bool (← Zig.osUnfairTryLockC (← ptr p)))
   | .groupConcurrent, [g, i, capture] => do
     let t ← Zig.callRC (spawnTarget T worker (← val capture))
     pure (.ofExcept (fun _ => .void) (← Zig.groupConcurrentWithPolicyC T.policy (← ptr g) (← io i) t))

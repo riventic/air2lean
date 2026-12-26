@@ -48,9 +48,9 @@ instance : LawfulEnc IoGroup where
 A strict protocol that counts turns needs of each step that it returns (`Proto.Partial`). -/
 
 /-- An RMW write returns in every memory. -/
-theorem rmwWrite_run_ne_none {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg)
-    (new : BitVec n) : ∀ m, ((rmwWrite li pos ord rd new).run m).run ≠ none := by
-  unfold rmwWrite rmwWriteOf
+theorem rmwWriteOf_run_ne_none {li pos : Nat} {ord : AtomicOrder} {rd : Msg} {bs : Array Byte} :
+    ∀ m, ((rmwWriteOf li pos ord rd bs).run m).run ≠ none := by
+  unfold rmwWriteOf
   refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
     M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
   cases ord.isAcq <;> simp only [Bool.false_eq_true, ↓reduceIte]
@@ -71,7 +71,7 @@ theorem atomicRmwAt_run_ne_none {n : Nat} (c : Nat) (op : RmwOp) (signed : Bool)
   split
   · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
       M.bind_run_ne_none (M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)) fun _ =>
-        M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
+        M.bind_run_ne_none (rmwWriteOf_run_ne_none) fun _ => M.pure_run_ne_none _
   · exact M.throw_run_ne_none _
 
 /-- The shared CAS preparation returns in every memory. -/
@@ -115,7 +115,7 @@ theorem cmpxchgWeakAt_run_ne_none {n : Nat} (c : Nat) (succ fail : AtomicOrder) 
       M.bind_run_ne_none (M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)) fun _ => ?_
     split
     · exact M.bind_run_ne_none (casMarkWrite_run_ne_none _ _ _) fun _ =>
-        M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
+        M.bind_run_ne_none (rmwWriteOf_run_ne_none) fun _ => M.pure_run_ne_none _
     · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
   · exact M.throw_run_ne_none _
 
@@ -133,7 +133,7 @@ theorem cmpxchgAt_run_ne_none {n : Nat} (c : Nat) (succ fail : AtomicOrder) (ali
       M.bind_run_ne_none (M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)) fun _ => ?_
     split
     · exact M.bind_run_ne_none (casMarkWrite_run_ne_none _ _ _) fun _ =>
-        M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
+        M.bind_run_ne_none (rmwWriteOf_run_ne_none) fun _ => M.pure_run_ne_none _
     · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
   · exact M.throw_run_ne_none _
 
@@ -2330,15 +2330,16 @@ theorem solo_false_of {m : Mem} {t : ThreadId} {r : ThreadRec} (h : m.threads[t]
 
 /-- An entry of block `b` that overlaps an access (both of positive length), whose clock is
 concurrent with the thread's bumped clock, and that races with it by its kind: the access races
-(unless `m.solo` skips the check, which no reachable memory with a concurrent entry does). -/
+(unless `m.solo` or a thread's `errno` cell skips the check, which no reachable memory with a
+concurrent entry does). -/
 theorem race_of {m : Mem} {b o len : Nat} {k : AccessKind} {e : FootprintEntry}
     (he : e ∈ m.footprint) (hb : e.block = b) (h1 : o < e.off + e.len) (h2 : e.off < o + len)
     (hlen : 0 < len) (hel : 0 < e.len)
     (hc : VClock.concurrent e.clock (VClock.bump (m.clocks[m.current]!) m.current) = true)
-    {err : Error} (hr : racePair e.kind k = some err) (hs : m.solo = false) :
-    ¬ NoRace m b o len k := by
+    {err : Error} (hr : racePair e.kind k = some err) (hs : m.solo = false)
+    (hE : m.isErrno b = false) : ¬ NoRace m b o len k := by
   unfold NoRace raceCheck raceAt
-  rw [hs, if_neg (by decide), Array.findSome?_eq_none_iff]
+  rw [hs, hE, if_neg (by decide), Array.findSome?_eq_none_iff]
   intro h
   have := h e he
   simp [hb, h1, h2, hlen, hel, hc, hr] at this

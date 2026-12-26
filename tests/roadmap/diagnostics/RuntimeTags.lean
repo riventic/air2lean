@@ -40,12 +40,16 @@ def main : IO Unit := do
   for (tag, reason, version) in families do
     for marked in [false, true] do
       let j := file #[instruction tag true marked] version
-      rejectedWith j reason
-      rejectedWith j s!"routing: inst 42: tag '{tag}'"
+      -- An unmarked set is decoded (`Raw.errTraces`), which names what is wrong with it.
+      let decoded := tag == "set_err_return_trace" && !marked
+      unless decoded do rejectedWith j reason
+      rejectedWith j <| if decoded then "routing: inst 42: `set_err_return_trace` needs an instruction's value"
+        else s!"routing: inst 42: tag '{tag}'"
       -- Recursive normalization preserves the nested instruction context.
       let nested := file #[obj [("id", num 7), ("tag", .str "block"),
         ("ty", num 0), ("body", .arr #[instruction tag true marked])]] version
-      rejectedWith nested s!"routing: inst 42: tag '{tag}'"
+      rejectedWith nested <| if decoded then "routing: inst 42: `set_err_return_trace` outside the top-level body"
+        else s!"routing: inst 42: tag '{tag}'"
     let (_, log) := inspect "runtime-tags.json" (file #[instruction tag] version).compress {}
     require (log.items.any (fun d => d.code == .exporterUnsupported &&
       d.anchor.instruction == some 42 && has d.message reason))

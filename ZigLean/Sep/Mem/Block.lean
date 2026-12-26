@@ -427,7 +427,7 @@ theorem Holds.free {m : Mem} {r rF : Res} {p : Ptr} {A S : Nat} {K : BlockKind}
   obtain ⟨⟨b', hb', -, hl⟩, -, hrg⟩ := up_sep_bext hp
   rw [hpb] at hb'; cases hb'
   replace hrg : r.gh = Ghost.exts (extOne b S K) := hrg
-  obtain ⟨blk', hb₁, -, hsz, hbk, -⟩ := hh.bauth (sep_comm hp)
+  obtain ⟨blk', hb₁, -, hsz, hbk, hlt⟩ := hh.bauth (sep_comm hp)
   rw [hb] at hb₁; cases hb₁
   have hget := blocks_set_get hb (m' := m.afterFree b blk) rfl
   -- the resource owns exactly the live bytes `[p.off, S)` of `b`; the frame none of `b`
@@ -468,7 +468,8 @@ theorem Holds.free {m : Mem} {r rF : Res} {p : Ptr} {A S : Nat} {K : BlockKind}
         exact hown y (hbk ▸ hylo) (hsz ▸ hy) e.1
       · exact hs e
   refine ⟨fun _ => .inl rfl, ⟨⟨fun l => ?_, fun l fc hfc => ?_⟩, fun l => ?_, hm.total⟩,
-    Know.sub_none _, hh.knowF.trans (KMono.set (blk' := { blk with live := false }) hb rfl hK rfl),
+    Know.sub_none _, hh.knowF.trans (KMono.set (blk' := { blk with live := false }) hb rfl hK rfl
+      fun _ => .of_lo (by rw [hbk, hsz]; exact hlt)),
     ⟨?_, fun x => ?_, ?_, by
       have := hh.ghost.2.2.2.keep
         (MemAuth.Keep.kill (m' := m.afterFree b blk)

@@ -2013,9 +2013,14 @@
           "path": "tests/roadmap/deadline-cases/mutations.py",
           "category": "other",
           "anchor": "'paused-expires-without-recheck'"
-        }
+        },
+        {"name": "steps-at-the-deadline", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
+        {"name": "reads-the-wall-clock", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
+        {"name": "timeout-reported-as-cap", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
+        {"name": "cap-off-by-one", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"},
+        {"name": "budget-dropped", "path": "tests/roadmap/deadline-budget/mutations.py", "category": "other"}
       ],
-      "note": "Deadline boundary, timeout, wake-before-timeout and wake-at-timeout contracts are kernel theorems (Contracts.lean) and runtime cases (Runtime.lean). The two mutants of ZigLean/Conc/TimedBudget.lean count as killed only by errors inside its named soundness theorems (mutations.py, CI deadline-case step)."
+      "note": "The solver budget over the translated std.Io is proved for every Io and every solver (deadline-budget/DeadlineBudget/Client.lean); its five mutants change the translated code. Deadline boundary, timeout, wake-before-timeout and wake-at-timeout contracts are kernel theorems (Contracts.lean) and runtime cases (Runtime.lean). The two mutants of ZigLean/Conc/TimedBudget.lean count as killed only by errors inside its named soundness theorems (mutations.py, CI deadline-case step)."
     },
     "C05": {
       "categories": [
@@ -3416,6 +3421,7 @@
         {"name": "budget-limit-off-by-one", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
         {"name": "budget-no-rollback", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "failure-cleanup"},
         {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
+        {"name": "budget-alloc-retries", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
         {"name": "slots-cut-not-advanced", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-pop-keeps-head", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-size-off-by-one", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
@@ -3423,7 +3429,7 @@
         {"name": "slots-free-no-link", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-free-lost", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"}
       ],
-      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count. Over a program's own slot pool (alloc-slots): a block given back twice is handed out twice and a foreign block panics, in the kernel; the entries' proof (AllocSlots.Spec) rejects a cut that is not counted, a slot handed out that stays on the free list, a size check off by one, a missing alignment check, a free that does not write the link and a free that loses the slot."
+      "note": "Over the translated ArenaAllocator: a foreign free panics natively, a slice the arena takes back lies in one of its used nodes (a foreign or stale slice has no token), and the stock arena's free after a failed alloc is .illegal (O-E). The translated allocators' full-state proofs reject a FixedBufferAllocator alloc that does not advance end_index (FBA.fallocSpec fails), a PageAllocator shrink that leaves the cut pages mapped (PageSpec fails) and an ArenaAllocator retaining reset that gives back every node, keeping no capacity (the retained capacity's walk, ArenaSpec.Loop66C0, fails). Over a program's own allocator (alloc-budget): a block of the child given to the wrapper overflows its count and a use after free stops, in the kernel; the entries' proof (AllocBudget.Spec) rejects a free that does not count off, a limit check off by one, a charge that is kept when the child fails and a resize that does not move the count, and the total walk (AllocBudget.Total) an alloc that asks again for ever. Over a program's own slot pool (alloc-slots): a block given back twice is handed out twice and a foreign block panics, in the kernel; the entries' proof (AllocSlots.Spec) rejects a cut that is not counted, a slot handed out that stays on the free list, a size check off by one, a missing alignment check, a free that does not write the link and a free that loses the slot."
     },
     "M02": {
       "categories": [
@@ -4662,7 +4668,7 @@
         {"name": "length-byte-shift", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "blocks-overlap", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "digest-unswapped", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
-        {"name": "full-buffer-kept", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "short-buffer-flushed", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "padding-mark", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {
           "name": "castagnoli-dropped",
@@ -4863,6 +4869,30 @@
         {
           "path": "tests/roadmap/registry-width/test_cli.py",
           "anchor": "def host_import_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/test_cli.py",
+          "anchor": "def binding_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/test_cli.py",
+          "anchor": "def rule_import_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/test_cli.py",
+          "anchor": "def python_call_cases"
+        },
+        {
+          "path": "tests/roadmap/host-imports/Neg.lean",
+          "anchor": "theorem failOpen_returns"
+        },
+        {
+          "path": "tests/roadmap/host-imports/Neg.lean",
+          "anchor": "theorem failOpen_ends"
+        },
+        {
+          "path": "tests/roadmap/host-imports/Neg.lean",
+          "anchor": "theorem logShort_needs_return"
         }
       ],
       "mutants": [
@@ -4908,7 +4938,14 @@
         {"name": "implementation-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "evidence-64-bit", "path": "tests/roadmap/registry-width/mutations.py", "category": "layout"},
         {"name": "last-byte-kept", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
-        {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"}
+        {"name": "length-of-the-whole-buffer", "path": "tests/roadmap/registry-width/mutations.py", "category": "other"},
+        {"name": "import-changes-memory", "path": "tests/roadmap/host-imports/mutations.py", "category": "invariant-transfer"},
+        {"name": "rows-64-bit", "path": "tests/roadmap/host-imports/mutations.py", "category": "layout"},
+        {"name": "panic-message-dropped", "path": "tests/roadmap/host-imports/mutations.py", "category": "forwarding"},
+        {"name": "trap-after-panic-dropped", "path": "tests/roadmap/host-imports/mutations.py", "category": "failure-cleanup"},
+        {"name": "limit-ignored", "path": "tests/roadmap/host-imports/mutations.py", "category": "other"},
+        {"name": "record-cut-after-scope", "path": "tests/roadmap/host-imports/mutations.py", "category": "other"},
+        {"name": "record-not-sent", "path": "tests/roadmap/host-imports/mutations.py", "category": "forwarding"}
       ],
       "note": "mutations.py: contract-violating instances of the scripted client (WriteAll.lean) and changed translations of std I/O (StdWriteSpec.lean of the four file clients, FileClose/, ReadClose/, Writer/, ThrFile/), each rejected in the theorems of the changed fact."
     },
@@ -7157,9 +7194,6 @@
         {"name": "bound-futex-wait-cancelable-little", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-futex-any-width", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-futex-wake-none", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "bound-os-lock-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "bound-os-unlock-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
-        {"name": "bound-os-trylock-negated", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-group-concurrent-available", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-group-await-cancels", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "bound-group-cancel-awaits", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
@@ -7403,7 +7437,22 @@
           "category": "other"
         },
         {
+          "name": "decode-without-traces",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "err-traces-call-without-trace",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "err-traces-set-ignored",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "forwarding"
+        },
+        {
+          "name": "err-traces-set-after-use",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "forwarding"
         },
