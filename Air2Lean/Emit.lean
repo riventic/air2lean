@@ -2483,8 +2483,8 @@ def FCtx.loadRaw (fc : FCtx) (env : Array (InstId × String)) (ptr : Val) (tid :
     if fc.bytePlaces.any fun (p, root, _) => p == root && ptr.isInst p then
       (s!"(← get).{field}", false)
     else (s!"(Zig.Bytes.part ({fc.emitTyOf tid}) (← get).{field} {off} {fc.sizeOf tid})", false)
-  | none => (s!"Zig.loadCopy ({fc.emitTyOf tid}) {fc.sizeOf tid} {fc.ptrAlign ptr} \
-      {fc.resolveVal env ptr} {fc.copyTerm tid}", true)
+  | none => (s!"{fc.callMName} (Zig.loadCopy ({fc.emitTyOf tid}) {fc.sizeOf tid} {fc.ptrAlign ptr} \
+      {fc.resolveVal env ptr} {fc.copyTerm tid})", true)
 
 /-- A call argument. A pure callee gets the items of a `[]const T` argument (`Zig.readSlice`).
 Parameter `param` (`(callee, index)`) of type `Zig.Bytes T` gets the bytes (`rawBytes`). Another
