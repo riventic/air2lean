@@ -33,11 +33,13 @@ for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
     --subst "V0_17_1=$name" ${renames[@]+"${renames[@]}"}
 done
 python3 -B scripts/fixtures.py build FastMath
-python3 -B scripts/fixtures.py audit --library FastMath \
-  --declaration FastMath.V0_17_1.dot_total \
-  --declaration FastMath.V0_16_0.dot_error \
-  --declaration FastMath.V0_15_2.dot_error \
-  --declaration FastMath.V0_14_1.dot_error
+# (by module: Membership.lean is a program, no module of the library)
+audit=()
+for name in V0_14_1 V0_15_2 V0_16_0 V0_17_1; do
+  audit+=("FastMath.$name.Gen" "FastMath.$name.Proofs" --declaration "FastMath.$name.dot_total"
+    --declaration "FastMath.$name.dot_error")
+done
+python3 -B scripts/fixtures.py audit "${audit[@]}"
 for export in ops/0.14.1 ops/0.15.2 ops/0.16.0 ops/0.17.1 convert/0.15.2 convert/0.17.1 ceil/0.17.1; do
   "$translator" "$here/air/$export" -o "$work/Program.lean" --namespace Program
   lake env lean "$work/Program.lean"
