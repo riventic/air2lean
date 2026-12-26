@@ -517,7 +517,7 @@ theorem decode_optSlice32_in {R : Zig.Ptr → Prop} {bs : Array Zig.Byte} {s : Z
     else some <$> (Zig.sliceEnc .w32).decode bs).run = some (.ok (some s)) at hd
   exact decode_slice32_in h (decode_orNull hd s rfl)
 
-theorem decodes_encVia{α : Type} {R : Zig.Ptr → Prop} {P : Value → Prop} {Q : α → Prop}
+theorem decodes_encVia {α : Type} {R : Zig.Ptr → Prop} {P : Value → Prop} {Q : α → Prop}
     {e : Zig.Enc α} (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → Q a)
     (inj : α → Value) (proj : Value → Option α) (hinj : ∀ a, Q a → P (inj a)) :
     ∀ bs v, BytesIn R bs → ((encVia e inj proj).decode bs).run = some (.ok v) → P v := by
@@ -1111,12 +1111,14 @@ theorem decodes_optEncOf {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
     · exact h.decodes_optVia (e := Zig.optSliceEncOf o) (fun _ s hbs hd => hs s (decode_optSlice_in o hbs hd)) _
     · exact h.decodes_optVia (e := Zig.optSliceEnc .w32)
         (fun _ s hbs hd => hs (wideSlice s) (decode_optSlice32_in hbs hd)) _
-  split at he
-  · obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
+  by_cases herr : (f.types[c]? matches some (.errorSet _)) = true
+  · rw [ite_eq_left herr] at he
+    obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
     exact decodes_encVia_of _ _ _ fun o => by
       cases o with
       | none => exact h.optNone
       | some n => exact h.optSome _ (h.errName n)
+  rw [ite_eq_right herr] at he
   split at he
   · obtain ⟨e', he', rfl⟩ := Option.map_eq_some_iff.1 he
     exact decodes_encVia (decodes_optionWith (he0 _ he')) _ _ fun o ho => by
