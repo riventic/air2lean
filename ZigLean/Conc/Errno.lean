@@ -105,12 +105,12 @@ theorem of_changeErrno_block {m : Mem} {b : BlockId} {blk : Block}
   · exact .inl h
 
 /-- The change reads neither the clocks nor the threads. -/
-theorem changeErrno_with (m : Mem) (cs : Array VClock) (ts : Array ThreadRec)
+theorem changeErrno_with (m : Mem) (cs : Array VClock) (ts : Array ThreadRec) (bn : Array VClock)
     (so : Array ThreadId) :
-    ({ m with clocks := cs, threads := ts, scOff := so } : Mem).changeErrno =
-      { m.changeErrno with clocks := cs, threads := ts, scOff := so } := by
-  have he : ({ m with clocks := cs, threads := ts, scOff := so } : Mem).errnoBlock = m.errnoBlock :=
-    rfl
+    ({ m with clocks := cs, threads := ts, born := bn, scOff := so } : Mem).changeErrno =
+      { m.changeErrno with clocks := cs, threads := ts, born := bn, scOff := so } := by
+  have he : ({ m with clocks := cs, threads := ts, born := bn, scOff := so } : Mem).errnoBlock =
+      m.errnoBlock := rfl
   unfold changeErrno
   rw [he]
   cases m.errnoBlock with
@@ -131,13 +131,14 @@ theorem Thread.forkWith_changeErrno {gt : Bool} {m m' : Mem} {c : ThreadId}
       clocks := (m.clocks.set! m.current (VClock.bump (m.clocks[m.current]!) m.current)).push
         (VClock.bump (m.clocks[m.current]!) m.current),
       threads := m.threads.push { spawner := m.current, joined := false, gated := gt },
+      born := m.born.push (VClock.bump (m.clocks[m.current]!) m.current),
       scOff := if !gt && m.onSc m.current then m.scOff else m.scOff.push m.threads.size })) :=
     fun _ => rfl
   rw [run] at h
   cases h
   obtain ⟨_, _, e⟩ := m.changeErrno_eq
   refine (run _).trans (.trans ?_ (congrArg (fun x => some (Except.ok (m.threads.size, x)))
-    (Mem.changeErrno_with m _ _ _).symm))
+    (Mem.changeErrno_with m _ _ _ _).symm))
   rw [e]
   rfl
 
