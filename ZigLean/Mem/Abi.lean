@@ -51,7 +51,7 @@ def Mem.sentinelFrom (m : Mem) (p : Ptr) (s : BitVec 8) : Bool :=
     match m.blocks[b]? with
     | none => false
     | some blk =>
-      blk.live && decide (0 ≤ p.off) && decide (blk.kind.mappedLo ≤ p.off.toNat) &&
+      blk.live && decide (0 ≤ p.off) && decide (blk.kind.liveLo ≤ p.off.toNat) &&
         (blk.bytes.extract p.off.toNat blk.bytes.size).any (· == .int s)
 
 /-- `p` satisfies `r` in `m` (module doc). `false` for a pointer into a block that does not

@@ -39,7 +39,7 @@ for `std.Thread.spawn` today. `env : Os.Env` is the explicit environment (below)
 | dispatcher of a `clone` target | `Linux.cloneThread (entry : ConcM Tgt α) (ctid : Ptr) : ConcM Tgt Unit` (entry, then `cloneExit ctid`) | OST-02 |
 | `os.linux.gettid() pid_t`, `getpid() pid_t` | `Linux.gettid (env : Env) : MemM (BitVec 32)`, `Linux.getpid (env : Env) : MemM (BitVec 32)` | OST-03 |
 | `os.linux.tgkill(tgid, tid, sig: SIG) usize` | `Linux.tgkill (env : Env) (tgid tid sig : BitVec 32) : MemM (BitVec 64)` | OSG-01 |
-| `os.linux.sched_getaffinity(pid, size, set) usize` | `Linux.sched_getaffinity (env : Env) (pid : BitVec 32) (size : BitVec 64) (set : Ptr) : MemM (BitVec 64)` | OST-03 |
+| `os.linux.sched_getaffinity(pid, size, set) usize`; libc's `sched_getaffinity(…) c_int` (Linux, its low 32 bits) | `Linux.sched_getaffinity (env : Env) (pid : BitVec 32) (size : BitVec 64) (set : Ptr) : MemM (BitVec 64)` | OST-03 |
 | `os.linux.sched_yield() usize` | `Linux.sched_yield : ConcM Tgt (BitVec 64)` | OSY-01 |
 | `os.linux.clock_gettime(clk_id, tp) usize` | `Linux.clock_gettime (env : Env) (clk_id : BitVec 32) (tp : Ptr) : ConcM Tgt (BitVec 64)` | OSK-01 |
 | `os.linux.clock_nanosleep(clockid, flags: TIMER, request, remain) usize` | `Linux.clock_nanosleep (clockid flags : BitVec 32) (request : Ptr) (remain : Option Ptr) : ConcM Tgt (BitVec 64)` | OSK-02 |
@@ -55,6 +55,7 @@ for `std.Thread.spawn` today. `env : Os.Env` is the explicit environment (below)
 | `clock_gettime(clk_id, tp) c_int` | `Darwin.clock_gettime (env : Env) (clk_id : BitVec 32) (tp : Ptr) : ConcM Tgt (BitVec 32)` | OSK-01 |
 | `nanosleep(rqtp, rmtp) c_int` | `Darwin.nanosleep (rqtp : Ptr) (rmtp : Option Ptr) : ConcM Tgt (BitVec 32)` | OSK-02 |
 | `__error() *c_int` | `Darwin.__error : MemM Ptr` | OSK-02 |
+| `__errno_location() *c_int` (Linux libc) | `Linux.__errno_location : MemM Ptr` | OSK-02 |
 | `malloc(usize) ?*anyopaque` | `Darwin.malloc (env : Env) (size : BitVec 64) : MemM (Option Ptr)` | OSM-02 |
 | `free(?*anyopaque) void` | `Darwin.free (ptr : Option Ptr) : MemM Unit` | OSM-02 |
 | `malloc_size(?*const anyopaque) usize` | `Darwin.malloc_size (ptr : Option Ptr) : MemM (BitVec 64)` | OSM-02 |
@@ -87,9 +88,9 @@ run has one spawn oracle. `Env.Matches env run` states that the run's `Io.Thread
 `env.cpus` CPUs.
 
 `Env.Valid` collects the premises: `cpus ≥ 1`; ids distinct and positive; the `awake`/`boot`
-clocks monotone (`Env.ClockMono`); values fit a `timespec` (`Env.ClockLt`). No environment meets
-all of them (`EnvCX.not_valid`: infinitely many threads cannot have distinct ids of 32 bits), so a
-theorem takes only the conjuncts that it uses. Libc's `malloc` is thread-safe (OSM-02).
+clocks monotone (`Env.ClockMono`); values fit a `timespec` (`Env.ClockLt`). `Env.Valid n` speaks of
+the first `n` threads of one run: 32 bits do not hold a distinct id for every natural number.
+`Env.valid_example` is an environment that meets it. Libc's `malloc` is thread-safe (OSM-02).
 The model's `std.mem.Allocator` thread safety (audit finding #11) is a separate question.
 
 **In generated code.** A model that takes `env` reaches the generated code through the class
@@ -229,7 +230,16 @@ Linux `REALTIME`/`MONOTONIC`/`BOOTTIME` and macOS `REALTIME`/`UPTIME_RAW`/`MONOT
 `MONOTONIC` map to `real`/`awake`/`boot` (`Io.Threaded.clockToPosix`). Linux `clock_nanosleep`
 and macOS `nanosleep` are one oracle choice: `0`, or `EINTR`, which writes the request as the time
 left. No duration is promised. On macOS, `EINTR`/`EINVAL` are `-1` and the thread's `errno` cell
-(`__error()`), a 4-byte block that the thread makes at first use.
+(`__error()`), a 4-byte block of kind `.errno` that the thread makes at first use.
+
+**`errno`** (`ZigLean/Os/Errno.lean`). `__error()` (macOS) and `__errno_location()` (Linux libc)
+give the calling thread's cell. The program reads and writes it as any memory, and a libc call of the
+thread may change it. So a new cell has an arbitrary value (`Mem.arbitrary`), and each modelled
+libc call that may store there (`posix.mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`) ends with
+`Os.errnoReturn`, which puts another arbitrary value into the cell. Arbitrary, not `undefined`:
+the native cell has a definite value, and a native run that branches on it goes on. The cell's bytes are
+outside the heap of the separation logic (`BlockKind.mappedLo` is 4 for the kind): no resource
+and no frame can claim that its value stays, so the rules of these calls need no premise about it.
 
 ## Malloc
 

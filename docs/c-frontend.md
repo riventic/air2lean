@@ -201,6 +201,22 @@ harness derives each file's gates from its stage records (`run.py` `gates`); `ch
 A demotion with none of these warnings, and a `zig_native` compile error, are not gates: the
 file keeps its failing stage as outcome.
 
+### Limits of translate-c
+
+The four refusals are recorded limits of upstream `translate-c`, not gaps of air2lean. Stock 0.15.2
+(clang), 0.16.0 and 0.17.1 (Aro) demote the enclosing function to `pub extern fn` and drop its
+body, so the program that air2lean gets does not contain the construct. Checked on 2026-12-26 with a
+five-line C function each on the three stock compilers:
+
+| C construct | warning of 0.17.1 | Zig that would express it | that Zig in air2lean |
+|---|---|---|---|
+| `goto`, labels | `TODO goto` | labeled `switch` with `continue :label` | supported (L03) |
+| bitfields | `struct demoted to opaque type - has bitfield` | `packed struct` storage units | supported (L08) |
+| case label in a nested statement (also outside Duff's device) | `TODO complex switch` | labeled `switch` | supported (L03) |
+| variadic definition | `TODO unable to translate variadic function, demoted to extern` | `@cVaStart`, `@cVaArg`, `@cVaCopy`, `@cVaEnd` | rejected (`c_va_*` tags, L14: no model of variadic state) |
+
+Only the last row has a part of ours, and no C program reaches it: translate-c emits no `@cVa*`.
+
 ### goto
 
 translate-c (0.15.2, 0.16.0 and 0.17.1) never produces a labeled-switch dispatch loop
@@ -392,7 +408,7 @@ blocked (alone or with other gaps). G1, G3–G6 and G9 of the 0.16.0 baseline ar
 | # | gap | translate-c Zig shape | rejected by | files | size | depends on |
 |---|---|---|---|---|---|---|
 | G1b | **libc symbols whose Zig definition does not translate** | `strcmp`, `strchr`, `malloc`, `free`, … bind through the C-ABI conversion (closed below) | (b) `memcpy`: `compiler_rt`'s definition is illegal behaviour by the langref (gate `RT-VECTOR-PTRCAST`; `memset`, `memcmp`, `strlen` bind since `compiler_rt` is exported in the program's compilation); (c) `lib/c/malloc.zig` calls two musl C functions without a premise (§libc boundary); `strchr` (`std.mem.findScalarPos`, Zig 0.17.1 `array_to_vector`) translates | 3 (`libc_string`, `malloc_vec`, `libc_stdlib`) | (b) upstream (a `compiler_rt` or langref fix); (c) L | libc boundary; Q07, M01–M03, L09 |
-| G7 | **translate-c refusals** | `goto`/labels; bitfields; variadic definitions; case labels inside nested statements | gates `TC-GOTO`, `TC-BITFIELD`, `TC-VARIADIC-DEF`, `TC-COMPLEX-SWITCH` | 6 | goto: forward-only Aro patch M, general L (§goto); bitfields M–L (C ABI storage units as packed host integers); variadic definitions L; Duff M | upstream Aro translate-c or a pinned patch (joins the trusted base); L03, L08, L14 |
+| G7 | **translate-c refusals** | `goto`/labels; bitfields; variadic definitions; case labels inside nested statements | gates `TC-GOTO`, `TC-BITFIELD`, `TC-VARIADIC-DEF`, `TC-COMPLEX-SWITCH` | 6 | **limit of upstream translate-c**, all four (§Limits of translate-c); nothing of them reaches air2lean. Upstream: goto forward-only M, general L (§goto); bitfields M–L; variadic definitions L; Duff M | upstream Aro translate-c or a pinned patch (joins the trusted base) |
 | G8 | **translate-c semantic divergences** | `(a > b) - (a < b)` → `@intFromBool(a > b) - @intFromBool(a < b)` (`u1` arithmetic); `setjmp`/`longjmp` as plain calls | gates `NATIVE-DIVERGENCE`, `LIBC-SETJMP` | 3 | S: upstream promotion fix | upstream translate-c |
 
 Closed since the 0.16.0 baseline:
@@ -582,17 +598,19 @@ not harness work:
    `@ptrCast`s byte pointers to `@Vector(16, u8)`, which the langref calls illegal behaviour,
    so `libc_string` is rejected by the gate `RT-VECTOR-PTRCAST`
    ([upstream draft](upstream/compiler-rt-memcpy-vector-ptrcast.md)).
-2. **`lib/c/malloc.zig` calls two C functions that no premise covers.** With libc linked,
+2. **`lib/c/malloc.zig` calls two functions that musl writes in C.** With libc linked,
    `malloc` is `std.heap.SmpAllocator` behind a size header. The `undefined` return address that
    it passes on (`no_ra: usize = undefined`) is admitted: no function that the calls reach reads
    it ([generated-code.md](generated-code.md)). The page mapping is cut at
    `posix.mmap`/`munmap`/`mremap` (OSM-01, qualified for Zig 0.17.1), so the musl functions of
    the same names below that boundary are not part of the program; the export closure stops
-   there (`OS_BOUNDARY` in `run.py`). Two externs are left: `__errno_location`, through which
-   `malloc` sets `ENOMEM` (`nomem`), and `sched_getaffinity`, from `Thread.getCpuCount`. musl
-   implements both in C. OSK-02 names only macOS's `__error`, and OST-03's model is
-   `os.linux.sched_getaffinity`, so binding either symbol needs a maintainer decision. `malloc`,
-   `calloc`, `realloc` and `free` stay rejected until then.
+   there (`OS_BOUNDARY` in `run.py`). Two musl functions written in C are left:
+   `__errno_location`, through which `malloc` sets `ENOMEM` (`nomem`), and `sched_getaffinity`, from
+   `Thread.getCpuCount`. The first returns the address of a field of the thread's control block
+   (`&__pthread_self()->errno_val`), which no translated code owns; it is bound under OSK-02. The
+   second is a system call and a `memset` of the rest of the set, as std's own
+   `os.linux.sched_getaffinity`; it is bound to the same model under OST-03. `getCpuCount` and
+   `CPU_COUNT` above it are translated.
 
 | symbol | corpus files | status | definition in Zig 0.17.1 (x86_64-linux-musl) | notes |
 |---|---|---|---|---|

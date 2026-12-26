@@ -3037,7 +3037,7 @@ theorem access_item {m : Mem} {p : Ptr} {L sz A al j : Nat} {b : BlockId} {blk :
   have hoff : (p.off + (sz : Int) * (j : Int)).toNat = p.off.toNat + sz * j := by
     have : ((sz * j : Nat) : Int) = (sz : Int) * (j : Int) := by push_cast; rfl
     omega
-  have h := Zig.access_of (m := m) (n := sz) (a := al) (p := p.add (sz * j)) (by simpa using hb) hblk
+  have h := Zig.access_of_live (m := m) (n := sz) (a := al) (p := p.add (sz * j)) (by simpa using hb) hblk
     hlive ?_ ?_ ?_ (by simp only [Ptr.add]; rw [hoff]; omega)
   · rw [h]; simp only [Ptr.add]; rw [hoff]
   · simp only [Ptr.add]; omega

@@ -289,6 +289,16 @@ def adj : Mem := { place := { propose := fun b => if b = 1 then some 8192 else n
 #guard tag (run (do let s ← mapOk 4096; mremap lx (some s.ptr) s.len 8192 1 (some s.ptr))) == "Zig.Error.unspecified"
 #guard tag (run (mremap .macos none 4096 8192 1 none)) == "Zig.Error.unspecified"
 
+/-! ## `mremap` to the end of the address space
+
+The kernel gives `EINVAL` or `ENOMEM` there (oracle `mremapInvalid`), and `ENOMEM` below. -/
+
+def invalid : Mem := { allocPolicy := { os := { mremapInvalid := fun _ _ => true } } }
+#guard value (do let s ← mapOk 4096; remap s (2 ^ 56)) invalid == .error "InvalidSyscallParameters"
+#guard value (do let s ← mapOk 4096; remap s (2 ^ 47)) invalid == .error "InvalidSyscallParameters"
+#guard value (do let s ← mapOk 4096; remap s (2 ^ 56)) == .error "OutOfMemory"
+#guard tag (run (do let s ← mapOk 4096; remap s 8192) invalid) == "ok"
+
 /-! ## Kernel-checked runs -/
 
 /-- The outcome of a run: `true` iff it throws `.illegal`. -/
@@ -318,5 +328,37 @@ example : isIllegal (do let s ← mapOk 8; munmap lx s; munmap lx s) = true := b
 /-- `munmap` of a range in the middle of a mapping is illegal. -/
 example : isIllegal (do let s ← mapOk 12288; munmap lx ⟨s.ptr.add 4096, 4096⟩) = true := by
   decide +kernel
+
+/-! ## `errno`
+
+A denied mapping stores `ENOMEM` (12) natively. The model gives the cell an arbitrary value, so some
+run has that one, whether the program asked for the cell before the call or only after it. -/
+
+def deniedWith (words : Array (BitVec 64)) : Mem :=
+  { allocPolicy := { fails := fun _ _ => true }, arbitrary := words }
+
+/-- The word that a run loads from the thread's `errno` cell. -/
+def errnoIs (c : MemM (BitVec 32)) (words : Array (BitVec 64)) (v : BitVec 32) : Bool :=
+  match run c (deniedWith words) with
+  | some (.ok (w, _)) => w == v
+  | _ => false
+
+/-- The cell is 0 before the call (`words[0]`) and `ENOMEM` after it. -/
+def askedBefore : MemM (BitVec 32) := do
+  let e ← errnoPtr
+  store 4 e (0 : BitVec 32)
+  let _ ← mmapRW 4096
+  load (BitVec 32) 4 e
+
+/-- The program asks for the cell after the call. -/
+def askedAfter : MemM (BitVec 32) := do
+  let _ ← mmapRW 4096
+  load (BitVec 32) 4 (← errnoPtr)
+
+example : errnoIs askedBefore #[0, 12] 12 = true := by decide +kernel
+example : errnoIs askedAfter #[12] 12 = true := by decide +kernel
+
+/-- Another value is another run: no program may rely on the code. -/
+example : errnoIs askedBefore #[0, 7] 7 = true := by decide +kernel
 
 end OsMmapCheck

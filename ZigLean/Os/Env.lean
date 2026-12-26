@@ -20,12 +20,12 @@ parameters or premises of every concurrent theorem, never constants of the model
 * `mallocSlack`: the bytes `malloc` adds to request `n` at allocation attempt `i`
   (`malloc_size` reports them).
 
-`Env.Valid` collects the premises on the environment: at least one CPU, thread ids that are distinct
-and positive, monotone clocks for `awake` and `boot` (`Env.ClockMono`), and clock values that fit a
-`timespec` (`Env.ClockLt`). No environment meets all of them, since the ids of infinitely many threads
-cannot be distinct in 32 bits (`EnvCX.not_valid`). So a theorem takes only the conjuncts it uses;
-one that took `env.Valid` would say nothing. Libc's `malloc`/`free` are thread-safe (OSM-02): no allocator flag is needed for
-them.
+`Env.Valid n` collects the premises on the environment of a run of at most `n` threads: at least one
+CPU, ids of those threads that are distinct and positive, monotone clocks for `awake` and `boot`
+(`Env.ClockMono`), and clock values that fit a `timespec` (`Env.ClockLt`). The ids are distinct only
+among the threads of one run: 32 bits do not hold a distinct id for every natural number. An
+environment meets it (`Env.valid_example`). Libc's `malloc`/`free` are thread-safe (OSM-02): no
+allocator flag is needed for them.
 -/
 
 namespace Zig
@@ -60,8 +60,7 @@ def Env.cpus (env : Env) : Nat := (List.range cpuSetBits).countP (env.cpuMask.te
 def timespecLimit : Nat := 2 ^ 63 * 1000000000
 
 /-- The monotone clocks never go back: the clock conjunct of `Env.Valid`, also on its own
-(`Valid` as a whole is unsatisfiable, `EnvCX.not_valid`; ENV-02's `Ops.withOsClock_contract`
-takes this part). -/
+(ENV-02's `Ops.withOsClock_contract` takes this part). -/
 def Env.ClockMono (env : Env) : Prop :=
   ∀ k : Clock, k.monotone = true → ∀ i j, i ≤ j → env.clock k i ≤ env.clock k j
 
@@ -70,13 +69,12 @@ its own (as `Env.ClockMono`). -/
 def Env.ClockLt (env : Env) : Prop :=
   ∀ k i, env.clock k i < timespecLimit
 
-/-- The premise on the environment (module doc). No environment meets it as a whole
-(`EnvCX.not_valid`: `tid_inj` asks for infinitely many ids of 32 bits), so a theorem takes the
-conjuncts that it uses. -/
-structure Env.Valid (env : Env) : Prop where
+/-- The premise on the environment of a run of at most `n` threads (module doc; `n` bounds
+`Mem.threads`, whose indices are the model's thread ids). -/
+structure Env.Valid (env : Env) (n : Nat) : Prop where
   cpus_pos : 0 < env.cpus
-  tid_inj : ∀ a b, env.tid a = env.tid b → a = b
-  tid_pos : ∀ t, 0 < (env.tid t).toInt
+  tid_inj : ∀ a b, a < n → b < n → env.tid a = env.tid b → a = b
+  tid_pos : ∀ t, t < n → 0 < (env.tid t).toInt
   pid_pos : 0 < env.pid.toInt
   clock_mono : env.ClockMono
   clock_lt : env.ClockLt
@@ -85,14 +83,33 @@ structure Env.Valid (env : Env) : Prop where
 `cpus - 1` for the CPU count of the affinity mask. -/
 def Env.Matches (env : Env) (run : Zig.Env) : Prop := ∀ c, run.io = .threaded c → c = env.cpus
 
-/-- The environment of the runtime regressions and examples: CPUs 0–3, thread `t` has id `1000 + t`, a clock that ticks once per read, and no malloc slack. It
-is not `Valid` (the ids wrap at `2^32`); theorems quantify over environments instead. -/
+/-- The environment of the runtime regressions and examples: CPUs 0–3, thread `t` has id `1000 + t`, a clock that ticks once per read, and no malloc slack. Its
+clock leaves the range of a `timespec` after `timespecLimit` reads, so it is not `Valid`; theorems
+quantify over environments instead. -/
 def Env.example : Env where
   cpuMask := 0xf
   tid t := BitVec.ofNat 32 (1000 + t)
   pid := 1000
   clock _ i := i
   mallocSlack _ _ := 0
+
+/-- An environment meets the premise for every run of fewer than `2 ^ 31 - 1000` threads. -/
+theorem Env.valid_example {n : Nat} (hn : n ≤ 2 ^ 31 - 1000) :
+    ({ Env.example with clock := fun _ _ => 0 } : Env).Valid n where
+  cpus_pos := List.countP_pos_iff.mpr ⟨0, List.mem_range.mpr (by decide), by decide⟩
+  tid_inj a b ha hb h := by
+    have := congrArg BitVec.toNat h
+    simp only [Env.example, BitVec.toNat_ofNat] at this
+    rw [Nat.mod_eq_of_lt (by omega), Nat.mod_eq_of_lt (by omega)] at this
+    omega
+  tid_pos t ht := by
+    simp only [Env.example]
+    rw [BitVec.toInt_eq_toNat_of_lt (by rw [BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]; omega),
+      BitVec.toNat_ofNat, Nat.mod_eq_of_lt (by omega)]
+    omega
+  pid_pos := by decide
+  clock_mono _ _ _ _ _ := Nat.le_refl _
+  clock_lt _ _ := Nat.mul_pos (Nat.two_pow_pos 63) (by decide)
 
 /-- The OS environment of a translated program. A generated definition that reaches an OS
 primitive taking an `Env` (`clock_gettime`, …; `OsFn.env` in `Air2Lean/StdModels.lean`) takes

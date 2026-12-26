@@ -308,7 +308,7 @@ theorem Mem.keyAt_ne_off {m : Mem} {b : BlockId} {o o' : Nat} (h : o ≠ o') (ho
 
 /-- A successful access starts at or above its block's first live offset. -/
 theorem access_lo {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block} {o : Nat}
-    (h : m.access p n a = pure (b, blk, o)) : blk.kind.mappedLo ≤ o := by
+    (h : m.access p n a = pure (b, blk, o)) : blk.kind.liveLo ≤ o := by
   unfold Mem.access at h
   split at h
   · simp only [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, pure, ExceptT.pure] at h; cases h
@@ -322,12 +322,20 @@ theorem access_lo {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block} {o
       · simp only [throw, throwThe, MonadExceptOf.throw, ExceptT.mk, pure, ExceptT.pure] at h
         cases h
 
+/-- An access of live bytes succeeds. -/
+theorem access_of_live {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block}
+    (hb : p.block = some b) (hblk : m.blocks[b]? = some blk) (hl : blk.live) (h0 : 0 ≤ p.off)
+    (hn : p.off + n ≤ blk.bytes.size) (ha : (blk.addr + p.off.toNat) % a = 0)
+    (hlo : blk.kind.liveLo ≤ p.off.toNat) : m.access p n a = pure (b, blk, p.off.toNat) := by
+  simp [Mem.access, hb, hblk, hl, h0, hn, ha, hlo]
+
+/-- `access_of_live` for bytes that a resource can own (`BlockKind.mappedLo`). -/
 theorem access_of {m : Mem} {p : Ptr} {n a : Nat} {b : BlockId} {blk : Block}
     (hb : p.block = some b) (hblk : m.blocks[b]? = some blk) (hl : blk.live) (h0 : 0 ≤ p.off)
     (hn : p.off + n ≤ blk.bytes.size) (ha : (blk.addr + p.off.toNat) % a = 0)
     (hlo : blk.kind.mappedLo ≤ p.off.toNat := by first | simp_all [BlockKind.mappedLo] | omega) :
-    m.access p n a = pure (b, blk, p.off.toNat) := by
-  simp [Mem.access, hb, hblk, hl, h0, hn, ha, hlo]
+    m.access p n a = pure (b, blk, p.off.toNat) :=
+  access_of_live hb hblk hl h0 hn ha (Nat.le_trans blk.kind.liveLo_le hlo)
 
 /-! ### Pointer formation (`ptrProject`, MM-3) -/
 
@@ -1264,7 +1272,7 @@ theorem access_write_same {m : Mem} {p q : Ptr} {a n' a' : Nat} {bs : Array Byte
   obtain ⟨hqb, -, -, h0', hn', ha', rfl⟩ := access_eq hq
   have hlt : b < m.blocks.size := by
     rcases Array.getElem?_eq_some_iff.mp hblk with ⟨h, _⟩; exact h
-  refine access_of hqb ?_ ?_ ?_ ?_ ?_ hlo'
+  refine access_of_live hqb ?_ ?_ ?_ ?_ ?_ hlo'
   · simp [Mem.write, hlt]
   · exact hl
   · exact h0'
@@ -1278,7 +1286,7 @@ theorem access_write_other {m : Mem} {q : Ptr} {n' a' : Nat} {bs : Array Byte}
     (m.write b blk o bs).access q n' a' = pure (c, blk', o') := by
   have hlo := access_lo hq
   obtain ⟨hqb, hblk', hl, h0, hn, ha, rfl⟩ := access_eq hq
-  exact access_of hqb (by simp [Mem.write, Array.getElem?_setIfInBounds_ne hbc, hblk']) hl h0 hn ha
+  exact access_of_live hqb (by simp [Mem.write, Array.getElem?_setIfInBounds_ne hbc, hblk']) hl h0 hn ha
     hlo
 
 /-- A write to block `b` does not change an access through a pointer into another block. -/

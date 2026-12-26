@@ -85,9 +85,9 @@ theorem mapDenied_asOracle (m : Mem) (n : Nat) (hn : n < unboundedAllocBytes) :
 
 /-! ## mmap -/
 
-theorem Os.mmap_run (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (hlen : len.toNat ≠ 0)
+theorem Os.mapPages_run (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (hlen : len.toNat ≠ 0)
     (m : Mem) :
-    (Os.mmap os hint len os.protReadWrite os.mapPrivateAnonymous Os.noFd 0).run m =
+    (Os.mapPages os hint len os.protReadWrite os.mapPrivateAnonymous Os.noFd 0).run m =
       if m.mapDenied len.toNat || !os.fits (m.mapAddr os.pageSize len.toNat) len.toNat then
         pure (.error "OutOfMemory", { m with allocs := m.allocs + 1 })
       else
@@ -95,9 +95,9 @@ theorem Os.mmap_run (os : Os.Target) (hint : Option Ptr) (len : BitVec 64) (hlen
           ({ m with allocs := m.allocs + 1 } : Mem).afterMmap os.pageSize len.toNat) := by
   by_cases hd : (m.mapDenied len.toNat || !os.fits (m.mapAddr os.pageSize len.toNat) len.toNat)
   · simp only [Bool.or_eq_true, Bool.not_eq_true'] at hd
-    rcases hd with hd | hd <;> simp [Os.mmap, hlen, hd, zig_unfold, set, StateT.set, MonadStateOf.set]
+    rcases hd with hd | hd <;> simp [Os.mapPages, hlen, hd, zig_unfold, set, StateT.set, MonadStateOf.set]
   · simp only [Bool.or_eq_true, Bool.not_eq_true', not_or, Bool.not_eq_false] at hd
-    simp [Os.mmap, hlen, hd, zig_unfold, set, StateT.set, MonadStateOf.set]
+    simp [Os.mapPages, hlen, hd, zig_unfold, set, StateT.set, MonadStateOf.set]
 
 /-! ## munmap -/
 
@@ -152,7 +152,7 @@ theorem unmapCase_tail {P lo S k n : Nat} (hk : 0 < k) (hkS : k < S) (hn : 0 < n
 throws `.illegal`. -/
 theorem access_illegal {m : Mem} {q : Ptr} {n a : Nat} {b : BlockId} {nb : Block}
     (hq : q.block = some b) (hb : m.blocks[b]? = some nb)
-    (h : nb.live = false ∨ q.off.toNat < nb.kind.mappedLo ∨ nb.bytes.size < q.off + n) :
+    (h : nb.live = false ∨ q.off.toNat < nb.kind.liveLo ∨ nb.bytes.size < q.off + n) :
     m.access q n a = throw .illegal := by
   unfold Mem.access
   simp only [hq, hb]
@@ -239,15 +239,15 @@ theorem Os.munmap_tail_access_illegal {m : Mem} (os : Os.Target) (s : Slice) {b 
 /-! ## mremap -/
 
 /-- The argument checks of `mremap` pass for the whole live mapping at `p`. -/
-theorem Os.mremap_eq {m : Mem} (os : Os.Target) {b : BlockId} {blk : Block} {lo : Nat}
+theorem Os.remapPages_eq {m : Mem} (os : Os.Target) {b : BlockId} {blk : Block} {lo : Nat}
     {oldLen newLen : BitVec 64} {flags : BitVec 32} (hhas : os.hasMremap = true)
     (hfl : flags = 0 ∨ flags = Os.mremapMayMove) (hblk : m.blocks[b]? = some blk) (hl : blk.live)
     (hK : blk.kind = .mapped lo) (hold0 : oldLen.toNat ≠ 0)
     (hold : alignUp oldLen.toNat os.pageSize = alignUp (blk.bytes.size - lo) os.pageSize) :
-    (Os.mremap os (some ⟨some b, lo⟩) oldLen newLen flags none).run m =
+    (Os.remapPages os (some ⟨some b, lo⟩) oldLen newLen flags none).run m =
       (Os.mremapLive os ⟨some b, lo⟩ b blk lo newLen flags).run m := by
   rcases hfl with rfl | rfl <;>
-  simp [Os.mremap, Os.mappingAt, Os.mremapMayMove, hhas, hblk, hl, hK, hold0, hold, zig_unfold,
+  simp [Os.remapPages, Os.mappingAt, Os.mremapMayMove, hhas, hblk, hl, hK, hold0, hold, zig_unfold,
     ExceptT.bindCont]
 
 theorem mremapFill_size (P cur n : Nat) : (mremapFill P cur n).size = n - cur := by
