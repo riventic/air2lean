@@ -32,9 +32,8 @@ the body runs), call oracle and memory:
 These are statements about `Sem`, not native miscompilations: the compiler generates no code
 for either dropped instruction.
 
-`main` (`lean --run`) checks that a dead placeholder and a dead runtime lane pointer decode as
-nothing (`Raw.decodeRaw`), binds the drop of a placeholder that `Sem` runs to the refinement and
-checks that everything else stays unbound.
+`main` (`lean --run`) binds the actual output of `Raw.dropDeadAllocPlaceholders` to the
+refinement and checks that everything else stays unbound.
 -/
 
 namespace CanonDrop
@@ -558,20 +557,7 @@ def main : IO Unit := do
   let expect (label : String) (want got : Bool) : IO Unit :=
     if want == got then IO.println s!"native-drop-binding: {label}"
     else throw (IO.userError s!"native drop binding: {label}: expected {want}")
-  -- What no code is generated for reads as nothing (`Raw.decodeRaw`), so the theorems below bind
-  -- decoded functions that no raw one decodes to: what `Sem` says of the instruction itself.
-  for (label, rewrite, raw) in [
-      ("placeholder", Raw.dropDeadAllocPlaceholders, rawPlaceholder),
-      ("byte placeholder", Raw.dropDeadAllocPlaceholders, rawBytePlaceholder),
-      ("runtime lane pointer", (Raw.dropDeadRuntimeLanePtrs ·), rawLanePtr)] do
-    let pre ← IO.ofExcept (normalizeCanonical raw)
-    let post ← IO.ofExcept (normalizeCanonical (rewrite raw))
-    expect s!"the rewrite of a dead {label} fires" true (rewrite raw != raw)
-    expect s!"a dead {label} decodes as nothing" true (CanonCertificate.sameFunction pre post)
-  let without (f : Func) (id : InstId) : Func := { f with body := f.body.filter (·.id != id) }
-  let pre : Func := fn #[] #[⟨0, 3, .bitcast false (.int 4 0)⟩, ⟨1, 3, .bitcast false (.inst 0)⟩,
-    ⟨2, 0, .dbg (some "x") (some (.inst 1))⟩, ⟨3, 0, .dbg none none⟩, ⟨4, 1, .ret .void⟩]
-  let post := without (without (without pre 0) 1) 2
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadAllocPlaceholders rawPlaceholder)
   expect "dead placeholder bound to the refinement" true (CanonCertificate.dropBound .le pre post)
   expect "dead placeholder not bound to the equality" false (CanonCertificate.dropBound .eq pre post)
   -- Debug information alone binds to the equality.
@@ -591,11 +577,8 @@ def main : IO Unit := do
     (CanonCertificate.dropBound .le escaping
       { escaping with body := escaping.body.filter fun i => i.id == 0 || i.id == 3 })
   let raw := rawBytePlaceholder
-  let pre : Func := { fn #[] #[⟨0, 2, .bitcast false (.int 2 0)⟩, ⟨1, 3, .fieldPtr (.inst 0) 0⟩,
-    ⟨2, 3, .fieldPtr (.inst 0) 1⟩, ⟨3, 1, .ret (.inst 0)⟩] with ret := 2 }
-  let post ← IO.ofExcept (normalizeCanonical (Raw.dropDeadAllocPlaceholders raw))
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadAllocPlaceholders raw)
   expect "byte placeholder keeps scalar use" true (post.body.map (·.id) == #[0, 3])
-  let post := without (without pre 1) 2
   expect "unread address projections bound to ≼" true (CanonCertificate.dropBound .ub pre post)
   expect "plain byte-rooted projections pass the report's nonvacuity check" true
     (CanonCertificate.ubDropBound pre post)
@@ -610,12 +593,15 @@ def main : IO Unit := do
   let newer := { raw with version? := some .v0_15_2, profile }
   expect "ordinary u8 on later versions retained" true
     ((Raw.dropDeadAllocPlaceholders newer).body.size == newer.body.size)
-  let (pre, post) := (lanePtr, lanePtrAfter)
+  let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadRuntimeLanePtrs rawLanePtr)
   expect "dead runtime lane pointer not bound to the refinement" false
     (CanonCertificate.dropBound .le pre post)
   expect "dead runtime lane pointer bound to ≼" true (CanonCertificate.dropBound .ub pre post)
+  expect "dead runtime lane pointer is the kernel-checked instance" true
+    (CanonCertificate.sameFunction pre lanePtr && CanonCertificate.sameFunction post lanePtrAfter)
   -- The theorem asks nothing of the dropped pointer's type: an unread item pointer of a plain
   -- type goes under `≼` too, and under nothing stronger.
+  let without (f : Func) (id : InstId) : Func := { f with body := f.body.filter (·.id != id) }
   let plain : Func := fn #[10, 4] #[⟨0, 10, .arg 0⟩, ⟨1, 4, .arg 1⟩,
     ⟨2, 3, .elemPtr (.inst 0) (.inst 1)⟩, ⟨3, 1, .ret .void⟩]
   expect "unread plain item pointer bound to ≼" true

@@ -6460,56 +6460,6 @@
           "category": "other"
         },
         {
-          "name": "copy-part-block",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "copy-part-uses-any",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "copy-part-offset-any",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "copy-part-pointee-any",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "copy-part-packed",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "copy-part-io-block",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "copy-part-slice-ptr",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "copy-part-len-any",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "copy-part-len-type-any",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "copy-part-first-field",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
           "name": "copy-alloc-not-plain",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
@@ -7349,31 +7299,6 @@
         },
         {
           "name": "decode-without-traces",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "decode-without-lane-casts",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "decode-without-placeholders",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "decode-without-dead-lanes",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "decode-plain-lane-cast",
-          "path": "tests/roadmap/air-semantics/mutations.py",
-          "category": "other"
-        },
-        {
-          "name": "decode-plain-lane-dropped",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
         },

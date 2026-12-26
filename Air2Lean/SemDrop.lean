@@ -433,7 +433,7 @@ theorem operand_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) :
 theorem castPtr_stuck {f : Func} {env : Env} {a : Val} (h : ptrOperand f env a = stuck)
     (hr : ∀ t v, operand f env a ≠ pure (.ref t v)) (he : ∀ e, operand f env a ≠ throw e) (b : Nat) :
     castPtr f env a b = StateT.lift stuck := by
-  unfold castPtr ofRef
+  unfold castPtr
   rcases result_split (operand f env a) with hx | ⟨e, hx⟩ | ⟨w, hx⟩
   · rw [hx]; rfl
   · exact absurd hx (he e)
@@ -457,16 +457,11 @@ theorem castPtr_int (f : Func) (env : Env) (t : TyId) (n : Int) (b : Nat) :
     cases h'
   · rcases operand_run f env (.int t n) with h' | ⟨a, h'⟩ <;> rw [h] at h' <;> cases h'
 
-/-- An operation on an unbound pointer is stuck. -/
-theorem ofRef_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none)
-    (r : TyId → Value → Result Value) (q : MemM Value) :
-    ofRef f env (.inst p) r q = StateT.lift stuck := by
-  unfold ofRef
+theorem castPtr_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) (b : Nat) :
+    castPtr f env (.inst p) b = StateT.lift stuck := by
+  unfold castPtr
   rw [operand_unbound f h]
   rfl
-
-theorem castPtr_unbound (f : Func) {env : Env} {p : InstId} (h : env p = none) (b : Nat) :
-    castPtr f env (.inst p) b = StateT.lift stuck := ofRef_unbound f h _ _
 
 /-- An item pointer over a base that the environment does not type is stuck. -/
 theorem elemPtr_untyped (f : Func) {env : Env} (id : InstId) (ty : TyId) {p : Val} (idx : Val)
@@ -485,7 +480,8 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases base
     case inst p =>
       simp only [stuckIn] at h
-      simp only [evalMem, ofRef_unbound f (henv p h)]
+      simp only [evalMem, ptrOperand_unbound f (henv p h)]
+      rfl
     all_goals simp [stuckIn] at h
   case bitcast safe a =>
     cases a
@@ -515,7 +511,8 @@ theorem evalMem_stuck {D : InstId → Bool} {f : Func} {env : Env} (henv : EnvD 
     cases base
     case inst p =>
       simp only [stuckIn] at h
-      simp only [evalMem, ofRef_unbound f (henv p h)]
+      simp only [evalMem, fieldBaseOperand_unbound f (henv p h)]
+      rfl
     all_goals simp [stuckIn] at h
   case elemPtr base idx =>
     cases base

@@ -178,16 +178,12 @@ theorem nullPtrOfAddr (al n : Nat) : ReadCongr (Sem.nullPtrOfAddr al n) :=
 theorem alignTo (a b : Nat) (q : Ptr) : ReadCongr (Sem.alignTo a b q) :=
   .ite ((checkAlign ..).bind fun _ => .pure _) (.pure _)
 
-theorem ofRef (f : Func) (env : Env) (p : Val) (r : TyId → Value → Result Value) {q : MemM Value}
-    (h : ReadCongr q) : ReadCongr (Sem.ofRef f env p r q) := by
-  unfold Sem.ofRef
+theorem castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : ReadCongr (Sem.castPtr f env a b) := by
+  unfold Sem.castPtr
   refine (lift _).bind fun _ => ?_
   split
-  · exact lift _
-  · exact h
-
-theorem castPtr (f : Func) (env : Env) (a : Val) (b : Nat) : ReadCongr (Sem.castPtr f env a b) :=
-  ofRef _ _ _ _ ((lift _).bind fun _ => alignTo ..)
+  · exact .pure _
+  · exact (lift _).bind fun _ => alignTo ..
 
 theorem optPtrAddr : ∀ q : Option Ptr, ReadCongr (Zig.optPtrAddr q)
   | none => .pure _
@@ -289,7 +285,6 @@ theorem evalMem (f : Func) (env : Env) (i : Inst) : ReadCongr (Sem.evalMem f env
       | with_reducible exact ptrOfAddr ..
       | with_reducible exact alignTo ..
       | with_reducible exact castPtr ..
-      | with_reducible refine ofRef _ _ _ _ ?_
       | with_reducible exact addrOf ..
       | with_reducible exact itemBase ..
       | with_reducible exact checkCount ..

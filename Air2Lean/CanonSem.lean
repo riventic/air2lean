@@ -246,19 +246,6 @@ theorem readUse_erase (a : InstId) (i : Inst) : readUse a (eraseInst i).op = rea
   obtain ⟨id, ty, op⟩ := i
   cases op <;> simp only [eraseInst, mapDebugInst] at h ⊢ <;> first | rfl | exact h
 
-theorem onlyRead_erase (f : Func) : ∀ n b pt, onlyRead (eraseFunc f) n b pt = onlyRead f n b pt
-  | 0, _, _ => rfl
-  | n + 1, b, pt => by
-    rw [onlyRead_succ, onlyRead_succ]
-    simp only [onlyRead_erase f n]
-    simp only [Func.withBody, List.toList_toArray]
-    refine congrArg (· == 0) (cntBody_erase _ (fun i => !(readUse b i.op || (copyPart f b pt i &&
-      onlyRead f n i.id i.ty))) (fun i => ?_) _)
-    have hr := readUse_erase b i
-    obtain ⟨id, ty, op⟩ := i
-    cases op <;> simp only [eraseInst, mapDebugInst] at hr ⊢ <;>
-      first | rfl | (rw [hr]; rfl) | simp only [hr, copyPart, Bool.false_and]
-
 /-- Debug definition IDs do not make a local a read-only copy, nor keep it from being one. -/
 theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
     copyAlloc (eraseFunc f) a pt = copyAlloc f a pt := by
@@ -275,13 +262,13 @@ theorem copyAlloc_erase (f : Func) (a : InstId) (pt : TyId) :
     rw [h1, h2]
     cases op <;> simp only [eraseInst, mapDebugInst, copyPtr, pointee_withBody, tyOf_withBody] at hr ⊢ <;>
       first | rfl | exact congrArg _ hr
-  have ho := onlyRead_erase f (f.types.size + 1)
-  simp only [copyAlloc_eq, Func.withBody, List.toList_toArray] at ho ⊢
+  simp only [copyAlloc_eq, Func.withBody, List.toList_toArray]
   rw [cntBody_erase _ (fun i => copyStore a i.op) hs,
     cntBody_erase _ (fun i => !copyUse f a pt i) (fun i => congrArg _ (hu i)),
-    cntBody_erase _ (fun i => copyCast a i.op && !onlyRead f (f.types.size + 1) i.id i.ty)
+    cntBody_erase _ (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
       fun i => by
-        rw [hc i, ho]
+        rw [hc i, cntBody_erase _ (fun j => !readUse (eraseInst i).id j.op)
+          fun j => congrArg _ (readUse_erase _ j)]
         obtain ⟨id, ty, op⟩ := i
         cases op <;> simp only [eraseInst, mapDebugInst, copyCast, Bool.false_and]]
   rfl

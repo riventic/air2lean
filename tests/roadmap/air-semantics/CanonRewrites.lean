@@ -62,16 +62,6 @@ def tPArrVolatile : TyId := 24
 /-- `*align(2) [4]u8` and `[]align(2) u8`. -/
 def tPArrAligned : TyId := 25
 def tSliceAligned : TyId := 26
-/-- `[]align(2) S` and `*align(2) S` of the struct above. -/
-def tSliceStruct : TyId := 27
-def tPStructAligned : TyId := 28
-/-- `@Vector(4, bool)`, a pointer to it, its lane 1 and its runtime lane as Zig exports them (bit-pointers),
-and lane 1 with a plain pointer type. -/
-def tVec : TyId := 29
-def tPVec : TyId := 30
-def tLaneOne : TyId := 31
-def tLaneRun : TyId := 32
-def tLanePlain : TyId := 33
 
 def types : Array Ty := #[
   .int false 8, .int true 32, .bool, .void, .noreturn, .ptr "one" false tU8, .ptr "one" true tU8,
@@ -79,9 +69,7 @@ def types : Array Ty := #[
   .ptr "one" false tU8, .optional tPU8, .ptr "one" true tU8, .ptr "one" true tU8, .ptr "one" true tU8,
   .ptr "c" true tU8, .ptr "one" false tU8, .ptr "one" false tU8, .array 8 tU8 false,
   .ptr "one" false tArr8, .ptr "one" false tArr, .struct "S" "auto" #[("x", tU8), ("a", tArr)],
-  .ptr "one" false tStruct, .ptr "one" false tArr, .ptr "one" false tArr, .ptr "slice" false tU8,
-  .ptr "slice" false tStruct, .ptr "one" false tStruct, .vector 4 tBool, .ptr "one" false tVec,
-  .ptr "one" false tBool, .ptr "one" false tBool, .ptr "one" false tBool]
+  .ptr "one" false tStruct, .ptr "one" false tArr, .ptr "one" false tArr, .ptr "slice" false tU8]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -95,10 +83,7 @@ def layouts : Array Layout := #[
   { ptrLayout with ptrAlign := some 2 }, { size := some 8, align := some 1 }, ptrLayout,
   { ptrLayout with hostSize := 5 }, { size := some 5, align := some 1, offsets := #[0, 1] }, ptrLayout,
   { ptrLayout with isVolatile := true }, { ptrLayout with ptrAlign := some 2 },
-  { size := some 16, align := some 8, ptrAlign := some 2 }, { size := some 16, align := some 8, ptrAlign := some 2 },
-  { ptrLayout with ptrAlign := some 2 }, { size := some 1, align := some 1 }, ptrLayout,
-  { ptrLayout with vectorIndex := some 1, hostSize := 4 }, { ptrLayout with runtimeLane := true, hostSize := 4 },
-  { ptrLayout with vectorIndex := some 1 }]
+  { size := some 16, align := some 8, ptrAlign := some 2 }]
 
 def inst (id : InstId) (tag : String) (ty : TyId) (args : Array Val := #[]) : RawInst :=
   { id, tag, ty := some ty, args, body := #[], thenBody := #[], elseBody := #[], cases := #[],
@@ -226,24 +211,6 @@ def itemPair (tag : String) (base t : TyId) : RawFunc :=
 def itemPairRead (tag : String) (base : TyId) : RawFunc :=
   fn .v0_16_0 #[base] #[arg 0 base 0, inst 2 tag tU8 #[.inst 0, .int tU64 0], ret 3 (.inst 2)]
 
-/-- The parameter, a pointer to `@Vector(4, bool)`, then `i` that nothing reads. -/
-def onVec (version : ZigVersion) (i : Array RawInst) : RawFunc :=
-  fn version #[tPVec, tU64] (#[arg 0 tPVec 0, arg 1 tU64 1] ++ i ++ #[ret 3 (.int tU8 0)])
-
-/-- Sema's placeholder, which nothing reads. -/
-def deadPlaceholder : RawFunc :=
-  fn .v0_16_0 #[] #[inst 0 "bitcast" tPU8 #[.int tU64 0], ret 1 (.int tU8 0)]
-
-/-- Field `x` of item 0 of a slice of structs, read through the item pointer of the type `t`. -/
-def itemField (t : TyId) : RawFunc :=
-  fn .v0_16_0 #[tSliceStruct] #[arg 0 tSliceStruct 0, inst 1 "slice_elem_ptr" t #[.inst 0, .int tU64 0],
-    inst 2 "struct_field_ptr_index_0" tPU8 #[.inst 1], inst 3 "load" tU8 #[.inst 2], ret 4 (.inst 3)]
-
-/-- `itemField` as the item read, then the field of its value. -/
-def itemFieldRead : RawFunc :=
-  fn .v0_16_0 #[tSliceStruct] #[arg 0 tSliceStruct 0, inst 1 "slice_elem_val" tStruct #[.inst 0, .int tU64 0],
-    { inst 2 "struct_field_val" tU8 #[.inst 1] with index := some 0 }, ret 4 (.inst 2)]
-
 /-- The check `0 <= x` of a signed `x`: false for a negative one. -/
 def signedCheck : RawFunc :=
   fn .v0_15_2 #[tI32] #[arg 0 tI32 0, inst 1 "cmp_lte" tBool #[.int tI32 0, .inst 0], check 2 1,
@@ -304,20 +271,6 @@ def checks : List (String × Bool) := [
   ("decode.ranks", ((decodeRaw ranked).toOption.map fun f => f.body.map (·.param)) == some #[some 1, none]),
   ("decode.self.unranked", !decodesAsItself ranked),
   ("decode.self.ranked", (argRanks ranked).toOption.any decodesAsItself),
-  -- An instruction without a meaning of its own: 0.17.1's cast to a lane pointer reads as the item pointer,
-  -- and a placeholder or a runtime lane pointer that nothing reads as nothing. A read one stays, and so
-  -- does one of a plain pointer type, which `Sem` gives a value.
-  ("decode.lane.cast", (decodeRaw (onVec .v0_17_1 #[inst 2 "ptr_cast" tLaneOne #[.inst 0]])).toOption ==
-    some (onVec .v0_17_1 #[inst 2 "ptr_elem_ptr" tLaneOne #[.inst 0, .int tU64 1]])),
-  ("decode.lane.cast.plain", (decodeRaw (onVec .v0_17_1 #[inst 2 "ptr_cast" tLanePlain #[.inst 0]])).toOption ==
-    some (onVec .v0_17_1 #[inst 2 "bitcast" tLanePlain #[.inst 0]])),
-  ("decode.placeholder", (decodeRaw deadPlaceholder).toOption ==
-    some (fn .v0_16_0 #[] #[ret 1 (.int tU8 0)])),
-  ("decode.placeholder.read", (decodeRaw readPlaceholder).toOption == some readPlaceholder),
-  ("decode.lane.dead", (decodeRaw (onVec .v0_15_2 #[inst 2 "ptr_elem_ptr" tLaneRun #[.inst 0, .inst 1]])).toOption ==
-    some (onVec .v0_15_2 #[])),
-  ("decode.lane.dead.plain", (decodeRaw (onVec .v0_15_2 #[inst 2 "ptr_elem_ptr" tLane #[.inst 0, .inst 1]])).toOption ==
-    some (onVec .v0_15_2 #[inst 2 "ptr_elem_ptr" tLane #[.inst 0, .inst 1]])),
   ("decode.traces", ((decodeRaw traced).toOption.map (·.params)) == some #[tTrace]),
   ("decode.self.traced", !decodesAsItself traced),
   ("decode.self.resolved", (errTraces traced).toOption.any decodesAsItself),
@@ -422,10 +375,12 @@ def checks : List (String × Bool) := [
   ("itemReads.slice.item.align",
     itemReads (itemPair "slice_elem_ptr" tSliceAligned tPU8) == itemPairRead "slice_elem_val" tSliceAligned),
   unchanged "itemReads.slice.stricter.align" itemReads (itemPair "slice_elem_ptr" tSliceAligned tPU8Aligned),
-  -- An item read as a whole is left to `itemReads`.
-  unchanged "forwardReadOnlyCopies.slice.item" forwardReadOnlyCopies (itemPair "slice_elem_ptr" tSliceAligned tPU8),
-  ("forwardReadOnlyCopies.slice.item.field", forwardReadOnlyCopies (itemField tPStruct) == itemFieldRead),
-  unchanged "forwardReadOnlyCopies.slice.stricter.align" forwardReadOnlyCopies (itemField tPStructAligned),
+  ("forwardReadOnlyCopies.slice.item.align",
+    forwardReadOnlyCopies (itemPair "slice_elem_ptr" tSliceAligned tPU8) ==
+      { itemPairRead "slice_elem_val" tSliceAligned with
+        body := #[arg 0 tSliceAligned 0, inst 1 "slice_elem_val" tU8 #[.inst 0, .int tU64 0], ret 3 (.inst 1)] }),
+  unchanged "forwardReadOnlyCopies.slice.stricter.align" forwardReadOnlyCopies
+    (itemPair "slice_elem_ptr" tSliceAligned tPU8Aligned),
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
   unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,
   unchanged "dropTrueChecks.ptr.compared.before.call" dropTrueChecks ptrDupCompareBeforeCall,

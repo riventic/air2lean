@@ -7,17 +7,17 @@ each kernel-checked for every program in which `canon.f` charges no stack frame 
 oracle (or one named oracle, where the boundary needs a call).
 
 A read-only copy is `%a = alloc; store(%a, %y); %b = bitcast(%a)` to a const pointer, read by
-`load(%b)`, or by a `load` through constant projections of `%b` (a field of a struct or tuple, a
-slice's length). The rewrite drops the three and every such `load`, reads `%y` instead, and turns
-each projection into the field or length of that value.
+`load(%b)`. The rewrite drops the three and every such `load`, and reads `%y` instead.
 
-* `copy_le`, `loop_le`, `beside_le`, `field_le`, `parts_le`: instances of the theorem, `⊑`. Such a copy
-  is no block (`Sem.copyAlloc`), so it moves no later block.
+* `copy_le`, `loop_le`, `beside_le`: instances of the theorem, `⊑`. A copy read by whole `load`s only is no block
+  (`Sem.copyAlloc`), so it moves no later block.
 * `copy_not_eq`: `=` is false. An oracle that returns a value of another type than the call's makes
   the function before stuck at the copy's store; the function after has no store.
-* `item_not_ub`: where the rewrite reads a part of a slice's item (`s[i].f`), its output is in none of the
-  three relations (`=`, `⊑`, `≼`): it reads the whole item, so it fails at an undefined byte of another
-  field, which the function before does not read. The rewrite stays trusted there.
+* `field_not_ub`: where the rewrite also folds a field pointer of the copy, its output is in none of
+  the three relations (`=`, `⊑`, `≼`): such a copy is a block, so a later `alloc` is another block
+  and gets another address of the placement (SEM-07), which a comparison shows. This is the
+  obstruction of `PlacementCounterexample.lean` on the rewrite's own input and output; no binding
+  holds there and the rewrite stays trusted.
 * `location_not_ub`: the copy's *value* is forwarded, not the place it was read from. With a write
   to that place between the copy and its use, reading the place again is another function.
 * `freed_not_ub`: the same with a call that frees the place: the copy still has its value, and
@@ -41,15 +41,11 @@ open Air2Lean Air2Lean.Sem Lean.Order
 set_option maxHeartbeats 1600000
 
 /-- Type 3 is `*u8`, 6 is `**u8`, 7 is `*const *u8`, 8 is `*const u8`, 9 is `*const volatile *u8`,
-10 is `S = struct { p: *u8 }`, 11 is `*S`, 12 is `*const S`, 13 is `R = struct { q: *u8, s: []u8 }`, 14 is
-`*R`, 15 is `*const R`, 16 is `[]u8`, 17 is `*const []u8`, 18 is `*const u64`, 19 is
-`T = struct { x: u8, y: u8 }`, 20 is `[]T` and 21 is `*T`. -/
+10 is `S = struct { p: *u8 }`, 11 is `*S`, 12 is `*const S`. -/
 def types : Array Ty := #[
   .void, .noreturn, .int false 8, .ptr "one" false 2, .int false 64, .bool, .ptr "one" false 3,
   .ptr "one" true 3, .ptr "one" true 2, .ptr "one" true 3, .struct "S" "auto" #[("p", 3)],
-  .ptr "one" false 10, .ptr "one" true 10, .struct "R" "auto" #[("q", 3), ("s", 16)], .ptr "one" false 13,
-  .ptr "one" true 13, .ptr "slice" false 2, .ptr "one" true 16, .ptr "one" true 4,
-  .struct "T" "auto" #[("x", 2), ("y", 2)], .ptr "slice" false 19, .ptr "one" false 19]
+  .ptr "one" false 10, .ptr "one" true 10]
 
 def ptrLayout : Layout := { size := some 8, align := some 8, ptrAlign := some 1 }
 
@@ -59,11 +55,7 @@ def layouts : Array Layout := #[
   { ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 }, ptrLayout,
   { ptrLayout with ptrAlign := some 8, isVolatile := true },
   { size := some 8, align := some 8, offsets := #[0] }, { ptrLayout with ptrAlign := some 8 },
-  { ptrLayout with ptrAlign := some 8 }, { size := some 24, align := some 8, offsets := #[0, 8] },
-  { ptrLayout with ptrAlign := some 8 }, { ptrLayout with ptrAlign := some 8 },
-  { ptrLayout with size := some 16 }, { ptrLayout with ptrAlign := some 8 },
-  { ptrLayout with ptrAlign := some 8 }, { size := some 2, align := some 1, offsets := #[0, 1] },
-  { ptrLayout with size := some 16 }, ptrLayout]
+  { ptrLayout with ptrAlign := some 8 }]
 
 /-- The raw functions' profile (`rawFn`); the decoder records its libm key in every function. -/
 def profile : BuildProfile :=
@@ -96,12 +88,9 @@ theorem not_ub {x y : Zig.MemM Value} {m : Zig.Mem} {v : Value} {w : Except Zig.
   · cases h'
   · rw [hy] at h'; cases h'; exact h rfl
 
-/-- The pointers of a slice's fields are 8 bytes apart. -/
-theorem ptrBytes : (Dialect.ofVersion .v0_16_0).ptrBytes = 8 := rfl
-
-attribute [local air_sem] ptrBytes outcome execFunc fn types layouts ptrLayout Env.hold Copies.fwdFunc Copies.sel
+attribute [local air_sem] outcome execFunc fn types layouts ptrLayout Env.hold Copies.fwdFunc Copies.sel
   Copies.keepsAlloc Copies.fwdBody Copies.fwdInst Copies.fwdCases Copies.okBody Copies.okInst
-  Copies.okCases Copies.step Copies.turn Copies.ren Copies.use Copies.fresh Copies.Role.src Copies.lookup_cons
+  Copies.okCases Copies.step Copies.ren Copies.use Copies.fresh Copies.Role.src Copies.lookup_cons
   List.lookup_nil Renumber.renFlat Renumber.renVal Renumber.topVals
 
 /-- One live block of the byte 7 at 8192. The placement puts block 1 high and block 2 low. -/
@@ -196,67 +185,22 @@ def fieldAfter : Func :=
 
 def structArgs : List Value := [.ofList [.ptr ⟨some 0, 0⟩]]
 
-theorem field_le (prog : Prog) (o : Oracle) (args : List Value) :
-    execFunc prog o fieldBefore args ⊑ execFunc prog o fieldAfter args := by
-  have h : Copies.fwdFunc gone fieldBefore = fieldAfter := by
-    simp [fieldBefore, fieldAfter, gone, air_sem]
-    rfl
-  exact h ▸ Copies.execFunc_forward_le gone prog o fieldBefore
-    (by rw [Copies.fwdOk, h]; simp [fieldBefore, fieldAfter, gone, air_sem]) args
-
-/-- `const p = &x; return p.s.len` for `x: struct { q: *u8, s: []u8 }`: a projection of a projection. -/
-def partsBefore : Func :=
-  fn #[13] 4 #[⟨0, 13, .arg 0⟩, ⟨1, 14, .alloc⟩, ⟨2, 0, .store (.inst 1) (.inst 0)⟩,
-    ⟨3, 15, .bitcast false (.inst 1)⟩, ⟨4, 17, .fieldPtr (.inst 3) 1⟩, ⟨5, 18, .sliceFieldPtr true (.inst 4)⟩,
-    ⟨6, 4, .load (.inst 5)⟩, ⟨7, 1, .ret (.inst 6)⟩]
-
-def partsArgs : List Value := [.ofList [.ptr ⟨some 0, 0⟩, .slice ⟨⟨some 0, 0⟩, 1⟩]]
-
-/-- The rewrite's output. -/
-def partsAfter : Func :=
-  fn #[13] 4 #[⟨0, 13, .arg 0⟩, ⟨4, 16, .structFieldVal (.inst 0) 1⟩, ⟨5, 4, .sliceLen (.inst 4)⟩,
-    ⟨7, 1, .ret (.inst 5)⟩]
-
-theorem parts_le (prog : Prog) (o : Oracle) (args : List Value) :
-    execFunc prog o partsBefore args ⊑ execFunc prog o partsAfter args := by
-  have h : Copies.fwdFunc gone partsBefore = partsAfter := by
-    simp [partsBefore, partsAfter, gone, air_sem]
-    rfl
-  exact h ▸ Copies.execFunc_forward_le gone prog o partsBefore
-    (by rw [Copies.fwdOk, h]; simp [partsBefore, partsAfter, gone, air_sem]) args
-
-/-- `return s[0].x` for `s: []T`, `T = struct { x: u8, y: u8 }`: the pointer to the item, to its field, the
-`load`. -/
-def itemBefore : Func :=
-  fn #[20] 2 #[⟨0, 20, .arg 0⟩, ⟨1, 21, .elemPtr (.inst 0) (.int 4 0)⟩, ⟨2, 3, .fieldPtr (.inst 1) 0⟩,
-    ⟨3, 2, .load (.inst 2)⟩, ⟨4, 1, .ret (.inst 3)⟩]
-
-/-- The rewrite's output: the whole item, then its field. -/
-def itemAfter : Func :=
-  fn #[20] 2 #[⟨0, 20, .arg 0⟩, ⟨1, 19, .sliceElemVal (.inst 0) (.int 4 0)⟩,
-    ⟨2, 2, .structFieldVal (.inst 1) 0⟩, ⟨4, 1, .ret (.inst 2)⟩]
-
-/-- One live item whose field `y` is undefined, and a slice of it. -/
-def halfMem : Zig.Mem :=
-  { blocks := #[{ bytes := #[.int 7, .undef], align := 1, kind := .heap, live := true, addr := 8192 }] }
-def itemArgs : List Value := [.slice ⟨⟨some 0, 0⟩, 1⟩]
-
-theorem item_before (prog : Prog) (o : Oracle) :
-    outcome (execFunc prog o itemBefore itemArgs) halfMem = some (.ok (.int false 8 7)) := by
+theorem field_before (prog : Prog) (o : Oracle) :
+    outcome (execFunc prog o fieldBefore structArgs) mem = some (.ok (.bool true)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [itemBefore, itemArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [fieldBefore, structArgs, argsOk, ht, hf, Value.hasCount, Value.ofList, Value.items?, air_sem] <;>
     decide +kernel
 
-theorem item_after (prog : Prog) (o : Oracle) :
-    outcome (execFunc prog o itemAfter itemArgs) halfMem = some (.error .unspecified) := by
+theorem field_after (prog : Prog) (o : Oracle) :
+    outcome (execFunc prog o fieldAfter structArgs) mem = some (.ok (.bool false)) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [itemAfter, itemArgs, argsOk, ht, hf, air_sem] <;>
+    simp only [fieldAfter, structArgs, argsOk, ht, hf, Value.hasCount, Value.ofList, Value.items?, air_sem] <;>
     decide +kernel
 
-/-- The rewrite's output is not related to its input where it reads a whole item for one field. -/
-theorem item_not_ub (prog : Prog) (o : Oracle) :
-    ¬ UbM (execFunc prog o itemBefore itemArgs) (execFunc prog o itemAfter itemArgs) :=
-  not_ub (item_before prog o) (item_after prog o) (by simp)
+/-- The rewrite's output is not related to its input where it folds a field pointer. -/
+theorem field_not_ub (prog : Prog) (o : Oracle) :
+    ¬ UbM (execFunc prog o fieldBefore structArgs) (execFunc prog o fieldAfter structArgs) :=
+  not_ub (field_before prog o) (field_after prog o) (by simp)
 
 /-- `while (true) { const y = x.*; const p = &y; x.* = y +% 1; if (p.* == 8) return x.*; }`: the copy
 of an iteration holds that iteration's `y`. -/
@@ -472,21 +416,6 @@ def rawField : RawFunc :=
     inst 4 "load" 3 #[.inst 8], inst 5 "alloc" 3, inst 6 "cmp_lt" 5 #[.inst 5, .inst 4],
     inst 7 "ret" 1 #[.inst 6]]
 
-/-- `partsBefore` as raw AIR. -/
-def rawParts : RawFunc :=
-  rawFn #[13] 4 #[arg 13, inst 1 "alloc" 14, inst 2 "store" 0 #[.inst 1, .inst 0],
-    inst 3 "bitcast" 15 #[.inst 1], { inst 4 "struct_field_ptr" 17 #[.inst 3] with index := some 1 },
-    inst 5 "ptr_slice_len_ptr" 18 #[.inst 4], inst 6 "load" 4 #[.inst 5], inst 7 "ret" 1 #[.inst 6]]
-
-/-- `itemBefore` as raw AIR, and the read of the whole item. -/
-def rawItem : RawFunc :=
-  rawFn #[20] 2 #[arg 20, inst 1 "slice_elem_ptr" 21 #[.inst 0, .int 4 0],
-    { inst 2 "struct_field_ptr" 3 #[.inst 1] with index := some 0 }, inst 3 "load" 2 #[.inst 2],
-    inst 4 "ret" 1 #[.inst 3]]
-def rawWhole : RawFunc :=
-  rawFn #[20] 19 #[arg 20, inst 1 "slice_elem_ptr" 21 #[.inst 0, .int 4 0], inst 2 "load" 19 #[.inst 1],
-    inst 3 "ret" 1 #[.inst 2]]
-
 /-- `loopBefore` as raw AIR. -/
 def rawLoop : RawFunc :=
   rawFn #[3] 2 #[arg 3, { inst 1 "loop" 1 with body := #[inst 2 "load" 2 #[.inst 0], inst 3 "alloc" 3,
@@ -551,9 +480,7 @@ def main : IO Unit := do
     ("a copied call result", rawCalled, calledBefore, calledAfter, true),
     ("a copy in a loop", rawLoop, loopBefore, loopAfter, true),
     ("a copy beside constants and inline assembly", rawBeside, besideBefore, besideAfter, true),
-    ("a field read through the copy", rawField, fieldBefore, fieldAfter, true),
-    ("a slice's length in a field of the copy", rawParts, partsBefore, partsAfter, true),
-    ("a field read through an item pointer", rawItem, itemBefore, itemAfter, false),
+    ("a field read through the copy", rawField, fieldBefore, fieldAfter, false),
     ("a write between copy and read", rawRead rawWrite, readBefore write, readAfter write, true),
     ("a call between copy and read", rawRead rawCall, readBefore callG, readAfter callG, true),
     ("a read through the copied pointer", rawThrough, throughBefore, throughAfter, true)]
@@ -574,24 +501,15 @@ def main : IO Unit := do
       ("another function's output", copyBefore, loopAfter),
       ("a copy with its cast kept", copyBefore, { copyBefore with body := copyBefore.body.eraseIdx! 4 })] do
     expect s!"{label}: no binding" false (CanonCertificate.copyBound pre post)
-  -- `⊑` says nothing of a stuck run: each side has a value. The local `q` of the field pair is block 1 on
-  -- both sides.
-  for (label, f, args, want) in [
-      ("the loop before reads its own iteration's copy", loopBefore, ptrArgs, Sem.Value.int false 8 9),
-      ("the loop after reads its own iteration's copy", loopAfter, ptrArgs, .int false 8 9),
-      ("the field pair before", fieldBefore, structArgs, .bool false),
-      ("the field pair after", fieldAfter, structArgs, .bool false),
-      ("the length pair before", partsBefore, partsArgs, .int false 64 1),
-      ("the length pair after", partsAfter, partsArgs, .int false 64 1)] do
-    expect s!"{label}: its value" true
-      (match outcome (Sem.execFunc { funcs := #[] } voids f args) mem with | some (.ok v) => v == want | _ => false)
+  for (label, f) in [("before", loopBefore), ("after", loopAfter)] do
+    let ran := outcome (Sem.execFunc { funcs := #[] } voids f ptrArgs) mem
+    expect s!"the loop {label} reads its own iteration's copy" true
+      (match ran with | some (.ok v) => v == .int false 8 9 | _ => false)
   let fires (label : String) (want : Bool) (raw : Raw.RawFunc) : IO Unit :=
     expect label want (Raw.forwardReadOnlyCopies raw != raw)
   fires "a plain copy forwarded" true (rawWith #[cast 7, read])
   fires "a copy whose field pointer is passed to a call kept" false
     { rawField with body := rawField.body.push { rawCall with id := 9, args := #[.inst 8] } }
-  fires "an item read as a whole left to itemReads" false rawWhole
-  expect "and changed there" true (Raw.itemReads rawWhole != rawWhole)
   fires "a volatile read kept" false (rawWith #[cast 9, read])
   fires "an atomic read kept" false
     (rawWith #[cast 7, { read "atomic_load" with order := some "seq_cst" }])

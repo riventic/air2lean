@@ -134,9 +134,9 @@ theorem cntBody_boolHead (f : Func) (P : Inst → Bool) (hP : Walk.UseTest P) (l
   · have h : P ⟨x, t, boolOp f t op⟩ = P ⟨x, t, op⟩ := hP _ _ rfl rfl fun a => by
       unfold boolOp
       split
-      · split <;> exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ => rfl⟩
-      · split <;> exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ => rfl⟩
-      · exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ => rfl⟩
+      · split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      · split <;> exact ⟨rfl, rfl, rfl, rfl⟩
+      · exact ⟨rfl, rfl, rfl, rfl⟩
     simp only [boolHead, cntBody]
     congr 1
     unfold cntInst

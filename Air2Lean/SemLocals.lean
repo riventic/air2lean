@@ -123,15 +123,11 @@ def cntFlat (P : Inst → Bool) (xs : List Inst) : Nat := (xs.map fun i => if P 
 /-- `regAlloc` on the instructions `xs` of the function. -/
 def regFlat (xs : List Inst) (a : InstId) : Bool := (xs.map fun i => regUse a i.op).foldr (· && ·) true
 
-/-- `onlyRead` on the instructions `xs` of the function `f`. -/
-def readFlat (f : Func) (xs : List Inst) : Nat → InstId → TyId → Bool
-  | 0, _, _ => false
-  | n + 1, b, pt => cntFlat (notRead f (readFlat f xs n) b pt) xs == 0
-
 /-- `copyAlloc` on the instructions `xs` of the function `f`. -/
 def copyFlat (f : Func) (xs : List Inst) (a : InstId) (pt : TyId) : Bool :=
   f.plainPtr pt && cntFlat (givesCopy a) xs == 1 && cntFlat (notCopy f a pt) xs == 0 &&
-    cntFlat (fun i => copyCast a i.op && !readFlat f xs (f.types.size + 1) i.id i.ty) xs == 0
+    cntFlat (fun i => copyCast a i.op && cntFlat (notRead i.id) xs != 0) xs == 0
+
 /-- `slotsOf` on the instructions `xs` of the function `f`. -/
 def slotsFlat (f : Func) (xs : List Inst) : List (InstId × Nat × Nat) :=
   ((xs.map fun i => match i.op with | .alloc => [i] | _ => []).foldr (· ++ ·) []).filterMap fun i =>
@@ -151,12 +147,8 @@ theorem copyAlloc_flat {a : InstId} {pt : TyId} {b : Bool}
     (h : (flat n f.body.toList).map (copyFlat f · a pt) = some b) : copyAlloc f a pt = b := by
   obtain ⟨xs, hx, rfl⟩ := Option.map_eq_some_iff.mp h
   have hb : ∀ P, cntBody P f.body.toList = cntFlat P xs := fun _ => cntBody_flat hx
-  have hr : ∀ n, onlyRead f n = readFlat f xs n := fun n => by
-    induction n with
-    | zero => rfl
-    | succ n ih => funext b pt; simp only [onlyRead, readFlat, hb, ih]
-  have hc : castUsed f a = fun i => copyCast a i.op && !readFlat f xs (f.types.size + 1) i.id i.ty :=
-    funext fun i => by simp only [castUsed, hr]
+  have hc : castUsed f a = fun i => copyCast a i.op && cntFlat (notRead i.id) xs != 0 :=
+    funext fun i => by simp only [castUsed, hb]
   simp only [copyAlloc, copyFlat, hc, hb]
 
 theorem slotsOf_flat {ss : List (InstId × Nat × Nat)} (h : (flat n f.body.toList).map (slotsFlat f) = some ss) :

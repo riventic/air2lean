@@ -146,7 +146,7 @@ theorem bitcast (f : Func) (env : Sem.Env) (id : InstId) (ty : TyId) (s : Bool) 
     | with_reducible refine .bind ?_ fun _ => ?_
     | with_reducible refine .ite ?_ ?_
     | split
-    | unfold nullCast | unfold nullConv | unfold nullPtrOfAddr | unfold ptrOfAddr | unfold castPtr | unfold ofRef
+    | unfold nullCast | unfold nullConv | unfold nullPtrOfAddr | unfold ptrOfAddr | unfold castPtr
     | unfold alignTo | unfold addrOf | unfold Zig.ptrAddrOf | unfold Zig.ptrFromAddrNullable
     | unfold Zig.optPtrAddr | unfold Zig.optPtrAddrOf | unfold optPtrOfAddr
     | unfold Zig.optPtrFromAddr | unfold sliceCast

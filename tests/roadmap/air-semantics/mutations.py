@@ -578,31 +578,8 @@ SEM = {
     'copy-cast-not-plain': one('  f.plainPtr t && (match ptrAlignOf f pt, ptrAlignOf f t with\n',
                                '  (match ptrAlignOf f pt, ptrAlignOf f t with\n',
                                'copy.class.cast.volatile copy.class.cast.bits'),
-    'copy-cast-align-any': one('    | some a, some b => decide (b ≤ a) && ', '    | some _, some _ => ',
-                               'copy.class.cast.align copy.block.align copy.class.part.align'),
-    # A constant projection of a cast: which ones the class has, then its value.
-    'copy-part-block': one('(copyPart f b pt i && part i.id i.ty)', 'false',
-                           'copy.part.field copy.part.nested copy.part.len'),
-    'copy-part-uses-any': one('(copyPart f b pt i && part i.id i.ty)', 'copyPart f b pt i',
-                              'copy.class.part.passed copy.class.part.nested.stored'),
-    'copy-part-offset-any': one('decide (b ≤ a) && off % b == 0', 'decide (b ≤ a)', 'copy.class.part.offset'),
-    'copy-part-pointee-any': one('    | some (t, off) => copyPtr f pt i.ty (some t) off\n',
-                                 '    | some (_, off) => copyPtr f pt i.ty (pointee? f i.ty) off\n',
-                                 'copy.class.part.pointee'),
-    'copy-part-packed': one('    if layout == "packed" then none else (fields[idx]?).map (·.2, off)\n',
-                            '    if layout == "" then none else (fields[idx]?).map (·.2, off)\n',
-                            'copy.class.part.packed'),
-    'copy-part-io-block': one('  | some .io, _ => child.map (·, 0)\n', '', 'copy.class.part.io'),
-    'copy-part-slice-ptr': one('  | .sliceFieldPtr true (.inst a) => a == b && (pointee? f pt).any f.sliceTy &&',
-                               '  | .sliceFieldPtr _ (.inst a) => a == b && (pointee? f pt).any f.sliceTy &&',
-                               'copy.class.part.slice.ptr'),
-    'copy-part-len-any': one('a == b && (pointee? f pt).any f.sliceTy &&', 'a == b &&',
-                             'copy.class.part.len.of.struct'),
-    'copy-part-len-type-any': one('    (pointee? f i.ty).bind (intTy? f) == some (false, 64) &&\n', '',
-                                  'copy.class.part.len.type'),
-    'copy-part-first-field': one('if structTy f t then partRef f rt (v.field idx) else stuck',
-                                 'if structTy f t then partRef f rt (v.field 0) else stuck',
-                                 'copy.part.field copy.part.tuple'),
+    'copy-cast-align-any': one('    | some a, some b => decide (b ≤ a)\n', '    | some _, some _ => true\n',
+                               'copy.class.cast.align copy.block.align'),
     'copy-alloc-not-plain': one('  f.plainPtr pt &&\n', '', 'copy.class.volatile'),
     'copy-cast-pointee-any': one('    | .ptr _ true c, some d => c == d\n', '    | .ptr _ true _, some _ => true\n',
                                  'copy.class.cast.pointee'),
@@ -1429,21 +1406,11 @@ CANON = {
         '  let rank (p : Nat) : Nat := (ranks.idxOf? p).getD slots.size\n  let body := rewriteBody', 'argRanks.slot'),
     # Decoding (`decodeRaw`) does not rank: a fired `argRanks` would no longer decode alike, and
     # every unranked snapshot would read source indices as slots.
-    'decode-without-ranks': one('← errTraces (← argRanks (laneElemPtrs f (bits := true)))',
-                                '← errTraces (laneElemPtrs f (bits := true))', 'decode.ranks'),
+    'decode-without-ranks': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                'RawFunc := return versionTags (← errTraces f)', 'decode.ranks'),
     # Decoding does not resolve the error return trace: a fired `errTraces` would stay trusted.
-    'decode-without-traces': one('← errTraces (← argRanks (laneElemPtrs f (bits := true)))',
-                                 '← argRanks (laneElemPtrs f (bits := true))', 'decode.traces'),
-    # Decoding does not read a pass over instructions without a meaning: the pass would stay trusted.
-    'decode-without-lane-casts': one('argRanks (laneElemPtrs f (bits := true))', 'argRanks f', 'decode.lane.cast'),
-    'decode-without-placeholders': one('(dropDeadAllocPlaceholders (versionTags f))', '(versionTags f)',
-                                       'decode.placeholder'),
-    'decode-without-dead-lanes': one(
-        'return dropDeadRuntimeLanePtrs (dropDeadAllocPlaceholders (versionTags f)) (bits := true)',
-        'return dropDeadAllocPlaceholders (versionTags f)', 'decode.lane.dead'),
-    # Decoding changes a lane pointer of a plain pointer type, which has a meaning of its own.
-    'decode-plain-lane-cast': one('laneElemPtrs f (bits := true)', 'laneElemPtrs f', 'decode.lane.cast.plain'),
-    'decode-plain-lane-dropped': one('(versionTags f)) (bits := true)', '(versionTags f))', 'decode.lane.dead.plain'),
+    'decode-without-traces': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                 'RawFunc := return versionTags (← argRanks f)', 'decode.traces'),
     # The canonical function's check accepts what decoding would rank again.
     'decodes-as-itself-any': one('  | .ok g => g.body == f.body && g.errTrace == f.errTrace && g.params == f.params &&\n'
                                  '      g.types.size == f.types.size\n',
@@ -1462,8 +1429,8 @@ CANON = {
     'alloc-placeholder-read-dropped': one('  if read then return f\n', '  if false then return f\n',
                                           'dropDeadAllocPlaceholders.read'),
     # dropDeadRuntimeLanePtrs: a runtime lane pointer that is read is dropped.
-    'lane-ptr-read-dropped': one('i.tag == "ptr_elem_ptr" && !read.contains i.id &&', 'i.tag == "ptr_elem_ptr" &&',
-                                 'dropDeadRuntimeLanePtrs.read'),
+    'lane-ptr-read-dropped': one('(i.ty.bind (f.layouts[·]?)).any (·.runtimeLane) && !read.contains i.id',
+                                 '(i.ty.bind (f.layouts[·]?)).any (·.runtimeLane)', 'dropDeadRuntimeLanePtrs.read'),
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
@@ -1566,9 +1533,9 @@ CERT = {
                                 'lines.copy.class.trusted'),
     # A drop that the obligation admits only as stuck counts as a `≼` binding.
     'ub-stuck-drop-bound': one('    (!dead.contains i.id || Drop.isDebug i.op) &&', '    true &&',
-                               'lines.placeholder.stuck'),
+                               'lines.placeholder.trusted'),
     # A lane pointer whose formation is stuck inside the count counts as a `≼` binding.
-    'ub-stuck-formation-bound': one('|| pre.plainPtr i.ty)', '|| true)', 'lines.lanePtr.bits.stuck'),
+    'ub-stuck-formation-bound': one('|| pre.plainPtr i.ty)', '|| true)', 'lines.lanePtr.bits.trusted'),
     # The pairs are compared with their debug information only: a source line between an item pointer
     # and its `load` keeps `itemReads` trusted.
     'debug-between-unbound': one('  boundRelAsIs pre post <|> do boundRelAsIs (← noDebug? pre) (← noDebug? post)',
