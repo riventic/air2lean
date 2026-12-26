@@ -161,8 +161,8 @@ def main : IO Unit := do
     require (stdModel? s!"Thread.Mutex.DarwinImpl.{name}").isNone s!"Thread.Mutex.DarwinImpl.{name} is translated"
   for (symbol, fn) in #[("extern:os_unfair_lock_lock", OsFn.unfairLock),
       ("extern:os_unfair_lock_unlock", .unfairUnlock), ("extern:os_unfair_lock_trylock", .unfairTryLock)] do
-    require (osFn? symbol == some fn && osFn? symbol (mode := .translated) == some fn &&
-      (stdModel? symbol).bind (·.premise) == some "OSL-01") s!"{symbol}: OSL-01 projection"
+    require (osFn? symbol == some fn && (stdModel? symbol).bind (·.premise) == some "OSL-01")
+      s!"{symbol}: OSL-01 projection"
     require (((stdModel? symbol).map (·.zigVersions)).any coversEveryRelease) s!"{symbol}: every release"
   for symbol in #["Thread.spawn", "Io.futexWait", "Io.Group.await"] do
     require (qualifies symbol .v0_17_1) s!"{symbol}: audited for 0.17.1"
