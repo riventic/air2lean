@@ -880,6 +880,12 @@ structure ExitNote where
   args : Array Expr
   deriving Inhabited
 
+/-- **The step budget**: the steps that a path of a walk may take without making the program shorter (an
+inlining, a split on a variable, a retry with more facts or views). It bounds the engine's own loops,
+not the program: each command that a rule runs and each `if` that is replaced by a branch starts it
+anew, so a long function needs no more of it than a short one. `maxHeartbeats` bounds the whole walk. -/
+def stepBudget : Nat := 400
+
 /-- A path that reached the end of the command whose paths join (`joinWalk`): its goal, about the
 rest of the program, and the walk's state there. -/
 structure JoinPath where
@@ -981,6 +987,9 @@ structure RunCaches where
   request, or a new fact, can progress; repeating the same state cannot start another view.
   The previous path is restored by `walk.viewed`, never cached as a negative result. -/
   viewProg : IO.Ref (Option (Expr × Array ViewRetryState))
+  /-- The program whose step no case of the joined paths gets past (`perPath` in `walkCore`): a view's
+  retry of it does not try the cases again. -/
+  casesProg : IO.Ref (Option Expr)
   recBoundary : IO.Ref (Option RecBoundary)
   /-- The body of the registered loop whose step this path has entered and not yet opened
   (`groupBody?`). Scoped to a path by `walk`, as `recBoundary` is. -/
@@ -1062,7 +1071,7 @@ def RunCaches.new : IO RunCaches :=
            layouts := ← IO.mkRef {}, lawful := ← IO.mkRef {},
            wanted := ← IO.mkRef #[], splits := ← IO.mkRef #[], planNotes := ← IO.mkRef none, plans := ← IO.mkRef #[],
            inferPosts := ← IO.mkRef #[], wpWitnesses := ← IO.mkRef {},
-           exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none,
+           exits := ← IO.mkRef #[], viewProg := ← IO.mkRef none, casesProg := ← IO.mkRef none,
            recBoundary := ← IO.mkRef none, loopBody := ← IO.mkRef none, userCtx := ← IO.mkRef {},
            wpProg := ← IO.mkRef none, wpHyp := ← IO.mkRef none, substs := ← IO.mkRef {},
            branchSubsts := ← IO.mkRef {},
@@ -4820,13 +4829,20 @@ def boolTest? (ty : Expr) : Option (Expr × Bool) := do
 def isBoolTest (ty : Expr) : Bool :=
   (boolTest? ty).any fun (e, _) => [``Decidable.decide, ``not, ``and, ``or].any e.isAppOf
 
-/-- The simp context that turns a Boolean test (`isBoolTest`) into a proposition; once per run. -/
+theorem decide_eq_false_eq {p : Prop} [Decidable p] : (decide p = false) = ¬p :=
+  propext decide_eq_false_iff_not
+
+theorem not_not_prop_eq {p : Prop} [Decidable p] : (¬¬p) = p := propext Decidable.not_not
+
+/-- The simp context that turns a Boolean test (`isBoolTest`) into a proposition; once per run. Every
+lemma is an equation: `addConst` makes an auxiliary lemma of the environment out of an `↔`, which the
+`restore` of a failed attempt drops while the cache keeps the set (ledger #cached-set-lost-lemma). -/
 def boolFactCtx : MetaM Simp.Context := do
   if let some c ← (← caches).boolCtx.get then return c
   let mut thms : SimpTheorems := {}
   for n in [``Bool.not_eq_true', ``Bool.not_eq_false', ``Bool.not_eq_true, ``Bool.not_eq_false,
-      ``decide_eq_true_eq, ``decide_eq_false_iff_not, ``Bool.and_eq_true, ``Bool.or_eq_true,
-      ``Decidable.not_not] do
+      ``decide_eq_true_eq, ``decide_eq_false_eq, ``Bool.and_eq_true, ``Bool.or_eq_true,
+      ``not_not_prop_eq] do
     thms ← thms.addConst n
   let c ← Simp.mkContext (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
   (← caches).boolCtx.set (some c)
@@ -5162,6 +5178,75 @@ partial def ptrBase (p : Expr) : Expr :=
       p.isAppOfArity `Zig.Ptr.elemOf 4 || p.isAppOfArity `Zig.Ptr.elemSubOf 4 ||
       p.isAppOfArity `Zig.Ptr.elemSigned 4 || p.isAppOfArity `Zig.Ptr.elemSubSigned 4 then
     ptrBase (p.getArg! 0) else p
+
+/-- The pointer that `p` is a literal number of bytes away from (`Ptr.add`, and `Ptr.elem`/`elemOf` at a
+literal item size and index), and that number. -/
+partial def ptrLitOff (p : Expr) : Expr × Int :=
+  let p := p.consumeMData
+  let item? (size v w : Expr) : Option Int := do
+    return ((← natLit? size) * (← natLit? (mkApp2 (mkConst ``BitVec.toNat) w v)) : Nat)
+  let k? : Option Int :=
+    if p.isAppOfArity ``Zig.Ptr.add 2 then
+      let k := p.appArg!.consumeMData
+      k.int? <|> (if k.isAppOfArity ``Nat.cast 3 then Int.ofNat <$> natLit? k.appArg! else none)
+    else if p.isAppOfArity ``Zig.Ptr.elem 3 then item? (p.getArg! 1) (p.getArg! 2) (mkRawNatLit 64)
+    else if p.isAppOfArity ``Zig.Ptr.elemOf 4 then item? (p.getArg! 1) (p.getArg! 3) (p.getArg! 2)
+    else none
+  match k? with
+  | some k => let (q, j) := ptrLitOff (p.getArg! 0); (q, j + k)
+  | none => (p, 0)
+
+/-- The facts leave the block of the pointer local `p` open, and say nothing that ties it to the pointer
+`q`: apart from its offset (`p.off`), `p` occurs only in facts `p.block = some b` for a block variable `b`,
+and the other pointers that the facts put in the block `b` are open in the same way. Then no fact proves
+`p.block = q.block`. -/
+def openBlock (p q : Expr) : MetaM Bool := do
+  let isVar (e : Expr) : MetaM Bool := do
+    let .fvar x := e | return false
+    return !(← x.isLetVar)
+  unless ← isVar p do return false
+  let mut facts := #[]
+  for d in ← getLCtx do
+    if d.isImplementationDetail || isJoinHyp d.type then continue
+    let t ← instantiateMVars d.type
+    facts := facts.push (if let some v := d.value? then mkApp t v else t)
+  let offset? (e : Expr) : Option Expr :=
+    if e.isAppOfArity ``Zig.Ptr.off 1 && (ptrBase e.appArg!).isFVar then some (mkConst ``Int) else none
+  let mut same := #[p]
+  let mut i := 0
+  while i < same.size do
+    let x := same[i]!
+    i := i + 1
+    if q.containsFVar x.fvarId! then return false
+    for t in facts do
+      unless t.containsFVar x.fvarId! && (t.replace offset?).containsFVar x.fvarId! do continue
+      let some (_, l, r) := t.eq? | return false
+      unless l.isAppOfArity ``Zig.Ptr.block 1 && r.isAppOfArity ``Option.some 2 do return false
+      for y in #[ptrBase l.appArg!, r.appArg!.consumeMData] do
+        unless ← isVar y do return false
+        unless same.contains y do same := same.push y
+  return true
+
+/-- The pointers `x` and `y` are not equal, or no fact proves that they are, as their terms show: two
+literal distances from one pointer, or a block that the facts leave open (`openBlock`). -/
+def ptrsApart (x y : Expr) : MetaM Bool := do
+  if x.hasExprMVar || y.hasExprMVar then return false
+  let ((p, i), (q, j)) := (ptrLitOff x, ptrLitOff y)
+  if p == q then return i != j
+  let (p, q) := (ptrBase p, ptrBase q)
+  if p == q then return false
+  openBlock p q <||> openBlock q p
+
+/-- The atoms `a` and `b` of one head are not provably equal: their pointers are apart (`ptrsApart`). The
+planner passes over such an atom of the state before it matches the other arguments. -/
+partial def atomsApart (a b : Expr) : MetaM Bool := do
+  if a.isAppOfArity ``Zig.FAssn.up 1 && b.isAppOfArity ``Zig.FAssn.up 1 then
+    return ← atomsApart a.appArg! b.appArg!
+  unless a.getAppFn == b.getAppFn && a.getAppNumArgs == b.getAppNumArgs do return false
+  (a.getAppArgs.zip b.getAppArgs).anyM fun (x, y) => do
+    if x == y || x.hasExprMVar then return false
+    unless (← whnfR (← inferType y)).isConstOf ``Zig.Ptr do return false
+    ptrsApart x y
 
 /-- A local declared at `BlockId` (`Nat` behind an `abbrev`: the declared type tells a block
 from a number). -/
@@ -5951,6 +6036,9 @@ partial def proveEqGoal (g : MVarId) (depth : Nat := 2) (fuel : Nat := 12) (norm
   let some (ty, x, y) := t.eq? | return false
   if ← withReducibleAndInstances (isDefEq x y) then
     g.assign (← mkEqRefl x); return true
+  -- (most pointers of a state: told apart by their terms, before the facts are searched)
+  if (← whnfR ty).isConstOf ``Zig.Ptr then
+    if ← ptrsApart x y then return false
   -- an equation of the context, either way round
   for d in ← getLCtx do
     if d.isImplementationDetail then continue
@@ -7597,6 +7685,7 @@ where
           for i in [0:st.ats.size] do
             let x := st.ats[i]!
             if taken[i]! || headKey a != headKey x then continue
+            if ← atomsApart a x then continue
             let s' ← saveState
             if ← matchArgs a x then
               if (← proveEq x (← instantiateMVars a)).isSome then taken := taken.set! i true; break
@@ -7848,6 +7937,7 @@ where
         for i in [0:st.ats.size] do
           if used.contains i then continue
           if headKey a != headKey st.ats[i]! then continue
+          if ← atomsApart a st.ats[i]! then continue
           let s' ← saveState
           if ← matchArgs a st.ats[i]! then
             let a' ← instantiateMVars a
@@ -8471,8 +8561,10 @@ def isStop (x : Expr) : Bool := x.isAppOfArity ``ConcM.sync 2 || x.isAppOfArity 
 /-- Try a rule on the command `x` of `x >>= f`. Returns the continuation goal and side goals.
 A sequential rule is total (`FTotalTriple`, every backend) or partial (`FTriple`, the partial
 backends); in the concurrent backend it executes a `ConcM.liftMem c` command (about `c`), and a
-`CTriple` rule a concurrent command. -/
-def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd := false) :
+`CTriple` rule a concurrent command. `unrefuted`: no rule with a refuted side goal is wanted
+(`refutedSide`), so it fails before its other side goals are solved. -/
+def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd := false)
+    (unrefuted := false) :
     TacticM (Option (MVarId × List MVarId)) :=
   g.withContext do
   let active := (← (← caches).recBoundary.get).isSome
@@ -8616,6 +8708,11 @@ def tryRule (g : MVarId) (rule : Expr) (x f : Expr) (keepPre := false) (recCmd :
     let sides := (← args.filterM fun a => do
       if ← a.mvarId!.isAssigned then return false
       isProp (← inferType a)).toList.map (·.mvarId!) ++ (local?.map (·.mvarId!)).toList
+    -- (an instance only by `solveSides`: a `LawfulEnc` may come from its layout)
+    if unrefuted then
+      if ← refutedSide (← sides.filterM fun m => return (← isClass? (← m.getType)).isNone) then
+        trace[fsym] "rule {rule}: refuted {← sides.mapM fun g => do instantiateMVars (← g.getType)}"
+        rollback; return none
     let some ruleLeft ← solveSides sides | do
       trace[fsym] "rule {rule}: side goals failed {← sides.mapM fun g => do instantiateMVars (← g.getType)}"
       rollback; return none
@@ -11456,6 +11553,8 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
     out := out ++ gs
   return out
 
+/-- The walk of a goal: its steps (`walkCore`) one after the other, until a step gives no next one. A loop,
+so that the native stack does not grow with the length of the program: only a split nests a walk. -/
 partial def walk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat) :
     TacticM (List MVarId) := do
   let ref := (← caches).recBoundary
@@ -11463,20 +11562,32 @@ partial def walk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel :
   let bodyRef := (← caches).loopBody
   let previousBody ← bodyRef.get
   let restoreArith ← (← caches).saveArith previous.isSome
-  try walkCore g user extra fuel
+  let onward ← IO.mkRef (some (g, fuel))
+  let mut left := []
+  try
+    repeat
+      let some (g, fuel) ← onward.swap none | break
+      left := left ++ (← walkCore g user extra fuel onward)
+    return left
   finally
     ref.set previous
     bodyRef.set previousBody
     restoreArith
 
-/-- One step inside the current traversal path. The wrapper above restores the entry position
-for a sibling branch and restores the recursive phase after a speculative retry. -/
-partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat) :
-    TacticM (List MVarId) := do
+/-- One step inside the current traversal path: the goals it leaves, and in `onward` the goal that the path
+goes on with, if any, with its fuel (`stepBudget` where the step made the program shorter). The wrapper
+above restores the entry position for a sibling branch and restores the recursive phase after a
+speculative retry. -/
+partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel : Nat)
+    (onward : IO.Ref (Option (MVarId × Nat))) : TacticM (List MVarId) := do
   if fuel == 0 then
     Report.stopMessage m!"fsym: out of fuel (step budget exhausted); goal left open"
     return ← Report.leave g [g] "fuel_exhausted" "program"
   trace[fsym] "walk {fuel} at {(← IO.getNumHeartbeats) / 1000}"
+  -- the path goes on with `g`, the last thing a step does (`ran`: the program is shorter)
+  let goOn (g : MVarId) (left : List MVarId := []) (fuel := fuel - 1) : TacticM (List MVarId) := do
+    onward.set (some (g, fuel)); return left
+  let ran (g : MVarId) (left : List MVarId := []) := goOn g left stepBudget
   if ← stepPost g then return []
   let h0 ← IO.getNumHeartbeats
   let g ← normPre g
@@ -11566,6 +11677,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- neither facts nor views of the folded atoms give the step what it needs
   let fixedCase : TacticM (Option (List MVarId)) := do
     (← forcedSplit? P).mapM (casesWalk g · user extra fuel)
+  -- (no case of the joined paths got past the step: `perPath`)
+  let casesStuck ← IO.mkRef false
   -- the step again with the views of the atoms that provide what the planner did not find
   -- (`viewStep`); kept only if the walk gets past the step (not stuck at the same program, nor
   -- at the same return)
@@ -11589,7 +11702,11 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         rollback
         return none
       ref.set (some (c, path.push state))
-      let gs ← try walk g' user extra (fuel - 1) finally ref.set prev
+      -- (each case of the joined paths tried its views already: `perPath`)
+      let casesRef := (← caches).casesProg
+      let prevCases ← casesRef.get
+      if ← casesStuck.get then casesRef.set (some (unmark c))
+      let gs ← try walk g' user extra (fuel - 1) finally ref.set prev; casesRef.set prevCases
       let stuck ← gs.anyM fun m => do
         let t := (← instantiateMVars (← m.getType)).consumeMData
         if c.isAppOfArity ``Pure.pure 4 && t.isAppOfArity ``EUpd 2 then return true
@@ -11604,17 +11721,21 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   let perPath : TacticM (Option (List MVarId)) := do
     let some h := (← pathHyps)[0]? | return none
     let cs ← caches
+    if (← cs.casesProg.get) == some (unmark c) then return none
     let s ← saveState
     let restore ← cs.saveWalk
     let plans ← cs.plans.get
     let wanted ← cs.wanted.get
     let stuckAll ← IO.mkRef false
+    -- (at a return nothing follows: the first case that stays open leaves the claim open, as in `closingCases`)
+    let closing := c.isAppOfArity ``Pure.pure 4
     let gs ← joinWalk g user extra fun g => do
       let gs ← openPathsPruned g h
       trace[fsym.join] "the step in {gs.length} cases of the joined paths:{indentExpr (← view g).2.2.2.2.1}"
-      let n ← IO.mkRef 0
+      let stuck ← IO.mkRef (#[] : Array MVarId)
       let r ← eachBranch gs id fun g => do
         if gs.length ≤ 1 then return ← walk g user extra (fuel - 1)
+        if closing && !(← stuck.get).isEmpty then return [g]
         let (g, _, _, _, c, _) ← g.withContext (view g)
         let s ← saveState
         let restore ← cs.saveWalk
@@ -11628,13 +11749,16 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
           let some (_, _, _, _, c', _) ← observing? (view m) | return false
           return unmark c' == unmark c
         unless same do return r
-        n.modify (· + 1)
-        if (← n.get) == gs.length then return r
         s.restore; restore
-        walk g user extra (fuel - 1)
-      if gs.length > 1 && (← n.get) == gs.length then stuckAll.set true
-      return r
+        stuck.modify (·.push g)
+        return [g]
+      let stuck ← stuck.get
+      if gs.length > 1 && (stuck.size == gs.length || (closing && !stuck.isEmpty)) then
+        stuckAll.set true; return r
+      -- (a case that is stuck is walked for good only once another one got past the step)
+      eachBranch r id fun g => if stuck.contains g then walk g user extra (fuel - 1) else return [g]
     unless ← stuckAll.get do return some gs
+    casesStuck.set true
     s.restore; restore
     cs.plans.set plans
     cs.wanted.set wanted
@@ -11948,17 +12072,17 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       g.replaceTargetEq (mkT L α P (if pos then t else e) Q) (← mkCongrArg f eq)
     let hp ← mkFreshExprMVar cond
     if ← arith hp.mvarId! (quick := true) then
-      return ← walk (← branch g (← instantiateMVars hp) true) user extra (fuel - 1)
+      return ← ran (← branch g (← instantiateMVars hp) true)
     let hn ← mkFreshExprMVar (mkNot cond)
     if ← arith hn.mvarId! (quick := true) then
-      return ← walk (← branch g (← instantiateMVars hn) false) user extra (fuel - 1)
+      return ← ran (← branch g (← instantiateMVars hn) false)
     if let some r ← moreFacts then return r
     -- (decided in every case of what joined paths know)
     unless (← pathHyps (some cond)).isEmpty do
       for pos in [true, false] do
         let h ← mkFreshExprMVar (if pos then cond else mkNot cond)
         if ← byPaths h.mvarId! (quick := true) then
-          return ← walk (← branch g (← instantiateMVars h) pos) user extra (fuel - 1)
+          return ← ran (← branch g (← instantiateMVars h) pos)
     -- a condition that matches on a variable (an error union's tag): split the variable
     let mut found : Option Expr := none
     let cond' ← instantiateMVars cond
@@ -11985,7 +12109,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let known ← g.withContext (pathHyps (some cond))
       let next (g : MVarId) (h : FVarId) : TacticM (List MVarId) := do
         let some g ← prunePaths (← destruct g h) known | return []
-        walk g user extra (fuel - 1)
+        walk g user extra stepBudget
       let (sp, sn) ← g.byCases cond `hc
       let gp ← sp.mvarId.withContext (branch sp.mvarId (.fvar sp.fvarId) true)
       let gn ← sn.mvarId.withContext (branch sn.mvarId (.fvar sn.fvarId) false)
@@ -12047,7 +12171,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let bindPure ← if L.dl.isSome then mkAppOptM ``D.bind_pure #[L.L]
         else mkConstWithFreshMVarLevels (L.nm ``bind_pure)
       let some g' ← applyOne? g bindPure | throwError "fsym"
-      return ← walk g' user extra (fuel - 1)
+      return ← goOn g'
   let protectedMembers : Option (Array Name) ← do
     match ← (← caches).recBoundary.get with
     | some boundary =>
@@ -12083,29 +12207,27 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       if let some (gs, left) ← tryBindRule gb r then
         if left.isEmpty then
           let mut out := []
-          for k in gs do out := out ++ (← walk k user extra (fuel - 1))
+          for k in gs do out := out ++ (← walk k user extra stepBudget)
           return out
         trace[fsym] "bind rule {r}: side goals left {← left.mapM fun g => do instantiateMVars (← g.getType)}"
       s.restore
     s0.restore
     for r in picks do
       let s ← saveState
-      if let some (k, []) ← tryRule g r x f then return ← walk k user extra (fuel - 1)
+      if let some (k, []) ← tryRule g r x f then return ← ran k
       s.restore
     if L.dl.isSome then
-      if let some (k, []) ← tryRule g (mkConst ``D.pick_any) x f then
-        return ← walk k user extra (fuel - 1)
+      if let some (k, []) ← tryRule g (mkConst ``D.pick_any) x f then return ← ran k
       return ← stop "no_rule" "program" (some x) #[]
         (some m!"fsym: no stop of the deadline is left for the command{indentExpr x}")
     let [g'] ← evalTacticAt (← `(tactic| refine Zig.Auto.C.pick _ fun _ => ?_)) g | throwError "fsym: pick"
-    return ← walk g' user extra (fuel - 1)
+    return ← ran g'
   -- a literal pointer that the state does not name: from the atom that holds it, before any
   -- rule (a rule about a store at its own pointer, `regionStoreEnc0`, would otherwise carve a
   -- region at the literal out of the state's, which the post cannot join back)
   if let some (x', e) ← rebaseLitPtr? P x then
     trace[fsym] "rebased a literal pointer:{indentExpr x'}"
-    return ← walk (← rewriteCmd g L α P Q c x { expr := x', proof? := some e }) user extra
-      (fuel - 1)
+    return ← goOn (← rewriteCmd g L α P Q c x { expr := x', proof? := some e })
   let h2 ← IO.getNumHeartbeats
   -- the first rule whose side goals are all proved; else the first that applies
   let active := (← (← caches).recBoundary.get).isSome
@@ -12121,7 +12243,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let restoreArith ← (← caches).saveArith active
     let res ← try
         reportLimit m!"the rule {r} on the command{indentExpr x}"
-          (tryRule g r x f (keepPre := keepPre) (recCmd := protectedCall))
+          (tryRule g r x f (keepPre := keepPre) (recCmd := protectedCall) (unrefuted := refuted?.isSome))
       catch ex => s.restore; restoreArith; throw ex
     let d := ((← IO.getNumHeartbeats) - h3) / 1000
     if d > 300 then trace[fsym.prof] "try {d} {r} {res.isSome}"
@@ -12129,7 +12251,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
       let left ← left.filterM fun m => return !(← byPaths m)
       if left.isEmpty then
         trace[fsym.prof] "rule {((← IO.getNumHeartbeats)-h2)/1000} {r}"
-        return ← walk k user extra (fuel - 1)
+        return ← ran k
       trace[fsym] "rule {r}: side goals left {← left.mapM fun g => do instantiateMVars (← g.getType)}"
       if partial?.isNone || refuted?.isNone then
         -- (a rule whose side goal is refuted is the last choice: `refutedSide`)
@@ -12148,7 +12270,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     if let some (s, restoreArith, k, left) := partial? then
       s.restore
       restoreArith
-      return left ++ (← walk k user extra (fuel - 1))
+      return ← ran k left
     if let some r ← viewed (← (← caches).wanted.get) then return r
     return ← stop "no_rule" "program" (some x) (← (← caches).plans.get) none
   -- a body's `match` on a variable as the command (`StateT.run (match x with …) s`: a callee's
@@ -12171,7 +12293,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   if let some rule ← storeSplitRule? P ((memCmd? x).getD x) user 3 then
     if let some (k, left) ← tryRule g rule x f then
       if partial?.isNone || left.isEmpty then
-        return left ++ (← walk k user extra (fuel - 1))
+        return ← ran k left
   s.restore
   restoreSplitArith
   -- (the conditions the rules' plans met undecided with a frame to infer, `noteSplit`)
@@ -12181,14 +12303,16 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
   -- (the step of a loop whose body is a member of a recursive group: opened once, `groupBody?`)
   let group? ← if partial?.isNone then groupBody? x else pure none
   let unfold? ← if partial?.isSome then pure none else if group?.isSome then pure group? else unfoldCmd x
-  if partial?.isNone && unfold?.isNone then partial? := refuted?
+  -- (nor where a view or a case of the joined paths tries the command, which must get past it: the refuted
+  -- goal is not provable there, and would be left once per case)
+  let probing := ((← (← caches).viewProg.get).map Prod.fst) == some c
+  if partial?.isNone && unfold?.isNone && !probing then partial? := refuted?
   let wanted ← (← caches).wanted.get
   -- more facts (of the atoms) for the rules' side goals
   -- (a rule whose command unified but whose precondition the planner did not find: with more
   -- facts, then with views, before the command is unfolded; a refuted rule: with more facts, which
   -- may give a provider goal another candidate, ledger #refuted-provider-candidate-first)
-  let unfolded? ← if partial?.isSome || ((← (← caches).viewProg.get).map Prod.fst) == some c then pure none
-    else pure unfold?
+  let unfolded? := if partial?.isSome || probing then none else unfold?
   if partial?.isSome || refuted?.isSome || unfolded?.isNone || !wanted.isEmpty then
     if let some r ← moreFacts then return r
     if let some r ← perPath then return r
@@ -12237,7 +12361,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         return splits ++ (← Report.leave g [h] "deadline_missed" "rule_continuation" (some x))
       return left ++ (← eachBranch [step, k] id fun h => do
         let some E := exit? |
-          if h == step then walkStep h else settled h (walk h user extra (fuel - 1))
+          if h == step then walkStep h else settled h (walk h user extra stepBudget)
         if h == step then
           let gs ← walkStep h
           stepLeft.set gs
@@ -12254,7 +12378,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
             let .forallE _ β _ _ := ty | throwError "fsym: exit post type {ty}"
             withLocalDeclD `r β fun r => mkLambdaFVars #[r] (mkApp (mkConst liftN) (mkConst ``False)))
         Report.notePost E "loop_exit" (some x)
-        return early ++ (← settled h (walk h user extra (fuel - 1))))
+        return early ++ (← settled h (walk h user extra stepBudget)))
     | .error why =>
       let wantedInv ← (← caches).wanted.get
       if wantedInv.size != wanted.size then
@@ -12319,7 +12443,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     s.restore
     restoreChoiceArith
     let some (_, _, k, left) := partial? | return [g]
-    return left ++ (← walk k user extra (fuel - 1))
+    return ← ran k left
   trace[fsym.prof] "norule {((← IO.getNumHeartbeats)-h2)/1000}"
   -- views of the atoms that provide what a rule's precondition wanted
   if let some r ← viewed wanted then return r
@@ -12328,7 +12452,7 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     return ← indirectWalk g L α P c Q x user extra fuel
   if let some r := unfolded? then
     if group?.isSome then (← caches).loopBody.set none
-    return ← walk (← rewriteCmd g L α P Q c x r) user extra (fuel - 1)
+    return ← goOn (← rewriteCmd g L α P Q c x r)
   if let some r ← fixedCase then return r
   -- (a contract without a deadline, or with one that the goal's does not pay for, is no rule here)
   let deadline := L.dl.elim m!"" fun (_, d) => m!"\nand the deadline{indentExpr d}"
@@ -13103,7 +13227,7 @@ partial def forwardSides? (u : Expr) (h : FVarId) (extra : Array Syntax) (tests 
         if tests then unless ← isBoolFact ty do throwError "premise"
         prems := prems.push a
     if prems.isEmpty then throwError "no side goals"
-    unless (← wpSides (prems.map (·.mvarId!)).toList true (2 * prems.size) #[] extra 400) ==
+    unless (← wpSides (prems.map (·.mvarId!)).toList true (2 * prems.size) #[] extra stepBudget) ==
         some [] do
       throwError "premises"
     return some (← forwarded u args)
@@ -13177,9 +13301,9 @@ partial def wpForwardEx (g : MVarId) (extra : Array Syntax) : TacticM (Option (L
           for p in prems do
             let p := p.mvarId!
             if (← assnAt? (← instantiateMVars (← p.getType))).isSome then
-              unless (← wpGoal p #[] extra 400).isEmpty do throwError "assertion"
+              unless (← wpGoal p #[] extra stepBudget).isEmpty do throwError "assertion"
             else rest := rest.push p
-          unless (← wpSides rest.toList true (2 * rest.size) #[] extra 400) == some [] do
+          unless (← wpSides rest.toList true (2 * rest.size) #[] extra stepBudget) == some [] do
             throwError "premises"
           let pf ← instantiateMVars (mkAppN u args)
           if pf.hasExprMVar then throwError "undetermined"
@@ -13603,7 +13727,10 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
         if ty.isAppOfArity ``autoParam 2 then autos := autos.push arg.mvarId!; continue
         unless ← isProp ty do continue
         if let some q := qid? then
-          if (ty.find? (· == .mvar q)).isSome then conts := conts.push arg.mvarId!; continue
+          if (ty.find? (· == .mvar q)).isSome then
+            -- (a premise that is a run again only restates the command: no shorter program)
+            let fuel := if (wpArgs? ty.getForallBody).isSome then fuel else stepBudget
+            conts := conts.push (arg.mvarId!, fuel); continue
         if isSegment (← instantiateMVars ty).consumeMData then segs := segs.push arg.mvarId!; continue
         sides := sides.push arg.mvarId!
       -- the side goals from the first one about a segment's post on (`∀ a r, Qa a r → …`: what
@@ -13674,7 +13801,7 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
   trace[fsym] "WP rule {r} applies"
   if direct then
     g.assign pf
-    let goals ← conts.toList.flatMapM (wpGoal · user extra fuel)
+    let goals ← conts.toList.flatMapM fun (k, fuel) => wpGoal k user extra fuel
     Report.record g goals "postcondition_not_proved" "rule_continuation" (some x) (some r)
     return some (left ++ goals)
   -- a fixed post: into the goal's (`WP.mono`)
@@ -13687,7 +13814,7 @@ partial def wpRule (g : MVarId) (a : Array Expr) (r x : Expr) (user : Array Expr
           (← mkArrow (mkApp4 Qr v G' m' d).headBeta (mkApp4 a[6]! v G' m' d).headBeta)
   let hm ← mkFreshExprSyntheticOpaqueMVar hTy
   g.assign (← mkAppM ``Zig.Conc.Proto.WP.mono #[hm, pf])
-  let goals ← wpGoal hm.mvarId! user extra fuel
+  let goals ← wpGoal hm.mvarId! user extra stepBudget
   Report.record g goals "postcondition_not_proved" "postcondition" (some x) (some r)
   return some (left ++ goals)
 
@@ -13736,16 +13863,16 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
       if (← wpGoal h.mvarId! user extra 0).isEmpty then return some (← instantiateMVars h)
       s.restore; return none
     if let some hp ← decide? cond then
-      return ← wpWalk (← branch g hp true) user extra (fuel - 1)
+      return ← wpWalk (← branch g hp true) user extra stepBudget
     if let some hn ← decide? (mkNot cond) then
-      return ← wpWalk (← branch g hn false) user extra (fuel - 1)
+      return ← wpWalk (← branch g hn false) user extra stepBudget
     let (sp, sn) ← g.byCases cond `hc
     let gp ← sp.mvarId.withContext (branch sp.mvarId (.fvar sp.fvarId) true)
     let gn ← sn.mvarId.withContext (branch sn.mvarId (.fvar sn.fvarId) false)
     -- (one branch after the other: the substitutions of a branch's fact are recorded for the
     -- caller's terms of that branch's walk, `refreshUser`)
-    let lp ← wpWalk (← destruct gp sp.fvarId) user extra (fuel - 1)
-    return lp ++ (← wpWalk (← destruct gn sn.fvarId) user extra (fuel - 1))
+    let lp ← wpWalk (← destruct gp sp.fvarId) user extra stepBudget
+    return lp ++ (← wpWalk (← destruct gn sn.fvarId) user extra stepBudget)
   -- a `match` (also of a step of a concurrent body, `(match … : CM σ α).run s`): split
   let inner := if x.isAppOfArity ``StateT.run 5 then x.getArg! 3 else x
   if let some mt ← matchMatcherApp? inner then
@@ -13765,7 +13892,7 @@ partial def wpWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fuel
   -- the command by its closed premises, ledger wp-rule-first-match); then the registered ones
   let apply (r : Expr) (complete : Option (IO.Ref Bool)) :=
     reportLimit m!"the WP rule {r} on the command{indentExpr x}"
-      (wpRule g a r x user extra fuel complete)
+      (wpRule g a r x user extra (fuel - 1) complete)
   -- the normal forms of this context's facts, once for the rules of a memory step (each asks for
   -- the thread's place, `t < m.threads.size`): a rule that fails drops what its attempt cached
   if x.isAppOf ``Zig.ConcM.liftMem then discard <| observing? (normFacts : MetaM _)
@@ -13807,7 +13934,7 @@ def wpEntry (g : MVarId) (user : Array Expr) (extra : Array Syntax) : TacticM (L
     gs ← eachBranch gs id fun g => do
       let some h ← liveFVar? g d.fvarId | pure [g]
       wpSplit g h (keep := true)
-  eachBranch gs id fun g => do wpWalk (← fieldValues g) user extra 400
+  eachBranch gs id fun g => do wpWalk (← fieldValues g) user extra stepBudget
 
 where
   /-- A field of a local that a substitution put in place of an eliminated local
@@ -13943,7 +14070,7 @@ def run (g : MVarId) (user : Array Expr := #[]) (extra : Array Syntax := #[])
     let h0 ← IO.getNumHeartbeats
     let protocol := (wpArgs? (← instantiateMVars (← g.getType))).isSome
     let gs ← if protocol then wpEntry g user extra
-      else walk g user extra 400
+      else walk g user extra stepBudget
     -- the returns into unknown exit posts that no loop's continuation joined
     let gs := gs ++ (← finishExits (mkMVar g))
     -- Only the successful proof's still-open witnesses, in their original
@@ -13962,7 +14089,7 @@ def run (g : MVarId) (user : Array Expr := #[]) (extra : Array Syntax := #[])
         if ← m.isAssigned then return false
         let t ← instantiateMVars (← m.getType)
         if t.hasExprMVar || !(t.isAppOfArity ``Eq 3 || (← isArithProp t)) then return true
-        return !(← wpChain m user extra 400 (noCases := true) (callerOnly := true))
+        return !(← wpChain m user extra stepBudget (noCases := true) (callerOnly := true))
     trace[fsym.total] "heartbeats {((← IO.getNumHeartbeats) - h0) / 1000}"
     -- (an unknown of the proof that no goal left names: an engine fault, shown before the
     -- kernel rejects the proof)
