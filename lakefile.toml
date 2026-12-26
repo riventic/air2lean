@@ -31,6 +31,7 @@ globs = [
   "ZigLean.Conc.Basic",
   "ZigLean.Conc.Call",
   "ZigLean.Conc.Clock",
+  "ZigLean.Conc.Errno",
   "ZigLean.Conc.Lemmas",
   "ZigLean.Conc.Logic",
   "ZigLean.Conc.PtrAtomic",

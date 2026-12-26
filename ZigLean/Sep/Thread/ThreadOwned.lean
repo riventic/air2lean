@@ -677,11 +677,13 @@ theorem changeErrnoOf (ho : FOwned own rO m) (t : ThreadId) : FOwned own rO (m.c
   have hin : ∀ l : ALoc, l.InBlock m → l.InBlock (m.changeErrnoOf t) := fun l hl =>
     Mem.changeErrnoOf_ind (P := l.InBlock) hl (fun _ => hl) fun _ b blk _ hb _ hs hv => by
       obtain ⟨blk', h1, h2⟩ := hl
+      unfold ALoc.InBlock
+      rw [Array.set!_eq_setIfInBounds]
       by_cases e : b = l.block
       · subst e; cases hb.symm.trans h1
-        exact ⟨_, by rw [Array.set!_eq_setIfInBounds]; exact Array.getElem?_setIfInBounds_self_of_lt
-          (Array.getElem?_eq_some_iff.mp hb).1, by dsimp only; omega⟩
-      · exact ⟨blk', by rw [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne e]; exact h1, h2⟩
+        have hlt := (Array.getElem?_eq_some_iff.mp hb).1
+        exact ⟨_, Array.getElem?_setIfInBounds_self_of_lt hlt, by dsimp only; omega⟩
+      · exact ⟨blk', by rw [Array.getElem?_setIfInBounds_ne e]; exact h1, h2⟩
   have hl := ho.conc.2.1.changeErrnoOf t
   obtain ⟨rT, h1, h2⟩ := ho.holds
   have hh := h2.changeErrnoOf t
