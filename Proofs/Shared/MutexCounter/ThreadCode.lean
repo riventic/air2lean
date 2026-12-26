@@ -232,7 +232,7 @@ theorem work_wp (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) 
     K.get_set, K.kw_stop, K.wfin_ret, workInv, workPost]
 
 /-- **The spawn targets**: a target the protocol admits is the kid's on the `Counter`, so
-`dispatch` runs `work`, then its end (`qkid`). -/
+`dispatch` runs `work`, then its end (`qend`). -/
 theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P b).init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : (K.P b).inv G m) :
     (K.P b).WP u (K.dispatch tgt) ((K.P b).QKid u) G { m with current := u } d := by
@@ -293,8 +293,7 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
   replace ho := ho.addTurns (by show m₀.threads.size = 1; rw [hth]; rfl) (fun _ => rfl)
     (fun _ => by rw [hB.1]; rfl) ((K.lo gs.length).tn 28)
   rw [upd_self] at hpl
-  replace hpl := sep_mono_left (fun _ h => h ▸ hpl) (Res.addTurns_sep
-    ⟨FHeap.empty, Know.none, Ghost.plain⟩ ((K.lo gs.length).tn 28))
+  replace hpl := Res.addTurns_of hpl ((K.lo gs.length).tn 28)
   have hzC : (Enc.encode K.zC).size = 8 := by rw [K.zC_bytes]; decide +kernel
   obtain ⟨hs, hW, hC⟩ := bs0_facts
   rw [K.main_eq, mainOf]

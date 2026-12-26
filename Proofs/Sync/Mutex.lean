@@ -96,7 +96,7 @@ theorem mutexCounter_returns (env : Env) (henv : env.spawn = .available) {σ : P
       ∃ bound, ∀ fuel, bound ≤ fuel →
         ∃ r, (Sched.run env dispatch fuel o (mutexCounter io) (mem0 σ)).run = some r ∧
           ((∃ m, r = .ok (.ok 4, m)) ∨ r = .error .stackOverflow) :=
-  code.run_returns env henv (gs := []) (by decide) io .emp ioMutex_turns rfl
+  code.run_returns env henv (gs := []) (by decide) io .emp ioMutex_turns
 -- END case instances
 
 /-- One schedule completes: under the oracle that always picks option 0, the mutex counter returns 4 within

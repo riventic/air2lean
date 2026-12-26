@@ -801,12 +801,6 @@ theorem inv_end {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {g : Gh} {rp :
       rw [upd_snd, upd_upd] at this
       exact ⟨rX, hl, by rw [upd_snd]; exact this, hU.io, hU.rest⟩
 
-/-- **The kid's end** (`QKid`): it is `gone` at `fin` and spawned no thread. Its part holds no
-read share (`hrp`), so `main`'s join gathers none (`FLock.Inv.join`). -/
-theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hrp : ∀ l, rp.shared l = none)
-    (hi : (proto Lo workOf).inv (upd G 1 (gOut ids rp 2)) m) : (proto Lo workOf).QKid 1 () G m d := by
-  exact ⟨_, inv_end hi (.inr ⟨rfl, rfl⟩) (.inr ⟨rfl, rfl⟩), rfl, rfl, hrp⟩
-
 /-- A thread at the end of `work` gives up its last turn for its last stop. -/
 theorem dropLast {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {r : Res}
     (hi : (proto Lo workOf).inv (upd G t (gOut ids (r.addTurns (Lo.left 2)) 2)) m)
@@ -814,8 +808,9 @@ theorem dropLast {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {r : Res}
   have := fits.dropTurns (b := 0) hi rfl (fun h => nomatch h) (Nat.zero_le _) (.inr hc)
   rwa [Res.addTurns_zero] at this
 
-/-- **The kid's end in a protocol that counts turns** (`QEnd`): as `qkid`, and the kid pays its last
-turn. -/
+/-- **The kid's end** (`QEnd`): it is `gone` at `fin`, spawned no thread and pays its last turn if the
+protocol counts them. Its part holds no read share (`hr`), so `main`'s join gathers none
+(`FLock.Inv.join`). -/
 theorem qend {G : ThreadId → Gh} {m : Mem} {d : Nat} {r : Res} (hr : ∀ l, r.shared l = none)
     (hw : AtWork Lo workOf ids r 1 2 G m) (hc : m.current = 1) :
     (proto Lo workOf).QEnd 1 () G m d := by

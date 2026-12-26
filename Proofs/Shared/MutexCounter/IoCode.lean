@@ -193,34 +193,26 @@ theorem work_wp (hT : cn = true → K.M.Turns 2 2) (rp : Res) (hp : rp.Plain) (t
     (K.loop_body b io ids hT rp hp t) G m d hw hc
 
 /-- **The kid with its `threadlocal` instances**, which are in its part while it runs `work`
-(`FLock.Fits.wp_withTls`), to its end. That rule is for a protocol without a turn cost, so a proof
-that the program ends is for a program without `threadlocal` globals. -/
-theorem kid_wp (hT : cn = true → K.M.Turns 2 2 ∧ K.tls = []) (rp : Res) (hp : plain rp)
+(`FLock.Fits.wp_withTls_turns`), to its end. -/
+theorem kid_wp (hT : cn = true → K.M.Turns 2 2) (rp : Res) (hp : plain rp)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hw : AtWork (K.lo b io cn) K.workOf #[] rp 1 0 G m)
     (hc : m.current = 1) :
     (K.P b io cn).WP 1 (ConcM.withTls K.tls ((fun _ => ()) <$> K.W.work (K.lo b io cn).st.ptr))
-      ((K.P b io cn).QEnd 1) G m d := by
-  cases cn
-  · refine WP.mono (fun _ G' m' _ ⟨g, hi, hf⟩ => ⟨g, hi, hf, fun _ h => nomatch h⟩)
-      ((fits (Lo := K.lo b io false) (workOf := K.workOf)).wp_withTls rfl K.tls_ok
-        (s := fun r ids => gOut ids r 0) (e := fun r ids => gOut ids r 2)
-        (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩) (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩)
-        (fun _ _ r ids h => inv_setTls (ids := #[]) (rp := r) h ids)
-        (fun G m d r ids hr h hc => WP.mono (fun _ _ _ _ h => ⟨h.1, (atWork_free rfl).mp h.2⟩)
-          (K.work_wp (cn := false) b io ids nofun r hr 1 G m d ((atWork_free rfl).mpr h) hc))
-        (fun G _ _ _ h => by
-          obtain ⟨_, -, hU⟩ := id h
-          exact shape_tls hU.shape (k := 2) (by show (upd G 1 _ 1).2 = _; rw [upd_self]; rfl))
-        (fun _ _ _ r _ hr h => qkid (rp := r) (FAssn.Unshared.plain r hr) h) hp
-        ((atWork_free rfl).mp hw) hc)
-  · obtain ⟨hT, ht⟩ := hT rfl
-    rw [ht]
-    exact WP.map (WP.mono (fun _ _ _ _ h => qend (FAssn.Unshared.plain rp hp) h.2 h.1)
-      (K.work_wp b io #[] (fun _ => hT) rp (Res.plain_of hp) 1 G m d hw hc))
+      ((K.P b io cn).QEnd 1) G m d :=
+  (fits (Lo := K.lo b io cn) (workOf := K.workOf)).wp_withTls_turns K.tls_ok
+    (a := (K.lo b io cn).left 0) (b := (K.lo b io cn).left 2)
+    (s := fun r ids => gOut ids r 0) (e := fun r ids => gOut ids r 2)
+    (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩) (fun _ _ => ⟨nofun, rfl, fun _ => rfl⟩)
+    (fun _ _ r ids h => inv_setTls (ids := #[]) (rp := r) h ids)
+    (fun G m d r ids hr h hc ht => K.work_wp b io ids hT r hr 1 G m d ⟨h, ht⟩ hc)
+    (fun G _ _ _ h => by
+      obtain ⟨_, -, hU⟩ := id h
+      exact shape_tls hU.shape (k := 2) (by show (upd G 1 _ 1).2 = _; rw [upd_self]; rfl))
+    (fun _ _ _ r _ hr h hc ht => qend (FAssn.Unshared.plain r hr) ⟨h, ht⟩ hc) hp hw.1 hc hw.2
 
 /-- **The spawn targets**: a target the protocol admits is the kid's on the `Counter`, so
 `dispatch` runs `work`, then the kid's end (`kid_wp`). -/
-theorem dispatch_wp (hT : cn = true → K.M.Turns 2 2 ∧ K.tls = []) (tgt : Tgt) (g : Gh)
+theorem dispatch_wp (hT : cn = true → K.M.Turns 2 2) (tgt : Tgt) (g : Gh)
     (hg : (K.P b io cn).init tgt g) (u : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat)
     (hu : 0 < u) (hgu : G u = g) (hi : (K.P b io cn).inv G m) :
     (K.P b io cn).WP u (K.dispatch tgt) ((K.P b io cn).QEnd u) G { m with current := u } d := by
@@ -254,8 +246,7 @@ theorem main_wp (hT : cn = true → K.M.Turns 2 2) {σ₀ : Placement}
   replace ho := ho.addTurns (by show m₀.threads.size = 1; rw [hth]; rfl) (fun _ => rfl)
     (fun _ => by rw [hB.1]; rfl) ((K.lo gs.length io cn).tn 28)
   rw [upd_self] at hpl
-  replace hpl := sep_mono_left (fun _ h => h ▸ hpl) (Res.addTurns_sep
-    ⟨FHeap.empty, Know.none, Ghost.plain⟩ ((K.lo gs.length io cn).tn 28))
+  replace hpl := Res.addTurns_of hpl ((K.lo gs.length io cn).tn 28)
   have hts : 0 < m₀.threads.size := by rw [hth]; exact Nat.one_pos
   have hzM : (Enc.encode K.zM).size = 4 := by rw [K.zM_bytes]; decide +kernel
   have hio : (Enc.encode io).size = 16 := by rw [LawfulEnc.size_encode, K.ι_size]
@@ -302,16 +293,15 @@ theorem run_safe {e : Error} : e ≠ .stackOverflow →
 
 /-- **`mutexCounter` ends** under every weakly fair schedule (premise SCH-01), although its threads
 wait for a lock: from some bound on, every `fuel` gives the result 4 or a stack overflow (premise
-STK-01). For a mutex whose calls take two turns each (`MutexImpl.Turns`), in a program without
-`threadlocal` globals (`kid_wp`). -/
-theorem run_returns (hT : K.M.Turns 2 2) (ht : K.tls = []) :
+STK-01). For a mutex whose calls take two turns each (`MutexImpl.Turns`). -/
+theorem run_returns (hT : K.M.Turns 2 2) :
     ∀ o, Sched.WeakFair env K.dispatch (K.Mn.main io) (Mem.ofGlobalsTls σ₀ gs K.tls) o →
       ∃ bound, ∀ fuel, bound ≤ fuel →
         ∃ r, (Sched.run env K.dispatch fuel o (K.Mn.main io) (Mem.ofGlobalsTls σ₀ gs K.tls)).run =
             some r ∧ ((∃ m, r = .ok (.ok 4, m)) ∨ r = .error .stackOverflow) := by
   intro o ho
   obtain ⟨B, h⟩ := (K.P gs.length io true).returnsFair env (Proto.of_available henv) K.dispatch _ rfl
-    rfl (K.dispatch_wp _ io (fun _ => ⟨hT, ht⟩)) (fun _ _ _ _ hq => hq.2) (Mem.ofGlobalsTls_size ..)
+    rfl (K.dispatch_wp _ io (fun _ => hT)) (fun _ _ _ _ hq => hq.2) (Mem.ofGlobalsTls_size ..)
     (K.main_wp io (fun _ => hT) hfit hE rfl) o ho
   refine ⟨B, fun fuel hf => ?_⟩
   obtain ⟨r, hr, h⟩ := h fuel hf

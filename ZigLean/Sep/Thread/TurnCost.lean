@@ -56,6 +56,10 @@ def Res.addTurns (r : Res) (n : Nat) : Res :=
 theorem Res.addTurns_sep (r : Res) (n : Nat) : ((fun r' => r' = r) ⋆ Zig.turns n) (r.addTurns n) :=
   sep_fragOwn_intro (R := fun r' => r' = r) rfl .turn n
 
+theorem Res.addTurns_of {A : FAssn} {r : Res} (h : A r) (n : Nat) :
+    (A ⋆ Zig.turns n) (r.addTurns n) :=
+  sep_mono_left (fun r' (e : r' = r) => e ▸ h) (r.addTurns_sep n)
+
 theorem Res.eq_addTurns {r r' : Res} {n : Nat} (h : ((fun r' => r' = r) ⋆ Zig.turns n) r') :
     r' = r.addTurns n := by
   obtain ⟨_, r₂, -, rfl, rfl, h1, h2, h3⟩ := h
@@ -138,6 +142,21 @@ def TurnsLe (r r' : Res) : Prop := P.cost = none ∨ r.turns ≤ r'.turns
 theorem Covered.charged (h : P.Covered t N G g)
     (hok : ∀ cr, P.cost = some cr → P.StopOk cr t op g 0) : P.Charged t op N G g := fun cr hc =>
   ⟨0, hok cr hc, (h cr hc).1, (h cr hc).2⟩
+
+/-- **A memory step has no stop**, so it pays nothing: a protocol with a turn cost proves it as the
+same protocol without one, if it always ends (`none`, a missing turn, is an outcome that only the
+protocol without a cost allows). -/
+theorem WP.liftMem_uncharged {α : Type} {x : MemM α} {Q : α → (ThreadId → γ) → Mem → Nat → Prop}
+    {G : ThreadId → γ} {m : Mem} {n : Nat} (hx : (x.run m).run ≠ none)
+    (h : ({ P with cost := none } : Proto Tgt γ).WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n) :
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
+  unfold WP at h ⊢
+  have e : (ConcM.liftMem x : ConcM Tgt α) n m = .leaf (x.run m).run := rfl
+  rw [e] at h ⊢
+  rcases hr : (x.run m).run with _ | _ | ⟨b, m'⟩
+  · exact absurd hr hx
+  · rw [hr] at h; simpa only [Safe] using h
+  · rw [hr] at h; simpa only [Safe] using h
 
 /-! ## The cost and the due threads from the resources -/
 

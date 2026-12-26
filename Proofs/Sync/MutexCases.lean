@@ -160,7 +160,7 @@ theorem mutexCounter_returns (env : Env) (henv : env.spawn = .available) {σ : P
       ∃ bound, ∀ fuel, bound ≤ fuel →
         ∃ r, (Sched.run env dispatch fuel o (mutexCounter io) (mem0 σ)).run = some r ∧
           ((∃ m, r = .ok (.ok 4, m)) ∨ r = .error .stackOverflow) :=
-  code.run_returns env henv (gs := []) (by decide) io .emp ioMutex_turns rfl
+  code.run_returns env henv (gs := []) (by decide) io .emp ioMutex_turns
 -- END case instances
 
 end Sync.CaseContracts.V0_17_1.H_6c696e7578.MutexCounter
