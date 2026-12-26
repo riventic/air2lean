@@ -928,8 +928,8 @@ def copyChecks : List Check :=
   -- Nor does one whose type claims an alignment that its base, or its offset, does not give.
   inRegs "path.align.two" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 2) } true,
   inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 8) } false,
-  inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP
-    { size := some 8, align := some 4, offsets := #[5, 0] } } false,
+  inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP (
+    { size := some 8, align := some 4, offsets := #[5, 0] }) } false,
   -- The parts of an undefined local that no store wrote stay undefined.
   blocks "path.nested" (pathFn #[load 8 tU8 5, ret 9 (.inst 8)]) [u8 7] (u8 7) 0,
   blocks "path.whole" (pathFn #[store 8 6 (.int tU32 9), store 9 7 (.bool true), load 10 tN 1,

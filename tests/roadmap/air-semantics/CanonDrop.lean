@@ -328,7 +328,7 @@ theorem adj_ok : Drop.dropOk .ub keepAll adjFold adjTy adjBefore = true := by
     Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
     clearOf, freeVal,adjBefore, fn, keepAll, adjFold, adjTy, valTy, Func.sliceTy, Func.plainSlice,
-    Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Func.nullPtr,
+    Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Layout.isLanePtr, Func.nullPtr,
     itemPtrAligned, pointee?, layoutOf, tyOf, types, layouts, ptrLayout]
 
 /-- `adjBefore` is below `adjAfter` in `≼`, for every program, oracle, argument list and
@@ -362,7 +362,7 @@ theorem slice_ok : Drop.dropOk .ub keepAll sliceFold sliceTy sliceBefore = true 
     Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
     clearOf, freeVal,sliceBefore, fn, keepAll, sliceFold, sliceTy, valTy, Func.sliceTy, Func.plainSlice,
-    Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Func.nullPtr,
+    Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Layout.isLanePtr, Func.nullPtr,
     itemPtrAligned, pointee?, layoutOf, tyOf, types, layouts, ptrLayout]
 
 /-- `sliceBefore` is below `sliceAfter` in `≼`, for every program, oracle, argument list and
@@ -393,7 +393,7 @@ theorem cptr_ok : Drop.dropOk .ub keepAll adjFold cptrTy cptrBefore = true := by
     Drop.dropFunc,
     Func.withBody, Drop.dropBody, Drop.dropInst, Drop.foldOp, freeBody, freeInst, freeOp, opVals,
     freeVal, cptrBefore, fn, keepAll, adjFold, cptrTy, valTy, Func.sliceTy, Func.plainSlice,
-    Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Func.nullPtr,
+    Func.nullSlice, Func.ptrTy, Func.plainPtr, plainPtrOf, Layout.isLanePtr, Func.nullPtr,
     itemPtrAligned, pointee?, layoutOf, tyOf, types, layouts, ptrLayout]
 
 /-- An item of a C pointer: `cptrBefore` is below `cptrAfter` in `≼`, for every program, oracle,
@@ -539,7 +539,8 @@ def main : IO Unit := do
   let (pre, post) ← IO.ofExcept (decoded Raw.dropDeadAllocPlaceholders raw)
   expect "byte placeholder keeps scalar use" true (post.body.map (·.id) == #[0, 3])
   expect "unread address projections bound to ≼" true (CanonCertificate.dropBound .ub pre post)
-  expect "plain byte-rooted projections pass the report's nonvacuity check" true
+  -- `Sem` has no value for a field of a byte, so the function before is stuck there.
+  expect "byte-rooted projections fail the report's nonvacuity check" false
     (CanonCertificate.ubDropBound pre post)
   let live := { raw with body := raw.body.pop ++
     #[inst 3 "load" 2 #[.inst 1], inst 4 "ret" 1 #[.inst 3]] }
