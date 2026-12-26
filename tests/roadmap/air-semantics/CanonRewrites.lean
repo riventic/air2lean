@@ -15,9 +15,10 @@ a hand-built raw function on which the rewrite's own condition decides the outco
   a pointer comparison repeated after a call or an atomic op, a read placeholder or lane pointer, a load that is
   no pointer formation);
 * a rewrite that only renames or renumbers must give the one right result (an integer `bit_and`
-  stays, an `arg` takes its runtime slot, a call receives the error return trace), and decoding
-  must rank (`decodeRaw`) and accept a canonical function only where it decodes as itself
-  (`decodesAsItself`), which binds `argRanks` (`CanonTags.lean`).
+  stays, an `arg` takes its runtime slot, a call receives the error return trace, a trace that is set
+  after a use of it is rejected), and decoding must rank and resolve the trace (`decodeRaw`) and accept
+  a canonical function only where it decodes as itself (`decodesAsItself`), which binds `argRanks` and
+  `errTraces` (`CanonTags.lean`).
 
 These are negative tests of the rewrites, not preservation proofs: the rewrites stay trusted.
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
@@ -116,11 +117,22 @@ def bitAnd (t : TyId) : RawFunc :=
 /-- A runtime parameter after a `void` one and five `comptime` ones: source index 5, slot 1. -/
 def ranked : RawFunc := fn .v0_16_0 #[tVoid, tU8] #[arg 0 tU8 5, ret 1 (.inst 0)]
 
+/-- `canon.g()`, which takes the error return trace. -/
+def tracedCall : RawInst :=
+  { inst 0 "call" tU8 with callee := some (.func "canon.g" false), errTrace := some (some tTrace) }
+
 /-- A function with the hidden trace parameter that calls one that takes it too. -/
 def traced : RawFunc :=
-  let call : RawInst :=
-    { inst 0 "call" tU8 with callee := some (.func "canon.g" false), errTrace := some (some tTrace) }
-  { fn .v0_16_0 #[] #[call, ret 1 (.inst 0)] with errTrace := some (some tTrace) }
+  { fn .v0_16_0 #[] #[tracedCall, ret 1 (.inst 0)] with errTrace := some (some tTrace) }
+
+/-- `traced` with a trace of its own, the pointer `%2`, set before the call, or after it (`late`). -/
+def tracedOwn (late : Bool) : RawFunc :=
+  let set := #[inst 2 "alloc" tPU8, inst 3 "set_err_return_trace" tVoid #[.inst 2]]
+  { traced with body := (if late then #[tracedCall] ++ set else set ++ #[tracedCall]).push (ret 1 (.inst 0)) }
+
+/-- What `errTraces` makes of `f`: the parameters, and each instruction's ID, tag, parameter and operands. -/
+def resolved (f : RawFunc) : Option (Array TyId × Array (InstId × String × Option Nat × Array Val)) :=
+  (errTraces f).toOption.map fun f => (f.params, f.body.map fun i => (i.id, i.tag, i.param, i.args))
 
 /-- A placeholder (`bitcast` of 0 to `*u8`) that a `load` reads. -/
 def readPlaceholder : RawFunc :=
@@ -259,10 +271,20 @@ def checks : List (String × Bool) := [
   ("decode.ranks", ((decodeRaw ranked).toOption.map fun f => f.body.map (·.param)) == some #[some 1, none]),
   ("decode.self.unranked", !decodesAsItself ranked),
   ("decode.self.ranked", (argRanks ranked).toOption.any decodesAsItself),
-  -- The trace parameter is the new last one (instruction 2), and the call passes it.
-  ("errTraces.call", ((errTraces traced).toOption.map fun f =>
-      (f.params, f.body.map fun i => (i.id, i.tag, i.param, i.args))) ==
-    some (#[tTrace], #[(2, "arg", some 0, #[]), (0, "call", none, #[.inst 2]), (1, "ret", none, #[.inst 0])])),
+  ("decode.traces", ((decodeRaw traced).toOption.map (·.params)) == some #[tTrace]),
+  ("decode.self.traced", !decodesAsItself traced),
+  ("decode.self.resolved", (errTraces traced).toOption.any decodesAsItself),
+  -- The trace parameter is the new last one (instruction 2), a local holds it, and the call passes
+  -- the value that it reads from the local.
+  ("errTraces.call", resolved traced == some (#[tTrace], #[(2, "arg", some 0, #[]),
+      (3, "alloc", none, #[]), (4, "store", none, #[.inst 3, .inst 2]), (5, "bitcast", none, #[.inst 3]),
+      (6, "load", none, #[.inst 5]), (0, "call", none, #[.inst 6]), (1, "ret", none, #[.inst 0])])),
+  -- The function's own trace (a pointer, so wrapped for the callee) takes the place of the parameter's.
+  ("errTraces.set", resolved (tracedOwn false) == some (#[tTrace], #[(4, "arg", some 0, #[]),
+      (2, "alloc", none, #[]), (5, "alloc", none, #[]), (6, "store", none, #[.inst 5, .inst 2]),
+      (7, "bitcast", none, #[.inst 5]), (9, "load", none, #[.inst 7]), (8, "wrap_optional", none, #[.inst 9]),
+      (0, "call", none, #[.inst 8]), (1, "ret", none, #[.inst 0])])),
+  ("errTraces.set.late", (resolved (tracedOwn true)).isNone),
   unchanged "dropDeadAllocPlaceholders.read" dropDeadAllocPlaceholders readPlaceholder,
   unchanged "dropDeadRuntimeLanePtrs.read" dropDeadRuntimeLanePtrs readLanePtr,
   unchanged "forwardReadOnlyCopies.read.before.store" forwardReadOnlyCopies readBeforeStore,

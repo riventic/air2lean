@@ -15,8 +15,8 @@ the 0.16.0 spelling by `Canon.lean`'s `versionTags` (which `normalizeCanonical` 
 applies, so either spelling decodes alike; no alias target is an alias key, so a second
 application changes nothing: `CanonTags.lean` checks it) after `Raw.checkTags` has
 rejected a tag that the file's version does not have. Likewise `normalizeCanonical` ranks the
-`arg` indices (`Raw.argRanks`; both through `Raw.decodeRaw`, and a canonical function decodes as
-itself, `Raw.decodesAsItself`). The table below reads the result, plus
+`arg` indices (`Raw.argRanks`) and resolves the error return trace (`Raw.errTraces`; all three
+through `Raw.decodeRaw`, and a canonical function decodes as itself, `Raw.decodesAsItself`). The table below reads the result, plus
 `div_ceil` and `array_to_vector`,
 which only 0.17.1 has (`union_from_enum` and `spirv_runtime_array_len` stay rejected). To add a
 Zig version: add it to `ZigVersion` (`Air2Lean/Air/Dialect.lean`); if a subset tag differs, add a
@@ -156,9 +156,9 @@ def stateTagReason? (tag : String) : Option String :=
   (runtimeTagReason? tag).orElse fun _ =>
     if (Raw.errTraceTags.lookup tag).isSome then some errTraceTagReason else none
 
-/-- An unmarked `ret_addr` that reaches `normalizeOp` is the oracle op of
-`--allocator-model translated` (`Raw.admitRetAddr`; `Canon.errTraces` leaves it there and
-resolves every other unmarked one). A marked one keeps the error-return-trace reason. -/
+/-- An unmarked `ret_addr` (`Raw.admitRetAddr`, or an export with error return tracing) is the
+oracle op `Op.retAddr`, which `Check.lean` admits under `--allocator-model translated` only. A
+marked one keeps the error-return-trace reason. -/
 def oracleRetAddr (raw : Raw.RawInst) : Bool :=
   raw.tag == "ret_addr" && !raw.unsupported
 
@@ -178,8 +178,8 @@ partial def normalizeOp (fnName : String) (raw : Raw.RawInst) : Except String Op
   if raw.unsupported then
     throw s!"{fnName}: inst {raw.id}: tag '{raw.tag}' is unsupported by the exporter{markedTagGuidance raw.tag}"
   match raw.tag with
-  -- Reached only under `--allocator-model translated` (`Raw.admitRetAddr`); std mode keeps the
-  -- exporter's `unsupported` marker and rejects above.
+  -- Std mode keeps the exporter's `unsupported` marker, rejected above; `Check.lean` rejects an
+  -- unmarked one there.
   | "ret_addr" => return .retAddr
   | "arg" =>
     let some p := raw.param
@@ -577,11 +577,12 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let some version := raw.version?
     | throw s!"{raw.name}: {ZigVersion.unsupported raw.profile.zigVersion}"
   let dialect := Dialect.ofProfile version raw.profile
-  -- A Zig 0.17.1 tag reads as its 0.16.0 spelling, and an `arg` reads the runtime slot of its
-  -- source index's rank (`Raw.decodeRaw`), so a snapshot of `Raw.canonicalizeTraced` from
-  -- before `versionTags` or `argRanks` decodes as after it. A canonical function decodes as
-  -- itself (`Raw.decodesAsItself`, checked there).
-  let body ← (← Raw.decodeRaw raw).body.mapM (normalizeInst raw.name)
+  -- A Zig 0.17.1 tag reads as its 0.16.0 spelling, an `arg` reads the runtime slot of its
+  -- source index's rank, and the error return trace reads as a local (`Raw.decodeRaw`), so a
+  -- snapshot of `Raw.canonicalizeTraced` from before `versionTags`, `argRanks` or `errTraces`
+  -- decodes as after it. A canonical function decodes as itself (`Raw.decodesAsItself`, checked there).
+  let raw ← Raw.decodeRaw raw
+  let body ← raw.body.mapM (normalizeInst raw.name)
   -- Sema's expanded `@enumFromInt` (Zig 0.14.1, self-hosted x86_64): its unchecked cast is
   -- checked by the instructions right after it (`Dialect.enumFromIntExpanded`).
   let body := if dialect.enumFromIntExpanded then checkExpandedEnumCasts raw.types body else body
