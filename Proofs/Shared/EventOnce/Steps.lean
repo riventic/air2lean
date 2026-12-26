@@ -302,8 +302,8 @@ theorem shape_spawn {G : ThreadId → Gh} {m : Mem} {rM rP : Res} (h : Shape (fu
       rw [e2 u hu]; exact hn u hu
     · show (m.threads.push _).size = 2; rw [Array.size_push, a]
     · show (G' 0).2.ph.run = true; rw [e0]; rfl
-    · show (m.threads.push _)[1]? = some { spawner := 0, joined := false, joiner := (G' 0).2.ph.joiner,
-        tls := (G' 1).2.tls }
+    · show (m.threads.push _)[1]? = some
+        { spawner := 0, joined := false, joiner := (G' 0).2.ph.joiner, tls := (G' 1).2.tls }
       rw [e0, e1, show 1 = m.threads.size from a.symm]; simp [Ph.joiner]
     · show (G' 1).2.ph.isTask = true; rw [e1]; rfl
   · dsimp only at b; rw [hp] at b; cases b
