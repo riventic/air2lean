@@ -383,21 +383,12 @@ def withGlobals (p : Program) : Except String Start := do
          blocks := blocks.toList ++ names.toList.map fun n =>
            ⟨1, .constGlobal, .inl (n.toUTF8.data.map (Zig.Byte.int ·.toBitVec) |>.push (.int 0))⟩ }
 
-/-- The program `p` with only the name blocks of `withGlobals p` (none if it has no blocks): a
-certificate's program. A pointer constant has no value in it. -/
-def withNames (p : Program) : Program :=
-  match withGlobals p with
-  | .ok s => match s.prog.funcs[0]? with
-    | some f => { p with funcs := p.funcs.map ({ · with nameBlocks := f.nameBlocks }) }
-    | none => p
-  | .error _ => p
-
 /-! ## Thread-local storage of a spawned thread -/
 
 /-- The `threadlocal` globals of the program `p` (`Start.tls`): none, without a look at its memory, for a
 program that has no such global, and `none` for one whose memory at program start does not exist. -/
 def tlsOf (p : Program) : Option (List (Zig.BlockId × Array Zig.Byte × Nat)) :=
-  if p.funcs.all fun f => f.globals.all fun g => !g.threadlocal then some []
+  if p.funcs.toList.all fun f => f.globals.toList.all fun g => !g.threadlocal then some []
   else (withGlobals p).toOption.map (·.tls)
 
 /-- A thread that runs `x` in a program with the `threadlocal` globals `tls`: it makes its own instances

@@ -37,8 +37,11 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
   let source ← program.funcs.mapM fun f => match decoded.find? (·.name == f.name) with
     | some g => pure g
     | none => throw (IO.userError s!"{f.name}: no golden AIR file")
-  -- The certificate's program has the name blocks of the memory at program start.
-  for f in program.funcs, g in (Sem.withNames ⟨source, program.models⟩).funcs do
+  -- The certificate's program has the blocks of the memory at program start.
+  let source ← match Sem.withGlobals ⟨source, program.models⟩ with
+    | .ok s => pure s.prog.funcs
+    | .error e => throw (IO.userError s!"{dir}: {e}")
+  for f in program.funcs, g in source do
     unless Certificate.printFunc f == Certificate.printFunc g && (Certificate.printFunc g).isSome do
       throw (IO.userError s!"{f.name}: the original program's AIR is not the decoded golden AIR")
   for name in table do

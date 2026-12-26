@@ -568,7 +568,13 @@ def viewParams (f : Func) : Except String (Array ViewParam) := do
 def isEnumTy (f : Func) (t : TyId) : Bool :=
   match f.types[t]? with | some (.enum ..) => (scalar? f t).isSome | _ => false
 
-/-- An operand the certificate fragment reads: an instruction, an integer, `bool` or `void`, an
+/-- A pointer constant into a global that has a block. -/
+def globalPtr (f : Func) : Val → Bool
+  | .ptrConst t g _ => f.ptrTy t && ((f.globals[g]?).bind Global.block).isSome
+  | _ => false
+
+/-- An operand the certificate fragment reads: an instruction, an integer, `bool` or `void`, a pointer
+into a global, an
 optional or error-union constant of one (`Sem.constVal`), or a constant of a struct type of the
 fragment (`Sem.constAgg`; one with an undefined field has no value). -/
 def simpleVal (f : Func) : Val → Bool
@@ -578,6 +584,7 @@ def simpleVal (f : Func) : Val → Bool
   | .int t _ => isIntTy f t
   | .optNull t => Sem.plainOpt f t
   | .ptrNull t => f.nullPtr t
+  | v@(.ptrConst ..) => globalPtr f v
   | .optSome t v => Sem.plainOpt f t && (Sem.constVal f v).run.isSome
   | .errUnionOk t v => Sem.isErrorUnion f t && (Sem.constVal f v).run.isSome
   | v@(.agg t _) => isStruct f t && (Sem.constAgg f.noBody v).run.isSome
@@ -640,10 +647,12 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
   let numRes : Except String Unit := unless isFloat i.ty do intRes
   let floatRes : Except String Unit :=
     unless isFloat i.ty do throw s!"inst {i.id}: a float operation on a type outside the fragment"
-  -- A pointer operand: an instruction of a pointer type (`Func.ptrTy`), or address zero.
+  -- A pointer operand: an instruction of a pointer type (`Func.ptrTy`), address zero, or a pointer
+  -- into a global.
   let ptrOf (v : Val) : Option TyId := match v with
     | .inst x => (tyOfInst x).filter f.ptrTy
     | .ptrNull t => if f.nullPtr t then some t else none
+    | v@(.ptrConst t ..) => if globalPtr f v then some t else none
     | _ => none
   let ptrVal (v : Val) : Except String TyId := do
     let some t := ptrOf v | throw s!"inst {i.id}: an access through a pointer outside the fragment"
@@ -1374,6 +1383,18 @@ def concReason (f : Func) (spawn : CertSpawn) : Except String Unit := do
     | .futureAsync | .futureAwait | .futureCancel =>
       throw s!"calls `{n}`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)"
     | _ => throw s!"calls `{n}`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)"
+
+/-- The certificate's program: with the blocks of the memory at program start (`Sem.withGlobals`), where
+the emitter's table (`ids`) gives every global of a pointer constant the same one. Else without blocks:
+then no such constant and no name has a value, and the functions that use one are outside. -/
+def withBlocks (program : Program) (ids : Array (String × Array Nat)) : Program :=
+  match Sem.withGlobals program with
+  | .ok s =>
+    let same := s.prog.funcs.all fun f =>
+      let own := ((ids.find? (·.1 == f.name)).map (·.2)).getD #[]
+      f.globals.toList.zipIdx.all fun (g, j) => (g.block <|> g.tlsKey).all fun b => own[j]? == some b
+    if same then s.prog else program
+  | .error _ => program
 
 /-- Split the functions into the certificate fragment (closed under direct calls) and the
 others, each with a reason. -/
@@ -3582,6 +3603,8 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
     others.map fun c => s!"  | .{c} .. => exact liftMem_stuck_le _"
   out := out ++ #[s!"theorem dispatch_le (t : {T}) : Lean.Order.PartialOrder.rel (runTask genC t) ({ns}.dispatch t) := by"] ++
     (if arms.isEmpty then #["  cases t"] else #["  match t with"] ++ arms) ++ #["",
+    "/-- No global is `threadlocal`: a child starts with its function. -/",
+    "theorem tls_none : tlsOf program = some [] := rfl", "",
     "/-- Whole runs, children included: each run of the AIR semantics of the certified functions that has a",
     "result, with every child run by the semantics too, has that result in the generated program. -/",
     "theorem whole_sound (env : Zig.Env) (fuel : Nat) (o : Nat → Nat) (m₀ : Zig.Mem) (name : String)",
@@ -3589,7 +3612,7 @@ private def dispatchCert (T ns : String) (covered : Array CertTarget) (others : 
     "    (h : (Zig.Sched.run env (Sem.dispatch program table concTable) fuel o",
     s!"      (runConc {T} program table concTable name args) m₀).run = some r) :",
     s!"    (Zig.Sched.run env {ns}.dispatch fuel o (genC name args) m₀).run = some r :=",
-    "  program_le runConc_le_gen dispatch_le env fuel o m₀ name args h", ""]
+    "  program_le runConc_le_gen (fun t => by rw [tls_none]; exact dispatch_le t) env fuel o m₀ name args h", ""]
   return out
 
 /-- The certificates of the concurrent functions `conc` (`Air2Lean/SemConc.lean`): for every depth,
@@ -3704,7 +3727,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
     throw "compiler fixpoint metadata has missing or unexpected executable cliques"
   for group in parts.declGroups do
     if group.recursive then discard <| compiledGroupFor compiled ns group
-  let program := Sem.withNames program
+  let program := withBlocks program parts.globalIds
   let funcs := program.funcs
   let concFuncs := program.concFuncs
   let memFuncs := program.memFuncs ++ concFuncs
