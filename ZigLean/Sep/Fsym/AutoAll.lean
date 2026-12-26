@@ -21,6 +21,7 @@ import ZigLean.Sep.Mem.EncViews
 import ZigLean.Sep.Alloc.Region
 import ZigLean.Sep.Atomic.AtomicBytes
 import ZigLean.Sep.Mem.Items
+import ZigLean.Sep.Mem.ItemCells
 import ZigLean.Sep.Alloc.TryRegion
 import ZigLean.Sep.Mem.Slice
 import ZigLean.Sep.Mem.IntSteps
@@ -48,7 +49,6 @@ import ZigLean.Sep.Os.EnvHost
 import ZigLean.Sep.Os.EnvHostThread
 import ZigLean.Sep.Os.EnvFiles
 import ZigLean.Sep.Os.EnvImport
-import ZigLean.Sep.Os.EnvIovec
 import ZigLean.Sep.Os.EnvClock
 import ZigLean.Sep.Inv.TSum
 import ZigLean.Sep.Inv.ListSeg
@@ -89,8 +89,7 @@ the full-state witnesses of claims (`Witness`), the step ticks
 `futex_4arg`/`futex_3arg`, `__ulock_wait2`/`__ulock_wake`), the host requests over `hostOwn`
 (`EnvHost`: `Env.Linux.write`/`read`/`close`; in every thread of a concurrent program, with the
 claim of their footprint: `EnvHostThread`; the closes of a host shared between its files:
-`EnvFiles`; the host imports of a wasm module: `EnvImport`; the vectored reads and writes of an open
-file: `EnvIovec`), a read of a clock over `clockOwn` or `clockAtLeast`
+`EnvFiles`; the host imports of a wasm module: `EnvImport`), a read of a clock over `clockOwn` or `clockAtLeast`
 (`EnvClock`), declared device accesses (`Device`),
 the library sum's arithmetic (`TSum`), the library list family (`ListSeg`), the bump-ledger family with its
 registered ghost updates (`Bump`) and its instance over the nodes of a child allocator (`NodeBump`), the

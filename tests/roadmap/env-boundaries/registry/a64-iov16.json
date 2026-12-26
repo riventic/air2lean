@@ -8,7 +8,6 @@
     "illegal",
     "unspecified"
    ],
-   "footprint": "recorded",
    "implementation": "Zig.Env.Linux.readv",
    "import": "ZigLean.Env.Linux",
    "profile": {
@@ -40,7 +39,7 @@
     "target_triple": "aarch64-linux.5.10...6.19-gnu.2.31",
     "zig_version": "0.16.0"
    },
-   "proof": "Zig.Env.Linux.readvBinding",
+   "proof": "Zig.Env.Linux.readvEvidence",
    "signature": {
     "params": [
      {
@@ -183,7 +182,6 @@
     "illegal",
     "unspecified"
    ],
-   "footprint": "recorded",
    "implementation": "Zig.Env.Linux.writev",
    "import": "ZigLean.Env.Linux",
    "profile": {
@@ -215,7 +213,7 @@
     "target_triple": "aarch64-linux.5.10...6.19-gnu.2.31",
     "zig_version": "0.16.0"
    },
-   "proof": "Zig.Env.Linux.writevBinding",
+   "proof": "Zig.Env.Linux.writevEvidence",
    "signature": {
     "params": [
      {
