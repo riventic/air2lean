@@ -1225,11 +1225,11 @@ theorem evalMem_part_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) {op : 
   cases op <;> simp only [refPart, Bool.false_eq_true] at hop
   case fieldPtr p idx =>
     cases p <;> simp only [Bool.false_eq_true, beq_iff_eq] at hop
-    subst hop
+    rw [hop]
     cases v <;> simp only [IsRef] at hv
     case refNew =>
       refine ⟨stuck, ?_, rok_stuck⟩
-      have hb : fieldBaseOperand f env (.inst _) = stuck := by
+      have hb : fieldBaseOperand f env (.inst a) = stuck := by
         simp only [fieldBaseOperand, hty, ho, pure_bind]
         split <;> first | rfl | (rename_i h; cases h)
       simp only [evalMem, ofRef, ho, hb]
@@ -1242,11 +1242,11 @@ theorem evalMem_part_ref (f : Func) {env : Env} (id : InstId) (ty : TyId) {op : 
       · exact rok_stuck
   case sliceFieldPtr len p =>
     cases p <;> simp only [Bool.false_eq_true, beq_iff_eq] at hop
-    subst hop
+    rw [hop]
     cases v <;> simp only [IsRef] at hv
     case refNew =>
       refine ⟨stuck, ?_, rok_stuck⟩
-      have hb : ptrOperand f env (.inst _) = stuck := by
+      have hb : ptrOperand f env (.inst a) = stuck := by
         simp only [ptrOperand, hty, ho, pure_bind]
         split <;> first | rfl | (rename_i h; cases h)
       simp only [evalMem, ofRef, ho, hb]
@@ -1892,8 +1892,8 @@ theorem topVals_clear {f : Func} {a : InstId} {i : Inst} (h : InstOk f i) (ha : 
       | (simp only [readUse, List.all_eq_true] at hu; exact hu)
       | simp_all [readUse, topVals]
   · cases op <;> first | exact absurd rfl (hs _ _) | simp [copyStore] at hu
-  · cases op <;> first | cases hb | simp [copyCast] at hu
-  · cases op <;> first | cases hb | simp [refPart] at hu
+  · cases op <;> first | (simp [copyCast] at hu; done) | cases hb
+  · cases op <;> first | (simp [refPart] at hu; done) | cases hb
 
 /-- No stored value is an address without memory. -/
 theorem InstOk.store {f : Func} {a : InstId} {id : InstId} {ty : TyId} {p v : Val}
@@ -2063,7 +2063,8 @@ theorem ref_slot {f : Func} {env : Env} (hinv : InvEnv f env) {id : InstId} {ty 
 theorem evalMem_slot {f : Func} {env : Env} (hinv : InvEnv f env) {i : Inst} (h : InstOk f i)
     (hl : ∀ p, i.op ≠ .load p) (hs : ∀ p v, i.op ≠ .store p v) :
     ∀ m, OkR (Slot f i.id ∘ Prod.fst) ((evalMem f env i).run m) := by
-  cases hb : refBase i.op with
+  obtain ⟨id, ty, op⟩ := i
+  cases hb : refBase op with
   | some x => exact ref_slot hinv hb h
   | none =>
     have ho := operands_noCell hinv h hl hs hb
@@ -3071,8 +3072,9 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
           have hx : topVals op = [x] := by cases op <;> cases hb <;> rfl
           rw [hx, List.mem_singleton] at hu; subst hu
           exact agree_of_reg hρ hinv u (refBase_clear hb hi)
-        | none => exact agree_of_clear hρ hinv u fun a ha => topVals_clear hi ha (fun p e => h12 p e)
-            (fun p v e => h13 p v e) hb u hu
+        | none =>
+          exact agree_of_clear hρ hinv u fun a ha =>
+            topVals_clear hi ha (fun p e => h12 p e) (fun p v e => h13 p v e) hb u hu
     clear hi
     clear ih hreg hinv
     cases op

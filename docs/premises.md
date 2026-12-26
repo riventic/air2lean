@@ -1252,7 +1252,12 @@ their numbers are not used again.
   (SEM-07): every native address assignment of the remaining blocks is the one of some `σ`. Every other
   `alloc` has one stack block for the whole call: the function allocates its blocks at entry, in the
   order of the `alloc`s in the body (nested bodies included; `Sem.slotsOf`), and frees them at its
-  `ret`, as native code reserves a frame in one step. In a build with error return tracing, the
+  `ret`, as native code reserves a frame in one step. Three instructions have no meaning of their own
+  here, and decoding states it (`Raw.decodeRaw`): Zig 0.17.1's cast of a vector pointer to a pointer to one
+  of its lanes, a bit-pointer, is the item pointer that 0.16.0 writes for it; and Sema's placeholder of a
+  comptime-known local (a `bitcast` of the integer 0 to a pointer, with the projections of it) and a
+  pointer to a lane at a runtime index, a bit-pointer, are no instructions where nothing but debug
+  information and one another reads them, as the compiler generates no code for them. In a build with error return tracing, the
   decoded function has the hidden trace parameter as its last parameter, and the current trace, which
   a backend keeps in a register, as a constant local that `err_return_trace`,
   `save_err_return_trace_index` and a call that passes the trace read (`Raw.errTraces`, by the table of
