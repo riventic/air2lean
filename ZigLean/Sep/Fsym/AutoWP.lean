@@ -20,8 +20,8 @@ unfolded in a `WP` walk.
 
 - **`MemM` segments** of a thread that owns its part (`FOwned`): `WP.liftMem_fowned` (a
   partial thread triple, for a protocol with `Proto.Partial`) and `WP.liftMem_fownedT` (a total
-  one, for every protocol). The segment's triple is walked by the thread backend, its post
-  inferred.
+  one, for every protocol; `WP.allocStack_fowned` for a stack local, which may find the stack
+  full). The segment's triple is walked by the thread backend, its post inferred.
 - **Steps without a stop**: `WP.liftMem_liftR` (a pure function's result, of a program's own
   function by the caller's lemma of its run, `fsym [square_run]`; the checked `+`/`-`/`*`
   that do not overflow by `WP.liftMem_add`/`_sub`/`_mul`, their values as facts),
@@ -64,6 +64,24 @@ theorem WP.liftMem_fownedT {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
       FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n) :
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
   WP.liftMem_fowned ht.1 ho hc htl hp h (.inr ht.2)
+
+/-- `WP.liftMem_fowned` for a stack local, for every protocol. In the plain mode `allocStack` has a
+partial triple only, since the stack may be full (STK-01); it always ends. -/
+theorem WP.allocStack_fowned {size align : Nat} {Pa : FAssn} {Qa : Ptr → FAssn}
+    {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple Pa (allocStack size align) Qa)
+    (ho : FOwned own rO m) (hc : m.current = t) (htl : t < m.threads.size) (hp : Pa (own t))
+    (h : ∀ a m' r' hF, ((allocStack size align).run m).run = some (.ok (a, m')) →
+      FOwned (upd own t r') rO m' → Qa a r' →
+      m'.current = t → m'.threads = m.threads → m'.waiters = m.waiters →
+      m'.woken = m.woken → m'.groups = m.groups → m'.clocks.size = m.clocks.size →
+      FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n) :
+    P.WP t (ConcM.liftMem (allocStack size align) : ConcM Tgt Ptr) Q G m n :=
+  WP.liftMem_fownedN ht ho hc htl hp (fun a m' r' hF hr ho' hq hs =>
+    h a m' r' hF hr ho' hq (hs.current.trans hc) hs.threads hs.waiters hs.woken hs.groups hs.size hs)
+    fun hn => by
+      cases hroom : m.allocOk .stack size align
+      · rw [allocStack, alloc_run_noRoom m hroom] at hn; cases hn
+      · rw [allocStack, alloc_run_eq m hroom] at hn; cases hn
 
 /-- A `MemM` step whose run the protocol knows (`hx`, a lemma of the protocol's memory: a field
 pointer of a shared object, a read of a constant): no stop, its value. -/
@@ -151,6 +169,13 @@ theorem WP.liftMem_checkIndex {w : Nat} {len i : BitVec w}
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop} (hlt : i.toNat < len.toNat) (h : Q () G m n) :
     P.WP t (ConcM.liftMem (checkIndex len i) : ConcM Tgt Unit) Q G m n :=
   WP.liftMem_pure (by rw [checkIndex_of_lt hlt]; rfl) rfl h
+
+/-- **A pointer that is not `undefined` is observed** (a null test): no stop, no error, the memory as it
+is. Not registered: a proof passes it, `fsym [WP.liftMem_ptrObserve]`. -/
+theorem WP.liftMem_ptrObserve {p : Ptr} {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hu : p.isUndef = false) (h : Q () G m n) :
+    P.WP t (ConcM.liftMem (StateT.lift (ptrObserve p)) : ConcM Tgt Unit) Q G m n :=
+  WP.liftMem_pure (by simp [ptrObserve, hu]) rfl h
 
 /-! ## The facts of a step's run (`@[fsym_run]`)
 
@@ -278,22 +303,22 @@ thread frees a block (e.g. a waiter's stack block, `FEvent.Synced.of_clocks`). -
     (h : ((ptrProject p f).run m).run = some (.ok (q, m'))) : m' = m :=
   (ptrProject_ok (m := m) (p := p) (project := f) h).2
 
-/-- `WP.spawnC` with the new thread's ghost value chosen after the fork: the fork's result is a
-function of the memory, so a ghost value per result is one ghost value for the step (a start
+/-- `WP.spawnC_charged` with the new thread's ghost value chosen after the fork: the fork's result is
+a function of the memory, so a ghost value per result is one ghost value for the step (a start
 value exists for the case of no result). A protocol whose start values carry what the parent
 splits off at the fork (`Proto.init` with a part) states the split per fork result. -/
-theorem WP.spawnC_after {tgt : Tgt} {s : σ}
+theorem WP.spawnC_after_charged [P.ErrnoStable] {tgt : Tgt} {s : σ}
     {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
+      P.Charged t (.spawn tgt) m.threads.size G g ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
       (∃ g₀, P.init tgt g₀) ∧ ∀ child m',
         (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
         ∃ g₀, P.init tgt g₀ ∧ Q (.ok child, s) (upd G₁ child g₀) m' k)
-    (hsf : P.spawnFails = false := by rfl)
-    (hcost : P.cost = none := by first | rfl | assumption) :
+    (hsf : P.spawnFails = false := by rfl) :
     P.WP t ((Zig.spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n := by
-  refine WP.spawnC (fun k hk => ?_) hsf hcost
-  obtain ⟨g, hi, hc⟩ := h k hk
-  refine ⟨g, hi, fun G₁ m₁ hg hi₁ => ?_⟩
+  refine WP.spawnC_charged (fun k hk => ?_) hsf
+  obtain ⟨g, hi, hch, hc⟩ := h k hk
+  refine ⟨g, hi, hch, fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨⟨g₁, hg₁⟩, hk'⟩ := hc G₁ m₁ hg hi₁
   match hf : (Thread.fork.run { m₁ with current := t }).run with
   | some (.ok (child, m')) =>
@@ -301,6 +326,18 @@ theorem WP.spawnC_after {tgt : Tgt} {s : σ}
     exact ⟨g₀, hg₀, fun c m'' hf' => by cases hf'; exact hq⟩
   | some (.error _) => exact ⟨g₁, hg₁, fun _ _ hf' => by cases hf'⟩
   | none => exact ⟨g₁, hg₁, fun _ _ hf' => by cases hf'⟩
+
+/-- `WP.spawnC_after_charged` without a turn cost. -/
+theorem WP.spawnC_after [P.ErrnoStable] {tgt : Tgt} {s : σ}
+    {Q : Except ErrName ThreadId × σ → (ThreadId → γ) → Mem → Nat → Prop}
+    (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧ ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ →
+      (∃ g₀, P.init tgt g₀) ∧ ∀ child m',
+        (Thread.fork.run { m₁ with current := t }).run = some (.ok (child, m')) →
+        ∃ g₀, P.init tgt g₀ ∧ Q (.ok child, s) (upd G₁ child g₀) m' k)
+    (hsf : P.spawnFails = false := by rfl)
+    (hcost : P.cost = none := by first | rfl | assumption) :
+    P.WP t ((Zig.spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n :=
+  WP.spawnC_after_charged (Charged.free hcost h) hsf
 
 /-! ## The errors of a raw step (`WP.liftMem_native`)
 
@@ -366,8 +403,14 @@ attribute [fsym] WP.liftMem_add WP.liftMem_sub WP.liftMem_mul WP.liftMem_checkIn
 
 -- the total forms first: the rules are tried last-registered first, so a partial protocol
 -- takes the partial triple (no termination needed) and a turn-counting one the total triple
+attribute [fsym] WP.allocStack_fowned
 attribute [fsym] WP.liftMem_fownedT
 attribute [fsym] WP.liftMem_fowned
+-- the stops, likewise in two forms: a protocol without a turn cost takes the form without a charge,
+-- and one that counts turns the general one, whose charge (`Proto.Charged`) is a side goal
+attribute [fsym] WP.spawnC_after_charged WP.joinC_charged WP.yield_charged WP.yieldC_charged
+attribute [fsym] WP.atomicLoadC_charged WP.atomicLoadAsC_charged WP.atomicStoreC_charged
+  WP.atomicStoreAsC_charged
 -- the spawn with the new thread's start value per fork result (`WP.spawnC_after`): a start value
 -- that the parent's split at the fork determines comes from the facts of that fork
 attribute [fsym] WP.spawnC_after WP.joinC WP.yield WP.yieldC

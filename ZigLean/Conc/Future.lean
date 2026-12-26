@@ -23,13 +23,12 @@ does not extend to futures, and the two are qualified separately.
 - **Idempotence.** As in std, `await` and `cancel` on a consumed future return the stored
   `result` again; they do not touch the task.
 - **Not threadsafe.** Both operations read and write the `Future` value with plain accesses, so
-  two threads that await or cancel one future concurrently race (`.illegal`). Only the thread
-  that called `Io.async` may consume the future: the join of another thread is `.illegal`
-  (`Thread.join`).
+  two threads that await or cancel one future concurrently race (`.illegal`). Any one thread that
+  the `Io.async` call happened before may consume the future (`Thread.claim`, THR-11); for another
+  thread the join is `.illegal`.
 - **A future must be consumed.** The runtime record and the task are released only by
-  `await`/`cancel` (`Io.Threaded` destroys its `Future` there). The task is a thread of its
-  spawner, so a spawner that ends with an unconsumed future fails `checkJoinedByChild`
-  (`.illegal`).
+  `await`/`cancel` (`Io.Threaded` destroys its `Future` there). The task is a thread, so a future
+  that nobody consumed is a leak when `main` ends (`Sched.State.leaks`: `.illegal`).
 - **Ownership.** The task receives its by-value argument tuple as a spawn target and owns the
   result cells of the runtime record until the join returns them to the awaiter
   (`Zig.Conc.Capture`, `Zig.FCapture`).
@@ -149,10 +148,10 @@ def asyncEagerC (eager : ConcM Tgt α) : CM Tgt σ (Future α) := do
 spawn of the task `mk slot` (the generated target writes the worker's result with
 `Future.complete slot`). The spawner writes the task's id into the record. When the run's
 environment fails the assignment (`Env.spawn`), the record is freed and the caller runs the task
-(`Io.Threaded.async`). -/
+(`Io.Threaded.async`). The caller's `errno` may change (`ConcM.syncErrno`). -/
 def asyncC (mk : Ptr → Tgt) (eager : ConcM Tgt α) : CM Tgt σ (Future α) := do
   let slot ← callMC (Future.slotAlloc α)
-  match ← StateT.lift (ConcM.sync (.spawn (mk slot))) with
+  match ← StateT.lift (ConcM.syncErrno (.spawn (mk slot))) with
   | .ok tid =>
     callMC (store 8 slot tid)
     pure { task := some slot, result := none }
@@ -170,10 +169,11 @@ def asyncOutcomeC (choice : Nat) (mk : Ptr → Tgt) (eager : ConcM Tgt α) : CM 
 /-- `Io.async`: as `Io.Group.async` (`groupAsyncWithPolicyC`), the run's environment picks the
 execution (`SyncOp.asyncChoice`, `asyncOptions`): `Io.Threaded` runs the task in the caller
 once `async_limit` tasks may be busy, and on a record allocation or worker spawn failure
-(`Env.spawn`). The translation's policy does not change it. -/
+(`Env.spawn`). The translation's policy does not change it. The caller's `errno` may change before
+a task that the caller runs itself, as in `groupAsyncWithPolicyC`. -/
 def asyncWithPolicyC (_policy : SpawnPolicy) (mk : Ptr → Tgt) (eager : ConcM Tgt α) :
     CM Tgt σ (Future α) := do
-  let choice ← StateT.lift (ConcM.sync (Tgt := Tgt) .asyncChoice)
+  let choice ← StateT.lift (ConcM.syncErrno (Tgt := Tgt) .asyncChoice)
   asyncOutcomeC choice mk eager
 
 /-- Consume the pending task of the future at `p`: join it, take its result, free the record

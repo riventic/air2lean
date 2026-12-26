@@ -245,4 +245,175 @@ theorem chk_spec {T : Type} [Enc T] {q : Ptr} {a : Nat} {v : T} (srcLen start le
   unfold chk
   fsym
 
+/-! ## A deadline (`ConcM.deadline`, `Core/Deadline.lean`): the total statement of a call -/
+
+/-- The load's pick and the `cmpxchg`'s: two stops. -/
+theorem publish_total (w q : Ptr) :
+    CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publish w q).deadline 2)
+      (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+  unfold publish
+  fsym
+
+set_option linter.unusedVariables false in
+/-- Rejected: one stop is not enough. -/
+example (w q : Ptr) : True := by
+  fail_if_success
+    have : CTriple (Tgt := Tgt) (aptsE w (none : Option Ptr)) ((publish w q).deadline 1)
+        (fun r => ⟪r = some q⟫ ⋆ aptsE w (some q)) := by
+      unfold publish
+      fsym
+  trivial
+
+/-- Two calls of one callee. -/
+def twice (k : ConcM Tgt Unit) : ConcM Tgt Unit :=
+  (do callC k; callC k : CM Tgt Unit Unit).run' ()
+
+/-- A callee's contract takes its own deadline of the caller's. -/
+theorem twice_total (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64)
+    (h : CTriple (apts w u) (k.deadline 2) (fun _ => apts w u)) :
+    CTriple (apts w u) ((twice k).deadline 4) (fun _ => apts w u) := by
+  unfold twice
+  fsym [h]
+
+/-- Any deadline of the callee, read off a sum: two calls take `2 * d` of `3 * d + e`. -/
+theorem twice_total_any (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64) (d e : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) :
+    CTriple (apts w u) ((twice k).deadline (3 * d + e)) (fun _ => apts w u) := by
+  unfold twice
+  fsym [h]
+
+set_option linter.unusedVariables false in
+/-- Rejected: the deadline pays for one call. -/
+example (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) : True := by
+  fail_if_success
+    have : CTriple (apts w u) ((twice k).deadline (d + 1)) (fun _ => apts w u) := by
+      unfold twice
+      fsym [h]
+  trivial
+
+set_option linter.unusedVariables false in
+/-- Rejected: a callee's partial contract does not say that it returns. -/
+example (k : ConcM Tgt Unit) (w : Ptr) (u : BitVec 64)
+    (h : CTriple (apts w u) k (fun _ => apts w u)) : True := by
+  fail_if_success
+    have : CTriple (apts w u) ((twice k).deadline 4) (fun _ => apts w u) := by
+      unfold twice
+      fsym [h]
+  trivial
+
+/-! ### Loops -/
+
+structure Left where
+  n : BitVec 64
+
+/-- A body that calls `k` once per run, `n` times. -/
+def drain (k : ConcM Empty Unit) : CM Empty Left Bool := do
+  let n := (← get).n
+  if n == 0 then pure false
+  else
+    callC k
+    let n' ← callRC (Zig.sub false n 1)
+    set (Left.mk n')
+    pure true
+
+@[fsym_inv] def drain.inv (_k : ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (_s : Left) : FAssn :=
+  apts w u
+
+@[fsym_inv] def drain.meas (_k : ConcM Empty Unit) (s : Left) : Nat := s.n.toNat
+
+def drainAll (k : ConcM Empty Unit) (n : BitVec 64) : ConcM Empty Unit :=
+  (do let _ ← Zig.loop (drain k) (fun b => b) : CM Empty Left Unit).run' ⟨n⟩
+
+/-- **A loop takes the stops of one run of its body, found by the walk, for each run.** -/
+theorem drainAll_total (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) :
+    CTriple (apts w u) ((drainAll k n).deadline (d * (n.toNat + 1))) (fun _ => apts w u) := by
+  unfold drainAll
+  fsym [h]
+
+/-- The deadline pays by a fact about the measure. -/
+theorem drainAll_total_le (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (hn : n.toNat ≤ 3)
+    (h : CTriple (apts w u) (k.deadline 2) (fun _ => apts w u)) :
+    CTriple (apts w u) ((drainAll k n).deadline 8) (fun _ => apts w u) := by
+  unfold drainAll
+  fsym [h]
+
+set_option linter.unusedVariables false in
+/-- Rejected: `n` runs of the body are not paid for all of them. -/
+example (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) : True := by
+  fail_if_success
+    have : CTriple (apts w u) ((drainAll k n).deadline n.toNat) (fun _ => apts w u) := by
+      unfold drainAll
+      fsym [h]
+  trivial
+
+/-- A body with a loop, two paths and calls after the loop. -/
+def rounds (k : ConcM Empty Unit) : CM Empty Left Bool := do
+  let n := (← get).n
+  if n == 0 then pure false
+  else
+    callC (drainAll k 3)
+    if n == 1 then callC k
+    let n' ← callRC (Zig.sub false n 1)
+    set (Left.mk n')
+    pure true
+
+@[fsym_inv] def rounds.inv (_k : ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (_s : Left) : FAssn :=
+  apts w u
+
+@[fsym_inv] def rounds.meas (_k : ConcM Empty Unit) (s : Left) : Nat := s.n.toNat
+
+def roundsAll (k : ConcM Empty Unit) (n : BitVec 64) : ConcM Empty Unit :=
+  (do let _ ← Zig.loop (rounds k) (fun b => b) : CM Empty Left Unit).run' ⟨n⟩
+
+/-- Nested loops: the inner one takes `4 * d`, the path after it `d`. -/
+theorem roundsAll_total (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) :
+    CTriple (apts w u) ((roundsAll k n).deadline (5 * d * (n.toNat + 1))) (fun _ => apts w u) := by
+  unfold roundsAll
+  fsym [h, drainAll_total k w u 3 d h]
+
+/-- `drain`'s body once more, with a ghost measure. -/
+def drainG (k : ConcM Empty Unit) : CM Empty Left Bool := drain k
+
+@[fsym_inv] def drainG.inv (_k : ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (s : Left) (n : Nat) : FAssn :=
+  ⟪n = s.n.toNat⟫ ⋆ apts w u
+
+@[fsym_inv] def drainG.post (_k : ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (_r : Bool × Left) : FAssn :=
+  apts w u
+
+/-- **A ghost measure** (`CTriple.deadline_loop`): its value at the entry is in the loop's deadline. -/
+theorem drainG_total (k : ConcM Empty Unit) (w : Ptr) (u n : BitVec 64) (d : Nat)
+    (h : CTriple (apts w u) (k.deadline d) (fun _ => apts w u)) :
+    CTriple (apts w u) (((do let _ ← Zig.loop (drainG k) (fun b => b) : CM Empty Left Unit).run' ⟨n⟩).deadline
+      (d * (n.toNat + 1))) (fun _ => apts w u) := by
+  fsym [h]
+
+/-- A body that calls `k n` in the run that finds `n`. -/
+def countdown (k : Nat → ConcM Empty Unit) : CM Empty Left Bool := do
+  let n := (← get).n
+  if n == 0 then pure false
+  else
+    callC (k n.toNat)
+    let n' ← callRC (Zig.sub false n 1)
+    set (Left.mk n')
+    pure true
+
+@[fsym_inv] def countdown.inv (_k : Nat → ConcM Empty Unit) (w : Ptr) (u : BitVec 64) (_s : Left) : FAssn :=
+  apts w u
+
+@[fsym_inv] def countdown.meas (_k : Nat → ConcM Empty Unit) (s : Left) : Nat := s.n.toNat
+
+set_option linter.unusedVariables false in
+/-- Rejected: the stops of a run of the body depend on its locals, so no one number bounds each run. -/
+example (k : Nat → ConcM Empty Unit) (w : Ptr) (u n : BitVec 64)
+    (h : ∀ j, CTriple (apts w u) ((k j).deadline j) (fun _ => apts w u)) : True := by
+  fail_if_success
+    have : CTriple (apts w u) (((do let _ ← Zig.loop (countdown k) (fun b => b) : CM Empty Left Unit).run'
+        ⟨n⟩).deadline (n.toNat * (n.toNat + 1))) (fun _ => apts w u) := by
+      fsym [h]
+  trivial
+
 end SepAuto.Conc

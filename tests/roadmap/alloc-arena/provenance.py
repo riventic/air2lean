@@ -36,14 +36,16 @@ def prepare_fixed(lib, out):
     arena.write_bytes(original.read_bytes())
     with (here / 'upstream/arena-fix.patch').open('rb') as patch:
         subprocess.run(['patch', '-s', '-F', '0', arena.name], cwd=out, stdin=patch, check=True)
-    (out / 'arena.zig').write_text(client)
-    for name in ('native.zig', 'native_edge.zig'):
+    # The session client (`session.zig`) uses the patched arena alone, so only this program has it.
+    (out / 'arena.zig').write_text(client + '\ncomptime {\n    _ = @import("session.zig");\n}\n')
+    for name in ('native.zig', 'native_edge.zig', 'session.zig', 'native_session.zig'):
         (out / name).write_bytes((here / name).read_bytes())
 
 
 def record_export(patched, stock):
     return {
         'source_sha256': {n: sha(here / n) for n in ('arena.zig', 'native.zig', 'native_edge.zig',
+                                                      'session.zig', 'native_session.zig',
                                                       'provenance.py', 'upstream/oob_gep.zig',
                                                       'upstream/arena-fix.patch')},
         'air': {
@@ -53,10 +55,10 @@ def record_export(patched, stock):
             'command': 'ZIG_AIR_JSON_DIR=<dir> ZIG_AIR_JSON_FILTER=arena.,heap.,mem.,math.,debug.assert '
                        'zig build-obj -fno-emit-bin -OReleaseSafe '
                        '-fno-error-tracing -target <triple> -mcpu=baseline arena.zig',
-            'selection': 'call/function-value closure of the exported arena.* functions, stopping '
+            'selection': 'call/function-value closure of the arena.* and session.* functions, stopping '
                          'at debug.FullPanic and posix.mmap/munmap/mremap (the trusted OS boundary)',
             'patched': 'arena-fixed-linux: run provenance.py --prepare-fixed <lib> <dir>, then run '
-                       'the same command there with ,heap_ArenaAllocator. appended to the filter',
+                       'the same command there with ,heap_ArenaAllocator.,session. appended to the filter',
         },
         'patched_compiler': 'Zig 0.16.0 with the repository zig-patch AIR exporter (schema 12)',
         'patched_compiler_sha256': sha(patched),

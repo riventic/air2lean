@@ -64,8 +64,12 @@ inductive Ph where
   | rd
   /-- `main` read the `Tally` (at its first join). -/
   | rdd
-  /-- `main` at its second join. -/
+  /-- `main` waits at its first join: it consumed task 1's handle. -/
+  | jw1
+  /-- `main` between its joins. -/
   | j1
+  /-- `main` waits at its second join: it consumed task 2's handle. -/
+  | jw2
   /-- A task before (or in) `lock`. -/
   | lk
   /-- A task that holds the mutex, before its store of the counter. -/
@@ -82,11 +86,12 @@ namespace Ph
 
 def rank : Ph → Nat
   | .none => 0
-  | .pre => 0 | .sm => 1 | .sp1 => 2 | .run => 3 | .ev => 4 | .rd => 6 | .rdd => 7 | .j1 => 8
+  | .pre => 0 | .sm => 1 | .sp1 => 2 | .run => 3 | .ev => 4 | .rd => 6 | .rdd => 7
+  | .jw1 => 8 | .j1 => 9 | .jw2 => 10
   | .lk => 0 | .hl => 1 | .un => 2 | .st => 3 | .fin => 4
 
 def isMain : Ph → Bool
-  | .pre | .sm | .sp1 | .run | .ev | .rd | .rdd | .j1 => true
+  | .pre | .sm | .sp1 | .run | .ev | .rd | .rdd | .jw1 | .j1 | .jw2 => true
   | _ => false
 
 def isTask : Ph → Bool
@@ -95,8 +100,17 @@ def isTask : Ph → Bool
 
 /-- `main` did its `add(1)`. -/
 def wa : Ph → Bool
-  | .ev | .rd | .rdd | .j1 => true
+  | .ev | .rd | .rdd | .jw1 | .j1 | .jw2 => true
   | _ => false
+
+/-- The tasks' records at `main`'s place: a join call consumes the handle (`joiner`), and its end
+sets `joined`. -/
+def recs : Ph → ThreadRec × ThreadRec
+  | .jw1 => ({ spawner := 0, joined := false, joiner := some 0 }, { spawner := 0, joined := false })
+  | .j1 => ({ spawner := 0, joined := true, joiner := some 0 }, { spawner := 0, joined := false })
+  | .jw2 => ({ spawner := 0, joined := true, joiner := some 0 },
+      { spawner := 0, joined := false, joiner := some 0 })
+  | _ => ({ spawner := 0, joined := false }, { spawner := 0, joined := false })
 
 /-- A task stored the counter. -/
 def stored : Ph → Bool
@@ -144,7 +158,7 @@ def bnd (G : ThreadId → Gh) (m : Mem) (u : ThreadId) : VClock :=
   if (G u).2.ph.fd then (G u).2.fc else m.clocks[u]!
 
 /-- The threads: `main` alone before its spawns; then the tasks, which `main` spawned. Task 1 is
-joined only at `j1`, after its end (`fin`, learned at the join): a task that is not `fin` was not
+joined only from `j1` on, after its end (`fin`, learned at the join): a task that is not `fin` was not
 joined (the gone setter's hypothesis of `EventImpl.set_wp`, THR-12). -/
 def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧ (Y 0).ph.isMain ∧ (∀ u, 3 ≤ u → Y u = {}) ∧
@@ -152,9 +166,8 @@ def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
    (m.threads.size = 2 ∧ (Y 0).ph = .sp1 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
      (Y 1).ph.isTask ∧ Y 2 = {}) ∨
    (m.threads.size = 3 ∧ 3 ≤ (Y 0).ph.rank ∧ (Y 1).ph.isTask ∧ (Y 2).ph.isTask ∧
-     m.threads[1]? = some { spawner := 0, joined := decide ((Y 0).ph = .j1) } ∧
-     m.threads[2]? = some { spawner := 0, joined := false } ∧
-     ((Y 0).ph = .j1 → (Y 1).ph = .fin)))
+     m.threads[1]? = some (Y 0).ph.recs.1 ∧ m.threads[2]? = some (Y 0).ph.recs.2 ∧
+     ((Y 0).ph.recs.1.joined = true → (Y 1).ph = .fin)))
 
 /-- The newest write of a word. -/
 abbrev newest {n nb : Nat} (W : Word n nb) (m : Mem) : Word.Entry := (W.hist m)[(W.hist m).size - 1]!
@@ -171,7 +184,7 @@ def gH (r rL : Res) (x : X) : Gh := (⟨.holds, r, rL⟩, x)
 
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 2 ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok 2 ∧ allConsumed m
 
 /-! ## The sync objects, at the program's `StructSite` -/
 
@@ -196,7 +209,7 @@ def EV : Word 32 4 := { b := StructSite.b, o := 8 }
 
 /-- The event's word and the mutex's word have different futex keys (one block, offsets 8 and
 16, `Mem.wordKey_ne_off`). -/
-theorem evKey_ne {Lo : Layout} (m : Mem) : EV.key m ≠ (L Lo).key m :=
+theorem evKey_ne {Lo : Layout} (m : Mem) : EV.key m ≠ (L Lo).key m := (L Lo).key_eq m ▸
   Mem.wordKey_ne_off (o := 8) (o' := 16) (by decide) (by decide) (by decide) false false
 
 /-- The event: its place is `X.e`; `main` waits once its `add(1)` read a pending task (`wk`), the
@@ -318,7 +331,7 @@ def proto {Tgt : Type} (Lo : Layout) (taskOf : Tgt → Option Ptr) : Proto Tgt G
   init tgt g := taskOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
   fin g := g.1.ph = .gone ∧ g.2.ph = .fin ∧ g.2.e = .out ∧ ∀ l, g.1.part.shared l = none
   strict := true
-  joins g := g.1.ph = .out ∧ (g.2.ph = .rdd ∨ g.2.ph = .j1) ∧ g.2.e = .out
+  joins g := g.1.ph = .out ∧ (g.2.ph = .jw1 ∨ g.2.ph = .jw2) ∧ g.2.e = .out
 
 variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
 
@@ -917,7 +930,7 @@ theorem frame_tally {G : ThreadId → Gh} {rX hF : Res} {m : Mem} {t : ThreadId}
       (cellsAt_some ⟨rfl, h16⟩ (box_live hu ⟨rfl, h16⟩)))))
   by_cases h20 : x < 20
   · exact rsum_heap_ne_r (rsum_heap_ne_l ((L Lo).wordR_some hi.w.blk
-      ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩))
+      ((L Lo).in_iff.mpr ⟨rfl, by show 16 ≤ x; omega, by show x < 20; omega⟩)))
   have hcnt : ∀ r, R (fun u => (G u).2) r → r.heap (StructSite.b, x) ≠ none := fun r hr => by
     change up (pts (sPtr.add 20) 4 _) r at hr
     obtain ⟨_, _, _, bs, ⟨-, hbs, -, -⟩, hbytes⟩ := FTotalTriple.up_pts_iff_bytesAt.mp hr
@@ -958,6 +971,8 @@ theorem fitsL : (L Lo).Fits (FPrim.empty Gh) (proto Lo taskOf) (U Lo) ok :=
   .ofLock (fun _ _ => Iff.rfl) (fun _ h => h.1) (fun _ h => h.1) (fun _ _ _ => Iff.rfl)
     (fun _ _ => Iff.rfl) stable (fun _ _ _ t _ hu => atStop t hu) partStable
     (.of_R fun _ => .up _)
+
+instance : (proto Lo taskOf).ErrnoStable := fitsL.errnoStable
 
 /-- **The protocol has the event** (the lock's laws as for `fitsL`). -/
 theorem fitsE : (L Lo).Fits (E.prim (L Lo)) (proto Lo taskOf) (U Lo) ok := { fitsL with

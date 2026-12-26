@@ -1,6 +1,7 @@
 import ZigLean.Conc.Basic
 import ZigLean.Basic
 import ZigLean.Mem.Thread
+import ZigLean.Os.Errno
 import ZigLean.SimpAttr
 
 /-!
@@ -9,7 +10,7 @@ import ZigLean.SimpAttr
 `Zig.CM Tgt σ α`: the body monad of a concurrent function, its locals over `ConcM`. The lifts
 of calls to the other function kinds (`callMC`, `callSharedC`, `callRC`), the sync ops that
 `Emit.lean` writes (each atomic op: a `pick` of the oracle, then the op in `MemM`; `spawnC`,
-`joinC`; `detachC` and `transferHandleC`, which do not stop), and the lemmas
+`joinC`; `detachC`, which does not stop), and the lemmas
 that `partial_fixpoint` needs to see through them (as `ZigLean/Mem/Basic.lean` has for `MM`).
 -/
 
@@ -100,21 +101,33 @@ def cmpxchgWeakAsC {α : Type} {n : Nat} [Packed α n] (succ fail : AtomicOrder)
   let c ← pickC (weakCasCount n succ fail align p (Packed.toBits expected))
   callMC (cmpxchgWeakAs c succ fail align p expected new)
 
+/-- **A sync op of a hand-written std row whose native code may change the caller's `errno`**
+(premise OSK-02): the op, then `Os.errnoReturn` in the same turn, whatever the op returned. std's
+code that starts a thread calls `mmap`, `malloc` and `pthread_create`, and each of them may store
+`errno`, also when the spawn succeeds. The change is not part of `Thread.fork`: a raw Linux `clone`
+(`Os.Linux.clone`) forks too, and calls no libc. -/
+def ConcM.syncErrno (op : SyncOp Tgt) : ConcM Tgt op.Resp := do
+  let r ← ConcM.sync op
+  ConcM.liftMem (Os.errnoReturn fun _ => r)
+
 /-- `Thread.spawn`: a new thread, or a declared error when the run's environment lets assignment
-fail (`Env.spawn`, `docs/std-models.md` §Thread model). -/
+fail (`Env.spawn`, `docs/std-models.md` §Thread model). It may change the caller's `errno`
+(`ConcM.syncErrno`). -/
 def spawnC (t : Tgt) : CM Tgt σ (Except ErrName ThreadId) :=
-  StateT.lift (ConcM.sync (.spawn t))
+  StateT.lift (ConcM.syncErrno (.spawn t))
 
-/-- `Thread.join`: waits until thread `tid` ends. -/
-def joinC (tid : ThreadId) : CM Tgt σ Unit := StateT.lift (discard (ConcM.sync (Tgt := Tgt) (.join tid)))
+/-- `std.Thread.join` (C07): the join call consumes the handle at once (`Thread.claim`, no stop), then
+the thread waits until thread `tid` ends (`SyncOp.join`, which takes the join edge). -/
+def ConcM.join {Tgt : Type} (tid : ThreadId) : ConcM Tgt Unit := do
+  ConcM.liftMem (Thread.claim tid)
+  ConcM.sync (.join tid)
 
-/-- `Thread.detach` (C07): no stop; the owner releases the handle and the thread runs on
+/-- `Thread.join` (`ConcM.join`): consumes the handle and waits until thread `tid` ends. -/
+def joinC (tid : ThreadId) : CM Tgt σ Unit := StateT.lift (ConcM.join tid)
+
+/-- `Thread.detach` (C07): no stop; the current thread consumes the handle and the thread runs on
 independently (`Thread.detach`). -/
 def detachC (tid : ThreadId) : CM Tgt σ Unit := callMC (Thread.detach tid)
-
-/-- An explicit handle transfer (C07, `Thread.transferHandle`): no stop. Not emitted by the
-translator; a hand-written client or proof inserts it where a handle passes to another thread. -/
-def transferHandleC (tid owner : ThreadId) : CM Tgt σ Unit := callMC (Thread.transferHandle tid owner)
 
 /-! ### Futex (`std.Io`, 0.16.0; `docs/std-models.md` §Thread model) -/
 
@@ -228,23 +241,26 @@ def ConcM.groupTask (g : Ptr) (body : ConcM Tgt Unit) : ConcM Tgt Unit := do
   ConcM.liftMem (Thread.groupLeave g)
 
 /-- One outcome of `Io.Group.async(g, io, function, args)`: the task `t` runs as a new thread of
-the group. The dispatcher runs `t` in `ConcM.groupTask g`. -/
+the group. The dispatcher runs `t` in `ConcM.groupTask g`. The caller's `errno` may change
+(`ConcM.syncErrno`), before the task that the caller runs itself after a failure. -/
 def groupAsyncC (g : Ptr) (_ : Io) (t : Tgt) (fallback : ConcM Tgt Unit) : CM Tgt σ Unit := do
-  match ← StateT.lift (ConcM.sync (.spawn t)) with
+  match ← StateT.lift (ConcM.syncErrno (.spawn t)) with
   | .ok tid => callMC (Thread.groupAdd g tid)
   | .error _ => callC fallback
 
 /-- One outcome of `Io.Group.async`: the task `t` is deferred until the group's `await` or
 `cancel` (`SyncOp.spawnGated`): a thread of the group that starts only once `Thread.groupTake`
-releases it. In std this is the task that runs inside `await`. -/
+releases it. In std this is the task that runs inside `await`. The record that std allocates for
+it may change the caller's `errno` (`ConcM.syncErrno`). -/
 def groupDeferC (g : Ptr) (_ : Io) (t : Tgt) : CM Tgt σ Unit := do
-  let tid ← StateT.lift (ConcM.sync (.spawnGated t))
+  let tid ← StateT.lift (ConcM.syncErrno (.spawnGated t))
   callMC (Thread.groupAdd g tid)
 
 /-- `Io.Group.concurrent`: a thread of the group, or `error.ConcurrencyUnavailable` when the
-environment's assignment fails (`SpawnPolicy.fallible`). -/
+environment's assignment fails (`SpawnPolicy.fallible`). Either way the caller's `errno` may
+change (`ConcM.syncErrno`). -/
 def groupConcurrentC (g : Ptr) (_ : Io) (t : Tgt) : CM Tgt σ (Except ErrName Unit) := do
-  match ← StateT.lift (ConcM.sync (.spawn t)) with
+  match ← StateT.lift (ConcM.syncErrno (.spawn t)) with
   | .ok tid =>
     callMC (Thread.groupAdd g tid)
     pure (.ok ())
@@ -329,12 +345,10 @@ translated `Thread.Mutex.FutexImpl.unlock` (`Air2Lean.ownerCheckedUnlocks`): the
 offset 0 of `p`. -/
 def mutexOwnerCheck (p : Ptr) : ConcM Tgt Unit := ConcM.liftMem (Thread.mutexOwnerCheck p)
 
-/-- `Thread.Futex.wake(ptr, max_waiters)`, at `ptr`'s private key (`futexWakeAt`). -/
-def threadFutexWakeC (p : Ptr) (n : BitVec 32) : CM Tgt σ Unit := StateT.lift (futexWakeAt p n)
-
 /-! ### `os_unfair_lock` (macOS; premise OSL-01)
 
-A C function of libc, so the model is the lock's contract (premise OSL-01), built from the
+The operations of the OS rows `Os.Darwin.os_unfair_lock_*` (`ZigLean/Os/UnfairLock.lean`), C
+functions of libc, so the model is the lock's contract (premise OSL-01), built from the
 model's ops on the word's four bytes (`ZigLean/Mem/Thread.lean`, §`os_unfair_lock`): `0` while the
 lock is free (`OS_UNFAIR_LOCK_INIT`), the opaque model handle `unfairHeld` while it is in use, so
 the model promises no held value. A completed lock is an acquire, an unlock a release (the
@@ -364,30 +378,10 @@ def osUnfairLockTry (p : Ptr) : CM Tgt σ Bool := do
     osUnfairWaitC p
     pure true
 
-/-- `os_unfair_lock_lock` (`Thread.Mutex.DarwinImpl.lock`): tries until it holds the lock. -/
-def osUnfairLockC (p : Ptr) : CM Tgt σ Unit := do
-  let _ ← loop (osUnfairLockTry p) id
-  pure ()
-
--- A model that holds a loop is in the kernel-run set (`ZigLean.SimpAttr`).
-attribute [zig_run] osUnfairLockC
-
 /-- The release of `os_unfair_lock_unlock` at the word `p` (`Thread.unfairReleaseAt`). -/
 def osUnfairReleaseC (p : Ptr) : CM Tgt σ Unit := do
   let c ← pickC (rmwCount 32 .release 4 p)
   callMC (Thread.unfairReleaseAt c p)
-
-/-- `os_unfair_lock_unlock`: the owner check (`Thread.mutexOwnerCheck`: an unlock by a thread
-that does not hold the lock is `.illegal`, as the C function terminates the process), the release
-of the word to `0` (`osUnfairReleaseC`), then a wake of one waiter. -/
-def osUnfairUnlockC (p : Ptr) : CM Tgt σ Unit := do
-  callMC (Thread.mutexOwnerCheck p)
-  osUnfairReleaseC p
-  threadFutexWakeC p 1
-
-/-- `os_unfair_lock_trylock`: one acquire try (no recursion check: the C function returns `false`
-to the holder). -/
-def osUnfairTryLockC (p : Ptr) : CM Tgt σ Bool := osUnfairTryC p
 
 section Monotone
 open Lean.Order

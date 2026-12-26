@@ -40,8 +40,33 @@ process-wide quota, stack accounting, or a native frequency claim.
 Every outcome is an oracle choice at an existing scheduling point. Other threads
 may run first. Preservation statements therefore refer to the resumed memory and
 the concurrency invariant, rather than claiming the complete memory stays equal
-across interference. On failure, the branch itself leaves memory and locals
-untouched. Earlier successful children still require cleanup and joins.
+across interference. On failure, the branch itself leaves the locals and the memory
+untouched, apart from the caller's `errno` (below). Earlier successful children still require
+cleanup and joins.
+
+## The caller's `errno`
+
+std's code that starts a thread calls `mmap`, `malloc` and `pthread_create`, and each of them may store
+`errno`, whether the start fails or succeeds ([OSK-02](premises.md#osk-02)). So the rows of
+`Thread.spawn`, `Io.Group.async`, `Io.Group.concurrent` and `Io.async` give the calling thread's cell
+an arbitrary value (`Mem.changeErrno`). They share one step, `ConcM.syncErrno`: the scheduler's op,
+then `Os.errnoReturn` in the same turn. The change is not part of `Thread.fork`, because a raw Linux
+`clone` forks too and calls no libc.
+
+- **Rule** (`ZigLean/Conc/Errno.lean`): `WP.syncErrno` is the rule of the op, for a protocol whose
+  invariant does not depend on the cell (`Proto.ErrnoStable`). The change commutes with the fork
+  (`Thread.forkWith_changeErrno`), so a client's proof about the fork's memory stays as it was.
+- **`ErrnoStable`** has instances for the lock protocols (`FLock.Fits.errnoStable`, from the step
+  property that they have already), the shared-word protocols (`ScWords.Of.errnoStable`), fork-join
+  and the futures. A protocol with an invariant of its own over the threads' parts names the facts of
+  its invariant (`ErrnoStable.of_fowned`). One that describes raw blocks shows it from their kinds
+  (`BlkAt.changeErrno`, `Mem.changeErrno_block`).
+- **After a failure** the memory is `m.changeErrno`, not `m`: `WP.spawnFailureFrame`,
+  `WP.failedSpawnCleanup` and `WP.spawnFailureRetains_fowned` say so. No resource owns the cell, so
+  the ownership split, the grant and the ghost state are unchanged.
+- `tests/roadmap/spawn-failure/Errno.lean` has the counterexample to a frame over the whole memory (a
+  program that stores 0 in `errno`, has a refused spawn and reads 12), and mutants of each row
+  without the change.
 
 Synchronous fallback uses the worker's complete by-value tuple in the caller's
 `ConcM`. Pointer identities, current thread, clock, and provenance are retained;
@@ -93,7 +118,7 @@ there is no quantitative stack/quota model or native allocation adequacy theorem
 Custom allocators and runtime configuration are rejected in fallible mode. Group
 tasks retain the existing void/noreturn worker subset; arbitrary Io vtables remain outside
 this foundation. `Group.cancel` is modelled in [std-models.md](std-models.md#spurious-wakeups-and-cancelation)
-(C05); detached threads and explicit handle transfer are modelled separately
+(C05); detached threads and moved join handles are modelled separately
 ([std-models.md](std-models.md#thread-model), C07); `Io.async` futures (with their eager
 fallback under `fallible`) are qualified separately in [futures.md](futures.md). Project manifests select `spawn_policy` explicitly when
 fallible behavior is required; omission preserves the historical available default.

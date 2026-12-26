@@ -1,0 +1,59 @@
+okStruct 5
+badStruct unspecified
+okStructOf 7 8
+badStructOf 7 unspecified
+okWhole 4
+badWhole unspecified
+badScalar unspecified
+okArray 16
+badArray unspecified
+okArrayOf 7 7
+badArrayOf 7 unspecified
+okTupleOf 7 7
+badTupleOf 7 unspecified
+okNested 8
+badNested unspecified
+okNestedOf 7 9
+badNestedOf 7 unspecified
+okOptional false 77
+okOptional true 3
+badOptional false 77
+badOptional true unspecified
+okOptionalOf false 7 78
+okOptionalOf true 7 9
+badOptionalOf false 7 78
+badOptionalOf true 7 unspecified
+okResult false 3
+okResult true 79
+badResult false unspecified
+badResult true 79
+okTried false 5
+okTried true 80
+okTriedOf false 7 7
+okTriedOf true 7 81
+badTriedOf false 7 unspecified
+badTriedOf true 7 82
+okChoice 3
+badChoice unspecified
+okChoiceOf 7 7
+okRefs 3
+badRefs unspecified
+okBranch false 3
+okBranch true 6
+badBranch false unspecified
+badBranch true 3
+okParam 3
+badParam unspecified
+okThrough 3
+badThrough unspecified
+okCopies 13
+badCopies unspecified
+okField 7 3
+badField 7 unspecified
+okPointer false 3
+okPointer true 6
+badPointer false unspecified
+badPointer true 2
+okPointerArg false 0
+okPointerArg true 3
+badPointerArg unspecified

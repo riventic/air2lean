@@ -69,7 +69,7 @@ theorem WP.spawnFallibleC {target : Tgt} {s : σ}
 
 /-- `Io.Group.async` under either policy: the environment picks the execution
 (`SyncOp.asyncChoice`), so every execution must keep the protocol. -/
-theorem WP.groupAsyncWithPolicyC {policy : SpawnPolicy} {group : Ptr} {io : Io} {target : Tgt}
+theorem WP.groupAsyncWithPolicyC [P.ErrnoStable] {policy : SpawnPolicy} {group : Ptr} {io : Io} {target : Tgt}
     {fallback : ConcM Tgt Unit} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
@@ -82,7 +82,7 @@ theorem WP.groupAsyncWithPolicyC {policy : SpawnPolicy} {group : Ptr} {io : Io} 
       Q G m n := by
   unfold Zig.groupAsyncWithPolicyC
   simp only [StateT.run_bind, StateT.run_lift]
-  refine WP.bind (WP.bind (WP.sync (fun k hk => ?_) hcost))
+  refine WP.bind (WP.bind (WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨g, hi, hb⟩ := h k hk
   exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ c hc => WP.pure' (hb G₁ m₁ hg hi₁ c hc)⟩
 
@@ -99,25 +99,30 @@ theorem WP.groupConcurrentFallibleC {group : Ptr} {io : Io} {target : Tgt} {s : 
   unfold groupConcurrentWithPolicyC
   exact WP.assignmentChoiceC (by decide) h hcost
 
-/-- The frame may include ownership of every captured object and a pending cleanup
-list. A failed spawn preserves it at the resumed memory, with no child ghost update. -/
+/-- **A failed spawn changes at most the caller's `errno`** (`Mem.changeErrno`): the memory after it
+is the resumed one with other bytes in that cell, and no child's ghost value is added. The frame may
+include ownership of every captured object and a pending cleanup list, which the change keeps
+(`Holds.changeErrno`, `FOwned.changeErrno`). A frame that fixes the value of the cell does not hold
+after it (`tests/roadmap/spawn-failure/Errno.lean`). -/
 theorem WP.spawnFailureFrame {target : Tgt} {c : Nat} (hc : c ≠ 0) {s : σ}
-    {frame : (ThreadId → γ) → Mem → Prop} (hf : frame G m) :
+    {frame : (ThreadId → γ) → Mem → Prop} (hf : frame G m.changeErrno) :
     P.WP t ((spawnOutcomeC c target : CM Tgt σ _).run s)
-      (fun result G' m' _ => result = (.error (spawnErrorAt (c - 1)), s) ∧ frame G' m') G m n := by
+      (fun result G' m' _ => result = (.error (spawnErrorAt (c - 1)), s) ∧ m' = m.changeErrno ∧
+        frame G' m') G m n := by
   simp only [spawnOutcomeC, if_neg hc]
-  exact WP.pure' ⟨rfl, hf⟩
+  exact WP.callC (WP.errnoReturn ⟨rfl, rfl, hf⟩)
 
-/-- A failed second assignment executes the caller's cleanup continuation. In
-particular, an outstanding first-child join must be proved with WP.joinC; failure
-adds neither a new child obligation nor a substitute join. -/
+/-- A failed second assignment executes the caller's cleanup continuation, from the memory after the
+failure (`WP.spawnFailureFrame`). In particular, an outstanding first-child join must be proved with
+WP.joinC; failure adds neither a new child obligation nor a substitute join. -/
 theorem WP.failedSpawnCleanup {target : Tgt} {c : Nat} (hc : c ≠ 0) {s : σ}
     {cleanup : Except ErrName ThreadId → CM Tgt σ α}
     {Q : α × σ → (ThreadId → γ) → Mem → Nat → Prop}
-    (h : P.WP t ((cleanup (.error (spawnErrorAt (c - 1)))).run s) Q G m n) :
+    (h : P.WP t ((cleanup (.error (spawnErrorAt (c - 1)))).run s) Q G m.changeErrno n) :
     P.WP t ((do
       let result ← spawnOutcomeC c target
       cleanup result : CM Tgt σ α).run s) Q G m n := by
-  simpa only [spawnOutcomeC, if_neg hc, StateT.run_bind, StateT.run_pure, pure_bind] using h
+  simp only [spawnOutcomeC, if_neg hc, StateT.run_bind]
+  exact WP.bind (WP.callC (WP.errnoReturn h))
 
 end Zig.Conc.Proto

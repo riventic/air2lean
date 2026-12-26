@@ -45,8 +45,9 @@ def FlagOk (G : ThreadId → Gh) (m : Mem) : Prop :=
 /-- The invariant (see the module doc). -/
 structure Inv (G : ThreadId → Gh) (m : Mem) : Prop where
   thr : ThrOk G m
-  /-- `data` (block 0) and the context (block 2) are stack blocks: a read of them is recorded. -/
-  blks : BlkAt m 0 4 4 ∧ BlkAt m 2 16 8
+  /-- `data` (block 0) and the context (block 2) are stack blocks: a read of them is recorded. So is
+  the flag (block 1): no block is an `errno` cell (`Proto.ErrnoStable`). -/
+  blks : BlkAt m 0 4 4 ∧ BlkAt m 2 16 8 ∧ BlkAt m 1 4 4
   ctx : curBytes m 2 0 8 = Enc.encode dPtr ∧ curBytes m 2 8 8 = Enc.encode fPtr
   flag : FlagOk G m
   wrote : (G 1 = .wrote ∨ G 1 = .fin) → WrEntry m
@@ -93,6 +94,24 @@ theorem Inv.congr {G : ThreadId → Gh} {m m' : Mem} (hi : Inv G m) (ht : m'.thr
     rcases hf1 e he with he | hn
     · rw [hc]; exact hi.pw e he hh u (by rw [← ht]; exact hu)
     · rw [hn] at hh; cases hh
+
+/-- The three blocks are stack blocks, so none is an `errno` cell. -/
+instance {wOf : Tgt → Option Ptr} : (proto wOf).ErrnoStable where
+  keeps t G m _ hi := by
+    have h0 := hi.blks.1.changeErrno t
+    have h2 := hi.blks.2.1.changeErrno t
+    have h1 := hi.blks.2.2.changeErrno t
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at h0 h1 h2 ⊢
+    exact {
+      thr := hi.thr
+      blks := ⟨hi.blks.1.congr_at h0, hi.blks.2.1.congr_at h2, hi.blks.2.2.congr_at h1⟩
+      ctx := by rw [curBytes_congr_at h2, curBytes_congr_at h2]; exact hi.ctx
+      flag := by unfold FlagOk FlagLoc U32At; rw [curBytes_congr_at h1]; exact hi.flag
+      wrote := hi.wrote
+      view := hi.view
+      wr := hi.wr
+      pw := hi.pw }
 
 /-- The clock of thread `u` after a record by the current thread. -/
 theorem record_clock (m : Mem) (b o len : Nat) (k : AccessKind) (u : Nat)
@@ -181,7 +200,8 @@ theorem Inv.write0 {G : ThreadId → Gh} {m : Mem} {blk : Block} {o : Nat} {bs :
     (hi : Inv G m) (hb : m.blocks[0]? = some blk) (hfit : o + bs.size ≤ blk.bytes.size) :
     Inv G (m.write 0 blk o bs) where
   thr := hi.thr
-  blks := ⟨BlkAt.write hb hfit hi.blks.1, BlkAt.write hb hfit hi.blks.2⟩
+  blks := ⟨BlkAt.write hb hfit hi.blks.1, BlkAt.write hb hfit hi.blks.2.1,
+    BlkAt.write hb hfit hi.blks.2.2⟩
   ctx := by
     rw [curBytes_write_other hb hfit (.inl (by decide)), curBytes_write_other hb hfit (.inl (by decide))]
     exact hi.ctx
@@ -206,7 +226,7 @@ theorem step_ctx {G : ThreadId → Gh} {m m' : Mem} {o : Nat} {q q₀ : Ptr} (hi
   obtain ⟨b, blk, o', hacc, -, hdec, rfl⟩ := load_ok h
   obtain ⟨hpb, hblk, -, -, -, -, ho⟩ := access_eq hacc
   cases hpb
-  rw [Mem.readAt_of_ne (hi.blks.2.kind_ne hblk)]
+  rw [Mem.readAt_of_ne (hi.blks.2.1.kind_ne hblk)]
   simp only [Int.toNat_natCast] at ho
   rw [ho] at hdec
   have hx : blk.bytes.extract o (o + Enc.size Ptr) = Enc.encode q₀ := by
@@ -257,7 +277,7 @@ theorem step_data {G : ThreadId → Gh} {m m' : Mem} {v : BitVec 32} {x : Unit} 
   have hiw := hir.write0 hb (o := 0) (bs := Enc.encode v) (by omega)
   refine ⟨hc, by simpa [Mem.write, Mem.recordAt] using hcs, ?_⟩
   exact {
-    thr := thr_upd hiw.thr rfl rfl (.inr ⟨rfl, .inl hg, .inr (.inl rfl)⟩)
+    thr := thr_upd hiw.thr rfl rfl (.inl hg) (.inr (.inl rfl))
     blks := hiw.blks
     ctx := hiw.ctx
     flag := by
@@ -300,8 +320,9 @@ theorem Inv.pushFlag {G : ThreadId → Gh} {M : Mem} {l : ALoc} {m0 msg : Msg} {
     rw [hbs] at this
     rw [this]; rfl
   exact {
-    thr := thr_upd hi.thr rfl rfl (.inr ⟨rfl, .inr (.inl hg), .inr (.inr rfl)⟩)
-    blks := ⟨BlkAt.write hb hfit hi.blks.1, BlkAt.write hb hfit hi.blks.2⟩
+    thr := thr_upd hi.thr rfl rfl (.inr (.inl hg)) (.inr (.inr rfl))
+    blks := ⟨BlkAt.write hb hfit hi.blks.1, BlkAt.write hb hfit hi.blks.2.1,
+      BlkAt.write hb hfit hi.blks.2.2⟩
     ctx := by
       rw [hcN, hcN, curBytes_write_other hb hfit (.inl (by decide)),
         curBytes_write_other hb hfit (.inl (by decide))]
@@ -450,25 +471,6 @@ theorem flag_cur {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (ha : m.atomics 
     ∃ w, (intOfBytes 32 (curBytes m 1 fPtr.off.toNat (intSize 32))).run = some (.ok w) :=
   (flag_vals hi.flag).2 ha
 
-/-- Every thread was spawned by `main`: the writer joined its own threads (none). -/
-theorem joinedAll_kid {G : ThreadId → Gh} {m : Mem} {u : ThreadId} (h : ThrOk G m) (hu : 0 < u) :
-    joinedAll u m := by
-  intro r hr hs
-  obtain ⟨h0, -, h⟩ := h
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
-  have h0' : ∀ h : 0 < m.threads.size, (m.threads[0]'h).spawner = 0 := by
-    intro h
-    rw [Array.getElem?_eq_getElem h] at h0
-    rw [Option.some.inj h0]
-  rcases h with ⟨h1, -, -⟩ | ⟨h2, ⟨r₁, hr₁, hsp, -⟩, -⟩
-  · have : i = 0 := by omega
-    subst this
-    rw [h0' hi'] at hs; exact absurd hs (Nat.ne_of_lt hu)
-  · rcases (by omega : i = 0 ∨ i = 1) with rfl | rfl
-    · rw [h0' hi'] at hs; exact absurd hs (Nat.ne_of_lt hu)
-    · rw [Array.getElem?_eq_getElem hi'] at hr₁
-      rw [Option.some.inj hr₁, hsp] at hs; exact absurd hs (Nat.ne_of_lt hu)
-
 set_option maxHeartbeats 1000000 in
 /-- The writer (thread 1): the read of `data`'s pointer, the write of 42, the read of `flag`'s
 pointer, the relaxed store of 1 (a stop, `WP.atomicStoreC`), its end. -/
@@ -485,8 +487,7 @@ theorem dispatch_spec (K : MPCode Tgt .relaxed .relaxed) (tgt : Tgt) (g : Gh)
   rw [K.dispatch_eq tgt cPtr hp, K.writer_eq, MPCode.writerOf]
   have hs : (proto K.wOf).strict = false := rfl
   fsym [@Decodes.of_curBytes, Zig.Auto.enc_size_ptr, step_ctxD, step_ctxF, step_data,
-    cPtr8_block, cPtr8_off, inv_turn, flag_singleF, step_flagW, K.wfin_ret, joinedAll_kid,
-    Proto.QKid]
+    cPtr8_block, cPtr8_off, inv_turn, flag_singleF, step_flagW, K.wfin_ret, Proto.QKid]
 
 /-! ## `main` -/
 
@@ -558,12 +559,13 @@ theorem read_race {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hc : m.current
   obtain ⟨e, he, ht, hb, ho, hl, hk⟩ := hi.wrote (.inr hfin)
   obtain ⟨hw1, hw0⟩ := hi.wr e he ht
   have hsolo : m.solo = false := by
-    rcases hi.thr with ⟨-, -, ⟨h1, -⟩ | ⟨-, ⟨r, hr, -, hj⟩, -⟩⟩
+    rcases hi.thr with ⟨-, -, ⟨h1, -⟩ | ⟨-, hr, -⟩⟩
     · omega
-    · exact solo_false_of hr hj.1
+    · exact solo_false_of hr rfl
   refine race_of he hb (by rw [ho, hl]; decide) (by rw [ho]; decide) (by decide) (by rw [hl]; decide)
     ?_ (err := .illegal)
     (by rw [hk]; rfl) hsolo
+    (by obtain ⟨⟨blk, hblk, -, -, hK, -⟩, -⟩ := hi.blks; cases blk; cases hK; simp [Mem.isErrno, hblk])
   rw [hc]
   simp only [VClock.concurrent, Bool.and_eq_true, Bool.not_eq_true']
   refine ⟨VClock.le_eq_false (i := 1) ?_, VClock.le_eq_false (i := 0) ?_⟩
@@ -600,26 +602,26 @@ theorem race_ok {G : ThreadId → Gh} {m m' : Mem} {v : BitVec 32} (hi : Inv G m
   subst ho
   exact read_race hi hc (thr_of hi.thr (.inl hg)).1 hfin (hnr (hi.blks.1.kind_ne hblk))
 
-/-- A change of `main`'s ghost value between `run` and `joins`. -/
-theorem Inv.retag0 {G : ThreadId → Gh} {m : Mem} {g : Gh} (hi : Inv G m)
-    (hg : G 0 = .run ∨ G 0 = .joins) (hg' : g = .run ∨ g = .joins) : Inv (upd G 0 g) m := by
-  have h1 : upd G 0 g 1 = G 1 := upd_ne _ _ (by decide)
+/-- **`main`'s join call** (`run` to `joins`): it consumes the writer's handle and waits. -/
+theorem Inv.call {G : ThreadId → Gh} {m : Mem} {rec : ThreadRec} (hi : Inv G m) (hg : G 0 = .run)
+    (hc : m.current = 0) (hr : m.threads[1]? = some rec) : Inv (upd G 0 .joins) (m.claimed 1 rec) := by
+  have h1 : upd G 0 .joins 1 = G 1 := upd_ne _ _ (by decide)
   exact {
-    thr := thr_upd hi.thr rfl rfl (.inl ⟨rfl, hg, hg'⟩)
+    thr := thr_call hi.thr hg hc hr
     blks := hi.blks
     ctx := hi.ctx
     flag := by unfold FlagOk FlagLoc; rw [h1]; exact hi.flag
     wrote := by rw [h1]; exact hi.wrote
-    view := hi.view
+    view := by rw [claimed_size]; exact hi.view
     wr := hi.wr
-    pw := hi.pw }
+    pw := by rw [claimed_size]; exact hi.pw }
 
 /-- The start: before its spawn, `main` holds the invariant with the ghost value `pre`. -/
 theorem pre_inv {m : Mem} (h : Pre m) (h1 : U32At m 1 0)
     (hctx : curBytes m 2 0 8 = Enc.encode dPtr ∧ curBytes m 2 8 8 = Enc.encode fPtr)
     (hv : (m.clocks[0]!).get 1 = 0) : Inv G0 m where
   thr := (MP.pre_inv h h1 hctx).thr
-  blks := ⟨h.b0, h.b2⟩
+  blks := ⟨h.b0, h.b2, h.b1⟩
   ctx := hctx
   flag := .inl ⟨h.at0, h1⟩
   wrote := fun hg => by simp [G0] at hg
@@ -696,12 +698,14 @@ theorem wp_spawn {wOf : Tgt → Option Ptr} {tgt : Tgt} {σ : Type} {s : σ} {G 
 
 /-- **`main`'s join of the writer** (a stop), at `run` (partial correctness: no join order). -/
 theorem wp_join {wOf : Tgt → Option Ptr} {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem}
-    {n : Nat} (hi : Inv G m) (hg : G 0 = .run)
+    {n : Nat} (hi : Inv G m) (hg : G 0 = .run) (hc : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∀ G₁ m', Q ((), s) G₁ m' k) :
     (proto wOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n :=
-  WP.joinC fun k hk => ⟨.joins, hi.retag0 (.inl hg) (.inr rfl), fun G₁ _ _ _ =>
-    ⟨nofun, fun _ => ⟨nofun, fun m' _ => h k hk G₁ m'⟩⟩⟩
+  have hr : m.threads[1]? = some { spawner := 0, joined := false } :=
+    (thr_rec hi.thr (.inl hg)).trans (by rw [hg]; rfl)
+  WP.joinC hr (handleOpen_own hr hc.symm rfl) (by rw [hc]; decide) fun k hk =>
+    ⟨_, hi.call hg hc hr, fun G₁ _ _ _ => ⟨nofun, fun _ m' _ => h k hk G₁ m'⟩⟩
 
 /-! `main` before its spawn, as facts of its steps' runs: the three blocks from the start memory
 (`alloc_ok`; `Pre` after the third), the four stores (`pre_store`, `main`'s clock at the

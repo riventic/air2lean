@@ -670,13 +670,45 @@ theorem current (ho : FOwned own rO m) (t : ThreadId) : FOwned own rO { m with c
   ⟨by obtain ⟨rT, h1, h2⟩ := ho.holds; exact ⟨rT, h1, h2.stop (ho.holds_noCur h1) t⟩,
     ho.owns, ho.outside, ho.csize, ho.conc, ho.noCur⟩
 
-/-- A change of a thread's record (a detach). -/
-theorem setThread (ho : FOwned own rO m) (tid : ThreadId) (rec : ThreadRec) :
+/-- **A change of any thread's `errno`** (`Mem.changeErrnoOf`) keeps the parts: no part owns the
+cell (`Holds.changeErrnoOf`), and the record of accesses, the clocks and the threads stay. -/
+theorem changeErrnoOf (ho : FOwned own rO m) (t : ThreadId) : FOwned own rO (m.changeErrnoOf t) := by
+  have hblk : (m.changeErrnoOf t).blocks.size = m.blocks.size := Mem.changeErrno_size { m with current := t }
+  have hin : ∀ l : ALoc, l.InBlock m → l.InBlock (m.changeErrnoOf t) := fun l hl =>
+    Mem.changeErrnoOf_ind (P := l.InBlock) hl (fun _ => hl) fun _ b blk _ hb _ hs hv => by
+      obtain ⟨blk', h1, h2⟩ := hl
+      unfold ALoc.InBlock
+      rw [Array.set!_eq_setIfInBounds]
+      by_cases e : b = l.block
+      · subst e; cases hb.symm.trans h1
+        have hlt := (Array.getElem?_eq_some_iff.mp hb).1
+        exact ⟨_, Array.getElem?_setIfInBounds_self_of_lt hlt, by dsimp only; omega⟩
+      · exact ⟨blk', by rw [Array.getElem?_setIfInBounds_ne e]; exact h1, h2⟩
+  have hl := ho.conc.2.1.changeErrnoOf t
+  obtain ⟨rT, h1, h2⟩ := ho.holds
+  have hh := h2.changeErrnoOf t
+  obtain ⟨_, _, e⟩ := m.changeErrnoOf_eq t
+  rw [e] at hblk hin hl hh ⊢
+  refine ⟨⟨rT, h1, hh⟩, fun u hu => ?_, ho.outside, ho.csize, ⟨ho.conc.1, hl, ?_⟩, ho.noCur⟩
+  · obtain ⟨hx, hr⟩ := ho.owns u hu
+    exact ⟨fun e he h => hx e he (h.imp_right (hblk ▸ ·)),
+      fun e he hw h => hr e he hw (h.imp_right (hblk ▸ ·))⟩
+  · exact ho.conc.2.2.keep (fun _ hl _ => hl) (fun l _ _ => hin l) fun _ he => he
+
+/-- A failed spawn, or a libc call of the running thread, keeps the parts. -/
+theorem changeErrno (ho : FOwned own rO m) : FOwned own rO m.changeErrno :=
+  m.changeErrnoOf_self ▸ ho.changeErrnoOf m.current
+
+/-- A change of a thread's record (a detach), which keeps the thread's `threadlocal` instances. -/
+theorem setThread (ho : FOwned own rO m) (tid : ThreadId) (rec : ThreadRec)
+    (htls : tid < m.threads.size → rec.tls = m.tlsOf tid := by
+      intro h; clear h; simp [Mem.tlsOf, *]) :
     FOwned own rO { m with threads := m.threads.set! tid rec } := by
   have hs : (m.threads.set! tid rec).size = m.threads.size := by simp [Array.set!_eq_setIfInBounds]
   exact ⟨by
       dsimp only; rw [hs]; obtain ⟨rT, h1, h2⟩ := ho.holds
-      exact ⟨rT, h1, Holds.congrMem (m := m) rfl rfl h2⟩,
+      exact ⟨rT, h1, Holds.congrMem (m := m) rfl rfl h2
+        (.of_blocks rfl rfl rfl rfl rfl (Mem.env_setThread m htls))⟩,
     fun u hu => ho.owns u (by rw [hs] at hu; exact hu), fun u hu => ho.outside u (by rw [hs] at hu; exact hu),
     by rw [hs]; exact ho.csize, ho.conc, ho.noCur⟩
 
@@ -723,7 +755,7 @@ theorem fork {r₁ r₂ : Res} {c : ThreadId} {gt : Bool} (ho : FOwned own rO m)
       Res.noCur_rsum (Res.noCur_rsum hnt.right (Res.noCur_rsum hnt.left (ho.partsBut_noCur hR)))
         ho.noCur.2
     refine ⟨rsum r₂ (rsum r₁ rR), ?_, Holds.congrMem (m := { m with current := t }) rfl rfl
-      (hj.stop hnc t)⟩
+      (hj.stop hnc t) (.of_blocks rfl rfl rfl rfl rfl (Mem.env_push m rfl))⟩
     dsimp only; rw [Array.size_push]
     exact ⟨r₂, rsum r₁ rR, FHeap.disjoint_union_right.mpr ⟨hd12.symm, h2R⟩, rfl,
       by simp [partOf], hput⟩
@@ -814,7 +846,8 @@ theorem join {u : ThreadId} (ho : FOwned own rO m) (ht : t < m.threads.size) (hu
       Res.noCur_rsum (Res.noCur_rsum (Res.noCur_rsum (ho.noCur.1 t) (ho.noCur.1 u)) hnR.right)
         ho.noCur.2
     refine ⟨_, parts_put ht hR₁ hdtu, Holds.congrMem (m := { m with current := t }) rfl rfl
-      (Holds.stop ?_ hnc t)⟩
+      (Holds.stop ?_ hnc t) (.of_blocks rfl rfl rfl rfl rfl (Mem.env_setThread m fun _ => by
+        simp [Mem.tlsOf, hr]))⟩
     have := Holds.join hd.1 hRO hh
     show Holds m (rsum (rsum (own t) (own u)) rR') rO
     rw [rsum_assoc]
@@ -958,11 +991,41 @@ open Zig
 variable {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem}
   {n : Nat} {own : ThreadId → Res} {rO : Res}
 
+/-- **A protocol over the threads' parts does not depend on a thread's `errno`**
+(`FOwned.changeErrno`): its invariant holds after a change of the blocks that keeps every family of
+parts, since what it says beside them names no block. -/
+theorem ErrnoStable.of_fowned
+    (h : ∀ t G m bs n, P.inv G m →
+      (∀ own rO, FOwned own rO m →
+        FOwned own rO { m with current := t, blocks := bs, arbitraryNext := n }) →
+      P.inv G { m with current := t, blocks := bs, arbitraryNext := n }) : P.ErrnoStable where
+  keeps t G m _ hi := by
+    have ho := fun own rO (ho : FOwned own rO m) => (ho.current t).changeErrno
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrno_eq
+    rw [e] at ho ⊢
+    exact h t G m _ _ hi ho
+
 /-- **A `MemM` step of thread `t`** with a thread triple on its part `own t`: after it, `t`'s part
 is the triple's post, the other parts and `rO` are unchanged, and the step is one of `t`'s
 (`FStepIn`: the threads, the groups, the futex queue, … stay) that touches neither a cell of the
 protocol's rest `rO` nor what the other threads own (`hF`). A protocol that counts turns in
-strict mode (`Proto.Partial` fails) needs the step to return (`FTTReturns`: the second half of an
+strict mode (`Proto.Partial` fails) needs the step to end, with a value or with a native stop such
+as a full stack (`hnone`). -/
+theorem WP.liftMem_fownedN {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple Pa x Qa) (ho : FOwned own rO m)
+    (hc : m.current = t) (htl : t < m.threads.size) (hp : Pa (own t))
+    (h : ∀ a m' r' hF, (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' →
+      Qa a r' → FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n)
+    (hnone : (x.run m).run = none → P.Partial) :
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
+  have hx := ho.run ht hc htl hp
+  refine WP.liftMem' (fun e he => ?_) (fun a m' hr => ?_) hnone
+  · rw [he] at hx; exact .inr hx
+  · rw [hr] at hx
+    obtain ⟨r', hF, ho', hq, hs⟩ := hx
+    exact ⟨by rw [hs.threads], h a m' r' hF hr ho' hq hs⟩
+
+/-- `WP.liftMem_fownedN` for a step that returns (`FTTReturns`: the second half of an
 `FTTotalTriple`). -/
 theorem WP.liftMem_fownedS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple Pa x Qa) (ho : FOwned own rO m)
@@ -977,14 +1040,9 @@ theorem WP.liftMem_fownedS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
         | exact .inl (by assumption)
         | exact .inl (.inr (by assumption))
         | exact .inl (.inl (by assumption))) :
-    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
-  have hx := ho.run ht hc htl hp
-  refine WP.liftMem' (fun e he => ?_) (fun a m' hr => ?_) fun hn => hret.resolve_right fun hr => ?_
-  · rw [he] at hx; exact .inr hx
-  · rw [hr] at hx
-    obtain ⟨r', hF, ho', hq, hs⟩ := hx
-    exact ⟨by rw [hs.threads], h a m' r' hF hr ho' hq hs⟩
-  · obtain ⟨rR, hR, hRO, hh⟩ := ho.part htl
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
+  WP.liftMem_fownedN ht ho hc htl hp h fun hn => hret.resolve_right fun hr => by
+    obtain ⟨rR, hR, hRO, hh⟩ := ho.part htl
     have hcs : m.FConc := ⟨by rw [hc, ho.csize]; exact htl, ho.conc.1, ho.conc.2.1⟩
     obtain ⟨v, m', e⟩ := hr m (own t) _ hh hp hcs (hc ▸ ho.owns t htl)
     rw [e] at hn; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn

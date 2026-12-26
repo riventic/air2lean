@@ -101,6 +101,20 @@
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },
     {
+      "out": "items/air",
+      "source": "items/items.zig",
+      "filter": "items.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "items/variants/{version}/air",
+      "source": "items/items.zig",
+      "filter": "items.",
+      "versions": ["0.16.0"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
       "out": "retry/air",
       "source": "retry/retry.zig",
       "filter": "retry.",
@@ -118,6 +132,20 @@
       "out": "fold/air",
       "source": "fold/fold.zig",
       "filter": "fold.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "branch/air",
+      "source": "branch/branch.zig",
+      "filter": "branch.",
+      "versions": ["0.17.1"],
+      "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
+    },
+    {
+      "out": "swap/air",
+      "source": "swap/swap.zig",
+      "filter": "swap.",
       "versions": ["0.17.1"],
       "args": ["-OReleaseSafe", "-fno-error-tracing", "-target", "x86_64-linux", "-mcpu=baseline"]
     },

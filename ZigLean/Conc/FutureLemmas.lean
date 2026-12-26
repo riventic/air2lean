@@ -246,6 +246,21 @@ theorem takeCancel_eq {m m' : Mem} {c : Except ErrName Unit}
 
 theorem eight_le_resultOff : 8 ≤ resultOff α := le_alignUp 8 _
 
+/-- The result cells are in no `errno` cell, which has 4 bytes: a change of one keeps them. -/
+theorem Holds.changeErrno {slot : Ptr} {r : α} {m : Mem} (h : Holds slot r m) (h0 : 0 ≤ slot.off)
+    (t : ThreadId) : Holds slot r ({ m with current := t } : Mem).changeErrno := by
+  intro u b blk o ha
+  obtain ⟨hp, hb, -, -, hn, -, -⟩ := access_eq ha
+  have h8 := eight_le_resultOff (α := α)
+  simp only [Ptr.add] at hn
+  rcases Mem.of_changeErrno_block hb with hb' | ⟨-, hs⟩
+  · refine h u b blk o ?_
+    unfold Mem.access at ha ⊢
+    simp only [hp, hb] at ha
+    simp only [hp, show m.blocks[b]? = some blk from hb']
+    exact ha
+  · omega
+
 theorem taskBytes_size (task : Option Ptr) : (taskBytes task).size = 8 :=
   handleBytes_size _ (by decide)
 
@@ -429,11 +444,13 @@ inductive FGh where
 record out of a spawn target (the generated `Tgt.<worker>_future` constructors). `floor`: the
 memory keeps at least that many blocks, so a block that the spawner made before its stops (the
 future's storage) is not the runtime record that a later `Io.async` makes, and the record's
-thread id stays readable (audit soundness-2026-10-14 S4: the read must not be `.unspecified`). -/
+thread id stays readable (audit soundness-2026-10-14 S4: the read must not be `.unspecified`).
+`0 ≤ slot.off`: the result cells begin 8 bytes into a block, so they are in no `errno` cell, which a
+later spawn may change (`Future.Holds.changeErrno`). -/
 def futureProto {Tgt α : Type} [Enc α] (slotOf : Tgt → Option Ptr) (R : α → Prop)
     (floor : Nat := 0) : Proto Tgt FGh where
   inv G m := floor ≤ m.blocks.size ∧ ∀ u slot d, G u = .task slot d →
-    G 0 = .main slot u ∧ (d = true → ∃ r, R r ∧ Future.Holds slot r m)
+    G 0 = .main slot u ∧ 0 ≤ slot.off ∧ (d = true → ∃ r, R r ∧ Future.Holds slot r m)
   init tgt g := ∃ slot, slotOf tgt = some slot ∧ g = .task slot false
   fin g := ∃ slot, g = .task slot true
 
@@ -450,8 +467,14 @@ theorem inv_of_blocks {G : ThreadId → FGh} {m m' : Mem}
     (hi : (futureProto slotOf R floor).inv G m)
     (hb : m'.blocks = m.blocks) : (futureProto slotOf R floor).inv G m' := by
   refine ⟨by rw [hb]; exact hi.1, fun u slot d hu => ?_⟩
-  obtain ⟨h0, hd⟩ := hi.2 u slot d hu
-  exact ⟨h0, fun e => let ⟨r, hr, hh⟩ := hd e; ⟨r, hr, hh.of_blocks hb⟩⟩
+  obtain ⟨h0, ho, hd⟩ := hi.2 u slot d hu
+  exact ⟨h0, ho, fun e => let ⟨r, hr, hh⟩ := hd e; ⟨r, hr, hh.of_blocks hb⟩⟩
+
+instance : (futureProto slotOf R floor).ErrnoStable where
+  keeps t _ m _ hi := by
+    refine ⟨by rw [Mem.changeErrno_size]; exact hi.1, fun u slot d hu => ?_⟩
+    obtain ⟨h0, ho, hd⟩ := hi.2 u slot d hu
+    exact ⟨h0, ho, fun e => let ⟨r, hr, hh⟩ := hd e; ⟨r, hr, hh.changeErrno ho t⟩⟩
 
 /-- The spawner's ghost value is not a task's. -/
 theorem inv_main {G : ThreadId → FGh} {m : Mem} {slot : Ptr} {c : ThreadId}
@@ -468,7 +491,7 @@ theorem joined_holds {G : ThreadId → FGh} {m : Mem} {slot : Ptr} {c : ThreadId
     tid = c ∧ ∃ r, R r ∧ Future.Holds slot r m := by
   obtain ⟨s, hs⟩ := hf
   obtain ⟨rfl, rfl⟩ := inv_main hi h0 hs
-  exact ⟨rfl, (hi.2 tid s true hs).2 rfl⟩
+  exact ⟨rfl, (hi.2 tid s true hs).2.2 rfl⟩
 
 /-- The task side: a body whose every result satisfies `R` and that keeps the task's ghost
 value and the invariant, followed by `Future.complete`, ends as the protocol requires
@@ -484,18 +507,18 @@ theorem task_wp {u : ThreadId} {slot : Ptr} {body : ConcM Tgt α} {G : ThreadId 
   refine Proto.WP.bind (Proto.WP.mono (fun r G' m' d ⟨hr, hgu, hi⟩ => ?_) hbody)
   refine Proto.WP.liftMem (Proto.ErrOk.of_run rfl Proto.store_native) fun _ m'' hc => ?_
   obtain ⟨hs, hd⟩ := hlaw r hr
-  refine ⟨by rw [Future.complete_blocks_threads hc], .task slot true, ⟨?_, ?_⟩, ⟨slot, rfl⟩,
-    fun h => by cases h⟩
+  refine ⟨by rw [Future.complete_blocks_threads hc], .task slot true, ⟨?_, ?_⟩, ⟨slot, rfl⟩⟩
   · obtain ⟨b, blk, o, -, -, rfl⟩ := Conc.Proto.store_ok hc
     simp only [Mem.write, Mem.recordAt, Array.size_set!]
     exact hi.1
-  have h0 := (hi.2 u slot false hgu).1
+  obtain ⟨h0, ho, -⟩ := hi.2 u slot false hgu
   intro w s dd hw
   by_cases hwu : w = u
   · subst hwu
     rw [upd_self] at hw
     cases hw
-    refine ⟨by rw [upd_ne _ _ (show (0 : ThreadId) ≠ w from Nat.ne_of_lt hu)]; exact h0, fun _ => ⟨r, hr, ?_⟩⟩
+    refine ⟨by rw [upd_ne _ _ (show (0 : ThreadId) ≠ w from Nat.ne_of_lt hu)]; exact h0, ho,
+      fun _ => ⟨r, hr, ?_⟩⟩
     exact Future.complete_holds hs hd hc
   · rw [upd_ne _ _ hwu] at hw
     obtain ⟨-, rfl⟩ := inv_main hi h0 hw
@@ -521,7 +544,7 @@ theorem store_threads {β : Type} [Enc β] {a : Nat} {q : Ptr} {v : β} {m m' : 
 /-- `Io.async` in the spawner `t` when a thread is assigned, in a proof for `available`
 environments (`Proto.spawnFails = false`): a runtime record, a stop at the spawn (the task starts
 with a ghost value of `init`), then the spawner writes the task's id into the record. -/
-theorem wp_asyncC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {mk : Ptr → Tgt}
+theorem wp_asyncC {γ : Type} {P : Proto Tgt γ} [P.ErrnoStable] {t : ThreadId} {mk : Ptr → Tgt}
     {eager : ConcM Tgt α} {s : σ}
     {G : ThreadId → γ} {m : Mem} {n : Nat}
     {Q : Future α × σ → (ThreadId → γ) → Mem → Nat → Prop} (hns : P.strict = false)
@@ -539,7 +562,7 @@ theorem wp_asyncC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {mk : Ptr → Tg
   refine Proto.WP.bind (Proto.WP.callMC (Proto.ErrOk.of_run hns Proto.alloc_native)
     fun slot m₁ ha => ⟨?_, ?_⟩)
   · obtain ⟨-, rfl⟩ := Proto.alloc_ok ha; rfl
-  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.sync (fun k hk => ?_) hcost))
+  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨g, hi, hc⟩ := h slot m₁ ha k hk
   refine ⟨g, hi, fun G₁ m₂ hg hi₂ _ => ?_⟩
   obtain ⟨g₀, hg₀, hk'⟩ := hc G₁ m₂ hg hi₂
@@ -674,7 +697,7 @@ theorem reads_consumed_def {p : Ptr} {r : α} {m m' : Mem} {x : Unit}
 /-- `Io.async` under either policy: the environment picks the execution
 (`SyncOp.asyncChoice`), so the caller's eager run (`c = 1`) and the thread (`c ≠ 1`) must each
 keep the protocol. -/
-theorem wp_asyncWithPolicyC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {policy : SpawnPolicy}
+theorem wp_asyncWithPolicyC {γ : Type} {P : Proto Tgt γ} [P.ErrnoStable] {t : ThreadId} {policy : SpawnPolicy}
     {mk : Ptr → Tgt} {eager : ConcM Tgt α} {s : σ} {G : ThreadId → γ} {m : Mem} {n : Nat}
     {Q : Future α × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
@@ -685,7 +708,7 @@ theorem wp_asyncWithPolicyC {γ : Type} {P : Proto Tgt γ} {t : ThreadId} {polic
     P.WP t ((asyncWithPolicyC policy mk eager : CM Tgt σ (Future α)).run s) Q G m n := by
   unfold asyncWithPolicyC
   simp only [StateT.run_bind, StateT.run_lift]
-  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.sync (fun k hk => ?_) hcost))
+  refine Proto.WP.bind (Proto.WP.bind (Proto.WP.syncErrno (fun k hk => ?_) hcost))
   obtain ⟨g, hi, hb⟩ := h k hk
   exact ⟨g, hi, fun G₁ m₁ hg hi₁ _ c hc => Proto.WP.pure' (hb G₁ m₁ hg hi₁ c hc)⟩
 
@@ -730,17 +753,17 @@ theorem await_wp {io : Io} {p slot : Ptr} {child : ThreadId} {s : σ} {G : Threa
     fun tid m₂ ht => ⟨by rw [load_threads ht], ?_⟩)
   dsimp only
   refine Proto.WP.bind ?_
-  refine Proto.WP.joinC ?_
-  intro k _
+  refine Proto.WP.joinC_run (Proto.ErrOk.of_run rfl Proto.claim_native) fun rec _ _ _ k _ => ?_
   refine ⟨.main slot child, ⟨?_, ?_⟩, fun G₁ m₃ hg hi₃ =>
-    ⟨not_strict, fun hf => ⟨not_strict, fun m₄ hj => ?_⟩⟩⟩
+    ⟨not_strict, fun hf m₄ hj => ?_⟩⟩
   · rw [load_blocks ht, load_blocks hl]; exact hfl
   · intro u sl d hu
     by_cases hu0 : u = 0
     · subst hu0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ hu0] at hu
       obtain ⟨rfl, rfl, rfl⟩ := htasks u sl d hu
-      exact ⟨upd_self _ _ _, fun h => by cases h⟩
+      obtain ⟨_, _, _, ha, -⟩ := Proto.load_ok ht
+      exact ⟨upd_self _ _ _, (access_eq ha).2.2.2.1, fun h => by cases h⟩
   obtain ⟨-, r, hr, hh⟩ := joined_holds hi₃ hg hf
   have hh₄ : Future.Holds slot r m₄ := by
     obtain ⟨_, -, -, rfl⟩ := Proto.join_eq hj
@@ -781,7 +804,8 @@ theorem cancel_wp {io : Io} {p slot : Ptr} {child : ThreadId} {s : σ} {G : Thre
     · subst hu0; rw [upd_self] at hu; cases hu
     · rw [upd_ne _ _ hu0] at hu
       obtain ⟨rfl, rfl, rfl⟩ := htasks u sl d hu
-      exact ⟨upd_self _ _ _, fun h => by cases h⟩
+      obtain ⟨_, _, _, ha, -⟩ := Proto.load_ok ht
+      exact ⟨upd_self _ _ _, (access_eq ha).2.2.2.1, fun h => by cases h⟩
   refine Proto.WP.bind (Proto.WP.bind (Proto.WP.map (Proto.WP.sync fun k _ =>
     ⟨.main slot child, hstop, fun G₁ m₃ hg hi₃ _ => ?_⟩)))
   refine Proto.WP.pure' (Proto.WP.bind (Proto.WP.callMC
@@ -792,12 +816,11 @@ theorem cancel_wp {io : Io} {p slot : Ptr} {child : ThreadId} {s : σ} {G : Thre
   have hi₄ := inv_of_blocks hi₃ hb₄
   dsimp only
   refine Proto.WP.bind (Proto.WP.bind ?_)
-  refine Proto.WP.joinC ?_
-  intro k' _
+  refine Proto.WP.joinC_run (Proto.ErrOk.of_run rfl Proto.claim_native) fun rec _ _ _ k' _ => ?_
   refine ⟨.main slot child, ?_,
-    fun G₂ m₅ hg₂ hi₅ => ⟨not_strict, fun hf => ⟨not_strict, fun m₆ hj => ?_⟩⟩⟩
+    fun G₂ m₅ hg₂ hi₅ => ⟨not_strict, fun hf m₆ hj => ?_⟩⟩
   · rw [show upd G₁ 0 (.main slot child) = G₁ by rw [← hg]; exact Proto.upd_same _ _]
-    exact hi₄
+    exact inv_of_blocks hi₄ rfl
   obtain ⟨-, r, hr, hh⟩ := joined_holds hi₅ hg₂ hf
   have hh₆ : Future.Holds slot r m₆ := by
     obtain ⟨_, -, -, rfl⟩ := Proto.join_eq hj
