@@ -30,7 +30,7 @@ if [ "$synthetic" = 1 ]; then
 from pathlib import Path
 import sys
 root = Path(sys.argv[1])
-expected = {'step','fixedCapture','blockCapture','nested','crossed','ranges','boolLoop','fieldCollision','plainExit','blockDispatch','nestedExit','innerValue','countdown'}
+expected = {'step','fixedCapture','blockCapture','nested','crossed','ranges','boolLoop','fieldCollision','plainExit','blockDispatch','nestedExit','innerValue','countdown','pointerSwitch'}
 actual = {p.stem for p in root.glob('*.lean')}
 assert actual == expected, (actual, expected)
 CHECK

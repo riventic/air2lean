@@ -721,6 +721,11 @@
           "name": "wrong_exit",
           "path": "tests/roadmap/dispatch/mutations.py",
           "category": "other"
+        },
+        {
+          "name": "pointer_switch_by_block",
+          "path": "tests/roadmap/dispatch/mutations.py",
+          "category": "other"
         }
       ]
     },
@@ -6996,6 +7001,46 @@
           "category": "other"
         },
         {
+          "name": "switch-bool-as-its-item",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "switch-error-name-ignored",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "switch-packed-bits-ignored",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "switch-pointer-by-block",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "dispatch-keeps-old-selector",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "dispatch-to-innermost-switch",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "dispatch-round-without-step",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "arg-depth-fixed",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "switch-range-unsigned",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "other"
@@ -7184,6 +7229,11 @@
         {"name": "vec-mem-any-lanes-packed", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "vec-byte-lanes-all", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "vec-lane-any-kind", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-float-reduce-other-order", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-float-reduce-f80-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-float-reduce-one-route", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "vec-float-reduce-min-as-max", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
+        {"name": "ptr-int-address-dropped", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "vec-byte-lanes-before-bound", "path": "tests/roadmap/air-semantics/mutations.py", "category": "other"},
         {"name": "addr-of-offset-only", "path": "tests/roadmap/air-semantics/mutations.py", "category": "layout"},
         {"name": "addr-of-w32-unchecked", "path": "tests/roadmap/air-semantics/mutations.py", "category": "profile-selection"},

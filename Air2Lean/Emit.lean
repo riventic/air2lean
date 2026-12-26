@@ -1603,6 +1603,13 @@ by bits (`FCtx.packedEqByBits`); `none`: structural equality. -/
 def FCtx.packedEq? (fc : FCtx) (v : Val) (a b : String) : Option String :=
   if fc.packedEqByBits v then some s!"Zig.Packed.eq? {a} {b}" else none
 
+/-- A pointer of any kind but a slice: `==` and `switch` compare it by address (`Zig.ptrEqAddr`, MM-4),
+since two pointers with different provenance can have the same address. -/
+def addrPtr : Ty → Bool
+  | .ptr "slice" .. => false
+  | .ptr .. => true
+  | _ => false
+
 /-- The value of an instruction of type `void` that binds no name: a `void` block, an asm without
 a result output. The environment maps the instruction to this term. -/
 def voidValue : String := "()"
@@ -3459,13 +3466,8 @@ def emitScalar (fc : FCtx) (env : Array (InstId × String)) (inst : Inst) :
       | .ptr .., .gt => some s!"Zig.ptrLt {rv b} {rv a}"
       | .ptr .., .ge => some s!"Zig.ptrLe {rv b} {rv a}"
       | _, _ => none
-    -- `==` on pointers of every kind compares the addresses (`Zig.ptrEqAddr`, MM-4), also for
-    -- optional pointers (`Zig.optPtrEqAddr`): two pointers with different provenance can have
-    -- the same address.
-    let addrPtr (t : Ty) := match t with
-      | .ptr "slice" .. => false
-      | .ptr .. => true
-      | _ => false
+    -- `==` on pointers compares the addresses (`addrPtr`), also for optional pointers
+    -- (`Zig.optPtrEqAddr`).
     let optAddrPtr (t : Ty) := match t with | .optional c => addrPtr (fc.tyOfId c) | _ => false
     let eqFn := if addrPtr (fc.valTy a) || addrPtr (fc.valTy b) then some "Zig.ptrEqAddr"
       else if optAddrPtr (fc.valTy a) || optAddrPtr (fc.valTy b) then some "Zig.optPtrEqAddr"
@@ -4837,10 +4839,12 @@ partial def lowerSwitchChain (fc : FCtx) (env : Array (InstId × String)) (sw : 
   | c :: rest =>
     let sgn := if fc.valSigned v then "true" else "false"
     let rv := fc.resolveVal env
-    -- A packed selector with undetermined bits is compared by bits (`FCtx.packedEqByBits`). Every
-    -- item of the case is compared (the `←` are hoisted out of `||`): an `.unspecified` item makes
-    -- the case `.unspecified` even after a matching one, an over-approximation.
+    -- A packed selector with undetermined bits is compared by bits (`FCtx.packedEqByBits`), a pointer
+    -- by its address (`addrPtr`). Every item of the case is compared (the `←` are hoisted out of
+    -- `||`): an `.unspecified` item makes the case `.unspecified` even after a matching one, an
+    -- over-approximation.
     let itemConds := (c.items.map fun it =>
+      if addrPtr (fc.valTy v) then s!"(← {fc.callMName} (Zig.ptrEqAddr {selector} {rv it}))" else
       ((fc.packedEq? v selector (rv it)).map (s!"(← {·})")).getD s!"{selector} == {rv it}").toList
     let rangeConds := (c.ranges.map fun (lo, hi) =>
       s!"(Zig.le {sgn} {rv lo} {selector} && Zig.le {sgn} {selector} {rv hi})").toList

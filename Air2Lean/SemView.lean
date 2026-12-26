@@ -973,27 +973,38 @@ theorem selectOf_ok {n : Nat} {p a b : Value} (ha : P a) (hb : P b) : OkR P (sel
   · exact hP.lanes_ok ha hxs x hxy.1
   · exact hP.lanes_ok hb hys y hxy.2
 
-theorem reduceStep_ok (op : ReduceOp) (x y : Value) : OkR P (reduceStep op x y) := by
+theorem reduceStep_ok (f : Func) (op : ReduceOp) (x y : Value) : OkR P (reduceStep f op x y) := by
   unfold reduceStep
   split
   · split
     · exact okR_pure (hP.int _ _ _)
     · exact okR_stuck
   · split <;> first | exact okR_pure (hP.bool _) | exact okR_stuck
+  · refine okR_bind fun y => ?_
+    split <;> first | exact okR_bind fun _ => okR_pure (hP.float _ _) | exact okR_stuck
   · exact okR_stuck
 
-theorem foldlM_reduceStep_ok (op : ReduceOp) :
-    ∀ (xs : List Value) (x : Value), P x → OkR P (xs.foldlM (reduceStep op) x)
+theorem foldlM_reduceStep_ok (f : Func) (op : ReduceOp) :
+    ∀ (xs : List Value) (x : Value), P x → OkR P (xs.foldlM (reduceStep f op) x)
   | [], x, hx => by simp only [List.foldlM_nil]; exact okR_pure hx
   | y :: ys, x, _ => by
     simp only [List.foldlM_cons]
-    exact okR_bind' (hP.reduceStep_ok op x y) fun z hz => foldlM_reduceStep_ok op ys z hz
+    exact okR_bind' (hP.reduceStep_ok f op x y) fun z hz => foldlM_reduceStep_ok f op ys z hz
 
-theorem reduceLanes_ok (op : ReduceOp) {xs : List Value} (hxs : ∀ x ∈ xs, P x) :
-    OkR P (reduceLanes op xs) := by
+omit hP in
+theorem softF80_ok (f : Func) (vs : List Value) {r : Result Value} (h : OkR P r) : OkR P (softF80 f vs r) := by
+  unfold softF80 Zig.Float.softF80Chk
+  split
+  · split
+    · exact okR_throw
+    · exact h
+  · exact h
+
+theorem reduceLanes_ok (f : Func) (op : ReduceOp) {xs : List Value} (hxs : ∀ x ∈ xs, P x) :
+    OkR P (reduceLanes f op xs) := by
   cases xs with
   | nil => exact okR_stuck
-  | cons x xs => exact hP.foldlM_reduceStep_ok op xs x (hxs x (List.mem_cons_self ..))
+  | cons x xs => exact softF80_ok f _ (hP.foldlM_reduceStep_ok f op xs x (hxs x (List.mem_cons_self ..)))
 
 theorem shuffleLane_ok {f : Func} {env : Env} {xs ys : List Value} (l : ShuffleLane)
     (hxs : ∀ x ∈ xs, P x) (hys : ∀ y ∈ ys, P y) (hl : ∀ v ∈ laneVals l, OkR P (operand f env v)) :
@@ -1097,7 +1108,7 @@ theorem evalLanes_ok {f : Func} {E : Env} {i : Inst}
       · exact okR_bind fun _ => okR_bind' (hops _ (by simp [opVals])) fun _ ha =>
           okR_bind' (hops _ (by simp [opVals])) fun _ hb => hP.selectOf_ok ha hb
       · exact okR_stuck
-    · exact okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun _ hxs => hP.reduceLanes_ok _ hxs
+    · exact okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun _ hxs => hP.reduceLanes_ok _ _ hxs
     · split
       · split
         · refine okR_bind' (hP.vecOperand_ok (hops _ (by simp [opVals]))) fun xs hxs => ?_
@@ -1144,7 +1155,7 @@ def everyInst (P : Inst → Bool) (i : Inst) : Bool :=
   P i && match _h : i.op with
   | .block b | .loop b | .«try» _ b | .tryPtr _ b => everyBody P b.toList
   | .condBr _ t e => everyBody P t.toList && everyBody P e.toList
-  | .switchBr _ cs e => everyCases P cs.toList && everyBody P e.toList
+  | .switchBr _ cs e | .loopSwitchBr _ cs e => everyCases P cs.toList && everyBody P e.toList
   | _ => true
 termination_by (sizeOf i, 1)
 decreasing_by
@@ -1169,21 +1180,18 @@ end
 
 mutual
 
-/-- The `alloc`s of a body (`Sem.allocsBody`) pass a test that every instruction passes and that no
-`loop_switch_br` does, whose bodies are not run. -/
-theorem everyBody_allocs {P Q : Inst → Bool} (hQ : ∀ i, P i = true → i.op = .alloc → Q i = true)
-    (hL : ∀ id ty v cs e, P ⟨id, ty, .loopSwitchBr v cs e⟩ = false) :
+/-- The `alloc`s of a body (`Sem.allocsBody`) pass a test that every instruction passes. -/
+theorem everyBody_allocs {P Q : Inst → Bool} (hQ : ∀ i, P i = true → i.op = .alloc → Q i = true) :
     ∀ l, everyBody P l = true → ∀ i ∈ allocsBody l, Q i = true
   | [] => fun _ i h => by simp only [allocsBody, List.not_mem_nil] at h
   | j :: rest => fun hp i h => by
     simp only [everyBody, Bool.and_eq_true] at hp
     simp only [allocsBody, List.mem_append] at h
-    exact h.elim (everyInst_allocs hQ hL j hp.1 i) (everyBody_allocs hQ hL rest hp.2 i)
+    exact h.elim (everyInst_allocs hQ j hp.1 i) (everyBody_allocs hQ rest hp.2 i)
 termination_by l => (sizeOf l, 0)
 
 theorem everyInst_allocs {P Q : Inst → Bool} (hQ : ∀ i, P i = true → i.op = .alloc → Q i = true)
-    (hL : ∀ id ty v cs e, P ⟨id, ty, .loopSwitchBr v cs e⟩ = false) (j : Inst) :
-    everyInst P j = true → ∀ i ∈ allocsInst j, Q i = true := by
+    (j : Inst) : everyInst P j = true → ∀ i ∈ allocsInst j, Q i = true := by
   obtain ⟨id, ty, op⟩ := j
   intro hp i h
   unfold everyInst at hp
@@ -1191,12 +1199,11 @@ theorem everyInst_allocs {P Q : Inst → Bool} (hQ : ∀ i, P i = true → i.op 
   cases op <;> simp only [Bool.and_eq_true, Bool.and_true, List.not_mem_nil, List.mem_append,
     List.mem_singleton] at hp h
   case alloc => subst h; exact hQ _ hp rfl
-  case block b | loop b | «try» _ b | tryPtr _ b => exact everyBody_allocs hQ hL b.toList hp.2 i h
+  case block b | loop b | «try» _ b | tryPtr _ b => exact everyBody_allocs hQ b.toList hp.2 i h
   case condBr v t e =>
-    exact h.elim (everyBody_allocs hQ hL t.toList hp.2.1 i) (everyBody_allocs hQ hL e.toList hp.2.2 i)
-  case switchBr v cs e =>
-    exact h.elim (everyCases_allocs hQ hL cs.toList hp.2.1 i) (everyBody_allocs hQ hL e.toList hp.2.2 i)
-  case loopSwitchBr v cs e => rw [hL] at hp; cases hp
+    exact h.elim (everyBody_allocs hQ t.toList hp.2.1 i) (everyBody_allocs hQ e.toList hp.2.2 i)
+  case switchBr v cs e | loopSwitchBr v cs e =>
+    exact h.elim (everyCases_allocs hQ cs.toList hp.2.1 i) (everyBody_allocs hQ e.toList hp.2.2 i)
 termination_by (sizeOf j, 1)
 decreasing_by
   all_goals subst_vars
@@ -1204,14 +1211,13 @@ decreasing_by
   all_goals try simp only [sizeOf_toList]
   all_goals omega
 
-theorem everyCases_allocs {P Q : Inst → Bool} (hQ : ∀ i, P i = true → i.op = .alloc → Q i = true)
-    (hL : ∀ id ty v cs e, P ⟨id, ty, .loopSwitchBr v cs e⟩ = false) :
+theorem everyCases_allocs {P Q : Inst → Bool} (hQ : ∀ i, P i = true → i.op = .alloc → Q i = true) :
     ∀ cs, everyCases P cs = true → ∀ i ∈ allocsCases cs, Q i = true
   | [] => fun _ i h => by simp only [allocsCases, List.not_mem_nil] at h
   | sc :: more => fun hp i h => by
     simp only [everyCases, Bool.and_eq_true] at hp
     simp only [allocsCases, List.mem_append] at h
-    exact h.elim (everyBody_allocs hQ hL sc.body.toList hp.1 i) (everyCases_allocs hQ hL more hp.2 i)
+    exact h.elim (everyBody_allocs hQ sc.body.toList hp.1 i) (everyCases_allocs hQ more hp.2 i)
 termination_by cs => (sizeOf cs, 0)
 decreasing_by
   all_goals simp_wf
@@ -1260,8 +1266,8 @@ pointers and pointer arithmetic): an instruction whose id is viewed is its `arg`
 a register; no item
 pointer, slice pointer or `bitcast` to a pointer (`@ptrFromInt` reads the memory's blocks);
 no name (its block is no global's); `slice_elem_val` only of a viewed slice without a sentinel (the
-view has the items before it); no bulk memory (it writes through a slice); no
-dispatch loop (it does not run); only safety-panic calls and the calls `S`. -/
+view has the items before it); no bulk memory (it writes through a slice); only safety-panic calls
+and the calls `S`. -/
 def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyId) (S : List ViewCall)
     (i : Inst) : Bool :=
   (match V i.id, i.op with
@@ -1271,8 +1277,7 @@ def roInst (f : Func) (V : InstId → Option (Array Value)) (VT : InstId → TyI
   match i.op with
   | .alloc => regAlloc f i.id i.ty
   | .bitcast .. => !f.ptrTy i.ty && !plainOptPtr f i.ty
-  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _
-  | .loopSwitchBr .. => false
+  | .elemPtr .. | .slicePtr _ | .memset .. | .memcpy .. | .tagName _ | .errorName _ => false
   | .sliceElemVal (.inst k) _ =>
     (V k).isSome && i.ty == VT k && !(argAt f k).any (f.sentinelTy ·.2)
   | .sliceElemVal .. => false
@@ -1289,8 +1294,7 @@ theorem slotsOf_ro {f : Func} {V : InstId → Option (Array Value)} {VT : InstId
     (h : roBody f V VT S f.body.toList = true) : slotsOf f = [] := by
   refine List.filterMap_eq_nil_iff.mpr fun i hi => ?_
   have hr : regAlloc f i.id i.ty = true := Walk.everyBody_allocs (Q := fun i => regAlloc f i.id i.ty)
-    (fun i hp ho => by simp only [roInst, ho, Bool.and_eq_true] at hp; exact hp.2)
-    (fun id ty v cs e => by simp only [roInst, Bool.and_false]) _ h i hi
+    (fun i hp ho => by simp only [roInst, ho, Bool.and_eq_true] at hp; exact hp.2) _ h i hi
   simp only [slotOf, hr, Bool.true_or, ↓reduceIte]
 
 /-- Reading item `j` of `s` as the AIR type `t` (the memory path of `slice_elem_val`, from a
@@ -2109,6 +2113,28 @@ theorem memFree_checkParentOf {m₀ : Mem} (f : Func) (c : TyId) (r : Zig.Ptr) :
   · exact memFree_pure trivial
   · exact memFree_checkParent _ _ _
   · exact memFree_lift okR_stuck
+
+/-- A selector is the operand itself, and the address of no register. -/
+theorem Value.selector_ok {v x : Value} (h : v.selector.run = some (.ok x)) : x = v ∧ x.noCell = true := by
+  cases v
+  case aggCons a t =>
+    by_cases hc : (a.noCell && t.noCell) = true
+    · simp only [Value.selector, hc, if_true] at h
+      cases h
+      exact ⟨rfl, by simpa only [Value.noCell] using hc⟩
+    · simp only [Value.selector, hc, if_false] at h
+      cases h
+  all_goals first
+    | (cases h; exact ⟨rfl, rfl⟩)
+    | (cases h; done)
+
+theorem selectorOf_ptrsIn {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
+    (h : EnvOk f V args env) (v : Val) : OkR (·.PtrsIn (InGlobals f)) (selectorOf f env v) := by
+  intro x hx
+  obtain ⟨w, hw, hx⟩ := Result.bind_ok hx
+  rw [(Value.selector_ok hx).1]
+  exact operand_ptrsIn h v w hw
+
 /-- A pointer or optional pointer operand is null or a pointer into a read-only global block. -/
 theorem optPtrOperand_in {f : Func} {V : InstId → Option (Array Value)} {args : List Value} {env : Env}
     (h : EnvOk f V args env) (v : Val) :
@@ -2134,6 +2160,26 @@ theorem memFree_ptrEqAddr {m₀ : Mem} (x y : Zig.Ptr) :
     MemFree m₀ (fun _ => True) (Zig.ptrEqAddr x y) :=
   memFree_bind (memFree_ptrAddr x) fun _ _ => memFree_bind (memFree_ptrAddr y) fun _ _ =>
     memFree_pure trivial
+
+theorem memFree_mapM {α β : Type} {m₀ : Mem} {g : α → MemM β} (h : ∀ a, MemFree m₀ (fun _ => True) (g a)) :
+    ∀ l : List α, MemFree m₀ (fun _ => True) (l.mapM g)
+  | [] => by rw [List.mapM_nil]; exact memFree_pure trivial
+  | a :: l => by
+    rw [List.mapM_cons]
+    exact memFree_bind (h a) fun _ _ => memFree_bind (memFree_mapM h l) fun _ _ => memFree_pure trivial
+
+theorem memFree_caseHit {m₀ : Mem} (f : Func) (env : Env) (x : Value) (sc : SwitchCase) :
+    MemFree m₀ (fun _ => True) (caseHit f env x sc) := by
+  unfold caseHit
+  split
+  · exact memFree_lift fun _ _ => trivial
+  · split
+    · refine memFree_bind (P := fun _ => True) (memFree_mapM (fun _ => ?_) _) fun _ _ => memFree_pure trivial
+      exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_ptrEqAddr _ _
+    · exact memFree_lift okR_stuck
+  · split
+    · exact memFree_lift fun _ _ => trivial
+    · exact memFree_lift okR_stuck
 
 theorem memFree_optPtrEqAddr {m₀ : Mem} (x y : Option Zig.Ptr) :
     MemFree m₀ (fun _ => True) (Zig.optPtrEqAddr x y) := by
@@ -2671,15 +2717,20 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
         (execInst ⟨prog, f, args, call, fun _ => none, []⟩ i rest env)
         (execInst ⟨prog, f, args, callV, V, []⟩ i rest env))
-    (motive3 := fun s w x cs el env => Walk.everyCases (roInst f V VT S) cs = true →
+    (motive4 := fun x cs el env => Walk.everyCases (roInst f V VT S) cs = true →
       roBody f V VT S el.toList = true → EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
-        (execSwitch ⟨prog, f, args, call, fun _ => none, []⟩ s x cs el env)
-        (execSwitch ⟨prog, f, args, callV, V, []⟩ s x cs el env))
-    (motive4 := fun id body env => roBody f V VT S body.toList = true → EnvOk f V args env →
+        (execSwitch ⟨prog, f, args, call, fun _ => none, []⟩ x cs el env)
+        (execSwitch ⟨prog, f, args, callV, V, []⟩ x cs el env))
+    (motive5 := fun id body env => roBody f V VT S body.toList = true → EnvOk f V args env →
       Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
         (execLoop ⟨prog, f, args, call, fun _ => none, []⟩ id body env)
         (execLoop ⟨prog, f, args, callV, V, []⟩ id body env))
+    (motive3 := fun id cs el env => Walk.everyCases (roInst f V VT S) cs.toList = true →
+      roBody f V VT S el.toList = true → EnvOk f V args env →
+      Sim le m₀ (InGlobals f) (ExitOk (InGlobals f))
+        (execDispatch ⟨prog, f, args, call, fun _ => none, []⟩ id cs el env)
+        (execDispatch ⟨prog, f, args, callV, V, []⟩ id cs el env))
   case case1 =>
     intro env _ _
     simp only [execBody]
@@ -2689,22 +2740,44 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     simp only [roBody, Walk.everyBody, Bool.and_eq_true] at hro
     simp only [execBody]
     exact ih hro.1 hro.2 henv
-  case case29 =>
-    intro s w x el env ih _ hel henv
+  case case32 =>
+    intro x el env ih _ hel henv
     simp only [execSwitch]
     exact ih hel henv
-  case case30 =>
-    intro s w x sc more el env ihb ihm hc hel henv
+  case case33 =>
+    intro x sc more el env ihb ihm hc hel henv
     simp only [Walk.everyCases, Bool.and_eq_true] at hc
     unfold execSwitch
-    exact sim_bind (sim_liftR _ fun _ _ => trivial) fun b _ => by
+    exact sim_bind (sim_liftMem (memFree_caseHit ..)) fun b _ => by
       split
       · exact ihb hc.1 henv
       · exact ihm hc.2 hel henv
-  case case31 =>
+  case case34 =>
     intro id body env ih hb henv
     simp only [execLoop, iteration, hpure, Bool.false_eq_true, ite_false, pure_bind]
     exact sim_loop _ (ih hb henv)
+  case case31 =>
+    intro id cs el env ih hc hel henv
+    simp only [execDispatch, iteration, hpure, Bool.false_eq_true, ite_false, pure_bind]
+    refine sim_loop _ (sim_bind (sim_get (P := fun _ => True) fun _ _ => trivial) fun fr _ => ?_)
+    split
+    · exact ih _ hc hel henv
+    · exact sim_liftR _ fun _ h => by cases h
+  case case28 =>
+    intro i rest env v cs el hop ih hro hrest henv
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [Walk.everyInst, Bool.and_eq_true] at hro
+    simp only [execInst]
+    exact sim_bind (sim_liftR _ (selectorOf_ptrsIn henv v)) fun x hx =>
+      sim_bind (sim_modify _ fun _ h => h.setCell _ _ fun _ e => by cases e; exact hx) fun _ _ =>
+        ih hro.2.1 hro.2.2 henv
+  case case29 =>
+    intro i rest env t v hop hro hrest henv
+    obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
+    simp only [execInst]
+    exact sim_bind (sim_liftR _ (selectorOf_ptrsIn henv v)) fun x hx =>
+      sim_bind (sim_modify _ fun _ h => h.setCell _ _ fun _ e => by cases e; exact hx) fun _ _ =>
+        sim_pure trivial
   case case3 =>
     intro i rest env index hop v hv ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -2782,10 +2855,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
     simp only [Walk.everyInst, Bool.and_eq_true] at hro
     simp only [execInst]
-    refine sim_bind (sim_liftR _ fun _ _ => trivial) fun w _ => ?_
-    cases w <;> dsimp only
-    case int s w x => exact ih s w x hro.2.1 hro.2.2 henv
-    all_goals exact sim_liftR _ fun _ h => by cases h
+    exact sim_bind (sim_liftR _ fun _ _ => trivial) fun x _ => ih x hro.2.1 hro.2.2 henv
   case case14 =>
     intro i rest env hop hreg ih hro hrest henv
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
@@ -2955,8 +3025,9 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     | errOk x => exact ihok x hrest (henv.set _ _ _ hw (roInst_view hri (by simp)))
     | errErr n => exact iherr hro.2 henv
     | _ => exact sim_liftR _ fun _ h => by cases h
-  case case28 =>
-    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 h19 h20 ih hro hrest henv
+  case case30 =>
+    intro i rest env h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h18 h17 h19 h20 h21 h22 ih hro
+      hrest henv
     obtain ⟨id, ty, op⟩ := i
     have hri := Walk.everyInst_self hro
     have hop := roInst_evalMem hri fun k idx h => h17 k idx h
@@ -2984,6 +3055,8 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       | (exfalso; apply h18; rfl)
       | (exfalso; apply h19; rfl)
       | (exfalso; apply h20; rfl)
+      | (exfalso; apply h21; rfl)
+      | (exfalso; apply h22; rfl)
       | (simp only [execInst, evalStep_memM]
          exact sim_bind (sim_liftMem (evalMem_memFree hg henv _ hop)) fun v hv =>
            ih v hrest (henv.set _ _ _ hv hid))
@@ -3080,32 +3153,39 @@ theorem execBody_calls (prog : Prog) (f : Func) (args : List Value)
     (motive2 := fun i rest env => Walk.everyInst (callsIn names) i = true →
       Walk.everyBody (callsIn names) rest = true →
       execInst ⟨prog, f, args, o₁, view, slots⟩ i rest env = execInst ⟨prog, f, args, o₂, view, slots⟩ i rest env)
-    (motive3 := fun s w x cs el env => Walk.everyCases (callsIn names) cs = true →
+    (motive4 := fun x cs el env => Walk.everyCases (callsIn names) cs = true →
       Walk.everyBody (callsIn names) el.toList = true →
-      execSwitch ⟨prog, f, args, o₁, view, slots⟩ s x cs el env = execSwitch ⟨prog, f, args, o₂, view, slots⟩ s x cs el env)
-    (motive4 := fun id body env => Walk.everyBody (callsIn names) body.toList = true →
+      execSwitch ⟨prog, f, args, o₁, view, slots⟩ x cs el env = execSwitch ⟨prog, f, args, o₂, view, slots⟩ x cs el env)
+    (motive5 := fun id body env => Walk.everyBody (callsIn names) body.toList = true →
       execLoop ⟨prog, f, args, o₁, view, slots⟩ id body env = execLoop ⟨prog, f, args, o₂, view, slots⟩ id body env)
+    (motive3 := fun id cs el env => Walk.everyCases (callsIn names) cs.toList = true →
+      Walk.everyBody (callsIn names) el.toList = true →
+      execDispatch ⟨prog, f, args, o₁, view, slots⟩ id cs el env =
+        execDispatch ⟨prog, f, args, o₂, view, slots⟩ id cs el env)
   case case1 => intros; simp only [execBody]
   case case2 =>
     intro i rest env ih hc
     simp only [Walk.everyBody, Bool.and_eq_true] at hc
     simp only [execBody]
     exact ih hc.1 hc.2
-  case case29 =>
-    intro s w x el env ih _ hel
+  case case32 =>
+    intro x el env ih _ hel
     simp only [execSwitch]
     exact ih hel
-  case case30 =>
-    intro s w x sc more el env ihb ihm hc hel
+  case case33 =>
+    intro x sc more el env ihb ihm hc hel
     simp only [Walk.everyCases, Bool.and_eq_true] at hc
     unfold execSwitch
     refine bind_congr fun b => ?_
     split
     · exact ihb hc.1
     · exact ihm hc.2 hel
-  case case31 =>
+  case case34 =>
     intro id body env ih hc
     simp only [execLoop, iteration, ih hc]
+  case case31 =>
+    intro id cs el env ih hc hel
+    simp only [execDispatch, iteration, ih _ hc hel]
   case case20 =>
     intro i rest env name nr sp as hop he ih hc hrest
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
