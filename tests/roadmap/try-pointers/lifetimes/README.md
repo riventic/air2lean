@@ -25,7 +25,7 @@ one ending schedule of each. The join of the second reader gathers both read sha
 the same walk fails on it, because the first spawn took the union out of `main`'s part.
 
 `freeOnError` and `danglingPayload` are also translated with the allocator as an open interface
-(`--allocator-model translated`, `air-heap/`). `HeapUnion.lean` proves them for **every** allocator
+(`air-heap/`). `HeapUnion.lean` proves them for **every** allocator
 that meets `CAllocSpec`: `create` and `destroy` view the union as its bytes
 (`ZigLean/Sep/Alloc/TryRegion.lean`: a union stored in a region of bytes has its code there, and a
 payload write through one pointer is read through another).

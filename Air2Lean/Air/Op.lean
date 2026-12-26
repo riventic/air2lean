@@ -19,17 +19,6 @@ abbrev TyId := Nat
 (`Air2Lean/Air/Canon.lean`'s `renumber`), so the same code has the same IDs in every Zig version. -/
 abbrev InstId := Nat
 
-/-- How `std.mem.Allocator` is translated (`--allocator-model`, `docs/allocator-model.md`).
-`translated` (the translator's default): `mem.Allocator` is an ordinary struct `{ptr, vtable}`,
-its functions are translated from their AIR, vtable calls are ordinary indirect calls, and only
-`posix.mmap`/`munmap`/`mremap` are bound to a trusted model. `std`: the type is the model's
-`Zig.Allocator` and calls of `mem.Allocator.*` select the built-in `StdModels` rows. The
-parameters of this type below the command line still default to `std`; they go with that mode. -/
-inductive AllocatorModel where
-  | std
-  | translated
-  deriving BEq, DecidableEq, Repr, Inhabited
-
 /-- How `std.Io` is translated (`--io-model`, `docs/interfaces.md` §`std.Io`). `std` (the
 default): `Io`, `Io.Group` and `Io.Future(T)` are the model's handles (`Ty.io`, `Ty.ioGroup`,
 `Ty.future`) and calls of `Io.*` select the built-in `StdModels` rows (premises STD-05, STD-08,
@@ -71,9 +60,6 @@ inductive Ty where
   `fields` are in tag order. -/
   | union (name : String) (layout : String) (tag : Option TyId) (fields : Array (String × TyId))
   | tuple (fields : Array TyId)
-  /-- `std.mem.Allocator`: the model's `Zig.Allocator` (`ZigLean/Mem/Alloc.lean`). Its fields
-  (`*anyopaque`, a table of function pointers) are not translated. -/
-  | allocator
   /-- `std.Thread`: the model's `Zig.ThreadId` (`ZigLean/Mem/Thread.lean`). Its field (a
   platform-specific handle, e.g. `pthread_t`) is not translated. -/
   | thread
@@ -98,6 +84,9 @@ inductive Ty where
   (`Zig.Future`'s `any_future`, `Zig.ThreadId` for `pthread_t`) holds it as model handle bytes
   (`Byte.handle`), which no pointer decoder reads. -/
   | opaque (name : String)
+  /-- `Zig.FExpr` of the float format of `bits` bits: what a value of a flagged float region holds.
+  No AIR type: only `FastMath.lower` makes it, after the checks, and it has no layout. -/
+  | floatExpr (bits : Nat)
   | other (name : String)
   deriving Repr, Inhabited, BEq
 
@@ -527,6 +516,18 @@ def optScalarPtr (types : Array Ty) : Ty → Bool
   | .optional c => match types[c]? with | some (.ptr size ..) => size != "slice" | _ => false
   | _ => false
 
+/-- The bits of `t`'s float, or of its float lanes. -/
+def floatLaneBits (types : Array Ty) (t : TyId) : Option Nat :=
+  match types[t]? with
+  | some (.float b) => some b
+  | some (.vector _ c) => match types[c]? with
+    | some (.float b) => some b
+    | _ => none
+  | _ => none
+
+/-- `t` is a float or a vector of float lanes. -/
+def floatLanes (types : Array Ty) (t : TyId) : Bool := (floatLaneBits types t).isSome
+
 /-- A pointer type whose exported `volatile` flag is set. -/
 def volatilePtrTy (types : Array Ty) (layouts : Array Layout) (id : TyId) : Bool :=
   match types[id]? with
@@ -593,9 +594,8 @@ inductive Val where
   /-- A comptime integer pointer constant (`@ptrFromInt(addr)`, the exporter's `{"unsupported":
   "int", "off": addr}`): a pointer without a block at address `addr` (`⟨none, addr⟩`), so every
   access through it throws `.illegal`. The zero-length allocation sentinel of
-  `mem.Allocator.allocBytesWithAlignment` is one. Parsed in every mode; only
-  `--allocator-model translated` admits it (`Check.lean`'s `admitIntPtr`), std mode rejects it
-  as a `ptrOther`. -/
+  `mem.Allocator.allocBytesWithAlignment` is one. `Check.lean`'s `admitIntPtr` says which types
+  and addresses are admitted; any other is rejected as a `ptrOther`. -/
   | ptrInt (ty : TyId) (addr : Nat)
   /-- A slice constant. -/
   | sliceConst (ty : TyId) (ptr : Val) (len : Val)
@@ -747,6 +747,29 @@ inductive LibmOp where
   | sin | cos | tan | exp | exp2 | log | log2 | log10
   deriving Repr, Inhabited, BEq
 
+/-- A flagged float operation (`@setFloatMode(.optimized)`, an `*_optimized` tag) on two operands: the
+operation of the strict twin (`FastBin.strict`). -/
+inductive FastBin where
+  | arith (op : ArithOp)
+  /-- `div_float_optimized`. -/
+  | quot
+  | div (op : DivOp)
+  | cmp (op : CmpOp)
+  deriving Repr, Inhabited, BEq
+
+/-- A flagged float operation on one operand, and the two conversions that `FastMath.lower` inserts
+at the border of a region. -/
+inductive FastUn where
+  | neg
+  | reduce (op : ReduceOp)
+  /-- `int_from_float_optimized` / `int_from_float_optimized_safe`. -/
+  | toInt (safe : Bool)
+  /-- A float enters a region: the expression of the float alone. No AIR tag decodes to it. -/
+  | leaf
+  /-- A use of a region's value outside the region: some permitted float. No AIR tag decodes to it. -/
+  | observe
+  deriving Repr, Inhabited, BEq
+
 /-- `std.builtin.AtomicOrder`. Within one thread every atomic op is sequentially consistent
 (`docs/generated-code.md` §Atomics and threads): the translator reads the ordering and
 otherwise ignores it. -/
@@ -778,8 +801,7 @@ inductive Op where
   /-- `select`: a vector built lane-wise from `a` (where the bool-vector `pred`'s lane is true)
   or `b` (false). -/
   | select (pred a b : Val)
-  /-- `@reduce`: fold the vector `a` with `op` (`reduce_optimized` is outside the subset, like
-  every other `*_optimized` tag). -/
+  /-- `@reduce`: fold the vector `a` with `op`. -/
   | reduce (op : ReduceOp) (a : Val)
   /-- `@shuffle`: a vector built lane-wise from `mask` reading `a` and, for a two-source shuffle,
   `b` (`none` for a single-source shuffle). -/
@@ -823,6 +845,10 @@ inductive Op where
   /-- `int_from_float` (`safe = false`) / `int_from_float_safe` (`safe = true`). The target int's
   signedness and width are the instruction's result type. -/
   | intFromFloat (safe : Bool) (a : Val)
+  /-- A flagged float operation (`FastBin`, `FastUn`). `Normalize` decodes one on integers as its strict
+  twin, and `FastMath.lower` gives the operands of the others the type `Ty.floatExpr`. -/
+  | fastBin (op : FastBin) (a b : Val)
+  | fastUn (op : FastUn) (a : Val)
   /-- `is_null`: true iff the optional `a` is `null`. -/
   | isNull (a : Val)
   /-- `is_non_null`: true iff the optional `a` holds a value. -/
@@ -960,9 +986,8 @@ inductive Op where
   `ref`). -/
   | asm (source : String) (isVolatile : Bool) (clobbers : Array String)
       (outputs inputs : Array AsmOperand)
-  /-- `ret_addr` (`@returnAddress()`), admitted only under `--allocator-model translated`: the
-  next value of the explicit return-address oracle (`Zig.returnAddress`,
-  `ZigLean/Mem/Basic.lean`), an arbitrary `usize` per query. Std mode rejects the tag. -/
+  /-- `ret_addr` (`@returnAddress()`): the next value of the explicit return-address oracle
+  (`Zig.returnAddress`, `ZigLean/Mem/Basic.lean`), an arbitrary `usize` per query. -/
   | retAddr
 
 structure SwitchCase where
@@ -976,6 +1001,45 @@ structure Inst where
   op : Op
 
 end
+
+/-- The strict operation with the operands of a flagged one. It has other results: only its typing
+and the analyses that both share read it. -/
+def FastBin.strict (op : FastBin) (a b : Val) : Op :=
+  match op with
+  | .arith op => .arith op .unchecked a b
+  | .quot => .divFloat a b
+  | .div op => .div op a b
+  | .cmp op => .cmp op a b
+
+/-- `FastBin.strict` for one operand; `none` for the conversions, which no AIR has. -/
+def FastUn.strict? (op : FastUn) (a : Val) : Option Op :=
+  match op with
+  | .neg => some (.neg a)
+  | .reduce op => some (.reduce op a)
+  | .toInt safe => some (.intFromFloat safe a)
+  | .leaf | .observe => none
+
+/-- The strict twin of a flagged operation; any other operation is its own. -/
+def Op.strictTwin (op : Op) : Op :=
+  match op with
+  | .fastBin o a b => o.strict a b
+  | .fastUn o a => (o.strict? a).getD op
+  | _ => op
+
+/-- The flagged operation whose strict twin is `op`; `none` where Sema has none. -/
+def Op.flagged? (op : Op) : Option Op :=
+  match op with
+  | .arith o .unchecked a b => some (.fastBin (.arith o) a b)
+  | .divFloat a b => some (.fastBin .quot a b)
+  | .div o a b => some (.fastBin (.div o) a b)
+  | .cmp o a b => some (.fastBin (.cmp o) a b)
+  | .neg a => some (.fastUn .neg a)
+  | .reduce o a => some (.fastUn (.reduce o) a)
+  | .intFromFloat safe a => some (.fastUn (.toInt safe) a)
+  | _ => none
+
+/-- `op` is a flagged float operation or one of their conversions. -/
+def Op.isFast (op : Op) : Bool := op matches .fastBin .. | .fastUn ..
 
 /-- `i` with `go` applied to each body it holds (every body-bearing `Op`). -/
 def Inst.mapBodies (go : Array Inst → Array Inst) (i : Inst) : Inst :=
@@ -1261,8 +1325,6 @@ structure Func where
   /-- The export's `fn_types`: the signature of every function type in `types`. Older exports and
   hand-built functions have none, and a rule that needs one rejects them (`Func.fnTyNotC?`). -/
   fnTypes : Array FnSig := #[]
-  /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
-  allocatorModel : AllocatorModel := .std
   /-- `--io-model` of the run that parsed this function (`IoModel`). -/
   ioModel : IoModel := .std
   /-- The OS component of the profile's target triple (`linux`, `macos`); empty for a legacy
@@ -1289,12 +1351,13 @@ structure Func where
 /-- `ty` with the layout `l` is a single or many pointer type through which an access is an ordinary
 memory access: not a slice, not `volatile` (a device access, L13), not `allowzero` (stored as
 `Zig.nullablePtrEnc`/`Zig.nullablePtrEncOf`, and a field pointer of it is `Zig.ptrProjectNonnull`
-before 0.16) and not a bit-pointer into a packed field. The AIR semantics (`Air2Lean.Sem`), its
+before 0.16), not a bit-pointer into a packed field and not a pointer to a lane of a vector (whose
+value is the vector's address: an access through it is not at that address). The AIR semantics (`Air2Lean.Sem`), its
 certificate fragment and `Raw.forwardReadOnlyCopies` share this definition. -/
 def plainPtrOf (ty : Option Ty) (l : Option Layout) : Bool :=
   match ty, l with
   | some (.ptr size _ _), some l =>
-    (size == "one" || size == "many") && !l.isVolatile && !l.allowzero && l.hostSize == 0
+    (size == "one" || size == "many") && !l.isVolatile && !l.allowzero && l.hostSize == 0 && !l.isLanePtr
   | _, _ => false
 
 /-- The type `t` of `f` is a plain pointer (`plainPtrOf`). -/
@@ -1320,13 +1383,14 @@ def Func.plainSlice (f : Func) (t : TyId) : Bool :=
     size == "slice" && !l.isVolatile && !l.allowzero && l.hostSize == 0
   | _, _ => false
 
-/-- A C pointer, or a single or many `allowzero` pointer (`nullablePtrTy`), not `volatile` and not a
-bit-pointer: address zero is a value of it. An access through it is an ordinary memory access,
+/-- A C pointer, or a single or many `allowzero` pointer (`nullablePtrTy`), not `volatile`, not a
+bit-pointer and not a pointer to a lane of a vector: address zero is a value of it. An access through it is an ordinary memory access,
 illegal at address zero; it is stored as `Zig.nullablePtrEnc`. -/
 def Func.nullPtr (f : Func) (t : TyId) : Bool :=
   match f.types[t]?, f.layouts[t]? with
   | some (.ptr size _ _), some l =>
-    (size == "c" || ((size == "one" || size == "many") && l.allowzero)) && !l.isVolatile && l.hostSize == 0
+    (size == "c" || ((size == "one" || size == "many") && l.allowzero)) && !l.isVolatile && l.hostSize == 0 &&
+      !l.isLanePtr
   | _, _ => false
 
 /-- A slice of an `allowzero` pointer, stored as `Zig.nullableSliceEnc`. -/
@@ -1340,6 +1404,10 @@ def Func.nullable (f : Func) (t : TyId) : Bool := f.nullPtr t || f.nullSlice t
 
 /-- A single, many or C pointer type of the AIR semantics: plain or nullable. -/
 def Func.ptrTy (f : Func) (t : TyId) : Bool := f.plainPtr t || f.nullPtr t
+
+/-- The type `t` is a pointer to one lane of a vector (`&v[i]`, `Layout.isLanePtr`), a bit-pointer or
+not. Its value is the vector's address, and the type names the lane. -/
+def Func.laneTy (f : Func) (t : TyId) : Bool := (f.layouts[t]?).any (·.isLanePtr)
 
 /-- A slice type of the AIR semantics: plain or of a nullable pointer. -/
 def Func.sliceTy (f : Func) (t : TyId) : Bool := f.plainSlice t || f.nullSlice t

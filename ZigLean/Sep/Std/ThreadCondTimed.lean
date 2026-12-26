@@ -22,8 +22,9 @@ takes it, and another waiter that is woken for it finds none and sleeps again, a
 one of several waiters takes. A signal posted after that counts the waiters that are left.
 
 **What `error.Timeout` says here**: nothing about the clock (the OS may end a timed wait at any time,
-premise OSF-01), so `Expired` is `True`. **The contract is conditional** on `Os.ElapsedFits V k`, which no
-premise gives: without it `Timer.read` can panic (`ZigLean/Sep/Std/ThreadTimer.lean`).
+premise OSF-01), so `Expired` is `True`. The contract is for a range `V` of the
+clock with `Os.ElapsedFits V k`, without which `Timer.read` can panic; premise OSK-03 gives the range
+`Os.FitsU64` (`ZigLean/Sep/Std/ThreadTimer.lean`).
 -/
 
 namespace Zig
@@ -302,8 +303,8 @@ theorem twait_wp (hC : C.Fits L P U ok) (hcost : P.cost = none) (hv : env.ClockL
 end
 
 /-- **`Thread.Condition` is a condition with a wait that can time out** (`CondTimedImpl`), over the
-program's `CondImpl` `base` with the same mutex, for a clock that OSK-01 allows (`ClockLt`) and under the
-hypothesis `ElapsedFits` on the clock of the code's timer (module doc). Its waits have no cancelation. -/
+program's `CondImpl` `base` with the same mutex, for a clock that OSK-01 allows (`ClockLt`) and a
+range `V` of the code's timer clock with `ElapsedFits` (module doc). Its waits have no cancelation. -/
 def implOf (base : CondImpl Tgt) (hc : base.c = X.M.c) (hv : env.ClockLt)
     (hV : ElapsedFits V X.TM.clock) :
     CondTimedImpl Tgt Io (T := BitVec 64) (fun _ => True) (fun _ => True) where

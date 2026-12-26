@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "models": [],
+  "interfaces": [
+    {
+      "interface": "std.Io",
+      "struct": "Io.VTable",
+      "contract": "Zig.clockOrdPre",
+      "premise": "EXT-05"
+    },
+    {
+      "interface": "Solver",
+      "struct": "deadline_budget.Solver",
+      "contract": "DeadlineBudget.Client.stepPre",
+      "premise": "EXT-05"
+    }
+  ]
+}
