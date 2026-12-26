@@ -257,7 +257,7 @@ theorem square_task (x : BitVec 32) (tgt : Tgt) (g : Gh Tgt) (hg : (squareProto 
 /-- The postcondition includes the scheduler's requirement that no child remains unjoined, and that
 the client freed its future's storage and the task's record (`Freed`). -/
 def squarePost (x v : BitVec 32) (_ : ThreadId → Gh Tgt) (m : Mem) (_ : Nat) : Prop :=
-  v = x * x ∧ joinedAll 0 m ∧ Freed m
+  v = x * x ∧ allConsumed m ∧ Freed m
 
 theorem consumed_size_lawful {α : Type} [Enc α] [LawfulEnc α] (v : α) :
     (Enc.encode ({ task := none, result := some v } : Future α)).size = Future.size α :=
@@ -281,7 +281,7 @@ theorem awaitValue_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
       (hdecode := fun v _ => LawfulEnc.decode_encode v),
     wp_await_settled (α := BitVec 32) (hsize := LawfulEnc.size_encode _)
       (hdecode := LawfulEnc.decode_encode _) (hund := undef_u32),
-    Inv.mainStep (α := BitVec 32), Inv.joinedAll_main (α := BitVec 32),
+    Inv.mainStep (α := BitVec 32), Inv.allConsumed_main (α := BitVec 32),
     Inv.freed (α := BitVec 32), main_owned (α := BitVec 32), main_threads (α := BitVec 32),
     Unshared.bext, Unshared.bauth, Unshared.up, List.mem_cons_self,
     storeFuture_at (α := BitVec 32), upd_upd, ownOf_main, filter_head, List.filter_nil,
@@ -345,7 +345,7 @@ theorem checked_task (x : BitVec 32) (tgt : Tgt) (g : Gh Tgt) (hg : (checkedProt
 set_option maxHeartbeats 1000000 in
 theorem awaitError_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
     (checkedProto x).WP 0 (Futures.awaitError io x)
-      (fun v _ m _ => v = checkedSpec x ∧ joinedAll 0 m ∧ Freed m)
+      (fun v _ m _ => v = checkedSpec x ∧ allConsumed m ∧ Freed m)
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   unfold Futures.awaitError
   obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl
@@ -357,7 +357,7 @@ theorem awaitError_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
     wp_await_settled (α := Except ErrName (BitVec 32)) (hsize := (checkedSpec_lawful x).1)
       (hdecode := (checkedSpec_lawful x).2) (hund := undef_zero),
     Inv.mainStep (α := Except ErrName (BitVec 32)),
-    Inv.joinedAll_main (α := Except ErrName (BitVec 32)),
+    Inv.allConsumed_main (α := Except ErrName (BitVec 32)),
     Inv.freed (α := Except ErrName (BitVec 32)),
     main_owned (α := Except ErrName (BitVec 32)), main_threads (α := Except ErrName (BitVec 32)),
     Unshared.bext, Unshared.bauth, Unshared.up, List.mem_cons_self,
@@ -461,7 +461,7 @@ attribute [local fsym_arith] consumed_size_canceled pending_size_canceled fut_al
 set_option maxHeartbeats 1000000 in
 theorem cancelValue_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
     (cancelProto x).WP 0 (Futures.cancelValue io x)
-      (fun v _ m _ => cancelResult x v ∧ joinedAll 0 m ∧ Freed m)
+      (fun v _ m _ => cancelResult x v ∧ allConsumed m ∧ Freed m)
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   unfold Futures.cancelValue
   obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl
@@ -474,7 +474,7 @@ theorem cancelValue_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
     wp_cancel_settled (α := Except ErrName (BitVec 32)) (hsize := (cancelSpec_lawful x _ _).1)
       (hdecode := (cancelSpec_lawful x _ _).2) (hund := undef_canceled),
     Inv.mainStep (α := Except ErrName (BitVec 32)),
-    Inv.joinedAll_main (α := Except ErrName (BitVec 32)),
+    Inv.allConsumed_main (α := Except ErrName (BitVec 32)),
     Inv.freed (α := Except ErrName (BitVec 32)),
     main_owned (α := Except ErrName (BitVec 32)), main_threads (α := Except ErrName (BitVec 32)),
     Unshared.bext, Unshared.bauth, Unshared.up, List.mem_cons_self,
@@ -539,7 +539,7 @@ theorem fill_task (tgt : Tgt) (g : Gh Tgt) (hg : fillProto.init tgt g)
 
 set_option maxHeartbeats 1500000 in
 theorem awaitOwned_main (σ : Placement) (io : Io) (x : BitVec 32) (n : Nat) :
-    fillProto.WP 0 (Futures.awaitOwned io x) (fun v _ m _ => v = x ∧ joinedAll 0 m ∧ Freed m)
+    fillProto.WP 0 (Futures.awaitOwned io x) (fun v _ m _ => v = x ∧ allConsumed m ∧ Freed m)
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   unfold Futures.awaitOwned
   obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl
@@ -622,7 +622,7 @@ the task stored through its captured pointer, `x`, with every task joined and ev
 theorem awaitOwned_result (env : Env) (henv : env.spawn = .available) {σ : Placement}
     (io : Io) (x : BitVec 32) {fuel : Nat} {o : Nat → Nat} {v : BitVec 32} {m : Mem}
     (h : (Sched.run env Futures.dispatch fuel o (Futures.awaitOwned io x) (Futures.mem0 σ)).run =
-      some (.ok (v, m))) : v = x ∧ joinedAll 0 m ∧ Freed m := by
+      some (.ok (v, m))) : v = x ∧ allConsumed m ∧ Freed m := by
   obtain ⟨_, _, hv⟩ := fillProto.run_sound env (Proto.of_available henv) Futures.dispatch
     (fun _ => .none) fill_task (fun _ _ _ _ _ hq => hq.2.1) rfl (awaitOwned_main σ io x) h
   exact hv
@@ -656,7 +656,7 @@ theorem pair_task (tgt : Tgt) (g : Gh Tgt) (hg : pairProto.init tgt g)
 
 set_option maxHeartbeats 1500000 in
 theorem awaitPair_main (σ : Placement) (io : Io) (x y : BitVec 32) (n : Nat) :
-    pairProto.WP 0 (Futures.awaitPair io x y) (fun _ _ m _ => joinedAll 0 m ∧ Freed m)
+    pairProto.WP 0 (Futures.awaitPair io x y) (fun _ _ m _ => allConsumed m ∧ Freed m)
       (fun _ => .none) { Futures.mem0 σ with current := 0 } n := by
   unfold Futures.awaitPair
   obtain ⟨ho, hp, ht, -⟩ := FOwned.start0_facts (σ := σ) (m := Futures.mem0 σ) rfl

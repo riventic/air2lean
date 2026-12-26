@@ -168,6 +168,13 @@ structure Ok (m : Mem) (A : ThreadId → Prop := fun _ => True)
   /-- Every plain write to the word happened before its newest message. -/
   plain : ∀ i l, W.Loc m i l → PlainLe m W.b W.o nb l.lastClock
 
+/-- A join call (`Thread.claim`) keeps the word. -/
+theorem Ok.claim {W : Word n nb} {m : Mem} {A : ThreadId → Prop} {D : (VClock → Prop) → ALoc → Prop}
+    {u : ThreadId} {rec : ThreadRec} (h : Ok W m A D) : Ok W (m.claimed u rec) A D :=
+  { h with
+    loc := by rw [AllLeOn_claimed]; exact h.loc
+    wfp := by rw [AllLeOn_claimed]; unfold SomeLe; rw [claimed_size]; exact h.wfp }
+
 /-- What a step that keeps the word keeps of a cell of it: the byte, the block's address, and
 whether the block is a `const` global. Not the block's size or mapping start: the owner of the
 block's extent can resize it, or unmap pages below the word (`Cell.norm` of the full-state

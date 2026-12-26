@@ -53,6 +53,11 @@ def Ph.count : Ph → Nat
   | .joins | .fin => 2
   | _ => 0
 
+/-- The kid's joiner while `main` is there: `main` from its join call on. -/
+def Ph.joiner : Ph → Option ThreadId
+  | .joins => some 0
+  | _ => Option.none
+
 /-- The thread has the permit. -/
 def Ph.holds : Ph → Bool
   | .work _ b _ => b
@@ -182,7 +187,7 @@ did not join yet. -/
 def Shape (Y : ThreadId → Ph) (m : Mem) : Prop :=
   m.threads[0]? = some { spawner := 0, joined := true } ∧
   ((m.threads.size = 1 ∧ Y 0 = .pre ∧ ∀ u, 1 ≤ u → Y u = .none) ∨
-   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false } ∧
+   (m.threads.size = 2 ∧ m.threads[1]? = some { spawner := 0, joined := false, joiner := (Y 0).joiner } ∧
     (Y 0 = .joins ∨ ∃ k ≤ 2, ∃ b s, Y 0 = .work k b s) ∧
     (Y 1 = .fin ∨ ∃ k ≤ 2, ∃ b s, Y 1 = .work k b s) ∧
     ∀ u, 2 ≤ u → Y u = .none))
@@ -252,7 +257,7 @@ theorem gives {semOf : Tgt → Option Ptr} : (proto semOf).Gives StructSite.env 
 omit [StructSite] in
 /-- `main`'s post: the result. -/
 def QM : Except ErrName (BitVec 32) → (ThreadId → Gh) → Mem → Nat → Prop :=
-  fun v _ m _ => v = .ok 4 ∧ joinedAll 0 m
+  fun v _ m _ => v = .ok 4 ∧ allConsumed m
 
 end SemCounter
 end Zig
