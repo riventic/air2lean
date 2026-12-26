@@ -79,8 +79,13 @@ class Options(unittest.TestCase):
 
 class Reasons(unittest.TestCase):
     def test_a_class_has_no_names(self):
-        same = [census.reason_class(r) for r in ('a callee outside `demo.f`', 'a callee outside `mem.eql__anon_12`')]
-        self.assertEqual(same[0], same[1])
+        for one, other in (('calls `demo.f`, which is outside the fragment', 'calls `g`, which is outside the fragment'),
+                           ('inst 3: an indirect call', 'inst 12: an indirect call'),
+                           ('a parameter of the struct `A`, whose field `x` has a type outside the fragment',
+                            'a parameter of the struct `B`, whose field `y` has a type outside the fragment')):
+            self.assertEqual(census.reason_class(one), census.reason_class(other))
+        kept = '`@returnAddress`: the return-address oracle `Zig.returnAddress` (not staged)'
+        self.assertEqual(census.reason_class(kept), kept)
 
     def test_a_function_counts_once_per_reason(self):
         record = {**COVERED, 'outside': ['add: a vector operand', 'sub: a vector operand', 'shl: a shift']}

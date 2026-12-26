@@ -274,17 +274,17 @@ def check_flags(binary, work):
         assert duplicate.returncode == 1 and 'duplicate --canon-certificate' in duplicate.stderr, duplicate
     clash = run(binary, 'basic', out, '--canon-trace-json', str(out))
     assert clash.returncode == 1 and '--canon-trace-json must not name another output' in clash.stderr, clash
-    census = '--semantics-census-json'
-    clash = run(binary, 'basic', out, census, str(out))
-    assert clash.returncode == 1 and f'{census} must not name another output' in clash.stderr, clash
-    twice = run(binary, 'basic', out, census, 'a.json', census, 'b.json')
-    assert twice.returncode == 1 and f'duplicate {census}' in twice.stderr, twice
+    counted = '--semantics-census-json'
+    clash = run(binary, 'basic', out, counted, str(out))
+    assert clash.returncode == 1 and f'{counted} must not name another output' in clash.stderr, clash
+    twice = run(binary, 'basic', out, counted, 'a.json', counted, 'b.json')
+    assert twice.returncode == 1 and f'duplicate {counted}' in twice.stderr, twice
     for flags in (['--canon-certificate'], ['--model-registry-template'], ['--split-modules', 'Flags']):
-        clash = run(binary, 'basic', out, census, str(work / 's.json'), *flags)
-        assert clash.returncode == 1 and f'{census} cannot be combined' in clash.stderr, clash
+        clash = run(binary, 'basic', work / 'Flags.lean', counted, str(work / 's.json'), *flags)
+        assert clash.returncode == 1 and f'{counted} cannot be combined' in clash.stderr, clash
     refused = run(binary, 'basic', out, '--model-registry', str(ROOT / 'tests/roadmap/interfaces/registry-alloc.json'),
                   '--air-certificate', str(work / 'r.lean'), '--air-certificate-import', 'M')
-    assert refused.returncode == 1 and '--model-registry' in refused.stderr, refused
+    assert refused.returncode == 1 and 'cannot be combined with model registries' in refused.stderr, refused
     clash = run(binary, 'basic', out, '--canon-trace-json', str(work / 't.json'), '--canon-certificate')
     assert clash.returncode == 1 and 'cannot be combined' in clash.stderr, clash
     extra = run(binary, 'basic', out, '--canon-certificate', 'unexpected.lean')
@@ -454,7 +454,7 @@ def check_census(binary, work):
     assert name == 'floats.hypot2.json' and reason.startswith('libm: float transcendental'), (name, reason)
     rejected = counted(lambda text: text.replace('"sqrt"', '"no_such_tag"'))
     assert [(code, [name for _, name, _ in groups['examples/floats']]) for code, groups in rejected['rejected'].items()] \
-        == [('UNKNOWN_TAG', ['floats.hypot2.json'])], rejected['rejected']
+        == [('AIR_DECODE', ['floats.hypot2.json'])], rejected['rejected']
     assert census.compare(rejected, base)[0][0][0] == 'rejected'
 
 

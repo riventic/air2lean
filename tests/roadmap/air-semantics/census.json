@@ -1,0 +1,266 @@
+{"schema": "air2lean-semantics-census/1",
+ "note": "Upper bounds, a reviewed expectation: functions by reason and export group. census.py update writes it (docs/air-semantics.md, Census).",
+ "semantics": {
+  "`@fieldParentPtr` to a packed struct, a union, a tuple or a struct without a layout (stage 4)":
+   {"illegal-behavior": 17},
+  "`@memset` of items without a memory encoding (stage 4)":
+   {"alloc-fba": 14, "big-endian": 24, "pointer-width": 44},
+  "`@returnAddress`: the return-address oracle `Zig.returnAddress` (not staged)":
+   {"alloc-arena": 50, "alloc-budget": 12, "alloc-fba": 63, "alloc-pools": 3, "alloc-slots": 12, "alloc-translated": 108, "alloc-wrappers": 4, "allocation-policy": 25, "big-endian": 48, "byte-sentinel": 16, "emit-large": 11, "error-tracing": 4, "examples/lists": 24, "interfaces": 436, "loop-tactics": 15, "perf-budgets": 8, "pointer-atomics": 18, "pointer-width": 32, "try-pointers": 8},
+  "`Io.async` and `Io.Future`: a future's task writes a result record (stage 6)":
+   {"futures": 26, "opaque-pointers": 16},
+  "`anyerror`, an inferred or an empty error set in memory on its own, or a set whose layout is not the error integer's (not staged)":
+   {"global-init": 2},
+  "`set_union_tag` of a tagged union whose layout is not the compiler's rule (stage 4)":
+   {"noreturn-variants": 11},
+  "`std.Io.Future` values (stage 6)":
+   {"futures": 26, "opaque-pointers": 16},
+  "`std.Io.Group` values (stage 6)":
+   {"cond-cancel": 2, "examples/iogroup": 6, "opaque-pointers": 26, "perf-budgets": 2, "spawn-failure": 2, "thread-tuples": 4},
+  "`undefined` operands (not staged)":
+   {"address-reuse": 1, "allocation-policy": 2, "undef-operands": 140},
+  "a field of an `extern` union of a type without a memory encoding, or at a big-endian or 32-bit target (not staged)":
+   {"big-endian": 8},
+  "a float in memory under an alignment cap or at a target without its encoding (not staged)":
+   {"big-endian": 84, "global-init": 2, "lang-long-tail": 2, "pointer-width": 40},
+  "a function outside the program (an external or std model, stage 6)":
+   {"address-reuse": 7, "alloc-arena": 15, "alloc-fba": 7, "alloc-translated": 48, "allocation-policy": 17, "big-endian": 6, "byte-sentinel": 8, "c-libc": 1, "cond-broadcast": 1, "cond-timed": 18, "env-boundaries": 40, "event-reuse": 6, "event-timed": 14, "examples/layout": 4, "examples/lists": 3, "examples/slices": 4, "examples/threadsync": 20, "examples/variants": 8, "extern-calls": 1, "futures": 2, "global-init": 38, "host-imports": 16, "idle-loops": 1, "interfaces": 286, "io-clock": 8, "io-open": 4, "io-threaded": 14, "perf-budgets": 4, "registry-width": 16, "runtime-tags": 4, "thread-rwlock": 12, "unfair-lock": 38, "union-bases": 8},
+  "a pointer cast to a type without an alignment in the export (not staged)":
+   {"extern-abi": 2},
+  "a slicing of a volatile or bit-packed pointer (not staged)":
+   {"allocation-policy": 3, "examples/lists": 2, "interfaces": 3, "loop-tactics": 3, "perf-budgets": 1},
+  "a store of a vector's lane at a runtime index through the vector's pointer (stage 5)":
+   {"lang-long-tail": 10, "pointer-width": 12, "vector-layouts": 4},
+  "a switch on a `bool` or an error (stage 4)":
+   {"big-endian": 6, "cond-cancel": 2, "cond-late": 1, "cond-timed": 16, "event-reuse": 4, "event-timed": 8, "examples/layout": 8, "examples/sync": 3, "examples/threadsync": 20, "io-open": 1, "io-threaded": 4, "lang-long-tail": 4, "noreturn-memory": 3, "opaque-pointers": 4, "packed-casts": 6, "perf-budgets": 2, "runtime-tags": 4, "thread-rwlock": 12, "tuple-memory": 4},
+  "a tagged union in memory whose layout is not the compiler's rule, or with a part without a memory encoding (stage 4)":
+   {"big-endian": 28, "examples/variants": 6, "global-init": 48, "noreturn-variants": 25},
+  "a thread's handle or `std.Io` in memory (stage 6)":
+   {"cond-cancel": 8, "detached-threads": 8, "examples/iogroup": 9, "examples/sync": 69, "examples/threads": 6, "perf-budgets": 19, "pointer-width": 32, "two-locks": 20},
+  "a type nested deeper than optionals and error unions go":
+   {"cond-cancel": 3, "cond-late": 1, "cond-timed": 12, "cond-timeout": 5, "deadline-budget": 4, "env-boundaries": 16, "error-tracing": 4, "event-reuse": 16, "event-timed": 12, "examples/threadsync": 15, "global-init": 4, "io-clock": 24, "io-open": 21, "io-threaded": 20, "packed-casts": 44, "struct-values": 10, "thread-rwlock": 12},
+  "a vector in memory whose lanes or layout have no memory encoding here (stage 5)":
+   {"big-endian": 146, "global-init": 12, "pointer-width": 52, "vector-layouts": 24},
+  "aggregate constants with a pointer part (stage 4)":
+   {"examples/layout": 4, "global-init": 4, "perf-budgets": 1, "undef-operands": 4},
+  "aggregate constants with an `undefined` part (stage 4)":
+   {"alloc-arena": 15, "alloc-translated": 72, "allocation-policy": 13, "global-init": 53, "undef-operands": 9},
+  "aggregates in memory with a part that has no memory encoding (stage 4)":
+   {"alloc-fba": 18, "big-endian": 437, "c-ptr-arith": 85, "const-bases": 22, "examples/layout": 4, "examples/threads": 6, "extern-abi": 4, "global-init": 24, "host-imports": 4, "noreturn-variants": 1, "perf-budgets": 2, "pointer-bytes": 4, "pointer-width": 61, "struct-values": 9, "wasm-correspondence": 4},
+  "an `array_to_vector` between types of different lengths or item types":
+   {"fast-math": 2, "vector-layouts": 6, "zig017": 5},
+  "an enum in memory whose tag has no memory encoding at this target (not staged)":
+   {"big-endian": 16, "examples/variants": 3, "global-init": 2},
+  "an error union in memory whose payload has no memory encoding, or whose layout is not the error integer's rule (stage 4)":
+   {"alloc-fba": 4, "big-endian": 16, "examples/layout": 4, "global-init": 28, "noreturn-memory": 3, "perf-budgets": 1, "pointer-width": 3},
+  "an item, through its pointer, of a vector whose lanes have no byte of their own (stage 5)":
+   {"lang-long-tail": 8},
+  "casts other than integer to integer, between an integer and a float, between pointers, between a pointer and its address, between slices, between error sets and between an array and a vector of its items (stage 4)":
+   {"aggregate-casts": 40, "asm-crc32": 8, "big-endian": 76, "lang-long-tail": 42, "nan-bits": 3, "packed-casts": 369, "std-sha2": 12, "tuple-memory": 9},
+  "comparisons of slices, optionals and errors (stage 4)":
+   {"alloc-arena": 5, "allocation-policy": 1, "build-modes": 4, "enc-exactness": 7, "error-tracing": 4, "global-init": 22, "illegal-behavior": 4, "lang-long-tail": 16, "packed-casts": 8, "tuple-memory": 4, "union-field-write": 4},
+  "error unions in memory of a payload without a memory encoding (stage 4)":
+   {"global-init": 16},
+  "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)":
+   {"fast-math": 12},
+  "fields of packed structs and unions (stage 4)":
+   {"address-reuse": 1, "alloc-arena": 10, "alloc-budget": 4, "alloc-fba": 7, "alloc-translated": 24, "alloc-wrappers": 1, "allocation-policy": 5, "big-endian": 142, "deadline-budget": 2, "emit-large": 3, "env-boundaries": 8, "global-init": 2, "interfaces": 4, "io-clock": 6, "io-open": 4, "noreturn-variants": 11, "null-pointers": 4, "opaque-pointers": 20, "packed-casts": 11, "pointer-atomics": 3, "tuple-memory": 22},
+  "flagged float operations: `Zig.Float.fastObserve` picks one of many results, premise MTH-09 (not staged)":
+   {"fast-math": 63},
+  "float `@divExact` with safety: the generated code makes an inexact quotient illegal behaviour, which the AIR's `div_trunc` under its check does not state (stage 5)":
+   {"examples/floatops": 16, "illegal-behavior": 1, "perf-budgets": 1},
+  "float transcendental functions: `Zig.Float.libmCall` picks an opaque function, premise MTH-02 (stage 5)":
+   {"examples/floatops": 70, "libm-contract": 20, "perf-budgets": 5, "wasm-correspondence": 8},
+  "indirect calls (stage 6)":
+   {"address-reuse": 3, "alloc-arena": 45, "alloc-budget": 28, "alloc-fba": 49, "alloc-pools": 3, "alloc-slots": 12, "alloc-translated": 132, "alloc-wrappers": 17, "allocation-policy": 28, "big-endian": 48, "byte-sentinel": 12, "callbacks": 19, "cond-cancel": 9, "cond-late": 13, "cond-timeout": 9, "deadline-budget": 4, "emit-large": 11, "env-boundaries": 12, "event-reuse": 11, "examples/layout": 8, "examples/lists": 21, "extern-abi": 181, "global-init": 28, "interfaces": 406, "io-clock": 12, "io-open": 25, "io-threaded": 38, "loop-tactics": 15, "map-adt": 16, "opaque-pointers": 16, "perf-budgets": 9, "pointer-atomics": 18, "pointer-width": 32, "try-pointers": 8, "undef-operands": 8},
+  "inline assembly: its meaning is the A01 effect contract (not staged)":
+   {"asm-a64": 42, "asm-crc32": 12, "asm-effects": 24, "examples/asm": 16, "idle-loops": 1, "perf-budgets": 4, "volatile-effects": 6},
+  "labeled switch loops (stage 4)":
+   {"runtime-tags": 4},
+  "names at a target without 64-bit pointers (not staged)":
+   {"pointer-width": 32},
+  "optional and error-union constants with a payload that is no integer, enum, float, `bool` or `void` (stage 4)":
+   {"alloc-arena": 15, "alloc-budget": 8, "alloc-fba": 21, "alloc-pools": 1, "alloc-slots": 8, "alloc-translated": 44, "alloc-wrappers": 2, "allocation-policy": 9, "big-endian": 33, "byte-sentinel": 4, "deadline-budget": 2, "emit-large": 6, "env-boundaries": 8, "examples/layout": 4, "examples/lists": 9, "extern-abi": 69, "global-init": 40, "interfaces": 168, "io-clock": 6, "io-open": 4, "lang-long-tail": 4, "loop-tactics": 6, "opaque-pointers": 4, "perf-budgets": 4, "pointer-atomics": 9, "pointer-width": 16, "try-pointers": 4, "tuple-memory": 8, "undef-operands": 8},
+  "optionals in memory (stage 4)":
+   {"big-endian": 48, "const-bases": 4, "examples/layout": 4, "global-init": 20, "perf-budgets": 1, "pointer-bytes": 2, "pointer-width": 12},
+  "optionals in memory of a payload without a memory encoding (stage 4)":
+   {"big-endian": 8, "const-bases": 6, "global-init": 36},
+  "pointer constants of a type that is no pointer of the interpreter (not staged)":
+   {"lang-long-tail": 4, "packed-casts": 34, "packed-fields": 15},
+  "pointers to a global without a block in the interpreter's initial memory: the program has an `extern` or `threadlocal` global or an initial value without a memory encoding (`withGlobals`, not staged)":
+   {"alloc-fba": 4, "big-endian": 80, "const-bases": 196, "const-locals": 1, "detached-threads": 20, "extern-abi": 38, "global-init": 659, "host-imports": 8, "io-threaded": 16, "lang-long-tail": 39, "nan-bits": 28, "opaque-pointers": 2, "pointer-width": 112, "tuple-memory": 40, "union-bases": 56},
+  "pointers to a lane of a vector (stage 5)":
+   {"big-endian": 206, "examples/layout": 2, "lang-long-tail": 93, "packed-casts": 2, "perf-budgets": 2, "pointer-width": 41, "vector-layouts": 308, "zig017": 2},
+  "slice constants (stage 4)":
+   {"alloc-arena": 45, "alloc-budget": 8, "alloc-fba": 48, "alloc-pools": 1, "alloc-slots": 4, "alloc-translated": 32, "alloc-wrappers": 2, "allocation-policy": 5, "const-bases": 5, "examples/lists": 8, "global-init": 4, "interfaces": 106, "io-open": 4, "lang-long-tail": 7, "loop-tactics": 6, "perf-budgets": 2, "pointer-width": 8, "tuple-memory": 4, "union-bases": 4},
+  "slices in memory (stage 4)":
+   {"alloc-fba": 14, "big-endian": 48, "const-bases": 6, "global-init": 2, "pointer-width": 52},
+  "thread-local globals (stage 6)":
+   {"global-init": 20, "io-threaded": 4, "lang-long-tail": 15, "thread-locals": 6},
+  "vectors of float lanes (stage 5)":
+   {"examples/vectors": 16, "fast-math": 8, "illegal-behavior": 1, "lang-long-tail": 34, "mul-add-lowering": 8, "nan-bits": 4, "packed-casts": 9, "perf-budgets": 4, "pointer-width": 2, "vector-layouts": 53, "zig017": 5},
+  "vectors of lanes that are no integer, float, `bool` or pointer":
+   {"fast-math": 4},
+  "volatile or bit-packed pointers (not staged)":
+   {"big-endian": 80, "examples/layout": 4, "global-init": 2, "perf-budgets": 1, "volatile-effects": 5}},
+ "certificates": {
+  "a bitcast outside the fragment":
+   {"aggregate-casts": 8, "alloc-fba": 6, "big-endian": 6, "c-libc": 1, "extern-abi": 5, "illegal-behavior": 4, "opaque-pointers": 4, "pointer-atomics": 3, "pointer-bytes": 16, "pointer-width": 8, "undef-operands": 28},
+  "a call with a C-ABI conversion (`Func.abiCalls`)":
+   {"c-libc": 1, "extern-abi": 202},
+  "a comparison of values that are no integers, floats or pointers":
+   {"allocation-policy": 2, "cond-cancel": 1, "cond-timed": 8, "event-reuse": 4, "event-timed": 8, "examples/threadsync": 10, "examples/variants": 8, "illegal-behavior": 4, "io-threaded": 2, "lang-long-tail": 16, "opaque-pointers": 4, "packed-casts": 8, "perf-budgets": 1, "thread-rwlock": 8, "undef-operands": 8},
+  "a field of a value that is no struct of the fragment":
+   {"examples/layout": 4, "null-pointers": 4, "perf-budgets": 1, "runtime-tags": 12},
+  "a field pointer outside the fragment":
+   {"big-endian": 93, "build-modes": 4, "cond-timed": 2, "enc-exactness": 8, "event-timed": 2, "examples/layout": 26, "examples/threadsync": 1, "global-init": 5, "io-threaded": 2, "lang-long-tail": 36, "nan-bits": 4, "null-pointers": 1, "opaque-pointers": 8, "packed-casts": 40, "packed-fields": 3, "perf-budgets": 6, "pointer-bytes": 6, "pointer-width": 12, "tuple-memory": 14, "union-field-write": 36},
+  "a function with a slice parameter and a local whose address is taken (`Sem.roBody`)":
+   {"build-modes": 1},
+  "a load of a type outside the fragment":
+   {"alloc-arena": 15, "alloc-fba": 11, "alloc-translated": 16, "allocation-policy": 6, "big-endian": 20, "build-modes": 2, "c-libc": 1, "c-ptr-arith": 88, "cond-cancel": 6, "cond-timed": 4, "const-bases": 4, "const-locals": 1, "emit-large": 3, "enc-exactness": 4, "error-width": 53, "event-reuse": 2, "event-timed": 4, "examples/atomics": 2, "examples/iogroup": 3, "examples/layout": 35, "examples/slices": 4, "examples/sync": 37, "examples/threadsync": 5, "examples/vectors": 4, "extern-abi": 1, "fast-math": 12, "global-init": 12, "illegal-behavior": 3, "lang-long-tail": 12, "loop-tactics": 2, "map-adt": 8, "noreturn-variants": 9, "null-pointers": 10, "opaque-pointers": 12, "packed-casts": 3, "perf-budgets": 19, "pointer-atomics": 3, "pointer-bytes": 18, "pointer-width": 23, "queue-adt": 14, "runtime-tags": 14, "thread-rwlock": 4, "try-pointers": 176, "two-locks": 15, "union-bases": 8, "union-field-write": 8, "vector-layouts": 22},
+  "a load of a type outside the fragment (memory has no structs at this target: `Sem.hasDicts`)":
+   {"big-endian": 40, "pointer-bytes": 6, "pointer-width": 18, "struct-values": 3},
+  "a local that the translator and the semantics place differently":
+   {"architecture-audit": 1, "opaque-pointers": 6, "packed-casts": 4, "struct-values": 2},
+  "a non-integer result":
+   {"alloc-arena": 3, "alloc-fba": 4, "alloc-translated": 10, "allocation-policy": 2, "architecture-audit": 1, "big-endian": 27, "build-modes": 7, "cond-broadcast": 2, "cond-timed": 6, "event-reuse": 4, "event-timed": 6, "examples/threadsync": 11, "examples/variants": 16, "global-init": 1, "idle-loops": 1, "interfaces": 1, "io-threaded": 2, "perf-budgets": 2, "thread-rwlock": 8, "zig017": 1},
+  "a parameter of a struct nested deeper than `Sem.argsOk` checks":
+   {"alloc-arena": 10, "alloc-translated": 4, "struct-values": 5},
+  "a parameter of the packed struct `…`":
+   {"alloc-arena": 5, "alloc-translated": 4, "big-endian": 36, "bitcast-017": 1, "build-modes": 4, "examples/layout": 8, "packed-casts": 17, "perf-budgets": 2, "pointer-width": 4, "struct-values": 5, "undef-operands": 4},
+  "a parameter of the struct `…`, whose field `…` has a type outside the fragment":
+   {"opaque-pointers": 8},
+  "a parameter of the struct `…`, whose field `…` has an error of a declared set or a payload outside the fragment":
+   {"struct-values": 5},
+  "a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these":
+   {"aggregate-casts": 36, "alloc-arena": 10, "alloc-fba": 32, "allocation-policy": 9, "architecture-audit": 3, "big-endian": 162, "bitcast-017": 2, "c-libc": 1, "cond-timed": 20, "error-tracing": 16, "error-width": 81, "event-reuse": 8, "event-timed": 16, "examples/layout": 16, "examples/pointers": 10, "examples/slices": 4, "examples/threadsync": 25, "examples/variants": 32, "examples/vectors": 12, "extern-abi": 41, "global-init": 16, "illegal-behavior": 25, "io-open": 18, "io-threaded": 44, "lang-long-tail": 39, "loop-tactics": 31, "mul-add-lowering": 8, "noreturn-variants": 8, "null-pointers": 28, "opaque-pointers": 58, "packed-casts": 178, "perf-budgets": 14, "pointer-atomics": 3, "pointer-width": 4, "runtime-tags": 8, "thread-rwlock": 12, "tuple-memory": 4, "undef-operands": 20, "vector-layouts": 125, "volatile-effects": 5, "zig017": 18},
+  "a register local inside a nested body":
+   {"c-ptr-arith": 1, "emit-large": 1, "extern-abi": 2, "loop-tactics": 4},
+  "a register local read before it is set":
+   {"asm-crc32": 12, "c-ptr-arith": 1, "examples/slices": 4, "extern-abi": 8, "lang-long-tail": 20, "loop-tactics": 4, "perf-budgets": 1, "wasm-correspondence": 8},
+  "a register local set after a loop":
+   {"allocation-policy": 2},
+  "a result of the packed struct `…`":
+   {"alloc-arena": 5, "alloc-translated": 4, "examples/layout": 8, "extern-abi": 1, "packed-casts": 4, "packed-fields": 5, "perf-budgets": 2},
+  "a return type that is not an integer, float, bool, vector, enum, error, plain pointer, slice, void or struct of these, or an optional or error union of one":
+   {"aggregate-casts": 16, "air-semantics": 2, "alloc-arena": 5, "alloc-fba": 8, "alloc-translated": 4, "big-endian": 204, "bitcast-017": 2, "examples/layout": 8, "examples/vectors": 4, "illegal-behavior": 1, "lang-long-tail": 46, "noreturn-variants": 4, "null-pointers": 4, "opaque-pointers": 4, "packed-casts": 18, "perf-budgets": 3, "pointer-width": 28, "runtime-tags": 4, "zig017": 1},
+  "a shift whose count can reach the width":
+   {"bitops-native": 6, "extern-abi": 1, "illegal-behavior": 35, "lang-long-tail": 5},
+  "a slice parameter whose items are not integers, `bool` or structs of these":
+   {"examples/floats": 10, "examples/variants": 8, "loop-tactics": 1, "perf-budgets": 3},
+  "a slice parameter whose items are not integers, `bool` or structs of these (memory has no structs at this target: `Sem.hasDicts`)":
+   {"struct-values": 3},
+  "a slicing (the translator checks its bounds, which no AIR operation does)":
+   {"alloc-fba": 18, "alloc-translated": 44, "allocation-policy": 5, "asm-crc32": 24, "build-modes": 1, "emit-large": 3, "examples/slices": 12, "extern-abi": 3, "illegal-behavior": 12, "loop-tactics": 34, "null-pointers": 12, "perf-budgets": 3, "pointer-width": 4, "runtime-tags": 4, "std-sha2": 24, "tuple-memory": 4},
+  "a splat to a type outside the fragment":
+   {"c-libc": 5, "illegal-behavior": 1},
+  "a split body (`<fn>.part<id>` definitions)":
+   {"emit-large": 3, "lang-long-tail": 16, "std-sha2": 8, "vector-layouts": 8},
+  "a store of a type outside the fragment":
+   {"address-reuse": 2, "alloc-arena": 54, "alloc-fba": 22, "alloc-translated": 92, "allocation-policy": 14, "big-endian": 94, "build-modes": 6, "emit-large": 12, "enc-exactness": 13, "error-tracing": 8, "error-width": 52, "examples/layout": 14, "examples/sync": 32, "examples/threads": 6, "examples/vectors": 4, "fast-math": 4, "global-init": 6, "io-threaded": 6, "lang-long-tail": 83, "nan-bits": 8, "noreturn-memory": 3, "noreturn-variants": 6, "null-pointers": 16, "opaque-pointers": 9, "perf-budgets": 13, "pointer-atomics": 15, "pointer-width": 26, "queue-adt": 10, "try-pointers": 12, "tuple-memory": 1, "two-locks": 5, "union-field-write": 4, "vector-layouts": 20},
+  "a store of a type outside the fragment (memory has no structs at this target: `Sem.hasDicts`)":
+   {"big-endian": 208, "global-init": 4, "pointer-width": 12, "struct-values": 3},
+  "a switch on a non-integer":
+   {"big-endian": 6, "c-libc": 1, "cond-cancel": 1, "cond-timed": 13, "event-reuse": 5, "event-timed": 9, "examples/sync": 3, "examples/threadsync": 17, "examples/variants": 16, "extern-abi": 1, "global-init": 2, "idle-loops": 1, "io-threaded": 6, "lang-long-tail": 4, "loop-tactics": 4, "perf-budgets": 2, "thread-rwlock": 10},
+  "a tag name outside the fragment":
+   {"pointer-width": 8},
+  "a translation with a model registry (`--air-certificate` takes none)":
+   {"address-reuse": 12, "alloc-budget": 134, "alloc-pools": 34, "alloc-slots": 90, "alloc-wrappers": 53, "big-endian": 84, "byte-sentinel": 72, "callbacks": 47, "cond-cancel": 30, "cond-late": 39, "cond-timeout": 29, "deadline-budget": 28, "env-boundaries": 200, "event-reuse": 43, "examples/lists": 126, "extern-calls": 1, "futures": 6, "host-imports": 16, "interfaces": 1654, "io-clock": 168, "io-open": 121, "loop-tactics": 87, "map-adt": 40, "perf-budgets": 42, "pointer-atomics": 54, "pointer-width": 288, "registry-width": 16, "try-pointers": 36},
+  "a vector operand outside the fragment":
+   {"allocation-policy": 1, "c-libc": 2, "examples/vectors": 12, "extern-abi": 1, "illegal-behavior": 4, "perf-budgets": 3},
+  "an access through a pointer outside the fragment":
+   {"address-reuse": 4, "aggregate-casts": 16, "alloc-arena": 22, "alloc-fba": 10, "alloc-translated": 66, "allocation-policy": 20, "big-endian": 210, "bitcast-017": 5, "build-modes": 14, "const-bases": 109, "detached-threads": 48, "emit-large": 6, "enc-exactness": 52, "examples/layout": 22, "examples/slices": 8, "examples/variants": 8, "extern-abi": 12, "global-init": 565, "host-imports": 4, "illegal-behavior": 4, "io-threaded": 10, "lang-long-tail": 60, "nan-bits": 28, "opaque-pointers": 12, "packed-casts": 283, "packed-fields": 24, "perf-budgets": 9, "pointer-atomics": 6, "pointer-width": 244, "runtime-tags": 4, "tuple-memory": 80, "undef-operands": 10, "union-bases": 8, "zig017": 2},
+  "an aggregate outside the fragment":
+   {"allocation-policy": 2, "big-endian": 110, "illegal-behavior": 43, "lang-long-tail": 2, "loop-tactics": 12, "nan-bits": 8, "pointer-width": 36, "vector-layouts": 68},
+  "an atomic op on a type outside the fragment":
+   {"alloc-arena": 25, "alloc-translated": 20, "atomic-arms": 15, "examples/iogroup": 3, "examples/sync": 5, "examples/threads": 6, "io-threaded": 42, "loop-tactics": 2, "perf-budgets": 3},
+  "an indirect call":
+   {"address-reuse": 2, "alloc-translated": 24, "allocation-policy": 3, "examples/layout": 4, "extern-abi": 60, "global-init": 12, "io-threaded": 22, "map-adt": 8, "opaque-pointers": 4, "perf-budgets": 1},
+  "an instruction outside the fragment":
+   {"address-reuse": 1, "alloc-arena": 50, "alloc-fba": 52, "alloc-translated": 100, "allocation-policy": 35, "architecture-audit": 3, "asm-a64": 30, "asm-crc32": 16, "asm-effects": 21, "big-endian": 75, "build-modes": 8, "cond-cancel": 2, "const-bases": 18, "emit-large": 17, "enc-exactness": 3, "env-boundaries": 2, "error-width": 4, "examples/asm": 12, "examples/atomics": 6, "examples/floatops": 70, "examples/layout": 28, "examples/pointers": 10, "examples/slices": 16, "examples/threads": 6, "fast-math": 51, "global-init": 98, "idle-loops": 1, "illegal-behavior": 56, "io-threaded": 16, "lang-long-tail": 50, "libm-contract": 20, "map-adt": 8, "noreturn-variants": 5, "null-pointers": 23, "opaque-pointers": 4, "perf-budgets": 23, "pointer-atomics": 12, "pointer-bytes": 4, "pointer-width": 4, "queue-adt": 6, "runtime-tags": 30, "struct-values": 5, "thread-locals": 4, "thread-tuples": 4, "tuple-memory": 15, "undef-operands": 4, "volatile-effects": 6, "wasm-correspondence": 8},
+  "an item load outside the fragment":
+   {"big-endian": 34, "fast-math": 4, "lang-long-tail": 6, "loop-tactics": 2, "null-pointers": 4, "pointer-width": 11},
+  "an item load outside the fragment (memory has no structs at this target: `Sem.hasDicts`)":
+   {"big-endian": 72, "extern-abi": 2, "pointer-width": 34},
+  "an operand outside the fragment":
+   {"address-reuse": 3, "alloc-arena": 81, "alloc-fba": 69, "alloc-translated": 156, "allocation-policy": 37, "asm-a64": 12, "asm-effects": 3, "big-endian": 108, "build-modes": 7, "c-libc": 3, "c-ptr-arith": 1, "cond-broadcast": 1, "cond-timed": 13, "const-bases": 101, "const-locals": 1, "emit-large": 12, "enc-exactness": 48, "event-reuse": 7, "event-timed": 13, "examples/asm": 4, "examples/layout": 12, "examples/slices": 4, "examples/threads": 12, "examples/threadsync": 22, "extern-abi": 18, "extern-calls": 6, "global-init": 49, "interfaces": 4, "io-threaded": 26, "lang-long-tail": 13, "loop-tactics": 5, "map-adt": 8, "noalias": 2, "noreturn-memory": 4, "noreturn-variants": 6, "opaque-pointers": 39, "packed-casts": 20, "packed-fields": 1, "perf-budgets": 7, "pointer-atomics": 9, "pointer-bytes": 6, "pointer-width": 44, "thread-rwlock": 14, "tuple-memory": 12, "undef-locals": 7, "undef-operands": 219, "union-bases": 52, "vector-layouts": 152, "wasm-correspondence": 8},
+  "an optional outside the fragment":
+   {"address-reuse": 6, "alloc-arena": 5, "alloc-translated": 32, "allocation-policy": 11, "atomic-arms": 5, "extern-abi": 1, "global-init": 20, "io-threaded": 8, "opaque-pointers": 4, "pointer-width": 4, "undef-operands": 4},
+  "an overflow builtin on vectors":
+   {"bitops": 2, "examples/vectors": 4, "perf-budgets": 1},
+  "calls `…`, which is outside the fragment":
+   {"address-reuse": 5, "alloc-arena": 35, "alloc-fba": 19, "alloc-translated": 64, "allocation-policy": 26, "asm-a64": 3, "asm-crc32": 12, "asm-effects": 3, "big-endian": 34, "build-modes": 2, "c-libc": 11, "cond-broadcast": 3, "cond-cancel": 1, "cond-timed": 76, "const-locals": 1, "emit-large": 6, "event-reuse": 28, "event-timed": 44, "examples/atomics": 28, "examples/layout": 4, "examples/sync": 33, "examples/threads": 6, "examples/threadsync": 120, "examples/variants": 8, "extern-abi": 6, "global-init": 16, "interfaces": 4, "io-threaded": 28, "lang-long-tail": 114, "libm-contract": 20, "map-adt": 8, "opaque-pointers": 4, "perf-budgets": 14, "pointer-atomics": 3, "pointer-bytes": 4, "queue-adt": 40, "runtime-tags": 4, "std-sha2": 8, "thread-rwlock": 140, "try-pointers": 8, "tuple-memory": 4, "two-locks": 5, "undef-locals": 2, "undef-operands": 16, "unfair-lock": 50},
+  "calls `…`: `Io.async` and `Io.Future` have no arm in `Sem` (V01, stage 6)":
+   {"futures": 24, "opaque-pointers": 16},
+  "calls `…`: a futex, lock or `Io.Group` call, which `Sem` runs (`Sem.evalBound`), has no certificate rule (V01, stage 6)":
+   {"cond-broadcast": 2, "cond-cancel": 11, "examples/iogroup": 15, "examples/sync": 39, "futures": 4, "opaque-pointers": 30, "perf-budgets": 13, "spawn-failure": 2, "thread-tuples": 4, "two-locks": 10},
+  "escaping locals out of the translator's order":
+   {"thread-tuples": 4},
+  "pointer arithmetic outside the fragment":
+   {"alloc-fba": 2, "big-endian": 21, "c-ptr-arith": 85, "examples/layout": 2, "lang-long-tail": 28, "perf-budgets": 2, "pointer-bytes": 2, "pointer-width": 108, "vector-layouts": 18, "zig017": 2},
+  "spawns `…` with a captured struct, which has no certificate rule":
+   {"pointer-atomics": 3, "spawn-arms": 4},
+  "spawns `…`, which is outside the fragment":
+   {"detached-threads": 30},
+  "spawns a thread, and a spawned function reads the OS environment":
+   {"thread-rwlock": 32},
+  "spawns a thread, and a thread makes its own `threadlocal` globals":
+   {"io-threaded": 12, "lang-long-tail": 6, "thread-locals": 4},
+  "starts with the owner check of a mutex unlock, which no AIR operation does":
+   {"cond-timed": 2, "event-reuse": 2, "examples/threadsync": 4, "thread-rwlock": 4}},
+ "trusted-canon": {
+  "dropDeadAllocPlaceholders":
+   {"cond-timed": 1, "const-locals": 3, "emit-large": 2, "event-timed": 1, "examples/threadsync": 1, "extern-abi": 9, "global-init": 55, "io-threaded": 2, "packed-casts": 36},
+  "dropDeadRuntimeLanePtrs":
+   {"lang-long-tail": 10, "pointer-width": 12, "vector-layouts": 4},
+  "forwardReadOnlyCopies":
+   {"alloc-arena": 107, "alloc-budget": 36, "alloc-fba": 89, "alloc-pools": 6, "alloc-slots": 16, "alloc-translated": 192, "alloc-wrappers": 22, "allocation-policy": 44, "architecture-audit": 3, "asm-crc32": 24, "big-endian": 75, "bitops": 6, "byte-sentinel": 14, "c-libc": 1, "c-ptr-arith": 12, "case-studies/flow-time": 2, "cond-cancel": 21, "cond-late": 15, "cond-timeout": 16, "const-bases": 8, "deadline-budget": 6, "emit-large": 26, "env-boundaries": 22, "event-reuse": 16, "examples/basic": 4, "examples/layout": 10, "examples/lists": 30, "examples/options": 2, "examples/slices": 6, "examples/sync": 5, "examples/variants": 12, "examples/vectors": 3, "extern-abi": 9, "fast-math": 4, "global-init": 16, "illegal-behavior": 3, "interfaces": 430, "io-clock": 42, "io-open": 31, "io-threaded": 76, "lang-long-tail": 4, "loop-tactics": 67, "map-adt": 24, "null-pointers": 4, "opaque-pointers": 30, "packed-casts": 2, "perf-budgets": 28, "pointer-atomics": 24, "pointer-bytes": 4, "pointer-width": 74, "queue-adt": 9, "runtime-tags": 8, "spawn-arms": 2, "std-sha2": 4, "struct-values": 51, "try-pointers": 8, "tuple-memory": 20, "undef-locals": 2, "view-calls": 10, "wasm-correspondence": 40, "zig017": 2},
+  "itemReads":
+   {"c-ptr-arith": 23, "examples/layout": 2, "examples/slices": 2, "lang-long-tail": 6, "pointer-bytes": 2, "pointer-width": 19, "std-sha2": 4, "undef-operands": 4, "vector-layouts": 2},
+  "laneElemPtrs":
+   {"big-endian": 61, "examples/layout": 2, "global-init": 6, "lang-long-tail": 49, "perf-budgets": 2, "pointer-width": 21, "vector-layouts": 36, "zig017": 2}},
+ "rejected": {
+  "AIR_DECODE":
+   {"architecture-audit": 1, "opaque-pointers": 2, "pointer-width": 8, "zig017": 3},
+  "ASM_VOLATILE_EFFECT":
+   {"architecture-audit": 2, "pointer-width": 2, "volatile-effects": 3},
+  "CALLEE_EXTERN_UNBOUND":
+   {"extern-abi": 50, "host-imports": 12, "opaque-pointers": 8, "registry-width": 4},
+  "CALLEE_MISSING":
+   {"architecture-audit": 2, "cond-broadcast": 4, "extern-abi": 1, "models": 2, "pointer-width": 2},
+  "CANONICAL_FAILURE":
+   {"pointer-width": 4, "zig017": 7},
+  "CONSTANT_FAILURE":
+   {"const-bases": 4, "lang-long-tail": 6, "null-pointers": 4, "runtime-tags": 1, "undef-operands": 28, "union-bases": 4},
+  "EXPORTER_UNSUPPORTED":
+   {"asm-a64": 10, "illegal-behavior": 2, "pointer-width": 6, "zig017": 1},
+  "GLOBAL_FAILURE":
+   {"opaque-pointers": 4},
+  "INSTRUCTION_FAILURE":
+   {"architecture-audit": 3, "big-endian": 24, "build-modes": 105, "cond-cancel": 11, "enc-exactness": 4, "error-width": 6, "examples/floatops": 10, "fuzz": 4, "illegal-behavior": 4, "io-open": 12, "lang-long-tail": 1, "mul-add-lowering": 58, "noreturn-variants": 2, "null-pointers": 4, "opaque-pointers": 36, "packed-casts": 15, "pointer-width": 73, "tuple-memory": 2, "vector-layouts": 1, "zig017": 3},
+  "MEMORY_FAILURE":
+   {"noalias": 1, "noreturn-variants": 3, "pointer-width": 15},
+  "MODEL_FAILURE":
+   {"detached-threads": 6, "pointer-width": 10, "unfair-lock": 4, "volatile-effects": 2},
+  "NAN_SENTINEL":
+   {"interfaces": 16},
+  "NORMALIZATION_FAILURE":
+   {"zig017": 1},
+  "OPTIMIZED_UNSUPPORTED":
+   {"fast-math": 53, "zig017": 1},
+  "PACKED_LAYOUT":
+   {"packed-casts": 4},
+  "PADDED_ATOMIC":
+   {"build-modes": 12},
+  "PROFILE_FAILURE":
+   {"profiles": 1, "zig017": 2},
+  "PROGRAM_FAILURE":
+   {"io-open": 4},
+  "SIGNATURE_FAILURE":
+   {"io-open": 4},
+  "STRUCTURE_FAILURE":
+   {"fuzz": 4},
+  "TYPE_FAILURE":
+   {"architecture-audit": 1, "packed-casts": 4, "zig017": 1},
+  "the translator only (no diagnostic)":
+   {"io-open": 2}}}

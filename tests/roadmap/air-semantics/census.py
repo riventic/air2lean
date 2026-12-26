@@ -126,6 +126,9 @@ IGNORED = {'--namespace': 1, '--prefix': 1, '--profile': 1, '--name-bool-enc': 0
 # The options that `--diagnostics-json` takes too, with their number of values.
 DIAGNOSED = {'--profile': 1, '--allow-unqualified-build-mode': 0, '--spawn-policy': 1, '--assume-no-lb': 0,
              '--assume-weak-exports': 0, '--assume-asm-cpu-features': 1, '--device-contract': 1, '--io-model': 1}
+COMPTIME_FN = re.compile(r'"comptime_fn":\s*("(?:[^"\\]|\\.)*")')
+INSTRUCTION = re.compile(r'^inst \d+: ')
+NAMED = re.compile(r'\b(calls|spawns|struct|field) `[^`]*`')
 VERSION = re.compile(r'(?<![0-9.])0\.\d+\.\d+(?![0-9])')
 
 
@@ -243,13 +246,16 @@ def translations(air, options=None, extra=None):
         directory = source if source in air else str(Path(source).parent)
         sets[directory].append(add(air.get(source, [source]), case.args, stage))
     # The namespaced case of a golden is the same export with its profile, so only the files that a
-    # host's overlay replaces are left.
+    # host's overlay replaces are left: with the arguments of the host that exported them, if it has a case.
+    shared = []
     for case in goldens:
         dirs = [d for d in case.dirs if d.name == 'air']
-        files = selected(dirs)
+        if files := selected(dirs):
+            target = gen.triple_target(json.loads((ROOT / files[-1]).read_text())['profile']['target_triple'])
+            shared.append((gen.host_target(case.host) != target, len(shared), target, files, dirs, case))
+    for _, _, (arch, os), files, dirs, case in sorted(shared, key=lambda entry: entry[:2]):
         if not seen.issuperset(files):
             seen.update(files)
-            arch, os = gen.triple_target(json.loads((ROOT / files[-1]).read_text())['profile']['target_triple'])
             host = f"{'darwin' if os == 'macos' else os}-{arch}"
             add(files, case.args, functools.partial(gen.stage, dataclasses.replace(case, dirs=dirs, host=host)))
     # The shared slices golden mixes compiler versions: test_lean.py translates the files of one.
@@ -311,14 +317,16 @@ def stage_workload(workload, air):
 
 
 def closure(path, texts, names):
-    """The AIR files that the function of the file `path` reaches (`fixture-exports.func_refs`)."""
+    """The AIR files that the function of the file `path` reaches: `fixture-exports.func_refs`, and
+    the task that a call takes at compile time (`Io.Group.async`)."""
     exporter = load('fixture-exports')
     work, keep = [path], set()
     while work:
         path = work.pop()
         if path not in keep:
             keep.add(path)
-            for ref in exporter.func_refs(texts[path], io_slots()):
+            tasks = {json.loads(name) for name in COMPTIME_FN.findall(texts[path])}
+            for ref in exporter.func_refs(texts[path], io_slots()) | tasks:
                 work += names.get(ref, [])
     return keep
 
@@ -364,11 +372,15 @@ class Census:
             raise Error(f'{air}: unknown census report')
         return {f['file']: {**f, 'generated': document['certificates']} for f in document['functions']}
 
-    def rejection(self, air, args):
-        """The code of the first diagnostic of a rejected program."""
+    def rejection(self, air, args, names):
+        """The code of the first diagnostic of a rejected part of the program with the functions `names`."""
         run = self.run('--diagnostics-json', air, *split_args(args, DIAGNOSED)[0])
         for diagnostic in json.loads(run.stdout)['diagnostics']:
             if diagnostic['code'] != 'PREREQUISITE_SKIPPED':
+                missing = diagnostic['dependency_chain'][-1:] if diagnostic['code'] == 'CALLEE_MISSING' else []
+                left_out = {name for m in missing for name in names.get(m, [])} - {p.name for p in air.iterdir()}
+                if left_out:
+                    raise Error(f'{air}: `closure` misses {", ".join(left_out)}')
                 return diagnostic['code']
         return 'the translator only (no diagnostic)'
 
@@ -393,7 +405,7 @@ class Census:
                     for name in [*closure(root, texts, names), *(p.name for p in air.glob('*-table.air2lean'))]:
                         shutil.copyfile(air / name, part / name)
                     own = self.accepted(part, args, work)
-                    records[root] = {'rejected': self.rejection(part, args)} if own is None else own[root]
+                    records[root] = {'rejected': self.rejection(part, args, names)} if own is None else own[root]
                     shutil.rmtree(part)
             if sorted(records) != files:
                 raise Error(f'{translation.label}: the census has {len(records)} of {len(files)} functions')
@@ -401,7 +413,8 @@ class Census:
 
 
 def reason_class(reason):
-    return reason
+    """`reason` without what names one program: the instruction and the function, type or field."""
+    return NAMED.sub(r'\1 `…`', INSTRUCTION.sub('', reason))
 
 
 def rows(translation, records):

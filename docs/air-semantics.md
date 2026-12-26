@@ -1421,8 +1421,9 @@ Each step is per function: a function outside the certificate fragment keeps the
 
 `--air-certificate` runs on every example whose committed `Proofs/<Ex>/Gen.lean` is the
 translation of its golden AIR (`tests/golden/<ex>/air`); the certificate is committed as
-`Proofs/<Ex>/AirCert.lean` and CI checks that it is current and kernel-checks it. `layout`,
-`threadsync` and `floatops` are not covered: their committed `Gen.lean` comes from other AIR.
+`Proofs/<Ex>/AirCert.lean` and CI checks that it is current and kernel-checks it. `EXCLUDED` in
+`tests/roadmap/air-semantics/test_cli.py` gives the reason for each other example (`floatops`,
+`layout`, `lists`, `sync`, `threadsync`); the [census](#census) counts their functions.
 
 Run `scripts/regen.sh --pr --only aircert --no-commit` after refreshing the goldens.
 The certificate checks read the profile embedded in each schema-12 golden.
@@ -1546,17 +1547,16 @@ outside for another reason, and no corpus program has an `extern` or
 `threadlocal` global.
 
 With tagged and raw unions, optionals in memory and the later families the pins are 135 of 191
-functions at Zig 0.17.1 and 136 of 191 at Zig 0.16.0, and 160 of the 200 decoded tags have an arm
-(`coverage/op-table/op-table.json`, `sem_outside_reason`). Errors in memory (row *Errors in memory*)
-give an arm to the last seven tags of these (`is_err_ptr`, `is_non_err_ptr`, the two unwraps through
+functions at Zig 0.17.1 and 136 of 191 at Zig 0.16.0. Errors in memory (row *Errors in memory*)
+give an arm to the last seven tags of that family (`is_err_ptr`, `is_non_err_ptr`, the two unwraps through
 a pointer, `errunion_payload_ptr_set`, `try_ptr`, `try_ptr_cold`) and results without bits a value
 to `ret_load`; neither changes the pins, as no corpus function was outside for these reasons alone.
 Their evidence is `SemArms` (`mem.err.*`, `err.ptr.*`, `mem.opterr.*`, `ret.load.bitless.*`), not the
 three-way comparison.
 
 Names, casts of errors and C and `allowzero` pointers add `slices.colorName`, `slices.failName`,
-`slices.sumMid` and `layout.waiterInit`: 139 of 191 functions at Zig 0.17.1, 140 of 191 at Zig 0.16.0,
-and 164 of the 200 decoded tags have an arm. The corpus has no C or `allowzero` pointer: their evidence
+`slices.sumMid` and `layout.waiterInit`: 139 of 191 functions at Zig 0.17.1, 140 of 191 at Zig 0.16.0.
+The corpus has no C or `allowzero` pointer: their evidence
 is `SemArms` (`null.*`) and the certificates of `tests/roadmap/null-pointers`.
 
 The bound concurrent calls add `atomics.mpRelAcq`, `mpRelaxed`, `stackPush`, `twoPlusTwoW` and
@@ -1567,16 +1567,15 @@ model's search recorded for the input. The bounded run of `threads` and `atomics
 
 Integer bit operations, the casts of `bool`, optional pointers and slices, and the logical bits of every
 packable type add `atomics.sbRelaxed` and `vectors.vAbs`, `vOverflow` and `vShift`, and at Zig 0.16.0
-`layout.maskStore`: 151 of 191 functions at Zig 0.17.1, 153 of 191 at Zig 0.16.0, and 186 of the 200
-decoded tags have an arm. The bounded run on aarch64-macos (`--examples "vectors atomics"`, at 0.16.0 with
+`layout.maskStore`: 151 of 191 functions at Zig 0.17.1, 153 of 191 at Zig 0.16.0.
+The bounded run on aarch64-macos (`--examples "vectors atomics"`, at 0.16.0 with
 `layout`) compares 31 functions and 7900 cases at 0.17.1 (7262 equal values, 632 panics, 6 excluded as
 illegal) and 71 functions and 19825 cases at 0.16.0 (18295 equal values, 1084 panics, 446 excluded as
 illegal or unspecified), with no disagreement and no stuck run.
 
-The corpus is small, so the order of the next arms comes from a census of the same classifier over every
-committed AIR export (`conformance.py --census`, no compiler needed): 9399 of the 15815 functions of
-1108 exports have no reason to stay outside. On the exports that these three families found
-unchanged, 4962 functions were outside before them and 4060 are after, and none is newly outside.
+The corpus is small, so the order of the next arms comes from the same classifier over every committed
+AIR export ([§Census](#census)). On the exports that these three families found unchanged, 4962
+functions were outside before them and 4060 are after, and none is newly outside.
 
 The 52 functions before floats: `basic` (8), `errors` (3), `layout` (8), `options` (3), `pointers` (8),
 `recursion` (4), `slices` (9), `variants` (7), `vectors` (2); Zig 0.16.0 also runs
@@ -1634,9 +1633,51 @@ python3 -B tests/roadmap/air-semantics/conformance.py --zig-version 0.17.1 --air
 
 The bounded run takes some examples (`AIR2LEAN_EXAMPLES="basic recursion" scripts/diff.sh`, then
 `conformance.py --examples "basic recursion"`), `conformance.py --coverage-only` checks the
-classification and the pin without a native side, and `conformance.py --census --report FILE` classifies
-every committed export. `test_conformance.py` holds the comparison's
+classification and the pin without a native side. `test_conformance.py` holds the comparison's
 causal controls on fabricated outcomes.
+
+### Census
+
+`tests/roadmap/air-semantics/census.py` counts, over every committed AIR export (fixtures, goldens,
+examples; every Zig version and target) with each option set that a check of the repository gives it:
+
+* `semantics`: the accepted functions that `Sem` does not cover, by reason (`Sem.unsupported`,
+  `Sem.outside?`, `Sem.kindReason`); a function counts under each of its reasons, a callee's reasons
+  count at the callee;
+* `certificates`: the accepted functions for which `--air-certificate` makes no certificate, by the
+  one reason that it prints;
+* `trusted-canon`: the Canon rewrites on the functions' `trusted-Canon` lines;
+* `rejected`: the functions that the checker rejects in their own call closure, by the code of the
+  first diagnostic.
+
+The reasons come from the translator (`--semantics-census-json FILE`, `Air2Lean/Census.lean`), not
+from Lean text. `census.json` has the counts by reason and export group (the fixture or example).
+They are upper bounds, a reviewed expectation: `census.py check` (CI step "AIR semantics census", also a
+unit of `scripts/fixture-checks.sh` on Linux) fails when a count rises, and prints the functions of that
+reason and group; an unchanged count hides one function for another. The file is not a whole-tree
+generated file (`assurance/generated.json`): CI would make those from the tree under test, and
+such a file cannot show that the tree covers less than the last one. A lower count passes, and
+`scripts/regen.sh --pr --only semantics-census --no-commit` writes it; a rise needs
+`census.py update --accept-rise` and a review. An AIR file in no translation fails the run: a new
+fixture gets its options from its retained translation (`scripts/gen-integrity.py list`), else from
+a row of `OPTIONS`.
+
+```sh
+python3 -B tests/roadmap/air-semantics/census.py show                          # the tables
+python3 -B tests/roadmap/air-semantics/census.py show --functions --only slices  # each function and reason
+python3 -B tests/roadmap/air-semantics/census.py exports                       # each export and its options
+```
+
+On 2026-12-26: 20533 functions in 1408 translations, 716 of them rejected and 19817 accepted. `Sem` covers
+12101 of the accepted ones. The generator certifies 4558, 217 of them in modules with a recursive
+declaration group: there the census takes the generator's choice of functions only, because the
+proofs need Lean's metadata of the module. A certificate counted here is generated and not
+kernel-checked; `lake build Proofs` checks the committed ones. A translation with a model
+registry gets no certificate at all (3550 functions).
+
+Of the 199 AIR tags that decode to an operation, 164 have an arm in `Sem` and 35 a reason
+(`sem_outside_reason` in `coverage/op-table/op-table.json`, `air2lean --print-op-table`). An arm
+does not cover every type, so the tags do not give the share of covered functions.
 
 ### Checks (CI step "AIR semantics certificates")
 
@@ -1645,7 +1686,10 @@ causal controls on fabricated outcomes.
   expected one and every other function is listed; every function has exactly one
   `trusted-Canon` line of known rewrites in pipeline order, and none lists `renumber` (its native
   binding holds for every committed example); flag misuse is rejected; no `sorry`, `admit` or
-  `native_decide`; a certified memory function with calls has `_run`.
+  `native_decide`; a certified memory function with calls has `_run`; the census of each example has
+  the certificate's reasons.
+* `tests/roadmap/air-semantics/test_census.py` (no translator): every export has its options, an
+  export without them fails, and so does each kind of rise.
 * `tests/roadmap/air-semantics/CanonBinding.lean` (run by `test_lean.py`): the native bindings'
   causal controls, for the debug-ID map and for `renumberBound` (an injective renaming binds; a
   collapsed ID, a changed operand or changed metadata does not).
@@ -1767,13 +1811,18 @@ instruction. Each theorem unfolds only its own function.
 
 ## Next fragments
 
-Missing arms, by the functions they keep outside in the census (a function counts under each of its
-reasons): calls out of the program 1458, pointers to a global without a block 1273 (945 by this reason
-only), `std.mem.Allocator` handles 987, pointers to a lane of a vector 656, aggregates in memory with a
-part without an encoding 647 (most at 32-bit and big-endian targets), the remaining casts 437 (up to
-Zig 0.16 a `@bitCast` of an aggregate reinterprets memory), field pointers 273 (into tuples, the
-pairs of overflow builtins, unions and big-endian packed structs), indirect calls 272, slice constants 260, vectors in
-memory without an encoding 234.
+Missing arms, by the functions they keep outside in the [census](#census) of 2026-12-26 (a function counts
+under each of its reasons; in parentheses: by this reason only): indirect calls 1306 (377), pointers to
+a global without a block 1299 (981), `@returnAddress` 897 (409), aggregates in memory with a part without
+an encoding 685 (415; most at 32-bit and big-endian targets), calls out of the program 679 (643),
+pointers to a lane of a vector 656 (471), the remaining casts 559 (498; up to Zig 0.16 a `@bitCast` of
+an aggregate reinterprets memory), optional and error-union constants with other payloads 524 (42),
+slice constants 303 (272), fields of packed structs and unions 294 (131), vectors in memory without an
+encoding 234 (62).
+
+Missing certificates, by the first reason of each function: a translation with a model registry
+3550, an access through a pointer outside the fragment 1985, an operand outside it 1461, a parameter
+type 1202, a callee outside it 1070, an instruction outside it 1042.
 
 Certificates and proofs, by the functions they unlock in the committed examples:
 
