@@ -443,7 +443,8 @@ theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     K.receive_wp io hM hCc hrdy, K.receiveU_wp (b := b) io hM hC,
     wp_ewaitRun (Lo := K.lo b V) (prodOf := argProd K.argOf io) K.Ev rfl io gE _,
     wp_join (Lo := K.lo b V) (prodOf := argProd K.argOf io), StructLo.BlkOk.freeable,
-    StructLo.BlkOk.of_blocks, joinedAll_of_threads, timed_plain, plain_intro, hsw, K.z_bytes, hb, hk,
+    StructLo.BlkOk.of_blocks, allConsumed_of_threads, timed_plain, plain_intro, hsw, K.z_bytes, hb,
+    hk,
     tailOf, hfin, hbo]
 
 end Walks

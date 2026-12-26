@@ -36,7 +36,7 @@ echo "alloc-arena mutant: rejected (arena_three: two allocations overlap)"
 # test whether a list's new node is just a header (`new_size == @sizeOf(Node)`) is always true, so
 # every list's last node goes back to the child too and the arena keeps no capacity. It still
 # meets the ownership contract of `free_all`, but not the retained capacity
-# (`reset_retain_capacity_spec`): ArenaSpec/Loop66C0.lean's walk of the first list must fail.
+# (`reset_retain_capacity_spec`): the walk of `loop66` by its generated invariant (ArenaSpec/Loop66.lean) must fail.
 retain=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-arena-retain.XXXXXX")
 invariant=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-alloc-arena-invariant.XXXXXX")
 trap 'rm -rf "$work" "$retain" "$invariant"' EXIT
@@ -55,13 +55,13 @@ open(dst, "w").write(text[:m.start()] + "pure true" + text[m.end():])
 EOF
 cp "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" \
   "$here/AllocArena/Walk.lean" "$retain/AllocArena/"
-for module in Tables WalkInv Walk Retain Loop66C0; do cp "$here/ArenaSpec/$module.lean" "$retain/ArenaSpec/"; done
-# (the walk's residual: the node given back holds no capacity, `24` bytes, where `ok` asks for the
-# list's share)
+for module in Tables WalkInv Walk RetainInv Loop66; do cp "$here/ArenaSpec/$module.lean" "$retain/ArenaSpec/"; done
+# (the walk's residual: the list is empty, its last node given back, where `ok` asks for a node that
+# keeps the list's share)
 name="arena-retain-node-dropped"
-python3 -B scripts/fixtures.py mutant "$name" --src "$retain" --fails ArenaSpec.Loop66C0 \
-  --expect "= true → 24 = 24 + "
-echo "alloc-arena mutant $name: rejected (ArenaSpec.Loop66C0 fails for it)"
+python3 -B scripts/fixtures.py mutant "$name" --src "$retain" --fails ArenaSpec.Loop66 \
+  --expect "aptsE i61[s.local55.toNat] none"
+echo "alloc-arena mutant $name: rejected (ArenaSpec.Loop66 fails for it)"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" "$name"
 
 # Wrong generated invariants (AllocArena/Inv.lean: the generator is untrusted, the proofs over its
@@ -117,7 +117,7 @@ open(dst, "w").write(text[:start] + text[start:].replace(before, after))
 EOF2
   cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/Inv.lean" "$here/AllocArena/Core.lean" \
     "$here/AllocArena/Code.lean" "$here/AllocArena/Walk.lean" "$invariant/$1/AllocArena/"
-  for module in Tables WalkInv Walk Retain SearchSpec SearchInv AllocInv AllocFree AllocHead Alloc; do
+  for module in Tables WalkInv Walk SearchSpec SearchInv AllocInv AllocFree AllocHead Alloc; do
     cp "$here/ArenaSpecFixed/$module.lean" "$invariant/$1/ArenaSpecFixed/"
   done
   python3 -B scripts/fixtures.py mutant "$1" --src "$invariant/$1" --fails ArenaSpecFixed.Alloc \
@@ -149,7 +149,7 @@ search_mutant() {  # search_mutant NAME FILE BEFORE AFTER COUNT [MODULE]
   cp "$here/AllocArena/ArenaLinux.lean" "$here/AllocArena/ArenaFixedLinux.lean" "$here/AllocArena/Inv.lean" \
     "$here/AllocArena/Core.lean" "$here/AllocArena/Code.lean" "$here/AllocArena/Walk.lean" "$invariant/$1/AllocArena/"
   local fails=${6:-AllocFree}
-  for module in Tables WalkInv Walk Retain SearchSpec SearchInv AllocInv AllocFree AllocHead Alloc; do
+  for module in Tables WalkInv Walk SearchSpec SearchInv AllocInv AllocFree AllocHead Alloc; do
     cp "$here/ArenaSpecFixed/$module.lean" "$invariant/$1/ArenaSpecFixed/"
   done
   python3 - "$invariant/$1/$2" "$3" "$4" "$5" <<'EOF3'
@@ -177,7 +177,9 @@ python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.s
 #   arena-walk-cursor-stays     `deinit` stays at the node that it gave back (the translation);
 #   arena-walk-last-given-back  `reset` gives the last node back too (the translation);
 #   arena-walk-kept-unstated    the exit post does not say that the node kept is the list's last;
-#   arena-walk-empty-unstated   the invariant does not say that only an empty list ends without a node.
+#   arena-walk-empty-unstated   the invariant does not say that only an empty list ends without a node;
+#   arena-count-node-skipped    `countListCapacity` adds nothing for a node (the translation);
+#   arena-count-sum-unstated    the exit post of its loop does not say what the sum is.
 walk_mutant() {  # walk_mutant NAME FILE DEFINITION BEFORE AFTER
   mkdir -p "$invariant/$1/AllocArena" "$invariant/$1/ArenaSpec"
   for module in ArenaLinux Inv Core Code Walk; do cp "$here/AllocArena/$module.lean" "$invariant/$1/AllocArena/"; done
@@ -200,5 +202,10 @@ walk_mutant "arena-walk-last-given-back" AllocArena/ArenaLinux.lean heap_ArenaAl
 walk_mutant "arena-walk-kept-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocator_reset.loop78.post "[z] <:+ xs" "True"
 walk_mutant "arena-walk-empty-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocator_reset.loop78.inv \
   "(s.it = none → s0.it = none)" "True"
+walk_mutant "arena-count-node-skipped" AllocArena/ArenaLinux.lean heap_ArenaAllocator_countListCapacity.loop6 \
+  "capacity := i17" "capacity := i12"
+walk_mutant "arena-count-sum-unstated" ArenaSpec/WalkInv.lean heap_ArenaAllocator_countListCapacity.loop6.post \
+  "r.2.capacity.toNat = s0.capacity.toNat + Core.capacity xs" "True"
 python3 -B scripts/mutation_kill_log.py --check "$here/check.sh" "$here/mutant.sh" arena-walk-cursor-stays \
-  arena-walk-last-given-back arena-walk-kept-unstated arena-walk-empty-unstated
+  arena-walk-last-given-back arena-walk-kept-unstated arena-walk-empty-unstated arena-count-node-skipped \
+  arena-count-sum-unstated

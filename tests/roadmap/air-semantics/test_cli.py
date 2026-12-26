@@ -40,6 +40,10 @@ CERTIFIED = {
     'basic': ['basic.absDiff', 'basic.clampAdd', 'basic.classify', 'basic.scale', 'basic.sum', 'basic.tardiness',
               'basic.totalWeightedTardiness', 'basic.weightedTardiness'],
     'errors': ['errors.digitOrZero', 'errors.parseDigit', 'errors.sumDigits'],
+    'floatconv': ['floatconv.bits32', 'floatconv.f16ToF128', 'floatconv.f64ToF16', 'floatconv.f80ToF64',
+                  'floatconv.fromI64', 'floatconv.fromU128', 'floatconv.ofBits64', 'floatconv.toByte',
+                  'floatconv.toI32', 'floatconv.toU64'],
+    'floats': ['floats.celsius', 'floats.clamp', 'floats.hypot2', 'floats.isNan', 'floats.lerp'],
     'iogroup': ['debug.assert'],
     'options': ['options.find', 'options.findOr', 'options.firstIndexPlusOne'],
     'pointers': ['pointers.addDown', 'pointers.addTo', 'pointers.copyJob', 'pointers.delay', 'pointers.dueOf', 'pointers.same',
@@ -47,8 +51,11 @@ CERTIFIED = {
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
                'slices.sumSlice', 'slices.sumZ', 'slices.total'],
-    'threads': ['threads.bump', 'threads.swapFlag', 'threads.writeFlag'],
-    'vectors': ['vectors.sMod', 'vectors.sRem'],
+    'threads': ['threads.bump', 'threads.disjoint', 'threads.race', 'threads.swapFlag', 'threads.writeFlag'],
+    'vectors': ['vectors.andLanes', 'vectors.checkedAdd', 'vectors.interleave', 'vectors.maxLane', 'vectors.minLane',
+                'vectors.orLanes', 'vectors.pick', 'vectors.reverse', 'vectors.sMod', 'vectors.sRem', 'vectors.satAdd',
+                'vectors.splatAdd', 'vectors.uDotWrap', 'vectors.uMinLane', 'vectors.vAbs', 'vectors.vBits',
+                'vectors.vLess', 'vectors.vMinMax', 'vectors.vNarrow', 'vectors.vShift', 'vectors.xorLanes'],
 }
 
 
@@ -80,7 +87,7 @@ CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces
 
 # The rewrites that a native binding to a theorem in `=` or `⊑` can take off a `trusted-Canon`
 # line (`CanonCertificate.bound`).
-BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks',
+BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks', 'errTraces',
                   'forwardReadOnlyCopies'}
 
 
@@ -314,7 +321,7 @@ def check_bound_rewrites(binary, work):
         stem = f'{ex}-{version}'
         out, cert, trace = work / f'{stem}.lean', work / f'{stem}.cert.lean', work / f'{stem}.json'
         result = subprocess.run([str(binary), str(ROOT / 'tests/golden' / version / ex / 'air'), '-o', str(out),
-                                 '--allocator-model', 'translated', '--namespace', 'X', '--air-certificate', str(cert),
+                                 '--namespace', 'X', '--air-certificate', str(cert),
                                  '--air-certificate-import', 'X', '--canon-trace-json', str(trace)],
                                 capture_output=True, text=True, timeout=300)
         assert result.returncode == 0, result.stderr
@@ -367,14 +374,28 @@ TRUSTED_ITEM_READS = {
 }
 
 
+def check_error_traces(binary, work):
+    """`errTraces` fires on six functions of every version's error tracing fixture and is off both
+    lines of each: its meaning is part of decoding (`Raw.decodeRaw`), so the function before decodes
+    as the function after, and the copy forwarding of the trace's local is bound by its own theorem."""
+    for version in ('0.14.1', '0.15.2', '0.16.0', '0.17.1'):
+        out, cert, trace = (work / f'traces-{version}.{ext}' for ext in ('lean', 'cert.lean', 'json'))
+        result = subprocess.run([str(binary), str(ROOT / 'tests/roadmap/error-tracing/air' / version), '-o', str(out),
+                                 '--namespace', 'X', '--air-certificate', str(cert),
+                                 '--air-certificate-import', 'X', '--canon-trace-json', str(trace)],
+                                capture_output=True, text=True, timeout=300)
+        assert result.returncode == 0, result.stderr
+        text = cert.read_text()
+        fired = {f['name']: f['fired'] for f in json.loads(trace.read_text())['functions']}
+        traced = [name for name, passes in fired.items() if 'errTraces' in passes]
+        assert len(traced) == 6, (version, fired)
+        trusted, strong = trusted_canon(text), claim_trusted(text, needs_le=True)
+        assert not [name for name in traced if trusted[name] or 'errTraces' in strong[name]], (version, strong)
+
+
 def check_no_escape_hatches():
-    paths = [ROOT / 'Air2Lean/Sem.lean', ROOT / 'Air2Lean/SemView.lean', ROOT / 'Air2Lean/SemAttr.lean',
-             ROOT / 'Air2Lean/SemNames.lean', ROOT / 'Air2Lean/SemConc.lean', ROOT / 'Air2Lean/SemSched.lean',
-             ROOT / 'Air2Lean/SemReads.lean', ROOT / 'Air2Lean/SemCallers.lean',
-             ROOT / 'Air2Lean/Certificate.lean',
-             ROOT / 'Air2Lean/CanonSem.lean', ROOT / 'Air2Lean/CanonCertificate.lean',
-             ROOT / 'Air2Lean/Renumber.lean', ROOT / 'Air2Lean/SemRewrite.lean',
-             ROOT / 'Air2Lean/RenumberProgram.lean',
+    paths = [*sorted((ROOT / 'Air2Lean').glob('Sem*.lean')), *sorted((ROOT / 'Air2Lean').glob('Canon*.lean')),
+             *sorted((ROOT / 'Air2Lean').glob('Renumber*.lean')), ROOT / 'Air2Lean/Certificate.lean',
              *(ROOT / 'Proofs' / ex.capitalize() / 'AirCert.lean' for ex in EXAMPLES)]
     for path in paths:
         code = re.sub(r'/-.*?-/|--[^\n]*', '', path.read_text(), flags=re.S)
@@ -429,6 +450,7 @@ def main():
         with ThreadPoolExecutor(max_workers=args.jobs) as pool:
             list(pool.map(lambda ex: check_example(args.binary, ex, work), EXAMPLES))
         check_bound_rewrites(args.binary, work)
+        check_error_traces(args.binary, work)
         check_flags(args.binary, work)
     print('AIR semantics certificate checks passed')
 

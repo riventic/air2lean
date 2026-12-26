@@ -3,6 +3,8 @@ import Air2Lean.Certificate
 import Proofs.Atomics.AirCert
 import Proofs.Basic.AirCert
 import Proofs.Errors.AirCert
+import Proofs.Floatconv.AirCert
+import Proofs.Floats.AirCert
 import Proofs.Iogroup.AirCert
 import Proofs.Options.AirCert
 import Proofs.Pointers.AirCert
@@ -50,6 +52,8 @@ def checkTable (dir : System.FilePath) (table : Sem.Table) (program : Program) :
 #eval checkTable "tests/golden/basic/air" Basic.AirCert.views Basic.AirCert.program
 #eval checkTable "tests/golden/errors/air" Errors.AirCert.table Errors.AirCert.program
 #eval checkTable "tests/golden/errors/air" Errors.AirCert.views Errors.AirCert.program
+#eval checkTable "tests/golden/floatconv/air" Floatconv.AirCert.table Floatconv.AirCert.program
+#eval checkTable "tests/golden/floats/air" Floats.AirCert.table Floats.AirCert.program
 #eval checkTable "tests/golden/iogroup/air" Iogroup.AirCert.table Iogroup.AirCert.program
 #eval checkTable "tests/golden/options/air" Options.AirCert.views Options.AirCert.program
 #eval checkTable "tests/golden/pointers/air" Pointers.AirCert.table Pointers.AirCert.program

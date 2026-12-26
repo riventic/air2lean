@@ -14,6 +14,10 @@ body finds the atoms of `B i` in its state, and no proof splits the index into i
 A family names an item of a vector as the program does, `v[i]`, and its bound itself (`inBounds`): the
 body opens the item at the index, whose bound is the loop's test, and `swept` at the loop's entry
 (index `0`) and `sweptAll` after it evaluate to the items' own assertions, whose bounds evaluate.
+
+Where the body handles an item in several ways, or what it leaves depends on a local (a result flag),
+the two families come from a specification of one item, `ItemSpec`: what an item is before, what it is
+after at a value of the flag, and which changes of the flag only weaken that.
 -/
 
 namespace Zig
@@ -54,6 +58,13 @@ def Found {p : Prop} (_ : PLift p) : Prop := True
 /-- `P` of item `i`, one of `n`: `P` takes the bound, so that it can name the item `v[i]`. -/
 def inBounds (n i : Nat) (P : i < n → FAssn) : FAssn :=
   FAssn.ex fun h : Below i n => ⟪Found h⟫ ⋆ P h.lt
+
+theorem inBounds_at {i : Nat} (P : i < n → FAssn) (h : i < n) {r} : inBounds n i P r ↔ P h r :=
+  ⟨fun ⟨_, hr⟩ => (sep_lift.mp hr).2, fun hr => ⟨⟨Nat.ble_eq_true_of_le h⟩, sep_lift.mpr ⟨trivial, hr⟩⟩⟩
+
+theorem inBounds_mono {i : Nat} {P P' : i < n → FAssn} (h : i < n) (hp : EUpd (P h) (P' h)) :
+    EUpd (inBounds n i P) (inBounds n i P') :=
+  (EUpd.of_imp fun _ => (inBounds_at P h).mp).trans (hp.trans (EUpd.of_imp fun _ => (inBounds_at P' h).mpr))
 
 /-- A ghost value of an item: what the item holds, which the program does not name. An item's own
 value is `vs[i].val`, a projection: at a literal index it evaluates to the item's ghost,
@@ -110,5 +121,43 @@ with it (a result flag that goes from true to false), and the next item comes ap
     EUpd (firstItems A (itemsTo n i)) (sweptAll n A) := by
   rw [show itemsTo n i = n by show n - (n - i) = n; omega]
   exact EUpd.of_imp fun _ h => h
+
+/-- **What a loop makes of one item**: a specification for a loop that handles its item in several ways.
+`α` is the item (what the body reads at the index), `γ` a ghost value of it, `φ` a local that the items'
+postconditions depend on (`Unit`: none), as the result `ok` of a loop that goes on after a failure. The
+flag may change from `f` to `f'` in an iteration only if every item handled before stands it: `weaker`,
+with its proof. -/
+structure ItemSpec (φ α γ : Type) where
+  /-- The item `a` before the loop handles it. -/
+  before : α → γ → FAssn
+  /-- The item `a` once the loop has handled it, at the flag `f`. -/
+  after : φ → α → γ → FAssn
+  /-- The changes of the flag that an iteration may make. -/
+  weaker : φ → φ → Prop
+  weakens : ∀ {f f' : φ}, weaker f f' → ∀ a g, EUpd (after f a g) (after f' a g)
+  /-- What the loop uses for every item and gives back. -/
+  frame : FAssn := FAssn.emp
+
+namespace ItemSpec
+
+variable {φ α γ : Type} (S : ItemSpec φ α γ)
+
+/-- The handled items at the flag `f`: item `i` is `item i h`, its ghost value the one of `gs`. (A generated
+invariant writes the items to come out, `S.before` with its definitions unfolded: the item at the index is
+opened behind the loop's test, ledger #state-if-under-ex.) -/
+def done (f : φ) (item : (i : Nat) → i < n → α) (gs : Vector (ItemGhost γ) n) (i : Nat) : FAssn :=
+  inBounds n i fun h => S.after f (item i h) gs[i].val
+
+/-- The handled items stand a change of the flag that the specification allows. -/
+@[fsym] theorem done_weakens {S : ItemSpec φ α γ} {f f' : φ} {item : (i : Nat) → i < n → α}
+    {gs : Vector (ItemGhost γ) n} (h : S.weaker f f') : Weakens n (S.done f item gs) (S.done f' item gs) :=
+  fun _ hi => inBounds_mono hi (S.weakens h _ _)
+
+/-- So do they a flag that keeps its value (a fact of the walk: an inner loop's contract says it). -/
+@[fsym] theorem done_same {S : ItemSpec φ α γ} {f f' : φ} {item : (i : Nat) → i < n → α}
+    {gs : Vector (ItemGhost γ) n} (h : f' = f) : Weakens n (S.done f item gs) (S.done f' item gs) := by
+  subst h; exact Weakens.refl
+
+end ItemSpec
 
 end Zig

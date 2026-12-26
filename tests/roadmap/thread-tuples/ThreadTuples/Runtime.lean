@@ -25,8 +25,8 @@ private def sharedPlain : ConcM ThreadTuples.Tgt Unit := do
   ConcM.liftMem (store 4 other (0#32))
   let one ← spawnT (.mixedWorker (1, out, 2, other))
   let two ← spawnT (.mixedWorker (3, out, 4, other))
-  let _ ← ConcM.sync (.join one)
-  let _ ← ConcM.sync (.join two)
+  let _ ← ConcM.join one
+  let _ ← ConcM.join two
   pure ()
 
 def main : IO Unit := do

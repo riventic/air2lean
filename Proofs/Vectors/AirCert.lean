@@ -1,5 +1,7 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
+import Air2Lean.SemVec
 import Proofs.Vectors.Gen
 
 set_option linter.unusedSimpArgs false
@@ -8,39 +10,20 @@ namespace Vectors.AirCert
 
 open Air2Lean Air2Lean.Sem
 
-/-! Certified: `vectors.sMod`, `vectors.sRem`
+/-! Certified: `vectors.andLanes`, `vectors.checkedAdd`, `vectors.interleave`, `vectors.maxLane`, `vectors.minLane`, `vectors.orLanes`, `vectors.pick`, `vectors.reverse`, `vectors.sMod`, `vectors.sRem`, `vectors.satAdd`, `vectors.splatAdd`, `vectors.uDotWrap`, `vectors.uMinLane`, `vectors.vAbs`, `vectors.vBits`, `vectors.vLess`, `vectors.vMinMax`, `vectors.vNarrow`, `vectors.vShift`, `vectors.xorLanes`
 
 Outside the certificate fragment:
 
-* `vectors.addTo`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.andLanes`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.checkedAdd`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.fDot`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.fMax`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.fMin`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.interleave`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.maxLane`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.minLane`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.orLanes`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.pick`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.reverse`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.satAdd`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.splatAdd`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.twiceInMem`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.uDotWrap`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.uMinLane`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vAbs`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vBits`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vDiv`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vLess`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vMinMax`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vMod`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vNarrow`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vNeg`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vOverflow`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vShift`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.vToFloat`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
-* `vectors.xorLanes`: a parameter that is not an integer, bool, enum, error, plain pointer, slice or struct of these
+* `vectors.addTo`: inst 2: a load of a type outside the fragment
+* `vectors.fDot`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
+* `vectors.fMax`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
+* `vectors.fMin`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
+* `vectors.twiceInMem`: inst 2: a store of a type outside the fragment
+* `vectors.vDiv`: inst 2: a vector operand outside the fragment
+* `vectors.vMod`: inst 2: a vector operand outside the fragment
+* `vectors.vNeg`: inst 1: a vector operand outside the fragment
+* `vectors.vOverflow`: inst 2: an overflow builtin on vectors
+* `vectors.vToFloat`: a return type that is not an integer, float, bool, vector, enum, error, plain pointer, slice, void or struct of these, or an optional or error union of one
 
 The Canon rewrites that fired on each function (`Raw.canonicalizeTraced`); a certificate
 is over the canonical AIR, so they are trusted (docs/air-semantics.md §Canonicalization).
@@ -747,7 +730,6 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -1315,7 +1297,6 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -1916,7 +1897,6 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -2537,7 +2517,6 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -3104,7 +3083,6 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -3671,7 +3649,6 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -4308,7 +4285,6 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -4876,7 +4852,6 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -5444,7 +5419,6 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -6012,7 +5986,6 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -6789,7 +6762,6 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -7394,7 +7366,6 @@ def source_11 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -8188,7 +8159,6 @@ def source_12 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -8982,7 +8952,6 @@ def source_13 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -9583,7 +9552,6 @@ def source_14 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -10248,7 +10216,6 @@ def source_15 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -11106,7 +11073,6 @@ def source_16 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -11728,7 +11694,6 @@ def source_17 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -12296,7 +12261,6 @@ def source_18 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -13015,7 +12979,6 @@ def source_19 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -13689,7 +13652,6 @@ def source_20 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -15061,7 +15023,6 @@ def source_21 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -15839,7 +15800,6 @@ def source_22 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -16494,7 +16454,6 @@ def source_23 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -17516,7 +17475,6 @@ def source_24 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -18236,7 +18194,6 @@ def source_25 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -18867,7 +18824,6 @@ def source_26 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -20201,7 +20157,6 @@ def source_27 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -21090,7 +21045,6 @@ def source_28 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -21808,7 +21762,6 @@ def source_29 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -22376,7 +22329,6 @@ def source_30 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -22451,6 +22403,94 @@ theorem policies : program.tickPolicies =
       ("vectors.xorLanes", { loop := false, entry := false, frame := false })] := by
   decide +kernel
 
+/-- The decoded canonical AIR of `vectors.andLanes` in the original program. -/
+def air_andLanes : _root_.Air2Lean.Func := source_1
+
+theorem lookup_andLanes : program.lookup "vectors.andLanes" = some air_andLanes := rfl
+theorem policy_andLanes : program.ticked "vectors.andLanes" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem entry_andLanes : program.entryTicked "vectors.andLanes" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+theorem frame_andLanes : program.framed "vectors.andLanes" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 1 (by decide))
+
+/-- The decoded canonical AIR of `vectors.checkedAdd` in the original program. -/
+def air_checkedAdd : _root_.Air2Lean.Func := source_2
+
+theorem lookup_checkedAdd : program.lookup "vectors.checkedAdd" = some air_checkedAdd := rfl
+theorem policy_checkedAdd : program.ticked "vectors.checkedAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem entry_checkedAdd : program.entryTicked "vectors.checkedAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+theorem frame_checkedAdd : program.framed "vectors.checkedAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 2 (by decide))
+
+/-- The decoded canonical AIR of `vectors.interleave` in the original program. -/
+def air_interleave : _root_.Air2Lean.Func := source_6
+
+theorem lookup_interleave : program.lookup "vectors.interleave" = some air_interleave := rfl
+theorem policy_interleave : program.ticked "vectors.interleave" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem entry_interleave : program.entryTicked "vectors.interleave" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+theorem frame_interleave : program.framed "vectors.interleave" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 6 (by decide))
+
+/-- The decoded canonical AIR of `vectors.maxLane` in the original program. -/
+def air_maxLane : _root_.Air2Lean.Func := source_7
+
+theorem lookup_maxLane : program.lookup "vectors.maxLane" = some air_maxLane := rfl
+theorem policy_maxLane : program.ticked "vectors.maxLane" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem entry_maxLane : program.entryTicked "vectors.maxLane" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+theorem frame_maxLane : program.framed "vectors.maxLane" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 7 (by decide))
+
+/-- The decoded canonical AIR of `vectors.minLane` in the original program. -/
+def air_minLane : _root_.Air2Lean.Func := source_8
+
+theorem lookup_minLane : program.lookup "vectors.minLane" = some air_minLane := rfl
+theorem policy_minLane : program.ticked "vectors.minLane" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem entry_minLane : program.entryTicked "vectors.minLane" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+theorem frame_minLane : program.framed "vectors.minLane" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 8 (by decide))
+
+/-- The decoded canonical AIR of `vectors.orLanes` in the original program. -/
+def air_orLanes : _root_.Air2Lean.Func := source_9
+
+theorem lookup_orLanes : program.lookup "vectors.orLanes" = some air_orLanes := rfl
+theorem policy_orLanes : program.ticked "vectors.orLanes" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem entry_orLanes : program.entryTicked "vectors.orLanes" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+theorem frame_orLanes : program.framed "vectors.orLanes" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 9 (by decide))
+
+/-- The decoded canonical AIR of `vectors.pick` in the original program. -/
+def air_pick : _root_.Air2Lean.Func := source_10
+
+theorem lookup_pick : program.lookup "vectors.pick" = some air_pick := rfl
+theorem policy_pick : program.ticked "vectors.pick" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+theorem entry_pick : program.entryTicked "vectors.pick" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+theorem frame_pick : program.framed "vectors.pick" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
+
+/-- The decoded canonical AIR of `vectors.reverse` in the original program. -/
+def air_reverse : _root_.Air2Lean.Func := source_11
+
+theorem lookup_reverse : program.lookup "vectors.reverse" = some air_reverse := rfl
+theorem policy_reverse : program.ticked "vectors.reverse" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
+theorem entry_reverse : program.entryTicked "vectors.reverse" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
+theorem frame_reverse : program.framed "vectors.reverse" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 11 (by decide))
+
 /-- The decoded canonical AIR of `vectors.sMod` in the original program. -/
 def air_sMod : _root_.Air2Lean.Func := source_12
 
@@ -22473,20 +22513,1037 @@ theorem entry_sRem : program.entryTicked "vectors.sRem" = false :=
 theorem frame_sRem : program.framed "vectors.sRem" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 13 (by decide))
 
+/-- The decoded canonical AIR of `vectors.satAdd` in the original program. -/
+def air_satAdd : _root_.Air2Lean.Func := source_14
+
+theorem lookup_satAdd : program.lookup "vectors.satAdd" = some air_satAdd := rfl
+theorem policy_satAdd : program.ticked "vectors.satAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 14 (by decide))
+theorem entry_satAdd : program.entryTicked "vectors.satAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 14 (by decide))
+theorem frame_satAdd : program.framed "vectors.satAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 14 (by decide))
+
+/-- The decoded canonical AIR of `vectors.splatAdd` in the original program. -/
+def air_splatAdd : _root_.Air2Lean.Func := source_15
+
+theorem lookup_splatAdd : program.lookup "vectors.splatAdd" = some air_splatAdd := rfl
+theorem policy_splatAdd : program.ticked "vectors.splatAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 15 (by decide))
+theorem entry_splatAdd : program.entryTicked "vectors.splatAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 15 (by decide))
+theorem frame_splatAdd : program.framed "vectors.splatAdd" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 15 (by decide))
+
+/-- The decoded canonical AIR of `vectors.uDotWrap` in the original program. -/
+def air_uDotWrap : _root_.Air2Lean.Func := source_17
+
+theorem lookup_uDotWrap : program.lookup "vectors.uDotWrap" = some air_uDotWrap := rfl
+theorem policy_uDotWrap : program.ticked "vectors.uDotWrap" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 17 (by decide))
+theorem entry_uDotWrap : program.entryTicked "vectors.uDotWrap" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 17 (by decide))
+theorem frame_uDotWrap : program.framed "vectors.uDotWrap" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 17 (by decide))
+
+/-- The decoded canonical AIR of `vectors.uMinLane` in the original program. -/
+def air_uMinLane : _root_.Air2Lean.Func := source_18
+
+theorem lookup_uMinLane : program.lookup "vectors.uMinLane" = some air_uMinLane := rfl
+theorem policy_uMinLane : program.ticked "vectors.uMinLane" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 18 (by decide))
+theorem entry_uMinLane : program.entryTicked "vectors.uMinLane" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 18 (by decide))
+theorem frame_uMinLane : program.framed "vectors.uMinLane" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 18 (by decide))
+
+/-- The decoded canonical AIR of `vectors.vAbs` in the original program. -/
+def air_vAbs : _root_.Air2Lean.Func := source_19
+
+theorem lookup_vAbs : program.lookup "vectors.vAbs" = some air_vAbs := rfl
+theorem policy_vAbs : program.ticked "vectors.vAbs" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 19 (by decide))
+theorem entry_vAbs : program.entryTicked "vectors.vAbs" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 19 (by decide))
+theorem frame_vAbs : program.framed "vectors.vAbs" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 19 (by decide))
+
+/-- The decoded canonical AIR of `vectors.vBits` in the original program. -/
+def air_vBits : _root_.Air2Lean.Func := source_20
+
+theorem lookup_vBits : program.lookup "vectors.vBits" = some air_vBits := rfl
+theorem policy_vBits : program.ticked "vectors.vBits" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 20 (by decide))
+theorem entry_vBits : program.entryTicked "vectors.vBits" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 20 (by decide))
+theorem frame_vBits : program.framed "vectors.vBits" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 20 (by decide))
+
+/-- The decoded canonical AIR of `vectors.vLess` in the original program. -/
+def air_vLess : _root_.Air2Lean.Func := source_22
+
+theorem lookup_vLess : program.lookup "vectors.vLess" = some air_vLess := rfl
+theorem policy_vLess : program.ticked "vectors.vLess" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 22 (by decide))
+theorem entry_vLess : program.entryTicked "vectors.vLess" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 22 (by decide))
+theorem frame_vLess : program.framed "vectors.vLess" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 22 (by decide))
+
+/-- The decoded canonical AIR of `vectors.vMinMax` in the original program. -/
+def air_vMinMax : _root_.Air2Lean.Func := source_23
+
+theorem lookup_vMinMax : program.lookup "vectors.vMinMax" = some air_vMinMax := rfl
+theorem policy_vMinMax : program.ticked "vectors.vMinMax" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 23 (by decide))
+theorem entry_vMinMax : program.entryTicked "vectors.vMinMax" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 23 (by decide))
+theorem frame_vMinMax : program.framed "vectors.vMinMax" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 23 (by decide))
+
+/-- The decoded canonical AIR of `vectors.vNarrow` in the original program. -/
+def air_vNarrow : _root_.Air2Lean.Func := source_25
+
+theorem lookup_vNarrow : program.lookup "vectors.vNarrow" = some air_vNarrow := rfl
+theorem policy_vNarrow : program.ticked "vectors.vNarrow" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 25 (by decide))
+theorem entry_vNarrow : program.entryTicked "vectors.vNarrow" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 25 (by decide))
+theorem frame_vNarrow : program.framed "vectors.vNarrow" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 25 (by decide))
+
+/-- The decoded canonical AIR of `vectors.vShift` in the original program. -/
+def air_vShift : _root_.Air2Lean.Func := source_28
+
+theorem lookup_vShift : program.lookup "vectors.vShift" = some air_vShift := rfl
+theorem policy_vShift : program.ticked "vectors.vShift" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 28 (by decide))
+theorem entry_vShift : program.entryTicked "vectors.vShift" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 28 (by decide))
+theorem frame_vShift : program.framed "vectors.vShift" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 28 (by decide))
+
+/-- The decoded canonical AIR of `vectors.xorLanes` in the original program. -/
+def air_xorLanes : _root_.Air2Lean.Func := source_30
+
+theorem lookup_xorLanes : program.lookup "vectors.xorLanes" = some air_xorLanes := rfl
+theorem policy_xorLanes : program.ticked "vectors.xorLanes" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.loop (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 30 (by decide))
+theorem entry_xorLanes : program.entryTicked "vectors.xorLanes" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.entry (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 30 (by decide))
+theorem frame_xorLanes : program.framed "vectors.xorLanes" = false :=
+  congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 30 (by decide))
+
+theorem air_andLanes_name : air_andLanes.name = "vectors.andLanes" := rfl
+theorem air_andLanes_dialect : air_andLanes.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_andLanes_body : air_andLanes.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨1, 1, (.reduce .and (.inst 0))⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨2, 3, (.ret (.inst 1))⟩] := rfl
+theorem air_andLanes_types : air_andLanes.types = #[(.vector 4 1), (.int false 32), .void, .noreturn] := rfl
+theorem air_andLanes_layouts : air_andLanes.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_andLanes_params : air_andLanes.params = #[0] := rfl
+theorem air_andLanes_ioModel : air_andLanes.ioModel = .std := rfl
+attribute [local air_sem] air_andLanes_name air_andLanes_dialect air_andLanes_body air_andLanes_types air_andLanes_layouts air_andLanes_params air_andLanes_ioModel
+
+
+theorem air_andLanes_typed0 (n : Nat) :
+    Typed air_andLanes (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_andLanes) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_andLanes) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
+theorem air_andLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_andLanes 3 0 w = true :=
+  (air_andLanes_typed0 1).ok_of h
+attribute [local air_sem ↓] air_andLanes_ok0
+
+theorem air_andLanes_slots : slotsOf air_andLanes = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_andLanes_slots
+
+theorem air_checkedAdd_name : air_checkedAdd.name = "vectors.checkedAdd" := rfl
+theorem air_checkedAdd_dialect : air_checkedAdd.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_checkedAdd_body : air_checkedAdd.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨2, 0, (.arith .add .checked (.inst 0) (.inst 1))⟩,
+    ⟨5, 1, (.line 2)⟩,
+    ⟨3, 2, (.ret (.inst 2))⟩] := rfl
+theorem air_checkedAdd_types : air_checkedAdd.types = #[(.vector 4 3), .void, .noreturn, (.int false 32)] := rfl
+theorem air_checkedAdd_layouts : air_checkedAdd.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_checkedAdd_params : air_checkedAdd.params = #[0, 0] := rfl
+theorem air_checkedAdd_ioModel : air_checkedAdd.ioModel = .std := rfl
+attribute [local air_sem] air_checkedAdd_name air_checkedAdd_dialect air_checkedAdd_body air_checkedAdd_types air_checkedAdd_layouts air_checkedAdd_params air_checkedAdd_ioModel
+
+
+theorem air_checkedAdd_typed0 (n : Nat) :
+    Typed air_checkedAdd (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_checkedAdd) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_checkedAdd) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
+theorem air_checkedAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_checkedAdd 3 0 w = true :=
+  (air_checkedAdd_typed0 1).ok_of h
+def air_checkedAdd_k2 (env : Env) : Zig.Result Value := evalPure air_checkedAdd env ⟨2, 3, (.arith .add .checked (.inst 0) (.inst 1))⟩
+theorem air_checkedAdd_v2 (env : Env) : evalLanes air_checkedAdd env ⟨2, 0, (.arith .add .checked (.inst 0) (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_checkedAdd env 4 (.inst 0), laneOperand air_checkedAdd env 4 (.inst 1)] air_checkedAdd_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.arith .add .checked (.inst 0) (.inst 1))) (c := 3) rfl rfl
+theorem air_checkedAdd_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_checkedAdd_k2 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_checkedAdd_k2 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_checkedAdd_k2, air_sem]
+attribute [local air_sem ↓] air_checkedAdd_ok0
+attribute [local air_sem] air_checkedAdd_v2 air_checkedAdd_w2 air_checkedAdd_k2
+
+theorem air_checkedAdd_slots : slotsOf air_checkedAdd = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_checkedAdd_slots
+
+theorem air_interleave_name : air_interleave.name = "vectors.interleave" := rfl
+theorem air_interleave_dialect : air_interleave.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_interleave_body : air_interleave.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨2, 0, (.shuffle (.inst 0) (some (.inst 1)) #[.a 0, .b 0, .a 1, .b 3])⟩,
+    ⟨5, 1, (.line 2)⟩,
+    ⟨3, 2, (.ret (.inst 2))⟩] := rfl
+theorem air_interleave_types : air_interleave.types = #[(.vector 4 3), .void, .noreturn, (.int false 32)] := rfl
+theorem air_interleave_layouts : air_interleave.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_interleave_params : air_interleave.params = #[0, 0] := rfl
+theorem air_interleave_ioModel : air_interleave.ioModel = .std := rfl
+attribute [local air_sem] air_interleave_name air_interleave_dialect air_interleave_body air_interleave_types air_interleave_layouts air_interleave_params air_interleave_ioModel
+
+
+theorem air_interleave_typed0 (n : Nat) :
+    Typed air_interleave (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_interleave) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_interleave) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
+theorem air_interleave_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_interleave 3 0 w = true :=
+  (air_interleave_typed0 1).ok_of h
+attribute [local air_sem ↓] air_interleave_ok0
+
+theorem air_interleave_slots : slotsOf air_interleave = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_interleave_slots
+
+theorem air_maxLane_name : air_maxLane.name = "vectors.maxLane" := rfl
+theorem air_maxLane_dialect : air_maxLane.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_maxLane_body : air_maxLane.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨1, 1, (.reduce .max (.inst 0))⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨2, 3, (.ret (.inst 1))⟩] := rfl
+theorem air_maxLane_types : air_maxLane.types = #[(.vector 4 1), (.int true 32), .void, .noreturn] := rfl
+theorem air_maxLane_layouts : air_maxLane.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_maxLane_params : air_maxLane.params = #[0] := rfl
+theorem air_maxLane_ioModel : air_maxLane.ioModel = .std := rfl
+attribute [local air_sem] air_maxLane_name air_maxLane_dialect air_maxLane_body air_maxLane_types air_maxLane_layouts air_maxLane_params air_maxLane_ioModel
+
+
+theorem air_maxLane_typed0 (n : Nat) :
+    Typed air_maxLane (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_maxLane) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_maxLane) (n := n + 0) (t := 1) (s := true) (w := 32) rfl) : _)
+theorem air_maxLane_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_maxLane 3 0 w = true :=
+  (air_maxLane_typed0 1).ok_of h
+attribute [local air_sem ↓] air_maxLane_ok0
+
+theorem air_maxLane_slots : slotsOf air_maxLane = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_maxLane_slots
+
+theorem air_minLane_name : air_minLane.name = "vectors.minLane" := rfl
+theorem air_minLane_dialect : air_minLane.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_minLane_body : air_minLane.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨1, 1, (.reduce .min (.inst 0))⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨2, 3, (.ret (.inst 1))⟩] := rfl
+theorem air_minLane_types : air_minLane.types = #[(.vector 4 1), (.int true 32), .void, .noreturn] := rfl
+theorem air_minLane_layouts : air_minLane.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_minLane_params : air_minLane.params = #[0] := rfl
+theorem air_minLane_ioModel : air_minLane.ioModel = .std := rfl
+attribute [local air_sem] air_minLane_name air_minLane_dialect air_minLane_body air_minLane_types air_minLane_layouts air_minLane_params air_minLane_ioModel
+
+
+theorem air_minLane_typed0 (n : Nat) :
+    Typed air_minLane (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_minLane) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_minLane) (n := n + 0) (t := 1) (s := true) (w := 32) rfl) : _)
+theorem air_minLane_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_minLane 3 0 w = true :=
+  (air_minLane_typed0 1).ok_of h
+attribute [local air_sem ↓] air_minLane_ok0
+
+theorem air_minLane_slots : slotsOf air_minLane = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_minLane_slots
+
+theorem air_orLanes_name : air_orLanes.name = "vectors.orLanes" := rfl
+theorem air_orLanes_dialect : air_orLanes.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_orLanes_body : air_orLanes.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨1, 1, (.reduce .or (.inst 0))⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨2, 3, (.ret (.inst 1))⟩] := rfl
+theorem air_orLanes_types : air_orLanes.types = #[(.vector 4 1), (.int false 32), .void, .noreturn] := rfl
+theorem air_orLanes_layouts : air_orLanes.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_orLanes_params : air_orLanes.params = #[0] := rfl
+theorem air_orLanes_ioModel : air_orLanes.ioModel = .std := rfl
+attribute [local air_sem] air_orLanes_name air_orLanes_dialect air_orLanes_body air_orLanes_types air_orLanes_layouts air_orLanes_params air_orLanes_ioModel
+
+
+theorem air_orLanes_typed0 (n : Nat) :
+    Typed air_orLanes (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_orLanes) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_orLanes) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
+theorem air_orLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_orLanes 3 0 w = true :=
+  (air_orLanes_typed0 1).ok_of h
+attribute [local air_sem ↓] air_orLanes_ok0
+
+theorem air_orLanes_slots : slotsOf air_orLanes = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_orLanes_slots
+
+theorem air_pick_name : air_pick.name = "vectors.pick" := rfl
+theorem air_pick_dialect : air_pick.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_pick_body : air_pick.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨2, 1, (.arg 2)⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨3, 1, (.select (.inst 0) (.inst 1) (.inst 2))⟩,
+    ⟨6, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 3))⟩] := rfl
+theorem air_pick_types : air_pick.types = #[(.vector 4 4), (.vector 4 5), .void, .noreturn, .bool, (.int false 32)] := rfl
+theorem air_pick_layouts : air_pick.layouts = #[{ size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_pick_params : air_pick.params = #[0, 1, 1] := rfl
+theorem air_pick_ioModel : air_pick.ioModel = .std := rfl
+attribute [local air_sem] air_pick_name air_pick_dialect air_pick_body air_pick_types air_pick_layouts air_pick_params air_pick_ioModel
+
+
+theorem air_pick_typed0 (n : Nat) :
+    Typed air_pick (n + 2) 0 ((Value.ofVec Value.bool) : Zig.Vec (Bool) 4 → Value) (Value.toVec 4 Value.toBool) :=
+  (Typed.vec (f := air_pick) (m := n + 1) (t := 0) rfl rfl (Typed.bool (f := air_pick) (n := n + 0) (t := 4) rfl) : _)
+theorem air_pick_ok0 (w : Value) (h : (Value.ofVec Value.bool) ((Value.toVec 4 Value.toBool) w) = w) : valOkIn air_pick 3 0 w = true :=
+  (air_pick_typed0 1).ok_of h
+theorem air_pick_typed1 (n : Nat) :
+    Typed air_pick (n + 2) 1 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_pick) (m := n + 1) (t := 1) rfl rfl (Typed.int (f := air_pick) (n := n + 0) (t := 5) (s := false) (w := 32) rfl) : _)
+theorem air_pick_ok1 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_pick 3 1 w = true :=
+  (air_pick_typed1 1).ok_of h
+attribute [local air_sem ↓] air_pick_ok0 air_pick_ok1
+
+theorem air_pick_slots : slotsOf air_pick = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_pick_slots
+
+theorem air_reverse_name : air_reverse.name = "vectors.reverse" := rfl
+theorem air_reverse_dialect : air_reverse.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_reverse_body : air_reverse.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 1, (.line 2)⟩,
+    ⟨1, 0, (.shuffle (.inst 0) none #[.a 3, .a 2, .a 1, .a 0])⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨2, 2, (.ret (.inst 1))⟩] := rfl
+theorem air_reverse_types : air_reverse.types = #[(.vector 4 3), .void, .noreturn, (.int false 32)] := rfl
+theorem air_reverse_layouts : air_reverse.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_reverse_params : air_reverse.params = #[0] := rfl
+theorem air_reverse_ioModel : air_reverse.ioModel = .std := rfl
+attribute [local air_sem] air_reverse_name air_reverse_dialect air_reverse_body air_reverse_types air_reverse_layouts air_reverse_params air_reverse_ioModel
+
+
+theorem air_reverse_typed0 (n : Nat) :
+    Typed air_reverse (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_reverse) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_reverse) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
+theorem air_reverse_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_reverse 3 0 w = true :=
+  (air_reverse_typed0 1).ok_of h
+attribute [local air_sem ↓] air_reverse_ok0
+
+theorem air_reverse_slots : slotsOf air_reverse = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_reverse_slots
+
+theorem air_sMod_slots : slotsOf air_sMod = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_sMod_slots
+
+theorem air_sRem_slots : slotsOf air_sRem = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_sRem_slots
+
+theorem air_satAdd_name : air_satAdd.name = "vectors.satAdd" := rfl
+theorem air_satAdd_dialect : air_satAdd.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_satAdd_body : air_satAdd.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨4, 1, (.line 2)⟩,
+    ⟨2, 0, (.arith .add .sat (.inst 0) (.inst 1))⟩,
+    ⟨5, 1, (.line 2)⟩,
+    ⟨3, 2, (.ret (.inst 2))⟩] := rfl
+theorem air_satAdd_types : air_satAdd.types = #[(.vector 4 3), .void, .noreturn, (.int false 32)] := rfl
+theorem air_satAdd_layouts : air_satAdd.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_satAdd_params : air_satAdd.params = #[0, 0] := rfl
+theorem air_satAdd_ioModel : air_satAdd.ioModel = .std := rfl
+attribute [local air_sem] air_satAdd_name air_satAdd_dialect air_satAdd_body air_satAdd_types air_satAdd_layouts air_satAdd_params air_satAdd_ioModel
+
+
+theorem air_satAdd_typed0 (n : Nat) :
+    Typed air_satAdd (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_satAdd) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_satAdd) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
+theorem air_satAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_satAdd 3 0 w = true :=
+  (air_satAdd_typed0 1).ok_of h
+def air_satAdd_k2 (env : Env) : Zig.Result Value := evalPure air_satAdd env ⟨2, 3, (.arith .add .sat (.inst 0) (.inst 1))⟩
+theorem air_satAdd_v2 (env : Env) : evalLanes air_satAdd env ⟨2, 0, (.arith .add .sat (.inst 0) (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_satAdd env 4 (.inst 0), laneOperand air_satAdd env 4 (.inst 1)] air_satAdd_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.arith .add .sat (.inst 0) (.inst 1))) (c := 3) rfl rfl
+theorem air_satAdd_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_satAdd_k2 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_satAdd_k2 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_satAdd_k2, air_sem]
+attribute [local air_sem ↓] air_satAdd_ok0
+attribute [local air_sem] air_satAdd_v2 air_satAdd_w2 air_satAdd_k2
+
+theorem air_satAdd_slots : slotsOf air_satAdd = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_satAdd_slots
+
+theorem air_splatAdd_name : air_splatAdd.name = "vectors.splatAdd" := rfl
+theorem air_splatAdd_dialect : air_splatAdd.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_splatAdd_body : air_splatAdd.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 1, (.arg 1)⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨2, 0, (.splat (.inst 1))⟩,
+    ⟨6, 2, (.dbg (some "k") (some (.inst 2)))⟩,
+    ⟨7, 2, (.line 3)⟩,
+    ⟨3, 0, (.arith .add .wrap (.inst 0) (.inst 2))⟩,
+    ⟨8, 2, (.line 3)⟩,
+    ⟨4, 3, (.ret (.inst 3))⟩] := rfl
+theorem air_splatAdd_types : air_splatAdd.types = #[(.vector 4 1), (.int false 32), .void, .noreturn] := rfl
+theorem air_splatAdd_layouts : air_splatAdd.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_splatAdd_params : air_splatAdd.params = #[0, 1] := rfl
+theorem air_splatAdd_ioModel : air_splatAdd.ioModel = .std := rfl
+attribute [local air_sem] air_splatAdd_name air_splatAdd_dialect air_splatAdd_body air_splatAdd_types air_splatAdd_layouts air_splatAdd_params air_splatAdd_ioModel
+
+
+theorem air_splatAdd_typed0 (n : Nat) :
+    Typed air_splatAdd (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_splatAdd) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_splatAdd) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
+theorem air_splatAdd_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_splatAdd 3 0 w = true :=
+  (air_splatAdd_typed0 1).ok_of h
+def air_splatAdd_k3 (env : Env) : Zig.Result Value := evalPure air_splatAdd env ⟨3, 1, (.arith .add .wrap (.inst 0) (.inst 1))⟩
+theorem air_splatAdd_v3 (env : Env) : evalLanes air_splatAdd env ⟨3, 0, (.arith .add .wrap (.inst 0) (.inst 2))⟩ =
+    laneStep 4 [laneOperand air_splatAdd env 4 (.inst 0), laneOperand air_splatAdd env 4 (.inst 2)] air_splatAdd_k3 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 2)]) (op' := (.arith .add .wrap (.inst 0) (.inst 1))) (c := 1) rfl rfl
+theorem air_splatAdd_w3 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (1, va.lanes.toList.map (Value.int false 32)), pure (1, vb.lanes.toList.map (Value.int false 32))] air_splatAdd_k3 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_splatAdd_k3 (laneEnv [(1, [(Value.int false 32) a]), (1, [(Value.int false 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_splatAdd_k3, air_sem]
+attribute [local air_sem ↓] air_splatAdd_ok0
+attribute [local air_sem] air_splatAdd_v3 air_splatAdd_w3 air_splatAdd_k3
+
+theorem air_splatAdd_slots : slotsOf air_splatAdd = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_splatAdd_slots
+
+theorem air_uDotWrap_name : air_uDotWrap.name = "vectors.uDotWrap" := rfl
+theorem air_uDotWrap_dialect : air_uDotWrap.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_uDotWrap_body : air_uDotWrap.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨5, 2, (.line 2)⟩,
+    ⟨2, 0, (.arith .mul .wrap (.inst 0) (.inst 1))⟩,
+    ⟨3, 1, (.reduce .add (.inst 2))⟩,
+    ⟨6, 2, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 3))⟩] := rfl
+theorem air_uDotWrap_types : air_uDotWrap.types = #[(.vector 4 1), (.int false 32), .void, .noreturn] := rfl
+theorem air_uDotWrap_layouts : air_uDotWrap.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_uDotWrap_params : air_uDotWrap.params = #[0, 0] := rfl
+theorem air_uDotWrap_ioModel : air_uDotWrap.ioModel = .std := rfl
+attribute [local air_sem] air_uDotWrap_name air_uDotWrap_dialect air_uDotWrap_body air_uDotWrap_types air_uDotWrap_layouts air_uDotWrap_params air_uDotWrap_ioModel
+
+
+theorem air_uDotWrap_typed0 (n : Nat) :
+    Typed air_uDotWrap (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_uDotWrap) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_uDotWrap) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
+theorem air_uDotWrap_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_uDotWrap 3 0 w = true :=
+  (air_uDotWrap_typed0 1).ok_of h
+def air_uDotWrap_k2 (env : Env) : Zig.Result Value := evalPure air_uDotWrap env ⟨2, 1, (.arith .mul .wrap (.inst 0) (.inst 1))⟩
+theorem air_uDotWrap_v2 (env : Env) : evalLanes air_uDotWrap env ⟨2, 0, (.arith .mul .wrap (.inst 0) (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_uDotWrap env 4 (.inst 0), laneOperand air_uDotWrap env 4 (.inst 1)] air_uDotWrap_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.arith .mul .wrap (.inst 0) (.inst 1))) (c := 1) rfl rfl
+theorem air_uDotWrap_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (1, va.lanes.toList.map (Value.int false 32)), pure (1, vb.lanes.toList.map (Value.int false 32))] air_uDotWrap_k2 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_uDotWrap_k2 (laneEnv [(1, [(Value.int false 32) a]), (1, [(Value.int false 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_uDotWrap_k2, air_sem]
+attribute [local air_sem ↓] air_uDotWrap_ok0
+attribute [local air_sem] air_uDotWrap_v2 air_uDotWrap_w2 air_uDotWrap_k2
+
+theorem air_uDotWrap_slots : slotsOf air_uDotWrap = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_uDotWrap_slots
+
+theorem air_uMinLane_name : air_uMinLane.name = "vectors.uMinLane" := rfl
+theorem air_uMinLane_dialect : air_uMinLane.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_uMinLane_body : air_uMinLane.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨1, 1, (.reduce .min (.inst 0))⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨2, 3, (.ret (.inst 1))⟩] := rfl
+theorem air_uMinLane_types : air_uMinLane.types = #[(.vector 4 1), (.int false 32), .void, .noreturn] := rfl
+theorem air_uMinLane_layouts : air_uMinLane.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_uMinLane_params : air_uMinLane.params = #[0] := rfl
+theorem air_uMinLane_ioModel : air_uMinLane.ioModel = .std := rfl
+attribute [local air_sem] air_uMinLane_name air_uMinLane_dialect air_uMinLane_body air_uMinLane_types air_uMinLane_layouts air_uMinLane_params air_uMinLane_ioModel
+
+
+theorem air_uMinLane_typed0 (n : Nat) :
+    Typed air_uMinLane (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_uMinLane) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_uMinLane) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
+theorem air_uMinLane_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_uMinLane 3 0 w = true :=
+  (air_uMinLane_typed0 1).ok_of h
+attribute [local air_sem ↓] air_uMinLane_ok0
+
+theorem air_uMinLane_slots : slotsOf air_uMinLane = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_uMinLane_slots
+
+theorem air_vAbs_name : air_vAbs.name = "vectors.vAbs" := rfl
+theorem air_vAbs_dialect : air_vAbs.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_vAbs_body : air_vAbs.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨1, 1, (.abs (.inst 0))⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨2, 3, (.ret (.inst 1))⟩] := rfl
+theorem air_vAbs_types : air_vAbs.types = #[(.vector 4 4), (.vector 4 5), .void, .noreturn, (.int true 32), (.int false 32)] := rfl
+theorem air_vAbs_layouts : air_vAbs.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_vAbs_params : air_vAbs.params = #[0] := rfl
+theorem air_vAbs_ioModel : air_vAbs.ioModel = .std := rfl
+attribute [local air_sem] air_vAbs_name air_vAbs_dialect air_vAbs_body air_vAbs_types air_vAbs_layouts air_vAbs_params air_vAbs_ioModel
+
+
+theorem air_vAbs_typed0 (n : Nat) :
+    Typed air_vAbs (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_vAbs) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vAbs) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
+theorem air_vAbs_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vAbs 3 0 w = true :=
+  (air_vAbs_typed0 1).ok_of h
+def air_vAbs_k1 (env : Env) : Zig.Result Value := evalPure air_vAbs env ⟨1, 5, (.abs (.inst 0))⟩
+theorem air_vAbs_v1 (env : Env) : evalLanes air_vAbs env ⟨1, 1, (.abs (.inst 0))⟩ =
+    laneStep 4 [laneOperand air_vAbs env 4 (.inst 0)] air_vAbs_k1 :=
+  evalLanes_step (vs := [(.inst 0)]) (op' := (.abs (.inst 0))) (c := 5) rfl rfl
+theorem air_vAbs_w1 (va : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (4, va.lanes.toList.map (Value.int true 32))] air_vAbs_k1 =
+      Value.ofVec (Value.int false 32) <$> va.mapM (fun a => (Value.toBV 32) <$> air_vAbs_k1 (laneEnv [(4, [(Value.int true 32) a])] 0)) :=
+  laneStep_map (Value.toBV 32) fun a => by simp only [air_vAbs_k1, air_sem]
+attribute [local air_sem ↓] air_vAbs_ok0
+attribute [local air_sem] air_vAbs_v1 air_vAbs_w1 air_vAbs_k1
+
+theorem air_vAbs_slots : slotsOf air_vAbs = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_vAbs_slots
+
+theorem air_vBits_name : air_vBits.name = "vectors.vBits" := rfl
+theorem air_vBits_dialect : air_vBits.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_vBits_body : air_vBits.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨7, 1, (.line 2)⟩,
+    ⟨2, 0, (.not (.inst 1))⟩,
+    ⟨3, 0, (.bit .and (.inst 0) (.inst 2))⟩,
+    ⟨4, 0, (.bit .or (.inst 0) (.inst 1))⟩,
+    ⟨5, 0, (.bit .xor (.inst 3) (.inst 4))⟩,
+    ⟨8, 1, (.line 2)⟩,
+    ⟨6, 2, (.ret (.inst 5))⟩] := rfl
+theorem air_vBits_types : air_vBits.types = #[(.vector 4 3), .void, .noreturn, (.int false 32)] := rfl
+theorem air_vBits_layouts : air_vBits.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_vBits_params : air_vBits.params = #[0, 0] := rfl
+theorem air_vBits_ioModel : air_vBits.ioModel = .std := rfl
+attribute [local air_sem] air_vBits_name air_vBits_dialect air_vBits_body air_vBits_types air_vBits_layouts air_vBits_params air_vBits_ioModel
+
+
+theorem air_vBits_typed0 (n : Nat) :
+    Typed air_vBits (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_vBits) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vBits) (n := n + 0) (t := 3) (s := false) (w := 32) rfl) : _)
+theorem air_vBits_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vBits 3 0 w = true :=
+  (air_vBits_typed0 1).ok_of h
+def air_vBits_k2 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨2, 3, (.not (.inst 0))⟩
+theorem air_vBits_v2 (env : Env) : evalLanes air_vBits env ⟨2, 0, (.not (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_vBits env 4 (.inst 1)] air_vBits_k2 :=
+  evalLanes_step (vs := [(.inst 1)]) (op' := (.not (.inst 0))) (c := 3) rfl rfl
+theorem air_vBits_w2 (va : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32))] air_vBits_k2 =
+      Value.ofVec (Value.int false 32) <$> va.mapM (fun a => (Value.toBV 32) <$> air_vBits_k2 (laneEnv [(3, [(Value.int false 32) a])] 0)) :=
+  laneStep_map (Value.toBV 32) fun a => by simp only [air_vBits_k2, air_sem]
+def air_vBits_k3 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨3, 3, (.bit .and (.inst 0) (.inst 1))⟩
+theorem air_vBits_v3 (env : Env) : evalLanes air_vBits env ⟨3, 0, (.bit .and (.inst 0) (.inst 2))⟩ =
+    laneStep 4 [laneOperand air_vBits env 4 (.inst 0), laneOperand air_vBits env 4 (.inst 2)] air_vBits_k3 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 2)]) (op' := (.bit .and (.inst 0) (.inst 1))) (c := 3) rfl rfl
+theorem air_vBits_w3 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_vBits_k3 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vBits_k3 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vBits_k3, air_sem]
+def air_vBits_k4 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨4, 3, (.bit .or (.inst 0) (.inst 1))⟩
+theorem air_vBits_v4 (env : Env) : evalLanes air_vBits env ⟨4, 0, (.bit .or (.inst 0) (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_vBits env 4 (.inst 0), laneOperand air_vBits env 4 (.inst 1)] air_vBits_k4 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.bit .or (.inst 0) (.inst 1))) (c := 3) rfl rfl
+theorem air_vBits_w4 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_vBits_k4 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vBits_k4 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vBits_k4, air_sem]
+def air_vBits_k5 (env : Env) : Zig.Result Value := evalPure air_vBits env ⟨5, 3, (.bit .xor (.inst 0) (.inst 1))⟩
+theorem air_vBits_v5 (env : Env) : evalLanes air_vBits env ⟨5, 0, (.bit .xor (.inst 3) (.inst 4))⟩ =
+    laneStep 4 [laneOperand air_vBits env 4 (.inst 3), laneOperand air_vBits env 4 (.inst 4)] air_vBits_k5 :=
+  evalLanes_step (vs := [(.inst 3), (.inst 4)]) (op' := (.bit .xor (.inst 0) (.inst 1))) (c := 3) rfl rfl
+theorem air_vBits_w5 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (3, va.lanes.toList.map (Value.int false 32)), pure (3, vb.lanes.toList.map (Value.int false 32))] air_vBits_k5 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vBits_k5 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vBits_k5, air_sem]
+attribute [local air_sem ↓] air_vBits_ok0
+attribute [local air_sem] air_vBits_v2 air_vBits_w2 air_vBits_k2 air_vBits_v3 air_vBits_w3 air_vBits_k3 air_vBits_v4 air_vBits_w4 air_vBits_k4 air_vBits_v5 air_vBits_w5 air_vBits_k5
+
+theorem air_vBits_slots : slotsOf air_vBits = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_vBits_slots
+
+theorem air_vLess_name : air_vLess.name = "vectors.vLess" := rfl
+theorem air_vLess_dialect : air_vLess.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_vLess_body : air_vLess.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨5, 1, (.line 2)⟩,
+    ⟨2, 2, (.cmp .lt (.inst 0) (.inst 1))⟩,
+    ⟨3, 0, (.select (.inst 2) (.inst 0) (.inst 1))⟩,
+    ⟨6, 1, (.line 2)⟩,
+    ⟨4, 3, (.ret (.inst 3))⟩] := rfl
+theorem air_vLess_types : air_vLess.types = #[(.vector 4 4), .void, (.vector 4 5), .noreturn, (.int true 32), .bool] := rfl
+theorem air_vLess_layouts : air_vLess.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_vLess_params : air_vLess.params = #[0, 0] := rfl
+theorem air_vLess_ioModel : air_vLess.ioModel = .std := rfl
+attribute [local air_sem] air_vLess_name air_vLess_dialect air_vLess_body air_vLess_types air_vLess_layouts air_vLess_params air_vLess_ioModel
+
+
+theorem air_vLess_typed0 (n : Nat) :
+    Typed air_vLess (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_vLess) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vLess) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
+theorem air_vLess_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vLess 3 0 w = true :=
+  (air_vLess_typed0 1).ok_of h
+def air_vLess_k2 (env : Env) : Zig.Result Value := evalPure air_vLess env ⟨2, 5, (.cmp .lt (.inst 0) (.inst 1))⟩
+theorem air_vLess_v2 (env : Env) : evalLanes air_vLess env ⟨2, 2, (.cmp .lt (.inst 0) (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_vLess env 4 (.inst 0), laneOperand air_vLess env 4 (.inst 1)] air_vLess_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.cmp .lt (.inst 0) (.inst 1))) (c := 5) rfl rfl
+theorem air_vLess_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (4, va.lanes.toList.map (Value.int true 32)), pure (4, vb.lanes.toList.map (Value.int true 32))] air_vLess_k2 =
+      Value.ofVec Value.bool <$> Zig.Vec.map2M (fun a b => Value.toBool <$> air_vLess_k2 (laneEnv [(4, [(Value.int true 32) a]), (4, [(Value.int true 32) b])] 0)) va vb :=
+  laneStep_map2 Value.toBool fun a b => by simp only [air_vLess_k2, air_sem]
+attribute [local air_sem ↓] air_vLess_ok0
+attribute [local air_sem] air_vLess_v2 air_vLess_w2 air_vLess_k2
+
+theorem air_vLess_slots : slotsOf air_vLess = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_vLess_slots
+
+theorem air_vMinMax_name : air_vMinMax.name = "vectors.vMinMax" := rfl
+theorem air_vMinMax_dialect : air_vMinMax.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_vMinMax_body : air_vMinMax.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨6, 1, (.line 2)⟩,
+    ⟨2, 0, (.minMax false (.inst 0) (.inst 1))⟩,
+    ⟨3, 0, (.minMax true (.inst 0) (.inst 1))⟩,
+    ⟨4, 0, (.arith .add .wrap (.inst 2) (.inst 3))⟩,
+    ⟨7, 1, (.line 2)⟩,
+    ⟨5, 2, (.ret (.inst 4))⟩] := rfl
+theorem air_vMinMax_types : air_vMinMax.types = #[(.vector 4 3), .void, .noreturn, (.int true 32)] := rfl
+theorem air_vMinMax_layouts : air_vMinMax.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_vMinMax_params : air_vMinMax.params = #[0, 0] := rfl
+theorem air_vMinMax_ioModel : air_vMinMax.ioModel = .std := rfl
+attribute [local air_sem] air_vMinMax_name air_vMinMax_dialect air_vMinMax_body air_vMinMax_types air_vMinMax_layouts air_vMinMax_params air_vMinMax_ioModel
+
+
+theorem air_vMinMax_typed0 (n : Nat) :
+    Typed air_vMinMax (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_vMinMax) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vMinMax) (n := n + 0) (t := 3) (s := true) (w := 32) rfl) : _)
+theorem air_vMinMax_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vMinMax 3 0 w = true :=
+  (air_vMinMax_typed0 1).ok_of h
+def air_vMinMax_k2 (env : Env) : Zig.Result Value := evalPure air_vMinMax env ⟨2, 3, (.minMax false (.inst 0) (.inst 1))⟩
+theorem air_vMinMax_v2 (env : Env) : evalLanes air_vMinMax env ⟨2, 0, (.minMax false (.inst 0) (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_vMinMax env 4 (.inst 0), laneOperand air_vMinMax env 4 (.inst 1)] air_vMinMax_k2 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.minMax false (.inst 0) (.inst 1))) (c := 3) rfl rfl
+theorem air_vMinMax_w2 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (3, va.lanes.toList.map (Value.int true 32)), pure (3, vb.lanes.toList.map (Value.int true 32))] air_vMinMax_k2 =
+      Value.ofVec (Value.int true 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vMinMax_k2 (laneEnv [(3, [(Value.int true 32) a]), (3, [(Value.int true 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vMinMax_k2, air_sem]
+def air_vMinMax_k3 (env : Env) : Zig.Result Value := evalPure air_vMinMax env ⟨3, 3, (.minMax true (.inst 0) (.inst 1))⟩
+theorem air_vMinMax_v3 (env : Env) : evalLanes air_vMinMax env ⟨3, 0, (.minMax true (.inst 0) (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_vMinMax env 4 (.inst 0), laneOperand air_vMinMax env 4 (.inst 1)] air_vMinMax_k3 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 1)]) (op' := (.minMax true (.inst 0) (.inst 1))) (c := 3) rfl rfl
+theorem air_vMinMax_w3 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (3, va.lanes.toList.map (Value.int true 32)), pure (3, vb.lanes.toList.map (Value.int true 32))] air_vMinMax_k3 =
+      Value.ofVec (Value.int true 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vMinMax_k3 (laneEnv [(3, [(Value.int true 32) a]), (3, [(Value.int true 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vMinMax_k3, air_sem]
+def air_vMinMax_k4 (env : Env) : Zig.Result Value := evalPure air_vMinMax env ⟨4, 3, (.arith .add .wrap (.inst 0) (.inst 1))⟩
+theorem air_vMinMax_v4 (env : Env) : evalLanes air_vMinMax env ⟨4, 0, (.arith .add .wrap (.inst 2) (.inst 3))⟩ =
+    laneStep 4 [laneOperand air_vMinMax env 4 (.inst 2), laneOperand air_vMinMax env 4 (.inst 3)] air_vMinMax_k4 :=
+  evalLanes_step (vs := [(.inst 2), (.inst 3)]) (op' := (.arith .add .wrap (.inst 0) (.inst 1))) (c := 3) rfl rfl
+theorem air_vMinMax_w4 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (3, va.lanes.toList.map (Value.int true 32)), pure (3, vb.lanes.toList.map (Value.int true 32))] air_vMinMax_k4 =
+      Value.ofVec (Value.int true 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vMinMax_k4 (laneEnv [(3, [(Value.int true 32) a]), (3, [(Value.int true 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vMinMax_k4, air_sem]
+attribute [local air_sem ↓] air_vMinMax_ok0
+attribute [local air_sem] air_vMinMax_v2 air_vMinMax_w2 air_vMinMax_k2 air_vMinMax_v3 air_vMinMax_w3 air_vMinMax_k3 air_vMinMax_v4 air_vMinMax_w4 air_vMinMax_k4
+
+theorem air_vMinMax_slots : slotsOf air_vMinMax = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_vMinMax_slots
+
+theorem air_vNarrow_name : air_vNarrow.name = "vectors.vNarrow" := rfl
+theorem air_vNarrow_dialect : air_vNarrow.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_vNarrow_body : air_vNarrow.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨1, 1, (.intCast true (.inst 0))⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨2, 3, (.ret (.inst 1))⟩] := rfl
+theorem air_vNarrow_types : air_vNarrow.types = #[(.vector 4 4), (.vector 4 5), .void, .noreturn, (.int true 32), (.int true 16)] := rfl
+theorem air_vNarrow_layouts : air_vNarrow.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 2), align := (some 2), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_vNarrow_params : air_vNarrow.params = #[0] := rfl
+theorem air_vNarrow_ioModel : air_vNarrow.ioModel = .std := rfl
+attribute [local air_sem] air_vNarrow_name air_vNarrow_dialect air_vNarrow_body air_vNarrow_types air_vNarrow_layouts air_vNarrow_params air_vNarrow_ioModel
+
+
+theorem air_vNarrow_typed0 (n : Nat) :
+    Typed air_vNarrow (n + 2) 0 ((Value.ofVec (Value.int true 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_vNarrow) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vNarrow) (n := n + 0) (t := 4) (s := true) (w := 32) rfl) : _)
+theorem air_vNarrow_ok0 (w : Value) (h : (Value.ofVec (Value.int true 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vNarrow 3 0 w = true :=
+  (air_vNarrow_typed0 1).ok_of h
+def air_vNarrow_k1 (env : Env) : Zig.Result Value := evalPure air_vNarrow env ⟨1, 5, (.intCast true (.inst 0))⟩
+theorem air_vNarrow_v1 (env : Env) : evalLanes air_vNarrow env ⟨1, 1, (.intCast true (.inst 0))⟩ =
+    laneStep 4 [laneOperand air_vNarrow env 4 (.inst 0)] air_vNarrow_k1 :=
+  evalLanes_step (vs := [(.inst 0)]) (op' := (.intCast true (.inst 0))) (c := 5) rfl rfl
+theorem air_vNarrow_w1 (va : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (4, va.lanes.toList.map (Value.int true 32))] air_vNarrow_k1 =
+      Value.ofVec (Value.int true 16) <$> va.mapM (fun a => (Value.toBV 16) <$> air_vNarrow_k1 (laneEnv [(4, [(Value.int true 32) a])] 0)) :=
+  laneStep_map (Value.toBV 16) fun a => by simp only [air_vNarrow_k1, air_sem]
+attribute [local air_sem ↓] air_vNarrow_ok0
+attribute [local air_sem] air_vNarrow_v1 air_vNarrow_w1 air_vNarrow_k1
+
+theorem air_vNarrow_slots : slotsOf air_vNarrow = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_vNarrow_slots
+
+theorem air_vShift_name : air_vShift.name = "vectors.vShift" := rfl
+theorem air_vShift_dialect : air_vShift.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_vShift_body : air_vShift.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨1, 0, (.arg 1)⟩,
+    ⟨7, 1, (.line 2)⟩,
+    ⟨2, 2, (.trunc (.inst 1))⟩,
+    ⟨8, 1, (.dbg (some "k") (some (.inst 2)))⟩,
+    ⟨9, 1, (.line 3)⟩,
+    ⟨3, 0, (.shift .shl (.inst 0) (.inst 2))⟩,
+    ⟨10, 1, (.line 3)⟩,
+    ⟨4, 0, (.shift .shr (.inst 0) (.inst 2))⟩,
+    ⟨5, 0, (.bit .or (.inst 3) (.inst 4))⟩,
+    ⟨11, 1, (.line 3)⟩,
+    ⟨6, 3, (.ret (.inst 5))⟩] := rfl
+theorem air_vShift_types : air_vShift.types = #[(.vector 4 4), .void, (.vector 4 5), .noreturn, (.int false 32), (.int false 5)] := rfl
+theorem air_vShift_layouts : air_vShift.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_vShift_params : air_vShift.params = #[0, 0] := rfl
+theorem air_vShift_ioModel : air_vShift.ioModel = .std := rfl
+attribute [local air_sem] air_vShift_name air_vShift_dialect air_vShift_body air_vShift_types air_vShift_layouts air_vShift_params air_vShift_ioModel
+
+
+theorem air_vShift_typed0 (n : Nat) :
+    Typed air_vShift (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_vShift) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_vShift) (n := n + 0) (t := 4) (s := false) (w := 32) rfl) : _)
+theorem air_vShift_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_vShift 3 0 w = true :=
+  (air_vShift_typed0 1).ok_of h
+def air_vShift_k2 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨2, 5, (.trunc (.inst 0))⟩
+theorem air_vShift_v2 (env : Env) : evalLanes air_vShift env ⟨2, 2, (.trunc (.inst 1))⟩ =
+    laneStep 4 [laneOperand air_vShift env 4 (.inst 1)] air_vShift_k2 :=
+  evalLanes_step (vs := [(.inst 1)]) (op' := (.trunc (.inst 0))) (c := 5) rfl rfl
+theorem air_vShift_w2 (va : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (4, va.lanes.toList.map (Value.int false 32))] air_vShift_k2 =
+      Value.ofVec (Value.int false 5) <$> va.mapM (fun a => (Value.toBV 5) <$> air_vShift_k2 (laneEnv [(4, [(Value.int false 32) a])] 0)) :=
+  laneStep_map (Value.toBV 5) fun a => by simp only [air_vShift_k2, air_sem]
+def air_vShift_k3 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨3, 4, (.shift .shl (.inst 0) (.inst 1))⟩
+theorem air_vShift_v3 (env : Env) : evalLanes air_vShift env ⟨3, 0, (.shift .shl (.inst 0) (.inst 2))⟩ =
+    laneStep 4 [laneOperand air_vShift env 4 (.inst 0), laneOperand air_vShift env 4 (.inst 2)] air_vShift_k3 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 2)]) (op' := (.shift .shl (.inst 0) (.inst 1))) (c := 4) rfl rfl
+theorem air_vShift_w3 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 5) 4) :
+    laneStep 4 [pure (4, va.lanes.toList.map (Value.int false 32)), pure (5, vb.lanes.toList.map (Value.int false 5))] air_vShift_k3 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vShift_k3 (laneEnv [(4, [(Value.int false 32) a]), (5, [(Value.int false 5) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vShift_k3, air_sem]
+def air_vShift_k4 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨4, 4, (.shift .shr (.inst 0) (.inst 1))⟩
+theorem air_vShift_v4 (env : Env) : evalLanes air_vShift env ⟨4, 0, (.shift .shr (.inst 0) (.inst 2))⟩ =
+    laneStep 4 [laneOperand air_vShift env 4 (.inst 0), laneOperand air_vShift env 4 (.inst 2)] air_vShift_k4 :=
+  evalLanes_step (vs := [(.inst 0), (.inst 2)]) (op' := (.shift .shr (.inst 0) (.inst 1))) (c := 4) rfl rfl
+theorem air_vShift_w4 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 5) 4) :
+    laneStep 4 [pure (4, va.lanes.toList.map (Value.int false 32)), pure (5, vb.lanes.toList.map (Value.int false 5))] air_vShift_k4 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vShift_k4 (laneEnv [(4, [(Value.int false 32) a]), (5, [(Value.int false 5) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vShift_k4, air_sem]
+def air_vShift_k5 (env : Env) : Zig.Result Value := evalPure air_vShift env ⟨5, 4, (.bit .or (.inst 0) (.inst 1))⟩
+theorem air_vShift_v5 (env : Env) : evalLanes air_vShift env ⟨5, 0, (.bit .or (.inst 3) (.inst 4))⟩ =
+    laneStep 4 [laneOperand air_vShift env 4 (.inst 3), laneOperand air_vShift env 4 (.inst 4)] air_vShift_k5 :=
+  evalLanes_step (vs := [(.inst 3), (.inst 4)]) (op' := (.bit .or (.inst 0) (.inst 1))) (c := 4) rfl rfl
+theorem air_vShift_w5 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
+    laneStep 4 [pure (4, va.lanes.toList.map (Value.int false 32)), pure (4, vb.lanes.toList.map (Value.int false 32))] air_vShift_k5 =
+      Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vShift_k5 (laneEnv [(4, [(Value.int false 32) a]), (4, [(Value.int false 32) b])] 0)) va vb :=
+  laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vShift_k5, air_sem]
+attribute [local air_sem ↓] air_vShift_ok0
+attribute [local air_sem] air_vShift_v2 air_vShift_w2 air_vShift_k2 air_vShift_v3 air_vShift_w3 air_vShift_k3 air_vShift_v4 air_vShift_w4 air_vShift_k4 air_vShift_v5 air_vShift_w5 air_vShift_k5
+
+theorem air_vShift_slots : slotsOf air_vShift = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_vShift_slots
+
+theorem air_xorLanes_name : air_xorLanes.name = "vectors.xorLanes" := rfl
+theorem air_xorLanes_dialect : air_xorLanes.dialect = { version := Air2Lean.ZigVersion.v0_16_0, arch := "x86_64", os := "linux", ptrBytes := 8, endian := Air2Lean.Endian.little, errorSetBits := 16, backend := "stage2_llvm", buildMode := "ReleaseSafe", noLibc := false, features := #["64bit", "cmov", "cx8", "fxsr", "idivq_to_divl", "macrofusion", "mmx", "nopl", "slow_3ops_lea", "slow_incdec", "sse", "sse2", "vzeroupper", "x87"], linkLibc := (some false), floatSemantics := Air2Lean.FloatSemantics.ieee } := rfl
+theorem air_xorLanes_body : air_xorLanes.body =
+  #[⟨0, 0, (.arg 0)⟩,
+    ⟨3, 2, (.line 2)⟩,
+    ⟨1, 1, (.reduce .xor (.inst 0))⟩,
+    ⟨4, 2, (.line 2)⟩,
+    ⟨2, 3, (.ret (.inst 1))⟩] := rfl
+theorem air_xorLanes_types : air_xorLanes.types = #[(.vector 4 1), (.int false 32), .void, .noreturn] := rfl
+theorem air_xorLanes_layouts : air_xorLanes.layouts = #[{ size := (some 16), align := (some 16), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := true, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
+theorem air_xorLanes_params : air_xorLanes.params = #[0] := rfl
+theorem air_xorLanes_ioModel : air_xorLanes.ioModel = .std := rfl
+attribute [local air_sem] air_xorLanes_name air_xorLanes_dialect air_xorLanes_body air_xorLanes_types air_xorLanes_layouts air_xorLanes_params air_xorLanes_ioModel
+
+
+theorem air_xorLanes_typed0 (n : Nat) :
+    Typed air_xorLanes (n + 2) 0 ((Value.ofVec (Value.int false 32)) : Zig.Vec (BitVec 32) 4 → Value) (Value.toVec 4 (Value.toBV 32)) :=
+  (Typed.vec (f := air_xorLanes) (m := n + 1) (t := 0) rfl rfl (Typed.int (f := air_xorLanes) (n := n + 0) (t := 1) (s := false) (w := 32) rfl) : _)
+theorem air_xorLanes_ok0 (w : Value) (h : (Value.ofVec (Value.int false 32)) ((Value.toVec 4 (Value.toBV 32)) w) = w) : valOkIn air_xorLanes 3 0 w = true :=
+  (air_xorLanes_typed0 1).ok_of h
+attribute [local air_sem ↓] air_xorLanes_ok0
+
+theorem air_xorLanes_slots : slotsOf air_xorLanes = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_xorLanes_slots
+
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).divideByZero" = some .divByZero := rfl
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
+  "vectors.andLanes",
+  "vectors.checkedAdd",
+  "vectors.interleave",
+  "vectors.maxLane",
+  "vectors.minLane",
+  "vectors.orLanes",
+  "vectors.pick",
+  "vectors.reverse",
   "vectors.sMod",
-  "vectors.sRem"]
+  "vectors.sRem",
+  "vectors.satAdd",
+  "vectors.splatAdd",
+  "vectors.uDotWrap",
+  "vectors.uMinLane",
+  "vectors.vAbs",
+  "vectors.vBits",
+  "vectors.vLess",
+  "vectors.vMinMax",
+  "vectors.vNarrow",
+  "vectors.vShift",
+  "vectors.xorLanes"]
 
 /-- The generated definitions as a call oracle (arguments decoded by type). -/
 def gen : Oracle
+  | "vectors.andLanes", args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.andLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
+  | "vectors.checkedAdd", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.checkedAdd (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+  | "vectors.interleave", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.interleave (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+  | "vectors.maxLane", args =>
+    StateT.lift ((fun v => (Value.int true 32 v)) <$> Vectors.maxLane (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
+  | "vectors.minLane", args =>
+    StateT.lift ((fun v => (Value.int true 32 v)) <$> Vectors.minLane (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
+  | "vectors.orLanes", args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.orLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
+  | "vectors.pick", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.pick (Value.toVec 4 Value.toBool (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 2 .void)))
+  | "vectors.reverse", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.reverse (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
   | "vectors.sMod", args =>
     StateT.lift ((fun v => (Value.int true 32 v)) <$> Vectors.sMod ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32))
   | "vectors.sRem", args =>
     StateT.lift ((fun v => (Value.int true 32 v)) <$> Vectors.sRem ((args.getD 0 .void).toBV 32) ((args.getD 1 .void).toBV 32))
+  | "vectors.satAdd", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.satAdd (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+  | "vectors.splatAdd", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.splatAdd (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) ((args.getD 1 .void).toBV 32))
+  | "vectors.uDotWrap", args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.uDotWrap (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+  | "vectors.uMinLane", args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.uMinLane (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
+  | "vectors.vAbs", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.vAbs (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
+  | "vectors.vBits", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.vBits (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+  | "vectors.vLess", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int true 32) v)) <$> Vectors.vLess (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+  | "vectors.vMinMax", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int true 32) v)) <$> Vectors.vMinMax (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+  | "vectors.vNarrow", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int true 16) v)) <$> Vectors.vNarrow (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
+  | "vectors.vShift", args =>
+    StateT.lift ((fun v => (Value.ofVec (Value.int false 32) v)) <$> Vectors.vShift (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)) (Value.toVec 4 (Value.toBV 32) (args.getD 1 .void)))
+  | "vectors.xorLanes", args =>
+    StateT.lift ((fun v => (Value.int false 32 v)) <$> Vectors.xorLanes (Value.toVec 4 (Value.toBV 32) (args.getD 0 .void)))
   | _, _ => StateT.lift stuck
+
+/-- `vectors.andLanes`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem andLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_andLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.andLanes p0 := by
+  conv => rhs; rw [Vectors.andLanes]
+  simp only [air_sem, policy_andLanes, entry_andLanes, frame_andLanes, source_1]
+
+theorem andLanes_fix (args : List Value)
+    (h : argsOk air_andLanes air_andLanes.params.toList args = true) :
+    execFunc program gen air_andLanes args = gen "vectors.andLanes" args := by
+  replace h : argsOk air_andLanes [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_andLanes 3 0 v0 = true := h0
+  rw [(air_andLanes_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_andLanes _).run m = (gen _ _).run m
+  rw [andLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [gen, air_sem]
+
+/-- `vectors.checkedAdd`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem checkedAdd_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_checkedAdd [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.checkedAdd p0 p1 := by
+  conv => rhs; rw [Vectors.checkedAdd]
+  simp only [air_sem, policy_checkedAdd, entry_checkedAdd, frame_checkedAdd, source_2]
+
+theorem checkedAdd_fix (args : List Value)
+    (h : argsOk air_checkedAdd air_checkedAdd.params.toList args = true) :
+    execFunc program gen air_checkedAdd args = gen "vectors.checkedAdd" args := by
+  replace h : argsOk air_checkedAdd [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_checkedAdd 3 0 v0 = true := h0
+  rw [(air_checkedAdd_typed0 1).inv _ h0]
+  replace h1 : valOkIn air_checkedAdd 3 0 v1 = true := h1
+  rw [(air_checkedAdd_typed0 1).inv _ h1]
+  funext m
+  show (execFunc program gen air_checkedAdd _).run m = (gen _ _).run m
+  rw [checkedAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
+  simp only [gen, air_sem]
+
+/-- `vectors.interleave`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem interleave_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_interleave [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.interleave p0 p1 := by
+  conv => rhs; rw [Vectors.interleave]
+  simp only [air_sem, policy_interleave, entry_interleave, frame_interleave, source_6]
+
+theorem interleave_fix (args : List Value)
+    (h : argsOk air_interleave air_interleave.params.toList args = true) :
+    execFunc program gen air_interleave args = gen "vectors.interleave" args := by
+  replace h : argsOk air_interleave [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_interleave 3 0 v0 = true := h0
+  rw [(air_interleave_typed0 1).inv _ h0]
+  replace h1 : valOkIn air_interleave 3 0 v1 = true := h1
+  rw [(air_interleave_typed0 1).inv _ h1]
+  funext m
+  show (execFunc program gen air_interleave _).run m = (gen _ _).run m
+  rw [interleave_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
+  simp only [gen, air_sem]
+
+/-- `vectors.maxLane`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem maxLane_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_maxLane [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.maxLane p0 := by
+  conv => rhs; rw [Vectors.maxLane]
+  simp only [air_sem, policy_maxLane, entry_maxLane, frame_maxLane, source_7]
+
+theorem maxLane_fix (args : List Value)
+    (h : argsOk air_maxLane air_maxLane.params.toList args = true) :
+    execFunc program gen air_maxLane args = gen "vectors.maxLane" args := by
+  replace h : argsOk air_maxLane [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_maxLane 3 0 v0 = true := h0
+  rw [(air_maxLane_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_maxLane _).run m = (gen _ _).run m
+  rw [maxLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [gen, air_sem]
+
+/-- `vectors.minLane`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem minLane_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_minLane [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.minLane p0 := by
+  conv => rhs; rw [Vectors.minLane]
+  simp only [air_sem, policy_minLane, entry_minLane, frame_minLane, source_8]
+
+theorem minLane_fix (args : List Value)
+    (h : argsOk air_minLane air_minLane.params.toList args = true) :
+    execFunc program gen air_minLane args = gen "vectors.minLane" args := by
+  replace h : argsOk air_minLane [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_minLane 3 0 v0 = true := h0
+  rw [(air_minLane_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_minLane _).run m = (gen _ _).run m
+  rw [minLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [gen, air_sem]
+
+/-- `vectors.orLanes`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem orLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_orLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.orLanes p0 := by
+  conv => rhs; rw [Vectors.orLanes]
+  simp only [air_sem, policy_orLanes, entry_orLanes, frame_orLanes, source_9]
+
+theorem orLanes_fix (args : List Value)
+    (h : argsOk air_orLanes air_orLanes.params.toList args = true) :
+    execFunc program gen air_orLanes args = gen "vectors.orLanes" args := by
+  replace h : argsOk air_orLanes [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_orLanes 3 0 v0 = true := h0
+  rw [(air_orLanes_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_orLanes _).run m = (gen _ _).run m
+  rw [orLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [gen, air_sem]
+
+/-- `vectors.pick`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem pick_step (call : Oracle) (p0 : Zig.Vec (Bool) 4) (p1 : Zig.Vec (BitVec 32) 4) (p2 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_pick [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.pick p0 p1 p2 := by
+  conv => rhs; rw [Vectors.pick]
+  simp only [air_sem, policy_pick, entry_pick, frame_pick, source_10]
+
+theorem pick_fix (args : List Value)
+    (h : argsOk air_pick air_pick.params.toList args = true) :
+    execFunc program gen air_pick args = gen "vectors.pick" args := by
+  replace h : argsOk air_pick [0, 1, 1] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain ⟨v2, args, rfl, h2, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_pick 3 0 v0 = true := h0
+  rw [(air_pick_typed0 1).inv _ h0]
+  replace h1 : valOkIn air_pick 3 1 v1 = true := h1
+  rw [(air_pick_typed1 1).inv _ h1]
+  replace h2 : valOkIn air_pick 3 1 v2 = true := h2
+  rw [(air_pick_typed1 1).inv _ h2]
+  funext m
+  show (execFunc program gen air_pick _).run m = (gen _ _).run m
+  rw [pick_step gen (Value.toVec 4 Value.toBool v0) (Value.toVec 4 (Value.toBV 32) v1) (Value.toVec 4 (Value.toBV 32) v2)]
+  simp only [gen, air_sem]
+
+/-- `vectors.reverse`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem reverse_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_reverse [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.reverse p0 := by
+  conv => rhs; rw [Vectors.reverse]
+  simp only [air_sem, policy_reverse, entry_reverse, frame_reverse, source_11]
+
+theorem reverse_fix (args : List Value)
+    (h : argsOk air_reverse air_reverse.params.toList args = true) :
+    execFunc program gen air_reverse args = gen "vectors.reverse" args := by
+  replace h : argsOk air_reverse [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_reverse 3 0 v0 = true := h0
+  rw [(air_reverse_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_reverse _).run m = (gen _ _).run m
+  rw [reverse_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [gen, air_sem]
 
 /-- `vectors.sMod`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem sMod_step (call : Oracle) (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
@@ -22534,15 +23591,352 @@ theorem sRem_fix (args : List Value)
   rw [sRem_step gen (v0.toBV 32) (v1.toBV 32)]
   simp only [gen, air_sem]
 
+/-- `vectors.satAdd`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem satAdd_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_satAdd [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.satAdd p0 p1 := by
+  conv => rhs; rw [Vectors.satAdd]
+  simp only [air_sem, policy_satAdd, entry_satAdd, frame_satAdd, source_14]
+
+theorem satAdd_fix (args : List Value)
+    (h : argsOk air_satAdd air_satAdd.params.toList args = true) :
+    execFunc program gen air_satAdd args = gen "vectors.satAdd" args := by
+  replace h : argsOk air_satAdd [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_satAdd 3 0 v0 = true := h0
+  rw [(air_satAdd_typed0 1).inv _ h0]
+  replace h1 : valOkIn air_satAdd 3 0 v1 = true := h1
+  rw [(air_satAdd_typed0 1).inv _ h1]
+  funext m
+  show (execFunc program gen air_satAdd _).run m = (gen _ _).run m
+  rw [satAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
+  simp only [gen, air_sem]
+
+/-- `vectors.splatAdd`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem splatAdd_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : BitVec 32) (m : Zig.Mem) :
+    (execFunc program call air_splatAdd [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.splatAdd p0 p1 := by
+  conv => rhs; rw [Vectors.splatAdd]
+  simp only [air_sem, policy_splatAdd, entry_splatAdd, frame_splatAdd, source_15]
+
+theorem splatAdd_fix (args : List Value)
+    (h : argsOk air_splatAdd air_splatAdd.params.toList args = true) :
+    execFunc program gen air_splatAdd args = gen "vectors.splatAdd" args := by
+  replace h : argsOk air_splatAdd [0, 1] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_splatAdd 3 0 v0 = true := h0
+  rw [(air_splatAdd_typed0 1).inv _ h0]
+  replace h1 : valOk (.int false 32) v1 = true := h1
+  rw [valOk_int h1]
+  funext m
+  show (execFunc program gen air_splatAdd _).run m = (gen _ _).run m
+  rw [splatAdd_step gen (Value.toVec 4 (Value.toBV 32) v0) (v1.toBV 32)]
+  simp only [gen, air_sem]
+
+/-- `vectors.uDotWrap`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem uDotWrap_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_uDotWrap [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.uDotWrap p0 p1 := by
+  conv => rhs; rw [Vectors.uDotWrap]
+  simp only [air_sem, policy_uDotWrap, entry_uDotWrap, frame_uDotWrap, source_17]
+
+theorem uDotWrap_fix (args : List Value)
+    (h : argsOk air_uDotWrap air_uDotWrap.params.toList args = true) :
+    execFunc program gen air_uDotWrap args = gen "vectors.uDotWrap" args := by
+  replace h : argsOk air_uDotWrap [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_uDotWrap 3 0 v0 = true := h0
+  rw [(air_uDotWrap_typed0 1).inv _ h0]
+  replace h1 : valOkIn air_uDotWrap 3 0 v1 = true := h1
+  rw [(air_uDotWrap_typed0 1).inv _ h1]
+  funext m
+  show (execFunc program gen air_uDotWrap _).run m = (gen _ _).run m
+  rw [uDotWrap_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
+  simp only [gen, air_sem]
+
+/-- `vectors.uMinLane`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem uMinLane_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_uMinLane [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.uMinLane p0 := by
+  conv => rhs; rw [Vectors.uMinLane]
+  simp only [air_sem, policy_uMinLane, entry_uMinLane, frame_uMinLane, source_18]
+
+theorem uMinLane_fix (args : List Value)
+    (h : argsOk air_uMinLane air_uMinLane.params.toList args = true) :
+    execFunc program gen air_uMinLane args = gen "vectors.uMinLane" args := by
+  replace h : argsOk air_uMinLane [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_uMinLane 3 0 v0 = true := h0
+  rw [(air_uMinLane_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_uMinLane _).run m = (gen _ _).run m
+  rw [uMinLane_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [gen, air_sem]
+
+/-- `vectors.vAbs`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem vAbs_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_vAbs [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vAbs p0 := by
+  conv => rhs; rw [Vectors.vAbs]
+  simp only [air_sem, policy_vAbs, entry_vAbs, frame_vAbs, source_19]
+
+theorem vAbs_fix (args : List Value)
+    (h : argsOk air_vAbs air_vAbs.params.toList args = true) :
+    execFunc program gen air_vAbs args = gen "vectors.vAbs" args := by
+  replace h : argsOk air_vAbs [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_vAbs 3 0 v0 = true := h0
+  rw [(air_vAbs_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_vAbs _).run m = (gen _ _).run m
+  rw [vAbs_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [gen, air_sem]
+
+/-- `vectors.vBits`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem vBits_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_vBits [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vBits p0 p1 := by
+  conv => rhs; rw [Vectors.vBits]
+  simp only [air_sem, policy_vBits, entry_vBits, frame_vBits, source_20]
+
+theorem vBits_fix (args : List Value)
+    (h : argsOk air_vBits air_vBits.params.toList args = true) :
+    execFunc program gen air_vBits args = gen "vectors.vBits" args := by
+  replace h : argsOk air_vBits [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_vBits 3 0 v0 = true := h0
+  rw [(air_vBits_typed0 1).inv _ h0]
+  replace h1 : valOkIn air_vBits 3 0 v1 = true := h1
+  rw [(air_vBits_typed0 1).inv _ h1]
+  funext m
+  show (execFunc program gen air_vBits _).run m = (gen _ _).run m
+  rw [vBits_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
+  simp only [gen, air_sem]
+
+/-- `vectors.vLess`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem vLess_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_vLess [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vLess p0 p1 := by
+  conv => rhs; rw [Vectors.vLess]
+  simp only [air_sem, policy_vLess, entry_vLess, frame_vLess, source_22]
+
+theorem vLess_fix (args : List Value)
+    (h : argsOk air_vLess air_vLess.params.toList args = true) :
+    execFunc program gen air_vLess args = gen "vectors.vLess" args := by
+  replace h : argsOk air_vLess [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_vLess 3 0 v0 = true := h0
+  rw [(air_vLess_typed0 1).inv _ h0]
+  replace h1 : valOkIn air_vLess 3 0 v1 = true := h1
+  rw [(air_vLess_typed0 1).inv _ h1]
+  funext m
+  show (execFunc program gen air_vLess _).run m = (gen _ _).run m
+  rw [vLess_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
+  simp only [gen, air_sem]
+
+/-- `vectors.vMinMax`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem vMinMax_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_vMinMax [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vMinMax p0 p1 := by
+  conv => rhs; rw [Vectors.vMinMax]
+  simp only [air_sem, policy_vMinMax, entry_vMinMax, frame_vMinMax, source_23]
+
+theorem vMinMax_fix (args : List Value)
+    (h : argsOk air_vMinMax air_vMinMax.params.toList args = true) :
+    execFunc program gen air_vMinMax args = gen "vectors.vMinMax" args := by
+  replace h : argsOk air_vMinMax [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_vMinMax 3 0 v0 = true := h0
+  rw [(air_vMinMax_typed0 1).inv _ h0]
+  replace h1 : valOkIn air_vMinMax 3 0 v1 = true := h1
+  rw [(air_vMinMax_typed0 1).inv _ h1]
+  funext m
+  show (execFunc program gen air_vMinMax _).run m = (gen _ _).run m
+  rw [vMinMax_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
+  simp only [gen, air_sem]
+
+/-- `vectors.vNarrow`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem vNarrow_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_vNarrow [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 16) v), m)) <$> Vectors.vNarrow p0 := by
+  conv => rhs; rw [Vectors.vNarrow]
+  simp only [air_sem, policy_vNarrow, entry_vNarrow, frame_vNarrow, source_25]
+
+theorem vNarrow_fix (args : List Value)
+    (h : argsOk air_vNarrow air_vNarrow.params.toList args = true) :
+    execFunc program gen air_vNarrow args = gen "vectors.vNarrow" args := by
+  replace h : argsOk air_vNarrow [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_vNarrow 3 0 v0 = true := h0
+  rw [(air_vNarrow_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_vNarrow _).run m = (gen _ _).run m
+  rw [vNarrow_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [gen, air_sem]
+
+/-- `vectors.vShift`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem vShift_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_vShift [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vShift p0 p1 := by
+  conv => rhs; rw [Vectors.vShift]
+  simp only [air_sem, policy_vShift, entry_vShift, frame_vShift, source_28]
+
+theorem vShift_fix (args : List Value)
+    (h : argsOk air_vShift air_vShift.params.toList args = true) :
+    execFunc program gen air_vShift args = gen "vectors.vShift" args := by
+  replace h : argsOk air_vShift [0, 0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain ⟨v1, args, rfl, h1, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_vShift 3 0 v0 = true := h0
+  rw [(air_vShift_typed0 1).inv _ h0]
+  replace h1 : valOkIn air_vShift 3 0 v1 = true := h1
+  rw [(air_vShift_typed0 1).inv _ h1]
+  funext m
+  show (execFunc program gen air_vShift _).run m = (gen _ _).run m
+  rw [vShift_step gen (Value.toVec 4 (Value.toBV 32) v0) (Value.toVec 4 (Value.toBV 32) v1)]
+  simp only [gen, air_sem]
+
+/-- `vectors.xorLanes`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
+theorem xorLanes_step (call : Oracle) (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (execFunc program call air_xorLanes [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.xorLanes p0 := by
+  conv => rhs; rw [Vectors.xorLanes]
+  simp only [air_sem, policy_xorLanes, entry_xorLanes, frame_xorLanes, source_30]
+
+theorem xorLanes_fix (args : List Value)
+    (h : argsOk air_xorLanes air_xorLanes.params.toList args = true) :
+    execFunc program gen air_xorLanes args = gen "vectors.xorLanes" args := by
+  replace h : argsOk air_xorLanes [0] args = true := h
+  obtain ⟨v0, args, rfl, h0, h⟩ := argsOk_cons h
+  obtain rfl := argsOk_nil h
+  replace h0 : valOkIn air_xorLanes 3 0 v0 = true := h0
+  rw [(air_xorLanes_typed0 1).inv _ h0]
+  funext m
+  show (execFunc program gen air_xorLanes _).run m = (gen _ _).run m
+  rw [xorLanes_step gen (Value.toVec 4 (Value.toBV 32) v0)]
+  simp only [gen, air_sem]
+
 /-- The generated program satisfies every certified function's AIR equation. -/
 theorem gen_fixpoint : Fixpoint program gen table :=
-  ⟨(by intro f args hp ha; rw [lookup_sMod] at hp; cases hp; exact sMod_fix args ha), (by intro f args hp ha; rw [lookup_sRem] at hp; cases hp; exact sRem_fix args ha), trivial⟩
+  ⟨(by intro f args hp ha; rw [lookup_andLanes] at hp; cases hp; exact andLanes_fix args ha), (by intro f args hp ha; rw [lookup_checkedAdd] at hp; cases hp; exact checkedAdd_fix args ha), (by intro f args hp ha; rw [lookup_interleave] at hp; cases hp; exact interleave_fix args ha), (by intro f args hp ha; rw [lookup_maxLane] at hp; cases hp; exact maxLane_fix args ha), (by intro f args hp ha; rw [lookup_minLane] at hp; cases hp; exact minLane_fix args ha), (by intro f args hp ha; rw [lookup_orLanes] at hp; cases hp; exact orLanes_fix args ha), (by intro f args hp ha; rw [lookup_pick] at hp; cases hp; exact pick_fix args ha), (by intro f args hp ha; rw [lookup_reverse] at hp; cases hp; exact reverse_fix args ha), (by intro f args hp ha; rw [lookup_sMod] at hp; cases hp; exact sMod_fix args ha), (by intro f args hp ha; rw [lookup_sRem] at hp; cases hp; exact sRem_fix args ha), (by intro f args hp ha; rw [lookup_satAdd] at hp; cases hp; exact satAdd_fix args ha), (by intro f args hp ha; rw [lookup_splatAdd] at hp; cases hp; exact splatAdd_fix args ha), (by intro f args hp ha; rw [lookup_uDotWrap] at hp; cases hp; exact uDotWrap_fix args ha), (by intro f args hp ha; rw [lookup_uMinLane] at hp; cases hp; exact uMinLane_fix args ha), (by intro f args hp ha; rw [lookup_vAbs] at hp; cases hp; exact vAbs_fix args ha), (by intro f args hp ha; rw [lookup_vBits] at hp; cases hp; exact vBits_fix args ha), (by intro f args hp ha; rw [lookup_vLess] at hp; cases hp; exact vLess_fix args ha), (by intro f args hp ha; rw [lookup_vMinMax] at hp; cases hp; exact vMinMax_fix args ha), (by intro f args hp ha; rw [lookup_vNarrow] at hp; cases hp; exact vNarrow_fix args ha), (by intro f args hp ha; rw [lookup_vShift] at hp; cases hp; exact vShift_fix args ha), (by intro f args hp ha; rw [lookup_xorLanes] at hp; cases hp; exact xorLanes_fix args ha), trivial⟩
 
 /-- The AIR semantics restricted to the certified names, using the complete original
 program's lookup and cost policy, is below the
 generated program: every terminating AIR behaviour is the generated definition's. -/
 theorem run_le_gen : Lean.Order.PartialOrder.rel (runOn program table) gen :=
   run_le_of_table gen_fixpoint
+
+/-- `vectors.andLanes` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem andLanes_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.andLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.andLanes p0 := by
+  rw [runOn_of_lookup (by decide) lookup_andLanes]
+  exact andLanes_step _ p0 m
+
+theorem andLanes_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> Vectors.andLanes p0)
+      ((runOn program table "vectors.andLanes" [(Value.ofVec (Value.int false 32) p0)]).run m) :=
+  rel_of_eq (andLanes_run p0 m).symm
+
+/-- `vectors.checkedAdd` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem checkedAdd_run (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.checkedAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.checkedAdd p0 p1 := by
+  rw [runOn_of_lookup (by decide) lookup_checkedAdd]
+  exact checkedAdd_step _ p0 p1 m
+
+theorem checkedAdd_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.checkedAdd p0 p1)
+      ((runOn program table "vectors.checkedAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m) :=
+  rel_of_eq (checkedAdd_run p0 p1 m).symm
+
+/-- `vectors.interleave` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem interleave_run (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.interleave" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.interleave p0 p1 := by
+  rw [runOn_of_lookup (by decide) lookup_interleave]
+  exact interleave_step _ p0 p1 m
+
+theorem interleave_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.interleave p0 p1)
+      ((runOn program table "vectors.interleave" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m) :=
+  rel_of_eq (interleave_run p0 p1 m).symm
+
+/-- `vectors.maxLane` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem maxLane_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.maxLane" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.maxLane p0 := by
+  rw [runOn_of_lookup (by decide) lookup_maxLane]
+  exact maxLane_step _ p0 m
+
+theorem maxLane_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.int true 32 v), m)) <$> Vectors.maxLane p0)
+      ((runOn program table "vectors.maxLane" [(Value.ofVec (Value.int true 32) p0)]).run m) :=
+  rel_of_eq (maxLane_run p0 m).symm
+
+/-- `vectors.minLane` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem minLane_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.minLane" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.int true 32 v), m)) <$> Vectors.minLane p0 := by
+  rw [runOn_of_lookup (by decide) lookup_minLane]
+  exact minLane_step _ p0 m
+
+theorem minLane_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.int true 32 v), m)) <$> Vectors.minLane p0)
+      ((runOn program table "vectors.minLane" [(Value.ofVec (Value.int true 32) p0)]).run m) :=
+  rel_of_eq (minLane_run p0 m).symm
+
+/-- `vectors.orLanes` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem orLanes_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.orLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.orLanes p0 := by
+  rw [runOn_of_lookup (by decide) lookup_orLanes]
+  exact orLanes_step _ p0 m
+
+theorem orLanes_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> Vectors.orLanes p0)
+      ((runOn program table "vectors.orLanes" [(Value.ofVec (Value.int false 32) p0)]).run m) :=
+  rel_of_eq (orLanes_run p0 m).symm
+
+/-- `vectors.pick` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem pick_run (p0 : Zig.Vec (Bool) 4) (p1 : Zig.Vec (BitVec 32) 4) (p2 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.pick" [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.pick p0 p1 p2 := by
+  rw [runOn_of_lookup (by decide) lookup_pick]
+  exact pick_step _ p0 p1 p2 m
+
+theorem pick_complete (p0 : Zig.Vec (Bool) 4) (p1 : Zig.Vec (BitVec 32) 4) (p2 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.pick p0 p1 p2)
+      ((runOn program table "vectors.pick" [(Value.ofVec Value.bool p0), (Value.ofVec (Value.int false 32) p1), (Value.ofVec (Value.int false 32) p2)]).run m) :=
+  rel_of_eq (pick_run p0 p1 p2 m).symm
+
+/-- `vectors.reverse` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem reverse_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.reverse" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.reverse p0 := by
+  rw [runOn_of_lookup (by decide) lookup_reverse]
+  exact reverse_step _ p0 m
+
+theorem reverse_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.reverse p0)
+      ((runOn program table "vectors.reverse" [(Value.ofVec (Value.int false 32) p0)]).run m) :=
+  rel_of_eq (reverse_run p0 m).symm
 
 /-- `vectors.sMod` makes no certified call: its AIR semantics equals the generated definition. -/
 theorem sMod_run (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
@@ -22567,5 +23961,137 @@ theorem sRem_complete (p0 : BitVec 32) (p1 : BitVec 32) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun v => ((Value.int true 32 v), m)) <$> Vectors.sRem p0 p1)
       ((runOn program table "vectors.sRem" [(Value.int true 32 p0), (Value.int true 32 p1)]).run m) :=
   rel_of_eq (sRem_run p0 p1 m).symm
+
+/-- `vectors.satAdd` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem satAdd_run (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.satAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.satAdd p0 p1 := by
+  rw [runOn_of_lookup (by decide) lookup_satAdd]
+  exact satAdd_step _ p0 p1 m
+
+theorem satAdd_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.satAdd p0 p1)
+      ((runOn program table "vectors.satAdd" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m) :=
+  rel_of_eq (satAdd_run p0 p1 m).symm
+
+/-- `vectors.splatAdd` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem splatAdd_run (p0 : Zig.Vec (BitVec 32) 4) (p1 : BitVec 32) (m : Zig.Mem) :
+    (runOn program table "vectors.splatAdd" [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.splatAdd p0 p1 := by
+  rw [runOn_of_lookup (by decide) lookup_splatAdd]
+  exact splatAdd_step _ p0 p1 m
+
+theorem splatAdd_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : BitVec 32) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.splatAdd p0 p1)
+      ((runOn program table "vectors.splatAdd" [(Value.ofVec (Value.int false 32) p0), (Value.int false 32 p1)]).run m) :=
+  rel_of_eq (splatAdd_run p0 p1 m).symm
+
+/-- `vectors.uDotWrap` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem uDotWrap_run (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.uDotWrap" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.uDotWrap p0 p1 := by
+  rw [runOn_of_lookup (by decide) lookup_uDotWrap]
+  exact uDotWrap_step _ p0 p1 m
+
+theorem uDotWrap_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> Vectors.uDotWrap p0 p1)
+      ((runOn program table "vectors.uDotWrap" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m) :=
+  rel_of_eq (uDotWrap_run p0 p1 m).symm
+
+/-- `vectors.uMinLane` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem uMinLane_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.uMinLane" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.uMinLane p0 := by
+  rw [runOn_of_lookup (by decide) lookup_uMinLane]
+  exact uMinLane_step _ p0 m
+
+theorem uMinLane_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> Vectors.uMinLane p0)
+      ((runOn program table "vectors.uMinLane" [(Value.ofVec (Value.int false 32) p0)]).run m) :=
+  rel_of_eq (uMinLane_run p0 m).symm
+
+/-- `vectors.vAbs` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem vAbs_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.vAbs" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vAbs p0 := by
+  rw [runOn_of_lookup (by decide) lookup_vAbs]
+  exact vAbs_step _ p0 m
+
+theorem vAbs_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vAbs p0)
+      ((runOn program table "vectors.vAbs" [(Value.ofVec (Value.int true 32) p0)]).run m) :=
+  rel_of_eq (vAbs_run p0 m).symm
+
+/-- `vectors.vBits` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem vBits_run (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.vBits" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vBits p0 p1 := by
+  rw [runOn_of_lookup (by decide) lookup_vBits]
+  exact vBits_step _ p0 p1 m
+
+theorem vBits_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vBits p0 p1)
+      ((runOn program table "vectors.vBits" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m) :=
+  rel_of_eq (vBits_run p0 p1 m).symm
+
+/-- `vectors.vLess` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem vLess_run (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.vLess" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vLess p0 p1 := by
+  rw [runOn_of_lookup (by decide) lookup_vLess]
+  exact vLess_step _ p0 p1 m
+
+theorem vLess_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vLess p0 p1)
+      ((runOn program table "vectors.vLess" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m) :=
+  rel_of_eq (vLess_run p0 p1 m).symm
+
+/-- `vectors.vMinMax` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem vMinMax_run (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.vMinMax" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vMinMax p0 p1 := by
+  rw [runOn_of_lookup (by decide) lookup_vMinMax]
+  exact vMinMax_step _ p0 p1 m
+
+theorem vMinMax_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int true 32) v), m)) <$> Vectors.vMinMax p0 p1)
+      ((runOn program table "vectors.vMinMax" [(Value.ofVec (Value.int true 32) p0), (Value.ofVec (Value.int true 32) p1)]).run m) :=
+  rel_of_eq (vMinMax_run p0 p1 m).symm
+
+/-- `vectors.vNarrow` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem vNarrow_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.vNarrow" [(Value.ofVec (Value.int true 32) p0)]).run m =
+      (fun v => ((Value.ofVec (Value.int true 16) v), m)) <$> Vectors.vNarrow p0 := by
+  rw [runOn_of_lookup (by decide) lookup_vNarrow]
+  exact vNarrow_step _ p0 m
+
+theorem vNarrow_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int true 16) v), m)) <$> Vectors.vNarrow p0)
+      ((runOn program table "vectors.vNarrow" [(Value.ofVec (Value.int true 32) p0)]).run m) :=
+  rel_of_eq (vNarrow_run p0 m).symm
+
+/-- `vectors.vShift` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem vShift_run (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.vShift" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m =
+      (fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vShift p0 p1 := by
+  rw [runOn_of_lookup (by decide) lookup_vShift]
+  exact vShift_step _ p0 p1 m
+
+theorem vShift_complete (p0 : Zig.Vec (BitVec 32) 4) (p1 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.ofVec (Value.int false 32) v), m)) <$> Vectors.vShift p0 p1)
+      ((runOn program table "vectors.vShift" [(Value.ofVec (Value.int false 32) p0), (Value.ofVec (Value.int false 32) p1)]).run m) :=
+  rel_of_eq (vShift_run p0 p1 m).symm
+
+/-- `vectors.xorLanes` makes no certified call: its AIR semantics equals the generated definition. -/
+theorem xorLanes_run (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    (runOn program table "vectors.xorLanes" [(Value.ofVec (Value.int false 32) p0)]).run m =
+      (fun v => ((Value.int false 32 v), m)) <$> Vectors.xorLanes p0 := by
+  rw [runOn_of_lookup (by decide) lookup_xorLanes]
+  exact xorLanes_step _ p0 m
+
+theorem xorLanes_complete (p0 : Zig.Vec (BitVec 32) 4) (m : Zig.Mem) :
+    Lean.Order.PartialOrder.rel ((fun v => ((Value.int false 32 v), m)) <$> Vectors.xorLanes p0)
+      ((runOn program table "vectors.xorLanes" [(Value.ofVec (Value.int false 32) p0)]).run m) :=
+  rel_of_eq (xorLanes_run p0 m).symm
 
 end Vectors.AirCert

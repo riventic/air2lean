@@ -50,7 +50,7 @@ def hDispatch : H → ConcM H Unit
   | .square slot x => ConcM.liftMem (Future.complete slot (x * x))
   | .awaiter p => discard ((awaitC (α := BitVec 32) ⟨⟩ p : CM H Unit (BitVec 32)).run' ())
 
-/-- The main thread creates a future; a second thread awaits it (only the spawner may). -/
+/-- The main thread creates a future; a second thread awaits it (`Io.async` happened before). -/
 def foreignAwait : ConcM H Unit := (do
   let f ← asyncC (α := BitVec 32) (fun slot => H.square slot 3) (pure (3 * 3))
   let p ← callMC (alloc .stack 16 8)
@@ -98,7 +98,7 @@ def main : IO Unit := do
   let leaked := allOutcomes hDispatch 200 5000 leak {}
   require (!leaked.isEmpty && leaked.all isIllegal) "an unconsumed future was not reported"
   let foreign := allOutcomes hDispatch 200 5000 foreignAwait {}
-  require (!foreign.isEmpty && foreign.all isIllegal) "a future was consumed by another thread"
+  require (onlyOk foreign ()) "a second thread could not consume the future"
   let double := allOutcomes hDispatch 200 5000 doubleAwait {}
   require (!double.isEmpty && double.all isIllegal) "two concurrent awaits were not reported"
   IO.println s!"futures runtime schedules passed ({(outcomes (Futures.cancelValue ⟨⟩ 1)).size} cancel, \

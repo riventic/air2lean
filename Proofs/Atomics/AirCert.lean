@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.Sem
+import Air2Lean.SemLocals
 import Air2Lean.SemSched
 import Proofs.Atomics.Gen
 
@@ -14,11 +15,11 @@ open Air2Lean Air2Lean.Sem
 Outside the certificate fragment:
 
 * `atomic.Value(u32).init`: inst 4: an instruction outside the fragment
-* `atomics.mpRelAcq`: an escaping local allocated after an instruction with effects
-* `atomics.mpRelaxed`: an escaping local allocated after an instruction with effects
-* `atomics.sbRelaxed`: an escaping local allocated after an instruction with effects
-* `atomics.stackPush`: an escaping local allocated after an instruction with effects
-* `atomics.twoPlusTwoW`: an escaping local allocated after an instruction with effects
+* `atomics.mpRelAcq`: calls `atomic.Value(u32).init`, which is outside the fragment
+* `atomics.mpRelaxed`: calls `atomic.Value(u32).init`, which is outside the fragment
+* `atomics.sbRelaxed`: calls `atomic.Value(u32).init`, which is outside the fragment
+* `atomics.stackPush`: calls `atomic.Value(u32).init`, which is outside the fragment
+* `atomics.twoPlusTwoW`: calls `atomic.Value(u32).init`, which is outside the fragment
 
 Spawn policy: `.available` (`--spawn-policy`). The certificates of the concurrent
 functions are over it, as the generated spawns are.
@@ -966,7 +967,6 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -6470,7 +6470,6 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -11974,7 +11973,6 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -14067,7 +14065,6 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -16160,7 +16157,6 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -20494,7 +20490,6 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -23227,7 +23222,6 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -28848,7 +28842,6 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -36370,7 +36363,6 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -42466,7 +42458,6 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -44685,7 +44676,6 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "macos"
 (@_root_.Option.some
@@ -44795,6 +44785,22 @@ theorem entry_ww : program.entryTicked "atomics.ww" = false :=
 theorem frame_ww : program.framed "atomics.ww" = false :=
   congrArg _root_.Air2Lean.TickPolicy.frame (_root_.Air2Lean.Program.tickPolicy_of_tickPolicies policies 10 (by decide))
 
+theorem air_mpWriter_slots : slotsOf air_mpWriter = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_mpWriter_slots
+
+theorem air_mpWriterRelaxed_slots : slotsOf air_mpWriterRelaxed = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_mpWriterRelaxed_slots
+
+theorem air_push_slots : slotsOf air_push = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_push_reg1 : regAlloc air_push 1 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_push_slots air_push_reg1
+
+theorem air_sb_slots : slotsOf air_sb = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_sb_slots
+
+theorem air_ww_slots : slotsOf air_ww = [] := slotsOf_flat 2 (by decide +kernel)
+attribute [local air_sem ↓] air_ww_slots
+
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 
 /-- The spawn targets as functions of the program on their captured arguments, and the spawn policy.
@@ -44817,24 +44823,24 @@ instance targets : SpawnTargets Atomics.Tgt := .ofTask .available
 theorem spawn_policy : SpawnTargets.policy Atomics.Tgt = .available := rfl
 
 theorem target_mpWriter (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.mpWriter" [(Value.ptr c0)] = some ((.mpWriter c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.mpWriter" [(Value.ptr c0)] = some ((.mpWriter c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_mpWriterRelaxed (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.mpWriterRelaxed" [(Value.ptr c0)] = some ((.mpWriterRelaxed c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.mpWriterRelaxed" [(Value.ptr c0)] = some ((.mpWriterRelaxed c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_sb (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.sb" [(Value.ptr c0)] = some ((.sb c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.sb" [(Value.ptr c0)] = some ((.sb c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_push (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.push" [(Value.ptr c0)] = some ((.push c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.push" [(Value.ptr c0)] = some ((.push c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 theorem target_ww (c0 : Zig.Ptr) :
-    SpawnTargets.target? "atomics.ww" [(Value.ptr c0)] = some ((.ww c0) : Atomics.Tgt) :=
-  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl
+    SpawnTargets.target? none "atomics.ww" [(Value.ptr c0)] = some ((.ww c0) : Atomics.Tgt) :=
+  target_ofTask (by simp only [List.getD_cons_zero, List.getD_cons_succ, air_sem]) rfl rfl
 
 /-- No certified function without a sync op. -/
 def table : Table := []
@@ -45042,9 +45048,9 @@ def enc_push : Atomics.pushExit → Exit
   | .br11 => .br 11 .void
   | .rep12 => .rep 12
 
-theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1)) (s : Atomics.pushLocals) :
-    (execIteration ⟨program, air_push, args, call, (fun _ => none)⟩ (Array.toList #[⟨57, 1, (.line 3)⟩,
+    (execIteration ⟨program, air_push, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨57, 1, (.line 3)⟩,
     ⟨58, 1, (.line 4)⟩,
     ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
     ⟨59, 1, (.line 4)⟩,
@@ -45099,9 +45105,9 @@ theorem push_loop12_body (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem push_loop12_comm (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+theorem push_loop12_comm (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
     (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (4, .cell 1)) (s : Atomics.pushLocals) :
-    (execLoop ⟨program, air_push, args, call, (fun _ => none)⟩ 12 #[⟨57, 1, (.line 3)⟩,
+    (execLoop ⟨program, air_push, args, call, (fun _ => none), slots⟩ 12 #[⟨57, 1, (.line 3)⟩,
     ⟨58, 1, (.line 4)⟩,
     ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
     ⟨59, 1, (.line 4)⟩,
@@ -45150,17 +45156,17 @@ theorem push_loop12_comm (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Va
       mapRes enc_push (fun s : Atomics.pushLocals => (Frame.setCell st 1 (some (Value.int false 32 s.h)))) <$> (Zig.loop (Atomics.push.loop12 x0) Atomics.push.again12).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 12) Atomics.push.again12 enc_push (fun s : Atomics.pushLocals => (Frame.setCell st 1 (some (Value.int false 32 s.h))))
-    (fun s => push_loop12_body call args env st x0 h0 h1 s)
+    (fun s => push_loop12_body call args slots env st x0 h0 h1 s)
     (by intro e; cases e <;> rfl) s
 
 theorem push_loop12_exits (x0 : Zig.Ptr) (s : Atomics.pushLocals) :
     Returns (fun r => Exit.again 12 (enc_push r.1) = false ∧ exitOk [11] [] (enc_push r.1) = true) ((Zig.loop (Atomics.push.loop12 x0) Atomics.push.again12).run s) := by
   let env : Env := (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 4 (.cell 1))
   exact returns_transfer (P := fun e => Exit.again 12 e = false ∧ exitOk [11] [] e = true) (F := fun s : Atomics.pushLocals => (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.h))))
-    (push_loop12_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (push_loop12_comm (fun _ _ => Zig.ConcM.liftMem (StateT.lift stuck)) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) s)
     (execLoop_ok _ 12 _ env [11] [] (by simp [wfBody, wfInst, wfCases]))
 
-theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨57, 1, (.line 3)⟩,
     ⟨58, 1, (.line 4)⟩,
     ⟨13, 5, (.fieldPtr (.inst 0) 0)⟩,
@@ -45209,7 +45215,7 @@ theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) 
     ⟨45, 14, (.repeat 12)⟩])
     (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (4, .cell 1))
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) :
-    (execLoop ⟨program, air_push, args, call, (fun _ => none)⟩ 12 B env).run st =
+    (execLoop ⟨program, air_push, args, call, (fun _ => none), slots⟩ 12 B env).run st =
       mapRes enc_push (fun s : Atomics.pushLocals => (Frame.setCell st 1 (some (Value.int false 32 s.h)))) <$>
         (Zig.loop (Atomics.push.loop12 (Value.toPtr (env.val 0))) Atomics.push.again12).run { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) } := by
   subst hB
@@ -45217,7 +45223,7 @@ theorem push_loop12 (call : Oracle (Zig.ConcM Atomics.Tgt)) (args : List Value) 
     dsimp only
     rw [Frame.setCell_eq _ _ _ hc1]
   conv => lhs; rw [← e]
-  exact push_loop12_comm call args env st (Value.toPtr (env.val 0)) h0 h1 { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) }
+  exact push_loop12_comm call args slots env st (Value.toPtr (env.val 0)) h0 h1 { (default : Atomics.pushLocals) with h := (Value.toBV 32 (st.cell 1)) }
 
 /-- `atomics.push`: the tree of the AIR semantics (under any call oracle) equals the generated definition's. -/
 theorem push_step (call : Oracle (Zig.ConcM Atomics.Tgt)) (p0 : Zig.Ptr) :

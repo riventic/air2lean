@@ -9,6 +9,7 @@ Never builds or invokes compilers.
 """
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -213,6 +214,14 @@ def check_isa_coverage(binary, retained):
     by_semantics = {}
     for entry in table["allowlist"]:
         by_semantics.setdefault(entry["semantics"], []).append(entry["template"])
+    # Every modelled instruction has a row in the provenance table of the design record.
+    record = (HERE.parents[2] / "docs/research/A02.md").read_text().split("### Provenance of the modelled instructions")[1]
+    record = record.split("\n### ")[0]
+    rows = {arch: set(re.findall(r"`([^`]+)`", "".join(
+        line.split("|")[2] for line in record.splitlines() if line.startswith(f"| {arch} "))))
+        for arch in ("x86_64", "aarch64")}
+    assert rows["x86_64"] == {*table["instructions"], *table["string_instructions"]}, rows["x86_64"]
+    assert rows["aarch64"] == set(table["aarch64_instructions"]), rows["aarch64"]
     # A02 phase 5: the `rep` string blocks are covered too, so no entry stays an opaque.
     assert "opaque" not in by_semantics, by_semantics
     assert len(by_semantics["isa"]) == 14, by_semantics
@@ -353,10 +362,11 @@ def check_cpu_features(binary, docs):
     document["profile"].update(target_triple="aarch64-linux.5.10...6.16-gnu.2.31", abi="gnu", cpu="generic")
     block = asm_inst(document)
     for source, features, marker in (
-            ("crc32b w0, w0, w0", [], "instruction 'crc32b' needs the CPU feature(s) [crc]"),
             ("nop %%%% crc32b w0, w0, w0", [], "an aarch64 template with '%%'"),
             ("nop %%%% crc32b w0, w0, w0", ["crc"], "an aarch64 template with '%%'"),
-            ("crc32b w0, w0, w0", ["crc"], None)):
+            # With `mrs` the block is outside the instruction model, so it is a device asm.
+            ("mrs x0, cntvct_el0\n\tcrc32b w0, w0, w0", [], "instruction 'crc32b' needs the CPU feature(s) [crc]"),
+            ("mrs x0, cntvct_el0\n\tcrc32b w0, w0, w0", ["crc"], None)):
         block["source"] = source
         document["profile"]["features"] = ["fp_armv8", *features]
         checks += device_case(binary, "asm_env.random.json", document, marker)

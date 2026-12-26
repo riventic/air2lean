@@ -17,9 +17,9 @@ The host installed in `Zig.Mem` (`Mem.host`) and the run's read count (`Mem.os.c
 places, and no invariant ties them: a client proved against `Contract` for the installed host says
 nothing about translated `clock_gettime`. The full-state logic owns the two apart, as the
 environment fragments `hostOwn H` and `clockOwn n` (docs/sep-full-state.md §Environment fragments).
-Translated clock code is proved over `clockOwn` with the rules of `ZigLean/Sep/Os/EnvClock.lean`,
-down to OSK-01 (`now_slot`, tests/roadmap/io-clock). `clockOwn` is exclusive, so these proofs are
-about one thread that reads the clocks at a time (engine-ledger row `env-host-resource`).
+Translated clock code is proved with the rules of `ZigLean/Sep/Os/EnvClock.lean`, down to OSK-01: over
+`clockOwn` for one thread at a time (`now_slot`, tests/roadmap/io-clock), and over the shared
+`clockAtLeast n` for any number of threads (`nowShared_slot`, `laps_wp`).
 -/
 
 namespace Zig.Env
@@ -33,6 +33,7 @@ def Ops.withOsClock {σ : Type} (ops : Ops σ) (env : Os.Env) : Ops (σ × Nat) 
   read s h max := ((ops.read s.1 h max).1, ((ops.read s.1 h max).2, s.2))
   write s h buf := ((ops.write s.1 h buf).1, ((ops.write s.1 h buf).2, s.2))
   close s h := (ops.close s.1 h, s.2)
+  call s c := ((ops.call s.1 c).1, ((ops.call s.1 c).2, s.2))
 
 /-- **OSK-01's read is ENV-02's clock read** of `withOsClock` at the memory's read count: the
 same value, and the count the read leaves is the next state's. -/
