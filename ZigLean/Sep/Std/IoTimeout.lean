@@ -12,7 +12,8 @@ the range of each. An implementation need not have a model of every clock of std
 now, or a deadline. What a wait with it needs and reports is stated over the clocks `V : IoClocks K`, so
 a client's statement names both:
 - `Ok V to`: the contract covers the timeout's clock, and the wait's arithmetic on `i96` does not
-  overflow, whatever the clock returns in `V` (`OkLeft` for a wait that subtracts the other way round);
+  overflow, whatever the clock returns in `V` (`OkLeft` for a wait that subtracts the other way round,
+  `OkFutex` for one futex wait, which only computes the time left until a deadline);
 - `Expired V to`: the clock returned values in `V` that are at or past the deadline. For a duration
   these are two reads `s` and `v` with `s + d ≤ v`. Nothing orders two reads of a clock in general, so
   this says what the clock said, not that time has passed; a `V` that is narrower says more.
@@ -64,6 +65,12 @@ def OkLeft : IoTimeout K → Prop
   | duration k d => V.on k ∧ ∀ s, V k s → Fits (s + d) ∧ ∀ v, V k v → Fits (s + d - v)
   | deadline k t => V.on k ∧ ∀ v, V k v → Fits (t - v)
 
+/-- `Ok` for one futex wait with the timeout (`Io.Timeout.toDurationFromNow`), which computes the time
+left until a deadline, and nothing for a duration. -/
+def OkFutex : IoTimeout K → Prop
+  | deadline k t => V.on k ∧ ∀ v, V k v → Fits (t - v)
+  | _ => True
+
 /-- The clock was at or past the timeout's deadline (module doc). -/
 def Expired : IoTimeout K → Prop
   | none => False
@@ -76,6 +83,11 @@ def Deadline : IoTimeout K → IoTimeout K → Prop
   | to, dl => dl = to
 
 variable {V} {to dl : IoTimeout K}
+
+theorem OkLeft.futex (h : OkLeft V to) : OkFutex V to := by
+  cases to with
+  | deadline => exact h
+  | _ => trivial
 
 /-- The deadline of a timeout without overflow has none. -/
 theorem Deadline.ok (h : Deadline V to dl) (ho : Ok V to) : Ok V dl := by
@@ -169,6 +181,23 @@ theorem state_of_ord {D mono : K → Prop} {ns : T → Int} {V : K → Int → P
     {f : Ptr} (h : ∀ lo, FnSpec (clockOrdPre D S.ud R lo) (clockOrdPost mono ns V R lo) (S.call f)) :
     ∀ r, (S.Slot S.off f ⋆ FAssn.ex R) r → S.State ⟨D, V⟩ ns (FAssn.ex R) r :=
   fun _ hr => ⟨f, clockReadOn_of_ord h, hr⟩
+
+/-- The state with a resource `P` that the clock does not use: a thread that waits with a timeout holds
+both. -/
+theorem state_frame {V : IoClocks K} {ns : T → Int} {R P : FAssn} :
+    ∀ r, (P ⋆ S.State V ns R) r → S.State V ns (P ⋆ R) r := by
+  rintro r ⟨r₁, r₂, hd, rfl, hP, fc, hS, hr⟩
+  refine ⟨fc, fun a => CTriple.lift fun ha => ?_, ?_⟩
+  · refine ((hS a).pre fun _ h => sep_lift.2 ⟨ha, h⟩).frameL.post fun v r h => ?_
+    unfold clockReadIn at h ⊢
+    rwa [sep_left_comm_eq] at h
+  · rw [sep_left_comm_eq]
+    exact ⟨r₁, r₂, hd, rfl, hP, hr⟩
+
+/-- The state has its resource. -/
+theorem State.right {V : IoClocks K} {ns : T → Int} {R : FAssn} {r : Res} (h : S.State V ns R r) :
+    ((fun _ => True) ⋆ R) r :=
+  h.elim fun _ h => sep_mono_left (fun _ _ => trivial) h.2
 
 /-- **A clock read by contract**, for every `Io` and every clock that the contract covers: a timestamp
 in the clock's range, and the state again. -/

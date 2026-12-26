@@ -105,6 +105,51 @@ theorem timespec_valid (d : BitVec 64) :
   rw [BitVec.toInt_eq_toNat_of_lt (by omega), BitVec.toInt_eq_toNat_of_lt (by omega)]
   omega
 
+/-- std's `timestampToPosix` of a `u64` of nanoseconds, computed in an `i96` (`Io.Threaded`): no
+overflow, and the seconds and nanoseconds of `timespecOf`. -/
+theorem timespec_i96 (d : BitVec 64) :
+    intCast false true 96 d (safe := false) = pure (d.setWidth 96) ∧
+    divFloor true (d.setWidth 96) (1000000000 : BitVec 96) =
+      pure ((d.udiv 1000000000#64).setWidth 96) ∧
+    mod true (d.setWidth 96) (1000000000 : BitVec 96) =
+      pure ((d.umod 1000000000#64).setWidth 96) ∧
+    intCast true true 64 ((d.udiv 1000000000#64).setWidth 96) = pure (d.udiv 1000000000#64) ∧
+    intCast true true 64 ((d.umod 1000000000#64).setWidth 96) = pure (d.umod 1000000000#64) := by
+  have hd := d.isLt
+  have hw : ∀ v : BitVec 64, (v.setWidth 96).toNat = v.toNat := fun v => by
+    rw [BitVec.toNat_setWidth, Nat.mod_eq_of_lt (by have := v.isLt; omega)]
+  have hi : ∀ v : BitVec 64, (v.setWidth 96).toInt = v.toNat := fun v => by
+    rw [BitVec.toInt_eq_toNat_of_lt (by rw [hw]; have := v.isLt; omega), hw]
+  have hb : (1000000000 : BitVec 96).toInt = 1000000000 := by decide
+  have h0 : ¬ (1000000000 : BitVec 96) = 0 := by decide
+  have h1 : (d.udiv 1000000000#64).toNat = d.toNat / 1000000000 := by simp
+  have h2 : (d.umod 1000000000#64).toNat = d.toNat % 1000000000 := by simp
+  have hc : ∀ v : BitVec 64, v.toNat < 2 ^ 63 →
+      intCast true true 64 (v.setWidth 96) = pure v := fun v hv => by
+    simp only [intCast, val, intLo, intHi, ↓reduceIte, hi]
+    rw [ite_eq_left (by simp; omega)]
+    refine congrArg pure (BitVec.eq_of_toNat_eq ?_)
+    rw [BitVec.toNat_ofInt]; omega
+  refine ⟨?_, ?_, ?_, hc _ (by omega), hc _ (by omega)⟩
+  · simp only [intCast, val, intLo, intHi]
+    rw [ite_eq_left (by simp; omega)]
+    refine congrArg pure (BitVec.eq_of_toNat_eq ?_)
+    simp
+  · have ho : (d.setWidth 96).sdivOverflow (1000000000 : BitVec 96) = false := by
+      simp only [BitVec.sdivOverflow, hi, hb, Bool.or_eq_false_iff, decide_eq_false_iff_not]
+      omega
+    simp only [divFloor, h0, ho, ↓reduceIte, Bool.false_eq_true, hi, hb]
+    refine congrArg pure (BitVec.eq_of_toNat_eq ?_)
+    rw [hw, h1, Int.fdiv_eq_ediv_of_nonneg _ (by decide), BitVec.toNat_ofInt]
+    omega
+  · have ho : remOverflows (d.setWidth 96) (1000000000 : BitVec 96) = false := by
+      simp only [remOverflows, Bool.and_eq_false_iff]
+      exact .inr (by decide)
+    simp only [mod, h0, ho, ↓reduceIte, Bool.false_eq_true]
+    refine congrArg pure (BitVec.eq_of_toInt_eq ?_)
+    rw [BitVec.toInt_smod, hi, hi, hb, h2, Int.fmod_eq_emod_of_nonneg _ (by decide)]
+    omega
+
 /-- **The kernel's read of the `timespec`** that std stored in a stack block: valid. -/
 theorem SPart.readTimespec {P : BlockId → FAssn} {q : Ptr} {d : BitVec 64} :
     FTTriple (SPart 16 8 P q (timespecOf d)) (Os.readTimespec q)

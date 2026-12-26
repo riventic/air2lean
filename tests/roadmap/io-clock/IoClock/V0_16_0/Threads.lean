@@ -51,39 +51,35 @@ theorem nowPosix_shared [HasEnv] {c : Io_Clock} {k : Clock} {n : Nat} (hk : osCl
 
 theorem now_shared [HasEnv] {c : Io_Clock} {k : Clock} {n : Nat} {t : Ptr} (hk : osClock c = some k)
     (hl : ∀ i, HasEnv.env.clock k i < timespecLimit) :
-    CTriple (clockAtLeast n ⋆ (threadedAt t ⋆ plain)) (Io_Threaded_now (some t) c)
+    CTriple (clockAtLeast n ⋆ (ptrAligned t 8 ⋆ plain)) (Io_Threaded_now (some t) c)
       (fun r => FAssn.ex fun i : Nat => ⟪n ≤ i ∧ nanos r = HasEnv.env.clock k i⟫ ⋆
-        clockAtLeast (i + 1) ⋆ (threadedAt t ⋆ plain)) := by
-  unfold threadedAt
+        clockAtLeast (i + 1) ⋆ (ptrAligned t 8 ⋆ plain)) := by
+  unfold ptrAligned
   fsym [nowPosix_shared hk hl]
 
 /-- What a thread that shares the slot's clocks holds: they are at `lo` or later. -/
 abbrev ClocksShared [HasEnv] (t : Ptr) (lo : Io_Clock → Int) : FAssn :=
-  clocksShared HasEnv.env osClock lo ⋆ (threadedAt t ⋆ plain)
-
-omit [Ext] in
-theorem threadedAt_persistent (t : Ptr) : Persistent (threadedAt t) :=
-  .ex fun _ => .ex fun _ => Persistent.lift.sep Persistent.known
+  clocksShared HasEnv.env osClock lo ⋆ (ptrAligned t 8 ⋆ plain)
 
 omit [Ext] in
 /-- **The slot's state for one more thread.** -/
 theorem ClocksShared.dup [HasEnv] {t : Ptr} (lo : Io_Clock → Int) :
     EUpd (ClocksShared t lo) (ClocksShared t lo ⋆ ClocksShared t lo) :=
   .trans (.frame clocksShared_dup) <| .trans (.frameL (.trans
-    (.frame (.of_imp fun _ => (threadedAt_persistent t).dup)) (.frameL EUpd.plain_dup))) (.of_imp fun _ h => ac_cast h (by unfold ClocksShared; ac_rfl))
+    (.frame (.of_imp fun _ => (ptrAligned_persistent t 8).dup)) (.frameL EUpd.plain_dup))) (.of_imp fun _ h => ac_cast h (by unfold ClocksShared; ac_rfl))
 
 omit [Ext] in
 /-- **The states of two threads as one**, with what either knows of the clocks. -/
 theorem ClocksShared.join [HasEnv] {t : Ptr} (lo lo' : Io_Clock → Int) :
     EUpd (ClocksShared t lo ⋆ ClocksShared t lo') (ClocksShared t fun c => Max.max (lo c) (lo' c)) :=
-  .trans (.of_imp (P' := (threadedAt t ⋆ ((clocksShared HasEnv.env osClock lo ⋆
-      clocksShared HasEnv.env osClock lo') ⋆ (threadedAt t ⋆ plain))) ⋆ plain) fun _ h =>
+  .trans (.of_imp (P' := (ptrAligned t 8 ⋆ ((clocksShared HasEnv.env osClock lo ⋆
+      clocksShared HasEnv.env osClock lo') ⋆ (ptrAligned t 8 ⋆ plain))) ⋆ plain) fun _ h =>
         ac_cast h (by unfold ClocksShared; ac_rfl)) <|
     .trans (.drop fun _ h => by
       obtain ⟨_, _, -, rfl, ⟨a, b, c⟩, ⟨a', b', c'⟩⟩ := h
       exact ⟨by rw [a, a', FHeap.empty_union], by rw [b, b', Know.none_union], by
         rw [c, c']; exact .add ⟨fun _ _ => rfl, fun _ _ => rfl⟩ ⟨fun _ _ => rfl, fun _ _ => rfl⟩⟩) <|
-    .trans (threadedAt_persistent t).drop (.frame clocksShared_join)
+    .trans (ptrAligned_persistent t 8).drop (.frame clocksShared_join)
 
 /-- **The translated slot `now` of `Io.Threaded` meets the clock contract with order in every thread**, over
 the state that the threads share. -/
@@ -349,7 +345,7 @@ overflow, no panic), a stack overflow aside. -/
 theorem lapsThreaded_every {t : Ptr} {c : Io_Clock} {k : Clock} (hk : osClock c = some k)
     (hm : k.monotone = true) {σ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs)
-    (hE : (Mem.ofGlobals σ gs).Knows (vtR (threadedVt.add 704) [threadedNow] ⋆ threadedAt t))
+    (hE : (Mem.ofGlobals σ gs).Knows (vtR (threadedVt.add 704) [threadedNow] ⋆ ptrAligned t 8))
     (env : Zig.Env) (henv : env.spawn = .available) (fuel : Nat) (o : Nat → Nat) :
     (∀ v m, (Sched.run env dispatch fuel o (lapsThreaded t c) (Mem.ofGlobals σ gs)).run =
       some (.ok (v, m)) → ∃ l, v = .ok l ∧ Ordered l) ∧
@@ -367,16 +363,16 @@ theorem lapsThreaded_every {t : Ptr} {c : Io_Clock} {k : Clock} (hk : osClock c 
     (fun _ => by rw [hg]; rfl) (Mem.env _ .clock)
   rw [Mem.putEnv_env] at ho'
   have hi := ForkJoin.start (C := Contract ⟨some t, threadedVt⟩ threadedNow (ClocksShared t) c 0) (K := emp)
-    ho' hth
-  obtain ⟨r₂, hr₂, hi⟩ := ForkJoin.isP.eupd ⟨_, _, rfl⟩ hi rfl hr'
+    ho' hth (by show (Mem.ofGlobals σ gs).born.size = 1; rw [Mem.ofGlobals_eq]; rfl)
+  obtain ⟨r₂, hr₂, hi⟩ := ForkJoin.eupd hi hr'
     (.trans (.frame .clock_share) (.frameL (.frameL .plain_dup)))
   have hp : (Reader ⟨some t, threadedVt⟩ threadedNow (ClocksShared t) (fun _ => 0) ⋆ plain ⋆
-      Backdrop (vtR (threadedVt.add 704) [threadedNow] ⋆ threadedAt t)) r₂ := by
+      Backdrop (vtR (threadedVt.add 704) [threadedNow] ⋆ ptrAligned t 8)) r₂ := by
     have h : (clocksOver clockAtLeast HasEnv.env osClock (fun _ => 0) ⋆
-        (((vtR (threadedVt.add 704) [threadedNow] ⋆ threadedAt t) ⋆
-          Backdrop (vtR (threadedVt.add 704) [threadedNow] ⋆ threadedAt t)) ⋆ (plain ⋆ plain))) r₂ :=
+        (((vtR (threadedVt.add 704) [threadedNow] ⋆ ptrAligned t 8) ⋆
+          Backdrop (vtR (threadedVt.add 704) [threadedNow] ⋆ ptrAligned t 8)) ⋆ (plain ⋆ plain))) r₂ :=
       sep_mono clocksOver_intro
-        (fun _ => sep_mono_left fun _ => Backdrop.copy (Persistent.vtR.sep (threadedAt_persistent t))) hr₂
+        (fun _ => sep_mono_left fun _ => Backdrop.copy (Persistent.vtR.sep (ptrAligned_persistent t 8))) hr₂
     unfold Reader ClocksShared clocksShared
     exact ac_cast h (by ac_rfl)
   have e : lapsThreaded t c = laps ⟨some t, threadedVt⟩ c := by
@@ -423,7 +419,7 @@ omit [Ext] in
 set_option maxRecDepth 8000 in
 /-- **The start memory has what `lapsThreaded_every` asks of the globals**, under every placement. -/
 theorem globalsT_knows (σ : Placement) :
-    (Mem.ofGlobals σ globalsT).Knows (vtR (threadedVt.add 704) [threadedNow] ⋆ threadedAt tObj) := by
+    (Mem.ofGlobals σ globalsT).Knows (vtR (threadedVt.add 704) [threadedNow] ⋆ ptrAligned tObj 8) := by
   obtain ⟨vt, hj, hvt⟩ : ∃ vt : Io_VTable,
       globalsT[threadedVt.block.getD 0]? = some (Enc.encode vt, 8, .constGlobal) ∧
         vt.now = threadedNow := ⟨_, rfl, rfl⟩
@@ -432,11 +428,7 @@ theorem globalsT_knows (σ : Placement) :
   generalize Enc.encode vt = bs at hj hs hf
   refine .sep Persistent.vtR (IoVtable.slot_of_global (S := ⟨none, threadedVt⟩) (v := 0) (o := 704) hj
     (by decide) (by decide) rfl (by decide) (show 0 + 704 + 8 ≤ _ by omega) hf).right ?_
-  refine (ptrAligned.of_global (a := 8) (bs := Array.replicate 8 .undef) (k := .global) globalsT_fit
-    List.getElem?_concat_length (by decide)).mono fun r ⟨⟨b, A⟩, h⟩ => ?_
-  obtain ⟨⟨h1, h2, h3, h4⟩, h⟩ := sep_lift.1 h
-  simp only [Int.add_zero] at h2 h3 h4
-  refine ⟨b, A, sep_lift.2 ⟨⟨h1, Int.le_refl 0, ?_, ?_, ?_⟩, h⟩⟩ <;>
-    simp only [Int.toNat_zero, Nat.add_zero] <;> omega
+  exact ptrAligned.of_global (a := 8) (bs := Array.replicate 8 .undef) (k := .global) globalsT_fit
+    List.getElem?_concat_length (by decide)
 
 end IoClock.V0_16_0.Threads

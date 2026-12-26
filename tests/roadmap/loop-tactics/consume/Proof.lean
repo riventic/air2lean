@@ -72,7 +72,7 @@ theorem clearAll_total (hd : Option Ptr) (xs : List (BitVec 32)) :
     FTotalTriple (listSeg node hd none xs ⋆ plain) (clearAll hd)
       (fun _ => listSeg node hd none (xs.map fun _ => 0) ⋆ plain) := by
   have h : EUpd (listSegRev clearAll.loop4.done hd none xs.reverse) (listSeg node hd none (xs.map fun _ => 0)) :=
-    (EUpd.of_imp fun _ h => by simpa using listSeg_of_listSegRev h).trans cleared
+    listSeg_of_passed.trans cleared
   fsym [clearAll, clear_spec, h]
 
 end Consume.Proof

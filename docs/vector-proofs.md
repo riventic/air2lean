@@ -286,7 +286,7 @@ stores each `f80` lane in a 16-byte cell. In Debug and ReleaseSafe the translato
 ([aarch64-abi.md](aarch64-abi.md), `lang-long-tail/float_lanes_aarch64`).
 0.17.1 writes `&v[i]` as a `ptr_cast` of the vector
 pointer to the lane pointer type, for every lane type; `Canon.laneElemPtrs` gives it 0.16.0's form,
-`ptr_elem_ptr` with the lane index, so one rule (`CheckCtx.lanePtr`, `Zig.loadLane`/`Zig.storeLane`)
+`ptr_elem_ptr` (the pointer type names the lane, so the index is `{}`), so one rule (`CheckCtx.lanePtr`, `Zig.loadLane`/`Zig.storeLane`)
 serves every version of the packed layout. The pointer type decides the model: a lane pointer type
 (`vector_index`) is the vector's address with the lane in the type, the bit-pointer into the
 vector's integer; a plain `*T` is the element's address. Up to 0.16.0 `&v[i]` of a lane of a whole

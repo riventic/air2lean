@@ -57,7 +57,7 @@ def R (Y : ThreadId → X) : FAssn :=
 /-- The mutex: bytes 16..20 of the `Tally`, with the contended value of `Lo`. -/
 abbrev L (Lo : Layout) : FLock Gh := FLock.prod StructSite.b 16 R Lo.c Lo.c_ok
 
-theorem evKey_ne {Lo : Layout} (m : Mem) : EV.key m ≠ (L Lo).key m :=
+theorem evKey_ne {Lo : Layout} (m : Mem) : EV.key m ≠ (L Lo).key m := (L Lo).key_eq m ▸
   Mem.wordKey_ne_off (o := 8) (o' := 16) (by decide) (by decide) (by decide) false false
 
 /-- The group's event (module doc). -/
@@ -121,7 +121,7 @@ def proto {Tgt : Type} (Lo : Layout) (taskOf : Tgt → Option Ptr) : Proto Tgt G
   init tgt g := taskOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .lk })
   fin g := g.1.ph = .gone ∧ g.2.ph = .fin ∧ g.2.e = .out ∧ ∀ l, g.1.part.shared l = none
   strict := true
-  joins g := g.1.ph = .out ∧ (g.2.ph = .e2 ∨ g.2.ph = .j1) ∧ g.2.e = .out
+  joins g := g.1.ph = .out ∧ (g.2.ph = .jw1 ∨ g.2.ph = .jw2) ∧ g.2.e = .out
 
 variable {Lo : Layout} {Tgt : Type} {taskOf : Tgt → Option Ptr}
 
