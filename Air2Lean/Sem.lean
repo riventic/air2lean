@@ -882,9 +882,10 @@ def valOk (t : Ty) (v : Value) : Bool :=
   | _, _ => false
 
 /-- The length of a slice is a `usize` of the target (`Value.slice` keeps it as a `u64`). -/
-def sliceFits (f : Func) : Value → Bool
-  | .slice s => f.dialect.ptrBytes == 8 || s.len.toNat < 2 ^ (8 * f.dialect.ptrBytes)
-  | _ => true
+def sliceFits (f : Func) (v : Value) : Bool :=
+  f.dialect.ptrBytes == 8 || match v with
+    | .slice s => s.len.toNat < 2 ^ (8 * f.dialect.ptrBytes)
+    | _ => true
 
 /-- `valOk` with the payload types of optionals and error unions: `?T` holds `null` or a `T` (a
 pointer payload only a plain pointer or slice: `optTy`); `E!T` a `T` or an error of `E` (any
@@ -921,8 +922,8 @@ def valOkIn (f : Func) : Nat → TyId → Value → Bool
     | some (.union _ _ none _), .bytes bs => untaggedUnion f t && (layoutOf f t).any (·.1 == bs.size)
     -- The tag is an integer of the tag type, checked without fuel: `kindReason` spends none on it.
     | some ty@(.enum _ tag _ _), w => f.types[tag]?.any (valOk · w) && valOk ty w
-    -- A slice's length is a `usize` of the target.
-    | some ty@(.ptr ..), w => valOk ty w && sliceFits f w
+    -- A slice's length is a `usize` of the target (first: at 64-bit pointers this is `valOk` by `rfl`).
+    | some ty@(.ptr ..), w => sliceFits f w && valOk ty w
     | some ty, w => valOk ty w
     | none, _ => false
 

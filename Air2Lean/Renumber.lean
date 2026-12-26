@@ -351,7 +351,7 @@ theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.n
     · rfl
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
     -- A pointer or slice (`sliceFits`).
-    · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.1
+    · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
     · exact noCell_of_valOk _ _ h
     · simp at h
 

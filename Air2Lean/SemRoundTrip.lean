@@ -411,6 +411,6 @@ theorem vecEnc_roundTrips {α : Type} {n : Nat} {e : Zig.Enc (Zig.Vec α n)} (he
     | nil => rfl
     | cons a l ih => simp [List.mapM_cons, hp, ih]
   obtain ⟨⟨⟨l⟩, hl⟩⟩ := x
-  simp [Value.items?_ofList, hm]
+  simpa [Value.items?_ofList, hm] using hl
 
 end Air2Lean.Sem

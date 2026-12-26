@@ -840,8 +840,8 @@ SEM = {
     'mem-optional-slice-length-little-endian': one(
         'some (encVia (Zig.optSliceEncOf o) (Value.ofOpt .slice) (optProj sliceOf?))',
         'some (encVia (Zig.optSliceEncOf .little) (Value.ofOpt .slice) (optProj sliceOf?))', 'bytes.be.slice.optional'),
-    'mem-slice-length-any-width': one('  | .slice s => f.dialect.ptrBytes == 8 || s.len.toNat < 2 ^ (8 * f.dialect.ptrBytes)\n',
-                                      '  | .slice _ => true\n', 'bytes.32.slice.length'),
+    'mem-slice-length-any-width': one('  f.dialect.ptrBytes == 8 || match v with\n    | .slice s =>',
+                                      '  true || match v with\n    | .slice s =>', 'bytes.32.slice.length'),
     'mem-index-sign-bit-63': one('  if f.dialect.ptrBytes == 4 then (k.setWidth 32).signExtend 64 else k\n', '  k\n',
                                  'index.32.c.signed'),
     'mem-int-alignment-cap-ignored': one('  if Zig.intAlign w ≤ 8 then none else f.dialect.intAlignCap\n',
