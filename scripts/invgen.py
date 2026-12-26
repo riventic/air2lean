@@ -55,11 +55,11 @@ ROOT = Path(__file__).resolve().parent.parent
 # Houdini pruning walks, the counted loop rule for the check of the credit-mode invariants, the
 # closed forms of the item-move and the item-swap family and their updates, the families of allocators
 # over nodes, over one child and of slots, the rules of the keeping and the consuming walks, the fold of a
-# local, and the prefix and the sums of a branching iteration.
+# local, an array written by index, and the prefix and the sums of a branching iteration.
 LIBRARY = ['ZigLean.Sep.Fsym.AutoAll', 'ZigLean.Sep.Core.Cost', 'ZigLean.Sep.Inv.ArrMove', 'ZigLean.Sep.Inv.ArrFlip',
            'ZigLean.Sep.Iface.AllocHolding', 'ZigLean.Sep.Inv.NodeBump', 'ZigLean.Sep.Inv.Walked',
-           'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Prefix',
-           'ZigLean.Sep.Inv.TSum']
+           'ZigLean.Sep.Inv.Swept', 'ZigLean.Sep.Inv.Consumed', 'ZigLean.Sep.Inv.Fold', 'ZigLean.Sep.Inv.Fill',
+           'ZigLean.Sep.Inv.Prefix', 'ZigLean.Sep.Inv.TSum']
 BUILD_COMMAND = ['lake', 'build', '-q', 'Air2Lean.InvGenMain', *LIBRARY]
 
 # The translations of tests/roadmap/env-boundaries/std_io15.zig (0.14.1 and 0.15.2, x86_64- and
@@ -87,6 +87,8 @@ FIRST = [
      'Sweep.Gen', 'Sweep'),
     ('tests/roadmap/loop-tactics/items/Items/Inv.lean', 'tests/roadmap/loop-tactics/items',
      'Items.Gen', 'Items'),
+    ('tests/roadmap/loop-tactics/indexed/Indexed/Inv.lean', 'tests/roadmap/loop-tactics/indexed',
+     'Indexed.Gen', 'Indexed'),
     ('tests/roadmap/loop-tactics/retry/Retry/Inv.lean', 'tests/roadmap/loop-tactics/retry',
      'Retry.Gen', 'Retry'),
     ('tests/roadmap/loop-tactics/consume/Consume/Inv.lean', 'tests/roadmap/loop-tactics/consume',
@@ -194,6 +196,7 @@ VARIANTS = {
     'tests/roadmap/loop-tactics/keep': ('tests/roadmap/loop-tactics/keep/variants', ['0.16.0', 'permuted']),
     'tests/roadmap/loop-tactics/sweep': ('tests/roadmap/loop-tactics/sweep/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/items': ('tests/roadmap/loop-tactics/items/variants', ['0.16.0']),
+    'tests/roadmap/loop-tactics/indexed': ('tests/roadmap/loop-tactics/indexed/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/retry': ('tests/roadmap/loop-tactics/retry/variants', ['0.16.0']),
     'tests/roadmap/loop-tactics/consume': ('tests/roadmap/loop-tactics/consume/variants', ['0.16.0']),
     '.': ('tests/roadmap/loop-tactics/lists/variants',

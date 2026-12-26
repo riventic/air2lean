@@ -256,6 +256,9 @@ structure Parts where
   exits : Array Run
   s : Expr
   tick : Bool
+  /-- The family in the record, and the assertion that a tick needs. -/
+  family : String := "sweep"
+  mode : String := "plain"
   /-- The parameters of the definitions, as binders (the step's, with instances) and as arguments. -/
   binders : String
   tbinders : String
@@ -271,6 +274,10 @@ structure Parts where
   /-- The invariant's existentials, facts and frame. -/
   hidden : String := ""
   given : Array String := #[]
+  /-- The exit's existentials and facts, and what it is, in words. -/
+  left : String := ""
+  kept : Array String := #[]
+  exitSays : String := "every item handled"
   frameText : Array String
   /-- The step's hypotheses, its first tactics and the rules it is walked with. -/
   hyps : String
@@ -295,19 +302,19 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
     return (← field r.locals) == (← field o.s)
   let pinned ← fields.filterM fun f => (o.rep ++ o.exits).allM (same · f)
   let changed := fields.filter fun f => f != index && !pinned.contains f && o.flag? != some f
-  let plain := if o.tick then #["plain"] else #[]
+  let plain := if o.tick then #[o.mode] else #[]
   let frameText := o.frameText ++ plain.filter (!o.frameText.contains ·)
   let sep (as : Array String) := " ⋆\n    ".intercalate as.toList
   let pins (at_ : String) := pinned.map fun f => s!"{at_}.{f} = s0.{f}"
   let conj (fs : Array String) := s!"⟪{" ∧\n      ".intercalate fs.toList}⟫"
   let inv := o.hidden ++ sep (#[conj (o.given ++ o.place ++ pins "s")] ++ o.sweep ++ frameText)
-  let post := sep (#[conj (#[s!"r.1 = {← text o.exit}", s!"r.2.{index}.toNat = {o.len}"] ++ pins "r.2")] ++
+  let post := o.left ++ sep (#[conj (#[s!"r.1 = {← text o.exit}", s!"r.2.{index}.toNat = {o.len}"] ++ o.kept ++ pins "r.2")] ++
     o.swept ++ frameText)
   let unsaid := if changed.isEmpty then "" else
     s!"\nNothing is said of {", ".intercalate (changed.map (s!"`{·}`")).toList}, which an iteration changes."
   let out := s!"{o.items}/-- The invariant of `{name}`, {o.says}. `s0` holds the locals at loop entry.{unsaid} -/\n\
     @[fsym_inv] def {name}.inv {o.binders}(s0 s : {loc}) : FAssn :=\n  {inv}\n\n\
-    /-- The exit of `{name}`: every item handled. -/\n\
+    /-- The exit of `{name}`: {o.exitSays}. -/\n\
     @[fsym_inv] def {name}.post {o.binders}(s0 : {loc}) (r : {← text o.ε} × {loc}) : FAssn :=\n  {post}\n"
   let triple := if o.conc then "CTriple" else
     s!"F{if o.thread then "T" else ""}{if o.total then "Total" else ""}Triple"
@@ -328,7 +335,7 @@ def output (ns body again : Name) (o : Parts) : MetaM LoopOut := do
     let goal := part "goal" "text"
     let goal := if goal.length ≤ maxGoal then goal else s!"{goal.take maxGoal}…"
     throwError "{o.fails}: `{goal}` ({part "origin" "reason"})"
-  return { family := "sweep", text := out, pruned := #[],
+  return { family := o.family, text := out, pruned := #[],
            credits := Json.mkObj [("none", "the contracts of the calls state no count of steps")],
            imports := o.imports }
 
