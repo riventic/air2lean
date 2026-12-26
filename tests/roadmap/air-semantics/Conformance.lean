@@ -36,7 +36,7 @@ its bytes, as `Diff.lean` writes them. A program whose initial memory the interp
 starts empty, and its pointer constants have no value (`Sem.globalReason`).
 
 A concurrent function (`Program.concFuncs`) runs as a whole program under the scheduler, its threads by the
-interpreter too (`Sem.dispatch` over the targets `(name, arguments)`), at the schedule and in the
+interpreter too (`Sem.dispatch` over the targets `Target`), at the schedule and in the
 environment of the model's outcome for that input: the choices that `Diff.lean`'s search recorded
 (`search.prefix` of the `.outcomes` line).
 
@@ -408,9 +408,12 @@ def prepare (f : Func) (start : Zig.Mem) (line : String) :
   let some (.ok ((), m0)) := (setup.run start).run | throw "the input buffers cannot be made"
   pure (input, args, m0)
 
-/-- Every function on every argument list is a spawn target: its own task. The spawn policy is that of the
-examples' translation. -/
-instance : SpawnTargets (String × List Value) := .ofTask .available some fun name args => some (name, args)
+/-- Every function on every argument list is a spawn target, its own task, alone or in a group. The spawn
+policy is that of the examples' translation. -/
+abbrev Target := Option Zig.Ptr × String × List Value
+
+instance : SpawnTargets Target := .ofTask .available (some ·.2) (fun name args => some (none, name, args)) (·.1)
+  fun g name args => some (g, name, args)
 
 /-- The turns of one run, as `Diff.lean`'s `scheduleFuel`. -/
 def scheduleFuel : Nat := 100000
@@ -425,7 +428,7 @@ def execute (p : Program) (f : Func) (schedule : Option (Array Nat)) (args : Lis
     let names := p.funcs.toList.map (·.name)
     let conc := p.concFuncs.toList
     Zig.Sched.run ⟨.any, .available⟩ (dispatch p names conc) scheduleFuel (choices.getD · 0)
-      (runConc (String × List Value) p names conc f.name args) m0
+      (runConc Target p names conc f.name args) m0
 
 /-- Run `f` on a prepared input, after `g` global blocks: the outcome line and its kind (`none`:
 a returned value without a rendering, which the result's reason should have excluded). -/

@@ -1,4 +1,4 @@
-import ZigLean.Sep.Atomic.AtomicPtr
+import ZigLean.Sep.Atomic.Atomic
 import ZigLean.Sep.Sync.Word
 
 /-!
@@ -21,50 +21,6 @@ native op lemmas' part (`Ok.load_native`, `Ok.rmw_native`, `Ok.weakCas_native`,
 namespace Zig
 
 open Conc Proto Zig
-
-/-- An RMW write returns in every memory. -/
-theorem rmwWrite_run_ne_none {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg)
-    (new : BitVec n) : ∀ m, ((rmwWrite li pos ord rd new).run m).run ≠ none :=
-  rmwWriteOf_run_ne_none
-
-/-- An atomic RMW returns a value or an error, for every pointer, oracle choice and memory. -/
-theorem atomicRmwAt_run_ne_none {n : Nat} (c : Nat) (op : RmwOp) (signed : Bool)
-    (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : BitVec n) :
-    ∀ m, ((atomicRmwAt c op signed ord align p v).run m).run ≠ none := by
-  unfold atomicRmwAt
-  refine M.bind_run_ne_none (loadPrep_run_ne_none _ _ _ _ _) fun r => ?_
-  obtain ⟨li, opts⟩ := r
-  dsimp only
-  split
-  · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
-      M.bind_run_ne_none (M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)) fun _ =>
-        M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
-  · exact M.throw_run_ne_none _
-
-/-- The weak CAS preparation returns in every memory. -/
-theorem weakCasPrep_run_ne_none {succ fail : AtomicOrder} (n align : Nat) (p : Ptr) (expected : BitVec n) :
-    ∀ m, ((weakCasPrep n succ fail align p expected).run m).run ≠ none := by
-  unfold weakCasPrep
-  refine M.bind_run_ne_none (casReadPrep_run_ne_none _ _ _) fun r => ?_
-  obtain ⟨li, readable⟩ := r
-  exact M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
-
-/-- A weak `cmpxchg` returns a result or an error, for every pointer, oracle choice and memory. -/
-theorem cmpxchgWeakAt_run_ne_none {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat)
-    (p : Ptr) (expected new : BitVec n) :
-    ∀ m, ((cmpxchgWeakAt c succ fail align p expected new).run m).run ≠ none := by
-  unfold cmpxchgWeakAt
-  refine M.bind_run_ne_none (weakCasPrep_run_ne_none _ _ _ _) fun r => ?_
-  obtain ⟨li, opts⟩ := r
-  dsimp only
-  split
-  · refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
-      M.bind_run_ne_none (M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)) fun _ => ?_
-    split
-    · exact M.bind_run_ne_none (casMarkWrite_run_ne_none _ _ _) fun _ =>
-        M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
-    · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
-  · exact M.throw_run_ne_none _
 
 namespace Thread
 

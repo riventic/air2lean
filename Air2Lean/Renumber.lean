@@ -1,6 +1,6 @@
 import Air2Lean.SemView
 import Air2Lean.SemRewrite
-import Air2Lean.SemTree
+import Air2Lean.SemSync
 
 /-!
 # Renaming instruction IDs preserves the AIR interpreter (Canon `renumber`, V02)
@@ -1393,8 +1393,8 @@ theorem evalBound_cf (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : ThreadFn)
     | split)
 
 /-- The captured arguments of a target that a spawn makes are the items of its tuple. -/
-theorem rok_spawnTarget (T : SpawnTargets Tgt) (worker : Option String) {v : Value} (hv : v.noCell = true) :
-    OkR (fun t => ∀ n vs, T.task t = some (n, vs) → vs.all Value.noCell = true) (spawnTarget T worker v) := by
+theorem rok_spawnTarget (T : SpawnTargets Tgt) (g : Option Zig.Ptr) (worker : Option String) {v : Value} (hv : v.noCell = true) :
+    OkR (fun t => ∀ n vs, T.task t = some (n, vs) → vs.all Value.noCell = true) (spawnTarget T g worker v) := by
   have hitems : ∀ (v : Value) vs, v.noCell = true → v.items? = some vs → vs.all Value.noCell = true := by
     intro v
     induction v with
@@ -1412,7 +1412,7 @@ theorem rok_spawnTarget (T : SpawnTargets Tgt) (worker : Option String) {v : Val
     split
     · rename_i t ht
       refine rok_pure fun n ws h => ?_
-      rw [T.task_target ht] at h
+      rw [(T.task_target ht).1] at h
       cases h
       exact hitems v vs hv hvs
     · exact rok_stuck
@@ -1431,55 +1431,6 @@ end Atomic
 
 section FrameFree
 variable {Tgt : Type}
-
-/-- The step neither reads nor writes the frame. -/
-def FrameFree {σ α : Type} (x : Zig.CM Tgt σ α) : Prop := ∃ y : Zig.ConcM Tgt α, x = StateT.lift y
-
-namespace FrameFree
-variable {σ α β : Type}
-
-theorem lift (y : Zig.ConcM Tgt α) : FrameFree (StateT.lift y : Zig.CM Tgt σ α) := ⟨y, rfl⟩
-
-theorem pure (a : α) : FrameFree (Pure.pure a : Zig.CM Tgt σ α) := ⟨Pure.pure a, by
-  apply StateT.ext; intro s; simp only [StateT.run_pure, StateT.run_lift, pure_bind]⟩
-
-theorem bind {x : Zig.CM Tgt σ α} {k : α → Zig.CM Tgt σ β} (hx : FrameFree x) (hk : ∀ a, FrameFree (k a)) :
-    FrameFree (x >>= k) := by
-  obtain ⟨y, rfl⟩ := hx
-  refine ⟨y >>= fun a => Classical.choose (hk a), ?_⟩
-  apply StateT.ext; intro s
-  simp only [StateT.run_bind, StateT.run_lift, bind_assoc, pure_bind]
-  exact bind_congr fun a => by
-    conv => lhs; rw [Classical.choose_spec (hk a)]
-    rw [StateT.run_lift]
-
-theorem map {x : Zig.CM Tgt σ α} (g : α → β) (hx : FrameFree x) : FrameFree (g <$> x) := by
-  rw [map_eq_pure_bind]; exact hx.bind fun _ => pure _
-
-theorem loop {x : Zig.CM Tgt σ α} {again : α → Bool} (hx : FrameFree x) : FrameFree (Zig.loop x again) := by
-  letI : SpawnTargets Tgt := .ofTask .available (fun _ => none) fun _ _ => none
-  obtain ⟨y, rfl⟩ := hx
-  refine ⟨Prod.fst <$> (Zig.loop (StateT.lift y : Zig.CM Tgt Unit α) again).run (), ?_⟩
-  apply StateT.ext; intro s
-  rw [loop_comm (StateT.lift y) (StateT.lift y : Zig.CM Tgt Unit α) again again id (fun _ => s)
-    (fun _ => by simp only [StateT.run_lift, map_bind, map_pure, mapRes, id]) (fun _ => rfl) ()]
-  simp only [StateT.run_lift, map_eq_pure_bind, bind_assoc, pure_bind, mapRes, id]
-
-theorem forIn {ι : Type} {k : ι → β → Zig.CM Tgt σ (ForInStep β)} (hk : ∀ a b, FrameFree (k a b)) :
-    ∀ (l : List ι) (b : β), FrameFree (ForIn.forIn l b k)
-  | [], b => by rw [List.forIn_nil]; exact pure _
-  | a :: l, b => by
-    rw [List.forIn_cons]
-    refine (hk a b).bind fun r => ?_
-    cases r with
-    | done b => exact pure _
-    | yield b => exact forIn hk l b
-
-theorem forInArray {ι : Type} {k : ι → β → Zig.CM Tgt σ (ForInStep β)} (hk : ∀ a b, FrameFree (k a b))
-    (l : Array ι) (b : β) : FrameFree (ForIn.forIn l b k) := by
-  rw [← Array.forIn_toList]; exact forIn hk _ _
-
-end FrameFree
 
 theorem evalAtomic_frameFree (f : Func) (E : Env) (i : Inst) :
     FrameFree (evalAtomic f E i : Zig.CM Tgt Frame Value) := by
@@ -1502,52 +1453,18 @@ theorem evalAtomic_frameFree (f : Func) (E : Env) (i : Inst) :
     | (with_reducible refine .map _ ?_)
     | split)
 
-theorem groupRequest_frameFree {σ : Type} : ∀ (n : Nat) (tids : List Zig.ThreadId),
-    FrameFree (Zig.groupRequestFrom n tids : Zig.CM Tgt σ Unit)
-  | 0, _ => .pure _
-  | n + 1, _ => .bind (.lift _) fun _ => .bind (.lift _) fun _ => groupRequest_frameFree n _
-
-theorem lateCancel_frameFree {σ : Type} : FrameFree (Zig.lateCancelC : Zig.CM Tgt σ (Except Zig.ErrName Unit)) := by
-  unfold Zig.lateCancelC
-  repeat' (first
-    | exact .pure _
-    | exact .lift _
-    | (with_reducible refine .bind ?_ fun _ => ?_)
-    | split)
-
-theorem groupAwaitTask_frameFree {σ : Type} : ∀ tids : List Zig.ThreadId,
-    FrameFree (Zig.groupAwaitTaskC tids : Zig.CM Tgt σ (Except Zig.ErrName Unit))
-  | [] => lateCancel_frameFree
-  | tid :: rest => by
-    have ih := groupAwaitTask_frameFree (σ := σ) rest
-    unfold Zig.groupAwaitTaskC
-    repeat' (first
-      | exact .pure _
-      | exact .lift _
-      | exact ih
-      | exact groupRequest_frameFree _ _
-      | (with_reducible refine .bind ?_ fun _ => ?_)
-      | (with_reducible refine .forIn (fun _ _ => ?_) _ _)
-      | dsimp only
-      | split)
-
 /-- Every operation of the thread model that a bound call runs is one on the memory and the scheduler. -/
 theorem evalBound_frameFree (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : ThreadFn) (worker : Option String)
     (args : List Val) : FrameFree (evalBound T f E fn worker args : Zig.CM Tgt Frame Value) := by
-  simp only [evalBound, futexWait, Zig.spawnWithPolicyC, Zig.spawnC, Zig.spawnOutcomeC, Zig.assignmentChoiceC,
-    Zig.joinC, Zig.detachC, Zig.futexWaitCancelableC, Zig.futexWaitCancelableCOf, Zig.futexWaitC, Zig.futexWaitCOf,
-    Zig.futexWakeC, Zig.groupConcurrentWithPolicyC, Zig.groupConcurrentC, Zig.groupConcurrentOutcomeC, Zig.groupAwaitC,
-    Zig.groupCancelC, Zig.groupRequestC, Zig.checkCancelC]
+  simp only [evalBound, futexWait, Cert.spawnWithPolicyC_tree, Cert.joinC_tree, Cert.detachC_tree,
+    Cert.futexWaitC_tree, Cert.futexWaitCOf_tree, Cert.futexWaitCancelableC_tree, Cert.futexWaitCancelableCOf_tree,
+    Cert.futexWakeC_tree, Cert.groupConcurrentWithPolicyC_tree, Cert.groupAwaitC_tree, Cert.groupCancelC_tree,
+    Cert.checkCancelC_tree]
   repeat' (first
     | exact .pure _
     | exact .lift _
-    | exact lateCancel_frameFree
-    | exact groupRequest_frameFree _ _
-    | exact groupAwaitTask_frameFree _
     | (with_reducible refine .bind ?_ fun _ => ?_)
     | (with_reducible refine .map _ ?_)
-    | (with_reducible refine .loop ?_)
-    | (with_reducible refine .forInArray (fun _ _ => ?_) _ _)
     | dsimp only
     | split)
 
@@ -2045,9 +1962,9 @@ theorem ok_callValue (c : Ctx M) (hcf : Oracle.CellFree c.call) {env : Env} (nam
   · rename_i g io capture _ hargs
     refine ok_bind' (Q := fun o => ∀ t, o = some t → ∀ n vs,
       (BodyMonad.targets M : SpawnTargets Tgt).task t = some (n, vs) → vs.all Value.noCell = true)
-      (ok_liftC (ok_bind' (ok_callMC (mok_lift ?_)) fun t ht => ok_bind fun _ => ok_bind fun _ =>
+      (ok_liftC (ok_bind fun _ => ok_bind' (ok_callMC (mok_lift ?_)) fun t ht => ok_bind fun _ =>
         ok_groupAsyncStep _ _ ht)) fun o hq => ?_
-    · exact rok_bind fun v hv => rok_spawnTarget _ _ (ho capture (by simp [hargs]) v hv)
+    · exact rok_bind fun v hv => rok_spawnTarget _ _ _ (ho capture (by simp [hargs]) v hv)
     · split
       · rename_i t
         split
@@ -2624,7 +2541,7 @@ theorem sim_liftR_eq {α : Type} {x₁ x₂ : Result α} (h : x₁ = x₂) :
 /-- A step on the memory and the scheduler does not depend on the frame. -/
 theorem sim_liftC {α : Type} {x : Zig.CM Tgt Frame α} (h : FrameFree x) :
     Sim (M := M) ρ id (liftC x) (liftC x) := by
-  obtain ⟨y, e⟩ := h
+  obtain ⟨y, e, -⟩ := h
   intro s
   have hrun : ∀ s, x.run s = (·, s) <$> y := fun s => by rw [e, StateT.run_lift, map_eq_pure_bind]
   simp only [run_liftC, hrun, LawfulBody.conc_map, Functor.map_map, mapRes, id]
