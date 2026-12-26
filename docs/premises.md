@@ -1425,7 +1425,9 @@ their numbers are not used again.
   function pointer such as an asynchronous callback run by a spawned thread) is one scheduler
   step. Its memory accesses lie in the blocks of its declared footprint parameters, which the
   generated call claims first (`Zig.External.claim`: one recorded whole-block access, read or
-  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A
+  write), so an unsynchronized conflicting access of another thread is a race (`.illegal`). A claim
+  of a dead block, or of another thread's `errno` cell, is `.illegal`: a free and a libc call's
+  change of `errno` record nothing that it could race with. A
   `const` global is never written: a write claim of one is `.illegal`, and a read claim records
   nothing (it races with nothing, MM-20). A binding without a footprint is rejected in a
   concurrent program.
