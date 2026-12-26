@@ -26,7 +26,8 @@ the spawn (a task's capture), a lock or a join.
   to a thread, as `Holds.addEnv` does for a sequential program; `FOwned.env` reads it off a
   thread's part at the end.
 
-`readv` and `writev` have no footprint, so no concurrent program can call them (EXT-04).
+`readv` and `writev` record their accesses themselves (the footprint `recorded`, EXT-04), so their
+calls claim nothing: `ZigLean/Sep/Os/EnvIovec.lean`.
 -/
 
 namespace Zig
@@ -35,11 +36,22 @@ open FAssn Conc
 
 /-! ## The claim of a footprint block -/
 
+/-- Every thread may access a block whose extent is held (`Block.Open`): the block is live and has a
+byte that a resource can own. -/
+private theorem open_of_bext {b : BlockId} {S : Nat} {K : BlockKind} {P : FAssn}
+    (he : Within (bext b S K) P) {m : Mem} {r rF : Res} (hh : Holds m r rF) (hp : P r) :
+    ∃ blk, m.blocks[b]? = some blk ∧ blk.bytes.size = S ∧ blk.kind = K ∧ ∀ t, blk.Open t := by
+  obtain ⟨R, hr⟩ := he r hp
+  obtain ⟨blk, hb, hl, hS, hK, hlo⟩ := hh.bauth hr
+  exact ⟨blk, hb, hS, hK, fun t => ⟨hl, .inr (by
+    rw [hK, hS]; exact Nat.lt_of_le_of_lt (K.accessLo_le t) hlo)⟩⟩
+
 /-- A claim's run on the block of its parameter. -/
 private theorem claim_run {α : Type} [External.Region α] {x : α} {k : AccessKind} {b : BlockId}
-    {blk : Block} {m : Mem} (hx : External.Region.block x = some b) (hb : m.blocks[b]? = some blk) :
+    {blk : Block} {m : Mem} (hx : External.Region.block x = some b) (hb : m.blocks[b]? = some blk)
+    (ho : ∀ t, blk.Open t) :
     (External.claim x k).run m = (recordAccessIn b blk 0 blk.bytes.size k).run m := by
-  simp only [External.claim, StateT.run, hx, hb]
+  simp only [External.claim, StateT.run, hx, hb, if_pos (ho _)]
 
 /-- **The claim of a block that the program owns whole** (its extent and all its bytes): it
 records one access, and the block stays. A `const` global cannot be claimed for writing. -/
@@ -50,9 +62,11 @@ records one access, and the block stays. A `const` global cannot be claimed for 
     FTotalTriple (up (bytesAt q A S K bs) ⋆ bext b S K) (External.claim x k)
       (fun _ => up (bytesAt q A S K bs) ⋆ bext b S K) :=
   .of_run fun m r rF hh hp hs => by
-    obtain ⟨blk, hblk, -, -, hkd⟩ :=
-      (BlockIs.of_within BlockIs.bext (Within.refl _).sepR) m r rF hh hp
-    obtain ⟨m', hrun, hm'⟩ := External.claim_run x k hs.1.single fun b' blk' h1 h2 h3 => by
+    obtain ⟨blk, hblk, -, hkd, hop⟩ := open_of_bext (Within.refl _).sepR hh hp
+    obtain ⟨m', hrun, hm'⟩ := External.claim_run x k hs.1.single (fun b' blk' h1 h2 => by
+      cases (hx.trans hb).symm.trans h1
+      cases hblk.symm.trans h2
+      exact hop _) fun b' blk' h1 h2 h3 => by
       cases (hx.trans hb).symm.trans h1
       cases hblk.symm.trans h2
       exact Bool.eq_false_iff.mpr fun hw => hK hw (hkd.symm.trans h3)
@@ -63,6 +77,9 @@ records one access, and the block stays. A `const` global cannot be claimed for 
 /-- The generated model call `claim … *> implementation` as the bind that the walk steps. -/
 @[fsym_norm] theorem seqRight_memM {α β : Type} (x : MemM α) (y : MemM β) :
     (x *> y) = x >>= fun _ => y := rfl
+
+/-- The generated call of a model with a `recorded` footprint is the model's own run. -/
+@[fsym_norm] theorem recorded_eq {α : Type} (x : MemM α) : External.recorded x = x := rfl
 
 namespace ThreadLocal
 
@@ -76,7 +93,7 @@ unordered with the claim. -/
     (hS : bs.size = S) :
     ThreadLocal P (External.claim x k) := by
   refine intro fun m r rF hh hp hc ho => ?_
-  obtain ⟨blk, hblk, -, hsz, -⟩ := BlockIs.of_within BlockIs.bext he m r rF hh hp
+  obtain ⟨blk, hblk, hsz, -, hop⟩ := open_of_bext he hh hp
   have hblk₀ : m.noFp.blocks[b]? = some blk := hblk
   have hown : ∀ y, 0 ≤ y → y < 0 + blk.bytes.size → r.heap.erase (b, y) ≠ none := fun y _ h => by
     obtain ⟨R, hr⟩ := hw r hp
@@ -84,10 +101,10 @@ unordered with the claim. -/
   have hnr := noRace_owned (k := k) hc ho hown
   refine ⟨?_, fun v m₀ e => ?_⟩
   · unfold RunFp
-    rw [claim_run (m := m.noFp.withFp m.footprint) (hx.trans hb) hblk₀,
-      claim_run (hx.trans hb) hblk₀]
+    rw [claim_run (m := m.noFp.withFp m.footprint) (hx.trans hb) hblk₀ hop,
+      claim_run (hx.trans hb) hblk₀ hop]
     exact RunFp.recordAccessIn hnr.1 hnr.2
-  · rw [claim_run (hx.trans hb) hblk₀] at e
+  · rw [claim_run (hx.trans hb) hblk₀ hop] at e
     have hnc : k.isWrite = true → ¬ m.noFp.IsConst b := by
       rintro hw ⟨blk', h1, h2⟩
       rw [hblk₀] at h1; cases h1
@@ -176,10 +193,10 @@ private theorem run_bind_match {β : Type} (c : MemM α) (f : α → MemM β) (m
   | some x => cases x <;> rfl
 
 /-- A run that agrees with `c`'s wherever the host is `H`. -/
-theorem of_run {f c : MemM α} (hf : ∀ m : Mem, m.host = H → f.run m = c.run m)
-    (hl : ThreadLocal (hostOwn H ⋆ R) c) : ThreadLocal (hostOwn H ⋆ R) f := by
+theorem of_run {P : FAssn} (hw : Within (hostOwn H) P) {f c : MemM α}
+    (hf : ∀ m : Mem, m.host = H → f.run m = c.run m) (hl : ThreadLocal P c) : ThreadLocal P f := by
   intro m r rF hh hp hc ho
-  have hH : m.host = H := hh.env hp
+  have hH : m.host = H := hh.env (hw r hp).choose_spec
   rw [hf m hH, hf m.noFp hH]
   exact hl m r rF hh hp hc ho
 
@@ -265,7 +282,7 @@ owned read of the bytes, then the host step. -/
     | some buf => fun m =>
       Pure.pure ((m.host.afterWrite h buf).1, m.hostStep (m.host.afterWrite h buf).2)
     | none => MonadExcept.throw .unspecified
-  refine of_run (c := Zig.loadBytes p c.toNat 1 >>= send) (fun m hH => ?_)
+  refine of_run (c := Zig.loadBytes p c.toNat 1 >>= send) (fun _ hr => ⟨_, hr⟩) (fun m hH => ?_)
     (bind (Q := fun _ => hostOwn H ⋆ R) (loadBytesOwned fun b hb r hp x h1 h2 => ?_)
       (fun m r rF hh hp hs v m₁ e => ?_) fun bytes => ?_)
   · subst hH

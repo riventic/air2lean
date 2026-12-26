@@ -298,9 +298,24 @@ def bitTypes : Array Ty := #[
   .vector 4 tU1, .vector 4 tU3, .vector 4 tU4, .tuple #[tV4U8, tV4U1], .tuple #[tV4I8, tV4U1],
   .tuple #[tV4U8, tU1], .tuple #[tV2U8, tV4U1], .tuple #[tU8, tU8]]
 
+def tV3F32 : TyId := 147
+def tV2F64 : TyId := 148
+def tV2F80 : TyId := 149
+def tV2F128 : TyId := 150
+def tV2B : TyId := 151
+def tV2I8 : TyId := 152
+def tArrF32 : TyId := 153
+def tV2P : TyId := 154
+
+/-- Vectors of float lanes, the vectors that they are compared and converted to, `[2]f32`, and a vector of
+pointers (no lane kind of the subset). -/
+def floatVecTypes : Array Ty := #[
+  .vector 3 tF32, .vector 2 tF64, .vector 2 tF80, .vector 2 tF128, .vector 2 tBool, .vector 2 tI8,
+  .array 2 tF32 false, .vector 2 tPU8]
+
 def types : Array Ty :=
   baseTypes ++ aggTypes ++ enumTypes ++ floatTypes ++ bulkTypes ++ optTypes ++ vecTypes ++
-    errTypes ++ unitTypes ++ nameTypes ++ orderTypes ++ nullTypes ++ bitTypes
+    errTypes ++ unitTypes ++ nameTypes ++ orderTypes ++ nullTypes ++ bitTypes ++ floatVecTypes
 
 def ptrLayout (align : Nat) : Layout := { size := some 8, align := some 8, ptrAlign := some align }
 
@@ -386,7 +401,9 @@ def bitLayouts : Array Layout :=
 
 def layouts : Array Layout :=
   baseLayouts ++ aggLayouts ++ enumLayouts ++ floatLayouts ++ bulkLayouts ++ optLayouts ++ vecLayouts ++
-    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts ++ nullLayouts ++ bitLayouts
+    errLayouts ++ unitLayouts ++ nameLayouts ++ orderLayouts ++ nullLayouts ++ bitLayouts ++
+    -- The types of `floatVecTypes` have no layout: they are values only.
+    Array.replicate floatVecTypes.size ({} : Layout)
 
 /-- A function `arms.f` with the given parameter types: its `arg` instructions `0, 1, …`, then
 `body`. -/
@@ -915,9 +932,9 @@ def copyChecks : List Check :=
   -- Inline assembly that names other instructions only is no use.
   inClass "asm.others" (copyFn #[load 4 tU8 3,
     ⟨5, tU8, .asm "" true #["memory"] #[⟨"=r", "", none⟩, ⟨"=*m", "", some (.inst 0)⟩] #[⟨"r", "", some (.inst 4)⟩]⟩]) true,
-  -- Neither is an operation without an operand; a dispatch counts as one, whatever it names.
+  -- Neither is an operation without an operand, nor a dispatch of another value.
   inClass "nav" (copyFn #[⟨4, tPU8, .runtimeNavPtr 0⟩]) true, inClass "retAddr" (copyFn #[⟨4, tU64, .retAddr⟩]) true,
-  inClass "dispatch.others" (copyFn #[⟨4, tNoret, .switchDispatch 4 (.inst 0)⟩]) false,
+  inClass "dispatch.others" (copyFn #[⟨4, tNoret, .switchDispatch 4 (.inst 0)⟩]) true,
   inRegs "alone" (localFn #[]) true, inRegs "pass" (localFn #[⟨4, tU8, .wrapOptional (.inst 1)⟩]) false,
   -- A field pointer that a load and a store use keeps the local a register, also one of a field of a
   -- field; one that is used otherwise, or that is no pointer to that field, does not.
@@ -927,9 +944,10 @@ def copyChecks : List Check :=
   inRegs "path.field" (pathFn #[⟨8, tPU8, .fieldPtr (.inst 4) 2⟩]) false,
   -- Nor does one whose type claims an alignment that its base, or its offset, does not give.
   inRegs "path.align.two" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 2) } true,
-  inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 8) } false,
-  inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP
-    { size := some 8, align := some 4, offsets := #[5, 0] } } false,
+  -- (`y` is at offset 0, which every alignment divides: only the base's alignment tells.)
+  inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU32 (ptrLayout 8) } false,
+  inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP (
+    { size := some 8, align := some 4, offsets := #[5, 0] }) } false,
   -- The parts of an undefined local that no store wrote stay undefined.
   blocks "path.nested" (pathFn #[load 8 tU8 5, ret 9 (.inst 8)]) [u8 7] (u8 7) 0,
   blocks "path.whole" (pathFn #[store 8 6 (.int tU32 9), store 9 7 (.bool true), load 10 tN 1,
@@ -1087,8 +1105,11 @@ def aggChecks : List Check := [
   stuckOn "agg.arg.type" (fn #[tP] #[ret 1 (cU8 0)]) [two (u8 7) (u8 9)],
   stuckOn "agg.arg.count" (fn #[tP] #[ret 1 (cU8 0)]) [.ofList [u8 7]],
   stuckOn "agg.arg.item.type" (fn #[tArr2] #[ret 1 (cU8 0)]) [two (u8 7) (.bool true)],
-  -- An argument type nested deeper than `argsOk` goes (`[1]N`: four levels).
-  stuckOn "agg.arg.depth" (fn #[tArrN] #[ret 1 (cU8 0)]) [.ofList [nest]],
+  -- An argument type of four levels (`[1]N`): the value is checked at every level.
+  good "agg.arg.depth" (fn #[tArrN] #[⟨1, tN, .arrayElemVal (.inst 0) (cIdx 0)⟩, ret 2 (.inst 1)])
+    [.ofList [nest]] nest,
+  stuckOn "agg.arg.depth.type" (fn #[tArrN] #[ret 1 (cU8 0)])
+    [.ofList [.ofList [.ofList [u8 7, u8 9], .bool true]]],
   -- A struct stored whole: each field at the exporter's offset (`y` first).
   good "mem.agg.store.x" (aggLocal tP tPP #[store 3 2 (.inst 0), ⟨4, tPU8, .fieldPtr (.inst 2) 0⟩,
     load 5 tU8 4, ret 6 (.inst 5)]) [pair 7 9] (u8 7),
@@ -1171,7 +1192,39 @@ def retFields (both : Bool) (block : Bool := true) : Func :=
     #[⟨1, tPU8, .fieldPtr (.inst s) 0⟩, store 2 1 (cU8 7), ⟨3, tPU32, .fieldPtr (.inst s) 1⟩] ++
     (if both then #[store 4 3 (.int tU32 9)] else #[]) ++ #[retLoad 5 s])
 
-def retLoadChecks : List Check := [
+/-- A local set field by field, as Sema emits it: no store goes to a field without bits. `deep = false`: of the
+type `Z { a: u8, z: void }`, with `a := 7`; else of `D { p: Z, e: E, t: struct { void, u0 }, b: u8 }`, with
+`p.a := 7` and, if `all`, `b := 9`. Then the whole local by a `load` or, if `out`, by `ret_load`. `block`: as in
+`retFields`. `packed`: the type of `z` is a `packed struct {}`. -/
+def unitFields (deep block out : Bool) (all : Bool := true) (packed : Bool := false) : Func :=
+  let z := types.size
+  let s : InstId := if block then 1 else 0
+  let (t, p) := if deep then (z + 2, z + 3) else (z, z + 1)
+  { fn #[] (#[⟨0, p, .alloc⟩] ++ (if block then #[⟨1, p, .bitcast false (.inst 0)⟩] else #[]) ++
+      (if deep then #[⟨2, z + 1, .fieldPtr (.inst s) 0⟩, ⟨3, tPU8, .fieldPtr (.inst 2) 0⟩]
+        else #[⟨3, tPU8, .fieldPtr (.inst s) 0⟩]) ++ #[store 4 3 (cU8 7)] ++
+      (if deep && all then #[⟨5, tPU8, .fieldPtr (.inst s) 3⟩, store 6 5 (cU8 9)] else #[]) ++
+      if out then #[retLoad 7 s] else #[load 7 t s, ret 8 (.inst 7)]) with
+    ret := t
+    types := types ++ #[.struct "Z" "auto" #[("a", tU8), ("z", if packed then z + 4 else tVoid)], .ptr "one" false z,
+      .struct "D" "auto" #[("p", z), ("e", tE), ("t", tTupZ), ("b", tU8)], .ptr "one" false (z + 2),
+      .struct "Z0" "packed" #[]]
+    layouts := layouts ++ #[{ size := some 1, align := some 1, offsets := #[0, 1] }, ptrLayout 1,
+      { size := some 2, align := some 1, offsets := #[0, 2, 2, 1] }, ptrLayout 1, unitLayout] }
+
+/-- The register local and the block give the same value: a part without bits has the one value of its type. A
+`packed struct {}` has none in `unitVal?`: the local is stuck there, and not `.unspecified`. -/
+def unitFieldChecks : List Check :=
+  [false, true].flatMap fun out => [false, true].flatMap fun block =>
+    let name (s : String) := s!"unit.{s}.{if out then "ret" else "load"}.{if block then "block" else "cell"}"
+    [good (name "field") (unitFields false block out) [] (two (u8 7) .void),
+     good (name "deep") (unitFields true block out) []
+       (.ofList [two (u8 7) .void, .aggNil, two .void u0, u8 9]),
+     bad (name "unset") (unitFields true block out (all := false)) [] .unspecified,
+     if block then good (name "packed") (unitFields false block out (packed := true)) [] (two (u8 7) .aggNil)
+     else stuckOn (name "packed") (unitFields false block out (packed := true)) []]
+
+def retLoadChecks : List Check := unitFieldChecks ++ [
   -- A return pointer that only `store` and `ret_load` use is a register local.
   good "ret.load.cell" (cellLocal #[store 2 1 (.inst 0), retLoad 3 1]) [u8 7] (u8 7),
   bad "ret.load.cell.undefined" (cellLocal #[retLoad 2 1]) [u8 7] .unspecified,
@@ -1364,6 +1417,61 @@ def switch : Func :=
       ⟨#[cU8 1], #[], #[ret 2 (cU8 10)]⟩, ⟨#[cU8 2, cU8 3], #[], #[ret 3 (cU8 20)]⟩,
       ⟨#[], #[(cU8 5, cU8 7)], #[ret 4 (cU8 30)]⟩] #[ret 5 (cU8 40)]⟩]
 
+/-- `switch (x) { a => 1, b => 2, else => 3 }` on a parameter of the type `t`, in the function that
+`mk` makes. -/
+def switchOn (t : TyId) (a b : Val) (mk : Array TyId → Array Inst → Func := fn) : Func :=
+  mk #[t] #[⟨1, tNoret, .switchBr (.inst 0) #[⟨#[a], #[], #[ret 2 (cU8 1)]⟩, ⟨#[b], #[], #[ret 3 (cU8 2)]⟩]
+    #[ret 4 (cU8 3)]⟩]
+
+/-- `switchOn` of a pointer to byte `k` of `withBytes`, of the items `a` and `b`. -/
+def switchPtr (name : String) (k : Nat) (a b : Val) (want : Nat) : Check :=
+  ⟨name, withBytes fun p => exec (switchOn tPU8 a b) [.ptr (p.elem 1 (BitVec.ofNat 64 k))], .val (u8 want)⟩
+
+/-- `if (seen) return 99; seen = true;` then `rest`: `seen` is the register local `cell`, and the
+instructions are `id` … `id + 3`. It ends a run that enters the case again. -/
+def once (id cell : InstId) (rest : Array Inst) : Array Inst :=
+  #[load id tBool cell, ⟨id + 1, tNoret, .condBr (.inst id) #[ret (id + 2) (cU8 99)]
+    (#[store (id + 3) cell (.bool true)] ++ rest)⟩]
+
+/-- A register local `seen = false` (`id`, `id + 1`). -/
+def unseen (id : InstId) : Array Inst := #[⟨id, tPBool, .alloc⟩, store (id + 1) id (.bool false)]
+
+def dispatch (id target : InstId) (v : Val) : Inst := ⟨id, tNoret, .switchDispatch target v⟩
+
+/-- `sw: switch (x) { a => continue :sw b, b => 10, else => 40 }` on a parameter of the type `t`, in the
+function that `mk` makes. -/
+def labeled (t : TyId) (a b : Val) (mk : Array TyId → Array Inst → Func := fn) : Func :=
+  mk #[t] (unseen 10 ++ #[⟨1, tNoret, .loopSwitchBr (.inst 0)
+    #[⟨#[a], #[], once 20 10 #[dispatch 2 1 b]⟩, ⟨#[b], #[], #[ret 3 (cU8 10)]⟩] #[ret 4 (cU8 40)]⟩])
+
+/-- `sum = 0; sw: switch (n) { 0 => return sum, else => |v| { sum += v; continue :sw v - 1 } }`, the
+sum and the selector's copy register locals (as Sema copies a captured selector). -/
+def dispatchSum : Func :=
+  fn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (cU8 0), ⟨3, tPU8, .alloc⟩, store 4 3 (.inst 0),
+    ⟨5, tNoret, .loopSwitchBr (.inst 0) #[⟨#[cU8 0], #[], #[load 6 tU8 1, ret 7 (.inst 6)]⟩]
+      #[load 8 tU8 3, load 9 tU8 1, ⟨10, tU8, .arith .add .checked (.inst 9) (.inst 8)⟩, store 11 1 (.inst 10),
+        ⟨12, tU8, .arith .sub .checked (.inst 8) (cU8 1)⟩, store 13 3 (.inst 12), dispatch 14 5 (.inst 12)]⟩]
+
+/-- `dispatchSum` with a pointer parameter: the function uses memory, so its switch pays steps. -/
+def dispatchSumMem : Func := { dispatchSum with params := #[tU8, tMany] }
+
+/-- Two labeled switches, one in a case of the other:
+`a: switch (x) { 0 => b: switch (y) { 0 => continue :a 5, 1 => continue :b 0, else => 3 }, 5 => 50, else => 9 }`. -/
+def dispatchNested : Func :=
+  fn #[tU8, tU8] (unseen 10 ++ unseen 12 ++ #[⟨2, tNoret, .loopSwitchBr (.inst 0)
+    #[⟨#[cU8 0], #[], #[⟨3, tNoret, .loopSwitchBr (.inst 1)
+        #[⟨#[cU8 0], #[], once 20 10 #[dispatch 4 2 (cU8 5)]⟩, ⟨#[cU8 1], #[], once 30 12 #[dispatch 5 3 (cU8 0)]⟩]
+        #[ret 6 (cU8 3)]⟩]⟩,
+      ⟨#[cU8 5], #[], #[ret 7 (cU8 50)]⟩] #[ret 8 (cU8 9)]⟩])
+
+/-- `i = 0; while (true) { sw: switch (i) { n => return i + 100, else => { i += 1; continue; } } }`: a
+`continue` of the loop around a labeled switch, whose next entry starts at the new `i`. -/
+def dispatchInLoop : Func :=
+  fn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (cU8 0), ⟨3, tNoret, .loop #[load 4 tU8 1,
+    ⟨5, tNoret, .loopSwitchBr (.inst 4)
+      #[⟨#[cU8 3], #[], #[⟨6, tU8, .arith .add .checked (.inst 4) (cU8 100)⟩, ret 7 (.inst 6)]⟩]
+      #[⟨8, tU8, .arith .add .checked (.inst 4) (cU8 1)⟩, store 9 1 (.inst 8), ⟨10, tNoret, .«repeat» 3⟩]⟩]⟩]
+
 /-- `i = 0; while (i < n) i += 1; return i`, the counter a register local. -/
 def count : Func :=
   fn #[tU8] #[⟨1, tPU8, .alloc⟩, store 2 1 (cU8 0), ⟨3, tNoret, .loop #[
@@ -1439,6 +1547,43 @@ def flowChecks : List Check := [
   -- A range of a signed operand is compared signed: `-1` lies in `-2...2`.
   good "flow.switch.range.signed" (fn #[tI8] #[⟨1, tNoret, .switchBr (.inst 0)
     #[⟨#[], #[(.int tI8 (-2), .int tI8 2)], #[ret 2 (cU8 30)]⟩] #[ret 3 (cU8 40)]⟩]) [i8 (-1)] (u8 30),
+  -- A `bool` and an error (by its name).
+  good "flow.switch.bool.true" (switchOn tBool (.bool true) (.bool false)) [.bool true] (u8 1),
+  good "flow.switch.bool.false" (switchOn tBool (.bool true) (.bool false)) [.bool false] (u8 2),
+  good "flow.switch.error.first" (switchOn tSet (.err tSet "A") (.err tSet "B")) [.errName "A"] (u8 1),
+  good "flow.switch.error.second" (switchOn tSet (.err tSet "A") (.err tSet "B")) [.errName "B"] (u8 2),
+  good "flow.switch.error.else" (switchOn tAny (.err tSet "A") (.err tSet "B")) [.errName "C"] (u8 3),
+  -- A pointer by its address: the bytes of `withBytes` are at 4096 …, and an item without a block is one.
+  switchPtr "flow.switch.ptr.first" 0 (.ptrInt tPU8 4096) (.ptrInt tPU8 4097) 1,
+  switchPtr "flow.switch.ptr.second" 1 (.ptrInt tPU8 4096) (.ptrInt tPU8 4097) 2,
+  switchPtr "flow.switch.ptr.else" 2 (.ptrInt tPU8 4096) (.ptrInt tPU8 4097) 3,
+  -- An item of another kind than the selector, a range of a `bool`, and a selector that Zig does not have.
+  stuckOn "flow.switch.item.kind" (switchOn tBool (cU8 1) (cU8 0)) [.bool true],
+  stuckOn "flow.switch.range.bool" (fn #[tBool] #[⟨1, tNoret, .switchBr (.inst 0)
+    #[⟨#[], #[(.bool false, .bool true)], #[ret 2 (cU8 1)]⟩] #[ret 3 (cU8 2)]⟩]) [.bool true],
+  stuckOn "flow.switch.optional" (switchOn tOpt (.optNull tOpt) (.optNull tOpt)) [.optNone],
+  -- A labeled switch: a dispatch runs the case of the new selector, of every kind of selector.
+  good "flow.dispatch.int" (labeled tU8 (cU8 7) (cU8 9)) [u8 7] (u8 10),
+  good "flow.dispatch.none" (labeled tU8 (cU8 7) (cU8 9)) [u8 9] (u8 10),
+  good "flow.dispatch.else" (labeled tU8 (cU8 7) (cU8 9)) [u8 8] (u8 40),
+  good "flow.dispatch.enum" (labeled tL (cL 0) (cL 2)) [u8 0] (u8 10),
+  good "flow.dispatch.bool" (labeled tBool (.bool true) (.bool false)) [.bool true] (u8 10),
+  good "flow.dispatch.error" (labeled tSet (.err tSet "A") (.err tSet "B")) [.errName "A"] (u8 10),
+  ⟨"flow.dispatch.ptr", withBytes fun p => exec (labeled tPU8 (.ptrInt tPU8 4096) (.ptrInt tPU8 4097)) [.ptr p],
+    .val (u8 10)⟩,
+  good "flow.dispatch.sum" dispatchSum [u8 4] (u8 10),
+  good "flow.dispatch.nested" dispatchNested [u8 0, u8 1] (u8 50),
+  good "flow.dispatch.outer" dispatchNested [u8 0, u8 0] (u8 50),
+  good "flow.dispatch.nested.else" dispatchNested [u8 0, u8 7] (u8 3),
+  good "flow.dispatch.in.loop" dispatchInLoop [u8 0] (u8 103),
+  -- A labeled switch left by a `br` of an enclosing block.
+  good "flow.dispatch.break" (fn #[tU8] (unseen 10 ++ #[⟨1, tU8, .block #[⟨2, tNoret, .loopSwitchBr (.inst 0)
+    #[⟨#[cU8 1], #[], #[⟨3, tNoret, .br 1 (cU8 7)⟩]⟩] (once 20 10 #[dispatch 4 2 (cU8 1)])⟩]⟩, ret 5 (.inst 1)]))
+    [u8 0] (u8 7),
+  -- One step per round of the switch of a function that uses memory, the last one included.
+  ⟨"flow.dispatch.ticks", withBytes fun p => ticks dispatchSumMem [u8 4, .ptr p], .val (u64 5)⟩,
+  ⟨"flow.dispatch.ticks.pure", ticks dispatchSum [u8 4], .val (u64 0)⟩,
+  stuckOn "flow.dispatch.unbound" (fn #[tU8] #[dispatch 1 9 (.inst 0)]) [u8 0],
   good "flow.loop" count [u8 5] (u8 5),
   good "flow.loop.zero" count [u8 0] (u8 0),
   -- A loop left by a `br` of an enclosing block.
@@ -1670,6 +1815,10 @@ def packedChecks : List Check := [
   good "packed.cmp.ne" (pbin pkQ tBool (.cmp .ne)) [pkq 5 false 10, pkq 5 true 10] (.bool true),
   good "packed.cmp.eq.differ" (pbin pkQ tBool (.cmp .eq)) [pkq 5 false 10, pkq 5 true 10] (.bool false),
   stuckOn "packed.cmp.lt" (pbin pkQ tBool (.cmp .lt)) [pkq 5 false 10, pkq 5 true 10],
+  -- A `switch` on a packed struct compares the bits, labeled or not.
+  good "packed.switch" (switchOn pkQ (.int pkQ 166) (.int pkQ 165) pfn) [pkq 5 false 10] (u8 2),
+  good "packed.switch.else" (switchOn pkQ (.int pkQ 166) (.int pkQ 165) pfn) [pkq 5 true 10] (u8 3),
+  good "packed.dispatch" (labeled pkQ (.int pkQ 165) (.int pkQ 166) pfn) [pkq 5 false 10] (u8 10),
   stuckOn "packed.arg.type" (pfn #[pkQ] #[ret 1 (.inst 0)]) [.ofList [u8 5, .bool false, pkInt 4 10]],
   -- An argument of nested packed structs with an enum three levels down (`N2 { N1 { R } }`):
   -- checked against its dictionary at any nesting, not against `argsOk`'s fuel.
@@ -2564,16 +2713,71 @@ def vB (xs : List Bool) : Value := .ofList (xs.map .bool)
 def shuffle2 (mask : Array ShuffleLane) : Func :=
   fn #[tV4U8, tV4U8] #[⟨2, tV4U8, .shuffle (.inst 0) (some (.inst 1)) mask⟩, ret 3 (.inst 2)]
 
-def vecChecks : List Check := [
-  -- A lane is an integer or a `bool` (`Sem.vecLane`): a vector of any other lane kind is no value,
-  -- even where the scalar arms take that kind (an enum here; floats).
+def vS32 (xs : List Nat) : Value := .ofList (xs.map s32)
+def vD (xs : List Value) : Value := .ofList xs
+
+/-- `f32` `1`, `2`, `3`, `±2²⁴`, a quiet and a signaling NaN. -/
+def s1 := 0x3F800000
+def s2 := 0x40000000
+def s3 := 0x40400000
+def sBig := 0x4B800000
+def sBigNeg := 0xCB800000
+def sNaN := 0x7FC00000
+def sNaNs := 0x7FA00000
+
+/-- An `f80` unnormal and `f80` `1`. -/
+def f80Unnormal := fv .f80 0x3FFF0000000000000000
+def f80One := fv .f80 0x3FFF8000000000000000
+
+/-- Float lanes: each lane is the scalar float arm's, and `@reduce` rounds at each step, from lane 0. -/
+def floatVecChecks : List Check := [
+  good "vec.float.add" (bin tV2F32 tV2F32 (.arith .add .checked)) [vS32 [s1, s2], vS32 [s1, s1]] (vS32 [s2, s3]),
+  good "vec.float.div" (bin tV2F32 tV2F32 .divFloat) [vS32 [s3, s1], vS32 [s2, 0]] (vS32 [0x3FC00000, 0x7F800000]),
+  good "vec.float.sqrt" (un tV2F32 tV2F32 .sqrt) [vS32 [0x40800000, s1]] (vS32 [s2, s1]),
+  good "vec.float.neg" (un tV2F32 tV2F32 .neg) [vS32 [s1, 0]] (vS32 [0xBF800000, 0x80000000]),
+  good "vec.float.max" (bin tV2F32 tV2F32 (.minMax true)) [vS32 [s1, sNaN], vS32 [s2, s1]] (vS32 [s2, s1]),
+  bad "vec.float.max.zeros" (bin tV2F32 tV2F32 (.minMax true)) [vS32 [s1, 0], vS32 [s2, 0x80000000]] .unspecified,
+  good "vec.float.muladd" (mulAdd tV2F64) [vD [d1, d 0x3FF0000000400000], vD [d2, d 0x3FF0000000400000],
+    vD [d1, d 0xBFF0000000800000]] (vD [d3, d 0x3C30000000000000]),
+  good "vec.float.cmp" (bin tV2F32 tV2B (.cmp .lt)) [vS32 [s1, sNaN], vS32 [s2, s1]] (vB [true, false]),
+  good "vec.float.conv" (un tV2F32 tV2F64 .floatConv) [vS32 [s1, 0x3FC00000]] (vD [d1, dHalf3]),
+  good "vec.float.of.int" (un tV2I8 tV2F64 .floatFromInt) [vI8 [2, -1]] (vD [d2, d 0xBFF0000000000000]),
+  good "vec.float.to.int" (un tV2F64 tV2I8 (.intFromFloat true)) [vD [d3, d 0xC004000000000000]] (vI8 [3, -2]),
+  -- The first lane that fails gives the error: lane 1's NaN comes after lane 0's overflow.
+  bad "vec.float.to.int.first" (un tV2F64 tV2I8 (.intFromFloat true)) [vD [d 0x4072C00000000000, dNaN]] .overflow,
+  stuckOn "vec.float.format" (bin tV2F32 tV2F64 (.arith .add .checked)) [vS32 [s1, s1], vS32 [s1, s1]],
+  good "vec.float.splat" (fn #[] #[⟨0, tV2F32, .splat (.float tF32 s1)⟩, ret 1 (.inst 0)]) [] (vS32 [s1, s1]),
+  good "vec.float.select" (fn #[tV2B, tV2F32, tV2F32] #[⟨3, tV2F32, .select (.inst 0) (.inst 1) (.inst 2)⟩,
+    ret 4 (.inst 3)]) [vB [false, true], vS32 [s1, s2], vS32 [s3, sBig]] (vS32 [s3, s2]),
+  good "vec.float.shuffle" (un tV3F32 tV2F32 fun a => .shuffle a none #[.a 2, .value (.float tF32 s2)])
+    [vS32 [s1, s2, s3]] (vS32 [s3, s2]),
+  good "vec.float.item" (un tV3F32 tF32 (.arrayElemVal · (cIdx 1))) [vS32 [s1, s2, s3]] (s32 s2),
+  good "vec.float.fromArray" (un tArrF32 tV2F32 .arrayToVector) [vS32 [s1, s2]] (vS32 [s1, s2]),
+  -- `(1 + 2²⁴) - 2²⁴` is 0 in `f32`, where the other order gives 1.
+  good "vec.float.reduce.add" (un tV3F32 tF32 (.reduce .add)) [vS32 [s1, sBig, sBigNeg]] (s32 0),
+  good "vec.float.reduce.mul" (un tV3F32 tF32 (.reduce .mul)) [vS32 [s2, s3, 0x40800000]] (s32 0x41C00000),
+  good "vec.float.reduce.min" (un tV3F32 tF32 (.reduce .min)) [vS32 [sNaN, s3, s2]] (s32 s2),
+  good "vec.float.reduce.max" (un tV3F32 tF32 (.reduce .max)) [vS32 [s3, sNaN, s2]] (s32 s3),
+  bad "vec.float.reduce.max.zeros" (un tV3F32 tF32 (.reduce .max)) [vS32 [0, 0x80000000, s1]] .unspecified,
+  bad "vec.float.reduce.min.signaling" (un tV3F32 tF32 (.reduce .min)) [vS32 [s1, s2, sNaNs]] .unspecified,
+  stuckOn "vec.float.reduce.and" (un tV3F32 tF32 (.reduce .and)) [vS32 [s1, s1, s1]],
+  -- On aarch64 every `f80` lane is checked, and a multiplication has a value where its routes agree.
+  good "vec.float.reduce.f80" (un tV2F80 tF80 (.reduce .add)) [vD [f80One, f80Unnormal]]
+    (fv .f80 0x7FFFC000000000000000),
+  bad "vec.float.reduce.f80.aarch64" (withDialect aarch64 (un tV2F80 tF80 (.reduce .add)))
+    [vD [f80One, f80Unnormal]] .unspecified,
+  bad "vec.float.reduce.routes" (withDialect (rtAt .v0_17_1) (un tV2F128 tF128 (.reduce .mul)))
+    [vD [f128X31, f128X31]] .unspecified,
+  good "vec.float.reduce.routes.agree" (withDialect (rtAt .v0_17_1) (un tV2F128 tF128 (.reduce .mul)))
+    [vD [f128Two, f128Two]] (fv .f128 0x40010000000000000000000000000000)]
+
+def vecChecks : List Check := floatVecChecks ++ [
+  -- A lane is an integer, a float or a `bool` (`Sem.vecLane`): a vector of any other lane kind is no
+  -- value, even where the scalar arms take that kind (an enum, a pointer).
   stuckOn "vec.lane.enum" (bin tV4L tV4B (.cmp .eq))
     [.ofList [u8 0, u8 1, u8 2, u8 0], .ofList [u8 0, u8 0, u8 2, u8 1]],
-  stuckOn "vec.lane.float.add" (bin tV2F32 tV2F32 (.arith .add .checked))
-    [.ofList [s32 0x3f800000, s32 0x40000000], .ofList [s32 0x3f800000, s32 0x3f800000]],
-  stuckOn "vec.lane.float.sqrt" (un tV2F32 tV2F32 .sqrt) [.ofList [s32 0x40800000, s32 0x3f800000]],
-  stuckOn "vec.lane.float.splat" (fn #[] #[⟨0, tV2F32, .splat (.float tF32 0x3f800000)⟩,
-    ret 1 (.inst 0)]) [],
+  stuckOn "vec.lane.ptr" (fn #[tV2P] #[⟨1, tV2P, .shuffle (.inst 0) none #[.a 1, .a 0]⟩, ret 2 (.inst 1)])
+    [.ofList [.ptr ⟨none, 1⟩, .ptr ⟨none, 2⟩]],
   -- Lane by lane, lane 0 first: each lane is the scalar arm's.
   good "vec.add.wrap" (bin tV4U8 tV4U8 (.arith .add .wrap)) [vU8 [200, 1, 2, 3], vU8 [100, 1, 1, 1]]
     (vU8 [44, 2, 3, 4]),
@@ -3182,6 +3386,58 @@ def viaNull (s t : TyId) (op : Op) : Func :=
 /-- `f(p) = @ptrCast(p)` at the type `t`, then the null test of the result. -/
 def castNull (s t : TyId) : Func := viaNull s t (.bitcast false (.inst 0))
 
+/-! ## Pointers to a lane of a vector, and Sema's placeholder -/
+
+/-- `*bool` to lane 1 of 4 as exported (a bit-pointer), to the runtime lane, `*u8` to lane 2 of a vector
+with strided lanes (`normalize` cleared its host size), and `*bool` to a lane past the vector. -/
+def laneTypes : Array Ty :=
+  #[.ptr "one" false tBool, .ptr "one" false tBool, .ptr "one" false tU8, .ptr "one" false tBool]
+
+def tLane1 : TyId := types.size
+def tLaneRt : TyId := types.size + 1
+def tLaneStr : TyId := types.size + 2
+def tLane7 : TyId := types.size + 3
+
+def laneLayouts : Array Layout := #[
+  { ptrLayout 1 with vectorIndex := some 1, hostSize := 4 }, { ptrLayout 1 with runtimeLane := true, hostSize := 4 },
+  { ptrLayout 1 with vectorIndex := some 2, stridedLanes := true }, { ptrLayout 1 with vectorIndex := some 7, hostSize := 4 }]
+
+/-- `op %0` of the type `rt`, for a pointer `%0` of the type `base` and an index `%1`. -/
+def laneFn (base rt : TyId) (op : Op) (more : Array Inst := #[]) (v : Val := .inst 2) : Func :=
+  { fn #[base, tU64] (#[⟨2, rt, op⟩] ++ more ++ #[ret 9 v]) with
+    types := types ++ laneTypes, layouts := layouts ++ laneLayouts }
+
+def laneChecks : List Check :=
+  let p : Zig.Ptr := ⟨some 0, 0⟩
+  let args (i : Nat) : List Value := [.ptr p, u64 i]
+  let cast : Op := .bitcast false (.inst 0)
+  let item (i : Val) : Op := .elemPtr (.inst 0) i
+  [ -- The value is the vector's address, and the type names the lane: 0.16.0's item pointer, 0.17.1's cast.
+    good "lane.ptr" (laneFn tPV4B tLane1 (item (cIdx 1))) (args 0) (.ptr p),
+    good "lane.ptr.type" (laneFn tPV4B tLane1 (item .void)) (args 0) (.ptr p),
+    good "lane.cast" (laneFn tPV4B tLane1 cast) (args 0) (.ptr p),
+    good "lane.ptr.strided" (laneFn tPV3U8s tLaneStr (item (cIdx 2))) (args 0) (.ptr p),
+    -- Another lane than the type's, a lane past the vector, a pointer to another vector.
+    stuckOn "lane.ptr.other" (laneFn tPV4B tLane1 (item (cIdx 2))) (args 0),
+    stuckOn "lane.ptr.past" (laneFn tPV4B tLane7 (item .void)) (args 0),
+    stuckOn "lane.ptr.vector" (laneFn tPV4U8 tLane1 (item .void)) (args 0),
+    -- A runtime lane: the index is checked, and a cast does not know it.
+    good "lane.ptr.runtime" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 3) (.ptr p),
+    bad "lane.ptr.runtime.bounds" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 4) .illegal,
+    stuckOn "lane.cast.runtime" (laneFn tPV4B tLaneRt cast) (args 0),
+    -- The address is not the lane's: no access through the pointer has a meaning here.
+    ⟨"lane.load", withBytes fun q => exec (laneFn tPV3U8s tLaneStr (item (cIdx 2)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3))
+      [.ptr q, u64 0], .stuck⟩,
+    -- Sema's placeholder is an `undefined` pointer: an access through it is illegal behaviour.
+    good "placeholder" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0))) (args 0) (.ptr ⟨none, -1⟩),
+    bad "placeholder.load" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3)) (args 0)
+      .illegal,
+    good "placeholder.item" (laneFn tPU8 tPArr (.bitcast false (cIdx 0)) #[⟨3, tPU8, .elemPtr (.inst 2) (cIdx 1)⟩] (.inst 3))
+      (args 0) (.ptr ⟨none, -1⟩),
+    -- Another constant, and a pointer for which address zero is a value.
+    stuckOn "placeholder.one" (laneFn tPU8 tPU8 (.bitcast false (cIdx 1))) (args 0),
+    stuckOn "placeholder.nullable" (laneFn tPU8 tCP (.bitcast false (cIdx 0))) (args 0) ]
+
 /-- A slice made by `op` from a pointer of the type `s`, then its length. -/
 def viaLen (s t : TyId) (op : Op) : Func :=
   fn #[s] #[⟨1, t, op⟩, ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)]
@@ -3190,6 +3446,10 @@ def nullChecks : List Check := [
   -- The null tests and the unwrap.
   good "null.const" (fn #[] #[⟨0, tBool, .isNull (.ptrNull tCP)⟩, ret 1 (.inst 0)]) [] (.bool true),
   stuckOn "null.const.plain" (fn #[] #[ret 0 (.ptrNull tPU8)]) [],
+  -- A comptime address is a pointer without a block: a value, and no access through it.
+  good "ptr.int.const" (fn #[] #[ret 0 (.ptrInt tPU8 4096)]) [] (.ptr ⟨none, 4096⟩),
+  bad "ptr.int.load" (fn #[] #[⟨0, tU8, .load (.ptrInt tPU8 4096)⟩, ret 1 (.inst 0)]) [] .illegal,
+  stuckOn "ptr.int.const.type" (fn #[] #[ret 0 (.ptrInt tU8 4096)]) [],
   good "null.is.c" (un tCP tBool .isNull) [null] (.bool true),
   good "null.is.allowzero" (un tAz tBool .isNull) [null] (.bool true),
   good "null.isnon" (un tCP tBool .isNonNull) [null] (.bool false),
@@ -3816,7 +4076,7 @@ def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

@@ -141,6 +141,7 @@ theorem wp_handWaitLock_covered {B : Nat} (hP : L.Fits K P U ok) (hC : P.cost = 
   have hph : L.pl G₁ t = .wait := by show L.ph (G₁ t) = _; rw [hg₁, hgw]
   have hok₁ : ok (G₁ t) := by rw [hg₁]; exact hokw
   have hng : L.ph (G₁ t) ≠ .gone := by rw [hg₁, hgw]; decide
+  have := hiL.w.hasWord (u := t) (by rw [hph]; rfl)
   have hnext : P.Covered t m₁.threads.size G₁ g :=
     .of_wait hP.fin (hC.imp_right fun hC => ⟨hC, (hiL.ht hng).1, by
       rw [hg₁, L.part_set]; exact Nat.le_refl _⟩) (hC.imp_right fun hC => hC.size _ _ hi₁) hph hg
@@ -374,8 +375,14 @@ theorem hand_lockTurns : (hand : IoFutexImpl Tgt).LockTurns where
 at the call is delivered at once, at `g`, and `t` goes on at `p` (`hret`); else the scheduler's wait
 (`Fits.wordWaitStepTo`), then the late check at `p`. -/
 theorem hand_cancelWord : (hand : IoFutexImpl Tgt).CancelWord where
-  wait_wp := @fun γ L K P U ok A W e t G m n g Q io p hP hW hap hcost hg hc _ _ hi hreq hret _
-      hUa hlive hUs hUo _ _ _ hlva h => by
+  wait_wp := @fun γ L K P U ok A W e t G m n g rR rF Q io p hP hW hap hcost hg hc hC hdis hpart _ _
+      hi hreq hret _ hUa hlive hUs hUo _ _ _ hlva h => by
+    -- the wait has no block of its own: the thread stays at its part
+    have h := fun d hd a G₁ m' hc' hi' (ha : a = .ok () ∧ d < n ∨ a = .error "Canceled" ∧
+        ∃ g₀ G₀ m₀, (g₀ = L.setPart g (L.part g) ∨ g₀ = K.pl.set (L.setPart g (L.part g)) p) ∧
+          P.inv (upd G₀ t g₀) m₀ ∧ hand.Pending t m₀) => h d hd a rR G₁ m' hC hdis hc' hi'
+      (ha.imp_right fun ⟨he, g₀, G₀, m₀, hg₀, hp⟩ => ⟨he, L.part g, g₀, G₀, m₀, hg₀, hp⟩)
+    simp only [← hpart, L.setPart_self] at h
     have hreq := hreq (L.part g)
     have hret := hret (L.part g)
     have hUa := hUa (L.part g)

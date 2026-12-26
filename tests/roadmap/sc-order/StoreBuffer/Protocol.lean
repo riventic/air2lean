@@ -274,9 +274,9 @@ theorem Thr.allConsumed {m : Mem} (h : Thr Y m.threads) (h0 : Y 0 = .joined v) :
   intro r hr
   obtain ⟨u, hu, rfl⟩ := Array.mem_iff_getElem.mp hr
   by_cases e : u = 0
-  · subst e; have := h.1; rw [Array.getElem?_eq_getElem hu] at this; rw [Option.some.inj this]
-  · obtain ⟨r, h1, h2, -⟩ := h.joined h0 u hu e
-    rw [Array.getElem?_eq_getElem hu] at h1; rw [Option.some.inj h1]; exact h2
+  · subst e; have := h.1; rw [Array.getElem?_eq_getElem hu] at this; rw [Option.some.inj this] <;> rfl
+  · obtain ⟨r, h1, h2, h3, -⟩ := h.joined h0 u hu e
+    rw [Array.getElem?_eq_getElem hu] at h1; rw [Option.some.inj h1, h2, h3] <;> rfl
 
 end
 

@@ -10,7 +10,8 @@ to join the worker (`joinRight`), and the detach spends it for the receipt (`joi
 `slot` for ever: its promise goes to nobody.
 
 - `detachGlobal_every`: for every placement, schedule and fuel, in an environment where a spawn succeeds, a
-  run that returns gives 7, and no run gives an error, although `main` may end before the worker;
+  run that returns gives 7, and no run gives an error, although `main` may end before the worker, which
+  then runs on;
 - `joinAfterDetach_rejected`: the translated `joinAfterDetach` has no walk, since the join needs the right
   that the detach spent; `Witness.lean` shows that it is `.illegal`.
 
@@ -34,11 +35,11 @@ theorem writeSlot_ok (v w : BitVec 32) :
 inductive Contract (v : BitVec 32) : Tgt → FAssn → FAssn → Prop
   | writeSlot (w : BitVec 32) : Contract v (.writeSlot v) (up (pts slot 4 w)) (up (pts slot 4 v))
 
-/-- The one name stands for the worker's promise. The worker spawns no thread, so it may be detached. -/
+/-- The one name stands for the worker's promise. -/
 abbrev rights (γ : Nat) (v : BitVec 32) : ForkJoin.Rights Tgt where
   γ := some γ
-  prom _ := (up (pts slot 4 v), { lvl := 1, leaf := true })
-  place _ a := a = { lvl := 1, leaf := true }
+  prom _ := (up (pts slot 4 v), { lvl := 1 })
+  place _ a := a = { lvl := 1 }
 
 /-- The worker keeps its contract. -/
 theorem contract_wp (γ : Nat) (v : BitVec 32) (tgt : Tgt) (B K : FAssn) (a : JoinAt)

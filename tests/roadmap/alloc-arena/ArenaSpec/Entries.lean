@@ -4,9 +4,9 @@ import AllocArena.Code
 import ZigLean.Sep.Fsym.AutoAll
 
 /-!
-# `ArenaSpec`: the walks of `free`, `resize` and `remap`
+# `ArenaSpec`: the creation and the walks of `free`, `resize` and `remap`
 
-The contracts `FreeCt`, `ResizeCt` and `RemapCt` (`AllocArena/Code.lean`) for this translation's
+The invariant of a fresh arena (`creation`), and the contracts `FreeCt`, `ResizeCt` and `RemapCt` (`AllocArena/Code.lean`) for this translation's
 entries, walked by `fsym` (docs/alloc-arena.md has the invariant and the proofs), in
 their own module so that they build in parallel with `reset`'s walks (`ArenaSpec/Walk.lean`,
 `ArenaSpec/Loop66.lean`). The blocks between the `case instances`

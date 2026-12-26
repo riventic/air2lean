@@ -83,6 +83,8 @@ pointer `p` (the count at `p`, the mutex at `p + 8`, the condition at `p + 12`),
 and the free permits' resource `Pool`, which the mutex owns. -/
 structure FSem (γ X : Type) (L : FLock γ) (C : FCond γ) extends FPlace γ SPh where
   p : Ptr
+  /-- The semaphore's mutex is a lock with a word. -/
+  hasWord : L.HasWord := by infer_instance
   /-- The layout: the mutex at `p + 8`, the condition at `p + 12`, in the mutex's block. -/
   ptr_l : L.ptr = p.add 8
   ptr_c : C.S.ptr = p.add 12
@@ -509,7 +511,7 @@ theorem Inv.partStep {G G' : ThreadId → γ} {rX : Res} {m m' : Mem} {t : Threa
       hu))
     hs.clock (hL.before_fstep hs.cells) hs.threads
     (fun u => (hph (fun g => L.ph g ≠ .gone) (fun g r => by rw [L.ph_setPart]) u).mp)
-    (fun w hw => .inl (hs.waiters ▸ hw)) (hL.w.blk.key_of_addrs hs.addrs) hS
+    (fun w hw => .inl (hs.waiters ▸ hw)) (hL.w.key_of_addrs hs.addrs) hS
 
 /-- **A step of the condition's code keeps the semaphore's invariant** (for `Fits.toC`). A new
 state write is classified by the stepping thread's registration: kept (then it is a post,
@@ -640,7 +642,7 @@ theorem Inv.cstep (hS : L.Fits S.prim P U ok) {G G' : ThreadId → γ} {rX rX' :
       · subst e; rw [hcpt] at hu; exact hI.cp u v (hn.crit hu) hv
       · rw [hcph u e] at hu; exact hI.cp u v hu hv
     · -- tq
-      rw [hwL.blk.key_of_addrs hms.addrs]
+      rw [hwL.key_of_addrs hms.addrs]
       rcases hms.waiters hw with hw0 | rfl
       · by_cases e : w.1 = t
         · have hk2 := hk.2
@@ -766,7 +768,7 @@ theorem Inv.cstep (hS : L.Fits S.prim P U ok) {G G' : ThreadId → γ} {rX rX' :
       (fun u hu => by rw [hlph]; exact hI.pst u hu) (fun u hu => .inl (by rw [hlph]; exact hu))
       hfs.clock (FLock.Inv.before_fstep hL0 hfs) hfs.threads (fun u hu => by rwa [hlph] at hu)
       (fun w hw => .inl (by rwa [hfs.waiters] at hw))
-      (hL0.w.blk.key_of_addrs hfs.addrs) (hY' C.S (.inl rfl))
+      (hL0.w.key_of_addrs hfs.addrs) (hY' C.S (.inl rfl))
 
 /-- **A lock step of a thread out of `pst`** keeps the semaphore's invariant (for a client's
 `FLock.Fits.stable`, whose `ok` excludes `pst`; the component facts are the ones that
@@ -888,8 +890,7 @@ theorem Inv.hold (hS : L.Fits S.prim P U ok) {G : ThreadId → γ} {rX : Res} {m
   · -- tq
     rw [hfs.waiters] at hw
     have e := hnq w hw
-    obtain ⟨_, hb, _⟩ := hL.w.blk
-    rw [L.key_of_addrs hfs.addrs hb]
+    rw [hL.w.key_of_addrs hfs.addrs]
     exact hI.tq w hw ((hTk w.1 e).mp hk)
   · -- hw
     rw [hhS] at hp ⊢
@@ -968,7 +969,7 @@ theorem condHold (hS : L.Fits S.prim P U ok) {G : ThreadId → γ} {rX : Res} {m
     (fun h' => by rw [hcp] at h'; exact absurd h' (by decide)) (fun h' => absurd hcp h')
     (fun sh c h' => by rw [hcp] at h'; cases h')
     ((hsub.2 C.Ep (.inr rfl)).1.key_of_addrs hfs.addrs)
-    (hL.w.blk.key_of_addrs hfs.addrs)
+    (hL.w.key_of_addrs hfs.addrs)
 
 /-- **The waiter's entry into the condition at count 0 keeps the semaphore's invariant**
 (`Move.enter`). -/
@@ -1264,6 +1265,8 @@ theorem ep_key_ne (S : FSem γ X L C) (m : Mem) : C.Ep.key m ≠ L.key m := by
   have h1 : (C.S.o : Int) = S.p.off + 12 := congrArg Ptr.off S.ptr_c
   have h2 := S.p_off
   have h5 := C.ep_o
+  have := S.hasWord
+  rw [L.key_eq]
   show m.wordKey C.Ep.b C.Ep.o ≠ m.wordKey L.b L.o
   rw [hb]
   exact Mem.wordKey_ne_off (by omega) (by omega) (by omega) _ _
@@ -1274,6 +1277,7 @@ theorem projI {K : FPrim γ} (hF : L.Fits K P U ok) {G : ThreadId → γ} {m : M
     (hi : P.inv G m) {k : Int} (h0 : 0 ≤ k) (hk : k ≤ 12) :
     (ptrProject S.p (·.add k)).run m = pure (S.p.add k, m) := by
   obtain ⟨rX, hL, -⟩ := (hF.inv G m).mp hi
+  have := S.hasWord
   obtain ⟨blk, hblk, -, hsz, -⟩ := hL.w.blk
   have h8 := S.off
   obtain ⟨n, rfl⟩ := Int.eq_ofNat_of_zero_le h0

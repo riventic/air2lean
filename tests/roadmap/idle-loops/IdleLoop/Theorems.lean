@@ -140,7 +140,7 @@ theorem run_eq (F : Nat) (o : Nat → Nat) :
     (Sched.run ⟨.any, .available⟩ dispatch (F + 1) o main (mem0 σ)).run =
       (match Sched.settle 0 (sFork σ F) (publish 1 F (mem1 σ)) with
         | .error e => Sched.outOf e
-        | .ok (_, some v, s') => some (.ok (v, s'.mem))
+        | .ok (_, some v, s') => (Sched.mainEnds ⟨.any, .available⟩ dispatch o F v s').1
         | .ok (ts, none, s') => (Sched.go ⟨.any, .available⟩ dispatch o F { s' with main := ts }).1) := by
   let s0 : Sched.State Tgt Unit :=
     { main := .paused ⟨F, .spawn .worker, fun h m => publishE h F m⟩, kids := #[],
