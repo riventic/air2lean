@@ -99,7 +99,12 @@ calls with 20 to 30 facts.
 * `ZigLean/Sep/Fsym/FastFloat.lean`: the step rules of the flagged float operations
   (`ZigLean/Float/FastOps.lean`, [research/F03.md](research/F03.md)). An operation gives its expression
   and needs that it `Fits`; a use (`Float.fastObserve`) gives some `Permitted` float, so a proof holds
-  for every rewrite the flags allow. Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`.
+  for every rewrite the flags allow. A vector operation has the premises and the facts of its lanes
+  (`vecFastAdd`, …). Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`; client through generated
+  code: `tests/roadmap/fast-math/FastMath`.
+* `ZigLean/Sep/Fsym/Lanes.lean`: elementwise vector operations (`Vec.mapM`) from the rule of the scalar
+  operation (`FTotalTriple.vecMapM`), and the steps before a local rest
+  (`ThreadLocal.vecMapM_bind`, `bind_bind`, …), by which a composite operation is local in a thread. A new vector operation is a one-line `@[fsym]` instance.
 * `ZigLean/Sep/Fsym/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
@@ -126,6 +131,12 @@ calls with 20 to 30 facts.
   where `f` may be a recurrence. The store of item `n` extends it, a load of an earlier item is `f i`
   (`regionLoadFirst`), and `EUpd.region_firstItems` turns the full region into a `[n]T` value.
   Regression: `tests/roadmap/sep-auto/SepAuto/Filled.lean`.
+* `ZigLean/Sep/Mem/ArrRegion.lean` (imported by name, not by `AutoAll`): a buffer that is filled up to a length. The
+  invariant says `Filled bs xs`, the region's first items are the list `xs`. `memcpyFill` (`@memcpy` of a part of an
+  array) and `memsetFill` append to `xs`, `Filled.over` is a store over an item, and `EUpd.region_items` turns the full
+  region into `arr`. `FTotalTriple.arr_slice` lifts a contract about a slice to the whole array. Pass the two
+  `FTotalTriple` rules to `fsym` as arguments; what the caller says about the bytes is a pure lemma of its own
+  (`padded` in the regression, the same file; `Buffered.done` in `tests/roadmap/std-sha2/StdSha2/Rules.lean`).
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws
@@ -247,7 +258,9 @@ moved (`p.add k`), an index before it, a C pointer's signed index (`Ptr.elemSign
 `(q.off - p.off) / size`; a pointer between two items or outside the array has no rule. The
 applications `vs[i]` and `vs[j]` of equal indices are equal although their bounds are other proofs
 (`congrArgs`, the congruence of `congrEq` and `proveEq`: proofs and instances follow the arguments
-they are about). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
+they are about). A load of `n` items as one `[n]T` (`buf[k..][0..n].*`, the read of
+`std.mem.readInt`) is `itemsAt vs k n` and leaves the array whole (`arr_loadVecAt`,
+`Mem/ArrVec.lean`). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
 
 An owned array **value** `pts p a v` (`v : Vector T n`) is read and written by item as well: at a literal
 index by the views above, and at an index the code computes by `vector_loadElem` and `vector_storeElem`
@@ -758,6 +771,9 @@ program: the statement it makes is a goal of the same judgment.
   it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
   paths do not agree (an atom without a partner, another address). Each path is then walked on from the
   goal at which it stopped, which is the walk without joins; only the marks and the comparison were spent.
+* A term of the state may hold a proof from a fact of the context (an index in range). The statement of the
+  joined goal takes these facts as arguments (`JoinGoal.general`), and each path gives its own, about its
+  own values (`PathView.ownFacts`).
 * The paths prove the joined goal's hypotheses with their own values, which the kernel checks. A goal
   that the walk leaves names no mark.
 * A branch whose fact refutes all cases but one opens that case: its facts are hypotheses again
@@ -1295,6 +1311,13 @@ body `B`, named by their part.
   that the definition has no universe parameters, explicit parameters with names of their own,
   the locals as its last one (`s : σ`, `r : ε × σ` for the post) and an `FAssn` value (a `Nat`
   for the measure). A name is one definition, so there is one of each part per body and mode.
+* **A goal with a deadline** (`CTriple P (c.deadline d) Q`, `ZigLean/Sep/Core/Deadline.lean`) uses the
+  same registered parts: a loop whose body keeps the deadline `b` keeps `b * (B.meas s₀ + 1)`
+  (`CTriple.deadline_loop_measure`; with a ghost measure as the invariant's last parameter,
+  `CTriple.deadline_loop`). No number is given: the walk of the body adds up `b`, the largest of its
+  paths, and the goal's `d` has to pay for the loop, read as a sum of products (`d * (n + 1)`), or by a
+  fact (`n ≤ 3`). `b` is one number for every run of the body; if a run's stops depend on the locals,
+  the walk stops (`deadline_missed`).
 * **A second invariant, for the credit mode** (maintainer decision 2026-11-24). The registry is
   keyed by the loop body and the **mode** of the walk. The parts above are the plain mode's. A
   body may also register `B.credits.inv` and `B.credits.post`, for a walk that pays its steps
@@ -1312,8 +1335,9 @@ body `B`, named by their part.
     credit, and without it only a credit pays it.
   * The credit-mode invariant ends in its **exact count** `n : Nat` after the locals: the body
     runs left before the last one. It names neither credits nor receipts. The rule is the
-    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`,
-    `ZigLean/Sep/Core/Cost.lean`, which the proof imports), whose precondition is
+    backend's counted loop rule (`FTotalTriple.loop_exact`, `CTriple.loop_exact`, in a goal with a
+    deadline `CTriple.deadline_loop_exact`; `ZigLean/Sep/Core/Cost.lean`, which the proof imports),
+    whose precondition is
     `B.credits.inv … s₀ n ⋆ credits (n + 1)` and whose postcondition is
     `B.credits.post … r ⋆ spent (n + 1)`. Its step, `∀ s n, T (B.credits.inv … s n ⋆ credits 1)
     ((B xs).run s) (fun r => floopExact again (B.credits.inv …) (B.credits.post …) n r ⋆ spent 1)`,

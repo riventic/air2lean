@@ -237,7 +237,7 @@ every hash from the std sources that are present.
 | `mem.Allocator.allocSentinel`, `realloc` | `mem/Allocator.zig` | 0.16.0 |
 | `Thread.spawn`, `join` | `Thread.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | `Thread.detach` | `Thread.zig` | 0.16.0, 0.17.1; 0.14.1, 0.15.2 only where std uses pthreads |
-| OS rows `os.linux.sched_yield`, `clock_gettime`; libc `sched_yield`, `__error`, `clock_gettime` | `os/linux.zig`; `c.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
+| OS rows `os.linux.sched_yield`, `clock_gettime`; libc `sched_yield`, `__error`, `__errno_location`, `sched_getaffinity`, `clock_gettime` | `os/linux.zig`; `c.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | OS rows `os.linux.futex_4arg` (0.15.2 on), `os.linux.futex_wait` (0.14.1); libc `__ulock_wait2`, `__ulock_wait` | `os/linux.zig`; `c/darwin.zig` | 0.14.1, 0.15.2, 0.16.0, 0.17.1 |
 | `Io.futexWait`, `futexWaitUncancelable`, `futexWake`, `Io.Group.async`, `concurrent`, `await`, `cancel` | `Io.zig` | 0.16.0 |
 | `Thread.Futex.wait`, `wake` | `Thread/Futex.zig` | 0.14.1, 0.15.2 |
@@ -272,21 +272,25 @@ examples, `tests/roadmap/model-inclusion` runs the same functions natively with
 `std.heap.page_allocator`, `FixedBufferAllocator`, `ArenaAllocator` and `DebugAllocator`,
 and the `Io` examples with `Io.Threaded` (multi- and single-threaded), and requires each native
 result to be one of the model's outcomes over the allocation policies (or schedules; a native
-hang must be a model deadlock). The known divergences of the
-[models audit](architecture-audit/models.md) (D-IO-INLINE,
-D-IO-CANCEL, and D-IO-CONCURRENT, which this gate found: `global_single_threaded` makes
-`Group.concurrent` return `error.ConcurrencyUnavailable`, outside the default `available`
-policy) are listed in its `expected.json` as expected failures with reason and link; any other
-native result outside the model fails the gate, and so does a known divergence that no longer
-diverges. The model outcomes are a subset of the policies and schedules (the harness's 1 MiB
-request cap and the first four failing attempts), so an inclusion is real; a native result of
-an input above the cap is reported as unevaluated. `evidence.json` records each row (example,
-implementation, function): runs, included, the native results, and its status.
+hang must be a model deadlock). No known divergence of the
+[models audit](architecture-audit/models.md#divergences-native-vs-model) is left; `expected.json`
+would list one with reason and link. Any other native result outside the model fails the gate, and
+so does a known divergence that no longer diverges. The model runs in the environment (`Zig.Env`)
+that describes the implementation: `Io.Threaded` with `spawn = available`, the single-threaded one
+with `fallible` (`difftest --spawn`). `global_single_threaded` has no concurrency, so its
+`Group.concurrent` returns `error.ConcurrencyUnavailable` (D-IO-CONCURRENT), which no `available`
+environment gives: a theorem with the hypothesis `env.spawn = .available` does not hold for that
+`Io`. `expected.json` lists the rows that need `fallible` for this reason, and the gate checks that
+they are exactly those that fail under `available`. The model outcomes are a subset of the
+policies (no failure, with and without the harness's 1 MiB request cap, and each of the first
+four attempts failing) and schedules, so an inclusion is real. `evidence.json` records each row
+(example, implementation, function): runs, included, the native results, and its status.
+`validate` also fails when the evidence lacks a function of the examples. The gate runs in the
+`macos/0.16.0` CI row and, as every such step, in the full build on a Mac.
 
 ```sh
-AIR2LEAN_EXAMPLES="lists sync iogroup" AIR2LEAN_ZIG=<stock 0.16.0> scripts/diff.sh  # builds difftest
-bash tests/roadmap/model-inclusion/check.sh      # writes evidence.json
-python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # CI: no toolchain
+bash tests/roadmap/model-inclusion/check.sh      # builds the difftest, writes evidence.json
+python3 -B tests/roadmap/model-inclusion/inclusion.py validate   # preflight and CI: no toolchain
 ```
 
 ## `examples/<ex>/filter`
@@ -397,6 +401,7 @@ The restricted `rwLockSnapshotPair` client holds one shared acquisition across t
 - **Mutex owner check.** An unlock of `Thread.Mutex` runs `Thread.mutexOwnerCheck` first: `.illegal` unless the unlocking thread made the most recent successful acquire of the mutex word. The holder is ghost state derived from the word's modification order (`ALoc.holder`): the writer (`Msg.writer`) of the first write that is not 0 after the newest write of 0. A waiter's write over a held word (`FutexImpl`'s `xchg` of the contended value) keeps the holder, so a contended mutex still unlocks; an unlock (a write of 0) clears it. The check runs before `os_unfair_lock_unlock` (above) and, put there by the translator (`Air2Lean.ownerCheckedUnlocks`: `Zig.mutexOwnerCheck p0`), at the start of the translated `Thread.Mutex.FutexImpl.unlock` (0.14.1, 0.15.2): std makes an unlock from another thread undefined behavior (its doc comment; the Debug `DebugImpl` asserts it with `Thread.getCurrentId`, ReleaseSafe does not check it). `Io.Mutex` (0.16.0, 0.17.1) gets no check: it names no owner and its doc states no such rule, so an unlock of a held `Io.Mutex` by another thread is legal and the model runs it as std does; an unlock of an unlocked `Io.Mutex` reaches std's `unreachable` (`Zig.Error.unreachable`). The proofs of the holder's unlock of `Thread.Mutex` discharge the check from the lock's invariant (`FLock.Inv`, `w.ownerCheck`; `Proofs/Threadsync/ThreadMutex.lean`); `tests/review/MutexOwner.lean` runs the translated code.
 - `Thread.Futex.Deadline` is translated (`Thread.Condition` and `ResetEvent` wait through it), and so are its clock (`time.Timer`, `time.Instant`, down to `clock_gettime`, OSK-01) and its timed wait (`Thread.Futex.timedWait`, down to the timed futex wait, OSF-01), reached only with a timeout. The definitions that reach the clock take the OS environment (`[Zig.Os.HasEnv]`, §Retiring the hand models).
 - **Waits with a timeout (0.14.1 and 0.15.2, Linux and macOS).** `FutexTimedCode` (`ZigLean/Sep/Std/ThreadFutexTimed.lean`), `TimerCode` (`ThreadTimer.lean`) and `ThreadDeadlineCode` (`ThreadDeadline.lean`) are the contracts of the timed futex wait, of `Timer.start` and `Timer.read`, and of `Deadline` with a timeout; `Thread.ResetEvent.timedWait` meets `EventTimedImpl` on them (`ThreadEventTimed.lean`) and `Thread.Condition.timedWait` meets `CondTimedImpl` (`ThreadCondTimed.lean`). `Timer.read` computes the elapsed nanoseconds in a `u64` with checked arithmetic, and no premise bounds the distance of two clock readings by `2^64` nanoseconds, so these contracts carry the hypothesis `Os.ElapsedFits` on the clock's range. It is no premise: a theorem that carries it is conditional on it, and `Timer.since_overflow` is the panic without it.
+- **`Thread.RwLock` and `Thread.Semaphore` (0.14.1 and 0.15.2, x86_64-linux and aarch64-linux, without libc).** They are translated std code, the same code as `Io.RwLock` and `Io.Semaphore` over `Thread.Mutex` and `Thread.Condition`, and the contracts of the `Io` objects serve: `IoRwLockCode.impl` (`RwLockImpl`: `lock`, `unlock`, `lockShared`, `unlockShared`) and `IoSemCode.impl` (`SemImpl`: `wait`, `post`). `ThreadRwLockTryCode.impl` (`ZigLean/Sep/Std/ThreadRwLock.lean`) meets `RwLockTryImpl`, the contract with `tryLockShared`. Instances, clients, runs and mutants: `tests/roadmap/thread-rwlock`. Not covered: `RwLock.tryLock`, which in std lets a writer in next to a reader ([draft](upstream/rwlock-trylock-shares-with-reader.md)), so no contract holds for it; `PthreadRwLock`, std's choice with libc and so on macOS, which the translator rejects at `pthread_rwlock_*` (`CALLEE_EXTERN_UNBOUND`); `Semaphore.timedWait`, which needs a semaphore contract over `CondTimedImpl`.
 - 0.15.2 lowers a field read of a local struct (`b.ready` for `var b: Box`) as a load of the whole struct. The model reads the AIR as it is, so that load races with another thread's atomics on the other fields (`.illegal`), though the compiled code reads the one field. `threadsync.handoff` reads through a pointer, which 0.15.2 lowers as a field load.
 
 **Diff test.** The Lean side of a concurrent function searches the schedules (`tests/diff/ScheduleSearch.lean`'s `searchSchedules`, at most `scheduleCap` runs including probes). It first tries a bounded FIFO of sparse oracle prefixes, then resumes depth-first enumeration for the result that the compiled Zig gave. A schedule with a data race matches any Zig result (the program is undefined; `unspecified.txt`). A search that stops at the cap without Zig's result writes `Zig.Error.capped` (pinned per input in `tests/diff/<ex>/capped.txt`, same format as `unspecified.txt`). A capped search is not a demonstrated result match: `scripts/diff.sh` accepts it only within its separately pinned count (default 0). An exhausted search with neither a match nor a data race returns the first schedule's result for comparison.
@@ -682,8 +687,8 @@ a canceled task ends (no fairness).
 these calls get a trusted model: futex wait and wake, `clone`/`pthread_*`, clocks, sleep,
 `SIG.IO` interrupts and macOS `malloc`/`free`. They are in `ZigLean/Os/`
 ([os-threads.md](os-threads.md), premises OSF/OST/OSY/OSK/OSG/OSM-02). They use the same scheduler
-ops and memory. The translator binds `sched_yield` (OSY-01), macOS `__error` (OSK-02), the clocks
-(OSK-01) and the futex wait and wake (OSF-01, OSF-02) so far (§Retiring the hand models); the
+ops and memory. The translator binds `sched_yield` (OSY-01), `errno`'s address (macOS `__error`,
+Linux libc `__errno_location`, OSK-02), Linux libc's `sched_getaffinity` (OST-03), the clocks (OSK-01) and the futex wait and wake (OSF-01, OSF-02) so far (§Retiring the hand models); the
 others have no binding yet.
 
 ## Retiring the hand models
@@ -824,7 +829,7 @@ The type of `growCapacity` selects the proposed capacity formula. Zig 0.15.2 tak
 
 `append_spec` has one statement for every version and builds, with `Proofs.Lists.{Linked,Alloc,Bounded,Policy}`, against the 0.15.2, 0.16.0 and 0.17.1 translations (`tests/roadmap/interfaces/check.sh`, in check trees; 0.14.1: `Linked` and `Bounded` only, [interfaces.md](interfaces.md#the-list-proofs-over-older-zig-versions)).
 
-`threadsync` stays 0.15.2-only (`examples/threadsync/zig-versions`): it exercises 0.15.2's `std.Thread.Mutex`, `Thread.Condition` and `Thread.WaitGroup`, which 0.16.0 already removed (0.17.1 has none of them either); the `Io` primitives that replace them are covered by `sync`. New 0.17.1 std pieces are not modelled: `Io.Semaphore.waitTimeout` (a clock, like `Io.futexWaitTimeout`), `std.heap.SafeAllocator` and `std.heap.BufferFirstAllocator` (allocator implementations behind the `Allocator` vtable). The fallible spawn and `Io.Group` policies (`checkFallibleSpawnCalls`, `Air2Lean/Check.lean`) also accept 0.17.1: `Thread.spawn` and `SpawnConfig` are unchanged, and `Io.Threaded`'s `groupAsync`/`groupConcurrent`/`groupAwait`/`groupCancel` differ only by the `mutexLock` → `mutexLockUncancelable` rename (0.16.0's `mutexLock` was already uncancelable) and `@intFromEnum` → `@backingInt`.
+`threadsync` stays 0.15.2-only (`examples/threadsync/zig-versions`; `tests/roadmap/thread-rwlock` has the `Thread.RwLock` and `Thread.Semaphore` of 0.14.1 and 0.15.2): it exercises 0.15.2's `std.Thread.Mutex`, `Thread.Condition` and `Thread.WaitGroup`, which 0.16.0 already removed (0.17.1 has none of them either); the `Io` primitives that replace them are covered by `sync`. New 0.17.1 std pieces are not modelled: `Io.Semaphore.waitTimeout` (a clock, like `Io.futexWaitTimeout`), `std.heap.SafeAllocator` and `std.heap.BufferFirstAllocator` (allocator implementations behind the `Allocator` vtable). The fallible spawn and `Io.Group` policies (`checkFallibleSpawnCalls`, `Air2Lean/Check.lean`) also accept 0.17.1: `Thread.spawn` and `SpawnConfig` are unchanged, and `Io.Threaded`'s `groupAsync`/`groupConcurrent`/`groupAwait`/`groupCancel` differ only by the `mutexLock` → `mutexLockUncancelable` rename (0.16.0's `mutexLock` was already uncancelable) and `@intFromEnum` → `@backingInt`.
 
 ### `posix.zig` of Zig 0.15.2 and 0.14.1
 

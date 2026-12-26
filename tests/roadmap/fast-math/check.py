@@ -8,7 +8,9 @@ For every record it requires, per optimize mode:
   * Debug and ReleaseSafe/ReleaseFast: the fast case differs from the strict case exactly for the
     cases the research note lists (`DIVERGES`), and agrees for the cases it lists as unaffected
     (`SAME`);
-  * a float division by zero is a trap in optimized mode wherever safety is on (Debug, ReleaseSafe).
+  * a float division by zero is a trap in optimized mode wherever safety is on (Debug, ReleaseSafe);
+  * remainder.zig returns 8 for a remainder by 8 in every release mode of every aarch64-macos record (E7 of the
+    audit; every supported version has one), and the strict 0 in Debug and on x86_64-linux.
 It fails on a missing record, a missing case and any observation outside these lists.
 """
 import json
@@ -27,7 +29,7 @@ STRICT = {
     'mul_add': 0xbc90000000000000, 'div_trunc': 0x4040800000000000,
 }
 # Cases whose fast result differs from the strict one in every release mode (ReleaseSafe and
-# ReleaseFast) on every record.
+# ReleaseFast) on every record, but `fma_shape` where the CPU has no fused instruction (`fuses`).
 DIVERGES = {'sum', 'fma_shape', 'self_ne', 'nan_lt', 'eq_inf', 'mul_zero',
             'mul_zero_nan', 'sub_self', 'div_three'}
 # Divergence that depends on how the optimizer vectorizes: `sum_cancel` is reassociated by 0.15.2 and later on
@@ -39,6 +41,14 @@ SAME = {'gt_max', 'sqrt_neg', 'mul_add', 'div_trunc'}
 # Zig 0.14.1 folds `x + 0.0` to `x` in Sema (docs/upstream/float-add-zero-fold.md): strict is -0.0.
 ADD_ZERO_FOLDED = '0.14.1'
 DIV_ZERO = ('div_zero', 'div_zero_zero')
+VERSIONS = {'0.14.1', '0.15.2', '0.16.0', '0.17.1'}
+# E7: the result of remainder.zig at 51, by target and whether the mode is a release mode.
+ALONE_ON, EIGHT, ZERO = 'aarch64-macos', '4020000000000000', '0000000000000000'
+
+
+def fuses(record: dict) -> bool:
+    """The baseline x86_64 CPU has no FMA: `x * y - z` stays two operations there."""
+    return record['target'] != 'x86_64-linux' or record['mcpu'] != 'baseline'
 
 
 def is_nan(word: int) -> bool:
@@ -65,6 +75,10 @@ def check(path: Path) -> list[str]:
     errors = []
     for mode, results in sorted(record['results'].items()):
         where = f'{path.name}:{mode}'
+        want = EIGHT if record['target'] == ALONE_ON and mode != 'Debug' else ZERO
+        alone = record.get('alone', {}).get(mode)
+        if alone != {'fm_rem_alone': want, 'fm_mod_alone': want}:
+            errors.append(f'{where}: remainder.zig gives {alone}, expected {want}')
         for case in STRICT:
             for variant in ('strict', 'fast'):
                 if f'{case}.{variant}' not in results:
@@ -89,6 +103,10 @@ def check(path: Path) -> list[str]:
                 continue  # no LLVM optimizer: the rewrites below need one (but see self_ne)
             expect_diverge = case in DIVERGES or zig != '0.14.1' and (
                 case == 'add_zero' or case == 'sum_cancel' and record['target'] == SUM_CANCEL_ON)
+            if case == 'fma_shape' and not fuses(record):
+                expect_diverge = False
+                if not same(strict, fast):
+                    errors.append(f'{where}: fma_shape is fused on a CPU without FMA, got {strict} / {fast}')
             if expect_diverge and same(strict, fast):
                 errors.append(f'{where}: {case} should diverge in fast mode, both are {strict}')
             if case == 'add_zero' and zig == ADD_ZERO_FOLDED and not same(strict, fast):
@@ -102,6 +120,9 @@ def main() -> int:
         print(f'only {len(paths)} records', file=sys.stderr)
         return 1
     errors = [e for p in paths for e in check(p)]
+    for version in sorted(VERSIONS):
+        if not (RECORDS / f'{version}--{ALONE_ON}--baseline.json').is_file():
+            errors.append(f'no {ALONE_ON} record of {version}: E7 has no evidence there')
     for e in errors:
         print(e, file=sys.stderr)
     print(f'{len(paths)} records, {len(errors)} errors')

@@ -166,6 +166,10 @@ The proof side belongs to the full-state framework (on main since the arena land
      the globals hold there: a `const` vtable is known (`gblock_vtR`), and a buffer is a region with a
      share of its block (`gblock_region`).
 
+  With termination the steps are the same over the entries with a deadline ([alloc-spec.md](alloc-spec.md),
+  "The total contract"): the child's deadline `d` is a variable, an entry that calls its child once keeps
+  it, and a client's deadline is the number of its calls times `d`.
+
   `Budget` there refuses a request above a byte limit, and one proof text holds for every supported
   Zig version. Its proof also shows that the whole fee, back
   after the client, means a count of zero (`tallyInv_whole`).
@@ -246,7 +250,9 @@ The proof side belongs to the full-state framework (on main since the arena land
   model of each. It implies the contract without order at the same clocks (`clockReadOn`, `clockReadIn`;
   `clockReadOn_of_ord`), which is `clockReadPre`'s when `D` is every clock. A function that reads an OS
   clock once meets it (`Os.clockOrd_of_read`), and so std's `Io.Threaded.now` does (`now_slot`,
-  `tests/roadmap/io-clock`).
+  `tests/roadmap/io-clock`), also over a state that any number of threads hold at once
+  (`Os.clockOrd_of_reads`, `Os.clocksShared`, `nowShared_slot`). A client whose threads read the clock with no
+  lock is proved for every `Io` whose state can be copied and put together again (`laps_wp`).
 * **The vtable literal is cut at the boundary.** An implementation's vtable (`Io.Threaded.io(t)`,
   `Io.failing`, a vtable copied from it) holds a function in every slot. The functions in the
   slots without a contract are not exported (`io_vtable_cut`, `scripts/fixture-exports.py`, which

@@ -190,12 +190,6 @@ MUTANTS = {
     'inventory-stale-override-applied': (
         'scripts/coverage.py', "    elif override['replaces'] == row['disposition']:\n", '    elif True:\n',
         INVENTORY, 'coverage', ('InventoryTests.test_stale_override_is_forbidden',)),
-    # F03: a `*_optimized` tag is supported by no semantics, so its inventory row must carry the
-    # translator's current rejection (deleting the rejection is not support).
-    'fast-math-rejection-unchecked': (
-        'scripts/coverage.py', "            if not rejection.get('reason') or rejection['reason'] != current:\n",
-        "            if disposition != 'rejected-fast-math' and (not rejection.get('reason') or rejection['reason'] != current):\n",
-        INVENTORY, 'coverage', ('InventoryTests.test_l14_gate_fails_closed',)),
     # F03: a tested source that sets the optimized float mode cannot support a build-mode record.
     'fast-math-tested-source-accepted': (
         'scripts/build-modes.py', '        for source in float_mode_sources(root):\n', '        for source in ():\n',
@@ -296,12 +290,17 @@ MUTANTS = {
     'inclusion-hang-included-by-race': (
         'tests/roadmap/model-inclusion/inclusion.py', "(m == ILLEGAL and t != DEADLOCK)",
         "(m == ILLEGAL)", 'tests/roadmap/model-inclusion/test_inclusion.py', 'inclusion', ('Inclusion.test_io_hang_needs_a_model_deadlock',)),
-    # E04 (W3): an input the capped model cannot evaluate is never counted as included.
-    'inclusion-cap-limited-counted-included': (
+    # E04 (W3): `Io.Threaded` is judged where every thread assignment succeeds.
+    'inclusion-threaded-in-fallible-environment': (
+        'tests/roadmap/model-inclusion/inclusion.py', "IOS = {'threaded': 'available',",
+        "IOS = {'threaded': 'fallible',", 'tests/roadmap/model-inclusion/test_inclusion.py', 'inclusion',
+        ('Inclusion.test_io_row_is_judged_in_the_environment_of_its_implementation',)),
+    # E04 (W3): a model that is out of memory under every policy does not include a native value.
+    'inclusion-out-of-memory-includes-any-value': (
         'tests/roadmap/model-inclusion/inclusion.py',
-        "                        None if json.loads(group[0]).get('ok') == OUT_OF_MEMORY else False\n",
-        "                        True if json.loads(group[0]).get('ok') == OUT_OF_MEMORY else False\n",
-        'tests/roadmap/model-inclusion/test_inclusion.py', 'inclusion', ('Inclusion.test_cap_limited_input_is_unevaluated_not_included',)),
+        "[n in group for n, group in zip(native, groups)]",
+        "[n in group or 'OutOfMemory' in group[0] for n, group in zip(native, groups)]",
+        'tests/roadmap/model-inclusion/test_inclusion.py', 'inclusion', ('Inclusion.test_value_of_an_input_out_of_memory_in_the_model_fails',)),
     # D03 (W1): a claim about a function with an Allocator/Io parameter names its premise.
     'claims-caller-obligations-dropped': (
         'scripts/claims.py', "                         'caller_obligations': obligations.get(theorem['name'], []),\n",
