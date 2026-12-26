@@ -90,6 +90,27 @@ allocator reads it (the refuted clients of `tutorials/memory-safety`). An alloca
 default `freed` proves the field from its old statement by `FAllocInv.free_of_emp` (or
 `sep_emp`), so no allocator statement changes.
 
+**The total contract** (engine-ledger row `conc-call-total`, [PR1485](https://github.com/riventic/air2lean/pull/1485)).
+`CAllocSpec` states the entries as `CTriple`s, which are partial: an entry that never returns meets them.
+The total contract is `CAllocSpec (vt.deadline d) ctx I`, the same structure about the entries with the
+deadline `d` (`ConcM.deadline`): each returns within `d` of its own stops, whatever the other threads do
+at them while the caller owns its part. The part includes the allocator's state `I.own`, from the call to
+the return, so the contract does not cover a second call of the same allocator that runs between two stops
+of the first one. That a stopped thread is resumed is the scheduler's business, not the contract's.
+
+| rule | use |
+|---|---|
+| `CAllocSpec.ofRaw_deadline` | entries that are memory functions with total thread triples: `d = 0` |
+| `CAllocSpec.dispatch_deadline` | calls through a vtable of the program |
+| `CAllocSpec.solo_total` | a sequential caller: `FAllocSpec FLogic.total (vt.solo n)` for `d ≤ n` |
+| `CAllocSpec.of_deadline` | the partial contract follows |
+| `CTriple.no_deadline` | refutes it for a call that never returns |
+
+`fsym` takes a callee's deadline off the caller's, both read as sums, so `5 * d` pays for five calls. A
+client with stack slots owns their room (`cur t ⋆ sp t S D`): without a stack budget a push can fail
+(STK-01). An entry that counts steps needs `unmetered`, not the whole plain mode.
+`tests/roadmap/alloc-budget` has a wrapper, a client and a closed program with it.
+
 Closure properties: `AllocSpec.toPartial` (an allocator in a sound logic is a partial one) and
 `AllocSpec.congr` (an allocator whose entries have the same runs from every sequential memory
 satisfies the same spec; this is how a translated allocator inherits a proof about its
@@ -200,7 +221,7 @@ free of the last allocation, reset, a fresh allocation) from these contracts onl
 
 ## What the other phases provide
 
-* P1 (translator, `--allocator-model=translated`): the generated `mem.Allocator` wrappers and
+* P1 (translator): the generated `mem.Allocator` wrappers and
   vtable entries as `MemM` functions; their contracts over `FAllocSpec` are proved by `fsym`
   (`tests/roadmap/alloc-fba/AllocFba/Wrappers.lean`).
   `@returnAddress()` is an oracle value: every contract here holds for every `ra`.
@@ -222,7 +243,7 @@ free of the last allocation, reset, a fresh allocation) from these contracts onl
   (`FBA.fallocSpec`, `tests/roadmap/alloc-fba/AllocFba/Full.lean`: the invariant holds a share of
   the buffer block's extent, so no pin byte; it is a reset ledger, `Zig.bumpInv.ledger`, with the fee a
   part of the epoch token and `FBA.freset_spec` taking the whole token). The page allocator's `free`, `resize` and `remap`
-  are proved against it, and its `alloc` for every alignment, as partial correctness
+  are proved against it, and its `alloc` for every alignment, total correctness
   (`PageAlloc.fallocSpec` on x86_64-linux, `PageAllocMacos.fallocSpec` on aarch64-macos,
   [alloc-page.md](alloc-page.md)).
   The full-state wrapper contracts (`FAllocSpec.toLegacy`, `LegacyTokens`,
@@ -234,8 +255,8 @@ free of the last allocation, reset, a fresh allocation) from these contracts onl
 
 ## Relation to the legacy models it replaces
 
-* `Zig.Allocator` (a unit struct, `ZigLean/Mem/Alloc.lean`) and its `rawAlloc`/`rawFree`
-  model one built-in heap; `AllocSpec` is parametric in the allocator, so a custom allocator
+* `Zig.Allocator` (a unit struct, deleted) over `rawAlloc`/`rawFree` (`ZigLean/Mem/Alloc.lean`)
+  modelled one built-in heap; `AllocSpec` is parametric in the allocator, so a custom allocator
   needs no new model.
 * `AllocPolicy` (failure indices, oracles, budgets) becomes unnecessary for
   translated allocators: failure is the `null` result that the spec always allows, and the
@@ -257,7 +278,7 @@ with `Wrap`, `Wrappers`, `Dispatch`, `Toy`) is retired (CLAUDE.md, "Trusted base
 Every claim it makes is either **replaced** by a statement over translated allocators and
 `FAllocSpec` in the full-state logic, or **retired** with the reason below. Retired claims are
 about the hand-written model itself. Its executable checks are gone too, or run over translated
-allocators ([allocator-model.md](allocator-model.md#users-of-l4), G4b).
+allocators ([allocator-model.md](allocator-model.md#the-removed-hand-written-models)).
 
 **The wrapper contracts are stated on the generated wrapper code** (decision of the D2 lane). The
 translated `std.mem.Allocator` wrappers dispatch through the vtable, so a contract on the

@@ -1,4 +1,5 @@
 import Air2Lean.SemView
+import Air2Lean.SemFloat
 
 /-!
 # Struct values in certificates
@@ -113,6 +114,11 @@ theorem Typed.int {s : Bool} {w : Nat} (h : f.types[t]? = some (.int s w)) :
 
 theorem Typed.bool (h : f.types[t]? = some .bool) : Typed f (n + 1) t Value.bool Value.toBool :=
   .of_valOk (fun v => by simp only [valOkIn, h]) (fun _ => rfl) (fun _ => valOk_bool) fun _ => rfl
+
+theorem Typed.float {w : Nat} {fmt : Zig.FloatFmt} (h : f.types[t]? = some (.float w))
+    (hf : floatFmt? w = some fmt) : Typed f (n + 1) t (Value.float fmt) (Value.toFloat fmt) :=
+  .of_valOk (fun v => by simp only [valOkIn, h]) (fun _ => by simp [valOk, hf])
+    (fun _ hv => valOk_float hv hf) fun _ => rfl
 
 theorem Typed.void (h : f.types[t]? = some .void) :
     Typed f (n + 1) t (fun _ : Unit => Value.void) fun _ => () :=
@@ -528,5 +534,11 @@ attribute [air_sem] constAgg constAgg_agg constAggs noBody_types noBody_layouts 
   toOpt_some toOpt_none toExcept_ok toExcept_error toOpt_ofOpt toExcept_ofExcept noCell_ofOpt noCell_ofExcept optAll_true structTy aggCount? initCount?
   sentinelValue?_struct Option.toList_none List.append_nil Option.map_eq_map List.length_cons List.length_nil
   List.size_toArray Option.some_beq_some Nat.zero_add implies_true
+/-- An undefined struct in a register local, once a store sets a field of it (`Value.setPart`): the list of its
+fields. A `@splat` keeps its `List.replicate`. -/
+theorem replicate_undef_zero : List.replicate 0 Value.undef = [] := rfl
+theorem replicate_undef_succ (n : Nat) : List.replicate (n + 1) Value.undef = .undef :: List.replicate n .undef := rfl
+attribute [air_sem] replicate_undef_zero replicate_undef_succ List.map_toArray List.map_cons List.map_nil
+  List.set_cons_zero List.set_cons_succ Option.filter_some
 
 end Air2Lean.Sem

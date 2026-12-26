@@ -21,7 +21,7 @@ posts and gives `n` back to the free permit, one increment further (`gW rp (k + 
 namespace Zig
 namespace SemCounter
 
-open Conc Conc.Proto Zig Zig.FAssn
+open Conc Conc.Proto Zig Zig.FAssn Counted
 
 /-- A thread in `semWork` out of the mutex: its part `r`, `k` increments, the permit `b` with the
 recorded value `s`. -/
@@ -79,7 +79,10 @@ theorem Shape.work {Y Y' : ThreadId → Ph} {m : Mem} {t : ThreadId} (h : Shape 
   · rcases t with _ | t
     · rw [hy0] at ht; cases ht
     · rw [hyu (t + 1) (by unfold ThreadId; omega)] at ht; cases ht
-  · refine ⟨h0, .inr ⟨hsz, h1, ?_, ?_, fun u hu => ?_⟩⟩
+  · refine ⟨h0, .inr ⟨hsz, ?_, ?_, ?_, fun u hu => ?_⟩⟩
+    · rcases t with _ | t
+      · rw [h1, ht, ht']; rfl
+      · rw [hY 0 (by unfold ThreadId; omega)]; exact h1
     · rcases t with _ | t
       · exact .inr ⟨k', hk, b', s', ht'⟩
       · rw [hY 0 (by unfold ThreadId; omega)]; exact hm
@@ -103,7 +106,7 @@ theorem Shape.lt {Y : ThreadId → Ph} {m : Mem} (h : Shape Y m) {u k s : Nat} {
 
 /-! ## The take of a permit -/
 
-variable {Tgt : Type} {semOf : Tgt → Option Ptr} [StructSite]
+variable {Tgt : Type} {semOf : Tgt → Option Ptr} [Site]
 
 /-- The cell of `n` with the increments of both threads (`sum Y`). -/
 def Tn (Y : ThreadId → Ph) : FAssn := up (pts nPtr 4 (BitVec.ofNat 32 (sum Y)))

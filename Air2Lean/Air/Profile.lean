@@ -222,7 +222,7 @@ def collect (j : Json) (schema : Nat) (zigVersion : String) : Collect (Option Bu
   let floatMode ← take? (strField p "float_mode")
   if let some floatMode := floatMode then
     unless floatMode == "per-instruction" do
-      report "profile.float_mode: expected 'per-instruction'; optimized AIR remains unsupported"
+      report "profile.float_mode: expected 'per-instruction'"
   -- `Zcu.errorSetBits`: `log2(--error-limit) + 1` (16 by default), 0 for `--error-limit 0`.
   -- The error model is parameterized by this width (`ZigLean/Mem/ErrWidth.lean`); only the
   -- default 16 bits has native evidence (`docs/profiles.md` §Error-code width).

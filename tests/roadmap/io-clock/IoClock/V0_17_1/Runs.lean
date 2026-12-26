@@ -15,6 +15,7 @@ another outcome (`mutations.py`).
 * `elapsed_awake`, `raw_awake`: the clients over `Io.Threaded.now`.
 * `elapsed_back`, `elapsed_wall`: the client `elapsed` gives a negative duration on the wall clock, and
   on `awake` over `wallNow`. So its result on a clock without order says nothing of the sign.
+* `laps_awake`: the client whose two threads read the clock, over `Io.Threaded.now`.
 
 `Limits.lean` has what the runs say of the contracts.
 -/
@@ -94,5 +95,16 @@ theorem raw_awake : out (do pure (← elapsedRaw ⟨some t, ⟨some 1, 0⟩⟩ .
 theorem elapsed_back : out (between 1 .real) = some (.ok (-1999999998)) := by decide +kernel
 
 theorem elapsed_wall : out (between 2 .awake) = some (.ok (-1999999998)) := by decide +kernel
+
+/-! ## Two threads -/
+
+/-- `laps` over the vtable at the global 1, on one schedule: `awake` ticks once per read, and `main`'s are the
+first and the last. -/
+theorem laps_awake :
+    (Sched.run ⟨.any, .available⟩ dispatch 500 (fun _ => 0) (laps ⟨some t, ⟨some 1, 0⟩⟩ .awake)
+      m₀).run.map (·.map fun p => p.1.map fun l =>
+        (l.a.nanoseconds.toInt, l.b.nanoseconds.toInt, l.total.nanoseconds.toInt)) =
+      some (.ok (.ok (1, 2, 3))) := by
+  decide +kernel
 
 end IoClock.V0_17_1.Runs

@@ -24,7 +24,7 @@ import ZigLean.Sep.Thread.WPSteps
 namespace Zig
 namespace SemCounter
 
-open Conc Conc.Proto Zig Zig.FAssn Zig.StructLo
+open Conc Conc.Proto Zig Zig.FAssn Zig.StructLo Counted
 
 variable {Tgt : Type} {semOf : Tgt → Option Ptr}
 
@@ -36,40 +36,47 @@ def gO (r : Res) (x : X) : Gh := (⟨.out, r, rnil⟩, x)
 
 /-! ## Bytes -/
 
-variable [StructSite]
+variable [Site]
 
-theorem o16 : (sPtr.add 16).off.toNat = 16 := by simp [sPtr, Ptr.add]
-theorem o24 : (sPtr.add 24).off.toNat = 24 := by simp [sPtr, Ptr.add]
-theorem o28 : (sPtr.add 28).off.toNat = 28 := by simp [sPtr, Ptr.add]
-theorem o40 : nPtr.off.toNat = 40 := by simp [nPtr, sPtr, Ptr.add]
+theorem sPtr_off (k : Nat) : (sPtr.add k).off.toNat = k := by simp [sPtr, Ptr.add]
+
+/-- The bytes `i .. j` of the `SemCounter`, whose bytes are `bs`. -/
+private abbrev piece (A : Nat) (bs : Array Byte) (i j : Nat) : FAssn :=
+  up (bytesAt (sPtr.add i) A (Site.so + 32) .stack (bs.extract i j))
 
 /-- **The `SemCounter`'s bytes** in its pieces: `io`, the count, the mutex, the condition's two
 words, the semaphore's padding, `n`, the padding. -/
-theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = 48)
-    (h : up (bytesAt sPtr A 48 .stack bs) r) :
-    (up (bytesAt (sPtr.add 0) A 48 .stack (bs.extract 0 16)) ⋆
-      (up (bytesAt (sPtr.add 16) A 48 .stack (bs.extract 16 24)) ⋆
-      (up (bytesAt (sPtr.add 24) A 48 .stack (bs.extract 24 28)) ⋆
-      (up (bytesAt (sPtr.add 28) A 48 .stack (bs.extract 28 36)) ⋆
-      (up (bytesAt (sPtr.add 36) A 48 .stack (bs.extract 36 40)) ⋆
-      (up (bytesAt (sPtr.add 40) A 48 .stack (bs.extract 40 44)) ⋆
-       up (bytesAt (sPtr.add 44) A 48 .stack (bs.extract 44 48)))))))) r := by
-  have h' : up (bytesAt (sPtr.add (0 : Nat)) A 48 .stack (bs.extract 0 48)) r := by
+theorem box_split {r : Res} {A : Nat} {bs : Array Byte} (hs : bs.size = Site.so + 32)
+    (h : up (bytesAt sPtr A (Site.so + 32) .stack bs) r) :
+    (piece A bs 0 Site.so ⋆
+      (piece A bs Site.so (Site.so + 8) ⋆
+      (piece A bs (Site.so + 8) (Site.so + 12) ⋆
+      (piece A bs (Site.so + 12) (Site.so + 20) ⋆
+      (piece A bs (Site.so + 20) (Site.so + 24) ⋆
+      (piece A bs (Site.so + 24) (Site.so + 28) ⋆
+       piece A bs (Site.so + 28) (Site.so + 32))))))) r := by
+  have h' : up (bytesAt (sPtr.add (0 : Nat)) A (Site.so + 32) .stack (bs.extract 0 (Site.so + 32)))
+    r := by
     have e : sPtr.add ((0 : Nat) : Int) = sPtr := rfl
-    rw [e, show bs.extract 0 48 = bs by rw [← hs]; exact Array.extract_size]; exact h
+    rw [e, show bs.extract 0 (Site.so + 32) = bs by rw [← hs]; exact Array.extract_size]; exact h
   refine sep_mono_right (fun _ hr => ?_)
-    (split_at (a := 0) (b := 16) (c := 48) h' (by omega) (by omega) (by omega))
+    (split_at (a := 0) (b := Site.so) (c := Site.so + 32) h' (by omega) (by omega) (by omega))
   refine sep_mono_right (fun _ hr => ?_)
-    (split_at (a := 16) (b := 24) (c := 48) hr (by omega) (by omega) (by omega))
+    (split_at (a := Site.so) (b := Site.so + 8) (c := Site.so + 32) hr (by omega) (by omega)
+    (by omega))
   refine sep_mono_right (fun _ hr => ?_)
-    (split_at (a := 24) (b := 28) (c := 48) hr (by omega) (by omega) (by omega))
+    (split_at (a := Site.so + 8) (b := Site.so + 12) (c := Site.so + 32) hr (by omega) (by omega)
+    (by omega))
   refine sep_mono_right (fun _ hr => ?_)
-    (split_at (a := 28) (b := 36) (c := 48) hr (by omega) (by omega) (by omega))
+    (split_at (a := Site.so + 12) (b := Site.so + 20) (c := Site.so + 32) hr (by omega) (by omega)
+    (by omega))
   refine sep_mono_right (fun _ hr => ?_)
-    (split_at (a := 36) (b := 40) (c := 48) hr (by omega) (by omega) (by omega))
-  exact split_at (a := 40) (b := 44) (c := 48) hr (by omega) (by omega) (by omega)
+    (split_at (a := Site.so + 20) (b := Site.so + 24) (c := Site.so + 32) hr (by omega) (by omega)
+    (by omega))
+  exact split_at (a := Site.so + 24) (b := Site.so + 28) (c := Site.so + 32) hr (by omega)
+    (by omega) (by omega)
 
-omit [StructSite] in
+omit [Site] in
 theorem sep_box {I C W B P1 N P2 b pl : FAssn} {r : Res}
     (h : (((I ⋆ (C ⋆ (W ⋆ (B ⋆ (P1 ⋆ (N ⋆ P2)))))) ⋆ b) ⋆ pl) r) :
     ((((P1 ⋆ P2) ⋆ pl) ⋆ ((C ⋆ N) ⋆ W)) ⋆ (B ⋆ (I ⋆ b))) r := by
@@ -84,35 +91,40 @@ theorem sep_box {I C W B P1 N P2 b pl : FAssn} {r : Res}
 count 1, the mutex 0, the condition's words 0, `n = 0`), with its extent, and the plain mode
 (module doc). The protocol's invariant holds with `main`'s part the paddings and the plain
 mode. -/
-theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
+theorem inv_start {o : Nat} (hso : Site.so = o) {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     (hG : Backdrop StructSite.env rG) (ho : FOwned (upd (fun _ => rnil) 0 r) rG m)
-    (hF : ((up (bytesAt sPtr A 48 .stack bs) ⋆ bext StructSite.b 48 .stack) ⋆ plain) r)
-    (hs : bs.size = 48)
-    (hIo : bs.extract 0 16 = Enc.encode (⟨⟩ : Io))
-    (hC : bs.extract 16 24 = Enc.encode (1 : BitVec 64))
-    (hW : bs.extract 24 28 = Enc.encode (0 : BitVec 32))
-    (hS : bs.extract 28 32 = Enc.encode (0 : BitVec 32))
-    (hE : bs.extract 32 36 = Enc.encode (0 : BitVec 32))
-    (hN : bs.extract 40 44 = Enc.encode (0 : BitVec 32))
+    (hF : ((up (bytesAt sPtr A (o + 32) .stack bs) ⋆ bext StructSite.b (o + 32) .stack) ⋆ plain) r)
+    (hs : bs.size = o + 32)
+    (hIo : o = 16 → bs.extract 0 o = Enc.encode (⟨⟩ : Io))
+    (hC : bs.extract o (o + 8) = Enc.encode (1 : BitVec 64))
+    (hW : bs.extract (o + 8) (o + 12) = Enc.encode (0 : BitVec 32))
+    (hS : bs.extract (o + 12) (o + 16) = Enc.encode (0 : BitVec 32))
+    (hE : bs.extract (o + 16) (o + 20) = Enc.encode (0 : BitVec 32))
+    (hN : bs.extract (o + 24) (o + 28) = Enc.encode (0 : BitVec 32))
     (hA : A % 8 = 0) (hth : m.threads = #[{ spawner := 0, joined := true }])
     (hat : m.atomics = #[]) (hq : m.waiters = #[]) :
     ∃ rM, rM.Plain ∧ (proto semOf).inv (upd G0 0 (gO rM { ph := .pre })) m := by
+  subst hso
+  have hmod := Site.so_mod
   obtain ⟨_, _, hd, rfl, ⟨rM, _, hdM, rfl, hpM, ⟨_, rW, hdLW, rfl, ⟨rCn, rN, hdCN, rfl, hCn, hN₁⟩,
     hW₁⟩⟩, ⟨rB, rIO, hdB, rfl, hB₁, hIO⟩⟩ :=
     sep_box (sep_mono_left (fun _ h => sep_mono_left (fun _ h => box_split hs h) h) hF)
   refine ⟨rM, Res.plain_of_sep hpM, ?_⟩
+  unfold piece at hW₁ hCn hN₁ hB₁
   rw [hW] at hW₁; rw [hC] at hCn; rw [hN] at hN₁
   have h1 : m.threads.size = 1 := by rw [hth]; rfl
   have ht : 0 < m.threads.size := by rw [h1]; decide
   have hs4 : (Enc.encode (0 : BitVec 32)).size = 4 := LawfulEnc.size_encode _
-  have hs8 : (bs.extract 28 36).size = 8 := by simp [hs]
+  have hs8 : (bs.extract (Site.so + 12) (Site.so + 20)).size = 8 := by simp [hs]
   -- the block and its bytes
-  have hP : ((((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add 16) A 48 .stack
-      (Enc.encode (1 : BitVec 64))) ⋆ up (bytesAt (sPtr.add 40) A 48 .stack
-      (Enc.encode (0 : BitVec 32)))) ⋆ up (bytesAt (sPtr.add 24) A 48 .stack
-      (Enc.encode (0 : BitVec 32))))) ⋆ (up (bytesAt (sPtr.add 28) A 48 .stack (bs.extract 28 36)) ⋆
-      (up (bytesAt (sPtr.add 0) A 48 .stack (bs.extract 0 16)) ⋆
-        bext StructSite.b 48 .stack))))
+  have hP : ((((fun r => r = rM) ⋆ ((up (bytesAt (sPtr.add (Site.so : Nat)) A (Site.so + 32) .stack
+      (Enc.encode (1 : BitVec 64))) ⋆ up (bytesAt (sPtr.add (Site.so + 24 : Nat)) A (Site.so + 32)
+      .stack
+      (Enc.encode (0 : BitVec 32)))) ⋆ up (bytesAt (sPtr.add (Site.so + 8 : Nat)) A (Site.so + 32)
+      .stack
+      (Enc.encode (0 : BitVec 32))))) ⋆ (piece A bs (Site.so + 12) (Site.so + 20) ⋆
+      (piece A bs 0 Site.so ⋆
+        bext StructSite.b (Site.so + 32) .stack))))
       (upd (fun _ => rnil) 0 (rsum (rsum rM (rsum (rsum rCn rN) rW)) (rsum rB rIO)) 0) := by
     rw [upd_self]
     obtain ⟨r₁, r₂, hd₁, rfl, h₁, h₂⟩ := hIO
@@ -125,46 +137,52 @@ theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
   have hPW := hP; rw [eW] at hPW
   have hPB := hP; rw [eB] at hPB
   obtain ⟨blk, hblk, hl, hAd, hSz, hK, hxW⟩ :=
-    ho.bytesOf ht (rfl : (sPtr.add 24).block = some StructSite.b) (by rw [hs4]; decide) hPW
+    ho.bytesOf ht (rfl : (sPtr.add (Site.so + 8 : Nat)).block = some StructSite.b)
+      (by rw [hs4]; decide) hPW
   obtain ⟨blk', hblk', -, -, -, -, hxB⟩ :=
-    ho.bytesOf ht (rfl : (sPtr.add 28).block = some StructSite.b) (by rw [hs8]; decide) hPB
+    ho.bytesOf ht (rfl : (sPtr.add (Site.so + 12 : Nat)).block = some StructSite.b)
+      (by rw [hs8]; decide) hPB
   rw [hblk] at hblk'; cases hblk'
-  rw [o24, hs4] at hxW
-  rw [o28, hs8] at hxB
+  rw [sPtr_off, hs4] at hxW
+  rw [sPtr_off, hs8] at hxB
   -- each access to a byte of `main`'s part happened before `main`
   have hown0 : ∀ e ∈ m.footprint, e.Touches (upd (fun _ => rnil) 0 (rsum (rsum rM (rsum (rsum rCn rN)
       rW)) (rsum rB rIO)) 0).excl → AllLe m e.clock :=
     fun e he htc => allLe_of_one h1 ((ho.owns 0 ht).1 e he (.inl htc))
   have hBin : ∀ l, rB.heap l ≠ none ↔ BoxW l := fun l => by
-    rw [up_bytesAt_some hB₁ rfl l, o28, hs8]; rfl
+    rw [up_bytesAt_some hB₁ rfl l, sPtr_off, hs8]; rfl
   -- the two words
-  have hwi : ∀ W : Word 32 4, W.b = StructSite.b → 28 ≤ W.o → W.o + 4 ≤ 36 → W.o % 4 = 0 →
+  have hwi : ∀ W : Word 32 4, W.b = StructSite.b → Site.so + 12 ≤ W.o → W.o + 4 ≤ Site.so + 20 →
+      W.o % 4 = 0 →
       bs.extract W.o (W.o + 4) = Enc.encode (0 : BitVec 32) →
       W.Ok m ∧ (W.hist m).size = 1 ∧ (W.hist m)[0]!.Val (0 : BitVec 32) ∧
         ∀ c, VClock.le (W.hist m)[0]!.clock c = true := fun W hb h1' h2' h4 he =>
     word_init hb (by rw [hAd]; omega) (by rw [hSz]; omega) hblk hl hK hat
       (by
-        have e1 : ∀ as : Array Byte, (as.extract 28 36).extract (W.o - 28) (W.o - 28 + 4) =
+        have e1 : ∀ as : Array Byte, (as.extract (Site.so + 12) (Site.so + 20)).extract
+          (W.o - (Site.so + 12)) (W.o - (Site.so + 12) + 4) =
             as.extract W.o (W.o + 4) := fun as => by
           rw [Array.extract_extract]; congr 1 <;> omega
         rw [← e1, hxB, e1, he]; exact intOfBytes_rmw 0)
       (fun e he' hh => hown0 e he' (Word.touches_of hh fun x a b => by
         rw [hb, upd_self]
         exact Res.excl_of_heap (rsum_heap_ne_r (rsum_heap_ne_l ((hBin _).mpr ⟨rfl, by omega, by omega⟩)))))
-  obtain ⟨hwsOk, hwsz, hwsv, -⟩ := hwi WS rfl (Nat.le_refl 28) (by show 32 ≤ 36; decide)
-    (by show 28 % 4 = 0; decide) hS
-  obtain ⟨hweOk, hwez, hwev, hwec⟩ := hwi WE rfl (by show 28 ≤ 32; decide) (Nat.le_refl 36)
-    (by show 32 % 4 = 0; decide) hE
+  obtain ⟨hwsOk, hwsz, hwsv, -⟩ := hwi WS rfl (Nat.le_refl _) (by show Site.so + 12 + 4 ≤ _; omega)
+    (by show (Site.so + 12) % 4 = 0; omega) hS
+  obtain ⟨hweOk, hwez, hwev, hwec⟩ := hwi WE rfl (by show _ ≤ Site.so + 16; omega) (Nat.le_refl _)
+    (by show (Site.so + 16) % 4 = 0; omega) hE
   -- the mutex holds 0
   have h0 : L.U32 m 0 := by
-    show (intOfBytes 32 (curBytes m StructSite.b 24 4)).run = _
+    show (intOfBytes 32 (curBytes m StructSite.b (Site.so + 8) 4)).run = _
     unfold curBytes; rw [hblk]
     simp only [Option.map_some, Option.getD_some]
     rw [hxW]; exact intOfBytes_rmw 0
   -- the rest: `rB` as the words' cells, `rIO` and the globals
   obtain ⟨rX, hrX, ho'⟩ := Rest.start (S := st) ht ho hd hdB hBin hB₁.2.1 hB₁.2.2
-    ⟨A, bs.extract 0 16, hA, by simp [hs, st],
-      fun _ => by rw [hIo]; exact LawfulEnc.decode_encode _,
+    ⟨A, bs.extract 0 Site.so, hA, by simp [hs, st],
+      fun e => by
+        rw [hIo ((show (bs.extract 0 Site.so).size = Site.so by simp [hs]).symm.trans e)];
+          exact LawfulEnc.decode_encode _,
       by rw [show st.ptr = sPtr.add 0 from rfl]; exact hIO⟩ hG
   -- the ghost values
   have hGu : ∀ u, u ≠ 0 → upd G0 0 (gO rM { ph := .pre }) u = G0 u := fun u h => upd_ne _ _ h
@@ -195,13 +213,14 @@ theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
     (by simp [joinedB, hth]) ht (fun u hu => ?_) (by rw [upd_self, upd_self]; rfl)
     (by rw [upd_self]; exact hdM) hdLW
     (fun l => ?_) hW₁.2.1 hW₁.2.2 (fun u => ?_) (fun u => ?_) ?_
-    ⟨blk, hblk, hl, by rw [hSz]; show 24 + 4 ≤ 48; decide,
-      by show (blk.addr + 24) % 4 = 0; rw [hAd]; omega, by rw [hK]; decide, by rw [hK]; simp [BlockKind.mappedLo]⟩
+    ⟨blk, hblk, hl, by rw [hSz]; show Site.so + 8 + 4 ≤ Site.so + 32; omega,
+      by show (blk.addr + (Site.so + 8)) % 4 = 0; rw [hAd]; omega, by rw [hK]; decide,
+      by rw [hK]; simp [BlockKind.mappedLo]⟩
     h0 (by rw [hat]; simp) (LockWord.waiters_empty hq)
     ((allLe_of_one h1 (VClock.le_refl _)).on _), ?_⟩
   · rw [upd_ne _ _ hu]
     unfold FLock.own; rw [hGu u hu]; split <;> simp [G0, FLock.prod, rnil_rsum]
-  · rw [up_bytesAt_some hW₁ rfl l, o24, hs4]
+  · rw [up_bytesAt_some hW₁ rfl l, sPtr_off, hs4]
     exact L.in_iff.symm
   · by_cases hu : u = 0
     · subst hu; rw [upd_self]; exact .inl ⟨.inl rfl, ht, by simp [joinedB, hth]⟩
@@ -219,16 +238,18 @@ theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
       unfold Pool; rw [show held _ = false from hheld, show sum _ = 0 from hsum]; rfl
     rw [hpv, hpool]
     exact ⟨rCn, rN, hdCN, rfl,
-      ⟨⟨A, 48, .stack, Enc.encode (1 : BitVec 64), by rw [o16]; omega,
+      ⟨⟨A, Site.so + 32, .stack, Enc.encode (1 : BitVec 64), by
+        rw [show (sPtr.add (Site.so : Int)).off.toNat = Site.so from sPtr_off _]; omega,
         LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hCn.1, by decide⟩, hCn.2.1, hCn.2.2⟩,
-      ⟨⟨A, 48, .stack, Enc.encode (0 : BitVec 32), by rw [o40]; omega,
+      ⟨⟨A, Site.so + 32, .stack, Enc.encode (0 : BitVec 32), by
+        rw [show nPtr.off.toNat = Site.so + 24 from sPtr_off _]; omega,
         LawfulEnc.size_encode _, LawfulEnc.decode_encode _, hN₁.1, by decide⟩, hN₁.2.1, hN₁.2.2⟩⟩
   · -- the rest
     have hio : ReadShared st.IoR m := fun e he hr => .inr fun u hu => by
       obtain rfl : u = 0 := by rw [h1] at hu; omega
       have hx : rIO.heap (e.block, e.off) ≠ none := by
         obtain ⟨r₁, r₂, hd₁, rfl, h₁, -⟩ := hIO
-        have hsz16 : (bs.extract 0 16).size = 16 := by simp [hs]
+        have hsz16 : (bs.extract 0 Site.so).size = Site.so := by simp [hs]
         exact rsum_heap_ne_l (b := r₂) ((up_bytesAt_some h₁ rfl (e.block, e.off)).mpr
           ⟨hr.1, by simp [sPtr, Ptr.add], by rw [hsz16]; simp [sPtr, Ptr.add]; exact hr.2.2⟩)
       refine (ho.owns 0 ht).1 e he (.inl ⟨e.off, Nat.le_refl _, by have := hr.2.1; omega, ?_⟩)
@@ -255,21 +276,21 @@ theorem inv_start {m : Mem} {r rG : Res} {A : Nat} {bs : Array Byte}
 
 /-- A field pointer of the `SemCounter` from the protocol's invariant (`StructLo.proj`). -/
 theorem projI {G : ThreadId → Gh} {m : Mem} (hi : (proto semOf).inv G m) {k : Nat}
-    (hk : k ≤ 48) : (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
+    (hk : k ≤ Site.so + 32) : (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) := by
   obtain ⟨rX, -, hu⟩ := hi
   exact StructLo.proj hu.um.blk hk
 
-/-- **A read of `n` bytes of `io`** (`n ≤ 16`) by the current thread keeps `U`: `io` is
+/-- **A read of `n` bytes of `io`** (`n ≤ so`) by the current thread keeps `U`: `io` is
 read-shared, the condition's words, the places and the futex queue stay. -/
 theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat}
     (hu : U G rX m) (hcs : m.clocks.size = m.threads.size) (hc : m.current = t)
-    (ht : t < m.threads.size) (hio : n ≤ 16) :
+    (ht : t < m.threads.size) (hio : n ≤ Site.so) :
     U G rX (m.recordAt StructSite.b 0 n .read) := by
   have hclk := Conc.recordAt_le m StructSite.b 0 n .read
   obtain ⟨hwS, hhS⟩ := hu.um.ws.record_apart_native (b := StructSite.b) (o := 0) (len := n)
-    (k := .read) (.inr (.inl (by show 0 + n ≤ 28; omega)))
+    (k := .read) (.inr (.inl (by show 0 + n ≤ Site.so + 12; omega)))
   obtain ⟨hwE, hhE⟩ := hu.um.we.record_apart_native (b := StructSite.b) (o := 0) (len := n)
-    (k := .read) (.inr (.inl (by show 0 + n ≤ 32; omega)))
+    (k := .read) (.inr (.inl (by show 0 + n ≤ Site.so + 16; omega)))
   exact ⟨⟨hu.um.shape, hu.um.io.read (hc ▸ ht) hcs StructSite.b 0 n, hu.um.rest.congr fun _ _ => rfl,
       hu.um.blk, hwS, hwE, hu.um.q⟩,
     hu.cinv.stay hhS hhE rfl rfl rfl (fun _ hw _ => hw) (fun _ _ h => h) (Nat.le_refl _) hclk,
@@ -279,13 +300,6 @@ theorem U_rec {G : ThreadId → Gh} {rX : Res} {m : Mem} {t : ThreadId} {n : Nat
       (fun j hj => by
         rw [hhE] at hj ⊢
         exact (hu.lg.ehb j hj).mono (fun _ h => .inl h) hclk (fun _ h => h) rfl (fun _ h => h))⟩
-
-/-! ## The threads -/
-
-omit [StructSite] in
-/-- `main` spawned every thread. -/
-theorem spawners {Y : ThreadId → Ph} {m : Mem} (h : Shape Y m) : ∀ r ∈ m.threads, r.spawner = 0 :=
-  spawners_of_two h.1 rfl (h.2.imp (·.1) fun h => ⟨h.1, _, h.2.1, rfl⟩)
 
 /-- `R` reads only whether a thread has the permit and the increments. -/
 theorem R_eq_of {Y Y' : ThreadId → X} (hh : held (fun u => (Y' u).ph) = held (fun u => (Y u).ph))
@@ -406,6 +420,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         current := 0,
         clocks := (m.clocks.set! 0 (VClock.bump (m.clocks[0]!) 0)).push (VClock.bump (m.clocks[0]!) 0),
         threads := m.threads.push { spawner := 0, joined := false, gated := false },
+        born := m.born.push (VClock.bump (m.clocks[0]!) 0),
         scOff := so } c :=
     fun _ c h => h.fork (t := 0) hclk (by rw [← hcs]; exact hcn) (by simp) (fun _ h => h)
       (fun u hh => by
@@ -442,7 +457,7 @@ theorem inv_spawnParts {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM rP 
         rw [hcph u] at h; rw [hhE] at hs; exact hsat.mpr (hu.lg.f4 u i jr sn e h hs),
       fun v q n h hv => by rw [hcph v] at hv; exact hsat.mpr (hu.lg.incS v q n h hv)⟩⟩⟩
   · simp only [Array.getElem?_push]; rw [ite_eq_right (by omega)]; exact h00
-  · simp only [Array.getElem?_push, hs1, ↓reduceIte]
+  · simp only [Array.getElem?_push, hs1, ↓reduceIte]; rfl
   · exact hu.um.io.fork (t := 0) (by rw [hs1]; decide) (by simp)
       (fun u hu' => hcl u (by rw [hcs]; exact hu')) (by rw [← hcs]; exact hcn) fun _ he _ => he
   · -- `pst`: no thread is in the semaphore's code
@@ -493,12 +508,12 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res}
 
 /-! ## The ends -/
 
-/-- **A thread at the end of `semWork`** (two increments, no permit): `main` to its join, the kid
-to its end (`gone`). -/
-theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Res}
+/-- **A thread at the end of `semWork`** (two increments, no permit): `main` consumes the
+kid's handle and waits, the kid goes to its end (`gone`). -/
+theorem inv_end {G : ThreadId → Gh} {m m' : Mem} {t : ThreadId} {g : Gh} {rp : Res}
     (hi : (proto semOf).inv (upd G t (gW rp 2 false 0)) m)
-    (hp : (t = 0 ∧ g = gO rp { ph := .joins }) ∨ (t = 1 ∧ g = (⟨.gone, rp, rnil⟩, { ph := .fin }))) :
-    (proto semOf).inv (upd G t g) m := by
+    (hp : (t = 0 ∧ g = gO rp { ph := .joins }) ∨ (t = 1 ∧ g = (⟨.gone, rp, rnil⟩, { ph := .fin })))
+    (hj : JoinCall 1 none g.2.ph.joiner m m') : (proto semOf).inv (upd G t g) m' := by
   obtain ⟨rX, hiL, hU⟩ := hi
   have hgc : g.2.c = .out := by rcases hp with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl
   have hgs : g.2.sp = .out := by rcases hp with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl
@@ -564,10 +579,15 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Re
   have hshape := hU.um.shape
   have ht2 := (hshape.lt (u := t) (k := 2) (b := false) (s := 0)
     (by show (upd G t (gW rp 2 false 0) t).2.ph = _; rw [upd_self]; rfl))
-  have hsh : Shape (xs (upd G t g)) m := by
+  have hsh : Shape (xs (upd G t g)) m' := by
     obtain ⟨h0, ⟨hsz, hy0, -⟩ | ⟨hsz, h1, hm, hk, hyu⟩⟩ := hshape
     · exfalso; rw [ht2.2] at hsz; cases hsz
-    refine ⟨h0, .inr ⟨hsz, h1, ?_, ?_, fun u hu => ?_⟩⟩
+    refine ⟨(hj.ne (by decide)).trans h0, .inr ⟨hj.size.trans hsz, ?_, ?_, ?_, fun u hu => ?_⟩⟩
+    · rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
+      · unfold xs at h1 ⊢; rw [upd_self] at h1 ⊢; exact hj.row h1
+      · rcases hj with ⟨rfl, -⟩ | ⟨h, -⟩
+        · unfold xs at h1 ⊢; rw [upd1_0] at h1 ⊢; exact h1
+        · cases h
     · rcases hp with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩
       · exact .inl (by show (upd G 0 _ 0).2.ph = _; rw [upd_self] <;> rfl)
       · show (upd G 1 _ 0).2.ph = .joins ∨ _
@@ -580,56 +600,65 @@ theorem inv_end {G : ThreadId → Gh} {m : Mem} {t : ThreadId} {g : Gh} {rp : Re
       · exact .inl (by show (upd G 1 _ 1).2.ph = _; rw [upd_self] <;> rfl)
     · have e : u ≠ t := by have := ht2.1; unfold ThreadId at *; omega
       show (upd G t g u).2.ph = _; rw [hne u e]; exact hyu u hu
-  refine ⟨rX, hl, ⟨hsh, hU.um.io, hU.um.rest, hU.um.blk, hU.um.ws, hU.um.we, hU.um.q⟩,
-    by have := FCond.Inv.out_upd (t := t) (g := g) hU.cinv (by rw [upd_self]; rfl) hgc
-       rwa [upd_upd] at this,
-    hU.sinv.mono hsph hcph hcnt
-      (fun u h => hhold u (hU.sinv.pst u h)) (fun u h => .inl (hlheld u h))
-      (fun _ => VClock.le_refl _) (fun _ h => h) rfl hlph (fun _ h => .inl h) rfl rfl,
-    hU.lg.relabel hcph rfl rfl ?_ ?_ ?_
+  have hC : C.Inv L (upd G t g) m := by
+    have := FCond.Inv.out_upd (t := t) (g := g) hU.cinv (by rw [upd_self]; rfl) hgc
+    rwa [upd_upd] at this
+  have hS : S.Inv (upd G t g) m := hU.sinv.mono hsph hcph hcnt
+    (fun u h => hhold u (hU.sinv.pst u h)) (fun u h => .inl (hlheld u h))
+    (fun _ => VClock.le_refl _) (fun _ h => h) rfl hlph (fun _ h => .inl h) rfl rfl
+  have hLg : Lg (upd G t g) m := by
+    refine hU.lg.relabel hcph rfl rfl ?_ ?_ ?_
       (fun j hj => (hU.lg.ehb j hj).mono (fun u h => .inl (hlheld u h)) (fun _ => VClock.le_refl _)
-        (fun _ h => h) rfl hlph)⟩
-  · by_cases h0 : t = 0
-    · subst h0; exact .inl (by rw [upd_self]; exact hgh)
-    · have h1 : t = 1 := by have := ht2.1; unfold ThreadId at *; omega
-      subst h1; exact .inr (by rw [upd_self]; exact hgh)
-  · intro u k s h
-    by_cases e : u = t
-    · subst e; rw [upd_self] at h; rw [h] at hgh; cases hgh
-    · rw [hne u e] at h; rw [hsum]; exact hU.lg.tot u k s h
-  · intro u h
-    by_cases e : u = t
-    · subst e; rw [upd_self, hgs] at h; cases h
-    · rw [hne u e] at h ⊢; exact hU.lg.wtx u h
+        (fun _ h => h) rfl hlph)
+    · by_cases h0 : t = 0
+      · subst h0; exact .inl (by rw [upd_self]; exact hgh)
+      · have h1 : t = 1 := by have := ht2.1; unfold ThreadId at *; omega
+        subst h1; exact .inr (by rw [upd_self]; exact hgh)
+    · intro u k s h
+      by_cases e : u = t
+      · subst e; rw [upd_self] at h; rw [h] at hgh; cases hgh
+      · rw [hne u e] at h; rw [hsum]; exact hU.lg.tot u k s h
+    · intro u h
+      by_cases e : u = t
+      · subst e; rw [upd_self, hgs] at h; cases h
+      · rw [hne u e] at h ⊢; exact hU.lg.wtx u h
+  rcases hj with ⟨rfl, -⟩ | ⟨-, rec, hr, rfl⟩
+  · exact ⟨rX, hl, ⟨hsh, hU.um.io, hU.um.rest, hU.um.blk, hU.um.ws, hU.um.we, hU.um.q⟩, hC, hS, hLg⟩
+  · exact ⟨rX, hl.claim hr, ⟨hsh, hU.um.io.claim, hU.um.rest.claim, hU.um.blk.claim, hU.um.ws.claim,
+      hU.um.we.claim, hU.um.q⟩, hC.claim, hS.claim, { hLg with ehb := hLg.ehb.claim }⟩
 
 /-- **The kid's end** (`QKid`): it is `gone` at `fin` and spawned no thread. Its part holds no
 read share (`hrp`), so `main`'s join gathers none (`FLock.Inv.join`). -/
 theorem qkid {G : ThreadId → Gh} {m : Mem} {d : Nat} {rp : Res} (hrp : ∀ l, rp.shared l = none)
     (hi : (proto semOf).inv (upd G 1 (gW rp 2 false 0)) m) : (proto semOf).QKid 1 () G m d := by
-  have hi' := inv_end hi (.inr ⟨rfl, rfl⟩)
-  refine ⟨_, hi', ⟨rfl, rfl, hrp⟩, fun _ => ?_⟩
-  obtain ⟨rX, -, hu⟩ := hi'
-  exact joinedAll_of_main (spawners hu.um.shape) (by decide)
+  exact ⟨_, inv_end hi (.inr ⟨rfl, rfl⟩) (.same rfl), rfl, rfl, hrp⟩
 
-/-- **`main`'s join of the kid** at `joins`: then it takes the lock's resource back
+/-- **`main`'s join of the kid** after `semWork`: then it takes the lock's resource back
 (`FLock.Inv.take`): the count 1 and `n`, which is 4 (both threads did two increments); every
 thread is joined, the `SemCounter` is block 0 and every clock is below `main`'s. -/
 theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {rp : Res}
-    (hi : (proto semOf).inv (upd G 0 (gO rp { ph := .joins })) m)
+    (hi : (proto semOf).inv (upd G 0 (gW rp 2 false 0)) m) (hcur : m.current = 0)
     {Q : Unit × σ → (ThreadId → Gh) → Mem → Nat → Prop}
     (h : ∀ k G₁ m' (own : ThreadId → Res) (rX r : Res), n = k + 1 → m'.current = 0 →
       FOwned (upd own 0 r) rX m' →
-      ((fun r => r = own 0) ⋆ ((up (pts (sPtr.add 16) 8 (1 : BitVec 64)) ⋆
+      ((fun r => r = own 0) ⋆ ((up (pts (sPtr.add (Site.so : Int)) 8 (1 : BitVec 64)) ⋆
         up (pts nPtr 4 (BitVec.ofNat 32 4))) ⋆ fun r => r = L.wordR m')) r →
-      st.BlkOk m' → m'.ClocksLe → joinedAll 0 m' → m'.threads.size = 2 → Q ((), s) G₁ m' k) :
+      st.BlkOk m' → m'.ClocksLe → allConsumed m' → m'.threads.size = 2 → Q ((), s) G₁ m' k) :
     (proto semOf).WP 0 ((joinC 1 : CM Tgt σ Unit).run s) Q G m n := by
-  refine WP.joinC fun k hk => ⟨_, hi, fun G₁ m₁ hg hi₁ => ?_⟩
+  have hr : m.threads[1]? = some { spawner := 0, joined := false } := by
+    obtain ⟨_, -, hu⟩ := hi
+    have hx : xs (upd G 0 (gW rp 2 false 0)) 0 = .work 2 false 0 := by unfold xs; rw [upd_self]; rfl
+    obtain ⟨-, ⟨-, h, -⟩ | ⟨-, h, -⟩⟩ := hu.um.shape
+    · rw [h] at hx; cases hx
+    · rw [h, hx]; rfl
+  refine WP.joinC hr (handleOpen_own hr hcur.symm rfl) (by rw [hcur]; decide) fun k hk =>
+    ⟨gO rp { ph := .joins }, inv_end hi (.inl ⟨rfl, rfl⟩) (.call hr (by rw [hcur]; rfl)),
+      fun G₁ m₁ hg hi₁ => ?_⟩
   obtain ⟨rX, hL, hu⟩ := hi₁
   obtain ⟨h00, ⟨-, h0, -⟩ | ⟨hs2, hr1, -⟩⟩ := hu.um.shape
   · exfalso; change (G₁ 0).2.ph = _ at h0; rw [hg] at h0; cases h0
   refine ⟨fun _ => ⟨by show (0 : Nat) < 1; decide, by rw [hs2]; decide, ⟨rfl, rfl⟩,
-    by simp [Thread.joinValid, Mem.isGated, hr1]⟩, fun hfin => ⟨fun _ =>
-    join_run (m := { m₁ with current := 0 }) hr1 rfl rfl, fun m' hj => ?_⟩⟩
+    joinValid_main h00 rfl (hr1.trans (by unfold xs; rw [hg]; rfl))⟩, fun hfin m' hj => ?_⟩
   have hcs : m₁.clocks.size = 2 := by rw [hL.w.csize, hs2]
   have hcl := Mem.ClocksLe.join2 hj hcs
   obtain ⟨rec, -, -, hm'⟩ := join_eq hj
@@ -664,7 +693,8 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
   obtain ⟨rL, hR, hsep, ho⟩ := hL'.take (t := 0) hF
     (by rw [upd_self]; exact (by decide : LPh.out ≠ LPh.gone)) hall
     (.of_R fun _ => R_unshared _)
-  have hR4 : (up (pts (sPtr.add 16) 8 (1 : BitVec 64)) ⋆ up (pts nPtr 4 (BitVec.ofNat 32 4))) rL := by
+  have hR4 : (up (pts (sPtr.add (Site.so : Int)) 8 (1 : BitVec 64)) ⋆ up
+    (pts nPtr 4 (BitVec.ofNat 32 4))) rL := by
     have hR' : R (fun u => (upd G₁ 0 g u).2) rL := hR
     rw [hX] at hR'
     have hh : held (fun u => (G₁ u).2.ph) = false := by
@@ -673,20 +703,48 @@ theorem wp_join {σ : Type} {s : σ} {G : ThreadId → Gh} {m : Mem} {n : Nat} {
     have h4 : sum (fun u => (G₁ u).2.ph) = 4 := by
       show (G₁ 0).2.ph.count + (G₁ 1).2.ph.count = 4
       rw [hg, hfin.2.1]; rfl
-    change (up (pts (sPtr.add 16) 8 (pv fun u => (G₁ u).2.ph)) ⋆ Pool fun u => (G₁ u).2.ph) rL at hR'
+    change (up (pts (sPtr.add (Site.so : Int)) 8 (pv fun u => (G₁ u).2.ph)) ⋆ Pool fun u =>
+      (G₁ u).2.ph) rL at hR'
     unfold pv Pool at hR'; rw [hh, h4] at hR'; exact hR'
   refine h k G₁ m' _ rX _ hk hc' ho (sep_mono_right (fun _ h => sep_mono_left
     (fun r (h : r = rL) => by subst h; exact hR4) h) hsep) (blk_of hL' hu.um.rest) hcl
-    (fun r hr hsp => ?_) hs2'
-  simp only [hth] at hr
-  obtain ⟨i, hi', rfl⟩ := Array.mem_iff_getElem.mp hr
-  simp only [Array.size_set!] at hi'
-  simp only [Array.set!_eq_setIfInBounds, Array.getElem_setIfInBounds hi'] at hsp ⊢
-  split
-  · rfl
-  · obtain rfl : i = 0 := by omega
-    rw [Array.getElem?_eq_getElem (by omega)] at h00
-    rw [Option.some.inj h00]
+    (allConsumed_join hj fun i hi hne => ⟨_, by
+      obtain rfl : i = 0 := by unfold ThreadId at *; omega
+      exact h00, rfl⟩) hs2'
+
+/-- The block before the start (`StructLo.BlkOk.of_fowned`), at the head's offset as `main` allocates
+it. -/
+theorem blk_start {o : Nat} (hso : Site.so = o) {own : ThreadId → Res} {r rO : Res} {m : Mem}
+    {t : ThreadId} {P R : FAssn} (ho : FOwned (upd own t r) rO m) (hp : P r)
+    (hu : EUpd P (R ⋆ bext StructSite.b (o + 32) .stack)) (hc : m.current = t)
+    (ht : t < m.threads.size) : st.BlkOk m := by
+  subst hso; exact StructLo.BlkOk.of_fowned ho hp hu hc ht
+
+/-- A field pointer of the `SemCounter` from its live block alone (`main`, after the join). -/
+theorem projB {m : Mem} (hb : st.BlkOk m) {k : Nat} (hk : k ≤ Site.so + 32) :
+    (ptrProject sPtr (·.add k)).run m = pure (sPtr.add k, m) :=
+  StructLo.proj hb hk
+
+/-- The semaphore's pointer, as the code makes it (`objPtr`). -/
+theorem objI {G : ThreadId → Gh} {m : Mem} (hi : (proto semOf).inv G m) :
+    (objPtr Site.so sPtr).run m = pure (sPtr.add (Site.so : Int), m) :=
+  objPtr_run (projI hi (Nat.le_add_right _ _))
+
+/-- **The `io` of a call** by a thread in `semWork`: read from the `SemCounter`
+(`FLock.Fits.wp_readIo`), or none (`ioOf`). -/
+theorem wp_ioAt {G : ThreadId → Gh} {t : ThreadId} {rp : Res} {k s : Nat} {b : Bool} {m : Mem}
+    {d : Nat} {Q : Io → (ThreadId → Gh) → Mem → Nat → Prop}
+    (hi : (proto semOf).inv (upd G t (gW rp k b s)) m) (hc : m.current = t)
+    (h : ∀ m', m'.current = t → (proto semOf).inv (upd G t (gW rp k b s)) m' → Q ⟨⟩ G m' d) :
+    (proto semOf).WP t (ConcM.liftMem (ioOf Site.so sPtr) : ConcM Tgt Io) Q G m d := by
+  rcases Site.so_ok with e | e
+  · rw [ioOf_none e]
+    exact WP.pure' (h m hc hi)
+  rw [ioOf_some e]
+  exact (fits (semOf := semOf)).wp_readIo st (a := 8) e (Nat.dvd_refl 8)
+    (fun _ _ _ hu => hu.um.rest.ioPart) (fun _ _ _ hu => hu.um.io)
+    (fun _ _ _ hu ht _ hcs => U_rec hu hcs rfl ht (Nat.le_of_eq e.symm)) (hi := hi)
+    (hc := hc) (hg := by rw [upd_self]; nofun) (h := fun m' hc' _ hi' => h m' hc' hi')
 
 end SemCounter
 end Zig

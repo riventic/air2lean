@@ -210,6 +210,97 @@ theorem first_set_address_ne {xs : Array ALoc} {j i : Nat} {old new saved : ALoc
 def joinedB (m : Mem) (u : ThreadId) : Bool :=
   u != 0 && ((m.threads[u]?).map (·.joined)).getD false
 
+/-! ## Joins that wait: records and circles (C07) -/
+
+/-- A join call changes no `joined` flag. -/
+theorem joinedB_claimed {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec) :
+    joinedB (m.claimed tid rec) = joinedB m := by
+  funext v
+  unfold joinedB
+  simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
+  split
+  · rename_i e; subst e; rw [hr, ite_eq_left (Array.getElem?_eq_some_iff.mp hr).1]; rfl
+  · rfl
+
+/-- A join call adds and removes no thread. -/
+theorem claimed_size {m : Mem} {tid : ThreadId} {rec : ThreadRec} :
+    (m.claimed tid rec).threads.size = m.threads.size := by simp
+
+/-- A join call moves no clock. -/
+theorem AllLeOn_claimed {A : ThreadId → Prop} {m : Mem} {tid : ThreadId} {rec : ThreadRec} :
+    AllLeOn A (m.claimed tid rec) = AllLeOn A m := by
+  funext c; unfold AllLeOn; rw [claimed_size]
+
+/-- The record of the claimed handle. -/
+theorem claimed_rec {m : Mem} {tid : ThreadId} {rec : ThreadRec} (hr : m.threads[tid]? = some rec) :
+    (m.claimed tid rec).threads[tid]? = some { rec with joiner := some m.current } := by
+  simp [Array.set!_eq_setIfInBounds,
+    Array.getElem?_setIfInBounds_self_of_lt (Array.getElem?_eq_some_iff.mp hr).1]
+
+/-- The other records stay. -/
+theorem claimed_ne {m : Mem} {tid u : ThreadId} {rec : ThreadRec} (h : u ≠ tid) :
+    (m.claimed tid rec).threads[u]? = m.threads[u]? := by
+  simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_ne (Ne.symm h)]
+
+/-- A thread that waits at a join has its target's record: unjoined, with the thread as its joiner. -/
+theorem joinTarget_some {ts : Array ThreadRec} {t x : ThreadId} (h : Thread.joinTarget ts t = some x) :
+    ∃ r, ts[x]? = some r ∧ r.joiner = some t ∧ r.joined = false := by
+  obtain ⟨hlt, hp, -⟩ := Array.findIdx?_eq_some_iff_getElem.mp h
+  simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_true'] at hp
+  exact ⟨_, Array.getElem?_eq_getElem hlt, hp.1, hp.2⟩
+
+/-- **Nobody joins `t`, so `t` waits for itself in no circle** (`main`, whose record is joined; a
+thread whose handle nobody consumed). -/
+theorem joinCycle_of_free {m : Mem} {t : ThreadId}
+    (h : ∀ r, m.threads[t]? = some r → r.joined = true ∨ r.joiner = none) :
+    Thread.joinCycle m t = false := by
+  have reach : ∀ n s, Thread.joinReaches m.threads t n (Thread.joinTarget m.threads s) = false := by
+    intro n
+    induction n with
+    | zero => intro s; rfl
+    | succ n ih =>
+      intro s
+      cases hs : Thread.joinTarget m.threads s with
+      | none => rfl
+      | some x =>
+        simp only [Thread.joinReaches, Bool.or_eq_false_iff, beq_eq_false_iff_ne]
+        refine ⟨fun e => ?_, ih x⟩
+        obtain ⟨r, hr, h1, h2⟩ := joinTarget_some hs
+        rcases h r (e ▸ hr) with h | h
+        · rw [h] at h2; cases h2
+        · rw [h] at h1; cases h1
+  exact reach _ _
+
+/-- **Joins that go up in a rank make no circle**: with a rank under which every waiting joiner is
+below its target, nobody waits for itself. The rank may follow the handles (`Proto.rank`). -/
+theorem joinCycle_of_rank {m : Mem} (rk : ThreadId → Nat)
+    (h : ∀ (x j : ThreadId) rec, m.threads[x]? = some rec → rec.joined = false → rec.joiner = some j →
+      rk j < rk x) (t : ThreadId) : Thread.joinCycle m t = false := by
+  have step : ∀ s x, Thread.joinTarget m.threads s = some x → rk s < rk x := fun s x hx =>
+    let ⟨r, hr, h1, h2⟩ := joinTarget_some hx
+    h x s r hr h2 h1
+  have reach : ∀ n o, (∀ x, o = some x → rk t < rk x) →
+      Thread.joinReaches m.threads t n o = false := by
+    intro n
+    induction n with
+    | zero => intro o _; rfl
+    | succ n ih =>
+      intro o ho
+      cases o with
+      | none => rfl
+      | some x =>
+        have hx := ho x rfl
+        simp only [Thread.joinReaches, Bool.or_eq_false_iff, beq_eq_false_iff_ne]
+        exact ⟨fun e => by rw [e] at hx; exact Nat.lt_irrefl _ hx,
+          ih _ fun y hy => Nat.lt_trans hx (step x y hy)⟩
+  exact reach _ _ (step t)
+
+/-- A thread that consumed a handle may wait for its thread (`Thread.joinValid`). -/
+theorem joinValid_of {m : Mem} {t u : ThreadId} {rec : ThreadRec} (hr : m.threads[u]? = some rec)
+    (hn : rec.joiner = some t) (hj : rec.joined = false) (hg : rec.gated = false)
+    (hc : Thread.joinCycle m t = false) : Thread.joinValid m t u = true := by
+  simp [Thread.joinValid, Mem.isGated, hr, hn, hj, hg, hc]
+
 theorem joinedB_fork {m m' : Mem} {t c : ThreadId} {gt : Bool}
     (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
     joinedB m' = joinedB m := by
@@ -231,12 +322,18 @@ theorem fork_threads {m m' : Mem} {t c : ThreadId} {gt : Bool}
   obtain ⟨rfl, rfl⟩ := hf
   exact ⟨rfl, rfl⟩
 
+theorem fork_current {m m' : Mem} {t c : ThreadId} {gt : Bool}
+    (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
+    m'.current = t := by
+  rw [Proto.forkWith_run] at hf; cases hf; rfl
+
 theorem fork_eq {m m' : Mem} {t c : ThreadId} {gt : Bool}
     (hf : ((Thread.forkWith gt).run { m with current := t }).run = some (.ok (c, m'))) :
     c = m.threads.size ∧ m' = { m with
       current := t,
       clocks := (m.clocks.set! t (VClock.bump (m.clocks[t]!) t)).push (VClock.bump (m.clocks[t]!) t),
       threads := m.threads.push { spawner := t, joined := false, gated := gt },
+      born := m.born.push (VClock.bump (m.clocks[t]!) t),
       scOff := if !gt && m.onSc t then m.scOff else m.scOff.push m.threads.size } := by
   rw [Proto.forkWith_run] at hf
   simp only [Option.some.injEq, Except.ok.injEq, Prod.mk.injEq] at hf

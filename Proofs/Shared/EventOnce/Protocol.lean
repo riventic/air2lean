@@ -37,6 +37,8 @@ inductive Ph where
   | s
   /-- The task before (or in) its `set`. -/
   | st
+  /-- `main` in its join. -/
+  | j
   /-- The task after its `set`. -/
   | fin
   deriving DecidableEq
@@ -44,7 +46,7 @@ inductive Ph where
 namespace Ph
 
 def isMain : Ph → Bool
-  | .pre | .w | .s => true
+  | .pre | .w | .s | .j => true
   | _ => false
 
 def isTask : Ph → Bool
@@ -53,8 +55,13 @@ def isTask : Ph → Bool
 
 /-- `main` after its spawn. -/
 def run : Ph → Bool
-  | .w | .s => true
+  | .w | .s | .j => true
   | _ => false
+
+/-- The task's joiner while `main` is there: `main` from its join call on. -/
+def joiner : Ph → Option ThreadId
+  | .j => some 0
+  | _ => Option.none
 
 theorem main_task {p : Ph} (h1 : p.isMain = true) (h2 : p.isTask = true) : False := by
   cases p <;> simp [isMain, isTask] at h1 h2
@@ -87,7 +94,8 @@ def Shape (Y : ThreadId → X) (m : Mem) : Prop :=
   (∀ u, 2 ≤ u → Y u = {}) ∧
   ((m.threads.size = 1 ∧ (Y 0).ph = .pre ∧ Y 1 = {}) ∨
    (m.threads.size = 2 ∧ (Y 0).ph.run ∧
-     m.threads[1]? = some { spawner := 0, joined := false, tls := (Y 1).tls } ∧
+     m.threads[1]? =
+       some { spawner := 0, joined := false, joiner := (Y 0).ph.joiner, tls := (Y 1).tls } ∧
      (Y 1).ph.isTask))
 
 namespace Shape
@@ -113,7 +121,8 @@ theorem task (h : Shape Y m) {u : ThreadId} (hu : (Y u).ph.isTask = true) : u = 
 
 /-- `main` at a place after its spawn: the threads are the shape's second case. -/
 theorem two (h : Shape Y m) (hr : (Y 0).ph.run = true) : m.threads.size = 2 ∧
-    m.threads[1]? = some { spawner := 0, joined := false, tls := (Y 1).tls } ∧
+    m.threads[1]? =
+       some { spawner := 0, joined := false, joiner := (Y 0).ph.joiner, tls := (Y 1).tls } ∧
     (Y 1).ph.isTask = true := by
   rcases h.2.2.2 with ⟨-, a, -⟩ | ⟨a, -, b, c⟩
   · rw [a] at hr; cases hr
@@ -140,14 +149,16 @@ theorem updTask {t : ThreadId} {x : X} (h : Shape Y m) (ht : (Y t).ph.isTask = t
     · rw [c] at ht; cases ht
     · exact .inr ⟨a, b, c, hx⟩
 
-/-- `main` moves to another place after its spawn. -/
-theorem updMain {x : X} (h : Shape Y m) (h0 : (Y 0).ph.run = true) (hx : x.ph.run = true) :
-    Shape (upd Y 0 x) m := by
+/-- `main` moves to another place after its spawn. The move may be its join call. -/
+theorem updMain {x : X} {m' : Mem} (h : Shape Y m) (h0 : (Y 0).ph.run = true)
+    (hx : x.ph.run = true) (hj : JoinCall 1 (Y 0).ph.joiner x.ph.joiner m m') :
+    Shape (upd Y 0 x) m' := by
   obtain ⟨a, b, c⟩ := h.two h0
   have e1 : upd Y 0 x 1 = Y 1 := upd_ne _ _ (by decide)
-  refine ⟨h.1, by rw [upd_self]; exact Ph.run_main hx, fun u hu => ?_, .inr ?_⟩
+  refine ⟨(hj.ne (by decide)).trans h.1, by rw [upd_self]; exact Ph.run_main hx, fun u hu => ?_,
+    .inr ?_⟩
   · rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact h.2.2.1 u hu
-  · rw [e1, upd_self]; exact ⟨a, hx, b, c⟩
+  · rw [e1, upd_self]; exact ⟨hj.size.trans a, hx, hj.row b, c⟩
 
 /-- The record of the task lists its instances. -/
 theorem tls_task (h : Shape Y m) {t : ThreadId} (ht : (Y t).ph.isTask = true) :
@@ -256,7 +267,7 @@ def proto {Tgt : Type} (taskOf : Tgt → Option Ptr) : Proto Tgt Gh where
   init tgt g := taskOf tgt = some sPtr ∧ ∃ rp, plain rp ∧ g = (⟨.out, rp, rnil⟩, { ph := .st })
   fin g := g.1.ph = .gone ∧ g.2.ph = .fin ∧ g.2.e = .out ∧ ∀ l, g.1.part.shared l = none
   strict := true
-  joins g := g.1.ph = .out ∧ g.2.ph.run = true ∧ g.2.e = .out
+  joins g := g.1.ph = .out ∧ g.2.ph = .j ∧ g.2.e = .out
 
 variable {Tgt : Type} {taskOf : Tgt → Option Ptr}
 

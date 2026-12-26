@@ -18,7 +18,7 @@ on, the scheduler does that thread's op, and the thread runs to its next stop.
 - **Threads.** Thread 0 is `main`. `spawn t` adds a thread that starts with `dispatch t` at its
   first turn; a valid `join tid` waits until thread `tid` has ended, while an invalid handle
   goes on immediately to report `.illegal`. The clock and join rules are
-  those of `ZigLean/Mem/Thread.lean` (`Thread.fork`, `Thread.join`, `checkJoinedByChild`).
+  those of `ZigLean/Mem/Thread.lean` (`Thread.fork`, `Thread.claim`, `Thread.join`).
 - **Deferred tasks.** `spawnGated t` adds a thread as `spawn t` does, but the thread waits at
   `gate` while its record is gated (`Mem.isGated`): an `Io.Group.async` task that runs only once its group's
   `await` or `cancel` releases it (`Thread.groupTake`). Its clock is its spawner's at the
@@ -33,14 +33,16 @@ on, the scheduler does that thread's op, and the thread runs to its next stop.
   The queue is in `Mem` (`Thread.futexWait`, `Thread.futexWake`). `unfairWait p`, the sleep of
   `os_unfair_lock_lock` (OSL-01), is the same wait at `p`'s private key with the lock's own
   compare: the thread sleeps while the word holds the lock's handle bytes (`Thread.unfairWait`).
-- **Ends.** An error in any thread is the result of the run. `main` ends the run; it must have
-  consumed every handle it owns (`checkJoinedByChild 0`: joined or detached). A joined thread has
+- **Ends.** An error in any thread is the result of the run. `main` ends the run. Then a
+  thread that is neither joined nor detached is `.illegal` (`State.leaks`), whoever spawned it, unless
+  a detached thread still runs, which may hold the handle. A joined thread has
   ended; a detached one may still run, and `main`'s end ends it, as the process exit does. If no
   thread can go on and one has not ended, the run is `.deadlock`.
 - **Catch scope.** `ConcM.tryCatch` handles errors produced by the thread before or after a
   sync op. Errors raised by the scheduler's execution of spawn/join/wait/wake or its end check
   terminate the entire run; sync responses carry only successful results, so such errors do
-  not enter the thread's catch handler.
+  not enter the thread's catch handler. A handle that a join call may not consume is the thread's
+  own error (`Thread.claim`, before the sync op). No generated code and no library function catches it.
 - **Fuel.** `fuel` bounds the number of turns and the depth of each thread's run. Out of fuel is
   `none`, as a loop that does not end.
 
@@ -119,6 +121,18 @@ def outOf {β : Type} : Option Error → Out β
   | some e => some (.error e)
   | none => none
 
+/-- A detached thread still runs. -/
+def State.detachedRuns (s : State Tgt α) (m : Mem) : Bool :=
+  s.kids.zipIdx.any fun (ts, i) => match ts with
+    | .paused _ => m.threads[i + 1]?.any (·.released)
+    | .done => false
+
+/-- `main` ends with the memory `m` and leaves a handle for good (C07): a thread is neither joined
+nor detached, and no detached thread still runs that may hold its handle (directly, or through
+threads that it will join). -/
+def State.leaks (s : State Tgt α) (m : Mem) : Bool :=
+  m.unjoined && !s.detachedRuns m
+
 /-- Thread `t`'s run reached `tree`: it stops at a sync op or ends. `none`: `main` ended with
 this value. -/
 def settle {β : Type} (t : ThreadId) (s : State Tgt α) {n : Nat} (tree : CoN Tgt (β × Mem) n) :
@@ -127,10 +141,8 @@ def settle {β : Type} (t : ThreadId) (s : State Tgt α) {n : Nat} (tree : CoN T
   | .leaf none => .error none
   | .leaf (some (.error e)) => .error (some e)
   | .leaf (some (.ok (v, m))) =>
-    match (Thread.checkJoinedByChild t |>.run m).run with
-    | some (.ok (_, m)) => .ok (.done, some v, { s with mem := m })
-    | some (.error e) => .error (some e)
-    | none => .error none
+    if t = 0 ∧ s.leaks m = true then .error (some .illegal)
+    else .ok (.done, some v, { s with mem := m })
   | .sync op m k => .ok (.paused ⟨_, op, k⟩, none, { s with mem := m })
 
 /-- The option of the oracle at a futex wait that would sleep with which the wait returns

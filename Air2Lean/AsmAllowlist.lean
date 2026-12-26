@@ -106,6 +106,9 @@ structure AsmAllowEntry where
   entry with a region declares every memory access of the block: only such an entry may have a
   pointer operand or a `"memory"` clobber (besides `asmPureRegistry`'s barrier). -/
   regions : List AsmRegion := []
+  /-- The target operating systems for which `fault` was reviewed; empty: it does not depend on the
+  system. On any other one the checker rejects the block (`checkAsmEnvRead`). -/
+  os : List String := []
   reason : String
   reviewerNote : String
   deriving Repr
@@ -229,6 +232,36 @@ def asmAllowlist : List AsmAllowEntry := [
       overlapping forward copy depends on the distance, so the wrapper's guard makes overlap \
       `.unspecified`), the new pointers move by rcx and rcx becomes 0",
     reviewerNote := "A01 tests/roadmap/asm-effects/air/0.17.1/asm_env.copy.json; volatile" }]
+
+/-- A system register whose aarch64 `mrs` is an environment read (premise ASM-05). -/
+structure AsmEnvReg where
+  /-- Lower case; `mrs` is read without regard to case, as the assembler does. -/
+  name : String
+  /-- The systems on which a program (EL0) can read it: elsewhere the read is an illegal
+  instruction, or not known. `tests/roadmap/asm-semantics/check-a64.sh` reads every register on
+  every system of its list, and shows that the others trap. -/
+  os : List String
+  reason : String
+
+/-- The reviewed system registers. Each is one entry of the allowlist for every template that reads it:
+the entry of a block of reads is derived (`Air2Lean/AsmIsa.lean` `asmEnvEntry?`), since the name of the
+operand and hints between the reads (`isb` before a counter read) change nothing. No register is one
+whose value the program's inputs determine (`nzcv`, `fpsr`); `cntpct_el0` traps on Linux. -/
+def asmA64EnvRegs : List AsmEnvReg :=
+  let all := ["linux", "macos"]
+  -- Linux emulates the read (Documentation/arch/arm64/cpu-feature-registers.rst, since 4.11; the
+  -- encodings it does not name read as 0) or allows it (`ctr_el0`); macOS sends SIGILL.
+  let linux := ["linux"]
+  [{ name := "tpidr_el0", os := all, reason := "the thread pointer" },
+   { name := "tpidrro_el0", os := all, reason := "the read-only thread pointer, set by the system" },
+   { name := "cntvct_el0", os := all, reason := "the virtual counter" },
+   { name := "cntfrq_el0", os := all, reason := "the counter's frequency, set by firmware" },
+   { name := "dczid_el0", os := all, reason := "the block size of `dc zva`: a fact of the CPU" },
+   { name := "ctr_el0", os := linux, reason := "cache line sizes: a fact of the CPU" }] ++
+  (["midr_el1", "id_aa64pfr0_el1", "id_aa64pfr1_el1", "id_aa64dfr0_el1", "id_aa64dfr1_el1",
+    "id_aa64afr0_el1", "id_aa64afr1_el1", "id_aa64isar0_el1", "id_aa64isar1_el1", "id_aa64mmfr0_el1",
+    "id_aa64mmfr1_el1", "id_aa64mmfr2_el1"].map fun name =>
+      { name, os := linux, reason := "identification of the CPU (std.zig.system.linux)" })
 
 /-- The entry for an asm op on the target `arch` (empty: a legacy profile, the x86_64
 reference model), if any. -/

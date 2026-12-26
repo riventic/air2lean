@@ -43,7 +43,7 @@ theorem start : Has (Clocks t fun _ => 0) := by
   have hns : m₀.NoStack := Mem.noStack_of_stacks (Mem.ofGlobals_stacks .fresh gs).1
   exact ((Mem.Has.emp hns).sep_clock hns (ptrAligned_persistent t 8)
     (ptrAligned.of_global (by decide +kernel) rfl (by decide)) fun r h _ => by rw [h.2.2]; rfl).mono
-    fun _ h => sep_mono_left clocksFrom_intro (sep_emp.1 (sep_comm h))
+    fun _ h => sep_mono_left clocksOver_intro (sep_emp.1 (sep_comm h))
 
 /-- **A clock with order gives reads in order**, at a monotone clock and whatever its state is. -/
 theorem order {D mono : Io_Clock → Prop} {V : Io_Clock → Int → Prop} {R : (Io_Clock → Int) → FAssn}

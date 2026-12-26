@@ -172,7 +172,7 @@ theorem task_wp {u : ThreadId} (hu : 0 < u) (G : ThreadId → Gh) (m : Mem) (d :
   have hend : ∀ {G : ThreadId → Gh} {m : Mem} {d : Nat} {r : Res} {i : Array (BlockId × BlockId)},
       plain r → (K.P io).inv (upd G u (gO r { ph := .fin, tls := i })) m →
       (K.P io).QKid u () G m d := fun hr h =>
-    qkid_fin hu ⟨rfl, rfl, rfl, FAssn.Unshared.plain _ hr⟩ (inv_end h)
+    qkid_fin ⟨rfl, rfl, rfl, FAssn.Unshared.plain _ hr⟩ (inv_end h)
   have htls := K.tls_ok
   revert htls
   generalize K.tls = tls
@@ -248,7 +248,7 @@ theorem main_wp (hT : (K.P io).Gives (Ev.timedEnv io)) (hto : Ok to)
     inv_spawn (taskOf := K.taskOf io),
     wp_ewaitTimeout (taskOf := K.taskOf io) Ev io hT rfl hto (hrdy := hrdy),
     wp_isSet (taskOf := K.taskOf io) Ev.toEventImpl rfl, wp_join (taskOf := K.taskOf io),
-    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), joinedAll_of_threads,
+    StructLo.BlkOk.freeable_races (S := st) (b := StructSite.b) (hb := rfl), allConsumed_of_threads,
     timed_plain, plain_intro, hsw, hb, hok, hk₁, hk₂, readOf, joinOf, hfin, hbo, hro, Result]
 
 end Walks
