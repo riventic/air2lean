@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Architecture audit (models): native-vs-model counterexamples for the allocator and std.Io
-# models. Exports AIR of alloc_probe.zig and io_probe.zig with the patched 0.16.0 exporter, translates it with
-# `--allocator-model std`, runs the generated Lean under several allocation policies, and runs
-# the same functions natively with real std allocators and std.Io.Threaded. Exits 0 when the divergence is present
-# (the fixture documents it); exits 1 if model and native agree (divergence fixed: update docs).
+# Architecture audit (models): the probes on which a hand-written allocator or std.Io model
+# differed from native code (docs/architecture-audit/models.md). Exports AIR of alloc_probe.zig
+# (with the std allocators it runs over, down to the page-mapping primitives) and io_probe.zig
+# with the patched 0.16.0 exporter, translates and runs both in Lean, and runs the same functions
+# natively. The translated allocators must give exactly the native lines; the native Io results
+# must be among the model's outcomes.
 #
 # Env: AIR2LEAN_ZIG_AIR (patched 0.16.0, default scripts/zig-air.sh 0.16.0)
 #      AIR2LEAN_ZIG_NATIVE (stock 0.16.0, default ~/.cache/air2lean/host-0.16.0/zig)
@@ -17,18 +18,31 @@ echo "work dir: $work"
 cd "$repo"
 lake build air2lean ZigLean
 mkdir "$work/air"
-ZIG_AIR_JSON_DIR="$work/air" ZIG_AIR_JSON_FILTER='alloc_probe.' \
+allocators=heap.PageAllocator,heap.FixedBufferAllocator,heap.ArenaAllocator
+ZIG_AIR_JSON_DIR="$work/air" ZIG_AIR_JSON_FILTER="alloc_probe.,$allocators,mem.,math.,debug.assert" \
   "$patched" build-exe -fno-emit-bin -OReleaseSafe -fno-error-tracing -mcpu=baseline \
   -target x86_64-linux "$here/native.zig" --cache-dir "$work/air-cache" \
   --global-cache-dir "$work/air-gcache"
+python3 -B scripts/fixture-exports.py closure "$work/air" 'alloc_probe.*'
 .lake/build/bin/air2lean "$work/air" -o "$work/Gen.lean" --namespace AuditAlloc \
-  --prefix 'alloc_probe.' --allocator-model std
+  --prefix 'alloc_probe.'
 cp "$work/Gen.lean" "$work/Runtime.lean"
 cat "$here/Runner.lean" >> "$work/Runtime.lean"
-lake env lean --run "$work/Runtime.lean" > "$work/model.txt"
+lake env lean -Dlinter.unusedVariables=false --run "$work/Runtime.lean" > "$work/alloc-model.txt"
 "$stock" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing -femit-bin="$work/native" \
   "$here/native.zig" --cache-dir "$work/native-cache" --global-cache-dir "$work/native-gcache"
-"$work/native" 2> "$work/native.txt"
+"$work/native" 2> "$work/alloc-native.txt"
+echo "--- allocators, model"; cat "$work/alloc-model.txt"
+echo "--- allocators, native"; cat "$work/alloc-native.txt"
+# The hand-written model excluded 42 (D-ALLOC-ALIAS) and both 1 (D-ALLOC-REMAP).
+diff -u - "$work/alloc-native.txt" <<'LINES'
+aliasFixedBuffer=42
+aliasPage=0
+remapFixedBuffer=error.OutOfMemory
+remapPage=1
+remapArena=1
+LINES
+diff -u "$work/alloc-native.txt" "$work/alloc-model.txt"
 # std.Io: Group.cancel / cancelable futexWait.
 mkdir "$work/io-air"
 ZIG_AIR_JSON_DIR="$work/io-air" ZIG_AIR_JSON_FILTER='io_probe.' \
@@ -39,25 +53,21 @@ ZIG_AIR_JSON_DIR="$work/io-air" ZIG_AIR_JSON_FILTER='io_probe.' \
   --prefix 'io_probe.'
 cp "$work/IoGen.lean" "$work/IoRuntime.lean"
 cat "$here/IoRunner.lean" >> "$work/IoRuntime.lean"
-lake env lean --run "$work/IoRuntime.lean" >> "$work/model.txt"
+lake env lean --run "$work/IoRuntime.lean" > "$work/model.txt"
 "$stock" build-exe ${AIR2LEAN_ROSETTA_LINK_FLAGS:-} -OReleaseSafe -fno-error-tracing -femit-bin="$work/io-native" \
   "$here/io_native.zig" --cache-dir "$work/native-cache" --global-cache-dir "$work/native-gcache"
-"$work/io-native" 2>> "$work/native.txt"
+"$work/io-native" 2> "$work/native.txt"
 status=0; timeout 10 "$work/io-native" single 2>> "$work/native.txt" || status=$?
 echo "handoffProbe(single_threaded)=exit:$status" >> "$work/native.txt"
-echo "--- model"; cat "$work/model.txt"
-echo "--- native"; cat "$work/native.txt"
+echo "--- std.Io, model"; cat "$work/model.txt"
+echo "--- std.Io, native"; cat "$work/native.txt"
 python3 -I -B - "$work" <<'PY'
 import sys
 from pathlib import Path
 w = Path(sys.argv[1])
 model = (w / 'model.txt').read_text().split()
 native = (w / 'native.txt').read_text().split()
-assert native == ['aliasProbe(FixedBufferAllocator)=42', 'remapProbe(page_allocator)=1',
-                  'cancelProbe(Threaded)=1', 'handoffProbe(single_threaded)=exit:124'], native
-for probe in ('aliasProbe', 'remapProbe'):
-    assert [x for x in model if x.startswith(probe)] == [
-        f'{probe}[default]=0', f'{probe}[fail0]=error.OutOfMemory'], model
+assert native == ['cancelProbe(Threaded)=1', 'handoffProbe(single_threaded)=exit:124'], native
 # Group.cancel requests cancellation. A spurious wake can win and inline execution
 # can block the caller before it ever requests cancellation.
 assert {x for x in model if x.startswith('cancelProbe')} == {
@@ -66,5 +76,5 @@ assert {x for x in model if x.startswith('cancelProbe')} == {
 # native single-threaded run hangs.
 handoff = {x for x in model if x.startswith('handoffProbe')}
 assert 'handoffProbe=5' in handoff and 'handoffProbe=error:Zig.Error.deadlock' in handoff, model
-print('allocator divergences present; D-IO-CANCEL and D-IO-INLINE covered')
+print('allocator probes equal native (D-ALLOC-ALIAS, D-ALLOC-REMAP); D-IO-CANCEL and D-IO-INLINE covered')
 PY

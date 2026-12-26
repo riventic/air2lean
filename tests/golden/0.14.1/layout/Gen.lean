@@ -1929,29 +1929,32 @@ def wordOf (p0 : BitVec 32) : Zig.Result (Word) := do
 attribute [zig_run] wordOf
 
 structure wordByteLocals where
-  w : Word
+  w : Zig.Ptr
   deriving Inhabited
 
 inductive wordByteExit where
   | ret (v : BitVec 8)
-  | br9
+  | br8
 
-def wordByte (p0 : BitVec 32) (p1 : BitVec 2) : Zig.Result (BitVec 8) := do
+def wordByte (p0 : BitVec 32) (p1 : BitVec 2) : Zig.MemM (BitVec 8) := do
+  let s2 ← Zig.allocStack 4 4
   let e ← ((do
-    let i3 ← Zig.call (wordOf p0)
-    let _i4 ← modify (fun s => { s with w := i3 })
-    let i6 ← pure ((← Zig.call (Word.get_bytes (← get).w)))
-    let i7 ← Zig.intCast false false 64 p1 (safe := false)
-    let i8 ← pure (Zig.lt false i7 (4 : BitVec 64))
+    let i2 ← pure (← get).w
+    let i3 ← Zig.callR (wordOf p0)
+    let _i4 ← Zig.store (α := Word) 4 i2 i3
+    let i5 ← pure i2
+    let i6 ← Zig.intCast false false 64 p1 (safe := false)
+    let i7 ← pure (Zig.lt false i6 (4 : BitVec 64))
     match ← ((do
-      if i8 then (do
-        pure .br9)
+      if i7 then (do
+        pure .br8)
       else (do
-        throw (.site wordByteLocals 12 .outOfBounds))) : Zig.M wordByteLocals wordByteExit) with
-    | .br9 => (do
-      let i14 ← Zig.call (Zig.vindex i6 i7)
-      pure (.ret i14))
-    | e => pure e) : Zig.M wordByteLocals wordByteExit).run' (default : wordByteLocals)
+        throw (.site wordByteLocals 11 .outOfBounds))) : Zig.MM wordByteLocals wordByteExit) with
+    | .br8 => (do
+      let i13 ← Zig.callM (Zig.checkIndex (4 : BitVec 64) i6 >>= fun _ => Zig.load (BitVec 8) 1 (i5.elem 1 i6))
+      pure (.ret i13))
+    | e => pure e) : Zig.MM wordByteLocals wordByteExit).run' { (default : wordByteLocals) with w := s2 }
+  Zig.free s2
   match e with
   | .ret v => pure v
   | _ => throw .panic

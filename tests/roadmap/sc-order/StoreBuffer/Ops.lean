@@ -213,7 +213,7 @@ theorem words_bytes {blk : Block} (hb : m.blocks[0]? = some blk) (hl : blk.live 
   rw [hsz, hK] at this
   have hin : ∀ l : Zig.Loc, S.In l ↔ l.1 = 0 ∧ sPtr.off.toNat ≤ l.2 ∧ l.2 < sPtr.off.toNat + 8 :=
     fun l => by
-      simp only [ScWords.In, S, Conc.Word.In, sPtr]
+      simp only [Words.In, S, Conc.Word.In, sPtr]
       constructor
       · rintro ⟨i, h1, h2, h3⟩; cases i <;> simp_all <;> omega
       · rintro ⟨h1, h2, h3⟩

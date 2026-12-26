@@ -283,6 +283,8 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/callbacks/registry-async-0.17.1.json"], "exact"),
     ("tests/roadmap/asm-effects/AsmEnv/Gen.lean", "tests/roadmap/asm-effects/air-env/0.17.1",
      ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/std-sha2/StdSha2/Gen.lean", "tests/roadmap/std-sha2/air/linux/0.17.1",
+     ["--namespace", "StdSha2", "--prefix", "sha2.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/asm-a64/Limbs/Gen.lean", "tests/roadmap/asm-a64/air/linux/0.17.1",
      ["--namespace", "Limbs", "--prefix", "limbs.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
@@ -306,6 +308,8 @@ FIXTURES = [
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
      ["--namespace", "Consume", "--prefix", "consume."], "exact"),
+    ("tests/roadmap/loop-tactics/fold/Fold/Gen.lean", "tests/roadmap/loop-tactics/fold/air",
+     ["--namespace", "Fold", "--prefix", "fold."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -359,6 +363,10 @@ FIXTURES = [
     # tests/roadmap/alloc-slots/check.sh: a program's own allocator with no child.
     ("tests/roadmap/alloc-slots/AllocSlots/Gen.lean", "tests/roadmap/alloc-slots/air/0.17.1/slots-linux",
      ["--namespace", "AllocSlots.Gen", "--prefix", "slots.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
+    # tests/roadmap/alloc-pools/check.sh: other slot pools, for the generated state family.
+    ("tests/roadmap/alloc-pools/AllocPools/Gen.lean", "tests/roadmap/alloc-pools/air/0.17.1/pools-linux",
+     ["--namespace", "AllocPools.Gen", "--prefix", "pools.", "--allocator-model", "translated",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     # tests/roadmap/alloc-wrappers/check.sh: other wrappers of one child, for the generated state family.
     ("tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean", "tests/roadmap/alloc-wrappers/air/0.17.1/wrappers-linux",
@@ -551,6 +559,21 @@ FIXTURES = [
     for name, module in (("monotonic", "Monotonic"), ("release_acquire", "ReleaseAcquire"),
                          ("acquire_load", "AcquireLoad"), ("release_store", "ReleaseStore"),
                          ("early_read", "EarlyRead"))
+] + [
+    # pointer-atomics/check-publish.sh (C09, M01): publish.zig over an open allocator, its closed run
+    # and the run of each mutant.
+    (f"tests/roadmap/pointer-atomics/Publish/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/pointer-atomics/air/{v}/publish",
+     ["--namespace", f"Publish.V{v.replace('.', '_')}", "--prefix", "publish.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    (f"tests/roadmap/pointer-atomics/Publish/{module}/Gen.lean", f"tests/roadmap/pointer-atomics/{air}",
+     ["--namespace", f"Publish.{module.replace('/', '.')}", "--prefix", "publish_run.",
+      "--allocator-model", "translated"], "exact")
+    for air, module in (("air/0.17.1/publish_run", "Run"),
+                        ("mutants/air/relaxed_publish_run", "Mutant/RelaxedPublish"),
+                        ("mutants/air/free_before_join_run", "Mutant/FreeBeforeJoin"))
 ] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",

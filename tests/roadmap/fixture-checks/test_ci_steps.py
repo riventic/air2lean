@@ -122,8 +122,9 @@ class Joined(unittest.TestCase):
         def unit(step, name, run, **env):
             return {'name': 'test: ' + name, 'job': 'test', 'rows': ['row'], 'env': env, 'checks': [name],
                     'run': run, 'error': None, 'step': step, 'steps': [name], 'state': {'shared'}}
-        [merged] = CI.joined([unit(1, 'second', 'echo "2 $A $B"', B='x y'),
-                              unit(0, "it's first", 'false; echo hidden', A='one')])
+        [merged] = CI.joined([dict(unit(1, 'second', 'echo "2 $A $B"', B='x y'), tools=['node']),
+                              dict(unit(0, "it's first", 'false; echo hidden', A='one'), alone=True, tools=['rg'])])
+        self.assertEqual((merged['alone'], merged['uncached'], merged['tools']), (True, False, ['node', 'rg']))
         out = subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', merged['run']], capture_output=True, text=True)
         self.assertEqual((out.returncode, out.stdout), (1, "== test: it's first\n== test: second\n2  x y\n"))
         self.assertEqual(out.stderr, "failed: test: it's first\n")

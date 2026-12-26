@@ -196,10 +196,6 @@
    "peak_mib": 1037,
    "sha256": "81bff9fe28426231ba9ea8cd40a17aade817abd14789ef8d0983f110ac0718a2"
   },
-  "Proofs/Atomics/PtrPublish.lean": {
-   "peak_mib": 844,
-   "sha256": "46a963f7c312e07900630c6e6638637d912dfac8c4619703d8bc5ca3eaa5534d"
-  },
   "Proofs/Atomics/Relaxed.lean": {
    "peak_mib": 910,
    "sha256": "de50c783d4139c104c07f52b912773c4231fcb3b42eab549afebe2857c2b9de4"
@@ -2092,10 +2088,6 @@
    "peak_mib": 810,
    "sha256": "ba3885102e52f40e5e936051eff066608df5d48b84bbdf967d60404660eb336d"
   },
-  "tests/roadmap/byte-sentinel/Check.lean": {
-   "peak_mib": 501,
-   "sha256": "eb22db6148c37be5255825727f8d20a65ae77f334fcc94ea2e253404c2531401"
-  },
   "tests/roadmap/byte-sentinel/Pipeline.lean": {
    "peak_mib": 1644,
    "sha256": "3b516033c9f13036f57b41d26d53d6864c586abe46bc04d62d56604e3a76e725"
@@ -2672,10 +2664,6 @@
    "peak_mib": 1638,
    "sha256": "c5c22de7ef35a4a3b19db88e3059a8638d27b5d6a6149ec0c4af3d2c7bc8164a"
   },
-  "tests/roadmap/pointer-atomics/Mutants.lean": {
-   "peak_mib": 678,
-   "sha256": "0715d5f3fa74172e6e6a4de4c1b034bf12242b1881419a8aed2c8de0c904079d"
-  },
   "tests/roadmap/pointer-width/PointerWidth/Wasi/Gen.lean": {
    "peak_mib": 823,
    "sha256": "a2f389d64e75a74443341173bb67df45892d404984174698fc63e4e13393619d"
@@ -2735,14 +2723,6 @@
   "tests/roadmap/sc-order/Sc.lean": {
    "peak_mib": 509,
    "sha256": "740c515904c9aff35dc45c8f7effdae64067334406c176a55735eac1fe2ef5ed"
-  },
-  "tests/roadmap/sentinel-realloc/Check.lean": {
-   "peak_mib": 504,
-   "sha256": "0a141b94f9f064e9edab4870a6ddaab5b84674b337cbe42f6cedab79de7a32f0"
-  },
-  "tests/roadmap/sentinel-realloc/Pipeline.lean": {
-   "peak_mib": 1636,
-   "sha256": "44f149b6495d6b7968c55e8c5ae315f7f1151d1fbd625c17491570b34e50441d"
   },
   "tests/roadmap/sep-auto/SepAuto/Arith.lean": {
    "peak_mib": 1781,
