@@ -865,7 +865,7 @@ partial def instReason (f : Func) (tyOfInst : InstId → Option TyId) (regs : Ar
 
 /-- The registers (`Sem.regAlloc`) of `f`, by id. -/
 def registers (f : Func) : Array InstId :=
-  ((allInsts f.body).filterMap fun i => if (i.op matches .alloc) && Sem.regAlloc f i.id then some i.id else none)
+  ((allInsts f.body).filterMap fun i => if (i.op matches .alloc) && Sem.regAlloc f i.id i.ty then some i.id else none)
     |>.qsort (· < ·)
 
 def callsIn (f : Func) : Array String :=
@@ -1101,7 +1101,7 @@ partial def namedIn (f : Func) (t : TyId) : Array String := match f.types[t]? wi
 /-- A pointer operand of `f` that is not a register local's. -/
 def inMemory (f : Func) : Val → Bool :=
   let regs := (allInsts f.body).filterMap fun i =>
-    if (i.op matches .alloc) && Sem.regAlloc f i.id then some i.id else none
+    if (i.op matches .alloc) && Sem.regAlloc f i.id i.ty then some i.id else none
   fun | .inst x => !regs.contains x | _ => true
 
 /-- The struct types that `f` loads from memory, the items of its slices included. -/
@@ -2011,7 +2011,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       | none => (scalarOf k).enc (val k)
     let hyps (val : InstId → String) := " ".intercalate
       ((caps.toList.map fun (k, _) => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, {capVal val k}))") ++
-        cells.toList.map fun a => s!"(h{a} : env {a} = some ({tys[a]?.getD 0}, .cell {a}))")
+        cells.toList.map fun a => s!"(h{a} : env {a} = some ({tys[a]?.getD 0}, .cell {a} {tys[a]?.getD 0} []))")
     let hNames := " ".intercalate ((caps.toList.map fun (k, _) => s!"h{k}") ++ cells.toList.map fun a => s!"h{a}")
     let app (args : Array String) := s!"{gen}.loop{n}{String.join (args.toList.map (" " ++ ·))}"
     let again := s!"{gen}.again{n}"
@@ -2057,7 +2057,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
         s!"    (fun s m => {d}_loop{n}_body {bodyArgs} s m)",
         "    (by intro e; cases e <;> rfl) s m", ""]
     let canon := (caps.toList.map fun (k, _) => (k, capVal (s!"x{·}") k)) ++
-      cells.toList.map fun a => (a, s!"(.cell {a})")
+      cells.toList.map fun a => (a, s!"(.cell {a} {tys[a]?.getD 0} [])")
     let envTerm := canon.foldl (init := "(fun _ => none)") fun acc (k, v) =>
       s!"(Env.set {acc} {k} {tys[k]?.getD 0} {v})"
     let byEnv := " ".intercalate (List.replicate (caps.size + cells.size) "(by simp [env, Env.set])")
@@ -2103,7 +2103,7 @@ def loopCert (f : Func) (sh : CertShape) (ns gen air d : String) (calls : Bool)
       ((caps.toList.map fun (k, _) => match viewOf k with
         | some v => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, Value.slice {sliceOf v}))"
         | none => s!"(h{k} : env {k} = some ({tys[k]?.getD 0}, {(scalarOf k).enc ((scalarOf k).decT s!"(env.val {k})")}))") ++
-        cells.toList.map fun a => s!"(h{a} : env {a} = some ({tys[a]?.getD 0}, .cell {a}))")
+        cells.toList.map fun a => s!"(h{a} : env {a} = some ({tys[a]?.getD 0}, .cell {a} {tys[a]?.getD 0} []))")
     let hst := regs.toList.map fun a =>
         s!"(hc{a} : st.cells {a} = some {(cellScalar a).enc ((cellScalar a).decT s!"(st.cell {a})")})"
     let eqs := regs.toList.map fun a => s!"Frame.setCell_eq _ _ _ hc{a}"
@@ -2284,7 +2284,7 @@ private def CompleteDecl.loopHyps (decl : CompleteDecl) : String :=
     " ".intercalate <|
       ((info.caps.mapIdx fun i (id, _) =>
         s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, {decl.captureValue i id}))").toList ++
-        info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id}))")
+        info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id} {tys[id]?.getD 0} []))")
 
 private def CompleteDecl.loopHypNameArray (decl : CompleteDecl) : Array String :=
   match decl.loop with
@@ -2498,7 +2498,7 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
     s!"        (fun s{if mem then " m" else ""} => {hyp} {iterationArgs})",
     s!"        (by intro e; cases e <;> rfl) s{if mem then " m" else ""}"]
   let canon := (info.caps.mapIdx fun i (id, _) => (id, decl.captureValue i id)).toList ++
-    info.cells.toList.map fun id => (id, s!"(.cell {id})")
+    info.cells.toList.map fun id => (id, s!"(.cell {id} {tys[id]?.getD 0} [])")
   let envTerm := canon.foldl (init := "(fun _ => none)") fun env (id, value) =>
     s!"(Env.set {env} {id} {tys[id]?.getD 0} {value})"
   let byEnv := " ".intercalate (List.replicate canon.length "(by simp [env, Env.set])")
@@ -2529,7 +2529,7 @@ private def CompleteDecl.loopClosure (decl : CompleteDecl) (head hyp ns gen air 
   let captureHyps := (info.caps.mapIdx fun i (id, _) =>
       let value := if (decl.viewAt i).isSome then decl.captureValue i id else (scalar id).enc (decode i id)
       s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, {value}))").toList ++
-    info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id}))"
+    info.cells.toList.map fun id => s!"(h{id} : env {id} = some ({tys[id]?.getD 0}, .cell {id} {tys[id]?.getD 0} []))"
   let cellHyps := regs.toList.map fun id =>
     s!"(hc{id} : st.cells {id} = some {(cellScalar id).enc ((cellScalar id).decT s!"(st.cell {id})")})"
   let eqs := regs.toList.map fun id => s!"Frame.setCell_eq _ _ _ hc{id}"
