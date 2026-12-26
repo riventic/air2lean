@@ -330,7 +330,7 @@ again such a run. A stop of another kind (yield, futex, spawn, join, …) has no
   (`Holds.retire`: a byte keeps its location or has none, and a tag constraint allows none);
   the thread rules see a retirement as an `FStepIn` whenever the removed bytes are not the
   frame's (`FStepIn.retire`). `Os.munmap` and `Os.mremap` are no longer `Tame` (the layout
-  shrinks); `Tame.munmap_mono`/`mremap_mono` keep their address and liveness facts.
+  shrinks); `Tame.munmap_mono`/`remapPages_mono` keep their address and liveness facts.
 * **S3 — `fsym` backend** (fsym-engine lane, ledger #8): the record `TLogic` (`FLogic` without
   `ofTotal`); `@[fsym]` rules with `FTTriple`/`FTTotalTriple` conclusions; in a thread goal only
   thread rules apply (an `FTotalTriple` rule there would be unsound).
@@ -483,6 +483,14 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
   footprint entries are of threads that own a share of it, so the shares' owner reads and writes
   it after the join. Client: `tests/roadmap/try-pointers/lifetimes` (two readers of one union, two
   writers, on every schedule).
+* **Resources through atomic words** (`Sync/ViewWords.lean`): the protocol of programs that publish a
+  resource with a store and take it after a load, over the parts that `ScWords` also uses
+  (`Sync/Words.lean`). A word holds integers of 4 or 8 bytes, or pointers of 8. Each thread has a view (how
+  many writes of each word happened before it); a store by a thread that knows every write of its word
+  leaves a resource `Q i a` with the write, a release store also gives the thread's view to the
+  write, and an acquire load, a join and a spawn pass views on. `ViewWords.take` gives a write's
+  resource to a thread that knows the write. No RMWs. Client: `tests/roadmap/pointer-atomics/Publish`
+  (a pointer to a new allocation, for every allocator).
 * **A sync object made after a join** (`Conc/Phase.lean`, `Sync/ForkJoinFirst.lean`): `phased P₁ P₂` is
   the protocol of a whole program that runs under `P₁` until `main` has joined every thread it spawned,
   and under `P₂` from then on. `ForkJoin.first C` is such a `P₁` for helpers that share no atomic word;
@@ -606,7 +614,7 @@ code is the **one weakest precondition `Proto.WP`** with an opt-in turn cost. Th
   `duty ℓ`, `Core/Turns.lean`), which no update mints (`turnCost`, `Thread/TurnCost.lean`; for a lock
   `FLock.Counts`, `Sync/LockTurns.lean`).
 * **#178 theorems to state again**: `Proofs/Threads/Disjoint` (`disjoint`) and
-  `Proofs/Atomics/PtrPublish` (`publishRead`).
+  `publishRead` (`tests/roadmap/pointer-atomics/Publish`).
 
 ## No bridge from legacy thread triples
 

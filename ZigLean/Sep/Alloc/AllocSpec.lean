@@ -279,13 +279,6 @@ theorem FAllocSpec.congr {L : FLogic} {vt vt' : RawVTable} {ctx : Ptr} {I : FAll
     L.congr (hm s k n ra) (h.remap s k n ra φ bs h1 h2 h3 h4 h5)
   free s k ra φ bs h1 h2 h3 := L.congr (hf s k ra) (h.free s k ra φ bs h1 h2 h3)
 
-/-- The four entries keep the atomic layout and every block's address. -/
-structure VTame (vt : RawVTable) (ctx : Ptr) : Prop where
-  alloc : ∀ len k ra, Tame (vt.alloc ctx len k ra)
-  resize : ∀ s k n ra, Tame (vt.resize ctx s k n ra)
-  remap : ∀ s k n ra, Tame (vt.remap ctx s k n ra)
-  free : ∀ s k ra, Tame (vt.free ctx s k ra)
-
 /-! ## Building blocks of allocator invariants -/
 
 /-- `pshare` of a pointer into block `b` is `b`'s share. -/

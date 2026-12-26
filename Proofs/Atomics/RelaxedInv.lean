@@ -544,6 +544,7 @@ theorem read_race {G : ThreadId → Gh} {m : Mem} (hi : Inv G m) (hc : m.current
   refine race_of he hb (by rw [ho, hl]; decide) (by rw [ho]; decide) (by decide) (by rw [hl]; decide)
     ?_ (err := .illegal)
     (by rw [hk]; rfl) hsolo
+    (by obtain ⟨⟨blk, hblk, -, -, hK, -⟩, -⟩ := hi.blks; cases blk; cases hK; simp [Mem.isErrno, hblk])
   rw [hc]
   simp only [VClock.concurrent, Bool.and_eq_true, Bool.not_eq_true']
   refine ⟨VClock.le_eq_false (i := 1) ?_, VClock.le_eq_false (i := 0) ?_⟩

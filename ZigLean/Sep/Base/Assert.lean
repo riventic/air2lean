@@ -196,7 +196,6 @@ theorem bytesAt_store_core (hb : bytesAt p A S K bs h) (hm : m.heap = h ∪ hF)
         ((m.recordAt b (p.off.toNat + k) bs'.size .write).write b blk (p.off.toNat + k) bs').heap =
           h' ∪ hF ∧ bytesAt p A S K (writeBytes bs k bs') h' := by
   obtain ⟨b, blk, hacc, hblk, hA, hS, -⟩ := bytesAt_access hb hm hq hn hk ha
-  have hlo := access_lo hacc
   obtain ⟨hqb, -, hl, hq0, hbound, -, -⟩ := access_eq hacc
   obtain ⟨b', hpb, h0, hown⟩ := id hb
   have hbb : b' = b := by
@@ -204,6 +203,9 @@ theorem bytesAt_store_core (hb : bytesAt p A S K bs h) (hm : m.heap = h ∪ hF)
     rw [this, hpb] at hqb; exact Option.some.inj hqb
   subst hbb
   have hnr' := hnr b' hpb
+  have hlo : blk.kind.mappedLo ≤ p.off.toNat + k := by
+    obtain ⟨blk', hblk', hlo⟩ := Mem.heap_some_lo (bytesAt_cell hb hm hpb (j := k) (by omega))
+    rw [hblk] at hblk'; cases hblk'; exact hlo
   have hK : blk.kind = K := by
     obtain ⟨blk', hblk', -, _, hc⟩ := Mem.heap_some (bytesAt_cell hb hm hpb (j := k) (by omega))
     rw [hblk] at hblk'; cases hblk'

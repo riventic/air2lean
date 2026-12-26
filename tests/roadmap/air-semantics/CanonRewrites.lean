@@ -12,12 +12,13 @@ a hand-built raw function on which the rewrite's own condition decides the outco
   differs from its pattern in exactly the condition that makes the rewrite meaning-preserving
   (a read before the copy's store, a write between a load and its item read, a whole-array load
   through an address that another thread can have, a signed `0 <= x`,
-  a pointer comparison repeated after a call, a read placeholder or lane pointer, a load that is
+  a pointer comparison repeated after a call or an atomic op, a read placeholder or lane pointer, a load that is
   no pointer formation);
 * a rewrite that only renames or renumbers must give the one right result (an integer `bit_and`
-  stays, an `arg` takes its runtime slot, a call receives the error return trace), and decoding
-  must rank (`decodeRaw`) and accept a canonical function only where it decodes as itself
-  (`decodesAsItself`), which binds `argRanks` (`CanonTags.lean`).
+  stays, an `arg` takes its runtime slot, a call receives the error return trace, a trace that is set
+  after a use of it is rejected), and decoding must rank and resolve the trace (`decodeRaw`) and accept
+  a canonical function only where it decodes as itself (`decodesAsItself`), which binds `argRanks` and
+  `errTraces` (`CanonTags.lean`).
 
 These are negative tests of the rewrites, not preservation proofs: the rewrites stay trusted.
 `lean --run` prints one `check ok <name>` or `check FAILED <name>` line per check and fails when
@@ -116,11 +117,22 @@ def bitAnd (t : TyId) : RawFunc :=
 /-- A runtime parameter after a `void` one and five `comptime` ones: source index 5, slot 1. -/
 def ranked : RawFunc := fn .v0_16_0 #[tVoid, tU8] #[arg 0 tU8 5, ret 1 (.inst 0)]
 
+/-- `canon.g()`, which takes the error return trace. -/
+def tracedCall : RawInst :=
+  { inst 0 "call" tU8 with callee := some (.func "canon.g" false), errTrace := some (some tTrace) }
+
 /-- A function with the hidden trace parameter that calls one that takes it too. -/
 def traced : RawFunc :=
-  let call : RawInst :=
-    { inst 0 "call" tU8 with callee := some (.func "canon.g" false), errTrace := some (some tTrace) }
-  { fn .v0_16_0 #[] #[call, ret 1 (.inst 0)] with errTrace := some (some tTrace) }
+  { fn .v0_16_0 #[] #[tracedCall, ret 1 (.inst 0)] with errTrace := some (some tTrace) }
+
+/-- `traced` with a trace of its own, the pointer `%2`, set before the call, or after it (`late`). -/
+def tracedOwn (late : Bool) (t : TyId := tPU8) : RawFunc :=
+  let set := #[inst 2 "alloc" t, inst 3 "set_err_return_trace" tVoid #[.inst 2]]
+  { traced with body := (if late then #[tracedCall] ++ set else set ++ #[tracedCall]).push (ret 1 (.inst 0)) }
+
+/-- What `errTraces` makes of `f`: the parameters, and each instruction's ID, tag, parameter and operands. -/
+def resolved (f : RawFunc) : Option (Array TyId × Array (InstId × String × Option Nat × Array Val)) :=
+  (errTraces f).toOption.map fun f => (f.params, f.body.map fun i => (i.id, i.tag, i.param, i.args))
 
 /-- A placeholder (`bitcast` of 0 to `*u8`) that a `load` reads. -/
 def readPlaceholder : RawFunc :=
@@ -221,6 +233,13 @@ def ptrDupPastCall : RawFunc := ptrDup #[callG 7]
 call, the second after it. -/
 def ptrDupCompareBeforeCall : RawFunc := ptrDup #[] #[callG 7]
 
+def atomicLoad (id : InstId) (p : Val) : RawInst :=
+  { inst id "atomic_load" tU8 #[p] with order := some "seq_cst" }
+
+/-- An atomic load between the two pointer comparisons' checks: in a concurrent function the thread
+stops there, and goes on from the memory that the other threads left (`CanonConc.sync_not_ub`). -/
+def ptrDupPastAtomic : RawFunc := ptrDup #[atomicLoad 7 (.inst 0)]
+
 /-- A load through a C pointer, a safety check, then the loaded value: the load is no pointer
 formation (it reads the memory), so it stays before the check. -/
 def loadBeforeCheck : RawFunc :=
@@ -235,6 +254,12 @@ def formationBeforeCall : RawFunc :=
     { inst 3 "call" tVoid with callee := some (.func "canon.g" false) }, check 4 1,
     inst 8 "load" tU8 #[.inst 2], ret 9 (.inst 8)]
 
+/-- `formationBeforeCall` with an atomic load for the call. -/
+def formationBeforeAtomic : RawFunc :=
+  fn .v0_16_0 #[tCPtr, tBool, tPU8] #[arg 0 tCPtr 0, arg 1 tBool 1, arg 5 tPU8 2,
+    inst 2 "ptr_add" tCPtr #[.inst 0, .int tU64 1], atomicLoad 3 (.inst 5), check 4 1,
+    inst 8 "load" tU8 #[.inst 2], ret 9 (.inst 8)]
+
 def unchanged (name : String) (rewrite : RawFunc → RawFunc) (f : RawFunc) : String × Bool :=
   (name, rewrite f == f)
 
@@ -246,10 +271,21 @@ def checks : List (String × Bool) := [
   ("decode.ranks", ((decodeRaw ranked).toOption.map fun f => f.body.map (·.param)) == some #[some 1, none]),
   ("decode.self.unranked", !decodesAsItself ranked),
   ("decode.self.ranked", (argRanks ranked).toOption.any decodesAsItself),
-  -- The trace parameter is the new last one (instruction 2), and the call passes it.
-  ("errTraces.call", ((errTraces traced).toOption.map fun f =>
-      (f.params, f.body.map fun i => (i.id, i.tag, i.param, i.args))) ==
-    some (#[tTrace], #[(2, "arg", some 0, #[]), (0, "call", none, #[.inst 2]), (1, "ret", none, #[.inst 0])])),
+  ("decode.traces", ((decodeRaw traced).toOption.map (·.params)) == some #[tTrace]),
+  ("decode.self.traced", !decodesAsItself traced),
+  ("decode.self.resolved", (errTraces traced).toOption.any decodesAsItself),
+  -- The trace parameter is the new last one (instruction 2), a local holds it, and the call passes
+  -- the value that it reads from the local.
+  ("errTraces.call", resolved traced == some (#[tTrace], #[(2, "arg", some 0, #[]),
+      (3, "alloc", none, #[]), (4, "store", none, #[.inst 3, .inst 2]), (5, "bitcast", none, #[.inst 3]),
+      (6, "load", none, #[.inst 5]), (0, "call", none, #[.inst 6]), (1, "ret", none, #[.inst 0])])),
+  -- The function's own trace (a pointer, so wrapped for the callee) takes the place of the parameter's.
+  ("errTraces.set", resolved (tracedOwn false) == some (#[tTrace], #[(4, "arg", some 0, #[]),
+      (2, "alloc", none, #[]), (5, "alloc", none, #[]), (6, "store", none, #[.inst 5, .inst 2]),
+      (7, "bitcast", none, #[.inst 5]), (9, "load", none, #[.inst 7]), (8, "wrap_optional", none, #[.inst 9]),
+      (0, "call", none, #[.inst 8]), (1, "ret", none, #[.inst 0])])),
+  ("errTraces.set.late", (resolved (tracedOwn true)).isNone),
+  ("errTraces.set.optional", (resolved (tracedOwn false tTrace)).isNone),
   unchanged "dropDeadAllocPlaceholders.read" dropDeadAllocPlaceholders readPlaceholder,
   unchanged "dropDeadRuntimeLanePtrs.read" dropDeadRuntimeLanePtrs readLanePtr,
   unchanged "forwardReadOnlyCopies.read.before.store" forwardReadOnlyCopies readBeforeStore,
@@ -348,8 +384,10 @@ def checks : List (String × Bool) := [
   unchanged "dropTrueChecks.signed" dropTrueChecks signedCheck,
   unchanged "dropTrueChecks.ptr.past.call" dropTrueChecks ptrDupPastCall,
   unchanged "dropTrueChecks.ptr.compared.before.call" dropTrueChecks ptrDupCompareBeforeCall,
+  unchanged "dropTrueChecks.ptr.past.atomic" dropTrueChecks ptrDupPastAtomic,
   unchanged "sinkPastChecks.load" sinkPastChecks loadBeforeCheck,
-  unchanged "sinkPastChecks.call" sinkPastChecks formationBeforeCall]
+  unchanged "sinkPastChecks.call" sinkPastChecks formationBeforeCall,
+  unchanged "sinkPastChecks.atomic" sinkPastChecks formationBeforeAtomic]
 
 end CanonRewrites
 

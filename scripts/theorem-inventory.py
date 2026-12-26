@@ -847,7 +847,7 @@ def results(root: Path, inv: dict, runs: bool = True,
 DATA_TYPE = re.compile(r'Env|Placement|Mem|Nat|Nat → Nat|Error|Io|BitVec \d+|Except ErrName \(BitVec \d+\)'
                        r'|(?:Zig\.Os\.)?HasEnv')
 # The hypotheses that every differential run meets: its environment is `⟨.any, .available⟩`
-# (tests/diff/Concurrent.lean `runWith`), and a `.stackOverflow` run is no exact match (STK-01).
+# (tests/diff/Concurrent.lean `diffEnv`), and a `.stackOverflow` run is no exact match (STK-01).
 RUN_HYPOTHESIS = re.compile(r'env\.spawn = \.available'
                             r'|\(Sched\.run env dispatch .*\)\.run = some \(\.ok \(v, m\)\)|e ≠ \.stackOverflow')
 

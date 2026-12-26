@@ -36,8 +36,8 @@ instance that the flags name: merge or cancel quotients (`Simplified`), make any
 reciprocal (`Reciprocal`), then evaluate any association, commutation and contraction (`Rearranged`). The
 strict result is one (`permitted_eval`).
 
-These are theorems about IEEE evaluations. That a compiler produces one of them is the proposed premise
-MTH-09, not accepted yet (`ZigLean/Float/FastOps.lean`, Open premise).
+These are theorems about IEEE evaluations. That a compiler produces one of them is the premise
+MTH-09 (`ZigLean/Float/FastOps.lean`, Premise).
 -/
 
 namespace Zig

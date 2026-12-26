@@ -1,5 +1,5 @@
 import Air2Lean.Sem
-import Air2Lean.SemUb
+import Air2Lean.SemTree
 
 /-!
 # Function-body rewrites and the whole program
@@ -14,7 +14,7 @@ renaming) change only a function's body. This module states once what they share
 * the program analyses that fix the policy (`memoryFunctions`, `concFunctions`,
   `callGroups`) read each function only through its name, its globals and types, and its
   local memory, sync, shared-step, task and callee facts (`tickPolicy_map`);
-* a whole-program lift (`run_map`, `runOn_map`): rewriting every function of a program by a
+* a whole-program lift (`run_map`, `runOn_map`, `runConc_map`): rewriting every function of a program by a
   rewrite that preserves each function's execution and the program's policies preserves the
   program's semantics.
 
@@ -37,16 +37,14 @@ theorem copyAlloc_eq (f : Func) (a : InstId) (pt : TyId) :
 /-- `f` with the body `b`, everything else unchanged. -/
 def _root_.Air2Lean.Func.withBody (f : Func) (b : Array Inst) : Func := { f with body := b }
 
+variable {M : Type → Type} {Tgt : Type}
+
 section WithBody
 variable (f : Func) (b : Array Inst)
 
 theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b) env v = operand f env v := rfl
 
 theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b) env v = cellVal f env v := rfl
-
-theorem allocVal_withBody {i : Inst} (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty)
-    (size align : Nat) : allocVal (f.withBody b) i size align = allocVal f i size align := by
-  simp only [allocVal, h]
 
 theorem refStore_withBody (env : Env) (p v : Val) :
     refStore (f.withBody b) env p v = refStore f env p v := rfl
@@ -70,6 +68,18 @@ theorem layoutOf_withBody : layoutOf (f.withBody b) = layoutOf f := rfl
 
 theorem ptrAlignOf_withBody (t : TyId) : ptrAlignOf (f.withBody b) t = ptrAlignOf f t := rfl
 
+/-- An `alloc` that has the same class with the body `b` binds the same address in the same frame. -/
+theorem allocVal?_withBody (c : Ctx M) {i : Inst}
+    (h : copyAlloc (c.func.withBody b) i.id i.ty = copyAlloc c.func i.id i.ty) :
+    allocVal? (c.func.withBody b) c.slots i = allocVal? c.func c.slots i := by
+  simp only [allocVal?, h]
+
+/-- An `alloc` that has the same class with the body `b` has the same stack block. -/
+theorem slotOf_withBody {i : Inst} (hr : regAlloc (f.withBody b) i.id = regAlloc f i.id)
+    (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty) :
+    slotOf (f.withBody b) i = slotOf f i := by
+  simp only [slotOf, hr, h, pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]
+
 theorem caseHit_withBody (env : Env) (s : Bool) {w : Nat} (x : BitVec w) (sc : SwitchCase) :
     caseHit (f.withBody b) env s x sc = caseHit f env s x sc := rfl
 
@@ -77,8 +87,13 @@ theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b) env i =
   obtain ⟨id, ty, op⟩ := i
   cases op <;> rfl
 
-theorem retLoadVal_withBody (env : Env) (id : InstId) (p : Val) :
-    retLoadVal (f.withBody b) env id p = retLoadVal f env id p := rfl
+theorem evalStep_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (i : Inst) :
+    (evalStep (f.withBody b) env i : StateT Frame M Value) = evalStep f env i := by
+  obtain ⟨id, ty, op⟩ := i
+  cases op <;> rfl
+
+theorem retLoadVal_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (id : InstId) (p : Val) :
+    (retLoadVal (f.withBody b) env id p : StateT Frame M Value) = retLoadVal f env id p := rfl
 
 theorem valOkIn_withBody (n : Nat) (t : TyId) (v : Value) :
     valOkIn (f.withBody b) n t v = valOkIn f n t v := by
@@ -95,19 +110,78 @@ theorem argsOk_withBody (ts : List TyId) (args : List Value) :
   | nil => cases args <;> rfl
   | cons t ts ih => cases args <;> simp only [argsOk, valOkIn_withBody, ih]
 
-theorem iteration_withBody (c : Ctx) {α : Type} (body : SM α) :
+theorem iteration_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) {α : Type} (body : StateT Frame M α) :
     iteration { c with func := c.func.withBody b } body = iteration c body := rfl
+
+theorem callValue_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
+    (worker : Option String) (args : Array Val) :
+    (callValue { c with func := c.func.withBody b } env name worker args : StateT Frame M Value) =
+      callValue c env name worker args := rfl
 
 end WithBody
 
+/-! ## Direct calls read the environment only through their operands -/
+
+section Calls
+
+/-- `u` under `E₁` is the operand `v` under `E₂`: the same value and type. -/
+def SameVal (f : Func) (E₁ E₂ : Env) (u v : Val) : Prop :=
+  operand f E₁ u = operand f E₂ v ∧ operandTy E₁ u = operandTy E₂ v
+
+theorem mapM_same {f : Func} {E₁ E₂ : Env} (g : Val → Val) : ∀ l : List Val,
+    (∀ v ∈ l, SameVal f E₁ E₂ (g v) v) → (l.map g).mapM (operand f E₁) = l.mapM (operand f E₂)
+  | [], _ => by simp only [List.map_nil, List.mapM_nil]
+  | v :: l, h => by
+    simp only [List.map_cons, List.mapM_cons, (h v List.mem_cons_self).1,
+      mapM_same g l fun w hw => h w (List.mem_cons_of_mem _ hw)]
+
+/-- A bound concurrent call runs its row on the values of its operands. -/
+theorem evalBound_congr (T : SpawnTargets Tgt) {f : Func} {E₁ E₂ : Env} (fn : ThreadFn)
+    (worker : Option String) (g : Val → Val) (l : List Val) (h : ∀ v ∈ l, SameVal f E₁ E₂ (g v) v) :
+    evalBound T f E₁ fn worker (l.map g) = evalBound T f E₂ fn worker l := by
+  unfold SameVal at h
+  rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩ <;>
+    simp only [List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true, and_true] at h <;>
+    cases fn <;> simp only [List.map_cons, List.map_nil, evalBound, packedOperand, h]
+
+/-- A direct call reads the environment only through its operands. -/
+theorem callValue_congr [Monad M] [BodyMonad M Tgt] (c : Ctx M) {E₁ E₂ : Env} (name : String)
+    (worker : Option String) (g : Val → Val) (args : Array Val)
+    (h : ∀ v ∈ args.toList, SameVal c.func E₁ E₂ (g v) v) :
+    (callValue c E₁ name worker (args.map g) : StateT Frame M Value) = callValue c E₂ name worker args := by
+  obtain ⟨l⟩ := args
+  simp only [List.map_toArray] at h ⊢
+  unfold callValue
+  cases hb : boundFn? c.func name with
+  | none => simp only [mapM_same g l h]
+  | some fn =>
+    by_cases hg : fn = .groupAsync
+    · subst hg
+      rcases l with _ | ⟨a, _ | ⟨b, _ | ⟨d, _ | ⟨e, l⟩⟩⟩⟩ <;>
+        first
+        | (simp only [SameVal, List.forall_mem_cons, List.not_mem_nil, false_implies, implies_true,
+            and_true] at h
+           simp only [List.map_cons, List.map_nil, h]
+           done)
+        | exact congrArg liftC (evalBound_congr _ _ _ g _ h)
+    · cases fn <;> first
+        | exact absurd rfl hg
+        | exact congrArg liftC (evalBound_congr _ _ _ g l h)
+
+end Calls
+
 /-! ## The program enters a body only through its tick policy -/
 
-theorem iteration_prog (c : Ctx) (q : Prog) (h : q.ticked c.func.name = c.prog.ticked c.func.name)
-    {α : Type} (body : SM α) : iteration { c with prog := q } body = iteration c body := by
+section Prog
+variable [Monad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] [BodyMonad M Tgt]
+
+omit [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M] in
+theorem iteration_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.ticked c.func.name)
+    {α : Type} (body : StateT Frame M α) : iteration { c with prog := q } body = iteration c body := by
   simp only [iteration, h]
 
 /-- A body runs the same in every program with the same loop-tick policy for its function. -/
-theorem execBody_prog (c : Ctx) (q : Prog) (h : q.ticked c.func.name = c.prog.ticked c.func.name) :
+theorem execBody_prog (c : Ctx M) (q : Prog) (h : q.ticked c.func.name = c.prog.ticked c.func.name) :
     ∀ l env, execBody { c with prog := q } l env = execBody c l env := by
   apply execBody.induct c
     (motive2 := fun i rest env => execInst { c with prog := q } i rest env = execInst c i rest env)
@@ -139,15 +213,16 @@ theorem execBody_prog (c : Ctx) (q : Prog) (h : q.ticked c.func.name = c.prog.ti
     try rfl
 
 /-- A function runs the same in every program with the same tick policy for it. -/
-theorem execFunc_prog (p q : Prog) (o : Oracle) (f : Func) (args : List Value)
+theorem execFunc_prog (p q : Prog) (o : Oracle M) (f : Func) (args : List Value)
     (h : q.tickPolicy f.name = p.tickPolicy f.name) : execFunc q o f args = execFunc p o f args := by
   have hl : q.ticked f.name = p.ticked f.name := congrArg TickPolicy.loop h
   have he : q.entryTicked f.name = p.entryTicked f.name := congrArg TickPolicy.entry h
   have hf : q.framed f.name = p.framed f.name := congrArg TickPolicy.frame h
-  have hb := execBody_prog ⟨p, f, args, o, fun _ => none⟩ q hl f.body.toList (fun _ => none)
-  simp only [execFunc, he, hf]
+  have hb := fun slots => execBody_prog ⟨p, f, args, o, fun _ => none, slots⟩ q hl f.body.toList (fun _ => none)
   simp only at hb
-  rw [hb]
+  simp only [execFunc, he, hf, hb]
+
+end Prog
 
 /-! ## The program analyses read each function through its local facts -/
 
@@ -271,25 +346,52 @@ theorem runOn_map (p q : Prog) (names : List String) (g : Func → Func) (hq : q
     have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
     rw [runOn_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
 
-/-- **A relation of the bodies is a relation of the functions**: `f` and `f` with the body `b`, whose
-bodies run in the relation `r` from the empty frame and environment. The argument check, the entry
+open Lean.Order in
+/-- `runOn_map` with concurrent functions: the rewrite also preserves the semantics of the functions in
+`conc`, for every scheduler and every memory at each sync op. -/
+theorem runConc_map (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) (names conc : List String)
+    (g : Func → Func)
+    (hq : q.funcs = p.funcs.map g) (hname : ∀ f, (g f).name = f.name)
+    (hpol : ∀ name, q.tickPolicy name = p.tickPolicy name) (hon : runOn q names = runOn p names)
+    (hexec : ∀ o, (o = runConc Tgt p names conc ∨ o = runConc Tgt q names conc) → ∀ f args,
+      execFunc q o (g f) args = execFunc q o f args) :
+    runConc Tgt q names conc = runConc Tgt p names conc := by
+  apply PartialOrder.rel_antisymm
+  · refine runConc_le_of_fixpoint q names conc _ (runOn p names) (hon ▸ PartialOrder.rel_refl) ?_
+      fun _ args hn => runConc_of_not_mem hn args
+    intro name f' args hn hf' _
+    rw [lookup_map p q g hq hname] at hf'
+    obtain ⟨f, hf, rfl⟩ := Option.map_eq_some_iff.mp hf'
+    rw [hexec _ (.inl rfl), execFunc_prog p q _ f args (hpol _), runConc_of_lookup hn hf]
+  · refine runConc_le_of_fixpoint p names conc _ (runOn q names) (hon ▸ PartialOrder.rel_refl) ?_
+      fun _ args hn => runConc_of_not_mem hn args
+    intro name f args hn hf _
+    have hgf : q.lookup name = some (g f) := by rw [lookup_map p q g hq hname, hf]; rfl
+    rw [runConc_of_lookup hn hgf, hexec _ (.inr rfl), execFunc_prog p q _ f args (hpol _)]
+
+/-- **A relation of the bodies is a relation of the functions**: `f` and `f` with the body `b`, which
+have the same stack blocks, and whose bodies run in the relation `r` from the empty frame and
+environment at every placement of the blocks. The argument check, the entry
 tick, the frame's charge and the frees at the return read nothing of the body. -/
-theorem execFunc_of_body {r : Rel} (prog : Prog) (o : Oracle) (f : Func) (b : Array Inst)
-    (args : List Value)
-    (hs : RlM r
-      ((execBody ⟨prog, f, args, o, fun _ => none⟩ f.body.toList (fun _ => none)).run {})
-      ((execBody ⟨prog, f.withBody b, args, o, fun _ => none⟩ b.toList (fun _ => none)).run {})) :
+theorem execFunc_of_body [Monad M] [LawfulMonad M] [∀ α, Lean.Order.CCPO (M α)] [Lean.Order.MonoBind M]
+    [MonadExceptOf Zig.Error M] [BodyMonad M Tgt] [LawfulBody M] {r : Rel} (prog : Prog) (o : Oracle M)
+    (f : Func) (b : Array Inst) (args : List Value)
+    (hslots : slotsOf (f.withBody b) = slotsOf f)
+    (hs : ∀ slots, RlM r
+      ((execBody ⟨prog, f, args, o, fun _ => none, slots⟩ f.body.toList (fun _ => none)).run {})
+      ((execBody ⟨prog, f.withBody b, args, o, fun _ => none, slots⟩ b.toList (fun _ => none)).run {})) :
     RlM r (execFunc prog o f args) (execFunc prog o (f.withBody b) args) := by
-  simp only [execFunc, argsOk_withBody, show (f.withBody b).params = f.params from rfl,
+  simp only [execFunc, hslots, argsOk_withBody, show (f.withBody b).params = f.params from rfl,
     show (f.withBody b).name = f.name from rfl, show (f.withBody b).body = b from rfl]
   by_cases h : argsOk f f.params.toList args = true
   · simp only [h, ↓reduceIte]
-    have hk := RlM.bind hs fun (p : Exit × Frame) => RlM.refl (do
-      p.2.blocks.forM Zig.free
-      if prog.framed f.name then Zig.leaveFrame
+    have hk := RlM.bind_right (x := (allocSlots (slotsOf f) : M _)) fun slots =>
+      RlM.bind (hs slots) fun (p : Exit × Frame) => RlM.refl (do
+      slots.reverse.forM fun s => BodyMonad.mem (Zig.free s.2)
+      if prog.framed f.name then BodyMonad.mem Zig.leaveFrame
       match p.1 with
       | .ret v => pure v
-      | _ => StateT.lift stuck : MemM Value)
+      | _ => BodyMonad.mem (StateT.lift stuck) : M Value)
     by_cases ht : prog.entryTicked f.name = true <;> by_cases hf : prog.framed f.name = true <;>
       simp only [ht, hf, Bool.false_eq_true, ↓reduceIte] at hk ⊢ <;>
       first

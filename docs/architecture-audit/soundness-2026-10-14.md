@@ -460,7 +460,7 @@ refusal. The regressions are in `Regression.lean`, and the runtime controls are 
   (`osfmk/kern/zalloc.h:383–390`), and the kalloc-type zone of `ull_zone` never is
   (`zalloc.c:8795`, `:8805`). `EDOM` (`:646`, `:1012`) needs another opcode at the key. The rows
   make every op other than `COMPARE_AND_WAIT` `.unspecified`, but `os_unfair_lock`'s
-  `UL_UNFAIR_LOCK` at a `std.Thread.Mutex` word on macOS stays a gap of the STD-06 hand rows
+  `UL_UNFAIR_LOCK` at a `std.Thread.Mutex` word on macOS stays a gap of the lock's rows
   ([finding 4](#s6-hand-rows)). The regression is `ulock_wait_nwaiters`.
 * **Process-shared and 64-bit ulock (fail closed, unchanged).** These requests stay
   `.unspecified`, outside the process-local 32-bit model.
@@ -512,7 +512,7 @@ row `s6-futex-hand-rows` lists what is still transitional and when it is deleted
 | D1: the OS wake rows are bound (`os.linux.futex_3arg`, `os.linux.futex_wake` for 0.14.1, libc's `__ulock_wake`; OSF-02) | done |
 | D2: `Thread.Futex.wake` (0.14.1, 0.15.2) is translated down to them; its hand row is deleted | done (decisions below; premise THR-12) |
 | D3: `Thread.Futex.wait` (0.14.1, 0.15.2) is translated down to the OS wait rows; its hand row is deleted | done (maintainer decision 2026-12-21: `FLock.Fits` PartStep; the big-endian targets reject the call, OSF-01 is unchanged) |
-| F: `os_unfair_lock_*` are OS rows (OSL-01); the STD-06 rows are deleted | open |
+| F: `os_unfair_lock_*` are OS rows (OSL-01); the STD-06 rows are deleted | done: `Thread.Mutex.DarwinImpl` is translated over `extern:os_unfair_lock_lock`/`_unlock`/`_trylock` (`ZigLean/Os/UnfairLock.lean`); the `-EDOM` of a `COMPARE_AND_WAIT` at a lock word stays a gap |
 | E: the `Io` futex is a contract that `Io.Threaded`'s translated code proves; the last STD-05 rows are deleted | open |
 
 **Obstruction of D2 (2026-11-24, for the maintainer).** The hand wake has no loop. The translated

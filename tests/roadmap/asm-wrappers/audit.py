@@ -19,7 +19,6 @@ With `--assurance REPORT` (scripts/assumptions.py output), also:
 from __future__ import annotations
 
 import argparse
-import json
 from pathlib import Path
 import re
 import sys
@@ -27,6 +26,9 @@ import tomllib
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+import assurance_report  # noqa: E402
+
 SHIPPED = ("ZigLean", "Proofs", "Air2Lean", "tools")
 HARNESS_LEAN = ("Interp.lean", "Runner.lean")
 FORBIDDEN_IN_HARNESS = re.compile(
@@ -109,7 +111,7 @@ def main() -> int:
     args = parser.parse_args()
     issues = static_issues()
     if args.assurance:
-        issues += report_issues(json.loads(args.assurance.read_text()))
+        issues += report_issues(assurance_report.load(args.assurance))
     for issue in issues:
         print(f"asm-wrappers audit: {issue}", file=sys.stderr)
     if issues:

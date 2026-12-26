@@ -5,8 +5,8 @@ import Air2Lean.Renumber
 
 `Renumber.execFunc_rename` relates one function before and after `renumber` inside one program.
 This module lifts it to whole programs: renaming every function's instruction IDs by an
-injective map (one map per function) preserves `run` and `runOn` of the program
-(`run_renumber`, `runOn_renumber`).
+injective map (one map per function) preserves `run`, `runOn` and `runConc` of the program
+(`run_renumber`, `runOn_renumber`, `runConc_renumber`).
 
 The lift needs the program's step-tick policies (`Program.tickPolicy`) to be the same. They are
 computed from every body by `memoryFunctions`, `concFunctions` and `callGroups`, which read each
@@ -23,7 +23,8 @@ one renamed, from one lemma per named instruction test of `Memory.lean`.
 
 namespace Air2Lean.Renumber
 
-open Zig Air2Lean.Sem
+open Zig hiding Env
+open Air2Lean.Sem
 
 variable {ρ : InstId → InstId}
 
@@ -145,8 +146,8 @@ theorem isSpinHint_ren (source : String) (vol : Bool) (clobbers : Array String)
   cases vol <;> simp [Op.isSpinHint, isEmpty_map]
 
 /-- **The effects of a renamed operation** are the original effects renamed. -/
-theorem effectsIn_renOp (mode : AllocatorModel) (op : Op) (io : IoModel := .std) :
-    (renOp ρ op).effectsIn mode io = renEffects ρ (op.effectsIn mode io) := by
+theorem effectsIn_renOp (op : Op) (io : IoModel) :
+    (renOp ρ op).effectsIn io = renEffects ρ (op.effectsIn io) := by
   cases op
   case call callee args =>
     cases callee <;> simp [renOp, renFlat, Op.effectsIn, renEffects, renControl, renVal, Effects.pure]
@@ -171,7 +172,7 @@ theorem effectsIn_renOp (mode : AllocatorModel) (op : Op) (io : IoModel := .std)
       Effects.projection, Effects.placeAccess, Effects.valueAccess, Effects.atomicAccess, Effects.flow]
 
 theorem effects_renOp (op : Op) : (renOp ρ op).effects = renEffects ρ op.effects :=
-  effectsIn_renOp .std op
+  effectsIn_renOp op .std
 
 /-! ## The instructions of a renamed function -/
 
@@ -805,5 +806,15 @@ theorem runOn_renumber (p q : Prog) (names : List String) (σ : Func → InstId 
     runOn q names = runOn p names :=
   runOn_map p q names _ hq (fun _ => rfl) (tickPolicy_renumber p q σ hσ hq hm) fun o ho f args => by
     rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runOn_cellFree _ names) f args
+
+/-- `run_renumber` for a certified subprogram with concurrent functions: after every schedule. -/
+theorem runConc_renumber (Tgt : Type) [SpawnTargets Tgt] (p q : Prog) (names conc : List String)
+    (σ : Func → InstId → InstId)
+    (hσ : ∀ f, Inj (σ f)) (hq : q.funcs = p.funcs.map fun f => renFunc (σ f) f)
+    (hm : q.models = p.models) :
+    runConc Tgt q names conc = runConc Tgt p names conc :=
+  runConc_map Tgt p q names conc _ hq (fun _ => rfl) (tickPolicy_renumber p q σ hσ hq hm)
+    (runOn_renumber p q names σ hσ hq hm) fun o ho f args => by
+      rcases ho with rfl | rfl <;> exact execFunc_rename (hσ f) q (runConc_cellFree Tgt _ names conc) f args
 
 end Air2Lean.Renumber

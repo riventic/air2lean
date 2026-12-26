@@ -1,3 +1,4 @@
+import ZigLean.Os.Errno
 import ZigLean.Os.Futex
 
 /-!
@@ -53,6 +54,12 @@ cancelation of a blocked syscall) wakes `t` if it sleeps in a futex wait, which 
 its start. It forces no `EINTR` (a signal that arrives before the syscall runs the handler and is
 gone; the oracle `EINTR` of every wait and sleep covers the rest). The bit exists for liveness
 arguments. Installing the no-op handler (`sigaction`) has no memory effect and is not a row here.
+
+**`errno`** (OSK-02). macOS's `pthread_create` and `pthread_kill` return their error, but the
+system calls under them (`__bsdthread_create`, `__pthread_kill`) also store it in the calling
+thread's `errno`. So both end with `Os.errnoReturn`, whatever they return. The other libc calls here
+leave the cell as it was (OSK-02 says why for each), and an `os.linux` wrapper makes its system
+call without libc.
 -/
 
 namespace Zig
@@ -289,15 +296,16 @@ def pthread_attr_setguardsize (attr : Ptr) (_guardsize : BitVec 64) : MemM (BitV
 
 /-- `pthread_create(newthread: *pthread_t, attr: ?*const pthread_attr_t, start_routine, arg) E`
 (module doc): `t` is the spawn target of `(start_routine, arg)`. Writes the handle; returns `0`,
-or `EAGAIN` when the run's environment fails the spawn (`Zig.Env.spawn`). -/
+or `EAGAIN` when the run's environment fails the spawn (`Zig.Env.spawn`). The call may change the
+caller's `errno` (`Os.errnoReturn`). -/
 def pthread_create (newthread : Ptr) (attr : Option Ptr) (t : Tgt) :
     ConcM Tgt (BitVec 16) := do
   if let some a := attr then let _ ← ConcM.liftMem (loadBytes a pthreadAttrSize 8)
   match ← ConcM.sync (.spawn t) with
-  | .ok child =>
-    ConcM.liftMem (store 8 newthread child)
-    return 0
-  | .error _ => return BitVec.ofNat 16 E.AGAIN
+  | .ok child => ConcM.liftMem do
+    store 8 newthread child
+    errnoReturn fun _ => 0
+  | .error _ => ConcM.liftMem (errnoReturn fun _ => BitVec.ofNat 16 E.AGAIN)
 
 /-- `pthread_join(thread: pthread_t, arg_return: ?*?*anyopaque) E` with `arg_return = null`:
 `ConcM.join`, which consumes the handle and waits (the edge from the end of `thread`); `0`. -/
@@ -332,13 +340,14 @@ def pthread_threadid_np (env : Env) (thread : Option ThreadId) (thread_id : Ptr)
 def SIG_IO : BitVec 32 := 23
 
 /-- `pthread_kill(thread: pthread_t, sig: SIG) c_int` with `sig = .IO` (OSG-01): `0`, or `ESRCH`
-for a thread that is not alive. -/
+for a thread that is not alive. The call may change the caller's `errno` (`Os.errnoReturn`). -/
 def pthread_kill (thread : ThreadId) (sig : BitVec 32) : MemM (BitVec 32) := do
   if sig ≠ SIG_IO then throw .unspecified
   observeThreads
-  if !(← get).threadAlive thread then return BitVec.ofNat 32 E.SRCH
-  interrupt thread
-  return 0
+  if !(← get).threadAlive thread then errnoReturn fun _ => BitVec.ofNat 32 E.SRCH
+  else
+    interrupt thread
+    errnoReturn fun _ => 0
 
 /-- The bytes of `"hw.logicalcpu"`. -/
 def logicalCpuName : List (BitVec 8) := "hw.logicalcpu".toList.map fun c => BitVec.ofNat 8 c.toNat

@@ -861,8 +861,8 @@ theorem inv_call {G : ThreadId → Gh} {m : Mem} {rM : Res} {w : Bool} {k : Thre
     rcases hk with ⟨-, rfl, rfl⟩ | ⟨-, rfl, rfl⟩ <;> decide
   have h1f : p₀.rec1.joined = true → (upd G 0 (gO rM { ph := p₀, wk := w }) 1).2.ph = .fin := by
     rcases hu.shape.2.2.2 with ⟨-, a, -⟩ | ⟨-, a, -⟩ | ⟨-, -, -, -, -, -, hj⟩
-    · exfalso; dsimp only at a; rw [hX0] at a; revert a hl₀; cases p₀ <;> intro h h' <;> first | cases h | cases h'
-    · exfalso; dsimp only at a; rw [hX0] at a; revert a hl₀; cases p₀ <;> intro h h' <;> first | cases h | cases h'
+    · exfalso; dsimp only at a; rw [hX0] at a; revert a hl₀; cases p₀ <;> intro h h' <;> first | (cases h; done) | (cases h'; done)
+    · exfalso; dsimp only at a; rw [hX0] at a; revert a hl₀; cases p₀ <;> intro h h' <;> first | (cases h; done) | (cases h'; done)
     · dsimp only at hj; rw [hX0] at hj; exact hj
   have hG := upd_upd G 0 (gO rM { ph := p₀, wk := w }) (gO rM { ph := p₁, wk := w })
   have hsh : Shape (upd (fun u => (upd G 0 (gO rM { ph := p₀, wk := w }) u).2) 0
@@ -987,7 +987,7 @@ theorem wp_load (hT : Enc.size μT = 24) (h : End nOf m) {G : ThreadId → Gh} {
       (by rw [hs, hT]; exact (by decide : (0 : Int) + (24 : Nat) ≤ (24 : Nat)))
       (by show (blk.addr + 0) % 8 = 0; exact ha)
       (by rw [hk]; exact Nat.zero_le _)) hdec (by rw [hk]; nofun)
-    (by unfold NoRace raceCheck; rw [ite_eq_left hsolo])
+    (by unfold NoRace raceCheck; rw [hsolo, Bool.true_or, ite_eq_left rfl])
   exact WP.liftMem_pure hrun rfl (hq v _ hv
     ⟨h.blk, h.cur, by show (m.clocks.set! _ _).size = _; rw [Array.size_set!]; exact h.csize, h.all, h.val⟩)
 

@@ -57,6 +57,8 @@
 # or between two items, and an item of another index, rejected).
 # and registered ghost updates (RegisteredUpd: `@[fsym_upd]` over a small family, its unknowns read
 # off the return; a wrong index, a region too small, and theorems that are no update rejected).
+# and returns that an update closes only in some cases (PostSplit: split on an undecided `if` or `match` of the
+# postcondition, also nested, and on an update's hypotheses; the goal left names the open fact where no split helps).
 # and the grant that an allocator over nodes returns (GrantReturn: from the head node and from a new one, by the
 # registered updates; an unaligned grant, one that overlaps another and one past the index rejected).
 # and flagged float operations (FastFloat: a dot product under every permitted transformation, its
@@ -73,6 +75,9 @@
 # and an `if` of the state at a return (StateIf: the branch unfolded under its existentials, a pointer's
 # claim on either side, a branch that stays open as its own goal; another range, pointer, world or
 # branch rejected).
+# and the thread's `errno` cell (Errno: a store and a load in sequential code, a thread, a concurrent
+# function and a protocol step, a read after `mmap`; a kept value, another thread's cell, an access
+# without the thread's token and a store of `undefined` rejected).
 # and assertions by cases (MatchSplit: a `match` on a component of a returned pair, of a structure or of
 # nested ones, in the state, the postcondition, a fact or before a load; the branch of a state's `if`
 # with a definition under its existential; a case whose bound, word or part is another one rejected;

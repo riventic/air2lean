@@ -208,7 +208,7 @@ class AuditModulesTests(unittest.TestCase):
 
                     def run(command, env):
                         calls.append((command, env))
-                        output.write_text(json.dumps(report))
+                        output.write_text(universe.assurance_report.dumps(report))
                         return subprocess.CompletedProcess(command, 0, '')
 
                     universe.run = run
@@ -224,7 +224,7 @@ class AuditModulesTests(unittest.TestCase):
                     self.assertIn('--no-build', command)
                     self.assertIn('--allow-no-theorems', command)
                     self.assertEqual(env['LEAN_PATH'], os.pathsep.join(map(str, libs)))
-                    self.assertEqual(json.loads(output.read_text()), report)
+                    self.assertEqual(universe.assurance_report.load(output), report)
                     self.assertEqual(set(result), {'modules', 'report', 'status', 'exit_code',
                                                    'theorem_count', 'seconds', 'kernel_replay',
                                                    'collision', 'violations'})
@@ -1036,7 +1036,7 @@ class CompiledUnitTests(unittest.TestCase):
         result = universe.audit_modules(context['selected_modules'], [], output, self.cache,
                                         compiled_units=context)
         self.assertEqual((result['status'], result['exit_code']), ('pass', 0), result)
-        report = json.loads(output.read_text())
+        report = universe.assurance_report.load(output)
         assumptions.verify_fresh(report, allow_dirty=True)
         return report
 
@@ -1060,11 +1060,11 @@ class CompiledUnitTests(unittest.TestCase):
         with mock.patch.object(self, 'units', [self.basic, self.main, self.staged]):
             first = universe.audit(output, False, None, self.cache)
             self.assertEqual(first['status'], 'pass', first)
-            first_report = json.loads(Path(first['audits'][0]['report']).read_text())
+            first_report = universe.assurance_report.load(first['audits'][0]['report'])
             assumptions.verify_fresh(first_report, allow_dirty=True)
             second = universe.audit(output, False, None, self.cache)
             self.assertEqual(second['status'], 'pass', second)
-            second_report = json.loads(Path(second['audits'][0]['report']).read_text())
+            second_report = universe.assurance_report.load(second['audits'][0]['report'])
             assumptions.verify_fresh(second_report, allow_dirty=True)
             self.assertNotEqual(first_report['freshness']['compiled_units']['output_dir'],
                                 second_report['freshness']['compiled_units']['output_dir'])
@@ -1231,7 +1231,7 @@ class CompiledUnitTests(unittest.TestCase):
                 output = Path(context['output_dir']) / 'audit.json'
                 result = universe.audit_modules(context['selected_modules'], [], output, compiled_units=context)
                 self.assertEqual((result['status'], result['exit_code']), ('error', 2))
-                self.assertFalse(json.loads(output.read_text()).get('freshness'))
+                self.assertFalse(universe.assurance_report.load(output).get('freshness'))
                 self.assertIn(diagnostic, result['violations'][0])
 
     def registered(self, files=None):
@@ -1267,7 +1267,7 @@ class CompiledUnitTests(unittest.TestCase):
     def shipped(self):
         output = self.root / 'shipped.json'
         code = assumptions.main(['--no-build', '--replay-cache', str(self.cache), '--output', str(output)])
-        report = json.loads(output.read_text())
+        report = universe.assurance_report.load(output)
         self.assertEqual(code, 0, report)
         assumptions.verify_fresh(report, allow_dirty=True)
         return report
@@ -1306,7 +1306,7 @@ class CompiledUnitTests(unittest.TestCase):
                         mock.patch.object(assumptions, 'compile_witness_fixtures', side_effect=changed):
                     output = self.root / 'changed.json'
                     self.assertEqual(assumptions.main(['--no-build', '--output', str(output)]), 2)
-                    self.assertIn(f'{unit.module} source changed', json.loads(output.read_text())['error'])
+                    self.assertIn(f'{unit.module} source changed', universe.assurance_report.load(output)['error'])
                     self.assertEqual(outputs, {path: Path(path).read_bytes() for path in outputs})
                     self.assertEqual(json.dumps(report), fixed)
             finally:
@@ -1426,7 +1426,7 @@ class CompiledUnitTests(unittest.TestCase):
             output = self.root / 'built-shipped.json'
             self.assertEqual(assumptions.main(['--output', str(output)]), 0)
         self.assertEqual(events, ['shipped build', 'import build', 'snapshot', 'extract', 'trace check'])
-        self.assertTrue(json.loads(output.read_text())['build_checked'])
+        self.assertTrue(universe.assurance_report.load(output)['build_checked'])
 
     def test_registered_witness_cannot_compile_through_a_shadowing_library(self):
         self.registered()
@@ -1436,7 +1436,7 @@ class CompiledUnitTests(unittest.TestCase):
         stray.write_bytes(b'older shadowing artifact')
         output = self.root / 'shadowed.json'
         self.assertEqual(assumptions.main(['--no-build', '--output', str(output)]), 2)
-        report = json.loads(output.read_text())
+        report = universe.assurance_report.load(output)
         self.assertIn('would shadow theorem-universe modules', report['error'])
         self.assertFalse(report.get('freshness'))
         self.assertEqual(stray.read_bytes(), b'older shadowing artifact')
@@ -1579,7 +1579,7 @@ class FixtureCompilationTests(unittest.TestCase):
         modules = modules or ['Fx.Main']
         output = self.root / 'fixture-report.json'
         self.assertEqual(self.fx.audit(modules, ['fix_p'], output), 0)
-        report = json.loads(output.read_text())
+        report = universe.assurance_report.load(output)
         assumptions.verify_fresh(report, allow_dirty=True)
         return report
 
@@ -1599,7 +1599,7 @@ class FixtureCompilationTests(unittest.TestCase):
             result = universe.audit_modules(report['modules'], [], output, self.cache,
                                             all_declarations=True, compiled_units=context)
             self.assertEqual((result['status'], result['exit_code']), ('pass', 0), result)
-        repeated = json.loads(output.read_text())
+        repeated = universe.assurance_report.load(output)
         self.assertEqual(repeated['kernel_replay']['reused'], ['ZigLean.Basic'])
 
     def test_relative_lookup_entries_use_the_actual_fixture_compiler_cwd(self):
