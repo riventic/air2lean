@@ -3734,9 +3734,10 @@ def regAlloc (f : Func) (a : InstId) : Bool := regBody a f.body.toList
 /-! ### Read-only copies
 
 Sema lowers `&v` of a constant value `v` to a copy: `alloc`, one `store` of `v`, and casts to const
-pointers, which `load`s read, whole or through a pointer to a field or to a slice's length. Such a copy's address is unobservable too, and it is no memory block
-either (`Value.ref`). The test is on the decoded AIR alone, like `regAlloc`, and conservative: a
-use that is not listed leaves the `alloc` a block. -/
+pointers, which `load`s read, whole or through a pointer to a field or to a slice's length. Such a
+copy's address is unobservable too, and it is no memory block either (`Value.ref`). The test is on
+the decoded AIR alone, like `regAlloc`, and conservative: a use that is not listed leaves the
+`alloc` a block. -/
 
 mutual
 

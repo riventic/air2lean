@@ -582,7 +582,8 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   -- A Zig 0.17.1 tag reads as its 0.16.0 spelling, an `arg` reads the runtime slot of its
   -- source index's rank, and the error return trace reads as a local (`Raw.decodeRaw`), so a
   -- snapshot of `Raw.canonicalizeTraced` from before `versionTags`, `argRanks`, `errTraces` or the
-  -- passes over lane pointers and placeholders decodes as after it. A canonical function decodes as itself (`Raw.decodesAsItself`, checked there).
+  -- passes over lane pointers and placeholders decodes as after it. A canonical function decodes
+  -- as itself (`Raw.decodesAsItself`, checked there).
   let raw ← Raw.decodeRaw raw
   let tys : Std.HashMap InstId TyId := (Raw.flatten raw.body).foldl (init := {}) fun m i =>
     match i.ty with | some ty => m.insert i.id ty | none => m

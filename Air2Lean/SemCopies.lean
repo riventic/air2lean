@@ -1001,7 +1001,8 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         have ha := h a
         rw [hR] at ha
         obtain ⟨r, t, v, h1, h2, h3⟩ := ha
-        have he : evalMem c.func env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift (fieldRef c.func ty idx t v) := by
+        have he : evalMem c.func env ⟨id, ty, .fieldPtr (.inst a) idx⟩ =
+            StateT.lift (fieldRef c.func ty idx t v) := by
           simp only [evalMem, ofRef, operand, h1]; rfl
         show Rl .le (liftMem (evalMem c.func env _) >>= _) _
         rcases fieldRef_cases c.func ty idx t v hu with hr | ⟨w, hs', hw, hr⟩
@@ -1020,7 +1021,8 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         have ha := h a
         rw [hR] at ha
         obtain ⟨r, t, v, h1, h2, h3⟩ := ha
-        have he : evalMem c.func env ⟨id, ty, .sliceFieldPtr true (.inst a)⟩ = StateT.lift (lenRef c.func ty t v) := by
+        have he : evalMem c.func env ⟨id, ty, .sliceFieldPtr true (.inst a)⟩ =
+            StateT.lift (lenRef c.func ty t v) := by
           simp only [evalMem, ofRef, operand, h1]; rfl
         show Rl .le (liftMem (evalMem c.func env _) >>= _) _
         rcases lenRef_cases ty hu h2 id with hr | ⟨n, hr, hn⟩

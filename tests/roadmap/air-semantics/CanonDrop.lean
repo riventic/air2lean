@@ -33,7 +33,8 @@ These are statements about `Sem`, not native miscompilations: the compiler gener
 for either dropped instruction.
 
 `main` (`lean --run`) checks that a dead placeholder and a dead runtime lane pointer decode as
-nothing (`Raw.decodeRaw`), binds the drop of a placeholder that `Sem` runs to the refinement and checks that everything else stays unbound.
+nothing (`Raw.decodeRaw`), binds the drop of a placeholder that `Sem` runs to the refinement and
+checks that everything else stays unbound.
 -/
 
 namespace CanonDrop

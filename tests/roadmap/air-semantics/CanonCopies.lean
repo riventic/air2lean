@@ -576,7 +576,8 @@ def main : IO Unit := do
     expect s!"{label}: no binding" false (CanonCertificate.copyBound pre post)
   -- `⊑` says nothing of a stuck run: each side has a value. The local `q` of the field pair is block 1 on
   -- both sides.
-  for (label, f, args, want) in [("the loop before reads its own iteration's copy", loopBefore, ptrArgs, Sem.Value.int false 8 9),
+  for (label, f, args, want) in [
+      ("the loop before reads its own iteration's copy", loopBefore, ptrArgs, Sem.Value.int false 8 9),
       ("the loop after reads its own iteration's copy", loopAfter, ptrArgs, .int false 8 9),
       ("the field pair before", fieldBefore, structArgs, .bool false),
       ("the field pair after", fieldAfter, structArgs, .bool false),
