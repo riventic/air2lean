@@ -5395,7 +5395,7 @@
         "kind": "check",
         "target": "tests/roadmap/allocation-policy/check.sh"
       },
-      "block_sha256": "8137b09a8d1dc67fbd562e1a2536be59fa2ea11f3439efaba0894b13187da92a"
+      "block_sha256": "faab094e45f05b8eebc360e79f4339b676ac8213e8dd15a399f980641cc8b2b5"
     },
     "tests/roadmap/allocation-policy/mutations.py#budget-ignores-live-bytes": {
       "killed_by": {
@@ -6438,7 +6438,7 @@
         "kind": "check",
         "target": "tests/roadmap/c-ptr-arith/check.sh"
       },
-      "block_sha256": "cb36bc60ea6cf42f8302d406ddeb39a7c8f7b373e9b107216063283163ad92ee"
+      "block_sha256": "26b79bc5735e0bddbda447ebab16ba9e6b6f5389e068bba6fa6fa595601ca8f5"
     },
     "tests/roadmap/callbacks/mutants.py#claim_dropped": {
       "killed_by": {
@@ -10057,14 +10057,14 @@
         "kind": "check",
         "target": "tests/roadmap/pointer-atomics/check-publish.sh"
       },
-      "block_sha256": "24f029c87b67bcf1da593185750f0b1017eda5093f6bb274c649292df5c6d986"
+      "block_sha256": "9dc28e7a295562c724f0c6a1de8402ef87320de9090be4eabd11d63c98a6efa9"
     },
     "tests/roadmap/pointer-atomics/mutants/relaxed_publish.zig#relaxed_publish": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/pointer-atomics/check-publish.sh"
       },
-      "block_sha256": "52db5c5d2deaf6a160e5aa2a87ae84cdce7ffab3b8a8bd53b49f13b88829d5d8"
+      "block_sha256": "72f9a61b35a6ddc6d24b59c630a80c8caae4172aef0aacb60be24e918ba04722"
     },
     "tests/roadmap/pointer-bytes/mutations.py#integer-bytes-decode-as-pointer": {
       "killed_by": {

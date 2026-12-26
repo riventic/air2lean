@@ -174,7 +174,7 @@ semantic support claims.
   `writeTypeEntry`, `writeRef` and `resolvePtr` switches plus the matching
   `Check.lean`/`Json.lean` rejection. No base names are hardcoded as supported.
   This does not qualify pointer provenance, fields or layouts.
-* **Models:** names recognized/rejected by `allocFn?`, `threadFn?` and
+* **Models:** names recognized/rejected by `threadFn?` and
   `rejectedThreadFn?` are extracted from the single `stdModels` table in
   `StdModels.lean`, with its anonymous-instance recognition rule. Recognition is a model boundary, not verification. Timer
   recognition, for example, retains the documented unspecified clock behavior.
