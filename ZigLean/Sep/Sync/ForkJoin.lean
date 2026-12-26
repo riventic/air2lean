@@ -102,7 +102,16 @@ noncomputable def proto (C : Tgt → FAssn → FAssn → Prop) (J : Rights Tgt :
   joins g := ∃ K ks w a gv, g.2 = .run K ks w a gv
   rank G m := FJ.rank (fun u => (G u).2) m.threads.size
 
-instance : (proto C).ErrnoStable := isP.errnoStable
+/-- Beside `ScWords`' invariant, the join rights and the spawns' clocks: they name no block. -/
+instance : (proto C J).ErrnoStable where
+  keeps t G m _ hi := by
+    obtain ⟨M, hi, hr, hb⟩ := hi
+    have hi := (hi.stop t).changeErrnoOf t
+    rw [← Mem.changeErrnoOf_self]
+    show (proto C J).inv G (({ m with current := t } : Mem).changeErrnoOf t)
+    obtain ⟨_, _, e⟩ := ({ m with current := t } : Mem).changeErrnoOf_eq t
+    rw [e] at hi ⊢
+    exact ⟨M, hi, hr, hb⟩
 
 /-- The states of no thread. -/
 def G0 : ThreadId → Res × FJ := fun _ => (rnil, .none)
