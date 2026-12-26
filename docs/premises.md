@@ -708,7 +708,8 @@ declaration that takes hypotheses from section variables is refused.
   the same numbers on both targets), `write` offers exactly the `count` bytes at `buf` and `read`
   stores the received bytes there; `writev` offers the bytes of its `count` iovecs, concatenated
   in order, as one `Ops.write` request, and `readv` asks one `Ops.read` for at most the sum of
-  the iovec lengths and stores the received bytes across the iovecs in order. The models are
+  the iovec lengths and stores the received bytes across the iovecs in order. `readv` records a
+  write of every iovec's whole range before the request. The models are
   stricter than the kernel: a descriptor that is negative or not open is `.illegal` (no `EBADF`,
   no reuse), an iovec count above 1024 (`IOV_MAX`) or an iovec length that is negative as an
   `isize` (both the kernel's `EINVAL`) is `.illegal`. The model also conservatively rejects
