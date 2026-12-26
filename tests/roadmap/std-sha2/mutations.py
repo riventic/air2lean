@@ -64,9 +64,9 @@ COPIES = [
         "length-byte-shift": ("512", "loop75 in final", r"(Zig\.shr false i\d+ \()8 ", r"\g<1>7 "),
     }),
     ("Stream", {
-        "blocks-overlap": ("256", "loop83 in update", r"\(64 : BitVec 64\)", "(63 : BitVec 64)"),
+        "blocks-overlap": ("512", "loop83 in update", r"\(128 : BitVec 64\)", "(127 : BitVec 64)"),
         "digest-unswapped": ("256", "loop111 in final", r"Zig\.byteSwap (i\d+)", r"\1"),
-        "full-buffer-kept": ("512", "update", r"Zig\.ge", "Zig.gt"),
+        "short-buffer-flushed": ("256", "update", r"(Zig\.ge false i\d+ \()64 ", r"\g<1>63 "),
         "padding-mark": ("512", "final", r"(Zig\.store \(α := BitVec 8\) 1 i\d+ \()128 ", r"\g<1>64 "),
     }),
 ]
@@ -97,6 +97,13 @@ def mutate(copy):
     return text, broken
 
 
+def refutations(output):
+    """`output` without the messages that name a resource limit, also in a nested error on a later
+    line. Such an error is no evidence: each theorem needs another one, an unsolved goal say."""
+    messages = re.split(r"(?m)^(?=\S+\.lean:\d+:\d+: )", output)
+    return "".join(m for m in messages if not re.search(LIMIT, m))
+
+
 def main(argv):
     if argv[1:] == ["--self-test"]:
         for copy in range(len(COPIES)):
@@ -114,10 +121,8 @@ def main(argv):
         done = subprocess.run([sys.executable, "-B", "scripts/fixtures.py", "mutant", f"std-sha2-{copy}", "--src",
                                str(src), "--fails", f"StdSha2.{module}", "--messages", str(log)], cwd=ROOT, check=False)
         output = log.read_text(encoding="utf-8")
-        # An error at a resource limit is no evidence: each theorem needs another one, an unsolved goal say.
-        refuted = re.sub(rf"(?m)^.*: error: .*(?:{LIMIT}).*$", "", output)
-        failed, stray = error_decls(refuted, src / "StdSha2" / f"{module}.lean")
-        if done.returncode or stray or failed != set(broken) or re.search(LIMIT, refuted):
+        failed, stray = error_decls(refutations(output), src / "StdSha2" / f"{module}.lean")
+        if done.returncode or stray or failed != set(broken):
             sys.stderr.write(output[-4000:])
             raise SystemExit(f"std-sha2 mutants: errors in {sorted(failed)}, want {broken}; elsewhere {stray[:3]}")
         for theorem, name in broken.items():

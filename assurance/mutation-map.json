@@ -4431,7 +4431,7 @@
         {"name": "length-byte-shift", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "blocks-overlap", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "digest-unswapped", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
-        {"name": "full-buffer-kept", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
+        {"name": "short-buffer-flushed", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {"name": "padding-mark", "path": "tests/roadmap/std-sha2/mutations.py", "category": "other"},
         {
           "name": "castagnoli-dropped",
