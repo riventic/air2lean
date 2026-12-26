@@ -10381,13 +10381,6 @@ def joinCont? (c : Expr) : Option (Expr × (Expr → Expr) × Array Expr) := do
   let (f, mark) ← conts.back?
   return (f, mark, outer.extract 1 outer.size)
 
-/-- The marks of the joins removed (`atJoin n f` is `f`). -/
-partial def unmark (e : Expr) : Expr :=
-  if (e.find? (·.isConstOf ``atJoin)).isNone then e else
-    e.replace fun s => if s.isAppOf ``atJoin && s.getAppNumArgs ≥ 3 then
-        some (mkAppN (unmark (s.getArg! 2)) (s.getAppArgs[3:].toArray.map unmark)).headBeta
-      else none
-
 /-- The goal `g` without marks and without the hypotheses of the joins: a goal the walk leaves. -/
 def unmarkGoal (g : MVarId) : MetaM MVarId := g.withContext do
   let t ← instantiateMVars (← g.getType)
