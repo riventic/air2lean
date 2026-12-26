@@ -15,7 +15,8 @@ the 0.16.0 spelling by `Canon.lean`'s `versionTags` (which `normalizeCanonical` 
 applies, so either spelling decodes alike; no alias target is an alias key, so a second
 application changes nothing: `CanonTags.lean` checks it) after `Raw.checkTags` has
 rejected a tag that the file's version does not have. Likewise `normalizeCanonical` ranks the
-`arg` indices (`Raw.argRanks`) and resolves the error return trace (`Raw.errTraces`; all three
+`arg` indices (`Raw.argRanks`), resolves the error return trace (`Raw.errTraces`), reads a lane
+pointer cast as the item pointer and leaves out dead placeholders and lane pointers (all of it
 through `Raw.decodeRaw`, and a canonical function decodes as itself, `Raw.decodesAsItself`). The
 table below reads the result, plus `div_ceil` and `array_to_vector`, which only 0.17.1 has
 (`union_from_enum` and `spirv_runtime_array_len` stay rejected). To add a
@@ -580,8 +581,8 @@ def normalizeCanonical (raw : Raw.RawFunc) : Except String Func := do
   let dialect := Dialect.ofProfile version raw.profile
   -- A Zig 0.17.1 tag reads as its 0.16.0 spelling, an `arg` reads the runtime slot of its
   -- source index's rank, and the error return trace reads as a local (`Raw.decodeRaw`), so a
-  -- snapshot of `Raw.canonicalizeTraced` from before `versionTags`, `argRanks` or `errTraces`
-  -- decodes as after it. A canonical function decodes as itself (`Raw.decodesAsItself`, checked there).
+  -- snapshot of `Raw.canonicalizeTraced` from before `versionTags`, `argRanks`, `errTraces` or the
+  -- passes over lane pointers and placeholders decodes as after it. A canonical function decodes as itself (`Raw.decodesAsItself`, checked there).
   let raw ← Raw.decodeRaw raw
   let tys : Std.HashMap InstId TyId := (Raw.flatten raw.body).foldl (init := {}) fun m i =>
     match i.ty with | some ty => m.insert i.id ty | none => m

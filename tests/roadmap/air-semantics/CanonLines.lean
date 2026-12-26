@@ -12,13 +12,15 @@ rewrite it is.
   also of a C pointer and with debug information between the two (`Drop.execFunc_noDebug`),
   an unread item pointer of a plain pointer type (`dropDeadRuntimeLanePtrs`), and a pointer
   formation and its cast moved past a null check (`sinkPastChecks`).
-* bound in nothing that says something about the run: on `trusted-Canon`. A placeholder that
-  `Sem` leaves stuck (`dropDeadAllocPlaceholders`, admitted by the drop obligation only as
-  stuck) and a runtime lane pointer of a bit-packed vector as Zig exports it (`host_size` the
-  vector's length: no plain pointer, so its formation is stuck inside the count).
+* bound in nothing that says something about the run: on `trusted-Canon`. The drop of an instruction
+  that `Sem` leaves stuck: a placeholder (admitted by the drop obligation only as stuck), and a
+  runtime lane pointer of a bit-packed vector as Zig exports it (`host_size` the vector's length: no
+  plain pointer, so its formation is stuck inside the count).
+* part of decoding (`Raw.decodeRaw`): on neither line, since the function before decodes as the one
+  after. The rewrites that make those two drops (`dropDeadAllocPlaceholders`, `dropDeadRuntimeLanePtrs`).
 * bound in `⊑`: on neither line. A function without its `0 <= x` and its repeated check
   (`dropTrueChecks`); without the only check of a comparison, or where the drop changes a local's
-  class, bound in nothing. A read-only copy read by whole `load`s (`forwardReadOnlyCopies`).
+  class, bound in nothing. A read-only copy (`forwardReadOnlyCopies`).
   One of the address of a local that the forwarding turns from a block into a register local is
   bound in nothing (`Copies.fwdOk`): on `trusted-Canon`.
 
@@ -136,6 +138,13 @@ def without (pre : RawFunc) (gone : List InstId) : Option (Option Sem.Rel) :=
 def checkedAddress : RawFunc :=
   fn #[] 0 #[inst 0 "alloc" 3, inst 2 "cmp_lte" 5 #[.int 2 0, .inst 0], check 3 2, inst 9 "ret" 1 #[.void]]
 
+/-- The relation of the function `return;` of a vector pointer and an index that runs the decoded
+instruction `op` of the type `ty` first, which nothing reads, with the one that does not. -/
+def unread (ty : TyId) (op : Op) : Option (Option Sem.Rel) :=
+  match normalizeCanonical (fn #[7, 4] 0 #[arg 0 7 0, arg 1 4 1, inst 3 "ret" 1 #[.void]]) with
+  | .ok f => some (CanonCertificate.boundRel { f with body := f.body.insertIdx! 2 ⟨2, ty, op⟩ } f)
+  | .error _ => none
+
 /-- The rewrites that fired on `raw` (`renumber` aside) and its two report lines. -/
 def lines (raw : RawFunc) : Option (List String × List String × List String) :=
   match normalizeTraced raw (track := true) with
@@ -160,10 +169,11 @@ def checks : List (String × Bool) := [
   ("lines.copy.bound", lines copy == some (["forwardReadOnlyCopies"], [], [])),
   ("lines.copy.class.trusted",
     lines copyOfAddress == some (["forwardReadOnlyCopies"], ["forwardReadOnlyCopies"], [])),
-  ("lines.placeholder.trusted",
-    lines placeholder == some (["dropDeadAllocPlaceholders"], ["dropDeadAllocPlaceholders"], [])),
-  ("lines.lanePtr.bits.trusted",
-    lines (lanePtr 8) == some (["dropDeadRuntimeLanePtrs"], ["dropDeadRuntimeLanePtrs"], []))]
+  ("lines.placeholder.decoded", lines placeholder == some (["dropDeadAllocPlaceholders"], [], [])),
+  ("lines.lanePtr.bits.decoded", lines (lanePtr 8) == some (["dropDeadRuntimeLanePtrs"], [], [])),
+  ("lines.placeholder.stuck", unread 3 (.bitcast false (.int 4 0)) == some none),
+  ("lines.lanePtr.bits.stuck", unread 8 (.elemPtr (.inst 0) (.inst 1)) == some none),
+  ("lines.lanePtr.plain.unread", unread 11 (.elemPtr (.inst 0) (.inst 1)) == some (some .ub))]
 
 end CanonLines
 

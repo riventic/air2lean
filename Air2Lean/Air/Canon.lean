@@ -14,7 +14,8 @@ supported version, so one translation (and the proofs over it) serves all versio
    0.16.0's. Before any rewrite, a tag that the file's `zig_version` does not have is rejected
    (`checkTags`, `airTagReason?`), so no rename can make a misplaced tag look canonical.
    * `laneElemPtrs`: a `ptr_cast` of a vector pointer to one of its lane pointers becomes
-     0.16.0's `ptr_elem_ptr` (see `laneElemPtrs`).
+     0.16.0's `ptr_elem_ptr` (see `laneElemPtrs`). It is decoding, like `versionTags`: the AIR
+     semantics has no lane pointers that are bit-pointers, so the cast has no other meaning.
    * `versionTags`: Zig 0.17.0 renamed `intcast`, `intcast_safe` and `struct_field_val`
      (`int_cast`, `int_cast_safe`, `agg_field_val`) and split the overloaded `bitcast` by
      operand kind (`bit_cast`, `bit_cast_safe`, `ptr_cast`, `ptr_from_int`, `int_from_ptr`,
@@ -104,11 +105,13 @@ supported version, so one translation (and the proofs over it) serves all versio
    0.14.1 uses an ordinary `u8` identity cast of 0, which we keep). Liveness marks these and
    their field/element pointers unused, so no code is generated for them. The pass drops
    them when nothing but other such
-   pointers and debug instructions reads them; a read one is rejected by `Check.lean`.
+   pointers and debug instructions reads them; a read one is rejected by `Check.lean`. It is
+   decoding, like `versionTags` (`decodeRaw`): a dead placeholder has no meaning of its own.
 6. `dropDeadRuntimeLanePtrs`. For `v[i] = x` with a runtime index into a vector whose lanes are
    bit-packed, 0.14.1 and 0.15.2 make a lane pointer with `vector_index: "runtime"` that nothing
    reads, then store with `vector_store_elem` through the vector pointer (L09). The pass drops
-   the unread lane pointer; a read one stays and is rejected.
+   the unread lane pointer; a read one stays and is rejected. For a bit-pointer, as Zig exports it, it
+   is decoding too (`decodeRaw`).
 7. `sinkPastChecks`. Sema forms a pointer before the safety checks that guard it: `p[a..b]`
    is `ptr_add(p, a)`, then the bounds checks (`startGreaterThanEnd`, `outOfBounds`) and, for a
    C pointer, the null check (`unwrapNull`), then `slice`. LLVM's `getelementptr inbounds` out of
@@ -192,6 +195,11 @@ partial def rewriteBody (g : RawInst → Option RawInst) (body : Array RawInst) 
       elseBody := rewriteBody g i.elseBody,
       cases := i.cases.map fun c => { c with body := rewriteBody g c.body } }
 
+/-- The layout of a lane pointer type that is a bit-pointer, as every supported version exports one. The
+AIR semantics (`Air2Lean.Sem`) has no value of such a type, so an instruction that makes one has no
+meaning of its own: decoding states it (`decodeRaw`). A lane pointer of a plain pointer type has one. -/
+def laneBits (l : Layout) : Bool := l.isLanePtr && l.hostSize != 0
+
 /-- Zig 0.17.1 writes `&v[i]` as a `ptr_cast` of the vector pointer to a lane pointer
 (`Layout.vectorIndex`) for every lane type. 0.16.0 wrote `ptr_elem_ptr` of the vector pointer and
 the lane index, typed as the lane pointer for a lane that is not a power-of-two number of whole
@@ -203,8 +211,8 @@ index). The type decides the model: a lane pointer type, whatever its lane, is t
 address with the lane in the type (`lanePtrLayout`), as natively (`@intFromPtr(&v[1])` is
 `@intFromPtr(v)` in 0.17.1, `lang-long-tail/lane_values.zig`); a plain `*T` is the element's
 address. A `ptr_cast` to a lane pointer from anything else than a pointer to its vector stays a
-cast. -/
-def laneElemPtrs (f : RawFunc) : RawFunc := Id.run do
+cast. With `bits`, only a cast to a bit-pointer changes (`laneBits`). -/
+def laneElemPtrs (f : RawFunc) (bits : Bool := false) : RawFunc := Id.run do
   let producers : Std.HashMap InstId TyId := (flatten f.body).foldl (init := {}) fun m i =>
     match i.ty with | some t => m.insert i.id t | none => m
   let mut repl : Std.HashMap InstId Nat := {}
@@ -212,6 +220,7 @@ def laneElemPtrs (f : RawFunc) : RawFunc := Id.run do
     let (true, #[.inst p], some ty) := (i.tag == "ptr_cast", i.args, i.ty) | continue
     let some (.ptr "one" _ lane) := f.types[ty]? | continue
     let some k := (f.layouts[ty]?).bind (·.vectorIndex) | continue
+    if bits && !(f.layouts[ty]?).any laneBits then continue
     let some (.ptr "one" _ vec) := (producers[p]?).bind (f.types[·]?) | continue
     let some (.vector n child) := f.types[vec]? | continue
     if child == lane && k < n then repl := repl.insert i.id k
@@ -880,14 +889,15 @@ def dropDeadAllocPlaceholders (f : RawFunc) : RawFunc := Id.run do
 Liveness marks the lane pointer unused, so no code is generated for it. The pass drops such a
 `ptr_elem_ptr` and its debug uses only if nothing else reads it; a read one stays, and
 `Check.lean` rejects its type. -/
-def dropDeadRuntimeLanePtrs (f : RawFunc) : RawFunc := Id.run do
+def dropDeadRuntimeLanePtrs (f : RawFunc) (bits : Bool := false) : RawFunc := Id.run do
   -- Only 0.14.1/0.15.2 exports have a runtime lane pointer type.
   unless f.layouts.any (·.runtimeLane) do return f
   let all := flatten f.body
   let read : Std.HashSet InstId := all.foldl (init := {}) fun s i =>
     if isDbgTag i.tag then s else i.uses.foldl (·.insert ·) s
   let dead : Std.HashSet InstId := all.foldl (init := {}) fun d i =>
-    if i.tag == "ptr_elem_ptr" && (i.ty.bind (f.layouts[·]?)).any (·.runtimeLane) && !read.contains i.id
+    if i.tag == "ptr_elem_ptr" && !read.contains i.id &&
+        (i.ty.bind (f.layouts[·]?)).any (fun l => l.runtimeLane && (!bits || laneBits l))
     then d.insert i.id else d
   if dead.isEmpty then return f
   let body := rewriteBody (body := f.body) fun i =>
@@ -1108,14 +1118,23 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
 
 /-- The raw part of decoding: `Normalize.normalizeCanonical` reads every function through the tag
 renames of `versionTags` (0), the ranks of `argRanks` (4) and the current error return trace of
-`errTraces` (9), so a snapshot of `canonicalizeTraced` from before any of them decodes as after it. -/
-def decodeRaw (f : RawFunc) : Except String RawFunc := return versionTags (← errTraces (← argRanks f))
+`errTraces` (9), so a snapshot of `canonicalizeTraced` from before any of them decodes as after it.
+
+Three more passes are decoding where the instruction that they replace or drop has no meaning of its own
+in the AIR semantics (premise SEM-06), which leaves it stuck: 0.17.1's cast to a lane pointer reads as
+0.16.0's item pointer (`laneElemPtrs`, for a bit-pointer, `laneBits`), and what no code is generated for
+reads as nothing: Sema's dead placeholders (`dropDeadAllocPlaceholders`) and an unread runtime lane
+pointer (`dropDeadRuntimeLanePtrs`, for a bit-pointer). -/
+def decodeRaw (f : RawFunc) : Except String RawFunc := do
+  let f ← errTraces (← argRanks (laneElemPtrs f (bits := true)))
+  return dropDeadRuntimeLanePtrs (dropDeadAllocPlaceholders (versionTags f)) (bits := true)
 
 /-- `f` decodes as itself: `decodeRaw` succeeds and changes nothing. `canonicalizeTraced` requires
 it of every canonical function, so that decoding reads the parameter slots `argRanks` chose. It
 holds there: ranked indices rank to themselves (their sorted distinct values are the slots), and
 no alias target of `versionTags` is an alias key (`CanonTags.lean`), and `errTraces` leaves no trace
-operation. -/
+operation. A lane cast or a dead placeholder or lane pointer is left only where a later rewrite made it
+dead, which fails closed. -/
 def decodesAsItself (f : RawFunc) : Bool :=
   -- Beside the body, `decodeRaw` changes only what `errTraces` resolves: the trace itself, and the
   -- parameter and the types that it appends.

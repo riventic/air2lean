@@ -7353,6 +7353,31 @@
           "category": "other"
         },
         {
+          "name": "decode-without-lane-casts",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "decode-without-placeholders",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "decode-without-dead-lanes",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "decode-plain-lane-cast",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
+          "name": "decode-plain-lane-dropped",
+          "path": "tests/roadmap/air-semantics/mutations.py",
+          "category": "other"
+        },
+        {
           "name": "err-traces-call-without-trace",
           "path": "tests/roadmap/air-semantics/mutations.py",
           "category": "forwarding"

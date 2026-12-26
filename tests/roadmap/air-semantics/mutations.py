@@ -1429,11 +1429,21 @@ CANON = {
         '  let rank (p : Nat) : Nat := (ranks.idxOf? p).getD slots.size\n  let body := rewriteBody', 'argRanks.slot'),
     # Decoding (`decodeRaw`) does not rank: a fired `argRanks` would no longer decode alike, and
     # every unranked snapshot would read source indices as slots.
-    'decode-without-ranks': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
-                                'RawFunc := return versionTags (← errTraces f)', 'decode.ranks'),
+    'decode-without-ranks': one('← errTraces (← argRanks (laneElemPtrs f (bits := true)))',
+                                '← errTraces (laneElemPtrs f (bits := true))', 'decode.ranks'),
     # Decoding does not resolve the error return trace: a fired `errTraces` would stay trusted.
-    'decode-without-traces': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
-                                 'RawFunc := return versionTags (← argRanks f)', 'decode.traces'),
+    'decode-without-traces': one('← errTraces (← argRanks (laneElemPtrs f (bits := true)))',
+                                 '← argRanks (laneElemPtrs f (bits := true))', 'decode.traces'),
+    # Decoding does not read a pass over instructions without a meaning: the pass would stay trusted.
+    'decode-without-lane-casts': one('argRanks (laneElemPtrs f (bits := true))', 'argRanks f', 'decode.lane.cast'),
+    'decode-without-placeholders': one('(dropDeadAllocPlaceholders (versionTags f))', '(versionTags f)',
+                                       'decode.placeholder'),
+    'decode-without-dead-lanes': one(
+        'return dropDeadRuntimeLanePtrs (dropDeadAllocPlaceholders (versionTags f)) (bits := true)',
+        'return dropDeadAllocPlaceholders (versionTags f)', 'decode.lane.dead'),
+    # Decoding changes a lane pointer of a plain pointer type, which has a meaning of its own.
+    'decode-plain-lane-cast': one('laneElemPtrs f (bits := true)', 'laneElemPtrs f', 'decode.lane.cast.plain'),
+    'decode-plain-lane-dropped': one('(versionTags f)) (bits := true)', '(versionTags f))', 'decode.lane.dead.plain'),
     # The canonical function's check accepts what decoding would rank again.
     'decodes-as-itself-any': one('  | .ok g => g.body == f.body && g.errTrace == f.errTrace && g.params == f.params &&\n'
                                  '      g.types.size == f.types.size\n',
@@ -1452,8 +1462,8 @@ CANON = {
     'alloc-placeholder-read-dropped': one('  if read then return f\n', '  if false then return f\n',
                                           'dropDeadAllocPlaceholders.read'),
     # dropDeadRuntimeLanePtrs: a runtime lane pointer that is read is dropped.
-    'lane-ptr-read-dropped': one('(i.ty.bind (f.layouts[·]?)).any (·.runtimeLane) && !read.contains i.id',
-                                 '(i.ty.bind (f.layouts[·]?)).any (·.runtimeLane)', 'dropDeadRuntimeLanePtrs.read'),
+    'lane-ptr-read-dropped': one('i.tag == "ptr_elem_ptr" && !read.contains i.id &&', 'i.tag == "ptr_elem_ptr" &&',
+                                 'dropDeadRuntimeLanePtrs.read'),
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
@@ -1556,9 +1566,9 @@ CERT = {
                                 'lines.copy.class.trusted'),
     # A drop that the obligation admits only as stuck counts as a `≼` binding.
     'ub-stuck-drop-bound': one('    (!dead.contains i.id || Drop.isDebug i.op) &&', '    true &&',
-                               'lines.placeholder.trusted'),
+                               'lines.placeholder.stuck'),
     # A lane pointer whose formation is stuck inside the count counts as a `≼` binding.
-    'ub-stuck-formation-bound': one('|| pre.plainPtr i.ty)', '|| true)', 'lines.lanePtr.bits.trusted'),
+    'ub-stuck-formation-bound': one('|| pre.plainPtr i.ty)', '|| true)', 'lines.lanePtr.bits.stuck'),
     # The pairs are compared with their debug information only: a source line between an item pointer
     # and its `load` keeps `itemReads` trusted.
     'debug-between-unbound': one('  boundRelAsIs pre post <|> do boundRelAsIs (← noDebug? pre) (← noDebug? post)',
