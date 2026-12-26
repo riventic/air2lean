@@ -10467,6 +10467,20 @@ def pathView? (Φ : MVarId) (outer : LocalContext) (xs : Array Expr) (p : JoinPa
   return some { path := p, vals, rest, locals, lctx, insts := ← getLocalInstances, from', to,
                 B, α, P, ats := atoms (← conv P), c := ← conv c, Q := ← conv Q }
 
+/-- The facts of the outer context that the path has, with its values of the data locals `xs`, and for
+each the path's own hypothesis. -/
+def PathView.ownFacts (v : PathView) (outer : LocalContext) (xs : Array Expr) :
+    MetaM (Array Expr × Array Expr) := v.path.goal.withContext do
+  let mut hs := #[]
+  let mut pfs := #[]
+  for d in outer do
+    if d.isImplementationDetail || xs.contains d.toExpr then continue
+    let ty := (← instantiateMVars d.type).replaceFVars (xs ++ hs) (v.vals ++ pfs)
+    if let some h ← (← getLCtx).findDeclM? fun h => do
+        return if (← instantiateMVars h.type) == ty then some h.toExpr else none then
+      hs := hs.push d.toExpr; pfs := pfs.push h
+  return (hs, pfs)
+
 /-- A variable of the joined state: a term that differs between the paths. -/
 structure JoinVar where
   decl : LocalDecl
@@ -10670,11 +10684,23 @@ def maxJoinProbes : Nat := 12
 /-- The joined goal of several paths, over the outer locals. -/
 structure JoinGoal where
   stmt : Expr
+  /-- The statement with the outer facts that its proofs use as arguments, so that it holds at each
+  path's values of the outer data; how many they are. -/
+  general : Expr
+  used : Nat
   /-- Its leading `∀`: the variables, the common facts, what the paths know. -/
   binders : Nat
   /-- For each path: the arguments of the statement, the joined precondition at them, and the proof
   that it is the path's (AC). -/
   paths : Array (PathView × Array Expr × Expr × Expr)
+
+/-- `k`, a proof of the statement with the outer facts, as one of `general` (they differ in proofs only). -/
+def JoinGoal.generalize (J : JoinGoal) (k : Expr) : Expr :=
+  go J.used J.general
+where
+  go : Nat → Expr → Expr
+    | n + 1, .forallE x ty b bi => .lam x ty (go n b) bi
+    | _, _ => k
 
 /-- **The common state of the paths `vs`** (`joinTerm` on their atoms, programs and posts). `none`
 if they have none. The proofs of the facts of one path in the others are the arithmetic solver's;
@@ -10702,9 +10728,13 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
     if hasFVarOutside st.lctx target then throwError "a local of one path is left in{indentExpr target}"
     let ys := st.vars.map (·.decl.toExpr)
     -- the values of the variables in each path, in the path's own language
-    let own (v : PathView) (e : Expr) : Expr := e.replaceFVars xs v.vals
-    let yvals := vs.mapIdx fun i v => st.vars.map fun y => own v y.vals[i]!
-    let atPath (i : Nat) (e : Expr) : Expr := own vs[i]! (e.replaceFVars ys (st.vars.map (·.vals[i]!)))
+    -- (a proof there from an outer fact is one from the path's own)
+    let ownFacts ← vs.mapM (·.ownFacts outer xs)
+    let own (i : Nat) (e : Expr) : Expr :=
+      let (hs, pfs) := ownFacts[i]!
+      e.replaceFVars (xs ++ hs) (vs[i]!.vals ++ pfs)
+    let yvals := vs.mapIdx fun i _ => st.vars.map fun y => own i y.vals[i]!
+    let atPath (i : Nat) (e : Expr) : Expr := own i (e.replaceFVars ys (st.vars.map (·.vals[i]!)))
     -- the facts of one path that hold in all: its own, and those of the context about a value that became
     -- a variable; by a hypothesis of the same statement, or by arithmetic
     let mut facts : Array (Expr × Array Expr) := #[]
@@ -10772,11 +10802,23 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
     if let some k := known? then stmt := .forallE `hpaths k stmt .default
     for (ψ, _) in facts.reverse do stmt := .forallE `h ψ stmt .default
     stmt ← withLCtx st.lctx insts (mkForallFVars ys stmt)
+    -- the outer facts that proofs in the statement use: each path states it at its own values of `xs`, so
+    -- it takes them there as arguments
+    let mut named := Lean.collectFVars {} stmt
+    let mut used := #[]
+    for d in outer.decls.toArray.reverse.reduceOption do
+      if d.isImplementationDetail || xs.contains d.toExpr || !named.fvarSet.contains d.fvarId then continue
+      used := used.push d.toExpr
+      named := Lean.collectFVars named (← instantiateMVars d.type)
+    used := used.reverse
+    let general ← withLCtx outer insts (mkForallFVars used stmt)
     let mut paths := #[]
     for (v, i) in vs.zipIdx do
       let some r ← v.path.goal.withContext do
-          let mut args := yvals[i]! ++ facts.map (·.2[i]!)
-          let mut ty ← instantiateForall (own v stmt) args
+          let mut args := used.map (own i) ++ yvals[i]! ++ facts.map (·.2[i]!)
+          if args.any (hasFVarOutside (← getLCtx)) then
+            throwError "path {i} does not have a fact that a proof in the statement uses"
+          let mut ty ← instantiateForall (general.replaceFVars xs v.vals) args
           if known?.isSome then
             let .forallE _ dom b _ := ty | return none
             let h ← proveCase dom.appArg! i (vs.size - 1) wits[i]!
@@ -10790,7 +10832,7 @@ def joinGoal? (outer : LocalContext) (insts : LocalInstances) (xs : Array Expr) 
           return some (v, args, P', ← acEq v.P P')
         | throwError "the statement has no premise for what the paths know"
       paths := paths.push r
-    return some { stmt, paths, binders := ys.size + facts.size + (if known?.isSome then 1 else 0) }
+    return some { stmt, general, used := used.size, paths, binders := ys.size + facts.size + (if known?.isSome then 1 else 0) }
   catch ex =>
     s.restore
     trace[fsym.join] "join: {ex.toMessageData}"
@@ -11046,7 +11088,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
   let left ← left.mapM fun g => do unmarkGoal g
   -- the joined goals, each a conjunct of what `JoinRest` holds
   let mut todo : Array (MVarId × JoinPath) := #[]
-  let mut stmts : Array (Expr × MVarId) := #[]
+  let mut stmts : Array (Expr × Expr) := #[]
   let mut joined : Array (JoinGoal × Nat) := #[]
   let vs ← if paths.size < 2 then pure #[] else paths.filterMapM fun p => do pathView? Φ.mvarId! outer xs p
   let groups ← if vs.size == paths.size then joinGroups outer xs vs else pure #[]
@@ -11062,7 +11104,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
           let (_, k') ← k.mvarId!.introNP J.binders
           trace[fsym.join] "join {id}: {group.size} paths of {paths.size} at {(← IO.getNumHeartbeats) / 1000}{indentD (← ppGoal k')}"
           joined := joined.push (J, stmts.size)
-          stmts := stmts.push (J.stmt, k.mvarId!)
+          stmts := stmts.push (J.general, J.generalize k)
           let p := group[0]!.path
           todo := todo.push (k', { p with substs, fuel := group.foldl (init := p.fuel) fun n v => Nat.min n v.path.fuel })
           continue
@@ -11076,7 +11118,7 @@ partial def joinWalk (g : MVarId) (user : Array Expr) (extra : Array Syntax)
   let φ := stmts.foldr (fun (S, _) r => mkAnd S r) tru
   Φ.mvarId!.assign (← withLCtx outer insts (mkLambdaFVars xs φ))
   let (_, pf) := stmts.foldr (fun (S, k) (r, h) =>
-    (mkAnd S r, mkApp4 (mkConst ``And.intro) S r (.mvar k) h)) (tru, mkConst ``True.intro)
+    (mkAnd S r, mkApp4 (mkConst ``And.intro) S r k h)) (tru, mkConst ``True.intro)
   common.mvarId!.assign (mkApp2 (mkConst ``JoinRest.mk) φ pf)
   for (J, n) in joined do
     for (v, args, P', e) in J.paths do
