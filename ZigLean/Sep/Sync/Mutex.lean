@@ -180,9 +180,9 @@ theorem lock_wp_priced (C : MutexImpl Tgt ι) {a b : Nat} {γ : Type} {L : FLock
     (hen : K.enter (K.pl.ph g)) (r : Res) (n : Nat) (hr : L.part g = r.addTurns (n + a))
     (hpl : r.Plain) (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (hc : m.current = t)
-    (ht : P.cost = none ∨ (L.part g).turns ≤ (L.part (G t)).turns) :
+    (ht : P.TurnsLe (L.part g) (L.part (G t))) :
     P.WP t (C.lock p io) (fun _ G' m' d' => d' < d ∧ m'.current = t ∧
-      (P.cost = none ∨ (r.addTurns n).turns ≤ (L.part (G' t)).turns) ∧
+      P.TurnsLe (r.addTurns n) (L.part (G' t)) ∧
       ∃ rL, P.inv (upd G' t (L.set (L.setPart g (r.addTurns n)) .holds rL)) m') G m d := by
   rcases hT with ⟨hcost, rfl, -⟩ | ⟨hC, hT⟩
   · have hr : L.part g = r.addTurns n := hr
@@ -203,9 +203,9 @@ theorem unlock_wp_priced (C : MutexImpl Tgt ι) {a b : Nat} {γ : Type} {L : FLo
     (r : Res) (n : Nat) (hr : L.part g = r.addTurns (n + b))
     (hpl : r.Plain) (io : ι) (hgv : P.Gives (C.env io)) (G : ThreadId → γ) (m : Mem) (d : Nat)
     (hi : P.inv (upd G t g) m) (hc : m.current = t)
-    (ht : P.cost = none ∨ (L.part g).turns ≤ (L.part (G t)).turns) :
+    (ht : P.TurnsLe (L.part g) (L.part (G t))) :
     P.WP t (C.unlock p io) (fun _ G' m' d' => d' ≤ d ∧ m'.current = t ∧
-      (P.cost = none ∨ (r.addTurns n).turns ≤ (L.part (G' t)).turns) ∧
+      P.TurnsLe (r.addTurns n) (L.part (G' t)) ∧
       P.inv (upd G' t (L.set (L.setPart g (r.addTurns n)) .out rnil)) m') G m d := by
   rcases hT with ⟨hcost, -, rfl⟩ | ⟨hC, hT⟩
   · have hr : L.part g = r.addTurns n := hr

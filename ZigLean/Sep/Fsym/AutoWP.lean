@@ -65,6 +65,24 @@ theorem WP.liftMem_fownedT {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
   WP.liftMem_fowned ht.1 ho hc htl hp h (.inr ht.2)
 
+/-- `WP.liftMem_fowned` for a stack local, for every protocol. In the plain mode `allocStack` has a
+partial triple only, since the stack may be full (STK-01); it always ends. -/
+theorem WP.allocStack_fowned {size align : Nat} {Pa : FAssn} {Qa : Ptr → FAssn}
+    {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple Pa (allocStack size align) Qa)
+    (ho : FOwned own rO m) (hc : m.current = t) (htl : t < m.threads.size) (hp : Pa (own t))
+    (h : ∀ a m' r' hF, ((allocStack size align).run m).run = some (.ok (a, m')) →
+      FOwned (upd own t r') rO m' → Qa a r' →
+      m'.current = t → m'.threads = m.threads → m'.waiters = m.waiters →
+      m'.woken = m.woken → m'.groups = m.groups → m'.clocks.size = m.clocks.size →
+      FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n) :
+    P.WP t (ConcM.liftMem (allocStack size align) : ConcM Tgt Ptr) Q G m n :=
+  WP.liftMem_fownedN ht ho hc htl hp (fun a m' r' hF hr ho' hq hs =>
+    h a m' r' hF hr ho' hq (hs.current.trans hc) hs.threads hs.waiters hs.woken hs.groups hs.size hs)
+    fun hn => by
+      cases hroom : m.allocOk .stack size align
+      · rw [allocStack, alloc_run_noRoom m hroom] at hn; cases hn
+      · rw [allocStack, alloc_run_eq m hroom] at hn; cases hn
+
 /-- A `MemM` step whose run the protocol knows (`hx`, a lemma of the protocol's memory: a field
 pointer of a shared object, a read of a constant): no stop, its value. -/
 theorem WP.liftMem_pure {x : MemM α} {v : α} {m' : Mem}
@@ -378,6 +396,7 @@ attribute [fsym] WP.liftMem_add WP.liftMem_sub WP.liftMem_mul WP.liftMem_checkIn
 
 -- the total forms first: the rules are tried last-registered first, so a partial protocol
 -- takes the partial triple (no termination needed) and a turn-counting one the total triple
+attribute [fsym] WP.allocStack_fowned
 attribute [fsym] WP.liftMem_fownedT
 attribute [fsym] WP.liftMem_fowned
 -- the stops, likewise in two forms: a protocol without a turn cost takes the form without a charge,

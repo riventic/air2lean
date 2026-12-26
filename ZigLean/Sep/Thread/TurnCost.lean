@@ -128,6 +128,12 @@ def Covered (t : ThreadId) (N : Nat) (G : ThreadId → γ) (g : γ) : Prop :=
 theorem Covered.of_none (h : P.cost = none) : P.Covered t N G g := fun _ hc => by
   rw [h] at hc; cases hc
 
+variable (P) in
+/-- The part `r` holds at most the turns of the part `r'`, in a protocol that counts them. A
+definition, not a disjunction in place: `fsym` splits a disjunction in the context, and a client's
+walk is the same with and without a turn cost. -/
+def TurnsLe (r r' : Res) : Prop := P.cost = none ∨ r.turns ≤ r'.turns
+
 /-- A covered stop is charged, at an operation that reserves nothing. -/
 theorem Covered.charged (h : P.Covered t N G g)
     (hok : ∀ cr, P.cost = some cr → P.StopOk cr t op g 0) : P.Charged t op N G g := fun cr hc =>

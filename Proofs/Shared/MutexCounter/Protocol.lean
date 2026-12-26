@@ -394,8 +394,8 @@ and the turns that its increments left need; it has given up no turn since its l
 def AtWork (Lo : Layout) (workOf : Tgt → Option Ptr) (ids : Array (BlockId × BlockId)) (rp : Res)
     (t : ThreadId) (k : Nat) (G : ThreadId → Gh) (m : Mem) : Prop :=
   (proto Lo workOf).inv (upd G t (gOut ids (rp.addTurns (Lo.left k)) k)) m ∧
-    ((proto Lo workOf).cost = none ∨
-      ((L Lo).part (gOut ids (rp.addTurns (Lo.left k)) k)).turns ≤ ((L Lo).part (G t)).turns)
+    (proto Lo workOf).TurnsLe ((L Lo).part (gOut ids (rp.addTurns (Lo.left k)) k))
+      ((L Lo).part (G t))
 
 /-- `AtWork` in a protocol that counts no turns. -/
 theorem atWork_free (h : Lo.counts = false) {rp : Res} {t : ThreadId} {k : Nat}
@@ -403,7 +403,7 @@ theorem atWork_free (h : Lo.counts = false) {rp : Res} {t : ThreadId} {k : Nat}
     AtWork Lo workOf ids rp t k G m ↔ (proto Lo workOf).inv (upd G t (gOut ids rp k)) m := by
   have hl : Lo.left k = 0 := by simp [Layout.left, Layout.tn, h]
   have hc : (proto Lo workOf).cost = none := by simp [proto, h]
-  simp only [AtWork, hl, Res.addTurns_zero, hc, true_or, and_true]
+  simp only [AtWork, hl, Res.addTurns_zero, Proto.TurnsLe, hc, true_or, and_true]
 
 /-! The protocol's facts for the holder's increment (`FLock.Fits.wp_hold` in the walk of `work`):
 the counter's bound and next value (forward facts of the shape), the shape and `U` at the next
@@ -594,7 +594,7 @@ theorem charged_spawn {G : ThreadId → Gh} {m : Mem} {r : Res} {tgt : Tgt} (hr 
       rw [hn] at ht
       simp only [Layout.left, hn, Res.turns_addTurns, plain_turns hr]; omega
     · rintro g₀ ⟨-, rp, hp, rfl⟩
-      refine ⟨fun h => nomatch h.1, ?_, fun G m _ => ?_⟩
+      refine ⟨fun h => (nomatch h.1), ?_, fun G m _ => ?_⟩
       · show (rp.addTurns (Lo.left 0)).turns ≤ 9
         simp only [Layout.left, hn, Res.turns_addTurns, plain_turns hp]; omega
       · rw [FLock.waits_new (by rfl)]; exact Nat.le_refl _
@@ -664,8 +664,8 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} {
     rw [upd_same]; exact hL.cur 0
   have hsplit : EUpd (fun r => r = (L Lo).part (G 0))
       ((fun r => r = rM.addTurns n) ⋆ (plain ⋆ turns j)) := by
-    refine .mono (EUpd.plain_split (P := fun r => r = (L Lo).part (G 0)) fun r hr => by
-      rw [hr, hg]; exact Res.addTurns_plain.mpr hp) fun r h => ?_
+    refine (EUpd.plain_split (P := fun r => r = (L Lo).part (G 0)) fun r hr => by
+      rw [hr, hg]; exact Res.addTurns_plain.mpr hp).trans (.of_imp fun r h => ?_)
     refine sep_mono_right (fun _ => sep_comm) (sep_assoc (sep_mono_left (fun r hr => ?_) h))
     have h0 := rM.addTurns_sep (n + j)
     rw [turns_add] at h0
@@ -678,8 +678,8 @@ theorem inv_spawn {G : ThreadId → Gh} {m m' : Mem} {c : ThreadId} {rM : Res} {
   have hG' : upd G 0 ((L Lo).setPart (G 0) (rsum (rM.addTurns n) (rP.addTurns j))) 0 =
       gPre (rsum (rM.addTurns n) (rP.addTurns j)) := by
     rw [upd_self, hg]; rfl
-  obtain ⟨hc, hcur, hi'⟩ := inv_spawnParts (plain_ghost hpP).1
-    ⟨rX, by simpa only [upd_same] using hL', U_part hu₀⟩ hG' hf
+  obtain ⟨hc, hcur, hi'⟩ := inv_spawnParts (rM := rM.addTurns n) (rP := rP.addTurns j)
+    (plain_ghost hpP).1 ⟨rX, by simpa only [upd_same] using hL', U_part hu₀⟩ hG' hf
   refine ⟨hc, hcur, rP, hpP, ?_⟩
   rwa [upd_comm G _ _ (by decide : (0 : ThreadId) ≠ 1), upd_upd] at hi'
 
@@ -845,7 +845,7 @@ theorem charged_join {G : ThreadId → Gh} {m : Mem} {r : Res} (hw : AtWork Lo w
   rcases counts (Lo := Lo) (workOf := workOf) with ⟨hc, -⟩ | ⟨hC, hn⟩
   · exact .of_none hc
   · refine Covered.charged (.pay hC.cost h0 ?_) fun _ _ =>
-      ⟨fun h => nomatch h.1, fun G' _ hG _ hd => ?_⟩
+      ⟨fun h => (nomatch h.1), fun G' _ hG _ hd => ?_⟩
     · have ht : (r.addTurns (Lo.left 2)).turns ≤ (G 0).1.part.turns :=
         ht.resolve_left fun h => nomatch h.symm.trans hC.cost
       simp only [Layout.left, hn, Res.turns_addTurns] at ht
