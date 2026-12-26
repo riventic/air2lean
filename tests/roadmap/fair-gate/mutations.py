@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mutants of the C14 counterexamples to fair completion (`FairGate/`).
+"""Mutants of the C13 and C14 counterexamples to completion (`FairGate/`).
 
 `mutations.py WORK` builds each mutant with `scripts/fixtures.py mutant` below WORK. A mutant changes
 the oracle, the lock or the wake-up that one result rests on. Its proof must then fail in the named
@@ -38,6 +38,15 @@ MUTANTS = {
     "wake-restored": ("Counter", [("def noWake : Ptr → Io → ConcM Tgt Unit := fun p _ => do",
         "def noWake : Ptr → Io → ConcM Tgt Unit := fun p io => do\n  Io_Mutex_unlock p io")],
         {"noWake_ends"}),
+    # The holder of the mutex is picked again: the counter does not starve.
+    "holder-picked": ("Starve", [("def starve : Nat → Nat := fun i => if i = 1 then 0 else 1",
+        "def starve : Nat → Nat := fun i => if i = 1 ∨ 10 ≤ i then 0 else 1")], {"starve_one"}),
+    # The first futex wait sleeps: it does not return without a wake.
+    "first-wait-sleeps": ("Starve", [("fun i => if i = 1 ∨ 10 ≤ i then 0 else 1",
+        "fun i => if i = 1 ∨ 9 ≤ i then 0 else 1")], {"counter_early"}),
+    # A fair run that deadlocks counts as starvation.
+    "deadlock-starves": ("Kinds", [("(run env dispatch F o main m).run = some r ∧ r ≠ .error .deadlock",
+        "(run env dispatch F o main m).run = some r ∧ True")], {"kinds_exclusive"}),
 }
 
 

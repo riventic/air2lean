@@ -518,7 +518,9 @@ declaration that takes hypotheses from section variables is refused.
 - Sources: [C13.md](research/C13.md) (the native probe
   [c13-probe](research/c13-probe/): a relocking thread takes 96% of the acquisitions of an
   `Io.Mutex`-style futex lock, and a futex wait returns with `EINTR` unwoken),
-  `ZigLean/Conc/Fair.lean` (`zero_not_weakFair`, `roundRobin_weakFair`).
+  `ZigLean/Conc/Fair.lean` (`zero_not_weakFair`, `roundRobin_weakFair`),
+  `tests/roadmap/fair-gate/FairGate/Starve.lean` (`counter_needs_fairness`: a mutex client that does
+  not return without this premise).
 
 ## Memory ordering
 

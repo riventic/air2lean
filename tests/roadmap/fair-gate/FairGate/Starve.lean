@@ -77,8 +77,9 @@ theorem at4_spec (k : Nat) : (at4 k).isSome = true ∧
     (at4 k).map (fun s => ((s.kids[0]?, some s.mem), taken mutex 1 (untick s.mem) &&
         s.kids.size == 1 && decide (2 ≤ s.step))) =
       (at4 k).map (fun s =>
-        (((some (stopOf (discard (workRest ⟨some 0, 0⟩ (lockRest mutex.ptr)) (k + 58) (untick s.mem)).1),
-          (stopOf (discard (workRest ⟨some 0, 0⟩ (lockRest mutex.ptr)) (k + 58) (untick s.mem))).2)), true)) := by
+        ((some (stopOf (discard (workRest ⟨some 0, 0⟩ (lockRest mutex.ptr)) (k + 58) (untick s.mem))).1,
+          (stopOf (discard (workRest ⟨some 0, 0⟩ (lockRest mutex.ptr)) (k + 58) (untick s.mem))).2),
+          true)) := by
   unfold at4 workRest lockRest
   simp (config := { unfoldPartialApp := true }) only [dispatch, mutexCounter, work, work.loop4,
     Io_Mutex_lockUncancelable, Io_Mutex_lockUncancelable.loop23, Io_Mutex_unlock, loop_eq_unroll 1]
