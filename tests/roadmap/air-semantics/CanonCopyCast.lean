@@ -66,7 +66,8 @@ def outcome (x : Zig.MemM Value) (m : Zig.Mem) : Option (Except Zig.Error Value)
 theorem cast_before (prog : Prog) (o : Oracle) :
     outcome (execFunc prog o castBefore args) mem = some (.error .illegal) := by
   cases ht : prog.entryTicked "canon.f" <;> cases hf : prog.framed "canon.f" <;>
-    simp only [outcome, execFunc, castBefore, args, fn, types, layouts, ptrLayout, argsOk, ht, hf, air_sem] <;>
+    simp only [outcome, execFunc, castBefore, args, fn, types, layouts, ptrLayout, argsOk, ht, hf, air_sem,
+      decide_true, decide_false, Bool.not_true, Bool.not_false, Nat.zero_add, Nat.add_zero, beq_self_eq_true] <;>
     decide +kernel
 
 theorem cast_after (prog : Prog) (o : Oracle) :
