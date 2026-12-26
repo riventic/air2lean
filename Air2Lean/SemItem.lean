@@ -55,7 +55,7 @@ theorem ptrOperand_run (f : Func) (env : Env) (v : Val) :
       cases f.ptrTy t <;> cases ptrAlignOf f t <;> cases w <;>
         first | exact .inl rfl | exact .inr ⟨_, rfl⟩
 
-/-- A field pointer's base operand never panics. -/
+/-- The field of a value never panics. -/
 theorem field_run : ∀ (idx : Nat) (v : Value),
     (v.field idx).run = none ∨ ∃ r, (v.field idx).run = some (.ok r)
   | 0, .aggCons v _ => .inr ⟨v, rfl⟩
@@ -67,6 +67,7 @@ theorem field_run : ∀ (idx : Nat) (v : Value),
   | _ + 1, .refNew | _ + 1, .ref .. | _ + 1, .slice _ | _ + 1, .optNone | _ + 1, .optSome _ | _ + 1, .errOk _
   | _ + 1, .errErr _ | _ + 1, .errName _ | _ + 1, .aggNil | _ + 1, .bytes _ | _ + 1, .handle _ => .inl rfl
 
+/-- A field pointer's base operand never panics. -/
 theorem fieldBaseOperand_run (f : Func) (env : Env) (v : Val) :
     (fieldBaseOperand f env v).run = none ∨ ∃ r, (fieldBaseOperand f env v).run = some (.ok r) := by
   simp only [fieldBaseOperand]
