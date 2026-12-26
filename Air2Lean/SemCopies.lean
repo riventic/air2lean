@@ -437,10 +437,10 @@ theorem step_dbg {n : Option String} {v : Option Val} (h : step S f R ⟨id, ty,
 
 end Steps
 
-theorem field_cases : ∀ (idx : Nat) (v : Value), (∃ w, v.field idx = pure w) ∨ v.field idx = stuck
-  | 0, .aggCons v _ => .inl ⟨v, rfl⟩
-  | idx + 1, .aggCons _ t => field_cases idx t
-  | 0, v | _ + 1, v => by cases v <;> first | exact .inr rfl | exact .inl ⟨_, rfl⟩ | exact field_cases _ _
+theorem field_cases (idx : Nat) (v : Value) : (∃ w, v.field idx = pure w) ∨ v.field idx = stuck := by
+  induction idx generalizing v with
+  | zero => cases v <;> first | exact .inr rfl | exact .inl ⟨_, rfl⟩
+  | succ _ ih => cases v <;> first | exact .inr rfl | exact ih _
 
 /-- The struct or tuple that a pointer to a field points into is one whose fields `Sem` reads. -/
 theorem structTy_of_cellField {f : Func} {u t rt c : TyId} {idx : Nat} (hu : pointee? f u = some t)
@@ -452,6 +452,7 @@ theorem structTy_of_cellField {f : Func} {u t rt c : TyId} {idx : Nat} (hu : poi
     refine ⟨?_, by simpa using hc⟩
     unfold structTy
     split at h <;> simp_all
+    exact .inl fun hl => by simp [hl] at h
   · cases h
 
 /-- A field of the value that a dropped copy holds is the same before the rewrite, as the address of the
@@ -476,7 +477,8 @@ theorem evalMem_proj {f : Func} {env env' : Env} {id a y : InstId} {ty u t c : T
       obtain rfl : c' = c := Option.some.inj (hc'.symm.trans hc)
       rcases field_cases idx v with ⟨w, hw⟩ | hw
       · refine .inr ⟨w, hw, by rw [hw]; rfl, ?_⟩
-        simp only [evalLanes, evalPure, hty', Option.getD_some, hst, ↓reduceIte, ho', pure_bind, hw]
+        show StateT.lift (evalPure f env' ⟨id, c', .structFieldVal (.inst y) idx⟩) = _
+        simp only [evalPure, hty', Option.getD_some, hst, ↓reduceIte, ho', pure_bind, hw]
       · exact .inl (by rw [hw]; rfl)
     · cases hs
   · exact .inl rfl
@@ -1011,9 +1013,10 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id i.ty
       rcases evalMem_proj (id := id) (idx := idx) h1 h2 hct with he | ⟨w, hw, he, he'⟩
       · show Rl .le (liftMem (evalMem c.func env _) >>= _) _
         rw [he]; exact Rl.stuck (by decide) _ _
-      · show Rl .le (liftMem (evalMem c.func env _) >>= _) (liftMem (evalMem c.func env' _) >>= _)
+      · simp only [execBody, execInst, Drop.dctx, evalStep_withBody]
+        show Rl .le (liftMem (M := M) (evalMem c.func env _) >>= _) (liftMem (M := M) (evalMem c.func env' _) >>= _)
         rw [he, he']
-        show Rl .le (liftR (pure (Value.ref ct w)) >>= _) (liftR (pure w) >>= _)
+        show Rl .le (liftR (M := M) (pure (Value.ref ct w)) >>= _) (liftR (M := M) (pure w) >>= _)
         rw [liftR_pure_bind, liftR_pure_bind]
         exact ih (.ref ct w) _ _ (h.proj hf ty ct (noCell_partWise.field idx v h3 w (by rw [hw]; rfl))) hrest
     | none =>
