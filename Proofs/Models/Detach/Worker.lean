@@ -253,8 +253,7 @@ theorem inv_post {G : ThreadId → Gh} {m m' : Mem} {r : Res} {p : Ptr}
     · by_cases hu1 : u = 1
       · subst hu1; simp [upd, Gh.res]
       · simp [upd, hu0, hu1]
-  refine ⟨by rw [hown]; exact FOwned.setThread ho _ _ fun _ => by
-    simp [Mem.tlsOf, hth, hs], ?_⟩
+  refine ⟨by rw [hown]; exact FOwned.setThread ho _ _ (by simp [Mem.tlsOf, hth, hs]), ?_⟩
   show Shape _ (m'.threads.set! 1 _)
   have hlt : 1 < m'.threads.size := by simp [hth, hs]
   rw [Array.set!_eq_setIfInBounds]
