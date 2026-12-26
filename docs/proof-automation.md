@@ -103,8 +103,8 @@ calls with 20 to 30 facts.
   (`vecFastAdd`, …). Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`; client through generated
   code: `tests/roadmap/fast-math/FastMath`.
 * `ZigLean/Sep/Fsym/Lanes.lean`: elementwise vector operations (`Vec.mapM`) from the rule of the scalar
-  operation (`FTotalTriple.vecMapM`), and `ThreadLocal.Step`, by which a composite operation is local in a
-  thread. A new vector operation is a one-line `@[fsym]` instance.
+  operation (`FTotalTriple.vecMapM`), and the steps before a local rest
+  (`ThreadLocal.vecMapM_bind`, `bind_bind`, …), by which a composite operation is local in a thread. A new vector operation is a one-line `@[fsym]` instance.
 * `ZigLean/Sep/Fsym/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).

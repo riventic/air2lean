@@ -10,8 +10,8 @@ follows from the rule of the scalar operation `f`:
 * `FTotalTriple.vecMapM`: if `f` on each lane gives a fact of the lane, the vector has the fact at every lane.
   `vecMapM₂` is the operation with two operands.
 * `Vec.map2M_eq_pure`, `Vec.mapM_eq_pure`: checked operations that succeed at every lane.
-* `ThreadLocal.Step`: a command after which any local command is local. Composite operations and
-  `Vec.mapM` keep it, so a composite operation is local in a thread by its shape.
+* `ThreadLocal.vecMapM_bind`, `bind_bind`, ...: a step is local before any local rest, so a composite operation
+  is local in a thread by its shape.
 
 `fsym` takes no triple as a premise of a rule, so each vector operation has a one-line `@[fsym]` instance
 (`FastFloat.lean`).
@@ -109,43 +109,43 @@ end FTotalTriple
 
 namespace ThreadLocal
 
-/-- `c`, and `c` followed by any local command, is local. -/
-structure Step (P : FAssn) {α : Type} (c : MemM α) : Prop where
-  andThen : ∀ {β : Type} {k : α → MemM β}, (∀ v, ThreadLocal P (k v)) → ThreadLocal P (c >>= k)
+/-! ### A step, then any local command
 
-namespace Step
+Each step below keeps what it needs, so it is local before a local rest `k` (as `ThreadLocal.liftR_bind`). A composite
+operation is local by its shape: one lemma for each of its steps. -/
 
-variable {α β : Type} {c : MemM α}
+variable {α β γ : Type} {k : α → MemM β}
 
-theorem threadLocal (h : Step P c) : ThreadLocal P c := by
-  rw [← bind_pure c]
-  exact h.andThen fun _ => ThreadLocal.pure _
+/-- A sequence, then the rest. -/
+theorem bind_bind {c : MemM γ} {f : γ → MemM α} (h : ThreadLocal P (c >>= fun x => f x >>= k)) :
+    ThreadLocal P (c >>= f >>= k) := by rwa [bind_assoc]
 
-theorem liftR (g : Result α) : Step P (StateT.lift g : MemM α) := ⟨liftR_bind⟩
+theorem of_pure_bind {v : α} (h : ThreadLocal P (k v)) : ThreadLocal P (Pure.pure v >>= k) := by rwa [pure_bind]
 
-theorem pure (v : α) : Step P (Pure.pure v : MemM α) := ⟨fun hk => by rw [pure_bind]; exact hk v⟩
+theorem throw_bind (e : Error) (h : ∀ v, ThreadLocal P (k v)) : ThreadLocal P (MonadExcept.throw e >>= k) :=
+  liftR_bind (g := MonadExcept.throw e) h
 
-theorem throw (e : Error) : Step P (MonadExcept.throw e : MemM α) := liftR (MonadExcept.throw e)
+theorem ite_bind {p : Prop} [Decidable p] {a b : MemM α} (ha : ThreadLocal P (a >>= k))
+    (hb : ThreadLocal P (b >>= k)) : ThreadLocal P ((if p then a else b) >>= k) := by split <;> assumption
 
-theorem bind {f : α → MemM β} (hc : Step P c) (hf : ∀ v, Step P (f v)) : Step P (c >>= f) := ⟨fun hk => by
-  rw [bind_assoc]
-  exact hc.andThen fun v => (hf v).andThen hk⟩
+/-- A step that is local before any local rest is local. -/
+theorem of_bind {c : MemM α} (h : ThreadLocal P (c >>= fun v => Pure.pure v)) : ThreadLocal P c := by
+  rwa [bind_pure] at h
 
-theorem ite {p : Prop} [Decidable p] {a b : MemM α} (ha : Step P a) (hb : Step P b) :
-    Step P (if p then a else b) := by split <;> assumption
-
-private theorem vectorMapM {f : α → MemM β} (hf : ∀ x, Step P (f x)) :
-    ∀ {n : Nat} {v : Vector α n}, Step P (v.mapM f)
-  | 0, v => by rw [show v = #v[] from by ext i h; omega]; simpa using pure (P := P) (#v[] : Vector β 0)
-  | n + 1, v => by
+private theorem vectorMapM_bind {f : γ → MemM α}
+    (hf : ∀ x {k : α → MemM β}, (∀ v, ThreadLocal P (k v)) → ThreadLocal P (f x >>= k)) :
+    ∀ {n : Nat} {v : Vector γ n} {k : Vector α n → MemM β}, (∀ w, ThreadLocal P (k w)) →
+      ThreadLocal P (v.mapM f >>= k)
+  | 0, v, _, hk => by rw [show v = #v[] from by ext i h; omega]; simpa using hk _
+  | n + 1, v, _, hk => by
     rw [← Vector.push_pop_back v, Vector.mapM_push]
-    exact (vectorMapM hf).bind fun _ => (hf _).bind fun _ => pure _
+    exact bind_bind <| vectorMapM_bind hf fun _ => bind_bind <| hf _ fun _ => of_pure_bind (hk _)
 
-/-- **An elementwise operation** is local if its lane operation is. -/
-theorem vecMapM {f : α → MemM β} {n : Nat} {v : Vec α n} (hf : ∀ x, Step P (f x)) : Step P (Vec.mapM f v) :=
-  (vectorMapM hf).bind fun _ => pure _
-
-end Step
+/-- **An elementwise operation**: local before a local rest if its lane operation is. -/
+theorem vecMapM_bind {f : γ → MemM α} {n : Nat} {v : Vec γ n} {k : Vec α n → MemM β}
+    (hf : ∀ x {k : α → MemM β}, (∀ v, ThreadLocal P (k v)) → ThreadLocal P (f x >>= k))
+    (hk : ∀ w, ThreadLocal P (k w)) : ThreadLocal P (Vec.mapM f v >>= k) :=
+  bind_bind <| vectorMapM_bind hf fun _ => of_pure_bind (hk _)
 
 end ThreadLocal
 

@@ -405,109 +405,111 @@ An operation reads the oracle's words, not the record or a byte, so it is local;
 
 namespace ThreadLocal
 
-namespace Step
+variable {β : Type} {n : Nat} {a b : FExpr fmt} {u v : Vec (FExpr fmt) n}
 
-theorem fastObserve {e : FExpr fmt} : Step P (Float.fastObserve e) := ⟨fun hk => by
-  refine bind_of (bind_of ThreadLocal.returnAddress FTotalTriple.returnAddress.toPartial fun _ => arbitraryWord_map _)
+private theorem returnAddress_bind {k : BitVec 64 → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Zig.returnAddress >>= k) :=
+  bind_of returnAddress (Q := fun _ => P) FTotalTriple.returnAddress.toPartial hk
+
+theorem fastObserve_bind {k : Float fmt → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Float.fastObserve a >>= k) := by
+  refine bind_of (bind_of returnAddress FTotalTriple.returnAddress.toPartial fun _ => arbitraryWord_map _)
     (Q := fun _ => P) ?_ hk
   exact ((FTotalTriple.returnAddress (P := P)).bind fun _ => (FTotalTriple.returnAddress (P := P)).bind fun _ =>
-    FTotalTriple.ret (Q := fun _ => P) _).toPartial⟩
+    FTotalTriple.ret (Q := fun _ => P) _).toPartial
 
-private theorem returnAddress : Step P Zig.returnAddress :=
-  ⟨bind_of ThreadLocal.returnAddress (Q := fun _ => P) FTotalTriple.returnAddress.toPartial⟩
+theorem fastCmp_bind {op : Float fmt → Float fmt → Bool} {k : Bool → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Float.fastCmp op a b >>= k) :=
+  bind_bind <| liftR_bind fun _ => bind_bind <| liftR_bind fun _ => ite_bind (throw_bind _ hk) <|
+    bind_bind <| fastObserve_bind fun _ => bind_bind <| fastObserve_bind fun _ => of_pure_bind (hk _)
 
-theorem fastCmp {op : Float fmt → Float fmt → Bool} {a b : FExpr fmt} : Step P (Float.fastCmp op a b) :=
-  (liftR _).bind fun _ => (liftR _).bind fun _ => ite (throw _) <|
-    fastObserve.bind fun _ => fastObserve.bind fun _ => pure _
+theorem fastDivRound_bind {f : Float fmt → Float fmt} {k : FExpr fmt → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Float.fastDivRound f a b >>= k) :=
+  bind_bind <| liftR_bind fun _ => bind_bind <| fastObserve_bind fun _ => of_pure_bind (hk _)
 
-private theorem fastDivRound {f : Float fmt → Float fmt} {a b : FExpr fmt} :
-    Step P (Float.fastDivRound f a b) := (liftR _).bind fun _ => fastObserve.bind fun _ => pure _
+theorem fastDivExact_bind {k : FExpr fmt → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Float.fastDivExact a b >>= k) :=
+  bind_bind <| liftR_bind fun _ => bind_bind <| fastObserve_bind fun _ => bind_bind <| fastObserve_bind fun _ =>
+    ite_bind (of_pure_bind (hk _)) (throw_bind _ hk)
 
-theorem fastDivTrunc {a b : FExpr fmt} : Step P (Float.fastDivTrunc a b) := fastDivRound
-theorem fastDivFloor {a b : FExpr fmt} : Step P (Float.fastDivFloor a b) := fastDivRound
-theorem fastDivCeil {a b : FExpr fmt} : Step P (Float.fastDivCeil a b) := fastDivRound
+private theorem fastRemBy_bind {y : Float fmt} {k : FExpr fmt → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Float.fastRemBy a y >>= k) :=
+  ite_bind (throw_bind _ hk) <| bind_bind <| returnAddress_bind fun _ => ite_bind
+    (bind_bind <| liftR_bind fun _ => bind_bind <| fastObserve_bind fun _ => liftR_bind hk)
+    (bind_bind <| fastObserve_bind fun _ => of_pure_bind (hk _))
 
-theorem fastDivExact {a b : FExpr fmt} : Step P (Float.fastDivExact a b) :=
-  (liftR _).bind fun _ => fastObserve.bind fun _ => fastObserve.bind fun _ => ite (pure _) (throw _)
+theorem fastRem_bind {k : FExpr fmt → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Float.fastRem a b >>= k) :=
+  bind_bind <| liftR_bind fun _ => bind_bind <| liftR_bind fun _ => bind_bind <| fastObserve_bind fun _ =>
+    fastRemBy_bind hk
 
-private theorem fastRemBy {a : FExpr fmt} {y : Float fmt} : Step P (Float.fastRemBy a y) :=
-  ite (throw _) <| returnAddress.bind fun _ => ite
-    ((liftR _).bind fun _ => fastObserve.bind fun _ => liftR _) (fastObserve.bind fun _ => pure _)
+theorem fastMod_bind {k : FExpr fmt → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Float.fastMod a b >>= k) :=
+  bind_bind <| fastRem_bind fun _ => bind_bind <| fastObserve_bind fun _ =>
+    ite_bind (bind_bind <| liftR_bind fun _ => fastRem_bind hk) (of_pure_bind (hk _))
 
-theorem fastRem {a b : FExpr fmt} : Step P (Float.fastRem a b) :=
-  (liftR _).bind fun _ => (liftR _).bind fun _ => fastObserve.bind fun _ => fastRemBy
+private theorem fastObserveAll_bind : ∀ {es : List (FExpr fmt)} {k : List (Float fmt) → MemM β},
+    (∀ v, ThreadLocal P (k v)) → ThreadLocal P (Float.fastObserveAll es >>= k)
+  | [], _, hk => of_pure_bind (hk _)
+  | _ :: _, _, hk => bind_bind <| liftR_bind fun _ => bind_bind <| fastObserve_bind fun _ =>
+    bind_bind <| fastObserveAll_bind fun _ => of_pure_bind (hk _)
 
-theorem fastMod {a b : FExpr fmt} : Step P (Float.fastMod a b) :=
-  fastRem.bind fun _ => fastObserve.bind fun _ => ite ((liftR _).bind fun _ => fastRem) (pure _)
+private theorem fastReducePick {op : Float fmt → Float fmt → Float fmt} {es : List (FExpr fmt)} :
+    ThreadLocal P (Float.fastReducePick op a es) :=
+  liftR_bind fun _ => fastObserve_bind fun _ => fastObserveAll_bind fun _ => pure _
 
-private theorem fastObserveAll : ∀ {es : List (FExpr fmt)}, Step P (Float.fastObserveAll es)
-  | [] => pure _
-  | _ :: _ => (liftR _).bind fun _ => fastObserve.bind fun _ => fastObserveAll.bind fun _ => pure _
+theorem fastToInt_bind {s : Bool} {w : Nat} {k : BitVec w → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Float.fastToInt s w a >>= k) :=
+  bind_bind <| liftR_bind fun _ => bind_bind <| fastObserve_bind fun _ => liftR_bind hk
 
-private theorem fastReducePick {op : Float fmt → Float fmt → Float fmt} {e : FExpr fmt}
-    {es : List (FExpr fmt)} : Step P (Float.fastReducePick op e es) :=
-  (liftR _).bind fun _ => fastObserve.bind fun _ => fastObserveAll.bind fun _ => pure _
+theorem fastToIntSafe_bind {s : Bool} {w : Nat} {k : BitVec w → MemM β} (hk : ∀ v, ThreadLocal P (k v)) :
+    ThreadLocal P (Float.fastToIntSafe s w a >>= k) :=
+  bind_bind <| liftR_bind fun _ => ite_bind (throw_bind _ hk) <| bind_bind <| fastObserve_bind fun _ =>
+    bind_bind <| fastObserve_bind fun _ => ite_bind (throw_bind _ hk) (fastToInt_bind hk)
 
-theorem fastReduceMin {e : FExpr fmt} {es : List (FExpr fmt)} : Step P (Float.fastReduceMin e es) :=
-  fastReducePick
-theorem fastReduceMax {e : FExpr fmt} {es : List (FExpr fmt)} : Step P (Float.fastReduceMax e es) :=
-  fastReducePick
-
-theorem fastToInt {s : Bool} {n : Nat} {e : FExpr fmt} : Step P (Float.fastToInt s n e) :=
-  (liftR _).bind fun _ => fastObserve.bind fun _ => liftR _
-
-theorem fastToIntSafe {s : Bool} {n : Nat} {e : FExpr fmt} : Step P (Float.fastToIntSafe s n e) :=
-  (liftR _).bind fun _ => ite (throw _) <| fastObserve.bind fun _ => fastObserve.bind fun _ =>
-    ite (throw _) fastToInt
-
-end Step
-
-variable {n : Nat} {a b : FExpr fmt} {u v : Vec (FExpr fmt) n}
-
-theorem fastObserve : ThreadLocal P (Float.fastObserve a) := Step.fastObserve.threadLocal
+theorem fastObserve : ThreadLocal P (Float.fastObserve a) := of_bind (fastObserve_bind fun _ => pure _)
 theorem fastCmp {op : Float fmt → Float fmt → Bool} : ThreadLocal P (Float.fastCmp op a b) :=
-  Step.fastCmp.threadLocal
-theorem fastDivTrunc : ThreadLocal P (Float.fastDivTrunc a b) := Step.fastDivTrunc.threadLocal
-theorem fastDivFloor : ThreadLocal P (Float.fastDivFloor a b) := Step.fastDivFloor.threadLocal
-theorem fastDivCeil : ThreadLocal P (Float.fastDivCeil a b) := Step.fastDivCeil.threadLocal
-theorem fastDivExact : ThreadLocal P (Float.fastDivExact a b) := Step.fastDivExact.threadLocal
-theorem fastRem : ThreadLocal P (Float.fastRem a b) := Step.fastRem.threadLocal
-theorem fastMod : ThreadLocal P (Float.fastMod a b) := Step.fastMod.threadLocal
-theorem fastReduceMin {es : List (FExpr fmt)} : ThreadLocal P (Float.fastReduceMin a es) :=
-  Step.fastReduceMin.threadLocal
-theorem fastReduceMax {es : List (FExpr fmt)} : ThreadLocal P (Float.fastReduceMax a es) :=
-  Step.fastReduceMax.threadLocal
-theorem fastToInt {s : Bool} {w : Nat} : ThreadLocal P (Float.fastToInt s w a) := Step.fastToInt.threadLocal
+  of_bind (fastCmp_bind fun _ => pure _)
+theorem fastDivTrunc : ThreadLocal P (Float.fastDivTrunc a b) := of_bind (fastDivRound_bind fun _ => pure _)
+theorem fastDivFloor : ThreadLocal P (Float.fastDivFloor a b) := of_bind (fastDivRound_bind fun _ => pure _)
+theorem fastDivCeil : ThreadLocal P (Float.fastDivCeil a b) := of_bind (fastDivRound_bind fun _ => pure _)
+theorem fastDivExact : ThreadLocal P (Float.fastDivExact a b) := of_bind (fastDivExact_bind fun _ => pure _)
+theorem fastRem : ThreadLocal P (Float.fastRem a b) := of_bind (fastRem_bind fun _ => pure _)
+theorem fastMod : ThreadLocal P (Float.fastMod a b) := of_bind (fastMod_bind fun _ => pure _)
+theorem fastReduceMin {es : List (FExpr fmt)} : ThreadLocal P (Float.fastReduceMin a es) := fastReducePick
+theorem fastReduceMax {es : List (FExpr fmt)} : ThreadLocal P (Float.fastReduceMax a es) := fastReducePick
+theorem fastToInt {s : Bool} {w : Nat} : ThreadLocal P (Float.fastToInt s w a) :=
+  of_bind (fastToInt_bind fun _ => pure _)
 theorem fastToIntSafe {s : Bool} {w : Nat} : ThreadLocal P (Float.fastToIntSafe s w a) :=
-  Step.fastToIntSafe.threadLocal
+  of_bind (fastToIntSafe_bind fun _ => pure _)
 
 theorem vecFastObserve : ThreadLocal P (Vec.mapM Float.fastObserve v) :=
-  (Step.vecMapM fun _ => Step.fastObserve).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastObserve_bind) fun _ => pure _)
 theorem vecFastCmp {op : Float fmt → Float fmt → Bool} :
     ThreadLocal P (Vec.mapM (fun x => Float.fastCmp op x.1 x.2) (Vec.map2 Prod.mk u v)) :=
-  (Step.vecMapM fun _ => Step.fastCmp).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastCmp_bind) fun _ => pure _)
 theorem vecFastDivTrunc :
     ThreadLocal P (Vec.mapM (fun x => Float.fastDivTrunc x.1 x.2) (Vec.map2 Prod.mk u v)) :=
-  (Step.vecMapM fun _ => Step.fastDivTrunc).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastDivRound_bind) fun _ => pure _)
 theorem vecFastDivFloor :
     ThreadLocal P (Vec.mapM (fun x => Float.fastDivFloor x.1 x.2) (Vec.map2 Prod.mk u v)) :=
-  (Step.vecMapM fun _ => Step.fastDivFloor).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastDivRound_bind) fun _ => pure _)
 theorem vecFastDivCeil :
     ThreadLocal P (Vec.mapM (fun x => Float.fastDivCeil x.1 x.2) (Vec.map2 Prod.mk u v)) :=
-  (Step.vecMapM fun _ => Step.fastDivCeil).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastDivRound_bind) fun _ => pure _)
 theorem vecFastDivExact :
     ThreadLocal P (Vec.mapM (fun x => Float.fastDivExact x.1 x.2) (Vec.map2 Prod.mk u v)) :=
-  (Step.vecMapM fun _ => Step.fastDivExact).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastDivExact_bind) fun _ => pure _)
 theorem vecFastRem :
     ThreadLocal P (Vec.mapM (fun x => Float.fastRem x.1 x.2) (Vec.map2 Prod.mk u v)) :=
-  (Step.vecMapM fun _ => Step.fastRem).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastRem_bind) fun _ => pure _)
 theorem vecFastMod :
     ThreadLocal P (Vec.mapM (fun x => Float.fastMod x.1 x.2) (Vec.map2 Prod.mk u v)) :=
-  (Step.vecMapM fun _ => Step.fastMod).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastMod_bind) fun _ => pure _)
 theorem vecFastToInt {s : Bool} {w : Nat} : ThreadLocal P (Vec.mapM (Float.fastToInt s w) v) :=
-  (Step.vecMapM fun _ => Step.fastToInt).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastToInt_bind) fun _ => pure _)
 theorem vecFastToIntSafe {s : Bool} {w : Nat} : ThreadLocal P (Vec.mapM (Float.fastToIntSafe s w) v) :=
-  (Step.vecMapM fun _ => Step.fastToIntSafe).threadLocal
+  of_bind (vecMapM_bind (fun _ => fastToIntSafe_bind) fun _ => pure _)
 
 end ThreadLocal
 
