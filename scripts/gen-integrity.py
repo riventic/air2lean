@@ -300,6 +300,8 @@ FIXTURES = [
      ["--namespace", "Search", "--prefix", "search."], "exact"),
     ("tests/roadmap/loop-tactics/offer/Offer/Gen.lean", "tests/roadmap/loop-tactics/offer/air",
      ["--namespace", "Offer", "--prefix", "offer."], "exact"),
+    ("tests/roadmap/loop-tactics/fill/Fill/Gen.lean", "tests/roadmap/loop-tactics/fill/air",
+     ["--namespace", "Fill", "--prefix", "fill."], "exact"),
     ("tests/roadmap/loop-tactics/keep/Keep/Gen.lean", "tests/roadmap/loop-tactics/keep/air",
      ["--namespace", "Keep", "--prefix", "keep."], "exact"),
     ("tests/roadmap/loop-tactics/sweep/Sweep/Gen.lean", "tests/roadmap/loop-tactics/sweep/air",
@@ -308,6 +310,8 @@ FIXTURES = [
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
      ["--namespace", "Consume", "--prefix", "consume."], "exact"),
+    ("tests/roadmap/loop-tactics/fold/Fold/Gen.lean", "tests/roadmap/loop-tactics/fold/air",
+     ["--namespace", "Fold", "--prefix", "fold."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -318,6 +322,7 @@ FIXTURES = [
                                       ("tests/roadmap/loop-tactics/nested", "Nested", "nested."),
                                       ("tests/roadmap/loop-tactics/search", "Search", "search."),
                                       ("tests/roadmap/loop-tactics/offer", "Offer", "offer."),
+                                      ("tests/roadmap/loop-tactics/fill", "Fill", "fill."),
                                       ("tests/roadmap/loop-tactics/keep", "Keep", "keep."),
                                       ("tests/roadmap/loop-tactics/sweep", "Sweep", "sweep."),
                                       ("tests/roadmap/loop-tactics/retry", "Retry", "retry."),
@@ -361,6 +366,10 @@ FIXTURES = [
     # tests/roadmap/alloc-slots/check.sh: a program's own allocator with no child.
     ("tests/roadmap/alloc-slots/AllocSlots/Gen.lean", "tests/roadmap/alloc-slots/air/0.17.1/slots-linux",
      ["--namespace", "AllocSlots.Gen", "--prefix", "slots.", "--allocator-model", "translated",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
+    # tests/roadmap/alloc-pools/check.sh: other slot pools, for the generated state family.
+    ("tests/roadmap/alloc-pools/AllocPools/Gen.lean", "tests/roadmap/alloc-pools/air/0.17.1/pools-linux",
+     ["--namespace", "AllocPools.Gen", "--prefix", "pools.", "--allocator-model", "translated",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     # tests/roadmap/alloc-wrappers/check.sh: other wrappers of one child, for the generated state family.
     ("tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean", "tests/roadmap/alloc-wrappers/air/0.17.1/wrappers-linux",
@@ -656,7 +665,7 @@ FIXTURES = [
         ("EnvIovA64v16", "air-iov-a64/0.16.0", "std_iov", "a64-iov16"),
         ("EnvIovA64v17", "air-iov-a64/0.17.1", "std_iov", "a64-iov17"))
     # (a program with generated invariants is a module of its own: scripts/invgen.py)
-    for path in [f"{ns}/Gen.lean" if src == "std_io15" else f"expected/{ns}.lean"]
+    for path in [f"{ns}/Gen.lean" if src in ("std_io15", "std_io16") else f"expected/{ns}.lean"]
 ] + [
     # The slot `fileClose` of `Io.Threaded` (translate.sh's `threaded` table).
     (f"tests/roadmap/env-boundaries/expected/{ns}.lean", f"tests/roadmap/env-boundaries/{air}",

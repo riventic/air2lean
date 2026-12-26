@@ -789,7 +789,7 @@ jobs:
           python3 -B scripts/wasm-correspondence.py check
 
       # W3: the real-allocator/Io inclusion checker and its committed evidence (the native and
-      # model runs are local: tests/roadmap/model-inclusion/check.sh).
+      # model runs are ci-macos.yml's: tests/roadmap/model-inclusion/check.sh).
       - name: Model inclusion evidence
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' }}
         run: |
@@ -1075,6 +1075,9 @@ jobs:
       # generous multiples of the recorded baseline so runner noise does not trip them.
       - name: Performance budget regression gate (portable)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        env:
+          # Timing: alone on the machine (docs/ci.md#full-build).
+          AIR2LEAN_UNIT_ALONE: "1"
         run: |
           set -euo pipefail
           export LEAN_NUM_THREADS=1
@@ -1086,6 +1089,9 @@ jobs:
       # measured in the same job (docs/perf-budgets.md#proof-time-on-any-machine).
       - name: Performance budget regression gate (normalized proofs)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate && matrix.zig == '0.16.0' }}
+        env:
+          # Timing: alone on the machine (docs/ci.md#full-build).
+          AIR2LEAN_UNIT_ALONE: "1"
         run: |
           set -euo pipefail
           export LEAN_NUM_THREADS=1
@@ -1154,7 +1160,7 @@ jobs:
           # The drop, sink, true-check, tag and copy theorems' kernel-checked boundaries and the controls
           # of their native bindings (each fails on a wrong outcome). Their imports are built from
           # the files.
-          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopies CanonCopyCast CanonItemReads; do
+          for file in CanonDrop CanonSink CanonCheck CanonTags CanonLines CanonCopies CanonCopyCast CanonConc CanonItemReads; do
             python3 -B scripts/lean-deps.py --build tests/roadmap/air-semantics/$file.lean
             lake env lean --run tests/roadmap/air-semantics/$file.lean
           done
@@ -1537,6 +1543,8 @@ jobs:
           bash tests/roadmap/loop-tactics/search/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Search.log"
           # Loops that offer the rest of a slice to a call, the offer family (P09).
           bash tests/roadmap/loop-tactics/offer/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Offer.log"
+          # Loops that let a call fill the rest of a buffer, the fill family (P09).
+          bash tests/roadmap/loop-tactics/fill/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Fill.log"
           # List walks whose locals keep nodes that they passed, the keeping walk (P09).
           bash tests/roadmap/loop-tactics/keep/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Keep.log"
           # Loops that count over items and handle each by calls and inner loops, the sweep (P09).
@@ -1545,6 +1553,8 @@ jobs:
           bash tests/roadmap/loop-tactics/retry/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Retry.log"
           # List walks that give each node away by a call, the consuming walk (P09).
           bash tests/roadmap/loop-tactics/consume/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Consume.log"
+          # Loops of pure functions that move a local by a term over it, the fold (P09).
+          bash tests/roadmap/loop-tactics/fold/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Fold.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
@@ -1970,6 +1980,10 @@ jobs:
       - name: A program's own slot pool against the allocator contract
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-slots/check.sh
+      # P09: the generated state of other slot pools, and four pools that get none; mutants.
+      - name: Generated states of slot pools
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-pools/check.sh
       # P09: the generated state of other wrappers of one child, and one that gets none; mutants.
       - name: Generated states of allocators that wrap one child
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
@@ -2104,6 +2118,7 @@ jobs:
       - name: Packed casts, pointer try and big-endian concurrency, natively
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate }}
         env:
+          AIR2LEAN_TOOLS: ${{ matrix.zig == '0.17.1' && 'node' || '' }}
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_X86_64_RUN: ""
           AIR2LEAN_AARCH64_RUN: qemu-aarch64-static
@@ -2170,6 +2185,7 @@ jobs:
       - name: Flow timestamp artifact-only proofs and provenance guards
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_TOOLS: rg
           TMPDIR: ${{ runner.temp }}
           FLOW_TIME_SOURCE: ${{ runner.temp }}/absent-flow-checkout/time.zig
         run: |
@@ -2432,20 +2448,20 @@ jobs:
           python3 -B scripts/fixture-exports.py verify error-tracing --version ${{ matrix.zig }}
           tests/roadmap/error-tracing/check.sh --native "$GITHUB_WORKSPACE/host-zig/zig"
 
-      - name: Byte sentinel allocation source, ownership and kernel mutations
+      - name: Byte sentinel allocation, exported sentinel value
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         env:
-          AIR2LEAN_SENTINEL_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
+          AIR2LEAN_ZIG_AIR: ${{ github.workspace }}
           AIR2LEAN_SENTINEL_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_SENTINEL_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
         run: |
           python3 -B tests/roadmap/byte-sentinel/static.py
           bash tests/roadmap/byte-sentinel/check.sh
+          python3 -B scripts/fixture-exports.py verify byte-sentinel interfaces --version ${{ matrix.zig }}
 
-      - name: Sentinel reallocation (std model), realloc recognition
+      - name: Sentinel reallocation
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.full && matrix.zig == '0.16.0' }}
         env:
-          AIR2LEAN_SENTINEL_ZIG_AIR: ${{ github.workspace }}/zig-air-${{ matrix.zig }}/bin/zig
           AIR2LEAN_SENTINEL_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_SENTINEL_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
         run: bash tests/roadmap/sentinel-realloc/check.sh
@@ -2474,6 +2490,7 @@ jobs:
       - name: Nested constant pointer bases (L06)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_TOOLS: node
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
         run: |
           set -euo pipefail
@@ -2823,6 +2840,7 @@ jobs:
       - name: Pointer-width profiles (wasm32, x86_64)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_TOOLS: node
           AIR2LEAN_ZIG_NATIVE: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_TRANSLATOR: ${{ github.workspace }}/.lake/build/bin/air2lean
           # c_char_native.zig's aarch64-linux run (check.sh --native), as the packed-casts step.
@@ -2840,6 +2858,7 @@ jobs:
       - name: Native/WASM correspondence records (x86_64-linux, wasm32)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && !matrix.mutate && matrix.zig == '0.16.0' }}
         env:
+          AIR2LEAN_TOOLS: node
           PYTHONDONTWRITEBYTECODE: "1"
         run: |
           set -euo pipefail
@@ -2912,6 +2931,8 @@ jobs:
         run: |
           set -euo pipefail
           python3 -I -B tests/roadmap/air-semantics/test_conformance.py
+          # The atomic checks of SemArms.lean: their values are what native code gives.
+          python3 -I -B tests/roadmap/air-semantics/test_native_atomics.py "$PWD/host-zig/zig"
           python3 -I -B tests/roadmap/air-semantics/conformance.py --zig-version '${{ matrix.zig }}' \
             --air-dir "$RUNNER_TEMP/air-out" \
             --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out" \
@@ -3390,6 +3411,8 @@ jobs:
           AIR2LEAN_MUTATION_SHARD: ${{ matrix.shard }}
           AIR2LEAN_MUTATION_SHARDS: "5"
           AIR2LEAN_MUTATION_KILL_LOG: ${{ runner.temp }}/mutation-kills.log
+          # mutate.sh changes sources in place (docs/ci.md#full-build).
+          AIR2LEAN_UNIT_OWN_TREE: "1"
         run: scripts/mutate.sh
 
       # Each mutation of the shard was killed by the regression assurance/mutation-kills.json names.
@@ -3401,6 +3424,9 @@ jobs:
       # This owns its sole guard; evidence stays outside cached .lake, with no upload.
       - name: Revision-bound theorem audit receipt
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'receipt' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate && runner.os == 'Linux' }}
+        env:
+          # proof-receipt.py refuses a Lake environment overlay (docs/ci.md#full-build).
+          AIR2LEAN_CAS_DIR: ""
         run: |
           set -euo pipefail
           repo_root=$(python3 -c 'from pathlib import Path; print(Path.cwd().resolve())')

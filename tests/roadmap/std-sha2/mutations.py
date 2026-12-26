@@ -4,9 +4,10 @@
     mutations.py --self-test   every anchor is in the retained translation
     mutations.py run WORK      the mutants, written below WORK, must fail the proof
 
-Proofs.lean has one theorem for each `round`. So one copy of the 0.17.1 translation carries one fault in each
-of the two functions, and the unchanged Proofs.lean must fail in exactly the two theorems: a mutant that
-passes, or an error elsewhere, is a finding.
+`update`, `final` and `round` have one theorem each for a family member, in Proofs.lean or in Stream.lean. So
+one copy of the 0.17.1 translation carries one fault in each of several functions of one of the two modules,
+and that unchanged module must fail in exactly the theorems of those functions: a mutant that passes, or an
+error elsewhere, is a finding. Two faults of one theorem are in two copies.
 """
 from pathlib import Path
 import re
@@ -24,45 +25,60 @@ from mutation_kill_log import killed  # noqa: E402
 SELF = "tests/roadmap/std-sha2/mutations.py"
 CHECK = "tests/roadmap/std-sha2/check.sh"
 GEN = Path("StdSha2/Gen.lean")
+LIMIT = "timeout|maximum recursion"
 
 def number(change):
     """The replacement that changes the number between two groups."""
     return lambda match: f"{match[1]}{change(int(match[2]))}{match[3]}"
 
 
-# The faults of each copy: name -> (family member, function, its last text, the text in its place). The
-# function is a loop of `round` or its last tail call, whose last text is in the last round.
-LAST = {"256": "part3246", "512": "part4004"}
+# The module that must fail and the faults of each copy: name -> (family member, function, its last text, the
+# text in its place). The function is `update`, `final`, or `F in G`: a loop or a tail call F of the function G,
+# whose theorem must fail. A fault of a tail call of `round` is in the last one, whose last text is in the last
+# round.
+LAST = {"256": "part3246 in round", "512": "part4004 in round"}
 COPIES = [
-    {
-        "state-not-added": ("256", "loop3513", r"Zig.addWrap (i\d+) (i\d+)", r"Zig.addWrap \2 \2"),
+    ("Proofs", {
+        "state-not-added": ("256", "loop3513 in round", r"Zig.addWrap (i\d+) (i\d+)", r"Zig.addWrap \2 \2"),
         "big-sigma0-amount": ("512", LAST["512"], r"\(39 : BitVec 64\)", "(38 : BitVec 64)"),
-    },
-    {
+    }),
+    ("Proofs", {
         "big-sigma1-amount": ("256", LAST["256"], r"\(25 : BitVec 32\)", "(24 : BitVec 32)"),
         "maj-and": ("512", LAST["512"], r"\|\|\|", "&&&"),
-    },
-    {
+    }),
+    ("Proofs", {
         "ch-or": ("256", LAST["256"], r"&&&( i\d+\)\n.*\^\^\^)", r"|||\1"),
         "round-word-repeated": ("512", LAST["512"], r"(i2\.elem 8 \()(\d+)( )", number(lambda n: n - 1)),
-    },
-    {
+    }),
+    ("Proofs", {
         "register-shifted": ("256", LAST["256"], r"\.elem 4 \(5 : BitVec 64\)", ".elem 4 (4 : BitVec 64)"),
         "constant-truncated": ("512", LAST["512"], r"(Zig\.addWrap i\d+ \()(\d{12,})( )",
                                number(lambda n: n % 2**32)),
-    },
-    {
+    }),
+    ("Proofs", {
         "sum-as-difference": ("256", LAST["256"], r"Zig\.addWrap", "Zig.subWrap"),
         "big-sigma1-amount-512": ("512", LAST["512"], r"\(41 : BitVec 64\)", "(25 : BitVec 64)"),
-    },
-    {
-        "small-sigma0-shift": ("256", "loop38", r"\(3 : BitVec 5\)", "(4 : BitVec 5)"),
-        "block-word-unswapped": ("512", "loop7", r"Zig\.byteSwap (i\d+)", r"\1"),
-    },
-    {
-        "block-index-fixed": ("256", "loop8", r"i6 \(·\.elem 4 (i\d+)\)", "i6 (·.elem 4 0)"),
-        "schedule-lag": ("512", "loop46", r"\(15 : BitVec 64\)", "(14 : BitVec 64)"),
-    },
+    }),
+    ("Proofs", {
+        "small-sigma0-shift": ("256", "loop38 in round", r"\(3 : BitVec 5\)", "(4 : BitVec 5)"),
+        "block-word-unswapped": ("512", "loop7 in round", r"Zig\.byteSwap (i\d+)", r"\1"),
+    }),
+    ("Proofs", {
+        "block-index-fixed": ("256", "loop8 in round", r"i6 \(·\.elem 4 (i\d+)\)", "i6 (·.elem 4 0)"),
+        "schedule-lag": ("512", "loop46 in round", r"\(15 : BitVec 64\)", "(14 : BitVec 64)"),
+    }),
+    ("Stream", {
+        "buffer-not-emptied": ("256", "update", r"(Zig\.store \(α := BitVec 8\) 1 i\d+ \()0 ", r"\g<1>1 "),
+        "extra-block-late": ("256", "final", r"(Zig\.lt false i\d+ \()8( : BitVec 8)", r"\g<1>7\2"),
+        "total-length-lost": ("512", "update", r"Zig\.add false (i\d+) (i\d+)", r"Zig.add false \2 \2"),
+        "length-byte-shift": ("512", "loop75 in final", r"(Zig\.shr false i\d+ \()8 ", r"\g<1>7 "),
+    }),
+    ("Stream", {
+        "blocks-overlap": ("512", "loop83 in update", r"\(128 : BitVec 64\)", "(127 : BitVec 64)"),
+        "digest-unswapped": ("256", "loop111 in final", r"Zig\.byteSwap (i\d+)", r"\1"),
+        "short-buffer-flushed": ("256", "update", r"(Zig\.ge false i\d+ \()64 ", r"\g<1>63 "),
+        "padding-mark": ("512", "final", r"(Zig\.store \(α := BitVec 8\) 1 i\d+ \()128 ", r"\g<1>64 "),
+    }),
 ]
 
 
@@ -70,9 +86,14 @@ def mutate(copy):
     """(the translation with the faults of COPIES[copy], the declarations that must fail)."""
     text = (HERE / GEN).read_text(encoding="utf-8")
     broken = {}
-    for name, (family, function, old, new) in COPIES[copy].items():
-        theorem = f"_root_.StdSha2.round{family}_spec"
-        start = re.search(rf"\ndef crypto_sha2_\w+__{family}_round\.{function} ", text).start()
+    for name, (family, where, old, new) in COPIES[copy][1].items():
+        function, _, entered = where.partition(" in ")
+        entered = entered or function
+        public = entered in ("round", "update", "final")
+        theorem = f"_root_.StdSha2.{entered}{family}_spec" if public else f"{entered}_spec"
+        if function != entered or not public:
+            function = f"{entered if public else 'round'}.{function}"
+        start = re.search(rf"\ndef crypto_sha2_\w+__{family}_{re.escape(function)} ", text).start()
         end = text.index("\n\n", start)
         body = text[start:end]
         at = [match.start() for match in re.finditer(old, body)]
@@ -86,25 +107,32 @@ def mutate(copy):
     return text, broken
 
 
+def refutations(output):
+    """`output` without the messages that name a resource limit, also in a nested error on a later
+    line. Such an error is no evidence: each theorem needs another one, an unsolved goal say."""
+    messages = re.split(r"(?m)^(?=\S+\.lean:\d+:\d+: )", output)
+    return "".join(m for m in messages if not re.search(LIMIT, m))
+
+
 def main(argv):
     if argv[1:] == ["--self-test"]:
         for copy in range(len(COPIES)):
             mutate(copy)
-        print(f"std-sha2 mutant self-test: {sum(map(len, COPIES))}")
+        print(f"std-sha2 mutant self-test: {sum(len(faults) for _, faults in COPIES)}")
         return
     if len(argv) != 3 or argv[1] != "run":
         raise SystemExit("usage: mutations.py --self-test | run WORK")
     work = Path(argv[2])
-    for copy in range(len(COPIES)):
+    for copy, (module, _) in enumerate(COPIES):
         text, broken = mutate(copy)
         src, log = work / str(copy), work / f"{copy}.log"
         shutil.copytree(HERE / "StdSha2", src / "StdSha2")
         (src / GEN).write_text(text, encoding="utf-8")
         done = subprocess.run([sys.executable, "-B", "scripts/fixtures.py", "mutant", f"std-sha2-{copy}", "--src",
-                               str(src), "--fails", "StdSha2.Proofs", "--messages", str(log)], cwd=ROOT, check=False)
+                               str(src), "--fails", f"StdSha2.{module}", "--messages", str(log)], cwd=ROOT, check=False)
         output = log.read_text(encoding="utf-8")
-        failed, stray = error_decls(output, src / "StdSha2" / "Proofs.lean")
-        if done.returncode or stray or failed != set(broken) or re.search("timeout|maximum recursion", output):
+        failed, stray = error_decls(refutations(output), src / "StdSha2" / f"{module}.lean")
+        if done.returncode or stray or failed != set(broken):
             sys.stderr.write(output[-4000:])
             raise SystemExit(f"std-sha2 mutants: errors in {sorted(failed)}, want {broken}; elsewhere {stray[:3]}")
         for theorem, name in broken.items():

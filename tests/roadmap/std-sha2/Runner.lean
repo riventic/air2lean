@@ -10,11 +10,11 @@ import ZigLean.Sha2
 through the generated `update`, twice, and `final`, on a memory with the state, the message and the digest as
 its blocks. The digest must be the native one (`native.sh`).
 
-    lean --run Runner.lean --undefined-item
+    lean --run Runner.lean --published
 
-For the translations of 0.15.2 and 0.14.1 (`check.sh`): `round` must stop with `.unspecified` on a zero block.
-These versions read `w[i - 16]` as a load of the whole array `w`, whose later words are still undefined, and
-the model decodes every item of a loaded array (docs/research/A02.md).
+For the translations of 0.15.2 and 0.14.1 (`check.sh`), whose `round` has no theorem yet: the digests of the
+message `abc` must be the published ones. These versions read `w[i - 16]` as a load of the whole array `w`,
+whose later words are still undefined; the translation reads the one word (`itemReads`, docs/research/A02.md).
 -/
 
 open Zig
@@ -96,20 +96,19 @@ def rows (path : System.FilePath) : IO UInt32 := do
   IO.println s!"the generated functions agree with the native ones on {all.size} rows"
   return 0
 
-def undefinedItem : IO UInt32 := do
-  for (name, state, block, round) in
-      [("sha256", Enc.encode state256, 64, crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round),
-        ("sha512", Enc.encode state512, 128, crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round)] do
-    match ((round ⟨some 0, 0⟩ ⟨some 1, 0⟩).run (memory state (.replicate block 0) 0)).run with
-    | some (.error .unspecified) => IO.println s!"{name}: `round` stops at an undefined item"
-    | some (.error e) => IO.eprintln s!"{name}: `round` stops with {repr e}"; return 1
-    | some (.ok _) => IO.eprintln s!"{name}: `round` returns: prove it (check.sh), and drop this row"; return 1
-    | none => IO.eprintln s!"{name}: `round` does not end"; return 1
+/-- The published messages alone, for the translations that no native row is compared with here. -/
+def publishedRows : IO UInt32 := do
+  for (name, _, f) in functions do
+    let abc := "abc".toList.map fun c => BitVec.ofNat 8 c.toNat
+    let some want := (published.lookup name).bind (bytes? ·.toList) | IO.eprintln s!"{name}: no published digest"; return 1
+    let model := f ⟨name, 1, abc, want⟩
+    unless model == some want do IO.eprintln s!"{name} abc: model {model}, published {want}"; return 1
+    IO.println s!"{name}: the generated functions give the published digest"
   return 0
 
 end StdSha2.Native
 
 def main : List String → IO UInt32
-  | ["--undefined-item"] => StdSha2.Native.undefinedItem
+  | ["--published"] => StdSha2.Native.publishedRows
   | [path] => StdSha2.Native.rows path
-  | _ => IO.eprintln "usage: Runner.lean FILE | --undefined-item" *> pure 2
+  | _ => IO.eprintln "usage: Runner.lean FILE | --published" *> pure 2

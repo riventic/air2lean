@@ -48,7 +48,7 @@
  "src": {
   "file": "handle_fields.zig",
   "module": "handle_fields",
-  "decl_line": 47
+  "decl_line": 41
  },
  "params": [
   0
@@ -337,7 +337,7 @@
   },
   {
    "k": "struct",
-   "name": "atomic.Value(Thread.Completion__enum_739)",
+   "name": "atomic.Value(Thread.Completion__enum_414)",
    "module": "std",
    "layout": "extern",
    "fields": [
@@ -388,7 +388,7 @@
   },
   {
    "k": "enum",
-   "name": "Thread.Completion__enum_739",
+   "name": "Thread.Completion__enum_414",
    "module": "std",
    "tag": 16,
    "exhaustive": true,

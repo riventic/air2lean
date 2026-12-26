@@ -63,7 +63,22 @@ runtime, hashed when the run starts and again when it ends (a change fails the r
 assumptions.py `runtime_run`). Before the units start, the selected libraries of the proof-fixture
 package (tests/roadmap/lakefile.toml, `scripts/fixtures.py build`) and the compiled assurance
 extractor (assumptions.py `prepared_tool`) are built (`prepare_shared`): no unit builds a module
-of the root or the fixture package, and a run in which one changed fails. Nothing outlives the run.
+of the root or the fixture package, and a run in which one changed fails, naming the module and the
+unit (`attributed`). The root modules are those the units' scripts and Lean files name
+(`root_build_targets`). Nothing outlives the run.
+
+What CI's job gives a step, the runner gives its unit before the units start (docs/ci.md#full-build,
+`discover`). A step with a check of its own (no fixture's `check.sh`) of a job that installs the
+whole-tree generated files gets them made (`materialize`), and of a job that needs job `lake` gets
+the whole root package built. A step declares the rest in its `env:`:
+AIR2LEAN_UNIT_ALONE: "1" (it runs alone: `--alone`, in a build-guard --exclusive admission;
+`--together` is the others), AIR2LEAN_CAS_DIR: "" (without the shared Lake cache and the run's
+shared digest and replays), AIR2LEAN_TOOLS (programs on PATH) and AIR2LEAN_UNIT_OWN_TREE: "1"
+(it changes sources in place: it runs in its own copy of the checkout, scripts/check-tree.py
+--own-repository, removed with the run). A unit whose need cannot be met is refused at the start
+with one line naming it. A unit that needs a program this host has not (`host_missing`: its
+AIR2LEAN_TOOLS and its row's native runners) does not start at all, is not recorded and not reused,
+and the run exits 1; `--list` shows the requirement.
 
 `--prepare` resolves the toolchains of the units that will run (a patched-compiler miss builds it
 under its own scripts/build-guard.py); scripts/full-build.sh calls it before its guarded run.
@@ -197,6 +212,9 @@ def discover(tree):
         host = TM.runner_host(str(job.get('runs-on', '')))
         runner_os = host and TM.RUNNER_OS[host.split('-', 1)[1]]
         rows = CR.job_rows(job)
+        needs = job.get('needs') or []
+        needs = [needs] if isinstance(needs, str) else needs
+        installs = any('scripts/generated.py install' in str(s.get('run', '')) for s in job.get('steps') or [])
         # A step that renders the same for several rows runs once, for the default version's row.
         rows = sorted(rows, key=lambda r: (r or {}).get('zig') != default)
         for row in rows:
@@ -241,6 +259,15 @@ def discover(tree):
                                 'zig': (row or {}).get('zig') or default, 'checks': checks,
                                 'run': run, 'env': env, 'runner': host, 'skipped': skipped,
                                 'error': error, 'step': job['steps'].index(step), 'steps': [step.get('name')],
+                                # What CI's job and the step's `env:` give it (`materialize`,
+                                # `prepare_shared`, `_stage`). A fixture's check names what it
+                                # builds (`root_build_targets`).
+                                'generated': not fixtures and installs,
+                                'package': not fixtures and 'lake' in needs,
+                                'alone': env.get('AIR2LEAN_UNIT_ALONE') == '1',
+                                'uncached': env.get('AIR2LEAN_CAS_DIR') == '',
+                                'own_tree': env.get('AIR2LEAN_UNIT_OWN_TREE') == '1',
+                                'tools': sorted(env.get('AIR2LEAN_TOOLS', '').split()),
                                 'state': set() if fixtures else CI_STEPS.state(run, env)}
     out = CI_STEPS.joined(list(units.values()))
     shared = {u['name'] for u in out if sum(v['name'] == u['name'] for v in out) > 1}
@@ -289,6 +316,24 @@ def resolve(kind, version):
         raise Unavailable('cannot provide the %s Zig %s: %s' % (kind, version, error.args[0])) from None
 
 
+def runners(unit):
+    """{AIR2LEAN_<ARCH>_RUN: command prefix} of the unit's row (empty: the host runs the binary)."""
+    return {name: value for name, value in sorted(unit['env'].items())
+            if RUNNER.fullmatch(name) and value.strip()}
+
+
+def host_missing(unit):
+    """Why this host cannot run UNIT, one reason per missing program: a declared tool
+    (AIR2LEAN_TOOLS; where native runs are left out, a tool may be theirs alone) or, on the job's
+    kind of host, where its native runs execute, its row's runner."""
+    missing = ['needs %s, which is not installed' % tool
+               for tool in (() if unit['skipped'] else unit.get('tools', ())) if not shutil.which(tool)]
+    if unit['runner'] == HOST:
+        missing += ['missing prerequisite: %s=%s is not installed (scripts/doctor.sh native-runners)'
+                    % (name, value) for name, value in runners(unit).items() if not shutil.which(value.split()[0])]
+    return missing
+
+
 def stage(unit, scratch):
     """(argv, env) of the unit: the CI layout under SCRATCH, the step's environment; a unit whose
     toolchain this host cannot provide becomes a command that fails with the reason."""
@@ -301,18 +346,25 @@ def stage(unit, scratch):
 
 
 def _stage(unit, scratch):
+    if unit.get('alone') and not (GUARD.read_grant() or {}).get('exclusive'):
+        raise Unavailable('runs alone (AIR2LEAN_UNIT_ALONE), but not in a build-guard --exclusive '
+                          'admission (scripts/fixture-checks.sh runs it in one)')
     workspace, temp = scratch / 'workspace', scratch / 'temp'
     workspace.mkdir(parents=True)
     temp.mkdir()
     # The shared build runs after the staging and creates this in a worktree where nothing was built.
     (ROOT / '.lake').mkdir(exist_ok=True)
+    # A unit that changes sources in place works on its own copy, which its command makes when it
+    # starts (after the shared build), below OUTPUT_ROOTS and on the checkout's file system.
+    tree = unit_trees(scratch.parent) / scratch.name if unit.get('own_tree') else ROOT
     for entry in ROOT.iterdir():
-        (workspace / entry.name).symlink_to(entry)
+        (workspace / entry.name).symlink_to(tree / entry.name)
     for version in unit['toolchains']['patched']:
         (workspace / ('zig-air-' + version)).symlink_to(resolve('patched', version).parent.parent)
     for version in unit['toolchains']['stock']:
         (temp / ('host-zig-' + version)).symlink_to(resolve('stock', version).parent)
     env = dict(os.environ, RUNNER_TEMP=str(temp), GITHUB_WORKSPACE=str(workspace))
+    env[CI_STEPS.FAILURES] = str(scratch / 'failures')
     env.setdefault('AIR2LEAN_LOCK_WAIT', '3600')  # units run at once and share the checkout's locks (translate.sh)
     path = []
     try:  # CI's "Install host zig": the row's stock Zig, first on PATH, for every unit
@@ -335,17 +387,47 @@ def _stage(unit, scratch):
         return text.replace(WS, str(workspace)).replace(TMP, str(temp))
 
     env.update({name: place(value) for name, value in unit['env'].items()})
-    if unit['runner'] == HOST:  # its native runs execute here, each through its row's runner
-        for name in sorted(n for n in unit['env'] if RUNNER.fullmatch(n) and env[n].strip()):
-            if not shutil.which(env[name].split()[0], path=env['PATH']):
-                raise Unavailable('missing prerequisite: %s=%s is not installed '
-                                  '(scripts/doctor.sh native-runners)' % (name, env[name]))
+    if unit.get('uncached'):  # what the enclosing `cas.py run` or runtime_run exported
+        for name in (*CAS.LAKE_CACHE_VARIABLES, assumptions.RUNTIME_RUN):
+            env.pop(name, None)
     # Every attempt starts from the staged temp, as a CI job starts from a fresh runner.temp:
     # build-guard runs a unit stopped at its charge again with the same command
     # (`retries_at_declared`), and the stopped attempt's outputs there are no input of the rerun
     # (spawn-failure's evidence directory must be empty). The staged entries are the host-zig links.
-    reset = 'find %s -mindepth 1 -maxdepth 1 ! -name "host-zig-*" -exec rm -rf -- {} +\n' % shlex.quote(str(temp))
-    return ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', reset + place(unit['run'])], env
+    reset = ': >"$%s"\n' % CI_STEPS.FAILURES
+    reset += 'find %s -mindepth 1 -maxdepth 1 ! -name "host-zig-*" -exec rm -rf -- {} +\n' % shlex.quote(str(temp))
+    if tree != ROOT:  # recreated by every attempt, as the temp above
+        reset += 'python3 -B %s create %s --own-repository\ncd %s\n' % (
+            shlex.quote(str(ROOT / 'scripts/check-tree.py')), shlex.quote(str(tree)), shlex.quote(str(tree)))
+    return ['bash', '--noprofile', '--norc', '-e', '-o', 'pipefail', '-c', CI_STEPS.traced(unit['name'], reset + place(unit['run']))], env
+
+
+def name_failure(name, status, log, record):
+    """End the failed unit's LOG with the steps and commands that failed (RECORD,
+    ci_steps.traced): a guard writes a unit's output as it ends, so an error can be anywhere."""
+    text = record.read_text(errors='replace') if record.is_file() else ''
+    failed = [line.splitlines()[0] for line in text.split('\0') if line.strip()]
+    with log.open('a') as out:
+        out.write('\nfixture-checks: FAILED %s (exit %d)\n' % (name, status))
+        for line in failed or ['no failing command recorded (an explicit `exit`, a refusal or a stopped run): '
+                               'see the output above']:
+            out.write('  %s\n' % line)
+
+
+def unit_trees(scratch):
+    """The directory of the units' own copies of the checkout for the run whose scratch is SCRATCH."""
+    return ROOT / '.lake/check-tree/units' / ('%d-%s' % (os.getpid(), scratch.name))
+
+
+def sweep_unit_trees():
+    """Remove the copies that a run ended by a signal left (its process is gone)."""
+    for old in (ROOT / '.lake/check-tree/units').glob('*-*'):
+        try:
+            os.kill(int(old.name.split('-')[0]), 0)
+        except ProcessLookupError:
+            shutil.rmtree(old, ignore_errors=True)
+        except (PermissionError, ValueError):  # another user's process, or no copy of a run
+            pass
 
 
 def elastic_grant():
@@ -534,10 +616,55 @@ def needs_invgen(units):
     return False
 
 
+# A dotted name that can be a module's, and a script of tests/ that a script runs or reads.
+MENTION = re.compile(r"(?<![\w./-])[A-Z][\w']*(?:\.[A-Za-z_][\w']*)+")
+REFERENCE = re.compile(r'(?<![\w.-])tests/[\w/.-]+\.(?:sh|py)\b')
+TRANSLATOR = re.compile(r'\.lake/build/bin/air2lean\b|\bAIR2LEAN_TRANSLATOR\b')
+
+
+def named_modules(units):
+    """The root modules that the units name: in their run text, in their checks' directories (a
+    .lean file's imports; any mention in a .sh or .py, so also the `import` lines a script writes
+    into a file it generates and a list of build targets) and in the tests/ scripts those name.
+    And `air2lean` where one runs the translator. Naming a module that a unit never builds only
+    costs its build: every root module builds."""
+    libraries = DEPS.lib_roots()
+    names, translator, pending, seen = set(), set(), [], set()
+
+    def script(text):
+        code = '\n'.join(line for line in text.splitlines() if not line.lstrip().startswith('#'))
+        names.update(MENTION.findall(code))
+        pending.extend(ROOT / found for found in REFERENCE.findall(code))
+        if TRANSLATOR.search(code):
+            translator.add('air2lean')
+
+    for unit in units:
+        script(unit.get('run', ''))
+        for check in unit['checks']:
+            path = ROOT / check
+            # A check's fixture is its directory; a gate of scripts/ is the script alone.
+            fixture = path if path.is_dir() else path.parent
+            pending.extend(fixture.rglob('*') if check.startswith('tests/') else [path])
+    while pending:
+        path = pending.pop()
+        if path in seen or path.suffix not in ('.lean', '.sh', '.py') or not path.is_file():
+            continue
+        seen.add(path)
+        if path.suffix == '.lean':
+            names.update(DEPS.imports(path))
+        else:
+            script(path.read_text(encoding='utf-8', errors='replace'))
+    return translator | {name for name in names if name.split('.')[0] in libraries
+                         and (ROOT / (name.replace('.', '/') + '.lean')).is_file()}
+
+
 def root_build_targets(units):
-    """Prepare literal dependencies even for standalone checks. Dynamic builds remain
-    covered by the shared output check. Never evaluate shell expressions from a unit."""
-    targets, sources = set(), set()
+    """Every root module the units need, so that no unit's `lake build` adds or changes an output
+    of the root package while another unit reads it: what their scripts and Lean files name
+    (`named_modules`) and the targets of their build commands. A build whose targets are only
+    computed when the unit runs is not seen here; the shared output check names it. Never
+    evaluate shell expressions from a unit."""
+    targets, sources = named_modules(units), set()
     roadmap = ROOT / 'tests/roadmap'
     libraries = DEPS.lib_roots()
     command = re.compile(r'\s*(lake\s+build|(?:python3\s+(?:-B\s+)?)?(?:scripts/)?'
@@ -687,10 +814,30 @@ def audit_closures(units):
     return sorted(closures - {()})
 
 
+# What CI's job `generated` makes and the jobs that need it install: the cheap groups.
+GENERATE = [sys.executable, '-B', str(ROOT / 'scripts/generated.py'), 'regen']
+
+
+def materialize(units):
+    """Make the whole-tree generated files (not committed, so absent or stale in a checkout) for
+    the units whose CI job installs them; where that fails, those units fail, naming the reason."""
+    need = [u for u in units if u.get('generated')]
+    if not need:
+        return
+    result = subprocess.run(GENERATE, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if result.returncode:
+        reason = (result.stdout.strip().splitlines() or ['exit %d' % result.returncode])[-1]
+        for unit in need:
+            unit['error'] = unit['error'] or 'needs the generated files, which scripts/generated.py ' \
+                'regen could not make: ' + reason
+
+
 def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     """Build what the units share before any of them starts, so no unit builds it under the
-    others: the requested libraries of the proof-fixture package (a unit's own `fixtures.py build` is then
-    an up-to-date check), and the compiled assurance extractor (assumptions.py `prepared_tool`).
+    others: the root modules they name (all of them where a unit's CI job is handed the built root
+    package), the requested libraries of the proof-fixture package (a unit's own `fixtures.py
+    build` is then an up-to-date check), and the compiled assurance extractor (assumptions.py
+    `prepared_tool`).
     In an elastic admission Lake runs up to `build_threads` Lean processes of the package at once
     (--build-lean-threads; default the units' LEAN_NUM_THREADS): each is a sub-admission on one
     Lean thread, so the slots they hold bound their memory, as in the full build's root phase.
@@ -703,6 +850,8 @@ def prepare_shared(log: Path, build_threads=None, targets=(), units=()):
     try:
         with open(log, 'wb') as out:
             roots = root_build_targets(units)
+            if any(u.get('package') for u in units):  # what CI's job `lake` hands to such a step
+                roots = sorted({*roots, *DEPS.all_targets()})
             if roots and shared_build(['lake', 'build', *roots], build_threads, out):
                 return 'root dependencies: build failed (log %s)%s' % (log, log_tail(log))
             # Standalone checks still need the extractor and the shared output checks.
@@ -757,6 +906,37 @@ def shared_outputs():
 
 def changed_outputs(before, after):
     return sorted(name for name in before.keys() | after.keys() if before.get(name) != after.get(name))
+
+
+def module_of(output):
+    """The module of the compiled file OUTPUT (a `shared_outputs` name)."""
+    for shared in SHARED:
+        path = Path(os.path.normpath(ROOT / output))
+        if path.is_relative_to(shared):
+            relative = path.relative_to(shared)
+            return '.'.join([*relative.parts[:-1], relative.name.split('.')[0]])
+    return output
+
+
+def attributed(changed, after, units, logs, stats):
+    """One line per module of the CHANGED outputs, naming the units that wrote it: those whose log
+    says Lake built it, else those that ran when its newest file (AFTER) was written, else
+    none. LOGS and STATS are the units' logs and statistics, in the units' order."""
+    texts = [log.read_text(errors='replace') if log.is_file() else '' for log in logs]
+    modules = {}
+    for name in changed:
+        modules.setdefault(module_of(name), []).append(name)
+    lines = []
+    for module, names in sorted(modules.items()):
+        built = re.compile(r"\bBuilt %s(?![\w.'])" % re.escape(module))
+        found, how = [u['name'] for u, text in zip(units, texts) if built.search(text)], 'built by'
+        if not found and (written := [after[n][2] / 1e9 for n in names if n in after]):
+            found = [u['name'] for u, s in zip(units, stats)
+                     if s and s['ended'] - s['elapsed_s'] - 1 <= max(written) <= s['ended'] + 1]
+            how = 'written while these ran:'
+        lines.append('%s (%s %s)' % (module, how, ', '.join(found)) if found else
+                     '%s (no unit identified)' % module)
+    return lines
 
 
 # ---- passes of unchanged inputs ---------------------------------------------------------------
@@ -995,6 +1175,10 @@ def main(argv=None):
     parser.add_argument('--build-only', nargs='+', metavar='MODULE', help='build named modules without checking units')
     parser.add_argument('--prepare', action='store_true', help='resolve the units\' toolchains only')
     parser.add_argument('--only', action='append', default=[], help='units whose name or checks contain TEXT')
+    phase = parser.add_mutually_exclusive_group()
+    phase.add_argument('--alone', action='store_true', help='only the units that run alone')
+    phase.add_argument('--together', action='store_true', help='only the units that run beside others')
+    parser.add_argument('--list-alone', action='store_true', help='print the names of the units that run alone')
     parser.add_argument('--jobs', type=int)
     parser.add_argument('--adaptive-jobs', action='store_true', help='sample available CPUs after the package build')
     parser.add_argument('--build-lean-threads', type=lambda v: v if v == 'auto' else int(v), metavar='N',
@@ -1018,11 +1202,30 @@ def main(argv=None):
     tree = Tree()
     units = [u for u in discover(tree)
              if not a.only or any(t in u['name'] or any(t in c for c in u['checks']) for t in a.only)]
+    if a.alone or a.together:
+        units = [u for u in units if u.get('alone', False) == a.alone]
+    if a.list_alone:
+        for u in units:
+            if u.get('alone'):
+                print(u['name'])
+        return 0
     if a.list:
         for u in units:
             print('%s\n    checks: %s\n    toolchains: %s' % (
                 u['name'], ' '.join(u['checks']),
                 ', '.join('%s %s' % (k, v) for k, vs in u['toolchains'].items() for v in vs) or 'none'))
+            needs = [name for name, key in (('the generated files', 'generated'), ('the root package', 'package'))
+                     if u.get(key)] + list(u.get('tools', ())) + ['%s=%s' % item for item in runners(u).items()]
+            if needs:
+                print('    needs: %s' % ', '.join(needs))
+            for reason in host_missing(u):
+                print('    refused on this host: %s' % reason)
+            if u.get('alone'):
+                print('    runs alone')
+            if u.get('uncached'):
+                print('    runs without the shared caches')
+            if u.get('own_tree'):
+                print('    runs in its own copy of the checkout')
             if u['error']:
                 print('    fails: %s' % u['error'])
             for s in u['skipped']:
@@ -1036,6 +1239,13 @@ def main(argv=None):
             except Unavailable as error:  # the units that need it fail in the run, naming it
                 print('fixture-checks: %s' % error, file=sys.stderr)
         return 0
+    # Before anything is made, built or reused: a unit this host cannot run is no part of the run.
+    refused = {u['name']: '; '.join(reasons) for u in units if (reasons := host_missing(u))}
+    for name, reason in refused.items():
+        print('fixture-checks: refused: %s: %s on this host (%s)' % (name, reason, HOST), file=sys.stderr, flush=True)
+    units = [u for u in units if u['name'] not in refused]
+    if not a.pending:  # before the inputs are read: the generated files are some of them
+        materialize(units)
     failed, keys, inputs = [], {}, None
     selected = units  # the run's inputs are those of every selected unit, also a reused one
     if units and not IN_CI:
@@ -1060,17 +1270,20 @@ def main(argv=None):
     units = [u for u in units if u['name'] not in reused]
     if a.pending:
         print('fixture-checks: %d units to run, %d with a recorded pass' % (len(units), len(reused)))
-        return 1 if units else 0
+        return 1 if units or refused else 0
     if units:
         scratch = Path(tempfile.mkdtemp(prefix='air2lean-fixture-checks.'))
         logs = a.logs or Path(tempfile.mkdtemp(prefix='air2lean-fixture-logs.'))
         logs.mkdir(parents=True, exist_ok=True)
         names = {u['name']: '%02d-%s' % (i, par.safe_name(u['name'])[:80]) for i, u in enumerate(units)}
         try:
+            sweep_unit_trees()
             jobs = []
             for u in units:
                 command, env = stage(u, scratch / names[u['name']])
-                if env is not None:  # one build: the units' audits share their kernel replays
+                if env is None:  # said now, not only when the run ends
+                    print('fixture-checks: refused: %s: %s' % (u['name'], command[-1]), file=sys.stderr, flush=True)
+                if env is not None and not u.get('uncached'):  # one build: the units' audits share kernel replays
                     env['AIR2LEAN_FIXTURE_REPLAY_CACHE'] = str(scratch / 'kernel-replay.json')
                 jobs.append(par.Job(names[u['name']], command, cwd=str(ROOT), env=env))
             grant = elastic_grant()
@@ -1079,7 +1292,7 @@ def main(argv=None):
             if grant:
                 for job, request in zip(jobs, requests):
                     job.argv = admitted(job.argv, request, grant)
-            workers = par.workers(a.jobs, None, len(jobs))
+            workers = 1 if a.alone else par.workers(a.jobs, None, len(jobs))
             stats, statuses, before = [], None, None
             try:
                 # The units' audits share one toolchain-runtime digest, hashed again when they end
@@ -1116,8 +1329,8 @@ def main(argv=None):
                             except Unkeyable as error:
                                 print('fixture-checks: no pass is recorded: %s' % error, file=sys.stderr)
                                 inputs = None
-                        for job in jobs:
-                            if job.env is not None:
+                        for u, job in zip(units, jobs):
+                            if job.env is not None and not u.get('uncached'):
                                 job.env[assumptions.RUNTIME_RUN] = os.environ[assumptions.RUNTIME_RUN]
                         try:
                             statuses = par.run(jobs, workers, out=null, err=null, log_dir=logs, stats=stats,
@@ -1130,11 +1343,15 @@ def main(argv=None):
             finally:  # also the finished units of a stopped run (a guard's timeout)
                 report(units, statuses or [None] * len(units), stats, a.report)
                 write_hints(units, stats)
-            if before is not None and (changed := changed_outputs(before, shared_outputs())):
+            if before is not None and (changed := changed_outputs(before, left := shared_outputs())):
+                culprits = attributed(changed, left, units,
+                                      [logs / (names[u['name']] + '.log') for u in units], stats)
                 failed.append('the shared build outputs changed while the units ran (a unit built '
                               'modules of the root or the proof-fixture package, racing the units '
                               'that read them): '
-                              + ', '.join(changed[:20]) + (' ...' if len(changed) > 20 else ''))
+                              + ', '.join(changed[:20]) + (' ...' if len(changed) > 20 else '')
+                              + ''.join('\n    ' + line for line in culprits[:20])
+                              + ('\n    ...' if len(culprits) > 20 else ''))
             # A pass is recorded only for the inputs the whole run saw: unchanged from its start
             # to its end (a unit that changed an input, or an edit during the run, records none),
             # and only of a run that ran its units and failed no shared step (the shared build,
@@ -1154,7 +1371,12 @@ def main(argv=None):
                     print('fixture-checks: the inputs changed during the run: no pass is recorded: %s'
                           % ', '.join(changed_inputs(snapshot, after_snapshot)))
         finally:
+            for u, status in zip(units, statuses or []):  # none: the run did not start
+                if status != 0:
+                    log = logs / (names[u['name']] + '.log')
+                    name_failure(u['name'], status, log, scratch / names[u['name']] / 'failures')
             shutil.rmtree(scratch, ignore_errors=True)
+            shutil.rmtree(unit_trees(scratch), ignore_errors=True)
         for u, status in zip(units, statuses or []):  # none: the run did not start
             if status != 0:
                 log = logs / (names[u['name']] + '.log')
@@ -1163,13 +1385,16 @@ def main(argv=None):
             shutil.rmtree(logs, ignore_errors=True)
     skipped = sum(len(u['skipped']) for u in units)
     print('fixture-checks: %d units (%d checks) run, %d failed, %d with a recorded pass of the same inputs'
-          % (len(units), len({c for u in units for c in u['checks']}), len(failed), len(reused)))
+          % (len(units), len({c for u in units for c in u['checks']}), len(failed), len(reused))
+          + (', %d refused (this host lacks a program they need)' % len(refused) if refused else ''))
     if skipped:
         print('fixture-checks: %d native runs need their CI host, not %s (--list names them; '
               'scripts/local-ci.sh part PART runs them)' % (skipped, HOST))
     for f in failed:
         print('fixture-checks: FAILED ' + f, file=sys.stderr)
-    return 1 if failed else 0
+    for name, reason in refused.items():
+        print('fixture-checks: NOT RUN %s: %s' % (name, reason), file=sys.stderr)
+    return 1 if failed or refused else 0
 
 
 def normalize_shell(env):

@@ -56,6 +56,8 @@
 # or between two items, and an item of another index, rejected).
 # and registered ghost updates (RegisteredUpd: `@[fsym_upd]` over a small family, its unknowns read
 # off the return; a wrong index, a region too small, and theorems that are no update rejected).
+# and returns that an update closes only in some cases (PostSplit: split on an undecided `if` or `match` of the
+# postcondition, also nested, and on an update's hypotheses; the goal left names the open fact where no split helps).
 # and the grant that an allocator over nodes returns (GrantReturn: from the head node and from a new one, by the
 # registered updates; an unaligned grant, one that overlaps another and one past the index rejected).
 # and flagged float operations (FastFloat: a dot product under every permitted transformation, its

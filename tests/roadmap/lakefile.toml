@@ -56,6 +56,12 @@ globs = ["AllocTranslated.+", "KernelBytes", "ListsPage", "PageAlign", "PageAllo
          "PageConc", "PageConcMacos", "PageCreation", "PageEdge", "PageObstruction", "PageSpec",
          "PageSpecMacos", "PageThread", "PageThreadMacos", "PageTok"]
 
+# P09: slot pools whose state the generator writes (alloc-pools/README.md).
+[[lean_lib]]
+name = "AllocPools"
+srcDir = "alloc-pools"
+globs = ["AllocPools.+"]
+
 # P09: wrappers of one child whose state the generator writes (alloc-wrappers/README.md).
 [[lean_lib]]
 name = "AllocWrappers"
@@ -130,7 +136,7 @@ srcDir = "../diff"
 globs = ["ListsEnvironment", "TestAllocator"]
 
 # M04: the native observations of the two sentinel programs over that environment
-# ({byte-sentinel,sentinel-realloc}/check.sh). Not modules: the tests of the `std` model.
+# ({byte-sentinel,sentinel-realloc}/check.sh). Not a module: byte-sentinel/Pipeline.lean, a script.
 [[lean_lib]]
 name = "ByteSentinel"
 srcDir = "byte-sentinel"
@@ -324,7 +330,7 @@ srcDir = "fair-progress"
 globs = ["FairProgress.+"]
 
 # C14: `gatePair` under a weakly fair oracle whose weak CAS always fails, a mutex that never returns
-# and the gate with a missing wake-up (fair-gate/check.sh). Over the translation in Proofs/Sync.
+# the gate with a missing wake-up, and a waiter that nobody wakes (fair-gate/check.sh). Over the translation in Proofs/Sync.
 [[lean_lib]]
 name = "FairGate"
 srcDir = "fair-gate"

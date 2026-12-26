@@ -37,5 +37,5 @@ ABI integer (`Dialect.intExtOrder?`).
 
 `allocatorWordIsZero` is `0x0` natively and in the model: the word is the vtable's address
 (`allocatorWord_address`; `opaque_bytes.zig` is translated with `--allocator-model translated`, where
-an allocator is its struct of two pointers). With the hand-written allocator the word has no value
-(`EncExactness/Rows.lean`, the handle rows), and before BUG-2 was fixed the model printed `0x1`.
+an allocator is its struct of two pointers). A model handle's word has no value
+(`EncExactness/Rows.lean`, the rows of `Io`), and before BUG-2 was fixed the model printed `0x1`.

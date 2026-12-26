@@ -126,6 +126,12 @@ calls with 20 to 30 facts.
   where `f` may be a recurrence. The store of item `n` extends it, a load of an earlier item is `f i`
   (`regionLoadFirst`), and `EUpd.region_firstItems` turns the full region into a `[n]T` value.
   Regression: `tests/roadmap/sep-auto/SepAuto/Filled.lean`.
+* `ZigLean/Sep/Mem/ArrRegion.lean` (imported by name, not by `AutoAll`): a buffer that is filled up to a length. The
+  invariant says `Filled bs xs`, the region's first items are the list `xs`. `memcpyFill` (`@memcpy` of a part of an
+  array) and `memsetFill` append to `xs`, `Filled.over` is a store over an item, and `EUpd.region_items` turns the full
+  region into `arr`. `FTotalTriple.arr_slice` lifts a contract about a slice to the whole array. Pass the two
+  `FTotalTriple` rules to `fsym` as arguments; what the caller says about the bytes is a pure lemma of its own
+  (`padded` in the regression, the same file; `Buffered.done` in `tests/roadmap/std-sha2/StdSha2/Rules.lean`).
 * `ZigLean/Sep/Fsym/Auto.lean`: the tactic.
 
 ### Range laws
@@ -585,7 +591,11 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   recursive type that the state's atoms do not assign (`lseg X (some p) none ?ys`: the list a
   repetition folds a node into, or the empty prefix at a loop's entry) is tried at each
   constructor (`?ys := []`, `?ys := ?z :: ?ys'`), each with the whole plan, the first that closes
-  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). When a constructor
+  the update kept, at most `maxCtorFolds` nested (the **constructor fold**). Where none closes it, and one
+  constructor has a plan while the others miss an atom or make the atom `False`, a return (and
+  `fsym_entail`) leaves that plan's unproved facts, about the list that the fold chose, in place of the
+  update (`FoldFacts`; the last attempt, after updates, views and splits; regression
+  `SepAuto/ListWalk.lean`). When a constructor
   argument is a record with no matching local type, `etaStructArgs` lets separate atoms fix its
   fields. In `SepAuto.Views.stored_slice_array`, the stored slice determines the descriptor's
   slice, and a separate byte range supplies its contents. Missing payload ownership fails.
@@ -711,6 +721,19 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   `EUpd` and one that names no `@[fsym_atom]`, which would be tried at every return. Regressions
   `tests/roadmap/sep-auto/SepAuto/RegisteredUpd.lean` and `SepAuto/GrantReturn.lean` (the grants of
   an allocator over nodes, from its head node and from a new one).
+* **A return that an update closes only in some cases.** An update is planned against the whole
+  postcondition, with its hypotheses to prove. One update may serve a single case of an undecided `if` of
+  the postcondition (the slot pool's `resize`: `slot_grow` where `len < n`), or only the case in which its
+  hypotheses hold (its `remap`: `slot_grow` where `len ≤ n`, `slot_shrink` where not). So where updates were
+  there to try and nothing else closes the return (updates, the split of the returned value, more facts, views),
+  `fsym` splits it and tries the updates again in each case (`caseSplit` in `walkCore`; ledger
+  #update-before-post-if): on an undecided `if` of the opened postcondition, else on the undecided hypotheses,
+  taken together, of a registered update that closes the case in which they hold. A `match` on a local is split as
+  above (Assertions by cases), with the updates tried in each case too. Each case is a return of its own, so nested
+  conditions are split one after the other. The split is kept only if every case closes; otherwise the goals left
+  are those of the unsplit return (the planner's own cases, or a caller's update with its hypotheses, which stay the
+  caller's goals). A condition that only the plan of an update's precondition meets (a range carved at an undecided
+  bound) is not split. Regression `tests/roadmap/sep-auto/SepAuto/PostSplit.lean`.
 
 ## Joins of paths
 
