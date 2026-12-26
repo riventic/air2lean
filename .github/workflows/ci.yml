@@ -672,6 +672,7 @@ jobs:
         run: |
           python3 tests/roadmap/ci-reuse/test_ci_reuse.py
           python3 tests/roadmap/fixture-checks/test_fixture_checks.py
+          python3 tests/roadmap/fixture-mutants/test_fixture_mutants.py
           python3 tests/roadmap/ci-cache/test_ci_cache.py
           python3 tests/roadmap/generated/test_generated.py
           python3 scripts/ci-reuse.py check-workflow
@@ -1980,6 +1981,9 @@ jobs:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_X86_64_EMU: qemu-x86_64-static
         run: bash tests/roadmap/alloc-translated/check.sh
+      - name: PageAllocator mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-translated/check-mutants.sh --group all
       # Allocator milestone 2: the lock-free ArenaAllocator translated with its child allocators,
       # one-thread results equal to the native run, obstructions O-A/O-E kernel-checked (O-E for every
       # FAllocSpec invariant: not_fallocSpec_arena), `free`,
@@ -1989,16 +1993,47 @@ jobs:
         env:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
         run: bash tests/roadmap/alloc-arena/check.sh
+      # Its mutants (mutants.py), one step per group: each is a fixture unit with an admission of its own.
+      - name: ArenaAllocator mutants (alloc loop 1)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-1
+      - name: ArenaAllocator mutants (alloc loop 2)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-2
+      - name: ArenaAllocator mutants (alloc loop 3)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-3
+      - name: ArenaAllocator mutants (alloc loop 4)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-4
+      - name: ArenaAllocator mutants (alloc loop 5)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-5
+      - name: ArenaAllocator mutants (alloc loop 6)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-6
+      - name: ArenaAllocator mutants (alloc loop 7)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group alloc-7
+      - name: ArenaAllocator mutants (walks, invariants, search)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-arena/check-mutants.sh --group rest
       # P4a: the translated FixedBufferAllocator satisfies FAllocSpec, the generated
       # std.mem.Allocator wrappers' contracts, a client proved from the contracts, a mutant.
       - name: Translated FixedBufferAllocator against FAllocSpec
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-fba/check.sh
+      - name: FixedBufferAllocator mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-fba/check-mutants.sh --group all
       # M01: an allocator that a program defines itself (a byte budget over any child) meets the same
       # contract; a client that names no allocator, closed from the program's start; mutants.
       - name: A program's own allocator against the allocator contract
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-budget/check.sh
+      - name: Budget allocator mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-budget/check-mutants.sh --group all
       # M01: a program's own allocator with no child, a pool of slots over the program's buffer, meets the same
       # contract; the client of alloc-budget over it, closed from the program's start; mutants.
       - name: A program's own slot pool against the allocator contract
