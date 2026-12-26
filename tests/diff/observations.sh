@@ -19,7 +19,7 @@ test_allocator_lines() {
     src=$work/open-$version
     mkdir -p "$src/$lib" "$src/${module%%.*}"
     "$translator" "${air//\{v\}/$version}" -o "$src/${module//./\/}.lean" --namespace "$module" \
-      --prefix "$prefix" --profile abi64-le-v1 --allocator-model translated \
+      --prefix "$prefix" --profile abi64-le-v1 \
       --model-registry tests/roadmap/interfaces/registry-alloc.json
     if [ "$version" = 0.17.1 ]; then
       cmp "$src/${module//./\/}.lean" "$gen"

@@ -614,10 +614,10 @@ global, every extent and the counter cell's authority. -/
 theorem kmono_write {m m' : Mem} {b : BlockId} {blk : Block} {o : Nat} {bs : Array Byte}
     (hb : m.blocks[b]? = some blk)
     (h : m'.blocks = m.blocks.set! b { blk with bytes := writeBytes blk.bytes o bs })
-    (hn : o + bs.size ≤ blk.bytes.size) (hc : blk.kind ≠ .constGlobal)
+    (hn : o + bs.size ≤ blk.bytes.size) (hlo : blk.kind.mappedLo ≤ o) (hc : blk.kind ≠ .constGlobal)
     (hr : m.Aux m') (hcur : m'.current = m.current := by first | rfl | assumption | simp) :
     KMono m m' ∧ KeepsExt m m' ∧ MemAuth.Keep m m' :=
-  ⟨KMono.set (blk' := { blk with bytes := writeBytes blk.bytes o bs }) hb rfl hc h,
+  ⟨KMono.set (blk' := { blk with bytes := writeBytes blk.bytes o bs }) hb rfl hc h fun _ => .write hlo hn,
     KeepsExt.set (nb := { blk with bytes := writeBytes blk.bytes o bs }) hb rfl
       (by simp only; rw [writeBytes_size _ _ _ hn]) rfl h,
     MemAuth.Keep.set (nb := { blk with bytes := writeBytes blk.bytes o bs }) hb h rfl rfl
@@ -1161,7 +1161,7 @@ theorem write_newest {m m₀ M₂ : Mem} {r rF : Res} (hh : Holds m r rF) {p : P
       rw [heap_of_blocks (m := m.write b blk p.off.toNat msg.bytes) hblocks, hwr, hmb, hsz, hA, hS,
         hKb])
     (fun b' x => by rw [hshapes, hsz]; exact htag b' x)
-    (kmono_write hblk hblocks (by rw [hmb]; omega) (hKb ▸ hK)
+    (kmono_write hblk hblocks (by rw [hmb]; omega) hlo (hKb ▸ hK)
       (hax.trans ((Mem.Aux.of_insertM _ _ _ _).trans (by rw [hM']; exact ⟨rfl, rfl, rfl, rfl⟩)))
       hfs.current)
   refine ⟨r', hh', by rw [hsz] at hab'; exact hab', by rw [hshapes]; exact hwf,

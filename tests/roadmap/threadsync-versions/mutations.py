@@ -39,9 +39,9 @@ is a finding. Only a rejected mutant reports its kill. `--self-test` checks ever
   wake-up): it mutates the macOS case module `Proofs/Threadsync/Gen/V0_15_2/H_64617277696e/Gen.lean`
   in place, and `CaseContracts.V0_15_2.H_64617277696e.Futex.wakeCode` (`DarwinWakeCode.impl_eq`,
   whose request `ulOp` fixes the op) has no proof.
-- `darwin-unlock-drops-release`: the macOS `Thread.Mutex.unlock` no longer calls
+- `darwin-unlock-drops-release`: the macOS `Thread.Mutex.DarwinImpl.unlock` no longer calls
   `os_unfair_lock_unlock` (the mutex is never released, its waiters never woken), in the same
-  module: `CaseContracts.V0_15_2.H_64617277696e.mutexCode` (`DarwinMutexCode.unlock_eq`) has no
+  module: `CaseContracts.V0_15_2.H_64617277696e.mutexCode` (`DarwinMutexCode.darwinUnlock_eq`) has no
   proof, and the macOS `MutexCounter.mutexCounter_completes` run no longer returns 4.
 - `wg-start-adds-nothing`: `Thread.WaitGroup.startMany(n)` adds `0 * n`, not `2 * n` (its threads
   then finish without a start): the instance of the wait-group contract, `WG.groupCode`
@@ -100,7 +100,9 @@ MUTANTS = {
     "wait-wrong-op": ("Thread_Futex_LinuxImpl_wait",
                       r"^ *let i\d+ ← Zig\.callC \(Zig\.Os\.Linux\.futex_4arg i\d+ \(128 : BitVec 32\) i\d+ v\d+\)\n",
                       lambda line: line.replace("(128 : BitVec 32)", "(129 : BitVec 32)"),
-                      "Proofs.Threadsync.Futex", [], ["timed_eq", "waitCode"]),
+                      "Proofs.Threadsync.Futex", [],
+                      # the untimed wait and the wait with a timeout are the same function
+                      ["timed_eq", "waitCode"]),
     "lock-drops-recheck": ("Thread_Mutex_FutexImpl_lockSlow.loop16",
                            r"^ *pure \.br17\)\n",
                            lambda line: line.replace(".br17", ".br15"),
@@ -111,8 +113,8 @@ MUTANTS = {
                              r"c_darwin_UL_Op\.COMPARE_AND_WAIT \} \}\)\n",
                              lambda line: line.replace("COMPARE_AND_WAIT", "UNFAIR_LOCK"),
                              "Proofs.Threadsync.FutexCases", [], ["Futex.wakeCode"]),
-    "darwin-unlock-drops-release": ("Thread_Mutex_unlock",
-                                    r"^ *let _i\d+ ← Zig\.osUnfairUnlockC i\d+\n",
+    "darwin-unlock-drops-release": ("Thread_Mutex_DarwinImpl_unlock",
+                                    r"^ *let _i\d+ ← Zig\.callC \(Zig\.Os\.Darwin\.os_unfair_lock_unlock i\d+\)\n",
                                     lambda line: "",
                                     "Proofs.Threadsync.MutexCases", ["Proofs.Threadsync.FutexCases"],
                                     # the instance, and the macOS counter's concrete run (no

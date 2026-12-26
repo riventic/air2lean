@@ -88,10 +88,7 @@ theorem protocol_inputs :
       Leak.slot (Array.replicate 8 .undef)) (rsum rK rP) :=
     sep_comm ⟨rK, rP, hd, rfl, hk, hP⟩
   have hsz : mA.threads.size = 1 := by rw [hth]; rfl
-  have hsp : ∀ rec ∈ mA.threads, rec.spawner = 0 := by
-    rw [hth]
-    decide
-  obtain ⟨rP, rK, hd, hP, hK, hi⟩ := Leak.inv_start ho hp hsz hsp
+  obtain ⟨rP, rK, hd, hP, hK, hi⟩ := Leak.inv_start ho hp hsz
   let G0 : ThreadId → Leak.Gh := upd (fun _ => .none) 0 (.main false (rsum rP rK))
   have h0 : G0 0 = .main false (rsum rP rK) := upd_self _ _ _
   have hfork : ∃ mF,
@@ -102,7 +99,7 @@ theorem protocol_inputs :
     rw [hsz] at hf
     exact ⟨_, hf⟩
   obtain ⟨mF, hf⟩ := hfork
-  obtain ⟨_, _, hiF⟩ := Leak.inv_spawn hi h0 hd hK hf
+  obtain ⟨_, _, _, hiF⟩ := Leak.inv_spawn hi h0 hd hK hf
   refine ⟨mA, mF, rP, rK, upd (upd G0 1 (.kid none rK)) 0 (.main true rP),
     hr, hf, hP, hK, hd, upd_self _ _ _, ?_, hiF⟩
   simp [upd]

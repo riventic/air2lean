@@ -2774,8 +2774,6 @@
       "namespace": "Lists",
       "prefix": "lists.",
       "translate_args": [
-        "--allocator-model",
-        "translated",
         "--model-registry",
         "tests/roadmap/interfaces/registry-alloc.json"
       ],

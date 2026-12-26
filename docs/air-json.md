@@ -179,7 +179,7 @@ Every type is an object with `"k"`. Child types are type IDs (integers), never n
 | `int` | `signed: bool`, `bits: int` |
 | `float` | `bits: int` (16, 32, 64, 80, 128; `c_longdouble` resolves to the target's width) |
 | `bool`, `void`, `noreturn` | — |
-| `ptr` | `size: "one"\|"many"\|"slice"\|"c"`, `const: bool`, `child: id`, `ptr_align: int` (the `align(N)` of the pointer type: explicit, or the child's ABI alignment; missing if the child has no layout yet), `volatile: bool`, `allowzero: bool`, `address_space: string` (the `std.builtin.AddressSpace` tag; the translator accepts only `generic`), `sentinel: bool`, optional `sentinel_byte: decimal string` (0.16.0 and later exports only: exact comptime sentinel for a pointer to an 8-bit integer, as its two's-complement byte; required by the check of a sentinel slicing `p[a..b :s]`, the C-ABI conversion of a sentinel and the byte allocSentinel model of `--allocator-model std`), `host_size: int` (a bit-pointer `&packed.field`: the host integer's size in bytes; else 0) (schema 5), `bit_offset: int` (a bit-pointer only: its field's first bit in the host integer) (schema 11), `vector_index: null\|int\|"runtime"` (present when `host_size` is nonzero or the pointer is a vector lane pointer: `null` for a packed field pointer, else the lane index of `&v[i]` into a vector, whose `host_size` is the lane count, not bytes (0.17.1 for every lane, earlier versions only for a lane that is not a power-of-two number of whole bytes; `Canon.lean` turns 0.17.1's whole-byte lanes back into 0.16.0's element pointers); `"runtime"` on 0.14.1/0.15.2 only. The translator models a comptime lane pointer into an integer or `bool` vector of an LLVM-backend x86_64/aarch64 profile as a bit-pointer into the vector's integer (`host_size` becomes `⌈n * w / 8⌉` bytes, `bit_offset` `i * w`, `docs/vector-proofs.md` §Lane pointers) and rejects every other lane pointer. An export without the field cannot tell the two apart, so the translator accepts a bit-pointer without it only as the result of a `struct_field_ptr` of a packed struct or union, never as a parameter, constant, load result or other value) |
+| `ptr` | `size: "one"\|"many"\|"slice"\|"c"`, `const: bool`, `child: id`, `ptr_align: int` (the `align(N)` of the pointer type: explicit, or the child's ABI alignment; missing if the child has no layout yet), `volatile: bool`, `allowzero: bool`, `address_space: string` (the `std.builtin.AddressSpace` tag; the translator accepts only `generic`), `sentinel: bool`, optional `sentinel_byte: decimal string` (0.16.0 and later exports only: exact comptime sentinel for a pointer to an 8-bit integer, as its two's-complement byte; required by the check of a sentinel slicing `p[a..b :s]` and the C-ABI conversion of a sentinel), `host_size: int` (a bit-pointer `&packed.field`: the host integer's size in bytes; else 0) (schema 5), `bit_offset: int` (a bit-pointer only: its field's first bit in the host integer) (schema 11), `vector_index: null\|int\|"runtime"` (present when `host_size` is nonzero or the pointer is a vector lane pointer: `null` for a packed field pointer, else the lane index of `&v[i]` into a vector, whose `host_size` is the lane count, not bytes (0.17.1 for every lane, earlier versions only for a lane that is not a power-of-two number of whole bytes; `Canon.lean` turns 0.17.1's whole-byte lanes back into 0.16.0's element pointers); `"runtime"` on 0.14.1/0.15.2 only. The translator models a comptime lane pointer into an integer or `bool` vector of an LLVM-backend x86_64/aarch64 profile as a bit-pointer into the vector's integer (`host_size` becomes `⌈n * w / 8⌉` bytes, `bit_offset` `i * w`, `docs/vector-proofs.md` §Lane pointers) and rejects every other lane pointer. An export without the field cannot tell the two apart, so the translator accepts a bit-pointer without it only as the result of a `struct_field_ptr` of a packed struct or union, never as a parameter, constant, load result or other value) |
 | `array` | `len: int`, `child: id`, `sentinel: bool` (`[N:s]T`; schema 6), optional `sentinel_value: Ref` (the constant `s`, of type `child`: the item after the `len` items in memory, which `aggregate_init` and an array `splat` do not pass; written for an integer, float, `bool`, enum, error-set or `null` sentinel, never for a pointer one, whose constant could need a `globals` entry; older exports lack it, and the translator then rejects an `aggregate_init` or `splat` of the array) |
 | `vector` | `len: int`, `child: id` (`@Vector(len, child)`; schema 9). The checked subset permits integer, float and bool lanes. Pointer vectors and nonidentity vector bitcasts are rejected. |
 | `optional` | `child: id` |
@@ -263,18 +263,34 @@ exporter writes:
 | `save_err_return_trace_index` | `index` (the `StackTrace` field) and `ptr_ty` (a pointer to that field at its natural alignment): a load of the field through the current trace |
 | `ret_addr` | `@returnAddress()`; no operands |
 
-An older exporter wrote these tags as `"unsupported": true`. The
-translator (`Air2Lean/Air/Canon.lean`, `errTraces`) makes the trace data flow: the hidden
-parameter is the function's last parameter, `set_err_return_trace` (admitted only in the top-level
-body) replaces the current trace for the instructions after it, a call passes the current trace as
-its last argument, `err_return_trace` is the current trace, and `save_err_return_trace_index`
-becomes `optional_payload`, `struct_field_ptr` and `load`. The trace is ordinary model memory (the
-`StackTrace` and its address buffer that Sema allocates), so `@errorReturnTrace().?.index` is
-modelled exactly. `ret_addr` is a machine address outside the memory model: it is the next word of
-the oracle `Mem.arbitrary` (`Zig.returnAddress`, [allocator-model.md](allocator-model.md)), so a
-theorem over every initial memory covers every address, and the model never claims a value for it.
-Under `--allocator-model std` it is admitted only as the value of a `store` (as in
-`std.builtin.returnError`), where it writes undefined bytes. A call with the trace to a std function
+An older exporter wrote these tags as `"unsupported": true`.
+
+**Meaning.** A backend holds the current trace in one register, which a function defines once and
+only reads after that. The translator (`Raw.errTraces`, `Air2Lean/Air/Canon.lean`) writes that in
+ordinary AIR, instruction by instruction, with a constant local `const trace = v;` for the register
+(`alloc`, one `store`, a `bitcast` to a const pointer, as Sema writes a read-only copy):
+
+| Exported | Ordinary AIR |
+|---|---|
+| file `err_trace: T` | a last parameter of the type `T`; `v` is its value unless the function sets a trace |
+| `set_err_return_trace p` | here the local is made, and `v` is `p` |
+| `err_return_trace` | `load` of the local, with `wrap_optional` where `v` is a `*StackTrace` |
+| `save_err_return_trace_index` | `load` of the local, `optional_payload` where `v` is a `?*StackTrace`, `struct_field_ptr`, `load` |
+| call `err_trace: T` | the trace, read as for `err_return_trace`, is the last argument |
+
+This table is decoding (`Raw.decodeRaw`): it is what the operations mean, and part of
+[SEM-06](premises.md#sem-06). It follows no data flow. That the reads of the local are the value `v`
+is the work of `forwardReadOnlyCopies`, which has a theorem
+([air-semantics.md](air-semantics.md#forwarding-read-only-copies)). Rejected: a
+`set_err_return_trace` in a nested body, a second one, or one after a use of the trace (Sema writes
+at most one, before every use: `Sema.setupErrorReturnTrace`), and a function that passes a trace it
+neither receives nor sets.
+
+The trace is ordinary model memory (the `StackTrace` and its address buffer that Sema allocates), so
+`@errorReturnTrace().?.index` is modelled exactly. `ret_addr` is a machine address outside the memory
+model: it is the next word of the oracle `Mem.arbitrary` (`Zig.returnAddress`,
+[allocator-model.md](allocator-model.md)), so a theorem over every initial memory covers every
+address, and the model never claims a value for it. A call with the trace to a std function
 that the translator models instead of translating (`Thread`) is rejected. Evidence: `tests/roadmap/error-tracing`.
 
 ## Ref
@@ -528,8 +544,8 @@ other module is stored under the SHA-256 of `<module>:<name>` ([filenames](expor
 
 **Keys in the translator.** Before parsing, `Air2Lean/Air/Identity.lean` replaces every
 identity by its key, and every lookup uses the key: callee resolution, shared types and
-globals, std models (`StdModels.lean`), the special std types (`mem.Allocator`, `Thread`,
-`Io`), panic handlers and the Lean names.
+globals, std models (`StdModels.lean`), the special std types (`Thread`, `Io`), panic handlers and the
+Lean names.
 
 | Module | Key |
 |---|---|

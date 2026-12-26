@@ -39,13 +39,12 @@ sibling still prevents recovery from a numeric field.
 
 ## Translation
 
-Two admissions, both in the default `--allocator-model translated` only (std mode rejects the
-same AIR):
+Two admissions:
 
 * **Pointer casts over a cyclic error-free type graph.** `Node.allocatedSliceUnsafe`,
   `beginResize`, `loadBuf`, `reset`, `alloc`, `free` and `resize` cast between `*Node` and its
   bytes, and `Node` points to itself (`next: ?*Node`). The capability scan of a cast's pointee
-  (`castErrorCapability`, `Air2Lean/Check.lean`; every allocator model, also for global
+  (`castErrorCapability`, `Air2Lean/Check.lean`; also for global
   aliases) is reachability of error storage, so a type met again adds nothing. A cyclic cast
   that reaches an error union stays rejected (`test_cli.py`).
 * **`*anyopaque` fields.** The arena state contains `child_allocator.ptr: *anyopaque`, so the
@@ -458,8 +457,8 @@ The proof of `reset`:
   (`Code.RetainPost`). Every node size is even (`nodeOwnC_unit`), so `retain_capacity` keeps the
   exact capacity. When the child has no room for a list's new node, the result is `false` and
   the old node is kept at its size, at most the list's capacity (`KeptAt`). Their
-  `countListCapacity` (`count_spec`: the sum `cap` of a list's buffer sizes; its loop by
-  induction on the list, `count_loop`) is overflow-checked, and a list owns every byte of its
+  `countListCapacity` (`count_spec`: the sum `cap` of a list's buffer sizes; its loop's
+  invariant is [generated](invariant-synthesis.md#implemented-the-keeping-walk-list-walks-whose-locals-keep-nodes) from that sum, `Core.capacity`) is overflow-checked, and a list owns every byte of its
   nodes, so the sizes sum to at most `2 ^ 63` (`chain_sizes_le`, from the library's
   `Holds.owned_length_le`: owned bytes have different addresses below `2 ^ 63`, from
   `Mem.LiveDisjoint` and `Mem.LiveBounded`; no premise), and with a header to at most `2 ^ 63`
@@ -519,9 +518,8 @@ The proof of `reset`:
 
 *(Merged from `docs/allocator-identity.md`, word for word.)*
 
-Allocators other than the model's `std.mem.Allocator` (`ZigLean/Mem/Alloc.lean`, blocks of kind
-`.heap`) are translated from their Zig code (`--allocator-model translated`,
-[allocator-model.md](allocator-model.md)) and proved down to the OS primitives (OSM-01):
+Every allocator is translated from its Zig code ([allocator-model.md](allocator-model.md)) and
+proved down to the OS primitives (OSM-01):
 `std.heap.FixedBufferAllocator` (`tests/roadmap/alloc-fba`: `FBA.fallocSpec`,
 `Client.client_spec`), `std.heap.PageAllocator` (`tests/roadmap/alloc-translated`) and
 `std.heap.ArenaAllocator` (`tests/roadmap/alloc-arena`, [alloc-arena.md](alloc-arena.md)). An
@@ -531,7 +529,7 @@ slice it did not grant has no token.
 
 The hand-written model that gave each allocator an id and its blocks the kind `.owned a`
 (`ZigLean/Mem/Owned.lean`, `OwnedPolicy`, `OwnedAlloc`, `AllocRef`, `Mem.allocators`, premise
-ALC-07) is deleted (steps 1 and 2 of the removal plan in [allocator-model.md](allocator-model.md)),
+ALC-07) is deleted ([allocator-model.md](allocator-model.md#the-removed-hand-written-models)),
 with its executable regressions (`tests/roadmap/allocator-identity`). No theorem rested on it:
 its proof layer (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before
 ([alloc-spec.md](alloc-spec.md), "Retired claims").
@@ -561,9 +559,6 @@ M01's theorems are stated over the translated `std.heap.ArenaAllocator` in the f
 
 ### Limits
 
-* In `std` mode the translator does not route `std.heap` allocator calls: those programs use
-  one `std.mem.Allocator` and their `heap.*` calls stay rejected. `--allocator-model translated`
-  translates the allocators themselves.
 * Custom allocators have no hand-written model; E01 external contracts remain the route for an
   allocator from outside the program.
 
@@ -575,7 +570,7 @@ theorems over it.
 
 The hand-written arena model (`.owned a` blocks in `ZigLean/Mem/Owned.lean`, ALC-07) and its
 `std`-mode executable checks (`tests/roadmap/allocator-identity`) are deleted
-([allocator-model.md](allocator-model.md), removal plan step 2); its proof layer
+([allocator-model.md](allocator-model.md#the-removed-hand-written-models)); its proof layer
 (`ZigLean/Sep/Owned.lean`, `ZigLean/Sep/ArenaClient.lean`) was retired before, and M01's statements are made
 over the translated arena ([alloc-spec.md](alloc-spec.md), "Retired claims"): a slice the arena
 takes back lies in one of its nodes (`node_granted`), and `reset(.free_all)` keeps every

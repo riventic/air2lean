@@ -672,7 +672,7 @@ theorem current (ho : FOwned own rO m) (t : ThreadId) : FOwned own rO { m with c
 
 /-- A change of a thread's record (a detach), which keeps the thread's `threadlocal` instances. -/
 theorem setThread (ho : FOwned own rO m) (tid : ThreadId) (rec : ThreadRec)
-    (htls : tid < m.threads.size → rec.tls = m.tlsOf tid) :
+    (htls : tid < m.threads.size → rec.tls = m.tlsOf tid := by intros; simp [Mem.tlsOf, *]) :
     FOwned own rO { m with threads := m.threads.set! tid rec } := by
   have hs : (m.threads.set! tid rec).size = m.threads.size := by simp [Array.set!_eq_setIfInBounds]
   exact ⟨by
@@ -965,7 +965,23 @@ variable {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId �
 is the triple's post, the other parts and `rO` are unchanged, and the step is one of `t`'s
 (`FStepIn`: the threads, the groups, the futex queue, … stay) that touches neither a cell of the
 protocol's rest `rO` nor what the other threads own (`hF`). A protocol that counts turns in
-strict mode (`Proto.Partial` fails) needs the step to return (`FTTReturns`: the second half of an
+strict mode (`Proto.Partial` fails) needs the step to end, with a value or with a native stop such
+as a full stack (`hnone`). -/
+theorem WP.liftMem_fownedN {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple Pa x Qa) (ho : FOwned own rO m)
+    (hc : m.current = t) (htl : t < m.threads.size) (hp : Pa (own t))
+    (h : ∀ a m' r' hF, (x.run m).run = some (.ok (a, m')) → FOwned (upd own t r') rO m' →
+      Qa a r' → FStepIn (rO.heap.erase ∪ hF) m m' → Q a G m' n)
+    (hnone : (x.run m).run = none → P.Partial) :
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
+  have hx := ho.run ht hc htl hp
+  refine WP.liftMem' (fun e he => ?_) (fun a m' hr => ?_) hnone
+  · rw [he] at hx; exact .inr hx
+  · rw [hr] at hx
+    obtain ⟨r', hF, ho', hq, hs⟩ := hx
+    exact ⟨by rw [hs.threads], h a m' r' hF hr ho' hq hs⟩
+
+/-- `WP.liftMem_fownedN` for a step that returns (`FTTReturns`: the second half of an
 `FTTotalTriple`). -/
 theorem WP.liftMem_fownedS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → γ) → Mem → Nat → Prop} (ht : FTTriple Pa x Qa) (ho : FOwned own rO m)
@@ -980,14 +996,9 @@ theorem WP.liftMem_fownedS {x : MemM α} {Pa : FAssn} {Qa : α → FAssn}
         | exact .inl (by assumption)
         | exact .inl (.inr (by assumption))
         | exact .inl (.inl (by assumption))) :
-    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n := by
-  have hx := ho.run ht hc htl hp
-  refine WP.liftMem' (fun e he => ?_) (fun a m' hr => ?_) fun hn => hret.resolve_right fun hr => ?_
-  · rw [he] at hx; exact .inr hx
-  · rw [hr] at hx
-    obtain ⟨r', hF, ho', hq, hs⟩ := hx
-    exact ⟨by rw [hs.threads], h a m' r' hF hr ho' hq hs⟩
-  · obtain ⟨rR, hR, hRO, hh⟩ := ho.part htl
+    P.WP t (ConcM.liftMem x : ConcM Tgt α) Q G m n :=
+  WP.liftMem_fownedN ht ho hc htl hp h fun hn => hret.resolve_right fun hr => by
+    obtain ⟨rR, hR, hRO, hh⟩ := ho.part htl
     have hcs : m.FConc := ⟨by rw [hc, ho.csize]; exact htl, ho.conc.1, ho.conc.2.1⟩
     obtain ⟨v, m', e⟩ := hr m (own t) _ hh hp hcs (hc ▸ ho.owns t htl)
     rw [e] at hn; simp [pure, ExceptT.pure, ExceptT.mk, ExceptT.run] at hn

@@ -28,7 +28,8 @@
 # spawn from the start facts and the facts of the steps' runs; WPMutex: the generated
 # `Io.Mutex` lock, unlock and lock loop against the lock rules, for every protocol with the
 # lock; WPHold: the lock holder's steps by `FLock.Fits.wp_hold` with the holder's next place, the
-# protocol's lemmas backwards and forwards; WPCond: the same condition signal contract outside
+# protocol's lemmas backwards and forwards; WPCharged: stops that each pay a turn, a stop too many
+# rejected; WPCond: the same condition signal contract outside
 # or holding the mutex, preserving both complete resource components; ReadRest: a reader's rest-read race premise can
 # hold while an unrelated live thread has not acquired the publication; WPRaw: raw steps over a
 # memory that the invariant describes, by the caller's equations, `∃` lemmas and run lemmas, with
@@ -75,6 +76,9 @@
 # and an `if` of the state at a return (StateIf: the branch unfolded under its existentials, a pointer's
 # claim on either side, a branch that stays open as its own goal; another range, pointer, world or
 # branch rejected).
+# and the thread's `errno` cell (Errno: a store and a load in sequential code, a thread, a concurrent
+# function and a protocol step, a read after `mmap`; a kept value, another thread's cell, an access
+# without the thread's token and a store of `undefined` rejected).
 # and assertions by cases (MatchSplit: a `match` on a component of a returned pair, of a structure or of
 # nested ones, in the state, the postcondition, a fact or before a load; the branch of a state's `if`
 # with a definition under its existential; a case whose bound, word or part is another one rejected;

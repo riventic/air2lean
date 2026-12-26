@@ -1115,11 +1115,11 @@ theorem freeRaces_of_clock {m : Mem} {b n : Nat}
     (VClock.le_bump (m.clocks[m.current]!) m.current)
   rw [hcl] at hle; cases hle
 
-/-- The end of a block does not race if each other thread is a child of the current thread that
-it joined (and there are as many clocks as threads). -/
+/-- The end of a block does not race if the current thread joined each other thread (and there are
+as many clocks as threads). -/
 theorem freeRaces_of_joined {m : Mem} {b n : Nat} (hcs : m.clocks.size = m.threads.size)
     (h : ∀ u < m.threads.size, u = m.current ∨
-      ∃ r, m.threads[u]? = some r ∧ r.spawner = m.current ∧ r.joined = true ∧ r.released = false) :
+      ∃ r, m.threads[u]? = some r ∧ r.joiner = some m.current ∧ r.joined = true ∧ r.released = false) :
     m.freeRaces b n = false := by
   apply Bool.eq_false_iff.mpr
   intro hany
@@ -1446,10 +1446,20 @@ theorem LawfulEnc.ofTag {α : Type} {n : Nat} (tagEnc : Enc (BitVec n)) (htag : 
     rw [hdec, henc, @LawfulEnc.decode_encode _ tagEnc htag]
     exact hk v
 
-/-- `NoRace` only reads `footprint`/`clocks`/`current`, none of which `Mem.write` touches. -/
-theorem noRace_write {m : Mem} {b' : BlockId} {blk' : Block} {o' : Nat} {bs : Array Byte}
-    {block : BlockId} {off len : Nat} {kind : AccessKind} :
-    NoRace (m.write b' blk' o' bs) block off len kind ↔ NoRace m block off len kind := Iff.rfl
+/-- A write keeps every block's kind, so it changes no race check. -/
+theorem noRace_write {m : Mem} {b : BlockId} {blk : Block} {o : Nat} {bs : Array Byte}
+    (hb : m.blocks[b]? = some blk) {block : BlockId} {off len : Nat} {kind : AccessKind} :
+    NoRace (m.write b blk o bs) block off len kind ↔ NoRace m block off len kind := by
+  have hlt : b < m.blocks.size := (Array.getElem?_eq_some_iff.mp hb).1
+  have he : (m.write b blk o bs).isErrno block = m.isErrno block := by
+    unfold Mem.isErrno Mem.write
+    simp only [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds]
+    by_cases h : b = block
+    · subst h; cases blk; simp [hlt, hb]; split <;> simp_all
+    · simp [h]
+  unfold NoRace raceCheck
+  rw [he]
+  rfl
 
 /-- A load from any block: it records the read unless the block is a `const` global. -/
 theorem load_read {α : Type} [Enc α] {m : Mem} {p : Ptr} {a : Nat} {b : BlockId} {blk : Block}

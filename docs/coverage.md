@@ -86,7 +86,7 @@ records `mechanical` or `reviewed-override`.
 | `erased-at-emission` | Exported and normalized to constructors that `emitScalar` maps to `(env, none)` (line/debug metadata). |
 | `emitted-unqualified` | Exported (explicit arm, or a fallback branch naming the tag directly or via a `Compat.is*` helper), normalized, every constructor has an emitter dispatch arm, and a selected compiler-generated fixture contains the tag. |
 | `emitted-unfixtured` | The same source stages pass, but no selected compiler-generated fixture contains the tag; a reviewed `FIXTURE_REQUESTS` row names candidate source or why none exists. Without one the row is forbidden. |
-| `resolved-in-canon` | Exported, and `Canon.errTraces` resolves it before `normalizeOp` into the canonical tags of `Canon.errTraceTags` (or operands); a selected compiler-generated fixture contains it. The error-return-trace tags and `ret_addr` (`docs/air-json.md` §Error return trace). |
+| `resolved-in-canon` | Exported, and `Canon.errTraces` resolves it before `normalizeOp` into the canonical tags of `Canon.errTraceTags`; a selected compiler-generated fixture contains it. The three operations of the error return trace (`docs/air-json.md` §Error return trace). |
 | `unreachable-at-export` | Producer scan: the tag is not an enum literal of any source file that builds AIR before the export hook (all of Sema, and every file that touches `air_instructions` or calls a Sema block `add*` builder, such as `Zcu/PerThread.zig`; backends and the post-hook legalization and liveness excluded), nor of any helper returning a `Tag` (`producer_literals`); the scan does not decide when a producer computes a tag from a name or integer. Otherwise a reviewed override. |
 | `unclassified-forbidden` | Anything else: unknown version branches that disagree, data-dependent `unsupported` arms, a fallback without a marker, or a constructor without a dispatch arm. |
 
@@ -174,7 +174,7 @@ semantic support claims.
   `writeTypeEntry`, `writeRef` and `resolvePtr` switches plus the matching
   `Check.lean`/`Json.lean` rejection. No base names are hardcoded as supported.
   This does not qualify pointer provenance, fields or layouts.
-* **Models:** names recognized/rejected by `allocFn?`, `threadFn?` and
+* **Models:** names recognized/rejected by `threadFn?` and
   `rejectedThreadFn?` are extracted from the single `stdModels` table in
   `StdModels.lean`, with its anonymous-instance recognition rule. Recognition is a model boundary, not verification. Timer
   recognition, for example, retains the documented unspecified clock behavior.
