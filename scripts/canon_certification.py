@@ -32,11 +32,10 @@ GENERIC_ROOTS = {
         "execFunc_of_body", "execFunc_prog", "tickPolicy_map", "run_map", "runOn_map")),
     "Air2Lean.RenumberProgram": frozenset(f"Air2Lean.Renumber.{name}" for name in (
         "tickPolicy_renumber", "run_renumber", "runOn_renumber")),
-    # Dropping and folding instructions (`SemDrop`): the equality for debug information, the
-    # refinement for instructions without behaviour, and `≼` for a folded item read.
+    # Dropping and folding instructions (`SemDrop`): the equality for debug information, and `≼` for a
+    # folded item read and a pointer that nothing reads.
     "Air2Lean.SemDrop": frozenset(f"Air2Lean.Drop.{name}" for name in (
-        "execFunc_dropDebug", "execFunc_drop_le", "execFunc_drop_eq", "execFunc_drop_ub",
-        "execFunc_drop_ub_eq")),
+        "execFunc_dropDebug", "execFunc_drop_ub", "execFunc_drop_ub_eq")),
     # A rewrite relates two functions as it relates them without their debug information.
     "Air2Lean.CanonDebug": frozenset({"Air2Lean.Drop.execFunc_noDebug"}),
     # The refinement that admits illegal behaviour before (`SemUb`): the rules a body
@@ -46,7 +45,7 @@ GENERIC_ROOTS = {
         "Ub.liftMem", "Ub.absorb", "Ub.silent", "Ub.loop")),
     "Air2Lean.SemItem": frozenset(f"Air2Lean.Sem.{name}" for name in (
         "projectTo_ub", "itemRead_ptr_ub", "itemRead_slice_ub", "evalMem_silent",
-        "evalMem_ptrCast_silent")),
+        "evalMem_ptrCast_silent", "evalMem_makesPtr")),
     # A body runs the same in environments that differ at an ID it does not name (`SemFree`).
     "Air2Lean.SemFree": frozenset({"Air2Lean.Sem.execBody_off"}),
     # A list rewrite in every body (`Walk`), in each of the three relations, with or without an
@@ -83,6 +82,9 @@ GENERIC_ROOTS = {
     # Zig 0.17.1's `bit_and`/`bit_or` of `bool` type as `bool_and`/`bool_or` (`BoolOps`), in `=`.
     "Air2Lean.CanonBoolOps": frozenset(f"Air2Lean.BoolOps.{name}" for name in (
         "execInst_boolOp", "execBody_boolHead", "execFunc_boolOps")),
+    # Zig 0.17.1's cast to a lane pointer as `ptr_elem_ptr` (`Lanes`), in `=`.
+    "Air2Lean.CanonLanes": frozenset(f"Air2Lean.Lanes.{name}" for name in (
+        "execInst_laneOp", "execBody_laneHead", "execFunc_lanes")),
 }
 MODULES = tuple(GENERIC_ROOTS)
 

@@ -1794,7 +1794,8 @@ def CheckCtx.itemAccess (cx : CheckCtx) (line : Nat) (ptr : Val) : Except String
   checkMemTy cx.fnName cx.types cx.layouts line e cx.errBits
 
 /-- `&v[idx]` of type `ty`, a lane pointer (`lanePtrTy`) into the vector that `ptr` points to:
-the lane type, lane count and comptime lane of `ty` must be the vector's and `idx` (a
+the lane type, lane count and comptime lane of `ty` must be the vector's and `idx`, where `{}` says
+that `ty` names the lane (`Canon.lean`'s `laneElemPtrs`; a
 `Layout.laneStridePtr` has no lane count: `normalize` cleared it, and its access does not read
 it). The result is `ptr` itself (`Emit.lean`); the type carries the lane's bits or its cell. -/
 def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
@@ -1810,7 +1811,10 @@ def CheckCtx.lanePtr (cx : CheckCtx) (line : Nat) (ty : TyId) (ptr idx : Val) :
   let some (.vector n e) := cx.types[vec]?
     | cx.fail line "a lane pointer that does not point into a vector"
   let l := cx.layouts[ty]?.getD {}
-  let lane := match idx with | .int _ k => if k ≥ 0 then some k.toNat else none | _ => none
+  let lane := match idx with
+    | .int _ k => if k ≥ 0 then some k.toNat else none
+    | .void => l.vectorIndex
+    | _ => none
   let w := ((cx.types[e]?).bind laneBits?).getD 0
   unless ptrChild cx.types ty == some e && l.vectorIndex == lane && lane.any (· < n) &&
       (if l.laneStridePtr then (cx.layouts[vec]?.any (·.stridedLanes))

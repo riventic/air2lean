@@ -546,12 +546,12 @@ SEM = {
         '    if f.ptrTy i.ty then do\n', 'null.slice.ptr.plain'),
     'slice-view-ignored': one('    match c.view k with\n', '    match (none : Option (Array Value)) with\n',
                               'mem.slice.view'),
-    'cell-undefined-reads-void': one('  | none => throw .unspecified\n', '  | none => pure .void\n',
+    'cell-undefined-reads-void': one('match (c.getD .undef).part path with', 'match (c.getD .void).part path with',
                                      'mem.cell.undefined mem.cell.store.undef'),
     'cell-store-undef-stores-void': one('  | .undef _ => pure none\n  | v => some <$> operand f env v',
                                         '  | .undef _ => pure (some .void)\n  | v => some <$> operand f env v',
                                         'mem.cell.store.undef'),
-    'cell-read-untyped': one('    | some w => if valOk t w then pure w else if w.anyUndef', '    | some w => if true then pure w else if w.anyUndef',
+    'cell-read-untyped': one('    if valOk (tyOf f t) w then pure w\n', '    if true then pure w\n',
                              'mem.cell.type'),
     # A register local by its fields (`cellPtr`): the class, the part read and the part written.
     'cell-path-escape-unseen': one('(cellStep f a t i && onlyUses u f n i.id i.ty)', 'cellStep f a t i',
@@ -565,8 +565,15 @@ SEM = {
     'cell-path-reads-whole': one('((v.items?).bind (·[k]?)).bind (Value.part path)', '((v.items?).bind (·[0]?)).bind (Value.part path)',
                                  'mem.path.b mem.path.c'),
     'cell-path-writes-first': one('.ofList (vs.set k u)', '.ofList (vs.set 0 u)', 'mem.path.b path.whole'),
-    'cell-path-partial-stuck': one('if w.anyUndef then throw .unspecified else stuck', 'stuck',
+    'cell-path-partial-stuck': one('if w.undefBits f.noBody (f.types.size + 1) t then throw .unspecified else stuck', 'stuck',
                                    'path.unset path.unset.field path.undef.field ret.load.path.undefined'),
+    # A part without bits, to which Sema emits no store (`Value.withUnits`): the part itself, then one inside another.
+    'cell-unit-unset': one('.undef => (unitVal? f (n + 1) t).getD .undef', '.undef => .undef',
+                           'unit.field.load.cell unit.field.ret.cell unit.deep.load.cell unit.deep.ret.cell'),
+    'cell-unit-unspecified': one('.undef => (layoutOf f t).any fun (size, _) => size != 0', '.undef => true',
+                                 'unit.packed.load.cell unit.packed.ret.cell'),
+    'cell-unit-top-only': one('(List.zipWith (Value.withUnits f n) cs.toList vs)', '(List.zipWith (fun _ v => v) cs.toList vs)',
+                              'unit.field.load.cell unit.deep.load.cell'),
     'alloc-all-register': one('    if regAlloc c.func i.id i.ty then do', '    if true then do',
                               'mem.block mem.field.a mem.frame.two'),
     'alloc-block-size-zero': one('    let p ← BodyMonad.mem (Zig.allocStack size align)',
@@ -803,8 +810,8 @@ SEM = {
         '  | .retLoad p => do let _ ← retLoadVal c.func env i.id p; pure (.ret .void)',
         'ret.load.cell ret.load.block ret.load.exit'),
     'retload-cell-at-pointer-type': one(
-        '    | .cell k _ path => liftR (cellRead (tyOf f t) ((← get).cells k) path)',
-        '    | .cell k _ path => liftR (cellRead (tyOf f ((operandTy env p).getD t)) ((← get).cells k) path)',
+        '    | .cell k _ path => liftR (cellRead f t ((← get).cells k) path)',
+        '    | .cell k _ path => liftR (cellRead f ((operandTy env p).getD t) ((← get).cells k) path)',
         'ret.load.cell ret.load.cell.agg'),
     'retload-memory-stuck': one('    | _ => liftMem (evalMem f env ⟨id, t, .load p⟩)', '    | _ => liftR stuck',
                                 'ret.load.block ret.load.fields ret.load.pointee'),
@@ -1191,6 +1198,16 @@ SEM = {
                                   'err.code.len.last'),
     'err-of-code-undeclared': one('    if errIn f t n then pure (.errName n) else throw .illegal\n  | _, _ => stuck\n',
                                   '    pure (.errName n)\n  | _, _ => stuck\n', 'err.of.code.outside'),
+    # Pointers to a lane of a vector, and Sema's placeholder.
+    'lane-index-any': one('  | .int _ n => n == k\n  | _ => false', '  | .int _ _ => true\n  | _ => false',
+                          'lane.ptr.other'),
+    'lane-past-accepted': one('      | some k => if k < n then some (some k) else none',
+                              '      | some k => some (some k)', 'lane.ptr.past'),
+    'lane-other-vector': one('    if !f.ptrTy t || c != d then none', '    if !f.ptrTy t then none', 'lane.ptr.vector'),
+    'lane-runtime-bound-dropped': one('    checkBound f ((operandTy env p).getD 0) k\n    pure (.ptr q)',
+                                      '    pure (.ptr q)', 'lane.ptr.runtime.bounds'),
+    'placeholder-any-constant': one('  (a matches .int _ 0) &&', '  (a matches .int ..) &&', 'placeholder.one'),
+    'placeholder-nullable': one('(a matches .int _ 0) && !f.nullPtr ty', '(a matches .int _ 0)', 'placeholder.nullable'),
     # Vectors: the lanes, the vector arms, vectors in memory and item pointers into them.
     'vec-lanes-reversed': one(
         '      pure (.ofList (← (List.range n).mapM fun k => evalPure f (laneEnv ops k) ⟨i.id, c, op⟩))',
@@ -1434,6 +1451,11 @@ CANON = {
     # dropDeadRuntimeLanePtrs: a runtime lane pointer that is read is dropped.
     'lane-ptr-read-dropped': one('(i.ty.bind (f.layouts[·]?)).any (·.runtimeLane) && !read.contains i.id',
                                  '(i.ty.bind (f.layouts[·]?)).any (·.runtimeLane)', 'dropDeadRuntimeLanePtrs.read'),
+    # laneElemPtrs: a cast to a lane pointer is an item pointer to another lane.
+    'lane-cast-other-lane': one('args := i.args.push .void }', 'args := i.args.push (.int 0 0) }', 'laneElemPtrs.lane'),
+    # forwardReadOnlyCopies: an item read as a whole is folded here, not by `itemReads`.
+    'copy-folds-whole-item': one("      if (users.getD i.id #[]).all (·.tag != \"load\") &&\n", '      if true &&\n',
+                                 'forwardReadOnlyCopies.slice.item'),
     # forwardReadOnlyCopies: a read that can run before the copy's store is forwarded the value.
     'copy-read-before-store-forwarded': one('              runsAfter pos s.id u.id) then', '              true) then',
                                             'forwardReadOnlyCopies.read.before.store'),
@@ -1534,11 +1556,10 @@ CERT = {
     # A forwarded copy without the check that every kept local keeps its class (`Copies.fwdOk`).
     'copy-bound-unchecked': one('  Copies.fwdOk gone.contains pre && sameFunction', '  sameFunction',
                                 'lines.copy.class.trusted'),
-    # A drop that the obligation admits only as stuck counts as a `≼` binding.
-    'ub-stuck-drop-bound': one('    (!dead.contains i.id || Drop.isDebug i.op) &&', '    true &&',
-                               'lines.placeholder.trusted'),
-    # A lane pointer whose formation is stuck inside the count counts as a `≼` binding.
-    'ub-stuck-formation-bound': one('|| pre.plainPtr i.ty)', '|| true)', 'lines.lanePtr.bits.trusted'),
+    # A pointer whose formation is stuck counts as a `≼` binding.
+    'ub-stuck-formation-bound': one(' || formed pre (types[·]?) i', ' || true', 'lines.lanePtr.array.trusted'),
+    # 0.17.1's cast to a lane pointer without the binding to its theorem.
+    'lane-cast-unbound': one(' || lanesBound pre post', '', 'lines.laneCast.bound'),
     # The pairs are compared with their debug information only: a source line between an item pointer
     # and its `load` keeps `itemReads` trusted.
     'debug-between-unbound': one('  boundRelAsIs pre post <|> do boundRelAsIs (← noDebug? pre) (← noDebug? post)',

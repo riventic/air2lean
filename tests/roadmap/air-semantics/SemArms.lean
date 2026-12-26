@@ -928,8 +928,8 @@ def copyChecks : List Check :=
   -- Nor does one whose type claims an alignment that its base, or its offset, does not give.
   inRegs "path.align.two" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 2) } true,
   inRegs "path.align.base" { pathFn #[] with layouts := layouts.set! tPU8 (ptrLayout 8) } false,
-  inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP
-    { size := some 8, align := some 4, offsets := #[5, 0] } } false,
+  inRegs "path.align.offset" { pathFn #[] with layouts := (layouts.set! tPU8 (ptrLayout 4)).set! tP (
+    { size := some 8, align := some 4, offsets := #[5, 0] }) } false,
   -- The parts of an undefined local that no store wrote stay undefined.
   blocks "path.nested" (pathFn #[load 8 tU8 5, ret 9 (.inst 8)]) [u8 7] (u8 7) 0,
   blocks "path.whole" (pathFn #[store 8 6 (.int tU32 9), store 9 7 (.bool true), load 10 tN 1,
@@ -1171,7 +1171,39 @@ def retFields (both : Bool) (block : Bool := true) : Func :=
     #[⟨1, tPU8, .fieldPtr (.inst s) 0⟩, store 2 1 (cU8 7), ⟨3, tPU32, .fieldPtr (.inst s) 1⟩] ++
     (if both then #[store 4 3 (.int tU32 9)] else #[]) ++ #[retLoad 5 s])
 
-def retLoadChecks : List Check := [
+/-- A local set field by field, as Sema emits it: no store goes to a field without bits. `deep = false`: of the
+type `Z { a: u8, z: void }`, with `a := 7`; else of `D { p: Z, e: E, t: struct { void, u0 }, b: u8 }`, with
+`p.a := 7` and, if `all`, `b := 9`. Then the whole local by a `load` or, if `out`, by `ret_load`. `block`: as in
+`retFields`. `packed`: the type of `z` is a `packed struct {}`. -/
+def unitFields (deep block out : Bool) (all : Bool := true) (packed : Bool := false) : Func :=
+  let z := types.size
+  let s : InstId := if block then 1 else 0
+  let (t, p) := if deep then (z + 2, z + 3) else (z, z + 1)
+  { fn #[] (#[⟨0, p, .alloc⟩] ++ (if block then #[⟨1, p, .bitcast false (.inst 0)⟩] else #[]) ++
+      (if deep then #[⟨2, z + 1, .fieldPtr (.inst s) 0⟩, ⟨3, tPU8, .fieldPtr (.inst 2) 0⟩]
+        else #[⟨3, tPU8, .fieldPtr (.inst s) 0⟩]) ++ #[store 4 3 (cU8 7)] ++
+      (if deep && all then #[⟨5, tPU8, .fieldPtr (.inst s) 3⟩, store 6 5 (cU8 9)] else #[]) ++
+      if out then #[retLoad 7 s] else #[load 7 t s, ret 8 (.inst 7)]) with
+    ret := t
+    types := types ++ #[.struct "Z" "auto" #[("a", tU8), ("z", if packed then z + 4 else tVoid)], .ptr "one" false z,
+      .struct "D" "auto" #[("p", z), ("e", tE), ("t", tTupZ), ("b", tU8)], .ptr "one" false (z + 2),
+      .struct "Z0" "packed" #[]]
+    layouts := layouts ++ #[{ size := some 1, align := some 1, offsets := #[0, 1] }, ptrLayout 1,
+      { size := some 2, align := some 1, offsets := #[0, 2, 2, 1] }, ptrLayout 1, unitLayout] }
+
+/-- The register local and the block give the same value: a part without bits has the one value of its type. A
+`packed struct {}` has none in `unitVal?`: the local is stuck there, and not `.unspecified`. -/
+def unitFieldChecks : List Check :=
+  [false, true].flatMap fun out => [false, true].flatMap fun block =>
+    let name (s : String) := s!"unit.{s}.{if out then "ret" else "load"}.{if block then "block" else "cell"}"
+    [good (name "field") (unitFields false block out) [] (two (u8 7) .void),
+     good (name "deep") (unitFields true block out) []
+       (.ofList [two (u8 7) .void, .aggNil, two .void u0, u8 9]),
+     bad (name "unset") (unitFields true block out (all := false)) [] .unspecified,
+     if block then good (name "packed") (unitFields false block out (packed := true)) [] (two (u8 7) .aggNil)
+     else stuckOn (name "packed") (unitFields false block out (packed := true)) []]
+
+def retLoadChecks : List Check := unitFieldChecks ++ [
   -- A return pointer that only `store` and `ret_load` use is a register local.
   good "ret.load.cell" (cellLocal #[store 2 1 (.inst 0), retLoad 3 1]) [u8 7] (u8 7),
   bad "ret.load.cell.undefined" (cellLocal #[retLoad 2 1]) [u8 7] .unspecified,
@@ -3182,6 +3214,58 @@ def viaNull (s t : TyId) (op : Op) : Func :=
 /-- `f(p) = @ptrCast(p)` at the type `t`, then the null test of the result. -/
 def castNull (s t : TyId) : Func := viaNull s t (.bitcast false (.inst 0))
 
+/-! ## Pointers to a lane of a vector, and Sema's placeholder -/
+
+/-- `*bool` to lane 1 of 4 as exported (a bit-pointer), to the runtime lane, `*u8` to lane 2 of a vector
+with strided lanes (`normalize` cleared its host size), and `*bool` to a lane past the vector. -/
+def laneTypes : Array Ty :=
+  #[.ptr "one" false tBool, .ptr "one" false tBool, .ptr "one" false tU8, .ptr "one" false tBool]
+
+def tLane1 : TyId := types.size
+def tLaneRt : TyId := types.size + 1
+def tLaneStr : TyId := types.size + 2
+def tLane7 : TyId := types.size + 3
+
+def laneLayouts : Array Layout := #[
+  { ptrLayout 1 with vectorIndex := some 1, hostSize := 4 }, { ptrLayout 1 with runtimeLane := true, hostSize := 4 },
+  { ptrLayout 1 with vectorIndex := some 2, stridedLanes := true }, { ptrLayout 1 with vectorIndex := some 7, hostSize := 4 }]
+
+/-- `op %0` of the type `rt`, for a pointer `%0` of the type `base` and an index `%1`. -/
+def laneFn (base rt : TyId) (op : Op) (more : Array Inst := #[]) (v : Val := .inst 2) : Func :=
+  { fn #[base, tU64] (#[⟨2, rt, op⟩] ++ more ++ #[ret 9 v]) with
+    types := types ++ laneTypes, layouts := layouts ++ laneLayouts }
+
+def laneChecks : List Check :=
+  let p : Zig.Ptr := ⟨some 0, 0⟩
+  let args (i : Nat) : List Value := [.ptr p, u64 i]
+  let cast : Op := .bitcast false (.inst 0)
+  let item (i : Val) : Op := .elemPtr (.inst 0) i
+  [ -- The value is the vector's address, and the type names the lane: 0.16.0's item pointer, 0.17.1's cast.
+    good "lane.ptr" (laneFn tPV4B tLane1 (item (cIdx 1))) (args 0) (.ptr p),
+    good "lane.ptr.type" (laneFn tPV4B tLane1 (item .void)) (args 0) (.ptr p),
+    good "lane.cast" (laneFn tPV4B tLane1 cast) (args 0) (.ptr p),
+    good "lane.ptr.strided" (laneFn tPV3U8s tLaneStr (item (cIdx 2))) (args 0) (.ptr p),
+    -- Another lane than the type's, a lane past the vector, a pointer to another vector.
+    stuckOn "lane.ptr.other" (laneFn tPV4B tLane1 (item (cIdx 2))) (args 0),
+    stuckOn "lane.ptr.past" (laneFn tPV4B tLane7 (item .void)) (args 0),
+    stuckOn "lane.ptr.vector" (laneFn tPV4U8 tLane1 (item .void)) (args 0),
+    -- A runtime lane: the index is checked, and a cast does not know it.
+    good "lane.ptr.runtime" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 3) (.ptr p),
+    bad "lane.ptr.runtime.bounds" (laneFn tPV4B tLaneRt (item (.inst 1))) (args 4) .illegal,
+    stuckOn "lane.cast.runtime" (laneFn tPV4B tLaneRt cast) (args 0),
+    -- The address is not the lane's: no access through the pointer has a meaning here.
+    ⟨"lane.load", withBytes fun q => exec (laneFn tPV3U8s tLaneStr (item (cIdx 2)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3))
+      [.ptr q, u64 0], .stuck⟩,
+    -- Sema's placeholder is an `undefined` pointer: an access through it is illegal behaviour.
+    good "placeholder" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0))) (args 0) (.ptr ⟨none, -1⟩),
+    bad "placeholder.load" (laneFn tPU8 tPU8 (.bitcast false (cIdx 0)) #[⟨3, tU8, .load (.inst 2)⟩] (.inst 3)) (args 0)
+      .illegal,
+    good "placeholder.item" (laneFn tPU8 tPArr (.bitcast false (cIdx 0)) #[⟨3, tPU8, .elemPtr (.inst 2) (cIdx 1)⟩] (.inst 3))
+      (args 0) (.ptr ⟨none, -1⟩),
+    -- Another constant, and a pointer for which address zero is a value.
+    stuckOn "placeholder.one" (laneFn tPU8 tPU8 (.bitcast false (cIdx 1))) (args 0),
+    stuckOn "placeholder.nullable" (laneFn tPU8 tCP (.bitcast false (cIdx 0))) (args 0) ]
+
 /-- A slice made by `op` from a pointer of the type `s`, then its length. -/
 def viaLen (s t : TyId) (op : Op) : Func :=
   fn #[s] #[⟨1, t, op⟩, ⟨2, tU64, .sliceLen (.inst 1)⟩, ret 3 (.inst 2)]
@@ -3816,7 +3900,7 @@ def checks : List Check :=
   arithChecks ++ divChecks ++ bitChecks ++ cmpChecks ++ castChecks ++ optChecks ++ constChecks ++
   memChecks ++ copyChecks ++ aggChecks ++ retLoadChecks ++ paddedChecks ++ enumChecks ++ flowChecks ++ callChecks ++
   addrChecks ++ floatChecks ++ bulkChecks ++ packedChecks ++ optPtrChecks ++ errMemChecks ++ vecChecks ++ intBitChecks ++ globalChecks ++
-  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ nullChecks ++ atomicChecks ++ handleChecks
+  unionChecks ++ rawUnionChecks ++ bitsChecks ++ ptrCastChecks ++ nameChecks ++ laneChecks ++ nullChecks ++ atomicChecks ++ handleChecks
 
 /-- `Sem.panicOf?` classifies every non-generic member of `debug.FullPanic(defaultPanic)` that
 the translator admits (`panicErrorFor?`) as the translator does, so a function `Check` accepts

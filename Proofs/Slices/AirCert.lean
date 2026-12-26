@@ -67,6 +67,7 @@ of no illegal behaviour must still treat these rewrites as trusted.
 * `slices.indexOfScalar` ub-refined-Canon: itemReads
 * `slices.localArr` ub-refined-Canon: itemReads
 * `slices.prevItem` ub-refined-Canon: itemReads
+* `slices.reverse` ub-refined-Canon: itemReads
 * `slices.second` ub-refined-Canon: itemReads
 * `slices.sentinelArr` ub-refined-Canon: itemReads
 * `slices.sumZ` ub-refined-Canon: itemReads
@@ -21768,6 +21769,31 @@ def source_14 : _root_.Air2Lean.Func :=
 (nat_lit 1)
 (@_root_.instOfNatNat
 (nat_lit 1)))
+(@_root_.Air2Lean.Op.dbg
+(@_root_.Option.some
+@_root_.String
+"t")
+(@_root_.Option.some
+@_root_.Air2Lean.Val
+(@_root_.Air2Lean.Val.inst
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 32)
+(@_root_.instOfNatNat
+(nat_lit 32)))))))
+(@_root_.List.cons
+@_root_.Air2Lean.Inst
+(@_root_.Air2Lean.Inst.mk
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 86)
+(@_root_.instOfNatNat
+(nat_lit 86)))
+(@_root_.OfNat.ofNat
+@_root_.Nat
+(nat_lit 1)
+(@_root_.instOfNatNat
+(nat_lit 1)))
 (@_root_.Air2Lean.Op.line
 (@_root_.OfNat.ofNat
 @_root_.Nat
@@ -21799,9 +21825,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 86)
+(nat_lit 87)
 (@_root_.instOfNatNat
-(nat_lit 86)))
+(nat_lit 87)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22030,9 +22056,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 87)
+(nat_lit 88)
 (@_root_.instOfNatNat
-(nat_lit 87)))
+(nat_lit 88)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22267,9 +22293,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 88)
+(nat_lit 89)
 (@_root_.instOfNatNat
-(nat_lit 88)))
+(nat_lit 89)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22306,9 +22332,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 89)
+(nat_lit 90)
 (@_root_.instOfNatNat
-(nat_lit 89)))
+(nat_lit 90)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22543,9 +22569,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 90)
+(nat_lit 91)
 (@_root_.instOfNatNat
-(nat_lit 90)))
+(nat_lit 91)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22562,9 +22588,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 91)
+(nat_lit 92)
 (@_root_.instOfNatNat
-(nat_lit 91)))
+(nat_lit 92)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22596,15 +22622,15 @@ def source_14 : _root_.Air2Lean.Func :=
 (nat_lit 23)))
 @_root_.Air2Lean.Val.void))
 (@_root_.List.nil
-@_root_.Air2Lean.Inst))))))))))))))))))))))))))))))))))))
+@_root_.Air2Lean.Inst)))))))))))))))))))))))))))))))))))))
 (@_root_.List.cons
 @_root_.Air2Lean.Inst
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 92)
+(nat_lit 93)
 (@_root_.instOfNatNat
-(nat_lit 92)))
+(nat_lit 93)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22621,9 +22647,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 93)
+(nat_lit 94)
 (@_root_.instOfNatNat
-(nat_lit 93)))
+(nat_lit 94)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22660,9 +22686,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 94)
+(nat_lit 95)
 (@_root_.instOfNatNat
-(nat_lit 94)))
+(nat_lit 95)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22738,9 +22764,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 95)
+(nat_lit 96)
 (@_root_.instOfNatNat
-(nat_lit 95)))
+(nat_lit 96)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)
@@ -22777,9 +22803,9 @@ def source_14 : _root_.Air2Lean.Func :=
 (@_root_.Air2Lean.Inst.mk
 (@_root_.OfNat.ofNat
 @_root_.Nat
-(nat_lit 96)
+(nat_lit 97)
 (@_root_.instOfNatNat
-(nat_lit 96)))
+(nat_lit 97)))
 (@_root_.OfNat.ofNat
 @_root_.Nat
 (nat_lit 1)

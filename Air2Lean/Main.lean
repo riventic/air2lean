@@ -9,6 +9,7 @@ import Air2Lean.RuntimeRevision
 import Air2Lean.Device
 import Air2Lean.Certificate
 import Air2Lean.CanonCertificate
+import Air2Lean.Census
 import Air2Lean.OpTable
 
 /-!
@@ -41,7 +42,7 @@ def translator : Revision.Translator := translator_revision%
 
 def usage : String :=
   "usage: air2lean <air-dir> -o <out.lean> --namespace <Ns> [--prefix <p>] " ++
-    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-platform-libm] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--name-bool-enc] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--io-model std|translated]\n" ++
+    "[--float-semantics ieee|compiler-rt] [--spawn-policy available|fallible] [--profile legacy-abi64-le|abi64-le-v1|abi64-be-v1] [--allow-unqualified-build-mode] [--assume-no-libc] [--assume-platform-libm] [--assume-asm-cpu-features <f,...>] [--assume-weak-exports] [--model-registry <json>] [--model-registry-template] [--proof-api] [--name-bool-enc] [--assume-no-lb] [--timing-json <json>] [--source-map-json <json>] [--split-modules <Module>] [--split-weight <n>] [--split-group-weight <n>] [--split-group-members <n>] [--device-contract <json>] [--air-certificate <lean> --air-certificate-import <Module>] [--canon-certificate] [--canon-trace-json <json>] [--semantics-census-json <json>] [--io-model std|translated]\n" ++
     "       air2lean --diagnostics-json <air-dir> [--profile <name>] [--allow-unqualified-build-mode] [--diagnostic-limit 1..4096] [--unit-diagnostic-limit 1..4096] [--spawn-policy available|fallible] [--assume-no-lb] [--assume-weak-exports] [--assume-asm-cpu-features <f,...>] [--device-contract <json>] [--io-model std|translated]\n" ++
     "       air2lean --print-op-table\n" ++
     "       air2lean --print-asm-feature-table\n" ++
@@ -100,6 +101,8 @@ def help : String :=
   "  --canon-certificate          Check native debug-ID binding; print JSON evidence, no files.\n" ++
   "  --canon-certificate-with-source  Print that JSON line followed by the generated Lean source.\n" ++
   "  --canon-trace-json <json>    Also write each function's Canon rewrites that changed it (JSON).\n" ++
+  "  --semantics-census-json <json>  Also write why each function is outside the AIR semantics or has no\n" ++
+  "                               certificate (JSON); see docs/air-semantics.md.\n" ++
   "  --print-op-table             Print every known AIR tag's op, effect class and emitter route (JSON).\n" ++
   "  --print-asm-feature-table    Print the CPU features of every inline-asm instruction (JSON).\n" ++
   "  --print-asm-isa-table        Print which inline-asm allowlist entries the instruction model covers (JSON).\n" ++
@@ -173,6 +176,9 @@ structure Args where
   /-- `--canon-trace-json`: each function's fired Canon rewrites (`Raw.canonicalizeTraced`) and
   the whole rewrite list, for `scripts/gen-integrity.py`'s coverage of the rewrites. -/
   canonTraceJson : Option String := none
+  /-- `--semantics-census-json`: what `Sem` and the certificates leave out (`Census.report`), for
+  `tests/roadmap/air-semantics/census.py`. -/
+  semanticsCensusJson : Option String := none
   /-- `--io-model` (default `std`; `docs/interfaces.md` §`std.Io`). -/
   ioModel : IoModel := .std
 
@@ -296,7 +302,11 @@ private partial def parseArgsGo (args : List String)
     let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
     if a.canonTraceJson.isSome then .error s!"duplicate --canon-trace-json\n{usage}"
     else .ok { a with canonTraceJson := some v }
-  | ["--device-contract"] | ["--assume-asm-cpu-features"] | ["-o"] | ["--namespace"] | ["--prefix"] | ["--float-semantics"] | ["--profile"] | ["--model-registry"] | ["--spawn-policy"] | ["--timing-json"] | ["--source-map-json"] | ["--split-modules"] | ["--split-weight"] | ["--split-group-weight"] | ["--split-group-members"] | ["--air-certificate"] | ["--air-certificate-import"] | ["--canon-trace-json"] =>
+  | "--semantics-census-json" :: v :: rest => do
+    let a ← parseArgsGo rest airDir outPath ns prefix_ floatSemantics profile modelRegistry spawnPolicy registryTemplate
+    if a.semanticsCensusJson.isSome then .error s!"duplicate --semantics-census-json\n{usage}"
+    else .ok { a with semanticsCensusJson := some v }
+  | ["--device-contract"] | ["--assume-asm-cpu-features"] | ["-o"] | ["--namespace"] | ["--prefix"] | ["--float-semantics"] | ["--profile"] | ["--model-registry"] | ["--spawn-policy"] | ["--timing-json"] | ["--source-map-json"] | ["--split-modules"] | ["--split-weight"] | ["--split-group-weight"] | ["--split-group-members"] | ["--air-certificate"] | ["--air-certificate-import"] | ["--canon-trace-json"] | ["--semantics-census-json"] =>
     .error s!"missing value for {args.head!}\n{usage}"
   | v :: rest =>
     if v.startsWith "-" then .error s!"unknown option: '{v}'\n{usage}"
@@ -350,6 +360,13 @@ def parseArgs (args : List String) : Except String Args := do
       throw s!"--canon-trace-json must not name another output\n{usage}"
     if a.registryTemplate || a.canonCertificate then
       throw "--canon-trace-json cannot be combined with --model-registry-template or --canon-certificate"
+  if let some path := a.semanticsCensusJson then
+    if #[some a.outPath.toString, a.timingJson, a.sourceMapJson, a.airCertificate, a.canonTraceJson].contains
+        (some path) then
+      throw s!"--semantics-census-json must not name another output\n{usage}"
+    if a.registryTemplate || a.canonCertificate || a.splitModules.isSome then
+      throw "--semantics-census-json cannot be combined with --model-registry-template, \
+        --canon-certificate or --split-modules"
   unless (a.ns.splitOn ".").all (fun part => !part.isEmpty && mangleField part == part) do
     throw s!"invalid --namespace '{a.ns}': use dot-separated Lean identifiers, such as My.Program\n{usage}"
   if let some p := a.profile then
@@ -525,10 +542,10 @@ private def run (args : List String) : IO UInt32 := do
                 let after ← withErrorTable after errorTable
                 pure (after, some (offset, before, after), #[], #[], #[])
               else
-                let (f, steps) ← normalizeTraced raw
-                  (track := a.airCertificate.isSome || a.canonTraceJson.isSome)
+                let certifies := a.airCertificate.isSome || a.semanticsCensusJson.isSome
+                let (f, steps) ← normalizeTraced raw (track := certifies || a.canonTraceJson.isSome)
                 let f ← withErrorTable f errorTable
-                let (trusted, ubRefined) := if a.airCertificate.isSome then
+                let (trusted, ubRefined) := if certifies then
                   CanonCertificate.reportLines (withErrorTable · errorTable) steps else (#[], #[])
                 pure (f, none, steps.map (·.1), trusted, ubRefined)
               : Except String
@@ -731,6 +748,11 @@ private def run (args : List String) : IO UInt32 := do
                   Lean.Json.mkObj [("name", .str name), ("fired", Lean.toJson fired)]))]
               try IO.FS.writeFile path (trace.compress ++ "\n") catch e =>
                 throw (IO.userError s!"writing Canon trace {path}: {e}")
+            if let some path := a.semanticsCensusJson then
+              let files := funcs.zipWith (fun f path => (f.name, path.fileName.getD "")) jsonPaths
+              let census := Census.report program files a.ns parts a.modelRegistry.isSome canonFired
+              try IO.FS.writeFile path (census.compress ++ "\n") catch e =>
+                throw (IO.userError s!"writing semantics census {path}: {e}")
             if let some path := a.sourceMapJson then
               -- Path order matches `funcs`: every file reached emission. Records follow
               -- the same identity order as emission.
@@ -792,6 +814,7 @@ def asmIsaTableJson : Lean.Json :=
     ("format", Lean.toJson (1 : Nat)),
     ("model", .str "ZigLean/Isa/X86.lean"),
     ("instructions", Lean.toJson asmIsaStems),
+    ("vector_instructions", Lean.toJson x86VecMnemonics),
     ("string_model", .str "ZigLean/Isa/X86String.lean"),
     ("string_instructions", Lean.toJson asmIsaStrMnemonics),
     ("aarch64_model", .str "ZigLean/Isa/A64.lean"),
@@ -819,7 +842,7 @@ def asmBackendProbesJson (forms : List Zig.Isa.X86.Instr) : Lean.Json :=
     | .reg name => Lean.Json.mkObj [("reg", .str name)]
     | .vreg k bits => Lean.Json.mkObj [("vreg", Lean.toJson k), ("bits", Lean.toJson bits)]
     | .mem k => Lean.Json.mkObj [("mem", Lean.toJson k)]
-    | .imm v => Lean.Json.mkObj [("imm", Lean.toJson v)]
+    | .imm v bits => Lean.Json.mkObj [("imm", Lean.toJson v), ("bits", Lean.toJson bits)]
   let inst : String × Except String AsmIsaInstance → Lean.Json
     | (form, .error e) => Lean.Json.mkObj [("form", .str form), ("error", .str e)]
     | (form, .ok i) => Lean.Json.mkObj [("form", .str form),
@@ -845,7 +868,7 @@ def asmBackendProbesJson (forms : List Zig.Isa.X86.Instr) : Lean.Json :=
 -- into module initialization. Only the probe command needs this work.
 set_option compiler.extract_closed false in
 @[noinline] private def printAsmBackendProbes : IO Unit :=
-  IO.println (asmBackendProbesJson asmIsaForms).compress
+  IO.println (asmBackendProbesJson (asmIsaForms ++ asmIsaVecForms)).compress
 
 def main (args : List String) : IO UInt32 := do
   if args == ["--print-asm-isa-table"] then

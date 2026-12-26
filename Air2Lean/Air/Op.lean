@@ -1373,12 +1373,13 @@ structure Func where
 /-- `ty` with the layout `l` is a single or many pointer type through which an access is an ordinary
 memory access: not a slice, not `volatile` (a device access, L13), not `allowzero` (stored as
 `Zig.nullablePtrEnc`/`Zig.nullablePtrEncOf`, and a field pointer of it is `Zig.ptrProjectNonnull`
-before 0.16) and not a bit-pointer into a packed field. The AIR semantics (`Air2Lean.Sem`), its
+before 0.16), not a bit-pointer into a packed field and not a pointer to a lane of a vector (whose
+value is the vector's address: an access through it is not at that address). The AIR semantics (`Air2Lean.Sem`), its
 certificate fragment and `Raw.forwardReadOnlyCopies` share this definition. -/
 def plainPtrOf (ty : Option Ty) (l : Option Layout) : Bool :=
   match ty, l with
   | some (.ptr size _ _), some l =>
-    (size == "one" || size == "many") && !l.isVolatile && !l.allowzero && l.hostSize == 0
+    (size == "one" || size == "many") && !l.isVolatile && !l.allowzero && l.hostSize == 0 && !l.isLanePtr
   | _, _ => false
 
 /-- The type `t` of `f` is a plain pointer (`plainPtrOf`). -/
@@ -1404,13 +1405,14 @@ def Func.plainSlice (f : Func) (t : TyId) : Bool :=
     size == "slice" && !l.isVolatile && !l.allowzero && l.hostSize == 0
   | _, _ => false
 
-/-- A C pointer, or a single or many `allowzero` pointer (`nullablePtrTy`), not `volatile` and not a
-bit-pointer: address zero is a value of it. An access through it is an ordinary memory access,
+/-- A C pointer, or a single or many `allowzero` pointer (`nullablePtrTy`), not `volatile`, not a
+bit-pointer and not a pointer to a lane of a vector: address zero is a value of it. An access through it is an ordinary memory access,
 illegal at address zero; it is stored as `Zig.nullablePtrEnc`. -/
 def Func.nullPtr (f : Func) (t : TyId) : Bool :=
   match f.types[t]?, f.layouts[t]? with
   | some (.ptr size _ _), some l =>
-    (size == "c" || ((size == "one" || size == "many") && l.allowzero)) && !l.isVolatile && l.hostSize == 0
+    (size == "c" || ((size == "one" || size == "many") && l.allowzero)) && !l.isVolatile && l.hostSize == 0 &&
+      !l.isLanePtr
   | _, _ => false
 
 /-- A slice of an `allowzero` pointer, stored as `Zig.nullableSliceEnc`. -/
@@ -1424,6 +1426,10 @@ def Func.nullable (f : Func) (t : TyId) : Bool := f.nullPtr t || f.nullSlice t
 
 /-- A single, many or C pointer type of the AIR semantics: plain or nullable. -/
 def Func.ptrTy (f : Func) (t : TyId) : Bool := f.plainPtr t || f.nullPtr t
+
+/-- The type `t` is a pointer to one lane of a vector (`&v[i]`, `Layout.isLanePtr`), a bit-pointer or
+not. Its value is the vector's address, and the type names the lane. -/
+def Func.laneTy (f : Func) (t : TyId) : Bool := (f.layouts[t]?).any (·.isLanePtr)
 
 /-- A slice type of the AIR semantics: plain or of a nullable pointer. -/
 def Func.sliceTy (f : Func) (t : TyId) : Bool := f.plainSlice t || f.nullSlice t

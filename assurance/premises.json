@@ -146,6 +146,7 @@
     "ZigLean.Simp": ["TRU-01"],
     "ZigLean.External": ["EXT-01"],
     "ZigLean.External.Callback": ["EXT-01"],
+    "ZigLean.External.Recorded": ["EXT-01"],
     "ZigLean.External.Width": ["EXT-01"],
     "ZigLean.Asm": ["ASM-03"],
     "ZigLean.Isa.Syntax": [],
@@ -153,6 +154,8 @@
     "ZigLean.Isa.X86Syntax": [],
     "ZigLean.Isa.X86Arith": [],
     "ZigLean.Isa.Lanes": [],
+    "ZigLean.Isa.X86Vector": [],
+    "ZigLean.Isa.X86Sha": [],
     "ZigLean.Isa.Core": ["ASM-07"],
     "ZigLean.Isa.Placement": ["ASM-07"],
     "ZigLean.Isa.A64": ["ASM-07/aarch64"],
@@ -299,6 +302,7 @@
     "ZigLean.Sep.Os.EnvHostThread": ["ENV-01", "ENV-03", "THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Os.EnvClock": ["OSK-01", "THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Os.EnvFiles": ["ENV-01", "ENV-03", "THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
+    "ZigLean.Sep.Os.EnvIovec": ["ENV-01", "ENV-03", "THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "THR-08", "OSM-01"],
     "ZigLean.Sep.Mem.Abi": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Thread.Share": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
     "ZigLean.Sep.Thread.Held": ["THR-01", "SEM-02", "SEM-03", "SEM-04", "ORD-01", "OSM-01"],
@@ -559,7 +563,7 @@
     {"premise": "ASM-07", "scope": "closure", "pattern": "(?:^|\\.)airIsa(?:Fx)?_[0-9]+(?:_block|_fault|_wf)?$"},
     {"premise": "ASM-05", "scope": "closure", "pattern": "(?:^|\\.)Asm\\.envWord$"},
     {"premise": "ASM-06", "scope": "closure", "pattern": "(?:^|\\.)Asm\\.(?:readRegion|writeRegion|movePtr)$"},
-    {"premise": "EXT-04", "scope": "closure", "pattern": "(?:^|\\.)External\\.claim$"},
+    {"premise": "EXT-04", "scope": "closure", "pattern": "(?:^|\\.)External\\.(?:claim|recorded)$"},
     {"premise": "EXT-05", "scope": "closure", "pattern": "(?:^|\\.)extCall$"},
     {"premise": "EXT-06", "scope": "closure", "pattern": "(?:^|\\.)(?:ExternInit|ExternBlock)$"},
     {"premise": "PRF-04", "scope": "closure", "pattern": "(?:^|\\.)(?:PtrWidth|Slice32|SliceOf)(?:\\.|$)"},
@@ -643,6 +647,7 @@
         "evidence": [
           "ZigLean/Isa/X86Vectors.lean",
           "tests/roadmap/asm-semantics/expected_x86_64.txt",
+          "tests/roadmap/asm-semantics/check-x86-vector.sh",
           "tests/diff/asm",
           "tests/roadmap/asm-wrappers/Interp.lean"
         ]

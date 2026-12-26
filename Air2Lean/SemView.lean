@@ -2199,6 +2199,20 @@ theorem memFree_nullCast {m₀ : Mem} {f : Func} {q : Option Zig.Ptr}
     | some p => exact memFree_checkAlign b p
   · exact memFree_nullConv hq c
 
+/-- A pointer to a lane is the pointer to the vector. -/
+theorem memFree_lanePtrAt {m₀ : Mem} {f : Func} {V : InstId → Option (Array Value)} {args : List Value}
+    {env : Env} (h : EnvOk f V args env) (p : Val) (rt : TyId) (idx : Val) :
+    MemFree m₀ (·.PtrsIn (InGlobals f)) (lanePtrAt f env p rt idx) := by
+  unfold lanePtrAt
+  split
+  · split
+    · exact memFree_liftBind (ptrOperand_in h _) fun _ hq => memFree_pure hq
+    · exact memFree_lift okR_stuck
+  · refine memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ =>
+      memFree_liftBind (ptrOperand_in h _) fun _ hq =>
+        memFree_bind (memFree_checkBound _ _ _) fun _ _ => memFree_pure hq
+  · exact memFree_lift okR_stuck
+
 /-- The slice operand `.inst k`: the slice that `k` holds, at its type's alignment. -/
 theorem sliceOperand_ok (f : Func) (env : Env) (k : InstId) :
     OkR (fun p : Zig.Slice × Nat => ∃ t, env k = some (t, .slice p.1) ∧ ptrAlignOf f t = some p.2)
@@ -2301,6 +2315,8 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
       · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
       · exact memFree_lift okR_stuck
   case bitcast s a =>
+    split
+    · exact memFree_lanePtrAt h _ _ _
     split
     · next c b hc =>
       refine memFree_liftBind (optPtrOperand_in h _) fun ⟨q, a⟩ hq => ?_
@@ -2498,18 +2514,39 @@ theorem setPart_ptrsIn {R : Zig.Ptr → Prop} {f : Func} {w : Value} (hw : w.Ptr
     · exact hall x hx
     · exact setPart_ptrsIn hw path c (hall u (List.mem_of_getElem? hu)) hu'
 
-theorem cellRead_ok {R : Zig.Ptr → Prop} {fr : Frame} (h : FrOk R fr) (t : Ty) (k : InstId)
-    (path : List Nat) : OkR (·.PtrsIn R) (cellRead t (fr.cells k) path) := by
+theorem withUnits_ptrsIn {R : Zig.Ptr → Prop} (f : Func) : ∀ (n : Nat) (t : TyId) {v : Value}, v.PtrsIn R →
+    (v.withUnits f n t).PtrsIn R
+  | 0, _, _, hv => hv
+  | n + 1, t, v, hv => by
+    unfold Value.withUnits
+    split
+    · cases h : unitVal? f (n + 1) t with
+      | none => trivial
+      | some u => exact (ptrsIn_partWise R).unitVal_ok f _ _ _ h
+    · split
+      · rename_i cs vs _ hvs
+        refine ((ptrsIn_partWise R).ofList _).2 fun x hx => ?_
+        obtain ⟨i, hi, rfl⟩ := List.mem_iff_getElem.1 hx
+        rw [List.getElem_zipWith]
+        exact withUnits_ptrsIn f n _ (items_ptrsIn hv hvs _ (List.getElem_mem _))
+      · exact hv
+
+theorem cellRead_ok {R : Zig.Ptr → Prop} {fr : Frame} (h : FrOk R fr) (f : Func) (t : TyId) (k : InstId)
+    (path : List Nat) : OkR (·.PtrsIn R) (cellRead f t (fr.cells k) path) := by
+  have hc : ((fr.cells k).getD .undef).PtrsIn R := by
+    cases hk : fr.cells k with
+    | none => trivial
+    | some w => exact h k w hk
   intro v hv
   unfold cellRead at hv
   split at hv
-  · rename_i c hc
+  · rename_i w hw
+    have hw := part_ptrsIn path hc hw
     split at hv
-    · rename_i w hw
-      split at hv
-      · cases hv; exact part_ptrsIn path (h k _ hc) hw
+    · cases hv; exact hw
+    · split at hv
+      · cases hv; exact withUnits_ptrsIn _ _ t hw
       · split at hv <;> cases hv
-    · cases hv
   · cases hv
 
 theorem cellWrite_ok {R : Zig.Ptr → Prop} {fr : Frame} (h : FrOk R fr) (f : Func) (pt : TyId)
@@ -2780,7 +2817,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
     cases w with
     | cell k pt path =>
       exact sim_bind (sim_get (P := FrOk (InGlobals f)) fun _ h => h) fun fr hfr =>
-        sim_liftR _ (cellRead_ok hfr _ k path)
+        sim_liftR _ (cellRead_ok hfr _ _ k path)
     | ref t u =>
       refine sim_liftR _ fun u' hu => ?_
       split at hu
@@ -2905,7 +2942,7 @@ theorem execBody_view (le : Bool) (prog : Prog) (m₀ : Mem) (f : Func) (args : 
       cases w with
       | cell k pt path =>
         exact sim_bind (sim_get (P := FrOk (InGlobals f)) fun _ h => h) fun fr hfr =>
-          sim_liftR _ (cellRead_ok hfr _ k path)
+          sim_liftR _ (cellRead_ok hfr _ _ k path)
       | _ => exact sim_liftMem (evalMem_memFree hg henv _ trivial)
   case case27 =>
     intro i rest env p errBody hop ihok iherr hro hrest henv
