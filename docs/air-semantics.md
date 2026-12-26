@@ -33,7 +33,7 @@ decoded AIR:
 
 | Piece | Definition |
 |---|---|
-| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id` (the address of a register local), `.refNew`/`.ref t v` (the address of a read-only copy before and after its store, [§Locals](#locals)); `.optNone`/`.optSome v` (an optional; of a plain pointer or slice too, `ptrOpt`: the generated code's `Option Zig.Ptr`/`Option Zig.Slice`, in memory ZigLean's dictionaries of those, null the address 0), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item; a `packed` struct only with a `Zig.Packed` dictionary, row *Packed structs*); `.bytes bs` (an `extern` or `packed` union: its bytes, row *Extern and packed unions*) |
+| Values | `Value.int (signed) (w) (BitVec w)`, `.bool`, `.void`, `.ptr (Zig.Ptr)`, `.slice (Zig.Slice)`, `.cell id pt path` (the address of a register local whose `alloc` has the pointer type `pt`, or of its part `path`), `.undef` (a field of a register local that no store wrote; no instruction has this value), `.refNew`/`.ref t v` (the address of a read-only copy before and after its store, [§Locals](#locals)); `.optNone`/`.optSome v` (an optional; of a plain pointer or slice too, `ptrOpt`: the generated code's `Option Zig.Ptr`/`Option Zig.Slice`, in memory ZigLean's dictionaries of those, null the address 0), `.errOk v`/`.errErr name` (an error union), `.errName name` (an error); `.aggNil`/`.aggCons head tail` (a struct, a tuple or an array: its fields or items in order, `Value.ofList`; an array with a sentinel holds the sentinel as its last item; a `packed` struct only with a `Zig.Packed` dictionary, row *Packed structs*); `.bytes bs` (an `extern` or `packed` union: its bytes, row *Extern and packed unions*) |
 | Aggregates | Constants (`constAgg`), `struct_field_val` (`Value.field`), `array_elem_val` (`Value.item`: an index past the items is illegal behaviour, as `Zig.vindex`), `aggregate_init`; an argument is checked against the field and item types (`valOkIn`) |
 | Values in memory | An aggregate, an optional or a slice is loaded and stored through a memory dictionary `encOf f t : Zig.Enc Value` built from ZigLean's own dictionaries the way `Emit.lean` builds a named type's instance: a scalar through its instance (an integer with padding bits and a `bool`, alone or as a part, by the dialect's rule, `Dialect.intPadding`), a struct as `Zig.Enc.fields`/`Zig.Enc.decodeAt` over the exporter's size and field offsets, an array as `Zig.Enc.vectorWith`, an optional as `Zig.Enc.optionWith`, an error, an optional error and an error union as in row *Errors in memory*. So padding, undefined bytes and every access check are ZigLean's, and no layout is restated. A big-endian or 32-bit-pointer target has no dictionary (stuck) |
 | Errors in memory | An error is its code at the profile's error width (`Dialect.errorSetBits`, `--error-limit`), which the model keeps by name: ZigLean's width-parameterized dictionaries over the declared names (`Zig.errorEncW`, `Zig.optionalErrorEncW`, `Zig.errorUnionEncW`; `Zig.Enc.errorUnionWithW` for `anyerror` and an inferred set), the ones the generated code uses. An optional error `?E` is the code alone, 0 for `null`: it has no flag byte (`optErr?`). An error union is its code and its payload at `Zig.errUnionOffsetsW`. A code outside the declared set and any other bytes are `.unspecified`. `is_err_ptr`/`is_non_err_ptr`, the unwraps through a pointer, `errunion_payload_ptr_set` and `try_ptr` read or write only the code and form the payload's address (`Zig.errIsErrAtW` and its companions, §Error unions in memory of `Sem.lean`), so an undefined payload is no error. No dictionary (stuck, with a reason): `anyerror` or an empty set outside an error union, a layout that is not the export's, an error width without storage, and at an error width with padding bits under Zig 0.17's LLVM backend a `?E` and an error union whose payload has no bits (`errIntRepr`, `Check.lean`'s `checkErrIntStorage`) |
@@ -216,13 +216,17 @@ including the final-exit tick:
 The semantics' `alloc` has three meanings, decided on the decoded AIR alone (`Sem.regAlloc`,
 `Sem.copyAlloc`):
 
-* a **register local**: every use of the `alloc` is the pointer of a `load` or `store`, or debug
-  information (`regUse` lists the operations whose operands may be checked; any other operation
-  counts as taking the address, so `struct_field_ptr` of the `alloc` does). An operand names the
+* a **register local**: every use of the `alloc` is the pointer of a `load`, `store` or `ret_load`,
+  debug information, or a `struct_field_ptr` to a field of a struct that is not `packed`, or of a tuple,
+  whose own uses are again only these (`regUse` lists the operations whose operands may be checked and
+  `cellStep` the field pointers; any other operation counts as taking the address). An operand names the
   `alloc` if it is a reference to it or a constant with one in a part (`Sem.clearOf`; no exported constant has one, `Raw.validateRefs`, and none that has
   a value, `Sem.clearOf_of_value`). It is a cell of the frame (`Frame.cells`, `none` while
   undefined): a `load` reads it (`.unspecified` if undefined, as undefined bytes are), a `store`
-  writes it. These are Clight's non-addressable temporaries;
+  writes it. Through a field pointer they read and write that field of the cell's value
+  (`Sem.cellRead`, `Sem.cellWrite`): the first store to a field of an undefined struct leaves the other
+  fields undefined (`Value.undef`), and a `load` that reads one of them is `.unspecified`. These are
+  Clight's non-addressable temporaries;
 * a **read-only copy** of an instruction's value (`Sem.copyAlloc`; Sema's lowering of `&v` for a
   constant value `v`): the whole body has one `store` to the `alloc`, of an instruction's value;
   every other use is a cast to a const plain pointer to the same pointee, of at most the `alloc`'s
@@ -262,7 +266,8 @@ placement), would hold. That needs a whole-program simulation, not one normaliza
 function.
 
 **Why register cells are faithful.** A register local's address is unobservable: no operation
-other than its own `load`s and `store`s receives it. A block for it could only change the
+other than its own `load`s and `store`s and the pointers to its fields, which are used in the same way,
+receives it. A block for it could only change the
 addresses of other blocks, and every theorem holds for every placement `σ` (SEM-07). So any
 native address assignment of the remaining blocks is the one of some `σ`. Accesses to a cell
 need no race check: no other thread can name it. The choice is part of SEM-06.
@@ -280,7 +285,7 @@ entry, in the order of the `alloc`s in the body (`slotsOf`, `allocSlots`; an `al
 body included); an `alloc` gives the address of its block (`Ctx.slots`). The frees at the return run
 in the opposite order. A certificate checks that the two lists of blocks are the same. A register
 local's field starts at its default, and its cell starts undefined, so a register must be set by the
-instruction after its `alloc`. A function whose canonical AIR still has a read-only copy is excluded
+instructions after its `alloc`: by one store of the whole, or by stores to all of its fields (`Certificate.setBy`). A function whose canonical AIR still has a read-only copy is excluded
 (`Certificate.localsReason`): the generated code has a local for it. The loop lemmas map every
 register into the frame and read every block's address from the environment, so both kinds of local
 must also be allocated before every loop.

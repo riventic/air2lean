@@ -1192,9 +1192,11 @@ declaration that takes hypotheses from section variables is refused.
   decoded `Air2Lean.Func`, with a typed SSA environment, over ZigLean's primitive operations and
   `Zig.MemM`, or `Zig.ConcM` for a concurrent function (`Program.concFuncs`), where an atomic op is
   ZigLean's, with `run` the least fixpoint over direct calls (`runConc` for concurrent functions). Out-of-fragment and ill-typed
-  steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`
-  or `store`, or debug information; `Sem.regAlloc`, decided on the AIR alone) is a cell of the
-  frame, not a memory block (a register local, as Clight's temporaries). An `alloc` that is a
+  steps are `⊥`. An `alloc` whose address is never taken (every use is the pointer of a `load`,
+  `store` or `ret_load`, debug information, or a `struct_field_ptr` to a field of a struct that is not
+  `packed`, or of a tuple, whose own uses are again only these; `Sem.regAlloc`, decided on the AIR alone)
+  is a cell of the frame, not a memory block (a register local, as Clight's temporaries); such a field
+  pointer names a part of the cell. An `alloc` that is a
   read-only copy of an instruction's value (`Sem.copyAlloc`, decided on the AIR alone: one `store`
   in the whole body, of an instruction's value; every other use a cast to a const plain pointer
   (`Func.plainPtr`: neither `volatile` nor a bit-pointer) to the same pointee, of at most the
