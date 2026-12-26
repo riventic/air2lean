@@ -133,9 +133,10 @@ at all return 0 without a request. For nonempty requests the models reject more 
 than requested and reject a zero-length successful write before converting the count
 to a machine word. ENV-01 already excludes those host responses.
 Their evidence is assembled from step contracts of the parts
-(`External.Contract.ofStep`: the loads only read, the stores change only bytes). They declare no
-footprint: the bytes they access are named by the iovecs in memory, not by an argument, so a
-concurrent program cannot call them (EXT-04). The positional `preadv`/`pwritev` are not bound.
+(`External.Contract.ofStep`: the loads only read, the stores change only bytes). The iovecs in memory
+name the bytes that they access, not an argument, so their footprint is `recorded` (EXT-04): the
+evidence (`writevBinding`, `readvBinding`) also proves that the models record every access
+themselves, and a concurrent program may call them. The positional `preadv`/`pwritev` are not bound.
 
 These are the only std names bound here, and they are OS primitives. No std function above
 them has a model. The registry matches them by their AIR name. A project registry may bind

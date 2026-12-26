@@ -1647,7 +1647,15 @@ closed), and `l` is what the host's event log records for it. `hostOwn_files` ma
 `hostOwn H` and its open descriptors. `close` has one rule (`FTotalTriple.close_hostFiles`, local to
 the thread that holds both, `ThreadLocal.close_hostFiles`): it takes the file's token and leaves every
 other one. These are the `R`, `Open` and `Closed` of the contracts of `Io`'s file slots
-(`ZigLean/Sep/Iface/FileIface.lean`). No premise frames a request's results by handle, so the limit
+(`ZigLean/Sep/Iface/FileIface.lean`). `FTotalTriple.of_hostFiles` and `ThreadLocal.of_hostFiles` make
+the rule of a request on an open file from its rule on the host itself.
+
+`ZigLean/Sep/Os/EnvIovec.lean` has the rules of `readv` and `writev`, on the host (`readv_hostOwn`,
+`writev_hostOwn`) and on an open file (`readv_hostFiles`, `writev_hostFiles`), each local to the
+thread that holds its precondition. The table of iovecs and the bytes to write are any part of the
+precondition from which they load (`IovecsRead`, `RangesRead`), so the table has no fixed layout and
+two iovecs may name the same bytes; the buffers of a `readv` are owned (`rangesAt`), and
+`fillParts` is what the received bytes make of them. No premise frames a request's results by handle, so the limit
 below holds for `hostFiles` too; a token can stay with its thread while `hostFiles` is in a lock.
 
 `ZigLean/Sep/Os/EnvClock.lean` is the clock component's own step: with `clockOwn n` the next read of the
