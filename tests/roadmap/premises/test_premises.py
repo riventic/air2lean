@@ -393,7 +393,7 @@ class FixtureTests(unittest.TestCase):
 
     def gate_import(self):
         """`Fresh.Gen`, made at gate time from `fresh/registry.json`, and `Plain.Gen`, which binds nothing."""
-        self.fixture.titles |= {"EXT-03": "Extern", "EXT-05": "Interface"}
+        self.fixture.titles |= {"EXT-02": "Axiom", "EXT-03": "Extern", "EXT-05": "Interface"}
         self.fixture.config["implies"] |= {"EXT-03": ["SEM-01"], "EXT-05": ["SEM-01"]}
         self.fixture.config["generated_imports"] = {
             "Fresh.Gen": {"source": "fresh/check.sh", "registry": "fresh/registry.json"}, "Plain.Gen": "plain/check.sh"}
@@ -431,6 +431,8 @@ class FixtureTests(unittest.TestCase):
                                              "std.Io (Io.VTable, contract Zig.Impl))"])
             self.assertEqual(via["THR-01"], ["runtime module ZigLean.Sched"])
             self.assertIn("PRF-03", via)
+            self.assertEqual(via["EXT-02"],
+                             ["gate-time import Fresh.Gen (fresh/registry.json binds os.assumed, assumed)"])
         self.assertEqual(entries["unbound_spec"]["premises"], ["PRF-03", "SEM-01", "TRU-01", "TRU-02"])
 
     def test_gate_import_fails_closed(self):
@@ -453,9 +455,10 @@ class FixtureTests(unittest.TestCase):
                       errors(registry(fresh.replace("Zig.Sched.run", "Zig.Sched.gone"))))
         self.assertIn("Proofs/Fresh/Proofs.lean: fresh_spec uses undefined premise EXT-04",
                       errors(registry(fresh.replace("EXT-03", "EXT-04"))))
-        for text in ('{"schema": 1, "models": []}', '{"schema": 2, "models": []}'):
-            with self.assertRaisesRegex(ValueError, "fresh/registry.json: "):
-                errors(registry(text))
+        for changed, reason in (({"models": [], "interfaces": []}, "binds nothing"), ({"schema": 2}, "not a model registry"),
+                                ({"models": {}}, "not a model registry")):
+            with self.assertRaisesRegex(ValueError, f"fresh/registry.json: {reason}"):
+                errors(registry(json.dumps({**self.REGISTRY, **changed})))
         for entry in ("", {"source": "x"}, {"source": "x", "registry": "y", "premises": ["EXT-03"]}):
             with self.assertRaisesRegex(ValueError, "generated_imports.Fresh.Gen needs its source"):
                 errors(lambda f: f.config["generated_imports"].update({"Fresh.Gen": entry}))
@@ -485,13 +488,13 @@ class FixtureTests(unittest.TestCase):
             f"{where} lacks a binding of the translation: extern:host_log to Zig.Sched.run, Zig.Sched.contract, "
             "Zig.Sched.evidence under ENV-04"])
         self.assertEqual(errors([host]), [
-            f"{where} declares a binding that the translation does not have: os.assumed to Zig.Sched.other, "
+            f"{where} declares a binding that the translation does not have: assumed os.assumed to Zig.Sched.other, "
             "Zig.Sched.contract"])
         self.assertEqual(errors(interfaces=[]), [
             f"{where} declares a binding that the translation does not have: std.Io (Io.VTable, contract Zig.Impl) "
             "under EXT-05"])
         # Another premise of the same row, or other evidence, is both: the row that is and the one declared.
-        for changed in ({"extern": {"premise": "ENV-04"}}, {"proof": None}, {"implementation": "Zig.Sched.other"}):
+        for changed in ({"extern": {"premise": "ENV-04"}}, {"proof": None}, {"trust": "assumed"}, {"implementation": "Zig.Sched.other"}):
             self.assertEqual(len(errors([{**host, **changed}, assumed])), 2, changed)
         self.assertEqual(errors(imports=["ZigLean"]), [
             f"{where} names the model module ZigLean.Sched, which the translation does not import"])
@@ -499,7 +502,8 @@ class FixtureTests(unittest.TestCase):
         self.assertEqual(len(errors([host], [], module="Plain.Gen")), 1)
         self.assertEqual(errors([], [], module="Plain.Gen"), [])
         # The translation may be behind a module that the gate makes over it.
-        config["generated_imports"]["Fresh.Base"] = config["generated_imports"]["Fresh.Gen"]
+        config["generated_imports"]["Fresh.Base"] = {**config["generated_imports"]["Fresh.Gen"],
+                                                     "no_record": "the script assembles it over Fresh.Gen"}
         errors(Base="import Fresh.Gen\n")
         self.assertEqual(premises.gate_binding_errors(self.fixture.root, config, "Fresh.Base", gate), [])
         errors([added], Base="import Fresh.Gen\n")
@@ -508,6 +512,20 @@ class FixtureTests(unittest.TestCase):
         (self.fixture.root / "Proofs/Asm/Open.lean").write_text((gate / "Fresh/Gen.lean").read_text())
         errors([], [], module="Plain.Gen", imports=["Proofs.Asm.Open"])
         self.assertEqual(len(premises.gate_binding_errors(self.fixture.root, config, "Plain.Gen", gate)), 2)
+        # A module without the translator's record says nothing about its bindings, unless the entry says why;
+        # a `Gen` always has one.
+        unrecorded = ["Fresh.Base: Fresh.Base has no air2lean-profile record, so what it binds is unknown"]
+        errors(Base="import Fresh.Gen\n")
+        plain = config["generated_imports"]["Fresh.Base"]
+        config["generated_imports"]["Fresh.Base"] = {k: plain[k] for k in ("source", "registry")}
+        self.assertEqual(premises.gate_binding_errors(self.fixture.root, config, "Fresh.Base", gate), unrecorded)
+        config["generated_imports"]["Fresh.Base"] = plain
+        config["generated_imports"]["Fresh.Gen"] = plain
+        self.assertEqual(errors(), ["generated_imports.Fresh.Gen: every module that the script makes has a profile "
+                                    "record; drop no_record"])
+        (gate / "Fresh/Gen.lean").write_text("import ZigLean\n")
+        self.assertIn("Fresh.Gen: Fresh.Gen has no air2lean-profile record, so what it binds is unknown",
+                      premises.gate_binding_errors(self.fixture.root, config, "Fresh.Gen", gate))
         # What cannot be read is not taken for a translation without bindings.
         (gate / "Fresh/Gen.lean").unlink()
         self.assertIn(f"Fresh.Base: no source of Fresh.Gen in {gate}, so what it binds is unknown",

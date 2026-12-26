@@ -138,11 +138,13 @@ class Binding(NamedTuple):
     symbol: str                      # an interface row: the interface, its opened type and its contract
     declarations: tuple[str, ...]    # what the translation names: implementation, contract, evidence
     premise: str | None              # `extern.premise`, or an interface's premise
+    assumed: bool = False            # `trust: "assumed"`: its evidence is an axiom of the translation
 
 
 def model_binding(row: dict) -> Binding:
     declarations = (row["implementation"], row["contract"], row.get("proof"))
-    return Binding(row["symbol"], tuple(d for d in declarations if d), (row.get("extern") or {}).get("premise"))
+    return Binding(row["symbol"], tuple(d for d in declarations if d), (row.get("extern") or {}).get("premise"),
+                   row["trust"] == "assumed")
 
 
 def interface_binding(row: dict) -> Binding:
