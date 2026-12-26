@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 302 rows, 51 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 303 rows, 52 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -75,6 +75,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
 | [errno-std-hand-rows](#row-errno-std-hand-rows) | The hand-written std models leave `errno` unchanged where std's code may change it | errno lane (2026-12-26, branch claude/errno-rules) | - | - |
 | [p09-callback-loop](#row-p09-callback-loop) | No generator family covers a loop that calls through a function pointer, and its block-level callback contract gives no triple | P09 lane p09-terms-2 (branch claude/p09-terms-2, 2026-12-25) | `tests/roadmap/callbacks/Callbacks/Proofs.lean` | Delete `forEach_step` and the invariant given to `loop_spec` in Callbacks/Proofs.lean; `scripts/invgen.py` writes Callbacks/Inv.lean. |
+| [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one | E03 (Io.Threaded.operate, claude/e03-operate) | - | Delete `tlsPtr_no_contract` from tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean when `tlsPtr` has the rule; a contract whose precondition lacks the fragment stays rejected. |
 
 ## Closed rows
 
@@ -3511,3 +3512,14 @@ Status: **closed**. Requester: P09 (the arena's retaining reset, claude/p09-reta
 Historical note: DONE (claude/p09-retain-land). `notedLocal?` asks for the type of a noted local only where the local is in scope, and a return whose first attempt noted any local, also one of a case that the plan split off, gets its last attempt with the splits in the plan. Regressions: `if_ex_match` and the rejected statement after it in tests/roadmap/sep-auto/SepAuto/MatchSplit.lean; `loop66_ct` of tests/roadmap/alloc-arena/ArenaSpec/Loop66.lean.
 
 Request: A plan that splits the state's `if`, or a local, plans each case in the case's own context, and a `match` there may wait for a local of that case (`noteLocal`). At a return, `(← inferType x)` after `lctx.contains x &&` ran before the test (a nested action is lifted out of `&&`), so the walk of the arena's `loop66` ended with `unknown free variable`. Without that error the return would keep the attempt that defers the split (`deferMatch`) as its last one.
+
+<a id="row-tls-instance-resource"></a>
+### #tls-instance-resource No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one
+
+Status: **open**. Requester: E03 (Io.Threaded.operate, claude/e03-operate).
+
+Progress: 
+
+Request: `Io.Threaded`'s slots begin with `Syscall.start`, which reads the `threadlocal` `Thread.current` (`tlsPtr`). A slot contract is a `CTriple`: it speaks about every memory in which the thread holds the precondition. Which block is the thread's instance is in the memory's thread records, which no resource holds, so the same resources fit a memory without the instance, where `tlsPtr` is `.illegal`: for a satisfiable precondition the contract is false (`tlsPtr_no_contract`, tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean). The futex slots are therefore proved in a protocol only (`Proto.WP`, ZigLean/Sep/Std/ThreadedSyscall.lean), and `operate` cannot be proved to meet the file contracts of ZigLean/Sep/Iface/FileIface.lean. Proposal (it changes the core resources, so it needs a decision before it is built): a key `.tls t` of the environment fragments (`EnvKey`, `envOwn`, ZigLean/Mem/Lemmas.lean) with the value `m.tlsOf t`, written by `setTls`; a rule for `tlsPtr` from `cur t ⋆ envOwn (.tls t) ids`, with its locality; and the start of a thread and of `main` that hand the thread its fragment. Open point: `putEnv` then has no effect for a thread without a record, so `env_putEnv_self` needs the condition `t < m.threads.size`. Rejected: a premise of the contract about the memory (`CTriple` would be another judgment), and a contract that only a protocol can use (a client of the vtable could not call it).
+
+Deletion plan: Delete `tlsPtr_no_contract` from tests/roadmap/sep-auto/SepAuto/LedgerOpen.lean when `tlsPtr` has the rule; a contract whose precondition lacks the fragment stays rejected.
