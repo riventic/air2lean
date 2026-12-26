@@ -200,7 +200,7 @@ free of the last allocation, reset, a fresh allocation) from these contracts onl
 
 ## What the other phases provide
 
-* P1 (translator, `--allocator-model=translated`): the generated `mem.Allocator` wrappers and
+* P1 (translator): the generated `mem.Allocator` wrappers and
   vtable entries as `MemM` functions; their contracts over `FAllocSpec` are proved by `fsym`
   (`tests/roadmap/alloc-fba/AllocFba/Wrappers.lean`).
   `@returnAddress()` is an oracle value: every contract here holds for every `ra`.
@@ -234,8 +234,8 @@ free of the last allocation, reset, a fresh allocation) from these contracts onl
 
 ## Relation to the legacy models it replaces
 
-* `Zig.Allocator` (a unit struct, `ZigLean/Mem/Alloc.lean`) and its `rawAlloc`/`rawFree`
-  model one built-in heap; `AllocSpec` is parametric in the allocator, so a custom allocator
+* `Zig.Allocator` (a unit struct, deleted) over `rawAlloc`/`rawFree` (`ZigLean/Mem/Alloc.lean`)
+  modelled one built-in heap; `AllocSpec` is parametric in the allocator, so a custom allocator
   needs no new model.
 * `AllocPolicy` (failure indices, oracles, budgets) becomes unnecessary for
   translated allocators: failure is the `null` result that the spec always allows, and the
@@ -257,7 +257,7 @@ with `Wrap`, `Wrappers`, `Dispatch`, `Toy`) is retired (CLAUDE.md, "Trusted base
 Every claim it makes is either **replaced** by a statement over translated allocators and
 `FAllocSpec` in the full-state logic, or **retired** with the reason below. Retired claims are
 about the hand-written model itself. Its executable checks are gone too, or run over translated
-allocators ([allocator-model.md](allocator-model.md#users-of-l4), G4b).
+allocators ([allocator-model.md](allocator-model.md#the-removed-hand-written-models)).
 
 **The wrapper contracts are stated on the generated wrapper code** (decision of the D2 lane). The
 translated `std.mem.Allocator` wrappers dispatch through the vtable, so a contract on the

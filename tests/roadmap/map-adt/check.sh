@@ -23,11 +23,9 @@ work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/air2lean-map-adt.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 python3 -B scripts/fixture-exports.py check map-adt
 translate() {  # translate VERSION OUT [REGISTRY]
-  # `--allocator-model translated`: the implementations recover their header from the interface's
-  # `*anyopaque` (`@ptrCast(@alignCast(ctx))`), which only that model admits (Air2Lean/Check.lean).
   # `--name-bool-enc`: `direct` refers to the translation's `bool` encoding (MapAdt/Direct.lean).
   "$translator" "$here/air/$1" -o "$2" --namespace MapAdt --prefix map. --profile abi64-le-v1 \
-    --allocator-model translated --name-bool-enc ${3:+--model-registry "$3"}
+    --name-bool-enc ${3:+--model-registry "$3"}
 }
 for version in 0.17.1 0.16.0 0.15.2 0.14.1; do
   translate "$version" "$work/Gen-$version.lean" "$here/registry-map.json"

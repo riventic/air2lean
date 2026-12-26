@@ -76,6 +76,8 @@ CLIENTS = {
              'source': (f'{LOOPS}/keep/keep.zig', r'const Node = struct \{[^}]*\};\n')},
     'sweep': {'root': f'{LOOPS}/sweep', 'files': [f'{LOOPS}/sweep/Proof.lean'],
               'mutants': f'{LOOPS}/sweep/mutants.json'},
+    'items': {'root': f'{LOOPS}/items', 'files': [f'{LOOPS}/items/Proof.lean'],
+              'mutants': f'{LOOPS}/items/mutants.json'},
     'retry': {'root': f'{LOOPS}/retry', 'files': [f'{LOOPS}/retry/Proof.lean'],
               'mutants': f'{LOOPS}/retry/mutants.json'},
     'consume': {'root': f'{LOOPS}/consume', 'files': [f'{LOOPS}/consume/Proof.lean'],

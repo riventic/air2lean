@@ -555,10 +555,10 @@ SEM = {
                              'mem.cell.type'),
     'alloc-all-register': one('    if regAlloc c.func i.id then do', '    if true then do',
                               'mem.block mem.field.a mem.frame.two'),
-    'alloc-block-size-zero': one('    let p ← liftMem (Zig.allocStack size align)',
-                                 '    let p ← liftMem (Zig.allocStack 0 align)', 'mem.block mem.field.c'),
+    'alloc-block-size-zero': one('    let p ← BodyMonad.mem (Zig.allocStack size align)',
+                                 '    let p ← BodyMonad.mem (Zig.allocStack 0 align)', 'mem.block mem.field.c'),
     # A read-only copy: one weakened condition of its class per use kind, then its value.
-    'copy-always-block': one('  if copyAlloc f i.id i.ty then pure .refNew', '  if false then pure .refNew',
+    'copy-always-block': one('  if copyAlloc f i.id i.ty then some .refNew else', '  if false then some .refNew else',
                              'copy.value'),
     'copy-stores-any-number': one('  cntBody (givesCopy a) l == 1 &&', '  cntBody (givesCopy a) l != 0 &&',
                                   'copy.class.second.store copy.block.second.store'),
@@ -646,7 +646,10 @@ SEM = {
         '      | .ref t v => liftR (if t = i.ty then pure v else stuck)\n',
         '      | .ref _ _ => liftMem (evalMem c.func env { i with op := .load (.inst 0) })\n',
         'copy.place copy.loop'),
-    'frame-not-freed': one('\n    frame.blocks.forM fun p => BodyMonad.mem (Zig.free p)\n', '\n', 'mem.frame.freed'),
+    'frame-not-freed': one('\n    slots.reverse.forM fun s => BodyMonad.mem (Zig.free s.2)\n', '\n', 'mem.frame.freed'),
+    'slots-top-level-only': one('    | .condBr _ t e => allocsBody t.toList ++ allocsBody e.toList\n',
+                                '    | .condBr _ _ e => allocsBody e.toList\n',
+                                'flow.entry.block.nested flow.entry.block.charged'),
     # Control flow.
     'arg-index-ignored': one('    match c.args[index]? with', '    match c.args[0]? with', 'flow.arg.second'),
     'br-value-dropped': one('  | .br t v => do pure (.br t (← liftR (operand c.func env v)))',
@@ -1403,13 +1406,25 @@ CANON = {
         '  let rank (p : Nat) : Nat := (ranks.idxOf? p).getD slots.size\n  let body := rewriteBody', 'argRanks.slot'),
     # Decoding (`decodeRaw`) does not rank: a fired `argRanks` would no longer decode alike, and
     # every unranked snapshot would read source indices as slots.
-    'decode-without-ranks': one('RawFunc := return versionTags (← argRanks f)',
-                                'RawFunc := return versionTags f', 'decode.ranks'),
+    'decode-without-ranks': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                'RawFunc := return versionTags (← errTraces f)', 'decode.ranks'),
+    # Decoding does not resolve the error return trace: a fired `errTraces` would stay trusted.
+    'decode-without-traces': one('RawFunc := return versionTags (← errTraces (← argRanks f))',
+                                 'RawFunc := return versionTags (← argRanks f)', 'decode.traces'),
     # The canonical function's check accepts what decoding would rank again.
-    'decodes-as-itself-any': one('  | .ok g => g.body == f.body\n', '  | .ok _ => true\n', 'decode.self.unranked'),
+    'decodes-as-itself-any': one('  | .ok g => g.body == f.body && g.errTrace == f.errTrace && g.params == f.params &&\n'
+                                 '      g.types.size == f.types.size\n',
+                                 '  | .ok _ => true\n', 'decode.self.unranked decode.self.traced'),
     # errTraces: a call whose callee takes the error return trace does not pass it.
-    'err-traces-call-without-trace': one('          i := { i with args := i.args.push v, errTrace := none }',
-                                         '          i := { i with args := i.args, errTrace := none }', 'errTraces.call'),
+    'err-traces-call-without-trace': one('.push { i with args := i.args.push (.inst v), errTrace := none }',
+                                         '.push { i with args := i.args, errTrace := none }',
+                                         'errTraces.call errTraces.set'),
+    # errTraces: a function that sets its own trace goes on with the one it received.
+    'err-traces-set-ignored': one('        pure (some (Val.inst p, t))', '        pure (some (Val.inst hidden, t))',
+                                  'errTraces.set'),
+    # errTraces: a trace that is set after a use of it: the use would read the local before its store.
+    'err-traces-set-after-use': one('      if (all.takeWhile (·.id != s.id)).any reads || (all.filter isSet).size != 1 then',
+                                    '      if (all.filter isSet).size != 1 then', 'errTraces.set.late'),
     # dropDeadAllocPlaceholders: a placeholder that is read is dropped.
     'alloc-placeholder-read-dropped': one('  if read then return f\n', '  if false then return f\n',
                                           'dropDeadAllocPlaceholders.read'),

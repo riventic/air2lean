@@ -99,7 +99,12 @@ calls with 20 to 30 facts.
 * `ZigLean/Sep/Fsym/FastFloat.lean`: the step rules of the flagged float operations
   (`ZigLean/Float/FastOps.lean`, [research/F03.md](research/F03.md)). An operation gives its expression
   and needs that it `Fits`; a use (`Float.fastObserve`) gives some `Permitted` float, so a proof holds
-  for every rewrite the flags allow. Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`.
+  for every rewrite the flags allow. A vector operation has the premises and the facts of its lanes
+  (`vecFastAdd`, …). Regression: `tests/roadmap/sep-auto/SepAuto/FastFloat.lean`; client through generated
+  code: `tests/roadmap/fast-math/FastMath`.
+* `ZigLean/Sep/Fsym/Lanes.lean`: elementwise vector operations (`Vec.mapM`) from the rule of the scalar
+  operation (`FTotalTriple.vecMapM`), and the steps before a local rest
+  (`ThreadLocal.vecMapM_bind`, `bind_bind`, …), by which a composite operation is local in a thread. A new vector operation is a one-line `@[fsym]` instance.
 * `ZigLean/Sep/Fsym/AutoThread.lean`: the thread backend (`TLogic`, `Th.step` & co.), the
   locality providers that make a sequential rule a thread rule (`ofSeq`), and the native thread
   rules as `@[fsym]` rules (§Threads).
@@ -253,7 +258,9 @@ moved (`p.add k`), an index before it, a C pointer's signed index (`Ptr.elemSign
 `(q.off - p.off) / size`; a pointer between two items or outside the array has no rule. The
 applications `vs[i]` and `vs[j]` of equal indices are equal although their bounds are other proofs
 (`congrArgs`, the congruence of `congrEq` and `proveEq`: proofs and instances follow the arguments
-they are about). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
+they are about). A load of `n` items as one `[n]T` (`buf[k..][0..n].*`, the read of
+`std.mem.readInt`) is `itemsAt vs k n` and leaves the array whole (`arr_loadVecAt`,
+`Mem/ArrVec.lean`). Regression: `tests/roadmap/sep-auto/SepAuto/ItemPtr.lean`.
 
 An owned array **value** `pts p a v` (`v : Vector T n`) is read and written by item as well: at a literal
 index by the views above, and at an index the code computes by `vector_loadElem` and `vector_storeElem`
@@ -540,8 +547,10 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   a list (`∀ x ∈ xs.toList, p x`, `∀ x ∈ xs`, a list's `∀ x ∈ l, p x`, or
   `∀ i (h : i < xs.size), p xs[i]`) is instantiated at each read `xs[i]'h` of the current command
   (a split's discriminant, or the command when the walk needs more facts), with the read's own
-  bound `h`: `p xs[i]`. Only the reads of the command, so the facts grow with the reads the walk
-  meets. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
+  bound `h`: `p xs[i]`. A step that neither these facts nor those of the state's atoms close is walked
+  again with the instances at the reads that the context's facts are about: it may be about an item that
+  it does not name (`total + y` for `y` the widened item, a sum under a test of the item). A context fact that is itself an
+  instance gives only the read it is the instance at, so items that are indices (`xs[xs[i]]`) start no chain. A hypothesis about another collection, a part of one (`xs.toList.drop 1`) or under
   another bound (`i < k`) is not instantiated. A split read item's equation `xs[i] = C …` is
   substituted in the facts (`substCtor`) and is a rewrite of the arithmetic (`itemEqCtx`), which
   reaches the item that only a fact's normal form exposes: the items not yet read,
@@ -628,7 +637,8 @@ struct (`tests/roadmap/lists-fba/ListsFba/Witness.lean`) becomes its two words b
   state or of the postcondition is stuck on a local or on a component of one (`r.1`, `r.2.1`, a
   field of a structure, a tuple of such: `matchLocal?` reads it off the stuck `match`), the planner
   splits the local into its cases, with the hypotheses that name it, and plans each case
-  (`splitLocal`). The split is kept only if every case has a plan; facts left over are goals of
+  (`splitLocal`), by the fact that lists the local's values where there is one (`casesFact?`: a loop's exits, each
+  with its tests and the value it returns). The split is kept only if every case has a plan; facts left over are goals of
   their case. In a plan with unknowns (a rule's or an update's frame) one value cannot serve all
   cases, so the local is noted (`noteLocal`) and the walk splits the whole goal on it: at a command
   that no rule applies to, with the views of what the rules wanted tried first (the `match` may be of an
@@ -764,6 +774,9 @@ program: the statement it makes is a goal of the same judgment.
   it), the postcondition is an unknown of the walk (its branches have their own, §Inferred posts), or the
   paths do not agree (an atom without a partner, another address). Each path is then walked on from the
   goal at which it stopped, which is the walk without joins; only the marks and the comparison were spent.
+* A term of the state may hold a proof from a fact of the context (an index in range). The statement of the
+  joined goal takes these facts as arguments (`JoinGoal.general`), and each path gives its own, about its
+  own values (`PathView.ownFacts`).
 * The paths prove the joined goal's hypotheses with their own values, which the kernel checks. A goal
   that the walk leaves names no mark.
 * A branch whose fact refutes all cases but one opens that case: its facts are hypotheses again
@@ -1212,7 +1225,12 @@ Side goals are about words, pointer offsets and sizes. The solver (`arithCore`, 
    the atom with `r` for `l`, in normal form (`tsum (i.toNat + 1) g` is
    `tsum i.toNat g + g i.toNat`). Each fact rewrites an atom at most once, an equation to a
    non-atom first, an alias (`y.toNat = x.toNat`) only else, so the rewrites end; at `Nat` and
-   `Int`; not in a probe. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
+   `Int`; not in a probe. In a product, a checked difference (`d.toNat + b.toNat = a.toNat`) is an
+   equation for its result too: `d.toNat * w` is `(a.toNat - b.toNat) * w`, which `omega` cannot
+   relate itself (elsewhere the fact is linear, and `omega` reads it as it is); the sum
+   `a.toNat * w` is still `(d.toNat + b.toNat) * w`. Atoms that facts equate
+   (`x.toNat = y.toNat`, `y.toNat = xs[i].toNat`) are one atom in a product: the one that has an equation, else the one
+   that reads an item, stands for all of them. The library sum `tsum` (`ZigLean/Sep/Inv/TSum.lean`) has the
    non-recursive normal forms for a counter-dependent invariant (`tsumSubLt` where the term is not
    `0`, `tsum_sub_of_le`; a bound `n + 1` by `tsumSucc`, a numeral bound kept). Regression: `tests/roadmap/sep-auto/SepAuto/AtomCongr.lean`
    (the side goals of `counted.tri`'s step; ledger #arith-atom-congruence).
@@ -1250,6 +1268,10 @@ implication among the facts gives its conclusion once its premise normalizes to 
 is a fact itself (`premiseFacts`: `omega` reads the implications between arithmetic); a fact in
 normal form that is the target closes it before `omega` (a target that is no arithmetic,
 `x0 = none`; ledger #arith-implications).
+
+A **condition that is no arithmetic** (the `b = true` of an `if` or of a rewrite's side condition, `b` a Boolean
+term) holds in the discharger where it is a fact, up to the proofs in it: an item's two reads
+`xs[i]'h` differ in the bound's. Regression: `SepAuto/Arith.lean`, `BoolConditions`.
 
 Results of the discharger and of the probes are cached per run; a cached proof is reused only
 where its free variables are in scope. **Nothing obtained under a limit is cached as a

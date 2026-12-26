@@ -43,7 +43,7 @@ mkdir -p "$work/CLibc"
 export LEAN_PATH="$work:$repo_root/.lake/build/lib/lean${LEAN_PATH:+:$LEAN_PATH}"
 python3 -B scripts/fixture-exports.py check c-libc
 # The retained translation is the fresh one, byte for byte.
-"$translator" "$here/air/0.17.1" -o "$work/CLibc/Gen.lean" --allocator-model translated \
+"$translator" "$here/air/0.17.1" -o "$work/CLibc/Gen.lean" \
   --assume-weak-exports --namespace CLibc --prefix strfns.
 cmp "$work/CLibc/Gen.lean" "$here/CLibc/Gen.lean"
 "${lean_cmd[@]}" -R "$work" -o "$work/CLibc/Gen.olean" "$work/CLibc/Gen.lean"

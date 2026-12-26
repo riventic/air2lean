@@ -2,7 +2,7 @@
 
 `slots.zig` defines its own `std.mem.Allocator` with no allocator below it: `Pool` hands out the slots
 of a slice that the program owns, one per grant (16 bytes, alignment 8). Everything is translated from
-the AIR (`--allocator-model translated`), with the allocator interface open
+the AIR, with the allocator interface open
 (`tests/roadmap/interfaces/registry-alloc.json`, EXT-05).
 
 **Free list, not a bitmap.** A slot that comes back holds the link to the next free one in its own

@@ -8,7 +8,7 @@ import ZigLean.Sep.Os.Mmap
 # The translated `PageAllocator`'s `resize`, `remap` and `free` against `FAllocSpec` (P4b)
 
 The vtable entries of the translated `std.heap.PageAllocator` (`AllocTranslated/SeqLinux.lean`,
-x86_64-linux, `--allocator-model translated`; Zig 0.17.1, and 0.16.0, 0.15.2 and 0.14.1 in
+x86_64-linux; Zig 0.17.1, and 0.16.0, 0.15.2 and 0.14.1 in
 `check.sh`'s check trees) that do not touch the address hint,
 proved from the generated code and the OS mapping model only (premise OSM-01,
 `ZigLean/Os/Mmap.lean`). No model of the allocator is used.

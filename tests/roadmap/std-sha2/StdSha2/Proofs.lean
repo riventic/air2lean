@@ -1,5 +1,7 @@
 import StdSha2.Gen
 import StdSha2.Rules
+import StdSha2.Inv
+import StdSha2.CallsInv
 
 /-!
 # std's software SHA-2 `round` is the compression function of FIPS 180-4 (A02)
@@ -8,9 +10,8 @@ import StdSha2.Rules
 replaced by `compress` of it and the block, keeps the block, and gives its stack room back. The state is
 owned as its field `s` alone, so the block may be the state's own buffer (as `update` calls it).
 
-One text for Zig 0.17.1 and 0.16.0 (`check.sh`). The invariants of the three loops are written by hand:
-`air2lean-invgen` has no family for an array filled by index from its earlier items, nor for one array added to
-another (ledger `invgen-indexed-fill`). The tail calls have contracts because one walk of `round` ends at
+One text for Zig 0.17.1 and 0.16.0 (`check.sh`). The invariants of the three loops are generated
+(`Inv.lean`, and `CallsInv.lean` for a loop with a call of `Calls.lean`). The tail calls have contracts because one walk of `round` ends at
 `fsym`'s step budget (ledger `fsym-step-budget`).
 -/
 
@@ -27,65 +28,6 @@ open crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359
 local notation "Locals" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundLocals
 local notation "Exit" => crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_roundExit
 
-/-- `std.math.rotr` rotates. -/
-theorem rotr (x r : BitVec 32) (h : r.toNat < 32) : math_rotr__anon_40479be1b309 x r = pure (x.rotateRight r.toNat) := by
-  have hm : Zig.mod false r (32 : BitVec 32) = pure r := by
-    simp [Zig.mod]; exact congrArg pure (BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt h]))
-  have hc : Zig.intCast false false 5 r = pure (BitVec.ofNat 5 r.toNat) := intCast_unsigned_of_lt h
-  have e : (BitVec.ofNat 5 r.toNat).toNat = r.toNat := (BitVec.toNat_ofNat ..).trans (Nat.mod_eq_of_lt h)
-  have hr := (rotateRight_shifts (k := 5) rfl x (BitVec.ofNat 5 r.toNat)).trans (congrArg x.rotateRight e)
-  unfold math_rotr__anon_40479be1b309
-  rw [hm]
-  simp only [zig_unfold, hc]
-  exact congrArg (fun x => some (Except.ok x)) hr
-
-/-- Up to Zig 0.16 the bytes of a word are cast through memory. -/
-theorem bytes_word (v : Vector (BitVec 8) 4) : reprCast (BitVec 32) v = pure (BitCast.ofLanes v) :=
-  reprCast_array_int 1 4 rfl rfl v
-
-/-- `store_word` at the word size: std's big-endian load of word `n` of the block, stored to the schedule. -/
-@[fsym] theorem load_word {bs : List (BitVec 8)} {ws : Array Byte} {n m k o : Nat} {hl : k + 4 ≤ bs.length}
-    (h : FirstItems (schedule sha256 (blockWord 32 bs)) ws n) (hn : n < 16) (hk : k = 4 * n) (ho : o = 4 * n)
-    (hfit : o + 4 ≤ ws.size) (hm : m = n + 1) :
-    FirstItems (schedule sha256 (blockWord 32 bs))
-      (writeBytes ws o (Enc.encode (byteSwap (BitCast.ofLanes (itemsAt bs k 4 hl)) : BitVec 32))) m :=
-  store_word (l := 4) (P := sha256) h hn hk ho hfit hm
-
-/-! ### The loops -/
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8.inv (i2 i6 v : Ptr) (i local3508 : BitVec 64) (bs : List (BitVec 8)) (A : Nat)
-    (s : Locals) : FAssn :=
-  (FAssn.ex fun n => ⟪s = { s := i2, local4 := n, i := i, v := v, local3508 := local3508 }⟫) ⋆ ⟪bs.length = 64 ∧ s.local4.toNat ≤ 16⟫ ⋆ up (arr i6 bs) ⋆
-    filled 256 16 i2 A (schedule sha256 (blockWord 32 bs)) s.local4.toNat ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8.meas (s : Locals) : Nat := 16 - s.local4.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop8.post (i2 i6 v : Ptr) (i local3508 : BitVec 64) (bs : List (BitVec 8)) (A : Nat)
-    (r : Exit × Locals) : FAssn :=
-  (FAssn.ex fun n => ⟪n.toNat = 16 ∧ r = (.br7, { s := i2, local4 := n, i := i, v := v, local3508 := local3508 })⟫) ⋆ up (arr i6 bs) ⋆
-    filled 256 16 i2 A (schedule sha256 (blockWord 32 bs)) 16 ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop38.inv (i2 v : Ptr) (local4 local3508 : BitVec 64) (M : Nat → BitVec 32) (A : Nat)
-    (s : Locals) : FAssn :=
-  (FAssn.ex fun n => ⟪s = { s := i2, local4 := local4, i := n, v := v, local3508 := local3508 }⟫) ⋆ ⟪16 ≤ s.i.toNat ∧ s.i.toNat ≤ 64⟫ ⋆
-    filled 256 16 i2 A (schedule sha256 M) s.i.toNat ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop38.meas (s : Locals) : Nat := 64 - s.i.toNat
-
-set_option linter.unusedVariables false in
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop38.post (i2 v : Ptr) (local4 local3508 : BitVec 64) (M : Nat → BitVec 32) (A : Nat)
-    (r : Exit × Locals) : FAssn :=
-  (FAssn.ex fun n => ⟪r = (.br37, { s := i2, local4 := local4, i := n, v := v, local3508 := local3508 })⟫) ⋆ up (pts i2 16 (words 64 (schedule sha256 M))) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513.inv (q : Ptr) (v H : Vector (BitVec 32) 8) (s : Locals) : FAssn :=
-  FAssn.ex fun u : Vector (BitVec 32) 8 =>
-    ⟪s.local3508.toNat ≤ 8 ∧ Added H v u s.local3508.toNat⟫ ⋆ up (pts q 16 u) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513.meas (s : Locals) : Nat := 8 - s.local3508.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round.loop3513.post (q : Ptr) (v H : Vector (BitVec 32) 8) (r : Exit × Locals) : FAssn :=
-  ⟪r.1 = .br3512⟫ ⋆ up (pts q 16 (Vector.zipWith (· + ·) H v)) ⋆ unmetered
-
 /-! ### The rounds
 
 Each tail call of the 64 unrolled rounds is the rest of the function (`Rest c t`: from the array after `t`
@@ -96,9 +38,8 @@ abbrev Rest := FromRound sha256 64 (fun p => p) 16 4 16 (L := Locals) (X := Exit
 
 theorem part3246_spec : Rest part3246 59 := by
   intro p0 i2 v s W H H' hp
-  have h0 : Added H' (Sha2.state sha256 W H 64) H' 0 := .zero rfl
   unfold part3246
-  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, Added.sum]
+  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, sums_done]
 
 attribute [local irreducible] part3246
 
@@ -187,7 +128,8 @@ theorem _root_.StdSha2.round256_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     rw [state_zero]
   rw [compress_eq (n := 64) rfl rfl, e]
   unfold crypto_sha2_Sha2x32____1779033703__3144134277__1013904242__2773480762__1359893119__2600822924__528734635__1541459225___256_round
-  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part253_spec _ _ _ _ _ _ _), bytes_word, words_done (N := 64), FTotalTriple.store_value]
+  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part253_spec _ _ _ _ _ _ _), bytes_word, schedule_done (N := 64) (b := 16) (P := sha256)
+    (fun u hu _ => block_word 4 bs (by omega) u hu) (next_word (P := sha256) (r₃ := 3#5) (q₃ := 10#5) rfl rfl), FTotalTriple.store_value]
 
 end Sha256
 
@@ -200,65 +142,6 @@ open crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__435468556
 local notation "Locals" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundLocals
 local notation "Exit" => crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_roundExit
 
-/-- `std.math.rotr` rotates. -/
-theorem rotr (x r : BitVec 64) (h : r.toNat < 64) : math_rotr__anon_73568ece3220 x r = pure (x.rotateRight r.toNat) := by
-  have hm : Zig.mod false r (64 : BitVec 64) = pure r := by
-    simp [Zig.mod]; exact congrArg pure (BitVec.eq_of_toNat_eq (by simp [Nat.mod_eq_of_lt h]))
-  have hc : Zig.intCast false false 6 r = pure (BitVec.ofNat 6 r.toNat) := intCast_unsigned_of_lt h
-  have e : (BitVec.ofNat 6 r.toNat).toNat = r.toNat := (BitVec.toNat_ofNat ..).trans (Nat.mod_eq_of_lt h)
-  have hr := (rotateRight_shifts (k := 6) rfl x (BitVec.ofNat 6 r.toNat)).trans (congrArg x.rotateRight e)
-  unfold math_rotr__anon_73568ece3220
-  rw [hm]
-  simp only [zig_unfold, hc]
-  exact congrArg (fun x => some (Except.ok x)) hr
-
-/-- Up to Zig 0.16 the bytes of a word are cast through memory. -/
-theorem bytes_word (v : Vector (BitVec 8) 8) : reprCast (BitVec 64) v = pure (BitCast.ofLanes v) :=
-  reprCast_array_int 1 8 rfl rfl v
-
-/-- `store_word` at the word size: std's big-endian load of word `n` of the block, stored to the schedule. -/
-@[fsym] theorem load_word {bs : List (BitVec 8)} {ws : Array Byte} {n m k o : Nat} {hl : k + 8 ≤ bs.length}
-    (h : FirstItems (schedule sha512 (blockWord 64 bs)) ws n) (hn : n < 16) (hk : k = 8 * n) (ho : o = 8 * n)
-    (hfit : o + 8 ≤ ws.size) (hm : m = n + 1) :
-    FirstItems (schedule sha512 (blockWord 64 bs))
-      (writeBytes ws o (Enc.encode (byteSwap (BitCast.ofLanes (itemsAt bs k 8 hl)) : BitVec 64))) m :=
-  store_word (l := 8) (P := sha512) h hn hk ho hfit hm
-
-/-! ### The loops -/
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7.inv (p1 i2 v : Ptr) (local4316 : BitVec 64) (bs : List (BitVec 8)) (A : Nat)
-    (s : Locals) : FAssn :=
-  (FAssn.ex fun n => ⟪s = { s := i2, i := n, v := v, local4316 := local4316 }⟫) ⋆ ⟪bs.length = 128 ∧ s.i.toNat ≤ 16⟫ ⋆ up (arr p1 bs) ⋆
-    filled 640 8 i2 A (schedule sha512 (blockWord 64 bs)) s.i.toNat ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7.meas (s : Locals) : Nat := 16 - s.i.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop7.post (p1 i2 v : Ptr) (local4316 : BitVec 64) (bs : List (BitVec 8)) (A : Nat)
-    (r : Exit × Locals) : FAssn :=
-  (FAssn.ex fun n => ⟪n.toNat = 16 ∧ r = (.br6, { s := i2, i := n, v := v, local4316 := local4316 })⟫) ⋆ up (arr p1 bs) ⋆
-    filled 640 8 i2 A (schedule sha512 (blockWord 64 bs)) 16 ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop46.inv (i2 v : Ptr) (local4316 : BitVec 64) (M : Nat → BitVec 64) (A : Nat)
-    (s : Locals) : FAssn :=
-  (FAssn.ex fun n => ⟪s = { s := i2, i := n, v := v, local4316 := local4316 }⟫) ⋆ ⟪16 ≤ s.i.toNat ∧ s.i.toNat ≤ 80⟫ ⋆
-    filled 640 8 i2 A (schedule sha512 M) s.i.toNat ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop46.meas (s : Locals) : Nat := 80 - s.i.toNat
-
-set_option linter.unusedVariables false in
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop46.post (i2 v : Ptr) (local4316 : BitVec 64) (M : Nat → BitVec 64) (A : Nat)
-    (r : Exit × Locals) : FAssn :=
-  (FAssn.ex fun n => ⟪r = (.br45, { s := i2, i := n, v := v, local4316 := local4316 })⟫) ⋆ up (pts i2 8 (words 80 (schedule sha512 M))) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321.inv (q : Ptr) (v H : Vector (BitVec 64) 8) (s : Locals) : FAssn :=
-  FAssn.ex fun u : Vector (BitVec 64) 8 =>
-    ⟪s.local4316.toNat ≤ 8 ∧ Added H v u s.local4316.toNat⟫ ⋆ up (pts q 8 u) ⋆ unmetered
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321.meas (s : Locals) : Nat := 8 - s.local4316.toNat
-
-@[fsym_inv] def _root_.StdSha2.crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round.loop4321.post (q : Ptr) (v H : Vector (BitVec 64) 8) (r : Exit × Locals) : FAssn :=
-  ⟪r.1 = .br4320⟫ ⋆ up (pts q 8 (Vector.zipWith (· + ·) H v)) ⋆ unmetered
-
 /-! ### The rounds
 
 Each tail call of the 80 unrolled rounds is the rest of the function (`Rest c t`: from the array after `t`
@@ -269,9 +152,8 @@ abbrev Rest := FromRound sha512 80 (·.add 16) 8 8 8 (L := Locals) (X := Exit) .
 
 theorem part4004_spec : Rest part4004 74 := by
   intro p0 i2 v s W H H' hp
-  have h0 : Added H' (Sha2.state sha512 W H 80) H' 0 := .zero rfl
   unfold part4004
-  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, Added.sum]
+  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, sums_done]
 
 attribute [local irreducible] part4004
 
@@ -374,7 +256,8 @@ theorem _root_.StdSha2.round512_spec {κ : StackPos} [κ.Budgeted] {k : Nat}
     rw [state_zero]
   rw [compress_eq (n := 80) rfl rfl, e]
   unfold crypto_sha2_Sha2x64____7640891576956012808__13503953896175478587__4354685564936845355__11912009170470909681__5840696475078001361__11170449401992604703__2270897969802886507__6620516959819538809___512_round
-  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part260_spec _ _ _ _ _ _ _), bytes_word, words_done (N := 80), FTotalTriple.store_value]
+  fsym [rotr, words_get, round_store, round_store0, FTotalTriple.encField_loadElem, (part260_spec _ _ _ _ _ _ _), bytes_word, schedule_done (N := 80) (b := 8) (P := sha512)
+    (fun u hu _ => block_word 8 bs (by omega) u hu) (next_word (P := sha512) (r₃ := 7#6) (q₃ := 6#6) rfl rfl), FTotalTriple.store_value]
 
 end Sha512
 

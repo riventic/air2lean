@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# `--allocator-model translated` (P1): std.heap.page_allocator and FixedBufferAllocator clients
+# Translated allocators (P1): std.heap.page_allocator and FixedBufferAllocator clients
 # translated from their real AIR down to `posix.mmap`/`munmap`/`mremap` (ZigLean/Os/Mmap.lean).
 # P4b: resize/remap/free of a sequential program (seq.zig) proved against the full-state FAllocSpec
 # (PageSpec.lean, PageSpecMacos.lean), the same entries as concurrent functions (page.zig;
@@ -47,7 +47,7 @@ module() {  # module PROG OS: the translation's module name, `PageLinux` for `pa
 }
 translate() {  # translate VERSION PROG OS OUT: OUT is AllocTranslated.<module> of that AIR
   "$translator" "$here/air/$1/$2-$3" -o "$4" --namespace "AllocTranslated.$(module "$2" "$3")" \
-    --prefix "$2." --allocator-model translated
+    --prefix "$2."
 }
 # The retained translations are the fresh ones of Zig 0.17.1, byte for byte (Lake builds the
 # retained files). The 0.16.0 ones replace them in the check tree (below).

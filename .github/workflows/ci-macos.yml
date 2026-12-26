@@ -276,6 +276,7 @@ jobs:
           bash tests/roadmap/asm-semantics/check-a64.sh "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/asm-a64/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
           bash tests/roadmap/std-sha2/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
+          bash tests/roadmap/asm-crc32/native.sh --native "$RUNNER_TEMP/host-zig-0.17.1/zig"
 
       # T04 weak ordering (docs/weak-ordering.md): this row's version natively on aarch64-macos.
       - name: macOS weak-ordering litmus tests (T04)

@@ -618,9 +618,9 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
     simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, (hK _ hi.2).1, hr, ↓reduceIte]
     exact Rl.bind_right fun _ => ih _ _ (h.set hf _ _) hrest
   case case15 =>
-    intro i rest env hop hr size snd align ha hl ih R env' h hok
+    intro i rest env hop hr v hv ih R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr ha hl
+    simp only at hr hv
     cases hS : S ⟨id, ty, .alloc⟩
     · have hs : step S c.func R ⟨id, ty, .alloc⟩ = none := by
         simp only [step, hS, Bool.false_eq_true, ↓reduceIte]
@@ -629,21 +629,22 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
       simp only [okInst, Bool.and_eq_true] at hi
       rw [fwdBody_kept hs]
       simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, (hK _ hi.2).1, hr,
-        Bool.false_eq_true, ↓reduceIte, pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody, ha, hl]
-      rw [allocVal_withBody c.func b (i := ⟨id, ty, .alloc⟩) (hK _ hi.2).2]
-      exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
+        Bool.false_eq_true, ↓reduceIte, allocVal?_withBody b c (i := ⟨id, ty, .alloc⟩) (hK _ hi.2).2, hv]
+      exact ih _ _ (h.set hf _ _) hrest
     · have hs : step S c.func R ⟨id, ty, .alloc⟩ = some ((id, .new) :: R) := by
         simp only [step, hS, ↓reduceIte]
       rw [fwdBody_dropped hs]
-      simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, ha, hl, allocVal, (hreg _ hS).2, pure_bind]
-      refine ih .refNew _ _ (h.drop id .new ?_) (okBody_dropped hs hok)
+      simp only [allocVal?, (hreg _ hS).2, ↓reduceIte, Option.some.injEq] at hv
+      subst hv
+      simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, allocVal?, (hreg _ hS).2]
+      refine ih _ _ (h.drop id .new ?_) (okBody_dropped hs hok)
       exact .inr ⟨ty, by simp only [Env.set, ↓reduceIte]⟩
   case case16 =>
-    intro i rest env hop hr hne R env' h hok
+    intro i rest env hop hr hv R env' h hok
     obtain ⟨id, ty, op⟩ := i; simp only at hop; subst hop
-    simp only at hr hne
+    simp only at hr hv
     have hst : execInst c ⟨id, ty, .alloc⟩ rest env = liftR stuck := by
-      simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte]
+      simp only [execInst, hr, Bool.false_eq_true, ↓reduceIte, hv]
     rw [hst]
     exact Rl.bot (by decide) _
   case case17 =>
@@ -958,7 +959,7 @@ def keepsAlloc (f f' : Func) (i : Inst) : Bool :=
 
 /-- The obligation of `execFunc_forward_le`, a check of `f`. -/
 def fwdOk (D : InstId → Bool) (f : Func) : Bool :=
-  okBody (sel f D) f (keepsAlloc f (fwdFunc D f)) [] f.body.toList
+  okBody (sel f D) f (keepsAlloc f (fwdFunc D f)) [] f.body.toList && slotsOf (fwdFunc D f) == slotsOf f
 
 /-- **Forwarding read-only copies refines a function's execution** (V02, Canon
 `forwardReadOnlyCopies`): for every function `f`, every set `D` of copies that meets the obligation
@@ -969,8 +970,9 @@ theorem execFunc_forward_le {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMo
     (D : InstId → Bool) (prog : Prog) (o : Oracle M) (f : Func)
     (hok : fwdOk D f = true) (args : List Value) :
     execFunc prog o f args ⊑ execFunc prog o (fwdFunc D f) args :=
-  execFunc_of_body (r := .le) prog o f _ args <|
-    (execBody_forward ⟨prog, f, args, o, fun _ => none⟩ (fwdFunc D f).body (sel f D)
+  have hok := (Bool.and_eq_true _ _).mp hok
+  execFunc_of_body (r := .le) prog o f _ args (beq_iff_eq.mp hok.2) fun slots =>
+    (execBody_forward ⟨prog, f, args, o, fun _ => none, slots⟩ (fwdFunc D f).body (sel f D)
       (keepsAlloc f (fwdFunc D f))
       (fun i h => by
         simp only [sel, Bool.and_eq_true, Bool.not_eq_true'] at h
@@ -978,6 +980,6 @@ theorem execFunc_forward_le {M : Type → Type} {Tgt : Type} [Monad M] [LawfulMo
       (fun i h => by
         simp only [keepsAlloc, Bool.and_eq_true, beq_iff_eq] at h
         exact h)
-      (fun _ => rfl) f.body.toList (fun _ => none) [] (fun _ => none) (fun _ => rfl) hok).run {}
+      (fun _ => rfl) f.body.toList (fun _ => none) [] (fun _ => none) (fun _ => rfl) hok.1).run {}
 
 end Air2Lean.Copies

@@ -106,7 +106,6 @@ theorem storeBytes_abytesAt {bs' : Array Byte} (hn : 0 < bs'.size) (hk : k + bs'
   of_run fun m r rF hh hp hs => by
     obtain ⟨b, blk, hacc, hb, hKn, -⟩ := hh.bytesAt_access (up_of_abytesAt hp) hn hk ha
     obtain ⟨hpb, -, hl, -, hfit, -, -⟩ := access_eq hacc
-    have hlo := access_lo hacc
     have hK' : blk.kind ≠ .constGlobal := fun e => hK (by
       have h : K.norm = .constGlobal := by rw [← hKn, e]; rfl
       cases K <;> simp_all [BlockKind.norm])
@@ -115,9 +114,10 @@ theorem storeBytes_abytesAt {bs' : Array Byte} (hn : 0 < bs'.size) (hk : k + bs'
     obtain ⟨-, -, -, -, h0, -⟩ := id hp
     have hfit' : q.off.toNat + k + bs'.size ≤ blk.bytes.size := by
       simp only [Ptr.add] at hfit; omega
-    refine ⟨(), _, _, hrun, (hh.recordAt _ _ _ _).write hb hl hfit' hlo hK' fun i hi => ?_,
+    have hown : ∀ i, i < bs'.size → r.heap (b, q.off.toNat + k + i) ≠ none := fun i hi => by
+      rw [abytesAt_cell hp hpb' (l := (b, q.off.toNat + k + i)) ⟨rfl, by omega, by omega⟩]; simp
+    refine ⟨(), _, _, hrun, (hh.recordAt _ _ _ _).write hb hl hfit' (hh.owned_lo hb (hown 0 hn)) hK' hown,
       abytesAt_writeAt hp hpb' hk, ?_⟩
-    · rw [abytesAt_cell hp hpb' (l := (b, q.off.toNat + k + i)) ⟨rfl, by omega, by omega⟩]; simp
     · exact ⟨⟨singleThread_write (singleThread_recordAt hs.1.single _ _ _ _) _ _ _ _⟩, hs.2.1,
         (LDMono.set (nb := { blk with bytes := writeBytes blk.bytes (q.off.toNat + k) bs' }) hb id
           rfl (by simp only; rw [writeBytes_size _ _ _ hfit']; exact Nat.le_refl _) rfl) hs.2.2⟩
