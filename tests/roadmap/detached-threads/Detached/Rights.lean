@@ -79,7 +79,7 @@ variable (γ : Nat) (v : BitVec 32) (m : Mem) (r : Res) (F : FAssn) (n : Nat) (_
   (_hp : (up (pts slot 4 (0 : BitVec 32)) ⋆ F) r)
   (_hi : (ForkJoin.proto (Contract v) (rights γ v)).inv
     (upd ForkJoin.G0 0 (r, .run emp [] none {})) m)
-include _hc _hp _hi
+include n _hc _hp _hi
 
 set_option maxHeartbeats 1000000 in
 /-- **No join after a detach**: the walk of `detachGlobal` with the join's rule stops at the join. -/

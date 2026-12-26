@@ -4961,133 +4961,147 @@
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-alloc-free-node-short": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-alloc-grow-not-reserved": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-alloc-node-not-reserved": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-alloc-tail-not-reserved": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
+    },
+    "tests/roadmap/alloc-arena/mutant.sh#arena-count-node-skipped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check.sh"
+      },
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
+    },
+    "tests/roadmap/alloc-arena/mutant.sh#arena-count-sum-unstated": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/alloc-arena/check.sh"
+      },
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-inv-lists-swapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-inv-node-align": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-inv-sizes-odd": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-inv-words-swapped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-retain-node-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-retry-first-untied": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-retry-node-unknown": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-search-chosen-unstated": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-search-prev-stale": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-search-prev-unstated": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-walk-cursor-stays": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-walk-empty-unstated": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-walk-kept-unstated": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-arena/mutant.sh#arena-walk-last-given-back": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/alloc-arena/check.sh"
       },
-      "block_sha256": "f5f4100c6ce5c2cf52b52c39332e01dd264113003d0aa49822c7689e36c436e4"
+      "block_sha256": "cd3f01cb43b5452e51399e0e98b0196f893100f3d544fa4ed47e53ea69ab465f"
     },
     "tests/roadmap/alloc-budget/mutant.sh#budget-alloc-retries": {
       "killed_by": {
