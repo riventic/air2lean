@@ -1,4 +1,4 @@
--- air2lean-profile: {"admission":"weak-exports","allocator_model":"translated","correspondence":"model","float_semantics":"ieee","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"x86_64","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["64bit","cmov","cx8","fxsr","idivq_to_divl","macrofusion","mmx","nopl","slow_3ops_lea","slow_incdec","sse","sse2","vzeroupper","x87"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"x86_64-linux.5.10...7.2-musl","zig_version":"0.17.1"}}
+-- air2lean-profile: {"admission":"weak-exports","correspondence":"model","float_semantics":"ieee","profile":{"abi":"musl","backend":"stage2_llvm","build_mode":"ReleaseSafe","cpu":"x86_64","endian":"little","error_layout":"type-table","error_set_bits":16,"error_tracing":false,"export_stage":"analyzed-air","features":["64bit","cmov","cx8","fxsr","idivq_to_divl","macrofusion","mmx","nopl","slow_3ops_lea","slow_incdec","sse","sse2","vzeroupper","x87"],"float_mode":"per-instruction","name":"abi64-le-v1","pointer_bits":64,"schema":12,"target_triple":"x86_64-linux.5.10...7.2-musl","zig_version":"0.17.1"}}
 import ZigLean
 
 
@@ -1645,5 +1645,21 @@ def entry (p0 : BitVec 32) (p1 : BitVec 32) : Zig.MemM (BitVec 32) := do
   | _ => throw .panic
 
 attribute [zig_run] entry
+
+structure zigc_c_malloc_nomemLocals where
+  deriving Inhabited
+
+inductive zigc_c_malloc_nomemExit where
+  | ret (v : Option (Zig.Ptr))
+
+def zigc_c_malloc_nomem  : Zig.MemM (Option (Zig.Ptr)) := do
+  let e ← ((do
+    let i0 ← Zig.callM (Zig.Os.Linux.__errno_location)
+    let _i1 ← Zig.store (α := BitVec 32) 4 i0 (12 : BitVec 32)
+    pure (.ret none)) : Zig.MM zigc_c_malloc_nomemLocals zigc_c_malloc_nomemExit).run' (default : zigc_c_malloc_nomemLocals)
+  match e with
+  | .ret v => pure v
+
+attribute [zig_run] zigc_c_malloc_nomem
 
 end CLibc

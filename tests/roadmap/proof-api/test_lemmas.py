@@ -226,9 +226,8 @@ def check_bool_enc(binary, work):
     for version, enc in {'0.17.1': 'inferInstance', '0.16.0': 'Zig.boolEncLoose',
                          '0.15.2': 'Zig.boolEncLoose', '0.14.1': 'Zig.boolEncLoose'}.items():
         air = ROOT/'tests/roadmap/map-adt/air'/version
-        flags = ['--allocator-model', 'translated']
         def translate(source, label, *more):
-            return stable.translate(binary, source, work, f'bool-enc-{version}-{label}', 'map', *flags,
+            return stable.translate(binary, source, work, f'bool-enc-{version}-{label}', 'map',
                                     *more, source_map=False)[0].read_text()
         declaration = ('/-- How this translation stores a `bool`. -/\n'
                        f'abbrev boolEnc : Zig.Enc Bool := {enc}\n\n')

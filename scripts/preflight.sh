@@ -20,7 +20,9 @@
 #
 # Checks (each one's own error names the regeneration command):
 #   CI matrix, compatibility and pins     ci-matrix.py, ci-reuse.py check-workflow, compat.py,
-#                                         build-modes.py, perf-budgets.py (validate, heartbeats check)
+#                                         build-modes.py, perf-budgets.py (validate, heartbeats check,
+#                                         output-changes: about 30 s; reported and passed in a
+#                                         clone without the history since the baselines, as in CI)
 #   support and target matrices           support-matrix.py, target-matrix.py --strict
 #   premise index and theorem list        premises.py, tutorials.py lint, theorem-inventory.py check --list, no-sorry.sh
 #   one proof framework (only shrinks)    proof-framework.py (base: --base or CI's base branch)
@@ -95,6 +97,7 @@ check 'build-mode qualification records' python3 -B scripts/build-modes.py check
 # coverage inventories of the time the record was made, so the committed record is checked on its own.
 check 'upgrade qualification record' python3 -B scripts/qualify-upgrade.py check qualification/0.17.1.json
 check 'performance budgets' python3 scripts/perf-budgets.py validate
+check 'changed outputs and their evidence' python3 -B scripts/perf-budgets.py output-changes --allow-unfetched
 check 'proof heartbeat budgets' python3 -B scripts/perf-budgets.py heartbeats check
 check 'requirement register documents' python3 scripts/register.py check
 check 'support matrix' python3 scripts/support-matrix.py check
@@ -107,6 +110,7 @@ check 'tutorial layout and premise lists' python3 -B scripts/tutorials.py lint
 check 'theorem list (scopes, claims, tables)' python3 -B scripts/theorem-inventory.py check --list
 check 'sorry/admit/native_decide and kernel escape hatches' scripts/no-sorry.sh
 check 'one proof framework: no new judgment, tactic or legacy-logic user' python3 -B scripts/proof-framework.py
+check 'negative tests see their section variables' python3 -B scripts/negative-scope.py
 check 'fsym engine ledger: rows, view, row count, citations' python3 -B scripts/engine-ledger.py check
 check 'golden AIR export validation' python3 -B scripts/validate-air.py
 # No compiler: a change to zig-patch/, a fixture's source or its manifest makes its committed
