@@ -5,7 +5,7 @@ import ZigLean.Sep.Iface.Dispatch
 /-!
 # Contracts of the generated `std.mem.Allocator` wrappers over `FAllocSpec`
 
-The wrappers that the translator emitted for `client.zig` (`--allocator-model translated`) call
+The wrappers that the translator emitted for `client.zig` call
 the allocator through the `Allocator` value's vtable (`vtR`: persistent knowledge of the `const`
 vtable). Each contract below holds for **every allocator invariant `I`** whose vtable entries
 satisfy their `FAllocSpec` triples at the wrapper's alignment (the hypotheses `hA`, `hF`): the

@@ -2928,6 +2928,11 @@ abbrev GoneUnjoined {Tgt : Type} (L : FLock γ) (E : FEvent γ) (P : Proto Tgt �
     (g : γ) : Prop :=
   L.ph g = .gone → ∀ G₁ m₁ q, G₁ t = E.set g q → P.inv G₁ m₁ → joinedB m₁ t = false
 
+/-- A join call (`Thread.claim`) keeps the event's invariant. -/
+theorem Inv.claim {G : ThreadId → γ} {m : Mem} {u : ThreadId} {rec : ThreadRec}
+    (h : E.Inv L G m) : E.Inv L G (m.claimed u rec) :=
+  { h with swex := by simpa using h.swex }
+
 end FEvent
 
 /-- **An event implementation** in generated code: its `wait`, `set`, `reset` and `isSet`, with the

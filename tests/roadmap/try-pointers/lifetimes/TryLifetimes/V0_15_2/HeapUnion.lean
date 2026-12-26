@@ -10,7 +10,7 @@ import ZigLean.Sep.Mem.Block
 # The heap union of `try_lifetimes.zig` for every allocator (L04)
 
 `freeOnError` and `danglingPayload` over the translated `std.mem.Allocator` wrappers
-(`HeapGen.lean`: `--allocator-model translated`, the vtable's entries are the environment's,
+(`HeapGen.lean`: the vtable's entries are the environment's,
 premise EXT-05). `mem.Allocator.create(Failure!u8)` casts the granted bytes to the union and
 `destroy` casts it back; the translator admits both casts over the compilation's error numbering
 (`docs/air-json.md` §Error table).

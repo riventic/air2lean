@@ -1,6 +1,7 @@
 /* Architecture audit (concurrency): the OS primitive under Zig 0.15.2's macOS
- * std.Thread.Mutex (DarwinImpl). The model's contract (Zig.osUnfairUnlockC) is an ownerless
- * release xchg of 0; the real os_unfair_lock records the owner and aborts on a foreign unlock.
+ * std.Thread.Mutex (DarwinImpl). The model's row (Zig.Os.Darwin.os_unfair_lock_unlock,
+ * OSL-01) refuses an unlock by a thread that does not hold the lock (.illegal); the real
+ * os_unfair_lock records the owner and aborts there.
  * Build: cc -O2 native_unfair_lock.c -o native_unfair_lock; run: ./native_unfair_lock */
 #include <os/lock.h>
 #include <pthread.h>
@@ -18,7 +19,7 @@ int main(void) {
   pthread_t t;
   pthread_create(&t, NULL, locker, NULL);
   pthread_join(t, NULL);
-  os_unfair_lock_unlock(&lock); /* model: fine; native: abort */
+  os_unfair_lock_unlock(&lock); /* model: .illegal; native: abort */
   printf("unlock by non-owner returned (model behaviour)\n");
   return 0;
 }

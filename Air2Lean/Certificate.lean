@@ -48,6 +48,7 @@ def str (s : String) : String := s.quote
 def printTy : Ty → String
   | .int s b => s!"(.int {bool s} {b})"
   | .float b => s!"(.float {b})"
+  | .floatExpr b => s!"(.floatExpr {b})"
   | .bool => ".bool"
   | .void => ".void"
   | .noreturn => ".noreturn"
@@ -62,7 +63,6 @@ def printTy : Ty → String
   | .union n l t fs =>
     s!"(.union {str n} {str l} {opt toString t} {arr (fun (a, b) => s!"({str a}, {b})") fs})"
   | .tuple fs => s!"(.tuple {arr toString fs})"
-  | .allocator => ".allocator"
   | .thread => ".thread"
   | .io => ".io"
   | .ioGroup => ".ioGroup"
