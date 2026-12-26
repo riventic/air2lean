@@ -1267,6 +1267,26 @@ theorem Holds.dropCurF {m : Mem} {r rF : Res} {t : ThreadId}
   · funext b; simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit]
   · funext b x; simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit]
 
+/-- **A resource holds the running thread's token or none** (`MemAuth.cur`). -/
+theorem Holds.cur_cases {m : Mem} {r rF : Res} (hh : Holds m r rF) :
+    r.NoCur ∨ ∃ g : Ghost, r.gh = g.add (Ghost.cur m.current) := by
+  by_cases h : r.gh.ac.ex .cur (m.current, 0) = 0
+  · refine .inl fun v => Classical.byContradiction fun hv => hv ?_
+    rw [hh.ghost.2.2.2.cur v (Nat.lt_of_lt_of_le (Nat.pos_of_ne_zero hv) (Nat.le_add_right _ _))]
+    exact h
+  · refine .inr ⟨{ r.gh with ac := { r.gh.ac with
+      ex := fun k v => r.gh.ac.ex k v - (curCell m.current).ex k v } }, ?_⟩
+    have e : r.gh.ac = ({ r.gh.ac with ex := fun k v => r.gh.ac.ex k v - (curCell m.current).ex k v } : KCell).add
+        (curCell m.current) := by
+      refine ACell.ext (by funext k; simp [curCell]) ?_ (by funext k n; simp [curCell])
+      funext k v
+      simp only [ACell.add_ex, curCell, ACell.exAt_ex]
+      split
+      · next e => obtain ⟨rfl, rfl⟩ := e; omega
+      · omega
+    refine Ghost.ext ?_ ?_ ?_ e ?_ ?_ <;> (try funext x) <;> (try funext y) <;>
+      simp [Ghost.add, Ghost.cur, Ghost.ofAC, Ghost.unit]
+
 /-! ## Environment fragments (`docs/sep-full-state.md` §Environment fragments)
 
 The environment components (`EnvKey`, `Mem.env`: the device state `Mem.dev` with its oracles and

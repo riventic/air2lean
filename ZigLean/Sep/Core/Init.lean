@@ -505,6 +505,69 @@ theorem FTotalTriple.run_init_env_plain {α : Type} {c : MemM α} {Q : α → FA
   have hi := initRes_holds_env_plain σ gs hK k v hk
   ht.runs hi.1 hi.2 ((Mem.init_fseq σ gs h).putEnv k v)
 
+/-! ## Adequacy with `threadlocal` globals
+
+A program with `threadlocal` globals starts with the main thread's instances registered
+(`Mem.mainTls`): the instance of each key is the key's own block, whose bytes `globals` holds. `main`
+also knows the record (`tlsRec`), and a sequential run has the running thread's token, so `tlsPtr`
+has a rule (`FTotalTriple.tlsPtr`, `Thread/ThreadTls`). -/
+
+/-- **The memory at program start with the main thread's `threadlocal` instances** holds the
+knowledge of them, every global and the plain mode. -/
+theorem initRes_holds_tls (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (keys : Array BlockId) :
+    Holds ((Mem.ofGlobals σ gs).mainTls keys) ⟨(initRes σ gs).heap, (initRes σ gs).know,
+        (Ghost.envAt (.tls 0) (.seen (keys.map fun k => (k, k)))).add ((initRes σ gs).gh.add Ghost.plain)⟩
+        ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
+      (tlsRec 0 (keys.map fun k => (k, k)) ⋆ globals gs ⋆ plain) ⟨(initRes σ gs).heap, (initRes σ gs).know,
+        (Ghost.envAt (.tls 0) (.seen (keys.map fun k => (k, k)))).add
+          ((initRes σ gs).gh.add Ghost.plain)⟩ := by
+  obtain ⟨hh, hg⟩ := initRes_holds_plain σ gs hK
+  have h1 : (Mem.ofGlobals σ gs).threads.size = 1 := by simp
+  have h0 : (Mem.ofGlobals σ gs).tlsOf 0 = #[] := by simp [Mem.tlsOf]
+  have ht : ((Mem.ofGlobals σ gs).mainTls keys).tlsOf 0 = keys.map fun k => (k, k) := by
+    rw [Mem.mainTls, Mem.tlsOf_setTls _ _ _ _ (by rw [h1]; exact Nat.one_pos), ite_eq_left rfl]
+  exact ⟨(hh.setTls h0 _).see (k := .tls 0) id (.inr ht.symm), envFrag_sep_intro (k := .tls 0) hg⟩
+
+/-- The start memory with the main thread's instances is a `Mem.FSeq` memory. -/
+theorem _root_.Zig.Mem.init_fseq_tls (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
+    (h : Mem.GlobalsFit gs) (keys : Array BlockId) : ((Mem.ofGlobals σ gs).mainTls keys).FSeq :=
+  Mem.init_fseq σ gs h
+
+/-- `initRes_holds_tls` with the running thread's token. -/
+private theorem initRes_holds_tls_cur (σ : Placement) (gs : List (Array Byte × Nat × BlockKind))
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (keys : Array BlockId) :
+    ∃ r, Holds ((Mem.ofGlobals σ gs).mainTls keys) r ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧
+      ((tlsRec 0 (keys.map fun k => (k, k)) ⋆ globals gs ⋆ plain) ⋆ cur 0) r := by
+  have hi := initRes_holds_tls σ gs hK keys
+  exact ⟨_, hi.1.addCur fun v => by simp [Ghost.plain, Ghost.envAt],
+    _, ⟨FHeap.empty, Know.none, Ghost.cur 0⟩, FHeap.disjoint_empty _,
+    by simp [FHeap.union_empty, Know.union_none]; rfl, hi.2, rfl, rfl, rfl⟩
+
+/-- **Adequacy at program start with `threadlocal` globals, plain mode** (`CTriple.toSolo` gives the
+triple of a concurrent program's own thread). -/
+theorem FTriple.run_init_tls {α : Type} {c : MemM α} {Q : α → FAssn} (σ : Placement)
+    (gs : List (Array Byte × Nat × BlockKind)) (h : Mem.GlobalsFit gs)
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (keys : Array BlockId)
+    (ht : FTriple ((tlsRec 0 (keys.map fun k => (k, k)) ⋆ globals gs ⋆ plain) ⋆ cur 0) c Q) :
+    match (c.run ((Mem.ofGlobals σ gs).mainTls keys)).run with
+    | none => True
+    | some (.error e) => e = .stackOverflow
+    | some (.ok (v, m')) => ∃ r', Holds m' r' ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧ Q v r' ∧ m'.FSeq :=
+  let ⟨_, hh, hp⟩ := initRes_holds_tls_cur σ gs hK keys
+  ht _ _ _ hh hp (Mem.init_fseq_tls σ gs h keys)
+
+/-- **Adequacy at program start with `threadlocal` globals, total, plain mode**: `main`'s triple may
+use the running thread's token and the record of its instances. -/
+theorem FTotalTriple.run_init_tls {α : Type} {c : MemM α} {Q : α → FAssn} (σ : Placement)
+    (gs : List (Array Byte × Nat × BlockKind)) (h : Mem.GlobalsFit gs)
+    (hK : ∀ g ∈ gs, g.2.2.mappedLo = 0) (keys : Array BlockId)
+    (ht : FTotalTriple ((tlsRec 0 (keys.map fun k => (k, k)) ⋆ globals gs ⋆ plain) ⋆ cur 0) c Q) :
+    ∃ v m' r', c.run ((Mem.ofGlobals σ gs).mainTls keys) = pure (v, m') ∧
+      Holds m' r' ⟨FHeap.empty, Know.none, Ghost.unit⟩ ∧ Q v r' ∧ m'.FSeq :=
+  let ⟨_, hh, hp⟩ := initRes_holds_tls_cur σ gs hK keys
+  ht.runs hh hp (Mem.init_fseq_tls σ gs h keys)
+
 /-! ## Adequacy with a stack budget (`docs/sep-full-state.md` §Stack depth)
 
 `Mem.withStack S` gives the main thread the stack budget `S` (MM-18): its reserve is placed in

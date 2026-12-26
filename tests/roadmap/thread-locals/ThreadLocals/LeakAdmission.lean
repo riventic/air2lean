@@ -28,7 +28,7 @@ theorem start_all_owned :
   obtain ⟨hh, _⟩ := initRes_holds_plain .fresh Leak.startGlobals (by simp [Leak.startGlobals])
   have hs := Mem.init_fseq .fresh Leak.startGlobals Leak.start_fit
   have hh' : Holds (ThreadLocals.mem0 .fresh) startPart rnil :=
-    Holds.congrMem (m := Mem.ofGlobals .fresh Leak.startGlobals) rfl rfl hh
+    hh.setTls (t := 0) rfl _
   exact FOwned.one hh' rfl rfl rfl hs.2.1 hs.2.2 (Mem.MsgCov.of_atomics rfl)
     (by
       intro v

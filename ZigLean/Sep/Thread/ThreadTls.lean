@@ -103,6 +103,15 @@ theorem tlsOwn_one_eq {k : BlockId} {bs : Array Byte} {a : Nat} {l : List (Block
 
 /-! ## The instance pointer in a contract -/
 
+/-- `tlsRec t ids` names thread `t`'s record, if `ids` lists an instance. -/
+theorem Holds.tlsOf_eq {m : Mem} {r rF : Res} {R : FAssn} {t : ThreadId} {key b : BlockId}
+    {ids : Array (BlockId × BlockId)} (hh : Holds m r rF) (hp : (tlsRec t ids ⋆ R) r)
+    (hk : (ids.toList.find? (·.1 == key)).map (·.2) = some b) : m.tlsOf t = ids := by
+  have hi : ids = #[] ∨ ids = m.tlsOf t := hh.env_le (k := .tls t) hp
+  rcases hi with rfl | h
+  · simp at hk
+  · exact h.symm
+
 /-- **`tlsPtr` in a contract**: the running thread `t` (`cur t`) knows its instances `ids` (`tlsRec`),
 so the pointer is the one to its own instance of `key`. Without either fragment there is no
 contract (`tlsPtr_no_contract`, `tests/roadmap/sep-auto`): the record of another thread says
@@ -113,12 +122,7 @@ nothing of the pointer that the running one gets. -/
       (fun p => ⟪p = ⟨some b, 0⟩⟫ ⋆ (cur t ⋆ tlsRec t ids)) :=
   .of_run fun m r rF hh hp hs => by
     have hc : m.current = t := hh.current hp
-    have hi : ids = #[] ∨ ids = m.tlsOf t := hh.env_le (k := .tls t) (sep_comm hp)
-    have hi : m.tlsOf t = ids := by
-      rcases hi with rfl | h
-      · simp at hk
-      · exact h.symm
-    exact ⟨_, _, _, tlsPtr_run (by rw [Mem.tlsInstance_toList, hc, hi, hk]), hh,
+    exact ⟨_, _, _, tlsPtr_run (by rw [Mem.tlsInstance_toList, hc, hh.tlsOf_eq (sep_comm hp) hk, hk]), hh,
       sep_lift.mpr ⟨rfl, hp⟩, hs⟩
 
 /-- **`tlsPtr` is local** to its thread: it touches no byte. -/
@@ -301,6 +305,16 @@ open Zig
 variable {Tgt γ σ α β : Type} {P : Proto Tgt γ} {t : ThreadId} {G : ThreadId → γ} {m : Mem}
   {n : Nat} {own : ThreadId → Res} {rO : Res}
 
+/-- **`tlsPtr` by a thread whose part knows its instances** (`tlsRec`, `FOwned.knowTls`): the pointer to
+its own one, in the same memory with the same parts. -/
+@[fsym] theorem WP.liftMem_tlsPtr_fowned {key b : BlockId} {ids : Array (BlockId × BlockId)} {R : FAssn}
+    {Q : Ptr → (ThreadId → γ) → Mem → Nat → Prop} (ho : FOwned own rO m) (hc : m.current = t)
+    (htl : t < m.threads.size) (hp : (tlsRec t ids ⋆ R) (own t))
+    (hk : (ids.toList.find? (·.1 == key)).map (·.2) = some b) (h : Q ⟨some b, 0⟩ G m n) :
+    P.WP t (ConcM.liftMem (tlsPtr key) : ConcM Tgt Ptr) Q G m n := by
+  obtain ⟨_, -, -, hh⟩ := ho.part htl
+  exact WP.liftMem_tlsPtr (by rw [Mem.tlsInstance_toList, hc, hh.tlsOf_eq hp hk, hk]) h
+
 /-- The registration of a thread start: only the thread's record changes. -/
 theorem WP.liftMem_setTls {ids : Array (BlockId × BlockId)}
     {Q : PUnit → (ThreadId → γ) → Mem → Nat → Prop} (h : Q () G (m.setTls m.current ids) n) :
@@ -367,7 +381,8 @@ theorem WP.liftMem_tlsPtr_bind {key b : BlockId} {f : Ptr → MemM α}
   WP.liftMem_bind_pure (tlsPtr_run hk) h
 
 /-- **A thread start** (`tlsEnter inits`) of thread `t` with the part `R`: afterwards the part also
-holds the new instances `ids` (`tlsOwn`), and `t`'s record lists them. -/
+holds the new instances `ids` (`tlsOwn`), and `t`'s record lists them. A thread starts once: its record
+listed no instance before. -/
 theorem WP.liftMem_tlsEnter_fowned {inits : List (BlockId × Array Byte × Nat)} {R : FAssn}
     {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
     (hinit : ∀ x ∈ inits, 0 < x.2.2 ∧ 0 < x.2.1.size) (ho : FOwned own rO m) (hc : m.current = t)
@@ -385,6 +400,26 @@ theorem WP.liftMem_tlsEnter_fowned {inits : List (BlockId × Array Byte × Nat)}
   refine WP.liftMem_setTls ?_
   rw [hc₁]
   exact h ids m₁ r' (ho₁.setTls t ids ((Mem.tlsOf_of_threads ht₁ t).trans h0)) hq hc₁ ht₁
+
+/-- **A thread start that hands the thread its record** (`tlsRec`), for contracts of its functions that
+read a `threadlocal` (`FTotalTriple.tlsPtr`): `WP.liftMem_tlsEnter_fowned` and `FOwned.knowTls`. -/
+theorem WP.liftMem_tlsEnter_known {inits : List (BlockId × Array Byte × Nat)} {R : FAssn}
+    {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
+    (hinit : ∀ x ∈ inits, 0 < x.2.2 ∧ 0 < x.2.1.size) (ho : FOwned own rO m) (hc : m.current = t)
+    (htl : t < m.threads.size) (hp : R (own t)) (h0 : m.tlsOf t = #[])
+    (h : ∀ (ids : Array (BlockId × BlockId)) (m' : Mem) (r' : Res), FOwned (upd own t r') rO m' →
+      (tlsRec t ids ⋆ (R ⋆ tlsOwn inits ids.toList)) r' → m'.current = t →
+      m'.threads.size = m.threads.size → m'.tlsOf t = ids → Q () G m' n)
+    (hpart : P.Partial := by first | exact .inl rfl | exact .inr rfl | assumption) :
+    P.WP t (ConcM.liftMem (tlsEnter inits) : ConcM Tgt Unit) Q G m n := by
+  refine WP.liftMem_tlsEnter_fowned hinit ho hc htl hp h0 (fun ids m₁ r' ho₁ hq hc₁ ht₁ => ?_) hpart
+  have hsz : (m₁.setTls t ids).threads.size = m.threads.size := by rw [Mem.setTls_threads_size, ht₁]
+  have hid : (m₁.setTls t ids).tlsOf t = ids := by
+    rw [Mem.tlsOf_setTls _ _ _ _ (ht₁ ▸ htl), ite_eq_left rfl]
+  obtain ⟨r₂, hq₂, ho₂⟩ := ho₁.knowTls (hsz ▸ htl) (by rw [upd_self]; exact hq) t
+  rw [upd_upd] at ho₂
+  rw [hid] at hq₂
+  exact h ids _ r₂ ho₂ hq₂ hc₁ hsz hid
 
 /-- **A thread end** (`tlsExit`) of thread `t` whose part holds the instance blocks that its
 record lists (`tlsDying`) next to `R`: afterwards the part is `R`. -/

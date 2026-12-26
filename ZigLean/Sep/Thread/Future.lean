@@ -1557,12 +1557,13 @@ theorem task_wp_value {body : Result α} {v : α} {slot : Ptr} {tgt : Tgt} {A : 
   task_wp_value_of hi hp hslot hbody rfl (fun w hw => by rw [hw]; exact hs) hal
 
 /-- **A call of a concurrent function by a thread of the protocol**: the call's `CTriple` on a
-portion of the thread's part, next to the portion `F` that it keeps. `mk r` is the thread's ghost
+portion of the thread's part and the token `cur t`, next to the portion `F` that it keeps. `mk r` is the thread's ghost
 value with the part `r`. The call can stop, and other threads run then. The protocol owes that the
 thread is live (`hlive`) and that a step on its part which leaves `F` keeps the invariant
 (`hstep`). -/
-theorem wp_call {β : Type} {t : ThreadId} {mk : Res → Gh Tgt} {F Pa : FAssn} {x : ConcM Tgt β}
-    {Qa : β → FAssn} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} (hx : CTriple Pa x Qa)
+theorem wp_callCur {β : Type} {t : ThreadId} {mk : Res → Gh Tgt} {F Pa : FAssn} {x : ConcM Tgt β}
+    {Qa : β → FAssn} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} 
+    (hx : CTriple (Pa ⋆ cur t) x (fun v => Qa v ⋆ cur t))
     (hmk : ∀ r, (mk r).res = r)
     (hlive : ∀ {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}, Inv slotOf Done R (upd G t (mk r)) m →
       t < m.threads.size ∧ joinedB m t = false)
@@ -1589,27 +1590,43 @@ theorem wp_call {β : Type} {t : ThreadId} {mk : Res → Gh Tgt} {F Pa : FAssn} 
     rw [← upd_same G t, hg] at hi
     have ho := (hi.current t).own
     have htl := (hlive hi).1
-    obtain ⟨rR, -, -, hh⟩ := ho.part htl
+    obtain ⟨rR, hR, -, hh⟩ := ho.part htl
+    have hnc := ho.part_noCur hR
     have how := ho.owns t htl
-    rw [hown (hi.current t)] at hh how
-    exact ⟨⟨_, hh.split hd⟩, ⟨ho.csize ▸ htl, ho.conc.1, ho.conc.2.1⟩, how.sepL rfl rfl,
+    rw [hown (hi.current t)] at hh how hnc
+    exact ⟨⟨_, (hh.split hd).addCur (by simpa only [Ghost.add_assoc] using hnc)⟩, ⟨ho.csize ▸ htl, ho.conc.1, ho.conc.2.1⟩, how.sepL rfl rfl,
       ho.conc.2.2⟩
   · rintro β y Pb Qb htt G m m' r v hi ⟨rb, hg, hrb⟩ hp hr
     replace hi : Inv slotOf Done R G m := hi
     rw [← upd_same G t, hg] at hi
     have hrb' : (Pb ⋆ F) rb := sep_mono_left (fun _ e => by rw [show _ = r from e]; exact hp) hrb
-    obtain ⟨hsz, r', ⟨r₁, r₂, hd, e, hq, hF⟩, hc', hi'⟩ := (WP.liftMem_fowned
+    obtain ⟨hsz, r', ⟨r₁, r₂, hd, e, hq, hF⟩, hc', hi'⟩ := (WP.liftMem_fownedCurS
       (P := proto slotOf Cap Done R) (G := G) (n := 0)
       (Q := fun v _ m' _ => ∃ r', (Qb v ⋆ F) r' ∧ m'.current = t ∧
         Inv slotOf Done R (upd G t (mk r')) m')
-      (htt.frame (R := F)) (hi.current t).own rfl (hlive hi).1
+      (htt.frame (R := F) |>.conseq (fun _ h => ac_cast h (by ac_rfl)) fun _ _ h => ac_cast h (by ac_rfl)) (hi.current t).own rfl (hlive hi).1
       (by rw [hown (hi.current t)]; exact hrb')
-      fun v m' r' _ _ ho' hq hc' ht _ _ _ _ _ => ⟨r', hq, hc',
-        hstep (hi.current t) ho' ht (sep_mono_right (fun _ _ => trivial) (sep_comm hq))⟩).liftMem_ok hr
+      fun v m' r' _ _ ho' hq hs => ⟨r', hq, hs.current,
+        hstep (hi.current t) ho' hs.threads (sep_mono_right (fun _ _ => trivial) (sep_comm hq))⟩).liftMem_ok hr
     subst e
     exact ⟨_, r₁, hq, ⟨_, rfl, r₁, r₂, hd, rfl, rfl, hF⟩, hsz, hc', hi', trivial⟩
   · rintro G m m' g' r' v d - - hi' hc' ⟨rb, rfl, hrb⟩ hq
     exact ⟨hc', rb, hi', sep_comm (sep_mono_left (fun _ e => by rw [show _ = r' from e]; exact hq) hrb)⟩
+
+/-- `wp_callCur` of a contract that does not name the running thread. -/
+theorem wp_call {β : Type} {t : ThreadId} {mk : Res → Gh Tgt} {F Pa : FAssn} {x : ConcM Tgt β}
+    {Qa : β → FAssn} {G : ThreadId → Gh Tgt} {m : Mem} {n : Nat} {r : Res} (hx : CTriple Pa x Qa)
+    (hmk : ∀ r, (mk r).res = r)
+    (hlive : ∀ {G : ThreadId → Gh Tgt} {m : Mem} {r : Res}, Inv slotOf Done R (upd G t (mk r)) m →
+      t < m.threads.size ∧ joinedB m t = false)
+    (hstep : ∀ {G : ThreadId → Gh Tgt} {m m' : Mem} {r r' : Res},
+      Inv slotOf Done R (upd G t (mk r)) m →
+      FOwned (upd (ownOf (upd G t (mk r)) m) t r') rnil m' → m'.threads = m.threads →
+      (F ⋆ fun _ => True) r' → Inv slotOf Done R (upd G t (mk r')) m')
+    (hi : Inv slotOf Done R (upd G t (mk r)) m) (hc : m.current = t) (hp : (F ⋆ Pa) r) :
+    (proto slotOf Cap Done R).WP t x (fun v G' m' _ => m'.current = t ∧
+      ∃ r', Inv slotOf Done R (upd G' t (mk r')) m' ∧ (F ⋆ Qa v) r') G m n :=
+  wp_callCur hx.frame hmk hlive hstep hi hc hp
 
 /-- **A call of a concurrent function by `main`** (`wp_call`), which keeps `F`. -/
 theorem wp_main_call {β : Type} {F Pa : FAssn} {x : ConcM Tgt β} {Qa : β → FAssn}
