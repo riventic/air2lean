@@ -9364,42 +9364,63 @@
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/keep/check.sh"
       },
-      "block_sha256": "c3c9dab2923c771d43f7ba066f21dba2d141a0a2c4f6e919ffd3c91e43d30894"
+      "block_sha256": "8658b82ba40b766d5870af14853467629a8d9b73b91114feb6c2024037e3c42d"
     },
     "tests/roadmap/loop-tactics/keep/mutants.json#keep-key-start": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/keep/check.sh"
       },
-      "block_sha256": "c3c9dab2923c771d43f7ba066f21dba2d141a0a2c4f6e919ffd3c91e43d30894"
+      "block_sha256": "8658b82ba40b766d5870af14853467629a8d9b73b91114feb6c2024037e3c42d"
     },
     "tests/roadmap/loop-tactics/keep/mutants.json#keep-known-dropped": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/keep/check.sh"
       },
-      "block_sha256": "c3c9dab2923c771d43f7ba066f21dba2d141a0a2c4f6e919ffd3c91e43d30894"
+      "block_sha256": "8658b82ba40b766d5870af14853467629a8d9b73b91114feb6c2024037e3c42d"
     },
     "tests/roadmap/loop-tactics/keep/mutants.json#keep-last-unstated": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/keep/check.sh"
       },
-      "block_sha256": "c3c9dab2923c771d43f7ba066f21dba2d141a0a2c4f6e919ffd3c91e43d30894"
+      "block_sha256": "8658b82ba40b766d5870af14853467629a8d9b73b91114feb6c2024037e3c42d"
     },
     "tests/roadmap/loop-tactics/keep/mutants.json#keep-other-node": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/keep/check.sh"
       },
-      "block_sha256": "c3c9dab2923c771d43f7ba066f21dba2d141a0a2c4f6e919ffd3c91e43d30894"
+      "block_sha256": "8658b82ba40b766d5870af14853467629a8d9b73b91114feb6c2024037e3c42d"
     },
     "tests/roadmap/loop-tactics/keep/mutants.json#keep-predecessor-forgotten": {
       "killed_by": {
         "kind": "check",
         "target": "tests/roadmap/loop-tactics/keep/check.sh"
       },
-      "block_sha256": "c3c9dab2923c771d43f7ba066f21dba2d141a0a2c4f6e919ffd3c91e43d30894"
+      "block_sha256": "8658b82ba40b766d5870af14853467629a8d9b73b91114feb6c2024037e3c42d"
+    },
+    "tests/roadmap/loop-tactics/keep/mutants.json#keep-some-sum-of-all": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/keep/check.sh"
+      },
+      "block_sha256": "8658b82ba40b766d5870af14853467629a8d9b73b91114feb6c2024037e3c42d"
+    },
+    "tests/roadmap/loop-tactics/keep/mutants.json#keep-sum-bound-false": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/keep/check.sh"
+      },
+      "block_sha256": "8658b82ba40b766d5870af14853467629a8d9b73b91114feb6c2024037e3c42d"
+    },
+    "tests/roadmap/loop-tactics/keep/mutants.json#keep-sum-unstated": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/loop-tactics/keep/check.sh"
+      },
+      "block_sha256": "8658b82ba40b766d5870af14853467629a8d9b73b91114feb6c2024037e3c42d"
     },
     "tests/roadmap/loop-tactics/lists/program-mutants.json#list-gen-free-before-next": {
       "killed_by": {
