@@ -221,7 +221,7 @@ theorem inv_joins {G : ThreadId → Gh} {m : Mem} {rp : Res}
     (hi : (proto wOf).inv (upd G 0 (gO rp .run)) m) (hc : m.current = 0)
     (hr : m.threads[1]? = some { spawner := 0, joined := false }) :
     (proto wOf).inv (upd G 0 (gO rp .joins)) (m.claimed 1 { spawner := 0, joined := false }) := by
-  have h := FRw.Base.inv_claim (W := W) (E := E) (Sz := 64) (K := .stack) (t := 0)
+  have h := FRw.Base.inv_claim (W := W) (E := E) (Sz := Site.so + 48) (K := .stack) (t := 0)
     (g := gO rp .joins) hi hr
     (by rw [upd_self] <;> rfl) (by rw [upd_self] <;> rfl) (by rw [upd_self] <;> rfl)
     (by rw [upd_self] <;> rfl) rfl rfl rfl rfl
