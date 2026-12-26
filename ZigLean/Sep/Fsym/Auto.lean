@@ -11336,12 +11336,15 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
     let plans ← cs.plans.get
     let wanted ← cs.wanted.get
     let stuckAll ← IO.mkRef false
+    -- (at a return nothing follows: the first case that stays open leaves the claim open, as in `closingCases`)
+    let closing := c.isAppOfArity ``Pure.pure 4
     let gs ← joinWalk g user extra fun g => do
       let gs ← openPathsPruned g h
       trace[fsym.join] "the step in {gs.length} cases of the joined paths:{indentExpr (← view g).2.2.2.2.1}"
       let stuck ← IO.mkRef (#[] : Array MVarId)
       let r ← eachBranch gs id fun g => do
         if gs.length ≤ 1 then return ← walk g user extra (fuel - 1)
+        if closing && !(← stuck.get).isEmpty then return [g]
         let (g, _, _, _, c, _) ← g.withContext (view g)
         let s ← saveState
         let restore ← cs.saveWalk
@@ -11359,7 +11362,8 @@ partial def walkCore (g : MVarId) (user : Array Expr) (extra : Array Syntax) (fu
         stuck.modify (·.push g)
         return [g]
       let stuck ← stuck.get
-      if gs.length > 1 && stuck.size == gs.length then stuckAll.set true; return r
+      if gs.length > 1 && (stuck.size == gs.length || (closing && !stuck.isEmpty)) then
+        stuckAll.set true; return r
       -- (a case that is stuck is walked for good only once another one got past the step)
       eachBranch r id fun g => if stuck.contains g then walk g user extra (fuel - 1) else return [g]
     unless ← stuckAll.get do return some gs
