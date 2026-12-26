@@ -5,7 +5,7 @@
 `threadedCounter` (`Io.Mutex`), `threadedTwice` (`Io.Event.wait`) and `threadedHandoff`
 (`Io.Condition.wait`). The last two waits are cancelable. The clients share one global
 `var threaded: Io.Threaded = .init_single_threaded`, whose start value has undefined parts and a
-constant allocator. They translate under `--io-model translated --allocator-model translated` for
+constant allocator. They translate under `--io-model translated` for
 0.16.0 and 0.17.1 on x86_64-linux and aarch64-macos, down to the OS futex (OSF-01, OSF-02).
 The exports stop at functions that other slots reach and no futex path does (`exports.json`).
 

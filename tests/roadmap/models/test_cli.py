@@ -58,7 +58,7 @@ def main(executable):
         assert "theorem air2lean_model_0_evidence" in text and "def client (p0 : BitVec 8) : Zig.MemM" in text
         # Qualified std models and Lean declarations are admitted semantic dependencies.
         dependent = copy.deepcopy(data)
-        dependent["models"][0]["dependencies"] = ["mem.Allocator.allocSentinel", "RegistryExample.identity"]
+        dependent["models"][0]["dependencies"] = ["Thread.join", "RegistryExample.identity"]
         write(dependent)
         invoke(["--model-registry", str(registry)])
         dependent_report = json.loads(out.read_text().split("-- air2lean-models: ")[1].splitlines()[0])
@@ -91,7 +91,7 @@ def main(executable):
                            ("effects", "empty", "unsupported effects"), ("errors", ["Bad"], "unknown safety error"),
                            ("implementation", "X; axiom injected : False", "invalid Lean identifier"),
                            ("signature", {"params": [], "return": None}, "incompatible signature/layout"),
-                           ("symbol", "mem.Allocator.create", "conflicts with translated AIR or a built-in model"),
+                           ("symbol", "Thread.join", "conflicts with translated AIR or a built-in model"),
                            ("dependencies", ["Io.futexWaitTimeout"], "is outside the subset"),
                            ("dependencies", ["project.identity"], "cyclic semantic dependency"),
                            ("dependencies", ["Zig.x", "Zig.x"], "duplicate semantic dependency")]:

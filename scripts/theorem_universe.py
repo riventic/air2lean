@@ -14,8 +14,10 @@ indexed module is compiled to an olean and audited by scripts/assumptions.py (ax
   theorem_universe.py audit --output-dir DIR   compile every indexed module outside the Lake
        [--shipped REPORT] [--no-build]         targets, audit it, and check the shipped report
   theorem_universe.py gate FILE --root DIR --lean-path DIR --output-dir DIR
-                                               the same for a file that imports a gate-time
-                                               generated module (run by that gate's script)
+       [--sources DIR]                         the same for a file that imports a gate-time
+                                               generated module (run by that gate's script); the
+                                               module's model bindings must be the ones that
+                                               assurance/premises.json declares
 """
 from __future__ import annotations
 
@@ -50,6 +52,8 @@ GATES = {
     "tests/roadmap/bitops/GeneratedBitset.lean": "tests/roadmap/bitops/check.sh",
     "tests/roadmap/cond-timed/CondTimed/Client.lean": "tests/roadmap/cond-timed/check.sh",
     "tests/roadmap/cond-timed/CondTimed/Spec.lean": "tests/roadmap/cond-timed/check.sh",
+    "tests/roadmap/thread-rwlock/ThreadRwLock/Client.lean": "tests/roadmap/thread-rwlock/check.sh",
+    "tests/roadmap/thread-rwlock/ThreadRwLock/Spec.lean": "tests/roadmap/thread-rwlock/check.sh",
     "tests/roadmap/dispatch/CountdownProof.lean": "tests/roadmap/dispatch/check.sh",
     "tests/roadmap/emit-large/Agree.lean": "tests/roadmap/emit-large/check.sh",
     "tests/roadmap/emit-large/BigEnum.lean": "tests/roadmap/emit-large/check.sh",
@@ -58,14 +62,6 @@ GATES = {
         "tests/roadmap/global-payload-pointers/check-generated.sh",
     "tests/roadmap/indirect-calls/Bridge.lean": "tests/roadmap/indirect-calls/check.sh",
     "tests/roadmap/dispatch-templates/TokenizerProof.lean": "tests/roadmap/dispatch-templates/check.sh",
-    "tests/roadmap/env-boundaries/ThrFile/EnvThr16.lean": "tests/roadmap/env-boundaries/check.sh",
-    "tests/roadmap/env-boundaries/ThrFile/EnvThr17.lean": "tests/roadmap/env-boundaries/check.sh",
-    "tests/roadmap/env-boundaries/ThrFile/EnvThrA64v16.lean": "tests/roadmap/env-boundaries/check.sh",
-    "tests/roadmap/env-boundaries/ThrFile/EnvThrA64v17.lean": "tests/roadmap/env-boundaries/check.sh",
-    "tests/roadmap/env-boundaries/ThrFile/EnvThrConc16.lean": "tests/roadmap/env-boundaries/check.sh",
-    "tests/roadmap/env-boundaries/ThrFile/EnvThrConc17.lean": "tests/roadmap/env-boundaries/check.sh",
-    "tests/roadmap/env-boundaries/ThrFile/EnvThrConcA64v16.lean": "tests/roadmap/env-boundaries/check.sh",
-    "tests/roadmap/env-boundaries/ThrFile/EnvThrConcA64v17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/Writer/EnvWriter16.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/env-boundaries/Writer/EnvWriter17.lean": "tests/roadmap/env-boundaries/check.sh",
     "tests/roadmap/event-reuse/EventReuse/GroupClient.lean": "tests/roadmap/event-reuse/check.sh",
@@ -85,6 +81,8 @@ GATES = {
     "tests/roadmap/io-threaded/IoThreaded/Sched.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Syscall.lean": "tests/roadmap/io-threaded/check.sh",
     "tests/roadmap/io-threaded/IoThreaded/Twice.lean": "tests/roadmap/io-threaded/check.sh",
+    "tests/roadmap/host-imports/HostProofs.lean": "tests/roadmap/host-imports/check.sh",
+    "tests/roadmap/host-imports/Neg.lean": "tests/roadmap/host-imports/check.sh",
     "tests/roadmap/registry-width/WidthProofs.lean": "tests/roadmap/registry-width/check.sh",
     "tests/roadmap/vector-layouts/StridedChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
     "tests/roadmap/vector-layouts/StridedLanesChecks.lean": "tests/roadmap/vector-layouts/strided.sh",
@@ -118,6 +116,7 @@ class Unit:
     lake: tuple          # Lake-built modules it imports
     gate: str | None     # gate script for a file that needs a gate-time generated module
     names: tuple         # declaration names (source parse): units sharing one cannot share an environment
+    made: tuple = ()     # gate-time modules it imports
 
 
 MODULE = re.compile(r"[A-Za-z_][A-Za-z_0-9]*(\.[A-Za-z_][A-Za-z_0-9]*)*")
@@ -132,11 +131,12 @@ def is_lake(module: str, target: Path, root: Path) -> bool:
     return module.split(".")[0] in LAKE_ROOTS and target == root / (module.replace(".", "/") + ".lean")
 
 
-def universe(root: Path = ROOT) -> tuple[list[str], list[Unit]]:
-    """Shipped Lake modules and every indexed file outside them, with its module root."""
+def universe(root: Path = ROOT, repo=None) -> tuple[list[str], list[Unit]]:
+    """Shipped Lake modules and every indexed file outside them, with its module root. `repo`: the
+    sources, when the caller has loaded them (`premises.load_repository`)."""
     premises = premises_module()
-    config = premises.load_config(root / premises.CONFIG)
-    repo = premises.source_inventory(root, config)
+    repo = repo or premises.source_inventory(root, premises.load_config(root / premises.CONFIG))
+    config = repo.config
     if repo.errors:
         raise ValueError("; ".join(repo.errors))
     shipped = shipped_modules(root)
@@ -218,7 +218,8 @@ def universe(root: Path = ROOT) -> tuple[list[str], list[Unit]]:
             base, module = None, "Universe." + re.sub(r"\W", "_", str(Path(rel).with_suffix("")))
         units.append(Unit(rel, base, module, tuple(dep for _, dep, kind in edges[rel] if kind == "local"),
                           tuple(m for m, _, kind in edges[rel] if kind == "lake"), gate_of(rel),
-                          tuple(sorted({d.name for d in repo.files[rel].decls if d.name}))))
+                          tuple(sorted({d.name for d in repo.files[rel].decls if d.name})),
+                          tuple(m for m, _, kind in edges[rel] if kind == "gate")))
     stale = set(GATES) - {u.file for u in units if u.gate and u.file in GATES}
     if stale:
         raise ValueError(f"GATES lists files that import no gate-time module: {sorted(stale)}")
@@ -936,8 +937,12 @@ def audit(output: Path, build: bool, shipped_report: Path | None, replay_cache: 
             "audits": runs}
 
 
-def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: Path | None = None) -> dict:
-    """Compile and audit a gate's copy of a GATES file against its gate-time generated modules.
+def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: Path | None = None, *,
+         sources: Path | None = None) -> dict:
+    """Compile and audit a gate's copy of a GATES file against its gate-time generated modules, whose
+    model bindings must be the declared ones (`premises.gate_binding_errors`): the premise index
+    reads the declaration. After the audit the index must list every premise of the file's compiled
+    theorems (`premises.compare_gate`). `sources` has these modules' sources (default: `lean_path`).
 
     The gates of one script run re-audit the same Lake-built library: `replay_cache` (a file in the
     run's own temporary directory, so nothing outlives the run) shares their replays, keyed as
@@ -945,21 +950,36 @@ def gate(source: Path, root: Path, lean_path: Path, output: Path, replay_cache: 
     copied = [f for f in GATES if Path(f).name == source.name and (ROOT / f).read_bytes() == source.read_bytes()]
     if not copied:
         raise ValueError(f"{source} is not a copy of a gate-audited file {sorted(GATES)}")
-    _, units = universe()
+    premises = premises_module()
+    config = premises.load_config(ROOT / premises.CONFIG)
+    repo = premises.load_repository(ROOT, config)
+    _, units = universe(repo=repo)
     by_file = {u.file: u for u in units}
+    sources = sources or lean_path
     lib = output / "lib"
     module = module_of(str(source), str(root))
     if module.split(".")[0] in RESERVED:
         # Lean searches the built package first, so a directory there hides this module.
         raise ValueError(f"{source}: module {module} has the name of a package or toolchain root; rename the file")
+    made = {m for u in closure([by_file[copied[0]]], by_file) for m in u.made}
+    errors = [e for m in sorted(made) for e in premises.gate_binding_errors(ROOT, config, m, sources)]
+    if errors:
+        return {"schema_version": 1, "status": "fail", "errors": errors}
     error = compile_unit(str(source), str(root), lib / (module.replace(".", "/") + ".olean"), [lib, lean_path],
                          output / "compile.log", native=native_code(closure_lake(by_file[copied[0]], by_file)))
     if error:
         return {"schema_version": 1, "status": "fail", "errors": [error]}
     result = audit_modules([module], [lib, lean_path], output / "assurance.json", replay_cache)
-    ok = result["status"] == "pass" and not result["exit_code"] and result["theorem_count"] > 0
-    return {"schema_version": 1, "status": "pass" if ok else "fail", "audits": [result],
-            "errors": [] if ok else result["violations"] or ["no audited theorem"]}
+    if result["status"] != "pass" or result["exit_code"] or not result["theorem_count"]:
+        return {"schema_version": 1, "status": "fail", "audits": [result],
+                "errors": result["violations"] or ["no audited theorem"]}
+    compared = premises.compare_gate(repo, assurance_report.load(output / "assurance.json"), module, copied[0], sources)
+    write_report(output / "premises.json", compared)
+    wider = compared["wider"]
+    print(f"premises of {copied[0]}: {compared['theorem_count']} compiled theorems, "
+          f"{compared['source_gap_count']} with gaps in the index; it lists "
+          f"{sum(map(len, wider.values()))} premises beyond the graph, for {len(wider)} of them", file=sys.stderr)
+    return {"schema_version": 1, "status": compared["status"], "audits": [result], "errors": compared["errors"]}
 
 
 def main(argv=None) -> int:
@@ -977,6 +997,8 @@ def main(argv=None) -> int:
     gate_cmd.add_argument("file", help="the gate's copy of a GATES file")
     gate_cmd.add_argument("--root", required=True, help="`lean -R` root of the copied file")
     gate_cmd.add_argument("--lean-path", type=Path, required=True, help="directory with the generated oleans")
+    gate_cmd.add_argument("--sources", type=Path,
+                          help="directory with the sources of the gate-time modules (default: --lean-path)")
     gate_cmd.add_argument("--output-dir", type=Path, required=True)
     gate_cmd.add_argument("--replay-cache", type=Path,
                           help="kernel-replay cache shared by the gates of one script run (a fresh file in its "
@@ -1004,7 +1026,8 @@ def main(argv=None) -> int:
                 report = audit(output, not args.no_build, args.shipped, cache)
             else:
                 report = gate(Path(args.file).resolve(), Path(args.root).resolve(), args.lean_path.resolve(),
-                              output, args.replay_cache and args.replay_cache.resolve())
+                              output, args.replay_cache and args.replay_cache.resolve(),
+                              sources=args.sources and args.sources.resolve())
     except (OSError, ValueError, KeyError, RuntimeError) as error:
         print(f"theorem universe error: {error}", file=sys.stderr)
         return 2

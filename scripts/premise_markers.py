@@ -1,8 +1,8 @@
-"""The translator's caller-obligation markers (W1; docs/premises.md ALC-09, IOM-01).
+"""The translator's caller-obligation markers (W1; docs/premises.md IOM-01).
 
-`Air2Lean/Emit.lean` (`interfacePremiseMarker`) writes `-- air2lean-premises: {"ALC-09":[0]}`
-on the line before each generated `def` with a parameter that contains a `std.mem.Allocator`
-(ALC-09) or a `std.Io` (IOM-01), with the indices of those parameters. scripts/premises.py
+`Air2Lean/Emit.lean` (`interfacePremiseMarker`) writes `-- air2lean-premises: {"IOM-01":[0]}`
+on the line before each generated `def` with a parameter that contains a `std.Io` (IOM-01),
+with the indices of those parameters. scripts/premises.py
 derives the premises from them per theorem; proof receipts and scripts/claims.py list them per
 audited theorem (`caller_obligations`). It also reads the translator's metadata of a generated
 module (`generated_module`: namespace and model bindings), from which scripts/assumptions.py
@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import re
+from typing import NamedTuple
 
 MARKER = "-- air2lean-premises:"
 MARKER_RE = re.compile(r"^-- air2lean-premises: (\{.*\})$")
@@ -66,6 +67,11 @@ def module_path(root: Path, module: str, *, source_files: dict[str, str] | None 
     return root / Path(*module.split(".")).with_suffix(".lean")
 
 
+def shown_path(root: Path, path: Path) -> str:
+    """`path` from `root`; the whole path of a module that a gate made outside it."""
+    return path.relative_to(root).as_posix() if path.is_relative_to(root) else str(path)
+
+
 class GeneratedMarkers:
     """The markers of generated modules, read once per module."""
 
@@ -90,7 +96,7 @@ class GeneratedMarkers:
     def of(self, module: str, name: str) -> dict:
         if module not in self.by_module:
             path = module_path(self.root, module, source_files=self.source_files)
-            named, errors = definitions(path.read_text(), str(path.relative_to(self.root))) \
+            named, errors = definitions(path.read_text(), shown_path(self.root, path)) \
                 if self.generated(module) and path.is_file() else ({}, [])
             self.errors += errors
             self.by_module[module] = named
@@ -101,6 +107,7 @@ class GeneratedMarkers:
 
 PROFILE_PREFIX = "-- air2lean-profile: "
 MODELS_MARKER = "-- air2lean-models: "
+INTERFACES_MARKER = "-- air2lean-interfaces: "
 GEN_NAME = re.compile(r"Gen(-[a-z]+(-[a-z0-9_]+)?)?\.lean")
 # Architecture-audit counterexamples (docs/architecture-audit): hand-written stand-ins for
 # translations, untrusted by design.
@@ -123,6 +130,50 @@ def is_generated(rel: str, first_line: str) -> bool:
     fixtures. scripts/gen-integrity.py requires every tracked one to equal fresh translator
     output, so its declarations are the translator's."""
     return not rel.startswith(AUDIT_FIXTURES) and is_translation(Path(rel).name, first_line)
+
+
+class Binding(NamedTuple):
+    """What one row of a model registry binds. The registry and the record of a translation both state
+    it; a row's signature and profile, which belong to one target, are left out."""
+    symbol: str                      # an interface row: the interface, its opened type and its contract
+    declarations: tuple[str, ...]    # what the translation names: implementation, contract, evidence
+    premise: str | None              # `extern.premise`, or an interface's premise
+    assumed: bool = False            # `trust: "assumed"`: its evidence is an axiom of the translation
+
+
+def model_binding(row: dict) -> Binding:
+    declarations = (row["implementation"], row["contract"], row.get("proof"))
+    return Binding(row["symbol"], tuple(d for d in declarations if d), (row.get("extern") or {}).get("premise"),
+                   row["trust"] == "assumed")
+
+
+def interface_binding(row: dict) -> Binding:
+    opened = row.get("struct") or row.get("function")
+    return Binding(f"{row['interface']} ({opened}, contract {row['contract']})", (), row["premise"])
+
+
+def record_rows(lines: list[str], rel: str) -> tuple[tuple, tuple]:
+    """The rows of a translation's models and interfaces records: its leading comment lines, before
+    `import`. A malformed record is an error, never an empty one."""
+    bindings: tuple = ()
+    interfaces: tuple = ()
+    for line in lines:
+        if not line.startswith("--"):
+            break
+        if line.startswith(MODELS_MARKER):
+            record = json.loads(line[len(MODELS_MARKER):])
+            if (not isinstance(record, dict) or record.get("schema") != 1
+                    or not isinstance(record.get("bindings"), list)
+                    or not all(isinstance(b, dict) for b in record["bindings"])):
+                raise ValueError(f"{rel}: unsupported air2lean-models record")
+            bindings = tuple(record["bindings"])
+        elif line.startswith(INTERFACES_MARKER):
+            record = json.loads(line[len(INTERFACES_MARKER):])
+            if (not isinstance(record, dict) or not isinstance(record.get("interfaces"), list)
+                    or not all(isinstance(i, dict) for i in record["interfaces"])):
+                raise ValueError(f"{rel}: unsupported air2lean-interfaces record")
+            interfaces = tuple(record["interfaces"])
+    return bindings, interfaces
 
 
 class GeneratedModule:
@@ -148,18 +199,7 @@ def generated_module(root: Path, rel: str) -> GeneratedModule | None:
     namespace = next((m.group(1) for line in lines if (m := NAMESPACE_RE.match(line))), "")
     declared = frozenset((m.group(1), m.group(2).replace("«", "").replace("»", ""))
                          for line in lines if (m := ASSUMED_RE.match(line)))
-    bindings: tuple = ()
-    for line in lines:
-        if not line.startswith("--"):
-            break  # The records are the leading comment lines, before `import`.
-        if line.startswith(MODELS_MARKER):
-            record = json.loads(line[len(MODELS_MARKER):])
-            if (not isinstance(record, dict) or record.get("schema") != 1
-                    or not isinstance(record.get("bindings"), list)
-                    or not all(isinstance(b, dict) for b in record["bindings"])):
-                raise ValueError(f"{rel}: unsupported air2lean-models record")
-            bindings = tuple(record["bindings"])
-    return GeneratedModule(namespace, bindings, declared)
+    return GeneratedModule(namespace, record_rows(lines, rel)[0], declared)
 
 
 def compiled_source_files(report: dict, root: Path) -> dict[str, str]:

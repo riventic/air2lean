@@ -401,11 +401,22 @@ class ReplayTests(unittest.TestCase):
             lake_imports = universe.closure_lake(by_file[gated], by_file)
             source = work / Path(gated).name
             source.write_bytes((ROOT / gated).read_bytes())
+            premises = universe.premises_module()
+            entries = premises.load_config(ROOT / premises.CONFIG)['generated_imports']
+            for made in {m for u in universe.closure([by_file[gated]], by_file) for m in u.made}:
+                # gate() reads what the gate-time module binds: nothing, and a record unless it is exempt.
+                exempt = isinstance(entries[made], dict) and 'no_record' in entries[made]
+                (work / f'{made}.lean').write_text('' if exempt else '-- air2lean-profile: {}\n')
             natives = []
             universe.compile_unit = lambda *a, native=(), **k: natives.append(native)
             universe.audit_modules = audit
             patched = mock.patch.object(universe, 'native_code', lambda lake: [f'--load-dynlib={",".join(lake)}'])
             patched.start()
+            compared = {'status': 'pass', 'errors': [], 'wider': {}, 'theorem_count': 1, 'source_gap_count': 0}
+            comparison = mock.patch.multiple(premises, compare_gate=lambda *a: compared)
+            comparison.start()
+            report = mock.patch.object(universe.assurance_report, 'load', lambda path: {})
+            report.start()
             try:
                 run = lambda name: universe.gate(source, work, work, work / name, cache)
                 self.assertEqual(run('a')['status'], 'pass')
@@ -420,7 +431,13 @@ class ReplayTests(unittest.TestCase):
                 digests['Lib'] = 'l2'  # a changed artifact drops the cache: everything replays again
                 self.assertEqual(run('c')['status'], 'pass')
                 self.assertEqual(self.checked(), sorted([module, 'Lib', 'Other']))
+                # A premise that the index lacks fails a gate whose audit passed.
+                compared |= {'status': 'fail', 'errors': ['the premise index lacks IOM-01']}
+                failed = run('d')
+                self.assertEqual((failed['status'], failed['errors']), ('fail', ['the premise index lacks IOM-01']))
             finally:
+                report.stop()
+                comparison.stop()
                 patched.stop()
                 universe.compile_unit, universe.audit_modules = original
 
@@ -480,6 +497,26 @@ class ReplayTests(unittest.TestCase):
                 self.assertEqual(count('2'), [2])
         finally:
             universe.compile_unit = original
+
+    def test_a_gate_refuses_a_translation_that_binds_something_else(self):
+        """The premise index reads the bindings that assurance/premises.json declares, so a gate fails
+        before it compiles anything when its translation binds other rows, or when it has no source."""
+        gated = 'tests/roadmap/host-imports/HostProofs.lean'
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.object(universe, 'compile_unit', side_effect=AssertionError('compiled')):
+            work = Path(temp)
+            source = work / Path(gated).name
+            source.write_bytes((ROOT / gated).read_bytes())
+            run = lambda **where: universe.gate(source, work, work, work / 'out', **where)
+            self.assertRegex(run()['errors'][0], 'no source of HostImports.Gen')
+            (work / 'made/HostImports').mkdir(parents=True)
+            (work / 'made/HostImports/Gen.lean').write_text(
+                '-- air2lean-profile: {}\nimport ZigLean\nimport ZigLean.Env.Boxhub\n')
+            report = run(sources=work / 'made')
+            self.assertEqual(report['status'], 'fail')
+            self.assertEqual(len(report['errors']), 2, report)
+            for error, name in zip(report['errors'], ('log', 'panic')):
+                self.assertIn(f'declares a binding that the translation does not have: extern:boxhub_{name}', error)
 
     def test_a_gate_refuses_a_module_that_a_package_directory_hides(self):
         gated = sorted(universe.GATES)[0]
