@@ -122,7 +122,7 @@
         {"name": "wasm32-c-ulong-at-lp64-offset", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "wasm32-atomic-usize-store-eight-bytes", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
         {"name": "x64-atomic-usize-rmw-32-bit", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
-        {"name": "fba-wasm32-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
+        {"name": "fba-wasm32-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
         {"name": "wasm32-0141-usize-add-wraps", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-0141-c-long-add-unsigned", "path": "tests/roadmap/pointer-width/mutations.py", "category": "other"},
         {"name": "wasm32-0141-error-name-length-plus-one", "path": "tests/roadmap/pointer-width/mutations.py", "category": "layout"},
@@ -144,7 +144,7 @@
         {"name": "f80-arith-big-endian-only", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"},
         {"name": "f80-narrowing-admitted", "path": "tests/roadmap/pointer-width/f80_mutants.py", "category": "other"}
       ],
-      "note": "f80_mutants.py builds a translator whose f80-arithmetic rejection covers no unmodelled target, ignores x86_64's soft_float, covers big-endian targets only, or takes every @floatCast to f80 as a widening (docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md); test_cli.py's check_f80 (real wasm32 and x86_64 +soft_float exports of f80_ops.zig) misses an expected rejection on each. mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutant.sh deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
+      "note": "f80_mutants.py builds a translator whose f80-arithmetic rejection covers no unmodelled target, ignores x86_64's soft_float, covers big-endian targets only, or takes every @floatCast to f80 as a widening (docs/architecture-audit/2026-12-17-f80-arithmetic-unmodelled-targets.md); test_cli.py's check_f80 (real wasm32 and x86_64 +soft_float exports of f80_ops.zig) misses an expected rejection on each. mutations.py mutates the retained wasm32/x86_64/aarch64-linux translations; check.sh elaborates PointerWidth.Proofs against each and requires errors in the theorems of the changed fact; an atomics, vectors, cptrs or c_char mutant must change exactly its cases' lines against the native observation. alloc-fba/mutants.py deletes the 4-byte end_index store of the translated FixedBufferAllocator's wasm32 alloc; its Eval.lean #guards (the native results) fail. A std allocator model other than create/alloc/alignedAlloc/destroy/free and a 64-bit @returnAddress are rejected at 32 bits."
     },
     "T03": {
       "categories": [
@@ -3218,14 +3218,14 @@
         }
       ],
       "mutants": [
-        {"name": "fba-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "page-shrink-tail-kept-mapped", "path": "tests/roadmap/alloc-translated/mutant.sh", "category": "other"},
+        {"name": "fba-alloc-end-index-kept", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
+        {"name": "page-shrink-tail-kept-mapped", "path": "tests/roadmap/alloc-translated/mutants.py", "category": "other"},
         {"name": "alloc-arena", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
         {"name": "arena-retain-node-dropped", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
-        {"name": "budget-free-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
-        {"name": "budget-limit-off-by-one", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
-        {"name": "budget-no-rollback", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "failure-cleanup"},
-        {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutant.sh", "category": "other"},
+        {"name": "budget-free-keeps-count", "path": "tests/roadmap/alloc-budget/mutants.py", "category": "other"},
+        {"name": "budget-limit-off-by-one", "path": "tests/roadmap/alloc-budget/mutants.py", "category": "other"},
+        {"name": "budget-no-rollback", "path": "tests/roadmap/alloc-budget/mutants.py", "category": "failure-cleanup"},
+        {"name": "budget-resize-keeps-count", "path": "tests/roadmap/alloc-budget/mutants.py", "category": "other"},
         {"name": "slots-cut-not-advanced", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-pop-keeps-head", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
         {"name": "slots-size-off-by-one", "path": "tests/roadmap/alloc-slots/mutant.sh", "category": "other"},
@@ -3253,32 +3253,32 @@
       "mutants": [
         {
           "name": "fba-resize-failure-moves-end-index",
-          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "path": "tests/roadmap/alloc-fba/mutants.py",
           "category": "failure-cleanup"
         },
         {
           "name": "fba-resize-grow-keeps-end-index",
-          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "path": "tests/roadmap/alloc-fba/mutants.py",
           "category": "layout"
         },
         {
           "name": "fba-remap-failure-returns-pointer",
-          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "path": "tests/roadmap/alloc-fba/mutants.py",
           "category": "layout"
         },
         {
           "name": "fba-realloc-moved-keeps-old",
-          "path": "tests/roadmap/alloc-fba/mutant.sh",
+          "path": "tests/roadmap/alloc-fba/mutants.py",
           "category": "other"
         },
         {
           "name": "page-remap-failure-unmaps-old",
-          "path": "tests/roadmap/alloc-translated/mutant.sh",
+          "path": "tests/roadmap/alloc-translated/mutants.py",
           "category": "failure-cleanup"
         },
         {
           "name": "page-remap-keeps-old-length",
-          "path": "tests/roadmap/alloc-translated/mutant.sh",
+          "path": "tests/roadmap/alloc-translated/mutants.py",
           "category": "layout"
         }
       ],
@@ -5403,10 +5403,10 @@
         {"name": "outer-sum", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "outer-bound", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
         {"name": "measure", "path": "tests/roadmap/loop-tactics/nested/mutants.json", "category": "other"},
-        {"name": "fba-inv-fits-any", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "fba-inv-fits-none", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "fba-inv-buffer-short", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
-        {"name": "fba-inv-next-epoch", "path": "tests/roadmap/alloc-fba/mutant.sh", "category": "other"},
+        {"name": "fba-inv-fits-any", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
+        {"name": "fba-inv-fits-none", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
+        {"name": "fba-inv-buffer-short", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
+        {"name": "fba-inv-next-epoch", "path": "tests/roadmap/alloc-fba/mutants.py", "category": "other"},
         {"name": "arena-inv-sizes-odd", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
         {"name": "arena-inv-node-align", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
         {"name": "arena-inv-words-swapped", "path": "tests/roadmap/alloc-arena/mutants.py", "category": "other"},
@@ -5455,7 +5455,7 @@
         {"name": "list-gen-free-node-kept", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"},
         {"name": "list-gen-free-before-next", "path": "tests/roadmap/loop-tactics/lists/program-mutants.json", "category": "other"}
       ],
-      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutant.sh), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutants.py). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh). Each wrong program (program-mutants.json: the entries of the FixedBufferAllocator, the list functions, the queue's pop) gets no checking invariant when the invariants are generated again from it: the generator writes none, or the unchanged proof fails over what it writes (invgen_program_mutants.py)."
+      "note": "The generator is untrusted: each seeded wrong invariant, measure or credit count of the committed Inv.lean (mutants.json) must elaborate and make the fixture's Proof.lean fail inside its named theorems (invgen_mutants.py). Each wrong instance of the bump family in AllocFba/Inv.lean makes AllocFba.Full fail (tests/roadmap/alloc-fba/mutants.py), and each wrong instance of the node family in AllocArena/Inv.lean a module of ArenaSpec (tests/roadmap/alloc-arena/mutants.py). Each wrong alloc of the patched arena (a reservation or the child's size changed in the translated code) makes the walk of its loop fail (ArenaSpecFixed.Alloc). Each wrong instance of the wrapper family in AllocWrappers/Inv.lean (the limit or the count another word, a limit that the program does not keep, a word forgotten) and each wrong wrapper (a free that does not count off, a count raised unchecked, a word changed) makes AllocWrappers.Spec fail (tests/roadmap/alloc-wrappers/mutant.sh). Each wrong program (program-mutants.json: the entries of the FixedBufferAllocator, the list functions, the queue's pop) gets no checking invariant when the invariants are generated again from it: the generator writes none, or the unchanged proof fails over what it writes (invgen_program_mutants.py)."
     },
     "I01": {
       "categories": [

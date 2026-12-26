@@ -1957,6 +1957,9 @@ jobs:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
           AIR2LEAN_X86_64_EMU: qemu-x86_64-static
         run: bash tests/roadmap/alloc-translated/check.sh
+      - name: PageAllocator mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-translated/check-mutants.sh --group all
       # Allocator milestone 2: the lock-free ArenaAllocator translated with its child allocators,
       # one-thread results equal to the native run, obstructions O-A/O-E kernel-checked (O-E for every
       # FAllocSpec invariant: not_fallocSpec_arena), `free`,
@@ -1984,11 +1987,17 @@ jobs:
       - name: Translated FixedBufferAllocator against FAllocSpec
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-fba/check.sh
+      - name: FixedBufferAllocator mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-fba/check-mutants.sh --group all
       # M01: an allocator that a program defines itself (a byte budget over any child) meets the same
       # contract; a client that names no allocator, closed from the program's start; mutants.
       - name: A program's own allocator against the allocator contract
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
         run: bash tests/roadmap/alloc-budget/check.sh
+      - name: Budget allocator mutants
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
+        run: bash tests/roadmap/alloc-budget/check-mutants.sh --group all
       # M01: a program's own allocator with no child, a pool of slots over the program's buffer, meets the same
       # contract; the client of alloc-budget over it, closed from the program's start; mutants.
       - name: A program's own slot pool against the allocator contract
