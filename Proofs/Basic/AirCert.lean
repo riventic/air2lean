@@ -9831,9 +9831,9 @@ def enc_sum : Basic.sumExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
-theorem sum_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (env : Env) (st : Frame) (x5 : BitVec 64)
+theorem sum_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (s : Basic.sumLocals) (m : Zig.Mem) :
-    ((execIteration ⟨program, air_sum, args, call, (view_sum a0)⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
+    ((execIteration ⟨program, air_sum, args, call, (view_sum a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
     ⟨11, 1, (.bitcast false (.inst 5))⟩,
     ⟨12, 7, (.cmp .lt (.inst 10) (.inst 11))⟩,
@@ -9860,9 +9860,9 @@ theorem sum_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem sum_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (env : Env) (st : Frame) (x5 : BitVec 64)
+theorem sum_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
     (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (s : Basic.sumLocals) (m : Zig.Mem) :
-    ((execLoop ⟨program, air_sum, args, call, (view_sum a0)⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
+    ((execLoop ⟨program, air_sum, args, call, (view_sum a0), slots⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
     ⟨11, 1, (.bitcast false (.inst 5))⟩,
     ⟨12, 7, (.cmp .lt (.inst 10) (.inst 11))⟩,
@@ -9883,7 +9883,7 @@ theorem sum_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice)
       (fun r => (mapRes enc_sum (fun s : Basic.sumLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))) r, m)) <$> (Zig.loop (Basic.sum.loop7 a0 x5) Basic.sum.again7).run s := by
   unfold execLoop
   exact loop_comm_pure _ _ (Exit.again 7) Basic.sum.again7 enc_sum (fun s : Basic.sumLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3))))
-    (fun s m => sum_loop7_body call a0 p0 hs0 args env st x5 h0 h5 h1 h3 s m)
+    (fun s m => sum_loop7_body call a0 p0 hs0 args slots env st x5 h0 h5 h1 h3 s m)
     (by intro e; cases e <;> rfl) s m
 
 theorem sum_loop7_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (x5 : BitVec 64) (s : Basic.sumLocals) (r : Basic.sumExit × Basic.sumLocals)
@@ -9891,10 +9891,10 @@ theorem sum_loop7_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size
     Exit.again 7 (enc_sum r.1) = false ∧ exitOk [6] [] (enc_sum r.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 5 (Value.int false 64 x5)) 1 3 (.cell 1)) 3 4 (.cell 3))
   exact ok_transfer_pure (F := fun s : Basic.sumLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3))))
-    (fun m => sum_loop7_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (fun m => sum_loop7_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
     (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
 
-theorem sum_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem sum_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 1, (.bitcast false (.inst 8))⟩,
     ⟨11, 1, (.bitcast false (.inst 5))⟩,
@@ -9915,7 +9915,7 @@ theorem sum_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (
     ⟨23, 6, (.repeat 7)⟩])
     (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat)
     (hc1 : st.cells 1 = some (Value.int false 64 (Value.toBV 64 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
-    (execLoop ⟨program, air_sum, args, call, (view_sum a0)⟩ 7 B env).run st =
+    (execLoop ⟨program, air_sum, args, call, (view_sum a0), slots⟩ 7 B env).run st =
       StateT.lift (mapRes enc_sum (fun s : Basic.sumLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 64 s.total))) 3 (some (Value.int false 64 s.local3)))) <$>
         (Zig.loop (Basic.sum.loop7 a0 (Value.toBV 64 (env.val 5))) Basic.sum.again7).run { (default : Basic.sumLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }) := by
   subst hB
@@ -9925,7 +9925,7 @@ theorem sum_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (
   conv => lhs; rw [← e]
   apply StateT.ext; intro m
   rw [lift_map_run]
-  exact sum_loop7_comm call a0 (Value.toSlice (env.val 0)) hs0 args env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Basic.sumLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
+  exact sum_loop7_comm call a0 (Value.toSlice (env.val 0)) hs0 args slots env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Basic.sumLocals) with total := (Value.toBV 64 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
 
 /-- `basic.sum` run with the items of its slices as a view equals the generated definition. -/
 theorem sum_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (hs0 : a0.size = p0.len.toNat) (m : Zig.Mem) :
@@ -9990,9 +9990,9 @@ def enc_totalWeightedTardiness : Basic.totalWeightedTardinessExit → Exit
   | .br7 => .br 7 .void
   | .rep8 => .rep 8
 
-theorem totalWeightedTardiness_loop8_body (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (args : List Value) (env : Env) (st : Frame) 
+theorem totalWeightedTardiness_loop8_body (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) 
     (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (h5 : env 5 = some (6, .cell 5)) (s : Basic.totalWeightedTardinessLocals) (m : Zig.Mem) :
-    ((execIteration ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0)⟩ (Array.toList #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
+    ((execIteration ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0), slots⟩ (Array.toList #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
     ⟨10, 7, (.load (.inst 5))⟩,
     ⟨59, 2, (.line 5)⟩,
     ⟨11, 7, (.sliceLen (.inst 0))⟩,
@@ -10048,9 +10048,9 @@ theorem totalWeightedTardiness_loop8_body (m₀ : Zig.Mem) (a0 : Array (struct_b
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem totalWeightedTardiness_loop8_comm (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (args : List Value) (env : Env) (st : Frame) 
+theorem totalWeightedTardiness_loop8_comm (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) 
     (h0 : env 0 = some (0, (Value.slice p0))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (h5 : env 5 = some (6, .cell 5)) (s : Basic.totalWeightedTardinessLocals) (m : Zig.Mem) :
-    ((execLoop ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0)⟩ 8 #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
+    ((execLoop ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0), slots⟩ 8 #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
     ⟨10, 7, (.load (.inst 5))⟩,
     ⟨59, 2, (.line 5)⟩,
     ⟨11, 7, (.sliceLen (.inst 0))⟩,
@@ -10100,7 +10100,7 @@ theorem totalWeightedTardiness_loop8_comm (m₀ : Zig.Mem) (a0 : Array (struct_b
       (fun r => (mapRes enc_totalWeightedTardiness (fun s : Basic.totalWeightedTardinessLocals => (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i)))) r, m)) <$> (Zig.loop (Basic.totalWeightedTardiness.loop8 a0) Basic.totalWeightedTardiness.again8).run s := by
   unfold execLoop
   exact loop_comm_pure _ _ (Exit.again 8) Basic.totalWeightedTardiness.again8 enc_totalWeightedTardiness (fun s : Basic.totalWeightedTardinessLocals => (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i))))
-    (fun s m => totalWeightedTardiness_loop8_body m₀ a0 p0 hs0 r0 args env st  h0 h1 h3 h5 s m)
+    (fun s m => totalWeightedTardiness_loop8_body m₀ a0 p0 hs0 r0 args slots env st  h0 h1 h3 h5 s m)
     (by intro e; cases e <;> rfl) s m
 
 theorem totalWeightedTardiness_loop8_exits (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0)  (s : Basic.totalWeightedTardinessLocals) (r : Basic.totalWeightedTardinessExit × Basic.totalWeightedTardinessLocals)
@@ -10108,10 +10108,10 @@ theorem totalWeightedTardiness_loop8_exits (m₀ : Zig.Mem) (a0 : Array (struct_
     Exit.again 8 (enc_totalWeightedTardiness r.1) = false ∧ exitOk [7] [] (enc_totalWeightedTardiness r.1) = true := by
   let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 1 3 (.cell 1)) 3 5 (.cell 3)) 5 6 (.cell 5))
   exact ok_transfer_pure (F := fun s : Basic.totalWeightedTardinessLocals => (Frame.setCell (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i))))
-    (fun m => totalWeightedTardiness_loop8_comm m₀ a0 p0 hs0 r0 [] env {}  (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (fun m => totalWeightedTardiness_loop8_comm m₀ a0 p0 hs0 r0 [] [] env {}  (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
     (execLoop_ok _ 8 _ env [7] [] (by simp [wfBody, wfInst, wfCases])) r hr
 
-theorem totalWeightedTardiness_loop8 (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem totalWeightedTardiness_loop8 (m₀ : Zig.Mem) (a0 : Array (struct_basic'Job)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨9, 2, (.block #[⟨58, 2, (.line 5)⟩,
     ⟨10, 7, (.load (.inst 5))⟩,
     ⟨59, 2, (.line 5)⟩,
@@ -10161,7 +10161,7 @@ theorem totalWeightedTardiness_loop8 (m₀ : Zig.Mem) (a0 : Array (struct_basic'
     ⟨49, 8, (.repeat 8)⟩])
     (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (5, .cell 3)) (h5 : env 5 = some (6, .cell 5)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 (Value.toSlice (env.val 0))) = pure a0)
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) (hc5 : st.cells 5 = some (Value.int false 64 (Value.toBV 64 (st.cell 5)))) :
-    (execLoop ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0)⟩ 8 B env).run st =
+    (execLoop ⟨program, air_totalWeightedTardiness, args, (viewGen m₀), (view_totalWeightedTardiness a0), slots⟩ 8 B env).run st =
       StateT.lift (mapRes enc_totalWeightedTardiness (fun s : Basic.totalWeightedTardinessLocals => (Frame.setCell (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.cost))) 5 (some (Value.int false 64 s.i)))) <$>
         (Zig.loop (Basic.totalWeightedTardiness.loop8 a0) Basic.totalWeightedTardiness.again8).run { (default : Basic.totalWeightedTardinessLocals) with t := (Value.toBV 32 (st.cell 1)), cost := (Value.toBV 64 (st.cell 3)), i := (Value.toBV 64 (st.cell 5)) }) := by
   subst hB
@@ -10171,7 +10171,7 @@ theorem totalWeightedTardiness_loop8 (m₀ : Zig.Mem) (a0 : Array (struct_basic'
   conv => lhs; rw [← e]
   apply StateT.ext; intro m
   rw [lift_map_run]
-  exact totalWeightedTardiness_loop8_comm m₀ a0 (Value.toSlice (env.val 0)) hs0 r0 args env st  h0 h1 h3 h5 { (default : Basic.totalWeightedTardinessLocals) with t := (Value.toBV 32 (st.cell 1)), cost := (Value.toBV 64 (st.cell 3)), i := (Value.toBV 64 (st.cell 5)) } m
+  exact totalWeightedTardiness_loop8_comm m₀ a0 (Value.toSlice (env.val 0)) hs0 r0 args slots env st  h0 h1 h3 h5 { (default : Basic.totalWeightedTardinessLocals) with t := (Value.toBV 32 (st.cell 1)), cost := (Value.toBV 64 (st.cell 3)), i := (Value.toBV 64 (st.cell 5)) } m
 
 /-- `basic.totalWeightedTardiness` run with the items of its slices as a view equals the generated definition. -/
 theorem totalWeightedTardiness_view (m₀ : Zig.Mem) (p0 : Zig.Slice) (a0 : Array (struct_basic'Job)) (hs0 : a0.size = p0.len.toNat) (r0 : readAt m₀ (Zig.readSlice (struct_basic'Job) 4 p0) = pure a0) (m : Zig.Mem) :

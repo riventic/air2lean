@@ -47,7 +47,7 @@ CERTIFIED = {
     'recursion': ['recursion.fact', 'recursion.gcd', 'recursion.isEven', 'recursion.isOdd'],
     'slices': ['slices.at', 'slices.bumpAt', 'slices.colorName', 'slices.failName', 'slices.prevItem', 'slices.second',
                'slices.sumSlice', 'slices.sumZ', 'slices.total'],
-    'threads': ['threads.bump', 'threads.swapFlag', 'threads.writeFlag'],
+    'threads': ['threads.bump', 'threads.disjoint', 'threads.race', 'threads.swapFlag', 'threads.writeFlag'],
     'vectors': ['vectors.sMod', 'vectors.sRem'],
 }
 
@@ -368,13 +368,8 @@ TRUSTED_ITEM_READS = {
 
 
 def check_no_escape_hatches():
-    paths = [ROOT / 'Air2Lean/Sem.lean', ROOT / 'Air2Lean/SemView.lean', ROOT / 'Air2Lean/SemAttr.lean',
-             ROOT / 'Air2Lean/SemNames.lean', ROOT / 'Air2Lean/SemConc.lean', ROOT / 'Air2Lean/SemSched.lean',
-             ROOT / 'Air2Lean/SemReads.lean', ROOT / 'Air2Lean/SemCallers.lean',
-             ROOT / 'Air2Lean/Certificate.lean',
-             ROOT / 'Air2Lean/CanonSem.lean', ROOT / 'Air2Lean/CanonCertificate.lean',
-             ROOT / 'Air2Lean/Renumber.lean', ROOT / 'Air2Lean/SemRewrite.lean',
-             ROOT / 'Air2Lean/RenumberProgram.lean',
+    paths = [*sorted((ROOT / 'Air2Lean').glob('Sem*.lean')), *sorted((ROOT / 'Air2Lean').glob('Canon*.lean')),
+             *sorted((ROOT / 'Air2Lean').glob('Renumber*.lean')), ROOT / 'Air2Lean/Certificate.lean',
              *(ROOT / 'Proofs' / ex.capitalize() / 'AirCert.lean' for ex in EXAMPLES)]
     for path in paths:
         code = re.sub(r'/-.*?-/|--[^\n]*', '', path.read_text(), flags=re.S)
