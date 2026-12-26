@@ -57,12 +57,13 @@ In `Io/Threaded.zig`, `async`, `await`, `cancel` and `checkCancel` differ only b
 - **Idempotent, as std documents.** `await`/`cancel` on a consumed future return the stored
   `result` without a sync op (`Future.awaitC_consumed`). The native fixture `awaitTwice`
   confirms this behaviour. A *second sequential* await is therefore not illegal.
-- **Not threadsafe.** Two threads that await one future concurrently race on the `Future`
-  value, or join a task they did not spawn. The result is `.illegal`. Only the spawner may
-  consume a future (`Thread.join`).
-- **Must be consumed.** Only `await`/`cancel` release the record and join the task. A spawner
-  that ends with an unconsumed future fails `checkJoinedByChild` (`.illegal`). The model
-  reports this as a leak.
+- **Any thread, one at a time.** A thread that `Io.async` happened before may await or cancel the
+  future (`Thread.handleOpen`, THR-11). `await` is not threadsafe: two threads that consume one
+  future concurrently race on the `Future` value or consume its task twice, and the result is
+  `.illegal`.
+- **Must be consumed.** Only `await`/`cancel` release the record and join the task. A future that
+  nobody consumed when `main` ends is a leak: `.illegal`, unless a detached thread still runs
+  (`Sched.State.leaks`).
 - **Execution.** `Io.async` promises no thread. As for `Io.Group.async`, the run's environment
   (`Zig.Env`, `docs/std-models.md`) picks the execution (`SyncOp.asyncChoice`,
   `Zig.asyncWithPolicyC`): a task thread (`Zig.asyncC`), or the caller at once
@@ -93,9 +94,9 @@ results are partial correctness over every oracle and every fuel (`Conc.run_soun
 - `cancelValue_result`: every result is `x +% 1` or `error.Canceled`. It is never another
   value (cancelation).
 - `second_await`, `consumed_reads_back`: idempotence.
-- `leak_illegal`, `foreignAwait_illegal`, `doubleAwait_illegal`: kernel-checked schedules
-  (`decide +kernel`) that report `.illegal`. `join_foreign_illegal` is the model rule behind
-  them.
+- `leak_illegal`, `doubleAwait_illegal`: kernel-checked schedules (`decide +kernel`) that report
+  `.illegal`. `foreignAwait_ok`: a second thread consumes the future. `join_foreign_illegal`: a
+  thread that the spawn did not happen before cannot.
 
 `Futures/Strict.lean` proves `awaitValue_safe`, `awaitError_safe`, `cancelValue_safe`,
 `awaitOwned_safe` and `awaitPair_safe` over both translations. For every schedule and fuel with
@@ -124,9 +125,11 @@ reject an incomplete search when the run limit is reached.
 
 `Futures/Runtime.lean` and `FallibleRuntime.lean` enumerate **every** schedule (and policy
 choice) of each fixture and of the negative clients. Both cancel outcomes occur. Every schedule
-of leak, foreign await and concurrent double await is `.illegal`. `native.zig` runs the same
+of the leak and of the concurrent double await is `.illegal`, and every schedule of the await by
+another thread returns. `native.zig` runs the same
 source on stock Zig 0.17.1 or 0.16.0 `Io.Threaded` (`check.sh --native`), with assigned tasks and
-with `async_limit = .nothing`.
+with `async_limit = .nothing`. It also awaits and cancels futures from a `std.Thread` that did not
+start the task.
 
 The AIR of both versions is exported by `scripts/fixture-exports.py` from `exports.json`. The
 retained `Futures/Gen.lean` and `FuturesEnv17/Gen.lean` are the 0.17.1 translations. `check.sh` translates both exports and
@@ -178,6 +181,7 @@ translation, a task that hides its error and a parent that ignores the task's co
   `Io.Group.cancel` (C05, [std-models.md](std-models.md#spurious-wakeups-and-cancelation)) shares
   the request set `Mem.cancels`: its requests are also delivered at cancelable futex waits and
   `Io.Group.await`, and at `Io.checkCancel` when a group task reaches it.
-- Only the spawning thread may consume a future. std allows a future value to be moved to and
-  awaited by another thread. The model rejects that as `.illegal`.
+- The all-schedules proof rules have one consumer of futures, `main` (`Future.Inv` gives it the
+  table of pending tasks). An await by another thread runs in the model (`foreignAwait_ok`), but no
+  proof rule covers it yet ([open](engine-ledger.md#row-io-future-contract)).
 - The model has no fairness, termination, timing or native allocator claim.

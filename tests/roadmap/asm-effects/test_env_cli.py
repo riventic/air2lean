@@ -9,6 +9,7 @@ Never builds or invokes compilers.
 """
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -213,6 +214,15 @@ def check_isa_coverage(binary, retained):
     by_semantics = {}
     for entry in table["allowlist"]:
         by_semantics.setdefault(entry["semantics"], []).append(entry["template"])
+    # Every modelled instruction has a row in the provenance table of the design record.
+    record = (HERE.parents[2] / "docs/research/A02.md").read_text().split("### Provenance of the modelled instructions")[1]
+    record = record.split("\n### ")[0]
+    rows = {arch: set(re.findall(r"`([^`]+)`", "".join(
+        line.split("|")[2] for line in record.splitlines() if line.startswith(f"| {arch} "))))
+        for arch in ("x86_64", "aarch64")}
+    assert rows["x86_64"] == {*table["instructions"], *table["string_instructions"],
+                               *table["vector_instructions"]}, rows["x86_64"]
+    assert rows["aarch64"] == set(table["aarch64_instructions"]), rows["aarch64"]
     # A02 phase 5: the `rep` string blocks are covered too, so no entry stays an opaque.
     assert "opaque" not in by_semantics, by_semantics
     assert len(by_semantics["isa"]) == 14, by_semantics

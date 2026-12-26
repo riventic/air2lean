@@ -132,6 +132,10 @@ class RegistryTests(unittest.TestCase):
                 bad['theorems'][key] = entry
                 with self.assertRaisesRegex(ValueError, message):
                     self.load(bad)
+        # A check's theorem over the certificate of one program names that program's version.
+        one = copy.deepcopy(self.registry)
+        one['theorems']['WholeProgram::WholeProgram.both_whole'] = dict(BOTH, zig_versions=EVERY[-1:])
+        self.load(one)
         bad = copy.deepcopy(self.registry)
         bad['non_numerical'][key] = 'both'
         with self.assertRaisesRegex(ValueError, 'both labeled and exempt'):
@@ -243,6 +247,18 @@ class SourceTests(unittest.TestCase):
                          ['ZigLean.Float.Fixture::Zig.fmt_fact: numerical theorem lacks a float-semantics label'])
         write(self.root / 'Proofs/Ex/More.lean', 'theorem added (x : Zig.F32) : x = x := rfl\n')
         self.assertEqual(self.problems(), ['Proofs.Ex.More::added: numerical theorem lacks a float-semantics label'])
+
+    def test_a_generated_certificate_needs_no_entry(self):
+        # Its label is its module's, read from the dialect it records.
+        theorem = 'theorem f_rt (x : Zig.F32) : x = x := rfl\n'
+        for name, version, want in (
+                ('Cert', 'v0_15_2', []),
+                ('Unread', 'next', ['Proofs.Unread.AirCert::f_rt: numerical theorem lacks a float-semantics label'])):
+            with self.subTest(name=name):
+                path = self.root / f'Proofs/{name}/AirCert.lean'
+                write(path, f'(@_root_.Air2Lean.Dialect.mk\n@_root_.Air2Lean.ZigVersion.{version}\n"x86_64"\n"linux"\n' + theorem)
+                self.assertEqual(self.problems(), want)
+                path.unlink()
 
     def test_mutual_end_keeps_namespace(self):
         write(self.root / 'Proofs/Ex/Mutual.lean', 'namespace Ex\n\nmutual\ndef a : Nat := 0\nend\n\n'
@@ -421,6 +437,20 @@ class GraphTests(unittest.TestCase):
             with self.subTest(name=name, entry=entry):
                 report = self.report(self.raw([(name, dependencies)], extra), self.labels(**{name: entry}))
                 self.assertEqual(self.classes(report), [(name, 'float-semantics-mismatch')])
+
+    def test_fast_label_is_for_flagged_operations(self):
+        """`fast-envelope` exactly for what reaches the model of the flagged operations (F03, MTH-09)."""
+        fast = dict(IEEE, semantics='fast-envelope')
+        extra = [self.node('Zig.Float.fastObserve', 'ZigLean.Float.FastOps', ['Zig.Float.add']),
+                 self.node('Zig.FExpr.Permitted', 'ZigLean.Float.Fast', ['Zig.Float.roundRat'])]
+        report = self.report(self.raw([('spec', ['Zig.Float.fastObserve'])], extra), self.labels(spec=fast))
+        self.assertEqual(report['status'], 'pass', report['violations'])
+        self.assertEqual(report['float_semantics']['labels'], {'fast-envelope': 1})
+        for dependency, entry in [('Zig.Float.fastObserve', IEEE), ('Zig.Float.add', fast),
+                                  ('Zig.FExpr.Permitted', fast)]:
+            with self.subTest(dependency=dependency, entry=entry):
+                report = self.report(self.raw([('spec', [dependency])], extra), self.labels(spec=entry))
+                self.assertEqual(self.classes(report), [('spec', 'float-semantics-mismatch')])
 
     def test_contract_label_names_the_assumed_implementation(self):
         """`libm-contract@open` for a contract that is a hypothesis, `@<platform>` exactly with

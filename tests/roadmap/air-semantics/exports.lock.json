@@ -9,6 +9,7 @@
   "manifest_sha256": "992c515160053cc45a9bb6bedd049f48acab62b4d194542184a0ef47bc7dfcd6",
   "schema": 1,
   "sources_sha256": {
+    "atomics.zig": "aadcf959fa393c39b3685d4184540c5c9222ed0b0ca1afa41a9ec566cae8980a",
     "caller/basic.zig": "d3a52d147bbd32b825493f7b7ffa67bae44354f15d73cf3eedb11799dd142e91",
     "poison/probe.zig": "02f5a7e2385011ec5d380bfbfe90bab6dacfc1f3872fc96544b265a1cc74de8f"
   }

@@ -130,7 +130,7 @@ theorem frame_unframed (records : Array Identity.Record) :
   have hrecursive := recursive_false_of_rows records (program_rows records)
   simp only [Program.framed, hrecursive, Bool.false_and]
 
-def oracle : Oracle := fun _ _ => pure (.cell 11)
+def oracle : Oracle := fun _ _ => pure (.cell 11 0 [])
 
 theorem identity_not_panic : panicOf? "canon.identity" = none := by rfl
 
@@ -185,7 +185,7 @@ theorem ref_argument_stuck (prog : Prog) (o : Oracle) (f : Func) (args : List Va
   have hno : argsOk f f.params.toList args ≠ true := fun ha => by
     have := List.all_eq_true.mp (Renumber.noCell_of_argsOk f _ _ ha) _ h
     cases this
-  simp only [execFunc, hno, ↓reduceIte, Bool.false_eq_true]
+  simp only [execFunc, hno, ↓reduceIte, Bool.false_eq_true, mem_memM]
 
 def source : String := r#"{
   "schema": 11, "zig_version": "0.17.1", "name": "canon.caller", "params": [1], "ret": 0,

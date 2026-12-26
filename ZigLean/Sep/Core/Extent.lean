@@ -512,6 +512,37 @@ theorem frame (h : EUpd P P') : EUpd (P ⋆ R) (P' ⋆ R) := by
 theorem frameL (h : EUpd P P') : EUpd (R ⋆ P) (R ⋆ P') :=
   trans (of_imp fun _ h => sep_comm h) (trans (frame h) (of_imp fun _ h => sep_comm h))
 
+/-! ### Shared environment fragments (`docs/sep-full-state.md` §Environment fragments) -/
+
+/-- **The owner of an environment component shares it**, for good: nobody can hold it exclusively
+again. -/
+theorem envOwn_share {k : EnvKey} {v : k.Val} : EUpd (envOwn k v) (envSeen k v) := fun m r rF hh hp _ => by
+  obtain ⟨r₂, he, rfl⟩ := envOwn_sep_elim (sep_emp.mpr hp)
+  exact ⟨_, hh.envCell (g' := (Ghost.envAt k (.seen v)).add r₂.gh) k
+    (Ghost.ext rfl rfl rfl rfl rfl rfl) (hh.ghost.2.2.2.shareEnv (Ghost.envAt_add_env k _ r₂.gh rF.gh)
+      (Ghost.envAt_add_env k _ r₂.gh rF.gh)), sep_emp.mp (envFrag_sep_intro he)⟩
+
+/-- **A shared fragment is duplicable**, and the copy may name any value that the component had
+reached before. -/
+theorem envSeen_split {k : EnvKey} {v w : k.Val} (hw : k.Le w v) :
+    EUpd (envSeen k v) (envSeen k v ⋆ envSeen k w) := fun m r rF hh hp _ => by
+  obtain ⟨r₂, -, rfl⟩ := envFrag_sep_elim (sep_emp.mpr hp)
+  exact ⟨_, hh.envCell (g' := (Ghost.envAt k (.seen w)).add ((Ghost.envAt k (.seen v)).add r₂.gh)) k
+    (by rw [Ghost.add_assoc, Ghost.envAt_add_eq])
+    (hh.ghost.2.2.2.addSeen hw (Ghost.envAt_add_env k _ r₂.gh rF.gh)
+      fun x => by simp [Nat.add_assoc]), sep_comm (envFrag_sep_intro hp)⟩
+
+theorem envSeen_dup {k : EnvKey} {v : k.Val} : EUpd (envSeen k v) (envSeen k v ⋆ envSeen k v) :=
+  envSeen_split (.refl v)
+
+/-- A shared fragment can be dropped. -/
+theorem envSeen_drop {k : EnvKey} {v : k.Val} : EUpd (envSeen k v ⋆ R) R :=
+  dropL fun _ h => ⟨h.1, h.2.1, by rw [h.2.2]; exact ⟨fun _ _ => rfl, fun _ => SCell.empty_zero⟩⟩
+
+/-- A shared fragment may be weakened to an earlier value. -/
+theorem envSeen_mono {k : EnvKey} {v w : k.Val} (hw : k.Le w v) : EUpd (envSeen k v) (envSeen k w) :=
+  trans (envSeen_split hw) envSeen_drop
+
 /-- An update from each witness of an existential. -/
 theorem ex {γ : Type} {P : γ → FAssn} (h : ∀ x, EUpd (P x ⋆ R) P') : EUpd (FAssn.ex P ⋆ R) P' :=
   fun m r rF hh hp hs => by obtain ⟨x, hx⟩ := sep_ex.mp hp; exact h x m r rF hh hx hs

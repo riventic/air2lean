@@ -171,8 +171,7 @@ modules=$work/modules
 gens=()
 # pointer_width.zig's allocator is an open interface (docs/interfaces.md): the vtable's entries are
 # the environment's.
-open_allocator=(--allocator-model translated
-  --model-registry tests/roadmap/interfaces/registry-alloc.json)
+open_allocator=(--model-registry tests/roadmap/interfaces/registry-alloc.json)
 translate() {  # translate AIR NAMESPACE PREFIX [ARG...]: the fresh translation is the retained one
   local gen=${2//.//}/Gen.lean
   mkdir -p "$(dirname "$modules/$gen")"

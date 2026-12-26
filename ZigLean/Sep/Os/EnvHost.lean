@@ -105,14 +105,6 @@ theorem byteValues?_received_extract (b : List UInt8) (i j : Nat) :
   rw [Linux.received_eq, Array.toList_extract, List.extract_eq_take_drop, List.toList_toArray,
     ← List.map_drop, ← List.map_take, Linux.byteValues?_map]
 
-/-- A pointer into the block of `q`, at or after `q`, is `q` moved by their distance. -/
-theorem add_off_sub {p q : Ptr} (hpb : p.block = q.block) (hpo : q.off ≤ p.off) :
-    q.add ((p.off - q.off).toNat : Nat) = p := by
-  obtain ⟨pb, po⟩ := p
-  obtain ⟨qb, qo⟩ := q
-  simp only [Ptr.add, Ptr.mk.injEq] at hpb hpo ⊢
-  exact ⟨hpb.symm, by omega⟩
-
 /-- The `n` bytes from the pointer `p` on of a buffer `buf` at `q` (what a write at `p` offers). -/
 def offered (buf : List UInt8) (q p : Ptr) (n : Nat) : List UInt8 :=
   (buf.drop (p.off - q.off).toNat).take n

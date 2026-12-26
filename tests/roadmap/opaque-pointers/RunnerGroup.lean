@@ -1,11 +1,11 @@
 -- Appended by check.sh after RunnerHandles.lean to the GroupHandles translation of
--- `air-group/<version>` (group_handles.zig): the rows that both allocator models translate.
+-- `air-group/<version>` (group_handles.zig): the rows that translate.
 private def m0 : Mem := GroupHandles.mem0 .fresh
 
 private def unreadable {α : Type} (what : String) (x : ConcM GroupHandles.Tgt α) : IO Unit :=
   noValue what GroupHandles.dispatch m0 x
 
-/-- The rows of the audit table that translate in both allocator models, and the controls. -/
+/-- The rows of the audit table that translate, and the controls. -/
 def groupRows : IO Unit := do
   unreadable "null test of token" (GroupHandles.hasToken ⟨⟩)
   unreadable "integer of token" (GroupHandles.tokenInt ⟨⟩)

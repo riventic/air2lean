@@ -1,5 +1,6 @@
 -- air2lean AIR semantics certificate (docs/air-semantics.md). Generated; do not edit.
 import Air2Lean.SemCallers
+import Air2Lean.SemLocals
 import Air2Lean.SemNames
 import Proofs.Slices.Gen
 
@@ -20,7 +21,7 @@ Outside the certificate fragment:
 * `slices.factorial`: inst 7: an instruction outside the fragment
 * `slices.fill`: inst 3: an instruction outside the fragment
 * `slices.indexOfScalar`: inst 10: an access through a pointer outside the fragment
-* `slices.lenOr`: a parameter that is not an integer, bool, enum, error, plain pointer or slice
+* `slices.lenOr`: a parameter that is not an integer, float, bool, vector, enum, error, plain pointer, slice or struct of these
 * `slices.localArr`: inst 2: an operand outside the fragment
 * `slices.reverse`: inst 10: a register local read before it is set
 * `slices.sentinelArr`: inst 14: a load of a type outside the fragment
@@ -1152,7 +1153,6 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -2121,7 +2121,6 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -3777,7 +3776,6 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -4662,7 +4660,6 @@ def source_3 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -6043,7 +6040,6 @@ def source_4 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -7769,7 +7765,6 @@ def source_5 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -9912,7 +9907,6 @@ def source_6 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -11201,7 +11195,6 @@ def source_7 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -12550,7 +12543,6 @@ def source_8 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -13461,7 +13453,6 @@ def source_9 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -15592,7 +15583,6 @@ def source_10 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -17041,7 +17031,6 @@ def source_11 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -18818,7 +18807,6 @@ def source_12 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -20079,7 +20067,6 @@ def source_13 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -23645,7 +23632,6 @@ def source_14 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -24830,7 +24816,6 @@ def source_15 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -27590,7 +27575,6 @@ def source_16 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -29675,7 +29659,6 @@ def source_17 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -31749,7 +31732,6 @@ def source_18 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -33596,7 +33578,6 @@ def source_19 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -35813,7 +35794,6 @@ def source_20 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -36900,7 +36880,6 @@ def source_21 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -37121,6 +37100,39 @@ theorem enum_slices'Color.tagName (v : enum_slices'Color) :
   cases v <;> rfl
 attribute [local air_sem] enum_slices'Color.tagName
 
+theorem air_at_slots : slotsOf air_at = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_at_slots
+
+theorem air_bumpAt_slots : slotsOf air_bumpAt = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_bumpAt_slots
+
+theorem air_colorName_slots : slotsOf air_colorName = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_colorName_slots
+
+theorem air_failName_slots : slotsOf air_failName = [] := slotsOf_flat 3 (by decide +kernel)
+attribute [local air_sem ↓] air_failName_slots
+
+theorem air_prevItem_slots : slotsOf air_prevItem = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_prevItem_slots
+
+theorem air_second_slots : slotsOf air_second = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_second_slots
+
+theorem air_sumSlice_slots : slotsOf air_sumSlice = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_sumSlice_reg1 : regAlloc air_sumSlice 1 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumSlice_reg3 : regAlloc air_sumSlice 3 4 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_sumSlice_slots air_sumSlice_reg1 air_sumSlice_reg3
+attribute [local air_sem] air_sumSlice_reg1 air_sumSlice_reg3
+
+theorem air_sumZ_slots : slotsOf air_sumZ = [] := slotsOf_flat 5 (by decide +kernel)
+theorem air_sumZ_reg1 : regAlloc air_sumZ 1 5 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_sumZ_reg3 : regAlloc air_sumZ 3 6 = true := regAlloc_flat 5 (by decide +kernel)
+attribute [local air_sem ↓] air_sumZ_slots air_sumZ_reg1 air_sumZ_reg3
+attribute [local air_sem] air_sumZ_reg1 air_sumZ_reg3
+
+theorem air_total_slots : slotsOf air_total = [] := slotsOf_flat 1 (by decide +kernel)
+attribute [local air_sem ↓] air_total_slots
+
 theorem errorName (e : Zig.ErrName) :
     errorNameIn [("Empty", 5), ("TooLong", 6)] e = Value.slice <$> Slices.errorNameOf e := by
   simp only [errorNameIn, Slices.errorNameOf, Cert.map_ite, Cert.map_throw, map_pure]
@@ -37130,6 +37142,7 @@ attribute [local air_sem] errorName
 theorem callee_0 : panicOf? "debug.FullPanic((function 'defaultPanic')).outOfBounds" = some .outOfBounds := rfl
 theorem callee_1 : panicOf? "debug.FullPanic((function 'defaultPanic')).invalidEnumValue" = some .panic := rfl
 theorem callee_2 : panicOf? "slices.sumSlice" = none := rfl
+theorem bound_2 : threadFn? "slices.sumSlice" .std = none := (rfl)
 
 /-- The certified functions, by fully qualified name. -/
 def table : Table := [
@@ -37327,6 +37340,7 @@ theorem air_sumZ_body : air_sumZ.body =
 theorem air_sumZ_types : air_sumZ.types = #[(.ptr "many" true 10), (.int false 32), (.ptr "one" false 0), .void, (.ptr "one" true 0), (.ptr "one" false 1), (.ptr "one" false 7), (.int false 64), .noreturn, (.ptr "one" true 10), (.int false 8), .bool] := rfl
 theorem air_sumZ_layouts : air_sumZ.layouts = #[{ size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := true, sentinelByte := (some 0), isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 1), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_sumZ_params : air_sumZ.params = #[0] := rfl
+theorem air_sumZ_ioModel : air_sumZ.ioModel = .std := rfl
 
 /-- The generated exits of `slices.sumZ` as AIR exits. -/
 def enc_sumZ : Slices.sumZExit → Exit
@@ -37335,9 +37349,9 @@ def enc_sumZ : Slices.sumZExit → Exit
   | .br5 => .br 5 .void
   | .rep6 => .rep 6
 
-theorem sumZ_loop6_body (call : Oracle) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1)) (h3 : env 3 = some (6, .cell 3)) (s : Slices.sumZLocals) (m : Zig.Mem) :
-    ((execIteration ⟨program, air_sumZ, args, call, (fun _ => none)⟩ (Array.toList #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
+theorem sumZ_loop6_body (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 [])) (s : Slices.sumZLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ (Array.toList #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
     ⟨9, 10, (.ptrElemVal (.inst 0) (.inst 8))⟩,
@@ -37362,16 +37376,16 @@ theorem sumZ_loop6_body (call : Oracle) (args : List Value) (env : Env) (st : Fr
     ⟨23, 8, (.repeat 6)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))).run m =
       ((fun r => (enc_sumZ r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.sum))) 3 (some (Value.int false 64 r.2.i))))) <$> (Slices.sumZ.loop6 x0).run s).run m := by
   conv => rhs; rw [Slices.sumZ.loop6]
-  simp only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, h0, h1, h3, Env.val, Frame.cell]
+  simp only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, h0, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (env : Env) (st : Frame) (x0 : Zig.Ptr)
-    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1)) (h3 : env 3 = some (6, .cell 3)) (s : Slices.sumZLocals) :
-    (execLoop ⟨program, air_sumZ, args, call, (fun _ => none)⟩ 6 #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
+theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x0 : Zig.Ptr)
+    (h0 : env 0 = some (0, (Value.ptr x0))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 [])) (s : Slices.sumZLocals) :
+    (execLoop ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ 6 #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
     ⟨9, 10, (.ptrElemVal (.inst 0) (.inst 8))⟩,
@@ -37397,18 +37411,18 @@ theorem sumZ_loop6_comm (call : Oracle) (args : List Value) (env : Env) (st : Fr
       mapRes enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))) <$> (Zig.loop (Slices.sumZ.loop6 x0) Slices.sumZ.again6).run s := by
   unfold execLoop
   exact loop_comm _ _ (Exit.again 6) Slices.sumZ.again6 enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))))
-    (fun s => by funext m; exact sumZ_loop6_body call args env st x0 h0 h1 h3 s m)
+    (fun s => by funext m; exact sumZ_loop6_body call args slots env st x0 h0 h1 h3 s m)
     (by intro e; cases e <;> rfl) s
 
 theorem sumZ_loop6_exits (x0 : Zig.Ptr) (s : Slices.sumZLocals) (m : Zig.Mem) (r : (Slices.sumZExit × Slices.sumZLocals) × Zig.Mem)
     (hr : (((Zig.loop (Slices.sumZ.loop6 x0) Slices.sumZ.again6).run s).run m).run = some (.ok r)) :
     Exit.again 6 (enc_sumZ r.1.1) = false ∧ exitOk [5] [] (enc_sumZ r.1.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 5 (.cell 1)) 3 6 (.cell 3))
+  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.ptr x0)) 1 5 (.cell 1 5 [])) 3 6 (.cell 3 6 []))
   exact ok_transfer (F := fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i))))
-    (sumZ_loop6_comm (fun _ _ => StateT.lift stuck) [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
+    (sumZ_loop6_comm (fun _ _ => StateT.lift stuck) [] [] env {} x0 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s)
     (execLoop_ok _ 6 _ env [5] [] (by simp [wfBody, wfInst, wfCases])) m r hr
 
-theorem sumZ_loop6 (call : Oracle) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem sumZ_loop6 (call : Oracle) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨7, 3, (.block #[⟨30, 3, (.line 4)⟩,
     ⟨8, 7, (.load (.inst 3))⟩,
     ⟨31, 3, (.line 4)⟩,
@@ -37432,9 +37446,9 @@ theorem sumZ_loop6 (call : Oracle) (args : List Value) (env : Env) (st : Frame) 
     ⟨20, 3, (.store (.inst 3) (.inst 19))⟩,
     ⟨21, 8, (.br 7 .void)⟩] #[⟨22, 8, (.br 5 .void)⟩])⟩])⟩,
     ⟨23, 8, (.repeat 6)⟩])
-    (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (5, .cell 1)) (h3 : env 3 = some (6, .cell 3))
+    (h0 : env 0 = some (0, (Value.ptr (Value.toPtr (env.val 0))))) (h1 : env 1 = some (5, .cell 1 5 [])) (h3 : env 3 = some (6, .cell 3 6 []))
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
-    (execLoop ⟨program, air_sumZ, args, call, (fun _ => none)⟩ 6 B env).run st =
+    (execLoop ⟨program, air_sumZ, args, call, (fun _ => none), slots⟩ 6 B env).run st =
       mapRes enc_sumZ (fun s : Slices.sumZLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.sum))) 3 (some (Value.int false 64 s.i)))) <$>
         (Zig.loop (Slices.sumZ.loop6 (Value.toPtr (env.val 0))) Slices.sumZ.again6).run { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) } := by
   subst hB
@@ -37442,19 +37456,19 @@ theorem sumZ_loop6 (call : Oracle) (args : List Value) (env : Env) (st : Frame) 
     dsimp only
     rw [Frame.setCell_eq _ _ _ hc1, Frame.setCell_eq _ _ _ hc3]
   conv => lhs; rw [← e]
-  exact sumZ_loop6_comm call args env st (Value.toPtr (env.val 0)) h0 h1 h3 { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) }
+  exact sumZ_loop6_comm call args slots env st (Value.toPtr (env.val 0)) h0 h1 h3 { (default : Slices.sumZLocals) with sum := (Value.toBV 32 (st.cell 1)), i := (Value.toBV 64 (st.cell 3)) }
 
 /-- `slices.sumZ`: the AIR semantics of the decoded function (under any call oracle) equals the generated definition. -/
 theorem sumZ_step (call : Oracle) (p0 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program call air_sumZ [(Value.ptr p0)]).run m =
       (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.sumZ p0).run m := by
   conv => rhs; rw [Slices.sumZ]
-  simp only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, sumZ_loop6, Env.val, Frame.cell]
+  simp only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, sumZ_loop6, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumZ_loop6_exits _ _ _ r hr) ?_
        rintro ⟨⟨e, s⟩, m⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, sumZ_loop6, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumZ_name, air_sumZ_dialect, air_sumZ_body, air_sumZ_types, air_sumZ_layouts, air_sumZ_params, air_sumZ_ioModel, air_sem, enc_sumZ, policy_sumZ, entry_sumZ, frame_sumZ, source_20, sumZ_loop6, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -37567,7 +37581,7 @@ theorem sumZ_complete (p0 : Zig.Ptr) (m : Zig.Mem) :
   rel_of_eq (sumZ_run p0 m).symm
 
 def typed_sumSlice (args : List Value) : Bool := argsOk air_sumSlice air_sumSlice.params.toList args
-theorem typed_sumSlice_ok (p0 : Zig.Slice) : typed_sumSlice [Value.slice p0] = true := rfl
+theorem typed_sumSlice_ok (p0 : Zig.Slice) : typed_sumSlice [(Value.slice p0)] = true := rfl
 
 /-- The caller of a function read each of its slices (`Zig.readSlice`) from `m₀`. -/
 def viewReady (m₀ : Zig.Mem) : String → List Value → Prop
@@ -37633,6 +37647,7 @@ theorem air_sumSlice_body : air_sumSlice.body =
 theorem air_sumSlice_types : air_sumSlice.types = #[(.ptr "slice" true 1), (.int false 32), .void, (.ptr "one" false 1), (.ptr "one" false 5), (.int false 64), .noreturn, (.int false 64), .bool] := rfl
 theorem air_sumSlice_layouts : air_sumSlice.layouts = #[{ size := (some 16), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 4), align := (some 4), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 0), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 4), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := (some 8), sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := none, align := none, offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 8), align := (some 8), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }, { size := (some 1), align := (some 1), offsets := #[], ptrAlign := none, sentinel := false, sentinelByte := none, isVolatile := false, allowzero := false, hostSize := 0, bitOffset := 0, packedLanes := false, vectorIndex := none, runtimeLane := false, vectorIndexExported := false }] := rfl
 theorem air_sumSlice_params : air_sumSlice.params = #[0] := rfl
+theorem air_sumSlice_ioModel : air_sumSlice.ioModel = .std := rfl
 
 /-- The generated exits of `slices.sumSlice` as AIR exits. -/
 def enc_sumSlice : Slices.sumSliceExit → Exit
@@ -37641,9 +37656,9 @@ def enc_sumSlice : Slices.sumSliceExit → Exit
   | .br6 => .br 6 .void
   | .rep7 => .rep 7
 
-theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
-    ((execIteration ⟨program, air_sumSlice, args, call, (view_sumSlice a0)⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
+theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
+    ((execIteration ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ (Array.toList #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
     ⟨12, 8, (.cmp .lt (.inst 10) (.inst 11))⟩,
@@ -37662,16 +37677,16 @@ theorem sumSlice_loop7_body (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
     ⟨22, 6, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))).run m =
       (fun r => ((enc_sumSlice r.1, (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 r.2.t))) 3 (some (Value.int false 64 r.2.local3)))), m)) <$> (Slices.sumSlice.loop7 a0 x5).run s := by
   conv => rhs; rw [Slices.sumSlice.loop7]
-  simp only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
+  simp only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, h0, h5, h1, h3, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
 
-theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (env : Env) (st : Frame) (x5 : BitVec 64)
-    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
-    ((execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0)⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
+theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x5 : BitVec 64)
+    (h0 : env 0 = some (0, (Value.slice p0))) (h5 : env 5 = some (5, (Value.int false 64 x5))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (s : Slices.sumSliceLocals) (m : Zig.Mem) :
+    ((execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ 7 #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
     ⟨12, 8, (.cmp .lt (.inst 10) (.inst 11))⟩,
@@ -37691,18 +37706,18 @@ theorem sumSlice_loop7_comm (call : Oracle) (a0 : Array (BitVec 32)) (p0 : Zig.S
       (fun r => (mapRes enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))) r, m)) <$> (Zig.loop (Slices.sumSlice.loop7 a0 x5) Slices.sumSlice.again7).run s := by
   unfold execLoop
   exact loop_comm_pure _ _ (Exit.again 7) Slices.sumSlice.again7 enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3))))
-    (fun s m => sumSlice_loop7_body call a0 p0 hs0 args env st x5 h0 h5 h1 h3 s m)
+    (fun s m => sumSlice_loop7_body call a0 p0 hs0 args slots env st x5 h0 h5 h1 h3 s m)
     (by intro e; cases e <;> rfl) s m
 
 theorem sumSlice_loop7_exits (a0 : Array (BitVec 32)) (p0 : Zig.Slice) (hs0 : a0.size = p0.len.toNat) (x5 : BitVec 64) (s : Slices.sumSliceLocals) (r : Slices.sumSliceExit × Slices.sumSliceLocals)
     (hr : ((Zig.loop (Slices.sumSlice.loop7 a0 x5) Slices.sumSlice.again7).run s).run = some (.ok r)) :
     Exit.again 7 (enc_sumSlice r.1) = false ∧ exitOk [6] [] (enc_sumSlice r.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 5 (Value.int false 64 x5)) 1 3 (.cell 1)) 3 4 (.cell 3))
+  let env : Env := (Env.set (Env.set (Env.set (Env.set (fun _ => none) 0 0 (Value.slice p0)) 5 5 (Value.int false 64 x5)) 1 3 (.cell 1 3 [])) 3 4 (.cell 3 4 []))
   exact ok_transfer_pure (F := fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell ({} : Frame) 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3))))
-    (fun m => sumSlice_loop7_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
+    (fun m => sumSlice_loop7_comm (fun _ _ => StateT.lift stuck) a0 p0 hs0 [] [] env {} x5 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
     (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
 
-theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (env : Env) (st : Frame) (B : Array Inst)
+theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (B : Array Inst)
     (hB : B = #[⟨8, 5, (.load (.inst 3))⟩,
     ⟨9, 2, (.block #[⟨10, 7, (.bitcast false (.inst 8))⟩,
     ⟨11, 7, (.bitcast false (.inst 5))⟩,
@@ -37720,9 +37735,9 @@ theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Val
     ⟨20, 5, (.arith .add .unchecked (.inst 8) (.int 5 (1 : Int)))⟩,
     ⟨21, 2, (.store (.inst 3) (.inst 20))⟩,
     ⟨22, 6, (.repeat 7)⟩])
-    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1)) (h3 : env 3 = some (4, .cell 3)) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat)
+    (h0 : env 0 = some (0, Value.slice (Value.toSlice (env.val 0)))) (h5 : env 5 = some (5, (Value.int false 64 (Value.toBV 64 (env.val 5))))) (h1 : env 1 = some (3, .cell 1 3 [])) (h3 : env 3 = some (4, .cell 3 4 [])) (hs0 : a0.size = (Value.toSlice (env.val 0)).len.toNat)
     (hc1 : st.cells 1 = some (Value.int false 32 (Value.toBV 32 (st.cell 1)))) (hc3 : st.cells 3 = some (Value.int false 64 (Value.toBV 64 (st.cell 3)))) :
-    (execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0)⟩ 7 B env).run st =
+    (execLoop ⟨program, air_sumSlice, args, call, (view_sumSlice a0), slots⟩ 7 B env).run st =
       StateT.lift (mapRes enc_sumSlice (fun s : Slices.sumSliceLocals => (Frame.setCell (Frame.setCell st 1 (some (Value.int false 32 s.t))) 3 (some (Value.int false 64 s.local3)))) <$>
         (Zig.loop (Slices.sumSlice.loop7 a0 (Value.toBV 64 (env.val 5))) Slices.sumSlice.again7).run { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) }) := by
   subst hB
@@ -37732,19 +37747,19 @@ theorem sumSlice_loop7 (call : Oracle) (a0 : Array (BitVec 32)) (args : List Val
   conv => lhs; rw [← e]
   apply StateT.ext; intro m
   rw [lift_map_run]
-  exact sumSlice_loop7_comm call a0 (Value.toSlice (env.val 0)) hs0 args env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
+  exact sumSlice_loop7_comm call a0 (Value.toSlice (env.val 0)) hs0 args slots env st (Value.toBV 64 (env.val 5)) h0 h5 h1 h3 { (default : Slices.sumSliceLocals) with t := (Value.toBV 32 (st.cell 1)), local3 := (Value.toBV 64 (st.cell 3)) } m
 
 /-- `slices.sumSlice` run with the items of its slices as a view equals the generated definition. -/
 theorem sumSlice_view (call : Oracle) (p0 : Zig.Slice) (a0 : Array (BitVec 32)) (hs0 : a0.size = p0.len.toNat) (m : Zig.Mem) :
     (execFuncV program call (view_sumSlice a0) air_sumSlice [Value.slice p0]).run m =
       (fun v => ((Value.int false 32 v), m)) <$> Slices.sumSlice a0 := by
   conv => rhs; rw [Slices.sumSlice]
-  simp only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, sumSlice_loop7, Env.val, Frame.cell]
+  simp only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, sumSlice_loop7, Env.val, Frame.cell]
   all_goals repeat (first
     | with_reducible rfl
     | (refine bind_congr_ok _ _ (fun r hr => sumSlice_loop7_exits a0 p0 hs0 _ _ r hr) ?_
        rintro ⟨e, s⟩ ⟨ha, hk⟩
-       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, sumSlice_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
+       cases e <;> simp (config := { failIfUnchanged := false }) only [air_sumSlice_name, air_sumSlice_dialect, air_sumSlice_body, air_sumSlice_types, air_sumSlice_layouts, air_sumSlice_params, air_sumSlice_ioModel, air_sem, enc_sumSlice, policy_sumSlice, entry_sumSlice, frame_sumSlice, source_19, execFuncV, view_sumSlice, len_of_size hs0, hs0, sumSlice_loop7, Env.val, Frame.cell, Exit.again, exitOk] at ha hk ⊢)
     | (refine bind_congr fun _ => ?_)
     | (refine ite_congr rfl (fun _ => ?_) fun _ => ?_)
     | rfl)
@@ -37899,7 +37914,7 @@ theorem total_step (p0 : Zig.Ptr) (m : Zig.Mem) :
     (execFunc program callGen air_total [(Value.ptr p0)]).run m =
       (fun r => ((Value.int false 32 r.1), r.2)) <$> (Slices.total p0).run m := by
   conv => rhs; rw [Slices.total]
-  simp only [air_total, air_sem, policy_total, entry_total, frame_total, source_21, callee_2, typed_sumSlice_ok, callGen]
+  simp only [air_total, air_sem, policy_total, entry_total, frame_total, source_21, callee_2, bound_2, typed_sumSlice_ok, callGen]
 
 theorem total_fix (args : List Value) :
     execFunc program callGen air_total args = callGen "slices.total" args := by
@@ -37921,7 +37936,7 @@ theorem total_fix (args : List Value) :
     · rfl
 
 theorem total_calls : Walk.everyBody (callsIn (["slices.sumSlice"] : List String)) air_total.body.toList = true := by
-  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_total, source_21, callee_2]
+  simp only [Walk.everyBody, Walk.everyInst, Walk.everyCases, callsIn, air_sem, air_total, source_21, callee_2, bound_2]
 
 /-- `slices.total` answers its callers as `callGen`. -/
 theorem total_callee : ∀ args, Agrees ReadErr false false (run program "slices.total" args) (callGen "slices.total" args) :=

@@ -101,7 +101,7 @@
  "src": {
   "file": "ioclock.zig",
   "module": "ioclock",
-  "decl_line": 42
+  "decl_line": 70
  },
  "params": [
   0,

@@ -161,6 +161,8 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
     throw s!"{fnName}: near line {line}: opaque type '{name}' has no size, alignment or values: \
       only a single-item pointer to it is a value (a by-value use, and a many-item, slice or C \
       pointer to it, are outside the subset)"
+  | .floatExpr _ =>
+    throw s!"{fnName}: near line {line}: the type of a region's expression before the lowering of regions"
   | .float bits =>
     if supportedFloatWidth bits then pure ()
     else
@@ -258,7 +260,7 @@ partial def checkTy (fnName : String) (types : Array Ty) (layouts : Array Layout
       recur t
     fields.forM fun (_, fty) => recur fty
   | .tuple fields => fields.forM recur
-  | .int .. | .bool | .void | .noreturn | .allocator | .thread | .io | .ioGroup => pure ()
+  | .int .. | .bool | .void | .noreturn | .thread | .io | .ioGroup => pure ()
   | .future result => recur result
 
 /-- The layout of a tagged union from the tag's and the payload's size and alignment (the
@@ -390,7 +392,6 @@ partial def modelLayout (types : Array Ty) (layouts : Array Layout) (id : TyId)
   -- A C/allowzero pointer is stored with `Zig.nullablePtrEncOf` (null = `pb` zero bytes), the
   -- size and alignment of any other pointer.
   | some (.ptr size ..) => pure (if size == "slice" then 2 * pb else pb, pb)
-  | some .allocator => pure (2 * pb, pb)
   -- One pointer or `pthread_t` (`Zig.threadEnc`); a target without threads
   -- (wasm32-freestanding) has an empty handle, which the layout comparison rejects.
   | some .thread => pure (pb, pb)
@@ -1023,7 +1024,8 @@ def exactDivisionChecks (insts : Array Inst) : Array (InstId × ExactDivisionChe
   let isFloorOf (f : Val) (r : InstId) : Bool := match opOf f with
     | some (.floatRound .floor (.inst r')) => r' == r
     | _ => false
-  let kind (cmp : Val) : ExactDivisionCheck := match opOf cmp with
+  -- A flagged comparison too: the program is then rejected for its strict operands (`FastMath`).
+  let kind (cmp : Val) : ExactDivisionCheck := match (opOf cmp).map Op.strictTwin with
     | some (.cmp .eq a f) => match a, opOf a with
       -- The truncated quotient compared with its own floor.
       | .inst r, some (.div .divTrunc ..) => if isFloorOf f r then .float r else .compare a
@@ -1070,8 +1072,6 @@ structure CheckCtx where
   sentinelChecked : Array InstId := #[]
   /-- The function's `exactDivisionRemainder` safety checks (`exactDivisionChecks`). -/
   exactDivisionChecks : Array (InstId × ExactDivisionCheck) := #[]
-  /-- `Func.allocatorModel` (`--allocator-model`). -/
-  allocatorModel : AllocatorModel := .std
   /-- `Func.ioModel` (`--io-model`). -/
   ioModel : IoModel := .std
   /-- `Func.errorTable`: the compilation's error numbering, if the exporter wrote one. -/
@@ -1155,10 +1155,10 @@ def CheckCtx.fieldKnown (cx : CheckCtx) (c : TyId) (idx : Nat) : Bool :=
 
 /-- The number of fields that the model's *value* of the type `c` has: a struct, a union and a
 tuple are their fields (`Emit.lean`'s `structFieldName`, `unionField?` and record literals).
-Every other type has none. In particular a handle of a hand-written std model (`Ty.allocator`,
-`Ty.thread`, `Ty.io`, `Ty.ioGroup`, `Ty.future`) is one whole value there (`Zig.Allocator`, `Zig.Io`, …,
-without the native fields), so `a.ptr`, `io.vtable`, `f.result` and a literal
-`Allocator{ .ptr = …, .vtable = … }` have no translation: the projection or record that the
+Every other type has none. In particular a handle of a hand-written std model (`Ty.thread`,
+`Ty.io`, `Ty.ioGroup`, `Ty.future`) is one whole value there (`Zig.ThreadId`, `Zig.Io`, …,
+without the native fields), so `io.vtable`, `f.result` and a literal
+`Io{ .userdata = …, .vtable = … }` have no translation: the projection or record that the
 emitter would write does not type in Lean. A field *pointer* into memory is an address and is
 not concerned (`fieldKnown`); what a load through it reads is the decoder's business
 (`docs/architecture-audit/model-handle-bytes.md`). -/
@@ -1178,7 +1178,6 @@ def CheckCtx.valueField (cx : CheckCtx) (line : Nat) (op : String) (c? : Option 
   | some n => unless idx < n do cx.fail line s!"`{op}` field index {idx} is out of range"
   | none =>
     let handle := match cx.types[c]? with
-      | some .allocator => " (`std.mem.Allocator`)"
       | some .thread => " (`std.Thread`)"
       | some .io => " (`std.Io`)"
       | some .ioGroup => " (`std.Io.Group`)"
@@ -1356,6 +1355,25 @@ def CheckCtx.checkPaddedAtomic (cx : CheckCtx) (line : Nat) (op : Op) : Except S
     cx.fail line s!"{what} on type {c}, a {bits}-bit integer representation with padding bits \
       ({size}), is outside the subset: {why}; use an integer whose \
       width is a power-of-two number of bytes (u8, u16, u32, u64, u128) or a type backed by one"
+
+/-- An RMW `.Max`/`.Min` on a packed struct. LLVM compares its bits unsigned whatever the signedness
+of the backing integer (`Type.isSignedInt` is false for a struct), as the model does
+(`Zig.atomicRmwAs`). The self-hosted x86_64 backend compares by the backing integer
+(`Type.intInfo`), so a `packed struct(i8)` compares signed there; the export does not give the
+signedness, so every packed struct is rejected where the backend is not LLVM
+(docs/architecture-audit/2026-12-24-stage2-packed-rmw-minmax.md). -/
+def CheckCtx.checkPackedMinMax (cx : CheckCtx) (line : Nat) (op : Op) : Except String Unit := do
+  let (ptr, what) ← match op with
+    | .atomicRmw .max _ p _ => pure (p, "@atomicRmw .Max")
+    | .atomicRmw .min _ p _ => pure (p, "@atomicRmw .Min")
+    | _ => return
+  let some d := cx.dialect.filter (!·.llvmLowered) | return
+  let some c := (cx.valTy? ptr).bind (ptrChild cx.types) | return
+  if cx.types[c]? matches some (.struct _ "packed" _) then
+    cx.fail line s!"{what} on type {c}, a packed struct, is outside the subset with backend \
+      {d.backend} at Zig {d.version}: the order can be that of a signed backing integer, which the \
+      export does not give; the LLVM backend is not affected (it compares the bits unsigned, as the \
+      model does)"
 
 /-- The pointee of an atomic op's pointer when its integer representation is 16 bytes (`u128`,
 `i128`, an `enum(u128)`, a packed struct backed by `u128`, a padded width up to 128 bits). -/
@@ -1885,7 +1903,7 @@ def CheckCtx.checkVolatile (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op) :
         cx.fail line s!"volatile pointer type {pty} becomes type {ty} without `volatile`, which \
           would make device accesses ordinary memory accesses: {guidance}"
   if let .call (.func name ..) args := op then
-    if (stdModel? name cx.allocatorModel cx.ioModel).isSome then
+    if (stdModel? name cx.ioModel).isSome then
       for a in args do
         if let some aty := cx.valTy? a then
           if containsVolatilePtr cx.types cx.layouts aty then
@@ -2172,18 +2190,6 @@ def vectorLen? (types : Array Ty) (t : TyId) : Option Nat :=
   | some (.vector n _) => some n
   | _ => none
 
-/-- The bits of `t`'s float, or of its float lanes. -/
-def floatLaneBits (types : Array Ty) (t : TyId) : Option Nat :=
-  match types[t]? with
-  | some (.float b) => some b
-  | some (.vector _ c) => match types[c]? with
-    | some (.float b) => some b
-    | _ => none
-  | _ => none
-
-/-- `t` is a float or a vector of float lanes. -/
-def floatLanes (types : Array Ty) (t : TyId) : Bool := (floatLaneBits types t).isSome
-
 /-- `t` is `bool` for no lane count, a vector of `len` `bool`s otherwise. -/
 def boolLanes (types : Array Ty) (t : TyId) (len : Option Nat) : Bool :=
   match types[t]?, len with
@@ -2328,7 +2334,8 @@ partial def checkInst (cx : CheckCtx) (line : Nat) (inst : Inst) : Except String
   cx.checkBitPtrSource line inst.ty inst.op
   cx.checkSentinelSlice line inst
   cx.checkExactDivisionCall line inst
-  let line ← checkOp cx line inst.ty inst.op cx.tryErrorExits[inst.id]?
+  -- A flagged float operation has the types of its strict twin.
+  let line ← checkOp cx line inst.ty inst.op.strictTwin cx.tryErrorExits[inst.id]?
   -- Inline asm: A01's operand/effect-contract checks (in `checkOp`, with specific messages) come
   -- first, then the L13 allowlist.
   cx.checkAsmEffect line inst.op
@@ -2340,6 +2347,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
   cx.checkVolatile line ty op
   cx.checkPackedLayout line ty op
   cx.checkPaddedAtomic line op
+  cx.checkPackedMinMax line op
   cx.checkOutlineAtomic line op
   cx.checkSeqCstLowering line op
   cx.checkStage2Backend line op
@@ -2482,7 +2490,7 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
       -- other block, L11).
       let castCapability (t : TyId) : Option Bool :=
         if (cx.types[t]?.map isFnTy).getD false then some false else castErrorCapability cx.types t
-      -- The opaque round trip, for every pointee type and in every allocator model: erasing
+      -- The opaque round trip, for every pointee type: erasing
       -- `*T` to a pointer to an opaque type (an allocator's `ctx`, `Io.userdata`, a futex
       -- address, a handle `*H` of a declared `opaque {}`) and recovering `*T` from one
       -- (`@ptrCast(@alignCast(ud))`). The pointer keeps its block and offset (`Zig.Ptr`); the
@@ -2904,9 +2912,6 @@ partial def checkOp (cx : CheckCtx) (line : Nat) (ty : TyId) (op : Op)
     pure line
   | .line n => pure n
   | .retAddr =>
-    -- Only `Raw.admitRetAddr` (translated mode) produces it; std mode keeps the marker.
-    unless cx.allocatorModel == .translated do
-      cx.fail line "@returnAddress is admitted only under --allocator-model translated"
     unless cx.types[ty]? == some (.int false (8 * ptrBytesOf cx.layouts)) do
       cx.fail line "@returnAddress must have type usize"
     pure line
@@ -3244,12 +3249,12 @@ partial def Val.ptrOther? (v : Val) (admitInt : TyId → Nat → Bool := fun _ _
   | _ => none
 
 
-/-- `--allocator-model translated` admits a comptime integer pointer constant as a pointer
-without a block (`⟨none, addr⟩`, every access `.illegal`): the zero-length allocation
-sentinel of `mem.Allocator.allocBytesWithAlignment`. Only a single/many-item pointer with a
+/-- A comptime integer pointer constant that is admitted as a pointer without a block
+(`⟨none, addr⟩`, every access `.illegal`): the zero-length allocation sentinel of
+`mem.Allocator.allocBytesWithAlignment`. Only a single/many-item pointer with a
 nonzero `usize` address that its `align` divides; anything else stays rejected. -/
 def admitIntPtr (f : Func) (ty : TyId) (addr : Nat) : Bool :=
-  f.allocatorModel == .translated && addr != 0 && addr < 2 ^ 64 &&
+  addr != 0 && addr < 2 ^ 64 &&
   (match f.types[ty]? with | some (.ptr "one" ..) | some (.ptr "many" ..) => true | _ => false) &&
   (match f.layouts[ty]? with
     | some l => l.hostSize == 0 && !l.isVolatile && !l.sentinel &&
@@ -3273,9 +3278,9 @@ is admitted where no callee reads the parameter, which the program check decides
 subset. `tyOf` is the operand's type. -/
 def checkUndefOperands (f : Func) (tyOf : Val → Option TyId) (i : Inst) : Except String Unit := do
   let fail {α : Type} (what : String) : Except String α := throw (undefMessage f i.id what)
-  -- `--allocator-model translated`: an `undefined` single/many-item pointer operand is a pointer
-  -- without an address (`Zig.undefPtr`), e.g. `page_allocator.ptr`. An atomic access takes none
-  -- as a direct operand; one that arrives in a value fails there when it is compared (`ptrValEq`).
+  -- An `undefined` single/many-item pointer operand is a pointer without an address
+  -- (`Zig.undefPtr`), e.g. `page_allocator.ptr`. An atomic access takes none as a direct
+  -- operand; one that arrives in a value fails there when it is compared (`ptrValEq`).
   let atomic := i.op.effects.access.any (·.2 matches .atomic)
   let hasUndef (v : Val) : Bool := v.hasUndefExcept fun t => !atomic && f.admitsUndefPtr t
   let (written, rest) : Option Val × Array Val := match i.op with
@@ -3934,7 +3939,7 @@ integers, floats (an `f80` in memory as a `u80` up to Zig 0.16, as two words fro
 `Dialect.f80Words`; its soft-float arithmetic is rejected by `checkF80Arith`), slices, enums, packed structs and unions (their backing integer and bit-pointer
 hosts, with a float's undetermined bits), vectors (bit-packed lanes, lane pointers), every
 aggregate built from them, atomic ops and futex words (`ZigLean/Conc/Endian.lean`). The std
-allocator and thread models read no integer from memory, so they are the same at both orders. Of
+thread models read no integer from memory, so they are the same at both orders. Of
 the OS models only the Linux futex rows are admitted, at the target's byte order and errno
 numbering (`checkOsCall`, `Zig.Os.Linux.Abi`). The rest is unqualified on a big-endian target
 and fails closed (`docs/profiles.md` §Byte order). -/
@@ -4292,7 +4297,7 @@ def check (f : Func) (device : Option DeviceContract := none) : Except String Un
                          localRoots, localPaths := localPlacePaths f.types f.layouts insts,
                          device, sentinelChecked := sentinelCheckedSlices insts,
                          exactDivisionChecks := exactDivisionChecks insts,
-                         allocatorModel := f.allocatorModel, ioModel := f.ioModel,
+                         ioModel := f.ioModel,
                          errorTable := f.errorTable }
   checkDispatchScopes cx f.body
   let _ ← checkInsts cx 0 f.body
@@ -4763,7 +4768,7 @@ def undefArgIssues (funcs : Array Func) (modelled : String → Bool) : Array Pro
   if calls.isEmpty then return #[]
   let refs := fnRefs funcs
   let translated := funcs.foldl (init := ({} : Std.HashSet String)) fun acc f =>
-    if modelled f.name || modelledStdFn f.name f.allocatorModel f.ioModel ||
+    if modelled f.name || modelledStdFn f.name f.ioModel ||
         ownerCheckedUnlocks.contains f.name then acc
     else acc.insert f.name
   let read := readParams funcs refs translated.contains
@@ -4828,29 +4833,6 @@ private def sharedDefinitionIssues (funcs : Array Func) : Array OperandTypes × 
             issues := issues.push (shared s!"{f.name}: inconsistent shared type '{n}' (previous definition in '{previous.name}')")
         else namedTypes := namedTypes.insert n (f, k)
   return (indexes, issues)
-
-/-- A call to the allocator model (`ZigLean/Mem/Alloc.lean`): the pointers and slices in its
-arguments and result have a known item size and `ptr_align`, and a slice that it remaps or
-reallocates has no sentinel. -/
-def checkAllocCall (f : Func) (fn : AllocFn) (args : Array Val) (ret : TyId)
-    (index : OperandTypes := f.operandTypes) : Except String Unit := do
-  let tyOf := index.valTy?
-  -- `args[1]` is a pointer or slice, except the item count of `alloc`.
-  let argPtr := if fn == .alloc || fn == .alignedAlloc || fn == .allocSentinel then #[] else (args.extract 1 2).filterMap tyOf
-  let ptrs := (match f.types[ret]? with
-    | some (.errorUnion _ p) | some (.optional p) => #[p]
-    | _ => #[]) ++ argPtr
-  for p in ptrs do
-    let known := (ptrChild f.types p).bind (f.layouts[·]?.bind (·.size)) |>.isSome
-    let l := f.layouts[p]?.getD {}
-    unless known && l.ptrAlign.isSome do
-      throw s!"{f.name}: a call to the allocator ({repr fn}) with pointer type {p}, which has \
-        no item size or `ptr_align` in the AIR file"
-    if l.sentinel && fn == .remap then
-      throw s!"{f.name}: a remap of a slice with a sentinel is outside the subset"
-    if l.sentinel && fn == .realloc then
-      throw s!"{f.name}: a realloc of a slice with a sentinel is outside the subset; reallocate \
-        the absorbed len + 1 byte buffer and store the sentinel"
 
 /-- Compare argument types across per-function type tables. Pointer values keep their
 identity; the source alignment must satisfy the target and mutable pointers may become
@@ -4959,11 +4941,11 @@ def osPageSize? (targetOs : String) : Option Nat :=
   | "macos" => some 16384
   | _ => none
 
-/-- `posix.mmap`/`munmap`/`mremap` (`--allocator-model translated`, OSM-01): the per-version
+/-- `posix.mmap`/`munmap`/`mremap` (OSM-01): the per-version
 signatures the emitter passes to `Zig.Os.*`. Pointers are page-aligned `u8` pointers,
 `prot`/`flags` are 32-bit packed structs (except `prot : u32` before 0.16.0), the result is an
-error union over a mutable page-aligned byte slice whose error set admits `OutOfMemory` (the
-only error the model returns). `mremap` exists only on Linux. -/
+error union over a mutable page-aligned byte slice whose error set admits the errors that the model
+returns: `OutOfMemory`, and `InvalidSyscallParameters` for `mremap`, which exists only on Linux. -/
 def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret : TyId)
     (index : OperandTypes) : Except String Unit := do
   let fail (what : String) : Except String Unit :=
@@ -5002,10 +4984,10 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   let packed32 (k : Nat) : Bool := match argId k, argTy k with
     | some t, some (.struct name "packed" _) => packedBits f.types t == some 32 && stdNamed name
     | _, _ => false
-  let mapping : Bool := match f.types[ret]? with
+  let mapping (errors : List String) : Bool := match f.types[ret]? with
     | some (.errorUnion set p) =>
       pageBytes (some p) "slice" false && match f.types[set]? with
-        | some (.errorSet (some names)) => names.contains "OutOfMemory"
+        | some (.errorSet (some names)) => errors.all names.contains
         | some (.errorSet none) => true
         | _ => false
     | _ => false
@@ -5020,6 +5002,11 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   let timespec (t : TyId) : Bool := match f.types[t]? with
     | some (.struct name "extern" fs) =>
       stdNamed name && fs.size == 2 && fs.all (f.types[·.2]? == some (.int true 64))
+    | _ => false
+  -- std's `os_unfair_lock`: one opaque `u32` word, the storage OSL-01 is about.
+  let unfairLockTy (t : TyId) : Bool := match f.types[t]? with
+    | some (.struct name "extern" fs) =>
+      stdNamed name && fs.size == 1 && fs.all (f.types[·.2]? == some (.int false 32))
     | _ => false
   let anyopaque (t : TyId) : Bool := f.types[t]? == some Ty.anyopaque
   -- A plain single-item pointer (no volatile, `allowzero` or packed-field metadata) to `child`.
@@ -5046,7 +5033,7 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     require (optPage 0 && isSize 1 && prot && packed32 3) "hint/length/prot/flags"
     require (argTy 4 == some (.int true 32)) "fd"
     require (match argTy 5 with | some (.int _ 64) => true | _ => false) "offset"
-    require mapping "error-union page slice result"
+    require (mapping ["OutOfMemory"]) "error-union page slice result"
   | .munmap =>
     require (args.size == 1) "argument count"
     require (pageBytes (argId 0) "slice" true) "page slice argument"
@@ -5055,7 +5042,7 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     require (f.targetOs == "linux") "Linux-only mremap"
     require (args.size == 5) "argument count"
     require (optPage 0 && isSize 1 && isSize 2 && packed32 3 && optPage 4) "address/lengths/flags/new address"
-    require mapping "error-union page slice result"
+    require (mapping ["OutOfMemory", "InvalidSyscallParameters"]) "error-union page slice result"
   -- OSY-01: the raw Linux wrapper (`usize`, `-errno` on failure) and libc's `c_int`.
   | .schedYield =>
     require (f.targetOs == "linux") "Linux-only os.linux"
@@ -5063,8 +5050,12 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
   | .cSchedYield =>
     require (f.targetOs == "macos") "macOS libc"
     require (args.isEmpty && f.types[ret]? == some (.int true 32)) "() c_int"
-  | .cErrno =>
-    require (f.targetOs == "macos") "macOS libc"
+  | .cGetaffinity =>
+    require (f.targetOs == "linux") "Linux libc"
+    require (args.size == 3 && int32 true 0 && isSize 1 && plainPtr (argId 2) false (fun _ => true) &&
+      cIntRet) "(c_int, usize, *cpu_set_t) c_int"
+  | .cErrno | .cErrnoLinux =>
+    require (f.targetOs == if fn == .cErrno then "macos" else "linux") "libc"
     require (args.isEmpty && match f.types[ret]? with
       | some (.ptr "one" false child) => f.types[child]? == some (.int true 32)
       | _ => false) "() *c_int"
@@ -5100,6 +5091,12 @@ def checkOsCall (f : Func) (callee : String) (fn : OsFn) (args : Array Val) (ret
     require (args.size == 3) "argument count"
     require ulockArgs "UL/?*const anyopaque/u64"
     require cIntRet "c_int result"
+  -- OSL-01: libc's lock calls on std's `os_unfair_lock`.
+  | .unfairLock | .unfairUnlock | .unfairTryLock =>
+    require (f.targetOs == "macos") "macOS libc"
+    require (args.size == 1) "argument count"
+    require (plainPtr (argId 0) false unfairLockTy) "*os_unfair_lock"
+    require (f.types[ret]? == some (if fn == .unfairTryLock then .bool else .void)) "result"
 
 /-- Recognized model names still require the runtime signature the emitter applies.
 Comptime-only arguments are absent from AIR; worker arguments are checked separately. -/
@@ -5114,13 +5111,11 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
   let isPtr (size : String) (t : Option Ty) := match t with
     | some (.ptr s ..) => s == size | _ => false
   let usizeBits := 8 * ptrBytesOf f.layouts
-  let isSize (t : Option Ty) := t == some (.int false usizeBits)
   let isCode (t : Option Ty) := t == some (.int false 32)
   let errorPayload := match result with
     | some (.errorUnion s p) =>
       if (match f.types[s]? with | some (.errorSet _) => true | _ => false) then f.types[p]? else none
     | _ => none
-  let optionalPayload := match result with | some (.optional p) => f.types[p]? | _ => none
   let pointer (k : Nat) := isPtr "one" (argTy k)
   let receiver (k : Nat) (name : String) := match argTy k with
     | some (.ptr "one" false c) => match f.types[c]? with
@@ -5141,9 +5136,9 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
       | _ => c
     require (packedBits f.types child == some 32) "32-bit futex pointee"
     if sameValue then require (compatibleType f f child v) "futex pointee/value"
-  if let some model := stdModel? callee f.allocatorModel f.ioModel then
+  if let some model := stdModel? callee f.ioModel then
     -- A rejected row reports its own reason (`checkProgram`); a modelled one needs a review.
-    if modelledStdFn callee f.allocatorModel f.ioModel && !model.qualifies f.dialect.version then
+    if modelledStdFn callee f.ioModel && !model.qualifies f.dialect.version then
       throw s!"{f.name}: model callee '{callee}' is not qualified for this Zig version: \
         {model.symbol} qualified Zig {", ".intercalate (model.zigVersions.toList.map toString)}; \
         no reviewed std source for Zig {f.dialect.version}"
@@ -5151,65 +5146,11 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
       throw s!"{f.name}: model callee '{callee}' is not qualified for this target with Zig \
         {f.dialect.version}: {why}"
     -- An OS primitive's row rejects the target by its OS (`checkOsCall`).
-    if usizeBits != 64 && (osFn? callee f.allocatorModel).isNone then
+    if usizeBits != 64 && (osFn? callee).isNone then
       if let some why := model.widthGap? then
         throw s!"{f.name}: model callee '{callee}' is outside the {usizeBits}-bit pointer model ({why})"
-  if let some fn := osFn? callee f.allocatorModel then
+  if let some fn := osFn? callee then
     checkOsCall f callee fn args ret index
-  else if let some fn := allocFn? callee f.allocatorModel then
-    count (if fn == .create then 1 else if fn == .remap || fn == .realloc then 3 else 2)
-    require (argTy 0 == some .allocator) "allocator argument"
-    if fn == .create || fn == .alloc || fn == .alignedAlloc || fn == .allocSentinel || fn == .dupe ||
-        fn == .realloc then
-      let hasOutOfMemory := match result with
-        | some (.errorUnion set _) => match f.types[set]? with
-          | some (.errorSet none) => true
-          | some (.errorSet (some names)) => names.contains "OutOfMemory"
-          | _ => false
-        | _ => false
-      require hasOutOfMemory "error set admitting OutOfMemory"
-    match fn with
-    | .create => require (isPtr "one" errorPayload) "error-union pointer result"
-    | .alloc | .alignedAlloc | .allocSentinel =>
-      require (isSize (argTy 1)) "item-count argument"
-      require (isPtr "slice" errorPayload) "error-union slice result"
-    | .dupe =>
-      require (isPtr "slice" (argTy 1)) "source slice argument"
-      require (isPtr "slice" errorPayload) "error-union slice result"
-    | .destroy => require (pointer 1 && unit) "pointer/void"
-    | .free => require (isPtr "slice" (argTy 1) && unit) "slice/void"
-    | .remap =>
-      require (isPtr "slice" (argTy 1) && isSize (argTy 2)) "slice/item-count arguments"
-      require (isPtr "slice" optionalPayload) "optional slice result"
-    | .realloc =>
-      require (isPtr "slice" (argTy 1) && isSize (argTy 2)) "slice/item-count arguments"
-      require (isPtr "slice" errorPayload) "error-union slice result"
-    if fn == .dupe || fn == .remap || fn == .realloc then
-      let some source := args[1]?.bind index.valTy? | fail "source slice argument"
-      let some srcChild := ptrChild f.types source | fail "source slice argument"
-      let payload := match result with | some (.errorUnion _ p) | some (.optional p) => some p | _ => none
-      let some dstChild := payload.bind (ptrChild f.types) | fail "slice result"
-      require (compatibleType f f srcChild dstChild) "slice item type"
-    if fn == .allocSentinel then
-      let some (.errorUnion _ p) := result | fail "error-union slice result"
-      let some (.ptr "slice" false child) := f.types[p]?
-        | fail "mutable byte sentinel slice result"
-      require (f.types[child]? == some (.int false 8)) "allocSentinel supports only u8"
-      let l := f.layouts[p]?.getD {}
-      require (l.sentinel && l.ptrAlign == some 1) "byte sentinel slice with alignment 1"
-      require (l.hostSize == 0 && l.bitOffset == 0) "ordinary byte sentinel pointer without packed metadata"
-      let some sentinel := l.sentinelByte | fail "explicit exported sentinel_byte"
-      require (decide (sentinel < 256)) "sentinel_byte in 0..255"
-    if fn == .realloc then
-      -- The model (`Zig.Allocator.realloc`) is byte-only: alignment-1 `u8` slices.
-      let some (.errorUnion _ p) := result | fail "error-union slice result"
-      for t in (args[1]?.bind index.valTy?).toArray.push p do
-        let some (.ptr "slice" _ child) := f.types[t]? | fail "byte slice"
-        require (f.types[child]? == some (.int false 8)) "realloc supports only u8"
-        let l := f.layouts[t]?.getD {}
-        require (l.ptrAlign == some 1) "byte slice with alignment 1"
-        require (l.hostSize == 0 && l.bitOffset == 0) "ordinary byte slice without packed metadata"
-    checkAllocCall f fn args ret index
   else if let some fn := threadFn? callee f.ioModel then
     match fn with
     | .spawn =>
@@ -5231,10 +5172,6 @@ def checkModelSignature (f : Func) (callee : String) (args : Array Val) (ret : T
       checkFutex 1 2 (fn != .futexWake)
       if fn == .futexWake then require (isCode (argTy 2)) "wake-count argument"
       require (if fn == .futexWait then errorUnit else unit) "result"
-    | .osLock | .osUnlock | .osTryLock =>
-      count 1
-      require (receiver 0 "Thread.Mutex.DarwinImpl") "lock pointer argument"
-      require (if fn == .osTryLock then result == some .bool else unit) "result"
     | .futureAsync =>
       -- `Io.async(io, function, args)`: `function` is comptime (`comptime_fn`).
       count 2
@@ -5662,7 +5599,7 @@ private def convertCallbacks (funcs : Array Func) (convs : Array FnConversion) :
       for (n, f, index, i, args) in sites.getD via #[] do
         let converted : Except String (AbiCall × Array (String × String × String)) := do
           let some target := byName[g]? | throw s!"'{g}' has no AIR in the set"
-          if modelledStdFn g target.allocatorModel target.ioModel then
+          if modelledStdFn g target.ioModel then
             throw s!"'{g}' is a modelled std function, whose model takes no converted value"
           let (call, nested) ← (callbackAbiCall f target via i args index).mapError
             (s!"it differs from '{g}' in its {·}")
@@ -5818,7 +5755,7 @@ def resolveExternsCollect (funcs : Array Func) (models : Array ModelBinding := #
               unbound := reject s!"differs from its definition '{name}' in its {position}, and \
                 its address is taken: a call through the pointer converts no value \
                 (docs/c-frontend.md §libc boundary)"
-            else if modelledStdFn name f.allocatorModel f.ioModel then
+            else if modelledStdFn name f.ioModel then
               -- A modelled callee is lowered to its model (`FCtx.lowerCall`), which takes the
               -- values as they are: the conversion would not be applied.
               unbound := reject s!"differs from its definition '{name}' in its {position}, \
@@ -5869,28 +5806,10 @@ def resolveExterns (funcs : Array Func) (models : Array ModelBinding := #[])
   if let some (_, message) := unbound[0]? then throw message
   return resolved
 
-/-- Shared CLI spelling of `--allocator-model` (`AllocatorModel`, `docs/allocator-model.md`). -/
-def parseAllocatorModel (value : String) : Except String AllocatorModel :=
-  match value with
-  | "std" => .ok .std
-  | "translated" => .ok .translated
-  | _ => .error "invalid --allocator-model (expected std or translated)"
-
-/-- The mode without `--allocator-model`. -/
-def AllocatorModel.default : AllocatorModel := .translated
-
-/-- The spelling that `parseAllocatorModel` reads. -/
-def AllocatorModel.name : AllocatorModel → String
-  | .std => "std"
-  | .translated => "translated"
-
-/-- `--allocator-model=V` is the same flag as `--allocator-model V`, and `--io-model=V` the
-same as `--io-model V`. -/
+/-- `--io-model=V` is the same flag as `--io-model V`. -/
 def splitModelFlags (args : List String) : List String :=
   args.flatMap fun a =>
-    if a.startsWith "--allocator-model=" then
-      ["--allocator-model", (a.drop "--allocator-model=".length).toString]
-    else if a.startsWith "--io-model=" then
+    if a.startsWith "--io-model=" then
       ["--io-model", (a.drop "--io-model=".length).toString]
     else [a]
 
@@ -5963,7 +5882,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
   let mem := memoryFunctions funcs (models.map (·.symbol) ++ selectedCallees)
   let mut functionNames : Std.HashMap String Nat := {}
   for (f, fileIndex) in funcs.zipIdx do
-    if let some model := stdModel? f.name f.allocatorModel f.ioModel then
+    if let some model := stdModel? f.name f.ioModel then
       issues := issues.push { kind := .stdConflict, function := f.name, message :=
         s!"{f.name}: translated function conflicts with built-in std model '{model.symbol}' (narrow the example's `filter`, docs/std-models.md)" }
     functionNames := functionNames.insert f.name fileIndex
@@ -5999,12 +5918,12 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
               | .ok cache => signatures := cache
               | .error message => issues := issues.push (issue .callSignature message)
       if let .call (.func callee noreturn _) _ := i.op then
-        if noreturn && (osFn? callee f.allocatorModel).any (·.sync) then
+        if noreturn && (osFn? callee).any (·.sync) then
           issues := issues.push (issue .progressHint s!"{f.name}: OS primitive '{callee}' cannot be noreturn")
       if let .call (.func callee false spawnFn) args := i.op then
         if let .error message := checkModelSignature f callee args i.ty index then
           issues := issues.push (issue .modelSignature message)
-        if !modelledStdFn callee f.allocatorModel f.ioModel then
+        if !modelledStdFn callee f.ioModel then
           if let some (targetIndex, target) := lookupFunction callee then
             match checkCallSignatureCached f target fileIndex targetIndex i args index signatures with
             | .ok cache => signatures := cache
@@ -6035,7 +5954,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
                     issues := issues.push (issue .threadSpawn message)
                 | _ => issues := issues.push (issue .threadSpawn s!"{f.name}: Io.async has no Io.Future result")
         unless functionNames.contains callee || modelSymbols.contains callee || selectedCallees.contains callee do
-          if (externSymbol? callee).isSome && modelledStdFn callee f.allocatorModel f.ioModel then
+          if (externSymbol? callee).isSome && modelledStdFn callee f.ioModel then
             pure ()  -- a libc OS primitive with a built-in model (`resolveExternsCollect` (c))
           else if let some symbol := externSymbol? callee then
             issues := issues.push (issue .callee s!"{f.name}: CALLEE_EXTERN_UNBOUND: extern function \
@@ -6043,7 +5962,7 @@ def programIssues (funcs : Array Func) (models : Array ModelBinding := #[])
               §Extern calls)")
           else if let some reason := rejectedThreadFn? callee f.ioModel then
             issues := issues.push (issue .callee s!"{f.name}: the callee '{callee}' is outside the subset: {reason}")
-          else if !modelledStdFn callee f.allocatorModel f.ioModel then
+          else if !modelledStdFn callee f.ioModel then
             issues := issues.push (issue .callee
               s!"{f.name}: the callee '{callee}' has no AIR file and no model (add its name to the example's `filter` file, docs/std-models.md)")
   issues := issues ++ undefArgIssues funcs fun name =>
@@ -6269,7 +6188,6 @@ def collectFunctionChecksDetailed (file : String) (f : Func) (initial : Diagnost
     device
     sentinelChecked := sentinelCheckedSlices insts
     exactDivisionChecks := exactDivisionChecks insts
-    allocatorModel := f.allocatorModel
     ioModel := f.ioModel
     errorTable := f.errorTable }
   return { index, structureValid := true, log := (collectInstChecks file f cx f.body 0 log).2 }
@@ -6312,7 +6230,7 @@ def collectCallChecksIndexed (file : String) (f : Func) (index : OperandTypes) (
     | .call (.func callee false worker) args =>
       log := log.record { diagnostic with code := .modelFailure }
         (checkModelSignature f callee args i.ty index)
-      if !modelledStdFn callee f.allocatorModel f.ioModel then
+      if !modelledStdFn callee f.ioModel then
         if let some target := snapshot.unique callee then
           log := log.record diagnostic (checkCallSignature f target i args index)
       if let some kind := threadFn? callee f.ioModel then
