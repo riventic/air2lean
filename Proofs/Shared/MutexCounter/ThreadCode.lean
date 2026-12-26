@@ -223,16 +223,16 @@ theorem loop_body (rp : Res) (hp : rp.Plain) (t : ThreadId) (s : K.σw)
 
 /-- **`work`**: two runs of its loop. -/
 theorem work_wp (rp : Res) (hp : rp.Plain) (t : ThreadId) (G : ThreadId → Gh) (m : Mem) (d : Nat)
-    (hi : (K.P b).inv (upd G t (gOut #[] rp 0)) m) (hc : m.current = t) :
+    (hw : AtWork (K.lo b) K.workOf #[] rp t 0 G m) (hc : m.current = t) :
     (K.P b).WP t (K.work (K.lo b).st.ptr) (fun _ G' m' _ => m'.current = t ∧
-      (K.P b).inv (upd G' t (gOut #[] rp 2)) m')
-      G m d := by
+      AtWork (K.lo b) K.workOf #[] rp t 2 G' m') G m d := by
+  simp only [atWork_free (Lo := K.lo b) rfl] at hw ⊢
   rw [K.work_eq, workFn]
   fsym [WP.loop _ _ (K.workInv b rp t) (fun _ => 0) (K.workPost b rp t) (K.loop_body b rp hp t),
     K.get_set, K.kw_stop, K.wfin_ret, workInv, workPost]
 
 /-- **The spawn targets**: a target the protocol admits is the kid's on the `Counter`, so
-`dispatch` runs `work`, then its end (`qkid`). -/
+`dispatch` runs `work`, then its end (`qend`). -/
 theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P b).init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (d : Nat) (hu : 0 < u) (hgu : G u = g) (hi : (K.P b).inv G m) :
     (K.P b).WP u (K.dispatch tgt) ((K.P b).QKid u) G { m with current := u } d := by
@@ -243,11 +243,10 @@ theorem dispatch_wp (tgt : Tgt) (g : Gh) (hg : (K.P b).init tgt g) (u : ThreadId
     unfold ThreadId at *; omega
   subst hu1
   rw [K.dispatch_eq tgt _ hp]
+  have hg : gOut #[] (rp.addTurns ((K.lo b).left 0)) 0 = G 1 := hgu.symm
   refine WP.map (WP.mono ?_ (K.work_wp b rp (Res.plain_of hplain) 1 G _ d
-    (by rw [show gOut #[] rp 0 = G 1 from hgu.symm, upd_same]
-        exact fits.inv_cur 1 hi (by rw [hgu]; nofun)) rfl))
-  rintro _ G' m' _ ⟨-, hi'⟩
-  exact qkid (FAssn.Unshared.plain rp hplain) hi'
+    ⟨by rw [hg, upd_same]; exact fits.inv_cur 1 hi (by rw [hgu]; nofun), .inl rfl⟩ rfl))
+  exact fun _ _ _ _ h => (qend (FAssn.Unshared.plain rp hplain) h.2 h.1).kid
 
 /-! ## `main` -/
 
@@ -288,18 +287,20 @@ protocol's start at the spawn; `work`; the join of the kid, the load of the `Cou
 theorem main_wp {σ₀ : Placement} {gs : List (Array Byte × Nat × BlockKind)}
     (hfit : Mem.GlobalsFit gs) (hE : (Mem.ofGlobals σ₀ gs).Knows (K.M.env ⟨⟩)) {m₀ : Mem}
     (hm₀ : m₀ = Mem.ofGlobals σ₀ gs) (d : Nat) :
-    (K.P gs.length).WP 0 K.main QM G0 { m₀ with current := 0 } d := by
+    (K.P gs.length).WP 0 K.main QM (GS (K.lo gs.length)) { m₀ with current := 0 } d := by
   obtain ⟨rB, hB, ho, hpl, hth, hat, hq, hb⟩ := FOwned.start_globals hfit hE hm₀
   clear hm₀ hE
+  replace ho := ho.addTurns (by show m₀.threads.size = 1; rw [hth]; rfl) (fun _ => rfl)
+    (fun _ => by rw [hB.1]; rfl) ((K.lo gs.length).tn 28)
+  rw [upd_self] at hpl
+  replace hpl := Res.addTurns_of hpl ((K.lo gs.length).tn 28)
   have hzC : (Enc.encode K.zC).size = 8 := by rw [K.zC_bytes]; decide +kernel
   obtain ⟨hs, hW, hC⟩ := bs0_facts
   rw [K.main_eq, mainOf]
   fsym [FTriple.allocStack',
-    inv_start (Lo := K.lo gs.length) (workOf := K.workOf) hB (hs := hs) (hW := hW) (hC := hC)
+    wp_spawn (Lo := K.lo gs.length) (workOf := K.workOf) (hB := hB) (hs := hs) (hW := hW) (hC := hC)
       (hIo := fun h => absurd h (by show ¬ (bs0.extract 0 0).size = 16; simp)),
-    inv_spawn (Lo := K.lo gs.length) (workOf := K.workOf), K.work_wp gs.length,
-    inv_end (Lo := K.lo gs.length) (workOf := K.workOf),
-    wp_join (Lo := K.lo gs.length) (workOf := K.workOf), K.wp_counter gs.length,
+    K.work_wp gs.length, wp_join (Lo := K.lo gs.length) (workOf := K.workOf), K.wp_counter gs.length,
     StructLo.BlkOk.freeable, allConsumed_of_threads, K.hsw, K.b_init, K.zC_bytes, K.fin_ret, hb]
 
 /-! ## The results, for every instance -/
@@ -317,7 +318,7 @@ that hold the mutex's environment. -/
 theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
     (h : (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ gs)).run =
       some (.ok (v, m))) : v = .ok 4 := by
-  obtain ⟨_, _, hv, -⟩ := (K.P gs.length).run_sound env (Proto.of_available henv) K.dispatch G0
+  obtain ⟨_, _, hv, -⟩ := (K.P gs.length).run_sound env (Proto.of_available henv) K.dispatch _
     (K.dispatch_wp _) (fun _ _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl)
     (K.main_wp hfit hE rfl) h
   exact hv
@@ -326,7 +327,7 @@ theorem run_spec {v : Except ErrName (BitVec 32)} {m : Mem}
 deadlock at the futex, no panic, under every schedule. -/
 theorem run_safe {e : Error} : e ≠ .stackOverflow →
     (Sched.run env K.dispatch fuel o K.main (Mem.ofGlobals σ₀ gs)).run ≠ some (.error e) :=
-  (K.P gs.length).run_safe env (Proto.of_available henv) K.dispatch G0 rfl (K.dispatch_wp _)
+  (K.P gs.length).run_safe env (Proto.of_available henv) K.dispatch _ rfl (K.dispatch_wp _)
     (fun _ _ _ _ hq => hq.2) (by rw [Mem.ofGlobals_threads]; rfl) (K.main_wp hfit hE rfl)
 
 end Results

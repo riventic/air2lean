@@ -1266,6 +1266,12 @@ class FixtureTests(unittest.TestCase):
         self.fx.save(inv)
         self.assertError('Conc.main_sc: scope all-schedules, but its statement does not quantify')
 
+    def test_fair_schedules_scope_needs_the_premise(self):
+        inv = self.fx.load()
+        inv['theorems'][1]['scope'] = 'fair-schedules'
+        self.fx.save(inv)
+        self.assertError(f"{inv['theorems'][1]['name']}: scope fair-schedules, but its statement does not assume")
+
     def test_completion_witness(self):
         ti.check(self.fx.root, write=True)
         table = (self.fx.root / ti.DOC).read_text()
