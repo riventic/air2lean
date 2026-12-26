@@ -422,10 +422,17 @@ def packedOf (f : Func) : Nat → TyId → Option PackedDict
       else none
     | _ => none
 
+/-- `f` without its body and the values that this carries as bytes (`Func.raw`): its dialect,
+signature, type and layout tables. A definition by
+recursion on a constant or a type (`constAgg`, `encOf`) is applied to this, never to `f`: a
+recursive definition does not unfold on a variable, so only then are its values at two functions
+that differ in their bodies (a rewritten function, `Air2Lean/SemRewrite.lean`) equal by `rfl`. -/
+def _root_.Air2Lean.Func.noBody (f : Func) : Func := { f with body := #[], raw := {} }
+
 /-- The dictionary of a packable type `t` (`packedOf`), at `f` without its body (`Func.noBody`):
 two functions that differ in their bodies only have equal dictionaries by `rfl`. -/
 def packable? (f : Func) (t : TyId) : Option PackedDict :=
-  packedOf { f with body := #[] } (f.types.size + 1) t
+  packedOf f.noBody (f.types.size + 1) t
 
 /-- The dictionary of the packed struct type `t`; `none` for every other type, and for a packed
 struct with a field that has none. -/
@@ -631,12 +638,6 @@ def aggCount? (f : Func) (t : TyId) : Option Nat :=
   | some (.array len _ sentinel) => some (len + if sentinel then 1 else 0)
   | some (.vector len c) => if vecLane f c then some len else none
   | _ => none
-
-/-- `f` without its body: its dialect, signature, type and layout tables. A definition by
-recursion on a constant or a type (`constAgg`, `encOf`) is applied to this, never to `f`: a
-recursive definition does not unfold on a variable, so only then are its values at two functions
-that differ in their bodies (a rewritten function, `Air2Lean/SemRewrite.lean`) equal by `rfl`. -/
-def _root_.Air2Lean.Func.noBody (f : Func) : Func := { f with body := #[] }
 
 /-- The size and ABI alignment of a type, from the export's layout table. -/
 def layoutOf (f : Func) (t : TyId) : Option (Nat × Nat) := do
