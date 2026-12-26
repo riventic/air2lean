@@ -6339,8 +6339,8 @@ attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn 
   Value.toBV Value.toBool Value.toErr List.getD_cons_zero List.getD_cons_succ bind_pure_comp
   allocSlots slotsOf slotOf allocsBody allocsInst allocsCases allocVal? List.lookup_nil List.lookup_cons
   List.filterMap_nil List.filterMap_cons List.reverse_cons List.reverse_nil
-  givesCopy notCopy castUsed cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
-  onlyUses notUse cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs
+  givesCopy notCopy cntBody cntInst cntCases readUse copyStore copyCast copyPtr otherUse copyUse refStore castPtr Env.hold_none
+  onlyUses cellStep fieldOf cellField? cellFields? regUse clearOf clearOfs
   cellVal Frame.setCell_cells retLoadVal retLoadTy?
   Func.plainSlice sliceOperand itemBase checkCount countOf? checkIndex_lt usizeOf? alignTo
   checkSentinelIndex_le BitVec.toNat_ofNat Nat.reducePow Nat.reduceMod Nat.reduceLT Nat.reduceLeDiff itemLayout indexOperand Value.toSlice ptrProject_elem_zero
@@ -6376,6 +6376,24 @@ attribute [air_sem] match_isPtr
 first: an equation at a low priority, where the name of the definition would unfold it before its arguments are
 simplified. -/
 attribute [air_sem low] evalLanes.eq_def regAlloc.eq_def copyAlloc.eq_def
+
+/-! `onlyUses` walks the body once for each pointer into the local. `simp` normalizes both sides of an `&&`, so by
+the definitions it would walk the body once for each instruction, at every depth. These laws have an `if` there,
+which `simp` decides first (`reduceIte`). -/
+
+theorem notUse_inst (u : InstId → Op → Bool) (f : Func) (n : Nat) (a id : InstId) (t ty : TyId) (op : Op) :
+    notUse u f n a t ⟨id, ty, op⟩ =
+      if u a op = true then false else if cellStep f a t ⟨id, ty, op⟩ = true then !onlyUses u f n id ty else true := by
+  simp only [notUse]
+  cases u a op <;> cases cellStep f a t ⟨id, ty, op⟩ <;> rfl
+
+theorem castUsed_inst (f : Func) (a id : InstId) (ty : TyId) (op : Op) :
+    castUsed f a ⟨id, ty, op⟩ =
+      if copyCast a op = true then !onlyUses readUse f (f.types.size + 1) id ty else false := by
+  simp only [castUsed]
+  cases copyCast a op <;> rfl
+
+attribute [air_sem] notUse_inst castUsed_inst
 
 end Cert
 
