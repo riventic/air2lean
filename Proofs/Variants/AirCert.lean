@@ -15261,9 +15261,10 @@ attribute [local air_sem] enum_variants'Prio.tags
 attribute [local air_sem] enum_variants'Prio.beq enum_variants'Prio.bne enum_variants'Prio.toBits enum_variants'Prio.ofBits_bits enum_variants'Prio.named Variants.Prio.isNamed
 
 theorem air_advance_slots : slotsOf air_advance = [] := slotsOf_flat 5 (by decide +kernel)
-theorem air_advance_reg2 : regAlloc air_advance 2 = true := regAlloc_flat 5 (by decide +kernel)
-theorem air_advance_reg4 : regAlloc air_advance 4 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_advance_reg2 : regAlloc air_advance 2 3 = true := regAlloc_flat 5 (by decide +kernel)
+theorem air_advance_reg4 : regAlloc air_advance 4 4 = true := regAlloc_flat 5 (by decide +kernel)
 attribute [local air_sem ↓] air_advance_slots air_advance_reg2 air_advance_reg4
+attribute [local air_sem] air_advance_reg2 air_advance_reg4
 
 /-- struct `variants.Rect`: the aggregate of its fields' values, and the structure of an aggregate. -/
 abbrev struct_variants'Rect : Type := Variants.Rect
@@ -15619,7 +15620,7 @@ def enc_advance : Variants.advanceExit → Exit
   | .rep7 => .rep 7
 
 theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x1 : BitVec 32)
-    (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4)) (s : Variants.advanceLocals) (m : Zig.Mem) :
+    (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Variants.advanceLocals) (m : Zig.Mem) :
     ((execIteration ⟨program, air_advance, args, gen, (fun _ => none), slots⟩ (Array.toList #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
     ⟨9, 1, (.load (.inst 4))⟩,
     ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
@@ -15647,7 +15648,7 @@ theorem advance_loop7_body (args : List Value) (slots : List (InstId × Zig.Ptr)
     | rfl)
 
 theorem advance_loop7_comm (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (x1 : BitVec 32)
-    (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4)) (s : Variants.advanceLocals) (m : Zig.Mem) :
+    (h1 : env 1 = some (1, (Value.int false 32 x1))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Variants.advanceLocals) (m : Zig.Mem) :
     ((execLoop ⟨program, air_advance, args, gen, (fun _ => none), slots⟩ 7 #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
     ⟨9, 1, (.load (.inst 4))⟩,
     ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
@@ -15674,7 +15675,7 @@ theorem advance_loop7_comm (args : List Value) (slots : List (InstId × Zig.Ptr)
 theorem advance_loop7_exits (x1 : BitVec 32) (s : Variants.advanceLocals) (r : Variants.advanceExit × Variants.advanceLocals)
     (hr : ((Zig.loop (Variants.advance.loop7 x1) Variants.advance.again7).run s).run = some (.ok r)) :
     Exit.again 7 (enc_advance r.1) = false ∧ exitOk [6] [] (enc_advance r.1) = true := by
-  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 1 1 (Value.int false 32 x1)) 2 3 (.cell 2)) 4 4 (.cell 4))
+  let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 1 1 (Value.int false 32 x1)) 2 3 (.cell 2 3 [])) 4 4 (.cell 4 4 []))
   exact ok_transfer_pure (F := fun s : Variants.advanceLocals => (Frame.setCell (Frame.setCell ({} : Frame) 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i))))
     (fun m => advance_loop7_comm [] [] env {} x1 (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s m)
     (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
@@ -15697,7 +15698,7 @@ theorem advance_loop7 (args : List Value) (slots : List (InstId × Zig.Ptr)) (en
     ⟨17, 2, (.store (.inst 4) (.inst 16))⟩,
     ⟨18, 5, (.br 8 .void)⟩] #[⟨19, 5, (.br 6 .void)⟩])⟩])⟩,
     ⟨20, 5, (.repeat 7)⟩])
-    (h1 : env 1 = some (1, (Value.int false 32 (Value.toBV 32 (env.val 1))))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4))
+    (h1 : env 1 = some (1, (Value.int false 32 (Value.toBV 32 (env.val 1))))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 []))
     (hc2 : st.cells 2 = some (Value.int false 8 (enum_variants'Light.bits (enum_variants'Light.ofBits ((st.cell 2).toBV 8))))) (hc4 : st.cells 4 = some (Value.int false 32 (Value.toBV 32 (st.cell 4)))) :
     (execLoop ⟨program, air_advance, args, gen, (fun _ => none), slots⟩ 7 B env).run st =
       StateT.lift (mapRes enc_advance (fun s : Variants.advanceLocals => (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))) <$>
@@ -16070,7 +16071,7 @@ theorem advance_sound (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Mem) 
   exact h
 
 /-- One generated helper iteration is below its canonical AIR iteration. -/
-private theorem completeHelpers.advance.loop7_complete (a0 : BitVec 32) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (h1 : env 1 = some (1, (Value.int false 32 a0))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4)) (s : Variants.advanceLocals) (m : Zig.Mem) :
+private theorem completeHelpers.advance.loop7_complete (a0 : BitVec 32) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (h1 : env 1 = some (1, (Value.int false 32 a0))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Variants.advanceLocals) (m : Zig.Mem) :
     Lean.Order.PartialOrder.rel ((fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Variants.advance.loop7 a0).run s) (((execIteration ⟨program, air_advance, args, runOn program table, (fun _ => none), slots⟩ (Array.toList #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
     ⟨9, 1, (.load (.inst 4))⟩,
     ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
@@ -16088,7 +16089,7 @@ private theorem completeHelpers.advance.loop7_complete (a0 : BitVec 32) (args : 
     ⟨17, 2, (.store (.inst 4) (.inst 16))⟩,
     ⟨18, 5, (.br 8 .void)⟩] #[⟨19, 5, (.br 6 .void)⟩])⟩])⟩,
     ⟨20, 5, (.repeat 7)⟩]) env).run (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i)))).run m) := by
-  have h_complete : (fun g => ∀ (a0 : BitVec 32) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (h1 : env 1 = some (1, (Value.int false 32 a0))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4)) (s : Variants.advanceLocals) (m : Zig.Mem), True → Lean.Order.PartialOrder.rel ((fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (g a0).run s) (((execIteration ⟨program, air_advance, args, runOn program table, (fun _ => none), slots⟩ (Array.toList #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
+  have h_complete : (fun g => ∀ (a0 : BitVec 32) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (h1 : env 1 = some (1, (Value.int false 32 a0))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Variants.advanceLocals) (m : Zig.Mem), True → Lean.Order.PartialOrder.rel ((fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (g a0).run s) (((execIteration ⟨program, air_advance, args, runOn program table, (fun _ => none), slots⟩ (Array.toList #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
     ⟨9, 1, (.load (.inst 4))⟩,
     ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
     ⟨11, 5, (.condBr (.inst 10) #[⟨28, 2, (.line 4)⟩,
@@ -16136,7 +16137,7 @@ theorem advance_complete (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Me
     intro a0 a1 m hfixed
     conv => lhs; delta Variants.advance
     rw [runOn_of_lookup (by decide) lookup_advance]
-    have lc_loop_advance_loop7 : ∀ (a0 : BitVec 32) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (h1 : env 1 = some (1, (Value.int false 32 a0))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4)) (s : Variants.advanceLocals) (m : Zig.Mem), Lean.Order.PartialOrder.rel ((fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Zig.loop (Variants.advance.loop7 a0) Variants.advance.again7).run s) (((execLoop ⟨program, air_advance, args, runOn program table, (fun _ => none), slots⟩ 7 #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
+    have lc_loop_advance_loop7 : ∀ (a0 : BitVec 32) (args : List Value) (slots : List (InstId × Zig.Ptr)) (env : Env) (st : Frame) (h1 : env 1 = some (1, (Value.int false 32 a0))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (s : Variants.advanceLocals) (m : Zig.Mem), Lean.Order.PartialOrder.rel ((fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Zig.loop (Variants.advance.loop7 a0) Variants.advance.again7).run s) (((execLoop ⟨program, air_advance, args, runOn program table, (fun _ => none), slots⟩ 7 #[⟨8, 2, (.block #[⟨27, 2, (.line 4)⟩,
     ⟨9, 1, (.load (.inst 4))⟩,
     ⟨10, 6, (.cmp .lt (.inst 9) (.inst 1))⟩,
     ⟨11, 5, (.condBr (.inst 10) #[⟨28, 2, (.line 4)⟩,
@@ -16161,7 +16162,7 @@ theorem advance_complete (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Me
     have lx_loop_advance_loop7 (a0 : BitVec 32) (s : Variants.advanceLocals) (r : Variants.advanceExit × Variants.advanceLocals)
         (hr : ((Zig.loop (Variants.advance.loop7 a0) Variants.advance.again7).run s).run = some (.ok r)) :
         Exit.again 7 (enc_advance r.1) = false ∧ exitOk [6] [] (enc_advance r.1) = true := by
-      let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 1 1 (Value.int false 32 a0)) 2 3 (.cell 2)) 4 4 (.cell 4))
+      let env : Env := (Env.set (Env.set (Env.set (fun _ => none) 1 1 (Value.int false 32 a0)) 2 3 (.cell 2 3 [])) 4 4 (.cell 4 4 []))
       exact ok_transfer_pure_le (F := fun s : Variants.advanceLocals => (Frame.setCell (Frame.setCell ({} : Frame) 2 (some (Value.int false 8 (enum_variants'Light.bits s.cur)))) 4 (some (Value.int false 32 s.i))))
         (lc_loop_advance_loop7 a0 [] [] env {} (by simp [env, Env.set]) (by simp [env, Env.set]) (by simp [env, Env.set]) s default)
         (execLoop_ok _ 7 _ env [6] [] (by simp [wfBody, wfInst, wfCases])) r hr
@@ -16182,7 +16183,7 @@ theorem advance_complete (p0 : enum_variants'Light) (p1 : BitVec 32) (m : Zig.Me
     ⟨17, 2, (.store (.inst 4) (.inst 16))⟩,
     ⟨18, 5, (.br 8 .void)⟩] #[⟨19, 5, (.br 6 .void)⟩])⟩])⟩,
     ⟨20, 5, (.repeat 7)⟩])
-        (h1 : env 1 = some (1, (Value.int false 32 (Value.toBV 32 (env.val 1))))) (h2 : env 2 = some (3, .cell 2)) (h4 : env 4 = some (4, .cell 4)) (hc2 : st.cells 2 = some (Value.int false 8 (enum_variants'Light.bits (enum_variants'Light.ofBits ((st.cell 2).toBV 8))))) (hc4 : st.cells 4 = some (Value.int false 32 (Value.toBV 32 (st.cell 4)))) (m : Zig.Mem) :
+        (h1 : env 1 = some (1, (Value.int false 32 (Value.toBV 32 (env.val 1))))) (h2 : env 2 = some (3, .cell 2 3 [])) (h4 : env 4 = some (4, .cell 4 4 [])) (hc2 : st.cells 2 = some (Value.int false 8 (enum_variants'Light.bits (enum_variants'Light.ofBits ((st.cell 2).toBV 8))))) (hc4 : st.cells 4 = some (Value.int false 32 (Value.toBV 32 (st.cell 4)))) (m : Zig.Mem) :
         Lean.Order.PartialOrder.rel ((fun r => ((enc_advance r.1, (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits r.2.cur)))) 4 (some (Value.int false 32 r.2.i)))), m)) <$> (Zig.loop (Variants.advance.loop7 (Value.toBV 32 (env.val 1))) Variants.advance.again7).run { (default : Variants.advanceLocals) with cur := (enum_variants'Light.ofBits ((st.cell 2).toBV 8)), i := (Value.toBV 32 (st.cell 4)) }) (((execLoop ⟨program, air_advance, args, runOn program table, (fun _ => none), slots⟩ 7 B env).run st).run m) := by
       subst hB
       have e : (Frame.setCell (Frame.setCell st 2 (some (Value.int false 8 (enum_variants'Light.bits { (default : Variants.advanceLocals) with cur := (enum_variants'Light.ofBits ((st.cell 2).toBV 8)), i := (Value.toBV 32 (st.cell 4)) }.cur)))) 4 (some (Value.int false 32 { (default : Variants.advanceLocals) with cur := (enum_variants'Light.ofBits ((st.cell 2).toBV 8)), i := (Value.toBV 32 (st.cell 4)) }.i))) = st := by

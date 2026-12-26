@@ -216,7 +216,7 @@ theorem Run.safe_deadline
       ∀ d G m m' r, P.inv G m → S (d + 1) (G t) r → Pa r →
         (x.run { m with current := t }).run = some (.ok ((), m')) →
         ∃ g' r', R () r' ∧ S d g' r' ∧ m'.threads.size = m.threads.size ∧ m'.current = t ∧
-          P.inv (upd G t g') m' ∧ ∀ op, SyncOp.Solo op = true → P.Charged t op G g')
+          P.inv (upd G t g') m' ∧ ∀ op, SyncOp.Solo op = true → P.Charged t op m.threads.size G g')
     (hend : ∀ {x : MemM α} {Pa : FAssn}, FTTriple Pa x Qa → ∀ d G m m' r v n, P.inv G m →
         S d (G t) r → Pa r → (x.run { m with current := t }).run = some (.ok (v, m')) →
         m'.threads.size = m.threads.size ∧ Q v G m' n) :
@@ -275,7 +275,7 @@ theorem WP.call_deadline {x : ConcM Tgt α} {Pa : FAssn} {d : Nat}
       ∀ d G m m' r, P.inv G m → S (d + 1) (G t) r → Pa r →
         (x.run { m with current := t }).run = some (.ok ((), m')) →
         ∃ g' r', R () r' ∧ S d g' r' ∧ m'.threads.size = m.threads.size ∧ m'.current = t ∧
-          P.inv (upd G t g') m' ∧ ∀ op, SyncOp.Solo op = true → P.Charged t op G g')
+          P.inv (upd G t g') m' ∧ ∀ op, SyncOp.Solo op = true → P.Charged t op m.threads.size G g')
     (hend : ∀ {x : MemM α} {Pa : FAssn}, FTTriple Pa x Qa → ∀ d G m m' r v n, P.inv G m →
         S d (G t) r → Pa r → (x.run { m with current := t }).run = some (.ok (v, m')) →
         m'.threads.size = m.threads.size ∧ Q v G m' n)
