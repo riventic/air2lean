@@ -3212,8 +3212,7 @@ def FCtx.lowerCall (fc : FCtx) (env : Array (InstId × String)) (inst : Inst)
 /-- A call (`FCtx.lowerCall`) as the right side of a bind: its binds past the call's own. -/
 def EmittedCode.callRhs (call : EmittedCode) : Rhs := .act call.code (call.weight - 1)
 
-/-- A flagged float operation, on scalars or lane by lane (`ZigLean/Float/FastOps.lean`). A lane
-operation in `Zig.MemM` runs as one action, so the general rules for `Zig.Vec.mapM` apply to it. -/
+/-- A flagged float operation, on scalars or lane by lane (`ZigLean/Float/FastOps.lean`). -/
 def FCtx.fastBinExpr (fc : FCtx) (op : FastBin) (a b : Val) (ra rb : String) : Rhs :=
   let vec := fc.valTy a matches .vector ..
   let result (f : String) : Rhs := .act (if vec then s!"Zig.Vec.map2M {f} {ra} {rb}" else s!"{f} {ra} {rb}")
@@ -3239,13 +3238,11 @@ def FCtx.fastBinExpr (fc : FCtx) (op : FastBin) (a b : Val) (ra rb : String) : R
 /-- `FCtx.fastBinExpr` for one operand; `ty` is the type of the result. -/
 def FCtx.fastUnExpr (fc : FCtx) (op : FastUn) (a : Val) (ty : TyId) (ra : String) : Rhs :=
   let vec := fc.valTy a matches .vector ..
-  let mem (f : String) : Rhs := .act <|
-    if vec then s!"{fc.callMName} (Zig.Vec.mapM (fun x => {f} x) {ra})" else s!"{fc.callMName} ({f} {ra})"
-  let lanes := s!"({ra}).lanes[0]! ({ra}).lanes.toList.tail"
+  let apply (f : String) : String := if vec then s!"Zig.Vec.mapM ({f}) {ra}" else s!"{f} {ra}"
+  let mem (f : String) : Rhs := .act s!"{fc.callMName} ({apply f})"
+  let lanes := s!"{ra}.lanes[0]! {ra}.lanes.toList.tail"
   match op with
-  | .neg => .act <|
-    if vec then s!"(Zig.Vec.mapM (fun x => Zig.Float.fastNeg x) {ra} : Zig.Result _)"
-    else s!"Zig.Float.fastNeg {ra}"
+  | .neg => .act (apply "Zig.Float.fastNeg")
   | .reduce .add => .act s!"Zig.Float.fastReduceAdd {lanes}"
   | .reduce .mul => .act s!"Zig.Float.fastReduceMul {lanes}"
   | .reduce .min => .act s!"{fc.callMName} (Zig.Float.fastReduceMin {lanes})"

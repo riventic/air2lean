@@ -3793,6 +3793,7 @@ def kindReason (f : Func) : Nat → TyId → Option String
         else none
     | some .allocator | some .thread | some .io | some .ioGroup | some (.future _) =>
       some "std handles: allocator, thread, io, future (stage 6)"
+    | some (.floatExpr _) => some "expressions of flagged float regions, whose meaning is premise MTH-09 (not staged)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
 /-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or

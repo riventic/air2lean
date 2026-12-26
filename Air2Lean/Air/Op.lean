@@ -762,6 +762,16 @@ inductive LibmOp where
   | sin | cos | tan | exp | exp2 | log | log2 | log10
   deriving Repr, Inhabited, BEq
 
+/-- What the translation of flagged operations rests on (`docs/research/F03.md`). -/
+def optimizedFloatPremise : String :=
+  "a flagged float operation is translated under premise MTH-09, which covers a region that no computed \
+    float enters from outside, compiled by the LLVM backend for x86_64-linux or aarch64-macos"
+
+/-- Reason and guidance for a flagged operation that is not translated. -/
+def optimizedFloatGuidance : String :=
+  "fast-math permits reassociation and value changes: " ++ optimizedFloatPremise ++
+    "; remove @setFloatMode(.optimized) from the function, or make its float operations one region"
+
 /-- A flagged float operation (`@setFloatMode(.optimized)`, an `*_optimized` tag) on two operands: the
 operation of the strict twin (`FastBin.strict`). -/
 inductive FastBin where

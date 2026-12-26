@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.16.0",
+ "zig_version": "0.15.2",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.5.10...6.19-musl",
+  "target_triple": "x86_64-linux.5.10...6.16-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.16.0",
+  "zig_version": "0.15.2",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -43,18 +43,19 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "regions.ops.toInt",
+ "name": "regions.wide.product",
  "module": "root",
  "src": {
   "file": "regions.zig",
   "module": "regions",
-  "decl_line": 57
+  "decl_line": 212
  },
  "params": [
+  0,
   0
  ],
  "noalias": [],
- "ret": 1,
+ "ret": 0,
  "body": [
   {
    "id": 0,
@@ -64,35 +65,44 @@
   },
   {
    "id": 1,
-   "tag": "dbg_stmt",
-   "ty": 2,
-   "line": 3,
-   "column": 16
+   "tag": "arg",
+   "ty": 0,
+   "param": 1
   },
   {
    "id": 2,
-   "tag": "int_from_float_optimized_safe",
+   "tag": "dbg_stmt",
    "ty": 1,
+   "line": 3,
+   "column": 18
+  },
+  {
+   "id": 3,
+   "tag": "mul_optimized",
+   "ty": 0,
    "args": [
     {
      "inst": 0
+    },
+    {
+     "inst": 1
     }
    ]
   },
   {
-   "id": 3,
+   "id": 4,
    "tag": "dbg_stmt",
-   "ty": 2,
+   "ty": 1,
    "line": 3,
    "column": 9
   },
   {
-   "id": 4,
+   "id": 5,
    "tag": "ret_safe",
-   "ty": 3,
+   "ty": 2,
    "args": [
     {
-     "inst": 2
+     "inst": 3
     }
    ]
   }
@@ -100,16 +110,9 @@
  "types": [
   {
    "k": "float",
-   "bits": 64,
-   "abi_size": 8,
-   "abi_align": 8
-  },
-  {
-   "k": "int",
-   "signed": true,
-   "bits": 32,
-   "abi_size": 4,
-   "abi_align": 4
+   "bits": 128,
+   "abi_size": 16,
+   "abi_align": 16
   },
   {
    "k": "void",

@@ -1,6 +1,6 @@
 {
  "schema": 12,
- "zig_version": "0.14.1",
+ "zig_version": "0.16.0",
  "target_endian": "little",
  "unchecked_ib": [
   "for_len",
@@ -11,11 +11,11 @@
  ],
  "profile": {
   "name": "abi64-le-v1",
-  "target_triple": "x86_64-linux.4.19...6.13.4-musl",
+  "target_triple": "x86_64-linux.5.10...6.19-musl",
   "pointer_bits": 64,
   "endian": "little",
   "abi": "musl",
-  "zig_version": "0.14.1",
+  "zig_version": "0.16.0",
   "backend": "stage2_llvm",
   "cpu": "x86_64",
   "features": [
@@ -43,12 +43,12 @@
   "link_mode": "static",
   "export_stage": "analyzed-air"
  },
- "name": "regions.ops.exact",
+ "name": "regions.strict.exact",
  "module": "root",
  "src": {
   "file": "regions.zig",
   "module": "regions",
-  "decl_line": 39
+  "decl_line": 175
  },
  "params": [
   0,

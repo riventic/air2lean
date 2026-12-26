@@ -4,7 +4,8 @@
     mutations.py [--only NAME]...   run under scripts/build-guard.py, after `lake build air2lean`
     mutations.py --self-test        check every anchor
 
-Each mutant drops one way in which a computed float reaches a region (Air2Lean/FastMath.lean). The changed
+Each mutant drops one way in which a computed float reaches a region, or another rejection
+(Air2Lean/FastMath.lean). The changed
 module is built alone in front of the built library (scripts/lean_mutant.py `shadow`), and the interpreted
 translator must then report other regions for the named functions of regions.zig.
 """
@@ -40,7 +41,11 @@ MUTANTS = {
     'regions-argument-ignored': ('        if computed v && ', '        if false && ', {'argument.scale'}),
     'regions-unknown-callee-ignored': ('        if args.any computed then\n', '        if false then\n',
                                        {'indirect.scale'}),
-    'regions-changed-value-kept': ('    if changes op && ', '    if false && ', {'changed.run'}),
+    'regions-changed-value-kept': (
+        '    if o.region.isEmpty then o else .crossing (some (.changed i.id))\n', '    o\n', {'changed.run'}),
+    'regions-shared-result-kept': ('    if rounded i.op && ', '    if false && ', {'shared.square', 'shared.scale'}),
+    'regions-loop-is-one-use': ('    if repeats i.id id then return 2\n', '', {'shared.scale'}),
+    'regions-format-uncovered': ('if [16, 32, 64].contains bits', 'if [16, 32, 64, 128].contains bits', {'wide.product'}),
 }
 
 
@@ -61,8 +66,8 @@ def check(name):
         wrong = test_regions.differences(VERSION, sorted({function.split('.')[0] for function in expected}))
     missing = expected - set(wrong)
     if missing:
-        raise SystemExit(f'{name}: SURVIVED: the regions of {sorted(missing)} did not change')
-    print(f'{name}: other regions in {sorted(wrong)}', flush=True)
+        raise SystemExit(f'{name}: SURVIVED: the rejections in {sorted(missing)} did not change')
+    print(f'{name}: other rejections in {sorted(wrong)}', flush=True)
     killed(SELF, name, CHECK)
 
 

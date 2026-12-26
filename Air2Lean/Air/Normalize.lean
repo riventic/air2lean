@@ -97,16 +97,6 @@ def isFlaggedTag (tag : String) : Bool := (tag.splitOn fastMathMarker).length > 
 /-- The tag of the same operation without the flag. -/
 def strictTag (tag : String) : String := "".intercalate (tag.splitOn fastMathMarker)
 
-/-- What the translation of flagged operations rests on (`docs/research/F03.md`). -/
-def optimizedFloatPremise : String :=
-  "a flagged float operation is translated under premise MTH-09, which covers a region that no computed \
-    float enters from outside, compiled by the LLVM backend for x86_64-linux or aarch64-macos"
-
-/-- Reason and guidance for a flagged operation that is not translated. -/
-def optimizedFloatGuidance : String :=
-  "fast-math permits reassociation and value changes: " ++ optimizedFloatPremise ++
-    "; remove @setFloatMode(.optimized) from the function, or make its float operations one region"
-
 /-- Reason and guidance (`reason; guidance`) for tags the exporter marks `unsupported`.
 `scripts/coverage.py` requires a reason for every such tag of every supported compiler. -/
 def exporterTagReasons : Array (Array String × String) := #[

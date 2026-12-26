@@ -26,7 +26,8 @@ assumption about its callers: no caller that the compiler can inline it into pas
 A caller in another object satisfies it. One in the same compilation, outside the export, does not
 show in the export; the claim is then about the program without it (docs/research/F03.md).
 
-`lower` rejects each region with a crossing. It rejects a rounded result (a rounded quotient, a
+`lower` rejects each region with a crossing, and each operation of a backend, target or format that the
+premise does not cover (`uncovered`). It rejects a rounded result (a rounded quotient, a
 remainder, a least or greatest lane, an integer) with more than one use, which the model gives one
 float (`usesOf`). In the other functions it makes every value of a region its expression
 (`Ty.floatExpr`): the results of the flagged operations, and the blocks and locals that they flow
@@ -395,12 +396,31 @@ private def Ctx.sharedResults (c : Ctx) : Array (InstId × String) :=
         float only for one use; compute it in strict mode")
     else none
 
+/-- Why premise MTH-09 does not cover an operation on floats of `bits` bits of a program with the dialect
+`d`, after "a flagged operation". The text of the premise names no format, but its native evidence
+(`tests/roadmap/fast-math`) is of `f16`, `f32` and `f64`, and of `f80` on the x87, so the others are rejected
+too: a compiler_rt routine of `f128` or of a soft `f80` need not be correctly rounded. -/
+private def uncovered (d : Dialect) (bits : Nat) : Option String :=
+  if d.backendKind != .llvm then some s!"compiled by backend '{d.backend}'"
+  else if ![("x86_64", "linux"), ("aarch64", "macos")].contains (d.arch, d.os) then some s!"on {d.arch}-{d.os}"
+  else if [16, 32, 64].contains bits || (bits == 80 && d.arch == "x86_64" && d.f80Arith) then none
+  else some s!"on f{bits} on {d.arch}-{d.os}"
+
+private def Ctx.uncoveredOps (c : Ctx) : Array (InstId × String) :=
+  c.insts.filterMap fun i =>
+    let operand := match i.op with
+      | .fastBin _ a _ | .fastUn _ a => (tyOf c.byId a).bind (floatLaneBits c.func.types)
+      | _ => none  -- keep: only a flagged operation has a premise
+    if !c.flagged.contains i.id then none else
+    (uncovered c.func.dialect (operand.getD 0)).map fun why =>
+      (i.id, s!"{c.name}: inst {i.id}: a flagged operation {why}")
+
 /-- Every reason for which the program's flagged operations are not translated, by function. -/
 def rejections (funcs : Array Func) : Array (String × InstId × String) :=
   let (ctxs, facts) := analyse funcs
   ctxs.flatMap fun c =>
     if c.flagged.isEmpty then #[] else
-    ((c.regions facts).flatMap (·.rejections) ++ c.sharedResults).map (c.name, ·)
+    (c.uncoveredOps ++ (c.regions facts).flatMap (·.rejections) ++ c.sharedResults).map (c.name, ·)
 
 /-! ## Lowering -/
 

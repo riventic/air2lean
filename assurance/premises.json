@@ -247,6 +247,7 @@
     "ZigLean.Float.Error": ["MTH-01"],
     "ZigLean.Float.ErrorRt": ["MTH-01", "MTH-03"],
     "ZigLean.Float.Fast": ["MTH-01"],
+    "ZigLean.Float.FastDot": ["MTH-01"],
     "ZigLean.Float.FastOps": ["MTH-01"],
     "ZigLean.Float.Faithful": ["MTH-01", "MTH-03"],
     "ZigLean.Float.Between": ["MTH-01"],
