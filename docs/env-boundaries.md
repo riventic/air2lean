@@ -126,7 +126,8 @@ kernel, which returns `EBADF` or acts on a reused descriptor.
 
 `writev` and `readv` first load their `count` iovecs (`{ base, len }`, 16 bytes each) through
 the checked memory model; more than 1024 (`IOV_MAX`, the kernel's `EINVAL`) or a length that is
-negative as an `isize` is `.illegal`. The loader charges each length against a remaining
+negative as an `isize` is `.illegal`. The kernel copies the whole table, so the base of an empty
+iovec is read too (`loadDiscardBytes`), but it need not be a valid pointer. The loader charges each length against a remaining
 budget of `2^63 - 1` bytes before accessing any payload. A larger sum is conservatively
 rejected even when the kernel could complete a shorter transfer. Individual lengths alone
 cannot protect the raw signed result because several vectors can refer to the same memory.

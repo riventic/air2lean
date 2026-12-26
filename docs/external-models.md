@@ -158,13 +158,17 @@ memory do. Such a model declares
 and its `proof` proves `contract.Holds ... ∧ Zig.External.Contract.Recorded implementation`
 (`ZigLean/External/Recorded.lean`, the exact statement in [EXT-04](premises.md#ext-04)): the entries
 that the model itself adds to the access log name every byte that it changes and every byte that its
-result depends on, except the bytes of `const` globals, which nothing writes. The lemmas
-`RecordedRun.load`, `loadBytes`, `storeBytes`, `claimRange`, `hostStep` and `bind` assemble the proof
+result depends on, except the bytes of `const` globals, which nothing writes. The entries are plain
+reads and writes of bytes that the thread may access. A model that asks the host or changes it leaves
+the SC order (`Mem.leaveSc`, ORD-07). A run that ends with an error other than `.illegal`, or never,
+depends on no byte without a race check either. The lemmas `RecordedRun.load`, `loadBytes`,
+`loadDiscardBytes`, `storeBytes`, `claimRange`, `hostStep`, `ofView` and `bind` assemble the proof
 from the model's steps. In a concurrent program the generated call then claims nothing. The registry
 rejects the field with `trust: "assumed"`, because nothing else checks the model's accesses.
 `tests/roadmap/models/Recorded.lean` shows models without such a proof: one that reads or changes a
-byte without an entry, frees a block, adds an unchecked entry, or depends on state that no entry
-names. A volatile parameter still needs `footprint.writes`, so it excludes `recorded`.
+byte without an entry, frees a block, adds an unchecked or atomic entry or one on a dead block or
+another thread's `errno` cell, waits for ever on a byte that it did not record, asks the host on the SC
+order, or depends on state that no entry names. A volatile parameter still needs `footprint.writes`, so it excludes `recorded`.
 
 **Volatile parameters (L13).** A binding is the only declared contract for a device access
 ([volatile-effects.md](volatile-effects.md)). Every direct volatile pointer parameter must be
