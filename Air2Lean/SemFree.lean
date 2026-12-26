@@ -222,6 +222,10 @@ theorem indexOperand_off {v : Val} (hv : freeVal x v = true) :
     indexOperand f env v = indexOperand f env' v := by
   simp only [indexOperand, operand_off h f hv]
 
+theorem lanePtrAt_off {p v : Val} (hp : freeVal x p = true) (hv : freeVal x v = true) (rt : TyId) :
+    lanePtrAt f env p rt v = lanePtrAt f env' p rt v := by
+  simp only [lanePtrAt, ptrOperand, operand_off h f hp, operandTy_off h hp, indexOperand_off h f hv]
+
 /-- `evalMem` reads the environment only through its operands. -/
 theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = evalMem f env' i := by
   obtain ⟨id, ty, op⟩ := i
@@ -238,6 +242,14 @@ theorem evalMem_off (i : Inst) (hf : freeOp x i.op = true) : evalMem f env i = e
     simp only [opVals] at hf
     simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, mapM_agree (operand f env) (operand f env') _ fun v hv =>
       operand_off h f (List.all_eq_true.mp hf v hv)]
+  case bitcast s a =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true] at hf
+    simp only [evalMem, lanePtrAt_off h f hf (v := .void) rfl, evalPure, optPtrOperand, castPtr, ptrOperand,
+      operand_off h f hf, operandTy_off h hf]
+  case elemPtr p idx =>
+    simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
+    simp only [evalMem, lanePtrAt_off h f hf.1 hf.2, ptrOperand, sliceOperand, itemBase, indexOperand_off h f hf.2,
+      operand_off h f hf.1, operandTy_off h hf.1]
   case memset d v =>
     simp only [opVals, List.all_cons, List.all_nil, Bool.and_true, Bool.and_eq_true] at hf
     simp only [evalMem, itemsOperand, ptrOperand, sliceOperand, memsetAs, operand_off h f hf.1,

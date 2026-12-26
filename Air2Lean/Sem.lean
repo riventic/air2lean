@@ -2807,6 +2807,43 @@ def itemLayout (f : Func) (t : TyId) (a : Nat) : Option (Nat × Nat) := do
 def indexOperand (f : Func) (env : Env) (v : Val) : Result (BitVec 64) := do
   (← operand f env v).asInt 64
 
+/-- The lane that a pointer of the type `rt` points to in the vector that a pointer of the type `t`
+points to: `some none` where only the instruction that makes the pointer knows it
+(`Layout.runtimeLane`); `none` if `rt` is no type of a pointer to a lane of that vector. -/
+def lanePtr? (f : Func) (t rt : TyId) : Option (Option Nat) :=
+  match (pointee? f t).map (tyOf f), pointee? f rt, f.layouts[rt]? with
+  | some (.vector n c), some d, some l =>
+    if !f.ptrTy t || c != d then none
+    else match l.vectorIndex with
+      | some k => if k < n then some (some k) else none
+      | none => if l.runtimeLane then some none else none
+  | _, _, _ => none
+
+/-- `idx` is the lane `k`, or `{}`: the type of the pointer names the lane (`Raw.laneElemPtrs`). -/
+def laneIdx (k : Nat) : Val → Bool
+  | .void => true
+  | .int _ n => n == k
+  | _ => false
+
+/-- The pointer of the type `rt` to the lane `idx` of the vector that `p` points to: the vector's
+address, as natively and in the generated code (`Emit.lean`); the type names the lane. An index past
+the lanes is illegal behaviour. No access through such a pointer has an arm (`Func.plainPtr`). -/
+def lanePtrAt (f : Func) (env : Env) (p : Val) (rt : TyId) (idx : Val) : MemM Value :=
+  match (operandTy env p).bind (lanePtr? f · rt) with
+  | some (some k) => if laneIdx k idx then do pure (.ptr (← StateT.lift (ptrOperand f env p)).1) else StateT.lift stuck
+  | some none => do
+    let k ← StateT.lift (indexOperand f env idx)
+    let (q, _) ← StateT.lift (ptrOperand f env p)
+    checkBound f ((operandTy env p).getD 0) k
+    pure (.ptr q)
+  | none => StateT.lift stuck
+
+/-- `a` cast to the pointer type `ty` is the placeholder that Sema leaves for a comptime-resolved local:
+the integer 0 as a pointer that cannot be null (no source code makes one: a comptime address is a
+pointer constant). -/
+def placeholder (f : Func) (ty : TyId) (a : Val) : Bool :=
+  (a matches .int _ 0) && !f.nullPtr ty
+
 
 /-- Load an integer `uN`/`iN` through its dictionary (`intEnc`). -/
 def loadInt (f : Func) (s : Bool) (w : Nat) (p : Zig.Ptr) (align : Nat) : MemM Value :=
@@ -3471,11 +3508,14 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
       | _, _ => if untaggedUnion f u then pure .void else StateT.lift stuck
     | none => StateT.lift stuck
   -- To a pointer: `@ptrFromInt` of a `usize` instruction, or a pointer cast. A `bitcast`
-  -- of an integer constant to a pointer is Sema's placeholder for a comptime-known local
-  -- (`Raw.dropDeadAllocPlaceholders`), not `@ptrFromInt` (a comptime address is a pointer
-  -- constant): it is stuck, as a pointer cast of an integer is.
+  -- of the integer constant 0 to a pointer is Sema's placeholder for a comptime-known local
+  -- (`placeholder`, `Raw.dropDeadAllocPlaceholders`), not `@ptrFromInt` (a comptime address is a
+  -- pointer constant): an `undefined` pointer (`Zig.Ptr.isUndef`; which one, nothing can observe). Of
+  -- another integer constant it is stuck, as a pointer cast of an integer is.
   | .bitcast _ a =>
-    match (operandTy env a).bind (nullCast? f · i.ty) with
+    -- Zig 0.17.1's `&v[i]`.
+    if f.laneTy i.ty then lanePtrAt f env a i.ty .void
+    else match (operandTy env a).bind (nullCast? f · i.ty) with
     -- A cast with a nullable or an optional pointer on one side (`nullCast`).
     | some (c, b) => do
       let (q, al) ← StateT.lift (optPtrOperand f env a)
@@ -3490,7 +3530,7 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
         | none, some w => do
           let n ← StateT.lift ((← StateT.lift (operand f env a)).asInt w.bits)
           if f.nullPtr i.ty then nullPtrOfAddr b n.toNat else ptrOfAddr b n.toNat
-        | _, _ => castPtr f env a b
+        | _, _ => if placeholder f i.ty a then pure (.ptr ⟨none, -1⟩) else castPtr f env a b
     else
       -- `@intFromPtr` of a pointer.
       match operandTy env a with
@@ -3521,8 +3561,9 @@ def evalMem (f : Func) (env : Env) (i : Inst) : MemM Value :=
     | some (size, _), true => do pure (.ptr (← projectTo f t i.ty q (itemPtr f t sub size k)))
     | _, _ => StateT.lift stuck
   -- `slice_elem_ptr`: an index at or past the length is illegal behaviour, as for
-  -- `slice_elem_val` (Sema's bounds check is a separate instruction).
-  | .elemPtr p idx => do
+  -- `slice_elem_val` (Sema's bounds check is a separate instruction). To a lane of a vector:
+  -- `lanePtrAt`.
+  | .elemPtr p idx => if f.laneTy i.ty then lanePtrAt f env p i.ty idx else do
     let k ← StateT.lift (indexOperand f env idx)
     let base ← itemBase f env p k
     let t := (operandTy env p).getD 0
@@ -6343,7 +6384,7 @@ condition is decided, so `reduceIte` runs first (`↓`). A pointer's value selec
 field pointer in the same way: `Air2Lean/SemLocals.lean`, §Steps through a pointer. -/
 attribute [air_sem ↓] reduceIte
 attribute [air_sem] execFunc execIteration iteration argsOk valOk valOkIn errIn errUnionIn List.contains_toArray List.contains_cons List.contains_nil execBody execInst execSwitch caseHit evalPure intBin intTy? cmpTy? tyOf
-  evalMem ptrOperand operandTy Func.plainPtr plainPtrOf loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
+  evalMem ptrOperand operandTy Func.plainPtr plainPtrOf Func.laneTy Layout.isLanePtr placeholder loadAs storeAs loadInt storeInt storeUndefInt intEnc intEncAt byteOrder Zig.Error.site
   withBoolEnc Dialect.intPadding Dialect.backendKind ZigVersion.intPaddingExtended
   Zig.intSize Zig.intAlign Zig.alignUp Nat.reduceAdd Nat.reduceSub Nat.reduceMul Nat.reduceDiv
   Nat.reduceLeDiff Nat.reduceEqDiff reduceIte Func.fieldOffset? pointee? ptrAlignOf layoutOf

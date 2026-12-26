@@ -104,7 +104,7 @@ CANON_PASSES = ['laneElemPtrs', 'versionTags', 'boolOps', 'argRanks', 'errTraces
 # The rewrites that a native binding to a theorem in `=` or `⊑` can take off a `trusted-Canon`
 # line (`CanonCertificate.bound`).
 BOUND_REWRITES = {'renumber', 'dropTrueChecks', 'versionTags', 'boolOps', 'argRanks', 'errTraces',
-                  'forwardReadOnlyCopies'}
+                  'forwardReadOnlyCopies', 'laneElemPtrs'}
 
 
 def report_line(text, line):
@@ -399,7 +399,7 @@ def check_bound_rewrites(binary, work):
 
 
 # Adjacent item pointer and load pairs meeting Drop.pairOk and Drop.foldOk.
-SLICE_ITEMS = ('at', 'bumpAt', 'indexOfScalar', 'localArr', 'prevItem', 'second', 'sentinelArr', 'sumZ')
+SLICE_ITEMS = ('at', 'bumpAt', 'indexOfScalar', 'localArr', 'prevItem', 'reverse', 'second', 'sentinelArr', 'sumZ')
 UB_ITEM_READS = {
     ('0.14.1', 'layout'): ('bumpTagged', 'laneSet'),
     ('0.15.2', 'layout'): ('bumpTagged', 'laneSet'),
