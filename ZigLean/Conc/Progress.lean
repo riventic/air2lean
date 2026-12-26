@@ -53,7 +53,7 @@ of `fsym`'s `WP` walk, as `WP.joinC`. -/
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (Zig.spinLoopHint : ConcM Tgt Unit) Q G m n :=
-  spinLoopHint_charged (.free hcost h)
+  spinLoopHint_charged (Charged.free hcost h)
 
 /-- `spinLoopHintC_charged` without a turn cost. -/
 @[fsym] theorem spinLoopHintC {σ : Type} {s : σ}
@@ -62,7 +62,7 @@ of `fsym`'s `WP` walk, as `WP.joinC`. -/
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.spinLoopHintC : CM Tgt σ Unit).run s) Q G m n :=
-  spinLoopHintC_charged (.free hcost h)
+  spinLoopHintC_charged (Charged.free hcost h)
 
 end Conc.Proto.WP
 end Zig

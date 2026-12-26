@@ -43,6 +43,129 @@ instance : LawfulEnc IoGroup where
       else throw .unspecified : Result IoGroup) = pure ⟨⟩
     rw [handleOfBytes_handleBytes .ioGroup (by decide) (by decide)]; rfl
 
+/-! ## The atomic operations return
+
+A strict protocol that counts turns needs of each step that it returns (`Proto.Partial`). -/
+
+/-- An RMW write returns in every memory. -/
+theorem rmwWrite_run_ne_none {n : Nat} (li pos : Nat) (ord : AtomicOrder) (rd : Msg)
+    (new : BitVec n) : ∀ m, ((rmwWrite li pos ord rd new).run m).run ≠ none := by
+  unfold rmwWrite rmwWriteOf
+  refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
+    M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => ?_
+  cases ord.isAcq <;> simp only [Bool.false_eq_true, ↓reduceIte]
+  · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _
+  · exact M.bind_run_ne_none (M.modify_run_ne_none _) fun _ =>
+      M.bind_run_ne_none M.get_run_ne_none fun _ =>
+        M.bind_run_ne_none (M.modify_run_ne_none _) fun _ => M.modify_run_ne_none _
+
+/-- An atomic RMW returns a value or an error, for every pointer, oracle choice and memory. -/
+theorem atomicRmwAt_run_ne_none {n : Nat} (c : Nat) (op : RmwOp) (signed : Bool)
+    (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : BitVec n) :
+    ∀ m, ((atomicRmwAt c op signed ord align p v).run m).run ≠ none := by
+  unfold atomicRmwAt
+  refine M.bind_run_ne_none (loadPrep_run_ne_none _ _ _ _ _) fun r => ?_
+  obtain ⟨li, opts⟩ := r
+  dsimp only
+  split
+  · exact M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)) fun _ =>
+        M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
+  · exact M.throw_run_ne_none _
+
+/-- The shared CAS preparation returns in every memory. -/
+theorem casReadPrep_run_ne_none (n align : Nat) (p : Ptr) :
+    ∀ m, ((casReadPrep n align p).run m).run ≠ none := by
+  unfold casReadPrep
+  refine M.bind_run_ne_none M.get_run_ne_none fun m => ?_
+  refine M.bind_run_ne_none (M.lift_run_ne_none (m.accessW_run_ne_none _ _ _)) fun r => ?_
+  obtain ⟨b, _, o⟩ := r
+  refine M.bind_run_ne_none (recordAccess_run_ne_none _ _ _ _) fun _ =>
+    M.bind_run_ne_none (locIdx_run_ne_none _ _ _) fun _ => ?_
+  exact M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
+
+/-- The weak CAS preparation returns in every memory. -/
+theorem weakCasPrep_run_ne_none {succ fail : AtomicOrder} (n align : Nat) (p : Ptr) (expected : BitVec n) :
+    ∀ m, ((weakCasPrep n succ fail align p expected).run m).run ≠ none := by
+  unfold weakCasPrep
+  refine M.bind_run_ne_none (casReadPrep_run_ne_none _ _ _) fun r => ?_
+  obtain ⟨li, readable⟩ := r
+  exact M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _
+
+/-- A successful CAS's write access returns in every memory. -/
+theorem casMarkWrite_run_ne_none (n align : Nat) (p : Ptr) :
+    ∀ m, ((casMarkWrite n align p).run m).run ≠ none := by
+  unfold casMarkWrite
+  refine M.bind_run_ne_none M.get_run_ne_none fun m => ?_
+  refine M.bind_run_ne_none (M.lift_run_ne_none (m.accessW_run_ne_none _ _ _)) fun r => ?_
+  obtain ⟨b, _, o⟩ := r
+  exact recordAccess_run_ne_none _ _ _ _
+
+/-- A weak `cmpxchg` returns a result or an error, for every pointer, oracle choice and memory. -/
+theorem cmpxchgWeakAt_run_ne_none {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat)
+    (p : Ptr) (expected new : BitVec n) :
+    ∀ m, ((cmpxchgWeakAt c succ fail align p expected new).run m).run ≠ none := by
+  unfold cmpxchgWeakAt
+  refine M.bind_run_ne_none (weakCasPrep_run_ne_none _ _ _ _) fun r => ?_
+  obtain ⟨li, opts⟩ := r
+  dsimp only
+  split
+  · refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)) fun _ => ?_
+    split
+    · exact M.bind_run_ne_none (casMarkWrite_run_ne_none _ _ _) fun _ =>
+        M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
+    · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
+  · exact M.throw_run_ne_none _
+
+/-- A strong `cmpxchg` returns a result or an error, for every pointer, oracle choice and memory. -/
+theorem cmpxchgAt_run_ne_none {n : Nat} (c : Nat) (succ fail : AtomicOrder) (align : Nat)
+    (p : Ptr) (expected new : BitVec n) :
+    ∀ m, ((cmpxchgAt c succ fail align p expected new).run m).run ≠ none := by
+  unfold cmpxchgAt casPrep
+  refine M.bind_run_ne_none (M.bind_run_ne_none (casReadPrep_run_ne_none _ _ _) fun _ =>
+    M.bind_run_ne_none M.get_run_ne_none fun _ => M.pure_run_ne_none _) fun r => ?_
+  obtain ⟨li, opts⟩ := r
+  dsimp only
+  split
+  · refine M.bind_run_ne_none M.get_run_ne_none fun _ =>
+      M.bind_run_ne_none (M.lift_run_ne_none (intOfBytes_run_ne_none _ _ _)) fun _ => ?_
+    split
+    · exact M.bind_run_ne_none (casMarkWrite_run_ne_none _ _ _) fun _ =>
+        M.bind_run_ne_none (rmwWrite_run_ne_none _ _ _ _ _) fun _ => M.pure_run_ne_none _
+    · exact M.bind_run_ne_none (readMsg_run_ne_none _ _ _) fun _ => M.pure_run_ne_none _
+  · exact M.throw_run_ne_none _
+
+/-- A decode returns a value or an error. -/
+theorem Packed.ofBits?_run_ne_none {α : Type} {n : Nat} [Packed α n] (b : BitVec n) :
+    (Packed.ofBits? (α := α) b).run ≠ none := by
+  unfold Packed.ofBits?
+  split
+  · exact Result.pure_run_ne_none _
+  · exact Result.throw_run_ne_none _
+
+/-- An atomic RMW on an enum or a `bool` returns a value or an error. -/
+theorem atomicRmwAs_run_ne_none {α : Type} {n : Nat} [Packed α n] (c : Nat) (op : RmwOp)
+    (ord : AtomicOrder) (align : Nat) (p : Ptr) (v : α) :
+    ∀ m, ((atomicRmwAs c op ord align p v).run m).run ≠ none :=
+  M.bind_run_ne_none (atomicRmwAt_run_ne_none _ _ _ _ _ _ _) fun _ =>
+    M.lift_run_ne_none (Packed.ofBits?_run_ne_none _)
+
+/-- A strong `cmpxchg` on an enum or a `bool` returns a result or an error. -/
+theorem cmpxchgAs_run_ne_none {α : Type} {n : Nat} [Packed α n] (c : Nat) (succ fail : AtomicOrder)
+    (align : Nat) (p : Ptr) (expected new : α) :
+    ∀ m, ((cmpxchgAs c succ fail align p expected new).run m).run ≠ none := by
+  unfold cmpxchgAs
+  refine M.bind_run_ne_none (cmpxchgAt_run_ne_none _ _ _ _ _ _ _) fun r => ?_
+  cases r with
+  | none => exact M.pure_run_ne_none _
+  | some b =>
+    dsimp only
+    rw [map_eq_pure_bind]
+    exact M.bind_run_ne_none (M.lift_run_ne_none (Packed.ofBits?_run_ne_none _)) fun _ =>
+      M.pure_run_ne_none _
+
 namespace Conc
 namespace Proto
 
@@ -229,7 +352,7 @@ theorem WP.pickC_exists {count : Mem → Nat} {s : σ}
         Q (c, s) G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((pickC count : CM Tgt σ Nat).run s) Q G m n :=
-  WP.pickC_charged (.free hcost h)
+  WP.pickC_charged (Charged.free hcost h)
 
 /-- A stop where the oracle picks one of `count m` options: the post holds for every pick. -/
 theorem WP.pickC {count : Mem → Nat} {s : σ} {Q : Nat × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -256,7 +379,7 @@ theorem WP.yield {Q : Unit → (ThreadId → γ) → Mem → Nat → Prop}
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q () G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (ConcM.yield : ConcM Tgt Unit) Q G m n :=
-  WP.yield_charged (.free hcost h)
+  WP.yield_charged (Charged.free hcost h)
 
 /-- `WP.yield_charged` for the lifted stop (`Zig.yieldC`). -/
 theorem WP.yieldC_charged {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
@@ -273,7 +396,7 @@ theorem WP.yieldC {s : σ} {Q : Unit × σ → (ThreadId → γ) → Mem → Nat
       ∀ G₁ m₁, G₁ t = g → P.inv G₁ m₁ → Q ((), s) G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.yieldC : CM Tgt σ Unit).run s) Q G m n :=
-  WP.yieldC_charged (.free hcost h)
+  WP.yieldC_charged (Charged.free hcost h)
 
 /-- A step on state that other threads change (`Zig.callSharedC`): a stop, then the step. -/
 theorem WP.callSharedC_charged {x : MemM α} {s : σ}
@@ -292,7 +415,7 @@ theorem WP.callSharedC {x : MemM α} {s : σ} {Q : α × σ → (ThreadId → γ
       P.WP t ((Zig.callMC x : CM Tgt σ α).run s) Q G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.callSharedC x : CM Tgt σ α).run s) Q G m n :=
-  WP.callSharedC_charged (.free hcost h)
+  WP.callSharedC_charged (Charged.free hcost h)
 
 /-- The requests of a canceled group (`groupRequestFrom`), one stop per request. The thread's ghost
 value is `g k` while `k` requests are left: it keeps the invariant over one request to any of the
@@ -388,7 +511,7 @@ theorem WP.spawnC {tgt : Tgt} {s : σ} {Q : Except ErrName ThreadId × σ → (T
     (hsf : P.spawnFails = false := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n :=
-  WP.spawnC_charged (.free hcost h) hsf
+  WP.spawnC_charged (Charged.free hcost h) hsf
 
 /-- The spawn of a deferred task `tgt` (`SyncOp.spawnGated`, `groupDeferC`): as `WP.spawnC_charged`;
 in strict mode the new thread's ghost value `g₀` satisfies `joins` (it waits at its `gate`). -/
@@ -410,7 +533,7 @@ theorem WP.spawnGated {tgt : Tgt} {Q : ThreadId → (ThreadId → γ) → Mem �
         Q child (upd G₁ child g₀) m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t (ConcM.sync (.spawnGated tgt)) Q G m n :=
-  WP.spawnGated_charged (.free hcost h)
+  WP.spawnGated_charged (Charged.free hcost h)
 
 /-- The memory after the current thread consumed the handle of `tid`, whose record is `rec`
 (`Thread.claim`). -/
@@ -515,7 +638,7 @@ theorem WP.joinC_run {tid : ThreadId} {s : σ} {Q : Unit × σ → (ThreadId →
         Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n :=
-  WP.joinC_run_charged herr fun rec hr h0 hne => .free hcost (h rec hr h0 hne)
+  WP.joinC_run_charged herr fun rec hr h0 hne => Charged.free hcost (h rec hr h0 hne)
 
 /-- `WP.joinC_run_charged` for an open handle (`h0`; one that this thread spawned:
 `handleOpen_own`): the join call throws nothing. -/
@@ -544,13 +667,13 @@ theorem WP.joinC {tid : ThreadId} {rec : ThreadRec} {s : σ}
         Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((joinC tid : CM Tgt σ Unit).run s) Q G m n :=
-  WP.joinC_charged hr h0 hne (.free hcost h)
+  WP.joinC_charged hr h0 hne (Charged.free hcost h)
 
 /-- A futex wait (`futexWaitC`, the bits `e'` of `e`): the thread stops with the ghost value
 `g`. It begins not in the queue; if it sleeps, it keeps the invariant with `g`; when it goes on,
 `Q` holds, also after a spurious return in place of the sleep (the memory before the wait). In strict
-mode it keeps `Live` and does not throw. While it sleeps, another thread is due (`Proto.StopOk`, in
-`Proto.Charged`). -/
+mode it keeps `Live` and does not throw. When it falls asleep, another thread is due (`Proto.StopOk`,
+in `Proto.Charged`). -/
 theorem WP.futexWaitC_charged {ε : Type} {w : Nat} [Packed ε w] {io : Io} {p : Ptr} {e : ε} {s : σ}
     {Q : Unit × σ → (ThreadId → γ) → Mem → Nat → Prop}
     (h : ∀ k, n = k + 1 → ∃ g, P.inv (upd G t g) m ∧
@@ -594,7 +717,7 @@ theorem WP.futexWaitC {ε : Type} {w : Nat} [Packed ε w] {io : Io} {p : Ptr} {e
           else Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((futexWaitC io p e : CM Tgt σ Unit).run s) Q G m n :=
-  WP.futexWaitC_charged (.free hcost h)
+  WP.futexWaitC_charged (Charged.free hcost h)
 
 /-- A futex wake (`futexWakeC`) at `p`'s private key, resolved in the memory of the wake
 (`Thread.futexWakePtr`): the thread stops with the ghost value `g`; `Q` holds after the wake. -/
@@ -620,7 +743,7 @@ theorem WP.futexWakeC {io : Io} {p : Ptr} {c : BitVec 32} {s : σ}
         some (.ok ((), m')) → Q ((), s) G₁ m' k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((futexWakeC io p c : CM Tgt σ Unit).run s) Q G m n :=
-  WP.futexWakeC_charged hu (.free hcost h)
+  WP.futexWakeC_charged hu (Charged.free hcost h)
 
 /-- The sleep of `os_unfair_lock_lock` (`osUnfairWaitC`, `SyncOp.unfairWait`): as
 `WP.futexWaitC_charged`, with the compare of the lock's handle bytes (`Thread.unfairWait`). -/
@@ -661,7 +784,7 @@ theorem WP.osUnfairWaitC {p : Ptr} {s : σ} {Q : Unit × σ → (ThreadId → γ
           else Q ((), s) G₁ m' k))
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((osUnfairWaitC p : CM Tgt σ Unit).run s) Q G m n :=
-  WP.osUnfairWaitC_charged (.free hcost h)
+  WP.osUnfairWaitC_charged (Charged.free hcost h)
 
 /-- `Thread.isTask`: whether the current thread is an `Io` task; the memory stays. -/
 theorem isTask_run (m : Mem) : (Thread.isTask.run m).run = some (.ok (m.current != 0, m)) := rfl

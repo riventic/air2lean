@@ -312,7 +312,7 @@ theorem WP.spawnC_after {tgt : Tgt} {s : σ}
     (hsf : P.spawnFails = false := by rfl)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.spawnC tgt : CM Tgt σ (Except ErrName ThreadId)).run s) Q G m n :=
-  WP.spawnC_after_charged (.free hcost h) hsf
+  WP.spawnC_after_charged (Charged.free hcost h) hsf
 
 /-! ## The errors of a raw step (`WP.liftMem_native`)
 

@@ -98,7 +98,7 @@ theorem WP.cmpxchgWeakC {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.cmpxchgWeakC succ fail align p expected new :
       CM Tgt σ (Option (BitVec bits))).run s) Q G m n :=
-  WP.pickC_callMC_charged (.free hcost fun k hk => let ⟨g, hi, hc⟩ := h k hk
+  WP.pickC_callMC_charged (Charged.free hcost fun k hk => let ⟨g, hi, hc⟩ := h k hk
     ⟨g, hi, fun G₁ m₁ hg hi₁ _ => hc G₁ m₁ hg hi₁⟩)
 
 /-- `WP.pickC_callMC_charged` without a turn cost. -/
@@ -111,7 +111,7 @@ theorem WP.pickC_callMC {Tgt γ σ α : Type} {P : Proto Tgt γ} {t : ThreadId}
         P.WP t ((Zig.callMC (x c) : CM Tgt σ α).run s) Q G₁ { m₁ with current := t } k)
     (hcost : P.cost = none := by first | rfl | assumption) :
     P.WP t ((Zig.pickC count >>= fun c => Zig.callMC (x c) : CM Tgt σ α).run s) Q G m n :=
-  WP.pickC_callMC_charged (.free hcost h)
+  WP.pickC_callMC_charged (Charged.free hcost h)
 
 /-- An atomic load (`atomicLoadC`) in a protocol that may count turns: `WP.pickC_callMC_charged`. -/
 theorem WP.atomicLoadC_charged {Tgt γ σ : Type} {P : Proto Tgt γ} {t : ThreadId}
