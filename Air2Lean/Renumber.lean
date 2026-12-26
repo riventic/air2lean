@@ -2886,7 +2886,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     have hc := fun a ha => topVals_clear (a := a) (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp)
     have hcall : (callValue (renCtx ρ c) (renEnv ρ env) name sp (args.map (renVal ρ)) : StateT Frame M Value) =
         callValue c env name sp args := by
-      show callValue { c with func := c.func.withBody _ } _ _ _ _ = _
+      show callValue { c with func := c.func.withBody _ (renRaw ρ c.func.raw) } _ _ _ _ = _
       rw [callValue_withBody]
       exact callValue_congr c name sp (renVal ρ) args fun v hv =>
         agree_of_clear hρ hinv v fun b hb => hc b hb v (List.mem_cons_of_mem _ hv)
