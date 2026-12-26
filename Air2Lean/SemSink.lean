@@ -550,7 +550,8 @@ end Reg
 /-- Two operations use every local alike, as a read-only copy or a cast of one
 (`Sem.copyAlloc`). -/
 def SameUse (o o' : Op) : Prop := ∀ a, copyStore a o = copyStore a o' ∧ copyCast a o = copyCast a o' ∧
-  otherUse a o = otherUse a o' ∧ readUse a o = readUse a o'
+  otherUse a o = otherUse a o' ∧ readUse a o = readUse a o' ∧
+  ∀ f pt id ty, copyPart f a pt ⟨id, ty, o⟩ = copyPart f a pt ⟨id, ty, o'⟩
 
 /-- A test of an instruction by its ID, its type and its uses of locals. -/
 def UseTest (P : Inst → Bool) : Prop :=
@@ -559,13 +560,13 @@ def UseTest (P : Inst → Bool) : Prop :=
 theorem sameUse_inst (g : List Inst → List Inst) (i : Inst) : SameUse (inst g i).op i.op := by
   intro a
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [inst] <;> try trivial
+  cases op <;> simp only [inst] <;> try exact ⟨rfl, rfl, rfl, rfl, fun _ _ _ _ => rfl⟩
   case switchBr v cs e =>
     have h : regUse a (.switchBr v (cases g cs.toList).toArray (body g e.toList).toArray) =
         regUse a (.switchBr v cs e) := congrArg (clearOf a v && ·)
       (all_cases g (fun items ranges => items.toList.all (clearOf a ·) &&
         ranges.toList.all fun (l, h) => clearOf a l && clearOf a h) cs.toList)
-    exact ⟨rfl, rfl, h, h⟩
+    exact ⟨rfl, rfl, h, h, fun _ _ _ _ => rfl⟩
 
 section Count
 variable (g : List Inst → List Inst) (P : Inst → Bool) (hP : UseTest P)
@@ -623,12 +624,21 @@ theorem copyAlloc_func (g : List Inst → List Inst) (f : Func)
   have h1 := h (fun i => copyStore a i.op) fun _ _ _ _ hu => (hu a).1
   have h2 := h (fun i => !copyUse f a pt i) fun _ _ _ ht hu => by
     simp only [copyUse, (hu a).1, (hu a).2.1, (hu a).2.2.1, ht]
-  have h3 : ∀ b, _ := fun b => h (fun j => !readUse b j.op) fun _ _ _ _ hu => by
-    simp only [(hu b).2.2.2]
-  have h4 := h (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
-    fun _ _ hi _ hu => by simp only [(hu a).2.1, hi]
+  have h3 : ∀ n b pt, onlyRead (func g f) n b pt = onlyRead f n b pt := fun n => by
+    induction n with
+    | zero => intros; rfl
+    | succ n ih =>
+      intro b pt
+      rw [onlyRead_succ, onlyRead_succ]
+      simp only [ih]
+      refine congrArg (· == 0) (h (fun i => !(readUse b i.op || (copyPart f b pt i && onlyRead f n i.id i.ty)))
+        fun ⟨_, _, _⟩ ⟨_, _, _⟩ hi ht hu => ?_)
+      cases hi; cases ht
+      simp only [(hu b).2.2.2.1, (hu b).2.2.2.2]
+  have h4 := h (fun i => copyCast a i.op && !onlyRead f (f.types.size + 1) i.id i.ty)
+    fun _ _ hi ht hu => by simp only [(hu a).2.1, hi, ht]
   have hu : (fun i => !copyUse (func g f) a pt i) = fun i => !copyUse f a pt i := rfl
-  simp only [func, Func.withBody] at hu
+  simp only [func, Func.withBody] at hu h3
   simp only [copyAlloc_eq, func, Func.withBody, hu, List.toList_toArray, h1, h2, h3, h4]
   rfl
 

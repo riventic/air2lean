@@ -2215,6 +2215,34 @@ theorem sliceOperand_ok (f : Func) (env : Env) (k : InstId) :
       (try cases hp)
     exact ⟨t, rfl, hpa⟩
 
+theorem memFree_ofRef {m₀ : Mem} {f : Func} {env : Env} {P Q : Value → Prop} {p : Val}
+    {r : TyId → Value → Result Value} {q : MemM Value} (hp : OkR P (operand f env p))
+    (hr : ∀ t v, P (.ref t v) → OkR Q (r t v)) (hq : MemFree m₀ Q q) :
+    MemFree m₀ Q (ofRef f env p r q) := by
+  unfold ofRef
+  refine memFree_liftBind hp fun w hw => ?_
+  split
+  · exact memFree_lift (hr _ _ hw)
+  · exact hq
+
+/-- The address of a field of a read-only copy holds the pointers of the field. -/
+theorem fieldRef_ptrsIn {R : Zig.Ptr → Prop} (f : Func) (rt : TyId) (idx : Nat) (t : TyId) {v : Value}
+    (hv : v.PtrsIn R) : OkR (·.PtrsIn R) (fieldRef f rt idx t v) := by
+  unfold fieldRef partRef
+  repeat' split
+  all_goals first
+    | exact okR_stuck
+    | exact okR_bind' ((ptrsIn_partWise R).field idx v hv) fun _ hw => okR_pure hw
+
+/-- The address of the length of a read-only copy holds no pointer. -/
+theorem lenRef_ptrsIn {R : Zig.Ptr → Prop} (f : Func) (rt t : TyId) (v : Value) :
+    OkR (·.PtrsIn R) (lenRef f rt t v) := by
+  unfold lenRef partRef
+  repeat' split
+  all_goals first
+    | exact okR_stuck
+    | exact okR_bind' (okR_pure (P := (·.PtrsIn R)) trivial) fun _ hw => okR_pure hw
+
 /-- `evalMem` of an operation other than an item pointer, slice pointer, item read, bulk memory
 or `bitcast` to a pointer reads only the blocks of `m₀` and keeps the memory, when every operand
 pointer points into a read-only global block (`EnvOk`, `GlobalsRo`). -/
@@ -2287,6 +2315,7 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
     · exact memFree_tryPayloadAt hg hq _ _
     · exact memFree_lift okR_stuck
   case fieldPtr base idx =>
+    refine memFree_ofRef (operand_ptrsIn h _) (fun _ _ hv => fieldRef_ptrsIn _ _ _ _ hv) ?_
     refine memFree_liftBind (fieldBaseOperand_in h _) fun ⟨q, a⟩ hq => ?_
     split
     · exact memFree_bind (memFree_projectTo hq _ _ _ fun _ => rfl) fun _ hr => memFree_pure hr
@@ -2332,6 +2361,10 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
         memFree_bind (memFree_checkParentOf _ _ _) fun _ _ => memFree_pure hr
     · exact memFree_lift okR_stuck
   case sliceFieldPtr len p =>
+    refine memFree_ofRef (operand_ptrsIn h _) (fun _ _ _ => ?_) ?_
+    · split
+      · exact lenRef_ptrsIn _ _ _ _
+      · exact okR_stuck
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
     split
     · split

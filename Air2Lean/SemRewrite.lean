@@ -31,8 +31,12 @@ open Zig
 theorem copyAlloc_eq (f : Func) (a : InstId) (pt : TyId) :
     copyAlloc f a pt = (f.plainPtr pt && cntBody (fun i => copyStore a i.op) f.body.toList == 1 &&
       cntBody (fun i => !copyUse f a pt i) f.body.toList == 0 &&
-      cntBody (fun i => copyCast a i.op && cntBody (fun j => !readUse i.id j.op) f.body.toList != 0)
-        f.body.toList == 0) := rfl
+      cntBody (fun i => copyCast a i.op && !onlyRead f (f.types.size + 1) i.id i.ty) f.body.toList == 0) := rfl
+
+/-- `onlyRead` with its counted test written out. -/
+theorem onlyRead_succ (f : Func) (n : Nat) (b : InstId) (pt : TyId) :
+    onlyRead f (n + 1) b pt =
+      (cntBody (fun i => !(readUse b i.op || (copyPart f b pt i && onlyRead f n i.id i.ty))) f.body.toList == 0) := rfl
 
 /-- `f` with the body `b`, everything else unchanged. -/
 def _root_.Air2Lean.Func.withBody (f : Func) (b : Array Inst) : Func := { f with body := b }

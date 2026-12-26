@@ -181,6 +181,41 @@ def formation : Op → Bool
   | .elemPtr .. | .fieldPtr .. | .ptrAdd .. => true
   | _ => false
 
+/-- An operation on a pointer is silent if what it does with a read-only copy's address is a value or
+stuck, and what it does with any other pointer is silent. -/
+theorem ofRef_silent (f : Func) (env : Env) (p : Val) {r : TyId → Value → Result Value} {q : MemM Value}
+    (hr : ∀ t v, (r t v).run = none ∨ ∃ w, (r t v).run = some (.ok w)) (hq : Silent q) :
+    Silent (ofRef f env p r q) := by
+  unfold ofRef
+  refine Silent.bind (Silent.lift (operand_run f env p)) fun w => ?_
+  split
+  · exact Silent.lift (hr _ _)
+  · exact hq
+
+theorem field_run : ∀ (idx : Nat) (v : Value),
+    (v.field idx).run = none ∨ ∃ w, (v.field idx).run = some (.ok w)
+  | 0, .aggCons v _ => .inr ⟨v, rfl⟩
+  | idx + 1, .aggCons _ t => field_run idx t
+  | 0, .int .. | 0, .bool _ | 0, .void | 0, .ptr _ | 0, .cell _ | 0, .refNew | 0, .ref .. | 0, .slice _
+  | 0, .optNone | 0, .optSome _ | 0, .errOk _ | 0, .errErr _ | 0, .errName _ | 0, .aggNil | 0, .float ..
+  | 0, .bytes _ | 0, .handle _ => .inl rfl
+  | _ + 1, .int .. | _ + 1, .bool _ | _ + 1, .void | _ + 1, .ptr _ | _ + 1, .cell _ | _ + 1, .refNew
+  | _ + 1, .ref .. | _ + 1, .slice _ | _ + 1, .optNone | _ + 1, .optSome _ | _ + 1, .errOk _
+  | _ + 1, .errErr _ | _ + 1, .errName _ | _ + 1, .aggNil | _ + 1, .float .. | _ + 1, .bytes _
+  | _ + 1, .handle _ => .inl rfl
+
+/-- The address of a field of a read-only copy never panics. -/
+theorem fieldRef_run (f : Func) (rt : TyId) (idx : Nat) (t : TyId) (v : Value) :
+    (fieldRef f rt idx t v).run = none ∨ ∃ w, (fieldRef f rt idx t v).run = some (.ok w) := by
+  unfold fieldRef partRef
+  split
+  · split
+    · rcases result_cases (field_run idx v) with h | ⟨w, h⟩ <;> rw [h]
+      · exact .inl rfl
+      · exact .inr ⟨_, rfl⟩
+    · exact .inl rfl
+  · exact .inl rfl
+
 /-- **A pointer formation is silent**: for every function, environment, result type and memory
 it is stuck, illegal, or a value with the memory unchanged. Whatever its type is: where the
 result type is outside `Sem` (a lane pointer of a bit-packed vector) the step is stuck or
@@ -197,6 +232,7 @@ theorem evalMem_silent (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : Op
     · exact Silent.lift (.inl rfl)
   case fieldPtr base idx =>
     simp only [evalMem]
+    refine ofRef_silent _ _ _ (fieldRef_run _ _ _) ?_
     refine Silent.bind (Silent.lift (fieldBaseOperand_run f env base)) fun qa => ?_
     split
     · exact Silent.bind (projectTo_silent _ _ _ _ _) fun _ => Silent.pure _
@@ -435,12 +471,9 @@ theorem alignTo_silent (a b : Nat) (q : Zig.Ptr) : Silent (alignTo a b q) := by
   · exact Silent.bind (checkAlign_silent b q) fun _ => Silent.pure _
   · exact Silent.pure _
 
-theorem castPtr_silent (f : Func) (env : Env) (a : Val) (b : Nat) : Silent (castPtr f env a b) := by
-  unfold castPtr
-  refine Silent.bind (Silent.lift (operand_run f env a)) fun w => ?_
-  split
-  · exact Silent.pure _
-  · exact Silent.bind (Silent.lift (ptrOperand_run f env a)) fun _ => alignTo_silent _ _ _
+theorem castPtr_silent (f : Func) (env : Env) (a : Val) (b : Nat) : Silent (castPtr f env a b) :=
+  ofRef_silent _ _ _ (fun _ _ => .inr ⟨_, rfl⟩)
+    (Silent.bind (Silent.lift (ptrOperand_run f env a)) fun _ => alignTo_silent _ _ _)
 
 theorem ptrRequireNonNull_silent (q : Zig.Ptr) : Silent (Zig.ptrRequireNonNull q) := by
   unfold Zig.ptrRequireNonNull

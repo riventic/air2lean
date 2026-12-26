@@ -4,9 +4,11 @@ import Air2Lean.SemDrop
 # Forwarding a read-only copy preserves a function's execution
 
 Sema lowers `&v` of a constant value `v` to a copy: an `alloc`, one `store` of `v`, casts to const
-pointers and `load`s through them. `Raw.forwardReadOnlyCopies` (Canon) drops the copy and lets every
-use of such a `load` name `v` itself. `Sem` gives such an `alloc` no memory block (`Value.ref`,
-SEM-06): its address holds the value, from the `store` on. This module states what the rewrite does
+pointers, and `load`s through them or through pointers to a field or a slice's length formed from
+them. `Raw.forwardReadOnlyCopies` (Canon) drops the copy, turns every such projection into the field or
+the length of the value (`struct_field_val`, `slice_len`) and lets every use of a `load` name that value
+or `v` itself. `Sem` gives such an `alloc` no memory block (`Value.ref`, SEM-06): its address holds the
+value, from the `store` on, and the address of a part holds the part. This module states what the rewrite does
 to `Sem.execFunc`, for every function, every set of forwarded copies, every argument list, the full
 memory and every call oracle: the function after the rewrite **refines** the function before it
 (`⊑`, `execFunc_forward_le`).
@@ -15,8 +17,9 @@ It is no equality: a function before may be stuck at a copy that it cannot read 
 type), and the function after it has no such step (`tests/roadmap/air-semantics/CanonCopies.lean` has
 the boundaries).
 
-The rewrite is one walk (`fwdBody`) that carries what it knows of the instructions that it dropped
-(`Roles`): a copy without a value (`new`), an address of a copy that holds the value of `y` (`ref y`),
+The rewrite is one walk (`fwdBody`) that carries what it knows of the instructions that it dropped or
+turned (`Roles`): a copy without a value (`new`), an address of a copy that holds the value of `y`
+(`ref y`; `y` is the instruction itself for a projection, which has the part's value after the rewrite),
 the value of `y` (`val y`). What it knows is scoped as `Sem`'s environment is: a nested body starts
 from what its instruction knows, and the rest after it does too. So no dominance test is needed: a
 read that the walk does not know to run after the `store` is no instruction that it drops, and
@@ -36,9 +39,9 @@ open Air2Lean.Sem Air2Lean.Renumber Lean.Order
 
 /-! ## The rewrite -/
 
-/-- What an instruction that the rewrite dropped was: the address of a copy without a value
-(`new`), of a copy that holds the value of `y` (`ref y`), the value of `y` (`val y`), or nothing
-that is used (`dead`: a `store`). -/
+/-- What an instruction that the rewrite dropped or turned was: the address of a copy without a value
+(`new`), of a copy or a part of one that holds the value of `y` (`ref y`), the value of `y` (`val y`),
+or nothing that is used (`dead`: a `store`). -/
 inductive Role where
   | new
   | ref (y : InstId)
@@ -50,7 +53,7 @@ def Role.src : Role → Option InstId
   | .ref y | .val y => some y
   | _ => none
 
-/-- The dropped instructions in scope, the latest first. -/
+/-- The dropped and the turned instructions in scope, the latest first. -/
 abbrev Roles := List (InstId × Role)
 
 /-- The instruction that holds the value of `j` after the rewrite. -/
@@ -70,22 +73,36 @@ def use (R : Roles) : Val → Bool
 /-- No role names `i`, as its instruction or as its source: `i` may be bound anew. -/
 def fresh (R : Roles) (i : InstId) : Bool := R.all fun (k, r) => k != i && r.src != some i
 
-/-- What is known after the instruction `i`, if the rewrite drops it; `S` selects the `alloc`s of
-the copies. -/
-def step (S : Inst → Bool) (f : Func) (R : Roles) (i : Inst) : Option Roles :=
+/-- The projection `i` of an address turned into `op`, the part of the value, which has the pointee
+type; from then on `i` is the address of its own value. -/
+def turn (f : Func) (R : Roles) (i : Inst) (op : Op) : Option (Option Inst × Roles) :=
+  match pointee? f i.ty with
+  | some t => if fresh R i.id then some (some ⟨i.id, t, op⟩, (i.id, .ref i.id) :: R) else none
+  | none => none
+
+/-- What the rewrite makes of the instruction `i`, and what is known after it, if it does not keep
+it: nothing, or the part of the value that it pointed to. `S` selects the `alloc`s of the copies. -/
+def step (S : Inst → Bool) (f : Func) (R : Roles) (i : Inst) : Option (Option Inst × Roles) :=
   match i.op with
-  | .alloc => if S i then some ((i.id, .new) :: R) else none
+  | .alloc => if S i then some (none, (i.id, .new) :: R) else none
   | .store (.inst a) (.inst s) => match R.lookup a with
     | some .new =>
-      if use R (.inst s) then some ((i.id, .dead) :: (a, .ref (ren R s)) :: R) else none
+      if use R (.inst s) then some (none, (i.id, .dead) :: (a, .ref (ren R s)) :: R) else none
     | _ => none
   | .bitcast _ (.inst a) => match R.lookup a with
-    | some (.ref y) => if f.ptrTy i.ty then some ((i.id, .ref y) :: R) else none
+    | some (.ref y) => if f.ptrTy i.ty then some (none, (i.id, .ref y) :: R) else none
+    | _ => none
+  | .fieldPtr (.inst a) idx => match R.lookup a with
+    | some (.ref y) => turn f R i (.structFieldVal (.inst y) idx)
+    | _ => none
+  | .sliceFieldPtr true (.inst a) => match R.lookup a with
+    | some (.ref y) => turn f R i (.sliceLen (.inst y))
     | _ => none
   | .load (.inst b) => match R.lookup b with
-    | some (.ref y) => some ((i.id, .val y) :: R)
+    | some (.ref y) => some (none, (i.id, .val y) :: R)
     | _ => none
-  | .dbg _ (some (.inst j)) => if (R.lookup j).isSome then some R else none
+  -- The debug information of a turned instruction stays, as that of its value.
+  | .dbg _ (some (.inst j)) => if (R.lookup j).any (·.src != some j) then some (none, R) else none
   | _ => none
 
 section Rewrite
@@ -98,7 +115,7 @@ renamed to the value's instruction. -/
 def fwdBody (R : Roles) : List Inst → List Inst
   | [] => []
   | i :: rest => match step S f R i with
-    | some R' => fwdBody R' rest
+    | some (o, R') => o.toList ++ fwdBody R' rest
     | none => fwdInst R i :: fwdBody R rest
 termination_by l => (sizeOf l, 0)
 
@@ -151,7 +168,7 @@ ones as values only; `K` holds of every kept `alloc`. -/
 def okBody (R : Roles) : List Inst → Bool
   | [] => true
   | i :: rest => match step S f R i with
-    | some R' => okBody R' rest
+    | some (_, R') => okBody R' rest
     | none => okInst R i && okBody R rest
 termination_by l => (sizeOf l, 0)
 
@@ -194,8 +211,8 @@ end Rewrite
 /-! ## The environments -/
 
 /-- What `env` and the environment `env'` after the rewrite hold of the instruction `j` with the role
-`r`: a dropped address holds the value that its source has in `env'`, at the source's type, and a
-dropped `load` has it. -/
+`r`: an address holds the value that its source has in `env'`, at the source's type, and a dropped
+`load` has it. -/
 def RoleOk (env env' : Env) (j : InstId) : Option Role → Prop
   | none => env j = env' j
   | some .new => env j = none ∨ ∃ t, env j = some (t, .refNew)
@@ -265,6 +282,23 @@ theorem Inv.drop {R : Roles} {env env' : Env} (h : Inv R env env') (i : InstId) 
     cases hR : R.lookup j with
     | none => rw [hR] at hj; simpa only [RoleOk, Env.set, hji, ↓reduceIte] using hj
     | some q => rw [hR] at hj; cases q <;> simpa only [RoleOk, Env.set, hji, ↓reduceIte] using hj
+
+/-- A turned projection binds the address of a part before the rewrite and the part after it. -/
+theorem Inv.turn {R : Roles} {env env' : Env} (h : Inv R env env') {i : InstId} (hi : fresh R i = true)
+    (u t : TyId) {v : Value} (hv : v.noCell = true) :
+    Inv ((i, .ref i) :: R) (env.set i u (.ref t v)) (env'.set i t v) := by
+  intro j
+  rw [lookup_cons]
+  by_cases hji : j = i
+  · subst hji
+    simp only [↓reduceIte, RoleOk]
+    exact ⟨u, t, v, by simp only [Env.set, ↓reduceIte], by simp only [Env.set, ↓reduceIte], hv⟩
+  · have hj := h.set hi t v j
+    simp only [hji, ↓reduceIte]
+    have he : ∀ t v, env.set i t v j = env j := fun t v => by simp only [Env.set, hji, ↓reduceIte]
+    cases hR : R.lookup j with
+    | none => rw [hR] at hj; simpa only [RoleOk, he] using hj
+    | some q => rw [hR] at hj; cases q <;> simpa only [RoleOk, he] using hj
 
 /-- The store to a dropped copy `a` gives its address the value of `y`. -/
 theorem Inv.dropHold {R : Roles} {env env' : Env} (h : Inv R env env') {a y : InstId} {u t : TyId}
@@ -344,11 +378,11 @@ theorem Inv.agrees {R : Roles} {env env' : Env} (h : Inv R env env') (f : Func) 
 /-! ## The steps of a dropped instruction -/
 
 section Steps
-variable {S : Inst → Bool} {f : Func} {R R' : Roles} {id : InstId} {ty : TyId}
+variable {S : Inst → Bool} {f : Func} {R : Roles} {R' : Option Inst × Roles} {id : InstId} {ty : TyId}
 
 theorem step_store {p v : Val} (h : step S f R ⟨id, ty, .store p v⟩ = some R') :
     ∃ a s, p = .inst a ∧ v = .inst s ∧ R.lookup a = some .new ∧ use R (.inst s) = true ∧
-      R' = (id, .dead) :: (a, .ref (ren R s)) :: R := by
+      R' = (none, (id, .dead) :: (a, .ref (ren R s)) :: R) := by
   cases p <;> try (cases h; done)
   cases v <;> try (cases h; done)
   rename_i a s
@@ -363,7 +397,7 @@ theorem step_store {p v : Val} (h : step S f R ⟨id, ty, .store p v⟩ = some R
 
 theorem step_cast {safe : Bool} {v : Val} (h : step S f R ⟨id, ty, .bitcast safe v⟩ = some R') :
     ∃ a y, v = .inst a ∧ R.lookup a = some (.ref y) ∧ f.ptrTy ty = true ∧
-      R' = (id, .ref y) :: R := by
+      R' = (none, (id, .ref y) :: R) := by
   cases v <;> try (cases h; done)
   rename_i a
   simp only [step] at h
@@ -376,7 +410,7 @@ theorem step_cast {safe : Bool} {v : Val} (h : step S f R ⟨id, ty, .bitcast sa
   · cases h
 
 theorem step_load {p : Val} (h : step S f R ⟨id, ty, .load p⟩ = some R') :
-    ∃ a y, p = .inst a ∧ R.lookup a = some (.ref y) ∧ R' = (id, .val y) :: R := by
+    ∃ a y, p = .inst a ∧ R.lookup a = some (.ref y) ∧ R' = (none, (id, .val y) :: R) := by
   cases p <;> try (cases h; done)
   rename_i a
   simp only [step] at h
@@ -386,8 +420,43 @@ theorem step_load {p : Val} (h : step S f R ⟨id, ty, .load p⟩ = some R') :
     exact ⟨a, y, rfl, hR, rfl⟩
   · cases h
 
+theorem turn_eq {op : Op} (h : turn f R ⟨id, ty, op'⟩ op = some R') :
+    ∃ t, pointee? f ty = some t ∧ fresh R id = true ∧ R' = (some ⟨id, t, op⟩, (id, .ref id) :: R) := by
+  unfold turn at h
+  simp only at h
+  split at h
+  · rename_i t ht
+    split at h
+    · cases h; exact ⟨t, ht, ‹_›, rfl⟩
+    · cases h
+  · cases h
+
+theorem step_field {v : Val} {idx : Nat} (h : step S f R ⟨id, ty, .fieldPtr v idx⟩ = some R') :
+    ∃ a y t, v = .inst a ∧ R.lookup a = some (.ref y) ∧ pointee? f ty = some t ∧ fresh R id = true ∧
+      R' = (some ⟨id, t, .structFieldVal (.inst y) idx⟩, (id, .ref id) :: R) := by
+  cases v <;> try (cases h; done)
+  rename_i a
+  simp only [step] at h
+  split at h
+  · rename_i y hR
+    obtain ⟨t, ht, hf, rfl⟩ := turn_eq h
+    exact ⟨a, y, t, rfl, hR, ht, hf, rfl⟩
+  · cases h
+
+theorem step_len {len : Bool} {v : Val} (h : step S f R ⟨id, ty, .sliceFieldPtr len v⟩ = some R') :
+    ∃ a y t, len = true ∧ v = .inst a ∧ R.lookup a = some (.ref y) ∧ pointee? f ty = some t ∧
+      fresh R id = true ∧ R' = (some ⟨id, t, .sliceLen (.inst y)⟩, (id, .ref id) :: R) := by
+  cases len <;> cases v <;> try (cases h; done)
+  rename_i a
+  simp only [step] at h
+  split at h
+  · rename_i y hR
+    obtain ⟨t, ht, hf, rfl⟩ := turn_eq h
+    exact ⟨a, y, t, rfl, rfl, hR, ht, hf, rfl⟩
+  · cases h
+
 theorem step_dbg {n : Option String} {v : Option Val} (h : step S f R ⟨id, ty, .dbg n v⟩ = some R') :
-    R' = R := by
+    R' = (none, R) := by
   rcases v with _ | v
   · cases h
   cases v <;> try (cases h; done)
@@ -419,15 +488,60 @@ theorem fwdBody_kept {S : Inst → Bool} {f : Func} {R : Roles} {i : Inst} {rest
     (hs : step S f R i = none) : fwdBody S f R (i :: rest) = fwdInst S f R i :: fwdBody S f R rest := by
   rw [fwdBody, hs]
 
-theorem okBody_dropped {S K : Inst → Bool} {f : Func} {R R' : Roles} {i : Inst} {rest : List Inst}
-    (hs : step S f R i = some R') (h : okBody S f K R (i :: rest) = true) :
+theorem okBody_dropped {S K : Inst → Bool} {f : Func} {R R' : Roles} {i : Inst} {o : Option Inst}
+    {rest : List Inst} (hs : step S f R i = some (o, R')) (h : okBody S f K R (i :: rest) = true) :
     okBody S f K R' rest = true := by
   rw [okBody, hs] at h
   exact h
 
 theorem fwdBody_dropped {S : Inst → Bool} {f : Func} {R R' : Roles} {i : Inst} {rest : List Inst}
-    (hs : step S f R i = some R') : fwdBody S f R (i :: rest) = fwdBody S f R' rest := by
-  rw [fwdBody, hs]
+    (hs : step S f R i = some (none, R')) : fwdBody S f R (i :: rest) = fwdBody S f R' rest := by
+  rw [fwdBody, hs]; rfl
+
+theorem fwdBody_turned {S : Inst → Bool} {f : Func} {R R' : Roles} {i j : Inst} {rest : List Inst}
+    (hs : step S f R i = some (some j, R')) : fwdBody S f R (i :: rest) = j :: fwdBody S f R' rest := by
+  rw [fwdBody, hs]; rfl
+
+/-- `struct_field_val` of a struct or tuple is the field of its value. -/
+theorem evalMem_fieldVal {f : Func} {env : Env} {y : InstId} {t : TyId} {v : Value}
+    (h : env y = some (t, v)) (hs : structTy f t = true) (id : InstId) (ty : TyId) (idx : Nat) :
+    evalMem f env ⟨id, ty, .structFieldVal (.inst y) idx⟩ = StateT.lift (v.field idx) := by
+  simp only [evalMem, evalLanes, evalVec, laneOf?, evalPure, operandTy, operand, h, Option.map_some,
+    Option.getD_some, hs, ↓reduceIte]
+  rfl
+
+/-- The address of a field of a read-only copy is that field, at the pointee type, or stuck. -/
+theorem fieldRef_cases (f : Func) (rt : TyId) (idx : Nat) (t : TyId) (v : Value) {u : TyId}
+    (hu : pointee? f rt = some u) : fieldRef f rt idx t v = stuck ∨
+      ∃ w, structTy f t = true ∧ v.field idx = pure w ∧ fieldRef f rt idx t v = pure (.ref u w) := by
+  unfold fieldRef partRef
+  split
+  · rename_i hs
+    simp only [hu]
+    rcases result_cases (field_run idx v) with h | ⟨w, h⟩ <;> rw [h]
+    · exact .inl rfl
+    · exact .inr ⟨w, hs, rfl, rfl⟩
+  · exact .inl rfl
+
+/-- The address of the length of a read-only copy is that length, at the pointee type, or stuck; and
+`slice_len` of the value gives it. -/
+theorem lenRef_cases {f : Func} {env : Env} {y : InstId} (rt : TyId) {t : TyId} {v : Value} {u : TyId}
+    (hu : pointee? f rt = some u) (h : env y = some (t, v)) (id : InstId) : lenRef f rt t v = stuck ∨
+      ∃ n, lenRef f rt t v = pure (.ref u (.int false 64 n)) ∧
+        evalMem f env ⟨id, u, .sliceLen (.inst y)⟩ = StateT.lift (pure (.int false 64 n)) := by
+  unfold lenRef
+  split
+  · rename_i hc
+    simp only [Bool.and_eq_true, hu, Option.bind_some, beq_iff_eq] at hc
+    obtain ⟨⟨hs, ha⟩, hi⟩ := hc
+    obtain ⟨al, ha⟩ := Option.isSome_iff_exists.mp ha
+    split
+    · rename_i s
+      refine .inr ⟨s.len, by simp only [partRef, hu]; rfl, ?_⟩
+      simp only [evalMem, hi, ↓reduceIte, sliceOperand, operandTy, operand, h, Option.map_some, hs, ha]
+      rfl
+    · exact .inl rfl
+  · exact .inl rfl
 
 theorem okInst_fresh {S K : Inst → Bool} {f : Func} {R : Roles} {i : Inst}
     (h : okInst S f K R i = true) : fresh R i.id = true := by
@@ -631,7 +745,7 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
       simp only [fwdInst, renFlat, execBody, execInst, Drop.dctx, (hK _ hi.2).1, hr,
         Bool.false_eq_true, ↓reduceIte, allocVal?_withBody b c (i := ⟨id, ty, .alloc⟩) (hK _ hi.2).2, hv]
       exact ih _ _ (h.set hf _ _) hrest
-    · have hs : step S c.func R ⟨id, ty, .alloc⟩ = some ((id, .new) :: R) := by
+    · have hs : step S c.func R ⟨id, ty, .alloc⟩ = some (none, (id, .new) :: R) := by
         simp only [step, hS, ↓reduceIte]
       rw [fwdBody_dropped hs]
       simp only [allocVal?, (hreg _ hS).2, ↓reduceIte, Option.some.injEq] at hv
@@ -664,9 +778,9 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
         tyOf_withBody, (h.agree c.func hu).1, hm]
       exact Rl.bind_right fun v => ih v _ _ (h.set hf _ _) hrest
     | some R' =>
+      obtain ⟨a, y, rfl, hR, rfl⟩ := step_load hs
       rw [fwdBody_dropped hs]
       have hrest := okBody_dropped hs hok
-      obtain ⟨a, y, rfl, hR, rfl⟩ := step_load hs
       have ha := h a
       rw [hR] at ha
       obtain ⟨u, t, v, h1, h2, h3⟩ := ha
@@ -739,9 +853,9 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
               | exact ih none _ _ (h.set hf _ _) hrest
               | exact Rl.bind_right fun _ => ih none _ _ (h.set hf _ _) hrest
     | some R' =>
+      obtain ⟨a, s, rfl, rfl, hR, hu, rfl⟩ := step_store hs
       rw [fwdBody_dropped hs]
       have hrest := okBody_dropped hs hok
-      obtain ⟨a, s, rfl, rfl, hR, hu, rfl⟩ := step_store hs
       have ha := h a
       rw [hR] at ha
       rcases ha with ha | ⟨u, ha⟩
@@ -807,9 +921,9 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
       simp only [fwdInst, renFlat, execBody, execInst]
       exact ih R env' h (okBody_kept hs hok).2
     | some R' =>
+      obtain rfl := step_dbg hs
       rw [fwdBody_dropped hs]
       have hrest := okBody_dropped hs hok
-      obtain rfl := step_dbg hs
       simp only [execInst]
       exact ih _ env' h hrest
   case case23 =>
@@ -879,11 +993,49 @@ theorem execBody_forward (hreg : ∀ i, S i = true → regAlloc c.func i.id = fa
     rw [execInst_default h1 h2 h3 h4 h5 h6 h7 h8 h9 h10 h11 h12 h13 h14 h15 h16 h17 h18 h19 h20]
     cases hs : step S c.func R ⟨id, ty, op⟩ with
     | some R' =>
-      rw [fwdBody_dropped hs]
-      have hrest := okBody_dropped hs hok
       cases op
+      case fieldPtr p idx =>
+        obtain ⟨a, y, u, rfl, hR, hu, hf, rfl⟩ := step_field hs
+        rw [fwdBody_turned hs]
+        have hrest := okBody_dropped hs hok
+        have ha := h a
+        rw [hR] at ha
+        obtain ⟨r, t, v, h1, h2, h3⟩ := ha
+        have he : evalMem c.func env ⟨id, ty, .fieldPtr (.inst a) idx⟩ = StateT.lift (fieldRef c.func ty idx t v) := by
+          simp only [evalMem, ofRef, operand, h1]; rfl
+        show Rl .le (liftMem (evalMem c.func env _) >>= _) _
+        rcases fieldRef_cases c.func ty idx t v hu with hr | ⟨w, hs', hw, hr⟩
+        · rw [he, hr]; exact Rl.stuck (by decide) _ _
+        · rw [he, hr]
+          simp only [execBody, execInst, Drop.dctx, evalStep_withBody]
+          show Rl .le (liftR (pure (Value.ref u w)) >>= _) (liftMem (evalMem c.func env' _) >>= _)
+          rw [evalMem_fieldVal h2 hs', hw]
+          show Rl .le (liftR (pure (Value.ref u w)) >>= _) (liftR (pure w) >>= _)
+          rw [liftR_pure_bind, liftR_pure_bind]
+          exact ih (.ref u w) _ _ (h.turn hf ty u (noCell_partWise.field idx v h3 w (by rw [hw]; rfl))) hrest
+      case sliceFieldPtr len p =>
+        obtain ⟨a, y, u, rfl, rfl, hR, hu, hf, rfl⟩ := step_len hs
+        rw [fwdBody_turned hs]
+        have hrest := okBody_dropped hs hok
+        have ha := h a
+        rw [hR] at ha
+        obtain ⟨r, t, v, h1, h2, h3⟩ := ha
+        have he : evalMem c.func env ⟨id, ty, .sliceFieldPtr true (.inst a)⟩ = StateT.lift (lenRef c.func ty t v) := by
+          simp only [evalMem, ofRef, operand, h1]; rfl
+        show Rl .le (liftMem (evalMem c.func env _) >>= _) _
+        rcases lenRef_cases ty hu h2 id with hr | ⟨n, hr, hn⟩
+        · rw [he, hr]; exact Rl.stuck (by decide) _ _
+        · rw [he, hr]
+          simp only [execBody, execInst, Drop.dctx, evalStep_withBody]
+          show Rl .le (liftR (pure (Value.ref u (.int false 64 n))) >>= _) (liftMem (evalMem c.func env' _) >>= _)
+          rw [hn]
+          show Rl .le (liftR (pure (Value.ref u (.int false 64 n))) >>= _) (liftR (pure (.int false 64 n)) >>= _)
+          rw [liftR_pure_bind, liftR_pure_bind]
+          exact ih _ _ _ (h.turn hf ty u rfl) hrest
       case bitcast safe a =>
         obtain ⟨a, y, rfl, hR, hp, rfl⟩ := step_cast hs
+        rw [fwdBody_dropped hs]
+        have hrest := okBody_dropped hs hok
         have ha := h a
         rw [hR] at ha
         obtain ⟨u, t, v, h1, h2, h3⟩ := ha
