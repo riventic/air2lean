@@ -1355,7 +1355,7 @@ conjunct for the memory authority of all keys, `MemAuth m (g.add gF).ac`
 | `tick : TickAuth m c` | the meter and the receipts (§Step ticks) |
 | `noStack` | a `noStack` fragment implies `m.NoStack` (no thread has a stack budget) |
 | `onlyAuth` | only a key with `hasAuth` has authorities |
-| `cur` | the `cur` token's value is the running thread (`m.current`) |
+| `cur` | the `cur` token is the running thread's (`m.current`) |
 | `env` | each environment fragment `⟨k, v⟩` of `Ghost.env` is held at most once and names the memory's value, `m.env k = v` (§Environment fragments) |
 
 A step re-establishes `MemAuth` through `MemAuth.Keep m m'` (stack states kept, `ticks`
@@ -1573,6 +1573,7 @@ exclusively, or any number of threads share it:
 | `.dev` | `Mem.dev` (oracles and trace of L13's volatile accesses, `docs/volatile-effects.md`) | `vload`, `vstore`, `vasm`, `vasmEffect` | `devOwn D` | 2026-11-25 |
 | `.host` | `Mem.host` (the installed `Env.Host`: operations, their state, the event log; ENV-01/03) | `Env.Linux.read`, `write`, `close` | `hostOwn H` | 2026-12-17 |
 | `.clock` | `Mem.os.clockReads` (the index of the next read into the clock oracle, OSK-01) | `Os.readClock` (`clock_gettime`) | `clockOwn n`; shared: `clockAtLeast n` | 2026-12-17; shared: 2026-12-25 |
+| `.tls t` | `Mem.tlsOf t` (thread `t`'s instances of the `threadlocal` globals, key and block) | `Mem.setTls` (`tlsEnter`, `Mem.mainTls`) | shared only: `tlsRec t ids` | recorded in the PR of engine-ledger row `tls-instance-resource` |
 
 The 2026-12-17 decision (option (B) of PR #1135) made the device cell one family instead of adding
 an atom per component. Every property below is proved once, for every component:
@@ -1583,7 +1584,7 @@ an atom per component. Every property below is proved once, for every component:
 * `MemAuth.env` says of every component `k` (`EnvKey.Auth`): the fragments of a resource and its frame are
   either one `own v` alone, and the memory's value is `v`, or `seen` ones, each at the memory's value or
   before it. "Before" is the component's order `EnvKey.Le`: `≤` for the count of clock reads, equality for
-  the device and the host, which have no order. So an exclusive fragment composes with no other of its
+  the device and the host, which have no order, and "no instance yet, or equal" for a thread's instances. So an exclusive fragment composes with no other of its
   component (`Holds.envOwn_excl_frag`), shared ones compose, and so do fragments of different components.
 * `MemAuth.Keep.env`: every step but a component's own primitive leaves the whole environment,
   `m'.env = m.env`: one equation, not one per component (`Mem.Aux` carries it; the `Keep`
@@ -1607,7 +1608,12 @@ an atom per component. Every property below is proved once, for every component:
   (`EUpd.envOwn_share`), for good: a shared fragment does not count the others, so nothing gives the
   exclusive one back. The protocols need no new rule: a fragment is split at a spawn and dropped at a join
   as read shares are (`EUpd`).
-* A client that does no I/O and reads no clock never mentions a fragment: the frame rule carries
+* **A thread's instances are knowledge** (`tlsRec t ids`). A thread registers them once, at its start, so what
+  a fragment says stays true for good; an empty list says nothing. The component has no exclusive fragment
+  (`EnvKey.Exclusive`). So any resource can be given the fragment of what the memory records (`Holds.see`),
+  in any thread's part (`FOwned.knowTls`), and the registration is a step under every resource
+  (`Holds.setTls`), from a record without instances.
+* A client that does no I/O, reads no clock and no `threadlocal` never mentions a fragment: the frame rule carries
   it, as it carries `devOwn`.
 
 Without `devOwn` a memory with silent oracles holds the same resources, so a device read has no
@@ -1675,6 +1681,23 @@ A duplicable bound on the count that `MemAuth` does not read would not be enough
 clock read excludes `clockOwn` in the frame (`ClockCX.lean`: `readClock_breaks_frame`,
 `readClock_no_triple`), and only a fragment that `MemAuth` reads can do that (`holds_any_count`,
 `shared_excludes_own`).
+
+**A read of a `threadlocal`** (`ZigLean/Sep/Thread/ThreadTls.lean`). `tlsPtr key` gives the running thread's
+instance. `cur t ⋆ tlsRec t ids` names it: `FTotalTriple.tlsPtr`, `@[fsym]`, local by `ThreadLocal.tlsPtr`. So a
+function that reads a `threadlocal` has a contract (a `CTriple`, across its stops too). `cur t` is part of
+it: `tlsPtr` reads the record of the thread that runs, and another thread's fragment says nothing of that
+one. Without the running thread's fragment there is no contract, since the same resources fit a memory
+whose record lists no instance (`tests/roadmap/sep-auto/SepAuto/TlsPtr.lean`: `tlsPtr_no_contract`,
+`other_thread_no_contract`). Who hands out the fragments:
+
+* `main` of a sequential run: `FTriple.run_init_tls`, `FTotalTriple.run_init_tls`, from the start memory with
+  its instances (`Mem.mainTls`).
+* a thread at its start: `WP.liftMem_tlsEnter_known`; at any later step, and for `main` of a concurrent
+  program, `FOwned.knowTls`.
+* the token `cur t` in a call from a protocol: the protocol gives it for as long as `t` runs and has it back at
+  each stop, as no part holds it then (`WP.call_steps`, `WP.call_fownedCur`, `FLock.Fits.wp_callPartCur`,
+  `ScWords.Of.call_wpCur`, `Future.wp_callCur`). A contract that does not name `cur t` is called as before
+  (`WP.call_fowned` & co. put the token in its frame).
 
 **Concurrency limit of the host (recorded, not built).** `hostOwn` is held by one thread at a time. Two
 threads that write to two different handles without a lock cannot both hold it; such a program is proved

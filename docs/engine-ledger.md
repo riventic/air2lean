@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 299 rows, 54 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 300 rows, 54 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -328,6 +328,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
+| [tls-instance-resource](#row-tls-instance-resource) | No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one |
 
 ## Shared mechanisms
 
@@ -3473,3 +3474,12 @@ Status: **open**. Requester: errno lane (2026-12-26, branch claude/errno-rules).
 Progress: 
 
 Request: Soundness gap of the hand rows only (the OS rows are covered, OSK-02). With libc linked, std's code under `mem.Allocator.*` (STD-01), `Thread.spawn` (STD-02), `Io.Group.*` (STD-08) and `Io.async`/`Io.Future` (STD-09) calls `mmap`, `malloc`, `pthread_create` or `pthread_kill`, which may store `errno`; the hand models keep the cell. Counterexample (aarch64-macos, Zig 0.16.0 and 0.17.1): `const e = std.c._errno(); e.* = 0; const s = gpa.alloc(u8, n) catch return e.*;` with `gpa` the page allocator or `c_allocator` and `n = 1 << 60` returns 12 natively; under `--allocator-model std` the translation is accepted and returns 0 in every run. The same program with `Thread.spawn` under `--spawn-policy fallible` is accepted and returns 0 too. Needed: the four models end with `Os.errnoReturn`. For the allocator that is `FTotalTriple.bind_errnoReturn` in the rules of ZigLean/Mem/Alloc.lean. For the threads it is the scheduler's spawn step, successful or failed (`Thread.fork`, `State.spawnOutcome`), whose memory every client of `WP.spawnC` sees. Rejected: a translator error for a program that has both, because std's `posix.clock_gettime` reads `errno` on macOS (after a -1 only), so it would reject examples/threadsync at 0.15.2; and an arbitrary result for every load of the cell, because std's `sleepNanosleep` needs the code of a failed `nanosleep`. Retiring the hand rows closes the row too.
+
+<a id="row-tls-instance-resource"></a>
+### #tls-instance-resource No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one
+
+Status: **closed**. Requester: E03 (Io.Threaded.operate, claude/e03-operate).
+
+Historical note: DONE (claude/tls-resource). `EnvKey.tls t` with the value `Mem.tlsOf t`, and only shared fragments: `tlsRec t ids` is duplicable knowledge, as a thread registers its instances once (`EnvKey.Le`, `EnvKey.Exclusive`; the row proposed `envOwn`, which every registration and join would have had to carry). `FTotalTriple.tlsPtr` (`@[fsym]`, local by `ThreadLocal.tlsPtr`) reads `cur t ⋆ tlsRec t ids`. A thread gets the fragment at its start or later (`WP.liftMem_tlsEnter_known`, `FOwned.knowTls`), `main` at the program's start (`FTriple.run_init_tls`), and the call rules of the protocols hand `cur t` to a contract (`WP.call_steps` and its clients). `Mem.env_putEnv_self` and `EnvKey.In` carry the condition `t < m.threads.size`. Regressions: tests/roadmap/sep-auto/SepAuto/TlsPtr.lean (`bump_spec`, `twice`, `stop`, `main_run`; refused: `tlsPtr_no_contract` for a precondition without the running thread's fragment, `other_thread_no_contract`).
+
+Request: `Io.Threaded`'s slots begin with `Syscall.start`, which reads the `threadlocal` `Thread.current` (`tlsPtr`). A slot contract is a `CTriple`: it speaks about every memory in which the thread holds the precondition. Which block is the thread's instance is in the memory's thread records, which no resource holds, so the same resources fit a memory without the instance, where `tlsPtr` is `.illegal`: for a satisfiable precondition the contract is false (`tlsPtr_no_contract`). The futex slots are therefore proved in a protocol only (`Proto.WP`, ZigLean/Sep/Std/ThreadedSyscall.lean), and `operate` cannot be proved to meet the file contracts of ZigLean/Sep/Iface/FileIface.lean. Proposal (it changes the core resources, so it needs a decision before it is built): a key `.tls t` of the environment fragments (`EnvKey`, `envOwn`, ZigLean/Mem/Lemmas.lean) with the value `m.tlsOf t`, written by `setTls`; a rule for `tlsPtr` from `cur t ⋆ envOwn (.tls t) ids`, with its locality; and the start of a thread and of `main` that hand the thread its fragment. Open point: `putEnv` then has no effect for a thread without a record, so `env_putEnv_self` needs the condition `t < m.threads.size`. Rejected: a premise of the contract about the memory (`CTriple` would be another judgment), and a contract that only a protocol can use (a client of the vtable could not call it).

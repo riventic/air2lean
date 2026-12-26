@@ -22,10 +22,14 @@ threads' parts (`FOwned`, `ZigLean/Sep/Thread/ThreadOwned.lean`); `docs/sep-thre
   `WP.liftMem_tlsEnter_fowned`.
 - **Thread end** (`tlsExit`): it frees the instances that the thread's record lists
   (`WP.liftMem_tlsExit_fowned`, from `FTTriple.freeBlocks`).
-- **`tlsPtr`** reads only the thread records, which are facts of the protocol, not resources of a
-  thread: in a step of generated code it is resolved against the current memory
-  (`WP.liftMem_tlsPtr_bind`, from `WP.liftMem_congr`: a `MemM` step is read only at the memory
-  it runs in), and the rest of the step is a thread triple again. `WP.liftM_tlsPtr` handles
+- **`tlsPtr` in a contract**: `cur t ⋆ tlsRec t ids` names the running thread and its instances, so the
+  pointer has a triple (`FTotalTriple.tlsPtr`), local to the thread (`ThreadLocal.tlsPtr`). `tlsRec` is
+  knowledge (`docs/sep-full-state.md` §Environment fragments): a thread gets it at its start
+  (`WP.liftMem_tlsEnter_known`) or at any later step (`FOwned.knowTls`), and `main` of a sequential run at
+  the program's start (`FTriple.run_init_tls`, `ZigLean/Sep/Core/Init.lean`).
+- **`tlsPtr` in a protocol**: from the fragment in the thread's part (`WP.liftMem_tlsPtr_fowned`), or, where
+  the records are facts of the invariant, against the current memory (`WP.liftMem_tlsPtr_bind`, from
+  `WP.liftMem_congr`: a `MemM` step is read only at the memory it runs in). `WP.liftM_tlsPtr` handles
   the lifted call in a concurrent body.
 - **`main`'s instances** are blocks of the start memory: `FOwned.one` gives `main` any resource
   that the start memory holds (`initRes_holds`, `ZigLean/Sep/Core/Init.lean`).
