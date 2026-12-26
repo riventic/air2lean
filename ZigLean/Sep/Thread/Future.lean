@@ -1600,11 +1600,13 @@ theorem wp_callCur {β : Type} {t : ThreadId} {mk : Res → Gh Tgt} {F Pa : FAss
     replace hi : Inv slotOf Done R G m := hi
     rw [← upd_same G t, hg] at hi
     have hrb' : (Pb ⋆ F) rb := sep_mono_left (fun _ e => by rw [show _ = r from e]; exact hp) hrb
+    have htt' : FTTriple ((Pb ⋆ F) ⋆ cur t) y (fun v => (Qb v ⋆ F) ⋆ cur t) :=
+      (htt.frame (R := F)).conseq (fun _ h => ac_cast h (by ac_rfl)) fun _ _ h => ac_cast h (by ac_rfl)
     obtain ⟨hsz, r', ⟨r₁, r₂, hd, e, hq, hF⟩, hc', hi'⟩ := (WP.liftMem_fownedCurS
       (P := proto slotOf Cap Done R) (G := G) (n := 0)
       (Q := fun v _ m' _ => ∃ r', (Qb v ⋆ F) r' ∧ m'.current = t ∧
         Inv slotOf Done R (upd G t (mk r')) m')
-      (htt.frame (R := F) |>.conseq (fun _ h => ac_cast h (by ac_rfl)) fun _ _ h => ac_cast h (by ac_rfl)) (hi.current t).own rfl (hlive hi).1
+      htt' (hi.current t).own rfl (hlive hi).1
       (by rw [hown (hi.current t)]; exact hrb')
       fun v m' r' _ _ ho' hq hs => ⟨r', hq, hs.current,
         hstep (hi.current t) ho' hs.threads (sep_mono_right (fun _ _ => trivial) (sep_comm hq))⟩).liftMem_ok hr

@@ -138,7 +138,7 @@ nothing of the pointer that the running one gets. -/
   simp only [StateT.run_bind, StateT.run_get, pure_bind, hn]
   cases m.tlsInstance m.current key with
   | none => exact ⟨rfl, fun v m' e => by cases e⟩
-  | some b => exact ⟨rfl, fun v m' e => by cases e; exact ⟨.refl m _, .revivesOwned (.refl m)⟩⟩
+  | some b => exact ⟨rfl, fun v m' e => by cases e; exact ⟨.refl m _, Mem.NoRevive.revivesOwned (.refl m)⟩⟩
 
 /-- A thread's instances are knowledge: the fragment is duplicable. -/
 theorem EUpd.tlsRec_dup {t : ThreadId} {ids : Array (BlockId × BlockId)} :
@@ -420,7 +420,8 @@ theorem WP.liftMem_tlsEnter_known {inits : List (BlockId × Array Byte × Nat)} 
   have hsz : (m₁.setTls t ids).threads.size = m.threads.size := by rw [Mem.setTls_threads_size, ht₁]
   have hid : (m₁.setTls t ids).tlsOf t = ids := by
     rw [Mem.tlsOf_setTls _ _ _ _ (ht₁ ▸ htl), ite_eq_left rfl]
-  obtain ⟨r₂, hq₂, ho₂⟩ := ho₁.knowTls (hsz ▸ htl) (by rw [upd_self]; exact hq) t
+  obtain ⟨r₂, hq₂, ho₂⟩ := ho₁.knowTls (P := R ⋆ tlsOwn inits ids.toList) (hsz ▸ htl)
+    (by rw [upd_self]; exact hq) t
   rw [upd_upd] at ho₂
   rw [hid] at hq₂
   exact h ids _ r₂ ho₂ hq₂ hc₁ hsz hid
