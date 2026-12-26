@@ -1068,7 +1068,9 @@ declaration that takes hypotheses from section variables is refused.
 
   The CPU features of the instructions are ASM-09. An allowlisted entry the model does not cover
   stays an opaque (ASM-01).
-- Evidence (not proof), x86_64: `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
+- Evidence (not proof), x86_64: `tests/roadmap/asm-semantics/check-x86.sh` runs every form of the
+  model of general registers natively and compares the registers, memory and #DE (under Rosetta and
+  on an AMD EPYC 9634); `ZigLean/Isa/X86Vectors.lean` kernel-checks the model against the
   native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
   `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
   DF = 1);
