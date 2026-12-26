@@ -97,6 +97,7 @@ class GenerationTest(unittest.TestCase):
         self.overlay = mock.Mock()
         self.overlay.Overlay.side_effect = lambda roots, out: mock.Mock(
             dirty=lambda name: bool(roots), lean_path=lambda: [out])
+        self.overlay.deps.return_value.native_code.return_value = ['native']
         self.overlay.in_front.side_effect = self.invoke
         self.build = mock.Mock()
         self.sidecar = mock.Mock(return_value=({}, b'program'))
@@ -112,7 +113,8 @@ class GenerationTest(unittest.TestCase):
     def invoke(self, layers, argv):
         out = Path(argv[-1])
         self.assertFalse(out.exists())
-        out.write_bytes(argv[2].encode())
+        # (the namespace, before the options)
+        out.write_bytes(argv[argv.index('--source') - 1].encode())
         return subprocess.CompletedProcess(argv, 0)
 
     def test_translations_and_contracts_use_private_overlays(self):
@@ -125,7 +127,9 @@ class GenerationTest(unittest.TestCase):
         self.assertEqual(len({args[0][0] for args in (plain, variant, contract)}), 3)
         self.assertNotIn('--spec', plain[1])
         self.assertNotIn('--contract', variant[1])
-        self.assertEqual(contract[1][5:10], ['--spec', 'Spec', 'Spec.lean', '--contract', 'lemma'])
+        self.assertEqual(plain[1][1:4], ['native', '--run', 'Air2Lean/InvGenMain.lean'])
+        spec = contract[1].index('--spec')
+        self.assertEqual(contract[1][spec:spec + 5], ['--spec', 'Spec', 'Spec.lean', '--contract', 'lemma'])
 
     def test_second_target_cannot_reuse_first_output(self):
         results = invgen.generated([self.plain, self.contract], 1)
