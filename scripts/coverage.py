@@ -528,8 +528,7 @@ def unreviewed_air_roots():
 
 
 # Table row pattern -> legacy recognizer label kept in coverage JSON.
-MODEL_ROWS = (('allocFn?', r'^  allocModel "([^"\n]+)"'),
-              ('threadFn?', r'^  threadModel "([^"\n]+)"'),
+MODEL_ROWS = (('threadFn?', r'^  threadModel "([^"\n]+)"'),
               ('rejectedThreadFn?', r'symbol := "([^"\n]+)",\s*kind := \.rejected'))
 
 
@@ -541,7 +540,7 @@ def model_inventory(text):
     entries = []
     for fn, pattern in MODEL_ROWS:
         for name in sorted(set(re.findall(pattern, table, re.M))):
-            if re.match(r'(?:mem\.Allocator|Thread|Io|time)\.', name) and ' ' not in name:
+            if re.match(r'(?:Thread|Io|time)\.', name) and ' ' not in name:
                 entries.append({'name': name, 'recognizer': fn,
                                 'disposition': 'translation-rejected' if fn == 'rejectedThreadFn?' else 'recognized-model-boundary',
                                 'qualification': 'source-only; contracts and target/version restrictions require docs/std-models.md and Check.lean review'})

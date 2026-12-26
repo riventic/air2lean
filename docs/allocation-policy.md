@@ -38,7 +38,7 @@ do not qualify native malloc, a custom allocator's policy, successful resize or 
 Those remain separate M02/M05 work. Allocator identities, arenas and fixed buffers (M01) are
 translated from their Zig code ([alloc-arena.md](alloc-arena.md#allocator-identity-and-arenas-m01)).
 
-**Translated allocators.** With `--allocator-model translated` the same policy decides the OS
+**Translated allocators.** The same policy decides the OS
 primitives: `mmap` and a growing `mremap` fail exactly when `rawAlloc` would
 (`mapDenied_iff`), so the oracle embedding holds for them too (`mapDenied_asOracle`,
 `ZigLean/Os/MmapRun.lean`). The budget counts the live mappings (`Block.heldBytes`: a mapping's
@@ -79,7 +79,7 @@ form it replaces).
 differential. It is Zig code over `std.heap.page_allocator`, and both sides run it: the native
 harness compiles it, and the model's side links its translation (`tests/diff/lists/environment.zig`,
 `tests/diff/ListsEnvironment.lean`, Zig 0.17.1) as the environment of the open lists translation
-(`Proofs/Lists/Gen.lean`, `--allocator-model translated`). Its decisions follow the explicit
+(`Proofs/Lists/Gen.lean`). Its decisions follow the explicit
 policy below, and it reports an actual allocation failure of the harness separately. No
 hand-written allocator takes part: in the model its memory comes from `Zig.Os.mmap` through the
 translated `PageAllocator`, under the model's default policy, which denies nothing.
@@ -261,18 +261,17 @@ an incomplete gate.
 
 Sentinel bytes count in every request. `allocSentinel(u8, n, s)` asks for `n + 1` bytes;
 a sentinel reallocation (the client's `len + 1`-byte absorbed-buffer pattern over the
-recognized 0.16.0 byte `realloc`, `tests/roadmap/sentinel-realloc/source.zig`) asks for `n + 1`
+byte `realloc`, `tests/roadmap/sentinel-realloc/source.zig`) asks for `n + 1`
 bytes and stores the sentinel at `n`; `freeSentinel` releases all `len + 1` bytes. The cap
 therefore applies to the request including the sentinel, and every attempt consumes one policy
-decision. `tests/roadmap/sentinel-realloc/Check.lean` runs these rules of the `std` model (a growth,
-a failing allocation, a payload-only `realloc`); the native observations of `sentinel-realloc` and
-`byte-sentinel` run over the translated `TestAllocator`. The sentinel invariant itself is proved
-over the translated `std.mem.Allocator` wrappers for every allocator that meets `CAllocSpec`, not
-over this model:
+decision. The native observations of `sentinel-realloc` and
+`byte-sentinel` run over the translated `TestAllocator`, with a growth, a failing allocation and a
+release without the sentinel's byte. The sentinel invariant itself is proved
+over the translated `std.mem.Allocator` wrappers for every allocator that meets `CAllocSpec`:
 `Interfaces.SentinelSpec` (`tests/roadmap/interfaces`; [alloc-spec.md](alloc-spec.md#retired-claims)).
 
 The model has no raw interface: its hand-written `vtableAlloc`, `vtableResize`, `vtableRemap`
-and `vtableFree` (premise ALC-06) are deleted. The raw calls are `inline` vtable dispatch, which
-only `--allocator-model translated` translates: they are calls through the vtable whose contract
+and `vtableFree` (premise ALC-06) are deleted. The raw calls are `inline` vtable
+dispatch: they are calls through the vtable whose contract
 is `FAllocSpec` (`Interfaces.RawSpec`; without a precondition the statement is false for some
 allocator that meets the contract, `Interfaces/RawNeg.lean`).

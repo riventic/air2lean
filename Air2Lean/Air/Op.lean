@@ -19,17 +19,6 @@ abbrev TyId := Nat
 (`Air2Lean/Air/Canon.lean`'s `renumber`), so the same code has the same IDs in every Zig version. -/
 abbrev InstId := Nat
 
-/-- How `std.mem.Allocator` is translated (`--allocator-model`, `docs/allocator-model.md`).
-`translated` (the translator's default): `mem.Allocator` is an ordinary struct `{ptr, vtable}`,
-its functions are translated from their AIR, vtable calls are ordinary indirect calls, and only
-`posix.mmap`/`munmap`/`mremap` are bound to a trusted model. `std`: the type is the model's
-`Zig.Allocator` and calls of `mem.Allocator.*` select the built-in `StdModels` rows. The
-parameters of this type below the command line still default to `std`; they go with that mode. -/
-inductive AllocatorModel where
-  | std
-  | translated
-  deriving BEq, DecidableEq, Repr, Inhabited
-
 /-- How `std.Io` is translated (`--io-model`, `docs/interfaces.md` §`std.Io`). `std` (the
 default): `Io`, `Io.Group` and `Io.Future(T)` are the model's handles (`Ty.io`, `Ty.ioGroup`,
 `Ty.future`) and calls of `Io.*` select the built-in `StdModels` rows (premises STD-05, STD-08,
@@ -71,9 +60,6 @@ inductive Ty where
   `fields` are in tag order. -/
   | union (name : String) (layout : String) (tag : Option TyId) (fields : Array (String × TyId))
   | tuple (fields : Array TyId)
-  /-- `std.mem.Allocator`: the model's `Zig.Allocator` (`ZigLean/Mem/Alloc.lean`). Its fields
-  (`*anyopaque`, a table of function pointers) are not translated. -/
-  | allocator
   /-- `std.Thread`: the model's `Zig.ThreadId` (`ZigLean/Mem/Thread.lean`). Its field (a
   platform-specific handle, e.g. `pthread_t`) is not translated. -/
   | thread
@@ -593,9 +579,8 @@ inductive Val where
   /-- A comptime integer pointer constant (`@ptrFromInt(addr)`, the exporter's `{"unsupported":
   "int", "off": addr}`): a pointer without a block at address `addr` (`⟨none, addr⟩`), so every
   access through it throws `.illegal`. The zero-length allocation sentinel of
-  `mem.Allocator.allocBytesWithAlignment` is one. Parsed in every mode; only
-  `--allocator-model translated` admits it (`Check.lean`'s `admitIntPtr`), std mode rejects it
-  as a `ptrOther`. -/
+  `mem.Allocator.allocBytesWithAlignment` is one. `Check.lean`'s `admitIntPtr` says which types
+  and addresses are admitted; any other is rejected as a `ptrOther`. -/
   | ptrInt (ty : TyId) (addr : Nat)
   /-- A slice constant. -/
   | sliceConst (ty : TyId) (ptr : Val) (len : Val)
@@ -960,9 +945,8 @@ inductive Op where
   `ref`). -/
   | asm (source : String) (isVolatile : Bool) (clobbers : Array String)
       (outputs inputs : Array AsmOperand)
-  /-- `ret_addr` (`@returnAddress()`), admitted only under `--allocator-model translated`: the
-  next value of the explicit return-address oracle (`Zig.returnAddress`,
-  `ZigLean/Mem/Basic.lean`), an arbitrary `usize` per query. Std mode rejects the tag. -/
+  /-- `ret_addr` (`@returnAddress()`): the next value of the explicit return-address oracle
+  (`Zig.returnAddress`, `ZigLean/Mem/Basic.lean`), an arbitrary `usize` per query. -/
   | retAddr
 
 structure SwitchCase where
@@ -1261,8 +1245,6 @@ structure Func where
   /-- The export's `fn_types`: the signature of every function type in `types`. Older exports and
   hand-built functions have none, and a rule that needs one rejects them (`Func.fnTyNotC?`). -/
   fnTypes : Array FnSig := #[]
-  /-- `--allocator-model` of the run that parsed this function (`AllocatorModel`). -/
-  allocatorModel : AllocatorModel := .std
   /-- `--io-model` of the run that parsed this function (`IoModel`). -/
   ioModel : IoModel := .std
   /-- The OS component of the profile's target triple (`linux`, `macos`); empty for a legacy

@@ -1,5 +1,6 @@
-import ZigLean.Mem.Alloc
 import ZigLean.Mem.Null
+import ZigLean.Os.Malloc
+import ZigLean.Os.Mmap
 
 /-! Executable regressions of the address-reuse policy and provenance recovery (M05,
 `docs/address-reuse.md`). Run: `lake env lean --run tests/roadmap/address-reuse/Check.lean`. -/
@@ -70,22 +71,30 @@ def main : IO Unit := do
     (reuseMem fun b => if b = 1 then some (2 ^ 64 - 8) else none)) "ok (4096, 4112)"
   -- Stack blocks and globals are placed the same way (MM-1).
   expect "stack reuse" (outcome (twoAddrs .stack .stack) (reuseMem at4096)) "ok (4096, 4096)"
-  -- std.mem.Allocator: create, destroy, create again at the same address; the stale pointer
-  -- is still dead (use after free, double free).
-  let stdReuse (stale : Ptr → Ptr → MemM Unit) : MemM (Int × Int) := do
-    let p ← match ← Allocator.create ⟨⟩ 8 8 with | .ok p => pure p | .error _ => throw .panic
-    Allocator.destroy ⟨⟩ 8 p
-    let q ← match ← Allocator.create ⟨⟩ 8 8 with | .ok p => pure p | .error _ => throw .panic
-    store 8 q (7#64)
-    stale p q
-    pure (← addr p, ← addr q)
-  expect "std reuse" (outcome (stdReuse fun _ _ => pure ()) (reuseMem at4096)) "ok (4096, 4096)"
-  expect "std use after free" (outcome (stdReuse fun p _ => discard (load (BitVec 64) 8 p))
-    (reuseMem at4096)) "illegal"
-  expect "std double free" (outcome (stdReuse fun p _ => Allocator.destroy ⟨⟩ 8 p)
-    (reuseMem at4096)) "illegal"
-  expect "std new block live" (outcome (stdReuse fun _ q => discard (load (BitVec 64) 8 q))
-    (reuseMem at4096)) "ok (4096, 4096)"
+  -- The memory of the OS primitives: a block, its end, and a new block at the same address; the
+  -- stale pointer is still dead (use after free, double free).
+  let page : BitVec 64 := 4096
+  let osBlocks : List (String × MemM (Option Ptr) × (Ptr → MemM Unit)) := [
+    ("malloc", Os.Darwin.malloc Os.Env.example 8, fun p => Os.Darwin.free (some p)),
+    ("mmap", do
+      match ← Os.mmap .linux none page 3 0x22 Os.noFd 0 with
+      | .ok s => pure (some s.ptr)
+      | .error _ => pure none, fun p => Os.munmap .linux ⟨p, page⟩)]
+  let samePage := reuseMem fun _ => some 65536
+  for (name, new, give) in osBlocks do
+    let osReuse (stale : Ptr → Ptr → MemM Unit) : MemM (Int × Int) := do
+      let some p ← new | throw .panic
+      give p
+      let some q ← new | throw .panic
+      store 8 q (7#64)
+      stale p q
+      pure (← addr p, ← addr q)
+    expect s!"{name} reuse" (outcome (osReuse fun _ _ => pure ()) samePage) "ok (65536, 65536)"
+    expect s!"{name} use after free"
+      (outcome (osReuse fun p _ => discard (load (BitVec 64) 8 p)) samePage) "illegal"
+    expect s!"{name} double free" (outcome (osReuse fun p _ => give p) samePage) "illegal"
+    expect s!"{name} new block live"
+      (outcome (osReuse fun _ q => discard (load (BitVec 64) 8 q)) samePage) "ok (65536, 65536)"
   -- @ptrFromInt of an address that a dead and a live block share.
   let fromInt (useOld : Bool) : MemM Nat := do
     let p ← alloc .heap 8 8

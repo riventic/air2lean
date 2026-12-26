@@ -11,8 +11,7 @@ three OS calls. Only these calls get a trusted model, premise
 | `munmap(memory: []align(page_size_min) const u8) void` | `Zig.Os.munmap (target : Os.Target) (memory : Slice) : MemM Unit` |
 | `mremap(old_address: ?[*]align(page_size_min) u8, old_len: usize, new_len: usize, flags: MREMAP, new_address: ?[*]align(page_size_min) u8) MRemapError![]align(page_size_min) u8` (Linux) | `Zig.Os.mremap (target : Os.Target) (old : Option Ptr) (oldLen newLen : BitVec 64) (flags : BitVec 32) (newAddress : Option Ptr) : MemM (Except ErrName Slice)` |
 
-Under `--allocator-model translated`, the default ([allocator-model.md](allocator-model.md)), the translator
-emits these calls for `std.posix.mmap`/`munmap`/`mremap`. `PROT`, `MAP` and `MREMAP` are
+The translator ([allocator-model.md](allocator-model.md)) emits these calls for `std.posix.mmap`/`munmap`/`mremap`. `PROT`, `MAP` and `MREMAP` are
 `packed struct(u32)`s whose bits the model takes via `Zig.Packed.toBits`. Before Zig 0.16.0
 the `prot` argument is already a `u32` and the translator passes it directly. `fd_t` is `i32`.
 `mremap` returns a slice (`[0..new_len]`), not a many-pointer. The only error the model
@@ -54,11 +53,10 @@ combination throws `.unspecified` (outside the model). The hint is ignored: with
 `MAP.FIXED` the kernel may ignore it. `length = 0` is `EINVAL`, which Zig maps to
 `unreachable`: `.illegal`.
 
-Otherwise the call is one allocation attempt, numbered by `Mem.allocs` like every
-`std.mem.Allocator` request. The failure decision is the existing allocator one
-(`Mem.mapDenied`, equal to `Mem.allocDenied`: `failAt`, `failures`, `maxBytes`, the oracle
-`fails`, `budget`; `mapDenied_iff`; the budget counts the live `.heap` bytes plus the
-request). A failure returns `error.OutOfMemory` (`ENOMEM`) and changes nothing but the attempt
+Otherwise the call is one allocation attempt, numbered by `Mem.allocs` like every `malloc`, with the
+same failure decision (`Mem.mapDenied`, equal to `Mem.allocDenied`: `failAt`, `failures`, `maxBytes`,
+the oracle `fails`, `budget`; `mapDenied_iff`; the budget counts the live heap and mapped bytes plus
+the request). A failure returns `error.OutOfMemory` (`ENOMEM`) and changes nothing but the attempt
 count. The premise assumes the kernel fails such a mapping with no other `MMapError` member:
 the process locks no memory (no `EAGAIN`). A success is a new block of kind `.mapped 0` with exactly `length` zero bytes at the
 placement's address for its pages (`Mem.mapAddr`: `Mem.newAddr` of `alignUp length page` bytes

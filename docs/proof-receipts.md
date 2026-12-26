@@ -175,9 +175,9 @@ also carries `float_semantics`: the audit's label summary plus each stated numer
 label (`ieee`, `compiler-rt@<versions>` or `abstract-spec`), with
 `binary_correspondence: not_claimed` (`docs/float-semantics.md`), and `caller_obligations`:
 each audited theorem whose kernel dependency graph reaches a generated definition with a
-caller-supplied `std.mem.Allocator` or `std.Io` parameter, with the premises it then rests on
-([ALC-09](premises.md#alc-09), [IOM-01](premises.md#iom-01); the `-- air2lean-premises:`
-markers). Such a theorem is about callers that pass the model allocator or `Io`. It does not
+caller-supplied `std.Io` parameter, with the premise it then rests on
+([IOM-01](premises.md#iom-01); the `-- air2lean-premises:`
+markers). Such a theorem is about callers that pass the model `Io`. It does not
 prove original Zig export, normalization/emission preservation, backend lowering,
 shipping native binaries, foreign behavior, fairness, termination or exhaustive testing.
 A scoped audit is not an all-shipped audit, and one selected translation does not qualify

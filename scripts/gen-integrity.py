@@ -93,8 +93,7 @@ import canon_certification  # noqa: E402
 
 # `std.mem.Allocator` as an open interface (docs/interfaces.md): its vtable's entries are the
 # environment's.
-OPEN_ALLOCATOR = ["--allocator-model", "translated",
-                  "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"]
+OPEN_ALLOCATOR = ["--model-registry", "tests/roadmap/interfaces/registry-alloc.json"]
 
 # Direct fixtures: (generated file, committed AIR dir, translator arguments, comparison), with
 # the arguments of the fixture's own check script.
@@ -178,18 +177,18 @@ FIXTURES = [
       "tests/roadmap/extern-calls/registry.json"], "exact"),
     # X01 the C-ABI conversion at a bound extern call (translate-c declarations, Zig's libc).
     ("tests/roadmap/extern-abi/ExternAbi/Gen.lean", "tests/roadmap/extern-abi/air/0.17.1",
-     ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "ExternAbi",
+     ["--assume-weak-exports", "--namespace", "ExternAbi",
       "--prefix", "abi."], "exact"),
     ("tests/roadmap/extern-abi/ExternAbi/Order.lean", "tests/roadmap/extern-abi/air-order/0.17.1",
-     ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "ExternAbi.Order",
+     ["--assume-weak-exports", "--namespace", "ExternAbi.Order",
       "--prefix", "order."], "exact"),
     # X01 libc calls run on their definitions in the program's compilation (compiler_rt, zigc).
     ("tests/roadmap/c-libc/CLibc/Gen.lean", "tests/roadmap/c-libc/air/0.17.1",
-     ["--allocator-model", "translated", "--assume-weak-exports", "--namespace", "CLibc",
+     ["--assume-weak-exports", "--namespace", "CLibc",
       "--prefix", "strfns."], "exact"),
     # X01 the signed item offsets of C pointers (translate-c's Zig; its proofs are CPtrArith.Proofs).
     ("tests/roadmap/c-ptr-arith/CPtrArith/Gen.lean", "tests/roadmap/c-ptr-arith/air/0.17.1/cursor",
-     ["--allocator-model", "translated", "--namespace", "CPtrArith", "--prefix", "cursor."], "exact"),
+     ["--namespace", "CPtrArith", "--prefix", "cursor."], "exact"),
     # tests/roadmap/byte-sentinel/check.sh: the open translation behind its observations.
     ("tests/roadmap/byte-sentinel/ByteSentinel/Gen.lean", "tests/roadmap/byte-sentinel/air/0.17.1",
      ["--namespace", "ByteSentinel.Gen", "--prefix", "source.", "--profile", "abi64-le-v1",
@@ -198,40 +197,31 @@ FIXTURES = [
     # program of the full-state list proofs (Proofs/Lists), for every allocator.
     ("Proofs/Lists/Open.lean", "tests/roadmap/interfaces/air/0.17.1/lists",
      ["--namespace", "Lists.Open", "--prefix", "lists.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated"], "exact"),
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Mix.lean", "tests/roadmap/interfaces/air/0.17.1/mix",
      ["--namespace", "Interfaces.Mix", "--prefix", "mix.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated"], "exact"),
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Pair.lean", "tests/roadmap/interfaces/air/0.17.1/pair",
      ["--namespace", "Interfaces.Pair", "--prefix", "pair.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated"], "exact"),
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Sentinel.lean", "tests/roadmap/interfaces/air/0.17.1/sentinel",
      ["--namespace", "Interfaces.Sentinel", "--prefix", "source.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated"], "exact"),
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Wide.lean", "tests/roadmap/interfaces/air/0.17.1/wide",
      ["--namespace", "Interfaces.Wide", "--prefix", "wide.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated"], "exact"),
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Kinds.lean", "tests/roadmap/interfaces/air/0.17.1/kinds",
      ["--namespace", "Interfaces.Kinds", "--prefix", "kinds.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated", "--name-bool-enc"], "exact"),
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json", "--name-bool-enc"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Scalars.lean", "tests/roadmap/interfaces/air/0.17.1/scalars",
      ["--namespace", "Interfaces.Scalars", "--prefix", "scalars.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated"], "exact"),
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Grow.lean", "tests/roadmap/interfaces/air/0.17.1/grow",
      ["--namespace", "Interfaces.Grow", "--prefix", "grow.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated"], "exact"),
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Raw.lean", "tests/roadmap/interfaces/air/0.17.1/raw",
      ["--namespace", "Interfaces.Raw", "--prefix", "raw.", "--profile", "abi64-le-v1",
-      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-      "--allocator-model", "translated"], "exact"),
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     ("tests/roadmap/interfaces/Interfaces/Rnd.lean", "tests/roadmap/interfaces/air/0.17.1/rnd",
      ["--namespace", "Interfaces.Rnd", "--prefix", "rnd.", "--profile", "abi64-le-v1",
       "--model-registry", "tests/roadmap/interfaces/registry-random.json"], "exact"),
@@ -283,6 +273,8 @@ FIXTURES = [
       "--model-registry", "tests/roadmap/callbacks/registry-async-0.17.1.json"], "exact"),
     ("tests/roadmap/asm-effects/AsmEnv/Gen.lean", "tests/roadmap/asm-effects/air-env/0.17.1",
      ["--namespace", "AsmEnv", "--prefix", "asm_env.", "--profile", "abi64-le-v1"], "exact"),
+    ("tests/roadmap/std-sha2/StdSha2/Gen.lean", "tests/roadmap/std-sha2/air/linux/0.17.1",
+     ["--namespace", "StdSha2", "--prefix", "sha2.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/asm-a64/Limbs/Gen.lean", "tests/roadmap/asm-a64/air/linux/0.17.1",
      ["--namespace", "Limbs", "--prefix", "limbs.", "--profile", "abi64-le-v1"], "exact"),
     ("tests/roadmap/futures/Futures/Gen.lean", "tests/roadmap/futures/air/0.17.1",
@@ -306,6 +298,8 @@ FIXTURES = [
      ["--namespace", "Retry", "--prefix", "retry."], "exact"),
     ("tests/roadmap/loop-tactics/consume/Consume/Gen.lean", "tests/roadmap/loop-tactics/consume/air",
      ["--namespace", "Consume", "--prefix", "consume."], "exact"),
+    ("tests/roadmap/loop-tactics/fold/Fold/Gen.lean", "tests/roadmap/loop-tactics/fold/air",
+     ["--namespace", "Fold", "--prefix", "fold."], "exact"),
     # P09 retranslations (docs/invariant-synthesis.md, "Retranslation"): the same sources by other
     # Zig versions, and the lists with permuted `Node` fields, each under its own root with the
     # module names of the first translation (the variants of scripts/invgen.py VARIANTS;
@@ -326,8 +320,7 @@ FIXTURES = [
     *[(f"{directory}/{variant}/Proofs/Lists/Open.lean",
        f"tests/roadmap/interfaces/air/{variant}/lists" if variant[0].isdigit() else f"{directory}/{variant}/air",
        ["--namespace", "Lists.Open", "--prefix", "lists.", "--profile", "abi64-le-v1",
-        "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-        "--allocator-model", "translated"], "exact")
+        "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact")
       for directory, variants in [INVGEN_VARIANTS["."]] for variant in variants],
     # P04/P06: the ring-buffer queue (0.17.1; queue-adt/check.sh).
     ("tests/roadmap/queue-adt/QueueAdt/Gen.lean", "tests/roadmap/queue-adt/air/0.17.1",
@@ -335,8 +328,7 @@ FIXTURES = [
     # P04: the finite maps behind an interface (0.17.1; map-adt/check.sh).
     ("tests/roadmap/map-adt/MapAdt/Gen.lean", "tests/roadmap/map-adt/air/0.17.1",
      ["--namespace", "MapAdt", "--prefix", "map.", "--profile", "abi64-le-v1",
-      "--allocator-model", "translated", "--name-bool-enc", "--model-registry",
-      "tests/roadmap/map-adt/registry-map.json"], "exact"),
+      "--name-bool-enc", "--model-registry", "tests/roadmap/map-adt/registry-map.json"], "exact"),
     ("tests/roadmap/thread-locals/ThreadLocals/Gen.lean", "tests/roadmap/thread-locals/air/0.16.0",
      ["--namespace", "ThreadLocals", "--prefix", "thread_locals."], "exact"),
     ("tests/roadmap/vector-layouts/Lanes/Gen.lean", "tests/roadmap/vector-layouts/air/0.16.0",
@@ -351,18 +343,22 @@ FIXTURES = [
       "--device-contract", str(ROOT / "tests/roadmap/volatile-effects/tsc.json")], "exact"),
     # tests/roadmap/alloc-fba/check.sh: the Zig 0.17.1 translation (0.16.0's is checked in a check tree).
     ("tests/roadmap/alloc-fba/AllocFba/Gen.lean", "tests/roadmap/alloc-fba/air/0.17.1/client-linux",
-     ["--namespace", "AllocFba.Gen", "--prefix", "client.", "--allocator-model", "translated"], "exact"),
+     ["--namespace", "AllocFba.Gen", "--prefix", "client."], "exact"),
     # tests/roadmap/alloc-budget/check.sh: a program's own allocator over an open child.
     ("tests/roadmap/alloc-budget/AllocBudget/Gen.lean", "tests/roadmap/alloc-budget/air/0.17.1/budget-linux",
-     ["--namespace", "AllocBudget.Gen", "--prefix", "budget.", "--allocator-model", "translated",
+     ["--namespace", "AllocBudget.Gen", "--prefix", "budget.",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     # tests/roadmap/alloc-slots/check.sh: a program's own allocator with no child.
     ("tests/roadmap/alloc-slots/AllocSlots/Gen.lean", "tests/roadmap/alloc-slots/air/0.17.1/slots-linux",
-     ["--namespace", "AllocSlots.Gen", "--prefix", "slots.", "--allocator-model", "translated",
+     ["--namespace", "AllocSlots.Gen", "--prefix", "slots.",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
+    # tests/roadmap/alloc-pools/check.sh: other slot pools, for the generated state family.
+    ("tests/roadmap/alloc-pools/AllocPools/Gen.lean", "tests/roadmap/alloc-pools/air/0.17.1/pools-linux",
+     ["--namespace", "AllocPools.Gen", "--prefix", "pools.",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
     # tests/roadmap/alloc-wrappers/check.sh: other wrappers of one child, for the generated state family.
     ("tests/roadmap/alloc-wrappers/AllocWrappers/Gen.lean", "tests/roadmap/alloc-wrappers/air/0.17.1/wrappers-linux",
-     ["--namespace", "AllocWrappers.Gen", "--prefix", "wrappers.", "--allocator-model", "translated",
+     ["--namespace", "AllocWrappers.Gen", "--prefix", "wrappers.",
       "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact"),
 ] + [
     # tests/roadmap/libm-contract/check.sh: compiler_rt's `@exp` and `@cos` (no libc) at every version, and
@@ -383,21 +379,19 @@ FIXTURES = [
     # tests/roadmap/alloc-fba/check.sh: the wasm32-wasi translations (32-bit pointer width).
     (f"tests/roadmap/alloc-fba/AllocFba/Wasm32/V{v.replace('.', '_')}/Gen.lean",
      f"tests/roadmap/alloc-fba/air/{v}/client-wasm32",
-     ["--namespace", f"AllocFba.Wasm32.V{v.replace('.', '_')}.Gen", "--prefix", "client.",
-      "--allocator-model", "translated"], "exact")
+     ["--namespace", f"AllocFba.Wasm32.V{v.replace('.', '_')}.Gen", "--prefix", "client."], "exact")
     for v in ("0.16.0", "0.17.1")
 ] + [
     # tests/roadmap/alloc-translated/check.sh: the Zig 0.17.1 translations (0.16.0's are checked in
     # a check tree).
     (f"tests/roadmap/alloc-translated/AllocTranslated/{prog.title()}{target.title()}.lean",
      f"tests/roadmap/alloc-translated/air/0.17.1/{prog}-{target}",
-     ["--namespace", f"AllocTranslated.{prog.title()}{target.title()}", "--prefix", f"{prog}.",
-      "--allocator-model", "translated"], "exact")
+     ["--namespace", f"AllocTranslated.{prog.title()}{target.title()}", "--prefix", f"{prog}."], "exact")
     for prog in ("page", "seq", "fba", "arena") for target in ("linux", "macos")
 ] + [
     # tests/roadmap/address-reuse/check.sh: workers that free through a function without a sync op.
     ("tests/roadmap/address-reuse/AddressReuse/Release.lean", "tests/roadmap/address-reuse/air/0.17.1",
-     ["--namespace", "AddressReuse.Release", "--prefix", "release.", "--allocator-model", "translated"],
+     ["--namespace", "AddressReuse.Release", "--prefix", "release."],
      "exact"),
     # The same check: threads that share the host's state through registry models.
     ("tests/roadmap/address-reuse/AddressReuse/Host.lean", "tests/roadmap/address-reuse/air-host/0.17.1",
@@ -408,14 +402,12 @@ FIXTURES = [
     # in a check tree).
     (f"tests/roadmap/allocation-policy/AllocPolicy/{module}.lean",
      f"tests/roadmap/allocation-policy/air/0.17.1/{prog}-linux",
-     ["--namespace", f"AllocPolicy.{module}", "--prefix", f"{prog}.",
-      "--allocator-model", "translated"], "exact")
+     ["--namespace", f"AllocPolicy.{module}", "--prefix", f"{prog}."], "exact")
     for prog, module in (("policy", "PolicyLinux"), ("lp", "LpLinux"))
 ] + [
     # The same check: the lists differential's TestAllocator (tests/diff/lists/environment.zig).
     ("tests/diff/ListsEnvironment.lean", "tests/roadmap/allocation-policy/air/0.17.1/environment-linux",
-     ["--namespace", "DiffTest.ListsEnvironment", "--prefix", "environment.",
-      "--allocator-model", "translated"], "exact"),
+     ["--namespace", "DiffTest.ListsEnvironment", "--prefix", "environment."], "exact"),
 ] + [
     # tests/roadmap/detached-threads/check.sh: Thread.detach (STD-03), Zig 0.17.1.
     ("tests/roadmap/detached-threads/Detached/Gen.lean", "tests/roadmap/detached-threads/air/0.17.1",
@@ -426,7 +418,7 @@ FIXTURES = [
 ] + [
     # tests/roadmap/alloc-arena/check.sh: the stock arena (both targets) and the patched one.
     (f"tests/roadmap/alloc-arena/AllocArena/{module}.lean", f"tests/roadmap/alloc-arena/air/0.16.0/{d}",
-     ["--namespace", f"AllocArena.{module}", "--prefix", "arena.", "--allocator-model", "translated"], "exact")
+     ["--namespace", f"AllocArena.{module}", "--prefix", "arena."], "exact")
     for d, module in (("arena-linux", "ArenaLinux"), ("arena-macos", "ArenaMacos"),
                       ("arena-fixed-linux", "ArenaFixedLinux"))
 ] + [
@@ -468,7 +460,7 @@ FIXTURES = [
                            ("VectorLanes", "vector_lanes", []), ("WideAlign", "wide_align", []),
                            ("AggBytes", "agg_bytes", []), ("F80", "f80", []),
                            ("HeapWord", "heap_word", OPEN_ALLOCATOR),
-                           ("HeapWordRun", "heap_word_run", ["--allocator-model", "translated"]))
+                           ("HeapWordRun", "heap_word_run", []))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
     for target, ns in (("s390x-linux", "S390x"), ("mips64-linux", "Mips64"), ("x86_64-linux", "X64"))
 ] + [
@@ -552,12 +544,26 @@ FIXTURES = [
                          ("acquire_load", "AcquireLoad"), ("release_store", "ReleaseStore"),
                          ("early_read", "EarlyRead"))
 ] + [
+    # pointer-atomics/check-publish.sh (C09, M01): publish.zig over an open allocator, its closed run
+    # and the run of each mutant.
+    (f"tests/roadmap/pointer-atomics/Publish/V{v.replace('.', '_')}/Gen.lean",
+     f"tests/roadmap/pointer-atomics/air/{v}/publish",
+     ["--namespace", f"Publish.V{v.replace('.', '_')}", "--prefix", "publish.",
+      "--model-registry", "tests/roadmap/interfaces/registry-alloc.json"], "exact")
+    for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
+] + [
+    (f"tests/roadmap/pointer-atomics/Publish/{module}/Gen.lean", f"tests/roadmap/pointer-atomics/{air}",
+     ["--namespace", f"Publish.{module.replace('/', '.')}", "--prefix", "publish_run."], "exact")
+    for air, module in (("air/0.17.1/publish_run", "Run"),
+                        ("mutants/air/relaxed_publish_run", "Mutant/RelaxedPublish"),
+                        ("mutants/air/free_before_join_run", "Mutant/FreeBeforeJoin"))
+] + [
     # enc-exactness/check.sh (docs/architecture-audit/enc-exactness.md): three sources per version.
     (f"tests/roadmap/enc-exactness/EncExactness/V{v.replace('.', '_')}/{out}.lean",
      f"tests/roadmap/enc-exactness/air/{v}/{src}",
      ["--namespace", f"EncExactness.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}.", *flags], "exact")
     for src, out, ns, flags in (("enc_exactness", "Gen", "", ()),
-                                ("opaque_bytes", "Opaque", ".Opaque", ("--allocator-model", "translated")),
+                                ("opaque_bytes", "Opaque", ".Opaque", ()),
                                 ("union_padding", "UnionPadding", ".UnionPadding", ()))
     for v in ("0.14.1", "0.15.2", "0.16.0", "0.17.1")
 ] + [
@@ -574,10 +580,9 @@ FIXTURES = [
      ["--namespace", f"TryLifetimes.V{v.replace('.', '_')}{ns}", "--prefix", f"{src}.", *flags],
      "exact")
     for src, out, air, ns, flags in (
-        ("try_lifetimes", "Gen", "air/{}", "", ("--allocator-model", "translated")),
+        ("try_lifetimes", "Gen", "air/{}", "", ()),
         ("try_lifetimes", "HeapGen", "air-heap/{}", ".Heap",
-         ("--profile", "abi64-le-v1", "--model-registry", "tests/roadmap/interfaces/registry-alloc.json",
-          "--allocator-model", "translated")),
+         ("--profile", "abi64-le-v1", "--model-registry", "tests/roadmap/interfaces/registry-alloc.json")),
         ("try_payloads", "PayloadsGen", "air-payloads/{}", ".Payloads", ()),
         ("try_widths", "Bits10Gen", "air-width/{}/bits10", ".Bits10", ()),
         ("try_widths", "Bits17Gen", "air-width/{}/bits17", ".Bits17", ()))

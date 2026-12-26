@@ -145,8 +145,8 @@ theorem isSpinHint_ren (source : String) (vol : Bool) (clobbers : Array String)
   cases vol <;> simp [Op.isSpinHint, isEmpty_map]
 
 /-- **The effects of a renamed operation** are the original effects renamed. -/
-theorem effectsIn_renOp (mode : AllocatorModel) (op : Op) (io : IoModel := .std) :
-    (renOp ρ op).effectsIn mode io = renEffects ρ (op.effectsIn mode io) := by
+theorem effectsIn_renOp (op : Op) (io : IoModel) :
+    (renOp ρ op).effectsIn io = renEffects ρ (op.effectsIn io) := by
   cases op
   case call callee args =>
     cases callee <;> simp [renOp, renFlat, Op.effectsIn, renEffects, renControl, renVal, Effects.pure]
@@ -171,7 +171,7 @@ theorem effectsIn_renOp (mode : AllocatorModel) (op : Op) (io : IoModel := .std)
       Effects.projection, Effects.placeAccess, Effects.valueAccess, Effects.atomicAccess, Effects.flow]
 
 theorem effects_renOp (op : Op) : (renOp ρ op).effects = renEffects ρ op.effects :=
-  effectsIn_renOp .std op
+  effectsIn_renOp op .std
 
 /-! ## The instructions of a renamed function -/
 

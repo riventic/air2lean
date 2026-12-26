@@ -15,8 +15,7 @@ this mode. It accepts `--profile`, `--diagnostic-limit` (1–4096, default 256),
 translation rejects it),
 `--assume-asm-cpu-features <f,...>` (inline asm whose CPU feature the profile lacks is reported
 as a model failure unless the feature is named, as translation rejects it; premise ASM-09),
-`--device-contract <json>` (L13, checks volatile integer accesses as device events), and
-`--allocator-model std|translated` (default `translated`, [allocator-model.md](allocator-model.md)); `-o`,
+and `--device-contract <json>` (L13, checks volatile integer accesses as device events); `-o`,
 `--namespace`, `--prefix`, and `--float-semantics` are incompatible. The ordinary
 emission mode keeps its fail-fast interfaces and generated source format.
 

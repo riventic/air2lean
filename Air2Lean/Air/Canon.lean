@@ -57,9 +57,13 @@ supported version, so one translation (and the proofs over it) serves all versio
    An item pointer is folded only at the alignment that the item read loads with
    (`itemPtrAligned`): item 0 of an `align(4)` array of bytes has an `align(4)` pointer, and its
    `load` stays. `forwardReadOnlyCopies` has the same condition for a slice's item pointer.
-   In every pair, the second instruction must come directly after the first in its body (debug
-   instructions aside): no write comes between a `load` and its `array_elem_val`, and an item
+   An item pointer's `load` must come directly after it in its body (debug instructions aside): the
    pointer's bounds check is not moved past anything that could end the run first.
+   A whole-array `load` and its `array_elem_val` may have instructions between them, as the bounds
+   checks of the index: the item read takes the place of the `array_elem_val`, where the index is
+   known. The two are in one body, the `array_elem_val` is the load's only reader, and everything
+   between them only reads (`readPassable`), so the item has the bytes that the `load` read. After a
+   store, a call or anything else that is not in that class, the pair stays.
 3. `dropTrueChecks`. For `s[a..b]`, 0.15.2 checks `a <= b` a second time, after the check
    that panics when it is false, and for `s[0..b]` it checks `0 <= b`; 0.16.0 does neither. The
    pass drops a safety check (`checkCond?`) that is always true, and its comparison: `0 <= x`,
@@ -585,6 +589,21 @@ check: a conservative over-approximation. -/
 def sinkPassable (i : RawInst) : Bool :=
   isDbgTag i.tag || (checkCond? i).isSome || sinkPassTags.contains i.tag
 
+/-- The number of the stretch of `pass` instructions that each instruction is in, nested bodies
+included. Two instructions have one number only if they are in one body and everything from the first
+up to the second is `pass`. -/
+def stretches (pass : RawInst → Bool) (body : Array RawInst) : Std.HashMap InstId Nat := Id.run do
+  let bodies := #[body] ++ (flatten body).flatMap fun i =>
+    #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
+  let mut n : Nat := 0
+  let mut stretch : Std.HashMap InstId Nat := {}
+  for b in bodies do
+    for i in b do
+      stretch := stretch.insert i.id n
+      unless pass i do n := n + 1
+    n := n + 1
+  return stretch
+
 /-- `dropTrueChecks` (module doc). -/
 partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
   let all := flatten f.body
@@ -602,17 +621,12 @@ partial def dropTrueChecks (f : RawFunc) : RawFunc := Id.run do
     | .int t _ => isInt (some t)
     | .inst y => isInt ((byId[y]?).bind (·.ty))
     | _ => false
+  -- A pointer comparison repeats an earlier one only in the same stretch (module doc).
+  let epochs := stretches sinkPassable f.body
   let mut gone : Std.HashSet InstId := {}
   let bodies := #[f.body] ++ all.flatMap fun i =>
     #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
   for b in bodies do
-    -- The number of instructions that are not `sinkPassable` before each instruction of `b`: a
-    -- pointer comparison repeats an earlier one only at the same count (module doc).
-    let mut epoch : Nat := 0
-    let mut epochs : Std.HashMap InstId Nat := {}
-    for i in b do
-      epochs := epochs.insert i.id epoch
-      unless sinkPassable i do epoch := epoch + 1
     let mut known : Array ((String × Array Val) × Option Nat) := #[]
     for i in b do
       let some c := checkCond? i | continue
@@ -697,6 +711,40 @@ def localPlaces (f : RawFunc) : Std.HashMap InstId TyId := Id.run do
     if unshared.contains i.id || inObject then places := places.insert i.id child
   return places
 
+/-- The tags of the operations, besides those of `sinkPassTags`, that change no memory: a value
+computed from the operands, a pointer cast or a slice formation. With `sinkPassTags` they are the
+raw tags of `DupCheck.stillOp` and of `bitcast` (`tests/roadmap/air-semantics/CanonItemReads.lean`
+decodes every tag and checks it, and proves that each keeps the memory's blocks). An allow-list. -/
+def valueTags : Array String := #[
+  "div_float", "add_with_overflow", "sub_with_overflow", "mul_with_overflow", "shl_with_overflow",
+  "clz", "ctz", "popcount", "byte_swap", "bit_reverse", "neg", "abs", "sqrt", "floor", "ceil",
+  "trunc_float", "round", "sin", "cos", "tan", "exp", "exp2", "log", "log2", "log10", "mul_add",
+  "fptrunc", "fpext", "float_from_int", "int_from_float", "int_from_float_safe", "shl", "shl_exact",
+  "shl_sat", "shr", "shr_exact", "cmp_vector", "splat", "select", "reduce", "shuffle_one",
+  "shuffle_two", "shuffle", "array_to_vector", "bitcast", "bitcast_safe", "is_named_enum_value",
+  "get_union_tag", "union_init", "runtime_nav_ptr", "slice_len", "slice", "slice_ptr",
+  "array_to_slice", "tag_name", "error_name", "cmp_lt_errors_len", "cmp_lte_errors_len",
+  "struct_field_val", "aggregate_init", "array_elem_val"]
+
+/-- The tags of the plain reads. They change no memory but the record of accesses. -/
+def readTags : Array String := #["load", "ptr_elem_val", "slice_elem_val"]
+
+/-- The tags of the control flow inside one body: a block or a branch, and what leaves one. -/
+def controlTags : Array String := #[
+  "block", "dbg_inline_block", "cond_br", "switch_br", "br", "repeat", "ret", "ret_safe", "unreach", "trap"]
+
+/-- An instruction after which every block of the memory has the bytes that it had before, if the
+run goes on after it: debug information, a safety check (`checkCond?`: its failing side ends the
+run), an operation that changes no memory, a plain read, or a block or branch of only such
+instructions. A `volatile` read is a device effect and an atomic one synchronises: neither is here,
+nor is any tag that is not listed. `tyOf`: the type of an operand. -/
+partial def readPassable (f : RawFunc) (tyOf : Val → Option TyId) (i : RawInst) : Bool :=
+  let plainRead := readTags.contains i.tag &&
+    (((i.args[0]?).bind tyOf).bind (f.layouts[·]?)).any (!·.isVolatile)
+  let nested := #[i.body, i.thenBody, i.elseBody] ++ i.cases.map (·.body)
+  sinkPassable i || valueTags.contains i.tag || plainRead ||
+    (controlTags.contains i.tag && nested.all (·.all (readPassable f tyOf)))
+
 /-- `itemReads` (module doc). -/
 def itemReads (f : RawFunc) : RawFunc := Id.run do
   let all := flatten f.body
@@ -712,6 +760,7 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
   let next := nextNonDebug f.body
   let places := localPlaces f
   let tyOf := operandTypes f
+  let stretch := stretches (readPassable f tyOf) f.body
   -- The item read that replaces each instruction, and the instructions that go.
   let mut repl : Std.HashMap InstId (String × Val × Val) := {}
   let mut gone : Std.HashSet InstId := {}
@@ -743,8 +792,9 @@ def itemReads (f : RawFunc) : RawFunc := Id.run do
       let isLocal := match p with
         | .inst b => (places[b]?).any (some · == x.ty)
         | _ => false
+      -- Nothing from the load up to the item changes the memory, so the item is still there.
       if isLocal && !packed && !folded && u.tag == "array_elem_val" &&
-          u.args[0]? == some (.inst x.id) && next[x.id]? == some u.id then
+          u.args[0]? == some (.inst x.id) && stretch[x.id]? == stretch[u.id]? then
         if let some i := u.args[1]? then
           repl := repl.insert u.id ("ptr_elem_val", p, i); gone := gone.insert x.id
     | _, _, _, _ => pure ()
@@ -942,8 +992,7 @@ def decodesAsItself (f : RawFunc) : Bool :=
 the canonical tags it becomes (`scripts/coverage.py` reads this table). -/
 def errTraceTags : List (String × List String) :=
   [("err_return_trace", ["wrap_optional"]), ("set_err_return_trace", []),
-   ("save_err_return_trace_index", ["optional_payload", "struct_field_ptr", "load"]),
-   ("ret_addr", [])]
+   ("save_err_return_trace_index", ["optional_payload", "struct_field_ptr", "load"])]
 
 /-- The state of `errTraces`' walk: the next fresh instruction id, the current trace (its value
 and type), and the values that replace resolved instructions. -/
@@ -960,28 +1009,17 @@ tracing) gets it as a last parameter; `set_err_return_trace` (only in the top-le
 the current trace for the instructions after it; `err_return_trace` is the current trace (wrapped
 when it was set from a pointer); `save_err_return_trace_index` loads its field through the trace's
 pointer (`optional_payload`, `struct_field_ptr`, `load`, as `airSaveErrReturnTraceIndex`); a call
-whose callee takes the trace passes the current one as a last argument. `ret_addr` is an unknown
-machine address: the model stores it as undefined bytes, its only admitted use (under
-`--allocator-model translated` it stays the oracle op). -/
+whose callee takes the trace passes the current one as a last argument. -/
 partial def errTraces (f : RawFunc) : Except String RawFunc := do
   let all := flatten f.body
-  -- Under `--allocator-model translated` `ret_addr` is the oracle op (`Op.retAddr`), left as is.
-  let oracleRet := f.allocatorModel == .translated
   let traceUse (i : RawInst) :=
-    !i.unsupported && (((errTraceTags.lookup i.tag).isSome && !(oracleRet && i.tag == "ret_addr")) ||
-      i.errTrace.isSome)
+    !i.unsupported && ((errTraceTags.lookup i.tag).isSome || i.errTrace.isSome)
   if f.errTrace.isNone && !all.any traceUse then return f
   let producers : Std.HashMap InstId TyId := all.foldl (init := {}) fun m i =>
     match i.ty with | some t => m.insert i.id t | none => m
   let unresolved := s!"{f.name}: the exporter could not resolve `std.builtin.StackTrace` for the \
     error return trace; re-export after a function that uses it is analysed, or without error tracing"
   for i in all do
-    if i.tag == "ret_addr" && !i.unsupported && !oracleRet then
-      let stores := all.filter fun u => u.uses.contains i.id
-      unless stores.all fun u => (u.tag == "store" || u.tag == "store_safe") &&
-          u.args[1]? == some (.inst i.id) && u.args[0]? != some (.inst i.id) do
-        throw s!"{f.name}: inst {i.id}: `@returnAddress()` is a machine address outside the memory \
-          model; it is admitted only as a stored value (undefined bytes), as in `std.builtin.returnError`"
     if let some none := i.errTrace then throw unresolved
   let isPtr (t : TyId) : Bool := match f.types[t]? with | some (.ptr "one" ..) => true | _ => false
   let mk (id : InstId) (tag : String) (ty : TyId) (args : Array Val) (index param : Option Nat := none) :
@@ -1011,10 +1049,6 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
             that neither receives one nor sets one)"
       if i.unsupported then out := out.push i; continue
       match i.tag with
-      | "ret_addr" =>
-        if oracleRet then out := out.push i; continue
-        let some ty := i.ty | throw s!"{f.name}: inst {i.id}: `ret_addr` without a type"
-        st := { st with subst := st.subst.insert i.id (.undef ty) }
       | "set_err_return_trace" =>
         unless top do
           throw s!"{f.name}: inst {i.id}: `set_err_return_trace` outside the top-level body"
@@ -1052,7 +1086,7 @@ partial def errTraces (f : RawFunc) : Except String RawFunc := do
         let mut i := i
         if let some (some want) := i.errTrace then
           if let some (.func name ..) := i.callee then
-            if (allocFn? name).isSome || (threadFn? name f.ioModel).isSome ||
+            if (threadFn? name f.ioModel).isSome ||
                 (rejectedThreadFn? name f.ioModel).isSome then
               throw s!"{f.name}: inst {i.id}: a call of the std model `{name}` with error return tracing \
                 is outside the subset; export without error tracing (`-fno-error-tracing`)"

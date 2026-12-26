@@ -94,7 +94,7 @@ for seed in 108 140 127; do
   ns=Fuzze$seed
   mkdir "$gen/$ns"
   "$translator" "$here/air/fuzz_e$seed" -o "$gen/$ns/Gen.lean" --namespace "$ns" \
-    --prefix "fuzz_e$seed." --allocator-model translated
+    --prefix "fuzz_e$seed."
   python3 -B "$here/shape.py" --split "$gen/$ns/Gen.lean" work
 done
 

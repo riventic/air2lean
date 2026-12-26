@@ -60,7 +60,6 @@ def printTy : Ty → String
   | .union n l t fs =>
     s!"(.union {str n} {str l} {opt toString t} {arr (fun (a, b) => s!"({str a}, {b})") fs})"
   | .tuple fs => s!"(.tuple {arr toString fs})"
-  | .allocator => ".allocator"
   | .thread => ".thread"
   | .io => ".io"
   | .ioGroup => ".ioGroup"

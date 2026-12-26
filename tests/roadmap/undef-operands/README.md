@@ -42,21 +42,26 @@ translated (an extern or modelled function, the environment of an open interface
 `args.zig` has one root per value kind (integers, float, `bool`, enum, struct, packed struct,
 optional, error set and union, tagged union, array, vector, slice, pointers), one for each way to
 pass the argument on, and the `reads*` roots that are rejected. `air-args/` is its export for every
-Zig version. `test_args.py` checks both allocator models, `EvalArgs.lean` evaluates the accepted
+Zig version. `test_args.py` checks what is accepted and rejected, `EvalArgs.lean` evaluates the accepted
 roots to the native results in `expected-args.txt` (Debug and ReleaseSafe agree), and
 `ptrBit` shows that the address of an `undefined` pointer is `.unspecified`.
 
 ## Observing an `undefined` pointer
 
-Under `--allocator-model translated` an `undefined` pointer may be copied, cast, offset and stored
+An `undefined` pointer may be copied, cast, offset and stored
 (`undefCarry`). An operation whose result depends on its address or on whether it is null is
 `.unspecified`: native code goes on with some value. An access through it is `.illegal`
 ([audit](../../../docs/architecture-audit/2026-12-24-undefined-pointer-observation.md)).
 `observe.zig` has one pair of roots per operation: `undef*` passes `undefined`, `real*` a real
 pointer (the control). `EvalObserve.lean` evaluates both for three oracle words against
-`expected-observe.txt`; `test_args.py` checks that std mode rejects each `undef*` root and that no
+`expected-observe.txt`; `test_args.py` checks that no
 null test of a `?*T` is a test of the `Option`. `Observe.lean` proves that no protocol of a concurrent
 proof drops such a run. Two mutants give the former answers and are rejected. `check.sh --native` compares the defined lines.
+
+The last two pairs read an item of a local array with undefined items: `undefArrayItem` an undefined
+one, `realArrayItem` a defined one, and `*ItemOfItem` with an index that is such an item. Zig 0.14.1 and
+0.15.2 load the whole array before the index is checked; the translation reads only the item
+(`itemReads`, [audit](../../../docs/architecture-audit/2026-12-24-narrowed-reads.md)).
 
 Where the native results of an `undef*` root differ (Debug / ReleaseSafe, 2026-12-24):
 

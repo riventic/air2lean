@@ -553,29 +553,29 @@ example : (Val.agg 0 #[.optSome 1 (.agg 2 #[.undef 3])]).hasNestedUndef = true �
     (Val.sliceConst 0 (.ptrInt 1 16) (.undef 2)).hasUndefExcept (fun _ => false) = true := by
   decide +kernel
 
-/-- Last-match selection must precede allocator-mode filtering, even for duplicate names. -/
+/-- Last-match selection must precede the `--io-model` filter, even for duplicate names. -/
 private def graphModelRows : Array StdModel := #[
-  { symbol := "same", kind := .alloc .alloc, allocatorModel := some .std },
+  { symbol := "Io.same", kind := .os .mmap },
   { symbol := "other", kind := .thread .spawn },
-  { symbol := "same", kind := .thread .join, allocatorModel := some .translated }]
+  { symbol := "Io.same", kind := .thread .join }]
 
-example : ((graphModelRows.findRev? (·.symbol == "same")).map (·.kind) ==
+example : ((graphModelRows.findRev? (·.symbol == "Io.same")).map (·.kind) ==
       some (StdModelKind.thread .join)) = true ∧
-    ((graphModelRows.findRev? (·.symbol == "same")).filter (·.activeIn .std)).isNone = true ∧
+    ((graphModelRows.findRev? (·.symbol == "Io.same")).filter (·.activeIn .translated)).isNone = true ∧
     (graphModelRows.findRev? (·.symbol == "absent")).isNone = true ∧
     (anyStdModel? "absent").isNone = true := by decide +kernel
 
 private def sameStdModel (a b : StdModel) : Bool :=
   a.symbol == b.symbol && a.kind == b.kind && a.dependencies == b.dependencies &&
-    a.allocatorModel == b.allocatorModel && a.premise == b.premise &&
+    a.premise == b.premise &&
     a.reviewed.map (fun r => (r.zigVersion, r.file, r.sha256, r.targets)) ==
       b.reviewed.map (fun r => (r.zigVersion, r.file, r.sha256, r.targets))
 
 /-- Every catalog row retains its complete data through canonical and anonymous lookup in
-both allocator modes; the rejected family participates alongside allocator, thread and OS rows. -/
+both `Io` models; the rejected family participates alongside thread and OS rows. -/
 example : stdModels.all (fun row => #[row.symbol, row.symbol ++ "__anon_7"].all fun name =>
     (anyStdModel? name).any (sameStdModel row) &&
-      #[AllocatorModel.std, .translated].all fun mode =>
+      #[IoModel.std, .translated].all fun mode =>
         match stdModel? name mode with
         | none => !row.activeIn mode
         | some selected => row.activeIn mode && sameStdModel row selected) = true := by

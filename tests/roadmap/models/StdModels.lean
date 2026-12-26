@@ -13,8 +13,6 @@ private def expectError {α : Type} (result : Except String α) (part : String) 
   | .ok _ => throw (IO.userError s!"expected error containing {part}")
   | .error message => require (decide ((message.splitOn part).length > 1)) message
 
-private def allocFns : Array AllocFn :=
-  #[.create, .destroy, .alloc, .alignedAlloc, .allocSentinel, .free, .dupe, .remap, .realloc]
 private def threadFns : Array ThreadFn :=
   #[.spawn, .join, .detach, .futexWait, .futexWaitU, .futexWake,
     .osLock, .osUnlock, .osTryLock,
@@ -46,8 +44,6 @@ def main : IO Unit := do
       s!"{name}: not in a lib/std namespace (Identity.stdNamespaces)"
   require (symbols.size == (symbols.foldl (fun s n => s.insert n) ({} : Std.HashSet String)).size)
     "duplicate std model symbol"
-  for fn in allocFns do
-    require (stdModels.any (·.kind == StdModelKind.alloc fn)) s!"allocator model without a table row: {repr fn}"
   for fn in threadFns do
     require (stdModels.any (·.kind == StdModelKind.thread fn)) s!"thread model without a table row: {repr fn}"
   for m in stdModels do
@@ -74,38 +70,36 @@ def main : IO Unit := do
     for v in ZigVersion.all do
       require (m.qualifies v == m.reviewed.any (·.zigVersion == v))
         s!"{m.symbol}: {v} qualification without its reviewed std source"
-    -- The typed projections agree with the row in its `--allocator-model`, including
-    -- anonymous instances; the row is absent in the other mode.
-    for mode in #[AllocatorModel.std, .translated] do
+    -- The typed projections agree with the row in its `--io-model`, including anonymous
+    -- instances; an `Io` row is absent when std's `Io` code is translated.
+    for io in #[IoModel.std, .translated] do
       for name in #[m.symbol, m.symbol ++ "__anon_7"] do
-        if m.activeIn mode then
-          require ((stdModel? name mode).map (·.symbol) == some m.symbol) s!"{name}: lookup"
-          require (modelledStdFn name mode == !(rejectedThreadFn? name).isSome) s!"{name}: disposition"
-          require ((allocFn? name mode).isSome || (threadFn? name).isSome || (osFn? name mode).isSome ||
-            (rejectedThreadFn? name).isSome) s!"{name}: projection"
+        if m.activeIn io then
+          require ((stdModel? name io).map (·.symbol) == some m.symbol) s!"{name}: lookup"
+          require (modelledStdFn name io == !(rejectedThreadFn? name io).isSome) s!"{name}: disposition"
+          require ((threadFn? name io).isSome || (osFn? name).isSome || (rejectedThreadFn? name io).isSome)
+            s!"{name}: projection"
         else
-          require ((stdModel? name mode).isNone && !modelledStdFn name mode) s!"{name}: inactive row"
-  -- Allocator rows are std-only, OS rows translated-only (`docs/allocator-model.md`).
-  require (stdModels.all fun m => match m.kind with
-    | .alloc _ => m.allocatorModel == some .std
-    -- The page-mapping rows are translated-allocator-only; the other OS rows are active in
-    -- every mode (their std callers, `Thread.yield`, are translated in both).
-    | .os .mmap | .os .munmap | .os .mremap =>
-      -- posix.zig is reviewed for every supported release (`ZigVersion.all`), none more or fewer.
-      m.allocatorModel == some .translated && coversEveryRelease m.zigVersions
-    | _ => m.allocatorModel.isNone) "allocator-model row scopes"
+          require ((stdModel? name io).isNone && !modelledStdFn name io) s!"{name}: inactive row"
+  -- The page mappings: posix.zig is reviewed for every supported release (`ZigVersion.all`),
+  -- none more or fewer.
+  for fn in #[OsFn.mmap, .munmap, .mremap] do
+    require (stdModels.any fun m => m.kind == .os fn && coversEveryRelease m.zigVersions)
+      s!"{repr fn}: not reviewed for every release"
   require (coversEveryRelease #[.v0_17_1, .v0_16_0, .v0_15_2, .v0_14_1] &&
     !coversEveryRelease #[.v0_16_0, .v0_17_1] && !coversEveryRelease #[.v0_17_1, .v0_17_1, .v0_15_2, .v0_14_1])
     "row scope check catches a wrong scope"
-  require ((allocFn? "mem.Allocator.alloc__anon_3" .translated).isNone) "translated allocator wrappers"
-  require (osFn? "posix.mmap" .translated == some .mmap && (osFn? "posix.mmap").isNone) "OS projection"
+  -- `mem.Allocator.*` has no model: the wrappers are translated from std (`docs/allocator-model.md`).
+  require (stdModels.all fun m => !m.symbol.startsWith "mem.") "a model row for std.mem"
+  require ((stdModel? "mem.Allocator.alloc__anon_3").isNone) "translated allocator wrappers"
+  require (osFn? "posix.mmap" == some .mmap) "OS projection"
   require (osFn? "os.linux.sched_yield" == some .schedYield && osFn? "extern:sched_yield" == some .cSchedYield)
-    "OSY-01 projection in every allocator model"
+    "OSY-01 projection"
   -- `Thread.yield` has no model: it is translated from std down to `sched_yield` (OSY-01).
   require (stdModel? "Thread.yield").isNone "Thread.yield is translated"
-  require ((stdModel? "mem.Allocator.dupeSentinel__anon_1").isNone) "prefix is not a model name"
-  require ((stdModel? "project.mem.Allocator.create").isNone) "qualified names are exact"
-  require (allocFn? "mem.Allocator.create__anon_3" == some .create) "allocator projection"
+  require ((stdModel? "Thread.joinAll__anon_1").isNone) "prefix is not a model name"
+  require ((stdModel? "project.Thread.join").isNone) "qualified names are exact"
+  require (threadFn? "Thread.spawn__anon_3" == some .spawn) "instance projection"
   -- `time.Timer` and `Thread.Futex.timedWait` have no model: they are translated from std down
   -- to `clock_gettime` (OSK-01) and the timed futex wait (OSF-01).
   for name in #["time.Timer.start", "time.Timer.read", "Thread.Futex.timedWait"] do
@@ -121,10 +115,10 @@ def main : IO Unit := do
   require ((stdModel? "os.linux.futex_wait").map (·.zigVersions) == some #[.v0_14_1] &&
     (stdModel? "os.linux.futex_4arg").map (·.zigVersions) == some #[.v0_15_2, .v0_16_0, .v0_17_1])
     "futex wait rows per version"
-  -- The wake rows (OSF-02), active in every allocator model: `futex_wake` (0.14.1) and
+  -- The wake rows (OSF-02): `futex_wake` (0.14.1) and
   -- `futex_3arg` (0.15.2 on) are the same system call, one row each.
   require (osFn? "os.linux.futex_3arg" == some .futex3 && osFn? "extern:__ulock_wake" == some .ulockWake &&
-    osFn? "os.linux.futex_wake" (mode := .translated) == some .futexWakeRaw) "OSF-02 projection"
+    osFn? "os.linux.futex_wake" == some .futexWakeRaw) "OSF-02 projection"
   require ((stdModel? "os.linux.futex_wake").map (·.zigVersions) == some #[.v0_14_1] &&
     (stdModel? "os.linux.futex_3arg").map (·.zigVersions) == some #[.v0_15_2, .v0_16_0, .v0_17_1] &&
     #["os.linux.futex_3arg", "os.linux.futex_wake", "extern:__ulock_wake"].all fun s =>
@@ -153,24 +147,21 @@ def main : IO Unit := do
   let raw ← get <| Raw.parseFile (← IO.FS.readFile "tests/roadmap/models/client.json")
   let f ← get <| normalize raw
   -- A std name called with an incompatible runtime signature is rejected.
-  expectError (checkProgram #[caller f "client" "mem.Allocator.create__anon_3"])
-    "model callee 'mem.Allocator.create__anon_3' has an incompatible allocator argument signature"
   expectError (checkProgram #[caller f "client" "Thread.join"]) "has an incompatible Thread/void signature"
   -- Version qualification is table data, checked before the typed signature.
-  expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "mem.Allocator.allocSentinel__anon_1")])
-    "mem.Allocator.allocSentinel qualified Zig 0.16.0"
+  expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "Io.async__anon_1")])
+    "Io.async qualified Zig 0.16.0, 0.17.1"
   -- A row qualifies exactly its reviewed versions: a newer Zig is listed per row.
   let qualifies (symbol : String) (version : ZigVersion) : Bool :=
     ((stdModel? symbol).map (·.qualifies version)).getD false
   for v in [ZigVersion.v0_14_1, .v0_15_2, .v0_16_0] do
-    require (qualifies "mem.Allocator.dupe" v) s!"{v}: base qualification"
+    require (qualifies "Thread.join" v) s!"{v}: base qualification"
   -- `std.Thread.Mutex` is removed in 0.16.0: reviewed for 0.14.1 and 0.15.2 only.
   for v in [ZigVersion.v0_14_1, .v0_15_2] do
     require (qualifies "Thread.Mutex.DarwinImpl.lock" v) s!"{v}: Thread.Mutex qualification"
   require (!qualifies "Thread.Mutex.DarwinImpl.lock" .v0_16_0)
     "Thread.Mutex.DarwinImpl.lock: not qualified for 0.16.0"
-  for symbol in #["mem.Allocator.dupe", "mem.Allocator.allocSentinel", "Thread.spawn", "Io.futexWait",
-      "Io.Group.await"] do
+  for symbol in #["Thread.spawn", "Io.futexWait", "Io.Group.await"] do
     require (qualifies symbol .v0_17_1) s!"{symbol}: audited for 0.17.1"
   require (!qualifies "Thread.Mutex.DarwinImpl.lock" .v0_17_1)
     "Thread.Mutex.DarwinImpl.lock: not qualified for 0.17.1"
@@ -207,8 +198,6 @@ def main : IO Unit := do
     require (qualifies symbol .v0_17_1 && !qualifies symbol .v0_15_2) s!"{symbol}: 0.16.0 and 0.17.1"
   expectError (checkProgram #[atVersion .v0_17_1 (caller f "client" "Thread.Mutex.DarwinImpl.lock")])
     "Thread.Mutex.DarwinImpl.lock qualified Zig 0.14.1, 0.15.2"
-  expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "mem.Allocator.realloc__anon_1")])
-    "mem.Allocator.realloc qualified Zig 0.16.0"
   expectError (checkProgram #[atVersion .v0_15_2 (caller f "client" "Thread.detach")])
     "'Thread.detach' is not qualified for this target with Zig 0.15.2"
   expectError (checkProgram #[caller f "client" "Thread.detach"]) "has an incompatible Thread/void signature"
@@ -217,13 +206,13 @@ def main : IO Unit := do
   expectError (checkProgram #[caller f "client" "Io.concurrent__anon_1"])
     "Io.concurrent is not a qualified async API"
   -- An empty review list qualifies nothing (it never means "every audited version").
-  require (!({ symbol := "mem.Allocator.create", kind := .alloc .create } : StdModel).qualifies .v0_16_0)
+  require (!({ symbol := "Thread.join", kind := .thread .join } : StdModel).qualifies .v0_16_0)
     "empty review list qualified a version"
   expectError (checkProgram #[atVersion .v0_16_0 (caller f "client" "Thread.Mutex.DarwinImpl.lock")])
     "no reviewed std source for Zig 0.16.0"
   expectError (checkProgram #[caller f "client" "Thread.spinLoopHint"]) "is not a std declaration"
   -- A translated function cannot reuse a built-in std model name.
-  for name in #["Thread.join", "Thread.spawn__anon_4", "Thread.detach", "mem.Allocator.free__anon_9"] do
+  for name in #["Thread.join", "Thread.spawn__anon_4", "Thread.detach", "Io.async__anon_9"] do
     expectError (checkProgram #[f, { f with name }]) s!"{name}: translated function conflicts with built-in std model"
 
   let template ← get <| ModelRegistry.template raw.profile #[f]
@@ -240,7 +229,7 @@ def main : IO Unit := do
   -- The template never offers a built-in std name, and a binding cannot claim one.
   require ((ModelRegistry.template raw.profile #[caller f "client" "Thread.join"]).toOption.map
     (·.getObjValD "models") == some (.arr #[])) "template offered a built-in std model"
-  for symbol in #["mem.Allocator.create", "Thread.detach", "Io.Group.async"] do
+  for symbol in #["Thread.spawn", "Thread.detach", "Io.Group.async"] do
     expectError (ModelRegistry.check #[{ model with symbol }] raw.profile #[caller f "client" symbol])
       s!"model '{symbol}' conflicts with translated AIR or a built-in model"
   -- W4: a project binding in a std namespace is an OS primitive or rejected.
@@ -252,8 +241,7 @@ def main : IO Unit := do
     require (projectStdBinding? symbol).isNone s!"{symbol}: OS primitive refused"
   let _ ← get <| ModelRegistry.check #[{ model with symbol := "os.linux.read" }] raw.profile
     #[caller f "client" "os.linux.read"]
-  -- `posix.mmap` is the built-in OS boundary of `--allocator-model translated` (OSM-01): a
-  -- project binding never shadows it, in either mode.
+  -- `posix.mmap` is a built-in OS boundary (OSM-01): a project binding never shadows it.
   expectError (ModelRegistry.check #[{ model with symbol := "posix.mmap" }] raw.profile
     #[caller f "client" "posix.mmap"]) "model 'posix.mmap' conflicts with translated AIR or a built-in model"
   -- A user module's names never trigger the std rule (the registry example binds `project.*`).
@@ -288,14 +276,14 @@ def main : IO Unit := do
   let other : ModelBinding := { model with symbol := "project.other", dependencies := #["project.identity"] }
   let deps (ds : Array String) : ModelBinding := { model with dependencies := ds }
   let _ ← get <| ModelRegistry.checkDependencies
-    #[deps #["mem.Allocator.create", "mem.Allocator.allocSentinel", "RegistryExample.identity"], other]
+    #[deps #["Thread.join", "Io.async", "RegistryExample.identity"], other]
   let _ ← get <| ModelRegistry.checkDependencies #[deps #["project.other"]]
   expectError (ModelRegistry.checkDependencies #[deps #["Zig.x", "Zig.x"]]) "duplicate semantic dependency 'Zig.x'"
   expectError (ModelRegistry.checkDependencies #[deps #["Io.futexWaitTimeout"]])
     "semantic dependency 'Io.futexWaitTimeout' is outside the subset"
-  let legacy := { deps #["mem.Allocator.allocSentinel"] with profile := { model.profile with zigVersion := "0.15.2" } }
+  let legacy := { deps #["Io.async"] with profile := { model.profile with zigVersion := "0.15.2" } }
   expectError (ModelRegistry.checkDependencies #[legacy])
-    "semantic dependency 'mem.Allocator.allocSentinel' is not qualified for Zig 0.15.2"
+    "semantic dependency 'Io.async' is not qualified for Zig 0.15.2"
   expectError (ModelRegistry.checkDependencies #[deps #["not a name"]])
     "is not a binding, built-in std model or Lean identifier"
   expectError (ModelRegistry.checkDependencies #[deps #["project.identity"]]) "cyclic semantic dependency"

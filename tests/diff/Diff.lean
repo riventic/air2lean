@@ -825,7 +825,7 @@ def ptrStr (g : Nat) (m : Zig.Mem) (p : Zig.Ptr) (size : Nat) (len : Option Nat 
       let bytes := (m.blocks[b]?.map (·.bytes)).getD #[]
       let o := p.off.toNat
       "{\"bytes\":\"" ++ String.join ((bytes.extract o (o + size)).toList.map byteStr) ++ "\"}"
-  -- An allocation of 0 bytes has no block (`Zig.zeroAllocPtr`).
+  -- An allocation of 0 bytes has no block: std gives it an integer pointer.
   | none => if size = 0 then "{\"bytes\":\"\"}" else "\"outside the buffers\""
 
 /-- A slice result of items of `size` bytes (`ptrStr`). -/

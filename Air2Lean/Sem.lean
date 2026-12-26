@@ -3789,8 +3789,8 @@ def kindReason (f : Func) : Nat → TyId → Option String
         else if layout == "packed" && (packedUnionBits? f t).isNone then
           some "packed union values with a field that is no integer, `bool`, enum or packed struct (stage 4)"
         else none
-    | some .allocator | some .thread | some .io | some .ioGroup | some (.future _) =>
-      some "std handles: allocator, thread, io, future (stage 6)"
+    | some .thread | some .io | some .ioGroup | some (.future _) =>
+      some "std handles: thread, io, future (stage 6)"
     | some (.opaque ..) | some (.other _) => some "opaque and other types (not staged)"
 
 /-- Why `constVal` has no value for the payload `v` of an optional or error-union constant, or

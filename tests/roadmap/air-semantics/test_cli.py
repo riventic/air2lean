@@ -311,7 +311,7 @@ def check_bound_rewrites(binary, work):
         stem = f'{ex}-{version}'
         out, cert, trace = work / f'{stem}.lean', work / f'{stem}.cert.lean', work / f'{stem}.json'
         result = subprocess.run([str(binary), str(ROOT / 'tests/golden' / version / ex / 'air'), '-o', str(out),
-                                 '--allocator-model', 'translated', '--namespace', 'X', '--air-certificate', str(cert),
+                                 '--namespace', 'X', '--air-certificate', str(cert),
                                  '--air-certificate-import', 'X', '--canon-trace-json', str(trace)],
                                 capture_output=True, text=True, timeout=300)
         assert result.returncode == 0, result.stderr
@@ -353,10 +353,13 @@ UB_ITEM_READS = {
     ('0.17.1', 'slices'): SLICE_ITEMS,
 }
 
-# localArr folds whole-array loads with array_elem_val, outside Drop.pairOk. The rewrite leaves
+# localArr and wordByte fold whole-array loads with array_elem_val, outside Drop.pairOk; in wordByte
+# the index's bounds check stands between the two. The rewrite leaves
 # lowByte of layout alone on 0.16.0 and 0.17.1: its item pointer has alignment 4, the item read
 # min(4, 1) (itemPtrAligned).
 TRUSTED_ITEM_READS = {
+    ('0.14.1', 'layout'): ('wordByte',),
+    ('0.15.2', 'layout'): ('wordByte',),
     ('0.15.2', 'slices'): ('localArr',),
 }
 

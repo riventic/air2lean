@@ -76,7 +76,7 @@ Tutorials with checked proofs: [tutorials/](../tutorials/) (`first-proof`, `memo
 
 | Page | Question it answers |
 |---|---|
-| [allocator-model.md](allocator-model.md) | What does `--allocator-model std\|translated` select, and where is the OS boundary? |
+| [allocator-model.md](allocator-model.md) | How are allocators translated, and where is the OS boundary? |
 | [alloc-spec.md](alloc-spec.md) | What is the generic allocator contract (`FAllocSpec`)? |
 | [alloc-page.md](alloc-page.md) | How is the translated `PageAllocator` proved, and what obstructs it? |
 | [alloc-arena.md](alloc-arena.md) | How is the translated `ArenaAllocator` proved, what obstructs it, and how are allocator identity and cross-allocator frees handled? |

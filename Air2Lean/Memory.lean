@@ -30,7 +30,7 @@ Shared by `Check.lean` and `Emit.lean` (`docs/generated-code.md` §Memory):
   `[]const T` parameter with a pointer-free `T` is allowed), no `alloc` escapes, it has no
   pointer constant, no pointer value (`Func.ptrValueAt`: an instruction of pointer or optional
   pointer type that is not a place, e.g. `@ptrFromInt` or a pointer field read out of a union)
-  and no memory op (`memoryOp`, which includes a call to the allocator model),
+  and no memory op (`memoryOp`, which includes a page mapping),
   and it calls only pure functions. Every other function **uses memory**.
 -/
 
@@ -358,7 +358,7 @@ def hasPtr (types : Array Ty) (id : TyId) : Bool :=
       if seen.contains id then false else
       let seen := id :: seen
       match types[id]? with
-      | some (.ptr ..) | some .allocator | some .io | some .ioGroup | some (.future _) => true
+      | some (.ptr ..) | some .io | some .ioGroup | some (.future _) => true
       | some (.array _ c _) | some (.optional c) | some (.errorUnion _ c) => visit depth seen c
       | some (.struct _ _ fs) | some (.union _ _ _ fs) => fs.any (fun (_, c) => visit depth seen c)
       | some (.tuple fs) => fs.any (visit depth seen)
@@ -608,9 +608,9 @@ def Op.isEnvReadAsm (arch : String) (op : Op) : Bool :=
   (op.asmAllowEntry? arch).any (·.semantics == .envRead)
 
 /-- An op that only a function that uses memory has (`Effects.memoryOnly`). A call's std model
-depends on `--allocator-model` (`modelledStdFn`). -/
-def memoryOp (op : Op) (mode : AllocatorModel := .std) (io : IoModel := .std) : Bool :=
-  (op.effectsIn mode io).memoryOnly
+depends on `--io-model` (`modelledStdFn`). -/
+def memoryOp (op : Op) (io : IoModel := .std) : Bool :=
+  (op.effectsIn io).memoryOnly
 
 /-- A constant that points into memory. -/
 def Val.pointsToMem (v : Val) : Bool :=
@@ -622,15 +622,14 @@ def Val.pointsToMem (v : Val) : Bool :=
 termination_by sizeOf v
 decreasing_by all_goals simp_wf; decreasing_trivial
 
-/-- `--allocator-model translated`: an `undefined` operand of type `t` is a pointer without an
-address (`Zig.undefPtr`): `t` is a single/many-item pointer. -/
-def admitsUndefPtr (mode : AllocatorModel) (types : Array Ty) (t : TyId) : Bool :=
-  mode == .translated &&
-    (match types[t]? with | some (.ptr "one" ..) | some (.ptr "many" ..) => true | _ => false)
+/-- An `undefined` operand of type `t` is a pointer without an address (`Zig.undefPtr`): `t` is a
+single/many-item pointer. -/
+def admitsUndefPtr (types : Array Ty) (t : TyId) : Bool :=
+  match types[t]? with | some (.ptr "one" ..) | some (.ptr "many" ..) => true | _ => false
 
 /-- `admitsUndefPtr` of a type of `f`. -/
 def Func.admitsUndefPtr (f : Func) (t : TyId) : Bool :=
-  Air2Lean.admitsUndefPtr f.allocatorModel f.types t
+  Air2Lean.admitsUndefPtr f.types t
 
 /-- The arguments of `op`, a call, that are or contain an `undefined` which no value of the model
 stands for (`Func.admitsUndefPtr`): `(k, argument k)`. The program check admits one only where no
@@ -672,7 +671,7 @@ def Func.ptrValueAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : B
 /-- The instruction `i` of `f` (`roots`: its places, `placeRoots`) uses memory by itself. -/
 def Func.usesMemoryAt (f : Func) (roots : Array (InstId × InstId)) (i : Inst) : Bool :=
   let values := valueOperands i.op
-  memoryOp i.op f.allocatorModel f.ioModel || i.op.isDeviceAsm f.dialect.arch ||
+  memoryOp i.op f.ioModel || i.op.isDeviceAsm f.dialect.arch ||
   i.op.isMemAsm f.dialect.arch ||
   values.any Val.pointsToMem ||
   f.readsUndefPtr i.op ||
@@ -922,7 +921,7 @@ def Func.hasOpenCall (f : Func) : Bool :=
 /-- `f` has a sync op itself: an atomic op, a call to `Thread.spawn`/`.join`, or a call into
 the environment (`Func.hasOpenCall`: it can run any code, sync ops included). -/
 def Func.syncLocally (f : Func) : Bool :=
-  f.allInsts.any (fun i => (i.op.effectsIn .std f.ioModel).sync) || f.hasOpenCall
+  f.allInsts.any (fun i => (i.op.effectsIn f.ioModel).sync) || f.hasOpenCall
 
 /-- The type of the operand `v` in `f`. -/
 def Func.operandTy? (f : Func) (v : Val) : Option TyId :=
@@ -931,12 +930,12 @@ def Func.operandTy? (f : Func) (v : Val) : Option TyId :=
   | v => v.constTy?
 
 /-- The instruction `i` of `f` is a step on state that other threads change and no race check
-covers: an allocator call or a page mapping (`Effects.shared`), or a device event, which is an
+covers: a page mapping (`Effects.shared`), or a device event, which is an
 access through a volatile pointer or a declared `asm`. The emitter puts a stop before each one in a
 concurrent function (`FCtx.sharedMName`). An environment read counts whether it is declared or not:
 the declaration is an option of the emission, and the class of a function must not depend on it. -/
 def Func.sharedStepAt (f : Func) (i : Inst) : Bool :=
-  let e := i.op.effectsIn f.allocatorModel f.ioModel
+  let e := i.op.effectsIn f.ioModel
   e.shared || i.op.isDeviceAsm f.dialect.arch || i.op.isEnvReadAsm f.dialect.arch ||
   e.access.any fun (v, _) => (f.operandTy? v).any (volatilePtrTy f.types f.layouts)
 
@@ -1013,7 +1012,7 @@ partial def envFunctions (funcs : Array Func) : Array String :=
     if next.isEmpty then env else go (env ++ next)
   go (funcs.filterMap fun f =>
     if f.allInsts.any (fun i => match i.op with
-      | .call (.func name ..) _ => (osFn? name f.allocatorModel).any (·.env)
+      | .call (.func name ..) _ => (osFn? name).any (·.env)
       | _ => false) then some f.name else none)
 
 /-- The position of the args tuple of a call that spawns a thread: `Thread.spawn(config, f, args)`

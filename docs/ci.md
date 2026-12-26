@@ -978,6 +978,32 @@ shards. Such a step names its compilers under
 `.lake/check-reports`; the steps of a job that share state are one unit, in order.
 `tests/roadmap/fixture-checks/test_ci_steps.py` (light merge gate) fails for a step that is a unit
 nowhere, and names the ones that need another kind of host (`aarch64-linux` has no regular local run).
+What CI's job gives such a step before it runs, the runner gives its unit before the units start,
+so that a fresh checkout on a build host gives CI's verdict. A job that installs the whole-tree
+generated files (`scripts/generated.py install`): the runner makes them (`generated.py regen`).
+A job that needs job `lake`, which hands over the built root package: the shared build builds the
+whole root package (`lean-deps.py --all`), so no unit builds it inside its own timeouts. Both hold
+for steps with a check of their own; a fixture's `check.sh` names what it builds. What else a unit
+needs, its step declares in `env:`:
+
+| Declaration | The unit |
+|---|---|
+| `AIR2LEAN_UNIT_ALONE: "1"` | runs alone (the timing gates): after the others, one at a time, in a `build-guard.py --exclusive` admission, which waits until no other guard runs and holds back new ones |
+| `AIR2LEAN_CAS_DIR: ""` | runs as in CI, without what the runner shares: the Lake cache's `LAKE_*` variables and the run's toolchain digest and kernel replays (the proof receipt refuses such overlays) |
+| `AIR2LEAN_UNIT_OWN_TREE: "1"` | changes sources in place (the mutation shards): it runs in its own copy of the checkout, below `.lake/check-tree/units/` and removed with the run |
+| `AIR2LEAN_TOOLS: node` | needs these programs on `PATH` (not checked on a host where its native runs are left out) |
+
+A copy rather than running alone: the five mutation shards then run side by side, and none holds
+the host exclusively for hours. `scripts/mutate.sh` also holds a lock on its checkout for the whole
+run, so two runs in one checkout by hand take turns.
+
+A unit whose need cannot be met (a missing program, no exclusive admission, generated files that
+cannot be made) is refused at the start with one line naming it and the need, and the run fails.
+A failed unit's log ends with each step and command that failed: a guard writes a unit's output as
+the unit ends, so the error itself can stand anywhere in the log.
+`fixture-checks.sh` runs the units that run alone after the others (`--together`, `--alone` run
+one of the two sets); inside an enclosing shared admission it refuses them, so `full-build.sh`
+runs them after its own.
 `--list` prints the units, their checks and the toolchains they name. The CI layout comes from
 the shared cache: `github.workspace` is a directory of links to the checkout plus
 `zig-air-VERSION` (`scripts/zig-air.sh`, built on a miss before the guarded run) and `host-zig`

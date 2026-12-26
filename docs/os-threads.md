@@ -89,8 +89,8 @@ run has one spawn oracle. `Env.Matches env run` states that the run's `Io.Thread
 `Env.Valid` collects the premises: `cpus ≥ 1`; ids distinct and positive; the `awake`/`boot`
 clocks monotone (`Env.ClockMono`); values fit a `timespec` (`Env.ClockLt`). No environment meets
 all of them (`EnvCX.not_valid`: infinitely many threads cannot have distinct ids of 32 bits), so a
-theorem takes only the conjuncts that it uses. Libc's `malloc` is thread-safe (OSM-02).
-The model's `std.mem.Allocator` thread safety (audit finding #11) is a separate question.
+theorem takes only the conjuncts that it uses. Libc's `malloc` is thread-safe (OSM-02,
+ALC-10); a `std.mem.Allocator` is translated code, whose own state races like any other memory.
 
 **In generated code.** A model that takes `env` reaches the generated code through the class
 `Os.HasEnv` (one field, `env`). The translator marks the OS rows whose model takes it
@@ -233,9 +233,9 @@ left. No duration is promised. On macOS, `EINTR`/`EINVAL` are `-1` and the threa
 
 ## Malloc
 
-macOS `malloc`/`free`/`malloc_size` (user decision D1) reuse the allocator machinery of
+macOS `malloc`/`free`/`malloc_size` (user decision D1) reuse the heap steps of
 `ZigLean/Mem/Alloc.lean`. A `malloc` block is a `.heap` block made by `rawAlloc`, so it shares
-the attempt count and failure decision (`Mem.allocDenied`) with the model's `std.mem.Allocator`.
+the attempt count and failure decision (`Mem.allocDenied`) with the page mappings.
 It has `n + Env.mallocSlack i n` undefined bytes at a 16-byte-aligned address, or the call returns
 `null`. `free(p)` needs offset 0 of a live heap block. It is a write of all its bytes for the race
 check (`poisonFree`), then the block ends. A double free, a use after free, an inner pointer or a

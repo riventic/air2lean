@@ -148,7 +148,7 @@
    "progress": "Done (lane wp-library, 2026-12-08). ZigLean/Sep/Thread/WPSolo.lean (imported by AutoAll) states `Solo.Start L k fs m` for any block layout `L : Nat → Nat × Nat` (block `b`'s size and alignment; a function, not a list, so that a block's size is `(L b).1` and normalizes by unfolding the client's layout), with `Solo.Start.init`, `Solo.Start.alloc`, `Solo.InBlk` and the `@[fsym]` rules `WP.liftMem_startAlloc`, `WP.liftMem_startProj`, `WP.liftMem_startStore` for every protocol and thread (`P.WP t`; the none case of the runs is discharged, so no `Proto.Partial` premise). StackInv's `Start`, `Start.init`, `Start.alloc`, `InBlk`, `InBlk.spec`, `wp_salloc`, `wp_sproj` and `wp_sstore` are deleted; the module gives its layout `stackL` and `start_inv` over `Solo.Start stackL 3`; `StackCode.main_wp` names no rule for the start. `Pre` of MessagePassing and PtrPublish stays until their hand walks move to `fsym` (their walks are not `fsym` walks; row case-family-enrollment). Before: A concurrent client's `main` runs alone until its first spawn: it allocates its stack blocks and stores their fields, and no step can race (`Solo`, `BlkAt`, `solo_store`, ZigLean/Conc/Lemmas.lean). The state between those steps is stated per module, with the module's block layout fixed in it: `Start k fs m` with `Start.init`, `Start.alloc`, `InBlk` and the rules `wp_salloc`, `wp_sproj`, `wp_sstore` (Proofs/Atomics/StackInv.lean: three 16-byte blocks, aligned to 4, 8, 8), and for the hand walks `Pre` with `pre_store`/`pre_store_noErr` (Proofs/Atomics/MessagePassing.lean: blocks of 4, 4 and 16 bytes; Proofs/Atomics/PtrPublish.lean: 8 bytes). The three rules of StackInv use the protocol only through `(proto pushOf).WP 0` and its start invariant, so they are library rules stated in a module.",
    "request": "`Start (bs : List (Nat × Nat)) fs m` beside `Solo` in ZigLean/Conc/Lemmas.lean (the blocks' sizes and alignments as data; `Start.alloc` appends the block of the `allocStack`; `InBlk bs p` reads the size from `bs`), and the rules for `allocStack`, a field pointer and a store of a solo `main` once, for every protocol (`@[fsym]`, ZigLean/Sep/Fsym/AutoWP.lean), so that a client gives only the step from `Start` to its invariant (`start_inv`).",
    "workaround_sites": [],
-   "deletion_plan": "Add the library `Start` and its rules, delete `Start`, `Start.init`, `Start.alloc`, `InBlk`, `wp_salloc`, `wp_sproj` and `wp_sstore` from Proofs/Atomics/StackInv.lean (the walk `StackCode.main_wp` then names no rule for them), and state `Pre` of MessagePassing and PtrPublish as its instances when their walks move to `fsym`."
+   "deletion_plan": "Add the library `Start` and its rules, delete `Start`, `Start.init`, `Start.alloc`, `InBlk`, `wp_salloc`, `wp_sproj` and `wp_sstore` from Proofs/Atomics/StackInv.lean (the walk `StackCode.main_wp` then names no rule for them), and state `Pre` of MessagePassing as its instance when their walks move to `fsym`."
   },
   {
    "id": "wp-module-step-rules",
@@ -2720,7 +2720,7 @@
    "progress": "DONE on claude/shared-step-conc. (1) `concFunctions` (Air2Lean/Memory.lean): a function with a step on shared state (`Func.sharedStepAt`) that concurrent code can reach is concurrent: a task, or a function that a task or a concurrent function can call, through its type for an indirect call, and every address-taken function for a call into the environment. `SemRewrite.concFunctions_map` and `RenumberProgram.sharedLocally_ren`, `tasks_ren` carry it. (2) The page allocator's `free`, `resize` and `remap` keep their total statements for a sequential program (`seq.zig`, PageSpec.lean); reached by concurrent code they are `CTriple`s with the same pre- and postconditions (PageConc.lean). What is left of the total statement, that such a call returns, is row `conc-call-total`. (3) Its `CVTable` is the four `ConcM` entries (`PageConc.cvt`, `CVTable.retarget`). Regression: tests/roadmap/address-reuse (`release.zig`, AddressReuse/Outcomes.lean: exact outcome sets over every schedule, mutant `release-in-one-step`; scripts/mutate.sh `bd` drops the rule in the translator).",
    "request": "(1) `concFunctions`: a function with a step on shared state is concurrent if concurrent code can reach it (a concurrent caller, or a spawn target), also in SemRewrite's `concFunctions_map`. (2) The total statements of the page allocator's `free`, `resize` and `remap` (`FAllocSpec`) over the new `ConcM` entries: in a one-thread run a stop does nothing (`soloRun`). (3) The page allocator's `CVTable` made of its `ConcM` entries in place of `CVTable.ofRaw`, which runs an entry in one step.",
    "workaround_sites": [],
-   "deletion_plan": "No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) goes with the std allocator model (docs/allocator-model.md, L4)."
+   "deletion_plan": "No workaround was built. `Zig.Allocator.realloc` (allocate, copy, free in one step) is deleted with the std allocator model (docs/allocator-model.md)."
   },
   {
    "id": "registry-model-no-stop",
@@ -2835,26 +2835,22 @@
   {
    "id": "fold-hides-refuted-fact",
    "title": "a pure fact that fails next to a constructor fold is reported as the whole entailment",
-   "status": "open",
+   "status": "closed",
    "requester": "P09 (keeping walk, claude/p09-arena-inv)",
-   "progress": "",
+   "progress": "DONE (claude/fold-residual). `closeEntail'` tries every constructor as before and notes when none closes the update and exactly one has a plan: every other one has no plan, or its atom is `False` there (`clashAssn`: `[]` for a segment from `some p`). The last attempt of a return, after the caller's updates, the views and the splits, plans once more with that fold kept (`planFoldFacts`, `FoldFacts`), and its unproved facts are the residuals, about the lists that the fold chose; `fsym_entail` does the same. No attempt that can still close the return sees it: until then the update is left as before, also inside a retry with views, which is kept or not by that. Two constructors with a plan leave the update. Regressions: tests/roadmap/sep-auto/SepAuto/ListWalk.lean (the fact at `fsym_entail` and at a return; an atom that is `False`, and two constructors with a plan, leave the update). In the generator a fact names what it gives the exit post (`Fact.post?`), so the pruning drops both. `smallest.loop14` prunes the fact in the first walk, with the fact as its residual. Not covered: the same return where one of the caller's updates (`fsym [u]`) is needed besides the fold still leaves the update.",
    "request": "A return whose postcondition has existential lists that a constructor fold determines (`FAssn.ex fun ys => ⟪… ∧ φ s ys⟫ ⋆ walked … s ys`) leaves the whole `EUpd` when `φ` does not hold, not `φ` at the lists that the fold chose. `Air2Lean.InvGen.houdini` prunes by the head of a residual (P09-E1), so it finds no fact to drop. Reproducer: the step of `smallest.loop14` (tests/roadmap/loop-tactics/keep) with the fact `s.best = none → ys.length = 0`, which its record lists as pruned. Wanted: where every fold but one is refuted by its atoms, keep that fold and leave its pure facts as residuals.",
-   "workaround_sites": [
-    "Air2Lean/InvGenKeep.lean"
-   ],
-   "deletion_plan": "Delete `Keep.choose` and make its facts candidates of `Keep.cand`, for `houdini` to prune."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `Keep.choose` (Air2Lean/InvGenKeep.lean); its facts are candidates of `Keep.cand`."
   },
   {
    "id": "invgen-slot-pool",
    "title": "air2lean-invgen has no state family for an allocator that cuts its own buffer into slots",
-   "status": "open",
+   "status": "closed",
    "requester": "lane m01-slot-pool (M01, 2026-12-25)",
-   "progress": "",
+   "progress": "DONE (branch claude/p09-slot-pool, PR #1523). `poolOf` (Air2Lean/InvGenState.lean) is the fourth state family: one slice, one 64-bit word and one optional pointer to an item of the slice whose link is its first word, in any order. It emits `S.mem`, `S.invAt` (`slotInvAt`) and `S.inv` (`slotInv`). The item gives the size of a slot and the slice the alignment that every slot has; the walks of the vtable's entries, from every exact state, decide whether the word counts the slots that were cut or those that were not. Clients: `tests/roadmap/alloc-slots` and `tests/roadmap/alloc-pools` (other sizes, alignments, field orders and readings, and four pools that get none, each with its reason in the record).",
    "request": "The generator knows the bump buffer, the arena's node lists and the wrapper of one child. For `Pool{slots, cut, free_list}` (tests/roadmap/alloc-slots) the struct's memory and the instance of `slotInvAt`/`slotInv` (ZigLean/Sep/Inv/SlotPool.lean) are written by hand. Wanted: a fourth family for a struct with one slice, a word and an optional pointer to a node of the slice's item type, which emits the struct's memory and the instance (slot size and alignment from the item type), with the role of the word (the slots that were cut) as a candidate that the walks of the entries decide.",
-   "workaround_sites": [
-    "tests/roadmap/alloc-slots/AllocSlots/Impl.lean"
-   ],
-   "deletion_plan": "Delete `mem`, `invAt` and `inv` in AllocSlots/Impl.lean; `scripts/invgen.py` writes AllocSlots/Inv.lean."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: `mem`, `invAt` and `inv` (tests/roadmap/alloc-slots/AllocSlots/Impl.lean)."
   },
   {
    "id": "update-before-post-if",
@@ -2983,14 +2979,12 @@
   {
    "id": "publish-pointer-word",
    "title": "No shared word holds a pointer, and no rule moves a resource from a release store to the acquire load that reads it",
-   "status": "open",
+   "status": "closed",
    "requester": "M01 lane G4a2 (2026-12-25)",
-   "progress": "Open. The reproducer below is kernel-checked; the design is in the request. `heapWord` of tests/roadmap/big-endian, the other program of group G4a, no longer needs the std model.",
+   "progress": "Done (2026-12-25). `Word.Ok` (ZigLean/Conc/Base/Word.lean) has the value clause as a parameter `V`, the integer decoder by default. ZigLean/Sep/Sync/Words.lean has the parts, spawn and join steps shared with `ScWords`. ZigLean/Sep/Sync/WordPtr.lean has the native lemmas of words of `Ptr` and `Option Ptr`. ZigLean/Sep/Sync/ViewWords.lean is the protocol component: each thread has a view, a release store gives a resource to the rest, and `ViewWords.take` gives it to a thread whose view covers the write, after an acquire load or a join. The invariant says which resource a write holds (parameter `Q` of `ViewWords.Inv`). Client: `publishRead_spec` and `publishRead_safe` of tests/roadmap/pointer-atomics/Publish, for every allocator of `CAllocSpec` and the four versions. The mutants `relaxed_publish` and `free_before_join` are rejected (check-publish.sh).",
    "request": "`Conc.Word.Ok` (ZigLean/Conc/Base/Word.lean) asks that the word's bytes and each of its messages decode as an integer, but a pointer's bytes are provenance bytes and no integer. Reproducer: `theorem ptr_not_word (W : Conc.Word 64 8) (h : curBytes m W.b W.o 8 = Enc.encode (some p : Option Ptr)) : ¬ W.Ok m A`, from `(intOfBytes 64 (Enc.encode (some p : Option Ptr))).run ≠ some (.ok v)` (`simp [Enc.encode, intOfBytes, byteBits]` with `Array.finRange 8` as a literal). So `atomicStorePtrC`/`atomicLoadPtrC` at a shared word have no rule, and `ScWords` covers `seq_cst` integer ops only and moves no resource. Wanted, as library lemmas and `@[fsym]` rules in the existing judgments: (1) the value clause of `Word.Ok` as a parameter `V : Array Byte → Prop` with today's integer decoder as the default, so that words of `Ptr` and `Option Ptr` share the native lemmas of ZigLean/Sep/Sync/Word.lean; (2) a `LocDisc` instance for stores ordered by happens-before; (3) the load and store lemmas over `atomicLoadPtrAt_ok`/`atomicStorePtrAt_ok` (ZigLean/Conc/PtrAtomicLemmas.lean); (4) a protocol component for words with writes of any order: each thread has a view (the writes known to happen before it), a store gives a resource `Q v` to the rest, an acquire load of a release store raises the view, and a thread whose view covers the write takes `Q v`, for every `Q`. A relaxed store must not let the load take it. The parts, spawn and join steps should be shared with `ScWords`, not copied.",
-   "workaround_sites": [
-    "Proofs/Atomics/PtrPublish.lean"
-   ],
-   "deletion_plan": "Closes when Proofs/Atomics/PtrPublish.lean is a client of the rules over every allocator of `CAllocSpec`, its own protocol `proto` and its use of the std allocator model are deleted, and the two mutants of tests/roadmap/pointer-atomics/Mutants.lean are still rejected."
+   "workaround_sites": [],
+   "deletion_plan": "Deleted: Proofs/Atomics/PtrPublish.lean with its protocol and its use of the std allocator model, and tests/roadmap/pointer-atomics/Mutants.lean."
   },
   {
    "id": "item-read-ranks-after-free-atom",
@@ -3045,6 +3039,42 @@
    "request": "After a join of paths the result of a call that returns an error union is a variable. The branch on `!match r with | .error _ => true | .ok _ => false` splits on that variable, and its path leaves the facts `true = !match w with …` and `match Exit.ret w with | .ret (.error e) => … | .br4 => … | _ => False`, with `w` not split: `spendAll_spec` and `spendAllVec_spec` of tests/roadmap/loop-tactics/offer/Proof.lean stop at `SpentAll l l' bytes true`. Without the join the branch splits on `w` itself.",
    "workaround_sites": [],
    "deletion_plan": ""
+  },
+  {
+   "id": "invgen-indexed-fill",
+   "title": "invgen has no invariant for an array filled by index, nor for one array added into another",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "`air2lean-invgen` offers nothing for the six loops of `std.crypto.hash.sha2`'s `round` (SHA-256 and SHA-512). It gives up on each with \"a pointer projection of a parameter that is not an item at a literal index\" (run on the module `StdSha2.Gen`, 2026-12-25): the loop functions take the array's pointer and form `p.elem size i` at the counter. The loops are: `w[i] = f(i)` over an `undefined` local array (the block's words); `w[i] = g(w[i-16], w[i-15], w[i-7], w[i-2])` over the same array; `s[i] += v[i]` over an owned array. Wanted: accept a projection at the counter, and two families. (a) A region filled in order, `ws.size = S ∧ FirstItems f ws i` (ZigLean/Sep/Mem/Items.lean), with `f` the recurrence read off the stored value. (b) An array updated item by item, `u[j] = if j < i then h[j] + v[j] else h[j]` for the read and stored values of the body. The specification supplies `f` when the body does not determine it (here the byte swap of a loaded word against the big-endian word of FIPS 180-4). `update` and `final` of the same file are further off: \"the struct that parameter 0 points to is 2 translated structures, not one\" (SHA-256 and SHA-512 have the same field names) and \"an unsupported lifted step: @Zig.mul\".",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Delete the eighteen `loopN.inv/.meas/.post` definitions of tests/roadmap/std-sha2/StdSha2/Proofs.lean and import a generated StdSha2/Inv.lean (a new target of scripts/invgen.py)."
+  },
+  {
+   "id": "union-payload-load-first",
+   "title": "a load of an array item tries the tagged-union payload rule before the field rule",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "A `load T b (p.elem k i)` at a literal index from an owned `[n]T` closes by `FTotalTriple.encField_loadElem`, but `unionPayload_load0` is tried first and fails on every load, after it has unfolded the array's encoding. In a tail call of std's SHA-256 `round` (about 130 loads) it is more than half of the walk: 367k heartbeats, and 158k with `encField_loadElem` named first in the `fsym` call. Wanted: reject the union rule from the head of the owned value's type before its premises are searched.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Remove `FTotalTriple.encField_loadElem` from the `fsym` calls of tests/roadmap/std-sha2/StdSha2/Proofs.lean."
+  },
+  {
+   "id": "fsym-step-budget",
+   "title": "a walk of straight-line code stops after 400 steps",
+   "status": "open",
+   "requester": "A02 (software SHA-2, claude/a02-sha2-soft)",
+   "progress": "",
+   "request": "`fsym` gives every walk a fixed fuel of 400 steps (`walk g user extra 400`, ZigLean/Sep/Fsym/Auto.lean), about one for each load, store and call. The software `round` of SHA-256 is 64 unrolled rounds of about 28 steps: one walk stops in round 14 with \"out of fuel (step budget exhausted)\". Nothing else is missing. `fsym` inlines the translation's tail calls, and with the walk started again on the goal that is left, five times in all, `round256_spec` closes without a contract or a name of a tail call: 2.4M heartbeats, 0.5M to 0.7M for each 400 steps, so the cost is linear (measured 2026-12-25 on 0.17.1). Wanted: a budget that the caller can raise, like `maxHeartbeats` (an option with 400 as its default), or no budget of its own where the heartbeat limit already bounds the walk.",
+   "workaround_sites": [
+    "tests/roadmap/std-sha2/StdSha2/Proofs.lean"
+   ],
+   "deletion_plan": "Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function."
   }
  ],
  "mechanisms": [
