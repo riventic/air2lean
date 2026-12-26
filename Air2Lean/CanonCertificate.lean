@@ -1,6 +1,7 @@
 import Air2Lean.CanonBoolOps
 import Air2Lean.CanonDebug
 import Air2Lean.CanonDupCheck
+import Air2Lean.CanonLanes
 import Air2Lean.CanonSem
 import Air2Lean.RenumberProgram
 import Air2Lean.SemCheck
@@ -61,8 +62,7 @@ def droppedIds (pre post : Func) : List InstId :=
 
 * folded with their `load`: the first `load` of one is an item read in `post`, of a slice
   (`true`) or through a pointer (`false`);
-* alone: any other pointer formation (`Sem.formation`), unless its base goes without a value
-  (the formation then has none either: it is left to the dropped set). -/
+* alone: any other instruction that makes a pointer (`Sem.makesPtr`). -/
 def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Drop.Fold :=
   let loadOf : Std.HashMap InstId InstId := pre.allInsts.foldl (fun m j => match j.op with
     | .load (.inst y) => m.insertIfNew y j.id
@@ -72,20 +72,11 @@ def foldedIds (pre post : Func) (gone : List InstId) : Std.HashMap InstId Drop.F
     | .ptrElemVal .. => m.insertIfNew k.id false
     | _ => m) {}
   let goes : Std.HashSet InstId := .ofList gone
-  -- In body order (a base comes before its uses): what goes with a value (`folds`) and what goes
-  -- without one (`dead`). A formation over one that goes alone goes alone too; with this guess
-  -- whatever binds without a fold still binds.
-  let baseDead (dead : Std.HashSet InstId) (op : Op) : Bool := match (Sem.opVals op).head? with
-    | some (.inst p) => dead.contains p
-    | _ => false
-  (pre.allInsts.foldl (fun (folds, dead) i =>
-    if !goes.contains i.id then (folds, dead)
+  pre.allInsts.foldl (init := {}) fun folds i =>
+    if !goes.contains i.id then folds
     else match loadOf[i.id]?.bind (reads[·]?) with
-      | some slice => (folds.insert i.id (.pair slice), dead)
-      | none =>
-        if Sem.formation i.op && !baseDead dead i.op then (folds.insert i.id .alone, dead)
-        else (folds, dead.insert i.id))
-    (({}, {}) : Std.HashMap InstId Drop.Fold × Std.HashSet InstId)).1
+      | some slice => folds.insert i.id (.pair slice)
+      | none => if Sem.makesPtr pre i.ty i.op then folds.insert i.id .alone else folds
 
 /-- The first static type of each instruction ID of `f` (`Func.allInsts` order): a guess that
 the checks of a theorem that reads it (`DupCheck.typedAt` at every instruction) confirm. A
@@ -115,10 +106,8 @@ complete `pre` after the rewrite (`sameFunction`, every field), and the rewrite 
 obligation (`Drop.dropOk`) for the relation `r`:
 
 * `.eq`: only debug information goes (`Drop.execFunc_dropDebug`, an equality);
-* `.le`: also instructions that have no behaviour in `Sem` (`Drop.execFunc_drop_le`, the
-  refinement `⊑`);
 * `.ub`: also item pointers folded with the `load` directly after them, under the fold's static
-  side conditions, and pointer formations that nothing reads (`Drop.execFunc_drop_ub`, the
+  side conditions, and pointers that nothing reads (`Drop.execFunc_drop_ub`, the
   relation `≼` that admits illegal behaviour before).
 
 The dropped set, the folded set and the type table (each instruction's own type in `pre`) are
@@ -207,17 +196,35 @@ def copyBound (pre post : Func) : Bool :=
 not its, so it fails the comparison. -/
 def boolOpsBound (pre post : Func) : Bool := sameFunction (BoolOps.boolFunc pre) post
 
+/-- Native binding evidence for `Lanes.execFunc_lanes` under TRU-02: `post` is the complete `pre` with
+casts to lane pointers as `ptr_elem_ptr` (`Lanes.laneFunc`), and each `alloc` of `pre` keeps its
+register classification (`Walk.keeps`, the theorem's obligation). The set of casts (the `elem_ptr`
+instructions of `post`) is only a guess. -/
+def lanesBound (pre post : Func) : Bool :=
+  let casts : Std.HashSet InstId := post.allInsts.foldl (init := {}) fun s i =>
+    match i.op with | .elemPtr _ .void => s.insert i.id | _ => s
+  Walk.keeps (Lanes.laneHead pre casts.contains) pre && sameFunction (Lanes.laneFunc casts.contains pre) post
+
+/-- `Sem` gives the instruction `i` of `f`, which makes a pointer, a value where its operands have one,
+by the static types `T`: its result type is a pointer type of `Sem`, or that of a pointer to the lane
+`idx` of the vector that the base points to; a field pointer's field has an offset; and an integer constant
+is Sema's placeholder. -/
+def formed (f : Func) (T : InstId → Option TyId) (i : Inst) : Bool :=
+  match i.op with
+  | .elemPtr p idx =>
+    f.plainPtr i.ty || ((Sem.valTy T p).bind (Sem.lanePtr? f · i.ty)).any fun k => k.all (Sem.laneIdx · idx)
+  | .fieldPtr p idx => ((Sem.valTy T p).bind (Sem.fieldPtrOffset? f · idx i.ty)).isSome
+  | .bitcast _ (.int t n) => Sem.placeholder f i.ty (.int t n)
+  | _ => f.plainPtr i.ty
+
 /-- `dropBound .ub` where the drop rests on no step that `Sem` leaves stuck on every run that
-reaches it, so that `≼` says something about those runs: every instruction that goes without a
-value is debug information (not one that the obligation admits only as stuck, `Drop.stuckIn`:
-Sema's placeholders), and every pointer formation that goes alone has a plain pointer type (not
-a lane pointer of a bit-packed vector, whose formation is stuck inside the count). On a stuck
-step the function before is outside the fragment (SEM-06), and the relation is vacuous there. -/
+reaches it (`formed`), so that `≼` says something about those runs. On a stuck step the function
+before is outside the fragment (SEM-06), and the relation is vacuous there. -/
 def ubDropBound (pre post : Func) : Bool :=
   let (dead, folds) := dropSets .ub pre post
-  dropBoundWith .ub pre post dead folds && pre.allInsts.all fun i =>
-    (!dead.contains i.id || Drop.isDebug i.op) &&
-      (!(folds[i.id]? matches some .alone) || pre.plainPtr i.ty)
+  let types := typeTable pre
+  dropBoundWith .ub pre post dead folds &&
+    pre.allInsts.all fun i => !(folds[i.id]? matches some .alone) || formed pre (types[·]?) i
 
 /-- `f` without its debug information, where `Drop.execFunc_noDebug` covers that
 (`Drop.noDebugOk`). -/
@@ -228,7 +235,7 @@ def noDebug? (f : Func) : Option Func :=
 
 /-- `boundRel` of the two functions as they are, debug information included. -/
 private def boundRelAsIs (pre post : Func) : Option Sem.Rel :=
-  if renumberBound pre post || boolOpsBound pre post || dupBound pre post then some .eq
+  if renumberBound pre post || boolOpsBound pre post || lanesBound pre post || dupBound pre post then some .eq
   else if trueChecksBound pre post || copyBound pre post then some .le
   else if ubDropBound pre post || sinkBound pre post then some .ub
   else none
@@ -243,7 +250,7 @@ its `load`; `none` where no binding holds:
 * `.eq`, an equality: `renumberBound` (`Renumber.execFunc_rename`; the identity renaming binds a
   rewrite whose input decodes as its output, as `versionTags`' renames and `argRanks`' ranks
   do), `boolOpsBound`
-  (`BoolOps.execFunc_boolOps`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
+  (`BoolOps.execFunc_boolOps`), `lanesBound` (`Lanes.execFunc_lanes`) and `dupBound` (`DupCheck.execFunc_dupTyped`, `DupCheck.execFunc_dup`);
 * `.le`, the refinement `⊑`, where the function before is stuck only on values that Sema's
   typing excludes: `trueChecksBound` (`DupCheck.execFunc_trueChecks`; stuck at `0 <= x` for an `x`
   that is no integer of the constant's width) and `copyBound` (`Copies.execFunc_forward_le`; stuck
@@ -251,7 +258,7 @@ its `load`; `none` where no binding holds:
 * `.ub`, the refinement `≼` that admits illegal behaviour before: `ubDropBound`
   (`Drop.execFunc_drop_ub`) and `sinkBound` (`Sink.execFunc_sink`).
 
-Not here: `dropBound .le` and a `≼` drop of a stuck step, whose function before is stuck at
+Not here: a `≼` drop of a stuck step (`formed`), whose function before is stuck at
 every such step that it runs (the relation says nothing about such a run). -/
 def boundRel (pre post : Func) : Option Sem.Rel :=
   boundRelAsIs pre post <|> do boundRelAsIs (← noDebug? pre) (← noDebug? post)

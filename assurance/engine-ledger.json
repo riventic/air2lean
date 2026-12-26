@@ -3473,6 +3473,26 @@
    "deletion_plan": "None: nothing works around it."
   },
   {
+   "id": "canon-item-field-chain",
+   "title": "The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it",
+   "status": "open",
+   "requester": "V02, claude/v02-canon-rest (2026-12-26)",
+   "progress": "Not started. Recommended: stop the fold and emit the AIR as it is (a maintainer question).",
+   "request": "The fold turns `slice_elem_ptr`, a field pointer and a load into a read of the whole item and a field of its value. It reads undefined bytes of other fields and enters a larger read in the race record, so it is in none of `=`, `⊑`, `≼`. The alternative is a relation up to read entries. Reproducer: `itemField`, tests/roadmap/air-semantics/CanonRewrites.lean.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
+   "id": "canon-whole-array-item",
+   "title": "`itemReads`' fold of a whole-array load with its item is trusted",
+   "status": "open",
+   "requester": "V02, claude/v02-canon-rest (2026-12-26)",
+   "progress": "Not started. Same choice as `canon-item-field-chain`.",
+   "request": "Zig 0.14.1 and 0.15.2 load an array and take one item; the fold reads the item only. The record of reads differs, and other items may be undefined. Reproducers: `whole_not_ub` (CanonConc.lean) and `local_undef` (CanonItemReads.lean), tests/roadmap/air-semantics.",
+   "workaround_sites": [],
+   "deletion_plan": "None: nothing works around it."
+  },
+  {
    "id": "tls-instance-resource",
    "title": "No resource holds a thread's `threadlocal` instances, so no call contract covers a function that reads one",
    "status": "closed",

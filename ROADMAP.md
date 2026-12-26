@@ -41,7 +41,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(329 rows: 77 open, 252 closed); the open rows are [below](#open-engine-rows).
+(331 rows: 79 open, 252 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 
@@ -257,6 +257,8 @@ request, a reproducer and the deletion plan of its workarounds.
 | [threaded-futex-turns](docs/engine-ledger.md#row-threaded-futex-turns) | `Io.Threaded`'s futex does not prove `IoFutexImpl.LockTurns` | - |
 | [asm-stage2-block-registers](docs/engine-ledger.md#row-asm-stage2-block-registers) | The self-hosted backend's register choice is judged per instruction, not per block | - |
 | [premise-index-committed-fixtures](docs/engine-ledger.md#row-premise-index-committed-fixtures) | The compiled premises of the committed fixtures are not compared with the index | - |
+| [canon-item-field-chain](docs/engine-ledger.md#row-canon-item-field-chain) | The fold of a field of a slice item (`s[i].f`) is trusted: no relation of the certificates holds for it | - |
+| [canon-whole-array-item](docs/engine-ledger.md#row-canon-whole-array-item) | `itemReads`' fold of a whole-array load with its item is trusted | - |
 <!-- engine-ledger:open:end -->
 
 ## Decisions
