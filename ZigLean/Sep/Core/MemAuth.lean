@@ -27,19 +27,24 @@ frame:
 `docs/sep-full-state.md` §Environment fragments; maintainer decisions 2026-11-25 for the device
 state, 2026-12-17, option (B) of PR #1135, for the family, and 2026-12-25, option (R) of PR #1496,
 for the shared kind). Its fragments name a component `k` (`EnvKey`: the device state `Mem.dev`, the
-installed host `Mem.host`, the clock-read count `Mem.os.clockReads`; `Mem.env`) and are of two kinds
-(`EnvPart`). `env` says of each component (`EnvKey.Auth`):
+installed host `Mem.host`, the clock-read count `Mem.os.clockReads`, the `threadlocal` instances
+`Mem.tlsOf` of a thread; `Mem.env`) and are of two kinds (`EnvPart`). `env` says of each component
+(`EnvKey.Auth`):
 
 * `own v`, **exclusive**: at most one, and the memory's value is `v`. The component's own primitive (a
   device step, a host request, a clock read) changes it together with the fragment
-  (`MemAuth.putEnv`).
+  (`MemAuth.putEnv`). A thread's instances have no such fragment (`EnvKey.Exclusive`).
 * `seen v`, **shared**: any number, the memory's value is `v` or later (`EnvKey.Le`), and nobody holds
   the component exclusively. The component's own primitive may move the value on under it: the
   fragments of every other holder stay true (`MemAuth.putSeen`).
 
+**A thread's instances are knowledge**: the thread registers them once, at its start, so what a
+fragment says of them stays true for good. Nobody owns the component, so a shared fragment can be
+made in every memory (`MemAuth.see`), and the registration needs none (`MemAuth.moveOn`).
+
 No other step changes a component. The step, the drop and the adequacy add are proved once for every
-component; `devOwn`, `hostOwn`, `clockOwn` and `clockAtLeast` (`ZigLean/Sep/Core/Ghost.lean`) are the
-instances.
+component; `devOwn`, `hostOwn`, `clockOwn`, `clockAtLeast` and `tlsRec` (`ZigLean/Sep/Core/Ghost.lean`)
+are the instances.
 
 `MemAuth.Keep m m'` is the per-primitive obligation: a step from `m` to `m'` keeps every stack
 authority, leaves `Mem.ticks` and the whole environment `Mem.env` (one equation for every
@@ -99,25 +104,43 @@ noncomputable def EnvCell.one (f : EnvFrag) : EnvCell := fun f' => if f' = f the
 theorem EnvCell.one_ne {f x : EnvFrag} (h : x ≠ f) : EnvCell.one f x = 0 := by simp [EnvCell.one, h]
 
 /-- **The order in which a component moves on**: the count of clock reads grows (OSK-01). No premise
-orders the states of the device or of the host, so a shared fragment of them fixes the value. -/
+orders the states of the device or of the host, so a shared fragment of them fixes the value. A thread
+registers its `threadlocal` instances once: a fragment of a registered thread fixes them, and `#[]`
+says nothing. -/
 def EnvKey.Le : (k : EnvKey) → k.Val → k.Val → Prop
   | .dev, a, b => a = b
   | .host, a, b => a = b
   | .clock, a, b => @LE.le Nat _ a b
+  | .tls _, a, b => a = #[] ∨ a = b
+
+/-- **The components that a resource can hold exclusively**: all but a thread's `threadlocal`
+instances, which any resource may know (module doc). -/
+def EnvKey.Exclusive : EnvKey → Prop
+  | .tls _ => False
+  | _ => True
+
+/-- A component that can be held exclusively is one of every memory. -/
+theorem EnvKey.Exclusive.in {m : Mem} : ∀ {k : EnvKey}, k.Exclusive → k.In m
+  | .dev, _ => trivial
+  | .host, _ => trivial
+  | .clock, _ => trivial
 
 theorem EnvKey.Le.refl : ∀ {k : EnvKey} (a : k.Val), k.Le a a
   | .dev, _ => rfl
   | .host, _ => rfl
   | .clock, a => Nat.le_refl (show Nat from a)
+  | .tls _, _ => .inr rfl
 
 theorem EnvKey.Le.trans : ∀ {k : EnvKey} {a b c : k.Val}, k.Le a b → k.Le b c → k.Le a c
   | .dev, _, _, _, h, h' => Eq.trans h h'
   | .host, _, _, _, h, h' => Eq.trans h h'
   | .clock, _, _, _, h, h' => Nat.le_trans h h'
+  | .tls _, _, _, _, .inl h, _ => .inl h
+  | .tls _, _, _, _, .inr h, h' => h ▸ h'
 
 /-- **What a component of value `x` demands of its fragments** `c` (module doc). -/
 structure EnvKey.Auth (k : EnvKey) (x : k.Val) (c : EnvPart k.Val → Nat) : Prop where
-  own : ∀ v, 0 < c (.own v) → c (.own v) = 1 ∧ x = v
+  own : ∀ v, 0 < c (.own v) → k.Exclusive ∧ c (.own v) = 1 ∧ x = v
   seen : ∀ v, 0 < c (.seen v) → k.Le v x ∧ ∀ w, c (.own w) = 0
 
 namespace EnvKey.Auth
@@ -130,20 +153,20 @@ theorem free (h : ∀ p, c p = 0) : k.Auth x c :=
 
 theorem mono (h : k.Auth x c) (hle : ∀ p, c' p ≤ c p) : k.Auth x c' := by
   refine ⟨fun v hv => ?_, fun v hv => ?_⟩
-  · obtain ⟨h1, h2⟩ := h.own v (Nat.lt_of_lt_of_le hv (hle _))
-    exact ⟨by have := hle (.own v); omega, h2⟩
+  · obtain ⟨h0, h1, h2⟩ := h.own v (Nat.lt_of_lt_of_le hv (hle _))
+    exact ⟨h0, by have := hle (.own v); omega, h2⟩
   · obtain ⟨h1, h2⟩ := h.seen v (Nat.lt_of_lt_of_le hv (hle _))
     exact ⟨h1, fun w => Nat.le_zero.mp (h2 w ▸ hle (.own w))⟩
 
 /-- **The exclusive fragment is the only one of its component**, of the component's value. -/
 theorem of_own (h : k.Auth x c) (hc : ∀ q, c q = EnvCell.one ⟨k, .own v⟩ ⟨k, q⟩ + e q) :
-    x = v ∧ ∀ q, e q = 0 := by
+    k.Exclusive ∧ x = v ∧ ∀ q, e q = 0 := by
   have h1 : 0 < c (.own v) := by rw [hc, EnvCell.one_self]; omega
-  obtain ⟨h2, rfl⟩ := h.own v h1
-  refine ⟨rfl, fun q => Nat.eq_zero_of_not_pos fun hq => ?_⟩
+  obtain ⟨hk, h2, rfl⟩ := h.own v h1
+  refine ⟨hk, rfl, fun q => Nat.eq_zero_of_not_pos fun hq => ?_⟩
   cases q with
   | own w =>
-    obtain ⟨h3, rfl⟩ := h.own w (by rw [hc]; omega)
+    obtain ⟨-, h3, rfl⟩ := h.own w (by rw [hc]; omega)
     rw [hc, EnvCell.one_self] at h3; omega
   | seen w =>
     have := (h.seen w (by rw [hc]; omega)).2 x
@@ -157,10 +180,10 @@ theorem of_seen (h : k.Auth x c) (hc : ∀ q, c q = EnvCell.one ⟨k, .seen v⟩
   exact ⟨h1, fun w => by have := h2 w; rw [hc] at this; omega, h.mono fun q => by rw [hc]; omega⟩
 
 /-- The exclusive fragment alone. -/
-theorem own_only (hc : ∀ q, c q = EnvCell.one ⟨k, .own v⟩ ⟨k, q⟩) : k.Auth v c := by
+theorem own_only (hk : k.Exclusive) (hc : ∀ q, c q = EnvCell.one ⟨k, .own v⟩ ⟨k, q⟩) : k.Auth v c := by
   refine ⟨fun w hw => ?_, fun w hw => ?_⟩
   · by_cases hx : (⟨k, .own w⟩ : EnvFrag) = ⟨k, .own v⟩
-    · cases hx; exact ⟨by rw [hc, EnvCell.one_self], rfl⟩
+    · cases hx; exact ⟨hk, by rw [hc, EnvCell.one_self], rfl⟩
     · rw [hc, EnvCell.one_ne hx] at hw; exact absurd hw (Nat.lt_irrefl 0)
   · rw [hc, EnvCell.one_ne (by intro h; cases h)] at hw; exact absurd hw (Nat.lt_irrefl 0)
 
@@ -176,6 +199,14 @@ theorem add_seen (h : k.Auth x e) (h0 : ∀ w, e (.own w) = 0) (hx : k.Le x x') 
   · rw [hc, EnvCell.one_ne hq, Nat.zero_add] at hw
     exact (h.seen w hw).1.trans hx
 
+/-- Nobody holds a component exclusively that cannot be. -/
+theorem no_own (h : k.Auth x c) (hk : ¬ k.Exclusive) (w : k.Val) : c (.own w) = 0 :=
+  Nat.eq_zero_of_not_pos fun hw => hk (h.own w hw).1
+
+/-- **A component that nobody can own moves on** under whatever fragments of it are out. -/
+theorem moveOn (h : k.Auth x c) (hk : ¬ k.Exclusive) (hx : k.Le x x') : k.Auth x' c :=
+  ⟨fun w hw => absurd (h.own w hw).1 hk, fun w hw => ⟨(h.seen w hw).1.trans hx, (h.seen w hw).2⟩⟩
+
 end EnvKey.Auth
 
 /-- **The memory's authority over the counter cell and the environment cell** (module doc). -/
@@ -184,7 +215,7 @@ structure MemAuth (m : Mem) (c : KCell) (d : EnvCell) : Prop where
   tick : TickAuth m c
   noStack : 0 < c.frag .noStack → m.NoStack
   onlyAuth : ∀ k L, k.hasAuth = false → c.auth k L = 0
-  cur : ∀ v, 0 < c.ex .cur v → v.1 = m.current
+  cur : ∀ v, 0 < c.ex .cur v → v = (m.current, 0)
   /-- The environment fragments, component by component. -/
   env : ∀ k : EnvKey, k.Auth (m.env k) fun p => d ⟨k, p⟩
 
@@ -225,7 +256,12 @@ theorem env_unit (m : Mem) (k : EnvKey) : k.Auth (m.env k) fun p => EnvCell.unit
 of an authorized cell holds no fragment of `k`, and `v` is the memory's value of `k`. -/
 theorem env_only {d e : EnvCell} {k : EnvKey} {v : k.Val} (h : MemAuth m c d)
     (hd : ∀ x, d x = EnvCell.one ⟨k, .own v⟩ x + e x) : m.env k = v ∧ ∀ p, e ⟨k, p⟩ = 0 :=
-  (h.env k).of_own fun _ => hd _
+  ((h.env k).of_own fun _ => hd _).2
+
+/-- A component with an exclusive fragment can be held exclusively. -/
+theorem exclusive_of_own {d e : EnvCell} {k : EnvKey} {v : k.Val} (h : MemAuth m c d)
+    (hd : ∀ x, d x = EnvCell.one ⟨k, .own v⟩ x + e x) : k.Exclusive :=
+  ((h.env k).of_own (e := fun p => e ⟨k, p⟩) fun _ => hd _).1
 
 /-- **A shared fragment** `⟨k, seen v⟩` of an authorized cell: the memory's value of `k` is `v` or later,
 and the rest `e` does not hold `k` exclusively. -/
@@ -237,7 +273,7 @@ theorem env_seen {d e : EnvCell} {k : EnvKey} {v : k.Val} (h : MemAuth m c d)
 /-- **One component changes**, with its fragments: the memory with `k` set to `v'` authorizes the same
 counter cell, and an environment cell that differs only in the fragments of `k`, if `v'` authorizes
 those. Every rule of the environment cell is an instance. -/
-theorem changeEnv {d' : EnvCell} (k : EnvKey) (v' : k.Val) (h : MemAuth m c d)
+theorem changeEnv {d' : EnvCell} (k : EnvKey) (v' : k.Val) (h : MemAuth m c d) (hin : k.In m)
     (hk : k.Auth v' fun p => d' ⟨k, p⟩) (hne : ∀ k' p, k' ≠ k → d' ⟨k', p⟩ = d ⟨k', p⟩) :
     MemAuth (m.putEnv k v') c d' :=
   ⟨h.stack.keep_shape (by simp) (by simp) (by simp) fun _ blk' hb' =>
@@ -246,24 +282,30 @@ theorem changeEnv {d' : EnvCell} (k : EnvKey) (v' : k.Val) (h : MemAuth m c d)
     fun hp t => by simpa [Mem.stackOf] using h.noStack hp t, h.onlyAuth,
     fun v hv => by simpa using h.cur v hv, fun k' => by
       by_cases e : k' = k
-      · subst e; rw [Mem.env_putEnv_self]; exact hk
+      · subst e; rw [Mem.env_putEnv_self m _ v' hin]; exact hk
       · rw [Mem.env_putEnv_ne m v' e]
         exact (h.env k').mono fun p => Nat.le_of_eq (hne k' p e)⟩
 
 /-- `changeEnv` where one fragment of `k`, beside the rest `e`, is replaced by another. -/
 theorem replaceEnv {d d' e : EnvCell} {k : EnvKey} {p p' : EnvPart k.Val} (v' : k.Val) (h : MemAuth m c d)
-    (hd : ∀ x, d x = EnvCell.one ⟨k, p⟩ x + e x) (hd' : ∀ x, d' x = EnvCell.one ⟨k, p'⟩ x + e x)
+    (hin : k.In m) (hd : ∀ x, d x = EnvCell.one ⟨k, p⟩ x + e x) (hd' : ∀ x, d' x = EnvCell.one ⟨k, p'⟩ x + e x)
     (hk : k.Auth v' fun q => d' ⟨k, q⟩) : MemAuth (m.putEnv k v') c d' :=
-  h.changeEnv k v' hk fun k' q hne => by
+  h.changeEnv k v' hin hk fun k' q hne => by
     have h1 : ∀ p₀ : EnvPart k.Val, EnvCell.one ⟨k, p₀⟩ ⟨k', q⟩ = 0 := fun _ =>
       EnvCell.one_ne fun he => hne (congrArg Sigma.fst he)
     rw [hd, hd', h1, h1]
 
 /-- **A component nobody owns may change**: next to a cell without a fragment of `k`, the memory
 with `k` set to any `v'` authorizes the same cells. -/
-theorem putEnv_free (k : EnvKey) (v' : k.Val) (h : MemAuth m c d) (h0 : ∀ p, d ⟨k, p⟩ = 0) :
-    MemAuth (m.putEnv k v') c d :=
-  h.changeEnv k v' (.free h0) fun _ _ _ => rfl
+theorem putEnv_free (k : EnvKey) (v' : k.Val) (h : MemAuth m c d) (h0 : ∀ p, d ⟨k, p⟩ = 0)
+    (hin : k.In m := by trivial) : MemAuth (m.putEnv k v') c d :=
+  h.changeEnv k v' hin (.free h0) fun _ _ _ => rfl
+
+/-- **A component that nobody can own moves on** (a thread registers its `threadlocal` instances)
+under every fragment of it that is out. -/
+theorem moveOn (k : EnvKey) (v' : k.Val) (h : MemAuth m c d) (hk : ¬ k.Exclusive)
+    (hle : k.Le (m.env k) v') (hin : k.In m) : MemAuth (m.putEnv k v') c d :=
+  h.changeEnv k v' hin ((h.env k).moveOn hk hle) fun _ _ _ => rfl
 
 /-- **A component's own step** (a device step, a host request, a clock read): the memory with `k`
 set to `v'` in place of `v` authorizes the cell with the fragment `⟨k, own v'⟩` in place of
@@ -271,24 +313,36 @@ set to `v'` in place of `v` authorizes the cell with the fragment `⟨k, own v'�
 theorem putEnv {d d' e : EnvCell} {k : EnvKey} {v : k.Val} (v' : k.Val) (h : MemAuth m c d)
     (hd : ∀ x, d x = EnvCell.one ⟨k, .own v⟩ x + e x)
     (hd' : ∀ x, d' x = EnvCell.one ⟨k, .own v'⟩ x + e x) : MemAuth (m.putEnv k v') c d' :=
-  h.replaceEnv v' hd hd' (.own_only fun q => by rw [hd', (h.env_only hd).2 q, Nat.add_zero])
+  have hk := h.exclusive_of_own hd
+  h.replaceEnv v' hk.in hd hd' (.own_only hk fun q => by rw [hd', (h.env_only hd).2 q, Nat.add_zero])
 
 /-- **A component's own step under a shared fragment**: the value moves on, from the memory's to `v'`.
 The stepper's fragment becomes one of the new value, and every other shared one stays. -/
 theorem putSeen {d d' e : EnvCell} {k : EnvKey} {v : k.Val} (v' : k.Val) (h : MemAuth m c d)
     (hle : k.Le (m.env k) v') (hd : ∀ x, d x = EnvCell.one ⟨k, .seen v⟩ x + e x)
-    (hd' : ∀ x, d' x = EnvCell.one ⟨k, .seen v'⟩ x + e x) : MemAuth (m.putEnv k v') c d' :=
+    (hd' : ∀ x, d' x = EnvCell.one ⟨k, .seen v'⟩ x + e x) (hin : k.In m := by trivial) :
+    MemAuth (m.putEnv k v') c d' :=
   have hs := (h.env k).of_seen (e := fun p => e ⟨k, p⟩) fun _ => hd _
-  h.replaceEnv v' hd hd' (hs.2.2.add_seen hs.2.1 hle (.refl v') fun _ => hd' _)
+  h.replaceEnv v' hin hd hd' (hs.2.2.add_seen hs.2.1 hle (.refl v') fun _ => hd' _)
 
 /-- **The owner shares the component**, for good: the exclusive fragment becomes a shared one. -/
 theorem shareEnv {d d' e : EnvCell} {k : EnvKey} {v : k.Val} (h : MemAuth m c d)
     (hd : ∀ x, d x = EnvCell.one ⟨k, .own v⟩ x + e x)
     (hd' : ∀ x, d' x = EnvCell.one ⟨k, .seen v⟩ x + e x) : MemAuth m c d' := by
   obtain ⟨hv, h0⟩ := h.env_only hd
-  have h1 := h.replaceEnv (m.env k) hd hd' ((EnvKey.Auth.free h0).add_seen (x := m.env k)
+  have h1 := h.replaceEnv (m.env k) (h.exclusive_of_own hd).in hd hd' ((EnvKey.Auth.free h0).add_seen (x := m.env k)
     (fun _ => h0 _) (.refl _) (hv ▸ .refl _) fun _ => hd' _)
   rwa [Mem.putEnv_env] at h1
+
+/-- A shared fragment of a value up to the memory's can be added where nobody holds the component
+exclusively. -/
+theorem addSeen_of {d d' : EnvCell} {k : EnvKey} {w : k.Val} (h : MemAuth m c d) (hw : k.Le w (m.env k))
+    (h0 : ∀ u, d ⟨k, .own u⟩ = 0) (hd' : ∀ x, d' x = EnvCell.one ⟨k, .seen w⟩ x + d x) :
+    MemAuth m c d' := h.withEnv fun k' => by
+  by_cases e : k' = k
+  · subst e; exact (h.env k').add_seen h0 (.refl _) hw fun _ => hd' _
+  · exact (h.env k').mono fun q => by
+      rw [hd', EnvCell.one_ne fun he => e (congrArg Sigma.fst he), Nat.zero_add]; exact Nat.le_refl _
 
 /-- **A shared fragment is duplicable, and any earlier value can be claimed instead**: next to
 `⟨k, seen v⟩`, in the cell or in its frame, stands `⟨k, seen w⟩` for every `w` up to `v`. -/
@@ -296,16 +350,20 @@ theorem addSeen {d d' e : EnvCell} {k : EnvKey} {v w : k.Val} (h : MemAuth m c d
     (hd : ∀ x, d x = EnvCell.one ⟨k, .seen v⟩ x + e x)
     (hd' : ∀ x, d' x = EnvCell.one ⟨k, .seen w⟩ x + d x) : MemAuth m c d' := by
   obtain ⟨hv, h0⟩ := h.env_seen hd
-  have h1 := h.changeEnv k (m.env k) (d' := d') ((h.env k).add_seen (fun u => by
-      rw [hd, EnvCell.one_ne (by intro h; cases h), h0]) (.refl _) (hw.trans hv) fun _ => hd' _)
-    fun k' q hne => by rw [hd', EnvCell.one_ne fun he => hne (congrArg Sigma.fst he), Nat.zero_add]
-  rwa [Mem.putEnv_env] at h1
+  exact h.addSeen_of (hw.trans hv) (fun u => by rw [hd, EnvCell.one_ne (by intro h; cases h), h0]) hd'
+
+/-- **What a component is that nobody can own is known to everybody**: a shared fragment of the memory's
+value, or of an earlier one, can be added next to every cell. -/
+theorem see {d d' : EnvCell} {k : EnvKey} {w : k.Val} (h : MemAuth m c d) (hk : ¬ k.Exclusive)
+    (hw : k.Le w (m.env k)) (hd' : ∀ x, d' x = EnvCell.one ⟨k, .seen w⟩ x + d x) : MemAuth m c d' :=
+  h.addSeen_of hw (fun u => (h.env k).no_own hk u) hd'
 
 /-- **The exclusive fragment of the memory's value of `k` can be added** next to a cell without a
 fragment of `k`. -/
 theorem addEnv {d d' : EnvCell} (k : EnvKey) (h : MemAuth m c d) (h0 : ∀ p, d ⟨k, p⟩ = 0)
-    (hd' : ∀ x, d' x = EnvCell.one ⟨k, .own (m.env k)⟩ x + d x) : MemAuth m c d' := by
-  have h1 := h.changeEnv k (m.env k) (d' := d') (.own_only fun q => by rw [hd', h0, Nat.add_zero])
+    (hd' : ∀ x, d' x = EnvCell.one ⟨k, .own (m.env k)⟩ x + d x) (hk : k.Exclusive := by trivial) :
+    MemAuth m c d' := by
+  have h1 := h.changeEnv k (m.env k) (d' := d') hk.in (.own_only hk fun q => by rw [hd', h0, Nat.add_zero])
     fun k' q hne => by rw [hd', EnvCell.one_ne fun he => hne (congrArg Sigma.fst he), Nat.zero_add]
   rwa [Mem.putEnv_env] at h1
 

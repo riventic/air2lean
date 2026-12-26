@@ -14,24 +14,8 @@ open Conc Conc.Proto
 
 /-! ## The thread records -/
 
-@[simp] theorem Mem.setTls_blocks (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) :
-    (m.setTls t ids).blocks = m.blocks := rfl
-
-@[simp] theorem Mem.setTls_current (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) :
-    (m.setTls t ids).current = m.current := rfl
-
-@[simp] theorem Mem.setTls_clocks (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) :
-    (m.setTls t ids).clocks = m.clocks := rfl
-
-@[simp] theorem Mem.setTls_footprint (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) :
-    (m.setTls t ids).footprint = m.footprint := rfl
-
 @[simp] theorem Mem.heap_setTls (m : Mem) (t : ThreadId) (ids : Array (BlockId × BlockId)) :
     (m.setTls t ids).heap = m.heap := rfl
-
-@[simp] theorem Mem.setTls_threads_size (m : Mem) (t : ThreadId)
-    (ids : Array (BlockId × BlockId)) : (m.setTls t ids).threads.size = m.threads.size := by
-  simp [Mem.setTls]
 
 /-- TLS registration preserves each record's spawner. -/
 theorem Mem.setTls_spawner {m : Mem} {u : ThreadId} {ids : Array (BlockId × BlockId)} {r : ThreadRec}
@@ -41,19 +25,6 @@ theorem Mem.setTls_spawner {m : Mem} {u : ThreadId} {ids : Array (BlockId × Blo
   refine ⟨m.threads[i], Array.getElem_mem hi', ?_⟩
   simp only [Mem.setTls, Array.getElem_modify]
   split <;> rfl
-
-theorem Mem.tlsOf_setTls (m : Mem) (t u : ThreadId) (ids : Array (BlockId × BlockId))
-    (ht : t < m.threads.size) :
-    (m.setTls t ids).tlsOf u = if u = t then ids else m.tlsOf u := by
-  unfold Mem.tlsOf Mem.setTls
-  simp only [Array.getElem?_modify]
-  by_cases hu : u = t
-  · subst hu; simp [Array.getElem?_eq_getElem ht]
-  · simp [Ne.symm hu, hu]
-
-theorem Mem.tlsOf_of_threads {m m' : Mem} (h : m'.threads = m.threads) (t : ThreadId) :
-    m'.tlsOf t = m.tlsOf t := by
-  unfold Mem.tlsOf; rw [h]
 
 theorem Mem.tlsInstance_of_threads {m m' : Mem} (h : m'.threads = m.threads) (t : ThreadId)
     (key : BlockId) : m'.tlsInstance t key = m.tlsInstance t key := by

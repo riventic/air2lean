@@ -527,9 +527,11 @@ FOwned own rO m := ∃ rT, sepN m.threads.size (fun u r => r = own u) rT ∧ Hol
   instance is a `.global` block with its full extent in its thread's part (`tlsOwn`, `tlsDying`);
   the thread start and end are `FTTriple`s on the part (`FTTriple.tlsAllocs`, `freeBlocks`) with
   the record update kept by `FOwned.setTls` (`WP.liftMem_tlsEnter_fowned`, `WP.liftMem_tlsExit_fowned`).
-  `tlsPtr` reads only the thread records, which are protocol facts, not resources: it is resolved
-  against the current memory inside a `MemM` step (`WP.liftMem_tlsPtr_bind`), so no thread triple
-  needs the records (the legacy `TTripleIn` has no counterpart). `main`'s instances are start
+  `tlsPtr` reads only the thread records. A thread can know its own (`tlsRec t ids`, a shared environment
+  fragment, `docs/sep-full-state.md` §Environment fragments): then `tlsPtr` has a triple
+  (`FTotalTriple.tlsPtr`) and a rule in a protocol (`WP.liftMem_tlsPtr_fowned`). A protocol that keeps the
+  records as facts of its invariant resolves it against the current memory inside a `MemM` step
+  (`WP.liftMem_tlsPtr_bind`). `main`'s instances are start
   globals in its part (`FOwned.one`, `initRes_holds`).
 * **Witnesses** (`Witness.lean`): no heap assertions of their own; they
   follow the parts' type.

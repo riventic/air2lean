@@ -41,7 +41,7 @@ a PR that changes the state of an open item updates [Open work](#open-work) with
    progress only once it is on main ([merge and main health workflow](CLAUDE.md#workflow)).
 4. A proof that needs a missing `fsym` rule cites its row in the
    [engine ledger](docs/engine-ledger.md)
-(343 rows: 91 open, 252 closed); the open rows are [below](#open-engine-rows).
+(344 rows: 91 open, 253 closed); the open rows are [below](#open-engine-rows).
 
 ## Open work
 

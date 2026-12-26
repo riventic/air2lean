@@ -236,6 +236,19 @@ theorem start_rest {γ : Option Nat} (hγ : J.γ = γ)
 
 /-! ## The rules -/
 
+/-- `wp_step_threads` of a thread triple on `t`'s part and the token `cur t`. -/
+theorem wp_step_threadsCur {e : MemM α} {Pa : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop}
+    (ht : FTTriple (Pa ⋆ cur t) e (fun a => Qa a ⋆ cur t))
+    (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hc : m.current = t) (hp : Pa r)
+    (h : ∀ v m' r', (e.run m).run = some (.ok (v, m')) →
+      (proto C J).inv (upd G t (r', .run K ks none a gv)) m' → Qa v r' → m'.current = t →
+      m'.threads = m.threads → Q v G m' n) :
+    (proto C J).WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n := by
+  obtain ⟨_, hi, hcov, hbs⟩ := hi
+  exact hi.step_wpCur rfl live_of hc ht hp nofun fun v m' r' hr hq hc' hth hb hg hi' =>
+    h v m' r' hr (kept hi hcov hbs (live_run hi (by rw [upd_self])) hi' hth hb hg) hq hc' hth
+
 /-- `wp_step`, and the step keeps the thread table. -/
 theorem wp_step_threads {e : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop} (ht : FTTriple Pa e Qa)
@@ -243,10 +256,8 @@ theorem wp_step_threads {e : MemM α} {Pa : FAssn} {Qa : α → FAssn}
     (h : ∀ v m' r', (e.run m).run = some (.ok (v, m')) →
       (proto C J).inv (upd G t (r', .run K ks none a gv)) m' → Qa v r' → m'.current = t →
       m'.threads = m.threads → Q v G m' n) :
-    (proto C J).WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n := by
-  obtain ⟨_, hi, hcov, hbs⟩ := hi
-  exact hi.step_wp rfl live_of hc ht hp nofun fun v m' r' hr hq hc' hth hb hg hi' =>
-    h v m' r' hr (kept hi hcov hbs (live_run hi (by rw [upd_self])) hi' hth hb hg) hq hc' hth
+    (proto C J).WP t (ConcM.liftMem e : ConcM Tgt α) Q G m n :=
+  wp_step_threadsCur ht.frame hi hc hp h
 
 /-- **A step of a thread's own code**: a thread triple on its part. -/
 theorem wp_step {e : MemM α} {Pa : FAssn} {Qa : α → FAssn}
@@ -268,29 +279,52 @@ theorem wp_free {p : Ptr} {Pa : FAssn} {Qa : Unit → FAssn}
     (proto C J).WP t (ConcM.liftMem (free p) : ConcM Tgt Unit) Q G m n :=
   wp_step ht hi hc hp fun _ => h
 
-/-- **A call of a concurrent function** in `t`'s state, by a triple of its part (`Words.call_wp`). -/
+/-- **A call of a concurrent function** in `t`'s state, by a triple of its part and the token `cur t`
+(`Words.call_wpCur`). -/
+theorem call_atCur {x : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop}
+    (hx : CTriple (Pa ⋆ cur t) x (fun a => Qa a ⋆ cur t))
+    (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hc : m.current = t) (hp : Pa r)
+    (h : ∀ v G₁ m' r' k, k ≤ n → Qa v r' → m'.current = t →
+      (proto C J).inv (upd G₁ t (r', .run K ks none a gv)) m' → Q v G₁ m' k) :
+    (proto C J).WP t x Q G m n :=
+  Words.call_wpCur (P := proto C J) rfl
+    (fun _ _ ⟨_, hi, _⟩ hx =>
+      let ⟨_, _, hr⟩ := hi.rest
+      ⟨hi.live (by rw [hx]; exact live_of), _, _, _, _, _, hr⟩) (fun _ _ hi => stop hi t)
+    (fun ht _ _ _ hi hc hp => wp_step_threadsCur ht hi hc hp fun _ _ r' _ hi' hq hc' _ =>
+      ⟨r', hq, hc', hi'⟩) hx hi hc hp h
+
+/-- `call_atCur` of a contract that does not name the running thread. -/
 theorem call_at {x : ConcM Tgt α} {Pa : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop} (hx : CTriple Pa x Qa)
     (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hc : m.current = t) (hp : Pa r)
     (h : ∀ v G₁ m' r' k, k ≤ n → Qa v r' → m'.current = t →
       (proto C J).inv (upd G₁ t (r', .run K ks none a gv)) m' → Q v G₁ m' k) :
     (proto C J).WP t x Q G m n :=
-  Words.call_wp (P := proto C J) rfl
-    (fun _ _ ⟨_, hi, _⟩ hx =>
-      let ⟨_, _, hr⟩ := hi.rest
-      ⟨hi.live (by rw [hx]; exact live_of), _, _, _, _, _, hr⟩) (fun _ _ hi => stop hi t)
-    (fun ht _ _ _ hi hc hp => wp_step ht hi hc hp fun _ _ r' _ hi' hq hc' => ⟨r', hq, hc', hi'⟩) hx hi hc hp h
+  call_atCur hx.frame hi hc hp h
 
-/-- **A call of a concurrent function** by its contract on a part `B` of the thread's (`call_at`),
-beside what the thread keeps, `A` (`hu`: what the planner of `fsym` leaves): the other threads may run at each
-of the call's stops. -/
+/-- **A call of a concurrent function** by its contract on a part `B` of the thread's and the token
+`cur t` (`call_atCur`), beside what the thread keeps, `A` (`hu`: what the planner of `fsym`
+leaves): the other threads may run at each of the call's stops. -/
+theorem wp_callCur {x : ConcM Tgt α} {Pa A B : FAssn} {Qa : α → FAssn}
+    {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop}
+    (hx : CTriple (B ⋆ cur t) x (fun a => Qa a ⋆ cur t))
+    (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hc : m.current = t) (hp : Pa r)
+    (hu : EUpd Pa (B ⋆ A))
+    (h : ∀ v k G₁ m' r', k ≤ n → (proto C J).inv (upd G₁ t (r', .run K ks none a gv)) m' → (Qa v ⋆ A) r' →
+      m'.current = t → Q v G₁ m' k) : (proto C J).WP t x Q G m n :=
+  call_atCur (CTriple.eupd hu.frame ((hx.frame (R := A)).conseq (fun _ h => ac_cast h (by ac_rfl))
+      fun _ _ h => ac_cast h (by ac_rfl))) hi hc hp fun v G₁ m' r' k hk hq hc' hi' => h v k G₁ m' r' hk hi' hq hc'
+
+/-- `wp_callCur` of a contract that does not name the running thread. -/
 theorem wp_call {x : ConcM Tgt α} {Pa A B : FAssn} {Qa : α → FAssn}
     {Q : α → (ThreadId → Res × FJ) → Mem → Nat → Prop} (hx : CTriple B x Qa)
     (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m) (hc : m.current = t) (hp : Pa r)
     (hu : EUpd Pa (B ⋆ A))
     (h : ∀ v k G₁ m' r', k ≤ n → (proto C J).inv (upd G₁ t (r', .run K ks none a gv)) m' → (Qa v ⋆ A) r' →
       m'.current = t → Q v G₁ m' k) : (proto C J).WP t x Q G m n :=
-  call_at (CTriple.eupd hu hx.frame) hi hc hp fun v G₁ m' r' k hk hq hc' hi' => h v k G₁ m' r' hk hi' hq hc'
+  wp_callCur hx.frame hi hc hp hu h
 
 /-- **A view shift on `t`'s part** (`EUpd`), without a step. -/
 theorem eupd {Pa Qa : FAssn} (hi : (proto C J).inv (upd G t (r, .run K ks none a gv)) m)

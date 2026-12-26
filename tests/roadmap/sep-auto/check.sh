@@ -35,7 +35,8 @@
 # memory that the invariant describes, by the caller's equations, `∃` lemmas and run lemmas, with
 # cases that must stay open; WPOsFutex: the OS futex
 # rows of std's Thread.Futex at a lock's word, by the rows' rules and the lock's OS wait and wake
-# rules; LockQueue: a lock step queues only its own thread, `LockWord.Step.newQ`) and total stack
+# rules; LockQueue: a lock step queues only its own thread, `LockWord.Step.newQ`; TlsPtr: a contract
+# that reads and writes a `threadlocal`, and none without the running thread's fragment) and total stack
 # pushes of a thread with a stack budget
 # (Stack: the token rules, a thread, the start, rejected pushes without room; Room: the stack
 # room of a contract in both stack modes and both logics, rejected needs above it) and step ticks
@@ -87,7 +88,7 @@
 # and the read of a slice's items from a region, and a pointer against an integer address (RegionRead: a
 # slice of another length and other items rejected).
 # The smallest goal of an open engine-ledger row goes into SepAuto/LedgerOpen.lean as an expected
-# failure or as the theorem that no rule can hold (now: no call contract covers a `threadlocal` read).
+# failure or as the theorem that no rule can hold (none now).
 # Its large user is
 # the FixedBufferAllocator
 # (tests/roadmap/alloc-fba/AllocFba/Full.lean). Every example is a module of the fixture's library
