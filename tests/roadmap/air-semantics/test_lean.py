@@ -500,9 +500,9 @@ STRUCT_EXCLUDED = {
 }
 # Since 0.16.0 the comparison is over copies in locals.
 STRUCT_NEW_EXCLUDED = STRUCT_EXCLUDED | {'greater': 'place differently'}
-# A big-endian target has no dictionary for a struct in memory.
+# The certificate covers structs in memory at little-endian 64-bit targets only (`structDicts`).
 STRUCT_BIG_EXCLUDED = STRUCT_EXCLUDED | dict.fromkeys(
-    ['greater', 'put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'Sem.hasDicts')
+    ['greater', 'put', 'reset', 'copy', 'copyExtern', 'widthAt', 'find', 'total', 'totalTwice'], 'at this target')
 # Each export: what it leaves out, and whether its certificate is elaborated here. Before 0.16.0 the
 # padding of a `bool` and of an odd-width integer is not checked, so 0.14.1 has other dictionaries.
 STRUCT_EXPORTS = {

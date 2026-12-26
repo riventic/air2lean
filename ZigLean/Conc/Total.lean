@@ -148,8 +148,8 @@ private theorem singleton_choice (choice : Nat) :
     ([0] : List Nat)[choice]?.getD 0 = 0 := by
   cases choice <;> rfl
 
-private theorem joined_empty : Conc.Proto.joinedAll 0 ({} : Mem) := by
-  simp [Conc.Proto.joinedAll]
+private theorem joined_empty : ({} : Mem).unjoined = false := by
+  simp [Mem.unjoined]
 
 /-- Each scheduler turn consumes one hint. The induction measure is the remaining
 hint count, independently of the numerical values returned by the oracle. -/
@@ -165,7 +165,7 @@ theorem go_countdown (env : Env) (n : Nat) :
     | succ fuel =>
       simp only [Sched.go, Sched.nextWith, pending_ready]
       simp [pending, Sched.State.choose, Sched.turnTrace, Sched.settle,
-        countdown_zero_eval, singleton_choice, Conc.Proto.checkJoined_of joined_empty]
+        countdown_zero_eval, singleton_choice, Sched.State.leaks, joined_empty]
   | succ n ih =>
     intro depth fuel step trace o hd hf
     cases depth with
@@ -187,7 +187,7 @@ theorem countdown_run (env : Env) (n fuel : Nat) (o : Nat → Nat) (hf : n ≤ f
   cases n with
   | zero =>
     simp [Sched.run, Sched.runTrace, Sched.startWith, Sched.settle, countdown_zero_eval,
-      Conc.Proto.checkJoined_of joined_empty]
+      Sched.State.leaks, joined_empty]
   | succ n =>
     cases fuel with
     | zero => omega

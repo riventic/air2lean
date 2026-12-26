@@ -1571,7 +1571,6 @@ def source_0 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -2660,7 +2659,6 @@ def source_1 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some
@@ -3838,7 +3836,6 @@ def source_2 : _root_.Air2Lean.Func :=
 @_root_.Air2Lean.FnSig
 (@_root_.List.nil
 @_root_.Air2Lean.FnSig))
-@_root_.Air2Lean.AllocatorModel.translated
 @_root_.Air2Lean.IoModel.std
 "linux"
 (@_root_.Option.some

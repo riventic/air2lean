@@ -90,8 +90,8 @@ run has one spawn oracle. `Env.Matches env run` states that the run's `Io.Thread
 `Env.Valid` collects the premises: `cpus ≥ 1`; ids distinct and positive; the `awake`/`boot`
 clocks monotone (`Env.ClockMono`); values fit a `timespec` (`Env.ClockLt`). `Env.Valid n` speaks of
 the first `n` threads of one run: 32 bits do not hold a distinct id for every natural number.
-`Env.valid_example` is an environment that meets it. Libc's `malloc` is thread-safe (OSM-02).
-The model's `std.mem.Allocator` thread safety (audit finding #11) is a separate question.
+`Env.valid_example` is an environment that meets it. Libc's `malloc` is thread-safe (OSM-02,
+ALC-10); a `std.mem.Allocator` is translated code, whose own state races like any other memory.
 
 **In generated code.** A model that takes `env` reaches the generated code through the class
 `Os.HasEnv` (one field, `env`). The translator marks the OS rows whose model takes it
@@ -197,14 +197,14 @@ the join obligation (`ThreadRec.joined`). The exit is no join edge (`ThreadRec.r
 end of a block that the child accessed races unless the parent's join loop ordered it
 (`Mem.freeRaces`). The thread then ends, in the same turn. Std's
 translated `LinuxThreadImpl.join` (a `seq_cst` load loop with `futex_4arg` on `child_tid`) gets
-its happens-before edge from that store. A parent that ends before its child exits is `.illegal`
-(`checkJoinedByChild`). A detached thread's `freeAndExit` (inline `munmap` + `exit`) is not
+its happens-before edge from that store. A `main` that ends before the child exits is
+`.illegal` (`Sched.State.leaks`). A detached thread's `freeAndExit` (inline `munmap` + `exit`) is not
 modelled: it needs OSM-01's `munmap` (`codex/alloc-translated-p2`).
 
 **macOS join and detach.** `pthread_join` is the scheduler's `join`, with the edge from the
 thread's end. `pthread_detach` is C07's `Thread.detach` (the obligation ends, `released`).
-A join or detach by a thread that does not own the handle, or of a consumed handle, is
-`.illegal` (std: `unreachable`).
+A join or detach of a consumed handle, or by a thread that the spawn did not happen before, is
+`.illegal` (std: `unreachable` for the first).
 
 **Yield.** `sched_yield` is the scheduler's `yield` and returns `0`.
 
@@ -235,18 +235,35 @@ left. No duration is promised. On macOS, `EINTR`/`EINVAL` are `-1` and the threa
 **`errno`** (`ZigLean/Os/Errno.lean`). `__error()` (macOS) and `__errno_location()` (Linux libc)
 give the calling thread's cell. That thread reads and writes it as any memory, and its libc calls may
 change it. An access by another thread is `.illegal` (`BlockKind.accessLo`): the model records no
-access for a libc call's write, so no race check would see the conflict. So a new cell has an arbitrary value (`Mem.arbitrary`), and each modelled
-libc call that may store there (`posix.mmap`, `mremap`, macOS `nanosleep`, `malloc`, `free`) ends with
+access for a libc call's write, so no race check would see the conflict. So a new cell has an
+arbitrary value (`Mem.arbitrary`), and each modelled libc call that may store there (`posix.mmap`,
+`mremap`, macOS `nanosleep`, `malloc`, `free`, `pthread_create`, `pthread_kill`) ends with
 `Os.errnoReturn`, which puts another arbitrary value into the cell. Arbitrary, not `undefined`:
-the native cell has a definite value, and a native run that branches on it goes on. The cell's bytes are
-outside the heap of the separation logic (`BlockKind.mappedLo` is 4 for the kind): no resource
+the native cell has a definite value, and a native run that branches on it goes on. The cell's bytes
+are outside the heap of the separation logic (`BlockKind.mappedLo` is 4 for the kind): no resource
 and no frame can claim that its value stays, so the rules of these calls need no premise about it.
+
+A program's own access goes through the pointer: `errnoPtr` gives the persistent fact `errnoAt p t`
+that `p` is thread `t`'s cell, a load of it gives an arbitrary value and a store of a defined value keeps every
+assertion ([sep-full-state.md](sep-full-state.md#why-knowledge-and-not-owning-the-dead-block)).
+Both need the token `cur t` of the running thread, so another thread's cell has no rule. The rule of
+`errnoPtr` is partial: the model's cell is a block, and a first use without stack room is
+`.stackOverflow` (STK-01). A program that stores `undefined` into its own cell and asks for the
+pointer again gets an arbitrary value there. The race check skips the cell (`Mem.isErrno`): an
+access by another thread is `.illegal` already.
+
+`pthread_create` and `pthread_kill` return their error, but the system calls under them
+(`__bsdthread_create`, `__pthread_kill`) also store it. A `pthread_create` that ran out of threads returned
+`EAGAIN` (35) with `ENOMEM` (12) in `errno` (observed on macOS 27.2.1, aarch64). Every other modelled libc
+call leaves the cell as it was; [OSK-02](premises.md#osk-02) gives the reason for each, and
+`tests/roadmap/os-threads/Check.lean` runs each call from `errno = 0`. The hand-written std models are not
+covered yet (ledger row [errno-std-hand-rows](engine-ledger.md#row-errno-std-hand-rows)).
 
 ## Malloc
 
-macOS `malloc`/`free`/`malloc_size` (user decision D1) reuse the allocator machinery of
+macOS `malloc`/`free`/`malloc_size` (user decision D1) reuse the heap steps of
 `ZigLean/Mem/Alloc.lean`. A `malloc` block is a `.heap` block made by `rawAlloc`, so it shares
-the attempt count and failure decision (`Mem.allocDenied`) with the model's `std.mem.Allocator`.
+the attempt count and failure decision (`Mem.allocDenied`) with the page mappings.
 It has `n + Env.mallocSlack i n` undefined bytes at a 16-byte-aligned address, or the call returns
 `null`. `free(p)` needs offset 0 of a live heap block. It is a write of all its bytes for the race
 check (`poisonFree`), then the block ends. A double free, a use after free, an inner pointer or a

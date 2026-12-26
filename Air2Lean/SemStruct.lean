@@ -127,12 +127,19 @@ theorem Typed.void (h : f.types[t]? = some .void) :
 theorem Typed.ptr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
     (hs : (size == "one" || size == "many" || size == "c") = true) :
     Typed f (n + 1) t Value.ptr Value.toPtr :=
-  .of_valOk (ty := .ptr size c u) (fun v => by simp only [valOkIn, h]) (fun _ => hs)
+  .of_valOk (ty := .ptr size c u)
+    (fun v => by
+      simp only [valOkIn, h]
+      cases v <;> simp_all [sliceFits, valOk]
+      rintro rfl; simp at hs) (fun _ => hs)
     (fun v hv => by cases v <;> simp_all [valOk, Value.toPtr]) fun _ => rfl
 
-theorem Typed.slice {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr "slice" c u)) :
-    Typed f (n + 1) t Value.slice Value.toSlice :=
-  .of_valOk (ty := .ptr "slice" c u) (fun v => by simp only [valOkIn, h]) (fun _ => rfl) (fun _ => valOk_slice) fun _ => rfl
+/-- A slice at 64-bit pointers: every length is a `usize` (`sliceFits`). -/
+theorem Typed.slice {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr "slice" c u))
+    (hw : f.dialect.ptrBytes = 8 := by rfl) : Typed f (n + 1) t Value.slice Value.toSlice :=
+  .of_valOk (ty := .ptr "slice" c u)
+    (fun v => by simp only [valOkIn, h]; cases v <;> simp [sliceFits, hw]) (fun _ => rfl)
+    (fun _ => valOk_slice) fun _ => rfl
 
 /-- An enum: its tag (`bits`), with the facts that a certificate states per enum. -/
 theorem Typed.enum {E : Type} {name : String} {tag : TyId} {ex : Bool} {fields : Array (String × Int)}
@@ -269,25 +276,83 @@ theorem Stored.void (h : f.types[t]? = some .void) :
     Stored f (n + 1) t (fun _ : Unit => Value.void) (inferInstance : Zig.Enc Unit) :=
   .of_via (by simp only [encOf, h]; rfl) fun _ => rfl
 
+/-- A float in memory: the encoding of the profile's byte order, alignment cap and words. -/
+theorem Stored.float {w : Nat} {fmt : FloatFmt} (h : f.types[t]? = some (.float w)) (hw : floatFmt? w = some fmt)
+    (hl : layoutOf f t = some ((floatEncAt f t fmt).size, (floatEncAt f t fmt).align)) :
+    Stored f (n + 1) t (Value.float fmt) (floatEncAt f t fmt) :=
+  .of_via (proj := floatLane fmt)
+    (by simp only [encOf, h, hw, Option.bind_some, floatEnc, hl, beq_self_eq_true, ↓reduceIte])
+    fun x => by simp [floatLane]
+
+/-! A pointer's dictionary is that of the profile's pointer width (`…At`, of any width). A 64-bit slice's is
+that of the byte order (`…At`, of either), and a 32-bit one's is little-endian (`…32`): its value is the widened
+slice. The certificates use the ones of 64-bit pointers (`hw`) and little endian (`ho`), ZigLean's global
+instances. -/
+
+theorem Stored.ptrAt {w : PtrWidth} {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
+    (hp : f.plainPtr t = true) (hw : ptrWidth? f = some w) : Stored f (n + 1) t Value.ptr (Zig.ptrEnc w) :=
+  .of_via (proj := ptrOf?) (by simp only [encOf, h, hp, ↓reduceIte]; exact ptrValEnc_of hw) fun _ => rfl
+
 theorem Stored.ptr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
-    (hp : f.plainPtr t = true) : Stored f (n + 1) t Value.ptr (inferInstance : Zig.Enc Zig.Ptr) :=
-  .of_via (by simp only [encOf, h, hp, ↓reduceIte]; rfl) fun _ => rfl
+    (hp : f.plainPtr t = true) (hw : ptrWidth? f = some .w64 := by rfl) :
+    Stored f (n + 1) t Value.ptr (inferInstance : Zig.Enc Zig.Ptr) := by
+  rw [← ptrEnc_w64]; exact .ptrAt h hp hw
+
+theorem Stored.sliceAt {o : Zig.ByteOrder} {size : String} {c : Bool} {u : TyId}
+    (h : f.types[t]? = some (.ptr size c u)) (hp : f.plainPtr t = false) (hs : f.plainSlice t = true)
+    (hw : ptrWidth? f = some .w64) (ho : byteOrder f = o) :
+    Stored f (n + 1) t Value.slice (Zig.sliceEncOf o) :=
+  .of_via (proj := sliceOf?)
+    (by simp only [encOf, h, hp, hs, Bool.false_eq_true, ↓reduceIte, sliceValEnc, sliceEncBy, hw, ho]) fun _ => rfl
+
+theorem Stored.slice32 {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
+    (hp : f.plainPtr t = false) (hs : f.plainSlice t = true) (hw : ptrWidth? f = some .w32)
+    (ho : byteOrder f = .little) :
+    Stored f (n + 1) t (fun s => Value.slice (wideSlice s)) (Zig.sliceEnc .w32) :=
+  .of_via (proj := fun v => (sliceOf? v).bind narrowSlice)
+    (by simp only [encOf, h, hp, hs, Bool.false_eq_true, ↓reduceIte, sliceValEnc, sliceEncBy, hw, ho])
+    narrowSlice_wideSlice
 
 theorem Stored.slice {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
-    (hp : f.plainPtr t = false) (hs : f.plainSlice t = true) :
-    Stored f (n + 1) t Value.slice (inferInstance : Zig.Enc Zig.Slice) :=
-  .of_via (by simp only [encOf, h, hp, hs, Bool.false_eq_true, ↓reduceIte]; rfl) fun _ => rfl
+    (hp : f.plainPtr t = false) (hs : f.plainSlice t = true) (hw : ptrWidth? f = some .w64 := by rfl)
+    (ho : byteOrder f = .little := by rfl) :
+    Stored f (n + 1) t Value.slice (inferInstance : Zig.Enc Zig.Slice) := by
+  rw [← sliceEncOf_little]; exact .sliceAt h hp hs hw ho
 
 /-- A C or `allowzero` pointer: address zero is the zero bytes. -/
+theorem Stored.nullPtrAt {w : PtrWidth} {size : String} {c : Bool} {u : TyId}
+    (h : f.types[t]? = some (.ptr size c u)) (hp : f.plainPtr t = false) (hs : f.plainSlice t = false)
+    (hn : f.nullPtr t = true) (hw : ptrWidth? f = some w) :
+    Stored f (n + 1) t Value.ptr (Zig.nullablePtrEncOf w) :=
+  .of_via (proj := ptrOf?)
+    (by simp only [encOf, h, hp, hs, hn, Bool.false_eq_true, ↓reduceIte]; exact nullPtrEnc_of hw) fun _ => rfl
+
 theorem Stored.nullPtr {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
-    (hp : f.plainPtr t = false) (hs : f.plainSlice t = false) (hn : f.nullPtr t = true) :
-    Stored f (n + 1) t Value.ptr Zig.nullablePtrEnc :=
-  .of_via (by simp only [encOf, h, hp, hs, hn, Bool.false_eq_true, ↓reduceIte]; rfl) fun _ => rfl
+    (hp : f.plainPtr t = false) (hs : f.plainSlice t = false) (hn : f.nullPtr t = true)
+    (hw : ptrWidth? f = some .w64 := by rfl) : Stored f (n + 1) t Value.ptr Zig.nullablePtrEnc := by
+  rw [← nullablePtrEncOf_w64]; exact .nullPtrAt h hp hs hn hw
+
+theorem Stored.nullSliceAt {o : Zig.ByteOrder} {size : String} {c : Bool} {u : TyId}
+    (h : f.types[t]? = some (.ptr size c u)) (hp : f.plainPtr t = false) (hs : f.plainSlice t = false)
+    (hn : f.nullPtr t = false) (hz : f.nullSlice t = true) (hw : ptrWidth? f = some .w64)
+    (ho : byteOrder f = o) : Stored f (n + 1) t Value.slice (Zig.nullableSliceEncAt o) :=
+  .of_via (proj := sliceOf?)
+    (by simp only [encOf, h, hp, hs, hn, hz, Bool.false_eq_true, ↓reduceIte, nullSliceEnc, sliceEncBy, hw, ho])
+    fun _ => rfl
+
+theorem Stored.nullSlice32 {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
+    (hp : f.plainPtr t = false) (hs : f.plainSlice t = false) (hn : f.nullPtr t = false)
+    (hz : f.nullSlice t = true) (hw : ptrWidth? f = some .w32) (ho : byteOrder f = .little) :
+    Stored f (n + 1) t (fun s => Value.slice (wideSlice s)) (Zig.nullableSliceEncOf .w32) :=
+  .of_via (proj := fun v => (sliceOf? v).bind narrowSlice)
+    (by simp only [encOf, h, hp, hs, hn, hz, Bool.false_eq_true, ↓reduceIte, nullSliceEnc, sliceEncBy, hw, ho])
+    narrowSlice_wideSlice
 
 theorem Stored.nullSlice {size : String} {c : Bool} {u : TyId} (h : f.types[t]? = some (.ptr size c u))
     (hp : f.plainPtr t = false) (hs : f.plainSlice t = false) (hn : f.nullPtr t = false)
-    (hz : f.nullSlice t = true) : Stored f (n + 1) t Value.slice Zig.nullableSliceEnc :=
-  .of_via (by simp only [encOf, h, hp, hs, hn, hz, Bool.false_eq_true, ↓reduceIte]; rfl) fun _ => rfl
+    (hz : f.nullSlice t = true) (hw : ptrWidth? f = some .w64 := by rfl)
+    (ho : byteOrder f = .little := by rfl) : Stored f (n + 1) t Value.slice Zig.nullableSliceEnc := by
+  rw [← nullableSliceEncAt_little]; exact .nullSliceAt h hp hs hn hz hw ho
 
 /-- An exhaustive enum: its tag, whose decode finds the tag's value (`ofInt`). -/
 theorem Stored.enum {E : Type} {name : String} {tag : TyId} {fields : Array (String × Int)} {s : Bool} {w : Nat}
@@ -370,17 +435,38 @@ theorem Stored.opt {α : Type} {c : TyId} {enc : α → Value} {e : Zig.Enc α}
     split <;> simp [Value.ofOpt]
 
 /-- An optional plain pointer: `null` is address zero. -/
-theorem Stored.optPtr {c : TyId} (h : f.types[t]? = some (.optional c)) (hp : f.plainPtr c = true) :
-    Stored f (n + 1) t (Value.ofOpt Value.ptr) (inferInstance : Zig.Enc (Option Zig.Ptr)) :=
-  ⟨optPtrEnc, by simp only [encOf, h, optEncOf, hp, ↓reduceIte], rfl, rfl,
-    fun a => by cases a <;> rfl, fun bs => congrArg (· <$> Zig.Enc.decode bs) (funext fun a => by cases a <;> rfl)⟩
+theorem Stored.optPtrAt {w : PtrWidth} {c : TyId} (h : f.types[t]? = some (.optional c)) (hp : f.plainPtr c = true)
+    (hw : ptrWidth? f = some w) : Stored f (n + 1) t (Value.ofOpt Value.ptr) (Zig.optPtrEnc w) :=
+  .of_via (proj := optProj ptrOf?) (by simp only [encOf, h, optEncOf, hp, ↓reduceIte]; exact optPtrEnc_of hw)
+    fun a => by cases a <;> rfl
+
+theorem Stored.optPtr {c : TyId} (h : f.types[t]? = some (.optional c)) (hp : f.plainPtr c = true)
+    (hw : ptrWidth? f = some .w64 := by rfl) :
+    Stored f (n + 1) t (Value.ofOpt Value.ptr) (inferInstance : Zig.Enc (Option Zig.Ptr)) := by
+  rw [← optPtrEnc_w64]; exact .optPtrAt h hp hw
 
 /-- An optional plain slice: `null` is an item pointer of address zero. -/
+theorem Stored.optSliceAt {o : Zig.ByteOrder} {c : TyId} (h : f.types[t]? = some (.optional c))
+    (hp : f.plainPtr c = false) (hs : f.plainSlice c = true) (hw : ptrWidth? f = some .w64)
+    (ho : byteOrder f = o) : Stored f (n + 1) t (Value.ofOpt Value.slice) (Zig.optSliceEncOf o) :=
+  .of_via (proj := optProj sliceOf?)
+    (by simp only [encOf, h, optEncOf, hp, hs, Bool.false_eq_true, ↓reduceIte, optSliceEnc, hw, ho])
+    fun a => by cases a <;> rfl
+
+theorem Stored.optSlice32 {c : TyId} (h : f.types[t]? = some (.optional c)) (hp : f.plainPtr c = false)
+    (hs : f.plainSlice c = true) (hw : ptrWidth? f = some .w32) (ho : byteOrder f = .little) :
+    Stored f (n + 1) t (Value.ofOpt fun s => Value.slice (wideSlice s)) (Zig.optSliceEnc .w32) :=
+  .of_via (proj := optProj fun v => (sliceOf? v).bind narrowSlice)
+    (by simp only [encOf, h, optEncOf, hp, hs, Bool.false_eq_true, ↓reduceIte, optSliceEnc, hw, ho])
+    fun
+      | none => rfl
+      | some s => congrArg (Option.map some) (narrowSlice_wideSlice s)
+
 theorem Stored.optSlice {c : TyId} (h : f.types[t]? = some (.optional c)) (hp : f.plainPtr c = false)
-    (hs : f.plainSlice c = true) :
-    Stored f (n + 1) t (Value.ofOpt Value.slice) (inferInstance : Zig.Enc (Option Zig.Slice)) :=
-  ⟨optSliceEnc, by simp only [encOf, h, optEncOf, hp, hs, Bool.false_eq_true, ↓reduceIte], rfl, rfl,
-    fun a => by cases a <;> rfl, fun bs => congrArg (· <$> Zig.Enc.decode bs) (funext fun a => by cases a <;> rfl)⟩
+    (hs : f.plainSlice c = true) (hw : ptrWidth? f = some .w64 := by rfl)
+    (ho : byteOrder f = .little := by rfl) :
+    Stored f (n + 1) t (Value.ofOpt Value.slice) (inferInstance : Zig.Enc (Option Zig.Slice)) := by
+  rw [← optSliceEncOf_little]; exact .optSliceAt h hp hs hw ho
 
 /-- The fields of the types `ts` at the offsets `offs`, stored as `ps`. -/
 def StoredFields {τ : Type} (f : Func) (n : Nat) (ts : List TyId) (offs : List Nat)

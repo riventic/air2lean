@@ -215,34 +215,37 @@ theorem sliceFree_plainSlice {f : Func} {n : Nat} {c : TyId} (h : sliceFree f n 
 
 theorem noFrag_intEnc {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)}
     (he : intEnc f s w = some e) (x : BitVec w) : noFrag (e.encode x) = true := by
-  have at_ : noFrag (@Zig.Enc.encode _ (intEncAt f w) x) = true := by
-    unfold intEncAt
-    cases f.dialect.endian
+  have at_ : ∀ e', intEncAt f w = e' → noFrag (e'.encode x) = true := by
+    intro e' h
+    unfold intEncAt at h
+    split at h <;> subst h
     · exact noFrag_padTo (noFrag_intBytes x) _
+    · exact noFrag_padTo (noFrag_intBytesOf _ x) _
     · exact noFrag_padTo (noFrag_intBytesOf _ x) _
   unfold intEnc at he
   split at he
-  · cases he; exact at_
+  · cases he; exact at_ _ rfl
   · split at he
     · cases he; exact noFrag_padTo (noFrag_intBytesOf _ _) _
-    · cases he; exact at_
+    · cases he; exact at_ _ rfl
     · cases he
 
 section
 variable {R : Zig.Ptr → Prop}
 
-theorem BytesIn.ptr {p : Zig.Ptr} (hp : R p) : BytesIn R (Zig.Enc.encode p) := by
+theorem BytesIn.ptr (w : Zig.PtrWidth) {p : Zig.Ptr} (hp : R p) : BytesIn R ((Zig.ptrEnc w).encode p) := by
   intro q i hm
-  change _ ∈ (Array.finRange 8).map (Zig.Byte.ptrFrag p) at hm
+  change _ ∈ ((Array.finRange 8).extract 0 w.bytes).map (Zig.Byte.ptrFrag p) at hm
   obtain ⟨_, _, he⟩ := Array.mem_map.1 hm
   cases he
   exact hp
 
-theorem BytesIn.nullPtr {p : Zig.Ptr} (hp : R p) : BytesIn R (Zig.nullablePtrEnc.encode p) := by
-  change BytesIn R (if p = Zig.Ptr.null then Array.replicate 8 (.int 0) else Zig.Enc.encode p)
+theorem BytesIn.nullPtr (w : Zig.PtrWidth) {p : Zig.Ptr} (hp : R p) :
+    BytesIn R ((Zig.nullablePtrEncOf w).encode p) := by
+  change BytesIn R (if p = Zig.Ptr.null then Array.replicate w.bytes (.int 0) else (Zig.ptrEnc w).encode p)
   split
-  · exact fun q i hm => by simp at hm
-  · exact BytesIn.ptr hp
+  · exact BytesIn.of_noFrag (noFrag_replicate_int _ 0)
+  · exact BytesIn.ptr w hp
 
 theorem BytesIn.append {a b : Array Zig.Byte} (ha : BytesIn R a) (hb : BytesIn R b) :
     BytesIn R (a ++ b) := fun q i hm => (Array.mem_append.1 hm).elim (ha q i) (hb q i)
@@ -330,19 +333,19 @@ theorem encIn_structEncOf {l : Option Layout} {n : Nat} {encs : Option (List (Zi
        exact encIn_struct _ _ _ fun p hp =>
          hs _ rfl _ (List.of_mem_zip hp).2)
 
-theorem encIn_optPtr : EncIn R optPtrEnc := by
-  unfold optPtrEnc
+theorem encIn_optPtr {f : Func} {e : Zig.Enc Value} (he : optPtrEnc f = some e) : EncIn R e := by
+  obtain ⟨pw, rfl⟩ := optPtrEnc_some he
   refine encIn_via _ _ _ fun v a hv ha => ?_
   cases v
   all_goals first
     | (cases ha; done)
     | skip
-  case optNone => cases ha; exact BytesIn.of_noFrag (noFrag_replicate_int 8 0)
+  case optNone => cases ha; exact BytesIn.of_noFrag (noFrag_replicate_int _ 0)
   case optSome w =>
     cases w
     all_goals first
       | (cases ha; done)
-      | (cases ha; exact BytesIn.ptr hv)
+      | (cases ha; exact BytesIn.ptr pw hv)
 
 theorem encIn_opt {e : Zig.Enc Value} (hn : EncIn R e) : EncIn R (optEnc e) := by
   unfold optEnc
@@ -366,8 +369,7 @@ theorem encIn_optEncOf {f : Func} {t c : TyId}
     (he0 : ∀ e', e0 = some e' → EncIn R e') : EncIn R e := by
   unfold optEncOf at he
   split at he
-  · cases he
-    exact encIn_optPtr
+  · exact encIn_optPtr he
   · split at he
     · next hps => rw [hsf] at hps; cases hps
     · repeat' split at he
@@ -431,18 +433,37 @@ theorem encIn_array (n : Nat) {e : Zig.Enc Value} (he : EncIn R e) : EncIn R (ar
     · cases ha
   · cases ha
 
-theorem encIn_packedEncOf {padKnown : Bool} {l : Option Layout} {d : Option PackedDict}
-    {e : Zig.Enc Value} (he : packedEncOf padKnown l d = some e) : EncIn R e := by
+/-- A packed value's bytes hold no pointer (`packedImage`). -/
+theorem noFrag_packedImage (s : PackedStore) (d : PackedDict) (v : Value) :
+    noFrag (packedImage s d v) = true := by
+  unfold packedImage
+  split
+  · exact noFrag_arrange _ (noFrag_maskedBytes _ _)
+  · exact noFrag_padTo (noFrag_arrange _ (noFrag_maskedBytes _ _)) _
+
+theorem noFrag_backingEnc (s : PackedStore) {w : Nat} (x : BitVec w) :
+    noFrag ((backingEnc s w).encode x) = true := by
+  generalize h : backingEnc s w = e
+  unfold backingEnc at h
+  split at h <;> subst h
+  · exact noFrag_arrange _ (noFrag_maskedBytes _ _)
+  · exact noFrag_padTo (noFrag_intBytesOf _ _) _
+
+theorem encIn_packedEncOf {f : Func} {t : TyId} {d : Option PackedDict}
+    {e : Zig.Enc Value} (he : packedEncOf f t d = some e) : EncIn R e := by
   unfold packedEncOf at he
-  repeat' split at he
-  all_goals first
-    | (cases he; done)
-    | (cases he
-       intro v _
-       change BytesIn R (if _ then _ else _)
-       split
-       · exact BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytes _)) _
-       · exact BytesIn.padTo (BytesIn.of_noFrag (noFrag_maskedBytes _ _)) _)
+  split at he
+  · next d' size align _ =>
+    dsimp only at he
+    split at he
+    · cases he
+      intro v _
+      change BytesIn R (if d'.det then _ else _)
+      split
+      · exact BytesIn.of_noFrag (noFrag_backingEnc _ _)
+      · exact BytesIn.of_noFrag (noFrag_packedImage _ _ _)
+    · cases he
+  · cases he
 
 theorem encIn_enum {f : Func} {s : Bool} {w : Nat} {e : Zig.Enc (BitVec w)}
     (he : intEnc f s w = some e) (exhaustive : Bool) (fields : Array (String × Int)) :
@@ -489,24 +510,42 @@ theorem encIn_vecEnc {α : Type} (n : Nat) (e : Zig.Enc (Zig.Vec α n)) (inj : �
     EncIn R (vecEnc n e inj proj) :=
   encIn_via _ _ _ fun _ a _ _ => h a
 
-/-- A vector of integer or `bool` lanes (`vecEncOf`) encodes into integer and undefined bytes. -/
+theorem noFrag_floatEncAt (f : Func) (t : TyId) (fmt : Zig.FloatFmt) (x : Zig.Float fmt) :
+    noFrag ((floatEncAt f t fmt).encode x) = true :=
+  noFrag_padTo (noFrag_arrangeWords _ _ (noFrag_maskedBytes _ _)) _
+
+/-- The lanes at their stride, each by a dictionary without pointer bytes. -/
+theorem encIn_strided {α : Type} (n a : Nat) (e : Zig.Enc α) (inj : α → Value) (proj : Value → Option α)
+    (h : ∀ x, noFrag (e.encode x) = true) : EncIn R (vecEnc n (@Zig.Vec.stridedEnc α e n a) inj proj) := by
+  refine encIn_vecEnc _ _ _ _ fun v => BytesIn.padTo (BytesIn.flatten fun b hb => ?_) _
+  obtain ⟨x, _, rfl⟩ := Array.mem_map.1 hb
+  exact BytesIn.of_noFrag (h x)
+
+/-- A vector of integer, float or `bool` lanes (`vecEncOf`) encodes into integer and undefined bytes. -/
 theorem encIn_vecEncOf {f : Func} {t : TyId} {n : Nat} {c : TyId} {e : Zig.Enc Value}
     (he : vecEncOf f t n c = some e) : EncIn R e := by
   unfold vecEncOf at he
   have he' := Option.eq_some_of_filter_eq_some he
   unfold vecLaneEnc at he'
+  dsimp only at he'
   split at he'
   · split at he'
     · obtain ⟨le, hle, rfl⟩ := Option.map_eq_some_iff.1 he'
-      refine encIn_vecEnc _ _ _ _ fun v => BytesIn.padTo (BytesIn.flatten fun b hb => ?_) _
-      obtain ⟨x, _, rfl⟩ := Array.mem_map.1 hb
-      exact BytesIn.of_noFrag (noFrag_intEnc hle x)
-    · split at he'
-      · cases he'
-        exact encIn_vecEnc _ _ _ _ fun _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytes _)) _
-      · cases he'
-  · split at he' <;> cases he' <;>
-      exact encIn_vecEnc _ _ _ _ fun _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytes _)) _
+      exact encIn_strided _ _ _ _ _ (noFrag_intEnc hle)
+    · cases he'
+  · split at he' <;> cases he'
+    exact encIn_vecEnc _ _ _ _ fun _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytesOf _ _)) _
+  · obtain ⟨fmt, _, he'⟩ := Option.bind_eq_some_iff.1 he'
+    split at he' <;> split at he' <;> cases he'
+    · exact encIn_strided _ _ _ _ _ (noFrag_floatEncAt f c fmt)
+    · exact encIn_vecEnc _ _ _ _ fun _ =>
+        BytesIn.padTo (BytesIn.of_noFrag (noFrag_arrange _ (noFrag_maskedBytes _ _))) _
+  · split at he'
+    · cases he'
+    · split at he' <;> cases he'
+      · exact encIn_vecEnc _ _ _ _ fun _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytes _)) _
+      · exact encIn_strided _ _ _ _ _ fun x => by cases x <;> exact noFrag_single rfl
+      · exact encIn_vecEnc _ _ _ _ fun _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_intBytesOf _ _)) _
   · cases he'
 
 theorem encIn_raw (size align : Nat) : EncIn R (rawEnc size align) := by
@@ -519,16 +558,12 @@ theorem encIn_raw (size align : Nat) : EncIn R (rawEnc size align) := by
 theorem encIn_untagged {f : Func} {t : TyId} {size align : Nat} {e : Zig.Enc Value}
     (h : untaggedEnc? f t size align = some e) : EncIn R e := by
   unfold untaggedEnc? at h
+  dsimp only at h
   repeat' split at h
   all_goals first
     | (cases h; done)
     | (cases h; exact encIn_raw _ _)
-    | (cases h
-       intro v _
-       cases v
-       all_goals first
-         | exact BytesIn.of_noFrag (noFrag_replicate_undef _)
-         | exact BytesIn.padTo (BytesIn.of_noFrag (noFrag_arrange _ (noFrag_maskedBytes _ _))) _)
+    | (cases h; exact fun v _ => BytesIn.of_noFrag (noFrag_packedImage _ _ v))
 
 /-- Every memory dictionary of `encOf` of a type without a slice is `EncIn R`. -/
 theorem encIn_encOf (f : Func) :
@@ -545,9 +580,10 @@ theorem encIn_encOf (f : Func) :
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_intEnc he0 a)
     · obtain ⟨fmt, _, he⟩ := Option.bind_eq_some_iff.1 he
       unfold floatEnc at he
+      dsimp only at he
       split at he
       · cases he
-        exact encIn_via _ _ _ fun _ a _ _ => BytesIn.padTo (BytesIn.of_noFrag (noFrag_maskedBytes _ _)) _
+        exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_floatEncAt f t fmt a)
       · cases he
     · cases he
       have hb : ∀ a, noFrag ((boolEnc f).encode a) = true := by
@@ -558,23 +594,23 @@ theorem encIn_encOf (f : Func) :
     · cases he
       exact encIn_via _ _ _ fun _ a _ _ => BytesIn.of_noFrag (noFrag_nil)
     · split at he
-      · cases he
+      · obtain ⟨pw, rfl⟩ := ptrValEnc_some he
         refine encIn_via _ _ _ fun v a hv ha => ?_
         cases v
         all_goals first
           | (cases ha; done)
-          | (cases ha; exact BytesIn.ptr hv)
+          | (cases ha; exact BytesIn.ptr pw hv)
       · split at he
         · next ht _ hps =>
           simp only [ht, Func.sliceTy, hps, Bool.true_or] at hsf
           cases hsf
         · split at he
-          · cases he
+          · obtain ⟨pw, rfl⟩ := nullPtrEnc_some he
             refine encIn_via _ _ _ fun v a hv ha => ?_
             cases v
             all_goals first
               | (cases ha; done)
-              | (cases ha; exact BytesIn.nullPtr hv)
+              | (cases ha; exact BytesIn.nullPtr pw hv)
           · split at he
             · next ht _ _ _ hns =>
               simp only [ht, Func.sliceTy, hns, Bool.or_true] at hsf
@@ -1913,8 +1949,9 @@ theorem memFree_loadAs (t : TyId) (al : Nat) :
     unfold withBoolEnc
     split <;> exact memFree_bind (hb _) fun _ _ => memFree_pure trivial
   · split
-    · exact memFree_bind (memFree_load (α := Zig.Ptr) (P := InGlobals f) (hg.roPtr hq) al
-        fun _ _ hbs hd => decode_ptr_in hbs hd) fun _ hp => memFree_pure hp
+    · exact withPtrEnc_ind (motive := MemFree m₀ _) (memFree_lift okR_stuck) fun w =>
+        memFree_bind (@memFree_load Zig.Ptr (Zig.ptrEnc w) _ _ (InGlobals f) _ (hg.roPtr hq) al
+          fun _ _ hbs hd => decode_ptr_in w hbs hd) fun _ hp => memFree_pure hp
     · exact memFree_loadEnc hg hq _ _
   · exact memFree_loadEnc hg hq _ _
 
@@ -1939,7 +1976,7 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
       · exact memFree_lift okR_stuck
     · unfold withBoolEnc; split <;> exact hs _ _
     · split
-      · exact hs _ _
+      · exact withPtrEnc_ind (motive := MemFree m₀ _) (memFree_lift okR_stuck) fun _ => hs _ _
       · unfold storeUndefEnc; split
         · exact hs _ _
         · exact memFree_lift okR_stuck
@@ -1954,7 +1991,7 @@ theorem memFree_storeAs (env : Env) (al : Nat) (v : Val) :
     · unfold withBoolEnc; split <;> exact hs _ _
     · split
       · exact henc _ _
-      · exact hs _ _
+      · exact withPtrEnc_ind (motive := MemFree m₀ _) (memFree_lift okR_stuck) fun _ => hs _ _
     · exact henc _ _
 
 theorem memFree_storeBitsAs (env : Env) (d : PackedDict) (host al off : Nat) (v : Val) :
@@ -2324,7 +2361,9 @@ theorem evalMem_memFree {m₀ : Mem} {f : Func} {V : InstId → Option (Array Va
   case sliceLen sv =>
     split
     · exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
-    · exact memFree_lift okR_stuck
+    · split
+      · exact memFree_liftBind (P := fun _ => True) (fun _ _ => trivial) fun _ _ => memFree_pure trivial
+      · exact memFree_lift okR_stuck
   case fieldParentPtr fp idx =>
     refine memFree_liftBind (ptrOperand_in h _) fun ⟨q, a⟩ hq => ?_
     split
@@ -3235,8 +3274,10 @@ theorem raceCheck_sub {m₀ m : Mem} (hm : UpToReads m₀ m) (hwf : m₀.ClockWf
     (h0 : raceCheck m₀ (VClock.bump (m₀.clocks[m₀.current]!) m₀.current) b o n .read = none)
     (hsub : o ≤ o' ∧ o' + n' ≤ o + n) :
     raceCheck m (VClock.bump (m.clocks[m.current]!) m.current) b o' n' .read = none := by
+  have hE : m.isErrno b = m₀.isErrno b := by
+    unfold Mem.isErrno; rw [show m.blocks = m₀.blocks from (congrArg Mem.blocks hm.rest :)]
   unfold raceCheck at h0 ⊢
-  rw [hm.solo]
+  rw [hm.solo, hE]
   split
   · rfl
   · rename_i hsolo

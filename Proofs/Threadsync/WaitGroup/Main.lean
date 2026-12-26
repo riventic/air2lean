@@ -189,11 +189,11 @@ theorem U_mainRmw {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {x₁ : X} {ord 
 
 omit [StructSite] in
 /-- **`main`'s next place** `g` keeps the threads' shape: at the same stage of the spawns, and
-joined (task 1) exactly at `j1`. -/
+with the same records of the tasks (`Ph.recs`). -/
 theorem shape_main {G : ThreadId → Gh} {m : Mem} {g : Gh} (h : Shape (fun u => (G u).2) m)
     (hm : g.2.ph.isMain = true) (h1 : (G 0).2.ph.rank ≤ 1 → g.2.ph.rank ≤ 1)
     (h2 : (G 0).2.ph = .sp1 → g.2.ph = .sp1)
-    (h3 : 3 ≤ (G 0).2.ph.rank → 3 ≤ g.2.ph.rank ∧ ((G 0).2.ph = .j1 ↔ g.2.ph = .j1)) :
+    (h3 : 3 ≤ (G 0).2.ph.rank → 3 ≤ g.2.ph.rank ∧ g.2.ph.recs = (G 0).2.ph.recs) :
     Shape (fun u => (upd G 0 g u).2) m := by
   obtain ⟨h00, -, hn, hc⟩ := h
   have hX : ∀ u, u ≠ 0 → upd G 0 g u = G u := fun u h => upd_ne _ _ h
@@ -205,9 +205,7 @@ theorem shape_main {G : ThreadId → Gh} {m : Mem} {g : Gh} (h : Shape (fun u =>
   · exact .inl ⟨a, h1 b, c, d⟩
   · exact .inr (.inl ⟨a, h2 b, c, d, f⟩)
   · obtain ⟨b', hj⟩ := h3 b
-    refine .inr (.inr ⟨a, b', c, d, ?_, k, fun hj' => kj (hj.mpr hj')⟩)
-    rw [show decide (g.2.ph = .j1) = decide ((G 0).2.ph = .j1) from decide_eq_decide.mpr hj.symm]
-    exact f
+    rw [hj]; exact .inr (.inr ⟨a, b', c, d, f, k, kj⟩)
 
 /-- **The protocol's invariant after `main`'s RMW at the group's state** (`U_mainRmw`, the lock's
 invariant relabelled: the counter does not read `main`'s place). -/
@@ -224,7 +222,7 @@ theorem inv_mainRmw {G : ThreadId → Gh} {rY : Res} {m m' : Mem} {rM : Res} {x�
     (hwx : x₀.ph.wa = true → x₁.ph.wa = true) (hwxk : x₀.wk = true → x₁.wk = true)
     (hwk₁ : x₁.wk = true → x₁.ph.wa = true) (hm : x₁.ph.isMain = true)
     (h1 : x₀.ph.rank ≤ 1 → x₁.ph.rank ≤ 1) (h2 : x₀.ph = .sp1 → x₁.ph = .sp1)
-    (h3 : 3 ≤ x₀.ph.rank → 3 ≤ x₁.ph.rank ∧ (x₀.ph = .j1 ↔ x₁.ph = .j1))
+    (h3 : 3 ≤ x₀.ph.rank → 3 ≤ x₁.ph.rank ∧ x₁.ph.recs = x₀.ph.recs)
     (hlast3 : x₁.wk = true → (G 1).2.ph.fd = true → (G 2).2.ph.fd = true →
       ∃ u, (G u).2.sx = true)
     (hdone : 6 ≤ x₁.ph.rank → (G 1).2.ph.fd = true ∧ (G 2).2.ph.fd = true ∧
@@ -464,10 +462,11 @@ theorem shape_spawn {G : ThreadId → Gh} {m : Mem} {k : ThreadId} {rM rP : Res}
       · show 3 ≤ (G' 0).2.ph.rank; rw [e0, h1]; decide
       · show (G' 1).2.ph.isTask = true; rw [eu 1 (by decide) (by decide)]; exact d
       · show (G' 2).2.ph.isTask = true; rw [ek]; rfl
-      · show (m.threads.push _)[1]? = some { spawner := 0, joined := decide ((G' 0).2.ph = Ph.j1) }
+      · show (m.threads.push _)[1]? = some (G' 0).2.ph.recs.1
         rw [hpush 1 (by omega), c, e0, h1]; rfl
-      · show (m.threads.push _)[2]? = _; rw [show 2 = m.threads.size by omega]; exact hnew
-      · show (G' 0).2.ph = .j1 → _
+      · show (m.threads.push _)[2]? = some (G' 0).2.ph.recs.2
+        rw [e0, h1, show 2 = m.threads.size by omega]; exact hnew
+      · show (G' 0).2.ph.recs.1.joined = true → _
         intro hj; rw [e0, h1] at hj; cases hj
     · have : 3 ≤ (G 0).2.ph.rank := b; rw [h0] at this; simp [Ph.rank] at this
 

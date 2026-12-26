@@ -109,6 +109,8 @@ def renFlat (ρ : InstId → InstId) : Op → Op
   | .floatConv a => .floatConv (renVal ρ a)
   | .floatFromInt a => .floatFromInt (renVal ρ a)
   | .intFromFloat s a => .intFromFloat s (renVal ρ a)
+  | .fastBin op a b => .fastBin op (renVal ρ a) (renVal ρ b)
+  | .fastUn op a => .fastUn op (renVal ρ a)
   | .isNull a => .isNull (renVal ρ a)
   | .isNonNull a => .isNonNull (renVal ρ a)
   | .optPayload a => .optPayload (renVal ρ a)
@@ -344,6 +346,8 @@ theorem noCell_of_valOkIn (f : Func) : ∀ n t v, valOkIn f n t v = true → v.n
     -- An `extern` or `packed` union: its bytes.
     · rfl
     · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.2
+    -- A pointer or slice (`sliceFits`).
+    · simp only [Bool.and_eq_true] at h; exact noCell_of_valOk _ _ h.1
     · exact noCell_of_valOk _ _ h
     · simp at h
 
@@ -1177,7 +1181,7 @@ theorem evalMem_cf (f : Func) (E : Env) (i : Inst) (hp : OkR (Value.noCell · = 
     (hb : ∀ s a, i.op = .bitcast s a → OkR (Value.noCell · = true) (operand f E a)) :
     ∀ m, OkR ((Value.noCell · = true) ∘ Prod.fst) ((evalMem f E i).run m) := by
   obtain ⟨id, ty, op⟩ := i
-  cases op <;> simp only [evalMem, loadAs, loadInt, withBoolEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
+  cases op <;> simp only [evalMem, loadAs, loadInt, withBoolEnc, withPtrEnc, alignTo, ptrOfAddr, nullPtrOfAddr, addrOf] <;>
   repeat' (first
     | with_reducible exact mok_castPtr (hb _ _ rfl) _
     | (with_reducible apply mok_bind; intro _)
@@ -1518,9 +1522,7 @@ theorem evalBound_frameFree (T : SpawnTargets Tgt) (f : Func) (E : Env) (fn : Th
     (args : List Val) : FrameFree (evalBound T f E fn worker args : Zig.CM Tgt Frame Value) := by
   simp only [evalBound, futexWait, Zig.spawnWithPolicyC, Zig.spawnC, Zig.spawnOutcomeC, Zig.assignmentChoiceC,
     Zig.joinC, Zig.detachC, Zig.futexWaitCancelableC, Zig.futexWaitCancelableCOf, Zig.futexWaitC, Zig.futexWaitCOf,
-    Zig.futexWakeC, Zig.osUnfairLockC, Zig.osUnfairLockTry, Zig.osUnfairWaitC, Zig.osUnfairUnlockC,
-    Zig.osUnfairReleaseC, Zig.osUnfairTryLockC, Zig.osUnfairTryC, Zig.threadFutexWakeC,
-    Zig.groupConcurrentWithPolicyC, Zig.groupConcurrentC, Zig.groupConcurrentOutcomeC, Zig.groupAwaitC,
+    Zig.futexWakeC, Zig.groupConcurrentWithPolicyC, Zig.groupConcurrentC, Zig.groupConcurrentOutcomeC, Zig.groupAwaitC,
     Zig.groupCancelC, Zig.groupRequestC, Zig.checkCancelC]
   repeat' (first
     | exact .pure _

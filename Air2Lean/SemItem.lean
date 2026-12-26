@@ -291,7 +291,8 @@ theorem loadAs_undef (f : Func) (t : TyId) {q : Zig.Ptr} (a : Nat) (hu : q.isUnd
   · unfold withBoolEnc
     split <;> exact .inr (hl _ _)
   · split
-    · exact .inr (hl _ _)
+    · exact withPtrEnc_ind (motive := fun x : MemM Value =>
+        (x.run m).run = none ∨ (x.run m).run = some (.error .illegal)) (.inl rfl) fun _ => .inr (hl _ _)
     · exact henc
   · exact henc
 

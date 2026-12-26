@@ -1510,6 +1510,15 @@ jobs:
           assert ': error' not in text and text.count('depends on axioms') == 3, text
           assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
           EOF
+          # A concurrent call's total statement (ConcM.deadline): what a weaker one would admit.
+          lake env lean tests/roadmap/sep-full/DeadlineCX.lean 2>&1 | tee "$RUNNER_TEMP/sep-full/deadline.log"
+          python3 - "$RUNNER_TEMP/sep-full/deadline.log" <<'EOF'
+          import re, sys
+          text = open(sys.argv[1]).read()
+          used = {a.strip() for group in re.findall(r'axioms: \[([^\]]*)\]', text) for a in group.split(',')}
+          assert ': error' not in text and text.count('axioms') == 10, text
+          assert used <= {'propext', 'Classical.choice', 'Quot.sound'}, text
+          EOF
           # An owned atomic word whose location has a message not covered by the recorded accesses
           # offers an old message to a pick's other choices: the message-coverage invariant
           # (Mem.MsgCov) excludes the memory, and the load's CTriple holds at an owned word.
@@ -1555,6 +1564,10 @@ jobs:
           bash tests/roadmap/loop-tactics/consume/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Consume.log"
           # Loops of pure functions that move a local by a term over it, the fold (P09).
           bash tests/roadmap/loop-tactics/fold/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Fold.log"
+          # Loops of pure functions whose iteration branches and calls: sums, a prefix, side exits (P09).
+          bash tests/roadmap/loop-tactics/branch/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Branch.log"
+          # Loops that reverse a range of a slice in place, from both ends (P09).
+          bash tests/roadmap/loop-tactics/swap/check.sh 2>&1 | tee "$RUNNER_TEMP/loop-tactics/Swap.log"
 
       # P09 retranslation: the clients of the generated loop invariants, translated by the other
       # Zig versions and with permuted struct fields, need a regeneration and no hand edit.
@@ -1931,13 +1944,6 @@ jobs:
         run: |
           set -euo pipefail
           bash tests/roadmap/noalias/check.sh
-      # Flagged float regions (F03, docs/research/F03.md): the regions the translator finds and why it
-      # rejects each, and the recorded native results against the model's permitted sets.
-      - name: Flagged float regions
-        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
-        run: |
-          set -euo pipefail
-          bash tests/roadmap/fast-math/check.sh
       # The proof-fixture package (docs/build-cache.md#proof-fixtures): two libraries with one
       # module name are refused (Lake would build one and pass both); a mutant counts only when
       # the module that must fail fails itself.
@@ -1946,7 +1952,7 @@ jobs:
         env:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 -m unittest discover -s tests/roadmap/fixtures-lake -p 'test_*.py' -v
-      # --allocator-model translated: page_allocator and FixedBufferAllocator clients translated
+      # Translated allocators: page_allocator and FixedBufferAllocator clients translated
       # down to the trusted posix.mmap boundary; retained P0-exporter AIR, no compiler run.
       - name: Translated allocators
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'native' && matrix.full && matrix.zig == '0.16.0' && !matrix.mutate }}
@@ -2110,6 +2116,13 @@ jobs:
           AIR2LEAN_NATIVE_ZIG: ${{ github.workspace }}/host-zig/zig
         run: bash tests/roadmap/map-adt/check.sh
 
+      # F03 (docs/research/F03.md): the generated flagged dot product, proved at every version under premise
+      # MTH-09; which regions the translator admits and why it rejects the others; mutants of the analysis,
+      # the model and the translation fail; the recorded native results are permitted by the model.
+      - name: Flagged float regions
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && !matrix.mutate && matrix.zig == '0.17.1' }}
+        run: bash tests/roadmap/fast-math/check.sh
+
       # F02: a numeric client proved for every `@exp` with the libm contract, over every Zig
       # version's translation; the platform's libm only by premise MTH-08; mutants of the
       # contract fail; which libm a program runs, and its errors, natively with stock 0.17.1.
@@ -2188,6 +2201,15 @@ jobs:
           set -euo pipefail
           lake build ZigLean air2lean
           bash tests/roadmap/registry-width/check.sh
+
+      # E03: the WASM host imports of ENV-04 bound at 32 bits, every Zig version; every other import and
+      # every CPython call is rejected. Committed AIR only.
+      - name: Host imports of a wasm module
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'inputs' && !matrix.mutate && matrix.zig == '0.16.0' }}
+        run: |
+          set -euo pipefail
+          lake build ZigLean air2lean
+          bash tests/roadmap/host-imports/check.sh
 
       # This checks committed Flow artifacts only: no production checkout, Zig export,
       # native reproduction, or claim about compiler preservation is part of this CI gate.
@@ -2305,6 +2327,13 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/io-clock/check.sh
 
+      # C04: a solver under a time budget over the translated `std.Io` (0.17.1, 0.16.0), for every `Io`
+      # with a monotone clock and every solver, with an implementation of each contract, a claim beyond
+      # the contracts and five mutants.
+      - name: Solver under a time budget (C04)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/deadline-budget/check.sh
+
       # C14: `reset` and a second use. std's `Io.Event` over every `Io` (0.17.1, 0.16.0) with a
       # client over every schedule and its mutants; `Thread.WaitGroup` (0.15.2, 0.14.1) with
       # `reset` and `isDone` meets its contract.
@@ -2331,6 +2360,18 @@ jobs:
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/cond-timed/check.sh
 
+      # OSL-01: macOS `os_unfair_lock_lock`/`_unlock`/`_trylock` as OS rows (every version), with kernel
+      # runs, `std.Thread.Mutex.tryLock` over them (0.15.2, 0.14.1) and a rejected own declaration.
+      - name: macOS os_unfair_lock rows (OSL-01)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/unfair-lock/check.sh
+
+      # C14: `Thread.RwLock` and `Thread.Semaphore` (0.15.2, 0.14.1; x86_64-linux and aarch64-linux) meet the
+      # contracts of the `Io` ones, with their clients, runs, two clients that break the protocol and mutants.
+      - name: Thread reader/writer lock and semaphore (C14)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/thread-rwlock/check.sh
+
       # Two nested mutexes with a lock order (engine ledger #two-lock-product): the client over
       # every `MutexImpl`, the wrong clients' negatives, and the mutants of its Zig source.
       - name: Two nested mutexes
@@ -2342,6 +2383,12 @@ jobs:
       - name: Store buffering client (C10)
         if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
         run: bash tests/roadmap/sc-order/check-store-buffer.sh
+
+      # C09, M01: a pointer published with a release store and read after an acquire load, from Zig
+      # source, for every allocator and schedule (ZigLean/Sep/Sync/ViewWords.lean), and its mutants.
+      - name: Pointer publication client (C09)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'lean' && matrix.full && !matrix.mutate }}
+        run: bash tests/roadmap/pointer-atomics/check-publish.sh
 
       # C14: the `Thread.*` contracts hold for `threadsync`'s 0.14.1 translation (built in the
       # golden row of 0.14.1); its mutants (a wrong futex op, a wrong clamp, a dropped wake), each in
@@ -2942,6 +2989,8 @@ jobs:
           python3 -I -B tests/roadmap/air-semantics/test_conformance.py
           # The atomic checks of SemArms.lean: their values are what native code gives.
           python3 -I -B tests/roadmap/air-semantics/test_native_atomics.py "$PWD/host-zig/zig"
+          # The committed exports of other targets on the cases observed natively there.
+          python3 -I -B tests/roadmap/air-semantics/conformance.py --targets
           python3 -I -B tests/roadmap/air-semantics/conformance.py --zig-version '${{ matrix.zig }}' \
             --air-dir "$RUNNER_TEMP/air-out" \
             --diff-out "$(cat '.lake/check-reports/${{ matrix.zig }}/diff-tree')/tests/diff/out" \
@@ -3084,10 +3133,6 @@ jobs:
               tests/roadmap/shared-reclamation/Runtime.lean heap-free-before-readers-joined stack-free-before-readers-joined
             lake env lean --run tests/roadmap/pointer-atomics/Generate.lean "$RUNNER_TEMP/pointer-atomics"
             lake env lean "$RUNNER_TEMP/pointer-atomics/PtrAtomics.lean"
-            # C09: semantic mutants of the pointer-publication client must be rejected.
-            lake env lean --run tests/roadmap/pointer-atomics/Mutants.lean
-            python3 -B scripts/mutation_kill_log.py --check tests/roadmap/pointer-atomics/Mutants.lean \
-              tests/roadmap/pointer-atomics/Mutants.lean relaxed-pointer-publish free-before-join
           fi
           # C05: sampled spurious-wake and cancelation schedules (no translation involved).
           lake env lean --run tests/roadmap/cancellation/Runtime.lean

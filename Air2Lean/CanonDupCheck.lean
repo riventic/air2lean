@@ -104,7 +104,9 @@ theorem evalMem_stillOp (f : Func) (env : Env) (id : InstId) (ty : TyId) {op : O
     simp only [evalMem]
     split
     · exact StillM.bind (StillM.lift _) fun _ => StillM.of_silent (Silent.pure _)
-    · exact StillM.lift _
+    · split
+      · exact StillM.bind (StillM.lift _) fun _ => StillM.of_silent (Silent.pure _)
+      · exact StillM.lift _
   case slicePtr sv =>
     simp only [evalMem]
     split

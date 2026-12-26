@@ -14,7 +14,7 @@ import ZigLean.Sep.Fsym.AutoWP
 fuel, in an environment where a spawn succeeds:
 
 - no run gives an error (`detachGlobal_safe`): no data race, no invalid handle, and `main` may end
-  without joining the worker (`checkJoinedByChild 0` passes with the worker detached);
+  without joining the worker (the leak check at `main`'s end passes with the worker detached);
 - a run that ends returns `7`, and the worker's handle was consumed by the detach (`released`: no
   join edge) (`detachGlobal_result`).
 
@@ -101,12 +101,11 @@ def proto : Proto Tgt Gh where
 
 /-- `main`'s post: the result, and the worker's handle consumed by the detach. -/
 def QM (v : BitVec 32) (_ : ThreadId → Gh) (m : Mem) (_ : Nat) : Prop :=
-  v = 7 ∧ joinedAll 0 m ∧ m.threads[1]? = some Rd
+  v = 7 ∧ allConsumed m ∧ m.threads[1]? = some Rd
 
 /-- Every thread record is consumed: `main`'s own, and the detached worker's. -/
-theorem joinedAll_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) {t : ThreadId} :
-    joinedAll t m := by
-  intro r hr _
+theorem allConsumed_of {G : ThreadId → Gh} {m : Mem} (hs : Shape G m.threads) : allConsumed m := by
+  intro r hr
   obtain ⟨i, hi, rfl⟩ := Array.getElem_of_mem hr
   have hget := Array.getElem?_eq_getElem hi
   obtain ⟨h0, ⟨_, _, -, hsz, -⟩ | ⟨-, -, hsz, h1, -⟩⟩ := hs
@@ -164,11 +163,6 @@ theorem kid_done {G : ThreadId → Gh} {m m' : Mem} {r r' rO : Res} {d : Bool} {
     exact ⟨h0, .inr ⟨rM, by rw [upd_ne _ _ (by decide)]; exact g0, hsz, h1, ⟨_, _, upd_self _ _ _⟩,
       fun w hw => by rw [upd_ne _ _ (by unfold ThreadId at *; omega)]; exact hn w hw⟩⟩
 
-/-- Every thread record is consumed, also after a step that keeps them. -/
-theorem joined_of {G : ThreadId → Gh} {m m' : Mem} (hi : proto.inv G m)
-    (hth : m'.threads = m.threads) {t : ThreadId} : joinedAll t m' :=
-  joinedAll_of_threads (joinedAll_of (Inv.shape hi)) hth
-
 theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId)
     (G : ThreadId → Gh) (m : Mem) (n : Nat) (hu : 0 < u) (hgu : G u = g) (hi : proto.inv G m) :
     proto.WP u (dispatch tgt) (proto.QKid u) G { m with current := u } n := by
@@ -178,7 +172,7 @@ theorem dispatch_spec (tgt : Tgt) (g : Gh) (hg : proto.init tgt g) (u : ThreadId
     obtain ⟨r, rfl⟩ := hg
     obtain ⟨rfl, hlt, rO, A, v, ho, hA, hs⟩ := kid_facts hi hu hgu
     unfold dispatch
-    fsym [writeSlot_spec hA v a, kid_done hi hgu, joined_of hi, Proto.QKid]
+    fsym [writeSlot_spec hA v a, kid_done hi hgu, Proto.QKid]
 
 /-! ## `main` -/
 
@@ -271,7 +265,7 @@ theorem main_spec (σ : Placement) (v : BitVec 32) (n : Nat) :
       · rw [upd_ne _ _ (by decide), upd_self]
       · rw [upd_ne _ _ (by unfold ThreadId at *; omega), upd_ne _ _ (by unfold ThreadId at *; omega)]
         exact hn₁ u (by unfold ThreadId at *; omega)
-    exact joinedAll_of hs
+    exact allConsumed_of hs
   · simp [Array.set!_eq_setIfInBounds, Array.getElem?_setIfInBounds_self_of_lt hlt]
 
 /-! ## Over all schedules -/
@@ -291,7 +285,7 @@ detach (`released`: no join edge). -/
 theorem detachGlobal_result (env : Env) (henv : env.spawn = .available) {σ : Placement} {v r : BitVec 32}
     {fuel : Nat} {o : Nat → Nat} {m : Mem}
     (h : (Sched.run env dispatch fuel o (detachGlobal v) (mem0 σ)).run = some (.ok (r, m))) :
-    r = 7 ∧ joinedAll 0 m ∧ m.threads[1]? = some Rd := by
+    r = 7 ∧ allConsumed m ∧ m.threads[1]? = some Rd := by
   obtain ⟨G, d, hv, hj, h1⟩ := run_sound (P := proto) env (Proto.of_available henv) dispatch
     (fun _ => .none) (fun tgt g hg u G m n hu hgu hi => dispatch_spec tgt g hg u G m n hu hgu hi)
     (fun _ _ _ _ _ h => h.2.1) (mem0_size σ) (fun n => main_spec σ v n) h

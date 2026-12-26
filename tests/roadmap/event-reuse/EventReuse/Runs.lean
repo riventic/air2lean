@@ -148,7 +148,7 @@ def mainWait [Ext] (t : Io_Timeout) : ConcM Tgt (Except ErrName Unit × Bool) :=
   | .ok a =>
     let r ← Io_Event_waitTimeout (box 4) io t
     let s ← Io_Event_isSet (box 4)
-    let _ ← ConcM.sync (Tgt := Tgt) (.join a)
+    ConcM.join a
     pure (r, s)
 
 /-- A run from the globals `gs` whose schedule's first choices are `l` (then option 0). The threads
