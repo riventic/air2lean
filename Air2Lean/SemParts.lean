@@ -496,7 +496,28 @@ theorem decode_nullSlice32_in {R : Zig.Ptr → Prop} (h0 : R Zig.Ptr.null) {bs :
   obtain ⟨p, l, hp, rfl⟩ := decode_slice_ptr (mk := Zig.SliceOf.mk) hd
   exact decode_nullPtr_in h0 .w32 (h.extract 0 4) hp
 
-theorem decodes_encVia {α : Type} {R : Zig.Ptr → Prop} {P : Value → Prop} {Q : α → Prop}
+/-- A decoded optional pointer is null or a decoded pointer. -/
+theorem decode_optPtr_in {R : Zig.Ptr → Prop} (w : Zig.PtrWidth) {bs : Array Zig.Byte} {p : Zig.Ptr}
+    (h : BytesIn R bs) (hd : ((Zig.optPtrEnc w).decode bs).run = some (.ok (some p))) : R p := by
+  change (if bs.extract 0 w.bytes == Array.replicate w.bytes (.int 0) then pure none
+    else some <$> (Zig.ptrEnc w).decode bs).run = some (.ok (some p)) at hd
+  exact decode_ptr_in w h (decode_orNull hd p rfl)
+
+/-- A decoded optional slice is null or a decoded slice, at 64-bit pointers of either byte order. -/
+theorem decode_optSlice_in {R : Zig.Ptr → Prop} (o : Zig.ByteOrder) {bs : Array Zig.Byte} {s : Zig.Slice}
+    (h : BytesIn R bs) (hd : ((Zig.optSliceEncOf o).decode bs).run = some (.ok (some s))) : R s.ptr := by
+  change (if bs.extract 0 8 == Array.replicate 8 (.int 0) then pure none
+    else some <$> (Zig.sliceEncOf o).decode bs).run = some (.ok (some s)) at hd
+  exact decode_slice_in o h (decode_orNull hd s rfl)
+
+/-- `decode_optSlice_in` at 32-bit pointers. -/
+theorem decode_optSlice32_in {R : Zig.Ptr → Prop} {bs : Array Zig.Byte} {s : Zig.Slice32}
+    (h : BytesIn R bs) (hd : ((Zig.optSliceEnc .w32).decode bs).run = some (.ok (some s))) : R s.ptr := by
+  change (if bs.extract 0 4 == Array.replicate 4 (.int 0) then pure none
+    else some <$> (Zig.sliceEnc .w32).decode bs).run = some (.ok (some s)) at hd
+  exact decode_slice32_in h (decode_orNull hd s rfl)
+
+theorem decodes_encVia{α : Type} {R : Zig.Ptr → Prop} {P : Value → Prop} {Q : α → Prop}
     {e : Zig.Enc α} (he : ∀ bs a, BytesIn R bs → (e.decode bs).run = some (.ok a) → Q a)
     (inj : α → Value) (proj : Value → Option α) (hinj : ∀ a, Q a → P (inj a)) :
     ∀ bs v, BytesIn R bs → ((encVia e inj proj).decode bs).run = some (.ok v) → P v := by
@@ -1084,12 +1105,12 @@ theorem decodes_optEncOf {R : Zig.Ptr → Prop} (hp : ∀ p, R p → P (.ptr p))
   unfold optEncOf at he
   split at he
   · obtain ⟨w, rfl⟩ := optPtrEnc_some he
-    exact h.decodes_optVia (fun _ p hbs hd => hp p (decode_ptr_in w hbs (decode_orNull hd p rfl))) _
+    exact h.decodes_optVia (e := Zig.optPtrEnc w) (fun _ p hbs hd => hp p (decode_optPtr_in w hbs hd)) _
   split at he
   · obtain ⟨o, rfl⟩ | rfl := optSliceEnc_some he
-    · exact h.decodes_optVia (fun _ s hbs hd => hs s (decode_slice_in o hbs (decode_orNull hd s rfl))) _
-    · exact h.decodes_optVia
-        (fun _ s hbs hd => hs (wideSlice s) (decode_slice32_in hbs (decode_orNull hd s rfl))) _
+    · exact h.decodes_optVia (e := Zig.optSliceEncOf o) (fun _ s hbs hd => hs s (decode_optSlice_in o hbs hd)) _
+    · exact h.decodes_optVia (e := Zig.optSliceEnc .w32)
+        (fun _ s hbs hd => hs (wideSlice s) (decode_optSlice32_in hbs hd)) _
   split at he
   · obtain ⟨⟨b, d⟩, _, rfl⟩ := Option.map_eq_some_iff.1 he
     exact decodes_encVia_of _ _ _ fun o => by
