@@ -220,7 +220,8 @@ def check_isa_coverage(binary, retained):
     rows = {arch: set(re.findall(r"`([^`]+)`", "".join(
         line.split("|")[2] for line in record.splitlines() if line.startswith(f"| {arch} "))))
         for arch in ("x86_64", "aarch64")}
-    assert rows["x86_64"] == {*table["instructions"], *table["string_instructions"]}, rows["x86_64"]
+    assert rows["x86_64"] == {*table["instructions"], *table["string_instructions"],
+                               *table["vector_instructions"]}, rows["x86_64"]
     assert rows["aarch64"] == set(table["aarch64_instructions"]), rows["aarch64"]
     # A02 phase 5: the `rep` string blocks are covered too, so no entry stays an opaque.
     assert "opaque" not in by_semantics, by_semantics

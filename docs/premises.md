@@ -1004,7 +1004,12 @@ their numbers are not used again.
      result at the operand width, a 32-bit register write zero-extended to 64 bits, an 8- or
      16-bit one keeping the upper bits. The model was written from the Intel SDM and the AMD
      APM by hand; it is not derived from a vendor's machine-readable specification (A02
-     decision 2, open).
+     decision 2, open). On `xmm` registers, each modelled vector instruction (`paddd` and
+     `palignr`, in the two-operand form and in the three-operand VEX form (`vpaddd`,
+     `vpalignr`), `sha256msg1`, `sha256msg2` and `sha256rnds2`, which takes the words of its two
+     rounds from the low half of `xmm0`) sets the low 128 bits of its destination to what
+     `Instr.step` computes with `ZigLean/Isa/X86Vector.lean`; nothing is said about the bits
+     above them (approved by the maintainer, 2026-12-26).
   2. *Faults.* `Instr.fault` is the instruction's whole fault set for register and declared
      memory operands: `div` raises #DE exactly for a zero divisor or a quotient that does not
      fit. A result that the architecture leaves open (`bsr`/`bsf` of zero, `bswap` of a 16-bit
@@ -1093,6 +1098,8 @@ their numbers are not used again.
   native probe of `tests/roadmap/asm-semantics` (`lzcnt(1) = 63`, `bsr(1) = 0`, `divl`, #DE;
   `rep stos` at every width and `rep movs` at 8 and 64 bits with DF = 0, both at 8 bits with
   DF = 1);
+  `tests/roadmap/asm-semantics/check-x86-vector.sh` does the same for the vector instructions
+  (an AMD EPYC and an Intel Core i7-12700H);
   the differential test runs the generated wrappers of `examples/asm` against the real inline
   asm on x86_64-linux (`scripts/diff.sh`, mutation (i) of `scripts/mutate.sh`); the asm
   harnesses compare every defined block with a second, independent interpretation of its

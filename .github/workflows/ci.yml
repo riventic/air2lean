@@ -3283,6 +3283,15 @@ jobs:
           lake build ZigLean Proofs.Asm.Effects
           bash tests/roadmap/asm-effects/check.sh
 
+      # A02: the vector instructions of the x86_64 model against the recorded native lines, with the
+      # designated mutants, and against this CPU if it has SHA and AVX (docs/research/A02.md).
+      - name: x86_64 vector instruction model native differential (A02)
+        if: ${{ !env.AIR2LEAN_REUSED && matrix.part == 'audit' && matrix.full && matrix.zig == '0.16.0' }}
+        run: |
+          set -euo pipefail
+          lake build Air2Lean.AsmIsaBlock
+          bash tests/roadmap/asm-semantics/check-x86-vector.sh "$GITHUB_WORKSPACE/host-zig/zig"
+
       # A02: aarch64 asm blocks as definitions over the instruction model. Exports of every version
       # for aarch64-linux and aarch64-macos, one retained translation, its proofs, CLI rejections.
       - name: aarch64 asm blocks (A02)
