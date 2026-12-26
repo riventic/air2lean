@@ -12187,6 +12187,41 @@
       },
       "block_sha256": "9447b9d810e5087a75eb02f0289ea19d481ae18f821351311c997889c1668037"
     },
+    "tests/roadmap/undef-values/check.sh#undef-constant-as-filler": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/undef-values/check.sh"
+      },
+      "block_sha256": "75a55732531d9e08f4805f56d9438196e2844286e4f173c12493c6a18f938136"
+    },
+    "tests/roadmap/undef-values/check.sh#undef-error-code-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/undef-values/check.sh"
+      },
+      "block_sha256": "75a55732531d9e08f4805f56d9438196e2844286e4f173c12493c6a18f938136"
+    },
+    "tests/roadmap/undef-values/check.sh#undef-operand-bytes-dropped": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/undef-values/check.sh"
+      },
+      "block_sha256": "75a55732531d9e08f4805f56d9438196e2844286e4f173c12493c6a18f938136"
+    },
+    "tests/roadmap/undef-values/check.sh#undef-optional-flag-ignored": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/undef-values/check.sh"
+      },
+      "block_sha256": "75a55732531d9e08f4805f56d9438196e2844286e4f173c12493c6a18f938136"
+    },
+    "tests/roadmap/undef-values/check.sh#undef-part-defined-by-copy": {
+      "killed_by": {
+        "kind": "check",
+        "target": "tests/roadmap/undef-values/check.sh"
+      },
+      "block_sha256": "75a55732531d9e08f4805f56d9438196e2844286e4f173c12493c6a18f938136"
+    },
     "tests/roadmap/union-field-write/mutations.py#decode-then-default": {
       "killed_by": {
         "kind": "check",

@@ -8,7 +8,7 @@ Engine features and fixes that proofs and libraries needed from `fsym`, and the 
 in for the missing ones. This is the recorded deletion plan that CLAUDE.md asks for: code cites a row as
 `ledger #<id>` (or ledger `` `<id>` ``), and `scripts/engine-ledger.py check` (preflight)
 fails on a citation of a row that does not exist and on a closed row cited as a workaround that is still
-there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 344 rows, 91 open.
+there. Data and rules: `assurance/engine-ledger.json`, `scripts/engine-ledger.py`. 344 rows, 90 open.
 
 A row closes when the engine part has landed and no workaround for it is left in the tree. A PR that adds
 a workaround adds or cites the row in the same PR; a PR that deletes the last workaround closes the row.
@@ -69,7 +69,6 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [fsym-step-budget](#row-fsym-step-budget) | a walk of straight-line code stops after 400 steps | A02 (software SHA-2, claude/a02-sha2-soft) | `tests/roadmap/std-sha2/StdSha2/Proofs.lean` | Delete the 24 `partN_spec` theorems, their `irreducible` attributes and `Rest` from tests/roadmap/std-sha2/StdSha2/Proofs.lean and `FromRound` from Rules.lean; `round256_spec` and `round512_spec` are then one `fsym` each, with `Added.sum` as a rule. The mutants then all fail in these two theorems, so mutations.py needs one copy for each fault of a function. |
 | [join-right-lock-families](#row-join-right-lock-families) | The right to join a thread is a resource only in programs whose threads share no word | lane c07-step2 (C07, 2026-12-25) | `Proofs/Models/Detach/Transfer.lean`, `Proofs/Models/Detach/Worker.lean`, `tests/roadmap/detached-threads/Detached/Global.lean` | The three proofs state a protocol of their own for a program without a shared word. Prove them by `ForkJoin.Rights`, as `tests/roadmap/detached-threads/Detached/Rights.lean` does, once its results also tell the detached thread's record (`detachGlobal_result`), and delete the protocols. |
 | [hint-folded-statement](#row-hint-folded-statement) | A rule given to `fsym` whose type is a folded statement is not read | P09 (claude/p09-host-loops, 2026-12-25) | `tests/roadmap/env-boundaries/EnvStd15/StdWriteSpec.lean`, `tests/roadmap/env-boundaries/FileClose/EnvStd15.lean`, `tests/roadmap/env-boundaries/ReadClose/EnvStd17.lean` | `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]` become `fsym [posix_read_spec]` and `fsym [posix_write_spec]`. |
-| [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated | A02 (software SHA-2, claude/a02-sha2-hash) | `tests/roadmap/std-sha2/StdSha2/Stream.lean` | Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`. |
 | [join-context-fact-copies](#row-join-context-fact-copies) | paths whose terms hold a proof from their own copy of a context fact do not join | A02 (CRC-32 client, claude/a02-land) | `tests/roadmap/asm-crc32/Crc32/Proofs.lean` | Delete `set_option maxHeartbeats` of `crc32cHard_spec` and `crc32Hard_spec` when their paths join and the walks fit the default limit. |
 | [ptr-from-int-held-block](#row-ptr-from-int-held-block) | `@ptrFromInt` of an address inside a held block has no rule that gives its pointer | X01 lane (2026-12-26, branch claude/x01-land) | - | - |
 | [errunion-local-record](#row-errunion-local-record) | a struct returned through an error-union local: `errSetOk`, one store per field, a load of the union | E03 (clocks that threads share, claude/e03-clock-frag) | `tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean`, `Proofs/Threadsync/TimerCases.lean` | Delete `laps_offsets`, `laps_setOk`, `lapsBytes`, `lapsBytes_decode` and `laps_load` from tests/roadmap/io-clock/IoClock/V0_17_1/Threads.lean (and the 0.16.0 copy), and `now_setOk` and `now_load` from Proofs/Threadsync/TimerCases.lean. |
@@ -368,6 +367,7 @@ same slug for different titles, preflight fails even after merging main. No shar
 | [state-if-under-ex](#row-state-if-under-ex) | The branch of a state's `if` keeps definitions folded under its existentials |
 | [arith-fact-foreign-unknown](#row-arith-fact-foreign-unknown) | `omega`'s facts can hold an unknown of another metavariable context (a panic message) |
 | [joined-return-test](#row-joined-return-test) | A joined path's fact on a returned error union's tag is not read |
+| [undef-field-return](#row-undef-field-return) | a function that returns a constant with an undefined field is not translated |
 | [errno-cell-access-rule](#row-errno-cell-access-rule) | No rule loads or stores the `errno` cell |
 | [p09-branch-loops](#row-p09-branch-loops) | The walks of loops whose iterations branch and call need arithmetic over aliases and differences in products, item facts of the context, Boolean conditions and a split on what an exit returns |
 | [noted-local-of-case](#row-noted-local-of-case) | A return stops at a `match`'s local that only a case of its plan has |
@@ -3458,15 +3458,11 @@ Deletion plan: `fsym [posix_read_spec fd]` and `fsym [posix_write_spec f.handle]
 <a id="row-undef-field-return"></a>
 ### #undef-field-return a function that returns a constant with an undefined field is not translated
 
-Status: **open**. Requester: A02 (software SHA-2, claude/a02-sha2-hash).
+Status: **closed**. Requester: A02 (software SHA-2, claude/a02-sha2-hash).
 
-Progress: 
+Historical note: DONE (claude/a02-undef-return). `Air2Lean/UndefFlow.lean` finds every value of the program that can have undefined parts: constants, stores, locals, block results, results and arguments of calls, and the aggregates, optionals, error unions and unions made of them. `Func.raw` lists them, and they are carried as `Zig.Bytes T` (docs/generated-code.md, "Values with undefined parts"); this replaces `rawFunctions`. A read of an undefined part is `.unspecified` as before. An undefined constant that a use needs whole is rejected. Fixture on all four versions, with native rows: tests/roadmap/undef-values. In the library, owned bytes that are no value split into pieces and join again (`EUpd.split_pieces`, `EUpd.join_pieces`, ZigLean/Sep/Mem/Struct.lean), and `free` takes the pieces (`FTotalTriple.free_room_pieces`). std's `hash` is translated and proved: `hash256_spec` and `hash512_spec` (tests/roadmap/std-sha2/StdSha2/Hash.lean) replace the theorems about `update; final`.
 
 Request: std's `Sha2x32.init` and `Sha2x64.init` end in `return Self{ .s = ..., .buf = undefined, .buf_len = 0, .total_len = 0 }`. The export has this as a `ret` of a constant with an `undefined` field, and the translator rejects the function on 0.14.1 to 0.17.1: "crypto.sha2.Sha2x32(...).init: inst 0: an `undefined` operand is outside the subset" (`checkUndefOperands`, Air2Lean/Check.lean). So no caller of `init` is translated, among them `hash`, and with them every std hash that starts from such a state. Reproducer: an export of tests/roadmap/std-sha2/sha2.zig that calls `sha2.Sha256.hash(ptr[0..len], out, .{})`. The value has a form already: a function whose result is only copied returns `Zig.Bytes T` (`rawFunctions`), and a store of the same constant writes the bytes of its undefined parts as undefined (`undefParts`). Wanted: `ret` (and `br`) of a partly undefined constant makes the function return `Zig.Bytes T` with these bytes; a caller that reads the whole value decodes it and stops with `.unspecified`, as for the raw functions there are.
-
-Workaround sites: `tests/roadmap/std-sha2/StdSha2/Stream.lean`
-
-Deletion plan: Translate `hash` in tests/roadmap/std-sha2/sha2.zig and replace `digest256_spec` and `digest512_spec`, which state `update; final` from the state that `init` makes, by theorems about `hash`.
 
 <a id="row-join-context-fact-copies"></a>
 ### #join-context-fact-copies paths whose terms hold a proof from their own copy of a context fact do not join

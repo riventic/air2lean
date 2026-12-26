@@ -34,38 +34,40 @@ theorem copyAlloc_eq (f : Func) (a : InstId) (pt : TyId) :
       cntBody (fun i => copyCast a i.op && !onlyUses readUse f (f.types.size + 1) i.id i.ty)
         f.body.toList == 0) := rfl
 
-/-- `f` with the body `b`, everything else unchanged. -/
-def _root_.Air2Lean.Func.withBody (f : Func) (b : Array Inst) : Func := { f with body := b }
+/-- `f` with the body `b`, everything else unchanged but, if the body has other instruction IDs, the
+values carried as bytes (`Func.raw`), which `Sem` does not read. -/
+def _root_.Air2Lean.Func.withBody (f : Func) (b : Array Inst) (raw : RawValues := f.raw) : Func :=
+  { f with body := b, raw }
 
 variable {M : Type → Type} {Tgt : Type}
 
 section WithBody
-variable (f : Func) (b : Array Inst)
+variable (f : Func) (b : Array Inst) {raw : RawValues}
 
-theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b) env v = operand f env v := rfl
+theorem operand_withBody (env : Env) (v : Val) : operand (f.withBody b raw) env v = operand f env v := rfl
 
-theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b) env v = cellVal f env v := rfl
+theorem cellVal_withBody (env : Env) (v : Val) : cellVal (f.withBody b raw) env v = cellVal f env v := rfl
 
 theorem refStore_withBody (env : Env) (p v : Val) :
-    refStore (f.withBody b) env p v = refStore f env p v := rfl
+    refStore (f.withBody b raw) env p v = refStore f env p v := rfl
 
 theorem errUnionOperand_withBody (env : Env) (v : Val) :
-    errUnionOperand (f.withBody b) env v = errUnionOperand f env v := rfl
+    errUnionOperand (f.withBody b raw) env v = errUnionOperand f env v := rfl
 
 theorem sliceOperand_withBody (env : Env) (v : Val) :
-    sliceOperand (f.withBody b) env v = sliceOperand f env v := rfl
+    sliceOperand (f.withBody b raw) env v = sliceOperand f env v := rfl
 
 theorem indexOperand_withBody (env : Env) (v : Val) :
-    indexOperand (f.withBody b) env v = indexOperand f env v := rfl
+    indexOperand (f.withBody b raw) env v = indexOperand f env v := rfl
 
-theorem itemLayout_withBody (t : TyId) (a : Nat) : itemLayout (f.withBody b) t a = itemLayout f t a := rfl
+theorem itemLayout_withBody (t : TyId) (a : Nat) : itemLayout (f.withBody b raw) t a = itemLayout f t a := rfl
 
-theorem tyOf_withBody (t : TyId) : tyOf (f.withBody b) t = tyOf f t := rfl
+theorem tyOf_withBody (t : TyId) : tyOf (f.withBody b raw) t = tyOf f t := rfl
 
-theorem pointee_withBody (t : TyId) : pointee? (f.withBody b) t = pointee? f t := rfl
+theorem pointee_withBody (t : TyId) : pointee? (f.withBody b raw) t = pointee? f t := rfl
 
-theorem cellWrite_withBody : cellWrite (f.withBody b) = cellWrite f := by
-  have h : Value.setPart (f.withBody b) = Value.setPart f := by
+theorem cellWrite_withBody : cellWrite (f.withBody b raw) = cellWrite f := by
+  have h : Value.setPart (f.withBody b raw) = Value.setPart f := by
     funext w p
     induction p with
     | nil => rfl
@@ -73,56 +75,56 @@ theorem cellWrite_withBody : cellWrite (f.withBody b) = cellWrite f := by
   funext t c x p
   cases p <;> simp only [cellWrite, h, pointee_withBody]
 
-theorem cellField_withBody : cellField? (f.withBody b) = cellField? f := rfl
+theorem cellField_withBody : cellField? (f.withBody b raw) = cellField? f := rfl
 
 /-- An address has only the uses that `u` admits in `f` with the body `b` exactly when it has in `f`, if the
 tests of its uses count alike, each under the hypothesis that the uses of the field pointers agree. -/
 theorem onlyUses_congr (u : InstId → Op → Bool)
-    (h : ∀ n, (∀ a t, onlyUses u (f.withBody b) n a t = onlyUses u f n a t) → ∀ a t,
-      cntBody (notUse u (f.withBody b) n a t) b.toList = cntBody (notUse u f n a t) f.body.toList) :
-    ∀ n a t, onlyUses u (f.withBody b) n a t = onlyUses u f n a t
+    (h : ∀ n, (∀ a t, onlyUses u (f.withBody b raw) n a t = onlyUses u f n a t) → ∀ a t,
+      cntBody (notUse u (f.withBody b raw) n a t) b.toList = cntBody (notUse u f n a t) f.body.toList) :
+    ∀ n a t, onlyUses u (f.withBody b raw) n a t = onlyUses u f n a t
   | 0, _, _ => by simp only [onlyUses]
   | n + 1, a, t => by
     have := h n (onlyUses_congr u h n) a t
     simp only [onlyUses]
     exact congrArg (· == 0) this
 
-theorem layoutOf_withBody : layoutOf (f.withBody b) = layoutOf f := rfl
+theorem layoutOf_withBody : layoutOf (f.withBody b raw) = layoutOf f := rfl
 
-theorem ptrAlignOf_withBody (t : TyId) : ptrAlignOf (f.withBody b) t = ptrAlignOf f t := rfl
+theorem ptrAlignOf_withBody (t : TyId) : ptrAlignOf (f.withBody b raw) t = ptrAlignOf f t := rfl
 
 /-- An `alloc` that has the same class with the body `b` binds the same address in the same frame. -/
 theorem allocVal?_withBody (c : Ctx M) {i : Inst}
-    (h : copyAlloc (c.func.withBody b) i.id i.ty = copyAlloc c.func i.id i.ty) :
-    allocVal? (c.func.withBody b) c.slots i = allocVal? c.func c.slots i := by
+    (h : copyAlloc (c.func.withBody b raw) i.id i.ty = copyAlloc c.func i.id i.ty) :
+    allocVal? (c.func.withBody b raw) c.slots i = allocVal? c.func c.slots i := by
   simp only [allocVal?, h]
 
 /-- An `alloc` that has the same class with the body `b` has the same stack block. -/
-theorem slotOf_withBody {i : Inst} (hr : regAlloc (f.withBody b) i.id i.ty = regAlloc f i.id i.ty)
-    (h : copyAlloc (f.withBody b) i.id i.ty = copyAlloc f i.id i.ty) :
-    slotOf (f.withBody b) i = slotOf f i := by
+theorem slotOf_withBody {i : Inst} (hr : regAlloc (f.withBody b raw) i.id i.ty = regAlloc f i.id i.ty)
+    (h : copyAlloc (f.withBody b raw) i.id i.ty = copyAlloc f i.id i.ty) :
+    slotOf (f.withBody b raw) i = slotOf f i := by
   simp only [slotOf, hr, h, pointee_withBody, layoutOf_withBody, ptrAlignOf_withBody]
 
 theorem selectorOf_withBody (env : Env) (v : Val) :
-    selectorOf (f.withBody b) env v = selectorOf f env v := rfl
+    selectorOf (f.withBody b raw) env v = selectorOf f env v := rfl
 
 theorem caseHit_withBody (env : Env) (x : Value) (sc : SwitchCase) :
-    caseHit (f.withBody b) env x sc = caseHit f env x sc := rfl
+    caseHit (f.withBody b raw) env x sc = caseHit f env x sc := rfl
 
-theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b) env i = evalMem f env i := by
+theorem evalMem_withBody (env : Env) (i : Inst) : evalMem (f.withBody b raw) env i = evalMem f env i := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> rfl
 
 theorem evalStep_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (i : Inst) :
-    (evalStep (f.withBody b) env i : StateT Frame M Value) = evalStep f env i := by
+    (evalStep (f.withBody b raw) env i : StateT Frame M Value) = evalStep f env i := by
   obtain ⟨id, ty, op⟩ := i
   cases op <;> rfl
 
 theorem retLoadVal_withBody [Monad M] [BodyMonad M Tgt] (env : Env) (id : InstId) (p : Val) :
-    (retLoadVal (f.withBody b) env id p : StateT Frame M Value) = retLoadVal f env id p := rfl
+    (retLoadVal (f.withBody b raw) env id p : StateT Frame M Value) = retLoadVal f env id p := rfl
 
 theorem valOkIn_withBody (n : Nat) (t : TyId) (v : Value) :
-    valOkIn (f.withBody b) n t v = valOkIn f n t v := by
+    valOkIn (f.withBody b raw) n t v = valOkIn f n t v := by
   induction n generalizing t v with
   | zero => rfl
   | succ n ih =>
@@ -131,7 +133,7 @@ theorem valOkIn_withBody (n : Nat) (t : TyId) (v : Value) :
     split <;> (try rw [ih]) <;> (try simp only [ih]) <;> rfl
 
 theorem argsOk_withBody (ts : List TyId) (args : List Value) :
-    argsOk (f.withBody b) ts args = argsOk f ts args := by
+    argsOk (f.withBody b raw) ts args = argsOk f ts args := by
   induction ts generalizing args with
   | nil => cases args <;> rfl
   | cons t ts ih =>
@@ -140,11 +142,11 @@ theorem argsOk_withBody (ts : List TyId) (args : List Value) :
     | cons v vs => simp only [argsOk, valOkIn_withBody, ih]; rfl
 
 theorem iteration_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) {α : Type} (body : StateT Frame M α) :
-    iteration { c with func := c.func.withBody b } body = iteration c body := rfl
+    iteration { c with func := c.func.withBody b raw } body = iteration c body := rfl
 
 theorem callValue_withBody [Monad M] [BodyMonad M Tgt] (c : Ctx M) (env : Env) (name : String)
     (worker : Option String) (args : Array Val) :
-    (callValue { c with func := c.func.withBody b } env name worker args : StateT Frame M Value) =
+    (callValue { c with func := c.func.withBody b raw } env name worker args : StateT Frame M Value) =
       callValue c env name worker args := rfl
 
 end WithBody

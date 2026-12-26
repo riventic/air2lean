@@ -213,10 +213,14 @@ decreasing_by
 
 end
 
-/-- `f` with its body renamed (`Func.withBody`: everything but the body reads the same,
-`SemRewrite`). -/
+/-- The values carried as bytes with their instructions renamed. -/
+def renRaw (ρ : InstId → InstId) (r : RawValues) : RawValues :=
+  { r with insts := r.insts.map ρ, locals := r.locals.map ρ }
+
+/-- `f` with its body and the values carried as bytes renamed (`Func.withBody`: everything but the
+body reads the same, `SemRewrite`). -/
 abbrev renFunc (ρ : InstId → InstId) (f : Func) : Func :=
-  f.withBody (renBody ρ f.body.toList).toArray
+  f.withBody (renBody ρ f.body.toList).toArray (renRaw ρ f.raw)
 
 /-- An `alloc` with its size and alignment, or its block, renamed. -/
 def renSlot {α : Type} (ρ : InstId → InstId) (s : InstId × α) : InstId × α := (ρ s.1, s.2)
@@ -2930,7 +2934,7 @@ theorem execBody_sim : ∀ l env, InvEnv c.func env → BodyOk c.func l →
     have hc := fun a ha => topVals_clear (a := a) (BodyOk.cons hreg).1 ha (by simp) (by simp) (by simp) (by simp)
     have hcall : (callValue (renCtx ρ c) (renEnv ρ env) name sp (args.map (renVal ρ)) : StateT Frame M Value) =
         callValue c env name sp args := by
-      show callValue { c with func := c.func.withBody _ } _ _ _ _ = _
+      show callValue { c with func := c.func.withBody _ (renRaw ρ c.func.raw) } _ _ _ _ = _
       rw [callValue_withBody]
       exact callValue_congr c name sp (renVal ρ) args fun v hv =>
         agree_of_clear hρ hinv v fun b hb => hc b hb v (List.mem_cons_of_mem _ hv)
