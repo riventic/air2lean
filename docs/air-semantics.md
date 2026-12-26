@@ -729,19 +729,18 @@ names on a line of their own; `laneElemPtrs` is bound in `=`. The other fired re
 trusted. The drop theorem ([below](#generic-drop-theorems-and-native-binding)) is bound by
 `CanonCertificate.ubDropBound`, which rejects a drop that rests on a step `Sem` leaves stuck.
 
-What is still trusted, over the tracked AIR of 2026-12-25 (the fired rewrites of the 17,214
+What is still trusted, over the tracked AIR of 2026-12-26 (the fired rewrites of the 20,139
 functions that `Raw.canonicalizeTraced` normalizes, each bound or not by `boundRel`):
 
 | Rewrite | Functions trusted | Functions bound | Why the rest stays trusted |
 |---|---|---|---|
-| `forwardReadOnlyCopies` | 1,121 | 4,302 | a field or slice-field projection of the copy, or a folded item pointer |
-| `laneElemPtrs` | 180 | 0 | lane pointers are outside `Sem` |
-| `dropDeadAllocPlaceholders` | 110 | 0 | the theorem is vacuous: `Sem` is stuck at the placeholder |
-| `itemReads` | 57 | 1,096 | the third pattern, a whole-array or vector `load` then `array_elem_val` |
-| `dropDeadRuntimeLanePtrs` | 26 | 0 | the theorem is vacuous for a bit-pointer |
+| `forwardReadOnlyCopies` | 770 | 6,448 (`⊑`) | the length of a copied slice, a field of a copied packed struct or union, or a part of a slice item (`s[i].f`) |
+| `itemReads` | 67 | 1,288 (`≼`) | the third pattern, a whole-array or vector `load` then `array_elem_val` |
+| `dropDeadAllocPlaceholders` | 28 | 82 (`≼`) | a pointer formed from the placeholder that `Sem` leaves stuck: a field pointer into the payload of an optional or error union, or a bit-pointer it does not model |
 
-`versionTags` (3,517), `errTraces` (24), `argRanks` (842), `boolOps` (120), `dropTrueChecks` (529),
-`renumber` (17,123) and `sinkPastChecks` (20) are bound wherever they fire.
+`laneElemPtrs` (180), `versionTags` (4,332), `errTraces` (24), `argRanks` (1,175), `boolOps` (143),
+`dropTrueChecks` (834), `dropDeadRuntimeLanePtrs` (26, `≼`),
+`renumber` (20,046) and `sinkPastChecks` (20) are bound wherever they fire.
 
 Each certificate's report names, for every function of the program, the rewrites that fired on
 it, as a line ``* `<fn>` trusted-Canon: <passes>`` (or `none`), in pipeline order. `Raw.canonicalizeTraced`
