@@ -23114,7 +23114,7 @@ theorem air_vBits_w5 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) :
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vBits_k5 (laneEnv [(3, [(Value.int false 32) a]), (3, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vBits_k5, air_sem]
 attribute [local air_sem ↓] air_vBits_ok0
-attribute [local air_sem] air_vBits_v2 air_vBits_v3 air_vBits_v4 air_vBits_v5 air_vBits_w2 air_vBits_k2 air_vBits_w3 air_vBits_k3 air_vBits_w4 air_vBits_k4 air_vBits_w5 air_vBits_k5
+attribute [local air_sem] air_vBits_v2 air_vBits_w2 air_vBits_k2 air_vBits_v3 air_vBits_w3 air_vBits_k3 air_vBits_v4 air_vBits_w4 air_vBits_k4 air_vBits_v5 air_vBits_w5 air_vBits_k5
 
 theorem air_vBits_slots : slotsOf air_vBits = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vBits_slots
@@ -23203,7 +23203,7 @@ theorem air_vMinMax_w4 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4)
       Value.ofVec (Value.int true 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vMinMax_k4 (laneEnv [(3, [(Value.int true 32) a]), (3, [(Value.int true 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vMinMax_k4, air_sem]
 attribute [local air_sem ↓] air_vMinMax_ok0
-attribute [local air_sem] air_vMinMax_v2 air_vMinMax_v3 air_vMinMax_v4 air_vMinMax_w2 air_vMinMax_k2 air_vMinMax_w3 air_vMinMax_k3 air_vMinMax_w4 air_vMinMax_k4
+attribute [local air_sem] air_vMinMax_v2 air_vMinMax_w2 air_vMinMax_k2 air_vMinMax_v3 air_vMinMax_w3 air_vMinMax_k3 air_vMinMax_v4 air_vMinMax_w4 air_vMinMax_k4
 
 theorem air_vMinMax_slots : slotsOf air_vMinMax = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vMinMax_slots
@@ -23302,7 +23302,7 @@ theorem air_vShift_w5 (va : Zig.Vec (BitVec 32) 4) (vb : Zig.Vec (BitVec 32) 4) 
       Value.ofVec (Value.int false 32) <$> Zig.Vec.map2M (fun a b => (Value.toBV 32) <$> air_vShift_k5 (laneEnv [(4, [(Value.int false 32) a]), (4, [(Value.int false 32) b])] 0)) va vb :=
   laneStep_map2 (Value.toBV 32) fun a b => by simp only [air_vShift_k5, air_sem]
 attribute [local air_sem ↓] air_vShift_ok0
-attribute [local air_sem] air_vShift_v2 air_vShift_v3 air_vShift_v4 air_vShift_v5 air_vShift_w2 air_vShift_k2 air_vShift_w3 air_vShift_k3 air_vShift_w4 air_vShift_k4 air_vShift_w5 air_vShift_k5
+attribute [local air_sem] air_vShift_v2 air_vShift_w2 air_vShift_k2 air_vShift_v3 air_vShift_w3 air_vShift_k3 air_vShift_v4 air_vShift_w4 air_vShift_k4 air_vShift_v5 air_vShift_w5 air_vShift_k5
 
 theorem air_vShift_slots : slotsOf air_vShift = [] := slotsOf_flat 1 (by decide +kernel)
 attribute [local air_sem ↓] air_vShift_slots
