@@ -6172,8 +6172,8 @@ theorem ptrProject_add_zero (p : Zig.Ptr) : Zig.ptrProject p (·.add 0) = pure p
   rfl
 
 /-- An item projection by no bytes is the pointer itself (no instruction natively). -/
-theorem ptrProject_elem_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (·.elem size 0) = pure p := by
-  have : (fun q : Zig.Ptr => q.elem size 0) = (·.add 0) := by
+theorem ptrProject_elem_zero (p : Zig.Ptr) (size : Nat) : Zig.ptrProject p (·.elem size 0#64) = pure p := by
+  have : (fun q : Zig.Ptr => q.elem size 0#64) = (·.add 0) := by
     funext q; simp [Zig.Ptr.elem]
   rw [this, ptrProject_add_zero]
 
