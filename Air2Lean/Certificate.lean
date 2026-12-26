@@ -1603,6 +1603,13 @@ after it, so a loop body over structures can exceed the default step limit (1000
 def stepOpt (f : Func) (opt : String := "") : String :=
   opt ++ if (structTys f).isEmpty then "" else " (maxSteps := 2000000)"
 
+/-- The budget of the step of `f`. Every state after the entry has the frees of all stack blocks at its
+returns, so the cost of a normalization grows with their number: Lean's default for each block and for the
+rest. -/
+def stepBudget (f : Func) : Array String :=
+  let blocks := (Sem.slotsOf f).length
+  if blocks ≤ 1 then #[] else #[s!"set_option maxHeartbeats {200000 * (blocks + 1)} in"]
+
 def hasTry (f : Func) : Bool := (allInsts f.body).any (·.op matches .«try» ..)
 
 /-- The last alternatives of the `repeat (first …)` that closes a normalized step (`set`: its simp
@@ -3181,7 +3188,7 @@ def callersCert (callers views table : Array Func) (shapes : Array (String × Ce
       let s := sig f
       let calleeLemmas := lemmasOf f ++ ((callsOf f).toList.flatMap fun g =>
         [s!"typed_{stem g}_ok"]).eraseDups
-      let stmt := #[
+      let stmt := stepBudget f ++ #[
         s!"/-- `{f.name}`: the AIR semantics of the decoded function, with `callGen` answering its calls,",
         "equals the generated definition. -/",
         s!"theorem {d}_step {s.binders} (m : Zig.Mem) :",
@@ -3416,7 +3423,7 @@ def concCert (conc frag : Array Func) (spawn : CertSpawn) (shapes : Array (Strin
       ["spawn_policy", "Option.toList_none", "Value.items?_ofList"] ++
         ((covered.filter fun t => (spawnsIn f).contains t.f.name).map fun t => s!"target_{declOf t.f}").toList
     let rhs := s!"{encMap s} <$> {genName f} {s.argNames}"
-    let stmt := #[
+    let stmt := stepBudget f ++ #[
       s!"/-- `{f.name}`: the tree of the AIR semantics{if calls then ", with the generated program answering its calls," else " (under any call oracle)"} equals the generated definition's. -/",
       s!"theorem {d}_step {if calls then "" else s!"(call : {O}) "}{s.binders} :",
       s!"    execFunc program {oracle} {airName f} [{s.encArgs}] =", s!"      {rhs} := by",
@@ -3683,7 +3690,7 @@ def emit (program : Program) (ns : String) (parts : EmitParts)
         calleeLemmas ++ s.errNames ++ (if calls then ["gen"] else []))
     let what := if calls then ", with the generated program answering its calls,"
       else " (under any call oracle)"
-    let stmt := #[
+    let stmt := stepBudget f ++ #[
       s!"/-- `{f.name}`: the AIR semantics of the decoded function{what} equals the generated definition. -/",
       s!"theorem {d}_step {callBinder}{s.binders} (m : Zig.Mem) :",
       s!"    (execFunc program {oracle} {airName f} [{s.encArgs}]).run m =",
